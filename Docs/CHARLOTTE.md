@@ -44,6 +44,13 @@ data (it refuses to run without them):
   fetched here" box is the ring's. Cost, ring1 against the core alone:
   25,557 -> 41,052 edges, 20,567 -> 32,821 nodes, local streets 581 ->
   2,430 km, `charlotte_city.bytes` 8.43 -> 11.57 MB, the export 291 -> 364 s.
+  CityBudgetProbe (editor, shared machine; tile = whole EnsureTile over the
+  5x5 ring, p50 / p95 ms): providence 18 / 96 -> 102 / 223, suburb_6km
+  20 / 64 -> 71 / 218, bf_library (new site) 95 / 182 -> 127 / 215,
+  trade_tryon (core control) 412 / 570 -> 377 / 528; draws ahead there
+  156 -> 192, 116 -> 195, 218 -> 262; map parse 565 -> 644 ms, solve 31.6 ->
+  38.9 s, map heap 75.8 -> 100.4 MB. The builds are time-sliced (WP-09), so
+  this is more frames of streaming per tile in the suburbs, not one frame.
   `ring2` (the whole beltway box, 62,360 ways, 43.8 MB) is fetched-ready but
   STAGED: 80,580 edges, 20.2 MB, local 7,369 km - shipped only after the
   tile-build and heap budget is measured on it (`PSX_CITY_SIDESTREETS=ring1,ring2`
