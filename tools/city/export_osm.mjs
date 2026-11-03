@@ -296,6 +296,34 @@ const rawNodes = loadJson(nodeFile).elements.filter(e => e.type === 'node');
 const minorFile = join(CACHE, 'streets_core.json');
 const rawMinor = existsSync(minorFile)
   ? loadJson(minorFile).elements.filter(e => e.type === 'way' && e.tags && e.geometry) : [];
+// SIDE STREETS (2026-11-02, the owner chose "Whole streets, wider box"): the
+// same street query in rings round the core (fetch/fetch_streets.mjs: ring1
+// Beatties Ford to 35.33 N, Wilkinson to the airport, Eastland, SouthPark;
+// ring2 the beltway box, staged), so the outer arterials' turn bays and
+// median openings lead into the streets they serve. They ARE minor streets
+// (appended to rawMinor: kept, cleaned and framed like the core's), after the
+// core's ways - a way the core file holds is kept from the core file, so the
+// core's records are the same records. SHIPPED: ring1 (ring2 is staged:
+// PSX_CITY_SIDESTREETS=ring1,ring2 reads it); PSX_CITY_SIDESTREETS=0 leaves
+// them all out (the data as it was before them, byte for byte).
+// Keep the boxes in step with fetch_streets.mjs's RINGS.
+const STREET_RINGS = { ring1: [35.140, -80.940, 35.330, -80.720], ring2: [35.03, -81.03, 35.42, -80.62] };
+const ringsWanted = process.env.PSX_CITY_SIDESTREETS === undefined || process.env.PSX_CITY_SIDESTREETS === '' ? ['ring1']
+  : process.env.PSX_CITY_SIDESTREETS.split(',').filter(r => r in STREET_RINGS);
+const ringsRead = [];
+{
+  const have = new Set(rawMinor.map(w => w.id));
+  for (const ring of Object.keys(STREET_RINGS)) {
+    if (!ringsWanted.includes(ring)) continue;
+    const f = join(CACHE, `streets_${ring}.json`);
+    if (!existsSync(f)) { console.warn(`side streets ${ring}: ${f} is MISSING - exported without it (fetch it: node tools/city/fetch/fetch_streets.mjs ${ring})`); continue; }
+    let n = 0;
+    for (const w of loadJson(f).elements)
+      if (w.type === 'way' && w.tags && w.geometry && !have.has(w.id)) { have.add(w.id); rawMinor.push(w); n++; }
+    ringsRead.push({ ring, file: f, box: STREET_RINGS[ring], ways: n });
+    console.log(`side streets ${ring}: ${n} ways outside the core's file`);
+  }
+}
 // The owner's campus deck (2026-10-06): the Epic Ln deck's own entry drive,
 // OSM way 1054111151, an unnamed service aisle from Phillips Road to the
 // deck's north-east face (OSM names no "Epic Ln"; it is the only way that
@@ -1751,7 +1779,10 @@ console.log('lots (L8):', JSON.stringify(LOTS.stats));
 // of stopping at the end of the data, and the census counts the data's edge
 // apart from the network's faults.
 const FETCH_BOX = [35.03, -81.03, 35.42, -80.62];        // fetch/fetch_ways.mjs BBOX
-const STREETS_BOX = [35.190, -80.880, 35.262, -80.790];  // fetch/fetch_bld.mjs B (streets_core.json)
+// fetch/fetch_bld.mjs B (streets_core.json), or the widest side-street ring
+// read (every ring holds the core box: fetch_streets.mjs)
+const STREETS_BOX = ringsRead.reduce((b, r) => (r.box[2] - r.box[0]) * (r.box[3] - r.box[1]) > (b[2] - b[0]) * (b[3] - b[1]) ? r.box : b,
+                                     [35.190, -80.880, 35.262, -80.790]);
 const FRONTIER = (() => {
   const keptIds = new Set(ways.map(w => w.id));
   const dropWhy = w => {
@@ -2275,6 +2306,7 @@ function inputFiles() {
   add('tools/city/cache/ways_all.json', join(CACHE, 'ways_all.json'), 'overpass');
   add('tools/city/cache/nodes_all.json', join(CACHE, 'nodes_all.json'), 'overpass');
   add('tools/city/cache/streets_core.json', join(CACHE, 'streets_core.json'), 'overpass');
+  for (const r of ringsRead) add(`tools/city/cache/streets_${r.ring}.json`, r.file, 'overpass');   // the side-street rings
   if (existsSync(join(CACHE, 'lots_core.json'))) add('tools/city/cache/lots_core.json', join(CACHE, 'lots_core.json'), 'overpass');
   add('tools/city/cache/buildings_core.json', join(CACHE, 'buildings_core.json'), 'overpass');
   add('tools/city/cache/parts_core.json', join(CACHE, 'parts_core.json'), 'overpass');   // B2

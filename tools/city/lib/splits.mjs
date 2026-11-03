@@ -20,6 +20,7 @@ import { profileFor } from './citydata.mjs';
 const mphOf = w => w.speed > 0 ? w.speed / 1.609344 : w.link ? 35 : [25, 35, 40, 45, 55, 65][w.rank];
 const shiftRate = mph => Math.max(10, mph <= 40 ? mph * mph / 60 : mph);
 
+const SPLITX = process.env.PSX_CITY_SPLITX !== '0';
 export function findSplits(edges, nodes) {
   const arms = Array.from({ length: nodes.length }, () => []);
   for (const e of edges) if (e.a !== e.b) { arms[e.a].push(e); arms[e.b].push(e); }
@@ -39,7 +40,16 @@ export function findSplits(edges, nodes) {
     let U = null, A = null, B = null, found = 0;
     for (const u of l) {
       if (u.way.oneway || u.way.link || !u.way.name) continue;
-      const du = outDir(u, n), lim = l.length === 3 ? -0.5 : -0.85;
+      // (side streets, 2026-11-02) a cross street that the wider street
+      // fetch brought to a split node (Holly Street at Beatties Ford's
+      // library island, Pauline Lane at its bend: 45 split nodes) made it a
+      // 4-arm node, and the -0.85 test dropped every split whose carriageways
+      // fan out more than 32 degrees. When the node's only other arms of U's
+      // name are its two one-way carriageways (nothing to confuse them with),
+      // the 3-arm test holds. PSX_CITY_SPLITX=0: the -0.85 test throughout.
+      const same = l.filter(e => e !== u && e.way.name === u.way.name);
+      const crossX = SPLITX && l.length > 3 && same.length === 2 && same.every(e => e.way.oneway && !e.way.link);
+      const du = outDir(u, n), lim = l.length === 3 || crossX ? -0.5 : -0.85;
       const opp = l.filter(e => e !== u && e.way.oneway && !e.way.link && e.way.name === u.way.name
         && du[0] * outDir(e, n)[0] + du[1] * outDir(e, n)[1] <= lim);
       const a = opp.filter(e => e.a === n), b = opp.filter(e => e.b === n);   // leaving, arriving

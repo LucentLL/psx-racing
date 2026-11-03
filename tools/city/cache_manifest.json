@@ -25,6 +25,13 @@
       "timestamp_osm_base": "2026-09-12T02:39:51Z"
     },
     {
+      "file": "tools/city/cache/streets_ring1.json",
+      "kind": "overpass",
+      "bytes": 17157284,
+      "sha256": "500e24f65d4b1e9643b201ec11f474d8b6f6f76df89da1ff5fd7af9a6c00cdf9",
+      "timestamp_osm_base": "2026-11-03T00:14:06Z"
+    },
+    {
       "file": "tools/city/cache/lots_core.json",
       "kind": "overpass",
       "bytes": 6432097,

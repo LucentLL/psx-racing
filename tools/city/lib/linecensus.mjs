@@ -32,7 +32,7 @@ export function runCensus(S, { cacheDir = null, log = () => {} } = {}) {
   for (const r of routes) for (const ei of r.edges) { const l = routeOf.get(ei) || []; if (!l.includes(r.id)) l.push(r.id); routeOf.set(ei, l); }
   const junctionNode = n => nodeEdges[n].length >= 3;
   const wayTags = new Map();
-  if (cacheDir) for (const f of ['ways_all.json', 'streets_core.json']) {
+  if (cacheDir) for (const f of ['ways_all.json', 'streets_core.json', 'streets_ring1.json', 'streets_ring2.json']) {   // + the side-street rings (fetch_streets.mjs)
     const p = join(cacheDir, f);
     if (!existsSync(p)) continue;
     for (const el of JSON.parse(readFileSync(p, 'utf8')).elements) if (el.type === 'way' && el.tags) wayTags.set(el.id, el.tags);

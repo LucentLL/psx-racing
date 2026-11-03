@@ -79,6 +79,8 @@ namespace PSXRacing.EditorTools
             s.Add(new Site { name = "plaza_midwood", at = LL(35.22019, -80.80899), how = "Central Ave, Plaza Midwood (Street View A11)" });
             s.Add(new Site { name = "i485_south", at = LL(35.06068, -80.76398), how = "I-485, the wooded south-east stretch (Street View A4)" });
             s.Add(new Site { name = "suburb_6km", at = LL(35.18300, -80.79000), how = "Randolph Rd, a prefab suburb 6.9 km out (outside the footprint core)" });
+            // side streets (2026-11-02): ring1's streets north of the core box, at the owner's library islands
+            s.Add(new Site { name = "bf_library", at = LL(35.26630, -80.85410), how = "Beatties Ford Rd at the library islands (side streets ring1, outside the core box)" });
             return s;
         }
 

@@ -2,43 +2,43 @@
   "schema": 1,
   "city": {
     "version": 2,
-    "graph_hash": "b2aa3453",
-    "nodes": 20567,
-    "edges": 25560,
-    "points": 404007,
+    "graph_hash": "b91bf4d3",
+    "nodes": 32821,
+    "edges": 41058,
+    "points": 640120,
     "node_degrees": [
       0,
-      975,
-      11044,
-      6270,
-      2149,
-      123,
-      6,
-      0
+      4786,
+      10853,
+      13312,
+      3676,
+      181,
+      12,
+      1
     ],
-    "km": 3946.2,
-    "bridges": 801,
-    "tunnels": 8,
-    "links": 2213,
-    "oneway": 13500,
-    "roundabout_edges": 388,
-    "names": 2127,
-    "waters": 3121,
-    "water_points": 56653,
-    "water_bed_samples": 71221,
-    "lakes": 1337,
+    "km": 5794.7,
+    "bridges": 820,
+    "tunnels": 10,
+    "links": 2215,
+    "oneway": 15046,
+    "roundabout_edges": 513,
+    "names": 7091,
+    "waters": 3105,
+    "water_points": 56449,
+    "water_bed_samples": 71205,
+    "lakes": 1321,
     "ravines": 1545,
-    "bridge_outline_edges": 381,
-    "bridge_outlines": 215,
+    "bridge_outline_edges": 384,
+    "bridge_outlines": 218,
     "culvert_water_spans": 0,
     "deck_overrides": 0,
-    "culvert_crossings": 312,
-    "crossings": 786,
-    "crossings_forced": 786,
-    "water_spans": 258,
+    "culvert_crossings": 340,
+    "crossings": 787,
+    "crossings_forced": 787,
+    "water_spans": 270,
     "controls": {
-      "signal": 1669,
-      "stop": 144,
+      "signal": 1719,
+      "stop": 280,
       "give_way": 5
     },
     "routes": [
@@ -54,22 +54,22 @@
       },
       {
         "id": "independence",
-        "edges": 38,
-        "length_m": 7014.6
+        "edges": 42,
+        "length_m": 7014.7
       }
     ],
-    "free_vertices": 358238,
+    "free_vertices": 561478,
     "kinks_per_km": {
-      "ge5": 2.395,
-      "ge10": 0.053,
-      "ge25": 0.025
+      "ge5": 3.541,
+      "ge10": 0.138,
+      "ge25": 0.074
     },
     "kinks": {
-      "ge5": 9433,
-      "ge10": 207,
-      "ge25": 100,
+      "ge5": 20484,
+      "ge10": 797,
+      "ge25": 427,
       "max_deg": 180,
-      "folds_over_10cm": 460
+      "folds_over_10cm": 1353
     }
   },
   "dem": {
@@ -86,8 +86,8 @@
   },
   "bld": {
     "version": 3,
-    "footprints": 63897,
-    "points": 481747,
+    "footprints": 63896,
+    "points": 481724,
     "bbox": [
       -5844,
       516,
@@ -101,24 +101,24 @@
   },
   "outputs": {
     "charlotte_city.bytes": {
-      "bytes": 8434017,
-      "sha256": "2b0d95fb095301e9fdff5767fff2532d16cdb053a4c0d22be64cb73ce0a5371b"
+      "bytes": 11570783,
+      "sha256": "80123124a529a138d3c9d503f0ee8a53770f37408c18633bfcb00149130a1fa7"
     },
     "charlotte_dem.bytes": {
       "bytes": 3174661,
       "sha256": "eab411f020ba9caa4c55cbd69073bf217ee4797a19cf4a16f9c7f8c7ace0e841"
     },
     "charlotte_bld.bytes": {
-      "bytes": 4376668,
-      "sha256": "167ee4cfdd42f63a9990860eb278fd46281f0d849a1bdc899c46398194c88f6b"
+      "bytes": 4376476,
+      "sha256": "9346d801d5cc8f72f4643a203600128c5985bde1504e30b61142026a138705d2"
     },
     "charlotte_decks.bytes": {
       "bytes": 12772,
-      "sha256": "4fcd9076affeb8bc8361d732502812aab14cb7a7a6dda83ada82eb8a648355a5"
+      "sha256": "e12cc1f1e3a08eea42656c9917dc29d225ad64d21ff9459ec060806f1e811e4f"
     },
     "charlotte_routes.json": {
-      "bytes": 16883,
-      "sha256": "b08b2362879b39790e1ce007efaf7ec60b2ec2e849ed43eed6d28d8c14565ef6"
+      "bytes": 16881,
+      "sha256": "7f950a10f370b3e7888f4416deb7b9620b8540847c021edd6f3bb1f440b1425a"
     }
   },
   "generated": {

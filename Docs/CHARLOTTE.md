@@ -31,6 +31,30 @@ data (it refuses to run without them):
 - `streets_core.json` — residential/unclassified/living streets and NAMED
   service roads in an 8 x 8 km core round uptown, so the uptown grid and the
   streetcar suburbs are complete where the player spends most of their time.
+- `streets_ring1.json` (SIDE STREETS, 2026-11-02, the owner chose "Whole
+  streets, wider box") — the same street query, pinned to the road snapshot
+  (`[date:"2026-09-12T02:44:33Z"]`), over `35.140,-80.940,35.330,-80.720`
+  (`tools/city/fetch/fetch_streets.mjs`, 2 x 2 tiles; 24,707 ways, 17.2 MB):
+  Beatties Ford Road to 35.33 N, Wilkinson to the airport, Eastland,
+  SouthPark. Before it, every street north of 35.262 was missing, so the
+  turn bays and median openings of Beatties Ford Road (Holly Street and
+  Doctor Webber Avenue at the library islands, Pauline Lane at the bend) led
+  nowhere. Read after the core's file as more minor streets (a way the core
+  holds is kept from the core's file); the frontier's "minor streets not
+  fetched here" box is the ring's. Cost, ring1 against the core alone:
+  25,557 -> 41,052 edges, 20,567 -> 32,821 nodes, local streets 581 ->
+  2,430 km, `charlotte_city.bytes` 8.43 -> 11.57 MB, the export 291 -> 364 s.
+  `ring2` (the whole beltway box, 62,360 ways, 43.8 MB) is fetched-ready but
+  STAGED: 80,580 edges, 20.2 MB, local 7,369 km - shipped only after the
+  tile-build and heap budget is measured on it (`PSX_CITY_SIDESTREETS=ring1,ring2`
+  exports it; `PSX_CITY_SIDESTREETS=0` exports the data as it was before the
+  rings, byte for byte). The ring files live in the Overpass cache
+  (gitignored): a machine without `streets_ring1.json` exports without it and
+  says so; `--check` then reports the input MISSING. With them, 45 split
+  nodes (SPLT) gained a cross street; `lib/splits.mjs` keeps a 4-arm split's
+  carriageways on the 3-arm -0.5 test when they are the node's only other
+  arms of the road's name (`PSX_CITY_SPLITX=0`: the old -0.85 test), which
+  also finds 45 such splits the core already had.
 - `buildings_core.json` — 35,112 building elements in the same core, with
   `height` / `building:levels` where mapped (every tower in uptown is).
 - `nodes_all.json` — signal / stop / yield nodes, matched to graph nodes BY ID.
