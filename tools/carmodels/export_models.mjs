@@ -468,9 +468,16 @@ const MODELS = [
     parts: ['Body', 'MirrorGlass_L', 'MirrorGlass_R', 'ColoredLamp_Lenses'] },
   // 2026-11-01: Accord_Coupe_Independent_v09 (Nighthawk black), converted/coupe_03_v09;
   // the clear Headlight_Lens covers are left off.
-  { key: 'coupe_03', obj: `${here}/converted/coupe_03_v09/coupe_03_v09.obj`,
-    tex: `${here}/converted/coupe_03_v09`, skins: /^coupe_03_512x256$/, gt4LengthM: 4.680,
-    parts: ['Body', 'MirrorGlass_L', 'MirrorGlass_R'] },
+  // 2026-11-30 (cars-1130): Accord_Coupe_HD_v18 (finished 11-28, Nighthawk Black Pearl,
+  // 9,999 tris with four 188-tri wheels, 2048x1024 HD PBR box-filtered to 512x256),
+  // converted/coupe_03_v18 (nose already Blender +Y: no turn). Delivered 4.758 m long,
+  // wb 2.670, tracks 1.554/1.534, tyres 652 mm (the real 6th-gen coupe); scaled, as v09
+  // was, to the row's 4.680 m. Mirrors are separate (MirrorHousing_L/R); the clear
+  // Headlight_Lens objects (Accord_Clear_Cover) are left out of `parts`: they go to the covers.
+  { key: 'coupe_03', obj: `${here}/converted/coupe_03_v18/coupe_03_v18.obj`,
+    tex: `${here}/converted/coupe_03_v18`, skins: /^coupe_03_512x256$/, gt4LengthM: 4.680,
+    parts: ['Body', 'MirrorHousing_L', 'MirrorHousing_R', 'MirrorGlass_L', 'MirrorGlass_R',
+            'Inner_Reflector_L', 'Inner_Reflector_R', 'LowBeam_Reflector_L', 'LowBeam_Reflector_R'] },
   // 2026-11-01, three new hand-only shells:
   //  fixed_roof_99    C5_DarkBowlingGreen_v04 closed/raised pop-ups (a 2000 fixed
   //                   roof), on the new catalog row Chevrolet Corvette Z06 (C5) `99;
