@@ -3103,6 +3103,8 @@ namespace PSXRacing.City
 
         static IEnumerable<int> BuildGores(CityMap map, Trims trims, TileMeshes tm, Vector2 min, Vector2 max)
         {
+            // (roads 11-30) the gores' fill reads the zones' chevrons: the marks are built before the first gore is laid
+            if (ShallowForkOn) EnsureMarks(map, trims);
             // Branch ends within reach of the tile: a clip starting outside
             // can run inside, and a barrier gap inside can come from a node outside.
             segScratch.Clear();
