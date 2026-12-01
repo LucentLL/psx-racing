@@ -546,6 +546,10 @@ Shader "PSX/Lit"
             #define LEAF_SNOW_TEXEL  3.0
             #define LEAF_SNOW_FLOOR  0.22
             #define LEAF_SNOW_CAP    0.90
+            // a far card's snow by the eye's elevation over it (sine): none level with it, LEAF_CARD_SNOW from 17 degrees down
+            #define LEAF_CARD_SNOW_LO 0.03
+            #define LEAF_CARD_SNOW_HI 0.30
+            #define LEAF_CARD_SNOW    0.80
             // FALL 2's leaf light (see the foliage light): the crown shade's floor, the sky and the sun let through
             #define FALL2_AO_FLOOR 0.55
             #define FALL2_THRU_SKY 0.30
@@ -2775,6 +2779,11 @@ Shader "PSX/Lit"
                     // (a floor: the frost and the snow caught in every spray, so a bough seen from below is not summer
                     // green; a cap: the needles show through the load)
                     float snK = max(smoothstep(_LeafSnow.y, _LeafSnow.z, snN + (snLum - 0.12) * LEAF_SNOW_TEXEL), LEAF_SNOW_FLOOR) * LEAF_SNOW_CAP * _LeafSnow.x;
+                    // A TREE'S FAR CARD (_PSXCrownCard.z: the tree-match card, its sheet drawn from the side with the snow
+                    // a side view shows): seen from above, its model shows the white tops of every tier, so the card
+                    // whitens by how far the eye looks down on it - no step in whiteness at the hand-over from a ridge
+                    if (_PSXCrownCard.z > 0.5)
+                        snK = smoothstep(LEAF_CARD_SNOW_LO, LEAF_CARD_SNOW_HI, normalize(_WorldSpaceCameraPos - i.wpos).y) * LEAF_CARD_SNOW * _LeafSnow.x;
                     float3 snCol = LEAF_SNOW_TINT * _LeafSnow.w * lerp(0.78, 1.04, saturate(snLum * 5.0));
                     tex.rgb = lerp(tex.rgb, snCol, saturate(snK));
                 }

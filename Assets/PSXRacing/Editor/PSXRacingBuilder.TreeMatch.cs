@@ -180,6 +180,8 @@ namespace PSXRacing.EditorTools
                         // FALL 2: the season's phase moves the card as it moves its tree
                         // (its brightness y is in the sheet already: 1 here)
                         if (leafy && leaf.HasProperty("_LeafFall") && leaf.GetVector("_LeafFall").x > 0.5f) mat.SetVector("_LeafFall", new Vector4(1f, 1f, 0f, 0f));
+                        // (trees 12-01) a conifer's snow dress: the card whitens as the eye looks down on it (PSX/Lit)
+                        mat.SetVector("_LeafSnow", leafy && leaf.HasProperty("_LeafSnow") ? leaf.GetVector("_LeafSnow") : Vector4.zero);
                         mat.SetVector("_PSXGrowFoot", new Vector4(-pl.t.x, -pl.t.y, -pl.t.z, 0f));
                         // lit as a crown, not as a board (PSX/Lit _PSXCrownCard)
                         mat.SetVector("_PSXCrownCard", leafy ? new Vector4(TMLeafN, TMLeafUp, TMViews, TMViewFade) : new Vector4(TMBareN, TMBareUp, TMViews, TMViewFade));
