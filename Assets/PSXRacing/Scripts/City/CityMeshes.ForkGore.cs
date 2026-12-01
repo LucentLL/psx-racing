@@ -336,7 +336,7 @@ namespace PSXRacing.City
             // the circle: tangent to the two TRUE edges, which lie GoreSeamM in from vOut / vIn
             float r = Mathf.Min(R, 0.5f * wFull - GoreSeamM + 0.001f);
             if (r < 0.3f) r = Mathf.Max(0.15f, 0.5f * wFull - 0.05f);
-            const int Seg = 10;
+            const int Seg = 14;   // 12.9 degrees a piece: within 1 cm of the 1.2 m circle (ROAD_RULES section 3, no visible facets)
             var arc = new Vector3[Seg + 1];
             for (int i = 0; i <= Seg; i++)
             {
