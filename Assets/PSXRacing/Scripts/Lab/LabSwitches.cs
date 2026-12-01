@@ -271,10 +271,24 @@ namespace PSXRacing
             // trees 12-01: Forest 2's painted autumn / winter beech atlases (PSXRacingBuilder.MeshTrees PaintedBeech)
             Register(new LabRow
             {
-                id = "beechpainted", group = LabGroup.World, name = "FALL LEAVES: PAINTED", when = LabWhen.BuiltIn, pcOnly = true,
-                look = "Built into the stage scenes: the beech and yellow-bronze share of the broadleaves wear the pack's painted gold-bronze fall leaves and, in winter, the dry brown leaves a beech holds; the reds and oranges stay as they are. A scene build.",
+                id = "beechpainted", group = LabGroup.World, name = "BEECH LEAVES: PAINTED", when = LabWhen.BuiltIn, pcOnly = true,
+                look = "Built into the stage scenes: the beech and yellow-bronze share of the broadleaves wear the pack's painted dry brown leaves held through winter and its gold-bronze fall leaves; the reds and oranges stay as they are. A scene build.",
                 env = new[] { "PSX_BEECH_PAINTED" }, requires = "MeshForest.BeechPainted",
                 builtValue = () => MeshForest.BeechPaintedBuilt,
+            });
+            // trees 12-01 (the owner 12-01: "I don't see the winter snow/ground/trees updated ... nor covered in snow")
+            Register(new LabRow
+            {
+                id = "snowcover", group = LabGroup.World, name = "SNOW ON TREES AND ROCKS", when = LabWhen.Now, pcOnly = true,
+                look = "In snow: white on what faces the sky - conifer tiers, beech limbs and held leaves, logs, rails, rock ledges and tops. Other seasons unchanged.",
+                env = new[] { "PSX_SNOW_COVER" }, members = new[] { "SeasonDress.SnowCover" },
+            });
+            Register(new LabRow
+            {
+                id = "snowfloor", group = LabGroup.World, name = "SNOW FLOOR: PATCHY", when = LabWhen.BuiltIn, pcOnly = true,
+                look = "Built into the stage scenes: in snow the forest floor and verges are the pack's patchy snow over litter and roots, not a flat white. A scene build.",
+                env = new[] { "PSX_WINTER_GROUND" }, requires = "SeasonDress.WinterGround",
+                builtValue = () => SeasonDress.WinterGroundBuilt,
             });
             Register(new LabRow
             {

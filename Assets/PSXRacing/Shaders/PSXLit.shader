@@ -540,6 +540,7 @@ Shader "PSX/Lit"
             float4 _LeafTulip;
             float4 _LeafFall;
             float4 _LeafSnow;
+            float _PSXSnowCover;   // (global, SeasonDress) 1: the snow dress with SNOW ON TREES AND ROCKS on; 0 everywhere else
             // (trees 12-01) the conifers' snow: its colour (linear, a touch blue as the ground's snow in shade), and how
             // much a needle texel's own brightness moves it along the facing band (bright tips catch snow first)
             #define LEAF_SNOW_TINT   float3(0.93, 0.96, 1.0)
@@ -2772,7 +2773,10 @@ Shader "PSX/Lit"
                 // the upper sides of the needle tiers and the tops white, fading to the green under the boughs; a share
                 // of the spray's own texel structure is kept so the load reads as snow on needles, not paint.
                 // x the load (1 = the snow dress), y z the facing band (N.y from y to z), w the snow's albedo.
-                if (_LeafSnow.x > 0.0)
+                // (coordinator 12-01) EVERY MESH TREE: the beeches' limbs and held leaves, the barks, the kit's rocks,
+                // logs and rails carry _LeafSnow too, worn in every dress - so the term also waits for the global
+                // _PSXSnowCover (SeasonDress: 1 only in the snow dress with the LAB row SNOW ON TREES AND ROCKS NEW).
+                if (_LeafSnow.x > 0.0 && _PSXSnowCover > 0.5)
                 {
                     float snN = normalize(i.wnrm).y;
                     float snLum = dot(tex.rgb, float3(0.2126, 0.7152, 0.0722));
@@ -2992,6 +2996,16 @@ Shader "PSX/Lit"
                     rock = lerp(rock, mossC, moss);
                     float lichen = smoothstep(0.83, 0.92, PSXRockNoise(float2(along, hY) * 5.0 + 7.7)) * (1.0 - moss);
                     rock = lerp(rock, float3(0.58, 0.59, 0.55), lichen * 0.25);
+                    // (trees 12-01) SNOW ON THE LEDGES AND TOPS in the snow dress (_PSXSnowCover): what faces up
+                    // carries it, broken in patches, never on a sheer face
+                    if (_PSXSnowCover > 0.5)
+                    {
+                        float snUp = saturate((rkN0.y - 0.22) / 0.33);
+                        float snNz = PSXRockNoise(float2(along, hY) * 1.3 + 4.1) * 0.65 + PSXRockNoise(float2(along, hY) * 4.0 + 1.9) * 0.35;
+                        float snR = saturate(snUp * 1.25 - smoothstep(0.55, 0.85, snNz) * 0.6) * smoothstep(0.02, 0.12, snUp);
+                        rock = lerp(rock, LEAF_SNOW_TINT * 0.80 * (0.88 + 0.24 * lf), snR);
+                        moss *= 1.0 - snR;
+                    }
                     tex.rgb = rock * _Color.rgb;
 
                     // THE NORMAL: the scan's own, on whichever plane carries it

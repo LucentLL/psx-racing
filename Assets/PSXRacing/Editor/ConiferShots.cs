@@ -446,6 +446,8 @@ namespace PSXRacing.EditorTools
             Flush();
             if (ConiferShots.Env("CS_ROAD", "1") == "1") yield return RoadPoses(conInst);
             Flush();
+            if (ConiferShots.Env("CS_WINTER", "0") == "1") yield return WinterPoses();
+            Flush();
             if (ConiferShots.Env("CS_APPROACH", "1") == "1") yield return Approach(conInst, count);
             Flush();
             if (ConiferShots.Env("CS_COST", "1") == "1") yield return Cost(conInst);
@@ -625,12 +627,79 @@ namespace PSXRacing.EditorTools
         /// <summary>OLD = PC89's snow dress: no snow term, the needles x(1.10, 1.16, 1.26) frost.</summary>
         void SnowOld(bool old)
         {
+            // (the whole winter block: the LAB row SNOW ON TREES AND ROCKS)
+            SeasonDress.SnowCover = !old;
             foreach (var kv in snowMats)
             {
                 if (kv.Key == null) continue;
                 kv.Key.SetVector("_LeafSnow", old ? Vector4.zero : kv.Value.snow);
                 var c = kv.Value.col;
                 kv.Key.color = old && kv.Value.snow.x > 0f ? new Color(c.r * 1.10f, c.g * 1.16f, c.b * 1.26f, c.a) : c;
+            }
+        }
+
+        // ---- (trees 12-01) THE WINTER POSES: a road cut's rock face and a slope up from the road, OLD | NEW ----
+        IEnumerator WinterPoses()
+        {
+            var chase = cam.GetComponent<ChaseCamera>() ?? FindAnyObjectByType<ChaseCamera>();
+            if (chase != null) chase.enabled = false;
+            Time.timeScale = 0f; VolumetricClouds.Paused = true;
+            cam.fieldOfView = 58f;
+            int[] hours = { TimeOfDay.Noon };
+            // THE CUT FACE: the rock-face renderer nearest a road point, seen from the road's far side at eye height
+            var rocks = new List<Renderer>();
+            foreach (var r in FindObjectsByType<Renderer>(FindObjectsInactive.Exclude))
+                if (r.enabled && r.sharedMaterial != null && r.sharedMaterial.IsKeywordEnabled("PSX_ROCKFACE")) rocks.Add(r);
+            int shots = 0;
+            for (int k = 0; k < 6 && shots < 2; k++)
+            {
+                int pi = path.Count * (2 + k * 3) / 20;
+                var p = path.GetPoint(pi);
+                Renderer best = null; float bd = 60f * 60f; Vector3 bc = Vector3.zero;
+                foreach (var r in rocks)
+                {
+                    var c = r.bounds.ClosestPoint(p);
+                    float d = (c - p).sqrMagnitude;
+                    if (d < bd && d > 9f) { bd = d; best = r; bc = c; }
+                }
+                if (best == null) continue;
+                var eye = p + Vector3.up * 1.4f - (bc - p).normalized * 4f; eye.y = p.y + 1.4f;
+                cam.transform.position = eye;
+                cam.transform.rotation = Quaternion.LookRotation(bc + Vector3.up * 3f - eye, Vector3.up);
+                yield return WinterFrame($"cut{shots}", hours);
+                Say($"WINTER cut{shots}: wp {pi}, rock face {best.name} {Mathf.Sqrt(bd):0} m from the road");
+                shots++;
+            }
+            if (shots == 0) Say("WINTER: no rock face within 60 m of the sampled road points");
+            // THE SLOPE: at three road points, looking across at the side whose ground rises, 8 degrees up
+            int sl = 0;
+            for (int k = 0; k < 8 && sl < 2; k++)
+            {
+                int pi = path.Count * (3 + k * 2) / 20;
+                var p = path.GetPoint(pi); var tg = path.GetTangent(pi); tg.y = 0f; tg.Normalize();
+                var right = Vector3.Cross(Vector3.up, tg).normalized;
+                float gr = GroundY(p + right * 25f, p.y), gl = GroundY(p - right * 25f, p.y);
+                var side = gr > gl ? right : -right;
+                if (Mathf.Max(gr, gl) - p.y < 4f) continue;
+                var eye = p + Vector3.up * 1.4f - side * 2f;
+                cam.transform.position = eye;
+                cam.transform.rotation = Quaternion.LookRotation(side + tg * 0.35f + Vector3.up * 0.18f, Vector3.up);
+                yield return WinterFrame($"slope{sl}", hours);
+                Say($"WINTER slope{sl}: wp {pi}, the ground rises {Mathf.Max(gr, gl) - p.y:0} m in 25 m");
+                sl++;
+            }
+            if (chase != null) chase.enabled = true;
+        }
+
+        IEnumerator WinterFrame(string name, int[] hours)
+        {
+            foreach (int h in hours)
+            {
+                Hour(h); yield return Settle(); yield return Settle();
+                GrabPx(); SaveJpg($"EDITOR_WINTER_{name}_{HourName(h)}_NEW");
+                SnowOld(true); yield return Settle(); yield return Settle();
+                GrabPx(); SaveJpg($"EDITOR_WINTER_{name}_{HourName(h)}_OLD");
+                SnowOld(false); yield return Settle();
             }
         }
 

@@ -60,6 +60,9 @@ namespace PSXRacing
             if (weatherFx) WeatherFx.Ensure(Seasons.CurrentPrecipWeather);
         }
 
+        // (trees 12-01) a scene without a wardrobe after a snowy one must not keep the snow term on
+        void OnDestroy() => Shader.SetGlobalFloat("_PSXSnowCover", 0f);
+
         void Register()
         {
             // One scene at a time: the previous scene's materials are gone
@@ -78,6 +81,10 @@ namespace PSXRacing
             // bench, the city's tiles through Substitute) is then already
             // set to decode its 16-bit texels (PSXTexDecode).
             foreach (var m in known.Keys) PSXTexDecode.Stamp(m);
+            // (trees 12-01) the LAB row "snowfloor": what this scene's snow floor is
+            WinterGroundBuilt = "FLAT WHITE";
+            foreach (var m in known.Keys)
+                if (m != null && m.mainTexture != null && m.mainTexture.name.Contains("_snow_BC_SM")) { WinterGroundBuilt = "PATCHY (PACK)"; break; }
         }
 
         /// <summary>Put dress <paramref name="dress"/> on every renderer in
@@ -85,6 +92,7 @@ namespace PSXRacing
         public void Apply(int dress)
         {
             AppliedDress = Mathf.Clamp(dress, 0, Seasons.DressCount - 1);
+            PushSnowCover();
             // FALL 2: early / peak / late fall on the leaves that carry _LeafFall (x 0: the peak as built)
             Shader.SetGlobalVector("_PSXFallPhase", new Vector4(Seasons.Fall2Live && AppliedDress == (int)Season.Fall ? 1f : 0f, Seasons.FallPhase(RaceHandoff.CalendarDay), 0f, 0f));
             if (entries == null || entries.Length == 0) return;
@@ -106,6 +114,24 @@ namespace PSXRacing
             if (swapped > 0)
                 Debug.Log("[SeasonDress] " + Seasons.DressNames[AppliedDress] + " on " + swapped + " renderers.");
         }
+
+        /// <summary>(trees 12-01, the LAB row "snowcover", live) SNOW ON TREES AND ROCKS: in the snow dress, PSX/Lit puts
+        /// snow on what faces the sky on every material that carries _LeafSnow (the conifers' needles, the beeches'
+        /// limbs and held leaves, the kit's barks, rocks, logs and rails) and on the road cuts' ledges. False = OLD (as
+        /// PC89: no snow term). PSX_SNOW_COVER=0 at start = OLD.</summary>
+        public static bool SnowCover
+        {
+            get => snowCover;
+            set { snowCover = value; PushSnowCover(); }
+        }
+        /// <summary>(LAB "snowfloor") present in a build that can take the pack's snow floor; what the scene has.</summary>
+        public static bool WinterGround => true;
+        public static string WinterGroundBuilt;
+        static bool snowCover =System.Environment.GetEnvironmentVariable("PSX_SNOW_COVER") != "0";
+
+        /// <summary>The global the shader reads: 1 only in the snow dress with the row on.</summary>
+        public static void PushSnowCover() =>
+            Shader.SetGlobalFloat("_PSXSnowCover", snowCover && AppliedDress == Seasons.DressSnow ? 1f : 0f);
 
         static Material VariantOf(Entry e, int dress)
         {

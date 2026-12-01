@@ -251,6 +251,16 @@ namespace PSXRacing.EditorTools
 
         static bool NMGroundOn => NMGroundFor((int)Season.Fall) != null;
 
+        // ---- (trees 12-01) THE SNOW FLOOR. The owner 12-01, over Forest 2's store pictures: "I don't see the winter
+        // snow/ground/trees updated". In the snow dress the stage's forest floor and verges were the flat snow turf;
+        // now (PSX_WINTER_GROUND, default on when staged; "0" = the turf) the floor is Forest 2's roots-under-snow set
+        // with its leaves-under-snow set in patches over it (litter showing through, his picture 2), the verges the
+        // leaves-under-snow set. Tile-checked 2026-12-01 (3x3 and 8x8 reduced, both axes: no seam, no band).
+        const string F2SnowFloor = NMGroundDir + "/T_ground_beech_forest_roots_01_snow_BC_SM.png";
+        const string F2SnowLitter = NMGroundDir + "/T_ground_beech_forest_leaves_01_snow_BC_SM.png";
+        static bool WinterGround => System.Environment.GetEnvironmentVariable("PSX_WINTER_GROUND") != "0" && PCContent
+            && AssetDatabase.LoadAssetAtPath<Texture2D>(F2SnowFloor) != null && AssetDatabase.LoadAssetAtPath<Texture2D>(F2SnowLitter) != null;
+
         // ---- FALL 2: THE GROUND. His pictures' forest floor and verges are an orange-brown leaf carpet
         // (OKLCH L .39-.55, C .074-.12, h 41-57) over tan grass; ours was the beech pack's grey-brown
         // litter (C .03) and, on the verge, the summer-mowed green grass (48 % green in his PC59 frame).
@@ -274,7 +284,7 @@ namespace PSXRacing.EditorTools
         /// summer, the darker leaf litter in fall and winter; none under snow.</summary>
         static string MeadowBlendFor(int dress)
         {
-            if (dress == Seasons.DressSnow) return null;
+            if (dress == Seasons.DressSnow) return WinterGround ? F2SnowLitter : null;
             if (dress == (int)Season.Fall && Fall2Ground != null)
             {
                 string bl = NMGroundDir + "/T_ground_beech_forest_leaves_01_BC_SM.tga";
@@ -350,7 +360,8 @@ namespace PSXRacing.EditorTools
             if (!NMGroundOn) return false;
             NMGroundRetexture(baseMat, verge);
             RegisterSeasonalTexture(key, baseMat,
-                d => d == Seasons.DressSnow ? DressTurfPath(d) : verge ? NMVergeFor(d) : NMGroundFor(d), role);
+                d => d == Seasons.DressSnow ? (WinterGround ? (verge ? F2SnowLitter : F2SnowFloor) : DressTurfPath(d)) : verge ? NMVergeFor(d) : NMGroundFor(d), role);
+            if (WinterGround) Log("Stage " + role + ", PC: the snow floor is Forest 2's " + (verge ? "leaves under snow" : "roots under snow, leaves under snow in patches") + " (PSX_WINTER_GROUND)");
             if (!verge)
             {
                 SetGroundBlend(baseMat, (int)Season.Fall);
@@ -377,6 +388,39 @@ namespace PSXRacing.EditorTools
             }
             Log("Stage " + role + ", PC: NatureManufacture forest floor (summer plants_01, spring leaves_02, fall/winter leaves_01), x" + NMGroundScale);
             return true;
+        }
+
+        /// <summary>(trees 12-01, the coordinator after the owner's 12-01 note) SNOW ON EVERY MESH TREE: every material of
+        /// the stage kit's plants - the barks and limbs, the bare twigs and held winter leaves, the cliffs, logs,
+        /// stumps, stones and rails - carries PSX/Lit's _LeafSnow, so in the snow dress (and only there: the shader
+        /// waits for the global _PSXSnowCover) what faces the sky is white. Leaf materials of the green and fall
+        /// dresses are left alone (they are never worn in snow). The conifers' snow needles keep their own.</summary>
+        static void KitSnow(MeshForest.Variant[] vs, Material[] kitDress)
+        {
+            var sn = ConiferSnow;
+            if (sn.x <= 0f) return;
+            var solid = new Vector4(1f, 0.30f, 0.75f, sn.w);          // limbs, bark, rock, wood: the upper sides
+            var held = new Vector4(0.7f, 0.30f, 0.75f, sn.w);         // the winter twigs and held leaves: a dusting
+            var done = new HashSet<Material>();
+            int n = 0;
+            void Put(Material m, Vector4 v)
+            {
+                if (m == null || !done.Add(m) || !m.HasProperty("_LeafSnow") || m.GetVector("_LeafSnow").x > 0f) return;
+                m.SetVector("_LeafSnow", v); EditorUtility.SetDirty(m); n++;
+            }
+            foreach (var v in vs)
+            {
+                if (v == null || v.mats == null) continue;
+                for (int s = 0; s < v.mats.Length; s++)
+                    if (v.leafSub == null || s >= v.leafSub.Length || !v.leafSub[s]) Put(v.mats[s], solid);
+                if (v.leafDress != null && v.leafDress.Length == 5)
+                {
+                    // (the winter and snow dresses' leaf materials: never worn in green or fall)
+                    if (v.leafDress[4] != null && v.leafDress[4] != v.leafDress[2] && v.leafDress[4] != v.leafDress[3]) Put(v.leafDress[4], held);
+                }
+            }
+            if (kitDress != null && kitDress.Length == 5 && kitDress[4] != null && kitDress[4] != kitDress[2] && kitDress[4] != kitDress[3]) Put(kitDress[4], held);
+            Log($"Snow on every mesh plant (the snow dress, PSX/Lit _LeafSnow): {n} materials (barks, rocks, wood, winter twigs and held leaves)");
         }
 
         class MeshTreeKit
@@ -757,6 +801,7 @@ namespace PSXRacing.EditorTools
             // CONIFERS AS MODELS (PSX_CONIFER_MODELS; off: nothing added, every index as it was)
             var conifers = AddConiferVariants(kit, list);
             kit.variants = list.ToArray();
+            KitSnow(kit.variants, kit.leafByDress);
             // TREE MATCH: the canopy's far cards made from their own LOW meshes, in each dress (PSX_TREE_MATCH=0: none)
             {
                 var tmNames = new List<string>();
@@ -972,7 +1017,7 @@ namespace PSXRacing.EditorTools
             string tp = AssetDatabase.GetAssetPath(m.mainTexture);
             if (tp.Contains("Meadow/Ground/") && tp.EndsWith("_A_SM.tga")) { SetHDNormal(m, tp.Replace("_A_SM.tga", "_N.png")); return; }   // FALL 2's floors
             if (!tp.Contains("T_ground_beech_forest_")) { m.DisableKeyword("PSX_HD"); return; }
-            SetHDNormal(m, tp.Replace("_BC_SM.tga", "_N.png"));
+            SetHDNormal(m, tp.Replace("_BC_SM.tga", "_N.png").Replace("_BC_SM.png", "_N.png"));
         }
 
         /// <summary>A bare beech's impostor for winter, made from the pack's
