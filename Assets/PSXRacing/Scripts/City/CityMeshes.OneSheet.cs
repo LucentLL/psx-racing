@@ -24,8 +24,8 @@ namespace PSXRacing.City
     //        of two branches of one host on one side of it, leaving (or meeting) one node the same way, the outer
     //        one under the inner one; of two ribbons that share a node and are no branch and host (two arms of a
     //        junction fan side by side), the lesser under the greater;
-    //        a gore quad under any ribbon, unless it lies OsGoreUnderM or more below it (the gore's seam floor under
-    //        a pavement's edge stays: it closes the crack between a chord and a mitred edge).
+    //        a gore quad under any ribbon, unless all of the covered part lies OsGoreUnderM or more below it (the
+    //        gore's seam floor under a pavement's edge stays: it closes the crack between a chord and a mitred edge).
     //  Nothing else is touched (fans, slabs, decks' boxes, a ribbon on itself). PSX_CITY_SHALLOWFORK=1 only.
     // ======================================================================
     public static partial class CityMeshes
@@ -249,7 +249,16 @@ namespace PSXRacing.City
                         // one level? at the covered part's middle
                         Vector3 m = Vector3.zero; foreach (var v in inside) m += v; m /= inside.Count;
                         float yb = OsBandY(q, new Vector2(m.x, m.z));
-                        bool one = gore ? m.y > yb - OsGoreUnderM && m.y < yb + AttachDy : Mathf.Abs(m.y - yb) <= AttachDy;
+                        bool one;
+                        if (gore)
+                        {
+                            // a filler: cut where ANY of the covered part comes within OsGoreUnderM of the ribbon's surface
+                            // (or stands on it); a seam floor that stays that far under it all the way is left
+                            float minGap = float.MaxValue;
+                            foreach (var v in inside) minGap = Mathf.Min(minGap, OsBandY(q, new Vector2(v.x, v.z)) - v.y);
+                            one = minGap < OsGoreUnderM && minGap > -AttachDy;
+                        }
+                        else one = Mathf.Abs(m.y - yb) <= AttachDy;
                         if (!one) { osNext.Add(pc); continue; }
                         cut = true;
                         var rest = pc;
