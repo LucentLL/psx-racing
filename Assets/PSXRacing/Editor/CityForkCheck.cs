@@ -76,7 +76,23 @@ namespace PSXRacing.EditorTools
                 // (c) city-wide
                 var deckEnds = DeckEnds(map, trims);
                 log.Append($"(c) DECK END IN A ROAD, city-wide: {deckEnds.Count} deck ends; deck ends at a shallow fork the one-line rule looked at: {CityElevation.AbutmentForkSkips}{CityElevation.AbutmentForkLog}\n");
-                foreach (var d in deckEnds) log.Append(string.Format(inv, "  deck e{0} end at node {1} ({2:0.0}, {3:0.0}) inside e{4} '{5}'\n", d.deck, d.node, d.p.x, d.p.y, d.road, map.edges[d.road].name ?? ""));
+                // (roads 11-30) (c) AS DRAWN: the line model's ribbon is not always drawn (a ramp over its zone's cut, a branch
+                // collapsed onto its host): of each deck end, is the other road's ribbon DRAWN at that point (a tapped
+                // triangle of it within 1.5 m of the deck), and is that road on the ground there (not carried on the
+                // structure itself)? Only then asphalt lies at a deck's end inside another road's pavement.
+                int drawnAsphalt = 0;
+                for (int di = 0; di < deckEnds.Count; di++)
+                {
+                    var d = deckEnds[di];
+                    var tmD = CityMeshes.Build(map, trims, buildings, Mathf.FloorToInt(d.p.x / CityMeshes.TileSize), Mathf.FloorToInt(d.p.y / CityMeshes.TileSize));
+                    d.drawn = DrawnThere(tmD, d.road, d.p, d.y);
+                    d.roadOnDeck = map.edges[d.road].ElevatedAt(d.rs);
+                    deckEnds[di] = d;
+                    if (d.drawn && !d.roadOnDeck) drawnAsphalt++;
+                }
+                log.Append($"(c) AS DRAWN: {drawnAsphalt} of them have the other road's ribbon drawn there on the ground (the rest: not drawn there, a zone's cut or a collapsed branch; or carried on the structure too)\n");
+                foreach (var d in deckEnds) log.Append(string.Format(inv, "  deck e{0} end at node {1} ({2:0.0}, {3:0.0}) inside e{4} '{5}'{6}\n", d.deck, d.node, d.p.x, d.p.y, d.road, map.edges[d.road].name ?? "",
+                    d.drawn && !d.roadOnDeck ? " DRAWN ON THE GROUND" : d.drawn ? " (drawn, on the structure too)" : " (not drawn there)"));
                 if (string.IsNullOrEmpty(spotsCsv)) throw new System.Exception("PSX_FC_SPOTS not set");
                 var spots = CityIslandGate.ReadSpots(spotsCsv);
                 var cache = new Dictionary<long, Hits>();
@@ -142,6 +158,45 @@ namespace PSXRacing.EditorTools
             if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(code);
         }
 
+        /// <summary>The tap's owner of each vertex of the tile's road mesh (a ribbon's edge, GoreBase + host, FanBase + node, -1).</summary>
+        static int[] Owners(CityMeshes.TileMeshes tm)
+        {
+            var own = new int[tm.roads.vertexCount]; for (int i = 0; i < own.Length; i++) own[i] = -1;
+            if (tm.tap == null || tm.tap.slotBase == null) return own;
+            int BaseOf(int slot) { for (int i = 0; i < tm.roadSlots.Length; i++) if ((int)tm.roadSlots[i] == slot) return tm.tap.slotBase[i]; return -1; }
+            void Mark(int from, int count, int key) { for (int i = Mathf.Max(0, from); i < Mathf.Min(own.Length, from + count); i++) own[i] = key; }
+            foreach (var sp in tm.tap.spans) { int b = BaseOf(sp.slot); if (b >= 0) Mark(b + sp.bucketV, 4 * Mathf.Max(1, sp.strips), sp.edge); }
+            foreach (var sp in tm.tap.gores) { int b = BaseOf(sp.slot); if (b >= 0) Mark(b + sp.bucketV, 4, GoreBase + sp.edge); }
+            foreach (var fa in tm.tap.fans) { int b = BaseOf(fa.slot); if (b >= 0) Mark(b + fa.bucketV, fa.count, FanBase + fa.node); }
+            foreach (var pc in tm.tap.pieces) { int b = BaseOf(pc.slot); if (b >= 0) Mark(b + pc.bucketV, pc.count, pc.owner); }
+            return own;
+        }
+
+        /// <summary>A triangle of that edge's ribbon is drawn over the plan point q within 1.5 m of height y.</summary>
+        static bool DrawnThere(CityMeshes.TileMeshes tm, int edge, Vector2 q, float y)
+        {
+            if (tm.roads == null || tm.roadSlots == null) return false;
+            var own = Owners(tm); var v = tm.roads.vertices; var o = tm.origin;
+            float qx = q.x - o.x, qz = q.y - o.z;
+            for (int sm = 0; sm < tm.roads.subMeshCount && sm < tm.roadSlots.Length; sm++)
+            {
+                var t = tm.roads.GetTriangles(sm);
+                for (int i = 0; i + 2 < t.Length; i += 3)
+                {
+                    if (own[t[i]] != edge) continue;
+                    Vector3 a = v[t[i]], b = v[t[i + 1]], c = v[t[i + 2]];
+                    float den = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+                    if (Mathf.Abs(den) < 1e-9f) continue;
+                    float l1 = ((b.z - c.z) * (qx - c.x) + (c.x - b.x) * (qz - c.z)) / den;
+                    float l2 = ((c.z - a.z) * (qx - c.x) + (a.x - c.x) * (qz - c.z)) / den;
+                    float l3 = 1f - l1 - l2;
+                    if (l1 < -1e-3f || l2 < -1e-3f || l3 < -1e-3f) continue;
+                    if (Mathf.Abs(l1 * a.y + l2 * b.y + l3 * c.y - y) < 1.5f) return true;
+                }
+            }
+            return false;
+        }
+
         static Hits Analyse(CityMap map, CityMeshes.Trims trims, CityMeshes.TileMeshes tm)
         {
             var h = new Hits();
@@ -155,17 +210,7 @@ namespace PSXRacing.EditorTools
             if (tm.roads != null && tm.roadSlots != null)
             {
                 var v = tm.roads.vertices; var uv = tm.roads.uv;
-                // (roads 11-30) each vertex's owner from the tap
-                var own = new int[v.Length]; for (int i = 0; i < own.Length; i++) own[i] = -1;
-                if (tm.tap != null && tm.tap.slotBase != null)
-                {
-                    int BaseOf(int slot) { for (int i = 0; i < tm.roadSlots.Length; i++) if ((int)tm.roadSlots[i] == slot) return tm.tap.slotBase[i]; return -1; }
-                    void Mark(int from, int count, int key) { for (int i = Mathf.Max(0, from); i < Mathf.Min(own.Length, from + count); i++) own[i] = key; }
-                    foreach (var sp in tm.tap.spans) { int b = BaseOf(sp.slot); if (b >= 0) Mark(b + sp.bucketV, 4 * Mathf.Max(1, sp.strips), sp.edge); }
-                    foreach (var sp in tm.tap.gores) { int b = BaseOf(sp.slot); if (b >= 0) Mark(b + sp.bucketV, 4, GoreBase + sp.edge); }
-                    foreach (var fa in tm.tap.fans) { int b = BaseOf(fa.slot); if (b >= 0) Mark(b + fa.bucketV, fa.count, FanBase + fa.node); }
-                    foreach (var pc in tm.tap.pieces) { int b = BaseOf(pc.slot); if (b >= 0) Mark(b + pc.bucketV, pc.count, pc.owner); }
-                }
+                var own = Owners(tm);
                 for (int sm = 0; sm < tm.roads.subMeshCount && sm < tm.roadSlots.Length; sm++)
                 {
                     if (!CityMeshes.RoadSlot((int)tm.roadSlots[sm], out int prof, out int surf)) continue;
@@ -286,7 +331,7 @@ namespace PSXRacing.EditorTools
             return h;
         }
 
-        struct DeckEnd { public int deck, node, road; public Vector2 p; }
+        struct DeckEnd { public int deck, node, road; public Vector2 p; public float rs, y; public bool drawn, roadOnDeck; }
         static List<DeckEnd> DeckEnds(CityMap map, CityMeshes.Trims trims)
         {
             var o = new List<DeckEnd>();
@@ -328,7 +373,7 @@ namespace PSXRacing.EditorTools
                             float lat = Vector2.Dot(q - rp, rl), lon = Vector2.Dot(q - rp, rt);
                             if (Mathf.Abs(lon) > 0.7f) continue;
                             LineModel.Extents(r, bs, out float rM, out float rP);
-                            if (lat < rP - 0.3f && lat > -rM + 0.3f && Mathf.Abs(r.YAt(bs) - d.YAt(s)) < 1.5f) { hit = true; o.Add(new DeckEnd { deck = di, node = n, road = ri, p = q }); }
+                            if (lat < rP - 0.3f && lat > -rM + 0.3f && Mathf.Abs(r.YAt(bs) - d.YAt(s)) < 1.5f) { hit = true; o.Add(new DeckEnd { deck = di, node = n, road = ri, p = q, rs = bs, y = d.YAt(s) }); }
                         }
                     }
                 }
