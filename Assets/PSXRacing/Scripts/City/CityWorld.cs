@@ -515,7 +515,7 @@ namespace PSXRacing.City
             j.Abandon();
             var r = j.Result;
             if (r != null)
-                foreach (var m in new[] { r.ground, r.roads, r.barriers, r.guardrails, r.kerbs, r.lampPosts, r.banks, r.water, r.buildings, r.buildingCollider, r.medianPlants })
+                foreach (var m in new[] { r.ground, r.roads, r.barriers, r.guardrails, r.kerbs, r.lampPosts, r.banks, r.water, r.buildings, r.buildingCollider, r.medianPlants, r.noiseWalls })
                     Kill(m);
             JobsAbandoned++;
         }
@@ -1662,6 +1662,18 @@ namespace PSXRacing.City
                 if (bmr != null) bmr.sharedMaterial = BarrierMat(bmr.sharedMaterial);
                 CookCollider(g, tm.barriers);
                 meshes.Add(tm.barriers);
+            }
+            if (tm.noiseWalls != null)
+            {
+                // NOISE WALLS (12-01, CityNoiseWalls.cs): solid like the
+                // barriers (the Solid layer: a wall to the car, the stuck
+                // watchdog and the collision audio), the grey ones on the
+                // barriers' own concrete material, the red ones on the house
+                // brick, tinted by vertex colour
+                var g = Child(root, "NoiseWalls", SolidLayer);
+                Render(g, tm.noiseWalls, CityNoiseWalls.Slots, matFor);
+                CookCollider(g, tm.noiseWalls);
+                meshes.Add(tm.noiseWalls);
             }
             if (tm.guardrails != null)
             {
