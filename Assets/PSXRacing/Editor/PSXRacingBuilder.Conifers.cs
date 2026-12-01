@@ -109,6 +109,40 @@ namespace PSXRacing.EditorTools
         /// cards' winter is dark green with white tops, which the pack draws only by its own shader's up-facing blend.</summary>
         static Color SnowFrost(Color c) => new Color(c.r * 1.10f, c.g * 1.16f, c.b * 1.26f, 1f);
 
+        /// <summary>(trees 12-01) SNOW ON THE MODELS. The owner's PC89 frame: the conifer models stood plain green in a
+        /// snowy wood while the cards and the ground carried snow. Now the snow dress's needles wear PSX/Lit's _LeafSnow:
+        /// what faces the sky white, fading to the needles' own green under the boughs (x the load, y..z the band of the
+        /// needle's normal.y it fades over, w the snow's albedo). PSX_CONIFER_SNOW="x,y,z,w" overrides; "0" = the old
+        /// frosted green (SnowFrost). Only the snow dress's materials carry it: every other dress, species and user of
+        /// the shader reads 0 and skips the term.</summary>
+        internal static Vector4 ConiferSnow
+        {
+            get
+            {
+                var e = System.Environment.GetEnvironmentVariable("PSX_CONIFER_SNOW");
+                if (e != null && e.Trim() == "0") return Vector4.zero;
+                var v = LeafSnowDefault;
+                if (!string.IsNullOrEmpty(e))
+                {
+                    var p = e.Split(',');
+                    for (int i = 0; i < 4 && i < p.Length; i++)
+                        if (float.TryParse(p[i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float f)) v[i] = f;
+                }
+                return v;
+            }
+        }
+        internal static readonly Vector4 LeafSnowDefault = new Vector4(1f, 0.15f, 0.60f, 0.62f);
+
+        /// <summary>The snow dress's needles of one species: the snow on what faces up (or the old frost when off).</summary>
+        static Material SnowNeedles(string name, string dir, string bc, string n, Color tint)
+        {
+            var sn = ConiferSnow;
+            var m = NMLitMat(name, dir, bc, n, null, true, sn.x > 0f ? tint : SnowFrost(tint));
+            m.SetVector("_LeafSnow", sn);
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
         /// <summary>The switch as the builder reads it: which species (0..3) and the snags.</summary>
         internal static bool[] ConiferModelsWanted(out bool snags)
         {
@@ -221,8 +255,9 @@ namespace PSXRacing.EditorTools
                 // (the material keeps the NM_Fir_Needles_<Species> name for every species: the LAB row and the shots read the species off it)
                 var needles = s == 1 ? NMLitMat("NM_Fir_Needles_" + ConiferSpecies[s], sdir, "T_Pine_atlas_01_BC", "T_Pine_atlas_01_N", null, true, tint)
                                      : NMLitMat("NM_Fir_Needles_" + ConiferSpecies[s], sdir, "T_Fir_leaves_BC_T", "T_Fir_leaves_N", null, true, tint);
-                // (the pines have no snow atlas: their needles stay as they are in the snow dress)
-                var snow = s == 1 ? needles : NMLitMat("NM_Fir_SnowNeedles_" + ConiferSpecies[s], sdir, "T_Fir_leaves_BC_T", "T_Fir_leaves_N", null, true, SnowFrost(tint));
+                // (trees 12-01: the pine too - the snow is the shader's, not an atlas)
+                var snow = s == 1 ? SnowNeedles("NM_Fir_SnowNeedles_" + ConiferSpecies[s], sdir, "T_Pine_atlas_01_BC", "T_Pine_atlas_01_N", tint)
+                                  : SnowNeedles("NM_Fir_SnowNeedles_" + ConiferSpecies[s], sdir, "T_Fir_leaves_BC_T", "T_Fir_leaves_N", tint);
                 // [young, mature, edge, young alt, mature alt, edge alt]
                 var forms = new int[6] { -1, -1, -1, -1, -1, -1 };
                 for (int f = 0; f < 3; f++)
@@ -236,14 +271,14 @@ namespace PSXRacing.EditorTools
                 if (firs)
                 {
                     var dead = NMLitMat("NM_Fir_Needles_Snag", FirDir, "T_Fir_leaves_BC_T", "T_Fir_leaves_N", null, true, SnagNeedleTint);
-                    var deadSnow = NMLitMat("NM_Fir_SnowNeedles_Snag", FirDir, "T_Fir_leaves_BC_T", "T_Fir_leaves_N", null, true, SnowFrost(SnagNeedleTint));
+                    var deadSnow = SnowNeedles("NM_Fir_SnowNeedles_Snag", FirDir, "T_Fir_leaves_BC_T", "T_Fir_leaves_N", SnagNeedleTint);
                     sv = Load("Snag", FirDir, SnagStem, dead, deadSnow);
                 }
                 // the tall pine snag (24.5 m) for the low (hemlock) snag, when the pines are staged and wanted
                 if (pines && want[1])
                 {
                     var pdead = NMLitMat("NM_Fir_Needles_PineSnag", PineDir, "T_Pine_atlas_01_BC", "T_Pine_atlas_01_N", null, true, SnagNeedleTint);
-                    pv = Load("PineSnag", PineDir, PineSnagStem, pdead, pdead);
+                    pv = Load("PineSnag", PineDir, PineSnagStem, pdead, SnowNeedles("NM_Fir_SnowNeedles_PineSnag", PineDir, "T_Pine_atlas_01_BC", "T_Pine_atlas_01_N", SnagNeedleTint));
                 }
                 kit.coniferSnag[0] = pv >= 0 ? pv : sv; kit.coniferSnag[1] = sv >= 0 ? sv : pv;
             }

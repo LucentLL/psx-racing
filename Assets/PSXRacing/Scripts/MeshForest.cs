@@ -145,6 +145,9 @@ namespace PSXRacing
         public static bool ConiferCardsAB;
         /// <summary>What the loaded stage has (the LAB row "conifers"): null until a stage forest wakes.</summary>
         public static string ConiferModelsBuilt;
+        /// <summary>(trees 12-01) What the last stage loaded has for the fall beeches: PAINTED (n) or TINT; the LAB row's value.</summary>
+        public static string BeechPaintedBuilt;
+        public static bool BeechPainted => true;
         /// <summary>The LAB row's member: present in a build that can take conifer models.</summary>
         public static bool ConiferModels => true;
         float[] coniferD2;
@@ -394,6 +397,14 @@ namespace PSXRacing
                 }
                 if (cn.Count > 0) ConiferModelsBuilt = "MODELS: " + string.Join(", ", cn).ToUpperInvariant();
                 else if (!pooled) ConiferModelsBuilt = "CARDS";
+                // (trees 12-01) the painted beech leaves: a fall dress named NM_beech_leaves_painted_* (PSX_BEECH_PAINTED)
+                if (!pooled)
+                {
+                    int painted = 0;
+                    foreach (var vr in variants)
+                        if (vr != null && vr.leafDress != null && vr.leafDress.Length == 5 && vr.leafDress[3] != null && vr.leafDress[3].name.StartsWith("NM_beech_leaves_painted")) painted++;
+                    BeechPaintedBuilt = painted > 0 ? "PAINTED (" + painted + " BEECHES)" : "TINT";
+                }
             }
             bool gpu = GpuDriven && InitGpu();
             if (!gpu && !pooled) EnsureLegacy();

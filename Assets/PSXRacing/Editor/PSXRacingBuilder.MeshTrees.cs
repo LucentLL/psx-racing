@@ -86,6 +86,12 @@ namespace PSXRacing.EditorTools
             ("flame", Fall2Flame), ("amber", Fall2Amber), ("crimson", Fall2Crimson),
         };
         static readonly Color Fall2Tulip = new Color(1.0f, 0.80f, 0.12f, 0.16f);
+        /// <summary>(trees 12-01) PSX_BEECH_PAINTED=1 at the scene build: Forest 2's painted autumn / winter beech atlases on
+        /// the beech and yellow-bronze share of the canopy beeches (default off: the recolour, as PC89).</summary>
+        internal static bool BeechPainted => System.Environment.GetEnvironmentVariable("PSX_BEECH_PAINTED") == "1";
+        static readonly string[] PaintedBeech = { "beech_tree_03", "beech_tree_07" };
+        static float PaintedFallGain => EnvF("PSX_BEECH_PAINTED_GAIN", 1.15f);
+        static readonly Color PaintedWinterTint = new Color(0.92f, 0.88f, 0.84f);
         const float Fall2Strength = 0.92f;
 
         /// <summary>A FALL 2 leaf material: the sheet at its own tint (white), recoloured to
@@ -579,6 +585,26 @@ namespace PSXRacing.EditorTools
                 bare.SetVector("_LeafVivid", new Vector4(1f, 1f, 0f, 0f));
             }
             var kit = new MeshTreeKit { leafByDress = new[] { bare, green, green, fall2 != null ? fall2[0] : fall[0], bare } };
+            // (trees 12-01) THE PAINTED BEECH (PSX_BEECH_PAINTED, LAB "FALL LEAVES: PAINTED"): Forest 2's own autumn and
+            // winter atlases (same layout and cut as the owned summer sheet, checked) on the canopy beeches that stand for
+            // beech and the yellow-bronze species (PaintedBeech: 03 gold, 07 amber); the recolour stays for the red and
+            // orange share (01 orange, 02 scarlet, 06 flame, 08 crimson). Winter and snow: the painted winter atlas = the
+            // dry brown leaves an American beech holds; the other broadleaves stay bare twigs.
+            Material paintedFall = null, paintedWinter = null;
+            if (BeechPainted && fall2 != null)
+            {
+                if (FindTex(NMTreeDir, "T_beech_atlas_autumn_BC_M") == null || FindTex(NMTreeDir, "T_beech_atlas_winter_BC_M") == null)
+                    Log("WARN: PSX_BEECH_PAINTED: the Forest 2 atlases are not staged (tools/store-assets.ps1 -Only \"Forest 2\") - the recolour as before");
+                else
+                {
+                    paintedFall = NMLitMat("NM_beech_leaves_painted_autumn", NMTreeDir, "T_beech_atlas_autumn_BC_M", "T_beech_atlas_N", null, true, Color.white);
+                    // the phase (early / late fall) and the per-tree hue spread as every fall beech; no recolour (w 0)
+                    Fall2Dress(paintedFall, Fall2Gold, false, 0f, PaintedFallGain);
+                    paintedWinter = NMLitMat("NM_beech_leaves_painted_winter", NMTreeDir, "T_beech_atlas_winter_BC_M", "T_beech_atlas_N", null, true, PaintedWinterTint);
+                    paintedWinter.SetColor("_LeafTulip", GreenSpread);
+                    Log($"BEECH PAINTED: Forest 2's autumn atlas on {string.Join(", ", PaintedBeech)} (fall gain {PaintedFallGain:0.00}), its winter atlas in winter and snow on the same");
+                }
+            }
 
             var list = new List<MeshForest.Variant>();
             int n = 0;
@@ -588,7 +614,12 @@ namespace PSXRacing.EditorTools
                 if (v == null) continue;
                 int f2 = n % Fall2Beech.Length;
                 int fi = n++ % fall.Length;
-                if (fall2 != null)
+                if (fall2 != null && paintedFall != null && System.Array.IndexOf(PaintedBeech, tree) >= 0)
+                {
+                    v.leafDress = new[] { paintedWinter, green, green, paintedFall, paintedWinter };
+                    AddImpostor(v, tree, Color.white, false, Fall2Gold);
+                }
+                else if (fall2 != null)
                 {
                     v.leafDress = new[] { bare, green, green, fall2[f2], bare };
                     AddImpostor(v, tree, Color.white, false, Fall2Beech[f2].target);

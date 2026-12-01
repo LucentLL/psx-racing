@@ -263,9 +263,17 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "conifers", group = LabGroup.World, name = "MOUNTAIN CONIFERS AS MODELS", when = LabWhen.BuiltIn, pcOnly = true,
-                look = "Built into the stage scenes: the owned NatureManufacture firs as 3D trees for hemlock, red spruce, Fraser fir and snags instead of crossed cards (white pine stays cards; shows what the last stage loaded had). A scene build.",
+                look = "Built into the stage scenes: the owned NatureManufacture firs and pines as 3D trees for hemlock, white pine, red spruce, Fraser fir and snags instead of crossed cards, with snow on what faces the sky in the snow dress (shows what the last stage loaded had). A scene build.",
                 env = new[] { "PSX_CONIFER_MODELS" }, requires = "MeshForest.ConiferModels",
                 builtValue = () => MeshForest.ConiferModelsBuilt,
+            });
+            // trees 12-01: Forest 2's painted autumn / winter beech atlases (PSXRacingBuilder.MeshTrees PaintedBeech)
+            Register(new LabRow
+            {
+                id = "beechpainted", group = LabGroup.World, name = "FALL LEAVES: PAINTED", when = LabWhen.BuiltIn, pcOnly = true,
+                look = "Built into the stage scenes: the beech and yellow-bronze share of the broadleaves wear the pack's painted gold-bronze fall leaves and, in winter, the dry brown leaves a beech holds; the reds and oranges stay as they are. A scene build.",
+                env = new[] { "PSX_BEECH_PAINTED" }, requires = "MeshForest.BeechPainted",
+                builtValue = () => MeshForest.BeechPaintedBuilt,
             });
             Register(new LabRow
             {

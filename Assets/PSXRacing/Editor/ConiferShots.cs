@@ -441,7 +441,8 @@ namespace PSXRacing.EditorTools
             holder.SetActive(true);
             tex = new Texture2D(W, H, TextureFormat.RGB24, false);
 
-            yield return Checks(conInst);
+            SnowInit();
+            if (ConiferShots.Env("CS_CHECKS", "1") == "1") yield return Checks(conInst);
             Flush();
             if (ConiferShots.Env("CS_ROAD", "1") == "1") yield return RoadPoses(conInst);
             Flush();
@@ -587,11 +588,50 @@ namespace PSXRacing.EditorTools
                 Hour(h); yield return Settle();
                 forest.ApplyConiferCards(false); yield return Settle(); yield return Settle();
                 GrabPx(); SaveJpg($"EDITOR_ROAD_{name}_{HourName(h)}_MODELS");
+                // (trees 12-01) CS_SNOWAB=1: the same frame with the snow term off and the PC89 frost (OLD)
+                if (ConiferShots.Env("CS_SNOWAB", "0") == "1")
+                {
+                    SnowOld(true); yield return Settle(); yield return Settle();
+                    GrabPx(); SaveJpg($"EDITOR_ROAD_{name}_{HourName(h)}_MODELS_OLD");
+                    SnowOld(false); yield return Settle();
+                }
                 forest.ApplyConiferCards(true); yield return Settle(); yield return Settle();
                 GrabPx(); SaveJpg($"EDITOR_ROAD_{name}_{HourName(h)}_CARDS");
                 forest.ApplyConiferCards(false);
             }
             Say($"ROAD {name}: car at {pos.x:0},{pos.y:0},{pos.z:0}, view {v}, eye {cam.transform.position.x:0.0},{cam.transform.position.y:0.0},{cam.transform.position.z:0.0}");
+        }
+
+        // ---- (trees 12-01) the snow dress's needles: every live copy of NM_Fir_SnowNeedles_* ----
+        readonly Dictionary<Material, (Vector4 snow, Color col)> snowMats = new Dictionary<Material, (Vector4, Color)>();
+        void SnowInit()
+        {
+            Vector4? ov = null;
+            var e = ConiferShots.Env("CS_SNOW", "");
+            if (e.Length > 0)
+            {
+                var v = Vector4.zero; var p = e.Split(',');
+                for (int i = 0; i < 4 && i < p.Length; i++) if (float.TryParse(p[i], NumberStyles.Float, CultureInfo.InvariantCulture, out float f)) v[i] = f;
+                ov = v;
+            }
+            foreach (var m in Resources.FindObjectsOfTypeAll<Material>())
+            {
+                if (m == null || !m.name.StartsWith("NM_Fir_SnowNeedles_") || !m.HasProperty("_LeafSnow")) continue;
+                if (ov.HasValue) m.SetVector("_LeafSnow", ov.Value);
+                snowMats[m] = (m.GetVector("_LeafSnow"), m.color);
+            }
+            Say($"SNOW: {snowMats.Count} live snow-needle materials{(ov.HasValue ? ", _LeafSnow set to " + ov.Value.ToString("0.000") : "")}");
+        }
+        /// <summary>OLD = PC89's snow dress: no snow term, the needles x(1.10, 1.16, 1.26) frost.</summary>
+        void SnowOld(bool old)
+        {
+            foreach (var kv in snowMats)
+            {
+                if (kv.Key == null) continue;
+                kv.Key.SetVector("_LeafSnow", old ? Vector4.zero : kv.Value.snow);
+                var c = kv.Value.col;
+                kv.Key.color = old && kv.Value.snow.x > 0f ? new Color(c.r * 1.10f, c.g * 1.16f, c.b * 1.26f, c.a) : c;
+            }
         }
 
         IEnumerator RoadPoses(List<int> conInst)

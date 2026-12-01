@@ -166,6 +166,8 @@ Shader "PSX/Lit"
         [HideInInspector] _LeafTulip ("Leaf tulip", Color) = (0,0,0,0)
         // FALL 2 (the fallcolour round): x 1 = a fall leaf the season's phase moves (_PSXFallPhase)
         [HideInInspector] _LeafFall ("Leaf fall", Vector) = (0,0,0,0)
+        // (trees 12-01) x > 0: snow on what faces the sky (the conifer models' snow dress): x load, y..z facing band, w albedo
+        [HideInInspector] _LeafSnow ("Leaf snow", Vector) = (0,0,0,0)
         // FALL 2 leaves on a stage's road: x 1 on, y the road's width (m), z its texture's metres along a v unit
         [HideInInspector] _RoadLeaves ("Road leaves", Vector) = (0,0,0,0)
         // A SECOND GROUND LAYER (PSX_GROUNDBLEND, the mountain stages on PC):
@@ -537,6 +539,11 @@ Shader "PSX/Lit"
             float4 _LeafTarget;
             float4 _LeafTulip;
             float4 _LeafFall;
+            float4 _LeafSnow;
+            // (trees 12-01) the conifers' snow: its colour (linear, a touch blue as the ground's snow in shade), and how
+            // much a needle texel's own brightness moves it along the facing band (bright tips catch snow first)
+            #define LEAF_SNOW_TINT   float3(0.93, 0.96, 1.0)
+            #define LEAF_SNOW_TEXEL  1.5
             // FALL 2's leaf light (see the foliage light): the crown shade's floor, the sky and the sun let through
             #define FALL2_AO_FLOOR 0.55
             #define FALL2_THRU_SKY 0.30
@@ -2753,6 +2760,19 @@ Shader "PSX/Lit"
                 {
                     float calmK = _PSXLookOff2.z > 0.0 ? _PSXLookOff2.z : TREE_CALM_K;
                     tex.rgb *= 1.0 - calmK * saturate((1.0 - _PSXNight) * 8.0);
+                }
+                // (trees 12-01) SNOW ON THE CONIFER MODELS (_LeafSnow.x > 0: the snow dress's needles only, set by the
+                // stage builder; 0 on every other material, which then skips this). What faces the sky carries snow:
+                // the upper sides of the needle tiers and the tops white, fading to the green under the boughs; a share
+                // of the spray's own texel structure is kept so the load reads as snow on needles, not paint.
+                // x the load (1 = the snow dress), y z the facing band (N.y from y to z), w the snow's albedo.
+                if (_LeafSnow.x > 0.0)
+                {
+                    float snN = normalize(i.wnrm).y;
+                    float snLum = dot(tex.rgb, float3(0.2126, 0.7152, 0.0722));
+                    float snK = smoothstep(_LeafSnow.y, _LeafSnow.z, snN + (snLum - 0.12) * LEAF_SNOW_TEXEL) * _LeafSnow.x;
+                    float3 snCol = LEAF_SNOW_TINT * _LeafSnow.w * lerp(0.78, 1.04, saturate(snLum * 5.0));
+                    tex.rgb = lerp(tex.rgb, snCol, saturate(snK));
                 }
                 clip(tex.a - _Cutoff);
             #ifdef PSX_LODFADE
