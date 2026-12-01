@@ -1,3 +1,245 @@
+# ROADS 11-30: SHALLOW FORKS, CITY-WIDE (agent "roads1130", 11-30 20:25 to 12-01 01:20; branch `road-survey`, rule code at 3e7af8ef; NOT pushed by me, NOT merged)
+
+**State: Wendover NOT MET. The four nodes NOT MET (n4898, n8282 as OLD again; n566, n3854 still show faults). City-wide
+counts NOT MET (no count is down 90 %). LAB row SHALLOW FORKS ONE ROAD (World, env `PSX_CITY_SHALLOWFORK=1`, "A city
+bake") stays default OLD.** `origin/mountain-nm` 00753bde merged in first (one conflict, this file: both sides kept).
+Every job: edit-mode batch in PSXRoadA, StandaloneWindows64, PSX_PROFILE=PC. No play mode, no exe, no bake, no build,
+nothing pushed. Proof: scratch `roads1130\proof\` (COMMANDS.txt has every job line; RULE.txt, NOTDONE.txt).
+
+## Wendover (n3583, race h6 before checkpoint 7)
+The owner's fault there is a SOLID EDGE LINE between through lanes: OLD carried Albemarle Road (2 lanes) through and
+clipped the 4-lane East Independence Boulevard onto it, so Albemarle's right edge line ran solid between lane 2 and lane
+3 of one pavement for about 115 m, over two asphalt tones, onto two bridge decks that began 20 m apart. NEW: the 4-lane
+road goes through, Albemarle Road is its branch: one pavement, one tone, a dotted lane line to the theoretical gore, two
+channelizing lines with chevrons, one bridge joint (Albemarle's deck carried 20.4 m back). Spot table w3583 and n3583:
+OVERLAY, LINEUNDER, LAYERS 0 | 0. Fork check 0 on every class - but it reads 0 there in OLD too: it does not see this
+fault (as far as I can tell because a solid line ON a lane boundary is in no class of the check; not traced with a
+dump), so its 0 proves only that NEW adds nothing there. The proof at Wendover is the frames and the spot table.
+STILL WRONG in the NEW frames (circled on the sheets): (1) a kink in the north pavement edge and its yellow line where
+Albemarle Road's own ribbon begins, about 66 m past the node (the spot table's KINK 16 -> 26); (2) a 0.17 m jog of the
+bridge joint inside the gore; (3) the chevron bars' ends ragged where the three surfaces meet; (4) the dotted line's
+dashes uneven. So: NOT MET.
+
+## What the fork check counts (read before the numbers)
+Stage 4's five counts were not all faults. The check now names WHO (the road tap's owner of each sheet), and with that:
+- FOREIGN 1,406 = 1,349 places where a road's OWN marks lie in its own lane (arrows, ONLY, an aux lane's dotted line,
+  crosswalks, stop lines) + 54 decks over roads (no height test) + 3. It also could not see a line on a full-width span
+  (one quad, U 0..1: it asked for a whole triangle inside one line column).
+- LAYERED 269 = 178 underlays by design (a gore's seam floor, a seam strip 8 cm down, under a ribbon) + 91.
+- (c) DECK END 56 is the line model's ribbon, not the drawn one: the other road's ribbon is drawn on the ground at the
+  deck's end at 12 of them in OLD, 9 in NEW.
+`Editor/CityForkCheck.cs` is corrected (its header says how): paint is judged per 0.25 m cell on the lane's own level;
+FOREIGN = another road's paint in a lane; own marks, a zone cut's lanes, overpasses and underlays are counted apart;
+ACROSS (new) = a solid line of another road inside the lane of a branch on its clipped stretch (a solid line along a
+lane alongside or across a mouth); (c) also "as drawn"; a bridge-tagged way is read on its ground stretches. Stage 4's
+definitions are still printed on the same runs. (Commit 4753ab75's message says the check was blind at Wendover because
+its roads are bridge ways: WRONG, they are not bridge-tagged; eab40cd9 corrects the comment. The reason is the one above.)
+
+## The rule (all under the switch; OLD is untouched)
+0. WHOSE RULE. Two one-way arms that carry traffic the SAME way at a node (both leave: a fork; both arrive: a merge).
+   Two one-way arms in OPPOSITE senses side by side are a divided road's two carriageways: nothing below touches them
+   (`SfOpposed`; n4898, n8282 are as OLD again). Nor a roundabout's pieces, nor a turn bay (its own nose rule: 79, 80).
+1. THROUGH ROAD (`CityMeshes.ShallowFork.cs`, ShallowForkThrough). Where the arm coming in has two or more such arms
+   carrying on from it within 12 degrees of each other, the through arm is, in this order: a road before a link; the
+   higher class; the more lanes; the same OSM way, then the same name, as the arm coming in; the arm that carries the
+   arm-in's structure on; the wider; the more opposite (the old choice). 16 nodes change city-wide (stage 4's SF1: 17,
+   of which 5 were carriageway splits).
+2. ONE OWNER. The through road owns the shared pavement; the other arm is its branch: the merge zone carries its lanes
+   as the host's own lanes to the nose N (aux lanes, taper: the existing zones), its ribbon starts at N clipped at the
+   host's edge. Host chains follow the rule's through pair and, for a host that is a link, the straightest arm on (a
+   ramp into a ramp: n566). A zone that stands keeps its stand-down when a sibling zone at its node is turned away.
+3. ONE SHEET (`CityMeshes.OneSheet.cs`), at the end of every tile build, by LaneClip's method (polygon subtraction in
+   plan, UVs by barycentrics): cut away on the owner's drawn edge, where the two are one level (0.6 m) - a branch piece
+   inside its host piece's ribbon or inside the arm the host carries on as; the outer of two branches inside the inner;
+   of two arms of one node the lesser inside the greater; a gore filler on a ribbon; a gore's ground on any road but the
+   two it lies between; and with a cut ribbon its lips, span curtains and verge shelf. A marked span's columns end ON
+   the ribbon's edge. Fans, slabs, a ribbon on itself: not touched.
+4. THE DECK CASE (`CityElevation.UnionAbutments`, ForkJointTarget). Two fork partners that run onto twin decks start
+   their decks on ONE joint: the short deck is carried back, up to 40 m (was 15 m; stage 4's SF2 forbade the carry), to
+   where its edge toward the twin meets the twin's own deck-start cross-section. Structure only, no height moves, only
+   ever longer. From there the gore between them is deck surface: no asphalt beside or over the other's slab.
+5. ONE TONE. A one-way branch's first piece takes its host's pavement age: the change of asphalt is a joint across the
+   branch at its next node, not a seam along the fork.
+6. THE GORE (`CityMeshes.ForkGore.cs`). Paved in the host's own slot and texels at the host's density (it was one quad
+   a station in the junction slab's slot, u 0..1 across whatever width), from where the pavements part. The two white
+   channelizing lines as before: they meet at the theoretical gore, as the MUTCD draws them. In a merge zone's gore,
+   white chevrons (0.45 m bars at 45 degrees every 6 m, their point toward the traffic coming; MUTCD 2009 3B.05, 3B.24,
+   figures 3B-8 to 3B-10) from where the neutral area is 1.2 m wide to the nose, cut into the three surfaces they cross.
+7. THE NOSE. Where the two pavement edges are 2.4 m apart (ROAD_RULES section 3) the land begins with a half circle
+   tangent to both edges (radius half the gap, 1.2 m, 14 pieces: within 1 cm), its tip toward the paint; ground between
+   the two edges from there to where the branch lets go (4.5 m), closed against both; the old verge from there on. On
+   a structure the fill runs on to the old rail nose. Two or three branches on one side of one node keep the OLD filler
+   (each one's gap to the host holds the other's pavement).
+8. THE LANE ALONGSIDE (`CityMeshes.ForkMouth.cs`). A branch with no zone (a host below tier 1, a zone turned away, a
+   slip lane beside its road for 100 m and more) is a lane of its host until the lines part: the host's edge line is a
+   DOTTED lane line (MUTCD 3B.04 / 3B.09) for exactly as long as it lies inside the branch's travelled way, measured on
+   the two roads as drawn every metre, through the host's pieces, under 5 degrees too, and for a branch with a jog at
+   its node that then runs 30 m or more beside its host (the old mouth rule: 5 to 35 degrees, a straight-line estimate
+   at the node, the host's first piece, 60 m at most, Five Points only). From there the two solid lines part and the
+   branch's own pavement widens beside the host's (the taper is the wedge the clip leaves).
+NOT CHANGED: the graph, the lane counts, the lane model's centre lines, the eases, the control trims. The lane model
+did not have to change.
+
+## Numbers (EDITOR; OLD | NEW; a place = a 4 m cell counted once)
+FORK CHECK, the 649 shallow pairs city-wide (928 tiles built live; `proof\forkcheck_old_new.txt`, by who and per spot):
+  class              OLD | NEW    down    what is left in NEW, by kind
+  FOREIGN             33 | 25     24 %    two shallow arms at a node the trims draw as a FAN (n545, n470 looked at; no branch,
+                                          no zone, no measured mouth there: the greater arm's edge line lies across the
+                                          lesser's lane) 24; a fan 1
+  COPLANAR           940 | 368    61 %    a junction fan on a ribbon 157 (OLD 150: not this class, the spots' 55 m take in
+                                          whole junctions); two arms in OPPOSITE senses side by side 87 (rule 0: left as OLD);
+                                          one ribbon on itself 80 (OLD 78: consecutive spans lapping at a skewed section);
+                                          untapped pieces 32 (as OLD); two old fillers 5; fan on fan / on a filler 5; other 2.
+                                          Gone: a filler on a ribbon 274 -> 0, two links at one node 68 -> 0, a road and a
+                                          link at one node 261 -> 63 (the 63 are in opposite senses)
+  LAYERED             91 | 65     29 %    fans 36; opposite senses 14; untapped 12; two roads with no common node 3
+  MATERIAL            15 | 9      40 %    untapped on a ribbon 5; an old filler on another ribbon 4
+  (c) DECK END        56 | 56      0 %    the line model's count; as drawn on the ground 12 | 9. The rule moved 3 deck starts
+                                          (e2370 Wendover 20.4 m, e3888 12.6 m, e2358 1.6 m)
+  ACROSS (new class) 123 | 23     81 %    a road and a link at one node 21 (not looked at one by one: why a solid line is
+                                          still in the link's lane there is not established); n3854's second exit 1; 1
+  Stage 4's 17 nodes: COPLANAR 67 | 11, LAYERED 9 | 5, ACROSS 4 | 3, FOREIGN 0 | 0. Worse on a class at n152 (COPLANAR
+  0 | 2), n1900 (0 | 1), n700 (0 | 1): a ribbon on itself at the new zones; n7070 (COPLANAR 2 | 4, ACROSS 0 | 1).
+  Of the 649 pairs 278 changed; worse on some class at 12 (p013 p399 p460 p541 p542 p543 p544 p554 p593 p594 p628 p645:
+  one or two places each).
+  Wendover (w3583, n3583): 0 on every class in NEW; OLD 0 too but MATERIAL 2 (see "Wendover" above: the check does not see
+  the owner's line).
+  NO COUNT IS DOWN 90 %: NOT MET. (At 7dca3c37, before rule 0 took the opposite-sense pairs out, COPLANAR read 296 and
+  LAYERED 50; those cuts bared ground between a divided road's carriageways and were taken back.)
+
+SPOT TABLE, 49 spots (island gate, spot mode, tiles built live; `proof\spot_table.txt`), SUM OLD | NEW:
+  RAISED 371 | 346, HOLES 58 | 36, LAYERS 270 | 224, STEP 311 | 278: better.
+  SEETHRU 85 | 103, OVERLAY 76 | 84, LINEUNDER 10 | 18, KINK 1151 | 1170: WORSE.
+  Verdicts: SAME 17, BETTER 9, MIXED 21, WORSE 2 (n556: RAISED 0 | 3, SEETHRU 0 | 3, LINEUNDER 0 | 2; n3583: KINK 1 | 3).
+  Wendover w3583: OVERLAY 0 | 0, LINEUNDER 0 | 0, LAYERS 0 | 0, RAISED 0 | 0, HOLES 0 | 0, STEP 0 | 0, SEETHRU 6 | 5,
+  KINK 16 | 26. Spots 79, 80, 81: SAME. Spot 77: CHANGED (RAISED 5 | 3, LINEUNDER 4 | 2, STEP 10 | 9, SEETHRU 1 | 3).
+  The four nodes: n4898 BETTER (STEP 4 | 3, the rest equal), n8282 SAME, n566 MIXED (HOLES 6 | 0, KINK 29 | 24; RAISED
+  18 | 19, SEETHRU 1 | 3, LINEUNDER 0 | 1, LAYERS 0 | 2, STEP 0 | 2), n3854 MIXED (RAISED 5 | 0, LAYERS 13 | 8, STEP
+  15 | 10; SEETHRU 0 | 1, OVERLAY 0 | 4, HOLES 0 | 1, KINK 16 | 40).
+  SEETHRU is 1,520 -> 1,674 rays that met a face from behind and 8 -> 6 that went under the land (of 7.15 million).
+
+LINE GATE, ONE BOX only (-3300,1500 .. 4700,4500: Uptown + Independence, 367 road tiles; `proof\linegate_old_new.txt`):
+  ALL 1229 | 1243 places: WORSE by 14. KINK 239 | 245 (painted line 56 | 64, pavement edge 183 | 181), CONT 109 | 125
+  (pavement edge steps 1 | 13, a line ends inside its road 61 | 64, a line steps at a joint 3 | 4), WIDTH 33 | 34,
+  SURFACE 16 | 17 worse; SHIFT 142 | 138, SJOG 109 | 108, JUNCTION 76 | 74 (a solid line across a road mouth 14 | 12),
+  STEP 399 | 396 better; MEDIAN, BARRIER, BRIDGE equal. NOT run city-wide.
+ISLAND GATE OVER THE TEN RACE ROUTES (c7 c1 c2 h6 h7 x1 independence tryon uptown i485west; `proof\routes_old_new.txt`):
+  297 tiles. TOTAL RAISED 5707 | 5613, OVERLAY 828 | 825, LAYERS 1135 | 1097, STEP 468 | 440: better; HOLES 68 | 68.
+  SEETHRU 218 | 242 (674 -> 726 rays that met a face from behind): WORSE on c1, c2, h6 (28 | 31), h7, independence,
+  uptown (44 | 52), i485west. LINEUNDER 43 | 100: WORSE (uptown 5 | 40, i485west 0 | 15, independence 2 | 7, h7 1 | 5,
+  h6 0 | 1; not looked at: a dotted mouth turns a plain span into painted columns, which this gate's per-triangle
+  paint test then sees beside a kerb - likely, NOT verified). c7: nothing worse (LINEUNDER 5 | 3, STEP 76 | 61).
+  Rivals' line: 0 points on an island, 0 within 0.5 m of a curb on all ten routes, both ways.
+  Build 345 -> 368 ms a tile on these tiles (+6.7 %).
+KINK PROBE (`proof\kinks_kO.txt`, `kinks_kN.txt`): the junction fans' rings city-wide equal (corner with no return 1541,
+  return facets 66489, mouth corners 972); ribbon-outline kinks at the zones 10,454 | 10,506 (diverge 5304 | 5341 with
+  392 | 395 zones, merge 5150 | 5165): WORSE by 52; within 60 m of the owner's five spots 120 | 123 (spot 78: 30 | 33;
+  77, 79, 80, 81 equal).
+SOLVER TESTS (JunctionOutlineTests.RunAll, switch on; `proof\unity_tests.txt`): 1 FAIL, the known rule fixture g44
+  (g44_slip, a 6.0 degree kink); every other line PASS (37 PASS lines; the sweep 60 cases, 0 fail).
+
+COST (the fork check's 928 tiles, the same tiles both ways): 5,465 -> 5,865 triangles a tile (+7.3 %), build 242 -> 267 ms
+  a tile (+10 %), of which ONE SHEET 16.0 ms a tile (370,474 guest triangles tested, 61,082 cut, 86,214 dropped - by their
+  number mostly the lips and curtains of branches' clipped stretches inside their hosts; not looked at one by one). 891 rounded noses, 3,816
+  chevron bars in 656 zones, about 950 measured dotted mouths (16 km), 16 nodes with a new through road.
+
+## Pictures (EDITOR, noon, 1920x1080, OLD | NEW, what is left circled) - `roads1130\proof\`
+51 sheets `sheet_<id>_<view>.png`, OLD | NEW side by side, red circles on the NEW half for what is left (CIRCLES.tsv).
+Circled = NOT MET there. A sheet with no circle was not judged to be right: only the sheets named below were looked at.
+- Wendover: `sheet_w40_plan40` (71 m), `sheet_w160_plan` (160 m), `sheet_wdeck_plan40` (the bridge joint), `sheet_wchase_chase_noon`
+  (from x 4030 z 1733 along e3521), `sheet_gw_plan` (the joint, 43 m). OLD: the solid line between lanes, two tones, the
+  stepped deck edge. NEW: one pavement; circled: the edge kink, the joint's jog, ragged bar ends. The dark sliver on the
+  embankment south-west of the road is in OLD too (moved 5 m): not judged.
+- The four nodes: `sheet_n3854_plan40` + `sheet_g3854_plan` (circled: a ground island in the paved gore, two pointed noses,
+  an angular flare of the outer edge), `sheet_n566_plan40` + `sheet_g566_plan` (circled: the paint point with a yellow
+  sliver, an angular bend), `sheet_n4898_plan40` (NEW = OLD), `sheet_n8282_plan40` (as OLD two sheets on one plane; which
+  one shows differs between the two frames: circled).
+- The five longest overlaps: `sheet_f01` .. `sheet_f05` (f01 looked at in an earlier run: a full aux lane, dotted line, gore lines).
+- Ten over the classes: `sheet_c01` .. `sheet_c10` (looked at: c01 + `sheet_gc01_plan` Providence Road's lane to I-485: OLD a
+  dark strip behind a solid line with a square step, NEW one tone and a dotted line, circled: the lane only 1.5 m wide at
+  its start, two deck tones with joints 0.3 m apart; c03 a left lane alongside, dotted white; c05 no change; c07 a link
+  leaving to the LEFT beside its carriageway: NEW dots that carriageway's left edge line in white for the link's length,
+  the link's own yellow edge beyond it; whether that reads right at speed was not judged).
+- On structures: `sheet_s01`, `sheet_s02` (looked at: no visible change either way).
+- Where the spot table got worse: `sheet_g556`, `g618`, `g3924`, `g2309a`, `g2309b`, `g8978`, `g1900`, `g7070`, `g13096`,
+  `g12219`, `g10361`, `g77`, `gc07b` (plan 43 x 24 m). Looked at: g556 and g3924 (one pavement from above, ragged bar ends
+  circled), g618 (tangled gore lines, an angular corner: circled), g77 (spot 77: rounded nose, one chevron, the paint
+  point with a yellow sliver circled). None shows a hole from above; the gate's SEETHRU there was not found in a frame.
+- Samples: `sheet_p003` .. `p646`, `m015`, `m129` (not looked at in the final run).
+
+## Not done, not verified, what a play test should watch
+NOT DONE (each one a fault that still shows; none is presented as progress)
+- THE GATES GOT WORSE ON SOME CLASSES (numbers above). Spot table: SEETHRU 85 -> 103 (faces met from behind: the gate's
+  notes name vertical faces of the roads and kerbs meshes - pavement lips and span curtains - at the gores of the nodes
+  whose through road changed: 556, 566, 618, 1900, 2309, 3924, 8978, and at c01 and 77), OVERLAY 76 -> 84 (n7070, n3854,
+  n13096), LINEUNDER 10 -> 18 (n3924, n556, n566, n618, n1900), KINK 1151 -> 1170. Line gate box: pavement edge steps
+  1 -> 13, painted line kinks 56 -> 64. CAUSE NOT FOUND for SEETHRU: two guesses were tried and neither moved it (ground
+  over a third road: cut away now; a cut ribbon's lips and verge shelf left standing: taken with it now). What the dumps
+  show at n556 and n566: the branch's first spans beside the nose stand 3 - 7 cm over the host's pavement and their
+  double-sided curtains show as risers. From above these places show no hole; a low camera was not flown there.
+- PAVEMENT EDGE STEPS WHERE A BRANCH'S OWN RIBBON BEGINS (Wendover's kink 66 m past the node; 12 more in the line gate's
+  box): the host's aux lane ends at N at its lane count's width and the branch's ribbon begins at its own width. Not
+  eased.
+- n3854 (three exits on one side of one node, and three more such nodes): NOT RIGHT. The zones carry one aux lane a side
+  (the line model takes the widest aux ease, it does not stack them), so the second and third exit start as clipped
+  wedges; sibling gores keep the OLD filler (pointed noses), and one gore still lays a ground island inside the paved
+  gore (sheet g3854). Stacked aux lanes would need AuxLineShift / AuxProfile to add up: a lane-model change, not made.
+- n566: one pavement in the fork check, but the 2-lane ramp now goes through with its own 5 degree bend at the node, and
+  the spot table is mixed there (above).
+- n618: the rule makes the ramp that keeps its OSM way the through road; the other ramp's first segments are 12 degrees
+  off it but it then swings to 45: a branch at that angle, its gore lines tangled, an angular corner. OLD is wrong there
+  too (a square ramp end across the other ramp), differently.
+- Chevrons: cut into three meshes in three frames (host (lat, s), branch (lat, s), the fill in plan); where the pieces
+  meet a bar's end is 0.2 - 0.3 m out of line (ragged ends at every bar: sheets g556, g3924, wdeck). No chevrons where
+  the branch has no merge zone: the two lines and plain fill only.
+- The two channelizing lines still meet in a paint POINT at the theoretical gore (MUTCD figure 3B-8 draws it so; stage 3
+  had circled it), and a yellow sliver of the branch's left line shows in it at a merge (g77, g566).
+- The Wendover bridge joint: a 0.17 m jog inside the gore (measured on the frame; its cause was not traced).
+- A lane alongside is a dotted line on the host's edge and the wedge the clip leaves: its width is what the map's
+  geometry gives (1.5 m at its start beside Providence Road), not a full lane; the map's line was not moved. Its own
+  bridge deck has its own tone and a joint 0.3 m from the road's (gc01).
+- Junction fans over ribbons (the largest kind left in COPLANAR and LAYERED): a fan stands 1.2 cm proud of its arms' ends
+  by design and the fork spots' 55 m take in whole junctions. The junction rounds' class; ONE SHEET does not touch a fan.
+- Shallow arms at a FAN node (210 zones refused "not a mitred node": n470, n545): no branch, no zone, no measured mouth;
+  ONE SHEET cuts the lesser arm under the greater and the greater's edge line then lies across the lesser's lane (what
+  is left of FOREIGN). Making such a node a mitred fork changes the control trims: not made.
+- A divided road's two carriageways where they part (rule 0), and a link laid beside an opposing carriageway (c07): left
+  exactly as OLD, with OLD's own double sheets (n8282: COPLANAR 2 | 2; 87 places of COPLANAR, 14 of LAYERED city-wide).
+- One ribbon on itself: consecutive spans lapping in a wedge at skewed sections (a mitre, a zone's end). Same before.
+- (c) deck ends inside another road: the rule moves only fork partners' decks (3 moved). A ramp that joins at a bridge's
+  end node, or a ramp's own bridge ending beside a motorway, is not carried on the motorway's structure.
+- Spot 77 CHANGED (the brief asked for it unchanged): it is a shallow slip, so the rule gives it the paved gore, a
+  rounded nose, one chevron and a measured dotted mouth. Gate there: RAISED, LINEUNDER, STEP better, SEETHRU worse.
+- Step 5 (the stage 2 gap: stop lines and crosswalks at survey-kerb junctions): not proposed, steps 1 - 4 are not all met.
+
+NOT VERIFIED
+- No play mode, no exe, no bake, no build: traffic, rivals, the race line and the minimap on the new surface are not
+  tested. The lane model is unchanged, but at the 16 nodes host and branch swapped roles (ZoneLanePoint moves a branch's
+  lane onto the host's aux lane between N and the node).
+- The line gate ran on ONE BOX (Uptown + Independence, 367 tiles), not city-wide (25 - 60 min a run).
+- The carried decks (3): the ground and the structure UNDER a deck carried 20 m back over an embankment (Albemarle Rd
+  at Wendover) were not looked at from below or from the side; only plan and chase frames.
+- No photo or county pavement check of any fork (the survey showed one pavement at 552 of 649 pairs: not re-run).
+- Night, rain, the wet-road reflections on the new fill and on cut edges: not looked at.
+- The 16 km of measured dotted mouths were looked at in a dozen frames, not walked. 21 of the fork check's ACROSS places
+  are left and were not looked at one by one.
+- The last two rule changes (rule 0, 2ce04279 and 3e7af8ef) went in at midnight: the fork check, the spot table, the
+  line gate box, the tests and the frames were all run again on them, but nothing after them was iterated on.
+- The solver tests print 37 PASS lines and 1 FAIL (the fixture g44); the brief counts 33 tests: not reconciled.
+
+A PLAY TEST SHOULD WATCH
+- Wendover race h6 before checkpoint 7: the split in both lane groups, the kink of the left edge 66 m past the node, the
+  bridge joint, the side rail and abutment of Albemarle Rd's longer deck, nothing floating under it.
+- The 16 nodes whose through road changed (152, 556, 566, 618, 700, 1407, 1900, 1926, 2302 I-277 / US 74, 2309, 3583,
+  3854, 3924, 6274, 7070, 8465): traffic and rivals through the merge or split, no car on the gore, no retire; from the
+  driver's eye, a step of a few centimetres or thin faces at the gore's edges (the gate's SEETHRU, RAISED).
+- Any motorway exit: wheels over the chevrons (paint only), over the rounded nose and the flush grass wedge behind it
+  (no kerb, no rail there on the ground; on a deck the old rail nose).
+- Along a ramp's edge beside its host: hairline cracks or sparkle where ONE SHEET cut a sheet on another's edge (new
+  vertices on an edge that has none), at dusk and with headlights.
+- Dotted lines beside every slip and lane alongside city-wide (they were Five Points only), white on either side.
+- The tone joint now lies across each ramp at its first node.
+
 # ROAD SURVEY, STAGE 4: THE SHALLOW-FORK CHECK, THE DECK START (agent "survey", 11-27 ~15:15-16:20; branch `road-survey`; NOT pushed by me, NOT merged)
 
 **State: Wendover NOT MET, the 17 nodes NOT MET. LAB row SHALLOW FORKS ONE ROAD stays default OLD.** Done: step 1 (the
