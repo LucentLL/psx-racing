@@ -44,14 +44,13 @@ namespace PSXRacing.City
     /// Each tile draws the panels whose first post stands in it, on the shared
     /// ground (CityMeshes.SharedGroundAt: the same number whichever tile asks),
     /// so neighbouring tiles meet post to post.
-    /// PSX_CITY_NOISEWALLS=1 draws them (default OLD: none). A city bake.
+    /// PSX_CITY_NOISEWALLS=0: none (the OLD city). A city bake.
     /// </summary>
     public static class CityNoiseWalls
     {
-        /// <summary>OFF by default (12-01): at dusk and at night the walls read 1.1-2.8x the
-        /// barrier beside them (the lamps' and headlamps' light on a tall face; nw_probe.txt).
-        /// PSX_CITY_NOISEWALLS=1 draws them.</summary>
-        public static bool On = System.Environment.GetEnvironmentVariable("PSX_CITY_NOISEWALLS") == "1";
+        /// <summary>ON by default (coordinator 12-01, after the like-for-like light check).
+        /// PSX_CITY_NOISEWALLS=0: none (the OLD city).</summary>
+        public static bool On = System.Environment.GetEnvironmentVariable("PSX_CITY_NOISEWALLS") != "0";
 
         /// <summary>The submeshes' slots, in order (CityWorld.Attach).</summary>
         public static readonly CityMeshes.Slot[] Slots = { CityMeshes.Slot.Concrete, CityMeshes.Slot.FacadeBrick };

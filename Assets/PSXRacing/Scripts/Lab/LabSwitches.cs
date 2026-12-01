@@ -383,7 +383,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "noisewalls", group = LabGroup.World, name = "HIGHWAY NOISE WALLS", when = LabWhen.BuiltIn,
-                look = "Built into the city tiles: the mapped highway sound walls (I-77, I-485, I-277, US 74), grey concrete on a barrier at the shoulder, brick red set back, posts every 4.5 m, broken at every road and bridge. Opt-in (PSX_CITY_NOISEWALLS=1): off by default until their dusk and night light matches the barriers. A city bake.",
+                look = "Built into the city tiles: the mapped highway sound walls (I-77, I-485, I-277, US 74), grey concrete on a barrier at the shoulder, brick red set back, posts every 4.5 m, broken at every road and bridge. Default NEW; PSX_CITY_NOISEWALLS=0: none. A city bake.",
                 env = new[] { "PSX_CITY_NOISEWALLS" }, requires = "CityNoiseWalls.On",
                 builtValue = () => PSXRacing.City.CityNoiseWalls.On ? "ON" : "OFF",
             });
