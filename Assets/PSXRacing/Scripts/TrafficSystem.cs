@@ -553,7 +553,12 @@ namespace PSXRacing
         /// SPEED). The body is handed its lane's own motion plus a pull back onto the lane of at most
         /// <see cref="ServoPullMps"/>, not (target - position) / step whatever the distance (Place).</summary>
         public static bool ServoCapOn = System.Environment.GetEnvironmentVariable("PSX_TRAFFIC_SERVO_CAP") != "0";
-        const float ServoPullMps = 4f;
+        const float ServoPullMps = 4f, ServoRacerM = 14f;
+        bool RacerWithin(Vector3 p, float m)
+        {
+            foreach (var f in field) { float dx = f.pos.x - p.x, dz = f.pos.z - p.z; if (dx * dx + dz * dz < m * m) return true; }
+            return false;
+        }
         /// <summary>For the harness: knocks renamed to the racer touching the car.</summary>
         public static int KnocksRenamed, PushedOn;
         const float NoseInS = 4f, NoseCreepMps = 1.2f;
@@ -1503,7 +1508,9 @@ namespace PSXRacing
             // last lane point to this one, no faster than the car drives) plus a pull back onto the lane of at most
             // ServoPullMps: a body a racer has pushed 0.6 m off its point was sent back at 30 m/s, a speed it never had,
             // which the racer's contact read as a 100 km/h hit (and the solver used to shove the racer)
-            if (ServoCapOn && c.haveTarget)
+            // ...with a racer within ServoRacerM: away from the racers two traffic cars that touch are still sent back
+            // at once (pulled apart at 4 m/s, a touch in a stopped queue went on for seconds and became a pair of wrecks)
+            if (ServoCapOn && c.haveTarget && RacerWithin(c.rb.position, ServoRacerM))
             {
                 float dt = Time.fixedDeltaTime;
                 Vector3 lane = (target - c.lastTarget) / dt;
