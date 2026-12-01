@@ -29,7 +29,7 @@ namespace PSXRacing.EditorTools
     /// the road the "edge" form (the pack's standalone firs, branched to the ground); otherwise the mature form,
     /// a second mature / edge form picked by hash where the table has one. The pack's firs are round: no turning.
     /// One species shares one atlas, so each species has its own needle tint (spruce lighter and yellower,
-    /// hemlock darker). The snow dress (snow lying) wears the pack's snow needles. No fall recolour: the same needles in fall.
+    /// hemlock darker). The snow dress (snow lying) wears the green needles a little lighter and cooler (SnowFrost). No fall recolour: the same needles in fall.
     /// The foot is LoadVariant's (the trunk's 2nd percentile, as the NM beeches); Fir_04 / Fir_05 skip their
     /// heaviest level. The far card is each tree's own picture (tree match), as the beeches'.
     /// </summary>
@@ -103,11 +103,11 @@ namespace PSXRacing.EditorTools
             return c;
         }
         static readonly Color SnagNeedleTint = new Color(0.78f, 0.64f, 0.50f);
-        /// <summary>The snow needles against the species tint: the pack's snow atlas is near white and PSX/Lit's leaf
-        /// gain (x1.6) lifts it further; at 1.0 (tint lerped to white) the firs read frosted pale grey from the road
-        /// (proof\snow, 11-30), brighter than the crossed cards' dark green with white tops.</summary>
-        const float SnowNeedleGain = 0.7f;
-        static Color SnowDim(Color c) => new Color(c.r * SnowNeedleGain, c.g * SnowNeedleGain, c.b * SnowNeedleGain, 1f);
+        /// <summary>THE SNOW DRESS: the green needles, a little lighter and cooler (frost). The pack's snow atlas
+        /// (T_Fir_snow_leaves_BC_T) is every spray rimed white (55 % of its texels over 170 in every channel): through
+        /// PSX/Lit's leaf gain the firs read pale grey (proof\snow) and dimmed to 0.7 olive (proof\snow2); the crossed
+        /// cards' winter is dark green with white tops, which the pack draws only by its own shader's up-facing blend.</summary>
+        static Color SnowFrost(Color c) => new Color(c.r * 1.10f, c.g * 1.16f, c.b * 1.26f, 1f);
 
         /// <summary>The switch as the builder reads it: which species (0..3) and the snags.</summary>
         internal static bool[] ConiferModelsWanted(out bool snags)
@@ -143,6 +143,7 @@ namespace PSXRacing.EditorTools
         {
             kit.conifer = new int[4][];
             kit.coniferSnag = new int[2] { -1, -1 };
+            coniferLeafLow.Clear(); coniferSunk = 0; coniferBuried = 0;
             var want = ConiferModelsWanted(out bool snags);
             bool any = snags; foreach (var w in want) any |= w;
             if (!any) return null;
@@ -206,6 +207,7 @@ namespace PSXRacing.EditorTools
                 v.conifer = true;
                 int vi = list.Count;
                 list.Add(v); added.Add(v); names.Add(id); have[id] = vi;
+                coniferLeafLow[vi] = LeafLowOf(v);
                 Log($"Conifers: {id} {v.height:0.0} m{(skip > 0 ? " (LOD0 skipped)" : "")}, submeshes [{string.Join(", ", barkNames)}]");
                 return vi;
             }
@@ -220,7 +222,7 @@ namespace PSXRacing.EditorTools
                 var needles = s == 1 ? NMLitMat("NM_Fir_Needles_" + ConiferSpecies[s], sdir, "T_Pine_atlas_01_BC", "T_Pine_atlas_01_N", null, true, tint)
                                      : NMLitMat("NM_Fir_Needles_" + ConiferSpecies[s], sdir, "T_Fir_leaves_BC_T", "T_Fir_leaves_N", null, true, tint);
                 // (the pines have no snow atlas: their needles stay as they are in the snow dress)
-                var snow = s == 1 ? needles : NMLitMat("NM_Fir_SnowNeedles_" + ConiferSpecies[s], sdir, "T_Fir_snow_leaves_BC_T", "T_Fir_leaves_N", null, true, SnowDim(tint));
+                var snow = s == 1 ? needles : NMLitMat("NM_Fir_SnowNeedles_" + ConiferSpecies[s], sdir, "T_Fir_leaves_BC_T", "T_Fir_leaves_N", null, true, SnowFrost(tint));
                 // [young, mature, edge, young alt, mature alt, edge alt]
                 var forms = new int[6] { -1, -1, -1, -1, -1, -1 };
                 for (int f = 0; f < 3; f++)
@@ -234,7 +236,7 @@ namespace PSXRacing.EditorTools
                 if (firs)
                 {
                     var dead = NMLitMat("NM_Fir_Needles_Snag", FirDir, "T_Fir_leaves_BC_T", "T_Fir_leaves_N", null, true, SnagNeedleTint);
-                    var deadSnow = NMLitMat("NM_Fir_SnowNeedles_Snag", FirDir, "T_Fir_snow_leaves_BC_T", "T_Fir_leaves_N", null, true, SnowDim(SnagNeedleTint));
+                    var deadSnow = NMLitMat("NM_Fir_SnowNeedles_Snag", FirDir, "T_Fir_leaves_BC_T", "T_Fir_leaves_N", null, true, SnowFrost(SnagNeedleTint));
                     sv = Load("Snag", FirDir, SnagStem, dead, deadSnow);
                 }
                 // the tall pine snag (24.5 m) for the low (hemlock) snag, when the pines are staged and wanted
@@ -252,6 +254,39 @@ namespace PSXRacing.EditorTools
         }
 
         static List<string> coniferNames;
+
+        /// <summary>Each conifer model's lowest needle over its foot (m, at scale 1), by variant index.</summary>
+        static readonly Dictionary<int, float> coniferLeafLow = new Dictionary<int, float>();
+        internal static int coniferSunk, coniferBuried;
+        /// <summary>The margin under the lowest ground round the trunk (the lattice against the ground's collider).</summary>
+        const float ConiferFootMargin = 0.1f;
+
+        /// <summary>NO FLOATING TREES (owner): the root flare of a conifer model at or under the lowest ground within
+        /// 0.6 m x scale of its trunk (eight directions and the centre, on the stage lattice), less a margin. False
+        /// when the uphill ground would then stand more than 0.3 m over its lowest needles: the site is skipped.</summary>
+        static bool ConiferFoot(int vi, float x, float z, float sc, ref float y)
+        {
+            float r = 0.6f * sc, lo = StageLatticeY(x, z), hi = lo;
+            for (int a = 0; a < 8; a++)
+            {
+                float an = a * Mathf.PI * 0.25f;
+                float g = StageLatticeY(x + Mathf.Cos(an) * r, z + Mathf.Sin(an) * r);
+                lo = Mathf.Min(lo, g); hi = Mathf.Max(hi, g);
+            }
+            float need = lo - ConiferFootMargin;
+            if (y > need) { y = need; coniferSunk++; }
+            if (coniferLeafLow.TryGetValue(vi, out float leaf) && hi - y > leaf * sc + 0.3f) { coniferBuried++; return false; }
+            return true;
+        }
+
+        static float LeafLowOf(MeshForest.Variant v)
+        {
+            int leaf = System.Array.IndexOf(v.leafSub, true);
+            if (leaf < 0 || !TreeKit.Read(v.lods[0], leaf, out var vs, out var ts)) return 0f;
+            float lo = float.MaxValue;
+            foreach (int i in ts) lo = Mathf.Min(lo, v.pre.MultiplyPoint3x4(vs[i]).y);
+            return lo == float.MaxValue ? 0f : Mathf.Max(0f, lo);
+        }
 
         /// <summary>The far cards of the conifer models: each its own LOW mesh, every dress (the beeches' tree match).</summary>
         static void ConiferMatchCards(List<MeshForest.Variant> added)

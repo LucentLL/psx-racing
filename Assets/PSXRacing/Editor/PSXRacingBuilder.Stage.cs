@@ -8493,6 +8493,9 @@ namespace PSXRacing.EditorTools
                             // (a conifer is shortened or moved, never swapped for a beech sapling or a bush)
                             var fit = FitPlant(PlantClass.Canopy, kit, ref tx, ref tz, ref ty, ref sc, ref vi,
                                                CanopyBaseAt, 0.45f, coniferVi >= 0 ? new PlantSwap[0] : CanopySwaps(kit), yaw);
+                            // NO FLOATING CONIFERS: the model's root flare sunk to its downhill ground; a site where that
+                            // would bury its lowest needles is skipped (no model, no card)
+                            if (coniferVi >= 0 && fit != PlantFit.Dropped && !ConiferFoot(vi, tx, tz, sc, ref ty)) fit = PlantFit.Dropped;
                             if (fit != PlantFit.Dropped)
                             {
                                 if (fit == PlantFit.Moved && StageCorridor(tx, tz, ForestBand + 10f, out RoadFoot mvf))
@@ -8666,7 +8669,7 @@ namespace PSXRacing.EditorTools
                         per.Add((lv != null ? lv.name : "variant " + kv.Key) + " " + kv.Value);
                     }
                     Log($"Stage forest, CONIFER MODELS: {coniferModels} conifers as models ({string.Join(", ", per)}), " +
-                        $"{coniferCardsAB.Count} A/B card chunks.");
+                        $"{coniferCardsAB.Count} A/B card chunks; feet: {coniferSunk} sunk to the downhill ground, {coniferBuried} sites skipped (the sink would bury the lowest needles).");
                 }
                 if (mfTilt.Count > 0)
                 {
