@@ -1,3 +1,83 @@
+# TRAFFIC FAULTS 11-30 (agent "traffic1130", branch `traffic-faults` from origin/mountain-nm 3b54ed03, 11-30 20:30 - 12-01 01:15; NOT pushed, NOT merged)
+
+**1 MET in the editor (the retirement; the snag stays) | 2 MET | 3 MET | 4 NOT MET (not reproduced; free roam is CityTraffic, off limits) | 5 NOT MET (the two phantoms closed; a real squeeze head-on seen) | 6 NOT MET (clamp built, default OLD) | 7 NOT MET (not reproduced in the editor).**
+
+All numbers: the hidden EDITOR in PSXPerf, batch, -buildTarget StandaloneWindows64, PSX_PROFILE=PC, every run muted (`[MasterOut] test run: the sound is muted` counted once in each of 20 tour runs and 7 race-play jobs (r2_new_a reached its 26 min budget after seeds 0-1; its editor was stopped and seeds 2-5 ran as r2_new_c)). Race time, never wall clock. The city tiles were built live (the sandbox's CityTiles are bake format 6, this code reads 5), so a stage needs up to 170 s to come up (tour `&loadwait=600`).
+
+## The new rows (Traffic tab, live, env + static)
+
+| LAB row | env | static | default | what |
+|---|---|---|---|---|
+| TRAFFIC SERVO: REAL SPEED | PSX_TRAFFIC_SERVO_CAP | TrafficSystem.ServoCapOn | NEW | With a racer within 14 m, a traffic body is handed its lane's own motion plus a pull back onto the lane of at most 4 m/s, not (target - position) / step. |
+| HITS: NOT UNDER THE ROAD | PSX_RESP_UNDER_ROAD | CollisionResponder.UnderRoadOn | NEW | A contact with a static that is not the road, every point of it more than 3 cm under the road surface above it, is no hit and no scrape: a rival takes no part of it; the player keeps its drag, voice and shake and only the record (WorstHit, DamageScore, HardHits) skips it. |
+| TRAFFIC BENDS, NOT KINKS | PSX_TRAFFIC_SMOOTH_BEND | TrafficSystem.SmoothBendOn | NEW | Traffic slows for the line's turn over 24 m, and where the race line jogs sideways and back (a step of 12 deg or more, under half of it over 24 m) the lanes are laid on the line averaged over 24 m. |
+| TRAFFIC OFF THE KERB | PSX_TRAFFIC_KERB_CLAMP | TrafficSystem.KerbClampOn | OLD (`=1` for NEW) | Pulling over or edging round a stopped car, the outer side stays 0.15 m inside the mapped pavement over the next 12 m. |
+
+Off arm for the exe smoke (add to smoke_any.ps1's list): `PSX_TRAFFIC_SERVO_CAP=0`, `PSX_RESP_UNDER_ROAD=0`, `PSX_TRAFFIC_SMOOTH_BEND=0` (the kerb row is already OLD; `PSX_TRAFFIC_KERB_CLAMP=1` turns it on).
+
+## 1. A rival retires 12-20 s after the green on a clear straight
+- Cause: `CollisionResponder.WorstHit` from the city tile's **Ground mesh lying just under the road**. CltC7 s 528 and s 558 (Tile_23_46/Ground, Default layer): the Skyline at 39.4 m/s (seed 2, defaults before this round) and the Supra at 37 m/s (seed 0, new rows) each logged a "hard hit" of 28.3 / 26.6 m/s into Ground with a normal 0.66 up; the contact point lay 0.10 m UNDER the road surface (contact y 125.34, road 125.44; hits log). Nothing else within 8 m. The responder's own scrub (45 % of the tangential speed at that normal speed) took the Skyline from 39.4 to 24.7 m/s in 0.1 s and the early-race retire test (17 m/s x 1.35) retired it at 20.0 s, wp 132 = the exe signature (PC81 Supra wp 66, PC82 FD wp 65: one car loses 12 m/s in 0.13 s, its neighbour keeps its speed). Not the stuck rule, not the held clock, not a stale knock, not a respawn.
+- Row HITS: NOT UNDER THE ROAD. With it the Supra was not retired. **The snag itself stays**: PhysX still resolves that contact; the Supra spun at s 558 and the player ran into it (25.8 s). The geometry is city data (ground within ~0.1 m under the carriageway in Tile_23_46 near (6008, 11980) and (5979, 11971)): for the road / tile work, or a contact-modify rule for rival bodies in GhostContactFilter (needs the road height published per car before the step; not built).
+- Counts: early (under 25 s) unplanned retirements, tours C7 + Tryon: before 1 of 6 runs (C7 s2), new 0 of 6 (the under-road contact happened once in the new arm and was skipped). Race-play TryonSprint seeds 0-5: before 3 rivals out early (Civic 21.3 s into Buildings at a corner, a real crash; Charger + 180SX 16.0 s, "30.1 m/s" into each other) | new 0.
+- FOUND, NOT FIXED: most remaining retirements are **damage-only ("worst hit 0.0")**: rivals rubbing side by side for 30-60 s; the editor trace now names the source in the `[Race] ... retired` line: e.g. Supra "scrape damage from car Civic AI 90.5", 180SX "car Civic AI 99.6", Viper "car Civic AI 99.6" / "car Charger AI 94.8". OnCollisionStay bills 0.06 x tangential speed a second between racers. Before this round 2 + 1 in race-play seeds 0-5, new NEW (final) 4 of 4 unplanned. An AI matter (two rivals held door to door) or a rule (no scrape damage between racers below a closing speed): not changed.
+
+## 2. Hit speeds no body had
+- What feeds WorstHit: `CollisionResponder.OnCollisionEnter`, `|relativeVelocity . normal|` of every non-landing contact (|n.y| <= 0.7) over 1.2 m/s, hard when it is at least half the closing speed. Traffic bodies are dynamic and were driven by `linearVelocity = (target - position) / step` (TrafficSystem.Place): a body held 0.6 m off its lane point by a racer was sent back at 30 m/s. That is the r6ho12 seed 1 "head-on" (Charger at 10 km/h "32.3 m/s into" a with-stream car at +3.9 m, "moving -106 km/h along our heading") and LaneUseWatch's "oncoming" near misses at +4 m off the line (any traffic body moving backwards counts as oncoming).
+- Ground contacts: kerbs and road faces are real (the tour car into Tile_-11_17/Roads at 32 m/s stopped dead); the phantom kind is the ground under the road (fault 1).
+- Row TRAFFIC SERVO: REAL SPEED (with a racer within 14 m: the always-on first version left two traffic cars touching in a queue pushed apart at 4 m/s, and they wrecked each other: race-play traffic wrecks 5 -> 12 on seeds 0-5; the 14 m version traffic wrecks 11 on six seeds (see the round 4 table: the extra pairs are the kerb clamp's and others not looked into)).
+- Counts (race-play TryonSprint MEDIUM seeds 0-5, whole races): near misses 9 (2 touched, smallest -0.02 m) -> 3 (0 touched, smallest 0.57 m); hits over 17 m/s on rivals by a traffic car: before 0 in these six (the 32.3 was r6ho12) -> 0. Tours' hits log (`_hits.csv`: per counted hit the other body's velocity, the velocity the servo handed it and its lane's own): with the row on, a driving traffic car a racer hit had been handed at most 4.0 m/s more than its lane's motion (the cap); the two 7.5 m/s rows are wrecks (a stale command, not applied). The phantom itself did not come up in this round's OLD tours (at most 0.74 m/s); the 32.3 m/s case is r6ho12's. The near misses that vanish are an inference from the mechanism plus the counts, not traced one by one.
+
+## 3. A traffic car standing at waypoint 930 (Tryon s 3729)
+- Cause: the race line **jogs** at North Tryon's one-way split (s 3737-3749, ways 648297750 -> 732748582: 6 m left and back within 12 m). Traffic's bend speed was the sharpest turn between two 4 m waypoints over 40 m ahead: 9 m radius -> 4.92 m/s from s 3700, every car of the stream crawling 50 m of straight road; racers arrived at 30 m/s and hit the crawling cars (seed 0: Supra knocked a Crown Victoria 14.2 m/s at s 3737, a wreck in lane +5.5 that the chase camera keeps in view = "stands for the whole race"). Same jog class at Tryon s 934-946 (the round 6 kink where two traffic cars wreck each other), 1588-1600, 3982-4006; C7 s 1568-1580, 3115-3127.
+- Row TRAFFIC BENDS, NOT KINKS (the bend over 24 m + lanes on the evened line at jogs; log line `[Traffic] the race line jogs at N waypoints`).
+- Counts (tours, Tryon s 3600-3800, traffic rows at 10 Hz under 6 m/s): before 552 of 1173 / 49 of 199 / 141 of 218 (seeds 0-2) | new 0 of 247 / 15 of 625 (seeds 1-2; seed 0 had no traffic there with a racer near); car-s crawling at s 3690-3760: 65 / 5 / 14 -> 0 / 0 / 2; wrecks at s 37xx 1 -> 0. Pictures: proof\f3_tryon_s3737_kink_old.png.
+
+## 4. Traffic into a standing car
+- NOT reproduced. The PC87 rear-end was in FREE ROAM (cars1127 round 3: "[Fates] concussion ... hit rear, dv 15.1" at the start of the lab check's Trade Street run), i.e. CityTraffic (Scripts/City, off limits in this round). One editor free-roam run (`routes=trade&from=1700&hour=night&hits=1`): 0 hits on the player in 45 s.
+- Reading: race traffic (TrafficSystem.LeaderGap) sees a racer's footprint in its lane 120 m ahead, slows to leader + (gap - 9 - 1.4 v)/2, brakes at 6 m/s2 and at 9 inside v^2/12 + 9 m: from 15 m/s it starts at about 39 m and stops 9 m short. In 20 tours: 0 traffic-into-standing-racer hits (every racer-traffic hit was a racer into traffic). CityTraffic sees the player 80 m along its run (IDM, 9 m/s2 emergency) but its first fill births cars 40 m from the player at 0.85 of their speed (54 km/h on a 35 mph street) in any lane; a player car placed after that (the lab check's teleport to `from=1700`) can land a few metres in front of one. Not proven; for whoever may touch CityTraffic.
+
+## 5. The head-on left from round 6
+- The seed 1 head-on and the seed 0 touch were the servo phantom (fault 2): a with-stream car yanked backwards, seen as "oncoming". With the servo row: near misses 9 -> 3 (0 touched, smallest 0.57 m), touches 2 -> 0, head-ons 0 -> 0 on seeds 0-5.
+- NOT MET: a REAL one in a staged run with the new rows (TryonSprint seed 0, `&wreck=1445`, 47.8 s, s 1189): the Supra and the Charger abreast at 29.6 m/s where the road narrows to the two-lane block (s 1147); the Supra on the right moves in with the road edge, the Charger's own "abort"/"file in" brakes 0.5 at 29 m/s and it is pushed over the line (lat +0.44) into an oncoming taxi in its lane: 31.7 m/s, retired. The guard held (`R 1.1 no:left-limit`); what is missing is the file-in looking at the road ahead: two rivals abreast must sort out before a narrowing, not at it. AIDriver, not changed. Picture: proof\f5_tryon_s1189_squeeze_new.png.
+
+## 6. Traffic past the kerb on the two-lane block
+- Cause (as round 6 said): TrafficSystem's edge-round and pull-over limit is the strip's half width (7.75 m) + 0.85 m; the mapped pavement is 3.96 m there.
+- Row TRAFFIC OFF THE KERB (clamp to the mapped pavement). Unstaged tours: traffic car-seconds with the body past the mapped pavement 7 / 4 / 6 -> 0 / 0 / 0 (Tryon seeds 0-2; all of it elsewhere: a yielder's pull-over on 15 m roads, s 1650, 3084, 3276); on the block itself 0 in both arms (nothing stood there unstaged). Staged wreck at s 1445, seed 0 (round 6's staging): on the block 0 car-s in both arms (the queue waited behind the wreck in its lane, no car edged out); elsewhere 1 (clamp off, s 1661) -> 0.
+- **Default OLD**, two reasons: (1) with the clamp a car standing on the block has no way round (the traffic never uses the other lane): b_TryonSprint_new_s0, the tour car stood at the centre line at s 1386 from 80 s on, and 10 oncoming cars queued behind it for the rest of the run (`[Traffic] STANDING 20 s ... why leader`); (2) a yielder held inside the pavement stops IN its direction's outer lane (s 1658, `now -5.4`) and the next car in that lane runs into it: 2 of the race-play NEW arm's extra wrecks, never in OLD. Before it ships: pull over only where the lane outside is free or absent, and go round in the other lane when it is clear.
+
+## 7. CltC7 slower on the defaults
+- NOT reproduced in the editor. Rivals' mean at 120 s, seeds 0 / 1 / 2: OLD (smoke off arm + round 6 off) 1874 / 2153 / 2791 (mean 2273) | defaults before this round 3024 / 3414 / 2685 (3041) | new rows 3562 / 3181 / 3403 (3382). The old code stalls at (5553, 11798) (longest stands 21.1, 8.3, 2.8 s). So no row of round 6 costs time here, and I did not run the four rows one by one.
+- In the exe (coordinator's notes): PC81 -10 % = the Supra retired at 12 s (a retired rival's distance stops and drags the mean down: fault 1), PC82 +1 %, PC83 +4 %, PC87 +5 %. The exe loss is fault 1's retirement, not a slower field.
+
+## Round 4's counts (race-play-check TryonSprint MEDIUM, whole races, time scale 3)
+OLD = this round's four rows off (r_old_a seeds 0-2 at 0a8c2e41, r_old_b seeds 3-5 at a25c357c); NEW = the four rows on (r2_new at b7e77347, the kerb clamp ON as it then was); SHIP = the shipped defaults (88022456: kerb clamp OLD), seeds 1, 3, 4 only (time). Every job's log has the mute line once (one editor process a job).
+
+| arm | near misses (touched, smallest gap) | head-ons | oncoming-stream hits | rivals retired, unplanned (in the first 25 s) | planned | traffic wrecks (no racer within 5 s) |
+|---|---|---|---|---|---|---|
+| OLD seeds 0-5 | 9 (2, -0.02 m) | 0 | 0 | 6 (3) | 1 | 5 (4) |
+| NEW seeds 0-5 | 3 (0, 0.57 m) | 0 | 0 | 4 (0) | 2 | 11 (10) |
+| SHIP seeds 1, 3, 4 | 17 lines of 1 meeting (0, 0.57 m) | 0 | 0 | 1 (0) | 2 | 1 (0) |
+| (OLD seeds 1, 3, 4) | 9 (2, -0.02 m) | 0 | 0 | 0 (0) | 0 | - |
+
+- NEW's 6 extra traffic wrecks: pairs of traffic cars with no racer near. At s 1658 (twice, never in OLD) a yielder pulling over is held inside the pavement by the kerb clamp and stops IN the outer lane of its own direction (now -5.4) where the next car runs into it: the clamp's doing (default OLD now). The with-stream pairs at s 1733-1758 are in every arm (OLD 4 of 5). Pairs in lane +5.5 at s 1749-1756, 2041-2047, 2298-2303 (NEW only): not looked into.
+- The unplanned retirements left in NEW are all damage-only from rubbing other rivals (scrape damage from a car 51-100 of the 95 x toughness); none early, none on a phantom hit.
+- The longest rival stand (tours, rivals under 1 m/s from 5 s): Tryon OLD-of-this-round 1.1 / 8.4 / 8.4 s, NEW 3.8 / 2.3 / 0.6 s; C7 1.2 / 5.9 / 6.6 s, NEW 0.1 / 1.9 / 0.0 s.
+- Near-miss lines are per step of a meeting: OLD seeds 1, 3, 4 = 5 meetings (2 touched); SHIP = 1 meeting (the Skyline +0.5 m off its line, 40 m/s closing, 0.57 m, 17 lines), 0 touched. SHIP's one traffic wreck had a racer on it (s 3622).
+
+## Also looked (report only)
+- A car rolling back on a grade in the harness: the brake's hold is CarController's (StaticGrip: a braked wheel at a crawl is held by a patch spring of 25 % of the pedal's brake force, and only while the throttle is under 0.02). An input that keeps any throttle with the brake on (the AI's follow alternates brake 0.45 and full throttle tick by tick at a 10.5 m gap, round 6 note 5) gets no hold. Player physics, not changed. The tour car also ends seed 0 and seed 5 of race-play as a DNF (stood for the rest of the 1800 s) in both arms: a harness matter.
+- Two with-stream traffic cars wreck each other with no racer near at Tryon s 1737-1758 in both arms (round 6 saw them at s 2113-2127).
+
+## Files
+Scripts/TrafficSystem.cs (servo cap, kerb clamp, bend over 24 m + jog lanes, editor STANDING log, DebugServo), Scripts/CollisionResponder.cs (under-road rule, HitDetail event, editor scrape-damage trace), Scripts/RaceManager.cs (retire line: worst hit, into what, damage, race time, scrape sources), Scripts/Lab/LabSwitches.cs (4 rows), Scripts/Dev/PerfTour.cs + PerfTour.FieldTrace.cs + PerfTour.Stage.cs (hits log `_hits.csv` with contact / road / surface heights, `_tiles.csv`, `&hits=1` in free roam, `&loadwait=`). Nothing under Scripts/City, RoadsideRules.cs or Resources/charlotte_*; no scene builder change; no serialized field (the new instance fields are [NonSerialized] or in plain classes). Player car physics unchanged (the player's responder keeps every force; only its record skips under-road contacts).
+
+## Not verified
+- Nothing ran in an exe. The exe's own early retirements (C7 wp 66, Tryon wp 65) were not met at their own places in the editor; the editor showed the same signature at C7 s 528-558.
+- One run per cell; runs of the same seed and code differ widely (the C7 defaults seed 1: 3127 and 3414 m at 120 s).
+- The race-play new arm ran on three successive versions of the code: seeds 0-2 at 0a8c2e41, 3-5 at a25c357c (servo cap always on), then seeds 0-5 again on b7e77347 (cap with a racer near) ; the shipped defaults (88022456) ran seeds 1, 3, 4 only.
+- The LAB self-test: LAB SELF-TEST OK, 0 FAIL in 194 lines (the four new rows: name, variables, statics; flip at once, every member, restore), checkpoint self-test ALL PASS (PSXPerf, batch, on 88022456)
+- The kerb clamp's queue, the jog lanes' look (a car on the evened line where the drawn road jogs), traffic at C7's two jogs: not looked at in pictures.
+
 # HANDOFF - CAR BATCH 11-30 (agent "cars1130", branch `cars-1130` off mountain-nm 00753bde, 11-30 17:50-18:20 and 19:47-20:35; NOT pushed, NOT merged)
 
 | Delivery | Game key | State |
