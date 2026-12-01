@@ -143,7 +143,7 @@ namespace PSXRacing.EditorTools
         {
             kit.conifer = new int[4][];
             kit.coniferSnag = new int[2] { -1, -1 };
-            coniferLeafLow.Clear(); coniferSunk = 0; coniferBuried = 0;
+            coniferLeafLow.Clear(); coniferHeight.Clear(); coniferSunk = 0; coniferBuried = 0;
             var want = ConiferModelsWanted(out bool snags);
             bool any = snags; foreach (var w in want) any |= w;
             if (!any) return null;
@@ -207,7 +207,7 @@ namespace PSXRacing.EditorTools
                 v.conifer = true;
                 int vi = list.Count;
                 list.Add(v); added.Add(v); names.Add(id); have[id] = vi;
-                coniferLeafLow[vi] = LeafLowOf(v);
+                coniferLeafLow[vi] = LeafLowOf(v); coniferHeight[vi] = v.height;
                 Log($"Conifers: {id} {v.height:0.0} m{(skip > 0 ? " (LOD0 skipped)" : "")}, submeshes [{string.Join(", ", barkNames)}]");
                 return vi;
             }
@@ -257,13 +257,15 @@ namespace PSXRacing.EditorTools
 
         /// <summary>Each conifer model's lowest needle over its foot (m, at scale 1), by variant index.</summary>
         static readonly Dictionary<int, float> coniferLeafLow = new Dictionary<int, float>();
+        /// <summary>Each conifer model's height (m, at scale 1), by variant index.</summary>
+        static readonly Dictionary<int, float> coniferHeight = new Dictionary<int, float>();
         internal static int coniferSunk, coniferBuried;
         /// <summary>The margin under the lowest ground round the trunk (the lattice against the ground's collider).</summary>
         const float ConiferFootMargin = 0.1f;
 
         /// <summary>NO FLOATING TREES (owner): the root flare of a conifer model at or under the lowest ground within
         /// 0.6 m x scale of its trunk (eight directions and the centre, on the stage lattice), less a margin. False
-        /// when the uphill ground would then stand more than 0.3 m over its lowest needles: the site is skipped.</summary>
+        /// when the uphill ground would then stand over its lowest needles by more than 30 % of its height (0.3 to 1.5 m): the site is skipped.</summary>
         static bool ConiferFoot(int vi, float x, float z, float sc, ref float y)
         {
             float r = 0.6f * sc, lo = StageLatticeY(x, z), hi = lo;
@@ -275,7 +277,11 @@ namespace PSXRacing.EditorTools
             }
             float need = lo - ConiferFootMargin;
             if (y > need) { y = need; coniferSunk++; }
-            if (coniferLeafLow.TryGetValue(vi, out float leaf) && hi - y > leaf * sc + 0.3f) { coniferBuried++; return false; }
+            // (coordinator 11-30) the skirt of a young conifer rests on a slope: the uphill ground may stand over the
+            // lowest needles by 30 % of the tree's height (0.3 m at least, 1.5 m at most). At a flat 0.3 m, 825 of
+            // 6,994 sites on Beech Gap were skipped (the young firs on slopes: 247 -> 7).
+            float allow = Mathf.Clamp((coniferHeight.TryGetValue(vi, out float ht) ? ht : 0f) * sc * 0.3f, 0.3f, 1.5f);
+            if (coniferLeafLow.TryGetValue(vi, out float leaf) && hi - y > leaf * sc + allow) { coniferBuried++; return false; }
             return true;
         }
 
