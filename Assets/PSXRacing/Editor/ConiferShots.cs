@@ -637,13 +637,26 @@ namespace PSXRacing.EditorTools
             var ds = new List<float> { 420, 380, 340, 300, 270, 240, 210, 180, 160, 140, 120, 100, 80, 60, 45, 30, 20, 12 };
             for (int e = 0; e < 3; e++) { ds.Add(edges[e] + 4f); ds.Add(edges[e] - bands[e] * 0.5f); ds.Add(edges[e] - bands[e] - 4f); }
             ds.Sort(); ds.Reverse();
+            // the owned NM canopy beech (beech_tree_02) through the same run: the bar the conifers are held to
+            var cand = new List<int>(conInst);
+            for (int i = 0; i < forest.inst.Length; i++)
+            {
+                int bv = (int)forest.instScaleVar[i].y;
+                if (bv >= 0 && bv < forest.variants.Length && forest.variants[bv] != null && !forest.variants[bv].conifer && VName(bv).StartsWith("beech_tree_02")) cand.Add(i);
+            }
+            foreach (string hourName in ConiferShots.Env("CS_AP_HOURS", "Noon").Split(','))
+            {
+            int apHour = hourName == "Dusk" ? TimeOfDay.Dusk : hourName == "Night" ? TimeOfDay.Night : TimeOfDay.Noon;
+            Hour(apHour);
+            string hsuf = apHour == TimeOfDay.Noon ? "" : hourName;
+            Say($"APPROACH HOUR {hourName}");
             var done = new HashSet<string>();
-            foreach (int k in conInst)
+            foreach (int k in cand)
             {
                 int v = (int)forest.instScaleVar[k].y;
                 string vn = VName(v);
-                string sp = vn.Split('_')[0];
-                if (done.Contains(sp) || !(vn.EndsWith("Mature") || vn.EndsWith("Snag"))) continue;
+                string sp = vn.Split('_')[0] + hsuf;
+                if (done.Contains(sp) || !(vn.EndsWith("Mature") || vn.EndsWith("Snag") || vn.StartsWith("beech_tree_02"))) continue;
                 var q = InstPos(k);
                 int pi = NearestPath(q, out float lat);
                 if (lat < 8f || lat > 30f) continue;
@@ -702,6 +715,7 @@ namespace PSXRacing.EditorTools
                     Say($"  {dm,6:0} | {level,-8} | {cov:0.000} | {lum:0.000} | {(pc < 0 ? "-" : (cov - pc).ToString("+0.000;-0.000"))} | {(pl < 0 ? "-" : (lum - pl).ToString("+0.000;-0.000"))}  ({n} px)");
                     pc = cov; pl = lum;
                 }
+            }
             }
             if (chase != null) chase.enabled = true;
         }
