@@ -743,7 +743,7 @@ namespace PSXRacing.EditorTools
             if (chase != null) chase.enabled = false;
             Time.timeScale = 0f; VolumetricClouds.Paused = true;
             int shots = 0;
-            for (int k = 0; k < 12 && shots < 3; k++)
+            for (int k = 0; k < 12 && shots < 1; k++)
             {
                 int pi = path.Count * (1 + k * 3) / 37;
                 var p = path.GetPoint(pi); var tg = path.GetTangent(pi); tg.y = 0f; tg.Normalize();
@@ -752,22 +752,23 @@ namespace PSXRacing.EditorTools
                 float gr = GroundY(p + right * 60f, p.y), gl = GroundY(p - right * 60f, p.y);
                 var side = gr < gl ? right : -right;
                 if (Mathf.Min(gr, gl) > p.y - 8f) continue;
-                float across = -1f;
-                for (float dd = 150f; dd <= 2400f; dd += 50f)
-                    if (GroundY(p + side * dd, -9999f) > p.y - 20f) { across = dd; break; }
-                if (across < 0f) continue;
-                var eye = p + Vector3.up * 1.5f;
-                var aim = p + side * across; aim.y = GroundY(aim, p.y) + 15f;
-                cam.transform.position = eye;
-                cam.transform.rotation = Quaternion.LookRotation(aim - eye, Vector3.up);
-                cam.fieldOfView = 40f;
-                Hour(TimeOfDay.Noon);
-                forest.ApplyConiferCards(false); yield return Settle(); yield return Settle();
-                GrabPx(); SaveJpg($"EDITOR_FAR_{shots}_{(int)across}m_Noon_NEW");
-                forest.ApplyConiferCards(true); yield return Settle(); yield return Settle();
-                GrabPx(); SaveJpg($"EDITOR_FAR_{shots}_{(int)across}m_Noon_OLD");
-                forest.ApplyConiferCards(false);
-                Say($"FAR {shots}: wp {pi}, the far slope {across:0} m across the valley");
+                // (the roadside forest hides the valley from the driver's eye: the eye 30 m over the road, over the
+                // crowns, looking at the slope 400 m, 1 km and 2 km out on the valley side)
+                var eye = p + Vector3.up * 30f;
+                foreach (float across in new[] { 400f, 1000f, 2000f })
+                {
+                    var aim = p + side * across; aim.y = GroundY(aim, p.y) + 10f;
+                    cam.transform.position = eye;
+                    cam.transform.rotation = Quaternion.LookRotation(aim - eye, Vector3.up);
+                    cam.fieldOfView = across > 1500f ? 25f : 40f;
+                    Hour(TimeOfDay.Noon);
+                    forest.ApplyConiferCards(false); yield return Settle(); yield return Settle();
+                    GrabPx(); SaveJpg($"EDITOR_FAR_{shots}_{(int)across}m_Noon_NEW");
+                    forest.ApplyConiferCards(true); yield return Settle(); yield return Settle();
+                    GrabPx(); SaveJpg($"EDITOR_FAR_{shots}_{(int)across}m_Noon_OLD");
+                    forest.ApplyConiferCards(false);
+                }
+                Say($"FAR {shots}: wp {pi}, eye 30 m over the road, the valley side");
                 shots++;
             }
             if (chase != null) chase.enabled = true;
