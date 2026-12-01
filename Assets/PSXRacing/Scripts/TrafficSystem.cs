@@ -1747,7 +1747,7 @@ namespace PSXRacing
             jogP = P; jogT = T;
             Debug.Log("[Traffic] the race line jogs at " + JogWaypoints + " waypoints: lanes laid on the evened line there");
         }
-        public static bool SmoothBendOn = System.Environment.GetEnvironmentVariable("PSX_TRAFFIC_SMOOTH_BEND") != "0";
+        public static bool SmoothBendOn = System.Environment.GetEnvironmentVariable("PSX_TRAFFIC_SMOOTH_BEND") == "1";   // default OLD since 12-01 (owner, PC90: "Traffic drives worse. They take turns at 90 degree angles."): the 24 m window also flattens REAL corners (a 90 degree junction corner reads a 15 m radius, not 2.5 m), so traffic takes them about 2.5 times faster on the same polyline. NEW must be limited to the jog zones before it returns.
         const float BendWindowM = 24f;
         public static bool KerbClampOn = System.Environment.GetEnvironmentVariable("PSX_TRAFFIC_KERB_CLAMP") == "1";   // default OLD: with it a car standing on the two-lane block holds the oncoming stream for good (no way round but the other lane)
         const float KerbAirM = 0.15f, KerbBackM = 3f, KerbAheadM = 12f;

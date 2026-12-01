@@ -542,7 +542,7 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
-                id = "trafficbends", group = LabGroup.Traffic, name = "TRAFFIC BENDS, NOT KINKS", when = LabWhen.Now,
+                id = "trafficbends", group = LabGroup.Traffic, name = "TRAFFIC BENDS, NOT KINKS", when = LabWhen.Now, def = () => false,
                 look = "City races: traffic slows for the road's bends, not for a step in the race line (North Tryon at 3.7 km).",
                 env = new[] { "PSX_TRAFFIC_SMOOTH_BEND" }, members = new[] { "TrafficSystem.SmoothBendOn" },
             });
