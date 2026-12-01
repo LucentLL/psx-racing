@@ -8647,7 +8647,7 @@ namespace PSXRacing.EditorTools
             root.AddComponent<TreeTrunks>().SetForest(trunks, trunkCells, ForestTrunkFrac, ForestBrushFrac);
             Log($"Rock tops: asked on a cut {rockTopAsk[0]}, faced {rockTopAsk[1]}, >=1.5 m {rockTopAsk[2]}, not graded {rockTopAsk[3]}, past the crest {rockTopAsk[4]}.");
             System.Array.Clear(rockTopAsk, 0, rockTopAsk.Length);
-            int farImp = BuildStageFarForest(pts, parent, mat, crownMat, kit, mfChunks, mfInst, mfScaleVar);
+            int farImp = BuildStageFarForest(pts, parent, mat, crownMat, kit, mfChunks, mfInst, mfScaleVar, coniferCardsAB);
             if (kit != null && mfInst.Count > 0)
             {
                 var mfc = root.AddComponent<MeshForest>();
@@ -8707,6 +8707,9 @@ namespace PSXRacing.EditorTools
         // what a desktop GPU draws without noticing. No trunks: nothing past
         // the band is reachable from the road. PC profile only for now
         // (PCOnly), on the Foliage layer.
+        /// <summary>(trees 12-01) PSX_FAR_CONIFERS: the far forest's conifer sites as the conifer models' own far cards
+        /// (default on when the stage has conifer models; "0" = the old crossed cards).</summary>
+        static bool FarConifers => System.Environment.GetEnvironmentVariable("PSX_FAR_CONIFERS") != "0";
         const float FarForestPitch = 10f, FarForestChunk = 480f, FarForestKeep = 0.95f, FarForestScale = 1.2f;
         /// <summary>How far from the route the far forest reaches (m): the far
         /// ground's own reach, less a cell, at most this.</summary>
@@ -8734,8 +8737,9 @@ namespace PSXRacing.EditorTools
 
         static int BuildStageFarForest(List<Vector3> pts, Transform parent, Material mat, Material crownMat,
                                        MeshTreeKit kit = null, List<MeshForest.Chunk> mfChunks = null,
-                                       List<Vector4> mfInst = null, List<Vector2> mfScaleVar = null)
+                                       List<Vector4> mfInst = null, List<Vector2> mfScaleVar = null, List<Renderer> coniferAB = null)
         {
+            int farConiferN = 0;
             // A mountain's distance only: a coast's is water and scrub, a
             // city's its own ground (the far material's own rule).
             if (!PCContent) return 0;   // the PC build's scene pass only (see PCContent)
@@ -8761,6 +8765,7 @@ namespace PSXRacing.EditorTools
                 // broadleaf: the SAME beeches as the band, as their impostors
                 // (MeshForest LOD3); their cards in a "B" mesh it hides
                 var bv = new List<Vector3>(); var bu = new List<Vector2>(); var bt = new List<int>();
+                var cav = new List<Vector3>(); var cau = new List<Vector2>(); var cat = new List<int>();
                 int mfStart = mfInst != null ? mfInst.Count : 0;
                 float ySum = 0f;
                 int cells = Mathf.RoundToInt(FarForestChunk / FarForestPitch);
@@ -8794,12 +8799,28 @@ namespace PSXRacing.EditorTools
                         var sp = StageTrees[idx];
                         float h = sp.height * ForestHeightScale * FarForestScale * Mathf.Lerp(1f, 1.5f, t)
                                 * (0.85f + (float)sizeRoll * 0.4f);
-                        bool asMesh = kit != null && mfInst != null && !sp.conifer;
+                        // (trees 12-01, the owner: "on all distant mountains I saw old x-card trees") a CONIFER site
+                        // is the conifer models' own far card - the species and form the near band would pick there,
+                        // drawn by the mesh forest as its impostor - when the stage has the models (PSX_CONIFER_MODELS)
+                        int farConifer = -1; float farConiferSc = 1f;
+                        int chsh = (int)(((uint)(Mathf.FloorToInt(wx * 7.31f) * 73856093) ^
+                                          (uint)(Mathf.FloorToInt(wz * 5.17f) * 19349663)) % 1000003u);
+                        if (sp.conifer && kit != null && mfInst != null && kit.conifer != null && FarConifers)
+                            farConifer = PickConifer(kit, idx, stageBaseM + ground, h * 1.25f, d, false, chsh, out farConiferSc, out _);
+                        bool asMesh = kit != null && mfInst != null && (!sp.conifer || farConifer >= 0);
                         if (asMesh)
                         {
-                            int hsh = (int)(((uint)(Mathf.FloorToInt(wx * 7.31f) * 73856093) ^
-                                             (uint)(Mathf.FloorToInt(wz * 5.17f) * 19349663)) % 1000003u);
-                            int vi = PickMeshTree(kit, h * 1.25f, hsh, out float sc);
+                            int hsh = chsh;
+                            int vi; float sc;
+                            if (farConifer >= 0)
+                            {
+                                vi = farConifer; sc = farConiferSc; farConiferN++;
+                                // (its old crossed cards, hidden: the LAB row CONIFERS AS MODELS OLD shows them)
+                                AddTreeQuads(cav, cau, cat, sp, new Vector3(wx - ox, ground - 0.5f, wz - oz), h, (float)yawRoll * 360f);
+                                // (and in the chunk's B cards below, as every far impostor is: what a camera the mesh
+                                // forest does not draw for sees - the B cards' atlas keeps the conifers' own cells)
+                            }
+                            else vi = PickMeshTree(kit, h * 1.25f, hsh, out sc);
                             mfInst.Add(new Vector4(wx, ground - 0.5f - SlopeSink(wx, wz, 1f), wz, (float)yawRoll * 360f));
                             mfScaleVar.Add(new Vector2(sc, vi));
                             ySum += ground;
@@ -8827,6 +8848,14 @@ namespace PSXRacing.EditorTools
                         count = mfInst.Count - mfStart,
                     });
                 }
+                if (cav.Count > 0 && coniferAB != null)
+                {
+                    var ab = ChunkGO(root.transform, "FarConiferCardsAB_" + cx + "_" + cz, ForestMesh(cav, cau, cat), new[] { mat },
+                                     ox, oz, "StageFarConiferCardsAB_" + cx + "_" + cz);
+                    ab.layer = FoliageLayer;
+                    var abr = ab.GetComponent<Renderer>();
+                    if (abr != null) { abr.enabled = false; coniferAB.Add(abr); }
+                }
                 if (cv.Count > 0 && verts.Count == 0)
                     ChunkGO(root.transform, "FarCrowns_" + cx + "_" + cz, ForestMesh(cv, cu, ct), new[] { crownMat },
                             ox, oz, "StageFarCrowns_" + cx + "_" + cz).layer = FoliageLayer;
@@ -8846,7 +8875,7 @@ namespace PSXRacing.EditorTools
                             ox, oz, "StageFarCrowns_" + cx + "_" + cz).layer = FoliageLayer;
                 chunks++;
             });
-            Log($"Stage far forest (PC profile): {planted} trees in {chunks} chunks to {to:0} m ({verts0} verts), {cliffSkip} cliff sites bare; {farMesh} as beech impostors.");
+            Log($"Stage far forest (PC profile): {planted} trees in {chunks} chunks to {to:0} m ({verts0} verts), {cliffSkip} cliff sites bare; {farMesh} as impostors ({farConiferN} of them conifers as the conifer models' own far cards, PSX_FAR_CONIFERS; {farMesh - farConiferN} beeches).");
             return farMesh;
         }
 

@@ -166,6 +166,10 @@ Shader "PSX/Lit"
         [HideInInspector] _LeafTulip ("Leaf tulip", Color) = (0,0,0,0)
         // FALL 2 (the fallcolour round): x 1 = a fall leaf the season's phase moves (_PSXFallPhase)
         [HideInInspector] _LeafFall ("Leaf fall", Vector) = (0,0,0,0)
+        // (trees 12-01) x > 0: snow on what faces the sky (the conifer models' snow dress): x load, y..z facing band, w albedo
+        [HideInInspector] _LeafSnow ("Leaf snow", Vector) = (0,0,0,0)
+        // (trees 12-01b) x > 0: a conifer's own cone shade (its needles)
+        [HideInInspector] _NeedleShade ("Needle shade", Vector) = (0,0,0,0)
         // FALL 2 leaves on a stage's road: x 1 on, y the road's width (m), z its texture's metres along a v unit
         [HideInInspector] _RoadLeaves ("Road leaves", Vector) = (0,0,0,0)
         // A SECOND GROUND LAYER (PSX_GROUNDBLEND, the mountain stages on PC):
@@ -537,6 +541,24 @@ Shader "PSX/Lit"
             float4 _LeafTarget;
             float4 _LeafTulip;
             float4 _LeafFall;
+            float4 _LeafSnow;
+            float4 _NeedleShade;   // (trees 12-01b) x > 0: a conifer's needles shade their own cone (the strength)
+            #define NEEDLE_CONE  0.30   // the cone's radius at its foot, a share of the tree's height
+            #define NEEDLE_CORE  0.40   // the light at the cone's axis
+            #define NEEDLE_UNDER 0.60   // on a needle facing straight down
+            #define NEEDLE_LOW   0.65   // at the foot of the tree
+            #define NEEDLE_CARD  0.72   // a far card's: the mean of the needles its model shows from the side
+            float _PSXSnowCover;   // (global, SeasonDress) 1: the snow dress with SNOW ON TREES AND ROCKS on; 0 everywhere else
+            // (trees 12-01) the conifers' snow: its colour (linear, a touch blue as the ground's snow in shade), and how
+            // much a needle texel's own brightness moves it along the facing band (bright tips catch snow first)
+            #define LEAF_SNOW_TINT   float3(0.93, 0.96, 1.0)
+            #define LEAF_SNOW_TEXEL  3.0
+            #define LEAF_SNOW_FLOOR  0.08
+            #define LEAF_SNOW_CAP    0.90
+            // a far card's snow by the eye's elevation over it (sine): none level with it, LEAF_CARD_SNOW from 17 degrees down
+            #define LEAF_CARD_SNOW_LO 0.03
+            #define LEAF_CARD_SNOW_HI 0.30
+            #define LEAF_CARD_SNOW    0.80
             // FALL 2's leaf light (see the foliage light): the crown shade's floor, the sky and the sun let through
             #define FALL2_AO_FLOOR 0.55
             #define FALL2_THRU_SKY 0.30
@@ -2003,6 +2025,24 @@ Shader "PSX/Lit"
                     float treeVar = lerp(0.7, 1.2, o.lodD.y);
                     amb *= treeVar;
                     ndl *= treeVar;
+                    // (trees 12-01b) A CONIFER'S OWN SHADE (_NeedleShade.x > 0: the conifer models' needles). A cutout
+                    // takes no leaf shade, and a broadleaf crown's shade came from its neighbours; in winter the
+                    // beeches round a fir are bare, nothing shades it, and the wrap and the sky lit it evenly top to
+                    // bottom (the owner, PC89/PC90 winter: "the new green trees are very bright"). Now its cone shades
+                    // itself: the needles deep inside it, the undersides and the low tiers take less sun and sky.
+                    if (_NeedleShade.x > 0.0 && o.crownF.w > 0.0)
+                    {
+                        float ndH = o.crownF.w;
+                        float ndHf = saturate((wpos.y - o.crownF.y) / ndH);
+                        float ndR = max((1.0 - ndHf) * ndH * NEEDLE_CONE, 0.6);
+                        float ndDepth = 1.0 - saturate(length(wpos.xz - o.crownF.xz) / ndR);
+                        float ndAO = lerp(1.0, NEEDLE_CORE, ndDepth) * lerp(NEEDLE_UNDER, 1.0, saturate(n.y * 0.5 + 0.5)) * lerp(NEEDLE_LOW, 1.0, ndHf);
+                        // (a far card: the mean its model's seen needles take, no step at the hand-over)
+                        if (_PSXCrownCard.z > 0.5) ndAO = NEEDLE_CARD;
+                        ndAO = lerp(1.0, ndAO, _NeedleShade.x);
+                        amb *= ndAO;
+                        ndl *= ndAO;
+                    }
                 #endif
                 }
                 half3 sunL = _PSXLightColor.rgb * ndl;
@@ -2754,6 +2794,29 @@ Shader "PSX/Lit"
                     float calmK = _PSXLookOff2.z > 0.0 ? _PSXLookOff2.z : TREE_CALM_K;
                     tex.rgb *= 1.0 - calmK * saturate((1.0 - _PSXNight) * 8.0);
                 }
+                // (trees 12-01) SNOW ON THE CONIFER MODELS (_LeafSnow.x > 0: the snow dress's needles only, set by the
+                // stage builder; 0 on every other material, which then skips this). What faces the sky carries snow:
+                // the upper sides of the needle tiers and the tops white, fading to the green under the boughs; a share
+                // of the spray's own texel structure is kept so the load reads as snow on needles, not paint.
+                // x the load (1 = the snow dress), y z the facing band (N.y from y to z), w the snow's albedo.
+                // (coordinator 12-01) EVERY MESH TREE: the beeches' limbs and held leaves, the barks, the kit's rocks,
+                // logs and rails carry _LeafSnow too, worn in every dress - so the term also waits for the global
+                // _PSXSnowCover (SeasonDress: 1 only in the snow dress with the LAB row SNOW ON TREES AND ROCKS NEW).
+                if (_LeafSnow.x > 0.0 && _PSXSnowCover > 0.5)
+                {
+                    float snN = normalize(i.wnrm).y;
+                    float snLum = dot(tex.rgb, float3(0.2126, 0.7152, 0.0722));
+                    // (a floor: the frost and the snow caught in every spray, so a bough seen from below is not summer
+                    // green; a cap: the needles show through the load)
+                    float snK = max(smoothstep(_LeafSnow.y, _LeafSnow.z, snN + (snLum - 0.12) * LEAF_SNOW_TEXEL), LEAF_SNOW_FLOOR) * LEAF_SNOW_CAP * _LeafSnow.x;
+                    // A TREE'S FAR CARD (_PSXCrownCard.z: the tree-match card, its sheet drawn from the side with the snow
+                    // a side view shows): seen from above, its model shows the white tops of every tier, so the card
+                    // whitens by how far the eye looks down on it - no step in whiteness at the hand-over from a ridge
+                    if (_PSXCrownCard.z > 0.5)
+                        snK = smoothstep(LEAF_CARD_SNOW_LO, LEAF_CARD_SNOW_HI, normalize(_WorldSpaceCameraPos - i.wpos).y) * LEAF_CARD_SNOW * _LeafSnow.x;
+                    float3 snCol = LEAF_SNOW_TINT * _LeafSnow.w * lerp(0.78, 1.04, saturate(snLum * 5.0));
+                    tex.rgb = lerp(tex.rgb, snCol, saturate(snK));
+                }
                 clip(tex.a - _Cutoff);
             #ifdef PSX_LODFADE
                 // THE LOD HAND-OVER (MeshForest): one level dithers out over a
@@ -2959,6 +3022,16 @@ Shader "PSX/Lit"
                     rock = lerp(rock, mossC, moss);
                     float lichen = smoothstep(0.83, 0.92, PSXRockNoise(float2(along, hY) * 5.0 + 7.7)) * (1.0 - moss);
                     rock = lerp(rock, float3(0.58, 0.59, 0.55), lichen * 0.25);
+                    // (trees 12-01) SNOW ON THE LEDGES AND TOPS in the snow dress (_PSXSnowCover): what faces up
+                    // carries it, broken in patches, never on a sheer face
+                    if (_PSXSnowCover > 1.5)   // (2: PSX_SNOW_ALL=1, the next round)
+                    {
+                        float snUp = saturate((rkN0.y - 0.22) / 0.33);
+                        float snNz = PSXRockNoise(float2(along, hY) * 1.3 + 4.1) * 0.65 + PSXRockNoise(float2(along, hY) * 4.0 + 1.9) * 0.35;
+                        float snR = saturate(snUp * 1.25 - smoothstep(0.55, 0.85, snNz) * 0.6) * smoothstep(0.02, 0.12, snUp);
+                        rock = lerp(rock, LEAF_SNOW_TINT * 0.80 * (0.88 + 0.24 * lf), snR);
+                        moss *= 1.0 - snR;
+                    }
                     tex.rgb = rock * _Color.rgb;
 
                     // THE NORMAL: the scan's own, on whichever plane carries it
@@ -3733,6 +3806,10 @@ Shader "PSX/Lit"
                 // (round 3: x 0.1 and no exposure, so the display's curve stays in its straight part)
                 // 2: r the street lamps' light arriving (lampD), g what this surface takes of it (x lampGain, roadN),
                 //    b the beams; 3: r the sun as shadowed, g the sky and ambient as kept, b the exposure
+                // (trees 12-01, tools only: ConiferShots LightMatch) 4: the material's class colour (_PSXIdCol, set
+                // at run time by the tool on the needle, leaf and bark materials), black elsewhere
+                if (_PSXIdMask > 3.5)
+                    return fixed4(_PSXIdCol.rgb, 1.0);
                 if (_PSXIdMask > 2.5)
                 {
                     float3 lw3 = float3(0.2126, 0.7152, 0.0722);

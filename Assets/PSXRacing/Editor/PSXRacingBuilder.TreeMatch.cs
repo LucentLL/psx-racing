@@ -136,9 +136,15 @@ namespace PSXRacing.EditorTools
                                       : leafByDress != null && d < leafByDress.Length ? leafByDress[d] : null;
                         pl.leaf[d] = leaf;
                         string look = !anyLeafSub ? "asis" : leaf == null ? "bare" : TMSafe(leaf.name);
+                        // (trees 12-01) the snow dress: the snow on what faces the sky is in the picture (PSX/Lit
+                        // _PSXSnowCover on for the bake), so its sheet is its own
+                        bool snowSheet = d == Seasons.DressSnow && ConiferSnow.x > 0f;
+                        if (snowSheet) look += "_snow";
                         pl.sheetKey[d] = pl.key + "_" + look;
                         if (sheetOf.ContainsKey(pl.sheetKey[d])) { reused++; continue; }
+                        Shader.SetGlobalFloat("_PSXSnowCover", snowSheet ? 1f : 0f);
                         string path = TMBakeSheet(cam, v, leaf, pl.halfW, pl.yLo, pl.yHi, reach, pl.cw, pl.ch, pl.sheetKey[d], out float cover);
+                        Shader.SetGlobalFloat("_PSXSnowCover", 0f);
                         sheetOf[pl.sheetKey[d]] = path;
                         if (path != null) { sheets++; texels += (long)pl.cw * TMViews * pl.ch; lines.Append($"\n  {pl.sheetKey[d]}: {2f * pl.halfW:0.0} x {pl.yHi - pl.yLo:0.0} m, {pl.cw * TMViews} x {pl.ch} px, cover {cover * 100f:0} %"); }
                     }
@@ -180,6 +186,9 @@ namespace PSXRacing.EditorTools
                         // FALL 2: the season's phase moves the card as it moves its tree
                         // (its brightness y is in the sheet already: 1 here)
                         if (leafy && leaf.HasProperty("_LeafFall") && leaf.GetVector("_LeafFall").x > 0.5f) mat.SetVector("_LeafFall", new Vector4(1f, 1f, 0f, 0f));
+                        // (trees 12-01) a conifer's snow dress: the card whitens as the eye looks down on it (PSX/Lit)
+                        mat.SetVector("_LeafSnow", d == Seasons.DressSnow && leafy && leaf.HasProperty("_LeafSnow") ? leaf.GetVector("_LeafSnow") : Vector4.zero);
+                        mat.SetVector("_NeedleShade", leafy && leaf.HasProperty("_NeedleShade") ? leaf.GetVector("_NeedleShade") : Vector4.zero);
                         mat.SetVector("_PSXGrowFoot", new Vector4(-pl.t.x, -pl.t.y, -pl.t.z, 0f));
                         // lit as a crown, not as a board (PSX/Lit _PSXCrownCard)
                         mat.SetVector("_PSXCrownCard", leafy ? new Vector4(TMLeafN, TMLeafUp, TMViews, TMViewFade) : new Vector4(TMBareN, TMBareUp, TMViews, TMViewFade));

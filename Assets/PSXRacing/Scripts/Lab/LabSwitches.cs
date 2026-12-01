@@ -262,10 +262,33 @@ namespace PSXRacing
             // conifers (11-27): the Codex conifer models in place of the crossed cards, per species (PSXRacingBuilder.Conifers)
             Register(new LabRow
             {
-                id = "conifers", group = LabGroup.World, name = "MOUNTAIN CONIFERS AS MODELS", when = LabWhen.BuiltIn, pcOnly = true,
-                look = "Built into the stage scenes: the owned NatureManufacture firs as 3D trees for hemlock, red spruce, Fraser fir and snags instead of crossed cards (white pine stays cards; shows what the last stage loaded had). A scene build.",
-                env = new[] { "PSX_CONIFER_MODELS" }, requires = "MeshForest.ConiferModels",
-                builtValue = () => MeshForest.ConiferModelsBuilt,
+                // (trees 12-01: LIVE - models | the stage's hidden A/B card chunks; a stage built without models shows CARDS)
+                id = "conifers", group = LabGroup.World, name = "CONIFERS AS MODELS", when = LabWhen.Now, pcOnly = true,
+                look = "Hemlock, white pine, red spruce, Fraser fir and snags as 3D trees (snow on what faces the sky in snow) instead of crossed cards. A stage built without models shows CARDS.",
+                env = new[] { "PSX_CONIFER_CARDS" }, members = new[] { "MeshForest.ConiferModelsLive" },
+                builtValue = () => MeshForest.ConiferModelsBuilt == "CARDS" ? "CARDS (BUILD)" : null,
+            });
+            // trees 12-01: Forest 2's painted autumn / winter beech atlases (PSXRacingBuilder.MeshTrees PaintedBeech)
+            Register(new LabRow
+            {
+                id = "beechpainted", group = LabGroup.World, name = "BEECH LEAVES: PAINTED", when = LabWhen.BuiltIn, pcOnly = true,
+                look = "Built into the stage scenes: the beech and yellow-bronze share of the broadleaves wear the pack's painted dry brown leaves held through winter and its gold-bronze fall leaves; the reds and oranges stay as they are. A scene build.",
+                env = new[] { "PSX_BEECH_PAINTED" }, requires = "MeshForest.BeechPainted",
+                builtValue = () => MeshForest.BeechPaintedBuilt,
+            });
+            // trees 12-01 (the owner 12-01: "I don't see the winter snow/ground/trees updated ... nor covered in snow")
+            Register(new LabRow
+            {
+                id = "snowcover", group = LabGroup.World, name = "SNOW ON THE CONIFERS", when = LabWhen.Now, pcOnly = true,
+                look = "In snow: the conifer models and their far cards white on what faces the sky (the tiers and tops). Other seasons unchanged.",
+                env = new[] { "PSX_SNOW_COVER" }, members = new[] { "SeasonDress.SnowCover" },
+            });
+            Register(new LabRow
+            {
+                id = "snowfloor", group = LabGroup.World, name = "SNOW FLOOR: PATCHY", when = LabWhen.BuiltIn, pcOnly = true,
+                look = "Built into the stage scenes: in snow the forest floor and verges are the pack's patchy snow over litter and roots, not a flat white. A scene build.",
+                env = new[] { "PSX_WINTER_GROUND" }, requires = "SeasonDress.WinterGround",
+                builtValue = () => SeasonDress.WinterGroundBuilt,
             });
             Register(new LabRow
             {
