@@ -643,7 +643,7 @@ namespace PSXRacing.EditorTools
                 int v = (int)forest.instScaleVar[k].y;
                 string vn = VName(v);
                 string sp = vn.Split('_')[0];
-                if (done.Contains(sp) || !vn.EndsWith("Mature")) continue;
+                if (done.Contains(sp) || !(vn.EndsWith("Mature") || vn.EndsWith("Snag"))) continue;
                 var q = InstPos(k);
                 int pi = NearestPath(q, out float lat);
                 if (lat < 8f || lat > 30f) continue;
@@ -666,6 +666,8 @@ namespace PSXRacing.EditorTools
                     if (need < bestPitch) { bestPitch = need; from = dir; }
                 }
                 float pitchDeg = Mathf.Clamp(bestPitch, 10f, 50f);
+                // CS_AP_PITCH: a fixed pitch from above (the forest round the tree hid it at 10 degrees)
+                if (float.TryParse(ConiferShots.Env("CS_AP_PITCH", ""), NumberStyles.Float, CultureInfo.InvariantCulture, out float fp)) pitchDeg = fp;
                 Say($"  sight line: bearing {Mathf.Atan2(from.x, from.z) * Mathf.Rad2Deg:0}, pitch {pitchDeg:0.0} deg down at every distance");
                 Say($"APPROACH {vn} x{forest.instScaleVar[k].x:0.00} ({hgt:0.0} m), {lat:0} m off the road at wp {pi}; swaps at {edges[0]:0} / {edges[1]:0} / {edges[2]:0} m (bands {bands[0]:0}/{bands[1]:0}/{bands[2]:0})");
                 Say("  dist m | level | foliage cover in the tree's box | mean luma of foliage | step cover | step luma");

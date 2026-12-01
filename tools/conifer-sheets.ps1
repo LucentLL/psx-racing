@@ -36,7 +36,7 @@ function Save($pair, [string]$name) {
     "sheet: $name"
 }
 
-$species = "EasternHemlock", "EasternWhitePine", "RedSpruce", "FraserFir"
+$species = "EasternHemlock", "EasternWhitePine", "RedSpruce", "FraserFir", "Snag"
 foreach ($sp in $species) {
     $forms = @(Get-ChildItem $Dir -Filter "EDITOR_BESIDE_${sp}_*_Noon_LLOFF_03m.jpg" | ForEach-Object { ($_.Name -replace "^EDITOR_BESIDE_", "") -replace "_Noon_LLOFF_03m.jpg$", "" } | Sort-Object)
     if ($forms.Count -eq 0) { continue }
