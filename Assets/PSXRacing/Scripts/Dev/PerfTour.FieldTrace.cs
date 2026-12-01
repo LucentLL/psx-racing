@@ -106,6 +106,10 @@ namespace PSXRacing
             ftTraf = new StringBuilder(1 << 20); ftTraf.Append("t,id,x,y,z,heading,s,dir,lane,latNow,speed,vWant,gap,leaderV,halfW,wrecked,temper,why\n");
             ftAi = new StringBuilder(1 << 20); ftAi.Append("t,id,s,lat,v,thr,brk,why,contact,block,state\n");
             gnSb = new StringBuilder("kind,s,lat,x,z,roadY,groundY,over,collider\n");
+            ftHits = new StringBuilder(1 << 16);
+            ftHits.Append("t,car,kind,mps,hard,other,layer,otherKind,vMe,vOther,cmd,laneV,trafSpeed,servoExcess,wrecked,age,relV,bodyN,nx,ny,nz,worstBefore,s,lat,x,z,tdir,tlat,cpY,roadY,otherY,carY,tileAgo\n");
+            CollisionResponder.HitDetail -= FtHit; CollisionResponder.HitDetail += FtHit;
+            ftTiles = new StringBuilder("t,tx,tz,colliders\n"); City.CityWorld.TileBuilt -= FtTile; City.CityWorld.TileBuilt += FtTile;
             // &wreck=S[:lat]: a staged wreck in a lane (the same obstacle for every arm and seed)
             ftWreckS = -1f; ftWreckLat = 1.83f; ftLeadS = 0f;
             string wq = ShotLink.Query(Request() ?? "", "wreck");
@@ -158,28 +162,28 @@ namespace PSXRacing
             isDone = new bool[isPts.Count];
         }
 
-        // (cityai round 5) THE DRIVABLE CORRIDOR: every 4 m of the strip, once the tour car is within 70 m (colliders stream
-        // in near the cars), a ray left and right at bumper height (0.45 m) to the first solid that is not a car, out to 12 m.
-        // Written as _strip.csv with the strip's half width, the mapped pavement and the nearest city road.
-        TrackPath coPath; bool[] coDone; StringBuilder coSb; readonly RaycastHit[] coHits = new RaycastHit[8];
-        void CorridorBegin(TrackPath path)
-        {
-            coPath = path; coSb = new StringBuilder("s,x,z,half,paveR,paveL,solidR,nameR,solidL,nameL,road,way,cls,lanes,width,link,bridge,oneway\n");
-            coDone = path != null ? new bool[path.Count] : null;
-        }
-        float CoRay(Vector3 from, Vector3 dir, out string name)
-        {
-            name = "";
-            int n = Physics.RaycastNonAlloc(from, dir, coHits, 12f, ~0, QueryTriggerInteraction.Ignore);
-            float bd = float.MaxValue;
-            for (int h = 0; h < n; h++)
-            {
-                var k = coHits[h].collider;
-                if (k == null || (k.attachedRigidbody != null && !k.attachedRigidbody.isKinematic)) continue;
-                if (coHits[h].distance < bd) { bd = coHits[h].distance; var t = k.transform; name = t.name; if (t.parent != null) name = t.parent.name + "/" + name; }
-            }
-            return bd == float.MaxValue ? float.NaN : bd;
-        }
+        // (cityai round 5) THE DRIVABLE CORRIDOR: every 4 m of the strip, once the tour car is within 70 m (colliders stream
+        // in near the cars), a ray left and right at bumper height (0.45 m) to the first solid that is not a car, out to 12 m.
+        // Written as _strip.csv with the strip's half width, the mapped pavement and the nearest city road.
+        TrackPath coPath; bool[] coDone; StringBuilder coSb; readonly RaycastHit[] coHits = new RaycastHit[8];
+        void CorridorBegin(TrackPath path)
+        {
+            coPath = path; coSb = new StringBuilder("s,x,z,half,paveR,paveL,solidR,nameR,solidL,nameL,road,way,cls,lanes,width,link,bridge,oneway\n");
+            coDone = path != null ? new bool[path.Count] : null;
+        }
+        float CoRay(Vector3 from, Vector3 dir, out string name)
+        {
+            name = "";
+            int n = Physics.RaycastNonAlloc(from, dir, coHits, 12f, ~0, QueryTriggerInteraction.Ignore);
+            float bd = float.MaxValue;
+            for (int h = 0; h < n; h++)
+            {
+                var k = coHits[h].collider;
+                if (k == null || (k.attachedRigidbody != null && !k.attachedRigidbody.isKinematic)) continue;
+                if (coHits[h].distance < bd) { bd = coHits[h].distance; var t = k.transform; name = t.name; if (t.parent != null) name = t.parent.name + "/" + name; }
+            }
+            return bd == float.MaxValue ? float.NaN : bd;
+        }
         // (cityai round 6) THE GROUND OVER THE ROAD: per strip waypoint (as the corridor: once the tour car is within 70 m),
         // every 0.5 m along to the next waypoint and at 9 offsets across the two inner lanes, a ray down on the road layer
         // and one on the Default layer: 'over' = a collider named Ground more than 5 cm above the road surface there (a
@@ -246,29 +250,29 @@ namespace PSXRacing
 
         void CorridorStep()
         {
-            if (coDone == null || car == null || coPath == null) return;
-            var cp = car.transform.position; var ts = TrafficSystem.Instance;
-            int step = Mathf.Max(1, Mathf.RoundToInt(4f / Mathf.Max(0.5f, coPath.spacing)));
-            for (int i = 0; i < coPath.Count; i += step)
-            {
-                if (coDone[i]) continue;
-                var o = coPath.GetPoint(i);
-                if ((o - cp).sqrMagnitude > 70f * 70f) continue;
+            if (coDone == null || car == null || coPath == null) return;
+            var cp = car.transform.position; var ts = TrafficSystem.Instance;
+            int step = Mathf.Max(1, Mathf.RoundToInt(4f / Mathf.Max(0.5f, coPath.spacing)));
+            for (int i = 0; i < coPath.Count; i += step)
+            {
+                if (coDone[i]) continue;
+                var o = coPath.GetPoint(i);
+                if ((o - cp).sqrMagnitude > 70f * 70f) continue;
                 coDone[i] = true;
                 for (int gi = i; gi < i + step && gi < coPath.Count; gi++) GroundProbe(gi, ts);   // (cityai round 6)
-                var tg = coPath.GetTangent(i); tg.y = 0f; tg.Normalize();
-                var rt = Vector3.Cross(Vector3.up, tg);
-                var from = o + Vector3.up * 0.45f;
-                float r = CoRay(from, rt, out string nr), l = CoRay(from, -rt, out string nl);
-                float sArc = i * coPath.spacing;
-                string road = ",,,,,,,";
-                var map = PSXRacing.City.CityMap.Get();
-                if (map != null && map.NearestRoadPoint(new Vector2(o.x, o.z), 30f, false, out int ei, out _, out _) && ei >= 0)
-                { var e = map.edges[ei]; road = $"{(e.name ?? "").Replace(',', ' ')},{e.wayId},{e.cls},{e.lanes},{e.width:0.0},{(e.link ? 1 : 0)},{(e.bridge ? 1 : 0)},{(e.oneway ? 1 : 0)}"; }
-                coSb.Append($"{sArc:0},{o.x:0.0},{o.z:0.0},{(ts != null ? ts.RoadHalf : 0f):0.0},{(ts != null ? ts.PaveAt(sArc, true) : float.NaN):0.0},{(ts != null ? ts.PaveAt(sArc, false) : float.NaN):0.0},{r:0.0},{nr.Replace(',', ' ')},{l:0.0},{nl.Replace(',', ' ')},{road}\n");
-            }
-        }
-
+                var tg = coPath.GetTangent(i); tg.y = 0f; tg.Normalize();
+                var rt = Vector3.Cross(Vector3.up, tg);
+                var from = o + Vector3.up * 0.45f;
+                float r = CoRay(from, rt, out string nr), l = CoRay(from, -rt, out string nl);
+                float sArc = i * coPath.spacing;
+                string road = ",,,,,,,";
+                var map = PSXRacing.City.CityMap.Get();
+                if (map != null && map.NearestRoadPoint(new Vector2(o.x, o.z), 30f, false, out int ei, out _, out _) && ei >= 0)
+                { var e = map.edges[ei]; road = $"{(e.name ?? "").Replace(',', ' ')},{e.wayId},{e.cls},{e.lanes},{e.width:0.0},{(e.link ? 1 : 0)},{(e.bridge ? 1 : 0)},{(e.oneway ? 1 : 0)}"; }
+                coSb.Append($"{sArc:0},{o.x:0.0},{o.z:0.0},{(ts != null ? ts.RoadHalf : 0f):0.0},{(ts != null ? ts.PaveAt(sArc, true) : float.NaN):0.0},{(ts != null ? ts.PaveAt(sArc, false) : float.NaN):0.0},{r:0.0},{nr.Replace(',', ' ')},{l:0.0},{nl.Replace(',', ' ')},{road}\n");
+            }
+        }
+
         void IslandStep()
         {
             if (!isOn || isDone == null || car == null) return;
@@ -416,6 +420,69 @@ namespace PSXRacing
                 }
         }
 
+        // (traffic faults 11-30) every hit a race car's responder counts: what it was into, both bodies' own speeds, and
+        // for a traffic car the velocity its servo handed it against the one its lane gives it. Written as _hits.csv.
+        StringBuilder ftHits;
+        readonly Dictionary<string, float> ftTileBuilt = new Dictionary<string, float>();
+        StringBuilder ftTiles;
+        void FtTile(City.CityWorld.TileTiming tt)
+        {
+            if (tt.treeFrame) return;
+            ftTileBuilt["Tile_" + tt.tx + "_" + tt.tz] = Time.time;
+            if (ftTiles != null && ftTiles.Length < 400000) ftTiles.Append((Time.time - ftT0).ToString("0.000", FtCI)).Append(',').Append(tt.tx).Append(',').Append(tt.tz).Append(',').Append(tt.colliders).Append('\n');
+        }
+        void FtHit(CollisionResponder r, Collision c, float mps, bool hard, Vector3 n)
+        {
+            if (ftHits == null || r == null) return;
+            var rm = RaceManager.Instance;
+            var car = r.GetComponent<CarController>();
+            string kind = rm != null && car == rm.playerCar ? "player" : "rival";
+            var orb = c.rigidbody;
+            string other = c.collider != null ? c.collider.name : "?";
+            if (c.collider != null && c.collider.transform.parent != null) other = c.collider.transform.parent.name + "/" + other;
+            int layer = c.collider != null ? c.collider.gameObject.layer : -1;
+            bool racer = orb != null && orb.GetComponent<CarController>() != null;
+            var ts = TrafficSystem.Instance;
+            bool traf = orb != null && ts != null && ts.DebugServo(orb, out _, out _, out _, out _, out _, out _, out _, out _);
+            Vector3 cmd = Vector3.zero, lane = Vector3.zero; float tv = 0f, age = -1f, ts_s = 0f, tlat = 0f; bool wr = false; int tdir = 0;
+            if (traf) ts.DebugServo(orb, out cmd, out lane, out tv, out wr, out age, out ts_s, out tlat, out tdir);
+            Vector3 vme = car != null && car.Body != null ? car.Body.linearVelocity : Vector3.zero;
+            Vector3 vot = orb != null ? orb.linearVelocity : Vector3.zero;
+            // the closing speed along the normal had the traffic car moved as its lane moves it
+            float bodyN = traf ? Mathf.Abs(Vector3.Dot(vme - (wr ? vot : lane), n)) : (racer ? Mathf.Abs(Vector3.Dot(vme - vot, n)) : Mathf.Abs(Vector3.Dot(vme, n)));
+            float sA = 0f, lA = 0f;
+            if (ftPath != null && car != null)
+            {
+                int hh = ftPath.NearestIndex(car.transform.position);
+                Vector3 o = ftPath.GetPoint(hh), tg = ftPath.GetTangent(hh); Vector3 rt = Vector3.Cross(Vector3.up, tg).normalized;
+                sA = hh * ftPath.spacing + Vector3.Dot(car.transform.position - o, tg); lA = Vector3.Dot(car.transform.position - o, rt);
+            }
+            var p = car != null ? car.transform.position : Vector3.zero;
+            // a static: the contact's height, the road's and the struck collider's own surface straight under it, and
+            // the last time that collider's tile was built (a collider stood up under a car at speed)
+            float cpY = float.NaN, roadY = float.NaN, otherY = float.NaN, tileAgo = float.NaN;
+            if (orb == null && c.contactCount > 0 && c.collider != null)
+            {
+                Vector3 cp = c.GetContact(0).point; cpY = cp.y;
+                if (Physics.Raycast(cp + Vector3.up * 3f, Vector3.down, out RaycastHit rh, 8f, 1 << 8, QueryTriggerInteraction.Ignore)) roadY = rh.point.y;
+                if (c.collider.Raycast(new Ray(cp + Vector3.up * 3f, Vector3.down), out RaycastHit oh, 8f)) otherY = oh.point.y;
+                var tn = c.collider.transform.parent != null ? c.collider.transform.parent.name : "";
+                if (ftTileBuilt.TryGetValue(tn, out float tb)) tileAgo = Time.time - tb;
+            }
+            ftHits.Append((Time.time - ftT0).ToString("0.000", FtCI)).Append(',').Append(r.name.Replace(',', ';')).Append(',').Append(kind).Append(',')
+                  .Append(mps.ToString("0.00", FtCI)).Append(',').Append(hard ? 1 : 0).Append(',').Append(other.Replace(',', ';')).Append(',')
+                  .Append(layer >= 0 ? LayerMask.LayerToName(layer) : "?").Append(',').Append(racer ? "racer" : traf ? "traffic" : orb != null ? "body" : "static").Append(',')
+                  .Append(vme.magnitude.ToString("0.00", FtCI)).Append(',').Append(vot.magnitude.ToString("0.00", FtCI)).Append(',')
+                  .Append(cmd.magnitude.ToString("0.00", FtCI)).Append(',').Append(lane.magnitude.ToString("0.00", FtCI)).Append(',').Append(tv.ToString("0.00", FtCI)).Append(',')
+                  .Append((cmd - lane).magnitude.ToString("0.00", FtCI)).Append(',').Append(wr ? 1 : 0).Append(',').Append(age.ToString("0.00", FtCI)).Append(',')
+                  .Append(c.relativeVelocity.magnitude.ToString("0.00", FtCI)).Append(',').Append(bodyN.ToString("0.00", FtCI)).Append(',')
+                  .Append(n.x.ToString("0.00", FtCI)).Append(',').Append(n.y.ToString("0.00", FtCI)).Append(',').Append(n.z.ToString("0.00", FtCI)).Append(',')
+                  .Append(r.WorstHit.ToString("0.00", FtCI)).Append(',').Append(sA.ToString("0.0", FtCI)).Append(',').Append(lA.ToString("0.00", FtCI)).Append(',')
+                  .Append(p.x.ToString("0.00", FtCI)).Append(',').Append(p.z.ToString("0.00", FtCI)).Append(',').Append(tdir).Append(',').Append(tlat.ToString("0.00", FtCI)).Append(',')
+                  .Append(cpY.ToString("0.00", FtCI)).Append(',').Append(roadY.ToString("0.00", FtCI)).Append(',').Append(otherY.ToString("0.00", FtCI)).Append(',')
+                  .Append(p.y.ToString("0.00", FtCI)).Append(',').Append(tileAgo.ToString("0.00", FtCI)).Append('\n');
+        }
+
         StringBuilder ftTraf, ftAi; TrackPath ftPath; float ftWreckS = -1f, ftWreckLat = 1.83f, ftLeadS;
         readonly Dictionary<CarController, int> ftHints = new Dictionary<CarController, int>();
         readonly List<TrafficSystem.DebugCar> ftCars = new List<TrafficSystem.DebugCar>();
@@ -438,6 +505,9 @@ namespace PSXRacing
             Post(id + "_field.csv", ftb.ToString());
             if (ftTraf != null) { Post(id + "_traffic.csv", ftTraf.ToString()); ftTraf = null; }
             if (ftAi != null) { Post(id + "_ai.csv", ftAi.ToString()); ftAi = null; }
+            CollisionResponder.HitDetail -= FtHit;
+            if (ftHits != null) { Post(id + "_hits.csv", ftHits.ToString()); ftHits = null; }
+            City.CityWorld.TileBuilt -= FtTile; if (ftTiles != null) { Post(id + "_tiles.csv", ftTiles.ToString()); ftTiles = null; }
             if (gnSb != null)
             {
                 Post(id + "_ground.csv", gnSb.ToString()); gnSb = null;

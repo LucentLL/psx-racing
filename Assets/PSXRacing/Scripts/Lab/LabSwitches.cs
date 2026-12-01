@@ -527,6 +527,31 @@ namespace PSXRacing
                 look = "City races: a rival nose to tail with a traffic car at its speed lifts and drops back; it does not push it along.",
                 env = new[] { "PSX_AI_NO_TAIL_PUSH" }, members = new[] { "AIDriver.NoTailPushOn" },
             });
+            // (traffic faults 11-30)
+            Register(new LabRow
+            {
+                id = "trafficservocap", group = LabGroup.Traffic, name = "TRAFFIC SERVO: REAL SPEED", when = LabWhen.Now,
+                look = "City races: a traffic car pushed off its lane goes back at walking pace; no racer reads a hit at a speed no car had.",
+                env = new[] { "PSX_TRAFFIC_SERVO_CAP" }, members = new[] { "TrafficSystem.ServoCapOn" },
+            });
+            Register(new LabRow
+            {
+                id = "traffickerb", group = LabGroup.Traffic, name = "TRAFFIC OFF THE KERB", when = LabWhen.Now, def = () => false,
+                look = "City races: pulling over or edging round a stopped car, traffic keeps its wheels inside the mapped pavement.",
+                env = new[] { "PSX_TRAFFIC_KERB_CLAMP" }, members = new[] { "TrafficSystem.KerbClampOn" },
+            });
+            Register(new LabRow
+            {
+                id = "trafficbends", group = LabGroup.Traffic, name = "TRAFFIC BENDS, NOT KINKS", when = LabWhen.Now,
+                look = "City races: traffic slows for the road's bends, not for a step in the race line (North Tryon at 3.7 km).",
+                env = new[] { "PSX_TRAFFIC_SMOOTH_BEND" }, members = new[] { "TrafficSystem.SmoothBendOn" },
+            });
+            Register(new LabRow
+            {
+                id = "hitsunderroad", group = LabGroup.Traffic, name = "HITS: NOT UNDER THE ROAD", when = LabWhen.Now,
+                look = "Races: a touch of the ground under the tarmac is no crash; no rival slows or retires on a clear straight.",
+                env = new[] { "PSX_RESP_UNDER_ROAD" }, members = new[] { "CollisionResponder.UnderRoadOn" },
+            });
             Register(new LabRow
             {
                 id = "turnsahead", group = LabGroup.Traffic, name = "RIVAL TURNS LAID AHEAD", when = LabWhen.NextLoad,

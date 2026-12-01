@@ -406,6 +406,8 @@ namespace PSXRacing
             public TrafficContact contact;   // (cityai round 6) the racer touching it now
             public float stagedUntil;   // (cityai round 6) dev harness: a staged wreck is kept until then
             public float pushedUntil;   // (cityai round 6) a push from behind counts as one knock until then
+            public Vector3 lastTarget; public bool haveTarget;   // (traffic faults 11-30) the lane point it was sent to last step
+            public Vector3 laneVel; public float bornAt; public float standAt = -1f; public bool standLogged;   // (traffic faults 11-30) dev: the velocity its lane gives it; when born
         }
 
         /// <summary>Called by RaceManager.Start once the path is final (a
@@ -452,6 +454,7 @@ namespace PSXRacing
             // lane discipline hangs off TwoWay) - NONE means no cars, not a
             // closed circuit.
             BuildLanes(path.roadWidth, oneWay);
+            MapJogs();
             if (!oneWay) MapOneWay(def);
             MapPavement(def);
 
@@ -546,6 +549,16 @@ namespace PSXRacing
         /// editor: the same spot, the same 10.2 m/s). Now a knock while a racer is pressing on the car is that
         /// racer's.</summary>
         public static bool KnockByTouchOn = System.Environment.GetEnvironmentVariable("PSX_TRAFFIC_KNOCK_BY_TOUCH") != "0";
+        /// <summary>(traffic faults 11-30) SERVO SPEED IS THE CAR'S SPEED (PSX_TRAFFIC_SERVO_CAP, LAB row TRAFFIC SERVO: REAL
+        /// SPEED). The body is handed its lane's own motion plus a pull back onto the lane of at most
+        /// <see cref="ServoPullMps"/>, not (target - position) / step whatever the distance (Place).</summary>
+        public static bool ServoCapOn = System.Environment.GetEnvironmentVariable("PSX_TRAFFIC_SERVO_CAP") != "0";
+        const float ServoPullMps = 4f, ServoRacerM = 14f;
+        bool RacerWithin(Vector3 p, float m)
+        {
+            foreach (var f in field) { float dx = f.pos.x - p.x, dz = f.pos.z - p.z; if (dx * dx + dz * dz < m * m) return true; }
+            return false;
+        }
         /// <summary>For the harness: knocks renamed to the racer touching the car.</summary>
         public static int KnocksRenamed, PushedOn;
         const float NoseInS = 4f, NoseCreepMps = 1.2f;
@@ -812,8 +825,8 @@ namespace PSXRacing
             float f = s / path.spacing;
             int i = Mathf.FloorToInt(f);
             float t = f - i;
-            pos = Vector3.Lerp(path.GetPoint(i), path.GetPoint(i + 1), t);
-            tan = Vector3.Slerp(path.GetTangent(i), path.GetTangent(i + 1), t).normalized;
+            pos = Vector3.Lerp(LineP(i), LineP(i + 1), t);
+            tan = Vector3.Slerp(LineT(i), LineT(i + 1), t).normalized;
         }
 
         /// <summary>
@@ -858,6 +871,25 @@ namespace PSXRacing
         {
             int i = Mathf.FloorToInt(s / path.spacing);
             float k = 0f;
+            // (traffic faults 11-30) THE ROAD'S BEND, NOT THE LINE'S KINK (PSX_TRAFFIC_SMOOTH_BEND, LAB row TRAFFIC BENDS, NOT
+            // KINKS): the turn of the line over BendWindowM (its heading BendWindowM/2 before and after each point ahead),
+            // not the sharpest turn between two 4 m waypoints. Where the Tryon sprint's line steps across onto a one-way
+            // street (North Tryon, s 3737-3749: 45 deg off and back within 12 m) each waypoint read a 9 m radius and every
+            // car of the stream crawled 50 m of straight road at 4.9 m/s; the racers ran into the crawling cars there
+            // (s 3737: a Supra at 14 m/s, a wreck in lane +5.5 for the rest of the race).
+            if (SmoothBendOn)
+            {
+                int h = Mathf.Max(1, Mathf.RoundToInt(BendWindowM * 0.5f / path.spacing));
+                for (int j = 0; j <= 10; j++)
+                {
+                    int w = i + j * dir;
+                    if (path.HasEnds && (w - h < 0 || w + h >= path.Count)) break;
+                    Vector3 a = LineT(w - h), b = LineT(w + h);
+                    a.y = 0f; b.y = 0f;
+                    k = Mathf.Max(k, Vector3.Angle(a, b) * Mathf.Deg2Rad / (2f * h * path.spacing));
+                }
+                return k;
+            }
             for (int j = 0; j <= 10; j++)
             {
                 int w = i + j * dir;
@@ -1076,6 +1108,7 @@ namespace PSXRacing
             TempersSeen[(int)free.temper]++;
             free.wanderPhase = Random.Range(0f, 6.2832f);
             free.tailed = 0f;
+            free.haveTarget = false; free.bornAt = Time.time; free.standAt = -1f; free.standLogged = false;
             var def = TrackCatalog.At(RaceHandoff.TrackIndex);
             float limit = (def != null ? def.speedLimitKmh : 80f) / 3.6f;
             // The level's flow: RUSH HOUR crawls at half to three-quarters of
@@ -1325,7 +1358,7 @@ namespace PSXRacing
             {
                 float side = c.lat >= 0f ? 1f : -1f;
                 float edge = leaderRacerLat + side * (RacerHalfM + c.halfW + EdgeAirM);
-                float outer = path.roadWidth * 0.5f + VergeUseM - c.halfW;
+                float outer = SideEdge(c, side) - c.halfW;
                 float across = (edge - c.latNow) * side;
                 // Only outward, only as far as the verge, and only with the
                 // road to make the move in before the racer is reached.
@@ -1372,6 +1405,12 @@ namespace PSXRacing
                 v = NoseCreepMps; why = "creep-across"; NoseCreeps++;
             }
             c.why = why; c.vWant = v; c.dbgGap = gap; c.dbgLeaderV = leaderV;
+            // (traffic faults 11-30) editor runs only: a car standing 20 s says where and why, once a stand
+            if (Application.isEditor)
+            {
+                if (c.speed < 0.3f) { if (c.standAt < 0f) c.standAt = Time.time; else if (!c.standLogged && Time.time - c.standAt > 20f) { c.standLogged = true; Debug.Log($"[Traffic] STANDING 20 s: {c.go.name} dir {c.dir} s {c.s:0.0} lane {c.lat:+0.0;-0.0} now {c.latNow:+0.00;-0.00} why {why} want {v:0.0} gap {gap:0.0} leaderV {leaderV:0.0} racerLat {leaderRacerLat:0.0} edgeLat {c.edgeLat:0.0} fit {c.fitLane:0.0} room {c.fitRoomM:0.0} mergeWait {c.mergeWait:0.0} knockHold {Mathf.Max(0f, c.knockHoldUntil - Time.time):0.0} pave R {PaveAt(c.s, true):0.0} L {PaveAt(c.s, false):0.0} at ({c.rb.position.x:0.0},{c.rb.position.z:0.0}) t {Time.time:0.0}"); } }
+                else { c.standAt = -1f; c.standLogged = false; }
+            }
             MoveAcross(c, latTarget, dt);
             c.speed = Mathf.MoveTowards(c.speed, v, (v > c.speed ? 2.5f : decel) * dt);
 
@@ -1402,7 +1441,7 @@ namespace PSXRacing
         /// the widest lane turns on a radius larger than its offset (no lane sweeps back across another at a corner).</summary>
         Vector3 LaneTangent(float s, Vector3 tan)
         {
-            Vector3 ta = path.GetTangent(Mathf.FloorToInt((s - 12f) / path.spacing)), tb = path.GetTangent(Mathf.FloorToInt((s + 12f) / path.spacing));
+            Vector3 ta = LineT(Mathf.FloorToInt((s - 12f) / path.spacing)), tb = LineT(Mathf.FloorToInt((s + 12f) / path.spacing));
             ta.y = 0f; tb.y = 0f;
             float th = Vector3.Angle(ta, tb) * Mathf.Deg2Rad;
             if (th < 0.25f) return tan;
@@ -1461,9 +1500,30 @@ namespace PSXRacing
             {
                 c.rb.position = target; c.rb.rotation = laneRot;
                 c.go.transform.SetPositionAndRotation(target, laneRot);
+                c.lastTarget = target; c.haveTarget = true;
                 return;
             }
-            c.rb.linearVelocity = c.commanded = (target - c.rb.position) / Time.fixedDeltaTime;
+            Vector3 cmd = (target - c.rb.position) / Time.fixedDeltaTime;
+            // (traffic faults 11-30, SERVO SPEED IS THE CAR'S SPEED) the step's velocity is the lane's own motion (from the
+            // last lane point to this one, no faster than the car drives) plus a pull back onto the lane of at most
+            // ServoPullMps: a body a racer has pushed 0.6 m off its point was sent back at 30 m/s, a speed it never had,
+            // which the racer's contact read as a 100 km/h hit (and the solver used to shove the racer)
+            // ...with a racer within ServoRacerM: away from the racers two traffic cars that touch are still sent back
+            // at once (pulled apart at 4 m/s, a touch in a stopped queue went on for seconds and became a pair of wrecks)
+            if (ServoCapOn && c.haveTarget && RacerWithin(c.rb.position, ServoRacerM))
+            {
+                float dt = Time.fixedDeltaTime;
+                Vector3 lane = (target - c.lastTarget) / dt;
+                float laneMax = Mathf.Max(c.speed, 0f) + Mathf.Abs(c.latVel) + 1.5f;
+                if (lane.sqrMagnitude > laneMax * laneMax) lane = lane.normalized * laneMax;
+                Vector3 pull = (c.lastTarget - c.rb.position) / dt;
+                if (pull.sqrMagnitude > ServoPullMps * ServoPullMps) pull = pull.normalized * ServoPullMps;
+                cmd = lane + pull;
+                c.laneVel = lane;
+            }
+            else c.laneVel = c.haveTarget ? (target - c.lastTarget) / Time.fixedDeltaTime : cmd;
+            c.lastTarget = target; c.haveTarget = true;
+            c.rb.linearVelocity = c.commanded = cmd;
             c.hasCommand = true;
             c.rb.MoveRotation(laneRot);
         }
@@ -1590,7 +1650,7 @@ namespace PSXRacing
         float PullOverLat(Car c, float racerLat)
         {
             float side = c.lat >= 0f ? 1f : -1f;
-            float outer = path.roadWidth * 0.5f + VergeUseM - c.halfW;
+            float outer = SideEdge(c, side) - c.halfW;
             if (!float.IsNaN(racerLat) && (racerLat - c.latNow) * side > 0.6f)
             {
                 float inner = c.halfW + 0.25f;
@@ -1620,9 +1680,77 @@ namespace PSXRacing
         /// </summary>
         bool PullOverMakesRoom(Car c)
         {
-            float outer = Mathf.Min(path.roadWidth * 0.5f + VergeUseM - c.halfW, Mathf.Abs(c.lat) + PullOverMaxM);
+            float outer = Mathf.Min(SideEdge(c, c.lat >= 0f ? 1f : -1f) - c.halfW, Mathf.Abs(c.lat) + PullOverMaxM);
             return outer - c.halfW >= RoomToPassM;
         }
+
+        /// <summary>(traffic faults 11-30) TRAFFIC KEEPS OFF THE KERB (PSX_TRAFFIC_KERB_CLAMP, LAB row TRAFFIC OFF THE KERB).
+        /// How far out (m from the strip's line, on <paramref name="side"/>) a car's outer side may go when it pulls over or
+        /// edges round a stopped car: the strip's half width plus the paved verge, as before - and, with the pavement
+        /// mapped, no further than the drawn pavement edge less <see cref="KerbAirM"/> over the next metres. On South Tryon's
+        /// two-lane block (way 1183425775, s 1147-1464: 7.9 m, the pavement 3.96 m either side) the strip's 7.75 m half
+        /// width let cars rest 4.3-4.6 m off the line, half on the kerb.</summary>
+        float SideEdge(Car c, float side)
+        {
+            float e = path.roadWidth * 0.5f + VergeUseM;
+            if (!KerbClampOn || paveR == null) return e;
+            for (float d = -KerbBackM; d <= KerbAheadM; d += path.spacing)
+                e = Mathf.Min(e, PaveAt(c.s + d * c.dir, side > 0f) - KerbAirM);
+            return e;
+        }
+        /// <summary>(traffic faults 11-30, with <see cref="SmoothBendOn"/>) THE LINE'S JOGS EVENED OUT FOR THE TRAFFIC. Where the
+        /// race line steps sideways and back (a waypoint turning 12 degrees or more while the line over 24 m turns under
+        /// half of that: the North Tryon one-way split at s 3737-3749 jogs 6 m left and back in 12 m), the lanes are laid
+        /// on the line's points averaged over 24 m within 24 m of the jog, and face along that evened line; everywhere
+        /// else they are the line's own. A real corner (the line turning as much over 24 m as at its sharpest step) is
+        /// left as it is. Null: no jog on the path.</summary>
+        Vector3[] jogP, jogT;
+        public int JogWaypoints { get; private set; }
+        Vector3 LineP(int i) { i = path.Wrap(i); return SmoothBendOn && jogP != null ? jogP[i] : path.GetPoint(i); }
+        Vector3 LineT(int i) { i = path.Wrap(i); return SmoothBendOn && jogT != null ? jogT[i] : path.GetTangent(i); }
+        void MapJogs()
+        {
+            jogP = jogT = null; JogWaypoints = 0;
+            int n = path.Count; if (n < 16) return;
+            const int h = 3, zone = 6;
+            var centre = new bool[n];
+            for (int i = 0; i < n; i++)
+            {
+                if (path.HasEnds && (i - h < 0 || i + h >= n)) continue;
+                float most = 0f;
+                for (int j = -h; j < h; j++)
+                {
+                    Vector3 a = path.GetTangent(path.Wrap(i + j)), b = path.GetTangent(path.Wrap(i + j + 1)); a.y = 0f; b.y = 0f;
+                    most = Mathf.Max(most, Vector3.Angle(a, b));
+                }
+                Vector3 a0 = path.GetTangent(path.Wrap(i - h)), b0 = path.GetTangent(path.Wrap(i + h)); a0.y = 0f; b0.y = 0f;
+                if (most >= 12f && Vector3.Angle(a0, b0) < most * 0.5f) centre[i] = true;
+            }
+            var zoneOn = new bool[n]; bool any = false;
+            for (int i = 0; i < n; i++) if (centre[i]) for (int j = -zone; j <= zone; j++) { int k = path.Wrap(i + j); if (k >= 0 && k < n) { zoneOn[k] = true; any = true; } }
+            if (!any) return;
+            var P = new Vector3[n]; var T = new Vector3[n];
+            for (int i = 0; i < n; i++)
+            {
+                if (!zoneOn[i]) { P[i] = path.GetPoint(i); continue; }
+                Vector3 sum = Vector3.zero; int m = 0;
+                for (int j = -h; j <= h; j++) { int k = i + j; if (path.HasEnds && (k < 0 || k >= n)) continue; sum += path.GetPoint(path.Wrap(k)); m++; }
+                P[i] = sum / m; JogWaypoints++;
+            }
+            for (int i = 0; i < n; i++)
+            {
+                if (!zoneOn[i]) { T[i] = path.GetTangent(i); continue; }
+                int a = path.HasEnds ? Mathf.Max(0, i - 1) : path.Wrap(i - 1), b = path.HasEnds ? Mathf.Min(n - 1, i + 1) : path.Wrap(i + 1);
+                Vector3 d = P[b] - P[a];
+                T[i] = d.sqrMagnitude > 1e-6f ? d.normalized : path.GetTangent(i);
+            }
+            jogP = P; jogT = T;
+            Debug.Log("[Traffic] the race line jogs at " + JogWaypoints + " waypoints: lanes laid on the evened line there");
+        }
+        public static bool SmoothBendOn = System.Environment.GetEnvironmentVariable("PSX_TRAFFIC_SMOOTH_BEND") != "0";
+        const float BendWindowM = 24f;
+        public static bool KerbClampOn = System.Environment.GetEnvironmentVariable("PSX_TRAFFIC_KERB_CLAMP") == "1";   // default OLD: with it a car standing on the two-lane block holds the oncoming stream for good (no way round but the other lane)
+        const float KerbAirM = 0.15f, KerbBackM = 3f, KerbAheadM = 12f;
 
         bool LateralNear(Vector3 pos, float s, float lat)
         {
@@ -1830,6 +1958,19 @@ namespace PSXRacing
         }
 
         /// <summary>(cityai round 6) dev trace: every live traffic car with the rule that set its speed this step.</summary>
+        /// <summary>(traffic faults 11-30) dev hits log: a traffic body's state when a racer reports a hit on it - the
+        /// velocity the servo handed it this step, the velocity its lane gives it, its lane speed, wrecked, age.</summary>
+        public bool DebugServo(Rigidbody rb, out Vector3 commanded, out Vector3 laneVel, out float speed, out bool wrecked, out float age, out float s, out float latNow, out int dir)
+        {
+            commanded = laneVel = Vector3.zero; speed = 0f; wrecked = false; age = -1f; s = 0f; latNow = 0f; dir = 0;
+            foreach (var c in live)
+            {
+                if (c.rb != rb) continue;
+                commanded = c.commanded; laneVel = c.laneVel; speed = c.speed; wrecked = c.wrecked; age = Time.time - c.bornAt; s = c.s; latNow = c.latNow; dir = c.dir;
+                return true;
+            }
+            return false;
+        }
         public struct DebugCar { public Rigidbody rb; public float s, lat, latNow, speed, vWant, gap, leaderV, halfW; public int dir; public bool wrecked; public string why, temper; }
         public void DebugCars(List<DebugCar> into)
         {

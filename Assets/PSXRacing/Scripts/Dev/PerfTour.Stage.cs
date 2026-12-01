@@ -393,7 +393,8 @@ namespace PSXRacing
                 car = null;
                 TrackPath path = null;
                 bool seeded = false;
-                while (Time.realtimeSinceStartup - l0 < 180f)
+                float loadWait = float.TryParse(ShotLink.Query(Request() ?? "", "loadwait") ?? "", out float lw) && lw > 0f ? lw : 180f;   // (traffic faults 11-30) &loadwait=S: a busy machine building the tiles live
+                while (Time.realtimeSinceStartup - l0 < loadWait)
                 {
                     yield return null;
                     if (SceneManager.GetActiveScene().buildIndex != scene) continue;
