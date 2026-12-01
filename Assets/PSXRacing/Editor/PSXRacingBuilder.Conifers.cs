@@ -91,6 +91,10 @@ namespace PSXRacing.EditorTools
                     : s == 3 ? new Color(0.94f, 0.98f, 1.00f)      // Fraser fir: the pack's fir, a touch cool
                     : s == 1 ? new Color(0.86f, 0.98f, 1.04f)      // white pine: soft blue-green
                     : Color.white;
+            // (trees 12-01b) THE EVERGREEN'S OWN GREEN, never teal: the owner's winter frames read every fir one bright
+            // teal (the blue sky on a blue-green needle, nothing shading it). The needles x(0.92, 0.92, 0.80): a little
+            // darker, the blue out (measured on Mount Mitchell in winter, ConiferShots LightMatch).
+            c = new Color(c.r * NeedleGreen.r, c.g * NeedleGreen.g, c.b * NeedleGreen.b, 1f);
             var env = System.Environment.GetEnvironmentVariable("PSX_CONIFER_TINT_" + ConiferKeys[s].ToUpperInvariant());
             if (!string.IsNullOrEmpty(env))
             {
@@ -102,7 +106,8 @@ namespace PSXRacing.EditorTools
             }
             return c;
         }
-        static readonly Color SnagNeedleTint = new Color(0.78f, 0.64f, 0.50f);
+        static readonly Color NeedleGreen = new Color(0.92f, 0.92f, 0.80f);
+        static readonly Color SnagNeedleTint =new Color(0.78f, 0.64f, 0.50f);
         /// <summary>THE SNOW DRESS: the green needles, a little lighter and cooler (frost). The pack's snow atlas
         /// (T_Fir_snow_leaves_BC_T) is every spray rimed white (55 % of its texels over 170 in every channel): through
         /// PSX/Lit's leaf gain the firs read pale grey (proof\snow) and dimmed to 0.7 olive (proof\snow2); the crossed
@@ -132,6 +137,17 @@ namespace PSXRacing.EditorTools
             }
         }
         internal static readonly Vector4 LeafSnowDefault = new Vector4(1f, 0.25f, 0.60f, 0.62f);
+
+        /// <summary>(trees 12-01b) A CONIFER'S OWN SHADE (PSX/Lit _NeedleShade): its needles shade their own cone - the
+        /// core, the undersides, the low tiers - in every dress (the owner, winter: the firs "very bright", lit evenly
+        /// top to bottom once the beeches round them were bare). PSX_NEEDLE_SHADE = the strength (default 1; 0 = off).</summary>
+        internal static float NeedleShadeK => EnvF("PSX_NEEDLE_SHADE", 1f);
+        static void NeedleShade(Material m)
+        {
+            if (m == null || !m.HasProperty("_NeedleShade")) return;
+            m.SetVector("_NeedleShade", new Vector4(NeedleShadeK, 0f, 0f, 0f));
+            EditorUtility.SetDirty(m);
+        }
 
         /// <summary>The snow dress's needles of one species: the snow on what faces up (or the old frost when off).</summary>
         static Material SnowNeedles(string name, string dir, string bc, string n, Color tint)
@@ -263,6 +279,7 @@ namespace PSXRacing.EditorTools
                 for (int f = 0; f < 3; f++)
                     for (int a = 0; a < FirForms[s][f].Length && a < 2; a++)
                         forms[f + 3 * a] = Load(ConiferSpecies[s], sdir, FirForms[s][f][a], needles, snow);
+                NeedleShade(needles); NeedleShade(snow);
                 kit.conifer[s] = forms;
             }
             if (snags)
@@ -272,6 +289,7 @@ namespace PSXRacing.EditorTools
                 {
                     var dead = NMLitMat("NM_Fir_Needles_Snag", FirDir, "T_Fir_leaves_BC_T", "T_Fir_leaves_N", null, true, SnagNeedleTint);
                     var deadSnow = SnowNeedles("NM_Fir_SnowNeedles_Snag", FirDir, "T_Fir_leaves_BC_T", "T_Fir_leaves_N", SnagNeedleTint);
+                    NeedleShade(dead); NeedleShade(deadSnow);
                     sv = Load("Snag", FirDir, SnagStem, dead, deadSnow);
                 }
                 // the tall pine snag (24.5 m) for the low (hemlock) snag, when the pines are staged and wanted

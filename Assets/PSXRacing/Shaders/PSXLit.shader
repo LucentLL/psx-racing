@@ -168,6 +168,8 @@ Shader "PSX/Lit"
         [HideInInspector] _LeafFall ("Leaf fall", Vector) = (0,0,0,0)
         // (trees 12-01) x > 0: snow on what faces the sky (the conifer models' snow dress): x load, y..z facing band, w albedo
         [HideInInspector] _LeafSnow ("Leaf snow", Vector) = (0,0,0,0)
+        // (trees 12-01b) x > 0: a conifer's own cone shade (its needles)
+        [HideInInspector] _NeedleShade ("Needle shade", Vector) = (0,0,0,0)
         // FALL 2 leaves on a stage's road: x 1 on, y the road's width (m), z its texture's metres along a v unit
         [HideInInspector] _RoadLeaves ("Road leaves", Vector) = (0,0,0,0)
         // A SECOND GROUND LAYER (PSX_GROUNDBLEND, the mountain stages on PC):
@@ -540,6 +542,12 @@ Shader "PSX/Lit"
             float4 _LeafTulip;
             float4 _LeafFall;
             float4 _LeafSnow;
+            float4 _NeedleShade;   // (trees 12-01b) x > 0: a conifer's needles shade their own cone (the strength)
+            #define NEEDLE_CONE  0.30   // the cone's radius at its foot, a share of the tree's height
+            #define NEEDLE_CORE  0.40   // the light at the cone's axis
+            #define NEEDLE_UNDER 0.60   // on a needle facing straight down
+            #define NEEDLE_LOW   0.65   // at the foot of the tree
+            #define NEEDLE_CARD  0.72   // a far card's: the mean of the needles its model shows from the side
             float _PSXSnowCover;   // (global, SeasonDress) 1: the snow dress with SNOW ON TREES AND ROCKS on; 0 everywhere else
             // (trees 12-01) the conifers' snow: its colour (linear, a touch blue as the ground's snow in shade), and how
             // much a needle texel's own brightness moves it along the facing band (bright tips catch snow first)
@@ -2017,6 +2025,24 @@ Shader "PSX/Lit"
                     float treeVar = lerp(0.7, 1.2, o.lodD.y);
                     amb *= treeVar;
                     ndl *= treeVar;
+                    // (trees 12-01b) A CONIFER'S OWN SHADE (_NeedleShade.x > 0: the conifer models' needles). A cutout
+                    // takes no leaf shade, and a broadleaf crown's shade came from its neighbours; in winter the
+                    // beeches round a fir are bare, nothing shades it, and the wrap and the sky lit it evenly top to
+                    // bottom (the owner, PC89/PC90 winter: "the new green trees are very bright"). Now its cone shades
+                    // itself: the needles deep inside it, the undersides and the low tiers take less sun and sky.
+                    if (_NeedleShade.x > 0.0 && o.crownF.w > 0.0)
+                    {
+                        float ndH = o.crownF.w;
+                        float ndHf = saturate((wpos.y - o.crownF.y) / ndH);
+                        float ndR = max((1.0 - ndHf) * ndH * NEEDLE_CONE, 0.6);
+                        float ndDepth = 1.0 - saturate(length(wpos.xz - o.crownF.xz) / ndR);
+                        float ndAO = lerp(1.0, NEEDLE_CORE, ndDepth) * lerp(NEEDLE_UNDER, 1.0, saturate(n.y * 0.5 + 0.5)) * lerp(NEEDLE_LOW, 1.0, ndHf);
+                        // (a far card: the mean its model's seen needles take, no step at the hand-over)
+                        if (_PSXCrownCard.z > 0.5) ndAO = NEEDLE_CARD;
+                        ndAO = lerp(1.0, ndAO, _NeedleShade.x);
+                        amb *= ndAO;
+                        ndl *= ndAO;
+                    }
                 #endif
                 }
                 half3 sunL = _PSXLightColor.rgb * ndl;

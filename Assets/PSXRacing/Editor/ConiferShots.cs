@@ -647,6 +647,7 @@ namespace PSXRacing.EditorTools
         // leaves (and theirs), b conifer bark, r+g beech bark. Sun side / shade side by id pass 3 (the sun as shadowed).
         // OLD = the needles as built; NEW = the needles x CS_NEEDLE_GAIN (r,g,b) and the conifer bark x CS_CBARK_GAIN.
         readonly Dictionary<Material, Color> lmCol = new Dictionary<Material, Color>();
+        readonly Dictionary<Material, Vector4> lmShade = new Dictionary<Material, Vector4>();
         static Vector3 EnvVec(string k, Vector3 d)
         {
             var e = ConiferShots.Env(k, ""); var p = e.Split(',');
@@ -675,6 +676,8 @@ namespace PSXRacing.EditorTools
                 if (!lmCol.ContainsKey(m)) lmCol[m] = m.color;
                 var g = c == 1 ? ng : bg; var b0 = lmCol[m];
                 m.color = newLook ? new Color(b0.r * g.x, b0.g * g.y, b0.b * g.z, b0.a) : b0;
+                // (12-01b) the cone shade: CS_NEEDLE_SHADE on the needles and their far cards for NEW (0 = OLD)
+                if (c == 1 && m.HasProperty("_NeedleShade")) { if (!lmShade.ContainsKey(m)) lmShade[m] = m.GetVector("_NeedleShade"); float ns = float.TryParse(ConiferShots.Env("CS_NEEDLE_SHADE", ""), NumberStyles.Float, CultureInfo.InvariantCulture, out float nsv) ? nsv : -1f; m.SetVector("_NeedleShade", newLook && ns >= 0f ? new Vector4(ns, 0, 0, 0) : (newLook ? lmShade[m] : Vector4.zero)); }
             }
         }
         IEnumerator LmMeasure(string tag)
