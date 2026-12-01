@@ -91,7 +91,9 @@ namespace PSXRacing.City
         ///   - is one-way like the partner and carries traffic the SAME WAY at the node (both leave it: a fork; both
         ///     arrive: a merge). Two one-way arms in opposite senses are a divided road's two carriageways (n4898 Steele
         ///     Creek Road, n8282 Harrisburg Road): the splits and medians rounds own those, never this rule,
-        ///   - is a link only if the partner is one (a link never takes a road's place).
+        ///   - is a link only if the partner is one (a link never takes a road's place),
+        ///   - is no roundabout's piece, nor is the arm coming in or its partner (the ring and its mouths are drawn by the
+        ///     roundabout's own rules).
         /// The winner, in this order: the higher class; the more lanes; the same OSM way, then the same name, as the arm
         /// coming in; the arm that carries the arm-in's structure on (a bridge into a bridge of one structure); the
         /// wider; the more opposite (the old choice).
@@ -104,14 +106,14 @@ namespace PSXRacing.City
             {
                 int inc = pass == 0 ? tA : tB, cur = pass == 0 ? tB : tA;
                 var ei = arms[inc].e; var ec = arms[cur].e;
-                if (!ec.oneway) continue;
+                if (!ec.oneway || ec.roundabout || ei.roundabout) continue;   // a roundabout's ring and its mouths are its own
                 int best = cur;
                 for (int k = 0; k < arms.Count; k++)
                 {
                     if (k == inc || k == cur) continue;
                     var ek = arms[k].e;
                     if (ek.link != ec.link) continue;                                             // a link never takes a road's place
-                    if (!ek.oneway || (ek.a == n) != (ec.a == n)) continue;                       // the same sense at the node
+                    if (!ek.oneway || ek.roundabout || (ek.a == n) != (ec.a == n)) continue;      // the same sense at the node
                     if (Vector2.Dot(arms[k].dir, arms[inc].dir) >= ThroughCos) continue;          // k does not continue the incoming arm
                     if (Vector2.Dot(arms[k].dir, arms[cur].dir) < cosMax) continue;               // not a shallow rival of the through arm
                     if (SfBetter(arms, ei, k, best)) best = k;
