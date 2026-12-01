@@ -42,7 +42,9 @@ namespace PSXRacing.EditorTools
         internal const string PineSnagStem = "Forest_pine_10_dead";
         static string SpeciesDir(int s) => s == 1 ? PineDir : FirDir;
         /// <summary>The pines' bark (each tree's own baked trunk sheet) tint: env PSX_CONIFER_PINEBARK=r,g,b.</summary>
-        static Color PineBarkTint() => EnvColor("PSX_CONIFER_PINEBARK", Color.white);
+        /// (Default: red cut, blue kept: the trunk sheets are grey-brown with an orange Scots-pine upper bole; eastern
+        /// white pine is dark grey-brown.)
+        static Color PineBarkTint() => EnvColor("PSX_CONIFER_PINEBARK", new Color(0.82f, 0.88f, 1.0f));
         static Color EnvColor(string key, Color d)
         {
             var env = System.Environment.GetEnvironmentVariable(key);
