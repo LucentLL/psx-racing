@@ -532,6 +532,12 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                id = "hitsunderroad", group = LabGroup.Traffic, name = "HITS: NOT UNDER THE ROAD", when = LabWhen.Now,
+                look = "Races: a touch of the ground under the tarmac is no crash; no rival slows or retires on a clear straight.",
+                env = new[] { "PSX_RESP_UNDER_ROAD" }, members = new[] { "CollisionResponder.UnderRoadOn" },
+            });
+            Register(new LabRow
+            {
                 id = "turnsahead", group = LabGroup.Traffic, name = "RIVAL TURNS LAID AHEAD", when = LabWhen.NextLoad,
                 look = "City races: every junction turn near the route is laid at load; a new one mid-race costs a slice a frame.",
                 env = new[] { "PSX_CP_TURNS_WARMALL", "PSX_CP_TURNS_DEFER" }, members = new[] { "RacingTurns.WarmAllTurns", "RacingTurns.DeferOn" },

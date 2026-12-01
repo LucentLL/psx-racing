@@ -54,6 +54,26 @@ namespace PSXRacing
         /// <summary>(traffic faults 11-30) the same hit with the whole contact and its averaged normal: the dev tour's
         /// hits log (what each counted hit was into, the bodies' own speeds). Read by nothing in the game.</summary>
         public static event System.Action<CollisionResponder, Collision, float, bool, Vector3> HitDetail;
+        /// <summary>(traffic faults 11-30) PSX_RESP_UNDER_ROAD (LAB row HITS: NOT UNDER THE ROAD): see OnCollisionEnter.</summary>
+        public static bool UnderRoadOn = System.Environment.GetEnvironmentVariable("PSX_RESP_UNDER_ROAD") != "0";
+        /// <summary>Contacts skipped by it this session (the harness).</summary>
+        public static int UnderRoadSkipped;
+        const int RoadLayerMask = 1 << 8;
+        /// <summary>Every contact point of a static that is not the road lies more than 3 cm under the road surface
+        /// straight above it (and there is road above at least one).</summary>
+        static bool UnderTheRoad(Collision c)
+        {
+            if (c.collider == null || ((1 << c.collider.gameObject.layer) & RoadLayerMask) != 0) return false;
+            int n = c.contactCount;
+            if (n == 0) return false;
+            for (int i = 0; i < n; i++)
+            {
+                Vector3 pt = c.GetContact(i).point;
+                if (!Physics.Raycast(pt + Vector3.up * 1.5f, Vector3.down, out RaycastHit h, 3f, RoadLayerMask, QueryTriggerInteraction.Ignore)) return false;
+                if (pt.y > h.point.y - 0.03f) return false;
+            }
+            return true;
+        }
 
         /// <summary>Count of DISCRETE heavy impacts, as opposed to the continuous
         /// <see cref="DamageScore"/>. The insurance record wants incidents, not
@@ -261,10 +281,24 @@ namespace PSXRacing
 
             bool hard = incidence >= GlancingIncidence;
             HitDetail?.Invoke(this, c, normalSpeed, hard, n);
+            // (traffic faults 11-30) GROUND UNDER THE ROAD IS NOT A HIT: a contact with a static that is not the road,
+            // every point of it under the road surface the car is on, is no crash - a body riding over the tarmac cannot
+            // touch what lies beneath it (a speculative contact with the ground mesh under the carriageway). A rival at
+            // 39 m/s on a straight lost 15 m/s in 0.1 s and retired 19 s after the green "into Ground" (normal 0.66 up).
+            // A rival takes no part of it; the player keeps its feel (scrub, voice, shake) and only the record skips it.
+            bool underRoad = UnderRoadOn && c.rigidbody == null && UnderTheRoad(c);
+            if (underRoad)
+            {
+                UnderRoadSkipped++;
+                if (GetComponent<AIDriver>() != null) return;
+            }
+            else
+            {
             HitReportedOn?.Invoke(this, normalSpeed, hard, c.collider);
             HitReported?.Invoke(this, normalSpeed, hard, c.collider != null ? c.collider.name : "?");
             DamageScore += normalSpeed * (hard ? 1.6f : 0.4f);
-            if (hard && normalSpeed > WorstHit)
+            }
+            if (hard && normalSpeed > WorstHit && !underRoad)
             {
                 // R0a: where it landed, in the car's own frame, and - on a
                 // career car - the stop-gap table rolled now, at the hit.
@@ -273,7 +307,7 @@ namespace PSXRacing
             }
             StampContact(c);
 
-            if (hard && normalSpeed >= IncidentSpeed &&
+            if (hard && normalSpeed >= IncidentSpeed && !underRoad &&
                 Time.time - lastIncidentTime > IncidentWindow)
             {
                 HardHits++;
