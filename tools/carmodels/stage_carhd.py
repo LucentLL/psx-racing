@@ -34,6 +34,8 @@ TYPEX = 'TypeX_White_HD_v13/'
 S13 = 'Silvia_S13_HD_v07/'
 IMP = 'Impreza_22B_HD_v12/'
 SN95 = 'SN95_AtlanticBlue_HD_v10/'
+# 2026-11-30 (cars-1130): the Accord coupe HD v18, the first HD set for coupe_03 (update in place).
+ACC = 'Accord_Coupe_HD_v18/'
 FC = 'FC_1987_Bronze_HD_v03/'
 SC = 'Soarer_1998_HD_v03/'
 MA70 = 'MA70_TurboA_HD_v03/'
@@ -60,6 +62,7 @@ SETS = [
     ('pony_coupe_67', 'pony_coupe_67_blue_512x256', CAM + 'Camaro67_Blue', 'orm'),
     ('rally_coupe_98', 'rally_coupe_98_blue_512x256', IMP + 'impreza_22b_blue', 'surface'),
     ('pony_coupe_96', 'pony_coupe_96_blue_512x256', SN95 + 'SN95_AtlanticBlue', 'orm'),
+    ('coupe_03', 'coupe_03_512x256', ACC + 'Accord_Nighthawk', 'surface'),
 ]
 LAMPMAPS = {
     'rx7_fd_93': FD + 'FD_LightMask_RGB.png', 'rx7_fd_99': FD + 'FD_LightMask_RGB.png', 'rx7_fd_nowing': FD + 'FD_LightMask_RGB.png',
@@ -78,7 +81,13 @@ LAMPMAPS = {
     'pony_coupe_67': CAM + 'Lighting/Camaro67_LightMask_RGBA.png',
     'rally_coupe_98': IMP + 'Lighting/Impreza_LightMask_RGB.png',
     'pony_coupe_96': SN95 + 'Lighting/SN95_LightMask_RGB.png',
+    'coupe_03': ACC + 'Accord_LightMask_RGB.png',
 }
+# STAGE_ONLY=body,body stages only those bodies (the older deliveries need not still be on disk).
+_only = [b for b in os.environ.get('STAGE_ONLY', '').split(',') if b]
+if _only:
+    SETS = [t for t in SETS if t[0] in _only]
+    LAMPMAPS = {k: v for k, v in LAMPMAPS.items() if k in _only}
 
 def load(p, mode=None):
     im = Image.open(p)

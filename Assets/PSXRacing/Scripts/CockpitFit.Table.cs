@@ -18,7 +18,7 @@ namespace PSXRacing
             new Row("civic_eg", -0.0044f, 1.2772f, 0.7348f, 0.7691f),
             new Row("classic_roadster", -0.0163f, 1.1896f, 0.7246f, 0.7773f),
             new Row("classic_van", 1.3864f, 1.9323f, 0.8046f, 1.3132f),
-            new Row("coupe_03", 0.0610f, 1.3225f, 0.7607f, 0.8170f),
+            new Row("coupe_03", 0.0651f, 1.3218f, 0.7600f, 0.8182f),
             new Row("coupe_88", 0.1163f, 1.2020f, 0.7321f, 0.7380f),
             new Row("coupe_99", 0.0378f, 1.2566f, 0.7346f, 0.8416f),
             new Row("crown_victoria", 0.0048f, 1.4260f, 0.8258f, 0.7964f),
