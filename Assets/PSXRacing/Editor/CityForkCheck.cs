@@ -154,6 +154,9 @@ namespace PSXRacing.EditorTools
                 }
                 log.Append(string.Format(inv, "TOTAL over {0} spots: FOREIGN {1} COPLANAR {2} LAYERED {3} MATERIAL {4} DECKEND {5} ACROSS {9} (places) | hidden {6} | own paint {7} cut lane {8} overpass {10} underlay {12} (not faults; stage 4's FOREIGN = FOREIGN + own paint + cut lane + overpass = {11}, its LAYERED = LAYERED + underlay = {13})\n", spots.Count, tot[0], tot[1], tot[2], tot[3], totC, tot[4], tot[5], tot[6], tot[8], tot[7], tot[0] + tot[5] + tot[6] + tot[7], tot[9], tot[2] + tot[9]));
                 log.Append(string.Format(inv, "cost: {0} tiles, {1:0} triangles a tile, build {2:0} ms a tile\n", built, built > 0 ? (double)tris / built : 0, built > 0 ? ms / built : 0));
+                log.Append(string.Format(inv, "rule: ONE SHEET {0} guest triangles tested, {1} cut, {2} dropped, {3:0.0} ms in all ({4:0.00} ms a tile); gore: {5} noses, {6} fill pieces, {7} land pieces; chevrons {8} bars in {9} zones; through pairs changed {10}; LANECLIP {11:0.0} ms in all\n",
+                    CityMeshes.OneSheetTested, CityMeshes.OneSheetCut, CityMeshes.OneSheetDropped, CityMeshes.OneSheetMs, built > 0 ? CityMeshes.OneSheetMs / built : 0, CityMeshes.SfNoses, CityMeshes.SfFillPieces, CityMeshes.SfLandPieces,
+                    CityMeshes.SfChevronBars, CityMeshes.SfChevronZones, CityMeshes.ShallowForkSwaps, CityMeshes.LaneClipMs));
             }
             catch (System.Exception ex) { log.Append("FAILED: " + ex + "\n"); code = 1; }
             File.WriteAllText(Path.Combine(root, $"city_forkcheck_{tag}.txt"), log.ToString());
