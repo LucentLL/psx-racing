@@ -3780,6 +3780,10 @@ Shader "PSX/Lit"
                 // (round 3: x 0.1 and no exposure, so the display's curve stays in its straight part)
                 // 2: r the street lamps' light arriving (lampD), g what this surface takes of it (x lampGain, roadN),
                 //    b the beams; 3: r the sun as shadowed, g the sky and ambient as kept, b the exposure
+                // (trees 12-01, tools only: ConiferShots LightMatch) 4: the material's class colour (_PSXIdCol, set
+                // at run time by the tool on the needle, leaf and bark materials), black elsewhere
+                if (_PSXIdMask > 3.5)
+                    return fixed4(_PSXIdCol.rgb, 1.0);
                 if (_PSXIdMask > 2.5)
                 {
                     float3 lw3 = float3(0.2126, 0.7152, 0.0722);

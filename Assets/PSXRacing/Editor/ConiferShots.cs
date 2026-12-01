@@ -448,6 +448,8 @@ namespace PSXRacing.EditorTools
             Flush();
             if (ConiferShots.Env("CS_WINTER", "0") == "1") yield return WinterPoses();
             Flush();
+            if (ConiferShots.Env("CS_LIGHT", "0") == "1") yield return LightMatch();
+            Flush();
             if (ConiferShots.Env("CS_APPROACH", "1") == "1") yield return Approach(conInst, count);
             Flush();
             if (ConiferShots.Env("CS_COST", "1") == "1") yield return Cost(conInst);
@@ -636,6 +638,98 @@ namespace PSXRacing.EditorTools
                 var c = kv.Value.col;
                 kv.Key.color = old && kv.Value.snow.x > 0f ? new Color(c.r * 1.10f, c.g * 1.16f, c.b * 1.26f, c.a) : c;
             }
+        }
+
+        // ---- (trees 12-01) THE LIGHT MATCH: conifer crowns against beech crowns in one frame ----------
+        // Classes by PSX/Lit's id pass 4 (_PSXIdCol per material): r conifer needles (and their far cards), g beech
+        // leaves (and theirs), b conifer bark, r+g beech bark. Sun side / shade side by id pass 3 (the sun as shadowed).
+        // OLD = the needles as built; NEW = the needles x CS_NEEDLE_GAIN (r,g,b) and the conifer bark x CS_CBARK_GAIN.
+        readonly Dictionary<Material, Color> lmCol = new Dictionary<Material, Color>();
+        static Vector3 EnvVec(string k, Vector3 d)
+        {
+            var e = ConiferShots.Env(k, ""); var p = e.Split(',');
+            if (p.Length != 3) return d;
+            var v = d;
+            for (int i = 0; i < 3; i++) if (float.TryParse(p[i], NumberStyles.Float, CultureInfo.InvariantCulture, out float f)) v[i] = f;
+            return v;
+        }
+        static int LmClass(string n)
+        {
+            if (n.StartsWith("NM_Fir_Needles_") || n.StartsWith("NM_Fir_SnowNeedles_") || n.StartsWith("TM_stageconifer_")) return 1;
+            if (n.StartsWith("NM_beech_leaves") || n.StartsWith("NM_beech_twigs") || n.StartsWith("TM_stage_beech")) return 2;
+            if (n.StartsWith("NM_T_Fir_bark") || n.StartsWith("NM_T_Pine_trunk")) return 3;
+            if (n.StartsWith("NM_T_beech")) return 4;
+            return 0;
+        }
+        void LmSet(bool newLook)
+        {
+            var ng = EnvVec("CS_NEEDLE_GAIN", Vector3.one); var bg = EnvVec("CS_CBARK_GAIN", Vector3.one);
+            foreach (var m in Resources.FindObjectsOfTypeAll<Material>())
+            {
+                if (m == null || m.shader == null || m.shader.name != "PSX/Lit") continue;
+                int c = LmClass(m.name);
+                m.SetVector("_PSXIdCol", c == 1 ? new Vector4(1, 0, 0, 1) : c == 2 ? new Vector4(0, 1, 0, 1) : c == 3 ? new Vector4(0, 0, 1, 1) : c == 4 ? new Vector4(1, 1, 0, 1) : Vector4.zero);
+                if (c != 1 && c != 3) continue;
+                if (!lmCol.ContainsKey(m)) lmCol[m] = m.color;
+                var g = c == 1 ? ng : bg; var b0 = lmCol[m];
+                m.color = newLook ? new Color(b0.r * g.x, b0.g * g.y, b0.b * g.z, b0.a) : b0;
+            }
+        }
+        IEnumerator LmMeasure(string tag)
+        {
+            yield return Settle(); yield return Settle();
+            var col = GrabPx(); SaveJpg("EDITOR_LIGHT_" + tag);
+            Shader.SetGlobalFloat("_PSXIdMask", 4f); yield return Settle();
+            var id = GrabPx();
+            Shader.SetGlobalFloat("_PSXIdMask", 3f); yield return Settle();
+            var lt = GrabPx();
+            Shader.SetGlobalFloat("_PSXIdMask", 0f);
+            var n = new int[5, 2]; var L = new double[5, 2]; var S = new double[5, 2];
+            for (int i = 0; i < col.Length; i++)
+            {
+                var c = id[i];
+                int k = c.r > 127 && c.g > 127 ? 4 : c.r > 127 ? 1 : c.g > 127 ? 2 : c.b > 127 ? 3 : 0;
+                if (k == 0) continue;
+                int side = lt[i].r / 255f * 10f > 0.25f ? 0 : 1;   // 0 sun, 1 shade
+                var p = col[i];
+                Color.RGBToHSV(p, out float hh, out float ss, out float vv);
+                n[k, side]++; L[k, side] += (0.2126 * p.r + 0.7152 * p.g + 0.0722 * p.b) / 255.0; S[k, side] += ss;
+            }
+            string[] nm = { "", "conifer crowns", "beech crowns", "conifer bark", "beech bark" };
+            string Cell(int k, int s) => n[k, s] > 200 ? $"{L[k, s] / n[k, s]:0.000} / {S[k, s] / n[k, s]:0.00} ({n[k, s]} px)" : "-";
+            Say($"LIGHT {tag} (luma / saturation):");
+            for (int k = 1; k <= 4; k++) Say($"   {nm[k],-15} sun {Cell(k, 0)} | shade {Cell(k, 1)}");
+            string Ratio(int a, int b, int s) => n[a, s] > 200 && n[b, s] > 200 ? (L[a, s] / n[a, s] / (L[b, s] / n[b, s])).ToString("0.00") : "-";
+            string RatioS(int a, int b, int s) => n[a, s] > 200 && n[b, s] > 200 ? (S[a, s] / n[a, s] / (S[b, s] / n[b, s])).ToString("0.00") : "-";
+            Say($"   conifer / beech: luma sun {Ratio(1, 2, 0)} shade {Ratio(1, 2, 1)}, saturation sun {RatioS(1, 2, 0)} shade {RatioS(1, 2, 1)}; bark conifer / beech luma: sun {Ratio(3, 4, 0)} shade {Ratio(3, 4, 1)}");
+        }
+        IEnumerator LightMatch()
+        {
+            var chase = cam.GetComponent<ChaseCamera>() ?? FindAnyObjectByType<ChaseCamera>();
+            if (chase != null) chase.enabled = true;
+            string sky = ConiferShots.Env("PSX_SKY", "") == "overcast" ? "Overcast" : "";
+            var spots = new List<int>();
+            if (denseAt >= 0) spots.Add(denseAt);
+            spots.Add(path.Count / 2);
+            foreach (int at in spots)
+            {
+                var tg = path.GetTangent(at); tg.y = 0f; tg.Normalize();
+                var pos = path.GetPoint(at) + Vector3.Cross(Vector3.up, tg).normalized * 1.6f + Vector3.up * 0.45f;
+                ChaseCamera.PreviewView(ChaseCamera.View.Chase);
+                Time.timeScale = 1f; VolumetricClouds.Paused = false;
+                for (float t1 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - t1 < 3f;) { car.ResetTo(pos, Quaternion.LookRotation(tg), seated: true); car.brakeInput = 1f; yield return null; }
+                Time.timeScale = 0f; VolumetricClouds.Paused = true;
+                foreach (int h in new[] { TimeOfDay.Noon, TimeOfDay.Dusk, TimeOfDay.Night })
+                {
+                    Hour(h);
+                    foreach (bool nw in new[] { false, true })
+                    {
+                        LmSet(nw);
+                        yield return LmMeasure($"wp{at}_{HourName(h)}{sky}_{(nw ? "NEW" : "OLD")}");
+                    }
+                }
+            }
+            LmSet(true);
         }
 
         // ---- (trees 12-01) THE WINTER POSES: a road cut's rock face and a slope up from the road, OLD | NEW ----
