@@ -407,7 +407,7 @@ namespace PSXRacing
             public float stagedUntil;   // (cityai round 6) dev harness: a staged wreck is kept until then
             public float pushedUntil;   // (cityai round 6) a push from behind counts as one knock until then
             public Vector3 lastTarget; public bool haveTarget;   // (traffic faults 11-30) the lane point it was sent to last step
-            public Vector3 laneVel; public float bornAt;   // (traffic faults 11-30) dev: the velocity its lane gives it; when born
+            public Vector3 laneVel; public float bornAt; public float standAt = -1f; public bool standLogged;   // (traffic faults 11-30) dev: the velocity its lane gives it; when born
         }
 
         /// <summary>Called by RaceManager.Start once the path is final (a
@@ -1083,7 +1083,7 @@ namespace PSXRacing
             TempersSeen[(int)free.temper]++;
             free.wanderPhase = Random.Range(0f, 6.2832f);
             free.tailed = 0f;
-            free.haveTarget = false; free.bornAt = Time.time;
+            free.haveTarget = false; free.bornAt = Time.time; free.standAt = -1f; free.standLogged = false;
             var def = TrackCatalog.At(RaceHandoff.TrackIndex);
             float limit = (def != null ? def.speedLimitKmh : 80f) / 3.6f;
             // The level's flow: RUSH HOUR crawls at half to three-quarters of
@@ -1380,6 +1380,12 @@ namespace PSXRacing
                 v = NoseCreepMps; why = "creep-across"; NoseCreeps++;
             }
             c.why = why; c.vWant = v; c.dbgGap = gap; c.dbgLeaderV = leaderV;
+            // (traffic faults 11-30) editor runs only: a car standing 20 s says where and why, once a stand
+            if (Application.isEditor)
+            {
+                if (c.speed < 0.3f) { if (c.standAt < 0f) c.standAt = Time.time; else if (!c.standLogged && Time.time - c.standAt > 20f) { c.standLogged = true; Debug.Log($"[Traffic] STANDING 20 s: {c.go.name} dir {c.dir} s {c.s:0.0} lane {c.lat:+0.0;-0.0} now {c.latNow:+0.00;-0.00} why {why} want {v:0.0} gap {gap:0.0} leaderV {leaderV:0.0} racerLat {leaderRacerLat:0.0} edgeLat {c.edgeLat:0.0} fit {c.fitLane:0.0} room {c.fitRoomM:0.0} mergeWait {c.mergeWait:0.0} knockHold {Mathf.Max(0f, c.knockHoldUntil - Time.time):0.0} pave R {PaveAt(c.s, true):0.0} L {PaveAt(c.s, false):0.0} at ({c.rb.position.x:0.0},{c.rb.position.z:0.0}) t {Time.time:0.0}"); } }
+                else { c.standAt = -1f; c.standLogged = false; }
+            }
             MoveAcross(c, latTarget, dt);
             c.speed = Mathf.MoveTowards(c.speed, v, (v > c.speed ? 2.5f : decel) * dt);
 

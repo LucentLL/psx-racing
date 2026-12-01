@@ -517,6 +517,19 @@ namespace PSXRacing
                 look = "City races: a rival nose to tail with a traffic car at its speed lifts and drops back; it does not push it along.",
                 env = new[] { "PSX_AI_NO_TAIL_PUSH" }, members = new[] { "AIDriver.NoTailPushOn" },
             });
+            // (traffic faults 11-30)
+            Register(new LabRow
+            {
+                id = "trafficservocap", group = LabGroup.Traffic, name = "TRAFFIC SERVO: REAL SPEED", when = LabWhen.Now,
+                look = "City races: a traffic car pushed off its lane goes back at walking pace; no racer reads a hit at a speed no car had.",
+                env = new[] { "PSX_TRAFFIC_SERVO_CAP" }, members = new[] { "TrafficSystem.ServoCapOn" },
+            });
+            Register(new LabRow
+            {
+                id = "traffickerb", group = LabGroup.Traffic, name = "TRAFFIC OFF THE KERB", when = LabWhen.Now,
+                look = "City races: pulling over or edging round a stopped car, traffic keeps its wheels inside the mapped pavement.",
+                env = new[] { "PSX_TRAFFIC_KERB_CLAMP" }, members = new[] { "TrafficSystem.KerbClampOn" },
+            });
             Register(new LabRow
             {
                 id = "turnsahead", group = LabGroup.Traffic, name = "RIVAL TURNS LAID AHEAD", when = LabWhen.NextLoad,
