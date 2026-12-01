@@ -379,6 +379,14 @@ namespace PSXRacing
                 look = "Built into the city tiles: no verge, curb, face, slab or ground piece stands inside a lane; each is cut back at the lane's edge. A city bake.",
                 env = new[] { "PSX_CITY_LANECLIP" }, requires = "CityMeshes.LaneClipOn",
             });
+            // noise walls (12-01): the mapped highway sound walls (CityNoiseWalls.cs)
+            Register(new LabRow
+            {
+                id = "noisewalls", group = LabGroup.World, name = "HIGHWAY NOISE WALLS", when = LabWhen.BuiltIn,
+                look = "Built into the city tiles: the mapped highway sound walls (I-77, I-485, I-277, US 74), grey concrete on a barrier at the shoulder, brick red set back, posts every 4.5 m, broken at every road and bridge. Default NEW; PSX_CITY_NOISEWALLS=0: none. A city bake.",
+                env = new[] { "PSX_CITY_NOISEWALLS" }, requires = "CityNoiseWalls.On",
+                builtValue = () => PSXRacing.City.CityNoiseWalls.On ? "ON" : "OFF",
+            });
             // stage round 3 (merged 11-25): build-time switches of the stage scenes; they show once its play-time code is in
             Register(new LabRow
             {
