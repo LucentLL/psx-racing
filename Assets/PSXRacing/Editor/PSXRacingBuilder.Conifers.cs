@@ -75,6 +75,11 @@ namespace PSXRacing.EditorTools
             return c;
         }
         static readonly Color SnagNeedleTint = new Color(0.78f, 0.64f, 0.50f);
+        /// <summary>The snow needles against the species tint: the pack's snow atlas is near white and PSX/Lit's leaf
+        /// gain (x1.6) lifts it further; at 1.0 (tint lerped to white) the firs read frosted pale grey from the road
+        /// (proof\snow, 11-30), brighter than the crossed cards' dark green with white tops.</summary>
+        const float SnowNeedleGain = 0.7f;
+        static Color SnowDim(Color c) => new Color(c.r * SnowNeedleGain, c.g * SnowNeedleGain, c.b * SnowNeedleGain, 1f);
 
         /// <summary>The switch as the builder reads it: which species (0..3) and the snags.</summary>
         internal static bool[] ConiferModelsWanted(out bool snags)
@@ -180,7 +185,7 @@ namespace PSXRacing.EditorTools
                 if (FirForms[s] == null) { Log($"Conifers: {ConiferSpecies[s]} has no stand-in in the owned packs - stays cards"); continue; }
                 var tint = ConiferTint(s);
                 var needles = NMLitMat("NM_Fir_Needles_" + ConiferSpecies[s], FirDir, "T_Fir_leaves_BC_T", "T_Fir_leaves_N", null, true, tint);
-                var snow = NMLitMat("NM_Fir_SnowNeedles_" + ConiferSpecies[s], FirDir, "T_Fir_snow_leaves_BC_T", "T_Fir_leaves_N", null, true, Color.Lerp(tint, Color.white, 0.6f));
+                var snow = NMLitMat("NM_Fir_SnowNeedles_" + ConiferSpecies[s], FirDir, "T_Fir_snow_leaves_BC_T", "T_Fir_leaves_N", null, true, SnowDim(tint));
                 // [young, mature, edge, young alt, mature alt, edge alt]
                 var forms = new int[6] { -1, -1, -1, -1, -1, -1 };
                 for (int f = 0; f < 3; f++)
@@ -191,7 +196,7 @@ namespace PSXRacing.EditorTools
             if (snags)
             {
                 var dead = NMLitMat("NM_Fir_Needles_Snag", FirDir, "T_Fir_leaves_BC_T", "T_Fir_leaves_N", null, true, SnagNeedleTint);
-                var deadSnow = NMLitMat("NM_Fir_SnowNeedles_Snag", FirDir, "T_Fir_snow_leaves_BC_T", "T_Fir_leaves_N", null, true, Color.Lerp(SnagNeedleTint, Color.white, 0.6f));
+                var deadSnow = NMLitMat("NM_Fir_SnowNeedles_Snag", FirDir, "T_Fir_snow_leaves_BC_T", "T_Fir_leaves_N", null, true, SnowDim(SnagNeedleTint));
                 int sv = Load("Snag", SnagStem, dead, deadSnow);
                 kit.coniferSnag[0] = sv; kit.coniferSnag[1] = sv;
             }
