@@ -501,6 +501,8 @@ namespace PSXRacing.City
             // (road-surface round 2) the arms of a junction built as one surface take its main arm's age: one pavement
             var rf = rsFresh;
             if (rf != null && rf.TryGetValue(e.index, out bool jf)) fresh = jf;
+            // (roads 11-30) a fork's branch is its host's pavement while the two touch: its first piece takes the host's age
+            if (ShallowForkOn && sfFresh.Count > 0 && sfFresh.TryGetValue(e.index, out bool sff)) fresh = sff;
             return elevated ? (fresh ? Surface.ConcreteNew : Surface.ConcreteOld)
                             : (fresh ? Surface.AsphaltNew : Surface.AsphaltOld);
         }
@@ -1985,6 +1987,7 @@ namespace PSXRacing.City
             // roads pass L7 (plan A11): one paved area per junction cluster
             BuildJunctionClusters(map, t, medianX);
             ChainContinuity(map, t);
+            ShallowForkAges(map, t);   // (roads 11-30) one pavement tone across a fork's shared stretch
             // the line model's one-sided tapers, run on through mitred joints
             // (the splits round: a fan's edge is where a junction split's profile starts)
             LineModel.SplitTrimHook = (e, node) => t.TrimAt(e, node);

@@ -58,6 +58,27 @@ namespace PSXRacing.City
             return sb.ToString();
         }
 
+        /// <summary>(roads 11-30) ONE TONE: the first piece of a one-way branch that leaves (or meets) a one-way host the
+        /// same way takes the host's pavement age (SurfaceOf), so the shared stretch, the gore and the branch's first
+        /// metres are one asphalt and the change of pavement is a joint ACROSS the branch at its next node, not a seam
+        /// along the fork (the tone step the stage 3 frames circled at Wendover).</summary>
+        static readonly Dictionary<int, bool> sfFresh = new Dictionary<int, bool>();
+        static void ShallowForkAges(CityMap map, Trims t)
+        {
+            sfFresh.Clear();
+            if (!ShallowForkOn) return;
+            for (int ei = 0; ei < map.edges.Length; ei++)
+                for (int end = 0; end < 2; end++)
+                {
+                    int hi = end == 0 ? t.branchA[ei] : t.branchB[ei];
+                    if (hi < 0 || sfFresh.ContainsKey(ei)) continue;
+                    var e = map.edges[ei]; var h = map.edges[hi];
+                    int n = end == 0 ? e.a : e.b;
+                    if (!e.oneway || !h.oneway || e.a == e.b || (h.a != n && h.b != n) || (e.a == n) != (h.a == n)) continue;
+                    sfFresh[ei] = IsFresh(h.hasAgeSeed ? h.ageSeed : h.pts[0]);
+                }
+        }
+
         /// <summary>(roads 11-30) The through pair SF chose at a node (the two edge indices), for the chains that walk a
         /// host on through its nodes: BuildChain's own "straightest arm" would leave the host at the very node the rule
         /// changed.</summary>
