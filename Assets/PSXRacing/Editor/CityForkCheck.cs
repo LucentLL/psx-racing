@@ -32,8 +32,8 @@ namespace PSXRacing.EditorTools
     ///   (b) TWO SURFACES: a 0.25 m cell of a road's own pavement covered by two driving-surface sheets (every road
     ///       slot, decks included): COPLANAR (under 1 cm apart: they fight), LAYERED (6 cm - 2.5 m: one stands on the
     ///       other), MATERIAL (a concrete deck sheet and an asphalt sheet within 0.5 m). HIDDEN, not a fault: a sheet
-    ///       1 - 6 cm under the top (the builders' seam floors), and (roads 11-30) a gore quad or an untapped underlay
-    ///       1 cm or more UNDER a ribbon or a fan at any depth (the gore's seam reach under a pavement's edge sinks
+    ///       1 - 6 cm under the top (the builders' seam floors), and (roads 11-30, class "underlay") a gore quad or an
+    ///       untapped underlay 6 cm or more UNDER a ribbon or a fan (the gore's seam reach under a pavement's edge sinks
     ///       with the gore's slope; a seam strip runs 8 cm down by design): stage 4 counted 178 of those as LAYERED.
     ///   (c) DECK END IN A ROAD: a bridge edge's end section of which any point lies inside the drawn ribbon of another
     ///       non-bridge road that is not the deck's own through continuation (line model extents). City-wide, no tiles.
@@ -45,8 +45,8 @@ namespace PSXRacing.EditorTools
     public static class CityForkCheck
     {
         const float Cell = 0.25f, PlaceM = 4f, LevelM = 1.5f;
-        const int CFor = 0, CCop = 1, CLay = 2, CMat = 3, CHid = 4, COwn = 5, CCut = 6, COver = 7, CAcross = 8, NC = 9;
-        static readonly string[] ClassNames = { "FOREIGN", "COPLANAR", "LAYERED", "MATERIAL", "hidden", "ownpaint", "cutlane", "overpass", "ACROSS" };
+        const int CFor = 0, CCop = 1, CLay = 2, CMat = 3, CHid = 4, COwn = 5, CCut = 6, COver = 7, CAcross = 8, CUnder = 9, NC = 10;
+        static readonly string[] ClassNames = { "FOREIGN", "COPLANAR", "LAYERED", "MATERIAL", "hidden", "ownpaint", "cutlane", "overpass", "ACROSS", "underlay" };
         sealed class Hits
         {
             public readonly List<Vector2>[] p = new List<Vector2>[NC];
@@ -132,7 +132,7 @@ namespace PSXRacing.EditorTools
                     log.Append(string.Format(inv, "SPOT {0} [{1}]: FOREIGN {2} ({3:0.0} m) COPLANAR {4} LAYERED {5} MATERIAL {6} ({7:0.0} m2 in all) DECKEND {8} ACROSS {12} | hidden {9} | own paint {10} cut lane {11} overpass {13}\n",
                         sp.id, sp.kind, places[0], cellsIn[0] * Cell, places[1], places[2], places[3], (cellsIn[1] + cellsIn[2] + cellsIn[3]) * Cell * Cell, dk, places[4], places[5], places[6], places[8], places[7]));
                 }
-                log.Append(string.Format(inv, "TOTAL over {0} spots: FOREIGN {1} COPLANAR {2} LAYERED {3} MATERIAL {4} DECKEND {5} ACROSS {9} (places) | hidden {6} | own paint {7} cut lane {8} overpass {10} (not faults; stage 4's FOREIGN = FOREIGN + own paint + cut lane + overpass = {11})\n", spots.Count, tot[0], tot[1], tot[2], tot[3], totC, tot[4], tot[5], tot[6], tot[8], tot[7], tot[0] + tot[5] + tot[6] + tot[7]));
+                log.Append(string.Format(inv, "TOTAL over {0} spots: FOREIGN {1} COPLANAR {2} LAYERED {3} MATERIAL {4} DECKEND {5} ACROSS {9} (places) | hidden {6} | own paint {7} cut lane {8} overpass {10} underlay {12} (not faults; stage 4's FOREIGN = FOREIGN + own paint + cut lane + overpass = {11}, its LAYERED = LAYERED + underlay = {13})\n", spots.Count, tot[0], tot[1], tot[2], tot[3], totC, tot[4], tot[5], tot[6], tot[8], tot[7], tot[0] + tot[5] + tot[6] + tot[7], tot[9], tot[2] + tot[9]));
                 log.Append(string.Format(inv, "cost: {0} tiles, {1:0} triangles a tile, build {2:0} ms a tile\n", built, built > 0 ? (double)tris / built : 0, built > 0 ? ms / built : 0));
             }
             catch (System.Exception ex) { log.Append("FAILED: " + ex + "\n"); code = 1; }
@@ -277,7 +277,8 @@ namespace PSXRacing.EditorTools
                         // a filler under a pavement: a gore quad or an untapped underlay 1 cm or more under a ribbon or a fan
                         bool underlay = d >= 0.01f && (secW[k] < 0 || (secW[k] >= GoreBase && secW[k] < FanBase)) && (topW[k] >= FanBase || (topW[k] >= 0 && topW[k] < GoreBase));
                         if (d < 0.01f) h.Add(CCop, w, topW[k], secW[k]);
-                        else if (d < 0.06f || (underlay && d < 2.5f)) h.Add(CHid, w, topW[k], secW[k]);
+                        else if (d < 0.06f) h.Add(CHid, w, topW[k], secW[k]);
+                        else if (underlay && d < 2.5f) h.Add(CUnder, w, topW[k], secW[k]);
                         else if (d < 2.5f) h.Add(CLay, w, topW[k], secW[k]);
                         if (topC[k] != secC[k] && d < 0.5f) h.Add(CMat, w, topW[k], secW[k]);
                     }
