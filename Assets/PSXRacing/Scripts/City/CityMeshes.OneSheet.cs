@@ -232,7 +232,10 @@ namespace PSXRacing.City
             var eg = map.edges[g]; var eo = map.edges[o];
             if (eg.a != eo.a && eg.a != eo.b && eg.b != eo.a && eg.b != eo.b) return false;
             int nShared = (eg.a == eo.a || eg.a == eo.b) ? eg.a : eg.b;
-            if (SfOpposed(eg, eo, nShared)) return false;   // a divided road's two carriageways (or one road's next piece): not this rule's
+            // a divided road's two carriageways (opposite senses, side by side from the node): not this rule's. A link that
+            // ARRIVES where a road LEAVES lies on the far side of the node from it: that pair is this rule's (the link's last
+            // metres over the road beyond the node)
+            if (SfOpposed(eg, eo, nShared) && Vector2.Dot(OutDir(eg, nShared), OutDir(eo, nShared)) > 0f) return false;
             if (eg.link != eo.link) return eg.link;
             if (eg.cls != eo.cls) return eg.cls < eo.cls;
             if (eg.lanes != eo.lanes) return eg.lanes < eo.lanes;
