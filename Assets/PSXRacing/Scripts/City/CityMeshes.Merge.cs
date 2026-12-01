@@ -87,6 +87,8 @@ namespace PSXRacing.City
             internal readonly List<long> pairs = new List<long>(8);
             internal readonly List<int> auxEdges = new List<int>(4);
             public int id; public long gTag;
+            /// <summary>(roads 11-30) The gore's chevron bars, world plan (CityMeshes.ForkGore.cs); null: none.</summary>
+            public List<Vector2[]> chevrons;
             /// <summary>The ramp's lanes' width at N (its own lane widths).</summary>
             public float brLaneW;
         }

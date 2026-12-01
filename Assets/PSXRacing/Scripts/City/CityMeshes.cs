@@ -3292,6 +3292,7 @@ namespace PSXRacing.City
             var zoneHere = ZoneAt(L.index, node);
             bool open = false, prevCollapsed = true;
             float openFrom = 0f, openTo = 0f, prevTravelled = 0f;
+            bool sfPastNose = false; float prevGap = 0f;   // (roads 11-30) the paved gore's rounded nose (CityMeshes.ForkGore.cs)
             BranchSample last = default;
             bool lastOk = false, detached = false;
             yield return 0;
@@ -3376,7 +3377,23 @@ namespace PSXRacing.City
                     // every quad, drawn here or by the next tile: a seam strip
                     // beside the gap has to lie under all of them (SeamCeiling)
                     goreQuads.Add((prevOut + tm.origin, vOut + tm.origin, vIn + tm.origin, pIn + tm.origin));
-                    if (mid.x >= min.x && mid.x < max.x && mid.y >= min.y && mid.y < max.y)
+                    bool mineG = mid.x >= min.x && mid.x < max.x && mid.y >= min.y && mid.y < max.y;
+                    if (ShallowForkOn)
+                    {
+                        // (roads 11-30) the paved gore in the host's own texels, chevrons cut in, a rounded nose where the
+                        // pavements are SfNoseGapM apart, ground beyond; on a structure the fill runs on (no land on a deck)
+                        bool elevG = H.ElevatedAt(smp.sM);
+                        if (mineG)
+                        {
+                            var ga = new GoreX { vOut = prevOut, vIn = pIn, gap = prevOk ? prevGap : 0f, arc = prevArc };
+                            var gb = new GoreX { vOut = vOut, vIn = vIn, gap = smp.gap, arc = smp.hostArc };
+                            if (elevG) ForkFill(tm, H, true, ga, gb, zoneHere);
+                            else ForkGoreSpan(map, tm, H, false, ga, gb, zoneHere, ref sfPastNose);
+                            quads++;
+                        }
+                        else if (!elevG && smp.gap >= SfNoseGapM) sfPastNose = true;
+                    }
+                    else if (mineG)
                     {
                         bool elev = H.ElevatedAt(smp.sM);
                         var bk = buckets[(int)SlotOf(JunctionProfile, SurfaceOf(H, elev))];
@@ -3390,7 +3407,7 @@ namespace PSXRacing.City
                         quads++;
                     }
                 }
-                prevOk = ok; prevIn = vIn; prevOut = vOut; prevArc = smp.hostArc; havePrev = !inCut;
+                prevOk = ok; prevIn = vIn; prevOut = vOut; prevArc = smp.hostArc; havePrev = !inCut; prevGap = smp.gap;
                 if (inCut && cutBy == zoneHere)
                 {
                     // the gore opens AT the nose: its first quad starts from the
@@ -3398,7 +3415,7 @@ namespace PSXRacing.City
                     var zi = zoneHere.endInner;
                     float zy = map.edges[zoneHere.endHost].YAt(zoneHere.endHostS) - RoadsideRules.EdgeDropM;
                     prevIn = prevOut = new Vector3(zi.x - tm.origin.x, zy, zi.y - tm.origin.z);
-                    prevArc = zoneHere.D; prevOk = false; havePrev = true;
+                    prevArc = zoneHere.D; prevOk = false; havePrev = true; prevGap = 0f;
                 }
                 last = smp; lastOk = ok;
             }

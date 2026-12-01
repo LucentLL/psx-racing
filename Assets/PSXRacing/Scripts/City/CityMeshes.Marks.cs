@@ -100,6 +100,7 @@ namespace PSXRacing.City
             EnsureJcl(map);   // Five Points round 4: short links inside a junction complex
             Marks.Clear();
             MarkStats = new MarkTally();
+            SfChevronZones = SfChevronBars = 0;
             if (!MarksOn || map == null || t == null) return;
             var sw = System.Diagnostics.Stopwatch.StartNew();
             foreach (var z in Zones) ZoneMarks(map, t, z);
@@ -203,13 +204,14 @@ namespace PSXRacing.City
             }
             if (tO < 0f) { MarkStats.noGore++; return; }
             var px = new List<float>(64); var pd = new List<float>(64);
-            float tP = -1f, xP = -1f;
+            float tP = -1f, xP = -1f, xNoseSf = -1f;
             for (float tt = Mathf.Max(0f, tO - 4f); tt <= tO + GoreReach; tt += tt < tO + 20f ? 1f : 2f)
             {
                 if (!GoreSample(host, br, tt, z.side, out float gap, out float x, out float dist)) { if (tt < tO) continue; break; }
                 if (px.Count == 0 || x > px[px.Count - 1] + 1e-3f) { px.Add(x); pd.Add(dist); }
                 if (tt < tO) continue;
                 if (gap > GoreMaxGap) break;
+                if (xNoseSf < 0f && gap >= SfNoseGapM) xNoseSf = x;   // (roads 11-30) where the paved gore's rounded nose stands
                 tP = tt; xP = x;
             }
             if (tP < tO + 2f || xP < z.D + 1f) { MarkStats.noGore++; return; }
@@ -267,6 +269,8 @@ namespace PSXRacing.City
                 MarkStats.goreRampPieces++; rampOk = true;
             }
             if (hostOk && rampOk) MarkStats.goreZones++; else MarkStats.noGore++;
+            // (roads 11-30) the neutral area's chevrons, from a metre past N to the nose's tip (CityMeshes.ForkGore.cs)
+            if (hostOk && rampOk) ForkChevrons(map, t, z, host, br, pxa, pda, z.D + 1f, (xNoseSf > 0f ? xNoseSf - 0.5f * SfNoseGapM : xP) - 0.4f);
 
             // ---- EXIT DROP: a style G diverge's exit-only lane, DW back from the node
             if (z.style == 'G' && !z.merge) ExitDropMarks(map, t, z);

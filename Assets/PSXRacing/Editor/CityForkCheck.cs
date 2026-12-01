@@ -9,46 +9,53 @@ using PSXRacing.City;
 namespace PSXRacing.EditorTools
 {
     /// <summary>
-    /// ROAD SURVEY STAGE 4: THE FORK CHECK (owner 11-27, Wendover: "overlapping and conflicting road lines"). The island
-    /// gate reads 0 at the Wendover split, so it cannot judge this class. Three counts, read from the tiles as the game
-    /// builds them (CityMeshes.Build, live, cache off) around each spot, and from the line model:
-    ///   (a) FOREIGN LINE: a painted line texel (a road triangle whose U lies in a line column of its profile, the top
-    ///       sheet there) lying INSIDE a lane of any road: more than 0.45 m in from both of that lane's own lines
-    ///       (LineModel.LinesAt, laid where the road's ribbon is drawn: past its trims, not on a branch's clipped
-    ///       stretch, where the host owns the pavement). A road's own lines lie on its lane boundaries, so a line inside
-    ///       a lane is another road's (or a line the model did not mean). Counted in 0.25 m cells; a PLACE is a 4 m
-    ///       cell with 4 or more (1 m of line).
-    ///   (b) TWO SURFACES: a 0.25 m cell covered by two driving-surface sheets (every road slot, decks included):
-    ///       COPLANAR (under 1 cm apart: they fight), LAYERED (6 cm - 2.5 m: one stands on the other), MATERIAL (a
-    ///       concrete deck sheet and an asphalt sheet within 0.5 m: a slab over or under asphalt). Sheets 1 - 6 cm
-    ///       under the top are the builders' hidden seam floors (GoreSeamM): reported apart, not a fault. A place
-    ///       counts when its cells exceed 0.25 m2 (4 cells).
-    ///   (c) DECK END IN A ROAD: a bridge edge's end section (the drawn deck's start or end, from its left edge to its
-    ///       right) of which any point lies inside the drawn ribbon of another non-bridge road that is not the deck's
-    ///       own through continuation (line model extents, past that road's trims). City-wide, no tiles.
+    /// ROAD SURVEY STAGE 4: THE FORK CHECK (owner 11-27, Wendover: "overlapping and conflicting road lines"), CORRECTED
+    /// IN ROADS 11-30. The island gate reads 0 at the Wendover split, so it cannot judge this class. Read from the tiles
+    /// as the game builds them (CityMeshes.Build, live, cache off) around each spot, and from the line model. Every
+    /// place names WHO (the road tap: a ribbon's edge, GoreBase + a gore's host, FanBase + a fan's node, -1 untapped).
+    ///   (a) PAINT IN A LANE. A painted texel (a road triangle whose U lies in a line column of its profile, the top
+    ///       sheet there) inside a lane's interior (more than 0.45 m in from both of the lane's own LinesAt lines, laid
+    ///       where the edge's ribbon is drawn: past its trims, not on a branch's clipped stretch, not over a merge zone's
+    ///       cut), on the lane's own level (within 1.5 m):
+    ///         FOREIGN   another road's ribbon painted it: the fault.
+    ///         ownpaint  the lane's own edge painted it (its marks: an arrow, ONLY, an aux lane's dotted line, a
+    ///                   crosswalk, a stop line): not a fault.
+    ///         cutlane   it lies in the nominal lane of a ramp over its merge zone's cut (no ramp is drawn there: the
+    ///                   host's aux lane and its paint own the place): not a fault.
+    ///         overpass  the paint is on a sheet 1.5 m or more above or below the lane (a deck over a road): not a fault.
+    ///       STAGE 4 COUNTED ALL FOUR AS FOREIGN: 1,349 of its 1,406 places were the roads' own marks and 54 were decks
+    ///       over roads. The total line gives the stage 4 sum too.
+    ///         ACROSS    (new) a SOLID line (an edge line, a solid yellow, a channelizing or solid lane line) of
+    ///                   another road inside the nominal lane of a branch on its CLIPPED stretch (the branch's lane runs
+    ///                   on there, into its host): a solid line across a mouth or along a cut lane. The Wendover
+    ///                   fault as the owner saw it. Reported beside the five counts.
+    ///   (b) TWO SURFACES: a 0.25 m cell of a road's own pavement covered by two driving-surface sheets (every road
+    ///       slot, decks included): COPLANAR (under 1 cm apart: they fight), LAYERED (6 cm - 2.5 m: one stands on the
+    ///       other), MATERIAL (a concrete deck sheet and an asphalt sheet within 0.5 m). HIDDEN, not a fault: a sheet
+    ///       1 - 6 cm under the top (the builders' seam floors), and (roads 11-30) a gore quad or an untapped underlay
+    ///       1 cm or more UNDER a ribbon or a fan at any depth (the gore's seam reach under a pavement's edge sinks
+    ///       with the gore's slope; a seam strip runs 8 cm down by design): stage 4 counted 178 of those as LAYERED.
+    ///   (c) DECK END IN A ROAD: a bridge edge's end section of which any point lies inside the drawn ribbon of another
+    ///       non-bridge road that is not the deck's own through continuation (line model extents). City-wide, no tiles.
+    /// A PLACE is a 4 m cell with 4 or more 0.25 m cells (1 m of line, 0.25 m2).
     ///   -executeMethod PSXRacing.EditorTools.CityForkCheck.Run
     ///   PSX_FC_SPOTS=file (the spot csv: id,x,z,heading,edges,nodes,kind,owner_date,owner_words,radius,must)
     ///   PSX_FC_TAG=name -> city_forkcheck_name.txt / .tsv in the project folder
     /// </summary>
     public static class CityForkCheck
     {
-        const float Cell = 0.25f, PlaceM = 4f;
+        const float Cell = 0.25f, PlaceM = 4f, LevelM = 1.5f;
+        const int CFor = 0, CCop = 1, CLay = 2, CMat = 3, CHid = 4, COwn = 5, CCut = 6, COver = 7, CAcross = 8, NC = 9;
+        static readonly string[] ClassNames = { "FOREIGN", "COPLANAR", "LAYERED", "MATERIAL", "hidden", "ownpaint", "cutlane", "overpass", "ACROSS" };
         sealed class Hits
         {
-            public List<Vector2> a = new List<Vector2>(), cop = new List<Vector2>(), lay = new List<Vector2>(), mat = new List<Vector2>(), hid = new List<Vector2>(); public int tris;
-            /// <summary>(roads 11-30) WHO: per hit, in step with the lists above, the two owners (RoadTap: a ribbon's edge index,
-            /// GoreBase + the host edge of a gore quad, FanBase + the node of a fan, -1 untapped). FOREIGN: the painter and
-            /// the edge whose lane it lies in; two surfaces: the top sheet's and the second's.</summary>
-            public List<(int, int)> aw = new List<(int, int)>(), copw = new List<(int, int)>(), layw = new List<(int, int)>(), matw = new List<(int, int)>(), hidw = new List<(int, int)>();
-            /// <summary>(roads 11-30) Paint inside a lane that is NOT another road's: OWN, the lane's own edge painted it (its
-            /// marks: arrows, ONLY, an aux lane's dotted line, a crosswalk, a stop line); CUT, it lies in the nominal lane of
-            /// a ramp over its merge zone's cut (no ramp is drawn there: the host's aux lane and its paint own the place).
-            /// Stage 4 counted both as FOREIGN. Reported apart, not faults.</summary>
-            public List<Vector2> own = new List<Vector2>(), cut = new List<Vector2>();
-            public List<(int, int)> ownw = new List<(int, int)>(), cutw = new List<(int, int)>();
+            public readonly List<Vector2>[] p = new List<Vector2>[NC];
+            /// <summary>WHO, in step with p: paint classes (painter, the lane's edge); two surfaces (top, second).</summary>
+            public readonly List<(int, int)>[] w = new List<(int, int)>[NC];
+            public int tris;
+            public Hits() { for (int c = 0; c < NC; c++) { p[c] = new List<Vector2>(); w[c] = new List<(int, int)>(); } }
+            public void Add(int c, Vector2 at, int a, int b) { p[c].Add(at); w[c].Add((a, b)); }
         }
-        const int NC = 7;
-        static readonly string[] ClassNames = { "FOREIGN", "COPLANAR", "LAYERED", "MATERIAL", "hidden", "ownpaint", "cutlane" };
         public const int GoreBase = 1000000, FanBase = 2000000;
 
         public static void Run()
@@ -96,8 +103,7 @@ namespace PSXRacing.EditorTools
                                 tris += th.tris;
                                 cache[k] = th;
                             }
-                            var lists = new[] { th.a, th.cop, th.lay, th.mat, th.hid, th.own, th.cut };
-                            var whos = new[] { th.aw, th.copw, th.layw, th.matw, th.hidw, th.ownw, th.cutw };
+                            var lists = th.p; var whos = th.w;
                             for (int c = 0; c < NC; c++)
                                 for (int qi = 0; qi < lists[c].Count; qi++)
                                 {
@@ -123,10 +129,10 @@ namespace PSXRacing.EditorTools
                     int dk = deckEnds.Count(d => (d.p - sp.p).magnitude <= sp.r);
                     for (int c = 0; c < NC; c++) tot[c] += places[c];
                     totC += dk;
-                    log.Append(string.Format(inv, "SPOT {0} [{1}]: FOREIGN {2} ({3:0.0} m) COPLANAR {4} LAYERED {5} MATERIAL {6} ({7:0.0} m2 in all) DECKEND {8} | hidden seam floors {9}\n",
-                        sp.id, sp.kind, places[0], cellsIn[0] * Cell, places[1], places[2], places[3], (cellsIn[1] + cellsIn[2] + cellsIn[3]) * Cell * Cell, dk, places[4]));
+                    log.Append(string.Format(inv, "SPOT {0} [{1}]: FOREIGN {2} ({3:0.0} m) COPLANAR {4} LAYERED {5} MATERIAL {6} ({7:0.0} m2 in all) DECKEND {8} ACROSS {12} | hidden {9} | own paint {10} cut lane {11} overpass {13}\n",
+                        sp.id, sp.kind, places[0], cellsIn[0] * Cell, places[1], places[2], places[3], (cellsIn[1] + cellsIn[2] + cellsIn[3]) * Cell * Cell, dk, places[4], places[5], places[6], places[8], places[7]));
                 }
-                log.Append(string.Format(inv, "TOTAL over {0} spots: FOREIGN {1} COPLANAR {2} LAYERED {3} MATERIAL {4} DECKEND {5} (places) | hidden {6}\n", spots.Count, tot[0], tot[1], tot[2], tot[3], totC, tot[4]));
+                log.Append(string.Format(inv, "TOTAL over {0} spots: FOREIGN {1} COPLANAR {2} LAYERED {3} MATERIAL {4} DECKEND {5} ACROSS {9} (places) | hidden {6} | own paint {7} cut lane {8} overpass {10} (not faults; stage 4's FOREIGN = FOREIGN + own paint + cut lane + overpass = {11})\n", spots.Count, tot[0], tot[1], tot[2], tot[3], totC, tot[4], tot[5], tot[6], tot[8], tot[7], tot[0] + tot[5] + tot[6] + tot[7]));
                 log.Append(string.Format(inv, "cost: {0} tiles, {1:0} triangles a tile, build {2:0} ms a tile\n", built, built > 0 ? (double)tris / built : 0, built > 0 ? ms / built : 0));
             }
             catch (System.Exception ex) { log.Append("FAILED: " + ex + "\n"); code = 1; }
@@ -143,7 +149,7 @@ namespace PSXRacing.EditorTools
             float m0 = -8f;
             int N = Mathf.CeilToInt((CityMeshes.TileSize + 16f) / Cell);
             var top = new float[N * N]; var sec = new float[N * N]; var cnt = new byte[N * N];
-            var topC = new bool[N * N]; var secC = new bool[N * N]; var topP = new bool[N * N];
+            var topC = new bool[N * N]; var secC = new bool[N * N]; var topP = new bool[N * N]; var topS = new bool[N * N];
             var topW = new int[N * N]; var secW = new int[N * N];
             for (int k = 0; k < top.Length; k++) { top[k] = float.NegativeInfinity; sec[k] = float.NegativeInfinity; topW[k] = secW[k] = -1; }
             if (tm.roads != null && tm.roadSlots != null)
@@ -170,21 +176,26 @@ namespace PSXRacing.EditorTools
                     for (int i = 0; i + 2 < t.Length; i += 3)
                     {
                         Vector3 a = v[t[i]], b = v[t[i + 1]], c = v[t[i + 2]];
-                        bool paint = false;
+                        bool paint = false, solid = false;
                         if (lay != null && uv != null && uv.Length == v.Length && lay.x0 != null)
                         {
                             float ua = uv[t[i]].x, ub = uv[t[i + 1]].x, uc = uv[t[i + 2]].x;
                             for (int j = 0; j < lay.x0.Length; j++)
                             {
                                 float lo = lay.x0[j] / (float)lay.texW - 1e-4f, hi = (lay.x1[j] + 1) / (float)lay.texW + 1e-4f;
-                                if (ua >= lo && ua <= hi && ub >= lo && ub <= hi && uc >= lo && uc <= hi) { paint = true; break; }
+                                if (ua >= lo && ua <= hi && ub >= lo && ub <= hi && uc >= lo && uc <= hi)
+                                {
+                                    paint = true;
+                                    solid = lay.kind[j] == LineModel.KEdgeP || lay.kind[j] == LineModel.KEdgeM || lay.kind[j] == LineModel.KYellow;
+                                    break;
+                                }
                             }
                         }
                         int who = own[t[i]];
                         Raster(a, b, c, N, m0, (k, y) =>
                         {
                             if (cnt[k] < 255) cnt[k]++;
-                            if (y > top[k]) { sec[k] = top[k]; secC[k] = topC[k]; secW[k] = topW[k]; top[k] = y; topC[k] = concrete; topP[k] = paint; topW[k] = who; }
+                            if (y > top[k]) { sec[k] = top[k]; secC[k] = topC[k]; secW[k] = topW[k]; top[k] = y; topC[k] = concrete; topP[k] = paint; topS[k] = solid; topW[k] = who; }
                             else if (y > sec[k]) { sec[k] = y; secC[k] = concrete; secW[k] = who; }
                         });
                     }
@@ -192,8 +203,9 @@ namespace PSXRacing.EditorTools
             }
             // the lane interiors of every drawn ribbon on the tile
             var lane = new bool[N * N]; var road = new bool[N * N]; var laneW = new int[N * N];
-            var laneW2 = new int[N * N]; var cutL = new int[N * N];
-            for (int k = 0; k < laneW2.Length; k++) { laneW2[k] = -1; cutL[k] = -1; }
+            var laneW2 = new int[N * N]; var cutL = new int[N * N]; var clipL = new int[N * N];
+            var laneY = new float[N * N]; var laneY2 = new float[N * N]; var clipY = new float[N * N];
+            for (int k = 0; k < laneW2.Length; k++) { laneW2[k] = -1; cutL[k] = -1; clipL[k] = -1; }
             var segs = new HashSet<int>();
             var min = new Vector2(o.x, o.z); var max = min + Vector2.one * CityMeshes.TileSize;
             map.EdgeSegsInRect(min - Vector2.one * 10f, max + Vector2.one * 10f, segs);
@@ -217,8 +229,9 @@ namespace PSXRacing.EditorTools
                             if (i >= 0 && j >= 0 && i < N && j < N) road[j * N + i] = true;
                         }
                     }
-                    if (CityMeshes.AuditView.ClipAt(e, s, out _)) continue;   // a branch's clipped stretch: the host owns it
                     bool zoneCut = CityMeshes.ZoneCutAt(e, s);                // (roads 11-30) a merge zone's cut: no ramp is drawn, the host's aux lane owns it
+                    bool clipped = !zoneCut && CityMeshes.AuditView.ClipAt(e, s, out _);   // a branch's clipped stretch: the host owns it (ACROSS reads it)
+                    float yE = e.YAt(s);
                     LineModel.LinesAt(e, s, lines);
                     if (lines.Count < 2) continue;
                     var p = e.PointAt(s); var tg = e.TangentAt(s); var left = new Vector2(-tg.y, tg.x);
@@ -233,7 +246,8 @@ namespace PSXRacing.EditorTools
                             if (i < 0 || j < 0 || i >= N || j >= N) continue;
                             int kk = j * N + i;
                             if (zoneCut) { cutL[kk] = ei; continue; }
-                            if (!lane[kk]) laneW[kk] = ei; else if (laneW[kk] != ei && laneW2[kk] < 0) laneW2[kk] = ei;
+                            if (clipped) { if (clipL[kk] < 0) { clipL[kk] = ei; clipY[kk] = yE; } continue; }
+                            if (!lane[kk]) { laneW[kk] = ei; laneY[kk] = yE; } else if (laneW[kk] != ei && laneW2[kk] < 0) { laneW2[kk] = ei; laneY2[kk] = yE; }
                             lane[kk] = true;
                         }
                     }
@@ -248,19 +262,24 @@ namespace PSXRacing.EditorTools
                     if (cnt[k] == 0) continue;
                     if (topP[k] && lane[k])
                     {
-                        // FOREIGN: paint drawn by another road's ribbon than a lane's own (roads 11-30; a lane's own marks are OWN)
-                        int other = laneW[k] != topW[k] ? laneW[k] : laneW2[k] >= 0 && laneW2[k] != topW[k] ? laneW2[k] : -1;
-                        if (other >= 0) { h.a.Add(w); h.aw.Add((topW[k], other)); }
-                        else { h.own.Add(w); h.ownw.Add((topW[k], laneW[k])); }
+                        // FOREIGN: paint drawn by another road's ribbon than a lane's own, on the lane's level
+                        bool l1 = Mathf.Abs(top[k] - laneY[k]) < LevelM, l2 = laneW2[k] >= 0 && Mathf.Abs(top[k] - laneY2[k]) < LevelM;
+                        int other = l1 && laneW[k] != topW[k] ? laneW[k] : l2 && laneW2[k] != topW[k] ? laneW2[k] : -1;
+                        if (other >= 0) h.Add(CFor, w, topW[k], other);
+                        else if ((l1 && laneW[k] == topW[k]) || (l2 && laneW2[k] == topW[k])) h.Add(COwn, w, topW[k], topW[k]);
+                        else h.Add(COver, w, topW[k], laneW[k]);
                     }
-                    else if (topP[k] && cutL[k] >= 0) { h.cut.Add(w); h.cutw.Add((topW[k], cutL[k])); }
+                    else if (topP[k] && cutL[k] >= 0) h.Add(CCut, w, topW[k], cutL[k]);
+                    if (topP[k] && topS[k] && clipL[k] >= 0 && clipL[k] != topW[k] && Mathf.Abs(top[k] - clipY[k]) < LevelM) h.Add(CAcross, w, topW[k], clipL[k]);
                     if (road[k] && cnt[k] >= 2 && !float.IsNegativeInfinity(sec[k]))
                     {
                         float d = top[k] - sec[k];
-                        if (d < 0.01f) { h.cop.Add(w); h.copw.Add((topW[k], secW[k])); }
-                        else if (d < 0.06f) { h.hid.Add(w); h.hidw.Add((topW[k], secW[k])); }
-                        else if (d < 2.5f) { h.lay.Add(w); h.layw.Add((topW[k], secW[k])); }
-                        if (topC[k] != secC[k] && d < 0.5f) { h.mat.Add(w); h.matw.Add((topW[k], secW[k])); }
+                        // a filler under a pavement: a gore quad or an untapped underlay 1 cm or more under a ribbon or a fan
+                        bool underlay = d >= 0.01f && (secW[k] < 0 || (secW[k] >= GoreBase && secW[k] < FanBase)) && (topW[k] >= FanBase || (topW[k] >= 0 && topW[k] < GoreBase));
+                        if (d < 0.01f) h.Add(CCop, w, topW[k], secW[k]);
+                        else if (d < 0.06f || (underlay && d < 2.5f)) h.Add(CHid, w, topW[k], secW[k]);
+                        else if (d < 2.5f) h.Add(CLay, w, topW[k], secW[k]);
+                        if (topC[k] != secC[k] && d < 0.5f) h.Add(CMat, w, topW[k], secW[k]);
                     }
                 }
             return h;
