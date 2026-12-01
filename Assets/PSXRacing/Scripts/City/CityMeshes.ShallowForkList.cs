@@ -26,7 +26,6 @@ namespace PSXRacing.City
             (3583, 3970.70f, 1762.95f, "Wendover: East Independence Blvd / Albemarle Rd (owner 11-27, race h6 before checkpoint 7)"),
             (700, 10151.11f, -6719.39f, "a 1-lane trunk link forks into two (fork with chevrons)"),
             (1926, -14246.56f, 7517.14f, "a 2-lane and a 1-lane motorway link merge"),
-            (2309, -2103.69f, 3354.99f, "a 2-lane motorway link forks into 1 + 2 lanes"),
             (3924, -8293.74f, -5238.31f, "a 1-lane and a 2-lane motorway link merge"),
         };
 
