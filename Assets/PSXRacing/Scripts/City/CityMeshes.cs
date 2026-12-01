@@ -6032,8 +6032,14 @@ namespace PSXRacing.City
                     decided = i > w0 && i <= w1,
                 };
                 bool approach = false;
+                if (i == w0 + 1 || i == 1) sfApproachFrom = SfApproachFrom(e);
                 foreach (var se in endScratch)
                     if (B.s > se - ApproachRailM + 0.01f && A.s < se + ApproachRailM - 0.01f) { approach = true; break; }
+                // (roads 12-01) a fork partner's approach rail reaches back to its nose: the host's rail along the aux lane
+                // ended at N and the branch's own began 20 m before its deck - at Wendover a 4 m hole in the rail at N
+                if (!approach && sfApproachFrom >= 0f)
+                    foreach (var se in endScratch)
+                        if (se > sfApproachFrom && B.s > sfApproachFrom + 0.01f && A.s < se) { approach = true; break; }
                 f.approach = approach;
                 for (int side = -1; side <= 1; side += 2)
                 {

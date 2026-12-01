@@ -23,22 +23,12 @@ namespace PSXRacing.City
         static readonly (int node, float x, float z, string what)[] SfJudged =
         {
             (3583, 3970.70f, 1762.95f, "Wendover: East Independence Blvd / Albemarle Rd (owner 11-27, race h6 before checkpoint 7)"),
-            // CANDIDATES UNDER JUDGEMENT (12-01): trimmed to the judged ones before the gates
-            (152, -19116.39f, 8152.40f, "merge: motorway_link 1 lanes + motorway_link 1 lanes"),
-            (556, -8038.57f, -5123.39f, "merge: motorway_link 1 lanes + motorway_link 2 lanes"),
-            (566, -10928.98f, 6262.48f, "merge: motorway_link 1 lanes + motorway_link 2 lanes"),
-            (700, 10151.11f, -6719.39f, "fork: trunk_link 1 lanes + trunk_link 1 lanes"),
-            (1407, 7259.05f, 6055.58f, "fork: North Sharon Amity Road 2 lanes + East W T Harris Boulevard 3 lanes"),
-            (1900, 4180.59f, 1699.81f, "merge: Albemarle Road 2 lanes + East Independence Expressway 3 lanes"),
-            (1926, -14246.56f, 7517.14f, "merge: motorway_link 2 lanes + motorway_link 1 lanes"),
-            (2302, -1409.78f, 3866.38f, "merge: I-277 2 lanes + US 74 2 lanes"),
-            (2309, -2103.69f, 3354.99f, "fork: motorway_link 1 lanes + motorway_link 2 lanes"),
-            (3924, -8293.74f, -5238.31f, "merge: motorway_link 1 lanes + motorway_link 2 lanes"),
-            (6274, 15650.32f, 21900.33f, "merge: primary_link 1 lanes + primary_link 2 lanes"),
-            (7070, -1671.51f, 2307.39f, "fork: South Kings Drive 3 lanes + South Kings Drive 1 lanes"),
-            (8465, 13170.97f, -10058.64f, "merge: Independence Boulevard 2 lanes + Guion Lane 1 lanes"),
-            (5555, 5626.10f, 11812.46f, "fork: University City Boulevard 4 lanes + primary_link 1 lanes"),
-            (2343, 5564.98f, 11840.71f, "merge: North Tryon Street 2 lanes + primary_link 1 lanes"),
+            (700, 10151.11f, -6719.39f, "a 1-lane trunk link forks into two (fork with chevrons)"),
+            (1407, 7259.05f, 6055.58f, "North Sharon Amity Road / East W T Harris Boulevard fork (2 + 3 lanes)"),
+            (1926, -14246.56f, 7517.14f, "a 2-lane and a 1-lane motorway link merge"),
+            (2309, -2103.69f, 3354.99f, "a 2-lane motorway link forks into 1 + 2 lanes"),
+            (3924, -8293.74f, -5238.31f, "a 1-lane and a 2-lane motorway link merge"),
+            (8465, 13170.97f, -10058.64f, "Independence Boulevard / Guion Lane merge"),
         };
 
         static CityMap sfMap; static bool[] sfNode;
@@ -50,6 +40,23 @@ namespace PSXRacing.City
         /// <summary>The edges of fork partners whose deck ends the one-joint rule looked at (CityElevation.UnionAbutments):
         /// their sections keep an exact sample at each deck end station (SamplePositions' dedupe).</summary>
         internal static readonly HashSet<int> sfDeckEdges = new HashSet<int>();
+
+        static float sfApproachFrom = -1f;
+        /// <summary>A fork partner that leaves its host at a zone's nose within 45 m before its own deck: the arc of that
+        /// nose (its approach rail starts there, not 20 m before the deck); -1: none.</summary>
+        static float SfApproachFrom(CityMap.Edge e)
+        {
+            if (!ShallowForkOn || !sfDeckEdges.Contains(e.index)) return -1f;
+            var cl = ZoneCutsOf(e.index);
+            if (cl == null) return -1f;
+            foreach (var c in cl)
+            {
+                if (!c.end || c.nodeDir >= 0 || !SfAt(c.z.node) || e.stS == null) continue;   // the cut runs from the edge's start to sEnd
+                for (int i = 1; i + 1 < e.stS.Length; i++)
+                    if (e.stS[i] > c.sEnd + ApproachRailM && e.stS[i] < c.sEnd + 45f && SfDeckEndArc(e, e.stS[i])) return c.sEnd;
+            }
+            return -1f;
+        }
 
         /// <summary>Is an arc position one of the edge's interior stations where its structure begins or ends.</summary>
         static bool SfDeckEndArc(CityMap.Edge e, float s)
