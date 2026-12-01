@@ -865,6 +865,25 @@ namespace PSXRacing
         {
             int i = Mathf.FloorToInt(s / path.spacing);
             float k = 0f;
+            // (traffic faults 11-30) THE ROAD'S BEND, NOT THE LINE'S KINK (PSX_TRAFFIC_SMOOTH_BEND, LAB row TRAFFIC BENDS, NOT
+            // KINKS): the turn of the line over BendWindowM (its heading BendWindowM/2 before and after each point ahead),
+            // not the sharpest turn between two 4 m waypoints. Where the Tryon sprint's line steps across onto a one-way
+            // street (North Tryon, s 3737-3749: 45 deg off and back within 12 m) each waypoint read a 9 m radius and every
+            // car of the stream crawled 50 m of straight road at 4.9 m/s; the racers ran into the crawling cars there
+            // (s 3737: a Supra at 14 m/s, a wreck in lane +5.5 for the rest of the race).
+            if (SmoothBendOn)
+            {
+                int h = Mathf.Max(1, Mathf.RoundToInt(BendWindowM * 0.5f / path.spacing));
+                for (int j = 0; j <= 10; j++)
+                {
+                    int w = i + j * dir;
+                    if (path.HasEnds && (w - h < 0 || w + h >= path.Count)) break;
+                    Vector3 a = path.GetTangent(path.Wrap(w - h)), b = path.GetTangent(path.Wrap(w + h));
+                    a.y = 0f; b.y = 0f;
+                    k = Mathf.Max(k, Vector3.Angle(a, b) * Mathf.Deg2Rad / (2f * h * path.spacing));
+                }
+                return k;
+            }
             for (int j = 0; j <= 10; j++)
             {
                 int w = i + j * dir;
@@ -1671,6 +1690,8 @@ namespace PSXRacing
                 e = Mathf.Min(e, PaveAt(c.s + d * c.dir, side > 0f) - KerbAirM);
             return e;
         }
+        public static bool SmoothBendOn = System.Environment.GetEnvironmentVariable("PSX_TRAFFIC_SMOOTH_BEND") != "0";
+        const float BendWindowM = 24f;
         public static bool KerbClampOn = System.Environment.GetEnvironmentVariable("PSX_TRAFFIC_KERB_CLAMP") != "0";
         const float KerbAirM = 0.15f, KerbBackM = 3f, KerbAheadM = 12f;
 

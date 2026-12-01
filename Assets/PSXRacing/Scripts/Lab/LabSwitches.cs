@@ -532,6 +532,12 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                id = "trafficbends", group = LabGroup.Traffic, name = "TRAFFIC BENDS, NOT KINKS", when = LabWhen.Now,
+                look = "City races: traffic slows for the road's bends, not for a step in the race line (North Tryon at 3.7 km).",
+                env = new[] { "PSX_TRAFFIC_SMOOTH_BEND" }, members = new[] { "TrafficSystem.SmoothBendOn" },
+            });
+            Register(new LabRow
+            {
                 id = "hitsunderroad", group = LabGroup.Traffic, name = "HITS: NOT UNDER THE ROAD", when = LabWhen.Now,
                 look = "Races: a touch of the ground under the tarmac is no crash; no rival slows or retires on a clear straight.",
                 env = new[] { "PSX_RESP_UNDER_ROAD" }, members = new[] { "CollisionResponder.UnderRoadOn" },
