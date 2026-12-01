@@ -33,7 +33,15 @@ namespace PSXRacing.EditorTools
     public static class CityForkCheck
     {
         const float Cell = 0.25f, PlaceM = 4f;
-        sealed class Hits { public List<Vector2> a = new List<Vector2>(), cop = new List<Vector2>(), lay = new List<Vector2>(), mat = new List<Vector2>(), hid = new List<Vector2>(); public int tris; }
+        sealed class Hits
+        {
+            public List<Vector2> a = new List<Vector2>(), cop = new List<Vector2>(), lay = new List<Vector2>(), mat = new List<Vector2>(), hid = new List<Vector2>(); public int tris;
+            /// <summary>(roads 11-30) WHO: per hit, in step with the lists above, the two owners (RoadTap: a ribbon's edge index,
+            /// GoreBase + the host edge of a gore quad, FanBase + the node of a fan, -1 untapped). FOREIGN: the painter and
+            /// the edge whose lane it lies in; two surfaces: the top sheet's and the second's.</summary>
+            public List<(int, int)> aw = new List<(int, int)>(), copw = new List<(int, int)>(), layw = new List<(int, int)>(), matw = new List<(int, int)>(), hidw = new List<(int, int)>();
+        }
+        public const int GoreBase = 1000000, FanBase = 2000000;
 
         public static void Run()
         {
@@ -42,13 +50,14 @@ namespace PSXRacing.EditorTools
             string spotsCsv = System.Environment.GetEnvironmentVariable("PSX_FC_SPOTS");
             string root = Directory.GetParent(Application.dataPath).FullName;
             var log = new StringBuilder($"FORK CHECK {System.DateTime.Now:yyyy-MM-dd HH:mm} tag {tag}; SHALLOWFORK {(CityMeshes.ShallowForkOn ? 1 : 0)}\n");
-            var tsv = new StringBuilder("spot\tclass\tx\tz\tcells\n");
+            var tsv = new StringBuilder("spot\tclass\tx\tz\tcells\ta\tb\n");
             int code = 0;
             try
             {
                 var map = CityMap.Get();
                 var trims = CityMeshes.NodeTrims(map);
                 var buildings = CityBuildings.Precompute(map);
+                CityMeshes.RecordTap = true;
                 // (c) city-wide
                 var deckEnds = DeckEnds(map, trims);
                 log.Append($"(c) DECK END IN A ROAD, city-wide: {deckEnds.Count} deck ends; SF2 deck ends kept from being carried onto a fork: {CityElevation.AbutmentForkSkips}\n");
@@ -66,6 +75,7 @@ namespace PSXRacing.EditorTools
                     var pl = new HashSet<long>[5]; for (int c = 0; c < 5; c++) pl[c] = new HashSet<long>();
                     var cellsIn = new int[5];
                     var placeCount = new Dictionary<(int, long), int>();
+                    var placeWho = new Dictionary<(int, long), Dictionary<(int, int), int>>();
                     for (int tz = tz0; tz <= tz1; tz++)
                         for (int tx = tx0; tx <= tx1; tx++)
                         {
@@ -80,13 +90,18 @@ namespace PSXRacing.EditorTools
                                 cache[k] = th;
                             }
                             var lists = new[] { th.a, th.cop, th.lay, th.mat, th.hid };
+                            var whos = new[] { th.aw, th.copw, th.layw, th.matw, th.hidw };
                             for (int c = 0; c < 5; c++)
-                                foreach (var q in lists[c])
+                                for (int qi = 0; qi < lists[c].Count; qi++)
                                 {
+                                    var q = lists[c][qi];
                                     if ((q - sp.p).magnitude > sp.r) continue;
                                     cellsIn[c]++;
                                     long pk = ((long)Mathf.FloorToInt(q.x / PlaceM) << 32) ^ (uint)Mathf.FloorToInt(q.y / PlaceM);
                                     placeCount.TryGetValue((c, pk), out int n); placeCount[(c, pk)] = n + 1;
+                                    if (c == 4) continue;
+                                    if (!placeWho.TryGetValue((c, pk), out var wd)) placeWho[(c, pk)] = wd = new Dictionary<(int, int), int>();
+                                    wd.TryGetValue(whos[c][qi], out int wn); wd[whos[c][qi]] = wn + 1;
                                 }
                         }
                     var places = new int[5];
@@ -95,7 +110,9 @@ namespace PSXRacing.EditorTools
                         {
                             places[kv.Key.Item1]++;
                             long pk = kv.Key.Item2; float px = ((int)(pk >> 32) + 0.5f) * PlaceM, pz = ((int)(pk & 0xffffffff) + 0.5f) * PlaceM;
-                            tsv.Append(string.Format(inv, "{0}\t{1}\t{2:0.0}\t{3:0.0}\t{4}\n", sp.id, new[] { "FOREIGN", "COPLANAR", "LAYERED", "MATERIAL", "hidden" }[kv.Key.Item1], px, pz, kv.Value));
+                            int wa = -1, wb = -1, wbest = 0;
+                            if (placeWho.TryGetValue(kv.Key, out var wd2)) foreach (var w2 in wd2) if (w2.Value > wbest) { wbest = w2.Value; wa = w2.Key.Item1; wb = w2.Key.Item2; }
+                            tsv.Append(string.Format(inv, "{0}\t{1}\t{2:0.0}\t{3:0.0}\t{4}\t{5}\t{6}\n", sp.id, new[] { "FOREIGN", "COPLANAR", "LAYERED", "MATERIAL", "hidden" }[kv.Key.Item1], px, pz, kv.Value, wa, wb));
                         }
                     int dk = deckEnds.Count(d => (d.p - sp.p).magnitude <= sp.r);
                     for (int c = 0; c < 5; c++) tot[c] += places[c];
@@ -121,10 +138,21 @@ namespace PSXRacing.EditorTools
             int N = Mathf.CeilToInt((CityMeshes.TileSize + 16f) / Cell);
             var top = new float[N * N]; var sec = new float[N * N]; var cnt = new byte[N * N];
             var topC = new bool[N * N]; var secC = new bool[N * N]; var topP = new bool[N * N];
-            for (int k = 0; k < top.Length; k++) { top[k] = float.NegativeInfinity; sec[k] = float.NegativeInfinity; }
+            var topW = new int[N * N]; var secW = new int[N * N];
+            for (int k = 0; k < top.Length; k++) { top[k] = float.NegativeInfinity; sec[k] = float.NegativeInfinity; topW[k] = secW[k] = -1; }
             if (tm.roads != null && tm.roadSlots != null)
             {
                 var v = tm.roads.vertices; var uv = tm.roads.uv;
+                // (roads 11-30) each vertex's owner from the tap
+                var own = new int[v.Length]; for (int i = 0; i < own.Length; i++) own[i] = -1;
+                if (tm.tap != null && tm.tap.slotBase != null)
+                {
+                    int BaseOf(int slot) { for (int i = 0; i < tm.roadSlots.Length; i++) if ((int)tm.roadSlots[i] == slot) return tm.tap.slotBase[i]; return -1; }
+                    void Mark(int from, int count, int key) { for (int i = Mathf.Max(0, from); i < Mathf.Min(own.Length, from + count); i++) own[i] = key; }
+                    foreach (var sp in tm.tap.spans) { int b = BaseOf(sp.slot); if (b >= 0) Mark(b + sp.bucketV, 4 * Mathf.Max(1, sp.strips), sp.edge); }
+                    foreach (var sp in tm.tap.gores) { int b = BaseOf(sp.slot); if (b >= 0) Mark(b + sp.bucketV, 4, GoreBase + sp.edge); }
+                    foreach (var fa in tm.tap.fans) { int b = BaseOf(fa.slot); if (b >= 0) Mark(b + fa.bucketV, fa.count, FanBase + fa.node); }
+                }
                 for (int sm = 0; sm < tm.roads.subMeshCount && sm < tm.roadSlots.Length; sm++)
                 {
                     if (!CityMeshes.RoadSlot((int)tm.roadSlots[sm], out int prof, out int surf)) continue;
@@ -145,17 +173,18 @@ namespace PSXRacing.EditorTools
                                 if (ua >= lo && ua <= hi && ub >= lo && ub <= hi && uc >= lo && uc <= hi) { paint = true; break; }
                             }
                         }
+                        int who = own[t[i]];
                         Raster(a, b, c, N, m0, (k, y) =>
                         {
                             if (cnt[k] < 255) cnt[k]++;
-                            if (y > top[k]) { sec[k] = top[k]; secC[k] = topC[k]; top[k] = y; topC[k] = concrete; topP[k] = paint; }
-                            else if (y > sec[k]) { sec[k] = y; secC[k] = concrete; }
+                            if (y > top[k]) { sec[k] = top[k]; secC[k] = topC[k]; secW[k] = topW[k]; top[k] = y; topC[k] = concrete; topP[k] = paint; topW[k] = who; }
+                            else if (y > sec[k]) { sec[k] = y; secC[k] = concrete; secW[k] = who; }
                         });
                     }
                 }
             }
             // the lane interiors of every drawn ribbon on the tile
-            var lane = new bool[N * N]; var road = new bool[N * N];
+            var lane = new bool[N * N]; var road = new bool[N * N]; var laneW = new int[N * N];
             var segs = new HashSet<int>();
             var min = new Vector2(o.x, o.z); var max = min + Vector2.one * CityMeshes.TileSize;
             map.EdgeSegsInRect(min - Vector2.one * 10f, max + Vector2.one * 10f, segs);
@@ -192,6 +221,7 @@ namespace PSXRacing.EditorTools
                             var w = p + left * l;
                             int i = Mathf.FloorToInt((w.x - o.x - m0) / Cell), j = Mathf.FloorToInt((w.y - o.z - m0) / Cell);
                             if (i < 0 || j < 0 || i >= N || j >= N) continue;
+                            if (!lane[j * N + i]) laneW[j * N + i] = ei;
                             lane[j * N + i] = true;
                         }
                     }
@@ -204,14 +234,14 @@ namespace PSXRacing.EditorTools
                     var w = new Vector2(o.x + m0 + (i + 0.5f) * Cell, o.z + m0 + (j + 0.5f) * Cell);
                     if (w.x < o.x || w.y < o.z || w.x >= o.x + CityMeshes.TileSize || w.y >= o.z + CityMeshes.TileSize) continue;
                     if (cnt[k] == 0) continue;
-                    if (topP[k] && lane[k]) h.a.Add(w);
+                    if (topP[k] && lane[k]) { h.a.Add(w); h.aw.Add((topW[k], laneW[k])); }
                     if (road[k] && cnt[k] >= 2 && !float.IsNegativeInfinity(sec[k]))
                     {
                         float d = top[k] - sec[k];
-                        if (d < 0.01f) h.cop.Add(w);
-                        else if (d < 0.06f) h.hid.Add(w);
-                        else if (d < 2.5f) h.lay.Add(w);
-                        if (topC[k] != secC[k] && d < 0.5f) h.mat.Add(w);
+                        if (d < 0.01f) { h.cop.Add(w); h.copw.Add((topW[k], secW[k])); }
+                        else if (d < 0.06f) { h.hid.Add(w); h.hidw.Add((topW[k], secW[k])); }
+                        else if (d < 2.5f) { h.lay.Add(w); h.layw.Add((topW[k], secW[k])); }
+                        if (topC[k] != secC[k] && d < 0.5f) { h.mat.Add(w); h.matw.Add((topW[k], secW[k])); }
                     }
                 }
             return h;

@@ -29,6 +29,34 @@ namespace PSXRacing.City
         /// <summary>Since the last trims: nodes whose through partner SF1 changed (and the first 40 of them).</summary>
         public static int ShallowForkSwaps; public static readonly List<int> ShallowForkNodes = new List<int>();
 
+        /// <summary>(roads 11-30) For the dump: what the last trims decided.</summary>
+        public static string ShallowForkReport(CityMap map)
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.Append($"SHALLOWFORK {(ShallowForkOn ? 1 : 0)}: {ShallowForkSwaps} through pairs changed, nodes {string.Join(",", ShallowForkNodes)}; zones {Zones.Count}");
+            foreach (var kv in ZoneRejects) sb.Append($"\n  zone reject '{kv.Key}': {kv.Value}");
+            return sb.ToString();
+        }
+
+        /// <summary>(roads 11-30) For the dump: an edge's merge zones (as branch, as host) and its deck-union membership.</summary>
+        public static string ShallowForkEdgeNote(CityMap map, int ei)
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (var z in Zones)
+            {
+                if (z.branch == ei) sb.Append($"ZONE branch of e{z.host} at n{z.node} {(z.merge ? "merge" : "diverge")} style {z.style} k {z.k} D {z.D:0.0} wN {z.wN:0.00} target {z.target:0.00} xf {z.xf:0.0} lt {z.lt:0.0} cut e{z.cutEdge}@{z.sCut:0.0} bay {z.bay} clamp {z.clamp}; ");
+                if (z.host == ei || z.other == ei) sb.Append($"ZONE host/other of branch e{z.branch} at n{z.node}; ");
+            }
+            if (map.deckUnionsOf != null && ei < map.deckUnionsOf.Length && map.deckUnionsOf[ei] != null && map.deckUnionsOf[ei].Length > 0) sb.Append($"IN DECK UNION ({map.deckUnionsOf[ei].Length} runs); ");
+            if (map.deckPairs != null)
+                for (int i = 0; i < map.deckPairs.Length; i++)
+                {
+                    var pr = map.deckPairs[i];
+                    if (pr.a == ei || pr.b == ei) sb.Append(string.Format(System.Globalization.CultureInfo.InvariantCulture, "DECKPAIR {0}: e{1} {2:0.0}-{3:0.0} | e{4} {5:0.0}-{6:0.0} gap {7:0.0} (min {9:0.0}) union {8} kind {10} why {11}; ", i, pr.a, pr.a0, pr.a1, pr.b, pr.b0, pr.b1, pr.gap, pr.union, pr.gapMin, pr.kind, pr.why));
+                }
+            return sb.ToString();
+        }
+
         /// <summary>SF1: given the through pair (tA, tB) by opposition, pick the continuing arm by size.</summary>
         static void ShallowForkThrough(List<(CityMap.Edge e, Vector2 dir, float hw)> arms, int n, ref int tA, ref int tB)
         {
