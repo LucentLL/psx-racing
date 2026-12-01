@@ -57,11 +57,18 @@ namespace PSXRacing.City
             foreach (var l in osGrid.Values) l.Clear();
         }
 
-        /// <summary>EmitBranch: this branch chain's pieces are guests of the host chain's pieces.</summary>
+        /// <summary>EmitBranch, as it starts: this branch chain's pieces are guests of the host chain's pieces - whether
+        /// or not the walk then finds the branch attached (a branch the clip does not reach is the one that overlaps).</summary>
+        static void OsGuests(Chain host, Chain br)
+        {
+            if (!ShallowForkOn) return;
+            foreach (var h in host.edges) foreach (var b in br.edges) if (b != h) osGuestOf.Add(OsPair(b.index, h.index));
+        }
+
+        /// <summary>EmitBranch, once the side is known: the record two branches of one host are ordered by.</summary>
         static void OsBranch(CityMap map, Chain host, Chain br, CityMap.Edge L, CityMap.Edge M, int node, int side)
         {
             if (!ShallowForkOn || side == 0) return;
-            foreach (var h in host.edges) foreach (var b in br.edges) if (b != h) osGuestOf.Add(OsPair(b.index, h.index));
             var pcs = new int[br.edges.Count];
             for (int i = 0; i < pcs.Length; i++) pcs[i] = br.edges[i].index;
             osBranches.Add((node, M.index, side, L.a == node, Vector2.Dot(OutDir(L, node), OutDir(M, node)), pcs));

@@ -3273,6 +3273,7 @@ namespace PSXRacing.City
             var host = HostChain(map, M, node);
             var br = BuildChain(map, L, node, linkChain: true, GoreReach + 10f, host);
             foreach (var h in host.edges) foreach (var b in br.edges) clipPairs.Add(PairKey(b.index, h.index));
+            OsGuests(host, br);   // (roads 11-30) the branch chain's pieces are the host chain's guests, attached or not (ONE SHEET)
             foreach (var h in host.edges) goreEdges.Add(h.index);
             foreach (var b in br.edges) goreEdges.Add(b.index);
 
