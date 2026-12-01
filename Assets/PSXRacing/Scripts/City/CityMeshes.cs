@@ -3300,6 +3300,8 @@ namespace PSXRacing.City
             bool open = false, prevCollapsed = true;
             float openFrom = 0f, openTo = 0f, prevTravelled = 0f;
             bool sfPastNose = false; float prevGap = 0f;   // (roads 11-30) the paved gore's rounded nose (CityMeshes.ForkGore.cs)
+            // ...not a turn bay's: a bay is its host's lane to a stop line by its own nose (ROAD_RULES section 3; spots 79, 80)
+            bool sfGore = ShallowForkOn && !(zoneHere != null && zoneHere.bay) && !LineModel.IsBayEdge(L.index);
             BranchSample last = default;
             bool lastOk = false, detached = false;
             yield return 0;
@@ -3385,7 +3387,7 @@ namespace PSXRacing.City
                     // beside the gap has to lie under all of them (SeamCeiling)
                     goreQuads.Add((prevOut + tm.origin, vOut + tm.origin, vIn + tm.origin, pIn + tm.origin));
                     bool mineG = mid.x >= min.x && mid.x < max.x && mid.y >= min.y && mid.y < max.y;
-                    if (ShallowForkOn)
+                    if (sfGore)
                     {
                         // (roads 11-30) the paved gore in the host's own texels, chevrons cut in, a rounded nose where the
                         // pavements are SfNoseGapM apart, ground beyond; on a structure the fill runs on (no land on a deck)
