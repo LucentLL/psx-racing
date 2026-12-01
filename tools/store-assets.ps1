@@ -313,6 +313,30 @@ $wanted = @(
          @("81d2843cc8b002f4e98844afa4ff9d32", "NMMountain/Trees/T_Fir_bark_02_N.tga"),
          @("0322efa54a182de48b69273a9ef35aa8", "NMMountain/Trees/T_Fir_bark_07_BC.tga"),
          @("e8f963163a629b6478acae860d935b87", "NMMountain/Trees/T_Fir_bark_07_N.tga")) },
+    # THE MOUNTAIN PINES (2026-11-30, agent "firs"): NatureManufacture Mountain Environment, the eastern white pine
+    # double of the conifers-as-models switch (PSX_CONIFER_MODELS=pine) and the tall pine snag. Only the forms the
+    # switch uses (young 00_B / 00_C, mature 08 / 09, edge 07, dead 10), the needle atlas and their trunks.
+    # -Only "Mountain Environment" stages just these.
+    @{ Pkg = "NatureManufacture\3D ModelsVegetation\Mountain Environment - Dynamic Nature.unitypackage"
+       Files = @(
+         @("450ab38d2252c0e429a7c9f3d030acec", "NMMountainEnv/Pines/Forest_pine_tree_00_B.FBX"),
+         @("3f1a6b61afc79724aa40e24b77dbba68", "NMMountainEnv/Pines/Forest_pine_tree_00_C.FBX"),
+         @("756601d4df4a85d41a84f73ec97b4c0b", "NMMountainEnv/Pines/Forest_pine_07.FBX"),
+         @("f84ec59d062785a41aed4786b99b136c", "NMMountainEnv/Pines/Forest_pine_08.FBX"),
+         @("01e7c79b87a3db44b9b96e1d18592c2f", "NMMountainEnv/Pines/Forest_pine_09.FBX"),
+         @("d96226d155dcd82419c6d102ffc7881e", "NMMountainEnv/Pines/Forest_pine_10_dead.FBX"),
+         @("3bbeccae7ada0f2429aae8662a33c04f", "NMMountainEnv/Pines/T_Pine_atlas_01_BC.tga"),
+         @("8dccbaa7cd8786c4889a4a6d63d7097e", "NMMountainEnv/Pines/T_Pine_atlas_01_N.tga"),
+         @("12981035f3fc40e47b8896aa19f09943", "NMMountainEnv/Pines/T_Pine_trunk_01_BC.tga"),
+         @("66f707d25b6ea4544b3076494869fbf8", "NMMountainEnv/Pines/T_Pine_trunk_01_N.tga"),
+         @("1433e52cd963dad45a9219f6d34e7eba", "NMMountainEnv/Pines/T_Pine_trunk_07_BC.tga"),
+         @("5799a3ca5f91e104ca1d1d1631843d2c", "NMMountainEnv/Pines/T_Pine_trunk_07_N.tga"),
+         @("e1254d666c27f1d479edfe39b36697db", "NMMountainEnv/Pines/T_Pine_trunk_08_BC.tga"),
+         @("c1b8865a274bdbf46bb698ee78216f3b", "NMMountainEnv/Pines/T_Pine_trunk_08_N.tga"),
+         @("4a139d164a1b3c847a609812353413e2", "NMMountainEnv/Pines/T_Pine_trunk_09_BC.tga"),
+         @("d52bbf5811c127e4dab8b6a1a371b20d", "NMMountainEnv/Pines/T_Pine_trunk_09_N.tga"),
+         @("ddba1b08c457736439b047b61fd2ee94", "NMMountainEnv/Pines/T_Pine_trunk_10_BC.tga"),
+         @("15deffbd4c0748f40ba532facd199625", "NMMountainEnv/Pines/T_Pine_trunk_10_N.tga")) },
     # Charlotte's willow-oak stand-in and park/yard hero tree (2026-11-11, ctrees)
     @{ Pkg = "Objective Environment\3D ModelsVegetation\Big Oak Tree FREE.unitypackage"
        Files = @(

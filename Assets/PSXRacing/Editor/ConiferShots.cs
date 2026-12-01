@@ -360,12 +360,12 @@ namespace PSXRacing.EditorTools
             var lm = vr.leafDress != null && vr.leafDress.Length > 2 ? vr.leafDress[2] : null;
             if (!vr.conifer || lm == null || !lm.name.StartsWith("NM_Fir_Needles_")) return mesh;
             string sp = lm.name.Substring(15);
-            if (sp == "Snag") return "Snag_" + mesh + "_Snag";
+            if (sp == "Snag" || sp == "PineSnag") return sp + "_" + mesh + "_Snag";
             int s = System.Array.IndexOf(PSXRacingBuilder.ConiferSpecies, sp);
             string form = "Form";
             if (s >= 0 && PSXRacingBuilder.FirForms[s] != null)
                 foreach (int f in new[] { 1, 2, 0 })
-                    if (System.Array.Exists(PSXRacingBuilder.FirForms[s][f], st => mesh.StartsWith(st.Substring(0, 6), System.StringComparison.OrdinalIgnoreCase))) { form = PSXRacingBuilder.ConiferForms[f]; break; }
+                    if (System.Array.Exists(PSXRacingBuilder.FirForms[s][f], st => mesh.StartsWith(st, System.StringComparison.OrdinalIgnoreCase))) { form = PSXRacingBuilder.ConiferForms[f]; break; }
             return sp + "_" + mesh + "_" + form;
         }
 
@@ -851,6 +851,9 @@ namespace PSXRacing.EditorTools
                 var bA = beechA >= 0 ? Spawn(beechA, bpos, 30f, 1f) : null;
                 var bpos2 = P + tg * 14f; bpos2.y = GroundY(bpos2, P.y);
                 var bB = beechBig >= 0 ? Spawn(beechBig, bpos2, 75f, 1f) : null;
+                // a white pine stands beside the Fraser fir too (7 m the other way)
+                GameObject fF = null;
+                if (vn.StartsWith("EasternWhitePine")) foreach (int fv in forms) if (VName(fv).StartsWith("FraserFir")) { var fp = P - tg * 7f; fp.y = GroundY(fp, P.y); fF = Spawn(fv, fp, 120f, 1f); break; }
                 var mid = P + tg * 2.5f;
                 foreach (int h in hours)
                 {
@@ -870,7 +873,7 @@ namespace PSXRacing.EditorTools
                         }
                     }
                 }
-                Destroy(cg); if (bA != null) Destroy(bA); if (bB != null) Destroy(bB);
+                Destroy(cg); if (fF != null) Destroy(fF); if (bA != null) Destroy(bA); if (bB != null) Destroy(bB);
                 yield return null;
             }
             if (leafRow != null) LabSwitches.Set(leafRow, leafRow.Default, false);
