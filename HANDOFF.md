@@ -1,3 +1,14 @@
+# LAKE LURE ROUND 3 (12-01) - PORT ONLY (agent "lakelure3b", branch `mountain-lakelure3b` from origin/mountain-nm 8dbb69ae; NOT pushed, NOT merged)
+
+Round 3 (branch mountain-lakelure3, 11-16, never merged) cherry-picked onto today's code; scope cut by the coordinator to the port + one sheet.
+- Video moments that read as the same place: 1 of 12 (8:15, the inn across its lawn). 9:45 is better than round 2 (the white shop at street level) but still not the place.
+- Switches (scene build, read by the builder): PSX_LURE_VIDEOLOOK default ON (the inn's lawn open, the white shop on its lot at street level, Chimney Rock fronts' colours); PSX_LURE_VIDEOSIGNS ON (the 8:15 in-street sign, 1:20 sign backs, 9:45 gravel lot); opt-in (=1): PSX_LURE_DOMES (+809k triangles, barely in frame), PSX_LURE_VIDEOPOLES, PSX_LURE_VIDEOWALL, PSX_LURE_VIDEOVIEWS (marina open, thin trees at 6:00), PSX_LURE_EVENTCLOSURES (only matters with PSX_LURE_BARRICADES=1, which mountain-nm already holds off).
+- Cost with the defaults: 5,238,728 triangles vs 5,238,014 (+714); round-3 all on: 6,020,110. Frame time not measured.
+- Stage lab (PSXRoadA, PC profile, StandaloneWindows64, store packs + conifer models): roadside 0 failing; EDGE FACE 58 half-sections, identical to round 2's; PLANTS THROUGH SOLIDS 2 (round 2: 0) - "other" plants through rock cuts at 8,152 m and 10,052 m. Fix before shipping.
+- ChimneyRock keeps mountain-nm's chimney_world.json (round 3's re-bake would have moved its granite); every round-3 hook is gated to the Lake Lure stage's own world.
+- Needs a LakeLure scene pass in the build; store packs: the nature packs (NMForest, Meadow, Autumn Valley, Mountain Trees, Mountain Environment, the OE oak/poplar/grass).
+- Tools: Editor/LakeLureTools.Round3Job (build per pass of switches + lab + look shots + triangle count), tools/lakelure_r3 (poses, overlay reads this checkout + LL_FRAMES).
+
 # TRAFFIC FAULTS 11-30 (agent "traffic1130", branch `traffic-faults` from origin/mountain-nm 3b54ed03, 11-30 20:30 - 12-01 01:15; NOT pushed, NOT merged)
 
 **1 MET in the editor (the retirement; the snag stays) | 2 MET | 3 MET | 4 NOT MET (not reproduced; free roam is CityTraffic, off limits) | 5 NOT MET (the two phantoms closed; a real squeeze head-on seen) | 6 NOT MET (clamp built, default OLD) | 7 NOT MET (not reproduced in the editor).**
