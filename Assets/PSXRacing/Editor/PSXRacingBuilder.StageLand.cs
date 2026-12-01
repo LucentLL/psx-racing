@@ -60,7 +60,14 @@ namespace PSXRacing.EditorTools
         /// negative steepness), which the owner's video shows bare at 8:45 and
         /// 9:45.
         /// </summary>
-        static bool GraniteCellOn(float[] C, int k) => C[k + 5] > 0f || WorldSwitch("PSX_LURE_DOMES");
+        /// <summary>
+        /// A round-3 switch that is OFF unless set to 1 (12-01 port: on the video-matched sheet these did not give a
+        /// clearly better frame - PSX_LURE_DOMES doubles the granite, +809k triangles, for domes the frames barely show;
+        /// PSX_LURE_VIDEOPOLES and PSX_LURE_VIDEOWALL do not show at the locked poses).
+        /// </summary>
+        static bool LureOptIn(string name) => Environment.GetEnvironmentVariable(name) == "1";
+
+        static bool GraniteCellOn(float[] C, int k) => C[k + 5] > 0f || LureOptIn("PSX_LURE_DOMES");
 
         static byte WorldKeepBits(float x, float z)
         {
@@ -305,7 +312,7 @@ namespace PSXRacing.EditorTools
         /// the inlet and Chimney Rock village (8:45, 9:45, 10:05, 11:25). PSX_LURE_VIDEOPOLES=0: round 1.</summary>
         static float VideoPoleSide(float m)
         {
-            if (world == null || world.stage != StagePrefix || !WorldSwitch("PSX_LURE_VIDEOPOLES")) return 0f;
+            if (world == null || world.stage != StagePrefix || !LureOptIn("PSX_LURE_VIDEOPOLES")) return 0f;
             if (m >= 3450f && m <= 3850f) return 1f;
             if (m >= 4780f && m <= 5020f) return 1f;
             if (m >= 5560f && m <= 7700f) return -1f;
@@ -438,7 +445,7 @@ namespace PSXRacing.EditorTools
                 }
             }
             // 1:20: the low dry-stone garden wall on the right of the bend, a lawn behind it (visual: 6 m out, no collider)
-            if (WorldSwitch("PSX_LURE_VIDEOWALL"))
+            if (LureOptIn("PSX_LURE_VIDEOWALL"))
             {
                 Vector3 prev = Vector3.zero; bool have = false;
                 for (float m = 522f; m <= 600f; m += 2f)

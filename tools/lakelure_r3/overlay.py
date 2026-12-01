@@ -4,9 +4,10 @@
 # Several poses: separate them with '|' -> one panel each, side by side.
 import json, math, os, sys
 from PIL import Image, ImageDraw, ImageFont
-WT = r'C:/Users/mcgee/PSX Racing-lakelure/Assets/PSXRacing'
 HERE = os.path.dirname(os.path.abspath(__file__))
-FR = os.path.join(os.path.dirname(HERE), 'frames')
+# this checkout's stage data; the reference frames stay outside the repository (LL_FRAMES = their folder)
+WT = os.path.join(os.path.dirname(os.path.dirname(HERE)), 'Assets', 'PSXRacing')
+FR = os.environ.get('LL_FRAMES', os.path.join(os.path.dirname(HERE), 'frames'))
 W = json.load(open(WT + '/Art/LakeLure/lure_world.json'))
 ST = json.load(open(WT + '/Resources/lure_stage.json'))
 SP = ST['spacing']
