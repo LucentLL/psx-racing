@@ -258,7 +258,7 @@ namespace PSXRacing.EditorTools
         // leaves-under-snow set. Tile-checked 2026-12-01 (3x3 and 8x8 reduced, both axes: no seam, no band).
         const string F2SnowFloor = NMGroundDir + "/T_ground_beech_forest_roots_01_snow_BC_SM.png";
         const string F2SnowLitter = NMGroundDir + "/T_ground_beech_forest_leaves_01_snow_BC_SM.png";
-        static bool WinterGround => System.Environment.GetEnvironmentVariable("PSX_WINTER_GROUND") != "0" && PCContent
+        static bool WinterGround => System.Environment.GetEnvironmentVariable("PSX_WINTER_GROUND") == "1" && PCContent
             && AssetDatabase.LoadAssetAtPath<Texture2D>(F2SnowFloor) != null && AssetDatabase.LoadAssetAtPath<Texture2D>(F2SnowLitter) != null;
 
         // ---- FALL 2: THE GROUND. His pictures' forest floor and verges are an orange-brown leaf carpet
@@ -398,6 +398,8 @@ namespace PSXRacing.EditorTools
         static void KitSnow(MeshForest.Variant[] vs, Material[] kitDress)
         {
             var sn = ConiferSnow;
+            // (coordinator 12-01, scope cut: the next round) off unless PSX_SNOW_ALL=1 - only the conifers carry snow this round
+            if (System.Environment.GetEnvironmentVariable("PSX_SNOW_ALL") != "1") { Log("Snow on every mesh plant: off (PSX_SNOW_ALL=1 for the next round)"); return; }
             if (sn.x <= 0f) return;
             var solid = new Vector4(1f, 0.30f, 0.75f, sn.w);          // limbs, bark, rock, wood: the upper sides
             var held = new Vector4(0.7f, 0.30f, 0.75f, sn.w);         // the winter twigs and held leaves: a dusting

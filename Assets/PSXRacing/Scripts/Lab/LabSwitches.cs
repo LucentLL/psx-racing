@@ -279,8 +279,8 @@ namespace PSXRacing
             // trees 12-01 (the owner 12-01: "I don't see the winter snow/ground/trees updated ... nor covered in snow")
             Register(new LabRow
             {
-                id = "snowcover", group = LabGroup.World, name = "SNOW ON TREES AND ROCKS", when = LabWhen.Now, pcOnly = true,
-                look = "In snow: white on what faces the sky - conifer tiers, beech limbs and held leaves, logs, rails, rock ledges and tops. Other seasons unchanged.",
+                id = "snowcover", group = LabGroup.World, name = "SNOW ON THE CONIFERS", when = LabWhen.Now, pcOnly = true,
+                look = "In snow: the conifer models and their far cards white on what faces the sky (the tiers and tops). Other seasons unchanged.",
                 env = new[] { "PSX_SNOW_COVER" }, members = new[] { "SeasonDress.SnowCover" },
             });
             Register(new LabRow

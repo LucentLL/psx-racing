@@ -131,7 +131,9 @@ namespace PSXRacing
 
         /// <summary>The global the shader reads: 1 only in the snow dress with the row on.</summary>
         public static void PushSnowCover() =>
-            Shader.SetGlobalFloat("_PSXSnowCover", snowCover && AppliedDress == Seasons.DressSnow ? 1f : 0f);
+            Shader.SetGlobalFloat("_PSXSnowCover", snowCover && AppliedDress == Seasons.DressSnow ? (SnowAll ? 2f : 1f) : 0f);
+        /// <summary>(the next round) PSX_SNOW_ALL=1: the rock cuts' ledges too (2); the kit plants' snow is a build switch of the same name.</summary>
+        static readonly bool SnowAll = System.Environment.GetEnvironmentVariable("PSX_SNOW_ALL") == "1";
 
         static Material VariantOf(Entry e, int dress)
         {

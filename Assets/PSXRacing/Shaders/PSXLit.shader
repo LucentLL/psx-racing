@@ -2998,7 +2998,7 @@ Shader "PSX/Lit"
                     rock = lerp(rock, float3(0.58, 0.59, 0.55), lichen * 0.25);
                     // (trees 12-01) SNOW ON THE LEDGES AND TOPS in the snow dress (_PSXSnowCover): what faces up
                     // carries it, broken in patches, never on a sheer face
-                    if (_PSXSnowCover > 0.5)
+                    if (_PSXSnowCover > 1.5)   // (2: PSX_SNOW_ALL=1, the next round)
                     {
                         float snUp = saturate((rkN0.y - 0.22) / 0.33);
                         float snNz = PSXRockNoise(float2(along, hY) * 1.3 + 4.1) * 0.65 + PSXRockNoise(float2(along, hY) * 4.0 + 1.9) * 0.35;

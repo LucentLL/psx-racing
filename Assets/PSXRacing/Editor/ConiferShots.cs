@@ -450,6 +450,8 @@ namespace PSXRacing.EditorTools
             Flush();
             if (ConiferShots.Env("CS_LIGHT", "0") == "1") yield return LightMatch();
             Flush();
+            if (ConiferShots.Env("CS_FAR", "0") == "1") yield return FarPoses();
+            Flush();
             if (ConiferShots.Env("CS_APPROACH", "1") == "1") yield return Approach(conInst, count);
             Flush();
             if (ConiferShots.Env("CS_COST", "1") == "1") yield return Cost(conInst);
@@ -705,6 +707,7 @@ namespace PSXRacing.EditorTools
         }
         IEnumerator LightMatch()
         {
+            if (ConiferShots.Env("CS_LEAFLIGHT", "") != "" && leafRow != null) { LabSwitches.Set(leafRow, ConiferShots.Env("CS_LEAFLIGHT", "") == "1", false); Say("LIGHT: TREES: SUN AND SHADE " + (LabSwitches.Live(leafRow) ? "ON" : "OFF")); }
             var chase = cam.GetComponent<ChaseCamera>() ?? FindAnyObjectByType<ChaseCamera>();
             if (chase != null) chase.enabled = true;
             string sky = ConiferShots.Env("PSX_SKY", "") == "overcast" ? "Overcast" : "";
@@ -730,6 +733,44 @@ namespace PSXRacing.EditorTools
                 }
             }
             LmSet(true);
+        }
+
+        // ---- (trees 12-01) THE FAR CONIFERS: across the valley from the road, NEW (the conifer sites as the models'
+        // own far cards) | OLD (ApplyConiferCards: the crossed cards near and far) ----------
+        IEnumerator FarPoses()
+        {
+            var chase = cam.GetComponent<ChaseCamera>() ?? FindAnyObjectByType<ChaseCamera>();
+            if (chase != null) chase.enabled = false;
+            Time.timeScale = 0f; VolumetricClouds.Paused = true;
+            int shots = 0;
+            for (int k = 0; k < 12 && shots < 3; k++)
+            {
+                int pi = path.Count * (1 + k * 3) / 37;
+                var p = path.GetPoint(pi); var tg = path.GetTangent(pi); tg.y = 0f; tg.Normalize();
+                var right = Vector3.Cross(Vector3.up, tg).normalized;
+                // the side that falls away: the valley; how far the land across it is
+                float gr = GroundY(p + right * 60f, p.y), gl = GroundY(p - right * 60f, p.y);
+                var side = gr < gl ? right : -right;
+                if (Mathf.Min(gr, gl) > p.y - 8f) continue;
+                float across = -1f;
+                for (float dd = 150f; dd <= 2400f; dd += 50f)
+                    if (GroundY(p + side * dd, -9999f) > p.y - 20f) { across = dd; break; }
+                if (across < 0f) continue;
+                var eye = p + Vector3.up * 1.5f;
+                var aim = p + side * across; aim.y = GroundY(aim, p.y) + 15f;
+                cam.transform.position = eye;
+                cam.transform.rotation = Quaternion.LookRotation(aim - eye, Vector3.up);
+                cam.fieldOfView = 40f;
+                Hour(TimeOfDay.Noon);
+                forest.ApplyConiferCards(false); yield return Settle(); yield return Settle();
+                GrabPx(); SaveJpg($"EDITOR_FAR_{shots}_{(int)across}m_Noon_NEW");
+                forest.ApplyConiferCards(true); yield return Settle(); yield return Settle();
+                GrabPx(); SaveJpg($"EDITOR_FAR_{shots}_{(int)across}m_Noon_OLD");
+                forest.ApplyConiferCards(false);
+                Say($"FAR {shots}: wp {pi}, the far slope {across:0} m across the valley");
+                shots++;
+            }
+            if (chase != null) chase.enabled = true;
         }
 
         // ---- (trees 12-01) THE WINTER POSES: a road cut's rock face and a slope up from the road, OLD | NEW ----
