@@ -270,10 +270,17 @@ namespace PSXRacing.EditorTools
             foreach (int ei in edges)
             {
                 var e = map.edges[ei];
-                if (e.a == e.b || e.bridge || e.tunnel) continue;
+                if (e.a == e.b || e.tunnel) continue;
+                // (roads 11-30) A BRIDGE WAY ON THE GROUND IS A ROAD. The check left out every bridge-tagged edge whole, so it
+                // was blind at Wendover itself: both of its roads are bridge ways and the 115 m they share lies on the ground
+                // before their decks (OLD read 0 on every class there). Such an edge is read on its ground stretches; on
+                // its structure it stays out (a twin deck's one slab carries both roads' paint).
+                bool bridgeWay = e.bridge;
+                if (bridgeWay && (e.stS == null || e.stS.Length < 2)) continue;
                 float s0 = trims.atA[ei], s1 = e.length - trims.atB[ei];
                 for (float s = s0; s <= s1; s += 0.5f)
                 {
+                    if (bridgeWay && e.ElevatedAt(s)) continue;
                     {
                         // the ROAD mask: (b) counts only on a map road's own drawn pavement, not on a lot or a yard
                         LineModel.Extents(e, s, out float eM, out float eP);
