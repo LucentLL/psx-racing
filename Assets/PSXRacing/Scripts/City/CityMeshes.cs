@@ -3016,7 +3016,7 @@ namespace PSXRacing.City
         /// <summary>Walk a road away from a node through its through-
         /// continuations, out to a reach. A ramp's chain stays on ramps and
         /// never enters the host it is being clipped against.</summary>
-        static Chain BuildChain(CityMap map, CityMap.Edge first, int node, bool linkChain, float reach, Chain avoid)
+        static Chain BuildChain(CityMap map, CityMap.Edge first, int node, bool linkChain, float reach, Chain avoid, bool anyKind = false)
         {
             using var _hz = new HitchZone(HitchClock.Chain);   // city-build-hitches: the zone clock
             var ch = new Chain();
@@ -3044,7 +3044,7 @@ namespace PSXRacing.City
                 len += cur.length;
                 if (len >= reach) break;
                 int far = fromA ? cur.b : cur.a;
-                var nx = NextThrough(map, cur, far, linkChain);
+                var nx = NextThrough(map, cur, far, linkChain || anyKind);
                 // (roads 11-30) where the shallow-fork rule chose the through pair, the road goes on as drawn
                 if (ShallowForkOn && sfThrough.TryGetValue(far, out var sft) && (sft.a == cur.index || sft.b == cur.index))
                     nx = map.edges[sft.a == cur.index ? sft.b : sft.a];
@@ -3057,11 +3057,11 @@ namespace PSXRacing.City
         }
 
         /// <summary>A branch's host as one polyline. (roads 11-30, under the shallow-fork rule) a host that is itself a
-        /// link goes on through its link pieces: the chain stopped at its first node (ramps were skipped), so a ramp
-        /// merging into a ramp was clipped only along the host's first piece and lay over the next (n566: e312 over
-        /// e10590, 15 m of layered pavement).</summary>
+        /// link goes on as the straightest arm at each node, link or road: the chain stopped at its first node where
+        /// that arm was a link (ramps were skipped), so a ramp merging into a ramp was clipped only along the host's
+        /// first piece and lay over the next (n566: e312 over e10590, 15 m of layered pavement).</summary>
         static Chain HostChain(CityMap map, CityMap.Edge M, int node) =>
-            BuildChain(map, M, node, linkChain: ShallowForkOn && M.link, GoreReach + 60f, null);
+            BuildChain(map, M, node, linkChain: false, GoreReach + 60f, null, anyKind: ShallowForkOn && M.link);
 
         /// <summary>The edge continuing <paramref name="e"/> through
         /// <paramref name="node"/>: the arm leaving the node most nearly the
