@@ -482,6 +482,61 @@ namespace PSXRacing.EditorTools
                 if (p.y - 0.5f * s > gmin + 0.02f) { floatTrunk++; if (isSteep) steepFloat++; }
             }
             Say($"FEET: {checkedN} conifers checked against the ground's colliders; {steep} on slopes over 31 deg; trunk bottom (origin - 0.5 m x scale) above the downhill ground: {floatTrunk} ({steepFloat} of them steep); flare over 0.3 m above the downhill ground: {flareHigh}; worst flare height {worstFlare:0.00} m");
+            // THE SAME MEASURE, ONE LINE EACH: the conifer models and the owned canopy beeches (beech_tree_01..08)
+            var beechInst = new List<int>();
+            for (int i = 0; i < forest.inst.Length; i++)
+            {
+                int bv = (int)forest.instScaleVar[i].y;
+                if (bv < 0 || bv >= forest.variants.Length || forest.variants[bv] == null || forest.variants[bv].conifer) continue;
+                string bn = VName(bv);
+                if (bn.StartsWith("beech_tree_0") && !bn.StartsWith("beech_tree_00")) beechInst.Add(i);
+            }
+            foreach (var (label, set) in new[] { ("CONIFER MODELS", conInst), ("OWNED CANOPY BEECHES", beechInst) })
+            {
+                int n = 0, footUp = 0, f01 = 0, f03 = 0, trunkUp = 0; float worst = 0f;
+                foreach (int i in set)
+                {
+                    var p = InstPos(i); float s = forest.instScaleVar[i].x, r = 0.6f * s;
+                    float g0 = GroundY(p, float.NaN);
+                    if (float.IsNaN(g0)) continue;
+                    float gmin = g0;
+                    for (int a = 0; a < 8; a++) { var o = Quaternion.Euler(0f, a * 45f, 0f) * Vector3.forward; gmin = Mathf.Min(gmin, GroundY(p + o * r, g0)); }
+                    n++;
+                    float fl = p.y - gmin;
+                    if (fl > 0.02f) footUp++;
+                    if (fl > 0.1f) f01++;
+                    if (fl > 0.3f) f03++;
+                    if (p.y - 0.5f * s > gmin + 0.02f) trunkUp++;
+                    worst = Mathf.Max(worst, fl);
+                }
+                Say($"FEET2 {label}: {n} checked (8 directions at 0.6 m x scale); foot (the trunk's 2nd-percentile base = the root flare) above the downhill ground: {footUp}; flare > 0.1 m: {f01}; > 0.3 m: {f03}; trunk bottom (foot - 0.5 m x scale) above it: {trunkUp}; worst {worst:0.00} m");
+            }
+            // THE COLLIDERS: each conifer model against the nearest trunk capsule of the forest tables (TreeTrunks)
+            {
+                var pts = new List<Vector2>();
+                foreach (var tt in FindObjectsByType<TreeTrunks>(FindObjectsInactive.Include))
+                {
+                    var fi = typeof(TreeTrunks).GetField("trunks", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                    if (fi == null || !(fi.GetValue(tt) is float[] arr)) continue;
+                    for (int k = 0; k + 3 < arr.Length; k += 4) pts.Add(new Vector2(arr[k], arr[k + 2]));
+                }
+                var grid = new Dictionary<long, List<Vector2>>();
+                long Key(float x, float z) => ((long)Mathf.FloorToInt(x / 4f) << 32) ^ (uint)Mathf.FloorToInt(z / 4f);
+                foreach (var q in pts) { long k = Key(q.x, q.y); if (!grid.TryGetValue(k, out var l)) grid[k] = l = new List<Vector2>(); l.Add(q); }
+                int off = 0, none = 0; float worstOff = 0f;
+                foreach (int i in conInst)
+                {
+                    var p = (Vector3)forest.inst[i];   // the builder's frame, as the trunk table's
+                    float best = float.MaxValue;
+                    for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++)
+                            if (grid.TryGetValue(Key(p.x + dx * 4f, p.z + dz * 4f), out var l))
+                                foreach (var q in l) best = Mathf.Min(best, (q - new Vector2(p.x, p.z)).magnitude);
+                    if (best == float.MaxValue) { none++; continue; }
+                    if (best > 0.3f) off++;
+                    worstOff = Mathf.Max(worstOff, best);
+                }
+                Say($"COLLIDERS: {pts.Count} trunk capsules in the tables; conifer models whose nearest capsule axis is over 0.3 m from the model's trunk foot: {off}; with none within 4-8 m: {none}; worst {worstOff:0.00} m");
+            }
 
             // road clearance: LOD0 foliage of every conifer within 20 m of the centre line
             float half = path.roadWidth * 0.5f;
