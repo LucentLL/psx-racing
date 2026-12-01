@@ -423,6 +423,19 @@ namespace PSXRacing
                 env = new[] { "PSX_CARDROPS2" }, members = new[] { "TireSpray.CarDrops2" },
                 apply = TireSpray.PushCarDrops2,
             });
+            // carfinish (12-01): the owner's black coupe on PC90, matte in the viewer, beadless lid in rain (CarFinish.cs)
+            Register(new LabRow
+            {
+                id = "studiolights", group = LabGroup.Cars, name = "SHOWROOM LIGHTS IN PAINT", when = LabWhen.Now, def = () => false,
+                look = "Car viewer (garage, MY CARS, dealers): a clean car shows strip lights and soft boxes in its paint, as glossy as on the road; a dirty one stays dull.",
+                env = new[] { "PSX_CARFINISH_STUDIO" }, members = new[] { "CarFinish.StudioLights" },
+            });
+            Register(new LabRow
+            {
+                id = "skybeads", group = LabGroup.Cars, name = "RAIN BEADS ON EVERY PANEL", when = LabWhen.Now, def = () => false,
+                look = "Chase view in rain: beads on the bonnet, roof and boot lid as on the bumper, each with a bright crown and a dark rim. Glass unchanged.",
+                env = new[] { "PSX_CARFINISH_BEADS" }, members = new[] { "CarFinish.SkyBeads" },
+            });
             // stage round 3 (merged 11-25): the lamp switch is read every frame, so live
             Register(new LabRow
             {

@@ -182,6 +182,8 @@ namespace PSXRacing.LifeSim
 
         /// <summary>(preview tools) the studio frame zoomed in this many times about its centre (1 = the game).</summary>
         public static float PreviewZoom = 1f;
+        /// <summary>(tools) a panorama to light the stage with instead of the stage's own (null = the game's).</summary>
+        public static Texture2D PanoOverride;
 
         void RenderStudio()
         {
@@ -204,7 +206,7 @@ namespace PSXRacing.LifeSim
             var envTex = Shader.GetGlobalTexture(EnvPanoId);
             float envOn = Shader.GetGlobalFloat(EnvOnId), envBias = Shader.GetGlobalFloat(EnvLodBiasId);
             var envEye = Shader.GetGlobalVector(EnvEyeId);
-            var pano = StudioPano;
+            var pano = PanoOverride != null ? PanoOverride : StudioPano;
             Shader.SetGlobalVector(LightDirId, new Vector4(-0.52f, 0.74f, -0.43f, 0f).normalized);
             Shader.SetGlobalColor(LightColorId, new Color(1.16f, 1.11f, 1.03f, 1f));
             Shader.SetGlobalColor(AmbientId, new Color(0.31f, 0.31f, 0.33f, 1f));
@@ -444,7 +446,104 @@ namespace PSXRacing.LifeSim
         /// camera, and the floor's pool below. Mipped: the paint reads it
         /// blurred, the glass sharper.
         /// </summary>
-        static Texture2D StudioPano
+        static Texture2D StudioPano => CarFinish.StudioLights ? ShowroomLightsPano : StudioPanoOld;
+
+        static Texture2D showroomPano;
+        /// <summary>
+        /// (CAR FINISH 12-01, CarFinish.StudioLights) The stage as a lit showroom, in the lacquer: the owner on PC90,
+        /// "washed, is shiny while driving, but matte in garage viewer". The old stage (below) was black wherever a
+        /// panel seen from the viewer's camera mirrors it - the roof and the boot lid see the room behind the car low
+        /// over the horizon, the flanks the floor - so a clean black car showed nothing but the key light's glint.
+        /// The lights are white (1.0): a black car's paint is glass by the sheet's rule and its mirror pushes every
+        /// grey down (GLASS_CONTRAST), so the old 0.6-0.9 boxes, sampled as sRGB, came out a few percent - matte.
+        /// Here, still a dark room (the background is not this): five long strip lights across the ceiling (they
+        /// run down to a low elevation, so the shoulders and the bonnet catch them at most angles of the turn), the
+        /// big overhead box, a ring of eight tall soft boxes standing round the stage with dark gaps between them
+        /// (the flank's shoulder line and the boot lid's horizon), and a lit floor brighter toward its far edge.
+        /// Generated once (512 x 256, mipped); the paint reads it exactly as the old one - nothing per frame.
+        /// </summary>
+        static Texture2D ShowroomLightsPano
+        {
+            get
+            {
+                if (showroomPano != null) return showroomPano;
+                const int W = 512, H = 256;
+                var tex = new Texture2D(W, H, TextureFormat.RGBA32, true)
+                {
+                    name = "ShowroomLightsPano", wrapModeU = TextureWrapMode.Repeat, wrapModeV = TextureWrapMode.Clamp,
+                    filterMode = FilterMode.Trilinear,
+                };
+                var px = new Color32[W * H];
+                var box = new Vector3(0f, 1f, -0.15f).normalized;
+                for (int y = 0; y < H; y++)
+                {
+                    float el = ((y + 0.5f) / H - 0.5f) * Mathf.PI;
+                    float cy = Mathf.Cos(el), sy = Mathf.Sin(el);
+                    for (int x = 0; x < W; x++)
+                    {
+                        float az = ((x + 0.5f) / W - 0.5f) * Mathf.PI * 2f;
+                        var R = new Vector3(cy * Mathf.Cos(az), sy, cy * Mathf.Sin(az));
+                        float c = 0.03f;
+                        if (R.y < 0f)
+                        {
+                            // the floor: the lit pool straight down, a lighter band toward its far edge (the
+                            // soft boxes' light on it), dark right at the foot of the walls
+                            float down = -R.y;
+                            c = Mathf.Lerp(0.05f, 0.15f, Mathf.SmoothStep(0.2f, 0.9f, down));
+                            c = Mathf.Max(c, 0.12f * (1f - Mathf.SmoothStep(0.03f, 0.16f, down)) * Mathf.SmoothStep(0f, 0.015f, down));
+                        }
+                        else
+                        {
+                            // the overhead box
+                            float boxA = Vector3.Angle(R, box);
+                            c = Mathf.Max(c, 1f * (1f - Mathf.SmoothStep(26f, 36f, boxA)));
+                            // three strip lights across the ceiling (a plane one unit up), each running along X
+                            if (R.y > 0.02f)
+                            {
+                                float pz = R.z / R.y, pxc = R.x / R.y;
+                                float along = 1f - Mathf.SmoothStep(3.2f, 4.2f, Mathf.Abs(pxc));
+                                foreach (float z0 in new[] { -2.7f, -1.8f, -0.9f, 0f, 0.9f, 1.8f, 2.7f })
+                                {
+                                    float wz = 0.11f + 0.03f * Mathf.Abs(pz);   // (wider in the pano as the strip recedes, as it is)
+                                    float s = 1f - Mathf.SmoothStep(wz * 0.6f, wz, Mathf.Abs(pz - z0));
+                                    c = Mathf.Max(c, 1.0f * s * along);
+                                }
+                            }
+                            // the ring of tall soft boxes: eight round the stage, one straight behind the car (what the
+                            // roof and the lid mirror from the viewer's camera) and one behind the camera; dark gaps between
+                            float off = Mathf.Abs(Mathf.Repeat(az * Mathf.Rad2Deg + 22.5f, 45f) - 22.5f);
+                            float across = 1f - Mathf.SmoothStep(8f, 11f, off);
+                            float up = Mathf.SmoothStep(-0.01f, 0.03f, R.y) * (1f - Mathf.SmoothStep(0.50f, 0.62f, R.y));
+                            c = Mathf.Max(c, 1f * across * up);
+                        }
+                        // the photographer's lights behind the camera - what the flanks mirror from the viewer's camera:
+                        // a wide soft box (the shoulder's bright band, a crisp edge under it) and a strip on the floor
+                        // (a thin line low on the doors), dark between
+                        float fAz = Mathf.Abs(Mathf.DeltaAngle(az * Mathf.Rad2Deg, -90f));
+                        float fIn = 1f - Mathf.SmoothStep(26f, 34f, fAz);
+                        if (fIn > 0f)
+                        {
+                            // (the ring's box here gives way to it: the dark between is the line down the side)
+                            if (R.y > 0f && R.y < 0.64f) c = Mathf.Lerp(c, 0.03f, fIn);
+                            // (broad, and graded rather than banded: the black paint's mirror is glass and its response
+                            // to a grey is steep - GLASS_CONTRAST - so 0.55 at the floor reads as a dark sheen low on the
+                            // doors and 0.80 at the top as the bright shoulder, with the gradient between)
+                            float front = Mathf.SmoothStep(-0.42f, -0.34f, R.y) * (1f - Mathf.SmoothStep(0.62f, 0.72f, R.y));
+                            c = Mathf.Max(c, fIn * front * Mathf.Lerp(0.55f, 0.80f, Mathf.SmoothStep(-0.35f, 0.45f, R.y)));
+                        }
+                        byte b = (byte)Mathf.Clamp(Mathf.RoundToInt(c * 255f), 0, 255);
+                        px[y * W + x] = new Color32(b, b, (byte)Mathf.Min(255, b + 2), 255);
+                    }
+                }
+                tex.SetPixels32(px);
+                tex.Apply(true, false);
+                showroomPano = tex;
+                return showroomPano;
+            }
+        }
+
+        /// <summary>The stage before CAR FINISH 12-01 (the row's OLD).</summary>
+        static Texture2D StudioPanoOld
         {
             get
             {

@@ -1,5 +1,5 @@
 // PSX/Lit for a car's bodywork: the same snap, affine premultiply and manual
-// fog as PSX/Lit — copied, which is the house style in this folder — with
+// fog as PSX/Lit â€” copied, which is the house style in this folder â€” with
 // the lighting done PER PIXEL and built around ONE LIGHT SOURCE.
 //
 // THE THIRD CUT, and what the first two got wrong. The owner's verdicts were
@@ -10,7 +10,7 @@
 // instead, and why each of these is gone:
 //
 //   * IT LERPED THE SKY OVER THE PAINT. Half the sky at the silhouette,
-//     replacing the diffuse — so every edge of every panel went pale sky
+//     replacing the diffuse â€” so every edge of every panel went pale sky
 //     colour whichever side of the car the sun was on. That was the glaze.
 //     A reflection is ADDED, the way the PS1 drew its environment maps (a
 //     second additive pass), and it is small: a tenth of what it was face-on.
@@ -19,7 +19,7 @@
 //     chase camera is most of the car. That was the flour. Only the tight
 //     highlight survives.
 //   * ITS SHADOWS WERE NOT DARK. The ambient share was 0.7 of the hour's
-//     ambient on the sides — and this project renders in LINEAR colour, where
+//     ambient on the sides â€” and this project renders in LINEAR colour, where
 //     0.19 of light is 0.47 on the display. A shadow side at 47% grey next to
 //     a lit side at 90% is a two-to-one picture, and the reference is closer
 //     to four. Vertical panels now take 0.4 of the ambient, the underside
@@ -27,7 +27,7 @@
 //     than the road in shadow, as it is in every reference frame.
 //   * ITS LIT SIDE CLIPPED. amb + sun at noon is 1.7 and saturate() made the
 //     whole sun-facing half of the car one flat white-ish tone with no
-//     gradient across it — the "polygon blob". A soft knee (1 - exp(-1.5x))
+//     gradient across it â€” the "polygon blob". A soft knee (1 - exp(-1.5x))
 //     keeps the curve: 0.19 stays 0.25, 1.0 becomes 0.78, 1.7 becomes 0.92,
 //     and a bonnet that curves away from the sun darkens as it curves.
 //
@@ -572,6 +572,20 @@ Shader "PSX/CarPaint"
             float _PSXFogCurve;
             float _PSXSnap;         // 1 = vertex snapping on
             float _PSXPaintDebug;   // 0 in the game
+            // (CAR FINISH 12-01, CarFinish.cs) 0 = the new look per switch: x the beads' own mirror on the paint
+            float4 _PSXCarFinishOff;
+            #define BEAD_SLOPE         1.6    // a bead's dome: how far its rim's normal leans out (tan of ~58 deg)
+            #define BEAD_LOD           1.0    // the world in a bead: a little soft (a 2-6 mm lens)
+            #define BEAD_GROUND        0.35   // the ground in a bead's rim, dark under the car
+            #define BEAD_F0            0.02   // water, face-on
+            #define BEAD_UNDER         0.85   // the paint seen through the water
+            #define BEAD_SPECK_PX      1.0    // beads under a pixel: the lattice a pixel across (one to two pixels a cell, never under a small bead's cell)...
+            #define BEAD_SPECK_DENS    0.30   // ...this share of its cells holding beads at full rain...
+            #define BEAD_SPECK_COVER   0.70   // ...covering up to this much of the cell...
+            #define BEAD_SPECK_GLINT   0.22   // ...this share of them with a crown catching the light...
+            #define BEAD_SPECK_CROWN   0.9    // ...this bright
+            #define BEAD_GLASS_LO      0.62   // the beads' glass: from this share of the sheet's glass rule...
+            #define BEAD_GLASS_HI      0.80   // ...to this (black paint sits at 0.45-0.55, a window at 0.8-0.95)
 
             // The hour's sky, as TimeOfDay.ApplySky hands it to the sky
             // material: the _PSXSky* globals and the lookup itself live in
@@ -673,7 +687,7 @@ Shader "PSX/CarPaint"
                 return o;
             }
 
-            /// What the sky looks like in direction R — the same lookup and
+            /// What the sky looks like in direction R â€” the same lookup and
             /// the same hour tint PSXSky.shader applies, at a blur picked by
             /// the caller (paint is a soft reflection, glass a sharper one).
             /// The body moved verbatim to PSXSkyReflect.cginc (2026-09-21) so
@@ -704,6 +718,20 @@ Shader "PSX/CarPaint"
                     col = lerp(col, world, under * day);
                 }
                 return col;
+            }
+
+            /// (CAR FINISH 12-01) What one side of a water bead shows: the world along its own mirror ray (the
+            /// ground dark in its rim, as in the paint's low world; the sky part exposed as the clear coat's is),
+            /// against the paint seen through the water, by water's Fresnel.
+            float3 BeadMirror(float3 Nb, float3 V, float3 lit, float dayW)
+            {
+                float3 Rb = reflect(-V, Nb);
+                float3 eb = _PSXEnvOn > 0.5 ? PSXEnvIn(Rb, BEAD_LOD) : SkyIn(Rb, BEAD_LOD + 1.0) * PSXAdaptGain();
+                eb *= lerp(BEAD_GROUND, 1.0, smoothstep(-0.12, 0.08, Rb.y));
+                if (dayW > 0.001 && _PSXToneOn > 0.5)
+                    eb *= lerp(1.0, lerp(1.0, _PSXExposure, CLEAR_SKY_EXPOSE), smoothstep(0.0, 0.2, Rb.y) * dayW);
+                float fb = BEAD_F0 + (1.0 - BEAD_F0) * pow(1.0 - saturate(dot(Nb, V)), 5.0);
+                return lit * (1.0 - fb) * BEAD_UNDER + eb * fb;
             }
 
             fixed4 frag (v2f i) : SV_Target
@@ -806,8 +834,8 @@ Shader "PSX/CarPaint"
                 glass *= 1.0 - glsFlat;   // a crack, crazed glass, a hole: no mirror
                 float dull = _Dull;
 
-                // THE ONE LIGHT. A hemisphere ambient — the sky's colour from
-                // above, less from the side, least from below — and the sun's
+                // THE ONE LIGHT. A hemisphere ambient â€” the sky's colour from
+                // above, less from the side, least from below â€” and the sun's
                 // lambert with a real terminator: the side that faces the sun
                 // is lit, the side that does not is not. The headlights of
                 // whoever is behind, and the street lamps overhead, add to
@@ -1028,6 +1056,7 @@ Shader "PSX/CarPaint"
                 // a little lens: the paint deeper under a bead, a dark rim,
                 // the sky in its dome and one glint where it faces the light.
                 // Snow is white in the light the paint gets. Not on a wheel.
+                float beadDbg = 0.0, dropDbg = 0.0, speckDbg = 0.0;
                 if (_PSXCarDrops.x + _PSXCarDrops.y > 0.002)
                 {
                     float3 axisL = float3(length(unity_ObjectToWorld._m00_m10_m20), length(unity_ObjectToWorld._m01_m11_m21),
@@ -1037,6 +1066,7 @@ Shader "PSX/CarPaint"
                     float hW = CarDropsH(i.bpos, normalize(i.bnrm), downB, _PSXCarWind.xyz,
                                          saturate(N.y), saturate(_PSXCarWind.w), snowH) * (1.0 - dull);
                     snowH *= 1.0 - dull;
+                    dropDbg = hW;
                     // (derivatives in uniform flow: the branch is on a global)
                     float2 gradD = float2(ddx(hW), ddy(hW)) / max(fwidth(hW), 1e-3);
                     float coverD = smoothstep(0.0, 0.12, hW);
@@ -1068,8 +1098,92 @@ Shader "PSX/CarPaint"
                         float ring = smoothstep(0.55, 0.95, length(bl.yz)) * step(0.001, lens);
                         float3 lightIn = sky * lerp(0.7, 1.1, glass) + (_PSXLightColor.rgb * (0.55 * sunVis) + (headD + lampD) * 1.6) * expo;
                         float spot = lerp(smoothstep(0.0, 0.2, lens) * 0.16, pt * step(0.001, lens), resolved);
-                        if (_PSXRain2Glass3.x > 0.5)   // (RAINGLASS2) the sky soft over the bead's top, points only from real lights
-                            col = CarBeadShade2(col, bl, up2, lens, resolved, glass, sky, (_PSXLightColor.rgb * (0.55 * sunVis) + (headD + lampD) * 1.6) * expo);
+                        float3 pointL = (_PSXLightColor.rgb * (0.55 * sunVis) + (headD + lampD) * 1.6) * expo;
+                        if (_PSXCarFinishOff.x < 0.5)
+                        {
+                            // (CAR FINISH 12-01, CarFinish.SkyBeads; the owner on PC90: "in rain, is shiny on rear
+                            // bumper, but matte hood/trunk lid with no water beads") A bead is a little dome of
+                            // water that MIRRORS through its own curve: its near side lets the dark paint through,
+                            // its far side and rim mirror the horizon and the ground. The old bead only added the
+                            // sky over its top: on a panel that faces the sky and already mirrors it, the same grey
+                            // on the same grey, so the bonnet, roof and lid showed none - and from the chase camera
+                            // a 2-6 mm bead is a fifth of a pixel, so the layer was blended to its flat average
+                            // anyway. The bumper, mirroring the dark street, showed the sky's specks. Now:
+                            //  * a bead seen whole (a close camera): its dome's normal bent by where in the bead
+                            //    the pixel is, the world read along that mirror ray, water's Fresnel against the
+                            //    paint under it;
+                            //  * beads under a pixel: the pixel's own SHARE of beads (a lattice at the pixel's
+                            //    scale, fixed to the body: no crawl while the camera rides with the car) times what
+                            //    a bead looks like on average here (its near and far sides, two reads), so a sky-
+                            //    mirroring panel is speckled dark with the odd bright crown and a street-mirroring
+                            //    one speckled light - one water on every panel.
+                            // Paint only (the glass keeps its signed-off beads); black paint is half `glass` by the
+                            // sheet's rule, so the beads' own split is the window's near-black (BEAD_GLASS_*).
+                            float gB = smoothstep(BEAD_GLASS_LO, BEAD_GLASS_HI, glass);
+                            float paintB = (1.0 - gB) * saturate(1.0 - dull * 3.0);
+                            float3 aN = abs(normalize(i.bnrm));
+                            float tM = step(aN.x, aN.y) * step(aN.z, aN.y);
+                            float sM = (1.0 - tM) * step(aN.z, aN.x);
+                            float eM = 1.0 - tM - sM;
+                            float3 ax1 = float3(1, 0, 0) * (tM + eM) + float3(0, 0, 1) * sM;
+                            float3 ax2 = float3(0, 0, 1) * tM + float3(0, 1, 0) * (sM + eM);
+                            float3 w1 = normalize(mul((float3x3)unity_ObjectToWorld, ax1));
+                            float3 w2 = normalize(mul((float3x3)unity_ObjectToWorld, ax2));
+                            // a whole bead
+                            float covB = smoothstep(0.0, 0.25, lens) * resolved * paintB;
+                            if (covB > 0.001)
+                            {
+                                float3 Nb = normalize(N + (w1 * bl.y + w2 * bl.z) * BEAD_SLOPE);
+                                float3 beadC = BeadMirror(Nb, V, lit, dayW);
+                                float ptB = (1.0 - smoothstep(0.0, 0.24, length(bl.yz - up2 * 0.5))) * step(0.001, lens);
+                                col = lerp(col, beadC + pointL * ptB, covB);
+                            }
+                            // beads under a pixel: the pixel's share of them, on a lattice at its own scale
+                            float2 qB = i.bpos.xz * tM + i.bpos.zy * sM + i.bpos.xy * eM;
+                            // (the footprint's geometric mean: a grazing panel's long axis would make cells streaks)
+                            float2 qdx = ddx(qB), qdy = ddy(qB);
+                            float fpB = max(sqrt(abs(qdx.x * qdy.y - qdx.y * qdy.x)), 1e-6);
+                            // (on the glass too: a black car's paint IS glass by the sheet's rule - the two cannot be told
+                            // apart here - and a window's sub-pixel beads are the same water)
+                            float under = (1.0 - resolved) * saturate(1.0 - dull * 3.0);
+                            if (under > 0.001)
+                            {
+                                float lv = log2(max(fpB * BEAD_SPECK_PX, CD2_CELL_S) / CD2_CELL_S);
+                                float l0 = floor(lv), lt = frac(lv);
+                                float c0 = CD2_CELL_S * exp2(l0), c1 = c0 * 2.0;
+                                float dens = saturate(_PSXCarDrops.x) * BEAD_SPECK_DENS * (1.0 - cd2Wipe);
+                                // one round bead per occupied cell, its cover of this pixel smoothed by the footprint
+                                float2 gq0 = qB / c0, gq1 = qB / c1;
+                                float4 h0 = CDHash(floor(gq0) + 5.3), h1 = CDHash(floor(gq1) + 11.9);
+                                float d0 = length(frac(gq0) - (0.5 + (h0.zw - 0.5) * 0.5));
+                                float d1 = length(frac(gq1) - (0.5 + (h1.zw - 0.5) * 0.5));
+                                float s0 = saturate((lerp(0.22, 0.42, h0.y) - d0) / max(fpB / c0, 1e-3) + 0.5) * step(h0.x, dens);
+                                float s1 = saturate((lerp(0.22, 0.42, h1.y) - d1) / max(fpB / c1, 1e-3) + 0.5) * step(h1.x, dens);
+                                float share = lerp(s0, s1, lt) * BEAD_SPECK_COVER * under;
+                                float gl = lerp(s0 * step(frac(h0.z * 7.31), BEAD_SPECK_GLINT), s1 * step(frac(h1.z * 7.31), BEAD_SPECK_GLINT), lt) * under;
+                                // what a bead looks like here: its near side (tilted to the camera) and far side
+                                float3 vP = V - N * dot(V, N);
+                                float vl = length(vP);
+                                vP = vl > 1e-4 ? vP / vl : w2;
+                                float3 bN = BeadMirror(normalize(N + vP * BEAD_SLOPE * 0.7), V, lit, dayW);
+                                float3 bF = BeadMirror(normalize(N - vP * BEAD_SLOPE * 0.7), V, lit, dayW);
+                                float3 bAvg = (bN + bF) * 0.5;
+                                col = lerp(col, bAvg, share);
+                                // a crown that catches the brightest of the sky round it, or a lamp
+                                col += (max(bN, bF) * BEAD_SPECK_CROWN + pointL * 0.5) * gl * BEAD_SPECK_COVER * 0.5;
+                                speckDbg = share;
+                            }
+                            beadDbg = covB;
+                            // the glass: its beads as signed off (RAINGLASS2)
+                            if (gB > 0.001)
+                            {
+                                float3 cg = _PSXRain2Glass3.x > 0.5 ? CarBeadShade2(col, bl, up2, lens, resolved, glass, sky, pointL)
+                                                                    : col * (1.0 - ring * resolved * lerp(0.16, 0.45, glass)) + lightIn * spot * lerp(0.45, 1.0, glass);
+                                col = lerp(col, cg, gB);
+                            }
+                        }
+                        else if (_PSXRain2Glass3.x > 0.5)   // (RAINGLASS2) the sky soft over the bead's top, points only from real lights
+                            col = CarBeadShade2(col, bl, up2, lens, resolved, glass, sky, pointL);
                         else
                         col = col * (1.0 - ring * resolved * lerp(0.16, 0.45, glass)) + lightIn * spot * lerp(0.45, 1.0, glass);
                     }
@@ -1143,6 +1257,10 @@ Shader "PSX/CarPaint"
                     else if (_PSXPaintDebug < 11.5) col = float3(0, 0, 0); // the car's mask: this...
                     else if (_PSXPaintDebug < 12.5) col = float3(1.0, 1.0 - dull, 1.0 - glass); // ...against this
                     else if (_PSXPaintDebug < 13.5) col = hi;             // 13: the glints (sun + lamps), exposed
+                    else if (_PSXPaintDebug > 17.5) col = V * 0.5 + 0.5;   // 18: the view direction
+                    else if (_PSXPaintDebug > 16.5) col = float3(_PSXEnvOn, upW, saturate(R.y * 0.5 + 0.5)); // 17: the world switch, the upper share, R.y
+                    else if (_PSXPaintDebug > 15.5) col = PSXEnvIn(R, 0.0);   // 16: the world panorama along the mirror ray, raw
+                    else if (_PSXPaintDebug > 14.5) col = float3(dropDbg + speckDbg, beadDbg, glass); // 15: the water: drops' height + the sub-pixel beads' share, a whole bead's mirror, glass
                     else col = float3(hdAO, hdRoughK, 0);                 // 14: the HD tier's AO and lacquer share
                     return fixed4(col, 1);
                 }
