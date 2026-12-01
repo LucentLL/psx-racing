@@ -293,6 +293,15 @@ namespace PSXRacing
             env.AppendLine("save " + saveCost);
             Post("env.txt", env.ToString());
             Say("free roam up: " + env.ToString().Replace("\n", " | "));
+            // (traffic faults 11-30) &hits=1: every hit the player's responder counts in free roam, from the moment it is up
+            bool freeHits = ShotLink.Query(Request() ?? "", "hits") == "1";
+            if (freeHits)
+            {
+                ftT0 = Time.time; ftPath = null;
+                ftHits = new StringBuilder(1 << 14);
+                ftHits.Append("t,car,kind,mps,hard,other,layer,otherKind,vMe,vOther,cmd,laneV,trafSpeed,servoExcess,wrecked,age,relV,bodyN,nx,ny,nz,worstBefore,s,lat,x,z,tdir,tlat\n");
+                CollisionResponder.HitDetail -= FtHit; CollisionResponder.HitDetail += FtHit;
+            }
 
             string nshots = ShotLink.Query(Request() ?? "", "nshots");
             string clipArg = ShotLink.Query(Request() ?? "", "clip");
@@ -311,6 +320,7 @@ namespace PSXRacing
                     if (string.IsNullOrEmpty(id.Trim())) continue;
                     yield return Drive(mode, id.Trim());
                 }
+            if (freeHits) { CollisionResponder.HitDetail -= FtHit; if (ftHits != null) { Post("free_hits.csv", ftHits.ToString()); ftHits = null; } }
             Post("done.txt", "DONE " + tag);
             Say("DONE " + tag);
 #if UNITY_EDITOR
