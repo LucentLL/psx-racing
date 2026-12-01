@@ -1373,6 +1373,15 @@ namespace PSXRacing.City
                 var c = mcols[i];
                 c.loA = Mathf.Max(c.loA, latLA); c.hiA = Mathf.Min(c.hiA, latRA);
                 c.loB = Mathf.Max(c.loB, latLB); c.hiB = Mathf.Min(c.hiB, latRB);
+                // (roads 11-30) a column that has left the ribbon at one section ends ON the ribbon's edge there. Its low
+                // side was left where the line is, outside the edge, and the hi < lo repair below then drew the column
+                // (and the pavement column before it) as a triangle out past the ribbon's own edge: at every zone's gore
+                // the host's stray triangle lay on the branch's first metres (Wendover: 0.74 m out over Albemarle Rd).
+                if (ShallowForkOn)
+                {
+                    c.loA = Mathf.Min(c.loA, latRA); c.hiA = Mathf.Max(c.hiA, latLA);
+                    c.loB = Mathf.Min(c.loB, latRB); c.hiB = Mathf.Max(c.hiB, latLB);
+                }
                 if (c.hiA - c.loA < 0.005f && c.hiB - c.loB < 0.005f) continue;
                 if (c.hiA < c.loA) c.hiA = c.loA;
                 if (c.hiB < c.loB) c.hiB = c.loB;

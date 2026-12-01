@@ -18,8 +18,9 @@ namespace PSXRacing.City
     //    - every ribbon span drawn on or near the tile is a BAND (its own section quad, so the cut runs on the
     //      ribbon's drawn edge exactly),
     //    - a GUEST triangle is cut away where an OWNER's band covers it and the two are one level:
-    //        a branch piece under its host piece (the pairs EmitBranch walks: branch chain x host chain), within
-    //        AttachDy (the clip's own "beside the host" test: a ramp that has climbed away is a ramp over a road);
+    //        a branch piece under its host piece (the trims' branch table, and the pairs EmitBranch walks: branch
+    //        chain x host chain) or under the arm its host carries on as through their node, within AttachDy (the
+    //        clip's own "beside the host" test: a ramp that has climbed away is a ramp over a road);
     //        of two branches of one host on one side of it, leaving (or meeting) one node the same way, the outer
     //        one under the inner one;
     //        a gore quad under any ribbon, unless it lies OsGoreUnderM or more below it (the gore's seam floor under
@@ -55,6 +56,18 @@ namespace PSXRacing.City
         {
             osRanges.Clear(); osBands.Clear(); osGuestOf.Clear(); osBranches.Clear();
             foreach (var l in osGrid.Values) l.Clear();
+        }
+
+        /// <summary>BuildGores, for every branch end of the trims' table near the tile - also the ones no gore is walked
+        /// for (a refuge's or a shaped split nose's two carriageways): the branch is its host's guest, and the guest of
+        /// the host's through partner at that node (a branch's first metres are square to its own line and lie over the
+        /// arm the host carries on as: n6180, a slip's end over the road beyond the node).</summary>
+        static void OsNodeGuests(Trims t, int branch, int host, int node)
+        {
+            if (!ShallowForkOn) return;
+            osGuestOf.Add(OsPair(branch, host));
+            int other = t.throughA[node] == host ? t.throughB[node] : t.throughB[node] == host ? t.throughA[node] : -1;
+            if (other >= 0 && other != branch) osGuestOf.Add(OsPair(branch, other));
         }
 
         /// <summary>EmitBranch, as it starts: this branch chain's pieces are guests of the host chain's pieces - whether

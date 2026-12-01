@@ -3119,6 +3119,7 @@ namespace PSXRacing.City
                     int n = end == 0 ? L.a : L.b;
                     int hostIdx = end == 0 ? trims.branchA[ei] : trims.branchB[ei];
                     if (hostIdx < 0) continue;
+                    OsNodeGuests(trims, ei, hostIdx, n);   // (roads 11-30) ONE SHEET's owners of this branch end, whoever draws its gore
                     // (road-surface stage 1) a branch that leaves its host AT a node of a junction drawn as one surface: the
                     // junction's outline owns the gore and the clipped stretch (EmitBranch lays its pieces without the mask)
                     if (RoadSurfaceOn && JunctionSurfaces.AtNode(n) != null) continue;
