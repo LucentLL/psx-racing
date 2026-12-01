@@ -5676,6 +5676,9 @@ namespace PSXRacing.City
                         // Independence Blvd's deck starts 22 m before Albemarle Rd's, over the TwinAlignMaxM a carry
                         // may go, so Albemarle's asphalt ran on beside (and its paint across) the other's slab.
                         bool fork = CityMeshes.ShallowForkOn && ForkShared(map, shortEnd);
+                        // ...on the line the twin's deck start is DRAWN on (its own cross-section there), met where this
+                        // road's edge toward the twin crosses it: the two starts are one joint across the gore, no step
+                        if (fork) target = ForkJointTarget(map, shortEnd, ta < tb ? eb : ea, u * end, target);
                         // (round 10) the twin's own deck end: the carry never passes it square to its road
                         int r = CarryDeckTo(map, shortEnd, u * end, target, ta < tb ? eb.p : ea.p, fork ? SfDeckCarryMaxM : TwinAlignMaxM);
                         if (fork)
@@ -5697,6 +5700,33 @@ namespace PSXRacing.City
         public static readonly System.Text.StringBuilder AbutmentForkLog = new System.Text.StringBuilder();
         /// <summary>(roads 11-30) The longest a deck is carried on to its fork partner's deck start.</summary>
         public const float SfDeckCarryMaxM = 40f;
+
+        /// <summary>(roads 11-30) Where a fork partner's deck must start for its edge toward the twin to lie on the
+        /// twin's own deck-start cross-section: as a target along <paramref name="axis"/> (CarryDeckTo's measure of
+        /// this road's centreline). <paramref name="fallback"/> where the walk finds no such station on this edge.</summary>
+        static float ForkJointTarget(CityMap map, DeckEnd shortEnd, DeckEnd twin, Vector2 axis, float fallback)
+        {
+            var e = map.edges[shortEnd.edge]; var t = map.edges[twin.edge];
+            var w = t.TangentAt(twin.s) * twin.dir;                   // outward along the twin, past its deck end
+            float prevG = float.NaN, prevS = shortEnd.s;
+            for (float k = 0f; k <= SfDeckCarryMaxM * 1.5f; k += 0.25f)
+            {
+                float s = shortEnd.s + shortEnd.dir * k;
+                if (s < 0f || s > e.length) break;
+                var p = e.PointAt(s); var tg = e.TangentAt(s); var left = new Vector2(-tg.y, tg.x);
+                LineModel.Extents(e, s, out float eM, out float eP);
+                bool twinLeft = Vector2.Dot(twin.p - p, left) >= 0f;
+                var edge = p + left * (twinLeft ? eP : -eM);
+                float g = Vector2.Dot(edge - twin.p, w);
+                if (g >= 0f)
+                {
+                    float sx = float.IsNaN(prevG) || g - prevG < 1e-4f ? s : Mathf.Lerp(prevS, s, Mathf.Clamp01(-prevG / (g - prevG)));
+                    return Vector2.Dot(e.PointAt(sx), axis);
+                }
+                prevG = g; prevS = s;
+            }
+            return fallback;
+        }
         /// <summary>(SF2) The stretch a carry would put on structure (the deck end and up to TwinAlignMaxM on past it)
         /// overlaps the class ribbon of another non-bridge one-way road sharing a node with this edge, running within
         /// 12 degrees of it: the two are a shallow fork's one pavement there.</summary>
