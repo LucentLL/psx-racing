@@ -1333,7 +1333,7 @@ namespace PSXRacing
             {
                 float side = c.lat >= 0f ? 1f : -1f;
                 float edge = leaderRacerLat + side * (RacerHalfM + c.halfW + EdgeAirM);
-                float outer = path.roadWidth * 0.5f + VergeUseM - c.halfW;
+                float outer = SideEdge(c, side) - c.halfW;
                 float across = (edge - c.latNow) * side;
                 // Only outward, only as far as the verge, and only with the
                 // road to make the move in before the racer is reached.
@@ -1617,7 +1617,7 @@ namespace PSXRacing
         float PullOverLat(Car c, float racerLat)
         {
             float side = c.lat >= 0f ? 1f : -1f;
-            float outer = path.roadWidth * 0.5f + VergeUseM - c.halfW;
+            float outer = SideEdge(c, side) - c.halfW;
             if (!float.IsNaN(racerLat) && (racerLat - c.latNow) * side > 0.6f)
             {
                 float inner = c.halfW + 0.25f;
@@ -1647,9 +1647,26 @@ namespace PSXRacing
         /// </summary>
         bool PullOverMakesRoom(Car c)
         {
-            float outer = Mathf.Min(path.roadWidth * 0.5f + VergeUseM - c.halfW, Mathf.Abs(c.lat) + PullOverMaxM);
+            float outer = Mathf.Min(SideEdge(c, c.lat >= 0f ? 1f : -1f) - c.halfW, Mathf.Abs(c.lat) + PullOverMaxM);
             return outer - c.halfW >= RoomToPassM;
         }
+
+        /// <summary>(traffic faults 11-30) TRAFFIC KEEPS OFF THE KERB (PSX_TRAFFIC_KERB_CLAMP, LAB row TRAFFIC OFF THE KERB).
+        /// How far out (m from the strip's line, on <paramref name="side"/>) a car's outer side may go when it pulls over or
+        /// edges round a stopped car: the strip's half width plus the paved verge, as before - and, with the pavement
+        /// mapped, no further than the drawn pavement edge less <see cref="KerbAirM"/> over the next metres. On South Tryon's
+        /// two-lane block (way 1183425775, s 1147-1464: 7.9 m, the pavement 3.96 m either side) the strip's 7.75 m half
+        /// width let cars rest 4.3-4.6 m off the line, half on the kerb.</summary>
+        float SideEdge(Car c, float side)
+        {
+            float e = path.roadWidth * 0.5f + VergeUseM;
+            if (!KerbClampOn || paveR == null) return e;
+            for (float d = -KerbBackM; d <= KerbAheadM; d += path.spacing)
+                e = Mathf.Min(e, PaveAt(c.s + d * c.dir, side > 0f) - KerbAirM);
+            return e;
+        }
+        public static bool KerbClampOn = System.Environment.GetEnvironmentVariable("PSX_TRAFFIC_KERB_CLAMP") != "0";
+        const float KerbAirM = 0.15f, KerbBackM = 3f, KerbAheadM = 12f;
 
         bool LateralNear(Vector3 pos, float s, float lat)
         {
