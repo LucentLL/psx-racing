@@ -574,7 +574,8 @@ namespace PSXRacing
             var resp = car.GetComponent<CollisionResponder>();
             // (traffic faults 11-30) and on what: the hardest hit (speed, into what) and the damage total, at race time
             Debug.Log("[Race] " + car.name + " retired after a serious crash at wp " + wpAt + (ai != null && ai.MistakeRecent ? " (its planned mistake)" : " (not planned)") +
-                      (resp != null ? $" | worst hit {resp.WorstHit:0.0} m/s into {resp.WorstHitWhat ?? "-"}, damage {resp.DamageScore:0.0}, race time {p.raceTime:0.0} s" : ""));
+                      (resp != null ? $" | worst hit {resp.WorstHit:0.0} m/s into {resp.WorstHitWhat ?? "-"}, damage {resp.DamageScore:0.0}, race time {p.raceTime:0.0} s" +
+                                        (CollisionResponder.TraceStayOn ? " | scrape damage from " + resp.StayDamageTop() : "") : ""));
         }
 
         /// <summary>R1a part 2 (DamageRules): the player's car cannot go on. A

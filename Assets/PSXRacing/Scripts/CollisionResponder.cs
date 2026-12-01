@@ -58,6 +58,23 @@ namespace PSXRacing
         public static bool UnderRoadOn = System.Environment.GetEnvironmentVariable("PSX_RESP_UNDER_ROAD") != "0";
         /// <summary>Contacts skipped by it this session (the harness).</summary>
         public static int UnderRoadSkipped;
+        /// <summary>(traffic faults 11-30) dev, editor only: each car keeps what its scrape damage came from.</summary>
+#if UNITY_EDITOR
+        public static bool TraceStayOn = true;
+#else
+        public static bool TraceStayOn = false;
+#endif
+        [System.NonSerialized] public System.Collections.Generic.Dictionary<string, float> StayDamageBy;
+        /// <summary>The three largest shares of the scrape damage (dev).</summary>
+        public string StayDamageTop()
+        {
+            if (StayDamageBy == null || StayDamageBy.Count == 0) return "none";
+            var l = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<string, float>>(StayDamageBy);
+            l.Sort((a, b) => b.Value.CompareTo(a.Value));
+            var sb = new System.Text.StringBuilder();
+            for (int i = 0; i < l.Count && i < 3; i++) sb.Append(i > 0 ? "; " : "").Append(l[i].Key).Append(' ').Append(l[i].Value.ToString("0.0"));
+            return sb.ToString();
+        }
         const int RoadLayerMask = 1 << 8;
         /// <summary>Every contact point of a static that is not the road lies more than 3 cm under the road surface
         /// straight above it (and there is road above at least one).</summary>
@@ -395,12 +412,25 @@ namespace PSXRacing
         {
             Damage?.OnContact(c, false, Time.time);
             if (!Classify(c, out float normalSpeed, out float incidence, out Vector3 n)) return;
+            // (traffic faults 11-30) the same rule for a contact that lasts: ground under the road is no scrape (a rival
+            // takes no part of it; the player keeps its drag and only the damage total skips it)
+            bool underRoad = UnderRoadOn && c.rigidbody == null && UnderTheRoad(c);
+            if (underRoad && GetComponent<AIDriver>() != null) return;
             StampContact(c);
 
             Vector3 v = rb.linearVelocity;
             Vector3 tangential = v - Vector3.Project(v, n);
             float tanSpeed = tangential.magnitude;
             if (tanSpeed < 1.5f) return;
+            // (traffic faults 11-30) dev: what a car's damage total came from (a rival retired on 'worst hit 0.0')
+            if (TraceStayOn)
+            {
+                if (StayDamageBy == null) StayDamageBy = new System.Collections.Generic.Dictionary<string, float>();
+                string key = (c.rigidbody != null && c.rigidbody.GetComponent<CarController>() != null ? "car " : c.rigidbody != null ? "body " : "static ") +
+                             (c.collider != null ? c.collider.name : "?") + (underRoad ? " (under the road)" : "");
+                StayDamageBy.TryGetValue(key, out float was);
+                StayDamageBy[key] = was + 0.06f * tanSpeed * Time.fixedDeltaTime;
+            }
 
             // The solver reports the impulse it needed this tick; dividing by the
             // step gives the force pressing the car into the surface, which is
@@ -417,7 +447,7 @@ namespace PSXRacing
             float decel = Mathf.Min(scrapeFriction * normalForce / rb.mass, maxScrapeDecel) * bite;
             rb.AddForce(-tangential.normalized * (decel * rb.mass), ForceMode.Force);
 
-            DamageScore += 0.06f * tanSpeed * Time.fixedDeltaTime;
+            if (!underRoad) DamageScore += 0.06f * tanSpeed * Time.fixedDeltaTime;   // the player: no damage for it (the drag is unchanged)
 
             scrapeIntensity = Mathf.Max(scrapeIntensity, Mathf.Clamp01(tanSpeed / 28f));
             scrapeLoad = Mathf.Max(scrapeLoad, Mathf.Clamp01(normalForce / (rb.mass * 9.81f * 1.5f)));
