@@ -454,6 +454,7 @@ namespace PSXRacing
             // lane discipline hangs off TwoWay) - NONE means no cars, not a
             // closed circuit.
             BuildLanes(path.roadWidth, oneWay);
+            MapJogs();
             if (!oneWay) MapOneWay(def);
             MapPavement(def);
 
@@ -819,8 +820,8 @@ namespace PSXRacing
             float f = s / path.spacing;
             int i = Mathf.FloorToInt(f);
             float t = f - i;
-            pos = Vector3.Lerp(path.GetPoint(i), path.GetPoint(i + 1), t);
-            tan = Vector3.Slerp(path.GetTangent(i), path.GetTangent(i + 1), t).normalized;
+            pos = Vector3.Lerp(LineP(i), LineP(i + 1), t);
+            tan = Vector3.Slerp(LineT(i), LineT(i + 1), t).normalized;
         }
 
         /// <summary>
@@ -878,7 +879,7 @@ namespace PSXRacing
                 {
                     int w = i + j * dir;
                     if (path.HasEnds && (w - h < 0 || w + h >= path.Count)) break;
-                    Vector3 a = path.GetTangent(path.Wrap(w - h)), b = path.GetTangent(path.Wrap(w + h));
+                    Vector3 a = LineT(w - h), b = LineT(w + h);
                     a.y = 0f; b.y = 0f;
                     k = Mathf.Max(k, Vector3.Angle(a, b) * Mathf.Deg2Rad / (2f * h * path.spacing));
                 }
@@ -1435,7 +1436,7 @@ namespace PSXRacing
         /// the widest lane turns on a radius larger than its offset (no lane sweeps back across another at a corner).</summary>
         Vector3 LaneTangent(float s, Vector3 tan)
         {
-            Vector3 ta = path.GetTangent(Mathf.FloorToInt((s - 12f) / path.spacing)), tb = path.GetTangent(Mathf.FloorToInt((s + 12f) / path.spacing));
+            Vector3 ta = LineT(Mathf.FloorToInt((s - 12f) / path.spacing)), tb = LineT(Mathf.FloorToInt((s + 12f) / path.spacing));
             ta.y = 0f; tb.y = 0f;
             float th = Vector3.Angle(ta, tb) * Mathf.Deg2Rad;
             if (th < 0.25f) return tan;
@@ -1689,6 +1690,55 @@ namespace PSXRacing
             for (float d = -KerbBackM; d <= KerbAheadM; d += path.spacing)
                 e = Mathf.Min(e, PaveAt(c.s + d * c.dir, side > 0f) - KerbAirM);
             return e;
+        }
+        /// <summary>(traffic faults 11-30, with <see cref="SmoothBendOn"/>) THE LINE'S JOGS EVENED OUT FOR THE TRAFFIC. Where the
+        /// race line steps sideways and back (a waypoint turning 12 degrees or more while the line over 24 m turns under
+        /// half of that: the North Tryon one-way split at s 3737-3749 jogs 6 m left and back in 12 m), the lanes are laid
+        /// on the line's points averaged over 24 m within 24 m of the jog, and face along that evened line; everywhere
+        /// else they are the line's own. A real corner (the line turning as much over 24 m as at its sharpest step) is
+        /// left as it is. Null: no jog on the path.</summary>
+        Vector3[] jogP, jogT;
+        public int JogWaypoints { get; private set; }
+        Vector3 LineP(int i) { i = path.Wrap(i); return SmoothBendOn && jogP != null ? jogP[i] : path.GetPoint(i); }
+        Vector3 LineT(int i) { i = path.Wrap(i); return SmoothBendOn && jogT != null ? jogT[i] : path.GetTangent(i); }
+        void MapJogs()
+        {
+            jogP = jogT = null; JogWaypoints = 0;
+            int n = path.Count; if (n < 16) return;
+            const int h = 3, zone = 6;
+            var centre = new bool[n];
+            for (int i = 0; i < n; i++)
+            {
+                if (path.HasEnds && (i - h < 0 || i + h >= n)) continue;
+                float most = 0f;
+                for (int j = -h; j < h; j++)
+                {
+                    Vector3 a = path.GetTangent(path.Wrap(i + j)), b = path.GetTangent(path.Wrap(i + j + 1)); a.y = 0f; b.y = 0f;
+                    most = Mathf.Max(most, Vector3.Angle(a, b));
+                }
+                Vector3 a0 = path.GetTangent(path.Wrap(i - h)), b0 = path.GetTangent(path.Wrap(i + h)); a0.y = 0f; b0.y = 0f;
+                if (most >= 12f && Vector3.Angle(a0, b0) < most * 0.5f) centre[i] = true;
+            }
+            var zoneOn = new bool[n]; bool any = false;
+            for (int i = 0; i < n; i++) if (centre[i]) for (int j = -zone; j <= zone; j++) { int k = path.Wrap(i + j); if (k >= 0 && k < n) { zoneOn[k] = true; any = true; } }
+            if (!any) return;
+            var P = new Vector3[n]; var T = new Vector3[n];
+            for (int i = 0; i < n; i++)
+            {
+                if (!zoneOn[i]) { P[i] = path.GetPoint(i); continue; }
+                Vector3 sum = Vector3.zero; int m = 0;
+                for (int j = -h; j <= h; j++) { int k = i + j; if (path.HasEnds && (k < 0 || k >= n)) continue; sum += path.GetPoint(path.Wrap(k)); m++; }
+                P[i] = sum / m; JogWaypoints++;
+            }
+            for (int i = 0; i < n; i++)
+            {
+                if (!zoneOn[i]) { T[i] = path.GetTangent(i); continue; }
+                int a = path.HasEnds ? Mathf.Max(0, i - 1) : path.Wrap(i - 1), b = path.HasEnds ? Mathf.Min(n - 1, i + 1) : path.Wrap(i + 1);
+                Vector3 d = P[b] - P[a];
+                T[i] = d.sqrMagnitude > 1e-6f ? d.normalized : path.GetTangent(i);
+            }
+            jogP = P; jogT = T;
+            Debug.Log("[Traffic] the race line jogs at " + JogWaypoints + " waypoints: lanes laid on the evened line there");
         }
         public static bool SmoothBendOn = System.Environment.GetEnvironmentVariable("PSX_TRAFFIC_SMOOTH_BEND") != "0";
         const float BendWindowM = 24f;
