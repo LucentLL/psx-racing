@@ -225,11 +225,130 @@ namespace PSXRacing.City
                 if (!osByBucket.TryGetValue(r.bk, out var l)) osByBucket[r.bk] = l = new List<OsRange>(32);
                 l.Add(r);
             }
+            osAdded.Clear();
             foreach (var kv in osByBucket) OsClipBucket(map, kv.Key, kv.Value, tm);
+            OsChevrons(map, tm);
             OneSheetMs += clock.Elapsed.TotalMilliseconds;
         }
 
         static int[] osOwner = new int[4096];
+        /// <summary>Ribbon pieces ONE SHEET laid anew this tile (bucket, first vertex, count, the ribbon's edge).</summary>
+        static readonly List<(Bucket bk, int v0, int n, int owner)> osAdded = new List<(Bucket, int, int, int)>(64);
+        static readonly List<(Vector2[] q, float x0, float z0, float x1, float z1, HashSet<int> on)> osChev = new List<(Vector2[], float, float, float, float, HashSet<int>)>(32);
+        static readonly List<List<Vector3>> osWhite = new List<List<Vector3>>(8);
+        public static int OsChevronCuts;
+
+        /// <summary>
+        /// (roads 12-01) THE CHEVRONS, ONE FRAME FOR A BAR. Every bar of a judged zone's gore is one world polygon
+        /// (ForkChevrons); the fill is cut by it as it is laid (ForkFill), and here the host's and the branch's ribbon
+        /// triangles are cut by the same polygon in plan: the part inside takes the white texels of its own ribbon.
+        /// </summary>
+        static void OsChevrons(CityMap map, TileMeshes tm)
+        {
+            osChev.Clear();
+            var o = new Vector2(tm.origin.x, tm.origin.z);
+            foreach (var z in Zones)
+            {
+                if (z.chevrons == null || z.chevOn == null) continue;
+                foreach (var wq in z.chevrons)
+                {
+                    float x0 = float.MaxValue, x1 = float.MinValue, z0 = float.MaxValue, z1 = float.MinValue;
+                    foreach (var p in wq) { x0 = Mathf.Min(x0, p.x - o.x); x1 = Mathf.Max(x1, p.x - o.x); z0 = Mathf.Min(z0, p.y - o.y); z1 = Mathf.Max(z1, p.y - o.y); }
+                    if (x1 < -2f || z1 < -2f || x0 > TileSize + 2f || z0 > TileSize + 2f) continue;
+                    var q = new Vector2[wq.Length];
+                    for (int i = 0; i < wq.Length; i++) q[i] = wq[i] - o;
+                    float area = 0f;
+                    for (int i = 0; i < q.Length; i++) { var u = q[i]; var v = q[(i + 1) % q.Length]; area += u.x * v.y - v.x * u.y; }
+                    if (area < 0f) System.Array.Reverse(q);   // anticlockwise: HalfPlane's inside is the left
+                    osChev.Add((q, x0, z0, x1, z1, z.chevOn));
+                }
+            }
+            if (osChev.Count == 0) return;
+            foreach (var kv in osByBucket)
+            {
+                var bk = kv.Key; var ranges = kv.Value;
+                int nV = bk.v.Count;
+                if (osOwner.Length < nV) osOwner = new int[Mathf.NextPowerOfTwo(nV)];
+                for (int i = 0; i < nV; i++) osOwner[i] = -1;
+                int bkSlot = -1;
+                foreach (var r in ranges) { if (r.slot >= 0 && bkSlot < 0) bkSlot = r.slot; if (r.owner >= 0 && r.owner < OsGoreBase) for (int i = r.v0; i < r.v1 && i < nV; i++) osOwner[i] = r.owner; }
+                foreach (var ad in osAdded) if (ad.bk == bk) for (int i = ad.v0; i < ad.v0 + ad.n && i < nV; i++) osOwner[i] = ad.owner;
+                var tl = bk.t;
+                osNewT.Clear();
+                bool changed = false;
+                int nT = tl.Count;
+                int wOwner = -1; float wU = 0f;
+                for (int k = 0; k + 2 < nT; k += 3)
+                {
+                    int i0 = tl[k], i1 = tl[k + 1], i2 = tl[k + 2];
+                    int own = i0 < nV ? osOwner[i0] : -1;
+                    if (own < 0) { osNewT.Add(i0); osNewT.Add(i1); osNewT.Add(i2); continue; }
+                    Vector3 a = bk.v[i0], b = bk.v[i1], c = bk.v[i2];
+                    float x0 = Mathf.Min(a.x, Mathf.Min(b.x, c.x)), x1 = Mathf.Max(a.x, Mathf.Max(b.x, c.x));
+                    float z0 = Mathf.Min(a.z, Mathf.Min(b.z, c.z)), z1 = Mathf.Max(a.z, Mathf.Max(b.z, c.z));
+                    float den = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+                    osPieces.Clear(); osWhite.Clear();
+                    if (Mathf.Abs(den) > 1e-7f)
+                        foreach (var ch in osChev)
+                        {
+                            if (ch.x1 < x0 || ch.x0 > x1 || ch.z1 < z0 || ch.z0 > z1 || !ch.on.Contains(own)) continue;
+                            if (osPieces.Count == 0 && osWhite.Count == 0) osPieces.Add(new List<Vector3>(3) { a, b, c });
+                            osNext.Clear();
+                            foreach (var pc in osPieces)
+                            {
+                                var inside = pc;
+                                for (int j = 0; j < ch.q.Length && inside.Count >= 3; j++) inside = HalfPlane(inside, ch.q[j], ch.q[(j + 1) % ch.q.Length], true);
+                                if (inside.Count < 3 || LcArea(inside) < 1e-4f) { osNext.Add(pc); continue; }
+                                osWhite.Add(inside);
+                                var rest = pc;
+                                for (int j = 0; j < ch.q.Length && rest.Count >= 3; j++)
+                                {
+                                    var outPart = HalfPlane(rest, ch.q[j], ch.q[(j + 1) % ch.q.Length], false);
+                                    if (outPart.Count >= 3 && LcArea(outPart) > 1e-4f) osNext.Add(outPart);
+                                    rest = HalfPlane(rest, ch.q[j], ch.q[(j + 1) % ch.q.Length], true);
+                                }
+                            }
+                            osPieces.Clear(); osPieces.AddRange(osNext);
+                        }
+                    if (osWhite.Count == 0) { osNewT.Add(i0); osNewT.Add(i1); osNewT.Add(i2); continue; }
+                    changed = true; OsChevronCuts++;
+                    if (own != wOwner)
+                    {
+                        var lay = LineModel.LayoutOf(map.edges[own]); var tex = lay.tex ?? lay;
+                        int jw = LineOfKind(tex, LineModel.KEdgeM); if (jw < 0) jw = 0;
+                        wU = (tex.x0[jw] + tex.x1[jw] + 1f) * 0.5f / tex.texW; wOwner = own;
+                    }
+                    Vector2 ua = bk.uv[i0], ub = bk.uv[i1], uc = bk.uv[i2];
+                    float area0 = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z);
+                    for (int pass = 0; pass < 2; pass++)
+                        foreach (var pc in pass == 0 ? osPieces : osWhite)
+                        {
+                            int baseV = bk.v.Count;
+                            foreach (var v in pc)
+                            {
+                                float w0 = ((b.z - c.z) * (v.x - c.x) + (c.x - b.x) * (v.z - c.z)) / den;
+                                float w1 = ((c.z - a.z) * (v.x - c.x) + (a.x - c.x) * (v.z - c.z)) / den;
+                                var uvp = ua * w0 + ub * w1 + uc * (1f - w0 - w1);
+                                if (pass == 1) uvp.x = wU;
+                                bk.v.Add(v); bk.uv.Add(uvp);
+                                if (bk.col != null) bk.col.Add(bk.col[i0]);
+                                if (bk.fac != null) bk.fac.Add(bk.fac[i0]);
+                            }
+                            float areaP = 0f;
+                            for (int m2 = 0; m2 < pc.Count; m2++) { var u = pc[m2]; var w = pc[(m2 + 1) % pc.Count]; areaP += u.x * w.z - w.x * u.z; }
+                            bool flip = (areaP > 0f) != (area0 > 0f);
+                            for (int m2 = 1; m2 + 1 < pc.Count; m2++)
+                            {
+                                osNewT.Add(baseV);
+                                if (flip) { osNewT.Add(baseV + m2 + 1); osNewT.Add(baseV + m2); }
+                                else { osNewT.Add(baseV + m2); osNewT.Add(baseV + m2 + 1); }
+                            }
+                            if (tm.tap != null && bkSlot >= 0) tm.tap.pieces.Add((bkSlot, baseV, pc.Count, own));
+                        }
+                }
+                if (changed) { tl.Clear(); tl.AddRange(osNewT); }
+            }
+        }
 
         /// <summary>Two ribbons that share a node and are no branch and host (two arms of a junction fan leaving it side
         /// by side: n470's two ramps, 15 m trims and then 30 m of one over the other, only squeezed at a section or two):
@@ -392,6 +511,7 @@ namespace PSXRacing.City
                         else { osNewT.Add(baseV + m2); osNewT.Add(baseV + m2 + 1); }
                     }
                     if (tm.tap != null && !land && !side && bkSlot >= 0) tm.tap.pieces.Add((bkSlot, baseV, pc.Count, guest));
+                    if (!land && !side && !gore) osAdded.Add((bk, baseV, pc.Count, guest));
                 }
             }
             if (changed) { tl.Clear(); tl.AddRange(osNewT); }

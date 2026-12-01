@@ -5647,6 +5647,7 @@ namespace PSXRacing.City
             R10AbutReset();
             if (!TwinHoldsOn || map.deckPairs == null) return;
             CityMeshes.SfEnsure(map);   // (roads 12-01) the deck carry asks the judged nodes too
+            CityMeshes.sfDeckEdges.Clear();
             for (int pass = 0; pass < 2; pass++)
                 foreach (var pr in map.deckPairs)
                 {
@@ -5684,6 +5685,7 @@ namespace PSXRacing.City
                         int r = CarryDeckTo(map, shortEnd, u * end, target, ta < tb ? eb.p : ea.p, fork ? SfDeckCarryMaxM : TwinAlignMaxM);
                         if (fork)
                         {
+                            CityMeshes.sfDeckEdges.Add(ea.edge); CityMeshes.sfDeckEdges.Add(eb.edge);   // (roads 12-01) their deck ends are drawn at their stations
                             AbutmentForkSkips++;
                             if (AbutmentForkLog.Length < 4000) AbutmentForkLog.Append($" e{shortEnd.edge}@{shortEnd.s:0.0} to its twin's line {Mathf.Abs(ta - tb):0.0} m on: {(r > 0 ? "carried" : r < 0 ? "refused" : "none needed")};");
                         }

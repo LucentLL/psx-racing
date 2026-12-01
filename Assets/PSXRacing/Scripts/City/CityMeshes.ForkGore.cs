@@ -78,12 +78,6 @@ namespace PSXRacing.City
             float dirX = z.merge ? -1f : 1f;                    // the bars trail away from the traffic coming
             float wx = SfChevronBarM * 1.41421356f;             // a bar at 45 degrees, measured along x
             var world = new List<Vector2[]>(16);
-            var perEdge = new Dictionary<int, (List<Vector2[]> pcs, List<float> bps)>();
-            void Piece(int edge, Vector2[] pc)
-            {
-                if (!perEdge.TryGetValue(edge, out var e)) perEdge[edge] = e = (new List<Vector2[]>(8), new List<float>(32));
-                e.pcs.Add(pc); foreach (var v in pc) e.bps.Add(v.y);
-            }
             int bars = 0;
             for (float x0 = z.merge ? xTo - 0.5f : xFrom; z.merge ? x0 > xFrom : x0 < xTo - 0.5f; x0 += dirX * SfChevronStepM)
             {
@@ -105,43 +99,19 @@ namespace PSXRacing.City
                     for (int i = 0; i < 4 && ok; i++) ok = World(q[i].y, q[i].x, out w[i]);
                     if (!ok) continue;
                     world.Add(w);
-                    // on the host piece under the apex: (lat, s) of that piece
-                    if (z.HostAt(map, x0, out var H, out float sH, out int sideH))
-                    {
-                        float xh = x0; bool fromA = true; float c0 = 0f;
-                        for (int j = 0; j < host.seg.Count; j++)
-                            if (host.seg[j] == H) { fromA = host.sB[j] > host.sA[j]; c0 = host.cum[j] - (fromA ? host.sA[j] : H.length - host.sA[j]); break; }
-                        var pc = new Vector2[4];
-                        for (int i = 0; i < 4; i++) pc[i] = new Vector2(sideH * q[i].x, fromA ? q[i].y - c0 : H.length - (q[i].y - c0));
-                        Piece(H.index, pc);
-                    }
-                    // on the branch piece beside it: project the bar's world corners on that piece
-                    br.Project(0.5f * (w[2] + w[3]), out var E, out _, out _, out _);
-                    if (E != null)
-                    {
-                        var pc = new Vector2[4]; bool okE = true;
-                        for (int i = 0; i < 4 && okE; i++)
-                        {
-                            float sE = ArcOnEdge(E, w[i]);
-                            var tE = E.TangentAt(sE);
-                            pc[i] = new Vector2(Vector2.Dot(w[i] - E.PointAt(sE), new Vector2(-tE.y, tE.x)), sE);
-                            okE = sE > 0.01f && sE < E.length - 0.01f;
-                        }
-                        if (okE) Piece(E.index, pc);
-                    }
                 }
                 bars++;
             }
             if (bars == 0) return;
             z.chevrons = world;
             SfChevronZones++; SfChevronBars += bars;
-            foreach (var kv in perEdge)
-            {
-                var bps = kv.Value.bps; bps.Sort();
-                var uq = new List<float>(bps.Count);
-                foreach (float v in bps) if (uq.Count == 0 || v - uq[uq.Count - 1] > 1e-3f) uq.Add(v);
-                AddMark(new PaintMark { style = MkGlyph, edge = kv.Key, s0 = uq[0], s1 = uq[uq.Count - 1], pieces = kv.Value.pcs, bps = uq.ToArray(), side = 0, zone = z.id, what = "gore chevrons" });
-            }
+            // (roads 12-01) ONE FRAME FOR A BAR: the bars are cut into the host's and the branch's ribbons in plan, by the
+            // same world polygons as into the fill, at the end of the tile's build (CityMeshes.OneSheet.cs, OsChevrons). They
+            // were laid as marks in each edge's own (lat, s), and where the three surfaces met a bar's ends stood 0.2 to
+            // 0.3 m out of line.
+            z.chevOn = new HashSet<int>();
+            foreach (var h in host.edges) z.chevOn.Add(h.index);
+            foreach (var b2 in br.edges) z.chevOn.Add(b2.index);
         }
 
         /// <summary>The arc of an edge nearest a plan point.</summary>

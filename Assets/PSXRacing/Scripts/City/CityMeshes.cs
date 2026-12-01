@@ -3300,7 +3300,7 @@ namespace PSXRacing.City
             var zoneHere = ZoneAt(L.index, node);
             bool open = false, prevCollapsed = true;
             float openFrom = 0f, openTo = 0f, prevTravelled = 0f;
-            bool sfPastNose = false; float prevGap = 0f;   // (roads 11-30) the paved gore's rounded nose (CityMeshes.ForkGore.cs)
+            bool sfPastNose = false; float prevGap = 0f; CityMap.Edge prevH = null; float prevSM = 0f;   // (roads 11-30) the paved gore's rounded nose (CityMeshes.ForkGore.cs)
             // ...not a turn bay's: a bay is its host's lane to a stop line by its own nose (ROAD_RULES section 3; spots 79, 80)
             // ...nor two (or three) branches that leave (or meet) one host on one side at one node: each one's gap to the
             // host holds the other's pavement, so neither is a gore of its own (ground was laid over the inner ramp and as
@@ -3403,7 +3403,17 @@ namespace PSXRacing.City
                         {
                             var ga = new GoreX { vOut = prevOut, vIn = pIn, gap = prevOk ? prevGap : 0f, arc = prevArc };
                             var gb = new GoreX { vOut = vOut, vIn = vIn, gap = smp.gap, arc = smp.hostArc };
-                            if (elevG) ForkFill(tm, H, true, ga, gb, zoneHere);
+                            // (roads 12-01) the fill changes from asphalt to deck ON the host's joint, not at a station
+                            bool elevP = prevH == H ? H.ElevatedAt(prevSM) : elevG;
+                            if (elevP != elevG && Mathf.Abs(smp.sM - prevSM) > 0.05f)
+                            {
+                                float ja = prevSM, jb = smp.sM;
+                                for (int it = 0; it < 14; it++) { float jm = 0.5f * (ja + jb); if (H.ElevatedAt(jm) == elevP) ja = jm; else jb = jm; }
+                                var gj = GoreLerp(ga, gb, Mathf.Clamp01((jb - prevSM) / (smp.sM - prevSM)));
+                                if (elevP) ForkFill(tm, H, true, ga, gj, zoneHere); else ForkGoreSpan(map, tm, H, false, ga, gj, zoneHere, ref sfPastNose);
+                                if (elevG) ForkFill(tm, H, true, gj, gb, zoneHere); else ForkGoreSpan(map, tm, H, false, gj, gb, zoneHere, ref sfPastNose);
+                            }
+                            else if (elevG) ForkFill(tm, H, true, ga, gb, zoneHere);
                             else ForkGoreSpan(map, tm, H, false, ga, gb, zoneHere, ref sfPastNose);
                             quads++;
                         }
@@ -3423,7 +3433,7 @@ namespace PSXRacing.City
                         quads++;
                     }
                 }
-                prevOk = ok; prevIn = vIn; prevOut = vOut; prevArc = smp.hostArc; havePrev = !inCut; prevGap = smp.gap;
+                prevOk = ok; prevIn = vIn; prevOut = vOut; prevArc = smp.hostArc; havePrev = !inCut; prevGap = smp.gap; prevH = H; prevSM = smp.sM;
                 if (inCut && cutBy == zoneHere)
                 {
                     // the gore opens AT the nose: its first quad starts from the
@@ -3431,7 +3441,7 @@ namespace PSXRacing.City
                     var zi = zoneHere.endInner;
                     float zy = map.edges[zoneHere.endHost].YAt(zoneHere.endHostS) - RoadsideRules.EdgeDropM;
                     prevIn = prevOut = new Vector3(zi.x - tm.origin.x, zy, zi.y - tm.origin.z);
-                    prevArc = zoneHere.D; prevOk = false; havePrev = true; prevGap = 0f;
+                    prevArc = zoneHere.D; prevOk = false; havePrev = true; prevGap = 0f; prevH = map.edges[zoneHere.endHost]; prevSM = zoneHere.endHostS;
                 }
                 last = smp; lastOk = ok;
             }
@@ -4144,9 +4154,19 @@ namespace PSXRacing.City
             // falling away under the lattice. A run's exact end is not traded
             // for a vertex, though (IsRunEndArc).
             int w = 1;
+            bool sfExact = ShallowForkOn && sfDeckEdges.Contains(e.index);
             for (int i = 1; i < sampleS.Count; i++)
             {
                 if (sampleS[i] - sampleS[w - 1] > 0.5f || i == sampleS.Count - 1) { sampleS[w++] = sampleS[i]; continue; }
+                // (roads 12-01) A FORK PARTNER'S DECK END IS DRAWN AT ITS STATION. The dedupe kept whatever sample came
+                // first within half a metre - at Wendover a polyline vertex 0.17 m before the 4-lane road's deck start, so
+                // its joint was drawn there and the 2-lane road's (carried to the STATION's cross-line) 0.17 m on: a jog
+                // in the one joint across the gore. The station stays (beside a vertex: both).
+                if (sfExact && SfDeckEndArc(e, sampleS[i]) && sampleS[i] - sampleS[w - 1] > 0.02f)
+                {
+                    if (w == 1 || IsVertexArc(e, sampleS[w - 1]) || IsRunEndArc(e, sampleS[w - 1])) sampleS[w++] = sampleS[i]; else sampleS[w - 1] = sampleS[i];
+                    continue;
+                }
                 if (w > 1 && IsVertexArc(e, sampleS[i]) && !IsVertexArc(e, sampleS[w - 1]) && !IsRunEndArc(e, sampleS[w - 1]))
                     sampleS[w - 1] = sampleS[i];
             }

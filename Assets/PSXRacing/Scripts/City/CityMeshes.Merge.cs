@@ -89,6 +89,8 @@ namespace PSXRacing.City
             public int id; public long gTag;
             /// <summary>(roads 11-30) The gore's chevron bars, world plan (CityMeshes.ForkGore.cs); null: none.</summary>
             public List<Vector2[]> chevrons;
+            /// <summary>(roads 12-01) The edges whose ribbons the chevrons are cut into (the host's and the branch's pieces).</summary>
+            public HashSet<int> chevOn;
             /// <summary>The ramp's lanes' width at N (its own lane widths).</summary>
             public float brLaneW;
         }
@@ -748,6 +750,15 @@ namespace PSXRacing.City
         {
             z.ls = Mathf.Clamp(20f * Mathf.Abs(z.wN - z.target), 0f, Mathf.Max(0f, z.D - Mathf.Max(z.xf, 0f)));
             z.proto = new LineModel.Ease { aux = true, auxD = z.D, auxWN = z.wN, auxW = z.target, auxLs = z.ls, auxXF = z.xf, auxLt = z.lt };
+            // (roads 12-01) THE EDGE RUNS ON INTO THE BRANCH. A taper that ends AT the nose ended parallel to its host (a
+            // smoothstep) while the branch's own outer edge leaves N at the fork's angle: a corner in the pavement edge and
+            // its line at N (Wendover: 66 m past the node). At a judged node the taper ends with the branch's slope there.
+            if (SfAt(z.node) && z.xf >= z.D - 1e-3f && z.lt > 1f && z.wN > 0.5f)
+            {
+                var tE = map.edges[z.cutEdge].TangentAt(z.sCut); var tH = map.edges[z.endHost].TangentAt(z.endHostS);
+                float cs = Mathf.Abs(Vector2.Dot(tE, tH)), sn = Mathf.Abs(tE.x * tH.y - tE.y * tH.x);
+                if (cs > 0.5f) z.proto.auxEnd = Mathf.Clamp(sn / cs * z.lt / z.wN, 0f, 3f);
+            }
             float xLo = z.xf - z.lt;   // where the aux lane is gone (x)
             // the zone arm
             var near = new List<int>(8);

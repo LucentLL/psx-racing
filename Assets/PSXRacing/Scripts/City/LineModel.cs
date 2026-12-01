@@ -80,6 +80,11 @@ namespace PSXRacing.City
             /// from auxWN, the ramp's own outer edge there), a smoothstep taper
             /// to 0 over the auxLt before auxXF, nothing past N.</summary>
             public bool aux; public sbyte auxArm; public float auxD, auxWN, auxW, auxLs, auxXF, auxLt; public int auxZone;
+            /// <summary>(roads 12-01) A taper that ends AT the nose (auxXF = auxD) ends with this slope instead of a
+            /// smoothstep's zero: d(width)/dx at N times auxLt / auxWN (0: the smoothstep, as before). The branch's own
+            /// outer edge leaves N at the fork's angle; a taper that ended parallel to its host left a corner in the
+            /// pavement edge and its line there (CityMeshes.Merge.cs, Apply: judged nodes only).</summary>
+            public float auxEnd;
             /// <summary>The medians pass round 2 (2026-11-02), A REFUGE
             /// ISLAND'S PROFILE: the value is sampled, not eased - prof[k] at
             /// k * profDs from this edge's near end (chain distance profD0 =
@@ -150,7 +155,8 @@ namespace PSXRacing.City
                 // the taper starts from whatever the full width is where it
                 // starts (the ramp's own edge when it starts at N)
                 float w0 = z.auxXF >= z.auxD - 1e-3f ? z.auxWN : AuxFull(z, z.auxXF);
-                return w0 * Smooth((x - (z.auxXF - z.auxLt)) / z.auxLt);
+                float u = (x - (z.auxXF - z.auxLt)) / z.auxLt;
+                return w0 * (z.auxEnd > 1e-4f ? TaperEnd(u, z.auxEnd) : Smooth(u));
             }
             return 0f;
         }
@@ -165,6 +171,8 @@ namespace PSXRacing.City
         public struct Split { public int node, u, a, b; public float offA, offB, rate; }
 
         public static float Smooth(float t) => t <= 0f ? 0f : t >= 1f ? 1f : t * t * (3f - 2f * t);
+        /// <summary>(roads 12-01) 0 to 1 with no slope at 0 and slope m at 1 (m = 0: Smooth; m up to 3 stays monotone).</summary>
+        public static float TaperEnd(float t, float m) => t <= 0f ? 0f : t >= 1f ? 1f : t * t * ((3f - m) + (m - 2f) * t);
 
         static Dictionary<long, int> taprAt;
         static CityMap taprMap;
@@ -2513,8 +2521,10 @@ namespace PSXRacing.City
             At(z.auxXF);
             if (z.auxLt > 1e-3f)
             {
-                float k = 6f * Mathf.Abs(z.auxW) / (z.auxLt * z.auxLt);
-                float step = k > 1e-6f ? Mathf.Sqrt(8f * TaperSagM / k) : z.auxLt;
+                // (roads 12-01) a taper with an end slope: its own greatest curvature, and drawn within 4 mm of its curve
+                bool te = z.auxEnd > 1e-4f;
+                float k = (te ? Mathf.Max(2f * (3f - z.auxEnd), Mathf.Abs(4f * z.auxEnd - 6f)) * Mathf.Max(Mathf.Abs(z.auxW), Mathf.Abs(z.auxWN)) : 6f * Mathf.Abs(z.auxW)) / (z.auxLt * z.auxLt);
+                float step = k > 1e-6f ? Mathf.Sqrt(8f * (te ? Mathf.Min(TaperSagM, 0.004f) : TaperSagM) / k) : z.auxLt;
                 int n = Mathf.Max(1, Mathf.CeilToInt(z.auxLt / Mathf.Max(0.5f, step)));
                 for (int i = 1; i <= n; i++) At(z.auxXF - z.auxLt * i / n);
             }

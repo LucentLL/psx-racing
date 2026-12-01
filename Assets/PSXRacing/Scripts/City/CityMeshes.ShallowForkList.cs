@@ -31,6 +31,19 @@ namespace PSXRacing.City
         /// <summary>Edges of the merge zones at judged nodes (BuildMergeZones).</summary>
         static readonly HashSet<int> sfZoneEdges = new HashSet<int>();
 
+        /// <summary>The edges of fork partners whose deck ends the one-joint rule looked at (CityElevation.UnionAbutments):
+        /// their sections keep an exact sample at each deck end station (SamplePositions' dedupe).</summary>
+        internal static readonly HashSet<int> sfDeckEdges = new HashSet<int>();
+
+        /// <summary>Is an arc position one of the edge's interior stations where its structure begins or ends.</summary>
+        static bool SfDeckEndArc(CityMap.Edge e, float s)
+        {
+            if (e.stS == null) return false;
+            for (int i = 1; i + 1 < e.stS.Length; i++)
+                if (Mathf.Abs(e.stS[i] - s) < 1e-3f) return e.ElevatedAt(s - 0.05f) != e.ElevatedAt(s + 0.05f);
+            return false;
+        }
+
         /// <summary>Resolve the list on a map (once a map; the elevation solve and the trims both call it).</summary>
         public static void SfEnsure(CityMap map)
         {
