@@ -22,7 +22,8 @@ namespace PSXRacing.City
     //        chain x host chain) or under the arm its host carries on as through their node, within AttachDy (the
     //        clip's own "beside the host" test: a ramp that has climbed away is a ramp over a road);
     //        of two branches of one host on one side of it, leaving (or meeting) one node the same way, the outer
-    //        one under the inner one;
+    //        one under the inner one; of two ribbons that share a node and are no branch and host (two arms of a
+    //        junction fan side by side), the lesser under the greater;
     //        a gore quad under any ribbon, unless it lies OsGoreUnderM or more below it (the gore's seam floor under
     //        a pavement's edge stays: it closes the crack between a chord and a mitred edge).
     //  Nothing else is touched (fans, slabs, decks' boxes, a ribbon on itself). PSX_CITY_SHALLOWFORK=1 only.
@@ -169,13 +170,27 @@ namespace PSXRacing.City
                 if (!osByBucket.TryGetValue(r.bk, out var l)) osByBucket[r.bk] = l = new List<OsRange>(32);
                 l.Add(r);
             }
-            foreach (var kv in osByBucket) OsClipBucket(kv.Key, kv.Value, tm);
+            foreach (var kv in osByBucket) OsClipBucket(map, kv.Key, kv.Value, tm);
             OneSheetMs += clock.Elapsed.TotalMilliseconds;
         }
 
         static int[] osOwner = new int[4096];
 
-        static void OsClipBucket(Bucket bk, List<OsRange> ranges, TileMeshes tm)
+        /// <summary>Two ribbons that share a node and are no branch and host (two arms of a junction fan leaving it side
+        /// by side: n470's two ramps, 15 m trims and then 30 m of one over the other, only squeezed at a section or two):
+        /// the lesser is the greater's guest - a link under a road, then the lower class, the fewer lanes, the narrower.</summary>
+        static bool OsLesser(CityMap map, int g, int o)
+        {
+            var eg = map.edges[g]; var eo = map.edges[o];
+            if (eg.a != eo.a && eg.a != eo.b && eg.b != eo.a && eg.b != eo.b) return false;
+            if (eg.link != eo.link) return eg.link;
+            if (eg.cls != eo.cls) return eg.cls < eo.cls;
+            if (eg.lanes != eo.lanes) return eg.lanes < eo.lanes;
+            if (Mathf.Abs(eg.width - eo.width) > 0.05f) return eg.width < eo.width;
+            return g > o;
+        }
+
+        static void OsClipBucket(CityMap map, Bucket bk, List<OsRange> ranges, TileMeshes tm)
         {
             int nV = bk.v.Count;
             if (osOwner.Length < nV) osOwner = new int[Mathf.NextPowerOfTwo(nV)];
@@ -205,8 +220,14 @@ namespace PSXRacing.City
                             osStamp[bi] = osStampN;
                             var q = osBands[bi];
                             if (q.x1 < x0 || q.x0 > x1 || q.z1 < z0 || q.z0 > z1) continue;
-                            if (!gore && !osGuestOf.Contains(OsPair(guest, q.edge))) continue;
-                            if (!gore && osGuestOf.Contains(OsPair(q.edge, guest))) continue;   // each the other's guest: neither
+                            if (!gore)
+                            {
+                                if (q.edge == guest) continue;
+                                bool rel = osGuestOf.Contains(OsPair(guest, q.edge)), rev = osGuestOf.Contains(OsPair(q.edge, guest));
+                                if (rel && rev) continue;                                   // each the other's guest: neither
+                                if (rev) continue;                                          // the band is this one's guest
+                                if (!rel && !OsLesser(map, guest, q.edge)) continue;        // no branch between them: arms of one node
+                            }
                             osCand.Add(bi);
                         }
                     }

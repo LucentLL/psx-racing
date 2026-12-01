@@ -29,8 +29,8 @@ namespace PSXRacing.EditorTools
     ///         ACROSS    (new) a SOLID line (an edge line, a solid yellow, a channelizing or solid lane line) of
     ///                   another road inside the nominal lane of a branch on its CLIPPED stretch (the branch's lane runs
     ///                   on there, into its host): a solid line across a mouth or along a cut lane. The Wendover
-    ///                   fault as the owner saw it. Reported beside the five counts. A place needs 2.5 m of line in
-    ///                   its 4 m, so a dotted extension (MUTCD 3B.09) across a mouth is not counted.
+    ///                   fault as the owner saw it. Reported beside the five counts. A place needs 6 painted cells
+    ///                   in its 4 m, so a dotted extension (MUTCD 3B.09) across a mouth is not counted.
     ///   (b) TWO SURFACES: a 0.25 m cell of a road's own pavement covered by two driving-surface sheets (every road
     ///       slot, decks included): COPLANAR (under 1 cm apart: they fight), LAYERED (6 cm - 2.5 m: one stands on the
     ///       other), MATERIAL (a concrete deck sheet and an asphalt sheet within 0.5 m). HIDDEN, not a fault: a sheet
@@ -47,8 +47,9 @@ namespace PSXRacing.EditorTools
     public static class CityForkCheck
     {
         const float Cell = 0.25f, PlaceM = 4f, LevelM = 1.5f;
-        /// <summary>ACROSS: a place needs 2.5 m of line in its 4 m (a dotted extension, 0.9 m of paint in 3.66 m, is no solid line).</summary>
-        const int AcrossCells = 10;
+        /// <summary>ACROSS: a place needs 6 painted cells in its 4 m. A 0.15 m line shows in about 0.6 of the 0.25 m cells it
+        /// runs through: a solid line gives 8 to 10 a place, a dotted extension (0.9 m of paint in 3.66 m) 2 to 4.</summary>
+        const int AcrossCells = 6;
         const int CFor = 0, CCop = 1, CLay = 2, CMat = 3, CHid = 4, COwn = 5, CCut = 6, COver = 7, CAcross = 8, CUnder = 9, NC = 10;
         static readonly string[] ClassNames = { "FOREIGN", "COPLANAR", "LAYERED", "MATERIAL", "hidden", "ownpaint", "cutlane", "overpass", "ACROSS", "underlay" };
         sealed class Hits
