@@ -158,6 +158,7 @@ namespace PSXRacing.EditorTools
                     foreach (var sp in tm.tap.spans) { int b = BaseOf(sp.slot); if (b >= 0) Mark(b + sp.bucketV, 4 * Mathf.Max(1, sp.strips), sp.edge); }
                     foreach (var sp in tm.tap.gores) { int b = BaseOf(sp.slot); if (b >= 0) Mark(b + sp.bucketV, 4, GoreBase + sp.edge); }
                     foreach (var fa in tm.tap.fans) { int b = BaseOf(fa.slot); if (b >= 0) Mark(b + fa.bucketV, fa.count, FanBase + fa.node); }
+                    foreach (var pc in tm.tap.pieces) { int b = BaseOf(pc.slot); if (b >= 0) Mark(b + pc.bucketV, pc.count, pc.owner); }
                 }
                 for (int sm = 0; sm < tm.roads.subMeshCount && sm < tm.roadSlots.Length; sm++)
                 {

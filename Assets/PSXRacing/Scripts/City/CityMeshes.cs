@@ -1119,6 +1119,9 @@ namespace PSXRacing.City
             /// <summary>Gore quads (junction-slab slot, no paint): pavement for
             /// the gate's D1. sA/sB are arcs on the HOST edge.</summary>
             public readonly List<Span> gores = new List<Span>();
+            /// <summary>(roads 11-30) What ONE SHEET left of a triangle it cut (CityMeshes.OneSheet.cs): the slot, the
+            /// first vertex in its bucket, the count, and the owner (a ribbon's edge, or OsGoreBase + a gore's host).</summary>
+            public readonly List<(int slot, int bucketV, int count, int owner)> pieces = new List<(int, int, int, int)>();
             /// <summary>tm.roads' vertex index of each used slot's first vertex,
             /// in tm.roadSlots order (MeshFrom concatenates the buckets).</summary>
             public int[] slotBase;
@@ -2382,6 +2385,7 @@ namespace PSXRacing.City
             goreGaps.Clear();
             goreQuads.Clear(); goreGroups.Clear();
             clips.Clear();
+            OsBegin();   // (roads 11-30) one sheet per place (CityMeshes.OneSheet.cs)
             latticeCache.Clear();
             LatticeWindow(min);
             CityHouses.Bind(map, trims, buildings);   // leftover item 6: the houses' lots and driveways
@@ -2450,6 +2454,7 @@ namespace PSXRacing.City
             RsMaskOn = false; RsPaintMaskOn = false;
             FlushLotIslands(map, tm, min);   // leftover item 4: the lots' islands, tops and curbs
             EmitLotCurbs(map, tm, min);      // streets pass 4: the lots' own curbs
+            OneSheet(map, trims, tm);         // (roads 11-30) a branch under its host, a gore under a ribbon: one sheet (CityMeshes.OneSheet.cs)
             LaneClip(map, trims, min, max);   // (c7roads r3, R2) nothing raised or laid inside a lane (CityMeshes.LaneClip.cs)
             stepItem = 6;
             yield return 0;
@@ -3378,8 +3383,10 @@ namespace PSXRacing.City
                         float v0 = prevArc / 12f, v1 = smp.hostArc / 12f;
                         if (tm.tap != null)
                             tm.tap.gores.Add(new RoadTap.Span { slot = (int)SlotOf(JunctionProfile, SurfaceOf(H, elev)), bucketV = bk.Count, edge = H.index, sA = prevArc, sB = smp.hostArc });
+                        int osV0 = bk.Count;
                         bk.Up(prevOut, vOut, vIn, pIn,
                               new Vector2(0f, v0), new Vector2(0f, v1), new Vector2(1f, v1), new Vector2(1f, v0));
+                        OsGore(bk, (int)SlotOf(JunctionProfile, SurfaceOf(H, elev)), osV0, bk.Count, H.index);
                         quads++;
                     }
                 }
@@ -3410,6 +3417,7 @@ namespace PSXRacing.City
             // AuditView's record of this gore's P and N (audits only)
             if (goreLog != null) RecordGore(map, trims, node, L, M, host, side, attachedTo, lastOk, detached, last, open, openFrom);
             if (attachedTo < 0f || side == 0) yield break;
+            OsBranch(map, host, br, L, M, node, side);   // (roads 11-30) guests and owners for ONE SHEET
             yield return 0;   // WP-09: the stations, then the clips
             stepPart = 22;
             if (open) hostOpen.Add((openFrom, openTo, false));
@@ -4646,7 +4654,7 @@ namespace PSXRacing.City
                     if (f.skip) continue;
                     var mid = e.PointAt((A.s + B.s) * 0.5f);
                     bool mine = mid.x >= min.x && mid.x < max.x && mid.y >= min.y && mid.y < max.y;
-                    if (!mine) { sincePier += B.s - A.s; continue; }
+                    if (!mine) { sincePier += B.s - A.s; if (ShallowForkOn) OsRibbon(null, 0, 0, 0, e, A, B, false); continue; }
 
                     // Per SPAN, not per edge: a road that climbs onto a
                     // viaduct halfway along is asphalt up to the abutment and
@@ -4656,6 +4664,7 @@ namespace PSXRacing.City
                     float v0 = (e.vOff + e.vDir * A.s) / RoadVTile, v1 = (e.vOff + e.vDir * B.s) / RoadVTile;
                     int firstV = bk.Count;
                     int strips = EmitRibbon(bk, tm, e, A, B, v0, v1);
+                    if (ShallowForkOn) OsRibbon(bk, (int)RoadSlot(e, f.elev), firstV, bk.Count, e, A, B, true);
                     if (tm.tap != null)
                         tm.tap.spans.Add(new RoadTap.Span { slot = (int)RoadSlot(e, f.elev), bucketV = firstV, edge = e.index, sA = A.s, sB = B.s,
                                                              flagsA = TapFlags(A), flagsB = TapFlags(B), strips = strips });

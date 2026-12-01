@@ -1,0 +1,260 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace PSXRacing.City
+{
+    // ======================================================================
+    //  ROADS 11-30: ONE SHEET (the shallow forks, owner 11-27: "overlapping and conflicting road lines"; ROAD_RULES
+    //  section 2, "one owner per surface").
+    //
+    //  The branch clip (EmitBranch / CutAgainstHost) cuts a branch at its host's edge as the tables place that edge.
+    //  Where the tables and the drawn ribbons disagree - the host's chain ran out, the branch stopped counting as
+    //  attached, the host is wider there than its lane extents say, two branches of one host lie over each other, a
+    //  gore quad's chord runs over a ribbon's bend - two driving sheets stayed on one place (the fork check's
+    //  COPLANAR and LAYERED: 464 ribbon-on-ribbon and 104 gore-on-ribbon places at the 649 shallow pairs).
+    //
+    //  This pass runs once at the end of a tile's build, over the driving-surface buckets, beside LaneClip and by its
+    //  method (polygon subtraction in plan, the UVs carried by the triangle's own barycentrics: no texel stretches):
+    //    - every ribbon span drawn on or near the tile is a BAND (its own section quad, so the cut runs on the
+    //      ribbon's drawn edge exactly),
+    //    - a GUEST triangle is cut away where an OWNER's band covers it and the two are one level:
+    //        a branch piece under its host piece (the pairs EmitBranch walks: branch chain x host chain), within
+    //        AttachDy (the clip's own "beside the host" test: a ramp that has climbed away is a ramp over a road);
+    //        of two branches of one host on one side of it, leaving (or meeting) one node the same way, the outer
+    //        one under the inner one;
+    //        a gore quad under any ribbon, unless it lies OsGoreUnderM or more below it (the gore's seam floor under
+    //        a pavement's edge stays: it closes the crack between a chord and a mitred edge).
+    //  Nothing else is touched (fans, slabs, decks' boxes, a ribbon on itself). PSX_CITY_SHALLOWFORK=1 only.
+    // ======================================================================
+    public static partial class CityMeshes
+    {
+        public const int OsGoreBase = 1000000;
+        public const float OsGoreUnderM = 0.01f;
+        /// <summary>Totals since load: guest triangles tested, dropped whole, cut; the time.</summary>
+        public static long OneSheetTested, OneSheetDropped, OneSheetCut; public static double OneSheetMs;
+
+        struct OsRange { public Bucket bk; public int v0, v1, owner, slot; }
+        struct OsBand { public Vector2 p0, p1, p2, p3; public float y0, y1, y2, y3, x0, z0, x1, z1; public int edge; }
+        static readonly List<OsRange> osRanges = new List<OsRange>(256);
+        static readonly List<OsBand> osBands = new List<OsBand>(512);
+        static readonly Dictionary<long, List<int>> osGrid = new Dictionary<long, List<int>>();
+        /// <summary>(guest edge &lt;&lt; 32 | owner edge): a branch chain's piece and its host chain's piece (this tile's EmitBranch walks).</summary>
+        static readonly HashSet<long> osGuestOf = new HashSet<long>();
+        /// <summary>Every branch end EmitBranch walked on this tile: its node, host, side of the host and chain pieces.</summary>
+        static readonly List<(int node, int host, int side, bool leaves, float dot, int[] pieces)> osBranches = new List<(int, int, int, bool, float, int[])>(16);
+        static int[] osStamp = new int[512]; static int osStampN;
+        static readonly List<int> osCand = new List<int>(16);
+        static readonly List<List<Vector3>> osPieces = new List<List<Vector3>>(8), osNext = new List<List<Vector3>>(8);
+        static readonly List<int> osNewT = new List<int>(2048);
+        static readonly Dictionary<Bucket, List<OsRange>> osByBucket = new Dictionary<Bucket, List<OsRange>>();
+        const float OsCell = 8f;
+        static long OsKey(int cx, int cz) => ((long)cx << 32) ^ (uint)cz;
+        static long OsPair(int guest, int owner) => ((long)guest << 32) | (uint)owner;
+
+        static void OsBegin()
+        {
+            osRanges.Clear(); osBands.Clear(); osGuestOf.Clear(); osBranches.Clear();
+            foreach (var l in osGrid.Values) l.Clear();
+        }
+
+        /// <summary>EmitBranch: this branch chain's pieces are guests of the host chain's pieces.</summary>
+        static void OsBranch(CityMap map, Chain host, Chain br, CityMap.Edge L, CityMap.Edge M, int node, int side)
+        {
+            if (!ShallowForkOn || side == 0) return;
+            foreach (var h in host.edges) foreach (var b in br.edges) if (b != h) osGuestOf.Add(OsPair(b.index, h.index));
+            var pcs = new int[br.edges.Count];
+            for (int i = 0; i < pcs.Length; i++) pcs[i] = br.edges[i].index;
+            osBranches.Add((node, M.index, side, L.a == node, Vector2.Dot(OutDir(L, node), OutDir(M, node)), pcs));
+        }
+
+        /// <summary>A drawn ribbon span: its band (every span of an edge near the tile) and, where this tile drew
+        /// it, its vertices in its bucket.</summary>
+        static void OsRibbon(Bucket bk, int slot, int v0, int v1, CityMap.Edge e, in Section A, in Section B, bool mine)
+        {
+            if (!ShallowForkOn) return;
+            if (mine && v1 > v0) osRanges.Add(new OsRange { bk = bk, v0 = v0, v1 = v1, owner = e.index, slot = slot });
+            Vector2 a = new Vector2(A.L.x, A.L.z), b = new Vector2(B.L.x, B.L.z), c = new Vector2(B.R.x, B.R.z), d = new Vector2(A.R.x, A.R.z);
+            float area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y) + (c.x - a.x) * (d.y - a.y) - (d.x - a.x) * (c.y - a.y);
+            if (Mathf.Abs(area) < 0.02f) return;   // collapsed: no surface of its own
+            var q = new OsBand { p0 = a, p1 = b, p2 = c, p3 = d, y0 = A.L.y, y1 = B.L.y, y2 = B.R.y, y3 = A.R.y, edge = e.index };
+            if (area < 0f) { q.p1 = d; q.p3 = b; q.y1 = A.R.y; q.y3 = B.L.y; }   // anticlockwise in plan
+            q.x0 = Mathf.Min(Mathf.Min(a.x, b.x), Mathf.Min(c.x, d.x)); q.x1 = Mathf.Max(Mathf.Max(a.x, b.x), Mathf.Max(c.x, d.x));
+            q.z0 = Mathf.Min(Mathf.Min(a.y, b.y), Mathf.Min(c.y, d.y)); q.z1 = Mathf.Max(Mathf.Max(a.y, b.y), Mathf.Max(c.y, d.y));
+            int idx = osBands.Count; osBands.Add(q);
+            for (int cx = Mathf.FloorToInt(q.x0 / OsCell); cx <= Mathf.FloorToInt(q.x1 / OsCell); cx++)
+                for (int cz = Mathf.FloorToInt(q.z0 / OsCell); cz <= Mathf.FloorToInt(q.z1 / OsCell); cz++)
+                {
+                    long k = OsKey(cx, cz);
+                    if (!osGrid.TryGetValue(k, out var l)) osGrid[k] = l = new List<int>(8);
+                    l.Add(idx);
+                }
+            if (osStamp.Length < osBands.Count) System.Array.Resize(ref osStamp, osBands.Count * 2);
+        }
+
+        /// <summary>A gore quad (or any piece of a gore) this tile drew: vertices v0..v1 of its bucket.</summary>
+        static void OsGore(Bucket bk, int slot, int v0, int v1, int hostEdge)
+        {
+            if (!ShallowForkOn || v1 <= v0) return;
+            osRanges.Add(new OsRange { bk = bk, v0 = v0, v1 = v1, owner = OsGoreBase + hostEdge, slot = slot });
+        }
+
+        static Vector2 OsCorner(in OsBand q, int i) => i == 0 ? q.p0 : i == 1 ? q.p1 : i == 2 ? q.p2 : q.p3;
+
+        /// <summary>The band's height over a plan point inside it (its two triangles' planes).</summary>
+        static float OsBandY(in OsBand q, Vector2 p)
+        {
+            float Bary(Vector2 a, Vector2 b, Vector2 c, float ya, float yb, float yc, out bool inside)
+            {
+                float den = (b.y - c.y) * (a.x - c.x) + (c.x - b.x) * (a.y - c.y);
+                if (Mathf.Abs(den) < 1e-9f) { inside = false; return ya; }
+                float w0 = ((b.y - c.y) * (p.x - c.x) + (c.x - b.x) * (p.y - c.y)) / den;
+                float w1 = ((c.y - a.y) * (p.x - c.x) + (a.x - c.x) * (p.y - c.y)) / den;
+                float w2 = 1f - w0 - w1;
+                inside = w0 >= -0.02f && w1 >= -0.02f && w2 >= -0.02f;
+                return w0 * ya + w1 * yb + w2 * yc;
+            }
+            float y = Bary(q.p0, q.p1, q.p2, q.y0, q.y1, q.y2, out bool in0);
+            if (in0) return y;
+            float y2 = Bary(q.p0, q.p2, q.p3, q.y0, q.y2, q.y3, out bool in1);
+            return in1 ? y2 : 0.5f * (y + y2);
+        }
+
+        static bool OsInBand(in OsBand q, Vector2 p)
+        {
+            for (int j = 0; j < 4; j++)
+            {
+                var u = OsCorner(q, j); var w = OsCorner(q, (j + 1) & 3);
+                if ((w.x - u.x) * (p.y - u.y) - (w.y - u.y) * (p.x - u.x) < 0f) return false;
+            }
+            return true;
+        }
+
+        static void OneSheet(CityMap map, Trims trims, TileMeshes tm)
+        {
+            if (!ShallowForkOn || osRanges.Count == 0 || osBands.Count == 0) return;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            // two branches of one host, on one side of it, at one node, the same way: the outer one is the inner one's guest
+            for (int i = 0; i < osBranches.Count; i++)
+                for (int j = 0; j < osBranches.Count; j++)
+                {
+                    if (i == j) continue;
+                    var bi = osBranches[i]; var bj = osBranches[j];
+                    if (bi.node != bj.node || bi.host != bj.host || bi.side != bj.side || bi.leaves != bj.leaves) continue;
+                    if (!(bi.dot > bj.dot || (bi.dot == bj.dot && i < j))) continue;   // i is the inner one (nearer the host's line)
+                    foreach (int g in bj.pieces) foreach (int o in bi.pieces) if (g != o && !osGuestOf.Contains(OsPair(o, g))) osGuestOf.Add(OsPair(g, o));
+                }
+            osByBucket.Clear();
+            foreach (var r in osRanges)
+            {
+                if (!osByBucket.TryGetValue(r.bk, out var l)) osByBucket[r.bk] = l = new List<OsRange>(32);
+                l.Add(r);
+            }
+            foreach (var kv in osByBucket) OsClipBucket(kv.Key, kv.Value, tm);
+            OneSheetMs += clock.Elapsed.TotalMilliseconds;
+        }
+
+        static int[] osOwner = new int[4096];
+
+        static void OsClipBucket(Bucket bk, List<OsRange> ranges, TileMeshes tm)
+        {
+            int nV = bk.v.Count;
+            if (osOwner.Length < nV) osOwner = new int[Mathf.NextPowerOfTwo(nV)];
+            for (int i = 0; i < nV; i++) osOwner[i] = -1;
+            foreach (var r in ranges) for (int i = r.v0; i < r.v1 && i < nV; i++) osOwner[i] = r.owner;
+            var tl = bk.t;
+            osNewT.Clear();
+            bool changed = false;
+            int nT = tl.Count;
+            for (int k = 0; k + 2 < nT; k += 3)
+            {
+                int i0 = tl[k], i1 = tl[k + 1], i2 = tl[k + 2];
+                int guest = i0 < nV ? osOwner[i0] : -1;
+                if (guest < 0) { osNewT.Add(i0); osNewT.Add(i1); osNewT.Add(i2); continue; }
+                Vector3 a = bk.v[i0], b = bk.v[i1], c = bk.v[i2];
+                float x0 = Mathf.Min(a.x, Mathf.Min(b.x, c.x)), x1 = Mathf.Max(a.x, Mathf.Max(b.x, c.x));
+                float z0 = Mathf.Min(a.z, Mathf.Min(b.z, c.z)), z1 = Mathf.Max(a.z, Mathf.Max(b.z, c.z));
+                bool gore = guest >= OsGoreBase;
+                osCand.Clear(); osStampN++;
+                for (int cx = Mathf.FloorToInt(x0 / OsCell); cx <= Mathf.FloorToInt(x1 / OsCell); cx++)
+                    for (int cz = Mathf.FloorToInt(z0 / OsCell); cz <= Mathf.FloorToInt(z1 / OsCell); cz++)
+                    {
+                        if (!osGrid.TryGetValue(OsKey(cx, cz), out var l)) continue;
+                        foreach (int bi in l)
+                        {
+                            if (osStamp[bi] == osStampN) continue;
+                            osStamp[bi] = osStampN;
+                            var q = osBands[bi];
+                            if (q.x1 < x0 || q.x0 > x1 || q.z1 < z0 || q.z0 > z1) continue;
+                            if (!gore && !osGuestOf.Contains(OsPair(guest, q.edge))) continue;
+                            if (!gore && osGuestOf.Contains(OsPair(q.edge, guest))) continue;   // each the other's guest: neither
+                            osCand.Add(bi);
+                        }
+                    }
+                if (osCand.Count == 0) { osNewT.Add(i0); osNewT.Add(i1); osNewT.Add(i2); continue; }
+                float den = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+                if (Mathf.Abs(den) < 1e-7f) { osNewT.Add(i0); osNewT.Add(i1); osNewT.Add(i2); continue; }   // a sliver or a wall
+                OneSheetTested++;
+                osPieces.Clear(); osPieces.Add(new List<Vector3>(3) { a, b, c });
+                bool cut = false;
+                foreach (int bi in osCand)
+                {
+                    var q = osBands[bi];
+                    osNext.Clear();
+                    foreach (var pc in osPieces)
+                    {
+                        var inside = pc;
+                        for (int j = 0; j < 4 && inside.Count >= 3; j++) inside = HalfPlane(inside, OsCorner(q, j), OsCorner(q, (j + 1) & 3), true);
+                        if (inside.Count < 3 || LcArea(inside) < 1e-4f) { osNext.Add(pc); continue; }
+                        // one level? at the covered part's middle
+                        Vector3 m = Vector3.zero; foreach (var v in inside) m += v; m /= inside.Count;
+                        float yb = OsBandY(q, new Vector2(m.x, m.z));
+                        bool one = gore ? m.y > yb - OsGoreUnderM && m.y < yb + AttachDy : Mathf.Abs(m.y - yb) <= AttachDy;
+                        if (!one) { osNext.Add(pc); continue; }
+                        cut = true;
+                        var rest = pc;
+                        for (int j = 0; j < 4 && rest.Count >= 3; j++)
+                        {
+                            var outPart = HalfPlane(rest, OsCorner(q, j), OsCorner(q, (j + 1) & 3), false);
+                            if (outPart.Count >= 3 && LcArea(outPart) > 1e-4f) osNext.Add(outPart);
+                            rest = HalfPlane(rest, OsCorner(q, j), OsCorner(q, (j + 1) & 3), true);
+                        }
+                    }
+                    osPieces.Clear(); osPieces.AddRange(osNext);
+                    if (osPieces.Count == 0) break;
+                }
+                if (!cut) { osNewT.Add(i0); osNewT.Add(i1); osNewT.Add(i2); continue; }
+                changed = true;
+                if (osPieces.Count == 0) { OneSheetDropped++; continue; }
+                OneSheetCut++;
+                Vector2 ua = bk.uv[i0], ub = bk.uv[i1], uc = bk.uv[i2];
+                float area0 = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z);
+                foreach (var pc in osPieces)
+                {
+                    int baseV = bk.v.Count;
+                    foreach (var v in pc)
+                    {
+                        float w0 = ((b.z - c.z) * (v.x - c.x) + (c.x - b.x) * (v.z - c.z)) / den;
+                        float w1 = ((c.z - a.z) * (v.x - c.x) + (a.x - c.x) * (v.z - c.z)) / den;
+                        float w2 = 1f - w0 - w1;
+                        bk.v.Add(v);
+                        bk.uv.Add(ua * w0 + ub * w1 + uc * w2);
+                        if (bk.col != null) bk.col.Add(bk.col[i0]);
+                        if (bk.fac != null) bk.fac.Add(bk.fac[i0]);
+                    }
+                    // the pieces keep the triangle's own winding (HalfPlane keeps the polygon's order)
+                    float areaP = 0f;
+                    for (int m2 = 0; m2 < pc.Count; m2++) { var u = pc[m2]; var w = pc[(m2 + 1) % pc.Count]; areaP += u.x * w.z - w.x * u.z; }
+                    bool flip = (areaP > 0f) != (area0 > 0f);
+                    for (int m2 = 1; m2 + 1 < pc.Count; m2++)
+                    {
+                        osNewT.Add(baseV);
+                        if (flip) { osNewT.Add(baseV + m2 + 1); osNewT.Add(baseV + m2); }
+                        else { osNewT.Add(baseV + m2); osNewT.Add(baseV + m2 + 1); }
+                    }
+                    if (tm.tap != null) tm.tap.pieces.Add((ranges[0].slot, baseV, pc.Count, guest));
+                }
+            }
+            if (changed) { tl.Clear(); tl.AddRange(osNewT); }
+        }
+    }
+}
