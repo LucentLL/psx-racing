@@ -24,10 +24,14 @@ namespace PSXRacing.City
     // ======================================================================
     public static partial class CityMeshes
     {
-        /// <summary>(roads 12-01) PSX_CITY_SHALLOWFORK: "1" = every node (the test arm), "0" = nowhere, unset = the judged
-        /// nodes (CityMeshes.ShallowForkList.cs). Everything the rule does asks <see cref="SfAt"/> for its node.</summary>
+        /// <summary>(roads 12-01) PSX_CITY_SHALLOWFORK: "1" = every node (the test arm), "list" = the judged nodes
+        /// (CityMeshes.ShallowForkList.cs), "0" = nowhere. Unset = the list once <see cref="SfListIsDefault"/> is true;
+        /// until then OLD. Everything the rule does asks <see cref="SfAt"/> for its node.</summary>
         static readonly string sfEnv = System.Environment.GetEnvironmentVariable("PSX_CITY_SHALLOWFORK");
-        public static bool ShallowForkOn = sfEnv != "0";
+        /// <summary>The judged list is what an unset switch builds. FALSE (12-01): at Wendover two small things are still
+        /// circled at close range (HANDOFF.md, ROADS 12-01), so the default stays OLD until the list is released.</summary>
+        public const bool SfListIsDefault = false;
+        public static bool ShallowForkOn = sfEnv == "1" || sfEnv == "list" || (string.IsNullOrEmpty(sfEnv) && SfListIsDefault);
         public static bool SfAll = sfEnv == "1";
         public const float SfMaxDeg = 12f;
         /// <summary>Since the last trims: nodes whose through partner SF1 changed (and the first 40 of them).</summary>

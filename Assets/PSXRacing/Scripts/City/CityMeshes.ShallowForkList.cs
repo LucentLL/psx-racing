@@ -12,9 +12,10 @@ namespace PSXRacing.City
     //  at the node, a plan and a low chase frame, nothing circled). Everything the rule does - the through road, the
     //  branch's host chain, ONE SHEET's cuts, the deck carry, the tone, the gore, the nose, the dotted mouth, the
     //  marked spans' column clamp - asks SfAt(node), so a node off the list builds exactly as OLD.
-    //    PSX_CITY_SHALLOWFORK unset  the list (the default)
+    //    PSX_CITY_SHALLOWFORK=list   the list
     //    PSX_CITY_SHALLOWFORK=1      every node (the test arm: the fork check, the gates)
     //    PSX_CITY_SHALLOWFORK=0      nowhere (OLD)
+    //    unset                       the list once CityMeshes.SfListIsDefault is true; until then OLD
     //  A node is named by its position (the graph's index is kept as a hint: a re-export may renumber).
     // ======================================================================
     public static partial class CityMeshes
@@ -24,7 +25,6 @@ namespace PSXRacing.City
         {
             (3583, 3970.70f, 1762.95f, "Wendover: East Independence Blvd / Albemarle Rd (owner 11-27, race h6 before checkpoint 7)"),
             (700, 10151.11f, -6719.39f, "a 1-lane trunk link forks into two (fork with chevrons)"),
-            (1407, 7259.05f, 6055.58f, "North Sharon Amity Road / East W T Harris Boulevard fork (2 + 3 lanes)"),
             (1926, -14246.56f, 7517.14f, "a 2-lane and a 1-lane motorway link merge"),
             (2309, -2103.69f, 3354.99f, "a 2-lane motorway link forks into 1 + 2 lanes"),
             (3924, -8293.74f, -5238.31f, "a 1-lane and a 2-lane motorway link merge"),
