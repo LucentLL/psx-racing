@@ -131,7 +131,7 @@ namespace PSXRacing.EditorTools
                 return v;
             }
         }
-        internal static readonly Vector4 LeafSnowDefault = new Vector4(1f, 0.15f, 0.60f, 0.62f);
+        internal static readonly Vector4 LeafSnowDefault = new Vector4(1f, 0.25f, 0.60f, 0.62f);
 
         /// <summary>The snow dress's needles of one species: the snow on what faces up (or the old frost when off).</summary>
         static Material SnowNeedles(string name, string dir, string bc, string n, Color tint)

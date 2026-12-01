@@ -544,7 +544,7 @@ Shader "PSX/Lit"
             // much a needle texel's own brightness moves it along the facing band (bright tips catch snow first)
             #define LEAF_SNOW_TINT   float3(0.93, 0.96, 1.0)
             #define LEAF_SNOW_TEXEL  3.0
-            #define LEAF_SNOW_FLOOR  0.22
+            #define LEAF_SNOW_FLOOR  0.08
             #define LEAF_SNOW_CAP    0.90
             // a far card's snow by the eye's elevation over it (sine): none level with it, LEAF_CARD_SNOW from 17 degrees down
             #define LEAF_CARD_SNOW_LO 0.03
