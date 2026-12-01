@@ -44,11 +44,14 @@ namespace PSXRacing.City
     /// Each tile draws the panels whose first post stands in it, on the shared
     /// ground (CityMeshes.SharedGroundAt: the same number whichever tile asks),
     /// so neighbouring tiles meet post to post.
-    /// PSX_CITY_NOISEWALLS=0: none (the OLD city). A city bake.
+    /// PSX_CITY_NOISEWALLS=1 draws them (default OLD: none). A city bake.
     /// </summary>
     public static class CityNoiseWalls
     {
-        public static bool On = System.Environment.GetEnvironmentVariable("PSX_CITY_NOISEWALLS") != "0";
+        /// <summary>OFF by default (12-01): at dusk and at night the walls read 1.1-2.8x the
+        /// barrier beside them (the lamps' and headlamps' light on a tall face; nw_probe.txt).
+        /// PSX_CITY_NOISEWALLS=1 draws them.</summary>
+        public static bool On = System.Environment.GetEnvironmentVariable("PSX_CITY_NOISEWALLS") == "1";
 
         /// <summary>The submeshes' slots, in order (CityWorld.Attach).</summary>
         public static readonly CityMeshes.Slot[] Slots = { CityMeshes.Slot.Concrete, CityMeshes.Slot.FacadeBrick };
@@ -77,13 +80,16 @@ namespace PSXRacing.City
         /// barrier height), its foot and top widths out from the panel's face.</summary>
         public const float BarH = CityMeshes.BarrierH, BarFootW = 0.55f, BarTopW = 0.2f, BarBuryM = 0.3f;
         /// <summary>Texture repeats in metres (along, up): the barriers' concrete
-        /// (CityMeshes.EmitBarrier: 12.19 m along, ~6 m up), the house brick at a
-        /// real brick's size (CityMeshes.HmRep).</summary>
-        static readonly Vector2 ConcreteRep = new Vector2(CityMeshes.RoadVTile, 6f), BrickRep = new Vector2(0.70f, 0.68f);
-        /// <summary>Vertex colours (x2 in PSX/Lit's _HouseTint): neutral on the
-        /// concrete; the house brick muted to the photo's brick red, the cap
+        /// (CityMeshes.EmitBarrier: 12.19 m along, ~6 m up); the house brick drawn as
+        /// the big form-lined blocks of a sound wall (1.4 x 0.5 m): at a real brick's
+        /// size (CityMeshes.HmRep, 0.70 m a repeat) the city's unmipped textures
+        /// shimmered into arcs at 20 m (frame w837691825, 12-01).</summary>
+        static readonly Vector2 ConcreteRep = new Vector2(CityMeshes.RoadVTile, 6f), BrickRep = new Vector2(4.2f, 4.0f);
+        /// <summary>Vertex colours: white on the concrete (what the barriers' mesh,
+        /// which has none, reads: PSX/Lit takes the red channel as the sun's share);
+        /// x2 in PSX/Lit's _HouseTint on the brick: the house brick muted to the photo's brick red, the cap
         /// darker (photo 10).</summary>
-        static readonly Color32 TintNeutral = new Color32(128, 128, 128, 0), TintBrick = new Color32(112, 84, 80, 0), TintCap = new Color32(78, 60, 58, 0);
+        static readonly Color32 TintNeutral = new Color32(255, 255, 255, 255), TintBrick = new Color32(124, 92, 88, 0), TintCap = new Color32(84, 64, 62, 0);
 
         // ---- the data ----------------------------------------------------------------------------------
         public class Wall
