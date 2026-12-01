@@ -343,7 +343,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "shallowfork", group = LabGroup.World, name = "SHALLOW FORKS ONE ROAD", when = LabWhen.BuiltIn,
-                look = "Opt-in (PSX_CITY_SHALLOWFORK=1), built into the city tiles: where two one-way roads part at under 12 degrees the bigger one goes through and the smaller one is cut back against it (one owner of the shared pavement). A city bake.",
+                look = "Opt-in (PSX_CITY_SHALLOWFORK=1), built into the city tiles: where two one-way roads part or join at under 12 degrees the bigger one goes through and owns the shared pavement, the other is cut to one sheet against it; their decks start on one line; the gore is paved with chevrons to a rounded nose. A city bake.",
                 env = new[] { "PSX_CITY_SHALLOWFORK" }, requires = "CityMeshes.ShallowForkOn",
             });
             Register(new LabRow
