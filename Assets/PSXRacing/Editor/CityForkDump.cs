@@ -87,6 +87,25 @@ namespace PSXRacing.EditorTools
                     var p = new Vector2(float.Parse(c[0], inv), float.Parse(c[1], inv)); float r = float.Parse(c[2], inv);
                     var tm = CityMeshes.Build(map, trims, buildings, Mathf.FloorToInt(p.x / CityMeshes.TileSize), Mathf.FloorToInt(p.y / CityMeshes.TileSize));
                     sb.Append(string.Format(inv, "== triangles within {0:0.0} m of ({1:0.0}, {2:0.0})\n", r, p.x, p.y));
+                    // (roads 11-30) what stands on the ground there too (the island gate's non-road meshes)
+                    foreach (var (name, m) in new[] { ("ground", tm.ground), ("kerbs", tm.kerbs), ("barriers", tm.barriers), ("banks", tm.banks) })
+                    {
+                        if (m == null) continue;
+                        var mv = m.vertices; var mo = tm.origin;
+                        for (int sm = 0; sm < m.subMeshCount; sm++)
+                        {
+                            var t = m.GetTriangles(sm);
+                            for (int i = 0; i + 2 < t.Length; i += 3)
+                            {
+                                Vector3 a = mv[t[i]] + mo, b = mv[t[i + 1]] + mo, cc = mv[t[i + 2]] + mo;
+                                float x0 = Mathf.Min(a.x, Mathf.Min(b.x, cc.x)), x1 = Mathf.Max(a.x, Mathf.Max(b.x, cc.x)), z0 = Mathf.Min(a.z, Mathf.Min(b.z, cc.z)), z1 = Mathf.Max(a.z, Mathf.Max(b.z, cc.z));
+                                if (p.x < x0 - r || p.x > x1 + r || p.y < z0 - r || p.y > z1 + r) continue;
+                                if (x1 - x0 > 40f || z1 - z0 > 40f) continue;   // the lattice's big cells say nothing
+                                sb.Append(string.Format(inv, "  {0} sub {1}: ({2:0.00},{3:0.00},{4:0.000}) ({5:0.00},{6:0.00},{7:0.000}) ({8:0.00},{9:0.00},{10:0.000})\n",
+                                    name, sm, a.x, a.z, a.y, b.x, b.z, b.y, cc.x, cc.z, cc.y));
+                            }
+                        }
+                    }
                     if (tm.roads == null) continue;
                     var own = CityForkCheck.OwnersOf(tm); var v = tm.roads.vertices; var uv = tm.roads.uv; var o = tm.origin;
                     for (int sm = 0; sm < tm.roads.subMeshCount && sm < tm.roadSlots.Length; sm++)
