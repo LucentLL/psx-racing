@@ -271,10 +271,11 @@ namespace PSXRacing.EditorTools
             {
                 var e = map.edges[ei];
                 if (e.a == e.b || e.tunnel) continue;
-                // (roads 11-30) A BRIDGE WAY ON THE GROUND IS A ROAD. The check left out every bridge-tagged edge whole, so it
-                // was blind at Wendover itself: both of its roads are bridge ways and the 115 m they share lies on the ground
-                // before their decks (OLD read 0 on every class there). Such an edge is read on its ground stretches; on
-                // its structure it stays out (a twin deck's one slab carries both roads' paint).
+                // (roads 11-30) A BRIDGE WAY ON THE GROUND IS A ROAD. The check left out every bridge-tagged edge whole; such an
+                // edge is now read on its ground stretches (its approaches) and stays out on its structure (a twin deck's one
+                // slab carries both roads' paint). NOT the reason the check reads 0 at Wendover in OLD (its two roads are not
+                // bridge-tagged): there the owner's line is a SOLID EDGE LINE LYING ON THE BOUNDARY between the two roads' lanes
+                // (the wrong kind of line at a lane boundary), which no class here counts. See HANDOFF, ROADS 11-30.
                 bool bridgeWay = e.bridge;
                 if (bridgeWay && (e.stS == null || e.stS.Length < 2)) continue;
                 float s0 = trims.atA[ei], s1 = e.length - trims.atB[ei];
