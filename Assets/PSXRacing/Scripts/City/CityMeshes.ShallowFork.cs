@@ -79,6 +79,13 @@ namespace PSXRacing.City
                 }
         }
 
+        /// <summary>(roads 11-30) Two one-way arms in OPPOSITE senses at a node (one leaves it, one arrives): a divided
+        /// road's two carriageways where they part, never a fork or a merge. NOTHING of the shallow-fork rule touches such
+        /// a pair - no through choice, no ONE SHEET cut, no measured mouth, no new gore: the splits and medians rounds own
+        /// them (n4898, n8282: the cut bared a blunt strip of ground between the carriageways and the dotted mouth took the
+        /// yellow line from between opposing traffic).</summary>
+        static bool SfOpposed(CityMap.Edge L, CityMap.Edge M, int node) => L.oneway && M.oneway && (L.a == node) != (M.a == node);
+
         /// <summary>(roads 11-30) The through pair SF chose at a node (the two edge indices), for the chains that walk a
         /// host on through its nodes: BuildChain's own "straightest arm" would leave the host at the very node the rule
         /// changed.</summary>

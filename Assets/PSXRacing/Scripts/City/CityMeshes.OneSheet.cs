@@ -231,6 +231,8 @@ namespace PSXRacing.City
         {
             var eg = map.edges[g]; var eo = map.edges[o];
             if (eg.a != eo.a && eg.a != eo.b && eg.b != eo.a && eg.b != eo.b) return false;
+            int nShared = (eg.a == eo.a || eg.a == eo.b) ? eg.a : eg.b;
+            if (SfOpposed(eg, eo, nShared)) return false;   // a divided road's two carriageways (or one road's next piece): not this rule's
             if (eg.link != eo.link) return eg.link;
             if (eg.cls != eo.cls) return eg.cls < eo.cls;
             if (eg.lanes != eo.lanes) return eg.lanes < eo.lanes;

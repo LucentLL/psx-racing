@@ -5749,6 +5749,7 @@ namespace PSXRacing.City
                         if (oi == x.index) continue;
                         var o = map.edges[oi];
                         if (o.bridge || !o.oneway || o.a == o.b) continue;
+                        if ((o.a == n) != (x.a == n)) continue;   // opposite senses: a divided road's two carriageways, not a fork
                         // a fork partner: leaves (or meets) the node on the same side within 12 degrees
                         var dO = (o.a == n ? o.PointAt(Mathf.Min(10f, o.length)) : o.PointAt(Mathf.Max(0f, o.length - 10f))) - map.nodes[n];
                         if (dx.sqrMagnitude < 1e-4f || dO.sqrMagnitude < 1e-4f || Vector2.Angle(dx, dO) > 12f) continue;

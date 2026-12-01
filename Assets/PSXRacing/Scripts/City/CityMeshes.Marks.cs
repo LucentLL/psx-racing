@@ -478,7 +478,8 @@ namespace PSXRacing.City
                     // (roads 11-30) THE LANE ALONGSIDE: under the shallow-fork rule a shallow mouth is measured on the
                     // two roads as drawn and dotted for as long as the host's edge line lies in the branch's travelled
                     // way, through the host's pieces, under 5 degrees too (CityMeshes.ForkMouth.cs)
-                    if (ShallowForkOn && MouthDotsOn && SfMouthRun(map, t, L, M, node, shallow ? 0f : SfAlongsideMinM)) continue;
+                    bool sfOpp = SfOpposed(L, M, node);   // ...never between a divided road's two carriageways (as before there)
+                    if (ShallowForkOn && !sfOpp && MouthDotsOn && SfMouthRun(map, t, L, M, node, shallow ? 0f : SfAlongsideMinM)) continue;
                     if (shallow && (!MouthDotsOn || c >= cos5)) continue;
                     // round 4: dotted mouths are proven at Five Points' slip
                     // (n13203 / n13204) only; elsewhere a shallow join keeps the
@@ -486,7 +487,7 @@ namespace PSXRacing.City
                     // draws them city-wide for an audit)
                     // (roads 11-30) under the shallow-fork rule every shallow mouth with no zone is dotted, city-wide: no
                     // solid line across a mouth (the fork check's ACROSS counts what is left)
-                    if (shallow && !InR23Scope(map.nodes[node]) && !ShallowForkOn) { MarkStats.mouthsDottedOut++; continue; }
+                    if (shallow && !InR23Scope(map.nodes[node]) && (!ShallowForkOn || sfOpp)) { MarkStats.mouthsDottedOut++; continue; }
                     var lay = LineModel.LayoutOf(M);
                     float sN = M.a == node ? 0f : M.length;
                     var nM = LineModel.SectionLeft(M, sN);
