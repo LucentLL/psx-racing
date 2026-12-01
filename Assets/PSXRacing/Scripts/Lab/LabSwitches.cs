@@ -262,10 +262,11 @@ namespace PSXRacing
             // conifers (11-27): the Codex conifer models in place of the crossed cards, per species (PSXRacingBuilder.Conifers)
             Register(new LabRow
             {
-                id = "conifers", group = LabGroup.World, name = "MOUNTAIN CONIFERS AS MODELS", when = LabWhen.BuiltIn, pcOnly = true,
-                look = "Built into the stage scenes: the owned NatureManufacture firs and pines as 3D trees for hemlock, white pine, red spruce, Fraser fir and snags instead of crossed cards, with snow on what faces the sky in the snow dress (shows what the last stage loaded had). A scene build.",
-                env = new[] { "PSX_CONIFER_MODELS" }, requires = "MeshForest.ConiferModels",
-                builtValue = () => MeshForest.ConiferModelsBuilt,
+                // (trees 12-01: LIVE - models | the stage's hidden A/B card chunks; a stage built without models shows CARDS)
+                id = "conifers", group = LabGroup.World, name = "MOUNTAIN CONIFERS AS MODELS", when = LabWhen.Now, pcOnly = true,
+                look = "Hemlock, white pine, red spruce, Fraser fir and snags as 3D trees (snow on what faces the sky in snow) instead of crossed cards. A stage built without models shows CARDS.",
+                env = new[] { "PSX_CONIFER_CARDS" }, members = new[] { "MeshForest.ConiferModelsLive" },
+                builtValue = () => MeshForest.ConiferModelsBuilt == "CARDS" ? "CARDS (BUILD)" : null,
             });
             // trees 12-01: Forest 2's painted autumn / winter beech atlases (PSXRacingBuilder.MeshTrees PaintedBeech)
             Register(new LabRow

@@ -142,7 +142,20 @@ namespace PSXRacing
 
         /// <summary>A/B for the conifer models (tools only, never saved): true = the conifer sites drawn as their old
         /// crossed cards, the models hidden. Applied by <see cref="ApplyConiferCards"/>.</summary>
-        public static bool ConiferCardsAB;
+        public static bool ConiferCardsAB = System.Environment.GetEnvironmentVariable("PSX_CONIFER_CARDS") == "1";
+        /// <summary>(trees 12-01) THE LAB ROW "conifers", LIVE (coordinator 12-01): true = the conifer models, false = the
+        /// sites as their old crossed cards (the stage's hidden A/B card chunks), on every stage forest now and on the
+        /// next stage loaded. PSX_CONIFER_CARDS=1 at start = cards. A stage built without models has nothing to flip.</summary>
+        public static bool ConiferModelsLive
+        {
+            get => !ConiferCardsAB;
+            set
+            {
+                ConiferCardsAB = !value;
+                foreach (var f in live) if (f != null) f.ApplyConiferCards(!value);
+            }
+        }
+        static readonly System.Collections.Generic.List<MeshForest> live = new System.Collections.Generic.List<MeshForest>();
         /// <summary>What the loaded stage has (the LAB row "conifers"): null until a stage forest wakes.</summary>
         public static string ConiferModelsBuilt;
         /// <summary>(trees 12-01) What the last stage loaded has for the fall beeches: PAINTED (n) or TINT; the LAB row's value.</summary>
@@ -408,6 +421,8 @@ namespace PSXRacing
             }
             bool gpu = GpuDriven && InitGpu();
             if (!gpu && !pooled) EnsureLegacy();
+            // (trees 12-01) the LAB row "conifers" / PSX_CONIFER_CARDS=1: a stage loaded while the cards are chosen
+            if (!pooled) { live.Remove(this); live.Add(this); if (ConiferCardsAB) ApplyConiferCards(true); }
             Debug.Log($"[MeshForest] {inst.Length} plants in {chunks.Length} chunks, {variants.Length} variants; " +
                       $"LOD {lod0To}/{lod1To}/{meshRange} m (hand-over bands {band0:0}/{band1:0}/{band2:0} m), impostors to {farRange} m; F8 = A/B; " +
                       (gpu ? GpuDescribe() : "CPU lists (RenderMeshInstanced)") +
@@ -560,6 +575,7 @@ namespace PSXRacing
 
         void OnDestroy()
         {
+            live.Remove(this);
             ReleaseGpu();
             // (the B cards' tree-match copies are this forest's own: gone with it)
             foreach (var m in bCardCopy.Values) if (m != null) { if (Application.isPlaying) Destroy(m); else DestroyImmediate(m); }
