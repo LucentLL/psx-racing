@@ -387,7 +387,9 @@ namespace PSXRacing
                 foreach (var vr in variants)
                 {
                     if (vr == null || !vr.conifer || vr.lods == null || vr.lods.Length == 0 || vr.lods[0] == null) continue;
-                    string sp = vr.lods[0].name.Split('_')[0];
+                    // the species: the needles' material (NM_Fir_Needles_<Species>: one pack fir stands in for several)
+                    var lm = vr.leafDress != null && vr.leafDress.Length > 2 ? vr.leafDress[2] : null;
+                    string sp = lm != null && lm.name.StartsWith("NM_Fir_Needles_") ? lm.name.Substring(15) : vr.lods[0].name.Split('_')[0];
                     if (!cn.Contains(sp)) cn.Add(sp);
                 }
                 if (cn.Count > 0) ConiferModelsBuilt = "MODELS: " + string.Join(", ", cn).ToUpperInvariant();

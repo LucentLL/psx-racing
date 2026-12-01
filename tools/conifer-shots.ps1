@@ -5,8 +5,8 @@
 #
 #   powershell -ExecutionPolicy Bypass -File tools\conifer-shots.ps1 -Step build [-Stage BeechGap] [-Models all]
 #   powershell -ExecutionPolicy Bypass -File tools\conifer-shots.ps1 -Step play  [-Stage BeechGap] [-Out <folder>]
-param([ValidateSet("build", "play")][string]$Step = "build", [string]$Stage = "BeechGap", [string]$Models = "all",
-      [string]$Out = "", [int]$MaxMinutes = 60, [string]$Me = "conifers")
+param([ValidateSet("build", "play")][string]$Step = "build", [string]$Stage = "BeechGap", [string]$Models = "hemlock,spruce,fir,snags",
+      [string]$Out = "", [int]$MaxMinutes = 60, [string]$Me = "firs")
 $ErrorActionPreference = "Stop"
 $proj = if ($env:PSX_SANDBOX) { $env:PSX_SANDBOX } else { "C:\Users\mcgee\PSXRec" }
 $src = Split-Path -Parent $PSScriptRoot
@@ -34,7 +34,8 @@ try {
     foreach ($d in @("Assets\PSXRacing\Scripts", "Assets\PSXRacing\Editor", "Assets\PSXRacing\Shaders")) {
         robocopy "$src\$d" "$proj\$d" /MIR /NFL /NDL /NJH /NJS /NP /MT:8 /R:1 /W:1 | Out-Null
     }
-    & "$PSScriptRoot\mountain-conifers.ps1" -Dest $proj
+    # the owned NatureManufacture firs (Assets/StoreAssets/NMMountain/Trees; skipped when already staged)
+    & "$PSScriptRoot\store-assets.ps1" -Dest $proj -Only "Mountain Trees"
     if ($Step -eq "build") {
         $env:PSX_CONIFER_MODELS = $Models
         $log = "$proj\conifers_build.log"

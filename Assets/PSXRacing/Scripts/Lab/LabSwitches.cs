@@ -263,7 +263,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "conifers", group = LabGroup.World, name = "MOUNTAIN CONIFERS AS MODELS", when = LabWhen.BuiltIn, pcOnly = true,
-                look = "Built into the stage scenes: hemlock, white pine, spruce and fir as 3D trees instead of crossed cards (shows what the last stage loaded had). A scene build.",
+                look = "Built into the stage scenes: the owned NatureManufacture firs as 3D trees for hemlock, red spruce, Fraser fir and snags instead of crossed cards (white pine stays cards; shows what the last stage loaded had). A scene build.",
                 env = new[] { "PSX_CONIFER_MODELS" }, requires = "MeshForest.ConiferModels",
                 builtValue = () => MeshForest.ConiferModelsBuilt,
             });

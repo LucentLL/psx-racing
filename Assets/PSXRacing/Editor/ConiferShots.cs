@@ -33,7 +33,7 @@ namespace PSXRacing.EditorTools
         public static void BuildStage()
         {
             Directory.CreateDirectory(OutDir);
-            try { Measure(); } catch (System.Exception e) { File.WriteAllText(Path.Combine(OutDir, "measure_error.txt"), e.ToString()); }
+            if (Env("CS_MEASURE", "0") == "1") try { Measure(); } catch (System.Exception e) { File.WriteAllText(Path.Combine(OutDir, "measure_error.txt"), e.ToString()); }
             var sb = new StringBuilder();
             try
             {
@@ -290,7 +290,7 @@ namespace PSXRacing.EditorTools
             if (cars.Count > 0) RaceHandoff.CarSpecId = cars[0].id;
             RaceHandoff.StartFuelPct = 100f;
             RaceHandoff.TimeOfDayIndex = TimeOfDay.Noon;
-            RaceHandoff.WeatherOverride = (int)Weather.Clear;
+            RaceHandoff.WeatherOverride = ConiferShots.Env("CS_WEATHER", "Clear") == "Snow" ? (int)Weather.Snow : (int)Weather.Clear;
             if (int.TryParse(Env("CS_DAY", "0"), out int day) && day > 0) RaceHandoff.CalendarDay = day;
             EditorSettings.enterPlayModeOptionsEnabled = true;
             EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
@@ -350,7 +350,24 @@ namespace PSXRacing.EditorTools
                    * forest.variants[(int)forest.instScaleVar[i].y].pre;
         }
         Vector3 InstPos(int i) => forest.transform.localToWorldMatrix.MultiplyPoint3x4((Vector3)forest.inst[i]);
-        string VName(int v) { var m = forest.variants[v].lods[0]; return m != null ? m.name.Replace("_LOD0", "") : "v" + v; }
+        /// <summary>A conifer as &lt;Species&gt;_&lt;mesh&gt;_&lt;Form&gt; (one pack fir stands in for several species: the
+        /// species is the needles' material, the form the builder's table); anything else its mesh.</summary>
+        string VName(int v)
+        {
+            var vr = forest.variants[v];
+            var m = vr.lods[0];
+            string mesh = m != null ? m.name.Replace("_LOD0", "").Replace("_LOD1", "") : "v" + v;
+            var lm = vr.leafDress != null && vr.leafDress.Length > 2 ? vr.leafDress[2] : null;
+            if (!vr.conifer || lm == null || !lm.name.StartsWith("NM_Fir_Needles_")) return mesh;
+            string sp = lm.name.Substring(15);
+            if (sp == "Snag") return "Snag_" + mesh + "_Snag";
+            int s = System.Array.IndexOf(PSXRacingBuilder.ConiferSpecies, sp);
+            string form = "Form";
+            if (s >= 0 && PSXRacingBuilder.FirForms[s] != null)
+                foreach (int f in new[] { 1, 2, 0 })
+                    if (System.Array.Exists(PSXRacingBuilder.FirForms[s][f], st => mesh.StartsWith(st.Substring(0, 6), System.StringComparison.OrdinalIgnoreCase))) { form = PSXRacingBuilder.ConiferForms[f]; break; }
+            return sp + "_" + mesh + "_" + form;
+        }
 
         int NearestPath(Vector3 p, out float lateral)
         {
@@ -410,6 +427,7 @@ namespace PSXRacing.EditorTools
             }
             Say($"CONIFERS {ConiferShots.Stage}: {conInst.Count} conifer models of {total} plants; LOD {forest.lod0To:0}/{forest.lod1To:0}/{forest.meshRange:0} m, far to {forest.farRange:0} m, bands {forest.band0:0}/{forest.band1:0}/{forest.band2:0}; built {MeshForest.ConiferModelsBuilt}; A/B card chunks {(forest.coniferCardsAB != null ? forest.coniferCardsAB.Length : 0)}");
             foreach (var kv in count) Say($"  {VName(kv.Key)}: {kv.Value}, height {forest.variants[kv.Key].height:0.0} m, far card {(forest.variants[kv.Key].lods.Length > 3 && forest.variants[kv.Key].lods[3] != null ? "yes" : "NO")}");
+            Say($"DRESS {SeasonDress.AppliedDress} ({(SeasonDress.AppliedDress >= 0 && SeasonDress.AppliedDress < Seasons.DressNames.Length ? Seasons.DressNames[SeasonDress.AppliedDress] : "?")}), day {RaceHandoff.CalendarDay}");
             if (conInst.Count == 0) { Say("FAIL: no conifer models in this scene (built without PSX_CONIFER_MODELS?)"); Flush(); EditorApplication.Exit(1); yield break; }
 
             // the view
@@ -746,7 +764,15 @@ namespace PSXRacing.EditorTools
                 if (m.name.Contains("beech_tree_02") && beechBig < 0) beechBig = v;
             }
             var forms = new List<int>();
-            for (int v = 0; v < forest.variants.Length; v++) if (forest.variants[v] != null && forest.variants[v].conifer) forms.Add(v);
+            // one mature and one edge form per species (the first of each) and the snag; CS_BESIDE_ALL=1: every form
+            var seenForm = new HashSet<string>();
+            for (int v = 0; v < forest.variants.Length; v++)
+            {
+                if (forest.variants[v] == null || !forest.variants[v].conifer) continue;
+                string vn0 = VName(v), key = vn0.Split('_')[0] + "_" + vn0.Substring(vn0.LastIndexOf('_') + 1);
+                if (ConiferShots.Env("CS_BESIDE_ALL", "0") != "1" && (vn0.EndsWith("Young") || !seenForm.Add(key))) continue;
+                forms.Add(v);
+            }
             Say($"BESIDE: {forms.Count} forms; beech_tree_00_A variant {beechA} ({(beechA >= 0 ? forest.variants[beechA].height : 0):0.0} m), canopy beech_tree_02 {beechBig} ({(beechBig >= 0 ? forest.variants[beechBig].height : 0):0.0} m)");
             // the spot: 14 m right of the road at 30 % of the stage, on its own slope; the forest hidden
             // a spot with a clear sight line: the trees 10 m off one verge, the ground between them and 80 m back

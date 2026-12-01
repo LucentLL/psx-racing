@@ -5,41 +5,76 @@ using UnityEngine;
 namespace PSXRacing.EditorTools
 {
     /// <summary>
-    /// MOUNTAIN CONIFERS AS MODELS (agent "conifers", 2026-11-27). The owner, from the driver's seat at dusk: "I'm
-    /// still seeing x-shaped tree cards on PC. Am I missing 3D models for tree types?" No owned pack has a conifer,
-    /// so every stage conifer was two crossed cards. Codex delivered four species (eastern hemlock, eastern white
-    /// pine, red spruce, Fraser fir: young, mature and edge forms, plus a hemlock and a Fraser fir snag) to the
-    /// art workspace's Mountain_Conifers; tools/mountain-conifers.ps1 copies them to the gitignored
-    /// Assets/MountainConifers.
+    /// MOUNTAIN CONIFERS AS MODELS. The owner, from the driver's seat at dusk (11-27): "I'm still seeing x-shaped
+    /// tree cards on PC. Am I missing 3D models for tree types?" Every stage conifer was two crossed cards. The
+    /// Codex conifers (round of 11-27) failed on looks and stay out; on 11-30 the owner bought NatureManufacture
+    /// "Mountain Trees - Dynamic Nature" (one fir, eight forms, four levels each, a snow atlas). tools/store-assets.ps1
+    /// (-Only "Mountain Trees") stages the eight FBX files, the needle atlas (+ normal, + snow) and barks 01 / 02 / 07
+    /// into the gitignored Assets/StoreAssets/NMMountain/Trees.
     ///
     /// THE SWITCH (OFF by default; a scene build): PSX_CONIFER_MODELS = a comma list of the species to draw as
-    /// models - hemlock, pine, spruce, fir, snags - or "all". Unset, empty or "0": every conifer stays crossed cards
-    /// exactly as before (the kit is not even loaded). A species ships only once it matches the NM beech beside it
-    /// in the game (the owner's rule "looks before species"); the LAB row "conifers" says what the build has.
+    /// models - hemlock, spruce, fir, snags - or "all" (= the four). Unset, empty or "0": every conifer stays
+    /// crossed cards exactly as before (the kit is not even loaded). White pine (and the other pines) has no
+    /// stand-in in any owned pack: "pine" is accepted and draws nothing. The LAB row "conifers" says what the build has.
     ///
     /// Each conifer site keeps the stream, the trunk, the collider and the card it always had (the card goes to
-    /// the chunk's B mesh that MeshForest hides where it draws meshes, as the broadleaf trees' do); the model is
-    /// picked by real elevation and the card's own species cell:
+    /// the chunk's B mesh that MeshForest hides where it draws meshes); the model is picked by real elevation and
+    /// the card's own species cell:
     ///   above 1,500 m: the fir cell -> Fraser fir, the two spruce cells -> red spruce;
     ///   1,350-1,500 m: red spruce, the dark spruce cell -> hemlock;
-    ///   below: the spruce and fir cells -> hemlock, the dark spruce cell -> white pine;
-    ///   a few sites (by hash) a standing snag: Fraser fir above 1,500 m, hemlock below.
-    /// The form by the wanted height and the road: within EdgeFormM of the road the edge form, turned so its open
-    /// side faces the road; a short (understory) tree the young form; otherwise the mature form.
-    /// No understory, no extra canopy beech round a conifer site: the stand stays what the cards drew.
-    /// The far card is the tree's own picture (tree match, everyTree), as the beeches'.
+    ///   below: the spruce and fir cells -> hemlock, the dark spruce cell -> white pine (cards);
+    ///   a few sites (by hash) a standing snag (Fir_08_Dead): small above 1,500 m (Fraser fir snag), tall below.
+    /// The form by the wanted height and the road: a short (understory) tree the young form; within EdgeFormM of
+    /// the road the "edge" form (the pack's standalone firs, branched to the ground); otherwise the mature form,
+    /// a second mature / edge form picked by hash where the table has one. The pack's firs are round: no turning.
+    /// One species shares one atlas, so each species has its own needle tint (spruce lighter and yellower,
+    /// hemlock darker). The snow dress (snow lying) wears the pack's snow needles. No fall recolour: the same needles in fall.
+    /// The foot is LoadVariant's (the trunk's 2nd percentile, as the NM beeches); Fir_04 / Fir_05 skip their
+    /// heaviest level. The far card is each tree's own picture (tree match), as the beeches'.
     /// </summary>
     public static partial class PSXRacingBuilder
     {
-        const string ConiferDir = "Assets/MountainConifers";
+        internal const string FirDir = "Assets/StoreAssets/NMMountain/Trees";
         /// <summary>Within this many metres of the road's centre a conifer stands as its edge form.</summary>
         const float EdgeFormM = 28f;
         /// <summary>The share of conifer sites that are standing snags.</summary>
         const float ConiferSnagShare = 0.06f;
 
-        static readonly string[] ConiferSpecies = { "EasternHemlock", "EasternWhitePine", "RedSpruce", "FraserFir" };
+        internal static readonly string[] ConiferSpecies = { "EasternHemlock", "EasternWhitePine", "RedSpruce", "FraserFir" };
         static readonly string[] ConiferKeys = { "hemlock", "pine", "spruce", "fir" };
-        static readonly string[] ConiferForms = { "Young", "Mature", "Edge" };
+        internal static readonly string[] ConiferForms = { "Young", "Mature", "Edge" };
+
+        /// <summary>THE FORM TABLE: species (hemlock, pine, spruce, fir) x form (young, mature, edge) -> the pack's FBX
+        /// stems (the first by default, the second by hash). Null: no stand-in (stays cards).</summary>
+        internal static readonly string[][][] FirForms =
+        {
+            new[] { new[] { "Fir_02_Small" }, new[] { "Fir_07_Forest", "Fir_04_Standalone" }, new[] { "Fir_04_Standalone" } },
+            null,
+            new[] { new[] { "Fir_02_Small" }, new[] { "Fir_06_Forest", "Fir_07_Forest" }, new[] { "Fir_05_Standalone", "Fir_04_Standalone" } },
+            new[] { new[] { "Fir_01_Plant" }, new[] { "Fir_03_Medium" }, new[] { "Fir_03_Medium" } },
+        };
+        internal const string SnagStem = "Fir_08_Dead";
+
+        /// <summary>The needle tint per species (multiplies the pack atlas, before PSX/Lit's leaf gain). Env
+        /// PSX_CONIFER_TINT_&lt;KEY&gt;=r,g,b overrides one for a look test.</summary>
+        static Color ConiferTint(int s)
+        {
+            Color c = s == 0 ? new Color(0.80f, 0.84f, 0.80f)      // hemlock: darker
+                    : s == 2 ? new Color(1.04f, 1.05f, 0.88f)      // red spruce: lighter, yellower
+                    : s == 3 ? new Color(0.94f, 0.98f, 1.00f)      // Fraser fir: the pack's fir, a touch cool
+                    : Color.white;
+            var env = System.Environment.GetEnvironmentVariable("PSX_CONIFER_TINT_" + ConiferKeys[s].ToUpperInvariant());
+            if (!string.IsNullOrEmpty(env))
+            {
+                var p = env.Split(',');
+                if (p.Length == 3 && float.TryParse(p[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float r)
+                    && float.TryParse(p[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float g)
+                    && float.TryParse(p[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float b))
+                    c = new Color(r, g, b);
+            }
+            return c;
+        }
+        static readonly Color SnagNeedleTint = new Color(0.78f, 0.64f, 0.50f);
 
         /// <summary>The switch as the builder reads it: which species (0..3) and the snags.</summary>
         internal static bool[] ConiferModelsWanted(out bool snags)
@@ -58,6 +93,17 @@ namespace PSXRacing.EditorTools
             return want;
         }
 
+        /// <summary>The bark stem for one of the pack's FBX bark materials: each .mat's main texture (read from the
+        /// pack: M_Fir_Bark_01 / _01_06 / _03_01 -> bark 01; M_Fir_Bark_02 / _04_02 -> bark 02), and the dead fir's
+        /// dead branches (M_Fir_Bark_02_07) the grey dead wood 07.</summary>
+        static string FirBarkFor(string fbxMat)
+        {
+            string n = (fbxMat ?? "").ToLowerInvariant();
+            if (n.Contains("dead")) return "T_Fir_bark_07";
+            if (n.Contains("02")) return "T_Fir_bark_02";
+            return "T_Fir_bark_01";
+        }
+
         /// <summary>The conifer variants into the kit's list (after every other plant: no existing index moves).
         /// Returns the new variants for the tree-match pass, or null when the switch is off or the files are missing.</summary>
         static List<MeshForest.Variant> AddConiferVariants(MeshTreeKit kit, List<MeshForest.Variant> list)
@@ -67,55 +113,87 @@ namespace PSXRacing.EditorTools
             var want = ConiferModelsWanted(out bool snags);
             bool any = snags; foreach (var w in want) any |= w;
             if (!any) return null;
-            if (AssetDatabase.LoadAssetAtPath<GameObject>(ConiferDir + "/Models/EasternHemlock_Mature.fbx") == null)
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(FirDir + "/Fir_03_Medium.FBX") == null)
             {
-                Log("WARN: PSX_CONIFER_MODELS is set but " + ConiferDir + " has no models (tools/mountain-conifers.ps1) - conifers stay cards");
+                Log("WARN: PSX_CONIFER_MODELS is set but " + FirDir + " has no firs (tools/store-assets.ps1 -Only \"Mountain Trees\") - conifers stay cards");
                 return null;
             }
             var added = new List<MeshForest.Variant>();
             var names = new List<string>();
-            // the GPU cull's chunk masks hold 128 species
-            int room = 128 - list.Count;
-            MeshForest.Variant Load(string sp, string form, string barkStem, string leafStem, string leafMatName)
+            var have = new Dictionary<string, int>();
+            var barkMats = new Dictionary<string, Material>();
+            Material Bark(string stem)
             {
-                if (room <= 0) { Log("WARN: conifers: no room for " + sp + "_" + form + " (128 species)"); return null; }
-                var bark = NMLitMat("MC_" + barkStem, ConiferDir, "Textures/" + barkStem + "_overhaul1_hd", "Textures/" + barkStem + "_overhaul1_hd_normal", null, false, Color.white);
-                var needles = NMLitMat("MC_" + leafMatName, ConiferDir, "Textures/" + leafStem + "_overhaul1_hd", "Textures/" + leafStem + "_overhaul1_hd_normal", null, true, Color.white);
-                var v = LoadVariant(ConiferDir + "/Models", sp + "_" + form, bark, ".fbx");
-                if (v == null) return null;
-                // THE FOOT IS THE ORIGIN (the delivery's contract: root flare at 0, the trunk on 0.5 m below for
-                // slopes). LoadVariant stands a tree on its bark's 2nd percentile - here the buried end - which
-                // would lift the flare half a metre: stand it on the origin instead.
-                float y0 = v.pre.MultiplyPoint3x4(Vector3.zero).y;
-                v.pre = Matrix4x4.Translate(new Vector3(0f, -y0, 0f)) * v.pre;
-                v.height = Mathf.Max(0.3f, v.height - y0);
-                // EVERGREEN: the same needles in every dress - no fall recolour, no bare winter
-                v.leafDress = new[] { needles, needles, needles, needles, needles };
+                if (!barkMats.TryGetValue(stem, out var m))
+                    barkMats[stem] = m = NMLitMat("NM_" + stem, FirDir, stem + "_BC", stem + "_N", null, false, Color.white);
+                return m;
+            }
+            // the gpu cull's chunk masks hold 128 species
+            int Load(string key, string stem, Material needles, Material snow)
+            {
+                string id = key + "_" + stem;
+                if (have.TryGetValue(id, out int got)) return got;
+                if (list.Count >= 128) { Log("WARN: conifers: no room for " + id + " (128 species)"); return -1; }
+                // Fir_04 / Fir_05 (15,900 / 15,640 tris at LOD0): their heaviest level skipped
+                int skip = stem.Contains("Standalone") ? 1 : 0;
+                var v = LoadVariant(FirDir, stem, Bark("T_Fir_bark_01"), ".FBX", skip);
+                if (v == null) return -1;
+                // THE SUBMESHES BY THE FBX'S OWN MATERIAL NAMES (three on the big firs: trunk bark, branch bark, needles)
+                var asset = AssetDatabase.LoadAssetAtPath<GameObject>(FirDir + "/" + stem + ".FBX");
+                string[] slot = null;
+                foreach (var mf in asset.GetComponentsInChildren<MeshFilter>(true))
+                    if (mf.sharedMesh == v.lods[0])
+                    {
+                        var mr = mf.GetComponent<MeshRenderer>();
+                        if (mr != null) { var sm = mr.sharedMaterials; slot = new string[sm.Length]; for (int i = 0; i < sm.Length; i++) slot[i] = sm[i] != null ? sm[i].name : null; }
+                    }
+                int subs = v.mats.Length, leafByName = -1;
+                if (slot != null && slot.Length == subs)
+                    for (int s = 0; s < subs; s++) if (slot[s] != null && slot[s].ToLowerInvariant().Contains("leaves")) leafByName = s;
+                int leafGeo = System.Array.IndexOf(v.leafSub, true);
+                if (leafByName >= 0 && leafByName != leafGeo)
+                {
+                    Log($"WARN: conifers: {stem} leaves by name = submesh {leafByName}, by geometry {leafGeo}: the name wins");
+                    for (int s = 0; s < subs; s++) v.leafSub[s] = s == leafByName;
+                }
+                var barkNames = new List<string>();
+                for (int s = 0; s < subs; s++)
+                {
+                    if (v.leafSub[s]) { barkNames.Add("needles"); continue; }
+                    string fbxMat = slot != null && s < slot.Length ? slot[s] : null;
+                    string bs = fbxMat != null ? FirBarkFor(fbxMat) : (stem.Contains("Standalone") || stem.Contains("Dead") ? "T_Fir_bark_02" : "T_Fir_bark_01");
+                    v.mats[s] = Bark(bs);
+                    barkNames.Add((fbxMat ?? "?") + "->" + bs);
+                }
+                // EVERGREEN: the needles in winter, spring, summer and fall (no recolour); the snow needles in the
+                // SNOW dress (4: snow lying on the ground)
+                v.leafDress = new[] { needles, needles, needles, needles, snow };
                 v.conifer = true;
-                room--;
-                added.Add(v); names.Add(sp + "_" + form);
-                Log($"Conifers: {sp}_{form} {v.height:0.0} m stood on its origin (lifted {-y0:+0.00;-0.00} m from the bark's low end)");
-                return v;
+                int vi = list.Count;
+                list.Add(v); added.Add(v); names.Add(id); have[id] = vi;
+                Log($"Conifers: {id} {v.height:0.0} m{(skip > 0 ? " (LOD0 skipped)" : "")}, submeshes [{string.Join(", ", barkNames)}]");
+                return vi;
             }
             for (int s = 0; s < 4; s++)
             {
                 if (!want[s]) continue;
-                var forms = new int[3];
+                if (FirForms[s] == null) { Log($"Conifers: {ConiferSpecies[s]} has no stand-in in the owned packs - stays cards"); continue; }
+                var tint = ConiferTint(s);
+                var needles = NMLitMat("NM_Fir_Needles_" + ConiferSpecies[s], FirDir, "T_Fir_leaves_BC_T", "T_Fir_leaves_N", null, true, tint);
+                var snow = NMLitMat("NM_Fir_SnowNeedles_" + ConiferSpecies[s], FirDir, "T_Fir_snow_leaves_BC_T", "T_Fir_leaves_N", null, true, Color.Lerp(tint, Color.white, 0.6f));
+                // [young, mature, edge, young alt, mature alt, edge alt]
+                var forms = new int[6] { -1, -1, -1, -1, -1, -1 };
                 for (int f = 0; f < 3; f++)
-                {
-                    string sp = ConiferSpecies[s];
-                    var v = Load(sp, ConiferForms[f], sp + "_Bark", sp + "_Needles", sp + "_Needles");
-                    forms[f] = v != null ? list.Count : -1;
-                    if (v != null) list.Add(v);
-                }
+                    for (int a = 0; a < FirForms[s][f].Length && a < 2; a++)
+                        forms[f + 3 * a] = Load(ConiferSpecies[s], FirForms[s][f][a], needles, snow);
                 kit.conifer[s] = forms;
             }
             if (snags)
             {
-                var hs = Load("EasternHemlock", "Snag", "EasternHemlockSnag_Bark", "Dead_Twigs", "Dead_Twigs");
-                if (hs != null) { kit.coniferSnag[0] = list.Count; list.Add(hs); }
-                var fs = Load("FraserFir", "Snag", "FraserFirSnag_Bark", "Dead_Twigs", "Dead_Twigs");
-                if (fs != null) { kit.coniferSnag[1] = list.Count; list.Add(fs); }
+                var dead = NMLitMat("NM_Fir_Needles_Snag", FirDir, "T_Fir_leaves_BC_T", "T_Fir_leaves_N", null, true, SnagNeedleTint);
+                var deadSnow = NMLitMat("NM_Fir_SnowNeedles_Snag", FirDir, "T_Fir_snow_leaves_BC_T", "T_Fir_leaves_N", null, true, Color.Lerp(SnagNeedleTint, Color.white, 0.6f));
+                int sv = Load("Snag", SnagStem, dead, deadSnow);
+                kit.coniferSnag[0] = sv; kit.coniferSnag[1] = sv;
             }
             Log($"Conifers as models (PSX_CONIFER_MODELS={System.Environment.GetEnvironmentVariable("PSX_CONIFER_MODELS")}): {added.Count} forms " +
                 $"({string.Join(", ", names)}), {list.Count} species in the forest.");
@@ -138,14 +216,19 @@ namespace PSXRacing.EditorTools
         /// the wanted height in the mesh trees' scale.</summary>
         static int PickConifer(MeshTreeKit kit, int cell, float elevM, float want, float roadD, bool young, int hsh, out float scale, out bool edge)
         {
-            scale = 1f; edge = false;
+            scale = 1f; edge = false;   // the pack's firs are round: never turned to the road
             if (kit == null || kit.conifer == null) return -1;
             bool high = elevM >= 1500f, mid = elevM >= 1350f;
-            // a standing snag, now and then
+            // a standing snag, now and then: a Fraser fir snag of 9-12 m up high (its own floor, 0.5), a tall one below
             if (kit.coniferSnag != null && ((hsh >> 3) % 1000) < ConiferSnagShare * 1000f && !young)
             {
                 int sv = kit.coniferSnag[high ? 1 : 0];
-                if (sv >= 0) { scale = Mathf.Clamp(want / kit.variants[sv].height, 0.75f, 1.25f); return sv; }
+                if (sv >= 0)
+                {
+                    float wantSnag = high ? Mathf.Min(want, 12f) : want;
+                    scale = Mathf.Clamp(wantSnag / kit.variants[sv].height, high ? 0.5f : 0.75f, 1.25f);
+                    return sv;
+                }
             }
             int s = high ? (cell == 14 ? 3 : 2)
                   : mid ? (cell == 13 ? 0 : 2)
@@ -154,9 +237,9 @@ namespace PSXRacing.EditorTools
             if (forms == null) return -1;
             int f = young ? 0 : roadD <= EdgeFormM ? 2 : 1;
             int vi = forms[f];
+            if (forms.Length > f + 3 && forms[f + 3] >= 0 && ((hsh >> 11) & 1) == 1) vi = forms[f + 3];
             if (vi < 0) vi = forms[1] >= 0 ? forms[1] : forms[0];
             if (vi < 0) return -1;
-            edge = f == 2 && vi == forms[2];
             // the species' real size wins over the card's game height: a model scaled by no more than 0.7-1.25
             scale = Mathf.Clamp(want / kit.variants[vi].height, 0.7f, 1.25f);
             return vi;

@@ -290,6 +290,29 @@ $wanted = @(
          @("ab62159611683b747bdb81618f0d20d0", "Meadow/Willow/grey_willow_04.FBX"),
          @("09433f66e3e024d40aaa1c2e361bb7c5", "Meadow/Willow/T_Grey_willow_BC.tga"),
          @("fdffb75f2c5e9de41b37d64081b73049", "Meadow/Willow/T_Grey_willow_N.tga")) },
+    # THE MOUNTAIN FIRS (2026-11-30, agent "firs"): NatureManufacture Mountain Trees, read by the stage builder's
+    # conifers-as-models switch (PSX_CONIFER_MODELS, PSXRacingBuilder.Conifers.cs). About 0.31 GB; only the eight
+    # fir models, the needle atlas (+ normal, + the snow atlas for the winter dress) and the three barks the switch uses (each FBX bark material's main texture: 01, 02; 07 = the dead wood of Fir_08).
+    # -Only "Mountain Trees" stages just these.
+    @{ Pkg = "NatureManufacture\3D ModelsVegetationTrees\Mountain Trees - Dynamic Nature.unitypackage"
+       Files = @(
+         @("4130f8ed1bba55d41aa2a906be5fac7e", "NMMountain/Trees/Fir_01_Plant.FBX"),
+         @("930e3747c79fedb42bfa84b744f57759", "NMMountain/Trees/Fir_02_Small.FBX"),
+         @("d33215fc339f51347b539c98045721bd", "NMMountain/Trees/Fir_03_Medium.FBX"),
+         @("c06827ac4420a41468dc6c63f6761025", "NMMountain/Trees/Fir_04_Standalone.FBX"),
+         @("aaf5f2d06cb9bac408699c18015ee1bd", "NMMountain/Trees/Fir_05_Standalone.FBX"),
+         @("00c6102e36e77af478deb3f2d0f3ce85", "NMMountain/Trees/Fir_06_Forest.FBX"),
+         @("afc9fb05d8496ad4dbf079e28f3665c5", "NMMountain/Trees/Fir_07_Forest.FBX"),
+         @("96695e094911cb84bb200489fc34ca7b", "NMMountain/Trees/Fir_08_Dead.FBX"),
+         @("dc4210dc3ffe4194ba341b9e1d7f865f", "NMMountain/Trees/T_Fir_leaves_BC_T.TGA"),
+         @("307bf4af402c5674e993cb258ec621e5", "NMMountain/Trees/T_Fir_leaves_N.TGA"),
+         @("756ffff443dff904e9b583b0bc370e69", "NMMountain/Trees/T_Fir_snow_leaves_BC_T.TGA"),
+         @("ab2c32e69a0549e4c90f643594161289", "NMMountain/Trees/T_Fir_bark_01_BC.tga"),
+         @("417896788875ec342b0909ce3a419dbf", "NMMountain/Trees/T_Fir_bark_01_N.tga"),
+         @("525c7f9f4e075fe4993c176cd10e7a1b", "NMMountain/Trees/T_Fir_bark_02_BC.tga"),
+         @("81d2843cc8b002f4e98844afa4ff9d32", "NMMountain/Trees/T_Fir_bark_02_N.tga"),
+         @("0322efa54a182de48b69273a9ef35aa8", "NMMountain/Trees/T_Fir_bark_07_BC.tga"),
+         @("e8f963163a629b6478acae860d935b87", "NMMountain/Trees/T_Fir_bark_07_N.tga")) },
     # Charlotte's willow-oak stand-in and park/yard hero tree (2026-11-11, ctrees)
     @{ Pkg = "Objective Environment\3D ModelsVegetation\Big Oak Tree FREE.unitypackage"
        Files = @(
