@@ -35,6 +35,7 @@ namespace PSXRacing.City
             var sb = new System.Text.StringBuilder();
             sb.Append($"SHALLOWFORK {(ShallowForkOn ? 1 : 0)}: {ShallowForkSwaps} through pairs changed, nodes {string.Join(",", ShallowForkNodes)}; zones {Zones.Count}");
             foreach (var kv in ZoneRejects) sb.Append($"\n  zone reject '{kv.Key}': {kv.Value}");
+            sb.Append($"\n  deck ends at a shallow fork: {CityElevation.AbutmentForkSkips}{CityElevation.AbutmentForkLog}");
             return sb.ToString();
         }
 
@@ -57,34 +58,67 @@ namespace PSXRacing.City
             return sb.ToString();
         }
 
-        /// <summary>SF1: given the through pair (tA, tB) by opposition, pick the continuing arm by size.</summary>
+        /// <summary>(roads 11-30) The through pair SF chose at a node (the two edge indices), for the chains that walk a
+        /// host on through its nodes: BuildChain's own "straightest arm" would leave the host at the very node the rule
+        /// changed.</summary>
+        static readonly Dictionary<int, (int a, int b)> sfThrough = new Dictionary<int, (int, int)>();
+
+        /// <summary>
+        /// THE THROUGH ROAD AT A SHALLOW FORK OR MERGE (SF1, roads 11-30). Given the through pair (tA, tB) by opposition,
+        /// each end is tried as the arm coming in; its partner competes with every arm that
+        ///   - continues the arm coming in (dot under ThroughCos) and lies within SfMaxDeg of the partner,
+        ///   - is one-way like the partner and carries traffic the SAME WAY at the node (both leave it: a fork; both
+        ///     arrive: a merge). Two one-way arms in opposite senses are a divided road's two carriageways (n4898 Steele
+        ///     Creek Road, n8282 Harrisburg Road): the splits and medians rounds own those, never this rule,
+        ///   - is a link only if the partner is one (a link never takes a road's place).
+        /// The winner, in this order: the higher class; the more lanes; the same OSM way, then the same name, as the arm
+        /// coming in; the arm that carries the arm-in's structure on (a bridge into a bridge of one structure); the
+        /// wider; the more opposite (the old choice).
+        /// </summary>
         static void ShallowForkThrough(List<(CityMap.Edge e, Vector2 dir, float hw)> arms, int n, ref int tA, ref int tB)
         {
             if (!ShallowForkOn || tA < 0 || tB < 0 || arms.Count < 3) return;
             float cosMax = Mathf.Cos(SfMaxDeg * Mathf.Deg2Rad);
-            // try each end of the pair as the incoming arm: the other end and its shallow rivals compete
             for (int pass = 0; pass < 2; pass++)
             {
                 int inc = pass == 0 ? tA : tB, cur = pass == 0 ? tB : tA;
+                var ei = arms[inc].e; var ec = arms[cur].e;
+                if (!ec.oneway) continue;
                 int best = cur;
                 for (int k = 0; k < arms.Count; k++)
                 {
                     if (k == inc || k == cur) continue;
-                    var ek = arms[k].e; var eb = arms[best].e;
-                    if (ek.link != arms[cur].e.link) continue;                                  // a link never takes a road's place
+                    var ek = arms[k].e;
+                    if (ek.link != ec.link) continue;                                             // a link never takes a road's place
+                    if (!ek.oneway || (ek.a == n) != (ec.a == n)) continue;                       // the same sense at the node
                     if (Vector2.Dot(arms[k].dir, arms[inc].dir) >= ThroughCos) continue;          // k does not continue the incoming arm
                     if (Vector2.Dot(arms[k].dir, arms[cur].dir) < cosMax) continue;               // not a shallow rival of the through arm
-                    if (!ek.oneway || !arms[cur].e.oneway) continue;                               // two one-way roads parting
-                    bool bigger = ek.lanes > eb.lanes || (ek.lanes == eb.lanes && arms[k].hw > arms[best].hw + 0.5f);
-                    if (bigger) best = k;
+                    if (SfBetter(arms, ei, k, best)) best = k;
                 }
                 if (best != cur)
                 {
                     if (pass == 0) tB = best; else tA = best;
                     ShallowForkSwaps++; if (ShallowForkNodes.Count < 40) ShallowForkNodes.Add(n);
+                    sfThrough[n] = (arms[inc].e.index, arms[best].e.index);
                     return;
                 }
             }
+        }
+
+        /// <summary>Arm k goes through rather than arm b (the order in ShallowForkThrough's summary).</summary>
+        static bool SfBetter(List<(CityMap.Edge e, Vector2 dir, float hw)> arms, CityMap.Edge inc, int k, int b)
+        {
+            var ek = arms[k].e; var eb = arms[b].e;
+            if (ek.cls != eb.cls) return ek.cls > eb.cls;
+            if (ek.lanes != eb.lanes) return ek.lanes > eb.lanes;
+            bool wk = ek.wayId != 0 && ek.wayId == inc.wayId, wb = eb.wayId != 0 && eb.wayId == inc.wayId;
+            if (wk != wb) return wk;
+            bool nk = !string.IsNullOrEmpty(inc.name) && ek.name == inc.name, nb = !string.IsNullOrEmpty(inc.name) && eb.name == inc.name;
+            if (nk != nb) return nk;
+            bool sk = inc.bridge && ek.bridge && ek.structId == inc.structId, sb = inc.bridge && eb.bridge && eb.structId == inc.structId;
+            if (sk != sb) return sk;
+            if (Mathf.Abs(arms[k].hw - arms[b].hw) > 0.5f) return arms[k].hw > arms[b].hw;
+            return false;   // the more opposite one stands
         }
     }
 }

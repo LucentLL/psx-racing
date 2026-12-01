@@ -157,6 +157,9 @@ namespace PSXRacing.City
             return null;
         }
 
+        /// <summary>(roads 11-30) For the checks: a ramp's arc lies in a merge zone's cut (no ribbon is drawn there).</summary>
+        public static bool ZoneCutAt(CityMap.Edge e, float s) => ZoneCutOwner(e, s) != null;
+
         /// <summary>The cuts on a branch edge (null: none).</summary>
         public static List<ZoneCut> ZoneCutsOf(int edge) => zoneCuts.TryGetValue(edge, out var l) ? l : null;
 

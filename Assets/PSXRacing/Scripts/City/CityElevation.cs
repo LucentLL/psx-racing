@@ -5643,7 +5643,7 @@ namespace PSXRacing.City
         /// </summary>
         static void UnionAbutments(CityMap map)
         {
-            AbutmentPairs = AbutmentEnds = AbutmentStations = AbutmentSkipped = 0; AbutmentMaxM = 0f; AbutmentForkSkips = 0;
+            AbutmentPairs = AbutmentEnds = AbutmentStations = AbutmentSkipped = 0; AbutmentMaxM = 0f; AbutmentForkSkips = 0; AbutmentForkLog.Clear();
             R10AbutReset();
             if (!TwinHoldsOn || map.deckPairs == null) return;
             for (int pass = 0; pass < 2; pass++)
@@ -5670,12 +5670,19 @@ namespace PSXRacing.City
                         if (Mathf.Abs(ta - tb) < 0.05f) continue;
                         var shortEnd = ta < tb ? ea : eb;
                         float target = Mathf.Max(ta, tb);
-                        // (road survey stage 4, SF2) a deck end is never carried onto a stretch whose pavement is still
-                        // shared with another road at a shallow fork (Wendover: Albemarle Rd's twin deck carried back
-                        // 12 m onto e2370 where it overlaps Independence Blvd e3521): its deck starts where the roads part
-                        if (CityMeshes.ShallowForkOn && ForkShared(map, shortEnd)) { AbutmentForkSkips++; continue; }
+                        // (roads 11-30, the deck case; replaces stage 4's SF2, which kept the two ends apart) the two
+                        // roads of a shallow fork that run onto twin decks start their decks on ONE line: the short end
+                        // is carried to its twin's however far that is up to SfDeckCarryMaxM. Wendover n3583:
+                        // Independence Blvd's deck starts 22 m before Albemarle Rd's, over the TwinAlignMaxM a carry
+                        // may go, so Albemarle's asphalt ran on beside (and its paint across) the other's slab.
+                        bool fork = CityMeshes.ShallowForkOn && ForkShared(map, shortEnd);
                         // (round 10) the twin's own deck end: the carry never passes it square to its road
-                        int r = CarryDeckTo(map, shortEnd, u * end, target, ta < tb ? eb.p : ea.p);
+                        int r = CarryDeckTo(map, shortEnd, u * end, target, ta < tb ? eb.p : ea.p, fork ? SfDeckCarryMaxM : TwinAlignMaxM);
+                        if (fork)
+                        {
+                            AbutmentForkSkips++;
+                            if (AbutmentForkLog.Length < 4000) AbutmentForkLog.Append($" e{shortEnd.edge}@{shortEnd.s:0.0} to its twin's line {Mathf.Abs(ta - tb):0.0} m on: {(r > 0 ? "carried" : r < 0 ? "refused" : "none needed")};");
+                        }
                         if (r > 0) { AbutmentEnds++; moved = true; AbutmentMaxM = Mathf.Max(AbutmentMaxM, Mathf.Abs(ta - tb)); }
                         else if (r < 0 && pass == 0) AbutmentSkipped++;
                     }
@@ -5685,8 +5692,11 @@ namespace PSXRacing.City
 
         struct DeckEnd { public int edge; public float s; public int dir; public Vector2 p; }
 
-        /// <summary>(SF2) Deck ends a shallow fork kept from being carried (since the last solve).</summary>
+        /// <summary>(roads 11-30) Deck ends at a shallow fork the one-line rule looked at (since the last solve), and what it did.</summary>
         public static int AbutmentForkSkips;
+        public static readonly System.Text.StringBuilder AbutmentForkLog = new System.Text.StringBuilder();
+        /// <summary>(roads 11-30) The longest a deck is carried on to its fork partner's deck start.</summary>
+        public const float SfDeckCarryMaxM = 40f;
         /// <summary>(SF2) The stretch a carry would put on structure (the deck end and up to TwinAlignMaxM on past it)
         /// overlaps the class ribbon of another non-bridge one-way road sharing a node with this edge, running within
         /// 12 degrees of it: the two are a shallow fork's one pavement there.</summary>
@@ -5787,13 +5797,13 @@ namespace PSXRacing.City
         /// and a station is inserted on the line itself, off structure, so the
         /// structure ends there. 1 = carried; 0 = nothing to do; -1 = left
         /// (a junction, a deck beyond, or further than TwinAlignMaxM).</summary>
-        static int CarryDeckTo(CityMap map, DeckEnd d, Vector2 axis, float target, Vector2 twinEnd)
+        static int CarryDeckTo(CityMap map, DeckEnd d, Vector2 axis, float target, Vector2 twinEnd, float maxM = TwinAlignMaxM)
         {
             var e = map.edges[d.edge];
             float s = d.s; int dir = d.dir;
             float t0 = Vector2.Dot(e.PointAt(s), axis);
             if (target - t0 < 0.05f) return 0;
-            if (target - t0 > TwinAlignMaxM) return -1;
+            if (target - t0 > maxM) return -1;
             // (round 10, ABUTFOOT) this end is already square with the twin's own deck end (or past
             // it) along its own road: the whole carry lies past the twin's abutment
             if (R10AtOrPastFoot(e, s, dir, twinEnd))
@@ -5827,7 +5837,7 @@ namespace PSXRacing.City
                 dir = footDir;
                 return true;
             }
-            for (int guard = 0; guard < 120 && !reached; guard++)
+            for (int guard = 0; guard < (maxM > TwinAlignMaxM ? 400 : 120) && !reached; guard++)
             {
                 float next = cur + dir * 0.5f;
                 if (dir > 0 ? next > e.length : next < 0f)
@@ -5844,7 +5854,7 @@ namespace PSXRacing.City
                 }
                 float tn = Vector2.Dot(e.PointAt(next), axis);
                 walked += 0.5f;
-                if (walked > TwinAlignMaxM * 2f) return -1;
+                if (walked > maxM * 2f) return -1;
                 if (footWalked < 0f && R10PassesFoot(e, cur, next, dir, twinEnd, out float fFoot))
                 {
                     footWalked = walked - 0.5f + 0.5f * fFoot;

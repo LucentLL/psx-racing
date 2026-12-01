@@ -40,7 +40,15 @@ namespace PSXRacing.EditorTools
             /// GoreBase + the host edge of a gore quad, FanBase + the node of a fan, -1 untapped). FOREIGN: the painter and
             /// the edge whose lane it lies in; two surfaces: the top sheet's and the second's.</summary>
             public List<(int, int)> aw = new List<(int, int)>(), copw = new List<(int, int)>(), layw = new List<(int, int)>(), matw = new List<(int, int)>(), hidw = new List<(int, int)>();
+            /// <summary>(roads 11-30) Paint inside a lane that is NOT another road's: OWN, the lane's own edge painted it (its
+            /// marks: arrows, ONLY, an aux lane's dotted line, a crosswalk, a stop line); CUT, it lies in the nominal lane of
+            /// a ramp over its merge zone's cut (no ramp is drawn there: the host's aux lane and its paint own the place).
+            /// Stage 4 counted both as FOREIGN. Reported apart, not faults.</summary>
+            public List<Vector2> own = new List<Vector2>(), cut = new List<Vector2>();
+            public List<(int, int)> ownw = new List<(int, int)>(), cutw = new List<(int, int)>();
         }
+        const int NC = 7;
+        static readonly string[] ClassNames = { "FOREIGN", "COPLANAR", "LAYERED", "MATERIAL", "hidden", "ownpaint", "cutlane" };
         public const int GoreBase = 1000000, FanBase = 2000000;
 
         public static void Run()
@@ -60,20 +68,19 @@ namespace PSXRacing.EditorTools
                 CityMeshes.RecordTap = true;
                 // (c) city-wide
                 var deckEnds = DeckEnds(map, trims);
-                log.Append($"(c) DECK END IN A ROAD, city-wide: {deckEnds.Count} deck ends; SF2 deck ends kept from being carried onto a fork: {CityElevation.AbutmentForkSkips}\n");
+                log.Append($"(c) DECK END IN A ROAD, city-wide: {deckEnds.Count} deck ends; deck ends at a shallow fork the one-line rule looked at: {CityElevation.AbutmentForkSkips}{CityElevation.AbutmentForkLog}\n");
                 foreach (var d in deckEnds) log.Append(string.Format(inv, "  deck e{0} end at node {1} ({2:0.0}, {3:0.0}) inside e{4} '{5}'\n", d.deck, d.node, d.p.x, d.p.y, d.road, map.edges[d.road].name ?? ""));
                 if (string.IsNullOrEmpty(spotsCsv)) throw new System.Exception("PSX_FC_SPOTS not set");
                 var spots = CityIslandGate.ReadSpots(spotsCsv);
                 var cache = new Dictionary<long, Hits>();
                 double ms = 0; int built = 0; long tris = 0;
-                int[] tot = new int[5]; int totC = 0;
+                int[] tot = new int[NC]; int totC = 0;
                 foreach (var sp in spots)
                 {
                     var hits = new Hits();
                     int tx0 = Mathf.FloorToInt((sp.p.x - sp.r) / CityMeshes.TileSize), tx1 = Mathf.FloorToInt((sp.p.x + sp.r) / CityMeshes.TileSize);
                     int tz0 = Mathf.FloorToInt((sp.p.y - sp.r) / CityMeshes.TileSize), tz1 = Mathf.FloorToInt((sp.p.y + sp.r) / CityMeshes.TileSize);
-                    var pl = new HashSet<long>[5]; for (int c = 0; c < 5; c++) pl[c] = new HashSet<long>();
-                    var cellsIn = new int[5];
+                                        var cellsIn = new int[NC];
                     var placeCount = new Dictionary<(int, long), int>();
                     var placeWho = new Dictionary<(int, long), Dictionary<(int, int), int>>();
                     for (int tz = tz0; tz <= tz1; tz++)
@@ -89,9 +96,9 @@ namespace PSXRacing.EditorTools
                                 tris += th.tris;
                                 cache[k] = th;
                             }
-                            var lists = new[] { th.a, th.cop, th.lay, th.mat, th.hid };
-                            var whos = new[] { th.aw, th.copw, th.layw, th.matw, th.hidw };
-                            for (int c = 0; c < 5; c++)
+                            var lists = new[] { th.a, th.cop, th.lay, th.mat, th.hid, th.own, th.cut };
+                            var whos = new[] { th.aw, th.copw, th.layw, th.matw, th.hidw, th.ownw, th.cutw };
+                            for (int c = 0; c < NC; c++)
                                 for (int qi = 0; qi < lists[c].Count; qi++)
                                 {
                                     var q = lists[c][qi];
@@ -99,12 +106,11 @@ namespace PSXRacing.EditorTools
                                     cellsIn[c]++;
                                     long pk = ((long)Mathf.FloorToInt(q.x / PlaceM) << 32) ^ (uint)Mathf.FloorToInt(q.y / PlaceM);
                                     placeCount.TryGetValue((c, pk), out int n); placeCount[(c, pk)] = n + 1;
-                                    if (c == 4) continue;
-                                    if (!placeWho.TryGetValue((c, pk), out var wd)) placeWho[(c, pk)] = wd = new Dictionary<(int, int), int>();
+                                                                        if (!placeWho.TryGetValue((c, pk), out var wd)) placeWho[(c, pk)] = wd = new Dictionary<(int, int), int>();
                                     wd.TryGetValue(whos[c][qi], out int wn); wd[whos[c][qi]] = wn + 1;
                                 }
                         }
-                    var places = new int[5];
+                    var places = new int[NC];
                     foreach (var kv in placeCount)
                         if (kv.Value >= 4)
                         {
@@ -112,10 +118,10 @@ namespace PSXRacing.EditorTools
                             long pk = kv.Key.Item2; float px = ((int)(pk >> 32) + 0.5f) * PlaceM, pz = ((int)(pk & 0xffffffff) + 0.5f) * PlaceM;
                             int wa = -1, wb = -1, wbest = 0;
                             if (placeWho.TryGetValue(kv.Key, out var wd2)) foreach (var w2 in wd2) if (w2.Value > wbest) { wbest = w2.Value; wa = w2.Key.Item1; wb = w2.Key.Item2; }
-                            tsv.Append(string.Format(inv, "{0}\t{1}\t{2:0.0}\t{3:0.0}\t{4}\t{5}\t{6}\n", sp.id, new[] { "FOREIGN", "COPLANAR", "LAYERED", "MATERIAL", "hidden" }[kv.Key.Item1], px, pz, kv.Value, wa, wb));
+                            tsv.Append(string.Format(inv, "{0}\t{1}\t{2:0.0}\t{3:0.0}\t{4}\t{5}\t{6}\n", sp.id, ClassNames[kv.Key.Item1], px, pz, kv.Value, wa, wb));
                         }
                     int dk = deckEnds.Count(d => (d.p - sp.p).magnitude <= sp.r);
-                    for (int c = 0; c < 5; c++) tot[c] += places[c];
+                    for (int c = 0; c < NC; c++) tot[c] += places[c];
                     totC += dk;
                     log.Append(string.Format(inv, "SPOT {0} [{1}]: FOREIGN {2} ({3:0.0} m) COPLANAR {4} LAYERED {5} MATERIAL {6} ({7:0.0} m2 in all) DECKEND {8} | hidden seam floors {9}\n",
                         sp.id, sp.kind, places[0], cellsIn[0] * Cell, places[1], places[2], places[3], (cellsIn[1] + cellsIn[2] + cellsIn[3]) * Cell * Cell, dk, places[4]));
@@ -185,6 +191,8 @@ namespace PSXRacing.EditorTools
             }
             // the lane interiors of every drawn ribbon on the tile
             var lane = new bool[N * N]; var road = new bool[N * N]; var laneW = new int[N * N];
+            var laneW2 = new int[N * N]; var cutL = new int[N * N];
+            for (int k = 0; k < laneW2.Length; k++) { laneW2[k] = -1; cutL[k] = -1; }
             var segs = new HashSet<int>();
             var min = new Vector2(o.x, o.z); var max = min + Vector2.one * CityMeshes.TileSize;
             map.EdgeSegsInRect(min - Vector2.one * 10f, max + Vector2.one * 10f, segs);
@@ -209,6 +217,7 @@ namespace PSXRacing.EditorTools
                         }
                     }
                     if (CityMeshes.AuditView.ClipAt(e, s, out _)) continue;   // a branch's clipped stretch: the host owns it
+                    bool zoneCut = CityMeshes.ZoneCutAt(e, s);                // (roads 11-30) a merge zone's cut: no ramp is drawn, the host's aux lane owns it
                     LineModel.LinesAt(e, s, lines);
                     if (lines.Count < 2) continue;
                     var p = e.PointAt(s); var tg = e.TangentAt(s); var left = new Vector2(-tg.y, tg.x);
@@ -221,8 +230,10 @@ namespace PSXRacing.EditorTools
                             var w = p + left * l;
                             int i = Mathf.FloorToInt((w.x - o.x - m0) / Cell), j = Mathf.FloorToInt((w.y - o.z - m0) / Cell);
                             if (i < 0 || j < 0 || i >= N || j >= N) continue;
-                            if (!lane[j * N + i]) laneW[j * N + i] = ei;
-                            lane[j * N + i] = true;
+                            int kk = j * N + i;
+                            if (zoneCut) { cutL[kk] = ei; continue; }
+                            if (!lane[kk]) laneW[kk] = ei; else if (laneW[kk] != ei && laneW2[kk] < 0) laneW2[kk] = ei;
+                            lane[kk] = true;
                         }
                     }
                 }
@@ -234,7 +245,14 @@ namespace PSXRacing.EditorTools
                     var w = new Vector2(o.x + m0 + (i + 0.5f) * Cell, o.z + m0 + (j + 0.5f) * Cell);
                     if (w.x < o.x || w.y < o.z || w.x >= o.x + CityMeshes.TileSize || w.y >= o.z + CityMeshes.TileSize) continue;
                     if (cnt[k] == 0) continue;
-                    if (topP[k] && lane[k]) { h.a.Add(w); h.aw.Add((topW[k], laneW[k])); }
+                    if (topP[k] && lane[k])
+                    {
+                        // FOREIGN: paint drawn by another road's ribbon than a lane's own (roads 11-30; a lane's own marks are OWN)
+                        int other = laneW[k] != topW[k] ? laneW[k] : laneW2[k] >= 0 && laneW2[k] != topW[k] ? laneW2[k] : -1;
+                        if (other >= 0) { h.a.Add(w); h.aw.Add((topW[k], other)); }
+                        else { h.own.Add(w); h.ownw.Add((topW[k], laneW[k])); }
+                    }
+                    else if (topP[k] && cutL[k] >= 0) { h.cut.Add(w); h.cutw.Add((topW[k], cutL[k])); }
                     if (road[k] && cnt[k] >= 2 && !float.IsNegativeInfinity(sec[k]))
                     {
                         float d = top[k] - sec[k];

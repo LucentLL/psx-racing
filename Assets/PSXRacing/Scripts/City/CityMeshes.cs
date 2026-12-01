@@ -1698,7 +1698,7 @@ namespace PSXRacing.City
             var arms = new List<(CityMap.Edge e, Vector2 dir, float hw)>(8);
             var clipped = new List<int>(8);     // arm index -> arm it clips against, or -1
             HostMoves.Clear();
-            ShallowForkSwaps = 0; ShallowForkNodes.Clear();
+            ShallowForkSwaps = 0; ShallowForkNodes.Clear(); sfThrough.Clear();
             var clipFirst = new List<int>(8);   // the first pair's host (the before): the crossing test and the fan trims read it
             int crossingCount = 0;
             var crossFlags = new bool[nn];
@@ -3037,6 +3037,9 @@ namespace PSXRacing.City
                 if (len >= reach) break;
                 int far = fromA ? cur.b : cur.a;
                 var nx = NextThrough(map, cur, far, linkChain);
+                // (roads 11-30) where the shallow-fork rule chose the through pair, the road goes on as drawn
+                if (ShallowForkOn && sfThrough.TryGetValue(far, out var sft) && (sft.a == cur.index || sft.b == cur.index))
+                    nx = map.edges[sft.a == cur.index ? sft.b : sft.a];
                 if (nx == null || ch.edges.Contains(nx)) break;
                 if (avoid != null && avoid.edges.Contains(nx)) break;
                 if (linkChain && (nx.link != first.link || (!first.link && nx.cls != first.cls))) break;
@@ -3044,6 +3047,13 @@ namespace PSXRacing.City
             }
             return ch;
         }
+
+        /// <summary>A branch's host as one polyline. (roads 11-30, under the shallow-fork rule) a host that is itself a
+        /// link goes on through its link pieces: the chain stopped at its first node (ramps were skipped), so a ramp
+        /// merging into a ramp was clipped only along the host's first piece and lay over the next (n566: e312 over
+        /// e10590, 15 m of layered pavement).</summary>
+        static Chain HostChain(CityMap map, CityMap.Edge M, int node) =>
+            BuildChain(map, M, node, linkChain: ShallowForkOn && M.link, GoreReach + 60f, null);
 
         /// <summary>The edge continuing <paramref name="e"/> through
         /// <paramref name="node"/>: the arm leaving the node most nearly the
@@ -3252,7 +3262,7 @@ namespace PSXRacing.City
         static IEnumerable<int> EmitBranch(CityMap map, Trims trims, TileMeshes tm, Vector2 min, Vector2 max,
                                CityMap.Edge L, CityMap.Edge M, int node)
         {
-            var host = BuildChain(map, M, node, linkChain: false, GoreReach + 60f, null);
+            var host = HostChain(map, M, node);
             var br = BuildChain(map, L, node, linkChain: true, GoreReach + 10f, host);
             foreach (var h in host.edges) foreach (var b in br.edges) clipPairs.Add(PairKey(b.index, h.index));
             foreach (var h in host.edges) goreEdges.Add(h.index);
@@ -3799,7 +3809,7 @@ namespace PSXRacing.City
 
         static Seat SeatOf(CityMap map, Trims trims, CityMap.Edge L, CityMap.Edge M, int node, bool intoOnly)
         {
-            var host = BuildChain(map, M, node, linkChain: false, GoreReach + 60f, null);
+            var host = HostChain(map, M, node);
             var br = BuildChain(map, L, node, linkChain: true, GoreReach + 10f, host);
             int side = 0;
             var on = new Dictionary<int, (float s0, float s1)>();
