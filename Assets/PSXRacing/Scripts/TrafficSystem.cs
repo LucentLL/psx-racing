@@ -1749,7 +1749,7 @@ namespace PSXRacing
         }
         public static bool SmoothBendOn = System.Environment.GetEnvironmentVariable("PSX_TRAFFIC_SMOOTH_BEND") != "0";
         const float BendWindowM = 24f;
-        public static bool KerbClampOn = System.Environment.GetEnvironmentVariable("PSX_TRAFFIC_KERB_CLAMP") != "0";
+        public static bool KerbClampOn = System.Environment.GetEnvironmentVariable("PSX_TRAFFIC_KERB_CLAMP") == "1";   // default OLD: with it a car standing on the two-lane block holds the oncoming stream for good (no way round but the other lane)
         const float KerbAirM = 0.15f, KerbBackM = 3f, KerbAheadM = 12f;
 
         bool LateralNear(Vector3 pos, float s, float lat)

@@ -526,7 +526,7 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
-                id = "traffickerb", group = LabGroup.Traffic, name = "TRAFFIC OFF THE KERB", when = LabWhen.Now,
+                id = "traffickerb", group = LabGroup.Traffic, name = "TRAFFIC OFF THE KERB", when = LabWhen.Now, def = () => false,
                 look = "City races: pulling over or edging round a stopped car, traffic keeps its wheels inside the mapped pavement.",
                 env = new[] { "PSX_TRAFFIC_KERB_CLAMP" }, members = new[] { "TrafficSystem.KerbClampOn" },
             });
