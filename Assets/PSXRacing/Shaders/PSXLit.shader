@@ -543,7 +543,9 @@ Shader "PSX/Lit"
             // (trees 12-01) the conifers' snow: its colour (linear, a touch blue as the ground's snow in shade), and how
             // much a needle texel's own brightness moves it along the facing band (bright tips catch snow first)
             #define LEAF_SNOW_TINT   float3(0.93, 0.96, 1.0)
-            #define LEAF_SNOW_TEXEL  1.5
+            #define LEAF_SNOW_TEXEL  3.0
+            #define LEAF_SNOW_FLOOR  0.22
+            #define LEAF_SNOW_CAP    0.90
             // FALL 2's leaf light (see the foliage light): the crown shade's floor, the sky and the sun let through
             #define FALL2_AO_FLOOR 0.55
             #define FALL2_THRU_SKY 0.30
@@ -2770,7 +2772,9 @@ Shader "PSX/Lit"
                 {
                     float snN = normalize(i.wnrm).y;
                     float snLum = dot(tex.rgb, float3(0.2126, 0.7152, 0.0722));
-                    float snK = smoothstep(_LeafSnow.y, _LeafSnow.z, snN + (snLum - 0.12) * LEAF_SNOW_TEXEL) * _LeafSnow.x;
+                    // (a floor: the frost and the snow caught in every spray, so a bough seen from below is not summer
+                    // green; a cap: the needles show through the load)
+                    float snK = max(smoothstep(_LeafSnow.y, _LeafSnow.z, snN + (snLum - 0.12) * LEAF_SNOW_TEXEL), LEAF_SNOW_FLOOR) * LEAF_SNOW_CAP * _LeafSnow.x;
                     float3 snCol = LEAF_SNOW_TINT * _LeafSnow.w * lerp(0.78, 1.04, saturate(snLum * 5.0));
                     tex.rgb = lerp(tex.rgb, snCol, saturate(snK));
                 }

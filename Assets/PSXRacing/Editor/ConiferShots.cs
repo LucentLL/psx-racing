@@ -737,7 +737,7 @@ namespace PSXRacing.EditorTools
             for (int i = 0; i < forest.inst.Length; i++)
             {
                 int bv = (int)forest.instScaleVar[i].y;
-                if (bv >= 0 && bv < forest.variants.Length && forest.variants[bv] != null && !forest.variants[bv].conifer && VName(bv).StartsWith("beech_tree_02")) cand.Add(i);
+                if (bv >= 0 && bv < forest.variants.Length && forest.variants[bv] != null && !forest.variants[bv].conifer && System.Array.Exists(ConiferShots.Env("CS_AP_BEECH", "beech_tree_02").Split(','), bn => VName(bv).StartsWith(bn))) cand.Add(i);
             }
             foreach (string hourName in ConiferShots.Env("CS_AP_HOURS", "Noon").Split(','))
             {
@@ -750,8 +750,8 @@ namespace PSXRacing.EditorTools
             {
                 int v = (int)forest.instScaleVar[k].y;
                 string vn = VName(v);
-                string sp = vn.Split('_')[0] + hsuf;
-                if (done.Contains(sp) || !(vn.EndsWith("Mature") || vn.EndsWith("Snag") || vn.StartsWith("beech_tree_02"))) continue;
+                string sp = (vn.StartsWith("beech") ? vn : vn.Split('_')[0]) + hsuf;
+                if ((ConiferShots.Env("CS_AP_CONIFERS", "1") != "1" && forest.variants[v].conifer) || done.Contains(sp) || !(vn.EndsWith("Mature") || vn.EndsWith("Snag") || vn.StartsWith("beech_tree_0"))) continue;
                 var q = InstPos(k);
                 int pi = NearestPath(q, out float lat);
                 if (lat < 8f || lat > 30f) continue;
@@ -798,16 +798,16 @@ namespace PSXRacing.EditorTools
                     float hpx = Mathf.Abs(b.y - a.y), cxp = (a.x + b.x) * 0.5f, wpx = hpx * 0.45f;
                     int x0 = Mathf.Clamp((int)(cxp - wpx * 0.5f), 0, W - 1), x1 = Mathf.Clamp((int)(cxp + wpx * 0.5f), 0, W - 1);
                     int y0 = Mathf.Clamp((int)Mathf.Min(a.y, b.y), 0, H - 1), y1 = Mathf.Clamp((int)Mathf.Max(a.y, b.y), 0, H - 1);
-                    int n = 0, f = 0; double l = 0;
+                    int n = 0, f = 0; double l = 0, sR = 0, sG = 0, sB = 0;
                     for (int y = y0; y <= y1; y++)
                         for (int x = x0; x <= x1; x++)
                         {
                             int ix = y * W + x; n++;
-                            if (id[ix].r > 127) { f++; var c = col[ix]; l += (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 255.0; }
+                            if (id[ix].r > 127) { f++; var c = col[ix]; l += (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 255.0; sR += c.r; sG += c.g; sB += c.b; }
                         }
                     float cov = n > 0 ? (float)f / n : 0f, lum = f > 0 ? (float)(l / f) : 0f;
                     string level = dm < edges[0] ? "LOD0" : dm < edges[1] ? "LOD1" : dm < edges[2] ? "LOD2" : "FAR CARD";
-                    Say($"  {dm,6:0} | {level,-8} | {cov:0.000} | {lum:0.000} | {(pc < 0 ? "-" : (cov - pc).ToString("+0.000;-0.000"))} | {(pl < 0 ? "-" : (lum - pl).ToString("+0.000;-0.000"))}  ({n} px)");
+                    Say($"  {dm,6:0} | {level,-8} | {cov:0.000} | {lum:0.000} | {(pc < 0 ? "-" : (cov - pc).ToString("+0.000;-0.000"))} | {(pl < 0 ? "-" : (lum - pl).ToString("+0.000;-0.000"))}  ({n} px) rgb {(f > 0 ? (sR / f).ToString("0") + "," + (sG / f).ToString("0") + "," + (sB / f).ToString("0") : "-")}");
                     pc = cov; pl = lum;
                 }
             }
@@ -819,6 +819,7 @@ namespace PSXRacing.EditorTools
         IEnumerator Cost(List<int> conInst)
         {
             int reps = int.TryParse(ConiferShots.Env("CS_REPS", "6"), out int r) ? r : 6;
+            bool snowCost = ConiferShots.Env("CS_COST_SNOW", "0") == "1";   // (trees 12-01) OLD | NEW snow instead of cards | models
             Time.timeScale = 1f; VolumetricClouds.Paused = false;
             var chase = cam.GetComponent<ChaseCamera>() ?? FindAnyObjectByType<ChaseCamera>();
             if (chase != null) chase.enabled = true;
@@ -836,7 +837,7 @@ namespace PSXRacing.EditorTools
                     for (int side = 0; side < 2; side++)
                     {
                         bool models = (k + side) % 2 == 0;
-                        forest.ApplyConiferCards(!models);
+                        if (snowCost) SnowOld(!models); else forest.ApplyConiferCards(!models);
                         for (int i = 0; i < 6; i++) { car.ResetTo(pos, Quaternion.LookRotation(tg), seated: true); yield return null; }
                         for (int i = 0; i < 16; i++)
                         {
@@ -849,12 +850,12 @@ namespace PSXRacing.EditorTools
                         }
                         view.measure = false;
                     }
-                forest.ApplyConiferCards(false);
+                forest.ApplyConiferCards(false); SnowOld(false);
                 float Mean(List<float> l) { double s = 0; foreach (var x in l) s += x; return l.Count > 0 ? (float)(s / l.Count) : 0f; }
                 float Med(List<float> l) { l.Sort(); return l.Count > 0 ? l[l.Count / 2] : 0f; }
                 double MeanL(List<long> l) { double s = 0; foreach (var x in l) s += x; return l.Count > 0 ? s / l.Count : 0; }
                 double MeanI(List<int> l) { double s = 0; foreach (var x in l) s += x; return l.Count > 0 ? s / l.Count : 0; }
-                Say($"COST {vw} at wp {at}: MODELS {Mean(aMs):0.000} ms (median {Med(aMs):0.000}), {MeanL(aTri) / 1e6:0.00} M tris, {MeanI(aDc):0} draws | CARDS {Mean(bMs):0.000} ms (median {Med(bMs):0.000}), {MeanL(bTri) / 1e6:0.00} M tris, {MeanI(bDc):0} draws | MODELS-CARDS {Mean(aMs) - Mean(bMs):+0.000;-0.000} ms ({reps} x 2 blocks of 16 frames, render + GPU wait of the main view at {W}x{H}; editor stats count every camera)");
+                Say((snowCost ? "SNOW COST (MODELS = snow NEW, CARDS = snow OLD) " : "") + $"COST {vw} at wp {at}: MODELS {Mean(aMs):0.000} ms (median {Med(aMs):0.000}), {MeanL(aTri) / 1e6:0.00} M tris, {MeanI(aDc):0} draws | CARDS {Mean(bMs):0.000} ms (median {Med(bMs):0.000}), {MeanL(bTri) / 1e6:0.00} M tris, {MeanI(bDc):0} draws | MODELS-CARDS {Mean(aMs) - Mean(bMs):+0.000;-0.000} ms ({reps} x 2 blocks of 16 frames, render + GPU wait of the main view at {W}x{H}; editor stats count every camera)");
             }
             Time.timeScale = 0f;
         }
