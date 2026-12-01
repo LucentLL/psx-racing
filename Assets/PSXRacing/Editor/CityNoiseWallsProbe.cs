@@ -115,6 +115,42 @@ namespace PSXRacing.EditorTools
                 }
                 log.Append($"  existing meshes identical OLD | NEW: {same}, different: {diff}\n");
 
+                // (follow-up) the freeway lamp posts standing behind a shoulder wall (within 6 m of its line, on its back side)
+                if (System.Environment.GetEnvironmentVariable("PSX_NW_LAMPS") != "0")
+                {
+                    CityNoiseWalls.On = true;
+                    int behind = 0, lampsNear = 0, seatedPosts = 0;
+                    foreach (var w in CityNoiseWalls.Walls) seatedPosts += w.seated;
+                    foreach (var (tx, tz) in wallTiles)
+                    {
+                        var tm = CityMeshes.Build(map, world.NodeTrims, world.Buildings, tx, tz);
+                        foreach (var l in tm.lamps)
+                        {
+                            var f = new Vector2(l.foot.x + tm.origin.x, l.foot.z + tm.origin.z);
+                            if (Mathf.FloorToInt(f.x / CityMeshes.TileSize) != tx || Mathf.FloorToInt(f.y / CityMeshes.TileSize) != tz) continue;
+                            bool isBehind = false, isNear = false;
+                            foreach (var w in CityNoiseWalls.Walls)
+                            {
+                                if (w.kind != CityNoiseWalls.KindShoulder || f.x < w.min.x - 20f || f.x > w.max.x + 20f || f.y < w.min.y - 20f || f.y > w.max.y + 20f) continue;
+                                for (int k = 0; k < w.panels && !isBehind; k++)
+                                {
+                                    if (!w.clear[k]) continue;
+                                    Vector2 a = w.post[k], d = w.post[k + 1] - a;
+                                    float t = Mathf.Clamp01(Vector2.Dot(f - a, d) / Mathf.Max(d.sqrMagnitude, 1e-6f));
+                                    var q = a + d * t;
+                                    if ((f - q).magnitude > 6f) continue;
+                                    isNear = true;
+                                    var front = new Vector2(-d.y, d.x).normalized * w.side;
+                                    if (Vector2.Dot(f - q, front) < 0f) isBehind = true;
+                                }
+                            }
+                            if (isNear) lampsNear++;
+                            if (isBehind) behind++;
+                        }
+                    }
+                    log.Append($"LAMPS: {lampsNear} street lamp posts within 6 m of a shoulder wall, {behind} of them BEHIND it (not moved); shoulder posts seated on the drawn edge: {seatedPosts}\n");
+                }
+
                 // ---- the poses
                 var poses = new List<(string id, Vector2 p, float hdg)>();
                 var ends = new Dictionary<string, (Vector2 at, Vector2 u, Vector2 front)>();

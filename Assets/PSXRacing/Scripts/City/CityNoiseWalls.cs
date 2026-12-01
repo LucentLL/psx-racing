@@ -66,6 +66,14 @@ namespace PSXRacing.City
         /// line, or a deck within <see cref="DeckClearM"/>.</summary>
         public const float ClearM = 1.0f, DeckClearM = 6f;
         public const int MinRunPanels = 2;
+        /// <summary>THE SEAT: a shoulder wall's line this far past the drawn pavement edge (the panel's
+        /// half thickness and the barrier's foot: the barrier meets the shoulder), its break test then
+        /// <see cref="SeatClearM"/> (its own road at SeatM must not break it). PSX_CITY_NOISEWALL_SEAT=0: the mapped line.</summary>
+        public const float SeatM = 0.68f, SeatClearM = 0.4f;
+        /// <summary>The grey walls lit from the lamp table, not the lamp field (CityWorld.NoiseWallMat).
+        /// PSX_CITY_NOISEWALL_TABLELIGHT=0: the field as every other surface.</summary>
+        public static bool TableLightOn = System.Environment.GetEnvironmentVariable("PSX_CITY_NOISEWALL_TABLELIGHT") != "0";
+        public static bool SeatOn = System.Environment.GetEnvironmentVariable("PSX_CITY_NOISEWALL_SEAT") != "0";
         /// <summary>Panel heights (over the barrier / over the ground), the
         /// panel's thickness, the posts' half size along and their stand-out
         /// past each face, the cap's height and overhang.</summary>
@@ -110,6 +118,8 @@ namespace PSXRacing.City
             public float side;   // +1: the front (the road's side) is LEFT of the line's direction
             public float medianPast;
             public string why;
+            /// <summary>Posts moved onto the drawn shoulder edge (THE SEAT).</summary>
+            public int seated;
         }
 
         static Wall[] walls;
@@ -194,10 +204,10 @@ namespace PSXRacing.City
             }
         }
 
-        static bool Blocked(CityMap map, Vector2 p)
+        static bool Blocked(CityMap map, Vector2 p, float clearM)
         {
             Roads(map, p, out float any, out bool deck, out _, out _, out _, out _);
-            return any < ClearM || deck;
+            return any < clearM || deck;
         }
 
         public static void Solve(CityMap map, Wall w)
@@ -233,14 +243,41 @@ namespace PSXRacing.City
             w.medianPast = pasts.Count > 0 ? pasts[pasts.Count / 2] : float.MaxValue;
             w.kind = pasts.Count * 2 > n + 1 && w.medianPast <= ShoulderMaxM ? KindShoulder : KindSetBack;
             w.side = (sideVote != 0f ? sideVote : anyVote) >= 0f ? 1f : -1f;
+            // THE SEAT (12-01 follow-up, his photo 9): a shoulder wall stands on its barrier AT the drawn
+            // pavement's edge - every post moved square to the nearest highway line to SeatM past its edge
+            // (the barrier's foot then meets the shoulder: no grass between). The OSM line keeps only where
+            // the wall starts and ends (the posts' stations along it). A post with no highway edge within
+            // reach keeps its mapped place.
+            float clearM = ClearM;
+            var seatJump = new bool[n];
+            if (w.kind == KindShoulder && SeatOn)
+            {
+                clearM = SeatClearM;
+                for (int k = 0; k <= n; k++)
+                {
+                    var p = w.post[k];
+                    Roads(map, p, out _, out _, out float hp, out Vector2 hf, out int he, out _);
+                    if (he < 0 || hp < -3f || hp > ShoulderMaxM + 3f) continue;
+                    var o = p - hf;
+                    if (o.sqrMagnitude < 1e-4f) continue;
+                    w.post[k] = hf + o.normalized * (map.edges[he].width * 0.5f + SeatM);
+                    w.seated++;
+                }
+                // a post that changed lines (a ramp beside the main line) leaves a panel far off the spacing: broken there
+                for (int k = 0; k < n; k++)
+                {
+                    float L = Vector2.Distance(w.post[k], w.post[k + 1]);
+                    seatJump[k] = L > PostM * 1.6f || L < PostM * 0.4f;
+                }
+            }
             // the breaks: a panel is clear when five points along it are
             w.clear = new bool[n];
             var postBlocked = new bool[n + 1];
-            for (int k = 0; k <= n; k++) postBlocked[k] = Blocked(map, w.post[k]);
+            for (int k = 0; k <= n; k++) postBlocked[k] = Blocked(map, w.post[k], clearM);
             for (int k = 0; k < n; k++)
             {
-                bool ok = !postBlocked[k] && !postBlocked[k + 1];
-                for (int q = 1; q <= 3 && ok; q++) ok = !Blocked(map, Vector2.Lerp(w.post[k], w.post[k + 1], q * 0.25f));
+                bool ok = !postBlocked[k] && !postBlocked[k + 1] && !seatJump[k];
+                for (int q = 1; q <= 3 && ok; q++) ok = !Blocked(map, Vector2.Lerp(w.post[k], w.post[k + 1], q * 0.25f), clearM);
                 w.clear[k] = ok;
             }
             // runs shorter than MinRunPanels are left out
