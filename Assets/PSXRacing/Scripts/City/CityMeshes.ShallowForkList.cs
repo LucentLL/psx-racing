@@ -28,7 +28,6 @@ namespace PSXRacing.City
             (1926, -14246.56f, 7517.14f, "a 2-lane and a 1-lane motorway link merge"),
             (2309, -2103.69f, 3354.99f, "a 2-lane motorway link forks into 1 + 2 lanes"),
             (3924, -8293.74f, -5238.31f, "a 1-lane and a 2-lane motorway link merge"),
-            (8465, 13170.97f, -10058.64f, "Independence Boulevard / Guion Lane merge"),
         };
 
         static CityMap sfMap; static bool[] sfNode;

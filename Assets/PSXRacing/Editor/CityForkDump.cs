@@ -104,7 +104,7 @@ namespace PSXRacing.EditorTools
                     var tm = CityMeshes.Build(map, trims, buildings, Mathf.FloorToInt(p.x / CityMeshes.TileSize), Mathf.FloorToInt(p.y / CityMeshes.TileSize));
                     sb.Append(string.Format(inv, "== triangles within {0:0.0} m of ({1:0.0}, {2:0.0})\n", r, p.x, p.y));
                     // (roads 11-30) what stands on the ground there too (the island gate's non-road meshes)
-                    foreach (var (name, m) in new[] { ("ground", tm.ground), ("kerbs", tm.kerbs), ("barriers", tm.barriers), ("banks", tm.banks) })
+                    foreach (var (name, m) in new[] { ("ground", tm.ground), ("kerbs", tm.kerbs), ("barriers", tm.barriers), ("banks", tm.banks), ("structure", tm.structure), ("guardrails", tm.guardrails) })
                     {
                         if (m == null) continue;
                         var mv = m.vertices; var mo = tm.origin;
