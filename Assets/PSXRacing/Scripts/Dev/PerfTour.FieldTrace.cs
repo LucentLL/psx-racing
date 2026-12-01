@@ -107,8 +107,9 @@ namespace PSXRacing
             ftAi = new StringBuilder(1 << 20); ftAi.Append("t,id,s,lat,v,thr,brk,why,contact,block,state\n");
             gnSb = new StringBuilder("kind,s,lat,x,z,roadY,groundY,over,collider\n");
             ftHits = new StringBuilder(1 << 16);
-            ftHits.Append("t,car,kind,mps,hard,other,layer,otherKind,vMe,vOther,cmd,laneV,trafSpeed,servoExcess,wrecked,age,relV,bodyN,nx,ny,nz,worstBefore,s,lat,x,z,tdir,tlat\n");
+            ftHits.Append("t,car,kind,mps,hard,other,layer,otherKind,vMe,vOther,cmd,laneV,trafSpeed,servoExcess,wrecked,age,relV,bodyN,nx,ny,nz,worstBefore,s,lat,x,z,tdir,tlat,cpY,roadY,otherY,carY,tileAgo\n");
             CollisionResponder.HitDetail -= FtHit; CollisionResponder.HitDetail += FtHit;
+            ftTiles = new StringBuilder("t,tx,tz,colliders\n"); City.CityWorld.TileBuilt -= FtTile; City.CityWorld.TileBuilt += FtTile;
             // &wreck=S[:lat]: a staged wreck in a lane (the same obstacle for every arm and seed)
             ftWreckS = -1f; ftWreckLat = 1.83f; ftLeadS = 0f;
             string wq = ShotLink.Query(Request() ?? "", "wreck");
@@ -422,6 +423,14 @@ namespace PSXRacing
         // (traffic faults 11-30) every hit a race car's responder counts: what it was into, both bodies' own speeds, and
         // for a traffic car the velocity its servo handed it against the one its lane gives it. Written as _hits.csv.
         StringBuilder ftHits;
+        readonly Dictionary<string, float> ftTileBuilt = new Dictionary<string, float>();
+        StringBuilder ftTiles;
+        void FtTile(City.CityWorld.TileTiming tt)
+        {
+            if (tt.treeFrame) return;
+            ftTileBuilt["Tile_" + tt.tx + "_" + tt.tz] = Time.time;
+            if (ftTiles != null && ftTiles.Length < 400000) ftTiles.Append((Time.time - ftT0).ToString("0.000", FtCI)).Append(',').Append(tt.tx).Append(',').Append(tt.tz).Append(',').Append(tt.colliders).Append('\n');
+        }
         void FtHit(CollisionResponder r, Collision c, float mps, bool hard, Vector3 n)
         {
             if (ftHits == null || r == null) return;
@@ -449,6 +458,17 @@ namespace PSXRacing
                 sA = hh * ftPath.spacing + Vector3.Dot(car.transform.position - o, tg); lA = Vector3.Dot(car.transform.position - o, rt);
             }
             var p = car != null ? car.transform.position : Vector3.zero;
+            // a static: the contact's height, the road's and the struck collider's own surface straight under it, and
+            // the last time that collider's tile was built (a collider stood up under a car at speed)
+            float cpY = float.NaN, roadY = float.NaN, otherY = float.NaN, tileAgo = float.NaN;
+            if (orb == null && c.contactCount > 0 && c.collider != null)
+            {
+                Vector3 cp = c.GetContact(0).point; cpY = cp.y;
+                if (Physics.Raycast(cp + Vector3.up * 3f, Vector3.down, out RaycastHit rh, 8f, 1 << 8, QueryTriggerInteraction.Ignore)) roadY = rh.point.y;
+                if (c.collider.Raycast(new Ray(cp + Vector3.up * 3f, Vector3.down), out RaycastHit oh, 8f)) otherY = oh.point.y;
+                var tn = c.collider.transform.parent != null ? c.collider.transform.parent.name : "";
+                if (ftTileBuilt.TryGetValue(tn, out float tb)) tileAgo = Time.time - tb;
+            }
             ftHits.Append((Time.time - ftT0).ToString("0.000", FtCI)).Append(',').Append(r.name.Replace(',', ';')).Append(',').Append(kind).Append(',')
                   .Append(mps.ToString("0.00", FtCI)).Append(',').Append(hard ? 1 : 0).Append(',').Append(other.Replace(',', ';')).Append(',')
                   .Append(layer >= 0 ? LayerMask.LayerToName(layer) : "?").Append(',').Append(racer ? "racer" : traf ? "traffic" : orb != null ? "body" : "static").Append(',')
@@ -458,7 +478,9 @@ namespace PSXRacing
                   .Append(c.relativeVelocity.magnitude.ToString("0.00", FtCI)).Append(',').Append(bodyN.ToString("0.00", FtCI)).Append(',')
                   .Append(n.x.ToString("0.00", FtCI)).Append(',').Append(n.y.ToString("0.00", FtCI)).Append(',').Append(n.z.ToString("0.00", FtCI)).Append(',')
                   .Append(r.WorstHit.ToString("0.00", FtCI)).Append(',').Append(sA.ToString("0.0", FtCI)).Append(',').Append(lA.ToString("0.00", FtCI)).Append(',')
-                  .Append(p.x.ToString("0.00", FtCI)).Append(',').Append(p.z.ToString("0.00", FtCI)).Append(',').Append(tdir).Append(',').Append(tlat.ToString("0.00", FtCI)).Append('\n');
+                  .Append(p.x.ToString("0.00", FtCI)).Append(',').Append(p.z.ToString("0.00", FtCI)).Append(',').Append(tdir).Append(',').Append(tlat.ToString("0.00", FtCI)).Append(',')
+                  .Append(cpY.ToString("0.00", FtCI)).Append(',').Append(roadY.ToString("0.00", FtCI)).Append(',').Append(otherY.ToString("0.00", FtCI)).Append(',')
+                  .Append(p.y.ToString("0.00", FtCI)).Append(',').Append(tileAgo.ToString("0.00", FtCI)).Append('\n');
         }
 
         StringBuilder ftTraf, ftAi; TrackPath ftPath; float ftWreckS = -1f, ftWreckLat = 1.83f, ftLeadS;
@@ -485,6 +507,7 @@ namespace PSXRacing
             if (ftAi != null) { Post(id + "_ai.csv", ftAi.ToString()); ftAi = null; }
             CollisionResponder.HitDetail -= FtHit;
             if (ftHits != null) { Post(id + "_hits.csv", ftHits.ToString()); ftHits = null; }
+            City.CityWorld.TileBuilt -= FtTile; if (ftTiles != null) { Post(id + "_tiles.csv", ftTiles.ToString()); ftTiles = null; }
             if (gnSb != null)
             {
                 Post(id + "_ground.csv", gnSb.ToString()); gnSb = null;

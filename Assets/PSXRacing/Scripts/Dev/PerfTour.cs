@@ -299,7 +299,7 @@ namespace PSXRacing
             {
                 ftT0 = Time.time; ftPath = null;
                 ftHits = new StringBuilder(1 << 14);
-                ftHits.Append("t,car,kind,mps,hard,other,layer,otherKind,vMe,vOther,cmd,laneV,trafSpeed,servoExcess,wrecked,age,relV,bodyN,nx,ny,nz,worstBefore,s,lat,x,z,tdir,tlat\n");
+                ftHits.Append("t,car,kind,mps,hard,other,layer,otherKind,vMe,vOther,cmd,laneV,trafSpeed,servoExcess,wrecked,age,relV,bodyN,nx,ny,nz,worstBefore,s,lat,x,z,tdir,tlat,cpY,roadY,otherY,carY,tileAgo\n");
                 CollisionResponder.HitDetail -= FtHit; CollisionResponder.HitDetail += FtHit;
             }
 
