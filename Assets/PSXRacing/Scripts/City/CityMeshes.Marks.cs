@@ -1424,6 +1424,10 @@ namespace PSXRacing.City
             float plus = PlusOf(e);
             float pA = plus + LineModel.ShiftAt(e, A.s), pB = plus + LineModel.ShiftAt(e, B.s);
             int quads = 0;
+            // (roads 12-01) at a judged zone a dashed or dotted line's gaps take pavement texels a full texel inside the
+            // band: a quarter texel from the band's edge the filter drew a quarter of the lane line beside it, a hairline
+            // of paint along every gap (seen from the car at Wendover as a thin line joining two dashes)
+            bool sfz = SfAll || sfZoneEdges.Contains(e.index);
             float cA = latLA, cB = latLB;
             for (int i = 0; i <= mcols.Count; i++)
             {
@@ -1437,13 +1441,13 @@ namespace PSXRacing.City
                 {
                     case 1:
                     {
-                        float pL = (tex.bandHi + 0.75f) / tw, pR = (tex.bandLo + 0.25f) / tw;
+                        float pL = (tex.bandHi + (sfz ? -0.5f : 0.75f)) / tw, pR = (tex.bandLo + (sfz ? 1.5f : 0.25f)) / tw;
                         quads += StripDashed(bk, A, B, latLA, latRA, latLB, latRB, c.loA, c.loB, c.hiA, c.hiB, c.uL, c.uR, pL, pR, v0, v1);
                         break;
                     }
                     case 3:
                         quads += Dotted(bk, A, B, latLA, latRA, latLB, latRB, c.loA, c.loB, c.hiA, c.hiB, wHi, wLo,
-                                        (tex.bandHi + 0.75f) / tw, (tex.bandLo + 0.25f) / tw, v0, v1, along);
+                                        (tex.bandHi + (sfz ? -0.5f : 0.75f)) / tw, (tex.bandLo + (sfz ? 1.5f : 0.25f)) / tw, v0, v1, along);
                         break;
                     default:
                         Strip(bk, A, B, latLA, latRA, latLB, latRB, c.loA, c.loB, c.hiA, c.hiB, c.uL, c.uR, v0, v1);

@@ -23,6 +23,22 @@ namespace PSXRacing.City
         static readonly (int node, float x, float z, string what)[] SfJudged =
         {
             (3583, 3970.70f, 1762.95f, "Wendover: East Independence Blvd / Albemarle Rd (owner 11-27, race h6 before checkpoint 7)"),
+            // CANDIDATES UNDER JUDGEMENT (12-01): trimmed to the judged ones before the gates
+            (152, -19116.39f, 8152.40f, "merge: motorway_link 1 lanes + motorway_link 1 lanes"),
+            (556, -8038.57f, -5123.39f, "merge: motorway_link 1 lanes + motorway_link 2 lanes"),
+            (566, -10928.98f, 6262.48f, "merge: motorway_link 1 lanes + motorway_link 2 lanes"),
+            (700, 10151.11f, -6719.39f, "fork: trunk_link 1 lanes + trunk_link 1 lanes"),
+            (1407, 7259.05f, 6055.58f, "fork: North Sharon Amity Road 2 lanes + East W T Harris Boulevard 3 lanes"),
+            (1900, 4180.59f, 1699.81f, "merge: Albemarle Road 2 lanes + East Independence Expressway 3 lanes"),
+            (1926, -14246.56f, 7517.14f, "merge: motorway_link 2 lanes + motorway_link 1 lanes"),
+            (2302, -1409.78f, 3866.38f, "merge: I-277 2 lanes + US 74 2 lanes"),
+            (2309, -2103.69f, 3354.99f, "fork: motorway_link 1 lanes + motorway_link 2 lanes"),
+            (3924, -8293.74f, -5238.31f, "merge: motorway_link 1 lanes + motorway_link 2 lanes"),
+            (6274, 15650.32f, 21900.33f, "merge: primary_link 1 lanes + primary_link 2 lanes"),
+            (7070, -1671.51f, 2307.39f, "fork: South Kings Drive 3 lanes + South Kings Drive 1 lanes"),
+            (8465, 13170.97f, -10058.64f, "merge: Independence Boulevard 2 lanes + Guion Lane 1 lanes"),
+            (5555, 5626.10f, 11812.46f, "fork: University City Boulevard 4 lanes + primary_link 1 lanes"),
+            (2343, 5564.98f, 11840.71f, "merge: North Tryon Street 2 lanes + primary_link 1 lanes"),
         };
 
         static CityMap sfMap; static bool[] sfNode;

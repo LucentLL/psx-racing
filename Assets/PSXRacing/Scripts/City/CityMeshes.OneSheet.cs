@@ -37,6 +37,8 @@ namespace PSXRacing.City
         static readonly List<int[]> osLandRoads = new List<int[]>(16);
         static int osLandId = -1;
         static bool osActive;
+        static readonly HashSet<int> osCutBy = new HashSet<int>();
+        public static long OneSheetCurtains;
         /// <summary>What stands at a ribbon span's sides (its lips, its verge shelf: EmitSide's pieces in the driving
         /// and ground buckets): owner = OsSideBase + the edge. Guests like the ribbon itself, by the same relations.</summary>
         public const int OsSideBase = 5000000;
@@ -225,7 +227,7 @@ namespace PSXRacing.City
                 if (!osByBucket.TryGetValue(r.bk, out var l)) osByBucket[r.bk] = l = new List<OsRange>(32);
                 l.Add(r);
             }
-            osAdded.Clear();
+            osAdded.Clear(); osCutBy.Clear();
             foreach (var kv in osByBucket) OsClipBucket(map, kv.Key, kv.Value, tm);
             OsChevrons(map, tm);
             OneSheetMs += clock.Elapsed.TotalMilliseconds;
@@ -469,7 +471,7 @@ namespace PSXRacing.City
                         }
                         else one = Mathf.Abs(m.y - yb) <= AttachDy;
                         if (!one) { osNext.Add(pc); continue; }
-                        cut = true;
+                        cut = true; osCutBy.Add(q.edge);
                         var rest = pc;
                         for (int j = 0; j < 4 && rest.Count >= 3; j++)
                         {
@@ -513,6 +515,41 @@ namespace PSXRacing.City
                     if (tm.tap != null && !land && !side && bkSlot >= 0) tm.tap.pieces.Add((bkSlot, baseV, pc.Count, guest));
                     if (!land && !side && !gore) osAdded.Add((bk, baseV, pc.Count, guest));
                 }
+            }
+            // (roads 12-01) THE CUT GUEST'S CURTAINS. Under every section line a ribbon hangs a curtain 3 cm deep, drawn
+            // both ways, in a later pass (no range of ONE SHEET's). Where a guest's sheet was cut away from over its host
+            // and stood 3 to 7 cm proud of it, its curtains were left standing across the host's lane: thin risers seen
+            // from both sides (the island gate's SEETHRU at the gores). A curtain no range owns, standing out of the
+            // surface of a ribbon that cut a guest here, goes with the sheet it hung from.
+            if (osCutBy.Count > 0)
+            {
+                int w = 0; bool dropped = false;
+                for (int k = 0; k + 2 < osNewT.Count; k += 3)
+                {
+                    int i0 = osNewT[k], i1 = osNewT[k + 1], i2 = osNewT[k + 2];
+                    bool drop = false;
+                    if (i0 < nV && i1 < nV && i2 < nV && osOwner[i0] < 0)
+                    {
+                        Vector3 a = bk.v[i0], b = bk.v[i1], c = bk.v[i2];
+                        float den = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+                        if (Mathf.Abs(den) < 1e-7f)
+                        {
+                            var m = (a + b + c) / 3f; float top = Mathf.Max(a.y, Mathf.Max(b.y, c.y));
+                            var mp = new Vector2(m.x, m.z);
+                            if (osGrid.TryGetValue(OsKey(Mathf.FloorToInt(m.x / OsCell), Mathf.FloorToInt(m.z / OsCell)), out var l))
+                                foreach (int bi in l)
+                                {
+                                    var q = osBands[bi];
+                                    if (!osCutBy.Contains(q.edge) || !OsInBand(q, mp)) continue;
+                                    float over = top - OsBandY(q, mp);
+                                    if (over > 0.004f && over < AttachDy) { drop = true; break; }
+                                }
+                        }
+                    }
+                    if (drop) { dropped = true; OneSheetCurtains++; continue; }
+                    osNewT[w++] = i0; osNewT[w++] = i1; osNewT[w++] = i2;
+                }
+                if (dropped) { osNewT.RemoveRange(w, osNewT.Count - w); changed = true; }
             }
             if (changed) { tl.Clear(); tl.AddRange(osNewT); }
         }

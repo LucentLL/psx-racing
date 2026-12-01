@@ -297,7 +297,7 @@ namespace PSXRacing.EditorTools
             }
             counts.Append($" KINK {kinks}");
             if (lim.TryGetValue("KINK", out int lk) && kinks > lk) fails.Add($"KINK {kinks} > {lk}");
-            log.Append($"SPOT {sp.id} [{sp.kind}]:{counts} => {(fails.Count == 0 ? "PASS" : "FAIL (" + string.Join(", ", fails) + ")")}" + "\n");
+            log.Append($"SPOT {sp.id} [{sp.kind}]:{counts} => {(fails.Count == 0 ? "PASS" : "FAIL (" + string.Join(", ", fails) + ")")} (kink count before the zone-step correction {CityKinkProbe.KinksNearRaw})" + "\n");
         }
 
         static readonly StringBuilder arcLine = new StringBuilder();

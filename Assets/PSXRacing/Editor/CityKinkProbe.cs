@@ -66,9 +66,26 @@ namespace PSXRacing.EditorTools
         /// within r + 40 m, and every ribbon outline within r. The spot table's KINK.</summary>
         /// <summary>(roads 12-01) Set by a dump: every kink KinksNear counts, as text (null: not kept).</summary>
         public static List<string> KinkNotes;
+        /// <summary>(roads 12-01) The last KinksNear's count as it was before the correction below (every outline vertex).</summary>
+        public static int KinksNearRaw;
+        /// <summary>(roads 12-01) NOT A FREE EDGE: an outline vertex where the ribbon has no width (a branch's collapsed
+        /// stretch inside its host: nothing is drawn there), or beside one, or at the end of a piece that runs ACROSS the
+        /// road along a section (the host's step at a merge zone's nose, where the branch's own ribbon takes the pavement
+        /// on). The probe counted these as kinks: seven at every zone it met (Wendover: 16 -> 25 with nothing angular drawn).</summary>
+        static bool NotAnEdge(Vector2[] side, Vector2[] other, int i)
+        {
+            for (int j = i - 1; j <= i + 1; j++) if ((side[j] - other[j]).sqrMagnitude < 0.05f * 0.05f) return true;
+            var across = (other[i] - side[i]).normalized;
+            for (int j = i - 1; j <= i; j++)
+            {
+                var d = side[j + 1] - side[j]; float len = d.magnitude;
+                if (len > 0.5f && Mathf.Abs(Vector2.Dot(d / len, across)) > 0.8f) return true;
+            }
+            return false;
+        }
         public static int KinksNear(CityMap map, CityMeshes.Trims trims, Vector2 p, float r)
         {
-            int n = 0;
+            int n = 0; int skipped = 0;
             var ring = new List<(Vector2 p, bool mouthNext, bool arc, int edge)>(64);
             var seen = new HashSet<int>();
             for (int nd = 0; nd < map.nodes.Length; nd++)
@@ -114,8 +131,12 @@ namespace PSXRacing.EditorTools
                 catch (System.Exception) { continue; }
                 foreach (var side in new[] { L, R })
                     for (int i = 1; i + 1 < side.Length; i++)
-                        if ((side[i] - p).magnitude <= r && Kink(side[i - 1], side[i], side[i + 1], out float tdr)) { n++; KinkNotes?.Add(string.Format(CultureInfo.InvariantCulture, "ribbon e{0} {1} ({2:0.00},{3:0.00}) turn {4:0.00} deg pieces {5:0.00} / {6:0.00} m", ei, side == L ? "L" : "R", side[i].x, side[i].y, tdr, (side[i] - side[i - 1]).magnitude, (side[i + 1] - side[i]).magnitude)); }
+                        if ((side[i] - p).magnitude <= r && Kink(side[i - 1], side[i], side[i + 1], out float tdr))
+                        {
+                            if (L.Length == R.Length && NotAnEdge(side, side == L ? R : L, i)) { skipped++; continue; }
+                            n++; KinkNotes?.Add(string.Format(CultureInfo.InvariantCulture, "ribbon e{0} {1} ({2:0.00},{3:0.00}) turn {4:0.00} deg pieces {5:0.00} / {6:0.00} m", ei, side == L ? "L" : "R", side[i].x, side[i].y, tdr, (side[i] - side[i - 1]).magnitude, (side[i + 1] - side[i]).magnitude)); }
             }
+            KinksNearRaw = n + skipped;
             return n;
         }
 
