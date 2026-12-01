@@ -450,6 +450,12 @@ namespace PSXRacing.City
             }
             foreach (var z in cands) if (z.k < 0) Drop(map, z);
             cands.RemoveAll(z => z.k < 0);
+            // (roads 11-30) A ZONE THAT STANDS KEEPS ITS STAND-DOWN. Two branches leaving one node on one side each ask
+            // the same mouth ease to stand down (one tag: the node, the other arm, the side); the one turned away
+            // ("beside another zone's aux lane") gave the ease back for both, so the road coming in narrowed to the
+            // through arm before the node and the host's aux lane then began at the node as a square step a lane wide
+            // (n3854: e2650 5.5 m at the node, e2647 9.1 m from it).
+            if (ShallowForkOn) foreach (var z in cands) if (z.style == 'G' && z.gTag != 0) LineModel.CentreOnly(map, z.gTag, true);
             zonePairs.Clear();
             foreach (var z in cands) foreach (var k in z.pairs) zonePairs.Add(k);
             Zones.AddRange(cands);
