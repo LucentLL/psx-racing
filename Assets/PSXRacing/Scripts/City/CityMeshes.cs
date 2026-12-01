@@ -3302,10 +3302,13 @@ namespace PSXRacing.City
             float openFrom = 0f, openTo = 0f, prevTravelled = 0f;
             bool sfPastNose = false; float prevGap = 0f;   // (roads 11-30) the paved gore's rounded nose (CityMeshes.ForkGore.cs)
             // ...not a turn bay's: a bay is its host's lane to a stop line by its own nose (ROAD_RULES section 3; spots 79, 80)
-            // ...nor the outer of two branches that leave (or meet) one host on one side at one node: the inner one's
-            // pavement lies between it and the host, so its gap to the host is no gore of its own (ground was laid over
-            // the inner ramp: n3854's three exits). It keeps the old filler under both.
-            bool sfGore = ShallowForkOn && !(zoneHere != null && zoneHere.bay) && !LineModel.IsBayEdge(L.index) && !SfOuterSibling(map, trims, L, M, node);
+            // ...nor two (or three) branches that leave (or meet) one host on one side at one node: each one's gap to the
+            // host holds the other's pavement, so neither is a gore of its own (ground was laid over the inner ramp and as
+            // an island in the outer one's pavement: n3854's three exits). They keep the old filler under both.
+            // ...nor a divided road's two carriageways where they part (two one-way arms in OPPOSITE senses at the node):
+            // the gap between them is a median, not a gore (ground was laid as a strip in a painted median: n10361)
+            bool sfOpposed = L.oneway && M.oneway && (L.a == node) != (M.a == node);
+            bool sfGore = ShallowForkOn && !sfOpposed && !(zoneHere != null && zoneHere.bay) && !LineModel.IsBayEdge(L.index) && !SfOuterSibling(map, trims, L, M, node);
             BranchSample last = default;
             bool lastOk = false, detached = false;
             yield return 0;

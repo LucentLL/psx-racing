@@ -29,12 +29,12 @@ namespace PSXRacing.City
         public static int SfMouths, SfMouthPieces; public static float SfMouthM;
         static readonly List<LineModel.LineAt> sfMouthLines = new List<LineModel.LineAt>(16);
 
-        /// <summary>L is the OUTER of two branches of host M at this node on one side of it, the same way (both leave or
-        /// both arrive): another branch lies between it and the host.</summary>
+        /// <summary>L is one of two (or more) branches of host M at this node on one side of it, the same way (both leave
+        /// or both arrive): their gores lie in each other's pavement, and each keeps the old filler under both.</summary>
         static bool SfOuterSibling(CityMap map, Trims t, CityMap.Edge L, CityMap.Edge M, int node)
         {
             var dM = OutDir(M, node); var dL = OutDir(L, node);
-            float crossL = dM.x * dL.y - dM.y * dL.x, dotL = Vector2.Dot(dM, dL);
+            float crossL = dM.x * dL.y - dM.y * dL.x;
             bool leaves = L.a == node;
             foreach (int ki in map.nodeEdges[node])
             {
@@ -42,9 +42,9 @@ namespace PSXRacing.City
                 var K = map.edges[ki];
                 if (K.a == K.b || t.BranchAt(K, node) != M.index || (K.a == node) != leaves) continue;
                 var dK = OutDir(K, node);
-                float crossK = dM.x * dK.y - dM.y * dK.x, dotK = Vector2.Dot(dM, dK);
+                float crossK = dM.x * dK.y - dM.y * dK.x;
                 if ((crossK >= 0f) != (crossL >= 0f)) continue;   // the other side of the host
-                if (dotK > dotL || (dotK == dotL && ki < L.index)) return true;   // K is nearer the host's line
+                return true;   // (either of the two: the inner one's ground lay as an island in the outer one's pavement, n3854)
             }
             return false;
         }
