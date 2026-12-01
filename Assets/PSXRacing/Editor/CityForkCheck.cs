@@ -13,8 +13,9 @@ namespace PSXRacing.EditorTools
     /// IN ROADS 11-30. The island gate reads 0 at the Wendover split, so it cannot judge this class. Read from the tiles
     /// as the game builds them (CityMeshes.Build, live, cache off) around each spot, and from the line model. Every
     /// place names WHO (the road tap: a ribbon's edge, GoreBase + a gore's host, FanBase + a fan's node, -1 untapped).
-    ///   (a) PAINT IN A LANE. A painted texel (a road triangle whose U lies in a line column of its profile, the top
-    ///       sheet there) inside a lane's interior (more than 0.45 m in from both of the lane's own LinesAt lines, laid
+    ///   (a) PAINT IN A LANE. A painted texel (a 0.25 m cell of the top sheet whose own U lies in a line column of its
+    ///       profile; stage 4 asked for a whole TRIANGLE inside one column, so a full-width span drawn as one quad, its U
+    ///       running 0..1, showed it no lines at all) inside a lane's interior (more than 0.45 m in from both of the lane's own LinesAt lines, laid
     ///       where the edge's ribbon is drawn: past its trims, not on a branch's clipped stretch, not over a merge zone's
     ///       cut), on the lane's own level (within 1.5 m):
     ///         FOREIGN   another road's ribbon painted it: the fault.
@@ -217,29 +218,31 @@ namespace PSXRacing.EditorTools
                     if (!CityMeshes.RoadSlot((int)tm.roadSlots[sm], out int prof, out int surf)) continue;
                     bool concrete = surf >= 2;
                     LineModel.Layout lay = prof != CityMeshes.JunctionProfile && prof >= 0 && prof < RoadProfiles.ProfileCount ? LineModel.LayoutOf(prof) : null;
+                    float[] colLo = null, colHi = null; bool[] colSolid = null;
+                    if (lay != null && lay.x0 != null)
+                    {
+                        colLo = new float[lay.x0.Length]; colHi = new float[lay.x0.Length]; colSolid = new bool[lay.x0.Length];
+                        for (int j = 0; j < lay.x0.Length; j++)
+                        {
+                            colLo[j] = lay.x0[j] / (float)lay.texW - 1e-4f; colHi[j] = (lay.x1[j] + 1) / (float)lay.texW + 1e-4f;
+                            colSolid[j] = lay.kind[j] == LineModel.KEdgeP || lay.kind[j] == LineModel.KEdgeM || lay.kind[j] == LineModel.KYellow;
+                        }
+                    }
                     var t = tm.roads.GetTriangles(sm);
                     h.tris += t.Length / 3;
                     for (int i = 0; i + 2 < t.Length; i += 3)
                     {
                         Vector3 a = v[t[i]], b = v[t[i + 1]], c = v[t[i + 2]];
-                        bool paint = false, solid = false;
-                        if (lay != null && uv != null && uv.Length == v.Length && lay.x0 != null)
-                        {
-                            float ua = uv[t[i]].x, ub = uv[t[i + 1]].x, uc = uv[t[i + 2]].x;
-                            for (int j = 0; j < lay.x0.Length; j++)
-                            {
-                                float lo = lay.x0[j] / (float)lay.texW - 1e-4f, hi = (lay.x1[j] + 1) / (float)lay.texW + 1e-4f;
-                                if (ua >= lo && ua <= hi && ub >= lo && ub <= hi && uc >= lo && uc <= hi)
-                                {
-                                    paint = true;
-                                    solid = lay.kind[j] == LineModel.KEdgeP || lay.kind[j] == LineModel.KEdgeM || lay.kind[j] == LineModel.KYellow;
-                                    break;
-                                }
-                            }
-                        }
+                        float ua = 0f, ub = 0f, uc = 0f;
+                        bool haveU = colLo != null && uv != null && uv.Length == v.Length;
+                        if (haveU) { ua = uv[t[i]].x; ub = uv[t[i + 1]].x; uc = uv[t[i + 2]].x; }
                         int who = own[t[i]];
-                        Raster(a, b, c, N, m0, (k, y) =>
+                        Raster(a, b, c, ua, ub, uc, N, m0, (k, y, u) =>
                         {
+                            // (roads 11-30) the cell's own U against the profile's line columns: a full-width span is ONE quad
+                            // whose U runs 0..1, and stage 4's test (a triangle wholly inside one column) never saw its lines
+                            bool paint = false, solid = false;
+                            if (haveU) for (int j = 0; j < colLo.Length; j++) if (u >= colLo[j] && u <= colHi[j]) { paint = true; solid = colSolid[j]; break; }
                             if (cnt[k] < 255) cnt[k]++;
                             if (y > top[k]) { sec[k] = top[k]; secC[k] = topC[k]; secW[k] = topW[k]; top[k] = y; topC[k] = concrete; topP[k] = paint; topS[k] = solid; topW[k] = who; }
                             else if (y > sec[k]) { sec[k] = y; secC[k] = concrete; secW[k] = who; }
@@ -382,7 +385,7 @@ namespace PSXRacing.EditorTools
             return o;
         }
 
-        static void Raster(Vector3 a, Vector3 b, Vector3 c, int N, float m0, System.Action<int, float> put)
+        static void Raster(Vector3 a, Vector3 b, Vector3 c, float ua, float ub, float uc, int N, float m0, System.Action<int, float, float> put)
         {
             float minx = Mathf.Min(a.x, Mathf.Min(b.x, c.x)), maxx = Mathf.Max(a.x, Mathf.Max(b.x, c.x));
             float minz = Mathf.Min(a.z, Mathf.Min(b.z, c.z)), maxz = Mathf.Max(a.z, Mathf.Max(b.z, c.z));
@@ -401,7 +404,7 @@ namespace PSXRacing.EditorTools
                     float l2 = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / den;
                     float l3 = 1f - l1 - l2;
                     if (l1 < -1e-4f || l2 < -1e-4f || l3 < -1e-4f) continue;
-                    put(j * N + i, l1 * a.y + l2 * b.y + l3 * c.y);
+                    put(j * N + i, l1 * a.y + l2 * b.y + l3 * c.y, l1 * ua + l2 * ub + l3 * uc);
                 }
             }
         }
