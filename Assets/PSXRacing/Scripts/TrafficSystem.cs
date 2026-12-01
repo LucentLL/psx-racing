@@ -406,6 +406,8 @@ namespace PSXRacing
             public TrafficContact contact;   // (cityai round 6) the racer touching it now
             public float stagedUntil;   // (cityai round 6) dev harness: a staged wreck is kept until then
             public float pushedUntil;   // (cityai round 6) a push from behind counts as one knock until then
+            public Vector3 lastTarget; public bool haveTarget;   // (traffic faults 11-30) the lane point it was sent to last step
+            public Vector3 laneVel; public float bornAt;   // (traffic faults 11-30) dev: the velocity its lane gives it; when born
         }
 
         /// <summary>Called by RaceManager.Start once the path is final (a
@@ -546,6 +548,11 @@ namespace PSXRacing
         /// editor: the same spot, the same 10.2 m/s). Now a knock while a racer is pressing on the car is that
         /// racer's.</summary>
         public static bool KnockByTouchOn = System.Environment.GetEnvironmentVariable("PSX_TRAFFIC_KNOCK_BY_TOUCH") != "0";
+        /// <summary>(traffic faults 11-30) SERVO SPEED IS THE CAR'S SPEED (PSX_TRAFFIC_SERVO_CAP, LAB row TRAFFIC SERVO: REAL
+        /// SPEED). The body is handed its lane's own motion plus a pull back onto the lane of at most
+        /// <see cref="ServoPullMps"/>, not (target - position) / step whatever the distance (Place).</summary>
+        public static bool ServoCapOn = System.Environment.GetEnvironmentVariable("PSX_TRAFFIC_SERVO_CAP") != "0";
+        const float ServoPullMps = 4f;
         /// <summary>For the harness: knocks renamed to the racer touching the car.</summary>
         public static int KnocksRenamed, PushedOn;
         const float NoseInS = 4f, NoseCreepMps = 1.2f;
@@ -1076,6 +1083,7 @@ namespace PSXRacing
             TempersSeen[(int)free.temper]++;
             free.wanderPhase = Random.Range(0f, 6.2832f);
             free.tailed = 0f;
+            free.haveTarget = false; free.bornAt = Time.time;
             var def = TrackCatalog.At(RaceHandoff.TrackIndex);
             float limit = (def != null ? def.speedLimitKmh : 80f) / 3.6f;
             // The level's flow: RUSH HOUR crawls at half to three-quarters of
@@ -1461,9 +1469,28 @@ namespace PSXRacing
             {
                 c.rb.position = target; c.rb.rotation = laneRot;
                 c.go.transform.SetPositionAndRotation(target, laneRot);
+                c.lastTarget = target; c.haveTarget = true;
                 return;
             }
-            c.rb.linearVelocity = c.commanded = (target - c.rb.position) / Time.fixedDeltaTime;
+            Vector3 cmd = (target - c.rb.position) / Time.fixedDeltaTime;
+            // (traffic faults 11-30, SERVO SPEED IS THE CAR'S SPEED) the step's velocity is the lane's own motion (from the
+            // last lane point to this one, no faster than the car drives) plus a pull back onto the lane of at most
+            // ServoPullMps: a body a racer has pushed 0.6 m off its point was sent back at 30 m/s, a speed it never had,
+            // which the racer's contact read as a 100 km/h hit (and the solver used to shove the racer)
+            if (ServoCapOn && c.haveTarget)
+            {
+                float dt = Time.fixedDeltaTime;
+                Vector3 lane = (target - c.lastTarget) / dt;
+                float laneMax = Mathf.Max(c.speed, 0f) + Mathf.Abs(c.latVel) + 1.5f;
+                if (lane.sqrMagnitude > laneMax * laneMax) lane = lane.normalized * laneMax;
+                Vector3 pull = (c.lastTarget - c.rb.position) / dt;
+                if (pull.sqrMagnitude > ServoPullMps * ServoPullMps) pull = pull.normalized * ServoPullMps;
+                cmd = lane + pull;
+                c.laneVel = lane;
+            }
+            else c.laneVel = c.haveTarget ? (target - c.lastTarget) / Time.fixedDeltaTime : cmd;
+            c.lastTarget = target; c.haveTarget = true;
+            c.rb.linearVelocity = c.commanded = cmd;
             c.hasCommand = true;
             c.rb.MoveRotation(laneRot);
         }
@@ -1830,6 +1857,19 @@ namespace PSXRacing
         }
 
         /// <summary>(cityai round 6) dev trace: every live traffic car with the rule that set its speed this step.</summary>
+        /// <summary>(traffic faults 11-30) dev hits log: a traffic body's state when a racer reports a hit on it - the
+        /// velocity the servo handed it this step, the velocity its lane gives it, its lane speed, wrecked, age.</summary>
+        public bool DebugServo(Rigidbody rb, out Vector3 commanded, out Vector3 laneVel, out float speed, out bool wrecked, out float age, out float s, out float latNow, out int dir)
+        {
+            commanded = laneVel = Vector3.zero; speed = 0f; wrecked = false; age = -1f; s = 0f; latNow = 0f; dir = 0;
+            foreach (var c in live)
+            {
+                if (c.rb != rb) continue;
+                commanded = c.commanded; laneVel = c.laneVel; speed = c.speed; wrecked = c.wrecked; age = Time.time - c.bornAt; s = c.s; latNow = c.latNow; dir = c.dir;
+                return true;
+            }
+            return false;
+        }
         public struct DebugCar { public Rigidbody rb; public float s, lat, latNow, speed, vWant, gap, leaderV, halfW; public int dir; public bool wrecked; public string why, temper; }
         public void DebugCars(List<DebugCar> into)
         {

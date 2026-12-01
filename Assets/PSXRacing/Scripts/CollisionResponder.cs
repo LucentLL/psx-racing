@@ -51,6 +51,9 @@ namespace PSXRacing
         /// <summary>The same hit with the collider itself - traffic cars share
         /// names, so a harness that finds "what" by name finds another car.</summary>
         public static event System.Action<CollisionResponder, float, bool, Collider> HitReportedOn;
+        /// <summary>(traffic faults 11-30) the same hit with the whole contact and its averaged normal: the dev tour's
+        /// hits log (what each counted hit was into, the bodies' own speeds). Read by nothing in the game.</summary>
+        public static event System.Action<CollisionResponder, Collision, float, bool, Vector3> HitDetail;
 
         /// <summary>Count of DISCRETE heavy impacts, as opposed to the continuous
         /// <see cref="DamageScore"/>. The insurance record wants incidents, not
@@ -257,6 +260,7 @@ namespace PSXRacing
             if (normalSpeed < minImpactSpeed) return;
 
             bool hard = incidence >= GlancingIncidence;
+            HitDetail?.Invoke(this, c, normalSpeed, hard, n);
             HitReportedOn?.Invoke(this, normalSpeed, hard, c.collider);
             HitReported?.Invoke(this, normalSpeed, hard, c.collider != null ? c.collider.name : "?");
             DamageScore += normalSpeed * (hard ? 1.6f : 0.4f);
