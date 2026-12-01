@@ -478,7 +478,9 @@ namespace PSXRacing.City
                     // (n13203 / n13204) only; elsewhere a shallow join keeps the
                     // host's line as before (counted: PSX_CITY_R23_SCOPE=all
                     // draws them city-wide for an audit)
-                    if (shallow && !InR23Scope(map.nodes[node])) { MarkStats.mouthsDottedOut++; continue; }
+                    // (roads 11-30) under the shallow-fork rule every shallow mouth with no zone is dotted, city-wide: no
+                    // solid line across a mouth (the fork check's ACROSS counts what is left)
+                    if (shallow && !InR23Scope(map.nodes[node]) && !ShallowForkOn) { MarkStats.mouthsDottedOut++; continue; }
                     var lay = LineModel.LayoutOf(M);
                     float sN = M.a == node ? 0f : M.length;
                     var nM = LineModel.SectionLeft(M, sN);
