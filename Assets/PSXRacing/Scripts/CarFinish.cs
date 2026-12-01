@@ -24,6 +24,7 @@ namespace PSXRacing
         static bool Env(string n) => System.Environment.GetEnvironmentVariable(n) != "0";
 
         static bool studioLights = System.Environment.GetEnvironmentVariable("PSX_CARFINISH_STUDIO") == "1";   // default OLD: NOT MET (see HANDOFF CAR FINISH 12-01)
+        static bool darkPaint = System.Environment.GetEnvironmentVariable("PSX_CARFINISH_DARKPAINT") == "1";
         static bool skyBeads = System.Environment.GetEnvironmentVariable("PSX_CARFINISH_BEADS") == "1";   // default OLD: beads met, the wet gloss under overcast not (HANDOFF)
 
         /// <summary>The viewers' stage mirrors a lit showroom (strip lights, soft boxes, a lit floor).</summary>
@@ -31,9 +32,12 @@ namespace PSXRacing
         /// <summary>Beads on every panel mirror the world through their own domes; the wet film keeps its contrast.</summary>
         public static bool SkyBeads { get => skyBeads; set { skyBeads = value; Push(); } }
 
+        /// <summary>(follow-up) Dark paint is paint, not glass: a pane only above the belt on a face not flat to the sky.</summary>
+        public static bool DarkPaint { get => darkPaint; set { darkPaint = value; Push(); } }
+
         public static void Push()
         {
-            Shader.SetGlobalVector(OffId, new Vector4(skyBeads ? 0f : 1f, 0f, 0f, 0f));
+            Shader.SetGlobalVector(OffId, new Vector4(skyBeads ? 0f : 1f, darkPaint ? 0f : 1f, 0f, 0f));
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]

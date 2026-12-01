@@ -435,7 +435,13 @@ namespace PSXRacing
                 id = "skybeads", group = LabGroup.Cars, name = "RAIN BEADS ON EVERY PANEL", when = LabWhen.Now, def = () => false,
                 look = "Chase view in rain: beads on the bonnet, roof and boot lid as on the bumper, each with a bright crown and a dark rim. Glass unchanged.",
                 env = new[] { "PSX_CARFINISH_BEADS" }, members = new[] { "CarFinish.SkyBeads" },
+            });            Register(new LabRow
+            {
+                id = "darkpaint", group = LabGroup.Cars, name = "DARK PAINT IS PAINT", when = LabWhen.Now, def = () => false,
+                look = "A black or dark car: glossy paint on the road and in the car viewer (not a dark mirror, not matte); its windows stay glass.",
+                env = new[] { "PSX_CARFINISH_DARKPAINT" }, members = new[] { "CarFinish.DarkPaint" },
             });
+
             // stage round 3 (merged 11-25): the lamp switch is read every frame, so live
             Register(new LabRow
             {

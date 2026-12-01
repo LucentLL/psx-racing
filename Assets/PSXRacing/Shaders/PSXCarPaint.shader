@@ -574,6 +574,10 @@ Shader "PSX/CarPaint"
             float _PSXPaintDebug;   // 0 in the game
             // (CAR FINISH 12-01, CarFinish.cs) 0 = the new look per switch: x the beads' own mirror on the paint
             float4 _PSXCarFinishOff;
+            #define PANE_BELT_LO       0.78   // (DarkPaint) no pane below this height (m over the model's ground)...
+            #define PANE_BELT_HI       0.90   // ...a pane may be from this up
+            #define PANE_FLAT_LO       0.93   // a face whose up-component is over this starts to be paint (roof, bonnet, lid)...
+            #define PANE_FLAT_HI       0.97   // ...and is all paint from this
             #define BEAD_SLOPE         1.6    // a bead's dome: how far its rim's normal leans out (tan of ~58 deg)
             #define BEAD_LOD           1.0    // the world in a bead: a little soft (a 2-6 mm lens)
             #define BEAD_GROUND        0.35   // the ground in a bead's rim, dark under the car
@@ -832,6 +836,16 @@ Shader "PSX/CarPaint"
                 float matte = step(abs(tex.a - 0.5), 0.1);
                 glass *= 1.0 - matte;
                 glass *= 1.0 - glsFlat;   // a crack, crazed glass, a hole: no mirror
+                // (CAR FINISH 12-01 follow-up, CarFinish.DarkPaint, _PSXCarFinishOff.y 0; the owner's black HD coupe: a
+                // mirror on the road, matte on the viewer's dark stage, its beads on the glass path) The sheet rule above
+                // cannot tell black PAINT from glass - the coupe's paint texels (linear luminance ~0.013) score 0.95,
+                // MORE than its own windows (0.89) - and nothing in the delivered art marks a pane (no submesh, no mask
+                // channel, no vertex colour). Where a pane can be: above the belt (PANE_BELT_*, metres over the model's
+                // ground) on a face that is not flat to the sky (PANE_FLAT_*: a roof, a bonnet or a boot lid is paint; a
+                // windscreen or a back light raked under ~20 degrees from flat is not). Doors, wings, bumpers, the
+                // bonnet, the roof and the lid of a black car take the PAINT's coat: gloss, the clear coat, its beads.
+                if (_PSXCarFinishOff.y < 0.5)
+                    glass *= smoothstep(PANE_BELT_LO, PANE_BELT_HI, i.hgt) * (1.0 - smoothstep(PANE_FLAT_LO, PANE_FLAT_HI, normalize(i.bnrm).y));
                 float dull = _Dull;
 
                 // THE ONE LIGHT. A hemisphere ambient â€” the sky's colour from

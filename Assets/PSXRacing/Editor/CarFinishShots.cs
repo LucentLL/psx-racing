@@ -38,7 +38,7 @@ namespace PSXRacing.EditorTools
             Directory.CreateDirectory(outDir);
             foreach (var f in Directory.GetFiles(outDir)) File.Delete(f);
             System.Environment.SetEnvironmentVariable("PSX_PROFILE", "PC");
-            bool sWas = CarFinish.StudioLights, bWas = CarFinish.SkyBeads;
+            bool sWas = CarFinish.StudioLights, bWas = CarFinish.SkyBeads, dWas = CarFinish.DarkPaint;
             var t0 = System.DateTime.Now;
             int keepW = CarDotsShots.W, keepH = CarDotsShots.H;
             CarDotsShots.W = W; CarDotsShots.H = H;
@@ -59,7 +59,7 @@ namespace PSXRacing.EditorTools
             }
             finally
             {
-                CarFinish.StudioLights = sWas; CarFinish.SkyBeads = bWas;
+                CarFinish.StudioLights = sWas; CarFinish.SkyBeads = bWas; CarFinish.DarkPaint = dWas;
                 CarDotsShots.W = keepW; CarDotsShots.H = keepH;
                 Shader.SetGlobalFloat("_PSXPaintDebug", 0f);
                 Shader.SetGlobalVector(PaintGloss.CarDropsId, Vector4.zero);
@@ -70,7 +70,14 @@ namespace PSXRacing.EditorTools
             }
         }
 
-        static void Variant(bool nu) { CarFinish.StudioLights = nu; CarFinish.SkyBeads = nu; }
+        static void Variant(bool nu)
+        {
+            // CF_ROWS: which rows NEW means (studio,beads,darkpaint; default all three)
+            var rows = Env("CF_ROWS", "studio,beads,darkpaint");
+            CarFinish.StudioLights = nu && rows.Contains("studio");
+            CarFinish.SkyBeads = nu && rows.Contains("beads");
+            CarFinish.DarkPaint = nu && rows.Contains("darkpaint");
+        }
 
         static IEnumerable<string> States => Env("CF_STATES", "clean,dirty,wet").Split(',').Select(s => s.Trim());
 
@@ -223,7 +230,7 @@ namespace PSXRacing.EditorTools
                             foreach (bool nu in new[] { false, true })
                             {
                                 Variant(nu);
-                                foreach (int d in new[] { 2, 6, 16, 17, 18 })
+                                foreach (int d in Env("CF_DBGMODES", "2,6,16,17,18").Split(',').Select(int.Parse))
                                 {
                                     Shader.SetGlobalFloat("_PSXPaintDebug", d);
                                     viewer.RenderNow();
