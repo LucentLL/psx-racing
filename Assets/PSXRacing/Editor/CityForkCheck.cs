@@ -159,6 +159,7 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>The tap's owner of each vertex of the tile's road mesh (a ribbon's edge, GoreBase + host, FanBase + node, -1).</summary>
+        public static int[] OwnersOf(CityMeshes.TileMeshes tm) => Owners(tm);
         static int[] Owners(CityMeshes.TileMeshes tm)
         {
             var own = new int[tm.roads.vertexCount]; for (int i = 0; i < own.Length; i++) own[i] = -1;

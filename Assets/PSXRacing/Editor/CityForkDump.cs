@@ -74,6 +74,36 @@ namespace PSXRacing.EditorTools
                 }
             }
             catch (System.Exception ex) { sb.Append("FAILED: " + ex + "\n"); code = 1; }
+            // PSX_FD_TRI="x,z,r;...": every road triangle (its tap owner, plan corners, heights, u range) touching that disc
+            try
+            {
+                var map = CityMap.Get();
+                var trims = CityMeshes.NodeTrims(map);
+                var buildings = CityBuildings.Precompute(map);
+                CityMeshes.RecordTap = true;
+                foreach (var item in (System.Environment.GetEnvironmentVariable("PSX_FD_TRI") ?? "").Split(';'))
+                {
+                    var c = item.Split(','); if (c.Length < 3) continue;
+                    var p = new Vector2(float.Parse(c[0], inv), float.Parse(c[1], inv)); float r = float.Parse(c[2], inv);
+                    var tm = CityMeshes.Build(map, trims, buildings, Mathf.FloorToInt(p.x / CityMeshes.TileSize), Mathf.FloorToInt(p.y / CityMeshes.TileSize));
+                    sb.Append(string.Format(inv, "== triangles within {0:0.0} m of ({1:0.0}, {2:0.0})\n", r, p.x, p.y));
+                    if (tm.roads == null) continue;
+                    var own = CityForkCheck.OwnersOf(tm); var v = tm.roads.vertices; var uv = tm.roads.uv; var o = tm.origin;
+                    for (int sm = 0; sm < tm.roads.subMeshCount && sm < tm.roadSlots.Length; sm++)
+                    {
+                        var t = tm.roads.GetTriangles(sm);
+                        for (int i = 0; i + 2 < t.Length; i += 3)
+                        {
+                            Vector3 a = v[t[i]] + o, b = v[t[i + 1]] + o, cc = v[t[i + 2]] + o;
+                            float x0 = Mathf.Min(a.x, Mathf.Min(b.x, cc.x)), x1 = Mathf.Max(a.x, Mathf.Max(b.x, cc.x)), z0 = Mathf.Min(a.z, Mathf.Min(b.z, cc.z)), z1 = Mathf.Max(a.z, Mathf.Max(b.z, cc.z));
+                            if (p.x < x0 - r || p.x > x1 + r || p.y < z0 - r || p.y > z1 + r) continue;
+                            sb.Append(string.Format(inv, "  slot {0} owner {1} v{2}: ({3:0.00},{4:0.00},{5:0.000}) ({6:0.00},{7:0.00},{8:0.000}) ({9:0.00},{10:0.00},{11:0.000}) u {12:0.000} {13:0.000} {14:0.000}\n",
+                                tm.roadSlots[sm], own[t[i]], t[i], a.x, a.z, a.y, b.x, b.z, b.y, cc.x, cc.z, cc.y, uv[t[i]].x, uv[t[i + 1]].x, uv[t[i + 2]].x));
+                        }
+                    }
+                }
+            }
+            catch (System.Exception ex) { sb.Append("TRI FAILED: " + ex + "\n"); }
             File.WriteAllText(Path.Combine(root, $"city_forkdump_{tag}.txt"), sb.ToString());
             if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(code);
         }
