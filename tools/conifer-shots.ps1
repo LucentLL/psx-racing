@@ -5,7 +5,7 @@
 #
 #   powershell -ExecutionPolicy Bypass -File tools\conifer-shots.ps1 -Step build [-Stage BeechGap] [-Models all]
 #   powershell -ExecutionPolicy Bypass -File tools\conifer-shots.ps1 -Step play  [-Stage BeechGap] [-Out <folder>]
-param([ValidateSet("build", "play")][string]$Step = "build", [string]$Stage = "BeechGap", [string]$Models = "hemlock,spruce,fir,snags",
+param([ValidateSet("build", "play")][string]$Step = "build", [string]$Stage = "BeechGap", [string]$Models = "hemlock,pine,spruce,fir,snags",
       [string]$Out = "", [int]$MaxMinutes = 60, [string]$Me = "firs")
 $ErrorActionPreference = "Stop"
 $proj = if ($env:PSX_SANDBOX) { $env:PSX_SANDBOX } else { "C:\Users\mcgee\PSXRec" }
@@ -36,6 +36,7 @@ try {
     }
     # the owned NatureManufacture firs (Assets/StoreAssets/NMMountain/Trees; skipped when already staged)
     & "$PSScriptRoot\store-assets.ps1" -Dest $proj -Only "Mountain Trees"
+    & "$PSScriptRoot\store-assets.ps1" -Dest $proj -Only "Mountain Environment"
     if ($Step -eq "build") {
         $env:PSX_CONIFER_MODELS = $Models
         $log = "$proj\conifers_build.log"
