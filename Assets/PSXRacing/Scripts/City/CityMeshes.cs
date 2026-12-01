@@ -1703,7 +1703,7 @@ namespace PSXRacing.City
             var arms = new List<(CityMap.Edge e, Vector2 dir, float hw)>(8);
             var clipped = new List<int>(8);     // arm index -> arm it clips against, or -1
             HostMoves.Clear();
-            ShallowForkSwaps = 0; ShallowForkNodes.Clear(); sfThrough.Clear();
+            ShallowForkSwaps = 0; ShallowForkNodes.Clear(); sfThrough.Clear(); SfEnsure(map);
             var clipFirst = new List<int>(8);   // the first pair's host (the before): the crossing test and the fan trims read it
             int crossingCount = 0;
             var crossFlags = new bool[nn];
@@ -3061,7 +3061,7 @@ namespace PSXRacing.City
         /// that arm was a link (ramps were skipped), so a ramp merging into a ramp was clipped only along the host's
         /// first piece and lay over the next (n566: e312 over e10590, 15 m of layered pavement).</summary>
         static Chain HostChain(CityMap map, CityMap.Edge M, int node) =>
-            BuildChain(map, M, node, linkChain: false, GoreReach + 60f, null, anyKind: ShallowForkOn && M.link);
+            BuildChain(map, M, node, linkChain: false, GoreReach + 60f, null, anyKind: SfAt(node) && M.link);
 
         /// <summary>The edge continuing <paramref name="e"/> through
         /// <paramref name="node"/>: the arm leaving the node most nearly the
@@ -3121,7 +3121,7 @@ namespace PSXRacing.City
                     int n = end == 0 ? L.a : L.b;
                     int hostIdx = end == 0 ? trims.branchA[ei] : trims.branchB[ei];
                     if (hostIdx < 0) continue;
-                    if (!SfOpposed(L, map.edges[hostIdx], n)) OsNodeGuests(trims, ei, hostIdx, n);   // (roads 11-30) ONE SHEET's owners of this branch end, whoever draws its gore
+                    if (SfAt(n) && !SfOpposed(L, map.edges[hostIdx], n)) OsNodeGuests(trims, ei, hostIdx, n);   // (roads 11-30) ONE SHEET's owners of this branch end, whoever draws its gore
                     // (road-surface stage 1) a branch that leaves its host AT a node of a junction drawn as one surface: the
                     // junction's outline owns the gore and the clipped stretch (EmitBranch lays its pieces without the mask)
                     if (RoadSurfaceOn && JunctionSurfaces.AtNode(n) != null) continue;
@@ -3276,7 +3276,7 @@ namespace PSXRacing.City
             var host = HostChain(map, M, node);
             var br = BuildChain(map, L, node, linkChain: true, GoreReach + 10f, host);
             foreach (var h in host.edges) foreach (var b in br.edges) clipPairs.Add(PairKey(b.index, h.index));
-            if (!SfOpposed(L, M, node)) OsGuests(host, br);   // (roads 11-30) the branch chain's pieces are the host chain's guests, attached or not (ONE SHEET)
+            if (SfAt(node) && !SfOpposed(L, M, node)) OsGuests(host, br);   // (roads 11-30) the branch chain's pieces are the host chain's guests, attached or not (ONE SHEET)
             OsLandOf(host, br);   // ...and the two roads this gore's land lies between
             foreach (var h in host.edges) goreEdges.Add(h.index);
             foreach (var b in br.edges) goreEdges.Add(b.index);
@@ -3308,7 +3308,7 @@ namespace PSXRacing.City
             // ...nor a divided road's two carriageways where they part (two one-way arms in OPPOSITE senses at the node):
             // the gap between them is a median, not a gore (ground was laid as a strip in a painted median: n10361)
             bool sfOpposed = SfOpposed(L, M, node);
-            bool sfGore = ShallowForkOn && !sfOpposed && !(zoneHere != null && zoneHere.bay) && !LineModel.IsBayEdge(L.index) && !SfOuterSibling(map, trims, L, M, node);
+            bool sfGore = SfAt(node) && !sfOpposed && !(zoneHere != null && zoneHere.bay) && !LineModel.IsBayEdge(L.index) && !SfOuterSibling(map, trims, L, M, node);
             BranchSample last = default;
             bool lastOk = false, detached = false;
             yield return 0;
@@ -3419,7 +3419,7 @@ namespace PSXRacing.City
                         int osV0 = bk.Count;
                         bk.Up(prevOut, vOut, vIn, pIn,
                               new Vector2(0f, v0), new Vector2(0f, v1), new Vector2(1f, v1), new Vector2(1f, v0));
-                        OsGore(bk, (int)SlotOf(JunctionProfile, SurfaceOf(H, elev)), osV0, bk.Count, H.index);
+                        if (SfAt(node)) OsGore(bk, (int)SlotOf(JunctionProfile, SurfaceOf(H, elev)), osV0, bk.Count, H.index);
                         quads++;
                     }
                 }
@@ -3450,7 +3450,7 @@ namespace PSXRacing.City
             // AuditView's record of this gore's P and N (audits only)
             if (goreLog != null) RecordGore(map, trims, node, L, M, host, side, attachedTo, lastOk, detached, last, open, openFrom);
             if (attachedTo < 0f || side == 0) yield break;
-            if (!SfOpposed(L, M, node)) OsBranch(map, host, br, L, M, node, side);   // (roads 11-30) guests and owners for ONE SHEET
+            if (SfAt(node) && !SfOpposed(L, M, node)) OsBranch(map, host, br, L, M, node, side);   // (roads 11-30) guests and owners for ONE SHEET
             yield return 0;   // WP-09: the stations, then the clips
             stepPart = 22;
             if (open) hostOpen.Add((openFrom, openTo, false));

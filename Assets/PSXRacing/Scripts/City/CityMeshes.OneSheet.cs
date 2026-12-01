@@ -36,6 +36,7 @@ namespace PSXRacing.City
         public const int OsLandBase = 3000000;
         static readonly List<int[]> osLandRoads = new List<int[]>(16);
         static int osLandId = -1;
+        static bool osActive;
         /// <summary>What stands at a ribbon span's sides (its lips, its verge shelf: EmitSide's pieces in the driving
         /// and ground buckets): owner = OsSideBase + the edge. Guests like the ribbon itself, by the same relations.</summary>
         public const int OsSideBase = 5000000;
@@ -64,6 +65,7 @@ namespace PSXRacing.City
         static void OsBegin()
         {
             osRanges.Clear(); osBands.Clear(); osGuestOf.Clear(); osBranches.Clear(); osLandRoads.Clear(); osLandId = -1;
+            osActive = SfAll;   // (roads 12-01) a tile no judged node reaches records nothing and cuts nothing
             foreach (var l in osGrid.Values) l.Clear();
         }
 
@@ -74,6 +76,7 @@ namespace PSXRacing.City
         static void OsNodeGuests(Trims t, int branch, int host, int node)
         {
             if (!ShallowForkOn) return;
+            osActive = true;
             osGuestOf.Add(OsPair(branch, host));
             int other = t.throughA[node] == host ? t.throughB[node] : t.throughB[node] == host ? t.throughA[node] : -1;
             if (other >= 0 && other != branch) osGuestOf.Add(OsPair(branch, other));
@@ -84,6 +87,7 @@ namespace PSXRacing.City
         static void OsGuests(Chain host, Chain br)
         {
             if (!ShallowForkOn) return;
+            osActive = true;
             foreach (var h in host.edges) foreach (var b in br.edges) if (b != h) osGuestOf.Add(OsPair(b.index, h.index));
         }
 
@@ -100,7 +104,7 @@ namespace PSXRacing.City
         /// it, its vertices in its bucket.</summary>
         static void OsRibbon(Bucket bk, int slot, int v0, int v1, CityMap.Edge e, in Section A, in Section B, bool mine)
         {
-            if (!ShallowForkOn) return;
+            if (!ShallowForkOn || !osActive) return;
             if (mine && v1 > v0) osRanges.Add(new OsRange { bk = bk, v0 = v0, v1 = v1, owner = e.index, slot = slot });
             Vector2 a = new Vector2(A.L.x, A.L.z), b = new Vector2(B.L.x, B.L.z), c = new Vector2(B.R.x, B.R.z), d = new Vector2(A.R.x, A.R.z);
             float area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y) + (c.x - a.x) * (d.y - a.y) - (d.x - a.x) * (c.y - a.y);
@@ -124,6 +128,7 @@ namespace PSXRacing.City
         static void OsGore(Bucket bk, int slot, int v0, int v1, int hostEdge)
         {
             if (!ShallowForkOn || v1 <= v0) return;
+            osActive = true;
             osRanges.Add(new OsRange { bk = bk, v0 = v0, v1 = v1, owner = OsGoreBase + hostEdge, slot = slot });
         }
 
@@ -151,6 +156,7 @@ namespace PSXRacing.City
         /// <summary>Before a span's sides are laid: where each bucket stands.</summary>
         static void OsSideBegin()
         {
+            if (!osActive) return;
             if (osSideCount.Length != buckets.Length) osSideCount = new int[buckets.Length];
             for (int s = 0; s < buckets.Length; s++) osSideCount[s] = buckets[s] != null ? buckets[s].Count : 0;
         }
@@ -159,6 +165,7 @@ namespace PSXRacing.City
         /// lips and verge shelf stood on inside its host's pavement once its own sheet was cut away from under them).</summary>
         static void OsSideEnd(CityMap.Edge e)
         {
+            if (!osActive) return;
             for (int s = 0; s < buckets.Length && s < osSideCount.Length; s++)
             {
                 var bk = buckets[s];
@@ -200,7 +207,7 @@ namespace PSXRacing.City
 
         static void OneSheet(CityMap map, Trims trims, TileMeshes tm)
         {
-            if (!ShallowForkOn || osRanges.Count == 0 || osBands.Count == 0) return;
+            if (!ShallowForkOn || !osActive || osRanges.Count == 0 || osBands.Count == 0) return;
             var clock = System.Diagnostics.Stopwatch.StartNew();
             // two branches of one host, on one side of it, at one node, the same way: the outer one is the inner one's guest
             for (int i = 0; i < osBranches.Count; i++)
@@ -232,6 +239,7 @@ namespace PSXRacing.City
             var eg = map.edges[g]; var eo = map.edges[o];
             if (eg.a != eo.a && eg.a != eo.b && eg.b != eo.a && eg.b != eo.b) return false;
             int nShared = (eg.a == eo.a || eg.a == eo.b) ? eg.a : eg.b;
+            if (!SfAt(nShared)) return false;   // (roads 12-01) the judged nodes only
             // a divided road's two carriageways (opposite senses, side by side from the node): not this rule's. A link that
             // ARRIVES where a road LEAVES lies on the far side of the node from it: that pair is this rule's (the link's last
             // metres over the road beyond the node)

@@ -455,10 +455,19 @@ namespace PSXRacing.City
             // ("beside another zone's aux lane") gave the ease back for both, so the road coming in narrowed to the
             // through arm before the node and the host's aux lane then began at the node as a square step a lane wide
             // (n3854: e2650 5.5 m at the node, e2647 9.1 m from it).
-            if (ShallowForkOn) foreach (var z in cands) if (z.style == 'G' && z.gTag != 0) LineModel.CentreOnly(map, z.gTag, true);
+            if (ShallowForkOn) foreach (var z in cands) if (z.style == 'G' && z.gTag != 0 && SfAt(z.node)) LineModel.CentreOnly(map, z.gTag, true);
             zonePairs.Clear();
             foreach (var z in cands) foreach (var k in z.pairs) zonePairs.Add(k);
             Zones.AddRange(cands);
+            // (roads 12-01) the edges of the zones at judged nodes (a marked span's columns end on the ribbon's edge there)
+            sfZoneEdges.Clear();
+            foreach (var z in cands)
+            {
+                if (!SfAt(z.node)) continue;
+                sfZoneEdges.Add(z.branch); sfZoneEdges.Add(z.host); sfZoneEdges.Add(z.other);
+                foreach (var h in z.hostChain.edges) sfZoneEdges.Add(h.index);
+                foreach (var c in z.cuts) sfZoneEdges.Add(c.edge);
+            }
             BuildMs = (float)sw.Elapsed.TotalMilliseconds;
         }
         /// <summary>The last BuildMergeZones' time (ms).</summary>

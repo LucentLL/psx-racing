@@ -48,7 +48,7 @@ namespace PSXRacing.City
         static void ForkChevrons(CityMap map, Trims t, MergeZone z, Chain host, Chain br, float[] px, float[] pd, float xFrom, float xTo)
         {
             z.chevrons = null;
-            if (!ShallowForkOn || px == null || px.Length < 2 || xTo - xFrom < 3f) return;
+            if (!SfAt(z.node) || px == null || px.Length < 2 || xTo - xFrom < 3f) return;
             float DB(float x)
             {
                 if (x <= px[0]) return pd[0];

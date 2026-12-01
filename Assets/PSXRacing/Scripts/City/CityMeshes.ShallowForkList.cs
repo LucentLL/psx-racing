@@ -1,0 +1,65 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace PSXRacing.City
+{
+    // ======================================================================
+    //  ROADS 12-01: THE JUDGED NODES OF THE SHALLOW-FORK RULE.
+    //
+    //  The rule (CityMeshes.ShallowFork.cs and the files it names) is right at some nodes and not yet at others (three
+    //  exits on one side, shallow arms at a fan node, a 45 degree branch, the gates' SEETHRU and LINEUNDER). Until the
+    //  class is finished it is applied ONLY at the nodes below: each one judged on its own (every gate class OLD | NEW
+    //  at the node, a plan and a low chase frame, nothing circled). Everything the rule does - the through road, the
+    //  branch's host chain, ONE SHEET's cuts, the deck carry, the tone, the gore, the nose, the dotted mouth, the
+    //  marked spans' column clamp - asks SfAt(node), so a node off the list builds exactly as OLD.
+    //    PSX_CITY_SHALLOWFORK unset  the list (the default)
+    //    PSX_CITY_SHALLOWFORK=1      every node (the test arm: the fork check, the gates)
+    //    PSX_CITY_SHALLOWFORK=0      nowhere (OLD)
+    //  A node is named by its position (the graph's index is kept as a hint: a re-export may renumber).
+    // ======================================================================
+    public static partial class CityMeshes
+    {
+        /// <summary>(node index hint, x, z, what it is). Judged 12-01; see HANDOFF.md, ROADS 12-01.</summary>
+        static readonly (int node, float x, float z, string what)[] SfJudged =
+        {
+            (3583, 3970.70f, 1762.95f, "Wendover: East Independence Blvd / Albemarle Rd (owner 11-27, race h6 before checkpoint 7)"),
+        };
+
+        static CityMap sfMap; static bool[] sfNode;
+        /// <summary>Judged nodes found on the map now loaded, and the entries that matched no node within 2 m.</summary>
+        public static int SfListed, SfListMissing;
+        /// <summary>Edges of the merge zones at judged nodes (BuildMergeZones).</summary>
+        static readonly HashSet<int> sfZoneEdges = new HashSet<int>();
+
+        /// <summary>Resolve the list on a map (once a map; the elevation solve and the trims both call it).</summary>
+        public static void SfEnsure(CityMap map)
+        {
+            if (map == null || map == sfMap) return;
+            sfMap = map; sfNode = new bool[map.nodes.Length]; SfListed = SfListMissing = 0;
+            foreach (var j in SfJudged)
+            {
+                var p = new Vector2(j.x, j.z);
+                int n = j.node;
+                if (n < 0 || n >= map.nodes.Length || (map.nodes[n] - p).sqrMagnitude > 4f)
+                {
+                    n = -1; float best = 4f;
+                    for (int i = 0; i < map.nodes.Length; i++) { float d = (map.nodes[i] - p).sqrMagnitude; if (d < best) { best = d; n = i; } }
+                }
+                if (n >= 0) { if (!sfNode[n]) SfListed++; sfNode[n] = true; }
+                else { SfListMissing++; Debug.LogWarning($"[City] shallow-fork list: no node within 2 m of ({j.x:0.0}, {j.z:0.0}) '{j.what}'"); }
+            }
+        }
+
+        /// <summary>The shallow-fork rule applies at this node.</summary>
+        public static bool SfAt(int node) =>
+            ShallowForkOn && (SfAll || (sfNode != null && node >= 0 && node < sfNode.Length && sfNode[node]));
+
+        /// <summary>For reports: the judged nodes as resolved on the loaded map.</summary>
+        public static string SfListReport()
+        {
+            var sb = new System.Text.StringBuilder($"mode {(SfAll ? "ALL NODES" : ShallowForkOn ? "LIST" : "OFF")}; list {SfJudged.Length} entries, {SfListed} found, {SfListMissing} missing:");
+            if (sfNode != null) for (int i = 0; i < sfNode.Length; i++) if (sfNode[i]) sb.Append(" n").Append(i);
+            return sb.ToString();
+        }
+    }
+}

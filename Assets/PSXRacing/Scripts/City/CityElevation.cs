@@ -5646,6 +5646,7 @@ namespace PSXRacing.City
             AbutmentPairs = AbutmentEnds = AbutmentStations = AbutmentSkipped = 0; AbutmentMaxM = 0f; AbutmentForkSkips = 0; AbutmentForkLog.Clear();
             R10AbutReset();
             if (!TwinHoldsOn || map.deckPairs == null) return;
+            CityMeshes.SfEnsure(map);   // (roads 12-01) the deck carry asks the judged nodes too
             for (int pass = 0; pass < 2; pass++)
                 foreach (var pr in map.deckPairs)
                 {
@@ -5743,6 +5744,7 @@ namespace PSXRacing.City
                 foreach (int n in new[] { x.a, x.b })
                 {
                     if (map.nodeEdges[n].Count < 3) continue;
+                    if (!CityMeshes.SfAt(n)) continue;   // (roads 12-01) the judged nodes only
                     var dx = (x.a == n ? x.PointAt(Mathf.Min(10f, x.length)) : x.PointAt(Mathf.Max(0f, x.length - 10f))) - map.nodes[n];
                     foreach (int oi in map.nodeEdges[n])
                     {

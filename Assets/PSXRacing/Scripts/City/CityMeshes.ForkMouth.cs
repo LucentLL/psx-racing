@@ -25,6 +25,9 @@ namespace PSXRacing.City
         /// with a jog at its node: Providence Road's lane to I-485, 4.9 m out in 12 m and then 180 m alongside) is a lane
         /// alongside all the same.</summary>
         const float SfAlongsideMinM = 30f;
+        /// <summary>(roads 12-01) Rule 8's own sub-switch: PSX_CITY_SF_MOUTHS=0 keeps every mouth as OLD (the host's line
+        /// solid, Five Points' dotted) while the rest of the rule stands.</summary>
+        public static bool SfMouthsOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SF_MOUTHS") != "0";
         /// <summary>Since the last marks: mouths laid by the measured rule, their pieces and metres.</summary>
         public static int SfMouths, SfMouthPieces; public static float SfMouthM;
         static readonly List<LineModel.LineAt> sfMouthLines = new List<LineModel.LineAt>(16);

@@ -24,7 +24,11 @@ namespace PSXRacing.City
     // ======================================================================
     public static partial class CityMeshes
     {
-        public static bool ShallowForkOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SHALLOWFORK") == "1";
+        /// <summary>(roads 12-01) PSX_CITY_SHALLOWFORK: "1" = every node (the test arm), "0" = nowhere, unset = the judged
+        /// nodes (CityMeshes.ShallowForkList.cs). Everything the rule does asks <see cref="SfAt"/> for its node.</summary>
+        static readonly string sfEnv = System.Environment.GetEnvironmentVariable("PSX_CITY_SHALLOWFORK");
+        public static bool ShallowForkOn = sfEnv != "0";
+        public static bool SfAll = sfEnv == "1";
         public const float SfMaxDeg = 12f;
         /// <summary>Since the last trims: nodes whose through partner SF1 changed (and the first 40 of them).</summary>
         public static int ShallowForkSwaps; public static readonly List<int> ShallowForkNodes = new List<int>();
@@ -74,6 +78,7 @@ namespace PSXRacing.City
                     if (hi < 0 || sfFresh.ContainsKey(ei)) continue;
                     var e = map.edges[ei]; var h = map.edges[hi];
                     int n = end == 0 ? e.a : e.b;
+                    if (!SfAt(n)) continue;
                     if (!e.oneway || !h.oneway || e.a == e.b || (h.a != n && h.b != n) || (e.a == n) != (h.a == n)) continue;
                     sfFresh[ei] = IsFresh(h.hasAgeSeed ? h.ageSeed : h.pts[0]);
                 }
@@ -107,7 +112,7 @@ namespace PSXRacing.City
         /// </summary>
         static void ShallowForkThrough(List<(CityMap.Edge e, Vector2 dir, float hw)> arms, int n, ref int tA, ref int tB)
         {
-            if (!ShallowForkOn || tA < 0 || tB < 0 || arms.Count < 3) return;
+            if (!SfAt(n) || tA < 0 || tB < 0 || arms.Count < 3) return;
             float cosMax = Mathf.Cos(SfMaxDeg * Mathf.Deg2Rad);
             for (int pass = 0; pass < 2; pass++)
             {
