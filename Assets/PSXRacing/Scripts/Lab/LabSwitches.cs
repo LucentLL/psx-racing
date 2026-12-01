@@ -263,7 +263,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 // (trees 12-01: LIVE - models | the stage's hidden A/B card chunks; a stage built without models shows CARDS)
-                id = "conifers", group = LabGroup.World, name = "MOUNTAIN CONIFERS AS MODELS", when = LabWhen.Now, pcOnly = true,
+                id = "conifers", group = LabGroup.World, name = "CONIFERS AS MODELS", when = LabWhen.Now, pcOnly = true,
                 look = "Hemlock, white pine, red spruce, Fraser fir and snags as 3D trees (snow on what faces the sky in snow) instead of crossed cards. A stage built without models shows CARDS.",
                 env = new[] { "PSX_CONIFER_CARDS" }, members = new[] { "MeshForest.ConiferModelsLive" },
                 builtValue = () => MeshForest.ConiferModelsBuilt == "CARDS" ? "CARDS (BUILD)" : null,
