@@ -478,7 +478,7 @@ namespace PSXRacing.City
                     // (roads 11-30) THE LANE ALONGSIDE: under the shallow-fork rule a shallow mouth is measured on the
                     // two roads as drawn and dotted for as long as the host's edge line lies in the branch's travelled
                     // way, through the host's pieces, under 5 degrees too (CityMeshes.ForkMouth.cs)
-                    if (ShallowForkOn && shallow && MouthDotsOn && SfMouthRun(map, t, L, M, node)) continue;
+                    if (ShallowForkOn && MouthDotsOn && SfMouthRun(map, t, L, M, node, shallow ? 0f : SfAlongsideMinM)) continue;
                     if (shallow && (!MouthDotsOn || c >= cos5)) continue;
                     // round 4: dotted mouths are proven at Five Points' slip
                     // (n13203 / n13204) only; elsewhere a shallow join keeps the

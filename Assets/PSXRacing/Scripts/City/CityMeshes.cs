@@ -4715,8 +4715,10 @@ namespace PSXRacing.City
                             else if (!UnionPartnerAt(trims, e.index, sp)) EmitPier(map, trims, e, tm, sp);
                         }
                     }
+                    if (ShallowForkOn) OsSideBegin();   // (roads 11-30) ONE SHEET: what the sides lay is this edge's too
                     for (int side = -1; side <= 1; side += 2)
                         EmitSide(map, trims, tm, e, i, side, v0, v1);
+                    if (ShallowForkOn) OsSideEnd(e);
                     if (spanLog != null) RecordSpan(e, A, B, f);   // AuditView's record (audits only)
                 }
                 if (BridgeDetailOn) EmitAbutments(map, trims, tm, e, min, max);   // the bridges pass: backwalls at the fills

@@ -36,6 +36,10 @@ namespace PSXRacing.City
         public const int OsLandBase = 3000000;
         static readonly List<int[]> osLandRoads = new List<int[]>(16);
         static int osLandId = -1;
+        /// <summary>What stands at a ribbon span's sides (its lips, its verge shelf: EmitSide's pieces in the driving
+        /// and ground buckets): owner = OsSideBase + the edge. Guests like the ribbon itself, by the same relations.</summary>
+        public const int OsSideBase = 5000000;
+        static int[] osSideCount = new int[0];
         /// <summary>Totals since load: guest triangles tested, dropped whole, cut; the time.</summary>
         public static long OneSheetTested, OneSheetDropped, OneSheetCut; public static double OneSheetMs;
 
@@ -142,6 +146,27 @@ namespace PSXRacing.City
             osRanges.Add(new OsRange { bk = bk, v0 = v0, v1 = v1, owner = OsLandBase + osLandId, slot = -1 });
         }
 
+        static bool OsSideSlot(int s) => s == (int)Slot.Ground || s == (int)Slot.Pavement || RoadSlot(s, out _, out _);
+
+        /// <summary>Before a span's sides are laid: where each bucket stands.</summary>
+        static void OsSideBegin()
+        {
+            if (osSideCount.Length != buckets.Length) osSideCount = new int[buckets.Length];
+            for (int s = 0; s < buckets.Length; s++) osSideCount[s] = buckets[s] != null ? buckets[s].Count : 0;
+        }
+
+        /// <summary>After them: what they laid in the driving and ground buckets is the edge's, for ONE SHEET (a branch's
+        /// lips and verge shelf stood on inside its host's pavement once its own sheet was cut away from under them).</summary>
+        static void OsSideEnd(CityMap.Edge e)
+        {
+            for (int s = 0; s < buckets.Length && s < osSideCount.Length; s++)
+            {
+                var bk = buckets[s];
+                if (bk == null || bk.Count <= osSideCount[s] || !OsSideSlot(s)) continue;
+                osRanges.Add(new OsRange { bk = bk, v0 = osSideCount[s], v1 = bk.Count, owner = OsSideBase + e.index, slot = -1 });
+            }
+        }
+
         static Vector2 OsCorner(in OsBand q, int i) => i == 0 ? q.p0 : i == 1 ? q.p1 : i == 2 ? q.p2 : q.p3;
 
         /// <summary>The band's height over a plan point inside it (its two triangles' planes).</summary>
@@ -220,6 +245,8 @@ namespace PSXRacing.City
             for (int i = 0; i < nV; i++) osOwner[i] = -1;
             foreach (var r in ranges) for (int i = r.v0; i < r.v1 && i < nV; i++) osOwner[i] = r.owner;
             var tl = bk.t;
+            int bkSlot = -1;
+            foreach (var r in ranges) if (r.slot >= 0) { bkSlot = r.slot; break; }
             osNewT.Clear();
             bool changed = false;
             int nT = tl.Count;
@@ -231,8 +258,10 @@ namespace PSXRacing.City
                 Vector3 a = bk.v[i0], b = bk.v[i1], c = bk.v[i2];
                 float x0 = Mathf.Min(a.x, Mathf.Min(b.x, c.x)), x1 = Mathf.Max(a.x, Mathf.Max(b.x, c.x));
                 float z0 = Mathf.Min(a.z, Mathf.Min(b.z, c.z)), z1 = Mathf.Max(a.z, Mathf.Max(b.z, c.z));
-                bool gore = guest >= OsGoreBase;
-                bool land = guest >= OsLandBase;
+                bool side = guest >= OsSideBase;
+                int ge = side ? guest - OsSideBase : guest;   // a side piece answers as its edge
+                bool gore = !side && guest >= OsGoreBase;
+                bool land = !side && guest >= OsLandBase;
                 int[] landOwn = land ? osLandRoads[guest - OsLandBase] : null;
                 osCand.Clear(); osStampN++;
                 for (int cx = Mathf.FloorToInt(x0 / OsCell); cx <= Mathf.FloorToInt(x1 / OsCell); cx++)
@@ -248,18 +277,34 @@ namespace PSXRacing.City
                             if (land) { if (System.Array.IndexOf(landOwn, q.edge) >= 0) continue; }   // its own two roads: the seam stays
                             else if (!gore)
                             {
-                                if (q.edge == guest) continue;
-                                bool rel = osGuestOf.Contains(OsPair(guest, q.edge)), rev = osGuestOf.Contains(OsPair(q.edge, guest));
+                                if (q.edge == ge) continue;
+                                bool rel = osGuestOf.Contains(OsPair(ge, q.edge)), rev = osGuestOf.Contains(OsPair(q.edge, ge));
                                 if (rel && rev) continue;                                   // each the other's guest: neither
                                 if (rev) continue;                                          // the band is this one's guest
-                                if (!rel && !OsLesser(map, guest, q.edge)) continue;        // no branch between them: arms of one node
+                                if (!rel && !OsLesser(map, ge, q.edge)) continue;        // no branch between them: arms of one node
                             }
                             osCand.Add(bi);
                         }
                     }
                 if (osCand.Count == 0) { osNewT.Add(i0); osNewT.Add(i1); osNewT.Add(i2); continue; }
                 float den = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
-                if (Mathf.Abs(den) < 1e-7f) { osNewT.Add(i0); osNewT.Add(i1); osNewT.Add(i2); continue; }   // a sliver or a wall
+                if (Mathf.Abs(den) < 1e-7f)
+                {
+                    // a sliver or a WALL (a span's curtain, a lip, a verge's face): it goes with the sheet it hangs from
+                    // where an owner's band covers its middle on one level; a filler has none
+                    bool gone = false;
+                    if (!gore && !land)
+                    {
+                        var mw = (a + b + c) / 3f; var mp = new Vector2(mw.x, mw.z);
+                        foreach (int bi in osCand)
+                        {
+                            var q = osBands[bi];
+                            if (OsInBand(q, mp) && Mathf.Abs(OsBandY(q, mp) - mw.y) <= AttachDy) { gone = true; break; }
+                        }
+                    }
+                    if (gone) { changed = true; OneSheetDropped++; continue; }
+                    osNewT.Add(i0); osNewT.Add(i1); osNewT.Add(i2); continue;
+                }
                 OneSheetTested++;
                 osPieces.Clear(); osPieces.Add(new List<Vector3>(3) { a, b, c });
                 bool cut = false;
@@ -333,7 +378,7 @@ namespace PSXRacing.City
                         if (flip) { osNewT.Add(baseV + m2 + 1); osNewT.Add(baseV + m2); }
                         else { osNewT.Add(baseV + m2); osNewT.Add(baseV + m2 + 1); }
                     }
-                    if (tm.tap != null && !land) tm.tap.pieces.Add((ranges[0].slot, baseV, pc.Count, guest));
+                    if (tm.tap != null && !land && !side && bkSlot >= 0) tm.tap.pieces.Add((bkSlot, baseV, pc.Count, guest));
                 }
             }
             if (changed) { tl.Clear(); tl.AddRange(osNewT); }

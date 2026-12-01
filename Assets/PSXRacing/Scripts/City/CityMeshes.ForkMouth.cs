@@ -21,6 +21,10 @@ namespace PSXRacing.City
     // ======================================================================
     public static partial class CityMeshes
     {
+        /// <summary>A branch that leaves its host at over 35 degrees and then runs beside it this far (a slip lane drawn
+        /// with a jog at its node: Providence Road's lane to I-485, 4.9 m out in 12 m and then 180 m alongside) is a lane
+        /// alongside all the same.</summary>
+        const float SfAlongsideMinM = 30f;
         /// <summary>Since the last marks: mouths laid by the measured rule, their pieces and metres.</summary>
         public static int SfMouths, SfMouthPieces; public static float SfMouthM;
         static readonly List<LineModel.LineAt> sfMouthLines = new List<LineModel.LineAt>(16);
@@ -47,7 +51,7 @@ namespace PSXRacing.City
 
         /// <summary>The dotted mouth of branch L on host M at a node, measured. False: nothing laid (the caller's old
         /// rule decides).</summary>
-        static bool SfMouthRun(CityMap map, Trims t, CityMap.Edge L, CityMap.Edge M, int node)
+        static bool SfMouthRun(CityMap map, Trims t, CityMap.Edge L, CityMap.Edge M, int node, float minRun = 0f)
         {
             var near = new List<int>(8);
             var host = MitredChain(map, t, M, node, GoreReach + 60f, near);
@@ -88,7 +92,7 @@ namespace PSXRacing.City
             }
             if (x1 < x0) return false;
             x0 = Mathf.Max(0f, x0 - 1.6f); x1 = Mathf.Min(host.Length, x1 + 1.6f);
-            if (x1 - x0 < 0.3f) return false;
+            if (x1 - x0 < Mathf.Max(0.3f, minRun)) return false;
             bool any = false;
             for (int i = 0; i < host.edges.Count; i++)
             {
