@@ -310,7 +310,9 @@ namespace PSXRacing.City
             var bk = GroundBucket(false);
             var o = tm.origin;
             Vector2 G(Vector3 v) => GroundUV(false, v.x + o.x, v.z + o.z);
+            int v0 = bk.Count;
             bk.Up(a.vOut, b.vOut, b.vIn, a.vIn, G(a.vOut), G(b.vOut), G(b.vIn), G(a.vIn));
+            OsLand(bk, v0, bk.Count);   // ONE SHEET: no ground on a third road's pavement
             SfLandPieces++;
             return 1;
         }
@@ -368,11 +370,13 @@ namespace PSXRacing.City
             ForkTap(tm, bk, slot, v0, H.index);
             // the land: the half disc
             var gb = GroundBucket(false);
+            int g0 = gb.Count;
             Vector2 G(Vector3 v) => GroundUV(false, v.x + o.x, v.z + o.z);
             for (int i = 0; i < Seg; i++) GoreTri(gb, M, arc[i], arc[i + 1], G(M), G(arc[i]), G(arc[i + 1]));
             // ...and the seam strips beside it on X (under the two pavements' edges)
             GoreTri(gb, M, q1, arc[0], G(M), G(q1), G(arc[0]));
             GoreTri(gb, M, arc[Seg], q2, G(M), G(arc[Seg]), G(q2));
+            OsLand(gb, g0, gb.Count);
             SfNoses++; SfLandPieces += Seg;
             return n;
         }

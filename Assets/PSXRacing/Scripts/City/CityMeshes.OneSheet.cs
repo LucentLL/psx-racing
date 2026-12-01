@@ -32,6 +32,10 @@ namespace PSXRacing.City
     {
         public const int OsGoreBase = 1000000;
         public const float OsGoreUnderM = 0.01f;
+        /// <summary>A gore's LAND (ground between the two pavements beyond the nose): owner = OsLandBase + its index in osLandRoads.</summary>
+        public const int OsLandBase = 3000000;
+        static readonly List<int[]> osLandRoads = new List<int[]>(16);
+        static int osLandId = -1;
         /// <summary>Totals since load: guest triangles tested, dropped whole, cut; the time.</summary>
         public static long OneSheetTested, OneSheetDropped, OneSheetCut; public static double OneSheetMs;
 
@@ -55,7 +59,7 @@ namespace PSXRacing.City
 
         static void OsBegin()
         {
-            osRanges.Clear(); osBands.Clear(); osGuestOf.Clear(); osBranches.Clear();
+            osRanges.Clear(); osBands.Clear(); osGuestOf.Clear(); osBranches.Clear(); osLandRoads.Clear(); osLandId = -1;
             foreach (var l in osGrid.Values) l.Clear();
         }
 
@@ -117,6 +121,25 @@ namespace PSXRacing.City
         {
             if (!ShallowForkOn || v1 <= v0) return;
             osRanges.Add(new OsRange { bk = bk, v0 = v0, v1 = v1, owner = OsGoreBase + hostEdge, slot = slot });
+        }
+
+        /// <summary>EmitBranch, as it starts: the two roads this branch's gore lies between (its land reaches a seam's
+        /// width under their edges and stays there; under any OTHER ribbon it is cut away).</summary>
+        static void OsLandOf(Chain host, Chain br)
+        {
+            osLandId = -1;
+            if (!ShallowForkOn) return;
+            var own = new int[host.edges.Count + br.edges.Count];
+            for (int i = 0; i < host.edges.Count; i++) own[i] = host.edges[i].index;
+            for (int i = 0; i < br.edges.Count; i++) own[host.edges.Count + i] = br.edges[i].index;
+            osLandId = osLandRoads.Count; osLandRoads.Add(own);
+        }
+
+        /// <summary>A piece of a gore's land this tile drew: vertices v0..v1 of the ground bucket.</summary>
+        static void OsLand(Bucket bk, int v0, int v1)
+        {
+            if (!ShallowForkOn || v1 <= v0 || osLandId < 0) return;
+            osRanges.Add(new OsRange { bk = bk, v0 = v0, v1 = v1, owner = OsLandBase + osLandId, slot = -1 });
         }
 
         static Vector2 OsCorner(in OsBand q, int i) => i == 0 ? q.p0 : i == 1 ? q.p1 : i == 2 ? q.p2 : q.p3;
@@ -209,6 +232,8 @@ namespace PSXRacing.City
                 float x0 = Mathf.Min(a.x, Mathf.Min(b.x, c.x)), x1 = Mathf.Max(a.x, Mathf.Max(b.x, c.x));
                 float z0 = Mathf.Min(a.z, Mathf.Min(b.z, c.z)), z1 = Mathf.Max(a.z, Mathf.Max(b.z, c.z));
                 bool gore = guest >= OsGoreBase;
+                bool land = guest >= OsLandBase;
+                int[] landOwn = land ? osLandRoads[guest - OsLandBase] : null;
                 osCand.Clear(); osStampN++;
                 for (int cx = Mathf.FloorToInt(x0 / OsCell); cx <= Mathf.FloorToInt(x1 / OsCell); cx++)
                     for (int cz = Mathf.FloorToInt(z0 / OsCell); cz <= Mathf.FloorToInt(z1 / OsCell); cz++)
@@ -220,7 +245,8 @@ namespace PSXRacing.City
                             osStamp[bi] = osStampN;
                             var q = osBands[bi];
                             if (q.x1 < x0 || q.x0 > x1 || q.z1 < z0 || q.z0 > z1) continue;
-                            if (!gore)
+                            if (land) { if (System.Array.IndexOf(landOwn, q.edge) >= 0) continue; }   // its own two roads: the seam stays
+                            else if (!gore)
                             {
                                 if (q.edge == guest) continue;
                                 bool rel = osGuestOf.Contains(OsPair(guest, q.edge)), rev = osGuestOf.Contains(OsPair(q.edge, guest));
@@ -250,7 +276,13 @@ namespace PSXRacing.City
                         Vector3 m = Vector3.zero; foreach (var v in inside) m += v; m /= inside.Count;
                         float yb = OsBandY(q, new Vector2(m.x, m.z));
                         bool one;
-                        if (gore)
+                        if (land)
+                        {
+                            // ground on (or under) another road's pavement: cut wherever the two are one level
+                            one = false;
+                            foreach (var v in inside) if (Mathf.Abs(OsBandY(q, new Vector2(v.x, v.z)) - v.y) < AttachDy) { one = true; break; }
+                        }
+                        else if (gore)
                         {
                             // a filler: cut where ANY of the covered part comes within OsGoreUnderM of the ribbon's surface
                             // (or stands on it); a seam floor that stays that far under it all the way is left
@@ -301,7 +333,7 @@ namespace PSXRacing.City
                         if (flip) { osNewT.Add(baseV + m2 + 1); osNewT.Add(baseV + m2); }
                         else { osNewT.Add(baseV + m2); osNewT.Add(baseV + m2 + 1); }
                     }
-                    if (tm.tap != null) tm.tap.pieces.Add((ranges[0].slot, baseV, pc.Count, guest));
+                    if (tm.tap != null && !land) tm.tap.pieces.Add((ranges[0].slot, baseV, pc.Count, guest));
                 }
             }
             if (changed) { tl.Clear(); tl.AddRange(osNewT); }

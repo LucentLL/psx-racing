@@ -101,6 +101,7 @@ namespace PSXRacing.City
             Marks.Clear();
             MarkStats = new MarkTally();
             SfChevronZones = SfChevronBars = 0;
+            SfMouths = SfMouthPieces = 0; SfMouthM = 0f;
             if (!MarksOn || map == null || t == null) return;
             var sw = System.Diagnostics.Stopwatch.StartNew();
             foreach (var z in Zones) ZoneMarks(map, t, z);
@@ -119,7 +120,8 @@ namespace PSXRacing.City
             MarkStats.partsMs = $"zones {t0:0} / mouths {t1 - t0:0} / turn-only {t2 - t1:0} / yields {MarkStats.buildMs - t2:0} ms";
             Debug.Log($"[City] lane-use paint (L6): {MarkStats.auxZones} aux lanes dotted ({MarkStats.auxM:0} m), {MarkStats.goreZones} gores white to their nose, " +
                       $"{MarkStats.exitDrops} exit-only drops ({MarkStats.exitDropM:0} m), {MarkStats.mouths} mouths, {MarkStats.lsLines} turn-only lines solid, " +
-                      $"{MarkStats.groups} arrow+ONLY groups, {MarkStats.yields} yield lines, {MarkStats.crosswalks} crosswalks; {MarkStats.buildMs:0} ms");
+                      $"{MarkStats.groups} arrow+ONLY groups, {MarkStats.yields} yield lines, {MarkStats.crosswalks} crosswalks; {MarkStats.buildMs:0} ms" +
+                      (ShallowForkOn ? $"; SF measured mouths {SfMouths} ({SfMouthPieces} pieces, {SfMouthM:0} m)" : ""));
         }
 
         public static List<PaintMark> MarksOf(int edge) => Marks.TryGetValue(edge, out var l) ? l : null;
@@ -473,6 +475,10 @@ namespace PSXRacing.City
                     var dB = OutDir(L, node); var dM = OutDir(M, node);
                     float c = Vector2.Dot(dB, dM);
                     bool shallow = c >= cos35;
+                    // (roads 11-30) THE LANE ALONGSIDE: under the shallow-fork rule a shallow mouth is measured on the
+                    // two roads as drawn and dotted for as long as the host's edge line lies in the branch's travelled
+                    // way, through the host's pieces, under 5 degrees too (CityMeshes.ForkMouth.cs)
+                    if (ShallowForkOn && shallow && MouthDotsOn && SfMouthRun(map, t, L, M, node)) continue;
                     if (shallow && (!MouthDotsOn || c >= cos5)) continue;
                     // round 4: dotted mouths are proven at Five Points' slip
                     // (n13203 / n13204) only; elsewhere a shallow join keeps the

@@ -3277,6 +3277,7 @@ namespace PSXRacing.City
             var br = BuildChain(map, L, node, linkChain: true, GoreReach + 10f, host);
             foreach (var h in host.edges) foreach (var b in br.edges) clipPairs.Add(PairKey(b.index, h.index));
             OsGuests(host, br);   // (roads 11-30) the branch chain's pieces are the host chain's guests, attached or not (ONE SHEET)
+            OsLandOf(host, br);   // ...and the two roads this gore's land lies between
             foreach (var h in host.edges) goreEdges.Add(h.index);
             foreach (var b in br.edges) goreEdges.Add(b.index);
 
@@ -3301,7 +3302,10 @@ namespace PSXRacing.City
             float openFrom = 0f, openTo = 0f, prevTravelled = 0f;
             bool sfPastNose = false; float prevGap = 0f;   // (roads 11-30) the paved gore's rounded nose (CityMeshes.ForkGore.cs)
             // ...not a turn bay's: a bay is its host's lane to a stop line by its own nose (ROAD_RULES section 3; spots 79, 80)
-            bool sfGore = ShallowForkOn && !(zoneHere != null && zoneHere.bay) && !LineModel.IsBayEdge(L.index);
+            // ...nor the outer of two branches that leave (or meet) one host on one side at one node: the inner one's
+            // pavement lies between it and the host, so its gap to the host is no gore of its own (ground was laid over
+            // the inner ramp: n3854's three exits). It keeps the old filler under both.
+            bool sfGore = ShallowForkOn && !(zoneHere != null && zoneHere.bay) && !LineModel.IsBayEdge(L.index) && !SfOuterSibling(map, trims, L, M, node);
             BranchSample last = default;
             bool lastOk = false, detached = false;
             yield return 0;
