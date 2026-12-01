@@ -74,6 +74,22 @@ namespace PSXRacing.EditorTools
                 }
             }
             catch (System.Exception ex) { sb.Append("FAILED: " + ex + "\n"); code = 1; }
+            // (roads 12-01) PSX_FD_KINK="x,z,r;...": every kink the spot table's KINK counts within r of the point
+            try
+            {
+                var kmap = CityMap.Get(); var ktrims = CityMeshes.NodeTrims(kmap);
+                foreach (var item in (System.Environment.GetEnvironmentVariable("PSX_FD_KINK") ?? "").Split(';'))
+                {
+                    var c = item.Split(','); if (c.Length < 3) continue;
+                    var kp = new Vector2(float.Parse(c[0], inv), float.Parse(c[1], inv)); float kr = float.Parse(c[2], inv);
+                    CityKinkProbe.KinkNotes = new List<string>();
+                    int kn = CityKinkProbe.KinksNear(kmap, ktrims, kp, kr);
+                    sb.Append(string.Format(inv, "== kinks within {0:0.0} m of ({1:0.0}, {2:0.0}): {3}\n", kr, kp.x, kp.y, kn));
+                    foreach (var ln in CityKinkProbe.KinkNotes) sb.Append("  " + ln + "\n");
+                    CityKinkProbe.KinkNotes = null;
+                }
+            }
+            catch (System.Exception ex) { sb.Append("KINK FAILED: " + ex + "\n"); }
             // PSX_FD_TRI="x,z,r;...": every road triangle (its tap owner, plan corners, heights, u range) touching that disc
             try
             {

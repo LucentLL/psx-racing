@@ -64,6 +64,8 @@ namespace PSXRacing.EditorTools
 
         /// <summary>(round 5, stage 0 a) the kinks within r of a point: the free outline of every junction fan whose node lies
         /// within r + 40 m, and every ribbon outline within r. The spot table's KINK.</summary>
+        /// <summary>(roads 12-01) Set by a dump: every kink KinksNear counts, as text (null: not kept).</summary>
+        public static List<string> KinkNotes;
         public static int KinksNear(CityMap map, CityMeshes.Trims trims, Vector2 p, float r)
         {
             int n = 0;
@@ -81,7 +83,7 @@ namespace PSXRacing.EditorTools
                 {
                     var prev = ring[(i - 1 + m) % m]; var cur = ring[i]; var next = ring[(i + 1) % m];
                     if (prev.mouthNext || cur.mouthNext || (cur.p - p).magnitude > r) continue;
-                    if (Kink(prev.p, cur.p, next.p, out _)) n++;
+                    if (Kink(prev.p, cur.p, next.p, out float tdf)) { n++; KinkNotes?.Add(string.Format(CultureInfo.InvariantCulture, "fan n{0} ({1:0.00},{2:0.00}) turn {3:0.00} deg pieces {4:0.00} / {5:0.00} m", nd, cur.p.x, cur.p.y, tdf, (cur.p - prev.p).magnitude, (next.p - cur.p).magnitude)); }
                 }
             }
             if (CityMeshes.RoadSurfaceOn)
@@ -112,7 +114,7 @@ namespace PSXRacing.EditorTools
                 catch (System.Exception) { continue; }
                 foreach (var side in new[] { L, R })
                     for (int i = 1; i + 1 < side.Length; i++)
-                        if ((side[i] - p).magnitude <= r && Kink(side[i - 1], side[i], side[i + 1], out _)) n++;
+                        if ((side[i] - p).magnitude <= r && Kink(side[i - 1], side[i], side[i + 1], out float tdr)) { n++; KinkNotes?.Add(string.Format(CultureInfo.InvariantCulture, "ribbon e{0} {1} ({2:0.00},{3:0.00}) turn {4:0.00} deg pieces {5:0.00} / {6:0.00} m", ei, side == L ? "L" : "R", side[i].x, side[i].y, tdr, (side[i] - side[i - 1]).magnitude, (side[i + 1] - side[i]).magnitude)); }
             }
             return n;
         }
