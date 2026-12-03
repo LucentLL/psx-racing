@@ -12,10 +12,13 @@ namespace PSXRacing.EditorTools
     ///
     /// PSX_BEACH_DUNES (default ON when the Coast &amp; Dunes kit is staged; "0" = the old island exactly; a scene
     /// build): on EmeraldIsle, LangstonBridge and AtlanticBeachBridge only
-    ///  - THE GROUND: the pack's sand sets - the island's scrub floor T_ground_sand_07 (sandy soil under moss and
-    ///    grass) with T_ground_sand_06 (sparse dune plants) in world-space patches, the beach T_ground_sand_14 with
-    ///    the rippled T_ground_sand_03 in patches, the old swash (PSX/Lit _Shore) darkening the wet band; the shoulder
-    ///    ribbon, the far ring and the horizon wear the same floor and tint as the near ground (no band).
+    ///  - THE GROUND: the pack's sand sets - the island's floor T_ground_sand_06 (sand with sparse dune plants, a
+    ///    12 m tile) with the mossy T_ground_sand_07 in world-space patches (PSX_GROUNDBLEND), the beach
+    ///    T_ground_sand_14 (10 m) with the rippled T_ground_sand_03 in patches, the old swash (PSX/Lit _Shore)
+    ///    darkening the wet band; the shoulder ribbon, the far ring and the horizon wear the same floor and tint as
+    ///    the near ground (no band). No pack normal map (the old ground had none; PSX_HD halved the near ground's
+    ///    light against the far's). Tints measured against the old ground at noon, overcast and dusk
+    ///    (tools/beach-shots.ps1 + the scratch measure; numbers in HANDOFF BEACH 12-03).
     ///  - THE BEACH BAND, by rule from the ocean's waterline (the bake's mask is 12 m cells and draws the beach as
     ///    scallops): sand to the dune crest, scrub floor behind it; the sound side keeps the mask's marsh, and its
     ///    sand only within 36 m of the water.
@@ -23,7 +26,8 @@ namespace PSXRacing.EditorTools
     ///    ocean in their grids): the 12 m DEM is too coarse to hold a foredune, so the ridge is a rule - toe 30 m
     ///    from the waterline, crest at 52 m, back toe at 88 m, crest 2.4-4.6 m over the bake (two long sines along
     ///    the shore), none within 32-56 m of the road and none within 60 m of the sound.
-    ///  - THE PLANTS (PC content only; a MeshForest of its own): dune grass and sea holly on the dune, beach rose and
+    ///  - THE PLANTS (PSX_BEACH_PLANTS=1 only - OFF by default, they fail the light match at dusk and far; PC content
+    ///    only; a MeshForest of its own, PSXRacingBuilder.BeachPlants.cs): dune grass and sea holly on the dune, beach rose and
     ///    sea buckthorn as the scrub behind it and in thickets inland, the lighter beach pines in clumps inland,
     ///    the wrack line (seaweed, shells, driftwood) at the high-water line. Nothing in the road's clear zone, on a
     ///    deck, or in a house's lot; every plant stands on the built ground (a ray onto the near ground's collider).
@@ -32,8 +36,10 @@ namespace PSXRacing.EditorTools
     public static partial class PSXRacingBuilder
     {
         internal const string CoastDir = "Assets/StoreAssets/Coast";
-        const string BeachScrubTex = CoastDir + "/Ground/T_ground_sand_07_BC.png";
-        const string BeachScrubBlend = CoastDir + "/Ground/T_ground_sand_06_BC.png";
+        // the base is the even sand_06 (sparse dune plants); the mossy sand_07 only in patches: on its own its motif
+        // repeats as a lattice (8x8 reduced, and from above at 7 and 12 m a tile; tile check 12-03)
+        const string BeachScrubTex = CoastDir + "/Ground/T_ground_sand_06_BC.png";
+        const string BeachScrubBlend = CoastDir + "/Ground/T_ground_sand_07_BC.png";
         const string BeachSandTex = CoastDir + "/Ground/T_ground_sand_14_BC.png";
         const string BeachSandBlend = CoastDir + "/Ground/T_ground_sand_03_BC.png";
 
@@ -53,12 +59,12 @@ namespace PSXRacing.EditorTools
         /// <summary>No lift within this of the centreline; full lift past the second.</summary>
         const float DuneRoadFadeA = 32f, DuneRoadFadeB = 56f;
         /// <summary>The ground's tile (m a repeat) and the blend layer's.</summary>
-        const float BeachGroundTile = 7f, BeachSandTile = 8f;
+        const float BeachGroundTile = 12f, BeachSandTile = 10f;   // (7 m drew sand_07's motif as a lattice from above: the plan, 12-03)
 
         /// <summary>The material tints that match the old ground's light (measured: tools/beach-shots.ps1, the light
         /// round). env PSX_BEACH_GROUNDTINT / PSX_BEACH_SANDTINT = r,g,b for a trial.</summary>
-        static Color BeachGroundTint => EnvColor("PSX_BEACH_GROUNDTINT", new Color(0.97f, 0.97f, 0.94f));
-        static Color BeachSandTint => EnvColor("PSX_BEACH_SANDTINT", new Color(1.00f, 0.99f, 0.96f));
+        static Color BeachGroundTint => EnvColor("PSX_BEACH_GROUNDTINT", new Color(0.915f, 0.915f, 0.885f));
+        static Color BeachSandTint => EnvColor("PSX_BEACH_SANDTINT", new Color(1.06f, 1.05f, 1.02f));
 
         static readonly Dictionary<Theme, (string ground, string sand, Color? tint, float gt, float st)> beachThemeOrig =
             new Dictionary<Theme, (string, string, Color?, float, float)>();
@@ -246,12 +252,14 @@ namespace PSXRacing.EditorTools
                 var mat = AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/" + MeshPrefix + key + ".mat");
                 if (mat == null) continue;
                 mat.mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(BeachScrubTex);
-                // the far ring (past 340 m) 18 % up: at x1.10 it measured 0.73-0.93 of the old far ground, the near 0.88-1.10
-                mat.color = key == "GroundFar" ? new Color(gt.r * 1.18f, gt.g * 1.18f, gt.b * 1.18f, 1f) : gt;
+                // the far ring (past 340 m from the route) in the near ground's own tint: lifting it (x1.10, x1.18, x1.30)
+                // moved nothing on the road views (their far layer is the near band along the road) and put the
+                // dune view's ground at 1.3-1.7 of the old (12-03); no seam at 340 m
+                mat.color = gt;
                 // the far ring's UVs are a 300 m tile (GridChunkMesh): the same 7 m texel as the near ground
                 float sc = key == "GroundFar" ? 300f / BeachGroundTile : 1f;
                 mat.mainTextureScale = new Vector2(sc, sc);
-                BeachBlend(mat, BeachScrubBlend, 1f / 5.3f, 17f, 0.40f);
+                BeachBlend(mat, BeachScrubBlend, 1f / 9.1f, 17f, 0.36f);   // (21 m patches at 0.45 put one view's near ground at 1.06, another's at 1.49 of the old: measured 12-03)
                 // no pack normal map (PSX_HD): the old ground had none, and its per-pixel sun put the near ground at half the far's ratio to the old (measured)
                 SetHDNormal(mat, null);
                 EditorUtility.SetDirty(mat);
@@ -260,11 +268,11 @@ namespace PSXRacing.EditorTools
             if (sand != null)
             {
                 sand.color = BeachSandTint;
-                BeachBlend(sand, BeachSandBlend, 1f / 6.1f, 21f, 0.34f);
+                BeachBlend(sand, BeachSandBlend, 1f / 7.3f, 23f, 0.34f);
                 SetHDNormal(sand, null);
                 EditorUtility.SetDirty(sand);
             }
-            Log("BEACH DUNES: ground blend layers on (scrub + sand_06 patches 17 m, beach + sand_03 ripples 21 m), the shoulder ribbon and far ring in the ground's tint.");
+            Log("BEACH DUNES: ground blend layers on (scrub sand_06 12 m + sand_07 at 9.1 m in 17 m patches, beach 10 m + sand_03 ripples in 23 m patches), the shoulder ribbon and far ring in the ground's tint.");
         }
 
         static void BeachBlend(Material m, string tex, float perMetre, float patchM, float cover)
