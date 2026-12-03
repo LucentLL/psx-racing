@@ -63,8 +63,8 @@ namespace PSXRacing.EditorTools
 
         /// <summary>The material tints that match the old ground's light (measured: tools/beach-shots.ps1, the light
         /// round). env PSX_BEACH_GROUNDTINT / PSX_BEACH_SANDTINT = r,g,b for a trial.</summary>
-        static Color BeachGroundTint => EnvColor("PSX_BEACH_GROUNDTINT", new Color(0.915f, 0.915f, 0.885f));
-        static Color BeachSandTint => EnvColor("PSX_BEACH_SANDTINT", new Color(1.06f, 1.05f, 1.02f));
+        static Color BeachGroundTint => EnvColor("PSX_BEACH_GROUNDTINT", new Color(0.885f, 0.885f, 0.857f));
+        static Color BeachSandTint => EnvColor("PSX_BEACH_SANDTINT", new Color(1.165f, 1.155f, 1.12f));
 
         static readonly Dictionary<Theme, (string ground, string sand, Color? tint, float gt, float st)> beachThemeOrig =
             new Dictionary<Theme, (string, string, Color?, float, float)>();
@@ -245,7 +245,22 @@ namespace PSXRacing.EditorTools
         /// ribbon and the far ring in the near ground's tint.</summary>
         static void BeachDressGroundMats()
         {
-            if (!beachOn) return;
+            if (!beachOn)
+            {
+                // THE OLD ISLAND EXACTLY: MakeMat reloads the venue's material assets and resets their texture and
+                // tint but not the blend layer or the tile scale, so a build with the switch off after one with it on
+                // kept the pack's patches over the old grass (found 12-03: every OLD frame after the first had them)
+                if (!BeachVenue) return;
+                foreach (var key in new[] { "Ground", "RoadEdge", "GroundFar", "Sand" })
+                {
+                    var om = AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/" + MeshPrefix + key + ".mat");
+                    if (om == null) continue;
+                    om.DisableKeyword("PSX_GROUNDBLEND");
+                    om.mainTextureScale = Vector2.one;
+                    EditorUtility.SetDirty(om);
+                }
+                return;
+            }
             var gt = BeachGroundTint;
             foreach (var key in new[] { "Ground", "RoadEdge", "GroundFar" })
             {
