@@ -145,7 +145,7 @@ namespace PSXRacing
             set { winterGroundLive = value; if (current != null && AppliedDress >= 0) current.Apply(AppliedDress); }
         }
         /// <summary>(winter 12-03) the row's default: ONE static (a player-only build flips it).</summary>
-        public static readonly bool WinterGroundDefault = true;
+        public static readonly bool WinterGroundDefault = false;   // (winter 12-03: NOT MET - at dusk the snow is brighter than the sky between the crowns; see HANDOFF WINTER 12-03)
         static bool winterGroundLive = EnvOr("PSX_WINTER_GROUND", WinterGroundDefault);
         static bool EnvOr(string k, bool d) { var v = System.Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v != "0"; }
         static bool snowCover =System.Environment.GetEnvironmentVariable("PSX_SNOW_COVER") != "0";
