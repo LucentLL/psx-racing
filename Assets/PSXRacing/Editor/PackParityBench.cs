@@ -277,10 +277,31 @@ namespace PSXRacing.EditorTools
             // ---- C_tuned: route (b)'s cheapest preview - the PSX/Lit twins with the pack's leaf cut and no leaf boost ----
             TuneTwins(true);
             yield return Frames("C_tuned", "control: C with the PSX/Lit leaf twins at the pack's alpha cut and _LeafVivid 1/1 (NMLitMat's 0.33 cut and x1.3 sat / x1.6 bright off)");
+            // ---- C_tuned2: + the pack material's own leaf tint (_BaseColor x the mean of _HealthyColor / _DryColor) on _Color ----
+            var col0 = new Dictionary<Material, Color>();
+            foreach (var kv in twins)
+            {
+                var pm = kv.Key; var t = kv.Value;
+                if (t == null || t == pm || !t.HasProperty("_Color") || !t.HasProperty("_LeafVivid") || t.GetVector("_LeafVivid").z < 0.5f) continue;
+                Color b = pm.HasProperty("_BaseColor") ? pm.GetColor("_BaseColor") : Color.white;
+                Color h = pm.HasProperty("_HealthyColor") ? pm.GetColor("_HealthyColor") : Color.white, d = pm.HasProperty("_DryColor") ? pm.GetColor("_DryColor") : h;
+                col0[t] = t.GetColor("_Color");
+                var c = col0[t] * b * Color.Lerp(h, d, 0.5f); c.a = col0[t].a;
+                t.SetColor("_Color", c);
+            }
+            Say($"C_tuned2: {col0.Count} leaf twins tinted by the pack's own leaf colours");
+            yield return Frames("C_tuned2", "control: C_tuned + the pack's leaf tint (_BaseColor x Healthy/Dry mean) on the PSX/Lit twins");
+            foreach (var kv in col0) kv.Key.SetColor("_Color", kv.Value);
             TuneTwins(false);
             // ---- D ----
             UseGame(false);
             yield return Frames("D", "C + plants on the pack's own URP shaders");
+            {
+                var cf = new Dictionary<Material, float>();
+                foreach (var kv in packMats) foreach (var m in kv.Value) if (m != null && m.HasProperty("_CullFarStart") && !cf.ContainsKey(m)) { cf[m] = m.GetFloat("_CullFarStart"); m.SetFloat("_CullFarStart", 100000f); }
+                yield return Frames("D_nocull", $"control: D with the pack foliage's far leaf cull off ({cf.Count} materials; shipped _CullFarStart 60 m + 20 m fade)");
+                foreach (var kv in cf) kv.Key.SetFloat("_CullFarStart", kv.Value);
+            }
             SetSsao(false); yield return Frames("D_noSSAO", "control: D with the SSAO feature off", compareTo: "D"); SetSsao(true);
             Flush();
             // ---- E ----
