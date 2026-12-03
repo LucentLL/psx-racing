@@ -382,12 +382,16 @@ namespace PSXRacing
             {
                 Shader.SetGlobalFloat("_PSXFogNear", Mathf.Min(fogNear, SnowHazeM * 0.08f));
                 Shader.SetGlobalFloat("_PSXFogFar", Mathf.Min(fogFar, SnowHazeM));
+                if (SnowHazeColor.a > 0f) Shader.SetGlobalColor("_PSXFogColor", SnowHazeColor);
             }
         }
 
         /// <summary>(pack parity 12-03) LAB "snowhaze": OFF by default; PSX_SNOW_HAZE = the visibility in metres (on).</summary>
         public static bool SnowHazeLive = System.Environment.GetEnvironmentVariable("PSX_SNOW_HAZE") is string shE && shE.Length > 0 && shE != "0";
         public static readonly bool SnowHazeDefault = false;
+        /// <summary>(pack parity 12-03) a = 0: the stage fog's own colour. The tools put the pack winter demo's fog colour
+        /// (0.663, 0.729, 0.820; linear to 5,000 m) here for the third trial frame.</summary>
+        public static Color SnowHazeColor = new Color(0f, 0f, 0f, 0f);
         public static float SnowHazeM = float.TryParse(System.Environment.GetEnvironmentVariable("PSX_SNOW_HAZE"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float shm) && shm > 10f ? shm : 1500f;
 
         public void Apply()

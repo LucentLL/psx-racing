@@ -184,7 +184,7 @@ namespace PSXRacing
             get => packShadeLive;
             set { packShadeLive = value; foreach (var f in live) if (f != null) f.lastDress = -3; }
         }
-        public static readonly bool PackShadeDefault = true;
+        public static readonly bool PackShadeDefault = false;   // (pack parity 12-03: NOT MET - no visible change from the chase view at Mount Mitchell 1,500 m, a conifer wood there; see HANDOFF PACK PARITY 12-03)
         static bool packShadeLive = System.Environment.GetEnvironmentVariable("PSX_PACK_SHADE") is string psE && psE.Length > 0
             ? psE != "0" : PackShadeDefault;
         /// <summary>What the last stage loaded has: "HELD (n FORMS)" or null (nothing built).</summary>
