@@ -57,8 +57,8 @@ namespace PSXRacing.EditorTools
 
         /// <summary>The material tints that match the old ground's light (measured: tools/beach-shots.ps1, the light
         /// round). env PSX_BEACH_GROUNDTINT / PSX_BEACH_SANDTINT = r,g,b for a trial.</summary>
-        static Color BeachGroundTint => EnvColor("PSX_BEACH_GROUNDTINT", new Color(1.20f, 1.20f, 1.16f));
-        static Color BeachSandTint => EnvColor("PSX_BEACH_SANDTINT", new Color(1.30f, 1.28f, 1.24f));
+        static Color BeachGroundTint => EnvColor("PSX_BEACH_GROUNDTINT", new Color(0.97f, 0.97f, 0.94f));
+        static Color BeachSandTint => EnvColor("PSX_BEACH_SANDTINT", new Color(1.00f, 0.99f, 0.96f));
 
         static readonly Dictionary<Theme, (string ground, string sand, Color? tint, float gt, float st)> beachThemeOrig =
             new Dictionary<Theme, (string, string, Color?, float, float)>();
@@ -246,7 +246,8 @@ namespace PSXRacing.EditorTools
                 var mat = AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/" + MeshPrefix + key + ".mat");
                 if (mat == null) continue;
                 mat.mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(BeachScrubTex);
-                mat.color = gt;
+                // the far ring (past 340 m) 18 % up: at x1.10 it measured 0.73-0.93 of the old far ground, the near 0.88-1.10
+                mat.color = key == "GroundFar" ? new Color(gt.r * 1.18f, gt.g * 1.18f, gt.b * 1.18f, 1f) : gt;
                 // the far ring's UVs are a 300 m tile (GridChunkMesh): the same 7 m texel as the near ground
                 float sc = key == "GroundFar" ? 300f / BeachGroundTile : 1f;
                 mat.mainTextureScale = new Vector2(sc, sc);

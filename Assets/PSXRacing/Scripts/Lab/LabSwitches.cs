@@ -321,9 +321,10 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "beachdunes", group = LabGroup.World, name = "BOGUE BANKS: DUNES + COAST PACK", when = LabWhen.BuiltIn,
-                look = "Built into the three beach scenes: Emerald Isle's foredune with dune grass, the Coast & Dunes sand floors, scrub, beach pines and the wrack line. PSX_BEACH_DUNES=0 at the scene build = the old grass island. A scene build.",
-                env = new[] { "PSX_BEACH_DUNES" }, requires = "TunnelHeadlights.On",
-                builtValue = () => UnityEngine.GameObject.Find("BeachPlants") != null ? "NEW (DUNES, COAST GROUND, PLANTS)" : null,
+                look = "Built into the three beach scenes: Emerald Isle's foredune, the Coast & Dunes sand floors, no dark shoulder band. PSX_BEACH_PLANTS=1 adds dune grass, scrub, beach pines and the wrack line (off by default: they fail the dusk light match). PSX_BEACH_DUNES=0 = the old grass island. A scene build.",
+                env = new[] { "PSX_BEACH_DUNES", "PSX_BEACH_PLANTS" }, requires = "TunnelHeadlights.On",
+                builtValue = () => UnityEngine.GameObject.Find("BeachPlants") != null ? "NEW + PLANTS (BUILD)"
+                                 : UnityEngine.GameObject.Find("BeachDress") != null ? "NEW, PLANTS OFF (BUILD)" : null,
             });
             // tunnel round 2b (merged 11-25): build-time switches of the stage scenes, listed so a screenshot's build is known
             Register(new LabRow

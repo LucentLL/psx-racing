@@ -36,6 +36,8 @@ namespace PSXRacing.EditorTools
                     try
                     {
                         System.Environment.SetEnvironmentVariable("PSX_BEACH_DUNES", mode == "old" ? "0" : "1");
+                        // "plants": the dress with PSX_BEACH_PLANTS=1 (off by default)
+                        System.Environment.SetEnvironmentVariable("PSX_BEACH_PLANTS", mode == "plants" ? "1" : "0");
                         if (Env("BS_SKIPBUILD", "0") != "1")
                         {
                             var t0 = System.DateTime.Now;
@@ -143,7 +145,16 @@ namespace PSXRacing.EditorTools
                     float ms = Cost(cam, views[0], forest, 60);
                     float msRun = views.Count > 3 ? Cost(cam, views[3], forest, 60) : 0f;
                     rep.AppendLine($"{def.id} {mode}: COST start view {ms:0.00} ms a frame, run view {views[Mathf.Min(3, views.Count - 1)].name} {msRun:0.00} ms (edit mode, 1920x1080, wall time incl. readback sync; {SystemInfo.graphicsDeviceName})");
-                    if (forest != null) rep.AppendLine($"{def.id} {mode}: PLANTS near the start view: {PlantTris(forest, views[0].eye)}");
+                    if (forest != null)
+                    {
+                        rep.AppendLine($"{def.id} {mode}: PLANTS near the start view: {PlantTris(forest, views[0].eye)}");
+                        // the edit-mode CPU bucket alone (the game culls on the GPU where it can): 60 DrawNow, no render
+                        Place(cam, views[0]);
+                        var sw = Stopwatch.StartNew();
+                        for (int i = 0; i < 60; i++) forest.DrawNow(cam);
+                        sw.Stop();
+                        rep.AppendLine($"{def.id} {mode}: of which the edit-mode CPU bucketing (DrawNow alone) {sw.Elapsed.TotalMilliseconds / 60:0.00} ms a frame");
+                    }
                 }
             }
             finally

@@ -22,13 +22,20 @@ namespace PSXRacing.EditorTools
     public static partial class PSXRacingBuilder
     {
         /// <summary>Plant tints for the light match (env PSX_BEACH_PLANTTINT = r,g,b for a trial).</summary>
-        static Color BeachPlantTint => EnvColor("PSX_BEACH_PLANTTINT", new Color(0.85f, 0.85f, 0.80f));
+        static Color BeachPlantTint => EnvColor("PSX_BEACH_PLANTTINT", new Color(0.72f, 0.72f, 0.68f));
+        /// <summary>THE PLANTS ARE OFF BY DEFAULT (12-03): measured against the old ground they replace, like for like,
+        /// they hold 0.8-1.2 at noon and overcast but 1.2-2.7 at dusk (the light path's dusk excess was not found in
+        /// this round), and a new asset outside 0.8-1.2 stays off. PSX_BEACH_PLANTS=1 at the scene build puts them in.</summary>
+        static bool BeachPlantsWanted => System.Environment.GetEnvironmentVariable("PSX_BEACH_PLANTS") == "1";
         /// <summary>The plants' level distances (m, before FOREST DETAIL): the dune is 100-300 m off the road.</summary>
         const float BeachLod0 = 35f, BeachLod1 = 150f, BeachMeshRange = 420f;
 
         static void BuildBeachPlants(List<Vector3> pts, Transform parent)
         {
             if (!beachOn) return;
+            // the marker the LAB row "beachdunes" reads (what this scene was built with)
+            new GameObject("BeachDress").transform.SetParent(parent, false);
+            if (!BeachPlantsWanted) { Log("BEACH PLANTS: off (PSX_BEACH_PLANTS=1 builds them; NOT MET on the dusk light match, 12-03)."); BeachBuilt += ", PLANTS OFF"; return; }
             if (!PCContent) { Log("BEACH PLANTS: not a PC content build - the phone gets the dunes and the coast ground only."); BeachBuilt += ", NO PLANTS (PHONE)"; return; }
             var kit = BeachKit(out var groups);
             if (kit == null) { Log("WARN: BEACH PLANTS: no Coast plants loaded"); return; }
@@ -97,7 +104,7 @@ namespace PSXRacing.EditorTools
                     }
             }
             // 0 GRASS on the foredune (and a few on the embryo dunes over the upper beach)
-            Sweep(1.7f, (x, z, rd, od, sand) =>
+            Sweep(1.9f, (x, z, rd, od, sand) =>
             {
                 if (rd < 12f) return 0f;
                 if (od >= DuneToeM - 8f && od <= DuneBackM + 6f)
@@ -114,7 +121,7 @@ namespace PSXRacing.EditorTools
             {
                 if (rd < 13f || sand > 0.5f || od <= DuneBackM + 6f) return 0f;
                 float c = Clump(x, z, 0.045f);
-                return c > 0.55f ? 0.45f * (c - 0.55f) / 0.45f + 0.05f : 0.03f;
+                return c > 0.55f ? 0.30f * (c - 0.55f) / 0.45f + 0.03f : 0.015f;
             }, 0, 0.04f, new Vector2(0.75f, 1.1f));
             // 2 SEA HOLLY among the dune grass
             Sweep(4.5f, (x, z, rd, od, sand) => rd >= 12f && od >= DuneToeM && od <= DuneBackM ? 0.22f : 0f,
@@ -125,7 +132,11 @@ namespace PSXRacing.EditorTools
                 if (rd < 14f || sand > 0.5f) return 0f;
                 if (od > DuneBackM - 14f && od < DuneBackM + 45f) return 0.55f;
                 float c = Clump(x * 1.3f + 40f, z * 1.3f, 0.032f);
-                return c > 0.6f ? 0.5f * (c - 0.6f) / 0.4f : 0f;
+                float p = c > 0.5f ? 0.55f * (c - 0.5f) / 0.5f : 0f;
+                // the yards' and lots' thickets along the drive (yaupon and wax myrtle on Emerald Drive), past the
+                // clear zone: the near view off the plain
+                if (rd < 70f) p = Mathf.Max(p, 0.16f * Clump(x - 70f, z + 30f, 0.06f));
+                return p;
             }, 2, 0.08f, new Vector2(0.8f, 1.35f));
             // 4 BEACH PINES in clumps inland (the maritime forest's stunted pines)
             Sweep(6.5f, (x, z, rd, od, sand) =>
@@ -214,13 +225,25 @@ namespace PSXRacing.EditorTools
             var grass1 = NMLitMat("Coast_beach_grass_01", G, "T_beach_grass_01_BC_O", null, null, true, tint, maskIsHdrp: false);
             var grass2 = NMLitMat("Coast_beach_grass_02", G, "T_beach_grass_02_BC_O", null, null, true, tint, maskIsHdrp: false);
             var misc = NMLitMat("Coast_dune_plants_misc", G, "T_dune_plants_misc_BC_O", null, null, true, tint, maskIsHdrp: false);
-            var rose = NMLitMat("Coast_beach_rose", B, "T_beach_rose_BC_O", null, null, true, tint, maskIsHdrp: false);
-            var buck = NMLitMat("Coast_sea_buckthorn", B, "T_sea_buckthorn_BC_O", null, null, true, tint, maskIsHdrp: false);
-            var needles = NMLitMat("Coast_pine_needles", P, "T_Pine_atlas_02_BC", null, null, true, tint, maskIsHdrp: false);
+            // the scrub and the pines' sheets are darker than the grasses' (sRGB Y 0.14-0.21 against 0.18-0.19, and
+            // the pine atlas darker still): their own tint (measured against the old ground, 12-03)
+            var scrubTint = EnvColor("PSX_BEACH_SCRUBTINT", new Color(1.02f, 1.02f, 0.97f));
+            var rose = NMLitMat("Coast_beach_rose", B, "T_beach_rose_BC_O", null, null, true, scrubTint, maskIsHdrp: false);
+            var buck = NMLitMat("Coast_sea_buckthorn", B, "T_sea_buckthorn_BC_O", null, null, true, scrubTint, maskIsHdrp: false);
+            var needles = NMLitMat("Coast_pine_needles", P, "T_Pine_atlas_02_BC", null, null, true, scrubTint, maskIsHdrp: false);
             var bark = NMLitMat("Coast_pine_bark", P, "T_beach_pine_bark_01_BC", null, null, false, EnvColor("PSX_BEACH_BARKTINT", new Color(0.82f, 0.80f, 0.78f)), maskIsHdrp: false);
             var litter = NMLitMat("Coast_details", W, "T_details_01_BC_O", null, null, true, EnvColor("PSX_BEACH_WRACKTINT", new Color(0.92f, 0.90f, 0.86f)), maskIsHdrp: false);
             var drift = NMLitMat("Coast_driftwood", W, "T_beach_driftwood_01_BC", null, null, false, EnvColor("PSX_BEACH_WRACKTINT", new Color(0.92f, 0.90f, 0.86f)), maskIsHdrp: false);
 
+            // THE LIGHT PATH: the ground's, not the tree crowns'. With the foliage light (_LeafVivid.z, wrap and
+            // translucency) a dune grass took next to no noon sun (measured 0.11-0.14 of the old ground at noon,
+            // 0.21-0.45 at dusk and overcast: no one tint fits the three hours); lit as a surface, with its normals
+            // bent up (FoliageUp), it follows the hours as the ground beside it does.
+            foreach (var lm in new[] { grass1, grass2, misc, rose, buck, needles, litter })
+            {
+                lm.SetVector("_LeafVivid", new Vector4(1f, 1f, 0f, 0f));
+                EditorUtility.SetDirty(lm);
+            }
             var list = new List<MeshForest.Variant>();
             var gs = new List<int>[6];
             for (int i = 0; i < 6; i++) gs[i] = new List<int>();
@@ -241,10 +264,10 @@ namespace PSXRacing.EditorTools
             for (int i = 1; i <= 4; i++) Add(0, G, "beach_grass_02_" + i, grass2, true, 230f, 0.35f, false);
             for (int i = 1; i <= 3; i++) Add(0, G, "beach_grass_03_" + i, misc, true, 160f, 0.35f, false);
             for (int i = 1; i <= 3; i++) Add(1, G, "sea_holly_0" + i, misc, true, 160f, 0.35f, false);
-            for (int i = 1; i <= 5; i++) Add(2, B, "beach_rose_0" + i, rose, true, 360f, 0.5f, true);
-            for (int i = 1; i <= 4; i++) Add(2, B, "sea_buckthorn_0" + i, buck, true, 360f, 0.5f, true);
+            for (int i = 1; i <= 5; i++) Add(2, B, "beach_rose_0" + i, rose, true, 360f, 0.5f, false);
+            for (int i = 1; i <= 4; i++) Add(2, B, "sea_buckthorn_0" + i, buck, true, 360f, 0.5f, false);
             foreach (var p in new[] { "crooked_01", "medium_01", "medium_03", "small_01", "small_03", "small_04", "short_01", "short_02" })
-                Add(3, P, "Pine_beach_" + p, bark, true, 0f, 0f, true, needles);
+                Add(3, P, "Pine_beach_" + p, bark, true, 0f, 0f, false, needles);
             foreach (var s in new[] { "seaweed_01_A", "seaweed_01_B", "seaweed_01_C", "seaweed_01_D", "seaweed_01_E", "shells_01_A", "shells_01_B" })
                 Add(4, W, s, litter, true, 120f, 0.35f, false);
             for (int i = 1; i <= 9; i++) Add(5, W, "beach_driftwood_0" + i, drift, false, 200f, 0.5f, true);
@@ -257,14 +280,21 @@ namespace PSXRacing.EditorTools
             // UV set, written beside the store files (Coast/Gen, never committed).
             var clean = new Dictionary<Mesh, Mesh>();
             System.IO.Directory.CreateDirectory(CoastDir + "/Gen");
-            foreach (var v in list)
+            // ... and the foliage's normals bent up (FoliageUp), as the forest pack's cover grass has them: the Coast
+            // grass cards carry true sideways normals and took next to no sun (measured: 0.07-0.24 of the ground
+            // beside them at noon).
+            for (int vi = 0; vi < list.Count; vi++)
+            {
+                var v = list[vi];
+                bool foliage = gs[0].Contains(vi) || gs[1].Contains(vi) || gs[2].Contains(vi) || gs[3].Contains(vi);
                 for (int l = 0; l < v.lods.Length; l++)
                 {
                     var src = v.lods[l];
                     if (src == null) continue;
-                    if (!clean.TryGetValue(src, out var dst)) { dst = BeachCleanMesh(src); clean[src] = dst; }
+                    if (!clean.TryGetValue(src, out var dst)) { dst = BeachCleanMesh(src, foliage ? FoliageUp : 0f); clean[src] = dst; }
                     v.lods[l] = dst;
                 }
+            }
             Log($"BEACH PLANTS kit: {gs[0].Count} grasses, {gs[1].Count} sea holly, {gs[2].Count} rose / buckthorn, {gs[3].Count} beach pines, {gs[4].Count} seaweed / shells, {gs[5].Count} driftwood.");
             return list.ToArray();
         }
@@ -305,7 +335,10 @@ namespace PSXRacing.EditorTools
 
         /// <summary>A plant level with white vertex colours (alpha kept) and no second UV set, as an asset in
         /// Coast/Gen (rewritten on every build).</summary>
-        static Mesh BeachCleanMesh(Mesh src)
+        /// <summary>1 = the ground's own normal: any sideways share toward a grazing sun doubled a plant's sun at dusk
+        /// against the ground beside it (measured 2.1-3.2x the old ground at dusk with 0.9, 0.8-1.0 at noon).</summary>
+        const float FoliageUp = 1.0f;
+        static Mesh BeachCleanMesh(Mesh src, float bendUp)
         {
             string path = CoastDir + "/Gen/" + src.name + ".asset";
             var m = Object.Instantiate(src);
@@ -315,6 +348,12 @@ namespace PSXRacing.EditorTools
             for (int i = 0; i < white.Length; i++) white[i] = new Color32(255, 255, 255, cols != null && cols.Length == white.Length ? cols[i].a : (byte)255);
             m.colors32 = white;
             m.uv2 = null; m.uv3 = null; m.uv4 = null;
+            if (bendUp > 0f)
+            {
+                var nn = src.normals;
+                for (int i = 0; i < nn.Length; i++) nn[i] = Vector3.Lerp(nn[i], Vector3.up, bendUp).normalized;
+                m.normals = nn;
+            }
             var old = AssetDatabase.LoadAssetAtPath<Mesh>(path);
             if (old != null) { EditorUtility.CopySerialized(m, old); Object.DestroyImmediate(m); return old; }
             AssetDatabase.CreateAsset(m, path);
