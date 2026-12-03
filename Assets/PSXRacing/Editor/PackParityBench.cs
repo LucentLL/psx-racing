@@ -42,6 +42,16 @@ namespace PSXRacing.EditorTools
             int vi = TrackCatalog.IndexOf(stage);
             var scenes = EditorBuildSettings.scenes;
             int s = vi >= 0 ? TrackCatalog.SceneIndex(vi) : -1;
+            // (a sandbox's build list may not carry a stage built for the lab: add it there, the sandbox only)
+            string built = "Assets/PSXRacing/Scenes/" + stage + ".unity";
+            if ((s < 0 || s >= scenes.Length) && File.Exists(built))
+            {
+                var l = new List<EditorBuildSettingsScene>(scenes) { new EditorBuildSettingsScene(built, true) };
+                EditorBuildSettings.scenes = l.ToArray();
+                scenes = EditorBuildSettings.scenes;
+                s = TrackCatalog.SceneIndex(vi);
+                Debug.Log($"[PackParity] {built} added to the sandbox's build list at {s}");
+            }
             if (vi < 0 || s < 0 || s >= scenes.Length || !File.Exists(scenes[s].path))
             {
                 Debug.LogError("[PackParity] no built scene for " + stage);
@@ -214,18 +224,14 @@ namespace PSXRacing.EditorTools
             Time.timeScale = 0f; VolumetricClouds.Paused = true;
             if (chase != null) chase.enabled = false;
             drive = new Pose(cam.transform.position, cam.transform.rotation); driveFov = cam.fieldOfView;
-            // the standing eye: 26 m off the road on the side with more open land, looking along the road and 25 degrees away from it
-            float side = 1f, bestScore = -1f;
-            foreach (float sd in new[] { 1f, -1f })
-            {
-                int ok = 0;
-                for (int k = 1; k <= 8; k++) { var q = P + right * sd * (14f + k * 6f); float y = GroundY(q, out var nn, out _); if (!float.IsNegativeInfinity(y) && nn.y > 0.8f && Mathf.Abs(y - P.y) < 25f) ok++; }
-                if (ok > bestScore) { bestScore = ok; side = sd; }
-            }
-            var sp = P + right * side * 26f - tg * 20f;
+            // the standing eye: 24 m off the road on the UPHILL side (the frame filled with wood, as picture 1), looking
+            // along the road and 12 degrees into the hill, level
+            float yR = GroundY(P + right * 30f, out _, out _), yL = GroundY(P - right * 30f, out _, out _);
+            float side = yR >= yL ? 1f : -1f, bestScore = side > 0 ? yR - P.y : yL - P.y;
+            var sp = P + right * side * 24f - tg * 30f;
             float sy = GroundY(sp, out _, out _);
-            var look = Quaternion.AngleAxis(side * 25f, Vector3.up) * tg;
-            stand = new Pose(new Vector3(sp.x, sy + 1.7f, sp.z), Quaternion.LookRotation(look + Vector3.down * 0.05f, Vector3.up));
+            var look = Quaternion.AngleAxis(side * 12f, Vector3.up) * tg;
+            stand = new Pose(new Vector3(sp.x, sy + 1.7f, sp.z), Quaternion.LookRotation(look, Vector3.up));
             Say($"CAMERAS drive eye {drive.position} fov {driveFov:0}; stand eye {stand.position} (side {side}, ground slope ok {bestScore}/8) fov {standFov:0}");
 
             Hour(TimeOfDay.Noon);
@@ -249,7 +255,9 @@ namespace PSXRacing.EditorTools
             UseGame(true);
             // ---- C ----
             BuildGround();
-            yield return Frames("C", "B + fine draped ground, the pack's per-pixel leaves-under-snow material");
+            yield return Frames("C_packdefault", "C with the pack floor material exactly as shipped (cover mask remap as in the .mat)");
+            yield return GroundSweep();
+            yield return Frames("C","B + fine draped ground, the pack's per-pixel leaves-under-snow material");
             // ---- D ----
             UseGame(false);
             yield return Frames("D", "C + plants on the pack's own URP shaders");
@@ -385,7 +393,20 @@ namespace PSXRacing.EditorTools
             foreach (var kv in packMats) foreach (var m in kv.Value) if (m != null && (m.shader == null || !m.shader.isSupported || m.shader.name == "Hidden/InternalErrorShader")) { bad++; badNames.Add(m.name + " (" + m.shader?.name + ")"); }
             var shaders = new HashSet<string>(); foreach (var kv in packMats) foreach (var m in kv.Value) if (m != null) shaders.Add(m.shader.name);
             Say($"PACK SHADERS on the plants: {string.Join(", ", shaders)}; unsupported material slots {bad} {string.Join(", ", badNames)}");
-            Say($"WOOD: {plantR.Count} renderers, {twins.Count} PSX/Lit twins");
+            // LOD0 NEAR: the pack's prefabs hold LOD0 only above 1.7 screen heights (a few metres) and go to the crossed card
+            // under 0.21; the bench holds LOD0 to 0.35, LOD1 to 0.12, LOD2 to 0.04, the card to 0.006 (x the quality's LOD bias)
+            float[] lodWant = { 0.35f, 0.12f, 0.04f, 0.006f };
+            int lgN = 0;
+            foreach (var lg in root.GetComponentsInChildren<LODGroup>())
+            {
+                var lods = lg.GetLODs();
+                if (lods.Length < 3) continue;
+                if (lgN == 0) { var sbl = new StringBuilder($"LOD the pack's ({lg.name}):"); foreach (var l in lods) sbl.Append($" {l.screenRelativeTransitionHeight:0.###}"); Say(sbl + $"; quality LOD bias {QualitySettings.lodBias}"); }
+                for (int i = 0; i < lods.Length; i++) lods[i].screenRelativeTransitionHeight = lodWant[Mathf.Min(i + (4 - lods.Length), 3)] * (i == lods.Length - 1 && lods.Length < 4 ? 1f : 1f);
+                for (int i = 1; i < lods.Length; i++) if (lods[i].screenRelativeTransitionHeight >= lods[i - 1].screenRelativeTransitionHeight) lods[i].screenRelativeTransitionHeight = lods[i - 1].screenRelativeTransitionHeight * 0.5f;
+                lg.SetLODs(lods); lgN++;
+            }
+            Say($"WOOD: {plantR.Count} renderers, {twins.Count} PSX/Lit twins; {lgN} LOD groups set to LOD0 near");
         }
 
         Material leafT, barkT;
@@ -438,7 +459,8 @@ namespace PSXRacing.EditorTools
                 r.sharedMaterials = mats;
                 // the pack's crossed far cards have no game twin of their own (the game makes its far level itself): off in B / C
                 bool cross = false; foreach (var m in packMats[r]) if (m != null && m.shader != null && m.shader.name.Contains("Cross")) cross = true;
-                r.enabled = !(game && cross);
+                // (the crossed far cards draw in B / C on a PSX/Lit twin of their own sheet, as the game draws its own far level)
+                r.enabled = true;
             }
         }
 
@@ -474,8 +496,38 @@ namespace PSXRacing.EditorTools
             ground = new GameObject("PB_ground", typeof(MeshFilter), typeof(MeshRenderer));
             ground.transform.position = P;
             ground.GetComponent<MeshFilter>().sharedMesh = mesh;
-            ground.GetComponent<MeshRenderer>().sharedMaterial = mat;
+            groundMat = mat != null ? new Material(mat) { name = mat.name + " (bench)", hideFlags = HideFlags.DontSave } : null;
+            var gr = ground.GetComponent<MeshRenderer>();
+            gr.sharedMaterial = groundMat;
+            gr.shadowCastingMode = ShadowCastingMode.Off;   // (a floor casts nothing: its own URP shadow stripes it otherwise)
             Say($"C: ground {tris.Count / 3} tris at {cell} m, material {mat?.name} [{mat?.shader.name}, supported {mat?.shader.isSupported}]");
+        }
+
+        Material groundMat;
+        /// <summary>The pack's floor material leaves most of a 30-degree slope as leaves (its cover mask remapped 0-0.4); the
+        /// store pictures' floor is mostly snow. A few cover-mask remaps from the standing eye, the snow share of the lower
+        /// frame measured (luma over 0.72); the one nearest PB_SNOWSHARE (0.6) is kept for C onwards.</summary>
+        IEnumerator GroundSweep()
+        {
+            if (groundMat == null || !groundMat.HasProperty("_Cover_Mask_A_Remap_Min")) yield break;
+            float target = float.Parse(PackParityBench.Env("PB_SNOWSHARE", "0.6"), System.Globalization.CultureInfo.InvariantCulture);
+            var cands = new[] { new Vector2(groundMat.GetFloat("_Cover_Mask_A_Remap_Min"), groundMat.GetFloat("_Cover_Mask_A_Remap_Max")), new Vector2(0f, 1f), new Vector2(0.2f, 1f), new Vector2(-0.4f, 0.4f), new Vector2(0f, 0.15f), new Vector2(0.5f, 1f) };
+            cam.transform.SetPositionAndRotation(stand.position, stand.rotation); cam.fieldOfView = standFov;
+            Vector2 best = cands[0]; float bd = 9f;
+            var sb = new StringBuilder("C GROUND SWEEP (cover mask remap min/max -> snow share of the lower 45 % of the standing frame):");
+            foreach (var c in cands)
+            {
+                groundMat.SetFloat("_Cover_Mask_A_Remap_Min", c.x); groundMat.SetFloat("_Cover_Mask_A_Remap_Max", c.y);
+                for (int z = 0; z < 2; z++) yield return Settle();
+                var px = GrabPx(); int n = 0, s = 0;
+                for (int i = 0; i < px.Length; i += 3) { if (i / W > (int)(H * 0.45f)) continue; n++; var p = px[i]; if ((0.2126f * p.r + 0.7152f * p.g + 0.0722f * p.b) / 255f > 0.72f) s++; }
+                float share = n > 0 ? (float)s / n : 0f;
+                sb.Append($" {c.x:0.##}/{c.y:0.##} -> {share:0.00};");
+                if (Mathf.Abs(share - target) < bd) { bd = Mathf.Abs(share - target); best = c; }
+            }
+            groundMat.SetFloat("_Cover_Mask_A_Remap_Min", best.x); groundMat.SetFloat("_Cover_Mask_A_Remap_Max", best.y);
+            sb.Append($" KEPT {best.x:0.##}/{best.y:0.##} (the pack's own: {cands[0].x:0.##}/{cands[0].y:0.##})");
+            Say(sb.ToString());
         }
 
         // ---- E: the air ----
