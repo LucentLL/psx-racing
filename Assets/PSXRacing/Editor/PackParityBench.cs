@@ -1,0 +1,632 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+using System.Text;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using Debug = UnityEngine.Debug;
+
+namespace PSXRacing.EditorTools
+{
+    /// <summary>
+    /// PACK PARITY BENCH (12-03, agent "pack-parity"). A measuring instrument, nothing of it ships: Mount Mitchell's
+    /// built stage in play mode (its own sky, sun, fog, season dress and post, noon, day PB_DAY, weather PB_WEATHER),
+    /// and inside a disc of PB_R metres round the road point PB_AT metres along, the wood rebuilt one change at a time
+    /// from Forest 2's own winter pieces (Assets/StoreAssets/F2Bench, staged by tools/store-assets.ps1 -Only "Forest 2"):
+    ///   A  the game today (the stage as built)
+    ///   B  the stage's plants inside the disc taken out; the pack's snow prefabs at the store picture's density, the
+    ///      pack's own LOD groups (LOD0 near), every piece on a PSX/Lit twin of the game's own beech leaf / bark material
+    ///      (the pack's colour map + normal map, as NMLitMat makes them)
+    ///   C  B + one fine ground mesh draped on the stage ground, the pack's per-pixel leaves-under-snow material
+    ///   D  C + the plants on the pack's own URP shaders (NM3 Master Foliage / Bark / Cross / Master), full map set
+    ///   E  D + the air: SSAO stronger, a distance haze (Unity fog for URP shaders, the stage fog nearer for PSX/Lit),
+    ///      a URP volume grade towards the store picture's cold grey
+    ///   F  E + every PSX/Lit renderer within 400 m on URP Lit (the renderer's ceiling without PSX/Lit)
+    /// plus the controls: A and D without SSAO (does SSAO touch PSX/Lit at all?) and D without C (the order).
+    /// Two cameras: the chase view of the car at that point, and a standing eye 1.7 m over the ground in the wood.
+    ///   Unity.exe -batchmode -projectPath &lt;sandbox&gt; -executeMethod PSXRacing.EditorTools.PackParityBench.Run -psx-forest-cpu
+    /// PB_OUT = output folder; PB_WEATHER = Snow | Clear; PB_DAY = calendar day (20); PB_AT = metres along (1500).
+    /// </summary>
+    public static class PackParityBench
+    {
+        internal static string Env(string n, string d) { var v = System.Environment.GetEnvironmentVariable(n); return string.IsNullOrEmpty(v) ? d : v; }
+
+        public static void Run()
+        {
+            EditionParking.RecoverIfNeeded();
+            string stage = Env("PB_STAGE", "MtMitchell");
+            int vi = TrackCatalog.IndexOf(stage);
+            var scenes = EditorBuildSettings.scenes;
+            int s = vi >= 0 ? TrackCatalog.SceneIndex(vi) : -1;
+            if (vi < 0 || s < 0 || s >= scenes.Length || !File.Exists(scenes[s].path))
+            {
+                Debug.LogError("[PackParity] no built scene for " + stage);
+                EditorApplication.Exit(1);
+                return;
+            }
+            EditorSceneManager.OpenScene(scenes[s].path);
+            RaceHandoff.ClearAll();
+            RaceHandoff.FromLifeSim = true;
+            RaceHandoff.FreeRoam = false;
+            RaceHandoff.TrackIndex = vi;
+            RaceHandoff.Solo = true;
+            RaceHandoff.TrafficLevel = TrafficLevels.None;
+            var cars = CarCatalog.All;
+            if (cars.Count > 0) RaceHandoff.CarSpecId = cars[0].id;
+            RaceHandoff.StartFuelPct = 100f;
+            RaceHandoff.TimeOfDayIndex = TimeOfDay.Noon;
+            RaceHandoff.WeatherOverride = Env("PB_WEATHER", "Snow") == "Snow" ? (int)Weather.Snow : (int)Weather.Clear;
+            if (int.TryParse(Env("PB_DAY", "20"), out int day) && day > 0) RaceHandoff.CalendarDay = day;
+            EditorSettings.enterPlayModeOptionsEnabled = true;
+            EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
+            EditorApplication.playModeStateChanged += OnState;
+            EditorApplication.EnterPlaymode();
+        }
+
+        static void OnState(PlayModeStateChange st)
+        {
+            if (st != PlayModeStateChange.EnteredPlayMode) return;
+            EditorApplication.playModeStateChanged -= OnState;
+            new GameObject("PackParityRunner").AddComponent<PackParityRunner>();
+        }
+    }
+
+    public class PackParityRunner : MonoBehaviour
+    {
+        const string F2 = "Assets/StoreAssets/F2Bench";
+        readonly StringBuilder rep = new StringBuilder();
+        string outDir, wx;
+        float hardStop;
+        int muted;
+        bool failed;
+        Camera cam;
+        CarController car;
+        TrackPath path;
+        Light sun;
+        PSXGlobals globals;
+        RainLookView view;
+        Texture2D tex;
+        const int W = 1920, H = 1080;
+        float R;
+        Vector3 P, tg, right;
+        readonly List<Vector3> roadPts = new List<Vector3>();
+        Pose drive, stand;
+        float driveFov, standFov = 60f;
+
+        // the bench
+        GameObject root;
+        readonly List<Renderer> plantR = new List<Renderer>();
+        readonly Dictionary<Renderer, Material[]> packMats = new Dictionary<Renderer, Material[]>();
+        readonly Dictionary<Renderer, Material[]> gameMats = new Dictionary<Renderer, Material[]>();
+        readonly Dictionary<Material, Material> twins = new Dictionary<Material, Material>();
+        GameObject ground;
+        Volume volume;
+        object ssaoSettings; ScriptableRendererFeature ssao; float ssaoI0, ssaoR0;
+        readonly Dictionary<Renderer, Material[]> fOld = new Dictionary<Renderer, Material[]>();
+        readonly List<string> table = new List<string>();
+        readonly Dictionary<string, Color32[]> frames = new Dictionary<string, Color32[]>();
+
+        void Say(string s) { rep.AppendLine(s); Debug.Log("[PackParity] " + s); }
+        void Flush() { try { File.WriteAllText(Path.Combine(outDir, $"report_{wx}.txt"), rep.ToString()); } catch { } }
+        void Awake() { Application.logMessageReceived += OnLog; }
+        void OnLog(string msg, string stack, LogType type)
+        {
+            if (msg != null && msg.Contains("[MasterOut] test run: the sound is muted")) muted++;
+            if (type == LogType.Exception && !failed && stack != null && stack.Contains("PackParity")) { failed = true; Say("EXCEPTION: " + msg + " " + stack); Flush(); EditorApplication.Exit(1); }
+        }
+        void Update() { if (hardStop > 0f && Time.realtimeSinceStartup > hardStop) { Say("TIMEOUT"); Flush(); EditorApplication.Exit(1); } }
+
+        IEnumerator Settle() { for (int i = 0; i < 4; i++) yield return null; float t1 = Time.realtimeSinceStartup; while (Time.realtimeSinceStartup - t1 < 0.25f) yield return null; }
+        Color32[] GrabPx()
+        {
+            var prev = RenderTexture.active;
+            RenderTexture.active = view.blit && view.blitMat != null ? view.screen : view.rt;
+            tex.ReadPixels(new Rect(0, 0, W, H), 0, 0, false); tex.Apply(false);
+            RenderTexture.active = prev;
+            return tex.GetPixels32();
+        }
+        void Hour(int h) { if (sun != null) TimeOfDay.Apply(h, sun); if (globals != null) globals.Apply(); }
+
+        float GroundY(Vector3 p, out Vector3 n, out Collider col)
+        {
+            n = Vector3.up; col = null;
+            var hits = Physics.RaycastAll(p + Vector3.up * 400f, Vector3.down, 900f, ~0, QueryTriggerInteraction.Ignore);
+            float best = float.NegativeInfinity;
+            foreach (var h in hits)
+            {
+                if (h.collider.attachedRigidbody != null) continue;
+                if (root != null && h.collider.transform.IsChildOf(root.transform)) continue;
+                var nm = h.collider.name.ToLowerInvariant();
+                if (nm.Contains("trunk") || nm.Contains("tree")) continue;
+                if (h.point.y > best) { best = h.point.y; n = h.normal; col = h.collider; }
+            }
+            return best;
+        }
+        float RoadDist(Vector3 p)
+        {
+            float bd = float.MaxValue;
+            for (int i = 1; i < roadPts.Count; i++)
+            {
+                Vector2 a = new Vector2(roadPts[i - 1].x, roadPts[i - 1].z), b = new Vector2(roadPts[i].x, roadPts[i].z), q = new Vector2(p.x, p.z);
+                var ab = b - a; float t = Mathf.Clamp01(Vector2.Dot(q - a, ab) / Mathf.Max(ab.sqrMagnitude, 1e-4f));
+                bd = Mathf.Min(bd, (a + ab * t - q).magnitude);
+            }
+            return bd;
+        }
+
+        IEnumerator Start()
+        {
+            DontDestroyOnLoad(gameObject);
+            hardStop = Time.realtimeSinceStartup + 2400f;
+            wx = PackParityBench.Env("PB_WEATHER", "Snow");
+            outDir = PackParityBench.Env("PB_OUT", Path.Combine(Path.GetDirectoryName(Application.dataPath), "Screenshots", "parity"));
+            Directory.CreateDirectory(outDir);
+            R = float.Parse(PackParityBench.Env("PB_R", "110"), System.Globalization.CultureInfo.InvariantCulture);
+            for (float t0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - t0 < 200f;)
+            {
+                if (RaceManager.Instance != null && RaceManager.Instance.playerCar != null) car = RaceManager.Instance.playerCar;
+                if (car != null && Camera.main != null) break;
+                yield return null;
+            }
+            path = FindFirstObjectByType<TrackPath>();
+            var forests = FindObjectsByType<MeshForest>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            if (car == null || Camera.main == null || path == null || forests.Length == 0) { Say("FAIL: car / camera / path / forest missing"); Flush(); EditorApplication.Exit(1); yield break; }
+            cam = Camera.main;
+            sun = GameObject.Find("Sun")?.GetComponent<Light>();
+            globals = FindFirstObjectByType<PSXGlobals>();
+            var pin = car.GetComponent<PlayerCarInput>(); if (pin != null) { pin.inputEnabled = false; pin.enabled = false; }
+            for (float t0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - t0 < 6f;) { car.throttleInput = 0f; car.brakeInput = 1f; yield return null; }
+
+            var holder = new GameObject("ParityView"); holder.SetActive(false);
+            view = holder.AddComponent<RainLookView>();
+            view.cam = cam;
+            view.rt = new RenderTexture(W, H, 32, RenderTextureFormat.Default) { antiAliasing = 1 }; view.rt.Create();
+            view.screen = new RenderTexture(W, H, 0, RenderTextureFormat.Default) { antiAliasing = 1 }; view.screen.Create();
+            var outp = cam.GetComponent<PSXCameraOutput>();
+            if (outp != null && outp.display != null) { view.blitMat = outp.display.material; view.blit = true; }
+            view.measure = true;
+            holder.SetActive(true);
+            tex = new Texture2D(W, H, TextureFormat.RGB24, false);
+
+            // ---- the spot: PB_AT metres along, as the winter sheets' chase1500 ----
+            float along = float.Parse(PackParityBench.Env("PB_AT", "1500"), System.Globalization.CultureInfo.InvariantCulture);
+            int at = path.Count / 2; float acc = 0f;
+            for (int i = 1; i < path.Count; i++) { acc += Vector3.Distance(path.GetPoint(i - 1), path.GetPoint(i)); if (acc >= along) { at = i; break; } }
+            P = path.GetPoint(at);
+            tg = path.GetTangent(at); tg.y = 0f; tg.Normalize();
+            right = Vector3.Cross(Vector3.up, tg).normalized;
+            for (int i = 0; i < path.Count; i++) { var q = path.GetPoint(i); if (new Vector2(q.x - P.x, q.z - P.z).magnitude < R + 60f) roadPts.Add(q); }
+            Say($"BENCH {PackParityBench.Env("PB_STAGE", "MtMitchell")} weather {wx}, day {RaceHandoff.CalendarDay}, dress {SeasonDress.AppliedDress}, at {along:0} m along = wp {at}, world y {P.y:0.0}; disc R {R:0} m; forests {forests.Length}; GPU-driven forest {MeshForest.GpuDriven}");
+            Say($"PIPELINE {GraphicsSettings.currentRenderPipeline?.name}; camera post {cam.GetComponent<UniversalAdditionalCameraData>()?.renderPostProcessing}; RenderSettings.fog {RenderSettings.fog}; PSX fog {globals?.fogNear:0}-{globals?.fogFar:0} m");
+            FindSsao();
+
+            // ---- the cameras ----
+            Time.timeScale = 1f; VolumetricClouds.Paused = false;
+            var chase = cam.GetComponent<ChaseCamera>() ?? FindAnyObjectByType<ChaseCamera>();
+            if (chase != null) chase.enabled = true;
+            ChaseCamera.PreviewView(ChaseCamera.View.Chase);
+            var carPos = P + right * 1.6f + Vector3.up * 0.45f;
+            for (float t1 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - t1 < 3f;) { car.ResetTo(carPos, Quaternion.LookRotation(tg), seated: true); car.brakeInput = 1f; yield return null; }
+            Time.timeScale = 0f; VolumetricClouds.Paused = true;
+            if (chase != null) chase.enabled = false;
+            drive = new Pose(cam.transform.position, cam.transform.rotation); driveFov = cam.fieldOfView;
+            // the standing eye: 26 m off the road on the side with more open land, looking along the road and 25 degrees away from it
+            float side = 1f, bestScore = -1f;
+            foreach (float sd in new[] { 1f, -1f })
+            {
+                int ok = 0;
+                for (int k = 1; k <= 8; k++) { var q = P + right * sd * (14f + k * 6f); float y = GroundY(q, out var nn, out _); if (!float.IsNegativeInfinity(y) && nn.y > 0.8f && Mathf.Abs(y - P.y) < 25f) ok++; }
+                if (ok > bestScore) { bestScore = ok; side = sd; }
+            }
+            var sp = P + right * side * 26f - tg * 20f;
+            float sy = GroundY(sp, out _, out _);
+            var look = Quaternion.AngleAxis(side * 25f, Vector3.up) * tg;
+            stand = new Pose(new Vector3(sp.x, sy + 1.7f, sp.z), Quaternion.LookRotation(look + Vector3.down * 0.05f, Vector3.up));
+            Say($"CAMERAS drive eye {drive.position} fov {driveFov:0}; stand eye {stand.position} (side {side}, ground slope ok {bestScore}/8) fov {standFov:0}");
+
+            Hour(TimeOfDay.Noon);
+            for (int z = 0; z < 6; z++) yield return Settle();
+
+            // ---- A: the game today ----
+            Density(forests);
+            yield return Frames("A", "the game as built");
+            SetSsao(false); yield return Frames("A_noSSAO", "control: A with the SSAO feature off", compareTo: "A"); SetSsao(true);
+            Flush();
+
+            // ---- B ----
+            HideStageInDisc(forests);
+            BuildWood();
+            UseGame(true);
+            yield return Frames("B", "stage plants in the disc out; Forest 2 snow prefabs at store density, LOD0 near, on PSX/Lit twins");
+            Flush();
+            // ---- D without C (order control) ----
+            UseGame(false);
+            yield return Frames("D_noC", "control: pack shaders on the plants over the stage's own ground");
+            UseGame(true);
+            // ---- C ----
+            BuildGround();
+            yield return Frames("C", "B + fine draped ground, the pack's per-pixel leaves-under-snow material");
+            // ---- D ----
+            UseGame(false);
+            yield return Frames("D", "C + plants on the pack's own URP shaders");
+            SetSsao(false); yield return Frames("D_noSSAO", "control: D with the SSAO feature off", compareTo: "D"); SetSsao(true);
+            Flush();
+            // ---- E ----
+            Air(true);
+            yield return Frames("E", "D + SSAO x2.5, distance haze, cold grey grade");
+            // ---- F ----
+            AllUrp(true);
+            yield return Frames("F", "E + every PSX/Lit renderer within 400 m on URP Lit");
+            AllUrp(false); Air(false);
+
+            Say("TABLE step | camera | render ms (GPU-synced, mean of 8) | bench tris drawn (LOD-true, frustum) | bench renderers drawn | UnityStats tris / draw calls | what");
+            foreach (var l in table) Say(l);
+            Say($"MUTED lines seen: {muted}");
+            Flush();
+            Time.timeScale = 1f;
+            EditorApplication.Exit(0);
+        }
+
+        // ------------------------------------------------------------------
+        void Density(MeshForest[] forests)
+        {
+            float ha = Mathf.PI * R * R / 10000f;
+            int tree = 0, under = 0, cover = 0;
+            var names = new Dictionary<string, int>();
+            foreach (var f in forests)
+            {
+                if (f.inst == null) continue;
+                var m = f.transform.localToWorldMatrix;
+                for (int i = 0; i < f.inst.Length; i++)
+                {
+                    var w = m.MultiplyPoint3x4((Vector3)f.inst[i]);
+                    if (new Vector2(w.x - P.x, w.z - P.z).magnitude > R) continue;
+                    int v = (int)f.instScaleVar[i].y;
+                    var vr = f.variants[v];
+                    float h = vr.height * f.instScaleVar[i].x;
+                    if (h > 6f) tree++; else if (h > 1.2f) under++; else cover++;
+                    string nm = vr.lods != null && vr.lods.Length > 0 && vr.lods[0] != null ? vr.lods[0].name : "v" + v;
+                    names[nm] = (names.TryGetValue(nm, out int c) ? c : 0) + 1;
+                }
+            }
+            Say($"DENSITY A (stage, disc {ha:0.00} ha): trees over 6 m {tree} = {tree / ha:0}/ha, understory 1.2-6 m {under} = {under / ha:0}/ha, cover {cover} = {cover / ha:0}/ha");
+            var sb = new StringBuilder("  forms:");
+            foreach (var kv in names) sb.Append($" {kv.Key} {kv.Value};");
+            Say(sb.ToString());
+        }
+
+        void HideStageInDisc(MeshForest[] forests)
+        {
+            var fLocal = typeof(MeshForest).GetField("localM", BindingFlags.NonPublic | BindingFlags.Instance);
+            var fBaked = typeof(MeshForest).GetField("bakedRoot", BindingFlags.NonPublic | BindingFlags.Instance);
+            int hid = 0, cards = 0;
+            var zero = Matrix4x4.TRS(new Vector3(0f, -20000f, 0f), Quaternion.identity, Vector3.zero);
+            foreach (var f in forests)
+            {
+                var lm = fLocal?.GetValue(f) as Matrix4x4[];
+                if (lm == null) { Say($"WARN forest {f.name}: no CPU lists (GPU path) - its plants in the disc stay"); continue; }
+                var m = f.transform.localToWorldMatrix;
+                for (int i = 0; i < f.inst.Length && i < lm.Length; i++)
+                {
+                    var w = m.MultiplyPoint3x4((Vector3)f.inst[i]);
+                    if (new Vector2(w.x - P.x, w.z - P.z).magnitude > R) continue;
+                    lm[i] = zero; hid++;
+                }
+                fBaked?.SetValue(f, Matrix4x4.zero);
+                if (f.chunks != null)
+                    foreach (var c in f.chunks)
+                    {
+                        var cw = m.MultiplyPoint3x4(c.centre);
+                        if (new Vector2(cw.x - P.x, cw.z - P.z).magnitude > R + c.radius * 0.5f || c.cards == null) continue;
+                        foreach (var r in c.cards) if (r != null) { SunShadows.ShadowStandIns.Remove(r); r.enabled = false; r.gameObject.SetActive(false); cards++; }
+                    }
+            }
+            Say($"B: {hid} stage plants inside the disc taken out, {cards} chunk cards / shadow stand-ins with them");
+        }
+
+        // ---- the wood: Forest 2's snow prefabs at the store picture's density ----
+        static readonly (string dir, string rx, float perHa, float clear)[] Kinds =
+        {
+            ("Beech Trees/Prefabs_Snow", "prefab_beech_tree_0[1-9]_Snow", 190f, 6.5f),
+            ("Beech Trees/Prefabs_Snow", "prefab_beech_tree_00_[A-D]_Snow", 230f, 6f),
+            ("Beech Trees/Prefabs_Snow", "prefab_beech_plant_0[0-3]_Snow", 320f, 5f),
+            ("Bushes/Prefabs_Autumn_Snow", "black_cherry_0[0-5]_Snow", 110f, 5f),
+            ("Rocks/Prefabs Snow", ".", 18f, 6f),
+            ("Stumps Roots and Branches/Prefabs Snow Cover", ".", 45f, 5.5f),
+            ("Details/Prefabs_Snow", ".", 380f, 4.5f),
+        };
+
+        void BuildWood()
+        {
+            root = new GameObject("PackParityWood");
+            var rnd = new System.Random(1203);
+            float ha = Mathf.PI * R * R / 10000f;
+            var sb = new StringBuilder("DENSITY B (store picture 1, by eye):");
+            foreach (var k in Kinds)
+            {
+                var list = new List<GameObject>();
+                foreach (var g in AssetDatabase.FindAssets("t:Prefab", new[] { F2 + "/" + k.dir }))
+                {
+                    var p = AssetDatabase.GUIDToAssetPath(g);
+                    if (System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileNameWithoutExtension(p), k.rx)) list.Add(AssetDatabase.LoadAssetAtPath<GameObject>(p));
+                }
+                if (list.Count == 0) { Say($"WARN no prefabs in {k.dir} matching {k.rx}"); continue; }
+                int want = Mathf.RoundToInt(k.perHa * ha), placed = 0;
+                for (int tries = 0; placed < want && tries < want * 6; tries++)
+                {
+                    float a = (float)rnd.NextDouble() * Mathf.PI * 2f, d = R * Mathf.Sqrt((float)rnd.NextDouble());
+                    var q = P + new Vector3(Mathf.Cos(a) * d, 0f, Mathf.Sin(a) * d);
+                    if (RoadDist(q) < k.clear) continue;
+                    float y = GroundY(q, out var n, out _);
+                    if (float.IsNegativeInfinity(y) || n.y < 0.6f) continue;
+                    var pf = list[rnd.Next(list.Count)];
+                    var go = (GameObject)PrefabUtility.InstantiatePrefab(pf, root.transform);
+                    if (go == null) go = Instantiate(pf, root.transform);
+                    go.transform.SetPositionAndRotation(new Vector3(q.x, y - 0.05f, q.z), Quaternion.Euler(0f, (float)rnd.NextDouble() * 360f, 0f));
+                    go.transform.localScale *= 0.85f + 0.3f * (float)rnd.NextDouble();
+                    placed++;
+                }
+                sb.Append($" {k.rx} {placed} ({placed / ha:0}/ha);");
+            }
+            Say(sb.ToString());
+            foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+            {
+                plantR.Add(r);
+                packMats[r] = r.sharedMaterials;
+                var gm = new Material[r.sharedMaterials.Length];
+                for (int i = 0; i < gm.Length; i++) gm[i] = Twin(r.sharedMaterials[i]);
+                gameMats[r] = gm;
+            }
+            int bad = 0; var badNames = new HashSet<string>();
+            foreach (var kv in packMats) foreach (var m in kv.Value) if (m != null && (m.shader == null || !m.shader.isSupported || m.shader.name == "Hidden/InternalErrorShader")) { bad++; badNames.Add(m.name + " (" + m.shader?.name + ")"); }
+            var shaders = new HashSet<string>(); foreach (var kv in packMats) foreach (var m in kv.Value) if (m != null) shaders.Add(m.shader.name);
+            Say($"PACK SHADERS on the plants: {string.Join(", ", shaders)}; unsupported material slots {bad} {string.Join(", ", badNames)}");
+            Say($"WOOD: {plantR.Count} renderers, {twins.Count} PSX/Lit twins");
+        }
+
+        Material leafT, barkT;
+        void Templates()
+        {
+            if (leafT != null) return;
+            int di = Mathf.Clamp(SeasonDress.AppliedDress, 0, 4);
+            foreach (var f in FindObjectsByType<MeshForest>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                foreach (var vr in f.variants)
+                {
+                    if (vr == null || vr.lods == null || vr.lods[0] == null || !vr.lods[0].name.StartsWith("beech_tree")) continue;
+                    var lf = vr.leafDress != null && vr.leafDress.Length == 5 ? vr.leafDress[di] : null;
+                    if (leafT == null && lf != null) leafT = lf;
+                    if (barkT == null) for (int s = 0; s < vr.mats.Length; s++) if (!vr.leafSub[s] && vr.mats[s] != null) { barkT = vr.mats[s]; break; }
+                }
+            Say($"GAME TEMPLATES (dress {di}): leaves {leafT?.name} [{leafT?.shader.name}, keywords {string.Join(" ", leafT != null ? leafT.shaderKeywords : new string[0])}], bark {barkT?.name}");
+        }
+
+        static Texture PackTex(Material m, params string[] props)
+        {
+            foreach (var p in props) if (m.HasProperty(p) && m.GetTexture(p) != null) return m.GetTexture(p);
+            return null;
+        }
+
+        Material Twin(Material pm)
+        {
+            if (pm == null) return null;
+            if (twins.TryGetValue(pm, out var t)) return t;
+            Templates();
+            string sh = pm.shader != null ? pm.shader.name : "";
+            bool cross = sh.Contains("Cross"), leaf = sh.Contains("Foliage") || cross;
+            var tpl = leaf ? leafT : barkT;
+            if (tpl == null) { twins[pm] = pm; return pm; }
+            t = new Material(tpl) { name = tpl.name + " PB " + pm.name, hideFlags = HideFlags.DontSave };
+            var bc = PackTex(pm, "_BaseColorMap", "_MainTex", "_BaseMap");
+            if (bc != null) t.mainTexture = bc;
+            var nm = PackTex(pm, "_NormalMap", "_BumpMap", "_BaseNormalMap");
+            if (nm != null) { t.SetTexture("_HDNormal", nm); t.EnableKeyword("PSX_HD"); } else t.DisableKeyword("PSX_HD");
+            if (cross) t.SetFloat("_PBCross", 1f);
+            twins[pm] = t;
+            return t;
+        }
+
+        void UseGame(bool game)
+        {
+            foreach (var r in plantR)
+            {
+                if (r == null) continue;
+                var mats = game ? gameMats[r] : packMats[r];
+                r.sharedMaterials = mats;
+                // the pack's crossed far cards have no game twin of their own (the game makes its far level itself): off in B / C
+                bool cross = false; foreach (var m in packMats[r]) if (m != null && m.shader != null && m.shader.name.Contains("Cross")) cross = true;
+                r.enabled = !(game && cross);
+            }
+        }
+
+        // ---- C: one fine ground mesh draped on the stage ground, the pack's per-pixel leaves-under-snow material ----
+        void BuildGround()
+        {
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(F2 + "/Demo Scenes/Background Materials/M_Background Plane Leaves Snow.mat");
+            if (mat == null) mat = AssetDatabase.LoadAssetAtPath<Material>(F2 + "/Ground/Materials/M_ground_beech_forest_leaves_01_snow.mat");
+            float cell = 1f; int n = Mathf.CeilToInt(2f * R / cell) + 1;
+            var verts = new Vector3[n * n]; var uvs = new Vector2[n * n]; var ok = new bool[n * n]; var nrm = new Vector3[n * n];
+            Vector3 o = P - new Vector3(R, 0f, R);
+            for (int j = 0; j < n; j++)
+                for (int i = 0; i < n; i++)
+                {
+                    var q = o + new Vector3(i * cell, 0f, j * cell);
+                    int k = j * n + i;
+                    float y = GroundY(q, out var nn, out _);
+                    ok[k] = !float.IsNegativeInfinity(y) && nn.y > 0.55f && RoadDist(q) > 5.2f && new Vector2(q.x - P.x, q.z - P.z).magnitude <= R;
+                    verts[k] = new Vector3(q.x, (ok[k] ? y : P.y) + 0.04f, q.z) - P;
+                    uvs[k] = new Vector2(q.x, q.z) / 4f; nrm[k] = nn;
+                }
+            var tris = new List<int>();
+            for (int j = 0; j < n - 1; j++)
+                for (int i = 0; i < n - 1; i++)
+                {
+                    int a = j * n + i, b = a + 1, c = a + n, d = c + 1;
+                    if (!(ok[a] && ok[b] && ok[c] && ok[d])) continue;
+                    tris.Add(a); tris.Add(c); tris.Add(b); tris.Add(b); tris.Add(c); tris.Add(d);
+                }
+            var mesh = new Mesh { indexFormat = IndexFormat.UInt32, name = "PB_ground" };
+            mesh.vertices = verts; mesh.uv = uvs; mesh.normals = nrm; mesh.SetTriangles(tris, 0);
+            mesh.RecalculateNormals(); mesh.RecalculateTangents(); mesh.RecalculateBounds();
+            ground = new GameObject("PB_ground", typeof(MeshFilter), typeof(MeshRenderer));
+            ground.transform.position = P;
+            ground.GetComponent<MeshFilter>().sharedMesh = mesh;
+            ground.GetComponent<MeshRenderer>().sharedMaterial = mat;
+            Say($"C: ground {tris.Count / 3} tris at {cell} m, material {mat?.name} [{mat?.shader.name}, supported {mat?.shader.isSupported}]");
+        }
+
+        // ---- E: the air ----
+        float fogN0, fogF0; Color fogC0; bool rsFog0; FogMode rsMode0; Color rsCol0; float rsS0, rsE0; bool post0;
+        void Air(bool on)
+        {
+            var acd = cam.GetComponent<UniversalAdditionalCameraData>();
+            if (on)
+            {
+                if (globals != null) { fogN0 = globals.fogNear; fogF0 = globals.fogFar; fogC0 = globals.fogColor; }
+                rsFog0 = RenderSettings.fog; rsMode0 = RenderSettings.fogMode; rsCol0 = RenderSettings.fogColor; rsS0 = RenderSettings.fogStartDistance; rsE0 = RenderSettings.fogEndDistance;
+                post0 = acd != null && acd.renderPostProcessing;
+                var haze = new Color(0.70f, 0.74f, 0.79f);
+                if (globals != null) { globals.fogNear = 25f; globals.fogFar = 420f; globals.fogColor = haze; }
+                RenderSettings.fog = true; RenderSettings.fogMode = FogMode.Linear; RenderSettings.fogColor = haze;
+                RenderSettings.fogStartDistance = 25f; RenderSettings.fogEndDistance = 420f;
+                if (ssaoSettings != null) { SetF(ssaoSettings, "Intensity", ssaoI0 * 2.5f); SetF(ssaoSettings, "Radius", Mathf.Max(ssaoR0, 0.6f)); }
+                var go = new GameObject("PB_grade"); volume = go.AddComponent<Volume>(); volume.isGlobal = true; volume.priority = 100;
+                var prof = ScriptableObject.CreateInstance<VolumeProfile>();
+                var ca = prof.Add<ColorAdjustments>(true); ca.saturation.Override(-28f); ca.contrast.Override(-8f);
+                var wb = prof.Add<WhiteBalance>(true); wb.temperature.Override(-14f);
+                volume.sharedProfile = prof;
+                if (acd != null) acd.renderPostProcessing = true;
+            }
+            else
+            {
+                if (globals != null) { globals.fogNear = fogN0; globals.fogFar = fogF0; globals.fogColor = fogC0; }
+                RenderSettings.fog = rsFog0; RenderSettings.fogMode = rsMode0; RenderSettings.fogColor = rsCol0; RenderSettings.fogStartDistance = rsS0; RenderSettings.fogEndDistance = rsE0;
+                if (ssaoSettings != null) { SetF(ssaoSettings, "Intensity", ssaoI0); SetF(ssaoSettings, "Radius", ssaoR0); }
+                if (volume != null) Destroy(volume.gameObject);
+                if (acd != null) acd.renderPostProcessing = post0;
+            }
+        }
+
+        void FindSsao()
+        {
+            try
+            {
+                var rp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+                var list = typeof(UniversalRenderPipelineAsset).GetField("m_RendererDataList", BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(rp) as ScriptableRendererData[];
+                if (list != null)
+                    foreach (var d in list)
+                        if (d != null) foreach (var f in d.rendererFeatures) if (f != null && f.GetType().Name.Contains("AmbientOcclusion")) { ssao = f; break; }
+                if (ssao != null)
+                {
+                    ssaoSettings = ssao.GetType().GetField("m_Settings", BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(ssao);
+                    ssaoI0 = GetF(ssaoSettings, "Intensity"); ssaoR0 = GetF(ssaoSettings, "Radius");
+                }
+                Say($"SSAO feature: {(ssao != null ? ssao.name + " active " + ssao.isActive + ", intensity " + ssaoI0 + ", radius " + ssaoR0 : "not found")}");
+            }
+            catch (System.Exception e) { Say("SSAO lookup failed: " + e.Message); }
+        }
+        void SetSsao(bool on) { if (ssao != null) ssao.SetActive(on); }
+        static float GetF(object o, string f) { var fi = o?.GetType().GetField(f, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance); return fi != null ? System.Convert.ToSingle(fi.GetValue(o)) : 0f; }
+        static void SetF(object o, string f, float v) { var fi = o?.GetType().GetField(f, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance); if (fi != null) fi.SetValue(o, v); }
+
+        // ---- F: every PSX/Lit renderer near the bench on URP Lit ----
+        readonly Dictionary<Material, Material> urp = new Dictionary<Material, Material>();
+        void AllUrp(bool on)
+        {
+            if (!on) { foreach (var kv in fOld) if (kv.Key != null) kv.Key.sharedMaterials = kv.Value; fOld.Clear(); return; }
+            var lit = Shader.Find("Universal Render Pipeline/Lit");
+            int n = 0;
+            var all = new List<Renderer>(FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None));
+            foreach (var r in all)
+            {
+                if (r == null || r.bounds.size.magnitude > 6000f || (r.bounds.center - P).magnitude > 400f + r.bounds.extents.magnitude) continue;
+                var ms = r.sharedMaterials; bool any = false;
+                for (int i = 0; i < ms.Length; i++)
+                {
+                    var m = ms[i];
+                    if (m == null || m.shader == null || m.shader.name != "PSX/Lit") continue;
+                    if (!urp.TryGetValue(m, out var u))
+                    {
+                        u = new Material(lit) { name = "URP " + m.name, hideFlags = HideFlags.DontSave };
+                        if (m.mainTexture != null) { u.SetTexture("_BaseMap", m.mainTexture); u.mainTextureScale = m.mainTextureScale; }
+                        u.SetColor("_BaseColor", m.HasProperty("_Color") ? m.GetColor("_Color") : Color.white);
+                        if (m.HasProperty("_HDNormal") && m.GetTexture("_HDNormal") != null) { u.SetTexture("_BumpMap", m.GetTexture("_HDNormal")); u.EnableKeyword("_NORMALMAP"); }
+                        float cut = m.HasProperty("_Cutoff") ? m.GetFloat("_Cutoff") : 0f;
+                        if (cut > 0.01f) { u.SetFloat("_AlphaClip", 1f); u.SetFloat("_Cutoff", cut); u.EnableKeyword("_ALPHATEST_ON"); u.SetFloat("_Cull", 0f); }
+                        u.SetFloat("_Smoothness", 0.15f);
+                        urp[m] = u;
+                    }
+                    if (!any) { fOld[r] = (Material[])ms.Clone(); any = true; }
+                    ms[i] = u;
+                }
+                if (any) { r.sharedMaterials = ms; n++; }
+            }
+            Say($"F: {n} renderers within 400 m moved off PSX/Lit onto URP Lit ({urp.Count} materials); the stage's instanced forest outside the disc stays PSX/Lit");
+        }
+
+        // ---- frames ----
+        IEnumerator Frames(string step, string what, string compareTo = null)
+        {
+            foreach (var (nm, pose, fov) in new[] { ("drive", drive, driveFov), ("stand", stand, standFov) })
+            {
+                cam.transform.SetPositionAndRotation(pose.position, pose.rotation);
+                cam.fieldOfView = fov;
+                for (int z = 0; z < 3; z++) yield return Settle();
+                float ms = 0f; int k = 0;
+                for (int z = 0; z < 8; z++) { yield return null; if (view.lastMs > 0f) { ms += view.lastMs; k++; } }
+                var px = GrabPx();
+                string tag = $"{wx}_{nm}_{step}";
+                File.WriteAllBytes(Path.Combine(outDir, tag + ".jpg"), tex.EncodeToJPG(90));
+                frames[tag] = px;
+                string diff = "";
+                if (compareTo != null && frames.TryGetValue($"{wx}_{nm}_{compareTo}", out var b))
+                {
+                    double s = 0; for (int i = 0; i < px.Length; i++) s += Mathf.Abs(px[i].r - b[i].r) + Mathf.Abs(px[i].g - b[i].g) + Mathf.Abs(px[i].b - b[i].b);
+                    diff = $" | mean abs diff vs {compareTo} {s / (px.Length * 3.0):0.00} /255";
+                }
+                double lum = 0, sat = 0; for (int i = 0; i < px.Length; i += 7) { var c = px[i]; float mx = Mathf.Max(c.r, Mathf.Max(c.g, c.b)), mn = Mathf.Min(c.r, Mathf.Min(c.g, c.b)); lum += 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; sat += mx > 0 ? (mx - mn) / mx : 0; }
+                int cnt = (px.Length + 6) / 7;
+                BenchCount(out long tris, out int rends);
+                int ut = 0, ub = 0;
+                try { ut = UnityStats.triangles; ub = UnityStats.drawCalls; } catch { }
+                table.Add($"{step} | {nm} | {(k > 0 ? ms / k : 0f):0.0} | {tris:N0} | {rends} | {ut:N0} / {ub} | mean luma {lum / cnt / 255.0:0.000}, mean sat {sat / cnt:0.000}{diff} | {what}");
+                Say($"FRAME {tag}: {table[table.Count - 1]}");
+            }
+        }
+
+        void BenchCount(out long tris, out int rends)
+        {
+            tris = 0; rends = 0;
+            var planes = GeometryUtility.CalculateFrustumPlanes(cam);
+            float halfTan = Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
+            var seen = new HashSet<Renderer>();
+            if (root != null)
+                foreach (var lg in root.GetComponentsInChildren<LODGroup>())
+                {
+                    var lods = lg.GetLODs();
+                    var t = lg.transform;
+                    float sz = lg.size * Mathf.Max(Mathf.Abs(t.lossyScale.x), Mathf.Abs(t.lossyScale.y), Mathf.Abs(t.lossyScale.z));
+                    float d = Vector3.Distance(cam.transform.position, t.TransformPoint(lg.localReferencePoint));
+                    float rel = sz / (2f * Mathf.Max(d, 0.01f) * halfTan) / Mathf.Max(QualitySettings.lodBias, 0.01f);
+                    int pick = -1;
+                    for (int i = 0; i < lods.Length; i++) if (rel >= lods[i].screenRelativeTransitionHeight) { pick = i; break; }
+                    for (int i = 0; i < lods.Length; i++) foreach (var r in lods[i].renderers) if (r != null) seen.Add(r);
+                    if (pick < 0) continue;
+                    foreach (var r in lods[pick].renderers) Count(r, planes, ref tris, ref rends);
+                }
+            if (root != null) foreach (var r in root.GetComponentsInChildren<Renderer>()) if (!seen.Contains(r)) Count(r, planes, ref tris, ref rends);
+            if (ground != null) Count(ground.GetComponent<Renderer>(), planes, ref tris, ref rends);
+        }
+        static void Count(Renderer r, Plane[] planes, ref long tris, ref int rends)
+        {
+            if (r == null || !r.enabled || !r.gameObject.activeInHierarchy || !GeometryUtility.TestPlanesAABB(planes, r.bounds)) return;
+            var mf = r.GetComponent<MeshFilter>(); var m = mf != null ? mf.sharedMesh : null;
+            if (m == null) return;
+            for (int s = 0; s < m.subMeshCount; s++) tris += m.GetIndexCount(s) / 3;
+            rends++;
+        }
+    }
+}
