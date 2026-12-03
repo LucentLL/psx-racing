@@ -371,6 +371,13 @@ namespace PSXRacing
                 look = "Built into the city tiles: a median is one run (no fragments or concrete slabs). A city bake.",
                 env = new[] { "PSX_CITY_MEDIANRUNS" }, requires = "CityMeshes.MedianRunsOn",
             });
+            // city-ground (12-03): the ground's classes along real outlines instead of 8 m cells
+            Register(new LabRow
+            {
+                id = "cityground", group = LabGroup.World, name = "GROUND ALONG REAL OUTLINES", when = LabWhen.BuiltIn,
+                look = "Built into the city tiles: a concrete apron along each shop's, school's, church's and works' own walls, asphalt yards round shops, works and offices, Uptown paved by its streets and buildings (no 1 km disc), parks and interchange infields green - no 8 m grass/concrete squares. Built only with PSX_CITY_GROUND=1 (off by default: its drive frame time is not yet measured); unset = the old 8 m cells. A city bake.",
+                env = new[] { "PSX_CITY_GROUND" }, requires = "CityMeshes.Ground2On",
+            });
             Register(new LabRow
             {
                 id = "baylanes", group = LabGroup.World, name = "TURN BAYS AS LANES", when = LabWhen.BuiltIn,
