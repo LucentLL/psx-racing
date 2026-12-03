@@ -5137,7 +5137,9 @@ namespace PSXRacing.City
             }
             if (wallKind == 2)
             {
-                off = Mathf.Max(shoulder + 0.3f, wallOff - 1.0f);
+                off = wallOff - 1.0f;
+                // a wall closer than the shoulder: the pole against the wall's face (its posts stand 0.18 m proud)
+                if (off < shoulder + 0.3f) off = Mathf.Max(0.3f, wallOff - 0.35f);
                 arm = IsAcornKind(kind) ? 0f : Mathf.Clamp(off - LampArmBackM, LampArmMinM, LampArmMaxM);
                 footP = edgeW + outw * off;
                 headP = footP - outw * arm;

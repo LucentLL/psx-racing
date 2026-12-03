@@ -159,7 +159,7 @@ namespace PSXRacing.EditorTools
                                         var headP = new Vector2(l.head.x + tm.origin.x, l.head.z + tm.origin.z);
                                         bool servesFront = (armDir.sqrMagnitude < 0.01f || Vector2.Dot(armDir, front) > 0f) && Vector2.Dot(headP - q, front) > 0f;
                                         if (Mathf.Abs(sd) < CityNoiseWalls.PanelT * 0.5f + 0.1f) isIn = true;
-                                        else if (sd < 0f && servesFront) { isBehind = true; kindB = w.kind; }
+                                        else if (sd < 0f && servesFront) { isBehind = true; kindB = w.kind; if (nw && behindList.Length < 3500) behindList.Append(string.Format(inv, "      (w{0} panel {1}/{2} t {3:0.00}: foot {4:0.00} m behind, head {5:0.00} m in front, arm {6:0.0} m)\n", w.id, k, w.panels, t, -sd, Vector2.Dot(headP - q, front), armDir.magnitude)); }
                                         else if (sd < 0f) { isBack = true; if (armDir.sqrMagnitude < 0.01f || Vector2.Dot(armDir, front) > 0f) { isLoose = true; kindB = w.kind; } }
                                         else if (w.kind == CityNoiseWalls.KindShoulder && sd < 0.45f) isOn = true;
                                     }
