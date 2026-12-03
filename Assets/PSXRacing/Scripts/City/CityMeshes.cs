@@ -1063,6 +1063,12 @@ namespace PSXRacing.City
             /// grasses and shrubs, cards on the understory's atlas - render-only,
             /// no collider. Null where the tile has no bed.</summary>
             public Mesh medianPlants;
+            /// <summary>NOISE WALLS (2026-12-01, CityNoiseWalls.cs): the highway
+            /// sound walls this tile owns - two submeshes, grey concrete
+            /// (<see cref="Slot.Concrete"/>) and brick red
+            /// (<see cref="Slot.FacadeBrick"/>), solid as drawn. Null where the
+            /// tile has none (always while PSX_CITY_NOISEWALLS=0).</summary>
+            public Mesh noiseWalls;
             /// <summary>The bridges pass's high masts on this tile: their floods'
             /// heads (tile-local, for the night glow) and their feet (world plan,
             /// for the roadside mask).</summary>
@@ -2419,6 +2425,7 @@ namespace PSXRacing.City
             yield return 0;
             stepPhase = 5; stepItem = -1; stepPart = 0;
             BuildCulverts(map, trims, tm, min, max);
+            tm.noiseWalls = CityNoiseWalls.BuildTile(map, trims, buildings, tm, min, max);   // (noise walls 12-01) CityNoiseWalls.cs
             Phase(5);
             yield return 0;
             stepPhase = 6; stepItem = -1; stepPart = 0;
@@ -2493,7 +2500,7 @@ namespace PSXRacing.City
             // cooked now a step each (Physics.BakeMesh), so standing the tile up
             // assigns cooked meshes instead of cooking them all in its one frame
             if (BakeColliders)
-                foreach (var cm in new[] { tm.ground, tm.roads, tm.barriers, tm.guardrails, tm.buildings != null ? (tm.buildingCollider != null ? tm.buildingCollider : tm.buildings) : null })
+                foreach (var cm in new[] { tm.ground, tm.roads, tm.barriers, tm.guardrails, tm.buildings != null ? (tm.buildingCollider != null ? tm.buildingCollider : tm.buildings) : null, tm.noiseWalls })
                 {
                     if (cm == null) continue;
                     yield return 0;
@@ -2502,7 +2509,7 @@ namespace PSXRacing.City
                 }
             // city perf round 1: each mesh sent to the GPU a step each (CityMeshes.PreUpload)
             if (PreUpload && Application.isPlaying)
-                foreach (var um in new[] { tm.ground, tm.roads, tm.buildings, tm.water, tm.structure, tm.barriers, tm.guardrails, tm.kerbs, tm.lampPosts, tm.banks, tm.medianPlants })
+                foreach (var um in new[] { tm.ground, tm.roads, tm.buildings, tm.water, tm.structure, tm.barriers, tm.guardrails, tm.kerbs, tm.lampPosts, tm.banks, tm.medianPlants, tm.noiseWalls })
                 {
                     if (um == null) continue;
                     yield return 0;

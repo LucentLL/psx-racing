@@ -312,6 +312,19 @@ $wanted = @(
          @("81d2843cc8b002f4e98844afa4ff9d32", "NMMountain/Trees/T_Fir_bark_02_N.tga"),
          @("0322efa54a182de48b69273a9ef35aa8", "NMMountain/Trees/T_Fir_bark_07_BC.tga"),
          @("e8f963163a629b6478acae860d935b87", "NMMountain/Trees/T_Fir_bark_07_N.tga")) },
+    # THE PAINTED BEECH LEAVES (2026-12-01, agent "trees1201"): NatureManufacture Forest 2 Environment's autumn and
+    # winter beech atlases (4096 PNG, 18 MB each; the same layout and cut as the owned summer sheet, checked), read by the
+    # stage builder's PSX_BEECH_PAINTED (PSXRacingBuilder.MeshTrees PaintedBeech). The owned normal map serves them.
+    # -Only "Forest 2" stages just these.
+    @{ Pkg = "NatureManufacture\3D ModelsVegetation\Forest 2 Environment - Dynamic Nature.unitypackage"
+       Files = @(
+         @("d7f1aa429fc19e94994fe2509394b4b7", "NMForest/Trees/T_beech_atlas_autumn_BC_M.png"),
+         @("8dc2f8ff316f6dd42a0501bd572a552e", "NMForest/Trees/T_beech_atlas_winter_BC_M.png"),
+         # the snow floor (PSX_WINTER_GROUND): roots under snow + leaves under snow, colour and normal (2048, 45 MB)
+         @("cb46da563a6f2e1438bcb1b91e3fd32d", "NMForest/Ground/T_ground_beech_forest_roots_01_snow_BC_SM.png"),
+         @("39c050bcb0f4f72489e9553f2b91c0b9", "NMForest/Ground/T_ground_beech_forest_roots_01_snow_N.png"),
+         @("dcf41c7ab0571f243a58579f53938b4b", "NMForest/Ground/T_ground_beech_forest_leaves_01_snow_BC_SM.png"),
+         @("0236eb1302b6f4443af8da9f6ac789db", "NMForest/Ground/T_ground_beech_forest_leaves_01_snow_N.png")) },
     # THE MOUNTAIN PINES (2026-11-30, agent "firs"): NatureManufacture Mountain Environment, the eastern white pine
     # double of the conifers-as-models switch (PSX_CONIFER_MODELS=pine) and the tall pine snag. Only the forms the
     # switch uses (young 00_B / 00_C, mature 08 / 09, edge 07, dead 10), the needle atlas and their trunks.

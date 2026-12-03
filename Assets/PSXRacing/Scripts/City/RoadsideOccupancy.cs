@@ -362,6 +362,7 @@ namespace PSXRacing.City
                     MarkDitch(o, c.at, c.downstream, c.pipeD);
                 }
             }
+            CityNoiseWalls.MarkOccupancy(map, o, tx, tz);   // (noise walls 12-01) nothing grows through a wall
             return o;
         }
 

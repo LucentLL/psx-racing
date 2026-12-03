@@ -515,7 +515,7 @@ namespace PSXRacing.City
             j.Abandon();
             var r = j.Result;
             if (r != null)
-                foreach (var m in new[] { r.ground, r.roads, r.barriers, r.guardrails, r.kerbs, r.lampPosts, r.banks, r.water, r.buildings, r.buildingCollider, r.medianPlants })
+                foreach (var m in new[] { r.ground, r.roads, r.barriers, r.guardrails, r.kerbs, r.lampPosts, r.banks, r.water, r.buildings, r.buildingCollider, r.medianPlants, r.noiseWalls })
                     Kill(m);
             JobsAbandoned++;
         }
@@ -1663,6 +1663,29 @@ namespace PSXRacing.City
                 CookCollider(g, tm.barriers);
                 meshes.Add(tm.barriers);
             }
+            if (tm.noiseWalls != null)
+            {
+                // NOISE WALLS (12-01, CityNoiseWalls.cs): solid like the
+                // barriers (the Solid layer: a wall to the car, the stuck
+                // watchdog and the collision audio), the grey ones on the
+                // barriers' own concrete material, the red ones on the house
+                // brick, tinted by vertex colour
+                var g = Child(root, "NoiseWalls", SolidLayer);
+                Render(g, tm.noiseWalls, CityNoiseWalls.Slots, matFor);
+                // (12-01 follow-up) THE GREY WALL'S LIGHT: its own copy of the concrete that reads the
+                // street lamps from the lamp table (distance and N.l: a lamp behind the wall gives its
+                // face nothing) instead of the city's 2D lamp field (a road-level pool by plan position,
+                // no facing: the freeway lamps standing 3-4 m BEHIND a shoulder wall lit its whole face)
+                var nmr = g.GetComponent<MeshRenderer>();
+                if (nmr != null && CityNoiseWalls.TableLightOn)
+                {
+                    var ms = nmr.sharedMaterials;
+                    if (ms.Length > 0) ms[0] = NoiseWallMat(ms[0]);
+                    nmr.sharedMaterials = ms;
+                }
+                CookCollider(g, tm.noiseWalls);
+                meshes.Add(tm.noiseWalls);
+            }
             if (tm.guardrails != null)
             {
                 // Leftover item 2: the W-beam lead-ins at parapet ends are
@@ -2070,6 +2093,20 @@ namespace PSXRacing.City
         static readonly Dictionary<Material, Material> barrierMats = new Dictionary<Material, Material>();
         /// <summary>The median barriers' concrete with a slope-scaled depth
         /// offset (PSX/Lit _ZOffF/_ZOffU): one copy per source material.</summary>
+        static readonly Dictionary<Material, Material> noiseWallMats = new Dictionary<Material, Material>();
+        /// <summary>The grey noise wall's concrete (CityNoiseWalls): the barrier's material with the
+        /// lamp field switched off for it alone (its _PSXLampFieldST.w 0), so PSX/Lit lights it from
+        /// the lamp table with each lamp's distance and facing.</summary>
+        static Material NoiseWallMat(Material src)
+        {
+            if (src == null) return src;
+            if (noiseWallMats.TryGetValue(src, out var m) && m != null) return m;
+            m = new Material(src) { name = src.name + " (noise wall)", hideFlags = HideFlags.DontSave };
+            m.SetVector("_PSXLampFieldST", Vector4.zero);
+            noiseWallMats[src] = m;
+            return m;
+        }
+
         static Material BarrierMat(Material src)
         {
             if (src == null || !src.HasProperty("_ZOffF")) return src;

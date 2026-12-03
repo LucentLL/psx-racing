@@ -57,6 +57,9 @@ namespace PSXRacing
         public static string Value(LabRow r)
         {
             if (r.when == LabWhen.BuiltIn) return (r.builtValue != null ? r.builtValue() : null) ?? "BUILT IN";
+            // (a live row whose loaded level has nothing to flip says what the build has: the conifers on a card stage)
+            string bv = r.builtValue != null ? r.builtValue() : null;
+            if (bv != null) return bv;
             string s = r.StateWord(r.Chosen);
             if (r.EnvHeld) return s + " · LOCKED";
             if (LabSwitches.Pending(r)) return s + " · NEXT LOAD";

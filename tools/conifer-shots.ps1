@@ -6,7 +6,7 @@
 #   powershell -ExecutionPolicy Bypass -File tools\conifer-shots.ps1 -Step build [-Stage BeechGap] [-Models all]
 #   powershell -ExecutionPolicy Bypass -File tools\conifer-shots.ps1 -Step play  [-Stage BeechGap] [-Out <folder>]
 param([ValidateSet("build", "play")][string]$Step = "build", [string]$Stage = "BeechGap", [string]$Models = "hemlock,pine,spruce,fir,snags",
-      [string]$Out = "", [int]$MaxMinutes = 60, [string]$Me = "firs")
+      [string]$Out = "", [int]$MaxMinutes = 60, [string]$Me = "firs", [string]$ShaderFrom = "")
 $ErrorActionPreference = "Stop"
 $proj = if ($env:PSX_SANDBOX) { $env:PSX_SANDBOX } else { "C:\Users\mcgee\PSXRec" }
 $src = Split-Path -Parent $PSScriptRoot
@@ -34,9 +34,13 @@ try {
     foreach ($d in @("Assets\PSXRacing\Scripts", "Assets\PSXRacing\Editor", "Assets\PSXRacing\Shaders")) {
         robocopy "$src\$d" "$proj\$d" /MIR /NFL /NDL /NJH /NJS /NP /MT:8 /R:1 /W:1 | Out-Null
     }
+    # (trees 12-01) -ShaderFrom <PSXLit.shader>: an OLD shader for an OLD | NEW identity frame (put back by the next run)
+    if ($ShaderFrom) { Copy-Item $ShaderFrom "$proj\Assets\PSXRacing\Shaders\PSXLit.shader" -Force }
     # the owned NatureManufacture firs (Assets/StoreAssets/NMMountain/Trees; skipped when already staged)
     & "$PSScriptRoot\store-assets.ps1" -Dest $proj -Only "Mountain Trees"
     & "$PSScriptRoot\store-assets.ps1" -Dest $proj -Only "Mountain Environment"
+    # (trees 12-01) the painted beech atlases (PSX_BEECH_PAINTED; 36 MB)
+    & "$PSScriptRoot\store-assets.ps1" -Dest $proj -Only "Forest 2"
     if ($Step -eq "build") {
         $env:PSX_CONIFER_MODELS = $Models
         $log = "$proj\conifers_build.log"
