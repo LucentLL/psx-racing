@@ -1,3 +1,36 @@
+# PACK PARITY 12-03 (agent "pack-parity", branch `pack-parity`: origin/mountain-nm eeffc00e + 4efb3015 merged; NOT pushed, NOT merged)
+
+**Trees NOT MET (route B): the PSX/Lit beech matches the pack's own shaders, but at Mount Mitchell 1,500 m the chase view is a spruce-fir wood and the change does not show; `packshade` ships OFF. Floor NOT MET: it now reads as the store's patchy snow over litter, per pixel and with no lattice triangles, but the light match fails (ground 0.68-0.92 in snow, 1.19-1.49 on a clear winter day); `snowfloor` stays OFF.**
+
+RUN 1 (the bench, `Editor/PackParityBench.cs`, play mode in batch, a 110 m disc of Forest 2 snow prefabs at Mount Mitchell 1,500 m along). CORRECTION: run 1's B / C frames carried a bench bug. The pack bark shader is named `.../Foliage/NM3 Master Bark`, and the twin rule matched "Foliage", so every trunk got the LEAF material: that was the rust-brown mass. Fixed, the PSX/Lit twin (C) and the pack's NM3 shaders (D) are within a point by eye (`SHEET_iso_twin_vs_pack.jpg`). Turning off the pack's snow cover, translucency, mask AO / smoothness or normal maps one at a time changes nothing visible (`SHEET_iso_pack_features_*.jpg`; leaves-cut-away frames: the boughs are the same trees). What made D look like picture 1 was the WOOD: a pure beech stand with every form holding sparse dry leaves, plus the snow floor. Not the shader. Hence ROUTE B (PSX/Lit): headlights, lamps, fog, tone, PSX_LODFADE, the GPU path and the phone keep working.
+
+BUILT (all PC content; scene build):
+- `packshade` (LAB, live; `PSX_PACK_SHADE`, `MeshForest.PackShadeLive`, **default OFF**; built material `NM_beech_leaves_pack_winter` = the painted winter atlas, same as the painted 03 / 07). In winter and snow every beech form holds the dry leaves (01 02 06 08 and the four saplings 00_A-D: "HELD (8 FORMS)"); OLD = the kit's dress (bare). Builder: `PSXRacingBuilder.PackShade`; `PSX_PACK_SHADE=0` at the build = not built.
+- SNOW FLOOR, behind the existing row `snowfloor` (`PSX_WINTER_GROUND`, `SeasonDress.WinterGroundDefault` still **false**):
+  - Snow dress: the plain snow (T_snow_01) with Forest 2's leaves-under-snow set in 3.5 m world-space patches. There is more litter the steeper the ground, plus a coarse drift octave.
+  - PSX/Lit: new `_BlendShape` on `PSX_GROUNDBLEND` (x by steepness, y by facing away from the sun, z coarse octave; 0 = as before).
+  - Clear winter on a stage from 800 m: the old snow patches now favour the shade side and avoid the steeps.
+  - Env: `PSX_SNOW_FLOOR_COVER` 0.38, `_PATCH_M` 3.5, `_STEEP` 0.8, `_DRIFT` 0.15, `PSX_SNOW_VERGE_COVER2` 0.30, `PSX_SNOW_VERGE_STEEP` 0.3, `PSX_WINTER_PATCH_SHADE` 0.45, `_STEEP` -0.35.
+  - `PSX_SNOW_FLOOR_BASE=leaves` = the store floor as the base (about half litter: closest to picture 2, ground 0.60-0.68 against old).
+  - The rock cut: unchanged. Its ledge snow is already per pixel from the rock's own normal; the crest above it follows the new floor.
+- `snowhaze` (LAB trial, **default OFF**, `PSX_SNOW_HAZE`=metres, `PSXGlobals.SnowHazeLive`): in the snow dress only, the stage fog comes in to that visibility. Frames: 600 m, 1500 m (stage fog colour) and 5000 m in the pack demo's fog colour (0.663, 0.729, 0.820). Those values were read from Forest 2's winter demo by the coordinator.
+
+DEFAULT TESTS:
+- (a) visibly closer from the chase: trees NO (Mount Mitchell: conifers; Beech Gap: its beeches already held leaves); floor YES in the standing view, marginal from the chase.
+- (b) light match: trees 0.91-0.99 at noon, 0.77-0.95 at dusk (beech class); floor FAILS.
+- (c) no pop: nothing new swaps.
+- (d) fall (day 288) and summer (day 196), both cameras: pixel diff 0.00/255.
+- (e) phone: PC-content builder paths only, not run.
+
+COST (editor, GPU-synced render of the chase view, GPU forest path, mean of 10 frames, noisy +-3 ms with single hitches to 40-80 ms):
+- NEW against OLD +0.3 to +2.2 ms on clean pairs.
+- +48 draw calls from the held-leaf submeshes; triangles unchanged in UnityStats.
+- If it goes over 2 ms, cut: held leaves on LOD0 / LOD1 only.
+
+STAGE BEFORE A SCENE PASS: `tools/store-assets.ps1 -Dest <sandbox> -Only "Forest 2"`. It brings the existing Forest 2 entries plus the bench block (0.89 GB, only the bench reads it). The game itself needs only the winter atlas and the snow / leaves-under-snow / roots-under-snow ground sets, which the existing Forest 2 block already stages. Rebuild every mountain stage, at least Mount Mitchell and Beech Gap.
+
+PROOF (scratch `parity1203\proof\`): SHEET_run2_game_snow.jpg, SHEET_run2_game_clear_fall_summer.jpg, SHEET_run2_snowhaze_trial.jpg, SHEET_iso_*.jpg; frames and reports in `game\` (final), `game2\` / `game3\` (earlier floors), `iso\`.
+
 # BEACH 12-03 (agent "beach-dunes", branch `beach-dunes` from origin/mountain-nm 19ef0b85; NOT pushed, NOT merged; merges clean onto eeffc00e)
 
 **Emerald Isle NOT MET: from the driver's seat it is still a flat plain - sand-and-scrub now, no grass, no dark band, but the foredune stands 200-240 m off the road and reads as a low line, and the plants that would change the near view fail the light match and are OFF. Langston Bridge PARTLY, Atlantic Beach Bridge PARTLY: their land wears the Coast & Dunes floors (light MET but one Langston view), no dunes (no ocean in their grids), plants OFF.**
