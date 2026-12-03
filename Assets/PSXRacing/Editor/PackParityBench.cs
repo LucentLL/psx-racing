@@ -603,6 +603,7 @@ namespace PSXRacing.EditorTools
         IEnumerator GameFrames()
         {
             IdColours();
+            string pre = PackParityBench.Env("PB_STAGE", "MtMitchell") + "_" + wx + "_d" + RaceHandoff.CalendarDay;
             Say($"GAME: packshade built {MeshForest.PackShadeBuilt ?? "NO"}, snow floor built {SeasonDress.WinterGroundBuilt ?? "LIVE"}, dress {SeasonDress.AppliedDress}, day {RaceHandoff.CalendarDay}, weather {wx}");
             var hours = new List<int>();
             foreach (var h in PackParityBench.Env("PB_HOURS", "Noon").Split(','))
@@ -613,11 +614,11 @@ namespace PSXRacing.EditorTools
                 string hn = h == TimeOfDay.Dusk ? "Dusk" : h == TimeOfDay.Night ? "Night" : "Noon";
                 Hour(h); for (int z = 0; z < 6; z++) yield return Settle();
                 cam.transform.SetPositionAndRotation(drive.position, drive.rotation); cam.fieldOfView = driveFov;
-                yield return Pair($"{wx}_chase1500_{hn}", "chase", hn);
+                yield return Pair($"{pre}_chase1500_{hn}", "chase", hn);
                 if (PackParityBench.Env("PB_STAND", "1") == "1")
                 {
                     cam.transform.SetPositionAndRotation(stand.position, stand.rotation); cam.fieldOfView = standFov;
-                    yield return Pair($"{wx}_stand_{hn}", "stand", hn);
+                    yield return Pair($"{pre}_stand_{hn}", "stand", hn);
                 }
                 Flush();
             }
@@ -626,7 +627,7 @@ namespace PSXRacing.EditorTools
             if (PackParityBench.Env("PB_TOP", "1") == "1")
             {
                 cam.transform.SetPositionAndRotation(P + right * 40f + Vector3.up * 70f, Quaternion.LookRotation(Vector3.down + tg * 0.35f, tg)); cam.fieldOfView = 60f;
-                yield return Pair($"{wx}_top_Noon", "top", "Noon");
+                yield return Pair($"{pre}_top_Noon", "top", "Noon");
             }
             // the snowhaze trial (snow only)
             if (SeasonDress.AppliedDress == Seasons.DressSnow && PackParityBench.Env("PB_HAZE", "1") == "1")
@@ -637,7 +638,7 @@ namespace PSXRacing.EditorTools
                 {
                     PSXGlobals.SnowHazeLive = true; PSXGlobals.SnowHazeM = vis;
                     for (int z = 0; z < 4; z++) yield return Settle();
-                    GrabPx(); File.WriteAllBytes(Path.Combine(outDir, $"{wx}_chase1500_Noon_HAZE{vis:0}.jpg"), tex.EncodeToJPG(90));
+                    GrabPx(); File.WriteAllBytes(Path.Combine(outDir, $"{pre}_chase1500_Noon_HAZE{vis:0}.jpg"), tex.EncodeToJPG(90));
                 }
                 PSXGlobals.SnowHazeLive = false;
                 Say("HAZE frames 600 / 1500 m written");
