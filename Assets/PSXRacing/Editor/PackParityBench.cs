@@ -506,14 +506,19 @@ namespace PSXRacing.EditorTools
             if (twins.TryGetValue(pm, out var t)) return t;
             Templates();
             string sh = pm.shader != null ? pm.shader.name : "";
-            bool cross = sh.Contains("Cross"), leaf = sh.Contains("Foliage") || cross;
+            // (run 2: the pack's BARK shader is ".../Foliage/NM3 Master Bark" - run 1 matched "Foliage" and gave every trunk the LEAF
+            // twin, the winter leaf atlas on the boughs: the rust-brown mass of B / C. A bark is now the game's own beech bark, as built.)
+            bool bark = sh.Contains("Master Bark"), cross = sh.Contains("Cross"), leaf = !bark && (sh.Contains("Master Foliage") || cross);
             var tpl = leaf ? leafT : barkT;
             if (tpl == null) { twins[pm] = pm; return pm; }
             t = new Material(tpl) { name = tpl.name + " PB " + pm.name, hideFlags = HideFlags.DontSave };
-            var bc = PackTex(pm, "_BaseColorMap", "_MainTex", "_BaseMap");
-            if (bc != null) t.mainTexture = bc;
-            var nm = PackTex(pm, "_NormalMap", "_BumpMap", "_BaseNormalMap");
-            if (nm != null) { t.SetTexture("_HDNormal", nm); t.EnableKeyword("PSX_HD"); } else t.DisableKeyword("PSX_HD");
+            if (!bark)
+            {
+                var bc = PackTex(pm, "_BaseColorMap", "_MainTex", "_BaseMap");
+                if (bc != null) t.mainTexture = bc;
+                var nm = PackTex(pm, "_NormalMap", "_BumpMap", "_BaseNormalMap");
+                if (nm != null) { t.SetTexture("_HDNormal", nm); t.EnableKeyword("PSX_HD"); } else t.DisableKeyword("PSX_HD");
+            }
             if (cross) t.SetFloat("_PBCross", 1f);
             twins[pm] = t;
             return t;
@@ -549,11 +554,17 @@ namespace PSXRacing.EditorTools
                 break;
             }
             foreach (var f in FindObjectsByType<MeshForest>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
-                foreach (var vr in f.variants)
-                    if (vr != null && vr.lods != null && vr.lods[0] != null && vr.lods[0].name.StartsWith("beech_tree_02"))
+                foreach (var vr in f.variants ?? new MeshForest.Variant[0])
+                    if (vr != null && vr.lods != null && vr.lods.Length > 0 && vr.lods[0] != null && vr.lods[0].name.StartsWith("beech_tree_02"))
                     {
-                        var lf = vr.leafDress != null && vr.leafDress.Length == 5 ? vr.leafDress[4] : null;
-                        Say($"ISO GAME variant {vr.lods[0].name}: subs {vr.lods[0].subMeshCount}, leafSub [{string.Join(",", vr.leafSub)}], mats [{string.Join(", ", System.Array.ConvertAll(vr.mats, m => m != null ? m.name + "(" + TexName(m, "_MainTex") + ")" : "null"))}], snow-dress leaf {lf?.name} ({TexName(lf, "_MainTex")}, cut {(lf != null ? lf.GetFloat("_Cutoff") : -1):0.00})");
+                        try
+                        {
+                            var lf = vr.leafDress != null && vr.leafDress.Length == 5 ? vr.leafDress[4] : null;
+                            string subs = vr.leafSub != null ? string.Join(",", vr.leafSub) : "-";
+                            string mats = vr.mats != null ? string.Join(", ", System.Array.ConvertAll(vr.mats, m => m != null ? m.name + "(" + TexName(m, "_MainTex") + ")" : "null")) : "-";
+                            Say($"ISO GAME variant {vr.lods[0].name}: leafSub [{subs}], mats [{mats}], snow-dress leaf {(lf != null ? lf.name : "-")} ({TexName(lf, "_MainTex")}, cut {(lf != null && lf.HasProperty("_Cutoff") ? lf.GetFloat("_Cutoff") : -1):0.00})");
+                        }
+                        catch (System.Exception e) { Say("ISO GAME variant log failed: " + e.Message); }
                         break;
                     }
             var atl = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/StoreAssets/NMForest/Trees/T_beech_atlas_winter_BC_M.png");
