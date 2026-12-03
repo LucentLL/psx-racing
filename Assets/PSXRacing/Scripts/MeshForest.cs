@@ -175,6 +175,20 @@ namespace PSXRacing
         public static readonly bool BeechPaintedDefault = true;
         static bool beechPaintedLive = System.Environment.GetEnvironmentVariable("PSX_BEECH_PAINTED") is string bpE && bpE.Length > 0
             ? bpE != "0" : BeechPaintedDefault;
+        /// <summary>(pack parity 12-03) THE LAB ROW "packshade", LIVE: true = every beech form holds the painted dry winter
+        /// leaves in winter and snow (NM_beech_leaves_pack_*, PSXRacingBuilder.PackShade), as every Forest 2 winter prefab;
+        /// false = OLD, those forms bare twigs in winter (only the painted 03 / 07 hold leaves). PSX_PACK_SHADE "0" / "1"
+        /// at start holds it.</summary>
+        public static bool PackShadeLive
+        {
+            get => packShadeLive;
+            set { packShadeLive = value; foreach (var f in live) if (f != null) f.lastDress = -3; }
+        }
+        public static readonly bool PackShadeDefault = true;
+        static bool packShadeLive = System.Environment.GetEnvironmentVariable("PSX_PACK_SHADE") is string psE && psE.Length > 0
+            ? psE != "0" : PackShadeDefault;
+        /// <summary>What the last stage loaded has: "HELD (n FORMS)" or null (nothing built).</summary>
+        public static string PackShadeBuilt;
         /// <summary>The LAB row's member: present in a build that can take conifer models.</summary>
         public static bool ConiferModels => true;
         float[] coniferD2;
@@ -431,6 +445,10 @@ namespace PSXRacing
                     foreach (var vr in variants)
                         if (vr != null && vr.leafDress != null && vr.leafDress.Length == 5 && vr.leafDress[3] != null && vr.leafDress[3].name.StartsWith("NM_beech_leaves_painted")) painted++;
                     BeechPaintedBuilt = painted > 0 ? "PAINTED (" + painted + " BEECHES)" : "TINT";
+                    int heldN = 0;
+                    foreach (var vr in variants)
+                        if (vr != null && vr.leafDress != null && vr.leafDress.Length == 5 && vr.leafDress[4] != null && vr.leafDress[4].name.StartsWith("NM_beech_leaves_pack")) heldN++;
+                    PackShadeBuilt = heldN > 0 ? "HELD (" + heldN + " FORMS)" : null;
                 }
             }
             bool gpu = GpuDriven && InitGpu();
@@ -807,6 +825,9 @@ namespace PSXRacing
                 // (winter 12-03) the LAB row "beechpainted" OLD: the painted beeches in the kit's own dress
                 if (!beechPaintedLive && leaf != null && leaf.name.StartsWith("NM_beech_leaves_painted") && di < leafByDress.Length)
                     leaf = leafByDress[di];
+                // (pack parity 12-03) the LAB row "packshade" OLD: those forms in the kit's own dress (bare twigs)
+                bool held = leaf != null && leaf.name.StartsWith("NM_beech_leaves_pack");
+                if (held && !packShadeLive && di < leafByDress.Length) { leaf = leafByDress[di]; held = false; }
                 var m = new Material[vr.mats.Length];
                 for (int s = 0; s < m.Length; s++)
                     m[s] = vr.leafSub[s] ? leaf : vr.mats[s];

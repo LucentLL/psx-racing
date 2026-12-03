@@ -179,6 +179,10 @@ Shader "PSX/Lit"
         [HideInInspector] _BlendParams ("Blend params", Vector) = (0.25, 14, 0.45, 0)
         // the second layer's own tint over _Color (FALL 2's leaf patches; white = as before)
         [HideInInspector] _BlendTint ("Blend tint", Color) = (1,1,1,1)
+        // (pack parity 12-03) THE LAYER BY THE LAND'S SHAPE, added to the patch noise before the cover cut: x by
+        // steepness (1 - N.y: litter and roots through the snow on steep ground), y by facing away from the sun (old snow
+        // lies in the shade), z a third, coarse octave's share (the store floor's broad drifts). 0 = as before.
+        [HideInInspector] _BlendShape ("Blend shape", Vector) = (0,0,0,0)
         // THE ROAD CUT'S ROCK (PSX_ROCKFACE, the mountain stages on PC): a
         // photoscanned cliff projected in world space on the face's own plane
         // at two scales, stained, streaked, mossed on what faces up, with its
@@ -596,6 +600,7 @@ Shader "PSX/Lit"
             sampler2D _BlendTex;
             float4 _BlendParams;
             float4 _BlendTint;
+            float4 _BlendShape;   // (pack parity 12-03) the layer by the land's shape (see Properties)
             float PSXBlendHash(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
             float PSXBlendNoise(float2 p)
             {
@@ -2614,6 +2619,14 @@ Shader "PSX/Lit"
                     }
                     else
                         bn = PSXBlendNoise(wq) * 0.65 + PSXBlendNoise(wq * 2.7 + 17.3) * 0.35;
+                    // (pack parity 12-03) by the land's shape: steep ground, the shade side, a coarse drift octave
+                    [branch] if (any(_BlendShape.xyz != 0.0))
+                    {
+                        float3 bN = normalize(i.wnrm);
+                        bn += _BlendShape.x * (1.0 - saturate(bN.y));
+                        bn += _BlendShape.y * (1.0 - saturate(dot(bN, _PSXLightDir.xyz) * 2.0));
+                        bn = lerp(bn, PSXBlendNoise(wq * 0.31 + 5.1), _BlendShape.z);
+                    }
                     float bm = smoothstep(1.0 - _BlendParams.z - 0.12, 1.0 - _BlendParams.z + 0.12, bn);
                     [branch] if (bm > 0.0)
                     {

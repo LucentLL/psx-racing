@@ -90,6 +90,14 @@ namespace PSXRacing.EditorTools
         /// the beech and yellow-bronze share of the canopy beeches (default off: the recolour, as PC89).</summary>
         internal static bool BeechPainted => System.Environment.GetEnvironmentVariable("PSX_BEECH_PAINTED") != "0";   // (winter 12-03: built when staged; live row)
         static readonly string[] PaintedBeech = { "beech_tree_03", "beech_tree_07" };
+        /// <summary>(pack parity 12-03) THE WINTER BEECH WOOD AS FOREST 2 DRESSES IT (LAB "packshade", PC content): every
+        /// beech the forest plants - the canopy forms that stand for the red and orange species in fall too, and the four
+        /// saplings - holds the painted dry winter leaves in winter and snow, where they were bare twigs (only 03 / 07 held
+        /// them). Every Forest 2 winter / snow prefab carries those leaves; the bench (Editor/PackParityBench.cs, run 2)
+        /// showed the PSX/Lit beech within a point of the pack's own shaders once every form wears them. A built
+        /// material named NM_beech_leaves_pack_*; the live row OLD puts the kit's own dress (bare twigs) back.
+        /// PSX_PACK_SHADE=0 at the build: not built.</summary>
+        internal static bool PackShade => System.Environment.GetEnvironmentVariable("PSX_PACK_SHADE") != "0" && PCContent;
         static float PaintedFallGain => EnvF("PSX_BEECH_PAINTED_GAIN", 1.15f);
         static readonly Color PaintedWinterTint = new Color(0.78f, 0.74f, 0.72f);   // (winter 12-03: was 0.92/0.88/0.84 - a bright orange from above)
         const float Fall2Strength = 0.92f;
@@ -438,6 +446,18 @@ namespace PSXRacing.EditorTools
                         if (sm.HasProperty("_BlendTint")) sm.SetColor("_BlendTint", Color.white);
                         sm.EnableKeyword("PSX_GROUNDBLEND");
                     }
+                    // (pack parity 12-03) THE FLOOR AS THE STORE'S (his picture 2): the snow mostly white on the floor too,
+                    // the roots and litter under snow showing in patches, more of it the steeper the ground, broad drifts
+                    // - per pixel, world space (no lattice triangle in it)
+                    var roots = AssetDatabase.LoadAssetAtPath<Texture2D>(verge ? F2SnowLitter : F2SnowFloor);
+                    if (roots != null)
+                    {
+                        sm.SetTexture("_BlendTex", roots);
+                        sm.SetVector("_BlendParams", verge ? SnowVergePatch : SnowFloorPatchPS);
+                        if (sm.HasProperty("_BlendTint")) sm.SetColor("_BlendTint", Color.white);
+                        if (sm.HasProperty("_BlendShape")) sm.SetVector("_BlendShape", SnowFloorShape);
+                        sm.EnableKeyword("PSX_GROUNDBLEND");
+                    }
                     EditorUtility.SetDirty(sm);
                 }
                 int w = (int)Season.Winter;
@@ -453,6 +473,7 @@ namespace PSXRacing.EditorTools
                     wm.SetTexture("_BlendTex", litter);
                     wm.SetVector("_BlendParams", verge ? WinterVergePatch : WinterFloorPatch);
                     if (wm.HasProperty("_BlendTint")) wm.SetColor("_BlendTint", Color.white);
+                    if (wm.HasProperty("_BlendShape")) wm.SetVector("_BlendShape", WinterPatchShape);   // (pack parity 12-03) old snow in the shade, off the steeps
                     wm.EnableKeyword("PSX_GROUNDBLEND");
                     EditorUtility.SetDirty(wm);
                 }
@@ -462,6 +483,12 @@ namespace PSXRacing.EditorTools
         /// <summary>(winter 12-03) the winter patches: repeats a metre, patch size (m), cover (PSX/Lit _BlendParams).</summary>
         internal static Vector4 WinterFloorPatch => new Vector4(0.24f, EnvF("PSX_WINTER_PATCH_M", 9f), EnvF("PSX_WINTER_PATCH_COVER", 0.50f), 0f);
         internal static Vector4 WinterVergePatch => new Vector4(0.24f, EnvF("PSX_WINTER_PATCH_M", 9f), EnvF("PSX_WINTER_VERGE_COVER", 0.40f), 1f);
+        /// <summary>(pack parity 12-03) the snow floor's litter / roots through the snow (PSX/Lit _BlendParams): cover on level
+        /// ground (the share of litter), patch size; and by shape (_BlendShape): x steepness, y shade, z broad drifts.</summary>
+        internal static Vector4 SnowFloorPatchPS => new Vector4(0.24f, EnvF("PSX_SNOW_FLOOR_PATCH_M", 6f), EnvF("PSX_SNOW_FLOOR_COVER", 0.22f), 0f);
+        internal static Vector4 SnowFloorShape => new Vector4(EnvF("PSX_SNOW_FLOOR_STEEP", 0.9f), 0f, EnvF("PSX_SNOW_FLOOR_DRIFT", 0.3f), 0f);
+        /// <summary>(pack parity 12-03) clear winter: old snow lies where the sun does not reach, not on the steeps.</summary>
+        internal static Vector4 WinterPatchShape => new Vector4(EnvF("PSX_WINTER_PATCH_STEEP", -0.35f), EnvF("PSX_WINTER_PATCH_SHADE", 0.45f), 0.25f, 0f);
 
         /// <summary>(trees 12-01, the coordinator after the owner's 12-01 note) SNOW ON EVERY MESH TREE: every material of
         /// the stage kit's plants - the barks and limbs, the bare twigs and held winter leaves, the cliffs, logs,
@@ -728,6 +755,15 @@ namespace PSXRacing.EditorTools
                     Log($"BEECH PAINTED: Forest 2's autumn atlas on {string.Join(", ", PaintedBeech)} (fall gain {PaintedFallGain:0.00}), its winter atlas in winter and snow on the same");
                 }
             }
+            // (pack parity 12-03) the held winter leaves on every other beech form (LAB "packshade")
+            Material packWinter = null;
+            if (PackShade && FindTex(NMTreeDir, "T_beech_atlas_winter_BC_M") != null)
+            {
+                packWinter = NMLitMat("NM_beech_leaves_pack_winter", NMTreeDir, "T_beech_atlas_winter_BC_M", "T_beech_atlas_N", null, true, PaintedWinterTint);
+                packWinter.SetColor("_LeafTulip", GreenSpread);
+                Log("PACK SHADE: the painted winter leaves held on every beech form in winter and snow (LAB packshade)");
+            }
+            Material winterLeaf = packWinter != null ? packWinter : bare;
 
             var list = new List<MeshForest.Variant>();
             int n = 0;
@@ -744,12 +780,12 @@ namespace PSXRacing.EditorTools
                 }
                 else if (fall2 != null)
                 {
-                    v.leafDress = new[] { bare, green, green, fall2[f2], bare };
+                    v.leafDress = new[] { winterLeaf, green, green, fall2[f2], winterLeaf };
                     AddImpostor(v, tree, Color.white, false, Fall2Beech[f2].target);
                 }
                 else
                 {
-                    v.leafDress = new[] { bare, green, green, fall[fi], bare };
+                    v.leafDress = new[] { winterLeaf, green, green, fall[fi], winterLeaf };
                     AddImpostor(v, tree, FallTints[fi], fi == 3);
                 }
                 list.Add(v);
@@ -784,7 +820,7 @@ namespace PSXRacing.EditorTools
             {
                 var v = LoadVariant(NMUnderDir, name, barkSmall);
                 if (v == null) continue;
-                v.leafDress = new[] { bare, green, green, fall2 != null ? fall2[n++ % fall2.Length] : fall[n++ % 3], bare };   // no late green: they end at 220 m
+                v.leafDress = new[] { winterLeaf, green, green, fall2 != null ? fall2[n++ % fall2.Length] : fall[n++ % 3], winterLeaf };   // no late green: they end at 220 m
                 v.maxDist = UnderMaxDist;
                 v.thin = 0.45f;
                 small.Add(list.Count); list.Add(v);

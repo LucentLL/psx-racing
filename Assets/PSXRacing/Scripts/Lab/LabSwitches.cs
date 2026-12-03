@@ -278,6 +278,23 @@ namespace PSXRacing
                 env = new[] { "PSX_BEECH_PAINTED" }, members = new[] { "MeshForest.BeechPaintedLive" },
                 builtValue = () => MeshForest.BeechPaintedBuilt == "TINT" ? "TINT (BUILD)" : null,
             });
+            // (pack parity 12-03) every beech form holds Forest 2's painted winter leaves (PSXRacingBuilder.PackShade)
+            Register(new LabRow
+            {
+                id = "packshade", group = LabGroup.World, name = "BEECH WOOD: PACK WINTER", when = LabWhen.Now, pcOnly = true,
+                def = () => MeshForest.PackShadeDefault,
+                look = "Winter and snow: every beech and beech sapling holds the pack's sparse dry brown leaves on grey boughs, as the store's winter wood; OLD: only two forms hold them, the rest bare twigs. Other seasons unchanged.",
+                env = new[] { "PSX_PACK_SHADE" }, members = new[] { "MeshForest.PackShadeLive" },
+                builtValue = () => MeshForest.PackShadeBuilt == null ? "NOT BUILT" : null,
+            });
+            // (pack parity 12-03) a trial for the owner's question: falling snow brings the distance in
+            Register(new LabRow
+            {
+                id = "snowhaze", group = LabGroup.World, name = "SNOWFALL HAZE (TRIAL)", when = LabWhen.Now, pcOnly = true,
+                def = () => PSXGlobals.SnowHazeDefault,
+                look = "In snow only: the stage fog comes in to a snowfall's visibility (PSX_SNOW_HAZE metres, 1500 when on), in the sky's colour. Off = no fog outside Fog weather, the owner's rule.",
+                env = new[] { "PSX_SNOW_HAZE" }, members = new[] { "PSXGlobals.SnowHazeLive" },
+            });
             // trees 12-01 (the owner 12-01: "I don't see the winter snow/ground/trees updated ... nor covered in snow")
             Register(new LabRow
             {

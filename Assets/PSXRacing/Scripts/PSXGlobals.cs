@@ -376,7 +376,19 @@ namespace PSXRacing
             // themselves (a settled value for the frame's pose).
             if (Application.isPlaying) adapt = ExposureAdapt.Tick(this, Time.deltaTime);
             Apply();
+            // (pack parity 12-03) THE LAB ROW "snowhaze", a trial (default OFF: the owner's rule is fog only in Fog weather):
+            // in the snow dress the stage fog comes in to a snowfall's visibility, in the stage fog's own (sky) colour
+            if (SnowHazeLive && SeasonDress.AppliedDress == Seasons.DressSnow)
+            {
+                Shader.SetGlobalFloat("_PSXFogNear", Mathf.Min(fogNear, SnowHazeM * 0.08f));
+                Shader.SetGlobalFloat("_PSXFogFar", Mathf.Min(fogFar, SnowHazeM));
+            }
         }
+
+        /// <summary>(pack parity 12-03) LAB "snowhaze": OFF by default; PSX_SNOW_HAZE = the visibility in metres (on).</summary>
+        public static bool SnowHazeLive = System.Environment.GetEnvironmentVariable("PSX_SNOW_HAZE") is string shE && shE.Length > 0 && shE != "0";
+        public static readonly bool SnowHazeDefault = false;
+        public static float SnowHazeM = float.TryParse(System.Environment.GetEnvironmentVariable("PSX_SNOW_HAZE"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float shm) && shm > 10f ? shm : 1500f;
 
         public void Apply()
         {
