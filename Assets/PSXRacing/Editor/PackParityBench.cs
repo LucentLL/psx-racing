@@ -248,6 +248,22 @@ namespace PSXRacing.EditorTools
             BuildWood();
             UseGame(true);
             yield return Frames("B", "stage plants in the disc out; Forest 2 snow prefabs at store density, LOD0 near, on PSX/Lit twins");
+            // (diagnostic) where the bench's trees stand: near the standing eye, and their feet against the ground under them
+            {
+                int near = 0, off = 0; float maxOff = 0f;
+                foreach (Transform t in root.transform)
+                {
+                    if (!t.name.Contains("beech_tree")) continue;
+                    var p = t.position;
+                    if (new Vector2(p.x - stand.position.x, p.z - stand.position.z).magnitude < 30f) near++;
+                    float gy = GroundY(p, out _, out _);
+                    float d = Mathf.Abs(p.y - gy); if (d > 1f) off++; maxOff = Mathf.Max(maxOff, d);
+                }
+                Say($"B CHECK: beech trees within 30 m of the standing eye {near} (store density wants about {Mathf.PI * 900f / 10000f * 420f:0}); trees whose foot is over 1 m off the ground {off}, worst {maxOff:0.0} m");
+                cam.transform.SetPositionAndRotation(P + Vector3.up * 140f, Quaternion.LookRotation(Vector3.down, tg)); cam.fieldOfView = 70f;
+                for (int z = 0; z < 3; z++) yield return Settle();
+                GrabPx(); File.WriteAllBytes(Path.Combine(outDir, $"{wx}_top_B.jpg"), tex.EncodeToJPG(85));
+            }
             Flush();
             // ---- D without C (order control) ----
             UseGame(false);
@@ -381,6 +397,33 @@ namespace PSXRacing.EditorTools
                 sb.Append($" {k.rx} {placed} ({placed / ha:0}/ha);");
             }
             Say(sb.ToString());
+            // THE SAME GUID, TWO FILES: Forest 2's beech FBX 00_A-D, 01-03, 06-08 carry the GUIDs of the owned Forest
+            // Environment's, which the game already stages (NMForest/Trees) with that package's .meta - legacy mesh ids
+            // (4300000...) where Forest 2's prefabs name new hashed ids. Those prefabs come in with no mesh: each empty
+            // filter takes the mesh of its own node name from the file the GUID resolves to.
+            int fixedN = 0, still = 0;
+            var byFile = new Dictionary<string, Dictionary<string, Mesh>>();
+            foreach (var mf in root.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (mf.sharedMesh != null) continue;
+                // the node's FBX: any staged beech / plant FBX whose meshes hold this node name
+                Mesh found = null;
+                foreach (var dir in new[] { "Assets/StoreAssets/NMForest/Trees", F2 + "/Beech Trees/Models", "Assets/StoreAssets/NMForest/Gen" })
+                {
+                    if (found != null) break;
+                    if (!byFile.TryGetValue(dir, out var map))
+                    {
+                        map = new Dictionary<string, Mesh>();
+                        foreach (var g in AssetDatabase.FindAssets("t:Mesh", new[] { dir }))
+                            foreach (var o in AssetDatabase.LoadAllAssetsAtPath(AssetDatabase.GUIDToAssetPath(g)))
+                                if (o is Mesh m && !map.ContainsKey(m.name)) map[m.name] = m;
+                        byFile[dir] = map;
+                    }
+                    map.TryGetValue(mf.gameObject.name, out found);
+                }
+                if (found != null) { mf.sharedMesh = found; fixedN++; } else still++;
+            }
+            Say($"MESH FIX: {fixedN} empty mesh filters given their node's mesh from the staged FBX; {still} left empty");
             foreach (var r in root.GetComponentsInChildren<Renderer>(true))
             {
                 plantR.Add(r);
