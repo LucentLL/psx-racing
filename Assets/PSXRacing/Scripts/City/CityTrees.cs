@@ -459,7 +459,8 @@ namespace PSXRacing.City
                     if (n <= 0) continue;
                     int placed = 0;
                     var sq = min + new Vector2(x * SquareM, z * SquareM);
-                    for (int k = 0; k < n * 6 + 6 && placed < n; k++)
+                    int tries = CityMeshes.Ground2On ? n * 24 + 24 : n * 6 + 6;   // (city-ground: the paving refuses points; the square tries on)
+                    for (int k = 0; k < tries && placed < n; k++)
                     {
                         var p = sq + new Vector2(Hash01(gx, gz, 10 + 2 * k), Hash01(gx, gz, 11 + 2 * k)) * SquareM;
                         if (TryPlant(map, occ, tt, p, gx, gz, k, canopy, distUp, -1f)) placed++;
@@ -472,18 +473,20 @@ namespace PSXRacing.City
             // roads, square by square in a scrambled order (97 is prime to 256)
             clock.Stop(); yield return 0; clock.Start();
             StepNow = "pass2";
-            for (int visit = 0; visit < Squares * Squares * 2 && pool >= 1f; visit++)
+            for (int visit = 0; visit < Squares * Squares * (CityMeshes.Ground2On ? 6 : 2) && pool >= 1f; visit++)   // (city-ground: more rounds while the paving refuses points)
             {
                 if (visit > 0 && (visit & 63) == 0) { clock.Stop(); yield return 0; clock.Start(); }
                 int i = (visit * 97 + 13) % (Squares * Squares), x = i % Squares, z = i / Squares;
                 int gx = tx * Squares + x, gz = tz * Squares + z;
                 float canopy = squareCanopy[i];
                 var sq = min + new Vector2(x * SquareM, z * SquareM);
-                int salt = visit < Squares * Squares ? 1000 : 2000;
-                for (int k = 0; k < 3 && pool >= 1f; k++)
+                int salt = 1000 * (1 + visit / (Squares * Squares));   // 1000, 2000 as before; later rounds (city-ground) 3000...
+                for (int k = 0; k < (CityMeshes.Ground2On ? 8 : 3) && pool >= 1f; k++)
                 {
                     var p = sq + new Vector2(Hash01(gx, gz, salt + 2 * k), Hash01(gx, gz, salt + 1 + 2 * k)) * SquareM;
-                    if (TryPlant(map, occ, tt, p, gx, gz, salt + k, Mathf.Max(canopy, 0.3f), distUp, BesideRoadM)) pool -= 1f;
+                    // (city-ground: past the two roadside rounds, what the paving turned away stands on any free ground of the square)
+                    float near = visit >= Squares * Squares * 2 ? -1f : BesideRoadM;
+                    if (TryPlant(map, occ, tt, p, gx, gz, salt + k, Mathf.Max(canopy, 0.3f), distUp, near)) pool -= 1f;
                 }
             }
 
@@ -685,6 +688,9 @@ namespace PSXRacing.City
         /// <summary>A candidate point: free on the mask, clear of the tile's
         /// other trunks, (for the second pass) within <paramref name="nearRoad"/>
         /// of a carriageway, and a card that fits. Counts why it was refused.</summary>
+        /// <summary>Points the new ground's paving refused (city-ground 12-03; the audit reads it).</summary>
+        public static int PavedRefusals;
+
         static bool TryPlant(CityMap map, RoadsideOccupancy occ, TreeTile tt, Vector2 p, int gx, int gz, int k,
                              float canopy, float distUp, float nearRoad)
         {
@@ -694,6 +700,9 @@ namespace PSXRacing.City
                 if (lotNow) b &= unchecked((byte)~RoadsideOccupancy.Other);   // (a lot's own tree: PlantLots)
                 if (b != 0) { tt.rejects[FirstBit(b)]++; return false; }
                 if (Taken(occ, p)) { tt.rejects[RejectSpacing]++; return false; }
+                // city-ground 12-03: never on the new ground's paving (a yard, an apron, an Uptown frontage):
+                // the square tries its next point, and what it cannot place goes to the roadside pool
+                if (!lotNow && CityMeshes.G2PavedForTrees(map, p)) { PavedRefusals++; return false; }
                 // (the second pass needs only "within nearRoad": it looks no farther)
                 float road = occ.RoadEdgeDistance(p, nearRoad > 0f ? nearRoad : RoadsideOccupancy.NearReachM, out _, out int edge, out var roadDir);
                 if (nearRoad > 0f && road > nearRoad) return false;

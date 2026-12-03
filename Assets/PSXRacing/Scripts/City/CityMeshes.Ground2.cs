@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 namespace PSXRacing.City
@@ -44,12 +44,16 @@ namespace PSXRacing.City
 
         /// <summary>The apron past a wall, metres, by the building's kind (CityLowRise data).</summary>
         public static float G2ApronShop = 4f, G2ApronWork = 3f, G2ApronSchool = 6f, G2ApronWorship = 2f,
-                            G2ApronHomes = 4f, G2ApronOther = 3f, G2ApronUptown = 3f;
+                            G2ApronHomes = 1.5f, G2ApronOther = 3f, G2ApronUptown = 3f;
         /// <summary>The asphalt YARD past a wall (the apron inside it stays concrete): a shop's, a works'
         /// and an office's or other building's ground the maps do not draw as a lot - the aerials say these
         /// parcels are mostly paved (the measured fit: 25 / 25 / 20 m). 0: none (schools, churches,
         /// apartments, Uptown).</summary>
         public static float G2YardShop = 25f, G2YardWork = 25f, G2YardOther = 20f;
+        /// <summary>Round 1's box yards (a band round the building's box): off - the yards are the parcels'.</summary>
+        public static bool G2YardBox = false;
+        /// <summary>Uptown's core (within this of the Square): its buildings' apron is the plaza width.</summary>
+        public static float G2UptownCoreM = 600f, G2ApronUptownCore = 3f;
         /// <summary>Uptown's wider aprons (plazas, walks to the door) within this of the Square.</summary>
         public static float G2UptownM = 1100f;
         /// <summary>How far past a walk's back a walk street's frontage is paved.</summary>
@@ -63,7 +67,8 @@ namespace PSXRacing.City
         const int G2GridN = GroundRes + 2 * G2GridMargin;
         static readonly List<int>[] g2Grid = new List<int>[G2GridN * G2GridN];
         static float g2GridX0, g2GridZ0;
-        static readonly List<int> g2CellRects = new List<int>(32);
+        static readonly List<Vector2[]> g2CellRects = new List<Vector2[]>(32);
+        static readonly List<Vector2[]> g2SegPool = new List<Vector2[]>(16); static int g2SegPoolN;
         static readonly Dictionary<long, sbyte> g2MedCache = new Dictionary<long, sbyte>(1024);
         static readonly HashSet<int> g2Segs = new HashSet<int>();
         static bool g2CutNow;
@@ -81,7 +86,9 @@ namespace PSXRacing.City
         {
             var f = map.footprints[fi];
             if (f.style == 3 || f.gable || f.replaced || f.part) return 0f;
-            if (Vector2.Distance(f.centre, map.uptown) < G2UptownM) return G2ApronUptown;
+            float du = Vector2.Distance(f.centre, map.uptown);
+            if (du < G2UptownCoreM) return G2ApronUptownCore;
+            if (du < G2UptownM) return G2ApronUptown;
             byte kind = 0;
             if (lrOf != null && lrOf.TryGetValue(fi, out var info)) kind = info.kind;
             switch (kind)
@@ -159,6 +166,7 @@ namespace PSXRacing.City
             g2Rects.Clear(); g2MedCache.Clear(); g2Polys.Clear(); g2PolyBox.Clear();
             foreach (var l in g2Grid) l?.Clear();
             g2GridX0 = min.x - G2GridMargin * G2GridCell; g2GridZ0 = min.y - G2GridMargin * G2GridCell;
+            G2PrepareParcels(map);   // round 2: the parcels the yards are paved in (CityMeshes.Parcels.cs)
             var lo = new Vector2(g2GridX0, g2GridZ0); var hi = lo + Vector2.one * (G2GridN * G2GridCell);
             // the aprons
             int tx = Mathf.FloorToInt((min.x + 1f) / TileSize), tz = Mathf.FloorToInt((min.y + 1f) / TileSize);
@@ -170,12 +178,19 @@ namespace PSXRacing.City
                     foreach (int fi in list)
                     {
                         var f = map.footprints[fi];
-                        float w = G2ApronOf(map, fi), yd = G2YardOf(map, fi);
+                        float w = G2ApronOf(map, fi), yd = G2YardBox ? G2YardOf(map, fi) : 0f;
                         if (w <= 0f || f.pts == null || f.pts.Length < 3) continue;
                         float reach = Mathf.Max(f.hu, f.hv) + Mathf.Max(w, yd) + 1f;
                         if (f.centre.x + reach < lo.x || f.centre.x - reach > hi.x || f.centre.y + reach < lo.y || f.centre.y - reach > hi.y) continue;
                         float boxA = 4f * f.hu * f.hv;
-                        if (boxA > 1f && Mathf.Abs(PolyArea2(f.pts)) >= 0.92f * boxA)
+                        if (G2CoreGapM > 0f && Vector2.Distance(f.centre, map.uptown) < G2UptownCoreM)
+                        {
+                            // Uptown's core: each wall's apron reaches across to the building it faces when that is
+                            // within G2CoreGapM (the plazas and passages between towers), else the plain apron
+                            G2CoreAprons(map, fi, w);
+                            G2AddPoly(f.pts);
+                        }
+                        else if (boxA > 1f && Mathf.Abs(PolyArea2(f.pts)) >= 0.92f * boxA)
                         {
                             // a plain rectangle: its box, the apron round it
                             var u = f.u; var a = f.centre - u * f.hu; var b = f.centre + u * f.hu;
@@ -214,6 +229,78 @@ namespace PSXRacing.City
             G2Stats.ticks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
         }
 
+        /// <summary>Uptown's core: the gap to a facing building this narrow is paved wall to wall.</summary>
+        public static float G2CoreGapM = 30f;
+
+        /// <summary>The core aprons of footprint <paramref name="fi"/>: per wall, out to the facing building
+        /// when one of five rays from the wall meets one within <see cref="G2CoreGapM"/>, else <paramref name="w"/>.</summary>
+        static void G2CoreAprons(CityMap map, int fi, float w) => G2CoreAprons(map, fi, w, null);
+
+        /// <summary>With <paramref name="test"/>: no rects, true when the point lies in one of them (the trees).</summary>
+        static bool G2CoreAprons(CityMap map, int fi, float w, Vector2? test)
+        {
+            var f = map.footprints[fi];
+            int tx = Mathf.FloorToInt(f.centre.x / TileSize), tz = Mathf.FloorToInt(f.centre.y / TileSize);
+            float sgn = PolyArea2(f.pts) >= 0f ? 1f : -1f;   // anticlockwise: the outside is on the right
+            for (int k = 0; k < f.pts.Length; k++)
+            {
+                Vector2 a = f.pts[k], b = f.pts[(k + 1) % f.pts.Length], d = b - a;
+                float L = d.magnitude; if (L < 0.05f) continue;
+                var u = d / L; var nOut = new Vector2(u.y, -u.x) * sgn;
+                int hits = 0; float far = 0f;
+                for (int s = 1; s <= 5; s++)
+                {
+                    var o = a + d * (s / 6f) + nOut * 0.1f;
+                    float h = G2RayToFootprint(map, fi, tx, tz, o, nOut, G2CoreGapM);
+                    if (h < G2CoreGapM) { hits++; far = Mathf.Max(far, h); }
+                }
+                float wd = hits >= 1 ? Mathf.Max(w, far + 0.4f) : w;
+                if (test.HasValue)
+                {
+                    var q = test.Value - a; float s = Vector2.Dot(q, u), tt = Vector2.Dot(q, nOut);
+                    if (s >= -w - 0.5f && s <= L + w + 0.5f && Mathf.Abs(tt) <= w + 0.5f) return true;
+                    if (wd > w && s >= -0.5f && s <= L + 0.5f && tt >= -0.5f && tt <= wd + 0.5f) return true;
+                    continue;
+                }
+                if (wd <= w) { G2Add(a, b, w, w, w, 1); continue; }
+                // one-sided, wall outward to wd (the plain apron round the ends as before)
+                G2Add(a + nOut * (0.5f * wd), b + nOut * (0.5f * wd), 0.5f * wd + 0.05f, 0f, 0f, 1);
+                G2Add(a, b, w, w, w, 1);
+            }
+            return false;
+        }
+
+        /// <summary>How far a ray from <paramref name="o"/> along <paramref name="dir"/> runs before it meets
+        /// a wall of another non-house footprint (<paramref name="max"/> if none).</summary>
+        static float G2RayToFootprint(CityMap map, int self, int tx, int tz, Vector2 o, Vector2 dir, float max)
+        {
+            float best = max;
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dz = -1; dz <= 1; dz++)
+                {
+                    var l = map.FootprintsInTile(tx + dx, tz + dz);
+                    if (l == null) continue;
+                    foreach (int fj in l)
+                    {
+                        if (fj == self) continue;
+                        var g = map.footprints[fj];
+                        if (g.part || g.replaced || g.pts == null || g.style == 3 || g.gable) continue;
+                        float reach = Mathf.Max(g.hu, g.hv) * 1.5f + max;
+                        if ((g.centre - o).sqrMagnitude > reach * reach) continue;
+                        for (int k = 0; k < g.pts.Length; k++)
+                        {
+                            Vector2 p = g.pts[k], q = g.pts[(k + 1) % g.pts.Length], e = q - p;
+                            float den = dir.x * e.y - dir.y * e.x;
+                            if (Mathf.Abs(den) < 1e-6f) continue;
+                            var w0 = p - o;
+                            float tRay = (w0.x * e.y - w0.y * e.x) / den, tSeg = (w0.x * dir.y - w0.y * dir.x) / den;
+                            if (tRay > 0f && tRay < best && tSeg >= 0f && tSeg <= 1f) best = tRay;
+                        }
+                    }
+                }
+            return best;
+        }
+
         /// <summary>A band's extension past polyline vertex <paramref name="i"/>:
         /// the mitre of the turn there (capped at the half width), a quarter of
         /// it at the polyline's ends (a node: the cross street's band meets it).</summary>
@@ -248,15 +335,15 @@ namespace PSXRacing.City
             if ((uint)gx < G2GridN && (uint)gz < G2GridN)
             {
                 var l = g2Grid[gz * G2GridN + gx];
-                if (l == null) return 0;
-                foreach (int i in l)
-                {
-                    if (i < 0) { if (G2InPolyBox(-i - 1, p)) return 1; continue; }
-                    var r = g2Rects[i];
-                    if (r.src == 3) { if (!yard && G2In(r, p)) yard = true; continue; }
-                    if (G2In(r, p)) return 1;
-                }
-                return yard ? 2 : 0;
+                if (l != null)
+                    foreach (int i in l)
+                    {
+                        if (i < 0) { if (G2InPolyBox(-i - 1, p)) return 1; continue; }
+                        var r = g2Rects[i];
+                        if (r.src == 3) { if (!yard && G2In(r, p)) yard = true; continue; }
+                        if (G2In(r, p)) return 1;
+                    }
+                return yard || G2InYard(p) ? 2 : 0;
             }
             for (int i = 0; i < g2Rects.Count; i++)
                 if (G2In(g2Rects[i], p)) { if (g2Rects[i].src != 3) return 1; yard = true; }
@@ -335,7 +422,7 @@ namespace PSXRacing.City
             long k = LatticeKey(ix, iz);
             if (g2MedCache.TryGetValue(k, out sbyte got)) return got;
             var c = new Vector2((ix + 0.5f) * LatticeCell, (iz + 0.5f) * LatticeCell);
-            bool near = G2AnyRectAt(c);
+            bool near = G2AnyRectAt(c) || G2CellNearYard(c.x - 4f, c.y - 4f, c.x + 4f, c.y + 4f);
             int r = -1;
             if (near && MedianRunsOn && InTwinMedian(map, c)) r = 0;
             if (MedianGrassOn && (near || r == 0 || MedBucketConcrete(map, c)))
@@ -360,12 +447,21 @@ namespace PSXRacing.City
         /// <see cref="g2CellRects"/>; their count.</summary>
         static int G2CellRects(float cx0, float cz0, float cx1, float cz1)
         {
-            g2CellRects.Clear();
+            g2CellRects.Clear(); g2SegPoolN = 0;
             var c = new Vector2(0.5f * (cx0 + cx1), 0.5f * (cz0 + cz1));
             int gx = Mathf.FloorToInt((c.x - g2GridX0) / G2GridCell), gz = Mathf.FloorToInt((c.y - g2GridZ0) / G2GridCell);
             if ((uint)gx >= G2GridN || (uint)gz >= G2GridN) return 0;
+            // a yard parcel's edges through the cell, and the canopy's contour where a yard may reach
+            var sl = g2SGrid[gz * G2GridN + gx];
+            if (sl != null)
+                foreach (int si in sl)
+                {
+                    var sg = g2PSegs[si];
+                    if (SegHitsBox(sg[0], sg[1], cx0, cz0, cx1, cz1) && G2SideParts(sg[0], sg[1], cx0, cz0, cx1, cz1)) g2CellRects.Add(sg);
+                }
+            if (G2CellNearYard(cx0, cz0, cx1, cz1)) G2CanopyContour(cx0, cz0, cx1, cz1);
             var l = g2Grid[gz * G2GridN + gx];
-            if (l == null) return 0;
+            if (l == null) return g2CellRects.Count;
             foreach (int i in l)
             {
                 if (i < 0) continue;   // a footprint: its walls lie inside its own aprons
@@ -373,9 +469,46 @@ namespace PSXRacing.City
                 if (r.x1 < cx0 || r.x0 > cx1 || r.z1 < cz0 || r.z0 > cz1) continue;
                 var ring = r.ring;
                 for (int s = 0; s < 4; s++)
-                    if (SegHitsBox(ring[s], ring[(s + 1) & 3], cx0, cz0, cx1, cz1) && G2SideParts(ring[s], ring[(s + 1) & 3], cx0, cz0, cx1, cz1)) { g2CellRects.Add(i * 4 + s); }
+                    if (SegHitsBox(ring[s], ring[(s + 1) & 3], cx0, cz0, cx1, cz1) && G2SideParts(ring[s], ring[(s + 1) & 3], cx0, cz0, cx1, cz1)) { g2CellRects.Add(r.sides[s]); }
             }
             return g2CellRects.Count;
+        }
+
+        /// <summary>The canopy's contour at <see cref="G2CanopyThr"/> through the cell (marching squares on
+        /// CityCanopy.Fraction at its corners: one or two straight pieces, a smooth line across cells),
+        /// added to the cell's cuts where it parts two classes.</summary>
+        static void G2CanopyContour(float cx0, float cz0, float cx1, float cz1)
+        {
+            float t = G2CanopyThr;
+            float a = CityCanopy.Fraction(cx0, cz0) - t, b = CityCanopy.Fraction(cx1, cz0) - t, cc = CityCanopy.Fraction(cx1, cz1) - t, d = CityCanopy.Fraction(cx0, cz1) - t;
+            int idx = (a >= 0 ? 1 : 0) | (b >= 0 ? 2 : 0) | (cc >= 0 ? 4 : 0) | (d >= 0 ? 8 : 0);
+            if (idx == 0 || idx == 15) return;
+            // the crossing on each edge (bottom, right, top, left)
+            Vector2 E(int e)
+            {
+                switch (e)
+                {
+                    case 0: return new Vector2(Mathf.Lerp(cx0, cx1, a / (a - b)), cz0);
+                    case 1: return new Vector2(cx1, Mathf.Lerp(cz0, cz1, b / (b - cc)));
+                    case 2: return new Vector2(Mathf.Lerp(cx1, cx0, cc / (cc - d)), cz1);
+                    default: return new Vector2(cx0, Mathf.Lerp(cz1, cz0, d / (d - a)));
+                }
+            }
+            var es = new List<int>(4);
+            if ((a >= 0) != (b >= 0)) es.Add(0);
+            if ((b >= 0) != (cc >= 0)) es.Add(1);
+            if ((cc >= 0) != (d >= 0)) es.Add(2);
+            if ((d >= 0) != (a >= 0)) es.Add(3);
+            for (int k = 0; k + 1 < es.Count; k += 2)
+            {
+                Vector2 p0 = E(es[k]), p1 = E(es[k + 1]);
+                // pad the ends a hair past the cell so the cut runs edge to edge
+                var dd = (p1 - p0); if (dd.sqrMagnitude < 1e-6f) continue;
+                dd = dd.normalized * 0.01f;
+                if (g2SegPoolN >= g2SegPool.Count) g2SegPool.Add(new Vector2[2]);
+                var sg = g2SegPool[g2SegPoolN++]; sg[0] = p0 - dd; sg[1] = p1 + dd;
+                if (G2SideParts(sg[0], sg[1], cx0, cz0, cx1, cz1)) g2CellRects.Add(sg);
+            }
         }
 
         /// <summary>BuildGround's question for a cell under the new ground:
@@ -435,7 +568,7 @@ namespace PSXRacing.City
         /// every rect side through the cell.</summary>
         static void G2CutLotOut(float cx0, float cz0, float cx1, float cz1, Vector2 o2)
         {
-            foreach (int i in g2CellRects) CutPiecesAlong(g2Rects[i >> 2].sides[i & 3], cx0, cz0, cx1, cz1, o2);
+            foreach (var sg in g2CellRects) CutPiecesAlong(sg, cx0, cz0, cx1, cz1, o2);
         }
 
         /// <summary>Emit the cut pieces (consumed), each by the class at its

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -227,7 +227,7 @@ namespace PSXRacing.EditorTools
         /// 5 apartments, 6 other, 7 Uptown, 8 house), frontage distance (m past the walk, 255 none).</summary>
         static void GrRaster(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> buildings, string path, Vector2 x0, int W, int H)
         {
-            var oldL = new byte[W * H]; var newL = new byte[W * H]; var bk = new byte[W * H]; var fr = new byte[W * H];
+            var oldL = new byte[W * H]; var newL = new byte[W * H]; var bk = new byte[W * H]; var fr = new byte[W * H]; var pk = new byte[W * H]; var cn = new byte[W * H];
             for (int i = 0; i < fr.Length; i++) fr[i] = 255;
             var road = new bool[W * H]; var lot = new bool[W * H];
             var x1 = x0 + new Vector2(W, H);
@@ -320,6 +320,8 @@ namespace PSXRacing.EditorTools
                             var p = x0 + new Vector2(x + 0.5f, z + 0.5f);
                             if (p.x < tx * CityMeshes.TileSize || p.x >= (tx + 1) * CityMeshes.TileSize || p.y < tz * CityMeshes.TileSize || p.y >= (tz + 1) * CityMeshes.TileSize) continue;
                             int i = z * W + x;
+                            int pkind = CityMeshes.ParcelKindForTools(map, p, out bool pb); pk[i] = (byte)(pkind | (pb ? 4 : 0));
+                            cn[i] = (byte)Mathf.RoundToInt(100f * CityCanopy.Fraction(p.x, p.y));
                             byte top = road[i] ? (byte)4 : bk[i] != 0 ? (byte)3 : lot[i] ? (byte)2 : (byte)255;
                             if (top != 255) { oldL[i] = newL[i] = top; continue; }
                             long key = ((long)Mathf.FloorToInt(p.x / cell) << 32) ^ (uint)Mathf.FloorToInt(p.y / cell);
@@ -331,7 +333,7 @@ namespace PSXRacing.EditorTools
             using (var w = new BinaryWriter(File.Create(path)))
             {
                 w.Write(0x31445247); w.Write(W); w.Write(H); w.Write(x0.x); w.Write(x0.y);
-                w.Write(oldL); w.Write(newL); w.Write(bk); w.Write(fr);
+                w.Write(oldL); w.Write(newL); w.Write(bk); w.Write(fr); w.Write(pk); w.Write(cn);
             }
         }
 
@@ -372,7 +374,9 @@ namespace PSXRacing.EditorTools
                 }
             }
             bool was = CityMeshes.Ground2On;
-            var sb = new StringBuilder("tile\tground_v_old\tground_v_new\tground_t_old\tground_t_new\tbuild_ms_old\tbuild_ms_new\tground_ms_new\n");
+            var sb = new StringBuilder("tile\tground_v_old\tground_v_new\tground_t_old\tground_t_new\tbuild_ms_old\tbuild_ms_new\tground_ms_new\tmax_step_ms_old\tmax_step_ms_new\ttrees_old\ttrees_new\ton_paving_old\ton_paving_new\n");
+            var treeAt = new StringBuilder();
+            double stepWorst0 = 0, stepWorst1 = 0; long tr0 = 0, tr1 = 0, op0 = 0, op1 = 0; int refused = 0;
             double sv0 = 0, sv1 = 0, st0 = 0, st1 = 0, sm0 = 0, sm1 = 0; int n = 0;
             int wv = 0, wt = 0; string worst = ""; double wm = 0;
             foreach (var t in tiles)
@@ -393,14 +397,47 @@ namespace PSXRacing.EditorTools
                         if (on == 1) g2ms = CityMeshes.G2Stats.ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
                         CnDestroy(tm);
                     }
-                sb.AppendLine($"{t.x},{t.y}\t{gv[0]}\t{gv[1]}\t{gt[0]}\t{gt[1]}\t{ms[0]:0}\t{ms[1]:0}\t{g2ms:0.0}");
+                // the longest step of a stepped build (as the game runs it), and the trees on paving
+                var mstep = new double[2]; var ntr = new int[2]; var npv = new int[2];
+                for (int on = 0; on < 2; on++)
+                {
+                    CityMeshes.Ground2On = on == 1;
+                    for (int rep = 0; rep < 2; rep++)
+                    {
+                        var job = CityMeshes.Begin(map, trims, buildings, t.x, t.y);
+                        while (!job.Step(0.0)) { }
+                        if (rep == 1) mstep[on] = job.MaxStepMs;
+                        if (rep == 1 && job.Result != null)
+                        {
+                            int r0 = CityTrees.PavedRefusals;
+                            var tt = CityTrees.Build(map, trims, buildings, job.Result, t.x, t.y);
+                            if (on == 1) refused += CityTrees.PavedRefusals - r0;
+                            CityMeshes.G2PrepareForTools(map, trims, buildings, t.x, t.y);
+                            foreach (var tr in tt.trees)
+                            {
+                                var f = new Vector2(tr.foot.x, tr.foot.z);
+                                if (!GrVisible(map, f)) continue;   // a street tree in its grate, a lot's island tree, in a building
+                                ntr[on]++;
+                                bool paved = on == 1 ? CityMeshes.G2ClassForTools(map, f.x, f.y) != 0 : CityMeshes.OldPavedForTools(map, f.x, f.y);
+                                if (paved) { npv[on]++; if (on == 1 && treeAt.Length < 2000) treeAt.Append($" ({f.x:0.0},{f.y:0.0}) class {CityMeshes.G2ClassForTools(map, f.x, f.y)} median {CityMeshes.G2MedForTools(map, Mathf.FloorToInt(f.x / 8f), Mathf.FloorToInt(f.y / 8f))} trees-say {CityMeshes.G2PavedForTrees(map, f)};"); }
+                            }
+                            if (tt.mesh != null) UnityEngine.Object.DestroyImmediate(tt.mesh);
+                        }
+                        if (job.Result != null) CnDestroy(job.Result);
+                    }
+                }
+                stepWorst0 = Math.Max(stepWorst0, mstep[0]); stepWorst1 = Math.Max(stepWorst1, mstep[1]);
+                tr0 += ntr[0]; tr1 += ntr[1]; op0 += npv[0]; op1 += npv[1];
+                sb.AppendLine($"{t.x},{t.y}\t{gv[0]}\t{gv[1]}\t{gt[0]}\t{gt[1]}\t{ms[0]:0}\t{ms[1]:0}\t{g2ms:0.0}\t{mstep[0]:0.0}\t{mstep[1]:0.0}\t{ntr[0]}\t{ntr[1]}\t{npv[0]}\t{npv[1]}");
                 sv0 += gv[0]; sv1 += gv[1]; st0 += gt[0]; st1 += gt[1]; sm0 += ms[0]; sm1 += ms[1]; n++;
                 if (gt[1] - gt[0] > wt) { wt = gt[1] - gt[0]; wv = gv[1] - gv[0]; worst = $"{t.x},{t.y}"; }
                 wm = Math.Max(wm, ms[1] - ms[0]);
             }
             CityMeshes.Ground2On = was;
             File.WriteAllText(Path.Combine(dir, "cost.tsv"), sb.ToString());
-            log.AppendLine($"COST over {n} tiles: ground vertices mean {sv0 / n:0} -> {sv1 / n:0}, triangles {st0 / n:0} -> {st1 / n:0}; worst tile {worst} +{wv} v +{wt} tris; build ms mean {sm0 / n:0} -> {sm1 / n:0}, worst +{wm:0} ms");
+            log.AppendLine($"COST over {n} tiles: ground vertices mean {sv0 / n:0} -> {sv1 / n:0}, triangles {st0 / n:0} -> {st1 / n:0}; worst tile {worst} +{wv} v +{wt} tris; build ms mean {sm0 / n:0} -> {sm1 / n:0}, worst +{wm:0} ms; longest single step (stepped, as the game) old {stepWorst0:0.0} ms new {stepWorst1:0.0} ms");
+            log.AppendLine($"TREES on the cost tiles (not street / lot / in-building trees): old {tr0}, {op0} on concrete; new {tr1}, {op1} on concrete or asphalt; {refused} planting points refused for paving (moved on)");
+            log.AppendLine("  new trees on paving at:" + treeAt);
         }
     }
 }
