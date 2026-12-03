@@ -1,3 +1,48 @@
+# WINTER 12-03 (agent "winter2", branch `winter-1203` from origin/mountain-nm 8ab70767, 12-03 06:30 - 09:40; NOT pushed, NOT merged; sandbox PSXLab)
+
+RESULT: winter ground NOT MET (the snow is 1.03-1.17x the sky between the crowns at dusk; the old turf was brighter still); snow on the trees MET (kit snow 0.95-1.14 of the conifers' snow on the road views); rock MET (ledge snow 0.75-1.11 of the ground snow in the same frame, blocky rock kept); far layers NOT MET (far conifer cards MET, 0.84-1.33 of the near needles, not whiter; the horizon past 2,100 m is still a bare tan hill in winter and snow).
+
+HOW THE GAME DECIDES SNOW: the dress is the calendar season, except the SNOW dress whenever snow lies (Climate: hourly snow depth >= 1 cm - it builds while it snows and melts with warm air and sun, so both the season and the weather history). The bench's CLEAR winter day (day 20) = the winter dress, no lying snow; SNOW weather = the snow dress, 8 cm.
+
+THE ROWS (World tab, all LIVE, PC only; the default is ONE static each):
+- `snowfloor` SNOW FLOOR: PATCHY - `SeasonDress.WinterGroundLive`, default `SeasonDress.WinterGroundDefault = false` (NOT MET), env `PSX_WINTER_GROUND` 0/1. NEW: snow weather = Forest 2's plain snow (Snow and Ice `T_snow_01`) under its litter-under-snow in patches (floor and verge, cover 0.65, 5 m); a clear winter day on a stage whose base is >= 800 m = the litter with litter-under-snow patches (floor 0.50, verge 0.40, 9 m) and the horizon's winter gaps and far tone 35 % toward the snow dress's. OLD (kept per material as `oldVariants`): the flat snow turf, the bare litter, the old horizon. A stage built before this shows FLAT WHITE (BUILD).
+- `snowall` SNOW ON EVERY PLANT AND ROCK - `SeasonDress.SnowAll`, default `SnowAllDefault = true`, env `PSX_SNOW_ALL` 0/1. In the snow dress every kit material (beech limbs, barks, held leaves and twigs, logs, stumps, stones, rails: PSX/Lit `_LeafSnow.x < 0`) and the road cuts' ledges (`_PSXSnowCover` 2). OLD = the conifers only (1). The far cards' snow sheets are baked with it (not live).
+- `beechpainted` BEECH LEAVES: PAINTED - `MeshForest.BeechPaintedLive`, default `BeechPaintedDefault = true`, env `PSX_BEECH_PAINTED` 0/1. beech_tree_03 / 07 hold Forest 2's dry brown winter leaves in winter and snow (tint 0.78/0.74/0.72, was 0.92/0.88/0.84: a bright orange from above) and its gold-bronze fall leaves. OLD = the kit's dress (bare twigs; the recolour in fall); their far cards stay painted either way.
+- `snowcover` (12-01) unchanged; it is the master: off = no snow term at all.
+
+DISTANCE LAYERS (Mount Mitchell, OLD = PC92 | NEW = this branch with all three rows on)
+- near plants: bare twigs in winter and snow, no snow on any broadleaf, bark, log or rail | two beeches in five hold dry brown leaves; in snow, snow on every upward face of every kit plant.
+- conifers near: models, snow on the tiers in the snow dress | unchanged.
+- middle band (LOD1/2 to 240 m): as near | as near (same materials).
+- far forest to 2,100 m: tree-match cards; beech snow sheets bare | beech snow sheets baked with the kit snow; conifer cards measured not whiter than near (mean 0.84-1.33, snow fifth 0.52-1.04).
+- horizon past 2,100 m: winter grey-brown crowns, dark gaps, brown far tone; snow grey-white | winter 35 % toward snow (gaps + far tone): barely visible, still a bare tan hill (NOT MET); snow unchanged.
+- ground near: winter litter; snow the flat white turf | winter patches of snow in the litter; snow = pack snow with litter through it.
+- ground far (the far mesh's floor): as near | as near (same mechanism, `GroundFar`, `GroundFarS`).
+- rock cuts: no snow | snow on tops and ledges in the snow dress, broken in patches; the blocky rock untouched.
+- verges: winter litter; snow the turf | winter patches 40 %; snow = pack snow with litter patches.
+- road: winter dry; snow the treated slush | unchanged (not this job).
+
+LIGHT RATIOS (EDITOR, id pass per class; "fifth" = the brightest fifth of a class = its snow)
+- snow floor vs the old turf, like for like (fifth NEW/OLD), Mount Mitchell round 5: noon 0.81-0.88, dusk 0.75-1.00; Beech Gap (round 3): 0.82-0.90. Snow fifth / sky mean at dusk: road views 1.03-1.15 (old turf 1.2-1.55), open valley 1.07-1.17 -> NOT MET. Night (hood, headlights): fifth NEW/OLD 0.79-0.95.
+- winter patches vs the snow floor, both under overcast (normalised by each frame's sky): 0.89-0.95. Clear-sky dusk: patch fifth / sky between crowns 1.11-1.18 (OLD litter 0.83-0.97), open valley 0.55-0.62 -> NOT MET on the road views.
+- kit snow vs the conifers' snow (fifth / fifth, snow, noon): hood 0.98, chase 0.96, top 1.14, over 0.85, cut 1.26, valley 0.74-0.76; beech leaves 0.77-1.07. Dusk: kit fifth NEW/OLD 1.00-1.03 (no added glow). Night: unlit cut view every class under the sky.
+- rock ledge snow vs ground snow in the same frame: noon 1.00-1.11, dusk 0.75-0.99.
+- far conifer cards / near needles (mean): 0.66-1.33 (MM), 0.84-1.20 (BG).
+
+COST (editor, median of 6 x 2 blocks x 16 frames at 1920x1080, Mount Mitchell 1,500 m, NEW - OLD): winter clear chase -0.09 to +0.16 ms, hood +0.07 to +0.25; snow chase +0.20 to +0.68, hood +0.17 to +0.73 (run to run spread is the same order). Triangles and draw calls: +0 (same meshes; snow is a shader term, the floor a second texture). To stay within +1 ms: drop the floor's second octave (verge already one octave), then the kit snow on held twigs.
+
+SHEETS: scratchpad `winter2\proof\sheets\` - SHEET_MM_winterclear_*, SHEET_MM_snow_* (round 4), SHEET_MM_snow_r5_* (round 5, the final snow floor), SHEET_BG_winterclear_*, SHEET_BG_snow_* (round 3: no winter patches on BG, base 847 m < the then 900 m gate). Each: store picture | OLD | NEW, poses hood1500, chase1500, cut, valley1000/2000, top60 (60 m patch from above), over200; Noon / Dusk / Night; overcast in `proof\r4_MtMitchell_clearOvercast`. Tile check of T_snow_01_BC: `proof\tile\` (3x3, half offset, 8x8: no seam; a fine speck period shows only under a contrast stretch).
+
+BENCH: ConiferShots W2 (`CS_W2=1`, `CS_COST_WINTER=1`), editor play mode in batch mode in PSXLab, PC profile, conifer models, 1920x1080, one stage scene built by ConiferShots.BuildStage. It cannot show the player's exe (last round's firs were darker in the editor than in his exe); the sky sample is the top 30 % of the frame (between crowns on road views). The muted line: 1 per run in every play log.
+
+FILES: Scripts/SeasonDress.cs, Scripts/MeshForest.cs, Scripts/Lab/LabSwitches.cs, Shaders/PSXLit.shader, Editor/PSXRacingBuilder.MeshTrees.cs, .Horizon.cs, .TreeMatch.cs, .BakedLight.cs, Editor/ConiferShots.cs, tools/store-assets.ps1.
+
+STAGE IN PSXLab FOR THE SCENE PASS: `tools\store-assets.ps1 -Dest C:\Users\mcgee\PSXLab -Only "Forest 2"` (now 8 files: the two beech atlases, the roots / leaves snow floor sets and Snow and Ice T_snow_01_BC + _N, about 0.14 GB on disk; already staged in PSXLab), with "Mountain Trees" and "Mountain Environment" as before. Env for the scene pass: `PSX_CONIFER_MODELS=hemlock,pine,spruce,fir,snags`; the three builds are ON by default when staged (`PSX_WINTER_GROUND=0`, `PSX_SNOW_ALL=0`, `PSX_BEECH_PAINTED=0` at the build leave them out). T_snow_01_N is 4096 and 40 MB: cap its import size if the build grows.
+
+NOT VERIFIED: the built exe (editor only); the LAB page itself (the rows were flipped through their statics, not the page; no LAB self-test run); Beech Gap's winter patches (rebuilt before the 800 m gate) and Beech Gap after round 4/5; the other seven mountain stages; Lake Lure (base below 800 m: no patches; snow floor and kit snow apply); spring / summer / fall unchanged by construction, not reshot; the fringe cards' winter gaps (no log line: the fringe material has no _CanopyGap there).
+
+WHERE TO STAND (built game): Mount Mitchell, 1,500 m along (waypoint 375), calendar day 20: clear = winter patches (row snowfloor NEW), snow weather = the snow floor, kit snow, rock ledges at the cut at waypoint 360 (Bank4, 4 m off the road); valley view from 30 m over waypoint 375. Beech Gap 1,500 m (waypoint 375), cut at waypoint 388.
+
 # NOISE WALLS 12-01 (agent "noisewalls1201", branch `noise-walls` from origin/mountain-nm 43e0598f; sandbox PSXRoadA; NOT pushed, NOT merged)
 
 - DATA ON DISK: the barrier layer already fetched with the 2026-09-12 snapshot (`tools/city/cache/layers/barriers.json`, owner's project copy) holds 44 OSM noise walls (30 `wall=noise_barrier`, 14 `description=Noise wall`), 25.9 km. `node tools/city/noisewalls.mjs <barriers.json>` writes `Resources/charlotte_noisewalls.txt` (plan metres, the export's projection). No download.
