@@ -274,6 +274,10 @@ namespace PSXRacing.EditorTools
             yield return Frames("C_packdefault", "C with the pack floor material exactly as shipped (cover mask remap as in the .mat)");
             yield return GroundSweep();
             yield return Frames("C","B + fine draped ground, the pack's per-pixel leaves-under-snow material");
+            // ---- C_tuned: route (b)'s cheapest preview - the PSX/Lit twins with the pack's leaf cut and no leaf boost ----
+            TuneTwins(true);
+            yield return Frames("C_tuned", "control: C with the PSX/Lit leaf twins at the pack's alpha cut and _LeafVivid 1/1 (NMLitMat's 0.33 cut and x1.3 sat / x1.6 bright off)");
+            TuneTwins(false);
             // ---- D ----
             UseGame(false);
             yield return Frames("D", "C + plants on the pack's own URP shaders");
@@ -491,6 +495,28 @@ namespace PSXRacing.EditorTools
             if (cross) t.SetFloat("_PBCross", 1f);
             twins[pm] = t;
             return t;
+        }
+
+        readonly Dictionary<Material, (float cut, Vector4 vivid)> tuned0 = new Dictionary<Material, (float, Vector4)>();
+        void TuneTwins(bool on)
+        {
+            int n = 0;
+            foreach (var kv in twins)
+            {
+                var pm = kv.Key; var t = kv.Value;
+                if (t == null || t == pm || t.shader == null || t.shader.name != "PSX/Lit" || !t.HasProperty("_LeafVivid")) continue;
+                var v = t.GetVector("_LeafVivid");
+                if (v.z < 0.5f) continue;   // (the leaves only: NMLitMat sets z = 1 on leaves)
+                if (on)
+                {
+                    tuned0[t] = (t.GetFloat("_Cutoff"), v);
+                    t.SetFloat("_Cutoff", pm.HasProperty("_AlphaCutoff") ? pm.GetFloat("_AlphaCutoff") : 0.5f);
+                    t.SetVector("_LeafVivid", new Vector4(1f, 1f, v.z, v.w));
+                    n++;
+                }
+                else if (tuned0.TryGetValue(t, out var o)) { t.SetFloat("_Cutoff", o.cut); t.SetVector("_LeafVivid", o.vivid); }
+            }
+            if (on) Say($"C_tuned: {n} leaf twins at the pack's cut (e.g. {(tuned0.Count > 0 ? string.Join(", ", System.Linq.Enumerable.Take(System.Linq.Enumerable.Select(tuned0, k => $"{k.Key.name.Split(' ')[0]} {k.Value.cut:0.00}->{k.Key.GetFloat("_Cutoff"):0.00}"), 3)) : "-")}), _LeafVivid 1/1");
         }
 
         void UseGame(bool game)
