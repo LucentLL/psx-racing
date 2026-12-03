@@ -225,12 +225,12 @@ namespace PSXRacing.EditorTools
             if (chase != null) chase.enabled = false;
             drive = new Pose(cam.transform.position, cam.transform.rotation); driveFov = cam.fieldOfView;
             // the standing eye: 24 m off the road on the UPHILL side (the frame filled with wood, as picture 1), looking
-            // along the road and 12 degrees into the hill, level
+            // along the road and 30 degrees into the hill, level
             float yR = GroundY(P + right * 30f, out _, out _), yL = GroundY(P - right * 30f, out _, out _);
             float side = yR >= yL ? 1f : -1f, bestScore = side > 0 ? yR - P.y : yL - P.y;
             var sp = P + right * side * 24f - tg * 30f;
             float sy = GroundY(sp, out _, out _);
-            var look = Quaternion.AngleAxis(side * 12f, Vector3.up) * tg;
+            var look = Quaternion.AngleAxis(side * 30f, Vector3.up) * tg;
             stand = new Pose(new Vector3(sp.x, sy + 1.7f, sp.z), Quaternion.LookRotation(look, Vector3.up));
             Say($"CAMERAS drive eye {drive.position} fov {driveFov:0}; stand eye {stand.position} (side {side}, ground slope ok {bestScore}/8) fov {standFov:0}");
 
@@ -370,7 +370,7 @@ namespace PSXRacing.EditorTools
                     var q = P + new Vector3(Mathf.Cos(a) * d, 0f, Mathf.Sin(a) * d);
                     if (RoadDist(q) < k.clear) continue;
                     float y = GroundY(q, out var n, out _);
-                    if (float.IsNegativeInfinity(y) || n.y < 0.6f) continue;
+                    if (float.IsNegativeInfinity(y) || n.y < 0.35f) continue;   // (the stage at 1,500 m is a 30-45 degree hillside: a flat-only rule left it bare)
                     var pf = list[rnd.Next(list.Count)];
                     var go = (GameObject)PrefabUtility.InstantiatePrefab(pf, root.transform);
                     if (go == null) go = Instantiate(pf, root.transform);
@@ -478,7 +478,7 @@ namespace PSXRacing.EditorTools
                     var q = o + new Vector3(i * cell, 0f, j * cell);
                     int k = j * n + i;
                     float y = GroundY(q, out var nn, out _);
-                    ok[k] = !float.IsNegativeInfinity(y) && nn.y > 0.55f && RoadDist(q) > 5.2f && new Vector2(q.x - P.x, q.z - P.z).magnitude <= R;
+                    ok[k] = !float.IsNegativeInfinity(y) && nn.y > 0.35f && RoadDist(q) > 5.2f && new Vector2(q.x - P.x, q.z - P.z).magnitude <= R;
                     verts[k] = new Vector3(q.x, (ok[k] ? y : P.y) + 0.04f, q.z) - P;
                     uvs[k] = new Vector2(q.x, q.z) / 4f; nrm[k] = nn;
                 }
