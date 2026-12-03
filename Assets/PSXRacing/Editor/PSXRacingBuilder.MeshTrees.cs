@@ -258,6 +258,13 @@ namespace PSXRacing.EditorTools
         // leaves-under-snow set. Tile-checked 2026-12-01 (3x3 and 8x8 reduced, both axes: no seam, no band).
         const string F2SnowFloor = NMGroundDir + "/T_ground_beech_forest_roots_01_snow_BC_SM.png";
         const string F2SnowLitter = NMGroundDir + "/T_ground_beech_forest_leaves_01_snow_BC_SM.png";
+        // (winter 12-03) in snow weather: the pack's plain snow (Snow and Ice T_snow_01) under the litter-under-snow in
+        // patches - full cover with the litter through it; the roots set's long root streaks read stretched on the banks
+        const string F2SnowBase = NMGroundDir + "/T_snow_01_BC.png";
+        static string SnowFloorTex(bool verge) => AssetDatabase.LoadAssetAtPath<Texture2D>(F2SnowBase) != null ? F2SnowBase : verge ? F2SnowLitter : F2SnowFloor;
+        /// <summary>(winter 12-03) snow weather: the litter's patches through the snow (PSX/Lit _BlendParams).</summary>
+        internal static Vector4 SnowFloorPatch => new Vector4(0.24f, EnvF("PSX_SNOW_PATCH_M", 11f), EnvF("PSX_SNOW_PATCH_COVER", 0.30f), 0f);
+        internal static Vector4 SnowVergePatch => new Vector4(0.24f, EnvF("PSX_SNOW_PATCH_M", 11f), EnvF("PSX_SNOW_VERGE_COVER", 0.22f), 0f);
         static bool WinterGround => System.Environment.GetEnvironmentVariable("PSX_WINTER_GROUND") != "0" && PCContent   // (winter 12-03: built when staged; live row)
             && AssetDatabase.LoadAssetAtPath<Texture2D>(F2SnowFloor) != null && AssetDatabase.LoadAssetAtPath<Texture2D>(F2SnowLitter) != null;
 
@@ -304,7 +311,7 @@ namespace PSXRacing.EditorTools
             if (m.HasProperty("_BlendTint")) m.SetColor("_BlendTint", Color.white);
             if (bt == null) { m.DisableKeyword("PSX_GROUNDBLEND"); return; }
             m.SetTexture("_BlendTex", bt);
-            m.SetVector("_BlendParams", new Vector4(0.24f, 13f, 0.42f, 0f));
+            m.SetVector("_BlendParams", dress == Seasons.DressSnow && WinterGround ? SnowFloorPatch : new Vector4(0.24f, 13f, 0.42f, 0f));
             // FALL 2: the beech litter patches over the copper carpet, the copper undone on them
             if (dress == (int)Season.Fall && Fall2Ground != null)
                 m.SetColor("_BlendTint", new Color(1f / Fall2FloorTint.r, 1f / Fall2FloorTint.g, 1f / Fall2FloorTint.b, 1f));
@@ -360,7 +367,7 @@ namespace PSXRacing.EditorTools
             if (!NMGroundOn) return false;
             NMGroundRetexture(baseMat, verge);
             RegisterSeasonalTexture(key, baseMat,
-                d => d == Seasons.DressSnow ? (WinterGround ? (verge ? F2SnowLitter : F2SnowFloor) : DressTurfPath(d)) : verge ? NMVergeFor(d) : NMGroundFor(d), role);
+                d => d == Seasons.DressSnow ? (WinterGround ? SnowFloorTex(verge) : DressTurfPath(d)) : verge ? NMVergeFor(d) : NMGroundFor(d), role);
             if (WinterGround) Log("Stage " + role + ", PC: the snow floor is Forest 2's " + (verge ? "leaves under snow" : "roots under snow, leaves under snow in patches") + " (PSX_WINTER_GROUND)");
             if (!verge)
             {
@@ -415,6 +422,23 @@ namespace PSXRacing.EditorTools
                     o.DisableKeyword("PSX_GROUNDBLEND");
                     EditorUtility.SetDirty(o);
                     e.oldVariants[sd] = o;
+                }
+                // the snow dress's plain snow: the floor's texel density, the pack's normal; the verge's litter patches
+                var sm = e.variants[sd];
+                if (sm != null && sm != baseMat && sm.mainTexture != null && sm.mainTexture.name == "T_snow_01_BC")
+                {
+                    sm.mainTextureScale = new Vector2(NMGroundScale, NMGroundScale);
+                    sm.color = Color.white;
+                    if (AssetDatabase.LoadAssetAtPath<Texture2D>(NMGroundDir + "/T_snow_01_N.png") != null) SetHDNormal(sm, NMGroundDir + "/T_snow_01_N.png");
+                    else sm.DisableKeyword("PSX_HD");
+                    if (verge && litter != null)
+                    {
+                        sm.SetTexture("_BlendTex", litter);
+                        sm.SetVector("_BlendParams", SnowVergePatch);
+                        if (sm.HasProperty("_BlendTint")) sm.SetColor("_BlendTint", Color.white);
+                        sm.EnableKeyword("PSX_GROUNDBLEND");
+                    }
+                    EditorUtility.SetDirty(sm);
                 }
                 int w = (int)Season.Winter;
                 var wm = e.variants[w];

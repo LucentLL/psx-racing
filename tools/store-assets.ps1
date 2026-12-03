@@ -324,7 +324,10 @@ $wanted = @(
          @("cb46da563a6f2e1438bcb1b91e3fd32d", "NMForest/Ground/T_ground_beech_forest_roots_01_snow_BC_SM.png"),
          @("39c050bcb0f4f72489e9553f2b91c0b9", "NMForest/Ground/T_ground_beech_forest_roots_01_snow_N.png"),
          @("dcf41c7ab0571f243a58579f53938b4b", "NMForest/Ground/T_ground_beech_forest_leaves_01_snow_BC_SM.png"),
-         @("0236eb1302b6f4443af8da9f6ac789db", "NMForest/Ground/T_ground_beech_forest_leaves_01_snow_N.png")) },
+         @("0236eb1302b6f4443af8da9f6ac789db", "NMForest/Ground/T_ground_beech_forest_leaves_01_snow_N.png"),
+         # (winter 12-03, agent "winter2") the snow weather's floor: the pack's "Snow and Ice" snow, colour and normal
+         @("7a93d017a31ec864fb39894393f46f5b", "NMForest/Ground/T_snow_01_BC.png"),
+         @("c9823dd1f52f3ad45a38260815b7dcfa", "NMForest/Ground/T_snow_01_N.png")) },
     # THE MOUNTAIN PINES (2026-11-30, agent "firs"): NatureManufacture Mountain Environment, the eastern white pine
     # double of the conifers-as-models switch (PSX_CONIFER_MODELS=pine) and the tall pine snag. Only the forms the
     # switch uses (young 00_B / 00_C, mature 08 / 09, edge 07, dead 10), the needle atlas and their trunks.

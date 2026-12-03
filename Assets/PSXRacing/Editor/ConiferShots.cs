@@ -791,7 +791,7 @@ namespace PSXRacing.EditorTools
             SeasonDress.WinterGroundLive = nw;
             MeshForest.BeechPaintedLive = nw;
         }
-        static readonly string[] W2Names = { "-", "conifer needles", "beech leaves", "conifer bark", "kit solids", "ground", "rock", "far conifer cards" };
+        static readonly string[] W2Names = { "-", "conifer needles", "beech leaves", "far conifer cards", "kit solids", "ground", "rock", "sky" };
         void W2Ids()
         {
             foreach (var m in Resources.FindObjectsOfTypeAll<Material>())
@@ -799,10 +799,11 @@ namespace PSXRacing.EditorTools
                 if (m == null || m.shader == null || m.shader.name != "PSX/Lit") continue;
                 string n = m.name; var t = m.HasProperty("_MainTex") ? m.mainTexture : null; string tn = t != null ? t.name : "";
                 int c = 0;
-                if (n.StartsWith("TM_stageconifer_")) c = 7;
+                // (the sky draws white in the id pass: 7 is the sky; the conifers' bark is left out)
+                if (n.StartsWith("TM_stageconifer_")) c = 3;
                 else if (n.StartsWith("NM_Fir_Needles_") || n.StartsWith("NM_Fir_SnowNeedles_")) c = 1;
                 else if (n.StartsWith("NM_beech_leaves") || n.StartsWith("NM_beech_twigs") || n.StartsWith("TM_stage_beech") || n.StartsWith("TM_stage")) c = 2;
-                else if (n.StartsWith("NM_T_Fir_bark") || n.StartsWith("NM_T_Pine_trunk")) c = 3;
+                else if (n.StartsWith("NM_T_Fir_bark") || n.StartsWith("NM_T_Pine_trunk")) c = 0;
                 else if (m.IsKeywordEnabled("PSX_ROCKFACE")) c = 6;
                 else if (tn.StartsWith("T_ground_beech") || tn.StartsWith("Turf_") || tn.StartsWith("T_forest_ground") || tn.StartsWith("T_ground_meadow") || tn == "Grass01_BigUV") c = 5;
                 else if (m.HasProperty("_LeafSnow") && m.GetVector("_LeafSnow").x < 0f) c = 4;
@@ -824,12 +825,13 @@ namespace PSXRacing.EditorTools
                 var c = id[i];
                 int k = (c.r > 127 ? 1 : 0) | (c.g > 127 ? 2 : 0) | (c.b > 127 ? 4 : 0);
                 if (k == 0 && i / W < (int)(H * 0.70f)) continue;   // (rows from the bottom: the sky is the top 30 %)
+                if (k == 7) k = 0;
                 var p = col[i];
                 lists[k].Add((0.2126f * p.r + 0.7152f * p.g + 0.0722f * p.b) / 255f);
             }
             var r = new float[8, 3];
             var sb = new StringBuilder($"W2 {tag}:");
-            for (int k = 0; k < 8; k++)
+            for (int k = 0; k < 7; k++)
             {
                 var l = lists[k];
                 if (l.Count < 300) { r[k, 0] = l.Count; continue; }
@@ -846,12 +848,15 @@ namespace PSXRacing.EditorTools
         {
             if (!m.TryGetValue(tagNew, out var a) || !m.TryGetValue(tagOld, out var b)) return;
             var sb = new StringBuilder($"W2 RATIO {tagNew} NEW/OLD (mean luma):");
-            for (int k = 1; k < 8; k++) if (a[k, 1] > 0f && b[k, 1] > 0f) sb.Append($" {W2Names[k]} {a[k, 1] / b[k, 1]:0.00}");
+            for (int k = 1; k < 7; k++) if (a[k, 1] > 0f && b[k, 1] > 0f) sb.Append($" {W2Names[k]} {a[k, 1] / b[k, 1]:0.00}");
             // snow against snow in the NEW frame: each class's brightest fifth / the conifer needles' (the accepted snow)
             sb.Append(" || NEW snow (brightest fifth) / conifer needles':");
-            for (int k = 2; k < 8; k++) if (a[k, 2] > 0f && a[1, 2] > 0f) sb.Append($" {W2Names[k]} {a[k, 2] / a[1, 2]:0.00}");
-            if (a[0, 1] > 0f) { sb.Append(" || NEW brightest fifth / sky mean:"); for (int k = 1; k < 8; k++) if (a[k, 2] > 0f) sb.Append($" {W2Names[k]} {a[k, 2] / a[0, 1]:0.00}"); }
-            if (a[7, 1] > 0f && a[1, 1] > 0f) sb.Append($" || far cards / near needles mean {a[7, 1] / a[1, 1]:0.00}");
+            for (int k = 2; k < 7; k++) if (a[k, 2] > 0f && a[1, 2] > 0f) sb.Append($" {W2Names[k]} {a[k, 2] / a[1, 2]:0.00}");
+            if (a[0, 1] > 0f) { sb.Append(" || NEW brightest fifth / sky mean:"); for (int k = 1; k < 7; k++) if (a[k, 2] > 0f) sb.Append($" {W2Names[k]} {a[k, 2] / a[0, 1]:0.00}"); }
+            if (a[3, 1] > 0f && a[1, 1] > 0f) sb.Append($" || far cards / near needles mean {a[3, 1] / a[1, 1]:0.00}");
+            // like for like: each class's brightest fifth NEW / OLD (snow against the old snow, litter against litter)
+            sb.Append(" || brightest fifth NEW/OLD:");
+            for (int k = 1; k < 7; k++) if (a[k, 2] > 0f && b[k, 2] > 0f) sb.Append($" {W2Names[k]} {a[k, 2] / b[k, 2]:0.00}");
             Say(sb.ToString());
         }
         int W2At(float metres)
@@ -867,6 +872,7 @@ namespace PSXRacing.EditorTools
             foreach (int h in hours)
             {
                 Hour(h);
+                for (int z = 0; z < 4; z++) yield return Settle();   // (the light settles before the first frame: the first run's NEW-first bias)
                 string tg = $"{name}_{HourName(h)}{sky}";
                 WinterAB(true); yield return W2Measure(tg + "_NEW", m);
                 WinterAB(false); yield return W2Measure(tg + "_OLD", m);
@@ -953,7 +959,7 @@ namespace PSXRacing.EditorTools
                 cam.transform.rotation = Quaternion.LookRotation(Vector3.down, tg);
                 yield return W2Frames("top60", new[] { TimeOfDay.Noon }, m);
                 // and from 200 m up the road's line (a repeat over distance)
-                var e2 = path.GetPoint(at) - tg * 200f + Vector3.up * 40f;
+                var e2 = path.GetPoint(at) - tg * 200f; e2.y = Mathf.Max(GroundY(e2, e2.y), path.GetPoint(at).y) + 40f;
                 cam.fieldOfView = 50f;
                 cam.transform.position = e2;
                 cam.transform.rotation = Quaternion.LookRotation(path.GetPoint(at) - e2, Vector3.up);

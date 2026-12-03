@@ -477,10 +477,16 @@ namespace PSXRacing.EditorTools
         {
             var macro = AssetDatabase.LoadAssetAtPath<Texture2D>(MeadowHillMap);
             var dresses = DressesOf(baseMat);
+            // (winter 12-03) the OLD dresses the snow floor's LAB row keeps take the horizon's settings as well
+            var olds = OldDressesOf(baseMat);
+            var todo = new List<(Material, int)>();
             for (int d = 0; d < dresses.Length; d++)
             {
-                var m = dresses[d];
-                if (m == null) continue;
+                if (dresses[d] != null) todo.Add((dresses[d], d));
+                if (olds != null && d < olds.Length && olds[d] != null) todo.Add((olds[d], d));
+            }
+            foreach (var (m, d) in todo)
+            {
                 m.SetFloat("_Horizon", 1f);
                 if (nearCut > 0f) m.SetFloat("_NearCut", nearCut);
                 var c = HorizonCanopyFor(d);
@@ -497,6 +503,7 @@ namespace PSXRacing.EditorTools
                 }
                 EditorUtility.SetDirty(m);
             }
+            WinterGapDress(baseMat);
             if (macro == null) Log("Stage horizon: no Meadow hill map (tools/store-assets.ps1) - the far land keeps its own tile at distance.");
         }
 
@@ -774,7 +781,46 @@ namespace PSXRacing.EditorTools
                 m.SetVector("_HorizonFade", new Vector4(detail - 260f, detail + 60f, 1f / HillMapM, HillMapLum));
                 EditorUtility.SetDirty(m);
             }
+            WinterGapDress(baseMat);
             return baseMat;
+        }
+
+        /// <summary>(winter 12-03) The OLD dresses the LAB row "snowfloor" keeps for a material, or null.</summary>
+        static Material[] OldDressesOf(Material baseMat)
+        {
+            foreach (var e in seasonEntries)
+                if (e != null && e.baseMat == baseMat) return e.oldVariants;
+            return null;
+        }
+        /// <summary>(winter 12-03) the share of snow between the far crowns on a high stage's clear winter day.</summary>
+        static float WinterGapSnow => EnvF("PSX_WINTER_GAP_SNOW", 0.35f);
+        /// <summary>(winter 12-03) THE HORIZON IN WINTER (LAB "snowfloor"): on a stage whose floor lies in snow patches
+        /// on a clear winter day (the far ground's winter dress has an OLD kept), the far land's gaps between the crowns
+        /// carry the same snow in part - no bare brown horizon behind a patchy-snow wood. The OLD dress keeps the old gap.</summary>
+        static void WinterGapDress(Material baseMat)
+        {
+            if (baseMat == null || stageBaseM < WinterPatchesFromM || !WinterGround) return;
+            int w = (int)Season.Winter;
+            foreach (var e in seasonEntries)
+            {
+                if (e == null || e.baseMat != baseMat || e.variants == null || e.variants[w] == null) continue;
+                var nm = e.variants[w];
+                if (!nm.HasProperty("_CanopyGap")) return;
+                if (e.oldVariants == null) e.oldVariants = new Material[Seasons.DressCount];
+                if (e.oldVariants[w] == null)
+                {
+                    if (nm == baseMat) return;
+                    var o = MakeMat(System.IO.Path.GetFileNameWithoutExtension(AssetDatabase.GetAssetPath(nm)) + "_old", null);
+                    o.CopyPropertiesFromMaterial(nm); o.shaderKeywords = nm.shaderKeywords;
+                    EditorUtility.SetDirty(o);
+                    e.oldVariants[w] = o;
+                }
+                var g = Color.Lerp(CanopyGapCol[w], CanopyGapCol[Seasons.DressSnow], WinterGapSnow); g.a = 1f;
+                nm.SetColor("_CanopyGap", g);
+                EditorUtility.SetDirty(nm);
+                Log($"Stage horizon: winter gaps {WinterGapSnow:0.00} snow on {nm.name} (OLD kept)");
+                return;
+            }
         }
 
         /// <summary>The land as the horizon draws it (tier 0's own height).</summary>
