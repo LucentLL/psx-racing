@@ -269,7 +269,10 @@ namespace PSXRacing.EditorTools
         // (winter 12-03) in snow weather: the pack's plain snow (Snow and Ice T_snow_01) under the litter-under-snow in
         // patches - full cover with the litter through it; the roots set's long root streaks read stretched on the banks
         const string F2SnowBase = NMGroundDir + "/T_snow_01_BC.png";
-        static string SnowFloorTex(bool verge) => AssetDatabase.LoadAssetAtPath<Texture2D>(F2SnowBase) != null ? F2SnowBase : verge ? F2SnowLitter : F2SnowFloor;
+        // (pack parity 12-03) the store floor itself (his picture 2): the leaves-under-snow set as the snow dress's base, roots under
+        // snow in patches by the land's shape; PSX_SNOW_FLOOR_BASE=plain = the plain snow of the round before
+        static string SnowFloorTex(bool verge) => System.Environment.GetEnvironmentVariable("PSX_SNOW_FLOOR_BASE") != "plain" && AssetDatabase.LoadAssetAtPath<Texture2D>(F2SnowLitter) != null ? F2SnowLitter
+            : AssetDatabase.LoadAssetAtPath<Texture2D>(F2SnowBase) != null ? F2SnowBase : verge ? F2SnowLitter : F2SnowFloor;
         /// <summary>(winter 12-03) snow weather: the litter's patches through the snow (PSX/Lit _BlendParams).</summary>
         internal static Vector4 SnowFloorPatch => new Vector4(0.24f, EnvF("PSX_SNOW_PATCH_M", 5f), EnvF("PSX_SNOW_PATCH_COVER", 0.65f), 0f);
         internal static Vector4 SnowVergePatch => new Vector4(0.24f, EnvF("PSX_SNOW_PATCH_M", 5f), EnvF("PSX_SNOW_VERGE_COVER", 0.65f), 1f);   // (w 1: the verge's one-octave noise, as FALL 2's)
@@ -433,11 +436,13 @@ namespace PSXRacing.EditorTools
                 }
                 // the snow dress's plain snow: the floor's texel density, the pack's normal; the verge's litter patches
                 var sm = e.variants[sd];
-                if (sm != null && sm != baseMat && sm.mainTexture != null && sm.mainTexture.name == "T_snow_01_BC")
+                if (sm != null && sm != baseMat && sm.mainTexture != null && (sm.mainTexture.name == "T_snow_01_BC" || sm.mainTexture.name == "T_ground_beech_forest_leaves_01_snow_BC_SM"))
                 {
                     sm.mainTextureScale = new Vector2(NMGroundScale, NMGroundScale);
-                    sm.color = SnowGroundTint;   // (the old snow turf's level: like for like)
-                    if (AssetDatabase.LoadAssetAtPath<Texture2D>(NMGroundDir + "/T_snow_01_N.png") != null) SetHDNormal(sm, NMGroundDir + "/T_snow_01_N.png");
+                    bool leafBase = sm.mainTexture.name.StartsWith("T_ground_beech_forest_leaves_01_snow");
+                    sm.color = leafBase ? SnowGroundTint * EnvF("PSX_SNOW_FLOOR_GAIN", 1.12f) : SnowGroundTint;   // (the old snow turf's level: like for like; the leaf set is darker)
+                    if (leafBase && AssetDatabase.LoadAssetAtPath<Texture2D>(NMGroundDir + "/T_ground_beech_forest_leaves_01_snow_N.png") != null) SetHDNormal(sm, NMGroundDir + "/T_ground_beech_forest_leaves_01_snow_N.png");
+                    else if (AssetDatabase.LoadAssetAtPath<Texture2D>(NMGroundDir + "/T_snow_01_N.png") != null) SetHDNormal(sm, NMGroundDir + "/T_snow_01_N.png");
                     else sm.DisableKeyword("PSX_HD");
                     if (verge && litter != null)
                     {
@@ -449,7 +454,7 @@ namespace PSXRacing.EditorTools
                     // (pack parity 12-03) THE FLOOR AS THE STORE'S (his picture 2): the snow mostly white on the floor too,
                     // the roots and litter under snow showing in patches, more of it the steeper the ground, broad drifts
                     // - per pixel, world space (no lattice triangle in it)
-                    var roots = AssetDatabase.LoadAssetAtPath<Texture2D>(verge ? F2SnowLitter : F2SnowFloor);
+                    var roots = AssetDatabase.LoadAssetAtPath<Texture2D>(F2SnowFloor);
                     if (roots != null)
                     {
                         sm.SetTexture("_BlendTex", roots);
@@ -485,7 +490,7 @@ namespace PSXRacing.EditorTools
         internal static Vector4 WinterVergePatch => new Vector4(0.24f, EnvF("PSX_WINTER_PATCH_M", 9f), EnvF("PSX_WINTER_VERGE_COVER", 0.40f), 1f);
         /// <summary>(pack parity 12-03) the snow floor's litter / roots through the snow (PSX/Lit _BlendParams): cover on level
         /// ground (the share of litter), patch size; and by shape (_BlendShape): x steepness, y shade, z broad drifts.</summary>
-        internal static Vector4 SnowFloorPatchPS => new Vector4(0.24f, EnvF("PSX_SNOW_FLOOR_PATCH_M", 3.5f), EnvF("PSX_SNOW_FLOOR_COVER", 0.36f), 0f);
+        internal static Vector4 SnowFloorPatchPS => new Vector4(0.24f, EnvF("PSX_SNOW_FLOOR_PATCH_M", 3.5f), EnvF("PSX_SNOW_FLOOR_COVER", 0.25f), 0f);
         internal static Vector4 SnowVergePatchPS => new Vector4(0.24f, EnvF("PSX_SNOW_FLOOR_PATCH_M", 3.5f), EnvF("PSX_SNOW_VERGE_COVER2", 0.34f), 1f);
         internal static Vector4 SnowVergeShape => new Vector4(EnvF("PSX_SNOW_VERGE_STEEP", 0.3f), 0f, 0f, 0f);
         internal static Vector4 SnowFloorShape => new Vector4(EnvF("PSX_SNOW_FLOOR_STEEP", 0.7f), 0f, EnvF("PSX_SNOW_FLOOR_DRIFT", 0.15f), 0f);
