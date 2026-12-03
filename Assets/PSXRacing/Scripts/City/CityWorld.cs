@@ -1677,10 +1677,12 @@ namespace PSXRacing.City
                 // face nothing) instead of the city's 2D lamp field (a road-level pool by plan position,
                 // no facing: the freeway lamps standing 3-4 m BEHIND a shoulder wall lit its whole face)
                 var nmr = g.GetComponent<MeshRenderer>();
-                if (nmr != null && CityNoiseWalls.TableLightOn)
+                if (nmr != null)
                 {
                     var ms = nmr.sharedMaterials;
-                    if (ms.Length > 0) ms[0] = NoiseWallMat(ms[0]);
+                    if (ms.Length > 0 && CityNoiseWalls.TableLightOn) ms[0] = NoiseWallMat(ms[0]);
+                    // (12-03) THE RED WALL: the precast panel or, for the LAB row's OLD, the old brick courses
+                    if (ms.Length > 1) { noiseWallBrickSrc = ms[1]; ms[1] = NoiseWallRedMat(ms[1], CityNoiseWalls.PanelLook); }
                     nmr.sharedMaterials = ms;
                 }
                 CookCollider(g, tm.noiseWalls);
@@ -2105,6 +2107,51 @@ namespace PSXRacing.City
             m.SetVector("_PSXLampFieldST", Vector4.zero);
             noiseWallMats[src] = m;
             return m;
+        }
+
+        // ---- THE RED NOISE WALL (12-03) ----------------------------------------------------------------------
+        static Material noiseWallBrickSrc, noiseWallPanelMat, noiseWallBrickMat;
+        static Texture2D noiseWallPanelTex;
+        /// <summary>The red noise wall's material: a copy of the house brick (its shader, tint and light) with
+        /// the precast panel texture (Resources/noisewall_panel_red), or the old brick under
+        /// CityNoiseWalls.BrickST (the mesh's UVs are the panel's: the brick then lies exactly as before).</summary>
+        static Material NoiseWallRedMat(Material src, bool panel)
+        {
+            if (src == null) return src;
+            if (panel)
+            {
+                if (noiseWallPanelMat == null)
+                {
+                    if (noiseWallPanelTex == null) noiseWallPanelTex = Resources.Load<Texture2D>("noisewall_panel_red");
+                    if (noiseWallPanelTex == null) return NoiseWallRedMat(src, false);
+                    noiseWallPanelMat = new Material(src) { name = src.name + " (noise wall panel)", hideFlags = HideFlags.DontSave };
+                    noiseWallPanelMat.mainTexture = noiseWallPanelTex;
+                    noiseWallPanelMat.mainTextureScale = Vector2.one;
+                    noiseWallPanelMat.mainTextureOffset = Vector2.zero;
+                }
+                return noiseWallPanelMat;
+            }
+            if (noiseWallBrickMat == null)
+            {
+                noiseWallBrickMat = new Material(src) { name = src.name + " (noise wall brick)", hideFlags = HideFlags.DontSave };
+                noiseWallBrickMat.mainTextureScale = new Vector2(CityNoiseWalls.BrickST.x, CityNoiseWalls.BrickST.y);
+                noiseWallBrickMat.mainTextureOffset = Vector2.zero;
+            }
+            return noiseWallBrickMat;
+        }
+
+        /// <summary>LAB (live): the red noise walls' surface on every standing tile, panels or the old brick.</summary>
+        public static void SetNoiseWallLook(bool panel)
+        {
+            CityNoiseWalls.PanelLook = panel;
+            if (noiseWallBrickSrc == null) return;
+            var m = NoiseWallRedMat(noiseWallBrickSrc, panel);
+            foreach (var r in Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (r.name != "NoiseWalls") continue;
+                var ms = r.sharedMaterials;
+                if (ms.Length > 1) { ms[1] = m; r.sharedMaterials = ms; }
+            }
         }
 
         static Material BarrierMat(Material src)
