@@ -640,8 +640,13 @@ namespace PSXRacing.EditorTools
                     for (int z = 0; z < 4; z++) yield return Settle();
                     GrabPx(); File.WriteAllBytes(Path.Combine(outDir, $"{pre}_chase1500_Noon_HAZE{vis:0}.jpg"), tex.EncodeToJPG(90));
                 }
+                // the pack's own winter demo: linear fog to 5,000 m in (0.663, 0.729, 0.820) (coordinator 12-03, read from Forest 2)
+                PSXGlobals.SnowHazeLive = true; PSXGlobals.SnowHazeM = 5000f; PSXGlobals.SnowHazeColor = new Color(0.663f, 0.729f, 0.820f, 1f);
+                for (int z = 0; z < 4; z++) yield return Settle();
+                GrabPx(); File.WriteAllBytes(Path.Combine(outDir, $"{pre}_chase1500_Noon_HAZE5000pack.jpg"), tex.EncodeToJPG(90));
+                PSXGlobals.SnowHazeColor = new Color(0f, 0f, 0f, 0f);
                 PSXGlobals.SnowHazeLive = false;
-                Say("HAZE frames 600 / 1500 m written");
+                Say("HAZE frames 600 / 1500 m (stage fog colour) and 5000 m (the pack demo's fog colour) written");
             }
             if (chase != null) chase.enabled = false;
         }
