@@ -805,7 +805,7 @@ namespace PSXRacing.EditorTools
                 else if (n.StartsWith("NM_beech_leaves") || n.StartsWith("NM_beech_twigs") || n.StartsWith("TM_stage_beech") || n.StartsWith("TM_stage")) c = 2;
                 else if (n.StartsWith("NM_T_Fir_bark") || n.StartsWith("NM_T_Pine_trunk")) c = 0;
                 else if (m.IsKeywordEnabled("PSX_ROCKFACE")) c = 6;
-                else if (tn.StartsWith("T_ground_beech") || tn.StartsWith("Turf_") || tn.StartsWith("T_forest_ground") || tn.StartsWith("T_ground_meadow") || tn == "Grass01_BigUV") c = 5;
+                else if (tn.StartsWith("T_ground_beech") || tn.StartsWith("Turf_") || tn.StartsWith("T_forest_ground") || tn.StartsWith("T_ground_meadow") || tn.StartsWith("T_snow") || tn == "Grass01_BigUV") c = 5;
                 else if (m.HasProperty("_LeafSnow") && m.GetVector("_LeafSnow").x < 0f) c = 4;
                 m.SetVector("_PSXIdCol", c == 0 ? Vector4.zero : new Vector4((c & 1) != 0 ? 1 : 0, (c & 2) != 0 ? 1 : 0, (c & 4) != 0 ? 1 : 0, 1));
             }

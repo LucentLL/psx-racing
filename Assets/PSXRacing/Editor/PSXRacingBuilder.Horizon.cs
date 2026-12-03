@@ -817,6 +817,13 @@ namespace PSXRacing.EditorTools
                 }
                 var g = Color.Lerp(CanopyGapCol[w], CanopyGapCol[Seasons.DressSnow], WinterGapSnow); g.a = 1f;
                 nm.SetColor("_CanopyGap", g);
+                // and the land past the crowns (its flat far tone) a share toward the snow dress's
+                if (nm.HasProperty("_HorizonCanopy"))
+                {
+                    var hc = nm.GetColor("_HorizonCanopy"); var hs = HorizonCanopyFor(Seasons.DressSnow);
+                    var hn = Color.Lerp(HorizonCanopyFor(w), hs, WinterGapSnow); hn.a = hc.a;
+                    nm.SetColor("_HorizonCanopy", hn);
+                }
                 EditorUtility.SetDirty(nm);
                 Log($"Stage horizon: winter gaps {WinterGapSnow:0.00} snow on {nm.name} (OLD kept)");
                 return;

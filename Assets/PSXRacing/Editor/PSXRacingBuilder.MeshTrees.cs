@@ -91,7 +91,7 @@ namespace PSXRacing.EditorTools
         internal static bool BeechPainted => System.Environment.GetEnvironmentVariable("PSX_BEECH_PAINTED") != "0";   // (winter 12-03: built when staged; live row)
         static readonly string[] PaintedBeech = { "beech_tree_03", "beech_tree_07" };
         static float PaintedFallGain => EnvF("PSX_BEECH_PAINTED_GAIN", 1.15f);
-        static readonly Color PaintedWinterTint = new Color(0.92f, 0.88f, 0.84f);
+        static readonly Color PaintedWinterTint = new Color(0.78f, 0.74f, 0.72f);   // (winter 12-03: was 0.92/0.88/0.84 - a bright orange from above)
         const float Fall2Strength = 0.92f;
 
         /// <summary>A FALL 2 leaf material: the sheet at its own tint (white), recoloured to
@@ -263,8 +263,8 @@ namespace PSXRacing.EditorTools
         const string F2SnowBase = NMGroundDir + "/T_snow_01_BC.png";
         static string SnowFloorTex(bool verge) => AssetDatabase.LoadAssetAtPath<Texture2D>(F2SnowBase) != null ? F2SnowBase : verge ? F2SnowLitter : F2SnowFloor;
         /// <summary>(winter 12-03) snow weather: the litter's patches through the snow (PSX/Lit _BlendParams).</summary>
-        internal static Vector4 SnowFloorPatch => new Vector4(0.24f, EnvF("PSX_SNOW_PATCH_M", 11f), EnvF("PSX_SNOW_PATCH_COVER", 0.30f), 0f);
-        internal static Vector4 SnowVergePatch => new Vector4(0.24f, EnvF("PSX_SNOW_PATCH_M", 11f), EnvF("PSX_SNOW_VERGE_COVER", 0.22f), 0f);
+        internal static Vector4 SnowFloorPatch => new Vector4(0.24f, EnvF("PSX_SNOW_PATCH_M", 7f), EnvF("PSX_SNOW_PATCH_COVER", 0.55f), 0f);
+        internal static Vector4 SnowVergePatch => new Vector4(0.24f, EnvF("PSX_SNOW_PATCH_M", 7f), EnvF("PSX_SNOW_VERGE_COVER", 0.45f), 0f);
         static bool WinterGround => System.Environment.GetEnvironmentVariable("PSX_WINTER_GROUND") != "0" && PCContent   // (winter 12-03: built when staged; live row)
             && AssetDatabase.LoadAssetAtPath<Texture2D>(F2SnowFloor) != null && AssetDatabase.LoadAssetAtPath<Texture2D>(F2SnowLitter) != null;
 
@@ -428,7 +428,7 @@ namespace PSXRacing.EditorTools
                 if (sm != null && sm != baseMat && sm.mainTexture != null && sm.mainTexture.name == "T_snow_01_BC")
                 {
                     sm.mainTextureScale = new Vector2(NMGroundScale, NMGroundScale);
-                    sm.color = Color.white;
+                    sm.color = SnowGroundTint;   // (the old snow turf's level: like for like)
                     if (AssetDatabase.LoadAssetAtPath<Texture2D>(NMGroundDir + "/T_snow_01_N.png") != null) SetHDNormal(sm, NMGroundDir + "/T_snow_01_N.png");
                     else sm.DisableKeyword("PSX_HD");
                     if (verge && litter != null)
