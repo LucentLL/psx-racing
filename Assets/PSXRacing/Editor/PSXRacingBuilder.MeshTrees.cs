@@ -88,10 +88,10 @@ namespace PSXRacing.EditorTools
         static readonly Color Fall2Tulip = new Color(1.0f, 0.80f, 0.12f, 0.16f);
         /// <summary>(trees 12-01) PSX_BEECH_PAINTED=1 at the scene build: Forest 2's painted autumn / winter beech atlases on
         /// the beech and yellow-bronze share of the canopy beeches (default off: the recolour, as PC89).</summary>
-        internal static bool BeechPainted => System.Environment.GetEnvironmentVariable("PSX_BEECH_PAINTED") == "1";
+        internal static bool BeechPainted => System.Environment.GetEnvironmentVariable("PSX_BEECH_PAINTED") != "0";   // (winter 12-03: built when staged; live row)
         static readonly string[] PaintedBeech = { "beech_tree_03", "beech_tree_07" };
         static float PaintedFallGain => EnvF("PSX_BEECH_PAINTED_GAIN", 1.15f);
-        static readonly Color PaintedWinterTint = new Color(0.92f, 0.88f, 0.84f);
+        static readonly Color PaintedWinterTint = new Color(0.78f, 0.74f, 0.72f);   // (winter 12-03: was 0.92/0.88/0.84 - a bright orange from above)
         const float Fall2Strength = 0.92f;
 
         /// <summary>A FALL 2 leaf material: the sheet at its own tint (white), recoloured to
@@ -258,7 +258,14 @@ namespace PSXRacing.EditorTools
         // leaves-under-snow set. Tile-checked 2026-12-01 (3x3 and 8x8 reduced, both axes: no seam, no band).
         const string F2SnowFloor = NMGroundDir + "/T_ground_beech_forest_roots_01_snow_BC_SM.png";
         const string F2SnowLitter = NMGroundDir + "/T_ground_beech_forest_leaves_01_snow_BC_SM.png";
-        static bool WinterGround => System.Environment.GetEnvironmentVariable("PSX_WINTER_GROUND") == "1" && PCContent
+        // (winter 12-03) in snow weather: the pack's plain snow (Snow and Ice T_snow_01) under the litter-under-snow in
+        // patches - full cover with the litter through it; the roots set's long root streaks read stretched on the banks
+        const string F2SnowBase = NMGroundDir + "/T_snow_01_BC.png";
+        static string SnowFloorTex(bool verge) => AssetDatabase.LoadAssetAtPath<Texture2D>(F2SnowBase) != null ? F2SnowBase : verge ? F2SnowLitter : F2SnowFloor;
+        /// <summary>(winter 12-03) snow weather: the litter's patches through the snow (PSX/Lit _BlendParams).</summary>
+        internal static Vector4 SnowFloorPatch => new Vector4(0.24f, EnvF("PSX_SNOW_PATCH_M", 5f), EnvF("PSX_SNOW_PATCH_COVER", 0.65f), 0f);
+        internal static Vector4 SnowVergePatch => new Vector4(0.24f, EnvF("PSX_SNOW_PATCH_M", 5f), EnvF("PSX_SNOW_VERGE_COVER", 0.65f), 1f);   // (w 1: the verge's one-octave noise, as FALL 2's)
+        static bool WinterGround => System.Environment.GetEnvironmentVariable("PSX_WINTER_GROUND") != "0" && PCContent   // (winter 12-03: built when staged; live row)
             && AssetDatabase.LoadAssetAtPath<Texture2D>(F2SnowFloor) != null && AssetDatabase.LoadAssetAtPath<Texture2D>(F2SnowLitter) != null;
 
         // ---- FALL 2: THE GROUND. His pictures' forest floor and verges are an orange-brown leaf carpet
@@ -304,7 +311,7 @@ namespace PSXRacing.EditorTools
             if (m.HasProperty("_BlendTint")) m.SetColor("_BlendTint", Color.white);
             if (bt == null) { m.DisableKeyword("PSX_GROUNDBLEND"); return; }
             m.SetTexture("_BlendTex", bt);
-            m.SetVector("_BlendParams", new Vector4(0.24f, 13f, 0.42f, 0f));
+            m.SetVector("_BlendParams", dress == Seasons.DressSnow && WinterGround ? SnowFloorPatch : new Vector4(0.24f, 13f, 0.42f, 0f));
             // FALL 2: the beech litter patches over the copper carpet, the copper undone on them
             if (dress == (int)Season.Fall && Fall2Ground != null)
                 m.SetColor("_BlendTint", new Color(1f / Fall2FloorTint.r, 1f / Fall2FloorTint.g, 1f / Fall2FloorTint.b, 1f));
@@ -360,7 +367,7 @@ namespace PSXRacing.EditorTools
             if (!NMGroundOn) return false;
             NMGroundRetexture(baseMat, verge);
             RegisterSeasonalTexture(key, baseMat,
-                d => d == Seasons.DressSnow ? (WinterGround ? (verge ? F2SnowLitter : F2SnowFloor) : DressTurfPath(d)) : verge ? NMVergeFor(d) : NMGroundFor(d), role);
+                d => d == Seasons.DressSnow ? (WinterGround ? SnowFloorTex(verge) : DressTurfPath(d)) : verge ? NMVergeFor(d) : NMGroundFor(d), role);
             if (WinterGround) Log("Stage " + role + ", PC: the snow floor is Forest 2's " + (verge ? "leaves under snow" : "roots under snow, leaves under snow in patches") + " (PSX_WINTER_GROUND)");
             if (!verge)
             {
@@ -386,28 +393,98 @@ namespace PSXRacing.EditorTools
                         vm.DisableKeyword("PSX_HD");
                     }
             }
+            if (WinterGround) WinterGroundDress(baseMat, key, role, verge);
             Log("Stage " + role + ", PC: NatureManufacture forest floor (summer plants_01, spring leaves_02, fall/winter leaves_01), x" + NMGroundScale);
             return true;
         }
+
+        /// <summary>(winter 12-03) Patches of lying snow on a clear winter day from this stage height up (m, the
+        /// stage's base): the Black Mountains and the Parkway's high gaps hold snow through the winter, the
+        /// Lake Lure gorge does not.</summary>
+        static float WinterPatchesFromM => EnvF("PSX_WINTER_PATCHES_FROM_M", 800f);   // (Beech Gap's base is 847 m)
+        /// <summary>(winter 12-03) THE SNOW FLOOR, LIVE (LAB "snowfloor", SeasonDress.WinterGroundLive): each ground
+        /// material keeps its OLD dress beside the new one - in snow the flat snow turf, on a high stage's clear winter
+        /// day the bare litter - and the NEW winter dress gets Forest 2's leaves-under-snow in broad patches over the
+        /// litter (his picture 2: patchy snow, the litter through it). Same texel density as the floor's own blend.</summary>
+        static void WinterGroundDress(Material baseMat, string key, string role, bool verge)
+        {
+            var litter = AssetDatabase.LoadAssetAtPath<Texture2D>(F2SnowLitter);
+            bool patches = stageBaseM >= WinterPatchesFromM && litter != null;
+            foreach (var e in seasonEntries)
+            {
+                if (e.baseMat != baseMat || e.variants == null) continue;
+                e.oldVariants = new Material[Seasons.DressCount];
+                int sd = Seasons.DressSnow;
+                string turf = DressTurfPath(sd);
+                if (turf != null && AssetDatabase.LoadAssetAtPath<Texture2D>(turf) != null)
+                {
+                    var o = MakeMat(key + "_" + DressSuffix[sd] + "_old", turf, tint: SnowGroundTint);
+                    o.DisableKeyword("PSX_GROUNDBLEND");
+                    EditorUtility.SetDirty(o);
+                    e.oldVariants[sd] = o;
+                }
+                // the snow dress's plain snow: the floor's texel density, the pack's normal; the verge's litter patches
+                var sm = e.variants[sd];
+                if (sm != null && sm != baseMat && sm.mainTexture != null && sm.mainTexture.name == "T_snow_01_BC")
+                {
+                    sm.mainTextureScale = new Vector2(NMGroundScale, NMGroundScale);
+                    sm.color = SnowGroundTint;   // (the old snow turf's level: like for like)
+                    if (AssetDatabase.LoadAssetAtPath<Texture2D>(NMGroundDir + "/T_snow_01_N.png") != null) SetHDNormal(sm, NMGroundDir + "/T_snow_01_N.png");
+                    else sm.DisableKeyword("PSX_HD");
+                    if (verge && litter != null)
+                    {
+                        sm.SetTexture("_BlendTex", litter);
+                        sm.SetVector("_BlendParams", SnowVergePatch);
+                        if (sm.HasProperty("_BlendTint")) sm.SetColor("_BlendTint", Color.white);
+                        sm.EnableKeyword("PSX_GROUNDBLEND");
+                    }
+                    EditorUtility.SetDirty(sm);
+                }
+                int w = (int)Season.Winter;
+                var wm = e.variants[w];
+                if (patches && wm != null && wm != baseMat)
+                {
+                    if (verge) wm.DisableKeyword("PSX_GROUNDBLEND");
+                    var o = MakeMat(key + "_" + DressSuffix[w] + "_old", null);
+                    o.CopyPropertiesFromMaterial(wm);
+                    o.shaderKeywords = wm.shaderKeywords;
+                    EditorUtility.SetDirty(o);
+                    e.oldVariants[w] = o;
+                    wm.SetTexture("_BlendTex", litter);
+                    wm.SetVector("_BlendParams", verge ? WinterVergePatch : WinterFloorPatch);
+                    if (wm.HasProperty("_BlendTint")) wm.SetColor("_BlendTint", Color.white);
+                    wm.EnableKeyword("PSX_GROUNDBLEND");
+                    EditorUtility.SetDirty(wm);
+                }
+                Log($"Stage {role}, PC: snow floor live (OLD kept: snow turf {(e.oldVariants[sd] != null ? "yes" : "NO")}, winter litter {(e.oldVariants[w] != null ? "yes" : "no")}); winter patches {(patches ? "from the pack's leaves under snow" : "none (stage base " + stageBaseM.ToString("0") + " m)")}");
+            }
+        }
+        /// <summary>(winter 12-03) the winter patches: repeats a metre, patch size (m), cover (PSX/Lit _BlendParams).</summary>
+        internal static Vector4 WinterFloorPatch => new Vector4(0.24f, EnvF("PSX_WINTER_PATCH_M", 9f), EnvF("PSX_WINTER_PATCH_COVER", 0.50f), 0f);
+        internal static Vector4 WinterVergePatch => new Vector4(0.24f, EnvF("PSX_WINTER_PATCH_M", 9f), EnvF("PSX_WINTER_VERGE_COVER", 0.40f), 1f);
 
         /// <summary>(trees 12-01, the coordinator after the owner's 12-01 note) SNOW ON EVERY MESH TREE: every material of
         /// the stage kit's plants - the barks and limbs, the bare twigs and held winter leaves, the cliffs, logs,
         /// stumps, stones and rails - carries PSX/Lit's _LeafSnow, so in the snow dress (and only there: the shader
         /// waits for the global _PSXSnowCover) what faces the sky is white. Leaf materials of the green and fall
         /// dresses are left alone (they are never worn in snow). The conifers' snow needles keep their own.</summary>
+        /// <summary>(winter 12-03) the kit's snow loads: solids (limbs, bark, rock, wood), the held leaves and twigs.</summary>
+        internal static float KitSnowSolid => EnvF("PSX_KIT_SNOW_SOLID", 1f);
+        internal static float KitSnowHeld => EnvF("PSX_KIT_SNOW_HELD", 0.7f);
         static void KitSnow(MeshForest.Variant[] vs, Material[] kitDress)
         {
             var sn = ConiferSnow;
-            // (coordinator 12-01, scope cut: the next round) off unless PSX_SNOW_ALL=1 - only the conifers carry snow this round
-            if (System.Environment.GetEnvironmentVariable("PSX_SNOW_ALL") != "1") { Log("Snow on every mesh plant: off (PSX_SNOW_ALL=1 for the next round)"); return; }
+            // (winter 12-03) built whenever the conifers carry snow (PSX_SNOW_ALL=0 at the build: none); worn with the
+            // LAB row SNOW ON EVERY PLANT AND ROCK (SeasonDress.SnowAll, live): x < 0 marks a kit plant's for PSX/Lit
+            if (System.Environment.GetEnvironmentVariable("PSX_SNOW_ALL") == "0") { Log("Snow on every mesh plant: off (PSX_SNOW_ALL=0)"); return; }
             if (sn.x <= 0f) return;
-            var solid = new Vector4(1f, 0.30f, 0.75f, sn.w);          // limbs, bark, rock, wood: the upper sides
-            var held = new Vector4(0.7f, 0.30f, 0.75f, sn.w);         // the winter twigs and held leaves: a dusting
+            var solid = new Vector4(-KitSnowSolid, 0.30f, 0.75f, sn.w);   // limbs, bark, rock, wood: the upper sides
+            var held = new Vector4(-KitSnowHeld, 0.30f, 0.75f, sn.w);     // the winter twigs and held leaves: a dusting
             var done = new HashSet<Material>();
             int n = 0;
             void Put(Material m, Vector4 v)
             {
-                if (m == null || !done.Add(m) || !m.HasProperty("_LeafSnow") || m.GetVector("_LeafSnow").x > 0f) return;
+                if (m == null || !done.Add(m) || !m.HasProperty("_LeafSnow") || m.GetVector("_LeafSnow").x != 0f) return;
                 m.SetVector("_LeafSnow", v); EditorUtility.SetDirty(m); n++;
             }
             foreach (var v in vs)

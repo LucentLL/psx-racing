@@ -142,7 +142,7 @@ namespace PSXRacing.EditorTools
                         if (snowSheet) look += "_snow";
                         pl.sheetKey[d] = pl.key + "_" + look;
                         if (sheetOf.ContainsKey(pl.sheetKey[d])) { reused++; continue; }
-                        Shader.SetGlobalFloat("_PSXSnowCover", snowSheet ? 1f : 0f);
+                        Shader.SetGlobalFloat("_PSXSnowCover", snowSheet ? 2f : 0f);   // (winter 12-03: 2 = the kit's snow too)
                         string path = TMBakeSheet(cam, v, leaf, pl.halfW, pl.yLo, pl.yHi, reach, pl.cw, pl.ch, pl.sheetKey[d], out float cover);
                         Shader.SetGlobalFloat("_PSXSnowCover", 0f);
                         sheetOf[pl.sheetKey[d]] = path;
