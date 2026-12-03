@@ -64,7 +64,8 @@ namespace PSXRacing.EditorTools
                 case "tilered": return MakeMat(MeshPrefix + "TownTileRed", LureTex + "tile_roof_red.png");
                 case "trim": return MakeMat(MeshPrefix + "TownTrim", Root + "/Art/Buildings/Textures/ConcreteBare.png", tint: new Color(1.05f, 1.05f, 1.02f));
                 case "concrete": return MakeMat(MeshPrefix + "TownConcrete", Root + "/Art/City/Pack/concrete_pt_4_walk.png");
-                case "asphalt": return MakeMat(MeshPrefix + "TownAsphalt", Root + "/Art/City/city_road_junction_asphalt_old.png");
+                // (lure3c: on the Lake Lure stage the town streets take the same pale asphalt as the road they meet)
+                case "asphalt": return MakeMat(MeshPrefix + "TownAsphalt", LurePaleRoad(Root + "/Art/City/city_road_junction_asphalt_old.png"));
                 case "gravel": return MakeMat(MeshPrefix + "TownGravel", Root + "/Art/City/Pack/dirt_pt_7_city.png");
                 case "paint": return MakeMat(MeshPrefix + "TownPaint", Root + "/Art/Buildings/Textures/ConcreteBare.png", tint: new Color(1.15f, 1.15f, 1.12f));
                 case "black": return MakeMat(MeshPrefix + "TownBlack", LureTex + "metal_roof.png", tint: new Color(0.10f, 0.10f, 0.11f));

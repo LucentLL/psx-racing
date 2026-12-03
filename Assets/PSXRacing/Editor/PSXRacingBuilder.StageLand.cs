@@ -204,7 +204,7 @@ namespace PSXRacing.EditorTools
                         // the marina's land keeps its big shore trees (the video at 8:45): parkland, not a lawn
                         // (round 2 kept the marina's big shore trees as parkland; round 3, the video at 8:45: the docks and the
                         // covered slips show over the rail, so the marina's land is open - PSX_LURE_VIDEOLOOK=0: parkland)
-                        WorldFill(mask, new List<Vector3[]> { WorldPts(o.xz) }, o.kind == "marina" && Environment.GetEnvironmentVariable("PSX_LURE_VIDEOVIEWS") != "1" ? KeepPark : KeepOpen, 0);
+                        WorldFill(mask, new List<Vector3[]> { WorldPts(o.xz) }, o.kind == "marina" && Environment.GetEnvironmentVariable("PSX_LURE_VIDEOVIEWS") == "0" ? KeepPark : KeepOpen, 0);
                         areas++;
                     }
             if (world.buildings != null)
@@ -272,10 +272,23 @@ namespace PSXRacing.EditorTools
                 if (line.Count >= 2) WorldBand(mask, line.ToArray(), 42f, KeepOpen);
                 // 6:00 and 1:20: the lake shows through thin trees on the right (parkland, one grove in five), and at 1:20
                 // a lawn lies behind the garden wall
-                // UNPROVEN (its build did not run before the stop): default OFF, PSX_LURE_VIDEOVIEWS=1 turns it on
-                if (Environment.GetEnvironmentVariable("PSX_LURE_VIDEOVIEWS") == "1")
+                // (lure3c 12-03) DEFAULT ON (PSX_LURE_VIDEOVIEWS=0: round 2's woods): proven with 0 plants through solids;
+                // and at 6:00 the strip between the road's right edge and the shore (6-22 m out) is open ground, as the
+                // video shows the water under the canopy there
+                if (Environment.GetEnvironmentVariable("PSX_LURE_VIDEOVIEWS") != "0")
                 foreach (var (m0, m1, side) in new[] { (3560f, 3760f, 1f), (515f, 605f, 1f) })
                 {
+                    if (m0 == 3560f)
+                    {
+                        var strip = new List<Vector3>();
+                        for (int i = Mathf.Max(0, (int)(3580f / Spacing)); i <= Mathf.Min(pts.Length - 1, (int)(3740f / Spacing)); i++)
+                        {
+                            Vector3 a = pts[Mathf.Max(0, i - 1)], b2 = pts[Mathf.Min(pts.Length - 1, i + 1)];
+                            Vector3 t = b2 - a; t.y = 0f; t.Normalize();
+                            strip.Add(pts[i] + new Vector3(t.z, 0f, -t.x) * 14f);
+                        }
+                        if (strip.Count >= 2) WorldBand(mask, strip.ToArray(), 8f, KeepOpen);
+                    }
                     var band = new List<Vector3>();
                     for (int i = Mathf.Max(0, (int)(m0 / Spacing)); i <= Mathf.Min(pts.Length - 1, (int)(m1 / Spacing)); i++)
                     {
@@ -303,9 +316,14 @@ namespace PSXRacing.EditorTools
             [43] = new LureLook { wall = "paint", pitch = 0f, floors = 1, noPorch = true, street = true },
             // 11:25, Chimney Rock's Main Street, the uphill (right-hand) fronts nearest the camera: the log-sided shop
             // with the red roof, then the green-gabled shops with their porches and balconies
-            [18] = new LureLook { wall = "darkwood", roof = "metalred", pitch = 32f, floors = 2 },
-            [6] = new LureLook { wall = "siding", roof = "metalgreen", pitch = 34f, floors = 2 },
-            [5] = new LureLook { wall = "siding", roof = "metalgreen", pitch = 34f, floors = 2 },
+            // (lure3c 12-03: at the sidewalk - the video's uphill fronts stand at street level, the game's stood up a bare
+            // bank; their footprints sit within 0.6 m of the road's height, so the pad only cuts the bank back)
+            [18] = new LureLook { wall = "cedar", roof = "metalred", pitch = 32f, floors = 2, street = true },   // (lure3c: mid-brown logs; dark wood read black)
+            [6] = new LureLook { wall = "siding", roof = "metalgreen", pitch = 34f, floors = 2, street = true },
+            [5] = new LureLook { wall = "siding", roof = "metalgreen", pitch = 34f, floors = 2, street = true },
+            [4] = new LureLook { street = true },
+            [19] = new LureLook { street = true },
+            [21] = new LureLook { street = true },
         };
         /// <summary>The pole line's side where the owner's video shows it (+1 right, -1 left, 0: round 1's rule, the
         /// higher ground): right above the lake at 6:00 and into downtown at 7:43, left from the marina through
@@ -362,6 +380,60 @@ namespace PSXRacing.EditorTools
             }
             Log($"Stage world video pads: {lowered} near cells lowered to the street under the video's street-level buildings (the white shop at 9:45).");
         }
+
+        /// <summary>
+        /// THE PALE ROAD (lure3c, 12-03; PSX_LURE_PALEROAD, default on, =0 = the city's old asphalt). In the owner's
+        /// 2022 video US 64/74A is pale, sun-bleached grey: its lane reads 0.65-1.31x the frame's mean luma (mean
+        /// 1.06) where the game's old asphalt read 0.29-0.57x (mean 0.50), and brown where the video's is neutral.
+        /// The Lake Lure stage's tarmac takes a copy of its road texture with the bare asphalt (luma under 120 of
+        /// 255) lifted 1.75x in sRGB and made neutral grey; the paint is left exactly as painted. A build-time
+        /// switch (the scene build writes the copy, <c>city_road_track_lurepale_*</c>).
+        /// </summary>
+        internal static string LurePaleRoad(string texPath)
+        {
+            if (StagePrefix != "lure" || !WorldSwitch("PSX_LURE_PALEROAD") || texPath == null || !texPath.Contains("_asphalt_")) return texPath;
+            // once a process: the copy depends only on its source, which the build paints the same every time
+            if (lurePaleDone.TryGetValue(texPath, out string done) && AssetDatabase.LoadAssetAtPath<Texture2D>(done) != null) return done;
+            string src = ProjectRootPath(texPath);
+            if (!System.IO.File.Exists(src)) return texPath;
+            // (the track's own texture, and the town streets' junction asphalt that meets it)
+            string outPath = texPath.Contains("/city_road_track_") ? texPath.Replace("/city_road_track_", "/city_road_track_lurepale_")
+                           : texPath.Replace("/city_road_", "/city_road_lurepale_");
+            if (outPath == texPath) return texPath;
+            var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            if (!tex.LoadImage(System.IO.File.ReadAllBytes(src))) { UnityEngine.Object.DestroyImmediate(tex); return texPath; }
+            var px = tex.GetPixels32();
+            int lifted = 0;
+            for (int i = 0; i < px.Length; i++)
+            {
+                var p = px[i];
+                float l = 0.2126f * p.r + 0.7152f * p.g + 0.0722f * p.b;
+                if (l >= 120f) continue;   // the paint (white 196+, yellow 140+)
+                float o = Mathf.Min(235f, l * 1.75f);
+                px[i] = new Color32((byte)Mathf.RoundToInt(o * 0.99f), (byte)Mathf.RoundToInt(o), (byte)Mathf.Min(255, Mathf.RoundToInt(o * 1.02f)), p.a);
+                lifted++;
+            }
+            tex.SetPixels32(px); tex.Apply();
+            byte[] png = tex.EncodeToPNG();
+            UnityEngine.Object.DestroyImmediate(tex);
+            string dst = ProjectRootPath(outPath);
+            bool same = System.IO.File.Exists(dst) && System.Linq.Enumerable.SequenceEqual(System.IO.File.ReadAllBytes(dst), png);
+            if (!same) System.IO.File.WriteAllBytes(dst, png);
+            AssetDatabase.ImportAsset(outPath, ImportAssetOptions.ForceUpdate);
+            var si = AssetImporter.GetAtPath(texPath) as TextureImporter;
+            var di = AssetImporter.GetAtPath(outPath) as TextureImporter;
+            if (si != null && di != null)
+            {
+                var ts = new TextureImporterSettings();
+                si.ReadTextureSettings(ts); di.SetTextureSettings(ts);
+                di.maxTextureSize = si.maxTextureSize; di.textureCompression = si.textureCompression;
+                di.SaveAndReimport();
+            }
+            Log($"Lake Lure pale road: {System.IO.Path.GetFileName(outPath)} ({lifted} of {px.Length} asphalt texels lifted 1.75x, neutral; paint kept).");
+            lurePaleDone[texPath] = outPath;
+            return outPath;
+        }
+        static readonly Dictionary<string, string> lurePaleDone = new Dictionary<string, string>();
 
         /// <summary>PSX_LURE_VIDEOLOOK=0: the building as round 2 built it.</summary>
         static LureLook VideoLook(int i) => WorldSwitch("PSX_LURE_VIDEOLOOK") && VideoLooks.TryGetValue(i, out var l) ? l : null;

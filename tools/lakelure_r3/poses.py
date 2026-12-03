@@ -14,9 +14,9 @@ POSES = [
   ('t0845', '8:45', 'v0525', 5650, 0, 'road straight to the bend, W-beam right over the marina; the far skyline (+/-30 m)'),
   ('t0945', '9:45', 'v0585', 6468, 0, 'the white flat-roofed shop (#43) spans x 285-425 of 640, about 37 m off by its height; its gravel lot in front; the road bending left (+/-10 m)'),
   ('t1005', '10:05', 'v0605', 6640, 0, 'the house with the flag on the right at x 365-395; no building on the left (+/-30 m)'),
-  ('t1125', '11:25', 'v0685', 7440, 0, 'Main Street: the porch building left, the green gable fronts and the log shop right (+/-25 m)'),
-  ('t1410', '14:10', 'v0850', 9352, 0, 'round-1 estimate kept (+/-150 m), gorge'),
-  ('t1620', '16:20', 'v0980', 10500, 0, 'the road bending LEFT ahead at 10,700 m, the trailer house far left of centre, signs and the gravel pull-off on the right (+/-40 m)'),
+  ('t1125', '11:25', 'v0685', 7470, 0, 'Main Street: the porch building left, the green gable fronts and the log shop right (+/-25 m); lure3c 12-03: the log shop (#18, 7,498 m) stands about 25 m ahead in the video, so 7,470 m (7,440 m put it 57 m off)'),
+  ('t1410', '14:10', 'v0850', 9385, 0, 'lure3c 12-03: the video''s road bends LEFT 30-40 m ahead with the W-beam on the left (river side): the only left bend ahead between 9,100 and 9,700 m is 9,390-9,460 m (round-1 estimate 9,352 m bent right); +/-40 m'),
+  ('t1620', '16:20', 'v0980', 10585, 0, 'the road bending LEFT ahead at 10,700 m, the trailer house far left of centre, signs and the gravel pull-off on the right; lure3c 12-03: 10,500 m bent right in the first 40 m, 10,585 m is straight then left on the flat (+/-30 m)'),
   ('t1650', '16:50', 'v1010', 10930, 0, 'the houses ahead centre, the fenced house on the left, nothing near on the right (+/-40 m)'),
 ]
 out, looks = [], []
