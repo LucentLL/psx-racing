@@ -263,8 +263,8 @@ namespace PSXRacing.EditorTools
         const string F2SnowBase = NMGroundDir + "/T_snow_01_BC.png";
         static string SnowFloorTex(bool verge) => AssetDatabase.LoadAssetAtPath<Texture2D>(F2SnowBase) != null ? F2SnowBase : verge ? F2SnowLitter : F2SnowFloor;
         /// <summary>(winter 12-03) snow weather: the litter's patches through the snow (PSX/Lit _BlendParams).</summary>
-        internal static Vector4 SnowFloorPatch => new Vector4(0.24f, EnvF("PSX_SNOW_PATCH_M", 7f), EnvF("PSX_SNOW_PATCH_COVER", 0.55f), 0f);
-        internal static Vector4 SnowVergePatch => new Vector4(0.24f, EnvF("PSX_SNOW_PATCH_M", 7f), EnvF("PSX_SNOW_VERGE_COVER", 0.50f), 1f);   // (w 1: the verge's one-octave noise, as FALL 2's)
+        internal static Vector4 SnowFloorPatch => new Vector4(0.24f, EnvF("PSX_SNOW_PATCH_M", 5f), EnvF("PSX_SNOW_PATCH_COVER", 0.65f), 0f);
+        internal static Vector4 SnowVergePatch => new Vector4(0.24f, EnvF("PSX_SNOW_PATCH_M", 5f), EnvF("PSX_SNOW_VERGE_COVER", 0.65f), 1f);   // (w 1: the verge's one-octave noise, as FALL 2's)
         static bool WinterGround => System.Environment.GetEnvironmentVariable("PSX_WINTER_GROUND") != "0" && PCContent   // (winter 12-03: built when staged; live row)
             && AssetDatabase.LoadAssetAtPath<Texture2D>(F2SnowFloor) != null && AssetDatabase.LoadAssetAtPath<Texture2D>(F2SnowLitter) != null;
 
