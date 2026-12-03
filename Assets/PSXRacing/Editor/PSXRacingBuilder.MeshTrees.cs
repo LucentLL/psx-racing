@@ -264,7 +264,7 @@ namespace PSXRacing.EditorTools
         static string SnowFloorTex(bool verge) => AssetDatabase.LoadAssetAtPath<Texture2D>(F2SnowBase) != null ? F2SnowBase : verge ? F2SnowLitter : F2SnowFloor;
         /// <summary>(winter 12-03) snow weather: the litter's patches through the snow (PSX/Lit _BlendParams).</summary>
         internal static Vector4 SnowFloorPatch => new Vector4(0.24f, EnvF("PSX_SNOW_PATCH_M", 7f), EnvF("PSX_SNOW_PATCH_COVER", 0.55f), 0f);
-        internal static Vector4 SnowVergePatch => new Vector4(0.24f, EnvF("PSX_SNOW_PATCH_M", 7f), EnvF("PSX_SNOW_VERGE_COVER", 0.45f), 0f);
+        internal static Vector4 SnowVergePatch => new Vector4(0.24f, EnvF("PSX_SNOW_PATCH_M", 7f), EnvF("PSX_SNOW_VERGE_COVER", 0.50f), 1f);   // (w 1: the verge's one-octave noise, as FALL 2's)
         static bool WinterGround => System.Environment.GetEnvironmentVariable("PSX_WINTER_GROUND") != "0" && PCContent   // (winter 12-03: built when staged; live row)
             && AssetDatabase.LoadAssetAtPath<Texture2D>(F2SnowFloor) != null && AssetDatabase.LoadAssetAtPath<Texture2D>(F2SnowLitter) != null;
 
@@ -401,7 +401,7 @@ namespace PSXRacing.EditorTools
         /// <summary>(winter 12-03) Patches of lying snow on a clear winter day from this stage height up (m, the
         /// stage's base): the Black Mountains and the Parkway's high gaps hold snow through the winter, the
         /// Lake Lure gorge does not.</summary>
-        static float WinterPatchesFromM => EnvF("PSX_WINTER_PATCHES_FROM_M", 900f);
+        static float WinterPatchesFromM => EnvF("PSX_WINTER_PATCHES_FROM_M", 800f);   // (Beech Gap's base is 847 m)
         /// <summary>(winter 12-03) THE SNOW FLOOR, LIVE (LAB "snowfloor", SeasonDress.WinterGroundLive): each ground
         /// material keeps its OLD dress beside the new one - in snow the flat snow turf, on a high stage's clear winter
         /// day the bare litter - and the NEW winter dress gets Forest 2's leaves-under-snow in broad patches over the
@@ -461,7 +461,7 @@ namespace PSXRacing.EditorTools
         }
         /// <summary>(winter 12-03) the winter patches: repeats a metre, patch size (m), cover (PSX/Lit _BlendParams).</summary>
         internal static Vector4 WinterFloorPatch => new Vector4(0.24f, EnvF("PSX_WINTER_PATCH_M", 9f), EnvF("PSX_WINTER_PATCH_COVER", 0.50f), 0f);
-        internal static Vector4 WinterVergePatch => new Vector4(0.24f, EnvF("PSX_WINTER_PATCH_M", 9f), EnvF("PSX_WINTER_VERGE_COVER", 0.40f), 0f);
+        internal static Vector4 WinterVergePatch => new Vector4(0.24f, EnvF("PSX_WINTER_PATCH_M", 9f), EnvF("PSX_WINTER_VERGE_COVER", 0.40f), 1f);
 
         /// <summary>(trees 12-01, the coordinator after the owner's 12-01 note) SNOW ON EVERY MESH TREE: every material of
         /// the stage kit's plants - the barks and limbs, the bare twigs and held winter leaves, the cliffs, logs,

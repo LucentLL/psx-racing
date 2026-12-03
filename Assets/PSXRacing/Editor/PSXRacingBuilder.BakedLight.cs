@@ -593,9 +593,14 @@ namespace PSXRacing.EditorTools
                     foreach (var mat in r.sharedMaterials)
                         if (mat != null && mat.IsKeywordEnabled(SkyVisKeyword)) { mat.DisableKeyword(SkyVisKeyword); EditorUtility.SetDirty(mat); }
                 foreach (var entry in seasonEntries)
+                {
                     if (entry.variants != null)
                         foreach (var v in entry.variants)
                             if (v != null && v.IsKeywordEnabled(SkyVisKeyword)) { v.DisableKeyword(SkyVisKeyword); EditorUtility.SetDirty(v); }
+                    if (entry.oldVariants != null)
+                        foreach (var v in entry.oldVariants)
+                            if (v != null && v.IsKeywordEnabled(SkyVisKeyword)) { v.DisableKeyword(SkyVisKeyword); EditorUtility.SetDirty(v); }
+                }
                 skySurf = skyStruct = null; skyCoarseH = null; skyCrownArr = null;
                 skyDeckLo = skySlabBot = skySlabTop = null; skyHasSlabs = false;
             }
@@ -782,6 +787,10 @@ namespace PSXRacing.EditorTools
                 if (entry.baseMat == null || !keyedSet.Contains(entry.baseMat) || entry.variants == null) continue;
                 foreach (var v in entry.variants)
                     if (v != null && v != entry.baseMat) { v.EnableKeyword(SkyVisKeyword); EditorUtility.SetDirty(v); variantsKeyed++; }
+                // (winter 12-03) the OLD dresses the LAB row "snowfloor" keeps wear the sky's light as the NEW ones
+                if (entry.oldVariants != null)
+                    foreach (var v in entry.oldVariants)
+                        if (v != null && v != entry.baseMat) { v.EnableKeyword(SkyVisKeyword); EditorUtility.SetDirty(v); variantsKeyed++; }
             }
 
             // THE COLOURS: only on meshes whose every material took the key
