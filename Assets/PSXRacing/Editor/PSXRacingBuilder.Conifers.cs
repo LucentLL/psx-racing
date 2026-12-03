@@ -193,7 +193,7 @@ namespace PSXRacing.EditorTools
         {
             kit.conifer = new int[4][];
             kit.coniferSnag = new int[2] { -1, -1 };
-            coniferLeafLow.Clear(); coniferHeight.Clear(); coniferSunk = 0; coniferBuried = 0;
+            coniferLeafLow.Clear(); coniferHeight.Clear(); coniferSunk = 0; coniferBuried = 0; coniferResunkDropped = 0;
             var want = ConiferModelsWanted(out bool snags);
             bool any = snags; foreach (var w in want) any |= w;
             if (!any) return null;

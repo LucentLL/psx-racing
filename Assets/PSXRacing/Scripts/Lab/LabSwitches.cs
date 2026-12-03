@@ -310,6 +310,13 @@ namespace PSXRacing
                 look = "Built into the stage scenes: the road texture's joints at their real spacing. A scene build.",
                 env = new[] { "PSX_ROADUV2" }, requires = "TunnelHeadlights.On",
             });
+            // lure3c 12-03: Lake Lure round 3, matched to the owner's 2022 dash-cam video (all build-time, the Lake Lure stage only)
+            Register(new LabRow
+            {
+                id = "lurevideo", group = LabGroup.World, name = "LAKE LURE: THE 2022 VIDEO", when = LabWhen.BuiltIn,
+                look = "Built into the Lake Lure scene: the pale sun-bleached road, the inn's open lawn, the shops at street level, the video's signs and lake views. =0 on a switch at the scene build = round 2's look. A scene build.",
+                env = new[] { "PSX_LURE_PALEROAD", "PSX_LURE_VIDEOLOOK", "PSX_LURE_VIDEOSIGNS", "PSX_LURE_VIDEOVIEWS" }, requires = "TunnelHeadlights.On",
+            });
             // tunnel round 2b (merged 11-25): build-time switches of the stage scenes, listed so a screenshot's build is known
             Register(new LabRow
             {

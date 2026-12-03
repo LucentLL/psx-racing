@@ -53,6 +53,22 @@ namespace PSXRacing.EditorTools
         static bool CliffKeepAt(float x, float z) =>
             worldCliffKeep != null && worldCliffKeep.Contains(CliffKey(Mathf.FloorToInt(x / CliffCell), Mathf.FloorToInt(z / CliffCell)));
 
+        /// <summary>
+        /// A granite cell in play: the lidar's cliffs always (positive
+        /// steepness: round 2's cells exactly), and - round 3, PSX_LURE_DOMES -
+        /// the bare convex dome rock the bake grows round them (36-52 degrees,
+        /// negative steepness), which the owner's video shows bare at 8:45 and
+        /// 9:45.
+        /// </summary>
+        /// <summary>
+        /// A round-3 switch that is OFF unless set to 1 (12-01 port: on the video-matched sheet these did not give a
+        /// clearly better frame - PSX_LURE_DOMES doubles the granite, +809k triangles, for domes the frames barely show;
+        /// PSX_LURE_VIDEOPOLES and PSX_LURE_VIDEOWALL do not show at the locked poses).
+        /// </summary>
+        static bool LureOptIn(string name) => Environment.GetEnvironmentVariable(name) == "1";
+
+        static bool GraniteCellOn(float[] C, int k) => C[k + 5] > 0f || LureOptIn("PSX_LURE_DOMES");
+
         static byte WorldKeepBits(float x, float z)
         {
             if (worldKeep == null) return 0;
@@ -173,6 +189,7 @@ namespace PSXRacing.EditorTools
                 worldCliffKeep = new HashSet<long>();
                 for (int k = 0; k + 5 < world.cliffs.Length; k += 6)
                 {
+                    if (!GraniteCellOn(world.cliffs, k)) continue;
                     int cx = Mathf.FloorToInt(world.cliffs[k] / CliffCell), cz = Mathf.FloorToInt(world.cliffs[k + 1] / CliffCell);
                     for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) worldCliffKeep.Add(CliffKey(cx + dx, cz + dz));
                 }
@@ -185,7 +202,9 @@ namespace PSXRacing.EditorTools
                     if (o.xz != null && o.xz.Length >= 6)
                     {
                         // the marina's land keeps its big shore trees (the video at 8:45): parkland, not a lawn
-                        WorldFill(mask, new List<Vector3[]> { WorldPts(o.xz) }, o.kind == "marina" ? KeepPark : KeepOpen, 0);
+                        // (round 2 kept the marina's big shore trees as parkland; round 3, the video at 8:45: the docks and the
+                        // covered slips show over the rail, so the marina's land is open - PSX_LURE_VIDEOLOOK=0: parkland)
+                        WorldFill(mask, new List<Vector3[]> { WorldPts(o.xz) }, o.kind == "marina" && Environment.GetEnvironmentVariable("PSX_LURE_VIDEOVIEWS") == "0" ? KeepPark : KeepOpen, 0);
                         areas++;
                     }
             if (world.buildings != null)
@@ -237,9 +256,291 @@ namespace PSXRacing.EditorTools
             }
             else if (world.streets != null)
                 foreach (var r in world.streets) if (r.xz != null && r.xz.Length >= 4) WorldBand(mask, WorldPts(r.xz), 18f, KeepPark);
+            // round 3 (owner's video 8:15, PSX_LURE_VIDEOLOOK): the inn's lawn open from the road, 5,240-5,470 m, out to 85 m on
+            // the inn's side - the round-2 parkland groves stood between the camera and the inn
+            if (own && WorldSwitch("PSX_LURE_VIDEOLOOK"))
+            {
+                var pts = track.stagePts;
+                var line = new List<Vector3>();
+                for (int i = Mathf.Max(0, (int)(5240f / Spacing)); i <= Mathf.Min(pts.Length - 1, (int)(5470f / Spacing)); i++)
+                {
+                    Vector3 a = pts[Mathf.Max(0, i - 1)], b2 = pts[Mathf.Min(pts.Length - 1, i + 1)];
+                    Vector3 t = b2 - a; t.y = 0f; t.Normalize();
+                    Vector3 left = new Vector3(-t.z, 0f, t.x);
+                    line.Add(pts[i] + left * 44f);
+                }
+                if (line.Count >= 2) WorldBand(mask, line.ToArray(), 42f, KeepOpen);
+                // 6:00 and 1:20: the lake shows through thin trees on the right (parkland, one grove in five), and at 1:20
+                // a lawn lies behind the garden wall
+                // (lure3c 12-03) DEFAULT ON (PSX_LURE_VIDEOVIEWS=0: round 2's woods): proven with 0 plants through solids;
+                // and at 6:00 the strip between the road's right edge and the shore (6-22 m out) is open ground, as the
+                // video shows the water under the canopy there
+                if (Environment.GetEnvironmentVariable("PSX_LURE_VIDEOVIEWS") != "0")
+                foreach (var (m0, m1, side) in new[] { (3560f, 3760f, 1f), (515f, 605f, 1f) })
+                {
+                    if (m0 == 3560f)
+                    {
+                        var strip = new List<Vector3>();
+                        for (int i = Mathf.Max(0, (int)(3580f / Spacing)); i <= Mathf.Min(pts.Length - 1, (int)(3740f / Spacing)); i++)
+                        {
+                            Vector3 a = pts[Mathf.Max(0, i - 1)], b2 = pts[Mathf.Min(pts.Length - 1, i + 1)];
+                            Vector3 t = b2 - a; t.y = 0f; t.Normalize();
+                            strip.Add(pts[i] + new Vector3(t.z, 0f, -t.x) * 14f);
+                        }
+                        if (strip.Count >= 2) WorldBand(mask, strip.ToArray(), 8f, KeepOpen);
+                    }
+                    var band = new List<Vector3>();
+                    for (int i = Mathf.Max(0, (int)(m0 / Spacing)); i <= Mathf.Min(pts.Length - 1, (int)(m1 / Spacing)); i++)
+                    {
+                        Vector3 a = pts[Mathf.Max(0, i - 1)], b2 = pts[Mathf.Min(pts.Length - 1, i + 1)];
+                        Vector3 t = b2 - a; t.y = 0f; t.Normalize();
+                        Vector3 right = new Vector3(t.z, 0f, -t.x);
+                        band.Add(pts[i] + right * (side * 24f));
+                    }
+                    if (band.Count >= 2) WorldBand(mask, band.ToArray(), 19f, KeepPark);
+                }
+            }
             int n8 = 0; foreach (var v in mask) if ((v & (KeepOpen | KeepPark)) != 0) n8++;
             Log($"Stage world open ground: {areas} mapped areas, {yards} yards, {lawnsBefore} lawns before town buildings, the town streets' bands - " +
                 $"{n8 * WorldKeepCell * WorldKeepCell / 1e6f:0.000} km2 the forest leaves open; granite keep-out {(worldCliffKeep?.Count ?? 0)} cells of 12 m.");
+        }
+
+        // ------------------------------------------------ round 3: the video
+        /// <summary>A building matched to the owner's 2022 video at a locked pose
+        /// (r3/poses_r3.json), and what the video shows of it.</summary>
+        internal class LureLook { public string wall, roof; public float pitch = -1f; public int floors; public bool noPorch, street; }
+        static readonly Dictionary<int, LureLook> VideoLooks = new Dictionary<int, LureLook>
+        {
+            // 9:45: the single-storey white shop with the flat roof and the gravel lot, under the granite dome - at the
+            // lot's level (the lidar under its back rises 5.6 m into the dome's foot; round 2 stood it on posts above it)
+            [43] = new LureLook { wall = "paint", pitch = 0f, floors = 1, noPorch = true, street = true },
+            // 11:25, Chimney Rock's Main Street, the uphill (right-hand) fronts nearest the camera: the log-sided shop
+            // with the red roof, then the green-gabled shops with their porches and balconies
+            // (lure3c 12-03: at the sidewalk - the video's uphill fronts stand at street level, the game's stood up a bare
+            // bank; their footprints sit within 0.6 m of the road's height, so the pad only cuts the bank back)
+            [18] = new LureLook { wall = "cedar", roof = "metalred", pitch = 32f, floors = 2, street = true },   // (lure3c: mid-brown logs; dark wood read black)
+            [6] = new LureLook { wall = "siding", roof = "metalgreen", pitch = 34f, floors = 2, street = true },
+            [5] = new LureLook { wall = "siding", roof = "metalgreen", pitch = 34f, floors = 2, street = true },
+            [4] = new LureLook { street = true },
+            [19] = new LureLook { street = true },
+            [21] = new LureLook { street = true },
+        };
+        /// <summary>The pole line's side where the owner's video shows it (+1 right, -1 left, 0: round 1's rule, the
+        /// higher ground): right above the lake at 6:00 and into downtown at 7:43, left from the marina through
+        /// the inlet and Chimney Rock village (8:45, 9:45, 10:05, 11:25). PSX_LURE_VIDEOPOLES=0: round 1.</summary>
+        static float VideoPoleSide(float m)
+        {
+            if (world == null || world.stage != StagePrefix || !LureOptIn("PSX_LURE_VIDEOPOLES")) return 0f;
+            if (m >= 3450f && m <= 3850f) return 1f;
+            if (m >= 4780f && m <= 5020f) return 1f;
+            if (m >= 5560f && m <= 7700f) return -1f;
+            return 0f;
+        }
+
+        /// <summary>The pad a street-level building of the video stands on (round 3): the near grid under its footprint,
+        /// grown 6 m, lowered (never raised) to its street's level, so the white shop at 9:45 sits on its lot with
+        /// the slope cut behind it instead of floating over it.</summary>
+        static void WorldVideoPads()
+        {
+            if (!WorldSwitch("PSX_LURE_VIDEOLOOK") || world.buildings == null || demNear == null) return;
+            var m = demNearMeta; var pts = track.stagePts; int lowered = 0;
+            foreach (var kv in VideoLooks)
+            {
+                if (!kv.Value.street || kv.Key >= world.buildings.Length) continue;
+                var b = world.buildings[kv.Key];
+                var ring = WorldPts(b.xz);
+                float y = pts[Mathf.Clamp(Mathf.RoundToInt(b.st / Spacing), 0, pts.Length - 1)].y + 0.05f;
+                float x0 = float.MaxValue, x1 = float.MinValue, z0 = float.MaxValue, z1 = float.MinValue;
+                foreach (var p in ring) { x0 = Mathf.Min(x0, p.x); x1 = Mathf.Max(x1, p.x); z0 = Mathf.Min(z0, p.z); z1 = Mathf.Max(z1, p.z); }
+                const float grow = 6f;
+                for (int r = Mathf.Max(0, (int)((z0 - grow - m.originZ) / m.cell)); r <= Mathf.Min(m.rows - 1, (int)((z1 + grow - m.originZ) / m.cell) + 1); r++)
+                    for (int c = Mathf.Max(0, (int)((x0 - grow - m.originX) / m.cell)); c <= Mathf.Min(m.cols - 1, (int)((x1 + grow - m.originX) / m.cell) + 1); c++)
+                    {
+                        float x = m.originX + c * m.cell, z = m.originZ + r * m.cell;
+                        // inside the footprint or within the growth of it
+                        bool inside = false;
+                        for (int i = 0, j = ring.Length - 1; i < ring.Length; j = i++)
+                            if ((ring[i].z > z) != (ring[j].z > z) && x < ring[j].x + (z - ring[j].z) / (ring[i].z - ring[j].z) * (ring[i].x - ring[j].x)) inside = !inside;
+                        if (!inside)
+                        {
+                            float best = float.MaxValue;
+                            for (int i = 0, j = ring.Length - 1; i < ring.Length; j = i++)
+                            {
+                                float dx = ring[i].x - ring[j].x, dz = ring[i].z - ring[j].z, L2 = dx * dx + dz * dz;
+                                float t = L2 > 1e-6f ? Mathf.Clamp01(((x - ring[j].x) * dx + (z - ring[j].z) * dz) / L2) : 0f;
+                                float ex = ring[j].x + dx * t - x, ez = ring[j].z + dz * t - z;
+                                best = Mathf.Min(best, ex * ex + ez * ez);
+                            }
+                            if (best > grow * grow) continue;
+                        }
+                        int k = r * m.cols + c;
+                        short want = (short)Mathf.RoundToInt(y * 10f);
+                        if (want < demNear[k]) { demNear[k] = want; lowered++; }
+                    }
+            }
+            Log($"Stage world video pads: {lowered} near cells lowered to the street under the video's street-level buildings (the white shop at 9:45).");
+        }
+
+        /// <summary>
+        /// THE PALE ROAD (lure3c, 12-03; PSX_LURE_PALEROAD, default on, =0 = the city's old asphalt). In the owner's
+        /// 2022 video US 64/74A is pale, sun-bleached grey: its lane reads 0.65-1.31x the frame's mean luma (mean
+        /// 1.06) where the game's old asphalt read 0.29-0.57x (mean 0.50), and brown where the video's is neutral.
+        /// The Lake Lure stage's tarmac takes a copy of its road texture with the bare asphalt (luma under 120 of
+        /// 255) lifted 1.75x in sRGB and made neutral grey; the paint is left exactly as painted. A build-time
+        /// switch (the scene build writes the copy, <c>city_road_track_lurepale_*</c>).
+        /// </summary>
+        internal static string LurePaleRoad(string texPath)
+        {
+            if (StagePrefix != "lure" || !WorldSwitch("PSX_LURE_PALEROAD") || texPath == null || !texPath.Contains("_asphalt_")) return texPath;
+            // once a process: the copy depends only on its source, which the build paints the same every time
+            if (lurePaleDone.TryGetValue(texPath, out string done) && AssetDatabase.LoadAssetAtPath<Texture2D>(done) != null) return done;
+            string src = ProjectRootPath(texPath);
+            if (!System.IO.File.Exists(src)) return texPath;
+            // (the track's own texture, and the town streets' junction asphalt that meets it)
+            string outPath = texPath.Contains("/city_road_track_") ? texPath.Replace("/city_road_track_", "/city_road_track_lurepale_")
+                           : texPath.Replace("/city_road_", "/city_road_lurepale_");
+            if (outPath == texPath) return texPath;
+            var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            if (!tex.LoadImage(System.IO.File.ReadAllBytes(src))) { UnityEngine.Object.DestroyImmediate(tex); return texPath; }
+            var px = tex.GetPixels32();
+            int lifted = 0;
+            for (int i = 0; i < px.Length; i++)
+            {
+                var p = px[i];
+                float l = 0.2126f * p.r + 0.7152f * p.g + 0.0722f * p.b;
+                if (l >= 120f) continue;   // the paint (white 196+, yellow 140+)
+                float o = Mathf.Min(235f, l * 1.75f);
+                px[i] = new Color32((byte)Mathf.RoundToInt(o * 0.99f), (byte)Mathf.RoundToInt(o), (byte)Mathf.Min(255, Mathf.RoundToInt(o * 1.02f)), p.a);
+                lifted++;
+            }
+            tex.SetPixels32(px); tex.Apply();
+            byte[] png = tex.EncodeToPNG();
+            UnityEngine.Object.DestroyImmediate(tex);
+            string dst = ProjectRootPath(outPath);
+            bool same = System.IO.File.Exists(dst) && System.Linq.Enumerable.SequenceEqual(System.IO.File.ReadAllBytes(dst), png);
+            if (!same) System.IO.File.WriteAllBytes(dst, png);
+            AssetDatabase.ImportAsset(outPath, ImportAssetOptions.ForceUpdate);
+            var si = AssetImporter.GetAtPath(texPath) as TextureImporter;
+            var di = AssetImporter.GetAtPath(outPath) as TextureImporter;
+            if (si != null && di != null)
+            {
+                var ts = new TextureImporterSettings();
+                si.ReadTextureSettings(ts); di.SetTextureSettings(ts);
+                di.maxTextureSize = si.maxTextureSize; di.textureCompression = si.textureCompression;
+                di.SaveAndReimport();
+            }
+            Log($"Lake Lure pale road: {System.IO.Path.GetFileName(outPath)} ({lifted} of {px.Length} asphalt texels lifted 1.75x, neutral; paint kept).");
+            lurePaleDone[texPath] = outPath;
+            return outPath;
+        }
+        static readonly Dictionary<string, string> lurePaleDone = new Dictionary<string, string>();
+
+        /// <summary>PSX_LURE_VIDEOLOOK=0: the building as round 2 built it.</summary>
+        static LureLook VideoLook(int i) => WorldSwitch("PSX_LURE_VIDEOLOOK") && VideoLooks.TryGetValue(i, out var l) ? l : null;
+
+        /// <summary>
+        /// THE SIGNS IN THE VIDEO'S VIEW (PSX_LURE_VIDEOSIGNS): at 8:15 the
+        /// in-street yield-to-pedestrians sign on the centre line at the inn's
+        /// crosswalk; at 1:20 the two signs on one post and the single sign
+        /// beyond it on the left of the bend, their grey backs to us (they face
+        /// the traffic coming the other way).
+        /// </summary>
+        static void BuildVideoSigns(List<Vector3> pts, Transform parent)
+        {
+            if (!WorldSwitch("PSX_LURE_VIDEOSIGNS")) return;
+            var buf = new TownBuf();
+            float halfW = RoadWidth * 0.5f;
+            int n = 0;
+            // the in-street sign: on the centre line at the crosswalk nearest the inn's front
+            if (world.crossings != null)
+            {
+                float best = -1f;
+                foreach (float m in world.crossings) if (m > 5250f && m < 5450f && (best < 0f || Mathf.Abs(m - 5345f) < Mathf.Abs(best - 5345f))) best = m;
+                if (best > 0f)
+                {
+                    int i = StationAt(best);
+                    Vector3 c = pts[i], fw = pts[Mathf.Min(pts.Count - 1, i + 1)] - pts[Mathf.Max(0, i - 1)]; fw.y = 0f; fw.Normalize();
+                    Vector3 rt = new Vector3(fw.z, 0f, -fw.x);
+                    float y = DrapeY(c.x, c.z);
+                    // the flexible post: white, with its yellow band and the sign panel on it
+                    buf.Box("paint", new Vector3(c.x, y + 0.55f, c.z), rt, Vector3.up, fw, 0.05f, 0.55f, 0.05f);
+                    buf.Box("paint", new Vector3(c.x, y + 0.75f, c.z), rt, Vector3.up, fw, 0.16f, 0.32f, 0.02f);
+                    buf.Box("yellow", new Vector3(c.x, y + 0.98f, c.z), rt, Vector3.up, fw, 0.165f, 0.07f, 0.025f);
+                    buf.Box("black", new Vector3(c.x, y + 0.62f, c.z), rt, Vector3.up, fw, 0.11f, 0.07f, 0.025f);
+                    n++;
+                }
+            }
+            // 1:20: sign backs on the left of the bend (the left is -1 here: RightAt points right)
+            foreach (var (m, panels) in new[] { (545f, 2), (578f, 1) })
+            {
+                int i = StationAt(m);
+                Vector3 rt = RightAt(pts, i), fw = pts[Mathf.Min(pts.Count - 1, i + 1)] - pts[Mathf.Max(0, i - 1)]; fw.y = 0f; fw.Normalize();
+                Vector3 c = pts[i] - rt * (halfW + 3.2f);
+                if (StageKeepOut(c.x, c.z) && (WorldKeepBits(c.x, c.z) & 6) != 0) continue;
+                float y = DrapeY(c.x, c.z) - 0.3f, top = y + 0.3f + 2.4f + panels * 0.8f;
+                buf.Box("galv", new Vector3(c.x, (y + top) * 0.5f, c.z), rt, Vector3.up, fw, 0.04f, (top - y) * 0.5f, 0.04f);
+                for (int k = 0; k < panels; k++)
+                    buf.Box("galv", new Vector3(c.x, top - 0.42f - k * 0.82f, c.z) + fw * 0.05f, rt, Vector3.up, fw, 0.3f, 0.38f, 0.015f);
+                n++;
+            }
+            // 9:45: the gravel lot between the road and the white shop's front (the trucks park on it)
+            if (WorldSwitch("PSX_LURE_VIDEOLOOK") && world.buildings != null && world.buildings.Length > 43)
+            {
+                var b = world.buildings[43];
+                var ring = new List<Vector3>(WorldPts(b.xz));
+                float sa = 0f; for (int i = 0, j = ring.Count - 1; i < ring.Count; j = i++) sa += (ring[j].x - ring[i].x) * (ring[j].z + ring[i].z);
+                if (sa > 0f) ring.Reverse();
+                Vector3 toRoad = new Vector3(b.fx, 0f, b.fz).normalized;
+                int f0 = PorchFront(ring, toRoad, out int f1);
+                if (f0 >= 0)
+                {
+                    Vector3 a = ring[f0], c = ring[(f1 + 1) % ring.Count];
+                    Vector3 dir = (c - a); dir.y = 0f; float len = dir.magnitude; dir /= len;
+                    Vector3 outN = new Vector3(-dir.z, 0f, dir.x);
+                    int lots = 0;
+                    for (float u = 0f; u < len - 0.01f; u += 2f)
+                    {
+                        float u1 = Mathf.Min(len, u + 2f);
+                        Vector3 p0 = a + dir * u, p1 = a + dir * u1;
+                        for (float e = 0.2f; e < 40f; e += 2f)
+                        {
+                            Vector3 q00 = p0 + outN * e, q10 = p1 + outN * e, q01 = p0 + outN * (e + 2f), q11 = p1 + outN * (e + 2f);
+                            if (StageCorridor(q01.x, q01.z, halfW + 2.6f, out _) || StageCorridor(q11.x, q11.z, halfW + 2.6f, out _)) break;
+                            Vector3 A = new Vector3(q00.x, DrapeY(q00.x, q00.z) + 0.045f, q00.z), B = new Vector3(q10.x, DrapeY(q10.x, q10.z) + 0.045f, q10.z);
+                            Vector3 C2 = new Vector3(q11.x, DrapeY(q11.x, q11.z) + 0.045f, q11.z), D = new Vector3(q01.x, DrapeY(q01.x, q01.z) + 0.045f, q01.z);
+                            // facing up: the ring is clockwise, so a -> along the wall -> outward runs counter-clockwise
+                            buf.Quad("gravel", A, B, C2, D, new Vector2(A.x / 4f, A.z / 4f), new Vector2(B.x / 4f, B.z / 4f), new Vector2(C2.x / 4f, C2.z / 4f), new Vector2(D.x / 4f, D.z / 4f));
+                            lots++;
+                        }
+                    }
+                    if (lots > 0) n++;
+                }
+            }
+            // 1:20: the low dry-stone garden wall on the right of the bend, a lawn behind it (visual: 6 m out, no collider)
+            if (LureOptIn("PSX_LURE_VIDEOWALL"))
+            {
+                Vector3 prev = Vector3.zero; bool have = false;
+                for (float m = 522f; m <= 600f; m += 2f)
+                {
+                    int i = StationAt(m);
+                    Vector3 rt = RightAt(pts, i), p = pts[i] + rt * (halfW + 6.2f);
+                    if ((WorldKeepBits(p.x, p.z) & 7) != 0) { have = false; continue; }
+                    p.y = DrapeY(p.x, p.z);
+                    if (have)
+                    {
+                        Vector3 d = p - prev; d.y = 0f; float L = d.magnitude;
+                        if (L > 0.1f)
+                        {
+                            Vector3 mid = (p + prev) * 0.5f; d /= L;
+                            buf.Box("stone", new Vector3(mid.x, mid.y + 0.25f, mid.z), d, Vector3.up, new Vector3(-d.z, 0f, d.x), L * 0.5f + 0.05f, 0.55f, 0.28f, 0.5f);
+                        }
+                    }
+                    prev = p; have = true;
+                }
+                n++;
+            }
+            TownEmit(buf, "VideoSigns", parent);
+            Log($"Stage world video details: {n} (8:15 the in-street pedestrian sign, 1:20 the sign backs and the stone garden wall, 9:45 the shop's gravel lot).");
         }
 
         // ----------------------------------------------------------- build
@@ -251,6 +552,7 @@ namespace PSXRacing.EditorTools
             if (WorldSwitch("PSX_LURE_OPEN")) BuildWorldLawns(parent);
             if (WorldSwitch("PSX_LURE_GRANITE")) BuildWorldGranite(parent);
             if (WorldSwitch("PSX_LURE_MARINA") && world.stage == StagePrefix) BuildWorldPiers(parent);
+            if (world.stage == StagePrefix) BuildVideoSigns(pts, parent);
         }
 
         // ------------------------------------------------------------ lawns
@@ -663,10 +965,11 @@ namespace PSXRacing.EditorTools
             var cdir = new Dictionary<long, Vector2>();
             for (int k = 0; k + 5 < C.Length; k += 6)
             {
+                if (!GraniteCellOn(C, k)) continue;
                 float x = C[k], z = C[k + 1];
                 if (x < fx0 || x > fx1 || z < fz0 || z > fz1) continue;
                 long key = ((long)Mathf.FloorToInt(x / Cl) << 32) ^ (uint)Mathf.FloorToInt(z / Cl);
-                clusters.TryGetValue(key, out var s); clusters[key] = s + new Vector4(x, z, 1f, C[k + 5]);
+                clusters.TryGetValue(key, out var s); clusters[key] = s + new Vector4(x, z, 1f, Mathf.Abs(C[k + 5]));
                 cdir.TryGetValue(key, out var dd); cdir[key] = dd + new Vector2(C[k + 3], C[k + 4]);
             }
             float halfW = RoadWidth * 0.5f;
@@ -772,6 +1075,7 @@ namespace PSXRacing.EditorTools
             const float H = CliffCell * 0.5f, Tex = 9f;
             for (int k = 0; k + 5 < C.Length; k += 6)
             {
+                if (!GraniteCellOn(C, k)) continue;
                 float x = C[k], z = C[k + 1], dx = C[k + 3], dz = C[k + 4];
                 if (x < fx0 || x > fx1 || z < fz0 || z > fz1) continue;
                 if (StageCorridor(x, z, halfW + 14f, out _)) continue;

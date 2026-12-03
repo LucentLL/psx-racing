@@ -64,7 +64,8 @@ namespace PSXRacing.EditorTools
                 case "tilered": return MakeMat(MeshPrefix + "TownTileRed", LureTex + "tile_roof_red.png");
                 case "trim": return MakeMat(MeshPrefix + "TownTrim", Root + "/Art/Buildings/Textures/ConcreteBare.png", tint: new Color(1.05f, 1.05f, 1.02f));
                 case "concrete": return MakeMat(MeshPrefix + "TownConcrete", Root + "/Art/City/Pack/concrete_pt_4_walk.png");
-                case "asphalt": return MakeMat(MeshPrefix + "TownAsphalt", Root + "/Art/City/city_road_junction_asphalt_old.png");
+                // (lure3c: on the Lake Lure stage the town streets take the same pale asphalt as the road they meet)
+                case "asphalt": return MakeMat(MeshPrefix + "TownAsphalt", LurePaleRoad(Root + "/Art/City/city_road_junction_asphalt_old.png"));
                 case "gravel": return MakeMat(MeshPrefix + "TownGravel", Root + "/Art/City/Pack/dirt_pt_7_city.png");
                 case "paint": return MakeMat(MeshPrefix + "TownPaint", Root + "/Art/Buildings/Textures/ConcreteBare.png", tint: new Color(1.15f, 1.15f, 1.12f));
                 case "black": return MakeMat(MeshPrefix + "TownBlack", LureTex + "metal_roof.png", tint: new Color(0.10f, 0.10f, 0.11f));
@@ -233,8 +234,12 @@ namespace PSXRacing.EditorTools
             // steeper house roofs, corner boards, chimneys, the inn's long two-storey veranda (PSX_LURE_FORMS=0: round 1)
             bool forms = WorldSwitch("PSX_LURE_FORMS");
             float halfW = RoadWidth * 0.5f;
+            int bi = -1;
             foreach (var b in world.buildings)
             {
+                bi++;
+                // round 3: a building matched to the owner's video wears what the video shows (PSX_LURE_VIDEOLOOK)
+                var look = world.stage == StagePrefix ? VideoLook(bi) : null;
                 var ring = new List<Vector3>(WorldPts(b.xz));
                 if (ring.Count < 3 || b.area < 10f || b.area > 4000f) { skipped++; continue; }
                 // CLOCKWISE from above (x east, z north): outward is to the left of travel along the ring
@@ -257,6 +262,7 @@ namespace PSXRacing.EditorTools
                     : role == "inn" ? 3 : role == "church" ? 1 : kind == "hotel" ? 3
                     : kind == "shed" || kind == "garage" || kind == "garages" || kind == "static_caravan" || canopy ? 1
                     : zone == "village" ? (h % 10 < 7 ? 2 : 1) : shop ? (h % 10 < 4 ? 2 : 1) : (h % 10 < 5 ? 2 : 1);
+                if (look != null && look.floors > 0) floors = look.floors;
                 float storey = shop ? 3.4f : kind == "shed" || kind == "garage" ? 2.7f : role == "church" ? 5.5f : 3.0f;
                 float baseY = gMin - 0.6f;
                 // ON POSTS where the ground falls away under it (the village's river-side shops stood
@@ -270,6 +276,8 @@ namespace PSXRacing.EditorTools
                     floorY = stilts ? Mathf.Max(streetY + 0.15f, Mathf.Min(floorY, streetY + 0.6f)) : streetY + 0.15f;
                     baseY = Mathf.Min(baseY, floorY - 0.8f);
                 }
+                // a building the video shows at its street's level stands there, not on posts over its lot (round 3)
+                if (look != null && look.street) { stilts = false; floorY = streetY + 0.2f; baseY = Mathf.Min(baseY, floorY - 0.8f); }
                 float eave = floorY + floors * storey;
                 // the look
                 string wall, roofMat; float pitchDeg;
@@ -292,6 +300,7 @@ namespace PSXRacing.EditorTools
                     int r = (h / 20) % 20; roofMat = r < 13 ? "shingle" : r < 16 ? "metalgreen" : r < 18 ? "metalred" : "metalgrey"; pitchDeg = roofMat == "shingle" ? 32f : 24f;
                 }
                 if (forms && !shop && role.Length == 0 && pitchDeg > 0f) pitchDeg = Mathf.Max(pitchDeg, 33f);
+                if (look != null) { if (look.wall != null) wall = look.wall; if (look.roof != null) roofMat = look.roof; if (look.pitch >= 0f) pitchDeg = look.pitch; }
                 // the oriented box (for the roof) and how much of it the footprint fills
                 Vector3 cen = Vector3.zero; foreach (var p in ring) cen += p; cen /= ring.Count;
                 float sxx = 0, szz = 0, sxz = 0; foreach (var p in ring) { float dx = p.x - cen.x, dz = p.z - cen.z; sxx += dx * dx; szz += dz * dz; sxz += dx * dz; }
@@ -451,7 +460,7 @@ namespace PSXRacing.EditorTools
                 int frontEnd = front;
                 if (forms && !canopy) front = PorchFront(ring, toRoad, out frontEnd);
                 // ----- porch (and the balcony over it) on the street front
-                if (!canopy && front >= 0 && (shop || zone == "village" || zone == "batcave" || (zone != "gorge" && h % 3 == 0)) && b.dist < 70f)
+                if (!canopy && front >= 0 && !(look != null && look.noPorch) && (shop || zone == "village" || zone == "batcave" || (zone != "gorge" && h % 3 == 0)) && b.dist < 70f)
                 {
                     Vector3 a = ring[front], c = ring[(frontEnd + 1) % ring.Count];
                     Vector3 e = new Vector3(c.x - a.x, 0, c.z - a.z); float len = e.magnitude; Vector3 dir = e / len, outN = new Vector3(-dir.z, 0, dir.x);                    bool veranda = forms && role == "inn";
@@ -522,6 +531,8 @@ namespace PSXRacing.EditorTools
                     }
                 }
                 built++;
+                if (world.stage == StagePrefix && (bi == 43 || bi == 62 || (bi >= 3 && bi <= 18)))
+                    Log($"  building {bi}: st {b.st:0} side {b.side} floor {floorY:0.0} street {streetY:0.0} ground {gMin:0.0}-{gMax:0.0} stilts {stilts} floors {floors} wall {wall} roof {roofMat} pitch {pitchDeg:0} front {front}");
                 byKind[role.Length > 0 ? role : kind] = (byKind.TryGetValue(role.Length > 0 ? role : kind, out int nk) ? nk : 0) + 1;
             }
             foreach (var kv in bufs)
@@ -697,15 +708,38 @@ namespace PSXRacing.EditorTools
                     var (c, n, _) = rows[closeRow];
                     float y = DrapeY(c.x, c.z);
                     Vector3 fwd = new Vector3(n.z, 0, -n.x);
-                    BuildBarricade(furn, parent, new Vector3(c.x, y, c.z), n, fwd, Mathf.Min(r.w - 0.4f, 6.5f), built);
+                    BuildBarricade(furn, ClosureRoot(parent), new Vector3(c.x, y, c.z), n, fwd, Mathf.Min(r.w - 0.4f, 6.5f), built);
                     closures++;
                 }
                 built++;
             }
             TownEmit(surf, "Mouths", parent);
-            TownEmit(furn, "MouthClosures", parent);
+            TownEmit(furn, "MouthClosures", closures > 0 ? ClosureRoot(parent) : parent);
             Log($"Stage world side roads: {built} mouths laid ({closures} closed by barricades{(LureBarricades ? $" {MouthClosedOutM:0.0} m past the tarmac edge" : ": none, PSX_LURE_BARRICADES off, each open up its notch")}), {walled} left out where the road's own barrier runs across the mouth, " +
                 $"{facedOut} where a cut bank or a ditch lip runs across it, {shortOnes} too short to lay.");
+        }
+
+        /// <summary>
+        /// Where the side-road barricades go (owner 2026-11-16: barricades only for a legal event, "like a parade"):
+        /// an EventClosures object whose first child, saved inactive, holds them; the runtime shows them only while a
+        /// sanctioned event runs (PSXRacing.EventClosures). PSX_LURE_EVENTCLOSURES=0: always standing, as round 2.
+        /// </summary>
+        static Transform ClosureRoot(Transform parent)
+        {
+            // UNPROVEN (its build did not run before the stop): default OFF - PSX_LURE_EVENTCLOSURES=1 makes the barricades event-only
+            if (Environment.GetEnvironmentVariable("PSX_LURE_EVENTCLOSURES") != "1") return parent;
+            var holder = parent.Find("EventClosures");
+            if (holder == null)
+            {
+                var go = new GameObject("EventClosures");
+                go.transform.SetParent(parent, false);
+                go.AddComponent<EventClosures>();
+                var kids = new GameObject("Barricades");
+                kids.transform.SetParent(go.transform, false);
+                kids.SetActive(false);
+                holder = go.transform;
+            }
+            return holder.GetChild(0);
         }
 
         /// <summary>A Type III barricade: two legs, three striped rails, ROAD
@@ -834,8 +868,8 @@ namespace PSXRacing.EditorTools
             int ci = 1;
             while (ci < S.Count - 1) { StageCorridor(line[ci].x, line[ci].z, 120f, out RoadFoot fc); if (S[ci] >= 13f && fc.d >= halfW + MouthClosedOutM) break; ci++; }
             Vector3 cc = line[ci]; Vector3 tt = line[ci] - line[ci - 1]; tt.y = 0; tt.Normalize();
-            BuildBarricade(furn, parent, new Vector3(cc.x, DrapeY(cc.x, cc.z), cc.z), new Vector3(-tt.z, 0, tt.x), tt, w - 0.6f, 900);
-            TownEmit(furn, "ParkClosure", parent);
+            BuildBarricade(furn, ClosureRoot(parent), new Vector3(cc.x, DrapeY(cc.x, cc.z), cc.z), new Vector3(-tt.z, 0, tt.x), tt, w - 0.6f, 900);
+            TownEmit(furn, "ParkClosure", ClosureRoot(parent));
             Log($"Stage world park road: {S[S.Count - 1]:0} m from Main Street on the Park Road stage's own line, its river bridge {pr.deckFrom:0}-{pr.deckTo:0} m ({pr.deckTo - pr.deckFrom:0} m), closed at the mouth.");
         }
 
@@ -1046,6 +1080,9 @@ namespace PSXRacing.EditorTools
                 float gL = WorldGroundY(pts[i].x - RightAt(pts, i).x * 12f, pts[i].z - RightAt(pts, i).z * 12f);
                 float want = gR >= gL ? 1f : -1f;
                 if (want != sideNow && Mathf.Abs(gR - gL) > 1.5f) { sideNow = want; havePrev = false; }
+                // round 3: the side the owner's video shows the line on, where it shows it (PSX_LURE_VIDEOPOLES)
+                float forced = VideoPoleSide(m);
+                if (forced != 0f && forced != sideNow) { sideNow = forced; havePrev = false; }
                 Vector3 p = pts[i] + RightAt(pts, i) * sideNow * (halfW + 6.0f) + (pts[Mathf.Min(pts.Count - 1, i + 1)] - pts[i]).normalized * 2f;
                 p.y = DrapeY(p.x, p.z);
                 if (!Clear(p, 0.3f) || Mathf.Abs(p.y - pts[i].y) > 3f || WalledNear(i, sideNow, 2)) { havePrev = false; continue; }
