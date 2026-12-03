@@ -415,6 +415,14 @@ namespace PSXRacing
                 env = new[] { "PSX_CITY_NOISEWALLS" }, requires = "CityNoiseWalls.On",
                 builtValue = () => PSXRacing.City.CityNoiseWalls.On ? "ON" : "OFF",
             });
+            // noise walls round 2 (12-03): the red wall's surface, live on every standing tile
+            Register(new LabRow
+            {
+                id = "noisewallpanels", group = LabGroup.World, name = "RED NOISE WALL: PRECAST PANELS", when = LabWhen.Now,
+                look = "The set-back (red) highway sound walls: plain red-brown precast panels with a fine finish and weathering streaks between the posts, as on I-77. OLD: the big brick courses. Flips at once on every tile standing (the walls' UVs come with the 12-03 city bake).",
+                env = new[] { "PSX_CITY_NOISEWALL_PANELS" }, members = new[] { "CityNoiseWalls.PanelLook" },
+                apply = () => PSXRacing.City.CityWorld.SetNoiseWallLook(PSXRacing.City.CityNoiseWalls.PanelLook),
+            });
             // stage round 3 (merged 11-25): build-time switches of the stage scenes; they show once its play-time code is in
             Register(new LabRow
             {

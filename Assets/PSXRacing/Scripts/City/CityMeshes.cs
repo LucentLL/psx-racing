@@ -5085,6 +5085,8 @@ namespace PSXRacing.City
 
         /// <summary>One lamp at arc <paramref name="s"/> on one side, or the
         /// reason it cannot stand there (0 = placed).</summary>
+        /// <summary>Tools: lamps the noise walls moved (12-03): onto a shoulder wall's barrier, in front of a set-back wall.</summary>
+        public static int NoiseWallLampsOnBarrier, NoiseWallLampsInFront;
         static int TryLamp(CityMap map, Trims trims, TileMeshes tm, CityMap.Edge e, float s, int side,
                            float height, byte kind, float speed, float heldOut = 0f)
         {
@@ -5114,6 +5116,33 @@ namespace PSXRacing.City
             float arm = IsAcornKind(kind) ? 0f : Mathf.Clamp(off - LampArmBackM, LampArmMinM, LampArmMaxM);
             var footP = edgeW + outw * off;
             var headP = footP - outw * arm;
+
+            // NOISE WALLS (12-03; owner's photos 9 and 10): a lamp never stands behind a wall. Across a
+            // SHOULDER wall it stands on the wall's safety barrier (the middle of the panel, in front of
+            // it); across a SET-BACK wall it stands a metre in front of the wall. PSX_CITY_NOISEWALL_LAMPS=0: old.
+            int wallKind = CityNoiseWalls.LampAcross(map, edgeW, outw, off, out var onBar, out float wallOff);
+            if (wallKind == 1)
+            {
+                float offB = Vector2.Dot(onBar - edgeW, outw);
+                float armB = IsAcornKind(kind) ? 0f : Mathf.Clamp(offB - LampArmBackM, LampArmMinM, LampArmMaxM);
+                var headB = onBar - outw * armB;
+                float yB = ed.y - 0.09f + CityNoiseWalls.BarH - 0.1f;   // into the barrier's top (its foot sits at the shoulder, or the lattice where higher)
+                var footB = new Vector3(onBar.x, yB, onBar.y) - tm.origin;
+                var headV = new Vector3(headB.x, yB + height, headB.y) - tm.origin;
+                tm.lamps.Add(new Lamp { foot = footB, head = headV, height = height, kind = kind, breakaway = false, mercury = MercuryStreet(e) });
+                if (IsAcornKind(kind)) EmitAcorn(footB, headV);
+                else EmitLamp(footB, headV, outw);
+                NoiseWallLampsOnBarrier++;
+                return 0;
+            }
+            if (wallKind == 2)
+            {
+                off = Mathf.Max(shoulder + 0.3f, wallOff - 1.0f);
+                arm = IsAcornKind(kind) ? 0f : Mathf.Clamp(off - LampArmBackM, LampArmMinM, LampArmMaxM);
+                footP = edgeW + outw * off;
+                headP = footP - outw * arm;
+                NoiseWallLampsInFront++;
+            }
 
             // cheapest first. The real buildings are asked with FootprintClear,
             // NOT AnyFootprintNear: that one opens only the bucket of a
