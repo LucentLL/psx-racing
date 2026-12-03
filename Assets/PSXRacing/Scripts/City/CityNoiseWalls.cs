@@ -392,7 +392,11 @@ namespace PSXRacing.City
             onBarrier = edge; wallOff = float.MaxValue;
             if (!On || !LampsOn || map == null) return 0;
             Load();
-            float reach = off + 1.2f;
+            // from 2 m inside the drawn edge (a seated shoulder wall stands 0.68 m past the carriageway's
+            // nominal half width, which can lie inside the ribbon's drawn edge) out to the foot + 1.2 m
+            const float inside = 4f;
+            float reach = off + 1.2f + inside;
+            edge -= outw * inside;
             var end = edge + outw * reach;
             var lo = Vector2.Min(edge, end) - Vector2.one * 6f; var hi = Vector2.Max(edge, end) + Vector2.one * 6f;
             int kind = 0;
@@ -413,9 +417,10 @@ namespace PSXRacing.City
                     float t = (e0.x * d2.y - e0.y * d2.x) / den;     // along the lamp's line, 0..1
                     float u = (e0.x * d1.y - e0.y * d1.x) / den;     // along the panel
                     float L = d2.magnitude;
-                    float pad = (PostHalfAlong + 0.3f) / Mathf.Max(L, 1e-3f);
+                    // (a run's end: a foot a metre past the end post, behind the wall's line, still counts)
+                    float pad = (PostHalfAlong + 1.0f) / Mathf.Max(L, 1e-3f);
                     if (t < 0f || t > 1f || u < -pad || u > 1f + pad) continue;
-                    float dist = t * reach;
+                    float dist = t * reach - inside;
                     if (dist >= best) continue;
                     best = dist;
                     kind = w.kind == KindShoulder ? 1 : 2;

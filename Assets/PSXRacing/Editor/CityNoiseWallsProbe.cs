@@ -124,7 +124,8 @@ namespace PSXRacing.EditorTools
                         string tag = nw ? "NEW" : "OLD";
                         CityNoiseWalls.LampsOn = nw; CityNoiseWalls.JoinsOn = nw; CityNoiseWalls.PanelLook = nw;
                         CityMeshes.NoiseWallLampsOnBarrier = 0; CityMeshes.NoiseWallLampsInFront = 0;
-                        int behindSh = 0, behindSb = 0, inWall = 0, lampsNear = 0, lampsAll = 0, onBarrier = 0;
+                        int behindSh = 0, behindSb = 0, inWall = 0, lampsNear = 0, lampsAll = 0, onBarrier = 0, servesBehind = 0, looseBehind = 0;
+                        var behindList = new StringBuilder();
                         var clock = System.Diagnostics.Stopwatch.StartNew();
                         foreach (var (tx, tz) in wallTiles)
                         {
@@ -134,7 +135,7 @@ namespace PSXRacing.EditorTools
                                 var f = new Vector2(l.foot.x + tm.origin.x, l.foot.z + tm.origin.z);
                                 if (Mathf.FloorToInt(f.x / CityMeshes.TileSize) != tx || Mathf.FloorToInt(f.y / CityMeshes.TileSize) != tz) continue;
                                 lampsAll++;
-                                bool isBehind = false, isNear = false, isIn = false, isOn = false; int kindB = -1;
+                                bool isBehind = false, isNear = false, isIn = false, isOn = false, isBack = false, isLoose = false; int kindB = -1;
                                 foreach (var w in CityNoiseWalls.Walls)
                                 {
                                     if (f.x < w.min.x - 20f || f.x > w.max.x + 20f || f.y < w.min.y - 20f || f.y > w.max.y + 20f) continue;
@@ -151,18 +152,28 @@ namespace PSXRacing.EditorTools
                                         var front = new Vector2(-d.y, d.x).normalized * w.side;
                                         float sd = Vector2.Dot(f - q, front);
                                         // the pole is 0.2 m square: in the wall when its centre is within 0.2 m of the panel's middle line
+                                        // behind = on the wall's back AND its arm reaching toward the wall (a lamp of the
+                                        // walled road); a lamp behind whose arm reaches away serves a road behind the wall
+                                        var armDir = new Vector2(l.head.x - l.foot.x, l.head.z - l.foot.z);
+                                        // (and its head out over the wall's front: a head still behind the wall lights the back)
+                                        var headP = new Vector2(l.head.x + tm.origin.x, l.head.z + tm.origin.z);
+                                        bool servesFront = (armDir.sqrMagnitude < 0.01f || Vector2.Dot(armDir, front) > 0f) && Vector2.Dot(headP - q, front) > 0f;
                                         if (Mathf.Abs(sd) < CityNoiseWalls.PanelT * 0.5f + 0.1f) isIn = true;
-                                        else if (sd < 0f) { isBehind = true; kindB = w.kind; }
+                                        else if (sd < 0f && servesFront) { isBehind = true; kindB = w.kind; }
+                                        else if (sd < 0f) { isBack = true; if (armDir.sqrMagnitude < 0.01f || Vector2.Dot(armDir, front) > 0f) { isLoose = true; kindB = w.kind; } }
                                         else if (w.kind == CityNoiseWalls.KindShoulder && sd < 0.45f) isOn = true;
                                     }
                                 }
                                 if (isNear) lampsNear++;
+                                if (isBack && !isBehind && !isIn) servesBehind++;
+                                if (isLoose && !isBehind && !isIn) { looseBehind++; if (behindList.Length < 3500) behindList.Append(string.Format(inv, "    arm-toward-wall but head behind it {0} ({1:0.0}, {2:0.0}) arm {3:0.0} m {4}\n", tag, f.x, f.y, new Vector2(l.head.x - l.foot.x, l.head.z - l.foot.z).magnitude, kindB == CityNoiseWalls.KindShoulder ? "shoulder" : "set-back")); }
                                 if (isIn) inWall++;
-                                else if (isBehind) { if (kindB == CityNoiseWalls.KindShoulder) behindSh++; else behindSb++; }
+                                else if (isBehind) { if (kindB == CityNoiseWalls.KindShoulder) behindSh++; else behindSb++; if (behindList.Length < 2500) behindList.Append(string.Format(inv, "    behind {0} ({1:0.0}, {2:0.0}) height {3:0.0} {4}\n", tag, f.x, f.y, l.height, kindB == CityNoiseWalls.KindShoulder ? "shoulder" : "set-back")); }
                                 if (isOn) onBarrier++;
                             }
                         }
-                        log.Append($"COUNT LAMPS {tag}: {lampsAll} lamp posts in the {wallTiles.Count} wall tiles, {lampsNear} within 6 m of a drawn wall; BEHIND a shoulder wall {behindSh}, BEHIND a set-back wall {behindSb}, THROUGH a wall {inWall}; on a shoulder wall's barrier {onBarrier} (moved onto a barrier {CityMeshes.NoiseWallLampsOnBarrier}, moved in front of a set-back wall {CityMeshes.NoiseWallLampsInFront}); {clock.Elapsed.TotalSeconds:0} s\n");
+                        log.Append($"COUNT LAMPS {tag}: {lampsAll} lamp posts in the {wallTiles.Count} wall tiles, {lampsNear} within 6 m of a drawn wall; BEHIND a shoulder wall {behindSh}, BEHIND a set-back wall {behindSb}, THROUGH a wall {inWall}; on a shoulder wall's barrier {onBarrier} (moved onto a barrier {CityMeshes.NoiseWallLampsOnBarrier}, moved in front of a set-back wall {CityMeshes.NoiseWallLampsInFront}); behind a wall but lighting a road behind it (arm away, or head still behind the wall; not counted) {servesBehind}, of them arm toward the wall {looseBehind};{clock.Elapsed.TotalSeconds:0} s\n");
+                        log.Append(behindList);
                     }
                     // THE ENDS AND JOINS, and walls through a solid
                     foreach (bool nw in new[] { false, true })
