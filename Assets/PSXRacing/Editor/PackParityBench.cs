@@ -304,6 +304,7 @@ namespace PSXRacing.EditorTools
             }
             SetSsao(false); yield return Frames("D_noSSAO", "control: D with the SSAO feature off", compareTo: "D"); SetSsao(true);
             Flush();
+            if (PackParityBench.Env("PB_ISO", "0") == "1") { yield return Isolate(); Flush(); Time.timeScale = 1f; EditorApplication.Exit(0); yield break; }
             // ---- E ----
             Air(true);
             yield return Frames("E", "D + SSAO x2.5, distance haze, cold grey grade");
@@ -516,6 +517,71 @@ namespace PSXRacing.EditorTools
             if (cross) t.SetFloat("_PBCross", 1f);
             twins[pm] = t;
             return t;
+        }
+
+        // ---- RUN 2 PART 1: what in D carries the look (PB_ISO=1) ----
+        readonly Dictionary<(Material, string), float> isoF = new Dictionary<(Material, string), float>();
+        readonly Dictionary<(Material, string), Vector4> isoV = new Dictionary<(Material, string), Vector4>();
+        IEnumerable<Material> PackSet() { var hs = new HashSet<Material>(); foreach (var kv in packMats) foreach (var m in kv.Value) if (m != null) hs.Add(m); return hs; }
+        IEnumerable<Material> TwinLeaves() { foreach (var kv in twins) if (kv.Value != null && kv.Value != kv.Key && kv.Value.HasProperty("_LeafVivid") && kv.Value.GetVector("_LeafVivid").z > 0.5f) yield return kv.Value; }
+        IEnumerable<Material> TwinAll() { foreach (var kv in twins) if (kv.Value != null && kv.Value != kv.Key) yield return kv.Value; }
+        int SetF(IEnumerable<Material> ms, string p, float v) { int n = 0; foreach (var m in ms) if (m.HasProperty(p)) { if (!isoF.ContainsKey((m, p))) isoF[(m, p)] = m.GetFloat(p); m.SetFloat(p, v); n++; } return n; }
+        int SetV(IEnumerable<Material> ms, string p, Vector4 v) { int n = 0; foreach (var m in ms) if (m.HasProperty(p)) { if (!isoV.ContainsKey((m, p))) isoV[(m, p)] = m.GetVector(p); m.SetVector(p, v); n++; } return n; }
+        void IsoRestore() { foreach (var kv in isoF) kv.Key.Item1.SetFloat(kv.Key.Item2, kv.Value); foreach (var kv in isoV) kv.Key.Item1.SetVector(kv.Key.Item2, kv.Value); isoF.Clear(); isoV.Clear(); }
+        static string TexName(Material m, string p) => m != null && m.HasProperty(p) && m.GetTexture(p) != null ? m.GetTexture(p).name : "-";
+
+        IEnumerator Isolate()
+        {
+            // 1. what the twin and the pack material hold, on one big beech
+            foreach (Transform t in root.transform)
+            {
+                if (!t.name.StartsWith("prefab_beech_tree_02")) continue;
+                var r0 = t.GetComponentInChildren<MeshRenderer>();
+                var mf = r0.GetComponent<MeshFilter>();
+                Say($"ISO mesh {mf.sharedMesh?.name}: {mf.sharedMesh?.subMeshCount} submeshes; LOD renderers {t.GetComponentsInChildren<MeshRenderer>().Length}");
+                var pm = packMats[r0]; var gm = gameMats[r0];
+                for (int s = 0; s < pm.Length; s++)
+                {
+                    var p = pm[s]; var g = gm[s];
+                    Say($"ISO sub {s}: PACK {p?.name} [{p?.shader.name}] base {TexName(p, "_BaseColorMap")} main {TexName(p, "_MainTex")} cut {(p != null && p.HasProperty("_AlphaCutoff") ? p.GetFloat("_AlphaCutoff") : -1):0.00} " +
+                        $"| TWIN {g?.name} main {TexName(g, "_MainTex")} cut {(g != null && g.HasProperty("_Cutoff") ? g.GetFloat("_Cutoff") : -1):0.00} vivid {(g != null && g.HasProperty("_LeafVivid") ? g.GetVector("_LeafVivid") : Vector4.zero)} col {(g != null && g.HasProperty("_Color") ? g.GetColor("_Color") : Color.clear)} snow {(g != null && g.HasProperty("_LeafSnow") ? g.GetVector("_LeafSnow") : Vector4.zero)} kw [{(g != null ? string.Join(" ", g.shaderKeywords) : "")}]");
+                }
+                break;
+            }
+            foreach (var f in FindObjectsByType<MeshForest>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                foreach (var vr in f.variants)
+                    if (vr != null && vr.lods != null && vr.lods[0] != null && vr.lods[0].name.StartsWith("beech_tree_02"))
+                    {
+                        var lf = vr.leafDress != null && vr.leafDress.Length == 5 ? vr.leafDress[4] : null;
+                        Say($"ISO GAME variant {vr.lods[0].name}: subs {vr.lods[0].subMeshCount}, leafSub [{string.Join(",", vr.leafSub)}], mats [{string.Join(", ", System.Array.ConvertAll(vr.mats, m => m != null ? m.name + "(" + TexName(m, "_MainTex") + ")" : "null"))}], snow-dress leaf {lf?.name} ({TexName(lf, "_MainTex")}, cut {(lf != null ? lf.GetFloat("_Cutoff") : -1):0.00})");
+                        break;
+                    }
+            var atl = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/StoreAssets/NMForest/Trees/T_beech_atlas_winter_BC_M.png");
+            if (atl != null && AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(atl)) is TextureImporter ti)
+                Say($"ISO winter atlas import: preserve coverage {ti.mipMapsPreserveCoverage} at {ti.alphaTestReferenceValue:0.00}, max {ti.maxTextureSize}, {atl.width}x{atl.height}");
+
+            // 2. the pack material, one feature off at a time (all pack plant materials)
+            var P = PackSet();
+            UseGame(false);
+            Say($"ISO D_nocover: {SetF(P, "_Cover_Amount", 0f)} mats"); yield return Frames("D_nocover", "D, the pack's snow cover off"); IsoRestore();
+            Say($"ISO D_notransl: {SetF(P, "_Translucency_Intensivity", 0f) + SetF(P, "_Cover_Translucency_Intensivity", 0f)}"); yield return Frames("D_notransl", "D, translucency off"); IsoRestore();
+            int nm = 0; foreach (var p in new[] { "_AORemapMin", "_AORemapMax", "_BarkAORemapMin", "_BarkAORemapMax", "_TrunkAORemapMin", "_TrunkAORemapMax" }) nm += SetF(P, p, 1f);
+            foreach (var p in new[] { "_SmoothnessRemapMax", "_SmoothnessRemapMin", "_BarkSmoothnessRemapMax", "_TrunkSmoothnessRemapMax" }) nm += SetF(P, p, 0f);
+            Say($"ISO D_nomask: {nm}"); yield return Frames("D_nomask", "D, the mask's AO (1) and smoothness (0) off"); IsoRestore();
+            int nn = 0; foreach (var p in new[] { "_NormalScale", "_BarkNormalScale", "_TrunkNormalScale", "_CoverNormalScale", "_DetailNormalScale" }) nn += SetF(P, p, 0f);
+            Say($"ISO D_nonormal: {nn}"); yield return Frames("D_nonormal", "D, the normal maps flat"); IsoRestore();
+            var leafP = new List<Material>(); foreach (var m in P) if (m.shader.name.Contains("Foliage")) leafP.Add(m);
+            SetF(leafP, "_AlphaCutoff", 1.01f); yield return Frames("D_noleaves", "D, the pack's leaf cards cut away entirely (boughs only)"); IsoRestore();
+
+            // 3. the twin, one change at a time
+            UseGame(true);
+            var TL = new List<Material>(TwinLeaves());
+            SetF(TL, "_Cutoff", 1.01f); yield return Frames("T_noleaves", "PSX/Lit twins, leaf cards cut away (boughs only)"); IsoRestore();
+            SetF(TL, "_Cutoff", 0.5f); yield return Frames("T_cut50", "twins, leaf cut 0.50"); IsoRestore();
+            SetF(TL, "_Cutoff", 0.7f); yield return Frames("T_cut70", "twins, leaf cut 0.70"); IsoRestore();
+            foreach (var m in TL) { var v = m.GetVector("_LeafVivid"); SetV(new[] { m }, "_LeafVivid", new Vector4(1f, 1f, 0f, v.w)); }
+            yield return Frames("T_nofoliagelight", "twins, _LeafVivid 1/1 and PSX/Lit's FOLIAGE LIGHT (wrap + translucency) off"); IsoRestore();
+            UseGame(false);
         }
 
         readonly Dictionary<Material, (float cut, Vector4 vivid)> tuned0 = new Dictionary<Material, (float, Vector4)>();
