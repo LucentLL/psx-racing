@@ -395,6 +395,7 @@ namespace PSXRacing.EditorTools
             demNear = demFar = demWide = null;
             demWideMeta = null;
             surfNear = null;
+            beachOn = false;
             stageWp = null; stageHash = null; stageRight = null;
             tunnelIn = null; hasTunnels = false;
             ClearStageRoadside();
@@ -472,6 +473,7 @@ namespace PSXRacing.EditorTools
             // height beside the road is asked for.
             LoadStageBank(stageWp);
             StageWorldLoad();   // the stage's world file (lake, river, town): its river carve and street bench (PSXRacingBuilder.StageRiver.cs)
+            BeachPrepare();     // the Bogue Banks dunes and coast ground (PSXRacingBuilder.Beach.cs; off everywhere else)
 
             EnsureStageArt();
             GenerateStageTextures();
@@ -522,6 +524,7 @@ namespace PSXRacing.EditorTools
         static Surf StageSurfAt(float x, float z)
         {
             if (surfNear == null) return Surf.Land;
+            if (BeachSurfAt(x, z, out Surf beachSurf)) return beachSurf;   // the beach band by rule (PSXRacingBuilder.Beach.cs)
             var m = demNearMeta;
             int c = Mathf.RoundToInt((x - m.originX) / m.cell);
             int r = Mathf.RoundToInt((z - m.originZ) / m.cell);
@@ -765,7 +768,7 @@ namespace PSXRacing.EditorTools
         /// </summary>
         static float StageGroundHeightAt(float x, float z)
         {
-            float dem = StageDemY(x, z);
+            float dem = StageDemY(x, z) + BeachDuneLift(x, z);   // + the Bogue foredune (0 elsewhere)
             // The roadside plan is what the field is graded to. PlanStageRoadside
             // runs from Build() before the road; this only covers a caller
             // that asks for ground first, and only once the bridge table is

@@ -871,7 +871,8 @@ namespace PSXRacing.EditorTools
                              BuildStageEndPads(waypoints, pathGO.transform);
                              // After the rock tops (it may not bury one) and
                              // before the forest (which stands on it).
-                             BuildStageFillTails(waypoints, pathGO.transform); }
+                             BuildStageFillTails(waypoints, pathGO.transform);
+                             BeachDressGroundMats(); }   // the Bogue coast ground's layers, after every RoadEdge maker (PSXRacingBuilder.Beach.cs; off elsewhere)
             else BuildGround(waypoints, pathGO.transform);
             if (def.stage) BuildStageTunnels(waypoints, pathGO.transform);
             BuildBridges(waypoints, pathGO.transform);
@@ -881,6 +882,7 @@ namespace PSXRacing.EditorTools
             if (def.stage && theme.stageForest) BuildStageForest(waypoints, pathGO.transform);
             else BuildScenery(waypoints, pathGO.transform);
             if (def.stage && theme.stageHomes) BuildStageHomes(waypoints, pathGO.transform);
+            if (def.stage) BuildBeachPlants(waypoints, pathGO.transform);   // the Bogue dune grass, scrub, pines, wrack (after the houses; off elsewhere)
             // After everything that stands in the light (the forest, the
             // homes, the decks), before the dress is attached: it keys the
             // dresses' materials too.
