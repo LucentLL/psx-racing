@@ -237,6 +237,16 @@ namespace PSXRacing.EditorTools
             Hour(TimeOfDay.Noon);
             for (int z = 0; z < 6; z++) yield return Settle();
 
+            // ---- RUN 2: the game's own stage, OLD | NEW by the live rows (PB_GAME=1), no bench ----
+            if (PackParityBench.Env("PB_GAME", "0") == "1")
+            {
+                yield return GameFrames();
+                Say("TABLE frame | camera | hour | OLD ms | NEW ms | OLD tris / calls | NEW tris / calls | NEW/OLD luma by class and band");
+                foreach (var l in table) Say(l);
+                Say($"MUTED lines seen: {muted}");
+                Flush(); Time.timeScale = 1f; EditorApplication.Exit(0); yield break;
+            }
+
             // ---- A: the game today ----
             Density(forests);
             yield return Frames("A", "the game as built");
@@ -522,6 +532,117 @@ namespace PSXRacing.EditorTools
             if (cross) t.SetFloat("_PBCross", 1f);
             twins[pm] = t;
             return t;
+        }
+
+        // ---- RUN 2 PART 2: the game's stage, OLD | NEW ----
+        static readonly string[] IdNames = { "-", "conifer needles", "beech leaves", "far cards", "kit solids", "ground", "rock", "sky" };
+        void IdColours()
+        {
+            foreach (var m in Resources.FindObjectsOfTypeAll<Material>())
+            {
+                if (m == null || m.shader == null || m.shader.name != "PSX/Lit") continue;
+                string n = m.name; var t = m.HasProperty("_MainTex") ? m.mainTexture : null; string tn = t != null ? t.name : "";
+                int c = 0;
+                if (n.StartsWith("TM_stageconifer_")) c = 3;
+                else if (n.StartsWith("NM_Fir_Needles_") || n.StartsWith("NM_Fir_SnowNeedles_")) c = 1;
+                else if (n.StartsWith("NM_beech_leaves") || n.StartsWith("NM_beech_twigs") || n.StartsWith("TM_stage")) c = 2;
+                else if (n.StartsWith("NM_T_Fir_bark") || n.StartsWith("NM_T_Pine_trunk")) c = 0;
+                else if (m.IsKeywordEnabled("PSX_ROCKFACE")) c = 6;
+                else if (tn.StartsWith("T_ground_beech") || tn.StartsWith("Turf_") || tn.StartsWith("T_forest_ground") || tn.StartsWith("T_ground_meadow") || tn.StartsWith("T_snow") || tn == "Grass01_BigUV") c = 5;
+                else if (m.HasProperty("_LeafSnow") && m.GetVector("_LeafSnow").x < 0f) c = 4;
+                m.SetVector("_PSXIdCol", c == 0 ? Vector4.zero : new Vector4((c & 1) != 0 ? 1 : 0, (c & 2) != 0 ? 1 : 0, (c & 4) != 0 ? 1 : 0, 1));
+            }
+        }
+        /// <summary>Mean luma per class (1-6) and band (rows from the bottom: near = the lower third, middle, far = the rest).</summary>
+        float[,] ClassBands(Color32[] col, Color32[] id)
+        {
+            var s = new double[8, 3]; var n = new int[8, 3];
+            for (int i = 0; i < col.Length; i += 2)
+            {
+                var c = id[i];
+                int k = (c.r > 127 ? 1 : 0) | (c.g > 127 ? 2 : 0) | (c.b > 127 ? 4 : 0);
+                if (k == 0 || k == 7) continue;
+                int row = i / W; int b = row < H / 3 ? 0 : row < H * 2 / 3 ? 1 : 2;
+                var p = col[i]; s[k, b] += (0.2126 * p.r + 0.7152 * p.g + 0.0722 * p.b) / 255.0; n[k, b]++;
+            }
+            var r = new float[8, 3];
+            for (int k = 0; k < 8; k++) for (int b = 0; b < 3; b++) r[k, b] = n[k, b] > 400 ? (float)(s[k, b] / n[k, b]) : -1f;
+            return r;
+        }
+        void Rows(bool nw) { MeshForest.PackShadeLive = nw; SeasonDress.WinterGroundLive = nw; }
+
+        IEnumerator Shot(string tag, bool nw)
+        {
+            Rows(nw);
+            for (int z = 0; z < 4; z++) yield return Settle();
+            float ms = 0f; int k = 0;
+            for (int z = 0; z < 10; z++) { yield return null; if (view.lastMs > 0f) { ms += view.lastMs; k++; } }
+            var col = GrabPx();
+            File.WriteAllBytes(Path.Combine(outDir, tag + (nw ? "_NEW" : "_OLD") + ".jpg"), tex.EncodeToJPG(90));
+            int ut = 0, uc = 0; try { ut = UnityStats.triangles; uc = UnityStats.drawCalls; } catch { }
+            Shader.SetGlobalFloat("_PSXIdMask", 4f); yield return Settle();
+            var id = GrabPx();
+            Shader.SetGlobalFloat("_PSXIdMask", 0f); yield return Settle();
+            shot = (k > 0 ? ms / k : 0f, ut, uc, ClassBands(col, id), col);
+        }
+        (float ms, int tris, int calls, float[,] cb, Color32[] px) shot;
+
+        IEnumerator Pair(string tag, string cam, string hour)
+        {
+            yield return Shot(tag, false); var o = shot;
+            yield return Shot(tag, true); var nw = shot;
+            var sb = new StringBuilder();
+            for (int c = 1; c < 7; c++)
+                for (int b = 0; b < 3; b++)
+                    if (o.cb[c, b] > 0f && nw.cb[c, b] > 0f && Mathf.Abs(nw.cb[c, b] / o.cb[c, b] - 1f) > 0.005f) sb.Append($" {IdNames[c]}/{(b == 0 ? "near" : b == 1 ? "mid" : "far")} {nw.cb[c, b] / o.cb[c, b]:0.00}");
+            double d = 0; for (int i = 0; i < o.px.Length; i += 3) d += Mathf.Abs(o.px[i].r - nw.px[i].r) + Mathf.Abs(o.px[i].g - nw.px[i].g) + Mathf.Abs(o.px[i].b - nw.px[i].b);
+            table.Add($"{tag} | {cam} | {hour} | {o.ms:0.0} | {nw.ms:0.0} | {o.tris:N0} / {o.calls} | {nw.tris:N0} / {nw.calls} | diff {d / (o.px.Length / 3 * 3.0):0.00}/255 |{(sb.Length > 0 ? sb.ToString() : " no class changed")}");
+            Say("PAIR " + table[table.Count - 1]);
+        }
+
+        IEnumerator GameFrames()
+        {
+            IdColours();
+            Say($"GAME: packshade built {MeshForest.PackShadeBuilt ?? "NO"}, snow floor built {SeasonDress.WinterGroundBuilt ?? "LIVE"}, dress {SeasonDress.AppliedDress}, day {RaceHandoff.CalendarDay}, weather {wx}");
+            var hours = new List<int>();
+            foreach (var h in PackParityBench.Env("PB_HOURS", "Noon").Split(','))
+                hours.Add(h == "Dusk" ? TimeOfDay.Dusk : h == "Night" ? TimeOfDay.Night : TimeOfDay.Noon);
+            var chase = cam.GetComponent<ChaseCamera>() ?? FindAnyObjectByType<ChaseCamera>();
+            foreach (int h in hours)
+            {
+                string hn = h == TimeOfDay.Dusk ? "Dusk" : h == TimeOfDay.Night ? "Night" : "Noon";
+                Hour(h); for (int z = 0; z < 6; z++) yield return Settle();
+                cam.transform.SetPositionAndRotation(drive.position, drive.rotation); cam.fieldOfView = driveFov;
+                yield return Pair($"{wx}_chase1500_{hn}", "chase", hn);
+                if (PackParityBench.Env("PB_STAND", "1") == "1")
+                {
+                    cam.transform.SetPositionAndRotation(stand.position, stand.rotation); cam.fieldOfView = standFov;
+                    yield return Pair($"{wx}_stand_{hn}", "stand", hn);
+                }
+                Flush();
+            }
+            Hour(TimeOfDay.Noon); for (int z = 0; z < 4; z++) yield return Settle();
+            // from above: no lattice triangle in the floor
+            if (PackParityBench.Env("PB_TOP", "1") == "1")
+            {
+                cam.transform.SetPositionAndRotation(P + right * 40f + Vector3.up * 70f, Quaternion.LookRotation(Vector3.down + tg * 0.35f, tg)); cam.fieldOfView = 60f;
+                yield return Pair($"{wx}_top_Noon", "top", "Noon");
+            }
+            // the snowhaze trial (snow only)
+            if (SeasonDress.AppliedDress == Seasons.DressSnow && PackParityBench.Env("PB_HAZE", "1") == "1")
+            {
+                cam.transform.SetPositionAndRotation(drive.position, drive.rotation); cam.fieldOfView = driveFov;
+                Rows(true);
+                foreach (float vis in new[] { 600f, 1500f })
+                {
+                    PSXGlobals.SnowHazeLive = true; PSXGlobals.SnowHazeM = vis;
+                    for (int z = 0; z < 4; z++) yield return Settle();
+                    GrabPx(); File.WriteAllBytes(Path.Combine(outDir, $"{wx}_chase1500_Noon_HAZE{vis:0}.jpg"), tex.EncodeToJPG(90));
+                }
+                PSXGlobals.SnowHazeLive = false;
+                Say("HAZE frames 600 / 1500 m written");
+            }
+            if (chase != null) chase.enabled = false;
         }
 
         // ---- RUN 2 PART 1: what in D carries the look (PB_ISO=1) ----
