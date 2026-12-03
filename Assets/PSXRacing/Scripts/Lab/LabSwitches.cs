@@ -317,6 +317,14 @@ namespace PSXRacing
                 look = "Built into the Lake Lure scene: the pale sun-bleached road, the inn's open lawn, the shops at street level, the video's signs and lake views. =0 on a switch at the scene build = round 2's look. A scene build.",
                 env = new[] { "PSX_LURE_PALEROAD", "PSX_LURE_VIDEOLOOK", "PSX_LURE_VIDEOSIGNS", "PSX_LURE_VIDEOVIEWS" }, requires = "TunnelHeadlights.On",
             });
+            // beach-dunes 12-03: the Bogue Banks foredune, the Coast & Dunes sand floors and plants (build-time, the three beach venues)
+            Register(new LabRow
+            {
+                id = "beachdunes", group = LabGroup.World, name = "BOGUE BANKS: DUNES + COAST PACK", when = LabWhen.BuiltIn,
+                look = "Built into the three beach scenes: Emerald Isle's foredune with dune grass, the Coast & Dunes sand floors, scrub, beach pines and the wrack line. PSX_BEACH_DUNES=0 at the scene build = the old grass island. A scene build.",
+                env = new[] { "PSX_BEACH_DUNES" }, requires = "TunnelHeadlights.On",
+                builtValue = () => UnityEngine.GameObject.Find("BeachPlants") != null ? "NEW (DUNES, COAST GROUND, PLANTS)" : null,
+            });
             // tunnel round 2b (merged 11-25): build-time switches of the stage scenes, listed so a screenshot's build is known
             Register(new LabRow
             {
