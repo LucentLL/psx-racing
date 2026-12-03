@@ -348,6 +348,22 @@ namespace PSXRacing.EditorTools
 
         static readonly float[] MoveSteps = { 1f, 2f, 3f };
 
+        /// <summary>Lake Lure conifers dropped because the sunk foot met a solid (lure3c, 12-03).</summary>
+        internal static int coniferResunkDropped;
+
+        /// <summary>True when the plant, base at (x, y, z), scale s, upright at
+        /// <paramref name="yaw"/>, meets no solid: the fit's own test, for a
+        /// site moved after its fit (a conifer's sunk foot).</summary>
+        static bool PlantClearAt(MeshTreeKit kit, int vi, float x, float y, float z, float s, float yaw)
+        {
+            var sh = PlantShape.Of(kit.variants[vi]);
+            if (sh == null || !PlantNearRoad(x, z, sh.rMax * s)) return true;
+            plantEnvFloor = 0.02f;
+            SetCurrent(kit.variants[vi], yaw, Vector2.zero);
+            try { return PlantBlocked(x, y, z, s, sh) == 0; }
+            finally { curPts = null; }
+        }
+
         /// <summary>A billboard tree clear of every solid: moved, else shortened
         /// (to 45% of its height), else false (dropped). The card is a cross of
         /// planes <paramref name="halfW"/> to either side, foliage from

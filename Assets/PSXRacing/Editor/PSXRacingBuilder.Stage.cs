@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
@@ -8496,6 +8496,11 @@ namespace PSXRacing.EditorTools
                             // NO FLOATING CONIFERS: the model's root flare sunk to its downhill ground; a site where that
                             // would bury its lowest needles is skipped (no model, no card)
                             if (coniferVi >= 0 && fit != PlantFit.Dropped && !ConiferFoot(vi, tx, tz, sc, ref ty)) fit = PlantFit.Dropped;
+                            // LAKE LURE (12-03): the foot sunk AFTER the fit can carry the conifer down into a cut's face
+                            // (8,152 m and 10,052 m, 1.4-1.5 m deep): the sunk site is fitted again, and dropped if it still
+                            // meets a solid - the rock is never flattened for a tree (gated to the Lake Lure stage)
+                            if (coniferVi >= 0 && fit != PlantFit.Dropped && StagePrefix == "lure" && !PlantClearAt(kit, vi, tx, ty, tz, sc, yaw))
+                            { fit = PlantFit.Dropped; coniferResunkDropped++; }
                             if (fit != PlantFit.Dropped)
                             {
                                 if (fit == PlantFit.Moved && StageCorridor(tx, tz, ForestBand + 10f, out RoadFoot mvf))
@@ -8669,7 +8674,7 @@ namespace PSXRacing.EditorTools
                         per.Add((lv != null ? lv.name : "variant " + kv.Key) + " " + kv.Value);
                     }
                     Log($"Stage forest, CONIFER MODELS: {coniferModels} conifers as models ({string.Join(", ", per)}), " +
-                        $"{coniferCardsAB.Count} A/B card chunks; feet: {coniferSunk} sunk to the downhill ground, {coniferBuried} sites skipped (the sink would bury the lowest needles).");
+                        $"{coniferCardsAB.Count} A/B card chunks; feet: {coniferSunk} sunk to the downhill ground, {coniferBuried} sites skipped (the sink would bury the lowest needles), {coniferResunkDropped} dropped (the sunk foot met a solid).");
                 }
                 if (mfTilt.Count > 0)
                 {
