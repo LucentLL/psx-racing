@@ -38,6 +38,9 @@ namespace PSXRacing
             /// <summary>What kind of thing this is, for the self-test and the
             /// log: "forest", "ground", "far", "grass", "edge".</summary>
             public string role;
+            /// <summary>(winter 12-03) Per dress, the OLD look the LAB row "snowfloor" puts back (the flat snow turf in
+            /// snow, the bare litter in winter); null = the variant either way.</summary>
+            public Material[] oldVariants;
         }
 
         public Entry[] entries;
@@ -53,8 +56,10 @@ namespace PSXRacing
         // variant (a second Apply) is recognised and re-dressed.
         static readonly Dictionary<Material, Entry> known = new Dictionary<Material, Entry>();
 
+        static SeasonDress current;
         void Awake()
         {
+            current = this;
             Register();
             Apply(Seasons.CurrentDress);
             if (weatherFx) WeatherFx.Ensure(Seasons.CurrentPrecipWeather);
@@ -76,15 +81,18 @@ namespace PSXRacing
                 if (e.variants == null) continue;
                 foreach (var v in e.variants)
                     if (v != null) known[v] = e;
+                if (e.oldVariants != null)
+                    foreach (var v in e.oldVariants)
+                        if (v != null) known[v] = e;
             }
             // The whole wardrobe, worn or not: a dress put on later (the
             // bench, the city's tiles through Substitute) is then already
             // set to decode its 16-bit texels (PSXTexDecode).
             foreach (var m in known.Keys) PSXTexDecode.Stamp(m);
             // (trees 12-01) the LAB row "snowfloor": what this scene's snow floor is
-            WinterGroundBuilt = "FLAT WHITE";
-            foreach (var m in known.Keys)
-                if (m != null && m.mainTexture != null && m.mainTexture.name.Contains("_snow_BC_SM")) { WinterGroundBuilt = "PATCHY (PACK)"; break; }
+            WinterGroundBuilt = "FLAT WHITE (BUILD)";
+            foreach (var e in entries)
+                if (e != null && e.oldVariants != null && System.Array.Exists(e.oldVariants, v => v != null)) { WinterGroundBuilt = null; break; }
         }
 
         /// <summary>Put dress <paramref name="dress"/> on every renderer in
@@ -127,16 +135,41 @@ namespace PSXRacing
         /// <summary>(LAB "snowfloor") present in a build that can take the pack's snow floor; what the scene has.</summary>
         public static bool WinterGround => true;
         public static string WinterGroundBuilt;
+        /// <summary>(winter 12-03) THE LAB ROW "snowfloor", LIVE: true = the pack's snow floor (snow weather: roots and
+        /// litter under snow, the verges litter under snow; a clear winter day: the litter with snow lying in patches);
+        /// false = OLD (the flat snow turf; the bare litter). Default <see cref="WinterGroundDefault"/>; PSX_WINTER_GROUND
+        /// "0" / "1" at start holds it. A stage built without the pack's floor has nothing to flip.</summary>
+        public static bool WinterGroundLive
+        {
+            get => winterGroundLive;
+            set { winterGroundLive = value; if (current != null && AppliedDress >= 0) current.Apply(AppliedDress); }
+        }
+        /// <summary>(winter 12-03) the row's default: ONE static (a player-only build flips it).</summary>
+        public static readonly bool WinterGroundDefault = true;
+        static bool winterGroundLive = EnvOr("PSX_WINTER_GROUND", WinterGroundDefault);
+        static bool EnvOr(string k, bool d) { var v = System.Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v != "0"; }
         static bool snowCover =System.Environment.GetEnvironmentVariable("PSX_SNOW_COVER") != "0";
 
         /// <summary>The global the shader reads: 1 only in the snow dress with the row on.</summary>
         public static void PushSnowCover() =>
             Shader.SetGlobalFloat("_PSXSnowCover", snowCover && AppliedDress == Seasons.DressSnow ? (SnowAll ? 2f : 1f) : 0f);
-        /// <summary>(the next round) PSX_SNOW_ALL=1: the rock cuts' ledges too (2); the kit plants' snow is a build switch of the same name.</summary>
-        static readonly bool SnowAll = System.Environment.GetEnvironmentVariable("PSX_SNOW_ALL") == "1";
+        /// <summary>(winter 12-03) THE LAB ROW "snowall", LIVE: in snow, snow on every plant of the kit (the beeches'
+        /// limbs and held leaves, the barks, logs, stumps, stones and rails: PSX/Lit _LeafSnow.x &lt; 0) and on the road
+        /// cuts' ledges and tops (2); false = OLD, the conifers only (1). Default <see cref="SnowAllDefault"/>;
+        /// PSX_SNOW_ALL "0" / "1" at start holds it.</summary>
+        public static bool SnowAll
+        {
+            get => snowAll;
+            set { snowAll = value; PushSnowCover(); }
+        }
+        /// <summary>(winter 12-03) the row's default: ONE static (a player-only build flips it).</summary>
+        public static readonly bool SnowAllDefault = true;
+        static bool snowAll = EnvOr("PSX_SNOW_ALL", SnowAllDefault);
 
         static Material VariantOf(Entry e, int dress)
         {
+            if (!winterGroundLive && e.oldVariants != null && dress < e.oldVariants.Length && e.oldVariants[dress] != null)
+                return e.oldVariants[dress];
             if (e.variants != null && dress < e.variants.Length && e.variants[dress] != null)
                 return e.variants[dress];
             return e.baseMat;

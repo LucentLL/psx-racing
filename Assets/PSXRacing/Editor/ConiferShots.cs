@@ -318,7 +318,8 @@ namespace PSXRacing.EditorTools
         PSXGlobals globals;
         RainLookView view;
         Texture2D tex;
-        const int W = 1280, H = 720;
+        // (winter 12-03: the brief's 1920x1080; CS_W / CS_H)
+        static readonly int W = int.TryParse(ConiferShots.Env("CS_W", "1920"), out int cw) ? cw : 1920, H = int.TryParse(ConiferShots.Env("CS_H", "1080"), out int ch) ? ch : 1080;
         LabRow leafRow;
         Camera cam;
         CarController car;
@@ -447,6 +448,8 @@ namespace PSXRacing.EditorTools
             if (ConiferShots.Env("CS_ROAD", "1") == "1") yield return RoadPoses(conInst);
             Flush();
             if (ConiferShots.Env("CS_WINTER", "0") == "1") yield return WinterPoses();
+            Flush();
+            if (ConiferShots.Env("CS_W2", "0") == "1") yield return W2();
             Flush();
             if (ConiferShots.Env("CS_LIGHT", "0") == "1") yield return LightMatch();
             Flush();
@@ -777,6 +780,189 @@ namespace PSXRacing.EditorTools
             if (chase != null) chase.enabled = true;
         }
 
+
+        // ---- (winter 12-03) THE WINTER ROUND: the snow floor, snow on every plant and rock, the painted beeches -----
+        // NEW = the three live rows (snowfloor, snowall, beechpainted) on, OLD = off (as PC92: the conifers' snow only).
+        // At 1,500 m along: hood and chase; the nearest road cut; across the valley; a 60 m patch of ground from above.
+        // Each frame NEW then OLD, measured by PSX/Lit's id pass 4 per class (mean luma, the brightest fifth = the snow).
+        void WinterAB(bool nw)
+        {
+            SeasonDress.SnowAll = nw;
+            SeasonDress.WinterGroundLive = nw;
+            MeshForest.BeechPaintedLive = nw;
+        }
+        static readonly string[] W2Names = { "-", "conifer needles", "beech leaves", "conifer bark", "kit solids", "ground", "rock", "far conifer cards" };
+        void W2Ids()
+        {
+            foreach (var m in Resources.FindObjectsOfTypeAll<Material>())
+            {
+                if (m == null || m.shader == null || m.shader.name != "PSX/Lit") continue;
+                string n = m.name; var t = m.HasProperty("_MainTex") ? m.mainTexture : null; string tn = t != null ? t.name : "";
+                int c = 0;
+                if (n.StartsWith("TM_stageconifer_")) c = 7;
+                else if (n.StartsWith("NM_Fir_Needles_") || n.StartsWith("NM_Fir_SnowNeedles_")) c = 1;
+                else if (n.StartsWith("NM_beech_leaves") || n.StartsWith("NM_beech_twigs") || n.StartsWith("TM_stage_beech") || n.StartsWith("TM_stage")) c = 2;
+                else if (n.StartsWith("NM_T_Fir_bark") || n.StartsWith("NM_T_Pine_trunk")) c = 3;
+                else if (m.IsKeywordEnabled("PSX_ROCKFACE")) c = 6;
+                else if (tn.StartsWith("T_ground_beech") || tn.StartsWith("Turf_") || tn.StartsWith("T_forest_ground") || tn.StartsWith("T_ground_meadow") || tn == "Grass01_BigUV") c = 5;
+                else if (m.HasProperty("_LeafSnow") && m.GetVector("_LeafSnow").x < 0f) c = 4;
+                m.SetVector("_PSXIdCol", c == 0 ? Vector4.zero : new Vector4((c & 1) != 0 ? 1 : 0, (c & 2) != 0 ? 1 : 0, (c & 4) != 0 ? 1 : 0, 1));
+            }
+        }
+        /// <summary>Per class: pixel count, mean luma, the brightest fifth's mean; [0] = the sky (no id, top 30 %).</summary>
+        IEnumerator W2Measure(string tag, Dictionary<string, float[,]> into)
+        {
+            yield return Settle(); yield return Settle();
+            var col = GrabPx(); SaveJpg("EDITOR_W2_" + tag);
+            Shader.SetGlobalFloat("_PSXIdMask", 4f); yield return Settle();
+            var id = GrabPx();
+            Shader.SetGlobalFloat("_PSXIdMask", 0f);
+            var lists = new List<float>[8];
+            for (int k = 0; k < 8; k++) lists[k] = new List<float>();
+            for (int i = 0; i < col.Length; i++)
+            {
+                var c = id[i];
+                int k = (c.r > 127 ? 1 : 0) | (c.g > 127 ? 2 : 0) | (c.b > 127 ? 4 : 0);
+                if (k == 0 && i / W < (int)(H * 0.70f)) continue;   // (rows from the bottom: the sky is the top 30 %)
+                var p = col[i];
+                lists[k].Add((0.2126f * p.r + 0.7152f * p.g + 0.0722f * p.b) / 255f);
+            }
+            var r = new float[8, 3];
+            var sb = new StringBuilder($"W2 {tag}:");
+            for (int k = 0; k < 8; k++)
+            {
+                var l = lists[k];
+                if (l.Count < 300) { r[k, 0] = l.Count; continue; }
+                double s = 0; foreach (var x in l) s += x;
+                l.Sort();
+                double t = 0; int from = l.Count * 4 / 5; for (int j = from; j < l.Count; j++) t += l[j];
+                r[k, 0] = l.Count; r[k, 1] = (float)(s / l.Count); r[k, 2] = (float)(t / (l.Count - from));
+                sb.Append($" | {(k == 0 ? "sky" : W2Names[k])} {r[k, 1]:0.000}/{r[k, 2]:0.000} ({l.Count})");
+            }
+            Say(sb.ToString());
+            into[tag] = r;
+        }
+        void W2Ratios(string tagNew, string tagOld, Dictionary<string, float[,]> m)
+        {
+            if (!m.TryGetValue(tagNew, out var a) || !m.TryGetValue(tagOld, out var b)) return;
+            var sb = new StringBuilder($"W2 RATIO {tagNew} NEW/OLD (mean luma):");
+            for (int k = 1; k < 8; k++) if (a[k, 1] > 0f && b[k, 1] > 0f) sb.Append($" {W2Names[k]} {a[k, 1] / b[k, 1]:0.00}");
+            // snow against snow in the NEW frame: each class's brightest fifth / the conifer needles' (the accepted snow)
+            sb.Append(" || NEW snow (brightest fifth) / conifer needles':");
+            for (int k = 2; k < 8; k++) if (a[k, 2] > 0f && a[1, 2] > 0f) sb.Append($" {W2Names[k]} {a[k, 2] / a[1, 2]:0.00}");
+            if (a[0, 1] > 0f) { sb.Append(" || NEW brightest fifth / sky mean:"); for (int k = 1; k < 8; k++) if (a[k, 2] > 0f) sb.Append($" {W2Names[k]} {a[k, 2] / a[0, 1]:0.00}"); }
+            if (a[7, 1] > 0f && a[1, 1] > 0f) sb.Append($" || far cards / near needles mean {a[7, 1] / a[1, 1]:0.00}");
+            Say(sb.ToString());
+        }
+        int W2At(float metres)
+        {
+            float s = 0f;
+            for (int i = 1; i < path.Count; i++) { s += Vector3.Distance(path.GetPoint(i - 1), path.GetPoint(i)); if (s >= metres) return i; }
+            return path.Count / 2;
+        }
+        int w2At = -1;
+        IEnumerator W2Frames(string name, int[] hours, Dictionary<string, float[,]> m)
+        {
+            string sky = ConiferShots.Env("PSX_SKY", "") == "overcast" ? "Overcast" : "";
+            foreach (int h in hours)
+            {
+                Hour(h);
+                string tg = $"{name}_{HourName(h)}{sky}";
+                WinterAB(true); yield return W2Measure(tg + "_NEW", m);
+                WinterAB(false); yield return W2Measure(tg + "_OLD", m);
+                WinterAB(true);
+                W2Ratios(tg + "_NEW", tg + "_OLD", m);
+            }
+        }
+        IEnumerator W2()
+        {
+            var m = new Dictionary<string, float[,]>();
+            W2Ids();
+            var hours = new List<int> { TimeOfDay.Noon, TimeOfDay.Dusk };
+            if (ConiferShots.Env("CS_W2_NIGHT", "1") == "1") hours.Add(TimeOfDay.Night);
+            float along = float.TryParse(ConiferShots.Env("CS_W2_AT", "1500"), NumberStyles.Float, CultureInfo.InvariantCulture, out float am) ? am : 1500f;
+            int at = W2At(along); w2At = at;
+            Say($"W2: dress {SeasonDress.AppliedDress}, day {RaceHandoff.CalendarDay}, snow floor built: {SeasonDress.WinterGroundBuilt ?? "LIVE"}, painted: {MeshForest.BeechPaintedBuilt}; at {along:0} m = wp {at}");
+            var chase = cam.GetComponent<ChaseCamera>() ?? FindAnyObjectByType<ChaseCamera>();
+            var tg = path.GetTangent(at); tg.y = 0f; tg.Normalize();
+            var right = Vector3.Cross(Vector3.up, tg).normalized;
+            var pos = path.GetPoint(at) + right * 1.6f + Vector3.up * 0.45f;
+            foreach (var vw in new[] { ChaseCamera.View.Hood, ChaseCamera.View.Chase })
+            {
+                Time.timeScale = 1f; VolumetricClouds.Paused = false;
+                if (chase != null) chase.enabled = true;
+                ChaseCamera.PreviewView(vw);
+                for (float t1 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - t1 < 3f;) { car.ResetTo(pos, Quaternion.LookRotation(tg), seated: true); car.brakeInput = 1f; yield return null; }
+                Time.timeScale = 0f; VolumetricClouds.Paused = true;
+                yield return W2Frames(vw == ChaseCamera.View.Hood ? "hood1500" : "chase1500", hours.ToArray(), m);
+            }
+            if (chase != null) chase.enabled = false;
+            cam.fieldOfView = 58f;
+            // THE ROAD CUT nearest 1,500 m: a rock-face renderer within 60 m of the road, from the road's far side
+            var rocks = new List<Renderer>();
+            foreach (var r in FindObjectsByType<Renderer>(FindObjectsInactive.Exclude))
+                if (r.enabled && r.sharedMaterial != null && r.sharedMaterial.IsKeywordEnabled("PSX_ROCKFACE")) rocks.Add(r);
+            int bestPi = -1; Renderer best = null; Vector3 bc = Vector3.zero; float bestScore = float.MaxValue;
+            for (int pi = 0; pi < path.Count; pi += 4)
+            {
+                var p = path.GetPoint(pi);
+                foreach (var r in rocks)
+                {
+                    var c = r.bounds.ClosestPoint(p); float d = (c - p).magnitude;
+                    if (d < 4f || d > 25f) continue;
+                    float score = Mathf.Abs(pi - at) * 0.05f + d;
+                    if (score < bestScore) { bestScore = score; best = r; bc = c; bestPi = pi; }
+                }
+            }
+            if (best != null)
+            {
+                var p = path.GetPoint(bestPi);
+                var eye = p - (bc - p).normalized * 4f; eye.y = p.y + 1.4f;
+                cam.transform.position = eye;
+                cam.transform.rotation = Quaternion.LookRotation(bc + Vector3.up * 3f - eye, Vector3.up);
+                Say($"W2 cut: wp {bestPi}, {best.name} {(bc - p).magnitude:0} m off the road");
+                yield return W2Frames("cut", hours.ToArray(), m);
+            }
+            else Say("W2 cut: no rock face 4-25 m from the road");
+            // ACROSS THE VALLEY: the road point nearest 1,500 m whose side falls away, the eye 30 m up, 1 km and 2 km out
+            for (int k = 0; k < 40; k++)
+            {
+                int pi = Mathf.Clamp(at + (k % 2 == 0 ? 1 : -1) * (k / 2) * 12, 0, path.Count - 1);
+                var p = path.GetPoint(pi); var t2 = path.GetTangent(pi); t2.y = 0f; t2.Normalize();
+                var rt = Vector3.Cross(Vector3.up, t2).normalized;
+                float gr = GroundY(p + rt * 60f, p.y), gl = GroundY(p - rt * 60f, p.y);
+                if (Mathf.Min(gr, gl) > p.y - 8f) continue;
+                var side = gr < gl ? rt : -rt;
+                var eye = p + Vector3.up * 30f;
+                foreach (float across in new[] { 1000f, 2000f })
+                {
+                    var aim = p + side * across; aim.y = GroundY(aim, p.y) + 10f;
+                    cam.transform.position = eye;
+                    cam.transform.rotation = Quaternion.LookRotation(aim - eye, Vector3.up);
+                    cam.fieldOfView = across > 1500f ? 30f : 45f;
+                    yield return W2Frames($"valley{(int)across}", new[] { TimeOfDay.Noon, TimeOfDay.Dusk }, m);
+                }
+                Say($"W2 valley: wp {pi}, eye 30 m over the road");
+                break;
+            }
+            // THE GROUND FROM ABOVE: 60 m wide, 25 m off the road at 1,500 m, straight down
+            {
+                var c = path.GetPoint(at) + right * 25f; c.y = GroundY(c, c.y);
+                cam.fieldOfView = 34f;
+                cam.transform.position = c + Vector3.up * 55f;
+                cam.transform.rotation = Quaternion.LookRotation(Vector3.down, tg);
+                yield return W2Frames("top60", new[] { TimeOfDay.Noon }, m);
+                // and from 200 m up the road's line (a repeat over distance)
+                var e2 = path.GetPoint(at) - tg * 200f + Vector3.up * 40f;
+                cam.fieldOfView = 50f;
+                cam.transform.position = e2;
+                cam.transform.rotation = Quaternion.LookRotation(path.GetPoint(at) - e2, Vector3.up);
+                yield return W2Frames("over200", new[] { TimeOfDay.Noon }, m);
+            }
+            if (chase != null) chase.enabled = true;
+            Shader.SetGlobalFloat("_PSXIdMask", 0f);
+        }
+
         // ---- (trees 12-01) THE WINTER POSES: a road cut's rock face and a slope up from the road, OLD | NEW ----
         IEnumerator WinterPoses()
         {
@@ -1028,11 +1214,12 @@ namespace PSXRacing.EditorTools
         {
             int reps = int.TryParse(ConiferShots.Env("CS_REPS", "6"), out int r) ? r : 6;
             bool snowCost = ConiferShots.Env("CS_COST_SNOW", "0") == "1";   // (trees 12-01) OLD | NEW snow instead of cards | models
+            bool winterCost = ConiferShots.Env("CS_COST_WINTER", "0") == "1";   // (winter 12-03) the three winter rows NEW | OLD at 1,500 m
             Time.timeScale = 1f; VolumetricClouds.Paused = false;
             var chase = cam.GetComponent<ChaseCamera>() ?? FindAnyObjectByType<ChaseCamera>();
             if (chase != null) chase.enabled = true;
             Hour(TimeOfDay.Noon);
-            int at = denseAt >= 0 ? denseAt : path.Count / 2;
+            int at = winterCost && w2At >= 0 ? w2At : denseAt >= 0 ? denseAt : path.Count / 2;
             var tg = path.GetTangent(at); tg.y = 0f; tg.Normalize();
             var pos = path.GetPoint(at) + Vector3.Cross(Vector3.up, tg).normalized * 1.6f + Vector3.up * 0.45f;
             foreach (var vw in new[] { ChaseCamera.View.Chase, ChaseCamera.View.Hood })
@@ -1045,7 +1232,7 @@ namespace PSXRacing.EditorTools
                     for (int side = 0; side < 2; side++)
                     {
                         bool models = (k + side) % 2 == 0;
-                        if (snowCost) SnowOld(!models); else forest.ApplyConiferCards(!models);
+                        if (winterCost) WinterAB(models); else if (snowCost) SnowOld(!models); else forest.ApplyConiferCards(!models);
                         for (int i = 0; i < 6; i++) { car.ResetTo(pos, Quaternion.LookRotation(tg), seated: true); yield return null; }
                         for (int i = 0; i < 16; i++)
                         {
@@ -1058,12 +1245,12 @@ namespace PSXRacing.EditorTools
                         }
                         view.measure = false;
                     }
-                forest.ApplyConiferCards(false); SnowOld(false);
+                forest.ApplyConiferCards(false); SnowOld(false); if (winterCost) WinterAB(true);
                 float Mean(List<float> l) { double s = 0; foreach (var x in l) s += x; return l.Count > 0 ? (float)(s / l.Count) : 0f; }
                 float Med(List<float> l) { l.Sort(); return l.Count > 0 ? l[l.Count / 2] : 0f; }
                 double MeanL(List<long> l) { double s = 0; foreach (var x in l) s += x; return l.Count > 0 ? s / l.Count : 0; }
                 double MeanI(List<int> l) { double s = 0; foreach (var x in l) s += x; return l.Count > 0 ? s / l.Count : 0; }
-                Say((snowCost ? "SNOW COST (MODELS = snow NEW, CARDS = snow OLD) " : "") + $"COST {vw} at wp {at}: MODELS {Mean(aMs):0.000} ms (median {Med(aMs):0.000}), {MeanL(aTri) / 1e6:0.00} M tris, {MeanI(aDc):0} draws | CARDS {Mean(bMs):0.000} ms (median {Med(bMs):0.000}), {MeanL(bTri) / 1e6:0.00} M tris, {MeanI(bDc):0} draws | MODELS-CARDS {Mean(aMs) - Mean(bMs):+0.000;-0.000} ms ({reps} x 2 blocks of 16 frames, render + GPU wait of the main view at {W}x{H}; editor stats count every camera)");
+                Say((winterCost ? "WINTER COST (MODELS = the three rows NEW, CARDS = OLD) " : "") + (snowCost ? "SNOW COST (MODELS = snow NEW, CARDS = snow OLD) " : "") + $"COST {vw} at wp {at}: MODELS {Mean(aMs):0.000} ms (median {Med(aMs):0.000}), {MeanL(aTri) / 1e6:0.00} M tris, {MeanI(aDc):0} draws | CARDS {Mean(bMs):0.000} ms (median {Med(bMs):0.000}), {MeanL(bTri) / 1e6:0.00} M tris, {MeanI(bDc):0} draws | MODELS-CARDS {Mean(aMs) - Mean(bMs):+0.000;-0.000} ms ({reps} x 2 blocks of 16 frames, render + GPU wait of the main view at {W}x{H}; editor stats count every camera)");
             }
             Time.timeScale = 0f;
         }

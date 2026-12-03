@@ -161,6 +161,20 @@ namespace PSXRacing
         /// <summary>(trees 12-01) What the last stage loaded has for the fall beeches: PAINTED (n) or TINT; the LAB row's value.</summary>
         public static string BeechPaintedBuilt;
         public static bool BeechPainted => true;
+        /// <summary>(winter 12-03) THE LAB ROW "beechpainted", LIVE: true = the painted beeches (beech_tree_03 / 07) wear
+        /// Forest 2's painted leaves (dry brown held through winter and snow, gold-bronze in fall); false = OLD, those
+        /// trees wear the kit's own dress (bare twigs in winter and snow, the recolour in fall). Their far cards keep
+        /// the painted look either way (baked). The default is <see cref="BeechPaintedDefault"/>; PSX_BEECH_PAINTED
+        /// "0" / "1" at start holds it.</summary>
+        public static bool BeechPaintedLive
+        {
+            get => beechPaintedLive;
+            set { beechPaintedLive = value; foreach (var f in live) if (f != null) f.lastDress = -3; }
+        }
+        /// <summary>(winter 12-03) the row's default: ONE static (a player-only build flips it).</summary>
+        public static readonly bool BeechPaintedDefault = true;
+        static bool beechPaintedLive = System.Environment.GetEnvironmentVariable("PSX_BEECH_PAINTED") is string bpE && bpE.Length > 0
+            ? bpE != "0" : BeechPaintedDefault;
         /// <summary>The LAB row's member: present in a build that can take conifer models.</summary>
         public static bool ConiferModels => true;
         float[] coniferD2;
@@ -790,6 +804,9 @@ namespace PSXRacing
                 var own = vr.leafDress;
                 Material leaf = own != null && own.Length == 5 ? own[di]
                               : di < leafByDress.Length ? leafByDress[di] : null;
+                // (winter 12-03) the LAB row "beechpainted" OLD: the painted beeches in the kit's own dress
+                if (!beechPaintedLive && leaf != null && leaf.name.StartsWith("NM_beech_leaves_painted") && di < leafByDress.Length)
+                    leaf = leafByDress[di];
                 var m = new Material[vr.mats.Length];
                 for (int s = 0; s < m.Length; s++)
                     m[s] = vr.leafSub[s] ? leaf : vr.mats[s];

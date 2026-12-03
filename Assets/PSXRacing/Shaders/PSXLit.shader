@@ -2802,18 +2802,21 @@ Shader "PSX/Lit"
                 // (coordinator 12-01) EVERY MESH TREE: the beeches' limbs and held leaves, the barks, the kit's rocks,
                 // logs and rails carry _LeafSnow too, worn in every dress - so the term also waits for the global
                 // _PSXSnowCover (SeasonDress: 1 only in the snow dress with the LAB row SNOW ON TREES AND ROCKS NEW).
-                if (_LeafSnow.x > 0.0 && _PSXSnowCover > 0.5)
+                // (winter 12-03) _LeafSnow.x < 0: a kit plant's (the beeches, barks, rocks, logs, rails), worn only with
+                // the LAB row SNOW ON EVERY PLANT AND ROCK (_PSXSnowCover 2); its load is -x
+                if (_LeafSnow.x != 0.0 && _PSXSnowCover > (_LeafSnow.x < 0.0 ? 1.5 : 0.5))
                 {
+                    float snLoad = abs(_LeafSnow.x);
                     float snN = normalize(i.wnrm).y;
                     float snLum = dot(tex.rgb, float3(0.2126, 0.7152, 0.0722));
                     // (a floor: the frost and the snow caught in every spray, so a bough seen from below is not summer
                     // green; a cap: the needles show through the load)
-                    float snK = max(smoothstep(_LeafSnow.y, _LeafSnow.z, snN + (snLum - 0.12) * LEAF_SNOW_TEXEL), LEAF_SNOW_FLOOR) * LEAF_SNOW_CAP * _LeafSnow.x;
+                    float snK = max(smoothstep(_LeafSnow.y, _LeafSnow.z, snN + (snLum - 0.12) * LEAF_SNOW_TEXEL), LEAF_SNOW_FLOOR) * LEAF_SNOW_CAP * snLoad;
                     // A TREE'S FAR CARD (_PSXCrownCard.z: the tree-match card, its sheet drawn from the side with the snow
                     // a side view shows): seen from above, its model shows the white tops of every tier, so the card
                     // whitens by how far the eye looks down on it - no step in whiteness at the hand-over from a ridge
                     if (_PSXCrownCard.z > 0.5)
-                        snK = smoothstep(LEAF_CARD_SNOW_LO, LEAF_CARD_SNOW_HI, normalize(_WorldSpaceCameraPos - i.wpos).y) * LEAF_CARD_SNOW * _LeafSnow.x;
+                        snK = smoothstep(LEAF_CARD_SNOW_LO, LEAF_CARD_SNOW_HI, normalize(_WorldSpaceCameraPos - i.wpos).y) * LEAF_CARD_SNOW * snLoad;
                     float3 snCol = LEAF_SNOW_TINT * _LeafSnow.w * lerp(0.78, 1.04, saturate(snLum * 5.0));
                     tex.rgb = lerp(tex.rgb, snCol, saturate(snK));
                 }
