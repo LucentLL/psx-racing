@@ -401,14 +401,14 @@ namespace PSXRacing.EditorTools
             // Environment's, which the game already stages (NMForest/Trees) with that package's .meta - legacy mesh ids
             // (4300000...) where Forest 2's prefabs name new hashed ids. Those prefabs come in with no mesh: each empty
             // filter takes the mesh of its own node name from the file the GUID resolves to.
-            int fixedN = 0, still = 0;
+            int fixedN = 0, still = 0; var stillNames = new HashSet<string>();
             var byFile = new Dictionary<string, Dictionary<string, Mesh>>();
             foreach (var mf in root.GetComponentsInChildren<MeshFilter>(true))
             {
                 if (mf.sharedMesh != null) continue;
                 // the node's FBX: any staged beech / plant FBX whose meshes hold this node name
                 Mesh found = null;
-                foreach (var dir in new[] { "Assets/StoreAssets/NMForest/Trees", F2 + "/Beech Trees/Models", "Assets/StoreAssets/NMForest/Gen" })
+                foreach (var dir in new[] { "Assets/StoreAssets/NMForest", F2 })
                 {
                     if (found != null) break;
                     if (!byFile.TryGetValue(dir, out var map))
@@ -421,9 +421,9 @@ namespace PSXRacing.EditorTools
                     }
                     map.TryGetValue(mf.gameObject.name, out found);
                 }
-                if (found != null) { mf.sharedMesh = found; fixedN++; } else still++;
+                if (found != null) { mf.sharedMesh = found; fixedN++; } else { still++; if (stillNames.Count < 12) stillNames.Add(mf.gameObject.name); }
             }
-            Say($"MESH FIX: {fixedN} empty mesh filters given their node's mesh from the staged FBX; {still} left empty");
+            Say($"MESH FIX: {fixedN} empty mesh filters given their node's mesh from the staged FBX; {still} left empty{(stillNames.Count > 0 ? " (" + string.Join(", ", stillNames) + ")" : "")}");
             foreach (var r in root.GetComponentsInChildren<Renderer>(true))
             {
                 plantR.Add(r);
