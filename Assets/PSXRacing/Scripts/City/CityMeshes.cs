@@ -2456,7 +2456,7 @@ namespace PSXRacing.City
             yield return 0;
             EmitLotCurbs(map, tm, min);      // streets pass 4: the lots' own curbs
             yield return 0;
-            LaneClip(map, trims, min, max);   // (c7roads r3, R2) nothing raised or laid inside a lane (CityMeshes.LaneClip.cs)
+            foreach (var _ in LaneClip(map, trims, min, max)) yield return 0;   // (c7roads r3, R2; stepped, round 3b) nothing raised or laid inside a lane (CityMeshes.LaneClip.cs)
             stepItem = 6;
             yield return 0;
             stepItem = 0;
