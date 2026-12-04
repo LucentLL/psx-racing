@@ -32,6 +32,12 @@ namespace PSXRacing.City
     // ======================================================================
     public static partial class CityMeshes
     {
+        /// <summary>A debug dump of every judged piece within LuDebugR of LuDebugAt (null: off).</summary>
+        public static System.Text.StringBuilder LuDebug; public static Vector2 LuDebugAt; public static float LuDebugR = 40f;
+        static int luWhyF;
+        /// <summary>PSX_CITY_LINEUNION_OPEN=1: a solid line with a same-way road's pavement beyond it and no line of
+        /// that road within 4 m (an open merge path) is dotted too. OFF: at fwy n2948 it dotted a gore's channelizing line.</summary>
+        public static bool LuOpenOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEUNION_OPEN") == "1";
         public static bool LineUnionOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEUNION") != "0";
         public const float LuStepM = 0.9f, LuLaneInM = 0.45f, LuLevelM = 1.0f, LuSeamLevelM = 0.3f, LuSeamProbeM = 0.8f;
         /// <summary>Totals since load: ribbon triangles looked at, cut; paint pieces blanked as FOREIGN, as the lesser
@@ -138,9 +144,31 @@ namespace PSXRacing.City
             return E.index < F.index;
         }
 
-        public const float LuAbutM = 0.5f, LuSustainM = 8f;
-        /// <summary>At E's station s, E's line at lateral latE lies on F's facing edge: F is clipped against E there
-        /// (its drawn inner side is E's edge), or F's outermost line on that side is within LuAbutM of it. Past E's
+        public const float LuAbutM = 0.7f, LuOpenM = 4f, LuSustainM = 8f;
+        /// <summary>Pass 1's solid paint pieces of every ribbon on the tile: 1 m cells of (owner, plan centre).</summary>
+        static readonly Dictionary<long, List<(int owner, Vector2 p)>> luPaint = new Dictionary<long, List<(int, Vector2)>>(1024);
+        static readonly Stack<List<(int, Vector2)>> luPaintPool = new Stack<List<(int, Vector2)>>();
+        static void LuPaintAdd(int owner, Vector2 p)
+        {
+            long k = ((long)Mathf.FloorToInt(p.x) << 32) ^ (uint)Mathf.FloorToInt(p.y);
+            if (!luPaint.TryGetValue(k, out var l)) luPaint[k] = l = luPaintPool.Count > 0 ? luPaintPool.Pop() : new List<(int, Vector2)>(4);
+            l.Add((owner, p));
+        }
+        static void LuPaintClear() { foreach (var l in luPaint.Values) { l.Clear(); luPaintPool.Push(l); } luPaint.Clear(); }
+        /// <summary>The distance from p to the nearest solid paint piece of edge F within r, or r.</summary>
+        static float LuNearestPaint(int F, Vector2 p, float r)
+        {
+            float best = r * r;
+            int x0 = Mathf.FloorToInt(p.x - r), x1 = Mathf.FloorToInt(p.x + r), z0 = Mathf.FloorToInt(p.y - r), z1 = Mathf.FloorToInt(p.y + r);
+            for (int x = x0; x <= x1; x++)
+                for (int z = z0; z <= z1; z++)
+                    if (luPaint.TryGetValue(((long)x << 32) ^ (uint)z, out var l))
+                        foreach (var q in l) if (q.Item1 == F) { float d = (q.Item2 - p).sqrMagnitude; if (d < best) best = d; }
+            return Mathf.Sqrt(best);
+        }
+        /// <summary>At E's station s, E's line at lateral latE lies on F's facing edge: F's outermost line on that
+        /// side (the line model's, unclipped) is within LuAbutM of it (a branch clipped against E whose own line lies
+        /// apart is a gore's V, not a seam). Past E's
         /// ends: true (a joint is not a gore).</summary>
         static bool LuAbuts(CityMap.Edge E, CityMap.Edge F, float s, float latE, Trims trims)
         {
@@ -148,8 +176,6 @@ namespace PSXRacing.City
             var t = E.TangentAt(s); var p = E.PointAt(s) + new Vector2(-t.y, t.x) * latE;
             if (!LuProject(F, p, out float sF, out float latF)) return false;
             if (!LuDrawnAt(F, trims, sF)) return false;
-            var cl = ClipAt(F, sF);
-            if (cl != null && cl.host != null && cl.host.edges.Contains(E)) return true;
             var ln = LuLinesAt(F, sF);
             if (ln.Length < 2) return false;
             float lf = latF < 0.5f * (ln[0].lat + ln[ln.Length - 1].lat) ? ln[0].lat : ln[ln.Length - 1].lat;
@@ -178,7 +204,7 @@ namespace PSXRacing.City
                 {
                     float l0 = lb[q].lat, l1 = lb[q + 1].lat;
                     if (l1 - l0 < 2.4f) continue;
-                    if (latF > l0 + LuLaneInM && latF < l1 - LuLaneInM) { why = 1; return ActBlank; }
+                    if (latF > l0 + LuLaneInM && latF < l1 - LuLaneInM) { why = 1; luWhyF = fi; return ActBlank; }
                 }
             }
             // 2. SEAM: a solid line with a same-way one-way road's pavement right beyond it
@@ -199,11 +225,14 @@ namespace PSXRacing.City
                     if (Mathf.Abs(F.YAt(sF) - y) > LuSeamLevelM) continue;
                     LineModel.Extents(F, sF, out float eM, out float eP);
                     if (latF < -eM + 0.1f || latF > eP - 0.1f) continue;
-                    // THE TWO PAVEMENTS ABUT AT THIS LINE (no gore between): F's own facing edge lies on it, here and
-                    // 8 m each way along E (a gore's V, two lines converging to the nose, is not a seam: they stay the
-                    // solid channelizing lines)
-                    if (!LuAbuts(E, F, sE, latE, trims)) continue;
-                    if (!LuAbuts(E, F, sE - LuSustainM, latE, trims) || !LuAbuts(E, F, sE + LuSustainM, latE, trims)) continue;                    if (!LuGreater(E, F)) { why = 4; return ActBlank; }
+                    // F's own DRAWN solid paint near this line: on it (within LuAbutM) - the two pavements abut here, one
+                    // line for two; none within LuOpenM - an open merge path (F's lane runs on into E's through this
+                    // line); between - two lines apart, a gore's V: they stay the solid channelizing lines to the nose
+                    float dF = LuNearestPaint(fi, c, LuOpenM);
+                    if (dF >= LuAbutM && dF < LuOpenM) continue;
+                    luWhyF = fi;
+                    if (dF >= LuOpenM && !LuOpenOn) continue;
+                    if (dF >= LuOpenM) { why = 5; return ((int)Mathf.Floor(mAlong / LuStepM) & 3) == 0 ? markAct : ActBlank; }                    if (!LuGreater(E, F)) { why = 4; return ActBlank; }
                     why = 2;
                     return ((int)Mathf.Floor(mAlong / LuStepM) & 3) == 0 ? markAct : ActBlank;
                 }
@@ -234,8 +263,9 @@ namespace PSXRacing.City
             LuTileForeignM = LuTileSeamM = LuTileAcrossM = 0f;
             if (!LineUnionOn || luSpans.Count == 0) return;
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            luLinesCache.Clear();
+            luLinesCache.Clear(); LuPaintClear();
             var o = tm.origin;
+            for (int pass = 0; pass < 2; pass++)
             for (int slot = (int)Slot.RoadFirst; slot < (int)Slot.COUNT; slot++)
             {
                 if (!RoadSlot(slot, out int prof, out _)) continue;
@@ -289,7 +319,7 @@ namespace PSXRacing.City
                         luNb.Add(fi); luNbList.Add(fi);
                     }
                     if (luNbList.Count == 0) continue;
-                    LuTested++;
+                    if (pass == 1) LuTested++;
                     var E = map.edges[ow];
                     // cut: at each column's two U bounds, then the column pieces every LuStepM along
                     luA.Clear();
@@ -348,7 +378,20 @@ namespace PSXRacing.City
                                 Vector3 cen = Vector3.zero; float mm = 0f;
                                 for (int q = 0; q < part.p.Count; q++) { cen += part.p[q]; mm += part.uv[q].y * RoadVTile; }
                                 cen /= part.p.Count; mm /= part.p.Count;
+                                if (pass == 0)
+                                {
+                                    // pass 1: the solid paint only (an edge line; a one-way's yellow edge)
+                                    byte kd = lay.kind[col];
+                                    if (kd == LineModel.KEdgeP || kd == LineModel.KEdgeM || (kd == LineModel.KYellow && !lay.twoWay)) LuPaintAdd(ow, new Vector2(cen.x + o.x, cen.z + o.z));
+                                    LuFree(part);
+                                    if (next == null || next.p.Count < 3) { if (next != null) LuFree(next); break; }
+                                    rest = next; cut += LuStepM;
+                                    continue;
+                                }
+                                luWhyF = -1;
                                 int act = LuJudge(map, trims, E, lay.kind[col], lay.twoWay, new Vector2(cen.x + o.x, cen.z + o.z), cen.y, mm, out int why);
+                                if (LuDebug != null && (new Vector2(cen.x + o.x, cen.z + o.z) - LuDebugAt).sqrMagnitude < LuDebugR * LuDebugR)
+                                    LuDebug.Append(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:0.0}\t{1:0.0}\te{2}\tslot {3}\tcol {4} kind {5}\tact {6} why {7}\tF e{8}\tm {9:0.0}\n", cen.x + o.x, cen.z + o.z, ow, slot, col, lay.kind[col], act, why, luWhyF, mm));
                                 if (act != ActKeep) change = true;
                                 judged.Add((part, col, act, why));
                             }
@@ -394,7 +437,7 @@ namespace PSXRacing.City
                             foreach (var w in jd.poly.uv) { a0 = Mathf.Min(a0, w.y); a1 = Mathf.Max(a1, w.y); }
                             len = (a1 - a0) * RoadVTile;
                             if (jd.why == 1) { LuForeign++; LuTileForeignM += len; }
-                            else if (jd.why == 2) { if (jd.act == ActBlank) LuDotGaps++; else LuDotMarks++; LuTileSeamM += len; }
+                            else if (jd.why == 2 || jd.why == 5) { if (jd.act == ActBlank) LuDotGaps++; else LuDotMarks++; LuTileSeamM += len; if (jd.why == 5) LuAcross++; }
                             else if (jd.why == 3) { LuAcross++; LuTileAcrossM += len; }
                             else if (jd.why == 4) { LuSeamLesser++; LuTileSeamM += len; }
                         }

@@ -184,6 +184,13 @@ namespace PSXRacing.EditorTools
                 Environment.SetEnvironmentVariable("PSX_LG_SHOTS", places);
                 Environment.SetEnvironmentVariable("PSX_LG_NOBLD", "1");
                 Environment.SetEnvironmentVariable("PSX_LG_DRIVE1080", "1");
+                string dbg = Environment.GetEnvironmentVariable("PSX_LU_DEBUG");   // "x,z,r": dump the pieces judged there
+                if (!string.IsNullOrEmpty(dbg))
+                {
+                    var p = dbg.Split(',');
+                    CityMeshes.LuDebug = new StringBuilder("x\tz\tedge\tslot\tcol\tact\twhy\tF\tm\n");
+                    CityMeshes.LuDebugAt = new Vector2(float.Parse(p[0], Inv), float.Parse(p[1], Inv)); CityMeshes.LuDebugR = float.Parse(p[2], Inv);
+                }
                 foreach (var arm in new[] { "off", "on" })
                 {
                     CityMeshes.LineUnionOn = arm == "on";
@@ -205,6 +212,7 @@ namespace PSXRacing.EditorTools
                 }
             }
             catch (Exception ex) { log.Append("FAILED: " + ex + "\n"); code = 1; }
+            if (CityMeshes.LuDebug != null) File.WriteAllText(Path.Combine(Root, "lu_debug.tsv"), CityMeshes.LuDebug.ToString());
             File.WriteAllText(Path.Combine(Root, "lu_shots.txt"), log.ToString());
             Debug.Log(log.ToString());
             if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(code);
