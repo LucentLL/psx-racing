@@ -67,8 +67,8 @@ namespace PSXRacing.EditorTools
                     }
                     else if (v[1].StartsWith("@"))
                     {
-                        // a node two names meet at: @Name A|Name B
-                        var names = v[1].Substring(1).Split('|');
+                        // a node two names meet at: @Name A+Name B
+                        var names = v[1].Substring(1).Split('+');
                         at = new Vector2(float.NaN, 0f);
                         var hitA = new System.Collections.Generic.HashSet<int>();
                         foreach (var ee in map.edges) if (ee.name != null && ee.name.Contains(names[0])) { hitA.Add(ee.a); hitA.Add(ee.b); }

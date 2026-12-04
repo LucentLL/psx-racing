@@ -382,7 +382,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "raised", group = LabGroup.World, name = "KERBS AND MEDIANS IN ONE PIECE", when = LabWhen.BuiltIn,
-                look = "Built into the city tiles: a curbed median is one run of one kind (no curb fading out and back in, gaps under 12 m with nothing in them closed, runs under 6 m not built). A build made with PSX_CITY_RAISED=0 has the medians as before. A city bake.",
+                look = "Built into the city tiles: a curbed median is one run of one kind (no curb fading out and back in, gaps under 12 m with nothing in them closed, runs under 6 m not built). OFF by default (not proven, road kerbs 12-04); a build made with PSX_CITY_RAISED=1 has it. A city bake.",
                 env = new[] { "PSX_CITY_RAISED" }, requires = "CityMeshes.RaisedOn",
             });
             Register(new LabRow

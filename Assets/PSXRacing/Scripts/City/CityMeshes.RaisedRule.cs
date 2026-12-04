@@ -6,7 +6,9 @@ namespace PSXRacing.City
     // ROAD KERBS AND MEDIANS 12-04: the final rule every raised piece passes (PSX_CITY_RAISED=0: the tiles as before).
     public static partial class CityMeshes
     {
-        public static bool RaisedOn = System.Environment.GetEnvironmentVariable("PSX_CITY_RAISED") != "0";
+        /// <summary>OPT-IN (PSX_CITY_RAISED=1): the proof did not hold this round (road kerbs 12-04, NOT MET), so the
+        /// default is the tiles as before.</summary>
+        public static bool RaisedOn = System.Environment.GetEnvironmentVariable("PSX_CITY_RAISED") == "1";
         /// <summary>E: a median's gap with nothing in it shorter than this is filled (was 8 m).</summary>
         public const float RaisedGapFillM = 12f;
         /// <summary>D: a curbed median run shorter than this is no median (was 3 m).</summary>
