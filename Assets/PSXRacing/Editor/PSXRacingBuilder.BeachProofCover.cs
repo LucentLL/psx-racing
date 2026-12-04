@@ -20,7 +20,7 @@ namespace PSXRacing.EditorTools
         static Color BPPlantTint => EnvColor("PSX_BEACHPROOF_PLANTTINT", new Color(0.86f, 0.86f, 0.82f));
         static Color BPScrubTint => EnvColor("PSX_BEACHPROOF_SCRUBTINT", new Color(1.0f, 1.0f, 0.95f));
         /// <summary>The level distances (m, x FOREST DETAIL): LOD0 past the stretch's width, the mesh range past its length.</summary>
-        const float BPLod0 = 45f, BPLod1 = 160f, BPRange = 420f;
+        const float BPLod0 = 20f, BPLod1 = 90f, BPRange = 420f;
 
         static string BuildBeachProofCover(Transform parent, float from, float to, List<Rect> keep)
         {
@@ -30,8 +30,24 @@ namespace PSXRacing.EditorTools
                                       W + "/T_beach_driftwood_01_BC.png" })
                 CapImport(t, 2048);
             var tint = BPPlantTint; var st = BPScrubTint;
+            // THE PLANTS' ALBEDO against the sand they stand on (12-04 resume): each leaf sheet's opaque texels' mean
+            // luminance brought to BPPlantRel of the inner sands' (BPInnerLum), so a tuft and the sand behind it differ
+            // by albedo only by that share and the light path does the rest (PSX_BEACHPROOF_PLANTTINT overrides)
+            float rel = EnvFloat("PSX_BEACHPROOF_PLANTREL", 0.85f);
+            // the grass's density (1 = the demo's ~5 a m2 inside a patch); the cost setting
+            float grassDens = EnvFloat("PSX_BEACHPROOF_GRASSDENS", 1f);
+            bool fixedTint = !string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("PSX_BEACHPROOF_PLANTTINT"));
+            var tints = new List<string>();
             Material Mat(string name, string dir, string bc, bool leaves, Color c)
             {
+                if (leaves && !fixedTint)
+                {
+                    var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(FindTex(dir, bc) ?? "");
+                    float om = TexOpaqueLum(tex);
+                    float k = Mathf.Clamp(BPInnerLum * rel / Mathf.Max(om, 1e-3f), 0.4f, 3f);
+                    c = new Color(k, k, k, 1f).gamma;
+                    tints.Add($"{bc} opaque {om:0.000} x{k:0.00}");
+                }
                 var m = NMLitMat(name, dir, bc, null, null, leaves, c, maskIsHdrp: false);
                 // lit as the ground it stands on: no wrap / translucency (z 1), no canopy over it (z 0 = a trunk under
                 // a crown: half the sky, a third of the sun past the leaf map - the 12-03 plants' "far dark")
@@ -147,8 +163,8 @@ namespace PSXRacing.EditorTools
                 float n = Noise(x, z, 9f, 13.1f, 71.7f) * 0.6f + Noise(x, z, 3.1f, 5.3f, 2.9f) * 0.4f;
                 float thr = Mathf.Lerp(0.58f, 0.43f, ds * (0.35f + 0.65f * cr));
                 float inPatch = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(thr, thr + 0.06f, n));
-                if (ds < 0.05f) return 0.30f * inPatch;
-                return 0.95f * inPatch;
+                if (ds < 0.05f) return 0.30f * grassDens * inPatch;
+                return Mathf.Min(1f, 0.95f * grassDens) * inPatch;
             }, 0, 0.04f, new Vector2(0.8f, 1.3f));
             // 1 SEA HOLLY among the grass's edges
             Sweep(2.2f, (x, z, s) => s.d >= BPFlatM ? 0.12f * DuneShare(s) : 0f, 1, 0.03f, new Vector2(0.8f, 1.2f));
@@ -212,6 +228,7 @@ namespace PSXRacing.EditorTools
             for (int g = 0; g < 5; g++) per.Add($"{names[g]} {count[g]}");
             // the density the demo is judged by: grass in the dune band (15-72 m out)
             double bandArea = 2.0 * (to - from) * (74f - BPFlatM);
+            Log("BEACH PROOF plant albedo (target " + (BPInnerLum * rel).ToString("0.000") + " linear): " + string.Join("; ", tints));
             return $"COVER {inst.Count} in {chunks.Count} chunks ({string.Join(", ", per)}; dune grass {count[0] / bandArea:0.00} a m2 over the dune band, tint {tint}), " +
                    $"left out {rejSolid} over a solid, {rejMiss} with no ground; levels {BPLod0}/{BPLod1}/{BPRange} m";
         }
@@ -282,6 +299,22 @@ namespace PSXRacing.EditorTools
             go.AddComponent<MeshRenderer>().sharedMaterial = mat;
             go.isStatic = true;
             return $"FENCE {posts} posts, {spans} rope spans at the dune foot (14 m each side), span {spanLen:0.0} m, {mesh.triangles.Length / 3} tris";
+        }
+
+        /// <summary>A sheet's opaque texels' mean linear luminance (alpha past 0.33 counts).</summary>
+        static float TexOpaqueLum(Texture t)
+        {
+            if (t == null) return 0.2f;
+            var rt = RenderTexture.GetTemporary(256, 256, 0, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear);
+            Graphics.Blit(t, rt);
+            var prev = RenderTexture.active; RenderTexture.active = rt;
+            var tex = new Texture2D(256, 256, TextureFormat.RGBAFloat, false, true);
+            tex.ReadPixels(new Rect(0, 0, 256, 256), 0, 0); tex.Apply();
+            RenderTexture.active = prev; RenderTexture.ReleaseTemporary(rt);
+            var px = tex.GetPixels(); Object.DestroyImmediate(tex);
+            double s = 0; int n = 0;
+            foreach (var p in px) { if (p.a < 0.33f) continue; s += 0.2126f * p.r + 0.7152f * p.g + 0.0722f * p.b; n++; }
+            return n > 0 ? (float)(s / n) : 0.2f;
         }
 
         static Bounds TransformBounds(Bounds b, Matrix4x4 m)

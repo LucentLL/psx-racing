@@ -31,6 +31,10 @@ namespace PSXRacing.EditorTools
         const float BPHalfW = 80f, BPLen = 300f, BPCell = 1f;
         /// <summary>The road's shoulder and its recovery strip stay flat to BPFlatM from the centreline; the dunes stand full from BPFullM.</summary>
         const float BPFlatM = 11f, BPFullM = 24f;
+        /// <summary>The band (m in from the cut line) over which the pack's sands give way to the venue's floor.</summary>
+        const float BPEdgeBandM = 45f;
+        /// <summary>The inner sands' mean linear luminance as built (the plants' albedo is set against it).</summary>
+        internal static float BPInnerLum = 0.29f;
         /// <summary>The stretch's start, m along the run (HANDOFF BEACH PROOF 12-04 says why here).</summary>
         static float BPFrom => float.TryParse(System.Environment.GetEnvironmentVariable("PSX_BEACHPROOF_FROM"),
                                               System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v) ? v : 1450f;
@@ -258,7 +262,8 @@ namespace PSXRacing.EditorTools
                 maxLift = Mathf.Max(maxLift, L);
                 // the splat: r the venue's floor at the cut, g the second sand in patches, b the rippled sand on the
                 // dunes' slopes and in their hollows
-                float r = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(3f, 16f, dc));
+                // (12-04 resume, the coordinator: the pack's own sand brightness inside, faded to the venue's floor over a WIDE band)
+                float r = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(4f, BPEdgeBandM, dc));
                 float slope = Mathf.Sqrt(lx * lx + lz * lz) / (2f * e);
                 float duneHere = BPFade(site, from, to, dc, keep);
                 float hollow = duneHere > 0.4f ? Mathf.Clamp01(1f - L / 0.9f) : 0f;
@@ -379,8 +384,11 @@ namespace PSXRacing.EditorTools
             Color ma = TexMeanLinear(A), mb = TexMeanLinear(B != null ? B : A), mc = TexMeanLinear(C != null ? C : A);
             Color im = (ma * (1f - gm) + mb * gm) * (1f - bm) + mc * bm;
             float Lum(Color c) => 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b;
-            float k = Lum(vm) / Mathf.Max(Lum(im), 1e-4f);
+            // THE PACK'S OWN BRIGHTNESS inside (x1; the venue floor is darker: it was matched to the old grass on 12-03).
+            // PSX_BEACHPROOF_SANDMATCH=1 = the 12-04 morning's x0.50 (inner mean = the venue floor's mean).
+            float k = System.Environment.GetEnvironmentVariable("PSX_BEACHPROOF_SANDMATCH") == "1" ? Lum(vm) / Mathf.Max(Lum(im), 1e-4f) : 1f;
             k *= EnvFloat("PSX_BEACHPROOF_SANDGAIN", 1f);
+            BPInnerLum = Lum(im) * k;
             // as a colour in the material's space (sRGB-entered: SetColor takes gamma)
             mat.SetColor("_SplatTint", new Color(k, k, k, 1f).gamma);
             mat.EnableKeyword("PSX_SANDSPLAT");

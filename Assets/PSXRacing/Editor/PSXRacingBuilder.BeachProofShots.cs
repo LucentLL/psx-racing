@@ -78,10 +78,19 @@ namespace PSXRacing.EditorTools
                 if (Physics.Raycast(eye + Vector3.up * 3f, Vector3.down, out var h, 10f)) eye.y = h.point.y + 1.15f;
                 views.Add(new BPView { name = $"p{into:000}", eye = eye, rot = Quaternion.LookRotation(t) * Quaternion.Euler(2f, 0f, 0f) });
             }
-            // one looking out over the dunes (50 degrees right) at the middle point
+            // ON FOOT where a person could stand (the coordinator 12-04: "at beach level"): 150 m in, 30 m off the road
+            // on the dunes looking along them, and 16 m off by the fence looking out across them; eye 1.7 m
             {
-                var v = views[2];
-                views.Add(new BPView { name = "p150side", eye = v.eye, rot = v.rot * Quaternion.Euler(0f, 50f, 0f) });
+                int i = Mathf.Clamp(Mathf.RoundToInt((from + 150f) / Spacing), 1, stageWp.Count - 2);
+                var p = stageWp[i]; var t = stageWp[i + 1] - stageWp[i - 1]; t.y = 0f; t.Normalize();
+                var right = Vector3.Cross(Vector3.up, t);
+                foreach (var (nm, off, yaw, pitch) in new[] { ("foot150", 30f, 25f, 6f), ("foot150out", 16f, 70f, 4f) })
+                {
+                    var e = p + right * off;
+                    if (Physics.Raycast(e + Vector3.up * 50f, Vector3.down, out var hh, 100f)) e.y = hh.point.y;
+                    e += Vector3.up * 1.7f;
+                    views.Add(new BPView { name = nm, eye = e, rot = Quaternion.LookRotation(t) * Quaternion.Euler(pitch, yaw, 0f) });
+                }
             }
             rep.AppendLine($"stretch {from:0}-{to:0} m; views: " + string.Join(", ", views.ConvertAll(v => $"{v.name} at {v.eye}")));
 
@@ -99,7 +108,7 @@ namespace PSXRacing.EditorTools
                     BeachProof.On = nu; Physics.SyncTransforms();
                     foreach (var v in views) cls[v.name + (nu ? "_new" : "_old")] = BPClassMap(cam, v, from, to);
                 }
-                var hours = new List<(int hour, SkyKind sky, string tag)> { (TimeOfDay.Noon, SkyKind.Clear, "noon"), (TimeOfDay.Noon, SkyKind.Overcast, "overcast"), (TimeOfDay.Dusk, SkyKind.Clear, "dusk"), (TimeOfDay.Night, SkyKind.Clear, "night") };
+                var hours = new List<(int hour, SkyKind sky, string tag)> { (TimeOfDay.Noon, SkyKind.Clear, "noon"), (TimeOfDay.Noon, SkyKind.Overcast, "overcast"), (TimeOfDay.Dusk, SkyKind.Clear, "dusk") };
                 measures.AppendLine("view\thour\tband\tedge in/out (NEW)\tn\tplants/ground behind (NEW)\tn\tNEW ground/OLD ground same px\tn\tNEW normal map/flat same px\tn");
                 foreach (var (hour, sky, tag) in hours)
                 {
@@ -126,6 +135,14 @@ namespace PSXRacing.EditorTools
                             plantsGO.SetActive(false); BPFrame(cam, v, bn + "_newflat", null); plantsGO.SetActive(true);
                             gmat.SetTexture("_HDNormal", nt);
                             fFlat = BPLoad(Path.Combine(shotsDir, bn + "_newflat.png"));
+                        }
+                        // THE SPLAT DRAWS: the same bare frame with PSX_SANDSPLAT off (noon, the middle and the foot views)
+                        if (gmat != null && tag == "noon" && (v.name == "p150" || v.name == "foot150") && plantsGO != null)
+                        {
+                            rep.AppendLine($"{v.name}: ground material keywords at the shot: {string.Join(" ", gmat.shaderKeywords)}");
+                            gmat.DisableKeyword("PSX_SANDSPLAT");
+                            plantsGO.SetActive(false); BPFrame(cam, v, bn + "_nosplat", null); plantsGO.SetActive(true);
+                            gmat.EnableKeyword("PSX_SANDSPLAT");
                         }
                         // the measures
                         var fOld = BPLoad(Path.Combine(shotsDir, bn + "_old.png")); var fNew = BPLoad(Path.Combine(shotsDir, bn + "_new.png"));
@@ -155,11 +172,16 @@ namespace PSXRacing.EditorTools
                     Seasons.Forced = null; Seasons.Invalidate();
                     var w = Seasons.Now; w.sky = SkyKind.Clear; Seasons.Forced = w;
                     TimeOfDay.Apply(TimeOfDay.Noon, sun);
+                    var fence = stretch.newSet.transform.Find("BeachProofFence")?.gameObject;
                     for (int rep2 = 0; rep2 < 2; rep2++)
-                        foreach (bool nu in new[] { false, true })
+                        foreach (var mode in new[] { "OLD", "NEW", "NEW-noplants", "NEW-groundonly" })
                         {
+                            bool nu = mode != "OLD";
                             BeachProof.On = nu;
-                            float stand = BPCost(cam, new List<BPView> { views[2] }, nu ? forest : null, 90);
+                            if (plantsGO != null) plantsGO.SetActive(mode == "NEW");
+                            if (fence != null) fence.SetActive(mode != "NEW-groundonly");
+                            var useForest = mode == "NEW" ? forest : null;
+                            float stand = BPCost(cam, new List<BPView> { views[2] }, useForest, 90);
                             var drive = new List<BPView>();
                             for (float m = from - 60f; m <= to + 20f; m += 1f)
                             {
@@ -167,8 +189,10 @@ namespace PSXRacing.EditorTools
                                 var p = stageWp[i]; var t = stageWp[i + 1] - stageWp[i - 1]; t.y = 0f; t.Normalize();
                                 drive.Add(new BPView { eye = p + Vector3.Cross(Vector3.up, t) * 1.8f + Vector3.up * 1.15f, rot = Quaternion.LookRotation(t) });
                             }
-                            float drv = BPCost(cam, drive, nu ? forest : null, 0);
-                            rep.AppendLine($"COST run {rep2 + 1} {(nu ? "NEW" : "OLD")}: standing (p150) {stand:0.00} ms a frame, driving {drive.Count} frames through the stretch {drv:0.00} ms a frame (edit mode, 1920x1080, wall time incl. sync; {SystemInfo.graphicsDeviceName})");
+                            float drv = BPCost(cam, drive, useForest, 0);
+                            if (plantsGO != null) plantsGO.SetActive(true);
+                            if (fence != null) fence.SetActive(true);
+                            rep.AppendLine($"COST run {rep2 + 1} {mode}: standing (p150) {stand:0.00} ms a frame, driving {drive.Count} frames through the stretch {drv:0.00} ms a frame (edit mode, 1920x1080, wall time incl. sync; {SystemInfo.graphicsDeviceName})");
                         }
                     rep.AppendLine("TRIANGLES (geometry in the stretch): " + BPTris(stretch, forest, views[2]));
                 }
