@@ -9,8 +9,8 @@ workspace's AGENTS.md do not apply; every region is padded so mip levels do not 
 Regions (pixels, origin top-left; CityRail.cs reads them in UV with v up):
   crossbuck RAILROAD   0,0   512x64   white retroreflective board, black border and legend
   crossbuck CROSSING   0,64  512x64
-  flasher face         0,128 64x64    black backplate, red roundel, darker hood ring
-  flasher off-lamp     64,128 64x64   (the same unlit: the 1999 lamp's dull red)
+  flasher face         0,128 64x64    black backplate, an UNLIT dark-red roundel, darker hood ring
+  flasher off-lamp     64,128 64x64   (the same)
   white paint          128,128 64x64  stop lines and the RXR marking
   black               192,128 64x64   backplates, the mechanism box, the crossarm
   galvanized          256,128 64x64   the mast
@@ -49,11 +49,12 @@ def board(y, word):
 board(0, 'RAILROAD')
 board(64, 'CROSSING')
 # flasher faces
-for x, lens in ((0, (200, 30, 22)), (64, (110, 28, 24))):
+# (12-04 last pass) no trains: both faces are UNLIT red glass, a dark lens with no hot spot
+for x, lens in ((0, (78, 16, 14)), (64, (78, 16, 14))):
     d.rectangle([x, 128, x + 63, 191], fill=(14, 14, 14))
     d.ellipse([x + 6, 134, x + 57, 185], fill=(30, 30, 30))
     d.ellipse([x + 12, 140, x + 51, 179], fill=lens)
-    d.ellipse([x + 20, 146, x + 32, 158], fill=tuple(min(255, c + 50) for c in lens))
+    d.ellipse([x + 18, 144, x + 28, 154], fill=(96, 40, 38))   # a dull reflection, not a lamp
 d.rectangle([128, 128, 191, 191], fill=(238, 238, 232))   # white paint
 d.rectangle([192, 128, 255, 191], fill=(16, 16, 16))      # black
 for yy in range(128, 192):                                 # galvanized: a faint vertical grain

@@ -272,6 +272,7 @@ namespace PSXRacing.City
         // ---- the solve (the map and the shared ground only: the same in every tile) ---------------------
         public static void Solve(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> bld, Way w)
         {
+            if (map != null) { rMap = map; rTrims = trims; rBld = bld; }
             if (w.solved) return;
             w.solved = true;
             w.xings.Clear();
@@ -659,6 +660,65 @@ namespace PSXRacing.City
         }
 
         public static int StatTreesDropped;
+        /// <summary>(12-04 last pass) Roadside objects left out because they stood on the track: utility poles, wire spans
+        /// that ended at one, gantries / billboards, business pole signs.</summary>
+        public static int StatPolesDropped, StatSpansDropped, StatSignsDropped, StatPoleSignsDropped;
+        static CityMap rMap; static CityMeshes.Trims rTrims; static Dictionary<long, List<CityBuildings.B>> rBld;
+        public static int StatLampsDropped;
+        /// <summary>Tools: where utility poles were left out (the first 200).</summary>
+        public static readonly List<Vector2> DroppedPoleAt = new List<Vector2>();
+        static readonly Dictionary<long, List<Vector2>> ghostLamps = new Dictionary<long, List<Vector2>>();
+        static readonly List<Vector2> NoGhosts = new List<Vector2>();
+        static long OriginKey(Vector3 o) => ((long)Mathf.RoundToInt(o.x / CityMeshes.TileSize) << 32) ^ (uint)Mathf.RoundToInt(o.z / CityMeshes.TileSize);
+
+        /// <summary>The tile build binds the map (the lamps ask <see cref="OnTrack"/> before the line is drawn) and starts
+        /// the tile's list of lamps left out on the track afresh.</summary>
+        public static void Bind(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> bld, Vector3 tileOrigin)
+        {
+            if (map != null) { rMap = map; rTrims = trims; rBld = bld; }
+            ghostLamps.Remove(OriginKey(tileOrigin));
+        }
+
+        /// <summary>A street lamp placed on the track and left out: its foot stays on the trees' mask (no tree moves).</summary>
+        public static void GhostLamp(Vector2 foot, Vector3 tileOrigin)
+        {
+            long k = OriginKey(tileOrigin);
+            if (!ghostLamps.TryGetValue(k, out var l)) ghostLamps[k] = l = new List<Vector2>();
+            l.Add(foot);
+            StatLampsDropped++;
+        }
+
+        public static List<Vector2> GhostLampsOf(Vector3 tileOrigin) => ghostLamps.TryGetValue(OriginKey(tileOrigin), out var l) ? l : NoGhosts;
+
+        /// <summary>The roadside objects' rule: within this of a drawn rail's outer edge.</summary>
+        public const float ObjectRailClearM = 1.5f;
+
+        /// <summary>(12-04 last pass) A roadside object's foot stands on the track: on a drawn bed (as <see cref="OnBed"/>)
+        /// or within <see cref="ObjectRailClearM"/> of a drawn rail (crossings and streetcar rails too). The objects are placed
+        /// as if there were no track (the mask does not know it), then the ones this says yes to are left out, so no other
+        /// object moves. Uses the map the line was last solved with; false before any.</summary>
+        public static bool OnTrack(Vector2 p)
+        {
+            if (!On || rMap == null) return false;
+            Load();
+            if (OnBed(rMap, rTrims, rBld, p)) return true;
+            float r = Gauge * 0.5f + HeadW + ObjectRailClearM;
+            foreach (var w in ways)
+            {
+                if (!w.Drawn || w.tunnel) continue;
+                if (p.x < w.min.x - 10f || p.y < w.min.y - 10f || p.x > w.max.x + 10f || p.y > w.max.y + 10f) continue;
+                Solve(rMap, rTrims, rBld, w);
+                for (int i = 0; i < w.n; i++)
+                {
+                    if (w.st[i] == StNone || w.st[i + 1] == StNone) continue;
+                    Vector2 a = w.p[i], d = w.p[i + 1] - a;
+                    float L2 = d.sqrMagnitude;
+                    float t = L2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(p - a, d) / L2) : 0f;
+                    if ((a + d * t - p).sqrMagnitude < r * r) return true;
+                }
+            }
+            return false;
+        }
 
         /// <summary>(12-04 follow-up) A tree whose foot stands on a drawn bed (its top and shoulders, or under a bridge's
         /// deck): CityTrees takes it out AFTER planting, so no other tree moves.</summary>

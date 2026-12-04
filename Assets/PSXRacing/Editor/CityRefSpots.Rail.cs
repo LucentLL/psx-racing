@@ -276,11 +276,13 @@ namespace PSXRacing.EditorTools
                 string only = System.Environment.GetEnvironmentVariable("PSX_RAIL_ONLY");
                 if (!string.IsNullOrEmpty(only)) places = places.Where(p => only.Split(',').Contains(p.id)).ToList();
 
+                var poleRemovedPlaces = new List<Vector2>();
                 // ---- trees ----
                 if (Has("trees"))
                 {
                     var tiles = new HashSet<(int, int)>();
                     foreach (var p in places) tiles.Add((Mathf.FloorToInt(p.at.x / CityMeshes.TileSize), Mathf.FloorToInt(p.at.y / CityMeshes.TileSize)));
+                    foreach (var item in (System.Environment.GetEnvironmentVariable("PSX_RAIL_EXTRATILES") ?? "").Split(new[] { ';' }, System.StringSplitOptions.RemoveEmptyEntries)) { var xz = item.Split(','); tiles.Add((Mathf.FloorToInt(float.Parse(xz[0], inv) / CityMeshes.TileSize), Mathf.FloorToInt(float.Parse(xz[1], inv) / CityMeshes.TileSize))); }
                     foreach (var w in CityRail.Ways)
                     {
                         if (tiles.Count >= 40) break;
@@ -289,16 +291,35 @@ namespace PSXRacing.EditorTools
                     }
                     int[] total = new int[2], onBed = new int[2];
                     int removedOnBed = 0, changedElsewhere = 0, keptOnBed = 0;
+                    var stillOn = new List<string>(); var objRemoved = new Dictionary<string, int>(); var objChanged = new Dictionary<string, int>(); var removedPoleAt = new List<Vector2>();
                     string Key(CityTrees.Tree t) => string.Format(inv, "{0:0.00},{1:0.00},{2:0.00},{3},{4:0.00},{5:0.0}", t.foot.x, t.foot.z, t.foot.y, (int)t.species, t.h, t.yawDeg);
                     foreach (var (tx, tz) in tiles)
                     {
                         var lists = new List<CityTrees.Tree>[2];
+                        var objs = new List<(string kind, string key, Vector2 foot, Vector2 foot2)>[2];
                         for (int pass = 0; pass < 2; pass++)
                         {
                             CityRail.On = pass == 1;
                             var tm = CityMeshes.Build(map, trims, bld, tx, tz);
                             var tt = CityTrees.Build(map, trims, bld, tm, tx, tz);
                             lists[pass] = new List<CityTrees.Tree>(tt.trees);
+                            // (12-04 last pass) the roadside objects, keyed by kind, place and orientation
+                            var ol = new List<(string kind, string key, Vector2 foot, Vector2 foot2)>();
+                            string F3(Vector3 q) => string.Format(inv, "{0:0.00},{1:0.00},{2:0.00}", q.x, q.y, q.z);
+                            if (tt.poles != null)
+                            {
+                                foreach (var pl in tt.poles.poles) ol.Add(("pole", F3(pl.foot) + "|" + F3(pl.lens), new Vector2(pl.foot.x, pl.foot.z), new Vector2(pl.foot.x, pl.foot.z)));
+                                foreach (var (pa, pb) in tt.poles.spans) ol.Add(("span", F3(pa.foot) + "|" + F3(pb.foot), new Vector2(pa.foot.x, pa.foot.z), new Vector2(pb.foot.x, pb.foot.z)));
+                            }
+                            if (tt.signs != null)
+                                foreach (var sg in tt.signs.signs)
+                                {
+                                    string nrm = sg.faces > 0 && sg.firstFace < tt.signs.faces.Count ? F3(tt.signs.faces[sg.firstFace].normal) : "-";
+                                    ol.Add(("sign:" + sg.kind, string.Format(inv, "{0}|{1:0.00},{2:0.00}|{3:0.00}|{4}", sg.kind, sg.pos.x, sg.pos.y, sg.bottom, nrm), sg.pos, sg.pos));
+                                }
+                            if (tt.signals != null) foreach (var sp in tt.signals.poles) ol.Add(("signal pole", F3(sp.foot) + "|" + sp.top.ToString("0.00", inv), new Vector2(sp.foot.x, sp.foot.z), new Vector2(sp.foot.x, sp.foot.z)));
+                            foreach (var lp in tm.lamps) if (lp.kind != CityMeshes.LampDeck) ol.Add(("street lamp", F3(lp.foot + tm.origin) + "|" + F3(lp.head + tm.origin), new Vector2(lp.foot.x + tm.origin.x, lp.foot.z + tm.origin.z), new Vector2(lp.foot.x + tm.origin.x, lp.foot.z + tm.origin.z)));
+                            objs[pass] = ol;
                             total[pass] += tt.trees.Count;
                             foreach (var t in tt.trees) if (CityRail.OnBed(map, trims, bld, new Vector2(t.foot.x, t.foot.z))) onBed[pass]++;
                         }
@@ -314,10 +335,55 @@ namespace PSXRacing.EditorTools
                             else if (!there) changedElsewhere++;
                         }
                         foreach (var t in lists[1]) if (!offKeys.Contains(Key(t))) changedElsewhere++;
+                        {
+                            var onK = new HashSet<string>(objs[1].Select(o => o.kind + "#" + o.key));
+                            var offK = new HashSet<string>(objs[0].Select(o => o.kind + "#" + o.key));
+                            foreach (var o in objs[0])
+                            {
+                                if (onK.Contains(o.kind + "#" + o.key)) continue;
+                                bool track = CityRail.OnTrack(o.foot) || CityRail.OnTrack(o.foot2);
+                                if (track) { objRemoved.TryGetValue(o.kind, out int c0); objRemoved[o.kind] = c0 + 1; if (o.kind == "pole" && removedPoleAt.Count < 6) removedPoleAt.Add(o.foot); }
+                                else { objChanged.TryGetValue(o.kind, out int c1); objChanged[o.kind] = c1 + 1; }
+                            }
+                            foreach (var o in objs[1]) if (!offK.Contains(o.kind + "#" + o.key)) { objChanged.TryGetValue(o.kind + " (new)", out int c2); objChanged[o.kind + " (new)"] = c2 + 1; }
+                            foreach (var o in objs[1]) if (o.kind != "span" && CityRail.OnTrack(o.foot)) { objChanged.TryGetValue(o.kind + " STILL ON TRACK", out int c3); objChanged[o.kind + " STILL ON TRACK"] = c3 + 1; stillOn.Add(o.kind + string.Format(inv, " at ({0:0.0}, {1:0.0}) {2}", o.foot.x, o.foot.y, LL(o.foot))); }
+                        }
                     }
+                    log.Append("ROADSIDE OBJECTS over the same tiles, removed because they stood on the track: " + (objRemoved.Count == 0 ? "none" : string.Join(", ", objRemoved.Select(kv => kv.Key + " " + kv.Value))) + "; changed anywhere else: " + (objChanged.Count == 0 ? "0" : string.Join(", ", objChanged.Select(kv => kv.Key + " " + kv.Value))) + "\n");
+                    foreach (var so in stillOn) log.Append("  still on the track: " + so + "\n");
+                    foreach (var rp in removedPoleAt) log.Append(string.Format(inv, "  removed pole at ({0:0.0}, {1:0.0}) {2}\n", rp.x, rp.y, LL(rp)));
+                    poleRemovedPlaces.AddRange(removedPoleAt);
                     log.Append($"TREES over {tiles.Count} track tiles: OFF {total[0]} trees, {onBed[0]} on a drawn bed | ON {total[1]} trees, {onBed[1]} on a bed. Removed from the bed: {removedOnBed}; trees changed anywhere else (moved, resized, new or gone off the bed): {changedElsewhere}\n");
                 }
 
+                // (12-04 last pass) THE POLE SCAN: every tile the drawn line runs through, its utility poles built with the track on
+                if (Has("poles"))
+                {
+                    CityRail.On = true;
+                    var set = new HashSet<(int, int)>();
+                    foreach (var w in CityRail.Ways)
+                        if (w.Drawn && w.solved)
+                            for (int i = 0; i <= w.n; i += 15) if (w.st[i] != CityRail.StNone) set.Add((Mathf.FloorToInt(w.p[i].x / CityMeshes.TileSize), Mathf.FloorToInt(w.p[i].y / CityMeshes.TileSize)));
+                    int p0 = CityRail.StatPolesDropped, s0 = CityRail.StatSpansDropped; CityRail.DroppedPoleAt.Clear();
+                    foreach (var (tx, tz) in set) CityPoles.Build(map, trims, bld, null, null, tx, tz);
+                    log.Append($"POLE SCAN over all {set.Count} tiles the line runs through: {CityRail.StatPolesDropped - p0} utility poles left out on the track, {CityRail.StatSpansDropped - s0} wire spans dropped with them (a span to or from a left-out pole is not drawn; the poles either side keep standing, so no wire ends in mid-air)\n");
+                    foreach (var dp in CityRail.DroppedPoleAt.Take(12)) log.Append(string.Format(inv, "  pole left out at ({0:0.0}, {1:0.0}) {2}\n", dp.x, dp.y, LL(dp)));
+                    foreach (var dp in CityRail.DroppedPoleAt) if (!poleRemovedPlaces.Any(q => (q - dp).sqrMagnitude < 200f * 200f)) poleRemovedPlaces.Add(dp);
+                }
+                // (12-04 last pass) two places where a pole was left out, for the near view
+                {
+                    int pk = 0;
+                    foreach (var rp in poleRemovedPlaces)
+                    {
+                        if (pk >= 2 || places.Any(p => p.kind == "pole-removed" && (p.at - rp).sqrMagnitude < 200f * 200f)) continue;
+                        float gy = CityMeshes.SharedGroundAt(map, trims, bld, rp.x, rp.y);
+                        Vector3 eye;
+                        if (map.NearestRoadPoint(rp, 60f, false, out int pe, out float ps, out _)) { var e = map.edges[pe]; var q = e.PointAt(Mathf.Clamp(ps - 30f, 0f, e.length)); eye = new Vector3(q.x, e.YAt(Mathf.Clamp(ps - 30f, 0f, e.length)) + EyeM, q.y); }
+                        else eye = new Vector3(rp.x - 20f, gy + EyeM, rp.y - 20f);
+                        places.Add(($"pole{++pk}", "pole-removed", rp, eye, new Vector3(rp.x, gy + 2f, rp.y)));
+                        log.Append(string.Format(inv, "  place pole{0}: ({1:0.0}, {2:0.0}) {3}\n", pk, rp.x, rp.y, LL(rp)));
+                    }
+                }
                 // ---- cost ----
                 if (Has("cost"))
                 {
@@ -366,7 +432,8 @@ namespace PSXRacing.EditorTools
                 {
                     CityRail.On = true;
                     log.Append("RAYS at every at-grade crossing (lane lines 15 m each side, 0.1 m): largest step cm, walls, holes, rail collider\n");
-                    int nX = 0, bad = 0;
+                    int nX = 0, bad = 0, kerbX = 0;
+                    var kerbList = new StringBuilder();
                     float worst = 0f;
                     foreach (var c in xs.Where(c => c.kind == "AT-GRADE" && c.edge >= 0))
                     {
@@ -400,7 +467,35 @@ namespace PSXRacing.EditorTools
                             }
                             if (pass == 1) maxStep = ms; else offStep = ms;
                             if (pass == 0) world.DropAll();
-                        }                        bool railCol = false;
+                        }
+                        // (12-04 last pass) A KERB ACROSS THE RAILS: down-rays every 0.1 m along the track through the whole
+                        // crossing band (the pavement, its kerb bands, a median joined between two carriageways): a step of
+                        // 0.10 m or more inside it is a raised median, island or sidewalk kerb that stays raised across the rails
+                        {
+                            var w = c.way;
+                            int a0 = c.i0, b0 = c.i1;
+                            while (a0 - 1 >= 0 && w.st[a0 - 1] == CityRail.StCross) a0--;
+                            while (b0 + 1 <= w.n && w.st[b0 + 1] == CityRail.StCross) b0++;
+                            float prevY = float.NaN, worstRise = 0f; Vector2 worstAt = c.at;
+                            for (int i = a0; i < b0; i++)
+                            {
+                                float L = Vector2.Distance(w.p[i], w.p[i + 1]);
+                                int ns = Mathf.Max(1, Mathf.CeilToInt(L / 0.1f));
+                                for (int q = 0; q < ns; q++)
+                                {
+                                    var p = Vector2.Lerp(w.p[i], w.p[i + 1], q / (float)ns);
+                                    if (!Physics.Raycast(new Vector3(p.x, w.tor[i] + 3f, p.y), Vector3.down, out var hit, 8f, ~0, QueryTriggerInteraction.Ignore)) { prevY = float.NaN; continue; }
+                                    if (!float.IsNaN(prevY) && Mathf.Abs(hit.point.y - prevY) > worstRise) { worstRise = Mathf.Abs(hit.point.y - prevY); worstAt = p; }
+                                    prevY = hit.point.y;
+                                }
+                            }
+                            if (worstRise >= 0.10f)
+                            {
+                                kerbX++;
+                                kerbList.Append(string.Format(inv, "  ({0:0.0}, {1:0.0}) {2} '{3}' cls {4}: a {5:0.00} m step across the rails at ({6:0.0}, {7:0.0})\n", c.at.x, c.at.y, LL(c.at), c.road, c.cls, worstRise, worstAt.x, worstAt.y));
+                            }
+                        }
+                        bool railCol = false;
                         foreach (var col in Object.FindObjectsByType<Collider>(FindObjectsInactive.Include)) if (col.gameObject.name == "Rail") railCol = true;
                         nX++;
                         if (maxStep > 0.02f || walls > 0 || holes > 0 || railCol) bad++;
@@ -409,6 +504,7 @@ namespace PSXRacing.EditorTools
                         world.DropAll();
                     }
                     log.Append(string.Format(inv, "  {0} crossings, {1} over 2 cm or with a wall / hole; worst step {2:0.0} cm\n", nX, bad, worst * 100f));
+                    log.Append($"KERBS ACROSS THE RAILS (a raised median, island or sidewalk kerb stays raised across the track; for the road rebuild): {kerbX} of {nX} crossings\n{kerbList}");
                 }
 
                 // ---- frames, top, light ----

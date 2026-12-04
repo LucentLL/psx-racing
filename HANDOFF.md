@@ -2,6 +2,40 @@
 
 **Default OFF.** `PSX_CITY_RAIL=1` draws the track (a city bake: the env is in the bake signature); LAB row `cityrail` (BuiltIn). `PSX_CITY_RAIL_LIGHT=0` leaves out the light rail and the streetcar; `PSX_CITY_RAIL_FURNITURE=0` the crossings' hardware and paint. **The tile cache format goes 6 -> 7** (a fourteenth mesh, `TileMeshes.rail`): every existing bake must be rebuilt.
 
+LAST PASS 12-04 (coordinator's two fixes and one list, 17:05; sheets `cityrail1204\sheets4`: xing1, xing3, pole1, pole2, near and driver's seat, before | after, EDITOR):
+1. **Roadside objects on the track: MET for poles, wire spans, signs and lamps, with one signal mast left and listed.** They are placed as if there were no track (their marks on the mask stay), then the ones whose foot stands on a drawn bed or within 1.5 m of a drawn rail are not built: utility poles (`CityPoles`), wire spans to or from such a pole, gantries / billboards and business pole signs (`CitySigns`), street lamps (`CityMeshes`: post, light and solid; the foot stays on the trees' mask as a ghost, `CityRail.GhostLamp`). A crossing's own masts are the track's and stay. A span to a left-out pole is dropped, so the wire runs to the poles either side and no wire ends in mid-air.
+   - Over all 1,565 tiles the line runs through: 61 utility poles left out, 72 spans dropped with them.
+   - Object by object, OFF vs ON (place, kind, height / head, rotation): over the 40 proof tiles 2 poles, 2 spans, 2 business signs, 1 street lamp left out, **0 other objects changed**, 0 trees changed; over 12 tiles holding left-out poles 12 poles, 14 spans, 2 business signs, 1 lamp left out, 0 other objects or trees changed.
+   - NOT handled: junction signal masts (`CitySignals`; leaving one out would leave its heads without a pole). One stands within 1.5 m of a rail at 746.0, 10173.3 (35.276100,-80.809500, the Jeff Adams Drive crossing): for the road rebuild.
+2. **Flashers unlit: MET.** The lenses are dark unlit red glass with a dull reflection, no hot spot (`tools/city/rail_signs_atlas.py`), and the rail signs material carries no emission or night face (`CityWorld.RailSignMat`): the same at noon, dusk and night; gates raised.
+3. **Kerbs across the rails (list only, nothing changed): 27 of 223 at-grade crossings** (about 15 places; double tracks come in pairs) where a raised median, island or sidewalk kerb of 0.10 m or more stays across the track (down-rays every 0.1 m along the track through the crossing band, one tile loaded). xing1's median was NOT caught by this probe (it lies outside the crossing band or past the loaded tile): check it by eye. Game x, z of the crossing, then of the step:
+- (-6143.5, -9361.6) 35.100320,-80.885230 'Rodney Street' cls 0: a 0.32 m step across the rails at (-6140.2, -9366.3)
+- (-12195.0, -7165.4) 35.120080,-80.951740 'South Tryon Street' cls 3: a 0.26 m step across the rails at (-12200.6, -7162.8)
+- (-12214.1, -7156.7) 35.120160,-80.951950 'South Tryon Street' cls 3: a 0.26 m step across the rails at (-12200.6, -7162.8)
+- (-5428.6, -2131.2) 35.165380,-80.877370 'Tyvola Road' cls 2: a 0.12 m step across the rails at (-5428.3, -2135.0)
+- (-5427.5, -2146.1) 35.165250,-80.877360 'Tyvola Road' cls 2: a 0.12 m step across the rails at (-5428.3, -2135.0)
+- (-5426.9, -3531.0) 35.152790,-80.877350 'Archdale Drive' cls 1: a 0.13 m step across the rails at (-5425.0, -3519.6)
+- (-5424.9, -3519.1) 35.152890,-80.877330 'Archdale Drive' cls 1: a 0.13 m step across the rails at (-5425.0, -3519.6)
+- (9616.8, 14019.6) 35.310710,-80.712010 'Back Creek Church Road' cls 1: a 0.11 m step across the rails at (9613.0, 14018.0)
+- (9611.3, 14017.2) 35.310690,-80.712070 'Back Creek Church Road' cls 1: a 0.11 m step across the rails at (9613.0, 14018.0)
+- (556.0, 7411.7) 35.251250,-80.811590 'North Tryon Street' cls 3: a 0.11 m step across the rails at (549.2, 7421.7)
+- (549.2, 7421.6) 35.251340,-80.811670 'North Tryon Street' cls 3: a 0.11 m step across the rails at (549.2, 7421.7)
+- (-9935.8, -7594.5) 35.116220,-80.926910 'Westinghouse Boulevard' cls 2: a 0.12 m step across the rails at (-9940.1, -7603.0)
+- (-9942.6, -7607.8) 35.116100,-80.926990 'Westinghouse Boulevard' cls 2: a 0.12 m step across the rails at (-9940.1, -7603.0)
+- (-11011.0, 10667.6) 35.280550,-80.938730 'Mount Holly Road' cls 1: a 0.18 m step across the rails at (-11009.1, 10665.7)
+- (-5271.4, 577.3) 35.189750,-80.875640 'South Boulevard' cls 2: a 0.12 m step across the rails at (-5278.2, 562.6)
+- (5119.6, 11309.8) 35.286330,-80.761430 'Periwinkle Hill Avenue' cls 1: a 0.11 m step across the rails at (5117.1, 11307.0)
+- (5113.7, 11303.1) 35.286270,-80.761500 'Periwinkle Hill Avenue' cls 1: a 0.11 m step across the rails at (5117.1, 11307.0)
+- (5858.2, 12873.0) 35.300400,-80.753310 'East McCullough Drive' cls 1: a 0.11 m step across the rails at (5863.1, 12882.3)
+- (5863.8, 12883.6) 35.300490,-80.753250 'East McCullough Drive' cls 1: a 0.11 m step across the rails at (5863.1, 12882.3)
+- (6546.8, 13971.2) 35.310280,-80.745740 'J W Clay Boulevard' cls 1: a 0.10 m step across the rails at (6538.6, 13961.6)
+- (6537.0, 13959.8) 35.310170,-80.745860 'J W Clay Boulevard' cls 1: a 0.10 m step across the rails at (6538.6, 13961.6)
+- (5856.8, 12888.2) 35.300530,-80.753330 'McCullough Drive' cls 1: a 0.11 m step across the rails at (5852.9, 12880.9)
+- (5852.5, 12880.3) 35.300460,-80.753380 'McCullough Drive' cls 1: a 0.11 m step across the rails at (5852.9, 12880.9)
+- (5689.1, 12321.3) 35.295430,-80.755170 'University Pointe Boulevard' cls 1: a 0.11 m step across the rails at (5686.9, 12312.8)
+- (5686.2, 12309.7) 35.295330,-80.755200 'University Pointe Boulevard' cls 1: a 0.11 m step across the rails at (5686.9, 12312.8)
+- (9616.4, 14025.7) 35.310770,-80.712010 'Back Creek Church Road' cls 1: a 0.11 m step across the rails at (9613.0, 14024.2)
+- (9608.2, 14021.9) 35.310730,-80.712100 'Back Creek Church Road' cls 1: a 0.11 m step across the rails at (9613.0, 14024.2)
 FOLLOW-UP 12-04 (coordinator's five fixes, re-shot 16:36; sheets in the agent's scratch `cityrail1204\sheets3`, frames `proof4`):
 1. **Junction mouths: MET.** Where a crossing's panels fall inside a junction's crosswalk and stop-bar band (`CitySignals.CrossStopBackM` past the trim) only the rail heads and flangeways are drawn, so the crosswalk stays on top; no stop line or RXR is painted inside a junction or within 6 m of its crosswalk / bar (`CityRail.InMouth`). Touches 84 of the 223 at-grade crossings: panels cut at 54, 94 approach stop lines left to the junction's own bar, 15 RXR left out. Examples mouth1 (Brookshire Blvd, = xing1), mouth2 (Old Statesville Rd), mouth3 (East Arrowood Rd).
 2. **Height tolerance 0.7 m: MET.** A road up to 0.7 m over the line's smoothed ground is crossed at grade, the track rising to it (ease at least 30 m, long enough that the steepest grade stays at 2 %); the road does not move. AT-GRADE 179 -> 223, HEIGHT-FAULT 48 -> 4. Heavy rail drawn 512.2 -> 519.5 of 527.8 km, light rail 61.3 -> 63.8 of 69.6 km.

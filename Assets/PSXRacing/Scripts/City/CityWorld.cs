@@ -2159,6 +2159,10 @@ namespace PSXRacing.City
                 railSignMat.mainTexture = railSignTex;
                 railSignMat.mainTextureScale = Vector2.one;
                 railSignMat.mainTextureOffset = Vector2.zero;
+                // no trains: nothing on it glows (the flashers are unlit glass at every hour)
+                if (railSignMat.HasProperty("_Emission")) railSignMat.SetFloat("_Emission", 0f);
+                if (railSignMat.HasProperty("_NightFace")) railSignMat.SetFloat("_NightFace", 0f);
+                if (railSignMat.HasProperty("_NightWin")) railSignMat.SetFloat("_NightWin", 0f);
             }
             return railSignMat;
         }
