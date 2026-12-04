@@ -204,7 +204,7 @@ namespace PSXRacing.EditorTools
         static readonly List<LgPoly> lgPolys = new List<LgPoly>(1 << 18);
         static readonly Dictionary<long, List<int>> lgPolyGrid = new Dictionary<long, List<int>>(1 << 16);
         const float LgPolyCell = 16f;
-        static int lgUntappedTris;
+        static int lgUntappedTris, lgLotVerts;
 
         static void LgAddPoly(int edge, double x0, double z0, double x1, double z1, double x2, double z2, double x3, double z3, float y, float sA = 0f, float sB = 0f)
         {
@@ -610,6 +610,15 @@ namespace PSXRacing.EditorTools
                 for (int k = 1; k < fa.count; k++) { f.x[k - 1] = (double)o.x + verts[i + k].x; f.z[k - 1] = (double)o.z + verts[i + k].z; f.y[k - 1] = o.y + verts[i + k].y; }
                 for (int k = 0; k < fa.count; k++) tapped[i + k] = true;
                 lgFans.Add(f);
+            }
+            // (yards fix 12-04 PM) lot pavement, a yard's asphalt, stall lines and driveway corridors: named by the tap,
+            // not road pavement - never an edge's seam, never the pavement a line is judged against
+            foreach (var lp in tap.lots)
+            {
+                int lb = BaseOf(lp.slot);
+                if (lb < 0 || lb + lp.bucketV + lp.strips - 1 >= verts.Length) { lgTapNotes++; continue; }
+                for (int q = 0; q < lp.strips; q++) tapped[lb + lp.bucketV + q] = true;
+                lgLotVerts += lp.strips;
             }
             // every triangle the tap does not name (fans' own triangles, pockets, merge patches, anything else in the roads mesh)
             for (int sm = 0; sm < tm.roadSlots.Length; sm++)
@@ -1547,7 +1556,7 @@ namespace PSXRacing.EditorTools
             lgMap = map;
             lgPieces = new List<LgPiece>[map.edges.Length]; lgSpans = new List<LgSpan>[map.edges.Length]; lgByEdge = new List<int>[map.edges.Length];
             lgGhosts.Clear(); lgFans.Clear(); lgStrands.Clear(); lgFails.Clear(); lgHandOverAt.Clear();
-            lgTapNotes = lgQuads = lgPaintQuads = lgGlyphQuads = lgDoubleSpans = lgTiles = lgSeamSpans = lgMarks = lgSolidLane = lgUntappedTris = lgKinkFacets = lgEndsTypeChange = lgEndsEdgeLine = lgCtlEqual = lgKinkCorners = lgStepCorners = lgMouthPassed = lgTerminalPassed = lgJointRetyped = lgTwltlHandOvers = lgGradeFacets = lgSharpJoins = lgEndsAtJunction = lgKinkGore = lgUnderOther = lgOverlapReadings = lgHairpins = 0; lgOverlapSeen.Clear(); lgStretchedM = 0; lgStripeM = 0; lgStripeQuads = 0; lgChannelChains = 0;
+            lgTapNotes = lgQuads = lgPaintQuads = lgGlyphQuads = lgDoubleSpans = lgTiles = lgSeamSpans = lgMarks = lgSolidLane = lgUntappedTris = lgLotVerts = lgKinkFacets = lgEndsTypeChange = lgEndsEdgeLine = lgCtlEqual = lgKinkCorners = lgStepCorners = lgMouthPassed = lgTerminalPassed = lgJointRetyped = lgTwltlHandOvers = lgGradeFacets = lgSharpJoins = lgEndsAtJunction = lgKinkGore = lgUnderOther = lgOverlapReadings = lgHairpins = 0; lgOverlapSeen.Clear(); lgStretchedM = 0; lgStripeM = 0; lgStripeQuads = 0; lgChannelChains = 0;
             lgPolys.Clear(); lgPolyGrid.Clear(); lgFanTap = null; lgBarV.Clear(); lgCurbV.Clear();
             var t = CityMeshes.ComputeTrims(map);
             lgTrims = t;
@@ -1985,7 +1994,7 @@ namespace PSXRacing.EditorTools
                 File.WriteAllText(Path.Combine(root, "city_linegate_food.tsv"), fd.ToString());
             }
             Line($"  not judged for shape: {lgChannelChains} channelizing lines (solid white where the road's own layout has no line: a gore's side, a turning roadway's edge)");
-            Line($"  read: {lgPolys.Count} pavement polygons ({lgUntappedTris} triangles of other emitters), {lgSeamSpans} span sides are seams with other pavement, {lgMarks} short marks, {lgSolidLane} solid lane / channelizing lines cut from the edge-line column; {lgSharpJoins} candidate joins refused for meeting at more than 45 deg (a gore's V tip)");
+            Line($"  read: {lgPolys.Count} pavement polygons ({lgUntappedTris} triangles of other emitters; {lgLotVerts} lot / yard / driveway vertices named by the tap and left out), {lgSeamSpans} span sides are seams with other pavement, {lgMarks} short marks, {lgSolidLane} solid lane / channelizing lines cut from the edge-line column; {lgSharpJoins} candidate joins refused for meeting at more than 45 deg (a gore's V tip)");
             Line($"  SURFACE census: {lgStretchedM:0} m of ribbon with a pavement strip stretched or squeezed past 1.25x; {lgStripeQuads} thin strips ({lgStripeM:0} m: the gap inside a double line, the strip beside a curb) drawn from a whole lane band - not failed; {lgDoubleSpans} spans drawn twice");
             Line($"  passed by rule: {lgKinkFacets} curve facets (a deflection over 4 m chords gone over 8 / 16 m chords: a curve drawn as a polyline, or a facet within 2.5 cm of its curve); {lgUnderOther} sharp kinks, S-jogs or line shifts (10 deg, 45 deg, steeper than 1:1.5) within 60 m of a ramp's diverge / merge (its gore's V read through hidden paint); {lgOverlapReadings} more over another road's pavement (recorded as SURFACE: two roads' pavement drawn over each other); {lgHairpins} S-jogs swinging 75 deg and back within 12 m (a gore's V read as a hairpin); {lgGradeFacets} grade breaks gone over 20 / 40 m chords (a vertical curve drawn in facets); {lgTerminalPassed} pavement-edge moves at freeway ramp terminals within the AASHTO terminal taper ({LineGateRules.TerminalRate:0}:1); {lgKinkCorners} kinks ({lgKinkGore} more at a gore's nose) and {lgStepCorners} pavement-edge steps at junction corners (15 m from the drawn end at a node of 1 or 3+ arms: the mouth strip and its curb return); {lgEndsTypeChange} line ends inside an edge and {lgJointRetyped} at a joint where another line of another pattern continues it (MUTCD 2009 3B.04 / 3A.06: a pattern change); {lgTwltlHandOvers} TWLTL boundary lines ending at a joint where the solid white line of one direction's left-turn lane takes over (MUTCD 2009 3B.03 P03, 3B.04 P25, Figure 3B-7); {lgEndsAtJunction} line ends within 25 m of a junction (the stop line or crosswalk: MUTCD 2009 3B.16 / 3B.18); {lgEndsEdgeLine} edge-line ends inside an edge (MUTCD 2009 3B.06 / 3B.07: edge lines may stop at curbs, driveways, openings); {lgCtlEqual} side roads with no control meeting a road of their own class (MUTCD 2009 2B.04: the basic right-of-way rule); {lgMouthPassed} road mouths whose nearest solid line is the far side's, a centre yellow (a left turn) or a split's own yellow");
         }

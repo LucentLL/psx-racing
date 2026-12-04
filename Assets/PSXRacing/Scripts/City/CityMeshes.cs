@@ -1125,6 +1125,10 @@ namespace PSXRacing.City
             /// <summary>Gore quads (junction-slab slot, no paint): pavement for
             /// the gate's D1. sA/sB are arcs on the HOST edge.</summary>
             public readonly List<Span> gores = new List<Span>();
+            /// <summary>(yards fix 12-04 PM) Lot pavement, a yard's asphalt, stall lines and driveway corridors
+            /// drawn in road slots: slot, bucketV, and the vertex count in <c>strips</c>. Not road pavement: the
+            /// gate leaves them out of the pavement it reads edges and seams from.</summary>
+            public readonly List<Span> lots = new List<Span>();
             /// <summary>tm.roads' vertex index of each used slot's first vertex,
             /// in tm.roadSlots order (MeshFrom concatenates the buckets).</summary>
             public int[] slotBase;

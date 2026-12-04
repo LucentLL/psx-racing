@@ -619,7 +619,9 @@ namespace PSXRacing.City
                 else { first.Add(p00); first.Add(p11); first.Add(p01); }
                 lotOut.Add(first);
                 G2CutLotOut(cx0, cz0, cx1, cz1, o2);
+                lotTap = tm.tap;   // (yards fix) a yard's asphalt is named in the road tap too
                 G2EmitClassified(lotOut, o, cx0, cz0, cx1, cz1);
+                lotTap = null;
             }
             G2Stats.ticks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
         }

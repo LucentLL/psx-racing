@@ -450,11 +450,16 @@ namespace PSXRacing.City
         /// lays the plain quad). The cell's two triangles share the diagonal
         /// (0,0)-(1,1), as Bucket.Up draws it.
         /// </summary>
+        /// <summary>(yards fix) While set, every lot piece EmitFlat draws is named in this road tap.</summary>
+        static RoadTap lotTap;
+
         static bool LotCell(CityMap map, TileMeshes tm, Vector3 p00, Vector3 p01, Vector3 p11, Vector3 p10, bool paved)
         {
             if (tileLots.Count == 0) return false;
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            lotTap = tm.tap;   // (yards fix) the lot pieces drawn in road slots are named in the road tap
             bool r = LotCellBody(map, tm, p00, p01, p11, p10, paved);
+            lotTap = null;
             LotStats.ticks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
             return r;
         }
@@ -861,6 +866,11 @@ namespace PSXRacing.City
         static void EmitFlat(Bucket bk, List<Vector3> piece, Vector3 o, bool stall)
         {
             int v0 = bk.v.Count;
+            if (lotTap != null)
+            {
+                int si = System.Array.IndexOf(buckets, bk);
+                if (si >= 0) lotTap.lots.Add(new RoadTap.Span { slot = si, bucketV = v0, strips = piece.Count, edge = -1 });
+            }
             foreach (var p in piece)
             {
                 bk.v.Add(p);
