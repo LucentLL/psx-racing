@@ -613,6 +613,7 @@ namespace PSXRacing.EditorTools
             }
             // (yards fix 12-04 PM) lot pavement, a yard's asphalt, stall lines and driveway corridors: named by the tap,
             // not road pavement - never an edge's seam, never the pavement a line is judged against
+            if (Environment.GetEnvironmentVariable("PSX_LG_LOTS") == "1")   // (yards fix, OFF by default: the edge then runs on over a driveway mouth and its curb cut reads as STEP / KINK; it needs a mouth rule first)
             foreach (var lp in tap.lots)
             {
                 int lb = BaseOf(lp.slot);
