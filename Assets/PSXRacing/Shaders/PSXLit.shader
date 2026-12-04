@@ -177,6 +177,13 @@ Shader "PSX/Lit"
         // _BlendParams: x its repeats a metre, y the patches' size (m), z cover 0..1
         [HideInInspector] _BlendTex ("Blend layer", 2D) = "white" {}
         [HideInInspector] _BlendParams ("Blend params", Vector) = (0.25, 14, 0.45, 0)
+        // THE BEACH PROOF STRETCH (PSX_SANDSPLAT): three sands, their repeats a metre, the inner tint, and the switch
+        [HideInInspector] _SandSplat ("Sand splat", Float) = 0
+        [HideInInspector] _SplatA ("Splat sand A", 2D) = "grey" {}
+        [HideInInspector] _SplatB ("Splat sand B", 2D) = "grey" {}
+        [HideInInspector] _SplatC ("Splat sand C", 2D) = "grey" {}
+        [HideInInspector] _SplatTiles ("Splat repeats a metre", Vector) = (0.5, 0.5, 0.2, 0)
+        [HideInInspector] _SplatTint ("Splat tint", Color) = (1, 1, 1, 1)
         // the second layer's own tint over _Color (FALL 2's leaf patches; white = as before)
         [HideInInspector] _BlendTint ("Blend tint", Color) = (1,1,1,1)
         // THE ROAD CUT'S ROCK (PSX_ROCKFACE, the mountain stages on PC): a
@@ -388,6 +395,10 @@ Shader "PSX/Lit"
             #pragma shader_feature_local __ PSX_LODFADE
             #pragma shader_feature_local_fragment __ PSX_GROUNDBLEND
             #pragma shader_feature_local_fragment __ PSX_ROCKFACE
+            // THE BEACH PROOF STRETCH (beach-proof 12-04, PSXRacingBuilder.BeachProof.cs): the pack's sand layers
+            // blended by a painted splat (the vertex colour), only on the stretch's own ground material; with
+            // PSX_HD (its normal map) and separate samplers only - no new sampler state, nothing on a phone
+            #pragma shader_feature_local_fragment __ PSX_SANDSPLAT
             // the furniture draws from the prop atlas too
             #if defined(PSX_ATLAS_RECT) || defined(PSX_FURNITURE)
                 #define PSX_ATLAS 1
@@ -596,6 +607,22 @@ Shader "PSX/Lit"
             sampler2D _BlendTex;
             float4 _BlendParams;
             float4 _BlendTint;
+            // THE BEACH PROOF STRETCH: the splat rides in the vertex colour (r the venue's own floor at the stretch's
+            // edge, g the second sand, b the rippled sand) through tileUV, which a stage's ground never reads
+            float _SandSplat;
+            float4 _SplatTiles, _SplatTint;
+        #if defined(PSX_SANDSPLAT) && defined(UNITY_SEPARATE_TEXTURE_SAMPLER)
+            #define PSX_SANDSPLAT_ON 1
+            Texture2D _SplatA, _SplatB, _SplatC;
+          #ifdef PSX_HD
+            // the HD variant is at the sampler budget: the sands share the HD normal's sampler
+            #define PSX_SPLAT_SAMPLER sampler_HDNormal
+          #else
+            // (TextureHD takes PSX_HD off in the editor and wherever the HD tier is off: the splat must not go with it)
+            SamplerState sampler_SplatA;
+            #define PSX_SPLAT_SAMPLER sampler_SplatA
+          #endif
+        #endif
             float PSXBlendHash(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
             float PSXBlendNoise(float2 p)
             {
@@ -2139,6 +2166,8 @@ Shader "PSX/Lit"
                 // luminaires' light rides in tileUV.z (a guide draw is never a
                 // proxy, the only reader of z): no new interpolator
                 if (_NightVtx > 0.5) o.tileUV.z = v.uv2.x;
+                // THE BEACH PROOF STRETCH's splat (its own material only: _TileFade and _NightVtx are 0 there)
+                if (_SandSplat > 0.5) o.tileUV = v.color.rgb;
                 // THE GUIDE LEGENDS LEAD (signs round 2, the glyph fix): a legend
                 // mosaic's vertex (UV2.y 1) is pulled GUIDE_LEAD_STEPS steps of a
                 // 24-bit depth buffer toward the eye along its own ray - the same
@@ -2202,6 +2231,13 @@ Shader "PSX/Lit"
                 // ROUND 3: a facade pixel on an HD column (its slice), and its glass mask
                 float facArr = 0.0, facGlassHD = 0.0, facSlice = 0.0;
                 float2 gUV = float2(0.0, 0.0), gDx = float2(0.0, 0.0), gDy = float2(0.0, 0.0);
+              #ifdef PSX_SANDSPLAT_ON
+                // the stretch's normal map is the base sand's, at the base sand's own tile in world metres; none
+                // where the venue's floor shows (the splat's r: the stretch's edge)
+                hdUV = i.wpos.xz * _SplatTiles.x;
+                hdDx = dWx.xz * _SplatTiles.x; hdDy = dWy.xz * _SplatTiles.x;
+                hdOff = saturate(i.tileUV.x);
+              #endif
             #endif
                 // the repeat the lit-window hash is anchored to: the TILED uv
                 float2 winUV = uv;
@@ -2631,6 +2667,19 @@ Shader "PSX/Lit"
                         tex.rgb = lerp(tex.rgb, bt.rgb * _Color.rgb * _BlendTint.rgb, bm);
                     }
                 }
+              #ifdef PSX_SANDSPLAT_ON
+                // THE BEACH PROOF STRETCH: the pack's own sands at its own tile sizes (world metres), blended by the
+                // painted splat as the pack's demo terrain blends its layers; the venue's floor (above) where r says
+                {
+                    float3 sw = saturate(i.tileUV);
+                    float2 wxz = i.wpos.xz;
+                    float3 sA = _SplatA.SampleGrad(PSX_SPLAT_SAMPLER, wxz * _SplatTiles.x, dWx.xz * _SplatTiles.x, dWy.xz * _SplatTiles.x).rgb;
+                    float3 sB = _SplatB.SampleGrad(PSX_SPLAT_SAMPLER, wxz * _SplatTiles.y, dWx.xz * _SplatTiles.y, dWy.xz * _SplatTiles.y).rgb;
+                    float3 sC = _SplatC.SampleGrad(PSX_SPLAT_SAMPLER, wxz * _SplatTiles.z, dWx.xz * _SplatTiles.z, dWy.xz * _SplatTiles.z).rgb;
+                    float3 inner = lerp(lerp(sA, sB, sw.g), sC, sw.b) * _SplatTint.rgb;
+                    tex.rgb = lerp(inner, tex.rgb, sw.r);
+                }
+              #endif
             #endif
                 // THE LAND AT DISTANCE (see _HorizonMacro): the floor turns into
                 // the canopy over it, shaped by the pack's hill map; without the
@@ -3178,7 +3227,9 @@ Shader "PSX/Lit"
                 // (leaflight round 2) A TRUNK UNDER ITS CROWN: a forest tree's bark (the same draw's frame, not a leaf)
                 // sees the sky round its crown and its neighbours' (LEAF_BARK_SKY), and past the leaf shadow map's
                 // reach the sun as the forest's mean through the leaves (near the eye the map already patterns it)
-                if (_LeafVivid.z < 0.5 && i.crownF.w > 0.0 && _PSXBareDress < 0.5 && _PSXLookOff2.w < 0.5 && _PSXSunModel > 0.5 && _PSXNight < 0.999)
+                // (beach-proof 12-04) _LeafVivid.z -1: a low plant lit as the ground it stands on (the dune grass, the
+                // wrack): no canopy over it - this halved its sky and cut its sun to 0.35 past the leaf map (far dark)
+                if (_LeafVivid.z < 0.5 && _LeafVivid.z > -0.5 && i.crownF.w > 0.0 && _PSXBareDress < 0.5 && _PSXLookOff2.w < 0.5 && _PSXSunModel > 0.5 && _PSXNight < 0.999)
                 {
                     float bkW; PSXLeafMapVis(i.wpos, eyeDist, bkW);
                     float bkDay = saturate((1.0 - _PSXNight) * 8.0);

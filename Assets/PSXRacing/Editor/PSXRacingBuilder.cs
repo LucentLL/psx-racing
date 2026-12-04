@@ -883,6 +883,7 @@ namespace PSXRacing.EditorTools
             else BuildScenery(waypoints, pathGO.transform);
             if (def.stage && theme.stageHomes) BuildStageHomes(waypoints, pathGO.transform);
             if (def.stage) BuildBeachPlants(waypoints, pathGO.transform);   // the Bogue dune grass, scrub, pines, wrack (after the houses; off elsewhere)
+            if (def.stage) BuildBeachProof(waypoints, pathGO.transform);    // Emerald Isle's 300 m pack-style stretch, OLD and NEW (PSXRacingBuilder.BeachProof.cs; PC content only)
             // After everything that stands in the light (the forest, the
             // homes, the decks), before the dress is attached: it keys the
             // dresses' materials too.

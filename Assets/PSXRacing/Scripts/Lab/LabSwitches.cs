@@ -338,6 +338,15 @@ namespace PSXRacing
                 builtValue = () => UnityEngine.GameObject.Find("BeachPlants") != null ? "NEW + PLANTS (BUILD)"
                                  : UnityEngine.GameObject.Find("BeachDress") != null ? "NEW, PLANTS OFF (BUILD)" : null,
             });
+            // beach-proof 12-04: ONE 300 m stretch of Emerald Isle built the way the Coast & Dunes pack builds its own
+            // demo scene; both sets are in the scene, the row shows one (live). PC only.
+            Register(new LabRow
+            {
+                id = "beachproof", group = LabGroup.World, name = "BEACH: PACK-STYLE STRETCH", when = LabWhen.Now, pcOnly = true,
+                def = () => BeachProof.DefaultOn,
+                look = "Emerald Isle, 300 m of the run (HANDOFF names where): dunes, the pack's blended sands, dune grass and scrub at the pack's density, the rope fence and the wrack. OLD = the venue's ground there.",
+                env = new[] { "PSX_BEACHPROOF" }, members = new[] { "BeachProof.On" },
+            });
             // tunnel round 2b (merged 11-25): build-time switches of the stage scenes, listed so a screenshot's build is known
             Register(new LabRow
             {

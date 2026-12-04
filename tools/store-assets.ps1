@@ -428,7 +428,20 @@ $wanted = @(
          @("8b5d4c8cd7fbb8c4991d6f6b29b9dd8f", "Coast/Wrack/seaweed_01_D.fbx"),
          @("d87576c1455582540882c757bdb3ff0f", "Coast/Wrack/seaweed_01_E.fbx"),
          @("6243368ea1bccd049af1c368072c439e", "Coast/Wrack/shells_01_A.fbx"),
-         @("251209da0792f5040bdeb0dbd0352954", "Coast/Wrack/shells_01_B.fbx")) },
+         @("251209da0792f5040bdeb0dbd0352954", "Coast/Wrack/shells_01_B.fbx"),
+         # THE BEACH PROOF STRETCH (2026-12-04, beach-proof, PSXRacingBuilder.BeachProof.cs): the demo terrain's
+         # two main sands (Sand_01 58 %, Sand_08 20 %) with the base's normal and AO/height/smoothness maps, and
+         # the rope fence along the dune foot
+         @("0bc7a2877a1c9f34facaf202e6bebd35", "Coast/Ground/T_ground_sand_01_BC.png"),
+         @("650cee954e59c59449b3c8da3b1576e7", "Coast/Ground/T_ground_sand_01_N.png"),
+         @("744058a2a8ddf404aa4271f7a5a8e1a0", "Coast/Ground/T_ground_sand_01_AO_H_SM.png"),
+         @("f202eb49722dfa54194ff22ef8fb8c52", "Coast/Ground/T_ground_sand_08_BC.png"),
+         @("4a5d11987a271b04ab8cb551844e67b1", "Coast/Fence/wooden_fence_pole_A.fbx"),
+         @("c808b122a29264d47a8b76508531ce75", "Coast/Fence/wooden_fence_pole_B.fbx"),
+         @("665d220180eb9f24e8da691f9a082c26", "Coast/Fence/wooden_fence_rope_span_A.fbx"),
+         @("f5e43fd3dfe9e054793fa9f6eadbaab2", "Coast/Fence/wooden_fence_rope.fbx"),
+         @("3cb3a3133f1a6654a8bcf8df8db6d857", "Coast/Fence/T_wooden_fence_BC.png"),
+         @("8bc241f44bf6e9242b8ed0c74db4774b", "Coast/Fence/T_wooden_fence_N.png")) },
     # Charlotte's willow-oak stand-in and park/yard hero tree (2026-11-11, ctrees)
     @{ Pkg = "Objective Environment\3D ModelsVegetation\Big Oak Tree FREE.unitypackage"
        Files = @(
