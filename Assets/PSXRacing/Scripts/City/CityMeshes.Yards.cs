@@ -314,7 +314,7 @@ namespace PSXRacing.City
                         var f = map.footprints[fi];
                         if (f.part || f.pts == null || f.pts.Length < 3) continue;
                         float w = G2ApronOf(map, fi);
-                        float clr = w > 0f ? Mathf.Max(w, 3f) + 0.75f : 1.5f;
+                        float clr = w > 0f ? Mathf.Max(w, 3f) + 0.25f : 1.5f;
                         float x0 = float.MaxValue, z0 = float.MaxValue, x1 = float.MinValue, z1 = float.MinValue;
                         foreach (var q in f.pts) { x0 = Mathf.Min(x0, q.x); z0 = Mathf.Min(z0, q.y); x1 = Mathf.Max(x1, q.x); z1 = Mathf.Max(z1, q.y); }
                         if (x1 + clr < pc.box.x || x0 - clr > pc.box.z || z1 + clr < pc.box.y || z0 - clr > pc.box.w) continue;
@@ -451,7 +451,7 @@ namespace PSXRacing.City
                 yOF = new Vector2(Vector2.Dot(cbW, yAx), Vector2.Dot(cbW, yBx)); yOrgW = bf.centre;
                 var buF = new Vector2(Vector2.Dot(bu, yAx), Vector2.Dot(bu, yBx)); var bvF = new Vector2(Vector2.Dot(bv, yAx), Vector2.Dot(bv, yBx));
                 var axesB = new[] { buF, -buF, bvF, -bvF };
-                float apron = Mathf.Max(G2ApronOf(map, bi), 3f) + 0.75f;
+                float apron = Mathf.Max(G2ApronOf(map, bi), 3f) + 0.25f;
                 var toRoad = nearRoadPt - bf.centre; var toRoadF = new Vector2(Vector2.Dot(toRoad, yAx), Vector2.Dot(toRoad, yBx));
                 if (toRoadF.sqrMagnitude < 1e-6f) toRoadF = buF;
                 toRoadF.Normalize();
@@ -491,7 +491,7 @@ namespace PSXRacing.City
                     while (m < maxModules && misses < 10)
                     {
                         bool any = false;
-                        foreach (float D in kind == 3 ? new[] { dSingle } : new[] { dDouble, dSingle })
+                        foreach (float D in kind == 3 ? new[] { dSingle } : (m == 0 ? new[] { dDouble, dSingle, StallD } : new[] { dDouble, dSingle }))
                         {
                             int got = YardModule(map, lots, kind, tf, nf, tW, nW, s, D, tLo, tHi);
                             if (got > 0) yDbg?.Append($"building {bi} side {k} module {m} depth {s:0}..{s + D:0}: {got} lots; ");
@@ -583,7 +583,7 @@ namespace PSXRacing.City
             {
                 bool ok = true;
                 // (3b) 0.75 m inside the module's two long sides: a neighbouring module's cells leave the raster
-                for (float n = s + 0.75f; n <= s + D - 0.75f + 1e-3f && ok; n += 1f)
+                for (float n = s + 0.75f; n <= s + D - 0.75f + (D < YardAisleM ? YardAisleM - 0.5f : 0f) + 1e-3f && ok; n += 1f)   // (a row at the wall: its aisle beyond it must be yard too)
                     ok = YVF(tf, nf, t, n) && YVF(tf, nf, t, Mathf.Min(n + 0.5f, s + D - 0.75f));
                 if (ok) { if (float.IsNaN(runStart)) runStart = t; last = t; }
                 else if (!float.IsNaN(runStart)) { yRuns.Add(new Vector2(runStart, last)); runStart = float.NaN; }
@@ -654,7 +654,7 @@ namespace PSXRacing.City
                 bool flip = u != tW;
                 var foots = new List<Vector2>(); var ns = new List<byte>(); var us = new List<Vector2>();
                 var holes = new List<Vector2[]>(); var hk = new List<byte>();
-                float vRow0 = s + YardAisleM;
+                float vRow0 = D < YardAisleM ? s : s + YardAisleM;   // (3b) a row at the wall: the aisle is the yard beyond it
                 // islands and runs along t, from ta
                 float tcur = ta;
                 void Island(float t0, float t1)
@@ -692,7 +692,7 @@ namespace PSXRacing.City
         public const string YardResName = "charlotte_yards";
         const uint YardMagic = 0x44524159u;   // "YARD"
         /// <summary>Bump when the rule changes: a kept result of another version is not read.</summary>
-        const int YardVersion = 2;   // 2: every building's walls, driveway squares
+        const int YardVersion = 3;   // 2: every building's walls, driveway squares
         public static string YardSource = "";
         static uint yardKey;
 

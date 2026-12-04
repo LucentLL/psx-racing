@@ -687,7 +687,9 @@ namespace PSXRacing.City
                 FreePoly(piece);
             }
             islandTops.Clear();
+            yield return 0;   // (round 3) a step after the tops, one after the kerb fill
             EmitLotEntKerbFill(map, tm, min);   // (lot entrances) the kerb's opening the throat's width
+            yield return 0;
             var curbSlot = buckets[(int)Slot.Pavement].Count > 0 ? Slot.Pavement : buckets[(int)Slot.Concrete].Count > 0 ? Slot.Concrete : Slot.Pavement;
             var curb = buckets[(int)curbSlot];
             foreach (int li in tileLots)
