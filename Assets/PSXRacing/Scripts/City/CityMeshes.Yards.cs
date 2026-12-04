@@ -273,6 +273,7 @@ namespace PSXRacing.City
                         var p = P(i, j);
                         if (CityCanopy.Fraction(p.x, p.y) >= G2CanopyThr) yv[ix] = false;
                     }
+            YardClearGreen(pc.box);   // (item 5) no row in a park, a lawn, a school's or a cemetery's ground
             long tk2 = System.Diagnostics.Stopwatch.GetTimestamp();
             YardStats.tScan += tk1 - tk0; YardStats.tCanopy += tk2 - tk1;
             // a box of the frame round a world rect, as cell ranges
@@ -598,6 +599,7 @@ namespace PSXRacing.City
                 foreach (var v in G2YardRule) Mix(v);
                 MixF(G2CanopyThr); MixF(YardReachM); MixF(G2UptownM); Mix(G2YardNeedsBuilding ? 1 : 0);
                 MixF(G2ApronShop); MixF(G2ApronWork); MixF(G2ApronOther);
+                if (GreenOn) { EnsureGreens(); Mix(0x47524e ^ GreenRingCount); }
                 return h;
             }
         }
@@ -645,6 +647,22 @@ namespace PSXRacing.City
             finally { Resources.UnloadAsset(ta); }
         }
 
+        /// <summary>For the ground audit's pictures: is the plan point on a lot's pavement inside a stall row?</summary>
+        public static bool LotStallBandForTools(CityMap map, Vector2 q)
+        {
+            if (!LotsOn || map.lots == null) return false;
+            EnsureLots(map);
+            var ll = LotsInTile(map, Mathf.FloorToInt(q.x / TileSize), Mathf.FloorToInt(q.y / TileSize));
+            if (ll == null) return false;
+            foreach (int li in ll)
+            {
+                var L = map.lots[li]; var b = L.box;
+                if (q.x < b.x || q.x > b.z || q.y < b.y || q.y > b.w || L.runFoot == null) continue;
+                if (LotClass(map, li, q, false) == 1 && InStallBand(L, q)) return true;
+            }
+            return false;
+        }
+
         /// <summary>For the ground audit: is the plan point on a lot's island (a raised kerbed top)?</summary>
         public static bool LotIslandForTools(CityMap map, Vector2 q)
         {
@@ -662,7 +680,7 @@ namespace PSXRacing.City
         }
 
         // ---- the census (the ground audit) --------------------------------------
-        public struct YardCensusResult { public int yards, fronting, withDrive, frontingNoDrive, laid; public List<string> noDriveAt; }
+        public struct YardCensusResult { public int yards, fronting, withDrive, frontingNoDrive, laid, yardLotsInGreen, corridorsInGreen; public List<string> noDriveAt; }
 
         /// <summary>Every yard parcel (as InstallYardLots counts them): does it front a street (its yard
         /// within 12 m of a street's walk), has a driveway (an entrance's way runs into the parcel within
@@ -676,6 +694,17 @@ namespace PSXRacing.City
             var ents = map.lotEntrances ?? System.Array.Empty<CityMap.LotEntrance>();
             var mouths = new List<(Vector2 m, Vector2 n)>(ents.Length);
             foreach (var en in ents) { LotEntFrame(map.edges[en.edge], en.s, en.side, out var mo, out var nn, out _); mouths.Add((mo, nn)); }
+            // (item 5) any yard lot or entrance corridor with a corner or its middle on a green outline
+            if (map.lots != null)
+                for (int li = 0; li < map.lots.Length; li++)
+                {
+                    var L = map.lots[li];
+                    bool corridor = LotEntLotsFrom >= 0 && li >= LotEntLotsFrom && L.aisleOnly;
+                    if (!L.yard && !corridor) continue;
+                    bool g = GreenAt(0.5f * (L.ring[0] + L.ring[2]));
+                    foreach (var q in L.ring) g |= GreenAt(q);
+                    if (g) { if (L.yard) r.yardLotsInGreen++; else r.corridorsInGreen++; }
+                }
             for (int pi = 0; pi < parcels.Length; pi++)
             {
                 var pc = parcels[pi];

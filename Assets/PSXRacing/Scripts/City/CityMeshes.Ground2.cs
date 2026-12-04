@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace PSXRacing.City
@@ -265,7 +265,7 @@ namespace PSXRacing.City
                 }
                 if (wd <= w) { G2Add(a, b, w, w, w, 1); continue; }
                 // one-sided, wall outward to wd (the plain apron round the ends as before)
-                G2Add(a + nOut * (0.5f * wd), b + nOut * (0.5f * wd), 0.5f * wd + 0.05f, 0f, 0f, 1);
+                G2Add(a + nOut * (0.5f * wd), b + nOut * (0.5f * wd), 0.5f * wd + 0.05f, 0f, 0f, 4);   // (src 4: not into a green outline)
                 G2Add(a, b, w, w, w, 1);
             }
             return false;
@@ -342,12 +342,13 @@ namespace PSXRacing.City
                         if (i < 0) { if (G2InPolyBox(-i - 1, p)) return 1; continue; }
                         var r = g2Rects[i];
                         if (r.src == 3) { if (!yard && G2In(r, p)) yard = true; continue; }
+                        if (r.src == 4) { if (G2In(r, p) && !GreenAt(p)) return 1; continue; }   // (round 3) an Uptown core plaza stops at a green outline
                         if (G2In(r, p)) return 1;
                     }
                 return yard || G2InYard(p) ? 2 : 0;
             }
             for (int i = 0; i < g2Rects.Count; i++)
-                if (G2In(g2Rects[i], p)) { if (g2Rects[i].src != 3) return 1; yard = true; }
+                if (G2In(g2Rects[i], p)) { if (g2Rects[i].src == 4 && GreenAt(p)) continue; if (g2Rects[i].src != 3) return 1; yard = true; }
             for (int i = 0; i < g2Polys.Count; i++) if (G2InPolyBox(i, p)) return 1;
             return yard ? 2 : 0;
         }

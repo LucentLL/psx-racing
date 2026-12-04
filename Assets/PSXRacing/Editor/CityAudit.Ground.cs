@@ -87,8 +87,25 @@ namespace PSXRacing.EditorTools
                     log.AppendLine("LOT ENTRANCES: " + CityMeshes.LotEntStats.Line());
                     var yc = CityMeshes.YardCensus(map);
                     log.AppendLine($"YARD CENSUS: {yc.yards} yard parcels; {yc.fronting} front a street (within walk + 12 m); {yc.withDrive} have a driveway (an entrance's way runs into the parcel within 30 m); " +
-                                   $"{yc.frontingNoDrive} front a street with no driveway (a kerb all along); {yc.laid} have rows");
+                                   $"{yc.frontingNoDrive} front a street with no driveway (a kerb all along); {yc.laid} have rows; " +
+                                   $"green outlines {(CityMeshes.GreenOn ? "ON" : "OFF")} ({CityMeshes.GreenRingCount} rings): yard lots touching one {yc.yardLotsInGreen}, entrance corridors touching one {yc.corridorsInGreen}");
                     foreach (var s in yc.noDriveAt) log.AppendLine("  no driveway: " + s);
+                    // the probe: yard lots and entrances within 150 m of each place
+                    foreach (var item in (Environment.GetEnvironmentVariable("PSX_YARD_PROBE") ?? "").Split('/'))
+                    {
+                        var v = item.Split(','); if (v.Length < 3) continue;
+                        var at = new Vector2(float.Parse(v[1], System.Globalization.CultureInfo.InvariantCulture), float.Parse(v[2], System.Globalization.CultureInfo.InvariantCulture));
+                        int nl = 0, stalls = 0, mapped = 0; var sbp = new StringBuilder();
+                        for (int li = 0; li < map.lots.Length; li++)
+                        {
+                            var L = map.lots[li]; if (L.ring == null) continue;
+                            var c = 0.5f * (L.ring[0] + L.ring[L.ring.Length / 2]);
+                            if ((c - at).magnitude > 150f) continue;
+                            if (L.yard) { nl++; foreach (var n in L.runN) stalls += n; if (sbp.Length < 300) sbp.Append($" ({c.x:0},{c.y:0})"); } else mapped++;
+                        }
+                        int pk = CityMeshes.ParcelKindForTools(map, at, out bool hb);
+                        log.AppendLine($"  probe {v[0]}: parcel kind {pk} building {hb}; yard lots within 150 m {nl} ({stalls} stalls) at{sbp}; other lots {mapped}; green {CityMeshes.GreenAt(at)}");
+                    }
                 }
                 if (parts.Contains("census")) GrCensus(map, trims, buildings, log);
                 if (parts.Contains("places")) GrPlaces(map, trims, buildings, dir, log);
@@ -360,7 +377,10 @@ namespace PSXRacing.EditorTools
                             int pkind = CityMeshes.ParcelKindForTools(map, p, out bool pb); pk[i] = (byte)(pkind | (pb ? 4 : 0));
                             cn[i] = (byte)Mathf.RoundToInt(100f * CityCanopy.Fraction(p.x, p.y));
                             byte top = road[i] ? (byte)4 : bk[i] != 0 ? (byte)3 : lot[i] ? (byte)2 : (byte)255;
+                            // (round 3) in the NEW layer a lot's stall rows are 5 (paved; drawn lighter) and its islands 0
+                            if (top == 2) { oldL[i] = 2; newL[i] = CityMeshes.LotStallBandForTools(map, p) ? (byte)5 : (byte)2; continue; }
                             if (top != 255) { oldL[i] = newL[i] = top; continue; }
+                            if (CityMeshes.LotIslandForTools(map, p)) { long k0 = ((long)Mathf.FloorToInt(p.x / cell) << 32) ^ (uint)Mathf.FloorToInt(p.y / cell); if (!oldCell.TryGetValue(k0, out bool op0)) oldCell[k0] = op0 = CityMeshes.OldPavedForTools(map, p.x, p.y); oldL[i] = op0 ? (byte)1 : (byte)0; newL[i] = 0; continue; }
                             long key = ((long)Mathf.FloorToInt(p.x / cell) << 32) ^ (uint)Mathf.FloorToInt(p.y / cell);
                             if (!oldCell.TryGetValue(key, out bool op)) oldCell[key] = op = CityMeshes.OldPavedForTools(map, p.x, p.y);
                             oldL[i] = op ? (byte)1 : (byte)0;

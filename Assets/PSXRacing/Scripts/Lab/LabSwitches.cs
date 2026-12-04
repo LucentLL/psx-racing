@@ -386,6 +386,12 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                id = "citygreen", group = LabGroup.World, name = "GREEN BY THE MAP'S OUTLINES", when = LabWhen.BuiltIn,
+                look = "Built into the city tiles (with the ground along real outlines): inside the map's parks, lawns, cemeteries and school grounds (coarse outlines, one class, no names) the ground is plain lawn and trees - no asphalt yard, no rows, no plaza across it. A build made with PSX_CITY_GREEN=0 has the ground without them. A city bake.",
+                env = new[] { "PSX_CITY_GREEN" }, requires = "CityMeshes.GreenOn",
+            });
+            Register(new LabRow
+            {
                 id = "baylanes", group = LabGroup.World, name = "TURN BAYS AS LANES", when = LabWhen.BuiltIn,
                 look = "Built into the city tiles: a turn bay the map draws as its own road is a lane of its host (the host widens, the bay's own road starts where it turns across). A city bake.",
                 env = new[] { "PSX_CITY_BAYLANES" }, requires = "CityMeshes.BayLanesOn",

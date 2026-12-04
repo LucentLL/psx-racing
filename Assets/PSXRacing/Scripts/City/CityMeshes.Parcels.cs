@@ -174,6 +174,7 @@ namespace PSXRacing.City
                     }
                 }
             G2PrepareSetback(map);   // (round 3) the grass strip at the street (CityMeshes.Yards)
+            G2PrepareGreen(map);     // (round 3, item 5) the green outlines' edges (CityMeshes.Green)
         }
 
         static void G2Register(List<int>[] grid, int idx, float x0, float z0, float x1, float z1)
@@ -234,6 +235,7 @@ namespace PSXRacing.City
             }
             if (kind == 0) return false;
             if (G2InSetback(p, kind)) return false;   // (round 3) the grass strip at the street
+            if (GreenAt(p)) return false;             // (round 3, item 5) a park, a lawn, a school's or a cemetery's ground
             return G2YardRule[kind] == 1 || CityCanopy.Fraction(p.x, p.y) < G2CanopyThr;
         }
 
@@ -260,7 +262,7 @@ namespace PSXRacing.City
             if (!Ground2On) return false;
             // a yard
             int yk = ParcelYardKindAt(map, p);
-            if (yk != 0 && (G2YardRule[yk] == 1 || CityCanopy.Fraction(p.x, p.y) < G2CanopyThr) && !YardInSetbackAt(map, p, yk)) return true;
+            if (yk != 0 && (G2YardRule[yk] == 1 || CityCanopy.Fraction(p.x, p.y) < G2CanopyThr) && !YardInSetbackAt(map, p, yk) && !GreenAt(p)) return true;
             // an apron (to its wall, measured to every edge, the footprint inside too) - 0.5 m generous
             int tx = Mathf.FloorToInt(p.x / TileSize), tz = Mathf.FloorToInt(p.y / TileSize);
             for (int dx = -1; dx <= 1; dx++)
@@ -283,7 +285,7 @@ namespace PSXRacing.City
                         }
                         if (G2CoreGapM > 0f && Vector2.Distance(f.centre, map.uptown) < G2UptownCoreM)
                         {
-                            if ((f.centre - p).sqrMagnitude <= (reach + G2CoreGapM) * (reach + G2CoreGapM) && G2CoreAprons(map, fi, w, p)) return true;
+                            if ((f.centre - p).sqrMagnitude <= (reach + G2CoreGapM) * (reach + G2CoreGapM) && G2CoreAprons(map, fi, w, p) && !GreenAt(p)) return true;
                             continue;
                         }
                         for (int k = 0; k < f.pts.Length; k++)
