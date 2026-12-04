@@ -57,7 +57,7 @@ namespace PSXRacing.City
         static readonly List<LuPoly> luA = new List<LuPoly>(32), luB = new List<LuPoly>(32);
         static readonly List<(LuPoly poly, int col, int act)> luPieces = new List<(LuPoly, int, int)>(64);
         static readonly HashSet<int> luSegs = new HashSet<int>(), luNb = new HashSet<int>();
-        static readonly List<int> luNbList = new List<int>(16);
+        static readonly List<int> luNbList = new List<int>(16), luPk = new List<int>(64);
         static readonly List<LineModel.LineAt> luLines = new List<LineModel.LineAt>(16);
         const int ActKeep = 0, ActBlank = 1, ActWhite = 2;
 
@@ -79,17 +79,33 @@ namespace PSXRacing.City
             }
         }
 
+        /// <summary>The nearest station of F to q over the segments the triangle's query returned (luPk), or all of F's.</summary>
         static bool LuProject(CityMap.Edge F, Vector2 q, out float s, out float lat)
         {
             s = 0f; lat = 0f; float best = float.MaxValue;
-            for (int k = 0; k + 1 < F.pts.Length; k++)
+            bool any = false;
+            for (int i = 0; i < luPk.Count; i++)
             {
+                int pk = luPk[i];
+                if ((pk >> 12) != F.index) continue;
+                any = true;
+                int k = pk & 0xFFF;
+                if (k + 1 >= F.pts.Length) continue;
                 var a = F.pts[k]; var ab = F.pts[k + 1] - a; float l2 = ab.sqrMagnitude;
                 if (l2 < 1e-8f) continue;
                 float t = Mathf.Clamp01(Vector2.Dot(q - a, ab) / l2);
                 float d = (a + ab * t - q).sqrMagnitude;
                 if (d < best) { best = d; s = F.s[k] + t * Mathf.Sqrt(l2); }
             }
+            if (!any)
+                for (int k = 0; k + 1 < F.pts.Length; k++)
+                {
+                    var a = F.pts[k]; var ab = F.pts[k + 1] - a; float l2 = ab.sqrMagnitude;
+                    if (l2 < 1e-8f) continue;
+                    float t = Mathf.Clamp01(Vector2.Dot(q - a, ab) / l2);
+                    float d = (a + ab * t - q).sqrMagnitude;
+                    if (d < best) { best = d; s = F.s[k] + t * Mathf.Sqrt(l2); }
+                }
             if (best == float.MaxValue) return false;
             var tg = F.TangentAt(s); var p = F.PointAt(s);
             float lon = Vector2.Dot(q - p, tg);
@@ -98,6 +114,18 @@ namespace PSXRacing.City
             return true;
         }
 
+        /// <summary>LineModel.LinesAt, cached per tile at 0.5 m stations (a taper moves a line 5 mm in 0.25 m).</summary>
+        static readonly Dictionary<long, LineModel.LineAt[]> luLinesCache = new Dictionary<long, LineModel.LineAt[]>(4096);
+        static LineModel.LineAt[] LuLinesAt(CityMap.Edge F, float s)
+        {
+            int q = Mathf.RoundToInt(s * 2f);
+            long key = ((long)F.index << 32) ^ (uint)q;
+            if (luLinesCache.TryGetValue(key, out var arr)) return arr;
+            LineModel.LinesAt(F, Mathf.Clamp(q * 0.5f, 0f, F.length), luLines);
+            arr = luLines.ToArray();
+            luLinesCache[key] = arr;
+            return arr;
+        }
         static bool LuDrawnAt(CityMap.Edge F, Trims trims, float s) =>
             s >= trims.atA[F.index] - 0.05f && s <= F.length - trims.atB[F.index] + 0.05f;
 
@@ -110,11 +138,32 @@ namespace PSXRacing.City
             return E.index < F.index;
         }
 
+        public const float LuAbutM = 0.5f, LuSustainM = 8f;
+        /// <summary>At E's station s, E's line at lateral latE lies on F's facing edge: F is clipped against E there
+        /// (its drawn inner side is E's edge), or F's outermost line on that side is within LuAbutM of it. Past E's
+        /// ends: true (a joint is not a gore).</summary>
+        static bool LuAbuts(CityMap.Edge E, CityMap.Edge F, float s, float latE, Trims trims)
+        {
+            if (s < 0f || s > E.length) return true;
+            var t = E.TangentAt(s); var p = E.PointAt(s) + new Vector2(-t.y, t.x) * latE;
+            if (!LuProject(F, p, out float sF, out float latF)) return false;
+            if (!LuDrawnAt(F, trims, sF)) return false;
+            var cl = ClipAt(F, sF);
+            if (cl != null && cl.host != null && cl.host.edges.Contains(E)) return true;
+            var ln = LuLinesAt(F, sF);
+            if (ln.Length < 2) return false;
+            float lf = latF < 0.5f * (ln[0].lat + ln[ln.Length - 1].lat) ? ln[0].lat : ln[ln.Length - 1].lat;
+            return Mathf.Abs(latF - lf) < LuAbutM;
+        }
+
         /// <summary>The action for one piece of paint of column kind k at world plan c, height y, of edge E.</summary>
         static int LuJudge(CityMap map, Trims trims, CityMap.Edge E, byte kind, bool twoWayTex, Vector2 c, float y, float mAlong, out int why)
         {
             why = 0;
             bool solid = kind == LineModel.KEdgeP || kind == LineModel.KEdgeM || (kind == LineModel.KYellow && !twoWayTex);
+            // the column's colour: a one-way texture paints its left edge line (KEdgeP) yellow
+            bool yellowCol = kind == LineModel.KYellow || kind == LineModel.KYellowDash || (kind == LineModel.KEdgeP && !twoWayTex);
+            int markAct = yellowCol ? ActWhite : ActKeep;
             // 1. FOREIGN: inside another drawn road's travelled lane
             foreach (int fi in luNbList)
             {
@@ -123,22 +172,11 @@ namespace PSXRacing.City
                 if (!LuDrawnAt(F, trims, sF)) continue;
                 if (Mathf.Abs(F.YAt(sF) - y) > LuLevelM) continue;
                 if (ZoneCutAt(F, sF)) continue;   // a ramp over its zone's cut: the host's aux lane owns the place
-                if (ClipAt(F, sF) != null)
+                if (ClipAt(F, sF) != null) continue;   // a branch's clipped stretch: its lane runs on into its host (a seam, below)
+                var lb = LuLinesAt(F, sF);
+                for (int q = 0; q + 1 < lb.Length; q++)
                 {
-                    // ACROSS: a solid line inside a clipped branch's lane (its lane runs on into its host)
-                    if (!solid) continue;
-                    LineModel.LinesAt(F, sF, luLines);
-                    if (luLines.Count < 2 || latF < luLines[0].lat + LuLaneInM || latF > luLines[luLines.Count - 1].lat - LuLaneInM) continue;
-                    var tE = E.TangentAt(Mathf.Clamp(LuSOn(E, c), 0f, E.length)); var tF = F.TangentAt(sF);
-                    bool shallow = E.oneway && F.oneway && Vector2.Dot(tE, tF) > 0.85f;
-                    why = 3;
-                    if (shallow) return ((int)Mathf.Floor(mAlong / LuStepM) & 3) == 0 ? ActWhite : ActBlank;
-                    return ActBlank;
-                }
-                LineModel.LinesAt(F, sF, luLines);
-                for (int q = 0; q + 1 < luLines.Count; q++)
-                {
-                    float l0 = luLines[q].lat, l1 = luLines[q + 1].lat;
+                    float l0 = lb[q].lat, l1 = lb[q + 1].lat;
                     if (l1 - l0 < 2.4f) continue;
                     if (latF > l0 + LuLaneInM && latF < l1 - LuLaneInM) { why = 1; return ActBlank; }
                 }
@@ -161,9 +199,13 @@ namespace PSXRacing.City
                     if (Mathf.Abs(F.YAt(sF) - y) > LuSeamLevelM) continue;
                     LineModel.Extents(F, sF, out float eM, out float eP);
                     if (latF < -eM + 0.1f || latF > eP - 0.1f) continue;
-                    if (!LuGreater(E, F)) { why = 4; return ActBlank; }
+                    // THE TWO PAVEMENTS ABUT AT THIS LINE (no gore between): F's own facing edge lies on it, here and
+                    // 8 m each way along E (a gore's V, two lines converging to the nose, is not a seam: they stay the
+                    // solid channelizing lines)
+                    if (!LuAbuts(E, F, sE, latE, trims)) continue;
+                    if (!LuAbuts(E, F, sE - LuSustainM, latE, trims) || !LuAbuts(E, F, sE + LuSustainM, latE, trims)) continue;                    if (!LuGreater(E, F)) { why = 4; return ActBlank; }
                     why = 2;
-                    return ((int)Mathf.Floor(mAlong / LuStepM) & 3) == 0 ? (kind == LineModel.KYellow ? ActWhite : ActKeep) : ActBlank;
+                    return ((int)Mathf.Floor(mAlong / LuStepM) & 3) == 0 ? markAct : ActBlank;
                 }
             }
             return ActKeep;
@@ -171,6 +213,7 @@ namespace PSXRacing.City
 
         static float LuSOn(CityMap.Edge E, Vector2 c)
         {
+            if (LuProject(E, c, out float sp, out _)) return sp;
             float best = float.MaxValue, s = 0f;
             for (int k = 0; k + 1 < E.pts.Length; k++)
             {
@@ -191,6 +234,7 @@ namespace PSXRacing.City
             LuTileForeignM = LuTileSeamM = LuTileAcrossM = 0f;
             if (!LineUnionOn || luSpans.Count == 0) return;
             var clock = System.Diagnostics.Stopwatch.StartNew();
+            luLinesCache.Clear();
             var o = tm.origin;
             for (int slot = (int)Slot.RoadFirst; slot < (int)Slot.COUNT; slot++)
             {
@@ -205,7 +249,7 @@ namespace PSXRacing.City
                 float uBand = (lay.bandLo + lay.bandHi + 1) * 0.5f / tw;
                 float bandHalf = (lay.bandHi - lay.bandLo + 1) * 0.5f / tw;
                 int jWhite = -1;
-                for (int j = 0; j < nCol; j++) if (lay.kind[j] == LineModel.KEdgeM || lay.kind[j] == LineModel.KEdgeP) { jWhite = j; break; }
+                for (int j = 0; j < nCol; j++) if (lay.kind[j] == LineModel.KEdgeM) { jWhite = j; break; }   // the right edge line: white on every profile
                 int nv = bk.v.Count;
                 if (luOwner.Length < nv) luOwner = new int[Mathf.NextPowerOfTwo(nv)];
                 for (int i = 0; i < nv; i++) luOwner[i] = -1;
@@ -226,15 +270,23 @@ namespace PSXRacing.City
                     var A = bk.v[ia]; var B = bk.v[ib]; var C = bk.v[ic];
                     var mn = new Vector2(Mathf.Min(A.x, Mathf.Min(B.x, C.x)) + o.x, Mathf.Min(A.z, Mathf.Min(B.z, C.z)) + o.z);
                     var mx = new Vector2(Mathf.Max(A.x, Mathf.Max(B.x, C.x)) + o.x, Mathf.Max(A.z, Mathf.Max(B.z, C.z)) + o.z);
-                    luSegs.Clear(); luNb.Clear(); luNbList.Clear();
-                    map.EdgeSegsInRect(mn - Vector2.one * 2f, mx + Vector2.one * 2f, luSegs);
+                    luSegs.Clear(); luNb.Clear(); luNbList.Clear(); luPk.Clear();
+                    map.EdgeSegsInRect(mn - Vector2.one * 14f, mx + Vector2.one * 14f, luSegs);
+                    luPk.AddRange(luSegs);
+                    var tc = 0.5f * (mn + mx); float tr = 0.5f * (mx - mn).magnitude;
                     foreach (int pk in luSegs)
                     {
                         int fi = pk >> 12;
-                        if (fi == ow || !luNb.Add(fi)) continue;
+                        if (fi == ow || luNb.Contains(fi)) continue;
                         var F = map.edges[fi];
-                        if (F.a == F.b || F.tunnel) continue;
-                        luNbList.Add(fi);
+                        if (F.a == F.b || F.tunnel) { luNb.Add(fi); continue; }
+                        // near enough for its pavement to reach the triangle: its half width and 6 m (aux lanes, shoulders)
+                        int k = pk & 0xFFF;
+                        if (k + 1 >= F.pts.Length) continue;
+                        var a = F.pts[k]; var ab = F.pts[k + 1] - a; float l2 = ab.sqrMagnitude;
+                        float t = l2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(tc - a, ab) / l2) : 0f;
+                        if ((a + ab * t - tc).magnitude > 0.5f * F.width + 6f + tr) continue;
+                        luNb.Add(fi); luNbList.Add(fi);
                     }
                     if (luNbList.Count == 0) continue;
                     LuTested++;
