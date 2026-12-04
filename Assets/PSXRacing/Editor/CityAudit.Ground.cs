@@ -90,6 +90,7 @@ namespace PSXRacing.EditorTools
                                    $"{yc.frontingNoDrive} front a street with no driveway (a kerb all along); {yc.laid} have rows; " +
                                    $"green outlines {(CityMeshes.GreenOn ? "ON" : "OFF")} ({CityMeshes.GreenRingCount} rings): yard lots touching one {yc.yardLotsInGreen}, entrance corridors touching one {yc.corridorsInGreen}");
                     foreach (var s in yc.noDriveAt) log.AppendLine("  no driveway: " + s);
+                    foreach (var d in CityMeshes.YardDebug) log.AppendLine("  YARD DEBUG " + d);
                     // the probe: yard lots and entrances within 150 m of each place
                     foreach (var item in (Environment.GetEnvironmentVariable("PSX_YARD_PROBE") ?? "").Split('/'))
                     {

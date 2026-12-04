@@ -195,6 +195,12 @@ namespace PSXRacing.City
             }
             if (dIn < 0f) { info.why = "the lot is not reached"; return false; }
             info.gap = dIn;
+            // (city-ground round 3, the green outlines, the owner's condition) no paving we add - a derived or repaired
+            // entrance's corridor - crosses a park, a lawn, a school's or a cemetery's ground (the data's own aprons stay)
+            if (!asBuilt && GreenOn && dIn > 2.5f)
+                for (float d = 2.5f; d <= dIn + 0.5f; d += 1f)
+                    for (int k = -1; k <= 1; k++)
+                        if (GreenAt(mouth + n * d + t * (k * LotEntThroatHalf))) { info.why = "a green outline on the way"; return false; }
             // nothing on the way: a building, another road
             float clearR = LotEntCarHalf + 0.3f;
             for (float d = 0.75f; d < dIn + LotEntInM; d += dIn > 20f ? 1.5f : 0.75f)
@@ -1328,6 +1334,7 @@ namespace PSXRacing.City
                 // read (worked out at load until LotEntranceBake re-makes it). bfr and 0 keep their key.
                 if (LineModel.CityPhaseC || LineModel.TaperFloorOn) Mix(0x43495459 ^ (LineModel.CityPhaseC ? 2 : 0) ^ (LineModel.TaperFloorOn ? 1 : 0));
                 Mix(map.footprints != null ? map.footprints.Length : 0); Mix(map.edges.Length);
+                if (GreenOn) Mix(0x47524e ^ GreenRingCount);   // (round 3) corridors stop at the green outlines
                 foreach (var e in map.edges) { MixF(e.length); MixF(e.width); Mix(e.cls); }
                 foreach (var L in map.lots)
                 {
