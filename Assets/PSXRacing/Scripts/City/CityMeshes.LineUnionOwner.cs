@@ -190,6 +190,7 @@ namespace PSXRacing.City
             {
                 var N = luRts[r];
                 var EN = map.edges[N.edge];
+                bool dbg = LuDbg(new Vector2((N.x0 + N.x1) * 0.5f + tm.origin.x, (N.z0 + N.z1) * 0.5f + tm.origin.z));
                 luCand.Clear(); seen.Clear();
                 for (int cx = Mathf.FloorToInt(N.x0 / LuRtCell); cx <= Mathf.FloorToInt(N.x1 / LuRtCell); cx++)
                     for (int cz = Mathf.FloorToInt(N.z0 / LuRtCell); cz <= Mathf.FloorToInt(N.z1 / LuRtCell); cz++)
@@ -201,6 +202,7 @@ namespace PSXRacing.City
                                 if (Q.edge == N.edge) continue;
                                 if (Q.x1 < N.x0 || Q.x0 > N.x1 || Q.z1 < N.z0 || Q.z0 > N.z1) continue;
                                 var EO = map.edges[Q.edge];
+                                if (dbg) LuDebug.Append($"OWNERPASS N e{N.edge} (oneway {EN.oneway} lanes {EN.lanes} link {EN.link}) Q e{Q.edge} (lanes {EO.lanes} link {EO.link}) owns {LuOwns(EO, EN)} sameway {LuPairSameWay(map, Q.edge, N.edge, new Vector2((Q.a.x + Q.b.x + Q.c.x) / 3f + tm.origin.x, (Q.a.z + Q.b.z + Q.c.z) / 3f + tm.origin.z))} covered {LuRtCovered(map, q)}\n");
                                 if (!LuOwns(EO, EN)) continue;
                                 var qc = (Q.a + Q.b + Q.c) / 3f;
                                 if (!LuPairSameWay(map, Q.edge, N.edge, new Vector2(qc.x + tm.origin.x, qc.z + tm.origin.z))) continue;

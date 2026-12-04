@@ -265,6 +265,7 @@ namespace PSXRacing.EditorTools
                     var p = dbg.Split(',');
                     CityMeshes.LuDebug = new StringBuilder("x\tz\tedge\tslot\tcol\tact\twhy\tF\tm\n");
                     CityMeshes.LuDebugAt = new Vector2(float.Parse(p[0], Inv), float.Parse(p[1], Inv)); CityMeshes.LuDebugR = float.Parse(p[2], Inv);
+                    if (p.Length >= 5) CityMeshes.LuDebugAt2 = new Vector2(float.Parse(p[3], Inv), float.Parse(p[4], Inv));
                 }
                 foreach (var arm in new[] { "off", "on" })
                 {

@@ -35,7 +35,8 @@ namespace PSXRacing.City
     public static partial class CityMeshes
     {
         /// <summary>A debug dump of every judged piece within LuDebugR of LuDebugAt (null: off).</summary>
-        public static System.Text.StringBuilder LuDebug; public static Vector2 LuDebugAt; public static float LuDebugR = 40f;
+        public static System.Text.StringBuilder LuDebug; public static Vector2 LuDebugAt, LuDebugAt2 = new Vector2(1e9f, 1e9f); public static float LuDebugR = 40f;
+        public static bool LuDbg(Vector2 p) => LuDebug != null && ((p - LuDebugAt).sqrMagnitude < LuDebugR * LuDebugR || (p - LuDebugAt2).sqrMagnitude < LuDebugR * LuDebugR);
         static int luWhyF;
         /// <summary>A solid line with a same-way road's TRAVELLED LANE right beyond it and no line of that road within
         /// 4 m (an open merge path: Wendover) is dotted too. PSX_CITY_LINEUNION_OPEN=0: not (r3 without the lane test
@@ -412,7 +413,7 @@ namespace PSXRacing.City
                                 }
                                 luWhyF = -1;
                                 int act = LuJudge(map, trims, E, lay.kind[col], lay.twoWay, new Vector2(cen.x + o.x, cen.z + o.z), cen.y, mm, out int why);
-                                if (LuDebug != null && (new Vector2(cen.x + o.x, cen.z + o.z) - LuDebugAt).sqrMagnitude < LuDebugR * LuDebugR)
+                                if (LuDbg(new Vector2(cen.x + o.x, cen.z + o.z)))
                                     LuDebug.Append(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:0.0}\t{1:0.0}\te{2}\tslot {3}\tcol {4} kind {5}\tact {6} why {7}\tF e{8}\tm {9:0.0}\n", cen.x + o.x, cen.z + o.z, ow, slot, col, lay.kind[col], act, why, luWhyF, mm));
                                 if (act != ActKeep) change = true;
                                 judged.Add((part, col, act, why));
