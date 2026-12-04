@@ -1,3 +1,90 @@
+# ROAD KERBS AND MEDIANS 12-04, ROUND 2 (same branch `road-raised`; NOT pushed, NOT merged; PSX_CITY_RAISED stays opt-in =1)
+
+**Builder 1 (walls and barriers): NOT MET. Builder 2 (median runs and noses): NOT MET (taken back). Builder 3 (corners): NOT MET
+(listing only).** By picture: at the owner-type places (A2, A4, C3, C4) the after frame is the before frame. Sheets:
+`proof_final\SHEET_driver_1..9.jpg`, `proof_final\SHEET_plan_1..7.jpg` (scratch below); the diagnosis of each place is the useful part.
+
+## What the walls in his pictures are (the concrete gate's own records, `CityAudit.RunRaisedProbe`, `b1\raised_probe.txt`)
+- A2 (ramp e2950), C4 (Monroe Rd e9289), A4's side walls: `side-rail-ground` - a concrete PARAPET standing on the ground because the
+  graded land beside the road falls (a "drop" warrant), its base exactly on the road edge (|base - road| 0.00-0.01 m) and its top
+  0.95 m over it. What reads as "rises at an angle" is its END: the run's own sloped end, 0.12 m -> 0.95 m over the last 8 m (1:10),
+  with a 0.12 m capped stub. The top does NOT follow a bank. So rule (a) already holds for these pieces; what the owner sees is
+  a parapet on open ground with a 1:10 sloped end, where a real road has a W-beam or nothing.
+- C3 (Independence Blvd e8132): `side-rail-retain` + `side-retain-face` of the OTHER carriageway: the twin's edge stands 1.7-2.7 m
+  above the lane he drives (road 121.9-122.2, rail base 123.6-124.9) and climbs 1.3 m over 25 m (5 %) while his road is near
+  level. The wall's top is 0.95 m over the higher edge (rule a) - the angle is the two carriageways' profiles parting: a PAVEMENT
+  fault (geometry round), not a wall shape.
+- A4's slab in the gore: `nose-block-deck` / `nose-leg-deck` / `nose-tail-deck` - the gore nose V on a DECK (guards a fall onto the
+  road below), base 0.35-0.41 m above the road it is matched to (the two ramp ribbons overlap at different heights - the deck
+  surface, as the concrete round said). It has a reason; its shape is the deck plate's job.
+- F2 (ramp e315): `side-rail-deck` and `side-median` pieces whose nearest-road lookup lands on a road 11 m below (a deck over
+  I-77): a deck parapet, not a block on the ground.
+
+## What changed in round 2 (all behind PSX_CITY_RAISED=1)
+- BUILDER 1, ends: a sloped end runs over 6 m (was 8) to 0.03 m (was a 0.12 m stub; 0 m flipped the sloped top face and showed a
+  square end at B1_2 - fixed), and a median Jersey's sloped end turns 0.6 m away from its lane (rails and cut walls already flare
+  0.8 m). CityMeshes.cs EndPlan / flare loop (TaperLen, TaperFoot, RaisedFlareM in CityMeshes.RaisedRule.cs).
+  NOT done: tops (none found off their road on the probed pieces), cut-wall ends (45 of 173 square ends in the count are cut walls
+  holding land: lowering their ends would expose the bank behind - not done), the reason rule (c), the one-polyline run (d).
+- BUILDER 2: the round-1 run joining stays. Full height to a rounded nose at every run end was TRIED (BayNose for every run end)
+  and TAKEN BACK: a nose is drawn per carriageway half, so wherever one half stops and the other runs on, the noses cut scalloped
+  notches and grass holes into the median's concrete top (B2_4, South Blvd, plan in `proof2\pair_B2_4_plan.jpg`). The ramp stays.
+  Why a full-height end failed the roadside audit before: c7roads' note - "the roadside audit found one more face in the body
+  box's way" (the square curb cap at a closed end). I did not run the roadside audit; what would make a nose pass it is unproven.
+- BUILDER 3: corner walks NOT changed. The corner fan already follows the ring's own heights (B0, B1, P from the ring corners);
+  the wedge at C1 is the two ARMS meeting the junction about 1 m apart. Listed instead: a corner whose arms' backs of walk differ by
+  more than 0.3 m (`RaisedEnds` kind 'w'): 33 distinct corners in 250 sampled tiles (`r4\raised_ends.tsv`), e.g. game -3753,5614;
+  -3397,5703; -1275,4411; -1180,4512; -632,3955; -84,2074; 8034,13737; -3840,2798; -4655,2220 - plus Honeywood Ave -5376,8542.
+  These are pavement faults for the geometry round.
+
+## Counts (census sample: every 3rd of the list, 2,046 tiles, each built both ways; run r3 had the noses ON - see below)
+- wall-top grade breaks over 2 % between two full-height pieces of one run: 11 / 13 (r3)
+- square ends 0.5 m+ not joined to another piece: 173 / 173 (r3; by rule: 45 cut walls, 41 deck parapets, 30 split feet, 16 retain
+  rails, 13 median Jerseys, 11 ground rails, 17 others - `r3\raised_square_after.tsv`)
+- median runs with a dip inside: 24 / 15 (r3, WITH the noses that were taken back; with them out the dips are as before)
+- Final code (foot 3 cm, noses taken back) was NOT re-censused: the wall counts above are builder 1's own (unchanged by the foot), and
+  builder 2's dip count returns to the before figure. The 3 counts therefore say: builder 1 moved neither count; builder 2 nothing.
+
+## The 36 places and the builder places
+Scratch root: `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\roadkerbs1204\`
+- Final frames (final code, 1920x1080, EDITOR BEFORE | AFTER): `proof_final\frames\`, sheets `proof_final\SHEET_driver_1..9.jpg`,
+  `proof_final\SHEET_plan_1..7.jpg`; verdicts in `proof_final\places.tsv`: 21 pass, 27 fail, 4 unjudged.
+- 36 places: verdicts as round 1 (after == before at A2, A4, B1, B2, C1, C3, C4, F2, K1, K5: FAIL); K4 FAIL (slip island nose a dark
+  wedge); hand poses: C2 eye (-2555, 4872) lands under a structure (the place is in a lot: census artefact), C5 eye (6767.2, 13843.3)
+  and D5 eye (6444.8, 19849.1) still show verge, K3 eye (5482, 11777) on N Tryon: no light-rail median drawn in view, K4 eye (5596.4,
+  11812.6) - C2, C5, D5, K3 UNJUDGED. K2: I-277 e1927, 150 m into map route 'uptown' (start 9191 m of 9191: the route wraps) - a level
+  freeway with a median wall; the boxed grass strip is NOT found.
+- Builder 1, 8 places (fixed rule: every sloped end it laid, 40 m apart, sorted by x, 8 evenly spaced; `b1_spots.txt`): B1_1 FAIL
+  (the end is steeper now, still a parapet on open ground), B1_2..B1_8 FAIL (no visible change; B1_2's square end at foot 0 m fixed).
+- Builder 2, 8 places (same rule over its noses, `b2_list.txt`): all unchanged in the final code (taken back); with the noses on
+  (`proof2\SHEET_driver_8..9.jpg`) B2_2 read better, B2_4 broke (holes).
+
+## Gates (round 2 code, PSX_CITY_RAISED=1, StandaloneWindows64)
+- LINE GATE: ON (raised2) vs OFF (base0, this morning's run on the same base): every class equal except BARRIER 1635 -> 1629. ON is
+  at or below OFF in every class. (Both exit 1 against the stale committed baseline on SHIFT/WIDTH/BARRIER drift of mountain-nm.)
+- ISLAND GATE (ten routes) OFF -> ON: RAISED 9805 -> 9804, SEETHRU 218 -> 222, OVERLAY 3302 -> 3306, LINEUNDER 46, HOLES 68, LAYERS 1247,
+  STEP 566 equal. FAILS (two classes rise). New places: SEETHRU c7 (6342,13274), (6314,13306), (6310,13310) on W T Harris Blvd -
+  the same three as round 1, so they come from the round-1 median-run joining (12 m fill / one kind a run), NOT FIXED and not
+  explained further; SEETHRU uptown (-2038,5774); OVERLAY h6 / independence (3470,1834), h6 (2850,1954), uptown (-2026,3382) - where
+  the 6 m taper now ends 3 cm proud of the pavement, the gate sees a layer on the asphalt (RAISED fell by the same hits there).
+  Rivals' lines: 0 points on an island on all ten routes.
+- CityAudit.Run (final code, =1, 41 min, `gates\city_audit_raised2.txt`): the same 24 FAIL lines; one line's denominator moved (roadside
+  audit: 87 of 77,067 -> 87 of 77,096 points), no count worse; every drive probe walls 0, steps 0, holes 0, blunt 0.
+- Colliders: by code, not by a probe - the barriers, ground (sidewalk / median slots) and roads meshes are cooked into their own
+  MeshColliders (CityMeshes.cs BakeColliders list), so a taper's collider is the taper; no separate collider is built for walls.
+- Cost (22 junction tiles, quickest of two): build 393.5 -> 389.2 ms mean, worst 644.1 -> 633.0 ms; triangles 546,018 -> 549,841
+  (r3, with the noses; without them nearer the round-1 546,222).
+
+## For the coordinator
+- Default stays OFF. Nothing in round 2 earns ON: the island gate rises, the pictures do not change at his places.
+- .meta files for the four new scripts are committed (e90f38f6).
+- The real work left, in order: (1) the geometry round's carriageway profiles (C3: twins parting by metres; Honeywood and the 33
+  corner wedges: arms meeting a junction at different heights); (2) a rule for WHERE a concrete parapet stands on open ground at
+  all (a drop warrant on graded land puts 0.95 m concrete with 1:10 ends beside ordinary streets - Monroe Rd, Nations Ford Rd);
+  (3) the median nose drawn ONCE per run end across both carriageway halves, not per half.
+
+
+
 # ROAD KERBS AND MEDIANS 12-04 (agent road-raised, branch `road-raised` from mountain-nm 0fed97a8; NOT pushed, NOT merged)
 
 **NOT MET.** Kerbs, medians, walls and junction corners that rise and drop at an angle or end bluntly still stand in the city
