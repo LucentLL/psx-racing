@@ -44,8 +44,8 @@ namespace PSXRacing.City
         /// <summary>The light rail drawn too (step 3).</summary>
         public static bool LightOn = System.Environment.GetEnvironmentVariable("PSX_CITY_RAIL_LIGHT") != "0";
 
-        /// <summary>Submesh 0 the structure atlas; submesh 1 the crossings' signs (CityWorld.RailSignMat swaps its texture).</summary>
-        public static readonly CityMeshes.Slot[] Slots = { CityMeshes.Slot.Structure, CityMeshes.Slot.Structure };
+        /// <summary>Submesh 0 the ballast (CityWorld.RailBallastMat: the structure atlas tinted to ballast grey), 1 the structure atlas, 2 the crossings' signs (CityWorld.RailSignMat).</summary>
+        public static readonly CityMeshes.Slot[] Slots = { CityMeshes.Slot.Structure, CityMeshes.Slot.Structure, CityMeshes.Slot.Structure };
 
         public const byte KRail = 0, KLight = 1, KTram = 2, KDisused = 3, KAbandoned = 4, KOther = 5;
         public const float StepM = 3f;
@@ -63,7 +63,11 @@ namespace PSXRacing.City
         public const float MedianJoinM = 30f, ApproachM = 15f;
         /// <summary>A rail bridge: the girders' depth under the bed, the least clearance over a road (14 ft), the
         /// approach's steepest ease onto a bridge (2 %), the deck's half width.</summary>
-        public const float GirderD = 1.5f, MinClearM = 4.3f, BridgeGrade = 0.02f, DeckHalf = 2.2f;
+        public const float GirderD = 1.5f, MinClearM = 4.3f, BridgeGrade = 0.02f, DeckHalf = 2.2f, PierM = 24f;
+        /// <summary>Light rail in a median: a road's pavement this far either side; the kerb's height and width.</summary>
+        public const float MedianReachM = 14f, KerbH = 0.18f, KerbW = 0.3f;
+        /// <summary>The verge: the drawn ground stands up to VergeRise over the road at its edge, easing to the lattice by VergeM out.</summary>
+        public const float VergeM = 12f, VergeRise = 0.25f;
 
         // ---- the data ----------------------------------------------------------------------------------
         public class Way
@@ -88,9 +92,11 @@ namespace PSXRacing.City
             public byte[] st;           // station state
             public readonly List<Crossing> xings = new List<Crossing>();
             public bool isBridge, bridgeFault;
-            public bool Drawn => kind == KRail || (kind == KLight && LightOn);
+            public bool[] median;       // light rail: a road on both sides (the kerbed median bed)
+            public float[] past;        // tools: how far past the nearest grounded pavement each station stands
+            public bool Drawn => kind == KRail || ((kind == KLight || kind == KTram) && LightOn);
         }
-        public const byte StDress = 0, StCross = 1, StNone = 2;
+        public const byte StDress = 0, StCross = 1, StNone = 2, StEmbed = 3;
 
         public struct Node { public long id; public bool level; public Vector2 p; }
         public struct Platform { public long id; public string kind; public Vector2 p; }
@@ -282,24 +288,46 @@ namespace PSXRacing.City
             }
             // the ground and the roads at each station
             var past = new float[n + 1];
+            w.past = past;
             var edge = new int[n + 1];
             var deckY = new float[n + 1];
             var deckE = new int[n + 1];
+            var gLat = new float[n + 1];
             for (int i = 0; i <= n; i++)
             {
                 var p = w.p[i];
-                w.g[i] = CityMeshes.SharedGroundAt(map, trims, bld, p.x, p.y);
+                w.g[i] = gLat[i] = CityMeshes.SharedGroundAt(map, trims, bld, p.x, p.y);
                 float side = BedHalf + 1.2f;
                 var a = p + w.nrm[i] * side; var b = p - w.nrm[i] * side;
                 w.gl[i] = CityMeshes.SharedGroundAt(map, trims, bld, a.x, a.y);
                 w.gr[i] = CityMeshes.SharedGroundAt(map, trims, bld, b.x, b.y);
                 Roads(map, p, out edge[i], out past[i], out w.roadY[i], out deckY[i], out deckE[i]);
+                // THE VERGE: near a road the drawn ground is the verge (kerb high at the pavement, easing out to the
+                // lattice), not the lattice: the line's ground there is at least that, or the bed lies under it
+                if (past[i] >= 0f && past[i] < VergeM && !float.IsNaN(w.roadY[i]))
+                {
+                    float v = w.roadY[i] + VergeRise * (1f - past[i] / VergeM);
+                    w.g[i] = Mathf.Max(w.g[i], v); w.gl[i] = Mathf.Max(w.gl[i], v); w.gr[i] = Mathf.Max(w.gr[i], v);
+                }
                 if (past[i] >= 0f) w.roadY[i] = float.NaN;
             }
             if (w.bridge) { SolveBridge(map, trims, bld, w, past, edge); return; }
+            if (w.kind == KTram)
+            {
+                // THE STREETCAR in mixed traffic: on a road's pavement the rails lie flush in the lane (heads and
+                // flangeways, nothing else); off it, the ordinary bed on the smoothed ground
+                var gs = Gauss(gLat, 8f);
+                for (int i = 0; i <= n; i++)
+                {
+                    bool onRoad = past[i] < 0.3f && !float.IsNaN(w.roadY[i]);
+                    w.st[i] = onRoad ? StEmbed : StDress;
+                    w.tor[i] = onRoad ? w.roadY[i] + FlushM : Mathf.Max(gs[i], gLat[i] - SinkM) + BedRise + TorOverBed;
+                }
+                return;
+            }
             // the line's own ground: the pavement's stations interpolated from those past the road (the road's
             // height does not bend the line), then smoothed twice, never more than SinkM under the ground
-            var gl0 = (float[])w.g.Clone();
+            var gl0 = (float[])gLat.Clone();
             {
                 int i = 0;
                 while (i <= n)
@@ -309,8 +337,8 @@ namespace PSXRacing.City
                     int a = i - 1, b = j + 1;
                     for (int k = i; k <= j; k++)
                     {
-                        float ya = a >= 0 ? w.g[a] : (b <= n ? w.g[b] : w.g[k]);
-                        float yb = b <= n ? w.g[b] : ya;
+                        float ya = a >= 0 ? gLat[a] : (b <= n ? gLat[b] : gLat[k]);
+                        float yb = b <= n ? gLat[b] : ya;
                         float t = (b - a) > 0 ? (k - a) / (float)(b - a) : 0f;
                         gl0[k] = Mathf.Lerp(ya, yb, t);
                     }
@@ -437,6 +465,29 @@ namespace PSXRacing.City
                         if (wgt > best) { best = wgt; y = q.y; }
                     }
                     if (best > 0f) w.tor[i] = Mathf.Lerp(t0[i], y, best);
+                }
+            }
+            // the bed never under the ground beside a crossing's eased approach (a kerb, a verge above the road)
+            {
+                int reach = Mathf.CeilToInt(EaseM / StepM);
+                for (int i = 0; i <= n; i++)
+                {
+                    if (w.st[i] != StDress) continue;
+                    bool near = false;
+                    foreach (var q in pin) if (i >= q.i0 - reach && i <= q.i1 + reach) { near = true; break; }
+                    if (near || past[i] < VergeM) w.tor[i] = Mathf.Max(w.tor[i], w.g[i] + 0.12f + TorOverBed);
+                }
+            }
+            // LIGHT RAIL IN A MEDIAN: road pavement within MedianReachM on both sides: a low kerbed bed (EmitBed)
+            if (w.kind == KLight)
+            {
+                w.median = new bool[n + 1];
+                for (int i = 0; i <= n; i++)
+                {
+                    if (w.st[i] != StDress) continue;
+                    Roads(map, w.p[i] + w.nrm[i] * MedianReachM, out _, out float pl, out _, out _, out _);
+                    Roads(map, w.p[i] - w.nrm[i] * MedianReachM, out _, out float pr, out _, out _, out _);
+                    w.median[i] = pl < 0.5f && pr < 0.5f;
                 }
             }
             // an end on a rail bridge: up (or down) onto its deck at no more than BridgeGrade; a bridge not drawn:
@@ -566,7 +617,7 @@ namespace PSXRacing.City
             var max = min + Vector2.one * (CityMeshes.TileSize + 40f);
             foreach (var w in ways)
             {
-                if (!w.Drawn || w.tunnel) continue;
+                if (!w.Drawn || w.tunnel || w.bridge) continue;   // a bridge stands over the ground: nothing below moves
                 if (w.max.x < min.x || w.max.y < min.y || w.min.x > max.x || w.min.y > max.y) continue;
                 Solve(map, trims, bld, w);
                 for (int i = 0; i < w.n; i++)
@@ -584,7 +635,7 @@ namespace PSXRacing.City
         static readonly List<Vector3> V = new List<Vector3>(8192);
         static readonly List<Vector2> UV = new List<Vector2>(8192);
         static readonly List<Color32> C = new List<Color32>(8192);
-        static readonly List<int> T0 = new List<int>(12288), T1 = new List<int>(1024);
+        static readonly List<int> Tb = new List<int>(4096), T0 = new List<int>(12288), T1 = new List<int>(1024);
         static List<int> T = T0;
         static Vector3 org;
         static readonly Color32 White = new Color32(255, 255, 255, 255);
@@ -622,7 +673,7 @@ namespace PSXRacing.City
             if (ways.Length == 0) return null;
             var clock = System.Diagnostics.Stopwatch.StartNew();
             org = tm.origin;
-            V.Clear(); UV.Clear(); C.Clear(); T0.Clear(); T1.Clear(); T = T0;
+            V.Clear(); UV.Clear(); C.Clear(); Tb.Clear(); T0.Clear(); T1.Clear(); T = T0;
             float metres = 0f; int ties = 0;
             foreach (var w in ways)
             {
@@ -636,6 +687,7 @@ namespace PSXRacing.City
                     byte sa = w.st[i], sb = w.st[i + 1];
                     if (sa == StNone || sb == StNone) continue;
                     bool dress = sa == StDress && sb == StDress;
+                    if (sa == StEmbed || sb == StEmbed) { if (sa == StEmbed && sb == StEmbed) EmitEmbedded(w, i); else EmitRails(w, i, false); metres += Vector2.Distance(w.p[i], w.p[i + 1]); continue; }
                     if (sa == StCross && sb == StCross) EmitCrossing(w, i);
                     else EmitRails(w, i, dress);
                     metres += Vector2.Distance(w.p[i], w.p[i + 1]);
@@ -658,12 +710,13 @@ namespace PSXRacing.City
                 m.SetVertices(V);
                 m.SetUVs(0, UV);
                 m.SetColors(C);
-                m.subMeshCount = 2;
-                m.SetTriangles(T0, 0);
-                m.SetTriangles(T1, 1);
+                m.subMeshCount = 3;
+                m.SetTriangles(Tb, 0);
+                m.SetTriangles(T0, 1);
+                m.SetTriangles(T1, 2);
                 m.RecalculateNormals();
                 m.RecalculateBounds();
-                int tris = (T0.Count + T1.Count) / 3;
+                int tris = (Tb.Count + T0.Count + T1.Count) / 3;
                 StatTiles++; StatMetres += metres; StatTris += tris; StatTies += ties;
                 double ms = clock.Elapsed.TotalMilliseconds;
                 StatMs += ms;
@@ -682,12 +735,34 @@ namespace PSXRacing.City
             Vector2 a = w.p[i], b = w.p[j];
             Vector2 na = w.nrm[i], nb = w.nrm[j];
             float ya = Bed(w, i), yb = Bed(w, j);
+            T = Tb;
+            try { EmitBedTop(w, i, j, a, b, na, nb, ya, yb); } finally { T = T0; }
+        }
+
+        static void EmitBedTop(Way w, int i, int j, Vector2 a, Vector2 b, Vector2 na, Vector2 nb, float ya, float yb)
+        {
             // mirrored along (no seam where two pieces meet), across: the top, then the shoulders
             float u0 = (i & 1) == 0 ? 0f : 1f, u1 = 1f - u0;
             var aL = a + na * BedHalf; var aR = a - na * BedHalf;
             var bL = b + nb * BedHalf; var bR = b - nb * BedHalf;
             Quad(P(aL, ya), P(bL, yb), P(bR, yb), P(aR, ya), Vector3.up,
                  R(UvBallast, u0, 0f), R(UvBallast, u1, 0f), R(UvBallast, u1, 0.55f), R(UvBallast, u0, 0.55f));
+            if (w.median != null && w.median[i] && w.median[j])
+            {
+                // a median bed: a concrete kerb each side (its top KerbH over the bed's edge), its face straight down to the ground
+                T = T0;
+                for (int side = 0; side < 2; side++)
+                {
+                    float sg = side == 0 ? 1f : -1f;
+                    Vector2 ai = a + na * sg * BedHalf, bi = b + nb * sg * BedHalf, ao = a + na * sg * (BedHalf + KerbW), bo = b + nb * sg * (BedHalf + KerbW);
+                    var outw = new Vector3(na.x * sg, 0f, na.y * sg);
+                    float ga = (side == 0 ? w.gl[i] : w.gr[i]) - 0.1f, gb = (side == 0 ? w.gl[j] : w.gr[j]) - 0.1f;
+                    Quad(P(ai, ya), P(bi, yb), P(bi, yb + KerbH), P(ai, ya + KerbH), -outw, R(UvPanel, u0, 0f), R(UvPanel, u1, 0f), R(UvPanel, u1, 1f), R(UvPanel, u0, 1f));
+                    Quad(P(ai, ya + KerbH), P(bi, yb + KerbH), P(bo, yb + KerbH), P(ao, ya + KerbH), Vector3.up, R(UvPanel, u0, 0f), R(UvPanel, u1, 0f), R(UvPanel, u1, 1f), R(UvPanel, u0, 1f));
+                    Quad(P(ao, ya + KerbH), P(bo, yb + KerbH), P(bo, Mathf.Min(gb, yb)), P(ao, Mathf.Min(ga, ya)), outw, R(UvPanel, u0, 0f), R(UvPanel, u1, 0f), R(UvPanel, u1, 1f), R(UvPanel, u0, 1f));
+                }
+                return;
+            }
             // the shoulders: 1 : SlopeRun down to the ground beside (and 0.1 m into it)
             for (int side = 0; side < 2; side++)
             {
@@ -695,7 +770,10 @@ namespace PSXRacing.City
                 float ga = (side == 0 ? w.gl[i] : w.gr[i]) - 0.1f, gb = (side == 0 ? w.gl[j] : w.gr[j]) - 0.1f;
                 float ha = Mathf.Clamp(ya - ga, 0.05f, 4f), hb = Mathf.Clamp(yb - gb, 0.05f, 4f);
                 var aE = a + na * sgn * BedHalf; var bE = b + nb * sgn * BedHalf;
-                var aF = a + na * sgn * (BedHalf + ha * SlopeRun); var bF = b + nb * sgn * (BedHalf + hb * SlopeRun);
+                // the toe never reaches a road's pavement (a high fill beside a road steepens instead)
+                float ra = BedHalf + ha * SlopeRun, rb = BedHalf + hb * SlopeRun;
+                if (w.past != null) { ra = Mathf.Min(ra, Mathf.Max(BedHalf + 0.1f, w.past[i] - 0.2f)); rb = Mathf.Min(rb, Mathf.Max(BedHalf + 0.1f, w.past[j] - 0.2f)); }
+                var aF = a + na * sgn * ra; var bF = b + nb * sgn * rb;
                 var face = new Vector3(na.x * sgn, 1f, na.y * sgn);
                 Quad(P(aE, ya), P(bE, yb), P(bF, yb - hb), P(aF, ya - ha), face,
                      R(UvBallast, u0, 0.55f), R(UvBallast, u1, 0.55f), R(UvBallast, u1, 1f), R(UvBallast, u0, 1f));
@@ -712,8 +790,10 @@ namespace PSXRacing.City
             float u0 = (i & 1) == 0 ? 0f : 1f, u1 = 1f - u0;
             float inner = DeckHalf - 0.25f, curbH = 0.35f;
             // the ballast deck
+            T = Tb;
             Quad(P(a + na * inner, ya), P(b + nb * inner, yb), P(b - nb * inner, yb), P(a - na * inner, ya), Vector3.up,
                  R(UvBallast, u0, 0f), R(UvBallast, u1, 0f), R(UvBallast, u1, 0.55f), R(UvBallast, u0, 0.55f));
+            T = T0;
             for (int side = 0; side < 2; side++)
             {
                 float sg = side == 0 ? 1f : -1f;
@@ -727,6 +807,26 @@ namespace PSXRacing.City
             }
             Quad(P(a + na * DeckHalf, ya - GirderD), P(b + nb * DeckHalf, yb - GirderD), P(b - nb * DeckHalf, yb - GirderD), P(a - na * DeckHalf, ya - GirderD), Vector3.down,
                  R(UvWeb, u0, 0f), R(UvWeb, u1, 0f), R(UvWeb, u1, 1f), R(UvWeb, u0, 1f));
+            // the piers: a concrete wall pier every PierM along the span where it stands off any road's pavement
+            {
+                float s0 = w.length * i / w.n, s1 = w.length * j / w.n;
+                int k0 = Mathf.CeilToInt(s0 / PierM), k1 = Mathf.CeilToInt(s1 / PierM) - 1;
+                for (int k = k0; k <= k1; k++)
+                {
+                    float sk = k * PierM;
+                    if (sk < PierM * 0.5f || sk > w.length - PierM * 0.5f) continue;
+                    float t = (sk - s0) / Mathf.Max(1e-4f, s1 - s0);
+                    var p = Vector2.Lerp(a, b, t); var n = Vector2.Lerp(na, nb, t).normalized;
+                    int near = t < 0.5f ? i : j;
+                    if (w.past == null || w.past[near] < 1.5f) continue;   // never in a lane or on a shoulder
+                    float top = Mathf.Lerp(ya, yb, t) - GirderD;
+                    float g = CityMeshes.SharedGroundAt(map, trims, bld, p.x, p.y);
+                    if (top - g < 1f) continue;
+                    var c = new Vector3(p.x - org.x, (top + g - 0.5f) * 0.5f, p.y - org.z);
+                    var u = new Vector3(n.y, 0f, -n.x);
+                    PierBox(c, new Vector3(n.x, 0f, n.y) * (DeckHalf - 0.3f), Vector3.up * ((top - g + 0.5f) * 0.5f), u * 0.45f);
+                }
+            }
             // the abutments
             for (int e = 0; e < 2; e++)
             {
@@ -743,6 +843,16 @@ namespace PSXRacing.City
                 Vector2 lb = l - dir * 1.0f, rb = r - dir * 1.0f;
                 Quad(P(l, g - 0.5f), P(lb, g - 0.5f), P(lb, top), P(l, top), new Vector3(n.x, 0f, n.y), R(UvPanel, 0f, 0f), R(UvPanel, 1f, 0f), R(UvPanel, 1f, 1f), R(UvPanel, 0f, 1f));
                 Quad(P(r, g - 0.5f), P(rb, g - 0.5f), P(rb, top), P(r, top), new Vector3(-n.x, 0f, -n.y), R(UvPanel, 0f, 0f), R(UvPanel, 1f, 0f), R(UvPanel, 1f, 1f), R(UvPanel, 0f, 1f));
+            }
+        }
+
+        static void PierBox(Vector3 c, Vector3 ax, Vector3 ay, Vector3 az)
+        {
+            foreach (var nrm in new[] { ax, -ax, az, -az })
+            {
+                var side = (nrm == ax || nrm == -ax) ? az : ax;
+                var o = c + nrm;
+                Quad(o - side - ay, o + side - ay, o + side + ay, o - side + ay, nrm, R(UvPanel, 0f, 0f), R(UvPanel, 1f, 0f), R(UvPanel, 1f, 1f), R(UvPanel, 0f, 1f));
             }
         }
 
@@ -993,6 +1103,25 @@ namespace PSXRacing.City
             Box3(mech, right * 0.18f, Vector3.up * 0.35f, fwd * 0.22f, UvBlack);
             var arm = mech - right * 0.22f + Vector3.up * (0.2f + armL * 0.5f);
             Board(arm, Vector3.up * (armL * 0.5f), right * 0.05f, face, UvGate, UvGate);
+        }
+
+        /// <summary>A streetcar's rails in the lane from station i to i+1: the two heads and their flangeways, flush on the drawn road.</summary>
+        static void EmitEmbedded(Way w, int i)
+        {
+            int j = i + 1;
+            float g = Gauge * 0.5f, fw = FlangeW, h = HeadW;
+            float[] cut = { g + h, g, g - fw, -(g - fw), -g, -(g + h) };
+            Rect[] uv = { UvHead, UvTie, default, UvTie, UvHead };
+            float u0 = (i & 1) == 0 ? 0f : 1f, u1 = 1f - u0;
+            for (int k = 0; k < uv.Length; k++)
+            {
+                if (k == 2) continue;   // between the flangeways: the road itself
+                Vector2 a0 = w.p[i] + w.nrm[i] * cut[k], a1 = w.p[i] + w.nrm[i] * cut[k + 1];
+                Vector2 b0 = w.p[j] + w.nrm[j] * cut[k], b1 = w.p[j] + w.nrm[j] * cut[k + 1];
+                float ya0 = Flush(a0, w.tor[i]), ya1 = Flush(a1, w.tor[i]), yb0 = Flush(b0, w.tor[j]), yb1 = Flush(b1, w.tor[j]);
+                Quad(P(a0, ya0), P(b0, yb0), P(b1, yb1), P(a1, ya1), Vector3.up,
+                     R(uv[k], u0, 0f), R(uv[k], u1, 0f), R(uv[k], u1, 1f), R(uv[k], u0, 1f));
+            }
         }
 
         static float Flush(Vector2 p, float fallback)

@@ -1698,7 +1698,7 @@ namespace PSXRacing.City
                 if (rmr != null)
                 {
                     var ms = rmr.sharedMaterials;
-                    if (ms.Length > 1) { ms[1] = RailSignMat(ms[0]); rmr.sharedMaterials = ms; }
+                    if (ms.Length > 2) { var src = ms[1]; ms[0] = RailBallastMat(src); ms[2] = RailSignMat(src); rmr.sharedMaterials = ms; }
                 }
                 SunShadows.Exclude(g);
                 meshes.Add(tm.rail);
@@ -2130,8 +2130,22 @@ namespace PSXRacing.City
         /// <summary>The red noise wall's material: a copy of the house brick (its shader, tint and light) with
         /// the precast panel texture (Resources/noisewall_panel_red), or the old brick under
         /// CityNoiseWalls.BrickST (the mesh's UVs are the panel's: the brick then lies exactly as before).</summary>
-        static Material railSignMat;
+        static Material railSignMat, railBallastMat;
         static Texture2D railSignTex;
+        /// <summary>CITY RAIL: the ballast's tint over the structure atlas's weathered band, set by measuring the bed against the
+        /// ground beside it in the same EDITOR frame (12-04, noon): 0.6 read 0.83-0.94x the grass, 0.75 1.0-1.15x; 0.85 aims at the
+        /// 1.2-1.3x a grey granite bed shows beside grass.</summary>
+        public static Color RailBallastTint = new Color(0.85f, 0.85f, 0.87f, 1f);
+        static Material RailBallastMat(Material src)
+        {
+            if (src == null) return src;
+            if (railBallastMat == null)
+            {
+                railBallastMat = new Material(src) { name = src.name + " (rail ballast)", hideFlags = HideFlags.DontSave };
+                if (railBallastMat.HasProperty("_Color")) railBallastMat.SetColor("_Color", src.GetColor("_Color") * RailBallastTint);
+            }
+            return railBallastMat;
+        }
         /// <summary>CITY RAIL (12-04): the crossings' hardware and paint, the structure material on the rail signs atlas
         /// (Resources/city_rail_signs.png): the same shader and light as the track beside it.</summary>
         static Material RailSignMat(Material src)

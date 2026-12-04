@@ -62,8 +62,8 @@ namespace PSXRacing.EditorTools
                 {
                     log.Append("CROSSINGS (kind, way, game x z, lat lon, road, class, mapped LC, road y, line y, why)\n");
                     foreach (var c in xs.OrderBy(c => c.kind).ThenByDescending(c => c.cls))
-                        log.Append(string.Format(inv, "  {0,-12} w{1} ({2:0.0}, {3:0.0}) {4} '{5}' cls {6} {7} road {8:0.00} line {9:0.00} {10}\n",
-                            c.kind, c.way.id, c.at.x, c.at.y, LL(c.at), c.road, c.cls, c.mapped ? "LC" : "--", c.roadY, c.lineY, c.why ?? ""));
+                        log.Append(string.Format(inv, "  {0,-12} {11,-10} w{1} ({2:0.0}, {3:0.0}) {4} '{5}' cls {6} {7} road {8:0.00} line {9:0.00} {10}\n",
+                            c.kind, c.way.id, c.at.x, c.at.y, LL(c.at), c.road, c.cls, c.mapped ? "LC" : "--", c.roadY, c.lineY, c.why ?? "", CityRail.KindName(c.way.kind)));
                     // the level-crossing nodes in the city no drawn line's crossing met
                     int lcAll = 0, lcMet = 0;
                     var unmet = new StringBuilder();
@@ -112,7 +112,7 @@ namespace PSXRacing.EditorTools
                     foreach (var c in xs.Where(c => c.kind == "AT-GRADE" && c.way.kind == CityRail.KRail && c.edge >= 0).OrderByDescending(c => c.cls).ThenByDescending(c => map.edges[c.edge].lanes))
                     {
                         if (k >= 8 || !Far(c.at)) continue;
-                        if (!RoadPose(map, c.edge, c.at, 32f, 0f, out var eye, out var look)) continue;
+                        if (!RoadPose(map, c.edge, c.at, 55f, 0f, out var eye, out var look)) continue;
                         places.Add(($"xing{++k}", "at-grade", c.at, eye, look)); used.Add(c.at);
                     }
                     k = 0;
@@ -172,7 +172,52 @@ namespace PSXRacing.EditorTools
                             float s0 = Mathf.Clamp(s - 45f, 0f, e.length);
                             var p0 = e.PointAt(s0);
                             var eye = new Vector3(p0.x, e.YAt(s0) + EyeM, p0.y);
-                            places.Add(("ntryon", "light-rail-median", at, eye, new Vector3(at.x, e.YAt(s), at.y)));
+                            places.Add(("ntryonx", "owner-spot", at, eye, new Vector3(at.x, e.YAt(s), at.y)));
+                        }
+                        // the nearest light-rail median station to it: from the carriageway beside, 50 m back, looking along
+                        float bestD = float.MaxValue; Vector2 bp = at, bn = Vector2.up;
+                        foreach (var w in CityRail.Ways)
+                        {
+                            if (w.kind != CityRail.KLight || !w.solved || w.median == null) continue;
+                            for (int i = 0; i <= w.n; i++)
+                                if (w.median[i] && (w.p[i] - at).sqrMagnitude < bestD) { bestD = (w.p[i] - at).sqrMagnitude; bp = w.p[i]; bn = w.nrm[i]; }
+                        }
+                        log.Append(string.Format(inv, "LIGHT-RAIL MEDIAN nearest the owner's spot: {0:0} m away at ({1:0.0}, {2:0.0}) {3}\n", Mathf.Sqrt(bestD), bp.x, bp.y, LL(bp)));
+                        if (bestD < 2000f * 2000f && map.NearestRoadPoint(bp + bn * 6f, 20f, false, out int e3, out float s3, out _))
+                        {
+                            var e = map.edges[e3];
+                            float s0 = Mathf.Clamp(s3 - 50f, 0f, e.length);
+                            var p0 = e.PointAt(s0);
+                            var eye = new Vector3(p0.x, e.YAt(s0) + EyeM, p0.y);
+                            places.Add(("ntryon", "light-rail-median", bp, eye, new Vector3(bp.x, e.YAt(s3), bp.y)));
+                        }
+                    }
+                }
+                // (debug) the stations round each at-grade place: past, state, top of rail, ground
+                foreach (var pl in places.Where(p => p.kind == "at-grade"))
+                {
+                    var c = xs.FirstOrDefault(x => (x.at - pl.at).sqrMagnitude < 1f);
+                    if (c == null) continue;
+                    var w = c.way;
+                    log.Append($"STATIONS {pl.id} w{w.id} i{c.i0}-{c.i1}:");
+                    for (int i = Mathf.Max(0, c.i0 - 12); i <= Mathf.Min(w.n, c.i1 + 12); i++)
+                        log.Append(string.Format(inv, " [{0} {1:0.0} {2} {3:0.00}/{4:0.00}]", i, w.past[i], w.st[i] == CityRail.StDress ? "D" : w.st[i] == CityRail.StCross ? "X" : "-", w.tor[i], w.g[i]));
+                    log.Append("\n");
+                }
+                // the streetcar in the lane: the longest tram way's middle embedded station, from the street 30 m back
+                {
+                    var tw = CityRail.Ways.Where(w => w.kind == CityRail.KTram && w.solved && w.st != null).OrderByDescending(w => w.length).FirstOrDefault();
+                    if (tw != null)
+                    {
+                        int best = -1;
+                        for (int i = 0; i <= tw.n; i++) if (tw.st[i] == CityRail.StEmbed && (best < 0 || Mathf.Abs(i - tw.n / 2) < Mathf.Abs(best - tw.n / 2))) best = i;
+                        if (best >= 0 && map.NearestRoadPoint(tw.p[best], 15f, false, out int ei, out float s, out _))
+                        {
+                            var e = map.edges[ei];
+                            float s0 = Mathf.Clamp(s - 30f, 0f, e.length);
+                            var p0 = e.PointAt(s0);
+                            var eye = new Vector3(p0.x, e.YAt(s0) + EyeM, p0.y);
+                            places.Add(("tram1", "streetcar", tw.p[best], eye, new Vector3(tw.p[best].x, e.YAt(s), tw.p[best].y)));
                         }
                     }
                 }
@@ -261,41 +306,47 @@ namespace PSXRacing.EditorTools
                     {
                         var e = map.edges[c.edge];
                         if (!map.NearestRoadPoint(c.at, 30f, false, out int ei, out float s, out _) || ei != c.edge) { s = 0f; ei = c.edge; }
-                        world.EnsureRing(new Vector3(c.at.x, 0f, c.at.y), 0);
-                        Physics.SyncTransforms();
-                        float maxStep = 0f; int walls = 0, holes = 0;
+                        float maxStep = 0f, offStep = 0f; int walls = 0, holes = 0;
                         int lanes = Mathf.Max(1, e.lanes);
-                        for (int ln = 0; ln < lanes; ln++)
+                        for (int pass = 0; pass < 2; pass++)
                         {
-                            float off = -e.width * 0.5f + e.width * (ln + 0.5f) / lanes;
-                            float prev = float.NaN;
-                            for (float d = -15f; d <= 15f; d += 0.1f)
+                            CityRail.On = pass == 1;
+                            world.EnsureRing(new Vector3(c.at.x, 0f, c.at.y), 0);
+                            Physics.SyncTransforms();
+                            float ms = 0f;
+                            for (int ln = 0; ln < lanes; ln++)
                             {
-                                float ss = Mathf.Clamp(s + d, 0f, e.length);
-                                var t = e.TangentAt(ss); var p = e.PointAt(ss) + new Vector2(-t.y, t.x) * off;
-                                float y0 = e.YAt(ss);
-                                if (Physics.Raycast(new Vector3(p.x, y0 + 3f, p.y), Vector3.down, out var hit, 8f, ~0, QueryTriggerInteraction.Ignore))
+                                float off = -e.width * 0.5f + e.width * (ln + 0.5f) / lanes;
+                                float prev = float.NaN;
+                                for (float d = -15f; d <= 15f; d += 0.1f)
                                 {
-                                    if (hit.collider.gameObject.layer == CityWorld.SolidLayer) walls++;
-                                    if (!float.IsNaN(prev)) maxStep = Mathf.Max(maxStep, Mathf.Abs(hit.point.y - prev));
-                                    prev = hit.point.y;
+                                    float ss = Mathf.Clamp(s + d, 0f, e.length);
+                                    var t = e.TangentAt(ss); var p = e.PointAt(ss) + new Vector2(-t.y, t.x) * off;
+                                    float y0 = e.YAt(ss);
+                                    if (Physics.Raycast(new Vector3(p.x, y0 + 3f, p.y), Vector3.down, out var hit, 8f, ~0, QueryTriggerInteraction.Ignore))
+                                    {
+                                        if (pass == 1 && hit.collider.gameObject.layer == CityWorld.SolidLayer) walls++;
+                                        if (!float.IsNaN(prev)) ms = Mathf.Max(ms, Mathf.Abs(hit.point.y - prev));
+                                        prev = hit.point.y;
+                                    }
+                                    else if (pass == 1) holes++;
                                 }
-                                else holes++;
                             }
-                        }
-                        bool railCol = false;
+                            if (pass == 1) maxStep = ms; else offStep = ms;
+                            if (pass == 0) world.DropAll();
+                        }                        bool railCol = false;
                         foreach (var col in Object.FindObjectsByType<Collider>(FindObjectsInactive.Include)) if (col.gameObject.name == "Rail") railCol = true;
                         nX++;
                         if (maxStep > 0.02f || walls > 0 || holes > 0 || railCol) bad++;
                         worst = Mathf.Max(worst, maxStep);
-                        log.Append(string.Format(inv, "  ({0:0.0}, {1:0.0}) '{2}' lanes {3}: step {4:0.0} cm, walls {5}, holes {6}{7}\n", c.at.x, c.at.y, c.road, lanes, maxStep * 100f, walls, holes, railCol ? " RAIL COLLIDER" : ""));
+                        log.Append(string.Format(inv, "  ({0:0.0}, {1:0.0}) '{2}' lanes {3}: step ON {4:0.0} cm (OFF {8:0.0}{9}), walls {5}, holes {6}{7}\n", c.at.x, c.at.y, c.road, lanes, maxStep * 100f, walls, holes, railCol ? " RAIL COLLIDER" : "", offStep * 100f, Mathf.Abs(offStep - maxStep) < 0.001f ? ", same" : ", DIFFERS"));
                         world.DropAll();
                     }
                     log.Append(string.Format(inv, "  {0} crossings, {1} over 2 cm or with a wall / hole; worst step {2:0.0} cm\n", nX, bad, worst * 100f));
                 }
 
                 // ---- frames, top, light ----
-                if (Has("frames") || Has("top") || Has("light"))
+                if (Has("frames") || Has("top") || Has("light") || Has("near"))
                 {
                     var lightLog = new StringBuilder("LIGHT (the track's pixels ON against the same pixels OFF: mean luminance 0-255, pixels)\n");
                     foreach (var pl in places)
@@ -313,11 +364,22 @@ namespace PSXRacing.EditorTools
                                 var e2 = Vector3.Lerp(pl.eye, new Vector3(pl.at.x, pl.eye.y, pl.at.y), 0.6f) + Vector3.up * 6f;
                                 ShootW(dir, $"{pl.id}_near_{tag}", e2, Quaternion.LookRotation(new Vector3(pl.at.x, pl.look.y - 0.3f, pl.at.y) - e2), 0f, 1280, 720);
                             }
+                            if (Has("light") && pass == 1)
+                            {
+                                // the same tiles with the track's renderers off: exactly the pixels the track covers
+                                var rails = go.GetComponentsInChildren<MeshRenderer>(true).Where(r => r.gameObject.name == "Rail").ToList();
+                                foreach (var r in rails) r.enabled = false;
+                                Noon(); ShootW(dir, $"{pl.id}_drv_X", pl.eye, Quaternion.LookRotation(pl.look - pl.eye), 0f, 1920, 1080);
+                                Dusk(); ShootW(dir, $"{pl.id}_dusk_X", pl.eye, Quaternion.LookRotation(pl.look - pl.eye), 0f, 960, 540); Noon();
+                                foreach (var r in rails) r.enabled = true;
+                            }
                             if (Has("light")) { Dusk(); ShootW(dir, $"{pl.id}_dusk_{tag}", pl.eye, Quaternion.LookRotation(pl.look - pl.eye), 0f, 960, 540); Noon(); }
                             if (Has("top"))
                             {
                                 float y = CityMeshes.SharedGroundAt(map, trims, bld, pl.at.x, pl.at.y);
-                                ShootW(dir, $"{pl.id}_top_{tag}", new Vector3(pl.at.x, y + 150f, pl.at.y), Quaternion.Euler(90f, 0f, 0f), 45f, 1024, 1024);
+                                float ts = float.TryParse(System.Environment.GetEnvironmentVariable("PSX_RAIL_TOPSIZE"), NumberStyles.Float, inv, out float tsv) ? tsv : 45f;
+                                foreach (var r in go.GetComponentsInChildren<MeshRenderer>(true)) if (r.gameObject.name == "Furniture") r.enabled = false;   // the wires draw at a least pixel width: from 150 m up they hide the roads
+                                ShootW(dir, $"{pl.id}_top_{tag}", new Vector3(pl.at.x, y + 150f, pl.at.y), Quaternion.Euler(90f, 0f, 0f), ts, 1024, 1024);
                             }
                             world.DropAll();
                         }
