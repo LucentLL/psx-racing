@@ -1,3 +1,100 @@
+# ROAD LINES 12-04, PASS 2: ONE OWNER PER SHARED PAVEMENT (agent "roadlines1204", 11:00 to ~12:55; branch `road-lines`, head 96b4bd34; NOT pushed, NOT merged; default still OFF)
+
+**NOT MET, by picture.** The owner rule is built and the check shows the class it targets almost gone (NONOWNER below), but
+at the three places the coordinator named the stray lines are NOT two ribbons painting one shared pavement, so the rule
+does not touch them:
+- fwy n561 (-5247, -10283): the "doubled dashed column" is ONE ribbon's own paint - e7342 columns 2 and 3 (both broken
+  white, kind 4), two dotted lines about 4 m apart: the line model gives this carriageway an extra auxiliary lane (the
+  real road there has one dotted aux line and a SOLID exit-lane line). A line-model (lane count / aux ease) matter,
+  `LineModel.LinesAt` / the merge zone's aux eases on e7342 s 22-37 m. Not started.
+- art n4818 E Independence Blvd (8393, -4029): the diagonal yellow line is e3457's OWN left edge line (column 0, KEdgeP,
+  yellow on a one-way), swept across by its own ease (s 14-29 m); no same-way one-way ribbon overlaps it (the owner
+  pass logged no candidate pair there): the pavement beside it is not a ribbon of a same-way road. The ribbon
+  geometry / line-model ease of e3457 must change. Not started.
+- drop n3583 / Wendover (3998, 1752): the diagonal dashes are the diverging 2-lane road's (e3521 / e13593) own lane line
+  where it lies OUTSIDE the owner e2370's drawn ribbon (the notch at node 3583): rule 3 keeps a non-owner's lines
+  outside the owner's pavement. The notch is ribbon geometry (node trims at n3583). Not started.
+
+## What was built (only LineUnion files, the hook, the proof driver and the fork check)
+- NEW `Scripts/City/CityMeshes.LineUnionOwner.cs`, run first inside LineUnion:
+  1. OWNER (`LuOwns`): a through road over a link / ramp / turn bay (`link` or `LineModel.IsBayEdge`), then more lanes,
+     then the higher class (lower `cls`), then the lower edge id. Pairs: both one-way, same way (tangents within 32 deg,
+     whole-polyline nearest stations), overlapping in plan within 0.3 m of height.
+  2. INSIDE: every non-owner ribbon triangle is cut EXACTLY along the owner's drawn ribbon triangles (polygon
+     subtraction in plan; UVs and heights carried by the triangle's own barycentrics) and the part inside is NOT
+     DRAWN (dropped from the bucket) when it lies no more than 8 mm above the owner's surface there (or below it). All
+     its paint - lane lines, edge lines, dashes, every column - and its asphalt go with it. No z-fight: one surface is
+     left at every dropped point. No hole: the dropped part is exactly the area of an owner triangle that is drawn (an
+     owner triangle that is itself inside a third, higher owner's pavement at its centre is not used as a cover).
+     A non-owner piece MORE than 8 mm above the owner is kept and counted (LuLayeredKept): dropping it would move the
+     road collider (tm.roads IS the collider) by more than 1 cm. Rule 2 is therefore NOT done where the two surfaces
+     are layered (see the count); those are geometry.
+  3. OUTSIDE: the non-owner keeps its own lane lines and outer edge line; its inner edge line facing the owner is not
+     drawn where the owner's drawn solid line lies on it (SEAM, 0.7 m) or the owner's travelled lane is beyond it (OPEN);
+     two lines 0.7 - 4 m apart (a gore's V) stay solid (pass 1's rule, now with LuOwns deciding who keeps the line).
+  4. OWNER'S EDGE: where the non-owner's pavement abuts, ONE dotted extension line (0.9 m marks, 2.7 m gaps), solid
+     again where they part. Never two dotted lines from this rule (the non-owner's is blanked).
+  5. Opposite-direction and crossing roads are not paired (one-way + same way only). Marks untouched.
+  - Plus (OPT-IN since 96b4bd34, ``PSX_CITY_LINEUNION_DUPES=1``): the same road's two broken lines within 1.3 m (a lane line and an aux line on one boundary) -> the higher
+    texture column is not drawn. It did not fire at n561 (those are 4 m apart: a lane, not a duplicate).
+- Fork check: class NONOWNER = a VISIBLE (top-sheet) paint cell of any line kind (dashed included) of a ribbon inside
+  the drawn pavement of a road that owns over it there (same way, one level); 2 cells a place. Worst tile cost added.
+- `PSX_CITY_LINEUNION=1` (default OFF, LAB row `lineunion` unchanged); `PSX_CITY_LINEUNION_OWNER=0` = no owner pass.
+
+## Census, OFF | ON (live tiles, both arms in one editor; places of 4 m)
+- 649 shallow fork pairs (+28 judged spots) (677 places, 928 tiles): NONOWNER 134 | 9, FOREIGN 45 | 1, ACROSS 142 | 115, SEAM 399 | 235, COPLANAR 1217 | 845, LAYERED 131 | 112, MATERIAL 17 | 12, DECKEND 39 | 39; road triangles a tile mean 5946 | 6260, worst 40651 | 41281 (tile -42,24); build ms mean 225 | 260, worst 1354 | 1278 (tile -5,19); ON: 32575 non-owner triangles cut, 312 wholly dropped, 2297 m2 dropped, 854 layered pieces kept; same-road duplicate broken-line pieces blanked 1691
+- ramp / aux merge zones (738 places, 893 tiles): NONOWNER 62 | 3, FOREIGN 29 | 10, ACROSS 33 | 29, SEAM 433 | 243, COPLANAR 811 | 613, LAYERED 105 | 105, MATERIAL 26 | 22, DECKEND 48 | 48; road triangles a tile mean 6083 | 6414, worst 40651 | 41281 (tile -42,24); build ms mean 235 | 280, worst 1150 | 1806 (tile -5,19); ON: 32211 non-owner triangles cut, 173 wholly dropped, 1373 m2 dropped, 480 layered pieces kept; same-road duplicate broken-line pieces blanked 1948
+- turn bays (96 places, 163 tiles): NONOWNER 0 | 0, FOREIGN 3 | 3, ACROSS 2 | 2, SEAM 11 | 5, COPLANAR 66 | 66, LAYERED 37 | 37, MATERIAL 0 | 0, DECKEND 0 | 0; road triangles a tile mean 4732 | 4899, worst 34027 | 34027 (tile -46,21); build ms mean 155 | 179, worst 601 | 708 (tile -27,26); ON: 7654 non-owner triangles cut, 23 wholly dropped, 429 m2 dropped, 180 layered pieces kept; same-road duplicate broken-line pieces blanked 472
+- every 4th tile each way (592 places, 592 tiles): NONOWNER 4 | 0, FOREIGN 7 | 0, ACROSS 16 | 14, SEAM 16 | 8, COPLANAR 278 | 266, LAYERED 54 | 43, MATERIAL 0 | 0, DECKEND 3 | 3; road triangles a tile mean 2348 | 2396, worst 47009 | 47009 (tile -4,32); build ms mean 126 | 133, worst 756 | 788 (tile -12,16); ON: 7525 non-owner triangles cut, 42 wholly dropped, 375 m2 dropped, 111 layered pieces kept; same-road duplicate broken-line pieces blanked 519
+- NONOWNER left (places, ON): pairs 9 / zones 3 at (-10434, -10426) e5031 under e5; (-690, 3894) e2395 under e9118; (-11174, 5902) e13987 under e11492; (-2730, 5454) e4443 under e4154; (-6734, 6906) e4213 under e11381; (3754, 13678) e13254 under e13252; (-5526, 8710-8714) e142 under e143 - layered pieces (more than 8 mm over the owner, kept for the collider) or owner triangles covered by a third road.
+- Cost: build ms per tile mean +16 % on the pairs (225 -> 260), +19 % on the zones, +5 % every 4th tile; the pass alone 42.6 ms a tile on the pairs; road triangles +5 %. The worst tiles' ms move by GC noise both ways (pairs 1354 -> 1278, zones 1150 -> 1806 on the same tile -5,19): NOT a clean measurement of the worst case.
+
+## Pictures: 24 + 12 NEW places (set B: the same rule with a half-step offset), BEFORE | AFTER | REAL
+- Sheets: `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\roadlines1204\proof2\sheets\<id>_sheet.jpg`
+  (0.1 m a pixel, 128 x 72 m); AFTER | REAL crops `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\roadlines1204\proof2\all\ar_0..11.png`; the six asked for at full
+  resolution `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\roadlines1204\proof2\key\ar_0.png` (fwy n933, fwy n2948, fwy n561) and `ar_1.png` (art n4818, drop n3583,
+  Wendover); changed pixels `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\roadlines1204\proof2\diff_counts.txt`, crops `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\roadlines1204\proof2\diff\`.
+- The owner pass changes little in these pictures (0-708 changed pixels a place): where two same-way ribbons overlap
+  coplanar the lower road's lines were mostly already under the owner's surface or z-fighting at a few pixels.
+- Columns across (the cut through the place, by eye, one carriageway; game before | after | real):
+  fwy n933 5 | 5 | 4 (the second line of the converging pair is the extra); fwy n2948 7 | 7 | 6 (the gore V's two
+  lines); fwy n561 6 | 6 | 6 (but a dotted line where the real has a solid exit-lane line); art n4818 5 | 5 | 4 (the
+  diagonal yellow); drop n3583 6 | 6 | 6 (one of the game's six is the diagonal stray dashes, the real has three lane
+  lines + aux); Wendover 5 | 5 | 6. An automatic count over a 30 m cut is in `proof2\columns_auto.tsv` - NOT reliable
+  (kerbs, concrete and the next carriageway count), not used for a verdict.
+- Verdicts (pattern vs the real road; STRAY = a line of any kind visible where no line should be):
+  set A as in pass 1, unchanged by pass 2: PASS fwy n0, fwy n561 (pattern) , fwy n2672, bay n17278, bay n62; UNCLEAR
+  fwy n13628, fwy n11145; UNVERIFIED fwy n6; FAIL the rest. STRAY still visible: fwy n933 (second converging line),
+  fwy n2948 (gore V lines), art n3409 (yellow line ending mid-pavement), art n4818 (diagonal yellow), art n9330
+  (bay's lines behind a strip), drop n3583 and Wendover (diagonal dashes of the diverging road, a short solid
+  stretch), drop n7193 (yellow jog).
+  set B: fwy n609 FAIL (dotted aux line the real crop does not show); fwy n3878 PASS (lanes + dotted aux + arrow
+  missing); fwy n462 FAIL (unpainted strip beside the ramp, gore nose); fwy n3395 FAIL (3 lanes vs 4 + turn lane);
+  art n1962 FAIL (gore nose where the real has a dashed merge); art n4591 FAIL (aux lanes missing); art n6534 FAIL
+  (turn lanes missing); art n11043 FAIL (aux line missing); drop n3108 FAIL (3 lanes vs 4; no stray line); drop n8465
+  FAIL, STRAY: a yellow edge line peeling diagonally through the lanes and a solid white between lanes (Independence
+  Blvd / Guion Ln, (13157, -10032)); bay n4318 PASS (no marking in either); bay n9842 FAIL (left-turn bay missing).
+
+## Gates
+- LINE GATE both arms (whole city, same sandbox code 18047385, OFF | ON): FAIL with the code the census and pictures were made with (18047385, the same-road duplicate rule ON): OFF | ON SHIFT 2771 | 2842, SJOG 2734 | 2744, KINK 3222 | 3252, WIDTH 632 | 633, CONT 1634 | 1592, SURFACE 225 | 225, JUNCTION 631 | 631, MEDIAN 75 | 75, STEP 3901 | 3688, BARRIER 1635 | 1636, BRIDGE 12 | 12; ALL 17,472 | 17,330. Five classes rise (SHIFT lane-drop taper 1047 -> 1084 and KINK painted line 1512 -> 1550 the most; pass 1's ON had SHIFT 2764, KINK 3222). Suspected the duplicate rule (it cuts one of two lines converging in a taper): it is now OPT-IN (`PSX_CITY_LINEUNION_DUPES=1`, 96b4bd34) and the ON arm was run again on that code: R3LINE
+- CITYAUDIT: NOT RUN - the coordinator asked for it only if the pictures hold; they do not.
+- LANE GRAPH: not hashed; the call path instead. `CityMeshes.buckets` is `static readonly Bucket[] buckets`
+  (private, CityMeshes.cs ~1315; the `Bucket` class is private); every reader is a CityMeshes partial (the other
+  `buckets` names in CityHouses.cs, MeshForest.Gpu.cs, RoadsideOccupancy.cs are their own fields). The finished
+  tm.roads is read only by CityTileCache (bake / load), CityWorld (render + MeshCollider) and CityWorld.Baked.
+  CityMeshes.Build / Begin are called only from CityWorld.cs (1461, 1474) and CityWorld.Baked.cs (271). CityTraffic,
+  the rivals and the line model never read a tile mesh; their lanes come from CityMap + LineModel, which the pass
+  does not write.
+- ROAD COLLIDER: tm.roads is the road's MeshCollider (CityMeshes.TileSteps BakeCollider; CityWorld.Attach). Sampled at
+  2,000 of 2,133 dropped-piece centres on the 34 tiles of the 36 places, highest road-mesh surface OFF vs ON: largest
+  difference 0.0053 m at (-3721.6, 6321.1) (Five Points), 0 over 1 cm, 0 points with no road surface left
+  (`proof2_collider.txt`).
+- COST: in the census section above.
+
+## Not verified
+- No play mode, no exe, no bake. The layered (> 8 mm) non-owner pieces keep their paint over the owner's surface.
+  The owner-cover test uses an owner triangle's centre only (a triangle partly under a third road can still cover).
+
 # ROAD LINES 12-04: THE LINE UNION, PAINT ONLY (agent "roadlines1204", 12-04 07:47 to 11:05; branch `road-lines` from local mountain-nm 0fed97a8; NOT pushed, NOT merged)
 
 **NOT MET** for "no stray road line, and merges and forks marked the way a DOT would, city-wide": the paint pass removes
