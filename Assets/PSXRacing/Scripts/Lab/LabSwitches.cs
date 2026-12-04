@@ -382,7 +382,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "lineunion", group = LabGroup.World, name = "LINE UNION (MERGE PAINT)", when = LabWhen.BuiltIn,
-                look = "Built into the city tiles: no road's line is drawn inside another road's lane; where a ramp or slip lane runs beside its road the solid edge lines between them become one dotted white extension line (solid channelizing lines stay to the gore nose); no solid edge line across a joining lane's mouth. PSX_CITY_LINEUNION=0 = the paint as before. A city bake.",
+                look = "Built into the city tiles: no road's line is drawn inside another road's lane; where a ramp or slip lane runs beside its road the solid edge lines between them become one dotted white extension line (solid channelizing lines stay to the gore nose); an open merge path's solid line dotted. Opt-in (PSX_CITY_LINEUNION=1), off by default: NOT MET at most of the 24 pictured places (12-04). A city bake.",
                 env = new[] { "PSX_CITY_LINEUNION" }, requires = "CityMeshes.LineUnionOn",
             });
             Register(new LabRow

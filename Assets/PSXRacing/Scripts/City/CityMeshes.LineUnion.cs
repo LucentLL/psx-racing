@@ -30,7 +30,7 @@ namespace PSXRacing.City
     //    Kept: two lines 0.7 - 4 m apart (a gore's V: the solid channelizing lines to the nose), every lane line,
     //             every line with no other road beside it.
     //  Lane graph, pavement, heights, kerbs and junction outlines are not touched: only U of paint pieces.
-    //  PSX_CITY_LINEUNION=0: the paint as it was (LAB row "LINE UNION").
+    //  DEFAULT OFF: PSX_CITY_LINEUNION=1 builds it (LAB row "LINE UNION"); unset or 0 = the paint as it was.
     // ======================================================================
     public static partial class CityMeshes
     {
@@ -41,7 +41,8 @@ namespace PSXRacing.City
         /// 4 m (an open merge path: Wendover) is dotted too. PSX_CITY_LINEUNION_OPEN=0: not (r3 without the lane test
         /// dotted a gore's channelizing line at fwy n2948).</summary>
         public static bool LuOpenOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEUNION_OPEN") != "0";
-        public static bool LineUnionOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEUNION") != "0";
+        /// <summary>DEFAULT OFF (12-04: NOT MET at 18 of the 24 pictured places, see HANDOFF): PSX_CITY_LINEUNION=1 builds it.</summary>
+        public static bool LineUnionOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEUNION") == "1";
         public const float LuStepM = 0.9f, LuLaneInM = 0.45f, LuLevelM = 1.0f, LuSeamLevelM = 0.3f, LuSeamProbeM = 0.8f;
         /// <summary>Totals since load: ribbon triangles looked at, cut; paint pieces blanked as FOREIGN, as the lesser
         /// side of a SEAM, dotted as an OPEN path (LuAcross); pieces turned to dotted (marks kept, gaps blanked); triangles added; ms.</summary>
