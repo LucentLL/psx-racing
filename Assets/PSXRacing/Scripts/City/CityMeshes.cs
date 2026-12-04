@@ -1125,6 +1125,9 @@ namespace PSXRacing.City
             /// <summary>Gore quads (junction-slab slot, no paint): pavement for
             /// the gate's D1. sA/sB are arcs on the HOST edge.</summary>
             public readonly List<Span> gores = new List<Span>();
+            /// <summary>(road lines 12-04) Vertices the line union added to a slot's bucket, and whose ribbon they are.</summary>
+            public struct Piece { public int slot, bucketV, count, owner; }
+            public readonly List<Piece> pieces = new List<Piece>();
             /// <summary>tm.roads' vertex index of each used slot's first vertex,
             /// in tm.roadSlots order (MeshFrom concatenates the buckets).</summary>
             public int[] slotBase;
@@ -2369,6 +2372,7 @@ namespace PSXRacing.City
             // (road-surface stage 1) the tile is built on the SURFACE trims; every other reader keeps the control trims
             trims = SurfaceTrims(map, trims);
             RsTileBegin(tm, min, max);
+            LuBegin();
 
             foreach (var b in buckets) b.Clear();
             barrierBucket.Clear();
@@ -2455,6 +2459,7 @@ namespace PSXRacing.City
             FlushLotIslands(map, tm, min);   // leftover item 4: the lots' islands, tops and curbs
             EmitLotCurbs(map, tm, min);      // streets pass 4: the lots' own curbs
             LaneClip(map, trims, min, max);   // (c7roads r3, R2) nothing raised or laid inside a lane (CityMeshes.LaneClip.cs)
+            LineUnion(map, trims, tm);        // (road lines 12-04) the paint's one last stage (CityMeshes.LineUnion.cs)
             stepItem = 6;
             yield return 0;
             stepItem = 0;
@@ -4654,6 +4659,7 @@ namespace PSXRacing.City
                     float v0 = (e.vOff + e.vDir * A.s) / RoadVTile, v1 = (e.vOff + e.vDir * B.s) / RoadVTile;
                     int firstV = bk.Count;
                     int strips = EmitRibbon(bk, tm, e, A, B, v0, v1);
+                    LuSpan((int)RoadSlot(e, f.elev), firstV, bk.Count, e.index);   // (road lines 12-04) the line union's owners
                     if (tm.tap != null)
                         tm.tap.spans.Add(new RoadTap.Span { slot = (int)RoadSlot(e, f.elev), bucketV = firstV, edge = e.index, sA = A.s, sB = B.s,
                                                              flagsA = TapFlags(A), flagsB = TapFlags(B), strips = strips });

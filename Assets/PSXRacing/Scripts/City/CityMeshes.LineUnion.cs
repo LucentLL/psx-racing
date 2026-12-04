@@ -1,0 +1,359 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace PSXRacing.City
+{
+    // ======================================================================
+    //  ROAD LINES 12-04: THE LINE UNION (owner 12-04: "I still see stray road lines. I see merging roads where
+    //  road lines don't make sense, that would never pass DOT"; 11-03: "a driver cannot merge through a solid
+    //  line ... roads that intersect should meet at dashed line").
+    //
+    //  PAINT ONLY. Every road ribbon paints its lines from texture columns (EmitRibbon: one quad, U 0..1 across, or
+    //  a row of strips). This pass is their ONE LAST STAGE: it runs once at the end of a tile's build, after every
+    //  emitter and LaneClip, before the meshes are made, over the ribbon triangles of every driving-surface slot. A
+    //  triangle whose U crosses a line column and that lies near ANOTHER road is cut, in U, at the column's
+    //  boundaries and, along the road, every 0.9 m (the UVs are carried by the triangle's own barycentrics: nothing
+    //  moves, no texel stretches). Each piece of paint is then judged, against the line model of every other road
+    //  there:
+    //    FOREIGN  it lies inside a travelled lane of another drawn road at its level (more than 0.45 m in from
+    //             both of that lane's own lines): it is not drawn (the piece takes the texture's paint-free band).
+    //    SEAM     a SOLID line (an edge line; a one-way's yellow left edge) with the pavement of another one-way
+    //             road travelling the same way right beyond it, at its level: the two roads run together there
+    //             (a ramp or a slip lane joining or leaving, a lane added or dropped). MUTCD 3B.04 / 3B.09: the
+    //             lesser road's line goes; the greater road's becomes the DOTTED WHITE extension line (0.9 m
+    //             marks, 2.7 m gaps, the edge line's own width and texels; a yellow edge's piece is drawn from
+    //             the white edge column). Where the two pavements part (the gore) the lines stay solid: the
+    //             channelizing lines to the nose.
+    //    ACROSS   a solid line inside the lane of a branch on its clipped stretch (its lane runs on into its host:
+    //             a merge's mouth): dotted white when the branch joins the same way at a shallow angle, else not
+    //             drawn (no edge line across a road mouth).
+    //  Lane graph, pavement, heights, kerbs and junction outlines are not touched: only U of paint pieces.
+    //  PSX_CITY_LINEUNION=0: the paint as it was (LAB row "LINE UNION").
+    // ======================================================================
+    public static partial class CityMeshes
+    {
+        public static bool LineUnionOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEUNION") != "0";
+        public const float LuStepM = 0.9f, LuLaneInM = 0.45f, LuLevelM = 1.0f, LuSeamLevelM = 0.3f, LuSeamProbeM = 0.8f;
+        /// <summary>Totals since load: ribbon triangles looked at, cut; paint pieces blanked as FOREIGN, as the lesser
+        /// side of a SEAM, as an ACROSS; pieces turned to dotted (marks kept, gaps blanked); triangles added; ms.</summary>
+        public static long LuTested, LuCut, LuForeign, LuSeamLesser, LuAcross, LuDotMarks, LuDotGaps, LuTrisAdded;
+        public static double LuMs;
+        /// <summary>The last tile's: paint metres changed by kind (for the census).</summary>
+        public static float LuTileForeignM, LuTileSeamM, LuTileAcrossM;
+
+        /// <summary>The ribbon spans of the tile under build (every build, tap or not): slot, first vertex, end, edge.</summary>
+        static readonly List<(int slot, int v0, int v1, int edge)> luSpans = new List<(int, int, int, int)>(1024);
+        static void LuBegin() { luSpans.Clear(); }
+        static void LuSpan(int slot, int v0, int v1, int edge) { if (v1 > v0) luSpans.Add((slot, v0, v1, edge)); }
+
+        /// <summary>(roads 11-30) For the checks: a ramp's arc lies in a merge zone's cut (no ribbon is drawn there).</summary>
+        public static bool ZoneCutAt(CityMap.Edge e, float s) => ZoneCutOwner(e, s) != null;
+
+        // the polygon scratch: positions and UVs
+        sealed class LuPoly { public readonly List<Vector3> p = new List<Vector3>(8); public readonly List<Vector2> uv = new List<Vector2>(8); public void Clear() { p.Clear(); uv.Clear(); } }
+        static readonly Stack<LuPoly> luPool = new Stack<LuPoly>();
+        static LuPoly LuNew() { var q = luPool.Count > 0 ? luPool.Pop() : new LuPoly(); q.Clear(); return q; }
+        static void LuFree(LuPoly q) { luPool.Push(q); }
+        static readonly List<LuPoly> luA = new List<LuPoly>(32), luB = new List<LuPoly>(32);
+        static readonly List<(LuPoly poly, int col, int act)> luPieces = new List<(LuPoly, int, int)>(64);
+        static readonly HashSet<int> luSegs = new HashSet<int>(), luNb = new HashSet<int>();
+        static readonly List<int> luNbList = new List<int>(16);
+        static readonly List<LineModel.LineAt> luLines = new List<LineModel.LineAt>(16);
+        const int ActKeep = 0, ActBlank = 1, ActWhite = 2;
+
+        /// <summary>Split a polygon by f(vertex) = value - cut: the part below into lo, the part at or above into hi.</summary>
+        static void LuSplit(LuPoly src, bool byV, float cut, LuPoly lo, LuPoly hi)
+        {
+            int n = src.p.Count;
+            for (int i = 0; i < n; i++)
+            {
+                int j = (i + 1) % n;
+                float fi = (byV ? src.uv[i].y * RoadVTile : src.uv[i].x) - cut, fj = (byV ? src.uv[j].y * RoadVTile : src.uv[j].x) - cut;
+                if (fi < 0f) { lo.p.Add(src.p[i]); lo.uv.Add(src.uv[i]); } else { hi.p.Add(src.p[i]); hi.uv.Add(src.uv[i]); }
+                if ((fi < 0f) != (fj < 0f))
+                {
+                    float t = fi / (fi - fj);
+                    var pp = Vector3.Lerp(src.p[i], src.p[j], t); var uu = Vector2.Lerp(src.uv[i], src.uv[j], t);
+                    lo.p.Add(pp); lo.uv.Add(uu); hi.p.Add(pp); hi.uv.Add(uu);
+                }
+            }
+        }
+
+        static bool LuProject(CityMap.Edge F, Vector2 q, out float s, out float lat)
+        {
+            s = 0f; lat = 0f; float best = float.MaxValue;
+            for (int k = 0; k + 1 < F.pts.Length; k++)
+            {
+                var a = F.pts[k]; var ab = F.pts[k + 1] - a; float l2 = ab.sqrMagnitude;
+                if (l2 < 1e-8f) continue;
+                float t = Mathf.Clamp01(Vector2.Dot(q - a, ab) / l2);
+                float d = (a + ab * t - q).sqrMagnitude;
+                if (d < best) { best = d; s = F.s[k] + t * Mathf.Sqrt(l2); }
+            }
+            if (best == float.MaxValue) return false;
+            var tg = F.TangentAt(s); var p = F.PointAt(s);
+            float lon = Vector2.Dot(q - p, tg);
+            if (Mathf.Abs(lon) > 0.75f) return false;   // off the edge's end
+            lat = Vector2.Dot(q - p, new Vector2(-tg.y, tg.x));
+            return true;
+        }
+
+        static bool LuDrawnAt(CityMap.Edge F, Trims trims, float s) =>
+            s >= trims.atA[F.index] - 0.05f && s <= F.length - trims.atB[F.index] + 0.05f;
+
+        /// <summary>The rank of a road where two run together: lanes first, then a mainline over a link, then the index.</summary>
+        static bool LuGreater(CityMap.Edge E, CityMap.Edge F)
+        {
+            if (E.lanes != F.lanes) return E.lanes > F.lanes;
+            if (E.link != F.link) return !E.link;
+            if (E.cls != F.cls) return E.cls < F.cls;
+            return E.index < F.index;
+        }
+
+        /// <summary>The action for one piece of paint of column kind k at world plan c, height y, of edge E.</summary>
+        static int LuJudge(CityMap map, Trims trims, CityMap.Edge E, byte kind, bool twoWayTex, Vector2 c, float y, float mAlong, out int why)
+        {
+            why = 0;
+            bool solid = kind == LineModel.KEdgeP || kind == LineModel.KEdgeM || (kind == LineModel.KYellow && !twoWayTex);
+            // 1. FOREIGN: inside another drawn road's travelled lane
+            foreach (int fi in luNbList)
+            {
+                var F = map.edges[fi];
+                if (!LuProject(F, c, out float sF, out float latF)) continue;
+                if (!LuDrawnAt(F, trims, sF)) continue;
+                if (Mathf.Abs(F.YAt(sF) - y) > LuLevelM) continue;
+                if (ZoneCutAt(F, sF)) continue;   // a ramp over its zone's cut: the host's aux lane owns the place
+                if (ClipAt(F, sF) != null)
+                {
+                    // ACROSS: a solid line inside a clipped branch's lane (its lane runs on into its host)
+                    if (!solid) continue;
+                    LineModel.LinesAt(F, sF, luLines);
+                    if (luLines.Count < 2 || latF < luLines[0].lat + LuLaneInM || latF > luLines[luLines.Count - 1].lat - LuLaneInM) continue;
+                    var tE = E.TangentAt(Mathf.Clamp(LuSOn(E, c), 0f, E.length)); var tF = F.TangentAt(sF);
+                    bool shallow = E.oneway && F.oneway && Vector2.Dot(tE, tF) > 0.85f;
+                    why = 3;
+                    if (shallow) return ((int)Mathf.Floor(mAlong / LuStepM) & 3) == 0 ? ActWhite : ActBlank;
+                    return ActBlank;
+                }
+                LineModel.LinesAt(F, sF, luLines);
+                for (int q = 0; q + 1 < luLines.Count; q++)
+                {
+                    float l0 = luLines[q].lat, l1 = luLines[q + 1].lat;
+                    if (l1 - l0 < 2.4f) continue;
+                    if (latF > l0 + LuLaneInM && latF < l1 - LuLaneInM) { why = 1; return ActBlank; }
+                }
+            }
+            // 2. SEAM: a solid line with a same-way one-way road's pavement right beyond it
+            if (solid && E.oneway)
+            {
+                float sE = LuSOn(E, c);
+                var tE = E.TangentAt(sE); var leftE = new Vector2(-tE.y, tE.x);
+                float latE = Vector2.Dot(c - E.PointAt(sE), leftE);
+                var outN = latE >= 0f ? leftE : -leftE;
+                var q = c + outN * LuSeamProbeM;
+                foreach (int fi in luNbList)
+                {
+                    var F = map.edges[fi];
+                    if (!F.oneway) continue;
+                    if (!LuProject(F, q, out float sF, out float latF)) continue;
+                    if (!LuDrawnAt(F, trims, sF) || ZoneCutAt(F, sF)) continue;
+                    if (Vector2.Dot(tE, F.TangentAt(sF)) < 0.85f) continue;
+                    if (Mathf.Abs(F.YAt(sF) - y) > LuSeamLevelM) continue;
+                    LineModel.Extents(F, sF, out float eM, out float eP);
+                    if (latF < -eM + 0.1f || latF > eP - 0.1f) continue;
+                    if (!LuGreater(E, F)) { why = 4; return ActBlank; }
+                    why = 2;
+                    return ((int)Mathf.Floor(mAlong / LuStepM) & 3) == 0 ? (kind == LineModel.KYellow ? ActWhite : ActKeep) : ActBlank;
+                }
+            }
+            return ActKeep;
+        }
+
+        static float LuSOn(CityMap.Edge E, Vector2 c)
+        {
+            float best = float.MaxValue, s = 0f;
+            for (int k = 0; k + 1 < E.pts.Length; k++)
+            {
+                var a = E.pts[k]; var ab = E.pts[k + 1] - a; float l2 = ab.sqrMagnitude;
+                if (l2 < 1e-8f) continue;
+                float t = Mathf.Clamp01(Vector2.Dot(c - a, ab) / l2);
+                float d = (a + ab * t - c).sqrMagnitude;
+                if (d < best) { best = d; s = E.s[k] + t * Mathf.Sqrt(l2); }
+            }
+            return s;
+        }
+
+        static int[] luOwner = new int[4096];
+
+        /// <summary>The pass (see the file's comment). Before the road mesh is made.</summary>
+        static void LineUnion(CityMap map, Trims trims, TileMeshes tm)
+        {
+            LuTileForeignM = LuTileSeamM = LuTileAcrossM = 0f;
+            if (!LineUnionOn || luSpans.Count == 0) return;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var o = tm.origin;
+            for (int slot = (int)Slot.RoadFirst; slot < (int)Slot.COUNT; slot++)
+            {
+                if (!RoadSlot(slot, out int prof, out _)) continue;
+                if (prof == JunctionProfile || prof < 0 || prof >= RoadProfiles.ProfileCount) continue;
+                var bk = buckets[slot];
+                if (bk.t.Count == 0) continue;
+                var lay = LineModel.LayoutOf(prof);
+                if (lay == null || lay.x0 == null || lay.x0.Length == 0) continue;
+                int nCol = lay.x0.Length; float tw = lay.texW;
+                // the paint-free band's middle and every column's U range and middle
+                float uBand = (lay.bandLo + lay.bandHi + 1) * 0.5f / tw;
+                float bandHalf = (lay.bandHi - lay.bandLo + 1) * 0.5f / tw;
+                int jWhite = -1;
+                for (int j = 0; j < nCol; j++) if (lay.kind[j] == LineModel.KEdgeM || lay.kind[j] == LineModel.KEdgeP) { jWhite = j; break; }
+                int nv = bk.v.Count;
+                if (luOwner.Length < nv) luOwner = new int[Mathf.NextPowerOfTwo(nv)];
+                for (int i = 0; i < nv; i++) luOwner[i] = -1;
+                bool any = false;
+                foreach (var sp in luSpans) if (sp.slot == slot) { any = true; for (int i = sp.v0; i < sp.v1 && i < nv; i++) luOwner[i] = sp.edge; }
+                if (!any) continue;
+                int tCount = bk.t.Count;
+                for (int ti = 0; ti + 2 < tCount; ti += 3)
+                {
+                    int ia = bk.t[ti], ib = bk.t[ti + 1], ic = bk.t[ti + 2];
+                    if (ia >= nv || ib >= nv || ic >= nv) continue;
+                    int ow = luOwner[ia];
+                    if (ow < 0 || luOwner[ib] != ow || luOwner[ic] != ow) continue;
+                    float u0 = Mathf.Min(bk.uv[ia].x, Mathf.Min(bk.uv[ib].x, bk.uv[ic].x)), u1 = Mathf.Max(bk.uv[ia].x, Mathf.Max(bk.uv[ib].x, bk.uv[ic].x));
+                    bool hits = false;
+                    for (int j = 0; j < nCol && !hits; j++) { float cl = lay.x0[j] / tw, ch = (lay.x1[j] + 1) / tw; if (u1 > cl && u0 < ch) hits = true; }
+                    if (!hits) continue;
+                    var A = bk.v[ia]; var B = bk.v[ib]; var C = bk.v[ic];
+                    var mn = new Vector2(Mathf.Min(A.x, Mathf.Min(B.x, C.x)) + o.x, Mathf.Min(A.z, Mathf.Min(B.z, C.z)) + o.z);
+                    var mx = new Vector2(Mathf.Max(A.x, Mathf.Max(B.x, C.x)) + o.x, Mathf.Max(A.z, Mathf.Max(B.z, C.z)) + o.z);
+                    luSegs.Clear(); luNb.Clear(); luNbList.Clear();
+                    map.EdgeSegsInRect(mn - Vector2.one * 2f, mx + Vector2.one * 2f, luSegs);
+                    foreach (int pk in luSegs)
+                    {
+                        int fi = pk >> 12;
+                        if (fi == ow || !luNb.Add(fi)) continue;
+                        var F = map.edges[fi];
+                        if (F.a == F.b || F.tunnel) continue;
+                        luNbList.Add(fi);
+                    }
+                    if (luNbList.Count == 0) continue;
+                    LuTested++;
+                    var E = map.edges[ow];
+                    // cut: at each column's two U bounds, then the column pieces every LuStepM along
+                    luA.Clear();
+                    var first = LuNew();
+                    first.p.Add(A); first.p.Add(B); first.p.Add(C);
+                    first.uv.Add(bk.uv[ia]); first.uv.Add(bk.uv[ib]); first.uv.Add(bk.uv[ic]);
+                    luA.Add(first);
+                    luPieces.Clear();
+                    for (int j = 0; j < nCol; j++)
+                    {
+                        float cl = lay.x0[j] / tw, ch = (lay.x1[j] + 1) / tw;
+                        if (!(u1 > cl && u0 < ch)) continue;
+                        luB.Clear();
+                        foreach (var pl in luA)
+                        {
+                            var lo = LuNew(); var hi = LuNew();
+                            LuSplit(pl, false, cl, lo, hi);
+                            if (lo.p.Count >= 3) luB.Add(lo); else LuFree(lo);
+                            if (hi.p.Count >= 3)
+                            {
+                                var mid = LuNew(); var hi2 = LuNew();
+                                LuSplit(hi, false, ch, mid, hi2);
+                                LuFree(hi);
+                                if (hi2.p.Count >= 3) luB.Add(hi2); else LuFree(hi2);
+                                if (mid.p.Count >= 3) luPieces.Add((mid, j, ActKeep)); else LuFree(mid);
+                            }
+                            else LuFree(hi);
+                            LuFree(pl);
+                        }
+                        luA.Clear(); luA.AddRange(luB);
+                    }
+                    // the column pieces, cut along the road every LuStepM, and judged
+                    bool change = false;
+                    int np0 = luPieces.Count;
+                    var judged = new List<(LuPoly poly, int col, int act, int why)>(np0 * 4);
+                    for (int k = 0; k < np0; k++)
+                    {
+                        var (pc, col, _) = luPieces[k];
+                        float m0 = float.MaxValue, m1 = float.MinValue;
+                        foreach (var w in pc.uv) { m0 = Mathf.Min(m0, w.y * RoadVTile); m1 = Mathf.Max(m1, w.y * RoadVTile); }
+                        var rest = pc;
+                        float cut = (Mathf.Floor(m0 / LuStepM) + 1f) * LuStepM;
+                        while (true)
+                        {
+                            LuPoly part = rest;
+                            LuPoly next = null;
+                            if (cut < m1 - 1e-4f)
+                            {
+                                var lo = LuNew(); var hi = LuNew();
+                                LuSplit(rest, true, cut, lo, hi);
+                                LuFree(rest);
+                                part = lo; next = hi;
+                            }
+                            if (part.p.Count >= 3)
+                            {
+                                Vector3 cen = Vector3.zero; float mm = 0f;
+                                for (int q = 0; q < part.p.Count; q++) { cen += part.p[q]; mm += part.uv[q].y * RoadVTile; }
+                                cen /= part.p.Count; mm /= part.p.Count;
+                                int act = LuJudge(map, trims, E, lay.kind[col], lay.twoWay, new Vector2(cen.x + o.x, cen.z + o.z), cen.y, mm, out int why);
+                                if (act != ActKeep) change = true;
+                                judged.Add((part, col, act, why));
+                            }
+                            else LuFree(part);
+                            if (next == null || next.p.Count < 3) { if (next != null) LuFree(next); break; }
+                            rest = next; cut += LuStepM;
+                        }
+                    }
+                    if (!change)
+                    {
+                        foreach (var pl in luA) LuFree(pl);
+                        foreach (var jd in judged) LuFree(jd.poly);
+                        luA.Clear();
+                        continue;
+                    }
+                    // rewrite: every piece as new vertices; the triangle's slot takes the first, the rest are added
+                    LuCut++;
+                    bool firstTri = true;
+                    void Emit(LuPoly pl, float du)
+                    {
+                        int v0 = bk.v.Count;
+                        for (int q = 0; q < pl.p.Count; q++) { bk.v.Add(pl.p[q]); bk.uv.Add(new Vector2(pl.uv[q].x + du, pl.uv[q].y)); }
+                        for (int q = 1; q + 1 < pl.p.Count; q++)
+                        {
+                            if (firstTri) { bk.t[ti] = v0; bk.t[ti + 1] = v0 + q; bk.t[ti + 2] = v0 + q + 1; firstTri = false; continue; }
+                            int t0 = bk.t.Count; bk.t.Add(v0); bk.t.Add(v0 + q); bk.t.Add(v0 + q + 1); LuTrisAdded++;
+                            ProvHook?.Invoke(bk, bk.t, t0);
+                        }
+                    }
+                    int vNew0 = bk.v.Count;
+                    foreach (var pl in luA) { Emit(pl, 0f); LuFree(pl); }
+                    luA.Clear();
+                    foreach (var jd in judged)
+                    {
+                        int col = jd.col;
+                        float cMid = (lay.x0[col] + lay.x1[col] + 1) * 0.5f / tw;
+                        float du = 0f;
+                        if (jd.act == ActBlank && (lay.x1[col] - lay.x0[col] + 1) * 0.5f / tw <= bandHalf + 1e-5f) du = uBand - cMid;
+                        else if (jd.act == ActWhite && jWhite >= 0) du = (lay.x0[jWhite] + lay.x1[jWhite] + 1) * 0.5f / tw - cMid;
+                        if (jd.act != ActKeep)
+                        {
+                            float len = 0f; float a0 = float.MaxValue, a1 = float.MinValue;
+                            foreach (var w in jd.poly.uv) { a0 = Mathf.Min(a0, w.y); a1 = Mathf.Max(a1, w.y); }
+                            len = (a1 - a0) * RoadVTile;
+                            if (jd.why == 1) { LuForeign++; LuTileForeignM += len; }
+                            else if (jd.why == 2) { if (jd.act == ActBlank) LuDotGaps++; else LuDotMarks++; LuTileSeamM += len; }
+                            else if (jd.why == 3) { LuAcross++; LuTileAcrossM += len; }
+                            else if (jd.why == 4) { LuSeamLesser++; LuTileSeamM += len; }
+                        }
+                        Emit(jd.poly, du);
+                        LuFree(jd.poly);
+                    }
+                    if (firstTri) { bk.t[ti] = bk.t[ti + 1] = bk.t[ti + 2] = ia; }   // nothing emitted (cannot happen): a degenerate
+                    if (tm.tap != null && bk.v.Count > vNew0) tm.tap.pieces.Add(new RoadTap.Piece { slot = slot, bucketV = vNew0, count = bk.v.Count - vNew0, owner = ow });
+                }
+            }
+            LuMs += clock.Elapsed.TotalMilliseconds;
+        }
+    }
+}

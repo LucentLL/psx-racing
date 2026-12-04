@@ -378,6 +378,13 @@ namespace PSXRacing
                 look = "Built into the city tiles: a concrete apron along each shop's, school's, church's and works' own walls, asphalt yards round shops, works and offices, Uptown paved by its streets and buildings (no 1 km disc), parks and interchange infields green - no 8 m grass/concrete squares. On by default since PC96; a build made with PSX_CITY_GROUND=0 has the old 8 m cells. Asphalt yards are bare (no bays or islands yet); parking the map does not have stays grass. A city bake.",
                 env = new[] { "PSX_CITY_GROUND" }, requires = "CityMeshes.Ground2On",
             });
+            // road lines 12-04: the paint's one last stage (CityMeshes.LineUnion.cs)
+            Register(new LabRow
+            {
+                id = "lineunion", group = LabGroup.World, name = "LINE UNION (MERGE PAINT)", when = LabWhen.BuiltIn,
+                look = "Built into the city tiles: no road's line is drawn inside another road's lane; where a ramp or slip lane runs beside its road the solid edge lines between them become one dotted white extension line (solid channelizing lines stay to the gore nose); no solid edge line across a joining lane's mouth. PSX_CITY_LINEUNION=0 = the paint as before. A city bake.",
+                env = new[] { "PSX_CITY_LINEUNION" }, requires = "CityMeshes.LineUnionOn",
+            });
             Register(new LabRow
             {
                 id = "baylanes", group = LabGroup.World, name = "TURN BAYS AS LANES", when = LabWhen.BuiltIn,
