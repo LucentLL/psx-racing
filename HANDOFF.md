@@ -1,3 +1,142 @@
+# ROAD KERBS AND MEDIANS 12-04 (agent road-raised, branch `road-raised` from mountain-nm 0fed97a8; NOT pushed, NOT merged)
+
+**NOT MET.** Kerbs, medians, walls and junction corners that rise and drop at an angle or end bluntly still stand in the city
+(10 of the 36 pictured places fail by eye, 5 could not be judged, after == before at every one of them). This round built the
+driver's census of every raised piece and the proof pipeline; its cure (curbed-median runs) moves the census by under 0.5 % and
+changes no failing picture. `PSX_CITY_RAISED` is OPT-IN (=1); the default builds the tiles exactly as before (line gate CSV
+byte-identical with and without it).
+Scratch (every relative path below): `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\roadkerbs1204\`
+(PROGRESS.md, proof\, r2\, gates\, aerials\ - NC OneMap orthoimagery, reference only, never in git).
+
+## Why the earlier rounds left what he sees
+1. Every gate read one emitter's own records (the concrete log, the curb-median trace, the lane model) or presence in a lane; none
+   read the finished tile's raised tops along their length, so a piece that rises and drops was in no class.
+2. The curbed median is decided section by section (a ray to the twin every few metres): every miss, set-back and stop starts a
+   1.5 m ramp down and back up (CurbMedian.cs cmH), and the curb fades out and in where the width wavers about 4 m (cmC).
+3. Rounds drove counts down one rule at a time and kept the ramp at every stop because a full-height end once put a face in the
+   roadside audit's body box; no end was ever designed (nose in plan, taper length).
+4. Junction islands as solids (PSX_CITY_ISLANDSOLID) stayed opt-in (line gate MEDIAN 76 -> 624), so junction corners are still each
+   emitter's leftovers: the corner walk fanned to a point at the MEAN of two arms' back-of-walk heights, verges, chord faces.
+5. What the pictures show most is not the curbed median at all: walls and parapets whose tops follow a bank up and end square
+   (concrete gate pieces that "guard a fall or hold land" and so were never turned down), and corner wedges at junctions whose two
+   arms stand at different heights. No round owned those as one piece with an end.
+
+## Where raised pieces are emitted (what the census reads: every bucket at the end of TileSteps, after LaneClip)
+- Sidewalk slot (WalkBucket): walk kerbs (Walks.cs WalkProfile / LayWalk), CORNER WALKS (Walks.cs EmitCornerWalkCore: the walk is
+  fanned from the curb nose to P, `P3.y = 0.5f * (B0.y + B1.y)` - the corner wedge at C1), curbed-median curbs (CurbMedian.cs
+  CurbMedianSpan), refuge island kerbs (Walks.cs IslandKerbSpan / IslandProfile).
+- MedianBed / Ground / Concrete: median tops (MedianDress.cs MedianTopBucket), verges, chord faces, corner fills (CityMeshes.cs
+  EmitStrip, CornerFill; Skirts.cs).
+- kerbs bucket: lot curbs, road-slab tongues, island solids (opt-in).
+- barriers bucket: Jerseys, cut walls, retaining walls, parapets, rails - all through the concrete gate (CityMeshes.Concrete.cs).
+
+## What changed (all behind PSX_CITY_RAISED=1, OFF by default)
+- CurbMedian.cs CurbMedianRuns: a gap with nothing in it under 12 m (was 8) is filled (E); a curbed run under 6 m (was 3) is not built
+  (D); a run is ONE kind, curbed or flat by most of its length, so the curb never fades out and back in along it (A).
+- New Scripts/City/CityMeshes.Raised.cs: THE RAISED CENSUS (editor instrument, RaisedCensusOn false in the game).
+- New Scripts/City/CityMeshes.RaisedRule.cs: the switch, the constants, RaisedPass (called in TileSteps after LaneClip; the final
+  rule RaisedRule is EMPTY - the one-builder cure was not written).
+- New Editor/CityAudit.Raised.cs (`CityAudit.RunRaised`), Editor/CityRefSpots.Raised.cs (`CityRefSpots.RunRaisedFrames`: driver frame
+  + 40 m plan, both ways in one process; spots as x,z | lat,lon | e<edge> | @Name A+Name B | r:<route>:<m>).
+- LAB row `raised` (Scripts/Lab/LabSwitches.cs, BuiltIn, env PSX_CITY_RAISED, requires CityMeshes.RaisedOn).
+- CityMeshes.cs: one line, the RaisedPass call after LaneClip.
+
+## The census (CityMeshes.Raised.cs)
+Each tile rasterised at 0.25 m: open pavement (every driving surface), the top of every raised layer; a raised cell stands 4 cm+
+over the open pavement found out along the edge's own normal (9x9 window). Classes per 4 m place: A profile changes > 2 cm over 1 m
+inside a run (1.75 m+ from both ends); B a step >= 2 cm between neighbours with flat either side; C a run end at open pavement with
+the last cell >= 8 cm (blunt) or a fall from full height in under 0.5 m; D a raised piece under 6 m long; E two ends facing each
+other in line under 12 m apart, no 3-way node within 20 m; F raised inside a drawn travelled way (the lane clip's bands); G NOT
+read (the island gate's SEETHRU / HOLES stand in). Each place also says median/island (open pavement again within 12 m behind it)
+or side.
+Sample: tiles with a 3+ way node (3,094), tiles a divided road crosses (1,713), every 4th other road tile (1,329) = 6,136; EVERY
+THIRD of that list was built (2,046 tiles), each tile built twice (rule off, rule on) in one process. Not the whole city.
+LIMITS (read the numbers with them): the raster cannot tell a designed curb ramp at a crosswalk or a driveway from a blunt end, a
+deck's lane band from a lane under it (F's worst are parapets over a lower road), or a verge rising with the land from a kerb;
+A's 2 cm is close to the raster's noise. The worst-by-measure picks are partly instrument artefacts (see the verdicts).
+
+| class | all before | after | median/island before | after | side before | after | barriers before | after |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| A profile | 182,946 | 182,801 | 66,662 | 66,402 | 116,284 | 116,399 | 8,630 | 8,630 |
+| B joint | 74,044 | 74,071 | 25,622 | 25,592 | 48,422 | 48,479 | 1,520 | 1,520 |
+| C end | 50,776 | 50,775 | 37,065 | 37,031 | 13,711 | 13,744 | 4,378 | 4,378 |
+| D short | 8,529 | 8,490 | 5,962 | 5,937 | 2,567 | 2,553 | 27 | 27 |
+| E gap | 2,835 | 2,851 | 2,652 | 2,667 | 183 | 184 | 490 | 494 |
+| F in lane | 8,662 | 8,660 | 5,165 | 5,159 | 3,497 | 3,501 | 8,597 | 8,597 |
+| G closed | not read | | | | | | | |
+By kind of place (before / after): A junction 38,136 / 38,071, divided 44,280 / 44,193, ramp 1,381 / 1,381, street 99,149 / 99,156;
+C junction 6,364 / 6,350, divided 10,348 / 10,363, street 33,552 / 33,550; full table `proof\census_AF.tsv`, every place
+`r2\raised_recs.tsv` (scratch).
+
+## The inventory
+Raised pieces (4-connected raised cells) on the 2,046 tiles: 78,049 before, 77,850 after. Reasons are NOT assigned per piece (the
+census has no reason classifier; the concrete inventory, CityAudit.RunConcrete, is the one that does). Dropped by this round: curbed
+median runs of 3-6 m, 101 runs (86 distinct places, `r2\raised_dropped.tsv`); ten pictured in `proof\DROPPED_plan_*.jpg` /
+`DROPPED_driver_*.jpg`. Honest note: these are fragments of real medians (a twin is there), dropped under E/D rules, not pieces with
+no reason; the median beside them is flat after.
+
+## The 36 places (fixed rule: the 5 worst of each class A-F by its own measure among places 0 < h <= 1.2 m, A/B measure <= 1 m,
+40 m apart; plus his spots). Sheets: `proof\SHEET_driver_1..6.jpg` (EDITOR BEFORE | EDITOR AFTER, 1920x1080 frames at
+`proof\frames\`), `proof\SHEET_plan_1..3.jpg` (BEFORE | AFTER | THE REAL ROAD, 40 m, 12 places). Verdict by eye (after == before
+everywhere):
+- FAIL: A2 ramp e2950 wall rising with the bank (35.097718,-80.877282); A4 ramp e2394 blunt wall end in a gore (35.232641,-80.834837);
+  B1 South Church St kerb return blocky at the crosswalk; B2 Plymouth Ave kerb return ends in a dark notch; C1 Honeywood Ave
+  junction, a concrete corner wedge rising about 1 m (35.261420,-80.876793); C3 Independence Blvd e8132 median wall end, angled;
+  C4 Monroe Rd e9289 wall rises up the bank and ends; F2 ramp e315 blunt concrete block beside the ramp (35.243779,-80.847108); K1
+  Freedom Drive deck: parapets close in at angles; K5 Five Points: inlet box and kerb splay.
+- UNJUDGED (pose wrong): C2 and C5 (eye against a building / in a verge), D5 (eye in the verge), K3 (North Tryon x UC Blvd: no
+  median in view), K4 (UC slip e13224: island too far).
+- PASS: A1, A3, A5, B3, B4, B5, D1-D4, E1-E5, F1, F3-F5, K2, K6 (most of these are instrument picks with nothing wrong to see).
+- K2 is I-277 e1832 near the UptownLoop start, NOT the boxed grass strip: the route lookup (r:uptown:200) failed.
+- Aerial scale checked on a car (about 4.5 m); registration not checked (A1 and C1 look offset by several metres).
+
+## Gates (sandbox PSXPerf, edit mode, StandaloneWindows64, PSX_PROFILE=PC)
+- LINE GATE `tools\city-linegate.ps1 -Sandbox C:\Users\mcgee\PSXPerf`: with PSX_CITY_RAISED=1 (raised1) and without (base0) the
+  CSV is BYTE-IDENTICAL: SHIFT 2771 SJOG 2734 KINK 3222 WIDTH 632 CONT 1634 SURFACE 225 JUNCTION 631 MEDIAN 75 STEP 3901 BARRIER 1635
+  BRIDGE 12 (17,472). Against the committed baseline the script exits 1 on SHIFT +7, WIDTH +2, BARRIER +5 - the same on the base,
+  so drift of mountain-nm since the baseline, not this branch. Outputs `gates\raised1\`, `gates\base0\`.
+- ISLAND GATE (all ten routes), base -> RAISED=1: RAISED 9805 = 9805, OVERLAY 3302 = 3302, LINEUNDER 46 = 46, HOLES 68 = 68, LAYERS
+  1247 = 1247, STEP 566 = 566, SEETHRU 218 -> 221 (+3, all on c7 at game 6310-6342, 13274-13310, W T Harris Blvd: faces seen from
+  behind where the 12 m fill / one-kind run changed a median end). RAISES A CLASS: one more reason the switch stays off. Rivals'
+  lines: 0 points on an island on every route, both ways.
+- CityAudit.Run with RAISED=1 (41 min, `gates\city_audit_raised.txt`): 24 failing checks, every FAIL line identical, text and counts, to
+  `cityground1203\city_audit_new.txt`; the drive probes (uptown, w5th, i277_i77) walls 0, steps 0, holes 0. Nothing worse.
+- Lane graph: not hashed. The change touches only CurbMedian mesh emission (no lane, line-model or traffic data); the island gate's
+  rivals' lines are identical.
+
+## Cost
+22 junction tiles, quickest of two builds each, rule off -> on: build 391.3 -> 391.3 ms mean, worst 632.6 -> 648.8 ms; triangles
+(ground + roads + kerbs + barriers) 546,018 -> 546,222. The census itself costs about 350 ms a tile (editor only).
+
+## For the coordinator
+- Nothing to do before a build: the switch is off, the tiles are unchanged, no re-bake is needed for this branch.
+- If merged: new files CityMeshes.Raised.cs, CityMeshes.RaisedRule.cs, CityAudit.Raised.cs, CityRefSpots.Raised.cs (Unity makes
+  their .meta files; none committed); one line in CityMeshes.cs; CurbMedian.cs behind RaisedOn; LabSwitches row `raised`.
+- tools\city-linegate.ps1 defaults to the WebGL target: pass PSX_BUILD_TARGET=StandaloneWindows64 (my first launch started on WebGL
+  and was stopped within a minute).
+
+## Where the pavement itself must change (for the geometry round)
+- Honeywood Ave junction (game -5376, 8542; 35.261420,-80.876793): the two arms meet the junction about 1 m apart in height, so the
+  corner walk is a wedge. Same pattern wherever EmitCornerWalkCore's B0 / B1 differ a lot.
+- Monroe Rd e9289 by e4679 (786, 2218): road against a cut whose wall follows the bank.
+- Ramp e2394 gore (-1559, 5343) and ramp e2950 (-5421, -9651): ramp ribbons beside walls whose tops follow the ground.
+- Freedom Drive deck e11321 (-7136, 6989): deck plate (spui), as the concrete round said.
+- Ramp e315 (-2676, 6581): a full-height concrete block beside the ramp.
+
+## Six places to look at in the built game
+1. Honeywood Ave junction, game (-5376, 8542) - the corner wedge.
+2. Monroe Rd e9289, (786, 2218) - wall up the bank, square end.
+3. Ramp e2394 near I-277 / I-77, (-1559, 5343) - blunt wall in the gore.
+4. Ramp e315 by I-77, (-2676, 6581) - concrete block beside the ramp.
+5. Five Points, W Trade St, (-3727, 6350) - kerb splay and inlet box.
+6. Plymouth Ave, (-898, 6147) - kerb return notch.
+
+## Not verified
+G (closed pieces) not measured by the census; the whole city not censused (one third of the sample list); the barrier and wall
+ends, corner walks and junction islands not changed; the place verdicts are mine by eye on editor frames, not the built exe; the 36
+poses are automatic and 5 are unusable; the I-277 boxed grass strip was not found; the lane graph was not hashed; the aerials'
+registration was not checked.
+
 # CITY GROUND 12-03, COORDINATOR'S MERGE (mountain-nm, after the two agent sections below were written)
 
 **The new ground is ON by default from this merge (`PSX_CITY_GROUND=0` builds the old 8 m cells; a city bake either way; LAB row `cityground`, BuiltIn).**
