@@ -1,3 +1,158 @@
+# ROAD LINES 12-04: THE LINE UNION, PAINT ONLY (agent "roadlines1204", 12-04 07:47 to 11:05; branch `road-lines` from local mountain-nm 0fed97a8; NOT pushed, NOT merged)
+
+**NOT MET** for "no stray road line, and merges and forks marked the way a DOT would, city-wide": the paint pass removes
+nearly every line drawn inside another road's lane and turns the solid line between two abutting same-way roads into one
+dotted extension line, but of the 24 pictured places only about 6 read like the real road's marking pattern; the rest
+fail on things a paint pass over the existing paint cannot make (missing turn-bay / lane-drop marking, gore V's from two
+ribbons, unmarked pavement at North Tryon, no crosswalks at Five Points, the Wendover notch). Rule 2's new paint
+(channelizing lines meeting at a nose, a taper with its edge line) and rules 3 and 4 (line ends, slivers) were NOT built
+and NOT counted. DEFAULT OFF, as the brief asks when the proof does not hold: `PSX_CITY_LINEUNION=1` builds it. Every class
+it touches went down and none rose, so it is a candidate to switch on once rule 2's paint and the geometry list below are done.
+
+## Where the lines are emitted, and what changed there
+- Paint is drawn three ways: (1) the RIBBON's own texture columns (CityMeshes.EmitRibbon: a span is one quad with U 0..1
+  across, or a row of strips at the line's texels) - by far most of the city's lines; (2) through strips cut into junction
+  fills (CityMeshes.Minor EmitCutFan, RoadSurfacePaint RsPaint); (3) decal marks (CityMeshes.Marks: arrows, stop bars,
+  zone marks).
+- NEW `Scripts/City/CityMeshes.LineUnion.cs`: ONE LAST STAGE over (1) for every tile, after every emitter and LaneClip,
+  before the road mesh is made (hooked in CityMeshes.TileSteps; spans recorded at EmitRibbon in BuildRoadsAndDecks). A
+  ribbon triangle near another road is cut in U at each line column's edges and along the road every 0.9 m (UVs by the
+  triangle's own barycentrics; nothing moves). Pass 1 records every solid paint piece of every ribbon on the tile; pass 2
+  judges each piece:
+  - FOREIGN: inside another drawn road's travelled lane at its level (> 0.45 m in from that lane's lines; not on a
+    branch's clipped stretch or a zone's cut) -> not drawn (the piece takes the texture's paint-free band).
+  - SEAM: a solid line of a one-way road, a same-way one-way road's pavement 0.8 m beyond it at its level (0.3 m), and
+    that road's own DRAWN solid line within 0.7 m: one line for two - the lesser road's (fewer lanes, then a link) goes,
+    the greater's becomes the dotted white extension line.
+  - OPEN: the same, but no drawn line of that road within 4 m and its TRAVELLED LANE 1.5 m beyond (an open merge path:
+    Wendover's solid white between the lanes) -> the dotted white extension line. `PSX_CITY_LINEUNION_OPEN=0` turns
+    this one off.
+  - Kept: two lines 0.7-4 m apart (a gore's V: the solid channelizing lines), every lane line, every line with no road
+    beside it.
+  - Patterns: dotted = 0.9 m marks, 2.7 m gaps (MUTCD 3B.09 "dotted extension"; marks cut on the chain distance the
+    ribbon's V already carries), the edge line's own width and texels (PaintHalfOf: 0.12-0.15 m); a yellow edge's marks
+    are drawn from the white right-edge column. Lane lines untouched (3.05 m / 9.14 m as the texture has them).
+- (2) and (3) are NOT touched: the FOREIGN places left are all theirs (below).
+- Rejected on the way (proof sheets kept): r1 dotted every solid line beside a clipped branch (ACROSS) and both lines of
+  a gore's V at fwy n933 (two dotted lines side by side); r2/r3 judged the seam from the line model and missed Wendover
+  (its lesser road's line is not where the model puts it). r4 (this) judges from the drawn paint.
+
+## Census, before | after (fork check, live tiles, both arms in one editor; FOREIGN, ACROSS, SEAM in 4 m places)
+SEAM is new in the check: a solid painted cell in a one-way road's 0.5 m edge band with a same-way one-way road's
+pavement 0.8 m beyond, at its level (6 cells a place, so a dotted line does not count).
+- 649 shallow fork pairs (+28 judged spots), 928 tiles: FOREIGN 45 | 1, ACROSS 142 | 114, SEAM 399 | 234, COPLANAR
+  1217 | 1219, LAYERED 131 | 131, MATERIAL 17 | 17, DECKEND 39 | 39.
+- Ramp / aux merge zones (738 non-bay zones of the map's 834 = 738 + 96 bays; the brief's 891 / 520 counts are not what
+  this map export lists), 893 tiles: FOREIGN 29 | 10, ACROSS 33 | 29, SEAM 433 | 242, COPLANAR 811 | 810, LAYERED,
+  MATERIAL, DECKEND equal.
+- Turn bays (LineModel.Bays, 96), 163 tiles: FOREIGN 3 | 3, ACROSS 2 | 2, SEAM 11 | 5, the rest equal.
+- Every 4th tile each way holding a road (592 tiles): FOREIGN 7 | 0, ACROSS 16 | 14, SEAM 16 | 8, the rest equal.
+- COPLANAR +2 on the pairs (-1 on the zones): the cut triangles raster a hair differently at the 0.25 m cells; no
+  surface moved.
+- NOT counted: unexplained line ends (rule 3), slivers under 3 m (rule 4), yellow where white belongs as its own class.
+- Files: `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\roadlines1204\proof\city_forkcheck_lu_{pairs,zones,bays,tiles4}_{off,on}.txt/.tsv`.
+
+## The 24 places (fixed rule in CityLineUnionProof.Places: evenly spaced by node number within each kind)
+Sheets BEFORE | AFTER | REAL (0.1 m a pixel, 128 x 72 m, road up): `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\roadlines1204\proof\sheets\<id>_sheet.jpg`;
+AFTER | REAL close crops `proof\trips\ar_0..7.png`; changed-pixel crops `proof\diff_final\`. Aerials: NC OneMap
+orthoimagery, UTM 17N, 0.1 m a pixel, turned to the plan; lane width checked at Wendover (3.6 m = 36 px). PASS = the
+AFTER's marking pattern matches the real road's; most AFTERs equal their BEFOREs (changed pixels in brackets).
+1. fwy_n6 merge (-12357, -13317) [46]: UNVERIFIED (no orthoimagery there: outside the NC coverage).
+2. fwy_n933 merge (-983, 4041) [157]: FAIL - two converging solid lines (a V) where the real road has ONE solid line
+   between the joining lane and the through lanes; the union dotted part of one of them near the top. CIRCLE.
+3. fwy_n2948 merge (-3817, 5144) [358]: FAIL - painted gore V's where the real road (concrete) shows lane lines only.
+4. fwy_n13628 merge I-485 (-13772, -1366) [89]: UNCLEAR (crop mostly concrete deck; lanes and edges match).
+5. fwy_n0 diverge (-10800, -10767) [58]: PASS - dotted aux line + broken lane lines, as the real.
+6. fwy_n561 diverge (-5247, -10283) [44]: PASS - same.
+7. fwy_n2672 diverge (9789, 14152) [71]: PASS - dotted aux line into a gore nose.
+8. fwy_n11145 diverge I-485 (-13748, -1542) [18]: UNCLEAR (real crop shows no aux line; the game a dotted one).
+9. art_n62 primary+link (13995, 20909) [0]: FAIL - the real left-turn bay is not marked.
+10. art_n3409 secondary+link merge (-2790, -3368) [2]: FAIL - a YELLOW line that ends mid-pavement where the real has a
+    white channelizing line along a slip lane. CIRCLE.
+11. art_n4818 E Independence Blvd (8393, -4029) [23]: FAIL - real right-turn lane drop with arrow; game 3 lanes and a
+    yellow edge running diagonally by the rail.
+12. art_n6274 primary+link merge (15627, 21919) [194]: FAIL - real adds a lane (solid line); game one lane, no line.
+13. art_n9330 S Main St (-18848, 10775) [14]: FAIL - the left-turn bay is a separate road behind a grass strip.
+14. art_n17336 (7857, -11258) [0]: FAIL - real hatched median + turn lane; game two roads and a strip.
+15. drop_n1900 Albemarle Rd (4206, 1684) [336]: FAIL - lane count / marking differ.
+16. drop_n3583 Albemarle Rd (3998, 1752) [529]: FAIL, closest to a pass - the solid line between the two roads' lanes is
+    now dotted for most of its length (as the real's lane lines read), but two short solid stretches remain. CIRCLE.
+17. drop_n7193 (-8785, 11911) [147]: FAIL - median end and a yellow jog; real plain lanes with a lane-drop line.
+18. drop_n9972 (-17352, 8202) [0]: FAIL - unmarked pavement where the real ramp is marked.
+19. bay_n62 (14011, 20934) [0]: PASS (weak) - median nose, no marking in either.
+20. bay_n5794 (-7045, 4423) [0]: FAIL - painted double-yellow median where the real median is raised and planted.
+21. bay_n17278 (-11637, -6812) [29]: PASS - turn arrows, ONLY and lane lines as the real.
+22. Wendover race fork n3583, E Independence Expwy (3971, 1763) [221]: FAIL - the solid white between the 4-lane and the
+    2-lane road's lanes is now a dotted extension line over its upper part, but the notch (geometry) and a solid
+    stretch near the step remain. CIRCLE.
+23. North Tryon Street 2.2 km before the burger sign (1716, 7938), e2053 [0]: FAIL - the pavement there carries NO lines
+    at all (junction fill at n3167, a SPLT); the real has 4 marked lanes.
+24. Five Points, W Trade St (-3725, 6342) [0]: FAIL - no crosswalks; real has crosswalks on every arm.
+Driver's-seat frames, EDITOR, 1920 x 1080, before | after: `proof\shots_final\<id>_drive_{off,on}.png` for all 24
+(the 8 asked: drop_n3583, own_wendover_n3583, drop_n1900, fwy_n2948, fwy_n933, art_n6274, drop_n7193, fwy_n13628);
+`proof\sheets\<id>_drive.jpg`. They look 45 m back along the road at the place; at most the change is too far off to
+read in them.
+
+## Gates
+- (both gates ran on the sandbox code synced at 73b29591, where the union was still default ON, i.e. they measure the ON arm)
+- LINE GATE (whole city, line union on, `tools\city-linegate.ps1 -Sandbox C:\Users\mcgee\PSXLab -NoSync`): both arms, whole city (10,626 tiles, 24.8 | 23.2 min), the same sandbox code, OFF | ON: SHIFT 2771 | 2764, SJOG 2734 | 2732, KINK 3222 | 3222, WIDTH 632 | 632, CONT 1634 | 1622, SURFACE 225 | 225, JUNCTION 631 | 631, MEDIAN 75 | 75, STEP 3901 | 3774, BARRIER 1635 | 1635, BRIDGE 12 | 12; ALL 17,472 | 17,324. No class rises with the union. Against the recorded baseline (11-17, b272bd4f) the script still exits 1 in BOTH arms: WIDTH 630 -> 632 and BARRIER 1630 -> 1635 (and SHIFT 2764 -> 2771 in OFF only) - mountain-nm's own, not this branch's. Why STEP and CONT move with a paint pass is not traced (the gate reads the cut triangles of the road mesh). `proof\lu_on_city_linegate.*`, `proof\lu_off_city_linegate.*`.
+- CITYAUDIT (`CityAudit.Run`, line union on): 42.3 min; "CITY AUDIT: 24 FAILURES", the FAIL lines IDENTICAL, text and counts, to `scratchpad\cityground1203\city_audit_new.txt` (Compare-Object: no difference). `proof\city_audit_lu_on.txt`.
+- LANE GRAPH: NOT hashed. Argued from code: the pass writes only the road buckets' vertices / UVs / triangle indices
+  (and the check tap); CityTraffic, the rivals and the line model never read a tile mesh. The fork check's own line
+  model counts (lanes, LinesAt) are identical OFF / ON by construction.
+
+## Cost (the fork check's live builds)
+- Pairs, 928 tiles: 5,946 -> 6,189 triangles a tile (+4.1 %), build 220 -> 244 ms a tile (+11 %; the pass itself
+  28.9 ms a tile on average). Zones, 893 tiles: 6,083 -> 6,337 (+4.2 %), 228 -> 258 ms. Every 4th tile: 2,348 -> 2,384,
+  124 -> 129 ms. Worst tile not measured. The pass runs in ONE time-sliced step (it is not split): on a merge-heavy tile
+  a 30-80 ms step - a hitch risk for the live streamer; bake it into the tiles (it does: a city bake) and it costs nothing
+  at run time.
+
+## Switches
+- `PSX_CITY_LINEUNION=1`: builds the line union; unset or 0 = the paint as before. DEFAULT OFF. LAB row `lineunion` ("LINE UNION (MERGE PAINT)", World, BuiltIn,
+  requires CityMeshes.LineUnionOn).
+- `PSX_CITY_LINEUNION_OPEN=0`: no OPEN-path dotting (keeps FOREIGN and SEAM).
+
+## Files
+- NEW Scripts/City/CityMeshes.LineUnion.cs (+ .meta); Scripts/City/CityMeshes.cs (RoadTap.Piece, LuBegin, LuSpan after
+  EmitRibbon, LineUnion after LaneClip); Scripts/Lab/LabSwitches.cs (the row).
+- Editor: CityForkCheck.cs (+ .meta) from road-survey, compiled without the shallow-fork generator (its SHALLOWFORK
+  header, ONE SHEET / Sf* counters and the abutment log removed), new class SEAM, both arms in one editor
+  (PSX_FC_BOTH=1), RunOnce public; NEW CityLineUnionProof.cs (+ .meta: RunCensus, RunShots, the place rule);
+  CityAudit.LineGateShots.cs (PSX_LG_DRIVE1080=1: 1920 x 1080 driver's frames).
+- ZoneCutAt is public (it was on road-survey only).
+
+## Before your build
+- A city re-bake: the tiles change (paint only). The baked CityTiles in PSXLab were NOT touched; every picture and count
+  here is from tiles built live from this branch's code (CityMeshes.Build in the editor, cache off), never from the bake.
+- PSXLab's Assets\PSXRacing\{Scripts,Editor,Shaders} were MIRRORED from this worktree (the beach experiment's code
+  there was overwritten; it is on its own branch, I did not copy it anywhere).
+
+## Not verified
+- No play mode, no exe, no bake: nothing was driven. The driver's-eye frames are editor frames.
+- Rules 3 (line ends) and 4 (slivers) not counted; rule 2's channelizing lines meeting at a nose, tapers and edge lines
+  along the outer edge not built (only existing paint is blanked or dotted).
+- The lane graph is not hashed (argued from code).
+- The worst-tile build cost and the step's hitch in the live streamer.
+
+## Paint cannot cure these: geometry for the next round (game x, z)
+- FOREIGN left, all from junction fans' through strips (not ribbons): (6350, 13238), (6358, 13214), (6358, 13222),
+  (6390, 13178) at node 4435; (6602-6622, 12310-12318) at node 512.
+- Gore V's from two overlapping ribbons where the real road has one line: fwy n933 (-983, 4041), fwy n2948 (-3817, 5144).
+- Wendover notch at n3583 (3971, 1763) and the solid stretch near its step.
+- Turn bays drawn as separate roads behind a strip: art n9330 (-18848, 10775), art n17336 (7857, -11258).
+- Missing lane add / drop marking: art n6274 (15627, 21919), art n4818 (8393, -4029), drop n7193 (-8785, 11911).
+- Unmarked pavement: North Tryon at n3167 (1716, 7938); drop n9972 (-17352, 8202).
+- COPLANAR double surfaces stay (1,219 places on the pairs): painted right on top, not hidden.
+
+## Six places to look at in the built game
+1. East Independence Expressway, Wendover race fork (3971, 1763): the solid white between the lanes now dotted.
+2. Albemarle Road (3998, 1752): the same line, south part.
+3. Albemarle Road (4206, 1684), drop_n1900.
+4. Ramp at (-3817, 5144), fwy_n2948: the gore V's.
+5. Ramp at (-983, 4041), fwy_n933: the converging lines.
+6. A FOREIGN place that is gone: (6350, 13238) area (the fan strips there remain - compare).
+
 # CITY GROUND 12-03, COORDINATOR'S MERGE (mountain-nm, after the two agent sections below were written)
 
 **The new ground is ON by default from this merge (`PSX_CITY_GROUND=0` builds the old 8 m cells; a city bake either way; LAB row `cityground`, BuiltIn).**
