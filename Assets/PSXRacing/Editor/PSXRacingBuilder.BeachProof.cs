@@ -240,7 +240,7 @@ namespace PSXRacing.EditorTools
             float Patch(float x, float z)
             {
                 float a = Mathf.PerlinNoise(x / 38f + 311.7f, z / 38f + 97.3f) * 0.65f + Mathf.PerlinNoise(x / 14f + 51.1f, z / 14f + 7.9f) * 0.35f;
-                return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.56f, 0.70f, a));
+                return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.50f, 0.62f, a));
             }
             int VertexAt(Vector3 basePos, Vector3 baseNrm)
             {
@@ -267,7 +267,7 @@ namespace PSXRacing.EditorTools
                 float slope = Mathf.Sqrt(lx * lx + lz * lz) / (2f * e);
                 float duneHere = BPFade(site, from, to, dc, keep);
                 float hollow = duneHere > 0.4f ? Mathf.Clamp01(1f - L / 0.9f) : 0f;
-                float b = Mathf.Clamp01(Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.12f, 0.32f, slope)) * 0.85f + hollow * 0.55f);
+                float b = Mathf.Clamp01(Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.22f, 0.45f, slope)) * 0.6f + hollow * 0.35f);
                 float g = Patch(x, z) * (1f - b);
                 nC.Add(new Color32((byte)Mathf.RoundToInt(r * 255f), (byte)Mathf.RoundToInt(g * 255f), (byte)Mathf.RoundToInt(b * 255f), 255));
                 vIndex[k] = idx;

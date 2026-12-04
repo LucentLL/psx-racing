@@ -40,6 +40,14 @@ namespace PSXRacing.EditorTools
             var tints = new List<string>();
             Material Mat(string name, string dir, string bc, bool leaves, Color c)
             {
+                // THE FAR-DARK SHEETS: the pack's leaf sheets are black where they are transparent, and every mip past
+                // the first averages that black into the blades (a tuft 60 m off read 0.5-0.6 of the sand behind it).
+                // A copy with the opaque texels' mean colour under the transparent ones (alpha kept), in Coast/Gen.
+                if (leaves && System.Environment.GetEnvironmentVariable("PSX_BEACHPROOF_SHEETFILL") != "0")
+                {
+                    string filled = BPFilledSheet(FindTex(dir, bc));
+                    if (filled != null) { dir = System.IO.Path.GetDirectoryName(filled).Replace('\\', '/'); bc = System.IO.Path.GetFileNameWithoutExtension(filled); }
+                }
                 if (leaves && !fixedTint)
                 {
                     var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(FindTex(dir, bc) ?? "");
@@ -51,7 +59,8 @@ namespace PSXRacing.EditorTools
                 var m = NMLitMat(name, dir, bc, null, null, leaves, c, maskIsHdrp: false);
                 // lit as the ground it stands on: no wrap / translucency (z 1), no canopy over it (z 0 = a trunk under
                 // a crown: half the sky, a third of the sun past the leaf map - the 12-03 plants' "far dark")
-                m.SetVector("_LeafVivid", new Vector4(1f, 1f, -1f, 0f));
+                // (x: the pack's grass reads silver-grey in its demo, ours green: a little less saturation on the leaves)
+                m.SetVector("_LeafVivid", new Vector4(leaves ? EnvFloat("PSX_BEACHPROOF_LEAFSAT", 0.8f) : 1f, 1f, -1f, 0f));
                 EditorUtility.SetDirty(m);
                 return m;
             }
@@ -81,15 +90,17 @@ namespace PSXRacing.EditorTools
                 v.maxDist = 0f; v.thin = 0f; v.shadows = shadows;
                 gs[g].Add(list.Count); list.Add(v);
             }
-            for (int i = 1; i <= 4; i++) Add(0, G, "beach_grass_01_" + i, grass1, true, false);
-            for (int i = 1; i <= 4; i++) Add(0, G, "beach_grass_02_" + i, grass2, true, false);
-            for (int i = 1; i <= 3; i++) Add(0, G, "beach_grass_03_" + i, misc, true, false);
-            for (int i = 1; i <= 3; i++) Add(1, G, "sea_holly_0" + i, misc, true, false);
-            for (int i = 1; i <= 5; i++) Add(2, B, "beach_rose_0" + i, rose, true, false);
-            for (int i = 1; i <= 4; i++) Add(2, B, "sea_buckthorn_0" + i, buck, true, false);
-            foreach (var p in new[] { "crooked_01", "crooked_02", "small_01", "small_03" })
+            // (12-04 cost) 13 species, not 36: the edit-mode draw costs by species x level, and two or three forms
+            // of each read as the same variety from the road
+            foreach (var i in new[] { 1, 2 }) Add(0, G, "beach_grass_01_" + i, grass1, true, false);
+            foreach (var i in new[] { 1, 3 }) Add(0, G, "beach_grass_02_" + i, grass2, true, false);
+            Add(0, G, "beach_grass_03_1", misc, true, false);
+            Add(1, G, "sea_holly_01", misc, true, false);
+            foreach (var i in new[] { 1, 3 }) Add(2, B, "beach_rose_0" + i, rose, true, false);
+            foreach (var i in new[] { 1, 2 }) Add(2, B, "sea_buckthorn_0" + i, buck, true, false);
+            foreach (var p in new[] { "crooked_01", "small_01" })
                 Add(3, P, "Pine_beach_" + p, bark, true, true, needles);
-            for (int i = 1; i <= 9; i++) Add(4, W, "beach_driftwood_0" + i, drift, false, true);
+            foreach (var i in new[] { 1, 3, 5 }) Add(4, W, "beach_driftwood_0" + i, drift, false, true);
             if (list.Count == 0) return "COVER: no Coast plants loaded";
             var kit = list.ToArray();
             System.IO.Directory.CreateDirectory(CoastDir + "/Gen");
@@ -299,6 +310,42 @@ namespace PSXRacing.EditorTools
             go.AddComponent<MeshRenderer>().sharedMaterial = mat;
             go.isStatic = true;
             return $"FENCE {posts} posts, {spans} rope spans at the dune foot (14 m each side), span {spanLen:0.0} m, {mesh.triangles.Length / 3} tris";
+        }
+
+        /// <summary>A leaf sheet with its transparent texels filled with the opaque texels' mean colour (alpha kept),
+        /// written once to Coast/Gen (never committed) with the source's import settings; null when it cannot be.</summary>
+        static string BPFilledSheet(string src)
+        {
+            if (string.IsNullOrEmpty(src)) return null;
+            string dst = CoastDir + "/Gen/" + System.IO.Path.GetFileNameWithoutExtension(src) + "_fill.png";
+            if (AssetDatabase.LoadAssetAtPath<Texture2D>(dst) != null) return dst;
+            var t = AssetDatabase.LoadAssetAtPath<Texture2D>(src);
+            if (t == null) return null;
+            int w = Mathf.Min(2048, t.width), h = Mathf.Min(2048, t.height);
+            var rt = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            Graphics.Blit(t, rt);
+            var prev = RenderTexture.active; RenderTexture.active = rt;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false, false);
+            tex.ReadPixels(new Rect(0, 0, w, h), 0, 0); tex.Apply();
+            RenderTexture.active = prev; RenderTexture.ReleaseTemporary(rt);
+            var px = tex.GetPixels32();
+            long r = 0, g = 0, b = 0, n = 0;
+            foreach (var p in px) if (p.a >= 84) { r += p.r; g += p.g; b += p.b; n++; }
+            if (n == 0) { Object.DestroyImmediate(tex); return null; }
+            var mean = new Color32((byte)(r / n), (byte)(g / n), (byte)(b / n), 0);
+            for (int i = 0; i < px.Length; i++) if (px[i].a < 84) px[i] = new Color32(mean.r, mean.g, mean.b, px[i].a);
+            tex.SetPixels32(px); tex.Apply();
+            System.IO.Directory.CreateDirectory(CoastDir + "/Gen");
+            System.IO.File.WriteAllBytes(dst, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+            AssetDatabase.ImportAsset(dst);
+            if (AssetImporter.GetAtPath(src) is TextureImporter si && AssetImporter.GetAtPath(dst) is TextureImporter di)
+            {
+                di.sRGBTexture = si.sRGBTexture; di.alphaIsTransparency = si.alphaIsTransparency; di.maxTextureSize = 2048;
+                di.mipmapEnabled = true; di.wrapMode = si.wrapMode; di.anisoLevel = si.anisoLevel;
+                di.SaveAndReimport();
+            }
+            return dst;
         }
 
         /// <summary>A sheet's opaque texels' mean linear luminance (alpha past 0.33 counts).</summary>
