@@ -2452,7 +2452,7 @@ namespace PSXRacing.City
             yield return 0;
             if (IslandSolidsOn) foreach (var _ in IslandSolids(map, trims, tm)) yield return 0;   // (c7roads) junction islands as closed solids in one paved surface (CityMeshes.IslandSolids.cs)
             RsMaskOn = false; RsPaintMaskOn = false;
-            FlushLotIslands(map, tm, min);   // leftover item 4: the lots' islands, tops and curbs
+            foreach (var _ in FlushLotIslands(map, tm, min)) yield return 0;   // leftover item 4: the lots' islands, tops and curbs (stepped, round 3)
             EmitLotCurbs(map, tm, min);      // streets pass 4: the lots' own curbs
             LaneClip(map, trims, min, max);   // (c7roads r3, R2) nothing raised or laid inside a lane (CityMeshes.LaneClip.cs)
             stepItem = 6;

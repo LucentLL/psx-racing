@@ -49,11 +49,13 @@ namespace PSXRacing.City
             public static int parcels, laid, lots, stalls, islands, runs, tooSmall, noFront;
             public static readonly int[] byKind = new int[4], laidByKind = new int[4];
             public static float ms;
-            public static void Reset() { parcels = laid = lots = stalls = islands = runs = tooSmall = noFront = 0; ms = 0f; System.Array.Clear(byKind, 0, 4); System.Array.Clear(laidByKind, 0, 4); }
+            public static long tScan, tCanopy, tRest, tRoad;
+            static float Ms(long t) => (float)(t * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
+            public static void Reset() { parcels = laid = lots = stalls = islands = runs = tooSmall = noFront = 0; ms = 0f; tScan = tCanopy = tRest = tRoad = 0; System.Array.Clear(byKind, 0, 4); System.Array.Clear(laidByKind, 0, 4); }
             public static string Line() =>
                 $"yards ({(YardsOn && Ground2On ? "ON" : "OFF")}): {parcels} yard parcels (commercial {byKind[1]}, retail {byKind[2]}, industrial {byKind[3]}); " +
                 $"{laid} laid out with rows (commercial {laidByKind[1]}, retail {laidByKind[2]}, industrial {laidByKind[3]}), {tooSmall} too small, {noFront} with no yard before a wall; " +
-                $"{lots} lots, {runs} stall runs, {stalls} stalls, {islands} islands; {ms:0} ms";
+                $"{lots} lots, {runs} stall runs, {stalls} stalls, {islands} islands; {YardSource}, {ms:0} ms (parcel scan {Ms(tScan):0}, canopy {Ms(tCanopy):0}, buildings/streets/lots {Ms(tRest):0}, of it streets {Ms(tRoad):0})";
         }
         /// <summary>The first yard lot in map.lots (-1: none).</summary>
         public static int YardLotsFrom = -1;
@@ -155,6 +157,13 @@ namespace PSXRacing.City
             if (parcels == null || parcels.Length == 0) { Debug.LogWarning("[City] yards: no parcels (charlotte_landuse.bytes)"); return; }
             var lots = new List<CityMap.Lot>(map.lots ?? System.Array.Empty<CityMap.Lot>());
             int l0 = lots.Count;
+            yRecs.Clear();
+            yardKey = YardKeyOf(map, l0);
+            var kept = YardRead(yardKey);
+            YardSource = kept != null ? "read from " + YardResName + ".bytes" : "worked out at load";
+            if (kept == null && System.Environment.GetEnvironmentVariable("PSX_YARDS_LIVE") != "1")
+                Debug.LogWarning("[City] charlotte_yards.bytes is missing or was made for other city data or another rule: the yards' rows are worked out now (tens of seconds at load). " +
+                                 "Remake it: Unity -executeMethod PSXRacing.EditorTools.CityAudit.YardBake");
             for (int pi = 0; pi < parcels.Length; pi++)
             {
                 var pc = parcels[pi];
@@ -163,9 +172,22 @@ namespace PSXRacing.City
                 if (Vector2.Distance(mid, map.uptown) < G2UptownM) continue;
                 if (G2YardNeedsBuilding && !ParcelHasBuilding(map, pi)) continue;
                 YardStats.parcels++; YardStats.byKind[pc.kind]++;
+                if (kept != null) continue;
                 int before = lots.Count;
+                yParcel = pi;
                 YardLayout(map, pi, lots, l0);
                 if (lots.Count > before) { YardStats.laid++; YardStats.laidByKind[pc.kind]++; }
+            }
+            if (kept != null)
+            {
+                var laid = new HashSet<int>();
+                foreach (var rec in kept)
+                {
+                    var lot = YardLotFrom(map, rec);
+                    if (lot == null) continue;
+                    lots.Add(lot); yRecs.Add(rec);
+                    if (laid.Add(rec.parcel)) { YardStats.laid++; YardStats.laidByKind[rec.kind]++; }
+                }
             }
             if (lots.Count > l0) { YardLotsFrom = l0; map.lots = lots.ToArray(); lotMapFor = null; }
             YardStats.lots = lots.Count - l0;
@@ -218,12 +240,15 @@ namespace PSXRacing.City
             // the raster's extent: the parcel's ring in the frame (capped at 400 m either way)
             float a0 = float.MaxValue, a1 = float.MinValue, b0 = float.MaxValue, b1 = float.MinValue;
             foreach (var q in pc.ring) { var d = q - yC; float a = Vector2.Dot(d, yAx), b = Vector2.Dot(d, yBx); a0 = Mathf.Min(a0, a); a1 = Mathf.Max(a1, a); b0 = Mathf.Min(b0, b); b1 = Mathf.Max(b1, b); }
-            a0 = Mathf.Max(a0, -400f); a1 = Mathf.Min(a1, 400f); b0 = Mathf.Max(b0, -400f); b1 = Mathf.Min(b1, 400f);
+            // (no row lies farther than YardReachM past the building's walls)
+            a0 = Mathf.Max(a0, -mf.hu - YardReachM); a1 = Mathf.Min(a1, mf.hu + YardReachM); b0 = Mathf.Max(b0, -mf.hv - YardReachM); b1 = Mathf.Min(b1, mf.hv + YardReachM);
+            if (a1 <= a0 || b1 <= b0) return;
             yA0 = a0; yB0 = b0;
             yW = Mathf.Max(1, Mathf.CeilToInt((a1 - a0) / YardCellM)); yH = Mathf.Max(1, Mathf.CeilToInt((b1 - b0) / YardCellM));
             int N = yW * yH;
             if (yv.Length < N) yv = new bool[N];
             Vector2 P(int i, int j) => yC + yAx * (yA0 + (i + 0.5f) * YardCellM) + yBx * (yB0 + (j + 0.5f) * YardCellM);
+            long tk0 = System.Diagnostics.Stopwatch.GetTimestamp();
             // the holes of the parcel set that overlap
             var holes = new List<Parcel>();
             {
@@ -234,16 +259,22 @@ namespace PSXRacing.City
                             foreach (int pj in pl)
                                 if (parcels[pj].hole && seen.Add(pj) && parcels[pj].box.z >= pc.box.x && parcels[pj].box.x <= pc.box.z && parcels[pj].box.w >= pc.box.y && parcels[pj].box.y <= pc.box.w) holes.Add(parcels[pj]);
             }
-            // in the parcel, out of the canopy (the yard's own test)
-            for (int j = 0; j < yH; j++)
-                for (int i = 0; i < yW; i++)
-                {
-                    var p = P(i, j);
-                    bool ok = p.x >= pc.box.x && p.x <= pc.box.z && p.y >= pc.box.y && p.y <= pc.box.w && G2InPoly(pc.ring, p);
-                    if (ok) foreach (var h in holes) if (G2InPoly(h.ring, p)) { ok = false; break; }
-                    if (ok && G2YardRule[kind] == 2 && CityCanopy.Fraction(p.x, p.y) >= G2CanopyThr) ok = false;
-                    yv[j * yW + i] = ok;
-                }
+            // in the parcel (scanlines in the frame), not in a hole, out of the canopy (the yard's own test)
+            System.Array.Clear(yv, 0, N);
+            YardScan(pc.ring, true);
+            foreach (var h in holes) YardScan(h.ring, false);
+            long tk1 = System.Diagnostics.Stopwatch.GetTimestamp();
+            if (G2YardRule[kind] == 2)
+                for (int j = 0; j < yH; j++)
+                    for (int i = 0; i < yW; i++)
+                    {
+                        int ix = j * yW + i;
+                        if (!yv[ix]) continue;
+                        var p = P(i, j);
+                        if (CityCanopy.Fraction(p.x, p.y) >= G2CanopyThr) yv[ix] = false;
+                    }
+            long tk2 = System.Diagnostics.Stopwatch.GetTimestamp();
+            YardStats.tScan += tk1 - tk0; YardStats.tCanopy += tk2 - tk1;
             // a box of the frame round a world rect, as cell ranges
             void Cells(Vector2 wmin, Vector2 wmax, out int i0, out int i1, out int j0, out int j1)
             {
@@ -289,6 +320,14 @@ namespace PSXRacing.City
             yardSegs.Clear();
             map.EdgeSegsInRect(new Vector2(pc.box.x, pc.box.y) - Vector2.one * 80f, new Vector2(pc.box.z, pc.box.w) + Vector2.one * 80f, yardSegs);
             float S = YardSetbackM[kind];
+            // (a nearest-seed distance transform over the raster and 40 m round it: seeds every metre along each
+            // street piece, each cell keeps the seed that leaves it the least clearance - |cell - seed| - R)
+            const int mg = 24; long tkR = System.Diagnostics.Stopwatch.GetTimestamp();
+            int EW = yW + 2 * mg, EH = yH + 2 * mg, EN = EW * EH;
+            if (ySeed.Length < EN) { ySeed = new int[EN]; yScore = new float[EN]; }
+            for (int k = 0; k < EN; k++) { ySeed[k] = -1; yScore[k] = float.MaxValue; }
+            ySeedPos.Clear(); ySeedR.Clear();
+            float ea0 = yA0 - mg * YardCellM, eb0 = yB0 - mg * YardCellM;
             foreach (int packed in yardSegs)
             {
                 var e = map.edges[packed >> 12]; int si = packed & 0xFFF;
@@ -301,14 +340,40 @@ namespace PSXRacing.City
                     if (dd < nearRoad) { nearRoad = dd; nearRoadPt = q; }
                 }
                 float R = e.HalfMax + WalkW + 1.5f + (e.bridge ? 0f : S);
-                Cells(Vector2.Min(a, b) - Vector2.one * R, Vector2.Max(a, b) + Vector2.one * R, out int i0, out int i1, out int j0, out int j1);
-                for (int j = j0; j <= j1; j++)
-                    for (int i = i0; i <= i1; i++)
-                    {
-                        int ix = j * yW + i; if (!yv[ix]) continue;
-                        if (SegDist(P(i, j), a, b) < R) yv[ix] = false;
-                    }
+                var fa = new Vector2(Vector2.Dot(a - yC, yAx), Vector2.Dot(a - yC, yBx)); var fb = new Vector2(Vector2.Dot(b - yC, yAx), Vector2.Dot(b - yC, yBx));
+                int ns = Mathf.Max(1, Mathf.CeilToInt(Vector2.Distance(fa, fb) / 1f));
+                for (int k = 0; k <= ns; k++)
+                {
+                    var q = Vector2.Lerp(fa, fb, k / (float)ns);
+                    int ci = Mathf.FloorToInt((q.x - ea0) / YardCellM), cj = Mathf.FloorToInt((q.y - eb0) / YardCellM);
+                    if ((uint)ci >= (uint)EW || (uint)cj >= (uint)EH) continue;
+                    int si2 = ySeedPos.Count; ySeedPos.Add(q); ySeedR.Add(R);
+                    var cc = new Vector2(ea0 + (ci + 0.5f) * YardCellM, eb0 + (cj + 0.5f) * YardCellM);
+                    float sc = Vector2.Distance(cc, q) - R;
+                    int ix = cj * EW + ci;
+                    if (sc < yScore[ix]) { yScore[ix] = sc; ySeed[ix] = si2; }
+                }
             }
+            if (ySeedPos.Count > 0)
+            {
+                void Relax(int i, int j, int ni, int nj)
+                {
+                    if ((uint)ni >= (uint)EW || (uint)nj >= (uint)EH) return;
+                    int s2 = ySeed[nj * EW + ni]; if (s2 < 0) return;
+                    var cc = new Vector2(ea0 + (i + 0.5f) * YardCellM, eb0 + (j + 0.5f) * YardCellM);
+                    float sc = Vector2.Distance(cc, ySeedPos[s2]) - ySeedR[s2];
+                    int ix = j * EW + i;
+                    if (sc < yScore[ix]) { yScore[ix] = sc; ySeed[ix] = s2; }
+                }
+                for (int j = 0; j < EH; j++)
+                    for (int i = 0; i < EW; i++) { Relax(i, j, i - 1, j); Relax(i, j, i - 1, j - 1); Relax(i, j, i, j - 1); Relax(i, j, i + 1, j - 1); }
+                for (int j = EH - 1; j >= 0; j--)
+                    for (int i = EW - 1; i >= 0; i--) { Relax(i, j, i + 1, j); Relax(i, j, i + 1, j + 1); Relax(i, j, i, j + 1); Relax(i, j, i - 1, j + 1); }
+                for (int j = 0; j < yH; j++)
+                    for (int i = 0; i < yW; i++)
+                        if (yScore[(j + mg) * EW + i + mg] < 0f) yv[j * yW + i] = false;
+            }
+            YardStats.tRoad += System.Diagnostics.Stopwatch.GetTimestamp() - tkR;
             // the lots already there (the map's, the stations', this pass's earlier ones), 1.5 m clear
             for (int li = 0; li < lots.Count; li++)
             {
@@ -327,13 +392,8 @@ namespace PSXRacing.City
                             if (SegDist(p, L.ring[k], L.ring[(k + 1) % L.ring.Length]) < 1.5f) { yv[ix] = false; break; }
                     }
             }
-            // water
-            for (int j = 0; j < yH; j++)
-                for (int i = 0; i < yW; i++)
-                {
-                    int ix = j * yW + i;
-                    if (yv[ix] && map.InLake(P(i, j))) yv[ix] = false;
-                }
+            YardStats.tRest += System.Diagnostics.Stopwatch.GetTimestamp() - tk2;
+            yMap = map;
 
             // THE FRONT: the four walls of the main building's box
             var axes = new[] { new Vector2(1f, 0f), new Vector2(-1f, 0f), new Vector2(0f, 1f), new Vector2(0f, -1f) };   // n in the frame (A, B)
@@ -391,6 +451,35 @@ namespace PSXRacing.City
         }
 
         static readonly List<Vector2> yRuns = new List<Vector2>(8);
+        static readonly List<float> yX = new List<float>(16);
+        static CityMap yMap;
+        static int[] ySeed = new int[0]; static float[] yScore = new float[0];
+        static readonly List<Vector2> ySeedPos = new List<Vector2>(1024); static readonly List<float> ySeedR = new List<float>(1024);
+        /// <summary>How far past the main building's walls a yard's rows may reach, m.</summary>
+        public static float YardReachM = 200f;
+
+        /// <summary>Set (<paramref name="on"/>) or clear the raster's cells whose middles lie inside
+        /// <paramref name="ring"/> (even-odd, one scanline per row of cells in the frame).</summary>
+        static void YardScan(Vector2[] ring, bool on)
+        {
+            int n = ring.Length;
+            var fa = new float[n]; var fb = new float[n];
+            for (int k = 0; k < n; k++) { var d = ring[k] - yC; fa[k] = Vector2.Dot(d, yAx); fb[k] = Vector2.Dot(d, yBx); }
+            for (int j = 0; j < yH; j++)
+            {
+                float b = yB0 + (j + 0.5f) * YardCellM;
+                yX.Clear();
+                for (int k = 0, m = n - 1; k < n; m = k++)
+                    if ((fb[k] > b) != (fb[m] > b)) yX.Add(fa[k] + (b - fb[k]) * (fa[m] - fa[k]) / (fb[m] - fb[k]));
+                if (yX.Count < 2) continue;
+                yX.Sort();
+                for (int q = 0; q + 1 < yX.Count; q += 2)
+                {
+                    int i0 = Mathf.Max(0, Mathf.CeilToInt((yX[q] - yA0) / YardCellM - 0.5f)), i1 = Mathf.Min(yW - 1, Mathf.FloorToInt((yX[q + 1] - yA0) / YardCellM - 0.5f));
+                    for (int i = i0; i <= i1; i++) yv[j * yW + i] = on;
+                }
+            }
+        }
 
         /// <summary>One module (an aisle and one or two rows) at depth <paramref name="s"/>..s+D from the
         /// front: a lot per run of t where the module lies wholly in the yard. The lots it added.</summary>
@@ -408,24 +497,48 @@ namespace PSXRacing.City
             }
             if (!float.IsNaN(runStart)) yRuns.Add(new Vector2(runStart, last));
             int added = 0;
-            int rows = D > YardAisleM + StallD + 0.5f ? 2 : 1;
             foreach (var r in yRuns)
             {
-                float ta = r.x + 0.5f, tb = r.y - 0.5f, len = tb - ta;
+                var rec = new YRec { c = yC, tW = tW, nW = nW, s = s, D = D, ta = r.x + 0.5f, tb = r.y - 0.5f, kind = kind, parcel = yParcel };
+                var lot = YardLotFrom(map, rec);
+                if (lot == null) continue;
+                lots.Add(lot); yRecs.Add(rec);
+                added++;
+            }
+            return added;
+        }
+
+        /// <summary>One run's record: the frame, the module's depth, the run's ends (the kept result's unit).</summary>
+        struct YRec { public Vector2 c, tW, nW; public float s, D, ta, tb; public int kind, parcel; }
+        static readonly List<YRec> yRecs = new List<YRec>(8192);
+        static int yParcel;
+
+        /// <summary>The lot of one run (null: too short, no corner on the old paving, water under it):
+        /// the ring, the stall runs of its one or two rows, its islands. Counts into YardStats.</summary>
+        static CityMap.Lot YardLotFrom(CityMap map, in YRec rec)
+        {
+            Vector2 c = rec.c, tW = rec.tW, nW = rec.nW; float s = rec.s, D = rec.D, ta = rec.ta, tb = rec.tb;
+            int rows = D > YardAisleM + StallD + 0.5f ? 2 : 1;
+            {
+                float len = tb - ta;
                 float body = len - 2f * YardIslandW;
                 int nAll = Mathf.FloorToInt(body / StallW);
-                if (nAll < YardMinStalls) continue;
+                if (nAll < YardMinStalls) return null;
                 int nSeg = Mathf.Max(1, Mathf.CeilToInt(nAll / (float)YardMidIslandEvery));
                 nAll = Mathf.FloorToInt((body - (nSeg - 1) * YardIslandW) / StallW);
                 if (nAll < YardMinStalls) { nSeg = 1; nAll = Mathf.FloorToInt(body / StallW); }
                 float slack = body - (nSeg - 1) * YardIslandW - nAll * StallW;
                 float endW = YardIslandW + 0.5f * slack;
-                Vector2 Wp(float t, float n) => yC + tW * t + nW * n;
+                Vector2 Wp(float t, float n) => c + tW * t + nW * n;
                 // the ring, anticlockwise, its first corner not fresh paving (the yard's asphalt is the old)
                 var ring = new[] { Wp(ta, s), Wp(tb, s), Wp(tb, s + D), Wp(ta, s + D) };
                 if (Cross2(ring[1] - ring[0], ring[2] - ring[1]) < 0f) System.Array.Reverse(ring);
                 for (int k = 0; k < 4 && IsFresh(ring[0]); k++) { var f0 = ring[0]; ring[0] = ring[1]; ring[1] = ring[2]; ring[2] = ring[3]; ring[3] = f0; }
-                if (IsFresh(ring[0])) continue;   // (no corner of the old paving: leave it plain)
+                if (IsFresh(ring[0])) return null;   // (no corner of the old paving: leave it plain)
+                // no water under it
+                bool wet = false;
+                for (int k = 0; k < 9 && !wet; k++) { var q = Wp(Mathf.Lerp(ta, tb, (k % 3) * 0.5f), s + D * (k / 3) * 0.5f); wet = map.InLake(q) || map.NearRavine(q, 3f); }
+                if (wet) return null;
                 // the stall direction: u with v = u's left pointing out from the front
                 var u = Cross2(tW, nW) > 0f ? tW : -tW;
                 bool flip = u != tW;
@@ -456,15 +569,96 @@ namespace PSXRacing.City
                     if (g < nSeg - 1) { Island(tcur, tcur + YardIslandW); tcur += YardIslandW; }
                 }
                 Island(tcur, tb);
-                lots.Add(new CityMap.Lot
+                return new CityMap.Lot
                 {
                     ring = ring, box = CityStations.BoxOf(ring), u = u,
                     runFoot = foots.ToArray(), runN = ns.ToArray(), runU = us.ToArray(),
                     holes = holes.ToArray(), holeKind = hk.ToArray(), yard = true,
-                });
-                added++;
+                };
             }
-            return added;
+        }
+
+        // ---- THE PASS'S RESULT, KEPT (Resources/charlotte_yards.bytes; the editor's CityAudit.YardBake) ----
+        public const string YardResName = "charlotte_yards";
+        const uint YardMagic = 0x44524159u;   // "YARD"
+        /// <summary>Bump when the rule changes: a kept result of another version is not read.</summary>
+        const int YardVersion = 1;
+        public static string YardSource = "";
+        static uint yardKey;
+
+        static uint YardKeyOf(CityMap map, int lotsBefore)
+        {
+            unchecked
+            {
+                uint h = 2166136261u;
+                void Mix(int v) { h = (h ^ (uint)v) * 16777619u; }
+                void MixF(float f) { Mix(Mathf.RoundToInt(f * 100f)); }
+                Mix((int)map.graphHash); Mix(YardVersion); Mix(lotsBefore); Mix(map.footprints.Length); Mix(map.edges.Length); Mix(parcels.Length);
+                foreach (var v in YardSetbackM) MixF(v);
+                foreach (var v in G2YardRule) Mix(v);
+                MixF(G2CanopyThr); MixF(YardReachM); MixF(G2UptownM); Mix(G2YardNeedsBuilding ? 1 : 0);
+                MixF(G2ApronShop); MixF(G2ApronWork); MixF(G2ApronOther);
+                return h;
+            }
+        }
+
+        /// <summary>The last pass's result as bytes (the editor writes them to Resources/charlotte_yards.bytes).</summary>
+        public static byte[] YardBytes()
+        {
+            using (var ms = new System.IO.MemoryStream())
+            using (var w = new System.IO.BinaryWriter(ms))
+            {
+                w.Write(YardMagic); w.Write(YardVersion); w.Write(yardKey); w.Write(yRecs.Count);
+                foreach (var r in yRecs)
+                {
+                    w.Write(r.c.x); w.Write(r.c.y); w.Write(r.tW.x); w.Write(r.tW.y); w.Write(r.nW.x); w.Write(r.nW.y);
+                    w.Write(r.s); w.Write(r.D); w.Write(r.ta); w.Write(r.tb); w.Write((byte)r.kind); w.Write(r.parcel);
+                }
+                w.Flush();
+                return ms.ToArray();
+            }
+        }
+
+        /// <summary>The kept records (null: none, or made for other data or another rule).</summary>
+        static List<YRec> YardRead(uint key)
+        {
+            if (System.Environment.GetEnvironmentVariable("PSX_YARDS_LIVE") == "1") return null;
+            var ta = Resources.Load<TextAsset>(YardResName);
+            if (ta == null) return null;
+            try
+            {
+                using (var r = new System.IO.BinaryReader(new System.IO.MemoryStream(ta.bytes)))
+                {
+                    if (r.ReadUInt32() != YardMagic || r.ReadInt32() != YardVersion || r.ReadUInt32() != key) return null;
+                    int n = r.ReadInt32();
+                    var list = new List<YRec>(n);
+                    for (int i = 0; i < n; i++)
+                        list.Add(new YRec
+                        {
+                            c = new Vector2(r.ReadSingle(), r.ReadSingle()), tW = new Vector2(r.ReadSingle(), r.ReadSingle()), nW = new Vector2(r.ReadSingle(), r.ReadSingle()),
+                            s = r.ReadSingle(), D = r.ReadSingle(), ta = r.ReadSingle(), tb = r.ReadSingle(), kind = r.ReadByte(), parcel = r.ReadInt32(),
+                        });
+                    return list;
+                }
+            }
+            catch (System.Exception) { return null; }
+            finally { Resources.UnloadAsset(ta); }
+        }
+
+        /// <summary>For the ground audit: is the plan point on a lot's island (a raised kerbed top)?</summary>
+        public static bool LotIslandForTools(CityMap map, Vector2 q)
+        {
+            if (!LotsOn || map.lots == null) return false;
+            EnsureLots(map);
+            var ll = LotsInTile(map, Mathf.FloorToInt(q.x / TileSize), Mathf.FloorToInt(q.y / TileSize));
+            if (ll == null) return false;
+            foreach (int li in ll)
+            {
+                var b = map.lots[li].box;
+                if (q.x < b.x || q.x > b.z || q.y < b.y || q.y > b.w) continue;
+                if (LotClass(map, li, q, false) == 2) return true;
+            }
+            return false;
         }
 
         // ---- the census (the ground audit) --------------------------------------
