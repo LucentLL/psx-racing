@@ -131,7 +131,8 @@ namespace PSXRacing.EditorTools
                     var target = new Vector3(x, ty, z);
                     // look along the road, pitched to the place's height 45 m on
                     var aim = eye + fwd * 45f; aim.y = ty + 0.6f;
-                    if (!planOnly) LgShoot(dir, id + "_drive", eye, Quaternion.LookRotation(aim - eye), 0f, 1280, 720, 60f);
+                    bool hd = Environment.GetEnvironmentVariable("PSX_LG_DRIVE1080") == "1";   // (road lines 12-04) driver's-seat frames at 1920 x 1080
+                    if (!planOnly) LgShoot(dir, id + "_drive", eye, Quaternion.LookRotation(aim - eye), 0f, hd ? 1920 : 1280, hd ? 1080 : 720, 60f);
                     var upDir = new Vector3(tan.x * dirGo, 0f, tan.y * dirGo);
                     LgShoot(dir, id + "_plan", target + Vector3.up * 80f, Quaternion.LookRotation(Vector3.down, upDir), half, planOnly ? 640 : 1280, planOnly ? 360 : 720, 60f);
                     if (uvView)

@@ -65,8 +65,24 @@ namespace PSXRacing.EditorTools
 
         public static void Run()
         {
+            string tag0 = System.Environment.GetEnvironmentVariable("PSX_FC_TAG") ?? "run";
+            int code = 0;
+            if (System.Environment.GetEnvironmentVariable("PSX_FC_BOTH") == "1")
+            {
+                // (road lines 12-04) both arms in one editor: the line union off, then on (live tiles each time)
+                bool was = CityMeshes.LineUnionOn;
+                CityMeshes.LineUnionOn = false; code |= RunOnce(tag0 + "_off");
+                CityMeshes.LuTested = CityMeshes.LuCut = CityMeshes.LuForeign = CityMeshes.LuSeamLesser = CityMeshes.LuAcross = CityMeshes.LuDotMarks = CityMeshes.LuDotGaps = CityMeshes.LuTrisAdded = 0; CityMeshes.LuMs = 0;
+                CityMeshes.LineUnionOn = true; code |= RunOnce(tag0 + "_on");
+                CityMeshes.LineUnionOn = was;
+            }
+            else code = RunOnce(tag0);
+            if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(code);
+        }
+
+        public static int RunOnce(string tag)
+        {
             var inv = CultureInfo.InvariantCulture;
-            string tag = System.Environment.GetEnvironmentVariable("PSX_FC_TAG") ?? "run";
             string spotsCsv = System.Environment.GetEnvironmentVariable("PSX_FC_SPOTS");
             string root = Directory.GetParent(Application.dataPath).FullName;
             var log = new StringBuilder($"FORK CHECK {System.DateTime.Now:yyyy-MM-dd HH:mm} tag {tag}; LINEUNION {(CityMeshes.LineUnionOn ? 1 : 0)}\n");
@@ -163,7 +179,7 @@ namespace PSXRacing.EditorTools
             File.WriteAllText(Path.Combine(root, $"city_forkcheck_{tag}.txt"), log.ToString());
             File.WriteAllText(Path.Combine(root, $"city_forkcheck_{tag}.tsv"), tsv.ToString());
             Debug.Log(log.ToString());
-            if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(code);
+            return code;
         }
 
         /// <summary>The tap's owner of each vertex of the tile's road mesh (a ribbon's edge, GoreBase + host, FanBase + node, -1).</summary>
