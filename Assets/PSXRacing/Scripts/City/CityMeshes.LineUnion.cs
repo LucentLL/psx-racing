@@ -13,20 +13,22 @@ namespace PSXRacing.City
     //  emitter and LaneClip, before the meshes are made, over the ribbon triangles of every driving-surface slot. A
     //  triangle whose U crosses a line column and that lies near ANOTHER road is cut, in U, at the column's
     //  boundaries and, along the road, every 0.9 m (the UVs are carried by the triangle's own barycentrics: nothing
-    //  moves, no texel stretches). Each piece of paint is then judged, against the line model of every other road
-    //  there:
+    //  moves, no texel stretches). PASS 1 records every solid paint piece (an edge line, a one-way's yellow edge) of
+    //  every ribbon on the tile; PASS 2 judges each piece against the line model of every other road there and
+    //  against that road's DRAWN solid paint from pass 1:
     //    FOREIGN  it lies inside a travelled lane of another drawn road at its level (more than 0.45 m in from
-    //             both of that lane's own lines): it is not drawn (the piece takes the texture's paint-free band).
-    //    SEAM     a SOLID line (an edge line; a one-way's yellow left edge) with the pavement of another one-way
-    //             road travelling the same way right beyond it, at its level: the two roads run together there
-    //             (a ramp or a slip lane joining or leaving, a lane added or dropped). MUTCD 3B.04 / 3B.09: the
-    //             lesser road's line goes; the greater road's becomes the DOTTED WHITE extension line (0.9 m
-    //             marks, 2.7 m gaps, the edge line's own width and texels; a yellow edge's piece is drawn from
-    //             the white edge column). Where the two pavements part (the gore) the lines stay solid: the
-    //             channelizing lines to the nose.
-    //    ACROSS   a solid line inside the lane of a branch on its clipped stretch (its lane runs on into its host:
-    //             a merge's mouth): dotted white when the branch joins the same way at a shallow angle, else not
-    //             drawn (no edge line across a road mouth).
+    //             both of that lane's own lines; not on a branch's clipped stretch or a zone's cut): not drawn (the
+    //             piece takes the texture's paint-free band).
+    //    SEAM     a SOLID line of a one-way road with the pavement of another one-way road travelling the same way
+    //             right beyond it (0.8 m), at its level (0.3 m), and that road's own drawn solid line ON it (within
+    //             0.7 m): one line for two. MUTCD 3B.04 / 3B.09: the lesser road's (fewer lanes; a link) goes, the
+    //             greater road's becomes the DOTTED WHITE extension line (0.9 m marks, 2.7 m gaps; the edge line's
+    //             own width and texels, a yellow edge's marks drawn from the white edge column).
+    //    OPEN     the same, but that road has no drawn solid line within 4 m and its TRAVELLED LANE lies 1.5 m
+    //             beyond: an open merge path (its lane runs on into this road's through this line: Wendover). The
+    //             line becomes the dotted white extension line. PSX_CITY_LINEUNION_OPEN=0: not.
+    //    Kept: two lines 0.7 - 4 m apart (a gore's V: the solid channelizing lines to the nose), every lane line,
+    //             every line with no other road beside it.
     //  Lane graph, pavement, heights, kerbs and junction outlines are not touched: only U of paint pieces.
     //  PSX_CITY_LINEUNION=0: the paint as it was (LAB row "LINE UNION").
     // ======================================================================
@@ -35,13 +37,14 @@ namespace PSXRacing.City
         /// <summary>A debug dump of every judged piece within LuDebugR of LuDebugAt (null: off).</summary>
         public static System.Text.StringBuilder LuDebug; public static Vector2 LuDebugAt; public static float LuDebugR = 40f;
         static int luWhyF;
-        /// <summary>PSX_CITY_LINEUNION_OPEN=1: a solid line with a same-way road's pavement beyond it and no line of
-        /// that road within 4 m (an open merge path) is dotted too. OFF: at fwy n2948 it dotted a gore's channelizing line.</summary>
-        public static bool LuOpenOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEUNION_OPEN") == "1";
+        /// <summary>A solid line with a same-way road's TRAVELLED LANE right beyond it and no line of that road within
+        /// 4 m (an open merge path: Wendover) is dotted too. PSX_CITY_LINEUNION_OPEN=0: not (r3 without the lane test
+        /// dotted a gore's channelizing line at fwy n2948).</summary>
+        public static bool LuOpenOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEUNION_OPEN") != "0";
         public static bool LineUnionOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEUNION") != "0";
         public const float LuStepM = 0.9f, LuLaneInM = 0.45f, LuLevelM = 1.0f, LuSeamLevelM = 0.3f, LuSeamProbeM = 0.8f;
         /// <summary>Totals since load: ribbon triangles looked at, cut; paint pieces blanked as FOREIGN, as the lesser
-        /// side of a SEAM, as an ACROSS; pieces turned to dotted (marks kept, gaps blanked); triangles added; ms.</summary>
+        /// side of a SEAM, dotted as an OPEN path (LuAcross); pieces turned to dotted (marks kept, gaps blanked); triangles added; ms.</summary>
         public static long LuTested, LuCut, LuForeign, LuSeamLesser, LuAcross, LuDotMarks, LuDotGaps, LuTrisAdded;
         public static double LuMs;
         /// <summary>The last tile's: paint metres changed by kind (for the census).</summary>
@@ -232,6 +235,20 @@ namespace PSXRacing.City
                     if (dF >= LuAbutM && dF < LuOpenM) continue;
                     luWhyF = fi;
                     if (dF >= LuOpenM && !LuOpenOn) continue;
+                    if (dF >= LuOpenM)
+                    {
+                        // an open merge path only where F's TRAVELLED LANE (its own lines, unclipped) lies right beyond the
+                        // line, not its shoulder or a gore beside it
+                        // (1.5 m beyond: F's own unpainted line may lie up to 1 m off E's)
+                        bool inLane = false;
+                        if (LuProject(F, c + outN * 1.5f, out float sL, out float latL))
+                        {
+                            var lq = LuLinesAt(F, sL);
+                            for (int qq = 0; qq + 1 < lq.Length && !inLane; qq++)
+                                if (lq[qq + 1].lat - lq[qq].lat >= 2.4f && latL > lq[qq].lat + LuLaneInM && latL < lq[qq + 1].lat - LuLaneInM) inLane = true;
+                        }
+                        if (!inLane) continue;
+                    }
                     if (dF >= LuOpenM) { why = 5; return ((int)Mathf.Floor(mAlong / LuStepM) & 3) == 0 ? markAct : ActBlank; }                    if (!LuGreater(E, F)) { why = 4; return ActBlank; }
                     why = 2;
                     return ((int)Mathf.Floor(mAlong / LuStepM) & 3) == 0 ? markAct : ActBlank;
