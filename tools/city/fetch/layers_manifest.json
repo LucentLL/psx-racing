@@ -173,6 +173,20 @@
       "bytes": 835708,
       "sha256": "5016ca71bb7c47a5f418d4c087bc6caa6b4f9f97bd4c33f5d15297fc29f67a72",
       "fetched": "2026-10-29"
+    },
+    "green": {
+      "for": "parks, mapped grass, cemeteries and school grounds as outlines (city ground: green where the map says green)",
+      "query": "[out:json][timeout:300][date:\"2026-09-12T02:44:33Z\"];(way[\"leisure\"~\"^(park|garden|golf_course|pitch|playground|recreation_ground|nature_reserve|dog_park)$\"](35.03,-81.03,35.42,-80.62);relation[\"leisure\"~\"^(park|garden|golf_course|recreation_ground|nature_reserve)$\"](35.03,-81.03,35.42,-80.62);way[\"landuse\"~\"^(cemetery|grass|recreation_ground|village_green|meadow)$\"](35.03,-81.03,35.42,-80.62);relation[\"landuse\"~\"^(cemetery|grass|recreation_ground|meadow)$\"](35.03,-81.03,35.42,-80.62);way[\"amenity\"~\"^(school|grave_yard|college|university)$\"](35.03,-81.03,35.42,-80.62);relation[\"amenity\"~\"^(school|grave_yard|college|university)$\"](35.03,-81.03,35.42,-80.62););out geom;",
+      "tiles": 1,
+      "pinned": "2026-09-12T02:44:33Z",
+      "server_base": "2026-12-04T12:39:50Z",
+      "elements": {
+        "way": 9294,
+        "relation": 282
+      },
+      "bytes": 10169250,
+      "sha256": "7b650dc8b242f739f808edac59a50e53e94fab3f84c97283f63fcd0085740963",
+      "fetched": "2026-12-04"
     }
   }
 }
