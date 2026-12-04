@@ -390,7 +390,8 @@ namespace PSXRacing.City
                 int g1 = k - 1, l = g0 - 1, r = k;
                 if (l < 0 || r >= n || cmW[l] <= 0f || cmW[r] <= 0f) continue;
                 if (cmTw[l] != cmTw[r] || Mathf.Abs(cmK[l] - cmK[r]) > 0.01f) continue;
-                if (sections[r].s - sections[l].s > MedianGapFillM + 2f * 4f || sections[g1].s - sections[g0].s > MedianGapFillM) continue;
+                float fillM = RaisedOn ? RaisedGapFillM : MedianGapFillM;   // (road kerbs 12-04, E) a gap under 12 m with nothing in it is one median
+                if (sections[r].s - sections[l].s > fillM + 2f * 4f || sections[g1].s - sections[g0].s > fillM) continue;
                 float sl = sections[l].s, sr = sections[r].s;
                 for (int j = g0; j <= g1; j++)
                 {
@@ -416,11 +417,21 @@ namespace PSXRacing.City
                 for (int j = r0; j <= r1; j++) if (cmK[j] > 0.5f) { flat = false; break; }
                 // a run the evaluated window cuts off is not known to be short: kept
                 bool clipped = (r0 > 0 && !cmEv[r0 - 1]) || (r1 + 1 < n && !cmEv[r1 + 1]);
-                if (!clipped && (len < MedianRunMinM || (flat && len < MedianFlatRunMinM)))
+                if (!clipped && (len < (RaisedOn ? RaisedMinRunM : MedianRunMinM) || (flat && len < MedianFlatRunMinM)))
                 {
                     for (int j = r0; j <= r1; j++) cmW[j] = 0f;
                     MedianRunsDropped++;
+                    if (RaisedOn) RaisedDroppedRuns++;
                     continue;
+                }
+                // (road kerbs 12-04, A) one run, one kind: curbed or flat by most of its length, so the curb never
+                // fades out and back in along a run whose width wavers about CurbMedianMaxM
+                if (RaisedOn)
+                {
+                    float curbM = 0f, allM = 0f;
+                    for (int j = r0; j < r1; j++) { float d = sections[j + 1].s - sections[j].s; allM += d; if (cmK[j] + cmK[j + 1] > 1f) curbM += d; }
+                    float kk = allM <= 0f ? cmK[r0] : (curbM >= 0.5f * allM ? 1f : 0f);
+                    for (int j = r0; j <= r1; j++) { if (cmK[j] != kk) RaisedRunKinds++; cmK[j] = cmC[j] = kk; }
                 }
                 any = true;
             }

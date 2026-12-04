@@ -2455,6 +2455,7 @@ namespace PSXRacing.City
             FlushLotIslands(map, tm, min);   // leftover item 4: the lots' islands, tops and curbs
             EmitLotCurbs(map, tm, min);      // streets pass 4: the lots' own curbs
             LaneClip(map, trims, min, max);   // (c7roads r3, R2) nothing raised or laid inside a lane (CityMeshes.LaneClip.cs)
+            RaisedPass(map, trims, min, max, tx, tz);   // (road kerbs 12-04) every raised piece's final rule (CityMeshes.Raised*.cs)
             stepItem = 6;
             yield return 0;
             stepItem = 0;
