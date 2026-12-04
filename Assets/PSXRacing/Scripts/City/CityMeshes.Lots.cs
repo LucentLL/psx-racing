@@ -673,9 +673,9 @@ namespace PSXRacing.City
         /// no pavement, the pavement where it has neither). An island's curb
         /// is drawn by the tile that holds its middle.
         /// </summary>
-        static void FlushLotIslands(CityMap map, TileMeshes tm, Vector2 min)
+        static IEnumerable<int> FlushLotIslands(CityMap map, TileMeshes tm, Vector2 min)
         {
-            if (!LotsOn || map.lots == null) return;
+            if (!LotsOn || map.lots == null) yield break;
             var o = tm.origin;
             bool grass = buckets[(int)Slot.Ground].Count > 0 || buckets[(int)Slot.Pavement].Count == 0;
             var top = buckets[(int)(grass ? Slot.Ground : Slot.Pavement)];
@@ -687,7 +687,9 @@ namespace PSXRacing.City
                 FreePoly(piece);
             }
             islandTops.Clear();
+            yield return 0;   // (round 3) a step after the tops, one after the kerb fill
             EmitLotEntKerbFill(map, tm, min);   // (lot entrances) the kerb's opening the throat's width
+            yield return 0;
             var curbSlot = buckets[(int)Slot.Pavement].Count > 0 ? Slot.Pavement : buckets[(int)Slot.Concrete].Count > 0 ? Slot.Concrete : Slot.Pavement;
             var curb = buckets[(int)curbSlot];
             foreach (int li in tileLots)
@@ -701,6 +703,8 @@ namespace PSXRacing.City
                     if (mx < min.x || mx >= min.x + TileSize || mz < min.y || mz >= min.y + TileSize) continue;
                     EmitIslandCurb(map, curb, lot.holes[h], o);
                     LotStats.islands++;
+                    // (city-ground round 3: a tile of yard rows has a hundred islands) a step every 24 curbs
+                    if (LotStats.islands % 24 == 0) yield return 0;
                 }
             }
         }

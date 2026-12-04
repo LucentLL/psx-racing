@@ -40,9 +40,11 @@ namespace PSXRacing.City
         const float LCell = 8f;
         static long LKey(int cx, int cz) => ((long)cx << 32) ^ (uint)cz;
 
-        static void LaneClip(CityMap map, Trims trims, Vector2 min, Vector2 max)
+        /// <summary>(city-ground round 3b) stepped: a step for the bands and one for each bucket clipped (the
+        /// yards' rows put more ground in a tile; one step for all of it was the build's longest).</summary>
+        static IEnumerable<int> LaneClip(CityMap map, Trims trims, Vector2 min, Vector2 max)
         {
-            if (!LaneClipOn) return;
+            if (!LaneClipOn) yield break;
             var clock = System.Diagnostics.Stopwatch.StartNew();
             lBands.Clear(); foreach (var l in lGrid.Values) l.Clear();
             lSegs.Clear(); lEdges.Clear();
@@ -51,8 +53,12 @@ namespace PSXRacing.City
             foreach (int ei in lEdges) LaneBands(map, trims, map.edges[ei], min, max);
             if (lBands.Count > 0)
             {
+                clock.Stop(); yield return 0; clock.Start();
                 foreach (var s in new[] { Slot.Ground, Slot.Pavement, Slot.Sidewalk, Slot.MedianBed, Slot.WalkPaver, Slot.Concrete })
+                {
                     ClipBucket(buckets[(int)s], s.ToString());
+                    clock.Stop(); yield return 0; clock.Start();
+                }
                 ClipBucket(kerbBucket, "kerbs");
                 ClipBucket(bankBucket, "banks");
             }

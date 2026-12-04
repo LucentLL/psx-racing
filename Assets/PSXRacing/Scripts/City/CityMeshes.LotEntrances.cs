@@ -195,6 +195,12 @@ namespace PSXRacing.City
             }
             if (dIn < 0f) { info.why = "the lot is not reached"; return false; }
             info.gap = dIn;
+            // (city-ground round 3, the green outlines, the owner's condition) no paving we add - a derived or repaired
+            // entrance's corridor - crosses a park, a lawn, a school's or a cemetery's ground (the data's own aprons stay)
+            if (!asBuilt && GreenOn && dIn > 2.5f)
+                for (float d = 2.5f; d <= dIn + 0.5f; d += 1f)
+                    for (int k = -1; k <= 1; k++)
+                        if (GreenAt(mouth + n * d + t * (k * LotEntThroatHalf))) { info.why = "a green outline on the way"; return false; }
             // nothing on the way: a building, another road
             float clearR = LotEntCarHalf + 0.3f;
             for (float d = 0.75f; d < dIn + LotEntInM; d += dIn > 20f ? 1.5f : 0.75f)
@@ -291,7 +297,7 @@ namespace PSXRacing.City
         {
             if (!WalksOn || !LotCurbsOn) return false;
             var lot = map.lots[li];
-            if (lot.aisleOnly) return false;
+            if (lot.aisleOnly || lot.yard) return false;
             var r = lot.ring; int nr = r.Length;
             float area = 0f;
             for (int i = 0; i < nr; i++) { var p = r[i]; var q = r[(i + 1) % nr]; area += p.x * q.y - q.x * p.y; }
@@ -1128,6 +1134,7 @@ namespace PSXRacing.City
             var target = new bool[nl];
             for (int li = 0; li < osmEnd; li++) target[li] = !map.lots[li].aisleOnly && map.lots[li].ring != null && map.lots[li].ring.Length >= 3;
             foreach (var st in map.stations) if (st.lotIndex >= 0 && st.lotIndex < nl) target[st.lotIndex] = true;
+            for (int li = 0; li < nl; li++) if (map.lots[li].yard) target[li] = true;   // (city-ground round 3) a yard's rows
             var usable = new bool[nl];
             var reachedBy = new int[nl];
             var whyNot = new string[nl];
@@ -1169,6 +1176,15 @@ namespace PSXRacing.City
                     (touch[li] ?? (touch[li] = new List<int>(2))).Add(lj);
                     (touch[lj] ?? (touch[lj] = new List<int>(2))).Add(li);
                 }
+            }
+            // (city-ground round 3b) the rows of one yard join through its paving
+            for (int li = 0; li < nl; li++)
+            {
+                if (!map.lots[li].yard) continue;
+                var g = YardGroupOf(map, li);
+                if (g == null || g[0] == li) continue;
+                (touch[li] ?? (touch[li] = new List<int>(2))).Add(g[0]);
+                (touch[g[0]] ?? (touch[g[0]] = new List<int>(2))).Add(li);
             }
             var queue = new Queue<int>();
             void Spread(int from)
@@ -1327,6 +1343,7 @@ namespace PSXRacing.City
                 // read (worked out at load until LotEntranceBake re-makes it). bfr and 0 keep their key.
                 if (LineModel.CityPhaseC || LineModel.TaperFloorOn) Mix(0x43495459 ^ (LineModel.CityPhaseC ? 2 : 0) ^ (LineModel.TaperFloorOn ? 1 : 0));
                 Mix(map.footprints != null ? map.footprints.Length : 0); Mix(map.edges.Length);
+                if (GreenOn) Mix(0x47524e ^ GreenRingCount);   // (round 3) corridors stop at the green outlines
                 foreach (var e in map.edges) { MixF(e.length); MixF(e.width); Mix(e.cls); }
                 foreach (var L in map.lots)
                 {
@@ -1559,6 +1576,7 @@ namespace PSXRacing.City
             var target = new bool[nl];
             for (int li = 0; li < osmEnd; li++) target[li] = !map.lots[li].aisleOnly && map.lots[li].ring != null && map.lots[li].ring.Length >= 3;
             foreach (var st in map.stations) if (st.lotIndex >= 0 && st.lotIndex < nl) target[st.lotIndex] = true;
+            for (int li = 0; li < nl; li++) if (map.lots[li].yard) target[li] = true;   // (city-ground round 3) a yard's rows
             var queue = new Queue<int>();
             var seen = new bool[nl];
             var boxNear = new List<int>(16);
@@ -1581,6 +1599,15 @@ namespace PSXRacing.City
             {
                 int a = queue.Dequeue();
                 var b = map.lots[a].box;
+                var grp = YardGroupOf(map, a);   // (round 3b) the rows of one yard join through its paving
+                if (grp != null)
+                    foreach (int lj in grp)
+                    {
+                        if (seen[lj]) continue;
+                        seen[lj] = true;
+                        if (A.state[lj] == 3) A.state[lj] = 2;
+                        queue.Enqueue(lj);
+                    }
                 boxNear.Clear();
                 for (int tx = Mathf.FloorToInt((b.x - 1f) / TileSize); tx <= Mathf.FloorToInt((b.z + 1f) / TileSize); tx++)
                     for (int tz = Mathf.FloorToInt((b.y - 1f) / TileSize); tz <= Mathf.FloorToInt((b.w + 1f) / TileSize); tz++)

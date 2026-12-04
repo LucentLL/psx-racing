@@ -35,6 +35,34 @@ namespace PSXRacing.EditorTools
         const float GrBox = 160f;
         static readonly string[] GrKinds = { "uptown_block", "strip_mall", "big_box", "office_park", "industrial", "school", "church", "apartments", "house_street", "highway_verge", "interchange" };
 
+        /// <summary>
+        /// (city-ground round 3) The yards' rows worked out live and kept in Resources/charlotte_yards.bytes,
+        /// and the lot entrances for that lot set in Resources/charlotte_lotent.bytes (both read at load when
+        /// they were made for the same data and rule).
+        ///   -executeMethod PSXRacing.EditorTools.CityAudit.YardBake
+        /// </summary>
+        public static void YardBake()
+        {
+            Environment.SetEnvironmentVariable("PSX_YARDS_LIVE", "1");
+            Environment.SetEnvironmentVariable("PSX_LOTENT_LIVE", "1");
+            int code = 0;
+            var map = CityMap.Get();
+            if (map == null || !CityMeshes.YardsOn || !CityMeshes.Ground2On) { Debug.LogError("[YardBake] no map, or the yards are off"); code = 1; }
+            else
+            {
+                string p1 = "Assets/PSXRacing/Resources/" + CityMeshes.YardResName + ".bytes";
+                var b1 = CityMeshes.YardBytes();
+                File.WriteAllBytes(p1, b1); AssetDatabase.ImportAsset(p1);
+                Debug.Log($"[YardBake] {p1}: {b1.Length} bytes; {CityMeshes.YardStats.Line()}");
+                foreach (var d in CityMeshes.YardDebug) Debug.Log("[YardBake] DEBUG " + d);
+                var b2 = CityMeshes.LotEntBytes(map);
+                string p2 = "Assets/PSXRacing/Resources/" + CityMeshes.LotEntResName + ".bytes";
+                if (b2 == null) { Debug.LogError("[YardBake] no lot entrance result"); code = 1; }
+                else { File.WriteAllBytes(p2, b2); AssetDatabase.ImportAsset(p2); Debug.Log($"[YardBake] {p2}: {b2.Length} bytes; {CityMeshes.LotEntStats.Line()}"); }
+            }
+            if (Application.isBatchMode) EditorApplication.Exit(code);
+        }
+
         public static void RunGround()
         {
             string root = Directory.GetParent(Application.dataPath).FullName;
@@ -53,6 +81,34 @@ namespace PSXRacing.EditorTools
                 int utx = Mathf.FloorToInt(map.uptown.x / CityMeshes.TileSize), utz = Mathf.FloorToInt(map.uptown.y / CityMeshes.TileSize);
                 var warm = CityMeshes.Build(map, trims, buildings, utx, utz); CnDestroy(warm);
                 log.AppendLine($"[Ground] Ground2On default {CityMeshes.Ground2On}; yards shop {CityMeshes.G2YardShop} work {CityMeshes.G2YardWork} other {CityMeshes.G2YardOther}; frontage uptown {CityMeshes.G2FrontageUptownM}; aprons shop {CityMeshes.G2ApronShop} work {CityMeshes.G2ApronWork} school {CityMeshes.G2ApronSchool} worship {CityMeshes.G2ApronWorship} homes {CityMeshes.G2ApronHomes} other {CityMeshes.G2ApronOther} uptown {CityMeshes.G2ApronUptown} (within {CityMeshes.G2UptownM} m); frontage {CityMeshes.G2FrontageM} m past the walk");
+                if (parts.Contains("yards"))
+                {
+                    // (round 3) the yards: rows, islands, driveways (the map's pass at load, and the census)
+                    log.AppendLine("YARDS: " + CityMeshes.YardStats.Line() + $"; setback m (commercial, retail, industrial) {CityMeshes.YardSetbackM[1]}, {CityMeshes.YardSetbackM[2]}, {CityMeshes.YardSetbackM[3]}");
+                    log.AppendLine("LOT ENTRANCES: " + CityMeshes.LotEntStats.Line());
+                    var yc = CityMeshes.YardCensus(map);
+                    log.AppendLine($"YARD CENSUS: {yc.yards} yard parcels; {yc.fronting} front a street (within walk + 12 m); {yc.withDrive} have a driveway (an entrance's way runs into the parcel within 30 m); " +
+                                   $"{yc.frontingNoDrive} front a street with no driveway (a kerb all along); {yc.laid} have rows; " +
+                                   $"green outlines {(CityMeshes.GreenOn ? "ON" : "OFF")} ({CityMeshes.GreenRingCount} rings): yard lots touching one {yc.yardLotsInGreen}, entrance corridors touching one {yc.corridorsInGreen}");
+                    foreach (var s in yc.noDriveAt) log.AppendLine("  no driveway: " + s);
+                    foreach (var d in CityMeshes.YardDebug) log.AppendLine("  YARD DEBUG " + d);
+                    // the probe: yard lots and entrances within 150 m of each place
+                    foreach (var item in (Environment.GetEnvironmentVariable("PSX_YARD_PROBE") ?? "").Split('/'))
+                    {
+                        var v = item.Split(','); if (v.Length < 3) continue;
+                        var at = new Vector2(float.Parse(v[1], System.Globalization.CultureInfo.InvariantCulture), float.Parse(v[2], System.Globalization.CultureInfo.InvariantCulture));
+                        int nl = 0, stalls = 0, mapped = 0; var sbp = new StringBuilder();
+                        for (int li = 0; li < map.lots.Length; li++)
+                        {
+                            var L = map.lots[li]; if (L.ring == null) continue;
+                            var c = 0.5f * (L.ring[0] + L.ring[L.ring.Length / 2]);
+                            if ((c - at).magnitude > 150f) continue;
+                            if (L.yard) { nl++; foreach (var n in L.runN) stalls += n; if (sbp.Length < 300) sbp.Append($" ({c.x:0},{c.y:0})"); } else mapped++;
+                        }
+                        int pk = CityMeshes.ParcelKindForTools(map, at, out bool hb);
+                        log.AppendLine($"  probe {v[0]}: parcel kind {pk} building {hb}; yard lots within 150 m {nl} ({stalls} stalls) at{sbp}; other lots {mapped}; green {CityMeshes.GreenAt(at)}");
+                    }
+                }
                 if (parts.Contains("census")) GrCensus(map, trims, buildings, log);
                 if (parts.Contains("places")) GrPlaces(map, trims, buildings, dir, log);
                 if (parts.Contains("disc")) GrRaster(map, trims, buildings, Path.Combine(dir, "disc.bin"), map.uptown - Vector2.one * 1200f, 2400, 2400);
@@ -154,7 +210,7 @@ namespace PSXRacing.EditorTools
                 var e = map.edges[ei];
                 if (d < e.width * 0.5f + 0.5f + (CityMeshes.WalkEdge(map, e) ? CityMeshes.WalkW : 0f)) return false;
             }
-            if (CityMeshes.LotPavedForTools(map, p) >= 0) return false;
+            if (CityMeshes.LotPavedForTools(map, p) >= 0 || CityMeshes.LotIslandForTools(map, p)) return false;
             if (!map.FootprintClear(p, 0.01f)) return false;
             return true;
         }
@@ -323,7 +379,10 @@ namespace PSXRacing.EditorTools
                             int pkind = CityMeshes.ParcelKindForTools(map, p, out bool pb); pk[i] = (byte)(pkind | (pb ? 4 : 0));
                             cn[i] = (byte)Mathf.RoundToInt(100f * CityCanopy.Fraction(p.x, p.y));
                             byte top = road[i] ? (byte)4 : bk[i] != 0 ? (byte)3 : lot[i] ? (byte)2 : (byte)255;
+                            // (round 3) in the NEW layer a lot's stall rows are 5 (paved; drawn lighter) and its islands 0
+                            if (top == 2) { oldL[i] = 2; newL[i] = CityMeshes.LotStallBandForTools(map, p) ? (byte)5 : (byte)2; continue; }
                             if (top != 255) { oldL[i] = newL[i] = top; continue; }
+                            if (CityMeshes.LotIslandForTools(map, p)) { long k0 = ((long)Mathf.FloorToInt(p.x / cell) << 32) ^ (uint)Mathf.FloorToInt(p.y / cell); if (!oldCell.TryGetValue(k0, out bool op0)) oldCell[k0] = op0 = CityMeshes.OldPavedForTools(map, p.x, p.y); oldL[i] = op0 ? (byte)1 : (byte)0; newL[i] = 0; continue; }
                             long key = ((long)Mathf.FloorToInt(p.x / cell) << 32) ^ (uint)Mathf.FloorToInt(p.y / cell);
                             if (!oldCell.TryGetValue(key, out bool op)) oldCell[key] = op = CityMeshes.OldPavedForTools(map, p.x, p.y);
                             oldL[i] = op ? (byte)1 : (byte)0;
@@ -375,7 +434,7 @@ namespace PSXRacing.EditorTools
             }
             bool was = CityMeshes.Ground2On;
             var sb = new StringBuilder("tile\tground_v_old\tground_v_new\tground_t_old\tground_t_new\tbuild_ms_old\tbuild_ms_new\tground_ms_new\tmax_step_ms_old\tmax_step_ms_new\ttrees_old\ttrees_new\ton_paving_old\ton_paving_new\n");
-            var treeAt = new StringBuilder();
+            var treeAt = new StringBuilder(); var bigAt = new StringBuilder();
             double stepWorst0 = 0, stepWorst1 = 0; long tr0 = 0, tr1 = 0, op0 = 0, op1 = 0; int refused = 0;
             double sv0 = 0, sv1 = 0, st0 = 0, st1 = 0, sm0 = 0, sm1 = 0; int n = 0;
             int wv = 0, wt = 0; string worst = ""; double wm = 0;
@@ -405,7 +464,9 @@ namespace PSXRacing.EditorTools
                     for (int rep = 0; rep < 2; rep++)
                     {
                         var job = CityMeshes.Begin(map, trims, buildings, t.x, t.y);
+                        if (rep == 1) { job.BigSteps = new List<(int phase, int item, int part, float ms, float missMs)>(); job.BigStepMs = 15f; }
                         while (!job.Step(0.0)) { }
+                        if (rep == 1) foreach (var bs in job.BigSteps) bigAt.Append($" tile {t.x},{t.y} ground2 {(on == 1 ? "on" : "off")}: phase {bs.phase} item {bs.item} part {bs.part} {bs.ms:0.0} ms;");
                         if (rep == 1) mstep[on] = job.MaxStepMs;
                         if (rep == 1 && job.Result != null)
                         {
@@ -436,8 +497,9 @@ namespace PSXRacing.EditorTools
             CityMeshes.Ground2On = was;
             File.WriteAllText(Path.Combine(dir, "cost.tsv"), sb.ToString());
             log.AppendLine($"COST over {n} tiles: ground vertices mean {sv0 / n:0} -> {sv1 / n:0}, triangles {st0 / n:0} -> {st1 / n:0}; worst tile {worst} +{wv} v +{wt} tris; build ms mean {sm0 / n:0} -> {sm1 / n:0}, worst +{wm:0} ms; longest single step (stepped, as the game) old {stepWorst0:0.0} ms new {stepWorst1:0.0} ms");
-            log.AppendLine($"TREES on the cost tiles (not street / lot / in-building trees): old {tr0}, {op0} on concrete; new {tr1}, {op1} on concrete or asphalt; {refused} planting points refused for paving (moved on)");
+            log.AppendLine($"TREES on the cost tiles (not street / lot / in-building trees): old {tr0}, {op0} on concrete; new {tr1}, {op1} on concrete or asphalt; {refused} planting points refused for paving (moved on); yard island trees planted over all these builds {CityTrees.IslandPlantedTotal}");
             log.AppendLine("  new trees on paving at:" + treeAt);
+            log.AppendLine("STEPS over 15 ms:" + bigAt);
         }
     }
 }
