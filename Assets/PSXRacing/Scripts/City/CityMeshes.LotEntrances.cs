@@ -291,7 +291,7 @@ namespace PSXRacing.City
         {
             if (!WalksOn || !LotCurbsOn) return false;
             var lot = map.lots[li];
-            if (lot.aisleOnly) return false;
+            if (lot.aisleOnly || lot.yard) return false;
             var r = lot.ring; int nr = r.Length;
             float area = 0f;
             for (int i = 0; i < nr; i++) { var p = r[i]; var q = r[(i + 1) % nr]; area += p.x * q.y - q.x * p.y; }
@@ -1128,6 +1128,7 @@ namespace PSXRacing.City
             var target = new bool[nl];
             for (int li = 0; li < osmEnd; li++) target[li] = !map.lots[li].aisleOnly && map.lots[li].ring != null && map.lots[li].ring.Length >= 3;
             foreach (var st in map.stations) if (st.lotIndex >= 0 && st.lotIndex < nl) target[st.lotIndex] = true;
+            for (int li = 0; li < nl; li++) if (map.lots[li].yard) target[li] = true;   // (city-ground round 3) a yard's rows
             var usable = new bool[nl];
             var reachedBy = new int[nl];
             var whyNot = new string[nl];
@@ -1559,6 +1560,7 @@ namespace PSXRacing.City
             var target = new bool[nl];
             for (int li = 0; li < osmEnd; li++) target[li] = !map.lots[li].aisleOnly && map.lots[li].ring != null && map.lots[li].ring.Length >= 3;
             foreach (var st in map.stations) if (st.lotIndex >= 0 && st.lotIndex < nl) target[st.lotIndex] = true;
+            for (int li = 0; li < nl; li++) if (map.lots[li].yard) target[li] = true;   // (city-ground round 3) a yard's rows
             var queue = new Queue<int>();
             var seen = new bool[nl];
             var boxNear = new List<int>(16);

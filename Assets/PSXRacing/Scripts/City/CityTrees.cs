@@ -533,6 +533,8 @@ namespace PSXRacing.City
         static bool lotNow;
         /// <summary>Every lot tree planted since a tool last reset it.</summary>
         public static int LotPlantedTotal;
+        /// <summary>(city-ground round 3) of them, the trees in a yard's row-end islands.</summary>
+        public static int IslandPlantedTotal;
 
         static void PlantLots(CityMap map, RoadsideOccupancy occ, TreeTile tt, int tx, int tz, Vector2 min, float density, float distUp)
         {
@@ -545,6 +547,22 @@ namespace PSXRacing.City
                 if (tt.trees.Count >= cap) return;
                 var L = map.lots[li];
                 if (L.aisleOnly || L.runFoot == null || L.ring == null) continue;
+                if (L.yard)
+                {
+                    // (city-ground round 3) a yard's rows: a tree in each island, none at the stall heads
+                    for (int h = 0; h < L.holes.Length; h++)
+                    {
+                        if (L.holeKind[h] != 1 || tt.trees.Count >= cap) continue;
+                        var hr = L.holes[h]; var c = Vector2.zero; foreach (var q in hr) c += q; c /= hr.Length;
+                        if (c.x < min.x || c.y < min.y || c.x >= min.x + size || c.y >= min.y + size) continue;
+                        if (density < 1f && Hash01(li, 60000 + h, 950) > density) continue;
+                        lotNow = true;
+                        bool ok = TryPlant(map, occ, tt, c, li, 60000 + h, 901, CityCanopy.CellFraction(c.x, c.y), distUp, -1f);
+                        lotNow = false;
+                        if (ok) { tt.lotPlanted++; LotPlantedTotal++; IslandPlantedTotal++; }
+                    }
+                    continue;
+                }
                 for (int r = 0; r < L.runFoot.Length; r++)
                 {
                     var u = L.runU != null ? L.runU[r] : L.u;

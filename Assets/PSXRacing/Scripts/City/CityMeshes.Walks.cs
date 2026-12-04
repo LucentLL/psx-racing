@@ -1956,7 +1956,7 @@ namespace PSXRacing.City
             foreach (int li in tileLots)
             {
                 var lot = map.lots[li];
-                if (lot.aisleOnly || lot.ring == null || lot.ring.Length < 3) continue;
+                if (lot.aisleOnly || lot.yard || lot.ring == null || lot.ring.Length < 3) continue;   // (a yard's rows: the yard goes on past them)
                 var r = lot.ring;
                 int n = r.Length;
                 float area = 0f;

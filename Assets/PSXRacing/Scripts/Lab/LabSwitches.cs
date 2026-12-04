@@ -375,8 +375,14 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "cityground", group = LabGroup.World, name = "GROUND ALONG REAL OUTLINES", when = LabWhen.BuiltIn,
-                look = "Built into the city tiles: a concrete apron along each shop's, school's, church's and works' own walls, asphalt yards round shops, works and offices, Uptown paved by its streets and buildings (no 1 km disc), parks and interchange infields green - no 8 m grass/concrete squares. On by default since PC96; a build made with PSX_CITY_GROUND=0 has the old 8 m cells. Asphalt yards are bare (no bays or islands yet); parking the map does not have stays grass. A city bake.",
+                look = "Built into the city tiles: a concrete apron along each shop's, school's, church's and works' own walls, asphalt yards round shops, works and offices, Uptown paved by its streets and buildings (no 1 km disc), parks and interchange infields green - no 8 m grass/concrete squares. On by default since PC96; a build made with PSX_CITY_GROUND=0 has the old 8 m cells. The yards' rows, islands and driveways are the row below (cityyards); parking the map does not have stays grass. A city bake.",
                 env = new[] { "PSX_CITY_GROUND" }, requires = "CityMeshes.Ground2On",
+            });
+            Register(new LabRow
+            {
+                id = "cityyards", group = LabGroup.World, name = "YARDS AS CAR PARKS", when = LabWhen.BuiltIn,
+                look = "Built into the city tiles (with the ground along real outlines): a shop's or office's asphalt yard is a car park - an aisle along the store front, rows of bays parallel to it, a raised kerbed grass island with a tree at each row end and every 16 bays; a works' yard is an open apron with one row of bays before its street-side wall; each takes a driveway from its street (the kerb cut as a mapped lot's), and a grass strip at the street (commercial 8 m, industrial 25 m past the walk, from the aerials). A build made with PSX_CITY_YARDS=0 has the bare yards of PC96. A city bake.",
+                env = new[] { "PSX_CITY_YARDS" }, requires = "CityMeshes.YardsOn",
             });
             Register(new LabRow
             {

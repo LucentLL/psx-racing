@@ -503,6 +503,9 @@ namespace PSXRacing.City
             /// <summary>A lot made of an OSM parking aisle alone (no lot polygon
             /// within reach): paved, no stalls.</summary>
             public bool aisleOnly;
+            /// <summary>(city-ground round 3) a yard's rows laid by rule on its own asphalt
+            /// (CityMeshes.InstallYardLots): no kerb round it.</summary>
+            public bool yard;
         }
         public Lot[] lots;
         /// <summary>Roads pass L8 (section LENT): a lot's entrance - the street
@@ -1220,6 +1223,8 @@ namespace PSXRacing.City
             CityElevation.Solve(map);
             LastSolveMs = (float)clock.Elapsed.TotalMilliseconds;
             Debug.Log($"[City] parsed in {LastParseMs:0} ms, elevation solved in {clock.ElapsedMilliseconds} ms ({CityElevation.SeatedStationCount} ramp stations seated on their mainlines, found in {CityElevation.SeatPrepMs} ms); twin decks: {DeckPairs.LastReport}; {CityElevation.TwinHoldReport}");
+            // (city-ground round 3, 12-04) the yards' rows as lots, before their way in is found
+            CityMeshes.InstallYardLots(map);
             // (lot entrances, 11-15) every lot a way in: the data's entrances paved through to their lots, the rest derived
             CityMeshes.InstallLotEntrances(map);
             return map;
