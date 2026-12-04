@@ -52,9 +52,10 @@ namespace PSXRacing.City
         /// the census again.</summary>
         static void RaisedPass(CityMap map, Trims trims, Vector2 min, Vector2 max, int tx, int tz)
         {
-            if (RaisedCensusOn) RaisedCensus(map, trims, min, max, tx, tz, false);
+            // the rule's emitter changes (median runs) act inside the emitters, so BEFORE is a build with RaisedOn
+            // false and AFTER one with it true (the audit builds each tile both ways)
             if (RaisedOn) RaisedRule(map, trims, min, max);
-            if (RaisedCensusOn && RaisedOn) RaisedCensus(map, trims, min, max, tx, tz, true);
+            if (RaisedCensusOn) RaisedCensus(map, trims, min, max, tx, tz, RaisedOn);
         }
 
         static void RcRasterPave()
@@ -194,6 +195,7 @@ namespace PSXRacing.City
                 foreach (var e in map.edges) { if (e.a == e.b) continue; rcNodeDeg[e.a]++; rcNodeDeg[e.b]++; }
             }
             rcSeen.Clear(); rcEnds.Clear();
+            Vector2 curN = Vector2.up;
             int NN = RcN * RcN;
             // lane bands (the lane clip's own)
             lBands.Clear(); foreach (var l in lGrid.Values) l.Clear(); lSegs.Clear(); lEdges.Clear();
@@ -212,11 +214,20 @@ namespace PSXRacing.City
                     {
                         var q = RaisedRecs[r];
                         if (q.cls == cls && q.after == after && Mathf.FloorToInt(q.x / 4f) == Mathf.FloorToInt(x / 4f) && Mathf.FloorToInt(q.z / 4f) == Mathf.FloorToInt(z / 4f))
-                        { if (m > q.m) { q.m = m; q.h = h; q.x = x; q.z = z; q.y = rcTop[i]; q.src = RcSrcName[rcSrc[i]]; RaisedRecs[r] = q; } break; }
+                        { if (m > q.m) { q.m = m; q.h = h; q.x = x; q.z = z; q.y = rcTop[i]; RaisedRecs[r] = q; } break; }
                     }
                     return;
                 }
-                RaisedRecs.Add(new RaisedRec { cls = cls, after = after, x = x, z = z, y = rcTop[i], m = m, h = h, tx = tx, tz = tz, src = RcSrcName[rcSrc[i]] });
+                // a median or island: open pavement again within 12 m back across the piece (along -normal)
+                bool between = false;
+                for (int k = 2; k <= 48 && !between; k++)
+                {
+                    float qx = x - curN.x * k * RcCell, qz = z - curN.y * k * RcCell;
+                    int ix = Mathf.FloorToInt((qx - rcOrigin.x) / RcCell), iz = Mathf.FloorToInt((qz - rcOrigin.y) / RcCell);
+                    if (ix < 0 || iz < 0 || ix >= RcN || iz >= RcN) break;
+                    if (rcDist[iz * RcN + ix] == 0) between = true;
+                }
+                RaisedRecs.Add(new RaisedRec { cls = cls, after = after, x = x, z = z, y = rcTop[i], m = m, h = h, tx = tx, tz = tz, src = RcSrcName[rcSrc[i]] + (between ? "/median" : "/side") });
             }
 
             float HAt(Vector2 p, out bool raised, out bool open)
@@ -229,7 +240,17 @@ namespace PSXRacing.City
                 float h = RcH(j);
                 if (float.IsNaN(h)) return float.NaN;
                 raised = true;
-                return rcDist[j] <= RcNearCells ? h : float.NaN;
+                if (rcDist[j] > RcNearCells) return float.NaN;
+                // the pavement beside: the first open pavement out along the run's own normal (not the raster's nearest)
+                for (int k = 1; k <= 6; k++)
+                {
+                    var q = p + curN * (k * RcCell);
+                    int qx = Mathf.FloorToInt((q.x - rcOrigin.x) / RcCell), qz = Mathf.FloorToInt((q.y - rcOrigin.y) / RcCell);
+                    if (qx < 0 || qz < 0 || qx >= RcN || qz >= RcN) break;
+                    int m = qz * RcN + qx;
+                    if (rcDist[m] == 0) return rcTop[j] - rcPave[m];
+                }
+                return h;
             }
             float Mean3(Vector2 p, Vector2 t)
             {
@@ -259,11 +280,22 @@ namespace PSXRacing.City
                 }
                 if (rcDist[i] > RcNearCells) continue;
                 edges++;
-                int n = rcNear[i];
-                var pv = new Vector2(rcOrigin.x + (n % RcN + 0.5f) * RcCell, rcOrigin.y + (n / RcN + 0.5f) * RcCell);
-                var nrm = pv - p; if (nrm.sqrMagnitude < 1e-6f) continue;
+                // the way to the pavement: the mean offset to every open pavement cell within 1 m (a 9x9 window),
+                // so the run's direction is the edge's, not a raster diagonal
+                var nrm = Vector2.zero;
+                for (int dz = -4; dz <= 4; dz++)
+                    for (int dx = -4; dx <= 4; dx++)
+                    {
+                        int x = cx + dx, z = cz + dz;
+                        if (x < 0 || z < 0 || x >= RcN || z >= RcN || rcDist[z * RcN + x] != 0) continue;
+                        float w = 1f / (dx * dx + dz * dz);
+                        nrm += new Vector2(dx, dz) * w;
+                    }
+                if (nrm.sqrMagnitude < 1e-6f) continue;
                 nrm.Normalize();
+                curN = nrm;
                 var t = new Vector2(-nrm.y, nrm.x);
+                h = HAt(p, out _, out _); if (float.IsNaN(h)) continue;
                 // run ends each way
                 int dF = 9, dB = 9; bool openF = false, openB = false;
                 for (int k = 1; k <= 8; k++) { HAt(p + t * (k * RcCell), out bool r, out bool o); if (!r) { dF = k; openF = o; break; } }
@@ -280,6 +312,8 @@ namespace PSXRacing.City
                 void End(int d, bool open, Vector2 dir)
                 {
                     if (d != 1 || !open) return;
+                    // a real end: nothing raised for 1 m on past it
+                    for (int k = 2; k <= 4; k++) { HAt(p + dir * (k * RcCell), out bool r2, out _); if (r2) return; }
                     rcEnds.Add((p, dir, h));
                     if (h >= RcBluntH) { Rec('C', i, h, h); return; }
                     float hb = HAt(p - dir * (2 * RcCell), out _, out _);

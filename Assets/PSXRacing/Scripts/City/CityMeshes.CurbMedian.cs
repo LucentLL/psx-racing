@@ -421,7 +421,12 @@ namespace PSXRacing.City
                 {
                     for (int j = r0; j <= r1; j++) cmW[j] = 0f;
                     MedianRunsDropped++;
-                    if (RaisedOn) RaisedDroppedRuns++;
+                    if (RaisedOn && len >= MedianRunMinM && !(flat && len < MedianFlatRunMinM))
+                    {
+                        RaisedDroppedRuns++;
+                        var ed = sections[(r0 + r1) / 2].Edge(+1);
+                        lock (RaisedDroppedAt) RaisedDroppedAt.Add(new Vector3(ed.x + tileOrigin.x, len, ed.z + tileOrigin.z));
+                    }
                     continue;
                 }
                 // (road kerbs 12-04, A) one run, one kind: curbed or flat by most of its length, so the curb never

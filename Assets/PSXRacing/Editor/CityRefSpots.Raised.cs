@@ -20,7 +20,9 @@ namespace PSXRacing.EditorTools
             int code = 0;
             var log = new StringBuilder();
             string dir = System.Environment.GetEnvironmentVariable("PSX_RAISED_FRAMEDIR") ?? Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots", "City", "raised");
-            string tag = System.Environment.GetEnvironmentVariable("PSX_RAISED_TAG") ?? (CityMeshes.RaisedOn ? "after" : "before");
+            string tagEnv = System.Environment.GetEnvironmentVariable("PSX_RAISED_TAG");
+            string tag = tagEnv ?? "both";
+            bool keepOn = CityMeshes.RaisedOn;
             Directory.CreateDirectory(dir);
             var go = new GameObject("~cityRaisedFrames");
             try
@@ -94,16 +96,24 @@ namespace PSXRacing.EditorTools
                     p += left * side * Mathf.Min(e.width * 0.25f, 3f);
                     if ((at - p).magnitude < 6f) p -= t * 12f;
                     var eye = new Vector3(p.x, e.YAt(s0) + EyeM, p.y);
-                    world.EnsureRing(eye, 1);
-                    world.EnsureRing(new Vector3(at.x, 0f, at.y), 1);
                     var look = new Vector3(at.x, e.YAt(s) + 0.3f, at.y);
-                    Shoot(dir, v[0] + "_" + tag, eye, Quaternion.LookRotation(look - eye), 0f, 1920, 1080);
-                    if (System.Environment.GetEnvironmentVariable("PSX_RAISED_PLAN") != "0")
+                    // both ways in one process (fresh tiles each: DropAll), unless PSX_RAISED_TAG names one
+                    foreach (bool on in tagEnv == null ? new[] { false, true } : new[] { CityMeshes.RaisedOn })
                     {
-                        var top = new Vector3(at.x, e.YAt(s) + 120f, at.y);
-                        Shoot(dir, v[0] + "_plan_" + tag, top, Quaternion.LookRotation(Vector3.down, Vector3.forward), 20f, 1080, 1080);
+                        CityMeshes.RaisedOn = on;
+                        string tg = tagEnv ?? (on ? "after" : "before");
+                        world.DropAll();
+                        world.EnsureRing(eye, 1);
+                        world.EnsureRing(new Vector3(at.x, 0f, at.y), 1);
+                        Shoot(dir, v[0] + "_" + tg, eye, Quaternion.LookRotation(look - eye), 0f, 1920, 1080);
+                        if (System.Environment.GetEnvironmentVariable("PSX_RAISED_PLAN") != "0")
+                        {
+                            var top = new Vector3(at.x, e.YAt(s) + 120f, at.y);
+                            Shoot(dir, v[0] + "_plan_" + tg, top, Quaternion.LookRotation(Vector3.down, Vector3.forward), 20f, 1080, 1080);
+                        }
                     }
-                    log.AppendLine($"{v[0]}\t{tag}\teye {eye.x:0.0},{eye.y:0.0},{eye.z:0.0}\tlook {look.x:0.0},{look.z:0.0}\te{e.index} '{e.name}'\t{CityAudit.LatLon(at.x, at.y)}");
+                    CityMeshes.RaisedOn = keepOn;
+                    log.AppendLine($"{v[0]}\teye {eye.x:0.0},{eye.y:0.0},{eye.z:0.0}\tlook {look.x:0.0},{look.z:0.0}\te{e.index} '{e.name}'\t{CityAudit.LatLon(at.x, at.y)}");
                     world.DropAll();
                 }
                 world.DropAll();

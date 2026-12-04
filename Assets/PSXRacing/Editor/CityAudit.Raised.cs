@@ -84,20 +84,43 @@ namespace PSXRacing.EditorTools
                 CityMeshes.RaisedCensusOn = true;
                 CityMeshes.RaisedRecs.Clear();
                 int built = 0;
+                int sample = int.TryParse(Environment.GetEnvironmentVariable("PSX_RAISED_SAMPLE"), out int sm) ? Mathf.Max(1, sm) : 1;
+                bool keepOn = CityMeshes.RaisedOn;
+                bool both = Environment.GetEnvironmentVariable("PSX_RAISED_BOTH") != "0";
+                log.AppendLine($"[Raised] sample every {sample} of the list; both ways {both}");
                 try
                 {
-                    foreach (var (x, z) in tiles)
+                    for (int ti = 0; ti < tiles.Count; ti += sample)
                     {
+                        var (x, z) = tiles[ti];
                         if (clock.Elapsed.TotalMinutes > minutes || built >= maxTiles) break;
-                        CnDestroy(CityMeshes.Build(map, trims, buildings, x, z));
+                        if (both)
+                        {
+                            CityMeshes.RaisedOn = false; CnDestroy(CityMeshes.Build(map, trims, buildings, x, z));
+                            CityMeshes.RaisedOn = true; CnDestroy(CityMeshes.Build(map, trims, buildings, x, z));
+                            CityMeshes.RaisedOn = keepOn;
+                        }
+                        else CnDestroy(CityMeshes.Build(map, trims, buildings, x, z));
                         built++;
                         if (built % 200 == 0) Debug.Log($"[Raised] {built}/{tiles.Count} tiles, {clock.Elapsed.TotalMinutes:0.0} min");
                     }
                 }
-                finally { CityMeshes.RaisedCensusOn = false; }
+                finally { CityMeshes.RaisedCensusOn = false; CityMeshes.RaisedOn = keepOn; }
+                log.AppendLine($"[Raised] median runs dropped (under {CityMeshes.RaisedMinRunM} m) {CityMeshes.RaisedDroppedRuns}; sections given their run's curb kind {CityMeshes.RaisedRunKinds}; all runs dropped {CityMeshes.MedianRunsDropped}, sections filled {CityMeshes.MedianRunsFilled}");
                 log.AppendLine($"[Raised] built {built} of {tiles.Count} tiles in {clock.Elapsed.TotalMinutes:0.0} min; census {CityMeshes.RaisedCensusMs / Math.Max(1, built):0} ms a tile");
                 log.AppendLine($"[Raised] raised cells before {CityMeshes.RaisedCells[0]} after {CityMeshes.RaisedCells[1]}; edge cells {CityMeshes.RaisedEdgeCells[0]} / {CityMeshes.RaisedEdgeCells[1]}; pieces {CityMeshes.RaisedPieces[0]} / {CityMeshes.RaisedPieces[1]}");
 
+                {
+                    var dsb = new StringBuilder("x\tz\tlen\troad\tlatlon\n"); var dseen = new HashSet<long>();
+                    foreach (var d in CityMeshes.RaisedDroppedAt)
+                    {
+                        if (!dseen.Add(K(Mathf.RoundToInt(d.x / 3f), Mathf.RoundToInt(d.z / 3f)))) continue;
+                        string road = map.NearestRoadPoint(new Vector2(d.x, d.z), 30f, false, out int dei, out _, out _) ? $"e{dei} '{map.edges[dei].name}'" : "";
+                        dsb.AppendLine($"{d.x:0.0}\t{d.z:0.0}\t{d.y:0.0}\t{road}\t{LatLon(d.x, d.z)}");
+                    }
+                    File.WriteAllText(Path.Combine(dir, "raised_dropped.tsv"), dsb.ToString());
+                    log.AppendLine($"[Raised] median runs 3-6 m dropped (distinct places): {dseen.Count}");
+                }
                 // kind of place
                 var nodeCells = new Dictionary<long, List<int>>();
                 for (int i = 0; i < map.nodes.Length; i++)

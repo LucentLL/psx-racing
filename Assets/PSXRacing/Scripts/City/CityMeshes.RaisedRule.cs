@@ -13,6 +13,8 @@ namespace PSXRacing.City
         public const float RaisedMinRunM = 6f;
         /// <summary>Totals since load: median runs dropped for being short, sections whose curb kind the run's set.</summary>
         public static int RaisedDroppedRuns, RaisedRunKinds;
+        /// <summary>Where a median run the old 3 m rule kept was dropped (x, length, z): the inventory's pictures.</summary>
+        public static readonly List<Vector3> RaisedDroppedAt = new List<Vector3>();
 
         static void RaisedRule(CityMap map, Trims trims, Vector2 min, Vector2 max)
         {

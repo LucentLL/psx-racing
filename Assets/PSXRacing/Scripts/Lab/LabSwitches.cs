@@ -378,6 +378,13 @@ namespace PSXRacing
                 look = "Built into the city tiles: a concrete apron along each shop's, school's, church's and works' own walls, asphalt yards round shops, works and offices, Uptown paved by its streets and buildings (no 1 km disc), parks and interchange infields green - no 8 m grass/concrete squares. On by default since PC96; a build made with PSX_CITY_GROUND=0 has the old 8 m cells. Asphalt yards are bare (no bays or islands yet); parking the map does not have stays grass. A city bake.",
                 env = new[] { "PSX_CITY_GROUND" }, requires = "CityMeshes.Ground2On",
             });
+            // road kerbs 12-04: every raised piece's final rule (CityMeshes.Raised*.cs)
+            Register(new LabRow
+            {
+                id = "raised", group = LabGroup.World, name = "KERBS AND MEDIANS IN ONE PIECE", when = LabWhen.BuiltIn,
+                look = "Built into the city tiles: a curbed median is one run of one kind (no curb fading out and back in, gaps under 12 m with nothing in them closed, runs under 6 m not built). A build made with PSX_CITY_RAISED=0 has the medians as before. A city bake.",
+                env = new[] { "PSX_CITY_RAISED" }, requires = "CityMeshes.RaisedOn",
+            });
             Register(new LabRow
             {
                 id = "baylanes", group = LabGroup.World, name = "TURN BAYS AS LANES", when = LabWhen.BuiltIn,
