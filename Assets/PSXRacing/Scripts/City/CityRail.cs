@@ -490,6 +490,13 @@ namespace PSXRacing.City
                     w.median[i] = pl < 0.5f && pr < 0.5f;
                 }
             }
+            // NO FLICKER where two ways' beds and ties overlap (a switch, a yard ladder): each way's dress a few millimetres
+            // apart by its id (0-16 mm), never on a crossing (those lie on the road)
+            {
+                uint hsh = (uint)(w.id * 2654435761L); hsh ^= hsh >> 15;
+                float eps = (hsh % 5u) * 0.004f;
+                for (int i = 0; i <= n; i++) if (w.st[i] == StDress) w.tor[i] += eps;
+            }
             // an end on a rail bridge: up (or down) onto its deck at no more than BridgeGrade; a bridge not drawn:
             // the dress ends FaultEndM short of it
             for (int end = 0; end < 2; end++)

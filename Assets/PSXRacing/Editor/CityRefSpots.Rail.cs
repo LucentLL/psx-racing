@@ -204,6 +204,30 @@ namespace PSXRacing.EditorTools
                         log.Append(string.Format(inv, " [{0} {1:0.0} {2} {3:0.00}/{4:0.00}]", i, w.past[i], w.st[i] == CityRail.StDress ? "D" : w.st[i] == CityRail.StCross ? "X" : "-", w.tor[i], w.g[i]));
                     log.Append("\n");
                 }
+                // a yard: the station of a yard way with the most other drawn stations within 12 m (switches, ladders), 40 m back and 8 m up
+                {
+                    Vector2 bestP = Vector2.zero, bestD = Vector2.up; int bestN = 0;
+                    var yards = CityRail.Ways.Where(w => w.kind == CityRail.KRail && w.service == "yard" && w.solved && w.st != null).ToList();
+                    foreach (var w in yards)
+                        for (int i = 0; i <= w.n; i += 10)
+                        {
+                            if (w.st[i] != CityRail.StDress) continue;
+                            int cnt = 0;
+                            foreach (var o in yards)
+                            {
+                                if (o == w || (o.min - w.p[i]).x > 12f || (w.p[i] - o.max).x > 12f || (o.min - w.p[i]).y > 12f || (w.p[i] - o.max).y > 12f) continue;
+                                for (int k = 0; k <= o.n; k++) if ((o.p[k] - w.p[i]).sqrMagnitude < 144f) { cnt++; break; }
+                            }
+                            if (cnt > bestN) { bestN = cnt; bestP = w.p[i]; bestD = new Vector2(w.nrm[i].y, -w.nrm[i].x); }
+                        }
+                    if (bestN > 0)
+                    {
+                        float gy = CityMeshes.SharedGroundAt(map, trims, bld, bestP.x, bestP.y);
+                        var e0 = bestP - bestD * 40f;
+                        places.Add(("yard1", "yard", bestP, new Vector3(e0.x, gy + 8f, e0.y), new Vector3(bestP.x, gy, bestP.y)));
+                        log.Append(string.Format(inv, "YARD place: {0} other yard ways within 12 m at ({1:0.0}, {2:0.0}) {3}\n", bestN, bestP.x, bestP.y, LL(bestP)));
+                    }
+                }
                 // the streetcar in the lane: the longest tram way's middle embedded station, from the street 30 m back
                 {
                     var tw = CityRail.Ways.Where(w => w.kind == CityRail.KTram && w.solved && w.st != null).OrderByDescending(w => w.length).FirstOrDefault();
