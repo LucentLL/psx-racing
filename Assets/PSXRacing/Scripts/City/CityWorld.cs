@@ -515,7 +515,7 @@ namespace PSXRacing.City
             j.Abandon();
             var r = j.Result;
             if (r != null)
-                foreach (var m in new[] { r.ground, r.roads, r.barriers, r.guardrails, r.kerbs, r.lampPosts, r.banks, r.water, r.buildings, r.buildingCollider, r.medianPlants, r.noiseWalls })
+                foreach (var m in new[] { r.ground, r.roads, r.barriers, r.guardrails, r.kerbs, r.lampPosts, r.banks, r.water, r.buildings, r.buildingCollider, r.medianPlants, r.noiseWalls, r.rail })
                     Kill(m);
             JobsAbandoned++;
         }
@@ -1688,6 +1688,21 @@ namespace PSXRacing.City
                 CookCollider(g, tm.noiseWalls);
                 meshes.Add(tm.noiseWalls);
             }
+            if (tm.rail != null)
+            {
+                // CITY RAIL (12-04, CityRail.cs): render-only on the structure atlas (the ground under
+                // it is the collider; a crossing's rails lie flush on the drawn road), no shadow
+                var g = Child(root, "Rail", 0);
+                Render(g, tm.rail, CityRail.Slots, matFor);
+                var rmr = g.GetComponent<MeshRenderer>();
+                if (rmr != null)
+                {
+                    var ms = rmr.sharedMaterials;
+                    if (ms.Length > 1) { ms[1] = RailSignMat(ms[0]); rmr.sharedMaterials = ms; }
+                }
+                SunShadows.Exclude(g);
+                meshes.Add(tm.rail);
+            }
             if (tm.guardrails != null)
             {
                 // Leftover item 2: the W-beam lead-ins at parapet ends are
@@ -2115,6 +2130,25 @@ namespace PSXRacing.City
         /// <summary>The red noise wall's material: a copy of the house brick (its shader, tint and light) with
         /// the precast panel texture (Resources/noisewall_panel_red), or the old brick under
         /// CityNoiseWalls.BrickST (the mesh's UVs are the panel's: the brick then lies exactly as before).</summary>
+        static Material railSignMat;
+        static Texture2D railSignTex;
+        /// <summary>CITY RAIL (12-04): the crossings' hardware and paint, the structure material on the rail signs atlas
+        /// (Resources/city_rail_signs.png): the same shader and light as the track beside it.</summary>
+        static Material RailSignMat(Material src)
+        {
+            if (src == null) return src;
+            if (railSignMat == null)
+            {
+                if (railSignTex == null) railSignTex = Resources.Load<Texture2D>("city_rail_signs");
+                if (railSignTex == null) return src;
+                railSignMat = new Material(src) { name = src.name + " (rail signs)", hideFlags = HideFlags.DontSave };
+                railSignMat.mainTexture = railSignTex;
+                railSignMat.mainTextureScale = Vector2.one;
+                railSignMat.mainTextureOffset = Vector2.zero;
+            }
+            return railSignMat;
+        }
+
         static Material NoiseWallRedMat(Material src, bool panel)
         {
             if (src == null) return src;

@@ -422,6 +422,14 @@ namespace PSXRacing
                 env = new[] { "PSX_CITY_NOISEWALLS" }, requires = "CityNoiseWalls.On",
                 builtValue = () => PSXRacing.City.CityNoiseWalls.On ? "ON" : "OFF",
             });
+            // city rail (12-04): the mapped railroad track (CityRail.cs)
+            Register(new LabRow
+            {
+                id = "cityrail", group = LabGroup.World, name = "RAILROAD TRACK", when = LabWhen.BuiltIn,
+                look = "Opt-in (PSX_CITY_RAIL=1), built into the city tiles: the mapped railroad and light-rail track (ballast bed, ties, two rails at standard gauge) on smoothed grades, rails flush across level crossings; no trains, no railroad names. PSX_CITY_RAIL_LIGHT=0 leaves the light rail out. A city bake.",
+                env = new[] { "PSX_CITY_RAIL", "PSX_CITY_RAIL_LIGHT" }, requires = "CityRail.On",
+                builtValue = () => PSXRacing.City.CityRail.On ? "ON" : "OFF",
+            });
             // noise walls round 2 (12-03): the red wall's surface, live on every standing tile
             Register(new LabRow
             {

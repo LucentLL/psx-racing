@@ -1069,6 +1069,10 @@ namespace PSXRacing.City
             /// (<see cref="Slot.FacadeBrick"/>), solid as drawn. Null where the
             /// tile has none (always while PSX_CITY_NOISEWALLS=0).</summary>
             public Mesh noiseWalls;
+            /// <summary>CITY RAIL (2026-12-04, CityRail.cs): the track this tile owns - one submesh on the
+            /// structure atlas (<see cref="Slot.Structure"/>), render-only. Null where the tile has none
+            /// (always while PSX_CITY_RAIL is not 1).</summary>
+            public Mesh rail;
             /// <summary>The bridges pass's high masts on this tile: their floods'
             /// heads (tile-local, for the night glow) and their feet (world plan,
             /// for the roadside mask).</summary>
@@ -2426,6 +2430,7 @@ namespace PSXRacing.City
             stepPhase = 5; stepItem = -1; stepPart = 0;
             BuildCulverts(map, trims, tm, min, max);
             tm.noiseWalls = CityNoiseWalls.BuildTile(map, trims, buildings, tm, min, max);   // (noise walls 12-01) CityNoiseWalls.cs
+            BuildRail(map, trims, buildings, tm, min, max);   // (city rail 12-04) CityRail.cs, after the roads: crossings read the drawn surface
             Phase(5);
             yield return 0;
             stepPhase = 6; stepItem = -1; stepPart = 0;
@@ -2509,7 +2514,7 @@ namespace PSXRacing.City
                 }
             // city perf round 1: each mesh sent to the GPU a step each (CityMeshes.PreUpload)
             if (PreUpload && Application.isPlaying)
-                foreach (var um in new[] { tm.ground, tm.roads, tm.buildings, tm.water, tm.structure, tm.barriers, tm.guardrails, tm.kerbs, tm.lampPosts, tm.banks, tm.medianPlants, tm.noiseWalls })
+                foreach (var um in new[] { tm.ground, tm.roads, tm.buildings, tm.water, tm.structure, tm.barriers, tm.guardrails, tm.kerbs, tm.lampPosts, tm.banks, tm.medianPlants, tm.noiseWalls, tm.rail })
                 {
                     if (um == null) continue;
                     yield return 0;

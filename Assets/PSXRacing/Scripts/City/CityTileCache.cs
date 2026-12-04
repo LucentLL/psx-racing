@@ -70,7 +70,7 @@ namespace PSXRacing.City
         /// re-bakes (this file is among the generator's sources anyway).
         /// The PC branch's 2 (the tile's tree frame after its lattice) and main's 2-4 (the median dress's
         /// plants, the Uptown street trees, the ground floors / furniture / twin-globe lamps) met at 5.</summary>
-        public const int Format = 6;   // 6 (noise walls 12-01): the thirteenth mesh, TileMeshes.noiseWalls
+        public const int Format = 7;   // 6 (noise walls 12-01): the thirteenth mesh, TileMeshes.noiseWalls; 7 (city rail 12-04): the fourteenth, TileMeshes.rail
         public const string FolderName = "CityTiles";
         public const string ManifestName = "manifest.txt";
         /// <summary>The player's own fingerprint: Resources/citytiles_stamp.txt,
@@ -299,14 +299,14 @@ namespace PSXRacing.City
         // ==================================================================
 
         /// <summary>The meshes of a tile, in file order.</summary>
-        public const int MeshCount = 13;
+        public const int MeshCount = 14;
         static Mesh GetMesh(CityMeshes.TileMeshes tm, int i)
         {
             switch (i)
             {
                 case 0: return tm.ground; case 1: return tm.roads; case 2: return tm.barriers; case 3: return tm.kerbs;
                 case 4: return tm.water; case 5: return tm.banks; case 6: return tm.buildings; case 7: return tm.buildingCollider;
-                case 8: return tm.lampPosts; case 9: return tm.guardrails; case 10: return tm.structure; case 11: return tm.medianPlants; default: return tm.noiseWalls;
+                case 8: return tm.lampPosts; case 9: return tm.guardrails; case 10: return tm.structure; case 11: return tm.medianPlants; case 12: return tm.noiseWalls; default: return tm.rail;
             }
         }
         static void SetMesh(CityMeshes.TileMeshes tm, int i, Mesh m)
@@ -315,7 +315,7 @@ namespace PSXRacing.City
             {
                 case 0: tm.ground = m; break; case 1: tm.roads = m; break; case 2: tm.barriers = m; break; case 3: tm.kerbs = m; break;
                 case 4: tm.water = m; break; case 5: tm.banks = m; break; case 6: tm.buildings = m; break; case 7: tm.buildingCollider = m; break;
-                case 8: tm.lampPosts = m; break; case 9: tm.guardrails = m; break; case 10: tm.structure = m; break; case 11: tm.medianPlants = m; break; default: tm.noiseWalls = m; break;
+                case 8: tm.lampPosts = m; break; case 9: tm.guardrails = m; break; case 10: tm.structure = m; break; case 11: tm.medianPlants = m; break; case 12: tm.noiseWalls = m; break; default: tm.rail = m; break;
             }
         }
 
@@ -334,7 +334,7 @@ namespace PSXRacing.City
             "footprintsLeftOut", "vergeSpans", "goreNoses", "vergeMetres", "railMetres", "wbeams", "wbeamPosts",
             "guardrails", "structure", "mastHeads", "mastFeet", "railEndsWBeam", "railEndsSloped", "railEndsInside",
             "railEndsConnected", "railEndsKept", "railEndsShort", "tap", "houseBoxes", "houseSeats", "mastTips",
-            "culvertEnds", "medianJerseyM", "unionJerseyM", "cablePieces", "medianPlants", "streetTrees", "noiseWalls",
+            "culvertEnds", "medianJerseyM", "unionJerseyM", "cablePieces", "medianPlants", "streetTrees", "noiseWalls", "rail",
         };
 
         // ---- write (the bake tool, main thread) -----------------------------

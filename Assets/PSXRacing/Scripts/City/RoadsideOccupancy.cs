@@ -363,6 +363,7 @@ namespace PSXRacing.City
                 }
             }
             CityNoiseWalls.MarkOccupancy(map, o, tx, tz);   // (noise walls 12-01) nothing grows through a wall
+            CityRail.MarkOccupancy(map, trims, buildings, o, tx, tz);   // (city rail 12-04) nothing grows in the ballast
             return o;
         }
 
