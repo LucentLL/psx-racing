@@ -36,6 +36,10 @@ namespace PSXRacing.EditorTools
             float rel = EnvFloat("PSX_BEACHPROOF_PLANTREL", 0.85f);
             // the grass's density (1 = the demo's ~5 a m2 inside a patch); the cost setting
             float grassDens = EnvFloat("PSX_BEACHPROOF_GRASSDENS", 1f);
+            // (12-04 light match) the grass and holly set square to the slope they stand on, so their (upright) normals
+            // are the ground's own and take the sun as the sand beside them does - a tuft on a dune face upright took
+            // the flat ground's sun while the face behind it took the slope's (noon mid 0.6, dusk near 0.7)
+            bool plantTilt = System.Environment.GetEnvironmentVariable("PSX_BEACHPROOF_TILT") != "0";
             bool fixedTint = !string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("PSX_BEACHPROOF_PLANTTINT"));
             var tints = new List<string>();
             Material Mat(string name, string dir, string bc, bool leaves, Color c)
@@ -176,9 +180,9 @@ namespace PSXRacing.EditorTools
                 float inPatch = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(thr, thr + 0.06f, n));
                 if (ds < 0.05f) return 0.30f * grassDens * inPatch;
                 return Mathf.Min(1f, 0.95f * grassDens) * inPatch;
-            }, 0, 0.04f, new Vector2(0.8f, 1.3f));
+            }, 0, 0.04f, new Vector2(0.8f, 1.3f), plantTilt);
             // 1 SEA HOLLY among the grass's edges
-            Sweep(2.2f, (x, z, s) => s.d >= BPFlatM ? 0.12f * DuneShare(s) : 0f, 1, 0.03f, new Vector2(0.8f, 1.2f));
+            Sweep(2.2f, (x, z, s) => s.d >= BPFlatM ? 0.12f * DuneShare(s) : 0f, 1, 0.03f, new Vector2(0.8f, 1.2f), plantTilt);
             // 2 BEACH ROSE AND BUCKTHORN in belts on the back slopes (past 42 m), in clumps
             Sweep(1.7f, (x, z, s) =>
             {
@@ -232,7 +236,7 @@ namespace PSXRacing.EditorTools
             mf.leafByDress = new[] { grass1, grass1, grass1, grass1, grass1 };
             mf.chunks = chunks.ToArray();
             mf.inst = oInst; mf.instScaleVar = oSv; mf.instTilt = oTilt;
-            mf.lod0To = BPLod0; mf.lod1To = BPLod1; mf.meshRange = BPRange; mf.farRange = BPRange;
+            mf.lod0To = EnvFloat("PSX_BEACHPROOF_LOD0", BPLod0); mf.lod1To = Mathf.Max(mf.lod0To + 10f, EnvFloat("PSX_BEACHPROOF_LOD1", BPLod1)); mf.meshRange = BPRange; mf.farRange = BPRange;
             mf.cullShader = ForestGpuBuild.Cull();
             string[] names = { "dune grass", "sea holly", "rose / buckthorn", "crooked pines", "driftwood" };
             var per = new List<string>();
