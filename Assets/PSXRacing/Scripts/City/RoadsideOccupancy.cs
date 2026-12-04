@@ -569,7 +569,7 @@ namespace PSXRacing.City
                 {
                     var lotList = CityMeshes.LotsInTile(map, bx, bz);
                     if (lotList == null) continue;
-                    foreach (int li in lotList) o.MarkPolygon(map.lots[li].ring, CellPadM, Other);
+                    foreach (int li in lotList) if (!map.lots[li].yard) o.MarkPolygon(map.lots[li].ring, CellPadM, Other);   // (yards round: a yard's rows move no sign, lamp or prop: the yard was paving before them)
                 }
 
             // ---- leftover item 6: the houses' driveways and their curb cuts

@@ -236,7 +236,7 @@ namespace PSXRacing.City
                         foreach (int li in ll)
                         {
                             var L = map.lots[li]; var bx = L.box;
-                            if (L.ring == null || bx.z < x0 || bx.x > x1 || bx.w < z0 || bx.y > z1 || rayLots.Contains(li)) continue;
+                            if (L.ring == null || L.yard || bx.z < x0 || bx.x > x1 || bx.w < z0 || bx.y > z1 || rayLots.Contains(li)) continue;   // (a yard's rows: the walk backs as it did on the yard)
                             rayLots.Add(li);
                         }
                     if (LotsOn && apronsByTile != null && lotMapFor == map && apronsByTile.TryGetValue(LotTileKey(tx, tz), out var al))

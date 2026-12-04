@@ -63,6 +63,60 @@ namespace PSXRacing.EditorTools
             if (Application.isBatchMode) EditorApplication.Exit(code);
         }
 
+        /// <summary>
+        /// (yards round, 12-04 PM) THE SAME-CITY CHECK: on the 24 cost tiles (and the Milton Road and big_box_04
+        /// tiles) every building as built (its tile's buildings mesh, vertex by vertex: kind, variant, shopfront,
+        /// place) and every sign (kind, place) written to same_buildings.tsv / same_signs.tsv; a run with
+        /// PSX_CITY_YARDS=0 and one without are compared line by line.
+        /// </summary>
+        static void GrSame(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> buildings, string dir)
+        {
+            var tiles = new List<Vector2Int>();
+            int utx = Mathf.FloorToInt(map.uptown.x / CityMeshes.TileSize), utz = Mathf.FloorToInt(map.uptown.y / CityMeshes.TileSize);
+            tiles.Add(new Vector2Int(utx, utz));
+            var seen = new HashSet<long>();
+            var order = new List<(uint h, int fi)>();
+            for (int fi = 0; fi < map.footprints.Length; fi++) if (!(map.footprints[fi].style == 3 || map.footprints[fi].gable)) order.Add((GrHash((uint)fi * 40503u + 3u), fi));
+            order.Sort((a, b) => a.h.CompareTo(b.h));
+            foreach (var o in order)
+            {
+                if (tiles.Count >= 24) break;
+                var c = map.footprints[o.fi].centre;
+                int tx = Mathf.FloorToInt(c.x / CityMeshes.TileSize), tz = Mathf.FloorToInt(c.y / CityMeshes.TileSize);
+                if (seen.Add(((long)tx << 32) ^ (uint)tz)) tiles.Add(new Vector2Int(tx, tz));
+            }
+            foreach (var p in new[] { new Vector2(5923.8f, 6855.5f), new Vector2(7349.4f, 5623.0f) })
+                tiles.Add(new Vector2Int(Mathf.FloorToInt(p.x / CityMeshes.TileSize), Mathf.FloorToInt(p.y / CityMeshes.TileSize)));
+            var bsb = new StringBuilder("tile\tvertices\ttriangles\thash\n"); var ssb = new StringBuilder("tile\tkind\tx\tz\tground\ttop\n");
+            foreach (var t in tiles)
+            {
+                var tm = CityMeshes.Build(map, trims, buildings, t.x, t.y);
+                if (tm == null) continue;
+                uint h = 2166136261u; int nv = 0, nt = 0;
+                if (tm.buildings != null)
+                {
+                    var v = tm.buildings.vertices; var uv = tm.buildings.uv; var tri = tm.buildings.triangles; nv = v.Length; nt = tri.Length / 3;
+                    unchecked
+                    {
+                        for (int i = 0; i < v.Length; i++)
+                        {
+                            h = (h ^ (uint)Mathf.RoundToInt(v[i].x * 100f)) * 16777619u; h = (h ^ (uint)Mathf.RoundToInt(v[i].y * 100f)) * 16777619u; h = (h ^ (uint)Mathf.RoundToInt(v[i].z * 100f)) * 16777619u;
+                            if (uv != null && i < uv.Length) { h = (h ^ (uint)Mathf.RoundToInt(uv[i].x * 1000f)) * 16777619u; h = (h ^ (uint)Mathf.RoundToInt(uv[i].y * 1000f)) * 16777619u; }
+                        }
+                        foreach (int k in tri) h = (h ^ (uint)k) * 16777619u;
+                    }
+                }
+                bsb.AppendLine($"{t.x},{t.y}\t{nv}\t{nt}\t{h:x8}");
+                var tt = CityTrees.Build(map, trims, buildings, tm, t.x, t.y);
+                if (tt != null && tt.signs != null)
+                    foreach (var s in tt.signs.signs) ssb.AppendLine($"{t.x},{t.y}\t{s.kind}\t{s.pos.x:0.00}\t{s.pos.y:0.00}\t{s.ground:0.00}\t{s.top:0.00}");
+                if (tt != null && tt.mesh != null) UnityEngine.Object.DestroyImmediate(tt.mesh);
+                CnDestroy(tm);
+            }
+            File.WriteAllText(Path.Combine(dir, "same_buildings.tsv"), bsb.ToString());
+            File.WriteAllText(Path.Combine(dir, "same_signs.tsv"), ssb.ToString());
+        }
+
         public static void RunGround()
         {
             string root = Directory.GetParent(Application.dataPath).FullName;
@@ -81,6 +135,7 @@ namespace PSXRacing.EditorTools
                 int utx = Mathf.FloorToInt(map.uptown.x / CityMeshes.TileSize), utz = Mathf.FloorToInt(map.uptown.y / CityMeshes.TileSize);
                 var warm = CityMeshes.Build(map, trims, buildings, utx, utz); CnDestroy(warm);
                 log.AppendLine($"[Ground] Ground2On default {CityMeshes.Ground2On}; yards shop {CityMeshes.G2YardShop} work {CityMeshes.G2YardWork} other {CityMeshes.G2YardOther}; frontage uptown {CityMeshes.G2FrontageUptownM}; aprons shop {CityMeshes.G2ApronShop} work {CityMeshes.G2ApronWork} school {CityMeshes.G2ApronSchool} worship {CityMeshes.G2ApronWorship} homes {CityMeshes.G2ApronHomes} other {CityMeshes.G2ApronOther} uptown {CityMeshes.G2ApronUptown} (within {CityMeshes.G2UptownM} m); frontage {CityMeshes.G2FrontageM} m past the walk");
+                if (parts.Contains("same")) GrSame(map, trims, buildings, dir);
                 if (parts.Contains("yards"))
                 {
                     // (round 3) the yards: rows, islands, driveways (the map's pass at load, and the census)

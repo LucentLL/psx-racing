@@ -343,7 +343,7 @@ namespace PSXRacing.City
                 foreach (int li in ll)
                 {
                     var L = map.lots[li]; var b = L.box;
-                    if (p.x < b.x || p.x > b.z || p.y < b.y || p.y > b.w) continue;
+                    if (L.yard || p.x < b.x || p.x > b.z || p.y < b.y || p.y > b.w) continue;   // (yards round: houses as before)
                     if (InRing(L.ring, p)) return true;
                 }
             }
@@ -847,6 +847,7 @@ namespace PSXRacing.City
                 foreach (int li in ll)
                 {
                     var Lt = map.lots[li]; var b = Lt.box;
+                    if (Lt.yard) continue;   // (yards round: houses as before)
                     if (p.x < b.x || p.x > b.z || p.y < b.y || p.y > b.w || !InRing(Lt.ring, p)) continue;
                     // the road end square to the driveway, 0.5 m inside the lot
                     var F = p + dir * 0.5f;
@@ -908,6 +909,7 @@ namespace PSXRacing.City
                     foreach (int li in ll)
                     {
                         var L = map.lots[li]; var b = L.box;
+                        if (L.yard) continue;   // (yards round: houses as before)
                         if (b.z < d.min.x || b.x > d.max.x || b.w < d.min.y || b.y > d.max.y) continue;
                         foreach (var s in samples) if ((!d.toLot || Vector2.Distance(s, d.foot) > 2.5f) && InRing(L.ring, s)) return LotWhy;
                     }
