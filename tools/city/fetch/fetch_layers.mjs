@@ -32,7 +32,8 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 // PSX_CITY_CACHE: the cache a worktree shares with the main checkout (export_osm.mjs reads the same)
 const OUT = join(process.env.PSX_CITY_CACHE || join(HERE, '..', 'cache'), 'layers');
 const MANIFEST = join(HERE, 'layers_manifest.json');
-const UA = 'psx-racing-city-bake/1.0 (game map data; https://github.com/LucentLL/psx-racing)';
+// PSX_FETCH_UA: another client name for one run (a generic one names neither the repository nor a person)
+const UA = process.env.PSX_FETCH_UA || 'psx-racing-city-bake/1.0 (game map data; https://github.com/LucentLL/psx-racing)';
 // Each server is tried up to three times (the main one answers 504 under
 // load). An answer from a server whose database is OLDER than the pinned date
 // is refused: a [date:] past the end of a stale mirror's data silently returns
@@ -81,6 +82,14 @@ const LAYERS = {
   business: [`(node["shop"]({B});node["amenity"~"^(fast_food|restaurant|fuel|bank|pharmacy|car_wash|cafe|car_rental|ice_cream|bar|pub)$"]({B});node["tourism"~"^(motel|hotel)$"]({B});` +
     `way["shop"]({B});way["amenity"~"^(fast_food|restaurant|fuel|bank|pharmacy|car_wash|cafe|car_rental|ice_cream|bar|pub)$"]({B});way["tourism"~"^(motel|hotel)$"]({B}););out center;`,
     'shops, restaurants, fuel, banks, motels (WP-23 business pole signs)', 1],
+  // the city ground (2026-12-04; the owner's yes the same day): where the ground is green by the map.
+  // OUTLINES ONLY, and the owner's condition: "do not make them too accurate out of respect for the
+  // cemeteries and to avoid issues with schools" - a cemetery and a school's grounds are drawn as plain
+  // lawn and trees: no graves, no names, no real layout (see SOURCES.md).
+  green: [`(way["leisure"~"^(park|garden|golf_course|pitch|playground|recreation_ground|nature_reserve|dog_park)$"]({B});relation["leisure"~"^(park|garden|golf_course|recreation_ground|nature_reserve)$"]({B});` +
+    `way["landuse"~"^(cemetery|grass|recreation_ground|village_green|meadow)$"]({B});relation["landuse"~"^(cemetery|grass|recreation_ground|meadow)$"]({B});` +
+    `way["amenity"~"^(school|grave_yard|college|university)$"]({B});relation["amenity"~"^(school|grave_yard|college|university)$"]({B}););out geom;`,
+    'parks, mapped grass, cemeteries and school grounds as outlines (city ground: green where the map says green)', 1],
 };
 
 // CONNECTORS (road-logic topology, 2026-10-29; the owner chose "Close the
