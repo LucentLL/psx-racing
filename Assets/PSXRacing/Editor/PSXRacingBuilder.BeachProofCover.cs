@@ -36,10 +36,11 @@ namespace PSXRacing.EditorTools
             float rel = EnvFloat("PSX_BEACHPROOF_PLANTREL", 0.85f);
             // the grass's density (1 = the demo's ~5 a m2 inside a patch); the cost setting
             float grassDens = EnvFloat("PSX_BEACHPROOF_GRASSDENS", 1f);
-            // (12-04 light match) the grass and holly set square to the slope they stand on, so their (upright) normals
+            // (12-04 light match, TRIED) the grass and holly set square to the slope they stand on, so their (upright) normals
             // are the ground's own and take the sun as the sand beside them does - a tuft on a dune face upright took
             // the flat ground's sun while the face behind it took the slope's (noon mid 0.6, dusk near 0.7)
-            bool plantTilt = System.Environment.GetEnvironmentVariable("PSX_BEACHPROOF_TILT") != "0";
+            // MEASURED WORSE (run 7: noon 0.35-0.70 against 0.46-1.03 upright) - off; PSX_BEACHPROOF_TILT=1 for the test
+            bool plantTilt = System.Environment.GetEnvironmentVariable("PSX_BEACHPROOF_TILT") == "1";
             bool fixedTint = !string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("PSX_BEACHPROOF_PLANTTINT"));
             var tints = new List<string>();
             Material Mat(string name, string dir, string bc, bool leaves, Color c)
