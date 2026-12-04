@@ -2,7 +2,7 @@
 
 **NOT MET by picture.** The warrant rule is built (PSX_CITY_RAISED=1, default OFF) but the concrete walls in his pictures are not
 the pieces it governs: at A2, A4, C4 and B1_1..8 the after frame is pixel-identical to the before. Of the 8 places picked from the
-pieces it removed, 2 read better (R4, R5), 5 are unchanged (the span came back) and 1 is worse-or-unclear (R8).
+pieces it removed, 2 read better (R4, R5), 5 show no change in view (R1-R3, R6, R7: the span is either off-frame in the automatic pose or came back by joining / growth - not resolved) and 1 is worse-or-unclear (R8).
 Sheets (scratch `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\roadkerbs1204\`):
 `proof_r3\SHEET_driver_1..4.jpg` (EDITOR BEFORE | AFTER, 1920x1080, same poses as round 2), `proof_r3\SHEET_plan_1..6.jpg`,
 verdicts in `proof_r3\places.tsv`.
@@ -53,19 +53,19 @@ the retaining wall's end without its W-beam lead-in.
 - A2, C4, A4 side walls, B1_1..B1_8: unchanged (0 pixels differ) - FAIL; they are approach / end-plan concrete, outside the rule.
 - Removed, fixed rule (every removed span, 300 m apart, evenly spaced by x; only 8 distinct places 300 m apart exist among the 18
   removed spans: 9 on fast roads, 9 with a face left behind whose road class the record does not keep - so no half/half split): R1 (-11580.5,-3256.5), R2
-  (-11177.1,5886.7), R3 (-9623.8,-7585.6), R6 (-3202.9,6920.5), R7 (-2975.7,-11498.3) unchanged - the span came back (joining /
-  growth to 20 m, or an end plan) - FAIL; R4 (-6762.1,-8748.2) PASS (the W-beam ends at a terminal, kerb and walk behind); R5
+  (-11177.1,5886.7), R3 (-9623.8,-7585.6), R6 (-3202.9,6920.5), R7 (-2975.7,-11498.3) show no change in view - UNJUDGED (off-frame, or the span came back by joining / growth to 20 m; not resolved); R4 (-6762.1,-8748.2) PASS (the W-beam ends at a terminal, kerb and walk behind); R5
   (-5029.7,7997.5) PASS (a W-beam run with a turned-down end); R8 (-938.6,4652.3) FAIL (the W-beam lead-in on a wall end gone,
   the wall's end stays).
 - Kept (only 2 kept spans in the sample): S1 (-11582.1,-3257.2), S2 (15511.8,22111.9) - the guardrail stands - PASS.
 - Not 16 and 6 places: the sample has only 18 removed and 2 kept spans; I did not widen it in the time.
 
 ## Cheap gates
-- Drive audit (CityAudit.RunDrive, PSX_CITY_RAISED=1, PSX_DRIVE_EDGES = the 20 edges of the pictured places, 39 tiles): nothing
-  solid across a lane 0, BLUNT 0, lane steps 0, no lane without a surface 0; FALL HOLES within 12 m 37 and MEDIAN ACROSS none 8 -
-  NOT compared with a run with the rule off (no time): not attributed. The nine default drive tiles: walls 0, steps 0, holes 0.
-- Colliders: the barriers mesh's MeshCollider is cooked from the same bucket (CityMeshes.cs BakeColliders), so a span not built has
-  no collider; the drive audit's INVISIBLE COLLIDERS sweep ran (`r5\drive.log`), result DRIVE_INVIS.
+- Drive audit (CityAudit.RunDrive, PSX_DRIVE_EDGES = the 20 edges of the pictured places, 39 tiles, plus its nine default tiles and its
+  INVISIBLE COLLIDERS sweep), run with the rule ON (`r5\drive_on.log`) and OFF (`r5\drive_off.log`): IDENTICAL. On the pictured
+  edges: nothing solid across a lane 0, BLUNT 0, lane steps 0; the nine default tiles walls 0, steps 0, holes 0. Failing both ways,
+  the same counts (not this rule's): MEDIAN ACROSS none 8, FALL HOLES 37, INVISIBLE COLLIDERS lanes 4, solids 14.
+- Colliders: the barriers mesh's MeshCollider is cooked from the same bucket (CityMeshes.cs BakeColliders), so a span not built has no
+  collider; the invisible-collider sweep finds no new collider without a drawn face with the rule on (4 / 14 both ways).
 
 ## For the geometry round (carried, not this round's work)
 - Independence Blvd e8132 near game (13027, -9738): the two carriageways stand 1.7-2.7 m apart in height; the upper one's retaining
