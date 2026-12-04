@@ -706,7 +706,7 @@ namespace PSXRacing.City
                     var hb = lotHoleBox[li][h];
                     float mx = 0.5f * (hb.x + hb.z), mz = 0.5f * (hb.y + hb.w);
                     if (mx < min.x || mx >= min.x + TileSize || mz < min.y || mz >= min.y + TileSize) continue;
-                    EmitIslandCurb(map, curb, lot.holes[h], o);
+                    EmitIslandCurb(map, curb, lot.holes[h], o, lot.yard ? YardCurbStepM : 0.5f);
                     LotStats.islands++;
                     // (city-ground round 3: a tile of yard rows has a hundred islands) a step every 24 curbs
                     if (LotStats.islands % 24 == 0) yield return 0;
@@ -714,7 +714,9 @@ namespace PSXRacing.City
             }
         }
 
-        static void EmitIslandCurb(CityMap map, Bucket bk, Vector2[] ring, Vector3 o)
+        /// <summary>(yards fix) a yard island's kerb piece length (a mapped lot's stays 0.5 m): the kerb follows the lattice between pieces.</summary>
+        public static float YardCurbStepM = 2f;
+        static void EmitIslandCurb(CityMap map, Bucket bk, Vector2[] ring, Vector3 o, float stepM = 0.5f)
         {
             int n = ring.Length;
             float area = 0f;
@@ -727,7 +729,7 @@ namespace PSXRacing.City
                 Vector2 a = ccw ? ring[i] : ring[(n - i) % n], b = ccw ? ring[(i + 1) % n] : ring[(2 * n - i - 1) % n];
                 float len = (b - a).magnitude;
                 if (len < 1e-3f) continue;
-                int k = Mathf.Max(1, Mathf.CeilToInt(len / 0.5f));
+                int k = Mathf.Max(1, Mathf.CeilToInt(len / stepM));
                 for (int j = 0; j < k; j++)
                 {
                     var p = Vector2.Lerp(a, b, j / (float)k); var q = Vector2.Lerp(a, b, (j + 1) / (float)k);
@@ -1049,11 +1051,12 @@ namespace PSXRacing.City
                     A.lotsWithOverlap++;
                     rows.Add(new KeyValuePair<double, string>(over, string.Format(inv,
                         "lot {0} ({1:0.0}, {2:0.0}){3}: {4:0.0} m2 over - fan {5:0.0}{6}, ribbon {7:0.0}, footprint {8:0.0}, placed building {9:0.0}, another lot {10:0.0}",
-                        li, 0.5f * (b.x + b.z), 0.5f * (b.y + b.w), L.aisleOnly ? " (aisle only)" : "", over, fm, LotRoadCutOn ? " (cut: the fan's)" : "", rm, bm, pm, llm)));
+                        li, 0.5f * (b.x + b.z), 0.5f * (b.y + b.w), (L.aisleOnly ? " (aisle only)" : "") + (L.yard ? " (YARD ROW)" : "") + (L.yardDrive ? " (YARD DRIVEWAY)" : ""), over, fm, LotRoadCutOn ? " (cut: the fan's)" : "", rm, bm, pm, llm)));
                 }
             }
             rows.Sort((p, q) => q.Key.CompareTo(p.Key));
-            for (int i = 0; i < Mathf.Min(8, rows.Count); i++) A.worst.Add(rows[i].Value);
+            int nShow = System.Environment.GetEnvironmentVariable("PSX_LOT_ALL") == "1" ? rows.Count : 8;   // (yards fix) every one, to find the new ones
+            for (int i = 0; i < Mathf.Min(nShow, rows.Count); i++) A.worst.Add(rows[i].Value);
             lampBuildings = prevLamp;
             fanFloors.Clear(); tileBands.Clear();
             return A;

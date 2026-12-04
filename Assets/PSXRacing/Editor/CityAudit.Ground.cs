@@ -183,6 +183,23 @@ namespace PSXRacing.EditorTools
                 var warm = CityMeshes.Build(map, trims, buildings, utx, utz); CnDestroy(warm);
                 log.AppendLine($"[Ground] Ground2On default {CityMeshes.Ground2On}; yards shop {CityMeshes.G2YardShop} work {CityMeshes.G2YardWork} other {CityMeshes.G2YardOther}; frontage uptown {CityMeshes.G2FrontageUptownM}; aprons shop {CityMeshes.G2ApronShop} work {CityMeshes.G2ApronWork} school {CityMeshes.G2ApronSchool} worship {CityMeshes.G2ApronWorship} homes {CityMeshes.G2ApronHomes} other {CityMeshes.G2ApronOther} uptown {CityMeshes.G2ApronUptown} (within {CityMeshes.G2UptownM} m); frontage {CityMeshes.G2FrontageM} m past the walk");
                 if (parts.Contains("same")) GrSame(map, trims, buildings, dir);
+                if (parts.Contains("meshes"))
+                {
+                    // (yards fix) a tile's cost by mesh: triangles and submeshes (draws), and its trees
+                    foreach (var p in new[] { new Vector2(7349.4f, 5623.0f), new Vector2(8228.8f, -4464.8f) })
+                    {
+                        int tx = Mathf.FloorToInt(p.x / CityMeshes.TileSize), tz = Mathf.FloorToInt(p.y / CityMeshes.TileSize);
+                        var tm = CityMeshes.Build(map, trims, buildings, tx, tz);
+                        var sbm = new StringBuilder($"MESHES tile {tx},{tz} ({p.x:0},{p.y:0}):");
+                        foreach (var (nm, m) in new[] { ("ground", tm.ground), ("roads", tm.roads), ("kerbs", tm.kerbs), ("barriers", tm.barriers), ("buildings", tm.buildings), ("structure", tm.structure) })
+                            if (m != null) sbm.Append($" {nm} {m.triangles.Length / 3} tris {m.vertexCount} v {m.subMeshCount} sub;");
+                        var tt = CityTrees.Build(map, trims, buildings, tm, tx, tz);
+                        sbm.Append($" trees {(tt != null ? tt.trees.Count : 0)}, tree tris {(tt != null && tt.mesh != null ? tt.mesh.triangles.Length / 3 : 0)}; lot stall pieces {CityMeshes.LotStats.stallPieces}, islands {CityMeshes.LotStats.islands}");
+                        log.AppendLine(sbm.ToString());
+                        if (tt != null && tt.mesh != null) UnityEngine.Object.DestroyImmediate(tt.mesh);
+                        CnDestroy(tm);
+                    }
+                }
                 if (parts.Contains("yards"))
                 {
                     // (round 3) the yards: rows, islands, driveways (the map's pass at load, and the census)

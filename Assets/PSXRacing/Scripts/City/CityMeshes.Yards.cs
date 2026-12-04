@@ -898,6 +898,26 @@ namespace PSXRacing.City
             finally { Resources.UnloadAsset(ta); }
         }
 
+        /// <summary>(yards fix) The trees: is a plan point on a yard's row lot or a yard's driveway corridor? No tree
+        /// is planted there (the yard lots no longer mark the roadside mask, so the mask does not say it).</summary>
+        public static bool InYardLotOrDrive(CityMap map, Vector2 q)
+        {
+            if (!YardsOn || YardLotsFrom < 0 || map.lots == null) return false;
+            EnsureLots(map);
+            var ll = LotsInTile(map, Mathf.FloorToInt(q.x / TileSize), Mathf.FloorToInt(q.y / TileSize));
+            if (ll == null) return false;
+            foreach (int li in ll)
+            {
+                var L = map.lots[li];
+                if (!L.yard && !L.yardDrive) continue;
+                var b = L.box;
+                if (q.x < b.x - 1f || q.x > b.z + 1f || q.y < b.y - 1f || q.y > b.w + 1f) continue;
+                if (InRing(L.ring, q)) return true;
+                for (int k = 0; k < L.ring.Length; k++) if (SegDist(q, L.ring[k], L.ring[(k + 1) % L.ring.Length]) < 1f) return true;
+            }
+            return false;
+        }
+
         /// <summary>For the ground audit's pictures: is the plan point on a lot's pavement inside a stall row?</summary>
         public static bool LotStallBandForTools(CityMap map, Vector2 q)
         {

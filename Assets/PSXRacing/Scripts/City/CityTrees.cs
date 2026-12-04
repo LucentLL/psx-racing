@@ -721,6 +721,7 @@ namespace PSXRacing.City
                 // city-ground 12-03: never on the new ground's paving (a yard, an apron, an Uptown frontage):
                 // the square tries its next point, and what it cannot place goes to the roadside pool
                 if (!lotNow && CityMeshes.G2PavedForTrees(map, p)) { PavedRefusals++; return false; }
+                if (!lotNow && CityMeshes.InYardLotOrDrive(map, p)) { PavedRefusals++; return false; }   // (yards fix) not on a yard's rows or driveway
                 // (the second pass needs only "within nearRoad": it looks no farther)
                 float road = occ.RoadEdgeDistance(p, nearRoad > 0f ? nearRoad : RoadsideOccupancy.NearReachM, out _, out int edge, out var roadDir);
                 if (nearRoad > 0f && road > nearRoad) return false;
