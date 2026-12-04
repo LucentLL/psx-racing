@@ -391,7 +391,8 @@ namespace PSXRacing.EditorTools
             int.TryParse(PerfProbe.Env("PSX_PERF_SEED", "1"), out seed);
             Random.InitState(9173 + seed * 101);
             stage = "the countdown";
-            float until = Time.realtimeSinceStartup + 20f;
+            // PSX_PERF_COUNTDOWN_S (city-ground 12-03): a sandbox with no city bake builds its ring live first
+            float until = Time.realtimeSinceStartup + PerfProbe.EnvF("PSX_PERF_COUNTDOWN_S", 20f);
             while (rm.State == RaceManager.RaceState.Countdown && Time.realtimeSinceStartup < until) yield return null;
             if (rm.State != RaceManager.RaceState.Racing) { PerfProbe.Fail("the race goes live (" + rm.State + ")"); Exit(); yield break; }
 

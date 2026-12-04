@@ -2694,17 +2694,21 @@ namespace PSXRacing.City
             if (FineSteps) { yield return 0; stepPhase = 0; stepItem = -1; stepPart = 33; }
             // leftover item 6: and the houses' driveways
             PrepareTileDrives(map, min, min + new Vector2(TileSize, TileSize));
+            // city-ground 12-03: the aprons and frontage bands the cells are cut along (CityMeshes.Ground2.cs)
+            if (Ground2On) PrepareGround2(map, min, min + new Vector2(TileSize, TileSize));
+            g2CutNow = false;
 
             for (int z = 0; z < res; z++)
             {
                 if ((z & 3) == 0) { yield return 0; stepPhase = 0; stepItem = z; stepPart = 0; }   // WP-09: four rows a step
                 for (int x = 0; x < res; x++)
                 {
-                    bool paved = PavedCell(map, ix0 + x, iz0 + z);
+                    bool paved = Ground2On ? G2CellPaved(map, ix0 + x, iz0 + z) : PavedCell(map, ix0 + x, iz0 + z);
                     var bk = GroundBucket(paved);
                     Vector3 P(int dx, int dz) => new Vector3((x + dx) * cell, heights[(z + dz) * stride + x + dx], (z + dz) * cell);
                     Vector2 U(int dx, int dz) => GroundUV(paved, min.x + (x + dx) * cell, min.y + (z + dz) * cell);
-                    if (LotCell(map, tm, P(0, 0), P(0, 1), P(1, 1), P(1, 0), paved)) continue;
+                    if (LotCell(map, tm, P(0, 0), P(0, 1), P(1, 1), P(1, 0), paved)) { g2CutNow = false; continue; }
+                    if (g2CutNow) { G2CutCell(tm, P(0, 0), P(0, 1), P(1, 1), P(1, 0)); g2CutNow = false; continue; }
                     if (DrivewayCell(tm, P(0, 0), P(0, 1), P(1, 1), P(1, 0), paved)) continue;
                     bk.Up(P(0, 0), P(0, 1), P(1, 1), P(1, 0), U(0, 0), U(0, 1), U(1, 1), U(1, 0));
                 }
@@ -2858,7 +2862,7 @@ namespace PSXRacing.City
         }
 
         static bool PavedAt(CityMap map, float x, float z) =>
-            PavedCell(map, Mathf.FloorToInt(x / LatticeCell), Mathf.FloorToInt(z / LatticeCell)) || ApronAt(map, x, z);
+            (Ground2On ? G2PavedAt(map, x, z) : PavedCell(map, Mathf.FloorToInt(x / LatticeCell), Mathf.FloorToInt(z / LatticeCell))) || ApronAt(map, x, z);
 
         // ------------------------------------------------------------------
         //  Branches: a ramp beside its mainline, the minor arm of a fork.

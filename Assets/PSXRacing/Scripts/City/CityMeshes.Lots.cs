@@ -568,6 +568,13 @@ namespace PSXRacing.City
                     }
                     lotAcc.Clear();
                 }
+                // city-ground 12-03: what no lot took, cut along the aprons and frontage through the cell
+                if (g2CutNow)
+                {
+                    G2CutLotOut(cx0, cz0, cx1, cz1, o2);
+                    G2EmitClassified(lotOut, o, cx0, cz0, cx1, cz1);
+                    continue;
+                }
                 // what no lot took: ground (leftover item 6: with any driveway cut into it)
                 if (DrivesInCell(cx0, cz0, cx1, cz1))
                 {
