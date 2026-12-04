@@ -1177,6 +1177,15 @@ namespace PSXRacing.City
                     (touch[lj] ?? (touch[lj] = new List<int>(2))).Add(li);
                 }
             }
+            // (city-ground round 3b) the rows of one yard join through its paving
+            for (int li = 0; li < nl; li++)
+            {
+                if (!map.lots[li].yard) continue;
+                var g = YardGroupOf(map, li);
+                if (g == null || g[0] == li) continue;
+                (touch[li] ?? (touch[li] = new List<int>(2))).Add(g[0]);
+                (touch[g[0]] ?? (touch[g[0]] = new List<int>(2))).Add(li);
+            }
             var queue = new Queue<int>();
             void Spread(int from)
             {
@@ -1590,6 +1599,15 @@ namespace PSXRacing.City
             {
                 int a = queue.Dequeue();
                 var b = map.lots[a].box;
+                var grp = YardGroupOf(map, a);   // (round 3b) the rows of one yard join through its paving
+                if (grp != null)
+                    foreach (int lj in grp)
+                    {
+                        if (seen[lj]) continue;
+                        seen[lj] = true;
+                        if (A.state[lj] == 3) A.state[lj] = 2;
+                        queue.Enqueue(lj);
+                    }
                 boxNear.Clear();
                 for (int tx = Mathf.FloorToInt((b.x - 1f) / TileSize); tx <= Mathf.FloorToInt((b.z + 1f) / TileSize); tx++)
                     for (int tz = Mathf.FloorToInt((b.y - 1f) / TileSize); tz <= Mathf.FloorToInt((b.w + 1f) / TileSize); tz++)

@@ -54,6 +54,7 @@ namespace PSXRacing.EditorTools
                 var b1 = CityMeshes.YardBytes();
                 File.WriteAllBytes(p1, b1); AssetDatabase.ImportAsset(p1);
                 Debug.Log($"[YardBake] {p1}: {b1.Length} bytes; {CityMeshes.YardStats.Line()}");
+                foreach (var d in CityMeshes.YardDebug) Debug.Log("[YardBake] DEBUG " + d);
                 var b2 = CityMeshes.LotEntBytes(map);
                 string p2 = "Assets/PSXRacing/Resources/" + CityMeshes.LotEntResName + ".bytes";
                 if (b2 == null) { Debug.LogError("[YardBake] no lot entrance result"); code = 1; }
