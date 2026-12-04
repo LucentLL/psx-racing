@@ -1,3 +1,89 @@
+# CITY GROUND 12-03 ROUND 2 (agent "city-ground", branch `city-ground`, head after d1ba0c98; NOT pushed, NOT merged)
+
+**NOT MET.** Default stays OFF (`PSX_CITY_GROUND=1` builds it).
+- Items 1, 2 and 3 are done. The staircase is gone: visible lattice-aligned boundary 7,936 km -> 1 km.
+- Several things are still unverified, so the default cannot be turned on:
+  - No round-2 driver's-seat frames: the owner was playing PC94 (`PSXRacing.exe` without -batchmode) from 17:58 to after 19:40, and the brief forbids runs then.
+  - `CityAudit.Run` was not re-run on the OLD ground for a diff.
+  - The medians gate was not run.
+  - The suburban chase frame time is +0.35 ms in a single run each way (old 15.09 / new 15.44 ms), not repeated.
+- The scorecard error is 17.0 points, against 26.1 for the old ground. That is worse than round 1's box yards (14.9), which looked wrong.
+
+WHAT CHANGED SINCE ROUND 1:
+1. YARDS FROM DATA.
+   - The asphalt yard is paved only inside an OSM landuse=commercial / retail / industrial parcel that a non-house building stands in.
+   - Inside the parcel it is paved only where the NLCD canopy (bilinear, `CityCanopy.Fraction`) is below 0.2.
+   - Edges: parcel lines, kerbs, and the canopy's 0.2 contour (marching squares at the 8 m corners: straight pieces across each cell, a smooth line overall).
+   - Data: `Resources/charlotte_landuse.bytes`, 164 KB, 2,265 rings, made by `tools/city/landuse_ground.py` from `layers/landuse.json`; source row added in tools/city/SOURCES.md; ODbL credit.
+   - The box yards are gone (`G2YardBox=false`). A building without a parcel keeps only its apron.
+   - RULE CHOICE (fit over 130 places, mean abs error in points; lower is better):
+
+     | Parcel kind | parcel + canopy | parcel only | box | none |
+     |---|---|---|---|---|
+     | commercial | 17.7 | 18.7 | 16.7 | 18.7 |
+     | retail | **16.7 (won)** | 17.1 | 17.0 | 20.2 |
+     | industrial | 17.1 | 17.9 | 16.7 | 19.1 |
+
+   - The box scores best by about 0.4-1.0 points for commercial and industrial, but it is the straight slab across lawns and woods, so it is not used. Parcel + canopy is used for all three. Canopy threshold 0.2 was fitted; requiring a building in the parcel scored better.
+2. TREES ON PAVING (24 cost tiles, not counting street-grate, lot-island or in-building trees).
+   - OLD: 3,284 trees, 1,145 on concrete. NEW: 3,372 trees, 9 on paving.
+   - Of the 9, 7 are Uptown street trees in one row 140 m west of the Square (around game -2450, 4630), planted by the street dress, not the canopy pass, inside the Uptown frontage band. 2 were apron/box differences, fixed after the count and not re-measured.
+   - How: `CityTrees.TryPlant` refuses a point the new ground paves; the square tries more points; leftovers go to the roadside pool, then, past the old two rounds, to any free ground of the square. No canopy tree is lost: the count went up by 88.
+   - The ground under mapped canopy stays green (canopy cut).
+3. UPTOWN CORE (600 m round the Square).
+   - Each wall's apron reaches across to the building it faces when one of five rays meets one within 30 m. The plaza at uptown_block_01 (Trade & College) is now concrete, with a few small grass pockets where no ray met a wall.
+   - The 94 green places stay green: 302,784 m2, against 304,128 m2 in round 1.
+   - Uptown disc: OLD 100% / NEW 52% / AERIAL 59% paved.
+4. HOUSE STREETS: error 17 -> 9 (round 1 was 19, from the box yards and frontage). Apartments' apron cut to 1.5 m: the 4 m concrete moat round every block was wrong by eye. Apartments' error is now 18 (41 old), because their parking and drives are not in the data.
+
+SCORECARD r8. Paved share of open ground, old | new | aerial, then error old -> new in points:
+
+| Kind | Old | New | Aerial | Error old -> new |
+|---|---|---|---|---|
+| uptown_block | 100% | 67% | 57% | 43 -> 18 |
+| strip_mall | 43% | 50% | 59% | 26 -> 27 (worse) |
+| big_box | 46% | 70% | 81% | 35 -> 24 |
+| office_park | 47% | 53% | 48% | 19 -> 16 |
+| industrial | 28% | 67% | 62% | 38 -> 30 |
+| school | 34% | 17% | 22% | 21 -> 13 |
+| church | 42% | 15% | 20% | 27 -> 13 |
+| apartments | 64% | 7% | 23% | 41 -> 18 |
+| house_street | 16% | 11% | 11% | 17 -> 9 |
+| highway_verge | 4% | 0% | 8% | 10 -> 8 |
+| interchange | 8% | 4% | 14% | 10 -> 11 (worse) |
+| **ALL** | | | | **26.1 -> 17.0** |
+
+EYE CHECK (44 places, 4 per kind, OLD | NEW | AERIAL maps; contact sheets in proof\contact\): 33 PASS, 11 FAIL.
+- uptown_block_04 FAIL: Fourth Ward, concrete strips between houses.
+- big_box_01 FAIL: no parcel, so grass round a store.
+- office_park_04 FAIL: unmapped parking is grass.
+- industrial_02 FAIL: the whole parcel is paved where the aerial shows lawns.
+- industrial_03 FAIL: no parcel at the airport hangars.
+- school_02 FAIL: cottages tagged as school, each with an apron.
+- church_01 and church_03 FAIL: unmapped parking is grass.
+- apartments_02 and apartments_03 FAIL: unmapped drives and parking.
+- highway_verge_02 FAIL: an unmapped gravel lot.
+- Every other place passed. No remaining edge runs along the lattice.
+
+COST / GATES:
+- 24 tiles: ground vertices 9,983 -> 12,922, triangles 5,488 -> 6,800. Build 155 -> 164 ms mean, worst +32 ms. Longest single step of a stepped build: 35.9 -> 36.9 ms.
+- Drive, editor PerfProbe, 640x480, night rain, 30 s a view; the muted line counted 1 in each run:
+
+  | Drive | Cockpit avg old -> new | Chase avg old -> new |
+  |---|---|---|
+  | UptownLoop | 26.71 -> 26.30 ms | 17.83 -> 17.93 ms |
+  | IndependenceSprint | 21.80 -> 21.57 ms | 15.09 -> 15.44 ms |
+
+  Tile completion worst: 87.1 -> 87.9 and 74.0 -> 71.2 ms. One run each, not repeated.
+- `CityAudit.Run` with PSX_CITY_GROUND=1: 24 FAILURES. That is the historical count, but not diffed against an OLD run this round. Verge steps 87 of 77,067 points; tree audit 153 trunks.
+- Medians gate: NOT run.
+
+SEAMS: only the round-1 frames (4 places, round-1 rule) were looked at. No gap or z-fighting is visible along apron, yard or walk edges at 1920x1080 there. Round-2 cut cells were not inspected in frames.
+
+STILL NEEDED: the parks / cemeteries / school grounds layer (Overpass leisure=park, landuse=cemetery/grass, amenity=school in the city bbox, a few MB); NOT fetched, it needs the owner's yes. Then the round-2 frames for 6 places with faults circled, CityAudit OLD, the medians gate, and a repeat of the suburban perf pair.
+
+FILES (round 2): new Scripts/City/CityMeshes.Parcels.cs, Resources/charlotte_landuse.bytes (+metas), tools/city/landuse_ground.py, tools/city/ground/fit2.py, contact.py. Edited CityMeshes.Ground2.cs, CityTrees.cs (TryPlant refusal + retries, only with PSX_CITY_GROUND=1; old placement unchanged), Editor/CityAudit.Ground.cs, Editor/PerfProbe.cs (PSX_PERF_COUNTDOWN_S), tools/city/SOURCES.md.
+
 # CITY GROUND 12-03 (agent "city-ground", branch `city-ground` from origin/mountain-nm 4efb3015; NOT pushed, NOT merged)
 
 **NOT MET.** The 8 m staircase is gone wherever the new ground is on (visible lattice-aligned grass/concrete boundary 7,936 km -> 2 km city-wide), but the switch is OFF by default (`PSX_CITY_GROUND=1` builds it): the frame time on a drive was not measured, the city gates were not run, trees still stand on the newly paved yards, and the 25 m asphalt yards round shops and works are not clipped to their parcels, so they run into neighbouring lawns. They follow building outlines, but the owner could still describe them as large angular patches.
