@@ -1,3 +1,82 @@
+# ROAD KERBS AND MEDIANS 12-04, ROUND 3: THE GROUND WARRANT (branch `road-raised`; NOT pushed, NOT merged)
+
+**NOT MET by picture.** The warrant rule is built (PSX_CITY_RAISED=1, default OFF) but the concrete walls in his pictures are not
+the pieces it governs: at A2, A4, C4 and B1_1..8 the after frame is pixel-identical to the before. Of the 8 places picked from the
+pieces it removed, 2 read better (R4, R5), 5 are unchanged (the span came back) and 1 is worse-or-unclear (R8).
+Sheets (scratch `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\roadkerbs1204\`):
+`proof_r3\SHEET_driver_1..4.jpg` (EDITOR BEFORE | AFTER, 1920x1080, same poses as round 2), `proof_r3\SHEET_plan_1..6.jpg`,
+verdicts in `proof_r3\places.tsv`.
+
+## Switches (attributable)
+- PSX_CITY_RAISED=1: ONLY this round's ground warrant (new Scripts/City/CityMeshes.RaisedWarrant.cs; two calls in CityMeshes.cs: the
+  span plan after the retaining-face decision, and RaisedGroundRuns after StrayMedianRails).
+- PSX_CITY_RAISED_RUNS=1: round 1's median-run joining (off). PSX_CITY_RAISED_ENDS=1: round 2's 6 m / 3 cm ends and median flare (off).
+- LAB row `raised` unchanged (env PSX_CITY_RAISED).
+
+## The rule as built
+A barrier the span plan puts on the GROUND (sf.rail; not a deck, not a bridge approach, not on a retaining face, not a wedge):
+- OLD threshold (DropFrom / RoadsideRules.IsCriticalFall): a fall over 1.5 m within 5 m (WarrantReachM), steeper than 1V:3H, on the
+  finished (graded) surface - any road class.
+- NEW: fast roads (class 3+ = primary, trunk, motorway and their links): land within 4 m of the edge more than 1.5 m below the
+  edge; slower streets (class 0-2): more than 2.5 m; any class: another road's pavement more than 1 m below within 6 m, or the
+  squeeze's own step to a neighbour (kept as before). Water and railways are NOT tested (no railway layer; water not read here).
+- Device: unchanged - the span plan already turns eligible ground rails into W-beam on posts (CityMeshes.Bridges.cs WBeamEligible);
+  every piece the warrant removed in the pictures was a W-beam, not concrete.
+- Length: warranted ground runs joined across open roadside under 15 m and grown to 20 m (RaisedGroundRuns).
+
+## Counts (census r5: every 4th of the sample list, 1,422 tiles, each built off and on; `r5\raised.txt`)
+Ground rail spans the old rule stood -> the warrant keeps (before joining / growing), by road class:
+| class | before | after |
+|---|---|---|
+| 0 local / residential | 6 spans, 39 m | 0 |
+| 1 tertiary | 0 | 0 |
+| 2 secondary | 7 spans, 19 m | 1 span, 2 m |
+| 3 primary | 1 span, 7 m | 1 span, 7 m |
+| 4 trunk | 0 | 0 |
+| 5 motorway | 6 spans, 29 m | 0 |
+Only 20 spans in 1,422 tiles ever reach this test. THE FINDING: the concrete on the ground he sees is NOT the drop-warrant rail.
+It comes from three other paths of the same span plan, none of which this rule touches:
+1. APPROACH rails (`f.approach`, ApproachRailStations 8 x 4 m = 32 m past every structure end) - A2 and C4 (both probes show
+   `side-rail-deck` beside the `side-rail-ground` pieces: a bridge);
+2. the END PLAN's sloped continuation (EndSloped: "the concrete carries on past its end, sloped from full height down to a curb", up
+   to 8 m of MarkRail onto open roadside) - the 1:10 wedge at every one of those runs;
+3. EndConnect (a gap to another barrier under 2 x WBeamLenM + clearance is closed with the rail at full height).
+A next round on "when does concrete stand on the ground" has to put those three behind the same warrant (approach rails only where
+the deck's fall continues; EndConnect only under 15 m).
+
+## What is left behind
+Removed spans whose land 1 m out lies more than 0.3 m below the edge (a face the driver may see; a pavement-height fault): 9 in the
+sample (`r5\raised_ends.tsv`, kind 'v'). No regrading was done. The frames show the verge graded at R4 (kerb and walk), R5; R8 shows
+the retaining wall's end without its W-beam lead-in.
+
+## Places (driver's seat, before | after)
+- A2, C4, A4 side walls, B1_1..B1_8: unchanged (0 pixels differ) - FAIL; they are approach / end-plan concrete, outside the rule.
+- Removed, fixed rule (every removed span, 300 m apart, evenly spaced by x; only 8 distinct places 300 m apart exist among the 18
+  removed spans: 9 on fast roads, 9 with a face left behind whose road class the record does not keep - so no half/half split): R1 (-11580.5,-3256.5), R2
+  (-11177.1,5886.7), R3 (-9623.8,-7585.6), R6 (-3202.9,6920.5), R7 (-2975.7,-11498.3) unchanged - the span came back (joining /
+  growth to 20 m, or an end plan) - FAIL; R4 (-6762.1,-8748.2) PASS (the W-beam ends at a terminal, kerb and walk behind); R5
+  (-5029.7,7997.5) PASS (a W-beam run with a turned-down end); R8 (-938.6,4652.3) FAIL (the W-beam lead-in on a wall end gone,
+  the wall's end stays).
+- Kept (only 2 kept spans in the sample): S1 (-11582.1,-3257.2), S2 (15511.8,22111.9) - the guardrail stands - PASS.
+- Not 16 and 6 places: the sample has only 18 removed and 2 kept spans; I did not widen it in the time.
+
+## Cheap gates
+- Drive audit (CityAudit.RunDrive, PSX_CITY_RAISED=1, PSX_DRIVE_EDGES = the 20 edges of the pictured places, 39 tiles): nothing
+  solid across a lane 0, BLUNT 0, lane steps 0, no lane without a surface 0; FALL HOLES within 12 m 37 and MEDIAN ACROSS none 8 -
+  NOT compared with a run with the rule off (no time): not attributed. The nine default drive tiles: walls 0, steps 0, holes 0.
+- Colliders: the barriers mesh's MeshCollider is cooked from the same bucket (CityMeshes.cs BakeColliders), so a span not built has
+  no collider; the drive audit's INVISIBLE COLLIDERS sweep ran (`r5\drive.log`), result DRIVE_INVIS.
+
+## For the geometry round (carried, not this round's work)
+- Independence Blvd e8132 near game (13027, -9738): the two carriageways stand 1.7-2.7 m apart in height; the upper one's retaining
+  rail climbs 5 % beside a level lane.
+- 33 corners (in 250 sampled tiles) where a junction's two arms' backs of walk differ by more than 0.3 m, so the corner walk is a
+  wedge: `r4\raised_ends.tsv` kind 'w', e.g. game -3753,5614; -3397,5703; -1275,4411; -1180,4512; -632,3955; -84,2074; 8034,13737;
+  -3840,2798; -4655,2220; and Honeywood Ave -5376,8542.
+- One nose per median run end, drawn across both carriageway halves (the per-half nose cut holes, round 2's B2_4).
+- 9 places where a removed ground rail leaves land over 0.3 m below the edge 1 m out (`r5\raised_ends.tsv` kind 'v').
+
+
 # ROAD KERBS AND MEDIANS 12-04, ROUND 2 (same branch `road-raised`; NOT pushed, NOT merged; PSX_CITY_RAISED stays opt-in =1)
 
 **Builder 1 (walls and barriers): NOT MET. Builder 2 (median runs and noses): NOT MET (taken back). Builder 3 (corners): NOT MET
