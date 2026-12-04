@@ -42,6 +42,8 @@ namespace PSXRacing.City
         /// dotted a gore's channelizing line at fwy n2948).</summary>
         public static bool LuOpenOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEUNION_OPEN") != "0";
         /// <summary>DEFAULT OFF (12-04: NOT MET at 18 of the 24 pictured places, see HANDOFF): PSX_CITY_LINEUNION=1 builds it.</summary>
+        /// <summary>PSX_CITY_LINEUNION_OWNER=0: no owner pass (the paint pass alone, as round 1).</summary>
+        public static bool LuOwnerOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEUNION_OWNER") != "0";
         public static bool LineUnionOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEUNION") == "1";
         public const float LuStepM = 0.9f, LuLaneInM = 0.45f, LuLevelM = 1.0f, LuSeamLevelM = 0.3f, LuSeamProbeM = 0.8f;
         /// <summary>Totals since load: ribbon triangles looked at, cut; paint pieces blanked as FOREIGN, as the lesser
@@ -250,7 +252,8 @@ namespace PSXRacing.City
                         }
                         if (!inLane) continue;
                     }
-                    if (dF >= LuOpenM) { why = 5; return ((int)Mathf.Floor(mAlong / LuStepM) & 3) == 0 ? markAct : ActBlank; }                    if (!LuGreater(E, F)) { why = 4; return ActBlank; }
+                    if (dF >= LuOpenM && !LuOwns(E, F)) { why = 4; return ActBlank; }
+                    if (dF >= LuOpenM) { why = 5; return ((int)Mathf.Floor(mAlong / LuStepM) & 3) == 0 ? markAct : ActBlank; }                    if (!LuOwns(E, F)) { why = 4; return ActBlank; }   // the non-owner's inner line facing the owner: not drawn while they abut
                     why = 2;
                     return ((int)Mathf.Floor(mAlong / LuStepM) & 3) == 0 ? markAct : ActBlank;
                 }
@@ -282,6 +285,7 @@ namespace PSXRacing.City
             if (!LineUnionOn || luSpans.Count == 0) return;
             var clock = System.Diagnostics.Stopwatch.StartNew();
             luLinesCache.Clear(); LuPaintClear();
+            if (LuOwnerOn) LuOwnerPass(map, tm);   // pass 2 (12-04): one owner per shared pavement (CityMeshes.LineUnionOwner.cs)
             var o = tm.origin;
             for (int pass = 0; pass < 2; pass++)
             for (int slot = (int)Slot.RoadFirst; slot < (int)Slot.COUNT; slot++)

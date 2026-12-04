@@ -50,8 +50,8 @@ namespace PSXRacing.EditorTools
         /// <summary>ACROSS: a place needs 6 painted cells in its 4 m. A 0.15 m line shows in about 0.6 of the 0.25 m cells it
         /// runs through: a solid line gives 8 to 10 a place, a dotted extension (0.9 m of paint in 3.66 m) 2 to 4.</summary>
         const int AcrossCells = 6;
-        const int CFor = 0, CCop = 1, CLay = 2, CMat = 3, CHid = 4, COwn = 5, CCut = 6, COver = 7, CAcross = 8, CUnder = 9, CSeam = 10, NC = 11;
-        static readonly string[] ClassNames = { "FOREIGN", "COPLANAR", "LAYERED", "MATERIAL", "hidden", "ownpaint", "cutlane", "overpass", "ACROSS", "underlay", "SEAM" };
+        const int CFor = 0, CCop = 1, CLay = 2, CMat = 3, CHid = 4, COwn = 5, CCut = 6, COver = 7, CAcross = 8, CUnder = 9, CSeam = 10, CNonOwner = 11, NC = 12;
+        static readonly string[] ClassNames = { "FOREIGN", "COPLANAR", "LAYERED", "MATERIAL", "hidden", "ownpaint", "cutlane", "overpass", "ACROSS", "underlay", "SEAM", "NONOWNER" };
         sealed class Hits
         {
             public readonly List<Vector2>[] p = new List<Vector2>[NC];
@@ -117,7 +117,7 @@ namespace PSXRacing.EditorTools
                 if (string.IsNullOrEmpty(spotsCsv)) throw new System.Exception("PSX_FC_SPOTS not set");
                 var spots = CityIslandGate.ReadSpots(spotsCsv);
                 var cache = new Dictionary<long, Hits>();
-                double ms = 0; int built = 0; long tris = 0;
+                double ms = 0; int built = 0; long tris = 0; double worstMs = 0; int worstTris = 0; string worstMsAt = "", worstTrisAt = "";
                 int[] tot = new int[NC]; int totC = 0;
                 foreach (var sp in spots)
                 {
@@ -135,9 +135,10 @@ namespace PSXRacing.EditorTools
                             {
                                 var sw = System.Diagnostics.Stopwatch.StartNew();
                                 var tm = CityMeshes.Build(map, trims, buildings, tx, tz);
-                                ms += sw.Elapsed.TotalMilliseconds; built++;
+                                double one = sw.Elapsed.TotalMilliseconds;
+                                ms += one; built++; if (one > worstMs) { worstMs = one; worstMsAt = tx + "," + tz; }
                                 th = Analyse(map, trims, tm);
-                                tris += th.tris;
+                                tris += th.tris; if (th.tris > worstTris) { worstTris = th.tris; worstTrisAt = tx + "," + tz; }
                                 cache[k] = th;
                             }
                             var lists = th.p; var whos = th.w;
@@ -155,7 +156,7 @@ namespace PSXRacing.EditorTools
                         }
                     var places = new int[NC];
                     foreach (var kv in placeCount)
-                        if (kv.Value >= (kv.Key.Item1 == CAcross || kv.Key.Item1 == CSeam ? AcrossCells : 4))
+                        if (kv.Value >= (kv.Key.Item1 == CAcross || kv.Key.Item1 == CSeam ? AcrossCells : kv.Key.Item1 == CNonOwner ? 2 : 4))
                         {
                             places[kv.Key.Item1]++;
                             long pk = kv.Key.Item2; float px = ((int)(pk >> 32) + 0.5f) * PlaceM, pz = ((int)(pk & 0xffffffff) + 0.5f) * PlaceM;
@@ -170,8 +171,10 @@ namespace PSXRacing.EditorTools
                         sp.id, sp.kind, places[0], cellsIn[0] * Cell, places[1], places[2], places[3], (cellsIn[1] + cellsIn[2] + cellsIn[3]) * Cell * Cell, dk, places[4], places[5], places[6], places[8], places[7]));
                 }
                 log.Append(string.Format(inv, "TOTAL over {0} spots: FOREIGN {1} COPLANAR {2} LAYERED {3} MATERIAL {4} DECKEND {5} ACROSS {9} (places) | hidden {6} | own paint {7} cut lane {8} overpass {10} underlay {12} (not faults; stage 4's FOREIGN = FOREIGN + own paint + cut lane + overpass = {11}, its LAYERED = LAYERED + underlay = {13})\n", spots.Count, tot[0], tot[1], tot[2], tot[3], totC, tot[4], tot[5], tot[6], tot[8], tot[7], tot[0] + tot[5] + tot[6] + tot[7], tot[9], tot[2] + tot[9]));
-                log.Append(string.Format(inv, "cost: {0} tiles, {1:0} triangles a tile, build {2:0} ms a tile\n", built, built > 0 ? (double)tris / built : 0, built > 0 ? ms / built : 0));
+                log.Append(string.Format(inv, "cost: {0} tiles, {1:0} triangles a tile, build {2:0} ms a tile; worst {3} triangles (tile {4}), worst {5:0} ms (tile {6})\n", built, built > 0 ? (double)tris / built : 0, built > 0 ? ms / built : 0, worstTris, worstTrisAt, worstMs, worstMsAt));
                 log.Append(string.Format(inv, "TOTAL SEAM {0} (places: a solid line between two same-way one-way pavements at one level)\n", tot[CSeam]));
+                log.Append(string.Format(inv, "TOTAL NONOWNER {0} (places: a visible paint cell of ANY line of a road inside the drawn pavement of the road that owns it there - same way, one level; 2 cells a place)\n", tot[CNonOwner]));
+                log.Append(string.Format(inv, "owner pass: {0} non-owner triangles cut, {1} wholly dropped, {2:0} m2 dropped, {3} layered pieces kept\n", CityMeshes.LuOwnTriCut, CityMeshes.LuOwnTriDropped, CityMeshes.LuOwnDropM2, CityMeshes.LuLayeredKept));
                 log.Append(string.Format(inv, "line union: {0} ribbon triangles near another road tested, {1} cut, {2} triangles added; pieces blanked FOREIGN {3}, SEAM lesser {4}, SEAM gaps {5}, ACROSS {6}; yellow marks to white {7}; {8:0.0} ms in all ({9:0.00} ms a tile); LANECLIP {10:0.0} ms in all\n",
                     CityMeshes.LuTested, CityMeshes.LuCut, CityMeshes.LuTrisAdded, CityMeshes.LuForeign, CityMeshes.LuSeamLesser, CityMeshes.LuDotGaps, CityMeshes.LuAcross, CityMeshes.LuDotMarks, CityMeshes.LuMs, built > 0 ? CityMeshes.LuMs / built : 0, CityMeshes.LaneClipMs));
             }
@@ -222,6 +225,7 @@ namespace PSXRacing.EditorTools
             return false;
         }
 
+        static readonly Dictionary<long, bool> sameWay = new Dictionary<long, bool>();
         static Hits Analyse(CityMap map, CityMeshes.Trims trims, CityMeshes.TileMeshes tm)
         {
             var h = new Hits();
@@ -231,6 +235,8 @@ namespace PSXRacing.EditorTools
             var top = new float[N * N]; var sec = new float[N * N]; var cnt = new byte[N * N];
             var topC = new bool[N * N]; var secC = new bool[N * N]; var topP = new bool[N * N]; var topS = new bool[N * N];
             var topW = new int[N * N]; var secW = new int[N * N];
+            var covE = new int[N * N * 3]; var covY = new float[N * N * 3];
+            for (int k = 0; k < covE.Length; k++) covE[k] = -1;
             for (int k = 0; k < top.Length; k++) { top[k] = float.NegativeInfinity; sec[k] = float.NegativeInfinity; topW[k] = secW[k] = -1; }
             if (tm.roads != null && tm.roadSlots != null)
             {
@@ -267,6 +273,8 @@ namespace PSXRacing.EditorTools
                             bool paint = false, solid = false;
                             if (haveU) for (int j = 0; j < colLo.Length; j++) if (u >= colLo[j] && u <= colHi[j]) { paint = true; solid = colSolid[j]; break; }
                             if (cnt[k] < 255) cnt[k]++;
+                            if (who >= 0 && who < GoreBase)
+                                for (int q3 = 0; q3 < 3; q3++) { int ck = k * 3 + q3; if (covE[ck] == who) break; if (covE[ck] < 0) { covE[ck] = who; covY[ck] = y; break; } }
                             if (y > top[k]) { sec[k] = top[k]; secC[k] = topC[k]; secW[k] = topW[k]; top[k] = y; topC[k] = concrete; topP[k] = paint; topS[k] = solid; topW[k] = who; }
                             else if (y > sec[k]) { sec[k] = y; secC[k] = concrete; secW[k] = who; }
                         });
@@ -365,6 +373,21 @@ namespace PSXRacing.EditorTools
                     }
                     else if (topP[k] && cutL[k] >= 0) h.Add(CCut, w, topW[k], cutL[k]);
                     if (topP[k] && topS[k] && clipL[k] >= 0 && clipL[k] != topW[k] && Mathf.Abs(top[k] - clipY[k]) < LevelM) h.Add(CAcross, w, topW[k], clipL[k]);
+                    if (topP[k] && topW[k] >= 0 && topW[k] < GoreBase)
+                    {
+                        // NONOWNER: the visible paint is a road's that does not own the shared pavement here
+                        var W = map.edges[topW[k]];
+                        for (int q3 = 0; q3 < 3; q3++)
+                        {
+                            int oe = covE[k * 3 + q3];
+                            if (oe < 0 || oe == topW[k] || Mathf.Abs(covY[k * 3 + q3] - top[k]) > 0.3f) continue;
+                            var O = map.edges[oe];
+                            if (!CityMeshes.LuOwns(O, W)) continue;
+                            long pk2 = oe < topW[k] ? ((long)oe << 32) ^ (uint)topW[k] : ((long)topW[k] << 32) ^ (uint)oe;
+                            if (!sameWay.TryGetValue(pk2, out bool sw)) sameWay[pk2] = sw = CityMeshes.LuSameWayAt(O, W, w);
+                            if (sw) { h.Add(CNonOwner, w, topW[k], oe); break; }
+                        }
+                    }
                     if (topP[k] && topS[k] && bOwn[k] >= 0)
                     {
                         // SEAM: 0.8 m beyond the boundary band lies another same-way one-way road's pavement at the line's level
