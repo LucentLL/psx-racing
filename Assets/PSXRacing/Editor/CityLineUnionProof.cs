@@ -96,7 +96,7 @@ namespace PSXRacing.EditorTools
         static void ResetLu()
         {
             CityMeshes.LuTested = CityMeshes.LuCut = CityMeshes.LuForeign = CityMeshes.LuSeamLesser = CityMeshes.LuAcross = CityMeshes.LuDotMarks = CityMeshes.LuDotGaps = CityMeshes.LuTrisAdded = 0;
-            CityMeshes.LuMs = 0; CityMeshes.LuOwnTriCut = CityMeshes.LuOwnTriDropped = CityMeshes.LuLayeredKept = 0; CityMeshes.LuOwnDropM2 = 0;
+            CityMeshes.LuMs = 0; CityMeshes.LuOwnTriCut = CityMeshes.LuOwnTriDropped = CityMeshes.LuLayeredKept = 0; CityMeshes.LuOwnDropM2 = 0; CityMeshes.LuDupes = 0;
         }
 
         /// <summary>THE FIXED RULE for the 24 places: from the pairs' list, by node number, evenly spaced: 4 freeway merges

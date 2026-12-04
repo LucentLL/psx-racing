@@ -161,7 +161,29 @@ namespace PSXRacing.City
             if (!luPaint.TryGetValue(k, out var l)) luPaint[k] = l = luPaintPool.Count > 0 ? luPaintPool.Pop() : new List<(int, Vector2)>(4);
             l.Add((owner, p));
         }
-        static void LuPaintClear() { foreach (var l in luPaint.Values) { l.Clear(); luPaintPool.Push(l); } luPaint.Clear(); }
+        /// <summary>(pass 2) broken-line pieces: 1 m cells of (owner, slot*64+column, plan centre).</summary>
+        static readonly Dictionary<long, List<(int owner, int col, Vector2 p)>> luDash = new Dictionary<long, List<(int, int, Vector2)>>(1024);
+        public const float LuDupeM = 1.3f;
+        public static long LuDupes;
+        static void LuDashAdd(int owner, int col, Vector2 p)
+        {
+            long k = ((long)Mathf.FloorToInt(p.x) << 32) ^ (uint)Mathf.FloorToInt(p.y);
+            if (!luDash.TryGetValue(k, out var l)) luDash[k] = l = new List<(int, int, Vector2)>(4);
+            l.Add((owner, col, p));
+        }
+        /// <summary>A broken line of the same road, in another column, within LuDupeM: two broken lines for one lane
+        /// boundary. The lower column (texture order) stays; this one goes if its column is the higher.</summary>
+        static bool LuDupe(int owner, int col, Vector2 p)
+        {
+            int x0 = Mathf.FloorToInt(p.x - LuDupeM), x1 = Mathf.FloorToInt(p.x + LuDupeM), z0 = Mathf.FloorToInt(p.y - LuDupeM), z1 = Mathf.FloorToInt(p.y + LuDupeM);
+            for (int x = x0; x <= x1; x++)
+                for (int z = z0; z <= z1; z++)
+                    if (luDash.TryGetValue(((long)x << 32) ^ (uint)z, out var l))
+                        foreach (var q in l)
+                            if (q.Item1 == owner && q.Item2 != col && q.Item2 < col && (q.Item3 - p).sqrMagnitude < LuDupeM * LuDupeM) { LuDupes++; return true; }
+            return false;
+        }
+        static void LuPaintClear() { foreach (var l in luDash.Values) l.Clear(); luDash.Clear(); foreach (var l in luPaint.Values) { l.Clear(); luPaintPool.Push(l); } luPaint.Clear(); }
         /// <summary>The distance from p to the nearest solid paint piece of edge F within r, or r.</summary>
         static float LuNearestPaint(int F, Vector2 p, float r)
         {
@@ -341,7 +363,10 @@ namespace PSXRacing.City
                         if ((a + ab * t - tc).magnitude > 0.5f * F.width + 6f + tr) continue;
                         luNb.Add(fi); luNbList.Add(fi);
                     }
-                    if (luNbList.Count == 0) continue;
+                    // (pass 2) a strip at one column's texels is looked at with no road beside it too: the same road's
+                    // two broken lines drawn 1 m apart (a lane line and its aux line) are judged against each other
+                    bool oneCol = u1 - u0 <= 3f / tw;
+                    if (luNbList.Count == 0 && !oneCol) continue;
                     if (pass == 1) LuTested++;
                     var E = map.edges[ow];
                     // cut: at each column's two U bounds, then the column pieces every LuStepM along
@@ -406,13 +431,17 @@ namespace PSXRacing.City
                                     // pass 1: the solid paint only (an edge line; a one-way's yellow edge)
                                     byte kd = lay.kind[col];
                                     if (kd == LineModel.KEdgeP || kd == LineModel.KEdgeM || (kd == LineModel.KYellow && !lay.twoWay)) LuPaintAdd(ow, new Vector2(cen.x + o.x, cen.z + o.z));
+                                    else if (kd == LineModel.KWhiteDash || kd == LineModel.KYellowDash) LuDashAdd(ow, slot * 64 + col, new Vector2(cen.x + o.x, cen.z + o.z));
                                     LuFree(part);
                                     if (next == null || next.p.Count < 3) { if (next != null) LuFree(next); break; }
                                     rest = next; cut += LuStepM;
                                     continue;
                                 }
                                 luWhyF = -1;
-                                int act = LuJudge(map, trims, E, lay.kind[col], lay.twoWay, new Vector2(cen.x + o.x, cen.z + o.z), cen.y, mm, out int why);
+                                int act; int why;
+                                byte kdj = lay.kind[col];
+                                if ((kdj == LineModel.KWhiteDash || kdj == LineModel.KYellowDash) && LuDupe(ow, slot * 64 + col, new Vector2(cen.x + o.x, cen.z + o.z))) { act = ActBlank; why = 6; }
+                                else act = LuJudge(map, trims, E, lay.kind[col], lay.twoWay, new Vector2(cen.x + o.x, cen.z + o.z), cen.y, mm, out why);
                                 if (LuDbg(new Vector2(cen.x + o.x, cen.z + o.z)))
                                     LuDebug.Append(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:0.0}\t{1:0.0}\te{2}\tslot {3}\tcol {4} kind {5}\tact {6} why {7}\tF e{8}\tm {9:0.0}\n", cen.x + o.x, cen.z + o.z, ow, slot, col, lay.kind[col], act, why, luWhyF, mm));
                                 if (act != ActKeep) change = true;
