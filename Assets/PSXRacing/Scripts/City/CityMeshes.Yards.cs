@@ -46,15 +46,15 @@ namespace PSXRacing.City
 
         public static class YardStats
         {
-            public static int parcels, laid, lots, stalls, islands, runs, tooSmall, noFront, stubs, waysCleared, islandsCleared;
+            public static int parcels, laid, lots, stalls, islands, runs, tooSmall, noFront, stubs, waysCleared, islandsCleared, streetRows;
             public static readonly int[] byKind = new int[4], laidByKind = new int[4];
             public static float ms;
             public static long tScan, tCanopy, tRest, tRoad;
             static float Ms(long t) => (float)(t * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
-            public static void Reset() { parcels = laid = lots = stalls = islands = runs = tooSmall = noFront = stubs = 0; ms = 0f; tScan = tCanopy = tRest = tRoad = 0; System.Array.Clear(byKind, 0, 4); System.Array.Clear(laidByKind, 0, 4); }
+            public static void Reset() { parcels = laid = lots = stalls = islands = runs = tooSmall = noFront = stubs = streetRows = 0; ms = 0f; tScan = tCanopy = tRest = tRoad = 0; System.Array.Clear(byKind, 0, 4); System.Array.Clear(laidByKind, 0, 4); }
             public static string Line() =>
                 $"yards ({(YardsOn && Ground2On ? "ON" : "OFF")}): {parcels} yard parcels (commercial {byKind[1]}, retail {byKind[2]}, industrial {byKind[3]}); " +
-                $"{laid} laid out with rows (commercial {laidByKind[1]}, retail {laidByKind[2]}, industrial {laidByKind[3]}), {tooSmall} too small for a row, {noFront} with no yard before a wall, {stubs} given a driveway square only; " +
+                $"{laid} laid out with rows (commercial {laidByKind[1]}, retail {laidByKind[2]}, industrial {laidByKind[3]}), {tooSmall} too small for a row, {noFront} with no yard before a wall, {stubs} given a driveway square only, {streetRows} street rows; " +
                 $"{lots} lots, {runs} stall runs, {stalls} stalls, {islands} islands ({islandsCleared} taken out of {waysCleared} entrances' ways and sight lines); {YardSource}, {ms:0} ms (parcel scan {Ms(tScan):0}, canopy {Ms(tCanopy):0}, buildings/streets/lots {Ms(tRest):0}, of it streets {Ms(tRoad):0})";
         }
         /// <summary>The first yard lot in map.lots (-1: none).</summary>
@@ -501,6 +501,18 @@ namespace PSXRacing.City
                         misses++; s += 2f;
                         if (m > 0 && misses > 2) break;   // past the yard's far edge
                     }
+                    // (3b) THE STREET ROW: on a shop's or office's front, what is left between the last module and the
+                    // street gets one row against the yard's far edge (the street side), its aisle behind it - so the
+                    // rows a driver passes stand at the kerb, as the aerials show, not only 40 m back at the wall
+                    if (front && kind != 3)
+                    {
+                        float s0 = hn + apron;
+                        for (float nEnd = s0 + 60f; nEnd >= s0 + StallD + YardCourtAisleM + 1f; nEnd -= 2f)
+                        {
+                            int got = YardModule(map, lots, kind, tf, -nf, tW, -nW, -nEnd, StallD, tLo, tHi);
+                            if (got > 0) { laidRuns += got; YardStats.streetRows += got; yDbg?.Append($"building {bi} side {k} street row at {nEnd:0}: {got} lots; "); break; }
+                        }
+                    }
                 }
             }
             yOF = Vector2.zero; yOrgW = yC;
@@ -759,7 +771,7 @@ namespace PSXRacing.City
         public const string YardResName = "charlotte_yards";
         const uint YardMagic = 0x44524159u;   // "YARD"
         /// <summary>Bump when the rule changes: a kept result of another version is not read.</summary>
-        const int YardVersion = 7;   // 2: every building's walls, driveway squares
+        const int YardVersion = 8;   // 2: every building's walls, driveway squares
         public static string YardSource = "";
         static uint yardKey;
 
