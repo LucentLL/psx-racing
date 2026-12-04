@@ -160,6 +160,37 @@ namespace PSXRacing.EditorTools
                         }
                     }
                 }
+                // THE PLANTS' LIGHT WITHOUT THE SUN'S SHADOW MAP (a diagnosis, noon): is the mid / far shortfall the
+                // plants shadowed (by themselves or the dunes) where the bare ground behind is not?
+                if (plantsGO != null)
+                {
+                    Seasons.Forced = null; Seasons.Invalidate();
+                    var w = Seasons.Now; w.fog = false; w.sky = SkyKind.Clear; w.precip = PrecipKind.None; w.precipRate = 0f;
+                    Seasons.Forced = w;
+                    TimeOfDay.Apply(TimeOfDay.Noon, sun);
+                    var globals = Object.FindFirstObjectByType<PSXGlobals>();
+                    if (globals != null) globals.SendMessage("Apply", SendMessageOptions.DontRequireReceiver);
+                    foreach (var diag in new[] { "_PSXShadowParams", "_PSXSkyParams" })
+                    {
+                    var sp = Shader.GetGlobalVector(diag);
+                    Shader.SetGlobalVector(diag, new Vector4(0f, sp.y, sp.z, sp.w));
+                    foreach (var v in views)
+                    {
+                        if (v.name != "p150" && v.name != "foot150out" && v.name != "p060") continue;
+                        string bn = $"bp_{v.name}_noon{diag.Substring(4, 3).ToLower()}off";
+                        BeachProof.On = true; BPFrame(cam, v, bn + "_new", forest);
+                        plantsGO.SetActive(false); BPFrame(cam, v, bn + "_newbare", null); plantsGO.SetActive(true);
+                        var fNew = BPLoad(Path.Combine(shotsDir, bn + "_new.png")); var fBare = BPLoad(Path.Combine(shotsDir, bn + "_newbare.png"));
+                        for (int band = 0; band < 3; band++)
+                        {
+                            BPPlants(fNew, fBare, cls[v.name + "_new"], band, out double pr, out int pn);
+                            measures.AppendLine($"{v.name}\tnoon {diag}.x=0\t{band}\t-\t-\t{(pn > 30 ? pr.ToString("0.00") : "-")}\t{pn}\t-\t-\t-\t-");
+                        }
+                    }
+                    Shader.SetGlobalVector(diag, sp);
+                    rep.AppendLine($"diagnosis: {diag} was {sp}");
+                    }
+                }
                 File.WriteAllText(Path.Combine(BPOut, "lightmatch.tsv"), measures.ToString());
                 rep.AppendLine("light match: lightmatch.tsv");
 
