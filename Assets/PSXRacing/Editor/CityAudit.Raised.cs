@@ -39,15 +39,18 @@ namespace PSXRacing.EditorTools
                     var v = it.Split(','); if (v.Length < 3) continue;
                     var p = new Vector2(float.Parse(v[1], System.Globalization.CultureInfo.InvariantCulture), float.Parse(v[2], System.Globalization.CultureInfo.InvariantCulture));
                     int tx = Mathf.FloorToInt(p.x / CityMeshes.TileSize), tz = Mathf.FloorToInt(p.y / CityMeshes.TileSize);
+                    foreach (bool on in new[] { false, true }) {
+                    CityMeshes.RaisedOn = on;
                     CityMeshes.concreteLog = new List<CityMeshes.ConcretePiece>();
                     CnDestroy(CityMeshes.Build(map, trims, buildings, tx, tz));
-                    sb.AppendLine($"== {v[0]} at {p.x:0},{p.y:0} tile {tx},{tz}: {CityMeshes.concreteLog.Count} pieces in the tile");
+                    sb.AppendLine($"== {v[0]}{(on ? "_on" : "_off")} at {p.x:0},{p.y:0} tile {tx},{tz}: {CityMeshes.concreteLog.Count} pieces in the tile");
                     foreach (var c in CityMeshes.concreteLog)
                     {
                         var m = new Vector2(0.5f * (c.a.x + c.b.x), 0.5f * (c.a.z + c.b.z));
                         if ((m - p).magnitude > R) continue;
                         string ry(Vector3 q) { return map.NearestRoadPoint(new Vector2(q.x, q.z), 25f, false, out int ei, out float s, out _) ? $"road e{ei} y {map.edges[ei].YAt(s):0.00}" : "no road"; }
                         sb.AppendLine($"  {c.kind} {c.rule} st{c.stage} e{c.edge} s{c.side} n{c.node} a {c.a.x:0.0},{c.a.y:0.00},{c.a.z:0.0} (+{c.hA:0.00}) [{ry(c.a)}] b {c.b.x:0.0},{c.b.y:0.00},{c.b.z:0.0} (+{c.hB:0.00}) [{ry(c.b)}] len {Vector3.Distance(c.a, c.b):0.0} cap {c.capA}/{c.capB} hold {c.hold} elev {c.elev}");
+                    }
                     }
                 }
             }

@@ -1720,6 +1720,9 @@ namespace PSXRacing.City
             var B0 = WalkBack(k0.pos, cw.n0, cw.w0, 1f, cr); B0.y -= RoadsideRules.EdgeDropM;
             var B1 = WalkBack(k1.pos, cw.n1, cw.w1, 1f, cr); B1.y -= RoadsideRules.EdgeDropM;
             P3.y = 0.5f * (B0.y + B1.y);
+            // (road kerbs 12-04, builder 3: listing only) a corner whose two arms' backs of walk differ by more than 0.3 m
+            // over the return is a wedge the pavement makes (the fan follows the ring's own heights): a geometry-round fault
+            if (Mathf.Abs(B0.y - B1.y) > 0.3f) RaisedEndAt(new Vector2(cw.P.x, cw.P.y), 'w');
             // (street dress) the fan to P in the pavers on a dressed street (the curb stays the slab's)
             var slab = walkPaverNow ? PaverBucket : bk;
             float texM = walkPaverNow ? PaverTexM : WalkTexM;

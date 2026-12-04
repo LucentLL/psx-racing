@@ -22,7 +22,7 @@ namespace PSXRacing.City
         /// <summary>A sloped end runs down over this length (was TaperLenM, 8 m) ...</summary>
         public const float RaisedTaperLenM = 6f;
         /// <summary>... to the road itself at its tip (was TaperFootM, a 12 cm stub with a square cap) ...</summary>
-        public const float RaisedTaperFootM = 0f;
+        public const float RaisedTaperFootM = 0.03f;
         /// <summary>... and a median Jersey's sloped end turns this far away from its lane at its tip (rails and cut walls
         /// already flare EndFlareRatio x FlareLenM = 0.8 m).</summary>
         public const float RaisedFlareM = 0.6f;

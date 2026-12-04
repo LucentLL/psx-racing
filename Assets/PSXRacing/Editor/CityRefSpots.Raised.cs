@@ -55,7 +55,10 @@ namespace PSXRacing.EditorTools
                         var rr = v[1].Split(':');
                         var route = System.Array.Find(map.routes ?? new CityMap.Route[0], q => q.id == rr[1]);
                         if (route == null) { log.AppendLine(v[0] + ": no route " + rr[1]); continue; }
+                        float total = 0f; foreach (int ei0 in route.edges) total += map.edges[ei0].length;
                         float want = route.startM + float.Parse(rr[2], ci), acc = 0f;
+                        if (total > 0f) want %= total;   // a loop: past its end is its start
+                        log.AppendLine($"{v[0]}: route {rr[1]} {route.edges.Length} edges {total:0} m, start {route.startM:0}, want {want:0}");
                         at = new Vector2(float.NaN, 0f);
                         for (int k = 0; k < route.edges.Length; k++)
                         {
