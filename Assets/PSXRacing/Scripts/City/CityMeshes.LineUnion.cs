@@ -164,6 +164,10 @@ namespace PSXRacing.City
         /// <summary>(pass 2) broken-line pieces: 1 m cells of (owner, slot*64+column, plan centre).</summary>
         static readonly Dictionary<long, List<(int owner, int col, Vector2 p)>> luDash = new Dictionary<long, List<(int, int, Vector2)>>(1024);
         public const float LuDupeM = 1.3f;
+        /// <summary>PSX_CITY_LINEUNION_DUPES=1: the same-road duplicate rule. OFF by default: it never fired at the 36 pictured
+        /// places, and with it on the line gate's lane-drop SHIFT and painted-line KINK rose (lines converging in a
+        /// taper are within 1.3 m and one was cut off).</summary>
+        public static bool LuDupesOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEUNION_DUPES") == "1";
         public static long LuDupes;
         static void LuDashAdd(int owner, int col, Vector2 p)
         {
@@ -440,7 +444,7 @@ namespace PSXRacing.City
                                 luWhyF = -1;
                                 int act; int why;
                                 byte kdj = lay.kind[col];
-                                if ((kdj == LineModel.KWhiteDash || kdj == LineModel.KYellowDash) && LuDupe(ow, slot * 64 + col, new Vector2(cen.x + o.x, cen.z + o.z))) { act = ActBlank; why = 6; }
+                                if (LuDupesOn && (kdj == LineModel.KWhiteDash || kdj == LineModel.KYellowDash) && LuDupe(ow, slot * 64 + col, new Vector2(cen.x + o.x, cen.z + o.z))) { act = ActBlank; why = 6; }
                                 else act = LuJudge(map, trims, E, lay.kind[col], lay.twoWay, new Vector2(cen.x + o.x, cen.z + o.z), cen.y, mm, out why);
                                 if (LuDbg(new Vector2(cen.x + o.x, cen.z + o.z)))
                                     LuDebug.Append(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:0.0}\t{1:0.0}\te{2}\tslot {3}\tcol {4} kind {5}\tact {6} why {7}\tF e{8}\tm {9:0.0}\n", cen.x + o.x, cen.z + o.z, ow, slot, col, lay.kind[col], act, why, luWhyF, mm));
