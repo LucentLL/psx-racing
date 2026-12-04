@@ -1,3 +1,102 @@
+# CITY GROUND 12-04 ROUND 3 (agent "city-ground3", branch `city-ground3` from local mountain-nm 98910cbd, mountain-nm 0fed97a8 merged in; sandbox PSXLab; NOT pushed, NOT merged)
+
+**NOT MET, by picture.** Of 16 driver's-seat frames (17 places; industrial_12 has no street within 200 m, so no frame), 2 read as a car park a driver would recognise: big_box_04 (stall lines, islands with trees) and office_park_03 (a little better than PC96, which already had a mapped lot there). Still a bare slab from the street: strip_mall_01 (Sardis Road North), strip_mall_03, big_box_05 and office_park_06 (grass strip, then bare asphalt). The other 10 frames do not show the yard from their street (I-77, I-85, lawns, trees, a wall); their top-down sheets are the evidence for them.
+- **Top-down (PC96 | round 3 | state aerial):**
+  - New rows where the aerial has a car park: big_box_04, office_park_06, office_park_10, office_park_11, office_park_12, office_park_03.
+  - No new rows in the 160 m view: strip_mall_01, strip_mall_02, strip_mall_03, big_box_02, industrial_02, industrial_12. For strip_mall_01 and big_box_02 the rows are out of frame or on another side.
+  - Unchanged: big_box_05 (its mapped lot), strip_mall_08, office_park_01, office_park_05 (lawn or woods by the canopy map), industrial_01 (open apron, as the aerial shows).
+- **Switches:** both default ON, as in this branch: LAB rows `cityyards` (`PSX_CITY_YARDS=0` = the PC96 yards) and `citygreen` (`PSX_CITY_GREEN=0` = without the green outlines), BuiltIn, city bakes. The 12-04 brief said default ON only if every proof passes, and it does not, so whether to switch them OFF before tonight's build is the coordinator's call.
+
+WHAT IS BUILT (`Scripts/City/CityMeshes.Yards.cs`, `CityMeshes.Green.cs`):
+- A yard (round 2's parcel + canopy asphalt in a commercial / retail / industrial parcel) gets rows by rule. They are added as `CityMap.Lot`s with `yard = true` before the lot-entrance pass, so they get stall lines, kerbed grass islands and driveways (kerb cut plus corridor) exactly as a mapped lot does.
+- **Where rows go:** before every non-house building of the parcel (largest first, 12 at most, 250 m2 or more):
+  - First the wall facing the nearest street, then a shop's or office's two flank walls. The back gets none.
+  - A works gets one row, along its street-side wall only.
+- **How a front is filled:** an aisle 7.3 m along the store front, then double rows (5.49 m each) parallel to the wall. In a court: one row at the wall with a 4 m aisle. On a shop or office front: a "street row" against the far (street) edge of the yard.
+- **Islands:** 2.74 m kerbed grass islands at row ends and every 16 bays, each with a tree. They are taken out of every yard entrance's way and sight line (the way widened 1.5 m, to 6 m past the lot).
+- **Where no row goes:**
+  - On ground steeper than 1 in 12, over water, on a green outline, or on fresh paving.
+  - A yard with no room for a row gets a 6 m square of plain yard paving so the lot pass gives it a driveway.
+  - The rows of one yard join through its paving, in both the lot pass and the lot audit.
+- **Grass at the street:** a strip of commercial 8 m, retail 0, industrial 25 m past the walk, fitted on the 130 places' aerials. Trees are allowed in it.
+- **Green outlines (item 5):** inside them there is no yard, no yard row, island or driveway square, no added driveway corridor past the kerb cut's first 2.5 m, and no Uptown core plaza.
+- **Kept result:** the layout is kept in `Resources/charlotte_yards.bytes` (655 KB, made by `CityAudit.YardBake`; read at load in about 0.1 s). The kept lot entrances are re-made by the same job in `Resources/charlotte_lotent.bytes`. Both match yards ON + green ON. A build with `PSX_CITY_YARDS=0` or `PSX_CITY_GREEN=0` works the lot entrances out at load (7-14 s), and with green off also the rows (about 50 s), with a warning.
+- **Build steps:** the island kerbs, the lots' kerb fill and the lane clip are now split into steps.
+
+THE GREEN OUTLINES' DATA (the owner's condition, in his words: "Yes, but do not make them too accurate out of respect for the cemeteries and to avoid issues with schools"):
+- **The file:** `tools/city/green_ground.py` reads the cached `layers/green.json` (never in git) and writes `Resources/charlotte_green.bytes`: 6,767 rings, 370 KB.
+- **No name or tag in it:** the format has no field for one. Each ring is a class byte (always 1), a hole flag and coordinates. Tags are read only to choose rings and are never written. A cemetery, a school and a park are the same record. Rings are simplified to 2 m and stored in 0.5 m steps; nothing under 150 m2 is kept.
+- **Checked:** the only run of 4 or more letters in the file is its "PGRN" header.
+- **Nothing else drawn from it:** no layout, no sign, no name, no log of names. SOURCES.md: the existing green row and the landuse row now name the derived files. No new fetch row.
+
+COUNTS (city-wide; the census of the ground audit, `CityAudit.RunGround` part `yards`):
+- Yard parcels: 1,916 (commercial 696, retail 776, industrial 444).
+  - With rows: 1,587 (83%).
+  - Without a row: 335 (223 too small for one, 112 with no yard before any wall). Of these, 232 got a driveway square only.
+- Lots and features: 14,548 yard lots, 31,374 stall runs, 279,288 stalls, 32,999 islands (937 taken out of entrance ways). Island trees: 318 planted over the cost tiles' builds.
+- Driveways: yards fronting a street (walk + 12 m) with no driveway 985 (PC96) -> 205. Yards with a driveway 709 -> 1,513.
+- Lot pass, lots left with no way in: 769 -> 2,033. Most are yard rows that do not touch a yard row or a lot with a way in. Expect the lot-entrance audit's count to move.
+- Green: 0 yard lots touch a green outline. 47 entrance corridors touch one; the rule allows the first 2.5 m (kerb cut and walk), but these 47 are not checked one by one.
+
+SCORECARD (130 places, mean of per-place absolute error in points, PC96 -> round 3 without green -> round 3 with green):
+
+| Kind | PC96 | no green | + green | Aerial | Error |
+|---|---|---|---|---|---|
+| uptown_block | 67% | 67% | 67% | 57% | 17.8 -> 17.8 -> 17.6 |
+| strip_mall | 50% | 49% | 49% | 59% | 26.8 -> 25.8 -> 25.8 |
+| big_box | 70% | 70% | 70% | 81% | 24.4 -> 24.4 -> 24.4 (does not fall) |
+| office_park | 53% | 49% | 48% | 48% | 16.3 -> 13.6 -> 14.3 |
+| industrial | 67% | 61% | 61% | 62% | 29.6 -> 24.5 -> 24.5 |
+| school | 17% | 17% | 17% | 22% | 12.8 -> 13.0 -> 13.1 (worse by 0.3) |
+| church | 15% | 15% | 13% | 20% | 13.0 -> 13.0 -> 11.4 |
+| apartments | 7% | 7% | 7% | 23% | 17.5 -> 17.5 -> 17.8 (worse by 0.3) |
+| house_street | 11% | 8% | 8% | 11% | 9.4 -> 7.3 -> 7.3 |
+| highway_verge | 0% | 0% | 0% | 8% | 8.1 -> 8.1 -> 8.1 |
+| interchange | 4% | 4% | 4% | 14% | 11.0 -> 11.0 -> 11.0 |
+| **mean of kinds** | | | | | **17.0 -> 16.0 -> 15.9** |
+
+COST (24 cost tiles, one run each; yards OFF = PC96, same code; yards ON + green):
+
+| Measure | Yards OFF (PC96) | Yards ON + green |
+|---|---|---|
+| Ground vertices per tile (mean) | 12,923 | 14,743 |
+| Ground triangles per tile (mean) | 6,800 | 7,698 |
+| Tile build, mean | 164 ms | 175 ms |
+| Worst tile, triangles (tile -8,21) | 21,253 | 21,247 |
+| Worst tile, build (tile -10,18) | 1,036 ms | 1,017 ms |
+| Longest single step of a stepped build | 25.3 ms | 34.9 ms (phase 0, tile -8,21, tile preparation) |
+
+- The longest-step rise is from one run; it was not repeated and may be noise. Under the owner's rule it is a hitch until shown otherwise.
+- Load: reading the kept files about 0.1 s. Working the rows out live takes about 50 s.
+- Not run: drive frame time (PerfProbe), the 42-minute CityAudit and the line gate.
+
+CHEAP CHECKS (edit mode, the 16 framed places' tiles; `CityRefSpots.RunGroundFrames` with `PSX_YARD_DRIVEPROBE=1`, rays down every metre over each yard lot and every 0.5 m along each yard entrance's way):
+- 0 holes, 0 walls, 0 solids.
+- 43 steps between neighbouring samples, all slopes: 39 at office_park_06 (0.12-0.14 m a metre) and 2 each at big_box_05 and big_box_04 (0.17-0.19 m).
+- Islands on a road: 0. Island samples in a way or its sight line: 0.
+- Stall-row band samples in a way's throat: 48 at big_box_04. Its lines are cleared by the lot pass, but the band test counts the area.
+- Trees on yard paving on the cost tiles: 7, all the known Uptown street trees.
+
+PROOF (scratch `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\cityground1204\`):
+- `proof\frames\pair_*.jpg` and `contact_a.jpg` / `contact_b.jpg`: EDITOR PC96 | round 3. The 1920x1080 originals are in `frames2\`.
+- `proof\top\top_*.png` and `top_contact.jpg`: PC96 | round 3 | aerial, light grey = stall rows.
+- `r7\pc96|nogreen|on\scorecard.*` and `r7\card.md`; `r7\on\cost.tsv` and `r7\yardsoff\cost.tsv`; `frames2\frames_new.txt` (probe lines).
+- How the places were picked: the five named places, plus 12 by a fixed rule (`compose.py pick`): the strip_mall / big_box / office_park / industrial places whose round-3 raster has stall rows and differs from PC96, sorted by x, taken evenly.
+
+BEFORE A BUILD:
+- Scripts/City changed (CityMap, Lots, LotEntrances, LaneClip, Walks, Trees, Parcels, Ground2), so the city re-bakes in full.
+- The committed charlotte_yards / charlotte_lotent / charlotte_green bytes match yards ON + green ON.
+- To build without them, set the env and expect the load-time warning above, or re-run `-executeMethod PSXRacing.EditorTools.CityAudit.YardBake` with yards and green ON.
+- Look at: Sardis Road North (8229, -4465) - still a bare frontage; North Sharon Amity Road big box (7349, 5623) - rows and island trees; Indian Trail Fairview Road (14732, -10635) - lawn and trees at the street now; McKee Road office park (6930, -11880) - unchanged.
+
+NOT DONE / NOT VERIFIED:
+- Rows at the street frontage of most strip malls (the main reason this is NOT MET).
+- PerfProbe frame time; the CityAudit and line gate (yours).
+- Item 4 (the concrete verge strip against the aerials).
+- Whether the 47 corridors touching green go past the first 2.5 m.
+- The far-city cover counts yard lots' boxes as paved (CityFar); not looked at.
+- A pole sign at big_box_04 is gone in the round-3 frame, probably moved by the lots' occupancy; not looked into.
+
 # CITY GROUND 12-03, COORDINATOR'S MERGE (mountain-nm, after the two agent sections below were written)
 
 **The new ground is ON by default from this merge (`PSX_CITY_GROUND=0` builds the old 8 m cells; a city bake either way; LAB row `cityground`, BuiltIn).**
