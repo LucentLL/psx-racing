@@ -1,3 +1,85 @@
+# BEACH PROOF 12-04 (agent "beach-proof", branch `beach-proof` from mountain-nm 98910cbd; NOT pushed, NOT merged; sandboxes PSXLab then PSXPerf)
+
+**NOT MET by picture.** On foot in the dunes the stretch now reads like a plainer version of the pack's dune view: dunes, pale grass in patches, the pack's sands, the rope fence. From the driver's seat it is still a road between low sand banks: a marginal change from OLD.
+What still gives it away against the pack's own scene:
+- no grass or plant shadows on the sand;
+- the sand is beige, not the demo's cream (no +1.6 EV / ACES camera stack);
+- no maritime tree line behind the dunes;
+- the plants fail the light match at mid and far distances (below).
+
+WHERE: Emerald Isle, 1,450-1,750 m along the run, 80 m each side of the road. `PSX_BEACHPROOF_FROM` moves it. The build log's survey shows open land on both sides there.
+
+LAB row `beachproof` "BEACH: PACK-STYLE STRETCH": live (`BeachProof.On`), PC only, **default OFF**, env `PSX_BEACHPROOF`.
+- Both sets are built into the scene. OFF shows the venue's own triangles, so it looks the same as before.
+- `PSX_BEACHPROOF_BUILD=0` builds none of it: exactly the old scene.
+- The phone build (no `PSX_PC_CONTENT`) builds none of it, and the row is hidden off PC.
+
+BUILT (`Editor/PSXRacingBuilder.BeachProof*.cs`, `Scripts/BeachProof.cs`, `BeachProofStretch.cs`; hook: one line after BuildBeachPlants in `PSXRacingBuilder.cs`):
+- GROUND. The venue's 588 triangles over the stretch are cut out of 4 near chunks into the OLD set; those chunks are set to no mesh compression.
+  - NEW: the same triangles in 1 m pieces (84,672 tris), the venue's own normals at the cut, a 0.5 m skirt under the cut line against T-junction sparkle, its own collider.
+  - Dunes by rule: three crossed waves 33 m apart, 2.4-4.0 m high; flat to 11 m from the centreline, full from 24 to 62 m, gone by 74 m and at the cut.
+- SAND (PSX/Lit `PSX_SANDSPLAT`, new keyword, PC material only). Splat in the vertex colour:
+  - the pack's Sand_01 (2 m tile) as the base;
+  - Sand_08 (2 m) in broad patches;
+  - rippled Sand_03 (5 m) on slopes and in hollows;
+  - the venue's own floor at the cut, fading over **45 m** at both ends.
+  - Inside it is the PACK's own brightness (x1; the morning's x0.50 is behind `PSX_BEACHPROOF_SANDMATCH=1`). The sand blend shares the HD sampler when `PSX_HD` is on and has its own sampler otherwise, so no extra sampler is added in the HD variant. Proof: `BP_splat_off_on.jpg`.
+- COVER (MeshForest, 13 species): 46,408 plants.
+  - Dune grass 45,196 = 1.20 per m2 over the dune band (the demo: 1.6 overall, ~5 inside a patch).
+  - Sea holly 694, beach rose and buckthorn 473 on the back slopes, crooked pines 8, driftwood 37.
+  - Rope fence: 150 posts, 14 m out each side (71k tris).
+  - Levels hand over (dithered) at 37 m and 90 m, mesh range 420 m. No plant ends inside the stretch: every plant within 20 / 60 / 100 m is drawn from every view (counts in `run4/report.txt`).
+- SHADER FIX: `_LeafVivid.z = -1` means a low plant with no "trunk under a crown" term. Before this fix, PSX/Lit gave every non-leaf MeshForest material half the sky and 0.35 of the sun past the leaf shadow map's reach.
+- Plant albedo: each leaf sheet's opaque mean is set to 0.85 of the inner sand's. Leaf saturation 0.8 (the pack's silver grass).
+- Leaf sheets are copied with their transparent texels filled (Coast/Gen, never committed). This made no measurable difference.
+- No wrack line: the stretch stops about 160 m short of the beach.
+
+LIGHT MATCH. Editor, batch, PSX_HD=1 asked for, but TextureHD still took PSX_HD off in the editor, so the normal map was never drawn. Plants / ground behind, same pixels with and without plants (`run4/lightmatch.tsv`):
+
+| Layer | Noon | Overcast | Dusk |
+|---|---|---|---|
+| near < 40 m | 0.80-0.89 | 0.80-0.89 | 0.66-0.84 |
+| middle 40-120 m | 0.49-1.02 (road views 0.62-0.83) | 0.78-1.06 | 0.63-0.91 |
+| far 120-400 m | 0.26-0.60 | 0.58-0.73 | 0.61-0.72 |
+
+- Near passes at noon and overcast; near at dusk, middle on the road views and all far numbers FAIL.
+- Ruled out by measurement: the sun shadow map (it is 0 in edit mode), the sky-openness map (switching it off changed nothing), the LOD level (all LOD0: same numbers), the dark transparent texels (filled: same numbers).
+- Plants set square to the slope measured WORSE (0.35-0.70 at noon); that change is off.
+- The shortfall depends on the hour (overcast is close to 1). My reading, not proven: the upright plant normals are being compared with sun-facing dune faces behind them.
+- Ground: the stretch's edge against the venue floor is 1.07-1.14 (inside / outside the cut, entry view). NEW / OLD on the same pixels is 1.3-1.9: the pack's brighter sand, by request.
+- Night: edit mode has no headlights, so it was not measured.
+
+COST. Edit mode, RTX 3070, 1920x1080, wall time, twice each way, run 4 / run 7:
+- OLD 6.7-7.6 ms. NEW without plants (ground + fence) +0.1-0.4 ms: **within 2 ms**.
+- NEW with plants +4.4-5.0 ms. Run 3, with 36 species, was +8.4 ms.
+- Grass at 0.6 density (28k plants) was still +4.3 ms, and all-LOD0 was +3.5 ms. So in edit mode the cost follows species and draws, not triangles (MeshForest's edit-mode path).
+- The in-game GPU-instanced cost was NOT measured (no exe run).
+- Plants in range 2.2 M tris, 1.07 M in the view cone; at most 45 instanced draws.
+- Whole venue by proportion (about 3.1 km of road): ~10x the stretch. That is not viable at this density until the game-side cost is known.
+
+CAMERA STACK. The pack's volume: exposure +1.6 EV, ACES, bloom (threshold 1, intensity 2, scatter 0.7), small lift/gamma/gain and shadows/midtones/highlights moves.
+- `post.py` in scratch applies an image-space estimate (+1 EV, ACES fit, bloom) to a finished frame: `proof/post_foot150_noon_est.png`. The sand turns cream like the demo, but the sky blows out. It is an estimate, not the renderer.
+- On the game: URP post at 1080p is roughly 0.3-0.8 ms on PC and 2-4 ms on a phone (not measured). Exposure must be per hour (PSXExposureGain already exists), or night lifts 3x. The release strips the post stack on purpose.
+
+FRAMES (scratch `beachproof1204\proof\`): `BP_noon_old_proof_pack.jpg` (old | proof | pack, driver + two on-foot poses), `BP_dusk_old_proof.jpg` (the pack has no dusk frame), `BP_splat_off_on.jpg`, `BP_entry_edge.jpg`. Raw frames are in `run4\bp_*.png`.
+
+STAGE: `tools/store-assets.ps1 -Only "Coast"` now also stages Sand_01 (BC, N, AO_H_SM), Sand_08 BC and the rope fence. Then an Emerald Isle scene pass. The tool is `tools/beach-proof.ps1` (PSXRacingBuilder.BeachProofRun).
+
+NOT VERIFIED:
+- the game exe (no load, no play mode, no GPU-path cost);
+- the HD normal map on the stretch (the editor took PSX_HD off);
+- night;
+- snow (the stretch has no snow dress, like the 12-03 sand);
+- the phone build compile;
+- that the venue loads with the row off: OFF shows the original triangles, but only in edit mode.
+
+NEXT, in order:
+1. Grass shadows on sand.
+2. The maritime tree line behind the dunes.
+3. Cream sand by exposure, per hour.
+4. Find the mid/far plant shortfall: measure against the ground at the plant's foot, not behind it.
+5. Measure the in-game cost in a built exe.
+
 # CITY GROUND 12-03, COORDINATOR'S MERGE (mountain-nm, after the two agent sections below were written)
 
 **The new ground is ON by default from this merge (`PSX_CITY_GROUND=0` builds the old 8 m cells; a city bake either way; LAB row `cityground`, BuiltIn).**
