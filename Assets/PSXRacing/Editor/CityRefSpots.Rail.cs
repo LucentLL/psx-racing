@@ -115,6 +115,30 @@ namespace PSXRacing.EditorTools
                         if (!RoadPose(map, c.edge, c.at, 55f, 0f, out var eye, out var look)) continue;
                         places.Add(($"xing{++k}", "at-grade", c.at, eye, look)); used.Add(c.at);
                     }
+                    // (12-04 follow-up) THE JUNCTION MOUTH RULE: how many at-grade crossings it touches, and three to show
+                    {
+                        int touched = 0, cut = 0, stopsOut = 0, rxrOut = 0;
+                        var mouths = new List<CityRail.Crossing>();
+                        foreach (var c in xs.Where(c => c.kind == "AT-GRADE" && c.edge >= 0))
+                        {
+                            CityRail.MouthCensus(map, trims, c, out int so, out int ro);
+                            c.stopsDropped = so; c.rxrDropped = ro;
+                            if (c.mouth) cut++;
+                            stopsOut += so; rxrOut += ro;
+                            if (c.mouth || so > 0 || ro > 0) { touched++; mouths.Add(c); }
+                        }
+                        log.Append($"JUNCTION MOUTHS: {touched} of {xs.Count(c => c.kind == "AT-GRADE")} at-grade crossings touched: panels cut at a crosswalk / bar band at {cut}, stop lines left to the junction's bar {stopsOut}, RXR left out {rxrOut}\n");
+                        int m = 0;
+                        foreach (var c in mouths.OrderByDescending(c => c.cls).ThenByDescending(c => (c.mouth ? 2 : 0) + c.stopsDropped))
+                        {
+                            if (m >= 3) break;
+                            if (places.Any(p => p.kind == "junction-mouth" && (p.at - c.at).sqrMagnitude < 300f * 300f)) continue;
+                            if (places.Any(p => (p.at - c.at).sqrMagnitude < 1f)) { log.Append($"  (a proof crossing is a junction mouth: ({c.at.x:0.0}, {c.at.y:0.0}))\n"); }
+                            if (!RoadPose(map, c.edge, c.at, 40f, 0f, out var eye, out var look)) continue;
+                            places.Add(($"mouth{++m}", "junction-mouth", c.at, eye, look));
+                            log.Append(string.Format(inv, "  mouth{0}: ({1:0.0}, {2:0.0}) {3} '{4}' cls {5} panels cut {6}, stop lines out {7}, RXR out {8}\n", m, c.at.x, c.at.y, LL(c.at), c.road, c.cls, c.mouth, c.stopsDropped, c.rxrDropped));
+                        }
+                    }
                     k = 0;
                     foreach (var c in xs.Where(c => c.kind == "RAIL-OVER" && c.edge >= 0 && c.way.kind == CityRail.KRail).OrderByDescending(c => c.cls))
                     {
@@ -264,16 +288,34 @@ namespace PSXRacing.EditorTools
                         for (int i = 0; i <= w.n && tiles.Count < 40; i += 40) if (w.st[i] == CityRail.StDress) tiles.Add((Mathf.FloorToInt(w.p[i].x / CityMeshes.TileSize), Mathf.FloorToInt(w.p[i].y / CityMeshes.TileSize)));
                     }
                     int[] total = new int[2], onBed = new int[2];
+                    int removedOnBed = 0, changedElsewhere = 0, keptOnBed = 0;
+                    string Key(CityTrees.Tree t) => string.Format(inv, "{0:0.00},{1:0.00},{2:0.00},{3},{4:0.00},{5:0.0}", t.foot.x, t.foot.z, t.foot.y, (int)t.species, t.h, t.yawDeg);
                     foreach (var (tx, tz) in tiles)
+                    {
+                        var lists = new List<CityTrees.Tree>[2];
                         for (int pass = 0; pass < 2; pass++)
                         {
                             CityRail.On = pass == 1;
                             var tm = CityMeshes.Build(map, trims, bld, tx, tz);
                             var tt = CityTrees.Build(map, trims, bld, tm, tx, tz);
+                            lists[pass] = new List<CityTrees.Tree>(tt.trees);
                             total[pass] += tt.trees.Count;
-                            foreach (var t in tt.trees) if (OnBed(new Vector2(t.foot.x, t.foot.z), 1.0f)) onBed[pass]++;
+                            foreach (var t in tt.trees) if (CityRail.OnBed(map, trims, bld, new Vector2(t.foot.x, t.foot.z))) onBed[pass]++;
                         }
-                    log.Append($"TREES over {tiles.Count} track tiles: OFF {total[0]} trees, {onBed[0]} with a foot on a drawn bed (+1 m) | ON {total[1]} trees, {onBed[1]} on a bed. No longer planted on the bed: {onBed[0] - onBed[1]}\n");
+                        // (12-04 follow-up) every OFF tree off the bed must stand in ON exactly (place, height, species, yaw), and ON has nothing new
+                        var onKeys = new HashSet<string>(lists[1].Select(Key));
+                        var offKeys = new HashSet<string>(lists[0].Select(Key));
+                        foreach (var t in lists[0])
+                        {
+                            bool bed = CityRail.OnBed(map, trims, bld, new Vector2(t.foot.x, t.foot.z));
+                            bool there = onKeys.Contains(Key(t));
+                            if (bed && !there) removedOnBed++;
+                            else if (bed && there) keptOnBed++;
+                            else if (!there) changedElsewhere++;
+                        }
+                        foreach (var t in lists[1]) if (!offKeys.Contains(Key(t))) changedElsewhere++;
+                    }
+                    log.Append($"TREES over {tiles.Count} track tiles: OFF {total[0]} trees, {onBed[0]} on a drawn bed | ON {total[1]} trees, {onBed[1]} on a bed. Removed from the bed: {removedOnBed}; trees changed anywhere else (moved, resized, new or gone off the bed): {changedElsewhere}\n");
                 }
 
                 // ---- cost ----

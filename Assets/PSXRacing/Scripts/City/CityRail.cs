@@ -20,7 +20,7 @@ namespace PSXRacing.City
     ///   * a ballast bed (top <see cref="BedHalf"/> each side of the centre, 1 : 1.5 shoulders down to
     ///     the ground beside), ties every <see cref="TieM"/> (0.495 m, 19.5 in) as flat tops, and two rails
     ///     at standard gauge (1.435 m between the heads' inner faces), each a top and two sides;
-    ///     all on the bridges' structure atlas (weathered grey band = ballast, dark plank = ties,
+    ///     all on the bridges' structure atlas ((12-04 follow-up: the ballast is the flat roofs' grey gravel, Slot.RoofFlat, in world metres) dark plank = ties,
     ///     galvanized = the rail head, rust = the rail's web): ONE submesh, render-only (no collider:
     ///     nothing of it stands in a lane; the ground under it is the ground's collider);
     ///   * WHERE A ROAD IS MET (a grounded road's pavement on the station): at grade when the map has a
@@ -32,7 +32,7 @@ namespace PSXRacing.City
     ///     side and the place is listed (a height fault for the road geometry round);
     ///   * a road on a deck over the line: the track passes under on the ground; a deck lower than
     ///     <see cref="DeckClearM"/> over it is listed and the dress gaps;
-    ///   * the roadside mask keeps trees, poles and signs off the bed (<see cref="MarkOccupancy"/>).
+    ///   * the trees standing on a bed are taken out AFTER planting (<see cref="DropTrees"/>, no other tree moves), then the bed joins the mask for the understory (<see cref="MarkOccupancy"/>); at a junction mouth the panels give way to the road's crosswalk and bar, and no stop line or RXR is painted within 6 m of them (<see cref="InMouth"/>); a road up to <see cref="FaultUpM"/> over the line's ground is crossed at grade, the track easing up to it at 2 % at most.
     /// Each tile draws the pieces whose middle stands in it, from the same solve (map data and the
     /// shared ground only), so neighbouring tiles meet.
     /// PSX_CITY_RAIL=1 draws it; OFF by default (the coordinator decides at the merge). A city bake.
@@ -45,7 +45,7 @@ namespace PSXRacing.City
         public static bool LightOn = System.Environment.GetEnvironmentVariable("PSX_CITY_RAIL_LIGHT") != "0";
 
         /// <summary>Submesh 0 the ballast (CityWorld.RailBallastMat: the structure atlas tinted to ballast grey), 1 the structure atlas, 2 the crossings' signs (CityWorld.RailSignMat).</summary>
-        public static readonly CityMeshes.Slot[] Slots = { CityMeshes.Slot.Structure, CityMeshes.Slot.Structure, CityMeshes.Slot.Structure };
+        public static readonly CityMeshes.Slot[] Slots = { CityMeshes.Slot.RoofFlat, CityMeshes.Slot.Structure, CityMeshes.Slot.Structure };
 
         public const byte KRail = 0, KLight = 1, KTram = 2, KDisused = 3, KAbandoned = 4, KOther = 5;
         public const float StepM = 3f;
@@ -58,6 +58,9 @@ namespace PSXRacing.City
         /// <see cref="ClearM"/> of a road's pavement except across a crossing; a fault's dress ends this
         /// far short; heights must agree within <see cref="FaultM"/>; a deck lower than this over the line is listed.</summary>
         public const float FlushM = 0.012f, EaseM = 30f, ClearM = 1.5f, FaultEndM = 10f, FaultM = 0.3f, DeckClearM = 5.0f;
+        /// <summary>(12-04 follow-up, the coordinator's ruling) a road standing up to FaultUpM over the line's ground is drawn
+        /// at grade: the TRACK rises to the road over its ease (the road does not move), never steeper than MaxGrade.</summary>
+        public const float FaultUpM = 0.7f, MaxGrade = 0.02f;
         /// <summary>Two crossings this close along the line are one (the median between them crossed too); the
         /// dress may stand within <see cref="ClearM"/> + <see cref="BedHalf"/> of a pavement this far from a crossing.</summary>
         public const float MedianJoinM = 30f, ApproachM = 15f;
@@ -93,6 +96,7 @@ namespace PSXRacing.City
             public readonly List<Crossing> xings = new List<Crossing>();
             public bool isBridge, bridgeFault;
             public bool[] median;       // light rail: a road on both sides (the kerbed median bed)
+            public bool[] mouth;        // a crossing station inside a junction's crosswalk / stop-bar band: no panels
             public float[] past;        // tools: how far past the nearest grounded pavement each station stands
             public bool Drawn => kind == KRail || ((kind == KLight || kind == KTram) && LightOn);
         }
@@ -111,6 +115,8 @@ namespace PSXRacing.City
             public string road;
             public int cls;
             public bool mapped;         // a level_crossing node within 15 m
+            public bool mouth;          // panels cut at a junction mouth
+            public int stopsDropped, rxrDropped;   // (tools) approaches whose stop line / RXR fell in a junction mouth
             public string kind;         // AT-GRADE, RAIL-BRIDGE, RAIL-TUNNEL, HEIGHT-FAULT, ROAD-OVER, LOW-DECK
             public float roadY, lineY;
             public string why;
@@ -215,9 +221,10 @@ namespace PSXRacing.City
         /// <summary>The grounded road whose pavement p stands farthest inside (past &lt; 0), or the nearest:
         /// its index, how far past its pavement edge, its surface height there; and the lowest deck
         /// (bridge / elevated) whose pavement covers p within 1 m (deckY: its surface; NaN none).</summary>
-        static void Roads(CityMap map, Vector2 p, out int edge, out float past, out float roadY, out float deckY, out int deckEdge)
+        static void Roads(CityMap map, Vector2 p, out int edge, out float past, out float roadY, out float deckY, out int deckEdge) => Roads(map, p, out edge, out past, out roadY, out deckY, out deckEdge, out _);
+        static void Roads(CityMap map, Vector2 p, out int edge, out float past, out float roadY, out float deckY, out int deckEdge, out float edgeS)
         {
-            edge = -1; past = float.MaxValue; roadY = float.NaN; deckY = float.NaN; deckEdge = -1;
+            edge = -1; past = float.MaxValue; roadY = float.NaN; deckY = float.NaN; deckEdge = -1; edgeS = 0f;
             const float R = 30f;
             segs.Clear();
             map.EdgeSegsInRect(p - Vector2.one * R, p + Vector2.one * R, segs);
@@ -237,7 +244,7 @@ namespace PSXRacing.City
                     if (ps < 1f) { float y = e.YAt(s); if (float.IsNaN(deckY) || y < deckY) { deckY = y; deckEdge = ei; } }
                     continue;
                 }
-                if (ps < past) { past = ps; edge = ei; roadY = e.YAt(s); }
+                if (ps < past) { past = ps; edge = ei; roadY = e.YAt(s); edgeS = s; }
             }
         }
 
@@ -272,7 +279,7 @@ namespace PSXRacing.City
             w.n = n;
             w.p = new Vector2[n + 1]; w.nrm = new Vector2[n + 1];
             w.g = new float[n + 1]; w.gl = new float[n + 1]; w.gr = new float[n + 1];
-            w.tor = new float[n + 1]; w.roadY = new float[n + 1]; w.st = new byte[n + 1];
+            w.tor = new float[n + 1]; w.roadY = new float[n + 1]; w.st = new byte[n + 1]; w.mouth = new bool[n + 1];
             var dirs = new Vector2[n + 1];
             for (int i = 0; i <= n; i++) { w.p[i] = PointAt(w, w.length * i / n, out dirs[i]); }
             for (int i = 0; i <= n; i++)
@@ -292,6 +299,7 @@ namespace PSXRacing.City
             var edge = new int[n + 1];
             var deckY = new float[n + 1];
             var deckE = new int[n + 1];
+            var edgeS = new float[n + 1];
             var gLat = new float[n + 1];
             for (int i = 0; i <= n; i++)
             {
@@ -301,7 +309,7 @@ namespace PSXRacing.City
                 var a = p + w.nrm[i] * side; var b = p - w.nrm[i] * side;
                 w.gl[i] = CityMeshes.SharedGroundAt(map, trims, bld, a.x, a.y);
                 w.gr[i] = CityMeshes.SharedGroundAt(map, trims, bld, b.x, b.y);
-                Roads(map, p, out edge[i], out past[i], out w.roadY[i], out deckY[i], out deckE[i]);
+                Roads(map, p, out edge[i], out past[i], out w.roadY[i], out deckY[i], out deckE[i], out edgeS[i]);
                 // THE VERGE: near a road the drawn ground is the verge (kerb high at the pavement, easing out to the
                 // lattice), not the lattice: the line's ground there is at least that, or the bed lies under it
                 if (past[i] >= 0f && past[i] < VergeM && !float.IsNaN(w.roadY[i]))
@@ -370,7 +378,7 @@ namespace PSXRacing.City
                     c.lineY = sm[(i + j) / 2];
                     foreach (var nd in Nodes) if (nd.level && (nd.p - c.at).sqrMagnitude < 15f * 15f) { c.mapped = true; break; }
                     if (w.bridge || w.layer > 0) { c.kind = "RAIL-BRIDGE"; c.why = "the way is a bridge over the road (not drawn this round)"; }
-                    else if (Mathf.Abs(ry - c.lineY) > FaultM) { c.kind = "HEIGHT-FAULT"; c.why = string.Format(CultureInfo.InvariantCulture, "road {0:0.00} m vs the line's ground {1:0.00} m ({2:+0.00;-0.00} m)", ry, c.lineY, ry - c.lineY); }
+                    else if (ry - c.lineY > FaultUpM || ry - c.lineY < -FaultM) { c.kind = "HEIGHT-FAULT"; c.why = string.Format(CultureInfo.InvariantCulture, "road {0:0.00} m vs the line's ground {1:0.00} m ({2:+0.00;-0.00} m)", ry, c.lineY, ry - c.lineY); }
                     else c.kind = "AT-GRADE";
                     Crossings.Add(c);
                     w.xings.Add(c);
@@ -380,7 +388,12 @@ namespace PSXRacing.City
                         int a = i, b = j;
                         while (a - 1 >= 0 && past[a - 1] < ClearM) a--;
                         while (b + 1 <= n && past[b + 1] < ClearM) b++;
-                        for (int k = a; k <= b; k++) w.st[k] = StCross;
+                        for (int k = a; k <= b; k++)
+                        {
+                            w.st[k] = StCross;
+                            // A JUNCTION MOUTH: inside a junction's crosswalk and stop-bar band the panels give way to the road's paint
+                            if (edge[k] >= 0 && InMouth(map, trims, edge[k], edgeS[k], 0f)) { w.mouth[k] = true; c.mouth = true; }
+                        }
                         pin.Add((a, b, ry + FlushM));
                     }
                     else
@@ -447,12 +460,19 @@ namespace PSXRacing.City
             if (pin.Count > 0)
             {
                 var t0 = (float[])w.tor.Clone();
-                int ease = Mathf.CeilToInt(EaseM / StepM);
+                // each crossing's ease: at least EaseM, long enough that the smoothstep's steepest grade stays under MaxGrade
+                var eases = new int[pin.Count];
+                for (int q = 0; q < pin.Count; q++)
+                {
+                    float dy = Mathf.Max(Mathf.Abs(pin[q].y - t0[Mathf.Max(0, pin[q].i0 - 1)]), Mathf.Abs(pin[q].y - t0[Mathf.Min(n, pin[q].i1 + 1)]));
+                    eases[q] = Mathf.CeilToInt(Mathf.Max(EaseM, 1.5f * dy / MaxGrade) / StepM);
+                }
                 for (int i = 0; i <= n; i++)
                 {
                     float best = 0f, y = 0f;
-                    foreach (var q in pin)
+                    for (int qi = 0; qi < pin.Count; qi++)
                     {
+                        var q = pin[qi]; int ease = eases[qi];
                         float wgt;
                         if (i >= q.i0 && i <= q.i1) wgt = 1f;
                         else
@@ -638,6 +658,44 @@ namespace PSXRacing.City
             }
         }
 
+        public static int StatTreesDropped;
+
+        /// <summary>(12-04 follow-up) A tree whose foot stands on a drawn bed (its top and shoulders, or under a bridge's
+        /// deck): CityTrees takes it out AFTER planting, so no other tree moves.</summary>
+        public static bool OnBed(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> bld, Vector2 p)
+        {
+            Load();
+            foreach (var w in ways)
+            {
+                if (!w.Drawn || w.tunnel) continue;
+                if (p.x < w.min.x - 10f || p.y < w.min.y - 10f || p.x > w.max.x + 10f || p.y > w.max.y + 10f) continue;
+                Solve(map, trims, bld, w);
+                float r = w.isBridge ? DeckHalf + 0.5f : BedHalf + TreeBedPadM;
+                for (int i = 0; i < w.n; i++)
+                {
+                    if (w.st[i] != StDress || w.st[i + 1] != StDress) continue;
+                    Vector2 a = w.p[i], d = w.p[i + 1] - a;
+                    float L2 = d.sqrMagnitude;
+                    float t = L2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(p - a, d) / L2) : 0f;
+                    if ((a + d * t - p).sqrMagnitude < r * r) return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>The shoulders' usual reach past the bed's top (0.35-0.5 m of fill at 1 : 1.5) and half a metre.</summary>
+        public const float TreeBedPadM = 1.2f;
+
+        public static int DropTrees(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> bld, List<CityTrees.Tree> trees, int tx, int tz)
+        {
+            if (!On || trees == null || trees.Count == 0) return 0;
+            int n0 = trees.Count;
+            trees.RemoveAll(t => OnBed(map, trims, bld, new Vector2(t.foot.x, t.foot.z)));
+            int dropped = n0 - trees.Count;
+            StatTreesDropped += dropped;
+            return dropped;
+        }
+
         // ---- the tile's mesh -----------------------------------------------------------------------------
         static readonly List<Vector3> V = new List<Vector3>(8192);
         static readonly List<Vector2> UV = new List<Vector2>(8192);
@@ -653,6 +711,8 @@ namespace PSXRacing.City
         static readonly Rect UvHead = new Rect(0.52f, 0.02f, 0.21f, 0.08f);      // galvanized: the worn head
         static readonly Rect UvWeb = new Rect(0.20f, 0.77f, 0.06f, 0.08f);       // rust: the web and foot
         static readonly Rect UvPanel = new Rect(0.00f, 0.90f, 1.00f, 0.075f);    // light concrete: a crossing's panels
+        /// <summary>(12-04 follow-up) a rail head in a lane: the dark iron band (the galvanized read 2.4x the asphalt at noon).</summary>
+        static readonly Rect UvHeadLane = new Rect(0.28f, 0.02f, 0.18f, 0.08f);
         public const float FlangeW = 0.065f;
 
         static Vector3 P(Vector2 plan, float y) => new Vector3(plan.x - org.x, y, plan.y - org.z);
@@ -695,7 +755,7 @@ namespace PSXRacing.City
                     if (sa == StNone || sb == StNone) continue;
                     bool dress = sa == StDress && sb == StDress;
                     if (sa == StEmbed || sb == StEmbed) { if (sa == StEmbed && sb == StEmbed) EmitEmbedded(w, i); else EmitRails(w, i, false); metres += Vector2.Distance(w.p[i], w.p[i + 1]); continue; }
-                    if (sa == StCross && sb == StCross) EmitCrossing(w, i);
+                    if (sa == StCross && sb == StCross) { if (w.mouth[i] || w.mouth[i + 1]) EmitEmbedded(w, i); else EmitCrossing(w, i); }
                     else EmitRails(w, i, dress);
                     metres += Vector2.Distance(w.p[i], w.p[i + 1]);
                     if (dress && w.isBridge) { EmitBridge(map, trims, bld, w, i); ties += EmitTies(w, i); }
@@ -753,7 +813,7 @@ namespace PSXRacing.City
             var aL = a + na * BedHalf; var aR = a - na * BedHalf;
             var bL = b + nb * BedHalf; var bR = b - nb * BedHalf;
             Quad(P(aL, ya), P(bL, yb), P(bR, yb), P(aR, ya), Vector3.up,
-                 R(UvBallast, u0, 0f), R(UvBallast, u1, 0f), R(UvBallast, u1, 0.55f), R(UvBallast, u0, 0.55f));
+                 BU(w, i, BedHalf), BU(w, j, BedHalf), BU(w, j, -BedHalf), BU(w, i, -BedHalf));
             if (w.median != null && w.median[i] && w.median[j])
             {
                 // a median bed: a concrete kerb each side (its top KerbH over the bed's edge), its face straight down to the ground
@@ -783,7 +843,7 @@ namespace PSXRacing.City
                 var aF = a + na * sgn * ra; var bF = b + nb * sgn * rb;
                 var face = new Vector3(na.x * sgn, 1f, na.y * sgn);
                 Quad(P(aE, ya), P(bE, yb), P(bF, yb - hb), P(aF, ya - ha), face,
-                     R(UvBallast, u0, 0.55f), R(UvBallast, u1, 0.55f), R(UvBallast, u1, 1f), R(UvBallast, u0, 1f));
+                     BU(w, i, BedHalf), BU(w, j, BedHalf), BU(w, j, rb + hb * 0.5f), BU(w, i, ra + ha * 0.5f));
             }
         }
 
@@ -799,7 +859,7 @@ namespace PSXRacing.City
             // the ballast deck
             T = Tb;
             Quad(P(a + na * inner, ya), P(b + nb * inner, yb), P(b - nb * inner, yb), P(a - na * inner, ya), Vector3.up,
-                 R(UvBallast, u0, 0f), R(UvBallast, u1, 0f), R(UvBallast, u1, 0.55f), R(UvBallast, u0, 0.55f));
+                 BU(w, i, inner), BU(w, j, inner), BU(w, j, -inner), BU(w, i, -inner));
             T = T0;
             for (int side = 0; side < 2; side++)
             {
@@ -863,6 +923,11 @@ namespace PSXRacing.City
             }
         }
 
+        /// <summary>(12-04 follow-up) THE BALLAST on the city's flat-roof gravel (Slot.RoofFlat, Art/City/city_roof_flat.png, a
+        /// seamless grey stone speckle): mapped in world metres, BallastRepM a repeat, u along the way, v across.</summary>
+        public const float BallastRepM = 1.0f;
+        static Vector2 BU(Way w, int i, float across) => new Vector2(w.length * i / w.n / BallastRepM, across / BallastRepM);
+
         static int EmitTies(Way w, int i)
         {
             float s0 = w.length * i / w.n, s1 = w.length * (i + 1) / w.n;
@@ -908,9 +973,9 @@ namespace PSXRacing.City
                 float drop = dress ? RailH : 0.04f;
                 var nIn = new Vector3(-w.nrm[i].x * sgn, 0f, -w.nrm[i].y * sgn);
                 Quad(P(ai, yai), P(bi, ybi), P(bi, ybi - drop), P(ai, yai - drop), nIn,
-                     R(UvWeb, 0f, 0f), R(UvWeb, 1f, 0f), R(UvWeb, 1f, 1f), R(UvWeb, 0f, 1f));
+                     R(UvHeadLane, 0f, 0f), R(UvHeadLane, 1f, 0f), R(UvHeadLane, 1f, 1f), R(UvHeadLane, 0f, 1f));
                 Quad(P(ao, yao), P(bo, ybo), P(bo, ybo - drop), P(ao, yao - drop), -nIn,
-                     R(UvWeb, 0f, 0f), R(UvWeb, 1f, 0f), R(UvWeb, 1f, 1f), R(UvWeb, 0f, 1f));
+                     R(UvHeadLane, 0f, 0f), R(UvHeadLane, 1f, 0f), R(UvHeadLane, 1f, 1f), R(UvHeadLane, 0f, 1f));
             }
         }
 
@@ -945,7 +1010,7 @@ namespace PSXRacing.City
                              UvWhite = SR(128, 128, 64, 64), UvBlack = SR(192, 128, 64, 64), UvGalv = SR(256, 128, 64, 64), UvGate = SR(0, 192, 512, 32);
         /// <summary>From the nearest rail: the stop line 15 ft (4.6 m), the mast 12 ft (3.7 m); the RXR's middle this far
         /// before the stop line; the mast this far past the pavement edge.</summary>
-        public const float StopFromRailM = 4.6f, MastFromRailM = 3.7f, RxrBackM = 30f, MastOutM = 1.0f, PaintUpM = 0.014f;
+        public const float StopFromRailM = 4.6f, MastFromRailM = 3.7f, RxrBackM = 30f, MastOutM = 1.0f, PaintUpM = 0.014f, MouthClearM = 6f;
 
         static float RoadOrEdgeY(CityMap.Edge e, Vector2 p, float s)
         {
@@ -986,11 +1051,11 @@ namespace PSXRacing.City
                 float l0 = e.oneway ? -e.width * 0.5f : 0f, l1 = e.width * 0.5f;   // across, + right
                 var cS = e.PointAt(sStop);
                 // the stop line (24 in), across the approach lanes
-                if (InTile(cS + right * ((l0 + l1) * 0.5f), min, max))
+                if (InTile(cS + right * ((l0 + l1) * 0.5f), min, max) && !InMouth(map, trims, c.edge, sStop, MouthClearM))   // the junction's own bar is the stop line
                     Paint(e, sStop, cS, fwd, right, l0 + 0.3f, l1 - 0.3f, -0.3f, 0.3f);
                 // the RXR marking, in each approach lane
                 float sR = sStop - dir * RxrBackM;
-                if (sR > 6f && sR < e.length - 6f)
+                if (sR > 6f && sR < e.length - 6f && !InMouth(map, trims, c.edge, sR - 4.5f, MouthClearM) && !InMouth(map, trims, c.edge, sR + 4.5f, MouthClearM))
                 {
                     var cR = e.PointAt(sR); var fR = e.TangentAt(sR) * dir; var rR = new Vector2(fR.y, -fR.x);
                     int lanes = Mathf.Max(1, e.oneway ? e.lanes : (e.lanes + 1) / 2);
@@ -1118,7 +1183,7 @@ namespace PSXRacing.City
             int j = i + 1;
             float g = Gauge * 0.5f, fw = FlangeW, h = HeadW;
             float[] cut = { g + h, g, g - fw, -(g - fw), -g, -(g + h) };
-            Rect[] uv = { UvHead, UvTie, default, UvTie, UvHead };
+            Rect[] uv = { UvHeadLane, UvTie, default, UvTie, UvHeadLane };
             float u0 = (i & 1) == 0 ? 0f : 1f, u1 = 1f - u0;
             for (int k = 0; k < uv.Length; k++)
             {
@@ -1128,6 +1193,49 @@ namespace PSXRacing.City
                 float ya0 = Flush(a0, w.tor[i]), ya1 = Flush(a1, w.tor[i]), yb0 = Flush(b0, w.tor[j]), yb1 = Flush(b1, w.tor[j]);
                 Quad(P(a0, ya0), P(b0, yb0), P(b1, yb1), P(a1, ya1), Vector3.up,
                      R(uv[k], u0, 0f), R(uv[k], u1, 0f), R(uv[k], u1, 1f), R(uv[k], u0, 1f));
+            }
+        }
+
+        /// <summary>A JUNCTION MOUTH (12-04 follow-up): arc position s on edge ei lies within a junction's patch, its crosswalk
+        /// and stop bar (CitySignals.CrossStopBackM past the trim), or <paramref name="extra"/> beyond them.</summary>
+        public static bool InMouth(CityMap map, CityMeshes.Trims trims, int ei, float s, float extra)
+        {
+            if (trims == null || trims.patch == null || trims.atA == null || ei < 0) return false;
+            var e = map.edges[ei];
+            float band = CitySignals.CrossStopBackM + extra;
+            if (e.a >= 0 && e.a < trims.patch.Length && trims.patch[e.a] && s < trims.atA[ei] + band) return true;
+            if (e.b >= 0 && e.b < trims.patch.Length && trims.patch[e.b] && s > e.length - trims.atB[ei] - band) return true;
+            return false;
+        }
+
+        /// <summary>Tools: the approaches of an at-grade crossing whose stop line / RXR the junction mouth rule left out.</summary>
+        public static void MouthCensus(CityMap map, CityMeshes.Trims trims, Crossing c, out int stops, out int rxrs)
+        {
+            stops = rxrs = 0;
+            if (c.edge < 0) return;
+            var e = map.edges[c.edge]; var w = c.way;
+            float best = float.MaxValue, sX = 0f;
+            for (int i = 0; i + 1 < e.pts.Length; i++)
+            {
+                Vector2 a = e.pts[i], d = e.pts[i + 1] - a;
+                float L2 = d.sqrMagnitude;
+                float t = L2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(c.at - a, d) / L2) : 0f;
+                float dd = (a + d * t - c.at).sqrMagnitude;
+                if (dd < best) { best = dd; sX = e.s[i] + (e.s[i + 1] - e.s[i]) * t; }
+            }
+            var tg = e.TangentAt(sX);
+            int mi = (c.i0 + c.i1) / 2;
+            var trackDir = new Vector2(w.nrm[mi].y, -w.nrm[mi].x);
+            float sin = Mathf.Max(0.35f, Mathf.Abs(tg.x * trackDir.y - tg.y * trackDir.x));
+            float half = Gauge * 0.5f + HeadW;
+            for (int dir = -1; dir <= 1; dir += 2)
+            {
+                if (e.oneway && dir < 0) continue;
+                float sStop = sX - dir * (half + StopFromRailM) / sin;
+                if (sStop < 0f || sStop > e.length) continue;
+                if (InMouth(map, trims, c.edge, sStop, MouthClearM)) stops++;
+                float sR = sStop - dir * RxrBackM;
+                if (sR > 6f && sR < e.length - 6f && (InMouth(map, trims, c.edge, sR - 4.5f, MouthClearM) || InMouth(map, trims, c.edge, sR + 4.5f, MouthClearM))) rxrs++;
             }
         }
 

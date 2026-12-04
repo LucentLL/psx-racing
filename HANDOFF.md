@@ -2,6 +2,13 @@
 
 **Default OFF.** `PSX_CITY_RAIL=1` draws the track (a city bake: the env is in the bake signature); LAB row `cityrail` (BuiltIn). `PSX_CITY_RAIL_LIGHT=0` leaves out the light rail and the streetcar; `PSX_CITY_RAIL_FURNITURE=0` the crossings' hardware and paint. **The tile cache format goes 6 -> 7** (a fourteenth mesh, `TileMeshes.rail`): every existing bake must be rebuilt.
 
+FOLLOW-UP 12-04 (coordinator's five fixes, re-shot 16:36; sheets in the agent's scratch `cityrail1204\sheets3`, frames `proof4`):
+1. **Junction mouths: MET.** Where a crossing's panels fall inside a junction's crosswalk and stop-bar band (`CitySignals.CrossStopBackM` past the trim) only the rail heads and flangeways are drawn, so the crosswalk stays on top; no stop line or RXR is painted inside a junction or within 6 m of its crosswalk / bar (`CityRail.InMouth`). Touches 84 of the 223 at-grade crossings: panels cut at 54, 94 approach stop lines left to the junction's own bar, 15 RXR left out. Examples mouth1 (Brookshire Blvd, = xing1), mouth2 (Old Statesville Rd), mouth3 (East Arrowood Rd).
+2. **Height tolerance 0.7 m: MET.** A road up to 0.7 m over the line's smoothed ground is crossed at grade, the track rising to it (ease at least 30 m, long enough that the steepest grade stays at 2 %); the road does not move. AT-GRADE 179 -> 223, HEIGHT-FAULT 48 -> 4. Heavy rail drawn 512.2 -> 519.5 of 527.8 km, light rail 61.3 -> 63.8 of 69.6 km.
+3. **Ballast: MET at beside2-4 and yard1, NOT MET at beside1.** The bed is now the flat roofs' grey gravel (`Slot.RoofFlat`, Art/City/city_roof_flat.png, seamless, 1 m a repeat in world metres), tinted 1.35/1.4/1.5 (`CityWorld.RailBallastTint`); the rail sides are dark steel (no more rust band, which made the reddish strip), heads stay bright. Noon, bed vs the grass beside it: beside2 1.10x, beside3 1.08x, beside4 1.29x, yard1 1.16x (untinted gravel read 0.64-0.95x). At beside1 the line lies far off and below the road and still reads as a thin dark line (0.72x).
+4. **Trees: MET.** The bed is no longer in the mask the trees plant on (that reshuffled every later tree: the squares try on, leftovers move to the roadsides). `CityTrees` plants as with the track off, then `CityRail.DropTrees` takes out the trees standing on a bed and the bed joins the mask for the understory only. Over 40 track tiles: 172 trees removed from beds, **0 trees changed anywhere else** (place, height, species and yaw compared tree by tree, OFF vs ON). Poles and signs no longer see the bed either (not counted).
+5. **Streetcar rails: MET.** Heads in a lane on the dark iron band: 1.34x the asphalt at noon (was 2.40x).
+Also: per-crossing cost now 1.35 ms mean, 11.7 ms worst, 34,020 triangles worst (the tile sample moved to the tiles of the new crossings; read with care); rays at all 223 at-grade crossings identical OFF | ON.
 VERDICT BY PICTURE (EDITOR frames, noon; sheets in the agent's scratch `cityrail1204\sheets`):
 1. Heavy rail on its own ground: **MET.** Ballast bed, ties every 0.495 m, two rails at 1.435 m, curved lines (Gaussian along each way, ends pinned), smoothed grades (sigma 20 m then 8 m, never more than 0.15 m under the ground). Parallel tracks and yards as mapped (beside1-4, yard1: nine yard tracks and their switch ladder at -311, 6212). Where two ways' beds overlap (a switch, a ladder) each way stands 0-16 mm apart by its id, so they do not flicker. Up close the ballast is the structure atlas's weathered concrete band tinted grey, not stones: it reads as a bed, not as gravel (no new ballast texture was made).
 2. Where rail meets road: **MET with a long fault list.** 179 at-grade crossings drawn: concrete panels, flangeways and rail heads flush on the drawn road (render-only), a mast each approach with crossbuck, two incandescent flashers on a black crossarm and the gate raised, 24 in stop line 15 ft from the rail, RXR marking 30 m before it (xing1-8). 57 rail-over-road crossings drawn as plain girder decks on piers (every 24 m, never in a lane) and abutments, with 4.3 m kept (bridge1-3). 48 road-over decks pass over the track. Everything else is a listed fault and the dress ends 10 m short: HEIGHT-FAULT 48, BRIDGE-FAULT 100 (39 places), LOW-DECK 101 (57 places: the game's overpasses stand under 5 m over the line). From the driver's seat 55 m back the crossing shows as its RXR and masts; the panels only show within ~30 m.
@@ -18,58 +25,14 @@ NOT VERIFIED: no exe, no play mode, no moving drive (pop-in at the tile ring is 
 
 DECISION FOR THE COORDINATOR: of the 48 HEIGHT-FAULTs, 41 are the road standing +0.30 to +0.66 m over the line's smoothed lattice ground (the roads sit on their own build-up); a 0.7 m tolerance would draw them with the same 30 m ease (2 % at most). Left at the brief's 0.3 m.
 
-HEIGHT FAULTS (map says level crossing, game road vs the line's ground > 0.3 m; dress ends 10 m short each side). Game x, z | lat,lon | road | class | line | mapped LC | road minus line:
+HEIGHT FAULTS after the follow-up's 0.7 m ruling (map says level crossing; game road vs the line's ground outside -0.3 .. +0.7 m; dress ends 10 m short each side):
 
-| game x, z | lat,lon | road | cls | line | node | dy m |
-|---|---|---|---|---|---|---|
-| -13152.4, -5773.4 | 35.132610,-80.962270 | Westinghouse Boulevard | 2 | rail | LC | +0.42 |
-| -5360.3, -5218.1 | 35.137600,-80.876620 | (ramp) | 2 | rail | -- | -0.37 |
-| -2091.8, 26253.5 | 35.420800,-80.840700 | Ramah Church Road | 2 | rail | -- | +0.39 |
-| 1113.9, 12958.2 | 35.301160,-80.805460 | Nevin Road | 2 | rail | LC | +0.31 |
-| 12037.6, -10364.9 | 35.091290,-80.685390 | Stallings Road | 2 | rail | LC | +0.31 |
-| -284.8, 8342.8 | 35.259630,-80.820830 | North Graham Street | 2 | rail | LC | +0.35 |
-| -7958.4, -8201.1 | 35.110760,-80.905170 | East Westinghouse Boulevard | 2 | rail | LC | +0.66 |
-| -1339.3, 5231.1 | 35.231630,-80.832420 | East 12th Street | 2 | light_rail | LC | -1.29 |
-| -1341.9, 5234.3 | 35.231660,-80.832450 | East 12th Street | 2 | light_rail | LC | -1.12 |
-| -15158.9, 5360.7 | 35.232800,-80.984310 | Old Dowd Road | 1 | rail | LC | +0.32 |
-| -12546.4, -6841.8 | 35.122990,-80.955600 | John Price Road | 1 | rail | LC | +0.34 |
-| -11070.8, -7801.3 | 35.114360,-80.939380 | Nevada Boulevard | 1 | rail | LC | +0.44 |
-| 17625.7, 4267.2 | 35.222960,-80.623980 | Cabarrus Road | 1 | rail | LC | +0.51 |
-| 743.8, 10166.8 | 35.276040,-80.809520 | Jeff Adams Drive | 1 | rail | LC | +0.41 |
-| -6474.4, 8681.7 | 35.262680,-80.888860 | South Hoskins Road | 1 | rail | LC | +0.62 |
-| 1151.3, 7074.7 | 35.248220,-80.805050 | East 36th Street | 1 | rail | LC | +0.33 |
-| -5507.4, -2528.0 | 35.161810,-80.878230 | Old Pineville Road | 1 | rail | LC | +0.44 |
-| -8723.4, 9953.6 | 35.274120,-80.913580 | Toddville Road | 1 | rail | LC | +0.54 |
-| -2047.5, 25979.0 | 35.418330,-80.840210 | Fourth Street | 1 | rail | LC | +0.58 |
-| -1820.8, 23784.3 | 35.398580,-80.837720 | Holbrooks Road | 1 | rail | LC | +0.40 |
-| -108.0, 19999.2 | 35.364520,-80.818890 | Independence Hill Road | 1 | rail | LC | +0.37 |
-| 905.8, 10420.4 | 35.278320,-80.807750 | Trailer Drive | 1 | rail | LC | +0.43 |
-| -11543.3, -6836.4 | 35.123040,-80.944580 | Nevada Boulevard | 1 | rail | LC | +0.35 |
-| 12384.9, 3218.5 | 35.213520,-80.681580 | Parkton Road | 1 | rail | LC | +0.37 |
-| 5706.9, -2509.2 | 35.161980,-80.754970 | Thermal Road | 1 | rail | LC | +0.47 |
-| 3003.4, 713.0 | 35.190980,-80.784690 | Richland Drive | 1 | rail | LC | +0.50 |
-| 17053.4, -15206.1 | 35.047730,-80.630260 | Hayes Road | 1 | rail | LC | +0.32 |
-| 9860.1, -8344.7 | 35.109470,-80.709330 | Tank Town Road | 1 | rail | LC | +0.37 |
-| -13801.4, 11807.4 | 35.290810,-80.969400 | Rhyne Road | 1 | rail | LC | +0.34 |
-| -8784.5, 10841.2 | 35.282110,-80.914250 | Toddville Road | 1 | rail | LC | +0.40 |
-| -7607.3, 10607.3 | 35.280010,-80.901310 | Old Mount Holly Road | 1 | rail | LC | +0.52 |
-| 237.9, 3440.9 | 35.215520,-80.815090 | Pecan Avenue | 1 | rail | LC | +0.30 |
-| -5577.0, 8336.2 | 35.259570,-80.879000 | Rozzelles Ferry Road | 1 | rail | LC | +0.42 |
-| -5191.2, 10180.9 | 35.276170,-80.874760 | Chesapeake Drive | 1 | rail | LC | +0.33 |
-| -6206.4, -9968.5 | 35.094860,-80.885920 | Industrial Drive | 1 | rail | LC | +0.34 |
-| -8409.5, -7671.3 | 35.115530,-80.910130 | Nations Ford Road | 1 | rail | LC | +0.38 |
-| 6785.1, 14240.1 | 35.312690,-80.743130 | Institute Circle | 1 | light_rail | LC | +0.32 |
-| 6783.9, 14245.2 | 35.312740,-80.743140 | Institute Circle | 1 | light_rail | LC | +0.44 |
-| -3886.1, 2868.2 | 35.210370,-80.860410 | East Tremont Avenue | 1 | light_rail | LC | +0.31 |
-| -3888.3, 2871.4 | 35.210400,-80.860440 | East Tremont Avenue | 1 | light_rail | LC | +0.40 |
-| -6143.5, -9361.6 | 35.100320,-80.885230 | Rodney Street | 0 | rail | LC | +0.54 |
-| 798.4, 6940.4 | 35.247010,-80.808930 | East 33rd Street | 0 | rail | LC | +0.30 |
-| 1426.1, 7059.9 | 35.248090,-80.802030 | East 37th Street | 0 | rail | LC | +0.35 |
-| -1527.8, 22892.6 | 35.390550,-80.834500 | Meacham Farm Drive | 0 | rail | LC | +0.30 |
-| -6141.5, -9355.6 | 35.100380,-80.885210 | Rodney Street | 0 | rail | LC | +0.41 |
-| 595.0, 2758.9 | 35.209380,-80.811160 | Bascom Street | 0 | rail | LC | -0.33 |
-| -4502.5, 1939.7 | 35.202010,-80.867190 | Poindexter Drive | 0 | light_rail | LC | +0.31 |
-| -4505.7, 1942.7 | 35.202040,-80.867230 | Poindexter Drive | 0 | light_rail | LC | +0.35 |
+| game x, z | lat,lon | road | cls | line | dy m |
+|---|---|---|---|---|---|
+| -5360.3, -5218.1 | 35.137600,-80.876620 | (ramp) | 2 | rail | -0.37 |
+| -1339.3, 5231.1 | 35.231630,-80.832420 | East 12th Street | 2 | light rail | -1.29 |
+| -1341.9, 5234.3 | 35.231660,-80.832450 | East 12th Street | 2 | light rail | -1.12 |
+| 595.0, 2758.9 | 35.209380,-80.811160 | Bascom Street | 0 | rail | -0.33 |
 
 BRIDGE FAULTS (mapped rail bridge with under 4.3 m over the game's road; the 12 on the biggest roads; all 100 in rail_lists.txt). Game x, z | lat,lon | road | class | clearance m:
 

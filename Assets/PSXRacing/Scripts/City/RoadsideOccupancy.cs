@@ -363,7 +363,8 @@ namespace PSXRacing.City
                 }
             }
             CityNoiseWalls.MarkOccupancy(map, o, tx, tz);   // (noise walls 12-01) nothing grows through a wall
-            CityRail.MarkOccupancy(map, trims, buildings, o, tx, tz);   // (city rail 12-04) nothing grows in the ballast
+            // (city rail 12-04 follow-up) NOT here: a mask the trees plant on reshuffles every tree after it (the squares try on,
+            // the leftovers move to the roadsides). CityTrees takes the trees standing on a bed out after planting, then marks it.
             return o;
         }
 

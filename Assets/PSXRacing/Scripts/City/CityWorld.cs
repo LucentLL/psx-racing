@@ -1698,7 +1698,7 @@ namespace PSXRacing.City
                 if (rmr != null)
                 {
                     var ms = rmr.sharedMaterials;
-                    if (ms.Length > 2) { var src = ms[1]; ms[0] = RailBallastMat(src); ms[2] = RailSignMat(src); rmr.sharedMaterials = ms; }
+                    if (ms.Length > 2) { if (RailBallastTint != Color.white) ms[0] = RailBallastMat(ms[0]); ms[2] = RailSignMat(ms[1]); rmr.sharedMaterials = ms; }
                 }
                 SunShadows.Exclude(g);
                 meshes.Add(tm.rail);
@@ -2132,10 +2132,10 @@ namespace PSXRacing.City
         /// CityNoiseWalls.BrickST (the mesh's UVs are the panel's: the brick then lies exactly as before).</summary>
         static Material railSignMat, railBallastMat;
         static Texture2D railSignTex;
-        /// <summary>CITY RAIL: the ballast's tint over the structure atlas's weathered band, set by measuring the bed against the
-        /// ground beside it in the same EDITOR frame (12-04, noon): 0.6 read 0.83-0.94x the grass, 0.75 1.0-1.15x; 0.85 aims at the
-        /// 1.2-1.3x a grey granite bed shows beside grass.</summary>
-        public static Color RailBallastTint = new Color(0.85f, 0.85f, 0.87f, 1f);
+        /// <summary>CITY RAIL: the ballast is the flat roofs' grey gravel (Slot.RoofFlat, world metres), tinted from the measurement
+        /// against the grass beside it in the same EDITOR frame at noon (12-04 follow-up): untinted 0.64-0.95x, at 1.4 1.1-1.3x
+        /// (beside2-4, yard1), the lighter grey a granite bed shows beside grass.</summary>
+        public static Color RailBallastTint = new Color(1.35f, 1.4f, 1.5f, 1f);   // (12-04 follow-up) over the flat roofs' grey gravel: a cool light grey
         static Material RailBallastMat(Material src)
         {
             if (src == null) return src;
