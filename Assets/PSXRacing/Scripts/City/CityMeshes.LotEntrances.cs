@@ -75,15 +75,15 @@ namespace PSXRacing.City
 
         public static class LotEntStats
         {
-            public static int lots, usableBefore, served, repaired, derived, derivedSecond, onTrunk, nearJunction, throughStalls, farReach, longDrive, linked, left, connectors, throats;
+            public static int lots, usableBefore, served, repaired, derived, derivedSecond, onTrunk, nearJunction, throughStalls, farReach, longDrive, linked, left, connectors, throats, yieldedToSign;
             public static float ms, msUsable, msTouch, msDerive, kerbFillM;
             public static readonly List<string> leftAt = new List<string>();
-            public static void Reset() { lots = usableBefore = served = repaired = derived = derivedSecond = onTrunk = nearJunction = throughStalls = farReach = longDrive = linked = left = connectors = throats = 0; ms = msUsable = msTouch = msDerive = 0f; leftAt.Clear(); }
+            public static void Reset() { lots = usableBefore = served = repaired = derived = derivedSecond = onTrunk = nearJunction = throughStalls = farReach = longDrive = linked = left = connectors = throats = yieldedToSign = 0; ms = msUsable = msTouch = msDerive = 0f; leftAt.Clear(); }
             public static string Line() =>
                 $"lot entrances ({(LotEntOn ? "ON" : "OFF (PSX_CITY_LOTENT=0)")}): {lots} lots; {usableBefore} had a usable entrance in the data, {served} reached through a lot that has one; " +
                 $"{repaired} entrances of the data paved through to their lot, {derived} derived on the street frontage (+{derivedSecond} second ones on a frontage over {LotEntTwoM:0} m; " +
                 $"{onTrunk} on a trunk road, {nearJunction} within {LotEntCornerM:0} m of a corner, {throughStalls} through a stall row (its lines taken out), {farReach} {LotEntReachM:0}-{LotEntFarReachM:0} m from the street, {longDrive} by a drive of {LotEntFarReachM:0}-{LotEntDriveReachM:0} m); " +
-                $"{linked} lots joined to a lot that has a way in by a paved link (within {LotEntLinkM:0} m); {left} lots left with none; {connectors} paved corridors, {throats} kerb openings; {LotEntSource}, {ms:0} ms (the data's entrances {msUsable:0}, lots that join {msTouch:0}, frontage {msDerive:0})";
+                $"{linked} lots joined to a lot that has a way in by a paved link (within {LotEntLinkM:0} m); {left} lots left with none; {connectors} paved corridors, {throats} kerb openings, {yieldedToSign} yard driveway places passed over for a sign; {LotEntSource}, {ms:0} ms (the data's entrances {msUsable:0}, lots that join {msTouch:0}, frontage {msDerive:0})";
         }
 
         static CityMap lotEntMapFor;
@@ -1274,8 +1274,28 @@ namespace PSXRacing.City
                             float want = count == 1 ? 0.5f * (run.s0 + run.s1) : run.s0 + F * (c == 0 ? 0.25f : 0.75f);
                             float s = run.ss[0];
                             foreach (float cs in run.ss) if (Mathf.Abs(cs - want) < Mathf.Abs(s - want)) s = cs;
-                            if (!float.IsNaN(lastS) && Mathf.Abs(s - lastS) < 2f * half + 6f) continue;
-                            if (!LotPath(map, e, s, run.side, 0f, li, reach, false, false, false, out var info)) continue;
+                            LotPathInfo info = default;
+                            if (map.lots[li].yard && YardVetoes.Count > 0)
+                            {
+                                // (yards fix) a yard's driveway yields to a sign: the place nearest the wanted one whose
+                                // way keeps 1.5 m clear of every vetoed sign foot, else none
+                                var order = new List<float>(run.ss);
+                                order.Sort((x, y) => Mathf.Abs(x - want).CompareTo(Mathf.Abs(y - want)));
+                                bool found = false;
+                                foreach (float cs in order)
+                                {
+                                    if (!float.IsNaN(lastS) && Mathf.Abs(cs - lastS) < 2f * half + 6f) continue;
+                                    if (!LotPath(map, e, cs, run.side, 0f, li, reach, false, false, false, out info)) continue;
+                                    if (YardWayHitsSign(info.mouth, info.n, info.t, half, info.gap)) { LotEntStats.yieldedToSign++; continue; }
+                                    s = cs; found = true; break;
+                                }
+                                if (!found) continue;
+                            }
+                            else
+                            {
+                                if (!float.IsNaN(lastS) && Mathf.Abs(s - lastS) < 2f * half + 6f) continue;
+                                if (!LotPath(map, e, s, run.side, 0f, li, reach, false, false, false, out info)) continue;
+                            }
                             ents.Add(new CityMap.LotEntrance { edge = run.edge, s = s, side = (sbyte)run.side, half = half });
                             LotEntCorridor(map, e, s, run.side, half, li, info.gap, lots);
                             if (info.stallsAcross) LotEntClearStalls(map.lots[li], info.mouth, info.n, info.t, half, info.gap);
@@ -1344,6 +1364,7 @@ namespace PSXRacing.City
                 if (LineModel.CityPhaseC || LineModel.TaperFloorOn) Mix(0x43495459 ^ (LineModel.CityPhaseC ? 2 : 0) ^ (LineModel.TaperFloorOn ? 1 : 0));
                 Mix(map.footprints != null ? map.footprints.Length : 0); Mix(map.edges.Length);
                 if (GreenOn) Mix(0x47524e ^ GreenRingCount);   // (round 3) corridors stop at the green outlines
+                if (YardsOn) { Mix(0x564554 ^ YardVetoes.Count); foreach (var v in YardVetoes) { MixF(v.x); MixF(v.y); } }   // (yards fix) the signs a yard's driveway yields to
                 foreach (var e in map.edges) { MixF(e.length); MixF(e.width); Mix(e.cls); }
                 foreach (var L in map.lots)
                 {

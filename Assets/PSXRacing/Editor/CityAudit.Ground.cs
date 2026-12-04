@@ -50,6 +50,53 @@ namespace PSXRacing.EditorTools
             if (map == null || !CityMeshes.YardsOn || !CityMeshes.Ground2On) { Debug.LogError("[YardBake] no map, or the yards are off"); code = 1; }
             else
             {
+                // (yards fix 12-04 PM) THE SIGNS: every business pole sign and billboard on the tiles a yard's driveway
+                // reaches, as placed (no sign yields to a yard or its driveway); a sign foot inside a yard driveway's way
+                // (+1.5 m) becomes a veto the next pass moves that driveway off. Run until "conflicts 0".
+                {
+                    var trims = CityMeshes.NodeTrims(map);
+                    var bld = CityBuildings.Precompute(map);
+                    var tileSet = new HashSet<long>();
+                    foreach (var w in CityMeshes.YardWays)
+                        for (int k = 0; k <= 1; k++)
+                        {
+                            var p = w.mouth + w.n * (k * w.gap);
+                            tileSet.Add(((long)Mathf.FloorToInt(p.x / CityMeshes.TileSize) << 32) ^ (uint)Mathf.FloorToInt(p.y / CityMeshes.TileSize));
+                        }
+                    int conflicts = 0, signs = 0, tilesN = 0;
+                    var newV = new List<Vector2>(CityMeshes.YardVetoes);
+                    foreach (long key in tileSet)
+                    {
+                        int tx = (int)(key >> 32), tz = (int)(uint)(key & 0xFFFFFFFF);
+                        var tm = CityMeshes.Build(map, trims, bld, tx, tz);
+                        if (tm == null) continue;
+                        var tt = CityTrees.Build(map, trims, bld, tm, tx, tz);
+                        tilesN++;
+                        if (tt != null && tt.signs != null)
+                            foreach (var sg in tt.signs.signs)
+                            {
+                                signs++;
+                                foreach (var w in CityMeshes.YardWays)
+                                {
+                                    var d = sg.pos - w.mouth;
+                                    if (d.sqrMagnitude > (w.gap + 40f) * (w.gap + 40f)) continue;
+                                    float a = Vector2.Dot(d, w.n), b = Vector2.Dot(d, w.t);
+                                    if (a >= -3.5f - CityMeshes.YardSignClearM && a <= w.gap + 1f + CityMeshes.YardSignClearM && Mathf.Abs(b) <= w.half + 2.3f + CityMeshes.YardSignClearM)
+                                    {
+                                        conflicts++;
+                                        bool have = false; foreach (var v in newV) if ((v - sg.pos).sqrMagnitude < 0.01f) have = true;
+                                        if (!have) newV.Add(sg.pos);
+                                        Debug.Log($"[YardBake] SIGN {sg.kind} at ({sg.pos.x:0.0},{sg.pos.y:0.0}) inside a yard driveway's way at ({w.mouth.x:0.0},{w.mouth.y:0.0})");
+                                        break;
+                                    }
+                                }
+                            }
+                        if (tt != null && tt.mesh != null) UnityEngine.Object.DestroyImmediate(tt.mesh);
+                        CnDestroy(tm);
+                    }
+                    Debug.Log($"[YardBake] SIGNS: {tilesN} tiles with a yard driveway, {signs} signs, conflicts {conflicts} (vetoes {CityMeshes.YardVetoes.Count} -> {newV.Count}); {CityMeshes.LotEntStats.yieldedToSign} driveway places passed over for a sign");
+                    CityMeshes.YardVetoes.Clear(); CityMeshes.YardVetoes.AddRange(newV);
+                }
                 string p1 = "Assets/PSXRacing/Resources/" + CityMeshes.YardResName + ".bytes";
                 var b1 = CityMeshes.YardBytes();
                 File.WriteAllBytes(p1, b1); AssetDatabase.ImportAsset(p1);

@@ -157,7 +157,7 @@ namespace PSXRacing.City
             if (parcels == null || parcels.Length == 0) { Debug.LogWarning("[City] yards: no parcels (charlotte_landuse.bytes)"); return; }
             var lots = new List<CityMap.Lot>(map.lots ?? System.Array.Empty<CityMap.Lot>());
             int l0 = lots.Count;
-            yRecs.Clear(); YardDebug.Clear(); yDbgPts.Clear(); yardGroups = null;
+            yRecs.Clear(); YardDebug.Clear(); yDbgPts.Clear(); yardGroups = null; YardReadVetoes();
             foreach (var item in (System.Environment.GetEnvironmentVariable("PSX_YARD_DEBUG") ?? "").Split('/'))
             {
                 var v = item.Split(','); if (v.Length < 2) continue;
@@ -575,7 +575,7 @@ namespace PSXRacing.City
         /// </summary>
         public static void YardClearWays(CityMap map)
         {
-            YardStats.waysCleared = YardStats.islandsCleared = 0;
+            YardStats.waysCleared = YardStats.islandsCleared = 0; YardWays.Clear();
             if (!YardsOn || YardLotsFrom < 0 || map.lotEntrances == null) return;
             EnsureLots(map);
             // first every yard entrance's frame (the lots' caches as they are), then the changes
@@ -619,6 +619,23 @@ namespace PSXRacing.City
                     }
                 LotEntClearStalls(map.lots[li], mouth, n, t, half, gap);
                 if (any) YardStats.waysCleared++;
+                // (yards fix 12-04 PM) the corridor lots of this way are a yard's driveway: no sign yields to them
+                // (the driveway yields to the sign instead: the vetoes, YardBake)
+                if (LotEntLotsFrom >= 0)
+                {
+                    var mid = mouth + n * Mathf.Min(gap * 0.5f, 6f);
+                    var ll = LotsInTile(map, Mathf.FloorToInt(mid.x / TileSize), Mathf.FloorToInt(mid.y / TileSize));
+                    if (ll != null)
+                        foreach (int lj in ll)
+                        {
+                            if (lj < LotEntLotsFrom || !map.lots[lj].aisleOnly || map.lots[lj].yardDrive) continue;
+                            var b = map.lots[lj].box;
+                            if (mid.x < b.x - 0.5f || mid.x > b.z + 0.5f || mid.y < b.y - 0.5f || mid.y > b.w + 0.5f) continue;
+                            if (!InRing(map.lots[lj].ring, mid)) continue;
+                            map.lots[lj].yardDrive = true;
+                        }
+                }
+                YardWays.Add((mouth, n, t, half, gap));
             }
             lotMapFor = null;   // the lots' caches again (the holes' boxes)
         }
@@ -804,9 +821,55 @@ namespace PSXRacing.City
                     w.Write(r.c.x); w.Write(r.c.y); w.Write(r.tW.x); w.Write(r.tW.y); w.Write(r.nW.x); w.Write(r.nW.y);
                     w.Write(r.s); w.Write(r.D); w.Write(r.ta); w.Write(r.tb); w.Write((byte)r.kind); w.Write(r.parcel);
                 }
+                // (yards fix) the sign feet a yard's driveway must keep 1.5 m clear of (YardBake), after the records
+                w.Write(YardVetoes.Count);
+                foreach (var v in YardVetoes) { w.Write(v.x); w.Write(v.y); }
                 w.Flush();
                 return ms.ToArray();
             }
+        }
+
+        /// <summary>(yards fix 12-04 PM) Sign feet (business pole signs and billboards as placed with the yards off)
+        /// that a yard's driveway keeps 1.5 m clear of: kept at the end of charlotte_yards.bytes (YardBake), read
+        /// whatever the records' key. A yard's driveway that would cover one is moved along the frontage, or not built.</summary>
+        public static readonly List<Vector2> YardVetoes = new List<Vector2>();
+        /// <summary>Every yard entrance's way after the pass (YardClearWays): mouth, n, t, half, gap.</summary>
+        public static readonly List<(Vector2 mouth, Vector2 n, Vector2 t, float half, float gap)> YardWays = new List<(Vector2, Vector2, Vector2, float, float)>();
+        public const float YardSignClearM = 1.5f;
+
+        static void YardReadVetoes()
+        {
+            YardVetoes.Clear();
+            if (System.Environment.GetEnvironmentVariable("PSX_YARD_NOVETO") == "1") return;
+            var ta = Resources.Load<TextAsset>(YardResName);
+            if (ta == null) return;
+            try
+            {
+                using (var r = new System.IO.BinaryReader(new System.IO.MemoryStream(ta.bytes)))
+                {
+                    if (r.ReadUInt32() != YardMagic || r.ReadInt32() != YardVersion) return;
+                    r.ReadUInt32(); int n = r.ReadInt32();
+                    r.BaseStream.Position += (long)n * 45;
+                    if (r.BaseStream.Position + 4 > r.BaseStream.Length) return;
+                    int nv = r.ReadInt32();
+                    for (int i = 0; i < nv; i++) YardVetoes.Add(new Vector2(r.ReadSingle(), r.ReadSingle()));
+                }
+            }
+            catch (System.Exception) { }
+            finally { Resources.UnloadAsset(ta); }
+        }
+
+        /// <summary>Would a driveway way (mouth, n, t, half, gap) come within YardSignClearM of a vetoed sign foot?</summary>
+        public static bool YardWayHitsSign(Vector2 mouth, Vector2 n, Vector2 t, float half, float gap)
+        {
+            foreach (var v in YardVetoes)
+            {
+                var d = v - mouth;
+                if (d.sqrMagnitude > (gap + half + 20f) * (gap + half + 20f)) continue;
+                float a = Vector2.Dot(d, n), b = Vector2.Dot(d, t);
+                if (a >= -3.5f - YardSignClearM && a <= gap + 1f + YardSignClearM && Mathf.Abs(b) <= half + LotEntThroatDropM + YardSignClearM) return true;
+            }
+            return false;
         }
 
         /// <summary>The kept records (null: none, or made for other data or another rule).</summary>

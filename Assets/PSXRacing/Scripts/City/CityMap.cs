@@ -508,6 +508,8 @@ namespace PSXRacing.City
             public bool yard;
             /// <summary>(round 3b) the landuse parcel a yard lot belongs to (-1: none): the rows of one yard join through its paving.</summary>
             public int yardParcel = -1;
+            /// <summary>(yards fix) a driveway corridor into a yard's rows: no sign or prop yields to it (the driveway yields to the sign: CityMeshes.YardVetoes).</summary>
+            public bool yardDrive;
         }
         public Lot[] lots;
         /// <summary>Roads pass L8 (section LENT): a lot's entrance - the street
