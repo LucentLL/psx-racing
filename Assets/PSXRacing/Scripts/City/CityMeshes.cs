@@ -6429,11 +6429,11 @@ namespace PSXRacing.City
                         for (int j = k; j >= 0 && j < n; j -= dir)
                         {
                             float d = Mathf.Abs(sections[j].s - sections[k].s);
-                            if (d >= TaperLenM) break;
-                            taper[j] = Mathf.Min(taper[j], d / TaperLenM);
+                            if (d >= TaperLen) break;
+                            taper[j] = Mathf.Min(taper[j], d / TaperLen);
                             if (KindAt(dir > 0 ? j : j + 1) != KindRail) break;
                         }
-                        if (mineEnd) { tm.railEndsInside++; R11GoreStarts++; }
+                        if (mineEnd) { tm.railEndsInside++; R11GoreStarts++; RaisedEndAt(pk, 'g'); }
                         continue;
                     }
                     if (how == EndConnect)
@@ -6476,11 +6476,11 @@ namespace PSXRacing.City
                             for (int j = k; j >= 0 && j < n; j -= dir)
                             {
                                 float d = Mathf.Abs(sections[j].s - sections[k].s);
-                                if (d >= TaperLenM) break;
-                                taper[j] = Mathf.Min(taper[j], d / TaperLenM);
+                                if (d >= TaperLen) break;
+                                taper[j] = Mathf.Min(taper[j], d / TaperLen);
                                 if (KindAt(dir > 0 ? j : j + 1) != KindRail) break;
                             }
-                            if (mineEnd) tm.railEndsInside++;
+                            if (mineEnd) { tm.railEndsInside++; RaisedEndAt(pk, 'r'); }
                             continue;
                         }
                         // over a drop to its very end, with a little open
@@ -6616,10 +6616,13 @@ namespace PSXRacing.City
                         for (int j = k; j >= 0 && j < n; j += dirT)
                         {
                             float d = Mathf.Abs(sections[j].s - sections[k].s);
-                            if (d >= TaperLenM) break;
-                            taper[j] = Mathf.Min(taper[j], d / TaperLenM);
+                            if (d >= TaperLen) break;
+                            taper[j] = Mathf.Min(taper[j], d / TaperLen);
+                            // (road kerbs 12-04) the sloped end also turns away from the lane, RaisedFlareM at its tip
+                            if (RaisedOn && !Fixed(j) && sections[j].Strip(side) < 0f) flare[j] = Mathf.Max(flare[j], RaisedFlareM * (1f - d / TaperLen));
                             if (Kind(dirT > 0 ? j + 1 : j) != ending) break;
                         }
+                        { var pk2 = e.PointAt(sections[k].s); if (pk2.x >= min.x && pk2.x < max.x && pk2.y >= min.y && pk2.y < max.y) RaisedEndAt(pk2, 'm'); }
                     }
                     if (ending == KindMedian) continue;
                     // a W-beam lead-in carries the line on from a sloped
@@ -7038,9 +7041,9 @@ namespace PSXRacing.City
                     EmitRail(a, b, ia, ib, drop, capA, capB,
                              Mathf.Lerp(v0, v1, t0), Mathf.Lerp(v0, v1, t1),
                              Mathf.Lerp(sinkA, sinkB, t0), Mathf.Lerp(sinkA, sinkB, t1), ovA, ovB,
-                             Mathf.Lerp(TaperFootM, RailH, tpA), Mathf.Lerp(TaperFootM, RailH, tpB));
+                             Mathf.Lerp(TaperFoot, RailH, tpA), Mathf.Lerp(TaperFoot, RailH, tpB));
                     // (bridges round 2) a city street's bridge carries a metal bar on its parapet (CityMeshes.Bridges2)
-                    if (f.elev && conLastWhole) EmitCityRail(e, a, b, ia, ib, Mathf.Lerp(TaperFootM, RailH, tpA), Mathf.Lerp(TaperFootM, RailH, tpB), ovA, ovB, Mathf.Lerp(A.s, B.s, t0), Mathf.Lerp(A.s, B.s, t1));
+                    if (f.elev && conLastWhole) EmitCityRail(e, a, b, ia, ib, Mathf.Lerp(TaperFoot, RailH, tpA), Mathf.Lerp(TaperFoot, RailH, tpB), ovA, ovB, Mathf.Lerp(A.s, B.s, t0), Mathf.Lerp(A.s, B.s, t1));
                     railLog?.Add(new RailRecord
                     {
                         edge = e.index, side = side, node = -1, s0 = Mathf.Lerp(A.s, B.s, t0), s1 = Mathf.Lerp(A.s, B.s, t1),
@@ -7108,8 +7111,8 @@ namespace PSXRacing.City
             if (sf.median)
             {
                 ConCtx("side-median", e.index, side, -1, f.elev);
-                EmitBarrier(eA, eB, outA, v0, v1, sf.capStart, sf.capEnd,
-                            Mathf.Lerp(TaperFootM, BarrierH, taper[i - 1]), Mathf.Lerp(TaperFootM, BarrierH, taper[i]));
+                EmitBarrier(RaisedOn ? fA : eA, RaisedOn ? fB : eB, outA, v0, v1, sf.capStart, sf.capEnd,
+                            Mathf.Lerp(TaperFoot, BarrierH, taper[i - 1]), Mathf.Lerp(TaperFoot, BarrierH, taper[i]));
                 tm.medianJerseyM += Vector2.Distance(new Vector2(eA.x, eA.z), new Vector2(eB.x, eB.z));
             }
 

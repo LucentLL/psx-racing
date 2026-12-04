@@ -20,6 +20,89 @@ namespace PSXRacing.EditorTools
     /// </summary>
     public static partial class CityAudit
     {
+        /// <summary>The concrete pieces within PSX_RAISED_PROBE_R (30 m) of PSX_RAISED_PROBE "id,x,z|..." as the gate records
+        /// them (rule, ends, heights over their base, caps), and the nearest road's height at each end. Out: raised_probe.txt.</summary>
+        public static void RunRaisedProbe()
+        {
+            string root = Directory.GetParent(Application.dataPath).FullName;
+            string dir = Environment.GetEnvironmentVariable("PSX_RAISED_OUT") ?? Path.Combine(root, "raised_audit");
+            Directory.CreateDirectory(dir);
+            var sb = new StringBuilder(); int code = 0;
+            try
+            {
+                var map = CityMap.Get();
+                var trims = CityMeshes.NodeTrims(map);
+                var buildings = CityBuildings.Precompute(map);
+                float R = float.TryParse(Environment.GetEnvironmentVariable("PSX_RAISED_PROBE_R"), out float rr) ? rr : 30f;
+                foreach (var it in (Environment.GetEnvironmentVariable("PSX_RAISED_PROBE") ?? "").Split('|'))
+                {
+                    var v = it.Split(','); if (v.Length < 3) continue;
+                    var p = new Vector2(float.Parse(v[1], System.Globalization.CultureInfo.InvariantCulture), float.Parse(v[2], System.Globalization.CultureInfo.InvariantCulture));
+                    int tx = Mathf.FloorToInt(p.x / CityMeshes.TileSize), tz = Mathf.FloorToInt(p.y / CityMeshes.TileSize);
+                    CityMeshes.concreteLog = new List<CityMeshes.ConcretePiece>();
+                    CnDestroy(CityMeshes.Build(map, trims, buildings, tx, tz));
+                    sb.AppendLine($"== {v[0]} at {p.x:0},{p.y:0} tile {tx},{tz}: {CityMeshes.concreteLog.Count} pieces in the tile");
+                    foreach (var c in CityMeshes.concreteLog)
+                    {
+                        var m = new Vector2(0.5f * (c.a.x + c.b.x), 0.5f * (c.a.z + c.b.z));
+                        if ((m - p).magnitude > R) continue;
+                        string ry(Vector3 q) { return map.NearestRoadPoint(new Vector2(q.x, q.z), 25f, false, out int ei, out float s, out _) ? $"road e{ei} y {map.edges[ei].YAt(s):0.00}" : "no road"; }
+                        sb.AppendLine($"  {c.kind} {c.rule} st{c.stage} e{c.edge} s{c.side} n{c.node} a {c.a.x:0.0},{c.a.y:0.00},{c.a.z:0.0} (+{c.hA:0.00}) [{ry(c.a)}] b {c.b.x:0.0},{c.b.y:0.00},{c.b.z:0.0} (+{c.hB:0.00}) [{ry(c.b)}] len {Vector3.Distance(c.a, c.b):0.0} cap {c.capA}/{c.capB} hold {c.hold} elev {c.elev}");
+                    }
+                }
+            }
+            catch (Exception ex) { sb.AppendLine("FAILED: " + ex); code = 1; }
+            finally { CityMeshes.concreteLog = null; }
+            File.WriteAllText(Path.Combine(dir, "raised_probe.txt"), sb.ToString());
+            if (Application.isBatchMode) EditorApplication.Exit(code);
+        }
+
+        /// <summary>Round 2's two wall counts from the gate's own records of one tile build (built pieces only):
+        /// [0] joints between two full-height pieces of one run whose TOP grade changes by more than 2 %;
+        /// [1] square ends 0.5 m or taller (a capped end no other piece meets within 0.5 m).</summary>
+        static readonly long[,] rwCounts = new long[2, 2];
+        static readonly List<string> rwSquare = new List<string>();
+        static void RaisedWallCounts(List<CityMeshes.ConcretePiece> log, int on)
+        {
+            var built = log.FindAll(c => c.stage != 0 && c.kind != CityMeshes.ConKind.RetainFace && c.kind != CityMeshes.ConKind.Headwall && c.kind != CityMeshes.ConKind.WBeam);
+            float Plan(Vector3 a, Vector3 b) => new Vector2(b.x - a.x, b.z - a.z).magnitude;
+            for (int i = 0; i < built.Count; i++)
+            {
+                var c = built[i]; float len = Plan(c.a, c.b);
+                for (int end = 0; end < 2; end++)
+                {
+                    bool cap = end == 0 ? c.capA : c.capB; float h = end == 0 ? c.hA : c.hB; var p = end == 0 ? c.a : c.b;
+                    bool joined = false;
+                    for (int j = 0; j < built.Count && !joined; j++)
+                    {
+                        if (j == i) continue;
+                        var o = built[j];
+                        if (Plan(p, o.a) < 0.5f || Plan(p, o.b) < 0.5f) joined = true;
+                    }
+                    if (end == 1 && len >= 1f && Math.Abs(c.hA - BarrierHOf(c)) < 0.05f && Math.Abs(c.hB - BarrierHOf(c)) < 0.05f)
+                    {
+                        // the next piece of the same run (its a at this b)
+                        for (int j = 0; j < built.Count; j++)
+                        {
+                            var o = built[j];
+                            if (j == i || o.rule != c.rule || Plan(c.b, o.a) > 0.1f) continue;
+                            float lo = Plan(o.a, o.b);
+                            if (lo < 1f || Math.Abs(o.hA - BarrierHOf(o)) > 0.05f || Math.Abs(o.hB - BarrierHOf(o)) > 0.05f) break;
+                            float g0 = (c.b.y + c.hB - c.a.y - c.hA) / len, g1 = (o.b.y + o.hB - o.a.y - o.hA) / lo;
+                            if (Math.Abs(g1 - g0) > 0.02f) rwCounts[on, 0]++;
+                            break;
+                        }
+                    }
+                    if (cap && h >= 0.5f && !joined)
+                    {
+                        rwCounts[on, 1]++;
+                        if (on == 1 && rwSquare.Count < 4000) rwSquare.Add($"{c.kind}\t{c.rule}\t{p.x:0.0}\t{p.z:0.0}\th {h:0.00}\te{c.edge}\telev {c.elev}");
+                    }
+                }
+            }
+        }
+        static float BarrierHOf(CityMeshes.ConcretePiece c) => Math.Max(c.hA, c.hB);
+
         public static void RunRaised()
         {
             string root = Directory.GetParent(Application.dataPath).FullName;
@@ -96,9 +179,11 @@ namespace PSXRacing.EditorTools
                         if (clock.Elapsed.TotalMinutes > minutes || built >= maxTiles) break;
                         if (both)
                         {
-                            CityMeshes.RaisedOn = false; CnDestroy(CityMeshes.Build(map, trims, buildings, x, z));
-                            CityMeshes.RaisedOn = true; CnDestroy(CityMeshes.Build(map, trims, buildings, x, z));
-                            CityMeshes.RaisedOn = keepOn;
+                            CityMeshes.RaisedOn = false; CityMeshes.concreteLog = new List<CityMeshes.ConcretePiece>();
+                            CnDestroy(CityMeshes.Build(map, trims, buildings, x, z)); RaisedWallCounts(CityMeshes.concreteLog, 0);
+                            CityMeshes.RaisedOn = true; CityMeshes.concreteLog = new List<CityMeshes.ConcretePiece>();
+                            CnDestroy(CityMeshes.Build(map, trims, buildings, x, z)); RaisedWallCounts(CityMeshes.concreteLog, 1);
+                            CityMeshes.RaisedOn = keepOn; CityMeshes.concreteLog = null;
                         }
                         else CnDestroy(CityMeshes.Build(map, trims, buildings, x, z));
                         built++;
@@ -106,6 +191,13 @@ namespace PSXRacing.EditorTools
                     }
                 }
                 finally { CityMeshes.RaisedCensusOn = false; CityMeshes.RaisedOn = keepOn; }
+                log.AppendLine($"[Raised] ROUND 2 COUNTS before / after: wall-top grade breaks over 2 % {rwCounts[0, 0]} / {rwCounts[1, 0]}; square ends 0.5 m+ not joined {rwCounts[0, 1]} / {rwCounts[1, 1]}; median runs with a dip inside {CityMeshes.RaisedMedianDips[0]} / {CityMeshes.RaisedMedianDips[1]}");
+                {
+                    var es = new StringBuilder("x\tkind\tz\n");
+                    lock (CityMeshes.RaisedEnds) foreach (var q in CityMeshes.RaisedEnds) es.AppendLine($"{q.x:0.0}\t{(char)(int)q.y}\t{q.z:0.0}");
+                    File.WriteAllText(Path.Combine(dir, "raised_ends.tsv"), es.ToString());
+                    File.WriteAllText(Path.Combine(dir, "raised_square_after.tsv"), string.Join("\n", rwSquare));
+                }
                 log.AppendLine($"[Raised] median runs dropped (under {CityMeshes.RaisedMinRunM} m) {CityMeshes.RaisedDroppedRuns}; sections given their run's curb kind {CityMeshes.RaisedRunKinds}; all runs dropped {CityMeshes.MedianRunsDropped}, sections filled {CityMeshes.MedianRunsFilled}");
                 log.AppendLine($"[Raised] built {built} of {tiles.Count} tiles in {clock.Elapsed.TotalMinutes:0.0} min; census {CityMeshes.RaisedCensusMs / Math.Max(1, built):0} ms a tile");
                 log.AppendLine($"[Raised] raised cells before {CityMeshes.RaisedCells[0]} after {CityMeshes.RaisedCells[1]}; edge cells {CityMeshes.RaisedEdgeCells[0]} / {CityMeshes.RaisedEdgeCells[1]}; pieces {CityMeshes.RaisedPieces[0]} / {CityMeshes.RaisedPieces[1]}");

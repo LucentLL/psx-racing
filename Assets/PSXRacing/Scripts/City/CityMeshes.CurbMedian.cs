@@ -292,7 +292,19 @@ namespace PSXRacing.City
             // the median dress: each section's top (concrete, a planted bed, grass)
             PrepareMedianDress(map, e, n);
             // (c7roads round 4, A2) beside a turn bay the island stands full height to its rounded nose (no ramp)
-            if (cmBayRun && BayMedianOn) for (int k = 0; k < n; k++) if (cmW[k] > 0f && cmC[k] >= 0.99f) cmH[k] = 1f;
+            if ((cmBayRun && BayMedianOn) || RaisedOn) for (int k = 0; k < n; k++) if (cmW[k] > 0f && cmC[k] >= 0.99f) cmH[k] = 1f;
+            // (road kerbs 12-04, census) a dip inside a run: sections under full height between two full-height sections < 30 m apart
+            if (RaisedCensusOn)
+            {
+                int lastFull = -1;
+                for (int k = 0; k < n; k++)
+                {
+                    if (!cmEv[k]) continue;
+                    if (!(cmW[k] > 0f && cmH[k] >= 0.99f)) continue;
+                    if (lastFull >= 0 && k > lastFull + 1 && sections[k].s - sections[lastFull].s < 30f) RaisedMedianDips[RaisedOn ? 1 : 0]++;
+                    lastFull = k;
+                }
+            }
         }
 
         /// <summary>The splits round: a split nose the axis-frame profile shapes
@@ -486,13 +498,14 @@ namespace PSXRacing.City
             CurbMedianProfile(eB, outB, wB, yB, hB, cB, cmProfB);
             // (c7roads round 4, A2) beside a turn bay the island ends in a ROUNDED NOSE (radius = its half width)
             // at its last full section, not a ramp down and a square cap
-            if (cmBayRun && BayMedianOn && (cmW[i - 1] > 0f) != (cmW[i] > 0f) && cA >= 0.99f && cB >= 0.99f)
+            if (((cmBayRun && BayMedianOn) || RaisedOn) && (cmW[i - 1] > 0f) != (cmW[i] > 0f) && cA >= 0.99f && cB >= 0.99f)
             {
                 bool endAtB = cmW[i - 1] > 0f;
                 CurbMedianProfile(endAtB ? eA : eB, endAtB ? outA : outB, endAtB ? cmW[i - 1] : cmW[i], endAtB ? cmY[i - 1] : cmY[i], 1f, 1f, cmNose);
                 var fwd = Flat2(endAtB ? eB - eA : eA - eB);
                 float span = Vector2.Distance(new Vector2(eA.x, eA.z), new Vector2(eB.x, eB.z));
                 BayNose(tm, cmNose, endAtB ? outA : outB, fwd, span, endAtB ? uA0(sA) : uA0(sB));
+                if (RaisedOn && !(cmBayRun && BayMedianOn)) { var ne = endAtB ? eA : eB; RaisedEndAt(new Vector2(ne.x + tm.origin.x, ne.z + tm.origin.z), 'n'); }
                 CurbMedianSpans++; BayNoses++;
                 return true;
             }

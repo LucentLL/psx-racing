@@ -96,6 +96,10 @@ namespace PSXRacing.EditorTools
                     p += left * side * Mathf.Min(e.width * 0.25f, 3f);
                     if ((at - p).magnitude < 6f) p -= t * 12f;
                     var eye = new Vector3(p.x, e.YAt(s0) + EyeM, p.y);
+                    // a pose set by hand: "id,x,z,eyeX,eyeZ" (the eye 1.2 m over the road nearest that point)
+                    if (v.Length >= 5 && float.TryParse(v[3], System.Globalization.NumberStyles.Float, ci, out float ex) && float.TryParse(v[4], System.Globalization.NumberStyles.Float, ci, out float ez)
+                        && map.NearestRoadPoint(new Vector2(ex, ez), 60f, false, out int eei, out float es, out _))
+                        eye = new Vector3(ex, map.edges[eei].YAt(es) + EyeM, ez);
                     var look = new Vector3(at.x, e.YAt(s) + 0.3f, at.y);
                     // both ways in one process (fresh tiles each: DropAll), unless PSX_RAISED_TAG names one
                     foreach (bool on in tagEnv == null ? new[] { false, true } : new[] { CityMeshes.RaisedOn })
