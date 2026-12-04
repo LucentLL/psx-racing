@@ -301,7 +301,7 @@ namespace PSXRacing.City
                 {
                     if (!cmEv[k]) continue;
                     if (!(cmW[k] > 0f && cmH[k] >= 0.99f)) continue;
-                    if (lastFull >= 0 && k > lastFull + 1 && sections[k].s - sections[lastFull].s < 30f) RaisedMedianDips[RaisedOn ? 1 : 0]++;
+                    if (lastFull >= 0 && k > lastFull + 1 && sections[k].s - sections[lastFull].s < 30f) RaisedMedianDips[RaisedRunsOn ? 1 : 0]++;
                     lastFull = k;
                 }
             }
@@ -402,7 +402,7 @@ namespace PSXRacing.City
                 int g1 = k - 1, l = g0 - 1, r = k;
                 if (l < 0 || r >= n || cmW[l] <= 0f || cmW[r] <= 0f) continue;
                 if (cmTw[l] != cmTw[r] || Mathf.Abs(cmK[l] - cmK[r]) > 0.01f) continue;
-                float fillM = RaisedOn ? RaisedGapFillM : MedianGapFillM;   // (road kerbs 12-04, E) a gap under 12 m with nothing in it is one median
+                float fillM = RaisedRunsOn ? RaisedGapFillM : MedianGapFillM;   // (road kerbs 12-04, E) a gap under 12 m with nothing in it is one median
                 if (sections[r].s - sections[l].s > fillM + 2f * 4f || sections[g1].s - sections[g0].s > fillM) continue;
                 float sl = sections[l].s, sr = sections[r].s;
                 for (int j = g0; j <= g1; j++)
@@ -429,11 +429,11 @@ namespace PSXRacing.City
                 for (int j = r0; j <= r1; j++) if (cmK[j] > 0.5f) { flat = false; break; }
                 // a run the evaluated window cuts off is not known to be short: kept
                 bool clipped = (r0 > 0 && !cmEv[r0 - 1]) || (r1 + 1 < n && !cmEv[r1 + 1]);
-                if (!clipped && (len < (RaisedOn ? RaisedMinRunM : MedianRunMinM) || (flat && len < MedianFlatRunMinM)))
+                if (!clipped && (len < (RaisedRunsOn ? RaisedMinRunM : MedianRunMinM) || (flat && len < MedianFlatRunMinM)))
                 {
                     for (int j = r0; j <= r1; j++) cmW[j] = 0f;
                     MedianRunsDropped++;
-                    if (RaisedOn && len >= MedianRunMinM && !(flat && len < MedianFlatRunMinM))
+                    if (RaisedRunsOn && len >= MedianRunMinM && !(flat && len < MedianFlatRunMinM))
                     {
                         RaisedDroppedRuns++;
                         var ed = sections[(r0 + r1) / 2].Edge(+1);
@@ -443,7 +443,7 @@ namespace PSXRacing.City
                 }
                 // (road kerbs 12-04, A) one run, one kind: curbed or flat by most of its length, so the curb never
                 // fades out and back in along a run whose width wavers about CurbMedianMaxM
-                if (RaisedOn)
+                if (RaisedRunsOn)
                 {
                     float curbM = 0f, allM = 0f;
                     for (int j = r0; j < r1; j++) { float d = sections[j + 1].s - sections[j].s; allM += d; if (cmK[j] + cmK[j + 1] > 1f) curbM += d; }
@@ -505,7 +505,7 @@ namespace PSXRacing.City
                 var fwd = Flat2(endAtB ? eB - eA : eA - eB);
                 float span = Vector2.Distance(new Vector2(eA.x, eA.z), new Vector2(eB.x, eB.z));
                 BayNose(tm, cmNose, endAtB ? outA : outB, fwd, span, endAtB ? uA0(sA) : uA0(sB));
-                if (RaisedOn && !(cmBayRun && BayMedianOn)) { var ne = endAtB ? eA : eB; RaisedEndAt(new Vector2(ne.x + tm.origin.x, ne.z + tm.origin.z), 'n'); }
+                if (RaisedRunsOn && !(cmBayRun && BayMedianOn)) { var ne = endAtB ? eA : eB; RaisedEndAt(new Vector2(ne.x + tm.origin.x, ne.z + tm.origin.z), 'n'); }
                 CurbMedianSpans++; BayNoses++;
                 return true;
             }

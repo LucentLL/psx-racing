@@ -194,6 +194,12 @@ namespace PSXRacing.EditorTools
                     }
                 }
                 finally { CityMeshes.RaisedCensusOn = false; CityMeshes.RaisedOn = keepOn; }
+                {
+                    log.AppendLine("[Raised] ROUND 3 GROUND WARRANT: road class (0 local .. 5 motorway): ground rail spans and metres the old rule stood -> the warrant keeps (before joining / growing)");
+                    for (int c = 0; c < 6; c++)
+                        log.AppendLine($"[Raised]   class {c}: {CityMeshes.RaisedGroundSpans[c, 0]} spans {CityMeshes.RaisedGroundM[c, 0]:0} m -> {CityMeshes.RaisedGroundSpans[c, 1]} spans {CityMeshes.RaisedGroundM[c, 1]:0} m");
+                    log.AppendLine($"[Raised]   removed spans leaving land over 0.3 m below the edge 1 m out (pavement-height faults): {CityMeshes.RaisedFaceLeft}");
+                }
                 log.AppendLine($"[Raised] ROUND 2 COUNTS before / after: wall-top grade breaks over 2 % {rwCounts[0, 0]} / {rwCounts[1, 0]}; square ends 0.5 m+ not joined {rwCounts[0, 1]} / {rwCounts[1, 1]}; median runs with a dip inside {CityMeshes.RaisedMedianDips[0]} / {CityMeshes.RaisedMedianDips[1]}");
                 {
                     var es = new StringBuilder("x\tkind\tz\n");

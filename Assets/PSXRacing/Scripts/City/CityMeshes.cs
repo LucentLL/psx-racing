@@ -6066,6 +6066,10 @@ namespace PSXRacing.City
                         // reaches stands over that verge
                         if (sf.rail && !f.elev)
                             sf.retain = ((DropAt(map, trims, tm, e, i - 1, side) | DropAt(map, trims, tm, e, i, side) | squeeze) & DropUngraded) != 0;
+                        // (road kerbs round 3) THE WARRANT: a barrier on the GROUND (not a deck, approach or retaining-wall top)
+                        // stands only where the land within 4 m falls far enough for the road's class, or a road lies below
+                        if (RaisedOn && sf.rail && !f.elev && !approach && !sf.retain && !f.wedge)
+                            sf.rail = RaisedGroundWarrant(map, trims, tm, e, A, B, side, (squeeze & DropWarrant) != 0);
                     }
                     // Decided from data alone (no ground probe), for every span
                     // of the edge: a retaining run's length and gaps reach
@@ -6278,6 +6282,7 @@ namespace PSXRacing.City
             // Jersey before the divider type. The cable is the median's barrier there; the
             // piece is not drawn (StrayMedianRail, the plan's cable past both its ends).
             StrayMedianRails(e, n);
+            if (RaisedOn) RaisedGroundRuns(e, n, w0, w1);   // (road kerbs round 3) a warranted ground run is 20 m or more, gaps under 15 m joined
 
             // THE BRIDGES PASS: the grounded drop rails that are W-beam runs
             // (their ends are planned below as a W-beam's, not a parapet's)
@@ -6619,7 +6624,7 @@ namespace PSXRacing.City
                             if (d >= TaperLen) break;
                             taper[j] = Mathf.Min(taper[j], d / TaperLen);
                             // (road kerbs 12-04) the sloped end also turns away from the lane, RaisedFlareM at its tip
-                            if (RaisedOn && !Fixed(j) && sections[j].Strip(side) < 0f) flare[j] = Mathf.Max(flare[j], RaisedFlareM * (1f - d / TaperLen));
+                            if (RaisedEndsOn && !Fixed(j) && sections[j].Strip(side) < 0f) flare[j] = Mathf.Max(flare[j], RaisedFlareM * (1f - d / TaperLen));
                             if (Kind(dirT > 0 ? j + 1 : j) != ending) break;
                         }
                         { var pk2 = e.PointAt(sections[k].s); if (pk2.x >= min.x && pk2.x < max.x && pk2.y >= min.y && pk2.y < max.y) RaisedEndAt(pk2, 'm'); }
@@ -7111,7 +7116,7 @@ namespace PSXRacing.City
             if (sf.median)
             {
                 ConCtx("side-median", e.index, side, -1, f.elev);
-                EmitBarrier(RaisedOn ? fA : eA, RaisedOn ? fB : eB, outA, v0, v1, sf.capStart, sf.capEnd,
+                EmitBarrier(RaisedEndsOn ? fA : eA, RaisedEndsOn ? fB : eB, outA, v0, v1, sf.capStart, sf.capEnd,
                             Mathf.Lerp(TaperFoot, BarrierH, taper[i - 1]), Mathf.Lerp(TaperFoot, BarrierH, taper[i]));
                 tm.medianJerseyM += Vector2.Distance(new Vector2(eA.x, eA.z), new Vector2(eB.x, eB.z));
             }

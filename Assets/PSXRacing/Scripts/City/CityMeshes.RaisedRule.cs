@@ -26,8 +26,13 @@ namespace PSXRacing.City
         /// <summary>... and a median Jersey's sloped end turns this far away from its lane at its tip (rails and cut walls
         /// already flare EndFlareRatio x FlareLenM = 0.8 m).</summary>
         public const float RaisedFlareM = 0.6f;
-        static float TaperLen => RaisedOn ? RaisedTaperLenM : TaperLenM;
-        static float TaperFoot => RaisedOn ? RaisedTaperFootM : TaperFootM;
+        /// <summary>Round 1's median-run joining (12 m fill, 6 m minimum, one curb kind a run): its own switch, OFF
+        /// (PSX_CITY_RAISED_RUNS=1). It changed no picture and raised the island gate's SEETHRU on W T Harris Blvd.</summary>
+        public static bool RaisedRunsOn = System.Environment.GetEnvironmentVariable("PSX_CITY_RAISED_RUNS") == "1";
+        /// <summary>Round 2's sloped ends (6 m, 3 cm foot, median Jersey flare): its own switch, OFF (PSX_CITY_RAISED_ENDS=1).</summary>
+        public static bool RaisedEndsOn = System.Environment.GetEnvironmentVariable("PSX_CITY_RAISED_ENDS") == "1";
+        static float TaperLen => RaisedEndsOn ? RaisedTaperLenM : TaperLenM;
+        static float TaperFoot => RaisedEndsOn ? RaisedTaperFootM : TaperFootM;
         /// <summary>Every sloped end this rule laid (world x, kind 'r' rail inside its run, 'g' a branch's gore start, 'm' a
         /// median Jersey; z): the proof's fixed pick of places. Editor reads it; cleared by the audit.</summary>
         public static readonly List<Vector3> RaisedEnds = new List<Vector3>();
@@ -36,7 +41,7 @@ namespace PSXRacing.City
         public static readonly long[] RaisedMedianDips = new long[2];
         static void RaisedEndAt(Vector2 p, char kind)
         {
-            if (!RaisedOn || !RaisedCensusOn) return;
+            if (!(RaisedOn || RaisedEndsOn || RaisedRunsOn) || !RaisedCensusOn) return;
             lock (RaisedEnds) RaisedEnds.Add(new Vector3(p.x, kind, p.y));
         }
 
