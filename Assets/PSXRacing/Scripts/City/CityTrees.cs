@@ -549,6 +549,7 @@ namespace PSXRacing.City
                 if (L.aisleOnly || L.runFoot == null || L.ring == null) continue;
                 if (L.yard)
                 {
+                    if (!CityMeshes.YardLotDrawn(map, li)) continue;   // (yards fix) a row left out under a placed building: no island, no tree
                     // (city-ground round 3) a yard's rows: a tree in each island, none at the stall heads
                     for (int h = 0; h < L.holes.Length; h++)
                     {

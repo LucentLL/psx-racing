@@ -421,9 +421,32 @@ namespace PSXRacing.City
 
         /// <summary>A restaurant's own lot (a prop lot) covers a fifth or more
         /// of this lot's box: the prop's paving is the lot there.</summary>
+        /// <summary>(yards fix) Is a yard lot drawn (not left out under a placed building)? The island trees ask.</summary>
+        public static bool YardLotDrawn(CityMap map, int li) => !OverPropLot(map.lots[li]);
+
         static bool OverPropLot(CityMap.Lot lot)
         {
             if (lampBuildings == null) return false;
+            if (lot.yard || lot.yardDrive)
+            {
+                // (yards fix) a yard's rows or driveway is not drawn where ANY placed building (a restaurant, a
+                // procedural building and its margin) would stand on it: the yard stays plain there
+                var yb = lot.box;
+                for (int bx = Mathf.FloorToInt(yb.x / TileSize) - 1; bx <= Mathf.FloorToInt(yb.z / TileSize) + 1; bx++)
+                    for (int bz = Mathf.FloorToInt(yb.y / TileSize) - 1; bz <= Mathf.FloorToInt(yb.w / TileSize) + 1; bz++)
+                    {
+                        if (!lampBuildings.TryGetValue(((long)bx << 24) ^ (bz & 0xFFFFFF), out var yl)) continue;
+                        foreach (var pb in yl)
+                        {
+                            float r = 0.5f * Mathf.Max(pb.w, pb.d) + 1f;
+                            if (pb.pos.x + r < yb.x || pb.pos.x - r > yb.z || pb.pos.y + r < yb.y || pb.pos.y - r > yb.w) continue;
+                            if (InRing(lot.ring, pb.pos)) { LotStats.skippedProp++; return true; }
+                            for (int k = 0; k < lot.ring.Length; k++)
+                                if (SegDist(pb.pos, lot.ring[k], lot.ring[(k + 1) % lot.ring.Length]) < r) { LotStats.skippedProp++; return true; }
+                        }
+                    }
+                return false;
+            }
             var b = lot.box;
             float area = Mathf.Max(1f, (b.z - b.x) * (b.w - b.y));
             int bx0 = Mathf.FloorToInt(b.x / TileSize) - 1, bx1 = Mathf.FloorToInt(b.z / TileSize) + 1;
