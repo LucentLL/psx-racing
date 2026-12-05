@@ -1,4 +1,37 @@
-﻿# CITY GROUND 12-04 ROUND 3, FIXES AFTER PC97 (agent "city-ground3", branch `city-ground3` = mountain-nm 89ab8d3a + fixes; sandbox PSXPerf; NOT pushed; city code changed: a city bake)
+# CITY GROUND 12-04 FINAL CLEANING ROUND (agent "city-ground3"; `city-ground3` with local mountain-nm af78aef2 (rail) merged in; sandbox PSXPerf; NOT pushed; a city bake)
+Measured on this head with yards + green ON against OFF (PSX_CITY_YARDS=0 PSX_CITY_GREEN=0, same code); see the hand-back table for the final numbers:
+
+| Item | Target | ON | OFF | |
+|---|---|---|---|---|
+| 1. Stall lines out of the roads mesh | roads triangles and collider identical ON / OFF at 28,21 and Sardis | Sardis 32,-18: 2,037, identical hash. 28,21: 1,889 | 2,037 / 1,879 | NOT MET at 28,21 (+10 triangles) |
+| 2. Lot audit | 163 lots / 2,381.0 m2 or lower | 150 lots / 2,314.5 m2 | 163 / 2,381.0 | MET |
+| 3. Buildings and signs | identical on 60+ tiles | 0 of 61 tiles' buildings meshes differ; 0 of 162 signs differ | | MET |
+| 4. Trees on a reserved cell | ON at or below OFF | 183 (after the island-tree fix) | 186 | MET |
+| 5. Line gate, whole city | no class above OFF | 17,523: SHIFT +6, SJOG +14, KINK +12, CONT +6, STEP +12, BARRIER +1 | 17,472 | NOT MET |
+
+What changed, all city code (a bake):
+- **Rows as an overlay.** A yard's rows are no longer cut into the lattice. The yard's asphalt stays as it is.
+  - Stall lines are render-only quads, two triangles each, 5 cm up, in the kerbs mesh (no collider).
+  - Islands are raised grass tops in 2 m cells, with kerbs, in the ground mesh.
+- **Driveways.** A yard's driveway is no lot. The ground draws a concrete apron strip from 2 m past the edge to 0.5 m inside the row, and only where the ground is not already the yard's asphalt.
+- **The lot pass.**
+  - Mapped lots decide as if there were no yard rows: the lot reads are blind to yard rows, a mapped lot's kerb ignores them, and a yard row never joins a mapped lot.
+  - A yard driveway is not placed over another lot.
+  - A yard driveway yields to a sign (227 vetoes).
+- **Trees.** An island tree keeps the whole roadside mask: the Other bit still refuses it.
+- **Lot audit.** Yard rows are left out of it: they are not drawn as lot pavement.
+
+What remains:
+- **Item 1:** the roads mesh still differs on 30 of 61 tiles, by up to +329 triangles at -46,60. The yard's own asphalt slab (in the roads mesh's junction slot since PC96) is cut by the green outlines and the grass strip at the street.
+- **Item 5:** of 125 new failures (no OFF failure of the same class within 25 m):
+  - 10 are within 15 m of a new driveway, 3 of a removed one, 7 of a yard row.
+  - 105 have nothing of the round within 15 m.
+  - Probe gate with the grass strip and green off (yards ON): 17,517 (+45). So the grass strip and green are not the cause. Not found in this round. The new kerb cuts are the most likely remaining source, but no probe at a failing place proves it.
+- **Item 1 probe** (same check, yards ON, grass strip and green off): tile 28,21's roads mesh is identical to OFF, so its +10 triangles are the grass strip's cut of the yard slab. 17 of 61 tiles still differ (for example -46,60, +298), most likely the driveway strips' cut lines through the slab; not verified.
+- **Item 1 by picture: NOT MET.** The EDITOR frames (`scratch cityground1204\proof\final\item1_overlay.jpg`) show no stall lines and no island trees from the street at big_box_04 and Sardis, although the kerbs mesh holds them (28,21: +468 triangles). The concrete texel the lines take may match the asphalt; not checked.
+- Sheets: `proof\final\item1_overlay.jpg`, `proof\final\item5_mouths.jpg` (Idlewild Road and Matthews Township Parkway, new failures 4.6 m and 14.3 m from a new yard driveway). The list of the 125 new gate failures: `cityground1204\gate_new6.tsv`.
+
+# CITY GROUND 12-04 ROUND 3, FIXES AFTER PC97 (agent "city-ground3", branch `city-ground3` = mountain-nm 89ab8d3a + fixes; sandbox PSXPerf; NOT pushed; city code changed: a city bake)
 - **Buildings and signs: MET on 26 tiles.** The 24 cost tiles plus the Milton Road and big_box_04 tiles, yards OFF | ON, show 0 buildings-mesh differences and 0 sign differences (55 signs). The ground audit part `same` measures it.
   - Cause: yard lots took part in placing other things. The shopfront rule (`NearestLotPoint`) turned strip-centre glass toward a yard row (the Milton Road glass storefront moved to another wall). The roadside mask marked yard lots as Other, which signs refuse (the big_box_04 pole sign). Houses and the walk backing also avoided yard lots.
   - Fix: yard rows and yard driveway corridors (`Lot.yardDrive`) are ignored by all of these.
