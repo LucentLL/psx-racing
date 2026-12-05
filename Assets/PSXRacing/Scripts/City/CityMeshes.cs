@@ -1069,6 +1069,10 @@ namespace PSXRacing.City
             /// (<see cref="Slot.FacadeBrick"/>), solid as drawn. Null where the
             /// tile has none (always while PSX_CITY_NOISEWALLS=0).</summary>
             public Mesh noiseWalls;
+            /// <summary>CITY RAIL (2026-12-04, CityRail.cs): the track this tile owns - one submesh on the
+            /// structure atlas (<see cref="Slot.Structure"/>), render-only. Null where the tile has none
+            /// (always while PSX_CITY_RAIL is not 1).</summary>
+            public Mesh rail;
             /// <summary>The bridges pass's high masts on this tile: their floods'
             /// heads (tile-local, for the night glow) and their feet (world plan,
             /// for the roadside mask).</summary>
@@ -2393,6 +2397,7 @@ namespace PSXRacing.City
             fanPolys.Clear(); outlines.Clear(); ClearSectionCaches(); pavementVersion = -1;
             cornerKindCache.Clear(); walkEdgeNow = -1; cs2CornerPans.Clear();
             tileOrigin = tm.origin;
+            CityRail.Bind(map, trims, buildings, tileOrigin);   // (city rail 12-04 last pass) the lamps ask whether they stand on the track
 
             phaseClock.Restart();
             foreach (var _ in PrepareFanFloorSteps(map, trims, min, max)) yield return 0;   // roads pass L7: the lattice under the fans (city-build-hitches: a fan a step)
@@ -2426,6 +2431,7 @@ namespace PSXRacing.City
             stepPhase = 5; stepItem = -1; stepPart = 0;
             BuildCulverts(map, trims, tm, min, max);
             tm.noiseWalls = CityNoiseWalls.BuildTile(map, trims, buildings, tm, min, max);   // (noise walls 12-01) CityNoiseWalls.cs
+            BuildRail(map, trims, buildings, tm, min, max);   // (city rail 12-04) CityRail.cs, after the roads: crossings read the drawn surface
             Phase(5);
             yield return 0;
             stepPhase = 6; stepItem = -1; stepPart = 0;
@@ -2509,7 +2515,7 @@ namespace PSXRacing.City
                 }
             // city perf round 1: each mesh sent to the GPU a step each (CityMeshes.PreUpload)
             if (PreUpload && Application.isPlaying)
-                foreach (var um in new[] { tm.ground, tm.roads, tm.buildings, tm.water, tm.structure, tm.barriers, tm.guardrails, tm.kerbs, tm.lampPosts, tm.banks, tm.medianPlants, tm.noiseWalls })
+                foreach (var um in new[] { tm.ground, tm.roads, tm.buildings, tm.water, tm.structure, tm.barriers, tm.guardrails, tm.kerbs, tm.lampPosts, tm.banks, tm.medianPlants, tm.noiseWalls, tm.rail })
                 {
                     if (um == null) continue;
                     yield return 0;
@@ -5133,6 +5139,7 @@ namespace PSXRacing.City
                 float yB = ed.y - 0.09f + CityNoiseWalls.BarH - 0.1f;   // into the barrier's top (its foot sits at the shoulder, or the lattice where higher)
                 var footB = new Vector3(onBar.x, yB, onBar.y) - tm.origin;
                 var headV = new Vector3(headB.x, yB + height, headB.y) - tm.origin;
+                if (CityRail.On && CityRail.OnTrack(onBar)) { CityRail.GhostLamp(onBar, tileOrigin); return 0; }   // (city rail 12-04 last pass)
                 tm.lamps.Add(new Lamp { foot = footB, head = headV, height = height, kind = kind, breakaway = false, mercury = MercuryStreet(e) });
                 if (IsAcornKind(kind)) EmitAcorn(footB, headV);
                 else EmitLamp(footB, headV, outw);
@@ -5175,6 +5182,9 @@ namespace PSXRacing.City
             var head = new Vector3(headP.x, ground - LampSinkM + height, headP.y) - tm.origin;
             // in a city race route's run-off it breaks away (the WP-15 review)
             bool breakaway = RaceRunOff.Inside(map, trims, footP);
+            // CITY RAIL (12-04 last pass): a post that would stand on the track is placed as before (nothing else moves; its
+            // foot stays on the trees' mask as a ghost) but not built
+            if (CityRail.On && CityRail.OnTrack(footP)) { CityRail.GhostLamp(footP, tileOrigin); return 0; }
             tm.lamps.Add(new Lamp { foot = foot, head = head, height = height, kind = kind, breakaway = breakaway, mercury = MercuryStreet(e) });
             if (IsAcornKind(kind)) EmitAcorn(foot, head);
             else EmitLamp(foot, head, outw);

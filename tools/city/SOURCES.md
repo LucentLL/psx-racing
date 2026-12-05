@@ -130,6 +130,12 @@ for NCDOT signal design plans (`Signal_Pla`).
   answers a future `[date:]` with its own last state). OpenStreetMap, ODbL,
   covered by the OSM credit. Nothing ships from these until a package uses
   them.
+- **City rail (2026-12-04)** uses the railways layer: `tools/city/railways.mjs`
+  writes `Assets/PSXRacing/Resources/charlotte_rail.txt` (the ways' geometry,
+  kind, service, bridge / tunnel / layer, the level-crossing nodes and platform
+  centres; no name, operator or network tag). OpenStreetMap, ODbL, covered by
+  the OSM credit. The crossings' signs atlas `Resources/city_rail_signs.png` is
+  drawn by `tools/city/rail_signs_atlas.py` (generic MUTCD hardware, no source).
 - The fetch scripts in `tools/city/fetch/` that made the road cache send a
   User-Agent with the owner's e-mail address, and they are in the public
   repository. Replacing it with the repository URL is owner question Q12; they

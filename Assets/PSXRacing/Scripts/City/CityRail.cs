@@ -1,0 +1,1347 @@
+using System.Collections.Generic;
+using System.Globalization;
+using UnityEngine;
+
+namespace PSXRacing.City
+{
+    /// <summary>
+    /// CITY RAIL (2026-12-04; owner: "You could even add railroad tracks ... this is all information
+    /// that's easily and readily available for inspection and referencing and comparison"). Charlotte's
+    /// mapped railways drawn into the city tiles: track only, no trains, no railroad names.
+    ///
+    /// WHERE: Resources/charlotte_rail.txt (tools/city/railways.mjs: the OSM railway layer fetched with the
+    /// 2026-09-12 road snapshot, each way curved along its length there - Gaussian, ends pinned - so no
+    /// line kinks). Nothing is invented: a track lies only on a mapped way.
+    ///
+    /// WHAT (a way of railway=rail in use; light_rail with <see cref="LightOn"/>):
+    ///   * stations every <see cref="StepM"/> along the way; the PROFILE (top of rail) is the shared
+    ///     ground smoothed along the line twice (sigma 20 m then 8 m, never more than <see cref="SinkM"/>
+    ///     under the ground: a fill over a dip, never a 1 m bump), plus the bed's rise, the tie and the rail;
+    ///   * a ballast bed (top <see cref="BedHalf"/> each side of the centre, 1 : 1.5 shoulders down to
+    ///     the ground beside), ties every <see cref="TieM"/> (0.495 m, 19.5 in) as flat tops, and two rails
+    ///     at standard gauge (1.435 m between the heads' inner faces), each a top and two sides;
+    ///     all on the bridges' structure atlas ((12-04 follow-up: the ballast is the flat roofs' grey gravel, Slot.RoofFlat, in world metres) dark plank = ties,
+    ///     galvanized = the rail head, rust = the rail's web): ONE submesh, render-only (no collider:
+    ///     nothing of it stands in a lane; the ground under it is the ground's collider);
+    ///   * WHERE A ROAD IS MET (a grounded road's pavement on the station): at grade when the map has a
+    ///     level crossing there or no bridge / tunnel tag, and the road's height and the line's own
+    ///     ground agree within <see cref="FaultM"/>: the rails run flush across the pavement at the
+    ///     drawn road surface (+<see cref="FlushM"/>, render-only: no step a wheel can meet) and the
+    ///     profile eases to the road over <see cref="EaseM"/> each side; otherwise (heights disagree, a
+    ///     rail bridge or tunnel way) the dress ends <see cref="FaultEndM"/> short of the pavement each
+    ///     side and the place is listed (a height fault for the road geometry round);
+    ///   * a road on a deck over the line: the track passes under on the ground; a deck lower than
+    ///     <see cref="DeckClearM"/> over it is listed and the dress gaps;
+    ///   * the trees standing on a bed are taken out AFTER planting (<see cref="DropTrees"/>, no other tree moves), then the bed joins the mask for the understory (<see cref="MarkOccupancy"/>); at a junction mouth the panels give way to the road's crosswalk and bar, and no stop line or RXR is painted within 6 m of them (<see cref="InMouth"/>); a road up to <see cref="FaultUpM"/> over the line's ground is crossed at grade, the track easing up to it at 2 % at most.
+    /// Each tile draws the pieces whose middle stands in it, from the same solve (map data and the
+    /// shared ground only), so neighbouring tiles meet.
+    /// PSX_CITY_RAIL=1 draws it; OFF by default (the coordinator decides at the merge). A city bake.
+    /// </summary>
+    public static class CityRail
+    {
+        /// <summary>OFF by default. PSX_CITY_RAIL=1: the track (heavy rail, and light rail unless PSX_CITY_RAIL_LIGHT=0).</summary>
+        public static bool On = System.Environment.GetEnvironmentVariable("PSX_CITY_RAIL") == "1";
+        /// <summary>The light rail drawn too (step 3).</summary>
+        public static bool LightOn = System.Environment.GetEnvironmentVariable("PSX_CITY_RAIL_LIGHT") != "0";
+
+        /// <summary>Submesh 0 the ballast (CityWorld.RailBallastMat: the structure atlas tinted to ballast grey), 1 the structure atlas, 2 the crossings' signs (CityWorld.RailSignMat).</summary>
+        public static readonly CityMeshes.Slot[] Slots = { CityMeshes.Slot.RoofFlat, CityMeshes.Slot.Structure, CityMeshes.Slot.Structure };
+
+        public const byte KRail = 0, KLight = 1, KTram = 2, KDisused = 3, KAbandoned = 4, KOther = 5;
+        public const float StepM = 3f;
+        public const float Gauge = 1.435f, HeadW = 0.072f, RailH = 0.17f, TieH = 0.03f;
+        public const float TieL = 2.59f, TieW = 0.23f, TieM = 0.495f;
+        public const float BedHalf = 1.65f, BedRise = 0.35f, SlopeRun = 1.5f, SinkM = 0.15f;
+        /// <summary>Top of rail over the bed's centre-line top.</summary>
+        public const float TorOverBed = TieH + RailH;
+        /// <summary>Crossings: the rails' tops over the drawn road; the ease each side; no dress within
+        /// <see cref="ClearM"/> of a road's pavement except across a crossing; a fault's dress ends this
+        /// far short; heights must agree within <see cref="FaultM"/>; a deck lower than this over the line is listed.</summary>
+        public const float FlushM = 0.012f, EaseM = 30f, ClearM = 1.5f, FaultEndM = 10f, FaultM = 0.3f, DeckClearM = 5.0f;
+        /// <summary>(12-04 follow-up, the coordinator's ruling) a road standing up to FaultUpM over the line's ground is drawn
+        /// at grade: the TRACK rises to the road over its ease (the road does not move), never steeper than MaxGrade.</summary>
+        public const float FaultUpM = 0.7f, MaxGrade = 0.02f;
+        /// <summary>Two crossings this close along the line are one (the median between them crossed too); the
+        /// dress may stand within <see cref="ClearM"/> + <see cref="BedHalf"/> of a pavement this far from a crossing.</summary>
+        public const float MedianJoinM = 30f, ApproachM = 15f;
+        /// <summary>A rail bridge: the girders' depth under the bed, the least clearance over a road (14 ft), the
+        /// approach's steepest ease onto a bridge (2 %), the deck's half width.</summary>
+        public const float GirderD = 1.5f, MinClearM = 4.3f, BridgeGrade = 0.02f, DeckHalf = 2.2f, PierM = 24f;
+        /// <summary>Light rail in a median: a road's pavement this far either side; the kerb's height and width.</summary>
+        public const float MedianReachM = 14f, KerbH = 0.18f, KerbW = 0.3f;
+        /// <summary>The verge: the drawn ground stands up to VergeRise over the road at its edge, easing to the lattice by VergeM out.</summary>
+        public const float VergeM = 12f, VergeRise = 0.25f;
+
+        // ---- the data ----------------------------------------------------------------------------------
+        public class Way
+        {
+            public long id;
+            public byte kind;
+            public string service;
+            public bool bridge, tunnel;
+            public int layer;
+            public Vector2[] pts;
+            public float[] s;
+            public float length;
+            public Vector2 min, max;
+            // solved
+            public bool solved;
+            public int n;               // stations 0..n
+            public Vector2[] p, nrm;
+            public float[] g;           // shared ground under the centre
+            public float[] gl, gr;      // ground beside the bed (left, right)
+            public float[] tor;         // top of rail
+            public float[] roadY;       // the road's centre-line height where on pavement (NaN elsewhere)
+            public byte[] st;           // station state
+            public readonly List<Crossing> xings = new List<Crossing>();
+            public bool isBridge, bridgeFault;
+            public bool[] median;       // light rail: a road on both sides (the kerbed median bed)
+            public bool[] mouth;        // a crossing station inside a junction's crosswalk / stop-bar band: no panels
+            public float[] past;        // tools: how far past the nearest grounded pavement each station stands
+            public bool Drawn => kind == KRail || ((kind == KLight || kind == KTram) && LightOn);
+        }
+        public const byte StDress = 0, StCross = 1, StNone = 2, StEmbed = 3;
+
+        public struct Node { public long id; public bool level; public Vector2 p; }
+        public struct Platform { public long id; public string kind; public Vector2 p; }
+
+        /// <summary>A place where a drawn line meets a grounded road's pavement, or passes under a deck.</summary>
+        public class Crossing
+        {
+            public Way way;
+            public int i0, i1;          // stations on the pavement
+            public Vector2 at;
+            public int edge;
+            public string road;
+            public int cls;
+            public bool mapped;         // a level_crossing node within 15 m
+            public bool mouth;          // panels cut at a junction mouth
+            public int stopsDropped, rxrDropped;   // (tools) approaches whose stop line / RXR fell in a junction mouth
+            public string kind;         // AT-GRADE, RAIL-BRIDGE, RAIL-TUNNEL, HEIGHT-FAULT, ROAD-OVER, LOW-DECK
+            public float roadY, lineY;
+            public string why;
+        }
+
+        static Way[] ways;
+        static Node[] nodes;
+        static Platform[] platforms;
+        public static Way[] Ways { get { Load(); return ways; } }
+        public static Node[] Nodes { get { Load(); return nodes; } }
+        public static Platform[] Platforms { get { Load(); return platforms; } }
+        public static readonly List<Crossing> Crossings = new List<Crossing>();
+
+        static byte KindOf(string r)
+        {
+            switch (r)
+            {
+                case "rail": return KRail;
+                case "light_rail": return KLight;
+                case "tram": return KTram;
+                case "disused": return KDisused;
+                case "abandoned": return KAbandoned;
+                default: return KOther;
+            }
+        }
+
+        static void Load()
+        {
+            if (ways != null) return;
+            var list = new List<Way>();
+            var nl = new List<Node>();
+            var pl = new List<Platform>();
+            var ta = Resources.Load<TextAsset>("charlotte_rail");
+            if (ta != null)
+            {
+                var inv = CultureInfo.InvariantCulture;
+                foreach (var raw in ta.text.Split('\n'))
+                {
+                    var line = raw.Trim();
+                    if (line.Length < 3 || line[0] == '#') continue;
+                    var c = line.Split(' ');
+                    if (c[0] == "L" && c.Length >= 4)
+                    {
+                        var xz = c[3].Split(',');
+                        nl.Add(new Node { id = long.Parse(c[1], inv), level = c[2] == "level_crossing", p = new Vector2(float.Parse(xz[0], inv), float.Parse(xz[1], inv)) });
+                        continue;
+                    }
+                    if (c[0] == "P" && c.Length >= 4)
+                    {
+                        var xz = c[3].Split(',');
+                        pl.Add(new Platform { id = long.Parse(c[1], inv), kind = c[2], p = new Vector2(float.Parse(xz[0], inv), float.Parse(xz[1], inv)) });
+                        continue;
+                    }
+                    if (c[0] != "R" || c.Length < 10) continue;
+                    var w = new Way
+                    {
+                        id = long.Parse(c[1], inv), kind = KindOf(c[2]), service = c[3],
+                        bridge = c[4] == "1", tunnel = c[5] == "1", layer = int.Parse(c[6], inv),
+                    };
+                    var pts = new List<Vector2>();
+                    for (int i = 8; i < c.Length; i++)
+                    {
+                        var xz = c[i].Split(',');
+                        if (xz.Length != 2) continue;
+                        var q = new Vector2(float.Parse(xz[0], inv), float.Parse(xz[1], inv));
+                        if (pts.Count > 0 && (pts[pts.Count - 1] - q).sqrMagnitude < 0.0004f) continue;
+                        pts.Add(q);
+                    }
+                    if (pts.Count < 2) continue;
+                    w.pts = pts.ToArray();
+                    w.s = new float[w.pts.Length];
+                    w.min = w.max = w.pts[0];
+                    for (int i = 1; i < w.pts.Length; i++)
+                    {
+                        w.s[i] = w.s[i - 1] + Vector2.Distance(w.pts[i - 1], w.pts[i]);
+                        w.min = Vector2.Min(w.min, w.pts[i]); w.max = Vector2.Max(w.max, w.pts[i]);
+                    }
+                    w.length = w.s[w.s.Length - 1];
+                    if (w.length < 1f) continue;
+                    list.Add(w);
+                }
+            }
+            ways = list.ToArray();
+            nodes = nl.ToArray();
+            platforms = pl.ToArray();
+        }
+
+        public static void Reset() { ways = null; nodes = null; platforms = null; Crossings.Clear(); }
+
+        static Vector2 PointAt(Way w, float s, out Vector2 dir)
+        {
+            int i = 0;
+            while (i + 2 < w.s.Length && w.s[i + 1] < s) i++;
+            float L = w.s[i + 1] - w.s[i];
+            dir = L > 1e-6f ? (w.pts[i + 1] - w.pts[i]) / L : Vector2.right;
+            return Vector2.LerpUnclamped(w.pts[i], w.pts[i + 1], L > 1e-6f ? Mathf.Clamp01((s - w.s[i]) / L) : 0f);
+        }
+
+        // ---- roads near a point --------------------------------------------------------------------------
+        static readonly HashSet<int> segs = new HashSet<int>();
+
+        /// <summary>The grounded road whose pavement p stands farthest inside (past &lt; 0), or the nearest:
+        /// its index, how far past its pavement edge, its surface height there; and the lowest deck
+        /// (bridge / elevated) whose pavement covers p within 1 m (deckY: its surface; NaN none).</summary>
+        static void Roads(CityMap map, Vector2 p, out int edge, out float past, out float roadY, out float deckY, out int deckEdge) => Roads(map, p, out edge, out past, out roadY, out deckY, out deckEdge, out _);
+        static void Roads(CityMap map, Vector2 p, out int edge, out float past, out float roadY, out float deckY, out int deckEdge, out float edgeS)
+        {
+            edge = -1; past = float.MaxValue; roadY = float.NaN; deckY = float.NaN; deckEdge = -1; edgeS = 0f;
+            const float R = 30f;
+            segs.Clear();
+            map.EdgeSegsInRect(p - Vector2.one * R, p + Vector2.one * R, segs);
+            foreach (int packed in segs)
+            {
+                int ei = packed >> 12, si = packed & 0xFFF;
+                var e = map.edges[ei];
+                if (si + 1 >= e.pts.Length || e.tunnel) continue;
+                Vector2 a = e.pts[si], d = e.pts[si + 1] - a;
+                float L2 = d.sqrMagnitude;
+                float t = L2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(p - a, d) / L2) : 0f;
+                float ps = Vector2.Distance(p, a + d * t) - e.width * 0.5f;
+                float s = e.s[si] + (e.s[si + 1] - e.s[si]) * t;
+                bool deck = e.bridge || e.ElevatedAt(s);
+                if (deck)
+                {
+                    if (ps < 1f) { float y = e.YAt(s); if (float.IsNaN(deckY) || y < deckY) { deckY = y; deckEdge = ei; } }
+                    continue;
+                }
+                if (ps < past) { past = ps; edge = ei; roadY = e.YAt(s); edgeS = s; }
+            }
+        }
+
+        static float[] Gauss(float[] a, float sigmaM)
+        {
+            int n = a.Length;
+            var o = new float[n];
+            float sig = sigmaM / StepM;
+            int R = Mathf.CeilToInt(sig * 2.5f);
+            var w = new float[2 * R + 1];
+            for (int k = -R; k <= R; k++) w[k + R] = Mathf.Exp(-0.5f * (k / sig) * (k / sig));
+            for (int i = 0; i < n; i++)
+            {
+                float sx = 0f, sw = 0f;
+                for (int k = -R; k <= R; k++)
+                {
+                    int j = Mathf.Clamp(i + k, 0, n - 1);   // the ends hold their own height
+                    sx += a[j] * w[k + R]; sw += w[k + R];
+                }
+                o[i] = sx / sw;
+            }
+            return o;
+        }
+
+        // ---- the solve (the map and the shared ground only: the same in every tile) ---------------------
+        public static void Solve(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> bld, Way w)
+        {
+            if (map != null) { rMap = map; rTrims = trims; rBld = bld; }
+            if (w.solved) return;
+            w.solved = true;
+            w.xings.Clear();
+            int n = Mathf.Max(1, Mathf.CeilToInt(w.length / StepM));
+            w.n = n;
+            w.p = new Vector2[n + 1]; w.nrm = new Vector2[n + 1];
+            w.g = new float[n + 1]; w.gl = new float[n + 1]; w.gr = new float[n + 1];
+            w.tor = new float[n + 1]; w.roadY = new float[n + 1]; w.st = new byte[n + 1]; w.mouth = new bool[n + 1];
+            var dirs = new Vector2[n + 1];
+            for (int i = 0; i <= n; i++) { w.p[i] = PointAt(w, w.length * i / n, out dirs[i]); }
+            for (int i = 0; i <= n; i++)
+            {
+                Vector2 d = i == 0 ? w.p[1] - w.p[0] : i == n ? w.p[n] - w.p[n - 1] : w.p[i + 1] - w.p[i - 1];
+                d = d.sqrMagnitude > 1e-8f ? d.normalized : dirs[i];
+                w.nrm[i] = new Vector2(-d.y, d.x);
+            }
+            if (!w.Drawn || w.tunnel)
+            {
+                for (int i = 0; i <= n; i++) { w.st[i] = StNone; w.roadY[i] = float.NaN; }
+                return;
+            }
+            // the ground and the roads at each station
+            var past = new float[n + 1];
+            w.past = past;
+            var edge = new int[n + 1];
+            var deckY = new float[n + 1];
+            var deckE = new int[n + 1];
+            var edgeS = new float[n + 1];
+            var gLat = new float[n + 1];
+            for (int i = 0; i <= n; i++)
+            {
+                var p = w.p[i];
+                w.g[i] = gLat[i] = CityMeshes.SharedGroundAt(map, trims, bld, p.x, p.y);
+                float side = BedHalf + 1.2f;
+                var a = p + w.nrm[i] * side; var b = p - w.nrm[i] * side;
+                w.gl[i] = CityMeshes.SharedGroundAt(map, trims, bld, a.x, a.y);
+                w.gr[i] = CityMeshes.SharedGroundAt(map, trims, bld, b.x, b.y);
+                Roads(map, p, out edge[i], out past[i], out w.roadY[i], out deckY[i], out deckE[i], out edgeS[i]);
+                // THE VERGE: near a road the drawn ground is the verge (kerb high at the pavement, easing out to the
+                // lattice), not the lattice: the line's ground there is at least that, or the bed lies under it
+                if (past[i] >= 0f && past[i] < VergeM && !float.IsNaN(w.roadY[i]))
+                {
+                    float v = w.roadY[i] + VergeRise * (1f - past[i] / VergeM);
+                    w.g[i] = Mathf.Max(w.g[i], v); w.gl[i] = Mathf.Max(w.gl[i], v); w.gr[i] = Mathf.Max(w.gr[i], v);
+                }
+                if (past[i] >= 0f) w.roadY[i] = float.NaN;
+            }
+            if (w.bridge) { SolveBridge(map, trims, bld, w, past, edge); return; }
+            if (w.kind == KTram)
+            {
+                // THE STREETCAR in mixed traffic: on a road's pavement the rails lie flush in the lane (heads and
+                // flangeways, nothing else); off it, the ordinary bed on the smoothed ground
+                var gs = Gauss(gLat, 8f);
+                for (int i = 0; i <= n; i++)
+                {
+                    bool onRoad = past[i] < 0.3f && !float.IsNaN(w.roadY[i]);
+                    w.st[i] = onRoad ? StEmbed : StDress;
+                    w.tor[i] = onRoad ? w.roadY[i] + FlushM : Mathf.Max(gs[i], gLat[i] - SinkM) + BedRise + TorOverBed;
+                }
+                return;
+            }
+            // the line's own ground: the pavement's stations interpolated from those past the road (the road's
+            // height does not bend the line), then smoothed twice, never more than SinkM under the ground
+            var gl0 = (float[])gLat.Clone();
+            {
+                int i = 0;
+                while (i <= n)
+                {
+                    if (past[i] >= ClearM) { i++; continue; }
+                    int j = i; while (j + 1 <= n && past[j + 1] < ClearM) j++;
+                    int a = i - 1, b = j + 1;
+                    for (int k = i; k <= j; k++)
+                    {
+                        float ya = a >= 0 ? gLat[a] : (b <= n ? gLat[b] : gLat[k]);
+                        float yb = b <= n ? gLat[b] : ya;
+                        float t = (b - a) > 0 ? (k - a) / (float)(b - a) : 0f;
+                        gl0[k] = Mathf.Lerp(ya, yb, t);
+                    }
+                    i = j + 1;
+                }
+            }
+            var sm = Gauss(gl0, 20f);
+            for (int i = 0; i <= n; i++) sm[i] = Mathf.Max(sm[i], gl0[i] - SinkM);
+            sm = Gauss(sm, 8f);
+            for (int i = 0; i <= n; i++) sm[i] = Mathf.Max(sm[i], gl0[i] - SinkM);
+            for (int i = 0; i <= n; i++) w.tor[i] = sm[i] + BedRise + TorOverBed;
+
+            // the road crossings
+            for (int i = 0; i <= n; i++) w.st[i] = StDress;
+            var pin = new List<(int i0, int i1, float y)>();
+            {
+                int i = 0;
+                while (i <= n)
+                {
+                    if (past[i] >= 0f) { i++; continue; }
+                    int j = i; while (j + 1 <= n && past[j + 1] < 0f) j++;
+                    var c = new Crossing { way = w, i0 = i, i1 = j, at = w.p[(i + j) / 2], edge = edge[(i + j) / 2] };
+                    var e = c.edge >= 0 ? map.edges[c.edge] : null;
+                    c.road = e != null ? (string.IsNullOrEmpty(e.name) ? (e.link ? "(ramp)" : "(unnamed)") : e.name) : "?";
+                    c.cls = e != null ? e.cls : -1;
+                    float ry = float.NegativeInfinity;
+                    for (int k = i; k <= j; k++) if (!float.IsNaN(w.roadY[k])) ry = Mathf.Max(ry, w.roadY[k]);
+                    c.roadY = ry;
+                    c.lineY = sm[(i + j) / 2];
+                    foreach (var nd in Nodes) if (nd.level && (nd.p - c.at).sqrMagnitude < 15f * 15f) { c.mapped = true; break; }
+                    if (w.bridge || w.layer > 0) { c.kind = "RAIL-BRIDGE"; c.why = "the way is a bridge over the road (not drawn this round)"; }
+                    else if (ry - c.lineY > FaultUpM || ry - c.lineY < -FaultM) { c.kind = "HEIGHT-FAULT"; c.why = string.Format(CultureInfo.InvariantCulture, "road {0:0.00} m vs the line's ground {1:0.00} m ({2:+0.00;-0.00} m)", ry, c.lineY, ry - c.lineY); }
+                    else c.kind = "AT-GRADE";
+                    Crossings.Add(c);
+                    w.xings.Add(c);
+                    if (c.kind == "AT-GRADE")
+                    {
+                        // the pavement and the kerb band: rails only, flush; the profile pinned to the road
+                        int a = i, b = j;
+                        while (a - 1 >= 0 && past[a - 1] < ClearM) a--;
+                        while (b + 1 <= n && past[b + 1] < ClearM) b++;
+                        for (int k = a; k <= b; k++)
+                        {
+                            w.st[k] = StCross;
+                            // A JUNCTION MOUTH: inside a junction's crosswalk and stop-bar band the panels give way to the road's paint
+                            if (edge[k] >= 0 && InMouth(map, trims, edge[k], edgeS[k], 0f)) { w.mouth[k] = true; c.mouth = true; }
+                        }
+                        pin.Add((a, b, ry + FlushM));
+                    }
+                    else
+                    {
+                        int a = i, b = j;
+                        float back = ClearM + FaultEndM;
+                        while (a - 1 >= 0 && past[a - 1] < back) a--;
+                        while (b + 1 <= n && past[b + 1] < back) b++;
+                        a = Mathf.Max(0, a - Mathf.CeilToInt(FaultEndM / StepM));
+                        b = Mathf.Min(n, b + Mathf.CeilToInt(FaultEndM / StepM));
+                        for (int k = a; k <= b; k++) w.st[k] = StNone;
+                    }
+                    i = j + 1;
+                }
+            }
+            // a deck over the line: passes under when high enough, else listed and gapped
+            {
+                int i = 0;
+                while (i <= n)
+                {
+                    if (float.IsNaN(deckY[i])) { i++; continue; }
+                    int j = i; while (j + 1 <= n && !float.IsNaN(deckY[j + 1])) j++;
+                    int mid = (i + j) / 2;
+                    float clear = deckY[mid] - w.tor[mid];
+                    var e = deckE[mid] >= 0 ? map.edges[deckE[mid]] : null;
+                    var c = new Crossing { way = w, i0 = i, i1 = j, at = w.p[mid], edge = deckE[mid], roadY = deckY[mid], lineY = w.tor[mid],
+                        road = e != null ? (string.IsNullOrEmpty(e.name) ? (e.link ? "(ramp)" : "(unnamed)") : e.name) : "?", cls = e != null ? e.cls : -1 };
+                    if (clear >= DeckClearM) c.kind = "ROAD-OVER";
+                    else
+                    {
+                        c.kind = "LOW-DECK";
+                        c.why = string.Format(CultureInfo.InvariantCulture, "deck {0:0.0} m over the top of rail (wants {1:0.0})", clear, DeckClearM);
+                        int a = Mathf.Max(0, i - Mathf.CeilToInt(FaultEndM / StepM)), b = Mathf.Min(n, j + Mathf.CeilToInt(FaultEndM / StepM));
+                        for (int k = a; k <= b; k++) w.st[k] = StNone;
+                    }
+                    Crossings.Add(c);
+                    i = j + 1;
+                }
+            }
+            // two crossings close together (a divided road's two carriageways): the median between is crossing too
+            pin.Sort((x, y) => x.i0.CompareTo(y.i0));
+            for (int q = 0; q + 1 < pin.Count; q++)
+            {
+                var A = pin[q]; var B = pin[q + 1];
+                if (B.i0 - A.i1 > 0 && (B.i0 - A.i1) * StepM <= MedianJoinM)
+                {
+                    bool clean = true;
+                    for (int k = A.i1 + 1; k < B.i0; k++) if (w.st[k] == StNone) clean = false;
+                    if (!clean) continue;
+                    for (int k = A.i1 + 1; k < B.i0; k++) w.st[k] = StCross;
+                    pin[q] = (A.i0, B.i1, Mathf.Max(A.y, B.y)); pin.RemoveAt(q + 1); q--;
+                }
+            }
+            // no dress within ClearM of any other pavement (a road beside the line), but on a crossing's own approach
+            int appr = Mathf.CeilToInt(ApproachM / StepM);
+            for (int i = 0; i <= n; i++)
+            {
+                if (w.st[i] != StDress || past[i] >= ClearM + BedHalf) continue;
+                bool approach = false;
+                foreach (var q in pin) if (i >= q.i0 - appr && i <= q.i1 + appr && past[i] >= ClearM) { approach = true; break; }
+                if (!approach) w.st[i] = StNone;
+            }
+            // the profile eased to each crossing's road
+            if (pin.Count > 0)
+            {
+                var t0 = (float[])w.tor.Clone();
+                // each crossing's ease: at least EaseM, long enough that the smoothstep's steepest grade stays under MaxGrade
+                var eases = new int[pin.Count];
+                for (int q = 0; q < pin.Count; q++)
+                {
+                    float dy = Mathf.Max(Mathf.Abs(pin[q].y - t0[Mathf.Max(0, pin[q].i0 - 1)]), Mathf.Abs(pin[q].y - t0[Mathf.Min(n, pin[q].i1 + 1)]));
+                    eases[q] = Mathf.CeilToInt(Mathf.Max(EaseM, 1.5f * dy / MaxGrade) / StepM);
+                }
+                for (int i = 0; i <= n; i++)
+                {
+                    float best = 0f, y = 0f;
+                    for (int qi = 0; qi < pin.Count; qi++)
+                    {
+                        var q = pin[qi]; int ease = eases[qi];
+                        float wgt;
+                        if (i >= q.i0 && i <= q.i1) wgt = 1f;
+                        else
+                        {
+                            int d = i < q.i0 ? q.i0 - i : i - q.i1;
+                            if (d >= ease) continue;
+                            float u = 1f - d / (float)ease;
+                            wgt = u * u * (3f - 2f * u);
+                        }
+                        if (wgt > best) { best = wgt; y = q.y; }
+                    }
+                    if (best > 0f) w.tor[i] = Mathf.Lerp(t0[i], y, best);
+                }
+            }
+            // the bed never under the ground beside a crossing's eased approach (a kerb, a verge above the road)
+            {
+                int reach = Mathf.CeilToInt(EaseM / StepM);
+                for (int i = 0; i <= n; i++)
+                {
+                    if (w.st[i] != StDress) continue;
+                    bool near = false;
+                    foreach (var q in pin) if (i >= q.i0 - reach && i <= q.i1 + reach) { near = true; break; }
+                    if (near || past[i] < VergeM) w.tor[i] = Mathf.Max(w.tor[i], w.g[i] + 0.12f + TorOverBed);
+                }
+            }
+            // LIGHT RAIL IN A MEDIAN: road pavement within MedianReachM on both sides: a low kerbed bed (EmitBed)
+            if (w.kind == KLight)
+            {
+                w.median = new bool[n + 1];
+                for (int i = 0; i <= n; i++)
+                {
+                    if (w.st[i] != StDress) continue;
+                    Roads(map, w.p[i] + w.nrm[i] * MedianReachM, out _, out float pl, out _, out _, out _);
+                    Roads(map, w.p[i] - w.nrm[i] * MedianReachM, out _, out float pr, out _, out _, out _);
+                    w.median[i] = pl < 0.5f && pr < 0.5f;
+                }
+            }
+            // NO FLICKER where two ways' beds and ties overlap (a switch, a yard ladder): each way's dress a few millimetres
+            // apart by its id (0-16 mm), never on a crossing (those lie on the road)
+            {
+                uint hsh = (uint)(w.id * 2654435761L); hsh ^= hsh >> 15;
+                float eps = (hsh % 5u) * 0.004f;
+                for (int i = 0; i <= n; i++) if (w.st[i] == StDress) w.tor[i] += eps;
+            }
+            // an end on a rail bridge: up (or down) onto its deck at no more than BridgeGrade; a bridge not drawn:
+            // the dress ends FaultEndM short of it
+            for (int end = 0; end < 2; end++)
+            {
+                int k = end == 0 ? 0 : n;
+                var b = BridgeAt(map, trims, bld, w, w.p[k], out int bEnd);
+                if (b == null) continue;
+                int cut = Mathf.CeilToInt(FaultEndM / StepM);
+                if (b.bridgeFault)
+                {
+                    for (int q = 0; q <= cut && q <= n; q++) w.st[end == 0 ? q : n - q] = StNone;
+                    continue;
+                }
+                float target = b.tor[bEnd], dy = target - w.tor[k];
+                int span = Mathf.Clamp(Mathf.CeilToInt(Mathf.Abs(dy) / BridgeGrade / StepM), 4, n);
+                var t1 = (float[])w.tor.Clone();
+                for (int q = 0; q <= span && q <= n; q++)
+                {
+                    int i = end == 0 ? q : n - q;
+                    float u = 1f - q / (float)span;
+                    w.tor[i] = t1[i] + dy * (u * u * (3f - 2f * u));
+                    if (w.st[i] == StNone && past[i] >= ClearM) w.st[i] = StDress;   // onto the embankment, off the road
+                }
+            }
+        }
+
+        /// <summary>RAIL OVER ROAD: a way tagged bridge. Its deck runs straight between the ground the line stands on
+        /// past each end (the embankment the map's heights keep, the highest of three samples 8-20 m out), the
+        /// girders <see cref="GirderD"/> under the bed; every grounded road under it must keep
+        /// <see cref="MinClearM"/> to the girders' underside, else the bridge is not drawn, listed, and the approaches'
+        /// dress ends <see cref="FaultEndM"/> short of it.</summary>
+        static void SolveBridge(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> bld, Way w, float[] past, int[] edge)
+        {
+            int n = w.n;
+            w.isBridge = true;
+            float EndY(Vector2 p, Vector2 outw)
+            {
+                float y = float.MinValue;
+                foreach (float d in new[] { 8f, 14f, 20f })
+                {
+                    var q = p + outw * d;
+                    y = Mathf.Max(y, CityMeshes.SharedGroundAt(map, trims, bld, q.x, q.y));
+                }
+                return y;
+            }
+            float yA = EndY(w.p[0], (w.p[0] - w.p[Mathf.Min(1, n)]).normalized), yB = EndY(w.p[n], (w.p[n] - w.p[Mathf.Max(0, n - 1)]).normalized);
+            for (int i = 0; i <= n; i++) { w.tor[i] = Mathf.Lerp(yA, yB, i / (float)n) + BedRise + TorOverBed; w.st[i] = StDress; }
+            // the roads under it
+            bool fault = false;
+            int k0 = 0;
+            while (k0 <= n)
+            {
+                if (past[k0] >= 0f) { k0++; continue; }
+                int j = k0; while (j + 1 <= n && past[j + 1] < 0f) j++;
+                int mid = (k0 + j) / 2;
+                var e = edge[mid] >= 0 ? map.edges[edge[mid]] : null;
+                float ry = float.NegativeInfinity;
+                for (int k = k0; k <= j; k++) if (!float.IsNaN(w.roadY[k])) ry = Mathf.Max(ry, w.roadY[k]);
+                float under = w.tor[mid] - TorOverBed - GirderD;
+                var c = new Crossing
+                {
+                    way = w, i0 = k0, i1 = j, at = w.p[mid], edge = edge[mid], roadY = ry, lineY = w.tor[mid],
+                    road = e != null ? (string.IsNullOrEmpty(e.name) ? (e.link ? "(ramp)" : "(unnamed)") : e.name) : "?", cls = e != null ? e.cls : -1,
+                };
+                foreach (var nd in Nodes) if (nd.level && (nd.p - c.at).sqrMagnitude < 15f * 15f) { c.mapped = true; break; }
+                float clear = under - ry;
+                if (clear >= MinClearM) { c.kind = "RAIL-OVER"; c.why = string.Format(CultureInfo.InvariantCulture, "clearance {0:0.0} m", clear); }
+                else { c.kind = "BRIDGE-FAULT"; fault = true; c.why = string.Format(CultureInfo.InvariantCulture, "the map's bridge has {0:0.0} m over the game's road (wants {1:0.0}): no room", clear, MinClearM); }
+                Crossings.Add(c); w.xings.Add(c);
+                k0 = j + 1;
+            }
+            w.bridgeFault = fault;
+            if (fault) for (int i = 0; i <= n; i++) w.st[i] = StNone;
+        }
+
+        /// <summary>A drawn bridge way whose end meets p (within 1.5 m), solved; null if none.</summary>
+        static Way BridgeAt(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> bld, Way self, Vector2 p, out int end)
+        {
+            end = 0;
+            foreach (var b in ways)
+            {
+                if (b == self || !b.bridge || !b.Drawn || b.tunnel) continue;
+                bool a0 = (b.pts[0] - p).sqrMagnitude < 2.25f, a1 = (b.pts[b.pts.Length - 1] - p).sqrMagnitude < 2.25f;
+                if (!a0 && !a1) continue;
+                Solve(map, trims, bld, b);
+                end = a0 ? 0 : b.n;
+                return b;
+            }
+            return null;
+        }
+
+        public static void SolveAll(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> bld)
+        {
+            Load();
+            foreach (var w in ways) Solve(map, trims, bld, w);
+        }
+
+        /// <summary>The city's extent: a way counts only where the road graph is (its stations within the
+        /// edges' bounding box). Tools.</summary>
+        public static bool InCity(CityMap map, Vector2 p)
+        {
+            if (cityMin.x > cityMax.x)
+            {
+                foreach (var e in map.edges) foreach (var q in e.pts) { cityMin = Vector2.Min(cityMin, q); cityMax = Vector2.Max(cityMax, q); }
+            }
+            return p.x >= cityMin.x && p.y >= cityMin.y && p.x <= cityMax.x && p.y <= cityMax.y;
+        }
+        static Vector2 cityMin = Vector2.one * 1e9f, cityMax = Vector2.one * -1e9f;
+
+        // ---- statistics --------------------------------------------------------------------------------
+        public static int StatTiles, StatTris, StatTies;
+        public static float StatMetres;
+        public static double StatMs;
+        public static readonly List<string> TileLog = new List<string>();
+
+        static long TileKey(Vector2 p) => ((long)Mathf.FloorToInt(p.x / CityMeshes.TileSize) << 32) ^ (uint)Mathf.FloorToInt(p.y / CityMeshes.TileSize);
+
+        // ---- the roadside mask ---------------------------------------------------------------------------
+        /// <summary>Keep trees, poles and signs off every drawn bed (its top, its shoulders and a metre).</summary>
+        public static void MarkOccupancy(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> bld, RoadsideOccupancy o, int tx, int tz)
+        {
+            if (!On || map == null) return;
+            Load();
+            var min = new Vector2(tx * CityMeshes.TileSize, tz * CityMeshes.TileSize) - Vector2.one * 20f;
+            var max = min + Vector2.one * (CityMeshes.TileSize + 40f);
+            foreach (var w in ways)
+            {
+                if (!w.Drawn || w.tunnel || w.bridge) continue;   // a bridge stands over the ground: nothing below moves
+                if (w.max.x < min.x || w.max.y < min.y || w.min.x > max.x || w.min.y > max.y) continue;
+                Solve(map, trims, bld, w);
+                for (int i = 0; i < w.n; i++)
+                {
+                    if (w.st[i] == StNone || w.st[i + 1] == StNone) continue;
+                    var a = w.p[i]; var b = w.p[i + 1];
+                    if (Mathf.Max(a.x, b.x) < min.x || Mathf.Max(a.y, b.y) < min.y || Mathf.Min(a.x, b.x) > max.x || Mathf.Min(a.y, b.y) > max.y) continue;
+                    float r = (w.st[i] == StDress && w.st[i + 1] == StDress) ? BedHalf + 1.5f + 1.0f : Gauge * 0.5f + 0.5f;
+                    o.MarkCapsule(a, b, r, RoadsideOccupancy.Other);
+                }
+            }
+        }
+
+        public static int StatTreesDropped;
+        /// <summary>(12-04 last pass) Roadside objects left out because they stood on the track: utility poles, wire spans
+        /// that ended at one, gantries / billboards, business pole signs.</summary>
+        public static int StatPolesDropped, StatSpansDropped, StatSignsDropped, StatPoleSignsDropped;
+        static CityMap rMap; static CityMeshes.Trims rTrims; static Dictionary<long, List<CityBuildings.B>> rBld;
+        public static int StatLampsDropped;
+        /// <summary>Tools: where utility poles were left out (the first 200).</summary>
+        public static readonly List<Vector2> DroppedPoleAt = new List<Vector2>();
+        static readonly Dictionary<long, List<Vector2>> ghostLamps = new Dictionary<long, List<Vector2>>();
+        static readonly List<Vector2> NoGhosts = new List<Vector2>();
+        static long OriginKey(Vector3 o) => ((long)Mathf.RoundToInt(o.x / CityMeshes.TileSize) << 32) ^ (uint)Mathf.RoundToInt(o.z / CityMeshes.TileSize);
+
+        /// <summary>The tile build binds the map (the lamps ask <see cref="OnTrack"/> before the line is drawn) and starts
+        /// the tile's list of lamps left out on the track afresh.</summary>
+        public static void Bind(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> bld, Vector3 tileOrigin)
+        {
+            if (map != null) { rMap = map; rTrims = trims; rBld = bld; }
+            ghostLamps.Remove(OriginKey(tileOrigin));
+        }
+
+        /// <summary>A street lamp placed on the track and left out: its foot stays on the trees' mask (no tree moves).</summary>
+        public static void GhostLamp(Vector2 foot, Vector3 tileOrigin)
+        {
+            long k = OriginKey(tileOrigin);
+            if (!ghostLamps.TryGetValue(k, out var l)) ghostLamps[k] = l = new List<Vector2>();
+            l.Add(foot);
+            StatLampsDropped++;
+        }
+
+        public static List<Vector2> GhostLampsOf(Vector3 tileOrigin) => ghostLamps.TryGetValue(OriginKey(tileOrigin), out var l) ? l : NoGhosts;
+
+        /// <summary>The roadside objects' rule: within this of a drawn rail's outer edge.</summary>
+        public const float ObjectRailClearM = 1.5f;
+
+        /// <summary>(12-04 last pass) A roadside object's foot stands on the track: on a drawn bed (as <see cref="OnBed"/>)
+        /// or within <see cref="ObjectRailClearM"/> of a drawn rail (crossings and streetcar rails too). The objects are placed
+        /// as if there were no track (the mask does not know it), then the ones this says yes to are left out, so no other
+        /// object moves. Uses the map the line was last solved with; false before any.</summary>
+        public static bool OnTrack(Vector2 p)
+        {
+            if (!On || rMap == null) return false;
+            Load();
+            if (OnBed(rMap, rTrims, rBld, p)) return true;
+            float r = Gauge * 0.5f + HeadW + ObjectRailClearM;
+            foreach (var w in ways)
+            {
+                if (!w.Drawn || w.tunnel) continue;
+                if (p.x < w.min.x - 10f || p.y < w.min.y - 10f || p.x > w.max.x + 10f || p.y > w.max.y + 10f) continue;
+                Solve(rMap, rTrims, rBld, w);
+                for (int i = 0; i < w.n; i++)
+                {
+                    if (w.st[i] == StNone || w.st[i + 1] == StNone) continue;
+                    Vector2 a = w.p[i], d = w.p[i + 1] - a;
+                    float L2 = d.sqrMagnitude;
+                    float t = L2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(p - a, d) / L2) : 0f;
+                    if ((a + d * t - p).sqrMagnitude < r * r) return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>(12-04 follow-up) A tree whose foot stands on a drawn bed (its top and shoulders, or under a bridge's
+        /// deck): CityTrees takes it out AFTER planting, so no other tree moves.</summary>
+        public static bool OnBed(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> bld, Vector2 p)
+        {
+            Load();
+            foreach (var w in ways)
+            {
+                if (!w.Drawn || w.tunnel) continue;
+                if (p.x < w.min.x - 10f || p.y < w.min.y - 10f || p.x > w.max.x + 10f || p.y > w.max.y + 10f) continue;
+                Solve(map, trims, bld, w);
+                float r = w.isBridge ? DeckHalf + 0.5f : BedHalf + TreeBedPadM;
+                for (int i = 0; i < w.n; i++)
+                {
+                    if (w.st[i] != StDress || w.st[i + 1] != StDress) continue;
+                    Vector2 a = w.p[i], d = w.p[i + 1] - a;
+                    float L2 = d.sqrMagnitude;
+                    float t = L2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(p - a, d) / L2) : 0f;
+                    if ((a + d * t - p).sqrMagnitude < r * r) return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>The shoulders' usual reach past the bed's top (0.35-0.5 m of fill at 1 : 1.5) and half a metre.</summary>
+        public const float TreeBedPadM = 1.2f;
+
+        public static int DropTrees(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> bld, List<CityTrees.Tree> trees, int tx, int tz)
+        {
+            if (!On || trees == null || trees.Count == 0) return 0;
+            int n0 = trees.Count;
+            trees.RemoveAll(t => OnBed(map, trims, bld, new Vector2(t.foot.x, t.foot.z)));
+            int dropped = n0 - trees.Count;
+            StatTreesDropped += dropped;
+            return dropped;
+        }
+
+        // ---- the tile's mesh -----------------------------------------------------------------------------
+        static readonly List<Vector3> V = new List<Vector3>(8192);
+        static readonly List<Vector2> UV = new List<Vector2>(8192);
+        static readonly List<Color32> C = new List<Color32>(8192);
+        static readonly List<int> Tb = new List<int>(4096), T0 = new List<int>(12288), T1 = new List<int>(1024);
+        static List<int> T = T0;
+        static Vector3 org;
+        static readonly Color32 White = new Color32(255, 255, 255, 255);
+
+        /// <summary>Structure atlas rects (Art/City/Pack/city_structure.png; CityMeshes.Curbs2's bands).</summary>
+        static readonly Rect UvBallast = new Rect(0.02f, 0.40f, 0.96f, 0.15f);   // the weathered grey band
+        static readonly Rect UvTie = new Rect(0.77f, 0.015f, 0.21f, 0.09f);      // dark planks
+        static readonly Rect UvHead = new Rect(0.52f, 0.02f, 0.21f, 0.08f);      // galvanized: the worn head
+        static readonly Rect UvWeb = new Rect(0.20f, 0.77f, 0.06f, 0.08f);       // rust: the web and foot
+        static readonly Rect UvPanel = new Rect(0.00f, 0.90f, 1.00f, 0.075f);    // light concrete: a crossing's panels
+        /// <summary>(12-04 follow-up) a rail head in a lane: the dark iron band (the galvanized read 2.4x the asphalt at noon).</summary>
+        static readonly Rect UvHeadLane = new Rect(0.28f, 0.02f, 0.18f, 0.08f);
+        public const float FlangeW = 0.065f;
+
+        static Vector3 P(Vector2 plan, float y) => new Vector3(plan.x - org.x, y, plan.y - org.z);
+        static Vector2 R(Rect r, float u, float v) => new Vector2(r.x + r.width * u, r.y + r.height * v);
+
+        static void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 facing, Vector2 ua, Vector2 ub, Vector2 uc, Vector2 ud)
+        {
+            if (Vector3.Dot(Vector3.Cross(c - a, b - a), facing) < 0f) { var t = b; b = d; d = t; var tu = ub; ub = ud; ud = tu; }
+            int i = V.Count;
+            V.Add(a); V.Add(b); V.Add(c); V.Add(d);
+            UV.Add(ua); UV.Add(ub); UV.Add(uc); UV.Add(ud);
+            C.Add(White); C.Add(White); C.Add(White); C.Add(White);
+            T.Add(i); T.Add(i + 2); T.Add(i + 1);
+            T.Add(i); T.Add(i + 3); T.Add(i + 2);
+        }
+
+        /// <summary>The drawn road's surface height at a plan point (CityMeshes' road buckets of this tile), or NaN.</summary>
+        public static System.Func<Vector2, float> RoadSurfaceY;
+
+        /// <summary>The tile's track (null: none, or the switch off). Times itself into the statistics.</summary>
+        public static Mesh BuildTile(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> bld, CityMeshes.TileMeshes tm, Vector2 min, Vector2 max)
+        {
+            if (!On || map == null) return null;
+            Load();
+            if (ways.Length == 0) return null;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            org = tm.origin;
+            V.Clear(); UV.Clear(); C.Clear(); Tb.Clear(); T0.Clear(); T1.Clear(); T = T0;
+            float metres = 0f; int ties = 0;
+            foreach (var w in ways)
+            {
+                if (!w.Drawn || w.tunnel) continue;
+                if (w.max.x < min.x - 8f || w.max.y < min.y - 8f || w.min.x > max.x + 8f || w.min.y > max.y + 8f) continue;
+                Solve(map, trims, bld, w);
+                for (int i = 0; i < w.n; i++)
+                {
+                    var mid = (w.p[i] + w.p[i + 1]) * 0.5f;
+                    if (mid.x < min.x || mid.x >= max.x || mid.y < min.y || mid.y >= max.y) continue;
+                    byte sa = w.st[i], sb = w.st[i + 1];
+                    if (sa == StNone || sb == StNone) continue;
+                    bool dress = sa == StDress && sb == StDress;
+                    if (sa == StEmbed || sb == StEmbed) { if (sa == StEmbed && sb == StEmbed) EmitEmbedded(w, i); else EmitRails(w, i, false); metres += Vector2.Distance(w.p[i], w.p[i + 1]); continue; }
+                    if (sa == StCross && sb == StCross) { if (w.mouth[i] || w.mouth[i + 1]) EmitEmbedded(w, i); else EmitCrossing(w, i); }
+                    else EmitRails(w, i, dress);
+                    metres += Vector2.Distance(w.p[i], w.p[i + 1]);
+                    if (dress && w.isBridge) { EmitBridge(map, trims, bld, w, i); ties += EmitTies(w, i); }
+                    else if (dress) { EmitBed(w, i); ties += EmitTies(w, i); }
+                }
+                if (FurnitureOn)
+                {
+                    T = T1;
+                    foreach (var c in w.xings)
+                        if (c.kind == "AT-GRADE" && c.edge >= 0 && w.st[(c.i0 + c.i1) / 2] == StCross) EmitFurniture(map, trims, bld, w, c, min, max);
+                    T = T0;
+                }
+            }
+            Mesh m = null;
+            if (V.Count > 0)
+            {
+                m = new Mesh { name = "rail" };
+                if (V.Count > 65000) m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+                m.SetVertices(V);
+                m.SetUVs(0, UV);
+                m.SetColors(C);
+                m.subMeshCount = 3;
+                m.SetTriangles(Tb, 0);
+                m.SetTriangles(T0, 1);
+                m.SetTriangles(T1, 2);
+                m.RecalculateNormals();
+                m.RecalculateBounds();
+                int tris = (Tb.Count + T0.Count + T1.Count) / 3;
+                StatTiles++; StatMetres += metres; StatTris += tris; StatTies += ties;
+                double ms = clock.Elapsed.TotalMilliseconds;
+                StatMs += ms;
+                TileLog.Add(string.Format(CultureInfo.InvariantCulture, "tile {0} {1}: {2:0} m of track, {3} ties, {4} tris, {5} verts, {6:0.00} ms",
+                    Mathf.FloorToInt(min.x / CityMeshes.TileSize), Mathf.FloorToInt(min.y / CityMeshes.TileSize), metres, ties, tris, V.Count, ms));
+            }
+            return m;
+        }
+
+        /// <summary>The bed top's height at station i (the top of rail less the rail and the tie).</summary>
+        static float Bed(Way w, int i) => w.tor[i] - TorOverBed;
+
+        static void EmitBed(Way w, int i)
+        {
+            int j = i + 1;
+            Vector2 a = w.p[i], b = w.p[j];
+            Vector2 na = w.nrm[i], nb = w.nrm[j];
+            float ya = Bed(w, i), yb = Bed(w, j);
+            T = Tb;
+            try { EmitBedTop(w, i, j, a, b, na, nb, ya, yb); } finally { T = T0; }
+        }
+
+        static void EmitBedTop(Way w, int i, int j, Vector2 a, Vector2 b, Vector2 na, Vector2 nb, float ya, float yb)
+        {
+            // mirrored along (no seam where two pieces meet), across: the top, then the shoulders
+            float u0 = (i & 1) == 0 ? 0f : 1f, u1 = 1f - u0;
+            var aL = a + na * BedHalf; var aR = a - na * BedHalf;
+            var bL = b + nb * BedHalf; var bR = b - nb * BedHalf;
+            Quad(P(aL, ya), P(bL, yb), P(bR, yb), P(aR, ya), Vector3.up,
+                 BU(w, i, BedHalf), BU(w, j, BedHalf), BU(w, j, -BedHalf), BU(w, i, -BedHalf));
+            if (w.median != null && w.median[i] && w.median[j])
+            {
+                // a median bed: a concrete kerb each side (its top KerbH over the bed's edge), its face straight down to the ground
+                T = T0;
+                for (int side = 0; side < 2; side++)
+                {
+                    float sg = side == 0 ? 1f : -1f;
+                    Vector2 ai = a + na * sg * BedHalf, bi = b + nb * sg * BedHalf, ao = a + na * sg * (BedHalf + KerbW), bo = b + nb * sg * (BedHalf + KerbW);
+                    var outw = new Vector3(na.x * sg, 0f, na.y * sg);
+                    float ga = (side == 0 ? w.gl[i] : w.gr[i]) - 0.1f, gb = (side == 0 ? w.gl[j] : w.gr[j]) - 0.1f;
+                    Quad(P(ai, ya), P(bi, yb), P(bi, yb + KerbH), P(ai, ya + KerbH), -outw, R(UvPanel, u0, 0f), R(UvPanel, u1, 0f), R(UvPanel, u1, 1f), R(UvPanel, u0, 1f));
+                    Quad(P(ai, ya + KerbH), P(bi, yb + KerbH), P(bo, yb + KerbH), P(ao, ya + KerbH), Vector3.up, R(UvPanel, u0, 0f), R(UvPanel, u1, 0f), R(UvPanel, u1, 1f), R(UvPanel, u0, 1f));
+                    Quad(P(ao, ya + KerbH), P(bo, yb + KerbH), P(bo, Mathf.Min(gb, yb)), P(ao, Mathf.Min(ga, ya)), outw, R(UvPanel, u0, 0f), R(UvPanel, u1, 0f), R(UvPanel, u1, 1f), R(UvPanel, u0, 1f));
+                }
+                return;
+            }
+            // the shoulders: 1 : SlopeRun down to the ground beside (and 0.1 m into it)
+            for (int side = 0; side < 2; side++)
+            {
+                float sgn = side == 0 ? 1f : -1f;
+                float ga = (side == 0 ? w.gl[i] : w.gr[i]) - 0.1f, gb = (side == 0 ? w.gl[j] : w.gr[j]) - 0.1f;
+                float ha = Mathf.Clamp(ya - ga, 0.05f, 4f), hb = Mathf.Clamp(yb - gb, 0.05f, 4f);
+                var aE = a + na * sgn * BedHalf; var bE = b + nb * sgn * BedHalf;
+                // the toe never reaches a road's pavement (a high fill beside a road steepens instead)
+                float ra = BedHalf + ha * SlopeRun, rb = BedHalf + hb * SlopeRun;
+                if (w.past != null) { ra = Mathf.Min(ra, Mathf.Max(BedHalf + 0.1f, w.past[i] - 0.2f)); rb = Mathf.Min(rb, Mathf.Max(BedHalf + 0.1f, w.past[j] - 0.2f)); }
+                var aF = a + na * sgn * ra; var bF = b + nb * sgn * rb;
+                var face = new Vector3(na.x * sgn, 1f, na.y * sgn);
+                Quad(P(aE, ya), P(bE, yb), P(bF, yb - hb), P(aF, ya - ha), face,
+                     BU(w, i, BedHalf), BU(w, j, BedHalf), BU(w, j, rb + hb * 0.5f), BU(w, i, ra + ha * 0.5f));
+            }
+        }
+
+        /// <summary>A rail bridge's piece: the ballast deck between low concrete curbs, the plain steel girders' fascias
+        /// down <see cref="GirderD"/>, the soffit; a concrete abutment wall down to the ground at each end.</summary>
+        static void EmitBridge(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> bld, Way w, int i)
+        {
+            int j = i + 1;
+            Vector2 a = w.p[i], b = w.p[j], na = w.nrm[i], nb = w.nrm[j];
+            float ya = Bed(w, i), yb = Bed(w, j);
+            float u0 = (i & 1) == 0 ? 0f : 1f, u1 = 1f - u0;
+            float inner = DeckHalf - 0.25f, curbH = 0.35f;
+            // the ballast deck
+            T = Tb;
+            Quad(P(a + na * inner, ya), P(b + nb * inner, yb), P(b - nb * inner, yb), P(a - na * inner, ya), Vector3.up,
+                 BU(w, i, inner), BU(w, j, inner), BU(w, j, -inner), BU(w, i, -inner));
+            T = T0;
+            for (int side = 0; side < 2; side++)
+            {
+                float sg = side == 0 ? 1f : -1f;
+                Vector2 ai = a + na * sg * inner, bi = b + nb * sg * inner, ao = a + na * sg * DeckHalf, bo = b + nb * sg * DeckHalf;
+                var inw = new Vector3(-na.x * sg, 0f, -na.y * sg);
+                // the curb: inner face, top, outer fascia (concrete) then the girder's fascia (steel) and the soffit
+                Quad(P(ai, ya), P(bi, yb), P(bi, yb + curbH), P(ai, ya + curbH), inw, R(UvPanel, u0, 0f), R(UvPanel, u1, 0f), R(UvPanel, u1, 1f), R(UvPanel, u0, 1f));
+                Quad(P(ai, ya + curbH), P(bi, yb + curbH), P(bo, yb + curbH), P(ao, ya + curbH), Vector3.up, R(UvPanel, u0, 0f), R(UvPanel, u1, 0f), R(UvPanel, u1, 1f), R(UvPanel, u0, 1f));
+                Quad(P(ao, ya + curbH), P(bo, yb + curbH), P(bo, yb - 0.3f), P(ao, ya - 0.3f), -inw, R(UvPanel, u0, 0f), R(UvPanel, u1, 0f), R(UvPanel, u1, 1f), R(UvPanel, u0, 1f));
+                Quad(P(ao, ya - 0.3f), P(bo, yb - 0.3f), P(bo, yb - GirderD), P(ao, ya - GirderD), -inw, R(UvWeb, u0, 0f), R(UvWeb, u1, 0f), R(UvWeb, u1, 1f), R(UvWeb, u0, 1f));
+            }
+            Quad(P(a + na * DeckHalf, ya - GirderD), P(b + nb * DeckHalf, yb - GirderD), P(b - nb * DeckHalf, yb - GirderD), P(a - na * DeckHalf, ya - GirderD), Vector3.down,
+                 R(UvWeb, u0, 0f), R(UvWeb, u1, 0f), R(UvWeb, u1, 1f), R(UvWeb, u0, 1f));
+            // the piers: a concrete wall pier every PierM along the span where it stands off any road's pavement
+            {
+                float s0 = w.length * i / w.n, s1 = w.length * j / w.n;
+                int k0 = Mathf.CeilToInt(s0 / PierM), k1 = Mathf.CeilToInt(s1 / PierM) - 1;
+                for (int k = k0; k <= k1; k++)
+                {
+                    float sk = k * PierM;
+                    if (sk < PierM * 0.5f || sk > w.length - PierM * 0.5f) continue;
+                    float t = (sk - s0) / Mathf.Max(1e-4f, s1 - s0);
+                    var p = Vector2.Lerp(a, b, t); var n = Vector2.Lerp(na, nb, t).normalized;
+                    int near = t < 0.5f ? i : j;
+                    if (w.past == null || w.past[near] < 1.5f) continue;   // never in a lane or on a shoulder
+                    float top = Mathf.Lerp(ya, yb, t) - GirderD;
+                    float g = CityMeshes.SharedGroundAt(map, trims, bld, p.x, p.y);
+                    if (top - g < 1f) continue;
+                    var c = new Vector3(p.x - org.x, (top + g - 0.5f) * 0.5f, p.y - org.z);
+                    var u = new Vector3(n.y, 0f, -n.x);
+                    PierBox(c, new Vector3(n.x, 0f, n.y) * (DeckHalf - 0.3f), Vector3.up * ((top - g + 0.5f) * 0.5f), u * 0.45f);
+                }
+            }
+            // the abutments
+            for (int e = 0; e < 2; e++)
+            {
+                int k = e == 0 ? i : j;
+                if ((e == 0 && i != 0) || (e == 1 && j != w.n)) continue;
+                var p = w.p[k]; var n = w.nrm[k];
+                float top = Bed(w, k) - GirderD;
+                float g = Mathf.Min(w.g[k], Mathf.Min(w.gl[k], w.gr[k]));
+                if (top - g < 0.3f) continue;
+                var dir = new Vector2(n.y, -n.x) * (e == 0 ? 1f : -1f);   // into the span
+                var face = new Vector3(dir.x, 0f, dir.y);
+                Vector2 l = p + n * (DeckHalf + 0.4f), r = p - n * (DeckHalf + 0.4f);
+                Quad(P(l, g - 0.5f), P(r, g - 0.5f), P(r, top), P(l, top), face, R(UvPanel, 0f, 0f), R(UvPanel, 1f, 0f), R(UvPanel, 1f, 1f), R(UvPanel, 0f, 1f));
+                Vector2 lb = l - dir * 1.0f, rb = r - dir * 1.0f;
+                Quad(P(l, g - 0.5f), P(lb, g - 0.5f), P(lb, top), P(l, top), new Vector3(n.x, 0f, n.y), R(UvPanel, 0f, 0f), R(UvPanel, 1f, 0f), R(UvPanel, 1f, 1f), R(UvPanel, 0f, 1f));
+                Quad(P(r, g - 0.5f), P(rb, g - 0.5f), P(rb, top), P(r, top), new Vector3(-n.x, 0f, -n.y), R(UvPanel, 0f, 0f), R(UvPanel, 1f, 0f), R(UvPanel, 1f, 1f), R(UvPanel, 0f, 1f));
+            }
+        }
+
+        static void PierBox(Vector3 c, Vector3 ax, Vector3 ay, Vector3 az)
+        {
+            foreach (var nrm in new[] { ax, -ax, az, -az })
+            {
+                var side = (nrm == ax || nrm == -ax) ? az : ax;
+                var o = c + nrm;
+                Quad(o - side - ay, o + side - ay, o + side + ay, o - side + ay, nrm, R(UvPanel, 0f, 0f), R(UvPanel, 1f, 0f), R(UvPanel, 1f, 1f), R(UvPanel, 0f, 1f));
+            }
+        }
+
+        /// <summary>(12-04 follow-up) THE BALLAST on the city's flat-roof gravel (Slot.RoofFlat, Art/City/city_roof_flat.png, a
+        /// seamless grey stone speckle): mapped in world metres, BallastRepM a repeat, u along the way, v across.</summary>
+        public const float BallastRepM = 1.0f;
+        static Vector2 BU(Way w, int i, float across) => new Vector2(w.length * i / w.n / BallastRepM, across / BallastRepM);
+
+        static int EmitTies(Way w, int i)
+        {
+            float s0 = w.length * i / w.n, s1 = w.length * (i + 1) / w.n;
+            int k0 = Mathf.CeilToInt(s0 / TieM), k1 = Mathf.CeilToInt(s1 / TieM) - 1;
+            int c = 0;
+            for (int k = k0; k <= k1; k++)
+            {
+                float t = (k * TieM - s0) / Mathf.Max(1e-4f, s1 - s0);
+                var p = Vector2.Lerp(w.p[i], w.p[i + 1], t);
+                var n = Vector2.Lerp(w.nrm[i], w.nrm[i + 1], t).normalized;
+                var u = new Vector2(n.y, -n.x);   // along
+                float y = Mathf.Lerp(Bed(w, i), Bed(w, i + 1), t) + TieH;
+                var a = p + n * (TieL * 0.5f) - u * (TieW * 0.5f);
+                var b = p + n * (TieL * 0.5f) + u * (TieW * 0.5f);
+                var cc = p - n * (TieL * 0.5f) + u * (TieW * 0.5f);
+                var d = p - n * (TieL * 0.5f) - u * (TieW * 0.5f);
+                // each tie its own piece of the planks (no two neighbours alike)
+                float v0 = ((k * 7) % 5) * 0.2f;
+                Quad(P(a, y), P(b, y), P(cc, y), P(d, y), Vector3.up,
+                     R(UvTie, 0f, v0), R(UvTie, 0f, v0 + 0.2f), R(UvTie, 1f, v0 + 0.2f), R(UvTie, 1f, v0));
+                c++;
+            }
+            return c;
+        }
+
+        /// <summary>The two rails from station i to i+1: the head's top and the two sides down to the tie (on a
+        /// crossing the head alone, flush with the drawn road).</summary>
+        static void EmitRails(Way w, int i, bool dress)
+        {
+            int j = i + 1;
+            for (int side = 0; side < 2; side++)
+            {
+                float sgn = side == 0 ? 1f : -1f;
+                float cIn = Gauge * 0.5f, cOut = Gauge * 0.5f + HeadW;
+                Vector2 ai = w.p[i] + w.nrm[i] * sgn * cIn, ao = w.p[i] + w.nrm[i] * sgn * cOut;
+                Vector2 bi = w.p[j] + w.nrm[j] * sgn * cIn, bo = w.p[j] + w.nrm[j] * sgn * cOut;
+                float ya = w.tor[i], yb = w.tor[j];
+                float yai = ya, yao = ya, ybi = yb, ybo = yb;
+                if (w.st[i] == StCross && RoadSurfaceY != null) { yai = Flush(ai, ya); yao = Flush(ao, ya); }
+                if (w.st[j] == StCross && RoadSurfaceY != null) { ybi = Flush(bi, yb); ybo = Flush(bo, yb); }
+                Quad(P(ai, yai), P(bi, ybi), P(bo, ybo), P(ao, yao), Vector3.up,
+                     R(UvHead, 0f, 0f), R(UvHead, 1f, 0f), R(UvHead, 1f, 1f), R(UvHead, 0f, 1f));
+                float drop = dress ? RailH : 0.04f;
+                var nIn = new Vector3(-w.nrm[i].x * sgn, 0f, -w.nrm[i].y * sgn);
+                Quad(P(ai, yai), P(bi, ybi), P(bi, ybi - drop), P(ai, yai - drop), nIn,
+                     R(UvHeadLane, 0f, 0f), R(UvHeadLane, 1f, 0f), R(UvHeadLane, 1f, 1f), R(UvHeadLane, 0f, 1f));
+                Quad(P(ao, yao), P(bo, ybo), P(bo, ybo - drop), P(ao, yao - drop), -nIn,
+                     R(UvHeadLane, 0f, 0f), R(UvHeadLane, 1f, 0f), R(UvHeadLane, 1f, 1f), R(UvHeadLane, 0f, 1f));
+            }
+        }
+
+        /// <summary>A level crossing's piece from station i to i+1, all flush on the drawn road: concrete crossing
+        /// panels (outside the rails and between them), the two rail heads and their dark flangeways.</summary>
+        static void EmitCrossing(Way w, int i)
+        {
+            int j = i + 1;
+            float g = Gauge * 0.5f, fw = FlangeW, h = HeadW, L = TieL * 0.5f;
+            // across, left (+) to right (-): panel | head | flangeway | panel | flangeway | head | panel
+            float[] cut = { L, g + h, g, g - fw, -(g - fw), -g, -(g + h), -L };
+            Rect[] uv = { UvPanel, UvHead, UvTie, UvPanel, UvTie, UvHead, UvPanel };
+            float u0 = (i & 1) == 0 ? 0f : 1f, u1 = 1f - u0;
+            for (int k = 0; k < uv.Length; k++)
+            {
+                Vector2 a0 = w.p[i] + w.nrm[i] * cut[k], a1 = w.p[i] + w.nrm[i] * cut[k + 1];
+                Vector2 b0 = w.p[j] + w.nrm[j] * cut[k], b1 = w.p[j] + w.nrm[j] * cut[k + 1];
+                float ya0 = Flush(a0, w.tor[i]), ya1 = Flush(a1, w.tor[i]), yb0 = Flush(b0, w.tor[j]), yb1 = Flush(b1, w.tor[j]);
+                float v0 = 0f, v1 = uv[k].Equals(UvPanel) ? Mathf.Clamp01((cut[k] - cut[k + 1]) / 2.6f) : 1f;
+                Quad(P(a0, ya0), P(b0, yb0), P(b1, yb1), P(a1, ya1), Vector3.up,
+                     R(uv[k], u0, v0), R(uv[k], u1, v0), R(uv[k], u1, v1), R(uv[k], u0, v1));
+            }
+        }
+
+        // ---- a level crossing's hardware and paint (MUTCD Part 8, the 1999 kind) ---------------------------
+        /// <summary>The crossings' masts, crossbucks, flashers, raised gates, stop lines and RXR markings.
+        /// PSX_CITY_RAIL_FURNITURE=0: the rails and panels alone.</summary>
+        public static bool FurnitureOn = System.Environment.GetEnvironmentVariable("PSX_CITY_RAIL_FURNITURE") != "0";
+        /// <summary>The signs atlas (Resources/city_rail_signs.png, tools/city/rail_signs_atlas.py), v up.</summary>
+        static Rect SR(int x, int y, int w, int h) => new Rect((x + 2) / 512f, 1f - (y + h - 2) / 256f, (w - 4) / 512f, (h - 4) / 256f);
+        static readonly Rect UvBoardRail = SR(0, 0, 512, 64), UvBoardCross = SR(0, 64, 512, 64), UvFlasher = SR(0, 128, 64, 64),
+                             UvWhite = SR(128, 128, 64, 64), UvBlack = SR(192, 128, 64, 64), UvGalv = SR(256, 128, 64, 64), UvGate = SR(0, 192, 512, 32);
+        /// <summary>From the nearest rail: the stop line 15 ft (4.6 m), the mast 12 ft (3.7 m); the RXR's middle this far
+        /// before the stop line; the mast this far past the pavement edge.</summary>
+        public const float StopFromRailM = 4.6f, MastFromRailM = 3.7f, RxrBackM = 30f, MastOutM = 1.0f, PaintUpM = 0.014f, MouthClearM = 6f;
+
+        static float RoadOrEdgeY(CityMap.Edge e, Vector2 p, float s)
+        {
+            float y = RoadSurfaceY != null ? RoadSurfaceY(p) : float.NaN;
+            return float.IsNaN(y) ? e.YAt(Mathf.Clamp(s, 0f, e.length)) : y;
+        }
+
+        static bool InTile(Vector2 p, Vector2 min, Vector2 max) => p.x >= min.x && p.x < max.x && p.y >= min.y && p.y < max.y;
+
+        static void EmitFurniture(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> bld, Way w, Crossing c, Vector2 min, Vector2 max)
+        {
+            var e = map.edges[c.edge];
+            // where the line crosses the road's centre line, and the angle
+            float best = float.MaxValue, sX = 0f;
+            for (int i = 0; i + 1 < e.pts.Length; i++)
+            {
+                Vector2 a = e.pts[i], d = e.pts[i + 1] - a;
+                float L2 = d.sqrMagnitude;
+                float t = L2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(c.at - a, d) / L2) : 0f;
+                float dd = (a + d * t - c.at).sqrMagnitude;
+                if (dd < best) { best = dd; sX = e.s[i] + (e.s[i + 1] - e.s[i]) * t; }
+            }
+            var tg = e.TangentAt(sX);
+            int mi = (c.i0 + c.i1) / 2;
+            var trackDir = new Vector2(w.nrm[mi].y, -w.nrm[mi].x);
+            float sin = Mathf.Max(0.35f, Mathf.Abs(tg.x * trackDir.y - tg.y * trackDir.x));
+            float half = Gauge * 0.5f + HeadW;
+            for (int dir = -1; dir <= 1; dir += 2)
+            {
+                // dir +1: traffic arriving along +tangent (from s < sX); -1: from s > sX
+                if (e.oneway && dir < 0) continue;
+                float sStop = sX - dir * (half + StopFromRailM) / sin;
+                float sMast = sX - dir * (half + MastFromRailM) / sin;
+                if (sStop < 0f || sStop > e.length) continue;
+                var fwd = e.TangentAt(sStop) * dir;                 // the driver's heading
+                var right = new Vector2(fwd.y, -fwd.x);
+                // the approach lanes: the right half of a two-way road, all of a one-way
+                float l0 = e.oneway ? -e.width * 0.5f : 0f, l1 = e.width * 0.5f;   // across, + right
+                var cS = e.PointAt(sStop);
+                // the stop line (24 in), across the approach lanes
+                if (InTile(cS + right * ((l0 + l1) * 0.5f), min, max) && !InMouth(map, trims, c.edge, sStop, MouthClearM))   // the junction's own bar is the stop line
+                    Paint(e, sStop, cS, fwd, right, l0 + 0.3f, l1 - 0.3f, -0.3f, 0.3f);
+                // the RXR marking, in each approach lane
+                float sR = sStop - dir * RxrBackM;
+                if (sR > 6f && sR < e.length - 6f && !InMouth(map, trims, c.edge, sR - 4.5f, MouthClearM) && !InMouth(map, trims, c.edge, sR + 4.5f, MouthClearM))
+                {
+                    var cR = e.PointAt(sR); var fR = e.TangentAt(sR) * dir; var rR = new Vector2(fR.y, -fR.x);
+                    int lanes = Mathf.Max(1, e.oneway ? e.lanes : (e.lanes + 1) / 2);
+                    float lw = (l1 - l0) / lanes;
+                    for (int ln = 0; ln < lanes; ln++)
+                    {
+                        float lc = l0 + lw * (ln + 0.5f);
+                        if (InTile(cR + rR * lc, min, max)) Rxr(e, sR, cR + rR * lc, fR, rR, Mathf.Min(lw - 0.6f, 3.0f));
+                    }
+                }
+                // the mast on the right, past the pavement
+                if (sMast < 0f || sMast > e.length) continue;
+                var cM = e.PointAt(sMast) + right * (e.width * 0.5f + MastOutM);
+                if (!InTile(cM, min, max)) continue;
+                float gy = CityMeshes.SharedGroundAt(map, trims, bld, cM.x, cM.y);
+                float ry = e.YAt(sMast);
+                Mast(cM, Mathf.Max(gy, ry - 0.3f), fwd, right, Mathf.Clamp(e.oneway ? e.width - 0.5f : e.width * 0.5f - 0.3f, 2.5f, 9f));
+            }
+        }
+
+        /// <summary>A white paint quad on the road: across a..b (right +), along f0..f1 (forward +) from centre c.</summary>
+        static void Paint(CityMap.Edge e, float s, Vector2 c, Vector2 fwd, Vector2 right, float a, float b, float f0, float f1)
+        {
+            Vector2 p0 = c + right * a + fwd * f0, p1 = c + right * b + fwd * f0, p2 = c + right * b + fwd * f1, p3 = c + right * a + fwd * f1;
+            Quad(P(p0, RoadOrEdgeY(e, p0, s) + PaintUpM), P(p1, RoadOrEdgeY(e, p1, s) + PaintUpM), P(p2, RoadOrEdgeY(e, p2, s) + PaintUpM), P(p3, RoadOrEdgeY(e, p3, s) + PaintUpM), Vector3.up,
+                 R(UvWhite, 0f, 0f), R(UvWhite, 1f, 0f), R(UvWhite, 1f, 1f), R(UvWhite, 0f, 1f));
+        }
+
+        /// <summary>A paint quad from four corners (the X's legs).</summary>
+        static void PaintQuad(CityMap.Edge e, float s, Vector2 p0, Vector2 p1, Vector2 p2, Vector2 p3)
+        {
+            Quad(P(p0, RoadOrEdgeY(e, p0, s) + PaintUpM), P(p1, RoadOrEdgeY(e, p1, s) + PaintUpM), P(p2, RoadOrEdgeY(e, p2, s) + PaintUpM), P(p3, RoadOrEdgeY(e, p3, s) + PaintUpM), Vector3.up,
+                 R(UvWhite, 0f, 0f), R(UvWhite, 1f, 0f), R(UvWhite, 1f, 1f), R(UvWhite, 0f, 1f));
+        }
+
+        static readonly string[] GlyphR = { "XXXX.", "X...X", "X...X", "XXXX.", "X.X..", "X..X.", "X...X" };
+
+        /// <summary>The RXR pavement marking (MUTCD Fig. 8B-6, elongated for the driver): an X the lane's width and 6 m long,
+        /// lines 0.4 m; an R 1.8 m tall either side of the X's middle; 0.6 m transverse lines at both ends.</summary>
+        static void Rxr(CityMap.Edge e, float s, Vector2 c, Vector2 fwd, Vector2 right, float w)
+        {
+            float hl = 3.0f, hw = w * 0.5f, lw = 0.2f;
+            // the X's two legs
+            for (int k = -1; k <= 1; k += 2)
+            {
+                Vector2 a = c - fwd * hl - right * hw * k, b = c + fwd * hl + right * hw * k;
+                var u = (b - a).normalized; var n = new Vector2(-u.y, u.x) * lw;
+                PaintQuad(e, s, a - n, b - n, b + n, a + n);
+            }
+            // the transverse lines (just past both ends)
+            Paint(e, s, c, fwd, right, -hw, hw, hl + 0.6f, hl + 1.2f);
+            Paint(e, s, c, fwd, right, -hw, hw, -hl - 1.2f, -hl - 0.6f);
+            // the two R's: rows run toward the crossing (row 0 farthest), columns left to right
+            float cellW = Mathf.Min(0.14f, hw * 0.3f / 5f), cellL = 1.8f / 7f;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var rc = c + right * (side * hw * 0.55f);
+                for (int row = 0; row < 7; row++)
+                {
+                    string r = GlyphR[row];
+                    int col = 0;
+                    while (col < 5)
+                    {
+                        if (r[col] != 'X') { col++; continue; }
+                        int c0 = col; while (col < 5 && r[col] == 'X') col++;
+                        float a = (c0 - 2.5f) * cellW, b = (col - 2.5f) * cellW;
+                        float f1 = 0.9f - row * cellL, f0 = f1 - cellL;
+                        Paint(e, s, rc, fwd, right, a, b, f0, f1);
+                    }
+                }
+            }
+        }
+
+        static void Box3(Vector3 c, Vector3 ax, Vector3 ay, Vector3 az, Rect uv)
+        {
+            // ax, ay, az: half axes; four sides and the top
+            Vector3[] f = { ax, -ax, az, -az };
+            foreach (var n in f)
+            {
+                var side = Vector3.Cross(Vector3.up, n).normalized * (n == ax || n == -ax ? az.magnitude : ax.magnitude);
+                Vector3 o = c + n;
+                Quad(o - side - ay, o + side - ay, o + side + ay, o - side + ay, n, R(uv, 0f, 0f), R(uv, 1f, 0f), R(uv, 1f, 1f), R(uv, 0f, 1f));
+            }
+            Quad(c + ay - ax - az, c + ay + ax - az, c + ay + ax + az, c + ay - ax + az, Vector3.up, R(uv, 0f, 0f), R(uv, 1f, 0f), R(uv, 1f, 1f), R(uv, 0f, 1f));
+        }
+
+        /// <summary>A flat board facing <paramref name="face"/> with its back (two quads).</summary>
+        static void Board(Vector3 c, Vector3 along, Vector3 up, Vector3 face, Rect front, Rect back)
+        {
+            Quad(c - along - up, c + along - up, c + along + up, c - along + up, face, R(front, 0f, 0f), R(front, 1f, 0f), R(front, 1f, 1f), R(front, 0f, 1f));
+            var cb = c - face.normalized * 0.01f;
+            Quad(cb - along - up, cb + along - up, cb + along + up, cb - along + up, -face, R(back, 0f, 0f), R(back, 1f, 0f), R(back, 1f, 1f), R(back, 0f, 1f));
+        }
+
+        /// <summary>The mast: a galvanized post, the crossbuck at the top, the black crossarm with two flashers facing
+        /// the driver, the gate mechanism and its arm raised (straight up beside the post).</summary>
+        static void Mast(Vector2 foot, float y0, Vector2 fwd2, Vector2 right2, float armL)
+        {
+            var b = P(foot, y0);
+            var fwd = new Vector3(fwd2.x, 0f, fwd2.y); var right = new Vector3(right2.x, 0f, right2.y);
+            var face = -fwd;   // toward the driver
+            // the post
+            Box3(b + Vector3.up * 2.05f, right * 0.06f, Vector3.up * 2.25f, fwd * 0.06f, UvGalv);
+            // the crossbuck (48 x 9 in boards at right angles), RAILROAD falling to the right, CROSSING rising
+            var cb = b + Vector3.up * 3.75f - fwd * 0.09f;
+            var d1 = (right * 0.7071f - Vector3.up * 0.7071f); var d2 = (right * 0.7071f + Vector3.up * 0.7071f);
+            var u1 = Vector3.Cross(face, d1).normalized; var u2 = Vector3.Cross(face, d2).normalized;
+            Board(cb, d1 * 0.61f, u1 * 0.115f, face, UvBoardRail, UvGalv);
+            Board(cb - fwd * 0.015f, d2 * 0.61f, u2 * 0.115f, face, UvBoardCross, UvGalv);
+            // the crossarm and the two flashers (12 in roundels on 20 in backplates)
+            var ca = b + Vector3.up * 2.85f - fwd * 0.08f;
+            Box3(ca, right * 0.8f, Vector3.up * 0.05f, fwd * 0.05f, UvBlack);
+            for (int k = -1; k <= 1; k += 2)
+                Board(ca + right * (0.62f * k) - fwd * 0.07f, right * 0.25f, Vector3.up * 0.25f, face, UvFlasher, UvBlack);
+            // the gate mechanism on the road side, and its arm raised
+            var mech = b + Vector3.up * 1.15f - right * 0.28f;
+            Box3(mech, right * 0.18f, Vector3.up * 0.35f, fwd * 0.22f, UvBlack);
+            var arm = mech - right * 0.22f + Vector3.up * (0.2f + armL * 0.5f);
+            Board(arm, Vector3.up * (armL * 0.5f), right * 0.05f, face, UvGate, UvGate);
+        }
+
+        /// <summary>A streetcar's rails in the lane from station i to i+1: the two heads and their flangeways, flush on the drawn road.</summary>
+        static void EmitEmbedded(Way w, int i)
+        {
+            int j = i + 1;
+            float g = Gauge * 0.5f, fw = FlangeW, h = HeadW;
+            float[] cut = { g + h, g, g - fw, -(g - fw), -g, -(g + h) };
+            Rect[] uv = { UvHeadLane, UvTie, default, UvTie, UvHeadLane };
+            float u0 = (i & 1) == 0 ? 0f : 1f, u1 = 1f - u0;
+            for (int k = 0; k < uv.Length; k++)
+            {
+                if (k == 2) continue;   // between the flangeways: the road itself
+                Vector2 a0 = w.p[i] + w.nrm[i] * cut[k], a1 = w.p[i] + w.nrm[i] * cut[k + 1];
+                Vector2 b0 = w.p[j] + w.nrm[j] * cut[k], b1 = w.p[j] + w.nrm[j] * cut[k + 1];
+                float ya0 = Flush(a0, w.tor[i]), ya1 = Flush(a1, w.tor[i]), yb0 = Flush(b0, w.tor[j]), yb1 = Flush(b1, w.tor[j]);
+                Quad(P(a0, ya0), P(b0, yb0), P(b1, yb1), P(a1, ya1), Vector3.up,
+                     R(uv[k], u0, 0f), R(uv[k], u1, 0f), R(uv[k], u1, 1f), R(uv[k], u0, 1f));
+            }
+        }
+
+        /// <summary>A JUNCTION MOUTH (12-04 follow-up): arc position s on edge ei lies within a junction's patch, its crosswalk
+        /// and stop bar (CitySignals.CrossStopBackM past the trim), or <paramref name="extra"/> beyond them.</summary>
+        public static bool InMouth(CityMap map, CityMeshes.Trims trims, int ei, float s, float extra)
+        {
+            if (trims == null || trims.patch == null || trims.atA == null || ei < 0) return false;
+            var e = map.edges[ei];
+            float band = CitySignals.CrossStopBackM + extra;
+            if (e.a >= 0 && e.a < trims.patch.Length && trims.patch[e.a] && s < trims.atA[ei] + band) return true;
+            if (e.b >= 0 && e.b < trims.patch.Length && trims.patch[e.b] && s > e.length - trims.atB[ei] - band) return true;
+            return false;
+        }
+
+        /// <summary>Tools: the approaches of an at-grade crossing whose stop line / RXR the junction mouth rule left out.</summary>
+        public static void MouthCensus(CityMap map, CityMeshes.Trims trims, Crossing c, out int stops, out int rxrs)
+        {
+            stops = rxrs = 0;
+            if (c.edge < 0) return;
+            var e = map.edges[c.edge]; var w = c.way;
+            float best = float.MaxValue, sX = 0f;
+            for (int i = 0; i + 1 < e.pts.Length; i++)
+            {
+                Vector2 a = e.pts[i], d = e.pts[i + 1] - a;
+                float L2 = d.sqrMagnitude;
+                float t = L2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(c.at - a, d) / L2) : 0f;
+                float dd = (a + d * t - c.at).sqrMagnitude;
+                if (dd < best) { best = dd; sX = e.s[i] + (e.s[i + 1] - e.s[i]) * t; }
+            }
+            var tg = e.TangentAt(sX);
+            int mi = (c.i0 + c.i1) / 2;
+            var trackDir = new Vector2(w.nrm[mi].y, -w.nrm[mi].x);
+            float sin = Mathf.Max(0.35f, Mathf.Abs(tg.x * trackDir.y - tg.y * trackDir.x));
+            float half = Gauge * 0.5f + HeadW;
+            for (int dir = -1; dir <= 1; dir += 2)
+            {
+                if (e.oneway && dir < 0) continue;
+                float sStop = sX - dir * (half + StopFromRailM) / sin;
+                if (sStop < 0f || sStop > e.length) continue;
+                if (InMouth(map, trims, c.edge, sStop, MouthClearM)) stops++;
+                float sR = sStop - dir * RxrBackM;
+                if (sR > 6f && sR < e.length - 6f && (InMouth(map, trims, c.edge, sR - 4.5f, MouthClearM) || InMouth(map, trims, c.edge, sR + 4.5f, MouthClearM))) rxrs++;
+            }
+        }
+
+        static float Flush(Vector2 p, float fallback)
+        {
+            float y = RoadSurfaceY(p);
+            return float.IsNaN(y) ? fallback : y + FlushM;
+        }
+
+        // ---- the census (tools) --------------------------------------------------------------------------
+        /// <summary>Every way solved: km mapped and drawn by kind, the crossings by kind.</summary>
+        public static string Census(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> bld)
+        {
+            Load();
+            Crossings.Clear();
+            foreach (var w in ways) w.solved = false;
+            SolveAll(map, trims, bld);
+            var inv = CultureInfo.InvariantCulture;
+            var mapped = new Dictionary<string, float>();
+            var drawn = new Dictionary<string, float>();
+            foreach (var w in ways)
+            {
+                string key = KindName(w.kind) + "/" + w.service + (w.bridge ? "/bridge" : "") + (w.tunnel ? "/tunnel" : "");
+                float inCity = 0f, d = 0f;
+                for (int i = 0; i < w.n; i++)
+                {
+                    float L = Vector2.Distance(w.p[i], w.p[i + 1]);
+                    if (!InCity(map, (w.p[i] + w.p[i + 1]) * 0.5f)) continue;
+                    inCity += L;
+                    if (w.st[i] != StNone && w.st[i + 1] != StNone && w.Drawn && !w.tunnel) d += L;
+                }
+                mapped[key] = (mapped.TryGetValue(key, out var x) ? x : 0f) + inCity;
+                drawn[key] = (drawn.TryGetValue(key, out var y) ? y : 0f) + d;
+            }
+            var sb = new System.Text.StringBuilder();
+            sb.Append("RAIL CENSUS (km in the road graph's box: mapped | drawn)\n");
+            var keys = new List<string>(mapped.Keys); keys.Sort();
+            foreach (var k in keys) sb.Append(string.Format(inv, "  {0,-34} {1,8:0.00} {2,8:0.00}\n", k, mapped[k] / 1000f, drawn[k] / 1000f));
+            var byKind = new Dictionary<string, int>();
+            foreach (var c in Crossings) byKind[c.kind] = (byKind.TryGetValue(c.kind, out var q) ? q : 0) + 1;
+            sb.Append("CROSSINGS by kind:");
+            foreach (var kv in byKind) sb.Append(" " + kv.Key + " " + kv.Value);
+            sb.Append("\n");
+            return sb.ToString();
+        }
+
+        public static string KindName(byte k) => k == KRail ? "rail" : k == KLight ? "light_rail" : k == KTram ? "tram" : k == KDisused ? "disused" : k == KAbandoned ? "abandoned" : "other";
+    }
+}

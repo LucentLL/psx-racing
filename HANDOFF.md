@@ -1,3 +1,111 @@
+# CITY RAIL 12-04 (agent "city-rail", branch `city-rail` from 0fed97a8; NOT pushed, NOT merged)
+
+**Default OFF.** `PSX_CITY_RAIL=1` draws the track (a city bake: the env is in the bake signature); LAB row `cityrail` (BuiltIn). `PSX_CITY_RAIL_LIGHT=0` leaves out the light rail and the streetcar; `PSX_CITY_RAIL_FURNITURE=0` the crossings' hardware and paint. **The tile cache format goes 6 -> 7** (a fourteenth mesh, `TileMeshes.rail`): every existing bake must be rebuilt.
+
+LAST PASS 12-04 (coordinator's two fixes and one list, 17:05; sheets `cityrail1204\sheets4`: xing1, xing3, pole1, pole2, near and driver's seat, before | after, EDITOR):
+1. **Roadside objects on the track: MET for poles, wire spans, signs and lamps, with one signal mast left and listed.** They are placed as if there were no track (their marks on the mask stay), then the ones whose foot stands on a drawn bed or within 1.5 m of a drawn rail are not built: utility poles (`CityPoles`), wire spans to or from such a pole, gantries / billboards and business pole signs (`CitySigns`), street lamps (`CityMeshes`: post, light and solid; the foot stays on the trees' mask as a ghost, `CityRail.GhostLamp`). A crossing's own masts are the track's and stay. A span to a left-out pole is dropped, so the wire runs to the poles either side and no wire ends in mid-air.
+   - Over all 1,565 tiles the line runs through: 61 utility poles left out, 72 spans dropped with them.
+   - Object by object, OFF vs ON (place, kind, height / head, rotation): over the 40 proof tiles 2 poles, 2 spans, 2 business signs, 1 street lamp left out, **0 other objects changed**, 0 trees changed; over 12 tiles holding left-out poles 12 poles, 14 spans, 2 business signs, 1 lamp left out, 0 other objects or trees changed.
+   - NOT handled: junction signal masts (`CitySignals`; leaving one out would leave its heads without a pole). One stands within 1.5 m of a rail at 746.0, 10173.3 (35.276100,-80.809500, the Jeff Adams Drive crossing): for the road rebuild.
+2. **Flashers unlit: MET.** The lenses are dark unlit red glass with a dull reflection, no hot spot (`tools/city/rail_signs_atlas.py`), and the rail signs material carries no emission or night face (`CityWorld.RailSignMat`): the same at noon, dusk and night; gates raised.
+3. **Kerbs across the rails (list only, nothing changed): 27 of 223 at-grade crossings** (about 15 places; double tracks come in pairs) where a raised median, island or sidewalk kerb of 0.10 m or more stays across the track (down-rays every 0.1 m along the track through the crossing band, one tile loaded). xing1's median was NOT caught by this probe (it lies outside the crossing band or past the loaded tile): check it by eye. Game x, z of the crossing, then of the step:
+- (-6143.5, -9361.6) 35.100320,-80.885230 'Rodney Street' cls 0: a 0.32 m step across the rails at (-6140.2, -9366.3)
+- (-12195.0, -7165.4) 35.120080,-80.951740 'South Tryon Street' cls 3: a 0.26 m step across the rails at (-12200.6, -7162.8)
+- (-12214.1, -7156.7) 35.120160,-80.951950 'South Tryon Street' cls 3: a 0.26 m step across the rails at (-12200.6, -7162.8)
+- (-5428.6, -2131.2) 35.165380,-80.877370 'Tyvola Road' cls 2: a 0.12 m step across the rails at (-5428.3, -2135.0)
+- (-5427.5, -2146.1) 35.165250,-80.877360 'Tyvola Road' cls 2: a 0.12 m step across the rails at (-5428.3, -2135.0)
+- (-5426.9, -3531.0) 35.152790,-80.877350 'Archdale Drive' cls 1: a 0.13 m step across the rails at (-5425.0, -3519.6)
+- (-5424.9, -3519.1) 35.152890,-80.877330 'Archdale Drive' cls 1: a 0.13 m step across the rails at (-5425.0, -3519.6)
+- (9616.8, 14019.6) 35.310710,-80.712010 'Back Creek Church Road' cls 1: a 0.11 m step across the rails at (9613.0, 14018.0)
+- (9611.3, 14017.2) 35.310690,-80.712070 'Back Creek Church Road' cls 1: a 0.11 m step across the rails at (9613.0, 14018.0)
+- (556.0, 7411.7) 35.251250,-80.811590 'North Tryon Street' cls 3: a 0.11 m step across the rails at (549.2, 7421.7)
+- (549.2, 7421.6) 35.251340,-80.811670 'North Tryon Street' cls 3: a 0.11 m step across the rails at (549.2, 7421.7)
+- (-9935.8, -7594.5) 35.116220,-80.926910 'Westinghouse Boulevard' cls 2: a 0.12 m step across the rails at (-9940.1, -7603.0)
+- (-9942.6, -7607.8) 35.116100,-80.926990 'Westinghouse Boulevard' cls 2: a 0.12 m step across the rails at (-9940.1, -7603.0)
+- (-11011.0, 10667.6) 35.280550,-80.938730 'Mount Holly Road' cls 1: a 0.18 m step across the rails at (-11009.1, 10665.7)
+- (-5271.4, 577.3) 35.189750,-80.875640 'South Boulevard' cls 2: a 0.12 m step across the rails at (-5278.2, 562.6)
+- (5119.6, 11309.8) 35.286330,-80.761430 'Periwinkle Hill Avenue' cls 1: a 0.11 m step across the rails at (5117.1, 11307.0)
+- (5113.7, 11303.1) 35.286270,-80.761500 'Periwinkle Hill Avenue' cls 1: a 0.11 m step across the rails at (5117.1, 11307.0)
+- (5858.2, 12873.0) 35.300400,-80.753310 'East McCullough Drive' cls 1: a 0.11 m step across the rails at (5863.1, 12882.3)
+- (5863.8, 12883.6) 35.300490,-80.753250 'East McCullough Drive' cls 1: a 0.11 m step across the rails at (5863.1, 12882.3)
+- (6546.8, 13971.2) 35.310280,-80.745740 'J W Clay Boulevard' cls 1: a 0.10 m step across the rails at (6538.6, 13961.6)
+- (6537.0, 13959.8) 35.310170,-80.745860 'J W Clay Boulevard' cls 1: a 0.10 m step across the rails at (6538.6, 13961.6)
+- (5856.8, 12888.2) 35.300530,-80.753330 'McCullough Drive' cls 1: a 0.11 m step across the rails at (5852.9, 12880.9)
+- (5852.5, 12880.3) 35.300460,-80.753380 'McCullough Drive' cls 1: a 0.11 m step across the rails at (5852.9, 12880.9)
+- (5689.1, 12321.3) 35.295430,-80.755170 'University Pointe Boulevard' cls 1: a 0.11 m step across the rails at (5686.9, 12312.8)
+- (5686.2, 12309.7) 35.295330,-80.755200 'University Pointe Boulevard' cls 1: a 0.11 m step across the rails at (5686.9, 12312.8)
+- (9616.4, 14025.7) 35.310770,-80.712010 'Back Creek Church Road' cls 1: a 0.11 m step across the rails at (9613.0, 14024.2)
+- (9608.2, 14021.9) 35.310730,-80.712100 'Back Creek Church Road' cls 1: a 0.11 m step across the rails at (9613.0, 14024.2)
+FOLLOW-UP 12-04 (coordinator's five fixes, re-shot 16:36; sheets in the agent's scratch `cityrail1204\sheets3`, frames `proof4`):
+1. **Junction mouths: MET.** Where a crossing's panels fall inside a junction's crosswalk and stop-bar band (`CitySignals.CrossStopBackM` past the trim) only the rail heads and flangeways are drawn, so the crosswalk stays on top; no stop line or RXR is painted inside a junction or within 6 m of its crosswalk / bar (`CityRail.InMouth`). Touches 84 of the 223 at-grade crossings: panels cut at 54, 94 approach stop lines left to the junction's own bar, 15 RXR left out. Examples mouth1 (Brookshire Blvd, = xing1), mouth2 (Old Statesville Rd), mouth3 (East Arrowood Rd).
+2. **Height tolerance 0.7 m: MET.** A road up to 0.7 m over the line's smoothed ground is crossed at grade, the track rising to it (ease at least 30 m, long enough that the steepest grade stays at 2 %); the road does not move. AT-GRADE 179 -> 223, HEIGHT-FAULT 48 -> 4. Heavy rail drawn 512.2 -> 519.5 of 527.8 km, light rail 61.3 -> 63.8 of 69.6 km.
+3. **Ballast: MET at beside2-4 and yard1, NOT MET at beside1.** The bed is now the flat roofs' grey gravel (`Slot.RoofFlat`, Art/City/city_roof_flat.png, seamless, 1 m a repeat in world metres), tinted 1.35/1.4/1.5 (`CityWorld.RailBallastTint`); the rail sides are dark steel (no more rust band, which made the reddish strip), heads stay bright. Noon, bed vs the grass beside it: beside2 1.10x, beside3 1.08x, beside4 1.29x, yard1 1.16x (untinted gravel read 0.64-0.95x). At beside1 the line lies far off and below the road and still reads as a thin dark line (0.72x).
+4. **Trees: MET.** The bed is no longer in the mask the trees plant on (that reshuffled every later tree: the squares try on, leftovers move to the roadsides). `CityTrees` plants as with the track off, then `CityRail.DropTrees` takes out the trees standing on a bed and the bed joins the mask for the understory only. Over 40 track tiles: 172 trees removed from beds, **0 trees changed anywhere else** (place, height, species and yaw compared tree by tree, OFF vs ON). Poles and signs no longer see the bed either (not counted).
+5. **Streetcar rails: MET.** Heads in a lane on the dark iron band: 1.34x the asphalt at noon (was 2.40x).
+Also: per-crossing cost now 1.35 ms mean, 11.7 ms worst, 34,020 triangles worst (the tile sample moved to the tiles of the new crossings; read with care); rays at all 223 at-grade crossings identical OFF | ON.
+VERDICT BY PICTURE (EDITOR frames, noon; sheets in the agent's scratch `cityrail1204\sheets`):
+1. Heavy rail on its own ground: **MET.** Ballast bed, ties every 0.495 m, two rails at 1.435 m, curved lines (Gaussian along each way, ends pinned), smoothed grades (sigma 20 m then 8 m, never more than 0.15 m under the ground). Parallel tracks and yards as mapped (beside1-4, yard1: nine yard tracks and their switch ladder at -311, 6212). Where two ways' beds overlap (a switch, a ladder) each way stands 0-16 mm apart by its id, so they do not flicker. Up close the ballast is the structure atlas's weathered concrete band tinted grey, not stones: it reads as a bed, not as gravel (no new ballast texture was made).
+2. Where rail meets road: **MET with a long fault list.** 179 at-grade crossings drawn: concrete panels, flangeways and rail heads flush on the drawn road (render-only), a mast each approach with crossbuck, two incandescent flashers on a black crossarm and the gate raised, 24 in stop line 15 ft from the rail, RXR marking 30 m before it (xing1-8). 57 rail-over-road crossings drawn as plain girder decks on piers (every 24 m, never in a lane) and abutments, with 4.3 m kept (bridge1-3). 48 road-over decks pass over the track. Everything else is a listed fault and the dress ends 10 m short: HEIGHT-FAULT 48, BRIDGE-FAULT 100 (39 places), LOW-DECK 101 (57 places: the game's overpasses stand under 5 m over the line). From the driver's seat 55 m back the crossing shows as its RXR and masts; the panels only show within ~30 m.
+3. Light rail: **NOT MET at the owner's spot.** The line is drawn in its own right of way and in medians (kerbed bed where a road lies within 14 m both sides) and the streetcar's rails lie flush in the lane (tram1), but at North Tryon and University City Blvd (ntryonx) the light rail crosses the junction on a mapped bridge the game has no room for (the road is grounded, the line's ground equals the road): the track stops 10 m short each side and the junction stays bare asphalt (with the pale flat slab that was already there). 66 platforms are mapped (listed in rail_lists.txt); stations and overhead wire not drawn.
+4. What stands on the line: **MET.** Trees use the roadside mask (CityRail.MarkOccupancy): over 40 track tiles 164 trees no longer stand on a bed (OFF 167 on a bed, ON 3, those 3 under bridge decks, which are not masked so the sign gantries under them keep their place). 15 OSM building footprints overlap a drawn bed (kept, listed below). By construction nothing of the track stands in a lane but a crossing: the dress stops ClearM + BedHalf (3.15 m) from any pavement except on a crossing's approach, the shoulders' toe stops 0.2 m short of a pavement.
+
+COUNTS (km inside the road graph's box, mapped | drawn): heavy rail 527.8 | 512.2 (97 %; main 266.4 | 257.0, spur 127.7 | 125.8, yard 107.0 | 106.3, siding 18.0 | 17.7, bridges 6.3 | 3.9, tunnels 1.0 | 0); light rail 69.6 | 61.3 (88 %: bridges 4.7 | 1.6, tunnels 1.1 | 0); streetcar 13.3 | 13.1; disused / abandoned 48.4 | 0 (by design). Level-crossing nodes in the box 496, met by a drawn crossing 228 (the rest: no game road there, or a line not drawn).
+
+COST: CityMeshes.Build on 48 tiles holding track: the rail step 1.05 ms mean, 4.01 ms worst; 3,416 triangles mean, 12,960 worst (a yard tile); 329 m of track a tile; 10,400 triangles a km (bed 6 a 3 m station, ties 2 each, rails 12 a station). One extra draw call a tile (three submeshes: ballast, structure atlas, signs atlas). The whole-tile OFF | ON times (92 | 73 ms) are order-biased (the OFF build ran first and paid the caches): read the rail step's own time.
+
+GATES RUN: rays every 0.1 m along every lane line 15 m each side of all 179 at-grade crossings, track OFF and ON: **identical at every crossing** (the track has no collider; the driven surface is the road's). 42 crossings show a step over 2 cm or a hole either way: they are the existing roads' and the probe's (holes = rays past the one loaded tile). Traffic lanes and rivals' lines come from CityMap, which the track does not touch. LIGHT (track pixels vs the ground beside them in the same frame, the track's renderers switched off for the mask): noon bed 0.87-1.27x the grass beside it at the four beside places (tint 0.85 chosen from 0.6 and 0.75 runs); crossings 1.0-1.85x the asphalt (white panels and paint); dusk 0.76-1.58x (faces turned to or from the low sun). The harness's dusk is shader globals, not the game's sky. Pop-in: the track is part of its tile (same renderer lifetime and fade as the tile's roads); the far city's major-road ribbons have no track, so beyond the tile ring the line is absent.
+
+NOT VERIFIED: no exe, no play mode, no moving drive (pop-in at the tile ring is judged from the code, not seen); not the line gate or CityAudit (the coordinator's); the RXR and stop lines are placed by the road's arc and may fall inside a junction or across a crosswalk; crossings on one-way pairs get masts only on the travel side; a station's mapped platform is not drawn; season material swaps (SeasonDress.Substitute) are not re-read by the rail's cloned ballast / signs materials.
+
+DECISION FOR THE COORDINATOR: of the 48 HEIGHT-FAULTs, 41 are the road standing +0.30 to +0.66 m over the line's smoothed lattice ground (the roads sit on their own build-up); a 0.7 m tolerance would draw them with the same 30 m ease (2 % at most). Left at the brief's 0.3 m.
+
+HEIGHT FAULTS after the follow-up's 0.7 m ruling (map says level crossing; game road vs the line's ground outside -0.3 .. +0.7 m; dress ends 10 m short each side):
+
+| game x, z | lat,lon | road | cls | line | dy m |
+|---|---|---|---|---|---|
+| -5360.3, -5218.1 | 35.137600,-80.876620 | (ramp) | 2 | rail | -0.37 |
+| -1339.3, 5231.1 | 35.231630,-80.832420 | East 12th Street | 2 | light rail | -1.29 |
+| -1341.9, 5234.3 | 35.231660,-80.832450 | East 12th Street | 2 | light rail | -1.12 |
+| 595.0, 2758.9 | 35.209380,-80.811160 | Bascom Street | 0 | rail | -0.33 |
+
+BRIDGE FAULTS (mapped rail bridge with under 4.3 m over the game's road; the 12 on the biggest roads; all 100 in rail_lists.txt). Game x, z | lat,lon | road | class | clearance m:
+
+| game x, z | lat,lon | road | cls | clear m |
+|---|---|---|---|---|
+| -4570.3, 4178.5 | 35.222160,-80.867940 | I-77 | 5 | 1.7 |
+| -4594, 4178.8 | 35.222160,-80.868190 | I-77 | 5 | -0.4 |
+| -6258, -1073.9 | 35.174900,-80.886490 | I-77 | 5 | 3.1 |
+| -139.5, 3740.6 | 35.218220,-80.819240 | East Independence Expressway | 5 | 4.2 |
+| -10037.8, -8437.3 | 35.108640,-80.928030 | I-77 | 5 | 4.3 |
+| -4611.7, 4179.1 | 35.222160,-80.868390 | (ramp) | 5 | -1.7 |
+| -3339.1, 6915 | 35.246780,-80.854400 | (ramp) | 5 | 2.1 |
+| -3329.5, 6897.1 | 35.246620,-80.854300 | (ramp) | 5 | 2.5 |
+| -4623.5, 4174.8 | 35.222130,-80.868520 | (ramp) | 5 | -3.5 |
+| -4623.5, 4179.3 | 35.222160,-80.868520 | (ramp) | 5 | -3.3 |
+| -4584.8, 4174.1 | 35.222120,-80.868100 | I-77 | 5 | 0.7 |
+| 5526.6, 11805.3 | 35.290790,-80.756960 | University City Boulevard | 3 | -1.0 |
+
+LOW DECKS: 101 crossings at 57 places where a game deck stands less than 5 m over the line (e.g. I-85 at -6155, 8104: 2.5 m; I-277 ramps at -3587, 4407: 2.0 m; I-485 at -189, 20201: 0.8 m). All in rail_lists.txt.
+
+BUILDING FOOTPRINTS ON A DRAWN BED (kept; first station inside; OSM footprint index):
+- fp44047 h 9 m, way w16665940 at (-6031.2, -7028.1) 35.121320,-80.884000
+- fp42880 h 9 m, way w16665944 at (-14229.9, -6188.7) 35.128870,-80.974110
+- fp32429 h 9 m, way w55208130 at (-4913.7, 1393.9) 35.197100,-80.871710
+- fp32372 h 30 m, way w174245258 at (-2504.6, 4206.0) 35.222400,-80.845230
+- fp42751 h 10 m, way w201525161 at (-15869.3, -4335.2) 35.145550,-80.992130
+- fp32331 h 22 m, way w394430317 at (-2568.2, 4152.8) 35.221930,-80.845930
+- fp52802 h 9 m, way w484099286 at (-6875.1, 9509.1) 35.270130,-80.893260
+- fp13536 h 12 m, way w600787991 at (-5042.9, 1409.9) 35.197250,-80.873130
+- fp10932 h 8 m, way w600795669 at (-1386.5, 5996.7) 35.238520,-80.832940
+- fp10386 h 15 m, way w600795684 at (-1312.3, 5993.1) 35.238490,-80.832130
+- fp54091 h 9 m, way w602454023 at (-6011.6, 11011.8) 35.283650,-80.883780
+- fp42884 h 7 m, way w602880809 at (-17373.6, 988.5) 35.193450,-81.008660
+- fp32427 h 14 m, way w906700776 at (-4880.3, 1371.7) 35.196900,-80.871350
+- fp31705 h 16 m, way w906700777 at (-4884.3, 1374.4) 35.196930,-80.871390
+- fp32416 h 9 m, way w906700782 at (-4866.0, 1464.0) 35.197730,-80.871190
+
+FILES: `Scripts/City/CityRail.cs` (data, solve, mesh), `Scripts/City/CityMeshes.Rail.cs` (the tile hook; the drawn road surface for flush rails), `Editor/CityRefSpots.Rail.cs` (`-executeMethod PSXRacing.EditorTools.CityRefSpots.RunRail`, `PSX_RAIL_DIR`, `PSX_RAIL_PHASES=census,trees,cost,rays,frames,top,light,near`, `PSX_RAIL_ONLY`), `Resources/charlotte_rail.txt` (`node tools/city/railways.mjs`), `Resources/city_rail_signs.png` (`python tools/city/rail_signs_atlas.py`; a sprite atlas, nothing in it repeats), hooks in CityMeshes.cs, CityTileCache.cs, CityWorld(.Baked).cs, RoadsideOccupancy.cs, LabSwitches.cs, SOURCES.md.
+
 # CITY GROUND 12-03, COORDINATOR'S MERGE (mountain-nm, after the two agent sections below were written)
 
 **The new ground is ON by default from this merge (`PSX_CITY_GROUND=0` builds the old 8 m cells; a city bake either way; LAB row `cityground`, BuiltIn).**
