@@ -1043,6 +1043,7 @@ namespace PSXRacing.City
             var oa = new Vector3(w.outA.x, 0f, w.outA.y); var ob = new Vector3(w.outB.x, 0f, w.outB.y);
             float ha = w.topA - w.botA, hb = w.topB - w.botB;
             float len = Vector3.Distance(a, b);
+            if (DecksOn) { DeckWBeamPiece(w, a, b, oa, ob, ha, hb, len); return; }   // (road decks 12-05, rule 2) the steel's grain along the beam, at scale
             float u0 = 0f, u1 = len / StructRepeatM * 2f;   // the galvanized cell repeats every 4 m
             Vector3 P(Vector3 p, Vector3 o, float bot, float h, int k, float extra) => p + o * (WbProfO[k] + extra) + Vector3.up * (bot + h * WbProfH[k]);
             for (int k = 0; k + 1 < WbProfH.Length; k++)

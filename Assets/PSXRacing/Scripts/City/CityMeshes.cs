@@ -3532,6 +3532,8 @@ namespace PSXRacing.City
             // lanes of the arms beyond (Tyvola Road's node 14060, the Freedom
             // Drive cluster at nodes 458 and 13286; 2026-09-14).
             if (warranted && PavedOnward(map, trims, n.outer, n.inner, n.yOut, n.yIn, fwd, -1)) warranted = false;
+            // (road decks 12-05, rule 3) ...nor on one flush deck that carries on behind it: it stood alone on the floor
+            if (warranted && elev && DeckNoseOnOneDeck(trims, n.H, side, n.sM)) { deckNosesDropped++; return; }
             if (!warranted)
             {
                 // Along the painted gore's far edge, which reaches GoreSeamM
@@ -5983,6 +5985,7 @@ namespace PSXRacing.City
 
             stepPart = 10;
             StructureEnds(map, trims, e, endScratch);
+            DeckJoinRanges(map, e);   // (road decks 12-05, rule 1) the ground between two structures that close
             bool barriered = Barriered(e);
             yield return 0;
             stepPart = 11;
@@ -6009,6 +6012,8 @@ namespace PSXRacing.City
                 bool approach = false;
                 foreach (var se in endScratch)
                     if (B.s > se - ApproachRailM + 0.01f && A.s < se + ApproachRailM - 0.01f) { approach = true; break; }
+                // (road decks 12-05, rule 1) ...and all the ground between two structures less than DeckJoinM apart
+                if (!approach && !f.elev && deckJoin.Count > 0 && DeckJoinSpan(A.s, B.s)) { approach = true; deckJoinedSpans++; deckJoinedM += B.s - A.s; }
                 f.approach = approach;
                 for (int side = -1; side <= 1; side += 2)
                 {
@@ -6023,7 +6028,10 @@ namespace PSXRacing.City
                     // on over. Nothing stands on it (no parapet, approach
                     // rail, Jersey or cut wall); the run's owner draws the
                     // median (EmitSide).
-                    if (!sf.gap && !f.skip && (UnionSideHere(map, trims, e, side, A, B, tm.origin) != null
+                    // (road decks 12-05, rule 3) ...but not a deck's short union stretch between a gore and the union's end
+                    bool unionStub = f.elev && !sf.gap && !f.skip && DeckUnionStub(trims, e, side, A.s, B.s);
+                    if (unionStub) deckUnionStubSpans++;
+                    if (!unionStub && !sf.gap && !f.skip && (UnionSideHere(map, trims, e, side, A, B, tm.origin) != null
                                                || HostUnionHere(map, trims, e, side, A, B, tm.origin, out _) != null))
                     {
                         sf.union = true;
@@ -6051,7 +6059,11 @@ namespace PSXRacing.City
                             float st = StepToNeighbour(map, tm, A.Nb(side) < 0 ? A : B, side, nb);
                             if (!float.IsNaN(st)) squeeze = SqueezeDrop(map, trims, e, nbSec, side, st);
                         }
-                        bool wanted = f.elev || approach
+                        // (road decks 12-05, rule 1b) the open roadside between two structures 80-150 m apart carries a guardrail
+                        bool deckRail = !f.elev && !approach && !f.wedge && deckRailJoin.Count > 0 && DeckRailSpan(A.s, B.s)
+                                        && A.Strip(side) < 0f && B.Strip(side) < 0f && !A.collapsed && !B.collapsed;
+                        if (deckRail) { deckRailSpans++; deckRailM += B.s - A.s; }
+                        bool wanted = f.elev || approach || deckRail
                                       || (!f.wedge && ((DropAt(map, trims, tm, e, i - 1, side) | DropAt(map, trims, tm, e, i, side)
                                                         | DropMid(map, trims, tm, e, i, side) | squeeze) & DropWarrant) != 0);
                         // A neighbour more than a ledge ABOVE us draws its rail
