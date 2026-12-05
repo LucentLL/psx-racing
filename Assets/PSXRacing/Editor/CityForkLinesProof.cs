@@ -101,7 +101,7 @@ namespace PSXRacing.EditorTools
             try
             {
                 var map = CityMap.Get();
-                CityMeshes.NodeTrims(map);
+                var trims = CityMeshes.NodeTrims(map); var st = CityMeshes.MarkStats;   // ONE pass, as the game computes them
                 var sb = new StringBuilder("id\tx\tz\tedge\ts\tdir\thalf\tviews\tkind\tupx\tupz\n");
                 // the owner's fork: n236, the two-lane ramp from I-485 that splits to I-77 north (left) and south (right)
                 sb.Append(NodeRow(map, "own_n236", 236, "owner 12-05 ramp fork"));
@@ -150,7 +150,7 @@ namespace PSXRacing.EditorTools
                 }
                 File.WriteAllText(Path.Combine(Root, "forklines_places.tsv"), sb.ToString());
                 // the line model at the named nodes, and (PSX_FL_SHOOT=1) the frames in the same editor
-                var dump = new StringBuilder(); var la = new List<LineModel.LineAt>(); var trims = CityMeshes.NodeTrims(map);
+                var dump = new StringBuilder(); var la = new List<LineModel.LineAt>();
                 foreach (int n in new[] { 236, 2913, 561, 4818, 3583 }) Dump(map, trims, n, dump, la);
                 foreach (var tok in (Environment.GetEnvironmentVariable("PSX_FL_NODES") ?? "").Split(','))
                     if (int.TryParse(tok.Trim(), out int nx) && nx >= 0 && nx < map.nodes.Length) Dump(map, trims, nx, dump, la);
@@ -177,11 +177,33 @@ namespace PSXRacing.EditorTools
                     log.Append($"lane + pavement data: hash {h:X16} over {samples} stations of {map.edges.Length} edges; forklines {LineModel.ForkLinesOn}\n");
                 }
                 // THE CAUSES, counted over the whole city's zones (the marks' tally is the last NodeTrims')
-                var st = CityMeshes.MarkStats;
+                
                 int widerAll = zs.Count(z => z.brLaneW > z.target + 0.3f), wider = zs.Count(z => z.brLaneW > z.target + 0.3f && z.ls >= LineModel.AuxLineRatio * (z.brLaneW - z.target)), multi = CityMeshes.Zones.Count(z => z.k >= 2);
                 log.Append($"causes: gore V zones {st.goreZones} of {zs.Count} ramp / aux zones (no gore {st.noGore}); ramp wider than its aux lane {widerAll}, of which the edge line now follows the pavement {wider} (the rest: no room for a 12:1 ease); aux runs of 2+ lanes {multi} (bays {CityMeshes.Zones.Count(z => z.k >= 2 && z.bay)}); " +
                            $"gores whose ramp lanes stand over 0.5 m off the host's at the nose (open V) {st.goreBlunt}; " +
                            $"shallow mouths with a solid line across (outside the Five Points scope) {st.mouthsDottedOut}, dotted now {st.mouthsDotted}; forklines {LineModel.ForkLinesOn}\n");
+                // WHAT IS LEFT (pavement / lane geometry this round did not move), counted the same way
+                {
+                    var tr = trims;
+                    int kink = zs.Count(z => z.theta > 2f), bayLeft = CityMeshes.Zones.Count(z => z.bay && z.side > 0 && map.edges[z.host].oneway), wrongThrough = 0;
+                    for (int n = 0; n < map.nodes.Length; n++)
+                    {
+                        var arms = map.nodeEdges[n];
+                        if (arms.Count != 3 || !tr.mitre[n]) continue;
+                        int ta = tr.throughA[n], tb = tr.throughB[n];
+                        if (ta < 0 || tb < 0) continue;
+                        int br = -1; foreach (int ei in arms) if (ei != ta && ei != tb) br = ei;
+                        if (br < 0) continue;
+                        var B = map.edges[br]; var A0 = map.edges[ta]; var B0 = map.edges[tb];
+                        if (!B.oneway || !A0.oneway || !B0.oneway) continue;
+                        // the through arm on the branch's side of the node (both leave it, or both arrive)
+                        bool brLeaves = B.a == n;
+                        var same = (A0.a == n) == brLeaves ? A0 : (B0.a == n) == brLeaves ? B0 : null;
+                        if (same != null && B.lanes > same.lanes) wrongThrough++;
+                    }
+                    log.Append($"left: outer edge turns at the nose (ramp leaves at over 2 deg) {kink} zones; one-way forks / merges whose through arm has fewer lanes than the arm that parts {wrongThrough} nodes; " +
+                               $"turn bays on the median side of a one-way {bayLeft}; mouths skipped (no edge line / too short) {st.mouthsSkipped}\n");
+                }
                 log.Append($"places: 5 named + {nz} of {zs.Count} ramp / aux zones (every 30th; {CityMeshes.Zones.Count} zones with bays) + {nf} of {forks.Count} surface forks / merges with no zone + {nd} of {drops.Count} lane drops\n");
             }
             catch (Exception ex) { log.Append("FAILED: " + ex + "\n"); code = 1; }
