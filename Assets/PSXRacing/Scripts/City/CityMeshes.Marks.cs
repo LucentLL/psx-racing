@@ -239,6 +239,25 @@ namespace PSXRacing.City
                         break;
                     }
             }
+            // (road forks 12-05, rule 1) WHERE THE RAMP-SIDE LINE LEAVES THE HOST'S PAVEMENT: xE1 its outer side reaches the
+            // host's drawn edge, xE2 its inner side does. The host paints it up to xE2 and no further, with a section at
+            // each (a mark's ends are sections), so the last span is the crossing itself: before, one long span held the
+            // line inside at one section and outside at the other and drew it as a hairline along the pavement edge.
+            float xE1 = float.MaxValue, xE2 = float.MaxValue;
+            if (LineModel.ForkLinesOn && !blunt)
+            {
+                float Over(float x, float half)
+                {
+                    if (!z.HostAt(map, x, out var Hx, out float sx, out int sdx)) return -1f;
+                    LineModel.Extents(Hx, sx, out float exM, out float exP);
+                    return GoreInterp(pxa, pda, x) + half - (sdx > 0 ? exP : exM);
+                }
+                for (float x = z.D + 0.05f; x <= xP + 1e-3f; x += 0.5f)
+                {
+                    if (xE1 == float.MaxValue && Over(x, CHHalf) > 0f) xE1 = Mathf.Max(z.D + 0.05f, x - 0.25f);
+                    if (Over(x, -CHHalf) > 0f) { xE2 = Mathf.Max(z.D + 0.05f, x - 0.25f); break; }
+                }
+            }
             // the host pieces over [D, xP]: the edge line CH, the ramp's lane edge CH
             var done = new HashSet<int>();
             for (int j = 0; j < host.seg.Count; j++)
@@ -263,8 +282,20 @@ namespace PSXRacing.City
                 AddMark(new PaintMark { style = MkCH, edge = H.index, s0 = sa, s1 = sb, k = k, zone = z.id, what = "gore: host edge" });
                 // (an open V: the ramp's own ribbon paints its inner edge line from its own place; no second copy here)
                 if (!blunt)
-                AddMark(new PaintMark { style = MkGoreCH, edge = H.index, s0 = sa, s1 = sb, px = pxa, pd = pda, fromA = fromA, c0 = c0, sideH = sideH, zone = z.id,
-                                        xN = z.D, blend = Mathf.Clamp(0.5f * (xP - z.D), 0.5f, 6f), gap0 = gap0, what = "gore: ramp lane edge" });
+                {
+                    // one mark to xE1 and one from it to xE2 (this piece's share of each)
+                    float blendM = Mathf.Clamp(0.5f * (xP - z.D), 0.5f, 6f);
+                    float xMid = Mathf.Clamp(xE1, xa, xb), xEnd = Mathf.Clamp(xE2, xa, xb);
+                    for (int part = 0; part < 2; part++)
+                    {
+                        float x0 = part == 0 ? xa : xMid, x1 = part == 0 ? xMid : xEnd;
+                        if (x1 - x0 < 0.05f) continue;
+                        float s0 = fromA ? x0 - c0 : H.length - (x0 - c0), s1 = fromA ? x1 - c0 : H.length - (x1 - c0);
+                        if (s0 > s1) { float tmp = s0; s0 = s1; s1 = tmp; }
+                        AddMark(new PaintMark { style = MkGoreCH, edge = H.index, s0 = Mathf.Clamp(s0, 0f, H.length), s1 = Mathf.Clamp(s1, 0f, H.length), px = pxa, pd = pda, fromA = fromA, c0 = c0, sideH = sideH, zone = z.id,
+                                                xN = z.D, blend = blendM, gap0 = gap0, what = "gore: ramp lane edge" });
+                    }
+                }
                 MarkStats.goreHostPieces++; hostOk = true;
             }
             // the ramp pieces over [tO, tP]: their inner edge line white
@@ -1441,9 +1472,7 @@ namespace PSXRacing.City
                 // (road forks 12-05, rule 1) a mark's own line that has left this ribbon is not drawn as the hairline
                 // its clamp leaves along the pavement edge (the gore's ramp-side line past the host's shoulder: the
                 // owner's thin broken line out of the wedge); the ramp's own ribbon paints it from there
-                // (at either section: a span is one quad, so a line inside the ribbon at one section and outside at the
-                // other was drawn as a hairline triangle along the edge for the whole span)
-                if (LineModel.ForkLinesOn && c.extra && c.kind == 2 && (c.hiA - c.loA < 0.04f || c.hiB - c.loB < 0.04f)) { MarkStats.slivers++; continue; }
+                if (LineModel.ForkLinesOn && c.extra && c.kind == 2 && c.hiA - c.loA < 0.04f && c.hiB - c.loB < 0.04f) { MarkStats.slivers++; continue; }
                 if (c.hiA < c.loA) c.hiA = c.loA;
                 if (c.hiB < c.loB) c.hiB = c.loB;
                 mcols[w++] = c;
