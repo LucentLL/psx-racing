@@ -774,6 +774,14 @@ namespace PSXRacing.City
         /// <summary>(12-04 follow-up) a rail head in a lane: the dark iron band (the galvanized read 2.4x the asphalt at noon).</summary>
         static readonly Rect UvHeadLane = new Rect(0.28f, 0.02f, 0.18f, 0.08f);
         public const float FlangeW = 0.065f;
+        /// <summary>(12-05, the coordinator's look at PC98's rail bridge over I-485) A rail bridge's piers and abutments drew one
+        /// whole atlas strip squeezed onto each face, and its girders and soffit one half-metre rust patch pulled over a whole
+        /// piece of span: streaks and blown-up texels under every bridge ("textures should never be noticeably stretched").
+        /// They are mapped now as the road bridges map theirs (CityMeshes.Bridges): u in world metres, <see cref="StructRepM"/>
+        /// a repeat, v across the atlas band made for that part (x = the band's foot, y = its top).</summary>
+        const float StructRepM = 8f;
+        static readonly Vector2 BandSteel = new Vector2(0.754f, 0.871f), BandColumn = new Vector2(0.504f, 0.746f), BandWall = new Vector2(0.129f, 0.246f);
+        static float AlongU(Way w, int i) => w.length * i / w.n / StructRepM;
 
         static Vector3 P(Vector2 plan, float y) => new Vector3(plan.x - org.x, y, plan.y - org.z);
         static Vector2 R(Rect r, float u, float v) => new Vector2(r.x + r.width * u, r.y + r.height * v);
@@ -930,10 +938,17 @@ namespace PSXRacing.City
                 Quad(P(ai, ya), P(bi, yb), P(bi, yb + curbH), P(ai, ya + curbH), inw, R(UvPanel, u0, 0f), R(UvPanel, u1, 0f), R(UvPanel, u1, 1f), R(UvPanel, u0, 1f));
                 Quad(P(ai, ya + curbH), P(bi, yb + curbH), P(bo, yb + curbH), P(ao, ya + curbH), Vector3.up, R(UvPanel, u0, 0f), R(UvPanel, u1, 0f), R(UvPanel, u1, 1f), R(UvPanel, u0, 1f));
                 Quad(P(ao, ya + curbH), P(bo, yb + curbH), P(bo, yb - 0.3f), P(ao, ya - 0.3f), -inw, R(UvPanel, u0, 0f), R(UvPanel, u1, 0f), R(UvPanel, u1, 1f), R(UvPanel, u0, 1f));
-                Quad(P(ao, ya - 0.3f), P(bo, yb - 0.3f), P(bo, yb - GirderD), P(ao, ya - GirderD), -inw, R(UvWeb, u0, 0f), R(UvWeb, u1, 0f), R(UvWeb, u1, 1f), R(UvWeb, u0, 1f));
+                Quad(P(ao, ya - 0.3f), P(bo, yb - 0.3f), P(bo, yb - GirderD), P(ao, ya - GirderD), -inw,
+                     new Vector2(AlongU(w, i), BandSteel.y), new Vector2(AlongU(w, j), BandSteel.y), new Vector2(AlongU(w, j), BandSteel.x), new Vector2(AlongU(w, i), BandSteel.x));
             }
-            Quad(P(a + na * DeckHalf, ya - GirderD), P(b + nb * DeckHalf, yb - GirderD), P(b - nb * DeckHalf, yb - GirderD), P(a - na * DeckHalf, ya - GirderD), Vector3.down,
-                 R(UvWeb, u0, 0f), R(UvWeb, u1, 0f), R(UvWeb, u1, 1f), R(UvWeb, u0, 1f));
+            // the soffit: four plates across, each the steel band's own height wide, every other one mirrored (one v at each seam)
+            for (int k = 0; k < 4; k++)
+            {
+                float x0 = DeckHalf - k * DeckHalf * 0.5f, x1 = x0 - DeckHalf * 0.5f;
+                float v0 = (k & 1) == 0 ? BandSteel.x : BandSteel.y, v1 = (k & 1) == 0 ? BandSteel.y : BandSteel.x;
+                Quad(P(a + na * x0, ya - GirderD), P(b + nb * x0, yb - GirderD), P(b + nb * x1, yb - GirderD), P(a + na * x1, ya - GirderD), Vector3.down,
+                     new Vector2(AlongU(w, i), v0), new Vector2(AlongU(w, j), v0), new Vector2(AlongU(w, j), v1), new Vector2(AlongU(w, i), v1));
+            }
             // the piers: a concrete wall pier every PierM along the span where it stands off any road's pavement
             {
                 float s0 = w.length * i / w.n, s1 = w.length * j / w.n;
@@ -966,10 +981,14 @@ namespace PSXRacing.City
                 var dir = new Vector2(n.y, -n.x) * (e == 0 ? 1f : -1f);   // into the span
                 var face = new Vector3(dir.x, 0f, dir.y);
                 Vector2 l = p + n * (DeckHalf + 0.4f), r = p - n * (DeckHalf + 0.4f);
-                Quad(P(l, g - 0.5f), P(r, g - 0.5f), P(r, top), P(l, top), face, R(UvPanel, 0f, 0f), R(UvPanel, 1f, 0f), R(UvPanel, 1f, 1f), R(UvPanel, 0f, 1f));
+                float uw = (l - r).magnitude / StructRepM, ur = 1.0f / StructRepM;
+                Quad(P(l, g - 0.5f), P(r, g - 0.5f), P(r, top), P(l, top), face,
+                     new Vector2(0f, BandWall.x), new Vector2(uw, BandWall.x), new Vector2(uw, BandWall.y), new Vector2(0f, BandWall.y));
                 Vector2 lb = l - dir * 1.0f, rb = r - dir * 1.0f;
-                Quad(P(l, g - 0.5f), P(lb, g - 0.5f), P(lb, top), P(l, top), new Vector3(n.x, 0f, n.y), R(UvPanel, 0f, 0f), R(UvPanel, 1f, 0f), R(UvPanel, 1f, 1f), R(UvPanel, 0f, 1f));
-                Quad(P(r, g - 0.5f), P(rb, g - 0.5f), P(rb, top), P(r, top), new Vector3(-n.x, 0f, -n.y), R(UvPanel, 0f, 0f), R(UvPanel, 1f, 0f), R(UvPanel, 1f, 1f), R(UvPanel, 0f, 1f));
+                Quad(P(l, g - 0.5f), P(lb, g - 0.5f), P(lb, top), P(l, top), new Vector3(n.x, 0f, n.y),
+                     new Vector2(0f, BandWall.x), new Vector2(ur, BandWall.x), new Vector2(ur, BandWall.y), new Vector2(0f, BandWall.y));
+                Quad(P(r, g - 0.5f), P(rb, g - 0.5f), P(rb, top), P(r, top), new Vector3(-n.x, 0f, -n.y),
+                     new Vector2(0f, BandWall.x), new Vector2(ur, BandWall.x), new Vector2(ur, BandWall.y), new Vector2(0f, BandWall.y));
             }
         }
 
@@ -979,7 +998,9 @@ namespace PSXRacing.City
             {
                 var side = (nrm == ax || nrm == -ax) ? az : ax;
                 var o = c + nrm;
-                Quad(o - side - ay, o + side - ay, o + side + ay, o - side + ay, nrm, R(UvPanel, 0f, 0f), R(UvPanel, 1f, 0f), R(UvPanel, 1f, 1f), R(UvPanel, 0f, 1f));
+                float uw = 2f * side.magnitude / StructRepM;
+                Quad(o - side - ay, o + side - ay, o + side + ay, o - side + ay, nrm,
+                     new Vector2(0f, BandColumn.x), new Vector2(uw, BandColumn.x), new Vector2(uw, BandColumn.y), new Vector2(0f, BandColumn.y));
             }
         }
 
