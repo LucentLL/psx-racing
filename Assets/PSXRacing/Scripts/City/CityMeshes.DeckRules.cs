@@ -5,12 +5,15 @@ namespace PSXRacing.City
 {
     // ROAD DECKS (12-05, branch road-decks): the owner's "bridges change texture while under other
     // bridges ... metal guardrails that are extremely short and strangely placed ... gaps in medians,
-    // then short islands of medians". ONE switch for the round: PSX_CITY_DECKS=0 builds the tiles as
-    // before (LAB row "decks"). Each rule below names the cause it removes.
+    // then short islands of medians". ONE switch for the round (LAB row "decks"): PSX_CITY_DECKS=1 builds
+    // the tiles with the rules below, each of which names the cause it removes; unset or 0 = as before.
+    // OPT-IN: the round's proof does not hold in full (his picture 2 is not reproduced in the editor, six
+    // of 35 pictured places still fail, the first line-gate run stood BARRIER one place over the baseline),
+    // so the default stays as it was; HANDOFF.md "ROAD DECKS 12-05" has the tables.
     public static partial class CityMeshes
     {
         /// <summary>The round's switch (a city bake: the env name is in the bake signature by its prefix).</summary>
-        public static bool DecksOn = System.Environment.GetEnvironmentVariable("PSX_CITY_DECKS") != "0";
+        public static bool DecksOn = System.Environment.GetEnvironmentVariable("PSX_CITY_DECKS") == "1";
 
         // ------------------------------------------------------------------
         //  RULE 1. STRUCTURES CLOSE TOGETHER SHARE ONE WALL
