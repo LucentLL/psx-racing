@@ -1,3 +1,107 @@
+# ROAD FORKS 12-05: THE LINES WHERE ROADS MERGE AND SPLIT (agent "road-forks", 08:35 to 12:25; branch `road-forks` from `mountain-nm` 9a930017, code head aec6b299; NOT pushed, NOT merged; the switch is OFF by default)
+
+**NOT MET, by picture.** With the switch on, 27 of the 40 pictured places pass rules 1-7 (9 before); 13 still fail, every one
+for pavement or lane geometry this round was told not to move: the outer edge turns 12 degrees or more at the nose (x_n2913,
+z60, z150, z210, z390, z420, z510: rule 6), a median-side taper whose yellow edge runs over asphalt-coloured median (y_n4818,
+z690: rule 7), lanes that do not add up at the node (y_n3583: rules 4, 7; sf8109: rules 1, 3; z600: rules 2, 5), a 9 m taper in
+the export (ld16315: rules 4, 6). The owner's own fork passes. The line gate with the switch on has four classes above the
+baseline (CONT +144, SURFACE +9, WIDTH +2, STEP +1; five fall, ALL 17,472 -> 17,278). So `PSX_CITY_FORKLINES=1` opts in and
+the default is OFF. No pictured place got worse; 18 went from FAIL to PASS.
+
+## The owner's fork
+His picture is **node 236 at (-9369, -6409)**, not near (-4800, -10100): the two-lane ramp e140 off I-485 that splits to I-77
+north (e8195, left) and south (e8199, right); the I-77 / I-485 interchange is at (-9075, -6594) in game metres. Found by
+tracing the ramps in the shipped graph (scratch tools `forks.mjs`, `trace.mjs`, `find77.mjs`). The first candidate, n2913 (a
+ramp fork at a terminal), shows the same faults and is in the proof as x_n2913.
+
+## Causes (each a statement about the model; counts over the whole city, one trims pass) and what changed
+All in the line model / the marks painter, behind `LineModel.ForkLinesOn`; no pavement edge, lane centre or lane point moves.
+1. **GORE WEDGE - 733 of the 738 ramp / aux zones.** `EmitMarked` merged two solid columns that overlap at ONE end of a span
+   into their union over the WHOLE span, so the gore between the host's edge line and the ramp's line was filled white for
+   the first span past the nose (his "filled wedge with a notch"). Now each line keeps its own column from one shared point.
+2. **THE RAMP LINE WAS A SECOND, EASED COPY - the same 733 zones.** The gore's ramp-side line on the host's ribbon was
+   rebuilt from the pavement's extents and eased onto the host's line over up to 6 m, beside the ramp's real edge line, and
+   one long span drew it as a hairline along the host's pavement edge where it had left the host (his "thin dashed line out
+   of the wedge", a line on a line). Now it IS the ramp's own painted edge line (`GoreSample`: `LinesAt`); only a gap of up to
+   0.5 m at the nose is closed; the host paints it up to where it leaves the host's pavement and the ramp's ribbon from
+   there, with a section at each end of that crossing on both ribbons.
+3. **SOLID LINE ACROSS A SHALLOW MOUTH - 1474 mouths.** A branch with no zone joining at 5-35 degrees kept its host's SOLID
+   edge line across its mouth everywhere but round Five Points (`MouthMarks`' scope). Now dotted white across the mouth
+   city-wide (1377 more), solid again from the gore point.
+4. **NO LANE LINE BETWEEN TWO EXIT LANES - 64 zones** carry two or more lanes on the aux run: broken white lines added
+   between them (`AuxLaneLines`), each only where the lane beyond it has its width.
+5. **EDGE LINE NOT ON THE PAVEMENT EDGE - 58 zones** whose ramp brings more lanes than the aux lane carries: the outer
+   edge line stayed one lane out while the pavement widened, ran into the ramp's lane line at the nose and the new lane grew
+   outside it. Now it follows the pavement out to the ramp's outer lane edge (`AuxLineShift`) where that ease is 12:1 or
+   flatter: 35 zones; the other 23 have no room and are as before.
+
+## What is left, and how many places each touches (pavement, medians or lane geometry; not moved in this round)
+- 725 of the 738 zones: the outer edge line turns at the nose by the angle the ramp leaves at (7 degrees at the owner's
+  fork; 12 or more at the seven pictured places marked FAIL 6): the aux lane's edge is parallel to its host, the ramp starts
+  at its own angle - a corner in the pavement edge and the line on it.
+- 71 one-way 3-arm nodes whose through arm (picked by angle alone) has fewer lanes than the arm that parts (y_n3583: the stem
+  narrows 4 -> 2 before the node and the 4-lane arm starts at it, a notch); also 2 + 2 lanes into 2 at one node (sf8109).
+- 96 turn bays on the median side of a one-way (y_n4818) and median-side exits (z690): the yellow edge line follows the taper
+  over asphalt-coloured median fill and reads as a diagonal across a lane.
+- 5 zones are route splits modelled as an exit (z600: the ramp's lanes stand 2.7 m off the host's at the nose): an open V,
+  the ramp's inner edge yellow for its first metres. 23 zones of cause 5 with no room. 211 mouths skipped (no edge line
+  there, or too short) and mouths under 5 degrees keep the solid line.
+- ONLY + 90-degree turn arrows in each lane before a ramp fork (the owner's fork has them): glyphs, not touched. The ramp
+  ribbon starts square with a darker asphalt than its host at every nose: material, not touched.
+
+## Places (the rule is in `CityForkLinesProof.RunPlaces`; none picked by eye)
+The owner's fork (n236, also from 14 m looking down), x_n2913, the three of 12-04 (n561, n4818, n3583); every 30th of the
+738 ramp / aux zones in stored order (25); every (count / 5)th of the 1231 one-way 3-arm surface forks / merges with no zone
+(5) and of the 988 lane drops away from a zone (5). EDIT mode, every tile built live from this branch. `proof\places.tsv`
+holds each verdict and the angle at the nose: PASS before 9, after 27 of 40. The real road (NC OneMap, reference only,
+scratch) is beside 12 of them in `proof\sheets\*_plan.jpg`.
+
+## Gates
+- LINE GATE, whole city, switch ON, code aec6b299 (run `forks2`, 11:46 - 12:11, the sandbox's code checked equal to the
+  worktree after it): **FAIL, four classes above the baseline.** baseline | ON: SHIFT 2771 | 2649, SJOG 2734 | 2733,
+  KINK 3222 | 3054, WIDTH 632 | **634**, CONT 1634 | **1778**, SURFACE 225 | **234**, JUNCTION 631 | 576, MEDIAN 75 | 75,
+  STEP 3901 | **3902**, BARRIER 1635 | 1631, BRIDGE 12 | 12; ALL 17,472 | 17,278.
+  Why, place by place against an OFF run of the same morning that reads exactly the baseline (`ref_off\`, `gatecmp.py`):
+  - CONT +144 (283 new rows, 65 gone): 174 "solid white lane line ends at a joint", 35 "edge line steps at a joint", 25
+    "centre yellow ends at a joint" are cause 3's dotted mouths: where a mouth opens at its node the gate reads the dotted
+    extension as another line than the solid edge line of the next piece and says the line ends or steps there. The same
+    change takes 77 "solid line across a road mouth" places out of JUNCTION (-55 net). 28 are "channelizing line steps at a
+    joint" (1.3 m) between two pieces inside a gore: NOT looked at in a picture.
+  - SURFACE +9 (70 new, 61 gone), STEP +1 (9 / 7), WIDTH +2 (lane too wide 36 / 32, paved width beyond the edge line +3):
+    no pavement extent moved (the hash below); the marks' new sections cut the same ribbons into other quads. NOT traced.
+  - The repo's committed baseline json is older (WIDTH 630, CONT 1726, BARRIER 1630); against it the script prints WIDTH,
+    CONT and BARRIER raised.
+- Lane data: one hash over the lanes' centre, the lane point (zone lanes included) and both pavement extents at 9 stations of
+  every edge (229,905 stations): **2B8297501EB2B7E1 with the switch off and on** (`proof\forklines_causes_off.txt`, `_on.txt`).
+  The edits are in the painter (`CityMeshes.Marks.cs`) and `LineModel.AuxLineShift` (paint and the rail shy distance read
+  it; `LaneCentre`, `LanePoint`, `ZoneLanePoint`, `Extents` do not).
+- Cost, 12 zone tiles, OFF | ON: tile build ms mean 272.3 | 272.6, worst 635.3 | 631.9; road triangles mean 8390 | 8473,
+  worst 20574 | 20708 (`proof\forklines_cost.txt`, measured before the last two commits, which add a few sections a zone).
+
+## Files
+- NEW `Scripts/City/LineModel.ForkLines.cs` (the switch and what it changes), `Editor/CityForkLinesProof.cs` (places, probe,
+  frames, cost, counts, hash).
+- SHARED, small: `Scripts/City/CityMeshes.Marks.cs` (V split, ramp line, mark cuts, aux lane lines, mouth scope, tallies),
+  `Scripts/City/LineModel.cs` (Ease.auxLineN, AuxLineShift), `Scripts/City/CityMeshes.Merge.cs` (one field set in Apply),
+  `Scripts/Lab/LabSwitches.cs` (LAB row `forklines`), `Editor/CityAudit.LineGateShots.cs` (PSX_LG_BACK, PSX_LG_DRIVE1080,
+  columns 12 / 13 of a row: metres back, aim height). Not touched: bridges, guardrails, parapets, medians, kerbs.
+
+## Not verified
+- No play mode and no built exe (the round's limit): every picture is an EDIT-mode frame of live-built tiles.
+- The driver's-seat frames 60 m back look level and barely show a gore; only the owner's fork has the 14 m hood view.
+- The 28 new "channelizing line steps at a joint" places and the SURFACE / WIDTH / STEP movement of the gate.
+- The rail shy distance reads the edge line: at the 35 zones of cause 5 a guardrail beside the last metres before the nose
+  may stand differently (BARRIER fell by 4 in the gate).
+- SANDBOX: two lock races with road-decks. 10:08:20: both took the lock in the same second; my Unity exited at once, their
+  `proof2` frames were made on a sandbox whose Scripts my mirror had just replaced. 10:44 - 10:46: their `decksoff` line gate
+  (10:45 - 11:11) started while I held the lock; my gate's mirror replaced the sandbox code at about 10:46, so that run may
+  have compiled my tree (my switch is off by default, so it reads the baseline either way). They should run both again. My
+  final frames, gate and counts were made under one lock hold (`chain3.ps1`, 11:41 - 12:13).
+
+## Sheets (scratch `...\scratchpad\roadforks1205\proof\`, all EDITOR, BEFORE | AFTER)
+`OWNER_fork_n236_BEFORE_AFTER.jpg` (his fork, driver's seat and top-down), `pairs_2.jpg` (z60, z90, z120, z150),
+`sheets\y_n561_plan.jpg` (BEFORE | AFTER | the real road); the mouths: `pairs_7.jpg` (sf27), `pairs_8.jpg` (sf12024).
+
 # PC99 SHIPPED 12-05 02:15 (coordinator): PC96 + the railroad; both desktop shortcuts open it
 
 **Source:** `mountain-nm` 8fca9b6f (pushed) = 0fed97a8 + merge of `city-rail` (abf9c5b0) + rail ON by default (af78aef2) + the rail bridge texture fix (8fca9b6f). Built 01:03 with a full city bake (39,140 tiles, 6,434 MB). PC98 (same code without the texture fix) was built and tested on 12-04 but never shipped; PC96 and PC98 are in the Recycle Bin.
