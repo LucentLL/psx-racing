@@ -880,7 +880,11 @@ namespace PSXRacing.City
             // ComputeTrims) move its drawn edge a lane either way, and the tile cuts the lot along the
             // pavement as drawn (LotRoadCutOn), so the paving always starts at the real edge
             float a0 = -3.5f, a1 = gap + CityStations.PaveOverlapM;
-            if (gap > CityStations.DriveFromEdgeM)
+            // (yards fix 12-04 PM) a yard's driveway is built as a mapped driveway's apron is: the street's kerb cut and
+            // the apron's poured concrete from the pavement's edge to the back of the walk (ApronAt), and its asphalt
+            // only from there to the yard - no lot asphalt in or against the carriageway (no seam on the edge line)
+            if (lot.yard) a0 = Mathf.Max(2.5f, Cs3WalkW(map, e) + 0.1f) - 0.2f;
+            if (gap > CityStations.DriveFromEdgeM && a1 > a0 + 0.5f)
             {
                 var ring = CityStations.Corners(mouth, n, t, a0, a1, -half, half);
                 if (Cross2(ring[1] - ring[0], ring[2] - ring[1]) < 0f) System.Array.Reverse(ring);
