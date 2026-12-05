@@ -22,12 +22,13 @@ namespace PSXRacing.City
     ///               (CityMeshes.MouthMarks: before, only round Five Points).
     /// No pavement edge, lane centre or lane point moves (CityForkLinesProof prints one hash over them, off and on).
     ///
-    /// PSX_CITY_FORKLINES=1 turns it on; it is OFF by default (12-05: the gores, mouths and aux lanes it repaints pass,
-    /// but pictured places whose fault is pavement or lane geometry still fail - see HANDOFF.md).
+    /// ON by default (the coordinator's decision, 12-05: the gores, mouths and aux lanes it repaints pass and no pictured
+    /// place is worse; the places that still fail are pavement or lane geometry - see HANDOFF.md).
+    /// PSX_CITY_FORKLINES=0: the old paint (the LAB row `forklines`).
     /// </summary>
     public static partial class LineModel
     {
-        public static bool ForkLinesOn = System.Environment.GetEnvironmentVariable("PSX_CITY_FORKLINES") == "1";
+        public static bool ForkLinesOn = System.Environment.GetEnvironmentVariable("PSX_CITY_FORKLINES") != "0";
         /// <summary>The flattest ease (length : lateral move) over which an aux lane's outer edge line follows the
         /// pavement out to a wider ramp's outer lane edge (<see cref="AuxLineShift"/>).</summary>
         public const float AuxLineRatio = 12f;

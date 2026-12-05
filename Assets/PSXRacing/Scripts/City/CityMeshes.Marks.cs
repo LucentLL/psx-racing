@@ -258,6 +258,36 @@ namespace PSXRacing.City
                     if (Over(x, -CHHalf) > 0f) { xE2 = Mathf.Max(z.D + 0.05f, x - 0.25f); break; }
                 }
             }
+            // (road forks 12-05, follow-up, rule 6: each arm ONE line of constant width, no offset where the ramp's ribbon
+            // takes it over) the closing of the gap at the nose is over by xE1, so the host's piece ends ON the ramp's own
+            // line; and xT, where the two 0.2 m lines stop touching, is a section too: up to it the two columns share a
+            // boundary all the way (their exact union), from it each is its full width - before, the first span that held
+            // the point drew both arms tapering in width.
+            float blendG = Mathf.Clamp(0.5f * (xP - z.D), 0.5f, 6f), xT = float.MaxValue;
+            if (LineModel.ForkLinesOn && !blunt)
+            {
+                if (xE1 < float.MaxValue) blendG = Mathf.Min(blendG, Mathf.Max(0.3f, xE1 - z.D));
+                float Sep(float x)
+                {
+                    if (!z.HostAt(map, x, out var Hx, out float sx, out int sdx)) return -1f;
+                    LineModel.LinesAt(Hx, sx, markLines);
+                    var layX = LineModel.LayoutOf(Hx);
+                    byte wantX = sdx > 0 ? LineModel.KEdgeP : LineModel.KEdgeM;
+                    foreach (var l in markLines)
+                        if (layX.kind[l.k] == wantX)
+                            return GoreInterp(pxa, pda, x) - gap0 * (1f - LineModel.Smooth((x - z.D) / Mathf.Max(0.1f, blendG))) - sdx * l.lat;
+                    return -1f;
+                }
+                float xStop = Mathf.Min(xP, xE2 < float.MaxValue ? xE2 : xP);
+                for (float x = z.D + 0.25f; x <= xStop + 1e-3f; x += 0.25f)
+                {
+                    if (Sep(x) < 2f * CHHalf) continue;
+                    float lo = x - 0.25f, hi = x;
+                    for (int it = 0; it < 6; it++) { float mid = 0.5f * (lo + hi); if (Sep(mid) >= 2f * CHHalf) hi = mid; else lo = mid; }
+                    xT = hi;
+                    break;
+                }
+            }
             // ... and the same two points as the ramp's own travel: its ribbon takes the line over between them (the
             // ramp's mark is cut there too, so its first span is not one long taper beside the host's line)
             float tX1 = float.NaN, tX2 = float.NaN;
@@ -292,12 +322,12 @@ namespace PSXRacing.City
                 // (an open V: the ramp's own ribbon paints its inner edge line from its own place; no second copy here)
                 if (!blunt)
                 {
-                    // one mark to xE1 and one from it to xE2 (this piece's share of each)
-                    float blendM = Mathf.Clamp(0.5f * (xP - z.D), 0.5f, 6f);
-                    float xMid = Mathf.Clamp(xE1, xa, xb), xEnd = Mathf.Clamp(xE2, xa, xb);
-                    for (int part = 0; part < 2; part++)
+                    // marks to xT, to xE1 and to xE2 (this piece's share of each): their ends are sections
+                    float blendM = blendG;
+                    float xEnd = Mathf.Clamp(xE2, xa, xb), xMid = Mathf.Clamp(xE1, xa, xEnd), xTouch = Mathf.Clamp(xT, xa, xMid);
+                    for (int part = 0; part < 3; part++)
                     {
-                        float x0 = part == 0 ? xa : xMid, x1 = part == 0 ? xMid : xEnd;
+                        float x0 = part == 0 ? xa : part == 1 ? xTouch : xMid, x1 = part == 0 ? xTouch : part == 1 ? xMid : xEnd;
                         if (x1 - x0 < 0.05f) continue;
                         float s0 = fromA ? x0 - c0 : H.length - (x0 - c0), s1 = fromA ? x1 - c0 : H.length - (x1 - c0);
                         if (s0 > s1) { float tmp = s0; s0 = s1; s1 = tmp; }
