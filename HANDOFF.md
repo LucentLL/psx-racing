@@ -29,7 +29,7 @@
   - Cheapest setting that keeps the look: `PSX_CITY_YARDLINES=0` (no lines; islands and trees stay).
   - Better: draw the lines as a separate render-only overlay, 2 triangles each, not cut out of the asphalt. Not done.
   - Not measured: the frame time in the exe.
-- **Trees on reserved cells (A):** cause and fix in code. Island trees stood on yard lots, which the mask marked as Other. Yard lots no longer mark the mask, and no other tree is planted on a yard row or driveway (`InYardLotOrDrive`). The tree audit count is in the hand-back if it finished in time.
+- **Trees on reserved cells (A):** cause and fix in code. Island trees stood on yard lots, which the mask marked as Other. Yard lots no longer mark the mask, and no other tree is planted on a yard row or driveway (`InYardLotOrDrive`). Tree audit (`CityAudit.RunTrees`, whole city) on this head: 183 on a reserved cell (PC96 153, PC97 992). The remaining +30 are not traced.
 - Load: the kept charlotte_yards.bytes (with the 209 vetoes) and charlotte_lotent.bytes are re-made for yards ON + green ON.
 
 # CITY GROUND 12-04 ROUND 3 (agent "city-ground3", branch `city-ground3` from local mountain-nm 98910cbd, mountain-nm 0fed97a8 merged in; sandbox PSXLab; NOT pushed, NOT merged)
