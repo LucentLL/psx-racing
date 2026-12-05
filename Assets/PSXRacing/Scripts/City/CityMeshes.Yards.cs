@@ -872,6 +872,21 @@ namespace PSXRacing.City
             return false;
         }
 
+        /// <summary>(yards fix) Would a yard driveway's corridor (the way from 3 m inside the pavement to 0.5 m
+        /// inside its lot, the throat's width) lie on another lot's pavement (a mapped lot, a station's)? Then that
+        /// place is passed over: a yard's driveway never paves over another lot.</summary>
+        static bool YardCorridorOverLot(CityMap map, in LotPathInfo info, float half, int li)
+        {
+            for (float d = -3f; d <= info.gap + 0.5f; d += 1f)
+                for (float o = -half + 0.25f; o <= half - 0.25f + 1e-3f; o += 1f)
+                {
+                    var q = info.mouth + info.n * d + info.t * o;
+                    int at = LotPavementAt(map, q);
+                    if (at >= 0 && at != li && !map.lots[at].yard && !map.lots[at].aisleOnly) return true;
+                }
+            return false;
+        }
+
         /// <summary>The kept records (null: none, or made for other data or another rule).</summary>
         static List<YRec> YardRead(uint key)
         {

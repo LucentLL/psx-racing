@@ -132,9 +132,31 @@ namespace PSXRacing.EditorTools
                 int tx = Mathf.FloorToInt(c.x / CityMeshes.TileSize), tz = Mathf.FloorToInt(c.y / CityMeshes.TileSize);
                 if (seen.Add(((long)tx << 32) ^ (uint)tz)) tiles.Add(new Vector2Int(tx, tz));
             }
-            foreach (var p in new[] { new Vector2(5923.8f, 6855.5f), new Vector2(7349.4f, 5623.0f) })
+            foreach (var p in new[] { new Vector2(5923.8f, 6855.5f), new Vector2(7349.4f, 5623.0f), new Vector2(8228.8f, -4464.8f) })
                 tiles.Add(new Vector2Int(Mathf.FloorToInt(p.x / CityMeshes.TileSize), Mathf.FloorToInt(p.y / CityMeshes.TileSize)));
-            var bsb = new StringBuilder("tile\tvertices\ttriangles\thash\n"); var ssb = new StringBuilder("tile\tkind\tx\tz\tground\ttop\n");
+            // (yards fix) widened: the 20 tiles with the most yard rows and 14 more spread by a second hash; a run with
+            // PSX_SAME_TILES takes the list the other run wrote (same_tiles.txt), so both runs build the same tiles
+            string fixedList = Environment.GetEnvironmentVariable("PSX_SAME_TILES");
+            if (!string.IsNullOrEmpty(fixedList))
+            {
+                tiles.Clear();
+                foreach (var it in fixedList.Split('/')) { var v = it.Split(','); if (v.Length == 2) tiles.Add(new Vector2Int(int.Parse(v[0]), int.Parse(v[1]))); }
+            }
+            else
+            {
+                var cnt = new Dictionary<long, int>();
+                foreach (var L in map.lots)
+                    if (L.yard) { var c = 0.5f * (L.ring[0] + L.ring[2]); long k = ((long)Mathf.FloorToInt(c.x / CityMeshes.TileSize) << 32) ^ (uint)Mathf.FloorToInt(c.y / CityMeshes.TileSize); cnt[k] = (cnt.TryGetValue(k, out int n0) ? n0 : 0) + 1; }
+                var top = new List<KeyValuePair<long, int>>(cnt); top.Sort((a, b) => b.Value.CompareTo(a.Value));
+                foreach (var kv in top) { if (tiles.Count >= 47) break; var t2 = new Vector2Int((int)(kv.Key >> 32), (int)(uint)(kv.Key & 0xFFFFFFFF)); if (!tiles.Contains(t2)) tiles.Add(t2); }
+                var order2 = new List<(uint h, int fi)>();
+                for (int fi = 0; fi < map.footprints.Length; fi++) if (!(map.footprints[fi].style == 3 || map.footprints[fi].gable)) order2.Add((GrHash((uint)fi * 69069u + 17u), fi));
+                order2.Sort((a, b) => a.h.CompareTo(b.h));
+                foreach (var o in order2) { if (tiles.Count >= 61) break; var c = map.footprints[o.fi].centre; var t2 = new Vector2Int(Mathf.FloorToInt(c.x / CityMeshes.TileSize), Mathf.FloorToInt(c.y / CityMeshes.TileSize)); if (!tiles.Contains(t2)) tiles.Add(t2); }
+            }
+            var tl = new StringBuilder(); foreach (var t2 in tiles) tl.Append(tl.Length > 0 ? "/" : "").Append($"{t2.x},{t2.y}");
+            File.WriteAllText(Path.Combine(dir, "same_tiles.txt"), tl.ToString());
+            var bsb = new StringBuilder("tile\tvertices\ttriangles\thash\n"); var msb = new StringBuilder("tile\troads_tris\tground_tris\tkerbs_tris\troads_hash\n"); var ssb = new StringBuilder("tile\tkind\tx\tz\tground\ttop\n");
             foreach (var t in tiles)
             {
                 var tm = CityMeshes.Build(map, trims, buildings, t.x, t.y);
@@ -154,6 +176,11 @@ namespace PSXRacing.EditorTools
                     }
                 }
                 bsb.AppendLine($"{t.x},{t.y}\t{nv}\t{nt}\t{h:x8}");
+                {
+                    uint rh = 2166136261u;
+                    if (tm.roads != null) unchecked { foreach (var vv in tm.roads.vertices) { rh = (rh ^ (uint)Mathf.RoundToInt(vv.x * 100f)) * 16777619u; rh = (rh ^ (uint)Mathf.RoundToInt(vv.y * 100f)) * 16777619u; rh = (rh ^ (uint)Mathf.RoundToInt(vv.z * 100f)) * 16777619u; } }
+                    msb.AppendLine($"{t.x},{t.y}\t{(tm.roads != null ? tm.roads.triangles.Length / 3 : 0)}\t{(tm.ground != null ? tm.ground.triangles.Length / 3 : 0)}\t{(tm.kerbs != null ? tm.kerbs.triangles.Length / 3 : 0)}\t{rh:x8}");
+                }
                 var tt = CityTrees.Build(map, trims, buildings, tm, t.x, t.y);
                 if (tt != null && tt.signs != null)
                     foreach (var s in tt.signs.signs) ssb.AppendLine($"{t.x},{t.y}\t{s.kind}\t{s.pos.x:0.00}\t{s.pos.y:0.00}\t{s.ground:0.00}\t{s.top:0.00}");
@@ -162,6 +189,7 @@ namespace PSXRacing.EditorTools
             }
             File.WriteAllText(Path.Combine(dir, "same_buildings.tsv"), bsb.ToString());
             File.WriteAllText(Path.Combine(dir, "same_signs.tsv"), ssb.ToString());
+            File.WriteAllText(Path.Combine(dir, "same_meshes.tsv"), msb.ToString());
         }
 
         public static void RunGround()

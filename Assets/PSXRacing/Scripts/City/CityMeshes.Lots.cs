@@ -302,7 +302,7 @@ namespace PSXRacing.City
         /// tile): any not overlapping a prop lot by a fifth of its box.</summary>
         static void PrepareTileLots(CityMap map, Vector2 min, Vector2 max)
         {
-            tileLots.Clear();
+            tileLots.Clear(); tileYardLots.Clear();
             foreach (var pp in islandTops) FreePoly(pp);
             islandTops.Clear();
             tileBands.Clear(); lotFans.Clear();
@@ -315,6 +315,9 @@ namespace PSXRacing.City
                 var b = map.lots[i].box;
                 if (b.z < min.x || b.x > max.x || b.w < min.y || b.y > max.y) continue;
                 if (OverPropLot(map.lots[i])) { continue; }
+                // (yards fix 12-04 PM) a yard's rows are not cut into the lattice: the yard's asphalt stays as it is
+                // and the rows are an overlay (YardOverlay: stall lines render-only, islands raised on it)
+                if (map.lots[i].yard) { tileYardLots.Add(i); continue; }
                 tileLots.Add(i);
             }
             if (tileLots.Count > 0 && LotRoadCutOn && fanFloorTrims != null)
@@ -735,6 +738,80 @@ namespace PSXRacing.City
                     if (LotStats.islands % 24 == 0) yield return 0;
                 }
             }
+            // (yards fix 12-04 PM) THE YARD OVERLAY: a yard row is drawn ON the yard's own asphalt (not cut into the
+            // lattice, so the roads mesh and its collider are the yard's as before): its islands raised as grass tops
+            // with kerbs (the ground mesh, as a lot's), its stall lines as render-only quads, two triangles each, 5 cm
+            // over the asphalt (the kerbs mesh: no collider). A row is drawn by the tile that holds its middle.
+            foreach (int li in tileYardLots)
+            {
+                var lot = map.lots[li];
+                var mid = 0.5f * (lot.ring[0] + lot.ring[2]);
+                if (mid.x < min.x || mid.x >= min.x + TileSize || mid.y < min.y || mid.y >= min.y + TileSize) continue;
+                for (int h = 0; h < lot.holes.Length; h++)
+                {
+                    if (lot.holeKind[h] != 1 || lot.holes[h].Length != 4) continue;
+                    YardIslandTop(map, top, grass, lot.holes[h], o);
+                    EmitIslandCurb(map, curb, lot.holes[h], o, YardCurbStepM);
+                    LotStats.islands++;
+                }
+                if (YardLinesOn && lot.runFoot != null)
+                    for (int r = 0; r < lot.runFoot.Length; r++)
+                    {
+                        var u = lot.runU != null ? lot.runU[r] : lot.u; var v = new Vector2(-u.y, u.x);
+                        for (int k = 0; k <= lot.runN[r]; k++)
+                        {
+                            var f = lot.runFoot[r] + u * (k * StallW);
+                            var hU = u * (0.5f * StallLineW);
+                            Vector2 a = f - hU, b = f + hU, c = f + hU + v * StallD, d = f - hU + v * StallD;
+                            int v0 = kerbBucket.v.Count;
+                            foreach (var q in new[] { a, b, c, d })
+                            {
+                                kerbBucket.v.Add(new Vector3(q.x - o.x, LatticeY(map, q.x, q.y) + YardLineLiftM, q.y - o.z));
+                                kerbBucket.uv.Add(YardLineUV);
+                            }
+                            // anticlockwise in plan: drawn as the island tops are
+                            kerbBucket.t.Add(v0); kerbBucket.t.Add(v0 + 2); kerbBucket.t.Add(v0 + 1);
+                            kerbBucket.t.Add(v0); kerbBucket.t.Add(v0 + 3); kerbBucket.t.Add(v0 + 2);
+                            YardLineQuads++;
+                        }
+                    }
+                if (LotStats.islands % 24 == 0) yield return 0;
+            }
+        }
+
+        /// <summary>(yards fix) the stall lines' lift over the yard's asphalt, and their texel on the kerbs' concrete.</summary>
+        const float YardLineLiftM = 0.05f;
+        static readonly Vector2 YardLineUV = new Vector2(0.5f, 0.5f);
+        /// <summary>(yards fix) the stall-line quads drawn since a tool last reset it.</summary>
+        public static int YardLineQuads;
+        static readonly List<int> tileYardLots = new List<int>(16);
+
+        /// <summary>(yards fix) a yard island's grass top: its rectangle in 2 m cells, each corner on the lattice + the
+        /// island's height (the asphalt under it stays).</summary>
+        static void YardIslandTop(CityMap map, Bucket top, bool grass, Vector2[] h, Vector3 o)
+        {
+            // anticlockwise corners
+            var A = h[0]; var B = h[1]; var D = h[3];
+            if (Cross2(B - A, h[2] - B) < 0f) { A = h[0]; B = h[3]; D = h[1]; }
+            var eu = B - A; var ev = D - A;
+            int nu = Mathf.Max(1, Mathf.CeilToInt(eu.magnitude / 2f)), nv = Mathf.Max(1, Mathf.CeilToInt(ev.magnitude / 2f));
+            int v0 = top.v.Count;
+            for (int j = 0; j <= nv; j++)
+                for (int i = 0; i <= nu; i++)
+                {
+                    var p = A + eu * (i / (float)nu) + ev * (j / (float)nv);
+                    top.v.Add(new Vector3(p.x - o.x, LatticeY(map, p.x, p.y) + IslandH, p.y - o.z));
+                    top.uv.Add(GroundUV(!grass, p.x, p.y));
+                }
+            int pt0 = top.t.Count;
+            for (int j = 0; j < nv; j++)
+                for (int i = 0; i < nu; i++)
+                {
+                    int a = v0 + j * (nu + 1) + i, b = a + 1, c = a + nu + 2, d = a + nu + 1;
+                    top.t.Add(a); top.t.Add(c); top.t.Add(b);
+                    top.t.Add(a); top.t.Add(d); top.t.Add(c);
+                }
+            ProvHook?.Invoke(top, top.t, pt0);
         }
 
         /// <summary>(yards fix) a yard island's kerb piece length (a mapped lot's stays 0.5 m): the kerb follows the lattice between pieces.</summary>
@@ -1000,6 +1077,7 @@ namespace PSXRacing.City
                 var L = map.lots[li]; var b = L.box;
                 if (b.z < box.xMin || b.x > box.xMax || b.w < box.yMin || b.y > box.yMax) continue;
                 if (OverPropLot(L)) continue;
+                if (L.yard) continue;   // (yards fix) a yard's rows are drawn on the yard's own asphalt (an overlay), not as lot pavement
                 A.lots++; if (L.aisleOnly) A.aisleLots++;
                 foreach (var k in L.holeKind) { if (k == 1) A.islands++; else A.holes++; }
                 A.runs += L.runN.Length; foreach (var c in L.runN) A.stalls += c;
@@ -1035,7 +1113,7 @@ namespace PSXRacing.City
                 {
                     var ob = map.lots[lj].box;
                     if (ob.z < min.x || ob.x > max.x || ob.w < min.y || ob.y > max.y) continue;
-                    if (OverPropLot(map.lots[lj])) continue;
+                    if (OverPropLot(map.lots[lj]) || map.lots[lj].yard) continue;
                     others.Add(lj);
                 }
                 double lm = 0, fm = 0, rm = 0, bm = 0, pm = 0, llm = 0;
