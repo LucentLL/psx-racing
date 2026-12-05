@@ -434,7 +434,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "decks", group = LabGroup.World, name = "BRIDGE WALLS IN ONE PIECE", when = LabWhen.BuiltIn,
-                look = "Opt-in (PSX_CITY_DECKS=1), built into the city tiles: the wall carries on between two bridges that stand close together (no few metres of guardrail between two sloped blocks), each bridge keeps its wall up to the point where two bridges meet or part (no block standing alone on the deck), a bridge wears one concrete from end to end, and the guardrail wears its steel along the rail. Off by default: the owner's picture of a deck changing under another bridge is not reproduced, and blocks standing alone in junctions on bridges remain. A city bake.",
+                look = "ON by default since the coordinator's merge of 12-05 (PSX_CITY_DECKS=0 = as before), built into the city tiles: the wall carries on between two bridges that stand close together (no few metres of guardrail between two sloped blocks), each bridge keeps its wall up to the point where two bridges meet or part (no block standing alone on the deck), a bridge wears one concrete from end to end, and the guardrail wears its steel along the rail. Still open: the owner's picture of a deck changing under another bridge is not reproduced, and blocks standing alone in junctions on bridges remain. A city bake.",
                 env = new[] { "PSX_CITY_DECKS" }, requires = "CityMeshes.DecksOn",
                 builtValue = () => PSXRacing.City.CityMeshes.DecksOn ? "ON" : "OFF",
             });

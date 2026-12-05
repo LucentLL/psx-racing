@@ -635,6 +635,59 @@ namespace PSXRacing.City
             return s;
         }
 
+        /// <summary>Tools (12-05): EVERY mesh of a baked tile beside the same tile built live (<paramref name="tm"/>):
+        /// the vertex counts, the worst distance between vertices of the same index when the counts agree, and
+        /// per 32 m cell the counts and height ranges where they do not. For a fault seen in the built game that
+        /// a fresh build of the tile does not show.</summary>
+        public static string BakeDiff(string folder, int tx, int tz, CityMeshes.TileMeshes tm)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            string[] names = { "ground", "roads", "barriers", "kerbs", "water", "banks", "buildings", "buildingCollider", "lampPosts", "guardrails", "structure", "medianPlants", "noiseWalls", "rail" };
+            var d = Read(folder, tx, tz, false);
+            if (d == null) return "  not read\n";
+            if (d.error != null) return "  " + d.error + "\n";
+            var sb = new System.Text.StringBuilder();
+            for (int i = 0; i < MeshCount; i++)
+            {
+                var b = d.meshes[i]; var lm = GetMesh(tm, i);
+                Vector3[] bv = b != null ? b.v : null; int bn = b != null ? b.n : 0;
+                Vector3[] lv = lm != null ? lm.vertices : null; int ln = lv != null ? lv.Length : 0;
+                float worst = 0f; int at = -1;
+                if (bn == ln) for (int k = 0; k < bn; k++) { float dd = (bv[k] - lv[k]).magnitude; if (dd > worst) { worst = dd; at = k; } }
+                string verdict = bn != ln ? "DIFFERENT COUNT"
+                    : worst < 0.002f ? "same"
+                    : string.Format(inv, "MOVED: worst {0:0.000} m at vertex {1} ({2:0.0}, {3:0.00}, {4:0.0})", worst, at, lv[at].x, lv[at].y, lv[at].z);
+                sb.Append(string.Format(inv, "  {0,-16} baked {1,7} v | live {2,7} v  {3}\n", names[i], bn, ln, verdict));
+                if (bn == ln) continue;
+                var cb = new Dictionary<long, int>(); var cl = new Dictionary<long, int>();
+                var lob = new Dictionary<long, float>(); var hib = new Dictionary<long, float>(); var lol = new Dictionary<long, float>(); var hil = new Dictionary<long, float>();
+                for (int k = 0; k < bn; k++) CellAdd(bv[k], cb, lob, hib);
+                for (int k = 0; k < ln; k++) CellAdd(lv[k], cl, lol, hil);
+                var keys = new HashSet<long>(cb.Keys); keys.UnionWith(cl.Keys);
+                var sorted = new List<long>(keys); sorted.Sort();
+                int shown = 0;
+                foreach (long k in sorted)
+                {
+                    int nb = cb.TryGetValue(k, out int x1) ? x1 : 0, nl = cl.TryGetValue(k, out int x2) ? x2 : 0;
+                    if (nb == nl) continue;
+                    if (++shown > 40) { sb.Append("      (more cells differ)\n"); break; }
+                    sb.Append(string.Format(inv, "      cell x {0,6} z {1,6}: baked {2,5} v{3} | live {4,5} v{5}\n",
+                        ((int)(k >> 20) - 4096) * 32, ((int)(k & 0xFFFFF) - 4096) * 32,
+                        nb, nb > 0 ? string.Format(inv, " y {0:0.00} .. {1:0.00}", lob[k], hib[k]) : "",
+                        nl, nl > 0 ? string.Format(inv, " y {0:0.00} .. {1:0.00}", lol[k], hil[k]) : ""));
+                }
+            }
+            d.Release();
+            return sb.ToString();
+        }
+        static void CellAdd(Vector3 p, Dictionary<long, int> cnt, Dictionary<long, float> lo, Dictionary<long, float> hi)
+        {
+            long k = ((long)(Mathf.FloorToInt(p.x / 32f) + 4096) << 20) | (long)(Mathf.FloorToInt(p.z / 32f) + 4096);
+            cnt[k] = (cnt.TryGetValue(k, out int c) ? c : 0) + 1;
+            lo[k] = lo.TryGetValue(k, out float a) ? Mathf.Min(a, p.y) : p.y;
+            hi[k] = hi.TryGetValue(k, out float b) ? Mathf.Max(b, p.y) : p.y;
+        }
+
         [System.ThreadStatic] static ushort[] u16Scratch;
 
         /// <summary>Read a tile's file (any thread). Never throws: a failure

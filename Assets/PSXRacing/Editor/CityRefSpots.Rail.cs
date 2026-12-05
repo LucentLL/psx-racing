@@ -51,6 +51,44 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>
+        /// (12-05) EVERY mesh of BAKED tiles beside the same tiles built LIVE by this project's code, in numbers
+        /// (CityTileCache.BakeDiff). For a fault seen in the built game that a fresh build does not show.
+        ///   -executeMethod PSXRacing.EditorTools.CityRefSpots.RunBakeDiff
+        ///   PSX_BAKEDIFF_FOLDER  a CityTiles folder holding a bake (read only)
+        ///   PSX_BAKEDIFF_TILES   "tx,tz;tx,tz"      PSX_BAKEDIFF_OUT  the report file
+        /// The live tiles are built in the order given, each alone (a bake builds every tile of the map in order).
+        /// </summary>
+        public static void RunBakeDiff()
+        {
+            int code = 0;
+            var log = new StringBuilder($"BAKE DIFF {System.DateTime.Now:yyyy-MM-dd HH:mm}\n");
+            string folder = System.Environment.GetEnvironmentVariable("PSX_BAKEDIFF_FOLDER");
+            string outFile = System.Environment.GetEnvironmentVariable("PSX_BAKEDIFF_OUT") ?? Path.Combine(Directory.GetParent(Application.dataPath).FullName, "bake_diff.txt");
+            var go = new GameObject("~cityBakeDiff");
+            try
+            {
+                var map = CityMap.Get();
+                PSXRacingBuilder.EnsureCityTextures();
+                var world = go.AddComponent<CityWorld>();
+                world.EnsureRing(new Vector3(0f, 0f, 0f), 0);
+                world.DropAll();
+                var trims = world.NodeTrims; var bld = world.Buildings;
+                log.Append($"baked folder: {folder}\nswitches: decks {(CityMeshes.DecksOn ? "ON" : "OFF")}, rail {(CityRail.On ? "ON" : "OFF")}\n");
+                foreach (var item in (System.Environment.GetEnvironmentVariable("PSX_BAKEDIFF_TILES") ?? "").Split(new[] { ';' }, System.StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var f = item.Split(',');
+                    int tx = int.Parse(f[0]), tz = int.Parse(f[1]);
+                    var tm = CityMeshes.Build(map, trims, bld, tx, tz);
+                    log.Append($"TILE {tx},{tz}\n");
+                    log.Append(CityTileCache.BakeDiff(folder, tx, tz, tm));
+                }
+            }
+            catch (System.Exception e) { log.Append("EXCEPTION " + e + "\n"); code = 1; }
+            finally { Object.DestroyImmediate(go); File.WriteAllText(outFile, log.ToString()); }
+            if (Application.isBatchMode) EditorApplication.Exit(code);
+        }
+
+        /// <summary>
         /// CITY RAIL (12-04): the proof of CityRail in edit mode.
         ///   -executeMethod PSXRacing.EditorTools.CityRefSpots.RunRail   (no -nographics)
         ///   PSX_RAIL_DIR       output folder (default: the project's Screenshots/City/rail)
