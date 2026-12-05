@@ -131,7 +131,7 @@ result quoted here was re-made or checked: each job now (a) compares the sandbox
 checks that log line (scratch `job.ps1`), (c) takes the lock with a 12 s read-back. Checked the same way: both gate runs, the
 census, the rays and the final frames ran my code. road-forks' job of 10:08 may hold my files in the same way.
 
-## Files (commits 9639e476 .. the head of `road-decks`; 9 commits, none pushed)
+## Files (commits 9639e476 .. the head of `road-decks`, on 9a930017; none pushed)
 - New: `Assets/PSXRacing/Scripts/City/CityMeshes.DeckRules.cs` (the switch, rules 1-5), `Assets/PSXRacing/Editor/CityRefSpots.Decks.cs`
   (RunDeckScout, RunDeckFrames, RunDeckExplain, RunDeckCensus, RunDeckRays: edit mode, the switch off | on in one process).
 - SHARED, small: `CityMeshes.cs` +16 lines in 6 places (SurfaceOf: the structure's age; span plan: DeckJoinRanges call, the
