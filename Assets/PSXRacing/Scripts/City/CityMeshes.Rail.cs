@@ -1,0 +1,93 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace PSXRacing.City
+{
+    /// <summary>
+    /// CITY RAIL (2026-12-04, CityRail.cs): the tile build's hook. The track is built after the roads, the
+    /// junctions and the culverts, so a level crossing's rails can read the DRAWN road surface of this tile
+    /// (its driving-surface buckets: the crossfall, the junction slab) and lie flush on it.
+    /// </summary>
+    public static partial class CityMeshes
+    {
+        const float RailCell = 16f;
+        const int RailCells = (int)(TileSize / RailCell);
+        static readonly List<Vector3> railRoadTris = new List<Vector3>(4096);
+        static readonly List<int>[] railRoadGrid = NewRailGrid();
+        static bool railRoadGathered;
+        static Vector2 railTileMin;
+
+        static List<int>[] NewRailGrid()
+        {
+            var g = new List<int>[RailCells * RailCells];
+            for (int i = 0; i < g.Length; i++) g[i] = new List<int>(8);
+            return g;
+        }
+
+        static void BuildRail(CityMap map, Trims trims, Dictionary<long, List<CityBuildings.B>> buildings, TileMeshes tm, Vector2 min, Vector2 max)
+        {
+            tm.rail = null;
+            if (!CityRail.On) return;
+            railRoadGathered = false;
+            railTileMin = min;
+            CityRail.RoadSurfaceY = RailRoadSurfaceY;
+            try { tm.rail = CityRail.BuildTile(map, trims, buildings, tm, min, max); }
+            finally { CityRail.RoadSurfaceY = null; railRoadTris.Clear(); foreach (var l in railRoadGrid) l.Clear(); }
+        }
+
+        /// <summary>This tile's driving surfaces, in world plan, gridded (gathered once, on the first ask).</summary>
+        static void RailGatherRoads()
+        {
+            railRoadGathered = true;
+            railRoadTris.Clear();
+            foreach (var l in railRoadGrid) l.Clear();
+            for (int si = 0; si < buckets.Length; si++)
+            {
+                if (!RoadSlot(si, out _, out _)) continue;
+                var bk = buckets[si];
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    var tl = pass == 0 ? bk.t : bk.tn;
+                    if (tl == null) continue;
+                    for (int k = 0; k + 2 < tl.Count; k += 3)
+                    {
+                        Vector3 a = bk.v[tl[k]] + tileOrigin, b = bk.v[tl[k + 1]] + tileOrigin, c = bk.v[tl[k + 2]] + tileOrigin;
+                        float area = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z);
+                        if (Mathf.Abs(area) < 1e-4f) continue;   // a slab's side, not its top
+                        int idx = railRoadTris.Count;
+                        railRoadTris.Add(a); railRoadTris.Add(b); railRoadTris.Add(c);
+                        int x0 = Mathf.Clamp(Mathf.FloorToInt((Mathf.Min(a.x, Mathf.Min(b.x, c.x)) - railTileMin.x) / RailCell), 0, RailCells - 1);
+                        int x1 = Mathf.Clamp(Mathf.FloorToInt((Mathf.Max(a.x, Mathf.Max(b.x, c.x)) - railTileMin.x) / RailCell), 0, RailCells - 1);
+                        int z0 = Mathf.Clamp(Mathf.FloorToInt((Mathf.Min(a.z, Mathf.Min(b.z, c.z)) - railTileMin.y) / RailCell), 0, RailCells - 1);
+                        int z1 = Mathf.Clamp(Mathf.FloorToInt((Mathf.Max(a.z, Mathf.Max(b.z, c.z)) - railTileMin.y) / RailCell), 0, RailCells - 1);
+                        for (int gz = z0; gz <= z1; gz++)
+                            for (int gx = x0; gx <= x1; gx++) railRoadGrid[gz * RailCells + gx].Add(idx);
+                    }
+                }
+            }
+        }
+
+        /// <summary>The highest drawn driving surface of this tile over plan point p, or NaN (none here).</summary>
+        static float RailRoadSurfaceY(Vector2 p)
+        {
+            if (!railRoadGathered) RailGatherRoads();
+            int gx = Mathf.FloorToInt((p.x - railTileMin.x) / RailCell), gz = Mathf.FloorToInt((p.y - railTileMin.y) / RailCell);
+            if (gx < 0 || gz < 0 || gx >= RailCells || gz >= RailCells) return float.NaN;
+            float best = float.NaN;
+            foreach (int idx in railRoadGrid[gz * RailCells + gx])
+            {
+                Vector3 a = railRoadTris[idx], b = railRoadTris[idx + 1], c = railRoadTris[idx + 2];
+                float d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+                if (Mathf.Abs(d) < 1e-8f) continue;
+                float l1 = ((b.z - c.z) * (p.x - c.x) + (c.x - b.x) * (p.y - c.z)) / d;
+                float l2 = ((c.z - a.z) * (p.x - c.x) + (a.x - c.x) * (p.y - c.z)) / d;
+                float l3 = 1f - l1 - l2;
+                const float eps = -1e-4f;
+                if (l1 < eps || l2 < eps || l3 < eps) continue;
+                float y = l1 * a.y + l2 * b.y + l3 * c.y;
+                if (float.IsNaN(best) || y > best) best = y;
+            }
+            return best;
+        }
+    }
+}

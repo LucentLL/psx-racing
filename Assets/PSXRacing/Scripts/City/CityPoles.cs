@@ -683,12 +683,22 @@ namespace PSXRacing.City
                         if (f.x > min.x - FootR - 2f && f.y > min.y - FootR - 2f && f.x < max.x + FootR + 2f && f.y < max.y + FootR + 2f && occ != null)
                             occ.MarkDisc(f, FootR + RoadsideOccupancy.CellPadM, RoadsideOccupancy.Other);
                         if (!InTile(f, min, max)) continue;
+                        // CITY RAIL (12-04 last pass): a pole whose foot stands on the track is left out after it was
+                        // placed (its mark stays: nothing else moves), and so are the wire spans to and from it
+                        if (CityRail.OnTrack(f))
+                        {
+                            CityRail.StatPolesDropped++; if (CityRail.DroppedPoleAt.Count < 200) CityRail.DroppedPoleAt.Add(f);
+                            if (SpanFrom(chain, k, out _) >= 0) CityRail.StatSpansDropped++;
+                            continue;
+                        }
                         pt.stations++;
                         pt.poles.Add(d.pole);
                         pt.heads.Add(d.pole.lens);
                         pt.headMercury.Add(CityMeshes.MercuryStreet(e));
                         int next = SpanFrom(chain, k, out int why);
-                        if (next >= 0) pt.spans.Add((d.pole, Decide(chain, next).pole));
+                        Pole nextPole = next >= 0 ? Decide(chain, next).pole : default;
+                        if (next >= 0 && CityRail.OnTrack(new Vector2(nextPole.foot.x, nextPole.foot.z))) { CityRail.StatSpansDropped++; next = -1; why = 0; }
+                        if (next >= 0) pt.spans.Add((d.pole, nextPole));
                         else switch (why)
                             {
                                 case 1: pt.spanLong++; break;

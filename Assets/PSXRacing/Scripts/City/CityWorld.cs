@@ -515,7 +515,7 @@ namespace PSXRacing.City
             j.Abandon();
             var r = j.Result;
             if (r != null)
-                foreach (var m in new[] { r.ground, r.roads, r.barriers, r.guardrails, r.kerbs, r.lampPosts, r.banks, r.water, r.buildings, r.buildingCollider, r.medianPlants, r.noiseWalls })
+                foreach (var m in new[] { r.ground, r.roads, r.barriers, r.guardrails, r.kerbs, r.lampPosts, r.banks, r.water, r.buildings, r.buildingCollider, r.medianPlants, r.noiseWalls, r.rail })
                     Kill(m);
             JobsAbandoned++;
         }
@@ -1688,6 +1688,21 @@ namespace PSXRacing.City
                 CookCollider(g, tm.noiseWalls);
                 meshes.Add(tm.noiseWalls);
             }
+            if (tm.rail != null)
+            {
+                // CITY RAIL (12-04, CityRail.cs): render-only on the structure atlas (the ground under
+                // it is the collider; a crossing's rails lie flush on the drawn road), no shadow
+                var g = Child(root, "Rail", 0);
+                Render(g, tm.rail, CityRail.Slots, matFor);
+                var rmr = g.GetComponent<MeshRenderer>();
+                if (rmr != null)
+                {
+                    var ms = rmr.sharedMaterials;
+                    if (ms.Length > 2) { if (RailBallastTint != Color.white) ms[0] = RailBallastMat(ms[0]); ms[2] = RailSignMat(ms[1]); rmr.sharedMaterials = ms; }
+                }
+                SunShadows.Exclude(g);
+                meshes.Add(tm.rail);
+            }
             if (tm.guardrails != null)
             {
                 // Leftover item 2: the W-beam lead-ins at parapet ends are
@@ -2115,6 +2130,43 @@ namespace PSXRacing.City
         /// <summary>The red noise wall's material: a copy of the house brick (its shader, tint and light) with
         /// the precast panel texture (Resources/noisewall_panel_red), or the old brick under
         /// CityNoiseWalls.BrickST (the mesh's UVs are the panel's: the brick then lies exactly as before).</summary>
+        static Material railSignMat, railBallastMat;
+        static Texture2D railSignTex;
+        /// <summary>CITY RAIL: the ballast is the flat roofs' grey gravel (Slot.RoofFlat, world metres), tinted from the measurement
+        /// against the grass beside it in the same EDITOR frame at noon (12-04 follow-up): untinted 0.64-0.95x, at 1.4 1.1-1.3x
+        /// (beside2-4, yard1), the lighter grey a granite bed shows beside grass.</summary>
+        public static Color RailBallastTint = new Color(1.35f, 1.4f, 1.5f, 1f);   // (12-04 follow-up) over the flat roofs' grey gravel: a cool light grey
+        static Material RailBallastMat(Material src)
+        {
+            if (src == null) return src;
+            if (railBallastMat == null)
+            {
+                railBallastMat = new Material(src) { name = src.name + " (rail ballast)", hideFlags = HideFlags.DontSave };
+                if (railBallastMat.HasProperty("_Color")) railBallastMat.SetColor("_Color", src.GetColor("_Color") * RailBallastTint);
+            }
+            return railBallastMat;
+        }
+        /// <summary>CITY RAIL (12-04): the crossings' hardware and paint, the structure material on the rail signs atlas
+        /// (Resources/city_rail_signs.png): the same shader and light as the track beside it.</summary>
+        static Material RailSignMat(Material src)
+        {
+            if (src == null) return src;
+            if (railSignMat == null)
+            {
+                if (railSignTex == null) railSignTex = Resources.Load<Texture2D>("city_rail_signs");
+                if (railSignTex == null) return src;
+                railSignMat = new Material(src) { name = src.name + " (rail signs)", hideFlags = HideFlags.DontSave };
+                railSignMat.mainTexture = railSignTex;
+                railSignMat.mainTextureScale = Vector2.one;
+                railSignMat.mainTextureOffset = Vector2.zero;
+                // no trains: nothing on it glows (the flashers are unlit glass at every hour)
+                if (railSignMat.HasProperty("_Emission")) railSignMat.SetFloat("_Emission", 0f);
+                if (railSignMat.HasProperty("_NightFace")) railSignMat.SetFloat("_NightFace", 0f);
+                if (railSignMat.HasProperty("_NightWin")) railSignMat.SetFloat("_NightWin", 0f);
+            }
+            return railSignMat;
+        }
+
         static Material NoiseWallRedMat(Material src, bool panel)
         {
             if (src == null) return src;

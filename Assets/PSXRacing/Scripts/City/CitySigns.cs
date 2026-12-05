@@ -399,6 +399,9 @@ namespace PSXRacing.City
                 if (mine && !pu.placed && pu.kind == Kind.Gantry) st.refusedGantries++;
                 if (!pu.placed || pu.hi.x < min.x || pu.hi.y < min.y || pu.lo.x > max.x || pu.lo.y > max.y) { if (!mine) continue; }
                 foreach (var m in pu.marks) occ.MarkCapsule(m.a, m.b, m.r, m.bit);
+                // CITY RAIL (12-04 last pass): a gantry or billboard with a foot on the track is left out after it was
+                // decided and marked (nothing else moves)
+                if (mine && pu.placed && CityRail.On && pu.feet.Exists(CityRail.OnTrack)) { CityRail.StatSignsDropped++; continue; }
                 if (mine) { Emit(st, pu); st.boardWireSteps += pu.wireSteps; }
                 else st.foreign++;
             }
@@ -1328,7 +1331,7 @@ namespace PSXRacing.City
                 foreach (var (sn, sf) in stood) if (!lost) lost = TooClose(sn, sf, c.nominal, c.f);
                 if (lost) { st.poleLost++; PoleTrace?.Invoke(c.edge, c.nominal, c.poi ? "poi lost the spacing" : "fill lost the spacing"); continue; }
                 int why = PoleSign(map, occ, st, c, min, max);
-                if (why == 0) stood.Add((st.signs[st.signs.Count - 1].pos, c.f));
+                if (why == 0) stood.Add((lastPoleSignPos, c.f));   // (city rail: a cabinet left out on the track still stood here for the spacing)
                 PoleTrace?.Invoke(c.edge, c.nominal, (c.poi ? "poi " : "fill ") + (why == 0 ? "placed" : why == 1 ? "no drivers" : why == 2 ? "no ground " + groundWhy : "bend"));
                 switch (why)
                 {
@@ -1514,18 +1517,26 @@ namespace PSXRacing.City
                 // a bend too sharp for one cabinet to face both ways
                 if (Vector3.Dot(n, (viewA - centre).normalized) < FaceDotPlace ||
                     (!e.oneway && Vector3.Dot(-n, (viewB - centre).normalized) < FaceDotPlace)) return 3;
-                BoxFacing(centre, n, W * 0.5f, H * 0.5f, CabinetHalfD, PoleCell(c.cellIndex), BlackSide, PoleCell(c.cellIndex));
-                // one post, or two under a wide cabinet
+                // CITY RAIL (12-04 last pass): a cabinet whose post stands on the track is placed and marked as before
+                // (nothing else moves) but not drawn
+                lastPoleSignPos = P;
+                bool offTrack = !(CityRail.On && CityRail.OnTrack(P));
+                if (!offTrack) CityRail.StatPoleSignsDropped++;
                 int posts = W >= 2.8f ? 2 : 1;
                 float gy = g - 0.3f;
-                for (int k = 0; k < posts; k++)
-                {
-                    var pp = posts == 1 ? P : P + u * ((k == 0 ? -1f : 1f) * W / 3f);
-                    Box(V3(pp, (gy + bottom) * 0.5f), new Vector3(u.x, 0f, u.y), Vector3.up, n, 0.13f, (bottom - gy) * 0.5f, 0.13f, MetalDark, MetalDark);
-                }
                 int first = st.faces.Count;
-                st.faces.Add(new Face { centre = centre, normal = n, w = W, h = H, kind = Kind.PoleSign, viewer = viewA });
-                if (!e.oneway) st.faces.Add(new Face { centre = centre, normal = -n, w = W, h = H, kind = Kind.PoleSign, viewer = viewB });
+                if (offTrack)
+                {
+                    BoxFacing(centre, n, W * 0.5f, H * 0.5f, CabinetHalfD, PoleCell(c.cellIndex), BlackSide, PoleCell(c.cellIndex));
+                    // one post, or two under a wide cabinet
+                    for (int k = 0; k < posts; k++)
+                    {
+                        var pp = posts == 1 ? P : P + u * ((k == 0 ? -1f : 1f) * W / 3f);
+                        Box(V3(pp, (gy + bottom) * 0.5f), new Vector3(u.x, 0f, u.y), Vector3.up, n, 0.13f, (bottom - gy) * 0.5f, 0.13f, MetalDark, MetalDark);
+                    }
+                    st.faces.Add(new Face { centre = centre, normal = n, w = W, h = H, kind = Kind.PoleSign, viewer = viewA });
+                    if (!e.oneway) st.faces.Add(new Face { centre = centre, normal = -n, w = W, h = H, kind = Kind.PoleSign, viewer = viewB });
+                }
                 // its post and cabinet, and no tree trunk within PoleTreeM of
                 // it: the business keeps its sign in view
                 var disc = new Mark { a = P, b = P, r = PoleTreeM + RoadsideOccupancy.CellPadM, bit = RoadsideOccupancy.Other };
@@ -1536,18 +1547,22 @@ namespace PSXRacing.City
                 // and the first PoleSightM of each driver's line of sight
                 PoleSightMark(P, viewA);
                 if (!e.oneway) PoleSightMark(P, viewB);
-                st.signs.Add(new Sign
+                if (offTrack)
                 {
-                    kind = Kind.PoleSign, pos = P, ground = g, bottom = bottom, top = bottom + H, route = -1, osm = c.poi, lit = true,
-                    edge = c.edge, firstFace = first, faces = st.faces.Count - first, owner = c.nominal,
-                });
-                st.poleSigns++;
+                    st.signs.Add(new Sign
+                    {
+                        kind = Kind.PoleSign, pos = P, ground = g, bottom = bottom, top = bottom + H, route = -1, osm = c.poi, lit = true,
+                        edge = c.edge, firstFace = first, faces = st.faces.Count - first, owner = c.nominal,
+                    });
+                    st.poleSigns++;
+                }
                 return 0;
             }
             return 2;
         }
 
         static string groundWhy = "";
+        static Vector2 lastPoleSignPos;
         static readonly List<int> order = new List<int>(128);
         /// <summary>Where a cabinet may stand, round its nominal place: back
         /// from the road, then a few metres along it.</summary>
