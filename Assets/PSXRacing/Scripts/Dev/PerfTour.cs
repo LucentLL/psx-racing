@@ -369,9 +369,13 @@ namespace PSXRacing
         public static CityMap.Route FollowRoad(CityMap map, string id, Vector2 from, Vector2 toward, string nameHas, float maxM)
         {
             CityMap.Edge e = null; float bestD = float.MaxValue; bool fwd = true;
+            // (12-05) a road name of "*" = ANY road, ramps and unnamed ones too: the edge nearest the place
+            // (the owner's pictures of ramp forks and ramp bridges could not be stood on otherwise)
+            bool anyRoad = nameHas == "*";
             foreach (var c in map.edges)
             {
-                if (c.name == null || !c.name.Contains(nameHas) || c.pts == null || c.pts.Length < 2 || c.link) continue;
+                if (c.pts == null || c.pts.Length < 2) continue;
+                if (!anyRoad && (c.name == null || !c.name.Contains(nameHas) || c.link)) continue;
                 for (int i = 0; i + 1 < c.pts.Length; i++)
                 {
                     float d = (c.pts[i] - from).sqrMagnitude;
