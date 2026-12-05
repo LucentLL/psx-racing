@@ -1,3 +1,29 @@
+# PC99 SHIPPED 12-05 02:15 (coordinator): PC96 + the railroad; both desktop shortcuts open it
+
+**Source:** `mountain-nm` 8fca9b6f (pushed) = 0fed97a8 + merge of `city-rail` (abf9c5b0) + rail ON by default (af78aef2) + the rail bridge texture fix (8fca9b6f). Built 01:03 with a full city bake (39,140 tiles, 6,434 MB). PC98 (same code without the texture fix) was built and tested on 12-04 but never shipped; PC96 and PC98 are in the Recycle Bin.
+
+**Tests (hidden, batch, silent):** smoke 17 tours, 17 SOUND OK, 0 exceptions, 0 shader problems, 14 ONROAD OK; LAB check OK (Lake Lure and Trade Street: pass 11, no change 55, fail 0 each). Harness frame figures match PC96 and PC98 tour for tour.
+
+**Built-game look (coordinator, the game's own chase camera, traffic off, PC96 | PC99, 14 places at noon and 6 at night):** sheets in the art workspace `Review\PC99_2026-12-05`.
+- Rail bridges: **MET at bridge1 (I-485 at NC 49) and bridge2.** PC98 had the piers, abutments, girders and soffit on one stretched strip of the structure atlas (streaked concrete, blurred steel); 8fca9b6f maps them in world metres on the atlas bands (8 m a repeat). bridge3 was **not seen in the built game** (the snapshot tool stands on named non-link roads only; the road under it is neither); it was seen in the editor frames only.
+- Crossings (RXR marking, stop line, crossbucks, raised gates), track beside roads, the light-rail median, streetcar rails, a yard, and night (nothing glows): read right, as in the PC98 look.
+
+**Known gaps that ship in PC99:**
+1. Light rail is NOT drawn across the North Tryon / University City Blvd junction (the mapped bridge has no room in the game).
+2. Rail bridge piers, crossing masts and gates have no collider.
+3. 27 at-grade crossings keep a raised kerb or median across the rails (list in the CITY RAIL section below): held for the road rebuild.
+4. One signal mast stands 1.5 m from a rail (Jeff Adams Drive crossing).
+5. CityAudit trees-on-reserved-cell 186 against PC96's 153 (trees beside the bed; the audit's mask is wider than the bed).
+6. Pre-existing, also in PC96: a striped stretched wall end at the road edge beside bridge1 (road cause list).
+
+**Frame cost (measured on PC98, standing, 1920x1080 harness, two runs each, PC96 | PC98):** uptown Trade 31.42, 31.12 | 32.64, 32.71 ms (+1.4 ms, about 4 %; triangles 3.50-3.52 M -> 3.56-3.57 M, set-pass 880-899 -> 914-935); Sardis 21.48, 20.82 | 21.33, 21.14; North Tryon 28.28, 26.22 | 26.29, 26.02. Not re-measured on PC99 (a UV-only change).
+
+**Gates on the built code (af78aef2, whole city):** line gate ALL 17,472, every class equal to mountain-nm 0fed97a8; CityAudit the same 25 FAIL lines as PC96.
+
+**Seen once, not from this merge:** a traffic car ran into the standing test car on Albemarle Road in PC98's day run (the old "traffic into a standing car" fault). The final pictures were taken with traffic off.
+
+**NOT in PC99:** car parks / yards (`city-ground3` 56d5983e, round 4: lot audit, buildings and signs, trees MET; road mesh still differs with yards on and the line gate is 17,523 against 17,472: NOT MET, held). No road-line, kerb or median fix: the road rebuild waits for the owner's decision on who does it.
+
 # CITY RAIL 12-04 (agent "city-rail", branch `city-rail` from 0fed97a8; NOT pushed, NOT merged)
 
 **Default OFF.** `PSX_CITY_RAIL=1` draws the track (a city bake: the env is in the bake signature); LAB row `cityrail` (BuiltIn). `PSX_CITY_RAIL_LIGHT=0` leaves out the light rail and the streetcar; `PSX_CITY_RAIL_FURNITURE=0` the crossings' hardware and paint. **The tile cache format goes 6 -> 7** (a fourteenth mesh, `TileMeshes.rail`): every existing bake must be rebuilt.
