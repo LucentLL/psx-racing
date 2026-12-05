@@ -2020,7 +2020,7 @@ namespace PSXRacing.City
             }
             foreach (int lj in tileLots)
             {
-                if (lj == li) continue;
+                if (lj == li || map.lots[lj].yard) continue;   // (yards fix) a yard's rows are an overlay on its asphalt: a mapped lot's kerb stands as without them
                 var r = map.lots[lj].ring;
                 if (r != null && InRing(r, land)) return false;
             }
