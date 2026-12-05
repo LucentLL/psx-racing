@@ -1,3 +1,33 @@
+# ROAD FORKS 12-05, FOLLOW-UP (agent "road-forks", 12:20 to 13:30): ON by default, `mountain-nm` fdab6008 merged in
+
+The coordinator's decision: the fork lines ship ON (`PSX_CITY_FORKLINES=0` = the old paint, LAB row `forklines`). Code head
+e13ebca5, merge fe475e8a. The section below this one is the round itself; what changed since:
+- **The owner's fork, hood view** (`proof2\OWNER_fork_hood_OFF_ON.jpg`, `proof2\fork_tip_OFF_ON.png`): each arm is now one
+  line of constant width with no offset where the ramp's ribbon takes it over. Two causes: the closing of the gap at the
+  nose ran on past the hand-over (now over by it), and the first span past the point drew both arms tapering (now a section
+  where the two 0.2 m lines stop touching: up to it their exact union, from it two full-width lines). Hood views at every
+  120th zone (`proof2\hood_0.jpg`, `hood_1.jpg`): z120, z360, z480 the same clean V; z240 too far to judge; z600 is the open
+  V of a route split (zone geometry, listed below); z720 has no gore in view.
+- **Aux lane lines** (cause 4) are counted from the run's outer edge line inward: counted from the through edge they stood
+  1.3 m beside the stem's lane line where the run is wider than its lanes (3 of the gate's 28 rows; c01 - c04 show it).
+- **The 28 "channelizing line steps at a joint" rows**: OFF | ON top-down pairs at every one (`proof2\c_pairs_0..6.jpg`,
+  verdicts `proof2\channelizing_rows.tsv`): at none does a painted line step sideways with the switch on that did not with
+  it off; at z600's node (c24, c25) the NEW aux lane lines meet the stem's about 0.2 m off. 25 of the 28 are still in the
+  final gate: which two strands the gate pairs 1.3 m apart there is NOT traced (the lines in the pictures are the same OFF
+  and ON).
+- **SURFACE / WIDTH / STEP** (`proof2\swt_on.jpg`): the five SURFACE rows are ramp noses and a slip lane where the ramp's
+  ribbon overlaps its host's pavement as it did before (no paint fault; the square, darker start of the ramp ribbon is what
+  a driver sees, unchanged); the three WIDTH rows are dotted mouths (a roundabout arm, two median noses) whose joined
+  pavement the gate now measures beyond a line that used to be solid; the STEP row is a grade break of 1.4 %, not paint.
+- **Dotted mouths** (`proof2\mouths_on.jpg`, `proof2\OWNER_dotted_mouths_4.jpg`): of the 8 rows taken every 30th, m3, m5,
+  m7, m8 are mouths (dots where a solid line crossed the join), m4 and m6 are an exit lane's dotted line at a zone node and
+  m1, m2 are bridge-deck joints: the "234 = dotted mouths" of the section below was too round a number.
+- **Final line gate**, whole city, switch ON by default, merged tree (run `forks3`, 12:59 - 13:25), baseline | ON:
+  SHIFT 2771 | 2652, SJOG 2734 | 2734, KINK 3222 | 3052, WIDTH 632 | **633**, CONT 1634 | **1779**, SURFACE 225 | **234**,
+  JUNCTION 631 | 576, MEDIAN 75 | 75, STEP 3901 | **3902**, BARRIER 1635 | 1631, BRIDGE 12 | 12; ALL 17,472 | 17,280.
+  The gate's rules were not changed. Lane + pavement hash 2B8297501EB2B7E1 with the switch off and by default.
+- Sandbox: every job of this follow-up ran under one lock hold (12:51 - 13:27), the code checked after each.
+
 # ROAD FORKS 12-05: THE LINES WHERE ROADS MERGE AND SPLIT (agent "road-forks", 08:35 to 12:25; branch `road-forks` from `mountain-nm` 9a930017, code head aec6b299; NOT pushed, NOT merged; the switch is OFF by default)
 
 **NOT MET, by picture.** With the switch on, 27 of the 40 pictured places pass rules 1-7 (9 before); 13 still fail, every one
