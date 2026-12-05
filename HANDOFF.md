@@ -1,3 +1,149 @@
+# ROAD DECKS 12-05 (agent "road-decks", branch `road-decks` from `mountain-nm` 9a930017; NOT pushed, NOT merged)
+
+**NOT MET by picture.** Picture 2 (deck surface and walls changing in mid-bridge under another bridge): NOT REPRODUCED in the
+editor and nothing changed there. Picture 3 (a few metres of guardrail between sloped blocks, herringbone rail): MET in editor
+frames; its wall-foot "holes" are not in any editor frame (not verified). Picture 4 (walls that stop and start, a block alone on the
+deck): MET for the walls in editor frames; the yellow edge line across the merged deck stays (the line model's). Editor frames
+only: no play mode, no exe, nothing seen in a built game. The switch `PSX_CITY_DECKS` is OPT-IN (=1; unset = as before), as the brief rules when the proof does not hold in full: picture 2 is not met and 6 of 35 pictured places still fail (none is worse than before). The final line gate with the switch on has no class above the baseline, so making it the default is the one line in `CityMeshes.DeckRules.cs` (`== "1"` to `!= "0"`) if you want it in the next bake.
+
+His three pictures are on ONE chain of ramps at I-77 / I-485 (game x -9200..-8850, z -6550..-6280): e8195 -> e8196 (bridge 341 m,
+under the flyover e8209 at s 110) -> e8197 (50 m of ground) -> e8198 (bridge) -> node n9867 (the merge with the 2-lane ramp
+bridge e8178). Picture 2 = e8196 s about 100 (-9090,-6542); picture 3 = e8197 (-8896,-6390); picture 4 = the merge, looking BACK
+south-south-west from about (-8862,-6290).
+
+Switch: `PSX_CITY_DECKS` (LAB row `decks`, "BRIDGE WALLS IN ONE PIECE", a city bake). All rules are in the new
+`Scripts/City/CityMeshes.DeckRules.cs`, each with its cause in the comment; the hooks in shared files are listed below.
+
+## Causes (named from the span flags and the concrete gate's records before any change), counts, rules
+1. **A few metres of guardrail between two sloped concrete blocks (picture 3).** Every structure end stands 20 m of approach
+   parapet on the ground and slopes it down; what is left between two ends (10 m on e8197) is a "drop" rail, drawn as W-beam
+   (`CityMeshes.cs` span plan `approach`; `Bridges.cs` MarkWBeamRuns / WBeamHandOvers). City-wide (map): 18 ground stretches
+   between two structure ends under 60 m apart; 13 more on ramps and freeways 80-91 m apart, where each wall's own W-beam lead-in
+   ended a few metres from the other's (e8177 beside picture 3: 85 m, 6 m between two terminals). RULE 1: under 60 m the stretch
+   is approach from end to end - the wall, full height, in line. RULE 1b (ramps and freeways, not a freeway's median side):
+   80-91 m, a W-beam run between the two approach walls. (60-80 m: the beam between the walls is 20 m or more and stays.)
+2. **The guardrail's face reads as a herringbone (picture 3).** `Bridges.cs` DrawWBeamPiece laid the whole galvanized atlas
+   cell (2 m x 0.9 m of sheet steel, grain up the sheet) over every piece whatever its length, across the four facets of the W
+   (its computed `u1` was never used). Every W-beam in the city. RULE 2: the cell turned (grain along the rail), true scale
+   across, an even number of mirrored repeats along each piece (every piece starts and ends on the same texel row: seamless
+   whatever the order), cut from the cell's straight-grained part. UVs only; no texture file changed.
+3. **Walls that stop and start, a block standing alone on the deck (picture 4).** Two decks side by side are a Flush "union"
+   (one floor, nothing standing); where one is clipped into the other the sides stand down for the painted gore, closed by a nose
+   block with a V. The union ran on 10-15 m past the nose: parapet, capped end, 10 m of nothing, the 4 m block and its V alone on
+   a stretched floor patch, the gore; and the decks' inner edges were open. 48 junctions on structure city-wide (map); 16 deck
+   noses in the census tiles, 3 with no parapet at either end. RULE 3: a deck's Flush union stretch shorter than 30 m between a
+   gore and the union's end is no union - each deck keeps its parapet to the nose, no floor between.
+4. **A few metres of guardrail between two walls anywhere.** A grounded drop rail that is not an approach is W-beam whatever its
+   length. RULE 4: a W-beam run under 20 m with a concrete rail at BOTH ends is wall. (A short beam on the END of a wall is
+   left: made wall it left a square full-height end where the end plan has no room - seen at Freedom Drive e2893, taken back.)
+5. **A bridge changes concrete across a gore** (this is the "bridge changes texture" the generator does make). A deck is new or
+   old concrete by its road's own age, so two ramps meeting on one structure differed: 29 junctions on structure (map),
+   e.g. C5_7 / C3_6 below, a diagonal line across the lanes. RULE 5: every edge of one structure (edges on structure at a node
+   they share, and the two carriageways of a twin-deck pair) wears the age of the structure's lowest edge. 29 -> 0.
+
+## Places (35: `proof\places.tsv`; every pair looked at on `proof\v_01..v_12.jpg`, `v_nochange.jpg`, crops at full size where needed)
+Rule: his three; cause 1 every 4th of the map's 31 stretches (8); causes 2 + 4 every 4th of the 32 short W-beam runs of the census
+tiles (8); cause 3 every 2nd of the 16 deck noses (8); cause 5 every 4th of the 29 junctions (8); stored order. Driver's seat
+1920x1080 (eye 1.2 m, along travel) and a 70 m top-down for the junction places; EDITOR, the switch off | on in one Unity process.
+Frames: job proof4, 11:36-11:41, generator code aa4ae909 (= this branch's head generator; the later commits make the switch
+opt-in and add a tool output). Every tile built live from my worktree (an empty tile-cache folder, the mirror and the log line checked).
+**PASS 27, FAIL 6, UNJUDGED 1 (the run is not in the automatic pose's view), NOT REPRODUCED 1 (his picture 2).**
+- FAIL rule 3: C2_6 (Freedom Drive e2893, a 1.6 m beam with its marker on the end of a wall), C2_7 (e262, 6 m): beam stubs on a
+  wall's END are left. 9 W-beam runs under 20 m remain in the census tiles (32 before).
+- FAIL rules 4, 5: C3_6, C5_7, C5_8 (the Freedom Drive junction cluster on structure, -7140,7030: a wall block alone in the
+  middle of the deck, before = after) and C3_7 (e2737, -6551,-2382: open deck edges). The concrete is one there now.
+- No pair is worse after than before in the final frames. Two first tries were worse and were changed: rule 4 on a wall's end
+  (a square end, C2_6) and rule 5 without the twin-deck pairs (the two carriageways of one bridge in two concretes, C5_3).
+
+## Counts, before | after (census: the 40 tiles of every cause-1 stretch and junction on structure + every 4th of the 611 deck tiles = 182 tiles)
+- W-beam runs under 20 m: 32 (310 m) | 9 (72 m). Rule 4 made 19 runs (168 m) wall; rule 1: 203 m of wall; rule 1b: guardrail on 13 stretches.
+- Deck noses: 16 | 16; a parapet arrives at both ends of the block: 13 | 16; at neither: 3 | 0. Rule 3 took 50 spans out of unions.
+- Junctions on structure where the concrete differs across the node (whole map): 29 | 0.
+- Capped parapet ends on structure: 153 | 156 (the three noses the parapets now reach). Median Jersey: 7,874 | 7,838 m (rule 1
+  stands the approach parapet on a freeway's median side between two bridges under 60 m apart, as every approach does); cable equal.
+- Not touched, counted: 47 two-arm nodes on structure where the road's width changes by more than 0.5 m (`census\mid_structure.tsv`).
+
+## Rays (`proof\rays.txt`, 48 edges of the pictured places, colliders of live tiles, off | on)
+- Side walks on structure (from the centre line outward, a bumper-height ray for a wall, a down ray for the floor, to 30 m): a
+  floor that ends or falls 0.6 m before any wall: **40 | 32 open edges**. Closed: the merge of picture 4 (e8178: 1 | 0), the I-77
+  bridge (e8219 3 | 0, e8222 1 | 0), e2358 (2 | 0). The other 32 are the same off and on, all in junction clusters on structure
+  (Freedom Drive e2897 5, e254 7, e2898 4, e13605 3; e2737 4, e14982 4; e186 2, e2888 2, e13602 1): NOT closed, not this round's.
+- Down rays (14,335, every metre on five lines): holes 41 | 42, steps over 3 cm 170 | 187, and the surface under a sample
+  moved at three places (e8178 2.9 m, e8222 1.7 m, e2358 2.7 m), 0.0 mm at the other 45. Those three are the noses: the
+  tool's lines are set from the map's centre line and the pavement there lies 2.4 m to one side of it (e8178's rails stand at
+  -7.3 and +2.4 m, `ab1\concrete_on.tsv`), so the outer line ran on the union's floor BETWEEN the decks, which rule 3 no longer
+  lays - behind the new parapet. Not re-run with lines set from the pavement edge: the lane surface there is reasoned, not measured.
+- Lane data: no file of the lane model, traffic, race starts or paint is changed (`git diff --stat 9a930017`), none of them reads
+  what the rules change (span flags, unions, the surface age), and the gate's line classes (SHIFT SJOG KINK WIDTH CONT) are equal.
+
+## Cost (12 deck tiles, every Nth of the 611 in stored order, each built alone three times, least time; off | on)
+Tile build mean 238.8 | 227.8 ms, worst 735.3 | 736.0 ms (run to run noise is about 10 ms); triangles mean 23,261 | 24,047 (+3.4 %),
+worst 51,943 | 52,671 (the W-beam faces are two quads a piece for the mirrored repeat).
+
+## Line gate, whole city (10,626 road tiles, graph b2aa3453; `tools\city-linegate.ps1 -Sandbox C:\Users\mcgee\PSXPerf -Tag decks -NoLock`)
+| class | baseline (the brief's, mountain-nm) | first run 10:14 (ff482f7e, default on) | FINAL run 12:24 (1d40286a, PSX_CITY_DECKS=1) |
+|---|---|---|---|
+| SHIFT | 2771 | 2771 | 2771 |
+| SJOG | 2734 | 2734 | 2734 |
+| KINK | 3222 | 3222 | 3222 |
+| WIDTH | 632 | 632 | 632 |
+| CONT | 1634 | 1634 | 1634 |
+| SURFACE | 225 | 225 | 225 |
+| JUNCTION | 631 | 631 | 631 |
+| MEDIAN | 75 | 75 | 75 |
+| STEP | 3901 | 3901 | 3901 |
+| BARRIER | 1635 | 1636 | **1634** |
+| BRIDGE | 12 | 12 | 12 |
+| ALL | 17,472 | 17,473 | **17,471** |
+
+No class above the baseline in the final run; BARRIER one place under it. The first run's +1 went with rule 4's beams on a
+wall's END (made wall there, taken back before the final run); which place it was is not located (no run with the switch off was
+made to diff by place: the sandbox was the other agent's for the hour that needed). The script itself prints "FAILED: SHIFT, WIDTH,
+BARRIER raised" on both runs because the repo's `tools\city\baseline\linegate_baseline.json` is the older record of 11-17 (SHIFT
+2764, WIDTH 630, BARRIER 1630); against the brief's numbers nothing rose. Outputs: scratch `logs\gate_decks_*`, `logs\gate_decks2_*`.
+The gate ran the final generator code (the Unity log's `CityMeshes.cs Line: 2005` is my file's) with PSX_CITY_DECKS=1 in its environment.
+
+## Not found, not fixed
+- **Picture 2 is NOT reproduced.** The place is e8196 at s about 100, under the flyover e8209 (the I-77 NORTH / EXIT 3 signs left
+  below, the gantry right). In a live build of this code that deck is one concrete surface with unbroken parapets from end to
+  end, switch off and on (`proof\frames\OWN2_off.png` = `OWN2_on.png`): e8196 is a bridge-tagged edge, so every station is on
+  structure (CityElevation.cs:868) and it has one age. His frame shows a grey asphalt-like stretch with walls about 1.5 m
+  further out, then 20 m of deck whose own walls start blunt, the two surfaces meeting along a ragged line: two things drawn in
+  one place, or a ground span with rails where this code has a deck span. I could not make the generator produce it. To settle
+  it: one built-game look at (-9090, 91, -6542) heading east-north-east, and a comparison of the bake's tile -36,-26 with a live
+  build. NOT VERIFIED which it is; nothing in this branch changes that deck.
+- The black triangles along the wall's foot in picture 3: in no editor frame (they have no shadows). Probably the real-time
+  shadow's stair-step at the wall foot; needs a built-game look. Not touched.
+- A wall block alone in the middle of a junction cluster on structure (Freedom Drive / I-85, C3_6, C5_7, C5_8) and the 32 open
+  deck edges the rays find in such clusters: not a union stub; no rule written.
+- 9 W-beam stubs under 20 m on the END of a wall (C2_6, C2_7) and the 47 width jogs: left.
+- The yellow edge line across the merged deck at n9867 (picture 4): the line model's (road-forks' round).
+- Where the first numbers of rule 1b (80-150 m) stood a new guardrail, the lamp posts of that stretch stood down (two at e2332,
+  -1632,5436; the poles' own rule for any rail). Not re-pictured with the final 80-91 m; expect it at the 13 stretches.
+- **No orthoimagery was fetched** (the 8 crops are not done): a download needs the owner's own yes, the brief is the coordinator's.
+
+## Sandbox collision (for both road agents' results)
+At 10:08:20 I released the lock and re-took it one second later for the next job; road-forks took it in the same second and
+mirrored its worktree into PSXPerf while my Unity started. My frames job compiled road-forks' CityMeshes.cs / LineModel.cs /
+Marks.cs beside my new files: every before | after pair came out identical. Found by the pair differences, proved by the
+Unity log's source lines (`CityMeshes.cs Line: 2004`; my file has that Debug.Log at 2005). Those frames are deleted. Every
+result quoted here was re-made or checked: each job now (a) compares the sandbox with my worktree 45 s in and at its end, (b)
+checks that log line (scratch `job.ps1`), (c) takes the lock with a 12 s read-back. Checked the same way: both gate runs, the
+census, the rays and the final frames ran my code. road-forks' job of 10:08 may hold my files in the same way.
+
+## Files (commits 9639e476 .. the head of `road-decks`; 9 commits, none pushed)
+- New: `Assets/PSXRacing/Scripts/City/CityMeshes.DeckRules.cs` (the switch, rules 1-5), `Assets/PSXRacing/Editor/CityRefSpots.Decks.cs`
+  (RunDeckScout, RunDeckFrames, RunDeckExplain, RunDeckCensus, RunDeckRays: edit mode, the switch off | on in one process).
+- SHARED, small: `CityMeshes.cs` +16 lines in 6 places (SurfaceOf: the structure's age; span plan: DeckJoinRanges call, the
+  approach flag, rule 1b's rail, the union-stub test; DeckShortWBeamRuns after both MarkWBeamRuns), `CityMeshes.Bridges.cs` +1
+  line (DrawWBeamPiece), `Lab/LabSwitches.cs` +8 lines (the row). No line model, lane, paint, traffic or data file.
+
+## Sheets for the owner (each labelled EDITOR, BEFORE | AFTER; scratch `...\scratchpad\roaddecks1205\proof\`)
+- `SHEET_1_his_places.jpg`: pictures 3 and 4, driver's seat and top-down.
+- `SHEET_2_one_deck_one_surface.jpg`: a bridge in one concrete (two of its four pairs still show the wall block: say so).
+- `SHEET_3_guardrail.jpg`: no few metres of rail between two walls, the steel along the rail (and the stub that stays).
+
+
 # PC99 SHIPPED 12-05 02:15 (coordinator): PC96 + the railroad; both desktop shortcuts open it
 
 **Source:** `mountain-nm` 8fca9b6f (pushed) = 0fed97a8 + merge of `city-rail` (abf9c5b0) + rail ON by default (af78aef2) + the rail bridge texture fix (8fca9b6f). Built 01:03 with a full city bake (39,140 tiles, 6,434 MB). PC98 (same code without the texture fix) was built and tested on 12-04 but never shipped; PC96 and PC98 are in the Recycle Bin.

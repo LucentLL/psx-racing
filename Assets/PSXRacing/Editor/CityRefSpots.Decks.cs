@@ -336,6 +336,7 @@ namespace PSXRacing.EditorTools
             string dir = System.Environment.GetEnvironmentVariable("PSX_DECK_DIR") ?? "deck_rays";
             Directory.CreateDirectory(dir);
             var sb = new StringBuilder("id\tedge\ts0\ts1\tpass\tdown\tholes\tsteps>3cm\tmaxStep_cm\tsideWalks\topenEdges\tfirstOpen\tsurfaceMoved_mm\n");
+            string rayDetail = "";
             var go = new GameObject("~deckRays");
             bool was = CityMeshes.DecksOn;
             try
@@ -350,6 +351,8 @@ namespace PSXRacing.EditorTools
                     places.Add((v[0], e, Mathf.Clamp(float.Parse(v[2], DkInv), 0f, e.length), Mathf.Clamp(float.Parse(v[3], DkInv), 0f, e.length)));
                 }
                 var offY = new Dictionary<(int, int, int), float>();
+                var offWhat = new Dictionary<(int, int, int), string>();
+                var detail = new StringBuilder("id\tedge\ts\toffset\troadY\tbefore\tafter\thitBefore\thitAfter\n");
                 for (int pass = 0; pass < 2; pass++)
                 {
                     CityMeshes.DecksOn = pass == 1;
@@ -386,10 +389,22 @@ namespace PSXRacing.EditorTools
                                         maxStep = Mathf.Max(maxStep, st);
                                     }
                                     last[k] = hit.point.y;
-                                    if (pass == 0) offY[(pi, si, k)] = hit.point.y;
-                                    else if (offY.TryGetValue((pi, si, k), out float y0)) moved = Mathf.Max(moved, Mathf.Abs(hit.point.y - y0));
+                                    if (pass == 0) { offY[(pi, si, k)] = hit.point.y; offWhat[(pi, si, k)] = hit.collider.transform.parent != null ? hit.collider.transform.parent.name + "/" + hit.collider.name : hit.collider.name; }
+                                    else if (offY.TryGetValue((pi, si, k), out float y0))
+                                    {
+                                        moved = Mathf.Max(moved, Mathf.Abs(hit.point.y - y0));
+                                        // every sample whose surface is not where it was: what was hit before, what now
+                                        if (Mathf.Abs(hit.point.y - y0) > 0.03f)
+                                            detail.AppendLine(string.Format(DkInv, "{0}\te{1}\ts{2:0}\toff{3:0.00}\troad{4:0.00}\tbefore{5:0.00}\tafter{6:0.00}\t{7}\t{8}", id, e.index, s, offs[k], y, y0, hit.point.y,
+                                                offWhat.TryGetValue((pi, si, k), out var w0) ? w0 : "?", hit.collider.transform.parent != null ? hit.collider.transform.parent.name + "/" + hit.collider.name : hit.collider.name));
+                                    }
                                 }
-                                else { holes++; last[k] = float.NaN; }
+                                else
+                                {
+                                    holes++; last[k] = float.NaN;
+                                    if (pass == 1 && offY.TryGetValue((pi, si, k), out float yh))
+                                        detail.AppendLine(string.Format(DkInv, "{0}\te{1}\ts{2:0}\toff{3:0.00}\troad{4:0.00}\tbefore{5:0.00}\tafter HOLE\t{6}\t-", id, e.index, s, offs[k], y, yh, offWhat.TryGetValue((pi, si, k), out var wh) ? wh : "?"));
+                                }
                             }
                             if (!e.ElevatedAt(s)) continue;
                             for (int side = -1; side <= 1; side += 2)
@@ -418,10 +433,12 @@ namespace PSXRacing.EditorTools
                     }
                     Object.DestroyImmediate(world);
                 }
+                rayDetail = detail.ToString();
             }
             catch (System.Exception ex) { sb.AppendLine("FAILED " + ex); Debug.LogException(ex); code = 1; }
             finally { CityMeshes.DecksOn = was; Object.DestroyImmediate(go); }
-            File.WriteAllText(Path.Combine(dir, "rays.txt"), sb.ToString());
+            File.WriteAllText(Path.Combine(dir, "rays_detail.txt"), rayDetail);
+            File.WriteAllText(Path.Combine(dir, System.Environment.GetEnvironmentVariable("PSX_DECK_RAYSOUT") ?? "rays.txt"), sb.ToString());
             Debug.Log("[DeckRays] done " + code + "\n" + sb);
             if (Application.isBatchMode) EditorApplication.Exit(code);
         }
