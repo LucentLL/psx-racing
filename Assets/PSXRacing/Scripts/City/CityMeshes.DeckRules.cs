@@ -279,6 +279,15 @@ namespace PSXRacing.City
                                 if (ra != rb) par[Mathf.Max(ra, rb)] = Mathf.Min(ra, rb);   // the root is the structure's lowest edge
                             }
                         }
+                        // ...and the two carriageways of one bridge (a twin-deck pair that is one structure, DeckPairs):
+                        // a carriageway that took a ramp's structure age stood beside its twin in the other concrete
+                        if (map.deckPairs != null)
+                            foreach (var dp in map.deckPairs)
+                            {
+                                if (dp == null || !dp.union || dp.a < 0 || dp.b < 0 || dp.a >= ne || dp.b >= ne) continue;
+                                int ra = Root(dp.a), rb = Root(dp.b);
+                                if (ra != rb) par[Mathf.Max(ra, rb)] = Mathf.Min(ra, rb);
+                            }
                         var age = new sbyte[ne];
                         for (int i = 0; i < ne; i++)
                         {
