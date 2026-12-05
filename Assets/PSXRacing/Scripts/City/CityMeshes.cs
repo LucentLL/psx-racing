@@ -3533,8 +3533,6 @@ namespace PSXRacing.City
             // lanes of the arms beyond (Tyvola Road's node 14060, the Freedom
             // Drive cluster at nodes 458 and 13286; 2026-09-14).
             if (warranted && PavedOnward(map, trims, n.outer, n.inner, n.yOut, n.yIn, fwd, -1)) warranted = false;
-            // (road decks 12-05, rule 3) ...nor on one flush deck that carries on behind it: it stood alone on the floor
-            if (warranted && elev && DeckNoseOnOneDeck(trims, n.H, side, n.sM)) { deckNosesDropped++; return; }
             if (!warranted)
             {
                 // Along the painted gore's far edge, which reaches GoreSeamM
@@ -6013,7 +6011,7 @@ namespace PSXRacing.City
                 bool approach = false;
                 foreach (var se in endScratch)
                     if (B.s > se - ApproachRailM + 0.01f && A.s < se + ApproachRailM - 0.01f) { approach = true; break; }
-                // (road decks 12-05, rule 1) ...and all the ground between two structures less than DeckJoinM apart
+                // (road decks 12-05, rule 1) ...and all the ground between two structures less than DeckJoinM (60 m) apart
                 if (!approach && !f.elev && deckJoin.Count > 0 && DeckJoinSpan(A.s, B.s)) { approach = true; deckJoinedSpans++; deckJoinedM += B.s - A.s; }
                 f.approach = approach;
                 for (int side = -1; side <= 1; side += 2)
@@ -6060,7 +6058,7 @@ namespace PSXRacing.City
                             float st = StepToNeighbour(map, tm, A.Nb(side) < 0 ? A : B, side, nb);
                             if (!float.IsNaN(st)) squeeze = SqueezeDrop(map, trims, e, nbSec, side, st);
                         }
-                        // (road decks 12-05, rule 1b) the open roadside between two structures 80-150 m apart carries a guardrail
+                        // (road decks 12-05, rule 1b) a ramp's or freeway's open roadside between two structures 80-91 m apart carries a guardrail
                         bool deckRail = !f.elev && !approach && !f.wedge && deckRailJoin.Count > 0 && DeckRailSpan(A.s, B.s)
                                         && A.Strip(side) < 0f && B.Strip(side) < 0f && !A.collapsed && !B.collapsed
                                         && (side < 0 || !barriered);   // a freeway's median side keeps its own barrier

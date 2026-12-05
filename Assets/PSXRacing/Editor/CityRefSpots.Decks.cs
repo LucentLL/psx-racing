@@ -322,8 +322,8 @@ namespace PSXRacing.EditorTools
         /// <summary>
         /// THE RAYS: -executeMethod PSXRacing.EditorTools.CityRefSpots.RunDeckRays, PSX_DECK_RAYS = "id,edge,s0,s1|...".
         /// Each place twice (the switch off, then on), the tiles built live with their colliders:
-        ///  DOWN rays every metre of the arc range on five lines across the pavement (the two edge lines 0.6 m
-        ///  in, the quarter lines, the centre): misses (holes), steps over 3 cm between neighbours along a line,
+        ///  DOWN rays every metre of the arc range on five lines across the pavement (1.6 m in from each
+        ///  edge, half way, the centre): misses (holes), steps over 3 cm between neighbours along a line,
         ///  and how far the driven surface moved between the two passes;
         ///  SIDE walks on structure: from the centre line outward each way, half a metre at a time up to 30 m, a
         ///  bumper-height ray for a wall and a down ray for the floor - a floor that ends or falls more than
@@ -361,7 +361,10 @@ namespace PSXRacing.EditorTools
                         world.EnsureRing(new Vector3(pm.x, 0f, pm.y), 1);
                         Physics.SyncTransforms();
                         float hw = e.width * 0.5f;
-                        float[] offs = { -hw + 0.6f, -hw * 0.5f, 0f, hw * 0.5f, hw - 0.6f };
+                        // the lines a wheel runs on: 1.6 m in from the nominal edge (a parapet's body and its shy
+                        // distance stand inside that edge; the first run's 0.6 m lines ran along the walls' tops)
+                        float o1 = Mathf.Max(0.5f, hw - 1.6f);
+                        float[] offs = { -o1, -o1 * 0.5f, 0f, o1 * 0.5f, o1 };
                         var last = new float[offs.Length]; for (int k = 0; k < last.Length; k++) last[k] = float.NaN;
                         int down = 0, holes = 0, steps = 0, walks = 0, open = 0; float maxStep = 0f, moved = 0f; string firstOpen = "-";
                         int si = 0;
@@ -541,8 +544,8 @@ namespace PSXRacing.EditorTools
                 sb.AppendLine($"MID-STRUCTURE NODES (two or more edges on structure at the node): {midNodes}; the deck surface differs across the node (new / old concrete), off | on: {midSurfaceOff} | {midSurface}; a two-arm node where the road's width changes by more than 0.5 m (the parapets jog): {midWidth}");
                 sb.AppendLine(string.Format(DkInv, "MAP: edges with structure {0}, structures (elevated runs) {1}, deck metres {2:0}, deck tiles {3}", deckEdges, structures, deckM, deckTileList.Count));
                 int j80 = 0; foreach (var jn in joins) if (jn.gap < CityMeshes.DeckJoinM) j80++;
-                sb.AppendLine(string.Format(DkInv, "CAUSE 1 (ground between two structures): {0} stretches under {1:0} m apart, {2} more between {1:0} and {3:0} m on ramps and freeways; {4:0} m in all",
-                    j80, CityMeshes.DeckJoinM, joins.Count - j80, CityMeshes.DeckRailJoinM, joinM));
+                sb.AppendLine(string.Format(DkInv, "CAUSE 1 (ground between two structures): {0} stretches under {1:0} m apart (the wall), {2} more between {5:0} and {3:0} m on ramps and freeways (the guardrail); {4:0} m in all",
+                    j80, CityMeshes.DeckJoinM, joins.Count - j80, CityMeshes.DeckRailJoinM, joinM, CityMeshes.DeckRailFromM));
                 sb.AppendLine(string.Format(DkInv, "JUNCTIONS ON STRUCTURE (degree 3+, two or more arms on structure at the node): {0}", deckJunctions));
                 int every = Mathf.Max(1, Mathf.CeilToInt(placeTiles.Count / (float)maxTiles));
                 var tiles = new List<long>();
@@ -561,13 +564,15 @@ namespace PSXRacing.EditorTools
                 var res = new Dictionary<string, int[]>();   // rule -> pieces [off, on]
                 var resM = new Dictionary<string, float[]>();
                 int[] wbShort = new int[2], wbRuns = new int[2], capsDeck = new int[2], noses = new int[2];
+                var noseTied = new int[2, 3];
+                var c3alone0 = new StringBuilder("edge\tx\tz\ttiedEnds\n"); var c3alone1 = new StringBuilder("edge\tx\tz\ttiedEnds\n");
                 float[] wbShortM = new float[2];
                 var costMs = new double[2, 12]; var costTri = new int[2, 12];
                 var c2 = new StringBuilder("edge\tside\tlen\tx\tz\n"); var c3 = new StringBuilder("edge\tx\tz\n"); var c2on = new StringBuilder("edge\tside\tlen\tx\tz\n");
                 for (int pass = 0; pass < 2; pass++)
                 {
                     CityMeshes.DecksOn = pass == 1;
-                    CityMeshes.deckJoinedSpans = 0; CityMeshes.deckJoinedM = 0f; CityMeshes.deckUnionStubSpans = 0; CityMeshes.deckNosesDropped = 0;
+                    CityMeshes.deckJoinedSpans = 0; CityMeshes.deckJoinedM = 0f; CityMeshes.deckUnionStubSpans = 0;
                     CityMeshes.deckRailSpans = 0; CityMeshes.deckRailM = 0f; CityMeshes.deckShortBeams = 0; CityMeshes.deckShortBeamM = 0f;
                     var world = go.AddComponent<CityWorld>();
                     CityMeshes.concreteLog = new List<CityMeshes.ConcretePiece>();
@@ -594,6 +599,25 @@ namespace PSXRacing.EditorTools
                         }
                         if (c.kind == CityMeshes.ConKind.Rail && c.elev && c.rule.StartsWith("side-rail")) capsDeck[pass] += (c.capA ? 1 : 0) + (c.capB ? 1 : 0);
                         if (c.rule == "nose-block-deck") { noses[pass]++; if (pass == 0) c3.AppendLine(string.Format(DkInv, "{0}\t{1:0.0}\t{2:0.0}", c.edge, 0.5f * (c.a.x + c.b.x), 0.5f * (c.a.z + c.b.z))); }
+                    }
+                    // the deck noses: does a parapet arrive at each end of the block (within 3.5 m)?
+                    foreach (var c in log)
+                    {
+                        if (c.stage == 0 || c.rule != "nose-block-deck") continue;
+                        int tied = 0;
+                        for (int end = 0; end < 2; end++)
+                        {
+                            var q = end == 0 ? c.a : c.b;
+                            bool hit = false;
+                            foreach (var o in log)
+                            {
+                                if (o.stage == 0 || o.kind != CityMeshes.ConKind.Rail || !o.rule.StartsWith("side-rail")) continue;
+                                if ((o.a - q).sqrMagnitude < 3.5f * 3.5f || (o.b - q).sqrMagnitude < 3.5f * 3.5f) { hit = true; break; }
+                            }
+                            if (hit) tied++;
+                        }
+                        noseTied[pass, tied]++;
+                        if (tied < 2) (pass == 0 ? c3alone0 : c3alone1).AppendLine(string.Format(DkInv, "{0}\t{1:0.0}\t{2:0.0}\t{3}", c.edge, 0.5f * (c.a.x + c.b.x), 0.5f * (c.a.z + c.b.z), tied));
                     }
                     // W-beam runs: pieces of one edge side chained end to end
                     foreach (var kv in runs)
@@ -630,8 +654,8 @@ namespace PSXRacing.EditorTools
                             }
                         }
                     }
-                    sb.AppendLine(string.Format(DkInv, "PASS {0}: rule 1 wall spans {1} ({2:0} m), rule 1b guardrail spans {3} ({4:0} m), rule 3 union-stub spans {5}, noses not built {6}, rule 4 short beams made wall {7} ({8:0} m)", pass == 0 ? "off" : "on",
-                        CityMeshes.deckJoinedSpans, CityMeshes.deckJoinedM, CityMeshes.deckRailSpans, CityMeshes.deckRailM, CityMeshes.deckUnionStubSpans, CityMeshes.deckNosesDropped, CityMeshes.deckShortBeams, CityMeshes.deckShortBeamM));
+                    sb.AppendLine(string.Format(DkInv, "PASS {0}: rule 1 wall spans {1} ({2:0} m), rule 1b guardrail spans {3} ({4:0} m), rule 3 union-stub spans {5}, rule 4 short beams made wall {6} ({7:0} m)", pass == 0 ? "off" : "on",
+                        CityMeshes.deckJoinedSpans, CityMeshes.deckJoinedM, CityMeshes.deckRailSpans, CityMeshes.deckRailM, CityMeshes.deckUnionStubSpans, CityMeshes.deckShortBeams, CityMeshes.deckShortBeamM));
                     // the cost: 12 deck tiles, each built alone, three times (the least time)
                     for (int i = 0; i < costTiles.Count; i++)
                     {
@@ -658,7 +682,9 @@ namespace PSXRacing.EditorTools
                 foreach (var k in keys) sb.AppendLine(string.Format(DkInv, "  {0,-22} {1,6} | {2,6}   {3,8:0} | {4,8:0} m", k, res[k][0], res[k][1], resM[k][0], resM[k][1]));
                 sb.AppendLine(string.Format(DkInv, "W-BEAM RUNS: {0} | {1}; under 20 m: {2} ({3:0} m) | {4} ({5:0} m)", wbRuns[0], wbRuns[1], wbShort[0], wbShortM[0], wbShort[1], wbShortM[1]));
                 sb.AppendLine($"CAPPED PARAPET ENDS ON STRUCTURE: {capsDeck[0]} | {capsDeck[1]}");
-                sb.AppendLine($"DECK NOSE BLOCKS: {noses[0]} | {noses[1]}");
+                sb.AppendLine($"DECK NOSE BLOCKS: {noses[0]} | {noses[1]}; a parapet arrives at both ends {noseTied[0, 2]} | {noseTied[1, 2]}, at one end {noseTied[0, 1]} | {noseTied[1, 1]}, at neither (stands alone) {noseTied[0, 0]} | {noseTied[1, 0]}");
+                File.WriteAllText(Path.Combine(dir, "noses_alone_off.tsv"), c3alone0.ToString());
+                File.WriteAllText(Path.Combine(dir, "noses_alone_on.tsv"), c3alone1.ToString());
                 double m0 = 0, m1 = 0, w0 = 0, w1 = 0; long t0 = 0, t1 = 0; int tw0 = 0, tw1 = 0;
                 sb.AppendLine("COST, 12 deck tiles (every Nth of the deck tile list): tile, ms off | on, triangles off | on");
                 for (int i = 0; i < costTiles.Count; i++)
