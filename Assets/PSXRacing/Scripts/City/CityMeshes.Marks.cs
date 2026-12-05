@@ -498,7 +498,10 @@ namespace PSXRacing.City
                     // (n13203 / n13204) only; elsewhere a shallow join keeps the
                     // host's line as before (counted: PSX_CITY_R23_SCOPE=all
                     // draws them city-wide for an audit)
-                    if (shallow && !InR23Scope(map.nodes[node])) { MarkStats.mouthsDottedOut++; continue; }
+                    // (road forks 12-05, rule 2 / owner 11-03 "a driver cannot merge through a solid line") with the fork
+                    // lines on, every shallow mouth in the city: the host's edge line is dotted across it and solid
+                    // again from where the branch's inner edge leaves it (the gore point)
+                    if (shallow && !InR23Scope(map.nodes[node])) { MarkStats.mouthsDottedOut++; if (!LineModel.ForkLinesOn) continue; }
                     var lay = LineModel.LayoutOf(M);
                     float sN = M.a == node ? 0f : M.length;
                     var nM = LineModel.SectionLeft(M, sN);

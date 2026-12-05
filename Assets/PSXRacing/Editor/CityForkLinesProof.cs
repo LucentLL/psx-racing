@@ -154,6 +154,11 @@ namespace PSXRacing.EditorTools
                 foreach (int n in new[] { 236, 2913, 561, 4818, 3583 }) Dump(map, trims, n, dump, la);
                 File.WriteAllText(Path.Combine(Root, "forklines_dump_" + Tag + ".txt"), dump.ToString());
                 if (Environment.GetEnvironmentVariable("PSX_FL_SHOOT") == "1") Shoot(Path.Combine(Root, "forklines_places.tsv"));
+                // THE CAUSES, counted over the whole city's zones (the marks' tally is the last NodeTrims')
+                var st = CityMeshes.MarkStats;
+                int wider = zs.Count(z => z.brLaneW > z.target + 0.3f && z.ls > 1e-3f), multi = CityMeshes.Zones.Count(z => z.k >= 2);
+                log.Append($"causes: gore V zones {st.goreZones} of {zs.Count} ramp / aux zones (no gore {st.noGore}); ramp wider than its aux lane {wider}; aux runs of 2+ lanes {multi} (bays {CityMeshes.Zones.Count(z => z.k >= 2 && z.bay)}); " +
+                           $"shallow mouths with a solid line across (outside the Five Points scope) {st.mouthsDottedOut}, dotted now {st.mouthsDotted}; forklines {LineModel.ForkLinesOn}\n");
                 log.Append($"places: 5 named + {nz} of {zs.Count} ramp / aux zones (every 30th; {CityMeshes.Zones.Count} zones with bays) + {nf} of {forks.Count} surface forks / merges with no zone + {nd} of {drops.Count} lane drops\n");
             }
             catch (Exception ex) { log.Append("FAILED: " + ex + "\n"); code = 1; }
