@@ -39,7 +39,7 @@ namespace PSXRacing.City
         public static bool YardsOn = System.Environment.GetEnvironmentVariable("PSX_CITY_YARDS") != "0";
         /// <summary>The grass strip past a street's walk before a yard, m, by parcel kind
         /// (1 commercial, 2 retail, 3 industrial): fitted on the 130 places' aerials (fit3.py).</summary>
-        public static readonly float[] YardSetbackM = { 0f, 8f, 0f, 25f };
+        public static readonly float[] YardSetbackM = System.Environment.GetEnvironmentVariable("PSX_CITY_YARDSETBACK") == "0" ? new[] { 0f, 0f, 0f, 0f } : new[] { 0f, 8f, 0f, 25f };   // (PSX_CITY_YARDSETBACK=0: no grass strip - a probe)
         public const float YardAisleM = 7.3f, YardIslandW = StallW;
         const float YardCellM = 2f;
         const int YardMidIslandEvery = 16, YardMinStalls = 3;
