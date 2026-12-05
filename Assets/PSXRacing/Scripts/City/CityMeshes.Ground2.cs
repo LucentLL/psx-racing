@@ -226,6 +226,16 @@ namespace PSXRacing.City
                     G2Add(e.pts[seg], e.pts[seg + 1], w, G2Mitre(e, seg, w), G2Mitre(e, seg + 1, w), 2);
                 }
             }
+            // (yards fix, final) a yard's driveway: a concrete apron strip, the throat's width, from behind the street's
+            // kerb cut to 0.5 m inside the yard row it serves (the ground's own concrete; nothing in the roads mesh)
+            if (YardsOn)
+                foreach (var w in YardWays)
+                {
+                    var a = w.mouth + w.n * YardDriveFromM; var b = w.mouth + w.n * (w.gap + 0.5f);
+                    if (w.gap + 0.5f <= YardDriveFromM + 0.3f) continue;
+                    if (Mathf.Max(a.x, b.x) + w.half < lo.x || Mathf.Min(a.x, b.x) - w.half > hi.x || Mathf.Max(a.y, b.y) + w.half < lo.y || Mathf.Min(a.y, b.y) - w.half > hi.y) continue;
+                    G2Add(a, b, w.half, 0f, 0f, 1);
+                }
             G2Stats.tiles++; G2Stats.rects += g2Rects.Count;
             G2Stats.ticks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
         }

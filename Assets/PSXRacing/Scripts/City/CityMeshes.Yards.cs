@@ -836,6 +836,8 @@ namespace PSXRacing.City
         /// <summary>Every yard entrance's way after the pass (YardClearWays): mouth, n, t, half, gap.</summary>
         public static readonly List<(Vector2 mouth, Vector2 n, Vector2 t, float half, float gap)> YardWays = new List<(Vector2, Vector2, Vector2, float, float)>();
         public const float YardSignClearM = 1.5f;
+        /// <summary>(yards fix, final) a yard driveway's concrete strip starts this far past the pavement's edge (inside the kerb cut's apron).</summary>
+        public const float YardDriveFromM = 2.0f;
 
         static void YardReadVetoes()
         {
@@ -918,6 +920,13 @@ namespace PSXRacing.City
         public static bool InYardLotOrDrive(CityMap map, Vector2 q)
         {
             if (!YardsOn || YardLotsFrom < 0 || map.lots == null) return false;
+            foreach (var w in YardWays)
+            {
+                // (final) a yard's driveway strip (Ground2) and 1 m round it
+                var d = q - w.mouth; if (d.sqrMagnitude > (w.gap + 12f) * (w.gap + 12f)) continue;
+                float a = Vector2.Dot(d, w.n), b = Vector2.Dot(d, w.t);
+                if (a >= YardDriveFromM - 1f && a <= w.gap + 1.5f && Mathf.Abs(b) <= w.half + 1f) return true;
+            }
             EnsureLots(map);
             var ll = LotsInTile(map, Mathf.FloorToInt(q.x / TileSize), Mathf.FloorToInt(q.y / TileSize));
             if (ll == null) return false;

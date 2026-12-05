@@ -884,6 +884,9 @@ namespace PSXRacing.City
             // the apron's poured concrete from the pavement's edge to the back of the walk (ApronAt), and its asphalt
             // only from there to the yard - no lot asphalt in or against the carriageway (no seam on the edge line)
             if (lot.yard) a0 = Mathf.Max(2.5f, Cs3WalkW(map, e) + 0.1f) - 0.2f;
+            // (yards fix, final) a yard's driveway is no lot at all: the ground draws it as a concrete apron strip from
+            // the walk to the yard (CityMeshes.Ground2: YardWays), so nothing of it is in the roads mesh
+            if (lot.yard) a1 = a0;
             if (gap > CityStations.DriveFromEdgeM && a1 > a0 + 0.5f)
             {
                 var ring = CityStations.Corners(mouth, n, t, a0, a1, -half, half);
