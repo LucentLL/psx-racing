@@ -797,8 +797,17 @@ namespace PSXRacing.City
             T.Add(i); T.Add(i + 3); T.Add(i + 2);
         }
 
-        /// <summary>The drawn road's surface height at a plan point (CityMeshes' road buckets of this tile), or NaN.</summary>
-        public static System.Func<Vector2, float> RoadSurfaceY;
+        /// <summary>The drawn road's surface height at a plan point (CityMeshes' road buckets of this tile): the surface
+        /// NEAREST the height asked for, within <see cref="FlushReachM"/> of it, or NaN. (12-05, the owner's "railroad tracks
+        /// going up into the air" on West Trade Street: this was the HIGHEST surface over the point, so under a road bridge
+        /// the streetcar's rails and a crossing's panels were laid on the deck overhead.)</summary>
+        public static System.Func<Vector2, float, float> RoadSurfaceY;
+        /// <summary>How far the drawn surface may stand from the road's centre-line height (crossfall, a junction slab's
+        /// warp) and still be the road the rails lie in; a deck overhead clears by <see cref="MinClearM"/> or more.</summary>
+        public const float FlushReachM = 1.5f;
+        /// <summary>Tools only: PSX_CITY_RAIL_FLUSHHIGH=1 = the fault as it shipped in PC99 (the highest surface), for a
+        /// before | after picture. Not a LAB row: nobody wants rails on a bridge overhead.</summary>
+        public static bool FlushHighest = System.Environment.GetEnvironmentVariable("PSX_CITY_RAIL_FLUSHHIGH") == "1";
 
         /// <summary>The tile's track (null: none, or the switch off). Times itself into the statistics.</summary>
         public static Mesh BuildTile(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> bld, CityMeshes.TileMeshes tm, Vector2 min, Vector2 max)
@@ -1095,8 +1104,9 @@ namespace PSXRacing.City
 
         static float RoadOrEdgeY(CityMap.Edge e, Vector2 p, float s)
         {
-            float y = RoadSurfaceY != null ? RoadSurfaceY(p) : float.NaN;
-            return float.IsNaN(y) ? e.YAt(Mathf.Clamp(s, 0f, e.length)) : y;
+            float c = e.YAt(Mathf.Clamp(s, 0f, e.length));
+            float y = RoadSurfaceY != null ? RoadSurfaceY(p, c) : float.NaN;
+            return float.IsNaN(y) ? c : y;
         }
 
         static bool InTile(Vector2 p, Vector2 min, Vector2 max) => p.x >= min.x && p.x < max.x && p.y >= min.y && p.y < max.y;
@@ -1322,7 +1332,7 @@ namespace PSXRacing.City
 
         static float Flush(Vector2 p, float fallback)
         {
-            float y = RoadSurfaceY(p);
+            float y = RoadSurfaceY(p, fallback - FlushM);
             return float.IsNaN(y) ? fallback : y + FlushM;
         }
 
@@ -1364,5 +1374,85 @@ namespace PSXRacing.City
         }
 
         public static string KindName(byte k) => k == KRail ? "rail" : k == KLight ? "light_rail" : k == KTram ? "tram" : k == KDisused ? "disused" : k == KAbandoned ? "abandoned" : "other";
+
+        /// <summary>Tools (12-05): every run of stations whose rails lie in a road (a streetcar in its lane, a level
+        /// crossing) with a road DECK over them: where the rails were laid on the deck overhead before the 12-05 fix.</summary>
+        public static string UnderDecks(CityMap map)
+        {
+            var inv = CultureInfo.InvariantCulture;
+            var sb = new System.Text.StringBuilder();
+            int runs = 0; float metres = 0f;
+            foreach (var w in Ways)
+            {
+                if (!w.solved || !w.Drawn || w.tunnel || w.p == null) continue;
+                int i = 0;
+                while (i <= w.n)
+                {
+                    bool Under(int k)
+                    {
+                        if (w.st[k] != StEmbed && w.st[k] != StCross) return false;
+                        Roads(map, w.p[k], out _, out _, out _, out float dk, out _);
+                        return !float.IsNaN(dk) && dk > w.tor[k] + 1f;
+                    }
+                    if (!Under(i)) { i++; continue; }
+                    int j = i; while (j + 1 <= w.n && Under(j + 1)) j++;
+                    Roads(map, w.p[(i + j) / 2], out int ei, out _, out _, out float deckY, out int de);
+                    var e = ei >= 0 ? map.edges[ei] : null; var d = de >= 0 ? map.edges[de] : null;
+                    runs++; metres += (j - i + 1) * StepM;
+                    sb.Append(string.Format(inv, "  w{0} {1} st {2}-{3} ({4:0} m) at ({5:0.0}, {6:0.0}) rails {7:0.00}, deck {8:0.00}: '{9}' under '{10}'\n",
+                        w.id, KindName(w.kind), i, j, (j - i + 1) * StepM, w.p[(i + j) / 2].x, w.p[(i + j) / 2].y, w.tor[(i + j) / 2], deckY,
+                        e != null ? (string.IsNullOrEmpty(e.name) ? "(unnamed)" : e.name) : "?", d != null ? (string.IsNullOrEmpty(d.name) ? (d.link ? "(ramp)" : "(unnamed)") : d.name) : "?"));
+                    i = j + 1;
+                }
+            }
+            return string.Format(inv, "RAILS IN A ROAD WITH A DECK OVERHEAD: {0} runs, {1:0} m\n", runs, metres) + sb;
+        }
+
+        /// <summary>Tools (12-05, the owner's "railroad tracks going up into the air" on West Trade Street): every solved,
+        /// drawn way's stations within r of c, with what the solve saw there: how far past the pavement, the state, the top
+        /// of rail, the ground, the road's height, and EVERY road edge near the station (also the ones the solve skips:
+        /// tunnel, deck, elevated).</summary>
+        public static string DumpNear(CityMap map, Vector2 c, float r)
+        {
+            var inv = CultureInfo.InvariantCulture;
+            var sb = new System.Text.StringBuilder();
+            sb.Append(string.Format(inv, "STATIONS within {0:0} m of ({1:0.0}, {2:0.0}): way kind i | x z | past | st | tor | ground | roadY | step to the next || roads within 12 m (name cls tunnel bridge elevated layer width y past)\n", r, c.x, c.y));
+            var near = new HashSet<int>();
+            foreach (var w in Ways)
+            {
+                if (!w.solved || !w.Drawn || w.tunnel || w.p == null || w.tor == null) continue;
+                if (w.max.x < c.x - r || w.max.y < c.y - r || w.min.x > c.x + r || w.min.y > c.y + r) continue;
+                for (int i = 0; i <= w.n; i++)
+                {
+                    if ((w.p[i] - c).sqrMagnitude > r * r) continue;
+                    string stName = w.st[i] == StDress ? "dress" : w.st[i] == StCross ? "cross" : w.st[i] == StNone ? "none" : "embed";
+                    sb.Append(string.Format(inv, "w{0} {1}{2} {3} | {4:0.0} {5:0.0} | {6} | {7} | {8:0.00} | {9:0.00} | {10} | {11}",
+                        w.id, KindName(w.kind), w.bridge ? "/bridge" : "", i, w.p[i].x, w.p[i].y,
+                        w.past != null && w.past[i] < 1e6f ? w.past[i].ToString("0.00", inv) : "far", stName, w.tor[i], w.g[i],
+                        float.IsNaN(w.roadY[i]) ? "NaN" : w.roadY[i].ToString("0.00", inv),
+                        i < w.n ? (w.tor[i + 1] - w.tor[i]).ToString("+0.00;-0.00", inv) : "-"));
+                    near.Clear();
+                    map.EdgeSegsInRect(w.p[i] - Vector2.one * 12f, w.p[i] + Vector2.one * 12f, near);
+                    var seen = new HashSet<int>();
+                    foreach (int packed in near)
+                    {
+                        int ei = packed >> 12, si = packed & 0xFFF;
+                        var e = map.edges[ei];
+                        if (si + 1 >= e.pts.Length || !seen.Add(ei)) continue;
+                        Vector2 a = e.pts[si], d = e.pts[si + 1] - a;
+                        float L2 = d.sqrMagnitude;
+                        float t = L2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(w.p[i] - a, d) / L2) : 0f;
+                        float ps = Vector2.Distance(w.p[i], a + d * t) - e.width * 0.5f;
+                        if (ps > 12f) continue;
+                        float s = e.s[si] + (e.s[si + 1] - e.s[si]) * t;
+                        sb.Append(string.Format(inv, " || '{0}' cls {1}{2}{3}{4} layer {5} w {6:0.0} y {7:0.00} past {8:0.00}",
+                            string.IsNullOrEmpty(e.name) ? (e.link ? "(ramp)" : "(unnamed)") : e.name, e.cls,
+                            e.tunnel ? " TUNNEL" : "", e.bridge ? " BRIDGE" : "", e.ElevatedAt(s) ? " ELEVATED" : "", e.layer, e.width, e.YAt(s), ps));
+                    }
+                    sb.Append("\n");
+                }
+            }
+            return sb.ToString();
+        }
     }
 }
