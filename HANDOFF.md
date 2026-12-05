@@ -1,3 +1,17 @@
+# CITY GROUND 12-04 ROUND 3, FIXES AFTER PC97 (agent "city-ground3", branch `city-ground3` = mountain-nm 89ab8d3a + fixes; sandbox PSXPerf; NOT pushed; city code changed: a city bake)
+- **Buildings and signs: MET on 26 tiles.** The 24 cost tiles plus the Milton Road and big_box_04 tiles, yards OFF | ON, show 0 buildings-mesh differences and 0 sign differences (55 signs). The ground audit part `same` measures it.
+  - Cause: yard lots took part in placing other things. The shopfront rule (`NearestLotPoint`) turned strip-centre glass toward a yard row (the Milton Road glass storefront moved to another wall). The roadside mask marked yard lots as Other, which signs refuse (the big_box_04 pole sign). Houses and the walk backing also avoided yard lots.
+  - Fix: yard rows and yard driveway corridors (`Lot.yardDrive`) are ignored by all of these.
+  - A yard's driveway now yields to a sign. `YardBake` places the signs as they would stand with yards off; any sign foot inside a yard driveway's way (plus 1.5 m) is kept as a veto in charlotte_yards.bytes. The lot pass moves that driveway along the frontage, or builds none. After 3 bakes: 189 -> 20 -> 0 conflicts, 209 vetoes, 287 driveway places passed over.
+  - Frames, EDITOR PC96 | fixed: scratch `cityground1204\q3\frames\pair_milton_bigbox.jpg`. Glass front and sign kept at Milton Road; the sign kept at big_box_04.
+- **The rise is only the switches: MET.** Whole-city line gate on this head with `PSX_CITY_YARDS=0 PSX_CITY_GREEN=0`: SHIFT 2771 SJOG 2734 KINK 3222 WIDTH 632 CONT 1634 SURFACE 225 JUNCTION 631 MEDIAN 75 STEP 3901 BARRIER 1635 BRIDGE 12, total 17,472. Equal to the old totals class by class.
+- **Teaching the gate what a lot is: NOT MET.**
+  - Lot, yard, stall and corridor pieces are now named in the road tap (`RoadTap.lots`). The gate leaves them out of the pavement only with `PSX_LG_LOTS=1`; it is OFF by default.
+  - With it ON, whole-city totals: yards OFF 17,513 (+41 against the untagged 17,472) and yards ON 17,536 (+23 over OFF). Seams fell from 153,827 to 135,720.
+  - The reason: without the seam, the pavement edge runs on across every driveway mouth, and the curb cut's drop and lip read as STEP grade break (+186 rows) and KINK pavement edge (+70 rows). It needs a mouth rule (no STEP / KINK judged inside a tagged corridor's mouth) before it can be the default.
+- Not done: item 4 (the three off | on mesh top-downs).
+- Load: the kept charlotte_yards.bytes (with the 209 vetoes) and charlotte_lotent.bytes are re-made for yards ON + green ON.
+
 # CITY GROUND 12-04 ROUND 3 (agent "city-ground3", branch `city-ground3` from local mountain-nm 98910cbd, mountain-nm 0fed97a8 merged in; sandbox PSXLab; NOT pushed, NOT merged)
 
 **NOT MET, by picture.** Of 16 driver's-seat frames (17 places; industrial_12 has no street within 200 m, so no frame), 2 read as a car park a driver would recognise: big_box_04 (stall lines, islands with trees) and office_park_03 (a little better than PC96, which already had a mapped lot there). Still a bare slab from the street: strip_mall_01 (Sardis Road North), strip_mall_03, big_box_05 and office_park_06 (grass strip, then bare asphalt). The other 10 frames do not show the yard from their street (I-77, I-85, lawns, trees, a wall); their top-down sheets are the evidence for them.

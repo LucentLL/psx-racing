@@ -568,7 +568,7 @@ namespace PSXRacing.City
                     // the stall separators out of the lot's pieces: each run's
                     // band (5.49 m along v) cut by its separators' sides along u
                     var sb = stallSlot >= 0 ? buckets[(int)SlotOf(stallSlot, IsFresh(ring[0]) ? Surface.AsphaltNew : Surface.AsphaltOld)] : null;
-                    if (sb != null)
+                    if (sb != null && (YardLinesOn || !lot.yard))   // (yards fix) PSX_CITY_YARDLINES=0: a yard's rows without their stall lines (the cost)
                         for (int r = 0; r < lot.runFoot.Length; r++)
                         {
                             var ru = lot.runU != null ? lot.runU[r] : lot.u;
@@ -739,6 +739,8 @@ namespace PSXRacing.City
 
         /// <summary>(yards fix) a yard island's kerb piece length (a mapped lot's stays 0.5 m): the kerb follows the lattice between pieces.</summary>
         public static float YardCurbStepM = 2f;
+        /// <summary>(yards fix) a yard's stall lines (cut out of its asphalt in the roads mesh): PSX_CITY_YARDLINES=0 leaves them out.</summary>
+        public static bool YardLinesOn = System.Environment.GetEnvironmentVariable("PSX_CITY_YARDLINES") != "0";
         static void EmitIslandCurb(CityMap map, Bucket bk, Vector2[] ring, Vector3 o, float stepM = 0.5f)
         {
             int n = ring.Length;
