@@ -213,6 +213,7 @@ namespace PSXRacing.EditorTools
                     if (conBox != null) CityMeshes.concreteLog = new List<CityMeshes.ConcretePiece>();
                     var world = go.AddComponent<CityWorld>();
                     var fl = new StringBuilder();
+                    var lastEye = new Vector3(1e9f, 0f, 1e9f);
                     foreach (var v in items)
                     {
                         Vector3 eye; Quaternion rot; float ortho = 0f;
@@ -222,6 +223,23 @@ namespace PSXRacing.EditorTools
                             float y = CityElevation.RoadBaseY(x, z);
                             if (map.NearestRoadPoint(new Vector2(x, z), 60f, false, out int ne, out float nsArc, out _)) y = Mathf.Max(y, map.edges[ne].YAt(nsArc));
                             eye = new Vector3(x, y + 120f, z); rot = Quaternion.Euler(90f, 0f, 0f); ortho = wid * 0.5f * fh / fw;
+                        }
+                        else if (v[1] == "A")
+                        {
+                            // the nearest road to a point, the driver's seat `back` metres short of it along travel
+                            var at = new Vector2(float.Parse(v[2], DkInv), float.Parse(v[3], DkInv));
+                            float back = v.Length > 4 ? float.Parse(v[4], DkInv) : 25f;
+                            if (!map.NearestRoadPoint(at, 60f, false, out int ae, out float asArc, out _)) { fl.AppendLine(v[0] + "\tno road"); continue; }
+                            var e = map.edges[ae];
+                            if (asArc - back >= 0f || !e.oneway) DeckPose(e, Mathf.Max(0f, asArc - back), 1, out eye, out rot);
+                            else
+                            {
+                                // short of the edge's start: on the road it continues from, when there is one
+                                CityMap.Edge prev = null;
+                                foreach (int oi in map.nodeEdges[e.a]) { var o = map.edges[oi]; if (o != e && o.b == e.a && o.oneway) { prev = o; break; } }
+                                if (prev != null) DeckPose(prev, Mathf.Max(0f, prev.length - (back - asArc)), 1, out eye, out rot);
+                                else DeckPose(e, 0f, 1, out eye, out rot);
+                            }
                         }
                         else if (v[1] == "P")
                         {
@@ -233,6 +251,9 @@ namespace PSXRacing.EditorTools
                             var e = map.edges[int.Parse(v[1])];
                             DeckPose(e, float.Parse(v[2], DkInv), v.Length > 3 && v[3].Trim() == "-1" ? -1 : 1, out eye, out rot);
                         }
+                        // a new place: the last place's tiles go (the proof's forty places are all over the city)
+                        if ((eye - lastEye).sqrMagnitude > 400f * 400f) world.DropAll();
+                        lastEye = eye;
                         world.EnsureRing(eye, 1);
                         Shoot(dir, v[0] + "_" + tag, eye, rot, ortho, fw, fh);
                         fl.AppendLine(string.Format(DkInv, "{0}\t{1}\t{2:0.0},{3:0.0},{4:0.0}\t{5}", v[0], tag, eye.x, eye.y, eye.z, string.Join(",", v)));
@@ -407,6 +428,10 @@ namespace PSXRacing.EditorTools
             long n = 0;
             foreach (var mf in root.GetComponentsInChildren<MeshFilter>(true))
             {
+                // a tile's own meshes (Tile_x_z and what hangs under it), not the world's shared kit
+                bool tile = false;
+                for (var t = mf.transform; t != null && t != root.transform; t = t.parent) if (t.name.StartsWith("Tile_")) { tile = true; break; }
+                if (!tile) continue;
                 var m = mf.sharedMesh;
                 if (m == null) continue;
                 for (int sm = 0; sm < m.subMeshCount; sm++) n += m.GetIndexCount(sm) / 3;
@@ -483,13 +508,50 @@ namespace PSXRacing.EditorTools
                     long k = Key(map.nodes[n]); if (placeSet.Add(k)) placeTiles.Add(k);
                 }
                 File.WriteAllText(Path.Combine(dir, "deck_junctions.tsv"), cj.ToString());
+                // two edges meeting in mid-structure (a node both stand on structure at): a surface change, a width change
+                CityMeshes.DecksOn = true;
+                int midNodes = 0, midSurface = 0, midWidth = 0, midSurfaceOff = 0;
+                var cm = new StringBuilder("node\tdeg\tx\tz\twhat\tedges\n");
+                var c5 = new StringBuilder("node\tdeg\tx\tz\tedges\n");
+                for (int n = 0; n < map.nodes.Length; n++)
+                {
+                    var es = map.nodeEdges[n];
+                    CityMap.Edge first = null; bool surf = false, wid = false, surfOff = false; int el = 0; string list = "";
+                    foreach (int ei in es)
+                    {
+                        var e = map.edges[ei];
+                        if (e.stS == null || e.stS.Length < 2 || !e.ElevatedAt(e.a == n ? 0f : e.length)) continue;
+                        el++; list += " e" + ei;
+                        if (first == null) { first = e; continue; }
+                        if (CityMeshes.SurfaceOf(e, true) != CityMeshes.SurfaceOf(first, true)) surf = true;
+                        CityMeshes.DecksOn = false;
+                        if (CityMeshes.SurfaceOf(e, true) != CityMeshes.SurfaceOf(first, true)) surfOff = true;
+                        CityMeshes.DecksOn = true;
+                        if (es.Count == 2 && Mathf.Abs(e.width - first.width) > 0.5f) wid = true;
+                    }
+                    if (el < 2) continue;
+                    midNodes++;
+                    if (surf) midSurface++;
+                    if (surfOff) { midSurfaceOff++; c5.AppendLine(string.Format(DkInv, "{0}\t{1}\t{2:0.0}\t{3:0.0}\t{4}", n, es.Count, map.nodes[n].x, map.nodes[n].y, list)); }
+                    if (wid) midWidth++;
+                    if (surf || wid) cm.AppendLine(string.Format(DkInv, "{0}\t{1}\t{2:0.0}\t{3:0.0}\t{4}\t{5}", n, es.Count, map.nodes[n].x, map.nodes[n].y, (surf ? "surface " : "") + (wid ? "width" : ""), list));
+                }
+                File.WriteAllText(Path.Combine(dir, "mid_structure.tsv"), cm.ToString());
+                File.WriteAllText(Path.Combine(dir, "cause5.tsv"), c5.ToString());
+                sb.AppendLine($"MID-STRUCTURE NODES (two or more edges on structure at the node): {midNodes}; the deck surface differs across the node (new / old concrete), off | on: {midSurfaceOff} | {midSurface}; a two-arm node where the road's width changes by more than 0.5 m (the parapets jog): {midWidth}");
                 sb.AppendLine(string.Format(DkInv, "MAP: edges with structure {0}, structures (elevated runs) {1}, deck metres {2:0}, deck tiles {3}", deckEdges, structures, deckM, deckTileList.Count));
-                sb.AppendLine(string.Format(DkInv, "CAUSE 1 (ground between two structures < {0:0} m apart): {1} stretches, {2:0} m", CityMeshes.DeckJoinM, joins.Count, joinM));
+                int j80 = 0; foreach (var jn in joins) if (jn.gap < CityMeshes.DeckJoinM) j80++;
+                sb.AppendLine(string.Format(DkInv, "CAUSE 1 (ground between two structures): {0} stretches under {1:0} m apart, {2} more between {1:0} and {3:0} m on ramps and freeways; {4:0} m in all",
+                    j80, CityMeshes.DeckJoinM, joins.Count - j80, CityMeshes.DeckRailJoinM, joinM));
                 sb.AppendLine(string.Format(DkInv, "JUNCTIONS ON STRUCTURE (degree 3+, two or more arms on structure at the node): {0}", deckJunctions));
                 int every = Mathf.Max(1, Mathf.CeilToInt(placeTiles.Count / (float)maxTiles));
                 var tiles = new List<long>();
                 for (int i = 0; i < placeTiles.Count; i += every) tiles.Add(placeTiles[i]);
-                sb.AppendLine($"TILES: {placeTiles.Count} tiles hold a cause-1 stretch or a junction on structure; built every {every}th = {tiles.Count}, each off and on");
+                // ...and every Nth deck tile in stored order (the guardrail runs: PSX_DECK_EVERYDECK, default 4)
+                int everyDeck = int.TryParse(System.Environment.GetEnvironmentVariable("PSX_DECK_EVERYDECK"), out int ed) ? Mathf.Max(1, ed) : 4;
+                int extra = 0;
+                for (int i = 0; i < deckTileList.Count; i += everyDeck) if (placeSet.Add(deckTileList[i])) { tiles.Add(deckTileList[i]); extra++; }
+                sb.AppendLine($"TILES: {placeTiles.Count} tiles hold a cause-1 stretch or a junction on structure (built every {every}th), plus every {everyDeck}th of the {deckTileList.Count} deck tiles ({extra} more) = {tiles.Count} tiles, each built off and on");
                 // 12 deck tiles for the cost, every Nth of the deck tile list in stored order
                 var costTiles = new List<long>();
                 int ce = Mathf.Max(1, deckTileList.Count / 12);
@@ -501,11 +563,12 @@ namespace PSXRacing.EditorTools
                 int[] wbShort = new int[2], wbRuns = new int[2], capsDeck = new int[2], noses = new int[2];
                 float[] wbShortM = new float[2];
                 var costMs = new double[2, 12]; var costTri = new int[2, 12];
-                var c2 = new StringBuilder("edge\tside\tlen\tx\tz\n"); var c3 = new StringBuilder("edge\tx\tz\n");
+                var c2 = new StringBuilder("edge\tside\tlen\tx\tz\n"); var c3 = new StringBuilder("edge\tx\tz\n"); var c2on = new StringBuilder("edge\tside\tlen\tx\tz\n");
                 for (int pass = 0; pass < 2; pass++)
                 {
                     CityMeshes.DecksOn = pass == 1;
                     CityMeshes.deckJoinedSpans = 0; CityMeshes.deckJoinedM = 0f; CityMeshes.deckUnionStubSpans = 0; CityMeshes.deckNosesDropped = 0;
+                    CityMeshes.deckRailSpans = 0; CityMeshes.deckRailM = 0f; CityMeshes.deckShortBeams = 0; CityMeshes.deckShortBeamM = 0f;
                     var world = go.AddComponent<CityWorld>();
                     CityMeshes.concreteLog = new List<CityMeshes.ConcretePiece>();
                     foreach (long k in tiles)
@@ -516,6 +579,7 @@ namespace PSXRacing.EditorTools
                     var log = CityMeshes.concreteLog; CityMeshes.concreteLog = null;
                     // pieces by rule (built ones: stage 1 or 2)
                     var runs = new Dictionary<(int, int), List<(Vector3 a, Vector3 b)>>();
+                    var runEdge = new List<(int e, int side)>();
                     foreach (var c in log)
                     {
                         if (c.stage == 0) continue;
@@ -524,8 +588,9 @@ namespace PSXRacing.EditorTools
                         r[pass]++; resM[c.rule][pass] += len;
                         if (c.rule == "w-beam-run")
                         {
-                            if (!runs.TryGetValue((c.edge, c.side), out var l)) runs[(c.edge, c.side)] = l = new List<(Vector3, Vector3)>();
-                            l.Add((c.a, c.b));
+                            // one list for the city: a run is chained end to end across the edges it crosses
+                            if (!runs.TryGetValue((0, 0), out var l)) runs[(0, 0)] = l = new List<(Vector3, Vector3)>();
+                            l.Add((c.a, c.b)); runEdge.Add((c.edge, c.side));
                         }
                         if (c.kind == CityMeshes.ConKind.Rail && c.elev && c.rule.StartsWith("side-rail")) capsDeck[pass] += (c.capA ? 1 : 0) + (c.capB ? 1 : 0);
                         if (c.rule == "nose-block-deck") { noses[pass]++; if (pass == 0) c3.AppendLine(string.Format(DkInv, "{0}\t{1:0.0}\t{2:0.0}", c.edge, 0.5f * (c.a.x + c.b.x), 0.5f * (c.a.z + c.b.z))); }
@@ -539,6 +604,7 @@ namespace PSXRacing.EditorTools
                         {
                             if (used[i]) continue;
                             used[i] = true;
+                            var who = runEdge[i];
                             float len = Vector3.Distance(l[i].a, l[i].b);
                             Vector3 head = l[i].a, tail = l[i].b;
                             bool grew = true;
@@ -560,12 +626,12 @@ namespace PSXRacing.EditorTools
                             if (len < 20f)
                             {
                                 wbShort[pass]++; wbShortM[pass] += len;
-                                if (pass == 0) c2.AppendLine(string.Format(DkInv, "{0}\t{1}\t{2:0.0}\t{3:0.0}\t{4:0.0}", kv.Key.Item1, kv.Key.Item2, len, 0.5f * (head.x + tail.x), 0.5f * (head.z + tail.z)));
+                                (pass == 0 ? c2 : c2on).AppendLine(string.Format(DkInv, "{0}\t{1}\t{2:0.0}\t{3:0.0}\t{4:0.0}", who.e, who.side, len, 0.5f * (head.x + tail.x), 0.5f * (head.z + tail.z)));
                             }
                         }
                     }
-                    sb.AppendLine(string.Format(DkInv, "PASS {0}: joined spans {1} ({2:0} m), union-stub spans {3}, noses not built {4}", pass == 0 ? "off" : "on",
-                        CityMeshes.deckJoinedSpans, CityMeshes.deckJoinedM, CityMeshes.deckUnionStubSpans, CityMeshes.deckNosesDropped));
+                    sb.AppendLine(string.Format(DkInv, "PASS {0}: rule 1 wall spans {1} ({2:0} m), rule 1b guardrail spans {3} ({4:0} m), rule 3 union-stub spans {5}, noses not built {6}, rule 4 short beams made wall {7} ({8:0} m)", pass == 0 ? "off" : "on",
+                        CityMeshes.deckJoinedSpans, CityMeshes.deckJoinedM, CityMeshes.deckRailSpans, CityMeshes.deckRailM, CityMeshes.deckUnionStubSpans, CityMeshes.deckNosesDropped, CityMeshes.deckShortBeams, CityMeshes.deckShortBeamM));
                     // the cost: 12 deck tiles, each built alone, three times (the least time)
                     for (int i = 0; i < costTiles.Count; i++)
                     {
@@ -585,6 +651,7 @@ namespace PSXRacing.EditorTools
                     Object.DestroyImmediate(world);
                 }
                 File.WriteAllText(Path.Combine(dir, "cause2.tsv"), c2.ToString());
+                File.WriteAllText(Path.Combine(dir, "cause2_after.tsv"), c2on.ToString());
                 File.WriteAllText(Path.Combine(dir, "cause3.tsv"), c3.ToString());
                 sb.AppendLine("PIECES in the built tiles (rule: pieces off | on, metres off | on):");
                 var keys = new List<string>(res.Keys); keys.Sort(System.StringComparer.Ordinal);

@@ -73,24 +73,39 @@ namespace PSXRacing.City
         {
             deckJoin.Clear(); deckRailJoin.Clear();
             if (!DecksOn || e.stS == null || e.stS.Length < 2) return;
-            bool fast = e.link || e.cls >= 4;
-            int n = e.stS.Length;
-            // a station is on structure as a span is (ElevatedAt: either neighbour station)
-            for (int i = 0; i < n;)
+            // the map's own facts, the same for every tile: found once an edge (the walk along the road cost a
+            // tile up to a fifth of its build time when every tile asked again)
+            if (deckJoinMap != map) { deckJoinOf = new (float, float, bool)[map.edges.Length][]; deckJoinMap = map; }
+            var r = deckJoinOf[e.index];
+            if (r == null)
             {
-                if (e.stElev[i]) { i++; continue; }
-                int j = i;
-                while (j < n && !e.stElev[j]) j++;
-                // the ground run of stations i .. j-1: structure at station i-1 and at j, or past the nodes
-                float s0 = i > 0 ? e.stS[i - 1] : 0f, s1 = j < n ? e.stS[j] : e.length;
-                float back = i > 0 ? 0f : DeckStructureBeyond(map, e, e.a, DeckRailJoinM);
-                float fwd = j < n ? 0f : DeckStructureBeyond(map, e, e.b, DeckRailJoinM);
-                float gap = back + fwd + (s1 - s0);
-                if (gap < DeckJoinM) deckJoin.Add((s0, s1));
-                else if (fast && gap < DeckRailJoinM) deckRailJoin.Add((s0, s1));
-                i = j;
+                bool fast = e.link || e.cls >= 4;
+                int n = e.stS.Length;
+                List<(float, float, bool)> found = null;
+                // a station is on structure as a span is (ElevatedAt: either neighbour station)
+                for (int i = 0; i < n;)
+                {
+                    if (e.stElev[i]) { i++; continue; }
+                    int j = i;
+                    while (j < n && !e.stElev[j]) j++;
+                    // the ground run of stations i .. j-1: structure at station i-1 and at j, or past the nodes
+                    float s0 = i > 0 ? e.stS[i - 1] : 0f, s1 = j < n ? e.stS[j] : e.length;
+                    if (s1 - s0 < DeckRailJoinM)
+                    {
+                        float back = i > 0 ? 0f : DeckStructureBeyond(map, e, e.a, DeckRailJoinM);
+                        float fwd = j < n ? 0f : float.IsPositiveInfinity(back) ? float.PositiveInfinity : DeckStructureBeyond(map, e, e.b, DeckRailJoinM);
+                        float gap = back + fwd + (s1 - s0);
+                        if (gap < DeckJoinM) (found ??= new List<(float, float, bool)>(2)).Add((s0, s1, false));
+                        else if (fast && gap < DeckRailJoinM) (found ??= new List<(float, float, bool)>(2)).Add((s0, s1, true));
+                    }
+                    i = j;
+                }
+                deckJoinOf[e.index] = r = found != null ? found.ToArray() : DeckJoinNone;
             }
+            foreach (var (s0, s1, rail) in r) (rail ? deckRailJoin : deckJoin).Add((s0, s1));
         }
+        static CityMap deckJoinMap; static (float s0, float s1, bool rail)[][] deckJoinOf;
+        static readonly (float, float, bool)[] DeckJoinNone = new (float, float, bool)[0];
 
         /// <summary>(rule 1b) a ground span between two structures 80-150 m apart: the roadside carries a rail
         /// (a W-beam run between the two approach walls).</summary>
@@ -199,6 +214,98 @@ namespace PSXRacing.City
                 if (stub >= DeckUnionStubM) return true;
             }
             return false;
+        }
+
+        // ------------------------------------------------------------------
+        //  RULE 4. NO GUARDRAIL OF A FEW METRES ON THE END OF A WALL
+        //  Cause ("metal guardrails that are extremely short and strangely placed"): a grounded
+        //  drop rail that is not an approach is a W-beam run whatever its length, so a drop seen
+        //  over one or two spans beside a parapet (a structure's approach, a retaining face's
+        //  rail) stood 0.6 to 19 m of beam on posts on the wall's end, with the wall sloped down
+        //  to meet it. A run shorter than DeckWBeamMinM that adjoins a concrete rail is that
+        //  wall carrying on: concrete, full height (its end, if it has one, is the wall's own:
+        //  the lead-in or the sloped end of the end plan). A run that carries on into the next
+        //  road at a node is not short. Decided from the span flags, as the runs are.
+        // ------------------------------------------------------------------
+        public const float DeckWBeamMinM = 20f;
+        public static int deckShortBeams; public static float deckShortBeamM;
+
+        static void DeckShortWBeamRuns(CityMap map, Trims trims, CityMap.Edge e, bool again)
+        {
+            if (!DecksOn || !WBeamRunsOn) return;
+            int n = sections.Count;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var run = WbRun(side);
+                for (int i = 1; i < n;)
+                {
+                    if (!run[i]) { i++; continue; }
+                    int j = i;
+                    while (j < n && run[j]) j++;
+                    float len = sections[j - 1].s - sections[i - 1].s;
+                    bool concL = i > 1 && spanFlags[i - 1][side].rail && !run[i - 1];
+                    bool concR = j < n && spanFlags[j][side].rail && !run[j];
+                    bool onL = i == 1 && RailContinuesPast(map, trims, e, e.a, side);
+                    bool onR = j == n && RailContinuesPast(map, trims, e, e.b, side);
+                    bool take = len < DeckWBeamMinM && !onL && !onR && (again ? concL && concR : concL || concR);
+                    if (take)
+                    {
+                        for (int k = i; k < j; k++) { run[k] = false; WBeamConcrete(side, k); }
+                        deckShortBeams++; deckShortBeamM += len;
+                    }
+                    i = j;
+                }
+            }
+        }
+
+        // ------------------------------------------------------------------
+        //  RULE 5. ONE STRUCTURE, ONE SURFACE
+        //  Cause (the census: 29 junctions on structure): a deck's concrete is new or old by its
+        //  road's own age (one age a chain, WP-11), so where two ramps meet on one structure the
+        //  deck changed from new concrete to old across the gore. Every edge of one structure
+        //  (edges on structure at a node they share) wears the age of the structure's first edge.
+        // ------------------------------------------------------------------
+        static CityMap deckAgeMap; static sbyte[] deckAge;   // 0: its own age, 1: new, 2: old
+        static readonly object deckAgeLock = new object();
+
+        static bool DeckStructureFresh(CityMap.Edge e, bool fresh)
+        {
+            var map = CityMap.Get();
+            if (map == null || map.edges == null || e.index < 0 || e.index >= map.edges.Length || map.edges[e.index] != e) return fresh;
+            if (deckAgeMap != map)
+                lock (deckAgeLock)
+                {
+                    if (deckAgeMap != map)
+                    {
+                        int ne = map.edges.Length;
+                        var par = new int[ne];
+                        for (int i = 0; i < ne; i++) par[i] = i;
+                        int Root(int i) { while (par[i] != i) { par[i] = par[par[i]]; i = par[i]; } return i; }
+                        for (int nd = 0; nd < map.nodes.Length; nd++)
+                        {
+                            int first = -1;
+                            foreach (int ei in map.nodeEdges[nd])
+                            {
+                                var x = map.edges[ei];
+                                if (x.stS == null || x.stS.Length < 2 || !x.ElevatedAt(x.a == nd ? 0f : x.length)) continue;
+                                if (first < 0) { first = ei; continue; }
+                                int ra = Root(first), rb = Root(ei);
+                                if (ra != rb) par[Mathf.Max(ra, rb)] = Mathf.Min(ra, rb);   // the root is the structure's lowest edge
+                            }
+                        }
+                        var age = new sbyte[ne];
+                        for (int i = 0; i < ne; i++)
+                        {
+                            int r = Root(i);
+                            if (r == i) continue;
+                            var x = map.edges[r];
+                            age[i] = (sbyte)(IsFresh(x.hasAgeSeed ? x.ageSeed : x.pts[0]) ? 1 : 2);
+                        }
+                        deckAge = age; deckAgeMap = map;
+                    }
+                }
+            sbyte a = deckAge[e.index];
+            return a == 0 ? fresh : a == 1;
         }
 
         // ------------------------------------------------------------------
