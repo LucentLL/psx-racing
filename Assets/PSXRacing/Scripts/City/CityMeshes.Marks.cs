@@ -1396,9 +1396,12 @@ namespace PSXRacing.City
             float wa = LineModel.AuxLineShift(e, sA, m.side), wb = LineModel.AuxLineShift(e, sB, m.side);
             for (int j = 1; j < m.lanes; j++)
             {
-                float o = j * RoadProfiles.LaneM;
-                if (wa < o + 0.6f * RoadProfiles.LaneM || wb < o + 0.6f * RoadProfiles.LaneM) break;
-                mcols.Add(new MCol { loA = la + m.side * o - PH, hiA = la + m.side * o + PH, loB = lb + m.side * o - PH, hiB = lb + m.side * o + PH, kind = 1, uL = wHi, uR = wLo, k = -1, extra = true });
+                // (follow-up) counted from the OUTER edge line inward, as the stem's and the ramp's own lane lines are laid
+                // from their edge lines: where the aux run is wider than its lanes (a shoulder's difference at the node)
+                // a line counted from the through edge stood 1.3 m beside the stem's lane line it continues
+                float oa = wa - j * RoadProfiles.LaneM, ob = wb - j * RoadProfiles.LaneM;
+                if (oa < 0.6f * RoadProfiles.LaneM || ob < 0.6f * RoadProfiles.LaneM) break;
+                mcols.Add(new MCol { loA = la + m.side * oa - PH, hiA = la + m.side * oa + PH, loB = lb + m.side * ob - PH, hiB = lb + m.side * ob + PH, kind = 1, uL = wHi, uR = wLo, k = -1, extra = true });
                 MarkStats.auxLaneLines++;
             }
         }
