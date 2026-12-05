@@ -426,7 +426,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "cityrail", group = LabGroup.World, name = "RAILROAD TRACK", when = LabWhen.BuiltIn,
-                look = "Opt-in (PSX_CITY_RAIL=1), built into the city tiles: the mapped railroad and light-rail track (ballast bed, ties, two rails at standard gauge) on smoothed grades, rails flush across level crossings; no trains, no railroad names. PSX_CITY_RAIL_LIGHT=0 leaves the light rail out. A city bake.",
+                look = "ON by default since the coordinator's merge of 12-04 (PSX_CITY_RAIL=0 = off), built into the city tiles: the mapped railroad and light-rail track (ballast bed, ties, two rails at standard gauge) on smoothed grades, rails flush across level crossings; no trains, no railroad names. PSX_CITY_RAIL_LIGHT=0 leaves the light rail out. A city bake.",
                 env = new[] { "PSX_CITY_RAIL", "PSX_CITY_RAIL_LIGHT" }, requires = "CityRail.On",
                 builtValue = () => PSXRacing.City.CityRail.On ? "ON" : "OFF",
             });

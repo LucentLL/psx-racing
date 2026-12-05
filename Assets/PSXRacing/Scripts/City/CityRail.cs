@@ -40,7 +40,7 @@ namespace PSXRacing.City
     public static class CityRail
     {
         /// <summary>OFF by default. PSX_CITY_RAIL=1: the track (heavy rail, and light rail unless PSX_CITY_RAIL_LIGHT=0).</summary>
-        public static bool On = System.Environment.GetEnvironmentVariable("PSX_CITY_RAIL") == "1";
+        public static bool On = System.Environment.GetEnvironmentVariable("PSX_CITY_RAIL") != "0";
         /// <summary>The light rail drawn too (step 3).</summary>
         public static bool LightOn = System.Environment.GetEnvironmentVariable("PSX_CITY_RAIL_LIGHT") != "0";
 
