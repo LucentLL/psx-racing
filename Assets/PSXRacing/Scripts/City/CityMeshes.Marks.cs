@@ -206,12 +206,12 @@ namespace PSXRacing.City
                 break;
             }
             if (tO < 0f) { MarkStats.noGore++; return; }
-            var px = new List<float>(64); var pd = new List<float>(64);
+            var px = new List<float>(64); var pd = new List<float>(64); var pt = new List<float>(64);
             float tP = -1f, xP = -1f;
             for (float tt = Mathf.Max(0f, tO - 4f); tt <= tO + GoreReach; tt += tt < tO + 20f ? 1f : 2f)
             {
                 if (!GoreSample(host, br, tt, z.side, out float gap, out float x, out float dist)) { if (tt < tO) continue; break; }
-                if (px.Count == 0 || x > px[px.Count - 1] + 1e-3f) { px.Add(x); pd.Add(dist); }
+                if (px.Count == 0 || x > px[px.Count - 1] + 1e-3f) { px.Add(x); pd.Add(dist); pt.Add(tt); }
                 if (tt < tO) continue;
                 if (gap > GoreMaxGap) break;
                 tP = tt; xP = x;
@@ -257,6 +257,15 @@ namespace PSXRacing.City
                     if (xE1 == float.MaxValue && Over(x, CHHalf) > 0f) xE1 = Mathf.Max(z.D + 0.05f, x - 0.25f);
                     if (Over(x, -CHHalf) > 0f) { xE2 = Mathf.Max(z.D + 0.05f, x - 0.25f); break; }
                 }
+            }
+            // ... and the same two points as the ramp's own travel: its ribbon takes the line over between them (the
+            // ramp's mark is cut there too, so its first span is not one long taper beside the host's line)
+            float tX1 = float.NaN, tX2 = float.NaN;
+            if (xE2 < float.MaxValue)
+            {
+                var pta = pt.ToArray();
+                tX2 = GoreInterp(pxa, pta, xE2);
+                tX1 = xE1 < float.MaxValue ? GoreInterp(pxa, pta, xE1) : tX2;
             }
             // the host pieces over [D, xP]: the edge line CH, the ramp's lane edge CH
             var done = new HashSet<int>();
@@ -319,6 +328,21 @@ namespace PSXRacing.City
                 float sa = ChainS(br, E, ta), sb = ChainS(br, E, tb);
                 if (float.IsNaN(sa) || float.IsNaN(sb)) continue;
                 if (sa > sb) { float tmp = sa; sa = sb; sb = tmp; }
+                if (!float.IsNaN(tX2))
+                {
+                    // the same mark in up to three pieces: to where the line reaches this ribbon, across, and on
+                    float c1 = Mathf.Clamp(tX1, ta, tb), c2 = Mathf.Clamp(tX2, ta, tb);
+                    for (int part = 0; part < 3; part++)
+                    {
+                        float u0 = part == 0 ? ta : part == 1 ? c1 : c2, u1 = part == 0 ? c1 : part == 1 ? c2 : tb;
+                        if (u1 - u0 < 0.05f) continue;
+                        float q0 = ChainS(br, E, u0), q1 = ChainS(br, E, u1);
+                        if (float.IsNaN(q0) || float.IsNaN(q1)) continue;
+                        if (q0 > q1) { float tmp = q0; q0 = q1; q1 = tmp; }
+                        AddMark(new PaintMark { style = MkCH, edge = E.index, s0 = q0, s1 = q1, k = k, zone = z.id, what = "gore: ramp inner edge" });
+                    }
+                }
+                else
                 AddMark(new PaintMark { style = MkCH, edge = E.index, s0 = sa, s1 = sb, k = k, zone = z.id, what = "gore: ramp inner edge" });
                 MarkStats.goreRampPieces++; rampOk = true;
             }
