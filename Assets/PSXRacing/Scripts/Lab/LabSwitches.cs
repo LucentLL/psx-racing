@@ -430,6 +430,14 @@ namespace PSXRacing
                 env = new[] { "PSX_CITY_RAIL", "PSX_CITY_RAIL_LIGHT" }, requires = "CityRail.On",
                 builtValue = () => PSXRacing.City.CityRail.On ? "ON" : "OFF",
             });
+            // road decks (12-05): bridge walls, guardrail and the walls where two decks meet (CityMeshes.DeckRules.cs)
+            Register(new LabRow
+            {
+                id = "decks", group = LabGroup.World, name = "BRIDGE WALLS IN ONE PIECE", when = LabWhen.BuiltIn,
+                look = "Opt-in (PSX_CITY_DECKS=1), built into the city tiles: the wall carries on between two bridges that stand close together (no few metres of guardrail between two sloped blocks), each bridge keeps its wall up to the point where two bridges meet or part (no block standing alone on the deck), a bridge wears one concrete from end to end, and the guardrail wears its steel along the rail. Off by default: the owner's picture of a deck changing under another bridge is not reproduced, and blocks standing alone in junctions on bridges remain. A city bake.",
+                env = new[] { "PSX_CITY_DECKS" }, requires = "CityMeshes.DecksOn",
+                builtValue = () => PSXRacing.City.CityMeshes.DecksOn ? "ON" : "OFF",
+            });
             // noise walls round 2 (12-03): the red wall's surface, live on every standing tile
             Register(new LabRow
             {

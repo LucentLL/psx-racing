@@ -501,6 +501,7 @@ namespace PSXRacing.City
             // (road-surface round 2) the arms of a junction built as one surface take its main arm's age: one pavement
             var rf = rsFresh;
             if (rf != null && rf.TryGetValue(e.index, out bool jf)) fresh = jf;
+            if (elevated && DecksOn) fresh = DeckStructureFresh(e, fresh);   // (road decks 12-05, rule 5) one structure, one surface
             return elevated ? (fresh ? Surface.ConcreteNew : Surface.ConcreteOld)
                             : (fresh ? Surface.AsphaltNew : Surface.AsphaltOld);
         }
@@ -5983,6 +5984,7 @@ namespace PSXRacing.City
 
             stepPart = 10;
             StructureEnds(map, trims, e, endScratch);
+            DeckJoinRanges(map, e);   // (road decks 12-05, rule 1) the ground between two structures that close
             bool barriered = Barriered(e);
             yield return 0;
             stepPart = 11;
@@ -6009,6 +6011,8 @@ namespace PSXRacing.City
                 bool approach = false;
                 foreach (var se in endScratch)
                     if (B.s > se - ApproachRailM + 0.01f && A.s < se + ApproachRailM - 0.01f) { approach = true; break; }
+                // (road decks 12-05, rule 1) ...and all the ground between two structures less than DeckJoinM (60 m) apart
+                if (!approach && !f.elev && deckJoin.Count > 0 && DeckJoinSpan(A.s, B.s)) { approach = true; deckJoinedSpans++; deckJoinedM += B.s - A.s; }
                 f.approach = approach;
                 for (int side = -1; side <= 1; side += 2)
                 {
@@ -6023,7 +6027,10 @@ namespace PSXRacing.City
                     // on over. Nothing stands on it (no parapet, approach
                     // rail, Jersey or cut wall); the run's owner draws the
                     // median (EmitSide).
-                    if (!sf.gap && !f.skip && (UnionSideHere(map, trims, e, side, A, B, tm.origin) != null
+                    // (road decks 12-05, rule 3) ...but not a deck's short union stretch between a gore and the union's end
+                    bool unionStub = f.elev && !sf.gap && !f.skip && DeckUnionStub(trims, e, side, A.s, B.s);
+                    if (unionStub) deckUnionStubSpans++;
+                    if (!unionStub && !sf.gap && !f.skip && (UnionSideHere(map, trims, e, side, A, B, tm.origin) != null
                                                || HostUnionHere(map, trims, e, side, A, B, tm.origin, out _) != null))
                     {
                         sf.union = true;
@@ -6051,7 +6058,12 @@ namespace PSXRacing.City
                             float st = StepToNeighbour(map, tm, A.Nb(side) < 0 ? A : B, side, nb);
                             if (!float.IsNaN(st)) squeeze = SqueezeDrop(map, trims, e, nbSec, side, st);
                         }
-                        bool wanted = f.elev || approach
+                        // (road decks 12-05, rule 1b) a ramp's or freeway's open roadside between two structures 80-91 m apart carries a guardrail
+                        bool deckRail = !f.elev && !approach && !f.wedge && deckRailJoin.Count > 0 && DeckRailSpan(A.s, B.s)
+                                        && A.Strip(side) < 0f && B.Strip(side) < 0f && !A.collapsed && !B.collapsed
+                                        && (side < 0 || !barriered);   // a freeway's median side keeps its own barrier
+                        if (deckRail) { deckRailSpans++; deckRailM += B.s - A.s; }
+                        bool wanted = f.elev || approach || deckRail
                                       || (!f.wedge && ((DropAt(map, trims, tm, e, i - 1, side) | DropAt(map, trims, tm, e, i, side)
                                                         | DropMid(map, trims, tm, e, i, side) | squeeze) & DropWarrant) != 0);
                         // A neighbour more than a ledge ABOVE us draws its rail
@@ -6291,6 +6303,7 @@ namespace PSXRacing.City
             // THE BRIDGES PASS: the grounded drop rails that are W-beam runs
             // (their ends are planned below as a W-beam's, not a parapet's)
             MarkWBeamRuns(false);
+            DeckShortWBeamRuns(map, trims, e, false);   // (road decks 12-05, rule 4) no few metres of beam on a wall's end
 
             // THE RAIL END (leftover item 2, 2026-10-03; the owner's W 5th
             // frame: a parapet starting on its approach as a blunt concrete
@@ -6524,6 +6537,7 @@ namespace PSXRacing.City
             // where a W-beam run meets a parapet run on the ground, the
             // parapet's end sloped down with the beam bolted along it
             MarkWBeamRuns(true);
+            DeckShortWBeamRuns(map, trims, e, true);
             WBeamHandOvers(w0, w1);
 
             // Run ends, caps and flares, by KIND of barrier: a rail, a
