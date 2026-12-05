@@ -12,6 +12,45 @@ namespace PSXRacing.EditorTools
     public static partial class CityRefSpots
     {
         /// <summary>
+        /// (12-05) A BAKED tile's rail mesh beside the same tile built LIVE by this project's code, in numbers.
+        ///   -executeMethod PSXRacing.EditorTools.CityRefSpots.RunRailBake
+        ///   PSX_RAILBAKE_FOLDER  a CityTiles folder holding a bake (read only)
+        ///   PSX_RAILBAKE_TILES   "tx,tz;tx,tz"      PSX_RAILBAKE_OUT  the report file
+        /// </summary>
+        public static void RunRailBake()
+        {
+            int code = 0;
+            var log = new StringBuilder($"RAIL BAKE CHECK {System.DateTime.Now:yyyy-MM-dd HH:mm}\n");
+            string folder = System.Environment.GetEnvironmentVariable("PSX_RAILBAKE_FOLDER");
+            string outFile = System.Environment.GetEnvironmentVariable("PSX_RAILBAKE_OUT") ?? Path.Combine(Directory.GetParent(Application.dataPath).FullName, "rail_bake_check.txt");
+            var go = new GameObject("~cityRailBake");
+            try
+            {
+                var map = CityMap.Get();
+                PSXRacingBuilder.EnsureCityTextures();
+                var world = go.AddComponent<CityWorld>();
+                world.EnsureRing(new Vector3(0f, 0f, 0f), 0);
+                world.DropAll();
+                var trims = world.NodeTrims; var bld = world.Buildings;
+                CityRail.On = true;
+                foreach (var item in (System.Environment.GetEnvironmentVariable("PSX_RAILBAKE_TILES") ?? "").Split(new[] { ';' }, System.StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var f = item.Split(',');
+                    int tx = int.Parse(f[0]), tz = int.Parse(f[1]);
+                    log.Append($"TILE {tx},{tz}\n BAKED ({folder}):\n");
+                    log.Append(CityTileCache.RailSummary(folder, tx, tz));
+                    var tm = CityMeshes.Build(map, trims, bld, tx, tz);
+                    log.Append(" LIVE (this code, built alone):\n");
+                    var v = tm.rail != null ? tm.rail.vertices : null;
+                    log.Append(CityTileCache.VertexSummary(v, v != null ? v.Length : 0));
+                }
+            }
+            catch (System.Exception e) { log.Append("EXCEPTION " + e + "\n"); code = 1; }
+            finally { Object.DestroyImmediate(go); File.WriteAllText(outFile, log.ToString()); }
+            if (Application.isBatchMode) EditorApplication.Exit(code);
+        }
+
+        /// <summary>
         /// CITY RAIL (12-04): the proof of CityRail in edit mode.
         ///   -executeMethod PSXRacing.EditorTools.CityRefSpots.RunRail   (no -nographics)
         ///   PSX_RAIL_DIR       output folder (default: the project's Screenshots/City/rail)
@@ -273,6 +312,28 @@ namespace PSXRacing.EditorTools
                     foreach (var p in places)
                         sw.WriteLine(string.Format(inv, "{0}\t{1}\t{2:0.0}\t{3:0.0}\t{4}\teye {5:0.0},{6:0.0},{7:0.0}\tlook {8:0.0},{9:0.0},{10:0.0}", p.id, p.kind, p.at.x, p.at.y, LL(p.at), p.eye.x, p.eye.y, p.eye.z, p.look.x, p.look.y, p.look.z));
                 log.Append($"PLACES: {places.Count} (rail_places.txt)\n");
+                // (12-05) extra places: PSX_RAIL_PLACES = "id,atX,atZ,back;..." - the eye stands on the nearest road, `back`
+                // metres before the place along it (negative: after it), looking at the place
+                foreach (var item in (System.Environment.GetEnvironmentVariable("PSX_RAIL_PLACES") ?? "").Split(new[] { ';' }, System.StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var f = item.Split(',');
+                    if (f.Length < 4) continue;
+                    var at = new Vector2(float.Parse(f[1], inv), float.Parse(f[2], inv));
+                    float back = float.Parse(f[3], inv);
+                    if (!map.NearestRoadPoint(at, 40f, false, out int ei, out float s, out _)) { log.Append($"PLACE {f[0]}: no road within 40 m\n"); continue; }
+                    var e = map.edges[ei];
+                    float s0 = Mathf.Clamp(s - back, 0f, e.length);
+                    var p0 = e.PointAt(s0);
+                    places.Add((f[0], "extra", at, new Vector3(p0.x, e.YAt(s0) + EyeM, p0.y), new Vector3(at.x, e.YAt(s) + 1.5f, at.y)));
+                }
+                // (12-05) PSX_RAIL_DUMP = "x,z,r": what the solve saw at every station near a point (rail_dump.txt)
+                {
+                    var f = (System.Environment.GetEnvironmentVariable("PSX_RAIL_DUMP") ?? "").Split(',');
+                    if (f.Length >= 3)
+                        File.WriteAllText(Path.Combine(dir, "rail_dump.txt"), CityRail.DumpNear(map, new Vector2(float.Parse(f[0], inv), float.Parse(f[1], inv)), float.Parse(f[2], inv)));
+                    if (System.Environment.GetEnvironmentVariable("PSX_RAIL_UNDERDECKS") == "1")
+                        File.WriteAllText(Path.Combine(dir, "rail_underdecks.txt"), CityRail.UnderDecks(map));
+                }
                 string only = System.Environment.GetEnvironmentVariable("PSX_RAIL_ONLY");
                 if (!string.IsNullOrEmpty(only)) places = places.Where(p => only.Split(',').Contains(p.id)).ToList();
 

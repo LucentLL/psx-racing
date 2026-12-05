@@ -598,6 +598,43 @@ namespace PSXRacing.City
             static void Give<T>(ref T[] a) { if (a != null) System.Buffers.ArrayPool<T>.Shared.Return(a); a = null; }
         }
 
+        /// <summary>Tools (12-05): a set of vertices in a few numbers: the count, the height range, and per 32 m cell
+        /// the count and the lowest and highest vertex. For comparing a baked mesh with the same tile built live.</summary>
+        public static string VertexSummary(Vector3[] v, int n)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            if (v == null || n == 0) return "  no vertices\n";
+            float y0 = float.MaxValue, y1 = float.MinValue, x0 = float.MaxValue, z0 = float.MaxValue;
+            for (int i = 0; i < n; i++) { y0 = Mathf.Min(y0, v[i].y); y1 = Mathf.Max(y1, v[i].y); x0 = Mathf.Min(x0, v[i].x); z0 = Mathf.Min(z0, v[i].z); }
+            float cx = Mathf.Floor(x0 / 32f) * 32f, cz = Mathf.Floor(z0 / 32f) * 32f;
+            var cnt = new Dictionary<long, int>(); var lo = new Dictionary<long, float>(); var hi = new Dictionary<long, float>();
+            for (int i = 0; i < n; i++)
+            {
+                long k = ((long)Mathf.FloorToInt((v[i].x - cx) / 32f) << 16) | (uint)Mathf.FloorToInt((v[i].z - cz) / 32f);
+                cnt[k] = (cnt.TryGetValue(k, out int c) ? c : 0) + 1;
+                lo[k] = lo.TryGetValue(k, out float a) ? Mathf.Min(a, v[i].y) : v[i].y;
+                hi[k] = hi.TryGetValue(k, out float b) ? Mathf.Max(b, v[i].y) : v[i].y;
+            }
+            var sb = new System.Text.StringBuilder();
+            sb.Append(string.Format(inv, "  {0} vertices, y {1:0.00} .. {2:0.00}, x from {3:0.0}, z from {4:0.0}\n", n, y0, y1, x0, z0));
+            var keys = new List<long>(cnt.Keys); keys.Sort();
+            foreach (long k in keys)
+                sb.Append(string.Format(inv, "    cell x {0,6:0} z {1,6:0}: {2,5} v, y {3:0.00} .. {4:0.00}{5}\n", cx + (k >> 16) * 32f, cz + (k & 0xFFFF) * 32f, cnt[k], lo[k], hi[k], hi[k] - lo[k] > 3f ? "   <-- over 3 m in one cell" : ""));
+            return sb.ToString();
+        }
+
+        /// <summary>Tools (12-05): a baked tile's rail mesh (the fourteenth) summarised.</summary>
+        public static string RailSummary(string folder, int tx, int tz)
+        {
+            var d = Read(folder, tx, tz, false);
+            if (d == null) return "  not read\n";
+            if (d.error != null) return "  " + d.error + "\n";
+            var m = d.meshes[MeshCount - 1];
+            string s = m == null ? "  no rail mesh in the file\n" : VertexSummary(m.v, m.n);
+            d.Release();
+            return s;
+        }
+
         [System.ThreadStatic] static ushort[] u16Scratch;
 
         /// <summary>Read a tile's file (any thread). Never throws: a failure

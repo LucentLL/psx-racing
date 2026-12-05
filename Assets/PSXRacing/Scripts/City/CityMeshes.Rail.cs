@@ -67,8 +67,9 @@ namespace PSXRacing.City
             }
         }
 
-        /// <summary>The highest drawn driving surface of this tile over plan point p, or NaN (none here).</summary>
-        static float RailRoadSurfaceY(Vector2 p)
+        /// <summary>The drawn driving surface of this tile over plan point p NEAREST the height `near`, within
+        /// CityRail.FlushReachM of it, or NaN (none here). Never the highest: a deck overhead is a driving surface too.</summary>
+        static float RailRoadSurfaceY(Vector2 p, float near)
         {
             if (!railRoadGathered) RailGatherRoads();
             int gx = Mathf.FloorToInt((p.x - railTileMin.x) / RailCell), gz = Mathf.FloorToInt((p.y - railTileMin.y) / RailCell);
@@ -85,9 +86,11 @@ namespace PSXRacing.City
                 const float eps = -1e-4f;
                 if (l1 < eps || l2 < eps || l3 < eps) continue;
                 float y = l1 * a.y + l2 * b.y + l3 * c.y;
-                if (float.IsNaN(best) || y > best) best = y;
+                if (CityRail.FlushHighest) { if (float.IsNaN(best) || y > best) best = y; }
+                else if (float.IsNaN(best) || Mathf.Abs(y - near) < Mathf.Abs(best - near)) best = y;
             }
-            return best;
+            if (CityRail.FlushHighest) return best;
+            return !float.IsNaN(best) && Mathf.Abs(best - near) <= CityRail.FlushReachM ? best : float.NaN;
         }
     }
 }
