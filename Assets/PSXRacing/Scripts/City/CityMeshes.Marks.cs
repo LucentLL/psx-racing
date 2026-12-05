@@ -77,7 +77,7 @@ namespace PSXRacing.City
             public int auxZones, auxMarks, goreZones, goreHostPieces, goreRampPieces, noGore, exitDrops, exitDropPieces, mouths, mouthsSkipped, mouthsDotted, mouthsDottedOut, mouthsDottedYellow,
                        lsLines, lsEdges, bays, groups, groupsSkipped, noseArrows, noseArrowsRefuge, noseSkipped, noseHatches, noseHatchBars, noseSolid, noseNoRoom, noseWhiteOnly, noseUnsteady, noseNoCentre, noseFlushTip, noseSolidFallback, ysDrawn, ysFallback, noseNonRefuge, arrowsL, arrowsR, yields, yieldsSkipped, yieldsTagged,
                        crosswalks, crosswalkBars, crosswalksSkipped, pocketLines, pocketArrows, pocketZoneLines,
-                       noseBayOpen, noseSplit, noseSplitHatched, noseMeeting, twltlPairs, vSplit, auxLaneLines;
+                       noseBayOpen, noseSplit, noseSplitHatched, noseMeeting, twltlPairs, vSplit, auxLaneLines, slivers, goreBlunt;
             public float auxM, exitDropM, lsM, buildMs, pocketM; public string partsMs = "";
             /// <summary>Per zone (by id): the gore's P on the host chain and
             /// the ramp travel at N and P (0: no gore).</summary>
@@ -222,14 +222,22 @@ namespace PSXRacing.City
             bool hostOk = false, rampOk = false;
             // (road forks 12-05) how far OUTSIDE the host's edge line the ramp's lane edge stands just past N: the gap
             // the gore's ramp-side line closes over its first metres so the two whites start at one point (GoreDrawn)
-            float gap0 = 0f;
+            float gap0 = 0f; bool blunt = false;
             if (LineModel.ForkLinesOn && z.HostAt(map, z.D + 0.05f, out var HN0, out float sN0, out int sideN0))
             {
                 LineModel.LinesAt(HN0, sN0, markLines);
                 var layN = LineModel.LayoutOf(HN0);
                 byte wantN = sideN0 > 0 ? LineModel.KEdgeP : LineModel.KEdgeM;
                 foreach (var l in markLines)
-                    if (layN.kind[l.k] == wantN) { gap0 = Mathf.Clamp(GoreInterp(pxa, pda, z.D + 0.05f) - sideN0 * l.lat, 0f, 1.5f); break; }
+                    if (layN.kind[l.k] == wantN)
+                    {
+                        // up to half a metre (a shoulder's rounding) is closed; a ramp whose own lanes stand further
+                        // off its host's at N keeps both lines where they are (an open V: counted, the zone's
+                        // geometry is off there, not its paint)
+                        float g = GoreInterp(pxa, pda, z.D + 0.05f) - sideN0 * l.lat;
+                        if (g > 0.5f) { MarkStats.goreBlunt++; blunt = true; } else gap0 = Mathf.Max(0f, g);
+                        break;
+                    }
             }
             // the host pieces over [D, xP]: the edge line CH, the ramp's lane edge CH
             var done = new HashSet<int>();
@@ -253,6 +261,8 @@ namespace PSXRacing.City
                 int k = LineOfKind(lay, sideH > 0 ? LineModel.KEdgeP : LineModel.KEdgeM);
                 if (k < 0) continue;
                 AddMark(new PaintMark { style = MkCH, edge = H.index, s0 = sa, s1 = sb, k = k, zone = z.id, what = "gore: host edge" });
+                // (an open V: the ramp's own ribbon paints its inner edge line from its own place; no second copy here)
+                if (!blunt)
                 AddMark(new PaintMark { style = MkGoreCH, edge = H.index, s0 = sa, s1 = sb, px = pxa, pd = pda, fromA = fromA, c0 = c0, sideH = sideH, zone = z.id,
                                         xN = z.D, blend = Mathf.Clamp(0.5f * (xP - z.D), 0.5f, 6f), gap0 = gap0, what = "gore: ramp lane edge" });
                 MarkStats.goreHostPieces++; hostOk = true;
@@ -317,6 +327,20 @@ namespace PSXRacing.City
             float inExt = ExtToward(E, sE, rL, lSign), inSh = ShoulderToward(E, sE, rL, lSign);
             var inLane = p + rL * (lSign * Mathf.Max(0f, inExt - inSh));
             var lineC = inLane - rL * (lSign * RoadProfiles.PaintHalfM);
+            if (LineModel.ForkLinesOn)
+            {
+                // (road forks 12-05, rule 1) THE RAMP'S OWN INNER EDGE LINE as its ribbon paints it (the model's line:
+                // its offset, shift and eases), not the edge rebuilt from the pavement's extents - where the pavement
+                // carries a widening the lanes never see, the rebuilt edge ran metres beside the ramp's real line
+                var tE = E.TangentAt(sE);
+                var leftE = new Vector2(-tE.y, tE.x);
+                bool innerPlus = (Vector2.Dot(leftE, rL) >= 0f) == (lSign > 0f);
+                LineModel.LinesAt(E, sE, goreLines);
+                var layE = LineModel.LayoutOf(E);
+                byte wantE = innerPlus ? LineModel.KEdgeP : LineModel.KEdgeM;
+                foreach (var l in goreLines)
+                    if (layE.kind[l.k] == wantE) { lineC = p + leftE * l.lat; break; }
+            }
             float hExt = HostEdgeNoAux(H, sM, rM, side, out float hSh);
             float g = Vector2.Dot(inLane - q, rM) * side - (hExt - hSh);
             gap = g - inSh - hSh;
@@ -368,7 +392,7 @@ namespace PSXRacing.City
             return Mathf.Lerp(hostLat, lat, f);
         }
 
-        static readonly List<LineModel.LineAt> markLines = new List<LineModel.LineAt>(16);
+        static readonly List<LineModel.LineAt> markLines = new List<LineModel.LineAt>(16), goreLines = new List<LineModel.LineAt>(16);
 
         /// <summary>The through lanes' edge on a side at s: the edge line where
         /// it would be with no aux lane (NaN: none).</summary>
@@ -1414,6 +1438,12 @@ namespace PSXRacing.City
                 c.loA = Mathf.Max(c.loA, latLA); c.hiA = Mathf.Min(c.hiA, latRA);
                 c.loB = Mathf.Max(c.loB, latLB); c.hiB = Mathf.Min(c.hiB, latRB);
                 if (c.hiA - c.loA < 0.005f && c.hiB - c.loB < 0.005f) continue;
+                // (road forks 12-05, rule 1) a mark's own line that has left this ribbon is not drawn as the hairline
+                // its clamp leaves along the pavement edge (the gore's ramp-side line past the host's shoulder: the
+                // owner's thin broken line out of the wedge); the ramp's own ribbon paints it from there
+                // (at either section: a span is one quad, so a line inside the ribbon at one section and outside at the
+                // other was drawn as a hairline triangle along the edge for the whole span)
+                if (LineModel.ForkLinesOn && c.extra && c.kind == 2 && (c.hiA - c.loA < 0.04f || c.hiB - c.loB < 0.04f)) { MarkStats.slivers++; continue; }
                 if (c.hiA < c.loA) c.hiA = c.loA;
                 if (c.hiB < c.loB) c.hiB = c.loB;
                 mcols[w++] = c;

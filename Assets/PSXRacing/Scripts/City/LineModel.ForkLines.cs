@@ -11,5 +11,8 @@ namespace PSXRacing.City
     public static partial class LineModel
     {
         public static bool ForkLinesOn = System.Environment.GetEnvironmentVariable("PSX_CITY_FORKLINES") != "0";
+        /// <summary>The flattest ease (length : lateral move) over which an aux lane's outer edge line follows the
+        /// pavement out to a wider ramp's outer lane edge (<see cref="AuxLineShift"/>).</summary>
+        public const float AuxLineRatio = 12f;
     }
 }

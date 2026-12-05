@@ -346,7 +346,8 @@ namespace PSXRacing.City
                 // (road forks 12-05, rules 3 / 4 / 7) the pavement widens to the ramp's own width over the last auxLs
                 // before N; where the ramp brings more lanes than the aux lane carries, the edge line follows that
                 // edge (it stayed a lane out and ran into the ramp's lane line at N, the new lane growing outside it)
-                if (ForkLinesOn && ez[i].auxLineN > ez[i].auxW + 0.3f && ez[i].auxLs > 1e-3f && x <= ez[i].auxD + 1e-3f && x >= ez[i].auxXF && x > ez[i].auxD - ez[i].auxLs)
+                // (only where that ease is a taper, 12:1 or flatter: a shorter one would put a jog in the line)
+                if (ForkLinesOn && ez[i].auxLineN > ez[i].auxW + 0.3f && ez[i].auxLs >= AuxLineRatio * (ez[i].auxLineN - ez[i].auxW) && x <= ez[i].auxD + 1e-3f && x >= ez[i].auxXF && x > ez[i].auxD - ez[i].auxLs)
                     w = ez[i].auxW + (ez[i].auxLineN - ez[i].auxW) * Smooth((x - (ez[i].auxD - ez[i].auxLs)) / ez[i].auxLs);
                 if (w > a) a = w;
             }

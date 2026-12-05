@@ -152,12 +152,35 @@ namespace PSXRacing.EditorTools
                 // the line model at the named nodes, and (PSX_FL_SHOOT=1) the frames in the same editor
                 var dump = new StringBuilder(); var la = new List<LineModel.LineAt>(); var trims = CityMeshes.NodeTrims(map);
                 foreach (int n in new[] { 236, 2913, 561, 4818, 3583 }) Dump(map, trims, n, dump, la);
+                foreach (var tok in (Environment.GetEnvironmentVariable("PSX_FL_NODES") ?? "").Split(','))
+                    if (int.TryParse(tok.Trim(), out int nx) && nx >= 0 && nx < map.nodes.Length) Dump(map, trims, nx, dump, la);
                 File.WriteAllText(Path.Combine(Root, "forklines_dump_" + Tag + ".txt"), dump.ToString());
                 if (Environment.GetEnvironmentVariable("PSX_FL_SHOOT") == "1") Shoot(Path.Combine(Root, "forklines_places.tsv"));
+                // THE LANE DATA traffic, the rivals and the race line read, and the pavement edges: one number over every
+                // edge (9 stations: the lanes' centre, the lane point (zone lanes included), both pavement extents, to
+                // 0.1 mm) - the same with the switch off and on means the switch moves no lane and no pavement edge
+                {
+                    ulong h = 1469598103934665603UL; long samples = 0;
+                    void Mix(float v) { unchecked { h ^= (ulong)(long)Mathf.RoundToInt(v * 10000f); h *= 1099511628211UL; } }
+                    foreach (var e in map.edges)
+                    {
+                        if (e.a == e.b || e.length < 0.5f) continue;
+                        for (int q = 0; q <= 8; q++)
+                        {
+                            float s = e.length * q / 8f;
+                            Mix(LineModel.LaneCentre(e, s));
+                            var lp = LineModel.LanePoint(e, s); Mix(lp.x); Mix(lp.y);
+                            LineModel.Extents(e, s, out float xm, out float xp); Mix(xm); Mix(xp);
+                            samples++;
+                        }
+                    }
+                    log.Append($"lane + pavement data: hash {h:X16} over {samples} stations of {map.edges.Length} edges; forklines {LineModel.ForkLinesOn}\n");
+                }
                 // THE CAUSES, counted over the whole city's zones (the marks' tally is the last NodeTrims')
                 var st = CityMeshes.MarkStats;
-                int wider = zs.Count(z => z.brLaneW > z.target + 0.3f && z.ls > 1e-3f), multi = CityMeshes.Zones.Count(z => z.k >= 2);
-                log.Append($"causes: gore V zones {st.goreZones} of {zs.Count} ramp / aux zones (no gore {st.noGore}); ramp wider than its aux lane {wider}; aux runs of 2+ lanes {multi} (bays {CityMeshes.Zones.Count(z => z.k >= 2 && z.bay)}); " +
+                int widerAll = zs.Count(z => z.brLaneW > z.target + 0.3f), wider = zs.Count(z => z.brLaneW > z.target + 0.3f && z.ls >= LineModel.AuxLineRatio * (z.brLaneW - z.target)), multi = CityMeshes.Zones.Count(z => z.k >= 2);
+                log.Append($"causes: gore V zones {st.goreZones} of {zs.Count} ramp / aux zones (no gore {st.noGore}); ramp wider than its aux lane {widerAll}, of which the edge line now follows the pavement {wider} (the rest: no room for a 12:1 ease); aux runs of 2+ lanes {multi} (bays {CityMeshes.Zones.Count(z => z.k >= 2 && z.bay)}); " +
+                           $"gores whose ramp lanes stand over 0.5 m off the host's at the nose (open V) {st.goreBlunt}; " +
                            $"shallow mouths with a solid line across (outside the Five Points scope) {st.mouthsDottedOut}, dotted now {st.mouthsDotted}; forklines {LineModel.ForkLinesOn}\n");
                 log.Append($"places: 5 named + {nz} of {zs.Count} ramp / aux zones (every 30th; {CityMeshes.Zones.Count} zones with bays) + {nf} of {forks.Count} surface forks / merges with no zone + {nd} of {drops.Count} lane drops\n");
             }
