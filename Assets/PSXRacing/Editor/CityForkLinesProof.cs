@@ -278,6 +278,57 @@ namespace PSXRacing.EditorTools
             Debug.Log($"[ForkLines] {n} frames ({Tag}) in {outDir}; forklines {LineModel.ForkLinesOn}");
         }
 
+        /// <summary>COST: the tiles of the first 12 places of the every-30th zone list, built with the switch off
+        /// and on in one editor (trims recomputed for each arm; each arm built three times, the fastest pass kept):
+        /// tile build ms and road triangles, mean and worst. Writes forklines_cost.txt.
+        ///   -executeMethod PSXRacing.EditorTools.CityForkLinesProof.RunCost   (-nographics is fine)</summary>
+        public static void RunCost()
+        {
+            int code = 0;
+            var log = new StringBuilder();
+            try
+            {
+                var map = CityMap.Get();
+                CityMeshes.NodeTrims(map);
+                var zs = CityMeshes.Zones.Where(z => !z.bay).ToList();
+                var tiles = new List<(int x, int z)>();
+                for (int i = 0; i < zs.Count && tiles.Count < 12; i += 30)
+                {
+                    var p = map.nodes[zs[i].node];
+                    var tk = (Mathf.FloorToInt(p.x / CityMeshes.TileSize), Mathf.FloorToInt(p.y / CityMeshes.TileSize));
+                    if (!tiles.Contains(tk)) tiles.Add(tk);
+                }
+                var none = new Dictionary<long, List<CityBuildings.B>>();
+                var ms = new Dictionary<bool, float[]>(); var tris = new Dictionary<bool, int[]>();
+                foreach (bool on in new[] { false, true, false, true })
+                {
+                    LineModel.ForkLinesOn = on;
+                    var t = CityMeshes.ComputeTrims(map);
+                    if (!ms.ContainsKey(on)) { ms[on] = Enumerable.Repeat(float.MaxValue, tiles.Count).ToArray(); tris[on] = new int[tiles.Count]; }
+                    for (int pass = 0; pass < 3; pass++)
+                        for (int i = 0; i < tiles.Count; i++)
+                        {
+                            var sw = System.Diagnostics.Stopwatch.StartNew();
+                            var tm = CityMeshes.Build(map, t, none, tiles[i].x, tiles[i].z);
+                            float e = (float)sw.Elapsed.TotalMilliseconds;
+                            if (e < ms[on][i]) ms[on][i] = e;
+                            tris[on][i] = tm?.roads != null ? tm.roads.triangles.Length / 3 : 0;
+                            if (tm != null)
+                                foreach (var m in new[] { tm.ground, tm.roads, tm.barriers, tm.kerbs, tm.buildings }) if (m != null) UnityEngine.Object.DestroyImmediate(m);
+                        }
+                }
+                log.Append($"COST, {tiles.Count} zone tiles (the tiles of every 30th ramp / aux zone, the first 12), no buildings, the fastest of 3 passes x 2 rounds a tile:\n");
+                log.Append(string.Format(Inv, "  tile build ms   OFF mean {0:0.0} worst {1:0.0} | ON mean {2:0.0} worst {3:0.0}\n", ms[false].Average(), ms[false].Max(), ms[true].Average(), ms[true].Max()));
+                log.Append(string.Format(Inv, "  road triangles  OFF mean {0:0} worst {1} | ON mean {2:0} worst {3}\n", tris[false].Average(), tris[false].Max(), tris[true].Average(), tris[true].Max()));
+                for (int i = 0; i < tiles.Count; i++)
+                    log.Append(string.Format(Inv, "  tile {0},{1}: ms {2:0.0} | {3:0.0}; triangles {4} | {5}\n", tiles[i].x, tiles[i].z, ms[false][i], ms[true][i], tris[false][i], tris[true][i]));
+            }
+            catch (Exception ex) { log.Append("FAILED: " + ex + "\n"); code = 1; }
+            File.WriteAllText(Path.Combine(Root, "forklines_cost.txt"), log.ToString());
+            Debug.Log("[ForkLines] " + log);
+            if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(code);
+        }
+
         public static void RunShots()
         {
             int code = 0;
