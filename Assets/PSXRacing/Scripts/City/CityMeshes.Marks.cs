@@ -59,6 +59,10 @@ namespace PSXRacing.City
             public float[] px, pd; public bool fromA; public float c0, xN, blend; public int sideH;
             public List<Vector2[]> pieces; public float[] bps; public float hdg;
             public int zone; public string what; public bool yellow;
+            /// <summary>(road forks 12-05) MkAuxDW / MkAuxLS: the lanes the aux run carries (lane lines between them).</summary>
+            public int lanes;
+            /// <summary>(road forks 12-05) MkGoreCH: the gap between the ramp's lane edge and the host's edge line at N.</summary>
+            public float gap0;
             /// <summary>(road-surface round 2) MkPick: the picked line; MkBand: an offset off the band's left edge.</summary>
             public JunctionMeasures.LineM pick; public float off;
         }
@@ -73,7 +77,7 @@ namespace PSXRacing.City
             public int auxZones, auxMarks, goreZones, goreHostPieces, goreRampPieces, noGore, exitDrops, exitDropPieces, mouths, mouthsSkipped, mouthsDotted, mouthsDottedOut, mouthsDottedYellow,
                        lsLines, lsEdges, bays, groups, groupsSkipped, noseArrows, noseArrowsRefuge, noseSkipped, noseHatches, noseHatchBars, noseSolid, noseNoRoom, noseWhiteOnly, noseUnsteady, noseNoCentre, noseFlushTip, noseSolidFallback, ysDrawn, ysFallback, noseNonRefuge, arrowsL, arrowsR, yields, yieldsSkipped, yieldsTagged,
                        crosswalks, crosswalkBars, crosswalksSkipped, pocketLines, pocketArrows, pocketZoneLines,
-                       noseBayOpen, noseSplit, noseSplitHatched, noseMeeting, twltlPairs;
+                       noseBayOpen, noseSplit, noseSplitHatched, noseMeeting, twltlPairs, vSplit, auxLaneLines;
             public float auxM, exitDropM, lsM, buildMs, pocketM; public string partsMs = "";
             /// <summary>Per zone (by id): the gore's P on the host chain and
             /// the ramp travel at N and P (0: no gore).</summary>
@@ -179,7 +183,7 @@ namespace PSXRacing.City
                     if (z.bay && BayMarksOn && q.side > 0)
                         for (float sa = b - 6f, n = 0; sa - ArrowH >= a + 2f && n < 6; sa -= BayArrowEveryM, n++)
                             if (PocketArrow(t, e, sa, Mathf.Min(q.auxW, PocketLaneM))) MarkStats.pocketArrows++;
-                    AddMark(new PaintMark { style = pocket ? MkAuxLS : MkAuxDW, edge = ei, s0 = a, s1 = b, side = q.side, zone = z.id });
+                    AddMark(new PaintMark { style = pocket ? MkAuxLS : MkAuxDW, edge = ei, s0 = a, s1 = b, side = q.side, zone = z.id, lanes = z.k });
                     MarkStats.auxMarks++; MarkStats.auxM += b - a; any = true;
                     if (pocket) { MarkStats.pocketZoneLines++; if (b - a > arrowLen) { arrowLen = b - a; arrowE = e; arrowS = b - 6f; arrowW = q.auxW; } }
                 }
@@ -216,6 +220,17 @@ namespace PSXRacing.City
             MarkStats.gore[z.id] = (xP, tO, tP);
             var pxa = px.ToArray(); var pda = pd.ToArray();
             bool hostOk = false, rampOk = false;
+            // (road forks 12-05) how far OUTSIDE the host's edge line the ramp's lane edge stands just past N: the gap
+            // the gore's ramp-side line closes over its first metres so the two whites start at one point (GoreDrawn)
+            float gap0 = 0f;
+            if (LineModel.ForkLinesOn && z.HostAt(map, z.D + 0.05f, out var HN0, out float sN0, out int sideN0))
+            {
+                LineModel.LinesAt(HN0, sN0, markLines);
+                var layN = LineModel.LayoutOf(HN0);
+                byte wantN = sideN0 > 0 ? LineModel.KEdgeP : LineModel.KEdgeM;
+                foreach (var l in markLines)
+                    if (layN.kind[l.k] == wantN) { gap0 = Mathf.Clamp(GoreInterp(pxa, pda, z.D + 0.05f) - sideN0 * l.lat, 0f, 1.5f); break; }
+            }
             // the host pieces over [D, xP]: the edge line CH, the ramp's lane edge CH
             var done = new HashSet<int>();
             for (int j = 0; j < host.seg.Count; j++)
@@ -239,7 +254,7 @@ namespace PSXRacing.City
                 if (k < 0) continue;
                 AddMark(new PaintMark { style = MkCH, edge = H.index, s0 = sa, s1 = sb, k = k, zone = z.id, what = "gore: host edge" });
                 AddMark(new PaintMark { style = MkGoreCH, edge = H.index, s0 = sa, s1 = sb, px = pxa, pd = pda, fromA = fromA, c0 = c0, sideH = sideH, zone = z.id,
-                                        xN = z.D, blend = Mathf.Clamp(0.5f * (xP - z.D), 0.5f, 6f), what = "gore: ramp lane edge" });
+                                        xN = z.D, blend = Mathf.Clamp(0.5f * (xP - z.D), 0.5f, 6f), gap0 = gap0, what = "gore: ramp lane edge" });
                 MarkStats.goreHostPieces++; hostOk = true;
             }
             // the ramp pieces over [tO, tP]: their inner edge line white
@@ -315,18 +330,18 @@ namespace PSXRacing.City
         static float GoreLat(PaintMark m, CityMap.Edge e, float s)
         {
             float x = m.c0 + (m.fromA ? s : e.length - s);
-            var px = m.px; var pd = m.pd;
-            float d;
-            if (x <= px[0]) d = pd[0];
-            else if (x >= px[px.Length - 1]) d = pd[pd.Length - 1];
-            else
-            {
-                int lo = 0, hi = px.Length - 1;
-                while (hi - lo > 1) { int mid = (lo + hi) >> 1; if (px[mid] <= x) lo = mid; else hi = mid; }
-                float f = (x - px[lo]) / Mathf.Max(1e-4f, px[hi] - px[lo]);
-                d = Mathf.Lerp(pd[lo], pd[hi], f);
-            }
-            return m.sideH * d;
+            return m.sideH * GoreInterp(m.px, m.pd, x);
+        }
+
+        /// <summary>The ramp's lane edge line off the host's line (toward the zone side) at host-chain x.</summary>
+        static float GoreInterp(float[] px, float[] pd, float x)
+        {
+            if (x <= px[0]) return pd[0];
+            if (x >= px[px.Length - 1]) return pd[pd.Length - 1];
+            int lo = 0, hi = px.Length - 1;
+            while (hi - lo > 1) { int mid = (lo + hi) >> 1; if (px[mid] <= x) lo = mid; else hi = mid; }
+            float f = (x - px[lo]) / Mathf.Max(1e-4f, px[hi] - px[lo]);
+            return Mathf.Lerp(pd[lo], pd[hi], f);
         }
 
         /// <summary>The gore's ramp-side line as drawn, from the host's edge line
@@ -338,9 +353,18 @@ namespace PSXRacing.City
         static float GoreDrawn(PaintMark m, CityMap.Edge e, float s, float hostLat)
         {
             float lat = GoreLat(m, e, s);
-            lat = m.sideH > 0 ? Mathf.Max(lat, hostLat) : Mathf.Min(lat, hostLat);
             float x = m.c0 + (m.fromA ? s : e.length - s);
             float f = LineModel.Smooth((x - m.xN) / Mathf.Max(0.1f, m.blend));
+            if (LineModel.ForkLinesOn)
+            {
+                // (road forks 12-05, rules 1 / 2) THE RAMP'S OWN LANE EDGE, where its own ribbon paints it too once it
+                // is over its own pavement: one line, not the eased copy beside the real one (the owner's "line on
+                // top of a line" out of the wedge). Only a real gap at N is closed over the first metres; the line is
+                // never inside the host's.
+                lat -= m.sideH * m.gap0 * (1f - f);
+                return m.sideH > 0 ? Mathf.Max(lat, hostLat) : Mathf.Min(lat, hostLat);
+            }
+            lat = m.sideH > 0 ? Mathf.Max(lat, hostLat) : Mathf.Min(lat, hostLat);
             return Mathf.Lerp(hostLat, lat, f);
         }
 
@@ -1250,6 +1274,23 @@ namespace PSXRacing.City
         /// lines, and the pavement between - subdivided where a glyph lies in
         /// it. Returns the quads drawn.
         /// </summary>
+        /// <summary>(road forks 12-05, rule 1) An aux run that carries two or more lanes (a two-lane exit's lanes
+        /// between the node and the nose, a double turn bay): the lane lines BETWEEN its lanes, broken white, each
+        /// only where the lane beyond it has its width (rule 4). Before, the run had the one line at the through
+        /// lanes' edge and its lanes ran unmarked into the ramp's own lane line.</summary>
+        static void AuxLaneLines(CityMap.Edge e, float sA, float sB, PaintMark m, float la, float lb, float PH, float wHi, float wLo)
+        {
+            if (!LineModel.ForkLinesOn || m.lanes < 2) return;
+            float wa = LineModel.AuxLineShift(e, sA, m.side), wb = LineModel.AuxLineShift(e, sB, m.side);
+            for (int j = 1; j < m.lanes; j++)
+            {
+                float o = j * RoadProfiles.LaneM;
+                if (wa < o + 0.6f * RoadProfiles.LaneM || wb < o + 0.6f * RoadProfiles.LaneM) break;
+                mcols.Add(new MCol { loA = la + m.side * o - PH, hiA = la + m.side * o + PH, loB = lb + m.side * o - PH, hiB = lb + m.side * o + PH, kind = 1, uL = wHi, uR = wLo, k = -1, extra = true });
+                MarkStats.auxLaneLines++;
+            }
+        }
+
         static int EmitMarked(Bucket bk, CityMap.Edge e, in Section A, in Section B, float v0, float v1,
                               LineModel.Layout lay, LineModel.Layout tex, float latLA, float latRA, float latLB, float latRB)
         {
@@ -1312,6 +1353,7 @@ namespace PSXRacing.City
                     float la = AuxThroughLat(e, A.s, m.side), lb = AuxThroughLat(e, B.s, m.side);
                     if (float.IsNaN(la) || float.IsNaN(lb)) continue;
                     Add(la - DWHalf, la + DWHalf, lb - DWHalf, lb + DWHalf, 3, wHi, wLo, -1, true);
+                    AuxLaneLines(e, A.s, B.s, m, la, lb, PH, wHi, wLo);
                 }
                 else if (m.style == MkAuxLS)
                 {
@@ -1319,6 +1361,7 @@ namespace PSXRacing.City
                     float la = AuxThroughLat(e, A.s, m.side), lb = AuxThroughLat(e, B.s, m.side);
                     if (float.IsNaN(la) || float.IsNaN(lb)) continue;
                     Add(la - PH, la + PH, lb - PH, lb + PH, 2, wHi, wLo, -1, true);
+                    AuxLaneLines(e, A.s, B.s, m, la, lb, PH, wHi, wLo);
                 }
                 else if (m.style == MkGoreCH)
                 {
@@ -1385,6 +1428,23 @@ namespace PSXRacing.City
                     {
                         if (p.kind == 2 && c.kind == 2)
                         {
+                            // (road forks 12-05, rule 2) two solid lines that lie on each other at ONE end of the span
+                            // and have parted by the other are a V from one point: each keeps its own column, sharing a
+                            // boundary where they meet - their union filled the gore between them for the whole span
+                            // (owner 12-05: a filled wedge with a notch)
+                            bool ovA = c.loA < p.hiA - 0.002f, ovB = c.loB < p.hiB - 0.002f;
+                            if (LineModel.ForkLinesOn && ovA != ovB)
+                            {
+                                float lo = ovA ? Mathf.Max(p.loA, c.loA) : Mathf.Max(p.loB, c.loB), hi = ovA ? Mathf.Min(p.hiA, c.hiA) : Mathf.Min(p.hiB, c.hiB);
+                                if (lo <= hi + 1e-4f)
+                                {
+                                    float mid = 0.5f * (lo + hi);
+                                    if (ovA) { p.hiA = mid; c.loA = mid; } else { p.hiB = mid; c.loB = mid; }
+                                    mcols[w - 1] = p; mcols[w++] = c;
+                                    MarkStats.vSplit++;
+                                    continue;
+                                }
+                            }
                             p.loA = Mathf.Min(p.loA, c.loA); p.loB = Mathf.Min(p.loB, c.loB);
                             p.hiA = Mathf.Max(p.hiA, c.hiA); p.hiB = Mathf.Max(p.hiB, c.hiB);
                             mcols[w - 1] = p;

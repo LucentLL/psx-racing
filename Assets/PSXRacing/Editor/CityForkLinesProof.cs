@@ -55,6 +55,113 @@ namespace PSXRacing.EditorTools
             return best;
         }
 
+        /// <summary>A place row at a point of an edge (the eye walks back along the travel direction dir).</summary>
+        static string RowAt(CityMap map, string id, CityMap.Edge e, float s, int dir, string kind, float half = 36f)
+        {
+            s = Mathf.Clamp(s, 0f, e.length);
+            var p = e.PointAt(s); var tg = e.TangentAt(s) * dir;
+            return string.Format(Inv, "{0}\t{1:0.00}\t{2:0.00}\t{3}\t{4:0.0}\t{5}\t{6:0}\t\t{7}\t{8:0.0000}\t{9:0.0000}\n", id, p.x, p.y, e.index, s, dir, half, kind, tg.x, tg.y);
+        }
+
+        /// <summary>A merge zone's row: at its nose N. A split: on the host at N, the eye coming through the node;
+        /// a merge: on the ramp where its ribbon ends at N, the eye coming down the ramp.</summary>
+        static string ZoneRow(CityMap map, string id, CityMeshes.MergeZone z, string kind)
+        {
+            string what = $"{kind} zone {(z.merge ? "merge" : "split")} {z.style}{z.k}{(z.bay ? " bay" : "")} n{z.node} host e{z.host} branch e{z.branch}";
+            if (z.merge && z.cutEdge >= 0)
+            {
+                var c = map.edges[z.cutEdge];
+                return RowAt(map, id, c, z.sCut, 1, what);
+            }
+            if (z.HostAt(map, z.D, out var H, out float s, out _) && z.HostAt(map, Mathf.Max(0f, z.D - 1f), out var H0, out float s0, out _))
+                return RowAt(map, id, H, s, H0 == H ? (s >= s0 ? 1 : -1) : (H.a == z.node || !H.oneway ? 1 : 1), what);
+            int eye = EyeEdge(map, z.node);
+            return eye >= 0 ? RowAt(map, id, map.edges[eye], map.edges[eye].b == z.node ? map.edges[eye].length : 0f, map.edges[eye].b == z.node ? 1 : -1, what) : "";
+        }
+
+        /// <summary>A node's row: its zone's when it has one, else the node itself, the eye on the arriving arm.</summary>
+        static string NodeRow(CityMap map, string id, int n, string kind)
+        {
+            foreach (var z in CityMeshes.Zones) if (z.node == n && !z.bay) return ZoneRow(map, id, z, kind);
+            int eye = EyeEdge(map, n);
+            if (eye < 0) return "";
+            var e = map.edges[eye];
+            return RowAt(map, id, e, e.b == n ? e.length : 0f, e.b == n ? 1 : -1, kind + " n" + n);
+        }
+
+        /// <summary>THE PLACES, by rule (no place is picked by eye): the owner's fork (n2913) and the three places of
+        /// 12-04 (n561, n4818, n3583); every 30th merge zone that is not a turn bay, in the zone list's stored order
+        /// (index 0, 30, 60 ...); five one-way surface-street forks / merges with no zone (3 arms, all one-way, no
+        /// arm above primary), every (count / 5)th in node order; five lane drops away from a zone (TAPR records
+        /// flagged a drop, not a turn bay, no arm above primary), every (count / 5)th in stored order.</summary>
+        public static void RunPlaces()
+        {
+            int code = 0;
+            var log = new StringBuilder();
+            try
+            {
+                var map = CityMap.Get();
+                CityMeshes.NodeTrims(map);
+                var sb = new StringBuilder("id\tx\tz\tedge\ts\tdir\thalf\tviews\tkind\tupx\tupz\n");
+                // the owner's fork: n236, the two-lane ramp from I-485 that splits to I-77 north (left) and south (right)
+                sb.Append(NodeRow(map, "own_n236", 236, "owner 12-05 ramp fork"));
+                // the same place from where he took his picture (about 22 m before the gore point)
+                sb.Append(NodeRow(map, "own_n236_near", 236, "owner 12-05 ramp fork, 22 m before").TrimEnd('\n') + "\t22\n");
+                sb.Append(NodeRow(map, "x_n2913", 2913, "ramp fork at a terminal (the first candidate)"));
+                sb.Append(NodeRow(map, "y_n561", 561, "12-04 fwy"));
+                sb.Append(NodeRow(map, "y_n4818", 4818, "12-04 Independence"));
+                sb.Append(NodeRow(map, "y_n3583", 3583, "12-04 Wendover"));
+                var zs = CityMeshes.Zones.Where(z => !z.bay).ToList();
+                int nz = 0;
+                for (int i = 0; i < zs.Count; i += 30) { sb.Append(ZoneRow(map, "z" + i, zs[i], "every 30th")); nz++; }
+                var zoneNodes = new HashSet<int>(CityMeshes.Zones.Select(z => z.node));
+                var forks = new List<int>();
+                for (int n = 0; n < map.nodes.Length; n++)
+                {
+                    var arms = map.nodeEdges[n];
+                    if (arms.Count != 3 || zoneNodes.Contains(n)) continue;
+                    int ins = 0, outs = 0; bool ok = true;
+                    foreach (int ei in arms)
+                    {
+                        var e = map.edges[ei];
+                        if (!e.oneway || e.a == e.b || e.cls > 3 || e.tunnel) { ok = false; break; }
+                        if (e.b == n) ins++; else outs++;
+                    }
+                    if (ok && ins >= 1 && outs >= 1) forks.Add(n);
+                }
+                int stepF = Mathf.Max(1, forks.Count / 5), nf = 0;
+                for (int i = 0; i < forks.Count && nf < 5; i += stepF, nf++) sb.Append(NodeRow(map, "sf" + forks[i], forks[i], "surface fork / merge, no zone"));
+                var drops = new List<LineModel.Tapr>();
+                if (map.tapr != null)
+                    foreach (var t in map.tapr)
+                    {
+                        if ((t.flags & 4) == 0 || (t.flags & (1 | 16)) != 0 || t.len < 1f) continue;
+                        var e = map.edges[t.edge];
+                        if (e.cls > 3 || e.tunnel || e.a == e.b) continue;
+                        int node = t.end == 0 ? e.a : e.b;
+                        if (zoneNodes.Contains(node) || map.nodeEdges[node].Count != 2) continue;
+                        drops.Add(t);
+                    }
+                int stepD = Mathf.Max(1, drops.Count / 5), nd = 0;
+                for (int i = 0; i < drops.Count && nd < 5; i += stepD, nd++)
+                {
+                    var t = drops[i]; var e = map.edges[t.edge];
+                    sb.Append(RowAt(map, "ld" + t.edge, e, t.end == 0 ? 0f : e.length, t.end == 0 ? -1 : 1, $"lane drop e{t.edge} end {t.end} side {t.side} dw {t.dw.ToString("0.0", Inv)} len {t.len.ToString("0", Inv)}"));
+                }
+                File.WriteAllText(Path.Combine(Root, "forklines_places.tsv"), sb.ToString());
+                // the line model at the named nodes, and (PSX_FL_SHOOT=1) the frames in the same editor
+                var dump = new StringBuilder(); var la = new List<LineModel.LineAt>(); var trims = CityMeshes.NodeTrims(map);
+                foreach (int n in new[] { 236, 2913, 561, 4818, 3583 }) Dump(map, trims, n, dump, la);
+                File.WriteAllText(Path.Combine(Root, "forklines_dump_" + Tag + ".txt"), dump.ToString());
+                if (Environment.GetEnvironmentVariable("PSX_FL_SHOOT") == "1") Shoot(Path.Combine(Root, "forklines_places.tsv"));
+                log.Append($"places: 5 named + {nz} of {zs.Count} ramp / aux zones (every 30th; {CityMeshes.Zones.Count} zones with bays) + {nf} of {forks.Count} surface forks / merges with no zone + {nd} of {drops.Count} lane drops\n");
+            }
+            catch (Exception ex) { log.Append("FAILED: " + ex + "\n"); code = 1; }
+            File.WriteAllText(Path.Combine(Root, "forklines_places.txt"), log.ToString());
+            Debug.Log("[ForkLines] " + log);
+            if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(code);
+        }
+
         public static void RunProbe()
         {
             int code = 0;
@@ -68,8 +175,10 @@ namespace PSXRacing.EditorTools
                 foreach (var tok in (Environment.GetEnvironmentVariable("PSX_FL_NODES") ?? "").Split(','))
                 {
                     if (!int.TryParse(tok.Trim(), out int n) || n < 0 || n >= map.nodes.Length) continue;
+                    tsv.Append(NodeRow(map, "n" + n, n, "probe"));
+                    // the node itself too (the zone's row is at its nose)
                     int eye = EyeEdge(map, n);
-                    if (eye >= 0) tsv.Append(Row(map, "n" + n, n, eye, "probe"));
+                    if (eye >= 0) tsv.Append(Row(map, "n" + n + "node", n, eye, "probe node"));
                     Dump(map, trims, n, sb, la);
                 }
                 string list = Path.Combine(Root, "forklines_probe.tsv");

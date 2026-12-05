@@ -106,6 +106,7 @@ namespace PSXRacing.EditorTools
                     // walk 45 m back along the road (through mitred joints)
                     // (road forks 12-05) PSX_LG_BACK: metres before the place (default 45); PSX_LG_DRIVE1080=1: 1920 x 1080
                     float backM = float.TryParse(Environment.GetEnvironmentVariable("PSX_LG_BACK"), System.Globalization.NumberStyles.Float, inv, out float bkv) && bkv > 1f ? bkv : 45f;
+                    if (c.Length > 11 && float.TryParse(c[11], System.Globalization.NumberStyles.Float, inv, out float bkr) && bkr > 1f) backM = bkr;   // column 12: this row's own
                     bool hd = Environment.GetEnvironmentVariable("PSX_LG_DRIVE1080") == "1";
                     var ce = e; float cs = s; int cd = dirGo; float left = backM;
                     for (int guard = 0; guard < 8 && left > 0.01f; guard++)

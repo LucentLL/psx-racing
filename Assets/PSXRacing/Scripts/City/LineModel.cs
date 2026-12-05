@@ -80,6 +80,10 @@ namespace PSXRacing.City
             /// from auxWN, the ramp's own outer edge there), a smoothstep taper
             /// to 0 over the auxLt before auxXF, nothing past N.</summary>
             public bool aux; public sbyte auxArm; public float auxD, auxWN, auxW, auxLs, auxXF, auxLt; public int auxZone;
+            /// <summary>(road forks 12-05) the ramp's own lanes' width at N: where the ramp brings more lanes than the
+            /// aux lane carries, the outer edge line follows the pavement edge out to the ramp's outer lane edge over
+            /// the last auxLs before N (<see cref="AuxLineShift"/>); 0: none.</summary>
+            public float auxLineN;
             /// <summary>The medians pass round 2 (2026-11-02), A REFUGE
             /// ISLAND'S PROFILE: the value is sampled, not eased - prof[k] at
             /// k * profDs from this edge's near end (chain distance profD0 =
@@ -339,6 +343,11 @@ namespace PSXRacing.City
                 if (!ez[i].aux || (ez[i].side > 0) != (side > 0)) continue;
                 float x = ez[i].auxArm * (ez[i].d0 + (ez[i].fromA ? s : e.length - s));
                 float w = x > ez[i].auxD + 1e-3f ? 0f : x >= ez[i].auxXF ? ez[i].auxW : AuxProfile(ez[i], x);
+                // (road forks 12-05, rules 3 / 4 / 7) the pavement widens to the ramp's own width over the last auxLs
+                // before N; where the ramp brings more lanes than the aux lane carries, the edge line follows that
+                // edge (it stayed a lane out and ran into the ramp's lane line at N, the new lane growing outside it)
+                if (ForkLinesOn && ez[i].auxLineN > ez[i].auxW + 0.3f && ez[i].auxLs > 1e-3f && x <= ez[i].auxD + 1e-3f && x >= ez[i].auxXF && x > ez[i].auxD - ez[i].auxLs)
+                    w = ez[i].auxW + (ez[i].auxLineN - ez[i].auxW) * Smooth((x - (ez[i].auxD - ez[i].auxLs)) / ez[i].auxLs);
                 if (w > a) a = w;
             }
             return a;
