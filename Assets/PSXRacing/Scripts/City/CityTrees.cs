@@ -534,6 +534,8 @@ namespace PSXRacing.City
         /// <summary>Set while a lot's tree is being planted: the mask's lot
         /// bit is no refusal then.</summary>
         static bool lotNow;
+        /// <summary>(yards fix) set while a yard island's tree is planted: the mask's Other bit still refuses it.</summary>
+        static bool islandNow;
         /// <summary>Every lot tree planted since a tool last reset it.</summary>
         public static int LotPlantedTotal;
         /// <summary>(city-ground round 3) of them, the trees in a yard's row-end islands.</summary>
@@ -560,9 +562,9 @@ namespace PSXRacing.City
                         var hr = L.holes[h]; var c = Vector2.zero; foreach (var q in hr) c += q; c /= hr.Length;
                         if (c.x < min.x || c.y < min.y || c.x >= min.x + size || c.y >= min.y + size) continue;
                         if (density < 1f && Hash01(li, 60000 + h, 950) > density) continue;
-                        lotNow = true;
+                        lotNow = true; islandNow = true;
                         bool ok = TryPlant(map, occ, tt, c, li, 60000 + h, 901, CityCanopy.CellFraction(c.x, c.y), distUp, -1f);
-                        lotNow = false;
+                        lotNow = false; islandNow = false;
                         if (ok) { tt.lotPlanted++; LotPlantedTotal++; IslandPlantedTotal++; }
                     }
                     continue;
@@ -719,7 +721,7 @@ namespace PSXRacing.City
             for (int attempt = 0; attempt < 2; attempt++)
             {
                 byte b = occ.At(p);
-                if (lotNow) b &= unchecked((byte)~RoadsideOccupancy.Other);   // (a lot's own tree: PlantLots)
+                if (lotNow && !islandNow) b &= unchecked((byte)~RoadsideOccupancy.Other);   // (yards fix: a yard island's tree keeps the whole mask - its row marks nothing)   // (a lot's own tree: PlantLots)
                 if (b != 0) { tt.rejects[FirstBit(b)]++; return false; }
                 if (Taken(occ, p)) { tt.rejects[RejectSpacing]++; return false; }
                 // city-ground 12-03: never on the new ground's paving (a yard, an apron, an Uptown frontage):
