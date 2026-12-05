@@ -201,15 +201,17 @@ namespace PSXRacing.City
         }
 
         // ------------------------------------------------------------------
-        //  RULE 4. NO GUARDRAIL OF A FEW METRES ON THE END OF A WALL
+        //  RULE 4. NO GUARDRAIL OF A FEW METRES BETWEEN TWO WALLS
         //  Cause ("metal guardrails that are extremely short and strangely placed"): a grounded
         //  drop rail that is not an approach is a W-beam run whatever its length, so a drop seen
-        //  over one or two spans beside a parapet (a structure's approach, a retaining face's
-        //  rail) stood 0.6 to 19 m of beam on posts on the wall's end, with the wall sloped down
-        //  to meet it. A run shorter than DeckWBeamMinM that adjoins a concrete rail is that
-        //  wall carrying on: concrete, full height (its end, if it has one, is the wall's own:
-        //  the lead-in or the sloped end of the end plan). A run that carries on into the next
-        //  road at a node is not short. Decided from the span flags, as the runs are.
+        //  over one or two spans between two parapets (two structures' approaches, a retaining
+        //  face's rail) stood a few metres of beam on posts between them, each wall sloped down
+        //  to meet it. A run shorter than DeckWBeamMinM with a concrete rail at BOTH ends is the
+        //  wall carrying on: concrete, full height. A short beam on the END of a wall (concrete at
+        //  one end only) is left as it was: it is that wall's end (the sloped transition, the
+        //  turned-down terminal and its marker), and making it wall left a square full-height end
+        //  where the end plan has no room (the first try: Freedom Drive, e2893). A run that
+        //  carries on into the next road at a node is not short. Decided from the span flags.
         // ------------------------------------------------------------------
         public const float DeckWBeamMinM = 20f;
         public static int deckShortBeams; public static float deckShortBeamM;
@@ -231,7 +233,7 @@ namespace PSXRacing.City
                     bool concR = j < n && spanFlags[j][side].rail && !run[j];
                     bool onL = i == 1 && RailContinuesPast(map, trims, e, e.a, side);
                     bool onR = j == n && RailContinuesPast(map, trims, e, e.b, side);
-                    bool take = len < DeckWBeamMinM && !onL && !onR && (again ? concL && concR : concL || concR);
+                    bool take = len < DeckWBeamMinM && !onL && !onR && concL && concR;
                     if (take)
                     {
                         for (int k = i; k < j; k++) { run[k] = false; WBeamConcrete(side, k); }
