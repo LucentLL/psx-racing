@@ -10,6 +10,26 @@
   - With it ON, whole-city totals: yards OFF 17,513 (+41 against the untagged 17,472) and yards ON 17,536 (+23 over OFF). Seams fell from 153,827 to 135,720.
   - The reason: without the seam, the pavement edge runs on across every driveway mouth, and the curb cut's drop and lip read as STEP grade break (+186 rows) and KINK pavement edge (+70 rows). It needs a mouth rule (no STEP / KINK judged inside a tagged corridor's mouth) before it can be the default.
 - Not done: item 4 (the three off | on mesh top-downs).
+- **Lot audit: NOT MET.** The default-box run (`CityAudit.LotsOnly`, PSX_LOT_ALL=1; scratch `cityground1204\q4\lots_audit_on.txt`) reports 3,001 m2 in 177 lots; PC96 was 163 lots.
+  - The new overlaps are almost all yard driveway corridors overlapping another lot, usually by 2-7 m2 where the corridor meets the yard row it serves and that row's neighbour. Two exceptions: lot 24153 (-1243, 6145), 302 m2 over a mapped lot; and yard row 10136 (-2336, 6114), 23.8 m2 over a footprint.
+  - Since the first audit run: a yard row or driveway under a placed building is no longer drawn. Not fixed: corridors over neighbouring rows, and the footprint case.
+- **Buildings: 1 tile of 26 still differs after the driveway vetoes.** Tile -18,-40 has 39 fewer building triangles with yards ON. Likely cause, not traced to the building: the lot pass's choices for MAPPED lots change when yard rows lie on their paths (`LotPathFirstIs`, `LotPavementAt` see the yard rows). Fix: mapped lots' entrance decisions must ignore yard lots.
+- **Cost at the big box (B), editor tile meshes, tile 28,21:**
+
+| Mesh | PC96 | Yards ON | Yards ON, `PSX_CITY_YARDLINES=0` |
+|---|---|---|---|
+| Roads (triangles, also a collider) | 1,879 | 8,248 | 2,954 |
+| Roads submeshes (draws) | 3 | 4 | 3 |
+| Ground (triangles) | 7,402 | 8,393 | 8,393 |
+
+  - Ground: yard island kerbs are now 2 m pieces.
+  - Trees: 114 -> 132.
+  - Sardis tile 32,-18, roads triangles: 2,037 -> 18,894 -> 5,624.
+  - So the cost is the stall lines cut out of the yard asphalt in the roads mesh: every separator splits every lattice piece, and the roads mesh is also a collider (the physics step).
+  - Cheapest setting that keeps the look: `PSX_CITY_YARDLINES=0` (no lines; islands and trees stay).
+  - Better: draw the lines as a separate render-only overlay, 2 triangles each, not cut out of the asphalt. Not done.
+  - Not measured: the frame time in the exe.
+- **Trees on reserved cells (A):** cause and fix in code. Island trees stood on yard lots, which the mask marked as Other. Yard lots no longer mark the mask, and no other tree is planted on a yard row or driveway (`InYardLotOrDrive`). The tree audit count is in the hand-back if it finished in time.
 - Load: the kept charlotte_yards.bytes (with the 209 vetoes) and charlotte_lotent.bytes are re-made for yards ON + green ON.
 
 # CITY GROUND 12-04 ROUND 3 (agent "city-ground3", branch `city-ground3` from local mountain-nm 98910cbd, mountain-nm 0fed97a8 merged in; sandbox PSXLab; NOT pushed, NOT merged)
