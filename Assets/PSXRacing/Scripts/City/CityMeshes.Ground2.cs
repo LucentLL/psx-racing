@@ -234,7 +234,7 @@ namespace PSXRacing.City
                     var a = w.mouth + w.n * YardDriveFromM; var b = w.mouth + w.n * (w.gap + 0.5f);
                     if (w.gap + 0.5f <= YardDriveFromM + 0.3f) continue;
                     if (Mathf.Max(a.x, b.x) + w.half < lo.x || Mathf.Min(a.x, b.x) - w.half > hi.x || Mathf.Max(a.y, b.y) + w.half < lo.y || Mathf.Min(a.y, b.y) - w.half > hi.y) continue;
-                    G2Add(a, b, w.half, 0f, 0f, 1);
+                    G2Add(a, b, w.half, 0f, 0f, 5);   // (src 5: concrete only where the ground is not the yard's asphalt)
                 }
             G2Stats.tiles++; G2Stats.rects += g2Rects.Count;
             G2Stats.ticks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
@@ -342,7 +342,7 @@ namespace PSXRacing.City
         static int G2ClassAt(Vector2 p)
         {
             int gx = Mathf.FloorToInt((p.x - g2GridX0) / G2GridCell), gz = Mathf.FloorToInt((p.y - g2GridZ0) / G2GridCell);
-            bool yard = false;
+            bool yard = false, drive = false;
             if ((uint)gx < G2GridN && (uint)gz < G2GridN)
             {
                 var l = g2Grid[gz * G2GridN + gx];
@@ -352,15 +352,16 @@ namespace PSXRacing.City
                         if (i < 0) { if (G2InPolyBox(-i - 1, p)) return 1; continue; }
                         var r = g2Rects[i];
                         if (r.src == 3) { if (!yard && G2In(r, p)) yard = true; continue; }
-                        if (r.src == 4) { if (G2In(r, p) && !GreenAt(p)) return 1; continue; }   // (round 3) an Uptown core plaza stops at a green outline
+                        if (r.src == 4) { if (G2In(r, p) && !GreenAt(p)) return 1; continue; }
+                        if (r.src == 5) { if (!drive && G2In(r, p)) drive = true; continue; }   // (yards fix) a yard's driveway strip: below the yard's asphalt   // (round 3) an Uptown core plaza stops at a green outline
                         if (G2In(r, p)) return 1;
                     }
-                return yard || G2InYard(p) ? 2 : 0;
+                return yard || G2InYard(p) ? 2 : drive ? 1 : 0;
             }
             for (int i = 0; i < g2Rects.Count; i++)
-                if (G2In(g2Rects[i], p)) { if (g2Rects[i].src == 4 && GreenAt(p)) continue; if (g2Rects[i].src != 3) return 1; yard = true; }
+                if (G2In(g2Rects[i], p)) { if (g2Rects[i].src == 4 && GreenAt(p)) continue; if (g2Rects[i].src == 5) { drive = true; continue; } if (g2Rects[i].src != 3) return 1; yard = true; }
             for (int i = 0; i < g2Polys.Count; i++) if (G2InPolyBox(i, p)) return 1;
-            return yard ? 2 : 0;
+            return yard ? 2 : drive ? 1 : 0;
         }
 
         static readonly List<Vector4> g2PolyBox = new List<Vector4>(256);
