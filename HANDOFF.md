@@ -1,3 +1,33 @@
+# PC100 SHIPPED 12-05 16:48 (coordinator): both shortcuts open `C:\Users\mcgee\PSXRelease\Win64_PC100`
+
+**Source** `mountain-nm` aa4ca740 (exe 14:59, full city bake 39,140 tiles, 6,448 MB, 76 min). PC99 is in the Recycle Bin.
+PC100 = PC99 + the owner's road report of 12-05 (five screenshots of PC99), three pieces, each ON by default with a LAB row:
+
+| piece | switch (0 = as before) | what it does | where |
+|---|---|---|---|
+| streetcar rails | none (tools: `PSX_CITY_RAIL_FLUSHHIGH=1` = the fault) | rails in a lane and crossing panels lie on the road surface NEAREST their own height, not the highest one (they stood up to the I-77 and I-277 decks: 5 runs, 186 m) | `CityRail.cs`, `CityMeshes.Rail.cs` (fdab6008) |
+| deck rules | `PSX_CITY_DECKS`, LAB `decks` | wall end to end between structures under 60 m apart; W-beam steel along the rail at scale; parapets to the gore nose; one structure one concrete | `CityMeshes.DeckRules.cs` (section "ROAD DECKS 12-05" below) |
+| fork lines | `PSX_CITY_FORKLINES`, LAB `forklines` | a gore is two solid whites from one point, nothing inside; the gore's ramp line is the ramp's own edge line; dotted white across shallow mouths; lane line between two aux lanes | `LineModel.ForkLines.cs`, `CityMeshes.Marks.cs` (sections "ROAD FORKS 12-05" below) |
+
+**Tests (after the owner's restart, 15:55 to 16:47):** 17 tours, 17 SOUND OK, 0 exceptions, 0 shader problems, LAB CHECK OK
+(Lake Lure pass 11 / fail 0, Trade pass 10 / fail 0). The two-city tour's 1 % low (5.6 fps, loading frames) equals PC99's (5.7).
+
+**Built-game look (`pc100/look100.ps1`, 19 places at noon, traffic off; sheets 9-11 in the art workspace `Review\PC100_2026-12-05`):**
+- His picture 1 (ramp fork n236, -9369, -6409): a V from one point, the dashed lane line into it. The ONLY + 90-degree left arrow before it is untouched and wrong for a ramp that splits.
+- His picture 3 (e8197): one wall each side, no short guardrail. Picture 4 (e8198 toward n9867): no lone wall block (seen from the approach; the look-back view landed on another road).
+- His picture 5 (West Trade Street under I-77) and Elizabeth Avenue under I-277: no rails off the road.
+- **His picture 2 (ramp bridge e8196 under flyover e8209, -9097, -6546) IS THE FLYOVER'S SHADOW, NOT GEOMETRY.** Same spot as built | `SunShadows.ForceOff`: with the maps off the deck and both parapets are one continuous surface. PC99's baked tiles = a live build there (all 14 meshes of 9 tiles, `CityRefSpots.RunBakeDiff`). In his screenshot the deck is (79, 74, 68) in shade and (120, 103, 83) in sun: the tan is the sun's colour, the shade is neutral and hard-edged. At noon the wall face under the flyover is (23, 23, 21). NOT CHANGED: put to the owner as a look decision (softer edge, lighter and warmer shade under bridges, behind a LAB row).
+- Eight rule-picked merges / splits from 55 m: no filled wedge in any; at that distance a gore is small, and z60 / z120 stood on another arm, so these frames do not prove those two.
+
+**Line gate, whole city, this source (recorded as the baseline, 728a36c0):** SHIFT 2652, SJOG 2734, KINK 3052, WIDTH 633, CONT 1779, SURFACE 234, JUNCTION 576, MEDIAN 75, STEP 3902, BARRIER 1630, BRIDGE 12; ALL 17,279 (this morning 17,472).
+UP against this morning and NOT closed: CONT +145, SURFACE +9, WIDTH +1, STEP +1 (all from the fork lines; 25 "channelizing line steps 1.3 m" rows untraced, same paint off and on).
+
+**Open after PC100 (roads):** the outer pavement edge turns at the nose at 725 ramp zones; the through arm with fewer lanes at 71 nodes; median-side bays over asphalt-coloured median 96; 5 route splits modelled as exits; ONLY + turn arrows before ramp forks; wall blocks alone in junction clusters on structure (Freedom Drive, -7140, 7030) and beam stubs on a wall's end; 47 two-arm nodes on structure where the parapets jog; the shade under bridges (above).
+Rail follow-ups unchanged from "PC99 SHIPPED".
+
+**Tools new today:** `CityRefSpots.RunBakeDiff` (every mesh of baked tiles against a live build); picture tool road name `*` = any road, ramps too (`PerfTour.FollowRoad`); `CityRefSpots.RunRail` places / dump / under-deck scan.
+**Sandbox notes:** `city-linegate.ps1` reads ANY lock file younger than 90 min as held, also one that says "free": delete a free lock file before starting it. A wait loop must treat an EMPTY read of the lock as busy. On 12-05 from 15:44 the owner's Codex session built players out of PSXLab (`PSXRelease\Win64_PC100_Civic_v22_1`, `_v23`: not the coordinator's, never touch); PSXLab may hold its car files, so check `git status`-like differences before the next build from it.
+
 # ROAD FORKS 12-05, FOLLOW-UP (agent "road-forks", 12:20 to 13:30): ON by default, `mountain-nm` fdab6008 merged in
 
 The coordinator's decision: the fork lines ship ON (`PSX_CITY_FORKLINES=0` = the old paint, LAB row `forklines`). Code head
