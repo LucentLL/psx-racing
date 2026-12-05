@@ -371,6 +371,13 @@ namespace PSXRacing
                 look = "Built into the city tiles: a median is one run (no fragments or concrete slabs). A city bake.",
                 env = new[] { "PSX_CITY_MEDIANRUNS" }, requires = "CityMeshes.MedianRunsOn",
             });
+            // road-forks (12-05): the lines where roads merge and split, painted once by the zone
+            Register(new LabRow
+            {
+                id = "forklines", group = LabGroup.World, name = "LINES AT MERGES AND SPLITS", when = LabWhen.BuiltIn,
+                look = "Built into the city tiles: where a road or ramp splits or two join, the lines are painted once: two solid whites from one gore point, nothing inside the gore, one line per lane boundary, a yellow left edge on each one-way branch. A city bake.",
+                env = new[] { "PSX_CITY_FORKLINES" }, requires = "LineModel.ForkLinesOn",
+            });
             // city-ground (12-03): the ground's classes along real outlines instead of 8 m cells
             Register(new LabRow
             {

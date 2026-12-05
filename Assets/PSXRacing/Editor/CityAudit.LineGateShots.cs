@@ -104,7 +104,10 @@ namespace PSXRacing.EditorTools
                     float latAt = (x - pc.x) * -tan.y + (z - pc.y) * tan.x;
                     int dirGo = dirWant != 0 ? dirWant : e.oneway ? 1 : latAt > 0.3f ? -1 : 1;
                     // walk 45 m back along the road (through mitred joints)
-                    var ce = e; float cs = s; int cd = dirGo; float left = 45f;
+                    // (road forks 12-05) PSX_LG_BACK: metres before the place (default 45); PSX_LG_DRIVE1080=1: 1920 x 1080
+                    float backM = float.TryParse(Environment.GetEnvironmentVariable("PSX_LG_BACK"), System.Globalization.NumberStyles.Float, inv, out float bkv) && bkv > 1f ? bkv : 45f;
+                    bool hd = Environment.GetEnvironmentVariable("PSX_LG_DRIVE1080") == "1";
+                    var ce = e; float cs = s; int cd = dirGo; float left = backM;
                     for (int guard = 0; guard < 8 && left > 0.01f; guard++)
                     {
                         float room = cd > 0 ? cs : ce.length - cs;
@@ -130,8 +133,8 @@ namespace PSXRacing.EditorTools
                     float ty = e.YAt(s);
                     var target = new Vector3(x, ty, z);
                     // look along the road, pitched to the place's height 45 m on
-                    var aim = eye + fwd * 45f; aim.y = ty + 0.6f;
-                    if (!planOnly) LgShoot(dir, id + "_drive", eye, Quaternion.LookRotation(aim - eye), 0f, 1280, 720, 60f);
+                    var aim = eye + fwd * backM; aim.y = ty + 0.6f;
+                    if (!planOnly) LgShoot(dir, id + "_drive", eye, Quaternion.LookRotation(aim - eye), 0f, hd ? 1920 : 1280, hd ? 1080 : 720, 60f);
                     var upDir = new Vector3(tan.x * dirGo, 0f, tan.y * dirGo);
                     LgShoot(dir, id + "_plan", target + Vector3.up * 80f, Quaternion.LookRotation(Vector3.down, upDir), half, planOnly ? 640 : 1280, planOnly ? 360 : 720, 60f);
                     if (uvView)
