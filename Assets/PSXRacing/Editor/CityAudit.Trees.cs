@@ -49,10 +49,15 @@ namespace PSXRacing.EditorTools
             failures = 0;
             var map = CityMap.Get();
             if (map == null) { Fail("charlotte_city.bytes missing from Resources"); return; }
+            reservedDump = new System.Text.StringBuilder("x\tz\tbits\tstreet\tisland\tyardlot\n");   // (yards fix) every tree on a reserved cell
             TreeAudit(map, CityMeshes.NodeTrims(map), CityBuildings.Precompute(map));
+            System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Directory.GetParent(Application.dataPath).FullName, "city_tree_reserved.tsv"), reservedDump.ToString());
+            reservedDump = null;
             outLog.AppendLine(failures == 0 ? "TREE AUDIT OK" : $"TREE AUDIT: {failures} FAILURES");
             System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Directory.GetParent(Application.dataPath).FullName, "city_tree_audit.txt"), outLog.ToString());
         }
+
+        static System.Text.StringBuilder reservedDump;
 
         static void TreeAudit(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> buildings)
         {
@@ -167,6 +172,7 @@ namespace PSXRacing.EditorTools
                     // (the walls are measured exactly below: the mask's 2 m cells with their pad read a wall 2-3 m off as "building")
                     if (t.street) { streetTrees++; bits &= RoadsideOccupancy.Water | RoadsideOccupancy.Deck; }
                     if (bits != 0) Bad("on a reserved cell of the mask", t.foot, "bits " + bits);
+                    if (bits != 0 && reservedDump != null) reservedDump.AppendLine($"{t.foot.x:0.0}\t{t.foot.z:0.0}\t{bits}\t{(t.street ? 1 : 0)}\t{(CityMeshes.LotIslandForTools(map, p) ? 1 : 0)}\t{(CityMeshes.InYardLotOrDrive(map, p) ? 1 : 0)}");
                     // race run-off, measured against the route marks themselves
                     bool inRunOff = RaceRunOff.Inside(map, trims, p);
                     if (inRunOff && !t.street) { runOffTrees++; Bad("in race run-off", t.foot, why); }
