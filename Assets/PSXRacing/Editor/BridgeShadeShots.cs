@@ -97,6 +97,8 @@ namespace PSXRacing.EditorTools
                     // the driver's eye, just in front of the car (no bonnet in the frame), looking down the lane
                     Vector3 de = pos + t3 * 2.6f + Vector3.up * 0.75f;
                     poses.Add(("eye", de, Quaternion.LookRotation(t3 * 40f + Vector3.down * 1.6f), baseFov));
+                    // the same eye looking down the road at ~11 degrees: the near deck fills the frame (the numbers' boxes)
+                    poses.Add(("down", de, Quaternion.LookRotation(t3 * 20f + Vector3.down * 4f), baseFov));
                     log.Append(string.Format(Ci, "{0}\tedge e{1} '{2}' s {3:0.0}\tcar ({4:0.0}, {5:0.00}, {6:0.0}) fwd ({7:0.00}, {8:0.00})\n", f[0], ei, e.name, s0, pos.x, pos.y, pos.z, t3.x, t3.z));
 
                     ShootAll(cam, sun, dir, f[0], poses, hours, modes, day, diag, h, log);
@@ -123,6 +125,10 @@ namespace PSXRacing.EditorTools
                     Box("tunnelL", new Vector3(-30f, 3f, -4.8f), new Vector3(40f, 6f, 0.6f));
                     Box("tunnelR", new Vector3(-30f, 3f, 4.8f), new Vector3(40f, 6f, 0.6f));
                     Box("tunnelRoof", new Vector3(-30f, 6.5f, 0f), new Vector3(40f, 1f, 10.2f));
+                    // the hill the bore goes through (a bored tunnel has ground over it on every side; a thin-walled
+                    // box with open land beside it does not, and is NOT told from a bridge by this rule)
+                    if (System.Environment.GetEnvironmentVariable("PSX_BS_HILL") != "0")
+                        Box("hill", new Vector3(-30f, 10f, 0f), new Vector3(40f, 6f, 40f));
                     Box("bridge", new Vector3(30f, 7.1f, 0f), new Vector3(12f, 1.2f, 50f));
                     Box("wall", new Vector3(30f, 1.5f, -9f), new Vector3(40f, 3f, 0.5f));
                     var poses = new List<(string name, Vector3 eye, Quaternion r, float fov)>

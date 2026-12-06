@@ -340,7 +340,9 @@ float PSXSkyOpen(float3 wpos, float3 N, float leaf)
     float roofed = PSX_SKY_ROOFED;
     // (bridgeshade) only with a roof straight over: a uniform switch, then a
     // branch that is coherent over a roof's footprint
-    if (_PSXBridgeShade > 0.5 && z > t.x)
+    // Only on a full-sun day (the sun map at over half strength): in Fog the sun map runs at 0.2 and the
+    // shade there is the hour's own, unchanged.
+    if (_PSXBridgeShade > 0.5 && _PSXShadowParams.x > 0.5 && z > t.x)
     {
         // the roof's height over the point, metres: the sky matrix's z row
         // is 1/(the column's length) a metre, its x row 1/(the square's side)
@@ -376,7 +378,7 @@ float PSXSkyOpen(float3 wpos, float3 N, float leaf)
 // hue). Off (_PSXBridgeShade 0), or with nothing taken away, L as it was.
 float3 PSXShadeKeepHue(float3 L, float3 Lopen)
 {
-    if (_PSXBridgeShade < 0.5 || _PSXShadeHue <= 0.0) return L;
+    if (_PSXBridgeShade < 0.5 || _PSXShadeHue <= 0.0 || _PSXShadowParams.x <= 0.5) return L;
     const float3 Y = float3(0.2126, 0.7152, 0.0722);
     float lo = dot(Lopen, Y);
     float l = dot(L, Y);

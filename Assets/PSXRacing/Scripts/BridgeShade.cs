@@ -25,7 +25,8 @@ namespace PSXRacing
     public static class BridgeShade
     {
         static readonly int OnId = Shader.PropertyToID("_PSXBridgeShade");
-        static bool on = System.Environment.GetEnvironmentVariable("PSX_BRIDGESHADE") != "0";
+        // default OLD until the built game confirms targets 2 and 3 (12-06 editor proof: see HANDOFF); PSX_BRIDGESHADE=1 = NEW
+        static bool on = System.Environment.GetEnvironmentVariable("PSX_BRIDGESHADE") == "1";
 
         /// <summary>The defaults, name / value / sane range (also the hand-back's list).</summary>
         public static readonly (string name, float value, float min, float max)[] Globals =
@@ -35,13 +36,13 @@ namespace PSXRacing
             ("_PSXBridgeDarkFull", 0.95f, 0.00f, 1.00f),   // ... and where it is the full tunnel dark (0.22)
             ("_PSXBridgeTaps", 8f, 4f, 12f),               // ring taps of the sky map
             ("_PSXBridgeRingK", 2.0f, 0.5f, 4.0f),         // ring radius / the roof's height over the point
-            ("_PSXBridgeRingMin", 4f, 1f, 20f),            // ring radius at least, metres
-            ("_PSXBridgeRingMax", 30f, 5f, 60f),           // ring radius at most, metres
-            ("_PSXShadeHue", 1.0f, 0f, 1f),                // how much of the lit hue a shaded point keeps
+            ("_PSXBridgeRingMin", 6f, 1f, 20f),            // ring radius at least, metres
+            ("_PSXBridgeRingMax", 10f, 5f, 60f),           // ring radius at most, metres (the sky map sees a hill's TOP, not a bore's roof: a big ring walked off a hill)
+            ("_PSXShadeHue", 0.6f, 0f, 1f),                // how much of the lit hue a shaded point keeps (0.6: the grade's toe saturates darks, 1 overshot warm by 3-5 %)
         };
 
         /// <summary>The row's default.</summary>
-        public static bool Default => true;
+        public static bool Default => false;
 
         public static bool On { get => on; set { on = value; Push(); } }
 
