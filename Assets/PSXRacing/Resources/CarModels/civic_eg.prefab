@@ -87,7 +87,7 @@ MonoBehaviour:
   lensTailMaterial: {fileID: 0}
   coverMesh: {fileID: -2432090755550338912, guid: f4fa26b691974c068d2e166717e51c42, type: 3}
   coverUpMesh: {fileID: 0}
-  coverMaterial: {fileID: 2100000, guid: abc1a4194f5e30042bc3c90bc13a484e, type: 2}
+  coverMaterial: {fileID: 2100000, guid: 9d6a886c36e512e41aa113b27ad51922, type: 2}
   bodyOpenMesh: {fileID: 0}
   openingParts: []
   coverOpenMesh: {fileID: 0}
