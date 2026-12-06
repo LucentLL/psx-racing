@@ -102,6 +102,9 @@ namespace PSXRacing.City
                 z.filTheta = theta;
                 if (theta < 1f) { FilSkip(z, theta < -1f ? "the ramp turns toward its host at N (no outer corner)" : "the edge turns under 1 deg at N"); continue; }
                 if (theta > 40f) { FilSkip(z, "the ramp leaves at over 40 deg"); continue; }
+                // a ramp / freeway zone only: a surface street's slip lane or fork meets its street at a junction (kerb
+                // returns, crosswalks) and stays as before
+                if (!FreewayLike(H) || !FreewayLike(B)) { FilSkip(z, "a surface street's zone (slip lane, fork at a junction): as before"); continue; }
                 // the ramp away from the node, from sO, on through 2-arm and mitred through joints (up to 90 m)
                 pieces.Clear();
                 float avail = nodeDir > 0 ? sO : EO.length - sO;
@@ -182,9 +185,16 @@ namespace PSXRacing.City
                         if (s >= 0f && s <= pc.e.length && NearPatch(pc.e, s)) patch = true;
                     }
                 // (and the other arm's first 30 m: a merge or exit right at a junction, its crosswalk past the node)
-                var oc2 = MitredChain(map, t, map.edges[z.other], z.node, Mathf.Max(32f, T - z.D + 12f), null);
+                var nearO2 = new List<int>(8);
+                float reachO = Mathf.Max(30f, T - z.D + 10f);
+                var oc2 = MitredChain(map, t, map.edges[z.other], z.node, reachO + 2f, nearO2);
                 for (int i = 0; i < oc2.edges.Count && !patch; i++)
-                    if (oc2.PieceRange(oc2.edges[i], out float c0p, out _) && c0p < Mathf.Max(30f, T - z.D + 10f) && (t.patch[oc2.edges[i].a] || t.patch[oc2.edges[i].b])) patch = true;
+                {
+                    var Pq = oc2.edges[i];
+                    if (!oc2.PieceRange(Pq, out float c0p, out float c1p)) continue;
+                    int farQ = Pq.a == nearO2[i] ? Pq.b : Pq.a;
+                    if ((t.patch[nearO2[i]] && c0p < reachO) || (t.patch[farQ] && c1p < reachO)) patch = true;
+                }
                 if (t.patch[z.node]) patch = true;
                 if (patch) { FilSkip(z, "a junction's paved area within 12 m of the curve: as before"); continue; }
                 if (walk) { FilSkip(z, "a street with kerbs and walks, or a measured edge, there: as before"); continue; }

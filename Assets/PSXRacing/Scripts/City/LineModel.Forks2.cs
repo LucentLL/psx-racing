@@ -13,13 +13,15 @@ namespace PSXRacing.City
     ///             road or is signalised / stop-controlled (CityMeshes.TurnMarks, CityMeshes.ExitDropMarks).
     ///   NOSE      the outer pavement edge of a ramp / aux zone, and the edge line on it, no longer turns by the ramp's
     ///             angle at the nose N: a circular fillet of the ramp's own design radius (AASHTO minimum radius at its
-    ///             design speed) joins the aux lane's edge to the ramp's outer edge, tangent to both - on the host the
-    ///             aux lane's profile (Ease.auxFilR / auxFilT, <see cref="AuxFillet"/>), on the ramp a pavement-only
-    ///             widen profile ease (<see cref="NoseFilletTag"/>) whose edge line rides it (<see cref="LinesAt"/>).
-    ///             Pavement only grows into the grass wedge outside the corner; no lane centre or lane point moves.
-    ///             A zone is left as before where the fillet would reach another road, a deck or tunnel, run off the
-    ///             ramp's pieces or the aux lane's full-width run, or the host or branch is a surface street
-    ///             (CityMeshes.NoseFillets says why, per zone).
+    ///             design speed, or the branch's own tighter curve the same way, not under the 25 mph minimum) joins
+    ///             the aux lane's edge to the ramp's outer edge, tangent to both - on the host the aux lane's profile
+    ///             (Ease.auxFilR / auxFilT, <see cref="AuxFillet"/>; past a style G node a widen on the other arm), on
+    ///             the ramp a pavement-only widen profile ease (<see cref="NoseFilletTag"/>); the edge line rides both
+    ///             (AuxLineShift, LinesAt). Pavement only grows into the grass wedge outside the corner; no lane
+    ///             centre or lane point moves (the zone lane point, AuxWidth and ExtentsNoAux never read it).
+    ///             A zone is left as before where the host or branch is a surface street, a junction's paved area is
+    ///             near, the curve would add over CityMeshes.FilMaxOffM at N, reach another road, a tunnel, kerbs and
+    ///             walks or a measured edge, or run off the ramp's pieces (CityMeshes.NoseFillets says why, per zone).
     /// PSX_CITY_FORKS2=0: as before (the LAB row `forks2`).
     /// </summary>
     public static partial class LineModel
