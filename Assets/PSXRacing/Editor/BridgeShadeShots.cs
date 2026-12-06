@@ -120,25 +120,45 @@ namespace PSXRacing.EditorTools
                         var b = GameObject.CreatePrimitive(PrimitiveType.Cube);
                         b.name = n; b.transform.SetParent(yard.transform); b.transform.position = o + c; b.transform.localScale = s;
                         b.GetComponent<Renderer>().sharedMaterial = mat;
+                        if (n == "tunnelRoof" || n == "hill") b.layer = 30;
                     }
-                    Box("slab", new Vector3(0f, -0.15f, 0f), new Vector3(110f, 0.3f, 50f));
-                    Box("tunnelL", new Vector3(-30f, 3f, -4.8f), new Vector3(40f, 6f, 0.6f));
-                    Box("tunnelR", new Vector3(-30f, 3f, 4.8f), new Vector3(40f, 6f, 0.6f));
-                    Box("tunnelRoof", new Vector3(-30f, 6.5f, 0f), new Vector3(40f, 1f, 10.2f));
+                    Box("slab", new Vector3(-50f, -0.15f, 0f), new Vector3(200f, 0.3f, 50f));
+                    Box("tunnelL", new Vector3(-70f, 3f, -4.8f), new Vector3(100f, 6f, 0.6f));
+                    Box("tunnelR", new Vector3(-70f, 3f, 4.8f), new Vector3(100f, 6f, 0.6f));
+                    Box("tunnelRoof", new Vector3(-70f, 6.5f, 0f), new Vector3(100f, 1f, 10.2f));
                     // the hill the bore goes through (a bored tunnel has ground over it on every side; a thin-walled
                     // box with open land beside it does not, and is NOT told from a bridge by this rule)
                     if (System.Environment.GetEnvironmentVariable("PSX_BS_HILL") != "0")
-                        Box("hill", new Vector3(-30f, 10f, 0f), new Vector3(40f, 6f, 40f));
+                        Box("hill", new Vector3(-70f, 10f, 0f), new Vector3(100f, 6f, 40f));
                     Box("bridge", new Vector3(30f, 7.1f, 0f), new Vector3(12f, 1.2f, 50f));
                     Box("wall", new Vector3(30f, 1.5f, -9f), new Vector3(40f, 3f, 0.5f));
                     var poses = new List<(string name, Vector3 eye, Quaternion r, float fov)>
                     {
-                        ("tunnelmid", o + new Vector3(-30f, 1.4f, 0f), Quaternion.LookRotation(new Vector3(-1f, -0.12f, 0.25f)), 60f),
-                        ("tunnelmouth", o + new Vector3(8f, 1.4f, 0f), Quaternion.LookRotation(new Vector3(-1f, -0.1f, 0f)), 60f),
+                        ("tunnelmid", o + new Vector3(-70f, 1.4f, 0f), Quaternion.LookRotation(new Vector3(-1f, -0.12f, 0.25f)), 60f),
+                        ("tunnellast", o + new Vector3(-42f, 1.4f, 0f), Quaternion.LookRotation(new Vector3(1f, -0.12f, 0f)), 60f),
+                        ("aboveMouth", o + new Vector3(-22f, 45f, 0f), Quaternion.LookRotation(Vector3.down, Vector3.right), 60f),
+                        ("tunnelmouth", o + new Vector3(-2f, 1.4f, 0f), Quaternion.LookRotation(new Vector3(-1f, -0.1f, 0f)), 60f),
                         ("bridge", o + new Vector3(8f, 1.4f, -3f), Quaternion.LookRotation(new Vector3(1f, -0.16f, 0f)), 60f),
                     };
                     if (car != null) car.TeleportTo(o + new Vector3(-48f, 0.45f, 18f), Quaternion.identity);
                     world.EnsureRing(new Vector3(o.x, 0f, o.z), 1);
+                    {
+                        // the floor profile: world points along the bore's centre line, 30 m in to 20 m out of its +x mouth,
+                        // five across the lane, as pixels of the aboveMouth frame (16:9, the frame's fov, straight down)
+                        var ap = poses.Find(q => q.name == "aboveMouth");
+                        int pw = Mathf.RoundToInt(h * 16f / 9f) & ~1;
+                        var V = Matrix4x4.TRS(ap.eye, ap.r, Vector3.one).inverse; V.SetRow(2, -V.GetRow(2));
+                        var P = Matrix4x4.Perspective(ap.fov, (float)pw / h, 0.3f, 1000f);
+                        var sbp = new StringBuilder("metre_from_mouth\tz\tpx\tpy\n");
+                        for (int mm = -30; mm <= 20; mm++)
+                            foreach (float zz in new[] { -1.5f, -0.75f, 0f, 0.75f, 1.5f })
+                            {
+                                var c4 = P * V * new Vector4(o.x - 20f + mm, o.y, o.z + zz, 1f);
+                                float px = (c4.x / c4.w * 0.5f + 0.5f) * pw, py = (1f - (c4.y / c4.w * 0.5f + 0.5f)) * h;
+                                sbp.AppendLine(string.Format(Ci, "{0}\t{1}\t{2:0.0}\t{3:0.0}", mm, zz, px, py));
+                            }
+                        File.WriteAllText(Path.Combine(dir, "profile_points.txt"), sbp.ToString());
+                    }
                     ShootAll(cam, sun, dir, "yard", poses, hours, modes, day, diag, h, log);
                     Object.DestroyImmediate(yard);
                     world.DropAll();
@@ -226,13 +246,17 @@ namespace PSXRacing.EditorTools
                 {
                     BridgeShade.On = m != "old";
                     // "newNN": NEW with _PSXShadeHue at NN/100 (the tuning sweep); "new": the default
+                    BridgeShade.Version = m == "new1" ? 1f : 2f;
                     BridgeShade.Init();
-                    if (m.Length > 3 && m.StartsWith("new")) Shader.SetGlobalFloat("_PSXShadeHue", int.Parse(m.Substring(3), Ci) / 100f);
+                    if (m.Length > 4 && m.StartsWith("new")) Shader.SetGlobalFloat("_PSXShadeHue", int.Parse(m.Substring(3), Ci) / 100f);
                     foreach (var p in poses)
                     {
                         cam.fieldOfView = p.fov;
+                        int maskWas = cam.cullingMask;
+                        if (p.name.StartsWith("above")) cam.cullingMask &= ~(1 << 30);   // a cutaway: roof and hill unseen, still casting
                         CarLights.PushGlobals();
                         PSXScreenshotTool.ShotAs(cam, $"bridgeshade/{id}_{p.name}_{hn}_{m}", p.eye, p.r);
+                        cam.cullingMask = maskWas;
                         if (diag)
                         {
                             Shader.SetGlobalFloat("_PSXIdMask", 3f);

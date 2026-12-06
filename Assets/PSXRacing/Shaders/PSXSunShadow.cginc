@@ -315,6 +315,12 @@ float _PSXBridgeRingK;      // ring radius / the roof's height over the point
 float _PSXBridgeRingMin;    // ring radius, metres, at least
 float _PSXBridgeRingMax;    // and at most
 float _PSXShadeHue;         // how much of the lit hue a shaded point keeps (0..1)
+float _PSXBridgeStep;       // (2) march step, metres
+float _PSXBridgeNear;       // (2) open both ways this near = fully through
+float _PSXBridgeFar;        // (2) march reach; open both ways no nearer = not through
+float _PSXBridgeGain;       // (2) through share -> open
+float _PSXBridgeMouthFar;   // (2) one-way open within this = mouth light
+float _PSXBridgeMouthGain;  // (2) mouth share -> open
 // 1 where nothing solid is over (wpos's ray depth z) at map uv, else 0.
 float PSXSkyClosedAt(float2 uv, float z)
 {
@@ -342,7 +348,54 @@ float PSXSkyOpen(float3 wpos, float3 N, float leaf)
     // branch that is coherent over a roof's footprint
     // Only on a full-sun day (the sun map at over half strength): in Fog the sun map runs at 0.2 and the
     // shade there is the hour's own, unchanged.
-    if (_PSXBridgeShade > 0.5 && _PSXShadowParams.x > 0.5 && z > t.x)
+    if (_PSXBridgeShade > 1.5 && _PSXShadowParams.x > 0.5 && z > t.x)
+    {
+        // (bridgeshade 2, 12-06 follow-up) HOW FAR TO OPEN SKY, in 8 directions: march the sky map out from
+        // the point (_PSXBridgeStep metres a tap, to _PSXBridgeFar) and, at the first tap with nothing over the
+        // point's height, halve the last step twice - so the distance is continuous as the point moves, and
+        // the shade under a roof changes smoothly (no bands at a mouth). Two answers:
+        //   THROUGH: on each of the 4 axes, open both ways within _PSXBridgeNear.._PSXBridgeFar (the lesser
+        //   of the two ends): a bridge, however wide, has daylight at both ends; a bore 80 m+ long has not.
+        //   MOUTH: open one way within _PSXBridgeMouthFar: the light reaching into a bore from its mouth.
+        // open = max(through x _PSXBridgeGain, mouth x _PSXBridgeMouthGain), and the sky kept goes from
+        // PSX_SKY_ROOFED (open 0: a bore's middle, as before) to _PSXBridgeOpenKeep (open 1).
+        float uvPerM = length(float3(_PSXSkyMatrix[0][0], _PSXSkyMatrix[0][1], _PSXSkyMatrix[0][2]));
+        float stepM = max(_PSXBridgeStep, 0.5);
+        float farM = max(_PSXBridgeFar, stepM);
+        float dk[8];
+        float mouth = 0.0;
+        [unroll] for (int k = 0; k < 8; k++)
+        {
+            float a = k * 0.78539816;
+            float2 dir = float2(cos(a), sin(a)) * uvPerM;
+            float d = farM * 2.0;
+            float prev = 0.0;
+            [loop] for (float r = stepM * 0.5; r <= farM; r += stepM)
+            {
+                if (PSXSkyClosedAt(s.xy + dir * r, z) < 0.5)
+                {
+                    float lo = prev, hi = r;
+                    float m = (lo + hi) * 0.5;
+                    if (PSXSkyClosedAt(s.xy + dir * m, z) < 0.5) hi = m; else lo = m;
+                    m = (lo + hi) * 0.5;
+                    if (PSXSkyClosedAt(s.xy + dir * m, z) < 0.5) hi = m; else lo = m;
+                    d = (lo + hi) * 0.5;
+                    break;
+                }
+                prev = r;
+            }
+            dk[k] = d;
+            mouth += saturate(1.0 - d / max(_PSXBridgeMouthFar, 0.5));
+        }
+        float through = 0.0;
+        float span = max(farM - _PSXBridgeNear, 0.5);
+        [unroll] for (int j = 0; j < 4; j++)
+            through += min(saturate((farM - dk[j]) / span), saturate((farM - dk[j + 4]) / span));
+        float open = saturate(max(through * 0.25 * _PSXBridgeGain, mouth * 0.125 * _PSXBridgeMouthGain));
+        roofed = lerp(PSX_SKY_ROOFED, _PSXBridgeOpenKeep, open);
+    }
+    // (bridgeshade 1, the first cut: _PSXBridgeShade 1) a ring of taps at the roof's height x _PSXBridgeRingK
+    else if (_PSXBridgeShade > 0.5 && _PSXShadowParams.x > 0.5 && z > t.x)
     {
         // the roof's height over the point, metres: the sky matrix's z row
         // is 1/(the column's length) a metre, its x row 1/(the square's side)

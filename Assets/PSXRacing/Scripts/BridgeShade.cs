@@ -38,6 +38,12 @@ namespace PSXRacing
             ("_PSXBridgeRingK", 2.0f, 0.5f, 4.0f),         // ring radius / the roof's height over the point
             ("_PSXBridgeRingMin", 6f, 1f, 20f),            // ring radius at least, metres
             ("_PSXBridgeRingMax", 10f, 5f, 60f),           // ring radius at most, metres (the sky map sees a hill's TOP, not a bore's roof: a big ring walked off a hill)
+            ("_PSXBridgeStep", 4f, 1f, 8f),                // (2) march step, metres (+2 halvings at the first open tap)
+            ("_PSXBridgeNear", 10f, 0f, 30f),              // (2) open both ways this near: fully a bridge
+            ("_PSXBridgeFar", 45f, 15f, 80f),              // (2) march reach: open both ways no nearer = not through (a bore 80 m+)
+            ("_PSXBridgeGain", 2.5f, 0.5f, 6f),            // (2) through share (4 axes) -> open
+            ("_PSXBridgeMouthFar", 15f, 3f, 40f),          // (2) open one way within this: the light in from a mouth
+            ("_PSXBridgeMouthGain", 2.7f, 0.5f, 6f),       // (2) mouth share (8 directions) -> open
             ("_PSXShadeHue", 0.6f, 0f, 1f),                // how much of the lit hue a shaded point keeps (0.6: the grade's toe saturates darks, 1 overshot warm by 3-5 %)
         };
 
@@ -56,6 +62,8 @@ namespace PSXRacing
             Push();
         }
 
-        public static void Push() => Shader.SetGlobalFloat(OnId, on ? 1f : 0f);
+        /// <summary>2 = the follow-up's march (NEW); 1 = the first cut's ring (tools only); 0 = OLD.</summary>
+        public static float Version = 2f;
+        public static void Push() => Shader.SetGlobalFloat(OnId, on ? Version : 0f);
     }
 }
