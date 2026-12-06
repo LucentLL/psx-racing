@@ -166,6 +166,22 @@ namespace PSXRacing.City
                 }
                 foreach (var pc in pieces) { if (pc.e.tunnel) deck = true; if (WalkEdge(map, pc.e) || measured.Contains(pc.e.index)) walk = true; }
                 if (deck) { FilSkip(z, "in a tunnel"); continue; }
+                // a junction's paved area (its crosswalks, stop lines, kerb returns) within 12 m of the curve: as before
+                bool NearPatch(CityMap.Edge P, float s) => (t.patch[P.a] && s < 12f) || (t.patch[P.b] && P.length - s < 12f);
+                bool patch = false;
+                for (float x = z.D - T - 10f; x <= z.D + 10f && !patch; x += 2f)
+                    if (x >= 0f && z.HostAt(map, x, out var Hp, out float sp, out _) && NearPatch(Hp, sp)) patch = true;
+                foreach (var pc in pieces)
+                    for (float w = 0f; w <= T + 10f && !patch; w += 2f)
+                    {
+                        float s = pc.up ? w - pc.w0 : pc.w0 - w;
+                        if (s >= 0f && s <= pc.e.length && NearPatch(pc.e, s)) patch = true;
+                    }
+                if (oc != null)
+                    for (int i = 0; i < oc.edges.Count && !patch; i++)
+                        if (oc.PieceRange(oc.edges[i], out float c0p, out _) && c0p < T - z.D + 10f && (t.patch[oc.edges[i].a] || t.patch[oc.edges[i].b])) patch = true;
+                if (t.patch[z.node]) patch = true;
+                if (patch) { FilSkip(z, "a junction's paved area within 12 m of the curve: as before"); continue; }
                 if (walk) { FilSkip(z, "a street with kerbs and walks, or a measured edge, there: as before"); continue; }
                 // clearance: no other road's pavement within 1 m outside the curve
                 var N0 = z.endOuter;
@@ -254,7 +270,9 @@ namespace PSXRacing.City
                     {
                         float s = Mathf.Min(i * ds, P.length);
                         float w = pc.up ? pc.w0 + s : pc.w0 - s;       // distance from N along the ramp
-                        prof[i] = w >= -0.01f && w <= T ? LineModel.FilletOff(R, T - Mathf.Max(0f, w)) : 0f;
+                        // (held over the first 1.5 m of the cut, which is not drawn: the samples either side of N interpolate
+                        // to the value at N, not toward 0 - a notch in the edge and its line at the nose)
+                        prof[i] = w >= -1.5f && w <= T ? LineModel.FilletOff(R, T - Mathf.Max(0f, w)) : 0f;
                         wMax = Mathf.Max(wMax, prof[i]);
                     }
                     if (wMax <= 1e-4f) continue;
