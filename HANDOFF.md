@@ -1,3 +1,8 @@
+# PAINTREFL FOLLOW-UP 12-05 (same branch): NOT MET - current shells still losing window glass against the old rule; row default now OLD
+
+- Window floor in the bake: old-rule glass (the drawn sheet, HD where present, matte-flagged 0) on a face above the belt (0.45 of height, up < 0.97; a dark car keeps 0.60 / 0.93) stays glass; grey panes on a clearly coloured car (texels only on such faces, colourless, not bright) are glass. Re-baked 58; 30 RacerKeys checked: 17 OK, 13 NOT OK (viper_gts, midship_coupe, hatch_83_popup, hatch_76, rally_coupe_98, rally_sedan_99, fastback_96, gtr_89, gt_liftback_97, fixed_roof_99, pony_fastback_69, coupe_88, gt_liftback_88) - per shell in scratchpad paintrefl1205ollowuperdicts.tsv; sheets SHEET_current_1..3.jpg, SHEET_dark_black.jpg there.
+- Never darker after the re-bake (30 shells, road noon): white NEW min d +0.022, 0% darker px (OLD -0.024, up to 66%); black NEW min +0.218, 0%.
+
 # PAINT REFLECTS ON EVERY COLOUR 12-05 (agent "paintrefl", branch `paint-refl` off mountain-nm c379fc7c; NOT pushed, NOT merged, NOT built)
 
 MET in the editor, LAB row `paintrefl` (Cars, live) default NEW. Caveats first: on the ROAD red / blue paint was already reflecting at the black car's strength and is UNCHANGED (the fix there is white / silver / yellow no longer greyed); black paint is now paint, a little calmer than the window it was (reflection contrast 0.21 -> 0.18); the fallback misses rally_sedan_99's side windows (paint); beads in rain not resolvable at the test distance (film yes); built game, phone (GLES) compile and frame time NOT verified.
