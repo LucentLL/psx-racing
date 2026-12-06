@@ -219,9 +219,22 @@ namespace PSXRacing
             "lux_coupe_97", "gt_liftback_88", "pony_coupe_67", "pony_coupe_96",
         };
 
-        /// <summary>This catalog row's shell, under the live switches, is one of the owner's current models
-        /// (<see cref="RacerKeys"/>). With PSX_CARS_OWN on (the default) that is every row.</summary>
-        public static bool RaceLegal(CarSpec car) => car != null && RacerKeys.Contains(KeyFor(car));
+        /// <summary>
+        /// FIRST BUILDS THE OWNER KEEPS FOR NOW, on their OWN rows only (never handed to another car as a
+        /// placeholder: <see cref="Ranked"/> reads RacerKeys alone). The owner, 2026-12-06, shown the 993 turbo
+        /// and the 240ZG first builds beside their stand-ins: "do not use the 993 Turbo first build, but you
+        /// can continue using the 240ZG. I will update it soon, but it is fine to use for now."
+        /// When his updated model lands, move the key to RacerKeys.
+        /// </summary>
+        public static readonly HashSet<string> KeptKeys = new HashSet<string> { "longnose_71" };
+
+        /// <summary>A shell a catalog car may wear: one of the owner's current models, or a first build he
+        /// keeps for now.</summary>
+        public static bool OwnerShell(string key) => key != null && (RacerKeys.Contains(key) || KeptKeys.Contains(key));
+
+        /// <summary>This catalog row's shell, under the live switches, is one the owner allows
+        /// (<see cref="OwnerShell"/>). With PSX_CARS_OWN on (the default) that is every row.</summary>
+        public static bool RaceLegal(CarSpec car) => car != null && OwnerShell(KeyFor(car));
 
         public const string Default = "rx7_fd";
 
@@ -912,7 +925,7 @@ namespace PSXRacing
         /// it is already one; else its direct twin; else placed by score (<see cref="Placed"/>).</summary>
         public static string Own(CarSpec car, string key)
         {
-            if (key != null && RacerKeys.Contains(key)) return key;
+            if (OwnerShell(key)) return key;
             int year = car != null ? car.modelYear : 0;
             if (key == Default) return year >= 1999 ? "rx7_fd_99" : "rx7_fd_93";
             if (key == "supra_a80") return year > 0 && year < 1993 ? "gt_liftback_88" : "gt_liftback_97";
@@ -925,7 +938,7 @@ namespace PSXRacing
         public static bool IsPlaced(CarSpec car)
         {
             string k = OldKeyFor(car);
-            return !RacerKeys.Contains(k) && k != Default && k != "supra_a80" && !OwnTwin.ContainsKey(k);
+            return !OwnerShell(k) && k != Default && k != "supra_a80" && !OwnTwin.ContainsKey(k);
         }
 
         static Dictionary<string, string> placed;

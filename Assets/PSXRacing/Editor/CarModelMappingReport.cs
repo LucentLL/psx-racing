@@ -34,7 +34,7 @@ namespace PSXRacing.EditorTools
             }
 
             int hand = cars.Count(c => CarModelLibrary.HandKey(c) != null);
-            int notOwn = cars.Count(c => !CarModelLibrary.RacerKeys.Contains(CarModelLibrary.KeyFor(c)));
+            int notOwn = cars.Count(c => !CarModelLibrary.OwnerShell(CarModelLibrary.KeyFor(c)));
             sb.AppendLine("CATALOG ROWS NOT ON A CURRENT OWNER MODEL: " + notOwn + " (PSX_CARS_OWN " + (CarModelLibrary.CarsOwnOn ? "on" : "OFF") + ")");
             sb.AppendLine("PSX Racing — catalog car to body shell");
             sb.AppendLine($"{cars.Count} cars across {byKey.Count} of {CarModelLibrary.Models.Length} shells; " +
