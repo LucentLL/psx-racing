@@ -38,6 +38,8 @@ namespace PSXRacing.City
         }
 
         struct FilPiece { public CityMap.Edge e; public float w0; public bool up; }
+        /// <summary>The most pavement a nose fillet may add at N (m).</summary>
+        public const float FilMaxOffM = 3.5f;
 
         /// <summary>The nose fillets of every ramp / aux zone (after the zones are applied).</summary>
         static void NoseFillets(CityMap map, Trims t)
@@ -142,6 +144,8 @@ namespace PSXRacing.City
                 float R = kMax > 1e-5f ? Mathf.Clamp(1f / kMax, Rlo, Rhi) : Rhi;
                 float T = R * Mathf.Tan(0.5f * theta * Mathf.Deg2Rad);
                 float fD = LineModel.FilletOff(R, T);
+                // a curve that adds more than FilMaxOffM of pavement at N is a junction-like meeting, not a ramp nose
+                if (fD > FilMaxOffM) { FilSkip(z, $"the curve would add over {FilMaxOffM:0.0} m at the nose (a junction-like meeting): as before"); continue; }
                 // the host side: [D - T, D] inside the aux lane (its taper included); style G past the node: on the
                 // other arm, whose own outer lane the aux lane is (a pavement widen there, like the ramp's)
                 bool spill = z.style == 'G' && z.D - T < 0.5f;
@@ -177,9 +181,10 @@ namespace PSXRacing.City
                         float s = pc.up ? w - pc.w0 : pc.w0 - w;
                         if (s >= 0f && s <= pc.e.length && NearPatch(pc.e, s)) patch = true;
                     }
-                if (oc != null)
-                    for (int i = 0; i < oc.edges.Count && !patch; i++)
-                        if (oc.PieceRange(oc.edges[i], out float c0p, out _) && c0p < T - z.D + 10f && (t.patch[oc.edges[i].a] || t.patch[oc.edges[i].b])) patch = true;
+                // (and the other arm's first 30 m: a merge or exit right at a junction, its crosswalk past the node)
+                var oc2 = MitredChain(map, t, map.edges[z.other], z.node, Mathf.Max(32f, T - z.D + 12f), null);
+                for (int i = 0; i < oc2.edges.Count && !patch; i++)
+                    if (oc2.PieceRange(oc2.edges[i], out float c0p, out _) && c0p < Mathf.Max(30f, T - z.D + 10f) && (t.patch[oc2.edges[i].a] || t.patch[oc2.edges[i].b])) patch = true;
                 if (t.patch[z.node]) patch = true;
                 if (patch) { FilSkip(z, "a junction's paved area within 12 m of the curve: as before"); continue; }
                 if (walk) { FilSkip(z, "a street with kerbs and walks, or a measured edge, there: as before"); continue; }
