@@ -100,7 +100,46 @@ namespace PSXRacing.City
                 z.filTheta = theta;
                 if (theta < 1f) { FilSkip(z, theta < -1f ? "the ramp turns toward its host at N (no outer corner)" : "the edge turns under 1 deg at N"); continue; }
                 if (theta > 40f) { FilSkip(z, "the ramp leaves at over 40 deg"); continue; }
-                float R = LineModel.DesignRadiusM(z.vRamp);
+                // the ramp away from the node, from sO, on through 2-arm and mitred through joints (up to 90 m)
+                pieces.Clear();
+                float avail = nodeDir > 0 ? sO : EO.length - sO;
+                pieces.Add(new FilPiece { e = EO, w0 = nodeDir > 0 ? sO : -sO, up = nodeDir < 0 });
+                int far = nodeDir > 0 ? EO.a : EO.b; var cur = EO;
+                while (avail < 90f && pieces.Count < 6)
+                {
+                    int oi = -1;
+                    if (map.nodeEdges[far].Count == 2) oi = map.nodeEdges[far][0] == cur.index ? map.nodeEdges[far][1] : map.nodeEdges[far][0];
+                    else if (t.mitre[far]) oi = t.throughA[far] == cur.index ? t.throughB[far] : t.throughB[far] == cur.index ? t.throughA[far] : -1;
+                    if (oi < 0) break;
+                    var P = map.edges[oi];
+                    if (P == cur || P.a == P.b) break;
+                    bool up = P.a == far;
+                    pieces.Add(new FilPiece { e = P, w0 = up ? avail : avail + P.length, up = up });
+                    avail += P.length; far = up ? P.b : P.a; cur = P;
+                }
+                // THE BRANCH'S OWN DESIGN RADIUS: its tightest curve the same way over its first 80 m (20 m windows),
+                // held between the 25 mph minimum and the minimum radius of its design speed
+                Vector2 DirAt(float w)
+                {
+                    foreach (var pc in pieces)
+                    {
+                        float s = pc.up ? w - pc.w0 : pc.w0 - w;
+                        if (s < -1e-3f || s > pc.e.length + 1e-3f) continue;
+                        var tg = pc.e.TangentAt(Mathf.Clamp(s, 0f, pc.e.length));
+                        return pc.up ? tg : -tg;
+                    }
+                    return Vector2.zero;
+                }
+                float turnSign = Mathf.Sign(dH.x * nOut.y - dH.y * nOut.x), kMax = 0f;
+                for (float w = 0f; w + 20f <= Mathf.Min(80f, avail); w += 5f)
+                {
+                    var a1 = DirAt(w); var a2 = DirAt(w + 20f);
+                    if (a1 == Vector2.zero || a2 == Vector2.zero) break;
+                    float ang = Vector2.SignedAngle(a1, a2) * Mathf.Deg2Rad;
+                    if (ang * turnSign > 0f) kMax = Mathf.Max(kMax, Mathf.Abs(ang) / 20f);
+                }
+                float Rhi = LineModel.DesignRadiusM(z.vRamp), Rlo = LineModel.DesignRadiusM(25f);
+                float R = kMax > 1e-5f ? Mathf.Clamp(1f / kMax, Rlo, Rhi) : Rhi;
                 float T = R * Mathf.Tan(0.5f * theta * Mathf.Deg2Rad);
                 float fD = LineModel.FilletOff(R, T);
                 // the host side: [D - T, D] inside the aux lane (its taper included); style G past the node: on the
@@ -118,22 +157,13 @@ namespace PSXRacing.City
                     if (oc.Length < T - z.D + 1f) { FilSkip(z, "the other arm ends inside the curve"); continue; }
                     foreach (var P in oc.edges) { if (P.tunnel) deck = true; if (WalkEdge(map, P) || measured.Contains(P.index)) walk = true; }
                 }
-                // the ramp side: T away from the node from sO, on through 2-arm joints
-                pieces.Clear();
-                float avail = nodeDir > 0 ? sO : EO.length - sO;
-                pieces.Add(new FilPiece { e = EO, w0 = nodeDir > 0 ? sO : -sO, up = nodeDir < 0 });
-                int far = nodeDir > 0 ? EO.a : EO.b; var cur = EO;
-                while (avail < T + 1f && pieces.Count < 4)
-                {
-                    if (map.nodeEdges[far].Count != 2) break;
-                    int oi = map.nodeEdges[far][0] == cur.index ? map.nodeEdges[far][1] : map.nodeEdges[far][0];
-                    var P = map.edges[oi];
-                    if (P == cur || P.a == P.b) break;
-                    bool up = P.a == far;
-                    pieces.Add(new FilPiece { e = P, w0 = up ? avail : avail + P.length, up = up });
-                    avail += P.length; far = up ? P.b : P.a; cur = P;
-                }
+                // the ramp side: T away from the node (only the pieces the curve reaches)
                 if (avail < T + 1f) { FilSkip(z, "the ramp's pieces end inside the curve"); continue; }
+                {
+                    float acc = 0f; int keepN = 0;
+                    foreach (var pc in pieces) { keepN++; float lo = pc.up ? pc.w0 : pc.w0 - pc.e.length; acc = lo + pc.e.length; if (acc >= T + 0.5f) break; }
+                    if (keepN < pieces.Count) pieces.RemoveRange(keepN, pieces.Count - keepN);
+                }
                 foreach (var pc in pieces) { if (pc.e.tunnel) deck = true; if (WalkEdge(map, pc.e) || measured.Contains(pc.e.index)) walk = true; }
                 if (deck) { FilSkip(z, "in a tunnel"); continue; }
                 if (walk) { FilSkip(z, "a street with kerbs and walks, or a measured edge, there: as before"); continue; }
