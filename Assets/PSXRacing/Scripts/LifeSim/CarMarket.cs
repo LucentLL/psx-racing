@@ -687,9 +687,14 @@ namespace PSXRacing.LifeSim
             {
                 var pool = new List<CarSpec>();
                 foreach (var c in CarCatalog.All)
-                    // The hand-mapped shell (KeyFor(c, false)): the starters stay the same cars when
-                    // 12-05's mapping (every row on the owner's models) puts placed rows on these bodies.
-                    if (!c.IsRaceCar && StarterBodyOf(CarModelLibrary.KeyFor(c, false)) == b) pool.Add(c);
+                    // A starter is a car that IS this body, by its hand rule (KeyFor(c, false)) AND as it is
+                    // drawn (KeyFor(c)). The first keeps out the rows 12-05's mapping only PLACED on these
+                    // bodies (a supermini wearing the Civic as a placeholder is not an EG Civic); the second
+                    // keeps out a row whose own shell was a first build and now wears another body (the
+                    // SILEIGHTY was a 180SX starter and is drawn as a placeholder coupe). With
+                    // PSX_CARS_OWN=0 the two keys are one and the pool is what it was.
+                    if (!c.IsRaceCar && StarterBodyOf(CarModelLibrary.KeyFor(c, false)) == b
+                                     && StarterBodyOf(CarModelLibrary.KeyFor(c)) == b) pool.Add(c);
                 if (pool.Count > 0) picks.Add(pool[Random.Range(0, pool.Count)]);
             }
             if (picks.Count == 0) return;
