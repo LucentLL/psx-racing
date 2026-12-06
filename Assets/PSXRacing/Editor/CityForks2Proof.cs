@@ -113,7 +113,7 @@ namespace PSXRacing.EditorTools
                         var a = stOff[idx]; var b = stOn[idx];
                         bool lane = Mathf.Abs(a.c - b.c) > 1e-4f || Mathf.Abs(a.lx - b.lx) > 1e-4f || Mathf.Abs(a.ly - b.ly) > 1e-4f;
                         bool pave = Mathf.Abs(a.xm - b.xm) > 1e-4f || Mathf.Abs(a.xp - b.xp) > 1e-4f;
-                        if (lane) { movedLane++; if (unexplained.Count < 20) unexplained.Add($"LANE e{e.index} q{q}"); }
+                        if (lane) { movedLane++; if (unexplained.Count < 20) unexplained.Add($"LANE e{e.index} q{q} centre {a.c:0.000} -> {b.c:0.000}, point ({a.lx:0.00},{a.ly:0.00}) -> ({b.lx:0.00},{b.ly:0.00}); zone cut {CityMeshes.ZoneCutsOf(e.index) != null}, measured {JunctionMeasures.Fed.Contains(e.index)}, fillet edge {filEdges.Contains(e.index)}"); }
                         if (pave)
                         {
                             movedPave++;

@@ -877,7 +877,7 @@ namespace PSXRacing.City
                 if (atEnd) return false;
                 var rM = new Vector2(-dirM.y, dirM.x);
                 float hExt = HostEdgeNoAux(H, sM, rM, z.side, out float hSh);
-                float aux = LineModel.AuxProfile(z.proto, Mathf.Min(x, z.D));
+                float aux = LineModel.AuxProfile(z.proto, Mathf.Min(x, z.D)) - LineModel.AuxFillet(z.proto, Mathf.Min(x, z.D));   // (forks2) the lane, not the nose fillet
                 float full = z.k * RoadProfiles.LaneM;
                 // at N the ramp's own lanes' width (its lane centre runs on), eased with the shoulder
                 if (z.ls > 1e-3f && x > z.D - z.ls) full += (z.brLaneW - full) * LineModel.Smooth((Mathf.Min(x, z.D) - (z.D - z.ls)) / z.ls);

@@ -274,7 +274,7 @@ namespace PSXRacing.City
         /// <summary>pave: the PAVEMENT (aux lanes in, centre-only eases out);
         /// otherwise the LANES' frame the centre is read from (aux lanes out,
         /// centre-only eases in: traffic drives the through lanes as before).</summary>
-        static void Ext(CityMap.Edge e, float s, bool pave, out float eMinus, out float ePlus)
+        static void Ext(CityMap.Edge e, float s, bool pave, out float eMinus, out float ePlus, bool nose = true)
         {
             ePlus = e.lmPlus; eMinus = e.lmMinus;
             if (ePlus == 0f && eMinus == 0f) { ePlus = eMinus = e.width * 0.5f; return; }
@@ -289,6 +289,7 @@ namespace PSXRacing.City
                 if (ez[i].aux || ez[i].widen)
                 {
                     if (!pave) continue;
+                    if (!nose && ez[i].widen && ez[i].tag == NoseFilletTag) continue;   // (forks2) the host's own edge
                     float w = ez[i].widen ? Reduction(e, ez[i], s) : AuxAt(e, ez[i], s);
                     // the splits round's flush nose: a NEGATIVE widen trims the inner shoulder where
                     // the two carriageways' lane bands are closer than their shoulders (only the
@@ -310,7 +311,7 @@ namespace PSXRacing.City
         /// the host's own edge, where a merge zone's lane is added.</summary>
         public static void ExtentsNoAux(CityMap.Edge e, float s, out float eMinus, out float ePlus)
         {
-            Ext(e, s, true, out eMinus, out ePlus);
+            Ext(e, s, true, out eMinus, out ePlus, nose: false);
             var ez = e.lmEase;
             if (ez == null) return;
             float ap = 0f, am = 0f;
@@ -366,7 +367,9 @@ namespace PSXRacing.City
             if (ez == null) return 0f;
             float a = 0f;
             for (int i = 0; i < ez.Length; i++)
-                if (ez[i].aux && (ez[i].side > 0) == (side > 0)) a = Mathf.Max(a, AuxAt(e, ez[i], s));
+                if (ez[i].aux && (ez[i].side > 0) == (side > 0))
+                    // (forks2) the lane's width: the nose fillet is pavement beside it, not lane
+                    a = Mathf.Max(a, AuxAt(e, ez[i], s) - AuxFillet(ez[i], ez[i].auxArm * (ez[i].d0 + (ez[i].fromA ? s : e.length - s))));
             return a;
         }
 

@@ -77,6 +77,10 @@ namespace PSXRacing.City
                 }
             }
             var mine = new HashSet<int>(); var near = new HashSet<int>(); var pieces = new List<FilPiece>(4);
+            // a MEASURED edge (road-surface stage 1) lays its lanes into its pavement as measured: none of the curve on one
+            var measured = new HashSet<int>();
+            var ms = RoadSurfaceOn ? JunctionMeasures.Current : null;
+            if (ms != null) foreach (var em in ms.edges.Values) measured.Add(em.edge);
             foreach (var z in Zones)
             {
                 if (z.bay) { FilBays++; continue; }
@@ -106,13 +110,13 @@ namespace PSXRacing.City
                 if (!spill && z.D - T < xLo + 0.5f) { FilSkip(z, "the aux lane is shorter than the curve"); continue; }
                 bool deck = false, walk = false;
                 for (float x = Mathf.Max(0f, z.D - T); x <= z.D + 0.01f; x += 2f)
-                    if (z.HostAt(map, x, out var Hx, out _, out _)) { if (Hx.tunnel) deck = true; if (WalkEdge(map, Hx)) walk = true; }
+                    if (z.HostAt(map, x, out var Hx, out _, out _)) { if (Hx.tunnel) deck = true; if (WalkEdge(map, Hx) || measured.Contains(Hx.index)) walk = true; }
                 Chain oc = null; var nearO = new List<int>(8);
                 if (spill || z.D - T < 0f)
                 {
                     oc = MitredChain(map, t, map.edges[z.other], z.node, (T - z.D) + 2f, nearO);
                     if (oc.Length < T - z.D + 1f) { FilSkip(z, "the other arm ends inside the curve"); continue; }
-                    foreach (var P in oc.edges) { if (P.tunnel) deck = true; if (WalkEdge(map, P)) walk = true; }
+                    foreach (var P in oc.edges) { if (P.tunnel) deck = true; if (WalkEdge(map, P) || measured.Contains(P.index)) walk = true; }
                 }
                 // the ramp side: T away from the node from sO, on through 2-arm joints
                 pieces.Clear();
@@ -130,9 +134,9 @@ namespace PSXRacing.City
                     avail += P.length; far = up ? P.b : P.a; cur = P;
                 }
                 if (avail < T + 1f) { FilSkip(z, "the ramp's pieces end inside the curve"); continue; }
-                foreach (var pc in pieces) { if (pc.e.tunnel) deck = true; if (WalkEdge(map, pc.e)) walk = true; }
+                foreach (var pc in pieces) { if (pc.e.tunnel) deck = true; if (WalkEdge(map, pc.e) || measured.Contains(pc.e.index)) walk = true; }
                 if (deck) { FilSkip(z, "in a tunnel"); continue; }
-                if (walk) { FilSkip(z, "a street with kerbs and walks there: as before"); continue; }
+                if (walk) { FilSkip(z, "a street with kerbs and walks, or a measured edge, there: as before"); continue; }
                 // clearance: no other road's pavement within 1 m outside the curve
                 var N0 = z.endOuter;
                 var Cc = N0 - dH * T + nOut * R;
