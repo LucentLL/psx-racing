@@ -287,6 +287,47 @@ float PSXCarAmbientKeep(float carVis, float3 amb, float3 sun, float3 N)
     return lerp(keep, 1.0, carVis);
 }
 
+// UNDER A BRIDGE IS NOT A TUNNEL (bridgeshade 12-06, BridgeShade.cs; LAB row
+// "bridgeshade"). The owner, on a ramp deck under a flyover: "Shouldn't be
+// lighter. Should be same as bridges, but with a potential shadow on it from
+// above bridge." The roof term above was written for a tunnel, and it took
+// the sky from every point with ANYTHING over it: a narrow deck 6 m up took
+// 78% of the ambient off the deck under it - a hard-edged zone of its own,
+// apart from the sun's shadow (which a low sun throws metres away from it).
+// _PSXBridgeShade 1 (NEW): a roof takes the sky only as far as the point is
+// ENCLOSED - a ring of _PSXBridgeTaps taps of the sky map round the point,
+// at the roof's own height above it times _PSXBridgeRingK (so the ring
+// looks out at a fixed angle, ~27 degrees over the horizon at 2), held to
+// _PSXBridgeRingMin.._PSXBridgeRingMax metres. Each tap asks: is something
+// over the point's height there? The share of taps closed, through
+// smoothstep(_PSXBridgeDarkFrom, _PSXBridgeDarkFull), takes the ambient from
+// _PSXBridgeOpenKeep down to PSX_SKY_ROOFED. A deck over a road has open sky
+// either side of it: little closes. A tunnel is closed all round: as dark as
+// it was. _PSXBridgeOpenKeep is the ambient kept under an open-sided roof
+// (1 = exactly a cast shadow's). One float global each (BridgeShade.cs sets
+// the defaults; the picture tool's g:<name>:<value> flips any of them).
+float _PSXBridgeShade;      // 0 OLD, 1 NEW
+float _PSXBridgeOpenKeep;   // ambient kept under an open-sided roof
+float _PSXBridgeDarkFrom;   // closed share where the tunnel dark starts
+float _PSXBridgeDarkFull;   // closed share where it is all PSX_SKY_ROOFED
+float _PSXBridgeTaps;       // ring taps, 4..12
+float _PSXBridgeRingK;      // ring radius / the roof's height over the point
+float _PSXBridgeRingMin;    // ring radius, metres, at least
+float _PSXBridgeRingMax;    // and at most
+float _PSXShadeHue;         // how much of the lit hue a shaded point keeps (0..1)
+float _PSXBridgeStep;       // (2) march step, metres
+float _PSXBridgeNear;       // (2) open both ways this near = fully through
+float _PSXBridgeFar;        // (2) march reach; open both ways no nearer = not through
+float _PSXBridgeGain;       // (2) through share -> open
+float _PSXBridgeMouthFar;   // (2) one-way open within this = mouth light
+float _PSXBridgeMouthGain;  // (2) mouth share -> open
+// 1 where nothing solid is over (wpos's ray depth z) at map uv, else 0.
+float PSXSkyClosedAt(float2 uv, float z)
+{
+    float2 t = PSXShadowTexel(_PSXSkyMap, uv);
+    return 1.0 - step(z, t.x);
+}
+
 // How much of the AMBIENT a world point keeps: 1 under open sky, down to
 // PSX_SKY_ROOFED with a roof over it, partway under a tree.
 float PSXSkyOpen(float3 wpos, float3 N, float leaf)
@@ -302,9 +343,100 @@ float PSXSkyOpen(float3 wpos, float3 N, float leaf)
     if (rim <= 0.0 || s.z >= 1.0 || s.z <= 0.0) return 1.0;
     float2 t = PSXShadowTexel(_PSXSkyMap, s.xy);
     float z = s.z - _PSXSkyParams.w;
+    float roofed = PSX_SKY_ROOFED;
+    // (bridgeshade) only with a roof straight over: a uniform switch, then a
+    // branch that is coherent over a roof's footprint
+    // Only on a full-sun day (the sun map at over half strength): in Fog the sun map runs at 0.2 and the
+    // shade there is the hour's own, unchanged.
+    if (_PSXBridgeShade > 1.5 && _PSXShadowParams.x > 0.5 && z > t.x)
+    {
+        // (bridgeshade 2, 12-06 follow-up) HOW FAR TO OPEN SKY, in 8 directions: march the sky map out from
+        // the point (_PSXBridgeStep metres a tap, to _PSXBridgeFar) and, at the first tap with nothing over the
+        // point's height, halve the last step twice - so the distance is continuous as the point moves, and
+        // the shade under a roof changes smoothly (no bands at a mouth). Two answers:
+        //   THROUGH: on each of the 4 axes, open both ways within _PSXBridgeNear.._PSXBridgeFar (the lesser
+        //   of the two ends): a bridge, however wide, has daylight at both ends; a bore 80 m+ long has not.
+        //   MOUTH: open one way within _PSXBridgeMouthFar: the light reaching into a bore from its mouth.
+        // open = max(through x _PSXBridgeGain, mouth x _PSXBridgeMouthGain), and the sky kept goes from
+        // PSX_SKY_ROOFED (open 0: a bore's middle, as before) to _PSXBridgeOpenKeep (open 1).
+        float uvPerM = length(float3(_PSXSkyMatrix[0][0], _PSXSkyMatrix[0][1], _PSXSkyMatrix[0][2]));
+        float stepM = max(_PSXBridgeStep, 0.5);
+        float farM = max(_PSXBridgeFar, stepM);
+        float dk[8];
+        float mouth = 0.0;
+        [unroll] for (int k = 0; k < 8; k++)
+        {
+            float a = k * 0.78539816;
+            float2 dir = float2(cos(a), sin(a)) * uvPerM;
+            float d = farM * 2.0;
+            float prev = 0.0;
+            [loop] for (float r = stepM * 0.5; r <= farM; r += stepM)
+            {
+                if (PSXSkyClosedAt(s.xy + dir * r, z) < 0.5)
+                {
+                    float lo = prev, hi = r;
+                    float m = (lo + hi) * 0.5;
+                    if (PSXSkyClosedAt(s.xy + dir * m, z) < 0.5) hi = m; else lo = m;
+                    m = (lo + hi) * 0.5;
+                    if (PSXSkyClosedAt(s.xy + dir * m, z) < 0.5) hi = m; else lo = m;
+                    d = (lo + hi) * 0.5;
+                    break;
+                }
+                prev = r;
+            }
+            dk[k] = d;
+            mouth += saturate(1.0 - d / max(_PSXBridgeMouthFar, 0.5));
+        }
+        float through = 0.0;
+        float span = max(farM - _PSXBridgeNear, 0.5);
+        [unroll] for (int j = 0; j < 4; j++)
+            through += min(saturate((farM - dk[j]) / span), saturate((farM - dk[j + 4]) / span));
+        float open = saturate(max(through * 0.25 * _PSXBridgeGain, mouth * 0.125 * _PSXBridgeMouthGain));
+        roofed = lerp(PSX_SKY_ROOFED, _PSXBridgeOpenKeep, open);
+    }
+    // (bridgeshade 1, the first cut: _PSXBridgeShade 1) a ring of taps at the roof's height x _PSXBridgeRingK
+    else if (_PSXBridgeShade > 0.5 && _PSXShadowParams.x > 0.5 && z > t.x)
+    {
+        // the roof's height over the point, metres: the sky matrix's z row
+        // is 1/(the column's length) a metre, its x row 1/(the square's side)
+        float zPerM = length(float3(_PSXSkyMatrix[2][0], _PSXSkyMatrix[2][1], _PSXSkyMatrix[2][2]));
+        float hM = (z - t.x) / max(zPerM, 1e-6);
+        float rM = clamp(hM * _PSXBridgeRingK, _PSXBridgeRingMin, _PSXBridgeRingMax);
+        // metres to map uv: the matrix's x row
+        float uvPerM = length(float3(_PSXSkyMatrix[0][0], _PSXSkyMatrix[0][1], _PSXSkyMatrix[0][2]));
+        float rUV = rM * uvPerM;
+        int n = (int)clamp(_PSXBridgeTaps, 4.0, 12.0);
+        float closed = 0.0;
+        [loop] for (int k = 0; k < 12; k++)
+        {
+            if (k >= n) break;
+            float a = (k + 0.5) * (6.2831853 / n);
+            closed += PSXSkyClosedAt(s.xy + float2(cos(a), sin(a)) * rUV, z);
+        }
+        closed /= n;
+        float dark = smoothstep(_PSXBridgeDarkFrom, max(_PSXBridgeDarkFull, _PSXBridgeDarkFrom + 1e-3), closed);
+        roofed = lerp(_PSXBridgeOpenKeep, PSX_SKY_ROOFED, dark);
+    }
     float keep = lerp(max(PSX_SKY_LEAVES, leaf), 1.0, step(z, t.y));   // leaves overhead, or not
-    keep = lerp(PSX_SKY_ROOFED, keep, step(z, t.x));                   // a roof has the last word
+    keep = lerp(roofed, keep, step(z, t.x));                           // a roof has the last word
     return lerp(1.0, keep, strength * rim);
+}
+
+// SHADE KEEPS THE LIT SURFACE'S HUE (bridgeshade, the owner's "same as
+// bridges, but with a potential shadow on it"): the light a shaded point
+// gets (L: the sky as kept and the sun as let through) carries the colour of
+// the light the SAME point would get with nothing in the way (Lopen), scaled
+// to L's luminance - a shadow is the lit colour scaled down - by
+// _PSXShadeHue (0 = the sky's own colour in shade, as before; 1 = the lit
+// hue). Off (_PSXBridgeShade 0), or with nothing taken away, L as it was.
+float3 PSXShadeKeepHue(float3 L, float3 Lopen)
+{
+    if (_PSXBridgeShade < 0.5 || _PSXShadeHue <= 0.0 || _PSXShadowParams.x <= 0.5) return L;
+    const float3 Y = float3(0.2126, 0.7152, 0.0722);
+    float lo = dot(Lopen, Y);
+    float l = dot(L, Y);
+    if (lo <= 1e-4 || l >= lo * 0.9999) return L;
+    return lerp(L, Lopen * (l / lo), _PSXShadeHue);
 }
 
 // The fog colour in the direction the eye is looking: the hour's fog, plus

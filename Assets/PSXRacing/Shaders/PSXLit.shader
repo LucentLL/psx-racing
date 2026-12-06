@@ -3125,14 +3125,20 @@ Shader "PSX/Lit"
                 float carVis;
                 float sunVis = PSXSunShadowCar(i.wpos, N, eyeDist, leaf, carVis);
                 float skyKeep = PSXSkyOpen(i.wpos, N, leaf);
+                // (bridgeshade) the same factors with no map in the way: the lit
+                // reference whose hue a shaded point keeps (PSXShadeKeepHue)
+                float skyOwn = 1.0, sunOwn = 1.0;
             #ifdef PSX_BAKEDSKY
                 skyKeep = min(skyKeep, i.amb.w);
+                skyOwn = i.amb.w;
             #endif
             #ifdef PSX_FACADE
                 // the tower's AO (THE TOWER-SCALE STRUCTURE): the sky's light,
                 // and a little of the sun's
                 skyKeep *= facAO;
                 sunVis *= lerp(1.0, facAO, FST_AO_SUN);
+                skyOwn *= facAO;
+                sunOwn *= lerp(1.0, facAO, FST_AO_SUN);
             #endif
                 float3 sunIn = i.sun;
                 float3 ambIn = i.amb.rgb;
@@ -3210,6 +3216,8 @@ Shader "PSX/Lit"
                 sunIn *= cnSun;
                 ambIn *= cnAO;
                 float3 sunAmb = ambIn * (skyKeep * PSXCarAmbientKeep(carVis, ambIn, sunIn, N)) + sunIn * sunVis;
+                // (bridgeshade) shade keeps the lit surface's hue: scaled, not re-coloured
+                sunAmb = PSXShadeKeepHue(sunAmb, ambIn * skyOwn + sunIn * sunOwn);
                 // The shoulder is the old tone curve, on the LIGHT: with the
                 // colour pass's one curve on (_PSXToneOn) the light goes
                 // through unrolled and the curve acts on the radiance below.
