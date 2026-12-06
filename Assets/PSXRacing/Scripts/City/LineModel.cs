@@ -157,7 +157,7 @@ namespace PSXRacing.City
                 // the taper starts from whatever the full width is where it
                 // starts (the ramp's own edge when it starts at N)
                 float w0 = z.auxXF >= z.auxD - 1e-3f ? z.auxWN : AuxFull(z, z.auxXF);
-                return w0 * Smooth((x - (z.auxXF - z.auxLt)) / z.auxLt);
+                return w0 * Smooth((x - (z.auxXF - z.auxLt)) / z.auxLt) + AuxFillet(z, x);
             }
             return 0f;
         }
@@ -352,8 +352,8 @@ namespace PSXRacing.City
                 // (only where that ease is a taper, 12:1 or flatter: a shorter one would put a jog in the line)
                 if (ForkLinesOn && ez[i].auxLineN > ez[i].auxW + 0.3f && ez[i].auxLs >= AuxLineRatio * (ez[i].auxLineN - ez[i].auxW) && x <= ez[i].auxD + 1e-3f && x >= ez[i].auxXF && x > ez[i].auxD - ez[i].auxLs)
                     w = ez[i].auxW + (ez[i].auxLineN - ez[i].auxW) * Smooth((x - (ez[i].auxD - ez[i].auxLs)) / ez[i].auxLs);
-                // (forks2) the edge line rides the nose fillet with its pavement
-                if (w > 0f) w += AuxFillet(ez[i], x);
+                // (forks2) the edge line rides the nose fillet with its pavement (in the taper AuxProfile has it)
+                if (x >= ez[i].auxXF && x <= ez[i].auxD + 1e-3f) w += AuxFillet(ez[i], x);
                 if (w > a) a = w;
             }
             return a;

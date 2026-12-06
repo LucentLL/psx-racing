@@ -96,16 +96,24 @@ namespace PSXRacing.City
                 z.filTheta = theta;
                 if (theta < 1f) { FilSkip(z, theta < -1f ? "the ramp turns toward its host at N (no outer corner)" : "the edge turns under 1 deg at N"); continue; }
                 if (theta > 40f) { FilSkip(z, "the ramp leaves at over 40 deg"); continue; }
-                if (!FreewayLike(H) || !FreewayLike(B)) { FilSkip(z, "a surface street's zone (kerbs, walks): as before"); continue; }
                 float R = LineModel.DesignRadiusM(z.vRamp);
                 float T = R * Mathf.Tan(0.5f * theta * Mathf.Deg2Rad);
                 float fD = LineModel.FilletOff(R, T);
-                // the host side: [D - T, D] inside the aux lane's full width (style G: from the node)
-                float xLo = z.style == 'G' ? 0f : z.xf;
-                if (z.D - T < xLo + 0.5f) { FilSkip(z, "the aux lane's full-width run is shorter than the curve"); continue; }
-                bool deck = false;
-                for (float x = z.D - T; x <= z.D + 0.01f; x += 2f)
-                    if (z.HostAt(map, x, out var Hx, out _, out _) && (Hx.bridge || Hx.tunnel)) deck = true;
+                // the host side: [D - T, D] inside the aux lane (its taper included); style G past the node: on the
+                // other arm, whose own outer lane the aux lane is (a pavement widen there, like the ramp's)
+                bool spill = z.style == 'G' && z.D - T < 0.5f;
+                float xLo = z.style == 'G' ? 0f : z.xf - z.lt;
+                if (!spill && z.D - T < xLo + 0.5f) { FilSkip(z, "the aux lane is shorter than the curve"); continue; }
+                bool deck = false, walk = false;
+                for (float x = Mathf.Max(0f, z.D - T); x <= z.D + 0.01f; x += 2f)
+                    if (z.HostAt(map, x, out var Hx, out _, out _)) { if (Hx.tunnel) deck = true; if (WalkEdge(map, Hx)) walk = true; }
+                Chain oc = null; var nearO = new List<int>(8);
+                if (spill || z.D - T < 0f)
+                {
+                    oc = MitredChain(map, t, map.edges[z.other], z.node, (T - z.D) + 2f, nearO);
+                    if (oc.Length < T - z.D + 1f) { FilSkip(z, "the other arm ends inside the curve"); continue; }
+                    foreach (var P in oc.edges) { if (P.tunnel) deck = true; if (WalkEdge(map, P)) walk = true; }
+                }
                 // the ramp side: T away from the node from sO, on through 2-arm joints
                 pieces.Clear();
                 float avail = nodeDir > 0 ? sO : EO.length - sO;
@@ -122,8 +130,9 @@ namespace PSXRacing.City
                     avail += P.length; far = up ? P.b : P.a; cur = P;
                 }
                 if (avail < T + 1f) { FilSkip(z, "the ramp's pieces end inside the curve"); continue; }
-                foreach (var pc in pieces) if (pc.e.bridge || pc.e.tunnel) deck = true;
-                if (deck) { FilSkip(z, "on a deck or in a tunnel"); continue; }
+                foreach (var pc in pieces) { if (pc.e.tunnel) deck = true; if (WalkEdge(map, pc.e)) walk = true; }
+                if (deck) { FilSkip(z, "in a tunnel"); continue; }
+                if (walk) { FilSkip(z, "a street with kerbs and walks there: as before"); continue; }
                 // clearance: no other road's pavement within 1 m outside the curve
                 var N0 = z.endOuter;
                 var Cc = N0 - dH * T + nOut * R;
@@ -131,6 +140,7 @@ namespace PSXRacing.City
                 mine.Clear();
                 foreach (var h in z.hostChain.edges) mine.Add(h.index);
                 if (z.otherChain != null) foreach (var h in z.otherChain.edges) mine.Add(h.index);
+                if (oc != null) foreach (var h in oc.edges) mine.Add(h.index);
                 foreach (int ei in map.nodeEdges[z.node]) mine.Add(ei);
                 foreach (var c in z.cuts) mine.Add(c.edge);
                 foreach (var pc in pieces) mine.Add(pc.e.index);
@@ -175,6 +185,27 @@ namespace PSXRacing.City
                     if (ez == null) continue;
                     for (int i = 0; i < ez.Length; i++) if (ez[i].aux && ez[i].auxZone == z.id) { ez[i].auxFilR = R; ez[i].auxFilT = T; }
                 }
+                // ... style G past the node: the other arm's pieces over [D - T, 0] (chain distance d = -x from the node)
+                if (spill)
+                    for (int i = 0; i < oc.edges.Count; i++)
+                    {
+                        var P = oc.edges[i];
+                        if (!oc.PieceRange(P, out float c0, out _) || c0 >= T - z.D) continue;
+                        bool fromA = P.a == nearO[i];
+                        const float ds = 1f;
+                        int n = Mathf.FloorToInt(P.length / ds) + 1;
+                        var prof = new float[n + 1];
+                        for (int j = 0; j <= n; j++)
+                        {
+                            float s = Mathf.Min(j * ds, P.length);
+                            float d = c0 + (fromA ? s : P.length - s);
+                            prof[j] = d <= T - z.D ? LineModel.FilletOff(R, (T - z.D) - d) : 0f;
+                        }
+                        int side = fromA ? z.sideOther : -z.sideOther;
+                        var all = new List<LineModel.Ease>(P.lmEase ?? System.Array.Empty<LineModel.Ease>());
+                        all.Add(new LineModel.Ease { widen = true, side = (sbyte)side, fromA = true, dw = 1f, len = P.length + 1f, d0 = 0f, prof = prof, profD0 = 0f, profDs = ds, tag = LineModel.NoseFilletTag });
+                        P.lmEase = all.ToArray();
+                    }
                 // ... and the ramp's pieces: a pavement widen on the side away from the host, the edge line riding it
                 var leftR = new Vector2(-dR.y, dR.x);
                 int sideAway = Vector2.Dot(leftR, nOut) >= 0f ? 1 : -1;   // in the frame of travel away from the node
