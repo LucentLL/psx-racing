@@ -120,6 +120,7 @@ namespace PSXRacing.EditorTools
             Guard(nameof(TestRaceCarsBuilt), TestRaceCarsBuilt);
             Guard(nameof(TestEngineVoices), TestEngineVoices);
             Guard(nameof(TestCarModels), TestCarModels);
+            Guard(nameof(TestCarsOwnModels), TestCarsOwnModels);   // 12-05 every car on his models: LifeSimSelfTest.Racers.cs
             Guard(nameof(TestUpgrades), TestUpgrades);
             Guard(nameof(TestTurboPath), TestTurboPath);
             Guard(nameof(TestAdvancedTuning), TestAdvancedTuning);
@@ -9997,6 +9998,8 @@ namespace PSXRacing.EditorTools
                 if (skin < 0 || skin >= def.SkinCount) unresolved++;
             }
             Check(unresolved == 0, "every catalog car resolves to a real shell and livery", unresolved);
+            // THE HAND RULES, as written (KeyFor(c, false): the mapping before 12-05). Since 12-05 every row
+            // is then moved onto the owner's current models (CarModelLibrary.Own, TestCarsOwnModels).
             // The owner's FlatSix Coupe (2026-09-26): every RUF - a 911 under
             // the badge - and any Porsche 911 wears it.
             {
@@ -10010,36 +10013,36 @@ namespace PSXRacing.EditorTools
                     // 2026-11-11: the CTR "Yellow Bird" `87 the whale-tail variant.
                     string want = c.name.Contains("CTR2") ? "flatsix_turbo_96"
                                 : c.name.Contains("Yellow Bird") ? "flatsix_coupe_87" : "flatsix_coupe";
-                    if (CarModelLibrary.KeyFor(c) == want) flat++;
+                    if (CarModelLibrary.KeyFor(c, false) == want) flat++;
                 }
                 Check(rufs >= 3 && flat == rufs, "every RUF and 911 wears a FlatSix shell (the CTR2 the Turbo 96, the Yellow Bird the whale tail, the rest the Coupe)", flat + " of " + rufs);
                 int nsx = 0, nsxOk = 0, miata = 0, miataOk = 0, ae86 = 0, ae86Ok = 0;
                 foreach (var c in CarCatalog.All)
                 {
-                    if (c.name.Contains("NSX")) { nsx++; if (CarModelLibrary.KeyFor(c) == "midship_coupe") nsxOk++; }
+                    if (c.name.Contains("NSX")) { nsx++; if (CarModelLibrary.KeyFor(c, false) == "midship_coupe") nsxOk++; }
                     // 2026-10-05: the pop-up first generation ("(NA" rows) wears the
                     // owner's pop-up roadster, the rest the Classic Roadster.
-                    if (c.name.Contains("MX-5") || c.name.Contains("Miata")) { miata++; if (CarModelLibrary.KeyFor(c) == (System.Text.RegularExpressions.Regex.IsMatch(c.name, @"\(NA\b") ? "roadster_na_popup" : "classic_roadster")) miataOk++; }
-                    if (c.name.Contains("(AE86)")) { ae86++; if ((CarModelLibrary.KeyFor(c) == "hatch_83_popup") == c.name.Contains("TRUENO")) ae86Ok++; }
+                    if (c.name.Contains("MX-5") || c.name.Contains("Miata")) { miata++; if (CarModelLibrary.KeyFor(c, false) == (System.Text.RegularExpressions.Regex.IsMatch(c.name, @"\(NA\b") ? "roadster_na_popup" : "classic_roadster")) miataOk++; }
+                    if (c.name.Contains("(AE86)")) { ae86++; if ((CarModelLibrary.KeyFor(c, false) == "hatch_83_popup") == c.name.Contains("TRUENO")) ae86Ok++; }
                 }
                 Check(nsx >= 12 && nsxOk == nsx, "every NSX wears the owner's Midship Coupe", nsxOk + " of " + nsx);
                 Check(miata >= 8 && miataOk == miata, "every first-generation roadster wears the pop-up roadster, the rest the Classic Roadster", miataOk + " of " + miata);
                 Check(ae86 >= 2 && ae86Ok == ae86, "the 1983 pop-up hatch dresses only the pop-up-lamp variant", ae86Ok + " of " + ae86);
                 int gti = 0, gtiOk = 0;
                 foreach (var c in CarCatalog.All)
-                    if (c.name.Contains("Golf I GTI")) { gti++; if (CarModelLibrary.KeyFor(c) == "hatch_76") gtiOk++; }
+                    if (c.name.Contains("Golf I GTI")) { gti++; if (CarModelLibrary.KeyFor(c, false) == "hatch_76") gtiOk++; }
                 Check(gti >= 1 && gtiOk == gti, "the 1976 GTI wears the owner's Hatch 76", gtiOk + " of " + gti);
                 // 2026-10-26: the owner's GT Liftback 97 dresses the two `97 rows of
                 // its body only; the older generation stays on the grand tourer.
                 int a80 = 0, a80Ok = 0;
                 foreach (var c in CarCatalog.All)
-                    if (c.name.StartsWith("Toyota SUPRA")) { a80++; if ((CarModelLibrary.KeyFor(c) == "gt_liftback_97") == c.name.EndsWith("`97")) a80Ok++; }
+                    if (c.name.StartsWith("Toyota SUPRA")) { a80++; if ((CarModelLibrary.KeyFor(c, false) == "gt_liftback_97") == c.name.EndsWith("`97")) a80Ok++; }
                 Check(a80 >= 4 && a80Ok == a80, "the GT Liftback 97 dresses only the catalog's `97 rows of its body", a80Ok + " of " + a80);
                 // 2026-10-07: the owner's Rally Coupe 98 dresses every car of its family
                 // (saloons, wagon, coupes, the rally car), none left on the R32 or the Volvo.
                 int rc98 = 0, rc98Ok = 0;
                 foreach (var c in CarCatalog.All)
-                    if (c.name.Contains("IMPREZA")) { rc98++; if (CarModelLibrary.KeyFor(c) == "rally_coupe_98") rc98Ok++; }
+                    if (c.name.Contains("IMPREZA")) { rc98++; if (CarModelLibrary.KeyFor(c, false) == "rally_coupe_98") rc98Ok++; }
                 Check(rc98 >= 10 && rc98Ok == rc98, "every car of the Rally Coupe 98's family wears the owner's Rally Coupe 98", rc98Ok + " of " + rc98);
                 // 2026-10-10: the owner's three new shells, each on its exact rows only:
                 // the S30 240ZG, the three `99 Evolution VIs, the 240SX `96 (the S13
@@ -10047,7 +10050,7 @@ namespace PSXRacing.EditorTools
                 int z30 = 0, z30Ok = 0, evo6 = 0, evo6Ok = 0, s13 = 0, s13Ok = 0;
                 foreach (var c in CarCatalog.All)
                 {
-                    string k = CarModelLibrary.KeyFor(c);
+                    string k = CarModelLibrary.KeyFor(c, false);
                     bool isZ = c.name == "Nissan 240ZG (HS30) `71";
                     bool isEvo = System.Text.RegularExpressions.Regex.IsMatch(c.name, @"^Mitsubishi Lancer Evolution VI (RS|GSR|Rally Car) `99$");
                     bool isFb = c.name == "Nissan 240SX `94";   // the fastback, a '94 US car since 11-12
@@ -10076,7 +10079,7 @@ namespace PSXRacing.EditorTools
                     int stray = 0;
                     foreach (var c in CarCatalog.All)
                     {
-                        string k = CarModelLibrary.KeyFor(c);
+                        string k = CarModelLibrary.KeyFor(c, false);
                         foreach (var kv in want)
                         {
                             bool named = System.Text.RegularExpressions.Regex.IsMatch(c.name, kv.Value);
@@ -10094,9 +10097,9 @@ namespace PSXRacing.EditorTools
                 int integra = 0, integraOk = 0, s2k = 0, s2kOk = 0, prelude = 0, preludeOk = 0;
                 foreach (var c in CarCatalog.All)
                 {
-                    if (c.name.Contains("INTEGRA TYPE R (DC2)")) { integra++; if (CarModelLibrary.KeyFor(c) == "liftback_95") integraOk++; }
-                    if (c.name.Contains("S2000")) { s2k++; if (CarModelLibrary.KeyFor(c) == "roadster_99") s2kOk++; }
-                    if (System.Text.RegularExpressions.Regex.IsMatch(c.name, "PRELUDE (SiR|Type S)")) { prelude++; if (CarModelLibrary.KeyFor(c) == "coupe_99") preludeOk++; }
+                    if (c.name.Contains("INTEGRA TYPE R (DC2)")) { integra++; if (CarModelLibrary.KeyFor(c, false) == "liftback_95") integraOk++; }
+                    if (c.name.Contains("S2000")) { s2k++; if (CarModelLibrary.KeyFor(c, false) == "roadster_99") s2kOk++; }
+                    if (System.Text.RegularExpressions.Regex.IsMatch(c.name, "PRELUDE (SiR|Type S)")) { prelude++; if (CarModelLibrary.KeyFor(c, false) == "coupe_99") preludeOk++; }
                 }
                 Check(integra >= 4 && integraOk == integra, "every Integra Type R DC2 (Spoon's too) wears the owner's Liftback 95", integraOk + " of " + integra);
                 Check(s2k >= 1 && s2kOk == s2k, "the S2000 wears the owner's Roadster 99", s2kOk + " of " + s2k);

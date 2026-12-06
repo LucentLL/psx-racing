@@ -192,6 +192,37 @@ namespace PSXRacing
             return key != null && byKey.TryGetValue(key, out var v) ? v : null;
         }
 
+        // ------------------------------------------------------------------
+        //  Who may RACE (owner, 2026-12-05)
+        // ------------------------------------------------------------------
+        /// <summary>
+        /// THE RACERS' SHELLS. The owner, 2026-12-05: "new rule, do not use Bogle cars for race cars.
+        /// all racers must use cars I provided independently generated. Also to be excluded, the awful first
+        /// builds of Miata, Prelude, and 240sx. these should be easy to identify as they follow outdated texture
+        /// resolutions and polygon counts".
+        ///
+        /// Measured 12-05 off Art/Car/Models/&lt;key&gt;: the pack's shells (and the built-in rx7_fd) are
+        /// 314-494 triangles on 128 x 128; the PS1 rips 196-2954 on 512 x 512; the owner's FIRST builds
+        /// (classic_roadster 2,242 tris, coupe_99 2,528, nissan_180sx 3,229, and by the same measure
+        /// flatsix_turbo_96 2,426 and longnose_71 3,220) are under 4,000 triangles on 256 x 256 or 512 x 256;
+        /// his traffic-only shells (sedan_98, the full-size taxi / police / trooper) have no catalog rows.
+        /// What is left - his CURRENT models, 6,312-9,499 triangles (midship_coupe 76,024), 512 x 256, most
+        /// with an HD set - is this list. A new car batch joins by adding its key here; nothing is decided by
+        /// triangle count at run time.
+        /// </summary>
+        public static readonly HashSet<string> RacerKeys = new HashSet<string>
+        {
+            "civic_eg", "rx7_fd_93", "rx7_fd_99", "rx7_fd_nowing", "viper_gts", "flatsix_coupe", "flatsix_coupe_87",
+            "midship_coupe", "roadster_na_popup", "hatch_83_popup", "hatch_76", "rally_coupe_98", "rally_sedan_99",
+            "fastback_96", "liftback_95", "roadster_99", "gtr_89", "coupe_03", "gtr_99", "charger_70",
+            "gt_liftback_97", "fixed_roof_99", "pony_fastback_69", "gt_hardtop_73", "coupe_88", "rotary_coupe_87",
+            "lux_coupe_97", "gt_liftback_88", "pony_coupe_67", "pony_coupe_96",
+        };
+
+        /// <summary>This catalog row's shell, under the live switches, is one of the owner's current models
+        /// (<see cref="RacerKeys"/>). With PSX_CARS_OWN on (the default) that is every row.</summary>
+        public static bool RaceLegal(CarSpec car) => car != null && RacerKeys.Contains(KeyFor(car));
+
         public const string Default = "rx7_fd";
 
         // ------------------------------------------------------------------
@@ -838,8 +869,146 @@ namespace PSXRacing
             return s;
         }
 
-        /// <summary>The shell this catalog car should wear.</summary>
-        public static string KeyFor(CarSpec car)
+        /// <summary>The shell this catalog car should wear: under PSX_CARS_OWN (default on) always one of the
+        /// owner's current models (<see cref="Own"/>); with it off, the mapping as before 12-05.</summary>
+        public static string KeyFor(CarSpec car) => KeyFor(car, CarsOwnOn);
+
+        /// <summary>The shell with the owner's-models mapping on or off (the reports compare both).</summary>
+        public static string KeyFor(CarSpec car, bool own)
+        {
+            string k = OldKeyFor(car);
+            return own ? Own(car, k) : k;
+        }
+
+        // ------------------------------------------------------------------
+        //  Every catalog car on one of the owner's CURRENT models (12-05)
+        // ------------------------------------------------------------------
+        /// <summary>
+        /// PSX_CARS_OWN (LAB row "carsown"). The owner, 2026-12-05: "Just use current car models to replace the
+        /// Bogle cars. For example, any car that uses R32 Bogle car an use R32 HD car I made. Or any car that uses
+        /// RX7 Bogle can use my RX7. There will obviously be ones that don't fit, but they can be chosen randomly
+        /// and replaced as I generate correct car models." On (default): no catalog row wears a pack shell or a
+        /// first-build shell (see <see cref="RacerKeys"/>); 0 = the mapping as before.
+        /// </summary>
+        public static bool CarsOwnOn = System.Environment.GetEnvironmentVariable("PSX_CARS_OWN") != "0";
+
+        /// <summary>A pack or first-build shell with a direct twin among the owner's current models.
+        /// (rx7_fd and supra_a80 go by the row's year: <see cref="Own"/>.)</summary>
+        public static readonly Dictionary<string, string> OwnTwin = new Dictionary<string, string>
+        {
+            { "skyline_r32", "gtr_89" },            // his R32
+            { "charger_69", "charger_70" }, { "daytona_69", "charger_70" },
+            { "mustang_67", "pony_fastback_69" },
+            { "gto_66", "pony_coupe_67" },
+            { "classic_roadster", "roadster_na_popup" },   // the Miata first build -> his pop-up roadster
+            { "flatsix_turbo_96", "flatsix_coupe_87" },    // the 993 first build -> his whale tail
+        };
+
+        /// <summary>No row placed by score takes a shell past this many rows while a runner-up has room, so
+        /// the dealer is not forty of one car.</summary>
+        public const int PlacedCap = 25;
+
+        /// <summary>The owner's current model for a row whose old-way key is <paramref name="key"/>: kept when
+        /// it is already one; else its direct twin; else placed by score (<see cref="Placed"/>).</summary>
+        public static string Own(CarSpec car, string key)
+        {
+            if (key != null && RacerKeys.Contains(key)) return key;
+            int year = car != null ? car.modelYear : 0;
+            if (key == Default) return year >= 1999 ? "rx7_fd_99" : "rx7_fd_93";
+            if (key == "supra_a80") return year > 0 && year < 1993 ? "gt_liftback_88" : "gt_liftback_97";
+            if (key != null && OwnTwin.TryGetValue(key, out var twin)) return twin;
+            return Placed(car);
+        }
+
+        /// <summary>True when this row's shell was placed by score (rule 3: no twin), i.e. a placeholder until
+        /// its own model exists.</summary>
+        public static bool IsPlaced(CarSpec car)
+        {
+            string k = OldKeyFor(car);
+            return !RacerKeys.Contains(k) && k != Default && k != "supra_a80" && !OwnTwin.ContainsKey(k);
+        }
+
+        static Dictionary<string, string> placed;
+
+        static int StableHash(string s)
+        {
+            unchecked
+            {
+                int h = (int)2166136261;
+                foreach (char ch in s ?? "") h = (h ^ ch) * 16777619;
+                return h & 0x7fffffff;
+            }
+        }
+
+        /// <summary>The owner's current models in order of fit for this car (Score), ties by a stable hash
+        /// of the car's id with the shell's key - deterministic, never Random.</summary>
+        static List<string> Ranked(CarSpec car)
+        {
+            var list = new List<Model>();
+            foreach (var m in Models) if (RacerKeys.Contains(m.key)) list.Add(m);
+            var score = new Dictionary<string, float>();
+            foreach (var m in list) score[m.key] = Score(car, m);
+            list.Sort((a, b) =>
+            {
+                int k = score[b.key].CompareTo(score[a.key]);
+                if (k != 0) return k;
+                return StableHash(car.id + ":" + a.key).CompareTo(StableHash(car.id + ":" + b.key));
+            });
+            var keys = new List<string>();
+            foreach (var m in list) keys.Add(m.key);
+            return keys;
+        }
+
+        /// <summary>
+        /// Rule 3 (no twin): the best-scoring of the owner's current models, the whole catalog placed at once
+        /// so it can spread - rows with the clearest fit choose first, and a shell already carrying
+        /// <see cref="PlacedCap"/> rows passes the next row to its runner-up. Deterministic for a catalog.
+        /// </summary>
+        static string Placed(CarSpec car)
+        {
+            if (car == null || string.IsNullOrEmpty(car.name)) return "rx7_fd_93";
+            if (placed == null || placed.Count == 0) BuildPlacement();
+            if (car.id != null && placed.TryGetValue(car.id, out var k)) return k;
+            return Ranked(car)[0];   // a spec outside the catalog: its best fit
+        }
+
+        static void BuildPlacement()
+        {
+            placed = new Dictionary<string, string>();
+            if (!CarCatalog.Ready) return;
+            var load = new Dictionary<string, int>();
+            var todo = new List<CarSpec>();
+            foreach (var c in CarCatalog.All)
+            {
+                if (IsPlaced(c)) { todo.Add(c); continue; }
+                string k = Own(c, OldKeyFor(c));
+                load[k] = (load.TryGetValue(k, out int n) ? n : 0) + 1;
+            }
+            var ranked = new Dictionary<string, List<string>>();
+            var best = new Dictionary<string, float>();
+            foreach (var c in todo)
+            {
+                ranked[c.id] = Ranked(c);
+                best[c.id] = Score(c, Get(ranked[c.id][0]));
+            }
+            todo.Sort((a, b) =>
+            {
+                int k = best[b.id].CompareTo(best[a.id]);
+                return k != 0 ? k : string.CompareOrdinal(a.id, b.id);
+            });
+            foreach (var c in todo)
+            {
+                string pick = null;
+                foreach (var k in ranked[c.id])
+                    if ((load.TryGetValue(k, out int n) ? n : 0) < PlacedCap) { pick = k; break; }
+                if (pick == null) pick = ranked[c.id][0];
+                placed[c.id] = pick;
+                load[pick] = (load.TryGetValue(pick, out int m) ? m : 0) + 1;
+            }
+        }
+
+        /// <summary>The shell the old way (before 12-05): a hand rule, else the best-scored pack shell.</summary>
+        public static string OldKeyFor(CarSpec car)
         {
             if (car == null || string.IsNullOrEmpty(car.name)) return Default;
 

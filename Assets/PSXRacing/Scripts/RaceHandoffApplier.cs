@@ -91,7 +91,7 @@ namespace PSXRacing
                 if (dressNow.weatherFx) WeatherFx.Set(Seasons.CurrentPrecipWeather);
             }
 
-            if (!RaceHandoff.FromLifeSim) return;
+            if (!RaceHandoff.FromLifeSim) { DressBuiltInField(); return; }
 
             if (playerCar != null)
             {
@@ -456,6 +456,35 @@ namespace PSXRacing
             if (temp != null) temp.ambientC = CoolingModel.CurrentAmbientC;
         }
 
+        /// <summary>The built-in grid's catalog ids (RacerPool.BuiltInField) around the handoff's car, seeded
+        /// by the venue so one course always lines up the same cars.</summary>
+        static string[] BuiltInIds(int count)
+        {
+            var specs = RacerPool.BuiltInField(CarCatalog.Get(RaceHandoff.CarSpecId), count,
+                                               1009 + RaceHandoff.TrackIndex * 7919);
+            var ids = new string[specs.Count];
+            for (int i = 0; i < specs.Count; i++) ids[i] = specs[i].id;
+            return ids;
+        }
+
+        /// <summary>
+        /// A race the menus did not set up (the title screen's attract race, a scene played on its own): the
+        /// baked rivals keep their places and skills but each wears a race-legal catalog car (owner,
+        /// 2026-12-05) instead of the default shell. Nothing is retired. PSX_CARS_OWN=0 / LAB OLD: as baked.
+        /// </summary>
+        void DressBuiltInField()
+        {
+            if (!CarModelLibrary.CarsOwnOn || aiCars == null || aiCars.Count == 0 || !CarCatalog.Ready) return;
+            var ids = BuiltInIds(aiCars.Count);
+            for (int i = 0; i < aiCars.Count && i < ids.Length; i++)
+            {
+                var ai = aiCars[i];
+                var spec = CarCatalog.Get(ids[i]);
+                if (ai == null || spec == null) continue;
+                ApplyShell(ai, spec); ai.ApplySpec(spec); ApplyVoice(ai, spec);
+            }
+        }
+
         /// <summary>
         /// Spec the AI field from the catalog. Until this existed the player
         /// could buy any of 317 cars and still line up against four identical
@@ -488,6 +517,12 @@ namespace PSXRacing
             var rmNow = RaceManager.Instance;
             int cap = RaceField.MaxFor(rmNow != null ? rmNow.path : null, TrackCatalog.At(RaceHandoff.TrackIndex)) - 1;
             int racing = Mathf.Min(ids.Length == 0 ? aiCars.Count : ids.Length, cap);
+            // AN EMPTY LIST still races the owner's cars (owner, 2026-12-05): the baked grid stands, but each
+            // car wears a race-legal catalog car (RacerPool.BuiltInField) instead of the default shell. The
+            // skills stay as baked (none are named).
+            bool namedField = ids.Length > 0;
+            if (ids.Length == 0 && CarModelLibrary.CarsOwnOn)
+                ids = BuiltInIds(Mathf.Min(aiCars.Count, cap));
             if (ids.Length == 0 && racing >= aiCars.Count) return;
 
             var skills = Split(RaceHandoff.OpponentSkills);
@@ -561,7 +596,7 @@ namespace PSXRacing
             // nudge would stack on the grid's own — and rather than a bare
             // transform write, which the player's interpolated body ignores.
             // See CarController.TeleportTo.
-            if (ids.Length == 1 && playerCar != null && aiCars.Count > 0 && aiCars[0] != null)
+            if (namedField && ids.Length == 1 && playerCar != null && aiCars.Count > 0 && aiCars[0] != null)
             {
                 var rival = aiCars[0].transform;
                 var path = RaceManager.Instance != null ? RaceManager.Instance.path : null;

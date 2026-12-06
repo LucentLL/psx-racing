@@ -1,3 +1,29 @@
+# racers-own-cars 12-05 (agent, NOT MERGED, not built): every catalog car on the owner's CURRENT models
+
+NOT MET (narrowly): mapping + reports + typecheck done; self-test has ONE new failure vs the mountain-nm baseline in the same sandbox
+("no starting lane offers a race or rally car", 6 of 720), fixed after the run (CarMarket.PickStarters now picks off the
+hand-mapped key, i.e. exactly the old starter pool) but the fix was NOT re-run in Unity. The other 151 FAILs are identical in the
+baseline run of mountain-nm in PSXPerf (missing scenes / editions in that sandbox), not this branch.
+- Owner 12-05 17:35: "Just use current car models to replace the Bogle cars..." -> `CarModelLibrary.KeyFor` = old key, then `Own()`:
+  kept if one of his 30 current models (`RacerKeys`), else direct twin (skyline_r32->gtr_89, rx7_fd->rx7_fd_93/_99 by year,
+  supra_a80->gt_liftback_88 (<1993)/_97, charger_69+daytona_69->charger_70, mustang_67->pony_fastback_69, gto_66->pony_coupe_67,
+  classic_roadster->roadster_na_popup, flatsix_turbo_96->flatsix_coupe_87), else placed by Score over his models, whole catalog at
+  once, strongest fit first, cap 25 placed-into rows per shell, ties by a stable id hash (no Random).
+- `Docs/racer_pool.txt`: CATALOG ROWS NOT ON A CURRENT OWNER MODEL: 0; RACERS NOT RACE-LEGAL: 0 over 11,529 generated cars
+  (street fields 12 cars x tiers 0/3 x 50, arcade, every event/edition/race, every club member, blacklist, meets 14 days, built-in grid).
+  99 rows placed by score = placeholders (listed). Rows per shell: gtr_89 40, rx7_fd_93 35, gt_liftback_97 28, civic_eg 24,
+  gt_liftback_88 19, rally_coupe_98 18, rally_sedan_99 18, flatsix_coupe_87 17, hatch_76 16, flatsix_coupe 15, the rest <=12 (29 shells).
+  The three over 25 are twins/hand rows (31 R32 rows, 31 pack-FD rows, 26 A80 rows), not score placements.
+- Fit fences (Docs/car_model_mapping.txt regenerated): !CLAMP 2 -> 1, !POKE 6 -> 2. ArchHubs re-baked (ArchProbe.BakeExact, 307 rows,
+  58 shells): rows with no exact hub row 225 before the bake -> 0 after.
+- Built-in grid: an empty handoff and a non-menu race (title attract) now dress the baked rivals as catalog cars
+  (RacerPool.BuiltInField, seeded by venue) instead of the default rx7_fd shell. 1v1 restaging only for a named field.
+- Switch: PSX_CARS_OWN=0 = the old mapping; LAB row `carsown` (Cars, next load). PSX_CARS1116=0 still ends on his models.
+- Saves: a saved car keeps paintSkin (a colour name, re-matched by SkinFor), so a changed shell loads; a saved non-empty wheelKey
+  naming a pack shell's wheels keeps those wheels. Blacklist: PENNY's NB Miata now the pop-up NA body, DEACON's S14 the FD,
+  CALLAHAN's CTR2 the whale-tail 911, BIG SAL's Cuda the '70 Charger. Prelude rows and SILEIGHTY now wear the Rally Coupe 98
+  (placeholder); pack saloons/estates mostly the Rally Sedan 99; superminis the Civic EG / Hatch 76; Pagoda-class classics the 911s.
+- Not verified: the built game; new .cs files have no committed .meta (Unity mints them on import).
 # PC100 SHIPPED 12-05 16:48 (coordinator): both shortcuts open `C:\Users\mcgee\PSXRelease\Win64_PC100`
 
 **Source** `mountain-nm` aa4ca740 (exe 14:59, full city bake 39,140 tiles, 6,448 MB, 76 min). PC99 is in the Recycle Bin.

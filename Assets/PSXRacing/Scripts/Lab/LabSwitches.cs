@@ -544,6 +544,14 @@ namespace PSXRacing
                 env = new[] { "PSX_PARTS_STANDIN" }, members = new[] { "CarPartsStandIn.Preview" },
                 apply = CarPartsStandIn.ApplyLab,
             });
+            // carsown (owner, 2026-12-05): every catalog car wears one of his current models; next load (a
+            // car already on screen keeps the body it was fitted with)
+            Register(new LabRow
+            {
+                id = "carsown", group = LabGroup.Cars, name = "EVERY CAR ON YOUR MODELS", when = LabWhen.NextLoad,
+                look = "Dealer, garage and every race: no pack or first-build bodies, only your current car models.",
+                env = new[] { "PSX_CARS_OWN" }, members = new[] { "CarModelLibrary.CarsOwnOn" },
+            });
             // ---- TRAFFIC --------------------------------------------------------
             Register(new LabRow
             {

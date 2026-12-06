@@ -34,11 +34,15 @@ namespace PSXRacing.EditorTools
             }
 
             int hand = cars.Count(c => CarModelLibrary.HandKey(c) != null);
+            int notOwn = cars.Count(c => !CarModelLibrary.RacerKeys.Contains(CarModelLibrary.KeyFor(c)));
+            sb.AppendLine("CATALOG ROWS NOT ON A CURRENT OWNER MODEL: " + notOwn + " (PSX_CARS_OWN " + (CarModelLibrary.CarsOwnOn ? "on" : "OFF") + ")");
             sb.AppendLine("PSX Racing — catalog car to body shell");
             sb.AppendLine($"{cars.Count} cars across {byKey.Count} of {CarModelLibrary.Models.Length} shells; " +
                           $"{hand} hand-mapped, {cars.Count - hand} scored.");
             sb.AppendLine("  =  hand-mapped (the real car, its twin, or a deliberate call)");
             sb.AppendLine("  ~  scored on body style, region, era and weight");
+            sb.AppendLine("  ?  12-05: no twin among the owner's current models, placed by score - a placeholder until its own model exists");
+            sb.AppendLine("  >  12-05: moved off a pack or first-build shell onto its direct twin among the owner's models");
             sb.AppendLine("  Per car, TO SPEC (CarModelLibrary.Fit, the owner's GT4 Specs sheet): wheelbase sheet/shell");
             sb.AppendLine("  (the stretched shell's axle spacing), track F/R sheet against the stretched model's own,");
             sb.AppendLine("  tyre diameter x section F/R, along/across stretch, camber F/R (top in) and any poke past");
@@ -91,7 +95,7 @@ namespace PSXRacing.EditorTools
                 }
                 foreach (var c in list.OrderBy(c => c.modelYear).ThenBy(c => c.name))
                 {
-                    sb.AppendLine($"    {(CarModelLibrary.HandKey(c) != null ? "=" : "~")} " +
+                    sb.AppendLine($"    {(CarModelLibrary.CarsOwnOn && CarModelLibrary.IsPlaced(c) ? "?" : CarModelLibrary.CarsOwnOn && CarModelLibrary.KeyFor(c, false) != m.key ? ">" : CarModelLibrary.HandKey(c) != null ? "=" : "~")} " +
                                   $"{c.modelYear} {c.origin} {c.drv,-3} {c.kg,4}kg {c.hp,4}hp " +
                                   $"{CarModelLibrary.BodyOf(c),-8} {c.name}");
                     if (def == null) continue;

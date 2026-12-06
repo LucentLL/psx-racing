@@ -687,7 +687,9 @@ namespace PSXRacing.LifeSim
             {
                 var pool = new List<CarSpec>();
                 foreach (var c in CarCatalog.All)
-                    if (!c.IsRaceCar && StarterBodyOf(CarModelLibrary.KeyFor(c)) == b) pool.Add(c);
+                    // The hand-mapped shell (KeyFor(c, false)): the starters stay the same cars when
+                    // 12-05's mapping (every row on the owner's models) puts placed rows on these bodies.
+                    if (!c.IsRaceCar && StarterBodyOf(CarModelLibrary.KeyFor(c, false)) == b) pool.Add(c);
                 if (pool.Count > 0) picks.Add(pool[Random.Range(0, pool.Count)]);
             }
             if (picks.Count == 0) return;
