@@ -26,14 +26,17 @@ VIP = 'Viper_GTS_HoodSightline_v14/'
 CTRB = 'CTR_Blue_HD_Spoilerless_v06/Maps/'
 CTRY = 'CTR_Yellowbird_HD_v02/Maps/'
 EVO = 'EvoVI_HD_Textured_v17/'
-EG = 'EG_Independent_Textured_v21/'
+EG = 'EG_Independent_Textured_v30/'   # cars-1206: v30 (was v21)
 S2K = 'S2000_Independent_Textured_v12/'
 NSX = 'NSX_Yellow_HD_v31/'
 TYPEX = 'TypeX_White_HD_v13/'
 # 2026-11-27 (cars-1127): S13 v07, Impreza 22B v12 (first HD set for rally_coupe_98), SN95 v10 (new).
 S13 = 'Silvia_S13_HD_v07/'
 IMP = 'Impreza_22B_HD_v12/'
-SN95 = 'SN95_AtlanticBlue_HD_v10/'
+SN95 = 'SN95_AtlanticBlue_HD_v26/'   # cars-1206: v26 (was v10)
+# 2026-12-06 (cars-1206): the first HD sets of the R34 (v15) and the AE86 (v20).
+R34 = 'R34_Bayside_Blue_v15/'
+AE86 = 'AE86_HD_v20/Textures/'
 # 2026-11-30 (cars-1130): the Accord coupe HD v18, the first HD set for coupe_03 (update in place).
 ACC = 'Accord_Coupe_HD_v18/'
 FC = 'FC_1987_Bronze_HD_v03/'
@@ -63,6 +66,8 @@ SETS = [
     ('rally_coupe_98', 'rally_coupe_98_blue_512x256', IMP + 'impreza_22b_blue', 'surface'),
     ('pony_coupe_96', 'pony_coupe_96_blue_512x256', SN95 + 'SN95_AtlanticBlue', 'orm'),
     ('coupe_03', 'coupe_03_512x256', ACC + 'Accord_Nighthawk', 'surface'),
+    ('gtr_99', 'gtr_99_512x256', R34 + 'R34', 'orm'),
+    ('hatch_83_popup', 'hatch_83_white_black_512x256', AE86 + 'ae86_white_black', 'surface'),
 ]
 LAMPMAPS = {
     'rx7_fd_93': FD + 'FD_LightMask_RGB.png', 'rx7_fd_99': FD + 'FD_LightMask_RGB.png', 'rx7_fd_nowing': FD + 'FD_LightMask_RGB.png',
@@ -80,14 +85,25 @@ LAMPMAPS = {
     'gt_liftback_88': MA70 + 'Lighting/MA70_LightMask_RGB.png',
     'pony_coupe_67': CAM + 'Lighting/Camaro67_LightMask_RGBA.png',
     'rally_coupe_98': IMP + 'Lighting/Impreza_LightMask_RGB.png',
-    'pony_coupe_96': SN95 + 'Lighting/SN95_LightMask_RGB.png',
+    'pony_coupe_96': SN95 + 'Game/HD/pony_coupe_96_lightmask_hd.png',
     'coupe_03': ACC + 'Accord_LightMask_RGB.png',
+    'gtr_99': R34 + 'R34_lightmask_hd.png',
+    'hatch_83_popup': AE86 + 'AE86_LightMask_RGBA_hd.png',
+}
+# cars-1206: the delivered material masks (RGBA glass / bright metal / bare trim / paint, in the sheet's layout),
+# staged as <body>_matmask_hd.png for CarMatMaskBaker (a delivered mask is trusted).
+MATMASKS = {
+    'civic_eg': EG + 'civic_eg_matmask_hd.png',
+    'pony_coupe_96': SN95 + 'Game/HD/pony_coupe_96_matmask_hd.png',
+    'gtr_99': R34 + 'R34_matmask_hd.png',
+    'hatch_83_popup': AE86 + 'ae86_matmask_hd.png',
 }
 # STAGE_ONLY=body,body stages only those bodies (the older deliveries need not still be on disk).
 _only = [b for b in os.environ.get('STAGE_ONLY', '').split(',') if b]
 if _only:
     SETS = [t for t in SETS if t[0] in _only]
     LAMPMAPS = {k: v for k, v in LAMPMAPS.items() if k in _only}
+    MATMASKS = {k: v for k, v in MATMASKS.items() if k in _only}
 
 def load(p, mode=None):
     im = Image.open(p)
@@ -152,6 +168,12 @@ for body, rel in LAMPMAPS.items():
     after = np.abs(box4(fixed) - game).max()
     save(fixed, os.path.join(stage, body + '_lightmask_hd.png'), 'RGBA')
     report['lamps'].append({'body': body, 'src': rel, 'size': list(hd.shape[1::-1]), 'blocks_fixed': changed, 'max_diff_after_vs_512': float(after)})
+
+report['matmasks'] = []
+for body, rel in MATMASKS.items():
+    m = Image.open(os.path.join(cars, rel))
+    shutil.copyfile(os.path.join(cars, rel), os.path.join(stage, body + '_matmask_hd.png'))
+    report['matmasks'].append({'body': body, 'src': rel, 'size': list(m.size), 'mode': m.mode})
 
 json.dump(report, open(os.path.join(stage, 'stage_manifest.json'), 'w'), indent=1)
 print(json.dumps(report, indent=1))

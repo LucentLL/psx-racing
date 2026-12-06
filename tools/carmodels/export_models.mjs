@@ -90,9 +90,19 @@ const MODELS = [
   // sheet: the HD colour is box-filtered 4x4 there and its alpha (a material
   // class) takes each block's commonest value; the normal/roughness/AO maps are
   // not read by PSX/CarPaint. Same parts as v07.
-  { key: 'civic_eg',     obj: `${here}/converted/hatch_93_v21/hatch_93_v21.obj`,
-    tex: `${here}/converted/hatch_93_v21`, skins: /^hatch_93_red_512x256$/,
-    gt4LengthM: 4.070, parts: ['Body', 'MirrorGlass_L', 'MirrorGlass_R', 'Taillight_Lenses'] },
+  // 2026-12-06 (cars-1206, owner: "new car models just replace their old
+  // versions"): revision 30 (EG_Independent_Textured_v30: independent mirror
+  // housings MirrorExterior_L/R on their own sails, 2.55 mm gasket, stock
+  // five-spoke wheels 997 tris a corner; body 10,000 tris), converted/hatch_93_v30;
+  // the 512x256 sheet is the delivery's Game/civic_eg/textures copy. The body
+  // and wheel OBJs are the delivery's Game/civic_eg files (`game`: the ones its
+  // Fit_checks.json hashes as checked in a game sandbox; their mirror housings
+  // stand 9.9 mm wider than eg_1993_red.glb's); the clear headlamp covers come
+  // from the GLB through this export (the Game folder has none).
+  { key: 'civic_eg',     obj: `${here}/converted/hatch_93_v30/hatch_93_v30.obj`,
+    game: `${here}/converted/hatch_93_v30/game`,
+    tex: `${here}/converted/hatch_93_v30`, skins: /^hatch_93_red_512x256$/,
+    gt4LengthM: 4.070, parts: ['Body', 'MirrorExterior_L', 'MirrorExterior_R', 'MirrorGlass_L', 'MirrorGlass_R', 'Taillight_Lenses'] },
   // The owner's S13 hatch (the 180SX that America sold as the 240SX) — GT4's
   // "Nissan 240SX `96": 4520 mm, 2475 mm wheelbase. The S14 is its own row.
   // 2026-10-04 ("NSX, 240SX, and RX7 were updated"): the independent 1989
@@ -278,10 +288,15 @@ const MODELS = [
   // converted/hatch_83_popup_v15, atlas ae86_white_black_512x256 copied in as
   // hatch_83_white_black_512x256. The body keeps the mirror inserts and the
   // opaque Taillight_Lenses; the clear front Headlight_Lenses is left off.
-  { key: 'hatch_83_popup', obj: `${here}/converted/hatch_83_popup_v15/hatch_83_popup_v15.obj`,
-    lampsUp: `${here}/converted/hatch_83_popup_v15/hatch_83_popup_v15_up.obj`,
-    tex: `${here}/converted/hatch_83_popup_v15`, skins: /^hatch_83_white_black_512x256$/,
-    gt4LengthM: 4.205, parts: ['Body', 'MirrorGlass_L', 'MirrorGlass_R', 'Taillight_Lenses'] },
+  // 2026-12-06 (cars-1206): AE86_HD_v20 (closed / raised, 10,000 body tris with
+  // the mirror assemblies; 2048x1024 HD PBR set box-filtered to the 512 sheet by
+  // hd2sheet.py), converted/hatch_83_popup_v20. Its stock wheels are separate
+  // rim + tyre modules with their own textures: wheelsheet.py merges each corner
+  // into Wheel_XX on a dedicated textures/wheel.png (the baker's "wheel" sheet).
+  { key: 'hatch_83_popup', obj: `${here}/converted/hatch_83_popup_v20/hatch_83_popup_v20.obj`,
+    lampsUp: `${here}/converted/hatch_83_popup_v20/hatch_83_popup_v20_up.obj`,
+    tex: `${here}/converted/hatch_83_popup_v20`, skins: /^hatch_83_white_black_512x256$/,
+    gt4LengthM: 4.205, parts: ['Body', 'MirrorAssembly_L', 'MirrorAssembly_R', 'MirrorGlass_L', 'MirrorGlass_R', 'Taillight_Lenses'] },
 
   // The owner's Hatch 76 (2026-10-06, Cars/Hatch_76_Original/Revision_02): an
   // unbadged three-door 1976 GTI-style hatch, 2,926 tris with the wheels, one
@@ -399,9 +414,11 @@ const MODELS = [
   // The mirror housings are separate objects (Mirror_L/R), kept; the clear
   // fluted headlamp covers go to the covers by the material rule. A NEW catalog
   // row (no SN95 in the GT4 sheet); length to the published 181.5 in (4.610 m).
-  { key: 'pony_coupe_96', obj: `${here}/converted/pony_coupe_96_v10/pony_coupe_96_v10.obj`,
-    tex: `${here}/converted/pony_coupe_96_v10`, skins: /^pony_coupe_96_blue_512x256$/,
-    gt4LengthM: 4.610, parts: ['Body', 'Mirror_L', 'Mirror_R', 'MirrorGlass_L', 'MirrorGlass_R'] },
+  // 2026-12-06 (cars-1206): SN95_AtlanticBlue_HD_v26 replaces v10. The delivery's
+  // Game folder holds the game's files in the game frame and scale (body 9,920
+  // faces with the mirrors, clear covers 80, stock 19-in wheels 1,000 tris a
+  // corner UV'd onto the one 512x256 sheet): copied verbatim (`game`).
+  { key: 'pony_coupe_96', game: `${here}/converted/pony_coupe_96_v26` },
 
   // The owner's 2026-10-02 set ("Integra, S2000, and Prelude have been
   // added"), same layout (Body + Wheel_FL/FR/RL/RR, nose -Z, matte alpha 128),
@@ -501,10 +518,15 @@ const MODELS = [
   // v01 (the Charger 440 R/T `70), via glb2obj.py. The R34's two clear covers
   // ride as its lens variant; the Charger's one cover object has no head/tail
   // split, so it is left off (the lamps are painted on the atlas under it).
-  { key: 'gtr_99', obj: `${here}/converted/gtr_99/gtr_99.obj`,
-    tex: `${here}/converted/gtr_99`, skins: /^gtr_99_512x256$/, gt4LengthM: 4.600,
-    parts: ['Body', 'MirrorGlass_L', 'MirrorGlass_R'],
-    lens: `${here}/converted/gtr_99/gtr_99.obj` },
+  // 2026-12-06 (cars-1206): R34_Bayside_Blue_v15 (Fitment/..._StockPreview.glb:
+  // exterior 16,508 tris, opaque moulded rear lenses on the atlas, one clear
+  // headlamp cover -> the covers by the material rule; the old lens variant is
+  // gone). 2048x1024 HD set box-filtered to the 512 sheet (hd2sheet.py); its
+  // six-spoke rims and tyres are separate modules: wheelsheet.py puts them on a
+  // dedicated textures/wheel.png. converted/gtr_99_v15.
+  { key: 'gtr_99', obj: `${here}/converted/gtr_99_v15/gtr_99_v15.obj`,
+    tex: `${here}/converted/gtr_99_v15`, skins: /^gtr_99_512x256$/, gt4LengthM: 4.600,
+    parts: ['Body', 'Rear_Molded_Lenses', 'MirrorFootStalk_L', 'MirrorFootStalk_R', 'MirrorHousing_L', 'MirrorHousing_R', 'MirrorGlass_L', 'MirrorGlass_R'] },
   { key: 'charger_70', obj: `${here}/converted/charger_70/charger_70.obj`,
     tex: `${here}/converted/charger_70`, skins: /^charger_70_512x256$/, gt4LengthM: 5.283,
     parts: ['Body', 'MirrorGlass_L'] },
@@ -657,6 +679,21 @@ let report = [];
 for (const m of MODELS.concat(TEST_MODELS)) {
   if (only.length && !only.includes(m.key)) continue;
   if (m.test && !only.includes(m.key)) continue;
+  // `game` (cars-1206): a delivery whose own Game folder already holds the game's
+  // files (made by the artist with this exporter and checked in a game sandbox).
+  // Those files are copied verbatim over this export's (`.obj`/`.mtl` here,
+  // `.png` into textures/); with `obj` unset nothing else is exported.
+  const copyGame = () => {
+    const dir = path.join(outRoot, m.key);
+    fs.mkdirSync(path.join(dir, 'textures'), { recursive: true });
+    const got = [];
+    for (const f of fs.readdirSync(m.game)) {
+      if (/\.(obj|mtl)$/i.test(f)) { fs.copyFileSync(path.join(m.game, f), path.join(dir, f)); got.push(f); }
+      else if (/\.png$/i.test(f)) { fs.copyFileSync(path.join(m.game, f), path.join(dir, 'textures', f)); got.push('textures/' + f); }
+    }
+    report.push(`${m.key.padEnd(14)} game files copied verbatim from ${path.relative(here, m.game)}: ${got.join(', ')}`);
+  };
+  if (m.game && !m.obj) { copyGame(); continue; }
   const src = parseObj(m.obj);
   // THE ONE EXCEPTION to "nothing here moves geometry": a model that comes
   // with a GT4 length is scaled, uniformly, to it. A car's length is its
@@ -929,6 +966,7 @@ map_Kd textures/${first}.png
   if (fs.existsSync(path.join(texDir, 'wheel.png')))
     fs.copyFileSync(path.join(texDir, 'wheel.png'), path.join(dir, 'textures', 'wheel.png'));
 
+  if (m.game) copyGame();
   report.push(`${m.key.padEnd(14)} body=${String(stats[m.key].faces).padStart(4)}f ` +
               `wheels=${stats[m.key + '_wheels_f'].faces}+${stats[m.key + '_wheels_r'].faces}f ` +
               `skins=${String(skins.length).padStart(2)}  ${m.parts ? 'parts=' + m.parts.join('+') : ''}`);

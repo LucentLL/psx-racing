@@ -38,9 +38,9 @@ namespace PSXRacing
             new Row("gt_liftback_97", -0.1209f, 1.2230f, 0.7079f, 0.8171f),
             new Row("gto_66", 0.1299f, 1.3270f, 0.8922f, 0.9101f),
             new Row("gtr_89", 0.1289f, 1.2770f, 0.7624f, 0.7787f),
-            new Row("gtr_99", 0.0614f, 1.2706f, 0.7455f, 0.7936f),
+            new Row("gtr_99", 0.0596f, 1.2708f, 0.7607f, 0.7730f),
             new Row("hatch_76", 0.3614f, 1.2774f, 0.6623f, 0.7559f),
-            new Row("hatch_83_popup", 0.0978f, 1.2907f, 0.7287f, 0.7877f),
+            new Row("hatch_83_popup", 0.0778f, 1.2908f, 0.7114f, 0.7992f),
             new Row("jdm_pickup", 0.1806f, 1.3249f, 0.6690f, 0.8418f),
             new Row("landrover", -0.0786f, 1.9005f, 0.7386f, 1.3957f),
             new Row("liftback_95", 0.1242f, 1.2604f, 0.7133f, 0.7982f),
@@ -66,7 +66,7 @@ namespace PSXRacing
             new Row("supra_a80", -0.2479f, 1.2641f, 0.7597f, 0.8168f),
             new Row("viper_gts", -0.3690f, 1.1483f, 0.7486f, 0.7246f),
             new Row("volvo_estate", 0.3310f, 1.3941f, 0.7558f, 0.8440f),
-            new Row("pony_coupe_96", -0.0786f, 1.2820f, 0.7662f, 0.7842f),
+            new Row("pony_coupe_96", -0.0441f, 1.2860f, 0.7431f, 0.8175f),
         };
         /// <summary>The catalogue's median windscreen against his pane (57 shells): his cabin's own
         /// proportion, so the fit moves each car from the middle of the catalogue, not from the probe's header line.</summary>

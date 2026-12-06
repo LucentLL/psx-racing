@@ -52,9 +52,9 @@ MonoBehaviour:
   - {fileID: 2100000, guid: f76de88a3128c7f44aab1ceffd1c2a53, type: 2}
   skinNames:
   - hatch_83_white_black_512x256
-  wheelMaterial: {fileID: 0}
+  wheelMaterial: {fileID: 2100000, guid: 68bc2b447e035b244b8914a821ebab2c, type: 2}
   skinColors:
-  - {r: 0.40294427, g: 0.3935225, b: 0.38582078, a: 1}
+  - {r: 0.50383353, g: 0.49386725, b: 0.47936305, a: 1}
   bodyYaw: 180
   bodyYOffset: -0.021247888
   bodyZOffset: 0
@@ -65,26 +65,40 @@ MonoBehaviour:
   trackRear: 1.3804929
   tyreRadiusRear: 0.3035485
   tyreWidthRear: 0.20236498
-  lowerBodyWidth: 1.646344
+  lowerBodyWidth: 1.646776
   cowlZ: 0.82284796
-  cowlY: 0.8976707
+  cowlY: 0.9191614
   noseZ: 2.0186448
   roofY: 1.320526
-  headLamp: {x: 0.5637393, y: 0.6101634, z: 1.9541507}
-  headLampNormal: {x: 0.076327324, y: 0.2149782, z: 0.97363156}
-  headLampSize: {x: 0.39443564, y: 0.20120314}
-  tailLamp: {x: 0.5694312, y: 0.69527173, z: -2.0825105}
+  headLamp: {x: 0.545457, y: 0.606117, z: 1.9564722}
+  headLampNormal: {x: 0.07632222, y: 0.21491715, z: 0.9736455}
+  headLampSize: {x: 0.38708913, y: 0.19276178}
+  tailLamp: {x: 0.5616101, y: 0.696767, z: -2.0827942}
   tailLampNormal: {x: 0.09444428, y: 0.31481764, z: -0.9444417}
-  tailLampSize: {x: 0.38180232, y: 0.13402054}
+  tailLampSize: {x: 0.3795538, y: 0.13402054}
   lampsUpMesh: {fileID: -2432090755550338912, guid: cab0e63f600294646a74a6740c9a8ea2, type: 3}
-  headLampUp: {x: 0.5210322, y: 0.835219, z: 1.9751012}
-  headLampUpNormal: {x: 0.07568593, y: -0.24185859, z: 0.9673552}
-  headLampUpSize: {x: 0.23817167, y: 0.07}
+  headLampUp: {x: 0.5173491, y: 0.73097336, z: 1.9522727}
+  headLampUpNormal: {x: -0, y: 0.027440479, z: 0.9996235}
+  headLampUpSize: {x: 0.187327, y: 0.21844712}
   lensBodyMesh: {fileID: 0}
   lensHeadMesh: {fileID: 0}
   lensTailMesh: {fileID: 0}
   lensHeadMaterial: {fileID: 0}
   lensTailMaterial: {fileID: 0}
+  coverMesh: {fileID: -2432090755550338912, guid: 8f541692bf7d472ca3e46a66281171d3, type: 3}
+  coverUpMesh: {fileID: -2432090755550338912, guid: 41bf9626b3e945aea548a6262ccf1328, type: 3}
+  coverMaterial: {fileID: 2100000, guid: e6d64281cc932e1479edcac5de0e5bd9, type: 2}
+  bodyOpenMesh: {fileID: 0}
+  openingParts: []
+  coverOpenMesh: {fileID: 0}
+  hasEngineMount: 0
+  engineMountPos: {x: 0, y: 0, z: 0}
+  engineMountRot: {x: 0, y: 0, z: 0, w: 1}
+  engineLayout: 0
+  engineClearBox: []
+  engineDownpipe: {x: 0, y: 0, z: 0}
+  engineDownpipeSide: 0
+  kitMounts: []
   colliderCenter: {x: 0, y: 0.7588246, z: -0.08385503}
   colliderSize: {x: 1.7673116, y: 1.0471509, z: 4.0157747}
   blobSize: {x: 2.3564155, y: 4.49935}

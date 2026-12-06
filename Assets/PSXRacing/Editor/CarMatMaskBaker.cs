@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using UnityEditor;
@@ -47,6 +47,7 @@ namespace PSXRacing.EditorTools
             "civic_eg", "rx7_fd_93", "rx7_fd_99", "rx7_fd_nowing", "flatsix_coupe", "flatsix_coupe_87",
             "roadster_na_popup", "liftback_95", "roadster_99", "coupe_03", "gtr_99", "charger_70",
             "gt_hardtop_73", "rotary_coupe_87", "lux_coupe_97", "pony_coupe_67", "pony_coupe_96",
+            "hatch_83_popup",   // cars-1206: the AE86 v20 brings its own mask (a delivered mask is trusted anyway)
         };
 
         /// <summary>Current shells whose fallback FAILED review, and why (a delivered mask or a later rule takes them
@@ -55,7 +56,6 @@ namespace PSXRacing.EditorTools
         {
             { "viper_gts", "windscreen top band drawn trim (ORM path), old rule glass" },
             { "midship_coupe", "windscreen blotches drawn trim / paint, old rule glass" },
-            { "hatch_83_popup", "quarter glass edges lost" },
             { "hatch_76", "lower front spoiler drawn glass" },
             { "rally_coupe_98", "rear quarter glass partly lost" },
             { "rally_sedan_99", "windscreen blotchy paint, side windows paint (old rule too)" },

@@ -43,7 +43,10 @@ namespace PSXRacing
             if (def == null) return;
             var t = For(def.key);
             if (def.skinMaterials != null) foreach (var m in def.skinMaterials) Set(m, t);
-            Set(def.wheelMaterial, t);
+            // A wheel material on a sheet of its own (textures/wheel.png: jdm_pickup, and since cars-1206 the
+            // R34 and AE86 stock wheels) has UVs in THAT sheet: the body's mask means nothing there, so none.
+            bool ownSheet = def.wheelMaterial != null && def.wheelMaterial.mainTexture != null && def.wheelMaterial.mainTexture.name == "wheel";
+            Set(def.wheelMaterial, ownSheet ? null : t);
         }
 
         /// <summary>TOOLS: forget the loaded masks (after a bake).</summary>

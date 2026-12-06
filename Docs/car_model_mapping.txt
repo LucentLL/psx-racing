@@ -10,7 +10,7 @@ PSX Racing — catalog car to body shell
   tyre diameter x section F/R, along/across stretch, camber F/R (top in) and any poke past
   the model's own wheel left after it. !CLAMP = a stretch hit its fence; !POKE = still out.
 
-CAMBER (145 cars)
+CAMBER (146 cars)
     Alpine A110 1600S `73 [flatsix_coupe]: F 3.6 R 0.0 deg
     Alpine A310 1600VE `73 [flatsix_coupe]: F 3.3 R 0.0 deg
     Nissan Fairlady Z 280Z-L 2seater (S130) `78 [pony_fastback_69]: F 0.5 R 0.0 deg
@@ -125,6 +125,7 @@ CAMBER (145 cars)
     Acura NSX Coupe `97 [midship_coupe]: F 0.0 R 0.5 deg
     Honda NSX `97 [midship_coupe]: F 0.0 R 0.5 deg
     Ford FOCUS Rally Car `99 [flatsix_coupe_87]: F 5.9 R 0.5 deg
+    NISMO Skyline GT-R R-tune (R34) `99 [gtr_99]: F 1.2 R 1.0 deg
     Plymouth Super Bird `70 [charger_70]: F 2.5 R 1.4 deg
     Honda NSX `99 [midship_coupe]: F 0.0 R 0.5 deg
     RUF BTR `86 [flatsix_coupe]: F 2.1 R 0.5 deg
@@ -155,7 +156,7 @@ CAMBER (145 cars)
     Lister Storm V12 Race Car `99 [gt_liftback_97]: F 0.0 R 2.0 deg
     Honda ACCORD Coupe Type S `99 [coupe_03]: F 0.0 R 0.7 deg
     Chevrolet Corvette Z06 (C5) `99 [fixed_roof_99]: F 1.3 R 1.5 deg
-    Pony Coupe GT `96 [pony_coupe_96]: F 1.3 R 0.0 deg
+    Pony Coupe GT `96 [pony_coupe_96]: F 1.2 R 0.0 deg
 STRETCH FENCED (1 cars)
     Lotus Carlton `90 [flatsix_coupe_87]: along x1.200 (wants x1.205), across x1.105
 STILL POKING after the 8 deg cap (2 cars) - model edits
@@ -461,13 +462,13 @@ STILL POKING after the 8 deg cap (2 cars) - model edits
         wb 2265/2265  track F 1415/1391 R 1440/1408  tyre 576x195 / 576x195  along x1.001 across x0.987  camber 1.8/2.2  poke 0/0 mm
 
 === hatch_83_popup  (Hatch 83 (pop-up), Japan 1983 Sports)  — 3 cars
-    model: wheelbase 2414 mm, track 1370/1380 mm, tyre 607/607 mm, lower body 1646 mm, 1 liveries
+    model: wheelbase 2414 mm, track 1370/1380 mm, tyre 607/607 mm, lower body 1647 mm, 1 liveries
     ? 1983 jpn FR  1038kg  240hp Coupe    Nissan SILVIA 240RS (S100) `83
         wb 2400/2400  track F 1410/1498 R 1395/1509  tyre 614x215 / 614x215  along x0.994 across x1.093  camber 0.0/0.0  poke -47/-60 mm
     ? 1983 jpn FR  1006kg  130hp Coupe    Toyota COROLLA LEVIN GT-APEX (AE86) `83
-        wb 2400/2400  track F 1355/1353 R 1345/1363  tyre 589x185 / 589x185  along x0.994 across x0.987  camber 0.0/0.0  poke -6/-16 mm
+        wb 2400/2400  track F 1355/1352 R 1345/1362  tyre 589x185 / 589x185  along x0.994 across x0.987  camber 0.0/0.0  poke -6/-16 mm
     = 1983 jpn FR  1006kg  130hp Coupe    Toyota SPRINTER TRUENO GT-APEX (AE86) `83
-        wb 2400/2400  track F 1355/1353 R 1345/1363  tyre 589x185 / 589x185  along x0.994 across x0.987  camber 0.0/0.0  poke -6/-16 mm
+        wb 2400/2400  track F 1355/1352 R 1345/1362  tyre 589x185 / 589x185  along x0.994 across x0.987  camber 0.0/0.0  poke -6/-16 mm
 
 === hatch_76  (Hatch 76, Europe 1976 Hatch)  — 16 cars
     model: wheelbase 2370 mm, track 1363/1309 mm, tyre 559/559 mm, lower body 1583 mm, 1 liveries
@@ -783,17 +784,17 @@ STILL POKING after the 8 deg cap (2 cars) - model edits
     (no catalog car — used as roadside scenery)
 
 === gtr_99  (Twin-Turbo Coupe 99, Japan 1999 Sports)  — 5 cars
-    model: wheelbase 2669 mm, track 1484/1498 mm, tyre 658/658 mm, lower body 1782 mm, 1 liveries
+    model: wheelbase 2676 mm, track 1488/1502 mm, tyre 653/653 mm, lower body 1791 mm, 1 liveries
     = 1999 jpn 4WD 1522kg  450hp Coupe    NISMO Skyline GT-R R-tune (R34) `99
-        wb 2665/2665  track F 1480/1486 R 1490/1500  tyre 650x275 / 650x275  along x0.998 across x1.001  camber 0.0/0.0  poke -11/-13 mm
+        wb 2665/2665  track F 1480/1483 R 1490/1497  tyre 650x275 / 650x275  along x0.996 across x0.997  camber 1.2/1.0  poke 0/0 mm
     = 1999 jpn 4WD 1504kg  280hp Coupe    Nissan SKYLINE GT-R (R34) `99
-        wb 2665/2665  track F 1480/1486 R 1490/1500  tyre 653x245 / 653x245  along x0.998 across x1.001  camber 0.0/0.0  poke -26/-28 mm
+        wb 2665/2665  track F 1480/1483 R 1490/1497  tyre 653x245 / 653x245  along x0.996 across x0.997  camber 0.0/0.0  poke -1/-3 mm
     = 1999 jpn 4WD 1513kg  280hp Coupe    Nissan SKYLINE GT-R Special Color Midnight Purple II (R34) `99
-        wb 2665/2665  track F 1480/1486 R 1490/1500  tyre 653x245 / 653x245  along x0.998 across x1.001  camber 0.0/0.0  poke -26/-28 mm
+        wb 2665/2665  track F 1480/1483 R 1490/1497  tyre 653x245 / 653x245  along x0.996 across x0.997  camber 0.0/0.0  poke -1/-3 mm
     = 1999 jpn 4WD 1522kg  280hp Coupe    Nissan SKYLINE GT-R V-spec (R34) `99
-        wb 2665/2665  track F 1480/1486 R 1490/1500  tyre 653x245 / 653x245  along x0.998 across x1.001  camber 0.0/0.0  poke -26/-28 mm
+        wb 2665/2665  track F 1480/1483 R 1490/1497  tyre 653x245 / 653x245  along x0.996 across x0.997  camber 0.0/0.0  poke -1/-3 mm
     = 1999 jpn 4WD 1513kg  280hp Coupe    Nissan SKYLINE GT-R V-spec N1 (R34) `99
-        wb 2665/2665  track F 1480/1486 R 1490/1500  tyre 653x245 / 653x245  along x0.998 across x1.001  camber 0.0/0.0  poke -26/-28 mm
+        wb 2665/2665  track F 1480/1483 R 1490/1497  tyre 653x245 / 653x245  along x0.996 across x0.997  camber 0.0/0.0  poke -1/-3 mm
 
 === charger_70  (Muscle Coupe 70, America 1970 Muscle)  — 5 cars
     model: wheelbase 2939 mm, track 1499/1499 mm, tyre 676/676 mm, lower body 1963 mm, 1 liveries
@@ -1002,7 +1003,7 @@ STILL POKING after the 8 deg cap (2 cars) - model edits
         wb 2746/2746  track F 1486/1552 R 1466/1552  tyre 651x245 / 661x255  along x1.001 across x0.991  camber 0.0/0.0  poke -20/-25 mm
 
 === pony_coupe_96  (Pony Coupe 96 (SN95), America 1996 Muscle)  — 1 car
-    model: wheelbase 2576 mm, track 1517/1529 mm, tyre 666/666 mm, lower body 1839 mm, 1 liveries
+    model: wheelbase 2574 mm, track 1511/1523 mm, tyre 667/667 mm, lower body 1835 mm, 1 liveries
     = 1996 usa FR  1488kg  218hp Coupe    Pony Coupe GT `96
-        wb 2573/2573  track F 1524/1505 R 1491/1517  tyre 668x245 / 668x275  along x0.999 across x0.992  camber 1.3/0.0  poke 0/-17 mm
+        wb 2573/2573  track F 1524/1501 R 1491/1513  tyre 668x245 / 668x275  along x1.000 across x0.994  camber 1.2/0.0  poke 0/-19 mm
 

@@ -54,28 +54,28 @@ MonoBehaviour:
   - pony_coupe_96_blue_512x256
   wheelMaterial: {fileID: 0}
   skinColors:
-  - {r: 0.17023736, g: 0.26880115, b: 0.41087925, a: 1}
+  - {r: 0.16154791, g: 0.26471087, b: 0.41189507, a: 1}
   bodyYaw: 180
-  bodyYOffset: -0.025271766
+  bodyYOffset: -0.023327671
   bodyZOffset: 0
-  wheelbase: 2.576119
-  trackWidth: 1.517215
-  wheelRadius: 0.30954072
+  wheelbase: 2.5742269
+  trackWidth: 1.510612
+  wheelRadius: 0.3099248
   wheelMeshScale: 0.93
-  trackRear: 1.529196
-  tyreRadiusRear: 0.3328395
-  tyreWidthRear: 0.28646803
-  lowerBodyWidth: 1.839074
-  cowlZ: 0.8814363
-  cowlY: 0.9041912
-  noseZ: 2.307655
-  roofY: 1.3114772
-  headLamp: {x: 0.6133975, y: 0.5899467, z: 2.0927057}
-  headLampNormal: {x: 0.17611402, y: 0.46369773, z: 0.8683135}
-  headLampSize: {x: 0.3265972, y: 0.091884166}
-  tailLamp: {x: 0.62177753, y: 0.7715194, z: -2.1287417}
-  tailLampNormal: {x: 0.22225858, y: 0.00041517138, z: -0.9749876}
-  tailLampSize: {x: 0.30983323, y: 0.13848293}
+  trackRear: 1.5225849
+  tyreRadiusRear: 0.3332525
+  tyreWidthRear: 0.29274303
+  lowerBodyWidth: 1.8354338
+  cowlZ: 0.8509279
+  cowlY: 0.9275267
+  noseZ: 2.3059592
+  roofY: 1.3156193
+  headLamp: {x: 0.611808, y: 0.5781623, z: 2.1053317}
+  headLampNormal: {x: 0.25025782, y: 0.61516577, z: 0.74762434}
+  headLampSize: {x: 0.5, y: 0.28}
+  tailLamp: {x: 0.62060237, y: 0.7700918, z: -2.1240396}
+  tailLampNormal: {x: 0.28286427, y: 0.041026592, z: -0.95828205}
+  tailLampSize: {x: 0.30944097, y: 0.13515401}
   lampsUpMesh: {fileID: 0}
   headLampUp: {x: 0, y: 0, z: 0}
   headLampUpNormal: {x: 0, y: 0, z: 1}
@@ -99,6 +99,6 @@ MonoBehaviour:
   engineDownpipe: {x: 0, y: 0, z: 0}
   engineDownpipeSide: 0
   kitMounts: []
-  colliderCenter: {x: 0, y: 0.7151417, z: 0.0026550293}
-  colliderSize: {x: 1.807147, y: 1.109825, z: 4.40255}
-  blobSize: {x: 2.4095292, y: 4.9327}
+  colliderCenter: {x: 0, y: 0.72109634, z: 0.00095915794}
+  colliderSize: {x: 1.8058203, y: 1.1064062, z: 4.40255}
+  blobSize: {x: 2.4077604, y: 4.9327}

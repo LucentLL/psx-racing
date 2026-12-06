@@ -63,7 +63,9 @@ namespace PSXRacing.EditorTools
                 // cars-1127 (11-27): the S13 v07, the Impreza 22B v12 (its first HD set) and the new 1996 pony coupe
                 "rally_coupe_98", "pony_coupe_96",
                 // cars-1130 (11-30): the Accord coupe HD v18, coupe_03's first HD set
-                "coupe_03" };
+                "coupe_03",
+                // cars-1206 (12-06): EG v30, SN95 v26, and the first HD sets of the R34 (v15) and the AE86 (v20)
+                "gtr_99", "hatch_83_popup" };
             foreach (var m in CarModelLibrary.Models)
                 if (File.Exists("Assets/PSXRacing/Art/Car/Models/" + m.key + "/" + m.key + "_covers.obj")) keys.Add(m.key);
             sb.AppendLine("baking: " + string.Join(" ", keys));
