@@ -328,6 +328,63 @@ float PSXSkyClosedAt(float2 uv, float z)
     return 1.0 - step(z, t.x);
 }
 
+// 1 where something solid in this packed map is over ray depth z at uv.
+float PSXSkyClosedIn(sampler2D map, float2 uv, float z)
+{
+    float2 t = PSXShadowTexel(map, uv);
+    return 1.0 - step(z, t.x);
+}
+
+// (bridgeshade 2) the open share for a receiver at ray depth z under map texel uv (see PSXSkyOpen): 0 = a bore's
+// middle, 1 = an open-sided roof. uvPerM = map uv a metre.
+float PSXSkyMarchOpen(sampler2D map, float2 uv, float z, float uvPerM)
+{
+        float stepM = max(_PSXBridgeStep, 0.5);
+        float farM = max(_PSXBridgeFar, stepM);
+        float dk[8];
+        float mouth = 0.0;
+        [unroll] for (int k = 0; k < 8; k++)
+        {
+            float a = k * 0.78539816;
+            float2 dir = float2(cos(a), sin(a)) * uvPerM;
+            float d = farM * 2.0;
+            float prev = 0.0;
+            [loop] for (float r = stepM * 0.5; r <= farM; r += stepM)
+            {
+                if (PSXSkyClosedIn(map, uv + dir * r, z) < 0.5)
+                {
+                    float lo = prev, hi = r;
+                    float m = (lo + hi) * 0.5;
+                    if (PSXSkyClosedIn(map, uv + dir * m, z) < 0.5) hi = m; else lo = m;
+                    m = (lo + hi) * 0.5;
+                    if (PSXSkyClosedIn(map, uv + dir * m, z) < 0.5) hi = m; else lo = m;
+                    d = (lo + hi) * 0.5;
+                    break;
+                }
+                prev = r;
+            }
+            dk[k] = d;
+            mouth += saturate(1.0 - d / max(_PSXBridgeMouthFar, 0.5));
+        }
+        float through = 0.0;
+        float span = max(farM - _PSXBridgeNear, 0.5);
+        [unroll] for (int j = 0; j < 4; j++)
+            through += min(saturate((farM - dk[j]) / span), saturate((farM - dk[j + 4]) / span));
+    return saturate(max(through * 0.25 * _PSXBridgeGain, mouth * 0.125 * _PSXBridgeMouthGain));
+}
+
+// (bridgeshade 3) THE SAME, ONCE A SKY-MAP TEXEL: PSX/ShadowCaster's SKYOPEN pass runs this over the whole sky map
+// when it is redrawn (SunShadows), into _PSXSkyOpenMap. The receiver is not known there, so it is taken
+// _PSXSkyPrep.z metres under the texel's top surface (a road under a deck, a bore's floor under its hill): a tap is
+// closed if its own top stands higher than that. x = map uv a metre, y = ray depth a metre.
+float4 _PSXSkyPrep;
+float PSXSkyOpenPrep(sampler2D map, float2 uv)
+{
+    float2 c = PSXShadowTexel(map, uv);
+    if (c.x >= 0.999) return 1.0;
+    return PSXSkyMarchOpen(map, uv, c.x + _PSXSkyPrep.y * _PSXSkyPrep.z, _PSXSkyPrep.x);
+}
+sampler2D _PSXSkyOpenMap;
 // How much of the AMBIENT a world point keeps: 1 under open sky, down to
 // PSX_SKY_ROOFED with a roof over it, partway under a tree.
 float PSXSkyOpen(float3 wpos, float3 N, float leaf)
@@ -348,7 +405,12 @@ float PSXSkyOpen(float3 wpos, float3 N, float leaf)
     // branch that is coherent over a roof's footprint
     // Only on a full-sun day (the sun map at over half strength): in Fog the sun map runs at 0.2 and the
     // shade there is the hour's own, unchanged.
-    if (_PSXBridgeShade > 1.5 && _PSXShadowParams.x > 0.5 && z > t.x)
+    if (_PSXBridgeShade > 2.5 && _PSXShadowParams.x > 0.5 && z > t.x)
+    {
+        // (bridgeshade 3) v2's answer for this texel, worked out once per sky-map redraw: ONE point tap
+        roofed = lerp(PSX_SKY_ROOFED, _PSXBridgeOpenKeep, tex2Dlod(_PSXSkyOpenMap, float4(s.xy, 0.0, 0.0)).r);
+    }
+    else if (_PSXBridgeShade > 1.5 && _PSXShadowParams.x > 0.5 && z > t.x)
     {
         // (bridgeshade 2, 12-06 follow-up) HOW FAR TO OPEN SKY, in 8 directions: march the sky map out from
         // the point (_PSXBridgeStep metres a tap, to _PSXBridgeFar) and, at the first tap with nothing over the
@@ -360,38 +422,7 @@ float PSXSkyOpen(float3 wpos, float3 N, float leaf)
         // open = max(through x _PSXBridgeGain, mouth x _PSXBridgeMouthGain), and the sky kept goes from
         // PSX_SKY_ROOFED (open 0: a bore's middle, as before) to _PSXBridgeOpenKeep (open 1).
         float uvPerM = length(float3(_PSXSkyMatrix[0][0], _PSXSkyMatrix[0][1], _PSXSkyMatrix[0][2]));
-        float stepM = max(_PSXBridgeStep, 0.5);
-        float farM = max(_PSXBridgeFar, stepM);
-        float dk[8];
-        float mouth = 0.0;
-        [unroll] for (int k = 0; k < 8; k++)
-        {
-            float a = k * 0.78539816;
-            float2 dir = float2(cos(a), sin(a)) * uvPerM;
-            float d = farM * 2.0;
-            float prev = 0.0;
-            [loop] for (float r = stepM * 0.5; r <= farM; r += stepM)
-            {
-                if (PSXSkyClosedAt(s.xy + dir * r, z) < 0.5)
-                {
-                    float lo = prev, hi = r;
-                    float m = (lo + hi) * 0.5;
-                    if (PSXSkyClosedAt(s.xy + dir * m, z) < 0.5) hi = m; else lo = m;
-                    m = (lo + hi) * 0.5;
-                    if (PSXSkyClosedAt(s.xy + dir * m, z) < 0.5) hi = m; else lo = m;
-                    d = (lo + hi) * 0.5;
-                    break;
-                }
-                prev = r;
-            }
-            dk[k] = d;
-            mouth += saturate(1.0 - d / max(_PSXBridgeMouthFar, 0.5));
-        }
-        float through = 0.0;
-        float span = max(farM - _PSXBridgeNear, 0.5);
-        [unroll] for (int j = 0; j < 4; j++)
-            through += min(saturate((farM - dk[j]) / span), saturate((farM - dk[j + 4]) / span));
-        float open = saturate(max(through * 0.25 * _PSXBridgeGain, mouth * 0.125 * _PSXBridgeMouthGain));
+        float open = PSXSkyMarchOpen(_PSXSkyMap, s.xy, z, uvPerM);
         roofed = lerp(PSX_SKY_ROOFED, _PSXBridgeOpenKeep, open);
     }
     // (bridgeshade 1, the first cut: _PSXBridgeShade 1) a ring of taps at the roof's height x _PSXBridgeRingK

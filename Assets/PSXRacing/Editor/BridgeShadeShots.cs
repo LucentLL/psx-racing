@@ -246,7 +246,7 @@ namespace PSXRacing.EditorTools
                 {
                     BridgeShade.On = m != "old";
                     // "newNN": NEW with _PSXShadeHue at NN/100 (the tuning sweep); "new": the default
-                    BridgeShade.Version = m == "new1" ? 1f : 2f;
+                    BridgeShade.Version = m == "new1" ? 1f : m.StartsWith("new2") ? 2f : 3f;
                     BridgeShade.Init();
                     // "new+_Global=value+...": NEW with those globals (a tuning sweep; the file name keeps the mode string)
                     foreach (var kv in m.Split('+'))
@@ -254,7 +254,7 @@ namespace PSXRacing.EditorTools
                         int eq = kv.IndexOf('=');
                         if (eq > 0) Shader.SetGlobalFloat(kv.Substring(0, eq), float.Parse(kv.Substring(eq + 1), Ci));
                     }
-                    if (m.Length > 4 && m.StartsWith("new") && !m.Contains("+")) Shader.SetGlobalFloat("_PSXShadeHue", int.Parse(m.Substring(3), Ci) / 100f);
+                    if (m.Length > 4 && m.StartsWith("new") && !m.Contains("+") && !m.StartsWith("new2")) Shader.SetGlobalFloat("_PSXShadeHue", int.Parse(m.Substring(3), Ci) / 100f);
                     foreach (var p in poses)
                     {
                         cam.fieldOfView = p.fov;
@@ -265,8 +265,11 @@ namespace PSXRacing.EditorTools
                         cam.cullingMask = maskWas;
                         if (diag)
                         {
-                            Shader.SetGlobalFloat("_PSXIdMask", 3f);
-                            RawShot(cam, Path.Combine(dir, $"{id}_{p.name}_{hn}_{m}_diag.png"), p.eye, p.r, h);
+                            foreach (var dm in (System.Environment.GetEnvironmentVariable("PSX_BS_DIAGMODES") ?? "3").Split(','))
+                            {
+                                Shader.SetGlobalFloat("_PSXIdMask", float.Parse(dm, Ci));
+                                RawShot(cam, Path.Combine(dir, $"{id}_{p.name}_{hn}_{m}_diag{dm}.png"), p.eye, p.r, h);
+                            }
                             Shader.SetGlobalFloat("_PSXIdMask", 0f);
                         }
                     }

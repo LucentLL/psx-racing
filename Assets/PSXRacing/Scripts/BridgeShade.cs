@@ -25,8 +25,8 @@ namespace PSXRacing
     public static class BridgeShade
     {
         static readonly int OnId = Shader.PropertyToID("_PSXBridgeShade");
-        // default OLD until the built game confirms targets 2 and 3 (12-06 editor proof: see HANDOFF); PSX_BRIDGESHADE=1 = NEW
-        static bool on = System.Environment.GetEnvironmentVariable("PSX_BRIDGESHADE") == "1";
+        // default NEW (round 3, 12-06: the march once per sky-map redraw); PSX_BRIDGESHADE=0 = OLD
+        static bool on = System.Environment.GetEnvironmentVariable("PSX_BRIDGESHADE") != "0";
 
         /// <summary>The defaults, name / value / sane range (also the hand-back's list).</summary>
         public static readonly (string name, float value, float min, float max)[] Globals =
@@ -41,14 +41,14 @@ namespace PSXRacing
             ("_PSXBridgeStep", 4f, 1f, 8f),                // (2) march step, metres (+2 halvings at the first open tap)
             ("_PSXBridgeNear", 10f, 0f, 30f),              // (2) open both ways this near: fully a bridge
             ("_PSXBridgeFar", 45f, 15f, 80f),              // (2) march reach: open both ways no nearer = not through (a bore 80 m+)
-            ("_PSXBridgeGain", 2.5f, 0.5f, 6f),            // (2) through share (4 axes) -> open
+            ("_PSXBridgeGain", 7.5f, 0.5f, 10f),           // (2) through share (4 axes) -> open (7.5: Elizabeth under I-277 at the cast-shadow level)
             ("_PSXBridgeMouthFar", 15f, 3f, 40f),          // (2) open one way within this: the light in from a mouth
             ("_PSXBridgeMouthGain", 2.7f, 0.5f, 6f),       // (2) mouth share (8 directions) -> open
             ("_PSXShadeHue", 0.6f, 0f, 1f),                // how much of the lit hue a shaded point keeps (0.6: the grade's toe saturates darks, 1 overshot warm by 3-5 %)
         };
 
         /// <summary>The row's default.</summary>
-        public static bool Default => false;
+        public static bool Default => true;
 
         public static bool On { get => on; set { on = value; Push(); } }
 
@@ -62,8 +62,10 @@ namespace PSXRacing
             Push();
         }
 
-        /// <summary>2 = the follow-up's march (NEW); 1 = the first cut's ring (tools only); 0 = OLD.</summary>
-        public static float Version = 2f;
+        /// <summary>3 = the march worked out once per sky-map redraw (NEW); 2 = the march per pixel (tools only); 1 = the first cut's ring (tools only); 0 = OLD.</summary>
+        public static float Version = 3f;
+        /// <summary>(3) the receiver under a sky-map texel, metres below its top (the openness pre-pass).</summary>
+        public static float ReceiverBelowM = 4f;
         public static void Push() => Shader.SetGlobalFloat(OnId, on ? Version : 0f);
     }
 }

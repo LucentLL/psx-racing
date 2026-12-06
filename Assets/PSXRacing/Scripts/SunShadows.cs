@@ -238,6 +238,28 @@ namespace PSXRacing
         static readonly int SkyMatrixId = Shader.PropertyToID("_PSXSkyMatrix");
         static readonly int SkyParamsId = Shader.PropertyToID("_PSXSkyParams");
         static readonly int CasterMatrixId = Shader.PropertyToID("_PSXCasterMatrix");
+        static readonly int BridgeShadeId = Shader.PropertyToID("_PSXBridgeShade");
+        static readonly int SkyPrepId = Shader.PropertyToID("_PSXSkyPrep");
+        static readonly int SkyOpenMapId = Shader.PropertyToID("_PSXSkyOpenMap");
+        /// <summary>(bridgeshade 3) the sky map's openness a texel (R8, point), made by PSX/ShadowCaster's SKYOPEN pass.</summary>
+        static RenderTexture skyOpenMap;
+        /// <summary>How many openness passes have run (the tools: one per sky-map redraw).</summary>
+        public static int OpenDrawn { get; private set; }
+
+        static void FitOpen(int size)
+        {
+            if (skyOpenMap != null && skyOpenMap.width != size) { skyOpenMap.Release(); Object.DestroyImmediate(skyOpenMap); skyOpenMap = null; }
+            if (skyOpenMap == null)
+            {
+                skyOpenMap = new RenderTexture(size, size, 0, RenderTextureFormat.R8, RenderTextureReadWrite.Linear)
+                {
+                    name = "PSXSkyOpenMap", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp,
+                    useMipMap = false, autoGenerateMips = false, antiAliasing = 1, hideFlags = HideFlags.HideAndDontSave,
+                };
+                skyOpenMap.Create();
+            }
+            else if (!skyOpenMap.IsCreated()) skyOpenMap.Create();
+        }
 
         // ------------------------------------------------------------------
         //  Wiring
@@ -480,6 +502,15 @@ namespace PSXRacing
                 skyDrawnAt = centre;
                 skyStale = false;
                 any = true;
+                // (bridgeshade 3) the roof's openness, once per sky-map redraw, with the row on (BridgeShade, 3)
+                if (Shader.GetGlobalFloat(BridgeShadeId) > 2.5)
+                {
+                    FitOpen(skyMap.width);
+                    float side = HalfExtent * 2f;
+                    cmd.SetGlobalVector(SkyPrepId, new Vector4(1f / side, 1f / (SkyAboveM + SkyBelowM), BridgeShade.ReceiverBelowM, 0f));
+                    cmd.Blit(skyMap, skyOpenMap, opaque, 2);
+                    OpenDrawn++;
+                }
             }
 
             if (any) Graphics.ExecuteCommandBuffer(cmd);
@@ -496,6 +527,7 @@ namespace PSXRacing
             if (SkyStrength > 0.001f)
             {
                 Shader.SetGlobalTexture(SkyMapId, skyMap);
+                if (skyOpenMap != null) Shader.SetGlobalTexture(SkyOpenMapId, skyOpenMap);
                 Shader.SetGlobalMatrix(SkyMatrixId, WorldToSkyMap);
                 float texel = HalfExtent * 2f / skyMap.width;
                 Shader.SetGlobalVector(SkyParamsId, new Vector4(SkyStrength, skyMap.width, texel * NormalOffsetTexels,

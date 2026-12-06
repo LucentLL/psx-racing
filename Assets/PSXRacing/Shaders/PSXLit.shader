@@ -3819,6 +3819,16 @@ Shader "PSX/Lit"
                 //    b the beams; 3: r the sun as shadowed, g the sky and ambient as kept, b the exposure
                 // (trees 12-01, tools only: ConiferShots LightMatch) 4: the material's class colour (_PSXIdCol, set
                 // at run time by the tool on the needle, leaf and bark materials), black elsewhere
+                // (bridgeshade round 3, tools only) the light taken apart, x 0.4: 5 = r the ambient arriving (ambIn, after the
+                // material's own AO), g the sky kept (skyKeep), b the sun let through (sunVis); 6 = r the albedo, g the
+                // vertex ambient as the mesh brings it (i.amb), b the exposure x 0.1
+                if (_PSXIdMask > 5.5)
+                {
+                    float3 lw6 = float3(0.2126, 0.7152, 0.0722);
+                    return fixed4(dot(tex.rgb, lw6) * 0.4, dot(i.amb.rgb, lw6) * 0.4, expo * 0.1, 1.0);
+                }
+                if (_PSXIdMask > 4.5)
+                    return fixed4(dot(ambIn, float3(0.2126, 0.7152, 0.0722)) * 0.4, skyKeep * 0.4, sunVis * 0.4, 1.0);
                 if (_PSXIdMask > 3.5)
                     return fixed4(_PSXIdCol.rgb, 1.0);
                 if (_PSXIdMask > 2.5)
