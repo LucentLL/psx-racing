@@ -41,7 +41,8 @@ namespace PSXRacing.EditorTools
         const string DefaultStage = @"C:\Users\mcgee\PSXHDStage\carhd";
         public const string DeliveredSuffix = "_matmask_hd";
         const float BeltShare = 0.60f;    // the belt: this share of the body's height over its lowest point
-        const float FlatUp = 0.93f;       // a face whose up component is over this is a roof, a bonnet, a lid
+        const float FlatUp = 0.93f;
+        const float FloorBelt = 0.45f, FloorFlat = 0.97f;   // the window floor on a coloured car (a dark car keeps the belt)       // a face whose up component is over this is a roof, a bonnet, a lid
         const float DarkRule = 0.30f;     // the sheet's glass rule over this = dark (PSX/CarPaint's rule)
         const float DarkCarShare = 0.50f; // over this share of the door band dark = a dark car
 
@@ -182,7 +183,64 @@ namespace PSXRacing.EditorTools
             return $"{key}: {W}x{H} {source}; of classed texels glass {ng / d:0.0}% metal {nm / d:0.0}% trim {nt / d:0.0}% paint {np / d:0.0}%";
         }
 
-        struct Cell { public bool body, wheel, door; public int bodyN, paneN; public bool Pane => paneN * 2 >= bodyN && paneN > 0; }
+        static string windowNote = "";
+
+        static void Chroma(Color32 c, out float chroma, out float lum)
+        {
+            float r = Lin(c.r), g = Lin(c.g), b = Lin(c.b);
+            lum = 0.30f * r + 0.59f * g + 0.11f * b;
+            float hi = Mathf.Max(r, Mathf.Max(g, b)), lo = Mathf.Min(r, Mathf.Min(g, b));
+            chroma = (hi - lo) / Mathf.Max(hi, 0.08f);
+        }
+
+        /// <summary>The median chroma of the outer door skins (the body colour's).</summary>
+        static float BodyChroma(Cell[] cells, Color32[] sheet, int W, int H)
+        {
+            if (sheet == null) return 0f;
+            var l = new List<float>();
+            for (int i = 0; i < W * H; i++) if (cells[i].door && !cells[i].wheel) { Chroma(sheet[i], out float ch, out _); l.Add(ch); }
+            if (l.Count == 0) return 0f;
+            l.Sort();
+            return l[l.Count / 2];
+        }
+
+        /// <summary>PSX/CarPaint's OLD glass per sheet texel, on the sheet the game draws (the HD colour sheet,
+        /// box-averaged, where the shell has one; else the most glass any livery gives), matte-flagged texels 0.</summary>
+        static float[] OldGlass(CarModelDef def, List<Texture2D> sheets, int W, int H)
+        {
+            var o = new float[W * H];
+            var main = def.skinMaterials != null && def.skinMaterials.Length > 0 && def.skinMaterials[0] != null ? def.skinMaterials[0].GetTexture("_MainTex") : null;
+            Texture2D hd = null;
+            if (main != null)
+            {
+                string name = def.key + "__" + Path.GetFileNameWithoutExtension(AssetDatabase.GetAssetPath(main)) + "_hd.png";
+                foreach (var dir in new[] { CarHD.EditorSrcRoot, HDStage }) { hd = ReadPng(Path.Combine(dir, name)); if (hd != null) break; }
+            }
+            if (hd != null && hd.width % W == 0 && hd.width / W == hd.height / H)
+            {
+                int f = hd.width / W;
+                var src = hd.GetPixels32();
+                for (int y = 0; y < H; y++)
+                    for (int x = 0; x < W; x++)
+                    {
+                        float acc = 0f;
+                        for (int j = 0; j < f; j++) for (int i = 0; i < f; i++) { var c = src[(y * f + j) * hd.width + x * f + i]; acc += GlassRule(c) * (Mathf.Abs(c.a / 255f - 0.5f) <= 0.1f ? 0f : 1f); }
+                        o[y * W + x] = acc / (f * f);
+                    }
+                Object.DestroyImmediate(hd);
+                return o;
+            }
+            if (hd != null) Object.DestroyImmediate(hd);
+            foreach (var s in sheets)
+            {
+                if (s.width != W || s.height != H) continue;
+                var px = s.GetPixels32();
+                for (int i = 0; i < px.Length; i++) o[i] = Mathf.Max(o[i], GlassRule(px[i]) * (Mathf.Abs(px[i].a / 255f - 0.5f) <= 0.1f ? 0f : 1f));
+            }
+            return o;
+        }
+
+        struct Cell { public bool body, wheel, door; public int bodyN, paneN, lowPaneN; public bool Pane => paneN * 2 >= bodyN && paneN > 0; }
 
         static string Fallback(CarModelDef def, List<Texture2D> sheets, int W, int H, Color32[] px)
         {
@@ -282,9 +340,41 @@ namespace PSXRacing.EditorTools
                     px[i] = new Color32(R, G, B, A);
                 }
             if (lamp != null) Object.DestroyImmediate(lamp);
+            // THE WINDOW FLOOR (coordinator 12-05): a texel the OLD rule drew as glass (the sheet the game draws -
+            // the HD sheet where there is one - dark, colourless, not flagged matte) on a face above the belt that is
+            // not flat to the sky stays glass, whatever the rules above said: no shell has less window than before
+            var oldG = OldGlass(def, sheets, W, H);
+            int floorN = 0, sideN = 0;
+            for (int i = 0; i < W * H; i++)
+            {
+                if (keep[i] || !cells[i].body || (darkCar ? cells[i].paneN : cells[i].lowPaneN) == 0 || oldG[i] <= 0.5f) continue;
+                if (px[i].r < 128) floorN++;
+                px[i] = new Color32(255, 0, 0, 0);
+            }
+            // SIDE WINDOWS THE OLD RULE MISSED (rally_sedan_99: grey-green panes on a blue car): on a car whose door
+            // skins carry a clear colour, a texel sampled ONLY by faces above the belt that are not flat to the sky,
+            // colourless in every livery and not bright, is glass (a pillar or a mirror in the body colour is not)
+            float bodyChroma = BodyChroma(cells, sheetPx[0], W, H);
+            if (bodyChroma > 0.35f)
+                for (int i = 0; i < W * H; i++)
+                {
+                    var c = cells[i];
+                    if (keep[i] || !c.body || c.wheel || c.paneN == 0 || c.paneN < c.bodyN || px[i].r > 127) continue;
+                    bool grey = true;
+                    foreach (var sp in sheetPx)
+                    {
+                        if (sp == null) continue;
+                        Chroma(sp[i], out float ch, out float lum);
+                        if (ch > 0.2f || lum > 0.35f) { grey = false; break; }
+                    }
+                    if (!grey) continue;
+                    px[i] = new Color32(255, 0, 0, 0);
+                    sideN++;
+                }
+            windowNote = $"; window floor +{floorN} texels, grey panes +{sideN} (body chroma {bodyChroma:0.00})";
             Dilate(px, W, H, 3, keep);
-            if (orm != null) return $"FALLBACK from the HD set's ORM ({ormFrom}; {sheets.Count} liveries; lamps {(lpx != null)})";
-            return $"FALLBACK (dark car {darkCar}: door band {doorDark}/{doorN} dark; belt {BeltShare:0.00} of {yHi - yLo:0.00} m; {sheets.Count} liveries; lamps {(lpx != null)}{ormNote})";
+            if (orm != null) return $"FALLBACK from the HD set's ORM ({ormFrom}; {sheets.Count} liveries; lamps {(lpx != null)}{windowNote})";
+            return $"FALLBACK (dark car {darkCar}: door band {doorDark}/{doorN} dark; belt {BeltShare:0.00} of {yHi - yLo:0.00} m; {sheets.Count} liveries; lamps {(lpx != null)}{ormNote}{windowNote})";
         }
 
         /// <summary>The shell's HD ORM (first livery with one), box-filtered to the sheet's size, or null.</summary>
@@ -348,6 +438,8 @@ namespace PSXRacing.EditorTools
                     n.Normalize();
                     float hgt = (v[a].y + v[b].y + v[c].y) / 3f;
                     bool pane = !wheel && hgt >= belt && Mathf.Abs(n.y) < FlatUp;
+                    // (the window floor's own, wider test: a windscreen's base below the belt, a raked screen's top)
+                    bool lowPane = !wheel && hgt >= yLo + FloorBelt * (yHi - yLo) && Mathf.Abs(n.y) < FloorFlat;
                     // the door skin: below the belt, facing out sideways, on the body's outer side
                     float cx = (v[a].x + v[b].x + v[c].x) / 3f - bb.center.x;
                     bool door = !wheel && hgt < belt && hgt > yLo + 0.30f * (yHi - yLo) && Mathf.Abs(n.x) > 0.7f
@@ -359,7 +451,7 @@ namespace PSXRacing.EditorTools
                     if (Mathf.Abs(area) < 1e-6f)
                     {
                         // a sliver: mark the texels its corners land in
-                        foreach (var p in new[] { p0, p1, p2 }) Mark(cells, W, H, Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.y), wheel, pane, door);
+                        foreach (var p in new[] { p0, p1, p2 }) Mark(cells, W, H, Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.y), wheel, pane, door, lowPane);
                         continue;
                     }
                     for (int y = y0; y <= y1; y++)
@@ -369,20 +461,20 @@ namespace PSXRacing.EditorTools
                             var q = new Vector2(x + 0.5f, y + 0.5f);
                             float w0 = Edge(p1, p2, q) / area, w1 = Edge(p2, p0, q) / area, w2 = Edge(p0, p1, q) / area;
                             const float m = -0.02f;
-                            if (w0 >= m && w1 >= m && w2 >= m) Mark(cells, W, H, x, y, wheel, pane, door);
+                            if (w0 >= m && w1 >= m && w2 >= m) Mark(cells, W, H, x, y, wheel, pane, door, lowPane);
                         }
-                    foreach (var p in new[] { p0, p1, p2 }) Mark(cells, W, H, Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.y), wheel, pane, door);
+                    foreach (var p in new[] { p0, p1, p2 }) Mark(cells, W, H, Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.y), wheel, pane, door, lowPane);
                 }
             }
         }
 
         static float Edge(Vector2 a, Vector2 b, Vector2 p) => (b.x - a.x) * (p.y - a.y) - (p.x - a.x) * (b.y - a.y);
 
-        static void Mark(Cell[] cells, int W, int H, int x, int y, bool wheel, bool pane, bool door)
+        static void Mark(Cell[] cells, int W, int H, int x, int y, bool wheel, bool pane, bool door, bool lowPane = false)
         {
             if (x < 0 || y < 0 || x >= W || y >= H) return;
             ref var c = ref cells[y * W + x];
-            if (wheel) c.wheel = true; else { c.body = true; c.bodyN++; if (pane) c.paneN++; }
+            if (wheel) c.wheel = true; else { c.body = true; c.bodyN++; if (pane) c.paneN++; if (lowPane) c.lowPaneN++; }
             c.door |= door;
         }
 
