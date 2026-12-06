@@ -48,7 +48,7 @@ namespace PSXRacing.EditorTools
         }
 
         static string Shell(CarSpec c) => CarModelLibrary.KeyFor(c);
-        static bool Own(string key) => CarModelLibrary.RacerKeys.Contains(key);
+        static bool Own(string key) => CarModelLibrary.OwnerShell(key);
 
         /// <summary>The report body; <paramref name="notOwn"/> = catalog rows whose live shell is not one of
         /// the owner's current models, <paramref name="notLegal"/> = generated racer cars likewise.</summary>

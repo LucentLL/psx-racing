@@ -1,6 +1,6 @@
 CATALOG ROWS NOT ON A CURRENT OWNER MODEL: 0 (PSX_CARS_OWN on)
 PSX Racing — catalog car to body shell
-321 cars across 29 of 58 shells; 224 hand-mapped, 97 scored.
+321 cars across 30 of 58 shells; 224 hand-mapped, 97 scored.
   =  hand-mapped (the real car, its twin, or a deliberate call)
   ~  scored on body style, region, era and weight
   ?  12-05: no twin among the owner's current models, placed by score - a placeholder until its own model exists
@@ -10,7 +10,7 @@ PSX Racing — catalog car to body shell
   tyre diameter x section F/R, along/across stretch, camber F/R (top in) and any poke past
   the model's own wheel left after it. !CLAMP = a stretch hit its fence; !POKE = still out.
 
-CAMBER (146 cars)
+CAMBER (145 cars)
     Alpine A110 1600S `73 [flatsix_coupe]: F 3.6 R 0.0 deg
     Alpine A310 1600VE `73 [flatsix_coupe]: F 3.3 R 0.0 deg
     Nissan Fairlady Z 280Z-L 2seater (S130) `78 [pony_fastback_69]: F 0.5 R 0.0 deg
@@ -36,7 +36,6 @@ CAMBER (146 cars)
     Opel Tigra 1.6i `99 [hatch_76]: F 1.0 R 3.7 deg
     Toyota CELICA GT-R (ST183, 4WS) `91 [rx7_fd_93]: F 0.9 R 0.0 deg
     Lotus Elan S1 `62 [flatsix_coupe]: F 1.6 R 0.0 deg
-    Nissan 240ZG (HS30) `71 [gt_hardtop_73]: F 1.9 R 2.3 deg
     Nissan SKYLINE 2000GT-R (KPGC110) `73 [gt_hardtop_73]: F 3.5 R 3.5 deg
     Peugeot 206 S16 `99 [hatch_76]: F 1.2 R 3.5 deg
     SILEIGHTY `98 [rally_coupe_98]: F 1.2 R 0.0 deg
@@ -544,9 +543,10 @@ STILL POKING after the 8 deg cap (2 cars) - model edits
     = 1999 jpn 4WD 1309kg  280hp Estate   Subaru IMPREZA Sport Wagon WRX STi Version VI (GF) `99
         wb 2520/2520  track F 1470/1423 R 1460/1442  tyre 611x205 / 611x205  along x1.010 across x0.971  camber 1.5/0.0  poke 0/1 mm
 
-=== longnose_71  (Long-nose Coupe 71, Japan 1971 Sports)  — 0 cars
+=== longnose_71  (Long-nose Coupe 71, Japan 1971 Sports)  — 1 car
     model: wheelbase 2306 mm, track 1349/1349 mm, tyre 693/693 mm, lower body 1629 mm, 1 liveries
-    (no catalog car — used as roadside scenery)
+    = 1971 jpn FR  1045kg  150hp Coupe    Nissan 240ZG (HS30) `71
+        wb 2305/2305  track F 1355/1400 R 1345/1400  tyre 636x175 / 636x175  along x1.000 across x1.037  camber 0.0/0.0  poke -59/-64 mm
 
 === rally_sedan_99  (Rally Sedan 99, Japan 1999 Saloon)  — 18 cars
     model: wheelbase 2505 mm, track 1510/1505 mm, tyre 633/633 mm, lower body 1769 mm, 1 liveries
@@ -899,7 +899,7 @@ STILL POKING after the 8 deg cap (2 cars) - model edits
     > 1978 jpn FR  1268kg  145hp Coupe    Nissan Fairlady Z 280Z-L 2seater (S130) `78
         wb 2320/2320  track F 1385/1348 R 1380/1374  tyre 629x195 / 629x195  along x0.844 across x0.905  camber 0.5/0.0  poke 0/-10 mm
 
-=== gt_hardtop_73  (GT Hardtop 73, Japan 1973 GT)  — 7 cars
+=== gt_hardtop_73  (GT Hardtop 73, Japan 1973 GT)  — 6 cars
     model: wheelbase 2610 mm, track 1395/1375 mm, tyre 630/630 mm, lower body 1783 mm, 1 liveries
     ? 1967 jpn FR  1006kg  110hp GT       Mazda 110S (L10A) `67
         wb 2200/2200  track F 1260/1248 R 1250/1230  tyre 620x165 / 620x165  along x0.843 across x0.895  camber 1.0/1.3  poke 0/0 mm
@@ -911,8 +911,6 @@ STILL POKING after the 8 deg cap (2 cars) - model edits
         wb 2350/2350  track F 1260/1244 R 1250/1226  tyre 614x155 / 614x155  along x0.900 across x0.892  camber 0.7/1.1  poke 0/0 mm
     ? 1969 jpn FR  1038kg  120hp Coupe    Isuzu Bellett 1600 GT-R `69
         wb 2350/2350  track F 1260/1170 R 1240/1153  tyre 561x165 / 561x165  along x0.900 across x0.839  camber 5.6/5.4  poke 0/0 mm
-    ? 1971 jpn FR  1045kg  150hp Coupe    Nissan 240ZG (HS30) `71
-        wb 2305/2305  track F 1355/1322 R 1345/1303  tyre 636x175 / 636x175  along x0.883 across x0.948  camber 1.9/2.3  poke 0/0 mm
     = 1973 jpn FR  1185kg  160hp GT       Nissan SKYLINE 2000GT-R (KPGC110) `73
         wb 2610/2610  track F 1395/1326 R 1375/1307  tyre 636x175 / 636x175  along x1.000 across x0.951  camber 3.5/3.5  poke 0/0 mm
 
