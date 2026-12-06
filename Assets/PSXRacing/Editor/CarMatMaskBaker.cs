@@ -36,6 +36,37 @@ namespace PSXRacing.EditorTools
     public static class CarMatMaskBaker
     {
         public const string OutDir = "Assets/PSXRacing/Resources/CarMatMask/";
+        /// <summary>Where a baked mask that is NOT trusted goes (outside Assets: never shipped), for review.</summary>
+        public const string ReviewDir = "Temp/CarMatMaskReview/";
+
+        /// <summary>TRUSTED fallbacks (paintrefl follow-up 12-05: checked OLD rule | NEW mask, three-quarter view, all
+        /// windows kept): only these, and any shell with a DELIVERED mask, ship a mask. Every other shell keeps the old
+        /// rule's glass / paint in the game and gets the clear coat on what that rule calls paint.</summary>
+        public static readonly HashSet<string> Trusted = new HashSet<string>
+        {
+            "civic_eg", "rx7_fd_93", "rx7_fd_99", "rx7_fd_nowing", "flatsix_coupe", "flatsix_coupe_87",
+            "roadster_na_popup", "liftback_95", "roadster_99", "coupe_03", "gtr_99", "charger_70",
+            "gt_hardtop_73", "rotary_coupe_87", "lux_coupe_97", "pony_coupe_67", "pony_coupe_96",
+        };
+
+        /// <summary>Current shells whose fallback FAILED review, and why (a delivered mask or a later rule takes them
+        /// one by one). The other ~28 pack shells were never reviewed.</summary>
+        public static readonly Dictionary<string, string> Untrusted = new Dictionary<string, string>
+        {
+            { "viper_gts", "windscreen top band drawn trim (ORM path), old rule glass" },
+            { "midship_coupe", "windscreen blotches drawn trim / paint, old rule glass" },
+            { "hatch_83_popup", "quarter glass edges lost" },
+            { "hatch_76", "lower front spoiler drawn glass" },
+            { "rally_coupe_98", "rear quarter glass partly lost" },
+            { "rally_sedan_99", "windscreen blotchy paint, side windows paint (old rule too)" },
+            { "fastback_96", "quarter glass edges lost" },
+            { "gtr_89", "dark car: side and rear windows drawn paint" },
+            { "gt_liftback_97", "dark car: side windows drawn paint" },
+            { "fixed_roof_99", "dark car: rear quarter glass partly paint; black trim gloss paint" },
+            { "pony_fastback_69", "black bonnet stripe and lower body drawn trim" },
+            { "coupe_88", "dark lower two-tone paint drawn trim" },
+            { "gt_liftback_88", "dark car: side windows drawn paint" },
+        };
         const string ModelsDir = "Assets/PSXRacing/Resources/CarModels/";
         const string LampDir = "Assets/PSXRacing/Resources/CarLights/";
         const string DefaultStage = @"C:\Users\mcgee\PSXHDStage\carhd";
@@ -120,6 +151,7 @@ namespace PSXRacing.EditorTools
             if (sheets.Count == 0) return $"{key}: no readable sheet - skipped";
             int W = sheets[0].width, H = sheets[0].height;
             var outPath = OutDir + key + CarMatMask.Suffix + ".png";
+            bool trusted = Trusted.Contains(key);
             var px = new Color32[W * H];
             string source;
 
@@ -142,6 +174,7 @@ namespace PSXRacing.EditorTools
                         int n = f * f;
                         px[y * W + x] = new Color32((byte)(r / n), (byte)(g / n), (byte)(b / n), (byte)(a / n));
                     }
+                trusted = true;
                 source = "DELIVERED " + delivered + $" ({dm.width}x{dm.height} -> {W}x{H})";
             }
             else
@@ -155,6 +188,16 @@ namespace PSXRacing.EditorTools
             var tex = new Texture2D(W, H, TextureFormat.RGBA32, false, true);
             tex.SetPixels32(px);
             tex.Apply(false);
+            if (!trusted)
+            {
+                // NOT SHIPPED: the shell keeps the old rule's classes in the game (no mask bound = _CarMatMaskOn 0)
+                Directory.CreateDirectory(ReviewDir);
+                File.WriteAllBytes(ReviewDir + key + CarMatMask.Suffix + ".png", tex.EncodeToPNG());
+                Object.DestroyImmediate(tex);
+                if (File.Exists(outPath)) AssetDatabase.DeleteAsset(outPath);
+                Untrusted.TryGetValue(key, out string why);
+                return $"{key}: NOT SHIPPED (untrusted{(why != null ? ": " + why : ": not reviewed")}) -> {ReviewDir}; {source}";
+            }
             File.WriteAllBytes(outPath, tex.EncodeToPNG());
             Object.DestroyImmediate(tex);
             AssetDatabase.ImportAsset(outPath, ImportAssetOptions.ForceSynchronousImport);

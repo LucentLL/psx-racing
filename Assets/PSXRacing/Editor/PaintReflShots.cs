@@ -117,6 +117,8 @@ namespace PSXRacing.EditorTools
         {
             mw = mh = 0;
             string p = CarMatMaskBaker.OutDir + key + CarMatMask.Suffix + ".png";
+            // (an untrusted shell's mask is not shipped: the test repaint still needs to know its paint texels)
+            if (!File.Exists(p)) p = CarMatMaskBaker.ReviewDir + key + CarMatMask.Suffix + ".png";
             if (!File.Exists(p)) return null;
             var t = new Texture2D(2, 2, TextureFormat.RGBA32, false, true);
             t.LoadImage(File.ReadAllBytes(p), false);

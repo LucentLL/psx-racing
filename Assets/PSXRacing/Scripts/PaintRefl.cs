@@ -22,10 +22,10 @@ namespace PSXRacing
     public static class PaintRefl
     {
         static readonly int Id = Shader.PropertyToID("_PSXPaintRefl");
-        static bool on = System.Environment.GetEnvironmentVariable("PSX_PAINTREFL") == "1";   // default OLD until no current shell loses a window (HANDOFF 12-05 follow-up)
+        static bool on = System.Environment.GetEnvironmentVariable("PSX_PAINTREFL") != "0";
 
-        /// <summary>The row's default (OLD for now).</summary>
-        public static bool Default => false;
+        /// <summary>The row's default (NEW).</summary>
+        public static bool Default => true;
 
         public static bool On { get => on; set { on = value; Push(); } }
 

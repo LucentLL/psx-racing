@@ -15,7 +15,9 @@ namespace PSXRacing
     /// height and facing of every triangle that samples a texel). Every livery of a shell shares its layout, so
     /// the mask goes on every livery material (and the wheels') when <see cref="CarModelLibrary.Load"/> first loads
     /// the shell; copies made from those materials (damage, the cockpit's inside shell) carry it with them.
-    /// PSX/CarPaint reads it only under the LAB row "paintrefl" (<see cref="PaintRefl"/>).
+    /// A mask is shipped only where it is TRUSTED (a delivered mask, or a fallback that passed review: CarMatMaskBaker.Trusted);
+    /// a shell with none keeps _CarMatMaskOn 0 and PSX/CarPaint classes it by the old rule (glass, black paint, tyres as
+    /// before) with the clear coat on what that rule calls paint. Read only under the LAB row "paintrefl" (<see cref="PaintRefl"/>).
     /// </summary>
     public static class CarMatMask
     {
