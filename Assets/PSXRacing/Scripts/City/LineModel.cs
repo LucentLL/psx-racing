@@ -84,6 +84,9 @@ namespace PSXRacing.City
             /// aux lane carries, the outer edge line follows the pavement edge out to the ramp's outer lane edge over
             /// the last auxLs before N (<see cref="AuxLineShift"/>); 0: none.</summary>
             public float auxLineN;
+            /// <summary>(ramp forks 12-06, PSX_CITY_FORKS2) the nose fillet: its radius and the length before N over
+            /// which the aux lane's outer edge curves out to meet the ramp's outer edge tangentially (0: none).</summary>
+            public float auxFilR, auxFilT;
             /// <summary>The medians pass round 2 (2026-11-02), A REFUGE
             /// ISLAND'S PROFILE: the value is sampled, not eased - prof[k] at
             /// k * profDs from this edge's near end (chain distance profD0 =
@@ -146,9 +149,9 @@ namespace PSXRacing.City
         public static float AuxProfile(in Ease z, float x)
         {
             if (x > z.auxD + 1e-3f) return 0f;
-            // at N itself always the ramp's own outer edge (the shared vertex)
-            if (x >= z.auxD - 1e-3f) return z.auxWN;
-            if (x >= z.auxXF) return AuxFull(z, x);
+            // at N itself always the ramp's own outer edge (the shared vertex; (forks2) out by the nose fillet)
+            if (x >= z.auxD - 1e-3f) return z.auxWN + AuxFillet(z, x);
+            if (x >= z.auxXF) return AuxFull(z, x) + AuxFillet(z, x);
             if (z.auxLt > 1e-3f && x > z.auxXF - z.auxLt)
             {
                 // the taper starts from whatever the full width is where it
@@ -349,6 +352,8 @@ namespace PSXRacing.City
                 // (only where that ease is a taper, 12:1 or flatter: a shorter one would put a jog in the line)
                 if (ForkLinesOn && ez[i].auxLineN > ez[i].auxW + 0.3f && ez[i].auxLs >= AuxLineRatio * (ez[i].auxLineN - ez[i].auxW) && x <= ez[i].auxD + 1e-3f && x >= ez[i].auxXF && x > ez[i].auxD - ez[i].auxLs)
                     w = ez[i].auxW + (ez[i].auxLineN - ez[i].auxW) * Smooth((x - (ez[i].auxD - ez[i].auxLs)) / ez[i].auxLs);
+                // (forks2) the edge line rides the nose fillet with its pavement
+                if (w > 0f) w += AuxFillet(ez[i], x);
                 if (w > a) a = w;
             }
             return a;
@@ -2513,6 +2518,13 @@ namespace PSXRacing.City
                 if (sv > sMin + 0.3f && sv < sMax - 0.3f) into.Add(sv);
             }
             At(z.auxD);
+            // (forks2) the nose fillet, faceted within the taper's sag
+            if (Forks2On && z.auxFilT > 0f)
+            {
+                float step = Mathf.Clamp(Mathf.Sqrt(8f * TaperSagM * z.auxFilR), 0.5f, 1.5f);
+                int n = Mathf.Max(2, Mathf.CeilToInt(z.auxFilT / step));
+                for (int i = 1; i <= n; i++) At(z.auxD - z.auxFilT * i / n);
+            }
             if (z.auxLs > 1e-3f)
             {
                 float k = 6f * Mathf.Abs(z.auxWN - z.auxW) / (z.auxLs * z.auxLs);
@@ -2756,6 +2768,8 @@ namespace PSXRacing.City
             float plus0 = e.lmPlus != 0f || e.lmMinus != 0f ? e.lmPlus : e.width * 0.5f;
             float sh = ShiftAt(e, s);
             float auxP = AuxLineShift(e, s, 1), auxM = AuxLineShift(e, s, -1);
+            // (forks2) a ramp's edge line rides its nose fillet
+            if (Forks2On && ez != null) { auxP += NoseFilletAt(e, s, 1); auxM += NoseFilletAt(e, s, -1); }
             for (int k = n - 1; k >= 0; k--)   // m descending = lateral ascending
             {
                 float full = plus0 - lay.m[k];

@@ -1,0 +1,86 @@
+using UnityEngine;
+
+namespace PSXRacing.City
+{
+    /// <summary>
+    /// RAMP FORKS, ROUND 2 (12-06): THE ARROWS AND THE NOSE (owner 12-05: "I still see many incorrect road lines,
+    /// especially where roads merge or split").
+    ///
+    /// What the switch changes:
+    ///   ARROWS    a lane of a link or freeway that runs into a node where every road is a link or freeway (a ramp that
+    ///             splits into two ramps, an exit-only lane at a freeway exit, a freeway split) turns nowhere: no turn
+    ///             arrow and no ONLY there (MUTCD 3B.20 / 2E). Turn arrows and ONLY stay where the node has a surface
+    ///             road or is signalised / stop-controlled (CityMeshes.TurnMarks, CityMeshes.ExitDropMarks).
+    ///   NOSE      the outer pavement edge of a ramp / aux zone, and the edge line on it, no longer turns by the ramp's
+    ///             angle at the nose N: a circular fillet of the ramp's own design radius (AASHTO minimum radius at its
+    ///             design speed) joins the aux lane's edge to the ramp's outer edge, tangent to both - on the host the
+    ///             aux lane's profile (Ease.auxFilR / auxFilT, <see cref="AuxFillet"/>), on the ramp a pavement-only
+    ///             widen profile ease (<see cref="NoseFilletTag"/>) whose edge line rides it (<see cref="LinesAt"/>).
+    ///             Pavement only grows into the grass wedge outside the corner; no lane centre or lane point moves.
+    ///             A zone is left as before where the fillet would reach another road, a deck or tunnel, run off the
+    ///             ramp's pieces or the aux lane's full-width run, or the host or branch is a surface street
+    ///             (CityMeshes.NoseFillets says why, per zone).
+    /// PSX_CITY_FORKS2=0: as before (the LAB row `forks2`).
+    /// </summary>
+    public static partial class LineModel
+    {
+        public static bool Forks2On = System.Environment.GetEnvironmentVariable("PSX_CITY_FORKS2") != "0";
+
+        /// <summary>The tag of a ramp's nose fillet (a widen profile ease: pavement, and the edge line rides it).</summary>
+        public const long NoseFilletTag = long.MaxValue - 9;
+
+        /// <summary>A circular arc of radius R tangent to a straight line: its offset off that line u metres from
+        /// the tangent point.</summary>
+        public static float FilletOff(float R, float u)
+        {
+            u = Mathf.Clamp(u, 0f, R * 0.999f);
+            return R - Mathf.Sqrt(R * R - u * u);
+        }
+
+        /// <summary>The host side of a nose fillet: the widening an aux ease adds at host-chain distance x (the last
+        /// auxFilT before N).</summary>
+        public static float AuxFillet(in Ease z, float x)
+        {
+            if (!Forks2On || z.auxFilT <= 0f || x > z.auxD + 1e-3f || x <= z.auxD - z.auxFilT) return 0f;
+            return FilletOff(z.auxFilR, Mathf.Min(x, z.auxD) - (z.auxD - z.auxFilT));
+        }
+
+        /// <summary>The host-side fillet on a side (+1 plus, -1 minus) at s (the most of its aux eases').</summary>
+        public static float AuxFilletAt(CityMap.Edge e, float s, int side)
+        {
+            var ez = e.lmEase;
+            if (ez == null || !Forks2On) return 0f;
+            float a = 0f;
+            for (int i = 0; i < ez.Length; i++)
+            {
+                if (!ez[i].aux || ez[i].auxFilT <= 0f || (ez[i].side > 0) != (side > 0)) continue;
+                float x = ez[i].auxArm * (ez[i].d0 + (ez[i].fromA ? s : e.length - s));
+                a = Mathf.Max(a, AuxFillet(ez[i], x));
+            }
+            return a;
+        }
+
+        /// <summary>The ramp side of a nose fillet on a side (+1 plus, -1 minus) at s.</summary>
+        public static float NoseFilletAt(CityMap.Edge e, float s, int side)
+        {
+            var ez = e.lmEase;
+            if (ez == null || !Forks2On) return 0f;
+            float a = 0f;
+            for (int i = 0; i < ez.Length; i++)
+            {
+                if (!ez[i].widen || ez[i].tag != NoseFilletTag || (ez[i].side > 0) != (side > 0)) continue;
+                a = Mathf.Max(a, Reduction(e, ez[i], s));
+            }
+            return a;
+        }
+
+        /// <summary>AASHTO Green Book minimum radius (m) at a design speed (mph): R = V^2 / (15 (e + f)), e = 0.08,
+        /// f the side friction factor of the speed.</summary>
+        public static float DesignRadiusM(float mph)
+        {
+            float f = mph <= 30f ? 0.20f : mph <= 40f ? Mathf.Lerp(0.20f, 0.16f, (mph - 30f) / 10f) : mph <= 50f ? Mathf.Lerp(0.16f, 0.14f, (mph - 40f) / 10f)
+                    : mph <= 70f ? Mathf.Lerp(0.14f, 0.10f, (mph - 50f) / 20f) : 0.10f;
+            return mph * mph / (15f * (0.08f + f)) * 0.3048f;
+        }
+    }
+}

@@ -79,6 +79,11 @@ namespace PSXRacing.City
                        crosswalks, crosswalkBars, crosswalksSkipped, pocketLines, pocketArrows, pocketZoneLines,
                        noseBayOpen, noseSplit, noseSplitHatched, noseMeeting, twltlPairs, vSplit, auxLaneLines, slivers, goreBlunt;
             public float auxM, exitDropM, lsM, buildMs, pocketM; public string partsMs = "";
+            /// <summary>(ramp forks 12-06) arrow + ONLY groups: approaches (edge &lt;&lt; 1 | direction) whose groups the
+            /// rule took out (a link / freeway lane into a node of links and freeways only) and that keep them.</summary>
+            public readonly HashSet<long> f2TurnDropped = new HashSet<long>(), f2TurnKept = new HashSet<long>(), f2ExitDropped = new HashSet<long>(), f2ExitKept = new HashSet<long>();
+            public readonly HashSet<int> f2NodesDropped = new HashSet<int>(), f2NodesKept = new HashSet<int>();
+            public int f2GroupsDropped;
             /// <summary>Per zone (by id): the gore's P on the host chain and
             /// the ramp travel at N and P (0: no gore).</summary>
             public readonly Dictionary<int, (float xP, float tO, float tP)> gore = new Dictionary<int, (float, float, float)>();
@@ -550,7 +555,12 @@ namespace PSXRacing.City
                         int turn = sideP > 0 ? -1 : 1;       // plus is the left of travel
                         // elongated (x2) on a freeway-like road (MUTCD 3B.20), standard on a street
                         float sy = P.link || P.cls >= 5 || P.cls == 4 ? 2.0f : 1.0f;
-                        if (P.b == near[i] && n >= 2 && Group(map, t, P, sRef, true, LaneLatOneWay(P, lane), turn, sy, "exit-only")) arrow = true;
+                        // (forks2) an exit-only lane of a link or freeway into a node of links and freeways only turns
+                        // nowhere: no turn arrow, no ONLY (MUTCD 3B.20 / 2E); the dotted exit-only line stays
+                        if (P.b == near[i] && n >= 2 && LineModel.Forks2On && FreewayOnlyNode(map, t, z.node))
+                        { MarkStats.f2ExitDropped.Add(((long)P.index << 1) | 1L); MarkStats.f2NodesDropped.Add(z.node); MarkStats.f2GroupsDropped++; arrow = true; }
+                        else if (P.b == near[i] && n >= 2 && Group(map, t, P, sRef, true, LaneLatOneWay(P, lane), turn, sy, "exit-only"))
+                        { arrow = true; MarkStats.f2ExitKept.Add(((long)P.index << 1) | 1L); MarkStats.f2NodesKept.Add(z.node); }
                     }
                 }
             }
@@ -750,6 +760,15 @@ namespace PSXRacing.City
                     // nose of a plain carriageway split (no street of another
                     // name there) turns nowhere - no arrow and ONLY into a kerb
                     bool nose = PlainSplitNose(map, nd, e);
+                    // (forks2) a link or freeway lane into a node where every road is a link or a freeway (a ramp
+                    // that splits into two ramps, a freeway split) and nothing stops or signals: no lane turns there,
+                    // so no turn arrow and no ONLY (MUTCD 3B.20 / 2E); they stay where a lane turns at a surface junction
+                    if (LineModel.Forks2On && FreewayLike(e) && FreewayOnlyNode(map, t, nd))
+                    {
+                        for (int i = 0; i < n; i++) if (((bits >> i) & 1) != 0) MarkStats.f2GroupsDropped++;
+                        MarkStats.f2TurnDropped.Add(((long)e.index << 1) | (forward ? 1L : 0L)); MarkStats.f2NodesDropped.Add(nd);
+                        continue;
+                    }
                     float sEnd = forward ? e.length - t.TrimAt(e, e.b) : t.TrimAt(e, e.a);
                     // behind a crosswalk's stop bar (roads pass L7), else 3 m back
                     float cwBack = CitySignals.CrosswalkStopBack(map, t, e, nd);
@@ -773,7 +792,9 @@ namespace PSXRacing.City
                             float farStart = medStart + (e.lsCentre == 2 ? RoadProfiles.LaneM : 0f);
                             m = forward ? farStart + (i + 0.5f) * RoadProfiles.LaneM : medStart - (i + 0.5f) * RoadProfiles.LaneM;
                         }
-                        if (Group(map, t, e, sRef, forward, PlusOf(e) - m, turn, 1f, "turn-only") && nose)
+                        bool laid = Group(map, t, e, sRef, forward, PlusOf(e) - m, turn, 1f, "turn-only");
+                        if (laid) { MarkStats.f2TurnKept.Add(((long)e.index << 1) | (forward ? 1L : 0L)); MarkStats.f2NodesKept.Add(nd); }
+                        if (laid && nose)
                         {
                             MarkStats.noseArrows++;
                             if (LineModel.IsRefugeNode(nd)) MarkStats.noseArrowsRefuge++;
@@ -1394,6 +1415,8 @@ namespace PSXRacing.City
         {
             if (!LineModel.ForkLinesOn || m.lanes < 2) return;
             float wa = LineModel.AuxLineShift(e, sA, m.side), wb = LineModel.AuxLineShift(e, sB, m.side);
+            // (forks2) the lane lines stay on their lanes: only the edge line rides the nose fillet
+            wa -= LineModel.AuxFilletAt(e, sA, m.side); wb -= LineModel.AuxFilletAt(e, sB, m.side);
             for (int j = 1; j < m.lanes; j++)
             {
                 // (follow-up) counted from the OUTER edge line inward, as the stem's and the ramp's own lane lines are laid

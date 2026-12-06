@@ -378,6 +378,13 @@ namespace PSXRacing
                 look = "Built into the city tiles: where a road or ramp splits or two join, the lines are painted once: two solid whites from one gore point, nothing inside the gore, one line per lane boundary, a yellow left edge on each one-way branch. A city bake.",
                 env = new[] { "PSX_CITY_FORKLINES" }, requires = "LineModel.ForkLinesOn",
             });
+            // ramp forks round 2 (12-06): no turn arrows where ramps split, the outer edge curves into the ramp at the nose
+            Register(new LabRow
+            {
+                id = "forks2", group = LabGroup.World, name = "RAMP FORKS: ARROWS AND NOSE", when = LabWhen.BuiltIn,
+                look = "Built into the city tiles: a ramp that splits into two ramps, or a freeway lane that exits, has no turn arrow and no ONLY (they stay where a lane turns at a street junction), and the outer pavement edge and its edge line curve smoothly from the exit lane into the ramp instead of turning a corner at the nose. A city bake.",
+                env = new[] { "PSX_CITY_FORKS2" }, requires = "LineModel.Forks2On",
+            });
             // city-ground (12-03): the ground's classes along real outlines instead of 8 m cells
             Register(new LabRow
             {

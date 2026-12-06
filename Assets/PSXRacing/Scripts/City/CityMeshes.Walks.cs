@@ -159,7 +159,7 @@ namespace PSXRacing.City
         {
             var ez = e.lmEase;
             if (ez == null) return 0;
-            foreach (var z in ez) if (z.widen && !z.measure && z.tag != ApronTag && z.tag != SlipWidenTag) return z.side > 0 ? 1 : -1;   // a branch apron is no island (nor a measured edge's widen)
+            foreach (var z in ez) if (z.widen && !z.measure && z.tag != ApronTag && z.tag != SlipWidenTag && z.tag != LineModel.NoseFilletTag) return z.side > 0 ? 1 : -1;   // a branch apron is no island (nor a measured edge's widen)
             return 0;
         }
 

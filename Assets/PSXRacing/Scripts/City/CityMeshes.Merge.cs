@@ -89,6 +89,10 @@ namespace PSXRacing.City
             public int id; public long gTag;
             /// <summary>The ramp's lanes' width at N (its own lane widths).</summary>
             public float brLaneW;
+            /// <summary>(ramp forks 12-06, PSX_CITY_FORKS2) the nose fillet: the outer edge's turn at N (deg, + away
+            /// from the host), its radius, tangent length and offset at N (0: none; filSkip says why), and the
+            /// host's normal at N toward the ramp (the end section's outer vertex moves along it).</summary>
+            public float filTheta, filR, filT, filD; public Vector2 filN; public string filSkip;
         }
 
         /// <summary>One branch piece's cut: the arc range not drawn; on the
@@ -448,6 +452,8 @@ namespace PSXRacing.City
             zonePairs.Clear();
             foreach (var z in cands) foreach (var k in z.pairs) zonePairs.Add(k);
             Zones.AddRange(cands);
+            // (ramp forks 12-06) the outer edge curves into the ramp at the nose instead of turning there
+            NoseFillets(map, t);
             BuildMs = (float)sw.Elapsed.TotalMilliseconds;
         }
         /// <summary>The last BuildMergeZones' time (ms).</summary>
@@ -835,7 +841,8 @@ namespace PSXRacing.City
                     var z = c.z;
                     float y = map.edges[z.endHost].YAt(z.endHostS);
                     var vi = new Vector3(z.endInner.x, y, z.endInner.y);
-                    var vo = new Vector3(z.endOuter.x, y, z.endOuter.y);
+                    var eo = z.endOuter + (LineModel.Forks2On && z.filT > 0f ? z.filN * z.filD : Vector2.zero);   // (forks2) the nose fillet
+                    var vo = new Vector3(eo.x, y, eo.y);
                     if (c.innerSide > 0) { sec.R = vi; sec.L = vo; } else { sec.L = vi; sec.R = vo; }
                     sec.collapsed = false; sec.clippedIn = true; sec.innerSide = c.innerSide; sec.zoneEnd = true;
                     return;
