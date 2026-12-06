@@ -215,6 +215,11 @@ Shader "PSX/CarPaint"
         // PSX_CAR_HD keyword, never saved in a material.
         [HideInInspector][NoScaleOffset] _CarHDNormal ("HD tangent normal (+Y)", 2D) = "bump" {}
         [HideInInspector][NoScaleOffset] _CarHDORM ("HD R ao, G rough, B metal, A coat (linear)", 2D) = "white" {}
+        // THE MATERIAL MASK (paintrefl 12-05, CarMatMask.cs): the shell's sheet layout, linear RGBA coverage -
+        // R glass, G bright metal, B unpainted trim (tyres too), A body paint, all 0 = everything else. A delivered
+        // <shell>_matmask_hd.png or the per-shell fallback baked in the editor; set at runtime, never saved.
+        [HideInInspector][NoScaleOffset] _CarMatMask ("Material mask (R glass, G metal, B trim, A paint)", 2D) = "black" {}
+        [HideInInspector] _CarMatMaskOn ("Material mask present 0/1", Float) = 0
         // THE SHELL'S INSIDE, DARK (2026-11-11, owner: from the seat "I can see
         // the road ahead under my hood ... I should [not] be able to see
         // through the front bumper area"). A second renderer of the player's
@@ -572,6 +577,25 @@ Shader "PSX/CarPaint"
             float _PSXFogCurve;
             float _PSXSnap;         // 1 = vertex snapping on
             float _PSXPaintDebug;   // 0 in the game
+            // PAINT REFLECTS ON EVERY COLOUR (paintrefl 12-05, PaintRefl.cs; the owner: "black cars look great
+            // (because they are like windows), but non-black cars look dirty and with few reflections").
+            // _PSXPaintRefl 1 = NEW (unset 0 = the old look): what is glass / metal / trim / paint comes from the
+            // shell's material mask (_CarMatMask) instead of "dark and colourless = glass", and the clear coat on
+            // paint of ANY colour sits ON TOP of its colour - the reflection shows where it is brighter than the
+            // paint it covers and never darkens or greys the base (a clean white door is never darker than the
+            // same door with reflections off; black paint shows the world as a black car did, as paint).
+            // _PSXPaintProbe 1 (tools only) = every reflection and glint off, for the "never darker" measure.
+            sampler2D _CarMatMask;
+            float _CarMatMaskOn;
+            float _PSXPaintRefl;
+            float _PSXPaintProbe;
+            #define PR_PAINT_LOD       -1.0   // a clean coat's world: as sharp as the glass's (ENV_GLASS_LOD)...
+            #define PR_PAINT_CONTRAST  2.2    // ...its darks as deep (GLASS_CONTRAST): black paint keeps the black car's look
+            #define PR_METAL_K         0.75   // bright metal: a mirror of the world, no body colour...
+            #define PR_METAL_LOD       -0.5   // ...as sharp as a clean coat
+            #define PR_TRIM_K          0.12   // unpainted trim and tyres keep this share of a coat's mirror...
+            #define PR_TRIM_SPEC       0.25   // ...and of its glints...
+            #define PR_TRIM_LOD        2.5    // ...a soft one
 
             // The hour's sky, as TimeOfDay.ApplySky hands it to the sky
             // material: the _PSXSky* globals and the lookup itself live in
@@ -804,6 +828,20 @@ Shader "PSX/CarPaint"
                 float matte = step(abs(tex.a - 0.5), 0.1);
                 glass *= 1.0 - matte;
                 glass *= 1.0 - glsFlat;   // a crack, crazed glass, a hole: no mirror
+                // (paintrefl) the material classes: the shell's mask when it has one, the sheet rule's glass otherwise
+                float4 mClass = float4(0, 0, 0, 0);
+                if (_CarMatMaskOn > 0.5) mClass = tex2D(_CarMatMask, uvD);
+                float pr = step(0.5, _PSXPaintRefl);
+                float mMetal = 0.0, mTrim = 0.0, mPaint = 0.0;
+                if (pr > 0.5)
+                {
+                    if (_CarMatMaskOn > 0.5)
+                    {
+                        glass = mClass.r * (1.0 - matte) * (1.0 - glsFlat);
+                        mMetal = mClass.g; mTrim = mClass.b; mPaint = mClass.a;
+                    }
+                    else mPaint = 1.0 - glass;
+                }
                 float dull = _Dull;
 
                 // THE ONE LIGHT. A hemisphere ambient — the sky's colour from
@@ -903,6 +941,10 @@ Shader "PSX/CarPaint"
                 // how much of a clear mirror the top of the paint is: clean or wet
                 float clearC = max(shine, wetC) * dayC * (1.0 - _Dull);
                 float paintLod = lerp(lerp(ENV_PAINT_LOD + DULL_LOD, SHINE_LOD, shine), WET_COAT_LOD, wetC) + hdRoughLod;
+                // (paintrefl) a clean coat as sharp as a black car's was; metal sharp; trim soft
+                paintLod = lerp(paintLod, min(paintLod, PR_PAINT_LOD + hdRoughLod), pr * shine * mPaint);
+                paintLod = lerp(paintLod, PR_METAL_LOD, mMetal);
+                paintLod += PR_TRIM_LOD * mTrim;
                 float glassF0 = lerp(GLASS_F0, ENV_GLASS_F0, envOn), glassFMax = lerp(GLASS_FMAX, ENV_GLASS_FMAX, envOn);
                 float3 R = reflect(-V, N);
                 float kCoat = coatF0 + (coatFMax - coatF0) * fres;
@@ -955,16 +997,21 @@ Shader "PSX/CarPaint"
                     float3 lowWorld = lerp(lumE.xxx, env, PAINT_LOW_SAT) * (PAINT_LOW_WORLD * lowShade);
                     float3 low = lerp(lowWorld, env, smoothstep(LOW_GLOW_LO, LOW_GLOW_HI, em));
                     // the clear coat's darks (CLEAR_CONTRAST): only under the pivot
-                    float darkW = min(pow(max(lumE, 1e-4) / CLEAR_PIVOT, CLEAR_CONTRAST - 1.0), 1.0);
+                    float darkW = min(pow(max(lumE, 1e-4) / CLEAR_PIVOT, lerp(CLEAR_CONTRAST, PR_PAINT_CONTRAST, pr * mPaint) - 1.0), 1.0);
                     float3 envPaint = lerp(low, env * (hdrP * lerp(1.0, darkW, clearC)), upW);
                     softW = clearC * upW * smoothstep(CLEAR_BRIGHT_LO, CLEAR_BRIGHT_HI, lumE);
                     // (on the luminance, so a blue sky goes dark navy and a
                     // cloud or a gap in the canopy stays a bright streak)
                     float3 envGlass = env * (pow(saturate(lumE), GLASS_CONTRAST - 1.0) * GLASS_GAIN * hdr);
+                    // (paintrefl) bright metal mirrors the whole world, its own darks and brights as they are
+                    envPaint = lerp(envPaint, env * hdr, mMetal);
                     sky = lerp(sky, lerp(envPaint, envGlass, glass), ENV_MIX);
                 }
                 if (softW > 0.001)
                     k = lerp(lerp(kCoat, coatF0 + (coatFMax - coatF0) * pow(1.0 - ndv, CLEAR_POW), softW), kGlass, glass) * dullR;
+                // (paintrefl) metal a bright mirror, trim nearly none
+                k = lerp(k, max(k, PR_METAL_K * dullR), mMetal * (1.0 - glass));
+                k *= lerp(1.0, PR_TRIM_K, mTrim);
                 // (HD: a rough texel - a groove's floor, rubber, a seal - loses its lacquer)
                 k *= hdRoughK;
                 // ...except by day (2026-10-01): the paint under it is exposed
@@ -983,7 +1030,7 @@ Shader "PSX/CarPaint"
                 // The flake under the lacquer tints its share; glass does not,
                 // and a clear coat hardly (CLEAR_TINT).
                 float3 body = saturate(tex.rgb * 1.6);
-                float3 tint = lerp(float3(1, 1, 1), body, lerp(PAINT_METALLIC, CLEAR_TINT, clearC) * (1.0 - glass));
+                float3 tint = lerp(float3(1, 1, 1), body, lerp(PAINT_METALLIC, CLEAR_TINT, clearC) * (1.0 - glass) * (1.0 - mMetal));
                 // (the world panorama already shows a roof over the car, so
                 // the sky-openness guess is not laid over it as well)
                 // The sky in the lacquer is occluded low on the body like the
@@ -1022,7 +1069,16 @@ Shader "PSX/CarPaint"
                 k *= 1.0 - glsFlat;
                 refl *= 1.0 - glsFlat;
                 hi *= 1.0 - glsFlat * 0.6;
-                float3 col = lit * (1.0 - k) + refl + hi;
+                hi *= lerp(1.0, PR_TRIM_SPEC, mTrim);
+                // (tools: every reflection off - the "never darker" measure's reference)
+                if (_PSXPaintProbe > 0.5) { k = 0.0; refl = 0.0; hi = 0.0; lampGlint = 0.0; }
+                float3 col = lit * (1.0 - k) + refl;
+                // (paintrefl) PAINT: the clear coat's reflection sits on top of the colour. Where what it mirrors
+                // is brighter than the paint it covers it shows (the sky, a cloud, a sunlit wall, the horizon's
+                // step across a door - on a black car all of it); where it is darker the paint keeps its colour
+                // instead of going grey. Never under the bare paint, per channel.
+                col = lerp(col, max(col, lit), mPaint * (1.0 - glass));
+                col += hi;
 
                 // THE RAIN AND SNOW ON THE BODY (PSXCarDrops.cginc). Water is
                 // a little lens: the paint deeper under a bead, a dark rim,
@@ -1100,6 +1156,17 @@ Shader "PSX/CarPaint"
                     float rolled = PAINT_TOE + span * (1.0 - exp(-(top - PAINT_TOE) / span));
                     col *= rolled / top;
                 }
+                // (paintrefl) the shoulder keeps the hue by scaling all three channels by the brightest one's
+                // roll-off, so a reflection that lifts one channel would pull the others under the bare paint:
+                // a dry clean coat stays at or over the bare paint through the shoulder too (rain keeps its beads)
+                if (pr * mPaint * (1.0 - glass) > 0.001 && _PSXCarDrops.x + _PSXCarDrops.y <= 0.002)
+                {
+                    float tl = max(lit.r, max(lit.g, lit.b));
+                    float3 ls = lit;
+                    if (tl > PAINT_TOE)
+                        ls *= (PAINT_TOE + (PAINT_MAX - PAINT_TOE) * (1.0 - exp(-(tl - PAINT_TOE) / (PAINT_MAX - PAINT_TOE)))) / tl;
+                    col = lerp(col, max(col, ls), mPaint * (1.0 - glass));
+                }
 
                 // THE LAMP CONTROL MAP (the LAMP_* block above). Skipped by one
                 // uniform branch unless CarLights has lit something on THIS
@@ -1143,6 +1210,8 @@ Shader "PSX/CarPaint"
                     else if (_PSXPaintDebug < 11.5) col = float3(0, 0, 0); // the car's mask: this...
                     else if (_PSXPaintDebug < 12.5) col = float3(1.0, 1.0 - dull, 1.0 - glass); // ...against this
                     else if (_PSXPaintDebug < 13.5) col = hi;             // 13: the glints (sun + lamps), exposed
+                    else if (_PSXPaintDebug > 19.5) col = (_CarMatMaskOn > 0.5 ? mClass.a : 1.0 - glass).xxx * (1.0 - dull); // 20: paint (mask A, or not-glass)
+                    else if (_PSXPaintDebug > 18.5) col = _CarMatMaskOn > 0.5 ? mClass.rgb : float3(glass, 0, dull);   // 19: mask R glass, G metal, B trim
                     else col = float3(hdAO, hdRoughK, 0);                 // 14: the HD tier's AO and lacquer share
                     return fixed4(col, 1);
                 }

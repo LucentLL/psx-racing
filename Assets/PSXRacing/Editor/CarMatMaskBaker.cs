@@ -1,0 +1,412 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using UnityEditor;
+using UnityEngine;
+
+namespace PSXRacing.EditorTools
+{
+    /// <summary>
+    /// THE MATERIAL MASK, EDITOR SIDE (paintrefl 12-05; CarMatMask.cs). Writes one
+    /// Resources/CarMatMask/&lt;shell&gt;_matmask.png per shell under Resources/CarModels, at the shell's Classic sheet
+    /// size, linear RGBA coverage: R glass, G bright metal, B unpainted trim (tyres too), A body paint.
+    ///
+    /// DELIVERED: when the stage folder (PSX_CAR_MATMASK_SRC, else the HD stage PSX_CAR_HD_SRC, else
+    /// C:\Users\mcgee\PSXHDStage\carhd) holds &lt;shell&gt;_matmask_hd.png in the shell's sheet layout at a whole
+    /// multiple of the sheet's size, the file is that mask box-filtered down (coverage averages).
+    ///
+    /// FALLBACK, a shell with an HD set (PSX_CAR_HD_SRC stage or HDSrc/CarHD): its packed ORM map, box-filtered to the
+    /// sheet: bright metal = metal over 0.6 and smooth; glass = dark (the sheet rule) with no metal, smooth and little
+    /// coat; paint = any metal flake or a coat; trim = rough with no coat; anything else paint.
+    /// FALLBACK (every other older shell): derived from the shell itself.
+    ///   * Every triangle of the body and the wheel mesh is drawn into the sheet's UV space, so each texel knows
+    ///     what samples it: the body or a wheel, how high (relative to the body's own height) and which way it
+    ///     faces.
+    ///   * A texel is DARK when the sheet's rule (PSX/CarPaint: dark and colourless) calls it glass in EVERY
+    ///     livery of the shell - a texel any livery paints a colour is paint.
+    ///   * Lamps (the shell's lamp map) are "everything else" (0).
+    ///   * A dark texel on a face ABOVE THE BELT (BeltShare of the body's height) that is NOT FLAT TO THE SKY
+    ///     (up under FlatUp) is GLASS. Other dark body texels are TRIM on a coloured car and PAINT on a dark one
+    ///     (the shell's doors - below the belt, facing sideways - mostly dark: a black car's paint, not rubber).
+    ///   * Wheel texels: dark is trim (the tyre), light and colourless bright metal (the rim), else paint.
+    ///   * Everything else drawn on the body is PAINT. Chrome on the body is not found (it is painted as paint).
+    /// Also written: Screenshots/carmatmask.txt (per shell: source, dark car, shares of each class).
+    /// Batch: -executeMethod PSXRacing.EditorTools.CarMatMaskBaker.BakeBatch
+    /// </summary>
+    public static class CarMatMaskBaker
+    {
+        public const string OutDir = "Assets/PSXRacing/Resources/CarMatMask/";
+        const string ModelsDir = "Assets/PSXRacing/Resources/CarModels/";
+        const string LampDir = "Assets/PSXRacing/Resources/CarLights/";
+        const string DefaultStage = @"C:\Users\mcgee\PSXHDStage\carhd";
+        public const string DeliveredSuffix = "_matmask_hd";
+        const float BeltShare = 0.60f;    // the belt: this share of the body's height over its lowest point
+        const float FlatUp = 0.93f;       // a face whose up component is over this is a roof, a bonnet, a lid
+        const float DarkRule = 0.30f;     // the sheet's glass rule over this = dark (PSX/CarPaint's rule)
+        const float DarkCarShare = 0.50f; // over this share of the door band dark = a dark car
+
+        static string Stage
+        {
+            get
+            {
+                string e = System.Environment.GetEnvironmentVariable("PSX_CAR_MATMASK_SRC");
+                if (string.IsNullOrEmpty(e)) e = System.Environment.GetEnvironmentVariable("PSX_CAR_HD_SRC");
+                return string.IsNullOrEmpty(e) ? DefaultStage : e;
+            }
+        }
+
+        [MenuItem("PSX Racing/Cars/Bake Material Masks")]
+        static void Menu() => Debug.Log("[CarMatMask] " + BakeAll());
+
+        public static void BakeBatch()
+        {
+            string r = BakeAll();
+            string dir = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Screenshots");
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "carmatmask.txt"), r);
+        }
+
+        public static string BakeAll()
+        {
+            var log = new StringBuilder();
+            Directory.CreateDirectory(OutDir);
+            var only = System.Environment.GetEnvironmentVariable("PSX_CAR_MATMASK_ONLY");
+            foreach (var path in Directory.GetFiles(ModelsDir, "*.prefab"))
+            {
+                var go = AssetDatabase.LoadAssetAtPath<GameObject>(path.Replace('\\', '/'));
+                var def = go != null ? go.GetComponent<CarModelDef>() : null;
+                if (def == null || string.IsNullOrEmpty(def.key)) continue;
+                if (!string.IsNullOrEmpty(only) && System.Array.IndexOf(only.Split(','), def.key) < 0) continue;
+                try { log.AppendLine(Bake(def)); }
+                catch (System.Exception e) { log.AppendLine($"{def.key}: EXCEPTION {e.Message}"); }
+            }
+            AssetDatabase.Refresh();
+            CarMatMask.Forget();
+            return log.ToString();
+        }
+
+        static Texture2D ReadPng(string assetOrFile)
+        {
+            if (string.IsNullOrEmpty(assetOrFile) || !File.Exists(assetOrFile)) return null;
+            var t = new Texture2D(2, 2, TextureFormat.RGBA32, false, true);
+            if (!t.LoadImage(File.ReadAllBytes(assetOrFile), false)) { Object.DestroyImmediate(t); return null; }
+            return t;
+        }
+
+        static float Lin(byte c) { float v = c / 255f; return v <= 0.04045f ? v / 12.92f : Mathf.Pow((v + 0.055f) / 1.055f, 2.4f); }
+
+        /// <summary>PSX/CarPaint's sheet rule: how much glass a texel is by its colour alone.</summary>
+        public static float GlassRule(Color32 c)
+        {
+            float r = Lin(c.r), g = Lin(c.g), b = Lin(c.b);
+            float lum = 0.30f * r + 0.59f * g + 0.11f * b;
+            float hi = Mathf.Max(r, Mathf.Max(g, b)), lo = Mathf.Min(r, Mathf.Min(g, b));
+            float chroma = (hi - lo) / Mathf.Max(hi, 0.08f);
+            return Mathf.Clamp01((0.22f - lum) / 0.22f) * (1f - Mathf.Clamp01(chroma * 2.5f - 0.75f));
+        }
+
+        static string Bake(CarModelDef def)
+        {
+            string key = def.key;
+            var sheets = new List<Texture2D>();
+            if (def.skinMaterials != null)
+                foreach (var m in def.skinMaterials)
+                {
+                    var main = m != null && m.HasProperty("_MainTex") ? m.GetTexture("_MainTex") : null;
+                    var t = main != null ? ReadPng(AssetDatabase.GetAssetPath(main)) : null;
+                    if (t != null) sheets.Add(t);
+                }
+            if (sheets.Count == 0) return $"{key}: no readable sheet - skipped";
+            int W = sheets[0].width, H = sheets[0].height;
+            var outPath = OutDir + key + CarMatMask.Suffix + ".png";
+            var px = new Color32[W * H];
+            string source;
+
+            string delivered = Path.Combine(Stage, key + DeliveredSuffix + ".png");
+            var dm = File.Exists(delivered) ? ReadPng(delivered) : null;
+            if (dm != null && dm.width % W == 0 && dm.height % H == 0 && dm.width / W == dm.height / H)
+            {
+                int f = dm.width / W;
+                var src = dm.GetPixels32();
+                for (int y = 0; y < H; y++)
+                    for (int x = 0; x < W; x++)
+                    {
+                        int r = 0, g = 0, b = 0, a = 0;
+                        for (int j = 0; j < f; j++)
+                            for (int i = 0; i < f; i++)
+                            {
+                                var c = src[(y * f + j) * dm.width + x * f + i];
+                                r += c.r; g += c.g; b += c.b; a += c.a;
+                            }
+                        int n = f * f;
+                        px[y * W + x] = new Color32((byte)(r / n), (byte)(g / n), (byte)(b / n), (byte)(a / n));
+                    }
+                source = "DELIVERED " + delivered + $" ({dm.width}x{dm.height} -> {W}x{H})";
+            }
+            else
+            {
+                if (dm != null) Debug.LogWarning($"[CarMatMask] {delivered}: {dm.width}x{dm.height} is not the sheet {W}x{H} at a whole multiple - fallback used");
+                source = Fallback(def, sheets, W, H, px);
+            }
+            if (dm != null) Object.DestroyImmediate(dm);
+            foreach (var s in sheets) Object.DestroyImmediate(s);
+
+            var tex = new Texture2D(W, H, TextureFormat.RGBA32, false, true);
+            tex.SetPixels32(px);
+            tex.Apply(false);
+            File.WriteAllBytes(outPath, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+            AssetDatabase.ImportAsset(outPath, ImportAssetOptions.ForceSynchronousImport);
+            var imp = AssetImporter.GetAtPath(outPath) as TextureImporter;
+            if (imp != null)
+            {
+                imp.textureType = TextureImporterType.Default;
+                imp.sRGBTexture = false;
+                imp.alphaSource = TextureImporterAlphaSource.FromInput;
+                imp.alphaIsTransparency = false;
+                imp.mipmapEnabled = false;
+                imp.isReadable = false;
+                imp.filterMode = FilterMode.Bilinear;
+                imp.wrapMode = TextureWrapMode.Clamp;
+                imp.npotScale = TextureImporterNPOTScale.None;
+                imp.textureCompression = TextureImporterCompression.Uncompressed;
+                imp.SaveAndReimport();
+            }
+            int ng = 0, nm = 0, nt = 0, np = 0, nAny = 0;
+            foreach (var c in px)
+            {
+                if (c.r > 127) ng++; if (c.g > 127) nm++; if (c.b > 127) nt++; if (c.a > 127) np++;
+                if (c.r + c.g + c.b + c.a > 127) nAny++;
+            }
+            float d = Mathf.Max(1, nAny) / 100f;
+            return $"{key}: {W}x{H} {source}; of classed texels glass {ng / d:0.0}% metal {nm / d:0.0}% trim {nt / d:0.0}% paint {np / d:0.0}%";
+        }
+
+        struct Cell { public bool body, wheel, door; public int bodyN, paneN; public bool Pane => paneN * 2 >= bodyN && paneN > 0; }
+
+        static string Fallback(CarModelDef def, List<Texture2D> sheets, int W, int H, Color32[] px)
+        {
+            var cells = new Cell[W * H];
+            float yLo = 0f, yHi = 1f;
+            if (def.bodyMesh != null)
+            {
+                var b = def.bodyMesh.bounds;
+                yLo = b.min.y; yHi = b.max.y;
+                Draw(def.bodyMesh, cells, W, H, false, b);
+            }
+            if (def.wheelMesh != null) Draw(def.wheelMesh, cells, W, H, true, def.bodyMesh != null ? def.bodyMesh.bounds : def.wheelMesh.bounds);
+
+            // dark in every livery
+            var sheetPx = new List<Color32[]>();
+            foreach (var s in sheets) sheetPx.Add(s.width == W && s.height == H ? s.GetPixels32() : null);
+            var dark = new bool[W * H];
+            for (int i = 0; i < W * H; i++)
+            {
+                float g = 1f;
+                foreach (var sp in sheetPx) if (sp != null) g = Mathf.Min(g, GlassRule(sp[i]));
+                dark[i] = g > DarkRule;
+            }
+            // lamps
+            var lamp = ReadPng(LampDir + def.key + "_lightmask.png");
+            Color32[] lpx = lamp != null ? lamp.GetPixels32() : null;
+            int lw = lamp != null ? lamp.width : 0, lh = lamp != null ? lamp.height : 0;
+
+            // a dark car: its door band mostly dark
+            int doorN = 0, doorDark = 0;
+            for (int i = 0; i < W * H; i++)
+                if (cells[i].door && !cells[i].wheel) { doorN++; if (dark[i]) doorDark++; }
+            bool darkCar = doorN > 0 && doorDark > DarkCarShare * doorN;
+
+            var first = sheetPx[0];
+            var keep = new bool[W * H];
+            // an HD set's packed map (R ao, G rough, B metal, A coat), at the sheet's size: where a shell has one,
+            // its roughness / metal / coat tell glass, paint and trim apart (checked against the one delivered
+            // mask, civic_eg: glass 96%, trim 94%, paint 78% + 22% unclassed agree)
+            string ormFrom;
+            var orm = HDOrm(def, W, H, out ormFrom);
+            string ormNote = "";
+            if (orm != null)
+            {
+                // the convention holds only where it finds the windows: not every delivery's ORM marks glass
+                // smooth and unmetallic (rally_sedan_99's dark texels are all rough with a little metal)
+                int cov = 0, gl = 0;
+                for (int i = 0; i < W * H; i++)
+                {
+                    if (!cells[i].body) continue;
+                    cov++;
+                    var o = orm[i];
+                    if (dark[i] && o.b < 0.02f && o.g < 0.32f && o.a < 0.45f && !(o.b > 0.6f && o.g < 0.5f)) gl++;
+                }
+                if (gl < 0.01f * cov) { ormNote = $"; HD ORM {ormFrom} not used: it marks {gl}/{cov} body texels as glass"; orm = null; }
+            }
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                {
+                    int i = y * W + x;
+                    var c = cells[i];
+                    byte R = 0, G = 0, B = 0, A = 0;
+                    bool isLamp = false;
+                    if (lpx != null)
+                    {
+                        var l = lpx[Mathf.Min(lh - 1, y * lh / H) * lw + Mathf.Min(lw - 1, x * lw / W)];
+                        isLamp = l.r > 25 || l.g > 25 || l.b > 25 || l.a > 25;
+                    }
+                    if (isLamp || !(c.body || c.wheel)) { px[i] = new Color32(0, 0, 0, 0); keep[i] = isLamp; continue; }
+                    if (orm != null)
+                    {
+                        var o = orm[i];
+                        float rough = o.g, metal = o.b, coat = o.a;
+                        if (metal > 0.6f && rough < 0.5f) G = 255;
+                        else if (!(c.wheel && !c.body) && dark[i] && metal < 0.02f && rough < 0.32f && coat < 0.45f) R = 255;
+                        else if (metal >= 0.03f || coat >= 0.45f) A = 255;
+                        else if (rough > 0.55f && coat < 0.1f) B = 255;
+                        else A = 255;
+                    }
+                    else if (c.wheel && !c.body)
+                    {
+                        if (dark[i]) B = 255;
+                        else
+                        {
+                            var s = first != null ? first[i] : new Color32(128, 128, 128, 255);
+                            int hi = Mathf.Max(s.r, Mathf.Max(s.g, s.b)), lo = Mathf.Min(s.r, Mathf.Min(s.g, s.b));
+                            if (hi > 110 && (hi - lo) < 0.25f * hi) G = 255; else A = 255;
+                        }
+                    }
+                    else if (dark[i])
+                    {
+                        if (c.Pane) R = 255;
+                        else if (darkCar) A = 255;
+                        else B = 255;
+                    }
+                    else A = 255;
+                    px[i] = new Color32(R, G, B, A);
+                }
+            if (lamp != null) Object.DestroyImmediate(lamp);
+            Dilate(px, W, H, 3, keep);
+            if (orm != null) return $"FALLBACK from the HD set's ORM ({ormFrom}; {sheets.Count} liveries; lamps {(lpx != null)})";
+            return $"FALLBACK (dark car {darkCar}: door band {doorDark}/{doorN} dark; belt {BeltShare:0.00} of {yHi - yLo:0.00} m; {sheets.Count} liveries; lamps {(lpx != null)}{ormNote})";
+        }
+
+        /// <summary>The shell's HD ORM (first livery with one), box-filtered to the sheet's size, or null.</summary>
+        static Color[] HDOrm(CarModelDef def, int W, int H, out string from)
+        {
+            from = null;
+            if (def.skinMaterials == null) return null;
+            foreach (var m in def.skinMaterials)
+            {
+                var main = m != null && m.HasProperty("_MainTex") ? m.GetTexture("_MainTex") : null;
+                if (main == null) continue;
+                string name = def.key + "__" + Path.GetFileNameWithoutExtension(AssetDatabase.GetAssetPath(main)) + "_hd_orm.png";
+                foreach (var dir in new[] { CarHD.EditorSrcRoot, HDStage })
+                {
+                    string p = Path.Combine(dir, name);
+                    var t = ReadPng(p);
+                    if (t == null) continue;
+                    if (t.width % W != 0 || t.height % H != 0 || t.width / W != t.height / H) { Object.DestroyImmediate(t); continue; }
+                    int f = t.width / W;
+                    var src = t.GetPixels();
+                    var o = new Color[W * H];
+                    for (int y = 0; y < H; y++)
+                        for (int x = 0; x < W; x++)
+                        {
+                            Color acc = default;
+                            for (int j = 0; j < f; j++) for (int i = 0; i < f; i++) acc += src[(y * f + j) * t.width + x * f + i];
+                            o[y * W + x] = acc / (f * f);
+                        }
+                    Object.DestroyImmediate(t);
+                    from = p;
+                    return o;
+                }
+            }
+            return null;
+        }
+
+        static string HDStage
+        {
+            get
+            {
+                string e = System.Environment.GetEnvironmentVariable("PSX_CAR_HD_SRC");
+                return string.IsNullOrEmpty(e) ? DefaultStage : e;
+            }
+        }
+
+        static void Draw(Mesh mesh, Cell[] cells, int W, int H, bool wheel, Bounds bb)
+        {
+            var v = mesh.vertices;
+            var uv = mesh.uv;
+            if (uv == null || uv.Length != v.Length) return;
+            float yLo = bb.min.y, yHi = bb.max.y;
+            float belt = yLo + BeltShare * (yHi - yLo);
+            for (int sm = 0; sm < mesh.subMeshCount; sm++)
+            {
+                var tri = mesh.GetTriangles(sm);
+                for (int t = 0; t + 2 < tri.Length; t += 3)
+                {
+                    int a = tri[t], b = tri[t + 1], c = tri[t + 2];
+                    Vector3 n = Vector3.Cross(v[b] - v[a], v[c] - v[a]);
+                    if (n.sqrMagnitude < 1e-12f) continue;
+                    n.Normalize();
+                    float hgt = (v[a].y + v[b].y + v[c].y) / 3f;
+                    bool pane = !wheel && hgt >= belt && Mathf.Abs(n.y) < FlatUp;
+                    // the door skin: below the belt, facing out sideways, on the body's outer side
+                    float cx = (v[a].x + v[b].x + v[c].x) / 3f - bb.center.x;
+                    bool door = !wheel && hgt < belt && hgt > yLo + 0.30f * (yHi - yLo) && Mathf.Abs(n.x) > 0.7f
+                                && Mathf.Abs(cx) > 0.7f * bb.extents.x && Mathf.Sign(n.x) == Mathf.Sign(cx);
+                    Vector2 p0 = new Vector2(uv[a].x * W, uv[a].y * H), p1 = new Vector2(uv[b].x * W, uv[b].y * H), p2 = new Vector2(uv[c].x * W, uv[c].y * H);
+                    int x0 = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(p0.x, Mathf.Min(p1.x, p2.x)))), x1 = Mathf.Min(W - 1, Mathf.CeilToInt(Mathf.Max(p0.x, Mathf.Max(p1.x, p2.x))));
+                    int y0 = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(p0.y, Mathf.Min(p1.y, p2.y)))), y1 = Mathf.Min(H - 1, Mathf.CeilToInt(Mathf.Max(p0.y, Mathf.Max(p1.y, p2.y))));
+                    float area = (p1.x - p0.x) * (p2.y - p0.y) - (p2.x - p0.x) * (p1.y - p0.y);
+                    if (Mathf.Abs(area) < 1e-6f)
+                    {
+                        // a sliver: mark the texels its corners land in
+                        foreach (var p in new[] { p0, p1, p2 }) Mark(cells, W, H, Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.y), wheel, pane, door);
+                        continue;
+                    }
+                    for (int y = y0; y <= y1; y++)
+                        for (int x = x0; x <= x1; x++)
+                        {
+                            // the texel's square overlaps the triangle: test its centre with a half-texel margin
+                            var q = new Vector2(x + 0.5f, y + 0.5f);
+                            float w0 = Edge(p1, p2, q) / area, w1 = Edge(p2, p0, q) / area, w2 = Edge(p0, p1, q) / area;
+                            const float m = -0.02f;
+                            if (w0 >= m && w1 >= m && w2 >= m) Mark(cells, W, H, x, y, wheel, pane, door);
+                        }
+                    foreach (var p in new[] { p0, p1, p2 }) Mark(cells, W, H, Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.y), wheel, pane, door);
+                }
+            }
+        }
+
+        static float Edge(Vector2 a, Vector2 b, Vector2 p) => (b.x - a.x) * (p.y - a.y) - (p.x - a.x) * (b.y - a.y);
+
+        static void Mark(Cell[] cells, int W, int H, int x, int y, bool wheel, bool pane, bool door)
+        {
+            if (x < 0 || y < 0 || x >= W || y >= H) return;
+            ref var c = ref cells[y * W + x];
+            if (wheel) c.wheel = true; else { c.body = true; c.bodyN++; if (pane) c.paneN++; }
+            c.door |= door;
+        }
+
+        /// <summary>Spread classified texels into the unclassed ones round them (filtering at UV seams).</summary>
+        static void Dilate(Color32[] px, int W, int H, int steps, bool[] keep)
+        {
+            for (int s = 0; s < steps; s++)
+            {
+                var src = (Color32[])px.Clone();
+                for (int y = 0; y < H; y++)
+                    for (int x = 0; x < W; x++)
+                    {
+                        int i = y * W + x;
+                        var c = src[i];
+                        if (c.r + c.g + c.b + c.a > 0 || keep[i]) continue;
+                        for (int k = 0; k < 4; k++)
+                        {
+                            int xx = x + (k == 0 ? 1 : k == 1 ? -1 : 0), yy = y + (k == 2 ? 1 : k == 3 ? -1 : 0);
+                            if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+                            var n = src[yy * W + xx];
+                            if (n.r + n.g + n.b + n.a > 0) { px[i] = n; break; }
+                        }
+                    }
+            }
+        }
+    }
+}

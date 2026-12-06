@@ -1089,6 +1089,8 @@ namespace PSXRacing
                 // The lens variant's covers read the same sheet (PSX/CarLens).
                 PSXTexDecode.Stamp(def.lensHeadMaterial);
                 PSXTexDecode.Stamp(def.lensTailMaterial);
+                // (paintrefl) glass / metal / trim / paint per texel: the shell's material mask
+                CarMatMask.Apply(def);
             }
             if (def == null && key != Default)
             {

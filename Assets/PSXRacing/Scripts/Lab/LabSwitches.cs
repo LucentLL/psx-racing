@@ -520,6 +520,14 @@ namespace PSXRacing
                 env = new[] { "PSX_CARDROPS2" }, members = new[] { "TireSpray.CarDrops2" },
                 apply = TireSpray.PushCarDrops2,
             });
+            // paintrefl (12-05): paint of every colour a clear coat; glass / metal / trim / paint from the shell's mask
+            Register(new LabRow
+            {
+                id = "paintrefl", group = LabGroup.Cars, name = "PAINT REFLECTS ON EVERY COLOUR", when = LabWhen.Now,
+                def = () => PaintRefl.Default,
+                look = "A clean white, red, yellow or blue car mirrors the sky and the street like the black one, never greyer; a black car is glossy paint (not a window) on the road and in the car viewer.",
+                env = new[] { "PSX_PAINTREFL" }, members = new[] { "PaintRefl.On" },
+            });
             // stage round 3 (merged 11-25): the lamp switch is read every frame, so live
             Register(new LabRow
             {
