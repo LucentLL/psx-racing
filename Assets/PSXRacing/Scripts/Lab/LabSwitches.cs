@@ -445,6 +445,14 @@ namespace PSXRacing
                 env = new[] { "PSX_CITY_DECKS" }, requires = "CityMeshes.DecksOn",
                 builtValue = () => PSXRacing.City.CityMeshes.DecksOn ? "ON" : "OFF",
             });
+            // bridgeshade (12-06): under another bridge the deck is the same surface with a shadow on it
+            Register(new LabRow
+            {
+                id = "bridgeshade", group = LabGroup.World, name = "UNDER A BRIDGE: SAME SURFACE, SHADOW ON IT", when = LabWhen.Now,
+                def = () => BridgeShade.Default,
+                look = "A deck, road or wall under another bridge is lit as the rest of it, with the bridge's shadow where the sun puts it: no lighter grey zone with a straight edge, no near-black wall at noon, and every shadow by day the lit colour made darker (not bluer). Tunnels stay dark. OLD: as before.",
+                env = new[] { "PSX_BRIDGESHADE" }, members = new[] { "BridgeShade.On" },
+            });
             // noise walls round 2 (12-03): the red wall's surface, live on every standing tile
             Register(new LabRow
             {
