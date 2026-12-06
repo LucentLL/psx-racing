@@ -40,6 +40,8 @@ namespace PSXRacing.EditorTools
             { "yellow", new Color(0.96f, 0.80f, 0.06f) },
             { "blue", new Color(0.13f, 0.32f, 0.72f) },
             { "silver", new Color(0.66f, 0.67f, 0.69f) },
+            // (12-06) "own": no repaint, the shell in its own livery (alpha 0 marks it) - for showing a model as it is
+            { "own", new Color(0f, 0f, 0f, 0f) },
         };
 
         /// <summary>Batch: the HD sets from the stage (PSX_CAR_HD_SRC), the material masks, then the frames.</summary>
@@ -148,6 +150,11 @@ namespace PSXRacing.EditorTools
         {
             foreach (var o in made) if (o != null) Object.DestroyImmediate(o);
             made.Clear();
+            if (target.a <= 0f)   // "own": put the original materials back and paint nothing
+            {
+                foreach (var kv in originals) if (kv.Key != null) kv.Key.sharedMaterials = kv.Value;
+                return;
+            }
             var mask = MaskPx(key, out int mw, out int mh);
             var byMat = new Dictionary<Material, Material>();
             foreach (var kv in originals)
