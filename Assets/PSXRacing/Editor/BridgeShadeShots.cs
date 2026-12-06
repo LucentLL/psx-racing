@@ -129,7 +129,7 @@ namespace PSXRacing.EditorTools
                     // the hill the bore goes through (a bored tunnel has ground over it on every side; a thin-walled
                     // box with open land beside it does not, and is NOT told from a bridge by this rule)
                     if (System.Environment.GetEnvironmentVariable("PSX_BS_HILL") != "0")
-                        Box("hill", new Vector3(-70f, 10f, 0f), new Vector3(100f, 6f, 40f));
+                        Box("hill", new Vector3(-70f, 10f, 0f), new Vector3(100f, 6f, 130f));   // a mountain: 65 m of hill either side of the bore
                     Box("bridge", new Vector3(30f, 7.1f, 0f), new Vector3(12f, 1.2f, 50f));
                     Box("wall", new Vector3(30f, 1.5f, -9f), new Vector3(40f, 3f, 0.5f));
                     var poses = new List<(string name, Vector3 eye, Quaternion r, float fov)>
@@ -248,7 +248,13 @@ namespace PSXRacing.EditorTools
                     // "newNN": NEW with _PSXShadeHue at NN/100 (the tuning sweep); "new": the default
                     BridgeShade.Version = m == "new1" ? 1f : 2f;
                     BridgeShade.Init();
-                    if (m.Length > 4 && m.StartsWith("new")) Shader.SetGlobalFloat("_PSXShadeHue", int.Parse(m.Substring(3), Ci) / 100f);
+                    // "new+_Global=value+...": NEW with those globals (a tuning sweep; the file name keeps the mode string)
+                    foreach (var kv in m.Split('+'))
+                    {
+                        int eq = kv.IndexOf('=');
+                        if (eq > 0) Shader.SetGlobalFloat(kv.Substring(0, eq), float.Parse(kv.Substring(eq + 1), Ci));
+                    }
+                    if (m.Length > 4 && m.StartsWith("new") && !m.Contains("+")) Shader.SetGlobalFloat("_PSXShadeHue", int.Parse(m.Substring(3), Ci) / 100f);
                     foreach (var p in poses)
                     {
                         cam.fieldOfView = p.fov;
