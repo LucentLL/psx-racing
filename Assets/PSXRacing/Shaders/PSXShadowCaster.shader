@@ -137,5 +137,26 @@ Shader "PSX/ShadowCaster"
             #pragma fragment fragFoliage
             ENDCG
         }
+        // (bridgeshade 3) SKYOPEN: a full-map pass over the SKY map (SunShadows blits it once per sky-map redraw,
+        // only with the row on), writing PSXSkyOpenPrep's open share a texel into _PSXSkyOpenMap (R8, point).
+        Pass
+        {
+            Name "SKYOPEN"
+            Cull Off
+            ZWrite Off
+            ZTest Always
+            Blend Off
+            CGPROGRAM
+            #pragma vertex vert_img
+            #pragma fragment fragSkyOpen
+            #pragma target 3.0
+            float4 _PSXLightDir;
+            #include "PSXSunShadow.cginc"
+            float4 fragSkyOpen (v2f_img i) : SV_Target
+            {
+                return PSXSkyOpenPrep(_MainTex, i.uv).xxxx;
+            }
+            ENDCG
+        }
     }
 }
