@@ -369,58 +369,50 @@ namespace PSXRacing.EditorTools
         {
             var rends = new List<Renderer>();
             PaintGloss.Collect(car, rends);
+            // each draw shades every paint fragment again: the depth test off (immediate draws, the camera's matrices)
+            var clones = new Dictionary<Material, Material>();
+            var draws = new List<(Mesh mesh, Matrix4x4 m, int sub, Material mat)>();
+            foreach (var r in rends)
+            {
+                var mf = r.GetComponent<MeshFilter>();
+                if (mf == null || mf.sharedMesh == null) continue;
+                var mats = r.sharedMaterials;
+                for (int s = 0; s < mats.Length && s < mf.sharedMesh.subMeshCount; s++)
+                {
+                    if (mats[s] == null) continue;
+                    if (!clones.TryGetValue(mats[s], out var c))
+                    {
+                        c = new Material(mats[s]) { hideFlags = HideFlags.HideAndDontSave };
+                        c.SetFloat("_PSXZTest", 8f);
+                        c.SetFloat("_PSXZWrite", 0f);
+                        clones[mats[s]] = c;
+                    }
+                    draws.Add((mf.sharedMesh, r.localToWorldMatrix, s, c));
+                }
+            }
             var rt = new RenderTexture(3832, 2054, 24, RenderTextureFormat.ARGB32);
             rt.Create();
             var one = new Texture2D(1, 1, TextureFormat.RGBA32, false);
-            int reps = int.Parse(Env("CB_REPS", "60"));
-            // each draw shades every paint fragment again: the depth test off (the target's depth is never read)
-            var clones = new Dictionary<Material, Material>();
-            System.Func<Material, Material> always = m =>
+            int reps = int.Parse(Env("CB_REPS", "40"));
+            Vector3 eyeP = cam.transform.position;
+            System.Action<int> drawAll = n =>
             {
-                if (!clones.TryGetValue(m, out var c))
-                {
-                    c = new Material(m) { hideFlags = HideFlags.HideAndDontSave };
-                    c.SetFloat("_PSXZTest", 8f);
-                    c.SetFloat("_PSXZWrite", 0f);
-                    clones[m] = c;
-                }
-                return c;
-            };
-            var cb = new CommandBuffer { name = "carbeads time" };
-            cb.SetRenderTarget(rt);
-            cb.ClearRenderTarget(true, true, Color.black);
-            cb.SetViewProjectionMatrices(cam.worldToCameraMatrix, cam.projectionMatrix);
-            cb.SetGlobalVector("_WorldSpaceCameraPos", cam.transform.position);
-            for (int k = 0; k < reps; k++)
-                foreach (var r in rends)
-                    for (int s = 0; s < r.sharedMaterials.Length; s++)
-                        if (r.sharedMaterials[s] != null) cb.DrawRenderer(r, always(r.sharedMaterials[s]), s, 0);
-            System.Func<double> run = () =>
-            {
-                Graphics.ExecuteCommandBuffer(cb);
                 var prev = RenderTexture.active;
                 RenderTexture.active = rt;
-                one.ReadPixels(new Rect(0, 0, 1, 1), 0, 0, false);
+                GL.PushMatrix();
+                GL.LoadProjectionMatrix(cam.projectionMatrix);
+                GL.modelview = cam.worldToCameraMatrix;
+                GL.Clear(true, true, Color.black);
+                Shader.SetGlobalVector("_WorldSpaceCameraPos", eyeP);
+                for (int k = 0; k < n; k++)
+                    foreach (var d in draws) { d.mat.SetPass(0); Graphics.DrawMeshNow(d.mesh, d.m, d.sub); }
+                GL.PopMatrix();
+                one.ReadPixels(new Rect(0, 0, 1, 1), 0, 0, false);   // waits for the GPU
                 RenderTexture.active = prev;
-                var sw = System.Diagnostics.Stopwatch.StartNew();
-                Graphics.ExecuteCommandBuffer(cb);
-                RenderTexture.active = rt;
-                one.ReadPixels(new Rect(0, 0, 1, 1), 0, 0, false);
-                RenderTexture.active = prev;
-                sw.Stop();
-                return sw.Elapsed.TotalMilliseconds;
             };
-            // how many pixels the paint covers: one draw, NEW debug 21 off, counted from a read-back
-            var cnt = new CommandBuffer { name = "carbeads count" };
-            cnt.SetRenderTarget(rt);
-            cnt.ClearRenderTarget(true, true, Color.black);
-            cnt.SetViewProjectionMatrices(cam.worldToCameraMatrix, cam.projectionMatrix);
-            cnt.SetGlobalVector("_WorldSpaceCameraPos", cam.transform.position);
-            foreach (var r in rends)
-                for (int s = 0; s < r.sharedMaterials.Length; s++)
-                    if (r.sharedMaterials[s] != null) cnt.DrawRenderer(r, always(r.sharedMaterials[s]), s, 0);
+            // how many pixels the paint covers (debug 12: R 1 on every car pixel)
             Shader.SetGlobalFloat("_PSXPaintDebug", 12f);
-            Graphics.ExecuteCommandBuffer(cnt);
+            drawAll(1);
             Shader.SetGlobalFloat("_PSXPaintDebug", 0f);
             var all = new Texture2D(rt.width, rt.height, TextureFormat.RGBA32, false);
             var keep = RenderTexture.active;
@@ -430,20 +422,33 @@ namespace PSXRacing.EditorTools
             int px = 0;
             foreach (var c in all.GetPixels32()) if (c.r > 128) px++;
             Object.DestroyImmediate(all);
+            System.Func<double> run = () =>
+            {
+                drawAll(1);
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                drawAll(reps);
+                sw.Stop();
+                return sw.Elapsed.TotalMilliseconds / reps;
+            };
             var olds = new List<double>(); var news = new List<double>();
-            for (int round = 0; round < 5; round++)
+            for (int round = 0; round < 7; round++)
                 foreach (bool nu in new[] { false, true })
                 {
                     CarBeads.On = nu;
-                    (nu ? news : olds).Add(run() / reps);
+                    (nu ? news : olds).Add(run());
                 }
-            olds.Sort(); news.Sort();
-            double mo = olds[olds.Count / 2], mn = news[news.Count / 2];
-            Line($"TIME paint, {rends.Count} renderers x {reps} draws into 3832 x 2054, the car {px} px ({px / 7.871e6 * 100:0.0}% of the frame), night rain at the lamp:"
-                 + $" OLD {mo:0.000} ms a draw (all {string.Join(" ", olds.Select(v => v.ToString("0.000")))}),"
-                 + $" NEW {mn:0.000} ms (all {string.Join(" ", news.Select(v => v.ToString("0.000")))}); NEW - OLD {mn - mo:+0.000;-0.000} ms a frame for this car,"
+            // a dry car for scale (nothing of the drops block runs)
+            var wetKeep = Shader.GetGlobalFloat(PaintGloss.CarWetId); var dropsKeep = Shader.GetGlobalVector(PaintGloss.CarDropsId);
+            Shader.SetGlobalFloat(PaintGloss.CarWetId, 0f); Shader.SetGlobalVector(PaintGloss.CarDropsId, Vector4.zero);
+            var drys = new List<double>();
+            for (int round = 0; round < 3; round++) drys.Add(run());
+            Shader.SetGlobalFloat(PaintGloss.CarWetId, wetKeep); Shader.SetGlobalVector(PaintGloss.CarDropsId, dropsKeep);
+            olds.Sort(); news.Sort(); drys.Sort();
+            double mo = olds[olds.Count / 2], mn = news[news.Count / 2], md = drys[drys.Count / 2];
+            Line($"TIME paint, {draws.Count} draws of the car's paint x {reps} into 3832 x 2054 (depth test off), the car {px} px ({px / 7.871e6 * 100:0.0}% of the frame), night rain at the lamp ({Shader.GetGlobalFloat("_PSXLampCount"):0} lamps):"
+                 + $" dry {md:0.000} ms a pass, wet OLD {mo:0.000} (all {string.Join(" ", olds.Select(v => v.ToString("0.000")))}),"
+                 + $" wet NEW {mn:0.000} (all {string.Join(" ", news.Select(v => v.ToString("0.000")))}); NEW - OLD {mn - mo:+0.000;-0.000} ms for this car,"
                  + $" {(mn - mo) / System.Math.Max(px, 1) * 1e6:+0.000;-0.000} ms per million paint pixels");
-            cb.Release(); cnt.Release();
             foreach (var c in clones.Values) Object.DestroyImmediate(c);
             rt.Release(); Object.DestroyImmediate(rt); Object.DestroyImmediate(one);
         }

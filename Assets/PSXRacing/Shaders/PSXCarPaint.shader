@@ -1172,7 +1172,9 @@ Shader "PSX/CarPaint"
                         float densB = cbAmt * lerp(0.60, 0.45, windB);
                         float dryB = max(step(_PSXCarDrops.w, -0.5), 1.0 - saturate(_PSXCarDrops.x * 4.0));
                         float4 bc = CBCell(qb, CD2_RS_MIN, CD2_RS_MAX, densB, 1.7, dryB);
-                        float keepB = bc.w * (1.0 - cd2Wipe) * (1.0 - dull) * skyK;
+                        // PAINT only: the shell's paint class (paintrefl's mask), or the old rule's not-glass
+                        float paintB = pr > 0.5 ? mPaint : 1.0 - glass;
+                        float keepB = bc.w * (1.0 - cd2Wipe) * (1.0 - dull) * skyK * paintB;
                         float rB = bc.z;
                         float2 pB = bc.xy;
                         float plB = length(pB);
@@ -1218,7 +1220,7 @@ Shader "PSX/CarPaint"
                         // more than a bead to a pixel (a far car): the cells give way to their mean - the same light
                         // per square metre, no cell sampled at random
                         float rMean = CB_CELL * 0.5 * (CD2_RS_MIN + CD2_RS_MAX);
-                        float areaB = saturate(densB * (1.0 - cd2Wipe) * (1.0 - dull)) * skyK * 0.75 * 3.14159 * rMean * rMean / (CB_CELL * CB_CELL);
+                        float areaB = saturate(densB * (1.0 - cd2Wipe) * (1.0 - dull)) * skyK * paintB * 0.75 * 3.14159 * rMean * rMean / (CB_CELL * CB_CELL);
                         float areaS = areaB * CB_SPARK * CB_SPARK, areaK = areaB * CB_SPARK_SKY * CB_SPARK_SKY;
                         float3 sparkAvg = (sunI * sS.y + lampI * sL.y + headI * sH.y) * areaS + skyI * (sK.y * areaK);
                         float wAvg = smoothstep(0.7, 2.0, pxLen / CB_CELL);

@@ -39,12 +39,12 @@ float4 _PSXCarBeads;   // x 1 = NEW (CarBeads.On)
 #define CB_CELL       0.0070  // the bead grid (m): CD2_CELL_S, with CD2's seed - the beads stand where its beads stand
 #define CB_SIN_EDGE   0.90    // the dome's slope at its rim: sin of the contact angle (~65 degrees, water on a waxed coat)
 #define CB_WATER_F0   0.02    // water, face-on
-#define CB_SPARK      0.16    // a point light's spark: its radius as a share of its bead's (a lamp is not a point, nor the dome a sphere)
+#define CB_SPARK      0.18    // a point light's spark: its radius as a share of its bead's (a lamp is not a point, nor the dome a sphere)
 #define CB_SPARK_SKY  0.42    // the sky's: broad and soft
 #define CB_GAIN_SUN   1.6     // the sun's spark, x the sun's light (x water's Fresnel over its face-on value, 1 .. CB_FRES_MAX)
-#define CB_GAIN_LAMP  2.4     // a lamp's, x the table's light at the car
+#define CB_GAIN_LAMP  3.6     // a lamp's, x the table's light at the car
 #define CB_GAIN_HEAD  1.2     // a beam's from behind, x the light it lays on the panel
-#define CB_GAIN_SKY   0.55    // the sky's, x the sky's light from above
+#define CB_GAIN_SKY   0.65    // the sky's, x the sky's light from above
 #define CB_FRES_MAX   6.0     // the most the Fresnel rise multiplies a spark by (grazing sparks are not 50x)
 #define CB_AVG_REFL   0.07    // a bead's mean reflectance (water's Fresnel over its dome, seen from a chase eye)
 
