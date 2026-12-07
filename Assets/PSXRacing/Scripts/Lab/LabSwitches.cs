@@ -431,6 +431,13 @@ namespace PSXRacing
                 look = "Built into the city tiles: a concrete apron along each shop's, school's, church's and works' own walls, asphalt yards round shops, works and offices, Uptown paved by its streets and buildings (no 1 km disc), parks and interchange infields green - no 8 m grass/concrete squares. On by default since PC96; a build made with PSX_CITY_GROUND=0 has the old 8 m cells. Asphalt yards are bare (no bays or islands yet); parking the map does not have stays grass. A city bake.",
                 env = new[] { "PSX_CITY_GROUND" }, requires = "CityMeshes.Ground2On",
             });
+            // city faults B (12-07, "store entrances are halfway underground"): building floors at the frontage
+            Register(new LabRow
+            {
+                id = "cityfloors", group = LabGroup.World, name = "BUILDING FLOORS AT THE STREET", when = LabWhen.BuiltIn,
+                look = "Built into the city tiles: a building that is not a house stands on the ground in front of its entrance - a shopfront's bays step with the walk or lot, a stone plinth where the ground falls away - not on its lowest corner (OLD: on a slope the lot or walk climbs the shop glass). Default NEW (PSX_CITY_FLOORFIX=0 = the old floors). A city bake.",
+                env = new[] { "PSX_CITY_FLOORFIX" }, requires = "CityMeshes.FloorFixOn",
+            });
             Register(new LabRow
             {
                 id = "baylanes", group = LabGroup.World, name = "TURN BAYS AS LANES", when = LabWhen.BuiltIn,
