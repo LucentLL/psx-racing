@@ -1163,18 +1163,21 @@ Shader "PSX/CarPaint"
                         float pxLen = sqrt(aPx);
                         float detS = detJ >= 0.0 ? max(detJ, 1e-12) : min(detJ, -1e-12);
                         float2x2 Jinv = float2x2(jy.y, -jy.x, -jx.y, jx.x) / detS;
-                        // WHERE: the panels that face the sky (the sides keep the block above exactly as it was).
+                        // WHERE: the PAINT that faces the sky (the sides, the glass, trim and wheels keep the block above
+                        // exactly as it was - and cost nothing more: the rest is skipped there, the derivatives are taken)
+                        float skyK = smoothstep(CB_SKY_LO, CB_SKY_HI, Np.y);
+                        float paintB = pr > 0.5 ? mPaint : 1.0 - glass;   // the shell's paint class, or the old rule's not-glass
+                        float whereB = skyK * paintB * (1.0 - dull);
+                        if (whereB > 0.001)
+                        {
                         // WHICH: CD2's own small beads - its cell, sizes, share and life, so every spark sits in a bead
                         // the block above draws - from the rain falling OR the film it left; with no rain falling they
                         // stay put and shrink as the car dries
-                        float skyK = smoothstep(CB_SKY_LO, CB_SKY_HI, Np.y);
                         float windB = saturate(saturate(_PSXCarWind.w) * 1.5);
                         float densB = cbAmt * lerp(0.60, 0.45, windB);
                         float dryB = max(step(_PSXCarDrops.w, -0.5), 1.0 - saturate(_PSXCarDrops.x * 4.0));
                         float4 bc = CBCell(qb, CD2_RS_MIN, CD2_RS_MAX, densB, 1.7, dryB);
-                        // PAINT only: the shell's paint class (paintrefl's mask), or the old rule's not-glass
-                        float paintB = pr > 0.5 ? mPaint : 1.0 - glass;
-                        float keepB = bc.w * (1.0 - cd2Wipe) * (1.0 - dull) * skyK * paintB;
+                        float keepB = bc.w * (1.0 - cd2Wipe) * whereB;
                         float rB = bc.z;
                         float2 pB = bc.xy;
                         float plB = length(pB);
@@ -1220,7 +1223,7 @@ Shader "PSX/CarPaint"
                         // more than a bead to a pixel (a far car): the cells give way to their mean - the same light
                         // per square metre, no cell sampled at random
                         float rMean = CB_CELL * 0.5 * (CD2_RS_MIN + CD2_RS_MAX);
-                        float areaB = saturate(densB * (1.0 - cd2Wipe) * (1.0 - dull)) * skyK * paintB * 0.75 * 3.14159 * rMean * rMean / (CB_CELL * CB_CELL);
+                        float areaB = saturate(densB * (1.0 - cd2Wipe)) * whereB * 0.75 * 3.14159 * rMean * rMean / (CB_CELL * CB_CELL);
                         float areaS = areaB * CB_SPARK * CB_SPARK, areaK = areaB * CB_SPARK_SKY * CB_SPARK_SKY;
                         float3 sparkAvg = (sunI * sS.y + lampI * sL.y + headI * sH.y) * areaS + skyI * (sK.y * areaK);
                         float wAvg = smoothstep(0.7, 2.0, pxLen / CB_CELL);
@@ -1231,6 +1234,7 @@ Shader "PSX/CarPaint"
                         col = lerp(colNew, col, glass);
                         cbSpark = spark * (1.0 - glass);
                         cbDbg = float3(lerp(covB, areaB, wAvg) * (1.0 - glass), dot(cbSpark, float3(0.30, 0.59, 0.11)), skyK);
+                        }
                     }
                 }
                 // THE EMITTER MASK (PSXTone.cginc): the GLINTS are light

@@ -365,92 +365,99 @@ namespace PSXRacing.EditorTools
         }
 
         // ---- the GPU cost: the car's paint drawn many times, OLD | NEW --------------------------------------------
+        /// <summary>The GPU cost, OLD | NEW: a second camera like the chase one that draws ONLY the car (its renderers
+        /// on an unused layer for the test), 3832 x 2054, each render waited for (a 1-pixel read-back), rounds
+        /// alternating; at the chase pose and close over the roof (sky-facing paint filling the frame). The camera's
+        /// CPU cost is in both; the difference is the paint's.</summary>
         static void TimePaint(Camera cam, Transform car)
         {
-            var rends = new List<Renderer>();
-            PaintGloss.Collect(car, rends);
-            // each draw shades every paint fragment again: the depth test off (immediate draws, the camera's matrices)
-            var clones = new Dictionary<Material, Material>();
-            var draws = new List<(Mesh mesh, Matrix4x4 m, int sub, Material mat)>();
-            foreach (var r in rends)
-            {
-                var mf = r.GetComponent<MeshFilter>();
-                if (mf == null || mf.sharedMesh == null) continue;
-                var mats = r.sharedMaterials;
-                for (int s = 0; s < mats.Length && s < mf.sharedMesh.subMeshCount; s++)
-                {
-                    if (mats[s] == null) continue;
-                    if (!clones.TryGetValue(mats[s], out var c))
-                    {
-                        c = new Material(mats[s]) { hideFlags = HideFlags.HideAndDontSave };
-                        c.SetFloat("_PSXZTest", 8f);
-                        c.SetFloat("_PSXZWrite", 0f);
-                        clones[mats[s]] = c;
-                    }
-                    draws.Add((mf.sharedMesh, r.localToWorldMatrix, s, c));
-                }
-            }
+            const int L = 31;
+            var rends = car.GetComponentsInChildren<Renderer>(true);
+            var keepLayers = rends.Select(r => r.gameObject.layer).ToArray();
+            var go = new GameObject("CB_TimeCam");
+            var tc = go.AddComponent<Camera>();
+            tc.CopyFrom(cam);
+            tc.enabled = false;
+            tc.targetTexture = null;
+            tc.cullingMask = 1 << L;
+            tc.clearFlags = CameraClearFlags.SolidColor;
+            tc.backgroundColor = Color.black;
             var rt = new RenderTexture(3832, 2054, 24, RenderTextureFormat.ARGB32);
             rt.Create();
             var one = new Texture2D(1, 1, TextureFormat.RGBA32, false);
-            int reps = int.Parse(Env("CB_REPS", "40"));
-            Vector3 eyeP = cam.transform.position;
-            System.Action<int> drawAll = n =>
+            int reps = int.Parse(Env("CB_REPS", "12"));
+            var req = new RenderPipeline.StandardRequest { destination = rt };
+            System.Action once = () =>
             {
+                if (RenderPipeline.SupportsRenderRequest(tc, req)) RenderPipeline.SubmitRenderRequest(tc, req);
+                else { tc.targetTexture = rt; tc.Render(); tc.targetTexture = null; }
                 var prev = RenderTexture.active;
                 RenderTexture.active = rt;
-                GL.PushMatrix();
-                GL.LoadProjectionMatrix(cam.projectionMatrix);
-                GL.modelview = cam.worldToCameraMatrix;
-                GL.Clear(true, true, Color.black);
-                Shader.SetGlobalVector("_WorldSpaceCameraPos", eyeP);
-                for (int k = 0; k < n; k++)
-                    foreach (var d in draws) { d.mat.SetPass(0); Graphics.DrawMeshNow(d.mesh, d.m, d.sub); }
-                GL.PopMatrix();
                 one.ReadPixels(new Rect(0, 0, 1, 1), 0, 0, false);   // waits for the GPU
                 RenderTexture.active = prev;
             };
-            // how many pixels the paint covers (debug 12: R 1 on every car pixel)
-            Shader.SetGlobalFloat("_PSXPaintDebug", 12f);
-            drawAll(1);
-            Shader.SetGlobalFloat("_PSXPaintDebug", 0f);
-            var all = new Texture2D(rt.width, rt.height, TextureFormat.RGBA32, false);
-            var keep = RenderTexture.active;
-            RenderTexture.active = rt;
-            all.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0, false);
-            RenderTexture.active = keep;
-            int px = 0;
-            foreach (var c in all.GetPixels32()) if (c.r > 128) px++;
-            Object.DestroyImmediate(all);
-            System.Func<double> run = () =>
+            System.Func<int, int> count = channel =>
             {
-                drawAll(1);
-                var sw = System.Diagnostics.Stopwatch.StartNew();
-                drawAll(reps);
-                sw.Stop();
-                return sw.Elapsed.TotalMilliseconds / reps;
+                once();
+                var all = new Texture2D(rt.width, rt.height, TextureFormat.RGBA32, false);
+                var prev = RenderTexture.active;
+                RenderTexture.active = rt;
+                all.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0, false);
+                RenderTexture.active = prev;
+                int n = 0;
+                foreach (var c in all.GetPixels32()) if ((channel == 0 ? c.r : c.b) > 128) n++;
+                Object.DestroyImmediate(all);
+                return n;
             };
-            var olds = new List<double>(); var news = new List<double>();
-            for (int round = 0; round < 7; round++)
-                foreach (bool nu in new[] { false, true })
+            try
+            {
+                foreach (var r in rends) r.gameObject.layer = L;
+                foreach (var pose in new[] { "chase", "roof" })
                 {
-                    CarBeads.On = nu;
-                    (nu ? news : olds).Add(run());
+                    if (pose == "roof")
+                    {
+                        // over the roof, looking down the car from behind it: the roof, the boot lid and the bonnet fill the frame
+                        tc.transform.SetPositionAndRotation(car.position + Vector3.up * 3.4f - car.forward * 0.6f,
+                            Quaternion.LookRotation(car.position + Vector3.up * 1.0f + car.forward * 0.4f - (car.position + Vector3.up * 3.4f - car.forward * 0.6f), car.forward));
+                        tc.ResetProjectionMatrix();
+                        tc.fieldOfView = 55f;
+                    }
+                    Shader.SetGlobalFloat("_PSXPaintDebug", 12f);
+                    int px = count(0);
+                    CarBeads.On = true;
+                    Shader.SetGlobalFloat("_PSXPaintDebug", 21f);
+                    int topPx = count(2);
+                    Shader.SetGlobalFloat("_PSXPaintDebug", 0f);
+                    System.Func<double> run = () =>
+                    {
+                        once();
+                        var sw = System.Diagnostics.Stopwatch.StartNew();
+                        for (int k = 0; k < reps; k++) once();
+                        sw.Stop();
+                        return sw.Elapsed.TotalMilliseconds / reps;
+                    };
+                    var olds = new List<double>(); var news = new List<double>();
+                    for (int round = 0; round < 6; round++)
+                        foreach (bool nu in new[] { false, true })
+                        {
+                            CarBeads.On = nu;
+                            (nu ? news : olds).Add(run());
+                        }
+                    olds.Sort(); news.Sort();
+                    double mo = olds[olds.Count / 2], mn = news[news.Count / 2];
+                    Line($"TIME {pose}: a camera drawing only the car, 3832 x 2054, {reps} renders a sample, each waited for; the car {px} px ({px / 7.871e6 * 100:0.0}% of the frame), its sky-facing paint {topPx} px, night rain at the lamp ({Shader.GetGlobalFloat("_PSXLampCount"):0} lamps):"
+                         + $" OLD {mo:0.000} ms a render (all {string.Join(" ", olds.Select(v => v.ToString("0.000")))}),"
+                         + $" NEW {mn:0.000} (all {string.Join(" ", news.Select(v => v.ToString("0.000")))}); NEW - OLD {mn - mo:+0.000;-0.000} ms,"
+                         + $" {(mn - mo) / System.Math.Max(topPx, 1) * 1e6:+0.000;-0.000} ms per million sky-facing paint px");
                 }
-            // a dry car for scale (nothing of the drops block runs)
-            var wetKeep = Shader.GetGlobalFloat(PaintGloss.CarWetId); var dropsKeep = Shader.GetGlobalVector(PaintGloss.CarDropsId);
-            Shader.SetGlobalFloat(PaintGloss.CarWetId, 0f); Shader.SetGlobalVector(PaintGloss.CarDropsId, Vector4.zero);
-            var drys = new List<double>();
-            for (int round = 0; round < 3; round++) drys.Add(run());
-            Shader.SetGlobalFloat(PaintGloss.CarWetId, wetKeep); Shader.SetGlobalVector(PaintGloss.CarDropsId, dropsKeep);
-            olds.Sort(); news.Sort(); drys.Sort();
-            double mo = olds[olds.Count / 2], mn = news[news.Count / 2], md = drys[drys.Count / 2];
-            Line($"TIME paint, {draws.Count} draws of the car's paint x {reps} into 3832 x 2054 (depth test off), the car {px} px ({px / 7.871e6 * 100:0.0}% of the frame), night rain at the lamp ({Shader.GetGlobalFloat("_PSXLampCount"):0} lamps):"
-                 + $" dry {md:0.000} ms a pass, wet OLD {mo:0.000} (all {string.Join(" ", olds.Select(v => v.ToString("0.000")))}),"
-                 + $" wet NEW {mn:0.000} (all {string.Join(" ", news.Select(v => v.ToString("0.000")))}); NEW - OLD {mn - mo:+0.000;-0.000} ms for this car,"
-                 + $" {(mn - mo) / System.Math.Max(px, 1) * 1e6:+0.000;-0.000} ms per million paint pixels");
-            foreach (var c in clones.Values) Object.DestroyImmediate(c);
-            rt.Release(); Object.DestroyImmediate(rt); Object.DestroyImmediate(one);
+            }
+            finally
+            {
+                for (int i = 0; i < rends.Length; i++) if (rends[i] != null) rends[i].gameObject.layer = keepLayers[i];
+                Shader.SetGlobalFloat("_PSXPaintDebug", 0f);
+                Object.DestroyImmediate(go);
+                rt.Release(); Object.DestroyImmediate(rt); Object.DestroyImmediate(one);
+            }
         }
 
         // ---- the garage viewer ------------------------------------------------------------------------------
