@@ -501,13 +501,14 @@ Shader "PSX/Lit"
           #if defined(PSX_HD) && defined(UNITY_SEPARATE_TEXTURE_SAMPLER)
             Texture2D _FF3Crowns;
             #define PSX_FF3_GRAD(u, dx, dy) _FF3Crowns.SampleGrad(sampler_HDNormal, u, dx, dy)
-          #elif defined(UNITY_SEPARATE_TEXTURE_SAMPLER)
+          #elif defined(SHADER_API_D3D11) || defined(SHADER_API_D3D12)
             Texture2D _FF3Crowns;
             SamplerState sampler_FF3Crowns;
             #define PSX_FF3_GRAD(u, dx, dy) _FF3Crowns.SampleGrad(sampler_FF3Crowns, u, dx, dy)
           #else
-            sampler2D _FF3Crowns;
-            #define PSX_FF3_GRAD(u, dx, dy) tex2Dgrad(_FF3Crowns, u, dx, dy)
+            // (the phone's APIs: GLES3's ground + rock variant is at its 16 already - job 2's budget check - and the far
+            // land is PC content: the sheet's own mean stands in, no texture)
+            #define PSX_FF3_GRAD(u, dx, dy) (_FF3Mean.rgb)
           #endif
             float4 _MainTex_ST;
             float4 _MainTex_TexelSize;   // (night5: the surface mean's mip, NIGHT 4's cap)
