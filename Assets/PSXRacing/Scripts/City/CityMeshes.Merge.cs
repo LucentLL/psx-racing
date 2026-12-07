@@ -841,7 +841,7 @@ namespace PSXRacing.City
                     var z = c.z;
                     float y = map.edges[z.endHost].YAt(z.endHostS);
                     var vi = new Vector3(z.endInner.x, y, z.endInner.y);
-                    var eo = z.endOuter + (LineModel.Forks2On && z.filT > 0f ? z.filN * z.filD : Vector2.zero);   // (forks2) the nose fillet
+                    var eo = z.endOuter + (LineModel.NoseFilletOn && z.filT > 0f ? z.filN * z.filD : Vector2.zero);   // (forks2) the nose fillet
                     var vo = new Vector3(eo.x, y, eo.y);
                     if (c.innerSide > 0) { sec.R = vi; sec.L = vo; } else { sec.L = vi; sec.R = vo; }
                     sec.collapsed = false; sec.clippedIn = true; sec.innerSide = c.innerSide; sec.zoneEnd = true;

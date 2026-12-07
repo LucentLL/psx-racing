@@ -2522,7 +2522,7 @@ namespace PSXRacing.City
             }
             At(z.auxD);
             // (forks2) the nose fillet, faceted within the taper's sag
-            if (Forks2On && z.auxFilT > 0f)
+            if (NoseFilletOn && z.auxFilT > 0f)
             {
                 float step = Mathf.Clamp(Mathf.Sqrt(8f * TaperSagM * z.auxFilR), 0.5f, 1.5f);
                 int n = Mathf.Max(2, Mathf.CeilToInt(z.auxFilT / step));
@@ -2772,7 +2772,7 @@ namespace PSXRacing.City
             float sh = ShiftAt(e, s);
             float auxP = AuxLineShift(e, s, 1), auxM = AuxLineShift(e, s, -1);
             // (forks2) a ramp's edge line rides its nose fillet
-            if (Forks2On && ez != null) { auxP += NoseFilletAt(e, s, 1); auxM += NoseFilletAt(e, s, -1); }
+            if (NoseFilletOn && ez != null) { auxP += NoseFilletAt(e, s, 1); auxM += NoseFilletAt(e, s, -1); }
             for (int k = n - 1; k >= 0; k--)   // m descending = lateral ascending
             {
                 float full = plus0 - lay.m[k];

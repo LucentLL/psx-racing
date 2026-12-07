@@ -22,11 +22,17 @@ namespace PSXRacing.City
     ///             A zone is left as before where the host or branch is a surface street, a junction's paved area is
     ///             near, the curve would add over CityMeshes.FilMaxOffM at N, reach another road, a tunnel, kerbs and
     ///             walks or a measured edge, or run off the ramp's pieces (CityMeshes.NoseFillets says why, per zone).
-    /// PSX_CITY_FORKS2=0: as before (the LAB row `forks2`).
+    /// THE SWITCH (one variable, LAB row `forks2`): unset or 0 = as before (the default: with the nose fillet on, the whole-city
+    /// line gate rises in SHIFT / SJOG - it reads the host's edge curving out at the nose as a lane taper steeper than 20:1 /
+    /// 25:1 - and in SURFACE); PSX_CITY_FORKS2=1 = the arrows rule and the nose fillet; =arrows = the arrows rule alone.
     /// </summary>
     public static partial class LineModel
     {
-        public static bool Forks2On = System.Environment.GetEnvironmentVariable("PSX_CITY_FORKS2") != "0";
+        static string Forks2Env() => System.Environment.GetEnvironmentVariable("PSX_CITY_FORKS2");
+        /// <summary>(forks2) the arrows rule: PSX_CITY_FORKS2 = 1 or arrows.</summary>
+        public static bool Forks2On = Forks2Env() == "1" || Forks2Env() == "arrows";
+        /// <summary>(forks2) the nose fillet: PSX_CITY_FORKS2 = 1.</summary>
+        public static bool NoseFilletOn = Forks2Env() == "1";
 
         /// <summary>The tag of a ramp's nose fillet (a widen profile ease: pavement, and the edge line rides it).</summary>
         public const long NoseFilletTag = long.MaxValue - 9;
@@ -43,7 +49,7 @@ namespace PSXRacing.City
         /// auxFilT before N).</summary>
         public static float AuxFillet(in Ease z, float x)
         {
-            if (!Forks2On || z.auxFilT <= 0f || x > z.auxD + 1e-3f || x <= z.auxD - z.auxFilT) return 0f;
+            if (!NoseFilletOn || z.auxFilT <= 0f || x > z.auxD + 1e-3f || x <= z.auxD - z.auxFilT) return 0f;
             return FilletOff(z.auxFilR, Mathf.Min(x, z.auxD) - (z.auxD - z.auxFilT));
         }
 
@@ -51,7 +57,7 @@ namespace PSXRacing.City
         public static float AuxFilletAt(CityMap.Edge e, float s, int side)
         {
             var ez = e.lmEase;
-            if (ez == null || !Forks2On) return 0f;
+            if (ez == null || !NoseFilletOn) return 0f;
             float a = 0f;
             for (int i = 0; i < ez.Length; i++)
             {
@@ -66,7 +72,7 @@ namespace PSXRacing.City
         public static float NoseFilletAt(CityMap.Edge e, float s, int side)
         {
             var ez = e.lmEase;
-            if (ez == null || !Forks2On) return 0f;
+            if (ez == null || !NoseFilletOn) return 0f;
             float a = 0f;
             for (int i = 0; i < ez.Length; i++)
             {

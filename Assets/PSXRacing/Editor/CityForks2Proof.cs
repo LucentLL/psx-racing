@@ -82,7 +82,7 @@ namespace PSXRacing.EditorTools
             {
                 var map = CityMap.Get();
                 // ---- OFF
-                LineModel.Forks2On = false;
+                LineModel.Forks2On = false; LineModel.NoseFilletOn = false;
                 var t0 = CityMeshes.ComputeTrims(map);
                 CityMeshes.EnsureMarks(map, t0);
                 var m0 = CityMeshes.MarkStats;
@@ -91,7 +91,7 @@ namespace PSXRacing.EditorTools
                 var stOff = Stations(map);
                 string hOff = Hash(stOff, false), hOffLanes = Hash(stOff, true);
                 // ---- ON
-                LineModel.Forks2On = true;
+                LineModel.Forks2On = true; LineModel.NoseFilletOn = true;
                 var t1 = CityMeshes.ComputeTrims(map);
                 CityMeshes.EnsureMarks(map, t1);
                 var m1 = CityMeshes.MarkStats;
@@ -204,7 +204,7 @@ namespace PSXRacing.EditorTools
             try
             {
                 var map = CityMap.Get();
-                LineModel.Forks2On = true;
+                LineModel.Forks2On = true; LineModel.NoseFilletOn = true;
                 CityMeshes.ComputeTrims(map);
                 var zs = CityMeshes.Zones.Where(z => !z.bay && z.filT > 0f).ToList();
                 var tiles = new List<(int x, int z)>();
@@ -220,7 +220,7 @@ namespace PSXRacing.EditorTools
                 float trimsOff = float.MaxValue, trimsOn = float.MaxValue;
                 foreach (bool on in new[] { false, true, false, true })
                 {
-                    LineModel.Forks2On = on;
+                    LineModel.Forks2On = on; LineModel.NoseFilletOn = on;
                     var sw0 = System.Diagnostics.Stopwatch.StartNew();
                     var t = CityMeshes.ComputeTrims(map);
                     float tm0 = (float)sw0.Elapsed.TotalMilliseconds;
