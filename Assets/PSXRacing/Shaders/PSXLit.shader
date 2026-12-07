@@ -503,8 +503,9 @@ Shader "PSX/Lit"
             Texture2D _PSXN4AtlasMip;
             #define PSX_N4_ATLAS(uv, l) _PSXN4AtlasMip.SampleLevel(psx_point_clamp_sampler, uv, l).rgb
           #else
-            sampler2D _PSXN4AtlasMip;
-            #define PSX_N4_ATLAS(uv, l) tex2Dlod(_PSXN4AtlasMip, float4(uv, 0.0, l)).rgb
+            // (fix round, D11) elsewhere (GLES3, Vulkan: the phone) a texture there is a sampler of its own: none is
+            // added - the cell reads the sheet's mean, night5's
+            #define PSX_N4_ATLAS(uv, l) _PSXN4Mean.rgb
           #endif
         #endif
             fixed4 _Color;

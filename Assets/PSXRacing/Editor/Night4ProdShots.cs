@@ -622,13 +622,20 @@ namespace PSXRacing.EditorTools
 
         static void LeakLamp(string name, string want, Vector3 c0)
         {
-            // (fix round) "<kind>-far": a patch 18-40 m from the lamp (the bearings' wedges are widest there)
-            float rMin = 4f, rMax = 30f;
+            // (fix round) "<kind>-far": a patch 18-40 m from the lamp (the bearings' wedges are widest there); "<kind>-at":
+            // only the lamp standing at the anchor (a W anchor at its head: the same probe again)
+            float rMin = 4f, rMax = 30f; bool atOnly = false;
+            if (want.EndsWith("-at")) { want = want.Substring(0, want.Length - 3); atOnly = true; }
             if (want.EndsWith("-far")) { want = want.Substring(0, want.Length - 4); rMin = 18f; rMax = 40f; }
             StreetLights.FieldLampsNear(c0, 220f, heads);
             float bestScore = 0f; Vector3 bestHead = default, bestP = default; string bestB = "";
+            int unknown = 0;
             foreach (var head in heads)
             {
+                if (atOnly && new Vector2(head.x - c0.x, head.z - c0.z).magnitude > 4f) continue;
+                // (fix round) a lamp whose view is not found (waiting for the tiles round it: in play it is not splatted
+                // at all; in edit mode it is splatted unblocked) is no probe of NIGHT 4
+                if (!StreetLights.N4ViewToward(StreetLights.N4NearestSlot(head, 0.5f), head + Vector3.forward, out _, out _)) { unknown++; continue; }
                 if (!Physics.Raycast(head + Vector3.down * 0.3f, Vector3.down, out var gh, 40f, StreetLights.N4Mask, QueryTriggerInteraction.Ignore)) continue;
                 float gy = gh.point.y;
                 for (int b = 0; b < 48; b++)
@@ -656,13 +663,15 @@ namespace PSXRacing.EditorTools
                     }
                 }
             }
-            if (bestScore <= 0f) { log.Append("LEAK " + name + ": no lamp-" + want + " spot within 220 m\n"); return; }
+            if (bestScore <= 0f) { log.Append("LEAK " + name + ": no lamp-" + want + " spot within 220 m (" + unknown + " lamps with no view skipped)\n"); return; }
             var eye = EyeFor(bestP, bestHead);
             var rot = Quaternion.LookRotation((bestP - eye).normalized, Vector3.up);
             Vector3 offLamp = new Vector3(bestHead.x + 1e6f, 0f, 0f);
             StreetLights.FieldLampsNear(bestHead, 900f, heads);
             foreach (var hh in heads) if ((hh - bestHead).sqrMagnitude > 300f * 300f) { offLamp = hh; break; }
             string where = "head " + V(bestHead) + " patch " + V(bestP) + " plan " + new Vector2(bestP.x - bestHead.x, bestP.z - bestHead.z).magnitude.ToString("0.0", Ci) + " m blocker " + bestB;
+            if (StreetLights.N4ViewToward(StreetLights.N4NearestSlot(bestHead, 0.5f), bestP, out _, out var vw))
+                where += string.Format(Ci, " | its view toward the patch: shadowed {0:0.0}-{1:0.0} m, {2:0.0}-{3:0.0} m ({4} lamps with no view skipped)", vw.x, vw.y, vw.z, vw.w, unknown);
             log.Append("LEAK " + name + " lamp-" + want + ": " + where + "\n");
             foreach (var vr in new (string v, string mode, bool solo)[] { ("n3_on", "old", true), ("n3_off", "old", false), ("n5_on", "n5", true), ("n5_off", "n5", false), ("n4_on", "new", true), ("n4_off", "new", false) })
             {
