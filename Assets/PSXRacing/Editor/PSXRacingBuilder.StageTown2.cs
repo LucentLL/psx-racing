@@ -36,12 +36,18 @@ namespace PSXRacing.EditorTools
         {
             get
             {
+                if (town2Force >= 0) return town2Force == 1;
                 string e = Environment.GetEnvironmentVariable("PSX_STAGETOWN2");
                 if (e == "1") return true;
                 if (e == "0") return false;
                 return Town2Default;
             }
         }
+        /// <summary>(proof only) PSX_STAGETOWN2=both: both towns in one scene, TownOLD and TownNEW, so the proof
+        /// shows and times them back to back in the same build (LakeLureTown2Proof); never a game build.</summary>
+        internal static bool Town2Both => Environment.GetEnvironmentVariable("PSX_STAGETOWN2") == "both";
+        static int town2Force = -1;
+        static string town2Suffix = "";
 
         const string LureTex2 = Root + "/Art/LakeLure/Tex2/";
 
@@ -553,7 +559,7 @@ namespace PSXRacing.EditorTools
             var m = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
             m.SetVertices(t2wv); m.SetNormals(t2wn); m.SetUVs(0, t2wuv); m.SetUVs(1, t2ww); m.SetColors(t2wc);
             m.SetTriangles(t2wt, 0, false);
-            SaveMesh(m, "LureTown2Wires");
+            SaveMesh(m, "LureTown2Wires" + town2Suffix);
             // a ribbon is stood up in the shader, a pixel wide far off: bounds grown for it
             var bb = m.bounds; bb.Expand(4f); m.bounds = bb;
             EditorUtility.SetDirty(m);

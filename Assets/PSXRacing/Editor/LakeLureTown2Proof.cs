@@ -36,6 +36,23 @@ namespace PSXRacing.EditorTools
             foreach (var d in TrackCatalog.Scened) if (d.id == "LakeLure") def = d;
             foreach (var d in TrackCatalog.HeldBack) if (d.id == "LakeLure") def = d;
             if (def == null) { File.WriteAllText(Path.Combine(outDir, "t2_job.txt"), "no LakeLure venue"); return; }
+            // T2_BOTH=1: ONE build with PSX_STAGETOWN2=both (TownOLD and TownNEW in one scene); each pass then shows
+            // the root its name says ("old" / "new") and hides the other - the same scene, back to back
+            bool both = Env("T2_BOTH") == "1";
+            if (both && Env("T2_NOBUILD") != "1")
+            {
+                var tb = System.DateTime.Now;
+                System.Environment.SetEnvironmentVariable("PSX_STAGETOWN2", "both");
+                try
+                {
+                    PSXRacingBuilder.BuildOneForLab(def);
+                    string bdir = Path.Combine(outDir, "both"); Directory.CreateDirectory(bdir);
+                    foreach (var f in new[] { "PSXRacing_lab_build_log.txt", "PSXRacing_bakedlight_LakeLure.txt" })
+                        if (File.Exists(Path.Combine(root, f))) File.Copy(Path.Combine(root, f), Path.Combine(bdir, f), true);
+                    report.AppendLine($"one build, both towns: {(System.DateTime.Now - tb).TotalMinutes:0.0} min");
+                }
+                catch (System.Exception e) { report.AppendLine("the build THREW " + e); File.WriteAllText(Path.Combine(outDir, "t2_job.txt"), report.ToString()); return; }
+            }
             foreach (var pass in Env("T2_PASSES", "now|").Split(';'))
             {
                 if (pass.Trim().Length == 0) continue;
@@ -54,14 +71,14 @@ namespace PSXRacing.EditorTools
                 var t0 = System.DateTime.Now;
                 try
                 {
-                    if (Env("T2_NOBUILD") != "1")
+                    if (!both && Env("T2_NOBUILD") != "1")
                     {
                         PSXRacingBuilder.BuildOneForLab(def);
                         foreach (var f in new[] { "PSXRacing_lab_build_log.txt", "PSXRacing_bakedlight_LakeLure.txt" })
                             if (File.Exists(Path.Combine(root, f))) File.Copy(Path.Combine(root, f), Path.Combine(dir, f), true);
                     }
                     double buildMin = (System.DateTime.Now - t0).TotalMinutes;
-                    string shots = Shots(def, dir, name);
+                    string shots = Shots(def, dir, name, both ? name : null);
                     report.AppendLine($"pass {name}: built in {buildMin:0.0} min, shots + counts + tour in {(System.DateTime.Now - t0).TotalMinutes - buildMin:0.0} min");
                     report.AppendLine(shots);
                 }
@@ -71,10 +88,18 @@ namespace PSXRacing.EditorTools
             UnityEngine.Debug.Log("[Town2Proof] " + report);
         }
 
-        static string Shots(TrackCatalog.TrackDef def, string dir, string pass)
+        static string Shots(TrackCatalog.TrackDef def, string dir, string pass, string show)
         {
             var sb = new StringBuilder();
             if (!PSXScreenshotTool.Open(def, out var cam, out var player)) return "no scene";
+            if (show != null)
+            {
+                // a both-towns scene: this pass's town only (found while both are active, then one hidden)
+                var tOld = GameObject.Find("TownOLD"); var tNew = GameObject.Find("TownNEW");
+                if (tOld == null || tNew == null) return "no TownOLD / TownNEW in the scene";
+                tOld.SetActive(show == "old"); tNew.SetActive(show == "new");
+                sb.AppendLine($"  showing {(show == "old" ? "TownOLD" : "TownNEW")} of the both-towns scene");
+            }
             var path = Object.FindFirstObjectByType<TrackPath>();
             if (path == null || path.Count < 4) return "no path";
             var sd = Object.FindFirstObjectByType<SeasonDress>();
@@ -140,7 +165,7 @@ namespace PSXRacing.EditorTools
             foreach (var mf in Object.FindObjectsByType<MeshFilter>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
                 var m = mf.sharedMesh; var r = mf.GetComponent<MeshRenderer>();
-                if (m == null || r == null || !m.name.StartsWith(prefix)) continue;
+                if (m == null || r == null || !m.name.StartsWith(prefix) || !mf.gameObject.activeInHierarchy || !r.enabled) continue;
                 townR.Add(r);
                 long tt = 0; for (int s = 0; s < m.subMeshCount; s++) tt += m.GetIndexCount(s) / 3;
                 string key = m.name.Substring(prefix.Length); int us = key.IndexOf('_'); if (us > 0) key = key.Substring(0, us);

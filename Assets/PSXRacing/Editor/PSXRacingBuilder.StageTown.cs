@@ -222,8 +222,25 @@ namespace PSXRacing.EditorTools
             if (town)
             {
                 BuildWorldStreets(parent);
-                BuildWorldBuildings(pts, parent);
-                if (own) { BuildWorldWalksAndBridges(pts, parent); BuildWorldFurniture(pts, parent); }
+                if (Town2Both)
+                {
+                    // (lure-town, proof only) PSX_STAGETOWN2=both: the OLD and the NEW buildings and furniture in one
+                    // scene under TownOLD / TownNEW (LakeLureTown2Proof shows one at a time); never a game build
+                    foreach (int pass in new[] { 0, 1 })
+                    {
+                        var r = new GameObject(pass == 1 ? "TownNEW" : "TownOLD").transform; r.SetParent(parent, false);
+                        town2Force = pass; town2Suffix = pass == 1 ? "_N" : "_O"; LoadSignUv();
+                        BuildWorldBuildings(pts, r);
+                        if (own) BuildWorldFurniture(pts, r);
+                    }
+                    town2Force = -1; town2Suffix = ""; LoadSignUv();
+                    if (own) BuildWorldWalksAndBridges(pts, parent);
+                }
+                else
+                {
+                    BuildWorldBuildings(pts, parent);
+                    if (own) { BuildWorldWalksAndBridges(pts, parent); BuildWorldFurniture(pts, parent); }
+                }
             }
         }
 
@@ -565,8 +582,8 @@ namespace PSXRacing.EditorTools
             foreach (var kv in bufs)
             {
                 // (lure-town) NEW: "Town2B_" - baked by the sky light as a structure (PSXRacingBuilder.BakedLight)
-                TownEmit(kv.Value, (town2 ? "Town2B_" : "Buildings_") + kv.Key, parent);
-                TownCollider(collV[kv.Key], collT[kv.Key], "Buildings_" + kv.Key, parent, SolidLayer);
+                TownEmit(kv.Value, (town2 ? "Town2B_" : "Buildings_") + kv.Key + town2Suffix, parent);
+                TownCollider(collV[kv.Key], collT[kv.Key], "Buildings_" + kv.Key + town2Suffix, parent, SolidLayer);
             }
             if (town2)
             {
@@ -1219,7 +1236,7 @@ namespace PSXRacing.EditorTools
                     if (PlaceSign(m - 40f, 1f, "ped", 0.75f, 0.75f, true)) placedSigns++;
                     if (PlaceSign(m + 40f, -1f, "ped", 0.75f, 0.75f, false)) placedSigns++;
                 }
-            TownEmit(buf, "Furniture", parent);
+            TownEmit(buf, "Furniture" + town2Suffix, parent);
             if (wires2) Town2WireEmit(parent);
             if (town2) Town2LampGlows(lampHeads, parent);
             Log($"Stage world furniture: {poles} wooden utility poles with their wires (45 m, the side away from the water, 6 m past the tarmac edge, solid), {lamps} lantern lamps and {placedSigns} signs (thin posts, drawn and not solid, as the reflector posts)." +
