@@ -280,6 +280,18 @@ namespace PSXRacing.EditorTools
             // ---- 2. the sheets --------------------------------------------------------------------------------
             var trees = FF3Plant(picks, scaleOf.Keys, norm, variants, reach);
             var lines = new System.Text.StringBuilder();
+            // (fix 12-07, D12) each species' share on the sheet against its share of the far forest's plantings
+            {
+                var nP = new SortedDictionary<int, int>(); var nT = new SortedDictionary<int, int>();
+                foreach (var p in picks) { int vi = Mathf.RoundToInt(p.y); nP.TryGetValue(vi, out int c); nP[vi] = c + 1; }
+                foreach (var t in trees) { nT.TryGetValue(t.vi, out int c); nT[t.vi] = c + 1; }
+                lines.Append("\n  species share, planted | on the sheet:");
+                foreach (var kv in nP)
+                {
+                    nT.TryGetValue(kv.Key, out int ct);
+                    lines.Append($" {(variants[kv.Key].conifer ? "c" : "b")}{kv.Key} {100f * kv.Value / picks.Count:0.0}|{100f * ct / Mathf.Max(1, trees.Count):0.0}");
+                }
+            }
             string Path0(int d) => FF3Dir + "/" + prefix + "FarCrowns_" + DressSuffix[d] + ".png";
             for (int d = 0; d < Seasons.DressCount; d++)
             {
