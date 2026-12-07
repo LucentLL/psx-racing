@@ -439,7 +439,9 @@ namespace PSXRacing.EditorTools
             int cells = Mathf.Max(8, Mathf.RoundToInt(T / FF3SpacingM));
             float sp = T / cells;
             var list = new List<FF3Tree>(cells * cells);
-            int patch = 5;
+            // the plantings by species (then size): a field value picks a species' run of them
+            picks = new List<Vector2>(picks);
+            picks.Sort((a, b) => a.y != b.y ? a.y.CompareTo(b.y) : a.x.CompareTo(b.x));
             for (int gz = 0; gz < cells; gz++)
                 for (int gx = 0; gx < cells; gx++)
                 {
@@ -447,10 +449,11 @@ namespace PSXRacing.EditorTools
                     float open = FF3Field(u, v, 11);
                     // openings: about one cell in fourteen bare to the floor, in groups
                     if (FF3Rand(gx, gz, 3) > Mathf.Lerp(1.0f, 0.80f, Mathf.SmoothStep(0.55f, 0.85f, open))) continue;
-                    // a patch's own planting half the time (wrapped on the torus: the patch grid divides the sheet)
-                    int pcs = Mathf.Max(1, cells / patch);
-                    int px = (gx / patch) % pcs, pz = (gz / patch) % pcs;
-                    int pick = FF3Rand(gx, gz, 5) < 0.5f ? (int)(FF3Rand(px, pz, 7) * picks.Count) : (int)(FF3Rand(gx, gz, 9) * picks.Count);
+                    // a stand's own planting half the time: the plantings ordered by species, picked by a smooth periodic
+                    // field (job 3's square patch grid drew rectangles of one species), so a stand is an organic patch
+                    int pick = FF3Rand(gx, gz, 5) < 0.5f
+                        ? (int)(Mathf.Clamp01(0.5f + (FF3Field(u, v, 23) - 0.5f) * 1.6f + (FF3Field(v, u, 29) - 0.5f) * 0.6f) * picks.Count)
+                        : (int)(FF3Rand(gx, gz, 9) * picks.Count);
                     pick = Mathf.Clamp(pick, 0, picks.Count - 1);
                     var p = picks[pick];
                     int vi = Mathf.RoundToInt(p.y);
