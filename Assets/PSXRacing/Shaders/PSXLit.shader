@@ -815,7 +815,7 @@ Shader "PSX/Lit"
                     float c = (gi + k + 0.15 + 0.7 * h.x) * cell;
                     float r = cell * (0.5 + 0.3 * h.y);
                     float e = frac(h.x * 13.17 + h.y * 7.31);
-                    float t = _PSXFF3Line.w + (e - 0.5) * 6.0 + (e > 0.86 ? 3.0 : 0.0);
+                    float t = _PSXFF3Line.w + (e - 0.5) * 6.0 + (e > 0.86 ? 2.0 : 0.0);
                     float dx = (u - c) / r;
                     float y = t - 0.6 * r * (1.0 - sqrt(saturate(1.0 - dx * dx)));
                     top = abs(dx) < 1.0 ? max(top, y) : top;
@@ -824,7 +824,7 @@ Shader "PSX/Lit"
                 // (job 1: the crowns alone gave 5 turns per 100 px at 2,054 lines) the canopy's own clumps and its
                 // taller groups, 30-90 m along: the line rises and dips by up to ~7 m at every distance (a clump spans
                 // pixels to 9 km and beyond: nothing to shimmer)
-                float clump = (PSXFF2Noise(float2(u / 31.0, 3.7)) - 0.5) * 7.0 + (PSXFF2Noise(float2(u / 87.0, 9.1)) - 0.5) * 5.0;
+                float clump = (PSXFF2Noise(float2(u / 31.0, 3.7)) - 0.5) * 6.0 + (PSXFF2Noise(float2(u / 87.0, 9.1)) - 0.5) * 4.0;
                 return lerp(_PSXFF3Line.w - 2.0, top, keep) + clump;
             }
             // THE DETAIL'S EDGE (StageCulling, a stage with a horizon): everything
@@ -2806,20 +2806,27 @@ Shader "PSX/Lit"
                                 float2 f3Dx = (f3Line ? ff3UvDx : dWx.xz) * _PSXFF3Tile.x;
                                 float2 f3Dy = (f3Line ? ff3UvDy : dWy.xz) * _PSXFF3Tile.x;
                                 float3 f3C = PSX_FF3_GRAD(f3Q, f3Dx, f3Dy).rgb;
+                                // NO STRETCHED CROWNS: on a steep facet the sheet is laid across its face as well (the
+                                // side projection along the facet's own bearing), blended in from 32 to 53 degrees
+                                if (!f3Line && cnNg.y < 0.85)
+                                {
+                                    bool f3Z = abs(cnNg.z) > abs(cnNg.x);
+                                    float2 f3S = (f3Z ? i.wpos.xy : i.wpos.zy) * _PSXFF3Tile.x + 0.5;
+                                    float2 f3Sx = (f3Z ? dWx.xy : dWx.zy) * _PSXFF3Tile.x, f3Sy = (f3Z ? dWy.xy : dWy.zy) * _PSXFF3Tile.x;
+                                    f3C = lerp(f3C, PSX_FF3_GRAD(f3S, f3Sx, f3Sy).rgb, smoothstep(0.85, 0.6, cnNg.y));
+                                }
                                 // contrast about the sheet's own mean (.z), then the stands' slow drift (.w, 300-900 m,
                                 // world-anchored: the sheet's repeat never reads at 2-9 km); x 2: the sheet holds half
                                 // the albedo, as the tree match's sheets do
                                 f3C = max(_FF3Mean.rgb + (f3C - _FF3Mean.rgb) * _PSXFF3Grade.z, 0.0) * 2.0;
                                 float f3St = PSXRockNoise(cnW / 310.0) * 0.6 + PSXRockNoise(cnW / 870.0 + 5.3) * 0.4;
                                 f3C *= 1.0 + _PSXFF3Grade.w * (f3St - 0.5) * 2.0;
-                                // graded per dress to the far cards in front (luminance kept apart from chroma)
-                                float f3L = dot(f3C, float3(0.2126, 0.7152, 0.0722));
-                                cnCol = max(lerp(f3L.xxx, f3C, _PSXFF3Grade.y), 0.0) * _PSXFF3Grade.x;
+                                cnCol = f3C;   // (graded below, after the rock: job 2's ungraded rock read as pale streaks in winter)
                                 // the crowns' own shade is in the sheet: the sun at the far canopy's share, no more AO
                                 cnSunF = _PSXFF3Tile.w;
                                 cnAoF = 1.0;
-                                // rock only on the steepest facets (as far forest 2)
-                                cnRk = f3Line ? 0.0 : smoothstep(0.62, 0.48, cnNg.y) * 0.55;
+                                // rock only on the steepest facets (less than far forest 2's: 60 m facets are not cliffs)
+                                cnRk = f3Line ? 0.0 : smoothstep(0.62, 0.48, cnNg.y) * 0.35;
                             }
                             else
                             {
@@ -2930,6 +2937,13 @@ Shader "PSX/Lit"
                             }
                             }   // (not far forest 3)
                             cnCol = lerp(cnCol, float3(0.15, 0.15, 0.145), cnRk * (1.0 - cnOnC * cnVis * 0.5));
+                            // FAR FOREST 3: graded per dress to the far card band in front, rock and all (luminance kept
+                            // apart from chroma)
+                            if (ff3)
+                            {
+                                float f3L = dot(cnCol, float3(0.2126, 0.7152, 0.0722));
+                                cnCol = max(lerp(f3L.xxx, cnCol, _PSXFF3Grade.y), 0.0) * _PSXFF3Grade.x;
+                            }
                             // the fringe card: its own shading, the land's colour (a far forest 3 strip: the land's light)
                             if (_HorizonFringe > 0.5 && !ff3) { cnCol *= tex.rgb * 2.0; cnSunF = 1.0; cnAoF = 1.0; }
                             // FAR FOREST 2: the dress's colour graded toward the far cards in front

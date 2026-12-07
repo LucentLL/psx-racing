@@ -55,10 +55,12 @@ namespace PSXRacing
             // MEASURED 12-07 (FarForestShots "calib", Lake Lure, the study's stations at noon and afternoon, his dynamic
             // sky, 1,027 lines): the far land's luma against the far card band as seen (the cards and the land showing
             // between them), two passes; saturation the same way. Job 2's frames use exactly these.
-            new Vector4(0.392f, 1.084f, 1.15f, 0.22f),   // Winter (pass 0: 1.658 x the band at gain 1)
-            new Vector4(0.587f, 1.002f, 1.15f, 0.22f),   // Spring (3 stations; 1.348 at gain 1)
-            new Vector4(0.589f, 1.002f, 1.15f, 0.22f),   // Summer (3 stations; 1.348 at gain 1)
-            new Vector4(0.646f, 0.988f, 1.15f, 0.22f),   // Fall (1.224 at gain 1; 0.997 at 0.641)
+            // z (contrast) from job 2's fine texture against the real mountain's 7.8 (contrast 1.15 gave fall 18.9,
+            // summer / spring 11.6, winter 2.7): fall 0.55, summer / spring 0.8, winter 2.5
+            new Vector4(0.392f, 1.084f, 2.50f, 0.22f),   // Winter (pass 0: 1.658 x the band at gain 1)
+            new Vector4(0.587f, 1.002f, 0.80f, 0.22f),   // Spring (3 stations; 1.348 at gain 1)
+            new Vector4(0.589f, 1.002f, 0.80f, 0.22f),   // Summer (3 stations; 1.348 at gain 1)
+            new Vector4(0.646f, 0.988f, 0.55f, 0.22f),   // Fall (1.224 at gain 1; 0.997 at 0.641)
             new Vector4(1.00f, 1.00f, 1.00f, 0.15f),     // Snow (not measured: no snow dress on Lake Lure's clear days)
         };
         public static readonly Vector4[] Grade = (Vector4[])GradeDefault.Clone();
@@ -74,10 +76,10 @@ namespace PSXRacing
         /// <summary>The treeline strips: x..y dithered in from x to y metres from the eye (the far cards dissolve
         /// 1,980-2,200 m); z the crowns' spacing (m); w the canopy's mean top over the strip's foot (m: the foot
         /// stands <see cref="LineSinkM"/> under the land).</summary>
-        public static readonly Vector4 LineDefault = new Vector4(1900f, 2250f, 8f, 20f);
+        public static readonly Vector4 LineDefault = new Vector4(1900f, 2250f, 8f, 24f);
         public static Vector4 Line = LineDefault;
         /// <summary>The strip's foot under the land (m) and its height (m) (the build's own).</summary>
-        public const float LineSinkM = 10f, LineHeightM = 32f;
+        public const float LineSinkM = 10f, LineHeightM = 40f;
 
         static bool? Env(string k)
         {
