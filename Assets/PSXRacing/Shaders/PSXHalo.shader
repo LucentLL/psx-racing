@@ -124,6 +124,9 @@ Shader "PSX/Halo"
         // reads at any distance (0: off)
         [HideInInspector] _TopFloorPx ("Top light floor (fb px, half)", Float) = 0
         [HideInInspector] _TopFlashMul ("Flasher floor x", Float) = 1
+        // (round J, 12-07) a one-way lens (uv1.y > 0.5): lit from 0 at cos x to full at cos y off its axis
+        // (CitySignals sets (0.5, 0.8) with PSX_CITY_JFIX; this default is the old cut)
+        [HideInInspector] _FaceCut ("One-way lens: facing cut (cos from, to)", Vector) = (0.05, 0.6, 0, 0)
     }
     SubShader
     {
@@ -172,6 +175,7 @@ Shader "PSX/Halo"
             float _GainFloor;
             float _CornerFadeFrom, _CornerFadeTo, _FarShrinkFrom, _FarShrinkTo, _FarMinShare;
             float _TopFloorPx, _TopFlashMul;
+            float4 _FaceCut;
 
             float _PSXWetness;
             float _PSXFogFar;
@@ -425,7 +429,7 @@ Shader "PSX/Halo"
                 {
                     float yaw = v.uv1.y - 10.0;
                     float2 toEye = _WorldSpaceCameraPos.xz - wc.xz;
-                    facing = smoothstep(0.05, 0.6, dot(float2(sin(yaw), cos(yaw)), toEye) / max(length(toEye), 1e-3));
+                    facing = smoothstep(_FaceCut.x, _FaceCut.y, dot(float2(sin(yaw), cos(yaw)), toEye) / max(length(toEye), 1e-3));
                 }
                 // THE CLOCK'S WINDOWS (CityFar's far window dots): a dot's class
                 // by its mode - a footprint's office -0.75, home -0.70, shop

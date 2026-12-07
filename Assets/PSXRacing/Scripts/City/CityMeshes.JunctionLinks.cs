@@ -50,8 +50,71 @@ namespace PSXRacing.City
         }
 
         /// <summary>The same, for the map the marks were last built for
-        /// (<see cref="EnsureJcl"/> runs with them, before any ribbon).</summary>
-        public static bool IsJcl(CityMap.Edge e) => JclOn && jcl != null && e != null && e.index >= 0 && e.index < jcl.Length && jcl[e.index];
+        /// (<see cref="EnsureJcl"/> runs with them, before any ribbon). Round J
+        /// (J3): a split signalised junction's inner road counts too
+        /// (<see cref="IsSplitStrip"/>): drawn as plain pavement, never a fan's
+        /// through pair.</summary>
+        public static bool IsJcl(CityMap.Edge e) => e != null && ((JclOn && jcl != null && e.index >= 0 && e.index < jcl.Length && jcl[e.index]) || IsSplitStrip(e.index));
+
+        // ------------------------------------------------------------------
+        //  ROUND J, J3 (12-07, PSX_CITY_JFIX_STRIPS): A SPLIT JUNCTION IS ONE
+        //  BOX. CitySignals runs signal nodes joined by a road under 40 m as
+        //  ONE junction (one controller, stop lines and heads on its outer
+        //  approaches only), but the road between two of its nodes was drawn
+        //  as an ordinary ribbon: its double yellow, lane lines, edge lines and
+        //  turn arrows lay inside what reads as one junction box (Central Ave
+        //  at Pecan Ave: two T nodes 12.6 m apart; 557 such roads city-wide by
+        //  the investigation's census). MUTCD 3B.01 / 3B.04: no centre or lane
+        //  line is carried through an intersection. Such a road - both ends
+        //  junction nodes (3+ arms) of one signalised junction, not already
+        //  inside a paved cluster - is drawn like a median crossing (plain
+        //  pavement) and carries no mark.
+        // ------------------------------------------------------------------
+        static bool[] strip;
+        static CityMap stripMap; static Trims stripTrims; static bool stripOn;
+        /// <summary>For the audit: the inner roads found, their ribbon metres, the marks taken off them.</summary>
+        public static int StripCount, StripMarksDropped; public static float StripMetres;
+
+        /// <summary>Round J (J3): is edge <paramref name="ei"/> the road between two nodes of one split
+        /// signalised junction (as the last marks build found them)?</summary>
+        public static bool IsSplitStrip(int ei) => strip != null && ei >= 0 && ei < strip.Length && strip[ei];
+
+        /// <summary>The split junctions' inner roads of these (control) trims; none with the switch off.</summary>
+        public static void EnsureStrips(CityMap map, Trims t)
+        {
+            if (map == null || t == null) { strip = null; return; }
+            bool on = JunctionFix.StripsOn;
+            if (stripMap == map && stripTrims == t && stripOn == on) return;
+            stripMap = map; stripTrims = t; stripOn = on;
+            strip = null; StripCount = 0; StripMetres = 0f; StripMarksDropped = 0;
+            if (!on) return;
+            var s = new bool[map.edges.Length];
+            var inJ = new HashSet<int>();
+            foreach (var j in CitySignals.All(map, t))
+            {
+                if (!j.signal || j.nodes == null || j.nodes.Length < 2) continue;
+                inJ.Clear();
+                foreach (int n in j.nodes) inJ.Add(n);
+                foreach (int n in j.nodes)
+                    foreach (int ei in map.nodeEdges[n])
+                    {
+                        var e = map.edges[ei];
+                        if (e.a == e.b || e.a != n || !inJ.Contains(e.b) || s[ei]) continue;   // each road once, from its a end
+                        if (e.length > CitySignals.ClusterM || t.Internal(ei)) continue;
+                        if (StripDegree(map, e.a) < 3 || StripDegree(map, e.b) < 3) continue;        // a stub to a joint is an approach
+                        s[ei] = true; StripCount++;
+                        StripMetres += Mathf.Max(0f, e.length - t.atA[ei] - t.atB[ei]);
+                    }
+            }
+            strip = s;
+        }
+
+        static int StripDegree(CityMap map, int n)
+        {
+            int k = 0;
+            foreach (int ei in map.nodeEdges[n]) { var e = map.edges[ei]; if (e.a != e.b) k++; }
+            return k;
+        }
 
         public static void EnsureJcl(CityMap map)
         {

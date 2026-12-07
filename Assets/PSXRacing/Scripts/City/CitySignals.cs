@@ -255,6 +255,8 @@ namespace PSXRacing.City
             haloMat.SetColor("_Color", Color.white);
             haloMat.SetFloat("_Size", HaloSizeM);
             haloMat.SetFloat("_Strength", 1.05f);
+            // round J (J4, PSX_CITY_JFIX_HALOS): lit only toward the approach the lens faces
+            if (JunctionFix.HalosOn) haloMat.SetVector("_FaceCut", new Vector4(JunctionFix.HaloLo, JunctionFix.HaloHi, 0f, 0f));
             return haloMat;
         }
 
@@ -974,6 +976,11 @@ namespace PSXRacing.City
                 float divider = atB ? -LineModel.DividerLat(e) : LineModel.DividerLat(e);
                 bool twltl = e.hasLset ? e.lsCentre == 2 : e.turnLane;
                 inL = divider + (twltl ? 1.7f : 0.15f);
+                // ROUND J (J2, PSX_CITY_JFIX_BARS): the bar ends at the centre line AS DRAWN here - the yellow
+                // nearest the approach's lanes - not at the line set's nominal divider, which the lane fit, a
+                // relay, a taper or a split's start move the drawn line off (the owner's 12-07 shot: the bar ran
+                // on past the double yellow over the oncoming lanes)
+                if (JunctionFix.BarsOn && DrawnCentre(e, sStop, atB, out float yIn)) inL = yIn + 0.15f;
                 lanesIn = e.hasLset ? (atB ? e.lsNF : e.lsNB) : Mathf.Max(1, (e.lanes - (e.turnLane ? 1 : 0)) / 2);
             }
             if (inR - inL < 2.4f) inL = inR - 2.4f;
@@ -983,6 +990,29 @@ namespace PSXRacing.City
                 inL = inL, inR = inR, lanesIn = Mathf.Clamp(lanesIn, 1, 6), roadY = e.YAt(sStop),
             };
             return true;
+        }
+
+        /// <summary>Round J (J2): the centre line as the model draws it at s on a two-way edge - the yellow
+        /// line nearest the lanes arriving at the edge's b end (<paramref name="atB"/>) or a end - in the
+        /// approach's travel-right metres (the frame of <see cref="Approach.inL"/>). False: no yellow there (an
+        /// unmarked street: the nominal divider holds). Public for the sanity check.</summary>
+        public static bool DrawnCentre(CityMap.Edge e, float s, bool atB, out float x)
+        {
+            x = 0f;
+            if (e == null || e.oneway) return false;
+            LineModel.LinesAt(e, s, stopLines);
+            var lay = LineModel.LayoutOf(e);
+            bool any = false; float best = float.MinValue;
+            foreach (var l in stopLines)
+            {
+                if (l.k < 0 || l.k >= lay.kind.Length) continue;
+                byte kd = lay.kind[l.k];
+                if (kd != LineModel.KYellow && kd != LineModel.KYellowDash) continue;
+                float xr = atB ? -l.lat : l.lat;        // travel-right
+                if (xr > best) { best = xr; any = true; }
+            }
+            if (any) x = best;
+            return any;
         }
 
         static void Finish(CityMap map, Junction j, int seed)
