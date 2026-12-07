@@ -328,6 +328,14 @@ namespace PSXRacing.EditorTools
                     if (n == 0) Condition(s, "fall", "afternoon", eye);
                     else DynamicSky.PrimeClouds(eye);
                     Grab(s, $"tour{t[2]:0}_{s.id}_{m:00000}", eye, rot, vfov, shift, true);
+                    // a dense run also keeps each pose's mask (which pixel is far land / far card): the pop check
+                    // compares only the far layers from one pose to the next
+                    if (t[2] <= 20f)
+                    {
+                        Shader.SetGlobalFloat("_PSXFF2Debug", 1f);
+                        Grab(s, $"tmask{t[2]:0}_{s.id}_{m:00000}", eye, rot, vfov, shift, false);
+                        Shader.SetGlobalFloat("_PSXFF2Debug", 0f);
+                    }
                     n++;
                 }
                 log.AppendLine($"  tour {t[0]:0}-{t[1]:0} m every {t[2]:0} m, NEW, fall afternoon: {n} frames in {(System.DateTime.Now - t0).TotalMinutes:0.0} min");
