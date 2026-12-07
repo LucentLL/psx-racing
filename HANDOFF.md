@@ -1,3 +1,71 @@
+# CHARLOTTE NIGHT ROUND 1, AGENT W 12-07 (branch `night-r1` from mountain-nm 4f9576ae; NOT pushed, NOT merged, NOT built): wetspecocc MET (default NEW); retroreflect MET for lane paint + guide signs, number plates NOT done (default NEW); lampglints NOT MET, marginal (default OLD)
+
+Brief: `scratchpad\afterdark1207\BRIEF_round1.md` (Agent W = afterdark.md steps 1, 4, 9). Three LIVE LAB rows, Lights tab, shader
+globals only (`Scripts/NightR1.cs`; env `PSX_WETSPECOCC` / `PSX_RETROREFLECT` / `PSX_LAMPGLINTS` = 0|1 hold a row). No city or scene
+re-bake needed. All proof is EDITOR (PSXPerf, edit mode, batch, PSX_PROFILE=PC, PSX_HD=1, 3832 x 2054, through PSX/Blit):
+`Editor/NightR1Shots.cs`; frames `scratchpad\afterdark1207\w\r6\` (final code), numbers `w\r6_out\numbers.tsv`, log `w\r6\nightr1_log.txt`.
+
+## wetspecocc - no sky in the wet road under cover (study M1): MET, default NEW
+- Cause: `refl = PSXWetSky(R, adapt)` never took the sky's visibility; AND at dusk/night the sky map is off
+  (`TimeOfDay.SkyShadeFor` 0), so `skyKeep` is 1 everywhere at night: "multiply by skyKeep" alone does nothing at night.
+- Change: Lagarde specular occlusion `saturate((N.V + vis)^(2^(-16r-1)) - 1 + vis)`, r 0.1, x horizon occlusion (PSXWet.cginc
+  `PSXWetSpecOcc`); vis = the sky map as the ambient reads it by day; at night, row on and hour wet, SunShadows draws the map for
+  the mirror alone (`WetMapWanted`; `_PSXSkyParams.x` stays 0 so the ambient is untouched; `_PSXWetSOMap` 1). Blended over a 2.5 m
+  world cell (`PSXSunShadow.cginc PSXSkyOpenSoft`: one tap on open road, four under cover; a single tap drew the deck footprint as
+  a jagged hard line, `w\r2_out\crop_wtradeB_chase_rainnossr_wso.jpg`); a stage's baked sky share min'd in. The PSXWetSSR pass
+  subtracts the same occluded sky: where SSR meets the world nothing changes, it acts where SSR misses (and on phones).
+- Numbers (display luma of the changed pixels OLD -> NEW, share of frame): W Trade under I-77 night rain 0.161 -> 0.142 (1.3 %),
+  REFLECTIONS off 0.147 -> 0.117 (2.5 %), NOON rain 0.355 -> 0.279 (4.7 %: OLD mirrored bright sky under the deck); Elizabeth under
+  I-277 0.287 -> 0.274 / off 0.310 -> 0.288 / noon 0.429 -> 0.387; his I-485 ramp under the flyover 0.160 -> 0.142 / off
+  0.070 -> 0.043 / noon 0.507 -> 0.450. Open roads (Square, N Tryon, Queens Rd W, I-85, I-77 deck top): no net change. night_stats
+  bands unchanged to 3 decimals except W Trade median 0.097 -> 0.096, lt10 0.509 -> 0.511. Under a tree: no overhanging canopy
+  found in view (Queens Rd W's trees stand beside the road): NOT shown.
+
+## retroreflect - paint and signs return the own car's low beam (study M7): MET for lane paint + guide signs; plates NOT done
+- Change: `PSXHeadlights.cginc PSXHeadRetro`, the camera's own car's two lamps only (CarLights `_PSXRetroOwn`, the ChaseCamera
+  target's slots): the beam's own spread, plateau/reach, deck + NIGHT 4 occlusion and facing, x a lobe exp2(-1000 (1 - cos a)) on
+  the observation angle a, x gain 6; above the low-beam flat top a sheet still gets 0.15 of the beam. Texels: the HD road base paint
+  mask (x 0.35: beads vs sheeting), a Classic/Enhanced road's (`_Wet` 1) white / yellow paint texels, the guide-sign atlas above its
+  metal strip (v > 64/512); paint x (1 - 0.7 wet), 0 under snow/slush.
+- Numbers (clear night): I-77 overhead sign, driver's eye 0.424 -> 0.519 (3.2 % of frame), chase 0.393 -> 0.414; I-85 exit
+  advisory sign chase 0.443 -> 0.525, eye 0.647 -> 0.697; far lane paint at the chase camera W Trade 0.598 -> 0.643, Square
+  0.761 -> 0.793, Elizabeth 0.545 -> 0.589; paint near the car unchanged. night_stats p99.9 rises toward the 0.95 band at signs
+  (0.877 -> 0.898, 0.898 -> 0.921; uptown 0.809 -> 0.825); median / lt10 / floor / sat unchanged.
+- Number plates NOT done: PSX/CarPaint texels (agent C's file this round), and the car material mask has no plate class.
+
+## lampglints - street lamps glint in dry facade glass and metal (study M6): NOT MET (marginal), default OLD
+- Cause: NIGHT 3 keeps a lit street's lamps OUT of the lamp table on a dry night, so no dry surface could glint at all.
+- Change: StreetLights fills a separate 6-lamp glint table (best-ranked street lamps, wet or dry) read only by PSX/Lit's facade
+  variant (`PSXLamps.cginc PSXLampGlints`), only on glass / metal texels, at each pane's tilt (power 400, x20 glass Fresnel, x3 metal
+  albedo), emitter mask set. The shared lamp table, roads, cars and rain are untouched (dry roads stay matte by construction).
+- Numbers: N Tryon +0.104 luma over 11.8k px (0.184 -> 0.264, `w\proof\W3_lampglints_crops.jpg`); the Square +0.028 over 2.6k px;
+  nothing at the other places. Visible at one of three uptown views: marginal. Next: street-level shop glass, glass mask coverage.
+
+## Cost (4K, render + drain, median of 15 interleaved 8-render blocks; the method's noise is ~0.15 ms: GPU time NOT resolved)
+- wetspecocc as shipped: rain +0.11 +- 0.20 ms, REFLECTIONS off -0.16 +- 0.14; four taps everywhere (not shipped) +0.12..+0.44.
+  CPU: a night sky-map redraw 0.14 ms (19 casters, the Square), once per 10 m driven, plus a rescan every 3 s; none if dry or OLD.
+- retroreflect dry +0.00 / +0.19 / -0.13 (+-0.12..0.9, three runs); lampglints +0.30 / -0.17 / -0.13 (+-0.1..0.7).
+- Static D3D fragment instructions OLD -> NEW: default 4087 -> 4759, PSX_HD 4272 -> 4949, PSX_FACADE 5473 -> 6235, FACADE+HD
+  5603 -> 6356, SKYVIS 4093 -> 4763; PSXWetSSR 1060 -> 1284. Per row (NEW less a copy compiled without it, `PSX_R1_NO_*`):
+  wetspecocc +224 main / +224 SSR pass; retroreflect +444..454 (all variants; runs only on paint / sign texels); lampglints +75..81
+  (facade variants only). All behind uniform or texel-coherent branches.
+- Compile: PSX/Lit, both passes, 5 variants, D3D11 + GLES3x: 0 errors. `tools\typecheck.ps1` OK.
+
+## Sheets (EDITOR, OLD | NEW): `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\afterdark1207\w\proof\`
+`W1_wetspecocc.jpg`, `r6_cmp_wtradeB_noonrain.jpg`, `r6_cmp_wtradeB_rainnossr.jpg`, `r6_cmp_own2deck_rainnossr.jpg` (OLD | shipped |
+four taps), `W2_retroreflect.jpg`, `W2_retroreflect_crops.jpg`, `W3_lampglints.jpg`, `W3_lampglints_crops.jpg`, `sheet_<place>.jpg`
+(wtradeB, elizB, own2deck, square, tryonN, gore85, gantry77, myers; clear / rain / rain REFLECTIONS off / noon rain; NEW = all on).
+
+## Files
+NEW `Scripts/NightR1.cs`, `Editor/NightR1Shots.cs` (+ .meta). `Shaders/PSXLit.shader`, `PSXWet.cginc`, `PSXWetSSR.cginc`,
+`PSXSunShadow.cginc` (PSXSkyOpenS / PSXSkyOpenSoft; PSXSkyOpen's result unchanged), `PSXHeadlights.cginc` (PSXHeadRetro; the existing
+walk untouched), `PSXLamps.cginc` (PSXLampGlints); `Scripts/SunShadows.cs` (the night map; HoldSky, tools only), `PSXGlobals.cs`,
+`CarLights.cs` (own-car slots), `StreetLights.cs` (glint table), `Lab/LabSwitches.cs` (3 rows). PSXCarPaint.shader not touched.
+
+## NOT verified
+The built game (no exe, no play mode); the LAB flip in a player; motion (the night map's redraw every 10 m, rain rings over time);
+GPU time under ~0.15 ms; Android / web on a device (GLES3 compile only); an overhanging tree canopy; the cockpit view's retro.
+
 # RAMP FORKS ROUND 2 12-06 (agent "forks2", branch `road-forks2` from `mountain-nm` ccd11cde, code head 9e3f0037; NOT pushed, NOT merged, NOT built): item 1 MET (gate OK with `=arrows`); item 2 NOT MET (the nose fillet is smooth in the pictures but raises the line gate: SHIFT, SJOG, SURFACE); switch default OLD
 
 **Switch `PSX_CITY_FORKS2`, LAB row `forks2` (World, BuiltIn): unset / 0 = as before (DEFAULT); `=1` = arrows rule + nose fillet;
