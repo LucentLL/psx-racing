@@ -116,6 +116,21 @@ namespace PSXRacing.EditorTools
             foreach (bool on in new[] { false, true })
             {
                 SetMode(on);
+                if (focus == "strip" || (node < 0 && edge >= 0))
+                {
+                    // a split junction's inner road (edge): viewed from its junction's approach most along it
+                    var se = map.edges[edge];
+                    var sd = (map.nodes[se.b] - map.nodes[se.a]).normalized; float vb = 0.3f; int vn = -1, ve = -1;
+                    foreach (var j in CitySignals.All(map, trims))
+                        foreach (var q in j.approaches)
+                        {
+                            if (q.node != se.a && q.node != se.b) continue;
+                            float al = Vector2.Dot(q.u, q.node == se.a ? sd : -sd);
+                            if (al > vb) { vb = al; vn = q.node; ve = q.edge; }
+                        }
+                    if (vn < 0) { log.Append(id + ": no approach along e" + edge + "\n"); return; }
+                    focus = "e" + edge; node = vn; edge = ve;
+                }
                 string mode = on ? "new" : "old";
                 // the approach as this mode solves it
                 CitySignals.Approach a = default; bool found = false; Vector2 centre = map.nodes[node];
