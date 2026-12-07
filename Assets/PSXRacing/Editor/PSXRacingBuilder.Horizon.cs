@@ -660,7 +660,10 @@ namespace PSXRacing.EditorTools
             // the ridges' crown fringe (PSX_FARCANOPY=0 at runtime clips it in the shader)
             // (only with PSX_RIDGEFRINGE=1 at the build: from the title the cards read as dark combs
             // along the ridges - LookChoices.RidgeFringe, OFF)
-            int fringeCards = FarCanopyBuild && System.Environment.GetEnvironmentVariable("PSX_RIDGEFRINGE") == "1"
+            // (lure-far 12-06) built on every stage with a far canopy: FAR FOREST 2 (LAB "farforest2") draws it
+            // (_PSXFringeOn), with a closed canopy's outline (WriteFringeTexture); PSX_FF2_FRINGE=0 at the build: none
+            int fringeCards = FarCanopyBuild && (System.Environment.GetEnvironmentVariable("PSX_RIDGEFRINGE") == "1" ||
+                                                 System.Environment.GetEnvironmentVariable("PSX_FF2_FRINGE") != "0")
                 ? BuildHorizonFringe(root.transform, detail) : 0;
             if (fine != null)
             {
@@ -715,21 +718,27 @@ namespace PSXRacing.EditorTools
             const int W = 512, H = 128;
             var top = new float[W];
             var depth = new float[W];   // how deep the crown that makes the top runs (for the shading)
-            for (int x = 0; x < W; x++) { top[x] = spruce ? 7f : 11f; depth[x] = 6f; }
-            float spacing = spruce ? 4.3f : 6.2f;
+            // (lure-far 12-06) A CLOSED CANOPY'S OUTLINE: the old row (crowns 6.2 m apart dipping to 11 m between
+            // them) read as a comb along the ridges; a forest's edge against the sky is a shallow run of domes
+            // over a closed canopy at 15-16 m with an emergent pine now and then (FAR FOREST 2 draws it)
+            for (int x = 0; x < W; x++) { top[x] = spruce ? 12f : 15.5f; depth[x] = 6f; }
+            float spacing = spruce ? 3.6f : 5.0f;
             int n = Mathf.RoundToInt(FringeTexM / spacing);
             for (int k = 0; k < n; k++)
             {
                 float cx = (k + 0.15f + 0.7f * FringeHash(k, spruce ? 7 : 3)) * FringeTexM / n;
-                float ty = (spruce ? 14f : 14.5f) + (spruce ? 11f : 8f) * FringeHash(k, 11);
-                float rx = spruce ? 1.9f + 1.4f * FringeHash(k, 13) : 3.2f + 3.2f * FringeHash(k, 13);
-                float ry = spruce ? 8f + 5f * FringeHash(k, 17) : 4.5f + 3f * FringeHash(k, 17);
+                bool emergent = !spruce && FringeHash(k, 19) < 0.09f;
+                float ty = emergent ? 20f + 1.8f * FringeHash(k, 11)   // (the card's top is 22 m over the ground)
+                         : (spruce ? 16f : 17f) + (spruce ? 7f : 4.5f) * FringeHash(k, 11);
+                float rx = emergent ? 1.6f + 0.8f * FringeHash(k, 13)
+                         : spruce ? 1.9f + 1.4f * FringeHash(k, 13) : 3.0f + 2.6f * FringeHash(k, 13);
+                float ry = emergent ? 7f : spruce ? 7f + 4f * FringeHash(k, 17) : 3.0f + 2.0f * FringeHash(k, 17);
                 for (int x = 0; x < W; x++)
                 {
                     float xm = (x + 0.5f) * FringeTexM / W;
                     float dx = Mathf.Abs(xm - cx); dx = Mathf.Min(dx, FringeTexM - dx);   // seamless
                     if (dx >= rx) continue;
-                    float y = spruce ? ty - ry * (dx / rx)                                      // a spire
+                    float y = spruce || emergent ? ty - ry * (dx / rx)                          // a spire
                                      : ty - ry + ry * Mathf.Sqrt(1f - (dx / rx) * (dx / rx));     // a dome
                     if (y > top[x]) { top[x] = y; depth[x] = ry; }
                 }

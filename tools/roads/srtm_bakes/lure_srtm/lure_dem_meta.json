@@ -13,5 +13,12 @@
     "cell": 60,
     "cols": 443,
     "rows": 369
+  },
+  "wide": {
+    "originX": -50880,
+    "originZ": -47040,
+    "cell": 240,
+    "cols": 414,
+    "rows": 394
   }
 }

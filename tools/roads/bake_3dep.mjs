@@ -309,6 +309,10 @@ for (const [k, v] of Object.entries(json)) {
 }
 stage.xyz = xyz;
 const stageText = JSON.stringify(stage);
+// (lure-far 12-06) the wide grid is not this bake's: keep the one the shipped meta has when the input (the SRTM
+// before-copy) lacks it - Lake Lure's before-copy never had one, and the 11-16 re-bake (7a9f964d) dropped it, so
+// the far land past the DEM was the DEM mirrored for three weeks
+if (!meta.wide && existsSync(metaPath)) { const shipped = JSON.parse(readFileSync(metaPath, 'utf8')); if (shipped.wide) { meta.wide = shipped.wide; console.log('  wide grid kept from the shipped meta (the input has none)'); } }
 const tilesOf = prefix => Object.entries(store.ledger.sources).filter(([k]) => k.startsWith(prefix)).map(([k, v]) => ({ file: v.url.split('/').pop(), lastModified: v.lastModified }));
 const metaOut = {
   baseM: meta.baseM, near: meta.near, far: meta.far, ...(meta.wide ? { wide: meta.wide } : {}),
