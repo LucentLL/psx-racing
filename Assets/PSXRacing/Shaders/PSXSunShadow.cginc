@@ -50,8 +50,24 @@
 #ifndef PSX_SUN_SHADOW_INCLUDED
 #define PSX_SUN_SHADOW_INCLUDED
 
-sampler2D _PSXShadowMap;
-sampler2D _PSXSkyMap;
+// THE SAMPLER BUDGET (12-07, coordinator): a D3D11 pixel shader has 16 sampler states, and PSX/Lit's HD rock face
+// (PSX_HD PSX_ROCKFACE) went over when bridge shade 3 added _PSXSkyOpenMap (PC103: the variant shipped uncompiled
+// through PC105). The four maps here are all point-filtered, clamped, without mips (SunShadows: packed numbers that
+// no filter may blend) and only ever read at LOD 0, so on D3D one inline point-clamp sampler serves all four - the
+// same texels as their own four samplers, three sampler states fewer in every shader that reads them
+// (Editor/SamplerBudgetCheck.cs). Elsewhere each keeps its own sampler2D, as before - and so does a shader that
+// defines PSX_SHADOWMAP_COMBINED first (PSX/ShadowCaster's SKYOPEN pass, which hands its own sampler2D _MainTex,
+// the sky map blitted, to PSXSkyOpenPrep).
+#if (defined(SHADER_API_D3D11) || defined(SHADER_API_D3D12)) && !defined(PSX_SHADOWMAP_COMBINED)
+Texture2D _PSXShadowMap, _PSXSkyMap, _PSXCarShadowMap, _PSXSkyOpenMap;
+SamplerState psx_point_clamp_sampler;
+#define PSX_SHADOWMAP_T Texture2D
+#define PSX_SHADOWMAP_LOD0(map, uv) map.SampleLevel(psx_point_clamp_sampler, uv, 0.0)
+#else
+sampler2D _PSXShadowMap, _PSXSkyMap, _PSXCarShadowMap, _PSXSkyOpenMap;
+#define PSX_SHADOWMAP_T sampler2D
+#define PSX_SHADOWMAP_LOD0(map, uv) tex2Dlod(map, float4(uv, 0.0, 0.0))
+#endif
 // World -> each map: xy the texel (0..1), z the ray depth (0..1).
 float4x4 _PSXShadowMatrix;
 float4x4 _PSXSkyMatrix;
@@ -64,7 +80,7 @@ float4 _PSXSkyParams;
 // nothing else, down the same rays at 3.9 cm a texel (5.5 on a touch device),
 // so a car's shadow is its silhouette and not the big map's 17.6 cm lozenge.
 // Those cars are left out of the big map. Same packing, same params layout.
-sampler2D _PSXCarShadowMap;
+// (_PSXCarShadowMap is declared with the others at the top: the sampler budget)
 float4x4 _PSXCarShadowMatrix;
 float4 _PSXCarShadowParams;
 // x = the depth bias for a receiver that is not PSX/Lit (a car's paint), in
@@ -130,9 +146,9 @@ float PSXShadeNoise(float2 p)
 
 // One texel of a map: x = the first SOLID surface's ray depth, y = the first
 // LEAF's. (A cleared texel is white and decodes to just past 1: nothing there.)
-float2 PSXShadowTexel(sampler2D map, float2 uv)
+float2 PSXShadowTexel(PSX_SHADOWMAP_T map, float2 uv)
 {
-    float4 e = tex2Dlod(map, float4(uv, 0.0, 0.0));
+    float4 e = PSX_SHADOWMAP_LOD0(map, uv);
     return float2(dot(e.rg, float2(1.0, 1.0 / 255.0)), dot(e.ba, float2(1.0, 1.0 / 255.0)));
 }
 
@@ -329,7 +345,7 @@ float PSXSkyClosedAt(float2 uv, float z)
 }
 
 // 1 where something solid in this packed map is over ray depth z at uv.
-float PSXSkyClosedIn(sampler2D map, float2 uv, float z)
+float PSXSkyClosedIn(PSX_SHADOWMAP_T map, float2 uv, float z)
 {
     float2 t = PSXShadowTexel(map, uv);
     return 1.0 - step(z, t.x);
@@ -337,7 +353,7 @@ float PSXSkyClosedIn(sampler2D map, float2 uv, float z)
 
 // (bridgeshade 2) the open share for a receiver at ray depth z under map texel uv (see PSXSkyOpen): 0 = a bore's
 // middle, 1 = an open-sided roof. uvPerM = map uv a metre.
-float PSXSkyMarchOpen(sampler2D map, float2 uv, float z, float uvPerM)
+float PSXSkyMarchOpen(PSX_SHADOWMAP_T map, float2 uv, float z, float uvPerM)
 {
         float stepM = max(_PSXBridgeStep, 0.5);
         float farM = max(_PSXBridgeFar, stepM);
@@ -378,13 +394,13 @@ float PSXSkyMarchOpen(sampler2D map, float2 uv, float z, float uvPerM)
 // _PSXSkyPrep.z metres under the texel's top surface (a road under a deck, a bore's floor under its hill): a tap is
 // closed if its own top stands higher than that. x = map uv a metre, y = ray depth a metre.
 float4 _PSXSkyPrep;
-float PSXSkyOpenPrep(sampler2D map, float2 uv)
+float PSXSkyOpenPrep(PSX_SHADOWMAP_T map, float2 uv)
 {
     float2 c = PSXShadowTexel(map, uv);
     if (c.x >= 0.999) return 1.0;
     return PSXSkyMarchOpen(map, uv, c.x + _PSXSkyPrep.y * _PSXSkyPrep.z, _PSXSkyPrep.x);
 }
-sampler2D _PSXSkyOpenMap;
+// (_PSXSkyOpenMap is declared with the others at the top: the sampler budget)
 // How much of the AMBIENT a world point keeps: 1 under open sky, down to
 // PSX_SKY_ROOFED with a roof over it, partway under a tree.
 // (night-r1 12-07, wetspecocc) the same answer at a given strength: the wet road's mirror reads the map at an hour
@@ -410,7 +426,7 @@ float PSXSkyOpenS(float3 wpos, float3 N, float leaf, float strength)
     if (_PSXBridgeShade > 2.5 && _PSXShadowParams.x > 0.5 && z > t.x)
     {
         // (bridgeshade 3) v2's answer for this texel, worked out once per sky-map redraw: ONE point tap
-        roofed = lerp(PSX_SKY_ROOFED, _PSXBridgeOpenKeep, tex2Dlod(_PSXSkyOpenMap, float4(s.xy, 0.0, 0.0)).r);
+        roofed = lerp(PSX_SKY_ROOFED, _PSXBridgeOpenKeep, PSX_SHADOWMAP_LOD0(_PSXSkyOpenMap, s.xy).r);
     }
     else if (_PSXBridgeShade > 1.5 && _PSXShadowParams.x > 0.5 && z > t.x)
     {
@@ -474,7 +490,7 @@ float PSXSkyKeepAt(float3 s, float leaf)
     float z = s.z - _PSXSkyParams.w;
     float roofed = PSX_SKY_ROOFED;
     if (_PSXBridgeShade > 2.5 && _PSXShadowParams.x > 0.5 && z > t.x)
-        roofed = lerp(PSX_SKY_ROOFED, _PSXBridgeOpenKeep, tex2Dlod(_PSXSkyOpenMap, float4(s.xy, 0.0, 0.0)).r);
+        roofed = lerp(PSX_SKY_ROOFED, _PSXBridgeOpenKeep, PSX_SHADOWMAP_LOD0(_PSXSkyOpenMap, s.xy).r);
     float keep = lerp(max(PSX_SKY_LEAVES, leaf), 1.0, step(z, t.y));
     keep = lerp(roofed, keep, step(z, t.x));
     return lerp(1.0, keep, rim);

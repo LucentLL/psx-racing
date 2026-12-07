@@ -151,6 +151,8 @@ Shader "PSX/ShadowCaster"
             #pragma fragment fragSkyOpen
             #pragma target 3.0
             float4 _PSXLightDir;
+            // the maps as sampler2Ds here: _MainTex (a sampler2D, the sky map blitted) goes to PSXSkyOpenPrep
+            #define PSX_SHADOWMAP_COMBINED 1
             #include "PSXSunShadow.cginc"
             float4 fragSkyOpen (v2f_img i) : SV_Target
             {
