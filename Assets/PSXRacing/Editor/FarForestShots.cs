@@ -117,6 +117,8 @@ namespace PSXRacing.EditorTools
                     Flush();
                     if (sets.Contains("pop")) PopTour(s);
                     Flush();
+                    if (sets.Contains("drive")) Drive(s);
+                    Flush();
                 }
                 if (sets.Contains("other"))
                     foreach (var spec in Env("FF_OTHER", "GillespieGap:1500,3500,5500").Split(';'))
@@ -668,6 +670,72 @@ namespace PSXRacing.EditorTools
             log.AppendLine($"  pop tour {t[0]:0}-{t[1]:0} m every {t[2]:0} m, pairs {t[3]:0.0} m apart, fall afternoon: {n} samples in {(System.DateTime.Now - t0).TotalMinutes:0.0} min");
         }
 
+        /// <summary>(fix 12-07, D7) THE SLOW DRIVE: every FF_DRIVE "every" metres from "from" to "to" (route metres), the
+        /// chase pose and its masks OLD and NEW at FF_DRIVE_H lines: far card pixels, SKY-BACKED card pixels (sky within
+        /// 3 px above), treeline pixels (the mask's yellow) and far land pixels, into drive.tsv - frame to frame, what
+        /// appears or goes as the car moves on. A half-size NEW frame per sample is kept for the eye.</summary>
+        static void Drive(Scene s)
+        {
+            var t = Floats(Env("FF_DRIVE", "5300,5800,20"));
+            if (t.Length < 3) return;
+            int h0 = H;
+            H = int.Parse(Env("FF_DRIVE_H", "1027"), Ci);
+            var rows = new StringBuilder("m\tmode\tcard\tcard_skybacked\ttreeline\tfarland\n");
+            var t0 = System.DateTime.Now;
+            int n = 0;
+            try
+            {
+                bool first = true;
+                for (float m = t[0]; m <= t[1] + 0.1f; m += t[2])
+                {
+                    Pose(s, m, out var eye, out var rot, out var vfov, out var shift);
+                    foreach (var mode in new[] { "old", "new" })
+                    {
+                        Mode(mode);
+                        if (first) { Condition(s, "fall", "afternoon", eye); first = false; }
+                        else DynamicSky.PrimeClouds(eye);
+                        Shader.SetGlobalFloat("_PSXFF2Debug", 1f);
+                        var mk = Render(s, eye, rot, vfov, shift);
+                        Shader.SetGlobalFloat("_PSXFF2Debug", 0f);
+                        if (mk == null) continue;
+                        var px = mk.GetPixels32();
+                        int w = mk.width, hh = mk.height;
+                        Object.DestroyImmediate(mk);
+                        bool Sky(Color32 p)
+                        {
+                            bool cy = p.r < 60 && p.g > 200 && p.b > 200, mg = p.r > 200 && p.g < 60 && p.b > 200, ye = p.r > 200 && p.g > 200 && p.b < 60;
+                            bool gr = p.r < 60 && p.g > 200 && p.b < 60, bk = p.r < 25 && p.g < 25 && p.b < 25;
+                            return !(cy || mg || ye || gr || bk);
+                        }
+                        int card = 0, sb = 0, tl = 0, land = 0;
+                        for (int y = 0; y < hh; y++)
+                            for (int x = 0; x < w; x++)
+                            {
+                                var p = px[y * w + x];
+                                if (p.r > 200 && p.g < 60 && p.b > 200) land++;
+                                else if (p.r > 200 && p.g > 200 && p.b < 60) tl++;
+                                else if (p.r < 60 && p.g > 200 && p.b > 200)
+                                {
+                                    card++;
+                                    // (the texture's rows run bottom up: "above" is a higher y)
+                                    for (int k = 1; k <= 3 && y + k < hh; k++) if (Sky(px[(y + k) * w + x])) { sb++; break; }
+                                }
+                            }
+                        rows.Append($"{m:0}\t{mode}\t{card}\t{sb}\t{tl}\t{land}\n");
+                        if (mode == "new")
+                        {
+                            var fr = Render(s, eye, rot, vfov, shift);
+                            if (fr != null) { File.WriteAllBytes(Path.Combine(outDir, $"drive_{s.id}_{m:00000}.jpg"), fr.EncodeToJPG(88)); Object.DestroyImmediate(fr); }
+                        }
+                    }
+                    n++;
+                }
+            }
+            finally { H = h0; Mode("old"); }
+            File.WriteAllText(Path.Combine(outDir, "drive.tsv"), rows.ToString());
+            log.AppendLine($"  slow drive {t[0]:0}-{t[1]:0} m every {t[2]:0} m, fall afternoon, masks OLD | NEW: {n} samples in {(System.DateTime.Now - t0).TotalMinutes:0.0} min");
+        }
+
         /// <summary>(lure-far3) THE MEASURED MATCH: per dress, at the stations at noon and in the afternoon, NEW frames
         /// and their masks; the far land's interior (magenta, 2 px in) against the far tree cards' (cyan) in the same
         /// frames, mean sRGB luma and saturation; the grade's luminance gain moved by (cards / land)^2.2 and its
@@ -683,6 +751,8 @@ namespace PSXRacing.EditorTools
                 {
                     int d = dress == "winter" ? (int)Season.Winter : dress == "summer" ? (int)Season.Summer : dress == "spring" ? (int)Season.Spring : (int)Season.Fall;
                     var at = dress == "fall" || dress == "winter" ? stations : Floats(Env("FF_CAL_EXTRA", "3576,5328,6512"));
+                    var hr = new List<float>();
+                    var frameLines = new StringBuilder();
                     for (int it = 0; it < 2; it++)
                     {
                         var lr = new List<float>(); var sr = new List<float>();
@@ -729,8 +799,19 @@ namespace PSXRacing.EditorTools
                                 float Sat(double[] a) { double mx = System.Math.Max(a[0], System.Math.Max(a[1], a[2])), mn = System.Math.Min(a[0], System.Math.Min(a[1], a[2])); return mx <= 0 ? 0f : (float)((mx - mn) / mx); }
                                 lr.Add(L(land) / Mathf.Max(1f, L(card)));
                                 sr.Add(Sat(land) / Mathf.Max(0.01f, Sat(card)));
+                                // (fix 12-07, D5) the hue too: degrees between the land's mean colour and the cards'
+                                Color.RGBToHSV(new Color((float)(land[0] / land[3] / 255.0), (float)(land[1] / land[3] / 255.0), (float)(land[2] / land[3] / 255.0)), out float hl, out _, out _);
+                                Color.RGBToHSV(new Color((float)(card[0] / card[3] / 255.0), (float)(card[1] / card[3] / 255.0), (float)(card[2] / card[3] / 255.0)), out float hc, out _, out _);
+                                float dh = Mathf.Abs(hl - hc) * 360f; if (dh > 180f) dh = 360f - dh;
+                                hr.Add(dh);
+                                frameLines.Append(string.Format(Ci, " {0:0}{1}:{2:0.00}/{3:0}deg", m, hour == "noon" ? "n" : "a", lr[lr.Count - 1], dh));
                             }
                         if (lr.Count == 0) { log.AppendLine($"  CALIB {dress}: no frame with both far land and far cards"); break; }
+                        log.AppendLine($"  CALIB {dress} pass {it} per frame (station, hour: land / cards luma / hue apart):" + frameLines);
+                        frameLines.Clear();
+                        hr.Sort();
+                        log.AppendLine(string.Format(Ci, "  CALIB {0} pass {1}: hue apart median {2:0.0} deg (max {3:0.0})", dress, it, hr[hr.Count / 2], hr[hr.Count - 1]));
+                        hr.Clear();
                         lr.Sort(); sr.Sort();
                         float r = lr[lr.Count / 2], q = sr[sr.Count / 2];
                         var g = FarForest3.Grade[d];
@@ -740,6 +821,8 @@ namespace PSXRacing.EditorTools
                         g.y = Mathf.Clamp(g.y / Mathf.Max(0.2f, q), 0.3f, 3f);
                         FarForest3.Grade[d] = g;
                         FarForest3.PushDress(d);
+                        // (fix 12-07) kept for the rest of the run through FarForest3.Init too (the variants re-init)
+                        System.Environment.SetEnvironmentVariable("PSX_FF3_GRADE" + d, string.Format(Ci, "{0},{1},{2},{3}", g.x, g.y, g.z, g.w));
                         log.AppendLine(string.Format(Ci, "  CALIB {0} pass {1}: grade now ({2:0.000}, {3:0.000}, {4:0.00}, {5:0.00})", dress, it, g.x, g.y, g.z, g.w));
                         Flush();
                     }

@@ -154,6 +154,16 @@ namespace PSXRacing.EditorTools
                     }
                     Set(e.baseMat, (int)Season.Fall);
                 }
+            // (fix 12-07) the scene's switch holds the sheets and the means (the treeline's material takes them from it)
+            foreach (var fsc in Object.FindObjectsByType<FarForest3Scene>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                fsc.sheets = sheets; fsc.means = means;
+                if (fsc.mats != null)
+                    for (int i = 0; i < fsc.mats.Length; i++)
+                        if (fsc.mats[i] != null && fsc.matDress != null && i < fsc.matDress.Length) { fsc.mats[i].SetVector("_FF3Mean", means[fsc.matDress[i]]); EditorUtility.SetDirty(fsc.mats[i]); }
+                fsc.Apply(FarForest3.On, SeasonDress.AppliedDress);
+                EditorUtility.SetDirty(fsc);
+            }
             AssetDatabase.SaveAssets();
             return $"re-baked from the scene's {far.Count} far plantings (from instance {farStart}): {info}; {mats} materials' means set; {clock.Elapsed.TotalSeconds:0.0} s";
         }
