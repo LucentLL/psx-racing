@@ -12647,9 +12647,13 @@ namespace PSXRacing.City
                     if (eaveY > wallY0 + 0.05f)
                     {
                         float wy0 = hangs ? HangFoot(i, y0, floorP, wallY0) : wallY0;
+                        float wyFoot = wy0;
                         // the ground floors: a street wall's band stands in the wall's place to its storey line
                         if (gfActive) wy0 = GroundBand(tm, a, c, wy0, eaveY + parapet, outward);
                         if (lrActive) wy0 = LowRiseWall(tm, map, a, c, wy0, eaveY + parapet, outward, i);
+                        // CITY FAULTS B (CityMeshes.FloorFix.cs): where the ground falls below the floor, a stone plinth and the storeys from the floor
+                        if (FloorFixOn && !retail && !floating && !onOutline && !hangs && wy0 == wyFoot && f.style != 3 && !skylineBuild)
+                            wy0 = PlinthBelowFloor(map, tm, a, c, outward, wy0, floorP);
                         if (eaveY + parapet > wy0 + 0.05f)
                             EmitWallStyled(tm, a, c, wy0, eaveY + parapet, outward, retail, i == frontWall, wallSlot,
                                            covShop ? fi : -1, FloorFixOn ? floorP : float.NaN);

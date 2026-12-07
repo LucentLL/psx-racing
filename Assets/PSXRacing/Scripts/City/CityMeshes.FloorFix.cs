@@ -216,6 +216,18 @@ namespace PSXRacing.City
             return hi;
         }
 
+        /// <summary>The floor EmitFootprint stands footprint fi on under the rule,
+        /// given its old one (the beacons' tower heights read it): a house or a
+        /// landmark keeps the old.</summary>
+        public static float FrontFloorFor(CityMap map, int fi, float oldFloor)
+        {
+            var f = map.footprints[fi];
+            var gf = f.part && f.outline >= 0 && f.outline < map.footprints.Length ? map.footprints[f.outline] : f;
+            if (f.style == 3 || f.landmark != 0 || gf.landmark != 0) return oldFloor;
+            float ff = FrontFloor(map, fi);
+            return float.IsNaN(ff) ? oldFloor : Mathf.Max(ff, oldFloor - FrontDropMaxM);
+        }
+
         /// <summary>EmitFootprint: the floor at the frontage, the roof with it,
         /// the walls down to the lower of the two grounds.</summary>
         static void FrontFloorApply(CityMap map, int fi, ref float y0, ref float top, ref float floorP)
@@ -261,7 +273,8 @@ namespace PSXRacing.City
             if (!shopFront || fixMap == null)
             {
                 if (shopFront) { EmitRetailWallOld(tm, a, c, y0, y1, outward, wallSlot, baysSeed, floor); return; }
-                EmitFacadeQuad(tm, wallSlot, a, c, y0, split, outward);
+                float ya = PlinthBelowFloor(fixMap, tm, a, c, outward, y0, floor);
+                if (split > ya + 0.05f) EmitFacadeQuad(tm, wallSlot, a, c, ya, split, outward);
                 if (y1 > split + 0.2f) EmitFacadeQuad(tm, wallSlot, a, c, split, y1, outward);
                 return;
             }
@@ -311,6 +324,27 @@ namespace PSXRacing.City
             EmitStorefront(tm, a, c, floor, split, y1, outward);
             AuditShopFronts(a, c, outward, baysSeed >= 0, floor, y0);
             if (y1 > split + 0.2f) EmitFacadeQuad(tm, wallSlot, a, c, split, y1, outward);
+        }
+
+        /// <summary>A wall that is not a shopfront, where its ground falls below the
+        /// building's floor: a stone plinth from its foot to the floor and the
+        /// atlas from the floor (its storeys whole); returns where the atlas
+        /// starts (the foot, as before, where the ground is at the floor).</summary>
+        static float PlinthBelowFloor(CityMap map, TileMeshes tm, Vector2 a, Vector2 c, Vector2 n, float y0, float floor)
+        {
+            if (map == null || skylineBuild || proxyBuild || floor - y0 < BuildingSink + 0.05f) return y0;
+            float len = Vector2.Distance(a, c);
+            if (len < 0.5f) return y0;
+            int k = Mathf.Max(2, Mathf.CeilToInt(len / 2f));
+            float lo = float.PositiveInfinity;
+            for (int j = 0; j <= k; j++)
+            {
+                var p = Vector2.Lerp(a, c, j / (float)k) + n * 0.5f;
+                lo = Mathf.Min(lo, FrontGround(map, p.x, p.y));
+            }
+            if (lo > floor - 0.10f) return y0;
+            FloorPlinth(tm, a, c, y0, floor, n);
+            return floor;
         }
 
         /// <summary>A stone plinth (column 7's stone under the building's tint: the facade bucket, no draw) from y0 to y1.</summary>

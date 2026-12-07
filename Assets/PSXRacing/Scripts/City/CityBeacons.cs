@@ -254,7 +254,7 @@ namespace PSXRacing.City
             beacons = 0;
             foreach (var kv in topOf)
             {
-                float ground = GroundOf(map, fs[kv.Key]);
+                float ground = GroundOf(map, kv.Key);
                 if (kv.Value.y - ground < MinTowerM) continue;
                 uint h = (uint)kv.Key * 2654435761u;
                 float phase = (h >> 8) / 16777216f;
@@ -271,7 +271,7 @@ namespace PSXRacing.City
             foreach (var kv in topOf)
             {
                 var of = fs[kv.Key];
-                float ground = GroundOf(map, of);
+                float ground = GroundOf(map, kv.Key);
                 float towerH = kv.Value.y - ground;
                 if (towerH < MinTowerM) continue;
                 int si = -1;
@@ -348,7 +348,7 @@ namespace PSXRacing.City
                 float top = float.MinValue;
                 foreach (var p in vs) top = Mathf.Max(top, p.y);
                 var of = fs[key];
-                float ground = GroundOf(map, of);
+                float ground = GroundOf(map, key);
                 float towerH = top - ground;
                 if (towerH < MinTowerM) continue;
                 bool flash = towerH >= FlashMinM;
@@ -765,11 +765,14 @@ namespace PSXRacing.City
 
         /// <summary>The ground a building stands on, as the tiles find it
         /// (CityMeshes.EmitFootprint: the lowest under its outline).</summary>
-        static float GroundOf(CityMap map, CityMap.Footprint f)
+        static float GroundOf(CityMap map, int fi)
         {
+            var f = map.footprints[fi];
             float g = float.MaxValue;
             foreach (var p in f.pts) g = Mathf.Min(g, CityElevation.GroundY(map, p.x, p.y));
-            return g == float.MaxValue ? 0f : g;
+            if (g == float.MaxValue) return 0f;
+            // city faults B (CityMeshes.FloorFix.cs): the floor the tiles stand it on now - its frontage's
+            return CityMeshes.FloorFixOn ? CityMeshes.FrontFloorFor(map, fi, g) : g;
         }
 
         /// <summary>A roof's corners: its outline's extreme point toward each
