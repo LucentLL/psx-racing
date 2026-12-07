@@ -191,6 +191,12 @@ namespace PSXRacing.EditorTools
                     log.Append(string.Format(Ci, "{0}\tedge e{1} '{2}' s {3:0.0}\tcar ({4:0.0}, {5:0.00}, {6:0.0}) fwd ({7:0.00}, {8:0.00}) {9}\n",
                                              id, ei, ed.name, s0, pos.x, pos.y, pos.z, t3.x, t3.z, why));
                     ShootAll(cam, sun, id, poses, weathers, modes, System.Array.IndexOf(timeId.Split(','), id) >= 0, wpx, h);
+                    // (fix round) the night map in motion at this place: PSX_N1_DRIVE = ids
+                    if (System.Array.IndexOf((System.Environment.GetEnvironmentVariable("PSX_N1_DRIVE") ?? "").Split(','), id) >= 0)
+                    {
+                        try { Drive(cam, sun, id, poses[0], t3, car, player, pos, rot); }
+                        catch (System.Exception ex) { log.Append("DRIVE " + id + " FAILED " + ex + "\n"); }
+                    }
                     world.DropAll();
                 }
                 log.Append("NIGHTR1 OK\n");
@@ -340,6 +346,77 @@ namespace PSXRacing.EditorTools
             SunShadows.HoldSky = false;
             SetMode("old");
             if (globals != null) globals.Apply();
+        }
+
+        // ------------------------------------------------------------------
+        //  THE NIGHT MAP IN MOTION (fix round; PSX_N1_DRIVE = ids): the car and
+        //  the chase camera moved along the road in 3 m steps up to the place's
+        //  pose, the wet mirror's row on, night rain (PSX_N1_DRIVEWX, default
+        //  rainnossr: a phone's). At each step three frames: HELD - the map as
+        //  play holds it, drawn where the camera was at the last redraw (play
+        //  redraws once the camera has gone SkyRedrawM since); FRESH - the map
+        //  drawn right here; FRESH2 - again (the rain rings' own frame-to-frame
+        //  noise). |HELD - FRESH| beyond |FRESH2 - FRESH| is what a redraw
+        //  changes on screen when it comes: the pop, if any.
+        // ------------------------------------------------------------------
+        static void Drive(Camera cam, Light sun, string id, (string name, Vector3 eye, Quaternion r, float fov) p, Vector3 t3,
+                          CarController car, GameObject player, Vector3 carPos, Quaternion carRot)
+        {
+            string wn = System.Environment.GetEnvironmentVariable("PSX_N1_DRIVEWX") ?? "rainnossr";
+            bool ssr = !wn.EndsWith("nossr");
+            RaceHandoff.CalendarDay = 320;
+            RaceHandoff.WeatherOverride = (int)Weather.Rain;
+            TimeOfDay.Apply(TimeOfDay.Night, sun);
+            var globals = Object.FindAnyObjectByType<PSXGlobals>();
+            NightGlow.PreviewAll(TimeOfDay.At(TimeOfDay.Night).lightsOn);
+            foreach (var lights in Object.FindObjectsByType<CarLights>(FindObjectsInactive.Exclude)) lights.PreviewBuild(true);
+            WetReflections.PreviewSet(ssr ? cam : null, ssr ? 1 : 0);
+            float baseFov = cam.fieldOfView;
+            cam.fieldOfView = p.fov;
+            SetMode("wso");
+            if (globals != null) globals.Apply();
+            void Put(float d)
+            {
+                var e = p.eye + t3 * d;
+                if (car != null) car.TeleportTo(carPos + t3 * d, carRot); else player.transform.SetPositionAndRotation(carPos + t3 * d, carRot);
+                cam.transform.SetPositionAndRotation(e, p.r);
+                Rain2Driver.Preview(cam, 1f, 1f);
+                CarLights.PushGlobals();
+                StreetLights.Push(e, p.r * Vector3.forward);
+            }
+            float anchor = float.NegativeInfinity;
+            try
+            {
+                for (int i = 0; i <= 10; i++)
+                {
+                    float d = -30f + 3f * i;
+                    if (float.IsNegativeInfinity(anchor) || d - anchor > SunShadows.SkyRedrawM) anchor = d;
+                    // the map as play holds it: drawn where the camera stood at the last redraw
+                    Put(anchor);
+                    SunShadows.HoldSky = false;
+                    SunShadows.RenderFor(cam);
+                    SunShadows.HoldSky = true;
+                    Put(d);
+                    var e = p.eye + t3 * d;
+                    string tag = $"nightr1/drive_{id}_{wn}_{(int)Mathf.Round(-d):00}";
+                    int drawn = SunShadows.WetMapDrawn;
+                    PSXScreenshotTool.ShotAs(cam, tag + "_held", e, p.r);
+                    int heldDraws = SunShadows.WetMapDrawn - drawn;
+                    SunShadows.HoldSky = false;
+                    PSXScreenshotTool.ShotAs(cam, tag + "_fresh", e, p.r);
+                    PSXScreenshotTool.ShotAs(cam, tag + "_fresh2", e, p.r);
+                    log.Append(string.Format(Ci, "    DRIVE {0} {1} d {2:+0;-0;0} m: map drawn at d {3:+0;-0;0} m ({4:0.0} m behind), redraws during the held frame {5}, half extent {6:0} m, wet map drawn {7}\n",
+                                             id, wn, d, anchor, d - anchor, heldDraws, SunShadows.HalfExtent, SunShadows.WetMapDrawn));
+                }
+            }
+            finally
+            {
+                SunShadows.HoldSky = false;
+                Put(0f);
+                cam.fieldOfView = baseFov;
+                SetMode("old");
+                if (globals != null) globals.Apply();
+            }
         }
 
         // ------------------------------------------------------------------
