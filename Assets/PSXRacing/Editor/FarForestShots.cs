@@ -75,6 +75,9 @@ namespace PSXRacing.EditorTools
                 var s = Open(venue);
                 if (s != null)
                 {
+                    // (lure-far3) the crown sheets re-baked from this scene's own far plantings (no scene build)
+                    if (sets.Contains("rebake")) { log.AppendLine("  REBAKE " + PSXRacingBuilder.RebakeFarForest3Sheets(venue)); Flush(); }
+                    if (sets.Contains("calib")) Calibrate(s, stations);
                     if (sets.Contains("match")) Match(s);
                     Flush();
                     if (sets.Contains("frames")) Frames(s, stations, dresses, hours, modes, "", true);
@@ -124,6 +127,14 @@ namespace PSXRacing.EditorTools
             }
         }
 
+        /// <summary>(lure-far3) Run, then the sampler budget (SamplerBudgetCheck.Run, which quits the editor) in the
+        /// same editor session: one start-up less under the lock.</summary>
+        public static void RunThenSamplers()
+        {
+            Run();
+            SamplerBudgetCheck.Run();
+        }
+
         static void Build(string venue)
         {
             var t0 = System.DateTime.Now;
@@ -136,8 +147,8 @@ namespace PSXRacing.EditorTools
             {
                 File.Copy(blog, Path.Combine(outDir, "build_log_" + venue + ".txt"), true);
                 foreach (var line in File.ReadAllLines(blog))
-                    if (line.Contains("Stage horizon") || line.Contains("far forest") || line.Contains("ridge fringe"))
-                        log.AppendLine("  | " + (line.Length > 400 ? line.Substring(0, 400) : line));
+                    if (line.Contains("Stage horizon") || line.Contains("far forest") || line.Contains("ridge fringe") || line.Contains("Far forest 3") || line.StartsWith("  Winter:") || line.StartsWith("  Fall:") || line.StartsWith("  Spring:") || line.StartsWith("  Summer:") || line.StartsWith("  Snow:"))
+                        log.AppendLine("  | " + (line.Length > 900 ? line.Substring(0, 900) : line));
             }
             Flush();
         }
@@ -537,6 +548,75 @@ namespace PSXRacing.EditorTools
             File.WriteAllText(Path.Combine(outDir, "pop_pairs.tsv"), rows.ToString());
             log.AppendLine($"  pop tour {t[0]:0}-{t[1]:0} m every {t[2]:0} m, pairs {t[3]:0.0} m apart, fall afternoon: {n} samples in {(System.DateTime.Now - t0).TotalMinutes:0.0} min");
         }
+
+        /// <summary>(lure-far3) THE MEASURED MATCH: per dress, at the stations at noon and in the afternoon, NEW frames
+        /// and their masks; the far land's interior (magenta, 2 px in) against the far tree cards' (cyan) in the same
+        /// frames, mean sRGB luma and saturation; the grade's luminance gain moved by (cards / land)^2.2 and its
+        /// saturation gain by the saturations' ratio, twice. The result is logged (to become FarForest3.GradeDefault)
+        /// and kept for the rest of the run.</summary>
+        static void Calibrate(Scene s, float[] stations)
+        {
+            var dresses = Env("FF_CAL_DRESSES", "fall,winter,summer,spring").Split(',');
+            int h0 = H; H = int.Parse(Env("FF_CAL_H", "1027"), Ci);
+            try
+            {
+                foreach (var dress in dresses)
+                {
+                    int d = dress == "winter" ? (int)Season.Winter : dress == "summer" ? (int)Season.Summer : dress == "spring" ? (int)Season.Spring : (int)Season.Fall;
+                    var at = dress == "fall" || dress == "winter" ? stations : Floats(Env("FF_CAL_EXTRA", "3576,5328,6512"));
+                    for (int it = 0; it < 2; it++)
+                    {
+                        var lr = new List<float>(); var sr = new List<float>();
+                        foreach (var m in at)
+                            foreach (var hour in new[] { "noon", "afternoon" })
+                            {
+                                Pose(s, m, out var eye, out var rot, out var vfov, out var shift);
+                                Mode("new");
+                                Condition(s, dress, hour, eye);
+                                Shader.SetGlobalFloat("_PSXFF2Debug", 1f);
+                                var mk = Render(s, eye, rot, vfov, shift);
+                                Shader.SetGlobalFloat("_PSXFF2Debug", 0f);
+                                var fr = Render(s, eye, rot, vfov, shift);
+                                if (mk == null || fr == null) continue;
+                                var mp = mk.GetPixels32(); var fp = fr.GetPixels32();
+                                int w = mk.width, hh = mk.height;
+                                double[] land = new double[4], card = new double[4];
+                                for (int y = 2; y < hh - 2; y++)
+                                    for (int x = 2; x < w - 2; x++)
+                                    {
+                                        int i = y * w + x;
+                                        int k = Key(mp[i]);
+                                        if (k == 0 || Key(mp[i - 2]) != k || Key(mp[i + 2]) != k || Key(mp[i - 2 * w]) != k || Key(mp[i + 2 * w]) != k) continue;
+                                        var acc = k == 1 ? land : card;
+                                        acc[0] += fp[i].r; acc[1] += fp[i].g; acc[2] += fp[i].b; acc[3]++;
+                                    }
+                                Object.DestroyImmediate(mk); Object.DestroyImmediate(fr);
+                                if (land[3] < 2000 || card[3] < 2000) continue;
+                                float L(double[] a) => (float)((0.299 * a[0] + 0.587 * a[1] + 0.114 * a[2]) / a[3]);
+                                float Sat(double[] a) { double mx = System.Math.Max(a[0], System.Math.Max(a[1], a[2])), mn = System.Math.Min(a[0], System.Math.Min(a[1], a[2])); return mx <= 0 ? 0f : (float)((mx - mn) / mx); }
+                                lr.Add(L(land) / Mathf.Max(1f, L(card)));
+                                sr.Add(Sat(land) / Mathf.Max(0.01f, Sat(card)));
+                            }
+                        if (lr.Count == 0) { log.AppendLine($"  CALIB {dress}: no frame with both far land and far cards"); break; }
+                        lr.Sort(); sr.Sort();
+                        float r = lr[lr.Count / 2], q = sr[sr.Count / 2];
+                        var g = FarForest3.Grade[d];
+                        log.AppendLine(string.Format(Ci, "  CALIB {0} pass {1}: {2} frames, land / cards luma median {3:0.000} (range {4:0.000}-{5:0.000}), saturation {6:0.000}; grade was ({7:0.000}, {8:0.000})",
+                                                     dress, it, lr.Count, r, lr[0], lr[lr.Count - 1], q, g.x, g.y));
+                        g.x = Mathf.Clamp(g.x * Mathf.Pow(1f / Mathf.Max(0.2f, r), 2.2f), 0.2f, 6f);
+                        g.y = Mathf.Clamp(g.y / Mathf.Max(0.2f, q), 0.3f, 3f);
+                        FarForest3.Grade[d] = g;
+                        FarForest3.PushDress(d);
+                        log.AppendLine(string.Format(Ci, "  CALIB {0} pass {1}: grade now ({2:0.000}, {3:0.000}, {4:0.00}, {5:0.00})", dress, it, g.x, g.y, g.z, g.w));
+                        Flush();
+                    }
+                }
+            }
+            finally { H = h0; }
+        }
+
+        /// <summary>A mask pixel's key: 1 far land (magenta), 2 far card (cyan), 0 anything else.</summary>
+        static int Key(Color32 p) => p.r > 200 && p.g < 60 && p.b > 200 ? 1 : p.r < 60 && p.g > 200 && p.b > 200 ? 2 : 0;
 
         /// <summary>(lure-far3) The crown sheets AS THE GAME READS THEM: each dress's imported texture (compressed,
         /// mipped) decoded through the GPU at its full size and at a quarter, for the tile checks.</summary>
