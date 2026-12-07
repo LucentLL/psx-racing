@@ -32,7 +32,7 @@ namespace PSXRacing.EditorTools
         static readonly int ProbeId = Shader.PropertyToID("_PSXPaintProbe");
         static readonly int MainTexId = Shader.PropertyToID("_MainTex");
 
-        static readonly Dictionary<string, Color> Colours = new Dictionary<string, Color>
+        internal static readonly Dictionary<string, Color> Colours = new Dictionary<string, Color>
         {
             { "black", new Color(0.035f, 0.035f, 0.04f) },
             { "white", new Color(0.93f, 0.93f, 0.92f) },
@@ -100,7 +100,7 @@ namespace PSXRacing.EditorTools
         static readonly Dictionary<Renderer, Material[]> originals = new Dictionary<Renderer, Material[]>();
         static readonly List<Object> made = new List<Object>();
 
-        static void Remember(IEnumerable<Renderer> rends)
+        internal static void Remember(IEnumerable<Renderer> rends)
         {
             originals.Clear();
             foreach (var r in rends)
@@ -108,7 +108,7 @@ namespace PSXRacing.EditorTools
                     originals[r] = r.sharedMaterials;
         }
 
-        static void Restore()
+        internal static void Restore()
         {
             foreach (var kv in originals) if (kv.Key != null) kv.Key.sharedMaterials = kv.Value;
             foreach (var o in made) if (o != null) Object.DestroyImmediate(o);
@@ -146,7 +146,7 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>Repaint every PSX/CarPaint material on the remembered renderers (from their originals).</summary>
-        static void Repaint(string key, Color target)
+        internal static void Repaint(string key, Color target)
         {
             foreach (var o in made) if (o != null) Object.DestroyImmediate(o);
             made.Clear();

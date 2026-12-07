@@ -605,6 +605,7 @@ Shader "PSX/CarPaint"
             // are #ifndef-guarded defaults.
             #include "PSXSkyReflect.cginc"
             #include "PSXCarDrops.cginc"
+            #include "PSXCarBeads.cginc"    // (carbeads 12-07) the paint's beads: sky-facing panels, sparks, every distance
             #include "PSXCarDamage.cginc"   // R1a part 2a: the hit on the body (DamageLook)
             // DAMAGE ROUND 2: the panes and the lenses that read as broken, the wheels' rash (PSXCarGlass.cginc)
             #ifdef PSX_CAR_HD
@@ -1084,8 +1085,16 @@ Shader "PSX/CarPaint"
                 // a little lens: the paint deeper under a bead, a dark rim,
                 // the sky in its dome and one glint where it faces the light.
                 // Snow is white in the light the paint gets. Not on a wheel.
-                if (_PSXCarDrops.x + _PSXCarDrops.y > 0.002)
+                // (carbeads 12-07, PSXCarBeads.cginc: _PSXCarBeads.x 1) the PAINT's beads drawn by the new model,
+                // from the rain falling OR the film it left (none on a dry car); the glass keeps this block as it was
+                float cbOn = step(0.5, _PSXCarBeads.x) * step(_PSXCarDrops2Off.x, 0.5);
+                float cbAmt = cbOn * saturate(max(_PSXCarDrops.x, saturate(_PSXCarWet))) * (1.0 - saturate(_PSXCarDrops.y));
+                float3 cbSpark = float3(0.0, 0.0, 0.0);
+                float3 cbDbg = float3(0.0, 0.0, 0.0);
+                float cbRim = 0.0;   // (carbeads) the beads' rims on light paint: laid on the picture after the shoulder
+                if (_PSXCarDrops.x + _PSXCarDrops.y + cbAmt > 0.002)
                 {
+                    float3 colIn = col;
                     float3 axisL = float3(length(unity_ObjectToWorld._m00_m10_m20), length(unity_ObjectToWorld._m01_m11_m21),
                                           length(unity_ObjectToWorld._m02_m12_m22));
                     float3 downB = normalize(mul((float3x3)unity_WorldToObject, float3(0, -1, 0)) * axisL);
@@ -1131,12 +1140,129 @@ Shader "PSX/CarPaint"
                     }
                     float flake = smoothstep(0.05, 0.35, snowH);
                     col = lerp(col, light * 0.92, flake * 0.92);
+                    if (cbOn > 0.5)
+                    {
+                        // THE BEAD PLANE: the panel's projection (CarDropsH's, by its largest axis) and its axes in
+                        // the world, square to the panel (the geometric normal: beads sit on the panel, not in a groove)
+                        float3 bnB = normalize(i.bnrm);
+                        float3 abB = abs(bnB);
+                        float topB = step(abB.x, abB.y) * step(abB.z, abB.y);
+                        float sideB = (1.0 - topB) * step(abB.z, abB.x);
+                        float endB = 1.0 - topB - sideB;
+                        float2 qb = i.bpos.xz * topB + i.bpos.zy * sideB + i.bpos.xy * endB;
+                        float3 Np = normalize(i.wnrm);
+                        float3 Tb = unity_ObjectToWorld._m00_m10_m20 * (topB + endB) + unity_ObjectToWorld._m02_m12_m22 * sideB;
+                        float3 Bb = unity_ObjectToWorld._m02_m12_m22 * topB + unity_ObjectToWorld._m01_m11_m21 * (sideB + endB);
+                        Tb -= Np * dot(Tb, Np);
+                        Tb *= rsqrt(max(dot(Tb, Tb), 1e-8));
+                        Bb -= Np * dot(Bb, Np) + Tb * dot(Bb, Tb);
+                        Bb *= rsqrt(max(dot(Bb, Bb), 1e-8));
+                        // the pixel's footprint on the panel (m): both axes, not the long one alone (THE CAUSE)
+                        float2 jx = ddx(qb), jy = ddy(qb);
+                        float detJ = jx.x * jy.y - jy.x * jx.y;
+                        float aPx = max(abs(detJ), 1e-12);
+                        float pxLen = sqrt(aPx);
+                        float detS = detJ >= 0.0 ? max(detJ, 1e-12) : min(detJ, -1e-12);
+                        float2x2 Jinv = float2x2(jy.y, -jy.x, -jx.y, jx.x) / detS;
+                        // WHERE: the PAINT that faces the sky (the sides, the glass, trim and wheels keep the block above
+                        // exactly as it was - and cost nothing more: the rest is skipped there, the derivatives are taken)
+                        float skyK = smoothstep(CB_SKY_LO, CB_SKY_HI, Np.y);
+                        float paintB = pr > 0.5 ? mPaint : 1.0 - glass;   // the shell's paint class, or the old rule's not-glass
+                        float whereB = skyK * paintB * (1.0 - dull);
+                        if (whereB > 0.001)
+                        {
+                        // WHICH: CD2's own small beads - its cell, sizes, share and life - from the rain falling OR the film
+                        // it left; with no rain falling they stay put and shrink as the car dries
+                        float windB = saturate(saturate(_PSXCarWind.w) * 1.5);
+                        float densB = cbAmt * lerp(0.60, 0.45, windB);
+                        float dryB = max(step(_PSXCarDrops.w, -0.5), 1.0 - saturate(_PSXCarDrops.x * 4.0));
+                        float keepB = (1.0 - cd2Wipe) * whereB;
+                        float oneB = step(0.5, _PSXCarBeads.y);   // the first round's sampling (the bench's shimmer A/B only)
+                        // THE LIGHTS, the same in every bead: the sun, the lamp table (one direction, the brightest wins), the
+                        // beams of a car behind (from about the eye), the sky above (broad); where each spark sits in a bead
+                        float3 dirL, colL;
+                        CBLamps(i.wpos, dirL, colL);
+                        float3 Ls = normalize(_PSXLightDir.xyz);
+                        float3 sunI = _PSXLightColor.rgb * (sunVis * expo * CB_GAIN_SUN) * saturate(dot(Ls, Np) * 4.0 + 0.6);
+                        float3 lampI = colL * (expo * CB_GAIN_LAMP) * saturate(dot(dirL, Np) * 4.0 + 0.6);
+                        float3 headI = headD * (expo * CB_GAIN_HEAD);
+                        float3 skyI = _PSXSkyAmbient.rgb * (expo * skyOpen * CB_GAIN_SKY);
+                        float3 sS = CBSparkAt(normalize(Ls + V), Tb, Bb, Np, V);
+                        float3 sL = CBSparkAt(normalize(dirL + V), Tb, Bb, Np, V);
+                        float3 sH = CBSparkAt(V, Tb, Bb, Np, V);
+                        float3 sK = CBSparkAt(normalize(float3(0.0, 1.0, 0.0) + V), Tb, Bb, Np, V);
+                        // THE LEVELS, by how far the pixel's one-pixel tent reaches across the panel (per grid axis, in cells):
+                        // level 0 (7 mm cells) while its 3 x 3 cells hold every bead the tent can touch (under 0.85 of a cell),
+                        // level 1 (14 mm, the same water as a quarter as many beads) to 1.7, then the cells' mean - weights, no switch
+                        float2 extB = float2(abs(jx.x) + abs(jy.x), abs(jx.y) + abs(jy.y)) / CB_CELL;
+                        float ext0 = max(extB.x, extB.y);
+                        float w1 = smoothstep(0.65, 0.85, ext0) * (1.0 - oneB);
+                        float wAvg = oneB > 0.5 ? smoothstep(0.7, 2.0, pxLen / CB_CELL) : smoothstep(1.10, 1.70, ext0);
+                        float2 bd0 = float2(0.0, 0.0), bd1 = float2(0.0, 0.0);
+                        float4 sp0 = float4(0.0, 0.0, 0.0, 0.0), sp1 = float4(0.0, 0.0, 0.0, 0.0);
+                        float4 best0 = float4(0.0, 0.0, 0.0, 0.0), best1 = float4(0.0, 0.0, 0.0, 0.0);
+                        if (w1 < 0.999 && wAvg < 0.999)
+                            CBLevel(qb, CB_CELL, 1.7, densB, dryB, 1.0, oneB, Jinv, pxLen, sS.xy, sL.xy, sH.xy, sK.xy, bd0, sp0, best0);
+                        if (w1 > 0.001 && wAvg < 0.999)
+                            CBLevel(qb, CB_CELL * 2.0, 5.3, densB, dryB, 0.0, 0.0, Jinv, pxLen, sS.xy, sL.xy, sH.xy, sK.xy, bd1, sp1, best1);
+                        float2 bdR = lerp(bd0, bd1, w1) * keepB;   // (an energy: a splat may hold over a pixel's worth)
+                        float2 bdB = saturate(bdR);
+                        float4 spB = lerp(sp0, sp1, w1) * keepB;
+                        // the bead with the most of this pixel (level 0), drawn large: its dome's normal here and water's Fresnel
+                        float rB = max(best0.z, 1e-6);
+                        float2 pB = best0.xy / rB;
+                        float plB = length(pB);
+                        float rPx = best0.z / pxLen;
+                        float resB = (oneB > 0.5 ? smoothstep(0.6, 1.4, rPx) : smoothstep(1.2, 2.4, rPx)) * (1.0 - w1);
+                        float covB = saturate(best0.w * keepB);
+                        float2 pcB = pB / max(plB, 1.0);
+                        float3 nbW = normalize(Np * sqrt(max(1.0 - CB_SIN_EDGE * CB_SIN_EDGE * dot(pcB, pcB), 0.0))
+                                             + (Tb * pcB.x + Bb * pcB.y) * CB_SIN_EDGE);
+                        float fB = 1.0 - saturate(dot(nbW, V));
+                        float FB = CB_WATER_F0 + (1.0 - CB_WATER_F0) * fB * fB * fB * fB * fB;
+                        // what it mirrors: the world along its own normal (drawn large), or about halfway between the
+                        // sky and the panel's own mirror (its mean, under a pixel); below the horizon the road, dark
+                        float3 RbU = normalize(lerp(normalize(Np + R), reflect(-V, nbW), resB));
+                        float lodB = lerp(6.0, clamp(log2(163.0 / max(rPx, 0.5)), 2.0, 6.0), resB);
+                        float3 envB;
+                        if (_PSXEnvOn > 0.5) envB = PSXEnvIn(RbU, lodB);
+                        else envB = SkyIn(RbU, 2.5) * PSXAdaptGain();
+                        envB *= lerp(0.25, 1.0, smoothstep(-0.12, 0.08, RbU.y));
+                        // THE COAT'S RULE (PC102): a bead drawn large shows its own mirror only where that is brighter than
+                        // what is already there (the sky's crescent on a dark coat, a lamp's image); under a pixel its mean light
+                        // goes on top; past 1.7 cells the cells' mean (the same light per square metre)
+                        float rMean = CB_CELL * 0.5 * (CD2_RS_MIN + CD2_RS_MAX);
+                        float areaB = saturate(densB * (1.0 - cd2Wipe)) * whereB * 0.75 * 3.14159 * rMean * rMean / (CB_CELL * CB_CELL);
+                        float3 colNew = col;
+                        float3 mirB = colIn * (1.0 - FB) + envB * FB;
+                        colNew = lerp(colNew, max(colNew, mirB), covB * resB);
+                        colNew += envB * (CB_AVG_REFL * bdR.x * (1.0 - resB));
+                        colNew = lerp(colNew, col + envB * (CB_AVG_REFL * areaB), wAvg);
+                        // THE RIM, on light paint (a spark cannot read on white): the steep dome mirrors the dark street and
+                        // traps the light it lets in; dark and saturated paint keep the never-darker look (the first round's).
+                        // Laid on the PICTURE, after the shoulder and the coat's dry floor below: a white car sits on the
+                        // shoulder, where a darker radiance barely moves the picture, and the floor (the coat never under
+                        // the bare paint) would lift it back - the rim is the water's, not the coat's
+                        float lightB = smoothstep(CB_LIGHT_LO, CB_LIGHT_HI, dot(tex.rgb, float3(0.30, 0.59, 0.11))) * (1.0 - oneB);
+                        // THE SPARKS: each bead's, through the tent (steady under motion), or their mean
+                        float3 spark = sunI * (sS.z * spB.x) + lampI * (sL.z * spB.y) + headI * (sH.z * spB.z) + skyI * (sK.z * spB.w);
+                        float areaS = areaB * CB_SPARK * CB_SPARK, areaK = areaB * CB_SPARK_SKY * CB_SPARK_SKY;
+                        float3 sparkAvg = (sunI * sS.z + lampI * sL.z + headI * sH.z) * areaS + skyI * (sK.z * areaK);
+                        spark = lerp(spark, sparkAvg, wAvg);
+                        colNew += spark;
+                        // the glass keeps its own beads (the block above)
+                        col = lerp(colNew, col, glass);
+                        cbSpark = spark * (1.0 - glass);
+                        cbRim = saturate(CB_RING * lightB * lerp(bdB.y, areaB * CB_RING_MEAN, wAvg)) * (1.0 - glass);
+                        cbDbg = float3(lerp(bdB.x, areaB, wAvg) * (1.0 - glass), dot(cbSpark, float3(0.30, 0.59, 0.11)), skyK);
+                        }
+                    }
                 }
                 // THE EMITTER MASK (PSXTone.cginc): the GLINTS are light
                 // sources - the soft halation the owner signed off round
                 // "lamps and glints" - and neither the paint under them nor
                 // the flake's broad sheen is.
-                float emit = PSXEmitShare(_PSXLightColor.rgb * (glint * dullSpec * sunVis) * expo + lampGlint, col);
+                float emit = PSXEmitShare(_PSXLightColor.rgb * (glint * dullSpec * sunVis) * expo + lampGlint + cbSpark, col);
 
                 // THE SHOULDER, on the brightest channel so the hue holds:
                 // a white car in full sun keeps its shape instead of clipping.
@@ -1167,6 +1293,8 @@ Shader "PSX/CarPaint"
                         ls *= (PAINT_TOE + (PAINT_MAX - PAINT_TOE) * (1.0 - exp(-(tl - PAINT_TOE) / (PAINT_MAX - PAINT_TOE)))) / tl;
                     col = lerp(col, max(col, ls), mPaint * (1.0 - glass));
                 }
+                // (carbeads) THE RIMS of the beads on light paint, on the picture (see THE RIM in the drop block)
+                col *= 1.0 - cbRim;
 
                 // THE LAMP CONTROL MAP (the LAMP_* block above). Skipped by one
                 // uniform branch unless CarLights has lit something on THIS
@@ -1210,6 +1338,7 @@ Shader "PSX/CarPaint"
                     else if (_PSXPaintDebug < 11.5) col = float3(0, 0, 0); // the car's mask: this...
                     else if (_PSXPaintDebug < 12.5) col = float3(1.0, 1.0 - dull, 1.0 - glass); // ...against this
                     else if (_PSXPaintDebug < 13.5) col = hi;             // 13: the glints (sun + lamps), exposed
+                    else if (_PSXPaintDebug > 20.5) col = cbDbg;          // 21: (carbeads) bead cover, spark luminance, sky-facing
                     else if (_PSXPaintDebug > 19.5) col = (_CarMatMaskOn > 0.5 ? mClass.a : 1.0 - glass).xxx * (1.0 - dull); // 20: paint (mask A, or not-glass)
                     else if (_PSXPaintDebug > 18.5) col = _CarMatMaskOn > 0.5 ? mClass.rgb : float3(glass, 0, dull);   // 19: mask R glass, G metal, B trim
                     else col = float3(hdAO, hdRoughK, 0);                 // 14: the HD tier's AO and lacquer share
