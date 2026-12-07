@@ -50,8 +50,9 @@ namespace PSXRacing.EditorTools
         {
             public int type;          // 0 house, 1 shop, 2 motel, 3 office
             public int win, door, shopV;
-            public string trim, shutter, wall;
+            public string trim, shutter, wall, awning;
             public float bay;
+            public bool pitched;
         }
 
         static Town2Style Town2StyleFor(int h, string kind, string zone, string role, bool shop, int floors, float area, string wall)
@@ -73,6 +74,8 @@ namespace PSXRacing.EditorTools
             if (wall == "darkwood" || wall == "cedar") s.trim = (h / 31) % 2 == 0 ? "trim_cream" : "trim_green";
             s.shutter = s.type == 0 && (h / 37) % 3 != 0 ? ((h / 41) % 2 == 0 ? "shutter_green" : "shutter_black") : null;
             s.bay = s.type == 2 ? 3.6f : s.type == 3 ? 2.4f : 2.9f;
+            // a striped canvas awning over two shops in three (only on a street wall no porch stands on)
+            s.awning = s.type == 1 && (h / 53) % 3 != 0 ? new[] { "awn_green", "awn_red", "awn_blue" }[(h / 59) % 3] : null;
             // the wall: the old pick mapped onto the new art, with a colour per building
             switch (wall)
             {
@@ -118,6 +121,11 @@ namespace PSXRacing.EditorTools
                 case "trim_brown": return MakeMat(P + "TrimBrown", LureTex2 + "t2_trim.png", tint: new Color(0.50f, 0.36f, 0.25f));
                 case "shutter_green": return MakeMat(P + "ShutterGreen", LureTex2 + "t2_shutter.png", tint: new Color(0.42f, 0.56f, 0.44f));
                 case "shutter_black": return MakeMat(P + "ShutterBlack", LureTex2 + "t2_shutter.png", tint: new Color(0.36f, 0.36f, 0.38f));
+                case "awn_green": return MakeMat(P + "AwningGreen", LureTex2 + "t2_awning_green.png", twoSided: true);
+                case "awn_red": return MakeMat(P + "AwningRed", LureTex2 + "t2_awning_red.png", twoSided: true);
+                case "awn_blue": return MakeMat(P + "AwningBlue", LureTex2 + "t2_awning_blue.png", twoSided: true);
+                case "downspout": return MakeMat(P + "Downspout", LureTex2 + "t2_trim.png", tint: new Color(0.62f, 0.60f, 0.56f));
+                case "awnarm": return MakeMat(P + "AwningArm", LureTex2 + "t2_trim.png", tint: new Color(0.14f, 0.14f, 0.14f));
                 case "open":
                 {
                     var m = MakeMat(P + "Openings", LureTex2 + "t2_openings.png");
@@ -265,6 +273,20 @@ namespace PSXRacing.EditorTools
                 {
                     float fy0 = holes[0].y1 + 0.04f, fy1 = Mathf.Min(fy0 + 0.42f, y1 - 0.02f);
                     if (fy1 - fy0 > 0.15f) TrimBox(buf, T, P(holes[0].s0 - 0.25f, fy0), P(holes[holes.Count - 1].s1 + 0.25f, fy0), outN, fy1 - fy0, 0.07f);
+                    // a striped canvas awning over the front where no porch stands: 1.2 m out, 0.6 m down, its valance
+                    // and two iron arms under it (two-sided canvas)
+                    if (st.awning != null && !porchFront)
+                    {
+                        float ay = holes[0].y1 + 0.03f, drop = 0.6f, outM = 1.2f, val = 0.24f;
+                        float s0 = holes[0].s0 - 0.1f, s1 = holes[holes.Count - 1].s1 + 0.1f, L = s1 - s0;
+                        float slope = Mathf.Sqrt(drop * drop + outM * outM);
+                        Vector3 a0 = P(s0, ay), a1 = P(s1, ay), o0 = P(s0, ay - drop, outM), o1 = P(s1, ay - drop, outM);
+                        buf.Quad(st.awning, a0, o0, o1, a1, new Vector2(0, slope / 2f), new Vector2(0, 0), new Vector2(L / 2f, 0), new Vector2(L / 2f, slope / 2f));
+                        Vector3 dn = Vector3.up * val;
+                        buf.Quad(st.awning, o0 - dn, o0, o1, o1 - dn, new Vector2(0, 0), new Vector2(0, val / 2f), new Vector2(L / 2f, val / 2f), new Vector2(L / 2f, 0));
+                        BeamBetween(buf, "awnarm", P(s0 + 0.06f, ay - 0.95f), P(s0 + 0.06f, ay - drop - 0.03f, outM - 0.05f), 0.014f);
+                        BeamBetween(buf, "awnarm", P(s1 - 0.06f, ay - 0.95f), P(s1 - 0.06f, ay - drop - 0.03f, outM - 0.05f), 0.014f);
+                    }
                 }
                 // a band between storeys (the floor line), on a two-storey wall
                 if (f > 0) TrimBox(buf, T, P(0f, y0 - 0.09f), P(len, y0 - 0.09f), outN, 0.18f, 0.03f);
@@ -274,6 +296,13 @@ namespace PSXRacing.EditorTools
             {
                 TrimBox(buf, T, P(0f, top - 0.26f), P(len, top - 0.26f), outN, 0.26f, 0.035f);
                 TrimBox(buf, T, P(0f, floorY), P(len, floorY), outN, 0.16f, 0.03f);
+            }
+            // a downspout at the wall's far corner where a pitched roof drains (the road's side): 7 cm, off the wall
+            if (st.pitched && faceRoad && len >= 3f && top - floorY > 1.5f)
+            {
+                Vector3 c0 = P(len - 0.22f, floorY - 0.25f, 0.075f), c1 = P(len - 0.22f, top - 0.05f, 0.075f);
+                BeamBetween(buf, "downspout", c0, c1, 0.035f);
+                BeamBetween(buf, "downspout", c0, c0 + P(len - 0.22f, floorY - 0.25f, 0.30f) - P(len - 0.22f, floorY - 0.25f, 0.075f) + Vector3.up * 0.05f, 0.035f);
             }
             return openings;
         }

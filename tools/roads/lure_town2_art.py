@@ -297,6 +297,19 @@ def shutter():
     v = v * (1.0 + grain(h, w, 121, False, 0.06))
     save_tiers('t2_shutter', np.dstack([v, v, v]))
 
+def awnings():
+    """Striped canvas awnings over shopfronts: HD 512 = 2 m (0.2 m stripes along u), three colourways."""
+    s = 512
+    x = np.ones((s, 1)) * np.arange(s)[None, :]
+    stripe = ((x // (s / 10)) % 2 == 0)
+    weave = 1.0 + (tnoise(s, s, 128, 128, 151) - 0.5) * 0.10 + grain(s, s, 152, True, 0.05)
+    edge = (np.abs((x % (s / 10)) - 0.5) < 1.5)
+    for name, c in (('green', (0.16, 0.42, 0.26)), ('red', (0.62, 0.14, 0.12)), ('blue', (0.14, 0.26, 0.52))):
+        col = np.where(stripe[..., None], np.array(c)[None, None, :], np.array([0.93, 0.91, 0.85])[None, None, :])
+        col = col * weave[..., None]
+        col = np.where(edge[..., None], col * 0.8, col)
+        save_tiers('t2_awning_' + name, col)
+
 def lampglass():
     w = 256
     y = np.arange(w)[:, None] * np.ones((1, w)); x = np.ones((w, 1)) * np.arange(w)[None, :]
@@ -513,10 +526,12 @@ def signs():
             board(x, y, w, h, GREEN, WHITE, 10); centred(x, y, w, town, font(46), WHITE, 18)
         place('town_' + town.replace(' ', ''), 280, 84, dr)
     def stripes(x, y, w, h):
-        D.rectangle([x, y, x + w - 1, y + h - 1], fill=(250, 250, 244, 255))
+        # drawn on its own sheet and pasted, so no stripe spills onto the face beside it
+        T = Image.new('RGBA', (w, h), (250, 250, 244, 255)); TD = ImageDraw.Draw(T)
         for k in range(-h, w + h, 36):
-            D.polygon([(x + k, y + h), (x + k + 18, y + h), (x + k + 18 + h, y), (x + k + h, y)], fill=(244, 110, 20, 255))
-        D.rectangle([x, y, x + w - 1, y + h - 1], outline=(30, 30, 30, 255), width=2)
+            TD.polygon([(k, h), (k + 18, h), (k + 18 + h, 0), (k + h, 0)], fill=(244, 110, 20, 255))
+        TD.rectangle([0, 0, w - 1, h - 1], outline=(30, 30, 30, 255), width=2)
+        A.paste(T, (x, y))
     place('barricade', 448, 42, stripes)
     def closed(x, y, w, h):
         board(x, y, w, h, WHITE, BLACK, 6); centred(x, y, w, 'ROAD', font(36), BLACK, 4); centred(x, y, w, 'CLOSED', font(36), BLACK, 44)
@@ -545,7 +560,7 @@ def signs():
 # ------------------------------------------------------------------ tile checks
 def proof(dirp):
     os.makedirs(dirp, exist_ok=True)
-    TILE = ['t2_siding', 't2_board', 't2_logs', 't2_shake', 't2_brick', 't2_stucco', 't2_stone', 't2_metal', 't2_shingle', 't2_trim', 't2_polewood']
+    TILE = ['t2_siding', 't2_board', 't2_logs', 't2_shake', 't2_brick', 't2_stucco', 't2_stone', 't2_metal', 't2_shingle', 't2_trim', 't2_polewood', 't2_awning_green', 't2_awning_red', 't2_awning_blue']
     for tier, ti in (('classic', 0), ('enhanced', 1), ('hd', 2)):
         cells = []
         for n in TILE:
@@ -592,7 +607,7 @@ def proof(dirp):
     to_img(TIERS['t2_openings'][0]).save(os.path.join(dirp, 'openings_classic.png'))
 
 if __name__ == '__main__':
-    lap_siding(); board_batten(); logs(); shake(); brick(); stucco(); stone(); metal(); shingle(); trim(); polewood(); shutter(); lampglass()
+    lap_siding(); board_batten(); logs(); shake(); brick(); stucco(); stone(); metal(); shingle(); trim(); polewood(); shutter(); lampglass(); awnings()
     openings()
     used = signs()
     if PROOF: proof(PROOF)

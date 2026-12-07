@@ -331,7 +331,7 @@ namespace PSXRacing.EditorTools
                 // (lure-town) NEW: the building's type and picks; the porch front known before the walls (its door)
                 var t2 = town2 ? Town2StyleFor(h, kind, zone, role, shop, floors, b.area, wall) : null;
                 int t2pf = -1;
-                if (t2 != null) { t2types[t2.type]++; if (forms && !canopy) t2pf = PorchFront(ring, toRoad, out _); }
+                if (t2 != null) { t2types[t2.type]++; t2.pitched = pitchDeg > 0f && !canopy; if (forms && !canopy) t2pf = PorchFront(ring, toRoad, out _); }
                 string gableWall = t2 != null ? t2.wall : wall;
                 // ----- walls
                 for (int i = 0; i < ring.Count && !canopy; i++)
