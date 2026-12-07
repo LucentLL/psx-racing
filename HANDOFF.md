@@ -101,6 +101,15 @@ Frame-to-frame change on the road, OLD -> NEW. The rain rings run on the editor'
 - **Changed:** `Scripts/SpeedBlurFeature.cs` (WetPass), `Scripts/Lab/LabSwitches.cs` (the row), `Shaders/PSXWetSSR.cginc`, `Shaders/PSXLit.shader` (one pragma on the WetSSR pass).
 - The branch first merged mountain-nm 644516fa (fast-forward), as the coordinator asked.
 
+# PC106 SHIPPED 12-07 11:28 (coordinator): both shortcuts open `C:\Users\mcgee\PSXRelease\Win64_PC106`; PC105 recycled
+
+**Source** mountain-nm 3163334f, exe 10:07, PLAYER ONLY (stage scenes as PC105), city bake reused d3548df5f765. **Build log: 0 shader errors** (PC103-PC105 had 4).
+- **Sampler fix** (644516fa): the four sun / sky maps share one inline point-clamp sampler on D3D, so PSX/Lit's `PSX_HD PSX_ROCKFACE` variants compile again (14 of 16 samplers; the heaviest, ground blend + rock face + HD, 15). `Editor/SamplerBudgetCheck.cs`: 148 compiles OK. The HD rock face had never been asked for in play (the HD set has no rock texture): the PC105 tunnel rock was right.
+- **wet-ssr2** (Afterdark step 3 items 1, 2, 4; agent section below): LAB `wetssr2` (Lights, NOW, PC only), **default OFF**.
+**Tests:** 17 tours, 17 SOUND OK, 0 exceptions, 0 shader problems, ONROAD OK; LAB CHECK OK (LakeLure pass 13, trade pass 11, 0 fail; `wetssr2` NO CHANGE in the LAB views, which are not wet-road night views).
+**Built-game look (`pc106/look106.ps1`, before the tests):** `wetssr2` OLD | NEW in one run (`apv=old=set:WetSSR2.On:0;new=set:WetSSR2.On:1`), night and dusk rain, near the Square (S Tryon), West Trade under I-77, Elizabeth under I-277: the Square at dusk 21 % of pixels change, the lit window columns become soft vertical streaks, road mean 0.121 -> 0.132; at night subtler (6.6 %); Elizabeth and West Trade change little on the road. Sampler fix: PC105 vs PC106 at the same poses, noon clear and night rain: blurred mean |dY| 0.0007-0.0040, mean dY 0.0000-0.0002 (only the car's outline and the rain differ). Uptown night rain route row OFF | ON x2: 59.5 / 59.4 | 59.4 / 59.5 fps, p99 23.9 / 24.5 | 24.4 / 23.6 ms: the tour runs capped at 60, so it shows no cost either way (editor: +0.36-0.38 ms at 4K). Sheets: art `Review\PC106_2026-12-07\`.
+**Sandbox:** Codex's PSXLab files: none new since 08:07; CivicMount29 moved out for the build and back at 10:07 (`PSXWork\codex_psxlab_files_2026-12-07c`).
+
 # PC105 SHIPPED 12-07 08:07 (coordinator): both shortcuts open `C:\Users\mcgee\PSXRelease\Win64_PC105`; PC104 recycled
 
 **Source** mountain-nm fe01340d, exe 07:02, city bake reused d3548df5f765 (no city code changed since PC104), the Lake Lure stage scene rebuilt in PSXLab (StageLab + PatchStages; report 53 FAIL lines: 52 EDGE FACE on rock banks + the summary line, against PC104's 51).
