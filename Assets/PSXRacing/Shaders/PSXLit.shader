@@ -727,6 +727,7 @@ Shader "PSX/Lit"
             float4 _PSXFF2Tex;     // x grain, y amplitude kept per octave, z evergreen specks, w px a crown must span to be drawn as one
             float4 _PSXFF2Card;    // x: the far cards' dissolve starts this many m before the detail fade's own; y: steep-face rock share
             float _PSXFF2Debug;    // tools only: 1 = the far layers as flat keys (see the end of the fragment)
+            float _PSXFF2Crowns;   // per dress (FarForest2.Crowns): how much of the 9 m crowns' own layer is drawn (winter 0.25)
             float PSXFF2Noise(float2 p)
             {
                 float2 i0 = floor(p), f = frac(p);
@@ -2751,7 +2752,7 @@ Shader "PSX/Lit"
                                 float ffFp = max(cnFp, 0.05);
                                 // the crowns themselves while one spans about _PSXFF2Tex.w px
                                 float ffPxW = max(_PSXFF2Tex.w, 0.5);
-                                float ffVc = smoothstep(ffPxW * 0.6, ffPxW * 1.4, cnCell / ffFp);
+                                float ffVc = smoothstep(ffPxW * 0.6, ffPxW * 1.4, cnCell / ffFp) * (_PSXFF2Crowns > 0.0 ? _PSXFF2Crowns : 1.0);
                                 // groups of crowns, 18-288 m: each octave while it spans 1.2-2.4 px or more; the
                                 // smallest drawn one also carries the evergreens' specks and the stands' colour
                                 float ffG = 0.0, ffAmp = 1.0, ffSpk = 0.0, ffSpkW = 0.0, ffHue = 0.0, ffHueW = 0.0;
@@ -2770,7 +2771,7 @@ Shader "PSX/Lit"
                                 ffSpk = ffSpkW > 1e-3 ? ffSpk / ffSpkW : 0.5;
                                 ffHue = ffHueW > 1e-3 ? ffHue / ffHueW : 0.5;
                                 // the stands' broadleaf colour, continuous (old: a hard pick per stand read as blotches)
-                                float3 ffBroad = PSXFF2Ramp(cnS * 0.55 + ffHue * 0.6 - 0.08) * (0.92 + 0.16 * cnS2);
+                                float3 ffBroad = PSXFF2Ramp(cnS * 0.35 + ffHue * 0.35 + 0.15) * (0.92 + 0.16 * cnS2);
                                 float ffShare = saturate(cnShare * _PSXFF2Grade.w);
                                 float3 ffMean = lerp(lerp(ffBroad, _CanopyConifer.rgb, ffShare * 0.5), _CanopyGap.rgb, 0.12);
                                 // the evergreens: dark specks where the smallest drawn octave says so
@@ -3567,7 +3568,18 @@ Shader "PSX/Lit"
                 if (_PSXAerial.w > 0.5)
                 {
                     float aF = min(1.0 - exp(-max(eyeDist - _PSXAerial.x, 0.0) * _PSXAerial.y), _PSXAerial.z);
-                    col = lerp(col, PSXFogTone(PSXFogTowardSun(_PSXAerialCol.rgb * i.ring, V)), aF);
+                    float3 airC = _PSXAerialCol.rgb * i.ring;
+                    // (lure-far 12-06, LAB "farair": _PSXAerialCol.a 2) the air RETUNED: the sky behind the point (as
+                    // PSX/Sky draws it there) turned a warm grey of its own luminance (r how far) at g of its level - so
+                    // never brighter than the sky behind, never darker than the air between (the ring the far-haze
+                    // cap scales took the v2 colour nearly to black in the 12-06 frames: the land went darker)
+                    if (_PSXAerialCol.a > 1.5)
+                    {
+                        float3 sbh = PSXSkyBehind(-toEye);
+                        float sbl = dot(sbh, float3(0.2126, 0.7152, 0.0722));
+                        airC = lerp(sbh, sbl * float3(1.05, 1.0, 0.9), _PSXAerialCol.r) * _PSXAerialCol.g;
+                    }
+                    col = lerp(col, PSXFogTone(PSXFogTowardSun(airC, V)), aF);
                 }
                 // The emitter mask (PSXTone.cginc): a lit surface is no light
                 // source. Its streaks on a wet road are (below), and so are

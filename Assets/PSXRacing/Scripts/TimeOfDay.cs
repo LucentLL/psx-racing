@@ -524,14 +524,13 @@ namespace PSXRacing
                             // A warm grey of the horizon's own luminance, from 0.7 km, 1 - exp(-d / 7.5 km), at most 0.62.
                             if (!FarForest2.AirOldLaw)
                             {
-                                var ahz = p.skyHorizon;
-                                float hl = 0.2126f * ahz.r + 0.7152f * ahz.g + 0.0722f * ahz.b;
-                                var warm = new Color(hl * 1.05f, hl * 1.0f, hl * 0.90f);
-                                air = Color.Lerp(ahz, warm, FarForest2.AirGrey) * (FarForest2.AirLevel * Mathf.Lerp(1f, 0.4f, nt));
+                                // (PSX/Lit reads a = 2 as the retuned air: r the grey's share, g the level; the sky
+                                // behind each point is its colour, so it never outshines that sky)
+                                air = new Color(FarForest2.AirGrey, FarForest2.AirLevel * Mathf.Lerp(1f, 0.4f, nt), 0f, 2f);
                                 law = new Vector4(FarForest2.AirStartM, 1f / FarForest2.AirLengthM, FarForest2.AirMost, 1f);
                             }
                             Shader.SetGlobalVector(AerialId, law);
-                            Shader.SetGlobalVector(AerialColId, new Vector4(air.r, air.g, air.b, 1f));
+                            Shader.SetGlobalVector(AerialColId, new Vector4(air.r, air.g, air.b, FarForest2.AirOldLaw ? 1f : 2f));
                         }
                     }
                     Shader.SetGlobalFloat("_PSXHorizonBandCut", bandCut);

@@ -133,8 +133,7 @@ namespace PSXRacing
             Shader.SetGlobalVector(DetailFadeId, far ? new Vector4(detail - DetailFadeM - 40f, detail - 40f, 0f, 0f) : Vector4.zero);
             // THE FAR CANOPY's switch (LookChoices.FarCanopy; PSX_FARCANOPY=0 = the land as it was)
             Shader.SetGlobalFloat(FarCanopyOffId, LookChoices.FarCanopy ? 0f : 1f);
-            // (lure-far 12-06) and with FAR FOREST 2 (LAB "farforest2") the ridges' fringe is part of the far forest
-            Shader.SetGlobalFloat(FringeOnId, LookChoices.RidgeFringe || FarForest2.On ? 1f : 0f);
+            Shader.SetGlobalFloat(FringeOnId, LookChoices.RidgeFringe ? 1f : 0f);
             cam.layerCullDistances = d;
             LayerDistances = d;
             // Spherical rather than planar: on a switchback the next arm of

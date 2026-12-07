@@ -16,9 +16,11 @@ namespace PSXRacing
     /// NEW (PSX/Lit _PSXFarForest2, all live): the far canopy keeps a forest's grain at every distance (crowns
     /// while they span about two pixels, then 18-288 m groups of crowns, each drawn while it spans a pixel and a
     /// half - band-limited, world-anchored, so nothing shimmers), evergreen specks, the stands' colours varied
-    /// continuously, graded per dress toward the far cards (<see cref="Grade"/>); the ridges' crown fringe drawn
-    /// (_PSXFringeOn, the cards a stage scene builds along every crest past the forest's reach); the far tree
-    /// cards thinning out over a longer stretch (<see cref="Card"/>.x) so the forest's edge is a gradient.
+    /// continuously, graded per dress toward the far cards (<see cref="Grade"/>); the far tree cards thinning out
+    /// over a longer stretch (<see cref="Card"/>.x) so the forest's edge is a gradient; the land between the cards
+    /// turning into canopy nearer (<see cref="Card"/>.zw). NOT in it: the ridges' crown fringe (job 1 of 12-06 drew
+    /// it on every crest: dark blocky teeth along the skyline and dark stripes down the spurs - withdrawn, the
+    /// skyline is the land's own, as before).
     /// OLD = exactly the canopy as it was (every global below is read only under _PSXFarForest2).
     ///
     /// THE AIR (row "farair", an OPTION, default OFF by the owner's rule for any haze): the far land takes a
@@ -34,7 +36,10 @@ namespace PSXRacing
         static readonly int GradeId = Shader.PropertyToID("_PSXFF2Grade");
         static readonly int TexId = Shader.PropertyToID("_PSXFF2Tex");
         static readonly int CardId = Shader.PropertyToID("_PSXFF2Card");
-        static readonly int FringeOnId = Shader.PropertyToID("_PSXFringeOn");
+        static readonly int CrownsId = Shader.PropertyToID("_PSXFF2Crowns");
+        /// <summary>Per dress: how much of the 9 m crowns' own layer (domes and gaps) is drawn where they are big
+        /// enough - a leafless wood seen from afar is a fine grey-brown, not a field of domes (job 1: "cobblestones").</summary>
+        public static readonly float[] Crowns = { 0.25f, 1f, 1f, 1f, 0.6f };
 
         /// <summary>The row's default (NEW only once the round's gates hold; see HANDOFF).</summary>
         public static bool Default => true;
@@ -48,16 +53,16 @@ namespace PSXRacing
         /// pine, hemlock and rhododendron in the coves: the leafless forest's dark specks), not the tan earth.</summary>
         public static readonly Vector4[] GradeDefault =
         {
-            new Vector4(0.82f, 0.50f, -0.45f, 2.2f),   // Winter
-            new Vector4(0.88f, 1.30f, 0.00f, 1.0f),    // Spring
-            new Vector4(0.88f, 1.30f, 0.00f, 1.0f),    // Summer
-            new Vector4(0.84f, 1.55f, 0.00f, 1.2f),    // Fall
+            new Vector4(0.60f, 0.60f, -0.35f, 2.2f),   // Winter
+            new Vector4(0.64f, 1.15f, 0.00f, 1.0f),    // Spring
+            new Vector4(0.64f, 1.15f, 0.00f, 1.0f),    // Summer
+            new Vector4(0.86f, 1.15f, 0.06f, 1.2f),    // Fall
             new Vector4(1.00f, 1.00f, 0.00f, 1.0f),    // Snow
         };
         public static readonly Vector4[] Grade = (Vector4[])GradeDefault.Clone();
         /// <summary>x grain (relative luminance per unit of noise), y amplitude kept per octave, z evergreen specks,
         /// w pixels a crown must span to be drawn as one crown.</summary>
-        public static readonly Vector4 TexDefault = new Vector4(1.00f, 0.72f, 0.85f, 3.0f);
+        public static readonly Vector4 TexDefault = new Vector4(0.60f, 0.72f, 0.85f, 3.0f);
         public static Vector4 Tex = TexDefault;
         /// <summary>x: the far tree cards' dissolve starts this many metres before the detail fade's own (it ran
         /// 1,900-2,200 m); y: rock on the steepest facets (old: every facet past ~37 degrees went grey); z..w: the
@@ -120,7 +125,9 @@ namespace PSXRacing
         /// <summary>A dress was put on (SeasonDress.Apply): its grade.</summary>
         public static void PushDress(int dress)
         {
-            Shader.SetGlobalVector(GradeId, Grade[Mathf.Clamp(dress < 0 ? (int)Season.Fall : dress, 0, Grade.Length - 1)]);
+            int d = Mathf.Clamp(dress < 0 ? (int)Season.Fall : dress, 0, Grade.Length - 1);
+            Shader.SetGlobalVector(GradeId, Grade[d]);
+            Shader.SetGlobalFloat(CrownsId, Crowns[d]);
         }
 
         public static void Push()
@@ -128,7 +135,6 @@ namespace PSXRacing
             Shader.SetGlobalFloat(OnId, on ? 1f : 0f);
             Shader.SetGlobalVector(TexId, Tex);
             Shader.SetGlobalVector(CardId, Card);
-            Shader.SetGlobalFloat(FringeOnId, on || LookChoices.RidgeFringe ? 1f : 0f);
             PushDress(SeasonDress.AppliedDress);
         }
     }
