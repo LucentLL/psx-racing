@@ -333,7 +333,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "stagetown2", group = LabGroup.World, name = "LAKE LURE: TOWN + LAMPS 2", when = LabWhen.BuiltIn,
-                look = "Built into the Lake Lure scene: modelled cast lantern posts lit at night, facades with recessed windows, shopfronts and trim in new 128 px/m art, the buildings in the sky bake, round poles, pixel-safe wires, the sign sheet at 1024. PSX_STAGETOWN2=1 NEW / =0 OLD at the scene build. A scene build.",
+                look = "Built into the Lake Lure scene: modelled cast lantern posts lit at night, facades with recessed windows, shopfronts and trim in new 64 px/m art (Classic; Enhanced 128, HD 256), the buildings in the sky bake, round poles, pixel-safe wires, the sign sheet at 1024. PSX_STAGETOWN2=1 NEW / =0 OLD at the scene build. A scene build.",
                 env = new[] { "PSX_STAGETOWN2" }, requires = "TunnelHeadlights.On",
                 builtValue = () => UnityEngine.GameObject.Find("TownLampLights") != null ? "NEW (BUILD)" : null,
             });

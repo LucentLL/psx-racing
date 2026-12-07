@@ -154,6 +154,17 @@ namespace PSXRacing.EditorTools
                     sb.AppendLine($"  frame {fn}: eye {eye.x:0.0},{eye.y:0.0},{eye.z:0.0} vfov {fov:0.0}");
                 }
             }
+            // ---- the fix round (12-06 late): the detail ceiling masks (every pass), and for the NEW pass the pop-in
+            // drive, the night tile boards and lamp-lit facades, and the Enhanced / HD binding check
+            if (Env("T2_MASKS") == "1") sb.Append(Masks(cam, dir, pass, stations, Pose, sun, g));
+            if (pass == Env("T2_EXTRA_PASS", "new"))
+            {
+                if (Env("T2_TILES") == "1") sb.Append(NightTiles(cam, dir, path, Pose, sun, g));
+                if (Env("T2_TIERS") == "1") sb.Append(Tiers());
+                if (Env("T2_DRIVE") == "1") sb.Append(Drive(cam, dir, Pose, sun, g, W, H,
+                    float.Parse(Env("T2_DRIVE_FROM", "4900"), System.Globalization.CultureInfo.InvariantCulture),
+                    float.Parse(Env("T2_DRIVE_TO", "8100"), System.Globalization.CultureInfo.InvariantCulture)));
+            }
             cam.fieldOfView = keepFov;
             PSXScreenshotTool.SetNightGlow(false);
             if (sun != null) TimeOfDay.Apply(TimeOfDay.Afternoon, sun);
@@ -231,6 +242,333 @@ namespace PSXRacing.EditorTools
             rt.Release(); Object.DestroyImmediate(rt); Object.DestroyImmediate(one);
             PSXScreenshotTool.HeightOverride = 0; PSXScreenshotTool.AspectOverride = 0f;
             File.WriteAllText(Path.Combine(dir, "numbers.txt"), sb.ToString());
+            return sb.ToString();
+        }
+
+        delegate void PoseFn(float m, out Vector3 eye, out Quaternion rot, out float fov);
+
+        static void MoveShot(string fn, string dir)
+        {
+            string shotDir = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Screenshots");
+            foreach (var ext in new[] { ".png", ".json" })
+            {
+                string from = Path.Combine(shotDir, fn + ext), to = Path.Combine(dir, fn + ext);
+                if (File.Exists(from)) { if (File.Exists(to)) File.Delete(to); File.Move(from, to); }
+            }
+        }
+
+        /// <summary>The town's drawn renderers: <paramref name="roundB"/> = what this round changed (the buildings,
+        /// the furniture, the wires), else every mesh the town generator makes (walks, lawns, rocks, river ...).</summary>
+        static List<Renderer> TownRenderers(bool roundB)
+        {
+            const string prefix = "LakeLure_Lure";
+            var l = new List<Renderer>();
+            foreach (var mf in Object.FindObjectsByType<MeshFilter>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                var m = mf.sharedMesh; var r = mf.GetComponent<MeshRenderer>();
+                if (m == null || r == null || !r.enabled || !mf.gameObject.activeInHierarchy || !m.name.StartsWith(prefix)) continue;
+                string k = m.name.Substring(prefix.Length);
+                if (roundB && !(k.StartsWith("Buildings") || k.StartsWith("Town2B") || k.StartsWith("Furniture") || k.StartsWith("Town2Wires"))) continue;
+                l.Add(r);
+            }
+            return l;
+        }
+
+        /// <summary>THE DETAIL CEILING: each day station shot as it is, without this round's renderers (buildings,
+        /// furniture, wires) and without anything the town generator makes, so the detail measure can be split
+        /// into the pixels the town owns and the rest (road, car, sky, trees, mountains).</summary>
+        static string Masks(Camera cam, string dir, string pass, List<float> stations, PoseFn pose, Light sun, PSXGlobals g)
+        {
+            if (sun != null) TimeOfDay.Apply(TimeOfDay.Afternoon, sun);
+            if (g != null) g.Apply();
+            PSXScreenshotTool.SetNightGlow(false);
+            var bld = TownRenderers(true); var all = TownRenderers(false);
+            foreach (float m in stations)
+            {
+                pose(m, out var eye, out var rot, out float fov);
+                cam.fieldOfView = fov;
+                string b = $"t2_{pass}_mask_{m:0}";
+                PSXScreenshotTool.ShotAs(cam, b + "_on", eye, rot); MoveShot(b + "_on", dir);
+                foreach (var r in bld) r.enabled = false;
+                PSXScreenshotTool.ShotAs(cam, b + "_nobld", eye, rot); MoveShot(b + "_nobld", dir);
+                foreach (var r in all) r.enabled = false;
+                PSXScreenshotTool.ShotAs(cam, b + "_notown", eye, rot); MoveShot(b + "_notown", dir);
+                foreach (var r in all) r.enabled = true;
+            }
+            return $"  MASKS: {stations.Count} day stations shot as is / without the round's {bld.Count} renderers / without the town's {all.Count}\n";
+        }
+
+        /// <summary>
+        /// THE POP-IN DRIVE (NEW): the chase view every 2.5 m (25 m/s, a 0.1 s frame) from <paramref name="m0"/> to
+        /// <paramref name="m1"/>, by day and at night, with the camera's own culling set as the game sets it
+        /// (StageCulling.Configure: the layer distances and the detail dissolve, which edit mode never runs).
+        ///  * CULLING: every 4th step (10 m) the view is drawn twice from the same eye, culled as the game culls it
+        ///    and with no layer distance at all; any pixel that differs is something the culling takes away while it
+        ///    can still be seen - what pops when it comes back. Counted at a quarter of the owner's screen.
+        ///  * LAMPS (night): the lamp table StreetLights pushes for each eye (the game's per-frame table, the same in
+        ///    play and edit mode under NoPop); the largest step of any one lamp's weight between two frames, as a
+        ///    share of that lamp's peak. A lamp switching on in one frame is a step of 1.
+        ///  * SNAPS every 25 m (a quarter of the owner's screen, culled as the game culls) for the contact sheets.
+        /// </summary>
+        static string Drive(Camera cam, string dir, PoseFn pose, Light sun, PSXGlobals g, int W, int H, float m0, float m1)
+        {
+            var sb = new StringBuilder();
+            // the state the stations and the tour use (edit mode: no culling), put back after the drive
+            var keepCull = (float[])cam.layerCullDistances.Clone(); float keepFar = cam.farClipPlane; bool keepSph = cam.layerCullSpherical;
+            var keepFade = Shader.GetGlobalVector("_PSXDetailFade"); float keepEdge = TimeOfDay.FarEdgeM, keepHor = TimeOfDay.HorizonM;
+            var sc = cam.GetComponent<StageCulling>();
+            if (sc != null) sc.Configure(cam);
+            var cullD = (float[])cam.layerCullDistances.Clone();
+            float farA = cam.farClipPlane;
+            int setLayers = 0; foreach (var d in cullD) if (d > 0f) setLayers++;
+            var fade = Shader.GetGlobalVector("_PSXDetailFade");
+            sb.AppendLine($"  DRIVE {m0:0}-{m1:0} m every 2.5 m: StageCulling {(sc != null ? "configured as the game does" : "MISSING")}, far plane {farA:0} m, {setLayers} layers with a distance, detail dissolve {fade.x:0}-{fade.y:0} m, lamp slots {StreetLights.StreetCapNow}, NoPop {StreetLights.NoPop}");
+            string ddir = Path.Combine(dir, "drive"); Directory.CreateDirectory(ddir);
+            int qw = W / 4, qh = H / 4;
+            var full = new RenderTexture(W, H, 32, RenderTextureFormat.ARGB32); full.Create();
+            var half = new RenderTexture(W / 2, H / 2, 0, RenderTextureFormat.ARGB32) { filterMode = FilterMode.Bilinear }; half.Create();
+            var quarter = new RenderTexture(qw, qh, 0, RenderTextureFormat.ARGB32) { filterMode = FilterMode.Bilinear }; quarter.Create();
+            var read = new Texture2D(qw, qh, TextureFormat.RGB24, false);
+            Color32[] Render(Vector3 eye, Quaternion rot)
+            {
+                cam.transform.SetPositionAndRotation(eye, rot);
+                StreetLights.Push(eye, rot * Vector3.forward);
+                PSXTexDecode.StampAll();
+                RenderPipeline.SubmitRenderRequest(cam, new RenderPipeline.StandardRequest { destination = full });
+                Graphics.Blit(full, half); Graphics.Blit(half, quarter);   // two bilinear halvings: a 4 x 4 box
+                var prev = RenderTexture.active; RenderTexture.active = quarter;
+                read.ReadPixels(new Rect(0, 0, qw, qh), 0, 0); read.Apply();
+                RenderTexture.active = prev;
+                return read.GetPixels32();
+            }
+            float Y(Color32 c) => 0.299f * c.r + 0.587f * c.g + 0.114f * c.b;
+            var noCull = new float[32];
+            float horizonFar = sc != null && sc.horizonFarClip > farA ? sc.horizonFarClip : farA;
+            var posId = Shader.PropertyToID("_PSXLampPos"); var colId = Shader.PropertyToID("_PSXLampColor"); var cntId = Shader.PropertyToID("_PSXLampCount");
+            foreach (var (hour, hname) in new[] { (TimeOfDay.Afternoon, "day"), (TimeOfDay.Night, "night") })
+            {
+                if (sun != null) TimeOfDay.Apply(hour, sun);
+                if (g != null) g.Apply();
+                PSXScreenshotTool.SetNightGlow(hour == TimeOfDay.Night);
+                int k = 0, abN = 0, abPop = 0; long abPx = 0; int worstPx = 0; float worstAt = -1f, worstBlock = 0f, worstBlockAt = -1f;
+                Color32[] worstA = null, worstB = null;
+                var tables = new List<(float m, Dictionary<Vector3Int, float> w)>();
+                int maxPushed = 0;
+                for (float m = m0; m <= m1 + 0.01f; m += 2.5f, k++)
+                {
+                    pose(m, out var eye, out var rot, out float fov);
+                    cam.fieldOfView = fov;
+                    if (hour == TimeOfDay.Night)
+                    {
+                        StreetLights.Push(eye, rot * Vector3.forward);
+                        int n = Mathf.RoundToInt(Shader.GetGlobalFloat(cntId)); maxPushed = Mathf.Max(maxPushed, n);
+                        var P = Shader.GetGlobalVectorArray(posId); var C = Shader.GetGlobalVectorArray(colId);
+                        var w = new Dictionary<Vector3Int, float>();
+                        if (P != null && C != null)
+                            for (int i = 0; i < n && i < P.Length && i < C.Length; i++)
+                            {
+                                var key = new Vector3Int(Mathf.RoundToInt(P[i].x * 10f), Mathf.RoundToInt(P[i].y * 10f), Mathf.RoundToInt(P[i].z * 10f));
+                                w[key] = (w.TryGetValue(key, out float o) ? o : 0f) + C[i].x + C[i].y + C[i].z;
+                            }
+                        tables.Add((m, w));
+                    }
+                    bool snap = k % 10 == 0, ab = k % 4 == 0;
+                    if (!snap && !ab) continue;
+                    cam.layerCullDistances = cullD; cam.farClipPlane = farA;
+                    var A = Render(eye, rot);
+                    if (snap) File.WriteAllBytes(Path.Combine(ddir, $"drive_{hname}_{m:0000}.jpg"), read.EncodeToJPG(88));
+                    if (!ab) continue;
+                    cam.layerCullDistances = noCull; cam.farClipPlane = horizonFar;
+                    var B = Render(eye, rot);
+                    cam.layerCullDistances = cullD; cam.farClipPlane = farA;
+                    int px = 0; float blk = 0f;
+                    for (int by = 0; by + 8 <= qh; by += 8)
+                        for (int bx = 0; bx + 8 <= qw; bx += 8)
+                        {
+                            float s = 0f;
+                            for (int yy = by; yy < by + 8; yy++)
+                                for (int xx = bx; xx < bx + 8; xx++)
+                                {
+                                    int i = yy * qw + xx; float dY = Mathf.Abs(Y(A[i]) - Y(B[i]));
+                                    s += dY; if (dY > 8f) px++;
+                                }
+                            blk = Mathf.Max(blk, s / 64f);
+                        }
+                    abN++; abPx += px; if (px > 0) abPop++;
+                    if (px > worstPx) { worstPx = px; worstAt = m; worstA = A; worstB = B; }
+                    if (blk > worstBlock) { worstBlock = blk; worstBlockAt = m; }
+                }
+                sb.AppendLine($"  DRIVE {hname}: {k} frames; CULLING A/B at {abN} eyes: {abPop} with any pixel off by > 8 levels (the worst {worstPx} px of {qw * qh} at {worstAt:0} m), the largest 8x8 block mean step {worstBlock:0.0} levels at {worstBlockAt:0} m; {abPx} px in all");
+                if (worstA != null)
+                {
+                    var t = new Texture2D(qw, qh, TextureFormat.RGB24, false);
+                    t.SetPixels32(worstA); t.Apply(); File.WriteAllBytes(Path.Combine(ddir, $"worst_{hname}_culled.png"), t.EncodeToPNG());
+                    t.SetPixels32(worstB); t.Apply(); File.WriteAllBytes(Path.Combine(ddir, $"worst_{hname}_unculled.png"), t.EncodeToPNG());
+                    Object.DestroyImmediate(t);
+                }
+                if (hour == TimeOfDay.Night)
+                {
+                    // each lamp's peak over the drive, then the largest frame-to-frame step of its weight as a share of it
+                    var peak = new Dictionary<Vector3Int, float>();
+                    foreach (var (_, w) in tables) foreach (var kv in w) peak[kv.Key] = Mathf.Max(peak.TryGetValue(kv.Key, out float p) ? p : 0f, kv.Value);
+                    float worstStep = 0f, worstStepAt = -1f; int pops = 0, lampsSeen = peak.Count;
+                    var csv = new StringBuilder("m,lamps,largest_step\n");
+                    for (int i = 1; i < tables.Count; i++)
+                    {
+                        var a = tables[i - 1].w; var b = tables[i].w; float st = 0f;
+                        foreach (var kv in peak)
+                        {
+                            if (kv.Value <= 1e-5f) continue;
+                            float wa = a.TryGetValue(kv.Key, out float x) ? x : 0f, wb = b.TryGetValue(kv.Key, out float y) ? y : 0f;
+                            st = Mathf.Max(st, Mathf.Abs(wb - wa) / kv.Value);
+                        }
+                        if (st > 0.5f) pops++;
+                        if (st > worstStep) { worstStep = st; worstStepAt = tables[i].m; }
+                        csv.AppendLine($"{tables[i].m:0.0},{b.Count},{st:0.000}");
+                    }
+                    File.WriteAllText(Path.Combine(ddir, "lamp_steps_night.csv"), csv.ToString());
+                    sb.AppendLine($"  DRIVE night LAMPS: {tables.Count} tables, {lampsSeen} lamps lit along the way, at most {maxPushed} in a table (of {StreetLights.MaxLamps}); the largest frame-to-frame step of one lamp {worstStep:0.000} of its peak at {worstStepAt:0} m; {pops} frames with a step over 0.5 (a switch)");
+                }
+            }
+            cam.layerCullDistances = keepCull; cam.farClipPlane = keepFar; cam.layerCullSpherical = keepSph;
+            Shader.SetGlobalVector("_PSXDetailFade", keepFade); TimeOfDay.FarEdgeM = keepEdge; TimeOfDay.HorizonM = keepHor;
+            full.Release(); half.Release(); quarter.Release();
+            Object.DestroyImmediate(full); Object.DestroyImmediate(half); Object.DestroyImmediate(quarter); Object.DestroyImmediate(read);
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// NIGHT TILE CHECK: a 3 x 3 board of each wall and roof material (its own tile size, so the board shows
+        /// three repeats each way) stood 2.5 m behind a real NEW lantern at the 7,400 m station, at night with the
+        /// lamps lit as the game lights them, shot across the street at the owner's screen; then the same board
+        /// offset half a tile. And the real lamp-lit NEW facades behind the lanterns nearest each station, at night
+        /// (the night window mask across a repeated facade).
+        /// </summary>
+        static string NightTiles(Camera cam, string dir, TrackPath path, PoseFn pose, Light sun, PSXGlobals g)
+        {
+            var sb = new StringBuilder();
+            if (sun != null) TimeOfDay.Apply(TimeOfDay.Night, sun);
+            if (g != null) g.Apply();
+            PSXScreenshotTool.SetNightGlow(true);
+            var lampRoot = GameObject.Find("TownLampLights");
+            if (lampRoot == null) return "  NIGHT TILES: no TownLampLights in the scene\n";
+            var glows = new List<Transform>();
+            foreach (Transform c in lampRoot.transform) if (c.name == "Glow") glows.Add(c);
+            var mats = new Dictionary<string, Material>();
+            foreach (var r in Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                foreach (var mm in r.sharedMaterials)
+                    if (mm != null && mm.name.Contains("Town2_")) { string kk = mm.name.Substring(mm.name.IndexOf("Town2_") + 6); if (!mats.ContainsKey(kk)) mats[kk] = mm; }
+            Transform NearestGlow(Vector3 p) { Transform best = null; float bd = float.MaxValue; foreach (var gl in glows) { float d = (gl.position - p).sqrMagnitude; if (d < bd) { bd = d; best = gl; } } return best; }
+            void Frame(Vector3 at, out Vector3 G, out Vector3 P, out Vector3 o, out Vector3 fwd)
+            {
+                var gl = NearestGlow(at); G = gl.position;
+                int i = path.NearestIndex(G); P = path.GetPoint(i);
+                fwd = path.GetPoint(Mathf.Min(path.Count - 1, i + 1)) - path.GetPoint(Mathf.Max(0, i - 1)); fwd.y = 0f; fwd.Normalize();
+                o = G - P; o.y = 0f; o = o.sqrMagnitude > 1e-4f ? o.normalized : Vector3.Cross(Vector3.up, fwd);
+            }
+            // ---- the boards, at the lantern nearest the 7,400 m station
+            pose(7400f, out var e74, out _, out float fov74);
+            var near = e74; Frame(near, out var G0, out var P0, out var o0, out var f0);
+            (string key, float tile)[] boards = { ("SidingWhite", 4f), ("BoardBrown", 4f), ("Logs", 4f), ("Shake", 4f), ("Brick", 4f), ("StoneWall", 4f), ("StuccoTan", 4f), ("Shingle", 3f), ("MetalGreen", 2.5f) };
+            int shot = 0;
+            foreach (var (key, tile) in boards)
+            {
+                if (!mats.TryGetValue(key, out var mat)) { sb.AppendLine($"  NIGHT TILES: no Town2_{key} material in the scene"); continue; }
+                float S = tile * 3f;
+                Vector3 n = -o0, right = Vector3.Cross(Vector3.up, n).normalized;
+                Vector3 c0 = new Vector3(G0.x, P0.y, G0.z) + o0 * 2.5f;
+                foreach (var (tag, off) in new[] { ("3x3", 0f), ("half", 0.5f) })
+                {
+                    var mesh = new Mesh { name = "T2TileBoard" };
+                    mesh.vertices = new[] { c0 - right * S * 0.5f, c0 + right * S * 0.5f, c0 + right * S * 0.5f + Vector3.up * S, c0 - right * S * 0.5f + Vector3.up * S };
+                    mesh.uv = new[] { new Vector2(off, off), new Vector2(3f + off, off), new Vector2(3f + off, 3f + off), new Vector2(off, 3f + off) };
+                    mesh.colors = new[] { Color.white, Color.white, Color.white, Color.white };
+                    mesh.normals = new[] { n, n, n, n };
+                    var tg = new Vector4(right.x, right.y, right.z, 1f); mesh.tangents = new[] { tg, tg, tg, tg };
+                    mesh.triangles = new[] { 0, 2, 1, 0, 3, 2 };
+                    mesh.RecalculateBounds();
+                    var go = new GameObject("T2TileBoard"); go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                    var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = mat;
+                    // the eye across the street, a little along it so the post stands to one side of the board
+                    Vector3 eye = P0 - o0 * 4f + f0 * 3f + Vector3.up * 1.6f;
+                    Vector3 look = c0 + Vector3.up * (S * 0.5f);
+                    float dist = Vector3.Distance(eye, look);
+                    cam.fieldOfView = Mathf.Clamp(2f * Mathf.Atan(S * 0.62f / dist) * Mathf.Rad2Deg, 30f, 80f);
+                    string fn = $"t2_tile_night_{key}_{tag}";
+                    PSXScreenshotTool.ShotAs(cam, fn, eye, Quaternion.LookRotation(look - eye, Vector3.up)); MoveShot(fn, dir);
+                    Object.DestroyImmediate(go); Object.DestroyImmediate(mesh);
+                    shot++;
+                }
+                // flip the face check: a board facing away would render nothing; the shot is its own proof
+            }
+            sb.AppendLine($"  NIGHT TILES: {shot} board frames (3x3 and half-tile) behind the lantern at {G0.x:0.0},{G0.y:0.0},{G0.z:0.0}");
+            // ---- the real facades behind the lanterns nearest the stations, at night
+            int fac = 0;
+            foreach (float m in new[] { 5170f, 5500f, 6510f, 6940f, 7400f, 7870f })
+            {
+                pose(m, out var em, out _, out _);
+                Frame(em, out var G, out var P, out var o, out var f);
+                Vector3 eye = P - o * 3f + Vector3.up * 1.7f;
+                Vector3 look = G + o * 8f; look.y = P.y + 3.2f;
+                cam.fieldOfView = 55.7f;
+                string fn = $"t2_facade_night_{m:0}";
+                PSXScreenshotTool.ShotAs(cam, fn, eye, Quaternion.LookRotation(look - eye, Vector3.up)); MoveShot(fn, dir);
+                fac++;
+            }
+            sb.AppendLine($"  NIGHT FACADES: {fac} frames across the street at the lantern nearest each station");
+            return sb.ToString();
+        }
+
+        /// <summary>THE TIERS BOUND: the manifest's Lake Lure Tex2 rows resolve as TextureTierTool.BuildMap resolves
+        /// them (the original's GUID at its path, an Enhanced twin twice its size) and sit in the committed map; and
+        /// each staged HD set (T2_HD_STAGE, the release layout) names a game texture as TextureHDTool's import finds
+        /// one, at 4x, with its normal, roughness and AO.</summary>
+        static string Tiers()
+        {
+            var sb = new StringBuilder();
+            int ok = 0, bad = 0;
+            var origs = new HashSet<string>();
+            foreach (var line in File.ReadAllLines("Assets/PSXRacing/Editor/TextureTierManifest.txt"))
+            {
+                if (line.Length == 0 || line[0] == '#' || !line.Contains("/LakeLure/Tex2/")) continue;
+                var c = line.Split('\t');
+                string at = AssetDatabase.GUIDToAssetPath(c[0]);
+                var o = AssetDatabase.LoadAssetAtPath<Texture2D>(c[1]); var e = AssetDatabase.LoadAssetAtPath<Texture2D>(c[2]);
+                var oi = AssetImporter.GetAtPath(c[1]) as TextureImporter; var ei = AssetImporter.GetAtPath(c[2]) as TextureImporter;
+                int ow = 0, oh = 0, ew = 0, eh = 0;
+                if (oi != null) oi.GetSourceTextureWidthAndHeight(out ow, out oh);
+                if (ei != null) ei.GetSourceTextureWidthAndHeight(out ew, out eh);
+                bool good = at == c[1] && o != null && e != null && ew == 2 * ow && eh == 2 * oh;
+                if (good) { ok++; origs.Add(c[1]); } else { bad++; sb.AppendLine($"  ENHANCED ROW FAILS: {c[1]} (guid at '{at}', enhanced {ew}x{eh} vs {ow}x{oh})"); }
+            }
+            int inMap = 0;
+            var map = AssetDatabase.LoadAssetAtPath<TextureTierMap>("Assets/PSXRacing/Resources/TextureTierMap.asset");
+            if (map != null && map.pairs != null)
+                foreach (var p in map.pairs) if (p.original != null && origs.Contains(AssetDatabase.GetAssetPath(p.original))) inMap++;
+            sb.AppendLine($"  ENHANCED: {ok} Lake Lure Tex2 manifest rows resolve (original GUID at its path, twin 2x), {bad} fail; {inMap} of them in the committed TextureTierMap");
+            string hd = Env("T2_HD_STAGE");
+            if (string.IsNullOrEmpty(hd) || !Directory.Exists(hd)) { sb.AppendLine("  HD: no T2_HD_STAGE folder"); return sb.ToString(); }
+            int hok = 0, hbad = 0, full = 0;
+            foreach (var f in Directory.GetFiles(hd, "*_overhaul1_hd.png"))
+            {
+                string key = Path.GetFileNameWithoutExtension(f); key = key.Substring(0, key.Length - "_overhaul1_hd".Length);
+                string found = null;
+                foreach (var guid in AssetDatabase.FindAssets(key + " t:Texture2D", new[] { "Assets/PSXRacing" }))
+                {
+                    string p = AssetDatabase.GUIDToAssetPath(guid);
+                    if (p.Contains("/HDSrc/") || p.Contains("/EnhancedSrc/") || Path.GetFileNameWithoutExtension(p) != key) continue;
+                    found = p;
+                }
+                var src = new Texture2D(2, 2); src.LoadImage(File.ReadAllBytes(f));
+                int ow = 0, oh = 0; if (found != null) (AssetImporter.GetAtPath(found) as TextureImporter)?.GetSourceTextureWidthAndHeight(out ow, out oh);
+                bool size = found != null && src.width == 4 * ow && src.height == 4 * oh;
+                string stem = f.Substring(0, f.Length - 4);
+                bool pbr = File.Exists(stem + "_normal.png") && File.Exists(stem + "_rough.png") && File.Exists(stem + "_ao.png");
+                if (found != null && size) hok++; else { hbad++; sb.AppendLine($"  HD SET FAILS: {key} (game texture '{found}', {src.width}x{src.height} vs {ow}x{oh})"); }
+                if (pbr) full++;
+                Object.DestroyImmediate(src);
+            }
+            sb.AppendLine($"  HD: {hok} staged sets name a game texture at 4x as TextureHDTool's import finds them, {hbad} fail; {full} carry normal + roughness + AO");
             return sb.ToString();
         }
     }

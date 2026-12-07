@@ -250,19 +250,41 @@ def metal():
     save_tiers('t2_metal', col, hgt, np.where(seam, 0.3, 0.4))
 
 def shingle():
-    # architectural asphalt shingle, the roof's tile is 3 m: 20 courses (0.15 m), tabs ~0.33 m
+    # architectural asphalt shingle, the roof's tile is 3 m: 20 courses (0.15 m). FIX 12-06 (review: "a conspicuous
+    # diagonal chevron of dark tabs" in a 3x3 - every course was the one below shifted by 0.37 of a tab, so joints
+    # and dark tabs marched up the roof in lines): each course now has its OWN run of tabs, 0.6-1.4 x 0.33 m wide,
+    # at its own random offset, every joint at least a quarter tab from the joints of the course below (course 19
+    # from course 0 too: the wrap); tones random per tab. On the torus: each course's joints wrap at S.
     y = np.arange(S)[:, None] * np.ones((1, S)); x = np.ones((S, 1)) * np.arange(S)[None, :]
-    row = S / 20.0; ri = (y // row).astype(int); t = (y % row) / row
+    rows = 20
+    row = S / float(rows); ri = (y // row).astype(int); t = (y % row) / row
     tab = S / 9.0
-    xo = (x + (ri * 0.37 % 1.0) * tab) % S
-    ti = (xo // tab).astype(int)
-    rr = np.random.default_rng(91)
-    tones = rr.random((20, 9))
-    tone = tones[ri % 20, ti % 9]
+    rr = np.random.default_rng(93)
+    def far_enough(js, other):
+        d = np.abs(js[:, None] - other[None, :]); d = np.minimum(d, S - d)
+        return d.min() > 0.25 * tab
+    joints = []
+    for r in range(rows):
+        for _ in range(500):
+            widths = rr.uniform(0.6, 1.4, 16) * tab
+            k = int(np.searchsorted(np.cumsum(widths), S)) + 1
+            ws = widths[:k] * (S / widths[:k].sum())
+            js = np.sort((rr.uniform(0, S) + np.concatenate([[0.0], np.cumsum(ws)[:-1]])) % S)
+            if r > 0 and not far_enough(js, joints[-1]): continue
+            if r == rows - 1 and not far_enough(js, joints[0]): continue
+            break
+        joints.append(js)
+    tone = np.zeros((S, S)); slot = np.zeros((S, S), dtype=bool)
+    for r in range(rows):
+        band = ri == r
+        js = joints[r]
+        xs = x[band]
+        tid = (np.searchsorted(js, xs, side='right') - 1) % len(js)
+        tone[band] = rr.random(len(js))[tid]
+        slot[band] = ((xs[:, None] - js[None, :]) % S < 3.0).any(axis=1)
     base = np.stack([0.24 + 0.16 * tone, 0.22 + 0.14 * tone, 0.21 + 0.12 * tone], axis=-1)
     gran = (tnoise(S, S, 256, 256, 92) - 0.5) * 0.18
     base *= (1.0 + gran)[..., None]
-    slot = (xo % tab) < 3.0
     shadow = t > 0.86
     col = np.where(slot[..., None], base * 0.45, base)
     col = np.where(shadow[..., None], col * 0.55, col)
