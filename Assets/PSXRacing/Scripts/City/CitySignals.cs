@@ -255,9 +255,17 @@ namespace PSXRacing.City
             haloMat.SetColor("_Color", Color.white);
             haloMat.SetFloat("_Size", HaloSizeM);
             haloMat.SetFloat("_Strength", 1.05f);
-            // round J (J4, PSX_CITY_JFIX_HALOS): lit only toward the approach the lens faces
-            if (JunctionFix.HalosOn) haloMat.SetVector("_FaceCut", new Vector4(JunctionFix.HaloLo, JunctionFix.HaloHi, 0f, 0f));
+            ApplyHaloCut();
             return haloMat;
+        }
+
+        /// <summary>Round J (J4, PSX_CITY_JFIX_HALOS, the LAB row "jhalos"): a lens's halo lit only toward the
+        /// approach it faces (JunctionFix's cut), or the old cut.</summary>
+        public static void ApplyHaloCut()
+        {
+            if (haloMat == null) return;
+            haloMat.SetVector("_FaceCut", JunctionFix.HalosOn ? new Vector4(JunctionFix.HaloLo, JunctionFix.HaloHi, 0f, 0f)
+                                                              : new Vector4(JunctionFix.HaloLoOld, JunctionFix.HaloHiOld, 0f, 0f));
         }
 
         /// <summary>A lens halo's half size (a street lamp's is 2.6 m): an

@@ -102,8 +102,7 @@ namespace PSXRacing.EditorTools
             typeof(CityWorld).GetField("cachedTrims", BindingFlags.Static | BindingFlags.NonPublic)?.SetValue(null, trims);
             typeof(CityWorld).GetField("trimsFor", BindingFlags.Static | BindingFlags.NonPublic)?.SetValue(null, map);
             typeof(CityWorld).GetField("nodeTrims", BindingFlags.Instance | BindingFlags.NonPublic)?.SetValue(world, trims);
-            var hm = CitySignals.HaloMaterial();
-            if (hm != null) hm.SetVector("_FaceCut", JunctionFix.HalosOn ? new Vector4(JunctionFix.HaloLo, JunctionFix.HaloHi, 0f, 0f) : new Vector4(JunctionFix.HaloLoOld, JunctionFix.HaloHiOld, 0f, 0f));
+            CitySignals.HaloMaterial(); CitySignals.ApplyHaloCut();
             world.DropAll();
         }
 

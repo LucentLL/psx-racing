@@ -30,10 +30,13 @@ namespace PSXRacing.City
 
         /// <summary>The round's master switch (a field: a tool may flip it, then re-solve the trims).</summary>
         public static bool On = Env("PSX_CITY_JFIX") != "0";
+        /// <summary>The halos' own live switch: the LAB row "jhalos" (Lights) writes it and
+        /// <see cref="CitySignals.ApplyHaloCut"/> sets the material at once (no bake: a material value).</summary>
+        public static bool Halos = halosEnv;
 
         public static bool BarsOn => On && barsEnv;
         public static bool StripsOn => On && stripsEnv;
-        public static bool HalosOn => On && halosEnv;
+        public static bool HalosOn => On && Halos;
 
         /// <summary>A signal lens's halo against the cosine of the angle between its axis and the eye: the old
         /// cut (smoothstep 0.05 .. 0.6) and round J's (0.5 .. 0.8). PSX/Halo's _FaceCut carries the pair.</summary>

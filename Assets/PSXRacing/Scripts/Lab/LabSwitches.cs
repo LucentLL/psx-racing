@@ -221,6 +221,20 @@ namespace PSXRacing
                 env = new[] { "PSX_WETSSR2" }, members = new[] { "WetSSR2.On" },
                 def = () => WetSSR2.Default,
             });
+            // round J (12-07, city-junctions): the junction logic - the halos live, the paint built into the tiles
+            Register(new LabRow
+            {
+                id = "jhalos", group = LabGroup.Lights, name = "SIGNALS LIT ONLY TOWARD THEIR LANES", when = LabWhen.Now,
+                look = "Night at a signal: each head glows only toward the lanes it faces; the cross street's green no longer glows at you beside your red. OLD: lit to 87 deg off its axis.",
+                env = new[] { "PSX_CITY_JFIX_HALOS" }, members = new[] { "JunctionFix.Halos" },
+                apply = () => PSXRacing.City.CitySignals.ApplyHaloCut(),
+            });
+            Register(new LabRow
+            {
+                id = "jpaint", group = LabGroup.World, name = "JUNCTION PAINT (ROUND J)", when = LabWhen.BuiltIn,
+                look = "Built into the city tiles: stop bars end at the centre line; no lines or arrows between the two halves of a split junction. Changed by a city bake only.",
+                env = new[] { "PSX_CITY_JFIX" }, requires = "JunctionFix.On",
+            });
             Register(new LabRow
             {
                 id = "citylamps3", group = LabGroup.Lights, name = "CITY LAMP ROWS 3", when = LabWhen.BuiltIn,
