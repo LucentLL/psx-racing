@@ -519,7 +519,10 @@ namespace PSXRacing
                 /// <summary>(wet-ssr2) the rough mirror this frame: its keyword around the draw, its numbers.</summary>
                 public bool v2;
                 public Vector4 prms2, prms2b;
+                public TextureHandle mips;
             }
+
+            static readonly int MipsId = Shader.PropertyToID("_PSXSSRMips");
 
             class MipData { public TextureHandle copy; }
 
@@ -542,26 +545,42 @@ namespace PSXRacing
                 // its centre, which bilinear returns exactly
                 desc.filterMode = FilterMode.Bilinear;
                 desc.wrapMode = TextureWrapMode.Clamp;
-                // (wet-ssr2, WetSSR2.cs) the rough mirror: the copy with a mip chain, read trilinear and anisotropic
-                // (PSXWetSSR.cginc's one long tap). Only while the row is on: off, the copy is exactly as before.
+                // (wet-ssr2, WetSSR2.cs) the rough mirror: a HALF-SIZE copy with a mip chain (_PSXSSRMips) for its one
+                // long tap - Unity's GenerateMips costs 0.29 ms on the full 3832 x 2054 frame and 0.09 on half of it
+                // (r2\a7-a10) - read through the copy's own sampler (PSXWetSSR.cginc: the pass keeps its 6), which is
+                // then trilinear and anisotropic: the anisotropy the streak needs and no more. Only while the row is
+                // on: off, the copy is exactly as before and nothing else is made.
                 bool v2 = WetSSR2.On;
                 if (v2)
                 {
-                    desc.useMipMap = true;
-                    desc.autoGenerateMips = false;
                     desc.filterMode = FilterMode.Trilinear;
-                    // the anisotropy the streak needs and no more (each step of it is texture fetches a pixel)
                     desc.anisoLevel = WetSSR2.AnisoLevel;
                 }
                 var copy = renderGraph.CreateTexture(desc);
                 renderGraph.AddBlitPass(colour, copy, Vector2.one, Vector2.zero,
                     filterMode: RenderGraphUtils.BlitFilterMode.ClampNearest, passName: "PSX Wet SSR (copy)");
+                TextureHandle mips = TextureHandle.nullHandle;
                 if (v2)
                 {
+                    var hd = new TextureDesc(Mathf.Max(desc.width / 2, 1), Mathf.Max(desc.height / 2, 1))
+                    {
+                        name = "_PSXSSRMips",
+                        format = desc.format,
+                        filterMode = FilterMode.Trilinear,
+                        wrapMode = TextureWrapMode.Clamp,
+                        anisoLevel = WetSSR2.AnisoLevel,
+                        useMipMap = true,
+                        autoGenerateMips = false,
+                        clearBuffer = false,
+                    };
+                    mips = renderGraph.CreateTexture(hd);
+                    // each half-size texel the mean of its 2 x 2 (a bilinear tap at their shared corner)
+                    renderGraph.AddBlitPass(copy, mips, Vector2.one, Vector2.zero,
+                        filterMode: RenderGraphUtils.BlitFilterMode.ClampBilinear, passName: "PSX Wet SSR (half)");
                     using (var mb = renderGraph.AddUnsafePass<MipData>("PSX Wet SSR (mips)", out var md))
                     {
-                        md.copy = copy;
-                        mb.UseTexture(copy, AccessFlags.ReadWrite);
+                        md.copy = mips;
+                        mb.UseTexture(mips, AccessFlags.ReadWrite);
                         mb.AllowPassCulling(false);
                         mb.SetRenderFunc(static (MipData d, UnsafeGraphContext ctx) => ctx.cmd.GenerateMips((RenderTexture)d.copy));
                     }
@@ -579,6 +598,8 @@ namespace PSXRacing
                     builder.UseRendererList(data.wet);
                     builder.UseTexture(copy);
                     builder.UseTexture(depth);
+                    if (v2) builder.UseTexture(mips);
+                    data.mips = mips;
                     builder.SetRenderAttachment(colour, 0, AccessFlags.ReadWrite);
                     builder.AllowGlobalStateModification(true);
                     // RAIN 2: the copy stays alive (and bound as _PSXSSRColour)
@@ -601,6 +622,7 @@ namespace PSXRacing
                         // (wet-ssr2) the rough mirror's variant for this draw alone
                         if (d.v2)
                         {
+                            ctx.cmd.SetGlobalTexture(MipsId, d.mips);
                             ctx.cmd.SetGlobalVector(WetSSR2.ParamsId, d.prms2);
                             ctx.cmd.SetGlobalVector(WetSSR2.ParamsBId, d.prms2b);
                             ctx.cmd.SetKeyword(WetSSR2.Keyword, true);

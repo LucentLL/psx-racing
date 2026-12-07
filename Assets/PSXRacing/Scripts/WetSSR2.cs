@@ -9,18 +9,21 @@ namespace PSXRacing
     /// (<see cref="WetReflections"/>, PSXWetSSR.cginc) was a SHARP mirror: one tap of the frame where the ray met
     /// something. Wet asphalt is a ROUGH mirror, and the video's rain nights are its long soft vertical streaks of
     /// lamps, tail lamps and shopfronts:
-    ///   1 CONTACT HARDENING: the frame copy gets a mip chain, and the tap's footprint is the cone's width where
-    ///     the ray met (<see cref="FilmCone"/> per metre of ray, <see cref="PoolCone"/> in a standing pool);
+    ///   1 CONTACT HARDENING: a half-size copy of the frame gets a mip chain (_PSXSSRMips), and the tap's
+    ///     footprint is the cone's width where the ray met (<see cref="FilmCone"/> per metre of ray,
+    ///     <see cref="PoolCone"/> in a standing pool);
     ///   2 THE STREAK: the footprint stretched down the screen (<see cref="Stretch"/>, fully at a grazing look) -
-    ///     one anisotropic tap - and on a ray that misses, its nearest pass over something standing up off the
-    ///     water (<see cref="NearPass"/>: the half of a lamp's streak toward the lens);
-    ///   4 the tap filters the emitter mask (the frame's alpha) with the colour, so the streaks glow as lamps do.
+    ///     one anisotropic tap - and, off by default, on a ray that misses its nearest pass over an emitter
+    ///     standing up off the water (<see cref="NearPass"/>: the half of a lamp's streak toward the lens);
+    ///   4 the tap filters the emitter mask (the frame's alpha) with the colour, so the streaks glow as lamps do,
+    ///     and an emitter's light is lifted back over the 8-bit clip (<see cref="EmitterBoost"/>).
     ///
     /// LAB row "wetssr2" (Lights, NOW, PC only), DEFAULT OFF; PSX_WETSSR2 = 0 or 1 holds it.
     /// OFF COSTS NOTHING (round 1's review): the new code is a shader VARIANT of the "PSXWetSSR" pass alone - the
     /// global keyword <see cref="KeywordName"/>, which SpeedBlurFeature's WetPass enables around its own draw and
-    /// only while <see cref="On"/> - and the mip chain is built only then. With the row off the WetPass records
-    /// the passes it always did and every PSX/Lit program is the one it was.
+    /// only while <see cref="On"/> - and the half copy and its mips are made only then. With the row off the
+    /// WetPass records the passes it always did and every PSX/Lit program is the one it was. ON: +0.36-0.38 ms a
+    /// 3832 x 2054 frame on an RTX 3070 (D3D12, 12-07, r2\a11: the pass +0.21-0.23, the half copy and mips 0.15).
     /// </summary>
     public static class WetSSR2
     {

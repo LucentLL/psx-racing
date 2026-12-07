@@ -178,8 +178,10 @@ namespace PSXRacing.EditorTools
                 Rain2Driver.PreviewClear();
                 File.WriteAllText(logPath, log.ToString());
                 Debug.Log("[WetSSR2]\n" + log);
+                // here, not after the block: the compile-only and mip-format runs return from inside the try, and a
+                // batch editor that is not told to exit idles on (12-07, a7)
+                if (Application.isBatchMode) EditorApplication.Exit(code);
             }
-            if (Application.isBatchMode) EditorApplication.Exit(code);
         }
 
         /// <summary>nightrain / duskrain: the hour, rain, the lamps, the world in the water on for this camera.</summary>
@@ -352,13 +354,15 @@ namespace PSXRacing.EditorTools
                 foreach (var go in clones) if (go != null) Object.DestroyImmediate(go);
                 clones.Clear();
                 // (3) the mips alone
-                var mip = new RenderTexture(new RenderTextureDescriptor(w, h, RenderTextureFormat.ARGB32, 0)
+                // the game's: the frame's sRGB format at HALF size, the whole chain, after the half-size blit (a
+                // 6-level chain cost the same as 12, r2\a8; the full-size chain 0.29 ms, r2\a5)
+                var mip = new RenderTexture(new RenderTextureDescriptor(Mathf.Max(w / 2, 1), Mathf.Max(h / 2, 1), RenderTextureFormat.ARGB32, 0)
                 {
                     sRGB = true, useMipMap = true, autoGenerateMips = false, msaaSamples = 1,
                 });
                 mip.Create();
                 var cbM = new CommandBuffer { name = "WetSSR2 mips" };
-                for (int i = 0; i < 20; i++) cbM.GenerateMips(mip);
+                for (int i = 0; i < 20; i++) { cbM.Blit(rt, mip); cbM.GenerateMips(mip); }
                 var cb0 = new CommandBuffer { name = "WetSSR2 empty" };
                 cb0.SetRenderTarget(mip);
                 double Block(CommandBuffer cb)
@@ -375,8 +379,8 @@ namespace PSXRacing.EditorTools
                 for (int k = 0; k < 12; k++) { double a = Block(cb0), b = Block(cbM), c = Block(cb0); per.Add((b - 0.5 * (a + c)) / 20.0); }
                 per.Sort();
                 double pm = 0; foreach (var v in per) pm += v; pm /= per.Count;
-                log.Append(string.Format(Ci, "    COST MIPS {0}x{1} sRGB, {2} levels: GenerateMips median {3:0.0000} ms a call (mean {4:0.0000}, min {5:0.0000}, max {6:0.0000}; 12 blocks of 20)\n",
-                                         w, h, mip.mipmapCount, per[per.Count / 2], pm, per[0], per[per.Count - 1]));
+                log.Append(string.Format(Ci, "    COST MIPS {0}x{1} sRGB, {2} levels: the half-size blit + GenerateMips median {3:0.0000} ms a frame (mean {4:0.0000}, min {5:0.0000}, max {6:0.0000}; 12 blocks of 20)\n",
+                                         mip.width, mip.height, mip.mipmapCount, per[per.Count / 2], pm, per[0], per[per.Count - 1]));
                 cbM.Release(); cb0.Release();
                 mip.Release(); Object.DestroyImmediate(mip);
             }
@@ -414,9 +418,17 @@ namespace PSXRacing.EditorTools
                 UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_UNorm,
                 UnityEngine.Experimental.Rendering.GraphicsFormat.R16G16B16A16_SFloat,
                 UnityEngine.Experimental.Rendering.GraphicsFormat.A2B10G10R10_UNormPack32 };
-            foreach (var f in fmts)
+            var cases = new List<(UnityEngine.Experimental.Rendering.GraphicsFormat f, bool uav, int mips)>();
+            foreach (var f in fmts) cases.Add((f, false, 0));
+            // a UAV-capable copy (D3D12 may build mips in place only then); and a 6-level chain
+            cases.Add((UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_UNorm, true, 0));
+            cases.Add((UnityEngine.Experimental.Rendering.GraphicsFormat.R16G16B16A16_SFloat, true, 0));
+            cases.Add((UnityEngine.Experimental.Rendering.GraphicsFormat.R16G16B16A16_SFloat, true, 6));
+            cases.Add((UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_SRGB, false, 6));
+            foreach (var (f, uav, mips) in cases)
             {
-                var rd = new RenderTextureDescriptor(w, h, f, 0) { useMipMap = true, autoGenerateMips = false, msaaSamples = 1 };
+                var rd = new RenderTextureDescriptor(w, h, f, 0) { useMipMap = true, autoGenerateMips = false, msaaSamples = 1, enableRandomWrite = uav };
+                if (mips > 0) rd.mipCount = mips;
                 var t = new RenderTexture(rd);
                 t.Create();
                 var cbM = new CommandBuffer { name = "mips" };
@@ -442,8 +454,8 @@ namespace PSXRacing.EditorTools
                     pm.Add((m - 0.5 * (a + c)) / 20.0); pb.Add((b - 0.5 * (a + c)) / 20.0);
                 }
                 pm.Sort(); pb.Sort();
-                log.Append(string.Format(Ci, "MIPFMT {0} {1}x{2} {3} levels: GenerateMips median {4:0.0000} ms, copy blit median {5:0.0000} ms a call (10 blocks of 20)\n",
-                                         f, w, h, t.mipmapCount, pm[pm.Count / 2], pb[pb.Count / 2]));
+                log.Append(string.Format(Ci, "MIPFMT {0}{6} {1}x{2} {3} levels: GenerateMips median {4:0.0000} ms, copy blit median {5:0.0000} ms a call (10 blocks of 20)\n",
+                                         f, w, h, t.mipmapCount, pm[pm.Count / 2], pb[pb.Count / 2], uav ? " UAV" : ""));
                 Flush();
                 cbM.Release(); cbB.Release(); cb0.Release();
                 t.Release(); Object.DestroyImmediate(t);
