@@ -3471,8 +3471,13 @@ Shader "PSX/Lit"
                       #ifdef PSX_ATLAS
                         // (round 3, _PSXNight4.w 3) the CELL's own mean: the atlas's mipped copy at the cell's middle, at the
                         // mip where the cell is one texel (night5: the whole sheet's mean, or its middle texel)
-                        [branch] if (_PSXNight4.w > 2.5 && _PSXN4Mean.w > 1.5)
-                            n4M = PSX_N4_ATLAS(n4UV, floor(log2(max(PSX_N4_ATLAS_PX * i.atlas.z, 1.0)) + 0.5));
+                        // (fix round, 12-07) only on a face, never on the ground: the stop bars and the arrows are
+                        // CitySignals' PSX_FURNITURE cells of pure paint, and their own mean capped them to the asphalt
+                        // (Trade at Tryon's stop bar 172.7 -> 87.1, the PC67 failure). A texel looking up keeps the
+                        // sheet's mean, as night5 had it; a sign, a cabinet or a pole's face takes its cell's
+                        float n4Up = saturate(N.y * 3.0 - 1.5);
+                        [branch] if (_PSXNight4.w > 2.5 && _PSXN4Mean.w > 1.5 && n4Up < 0.999)
+                            n4M = lerp(PSX_N4_ATLAS(n4UV, floor(log2(max(PSX_N4_ATLAS_PX * i.atlas.z, 1.0)) + 0.5)), n4M, n4Up);
                       #endif
                         n4M = PSXTexDecode(n4M, _MainTexRaw);
                       #ifdef PSX_HD

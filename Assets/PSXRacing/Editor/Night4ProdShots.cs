@@ -82,7 +82,7 @@ namespace PSXRacing.EditorTools
             {
                 StreetLights.Night4 = n40; StreetLights.N4Penumbra = pen0; StreetLights.N4CellMeans = cel0; StreetLights.N4FanGround = fan0;
                 StreetLights.N4SoloAt = new Vector3(float.NaN, 0f, 0f);
-                CarLights.OccAsync = async0; CarLights.ToolOccSnap = false; CarLights.ToolPoolOnly = false;
+                CarLights.OccAsync = async0; CarLights.ToolOccSnap = false; CarLights.ToolPoolOnly = false; StreetLights.N4ToolEdit = false;
                 PSXScreenshotTool.HeightOverride = 0; PSXScreenshotTool.AspectOverride = 0f;
                 WetReflections.PreviewSet(null, -1);
                 Rain2Driver.PreviewClear();
@@ -158,6 +158,9 @@ namespace PSXRacing.EditorTools
             chase = cam.GetComponent<ChaseCamera>() ?? Object.FindAnyObjectByType<ChaseCamera>();
             // the car's fan cast and collected on each push, its reaches whole (no frames pass in edit mode)
             CarLights.OccAsync = false; CarLights.ToolOccSnap = true;
+            // (fix round) NIGHT 4's views and means found in edit mode as play finds them - only while it is on (a switch
+            // measures the materials then, as the game's does)
+            StreetLights.N4ToolEdit = true;
             cam.farClipPlane = Mathf.Max(cam.farClipPlane, 1500f);
             log.Append($"CityWorld.Active {(CityWorld.Active != null)} car lights {(cl != null)} far {cam.farClipPlane:0}\n");
         }
@@ -269,9 +272,10 @@ namespace PSXRacing.EditorTools
         // ------------------------------------------------------------------
         static void Load(string id, Vector3 pos, (Vector3 eye, Quaternion r, float fov) pose)
         {
-            // (1) the load as it is now (round 3): the spawn ring's lamps and every material, at once
+            // (1) the load with NIGHT 4 ON (fix round: only then; OFF finds nothing): the spawn ring's lamps and every
+            // material, at once
             StreetLights.N4ForgetViews();
-            log.Append("  LOAD ring 1 (the spawn's 3 x 3 tiles, as CityWorld.Start stands them): " + StreetLights.N4PrepareNow(true, true) + "\n");
+            log.Append("  LOAD ring 1, NIGHT 4 on at the load (the spawn's 3 x 3 tiles, as CityWorld.Start stands them): " + StreetLights.N4PrepareNow(true, true) + "\n");
             // (2) a bigger ring (5 x 5): the per-lamp cost, for the PC's whole ring
             world.EnsureRing(pos, 2);
             Night(false);
@@ -288,9 +292,7 @@ namespace PSXRacing.EditorTools
                 StreetLights.N4ForgetViews();
                 SetMode("new");
                 sw.Restart();
-                StreetLights.N4ToolEdit = true;   // the views found in this push, as play's switch does
-                StreetLights.Push(pose.eye, pose.r * Vector3.forward);
-                StreetLights.N4ToolEdit = false;
+                StreetLights.Push(pose.eye, pose.r * Vector3.forward);   // (N4ToolEdit on: the views found in this push, as play's switch does)
                 Drain();
                 double tOld = sw.Elapsed.TotalMilliseconds; int found = StreetLights.N4SyncLamps;
                 SetMode("old"); PushAll(pose.eye, pose.r);
@@ -299,7 +301,7 @@ namespace PSXRacing.EditorTools
                 StreetLights.Push(pose.eye, pose.r * Vector3.forward);
                 Drain();
                 double tNew = sw.Elapsed.TotalMilliseconds;
-                log.Append(string.Format(Ci, "  SWITCH ON rep {0}: no view known (PC68) {1:0.0} ms ({2} lamps found in the frame) | every view known from the load (round 3) {3:0.0} ms ({4} unknown)\n",
+                log.Append(string.Format(Ci, "  SWITCH ON rep {0}: the row OFF at the load, first flip (no view known: PC68's, still the case) {1:0.0} ms ({2} lamps found in the frame) | a flip with the views known (ON at the load, or on before in this city) {3:0.0} ms ({4} unknown)\n",
                                          rep, tOld, found, tNew, StreetLights.N4Unknown()));
             }
             // (4) the splat's GPU time, penumbra off and on (paid only when a lamp changes: a tile in or out)
@@ -620,6 +622,9 @@ namespace PSXRacing.EditorTools
 
         static void LeakLamp(string name, string want, Vector3 c0)
         {
+            // (fix round) "<kind>-far": a patch 18-40 m from the lamp (the bearings' wedges are widest there)
+            float rMin = 4f, rMax = 30f;
+            if (want.EndsWith("-far")) { want = want.Substring(0, want.Length - 4); rMin = 18f; rMax = 40f; }
             StreetLights.FieldLampsNear(c0, 220f, heads);
             float bestScore = 0f; Vector3 bestHead = default, bestP = default; string bestB = "";
             foreach (var head in heads)
@@ -630,7 +635,7 @@ namespace PSXRacing.EditorTools
                 {
                     float a = (b + 0.25f) / 48f * Mathf.PI * 2f;
                     var dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
-                    for (float r = 4f; r <= 30f; r += 1.5f)
+                    for (float r = rMin; r <= rMax; r += 1.5f)
                     {
                         var q = head + dir * r;
                         if (!GroundAt(q, head.y - 0.5f, out var g) || Mathf.Abs(g.point.y - gy) > 2.5f) continue;
@@ -759,7 +764,8 @@ namespace PSXRacing.EditorTools
             {
                 SetMode(vr.mode);
                 CarLights.ToolPoolOnly = vr.pool;
-                var at = vr.air ? Ground(bPos) + Vector3.up * 0.47f : seated;
+                // (fix round, D5) PSX_N4P_AIRUP: how high the airborne car stands (0.47: night5's fan stayed under a Jersey's top)
+                var at = vr.air ? Ground(bPos) + Vector3.up * F(Env("PSX_N4P_AIRUP", "0.47")) : seated;
                 if (car != null) car.TeleportTo(at, rot); else player.transform.SetPositionAndRotation(at, rot);
                 foreach (var lights in Object.FindObjectsByType<CarLights>(FindObjectsInactive.Exclude)) lights.PreviewBuild(vr.on);
                 string file = "leak_" + name + "_" + vr.v;

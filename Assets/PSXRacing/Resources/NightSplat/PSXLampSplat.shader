@@ -35,27 +35,48 @@ Shader "Hidden/PSX/LampSplat"
                          + smoothstep(s.z - lo, s.z + hi, r) * (1.0 - smoothstep(s.w - 1.0, s.w + 0.5, r));
                 return saturate(1.0 - sh);
             }
+            // (night5) the bilinear read of the bearings' shadow STARTS: a solid's shadow edge ran slanted from one
+            // bearing to the next along the ground, hard (the wedges)
             float LampVisAt(float2 d, float4 lamp, float zScale, float tight)
             {
                 float a = frac(atan2(d.y, d.x) * 0.15915494);
-                float r = length(d);
-                // (round 3, StreetLights.N4Penumbra: _SplatR.w 1) A SHORT PENUMBRA ACROSS THE BEARINGS. The bilinear read
-                // below blends the two bearings' shadow STARTS, so a solid's shadow edge ran slanted from one bearing to
-                // the next along the ground, hard (the wedges). Here each bearing's own visibility (its texel's centre:
-                // the exact stored stretches) is found at r and the two are blended over the middle of the gap between
-                // them: a straight edge, soft over 0.6 of a bearing (0.6 m at 10 m, 2.4 m at 40 m).
-                if (_SplatR.w > 0.5)
-                {
-                    float x = a * 48.0 - 0.5;   // in bearings, 0 at bearing 0's centre (the wrap texels either end)
-                    float b0 = floor(x);
-                    float f = x - b0;
-                    float du = zScale / 48.0;   // one texel
-                    float4 s0 = tex2Dlod(_LampVis, float4(lamp.z + (b0 + 0.5) * du, lamp.w, 0.0, 0.0));
-                    float4 s1 = tex2Dlod(_LampVis, float4(lamp.z + (b0 + 1.5) * du, lamp.w, 0.0, 0.0));
-                    return lerp(LampVisS(s0, r, tight), LampVisS(s1, r, tight), smoothstep(0.2, 0.8, f));
-                }
                 float4 s = tex2Dlod(_LampVis, float4(lamp.z + a * zScale, lamp.w, 0.0, 0.0));
-                return LampVisS(s, r, tight);
+                return LampVisS(s, length(d), tight);
+            }
+            // (round 3, StreetLights.N4Penumbra: _SplatR.w 1) ACROSS THE BEARINGS: each bearing's own visibility (its
+            // texel's centre: the exact stored stretches) found at the point's distance, the two either side blended
+            // by the bearing's fraction - the edge runs straight between the bearings' centres, not slanted
+            float LampVisPen(float2 d, float4 lamp, float zScale)
+            {
+                float a = frac(atan2(d.y, d.x) * 0.15915494);
+                float r = length(d);
+                float x = a * 48.0 - 0.5;   // in bearings, 0 at bearing 0's centre (the wrap texels either end)
+                float b0 = floor(x);
+                float du = zScale / 48.0;   // one texel
+                float4 s0 = tex2Dlod(_LampVis, float4(lamp.z + (b0 + 0.5) * du, lamp.w, 0.0, 0.0));
+                float4 s1 = tex2Dlod(_LampVis, float4(lamp.z + (b0 + 1.5) * du, lamp.w, 0.0, 0.0));
+                return lerp(LampVisS(s0, r, 1.0), LampVisS(s1, r, 1.0), x - b0);
+            }
+            // (fix round, 12-07) THE TEXEL'S COVERAGE: a 4 x 4 grid over the texel and its neighbours' near halves
+            // (+-0.5 and +-1.5 m, turned 26.6 degrees so no row lines up with an edge). The field is 2 m texels read
+            // bilinearly by PSX/Lit: night5's least-lit corner (and round 3's, under its penumbra) made each texel
+            // lit or dark, and the bilinear read drew every shadow edge as a STAIRCASE of 2 m steps. The share of the
+            // grid lit, less half, doubled: a texel whose middle is on the edge reads 0 (no light past a solid, as the
+            // corners gave), one 2 m clear of it 1, and in between a ramp the bilinear read reproduces without steps
+            // (Python model of a building's corner: the staircase 0.57 -> 0.17 peak to peak, the light 1 m into the
+            // shadow 0.030 -> 0.021, none at 2 m).
+            static const float2 PenGrid[16] =
+            {
+                float2(-0.671, -2.012), float2(0.224, -1.565), float2(1.118, -1.118), float2(2.012, -0.671),
+                float2(-1.118, -1.118), float2(-0.224, -0.671), float2(0.671, -0.224), float2(1.565, 0.224),
+                float2(-1.565, -0.224), float2(-0.671, 0.224), float2(0.224, 0.671), float2(1.118, 1.118),
+                float2(-2.012, 0.671), float2(-1.118, 1.118), float2(-0.224, 1.565), float2(0.671, 2.012)
+            };
+            float LampVisCover(float2 d, float4 lamp, float zScale)
+            {
+                float cov = 0.0;
+                [unroll] for (int k = 0; k < 16; k++) cov += LampVisPen(d + PenGrid[k], lamp, zScale);
+                return saturate(cov * (2.0 / 16.0) - 1.0);
             }
             struct appdata { float3 vertex : POSITION; float4 lamp : TEXCOORD0; float4 amt : TEXCOORD1; };
             struct v2f { float4 pos : SV_POSITION; float2 w : TEXCOORD0; float4 lamp : TEXCOORD1; float4 amt : TEXCOORD2; };
@@ -75,7 +96,12 @@ Shader "Hidden/PSX/LampSplat"
                 // lamp.z >= 0: this lamp's view is in the atlas (u of its first bearing, v its row)
                 if (i.lamp.z >= 0.0)
                 {
-                    float vis = LampVisAt(d, i.lamp, _SplatR.z, _PSXN4Tight);
+                    float vis;
+                    // (fix round) the texel's coverage (above), under StreetLights.N4Penumbra
+                    [branch] if (_SplatR.w > 0.5) vis = LampVisCover(d, i.lamp, _SplatR.z);
+                    else
+                    {
+                    vis = LampVisAt(d, i.lamp, _SplatR.z, _PSXN4Tight);
                     // (night5) a surface reads this 2 m texel BILINEARLY: a lit texel beside a shadow's edge
                     // spread its light up to 2 m into the shadow (the pavement round a building's corner, the
                     // exe's +11). With N4Tight a texel is lit only as much as the least-lit corner of its own
@@ -84,6 +110,7 @@ Shader "Hidden/PSX/LampSplat"
                     {
                         vis = min(vis, min(min(LampVisAt(d + float2(-0.9, -0.9), i.lamp, _SplatR.z, 1.0), LampVisAt(d + float2(0.9, -0.9), i.lamp, _SplatR.z, 1.0)),
                                            min(LampVisAt(d + float2(-0.9, 0.9), i.lamp, _SplatR.z, 1.0), LampVisAt(d + float2(0.9, 0.9), i.lamp, _SplatR.z, 1.0))));
+                    }
                     }
                     p *= vis; g *= vis;
                 }

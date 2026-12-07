@@ -60,7 +60,7 @@ namespace PSXRacing
         static float n3BaseY = float.NaN;
         static bool n3BuiltOn;
         static Vector4 n3BuiltShape;
-        static float n3MeshAt = -99f, n4OffLookAt = -99f;
+        static float n3MeshAt = -99f;
         static int n3Lamps, n3Mercs;
         static bool? n3Ok;
         static readonly List<Vector3> n3V = new List<Vector3>();
@@ -121,14 +121,9 @@ namespace PSXRacing
             var shape = new Vector4(N3PoolM, N3PoolGain, N3GlowM, N3GlowGain);
             // a lamp change (streamed tiles; the ring's edge is past the far plane) is gathered at most twice a second
             // (NIGHT 4, 4b) a batch of lamps' rays back from the job threads: read a few a frame
-            if (Night4 || N4Preload) N4Tick();
+            if (Night4) N4Tick();
             // (NIGHT 4) lamps waiting for the tiles round them are looked at again every second
-            // (round 3: while NIGHT 4 is off the views alone are looked for - no gathering, no splat)
-            if (Night4)
-            {
-                if (n3MeshVersion == n3Version && Time.unscaledTime - n3MeshAt > (n4Backlog ? 0.5f : 1f) && N4WaitingDue()) n3Version++;
-            }
-            else if (N4Preload && !N4BatchOut && Time.unscaledTime - n4OffLookAt > (n4Backlog ? 0.25f : 1f) && N4WaitingDue()) { n4OffLookAt = Time.unscaledTime; N4UpdateVis(); }
+            if (n3MeshVersion == n3Version && Time.unscaledTime - n3MeshAt > (n4Backlog ? 0.5f : 1f) && N4WaitingDue()) n3Version++;
             // (night5) a NIGHT 4 switch flipped (N4TouchNow) is gathered at once, not after the half second: the PC67 exe's
             // LAB check (12 frames at ~400 fps) flipped NIGHT 4 on and off inside 0.5 s and the field kept NIGHT 4's
             // lamp views - the faces by the lamps were NOT BACK
@@ -223,7 +218,7 @@ namespace PSXRacing
             if (n3Lamps > 0)
             {
                 n3Cmd.SetViewProjectionMatrices(Matrix4x4.identity, SplatProj(span));
-                // w: (round 3) the penumbra across the bearings (PSXLampSplat pass 0)
+                // w: (round 3; fix round) the penumbra and the texels' coverage (PSXLampSplat pass 0; 0 while NIGHT 4 is off)
                 n3Mat.SetVector(SplatRId, new Vector4(1f / (N3PoolM * N3PoolM), 1f / (N3GlowM * N3GlowM), N4UScale, Night4 && N4Penumbra ? 1f : 0f));
                 N4BindSplat(n3Mat);
                 n3Cmd.DrawMesh(n3Mesh, Matrix4x4.Translate(new Vector3(-origin.x, -origin.y, 0f)), n3Mat, 0, 0);

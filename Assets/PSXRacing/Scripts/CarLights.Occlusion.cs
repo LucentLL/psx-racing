@@ -294,8 +294,9 @@ namespace PSXRacing
             // (NIGHT 4 round 3, StreetLights.N4FanGround) AIRBORNE: off its wheels (a crest, a hop, a tool's drop) the car
             // carried the fan as high over the ground as it was itself - 0.45 m up, the fan passed over a Jersey's top and
             // the far carriageway took the beam. A car not on all four wheels stands its fan N4FanOverGroundM over the
-            // ground under its lamps (one ray down, only then); on its wheels nothing changes
-            if (StreetLights.N4FanGround && car != null && !car.AllWheelsGrounded)
+            // ground under its lamps (one ray down, only then); on its wheels nothing changes (fix round, D3: and only
+            // while NIGHT 4 is on - the pools' origin asks this for every car whether NIGHT 4 is on or not)
+            if (StreetLights.Night4 && StreetLights.N4FanGround && car != null && !car.AllWheelsGrounded)
             {
                 var mid = (a + b) * 0.5f;
                 if (Physics.Raycast(mid, -t.up, out var g, 4f, ~((1 << 2) | (1 << 10)), QueryTriggerInteraction.Ignore))
