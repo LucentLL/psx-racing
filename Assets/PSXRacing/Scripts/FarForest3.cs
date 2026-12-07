@@ -56,8 +56,8 @@ namespace PSXRacing
             // sky, 1,027 lines): the far land's luma against the far card band as seen (the cards and the land showing
             // between them), two passes; saturation the same way. Job 2's frames use exactly these.
             // z (contrast) from job 2's fine texture against the real mountain's 7.8 (contrast 1.15 gave fall 18.9,
-            // summer / spring 11.6, winter 2.7): fall 0.55, summer / spring 0.8, winter 2.5
-            new Vector4(0.392f, 1.084f, 2.50f, 0.22f),   // Winter (pass 0: 1.658 x the band at gain 1)
+            // summer / spring 11.6, winter 2.7): fall 0.55, summer / spring 0.8; winter 1.4 with job 3's leafless crowns
+            new Vector4(0.392f, 1.084f, 1.40f, 0.22f),   // Winter (pass 0: 1.658 x the band at gain 1)
             new Vector4(0.587f, 1.002f, 0.80f, 0.22f),   // Spring (3 stations; 1.348 at gain 1)
             new Vector4(0.589f, 1.002f, 0.80f, 0.22f),   // Summer (3 stations; 1.348 at gain 1)
             new Vector4(0.646f, 0.988f, 0.55f, 0.22f),   // Fall (1.224 at gain 1; 0.997 at 0.641)

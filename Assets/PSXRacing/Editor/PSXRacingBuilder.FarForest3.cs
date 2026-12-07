@@ -176,6 +176,7 @@ namespace PSXRacing.EditorTools
             if (psxLit == null) psxLit = Shader.Find("PSX/Lit");
             Directory.CreateDirectory(FF3Dir);
             var stamps = new Dictionary<long, FF3Stamp>();
+            var bareKeys = new HashSet<long>();
             var camGo = new GameObject("FarForest3BakeCam") { hideFlags = HideFlags.HideAndDontSave };
             var cam = camGo.AddComponent<Camera>();
             cam.enabled = false; cam.orthographic = true; cam.clearFlags = CameraClearFlags.SolidColor;
@@ -198,6 +199,7 @@ namespace PSXRacing.EditorTools
                         var st = FF3BakeStamp(cam, v, anyLeafSub ? leaf : null, kv.Value, reach[kv.Key], texM, bare, ref renders);
                         Shader.SetGlobalFloat("_PSXSnowCover", 0f);
                         if (st != null) stamps[((long)kv.Key << 8) | (long)d] = st;
+                        if (bare) bareKeys.Add(((long)kv.Key << 8) | (long)d);
                     }
                 }
             }
@@ -205,6 +207,30 @@ namespace PSXRacing.EditorTools
             {
                 Shader.SetGlobalFloat("_PSXIdOn", 0f);
                 Object.DestroyImmediate(camGo);
+            }
+            // A LEAFLESS CROWN FROM AFAR (job 2's sheet: the LOW mesh's bare limbs from above were a few dots and squares
+            // over the litter - at 2-9 km a flat brown): the crown is still there, a grey-brown mass of twigs - the
+            // species' own crown outline (its fall leaf mass) at a little over half cover, in its own twigs' colour
+            // (the bare stamp's mean), so the winter wood keeps the leafed seasons' crowns and gaps, the evergreens dark.
+            int synth = 0;
+            foreach (var key in bareKeys)
+            {
+                long fallKey = (key & ~0xffL) | (long)Season.Fall;
+                if (!stamps.TryGetValue(fallKey, out var lf) || bareKeys.Contains(fallKey)) continue;
+                stamps.TryGetValue(key, out var bs);
+                double sr = 0, sg = 0, sb = 0, sw = 0;
+                if (bs != null) for (int i = 0; i < bs.cov.Length; i++) { sr += bs.r[i] * bs.cov[i]; sg += bs.g[i] * bs.cov[i]; sb += bs.b[i] * bs.cov[i]; sw += bs.cov[i]; }
+                float tr = sw > 1e-3 ? (float)(sr / sw) : 0.060f, tg = sw > 1e-3 ? (float)(sg / sw) : 0.050f, tb = sw > 1e-3 ? (float)(sb / sw) : 0.042f;
+                var ns = new FF3Stamp { n = lf.n, texM = lf.texM, scale = lf.scale, r = new float[lf.cov.Length], g = new float[lf.cov.Length], b = new float[lf.cov.Length], cov = new float[lf.cov.Length] };
+                for (int i = 0; i < lf.cov.Length; i++)
+                {
+                    // (a twig mass is uneven: each texel a little lighter or darker, by its place)
+                    float j = 0.85f + 0.3f * TMNoise(i % lf.n, i / lf.n);
+                    ns.r[i] = tr * j; ns.g[i] = tg * j; ns.b[i] = tb * j;
+                    ns.cov[i] = lf.cov[i] * 0.58f;
+                }
+                stamps[key] = ns;
+                synth++;
             }
             float tStamps = (float)clock.Elapsed.TotalSeconds;
             // ---- 2. the sheets --------------------------------------------------------------------------------
@@ -485,7 +511,7 @@ namespace PSXRacing.EditorTools
                         // the dome: lighter at the crown's top, its rim in its own shade (a leafless crown: flat)
                         float rr = Mathf.Sqrt(wx * wx + wz * wz) / Mathf.Max(0.5f, halfM);
                         float dome = Mathf.Sqrt(Mathf.Clamp01(1f - rr * rr));
-                        float shade = Mathf.Lerp(0.72f + 0.28f * dome, 0.92f, bare);
+                        float shade = Mathf.Lerp(0.72f + 0.28f * dome, 0.82f + 0.18f * dome, bare);
                         float h = t.top - (1f - dome) * 0.6f * halfM;
                         int tx = ((cx + dx) % N + N) % N, tz = ((cz + dz) % N + N) % N;
                         int ti = tz * N + tx;
@@ -494,13 +520,15 @@ namespace PSXRacing.EditorTools
                         C[ti] = Mathf.Max(C[ti], cov);
                     }
             }
-            // the shade of the taller crowns round a texel (3 m), up to half the light in a deep gap
-            var M = FF3MaxFilter(H, N, Mathf.Max(1, Mathf.RoundToInt(3f / texM)));
+            // the shade of the taller crowns round a texel (their mean height over ~3 m, smooth: job 2's square max
+            // window drew square halos), up to half the light in a deep gap
+            int ar = Mathf.Max(1, Mathf.RoundToInt(1.5f / texM));
+            var M = FF3BoxWrap(FF3BoxWrap(H, N, ar), N, ar);
             var px = new Color32[N * N];
             double sr = 0, sg = 0, sb = 0, sc = 0;
             for (int i = 0; i < N * N; i++)
             {
-                float ao = 1f - 0.5f * Mathf.Clamp01((M[i] - H[i]) / 10f);
+                float ao = 1f - 0.5f * Mathf.Clamp01((M[i] - H[i]) / 8f);
                 float r = R[i] * ao, g = G[i] * ao, b = B[i] * ao;
                 sr += r; sg += g; sb += b; sc += C[i];
                 px[i] = new Color32((byte)Mathf.Clamp(Mathf.RoundToInt(Mathf.LinearToGammaSpace(r) * 255f), 0, 255),
@@ -510,6 +538,28 @@ namespace PSXRacing.EditorTools
             meanLin = new Vector3((float)(sr / (N * N)), (float)(sg / (N * N)), (float)(sb / (N * N)));
             cover = (float)(sc / (N * N));
             return px;
+        }
+
+        /// <summary>A separable box mean over a (2r+1)^2 window on the torus (the sheet wraps).</summary>
+        static float[] FF3BoxWrap(float[] a, int n, int r)
+        {
+            var t = new float[n * n]; var o = new float[n * n];
+            float k = 1f / (2 * r + 1);
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float s = 0f;
+                    for (int q = -r; q <= r; q++) s += a[y * n + ((x + q) % n + n) % n];
+                    t[y * n + x] = s * k;
+                }
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float s = 0f;
+                    for (int q = -r; q <= r; q++) s += t[(((y + q) % n + n) % n) * n + x];
+                    o[y * n + x] = s * k;
+                }
+            return o;
         }
 
         /// <summary>A separable max over a (2r+1)^2 window on the torus.</summary>
