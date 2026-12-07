@@ -346,6 +346,90 @@ void PSXHeadlightsCore(float3 wpos, float3 N, float3 V, float power, float specO
     }
 }
 
+// ---------------------------------------------------------------------------
+//  RETROREFLECTION (night-r1 12-07, LAB row "retroreflect"; the Afterdark
+//  study, M7). Lane paint carries glass beads and a guide sign's face is
+//  retroreflective sheeting: each sends the light that reaches it back toward
+//  where it came from, in a lobe a degree or two wide, so a driver sees his own
+//  low beam come back off the paint and the signs many times brighter than off
+//  any diffuse surface - the lines and signs "blaze" in the beam while the
+//  asphalt beside them does not. NFS Heat's retroreflector lobe, aimed at the
+//  light (the study's source).
+//
+//  The return is the beam's own light at the point - its spread, its flat top,
+//  its plateau and reach, its deck and NIGHT 4 occlusion, its facing - times a
+//  lobe on the OBSERVATION ANGLE a (at the surface, between the lamp and the
+//  eye): exp2(-K (1 - cos a)). Only the CAMERA'S OWN CAR'S lamps (CarLights
+//  pushes their two slots, _PSXRetroOwn; none when the camera follows no car):
+//  any other lamp is metres off the eye's line and its lobe is nothing. Above
+//  the low beam's flat top a diffuse surface gets nothing, but a sheet still
+//  returns RETRO's w of the beam - the light a real low beam throws over its
+//  cut-off, which is why an overhead sign glows in low beams at all.
+//  _PSXRetro: x on, y gain, z the lobe's K, w the share kept over the cut-off.
+// ---------------------------------------------------------------------------
+float4 _PSXRetro;
+float4 _PSXRetroOwn;   // x, y the own car's slots (-1 none), z how many (0..2)
+// the row's test; a tool compiling the shader without the step (NightR1Shots' instruction counts) defines PSX_R1_NO_RETRO
+#ifdef PSX_R1_NO_RETRO
+#define PSX_R1_RETRO false
+#else
+#define PSX_R1_RETRO (_PSXRetro.x > 0.5)
+#endif
+float3 PSXHeadRetro(float3 wpos, float3 N, float3 V)
+{
+    float3 r = float3(0.0, 0.0, 0.0);
+    if (_PSXRetro.x < 0.5 || _PSXRetroOwn.z < 0.5 || _PSXHeadCount < 0.5) return r;
+    int n = (int)_PSXRetroOwn.z;
+    [loop] for (int k = 0; k < 2; k++)
+    {
+        if (k >= n) break;
+        int j = (int)(k == 0 ? _PSXRetroOwn.x : _PSXRetroOwn.y);
+        if (j < 0 || j >= (int)_PSXHeadCount) continue;
+        float3 d = wpos - _PSXHeadPos[j].xyz;
+        float dist = length(d);
+        float3 F = _PSXHeadFwd[j].xyz;
+        float3 Rt = _PSXHeadRight[j].xyz;
+        float3 U = cross(F, Rt);
+        float fz = dot(d, F);
+        float fx = dot(d, Rt);
+        float fy = dot(d, U);
+        float hz = fz * rsqrt(fx * fx + fz * fz + 1e-4);
+        float spread = smoothstep(_PSXHeadFwd[j].w, _PSXHeadRight[j].w, hz);
+        float slope = fy / max(fz, 0.25);
+        float cut = max(1.0 - smoothstep(BEAM_CUT_LO, BEAM_CUT_HI, slope), _PSXRetro.w);
+        float front = saturate(fz * 1.5);
+        float range = max(_PSXHeadPos[j].w, 1.0);
+        float att = lerp(BEAM_NEAR, 1.0, smoothstep(BEAM_NEAR_FROM, BEAM_NEAR_TO, dist))
+                  * (1.0 - smoothstep(range - BEAM_FADE_M, range, dist));
+        float lit = spread * cut * att * front;
+        if (lit <= 1e-4) continue;
+        // not through a deck, and (NIGHT 4) not past the first solid on this bearing: the beam's own rules
+        float drop = -d.y;
+        float roadDrop = BEAM_DROP_M + BEAM_DROP_GRADE * length(d.xz);
+        float deck = 1.0 - smoothstep(roadDrop, roadDrop + BEAM_DROP_FADE_M, drop);
+        if (_PSXHeadOcc[j].y > 0.5)
+        {
+            float2 d0 = wpos.xz - _PSXHeadOcc[j].zw;
+            float ox = dot(d0, Rt.xz), oz = dot(d0, F.xz);
+            float occU = 0.5 + atan2(ox, oz) * HEAD_OCC_INV2A;
+            float reachM = PSX_FIELD_LOD(_PSXHeadVis, float2(occU, _PSXHeadOcc[j].x)).r;
+            [branch] if (_PSXN4Tight > 0.5)
+            {
+                float occT = clamp(floor(occU * 64.0 - 0.5), 0.0, 62.0);
+                reachM = min(PSX_FIELD_LOD(_PSXHeadVis, float2((occT + 0.5) / 64.0, _PSXHeadOcc[j].x)).r,
+                             PSX_FIELD_LOD(_PSXHeadVis, float2((occT + 1.5) / 64.0, _PSXHeadOcc[j].x)).r);
+            }
+            float2 occE = _PSXN4Tight > 0.5 ? float2(0.15, 0.5) : float2(0.3, 1.8);
+            deck *= 1.0 - smoothstep(reachM + occE.x, reachM + occE.y, sqrt(ox * ox + oz * oz));
+        }
+        float3 l = -d / max(dist, 0.05);
+        float facing = smoothstep(BEAM_FACE_LO, BEAM_FACE_HI, dot(N, l));
+        float lobe = exp2(-_PSXRetro.z * saturate(1.0 - dot(l, V)));
+        r += _PSXHeadColor[j].rgb * (lit * deck * facing * lobe);
+    }
+    return r * _PSXRetro.y;
+}
+
 /// Light arriving at world point `wpos` on a surface with normal `N` from
 /// every headlight in the table. Zero-cost when the count is zero (one
 /// uniform branch), which is every daylight hour.

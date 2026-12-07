@@ -8,6 +8,81 @@
 **NOT in PC104:** round A far forest (`lure-far` 6caa52f6, pushed, not merged: NOT MET after review; it also holds the Lake Lure wide-grid restore that needs its own measured build); the Afterdark night round 1 (running).
 **Sandbox:** Codex's PSXLab files (12-06 09:28 on) set aside in `C:\Users\mcgee\PSXWork\codex_psxlab_files_2026-12-07\` for the build and put back after it (CivicMount29 with its metas); `civic_eg.obj` left as the build put it (the repo's EG v30), Codex's older copy is in that folder.
 
+# CHARLOTTE NIGHT ROUND 1, AGENT W 12-07, FIX ROUND (branch `night-r1` from mountain-nm 4f9576ae; NOT pushed, NOT merged, NOT built): wetspecocc NOT MET (default OLD); retroreflect NOT MET (default OLD); lampglints NOT MET (default OLD)
+
+Brief: `scratchpad\afterdark1207\BRIEF_round1.md` (Agent W = afterdark.md steps 1, 4, 9). Three LIVE LAB rows, Lights tab, shader
+globals (`Scripts/NightR1.cs`; env `PSX_WETSPECOCC` / `PSX_RETROREFLECT` / `PSX_LAMPGLINTS` = 0|1 hold a row; the LAB's default is
+`NightR1.Def*`). No re-bake. All proof is EDITOR (PSXPerf, edit mode, batch), 3832 x 2054, through PSX/Blit: `Editor/NightR1Shots.cs`.
+Scratch `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\afterdark1207\w\`
+(below `w\`). The review of round 1 failed it on cost, the retroreflect claim, frames older than the code and coverage; this round:
+
+## What changed in the fix round
+- Defaults: retroreflect OLD (8980f28a), wetspecocc OLD (7062870c); lampglints stays OLD. No shader changed (Shaders identical to
+  99162997): round 1's compile check stands (PSX/Lit both passes, 5 variants, D3D11 + GLES3x, 0 errors); typecheck OK.
+- `SunShadows.ToolsTouchMaps` (tools only: a phone's 60 m / 384 sky map in edit mode). Harness: logged poses again exactly
+  (`id~E~edge~s~fx~fz[~eye]`), `def` mode (the defaults), PSX_N1_DRIVE (the night map in motion), PSX_N1_COSTV3 (cost by clones),
+  PSX_N1_COSTMNM (mountain-nm's shader against this one, rows off), log written as it grows.
+
+## Frames from the committed code (review defect 3)
+- `w\f3\` (PC profile, PSX_HD 1, 8 places, 133 frames, from 529bfbd5) and `w\f2\` (phone, below, from f12316a3). Game code in those
+  mirrors = this head except `NightR1.DefWetSpecOcc` (defaults only; every frame sets its rows itself). Each row's OLD -> ON delta
+  equals round 1's (r6) to 3 decimals, e.g. W Trade REFLECTIONS off 0.146 -> 0.116, I-77 sign at the eye 0.424 -> 0.519, N Tryon glint
+  0.184 -> 0.264; the frames differ from r6's only by the film grade's grain (mean dY under 0.001 in every band, `cmp_r6_f3.txt`).
+
+## wetspecocc: NOT MET, default OLD
+- Works as designed: W Trade under I-77, night rain, REFLECTIONS on 0.184 -> 0.166 (1.4 % of frame), off 0.146 -> 0.116 (2.5 %), noon
+  rain 0.359 -> 0.279 (4.5 %); Elizabeth under I-277 0.273 -> 0.263 / 0.310 -> 0.288 / 0.434 -> 0.399; his I-485 ramp 0.152 -> 0.135 /
+  0.069 -> 0.042 / 0.507 -> 0.449 (`w\proof_fix\numbers_pc_f3.tsv`). Night with REFLECTIONS on (the PC default) stays small.
+- Why OLD: (1) cost over the 0.05 ms budget - GPU +0.10 ms a 4K frame at the Square in rain (+0.14 REFLECTIONS off), +0.02..0.03
+  at W Trade, se ~0.04, PLUS the night sky map's redraw 0.17-0.21 ms (CPU + GPU) once per 10 m driven; (2) on a phone's 60 m map a
+  redraw steps a far patch of wet road at the map's rim (below). Next: a camera-relative fade for the rim, a cheaper open-road test.
+- Phones (review defect 4): `w\f2\` = WEB profile (PlatformProfile.PC false), Enhanced (PSX_HD 0), touch-sized maps, SUN SHADOWS on
+  (the OPTIONS default, logged), no REFLECTIONS (a phone never runs SSR): W Trade 0.157 -> 0.130 (2.4 %), Elizabeth 0.327 -> 0.305,
+  his ramp 0.127 -> 0.105 (`F4_phone_classic.jpg`). The night map is drawn there (`_PSXWetSOMap 1`, a draw a frame in the log).
+- Motion (edit mode, `F5_drive_*`, `drive_pc.tsv`, `drive_phone.tsv`): car + chase camera in 3 m steps, the map held as play holds
+  it (up to 9 m behind) against redrawn here. PC (180 m map, rain, REFLECTIONS on): held = fresh within the frame's own noise at all
+  11 steps. Phone (60 m map): a redraw changes up to 4.1k px (0.05 %), at most 0.10 luma, a far patch at the map's rim (his ramp:
+  0.047 -> 0.011 over ~270 x 30 px ~100 m ahead, `F5crop_phone_own2deck_rim_step.jpg`). Not a player: motion in the game unverified.
+- Under a tree canopy: none in view (round 1); NOT shown.
+
+## retroreflect: NOT MET, default OLD
+- Number plates are not done (PSX/CarPaint texels: agent C's file this round; the car mask has no plate class). Lane paint in the
+  chase view is marginal by the lobe's design (K 1000 halves at ~2.1 degrees): W Trade 0.597 -> 0.642 on 0.07 % of the frame,
+  Square 0.762 -> 0.793 (0.16 %); only the driver's eye on a guide sign changes plainly (I-77 0.424 -> 0.519, 3.25 %).
+- Classic/Enhanced paint path (review defect 4; colour test, `w\f2\`): on the I-77 deck (poured concrete) the changed pixels match
+  the HD mask's (eye 257.8k vs 255.6k px, chase 117.0k vs 122.9k); in the frame's lower 45 % only paint brightens (OLD luma 0.75-0.81
+  there; 105 px of dark road), `F4_classic_concrete_deck_check.jpg` (OLD | ON | x4 difference). Other concretes not checked.
+
+## lampglints: NOT MET (marginal: N Tryon +0.080 luma over 16.1k px; the Square +0.019; little elsewhere), default OLD
+
+## Cost (review defect 1): `w\f4\nightr1_log.txt` (COST3), `w\f3\nightr1_log.txt` (MAP, FRAME), `w\f5\`, `w\f6\` (mnm)
+Method v3: every PSX/Lit renderer in view cloned 7 times in place, so the camera's own render shades their pixels 8 times (frame
+11-15 ms -> 33-67 ms, CPU submit 11-19 ms: GPU-bound); row against OLD in 16 interleaved triples of 6 renders; per frame = diff / 8.
+(v2's own redraws drew no pixel - void; f1 lost the D3D12 device on one huge command buffer - fixed.) 4K, per frame, median (se):
+- wetspecocc: W Trade rain +0.028 (0.037), REFLECTIONS off +0.024 (0.038); Square rain +0.101 (0.042), off +0.138 (0.035).
+  Night map redraw (row on vs off, drained): 0.215 ms W Trade, 0.165 ms Square (se 0.002-0.005); a frame that redraws every
+  time (worst case) +0.28..0.41 ms (se 0.07-0.14).
+- retroreflect: W Trade dry +0.034 (0.036), Square +0.004 (0.029): within 0.1. lampglints: Square +0.186 (0.029), W Trade -0.027.
+- All three on: Square rain +0.301 (0.033), dry +0.154 (0.024); W Trade rain +0.036 (0.036).
+- SHIPPED DEFAULTS (every row OFF) against mountain-nm's shader (`w\f6\`: mountain-nm's PSX/Lit on material copies against the
+  same copies on this branch's, so a swap's own effect cancels): W Trade +0.003 (0.025) dry, -0.008 (0.027) rain - no cost; the
+  Square UNRESOLVED (the control swap alone moves its frame +0.13 / -0.51 ms, and the two weathers disagree: -0.42 / +0.21).
+- Static D3D fragment instructions (round 1, shaders unchanged): default 4087 -> 4759, HD 4272 -> 4949, facade 5473 -> 6235,
+  SSR pass 1060 -> 1284; all of it behind uniform branches.
+
+## Sheets (EDITOR, OLD | row ON): `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\afterdark1207\w\proof_fix\`
+`F1_wetspecocc.jpg` (W Trade x3, Elizabeth x2, his ramp x2), `F2_retroreflect.jpg`, `F3_lampglints.jpg`, `F4_phone_classic.jpg`,
+`F4_classic_concrete_deck_check.jpg`, `F5_drive_wtradeB_rain.jpg` (PC), `F5_drive_*_rainnossr.jpg` (phone), `F5crop_phone_*`.
+
+## Files (whole branch)
+NEW `Scripts/NightR1.cs`, `Editor/NightR1Shots.cs` (+ .meta). `Shaders/PSXLit.shader`, `PSXWet.cginc`, `PSXWetSSR.cginc`,
+`PSXSunShadow.cginc`, `PSXHeadlights.cginc`, `PSXLamps.cginc`; `Scripts/SunShadows.cs` (the night map; HoldSky and ToolsTouchMaps,
+tools only), `PSXGlobals.cs`, `CarLights.cs`, `StreetLights.cs`, `Lab/LabSwitches.cs`. PSXCarPaint.shader not touched.
+
+## NOT verified
+The built game (no exe, no play mode); the LAB flip in a player; motion in a player; Android / web on a device (GLES3 compile only);
+the cockpit view; an overhanging tree canopy; concretes other than the I-77 deck under the Classic paint test.
+
 # RAMP FORKS ROUND 2 12-06 (agent "forks2", branch `road-forks2` from `mountain-nm` ccd11cde, code head 9e3f0037; NOT pushed, NOT merged, NOT built): item 1 MET (gate OK with `=arrows`); item 2 NOT MET (the nose fillet is smooth in the pictures but raises the line gate: SHIFT, SJOG, SURFACE); switch default OLD
 
 **Switch `PSX_CITY_FORKS2`, LAB row `forks2` (World, BuiltIn): unset / 0 = as before (DEFAULT); `=1` = arrows rule + nose fillet;

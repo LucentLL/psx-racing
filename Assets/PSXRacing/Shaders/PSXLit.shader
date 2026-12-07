@@ -636,6 +636,19 @@ Shader "PSX/Lit"
             float4 _PSXDistHaze;        // THE DISTANT HAZE: x amount (0 = off, the default), y start m, z 1/scale m
             float4 _PSXWinOccupancy;    // THE CLOCK'S WINDOWS (TimeOfDay.OccupancyFor): x offices' mean lit share, y home factor, z shop factor
             // ==== END NIGHT-LOOK PASS 5 ====
+            // (night-r1 12-07, NightR1.cs) lampglints: x on, y the glint's power, z its gain on glass (x Fresnel), w on metal (x albedo)
+            float4 _PSXLampGlints;
+            // the row's test; a tool compiling the shader without the step (NightR1Shots' instruction counts) defines PSX_R1_NO_GLINT
+            #ifdef PSX_R1_NO_GLINT
+            #define PSX_R1_GLINT false
+            #else
+            #define PSX_R1_GLINT (_PSXLampGlints.x > 0.5)
+            #endif
+            // (night-r1, retroreflect) a guide sign's sheeting is its atlas above the bottom metal strip
+            // (tools/city/guide_atlas.py: galvanised, aluminium and concrete in the last 64 of 512 rows)
+            #define RETRO_GUIDE_V   0.125
+            #define RETRO_WET_LOSS  0.70    // water over the beads: a wet line returns this much less (a sign is not wet)
+            #define RETRO_PAINT     0.35    // glass-bead paint returns about a third of what sign sheeting does (R_L against R_A)
             float _NightFace;
             float _NightVtx;            // signs round 2: lit guide signs (UV2.x the light's share)
             fixed4 _NightTint;
@@ -3113,6 +3126,12 @@ Shader "PSX/Lit"
                 float3 headD, headS, lampD, lampS;
                 PSXHeadlightsBoth(i.wpos, N, V, WET_HEAD_POW, specOn, headD, headS);
                 PSXLampsBoth(i.wpos, N, V, WET_LAMP_POW, specOn, lampD, lampS);
+            #ifdef PSX_FACADE
+                // (night-r1 12-07, lampglints; NightR1.cs) THE LAMPS IN DRY GLASS AND METAL, at night: the facade's
+                // glass and metal (the materials block below) walk the facades' own glint table (StreetLights: the
+                // best-ranked street lamps, wet or dry; PSXLamps.cginc PSXLampGlints). A uniform switch.
+                float glintOn = (PSX_R1_GLINT && _PSXNight > 0.01) ? 1.0 : 0.0;
+            #endif
                 // THE SUN, shadowed; THE SKY, if there is any overhead; and
                 // the shoulder (the DAY PASS in the header). With no hour
                 // applied i.sun is zero, i.amb is the old clamped light - under
@@ -3329,6 +3348,37 @@ Shader "PSX/Lit"
                     beamGain *= lerp(1.0, min(1.0, _PSXNight4.z / max(effB, 1e-4)), saturate(N.y * 3.0 - 1.5));
                 }
                 float3 light = (sunAmb + (headD * beamGain + lampD * lampGain) * roadN) * expo;
+                // (night-r1 12-07, retroreflect; PSXHeadlights.cginc PSXHeadRetro) the paint and the signs' sheeting
+                // send the own car's low beam back to the eye: the road base's paint mask (the HD road, PC), and a
+                // guide sign's face (its atlas over the metal strip). The dry texel's colour; added to lit below.
+                float3 retroC = float3(0.0, 0.0, 0.0);
+                {
+                    float retroM = 0.0, retroK = RETRO_PAINT;
+                    bool retroRB = false;
+                #ifdef PSX_HD
+                    retroRB = _RoadBaseOn > 0.5;
+                    retroM = rbPaint;
+                #endif
+                    // a road (_Wet 1: a road's, a pavement's is less) drawn without the HD base: its lane paint is
+                    // the texture's own white and yellow texels (CityMeshes.Marks cuts every mark from them) -
+                    // bright and grey, or the paint's yellow (green 0.5-0.8 of red, next to no blue); asphalt,
+                    // concrete (under 0.5) and fallen leaves (green under half the red) are none
+                    if (!retroRB && _Wet > 0.99 && PSX_R1_RETRO)
+                    {
+                        float3 tp = tex.rgb;
+                        float lumP = dot(tp, float3(0.2126, 0.7152, 0.0722));
+                        float mxP = max(tp.r, max(tp.g, tp.b));
+                        float chP = (mxP - min(tp.r, min(tp.g, tp.b))) / max(mxP, 1e-3);
+                        float grP = tp.g / max(tp.r, 1e-3);
+                        float whiteP = smoothstep(0.50, 0.58, lumP) * (1.0 - smoothstep(0.12, 0.25, chP));
+                        float yellowP = smoothstep(0.28, 0.38, tp.r) * step(0.5, grP) * step(grP, 0.8) * smoothstep(0.6, 0.8, chP);
+                        retroM = max(whiteP, yellowP);
+                    }
+                    if (_NightVtx > 0.5) { retroM = step(RETRO_GUIDE_V, frac(uv.y)); retroK = 1.0; }
+                    // (snow or slush over a line hides its beads: PSXWet.cginc's cover, 0 on a sign)
+                    [branch] if (PSX_R1_RETRO && _PSXRetroOwn.z > 0.5 && retroM > 0.001)
+                        retroC = tex.rgb * (retroM * retroK * expo * (1.0 - PSXRoadCoverAt(N, i.wpos))) * PSXHeadRetro(i.wpos, N, V);
+                }
             #ifdef PSX_FACADE
                 light += _PSXCityBounce.rgb * ((1.0 - 0.6 * saturate(N.y)) * _PSXNight * expo
                        * lerp(BOUNCE_HIGH, 1.0, exp2(-max(facYF, 0.0) * WIN_STOREY_M / BOUNCE_FALL_M)));
@@ -3367,6 +3417,8 @@ Shader "PSX/Lit"
                 }
 
                 float3 lit = tex.rgb * lerp(light, float3(1,1,1), _Emission);
+                // (retroreflect) the beam returned off the paint and the sheeting; water over a line drowns its beads
+                lit += retroC * (1.0 - RETRO_WET_LOSS * saturate(w));
             #ifdef PSX_HD
                 {
                     // the sun's highlight on the PBR set: GGX, Smith-Schlick,
@@ -3385,6 +3437,8 @@ Shader "PSX/Lit"
                 }
             #endif
             #ifdef PSX_FACADE
+                // (night-r1, lampglints) the glints this pixel shows, for the emitter mask below
+                float3 facGlint = float3(0.0, 0.0, 0.0);
                 // THE FACADE'S MATERIALS (the header above FacadeEnv).
                 {
                     float lumT = dot(texF.rgb, float3(0.2126, 0.7152, 0.0722));
@@ -3450,6 +3504,21 @@ Shader "PSX/Lit"
                     float3 alb = saturate(tex.rgb * 1.5);
                     float3 metalCol = lit * (1.0 - FAC_METAL_REFL) + env * alb * FAC_METAL_REFL
                                     + sunE * alb * (pow(ndh, FAC_METAL_POW) * FAC_METAL_SPEC);
+                    // (night-r1, lampglints) each street lamp's glint - sharper than the wet road's (glass is a mirror),
+                    // each pane at its own tilt (Np, as the sky in it) - in the glass by its Fresnel, in the metal by
+                    // its colour, exposed as the lamps' light is. Walked only where there is glass or metal (stone,
+                    // brick and render take none: most of a punched facade); the diffuse walk above is untouched.
+                    [branch] if (glintOn > 0.5 && glass + metal > 0.02)
+                    {
+                        _PSXSpecBend = Np - N;
+                        float3 gl = PSXLampGlints(i.wpos, N, V, _PSXLampGlints.y) * expo;
+                        _PSXSpecBend = float3(0.0, 0.0, 0.0);
+                        float3 gG = gl * (_PSXLampGlints.z * F) * paneTint;
+                        float3 gM = gl * alb * _PSXLampGlints.w;
+                        glassCol += gG;
+                        metalCol += gM;
+                        facGlint = lerp(lerp(float3(0, 0, 0), gM, metal), gG, glass);
+                    }
                     lit = lerp(lerp(lit, metalCol, metal), glassCol, glass);
                 }
                 // THE NIGHT SILHOUETTE (FAR_WALL_KEEP, NIGHT_WALL_KEEP): the
@@ -3508,6 +3577,19 @@ Shader "PSX/Lit"
                     // then trades this sky for the world wherever the mirrored
                     // ray meets something on the screen.
                     float3 refl = PSXWetSky(R, adapt);
+                    // (night-r1 12-07, wetspecocc; PSXWet.cginc says why) the sky only as far as this point still
+                    // sees it: the sky map the ambient reads by day; at dusk and night - the ambient takes no map
+                    // then - the one SunShadows draws for this mirror alone; softened over _PSXWetSO.z metres
+                    // (PSXSkyOpenSoft), and the baked share where a stage has it. A uniform branch: OLD reads nothing.
+                    if (PSX_R1_WSO)
+                    {
+                        float soStr = _PSXSkyParams.x > 0.001 ? _PSXSkyParams.x : (_PSXWetSOMap > 0.5 ? 1.0 : 0.0);
+                        float wVis = PSXSkyOpenSoft(i.wpos, N, leaf, soStr, _PSXWetSO.z, _PSXWetSO.w);
+                    #ifdef PSX_BAKEDSKY
+                        wVis = min(wVis, i.amb.w);
+                    #endif
+                        refl *= PSXWetSpecOcc(wVis, N, V, R);
+                    }
                     // NOT THE WORLD AROUND THE CAR (2026-10-17; it was read
                     // here by day from 2026-10-13). CarReflections' panorama is
                     // taken from the player's roof, so on a road the size of a
@@ -3533,6 +3615,10 @@ Shader "PSX/Lit"
                 // An emissive surface (a zone post, a lit sign) is a light
                 // source at night.
                 emit = max(emit, _Emission * _PSXNight);
+            #ifdef PSX_FACADE
+                // (night-r1, lampglints) a lamp seen in a window is a light source, as its streak on a wet road is
+                if (glintOn > 0.5) emit = max(emit, PSXEmitShare(facGlint * (1.0 - i.fog), col));
+            #endif
 
                 // THE LIT WINDOWS. Both switches are uniforms, so the mask is
                 // read only by a facade material, only at night; tex2Dlod
@@ -3864,6 +3950,8 @@ Shader "PSX/Lit"
             CGPROGRAM
             #pragma vertex vertSSR
             #pragma fragment fragSSR
+            // (night-r1, wetspecocc) a stage road's baked sky share, read as the first pass reads it
+            #pragma shader_feature_local __ PSX_SKYVIS
             #include "PSXWetSSR.cginc"
             ENDCG
         }

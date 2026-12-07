@@ -346,15 +346,40 @@ namespace PSXRacing
             // ground itself; that is the ambient's job, not a map's.
             if (dirToSun.y < 0.02f) Strength = 0f;
             if (Strength <= 0.001f) { Shader.SetGlobalVector(ParamsId, Vector4.zero); CarsOff(); }
-            if (SkyStrength <= 0.001f) { Shader.SetGlobalVector(SkyParamsId, Vector4.zero); skyStale = true; }
+            // (wetspecocc) the map kept, and kept drawn, while it is the wet mirror's alone (WetMap): the ambient's
+            // strength goes out as 0 either way (RenderFor pushes the rest of the params when it draws)
+            if (SkyStrength <= 0.001f && !WetMap) { Shader.SetGlobalVector(SkyParamsId, Vector4.zero); skyStale = true; }
+            if (!WetMap) Shader.SetGlobalFloat(WetSOMapId, 0f);
         }
 
-        static bool Off => Strength <= 0.001f && SkyStrength <= 0.001f;
+        /// <summary>
+        /// (night-r1 12-07, LAB row "wetspecocc"; PSXWet.cginc PSXWetSpecOcc) THE SKY'S MAP FOR THE WET ROAD'S
+        /// MIRROR ALONE. At dusk and at night the hour turns the sky's map off (the ambient is next to nothing
+        /// then), and a wet road under a deck, a bore or a tree went on mirroring the open sky - the skyglow's
+        /// pale sheen under every structure in the rain. While the row is on and the hour is wet
+        /// (<see cref="WetMapWanted"/>, PSXGlobals every frame) the map is drawn as by day - only when the square
+        /// has moved on, nothing that moves, the same box - and pushed with the AMBIENT's strength 0
+        /// (_PSXSkyParams.x: PSXSkyOpen answers 1 exactly as before) and _PSXWetSOMap 1: only the mirror reads it.
+        /// </summary>
+        public static bool WetMapWanted;
+        static bool WetMap => SkyStrength <= 0.001f && WetMapWanted;
+        static readonly int WetSOMapId = Shader.PropertyToID("_PSXWetSOMap");
+        /// <summary>The tools' count of sky maps drawn for the mirror alone.</summary>
+        public static int WetMapDrawn { get; private set; }
+        /// <summary>Tools only (NightR1Shots' cost): edit mode keeps the sky map as drawn, as play does for a car
+        /// standing still, so a render's time is the frame's and not a redraw's. Never set by the game.</summary>
+        public static bool HoldSky;
+        /// <summary>Tools only (NightR1Shots' phone frames): the touch screen's smaller maps (HalfExtentTouchM,
+        /// SkyResolutionTouch), as a phone with its touch controls up has them. Never set by the game.</summary>
+        public static bool ToolsTouchMaps;
+
+        static bool Off => Strength <= 0.001f && SkyStrength <= 0.001f && !WetMap;
 
         static void PushOff()
         {
             Shader.SetGlobalVector(ParamsId, Vector4.zero);
             Shader.SetGlobalVector(SkyParamsId, Vector4.zero);
+            Shader.SetGlobalFloat(WetSOMapId, 0f);
             CarsOff();
         }
 
@@ -460,7 +485,7 @@ namespace PSXRacing
         public static void RenderFor(Camera cam)
         {
             if (cam == null || Off || !Ready()) { PushOff(); return; }
-            if (!scanned || !Application.isPlaying || Time.unscaledTime >= nextScan) Scan();
+            if (!scanned || (!Application.isPlaying && !HoldSky) || Time.unscaledTime >= nextScan) Scan();
             if (Application.isPlaying) Govern();
             bool sunOn = Strength > 0.001f && Level < 2;
             if (!sunOn) { Shader.SetGlobalVector(ParamsId, Vector4.zero); CarsOff(); }
@@ -492,8 +517,9 @@ namespace PSXRacing
             // The sky's map: only when the square has moved on, or something
             // new has come to stand in it. Edit mode has no "moved on": a tool
             // teleports the camera and must get the map for where it is.
-            bool skyNow = SkyStrength > 0.001f &&
-                          (skyStale || !Application.isPlaying || (centre - skyDrawnAt).sqrMagnitude > SkyRedrawM * SkyRedrawM);
+            bool wetMap = WetMap;
+            bool skyNow = (SkyStrength > 0.001f || wetMap) &&
+                          (skyStale || (!Application.isPlaying && !HoldSky) || (centre - skyDrawnAt).sqrMagnitude > SkyRedrawM * SkyRedrawM);
             if (skyNow)
             {
                 WorldToSkyMap = Draw(skyMap, centre, Quaternion.LookRotation(Vector3.down, Vector3.forward),
@@ -502,8 +528,10 @@ namespace PSXRacing
                 skyDrawnAt = centre;
                 skyStale = false;
                 any = true;
+                if (wetMap) WetMapDrawn++;
                 // (bridgeshade 3) the roof's openness, once per sky-map redraw, with the row on (BridgeShade, 3)
-                if (Shader.GetGlobalFloat(BridgeShadeId) > 2.5)
+                // (not for the wet mirror's own map: the openness is read only under a full sun)
+                if (!wetMap && Shader.GetGlobalFloat(BridgeShadeId) > 2.5)
                 {
                     FitOpen(skyMap.width);
                     float side = HalfExtent * 2f;
@@ -524,15 +552,17 @@ namespace PSXRacing
                                                              DepthBiasM / (TowardSunM + AwayM)));
                 PushCars();
             }
-            if (SkyStrength > 0.001f)
+            if (SkyStrength > 0.001f || wetMap)
             {
                 Shader.SetGlobalTexture(SkyMapId, skyMap);
                 if (skyOpenMap != null) Shader.SetGlobalTexture(SkyOpenMapId, skyOpenMap);
                 Shader.SetGlobalMatrix(SkyMatrixId, WorldToSkyMap);
                 float texel = HalfExtent * 2f / skyMap.width;
-                Shader.SetGlobalVector(SkyParamsId, new Vector4(SkyStrength, skyMap.width, texel * NormalOffsetTexels,
+                // (wetspecocc) the mirror's own map: the ambient's strength 0, so PSXSkyOpen answers 1 as before
+                Shader.SetGlobalVector(SkyParamsId, new Vector4(wetMap ? 0f : SkyStrength, skyMap.width, texel * NormalOffsetTexels,
                                                                 SkyDepthBiasM / (SkyAboveM + SkyBelowM)));
             }
+            Shader.SetGlobalFloat(WetSOMapId, wetMap ? 1f : 0f);
         }
 
         /// <summary>
@@ -643,7 +673,7 @@ namespace PSXRacing
 
             var touch = TouchControls.Instance;
             bool wasSmall = small;
-            small = touch != null && touch.Visible;
+            small = (touch != null && touch.Visible) || ToolsTouchMaps;
             if (small != wasSmall) skyStale = true;
             // THE PC PROFILE: a 360 m square at 4096 - twice the reach, twice as sharp
             Fit(ref map, ResOverride > 0 ? ResOverride : small ? ResolutionTouch : PlatformProfile.PCShadows ? PlatformProfile.ShadowRes : Resolution, "PSXSunShadowMap");

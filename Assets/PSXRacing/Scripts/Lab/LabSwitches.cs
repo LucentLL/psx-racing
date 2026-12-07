@@ -190,6 +190,28 @@ namespace PSXRacing
                 def = () => false,   // (PC67) OLD until the lane paint keeps its white under NIGHT 4
                 apply = () => StreetLights.N4TouchNow(),
             });
+            // night-r1 (12-07, the Afterdark lessons; NightR1.cs): three live shader rows
+            Register(new LabRow
+            {
+                id = "wetspecocc", group = LabGroup.Lights, name = "WET ROAD: NO SKY UNDER COVER", when = LabWhen.Now,
+                look = "Rain, day or night: the wet road under a bridge, in a tunnel or under a tree no longer mirrors the open sky's glow; open road unchanged. OLD: the sky in the water everywhere.",
+                env = new[] { "PSX_WETSPECOCC" }, members = new[] { "NightR1.WetSpecOcc" },
+                def = () => NightR1.DefWetSpecOcc,
+            });
+            Register(new LabRow
+            {
+                id = "retroreflect", group = LabGroup.Lights, name = "HEADLIGHTS: PAINT AND SIGNS SHINE BACK", when = LabWhen.Now,
+                look = "Night, your own headlights on: lane lines and the green freeway signs ahead light up in your beam (they return it as real road paint and sign sheeting do); the road beside them does not. OLD: paint and signs lit like any surface.",
+                env = new[] { "PSX_RETROREFLECT" }, members = new[] { "NightR1.RetroReflect" },
+                def = () => NightR1.DefRetroReflect,
+            });
+            Register(new LabRow
+            {
+                id = "lampglints", group = LabGroup.Lights, name = "STREET LAMPS GLINT IN WINDOWS", when = LabWhen.Now,
+                look = "Night in the city: shop windows, office glass and metal trim show small bright glints of the street lamps near them; the roads stay matte. OLD: dry glass shows no lamp.",
+                env = new[] { "PSX_LAMPGLINTS" }, members = new[] { "NightR1.LampGlints" },
+                def = () => NightR1.DefLampGlints,
+            });
             Register(new LabRow
             {
                 id = "citylamps3", group = LabGroup.Lights, name = "CITY LAMP ROWS 3", when = LabWhen.BuiltIn,
