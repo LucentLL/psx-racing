@@ -331,10 +331,10 @@ namespace PSXRacing.EditorTools
             Vector3 P(float s, float y, float o) => new Vector3(a.x + dir.x * s + outN.x * o, y, a.z + dir.z * s + outN.z * o);
             float d = -h.depth;
             // the reveal, facing into the opening (jambs face each other; the head faces down, the sill up)
-            buf.Quad(T, P(h.s0, h.y0, 0f), P(h.s0, h.y0, d), P(h.s0, h.y1, d), P(h.s0, h.y1, 0f), Vector2.zero, new Vector2(h.depth, 0), new Vector2(h.depth, h.y1 - h.y0), new Vector2(0, h.y1 - h.y0));
-            buf.Quad(T, P(h.s1, h.y0, 0f), P(h.s1, h.y1, 0f), P(h.s1, h.y1, d), P(h.s1, h.y0, d), Vector2.zero, new Vector2(0, h.y1 - h.y0), new Vector2(h.depth, h.y1 - h.y0), new Vector2(h.depth, 0));
-            buf.Quad(T, P(h.s0, h.y1, 0f), P(h.s0, h.y1, d), P(h.s1, h.y1, d), P(h.s1, h.y1, 0f), Vector2.zero, new Vector2(0, h.depth), new Vector2(h.s1 - h.s0, h.depth), new Vector2(h.s1 - h.s0, 0));
-            buf.Quad(T, P(h.s0, h.y0, 0f), P(h.s1, h.y0, 0f), P(h.s1, h.y0, d), P(h.s0, h.y0, d), Vector2.zero, new Vector2(h.s1 - h.s0, 0), new Vector2(h.s1 - h.s0, h.depth), new Vector2(0, h.depth));
+            buf.QuadR(T, P(h.s0, h.y0, 0f), P(h.s0, h.y0, d), P(h.s0, h.y1, d), P(h.s0, h.y1, 0f), Vector2.zero, new Vector2(h.depth, 0), new Vector2(h.depth, h.y1 - h.y0), new Vector2(0, h.y1 - h.y0));
+            buf.QuadR(T, P(h.s1, h.y0, 0f), P(h.s1, h.y1, 0f), P(h.s1, h.y1, d), P(h.s1, h.y0, d), Vector2.zero, new Vector2(0, h.y1 - h.y0), new Vector2(h.depth, h.y1 - h.y0), new Vector2(h.depth, 0));
+            buf.QuadR(T, P(h.s0, h.y1, 0f), P(h.s0, h.y1, d), P(h.s1, h.y1, d), P(h.s1, h.y1, 0f), Vector2.zero, new Vector2(0, h.depth), new Vector2(h.s1 - h.s0, h.depth), new Vector2(h.s1 - h.s0, 0));
+            buf.QuadR(T, P(h.s0, h.y0, 0f), P(h.s1, h.y0, 0f), P(h.s1, h.y0, d), P(h.s0, h.y0, d), Vector2.zero, new Vector2(h.s1 - h.s0, 0), new Vector2(h.s1 - h.s0, h.depth), new Vector2(0, h.depth));
             // the glass / door / shopfront at the back of the reveal (a long shopfront in panels of about 4.5 m,
             // each the whole design, so its texels stay square)
             var r = Town2Cell(h.kind, h.cell);
@@ -420,7 +420,7 @@ namespace PSXRacing.EditorTools
             Vector3 capBase = lc + Vector3.up * (gh * 0.5f + 0.03f);
             Vector3[] cb = { capBase + (r + f) * (hw + 0.05f), capBase + (-r + f) * (hw + 0.05f), capBase + (-r - f) * (hw + 0.05f), capBase + (r - f) * (hw + 0.05f) };
             Vector3 apex = capBase + Vector3.up * 0.16f;
-            for (int i = 0; i < 4; i++) buf.Tri(K, cb[i], apex, cb[(i + 1) % 4], Vector2.zero, new Vector2(0.5f, 1f), new Vector2(1f, 0f));
+            for (int i = 0; i < 4; i++) buf.Tri(K, cb[(i + 1) % 4], apex, cb[i], Vector2.zero, new Vector2(0.5f, 1f), new Vector2(1f, 0f));
             buf.Quad(K, cb[3], cb[2], cb[1], cb[0], Vector2.zero, new Vector2(0, 1), new Vector2(1, 1), new Vector2(1, 0));
             Prism(buf, K, apex - Vector3.up * 0.01f, 0.022f, 0.012f, 0.10f, 6, false);
             // the band under the cap
@@ -439,7 +439,7 @@ namespace PSXRacing.EditorTools
             Prism4(buf, K, panTop - Vector3.up * 0.03f, r, f, hw + 0.015f, 0.03f);
             Vector3 panTip = panTop - Vector3.up * 0.12f;
             Vector3[] pb = { panTop + (r + f) * hw - Vector3.up * 0.03f, panTop + (-r + f) * hw - Vector3.up * 0.03f, panTop + (-r - f) * hw - Vector3.up * 0.03f, panTop + (r - f) * hw - Vector3.up * 0.03f };
-            for (int i = 0; i < 4; i++) buf.Tri(K, pb[(i + 1) % 4], panTip, pb[i], Vector2.zero, new Vector2(0.5f, 1f), new Vector2(1f, 0f));
+            for (int i = 0; i < 4; i++) buf.Tri(K, pb[i], panTip, pb[(i + 1) % 4], Vector2.zero, new Vector2(0.5f, 1f), new Vector2(1f, 0f));
             return lc;
         }
 
@@ -455,7 +455,7 @@ namespace PSXRacing.EditorTools
                 Vector3 b0 = foot + d0 * r0 * k0, b1 = foot + d1 * r0 * k1, t0 = foot + d0 * r1 * k0 + Vector3.up * h, t1 = foot + d1 * r1 * k1 + Vector3.up * h;
                 float u0 = i / (float)n, u1 = (i + 1) / (float)n;
                 buf.QuadR(k, b0, t0, t1, b1, new Vector2(u0, 0), new Vector2(u0, h), new Vector2(u1, h), new Vector2(u1, 0));
-                buf.Tri(k, foot + Vector3.up * h, t1, t0, new Vector2(0.5f, 0.5f), new Vector2(u1, 1), new Vector2(u0, 1));
+                buf.Tri(k, foot + Vector3.up * h, t0, t1, new Vector2(0.5f, 0.5f), new Vector2(u0, 1), new Vector2(u1, 1));
             }
         }
 
@@ -469,8 +469,8 @@ namespace PSXRacing.EditorTools
                 Vector3 a = q[(i + 1) % 4], b = q[i];
                 buf.Quad(k, a, a + up, b + up, b, Vector2.zero, new Vector2(0, h), new Vector2(1, h), new Vector2(1, 0));
             }
-            buf.Quad(k, q[3] + up, q[2] + up, q[1] + up, q[0] + up, Vector2.zero, new Vector2(0, 1), new Vector2(1, 1), new Vector2(1, 0));
-            buf.Quad(k, q[0], q[1], q[2], q[3], Vector2.zero, new Vector2(0, 1), new Vector2(1, 1), new Vector2(1, 0));
+            buf.Quad(k, q[0] + up, q[1] + up, q[2] + up, q[3] + up, Vector2.zero, new Vector2(0, 1), new Vector2(1, 1), new Vector2(1, 0));
+            buf.Quad(k, q[3], q[2], q[1], q[0], Vector2.zero, new Vector2(0, 1), new Vector2(1, 1), new Vector2(1, 0));
         }
 
         /// <summary>A square beam of half size <paramref name="hs"/> from a to b (its four sides).</summary>
@@ -500,7 +500,7 @@ namespace PSXRacing.EditorTools
                 Vector3 b0 = foot + d0 * 0.15f, b1 = foot + d1 * 0.15f, t0 = foot + d0 * 0.105f + Vector3.up * h, t1 = foot + d1 * 0.105f + Vector3.up * h;
                 // the grain runs up the pole: u along the height, v round it
                 buf.QuadR("t2polewood", b0, t0, t1, b1, new Vector2(0, i * 0.12f), new Vector2(h / 2f, i * 0.12f), new Vector2(h / 2f, (i + 1) * 0.12f), new Vector2(0, (i + 1) * 0.12f));
-                buf.Tri("t2polewood", foot + Vector3.up * h, t1, t0, Vector2.zero, new Vector2(0.1f, 0), new Vector2(0, 0.1f));
+                buf.Tri("t2polewood", foot + Vector3.up * h, t0, t1, Vector2.zero, new Vector2(0.1f, 0), new Vector2(0, 0.1f));
             }
             Vector3 fw = Vector3.Cross(rt, Vector3.up);
             buf.Box("t2polewood", p + Vector3.up * 10.4f, rt, Vector3.up, fw, 1.25f, 0.06f, 0.05f);
