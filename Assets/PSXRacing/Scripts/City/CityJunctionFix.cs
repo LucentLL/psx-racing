@@ -12,10 +12,10 @@ namespace PSXRacing.City
     ///           put it off the line set's nominal divider), never past it over the oncoming lanes
     ///           (CitySignals.MakeApproach).
     ///   STRIPS  (J3, PSX_CITY_JFIX_STRIPS) a SPLIT junction - one signalised junction over two or more nodes
-    ///           (CitySignals' cluster: signal nodes joined by a road under 40 m) - is one box: the road
-    ///           between two of its nodes is plain pavement, no centre, lane or edge line and no arrow, like a
-    ///           median crossing (CityMeshes.JunctionLinks.cs). The traffic and the signals already ran it as
-    ///           one junction (no stop line, no head on that road).
+    ///           (CitySignals' cluster: signal nodes joined by a road under 40 m) - is one box: the road of up
+    ///           to <see cref="StripMaxM"/> between two of its junction nodes is plain pavement, no centre, lane
+    ///           or edge line and no arrow, like a median crossing (CityMeshes.JunctionLinks.cs). The traffic
+    ///           and the signals already ran it as one junction (no stop line, no head on that road).
     ///   HALOS   (J4, PSX_CITY_JFIX_HALOS) a signal lens's halo is lit only toward the approach it faces: full to
     ///           37 deg off its axis, none past 60 (it was 53 / 87: a cross street's green, seen at 45-70 deg
     ///           from a red approach, glowed at 0.5-1.0 - "a green facing me while mine is red").
@@ -37,6 +37,11 @@ namespace PSXRacing.City
         public static bool BarsOn => On && barsEnv;
         public static bool StripsOn => On && stripsEnv;
         public static bool HalosOn => On && Halos;
+
+        /// <summary>STRIPS: the longest inner road of a split junction drawn as part of its box - the median
+        /// crossing's limit (CityMeshes.JclMaxM). Two signals further apart than this (up to CitySignals'
+        /// 40 m cluster) keep the paint between them: a short road between two boxes, as on the street.</summary>
+        public const float StripMaxM = 25f;
 
         /// <summary>A signal lens's halo against the cosine of the angle between its axis and the eye: the old
         /// cut (smoothstep 0.05 .. 0.6) and round J's (0.5 .. 0.8). PSX/Halo's _FaceCut carries the pair.</summary>

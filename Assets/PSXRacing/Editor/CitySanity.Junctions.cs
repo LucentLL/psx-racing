@@ -225,7 +225,7 @@ namespace PSXRacing.EditorTools
         static void J3Box(CityMap map, CityMeshes.Trims t, IReadOnlyList<CitySignals.Junction> js, StringBuilder csv)
         {
             var tmp = new List<LineModel.LineAt>(16);
-            int inner = 0, painted = 0, merged = 0, noRib = 0, arrows = 0;
+            int inner = 0, painted = 0, merged = 0, noRib = 0, arrows = 0, longer = 0;
             float paintM = 0f;
             var inJ = new HashSet<int>(); var seen = new HashSet<int>();
             foreach (var j in js)
@@ -237,7 +237,8 @@ namespace PSXRacing.EditorTools
                     {
                         var e = map.edges[ei];
                         if (e.a == e.b || e.a != n || !inJ.Contains(e.b) || !seen.Add(ei)) continue;
-                        if (e.length > CitySignals.ClusterM || JDegree(map, e.a) < 3 || JDegree(map, e.b) < 3) continue;
+                        if (JDegree(map, e.a) < 3 || JDegree(map, e.b) < 3) continue;
+                        if (e.length > JunctionFix.StripMaxM) { if (e.length <= CitySignals.ClusterM) longer++; continue; }
                         inner++;
                         if (t.Internal(ei)) { merged++; continue; }
                         float rib = e.length - t.atA[ei] - t.atB[ei];
@@ -279,8 +280,8 @@ namespace PSXRacing.EditorTools
                 }
             }
             Report("J3", painted + inBox, string.Format(JInv,
-                "paint inside a junction box: {0} split junctions' inner roads drawn with lines or arrows ({1:0} m of ribbon, {2} arrows) of {3} inner roads ({4} already one paved cluster, {5} with no ribbon); {6} arrows inside a fan",
-                painted, paintM, arrows, inner, merged, noRib, inBox));
+                "paint inside a junction box: {0} split junctions' inner roads (up to {7:0} m) drawn with lines or arrows ({1:0} m of ribbon, {2} arrows) of {3} inner roads ({4} already one paved cluster, {5} with no ribbon; {8} more of {7:0}-40 m between two signals keep their paint, not counted); {6} arrows whose middle lies inside a fan",
+                painted, paintM, arrows, inner, merged, noRib, inBox, JunctionFix.StripMaxM, longer));
         }
 
         // ---------------------------------------------------------------- J4
@@ -332,9 +333,9 @@ namespace PSXRacing.EditorTools
                 foreach (var m in new[] { st.mesh, st.lamps, st.halos }) if (m != null) UnityEngine.Object.DestroyImmediate(m);
                 if (tiles % 200 == 0) Debug.Log($"[CitySanity] J4 {tiles} of {keys.Count} tiles, {clock.Elapsed.TotalSeconds:0} s");
             }
-            int apps = 0, noOwn = 0, wrong = 0, wrongHeads = 0;
+            int apps = 0, noOwn = 0, wrong = 0, wrongHeads = 0, wrongCh = 0;
             var ds = new[] { 40f, 15f, 3f };
-            var wrongSet = new HashSet<int>();
+            var wrongSet = new HashSet<int>(); var chSet = new HashSet<int>();
             foreach (var j in js)
             {
                 if (!j.signal) continue;
@@ -343,7 +344,7 @@ namespace PSXRacing.EditorTools
                 {
                     var a = j.approaches[ai];
                     apps++;
-                    bool own = false; wrongSet.Clear();
+                    bool own = false; wrongSet.Clear(); chSet.Clear();
                     float mid = 0.5f * (a.inL + a.inR);
                     if (hs != null)
                         foreach (float d in ds)
@@ -359,7 +360,10 @@ namespace PSXRacing.EditorTools
                                 if (Vector2.Dot(dir, a.u) < 0.64f) continue;                  // outside 50 deg of ahead
                                 float lit = JunctionFix.HaloLit(Vector2.Dot(h.face, -dir));
                                 if (lit < 0.5f) continue;
-                                if (h.channel == a.channel) own = true; else wrongSet.Add(hi);
+                                // its own: its channel; wrong: another PHASE's (a head of its own phase on
+                                // another channel - the opposing approach's - shows what it shows)
+                                if (h.channel == a.channel) own = true;
+                                else { chSet.Add(hi); if (h.group != a.group) wrongSet.Add(hi); }
                             }
                         }
                     var e = map.edges[a.edge];
@@ -368,16 +372,17 @@ namespace PSXRacing.EditorTools
                         noOwn++;
                         JRow(csv, "J4a", "no head of its own lit toward the approach", a.at, a.node, a.edge, -1, hs != null ? hs.Count : 0, true, e.name, $"junction {j.id}, channel {a.channel}");
                     }
+                    if (chSet.Count > 0) wrongCh++;
                     if (wrongSet.Count > 0)
                     {
                         wrong++; wrongHeads += wrongSet.Count;
-                        JRow(csv, "J4b", "a head of another phase lit toward the approach", a.at, a.node, a.edge, -1, wrongSet.Count, true, e.name, $"junction {j.id}, channel {a.channel}");
+                        JRow(csv, "J4b", "a head of another phase lit toward the approach", a.at, a.node, a.edge, -1, wrongSet.Count, true, e.name, $"junction {j.id}, channel {a.channel}, phase {a.group}");
                     }
                 }
             }
             Report("J4", noOwn + wrong, string.Format(JInv,
-                "signalised approaches whose drivers see no head of their own lit toward them {0}, or a head of another phase lit toward them {1} ({2} heads); of {3} approaches, {4} heads at {5} tiles; halo cut {6}",
-                noOwn, wrong, wrongHeads, apps, headsN, tiles, JunctionFix.HalosOn ? "round J (cos 0.5 .. 0.8)" : "old (cos 0.05 .. 0.6)"));
+                "signalised approaches whose drivers see no head of their own lit toward them {0}, or a head of another phase lit toward them {1} ({2} heads; of another channel at all {7}); of {3} approaches, {4} heads at {5} tiles; halo cut {6}",
+                noOwn, wrong, wrongHeads, apps, headsN, tiles, JunctionFix.HalosOn ? "round J (cos 0.5 .. 0.8)" : "old (cos 0.05 .. 0.6)", wrongCh));
             Line(string.Format(JInv, "COST junction tiles (every tile owning a signalised junction): {0} tiles built in {1:0.0} s (with occupancy and furniture), {2} road triangles, {3} furniture + lens triangles, {4} halo quads, {5} meshes (draw calls before batching)",
                 tiles, buildMs / 1000.0, roadTris, furnTris, haloQuads, meshes));
         }

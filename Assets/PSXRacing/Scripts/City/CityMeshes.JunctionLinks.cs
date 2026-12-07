@@ -100,7 +100,7 @@ namespace PSXRacing.City
                     {
                         var e = map.edges[ei];
                         if (e.a == e.b || e.a != n || !inJ.Contains(e.b) || s[ei]) continue;   // each road once, from its a end
-                        if (e.length > CitySignals.ClusterM || t.Internal(ei)) continue;
+                        if (e.length > JunctionFix.StripMaxM || t.Internal(ei)) continue;
                         if (StripDegree(map, e.a) < 3 || StripDegree(map, e.b) < 3) continue;        // a stub to a joint is an approach
                         s[ei] = true; StripCount++;
                         StripMetres += Mathf.Max(0f, e.length - t.atA[ei] - t.atB[ei]);
