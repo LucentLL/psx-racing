@@ -130,11 +130,19 @@ namespace PSXRacing.City
                 EmitGableHouse(tm, b.pos, rgt, b.w * 0.5f, b.d * 0.5f, y0, g - BuildingSink + b.h * 0.7f, y1, Slot.FacadeHouse, g);
                 return;
             }
-            PickFacade(b.pos, (byte)(b.style == 0 ? (b.h > 40f ? 0 : 1) : b.style == 1 ? 1 : 2), 0, 0, default, g, b.h);
-            EmitWallStyled(tm, c2, c1, y0, y1, fwd, b.style == 3, false, Slot.FacadeGlass);
-            EmitWallStyled(tm, c1, c4, y0, y1, rgt, b.style == 3, false, Slot.FacadeGlass);
-            EmitWallStyled(tm, c4, c3, y0, y1, -fwd, b.style == 3, false, Slot.FacadeGlass);
-            EmitWallStyled(tm, c3, c2, y0, y1, -rgt, b.style == 3, false, Slot.FacadeGlass);
+            // CITY FAULTS B (CityMeshes.FloorFix.cs): the tile's floor (its front's frontage), so the roof does not jump at the hand-over
+            float floorB = g;
+            if (FloorFixOn && b.kind == 0)
+            {
+                float ff = BoxFrontFloor(map, c2, c1, fwd);
+                if (!float.IsNaN(ff)) { floorB = Mathf.Max(ff, g - FrontDropMaxM); y0 = Mathf.Min(y0, floorB - BuildingSink); y1 = floorB + b.h; }
+            }
+            float floorArg = FloorFixOn ? floorB : float.NaN;
+            PickFacade(b.pos, (byte)(b.style == 0 ? (b.h > 40f ? 0 : 1) : b.style == 1 ? 1 : 2), 0, 0, default, floorB, b.h);
+            EmitWallStyled(tm, c2, c1, y0, y1, fwd, b.style == 3, false, Slot.FacadeGlass, -1, floorArg);
+            EmitWallStyled(tm, c1, c4, y0, y1, rgt, b.style == 3, false, Slot.FacadeGlass, -1, floorArg);
+            EmitWallStyled(tm, c4, c3, y0, y1, -fwd, b.style == 3, false, Slot.FacadeGlass, -1, floorArg);
+            EmitWallStyled(tm, c3, c2, y0, y1, -rgt, b.style == 3, false, Slot.FacadeGlass, -1, floorArg);
             EndFacade();
             var roof = buckets[(int)Slot.RoofFlat];
             roof.Up(L(c2, y1, tm), L(c3, y1, tm), L(c4, y1, tm), L(c1, y1, tm),

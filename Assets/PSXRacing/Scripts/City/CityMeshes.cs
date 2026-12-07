@@ -12106,6 +12106,13 @@ namespace PSXRacing.City
                     Mathf.Min(CityElevation.GroundY(map, c3.x, c3.y), CityElevation.GroundY(map, c4.x, c4.y)));
                 float y0 = g - BuildingSink;
                 float y1 = y0 + b.h + BuildingSink;
+                // CITY FAULTS B (CityMeshes.FloorFix.cs): a box's floor at its front's frontage, its walls to the lowest ground
+                float floorB = g;
+                if (FloorFixOn && !b.gable)
+                {
+                    float ff = BoxFrontFloor(map, c2, c1, fwd);
+                    if (!float.IsNaN(ff)) { floorB = Mathf.Max(ff, g - FrontDropMaxM); y0 = Mathf.Min(y0, floorB - BuildingSink); y1 = floorB + b.h; }
+                }
 
                 if (b.gable)
                 {
@@ -12133,12 +12140,16 @@ namespace PSXRacing.City
                 // Retail (style 3) keeps its shopfront, the atlas above it.
                 Slot wallSlot = Slot.FacadeGlass;
                 bool shopFront = b.style == 3 && b.h > ShopFloorH + 1.5f;
-                PickFacade(b.pos, (byte)(b.style == 0 ? (b.h > 40f ? 0 : 1) : b.style == 1 ? 1 : 2), 0, 0, default, g, b.h);
+                PickFacade(b.pos, (byte)(b.style == 0 ? (b.h > 40f ? 0 : 1) : b.style == 1 ? 1 : 2), 0, 0, default, floorB, b.h);
+                float floorArg = FloorFixOn ? floorB : float.NaN;
+                AuditBegin(map, -1 - (int)(FacadeHash(b.pos) & 0x3FFFFFFF), map.footprintBounds.Contains(b.pos), FloorKindFillShop, g, g - BuildingSink);
+                if (!(b.style == 3 && shopFront)) AuditFloor(FloorKindFillPlain, c2, c1, fwd, 0f, 1f, floorB, y0);
                 // walls: front (facing road), right, back, left — outward normals
-                EmitWallStyled(tm, c2, c1, y0, y1, fwd, b.style == 3, shopFront, wallSlot);
-                EmitWallStyled(tm, c1, c4, y0, y1, rgt, b.style == 3, false, wallSlot);
-                EmitWallStyled(tm, c4, c3, y0, y1, -fwd, b.style == 3, false, wallSlot);
-                EmitWallStyled(tm, c3, c2, y0, y1, -rgt, b.style == 3, false, wallSlot);
+                EmitWallStyled(tm, c2, c1, y0, y1, fwd, b.style == 3, shopFront, wallSlot, -1, floorArg);
+                EmitWallStyled(tm, c1, c4, y0, y1, rgt, b.style == 3, false, wallSlot, -1, floorArg);
+                EmitWallStyled(tm, c4, c3, y0, y1, -fwd, b.style == 3, false, wallSlot, -1, floorArg);
+                EmitWallStyled(tm, c3, c2, y0, y1, -rgt, b.style == 3, false, wallSlot, -1, floorArg);
+                AuditEnd();
                 EndFacade();
 
                 var roof = buckets[(int)Slot.RoofFlat];
@@ -12155,11 +12166,14 @@ namespace PSXRacing.City
         /// <summary>One wall of a retail-or-not box: a shopfront on the
         /// ground floor where asked, brick above and elsewhere.</summary>
         static void EmitWallStyled(TileMeshes tm, Vector2 a, Vector2 c, float y0, float y1,
-                                   Vector2 outward, bool retail, bool shopFront, Slot wallSlot, int baysSeed = -1)
+                                   Vector2 outward, bool retail, bool shopFront, Slot wallSlot, int baysSeed = -1, float floor = float.NaN)
         {
             float wallW = Vector2.Distance(a, c);
             if (retail)
             {
+                // CITY FAULTS B (CityMeshes.FloorFix.cs): the floor the frontage gave, the shop fronts stepped with their walk
+                if (FloorFixOn && !float.IsNaN(floor)) { EmitRetailWallFix(tm, a, c, y0, y1, outward, shopFront, wallSlot, baysSeed, floor); return; }
+                if (shopFront) AuditShopFronts(a, c, outward, baysSeed >= 0, y0 + BuildingSink, y0);
                 float split = Mathf.Min(y0 + BuildingSink + ShopFloorH, y1);
                 if (shopFront && baysSeed >= 0) EmitBays(tm, a, c, y0 + BuildingSink, split, outward, baysSeed);
                 else if (shopFront)
@@ -12398,6 +12412,7 @@ namespace PSXRacing.City
         static void EmitFootprint(CityMap map, Trims trims, TileMeshes tm, int fi)
         {
             {
+                AuditEnd();
                 var f = map.footprints[fi];
                 if (f.propKind != 0) { AuditFoot(fi, 2, null, float.NaN, float.NaN, float.NaN, false); return; }   // a model stands here; CityWorld places it
                 // Parking decks (2026-10-05): a listed deck REPLACES its solid
@@ -12488,6 +12503,10 @@ namespace PSXRacing.City
                     floorP = CityHouses.Floor(map, f.centre, f.centre, f.u, f.hu, f.hv, out float lo);
                     y0 = lo - BuildingSink; top = floorP + f.h;
                 }
+                // CITY FAULTS B (CityMeshes.FloorFix.cs): the floor at the frontage (a part: its outline's), the walls still to the lowest ground
+                float floorOldB = floorP, footOldB = y0;
+                if (FloorFixOn && f.style != 3 && hero < 0 && f.landmark == 0 && gf.landmark == 0) FrontFloorApply(map, fi, ref y0, ref top, ref floorP);
+                if (f.style != 3) AuditBegin(map, fi, map.footprintBounds.Contains(gf.centre), FloorKindShopsCore, floorOldB, footOldB);
                 // Uptown B4: a skyline building's walls run on far below its
                 // ground - the land between the eye and uptown is not drawn
                 // out there, and its base must never hang over the horizon
@@ -12582,6 +12601,16 @@ namespace PSXRacing.City
                 if (wallSlot == Slot.FacadeGlass && !retail && !floating && !onOutline && !hangs && !block)
                     GfBegin(map, trims, tm, fi, f, gf, fitPoly, wallY0, floorP, eaveY + parapet);
                 bool gfDeck = gfActive && gfKind == GfDeck;
+                // (the sanity check's B1, CityMeshes.FloorFix.cs: a building's street wall where no shopfront or ground-floor band is drawn on it)
+                if (FloorAudit != null && f.style != 3 && !retail && !floating && !onOutline && !hangs && !gfActive)
+                {
+                    int af = AuditFrontWall(map, f.centre, fitPoly);
+                    if (af >= 0)
+                    {
+                        Vector2 aa = fitPoly[af], cc = fitPoly[(af + 1) % fitPoly.Count], dd = cc - aa;
+                        AuditFloor(AuditKindOf(f), aa, cc, new Vector2(dd.y, -dd.x).normalized, 0f, 1f, floorP, wallY0);
+                    }
+                }
                 // Uptown B3: a tower with no parts of its own stands as a
                 // podium, a shaft set back from it and a roof treatment
                 if (wallSlot == Slot.FacadeGlass && !retail && !floating && f.roof == 0 && !f.part &&
@@ -12623,7 +12652,7 @@ namespace PSXRacing.City
                         if (lrActive) wy0 = LowRiseWall(tm, map, a, c, wy0, eaveY + parapet, outward, i);
                         if (eaveY + parapet > wy0 + 0.05f)
                             EmitWallStyled(tm, a, c, wy0, eaveY + parapet, outward, retail, i == frontWall, wallSlot,
-                                           covShop ? fi : -1);
+                                           covShop ? fi : -1, FloorFixOn ? floorP : float.NaN);
                     }
                     facCornerA = facCornerB = 1; facWallTop = float.NegativeInfinity;
                     // the parapet's inner face (seen from a deck's roof)
