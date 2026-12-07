@@ -382,7 +382,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "forks2", group = LabGroup.World, name = "RAMP FORKS: ARROWS AND NOSE", when = LabWhen.BuiltIn,
-                look = "Built into the city tiles: a ramp that splits into two ramps, or a freeway lane that exits, has no turn arrow and no ONLY (they stay where a lane turns at a street junction), and the outer pavement edge and its edge line curve smoothly from the exit lane into the ramp instead of turning a corner at the nose. Off by default (the line gate reads the curved edge as a short taper); PSX_CITY_FORKS2=1 bakes both, =arrows the arrows alone. A city bake.",
+                look = "Default NEW = the arrows rule (PSX_CITY_FORKS2=0 = as before; =1 also the nose fillet, opt-in: it raises the line gate). Built into the city tiles: a ramp that splits into two ramps, or a freeway lane that exits, has no turn arrow and no ONLY (they stay where a lane turns at a street junction), and the outer pavement edge and its edge line curve smoothly from the exit lane into the ramp instead of turning a corner at the nose. Off by default (the line gate reads the curved edge as a short taper); PSX_CITY_FORKS2=1 bakes both, =arrows the arrows alone. A city bake.",
                 env = new[] { "PSX_CITY_FORKS2" }, requires = "LineModel.Forks2On",
             });
             // city-ground (12-03): the ground's classes along real outlines instead of 8 m cells

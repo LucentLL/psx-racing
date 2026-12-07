@@ -22,15 +22,17 @@ namespace PSXRacing.City
     ///             A zone is left as before where the host or branch is a surface street, a junction's paved area is
     ///             near, the curve would add over CityMeshes.FilMaxOffM at N, reach another road, a tunnel, kerbs and
     ///             walks or a measured edge, or run off the ramp's pieces (CityMeshes.NoseFillets says why, per zone).
-    /// THE SWITCH (one variable, LAB row `forks2`): unset or 0 = as before (the default: with the nose fillet on, the whole-city
+    /// THE SWITCH (one variable, LAB row `forks2`): unset = the ARROWS RULE (default since the coordinator's merge of 12-06); 0 = as before; (with the nose fillet on, the whole-city
     /// line gate rises in SHIFT / SJOG - it reads the host's edge curving out at the nose as a lane taper steeper than 20:1 /
     /// 25:1 - and in SURFACE); PSX_CITY_FORKS2=1 = the arrows rule and the nose fillet; =arrows = the arrows rule alone.
     /// </summary>
     public static partial class LineModel
     {
         static string Forks2Env() => System.Environment.GetEnvironmentVariable("PSX_CITY_FORKS2");
-        /// <summary>(forks2) the arrows rule: PSX_CITY_FORKS2 = 1 or arrows.</summary>
-        public static bool Forks2On = Forks2Env() == "1" || Forks2Env() == "arrows";
+        /// <summary>(forks2) the arrows rule: ON BY DEFAULT since the coordinator's merge of 12-06 (the whole-city
+        /// line gate passes with it: ALL 17,271 against 17,279, no class raised); PSX_CITY_FORKS2=0 = as before;
+        /// =1 adds the nose fillet below (still opt-in: it raises SHIFT / SJOG / SURFACE).</summary>
+        public static bool Forks2On = Forks2Env() != "0";
         /// <summary>(forks2) the nose fillet: PSX_CITY_FORKS2 = 1.</summary>
         public static bool NoseFilletOn = Forks2Env() == "1";
 
