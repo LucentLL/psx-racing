@@ -101,6 +101,7 @@ namespace PSXRacing
         {
             AppliedDress = Mathf.Clamp(dress, 0, Seasons.DressCount - 1);
             PushSnowCover();
+            FarForest2.PushDress(AppliedDress);   // (lure-far 12-06) the far canopy's grade for this dress
             // FALL 2: early / peak / late fall on the leaves that carry _LeafFall (x 0: the peak as built)
             Shader.SetGlobalVector("_PSXFallPhase", new Vector4(Seasons.Fall2Live && AppliedDress == (int)Season.Fall ? 1f : 0f, Seasons.FallPhase(RaceHandoff.CalendarDay), 0f, 0f));
             if (entries == null || entries.Length == 0) return;

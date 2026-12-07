@@ -14,12 +14,20 @@
     "cols": 443,
     "rows": 369
   },
+  "wide": {
+    "originX": -50880,
+    "originZ": -47040,
+    "cell": 240,
+    "cols": 414,
+    "rows": 394
+  },
   "source": {
     "baked": "tools/roads/bake_3dep.mjs lure",
     "credit": "U.S. Geological Survey, 3D Elevation Program (public domain); route (c) OpenStreetMap contributors",
     "road": "USGS 3DEP 1 m lidar DEM NC_Phase5_2018_A18 (NAD83 / UTM 17N, NAVD88): ground on the road bench, gaussian sigma 8 m along the road, no grade clamp",
     "near": "USGS 3DEP 1/3 arc-second DEM, full resolution (about 9 m), bilinear on the 12 m lattice",
     "far": "USGS 3DEP 1/3 arc-second DEM, 4x overview (about 37 m), bilinear on the 60 m lattice",
+    "wide": "unchanged: SRTM 1 arc-second, tools/roads/bake_wide.mjs (restored 12-06: lost when 7a9f964d re-baked from the before-copy, which never had it)",
     "line": "as mapped (--keep-line)",
     "before": "tools/roads/srtm_bakes/lure_srtm/ (the SRTM bake this replaced)",
     "files1m": [

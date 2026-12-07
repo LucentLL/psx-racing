@@ -1,0 +1,603 @@
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace PSXRacing.EditorTools
+{
+    /// <summary>
+    /// FAR FOREST 2's pictures and numbers (lure-far 12-06), EDIT MODE, no play mode, no sound. A mountain stage
+    /// built from this code (FF_BUILD=1: PSXRacingBuilder.BuildOneForLab first), opened as the PC build has it,
+    /// the player's car stood in its lane at a route station and the game's own CHASE pose
+    /// (ChaseCamera.SteadyPose at the owner's 3832 x 2054: vertical field 55.7 degrees, lens shift applied),
+    /// the dress and the hour applied (SeasonDress, TimeOfDay, PSXGlobals, a clear sky), the GPU forest and the
+    /// sun map drawn for the eye, the frame through the game's dither (PSXScreenshotTool.Dithered).
+    /// THE SKY (fix 12-06): the owner's own player draws the DYNAMIC sky (his player prefs psx.skyDynamic = 1;
+    /// this editor's prefs say photo, which drew an amber overcast) - FF_SKY 1 (default) sets it for the run
+    /// (SkyModePrefs.ToolSky, never written to any prefs); -1 = this editor's prefs.
+    ///
+    ///   -executeMethod PSXRacing.EditorTools.FarForestShots.Run
+    ///   FF_OUT       the folder to write to
+    ///   FF_BUILD     1 = build FF_VENUE first          FF_VENUE  LakeLure
+    ///   FF_SETS      match,frames,variants,perf,pop,other
+    ///   FF_STATIONS  route metres ("2480,3576,...")     FF_HOURS  noon,afternoon    FF_DRESSES  fall,winter
+    ///   FF_MODES     old,new  (old = OLD; new = FarForest2 NEW)
+    ///   FF_MATCH     "m:dress:hour;..." frames at 1920 x 1080 beside the built game's (PC93 / PC103) pictures
+    ///   FF_VARIANTS  "name|ENV=v,ENV=v;..." (PSX_FF2_* overrides, NEW, at FF_VSTATIONS, both hours)
+    ///   FF_POP       "from,to,every,step": the drive's pop check (pairs: the same rotation, the eye moved on)
+    ///   FF_PERF      stations for OLD|NEW timing        FF_OTHER  "Venue:m,m" (FF_OTHER_BUILD=1 builds it first)
+    ///   FF_H         frame height (2054)                FF_ASPECT  width / height (3832 / 2054)
+    /// Writes &lt;name&gt;.png (frames) / .jpg (pop tour) and farforest_log.txt into FF_OUT.
+    /// </summary>
+    public static class FarForestShots
+    {
+        static readonly CultureInfo Ci = CultureInfo.InvariantCulture;
+        static readonly StringBuilder log = new StringBuilder();
+        static string outDir;
+        static int H = 2054;
+        static float Aspect = 3832f / 2054f;
+
+        static string Env(string k, string d) { var v = System.Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v; }
+        static float F(string s) => float.Parse(s, Ci);
+
+        class Scene
+        {
+            public string id; public Camera cam; public GameObject player; public TrackPath path; public Light sun;
+            public PSXGlobals globals; public SeasonDress dressing; public MeshForest forest; public StageCulling sc;
+        }
+
+        static void Flush() { try { File.WriteAllText(Path.Combine(outDir, "farforest_log.txt"), log.ToString()); } catch { } }
+
+        public static void Run()
+        {
+            outDir = Env("FF_OUT", Path.Combine(Path.GetDirectoryName(Application.dataPath), "Screenshots", "farforest"));
+            Directory.CreateDirectory(outDir);
+            H = int.Parse(Env("FF_H", "2054"), Ci);
+            Aspect = F(Env("FF_ASPECT", (3832f / 2054f).ToString("0.000000", Ci)));
+            log.Clear();
+            log.AppendLine("FARFOREST " + System.DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + $"  PC {PlatformProfile.PC}  frame {Mathf.RoundToInt(H * Aspect) & ~1} x {H}");
+            var sets = new HashSet<string>(Env("FF_SETS", "frames").Split(','));
+            string venue = Env("FF_VENUE", "LakeLure");
+            bool wasOn = FarForest2.On;
+            int sky = int.Parse(Env("FF_SKY", "1"), Ci);
+            SkyModePrefs.ToolSky = sky;
+            log.AppendLine($"sky: ToolSky {sky} (dynamic {SkyModePrefs.Dynamic})");
+            try
+            {
+                if (Env("FF_BUILD", "0") == "1") Build(venue);
+                var stations = Floats(Env("FF_STATIONS", "2480,3576,4772,5328,5664,5732,6512"));
+                var hours = Env("FF_HOURS", "noon,afternoon").Split(',');
+                var dresses = Env("FF_DRESSES", "fall,winter").Split(',');
+                var modes = Env("FF_MODES", "old,new").Split(',');
+                var s = Open(venue);
+                if (s != null)
+                {
+                    if (sets.Contains("match")) Match(s);
+                    Flush();
+                    if (sets.Contains("frames")) Frames(s, stations, dresses, hours, modes, "", true);
+                    // the other dresses at a few stations (per-season palette): FF_EXTRA = "summer:3576,5328;spring:..."
+                    if (sets.Contains("frames"))
+                        foreach (var spec in Env("FF_EXTRA", "summer:3576,5328;spring:5328").Split(';'))
+                        {
+                            var kv = spec.Split(':');
+                            if (kv.Length == 2) Frames(s, Floats(kv[1]), new[] { kv[0].Trim() }, new[] { "noon" }, new[] { "old", "new" }, "", true);
+                        }
+                    Flush();
+                    if (sets.Contains("variants")) Variants(s);
+                    Flush();
+                    if (sets.Contains("perf")) Perf(s, Floats(Env("FF_PERF", "3576,5328,6512")));
+                    Flush();
+                    if (sets.Contains("pop")) PopTour(s);
+                    Flush();
+                }
+                if (sets.Contains("other"))
+                    foreach (var spec in Env("FF_OTHER", "GillespieGap:1500,3500,5500").Split(';'))
+                    {
+                        var kv = spec.Split(':');
+                        if (kv.Length != 2) continue;
+                        string id = kv[0].Trim();
+                        if (Env("FF_OTHER_BUILD", "0") == "1") Build(id);
+                        var o = Open(id);
+                        if (o == null) continue;
+                        var at = kv[1].Trim() == "auto" ? AutoStations(o) : Floats(kv[1]);
+                        Frames(o, at, new[] { "fall", "winter" }, new[] { "noon", "afternoon" }, new[] { "old", "new" }, "", true);
+                        Flush();
+                    }
+            }
+            catch (System.Exception e) { log.AppendLine("THREW " + e); }
+            finally
+            {
+                Shader.SetGlobalFloat("_PSXFF2Debug", 0f);
+                FarForest2.On = wasOn;
+                Seasons.Forced = null;
+                SkyModePrefs.ToolSky = -1;
+                Flush();
+                Debug.Log("[FarForestShots] " + log);
+            }
+        }
+
+        static void Build(string venue)
+        {
+            var t0 = System.DateTime.Now;
+            var def = Def(venue);
+            if (def == null) { log.AppendLine("no venue " + venue); return; }
+            string path = PSXRacingBuilder.BuildOneForLab(def);
+            log.AppendLine($"BUILT {venue} -> {path} in {(System.DateTime.Now - t0).TotalMinutes:0.0} min");
+            string blog = Path.Combine(Path.GetDirectoryName(Application.dataPath), "PSXRacing_lab_build_log.txt");
+            if (File.Exists(blog))
+            {
+                File.Copy(blog, Path.Combine(outDir, "build_log_" + venue + ".txt"), true);
+                foreach (var line in File.ReadAllLines(blog))
+                    if (line.Contains("Stage horizon") || line.Contains("far forest") || line.Contains("ridge fringe"))
+                        log.AppendLine("  | " + (line.Length > 400 ? line.Substring(0, 400) : line));
+            }
+            Flush();
+        }
+
+        static float[] Floats(string csv)
+        {
+            var l = new List<float>();
+            foreach (var p in csv.Split(',')) if (p.Trim().Length > 0) l.Add(F(p.Trim()));
+            return l.ToArray();
+        }
+
+        static TrackCatalog.TrackDef Def(string id)
+        {
+            foreach (var d in TrackCatalog.Scened) if (d.id == id) return d;
+            foreach (var d in TrackCatalog.HeldBack) if (d.id == id) return d;
+            return null;
+        }
+
+        static Scene Open(string id)
+        {
+            var def = Def(id);
+            if (def == null || !PSXScreenshotTool.Open(def, out var cam, out var player)) { log.AppendLine("no scene " + id); return null; }
+            var s = new Scene
+            {
+                id = id, cam = cam, player = player, path = Object.FindAnyObjectByType<TrackPath>(), sun = GameObject.Find("Sun")?.GetComponent<Light>(),
+                globals = Object.FindAnyObjectByType<PSXGlobals>(), dressing = Object.FindAnyObjectByType<SeasonDress>(),
+                forest = Object.FindAnyObjectByType<MeshForest>(), sc = cam.GetComponent<StageCulling>(),
+            };
+            if (s.path == null || s.globals == null || s.sun == null) { log.AppendLine("scene parts missing in " + id); return null; }
+            if (s.sc != null) s.sc.Configure(cam);
+            foreach (var c in Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include))
+                if (c.isRootCanvas && c.gameObject.name != "DisplayCanvas" && c.enabled) c.enabled = false;
+            FarCanopySwitch.ApplyAll();
+            int horizon = LayerMask.NameToLayer(StageCulling.HorizonLayerName), crowns = 0, apronOn = 0, apronVerts = 0;
+            var seen = new HashSet<Material>();
+            foreach (var r in Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Include))
+            {
+                if (r.gameObject.layer != horizon) continue;
+                if (r.gameObject.name.StartsWith("Apron") && r.gameObject.activeInHierarchy && r.enabled)
+                {
+                    apronOn++;
+                    var mf = r.GetComponent<MeshFilter>();
+                    if (mf != null && mf.sharedMesh != null) apronVerts += mf.sharedMesh.vertexCount;
+                }
+                foreach (var m in r.sharedMaterials)
+                    if (m != null && seen.Add(m) && m.HasProperty("_HorizonCrowns") && m.GetFloat("_HorizonCrowns") > 0.5f) crowns++;
+            }
+            log.AppendLine($"== {id}: far plane {cam.farClipPlane:0} m, horizon {TimeOfDay.HorizonM:0} m, far-canopy materials {crowns}, apron drawn {apronOn} chunks ({apronVerts} verts), " +
+                           $"route {s.path.Count} waypoints x {s.path.spacing} m, forest {(s.forest != null ? "yes" : "no")}");
+            return s;
+        }
+
+        static void Mode(string mode) { FarForest2.On = mode != "old"; }
+
+        static void Condition(Scene s, string dress, string hourName, Vector3 eye)
+        {
+            int d = dress == "winter" ? (int)Season.Winter : dress == "summer" ? (int)Season.Summer : dress == "spring" ? (int)Season.Spring : (int)Season.Fall;
+            RaceHandoff.CalendarDay = dress == "winter" ? 340 : dress == "summer" ? 190 : dress == "spring" ? 110 : 290;
+            if (s.dressing != null)
+            {
+                typeof(SeasonDress).GetMethod("Register", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.Invoke(s.dressing, null);
+                s.dressing.Apply(d);
+            }
+            RaceHandoff.WeatherOverride = -1;
+            Seasons.Forced = null; Seasons.Invalidate();
+            var w = Seasons.Now;
+            w.fog = false; w.precip = PrecipKind.None; w.precipRate = 0f; w.sky = SkyKind.Clear;
+            Seasons.Forced = w;
+            int hour = 0;
+            for (int h = 0; h < TimeOfDay.Count; h++) if (TimeOfDay.At(h).name.ToLower() == hourName.ToLower()) hour = h;
+            if (s.sc != null) s.sc.Configure(s.cam);
+            FarCanopySwitch.ApplyAll();
+            TimeOfDay.Apply(hour, s.sun);
+            s.globals.Apply();
+            FarForest2.PushDress(d);
+            DynamicSky.PrimeClouds(eye);
+        }
+
+        /// <summary>The car in its lane at route metre m, and the game's chase pose behind it.</summary>
+        static void Pose(Scene s, float m, out Vector3 eye, out Quaternion rot, out float vfov, out float shift)
+        {
+            int i = Mathf.Clamp(Mathf.RoundToInt(m / s.path.spacing), 2, s.path.Count - 3);
+            Vector3 p = s.path.GetPoint(i), fwd = s.path.GetTangent(i); fwd.y = 0f; fwd.Normalize();
+            var right = Vector3.Cross(Vector3.up, fwd).normalized;
+            var pos = p + right * 1.75f;
+            if (Physics.Raycast(pos + Vector3.up * 3f, Vector3.down, out var hit, 10f)) pos = hit.point;
+            pos += Vector3.up * 0.45f;
+            var crot = Quaternion.LookRotation(fwd);
+            var car = s.player.GetComponent<CarController>();
+            if (car != null) car.TeleportTo(pos, crot); else s.player.transform.SetPositionAndRotation(pos, crot);
+            Physics.SyncTransforms();
+            vfov = ChaseCamera.HoldWide(58f, Aspect); shift = 0f;
+            try
+            {
+                var chase = s.cam.GetComponent<ChaseCamera>() ?? Object.FindAnyObjectByType<ChaseCamera>();
+                ChaseCamera.SteadyPose(ChaseCamera.View.Chase, Aspect, 0f, chase != null ? chase.speedFullMps : 50f, s.player.transform,
+                                       ChaseCamera.FrameOf(s.player), ChaseCamera.LiveDials(), out eye, out rot, out vfov, out shift);
+            }
+            catch (System.Exception ex)
+            {
+                log.AppendLine("  chase pose fallback: " + ex.Message);
+                eye = pos - fwd * 6.5f + Vector3.up * 2.3f;
+                rot = Quaternion.LookRotation(pos + Vector3.up * 0.8f + fwd * 12f - eye);
+            }
+        }
+
+        /// <summary>Render the pose at H lines into a readable texture (the caller destroys it).</summary>
+        static Texture2D Render(Scene s, Vector3 eye, Quaternion rot, float vfov, float shift)
+        {
+            s.cam.transform.SetPositionAndRotation(eye, rot);
+            if (s.sc != null) s.sc.Configure(s.cam);
+            s.cam.fieldOfView = vfov;
+            int w = Mathf.RoundToInt(H * Aspect) & ~1;
+            s.cam.projectionMatrix = ChaseCamera.ShiftedProjection(vfov, (float)w / H, s.cam.nearClipPlane, s.cam.farClipPlane, shift);
+            SunShadows.RenderFor(s.cam);
+            if (s.forest != null) s.forest.DrawNow(s.cam);
+            var rt = new RenderTexture(w, H, 32, RenderTextureFormat.ARGB32) { filterMode = FilterMode.Point };
+            rt.Create();
+            PSXTexDecode.StampAll();
+            StreetLights.Push(eye, rot * Vector3.forward);
+            var req = new RenderPipeline.StandardRequest { destination = rt };
+            if (!RenderPipeline.SupportsRenderRequest(s.cam, req)) { log.AppendLine("render request unsupported"); rt.Release(); Object.DestroyImmediate(rt); return null; }
+            RenderPipeline.SubmitRenderRequest(s.cam, req);
+            var shown = PSXScreenshotTool.Dithered(rt);
+            var prev = RenderTexture.active;
+            RenderTexture.active = shown;
+            var tex = new Texture2D(w, H, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, w, H), 0, 0);
+            tex.Apply();
+            RenderTexture.active = prev;
+            if (shown != rt) { shown.Release(); Object.DestroyImmediate(shown); }
+            rt.Release(); Object.DestroyImmediate(rt);
+            s.cam.ResetProjectionMatrix();
+            return tex;
+        }
+
+        static void Grab(Scene s, string name, Vector3 eye, Quaternion rot, float vfov, float shift, bool jpg)
+        {
+            var tex = Render(s, eye, rot, vfov, shift);
+            if (tex == null) return;
+            File.WriteAllBytes(Path.Combine(outDir, name + (jpg ? ".jpg" : ".png")), jpg ? tex.EncodeToJPG(92) : tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+        }
+
+        static void Frames(Scene s, float[] stations, string[] dresses, string[] hours, string[] modes, string suffix, bool masks)
+        {
+            foreach (var m in stations)
+            {
+                Pose(s, m, out var eye, out var rot, out var vfov, out var shift);
+                log.AppendLine($"  station {s.id} {m:0} m: eye ({eye.x:0.0},{eye.y:0.0},{eye.z:0.0}) yaw {rot.eulerAngles.y:0.0} pitch {rot.eulerAngles.x:0.0} vfov {vfov:0.0} shift {shift:0.000}");
+                foreach (var dress in dresses)
+                {
+                    foreach (var hour in hours)
+                        foreach (var mode in modes)
+                        {
+                            Mode(mode);
+                            Condition(s, dress.Trim(), hour.Trim(), eye);
+                            var t0 = System.DateTime.Now;
+                            string name = $"{s.id}_{m:0}_{dress.Trim()}_{hour.Trim()}_{mode.Trim()}{suffix}";
+                            Grab(s, name, eye, rot, vfov, shift, false);
+                            log.AppendLine($"    {name} ({(System.DateTime.Now - t0).TotalSeconds:0.0} s)");
+                        }
+                    // the measuring masks (PSX/Lit _PSXFF2Debug): which pixel is far land, far card, other foliage
+                    if (masks)
+                        foreach (var mm in new[] { "old", "new" })
+                        {
+                            Mode(mm);
+                            Condition(s, dress.Trim(), hours[0].Trim(), eye);
+                            Shader.SetGlobalFloat("_PSXFF2Debug", 1f);
+                            Grab(s, $"{s.id}_{m:0}_{dress.Trim()}_mask{mm}", eye, rot, vfov, shift, false);
+                            Shader.SetGlobalFloat("_PSXFF2Debug", 0f);
+                        }
+                }
+            }
+        }
+
+        /// <summary>The stations of a stage that SEE its far land: the mask (far land, magenta) at 540 lines every
+        /// FF_SCAN metres of the route, the three with the most far land at least 600 m apart.</summary>
+        static float[] AutoStations(Scene s)
+        {
+            int h0 = H;
+            H = 540;
+            var share = new List<KeyValuePair<float, float>>();
+            try
+            {
+                float len = s.path.Count * s.path.spacing, step = F(Env("FF_SCAN", "150"));
+                bool first = true;
+                for (float m = 100f; m < len - 100f; m += step)
+                {
+                    Pose(s, m, out var eye, out var rot, out var vfov, out var shift);
+                    Mode("new");
+                    if (first) { Condition(s, "fall", "noon", eye); first = false; }
+                    Shader.SetGlobalFloat("_PSXFF2Debug", 1f);
+                    var t = Render(s, eye, rot, vfov, shift);
+                    Shader.SetGlobalFloat("_PSXFF2Debug", 0f);
+                    if (t == null) break;
+                    int n = 0;
+                    var px = t.GetPixels32();
+                    foreach (var p in px) if (p.r > 200 && p.g < 60 && p.b > 200) n++;
+                    Object.DestroyImmediate(t);
+                    share.Add(new KeyValuePair<float, float>(m, 100f * n / px.Length));
+                }
+            }
+            finally { H = h0; }
+            share.Sort((a, b) => b.Value.CompareTo(a.Value));
+            var pick = new List<float>();
+            foreach (var kv in share)
+            {
+                bool far = true;
+                foreach (var q in pick) if (Mathf.Abs(q - kv.Key) < 600f) far = false;
+                if (far) pick.Add(kv.Key);
+                if (pick.Count == 3) break;
+            }
+            var sb = new StringBuilder($"  {s.id}: far land on screen per station (scan every {Env("FF_SCAN", "150")} m), best:");
+            for (int i = 0; i < Mathf.Min(8, share.Count); i++) sb.Append($" {share[i].Key:0} m {share[i].Value:0.0} %");
+            log.AppendLine(sb.ToString());
+            log.AppendLine("  picked " + string.Join(", ", pick.ConvertAll(v => v.ToString("0", Ci))));
+            pick.Sort();
+            return pick.ToArray();
+        }
+
+        /// <summary>THE LIGHT MATCH: OLD and NEW at 1920 x 1080 (the built game's own picture size in the PC93 / PC103
+        /// tours) at the stations of its pictures, for the side-by-side measure.</summary>
+        static void Match(Scene s)
+        {
+            int h0 = H; float a0 = Aspect;
+            H = 1080; Aspect = 1920f / 1080f;
+            try
+            {
+                foreach (var spec in Env("FF_MATCH", "3576:fall:afternoon;5328:fall:noon;5664:fall:noon;5732:winter:afternoon").Split(';'))
+                {
+                    var p = spec.Split(':');
+                    if (p.Length < 3) continue;
+                    float m = F(p[0]);
+                    Pose(s, m, out var eye, out var rot, out var vfov, out var shift);
+                    log.AppendLine($"  match {m:0} m: eye ({eye.x:0.0},{eye.y:0.0},{eye.z:0.0}) yaw {rot.eulerAngles.y:0.0} vfov {vfov:0.0}");
+                    foreach (var mode in new[] { "old", "new" })
+                    {
+                        Mode(mode);
+                        Condition(s, p[1], p[2], eye);
+                        Grab(s, $"match_{s.id}_{m:0}_{p[1]}_{p[2]}_{mode}", eye, rot, vfov, shift, false);
+                    }
+                }
+            }
+            finally { H = h0; Aspect = a0; }
+        }
+
+        /// <summary>NEW with other constants (PSX_FF2_* overrides), fall and winter, both hours, at FF_VSTATIONS.</summary>
+        static void Variants(Scene s)
+        {
+            var stations = Floats(Env("FF_VSTATIONS", "2480,3576,4772,5328,5664,5732,6512"));
+            foreach (var spec in Env("FF_VARIANTS", "").Split(';'))
+            {
+                var parts = spec.Split('|');
+                if (parts.Length < 2 || parts[0].Trim().Length == 0) continue;
+                var set = new List<string>();
+                foreach (var kv in parts[1].Split(','))
+                {
+                    // values carry commas themselves: ENV=a/b/c/d
+                    int eq = kv.IndexOf('=');
+                    if (eq <= 0) continue;
+                    string k = kv.Substring(0, eq).Trim();
+                    System.Environment.SetEnvironmentVariable(k, kv.Substring(eq + 1).Trim().Replace('/', ','));
+                    set.Add(k);
+                }
+                FarForest2.Init();
+                log.AppendLine($"  variant {parts[0]}: {parts[1]}");
+                Frames(s, stations, new[] { "fall", "winter" }, new[] { "noon", "afternoon" }, new[] { "new" }, "_v" + parts[0].Trim(), false);
+                foreach (var k in set) System.Environment.SetEnvironmentVariable(k, null);
+                FarForest2.Init();
+                Flush();
+            }
+        }
+
+        static float[] Luma(Texture2D t)
+        {
+            var px = t.GetPixels32();
+            var l = new float[px.Length];
+            for (int i = 0; i < px.Length; i++) l[i] = 0.299f * px[i].r + 0.587f * px[i].g + 0.114f * px[i].b;
+            return l;
+        }
+
+        static float[] Box3(float[] a, int w, int h)
+        {
+            var o = new float[a.Length];
+            for (int y = 1; y < h - 1; y++)
+                for (int x = 1; x < w - 1; x++)
+                {
+                    int i = y * w + x;
+                    o[i] = (a[i - w - 1] + a[i - w] + a[i - w + 1] + a[i - 1] + a[i] + a[i + 1] + a[i + w - 1] + a[i + w] + a[i + w + 1]) * (1f / 9f);
+                }
+            return o;
+        }
+
+        /// <summary>THE DRIVE'S POP CHECK (fix 12-06). Every FF_POP "every" metres of the route (the 330 s tour's
+        /// 0-10.56 km), the chase pose A and a pose B with the SAME rotation and the eye moved "step" metres along its
+        /// own view (a far point moves at most a pixel or so): what differs between A and B in the far layers (the
+        /// mask: far land, far cards) is something changing, not the view turning. Per 16 x 16 tile, the mean
+        /// |dLuma| after a 3 x 3 blur; NEW and OLD on the same pairs (OLD = the motion's own floor). A NEW frame per
+        /// sample is kept (half size) for the eye.</summary>
+        static void PopTour(Scene s)
+        {
+            var t = Floats(Env("FF_POP", "0,10560,48,1.5"));
+            if (t.Length < 4) return;
+            int w = Mathf.RoundToInt(H * Aspect) & ~1, tw = w / 16, th = H / 16;
+            var rows = new StringBuilder("m\tmode\tfar_tiles\tp50\tp99\tmax\tmax_x\tmax_y\n");
+            var t0 = System.DateTime.Now;
+            int n = 0;
+            for (float m = t[0]; m <= t[1] + 0.1f; m += t[2])
+            {
+                Pose(s, m, out var eye, out var rot, out var vfov, out var shift);
+                if (n == 0) { Mode("new"); Condition(s, "fall", "afternoon", eye); }
+                else DynamicSky.PrimeClouds(eye);
+                var eyeB = eye + rot * Vector3.forward * t[3];
+                // the far layers' mask at A
+                Mode("new");
+                Shader.SetGlobalFloat("_PSXFF2Debug", 1f);
+                var mk = Render(s, eye, rot, vfov, shift);
+                Shader.SetGlobalFloat("_PSXFF2Debug", 0f);
+                if (mk == null) break;
+                var mpx = mk.GetPixels32();
+                Object.DestroyImmediate(mk);
+                var far = new bool[tw * th];
+                for (int ty = 0; ty < th; ty++)
+                    for (int tx = 0; tx < tw; tx++)
+                    {
+                        int c = 0;
+                        for (int y = ty * 16; y < ty * 16 + 16; y += 4)
+                            for (int x = tx * 16; x < tx * 16 + 16; x += 4)
+                            {
+                                var p = mpx[y * w + x];
+                                bool land = p.r > 200 && p.g < 60 && p.b > 200, card = p.r < 60 && p.g > 200 && p.b > 200;
+                                if (land || card) c++;
+                            }
+                        far[ty * tw + tx] = c == 16;   // the whole tile is far land or far card
+                    }
+                foreach (var mode in new[] { "new", "old" })
+                {
+                    Mode(mode);
+                    var a = Render(s, eye, rot, vfov, shift);
+                    var b = Render(s, eyeB, rot, vfov, shift);
+                    if (a == null || b == null) break;
+                    if (mode == "new")
+                    {
+                        // the eye's copy: half size
+                        var half = new RenderTexture(w / 2, H / 2, 0);
+                        Graphics.Blit(a, half);
+                        var prev = RenderTexture.active; RenderTexture.active = half;
+                        var ht = new Texture2D(w / 2, H / 2, TextureFormat.RGB24, false);
+                        ht.ReadPixels(new Rect(0, 0, w / 2, H / 2), 0, 0); ht.Apply();
+                        RenderTexture.active = prev;
+                        File.WriteAllBytes(Path.Combine(outDir, $"pop_{s.id}_{m:00000}.jpg"), ht.EncodeToJPG(88));
+                        Object.DestroyImmediate(ht); half.Release(); Object.DestroyImmediate(half);
+                    }
+                    var la = Box3(Luma(a), w, H);
+                    var lb = Box3(Luma(b), w, H);
+                    var vals = new List<float>();
+                    float best = -1f; int bx = 0, by = 0;
+                    for (int ty = 1; ty < th - 1; ty++)
+                        for (int tx = 1; tx < tw - 1; tx++)
+                        {
+                            if (!far[ty * tw + tx]) continue;
+                            float sum = 0f;
+                            for (int y = ty * 16; y < ty * 16 + 16; y++)
+                                for (int x = tx * 16; x < tx * 16 + 16; x++)
+                                    sum += Mathf.Abs(la[y * w + x] - lb[y * w + x]);
+                            float v = sum / 256f;
+                            vals.Add(v);
+                            if (v > best) { best = v; bx = tx; by = ty; }
+                        }
+                    vals.Sort();
+                    float P(float q) => vals.Count == 0 ? 0f : vals[Mathf.Clamp(Mathf.RoundToInt(q * (vals.Count - 1)), 0, vals.Count - 1)];
+                    rows.Append($"{m:0}\t{mode}\t{vals.Count}\t{P(0.5f):0.00}\t{P(0.99f):0.00}\t{best:0.00}\t{bx * 16}\t{H - by * 16 - 16}\n");
+                    // the worst tile's neighbourhood, A and B side by side, when it stands out
+                    if (mode == "new" && best > 6f)
+                    {
+                        int cx = Mathf.Clamp(bx * 16 - 56, 0, w - 128), cy = Mathf.Clamp(by * 16 - 56, 0, H - 128);
+                        var crop = new Texture2D(256, 128, TextureFormat.RGB24, false);
+                        crop.SetPixels(0, 0, 128, 128, a.GetPixels(cx, cy, 128, 128));
+                        crop.SetPixels(128, 0, 128, 128, b.GetPixels(cx, cy, 128, 128));
+                        crop.Apply();
+                        File.WriteAllBytes(Path.Combine(outDir, $"popcrop_{s.id}_{m:00000}.png"), crop.EncodeToPNG());
+                        Object.DestroyImmediate(crop);
+                    }
+                    Object.DestroyImmediate(a); Object.DestroyImmediate(b);
+                }
+                n++;
+                if (n % 20 == 0) { File.WriteAllText(Path.Combine(outDir, "pop_pairs.tsv"), rows.ToString()); Flush(); }
+            }
+            File.WriteAllText(Path.Combine(outDir, "pop_pairs.tsv"), rows.ToString());
+            log.AppendLine($"  pop tour {t[0]:0}-{t[1]:0} m every {t[2]:0} m, pairs {t[3]:0.0} m apart, fall afternoon: {n} samples in {(System.DateTime.Now - t0).TotalMinutes:0.0} min");
+        }
+
+        /// <summary>COST (fix 12-06). (1) GPU-bound: the far land alone (the Horizon layer, where NEW's work is) at
+        /// twice the frame on each axis, D draws per sample with one 1-px read at its end, OLD and NEW alternated
+        /// 4 times; the apron (the restored wide grid's land) on and off the same way. (2) The whole frame at the
+        /// frame size, ABAB x 4. Each sample's ms is logged so the spread is seen.</summary>
+        static void Perf(Scene s, float[] stations)
+        {
+            int w = Mathf.RoundToInt(H * Aspect) & ~1;
+            var one = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+            int horizon = LayerMask.NameToLayer(StageCulling.HorizonLayerName);
+            var aprons = new List<GameObject>();
+            foreach (var r in Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Include))
+                if (r.gameObject.layer == horizon && r.gameObject.name.StartsWith("Apron") && r.gameObject.activeInHierarchy && r.enabled) aprons.Add(r.gameObject);
+            foreach (var m in stations)
+            {
+                Pose(s, m, out var eye, out var rot, out var vfov, out var shift);
+                Mode("new");
+                Condition(s, "fall", "afternoon", eye);
+                s.cam.transform.SetPositionAndRotation(eye, rot);
+                s.cam.fieldOfView = vfov;
+                int mask0 = s.cam.cullingMask;
+                double Sample(RenderTexture rt, int draws, bool forest)
+                {
+                    var req = new RenderPipeline.StandardRequest { destination = rt };
+                    // warm, then the timed run (one read at its end waits for the GPU)
+                    for (int k = 0; k < 2; k++) { if (forest && s.forest != null) s.forest.DrawNow(s.cam); RenderPipeline.SubmitRenderRequest(s.cam, req); }
+                    var p0 = RenderTexture.active; RenderTexture.active = rt; one.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); one.Apply(); RenderTexture.active = p0;
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    for (int k = 0; k < draws; k++) { if (forest && s.forest != null) s.forest.DrawNow(s.cam); RenderPipeline.SubmitRenderRequest(s.cam, req); }
+                    var p1 = RenderTexture.active; RenderTexture.active = rt; one.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); one.Apply(); RenderTexture.active = p1;
+                    return sw.Elapsed.TotalMilliseconds / draws;
+                }
+                // (1) the far land alone, 2x on each axis
+                var big = new RenderTexture(w * 2, H * 2, 32, RenderTextureFormat.ARGB32); big.Create();
+                s.cam.cullingMask = 1 << horizon;
+                s.cam.projectionMatrix = ChaseCamera.ShiftedProjection(vfov, (float)w / H, s.cam.nearClipPlane, s.cam.farClipPlane, shift);
+                var sb = new StringBuilder();
+                double so = 0, sn = 0;
+                for (int k = 0; k < 4; k++)
+                {
+                    Mode("old"); double o = Sample(big, 20, false);
+                    Mode("new"); double nn = Sample(big, 20, false);
+                    so += o; sn += nn; sb.Append($" {o:0.000}|{nn:0.000}");
+                }
+                log.AppendLine($"  PERF-GPU {s.id} {m:0} m: far land alone at {w * 2}x{H * 2}, ms a draw OLD|NEW x4:{sb}  mean NEW-OLD {(sn - so) / 4:0.000} ms (x 0.25 = at {w}x{H}: {(sn - so) / 16:0.000} ms)");
+                sb.Clear(); double sOn = 0, sOff = 0;
+                Mode("new");
+                for (int k = 0; k < 4; k++)
+                {
+                    double on = Sample(big, 20, false);
+                    foreach (var g in aprons) g.SetActive(false);
+                    double off = Sample(big, 20, false);
+                    foreach (var g in aprons) g.SetActive(true);
+                    sOn += on; sOff += off; sb.Append($" {on:0.000}|{off:0.000}");
+                }
+                log.AppendLine($"  PERF-APRON {s.id} {m:0} m: far land at {w * 2}x{H * 2} with | without the apron ({aprons.Count} chunks) x4:{sb}  mean apron {(sOn - sOff) / 4:0.000} ms (x 0.25: {(sOn - sOff) / 16:0.000} ms)");
+                big.Release(); Object.DestroyImmediate(big);
+                s.cam.cullingMask = mask0;
+                // (2) the whole frame
+                var rtf = new RenderTexture(w, H, 32, RenderTextureFormat.ARGB32); rtf.Create();
+                sb.Clear(); so = 0; sn = 0;
+                for (int k = 0; k < 4; k++)
+                {
+                    Mode("old"); double o = Sample(rtf, 12, true);
+                    Mode("new"); double nn = Sample(rtf, 12, true);
+                    so += o; sn += nn; sb.Append($" {o:0.00}|{nn:0.00}");
+                }
+                log.AppendLine($"  PERF-FRAME {s.id} {m:0} m: whole frame {w}x{H}, editor ms a frame OLD|NEW x4:{sb}  mean NEW-OLD {(sn - so) / 4:0.00} ms");
+                rtf.Release(); Object.DestroyImmediate(rtf);
+                s.cam.ResetProjectionMatrix();
+                Flush();
+            }
+            Object.DestroyImmediate(one);
+        }
+    }
+}
