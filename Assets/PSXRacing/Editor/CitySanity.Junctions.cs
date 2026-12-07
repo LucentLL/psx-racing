@@ -249,8 +249,16 @@ namespace PSXRacing.EditorTools
                         if (ml != null) foreach (var m in ml) { if (m.style == CityMeshes.MkGlyph) glyphs++; else other++; }
                         if (!lines && glyphs == 0) continue;
                         painted++; arrows += glyphs; if (lines) paintM += rib;
+                        // the approach to view it from: the junction's, into one of its ends, most along the road
+                        var sd = (map.nodes[e.b] - map.nodes[e.a]).normalized; int vn = -1, ve = -1; float vb = 0.5f;
+                        foreach (var q in j.approaches)
+                        {
+                            if (q.node != e.a && q.node != e.b) continue;
+                            float al = Vector2.Dot(q.u, q.node == e.a ? sd : -sd);
+                            if (al > vb) { vb = al; vn = q.node; ve = q.edge; }
+                        }
                         JRow(csv, "J3", "paint on a split junction's inner road", e.PointAt(0.5f * e.length), e.a, ei, e.b, rib, true, e.name,
-                             $"{(lines ? tmp.Count + " lines" : "no lines")}, {glyphs} arrows, {other} other marks, {e.length:0.0} m between n{e.a} and n{e.b}");
+                             $"{(lines ? tmp.Count + " lines" : "no lines")}, {glyphs} arrows, {other} other marks, {e.length:0.0} m between n{e.a} and n{e.b}; view n{vn}~e{ve}");
                     }
             }
             int inBox = 0;
