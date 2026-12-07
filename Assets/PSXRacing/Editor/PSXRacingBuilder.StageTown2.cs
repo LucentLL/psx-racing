@@ -49,6 +49,38 @@ namespace PSXRacing.EditorTools
         static int town2Force = -1;
         static string town2Suffix = "";
 
+        /// <summary>(lure-town proof) The builder's own import rules (PSXTextureCaps, as ConfigureTextureImporters
+        /// sets them in a full build) on the Lake Lure art only: a stage-lab sandbox that never ran a full build
+        /// shows the town bilinear and compressed, the shipped game point-filtered and whole. Returns how many changed.</summary>
+        internal static int Town2ConfigureLureImporters()
+        {
+            int n = 0;
+            foreach (var guid in AssetDatabase.FindAssets("t:Texture2D", new[] { Root + "/Art/LakeLure" }))
+            {
+                var p = AssetDatabase.GUIDToAssetPath(guid);
+                var imp = AssetImporter.GetAtPath(p) as TextureImporter;
+                if (imp == null) continue;
+                int wantMax = PSXTextureCaps.MaxFor(p);
+                bool wantMips = PSXTextureCaps.MipsFor(p);
+                var wantFilter = PSXTextureCaps.FilterFor(p);
+                bool smooth = wantFilter != FilterMode.Point;
+                bool dirty = imp.filterMode != wantFilter || imp.mipmapEnabled != wantMips ||
+                             imp.textureCompression != TextureImporterCompression.Uncompressed || imp.maxTextureSize != wantMax ||
+                             (smooth && (imp.anisoLevel != 4 || Mathf.Abs(imp.mipMapBias + 0.4f) > 0.001f));
+                if (!dirty) continue;
+                imp.filterMode = wantFilter;
+                imp.mipmapEnabled = wantMips;
+                if (smooth) { imp.anisoLevel = 4; imp.mipMapBias = -0.4f; }
+                imp.textureCompression = TextureImporterCompression.Uncompressed;
+                imp.maxTextureSize = wantMax;
+                imp.wrapMode = TextureWrapMode.Repeat;
+                if (p.EndsWith(".png")) imp.alphaIsTransparency = true;
+                imp.SaveAndReimport();
+                n++;
+            }
+            return n;
+        }
+
         const string LureTex2 = Root + "/Art/LakeLure/Tex2/";
 
         /// <summary>A building's look in NEW: its type and its picks, all from its stable hash.</summary>

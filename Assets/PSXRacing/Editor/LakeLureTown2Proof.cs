@@ -39,6 +39,8 @@ namespace PSXRacing.EditorTools
             // T2_BOTH=1: ONE build with PSX_STAGETOWN2=both (TownOLD and TownNEW in one scene); each pass then shows
             // the root its name says ("old" / "new") and hides the other - the same scene, back to back
             bool both = Env("T2_BOTH") == "1";
+            // T2_CONFIG=1: the Lake Lure art imported as a full build imports it (point, whole, mips where named)
+            if (Env("T2_CONFIG") == "1") report.AppendLine($"Lake Lure art importers set as a full build sets them: {PSXRacingBuilder.Town2ConfigureLureImporters()} changed");
             if (both && Env("T2_NOBUILD") != "1")
             {
                 var tb = System.DateTime.Now;
