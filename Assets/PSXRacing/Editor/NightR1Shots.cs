@@ -49,6 +49,7 @@ namespace PSXRacing.EditorTools
             string dir = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots", "nightr1");
             Directory.CreateDirectory(dir);
             log = new StringBuilder("NIGHTR1 " + System.DateTime.Now.ToString("yyyy-MM-dd HH:mm") + "\n");
+            logPath = Path.Combine(dir, "nightr1_log.txt");
             int code = 0;
             bool w0 = NightR1.WetSpecOcc, r0 = NightR1.RetroReflect, g0 = NightR1.LampGlints;
             try
@@ -197,6 +198,7 @@ namespace PSXRacing.EditorTools
                         try { Drive(cam, sun, id, poses[0], t3, car, player, pos, rot); }
                         catch (System.Exception ex) { log.Append("DRIVE " + id + " FAILED " + ex + "\n"); }
                     }
+                    Flush();
                     world.DropAll();
                 }
                 log.Append("NIGHTR1 OK\n");
@@ -216,6 +218,13 @@ namespace PSXRacing.EditorTools
         }
 
         static float F(string s) => float.Parse(s, Ci);
+
+        // (fix round) the log to disk as it grows: a crash (f1: the D3D12 editor's device lost) keeps what came before
+        static string logPath;
+        static void Flush()
+        {
+            try { if (logPath != null) File.WriteAllText(logPath, log.ToString()); } catch (System.Exception) { }
+        }
 
         static void ShootAll(Camera cam, Light sun, string id, List<(string name, Vector3 eye, Quaternion r, float fov)> poses,
                              string[] weathers, string[] modes, bool timeIt, int w, int h)
@@ -475,7 +484,9 @@ namespace PSXRacing.EditorTools
             }
             var proj = Matrix4x4.Perspective(cam.fieldOfView, w / (float)h, cam.nearClipPlane, cam.farClipPlane);
             var view = cam.worldToCameraMatrix;
-            const int M = 12;
+            // M passes, each its own command buffer and drained (one buffer of M passes ran the D3D12 editor out of
+            // descriptor heap memory: f1, "CreateDescriptorHeap failed (8007000e)")
+            const int M = 8;
             var lay = new CommandBuffer { name = "NightR1 cost lay" };
             lay.SetRenderTarget(rt);
             lay.ClearRenderTarget(true, true, Color.black);
@@ -484,8 +495,14 @@ namespace PSXRacing.EditorTools
             var again = new CommandBuffer { name = "NightR1 cost redraw" };
             again.SetRenderTarget(rt);
             again.SetViewProjectionMatrices(view, proj);
-            for (int k = 0; k < M; k++) foreach (var it in items) again.DrawRenderer(it.r, it.m, it.sub, it.pass);
+            foreach (var it in items) if (it.pass == 0) again.DrawRenderer(it.r, it.m, it.sub, 0);
+            var againSsr = new CommandBuffer { name = "NightR1 cost redraw SSR" };
+            againSsr.SetRenderTarget(rt);
+            againSsr.SetViewProjectionMatrices(view, proj);
+            foreach (var it in items) if (it.pass == 1) againSsr.DrawRenderer(it.r, it.m, it.sub, 1);
+            bool withSsr = false;
             log.Append(string.Format(Ci, "    COST2 {0}: {1} PSX/Lit draws in view (pass 0) + {2} wet (pass 1), {3}x{4}, M {5}\n", wx, n0, n1, w, h, M));
+            Flush();
 
             void Prep(string m)
             {
@@ -502,12 +519,18 @@ namespace PSXRacing.EditorTools
             double Gpu(string m)
             {
                 Prep(m);
+                double sub = 0;
                 var sw = System.Diagnostics.Stopwatch.StartNew();
-                Graphics.ExecuteCommandBuffer(again);
-                double sub = sw.Elapsed.TotalMilliseconds;
-                Drain();
+                for (int k = 0; k < M; k++)
+                {
+                    double t0 = sw.Elapsed.TotalMilliseconds;
+                    Graphics.ExecuteCommandBuffer(again);
+                    if (withSsr) Graphics.ExecuteCommandBuffer(againSsr);
+                    sub += sw.Elapsed.TotalMilliseconds - t0;
+                    Drain();
+                }
                 sw.Stop();
-                if (m == "old") { subMs += sub; allMs += sw.Elapsed.TotalMilliseconds; subN++; }
+                if (m == "old" && !withSsr) { subMs += sub; allMs += sw.Elapsed.TotalMilliseconds; subN++; }
                 return sw.Elapsed.TotalMilliseconds / M;
             }
             {
@@ -519,6 +542,7 @@ namespace PSXRacing.EditorTools
                 foreach (var c in px) { int s = c.r + c.g + c.b; sum += s; if (s > 6) lit0++; }
                 log.Append(string.Format(Ci, "    COST2 {0}: the laid target's lower half mean {1:0.0}/765, {2:0.0} % of its pixels drawn\n", wx, sum / px.Length, 100.0 * lit0 / px.Length));
                 Object.DestroyImmediate(probe);
+                Flush();
             }
             double MapBlock(string m)
             {
@@ -546,6 +570,7 @@ namespace PSXRacing.EditorTools
                 foreach (var d in diffs) sd += (d - mean) * (d - mean); sd = System.Math.Sqrt(sd / (diffs.Count - 1));
                 log.Append(string.Format(Ci, "    COST2 {0} {1} {2}: OLD median {3:0.0000} ms, {2} median {4:0.0000} ms, diff median {5:+0.0000;-0.0000} ms (mean {6:+0.0000;-0.0000}, sd {7:0.0000}, se {8:0.0000}, {9} interleaved triples)\n",
                                          what, wx, row, dOld[K / 2], dNew[K / 2], diffs[K / 2], mean, sd, sd / System.Math.Sqrt(K), K));
+                Flush();
             }
             SunShadows.HoldSky = false;
             try
@@ -580,11 +605,20 @@ namespace PSXRacing.EditorTools
                 }
                 Stats("FRAME(redraw every frame)", "def", Frame, 15);
                 rt2.Release(); Object.DestroyImmediate(rt2);
+                // (4) last (the riskiest draw: pass 1 outside its feature's own setup reads the SSR targets the last
+                // frame left): the GPU's share with the wet ones' "PSXWetSSR" pass drawn too
+                if (ssr && n1 > 0)
+                {
+                    withSsr = true;
+                    Stats("GPU+SSRPASS", "wso", Gpu, 16);
+                    withSsr = false;
+                }
             }
             finally
             {
                 SunShadows.HoldSky = false;
-                lay.Release(); again.Release();
+                withSsr = false;
+                lay.Release(); again.Release(); againSsr.Release();
                 Object.DestroyImmediate(one);
                 rt.Release(); Object.DestroyImmediate(rt);
                 SetMode("old");
