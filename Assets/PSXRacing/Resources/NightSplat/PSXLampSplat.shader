@@ -28,15 +28,34 @@ Shader "Hidden/PSX/LampSplat"
             sampler2D _LampVis;
             float _PSXN4Tight;   // (night5) StreetLights.N4Tight: the texel's whole footprint, a hard shadow edge
             // one point's visibility from the lamp's head (d: plan offset from the head)
-            float LampVisAt(float2 d, float4 lamp, float zScale, float tight)
+            float LampVisS(float4 s, float r, float tight)
             {
-                float a = frac(atan2(d.y, d.x) * 0.15915494);
-                float4 s = tex2Dlod(_LampVis, float4(lamp.z + a * zScale, lamp.w, 0.0, 0.0));
-                float r = length(d);
                 float lo = lerp(0.4, 0.3, tight), hi = lerp(1.2, 0.3, tight);
                 float sh = smoothstep(s.x - lo, s.x + hi, r) * (1.0 - smoothstep(s.y - 1.0, s.y + 0.5, r))
                          + smoothstep(s.z - lo, s.z + hi, r) * (1.0 - smoothstep(s.w - 1.0, s.w + 0.5, r));
                 return saturate(1.0 - sh);
+            }
+            float LampVisAt(float2 d, float4 lamp, float zScale, float tight)
+            {
+                float a = frac(atan2(d.y, d.x) * 0.15915494);
+                float r = length(d);
+                // (round 3, StreetLights.N4Penumbra: _SplatR.w 1) A SHORT PENUMBRA ACROSS THE BEARINGS. The bilinear read
+                // below blends the two bearings' shadow STARTS, so a solid's shadow edge ran slanted from one bearing to
+                // the next along the ground, hard (the wedges). Here each bearing's own visibility (its texel's centre:
+                // the exact stored stretches) is found at r and the two are blended over the middle of the gap between
+                // them: a straight edge, soft over 0.6 of a bearing (0.6 m at 10 m, 2.4 m at 40 m).
+                if (_SplatR.w > 0.5)
+                {
+                    float x = a * 48.0 - 0.5;   // in bearings, 0 at bearing 0's centre (the wrap texels either end)
+                    float b0 = floor(x);
+                    float f = x - b0;
+                    float du = zScale / 48.0;   // one texel
+                    float4 s0 = tex2Dlod(_LampVis, float4(lamp.z + (b0 + 0.5) * du, lamp.w, 0.0, 0.0));
+                    float4 s1 = tex2Dlod(_LampVis, float4(lamp.z + (b0 + 1.5) * du, lamp.w, 0.0, 0.0));
+                    return lerp(LampVisS(s0, r, tight), LampVisS(s1, r, tight), smoothstep(0.2, 0.8, f));
+                }
+                float4 s = tex2Dlod(_LampVis, float4(lamp.z + a * zScale, lamp.w, 0.0, 0.0));
+                return LampVisS(s, r, tight);
             }
             struct appdata { float3 vertex : POSITION; float4 lamp : TEXCOORD0; float4 amt : TEXCOORD1; };
             struct v2f { float4 pos : SV_POSITION; float2 w : TEXCOORD0; float4 lamp : TEXCOORD1; float4 amt : TEXCOORD2; };

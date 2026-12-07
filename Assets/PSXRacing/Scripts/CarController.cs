@@ -1026,6 +1026,8 @@ namespace PSXRacing
         readonly float[] prevCompression = new float[4];
         readonly float[] wheelLoad = new float[4];
         readonly bool[] wheelGrounded = new bool[4];
+        /// <summary>(NIGHT 4 round 3) every wheel on the ground this step (CarLights' fan stands over the ground when not).</summary>
+        public bool AllWheelsGrounded => wheelGrounded[0] && wheelGrounded[1] && wheelGrounded[2] && wheelGrounded[3];
         readonly float[] wheelGrip = new float[4];
         readonly bool[] wheelOnBridge = new bool[4];
         int bridgeTick;

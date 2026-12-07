@@ -166,7 +166,7 @@ namespace PSXRacing
                     if (l.occRow < 0) continue;
                     float d2c = (l.transform.position - eye).sqrMagnitude;
                     int every = d2c < 80f * 80f ? 2 : d2c < 250f * 250f ? 4 : 8;
-                    bool due = l.occCur == null || l.occFrame < Time.frameCount - 8 || ((l.occRow + Time.frameCount) % every) == 0;
+                    bool due = ToolOccSnap || l.occCur == null || l.occFrame < Time.frameCount - 8 || ((l.occRow + Time.frameCount) % every) == 0;
                     if (due) occCastCars.Add(l);
                 }
                 total = occCastCars.Count * OccBins;
@@ -248,6 +248,7 @@ namespace PSXRacing
                 float dtE = Mathf.Min(now - l.occAt, 0.1f);
                 float k = snap ? 1f : 1f - Mathf.Exp(-dtE / Mathf.Max(OccEaseS, 1e-3f));
                 float kIn = !StreetLights.N4Tight ? k : snap ? 1f : 1f - Mathf.Exp(-dtE / Mathf.Max(OccShrinkS, 1e-3f));
+                if (ToolOccSnap) { k = 1f; kIn = 1f; }
                 l.occFrame = Time.frameCount; l.occAt = now;
                 for (int b = 0; b < OccBins; b++)
                 {
@@ -290,6 +291,19 @@ namespace PSXRacing
             // looks at 0.45 m under the lamps: a solid that tall (a Jersey, a rail, a wall, rock) takes
             // the beam beyond it; a kerb or a low verge does not
             o = (a + b) * 0.5f - t.up * 0.45f;
+            // (NIGHT 4 round 3, StreetLights.N4FanGround) AIRBORNE: off its wheels (a crest, a hop, a tool's drop) the car
+            // carried the fan as high over the ground as it was itself - 0.45 m up, the fan passed over a Jersey's top and
+            // the far carriageway took the beam. A car not on all four wheels stands its fan N4FanOverGroundM over the
+            // ground under its lamps (one ray down, only then); on its wheels nothing changes
+            if (StreetLights.N4FanGround && car != null && !car.AllWheelsGrounded)
+            {
+                var mid = (a + b) * 0.5f;
+                if (Physics.Raycast(mid, -t.up, out var g, 4f, ~((1 << 2) | (1 << 10)), QueryTriggerInteraction.Ignore))
+                {
+                    float drop = Mathf.Max(0.45f, g.distance - StreetLights.N4FanOverGroundM);
+                    o = mid - t.up * drop;
+                }
+            }
         }
 
         /// <summary>The table's occlusion row for slot n (x v, y on).</summary>
@@ -312,6 +326,9 @@ namespace PSXRacing
 
         /// <summary>Tools (the leak probe): no car in the per-pixel table, every car's light from the pools.</summary>
         public static bool ToolPoolOnly;
+        /// <summary>Tools (edit mode, Night4ProdShots: no frames pass, no clock runs): every lit car's fan cast on every
+        /// push and its reaches taken whole, not eased.</summary>
+        public static bool ToolOccSnap;
         static Vector2 poolOriginAt; static float poolSpanAt;
         internal static void PoolWindowWas(Vector2 o, float span) { poolOriginAt = o; poolSpanAt = span; }
         /// <summary>Tools: the pool splat's R (the beams' light, before the halogen) at p, or -1.</summary>

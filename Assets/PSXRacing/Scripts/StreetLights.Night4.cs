@@ -40,6 +40,39 @@ namespace PSXRacing
         //  to the lit asphalt under a lamp and in a beam: the lines vanish. The LAB row stays; PSX_NIGHT4=1 = on for the tools.)
         public static bool Night4 = System.Environment.GetEnvironmentVariable("PSX_NIGHT4") == "1";
 
+        // ---- (round 3, 12-07: NIGHT 4 to production, the Afterdark study's step 2) ----
+        /// <summary>THE VIEWS AND THE MEANS IN THE LOAD. Each field lamp's view and each surface's mean are found
+        /// whether or not NIGHT 4 is on: the city's first look (its first frame, the end of the load) finds every lamp
+        /// standing at once and measures every PSXLit material in one batch; the tiles that stream in after it are found
+        /// in the background (the job threads; a few lamps a frame read back). Switching NIGHT 4 on mid-drive then has
+        /// next to nothing left to find (PC68's exe: 3765 lamps in 860 ms, worst frame 965 ms, then six frames of
+        /// 40-70 ms of means). While NIGHT 4 is off none of it reaches the picture: N4Slot is -1, so the splat reads no
+        /// view, and a batch found while off re-splats nothing. PSX_N4_PRELOAD=0: night5's (only while NIGHT 4 is on,
+        /// every lamp at the switch, the means 64 a frame after it).</summary>
+        public static bool N4Preload = System.Environment.GetEnvironmentVariable("PSX_N4_PRELOAD") != "0";
+        /// <summary>A SHORT PENUMBRA across the 48 bearings (PSXLampSplat pass 0): a lamp's VISIBILITY is blended between
+        /// the two bearings either side of a point, over the middle of the gap between them, where the bilinear read
+        /// blended the shadow's START - a solid's shadow was a hard slanted wedge (the edge ran from one bearing to the
+        /// next along the ground). Now a straight edge softening with distance (half a bearing wide at the gap's middle,
+        /// 0.6 m at 10 m, 2.4 m at 40 m), as a lamp's lens of half a metre gives. PSX_N4_PENUMBRA=0: the wedges.</summary>
+        public static bool N4Penumbra = System.Environment.GetEnvironmentVariable("PSX_N4_PENUMBRA") != "0";
+        /// <summary>THE CAP BY A SURFACE'S OWN MEAN on facades and the prop atlas (PSXLit): a facade by its COLUMN's mean
+        /// (night5 read the column at the texel's own height: the window rows and the wall rows each capped to the same
+        /// level, the facade's pattern flattened), an atlas prop by its CELL's mean (a mipped copy of the sheet; night5
+        /// took the whole sheet's mean, or with none measured the cell's middle texel). Pushed as _PSXNight4.w 3.
+        /// PSX_N4_CELLMEANS=0: night5's reads.</summary>
+        public static bool N4CellMeans = System.Environment.GetEnvironmentVariable("PSX_N4_CELLMEANS") != "0";
+        /// <summary>AN AIRBORNE CAR'S FAN (CarLights.OccOrigin): a car off its wheels carried its fan as high over the
+        /// ground as it was itself (a crest, a hop, a tool's drop), over a Jersey's top: the far carriageway lit. The fan
+        /// of a car not on all four wheels stands N4FanOverGroundM over the ground under its lamps. PSX_N4_FANGROUND=0.</summary>
+        public static bool N4FanGround = System.Environment.GetEnvironmentVariable("PSX_N4_FANGROUND") != "0";
+        public static float N4FanOverGroundM = 0.25f;
+        /// <summary>Tools (edit mode: Editor/Night4ProdShots): the views and the means are found outside play too.</summary>
+        public static bool N4ToolEdit;
+        /// <summary>Tools: the last look that found lamps at once (the load, a jump, a switch): lamps and ms.</summary>
+        public static int N4SyncLamps { get; private set; }
+        public static float N4SyncMs { get; private set; }
+
         // ---- the static field's occlusion ----
         public const int N4Bearings = 48;
         const int N4Block = N4Bearings + 2;        // + a wrap texel either end
@@ -60,6 +93,8 @@ namespace PSXRacing
         static readonly List<int> n4Todo = new List<int>();
         /// <summary>Lamps a look finds while driving (the rest wait for the next look, half a second on).</summary>
         public static int N4LampsPerLook = 24;
+        /// <summary>(round 3) The same while NIGHT 4 is off (N4Preload's background; nothing it finds is shown).</summary>
+        public static int N4LampsPerLookOff = 64;
         static bool n4Backlog, n4EyeKnown;
         static Vector3 n4LastEye;
         /// <summary>Field lamps waiting for the tiles round them (not splatted yet).</summary>
@@ -112,12 +147,14 @@ namespace PSXRacing
         /// <summary>Find the view of every lit field lamp that has none (N3BuildMesh, before the mesh).</summary>
         static void N4UpdateVis()
         {
-            if (!Night4 || !Application.isPlaying) { n4WasOn = false; return; }
+            // (round 3) found while NIGHT 4 is off too (N4Preload): the load finds them, not the switch
+            if (!(Night4 || N4Preload) || !(Application.isPlaying || N4ToolEdit)) { n4WasOn = false; return; }
             // (night5) NIGHT 4 SWITCHED ON in the middle of a drive (it starts OFF; the LAB row): every lamp that
             // has no view yet is found at once, as at a load - the 24-a-look budget would have left lamps NIGHT 3
-            // had lit dark, to come on one by one down the street
-            bool flippedOn = !n4WasOn && N4FlipAll;
-            n4WasOn = true;
+            // had lit dark, to come on one by one down the street (round 3: with N4Preload only the lamps of the
+            // last few tiles in, if any, are left)
+            bool flippedOn = Night4 && !n4WasOn && N4FlipAll;
+            n4WasOn = Night4;
             if (n4Known.Length < entries.Length)
             {
                 System.Array.Resize(ref n4Known, entries.Length);
@@ -152,13 +189,20 @@ namespace PSXRacing
             n4Backlog = false;
             var camN = Camera.main;
             Vector3 eyeN = camN != null ? camN.transform.position : Vector3.zero;
-            bool jumped = !n4EyeKnown || (eyeN - n4LastEye).sqrMagnitude > 200f * 200f || flippedOn;
+            // (round 3) a city's first look is the load (a second city in one process too); while NIGHT 4 is off a
+            // camera cut or a teleport is left to the background - nothing it finds is shown
+            bool newCity = !ReferenceEquals(world, n4LookCity);
+            n4LookCity = world;
+            bool jumped = !n4EyeKnown || newCity || (Night4 && (eyeN - n4LastEye).sqrMagnitude > 200f * 200f) || flippedOn || !Application.isPlaying;
             if (flippedOn) N4FlipLamps = n4Todo.Count;
             n4LastEye = eyeN; n4EyeKnown = true;
-            if (!jumped && n4Todo.Count > N4LampsPerLook)
+            // (round 3) while NIGHT 4 is off nothing found is shown: bigger batches, so the ring that streams in after
+            // the load is caught up in seconds (the read-back stays in its per-frame budget)
+            int perLook = Night4 ? N4LampsPerLook : N4LampsPerLookOff;
+            if (!jumped && n4Todo.Count > perLook)
             {
                 n4Todo.Sort((a, b) => (entries[a].pos - eyeN).sqrMagnitude.CompareTo((entries[b].pos - eyeN).sqrMagnitude));
-                n4Todo.RemoveRange(N4LampsPerLook, n4Todo.Count - N4LampsPerLook);
+                n4Todo.RemoveRange(perLook, n4Todo.Count - perLook);
                 n4Backlog = true;
             }
             if (n4Todo.Count == 0) { N4Upload(); return; }
@@ -191,6 +235,7 @@ namespace PSXRacing
             foreach (int slot in n4Todo) N4WriteRow(slot);
             N4Upload();
             N4LastMs = (float)clock.Elapsed.TotalMilliseconds;
+            N4SyncLamps = n4Todo.Count; N4SyncMs = N4LastMs;
             Night4Clock.View(N4LastMs);
             if (n4Todo.Count >= 50) Debug.Log("[StreetLights] NIGHT 4: the view of " + n4Todo.Count + " lamps (" + total + " rays, " + shadowed + " bearings shadowed) in " + N4LastMs.ToString("0") + " ms; " + n4Waiting + " wait for their tiles");
         }
@@ -259,30 +304,35 @@ namespace PSXRacing
         }
 
         /// <summary>One lamp's view from its rays' hits (lamp t of a batch): each bearing's shadowed stretches.</summary>
+        static readonly float[] n4LenK = new float[16];
         static void N4ReadLamp(NativeArray<RaycastHit> hits, int t, int slot, Vector3 h, float gy, ref int shadowed)
         {
             int K = N4Radii.Length, per = N4Bearings * K;
+            // (round 3) the ray's length to each radius' target is the same on every bearing: once a lamp, not 624 times
+            float dyL = h.y - gy;
+            for (int k = 0; k < K; k++) n4LenK[k] = Mathf.Sqrt(N4Radii[k] * N4Radii[k] + dyL * dyL);
             for (int b = 0; b < N4Bearings; b++)
             {
-                float a = (b + 0.5f) / N4Bearings * Mathf.PI * 2f;
                 // per radius: lit, or the plan distance of what cut the line
                 float s1 = N4Clear, e1 = 99f, s2 = N4Clear, e2 = 99f;
                 int runs = 0; bool inShadow = false; float lastBlockedR = 0f;
                 for (int k = 0; k < K; k++)
                 {
                     int ci = t * per + b * K + k;
-                    var tgt = new Vector3(h.x + Mathf.Cos(a) * N4Radii[k], gy, h.z + Mathf.Sin(a) * N4Radii[k]);
-                    float len = Vector3.Distance(h, tgt);
+                    float len = n4LenK[k];
                     bool blocked = false; float hitR = 0f;
                     // the nearest hit that is neither thin nor the ground itself
+                    // (round 3: the cheap tests first - most rays end on their own target, past len - 0.6, and need no
+                    // collider lookup; the same hits are kept as before)
                     float best = float.MaxValue; RaycastHit bh = default;
                     for (int m = 0; m < 2; m++)
                     {
                         var hit = hits[ci * 2 + m];
+                        float hd = hit.distance;
+                        if (hd >= best || hd >= len - 0.6f) continue;
                         if (hit.normal == Vector3.zero) continue;   // (no hit)
-                        if (hit.distance >= best) continue;
                         if (N4IsThinHit(hit)) continue;
-                        best = hit.distance; bh = hit;
+                        best = hd; bh = hit;
                     }
                     if (best < float.MaxValue && best < len - 0.6f)
                     {
@@ -469,7 +519,9 @@ namespace PSXRacing
                 N4UploadRows(n4RowsTouched);
                 N4Rays += n4JobSlots.Count * N4Bearings * N4Radii.Length;
                 n4JobSlots.Clear();
-                N4Touch();   // the lamps join the splat at its next gathering
+                // the lamps join the splat at its next gathering (round 3: found while NIGHT 4 is off, the splat reads
+                // no view - nothing to gather again)
+                if (Night4) N4Touch();
             }
             Night4Clock.Tick((float)clock.Elapsed.TotalMilliseconds);
         }
@@ -513,7 +565,8 @@ namespace PSXRacing
                 && world.TileLive(new Vector2(p.x - r, p.z + r)) && world.TileLive(new Vector2(p.x + r, p.z + r));
         }
 
-        static bool n4WasOn, n4SeenOn, n4SeenTight;
+        static bool n4WasOn, n4SeenOn, n4SeenTight, n4SeenPen = true;
+        static Object n4LookCity;
 
         // ---- (night5) THE SURFACE MEANS for NIGHT 4's cap ----
         // The cap limits a surface's MEAN, so each PSXLit material's colour texture (and a road base's base and
@@ -538,9 +591,13 @@ namespace PSXRacing
             // (PC68, the coordinator) nothing at all while NIGHT 4 is off, which is its default: no material scan, no
             // blits. Switched on (or a city coming up with it on) the scan runs at once and the queue drains
             // N4MeanPerFrameFast a frame, so the paint is back within a few frames of the flip, not a second later.
-            if (!Application.isPlaying || !N4PaintKeep || !Night4) return;
+            // (round 3, N4Preload) measured at the city's first frame whether NIGHT 4 is on or not - the load - all in
+            // one batch (N4MeansBatch), and the few materials that appear later in one batch each, read back
+            // asynchronously: a switch finds them all known
+            if (!(Application.isPlaying || N4ToolEdit) || !N4PaintKeep || !(Night4 || N4Preload)) return;
             var city = City.CityWorld.Active;
             if (city == null) return;
+            if (N4Preload) { N4MeanTickBatched(city); return; }
             bool scan = n4MeanForce, fast = n4MeanForce;
             if (!ReferenceEquals(city, n4MeanCity) || SeasonDress.AppliedDress != n4MeanDress)
             { scan = true; fast = true; n4MeanCity = city; n4MeanDress = SeasonDress.AppliedDress; n4MeanAgainAt = Time.unscaledTime + 10f; }
@@ -587,6 +644,227 @@ namespace PSXRacing
                 N4MeanDone++;
             });
         }
+        // ---- (round 3) THE MEANS IN ONE BATCH ----
+        // Every texture a queued material reads (its colour, a road base's base and gutter) is blitted ONCE (a texture
+        // shared by many materials is measured once, and remembered for the process) into one 128 x 128 target, its mips
+        // made, and the last mip's texel copied into one slot of a small texture; a facade's 16 x 16 mip (a column of 16
+        // texels for each of the atlas's 16 looks) into a block of another. Both are read back ONCE for the batch. A prop
+        // atlas is kept as a mipped 128 x 128 copy the shader reads at its cell's own mip (no read-back). At the city's
+        // first frame the read-back is waited for (inside the load); later batches are collected when they are back.
+        static readonly Dictionary<Texture, Vector4> n4TexMean = new Dictionary<Texture, Vector4>();
+        static readonly Dictionary<Texture, Vector4[]> n4TexCols = new Dictionary<Texture, Vector4[]>();
+        static readonly Dictionary<Texture, RenderTexture> n4AtlasMips = new Dictionary<Texture, RenderTexture>();
+        static RenderTexture n4MeanRT;
+        static readonly int FacMeanId = Shader.PropertyToID("_PSXN4FacMean"), AtlasMipId = Shader.PropertyToID("_PSXN4AtlasMip");
+        public const int N4AtlasMipPx = 128;
+        sealed class N4MeanBatch
+        {
+            public UnityEngine.Rendering.AsyncGPUReadbackRequest slots, cols;
+            public bool hasCols;
+            public RenderTexture slotsRT, colsRT;
+            public readonly List<Texture> one = new List<Texture>(), fac = new List<Texture>();
+            public readonly List<Material> mats = new List<Material>();
+        }
+        static readonly List<N4MeanBatch> n4MeanOut = new List<N4MeanBatch>();
+        /// <summary>Tools: the last batch's materials, textures measured, and ms (main thread, the read-back waited for when it was).</summary>
+        public static int N4BatchMats { get; private set; }
+        public static int N4BatchTex { get; private set; }
+        public static float N4BatchMs { get; private set; }
+
+        static void N4MeanTickBatched(Object city)
+        {
+            bool scan = n4MeanForce, wait = n4MeanForce;
+            if (!ReferenceEquals(city, n4MeanCity) || SeasonDress.AppliedDress != n4MeanDress)
+            { scan = true; wait = true; n4MeanCity = city; n4MeanDress = SeasonDress.AppliedDress; n4MeanAgainAt = Time.unscaledTime + 10f; }
+            else if (n4MeanAgainAt > 0f && Time.unscaledTime > n4MeanAgainAt) { scan = true; n4MeanAgainAt = -1f; }
+            n4MeanForce = false;
+            // the batches out: applied when back
+            for (int i = n4MeanOut.Count - 1; i >= 0; i--)
+                if (n4MeanOut[i].slots.done && (!n4MeanOut[i].hasCols || n4MeanOut[i].cols.done)) { N4MeanApply(n4MeanOut[i]); n4MeanOut.RemoveAt(i); }
+            if (!scan) return;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            foreach (var m in Resources.FindObjectsOfTypeAll<Material>())
+            {
+                if (m == null || !m.HasProperty(MeanId) || !n4MeanAsked.Add(m)) continue;
+                n4MeanQueue.Enqueue(m);
+            }
+            N4MeanScanMs = (float)clock.Elapsed.TotalMilliseconds;
+            int queued = n4MeanQueue.Count;
+            if (queued > 0) N4MeansBatch(wait || !Application.isPlaying);
+            Debug.Log("[N4Mean] scan " + N4MeanScanMs.ToString("0.00") + " ms, " + queued + " materials (" + N4BatchTex + " textures new) in one batch " + N4BatchMs.ToString("0.0") + " ms" + (wait ? " (waited: the load)" : "") + ", " + n4MeanAsked.Count + " known");
+        }
+
+        static void N4MeansBatch(bool wait)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var batch = new N4MeanBatch();
+            var oneSeen = new HashSet<Texture>(); var facSeen = new HashSet<Texture>();
+            while (n4MeanQueue.Count > 0)
+            {
+                var m = n4MeanQueue.Dequeue();
+                if (m == null) continue;
+                batch.mats.Add(m);
+                foreach (int texId in new[] { MainTexId, RBTexId, GTexId })
+                {
+                    if (texId != MainTexId && !(m.HasProperty(RBOnId) && m.GetFloat(RBOnId) > 0.5f)) continue;
+                    var t = m.HasProperty(texId) ? m.GetTexture(texId) as Texture2D : null;
+                    if (t != null && !n4TexMean.ContainsKey(t) && oneSeen.Add(t)) batch.one.Add(t);
+                }
+                var main = m.HasProperty(MainTexId) ? m.GetTexture(MainTexId) as Texture2D : null;
+                if (main == null) continue;
+                if (m.IsKeywordEnabled("PSX_FACADE") && !n4TexCols.ContainsKey(main) && facSeen.Add(main)) batch.fac.Add(main);
+                if ((m.IsKeywordEnabled("PSX_ATLAS_RECT") || m.IsKeywordEnabled("PSX_FURNITURE")) && !n4AtlasMips.ContainsKey(main))
+                {
+                    // the atlas's mipped copy, kept (the shader reads its cell's mip of it)
+                    var am = new RenderTexture(new RenderTextureDescriptor(N4AtlasMipPx, N4AtlasMipPx, RenderTextureFormat.ARGBHalf, 0) { useMipMap = true, autoGenerateMips = false, sRGB = false })
+                    { name = "PSXN4AtlasMip " + main.name, filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave };
+                    am.Create();
+                    Graphics.Blit(main, am);
+                    am.GenerateMips();
+                    n4AtlasMips[main] = am;
+                }
+            }
+            if (n4MeanRT == null || !n4MeanRT.IsCreated())
+            {
+                n4MeanRT = new RenderTexture(new RenderTextureDescriptor(128, 128, RenderTextureFormat.ARGBHalf, 0) { useMipMap = true, autoGenerateMips = false, sRGB = false })
+                { name = "PSXN4Mean", filterMode = FilterMode.Bilinear, hideFlags = HideFlags.DontSave };
+                n4MeanRT.Create();
+            }
+            int last = n4MeanRT.mipmapCount - 1;
+            const int SW = 64;
+            int rowsN = Mathf.Max(1, (batch.one.Count + SW - 1) / SW);
+            var slots = RenderTexture.GetTemporary(new RenderTextureDescriptor(SW, rowsN, RenderTextureFormat.ARGBHalf, 0) { sRGB = false });
+            for (int i = 0; i < batch.one.Count; i++)
+            {
+                Graphics.Blit(batch.one[i], n4MeanRT);
+                n4MeanRT.GenerateMips();
+                Graphics.CopyTexture(n4MeanRT, 0, last, 0, 0, 1, 1, slots, 0, 0, i % SW, i / SW);
+            }
+            batch.slots = UnityEngine.Rendering.AsyncGPUReadback.Request(slots, 0, TextureFormat.RGBAFloat);
+            RenderTexture cols = null;
+            if (batch.fac.Count > 0)
+            {
+                // mip 3 of the 128 target is 16 x 16: a column of the facade atlas is one texel wide
+                cols = RenderTexture.GetTemporary(new RenderTextureDescriptor(16, 16 * batch.fac.Count, RenderTextureFormat.ARGBHalf, 0) { sRGB = false });
+                for (int i = 0; i < batch.fac.Count; i++)
+                {
+                    Graphics.Blit(batch.fac[i], n4MeanRT);
+                    n4MeanRT.GenerateMips();
+                    Graphics.CopyTexture(n4MeanRT, 0, 3, 0, 0, 16, 16, cols, 0, 0, 0, 16 * i);
+                }
+                batch.cols = UnityEngine.Rendering.AsyncGPUReadback.Request(cols, 0, TextureFormat.RGBAFloat);
+                batch.hasCols = true;
+            }
+            batch.slotsRT = slots; batch.colsRT = cols;   // (released once read back)
+            N4BatchMats = batch.mats.Count; N4BatchTex = batch.one.Count + batch.fac.Count;
+            if (wait)
+            {
+                batch.slots.WaitForCompletion();
+                if (batch.hasCols) batch.cols.WaitForCompletion();
+                N4MeanApply(batch);
+            }
+            else n4MeanOut.Add(batch);
+            N4BatchMs = (float)clock.Elapsed.TotalMilliseconds;
+        }
+
+        static void N4MeanApply(N4MeanBatch batch)
+        {
+            if (batch.slotsRT != null) { RenderTexture.ReleaseTemporary(batch.slotsRT); batch.slotsRT = null; }
+            if (batch.colsRT != null) { RenderTexture.ReleaseTemporary(batch.colsRT); batch.colsRT = null; }
+            if (!batch.slots.hasError)
+            {
+                var d = batch.slots.GetData<Color>();
+                for (int i = 0; i < batch.one.Count && i < d.Length; i++)
+                    if (batch.one[i] != null) n4TexMean[batch.one[i]] = new Vector4(d[i].r, d[i].g, d[i].b, 1f);
+            }
+            if (batch.hasCols && !batch.cols.hasError)
+            {
+                var d = batch.cols.GetData<Color>();
+                for (int f = 0; f < batch.fac.Count; f++)
+                {
+                    var c16 = new Vector4[16];
+                    for (int x = 0; x < 16; x++)
+                    {
+                        Vector4 s = Vector4.zero;
+                        for (int y = 0; y < 16; y++) { int k = (16 * f + y) * 16 + x; if (k < d.Length) s += new Vector4(d[k].r, d[k].g, d[k].b, 0f); }
+                        c16[x] = s / 16f; c16[x].w = 1f;
+                    }
+                    if (batch.fac[f] != null) n4TexCols[batch.fac[f]] = c16;
+                }
+            }
+            foreach (var m in batch.mats)
+            {
+                if (m == null) continue;
+                var main = m.HasProperty(MainTexId) ? m.GetTexture(MainTexId) : null;
+                bool atlas = main != null && n4AtlasMips.TryGetValue(main, out var am) && am != null;
+                if (main != null && n4TexMean.TryGetValue(main, out var mean)) { mean.w = atlas ? 2f : 1f; m.SetVector(MeanId, mean); N4MeanDone++; }
+                if (atlas) m.SetTexture(AtlasMipId, n4AtlasMips[main]);
+                if (main != null && n4TexCols.TryGetValue(main, out var c16)) m.SetVectorArray(FacMeanId, c16);
+                if (m.HasProperty(RBOnId) && m.GetFloat(RBOnId) > 0.5f)
+                {
+                    var rb = m.GetTexture(RBTexId); var g = m.GetTexture(GTexId);
+                    if (rb != null && n4TexMean.TryGetValue(rb, out var mr)) m.SetVector(MeanRBId, mr);
+                    if (g != null && n4TexMean.TryGetValue(g, out var mg)) m.SetVector(MeanGId, mg);
+                }
+            }
+        }
+
+        /// <summary>Tools (edit mode, Night4ProdShots): what the city's load does - the view of every field lamp standing
+        /// and the means of every PSXLit material, now - with the ms of each.</summary>
+        public static string N4PrepareNow(bool views, bool means)
+        {
+            bool was = N4ToolEdit; N4ToolEdit = true;
+            string r = "";
+            try
+            {
+                if (views)
+                {
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    n4EyeKnown = false;
+                    N4UpdateVis();
+                    r += "views: " + N4SyncLamps + " lamps found in " + sw.Elapsed.TotalMilliseconds.ToString("0.0") + " ms (" + n4Waiting + " wait for tiles); ";
+                }
+                if (means)
+                {
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    n4MeanForce = true;
+                    N4MeanTick();
+                    r += "means: " + N4BatchMats + " materials, " + N4BatchTex + " textures in " + sw.Elapsed.TotalMilliseconds.ToString("0.0") + " ms (scan " + N4MeanScanMs.ToString("0.0") + ")";
+                }
+            }
+            finally { N4ToolEdit = was; }
+            N4Touch();
+            return r;
+        }
+
+        /// <summary>Tools (the splat's cost): the static field splatted again now, as a lamp change does (the GPU work only).</summary>
+        public static void N4ToolResplat()
+        {
+            if (n3Tex == null || float.IsNaN(n3Origin.x) || n3Mat == null) return;
+            N3Splat(n3Origin, n3Res * N3TexelM);
+        }
+
+        /// <summary>Tools: every lamp's view forgotten (NIGHT 4 switched on with nothing found: the PC68 case).</summary>
+        public static void N4ForgetViews()
+        {
+            if (n4Known.Length > 0) System.Array.Clear(n4Known, 0, n4Known.Length);
+            n4EyeKnown = false;
+            N4Touch();
+        }
+
+        /// <summary>Tools: the field lamps standing that have no view yet.</summary>
+        public static int N4Unknown()
+        {
+            int n = 0;
+            for (int i = 0; i < high; i++)
+            {
+                ref Entry e = ref entries[i];
+                if (!e.used || !e.field || e.kind != Kind.Street) continue;
+                if (i >= n4Known.Length || !n4Known[i]) n++;
+            }
+            return n;
+        }
+
         /// <summary>(night5) NIGHT 4 switched on mid-drive finds every lamp's view at once (false: the budget's way,
         /// cdf3fc87). PSX_N4_FLIPALL=0.</summary>
         public static bool N4FlipAll = System.Environment.GetEnvironmentVariable("PSX_N4_FLIPALL") != "0";
@@ -802,7 +1080,12 @@ namespace PSXRacing
             Shader.SetGlobalFloat(N4TightId, Night4 && N4Tight ? 1f : 0f);
             // (night5) any of NIGHT 4's switches changed (the LAB row, a tool's variant): the field is gathered and
             // splatted again (a lamp's view, the splat's edges) - a tool setting the static alone left it stale
-            if (Night4 != n4SeenOn || N4Tight != n4SeenTight) { if (Night4 && !n4SeenOn) n4MeanForce = true; n4SeenOn = Night4; n4SeenTight = N4Tight; N4TouchNow(); }
+            if (Night4 != n4SeenOn || N4Tight != n4SeenTight || N4Penumbra != n4SeenPen)
+            {
+                // (round 3) with N4Preload the means were measured at the load: a switch asks for none
+                if (Night4 && !n4SeenOn && !N4Preload) n4MeanForce = true;
+                n4SeenOn = Night4; n4SeenTight = N4Tight; n4SeenPen = N4Penumbra; N4TouchNow();
+            }
             N4MeanTick();
             if (!Night4) { Shader.SetGlobalVector(N4Id, Vector4.zero); return; }
             if (Time.frameCount != n4SkyFrame)
@@ -813,7 +1096,8 @@ namespace PSXRacing
                 n4CityW = Mathf.MoveTowards(n4CityW, target, dt * 0.5f);
             }
             float w = n4CityW * Mathf.Clamp01(night);
-            Shader.SetGlobalVector(N4Id, new Vector4(w, N4SkyMix, N4AlbedoCap, N4PaintKeep ? 2f : 1f));
+            // w: 1 the per-texel cap, 2 night5's mean cap, 3 (round 3) with the facades' columns and the atlas cells
+            Shader.SetGlobalVector(N4Id, new Vector4(w, N4SkyMix, N4AlbedoCap, N4PaintKeep ? (N4CellMeans ? 3f : 2f) : 1f));
             Shader.SetGlobalVector(N4ZenId, (Vector4)(N4SkyZenith * N4SkyLevel));
             Shader.SetGlobalVector(N4HorId, new Vector4(N4SkyHorizon.r * N4SkyLevel, N4SkyHorizon.g * N4SkyLevel, N4SkyHorizon.b * N4SkyLevel, N4GlowMul));
         }

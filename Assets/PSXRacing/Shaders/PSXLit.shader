@@ -491,6 +491,22 @@ Shader "PSX/Lit"
             float4 _MainTex_ST;
             float4 _MainTex_TexelSize;   // (night5: the surface mean's mip, NIGHT 4's cap)
             float4 _PSXN4Mean, _PSXN4MeanRB, _PSXN4MeanG;   // (night5: the measured means, w 1 when known)
+        #ifdef PSX_FACADE
+            float4 _PSXN4FacMean[16];   // (NIGHT 4 round 3: each facade column's mean, w 1 when known; StreetLights.N4MeansBatch)
+        #endif
+        #ifdef PSX_ATLAS
+            // (NIGHT 4 round 3) the prop atlas's mipped 128 px copy (StreetLights.N4MeansBatch; _PSXN4Mean.w 2 when bound),
+            // read at a cell's own mip: on D3D through the sun maps' inline point-clamp sampler (PSXSunShadow.cginc, THE
+            // SAMPLER BUDGET: no sampler added)
+            #define PSX_N4_ATLAS_PX 128.0   // StreetLights.N4AtlasMipPx
+          #if (defined(SHADER_API_D3D11) || defined(SHADER_API_D3D12)) && !defined(PSX_SHADOWMAP_COMBINED)
+            Texture2D _PSXN4AtlasMip;
+            #define PSX_N4_ATLAS(uv, l) _PSXN4AtlasMip.SampleLevel(psx_point_clamp_sampler, uv, l).rgb
+          #else
+            sampler2D _PSXN4AtlasMip;
+            #define PSX_N4_ATLAS(uv, l) tex2Dlod(_PSXN4AtlasMip, float4(uv, 0.0, l)).rgb
+          #endif
+        #endif
             fixed4 _Color;
             float _Cutoff;
             float4 _PSXLodFade;
@@ -3435,7 +3451,12 @@ Shader "PSX/Lit"
                     #ifdef PSX_FACADE
                         float n4Lod = max(log2(max(_MainTex_TexelSize.z, 1.0) / FACADE_COLS), 0.0);
                         float2 n4UV = float2((floor(frac(uv.x) * FACADE_COLS) + 0.5) / FACADE_COLS, uv.y);
-                        float3 n4M = PSXTexDecode(tex2Dlod(_MainTex, float4(n4UV, 0.0, n4Lod)).rgb, _MainTexRaw) * _Color.rgb * i.facade.rgb;
+                        // (round 3, _PSXNight4.w 3) the COLUMN's own mean, measured once: night5's read at the texel's own
+                        // height capped the window rows and the wall rows each to one level - the pattern flattened
+                        float4 n4FM = _PSXN4FacMean[(int)clamp(facCol, 0.0, 15.0)];
+                        float3 n4FT = n4FM.rgb;
+                        [branch] if (_PSXNight4.w < 2.5 || n4FM.w < 0.5) n4FT = tex2Dlod(_MainTex, float4(n4UV, 0.0, n4Lod)).rgb;
+                        float3 n4M = PSXTexDecode(n4FT, _MainTexRaw) * _Color.rgb * i.facade.rgb;
                     #else
                         float n4Lod = 14.0;
                         float2 n4UV = uv;
@@ -3447,6 +3468,12 @@ Shader "PSX/Lit"
                         // so the last mip IS the texel: the PC67 per-texel cap again); else the last mip
                         float3 n4M = _PSXN4Mean.rgb;
                         [branch] if (_PSXN4Mean.w < 0.5) n4M = tex2Dlod(_MainTex, float4(n4UV, 0.0, n4Lod)).rgb;   // (no fetch once measured)
+                      #ifdef PSX_ATLAS
+                        // (round 3, _PSXNight4.w 3) the CELL's own mean: the atlas's mipped copy at the cell's middle, at the
+                        // mip where the cell is one texel (night5: the whole sheet's mean, or its middle texel)
+                        [branch] if (_PSXNight4.w > 2.5 && _PSXN4Mean.w > 1.5)
+                            n4M = PSX_N4_ATLAS(n4UV, floor(log2(max(PSX_N4_ATLAS_PX * i.atlas.z, 1.0)) + 0.5));
+                      #endif
                         n4M = PSXTexDecode(n4M, _MainTexRaw);
                       #ifdef PSX_HD
                         [branch] if (_RoadBaseOn > 0.5)
