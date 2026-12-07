@@ -556,7 +556,7 @@ namespace PSXRacing
             {
                 id = "carbeads", group = LabGroup.Cars, name = "RAIN BEADS ON BONNET AND ROOF", when = LabWhen.Now,
                 def = () => CarBeads.Default,
-                look = "In rain and for a while after, beads on the bonnet, roof and boot lid that catch the street lamps and the sky, on the road and in the car viewer; none on a dry car.",
+                look = "In rain and for a while after, beads on the bonnet, roof and boot lid: sparks of the street lamps and the sky on dark paint, dark rims on white, silver and yellow, steady as the car moves; on the road and in the car viewer; none on a dry car.",
                 env = new[] { "PSX_CARBEADS" }, members = new[] { "CarBeads.On" },
             });
             // stage round 3 (merged 11-25): the lamp switch is read every frame, so live

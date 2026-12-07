@@ -35,7 +35,7 @@ namespace PSXRacing.EditorTools
         static void Line(string s) { log.AppendLine(s); Debug.Log("[CarBeads] " + s); }
 
         static List<(string key, string colour)> Cars =>
-            Env("CB_CARS", "coupe_03:black,civic_eg:red,rx7_fd_93:white,gtr_99:blue").Split(',')
+            Env("CB_CARS", "coupe_03:black,rx7_fd_93:white,civic_eg:red,gtr_99:blue,civic_eg:yellow,gtr_99:silver").Split(',')
                 .Select(s => s.Trim().Split(':')).Where(a => a.Length == 2).Select(a => (a[0], a[1])).ToList();
 
         public static void All()
@@ -62,7 +62,7 @@ namespace PSXRacing.EditorTools
                     try
                     {
                         if (p.Trim() == "compile") Compile();
-                        else if (p.Trim() == "road") Road(parts.Contains("time"));
+                        else if (p.Trim() == "road") Road(parts.Contains("time"), parts.Contains("jitter"));
                         else if (p.Trim() == "studio") Studio();
                     }
                     catch (System.Exception e) { Line("EXCEPTION " + p + " " + e); Debug.LogException(e); }
@@ -150,7 +150,7 @@ namespace PSXRacing.EditorTools
         }
 
         // ---- the road ---------------------------------------------------------------------------------------
-        static void Road(bool time)
+        static void Road(bool time, bool jitter)
         {
             var def = System.Array.Find(TrackCatalog.All, d => d.id == "Charlotte");
             if (def == null || !PSXScreenshotTool.Open(def, out var cam, out var player)) { Line("road: Charlotte did not open"); return; }
@@ -199,7 +199,7 @@ namespace PSXRacing.EditorTools
                     foreach (var cd in conds)
                     {
                         // after the rain and dry: the first car only (the film's beads; nothing may change dry)
-                        if ((cd.name == "after" || cd.name == "dry") && ci > 0) continue;
+                        if ((cd.name == "after" || cd.name == "dry") && ci > 0 && colour != "white") continue;
                         RaceHandoff.WeatherOverride = (int)cd.weather;
                         Seasons.Invalidate();
                         TimeOfDay.Apply(cd.hour, sun);
@@ -252,6 +252,8 @@ namespace PSXRacing.EditorTools
                         }
                         CarDotsShots.W = W; CarDotsShots.H = H;
                     }
+                    if (jitter && (colour == "black" || colour == "white"))
+                        Jitter(cam, output, car, player, globals, sun, def, world, key, colour, lampSpot, rot);
                     PaintReflShots.Restore();
                     ci++;
                 }
@@ -471,7 +473,9 @@ namespace PSXRacing.EditorTools
             panelGo.transform.SetParent(canvasGo.transform, false);
             var panel = (RectTransform)panelGo.transform;
             panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 0.5f);
-            panel.sizeDelta = new Vector2(1920f, 1030f);
+            // his screen (3832 x 2054): the viewer sizes its texture from the panel and the game caps it at 1920 wide
+            // (CarViewer.Studio MaxStudioW), drawn at 2x supersample on PC - so this is what he sees, stretched to the panel
+            panel.sizeDelta = new Vector2(3832f, 2054f);
             var host = new GameObject("CB_Viewer");
             var viewer = host.AddComponent<CarViewer>();
             float yaw = float.Parse(Env("CB_YAW", "215"), System.Globalization.CultureInfo.InvariantCulture);
@@ -490,7 +494,7 @@ namespace PSXRacing.EditorTools
                 Parked(rig.transform);
                 PaintReflShots.Remember(rig.GetComponentsInChildren<Renderer>(true));
                 PaintReflShots.Repaint(key, PaintReflShots.Colours[colour]);
-                // the car as it comes home in the rain: the beads and the film, drying (no new drops land)
+                // wet: the beads and the film with no new drops landing (_PSXCarDrops.w -1), as an owned car comes home
                 Shader.SetGlobalFloat(PaintGloss.CarWetId, 1f);
                 Shader.SetGlobalVector(PaintGloss.CarDropsId, new Vector4(1f, 0f, Rain2.On && Rain2.CarGlass ? 1f : 0f, -1f));
                 System.Func<Texture2D> shoot = () => { viewer.RenderNow(); return CarDotsShots.Read(viewer.StudioTexture); };
@@ -516,9 +520,110 @@ namespace PSXRacing.EditorTools
                         Save(shoot(), $"studio_dry_{key}_{colour}_{(nu ? "NEW" : "OLD")}");
                     }
                 PaintReflShots.Restore();
-                Line($"studio: {key} {colour} {viewer.StudioTexture.width} x {viewer.StudioTexture.height}");
+                Line($"studio: {key} {colour} texture {viewer.StudioTexture.width} x {viewer.StudioTexture.height} (panel 3832 x 2054, the game's cap), supersampled x2 on PC");
             }
             Object.DestroyImmediate(host);
+        }
+
+        // ---- steady under motion: the same frame with the eye moved by fractions of a pixel -----------------------
+        /// <summary>SHIMMER: night at the lamp AFTER the rain (the film's beads: static, no clock in them, and the old
+        /// block draws none), the chase pose, the eye's sampling grid moved by eight sub-pixel offsets (a projection
+        /// shift: the scene does not move, the pixels do - what a moving car or eye does to sub-pixel sparks), at the
+        /// full size and at a half and a quarter (the footprint of a car about 2x and 4x as far: ~10 and ~20 m).
+        /// Modes: OLD, V1 (the first round's sampling: one cell, round kernel) and NEW. Crops round the car, the same
+        /// rect for the eight; the top-paint mask (debug 21) once a size.</summary>
+        static void Jitter(Camera cam, PSXCameraOutput output, Transform car, GameObject player, PSXGlobals globals, Light sun,
+                           TrackCatalog.TrackDef def, PSXRacing.City.CityWorld world, string key, string colour, Vector3 lampSpot, Quaternion rot)
+        {
+            const int W = 3832, H = 2054;
+            RaceHandoff.WeatherOverride = (int)Weather.Clear;
+            Seasons.Invalidate();
+            TimeOfDay.Apply(TimeOfDay.Night, sun);
+            Seasons.Invalidate();
+            TimeOfDay.Apply(TimeOfDay.Night, sun);
+            NightGlow.PreviewAll(TimeOfDay.At(TimeOfDay.Night).lightsOn);
+            Vector3 p = lampSpot;
+            if (Physics.Raycast(p + Vector3.up * 30f, Vector3.down, out var g0, 60f)) p.y = g0.point.y;
+            car.SetPositionAndRotation(p, rot);
+            world.EnsureRing(p, 2);
+            Physics.SyncTransforms();
+            var lights = player.GetComponent<CarLights>();
+            if (lights != null) lights.PreviewBuild(TimeOfDay.At(TimeOfDay.Night).lightsOn);
+            var frame = ChaseCamera.FrameOf(player);
+            ChaseCamera.SteadyPose(ChaseCamera.View.Chase, W / (float)H, 0f, ChaseCamera.DefaultSpeedFullMps, car, frame,
+                                   ChaseCamera.LiveDials(), out var eye, out var look, out var fov, out var shift);
+            var rends = car.GetComponentsInChildren<Renderer>(false);
+            Bounds bb = rends.Length > 0 ? rends[0].bounds : new Bounds(car.position, Vector3.one * 5f);
+            foreach (var r in rends) bb.Encapsulate(r.bounds);
+            foreach (float k in new[] { 1f, 2f, 4f })
+            {
+                int w = Mathf.RoundToInt(W / k), h = Mathf.RoundToInt(H / k);
+                CarDotsShots.W = w; CarDotsShots.H = h;
+                cam.transform.SetPositionAndRotation(eye, look);
+                cam.fieldOfView = fov;
+                cam.ResetProjectionMatrix();
+                cam.aspect = W / (float)H;
+                Matrix4x4 P0 = Mathf.Abs(shift) > 1e-5f ? ChaseCamera.ShiftedProjection(fov, W / (float)H, cam.nearClipPlane, cam.farClipPlane, shift) : cam.projectionMatrix;
+                cam.projectionMatrix = P0;
+                world.RefreshSkyline(cam);
+                if (globals != null)
+                {
+                    Vector3 toSun = sun != null ? -sun.transform.forward : Vector3.up;
+                    globals.adapt = ExposureAdapt.SteadyFor(eye, car, toSun, globals.night, null, def, globals.dayFill);
+                    globals.Apply();
+                }
+                SetWater(0f, 1f);
+                CarLights.PushGlobals();
+                SunShadows.RenderFor(cam);
+                CarReflections.CaptureNow(car, cam);
+                PaintGloss.WriteAll(car, 1f);
+                // the car's rect on the frame, padded (the same for the eight offsets)
+                float x0 = 1f, y0 = 1f, x1 = 0f, y1 = 0f;
+                for (int c = 0; c < 8; c++)
+                {
+                    Vector3 corner = bb.center + Vector3.Scale(bb.extents, new Vector3((c & 1) == 0 ? -1 : 1, (c & 2) == 0 ? -1 : 1, (c & 4) == 0 ? -1 : 1));
+                    Vector3 v = cam.WorldToViewportPoint(corner);
+                    if (v.z <= 0f) continue;
+                    x0 = Mathf.Min(x0, v.x); y0 = Mathf.Min(y0, v.y); x1 = Mathf.Max(x1, v.x); y1 = Mathf.Max(y1, v.y);
+                }
+                var rect = new RectInt(Mathf.Clamp(Mathf.FloorToInt(x0 * w) - 8, 0, w - 2), Mathf.Clamp(Mathf.FloorToInt(y0 * h) - 8, 0, h - 2), 0, 0);
+                rect.width = Mathf.Clamp(Mathf.CeilToInt(x1 * w) + 8 - rect.x, 2, w - rect.x);
+                rect.height = Mathf.Clamp(Mathf.CeilToInt(y1 * h) + 8 - rect.y, 2, h - rect.y);
+                string stem = $"jit_{key}_{colour}_x{k:0}";
+                Line($"  {stem}: crop {rect.x},{rect.y} {rect.width} x {rect.height} of {w} x {h}, eye {eye}, wet {Shader.GetGlobalFloat(PaintGloss.CarWetId):0.00} drops {Shader.GetGlobalVector(PaintGloss.CarDropsId)} lamps {Shader.GetGlobalFloat("_PSXLampCount"):0}");
+                foreach (string mode in new[] { "OLD", "V1", "NEW" })
+                    for (int j = 0; j < 8; j++)
+                    {
+                        float jx = j / 8f, jy = ((j * 5) % 8) / 8f;
+                        var P = P0;
+                        P.m02 += -2f * jx / w;
+                        P.m12 += -2f * jy / h;
+                        cam.projectionMatrix = P;
+                        CarBeads.On = mode != "OLD";
+                        if (mode == "V1") Shader.SetGlobalVector("_PSXCarBeads", new Vector4(1f, 1f, 0f, 0f));
+                        var t = CarDotsShots.Render(cam, output, true);
+                        CarBeads.Push();
+                        SaveCrop(t, rect, $"{stem}_{mode}_j{j}");
+                        if (mode == "NEW" && j == 0)
+                        {
+                            Shader.SetGlobalFloat("_PSXPaintDebug", 21f);
+                            SaveCrop(CarDotsShots.Render(cam, output, false), rect, $"{stem}_d21");
+                            Shader.SetGlobalFloat("_PSXPaintDebug", 0f);
+                        }
+                    }
+                cam.projectionMatrix = P0;
+            }
+            CarDotsShots.W = W; CarDotsShots.H = H;
+            cam.ResetProjectionMatrix();
+        }
+
+        static void SaveCrop(Texture2D t, RectInt r, string name)
+        {
+            var c = new Texture2D(r.width, r.height, TextureFormat.RGBA32, false);
+            c.SetPixels(t.GetPixels(r.x, r.y, r.width, r.height));
+            c.Apply(false);
+            Object.DestroyImmediate(t);
+            Save(c, name);
         }
 
         static void Save(Texture2D t, string name)

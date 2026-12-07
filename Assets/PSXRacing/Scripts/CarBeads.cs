@@ -19,15 +19,20 @@ namespace PSXRacing
     /// where that is brighter - never darker; a spark or bead under a pixel keeps its energy (one-pixel kernel on
     /// the true footprint), so it reads the same at every distance and in every viewer. The sides, the glass, trim,
     /// wheels, rivulets and snow keep the old look exactly.
-    /// Pushed as the global _PSXCarBeads.x (1 NEW); an unset global is the OLD look. PSX_CARBEADS=0: OLD.
+    /// FIX ROUND (12-07): light paint (white, silver, yellow) shows each bead's dark rim, laid on the picture after the
+    /// shoulder (a spark cannot read there); beads under a pixel are laid in through a bilinear tent from the 3 x 3
+    /// cells round the pixel, a 14 mm level past that, then the mean - steady under sub-pixel motion.
+    /// DEFAULT OLD: the GPU cost (~0.5 ms per million sky-facing wet paint pixels, measured over the roof) is not
+    /// proven inside the 0.1 ms budget for a field of wet cars. PSX_CARBEADS=1 or the LAB row: NEW.
+    /// Pushed as the global _PSXCarBeads.x (1 NEW); an unset global is the OLD look.
     /// </summary>
     public static class CarBeads
     {
         static readonly int Id = Shader.PropertyToID("_PSXCarBeads");
-        static bool on = System.Environment.GetEnvironmentVariable("PSX_CARBEADS") != "0";
+        static bool on = System.Environment.GetEnvironmentVariable("PSX_CARBEADS") == "1";
 
-        /// <summary>The row's default.</summary>
-        public static bool Default => true;
+        /// <summary>The row's default: OLD until the cost is proven (see above).</summary>
+        public static bool Default => false;
 
         public static bool On { get => on; set { on = value; Push(); } }
 
