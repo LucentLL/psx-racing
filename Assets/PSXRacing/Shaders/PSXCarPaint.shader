@@ -1163,15 +1163,16 @@ Shader "PSX/CarPaint"
                         float pxLen = sqrt(aPx);
                         float detS = detJ >= 0.0 ? max(detJ, 1e-12) : min(detJ, -1e-12);
                         float2x2 Jinv = float2x2(jy.y, -jy.x, -jx.y, jx.x) / detS;
-                        // WHERE and WHEN: dense on what faces the sky, sparse on the sides (blown off them at speed);
-                        // with no rain falling they stay put and shrink as the film goes
+                        // WHERE: the panels that face the sky (the sides keep the block above exactly as it was).
+                        // WHICH: CD2's own small beads - its cell, sizes, share and life, so every spark sits in a bead
+                        // the block above draws - from the rain falling OR the film it left; with no rain falling they
+                        // stay put and shrink as the car dries
                         float skyK = smoothstep(CB_SKY_LO, CB_SKY_HI, Np.y);
                         float windB = saturate(saturate(_PSXCarWind.w) * 1.5);
-                        float densB = cbAmt * lerp(CB_DENS_SIDE * lerp(1.0, CB_DENS_WIND, windB), CB_DENS_TOP, skyK);
+                        float densB = cbAmt * lerp(0.60, 0.45, windB);
                         float dryB = max(step(_PSXCarDrops.w, -0.5), 1.0 - saturate(_PSXCarDrops.x * 4.0));
-                        float rMinB = lerp(CB_RMIN_SIDE, CB_RMIN_TOP, skyK), rMaxB = lerp(CB_RMAX_SIDE, CB_RMAX_TOP, skyK);
-                        float4 bc = CBCell(qb, rMinB, rMaxB, densB, 1.7, dryB);
-                        float keepB = bc.w * (1.0 - cd2Wipe) * (1.0 - dull);
+                        float4 bc = CBCell(qb, CD2_RS_MIN, CD2_RS_MAX, densB, 1.7, dryB);
+                        float keepB = bc.w * (1.0 - cd2Wipe) * (1.0 - dull) * skyK;
                         float rB = bc.z;
                         float2 pB = bc.xy;
                         float plB = length(pB);
@@ -1189,15 +1190,17 @@ Shader "PSX/CarPaint"
                         // sky and the panel's own mirror (its mean, under a pixel); below the horizon the road, dark
                         float3 RbU = normalize(lerp(normalize(Np + R), reflect(-V, nbW), resB));
                         float lodB = lerp(6.0, clamp(log2(163.0 / max(rPx, 0.5)), 2.0, 6.0), resB);
-                        float3 envB = _PSXEnvOn > 0.5 ? PSXEnvIn(RbU, lodB) : SkyIn(RbU, 2.5) * PSXAdaptGain();
+                        float3 envB;
+                        if (_PSXEnvOn > 0.5) envB = PSXEnvIn(RbU, lodB);
+                        else envB = SkyIn(RbU, 2.5) * PSXAdaptGain();
                         envB *= lerp(0.25, 1.0, smoothstep(-0.12, 0.08, RbU.y));
-                        // the rim, only as dark as the light round it can show (no dots in shade: CARDROPS 2's rule)
-                        float lightB = saturate(dot(envB + (headD + lampD) * expo + _PSXLightColor.rgb * (0.3 * sunVis * expo),
-                                                    float3(0.30, 0.59, 0.11)) * 4.0);
-                        float ringB = smoothstep(CB_RIM_LO, CB_RIM_HI, plB) * step(plB, 1.0);
-                        float3 colBead = colIn * (1.0 - FB) * (1.0 - ringB * CB_RING * lightB) + envB * FB;
-                        // drawn large: the bead as it is; under a pixel: its mean light ON TOP of the paint
-                        float3 colNew = lerp(colIn + envB * (CB_AVG_REFL * covB), lerp(colIn, colBead, saturate(covB)), resB);
+                        // NEVER DARKER (the PC102 rule): a bead drawn large shows its own mirror only where that is
+                        // brighter than what is already there (the sky's crescent on a dark coat, a lamp's image);
+                        // under a pixel its mean light goes on top
+                        float3 colNew = col;
+                        float3 mirB = colIn * (1.0 - FB) + envB * FB;
+                        colNew = lerp(colNew, max(colNew, mirB), saturate(covB) * resB);
+                        colNew += envB * (CB_AVG_REFL * covB * (1.0 - resB));
                         // THE SPARKS: the sun, the lamp table (one direction, the brightest wins), the beams of a car
                         // behind (from about the eye), the sky above (broad)
                         float3 dirL, colL;
@@ -1214,24 +1217,14 @@ Shader "PSX/CarPaint"
                         float3 spark = (sunI * sS.x + lampI * sL.x + headI * sH.x + skyI * sK.x) * keepB;
                         // more than a bead to a pixel (a far car): the cells give way to their mean - the same light
                         // per square metre, no cell sampled at random
-                        float rMean = CB_CELL * 0.5 * (rMinB + rMaxB);
-                        float areaB = saturate(densB * (1.0 - cd2Wipe) * (1.0 - dull)) * 0.75 * 3.14159 * rMean * rMean / (CB_CELL * CB_CELL);
+                        float rMean = CB_CELL * 0.5 * (CD2_RS_MIN + CD2_RS_MAX);
+                        float areaB = saturate(densB * (1.0 - cd2Wipe) * (1.0 - dull)) * skyK * 0.75 * 3.14159 * rMean * rMean / (CB_CELL * CB_CELL);
                         float areaS = areaB * CB_SPARK * CB_SPARK, areaK = areaB * CB_SPARK_SKY * CB_SPARK_SKY;
                         float3 sparkAvg = (sunI * sS.y + lampI * sL.y + headI * sH.y) * areaS + skyI * (sK.y * areaK);
                         float wAvg = smoothstep(0.7, 2.0, pxLen / CB_CELL);
                         spark = lerp(spark, sparkAvg, wAvg);
-                        colNew = lerp(colNew, colIn + envB * (CB_AVG_REFL * areaB), wAvg);
-                        // the running water (CD2's rivulets, a wash's sheet) as the block above draws it
-                        float hRv = cd2Riv * (1.0 - dull);
-                        float2 gradR = float2(ddx(hRv), ddy(hRv)) / max(fwidth(hRv), 1e-3);
-                        float coverR = smoothstep(0.0, 0.12, hRv);
-                        float edgeR = 1.0 - smoothstep(0.05, 0.55, hRv);
-                        float glintR = pow(saturate(-gradR.y * 0.7 + gradR.x * 0.3), 6.0) * smoothstep(0.25, 0.6, hRv);
-                        float darkR = lerp(0.04, 0.22, edgeR) * 0.3 * saturate(dot(sky + (headD + lampD) * expo, float3(0.30, 0.59, 0.11)) * 4.0);
-                        colNew = colNew * (1.0 - coverR * darkR) + coverR * (1.0 - edgeR) * sky * 0.16
-                               + glintR * (sky * 0.6 + (_PSXLightColor.rgb * (0.35 * sunVis) + (headD + lampD) * DROP_LAMP) * expo);
+                        colNew = lerp(colNew, col + envB * (CB_AVG_REFL * areaB), wAvg);
                         colNew += spark;
-                        colNew = lerp(colNew, light * 0.92, flake * 0.92);
                         // the glass keeps its own beads (the block above)
                         col = lerp(colNew, col, glass);
                         cbSpark = spark * (1.0 - glass);

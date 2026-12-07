@@ -11,24 +11,24 @@
 // ones that hold the most water, showed none, and the vertical ones showed speckle. (The film over the paint,
 // _PSXCarWet, was there all along: the panels were wet, not beaded.)
 //
-// NEW, on PAINT (the glass keeps its beads exactly as they were):
-//   * WHERE: beads on every painted panel, most on the ones that face the sky (the world normal's y): dense
-//     and up to 6.3 mm across on a bonnet, a roof, a boot lid and the tops of the wings, sparse and small on
-//     the sides. One water: a rivulet's track has none (CD2's wipe), and the rivulets are CD2's own.
-//   * WHEN: while rain falls (_PSXCarDrops.x) and while the film it left is there (_PSXCarWet: after the rain
-//     the spray off a wet road keeps it; an owned car in the menus dries over CarWater's minutes). A dry car
-//     has none (both 0: nothing is evaluated). With no rain falling the beads stay put and shrink as it dries.
-//   * WHAT A BEAD IS: a dome of water (a contact angle near 65 degrees). Drawn large enough (the garage viewer,
-//     the showroom, a near car at 4K) it shows the world in its own curved mirror - the car's panorama (or the
-//     sky) along the dome's own normal, at water's Fresnel - and a rim, darker only where there is light to
-//     show one. Every bead holds a SPARK where its dome faces halfway between the eye and a light: the sun, the
-//     street and tail lamps of the lamp table (folded into one direction, the brightest winning), the sky
-//     above (broad and soft), the beams of a car behind.
-//   * THE SAME AT EVERY DISTANCE: a spark, or a bead, smaller than a pixel keeps its ENERGY - it is laid into
-//     the pixel it falls in through a one-pixel kernel on the pixel's own (anisotropic) footprint, at its own
-//     area's share of that pixel - so a boot lid at 15 degrees sparkles as a door seen square does, nothing
-//     switches with distance, and once a pixel holds more than a bead the cells give way to their average
-//     (the same light per square metre).
+// NEW, on the PAINT that faces the sky (the bonnet, the roof, the boot lid, the tops of the wings: the world
+// normal's y over 0.35, wholly over 0.8). Everything else - the sides, the glass, the rivulets, the snow - keeps the
+// look before it exactly, and so does a dry car (no water: nothing is evaluated).
+//   * WHICH BEADS: CD2's own small beads (its cell, sizes, share and life), so every spark sits in a bead the old
+//     block draws when it is large enough to be drawn; from the rain falling (_PSXCarDrops.x) OR the film it left
+//     (_PSXCarWet: after the rain the spray off a wet road keeps it; an owned car in the menus dries over
+//     CarWater's minutes). With no rain falling the beads stay put and shrink as the car dries.
+//   * A SPARK in every bead where its dome faces halfway between the eye and a light: the sun, the street and tail
+//     lamps of the lamp table (folded into one direction, the brightest winning), the sky above (broad and soft),
+//     the beams of a car behind. A dome of water (contact angle ~65 degrees) has a slope for most of them.
+//   * Drawn large (the garage viewer, the showroom, a near car at 4K) a bead also shows its own curved mirror of the
+//     world (the car's panorama or the sky along the dome's normal, at water's Fresnel) - but only where that is
+//     BRIGHTER than what is there: never darker than the paint without beads (the PC102 rule).
+//   * THE SAME AT EVERY DISTANCE: a spark (or a bead) smaller than a pixel keeps its ENERGY - it is laid into the
+//     pixel it falls in through a one-pixel kernel on the pixel's own anisotropic footprint, at its own area's
+//     share of that pixel - so a boot lid at 15 degrees sparkles as a door seen square would, nothing switches
+//     with distance, and once a pixel holds more than a bead the cells give way to their mean (the same light per
+//     square metre).
 #ifndef PSX_CAR_BEADS_INCLUDED
 #define PSX_CAR_BEADS_INCLUDED
 
@@ -36,22 +36,12 @@ float4 _PSXCarBeads;   // x 1 = NEW (CarBeads.On)
 
 #define CB_SKY_LO     0.35    // world N.y from which a panel holds water like a bonnet...
 #define CB_SKY_HI     0.80    // ...and wholly from here (roof, bonnet, boot lid, the tops of the wings)
-#define CB_CELL       0.0070  // the bead grid (m): CD2's small layer, the same seed - the beads stand where they stood
-#define CB_RMIN_TOP   0.20    // a bead's radius as a share of its cell on a sky-facing panel: 2.8 - 6.3 mm across...
-#define CB_RMAX_TOP   0.45
-#define CB_RMIN_SIDE  0.15    // ...and on a side: 2.1 - 5 mm
-#define CB_RMAX_SIDE  0.36
-#define CB_DENS_TOP   0.85    // the share of cells holding a bead on a sky-facing panel...
-#define CB_DENS_SIDE  0.30    // ...on a side (CD2: 0.60 everywhere)...
-#define CB_DENS_WIND  0.45    // ...and of a side's that stay on at speed
+#define CB_CELL       0.0070  // the bead grid (m): CD2_CELL_S, with CD2's seed - the beads stand where its beads stand
 #define CB_SIN_EDGE   0.90    // the dome's slope at its rim: sin of the contact angle (~65 degrees, water on a waxed coat)
 #define CB_WATER_F0   0.02    // water, face-on
 #define CB_SPARK      0.16    // a point light's spark: its radius as a share of its bead's (a lamp is not a point, nor the dome a sphere)
 #define CB_SPARK_SKY  0.42    // the sky's: broad and soft
-#define CB_RING       0.38    // the rim's darkening at full light (total internal reflection at the edge of the dome)
-#define CB_RIM_LO     0.60    // the rim: from this share of the radius...
-#define CB_RIM_HI     0.97    // ...to the edge
-#define CB_GAIN_SUN   1.6     // the sun's spark, x the sun's light (x water's Fresnel over its face-on value, 1 .. 50)
+#define CB_GAIN_SUN   1.6     // the sun's spark, x the sun's light (x water's Fresnel over its face-on value, 1 .. CB_FRES_MAX)
 #define CB_GAIN_LAMP  2.4     // a lamp's, x the table's light at the car
 #define CB_GAIN_HEAD  1.2     // a beam's from behind, x the light it lays on the panel
 #define CB_GAIN_SKY   0.55    // the sky's, x the sky's light from above

@@ -35,7 +35,7 @@ namespace PSXRacing.EditorTools
         static void Line(string s) { log.AppendLine(s); Debug.Log("[CarBeads] " + s); }
 
         static List<(string key, string colour)> Cars =>
-            Env("CB_CARS", "coupe_03:black,civic_eg:red,rx7_fd_93:white,charger_70:blue").Split(',')
+            Env("CB_CARS", "coupe_03:black,civic_eg:red,rx7_fd_93:white,gtr_99:blue").Split(',')
                 .Select(s => s.Trim().Split(':')).Where(a => a.Length == 2).Select(a => (a[0], a[1])).ToList();
 
         public static void All()
@@ -220,11 +220,14 @@ namespace PSXRacing.EditorTools
                         var frame = ChaseCamera.FrameOf(player);
                         ChaseCamera.SteadyPose(ChaseCamera.View.Chase, W / (float)H, 0f, ChaseCamera.DefaultSpeedFullMps, car, frame,
                                                ChaseCamera.LiveDials(), out var eye, out var look, out var fov, out var shift);
+                        // THE SAME AT EVERY DISTANCE: the same eye drawn at a half and a quarter of the size - every
+                        // pixel's footprint on the car two and four times wider, as the car two and four times further
+                        // off (and nothing in the way: a pulled-back eye stood in a tree)
                         float[] dists = cd.name == "night" && ci < 2 ? new[] { 1f, 2f, 4f } : new[] { 1f };
                         foreach (float k in dists)
                         {
-                            Vector3 tgt = car.position + Vector3.up * 0.8f;
-                            Vector3 e = tgt + (eye - tgt) * k;
+                            Vector3 e = eye;
+                            CarDotsShots.W = Mathf.RoundToInt(W / k); CarDotsShots.H = Mathf.RoundToInt(H / k);
                             cam.transform.SetPositionAndRotation(e, look);
                             cam.fieldOfView = fov;
                             cam.ResetProjectionMatrix();
@@ -247,6 +250,7 @@ namespace PSXRacing.EditorTools
                             Line($"  {stem}: eye {e} fov {fov:0.0} exposure {(globals != null ? globals.exposure : 1f):0.00} adapt {(globals != null ? globals.adapt : 1f):0.00} night {(globals != null ? globals.night : 0f):0.00} env {Shader.GetGlobalFloat("_PSXEnvOn"):0} lamps {Shader.GetGlobalFloat("_PSXLampCount"):0} drops {Shader.GetGlobalVector(PaintGloss.CarDropsId)} wet {Shader.GetGlobalFloat(PaintGloss.CarWetId):0.00}");
                             if (time && !timed && cd.name == "night" && k == 1f) { timed = true; TimePaint(cam, car); }
                         }
+                        CarDotsShots.W = W; CarDotsShots.H = H;
                     }
                     PaintReflShots.Restore();
                     ci++;
@@ -369,6 +373,19 @@ namespace PSXRacing.EditorTools
             rt.Create();
             var one = new Texture2D(1, 1, TextureFormat.RGBA32, false);
             int reps = int.Parse(Env("CB_REPS", "60"));
+            // each draw shades every paint fragment again: the depth test off (the target's depth is never read)
+            var clones = new Dictionary<Material, Material>();
+            System.Func<Material, Material> always = m =>
+            {
+                if (!clones.TryGetValue(m, out var c))
+                {
+                    c = new Material(m) { hideFlags = HideFlags.HideAndDontSave };
+                    c.SetFloat("_PSXZTest", 8f);
+                    c.SetFloat("_PSXZWrite", 0f);
+                    clones[m] = c;
+                }
+                return c;
+            };
             var cb = new CommandBuffer { name = "carbeads time" };
             cb.SetRenderTarget(rt);
             cb.ClearRenderTarget(true, true, Color.black);
@@ -377,7 +394,7 @@ namespace PSXRacing.EditorTools
             for (int k = 0; k < reps; k++)
                 foreach (var r in rends)
                     for (int s = 0; s < r.sharedMaterials.Length; s++)
-                        if (r.sharedMaterials[s] != null) cb.DrawRenderer(r, r.sharedMaterials[s], s, 0);
+                        if (r.sharedMaterials[s] != null) cb.DrawRenderer(r, always(r.sharedMaterials[s]), s, 0);
             System.Func<double> run = () =>
             {
                 Graphics.ExecuteCommandBuffer(cb);
@@ -401,7 +418,7 @@ namespace PSXRacing.EditorTools
             cnt.SetGlobalVector("_WorldSpaceCameraPos", cam.transform.position);
             foreach (var r in rends)
                 for (int s = 0; s < r.sharedMaterials.Length; s++)
-                    if (r.sharedMaterials[s] != null) cnt.DrawRenderer(r, r.sharedMaterials[s], s, 0);
+                    if (r.sharedMaterials[s] != null) cnt.DrawRenderer(r, always(r.sharedMaterials[s]), s, 0);
             Shader.SetGlobalFloat("_PSXPaintDebug", 12f);
             Graphics.ExecuteCommandBuffer(cnt);
             Shader.SetGlobalFloat("_PSXPaintDebug", 0f);
@@ -427,6 +444,7 @@ namespace PSXRacing.EditorTools
                  + $" NEW {mn:0.000} ms (all {string.Join(" ", news.Select(v => v.ToString("0.000")))}); NEW - OLD {mn - mo:+0.000;-0.000} ms a frame for this car,"
                  + $" {(mn - mo) / System.Math.Max(px, 1) * 1e6:+0.000;-0.000} ms per million paint pixels");
             cb.Release(); cnt.Release();
+            foreach (var c in clones.Values) Object.DestroyImmediate(c);
             rt.Release(); Object.DestroyImmediate(rt); Object.DestroyImmediate(one);
         }
 

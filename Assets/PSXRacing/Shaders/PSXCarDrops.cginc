@@ -59,7 +59,6 @@ float4 _PSXCarDrops2Off;   // x 1: a99a8ef1's body rain; y 1: a99a8ef1's lens dr
 float4 _PSXRainLookOff;    // (rainlook, RainLook.cs) 0 = the new look per switch: x runs, y wiper glow, z cabin, w road leaves
 #endif
 static float cd2Wipe;      // the rivulets' wipe at this pixel (CarDropsH -> CarBeadLens, same invocation)
-static float cd2Riv;       // (carbeads 12-07) the running water alone at this pixel - rivulets, a wash's sheet (CarDropsH -> PSXCarBeads)
 
 #define CD2_CELL_S   0.0070   // small beads: cell (m) ...
 #define CD2_RS_MIN   0.150    // ... radius as a share of it: 1.05 - 2.9 mm (2 - 6 mm across)
@@ -253,7 +252,6 @@ float CarDropsH(float3 p, float3 n, float3 down, float3 air, float up, float win
 
     float hRain = 0.0;
     cd2Wipe = 0.0;
-    cd2Riv = 0.0;
     if (rain > 0.002 && _PSXCarDrops2Off.x < 0.5)
     {
         // (CARDROPS 2) real size, one water
@@ -272,7 +270,6 @@ float CarDropsH(float3 p, float3 n, float3 down, float3 air, float up, float win
         float hR = max(hRP * (1.0 - streakW), hRM * streakW);
         float wipe = max(wipeP * (1.0 - streakW), wipeM * streakW);
         cd2Wipe = wipe;
-        cd2Riv = hR;
         float2 creep = adir * (blowT * 0.004 * streakW);
         float hS = CD2Beads(qm, CD2_CELL_S, CD2_RS_MIN, CD2_RS_MAX, rain * lerp(0.60, 0.45, streakW), 1.7, fp, float2(0, 0));
         float hL = CD2Beads(qm, CD2_CELL_L, CD2_RL_MIN, CD2_RL_MAX, rain * lerp(0.30, 0.08, streakW), 9.3, fp, creep);
@@ -287,7 +284,6 @@ float CarDropsH(float3 p, float3 n, float3 down, float3 air, float up, float win
             float sAlong = dot(qm, sd), sAcross = dot(qm, float2(sd.y, -sd.x));
             float rip = sin(sAlong * 55.0 - _Time.y * lerp(2.0, 9.0, saturate(glen)) + sin(sAcross * 23.0) * 1.7) * 0.5 + 0.5;
             hRain = max(hRain, sheetW * (0.32 + 0.36 * rip));
-            cd2Riv = max(cd2Riv, sheetW * (0.32 + 0.36 * rip));
         }
     }
     else if (rain > 0.002)
