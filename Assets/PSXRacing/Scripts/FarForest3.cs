@@ -62,9 +62,12 @@ namespace PSXRacing
             // 2.95 at 1.4 -> fall 0.75 and summer / spring 1.2 for the real 7.8; winter 2.1 for ~4.5 at its darker level)
             // (fix 12-07, D6: winter is a twig haze over the litter now, not dark crowns x 2.1 contrast - the cobbles)
             new Vector4(0.100f, 1.155f, 1.40f, 0.22f),   // Winter (the twig haze's sheet is 2.2x lighter: re-measured below)
-            new Vector4(0.511f, 0.975f, 1.20f, 0.22f),   // Spring (3 stations; pass 1 0.994 at 0.503)
-            new Vector4(0.513f, 0.975f, 1.20f, 0.22f),   // Summer (3 stations; pass 1 0.991 at 0.503)
-            new Vector4(0.494f, 0.986f, 0.75f, 0.22f),   // Fall (pass 1 0.991 at 0.485)
+            // (fix round 12-07, f2: MEASURED again on the fix's sheets - lattice stands, planted shares, 6 % openings -
+            // two passes each at noon and afternoon: fall 12 frames, land / cards median 1.001 (0.890-1.439), hue 1.2 deg
+            // apart; summer / spring 6 frames 1.001 (0.868-1.507), hue 0.8 deg)
+            new Vector4(0.501f, 0.968f, 1.20f, 0.22f),   // Spring
+            new Vector4(0.501f, 0.968f, 1.20f, 0.22f),   // Summer
+            new Vector4(0.490f, 0.984f, 0.75f, 0.22f),   // Fall
             new Vector4(1.00f, 1.00f, 1.00f, 0.15f),     // Snow (not measured: no snow dress on Lake Lure's clear days)
         };
         public static readonly Vector4[] Grade = (Vector4[])GradeDefault.Clone();

@@ -271,7 +271,9 @@ namespace PSXRacing.EditorTools
                     float grain = 0.55f + 0.9f * FF3Rand(i % lf.n, i / lf.n, 77 + (int)(key >> 8));
                     float j = 0.85f + 0.3f * TMNoise(i % lf.n, i / lf.n);
                     ns.r[i] = gr * j; ns.g[i] = gg * j; ns.b[i] = gb * j;
-                    ns.cov[i] = Mathf.Clamp01(Mathf.Min(1f, lf.cov[i] * 1.5f) * (0.12f + 0.42f * body) * grain);
+                    // (f1: 0.12 + 0.42 x body read as a featureless haze from afar - smooth share 79 %, fine texture 3.1
+                    // against the real 7.8: denser twigs, each tree its own shade below)
+                    ns.cov[i] = Mathf.Clamp01(Mathf.Min(1f, lf.cov[i] * 1.5f) * (0.22f + 0.50f * body) * grain);
                 }
                 stamps[key] = ns;
                 synth++;
@@ -604,7 +606,9 @@ namespace PSXRacing.EditorTools
                 float halfM = sn * st.texM * 0.5f * ratio;
                 float bare = d == (int)Season.Winter && !variants[t.vi].conifer ? 1f : 0f;
                 // (fix 12-07, D6) a leafless crown: flat (no dome), each tree its own shade of grey-brown
-                float own = bare > 0.5f ? 0.78f + 0.44f * FF3Rand(Mathf.RoundToInt(t.x * 8f), Mathf.RoundToInt(t.z * 8f), 31) : 1f;
+                // (f1's 0.78-1.22 was too even: the wood read as one flat haze) 0.55-1.45: lit and shaded crowns, the
+                // grain a winter wood shows from afar, with no outline to read as a stone
+                float own = bare > 0.5f ? 0.55f + 0.9f * FF3Rand(Mathf.RoundToInt(t.x * 8f), Mathf.RoundToInt(t.z * 8f), 31) : 1f;
                 int r0 = Mathf.CeilToInt(halfM / texM) + 1;
                 int cx = Mathf.FloorToInt(t.x / texM), cz = Mathf.FloorToInt(t.z / texM);
                 for (int dz = -r0; dz <= r0; dz++)
@@ -643,7 +647,7 @@ namespace PSXRacing.EditorTools
             var px = new Color32[N * N];
             double sr = 0, sg = 0, sb = 0, sc = 0;
             // (fix 12-07, D6) in winter the light falls through the bare crowns: a gap takes little of their shade
-            float aoK = d == (int)Season.Winter ? 0.12f : 0.5f;
+            float aoK = d == (int)Season.Winter ? 0.25f : 0.5f;
             for (int i = 0; i < N * N; i++)
             {
                 float ao = 1f - aoK * Mathf.Clamp01((M[i] - H[i]) / 8f);

@@ -100,24 +100,25 @@ namespace PSXRacing.EditorTools
                     Flush();
                     if (sets.Contains("variants")) Variants(s);
                     Flush();
-                    if (sets.Contains("perf")) Perf(s, Floats(Env("FF_PERF", "3576,5328,6512")));
+                    // (fix 12-07: the timing runs last - f2's GPU device error in a timing run took the rest with it)
+                    if (sets.Contains("sheets")) Sheets(venue);
                     Flush();
-                    if (sets.Contains("perf3")) PerfClone(s, Floats(Env("FF_PERF", "3576,5328,6512")));
+                    if (sets.Contains("drive")) Drive(s);
+                    Flush();
+                    if (sets.Contains("pop")) PopTour(s);
                     Flush();
                     // (fix 12-07, D9) the row OFF against the base's shader, the same clone method
                     if (sets.Contains("perf3base"))
                     {
                         string was = System.Environment.GetEnvironmentVariable("FF_PERF_PAIR");
                         System.Environment.SetEnvironmentVariable("FF_PERF_PAIR", "base,old");
-                        try { PerfClone(s, Floats(Env("FF_PERF", "3576,5328,6512"))); }
+                        try { PerfClone(s, Floats(Env("FF_PERF_BASE", Env("FF_PERF", "3576,5328,6512")))); }
                         finally { System.Environment.SetEnvironmentVariable("FF_PERF_PAIR", was); }
                     }
                     Flush();
-                    if (sets.Contains("sheets")) Sheets(venue);
+                    if (sets.Contains("perf")) Perf(s, Floats(Env("FF_PERF", "3576,5328,6512")));
                     Flush();
-                    if (sets.Contains("pop")) PopTour(s);
-                    Flush();
-                    if (sets.Contains("drive")) Drive(s);
+                    if (sets.Contains("perf3")) PerfClone(s, Floats(Env("FF_PERF", "3576,5328,6512")));
                     Flush();
                 }
                 if (sets.Contains("other"))
@@ -924,6 +925,9 @@ namespace PSXRacing.EditorTools
                     }
                     log.AppendLine($"  PERF3 {s.id} {m:0} m ({w}x{H}, fall afternoon, sky map held): " + Triples("whole frame, no clones", 1));
                     Flush();
+                    // (fix 12-07) the row on while the clones are made, so the treeline's renderers are cloned too (each clone
+                    // then follows the row: Mode)
+                    Mode("new");
                     var planes = GeometryUtility.CalculateFrustumPlanes(s.cam);
                     var clones = new List<GameObject>();
                     int nr = 0;
