@@ -65,6 +65,9 @@ namespace PSXRacing.EditorTools
                     string path = PSXRacingBuilder.BuildOneForLab(def);
                     log.AppendLine($"BUILT {venue} -> {path} in {(System.DateTime.Now - t0).TotalMinutes:0.0} min");
                     string blog = Path.Combine(Path.GetDirectoryName(Application.dataPath), "PSXRacing_lab_build_log.txt");
+                    // the ridge fringe's sheets as this build wrote them (for the tile check: U repeats, V is a card's height)
+                    foreach (var fr in Directory.GetFiles(Application.dataPath, "FarLand_Fringe*.png", SearchOption.AllDirectories))
+                        File.Copy(fr, Path.Combine(outDir, Path.GetFileName(fr)), true);
                     if (File.Exists(blog))
                     {
                         File.Copy(blog, Path.Combine(outDir, "build_log_" + venue + ".txt"), true);
