@@ -817,7 +817,7 @@ namespace PSXRacing.EditorTools
                         var g = FarForest3.Grade[d];
                         log.AppendLine(string.Format(Ci, "  CALIB {0} pass {1}: {2} frames, land / cards luma median {3:0.000} (range {4:0.000}-{5:0.000}), saturation {6:0.000}; grade was ({7:0.000}, {8:0.000})",
                                                      dress, it, lr.Count, r, lr[0], lr[lr.Count - 1], q, g.x, g.y));
-                        g.x = Mathf.Clamp(g.x * Mathf.Pow(1f / Mathf.Max(0.2f, r), 2.2f), 0.2f, 6f);
+                        g.x = Mathf.Clamp(g.x * Mathf.Pow(1f / Mathf.Max(0.2f, r), 2.2f), 0.03f, 6f);
                         g.y = Mathf.Clamp(g.y / Mathf.Max(0.2f, q), 0.3f, 3f);
                         FarForest3.Grade[d] = g;
                         FarForest3.PushDress(d);

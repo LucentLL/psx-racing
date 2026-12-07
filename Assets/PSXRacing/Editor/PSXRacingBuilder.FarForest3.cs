@@ -556,8 +556,11 @@ namespace PSXRacing.EditorTools
                 for (int gx = 0; gx < cells; gx++)
                 {
                     float open = openRank[gz * cells + gx];
-                    // openings: about one cell in sixteen bare to the floor, in groups (the ranked field's top quarter)
-                    if (FF3Rand(gx, gz, 3) > Mathf.Lerp(1.0f, 0.6f, Mathf.SmoothStep(0.75f, 0.95f, open))) continue;
+                    // openings: about one cell in sixteen bare to the floor, in groups (the ranked field's top quarter).
+                    // (a true smoothstep: Unity's Mathf.SmoothStep(a, b, t) interpolates a..b, so job 1-4's and f1's call
+                    // left a third of the cells bare)
+                    float so = Mathf.Clamp01((open - 0.75f) / 0.20f); so = so * so * (3f - 2f * so);
+                    if (FF3Rand(gx, gz, 3) > Mathf.Lerp(1.0f, 0.6f, so)) continue;
                     float q = FF3Rand(gx, gz, 5) < 0.5f ? standRank[gz * cells + gx] : FF3Rand(gx, gz, 9);
                     int sk = 0;
                     while (sk < spCdf.Length - 1 && q > spCdf[sk]) sk++;
