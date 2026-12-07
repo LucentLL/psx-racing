@@ -551,6 +551,14 @@ namespace PSXRacing
                 look = "A clean white, red, yellow or blue car mirrors the sky and the street like the black one, never greyer; a black car is glossy paint (not a window) on the road and in the car viewer.",
                 env = new[] { "PSX_PAINTREFL" }, members = new[] { "PaintRefl.On" },
             });
+            // carbeads (12-07, afterdark round 1): beads on the sky-facing paint, sparks of the lamps and the sky
+            Register(new LabRow
+            {
+                id = "carbeads", group = LabGroup.Cars, name = "RAIN BEADS ON BONNET AND ROOF", when = LabWhen.Now,
+                def = () => CarBeads.Default,
+                look = "In rain and for a while after, beads on the bonnet, roof and boot lid that catch the street lamps and the sky, on the road and in the car viewer; none on a dry car.",
+                env = new[] { "PSX_CARBEADS" }, members = new[] { "CarBeads.On" },
+            });
             // stage round 3 (merged 11-25): the lamp switch is read every frame, so live
             Register(new LabRow
             {
