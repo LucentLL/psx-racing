@@ -71,7 +71,7 @@ namespace PSXRacing
         /// <summary>The treeline strips: x..y dithered in from x to y metres from the eye (the far cards dissolve
         /// 1,980-2,200 m); z the crowns' spacing (m); w the canopy's mean top over the strip's foot (m: the foot
         /// stands <see cref="LineSinkM"/> under the land).</summary>
-        public static readonly Vector4 LineDefault = new Vector4(1900f, 2250f, 8f, 24f);
+        public static readonly Vector4 LineDefault = new Vector4(1900f, 2250f, 8f, 20f);
         public static Vector4 Line = LineDefault;
         /// <summary>The strip's foot under the land (m) and its height (m) (the build's own).</summary>
         public const float LineSinkM = 10f, LineHeightM = 32f;

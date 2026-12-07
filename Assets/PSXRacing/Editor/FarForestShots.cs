@@ -581,15 +581,29 @@ namespace PSXRacing.EditorTools
                                 var mp = mk.GetPixels32(); var fp = fr.GetPixels32();
                                 int w = mk.width, hh = mk.height;
                                 double[] land = new double[4], card = new double[4];
+                                // THE BAND AS SEEN: the far cards' pixels AND the land showing between them (a pixel of
+                                // land within 3 px of a card along its row) - a leafless band is twigs over the land
+                                // between them, and that mix is what meets the land past it; the LAND: far-land pixels
+                                // 12 px and more from any card along the row, 2 px in from any other key
+                                var near = new int[w];
                                 for (int y = 2; y < hh - 2; y++)
+                                {
+                                    int last = -100000;
+                                    for (int x = 0; x < w; x++) { if (Key(mp[y * w + x]) == 2) last = x; near[x] = x - last; }
+                                    last = 100000;
+                                    for (int x = w - 1; x >= 0; x--) { if (Key(mp[y * w + x]) == 2) last = x; near[x] = Mathf.Min(near[x], last - x); }
                                     for (int x = 2; x < w - 2; x++)
                                     {
                                         int i = y * w + x;
                                         int k = Key(mp[i]);
-                                        if (k == 0 || Key(mp[i - 2]) != k || Key(mp[i + 2]) != k || Key(mp[i - 2 * w]) != k || Key(mp[i + 2 * w]) != k) continue;
-                                        var acc = k == 1 ? land : card;
+                                        if (k == 0) continue;
+                                        double[] acc = null;
+                                        if (k == 2 || near[x] <= 3) acc = card;
+                                        else if (near[x] >= 12 && Key(mp[i - 2]) == 1 && Key(mp[i + 2]) == 1 && Key(mp[i - 2 * w]) == 1 && Key(mp[i + 2 * w]) == 1) acc = land;
+                                        if (acc == null) continue;
                                         acc[0] += fp[i].r; acc[1] += fp[i].g; acc[2] += fp[i].b; acc[3]++;
                                     }
+                                }
                                 Object.DestroyImmediate(mk); Object.DestroyImmediate(fr);
                                 if (land[3] < 2000 || card[3] < 2000) continue;
                                 float L(double[] a) => (float)((0.299 * a[0] + 0.587 * a[1] + 0.114 * a[2]) / a[3]);

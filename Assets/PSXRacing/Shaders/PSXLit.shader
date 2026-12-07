@@ -815,13 +815,17 @@ Shader "PSX/Lit"
                     float c = (gi + k + 0.15 + 0.7 * h.x) * cell;
                     float r = cell * (0.5 + 0.3 * h.y);
                     float e = frac(h.x * 13.17 + h.y * 7.31);
-                    float t = _PSXFF3Line.w + (e - 0.5) * 8.0 + (e > 0.86 ? 5.0 : 0.0);
+                    float t = _PSXFF3Line.w + (e - 0.5) * 6.0 + (e > 0.86 ? 3.0 : 0.0);
                     float dx = (u - c) / r;
                     float y = t - 0.6 * r * (1.0 - sqrt(saturate(1.0 - dx * dx)));
                     top = abs(dx) < 1.0 ? max(top, y) : top;
                 }
                 float keep = smoothstep(1.5, 3.5, cell / max(fp, 1e-3));
-                return lerp(_PSXFF3Line.w - 2.0, top, keep);
+                // (job 1: the crowns alone gave 5 turns per 100 px at 2,054 lines) the canopy's own clumps and its
+                // taller groups, 30-90 m along: the line rises and dips by up to ~7 m at every distance (a clump spans
+                // pixels to 9 km and beyond: nothing to shimmer)
+                float clump = (PSXFF2Noise(float2(u / 31.0, 3.7)) - 0.5) * 7.0 + (PSXFF2Noise(float2(u / 87.0, 9.1)) - 0.5) * 5.0;
+                return lerp(_PSXFF3Line.w - 2.0, top, keep) + clump;
             }
             // THE DETAIL'S EDGE (StageCulling, a stage with a horizon): everything
             // but the land dissolves between x and y metres from the eye, on the
