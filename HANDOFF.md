@@ -1,3 +1,74 @@
+# RAMP FORKS ROUND 2 12-06 (agent "forks2", branch `road-forks2` from `mountain-nm` ccd11cde, code head 9e3f0037; NOT pushed, NOT merged, NOT built): item 1 MET (gate OK with `=arrows`); item 2 NOT MET (the nose fillet is smooth in the pictures but raises the line gate: SHIFT, SJOG, SURFACE); switch default OLD
+
+**Switch `PSX_CITY_FORKS2`, LAB row `forks2` (World, BuiltIn): unset / 0 = as before (DEFAULT); `=1` = arrows rule + nose fillet;
+`=arrows` = the arrows rule alone.** City code changed: a build with either value needs a full city re-bake. Scratch (all EDITOR
+frames, BEFORE = `PSX_CITY_FORKS2=0` | AFTER = `=1`): `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\roadforks1206\proof\`.
+
+## 1. Arrows before a ramp fork (owner's fork n236): MET
+- **Cause:** the marks painter lays a 90-degree turn arrow + ONLY in every lane OSM's turn:lanes flags at an edge's end node
+  (`TurnMarks`) and an elongated one in every style-G exit-only lane (`ExitDropMarks`) without asking whether any road at that
+  node is a street; at n236 the I-485 ramp's two lanes (turn-only toward the two I-77 ramps) got ONLY + left / right arrows
+  8 m before the split, and the zone's exit-only drop an elongated ONLY + left arrow 30 m before it.
+- **Rule** (MUTCD 3B.20 / 2E): a lane of a link or freeway into a node where every road is a link or freeway (motorway,
+  one-way trunk, links) and nothing stops or signals (`CitySignals.ControlAt` 0) turns nowhere: no turn arrow, no ONLY
+  (`CityMeshes.FreewayOnlyNode`); nothing drawn instead; the exit-only lane's wide dotted line stays.
+- **City-wide:** taken out 338 groups on 264 approaches (89 ramp lanes tagged turn-only + 175 freeway exit-only lanes) at 228
+  nodes; 179 of those approaches had a group painted before (the rest had no room). Kept: 1094 turn-only approaches + 9
+  exit-only lanes at 1002 nodes, 845 of them signalised approaches.
+
+## 2. The outer edge turns at the nose: NOT MET (gate)
+- **Cause:** the zone's outer edge is two pieces that meet at the nose N with nothing between: the host's aux lane edge runs
+  parallel to its host up to N (its last ease is a smoothstep, flat at N) and the ramp's ribbon starts at N along its own
+  OSM direction, so the pavement edge and the edge line riding it turn by the ramp's angle there.
+- **Change (=1):** a circular fillet tangent to both, radius = the branch's own design radius (its tightest curve the same way
+  over its first 80 m, held between the AASHTO minimum at 25 mph and at its design speed: 45 - 135 m), R tan(turn/2) each side
+  of N; host side in the aux profile (`Ease.auxFilR/auxFilT`; past a style-G node a widen on the other arm), ramp side a
+  pavement-only widen profile (`LineModel.NoseFilletTag`); the end section's vertex moves with it; the edge line rides both.
+  No lane moves (the zone lane point, `AuxWidth`, `ExtentsNoAux`, the aux lane lines never read it).
+- **City-wide:** 724 of the 738 zones turn over 2 deg at N; filleted 580 (569 of the 724; worst added at N 3.45 m, longest
+  curve 30.4 m). Left as before by rule, 155: 134 surface-street zones (slip lanes / forks at a junction: kerb returns,
+  crosswalks; tried and rejected: z450 / z720 got a 2 - 9 m paved flare at a crosswalk), 8 leaving at over 40 deg, 6 within
+  12 m of a junction's paved area, 4 that would add over 3.5 m at N (z600's route split), 2 another road within 1 m, 2 ramp
+  pieces ending inside the curve.
+- **Why NOT MET:** the whole-city line gate with the fillet (=1) raises SHIFT and SJOG: it reads the host's own edge curving
+  out over the last T before N (rate ~tan(turn/2), 1:4 - 1:20) as a lane taper shorter than its 20:1 / 25:1 / MUTCD rule
+  (306 of the new rows on the host, 103 on the ramp, all within T + 15 m of a fillet). Any curve that joins the two edges
+  without moving the ramp's centre line moves one of the two roads' edges faster than that, so this cannot pass the gate as it
+  stands without moving lanes. SURFACE +57 ("another road's pavement over this one for 3 m", all within 1.5 m of a filleted
+  nose): NOT traced - moving the ramp's first section past where the curve crosses N (0d08f184) did not change it (292 -> 291).
+  CONT +2 not traced. KINK does not fall: the gate never measured the corner between the two roads' edges.
+
+## Proof (places by rule, `CityForks2Proof.RunPlaces`; verdicts `proof\places.tsv`)
+- His fork from 60 m and 38 m and above; every 30th of the 738 zones (25); every 84th of the 845 signalised approaches that
+  keep a turn arrow (10). Arrows FAIL -> PASS at 4 (own x2, z60 exit-only both carriageways, z480 ramp split); 10 of 10
+  signalised approaches keep theirs (frames identical OFF / ON). Nose FAIL -> PASS in the pictures at 19 of 25; 6 left.
+- Lane + pavement hash (9 stations x every edge, 229,905): OFF 2B8297501EB2B7E1 (= round 1's) | =1 A88CEDFDF701180A; lanes only
+  EB09D4B76E531666 both; =1 moves 491 stations, every one a pavement extent on a filleted edge, outward only (max 2.50 m).
+  =arrows touches no lane or pavement by construction (paint only; not hashed separately).
+- LINE GATE, whole city (`tools\city-linegate.ps1`, baseline ALL 17,279):
+  class      baseline | =arrows (0d08f184) | =1 (9e3f0037)
+  SHIFT          2652 | 2652 | **2798**      SJOG     2734 | 2734 | **2803**      KINK    3052 | 3052 | 3051
+  WIDTH           633 |  632 |  632          CONT     1779 | 1772 | **1781**      SURFACE  234 |  234 | **291**
+  JUNCTION        576 |  576 |  576          MEDIAN     75 |   75 |   75          STEP    3902 | 3902 | 3902
+  BARRIER        1630 | 1630 | 1630          BRIDGE     12 |   12 |   12          ALL   17,279 | 17,271 | 17,551
+  `=arrows`: LINE GATE OK, no class raised. `=1`: FAILED, 4 classes raised. Outputs `proof\forks2arrows_city_linegate.*`,
+  `proof\forks2all_city_linegate.*`; new rows against round 1's run by nose distance `proof\gatediff_new.tsv`.
+- COST, 12 tiles of filleted zones (every 48th of 580), OFF | =1 (9e3f0037): tile build ms mean 340.6 | 369.7, worst 759.2 |
+  813.7; road triangles mean 8747 | 9098, worst 17995 | 19057; whole-city trims at load 2873 | 3722 ms (the fillets 129 ms;
+  the other ~720 ms NOT traced). =arrows: no geometry (not measured).
+- `tools\typecheck.ps1` OK. NOT verified: the built game (no exe, no play mode), the driver's seat at speed, AI / traffic
+  through the zones (lane data unchanged by the hash). Frames were made at c4699cca (before the fold fix, same fillets).
+
+## Sheets
+`OWNER_fork_n236_BEFORE_AFTER.jpg` (60 m, 38 m, top-down), `OWNER_fork_n236_nose_plan_2x.jpg`, `plan_0.jpg` (z0 - z90, z60 the
+28-deg nose), `crop_z60_drive.jpg`, `crop_z60_plan_arrows.jpg`, `crop_z480_drive.jpg`, `plan_0..8.jpg` / `drive_0..8.jpg`, `crop_z90/z150/z210_plan.jpg`.
+
+## Files
+NEW `Scripts/City/LineModel.Forks2.cs`, `Scripts/City/CityMeshes.Forks2.cs`, `Editor/CityForks2Proof.cs` (+ .meta). SHARED, small:
+`CityMeshes.Marks.cs` (the rule in TurnMarks / ExitDropMarks, tallies, aux lane lines), `LineModel.cs` (Ease fields, AuxProfile,
+AuxLineShift, AuxWidth, Ext / ExtentsNoAux, LinesAt, AuxSamples), `CityMeshes.Merge.cs` (zone fields, the call, the end vertex,
+the zone lane point), `CityMeshes.Walks.cs` (the tag is no island), `Lab/LabSwitches.cs` (row `forks2`).
+
 # PC103 BUILT 12-06 09:16 (coordinator), source mountain-nm bd09e48b; the owner has been playing it from its folder since 09:59; shortcuts still on PC102 until its tests finish
 
 PLAYER-ONLY (bake `4db23686d84b` reused). PC103 = PC102 + four pieces, each in its own section below:
