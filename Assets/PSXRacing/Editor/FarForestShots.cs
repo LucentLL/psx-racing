@@ -81,6 +81,13 @@ namespace PSXRacing.EditorTools
                 if (s != null)
                 {
                     if (sets.Contains("frames")) Frames(s, stations, dresses, hours, modes, "");
+                    // the other dresses at a few stations (per-season palette): FF_EXTRA = "summer:3576,5328;spring:..."
+                    if (sets.Contains("frames"))
+                        foreach (var spec in Env("FF_EXTRA", "summer:3576,5328").Split(';'))
+                        {
+                            var kv = spec.Split(':');
+                            if (kv.Length == 2) Frames(s, Floats(kv[1]), new[] { kv[0].Trim() }, new[] { "noon" }, new[] { "old", "new" }, "");
+                        }
                     if (sets.Contains("variants")) Variants(s);
                     if (sets.Contains("perf")) Perf(s, Floats(Env("FF_PERF", "3576,5328,6512")));
                     if (sets.Contains("tour")) Tour(s);

@@ -57,13 +57,13 @@ namespace PSXRacing
         public static readonly Vector4[] Grade = (Vector4[])GradeDefault.Clone();
         /// <summary>x grain (relative luminance per unit of noise), y amplitude kept per octave, z evergreen specks,
         /// w pixels a crown must span to be drawn as one crown.</summary>
-        public static readonly Vector4 TexDefault = new Vector4(0.95f, 0.80f, 0.85f, 2.2f);
+        public static readonly Vector4 TexDefault = new Vector4(1.00f, 0.72f, 0.85f, 3.0f);
         public static Vector4 Tex = TexDefault;
         /// <summary>x: the far tree cards' dissolve starts this many metres before the detail fade's own (it ran
         /// 1,900-2,200 m); y: rock on the steepest facets (old: every facet past ~37 degrees went grey); z..w: the
         /// land under the far cards turns into the canopy from z to w metres from the eye (old 300-1,800 m), so a gap
         /// between the cards shows more forest, not the floor (zw 0 = as old).</summary>
-        public static readonly Vector4 CardDefault = new Vector4(450f, 0.55f, 350f, 1100f);
+        public static readonly Vector4 CardDefault = new Vector4(450f, 0.55f, 500f, 1300f);
         public static Vector4 Card = CardDefault;
 
         /// <summary>THE AIR (row "farair", option, default OFF): where it starts, its length (1 - exp(-d / L)),
