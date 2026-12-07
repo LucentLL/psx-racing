@@ -524,6 +524,7 @@ namespace PSXRacing.EditorTools
         static float BuildStageHorizon(Bounds b, Transform groundRoot, Material farMat)
         {
             stageHorizonFar = 0f;
+            stageHorizonRoot = null;   // (lure-far3: the treeline hangs under it)
             if (!PCContent || HorizonLayer < 0) return 0f;
             // A mountain's distance only (the far forest's own rule): a
             // coast's is the sea plane, a city's its own far land.
@@ -537,6 +538,7 @@ namespace PSXRacing.EditorTools
             var root = new GameObject("Horizon");
             root.transform.SetParent(groundRoot, false);
             root.AddComponent<PCOnly>();
+            stageHorizonRoot = root.transform;
             HorizonDemRect(out float dx0, out float dx1, out float dz0, out float dz1);
 
             // ---- the corridor stand-ins: the far ring's dropped quads -------

@@ -8655,7 +8655,9 @@ namespace PSXRacing.EditorTools
             root.AddComponent<TreeTrunks>().SetForest(trunks, trunkCells, ForestTrunkFrac, ForestBrushFrac);
             Log($"Rock tops: asked on a cut {rockTopAsk[0]}, faced {rockTopAsk[1]}, >=1.5 m {rockTopAsk[2]}, not graded {rockTopAsk[3]}, past the crest {rockTopAsk[4]}.");
             System.Array.Clear(rockTopAsk, 0, rockTopAsk.Length);
+            ff3FarStart = mfInst != null ? mfInst.Count : -1;   // (lure-far3 12-07) the far planting's first instance
             int farImp = BuildStageFarForest(pts, parent, mat, crownMat, kit, mfChunks, mfInst, mfScaleVar, coniferCardsAB);
+            BuildFarForest3(pts, kit, mfInst, mfScaleVar);   // FAR FOREST 3: the far canopy from these trees, the treeline
             if (kit != null && mfInst.Count > 0)
             {
                 var mfc = root.AddComponent<MeshForest>();

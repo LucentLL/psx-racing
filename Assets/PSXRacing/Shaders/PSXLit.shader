@@ -294,6 +294,13 @@ Shader "PSX/Lit"
         // crown fringe cards. 0 = off (every material that never set it).
         [HideInInspector] _HorizonCrowns ("Far canopy", Float) = 0
         [HideInInspector] _HorizonFringe ("Ridge fringe card", Float) = 0
+        // FAR FOREST 3 (lure-far3 12-07, Scripts/FarForest3.cs): the dress's crown sheet - the stage's own trees from
+        // straight above, made at the scene build - its mean (linear, x 0.5 as stored), and 1 where this material
+        // carries one (0 on every material built before it: the row changes nothing there). _HorizonFringe 2 = a
+        // treeline strip.
+        [HideInInspector] [NoScaleOffset] _FF3Crowns ("Far crowns sheet", 2D) = "grey" {}
+        [HideInInspector] _FF3On ("Far crowns sheet on", Float) = 0
+        [HideInInspector] _FF3Mean ("Far crowns sheet mean", Vector) = (0.05, 0.05, 0.05, 0)
         [HideInInspector] _CanopyP0 ("Canopy 0", Color) = (0.2, 0.2, 0.1, 1)
         [HideInInspector] _CanopyP1 ("Canopy 1", Color) = (0.2, 0.2, 0.1, 1)
         [HideInInspector] _CanopyP2 ("Canopy 2", Color) = (0.2, 0.2, 0.1, 1)
@@ -488,6 +495,20 @@ Shader "PSX/Lit"
             Texture2DArray _FacadeHDCol, _FacadeHDNrm, _FacadeHDMask;
           #endif
         #endif
+            // FAR FOREST 3's crown sheet (lure-far3 12-07). THE SAMPLER BUDGET: in the HD variants (the heaviest) it
+            // shares the HD normal's sampler - repeat, trilinear, 8x aniso, as the sheet's own importer - so they keep
+            // their count; the other variants (well under the limit) take its own.
+          #if defined(PSX_HD) && defined(UNITY_SEPARATE_TEXTURE_SAMPLER)
+            Texture2D _FF3Crowns;
+            #define PSX_FF3_GRAD(u, dx, dy) _FF3Crowns.SampleGrad(sampler_HDNormal, u, dx, dy)
+          #elif defined(UNITY_SEPARATE_TEXTURE_SAMPLER)
+            Texture2D _FF3Crowns;
+            SamplerState sampler_FF3Crowns;
+            #define PSX_FF3_GRAD(u, dx, dy) _FF3Crowns.SampleGrad(sampler_FF3Crowns, u, dx, dy)
+          #else
+            sampler2D _FF3Crowns;
+            #define PSX_FF3_GRAD(u, dx, dy) tex2Dgrad(_FF3Crowns, u, dx, dy)
+          #endif
             float4 _MainTex_ST;
             float4 _MainTex_TexelSize;   // (night5: the surface mean's mip, NIGHT 4's cap)
             float4 _PSXN4Mean, _PSXN4MeanRB, _PSXN4MeanG;   // (night5: the measured means, w 1 when known)
@@ -765,6 +786,42 @@ Shader "PSX/Lit"
                 float l = dot(c, float3(0.2126, 0.7152, 0.0722));
                 c = max(lerp(l.xxx, c, _PSXFF2Grade.y), 0.0) * _PSXFF2Grade.x;
                 return c * float3(1.0 + 0.12 * _PSXFF2Grade.z, 1.0, 1.0 - 0.12 * _PSXFF2Grade.z);
+            }
+            // ==== FAR FOREST 3 (lure-far3 12-07; LAB "farforest3", Scripts/FarForest3.cs). The far canopy is the stage's
+            // OWN trees seen from above (a crown sheet per dress, made at the scene build from the far forest's own
+            // plantings: PSXRacingBuilder.FarForest3), read in world space at true crown scale, mipped and trilinear;
+            // a treeline on the skyline's ridges (upright strips, _HorizonFringe 2) whose top is a row of crowns; the
+            // far cards' edge ending stand by stand. Only where the material carries a sheet (_FF3On); GLOBALS, 0 =
+            // exactly as before. No haze. ====
+            float _PSXFarForest3;
+            float4 _PSXFF3Grade;   // per dress: x luminance gain, y saturation gain, z contrast about the sheet's mean, w the stands' slow drift
+            float4 _PSXFF3Tile;    // x 1 / the sheet's metres, y..z the land turns into the sheet from y to z m, w the sun the far canopy takes
+            float4 _PSXFF3Edge;    // x the far cards' dissolve starts this many m sooner, y m a stand's edge comes nearer, z the stands' size (m)
+            float4 _PSXFF3Line;    // the treeline: x..y dithered in from x to y m from the eye, z the crowns' spacing (m), w their mean top over the strip's foot (m)
+            float _FF3On;
+            float4 _FF3Mean;
+            /// The treeline's top (m over the strip's foot) at u metres along it: a row of crowns, world-anchored (u is
+            /// the line's own metres from a fixed origin), each its own width and height, now and then a taller one;
+            /// band-limited - crowns under about three pixels (fp = metres a pixel along the line) flatten toward the
+            /// canopy's mean top, so nothing finer than a pixel is drawn to shimmer.
+            float PSXFF3Top(float u, float fp)
+            {
+                float cell = max(_PSXFF3Line.z, 1.0);
+                float gi = floor(u / cell);
+                float top = _PSXFF3Line.w - 8.0;   // the lower canopy, unbroken
+                [unroll] for (int k = -1; k <= 1; k++)
+                {
+                    float2 h = PSXCanopyHash2(float2(gi + k, 17.0));
+                    float c = (gi + k + 0.15 + 0.7 * h.x) * cell;
+                    float r = cell * (0.5 + 0.3 * h.y);
+                    float e = frac(h.x * 13.17 + h.y * 7.31);
+                    float t = _PSXFF3Line.w + (e - 0.5) * 8.0 + (e > 0.86 ? 5.0 : 0.0);
+                    float dx = (u - c) / r;
+                    float y = t - 0.6 * r * (1.0 - sqrt(saturate(1.0 - dx * dx)));
+                    top = abs(dx) < 1.0 ? max(top, y) : top;
+                }
+                float keep = smoothstep(1.5, 3.5, cell / max(fp, 1e-3));
+                return lerp(_PSXFF3Line.w - 2.0, top, keep);
             }
             // THE DETAIL'S EDGE (StageCulling, a stage with a horizon): everything
             // but the land dissolves between x and y metres from the eye, on the
@@ -2240,6 +2297,8 @@ Shader "PSX/Lit"
                 // fetch (taken here for the same reason)
                 float3 dWx = ddx(i.wpos);
                 float3 dWy = ddy(i.wpos);
+                // ...and the uv's, for a far forest 3 treeline strip's crown sheet (taken here for the same reason)
+                float2 ff3UvDx = ddx(uv), ff3UvDy = ddy(uv);
             #ifdef PSX_HD
                 // ...and the uv's, for the HD normal's frame (taken here too)
                 float2 uvDx = ddx(uv), uvDy = ddy(uv);
@@ -2699,30 +2758,72 @@ Shader "PSX/Lit"
                     float cnHd = length(i.wpos - _WorldSpaceCameraPos);
                     // A ridge's crown fringe (BuildHorizonFringe): only with the far
                     // canopy, and dithered in past the forest's own reach
+                    // FAR FOREST 3: this material carries a crown sheet and the row is on
+                    bool ff3 = _PSXFarForest3 > 0.5 && _FF3On > 0.5;
                     if (_HorizonFringe > 0.5)
                     {
                         float2 cnPx = floor(i.pos.xy);
                         float cnDith = frac(52.9829189 * frac(dot(cnPx, float2(0.06711056, 0.00583715))));
-                        float cnIn = saturate((cnHd - _HorizonFade.x) / max(_HorizonFade.y - _HorizonFade.x, 1.0));
-                        clip(_PSXFarCanopyOff > 0.5 || _PSXFringeOn < 0.5 ? -1.0 : cnIn - cnDith - 1e-5);
+                        if (_HorizonFringe > 1.5)
+                        {
+                            // FAR FOREST 3's TREELINE: only with the row on; dithered in past the far cards' reach; its
+                            // top a row of crowns (uv: metres along the line, metres over its foot)
+                            float l3In = saturate((cnHd - _PSXFF3Line.x) / max(_PSXFF3Line.y - _PSXFF3Line.x, 1.0));
+                            float l3Fp = max(max(abs(ff3UvDx.x), abs(ff3UvDy.x)), 1e-3);
+                            clip(ff3 && _PSXFarCanopyOff < 0.5 ? min(l3In - cnDith - 1e-5, PSXFF3Top(uv.x, l3Fp) - uv.y) : -1.0);
+                        }
+                        else
+                        {
+                            float cnIn = saturate((cnHd - _HorizonFade.x) / max(_HorizonFade.y - _HorizonFade.x, 1.0));
+                            clip(_PSXFarCanopyOff > 0.5 || _PSXFringeOn < 0.5 ? -1.0 : cnIn - cnDith - 1e-5);
+                        }
                     }
                     if (_HorizonCrowns > 0.5 && _PSXFarCanopyOff < 0.5)
                     {
                         // (FAR FOREST 2: the land between the far tree cards turns into canopy nearer, _PSXFF2Card.zw,
                         // so a gap in the band shows more forest, not the floor - the study's visible floor 11 -> 3 %
-                        // in leaf, 27 -> 7 % in winter)
-                        float2 cnFd = _PSXFarForest2 > 0.5 && _PSXFF2Card.w > _PSXFF2Card.z ? _PSXFF2Card.zw : _HorizonFade.xy;
+                        // in leaf, 27 -> 7 % in winter; FAR FOREST 3 its own, _PSXFF3Tile.yz)
+                        float2 cnFd = ff3 ? _PSXFF3Tile.yz : _PSXFarForest2 > 0.5 && _PSXFF2Card.w > _PSXFF2Card.z ? _PSXFF2Card.zw : _HorizonFade.xy;
                         float cnHf = _HorizonFringe > 0.5 ? 1.0
                                  : saturate((cnHd - cnFd.x) / max(cnFd.y - cnFd.x, 1.0));
                         if (cnHf > 0.0)
                         {
                             const float cnCell = 9.0;
                             float2 cnW = i.wpos.xz;
+                            float3 cnNg = normalize(i.wnrm);
+                            float3 cnCol = float3(0.0, 0.0, 0.0);
+                            float cnSunF = 1.0, cnAoF = 1.0, cnRk = 0.0, cnOnC = 0.0, cnVis = 0.0;
+                            if (ff3)
+                            {
+                                // FAR FOREST 3: the dress's crown sheet at the land's own place (a strip: in its own
+                                // metres along and up), true crown scale, world-anchored, mipped and trilinear
+                                bool f3Line = _HorizonFringe > 1.5;
+                                float2 f3Q = f3Line ? uv * _PSXFF3Tile.x + float2(0.37, 0.71) : cnW * _PSXFF3Tile.x;
+                                float2 f3Dx = (f3Line ? ff3UvDx : dWx.xz) * _PSXFF3Tile.x;
+                                float2 f3Dy = (f3Line ? ff3UvDy : dWy.xz) * _PSXFF3Tile.x;
+                                float3 f3C = PSX_FF3_GRAD(f3Q, f3Dx, f3Dy).rgb;
+                                // contrast about the sheet's own mean (.z), then the stands' slow drift (.w, 300-900 m,
+                                // world-anchored: the sheet's repeat never reads at 2-9 km); x 2: the sheet holds half
+                                // the albedo, as the tree match's sheets do
+                                f3C = max(_FF3Mean.rgb + (f3C - _FF3Mean.rgb) * _PSXFF3Grade.z, 0.0) * 2.0;
+                                float f3St = PSXRockNoise(cnW / 310.0) * 0.6 + PSXRockNoise(cnW / 870.0 + 5.3) * 0.4;
+                                f3C *= 1.0 + _PSXFF3Grade.w * (f3St - 0.5) * 2.0;
+                                // graded per dress to the far cards in front (luminance kept apart from chroma)
+                                float f3L = dot(f3C, float3(0.2126, 0.7152, 0.0722));
+                                cnCol = max(lerp(f3L.xxx, f3C, _PSXFF3Grade.y), 0.0) * _PSXFF3Grade.x;
+                                // the crowns' own shade is in the sheet: the sun at the far canopy's share, no more AO
+                                cnSunF = _PSXFF3Tile.w;
+                                cnAoF = 1.0;
+                                // rock only on the steepest facets (as far forest 2)
+                                cnRk = f3Line ? 0.0 : smoothstep(0.62, 0.48, cnNg.y) * 0.55;
+                            }
+                            else
+                            {
                             float4 cnCr = PSXCrownAt(cnW, cnCell);
                             // crowns to a pixel: from about a fifth of a crown a
                             // pixel the field turns into the mean it stands for
                             float cnFp = max(length(dWx), length(dWy));
-                            float cnVis = 1.0 - saturate((cnFp / cnCell - 0.18) / 0.32);
+                            cnVis = 1.0 - saturate((cnFp / cnCell - 0.18) / 0.32);
                             // STANDS: one colour runs a hundred metres or so; the
                             // conifers gather in their own (coves of hemlock, spruce)
                             float cnS = PSXRockNoise(cnW / 90.0) * 0.6 + PSXRockNoise(cnW / 280.0 + 3.7) * 0.4;
@@ -2732,7 +2833,7 @@ Shader "PSX/Lit"
                             float cnR2 = frac(cnCr.y * 7.13 + 0.37), cnR3 = frac(cnCr.y * 53.3 + 0.11);
                             float3 cnBroad = PSXCanopyPick(cnS * 0.7 + cnCr.y * 0.45) * (0.8 + 0.4 * cnR3);
                             float3 cnCrown = cnR2 < cnShare ? _CanopyConifer.rgb * (0.85 + 0.3 * cnR3) : cnBroad;
-                            float cnOnC = cnCr.x > 0.0 ? 1.0 : 0.0;
+                            cnOnC = cnCr.x > 0.0 ? 1.0 : 0.0;
                             float3 cnPix = lerp(_CanopyGap.rgb, cnCrown, cnOnC);
                             // the stand's own mean, SMOOTH across stands (a pick of discrete
                             // crowns read as camouflage blotches at 5 km): warm to cool
@@ -2745,21 +2846,21 @@ Shader "PSX/Lit"
                             // under a pixel (mean-preserving; gone where a clump is under ~2 px)
                             float cnG = PSXRockNoise(cnW / 23.0) * 0.6 + PSXRockNoise(cnW / 61.0 + 7.1) * 0.4;
                             cnMean *= 1.0 + 0.76 * saturate(1.0 - cnFp / 14.0) * (cnG - 0.5);
-                            float3 cnCol = lerp(cnMean, cnPix, cnVis);
+                            cnCol = lerp(cnMean, cnPix, cnVis);
                             // the DOME's light: its normal leans out from its centre;
                             // a gap is in its neighbours' shade, more so at a low sun
-                            float3 cnNg = normalize(i.wnrm);
+                            // (cnNg: the land's normal, above)
                             float3 cnLs = normalize(_PSXLightDir.xyz);
                             float3 cnNd = normalize(cnNg + float3(cnCr.z, 0.0, cnCr.w) * 0.85);
                             float cnHigh = saturate(cnLs.y * 1.6);
                             float cnDome = min(saturate(dot(cnNd, cnLs)) / max(saturate(dot(cnNg, cnLs)), 0.08), 2.0);
                             float cnSunPix = cnOnC > 0.5 ? cnDome : lerp(0.15, 0.55, cnHigh);
                             float cnAoPix = cnOnC > 0.5 ? lerp(0.62, 1.0, cnCr.x) : 0.4;
-                            float cnSunF = lerp(lerp(0.72, 0.92, cnHigh), cnSunPix, cnVis);
-                            float cnAoF = lerp(0.8, cnAoPix, cnVis);
+                            cnSunF = lerp(lerp(0.72, 0.92, cnHigh), cnSunPix, cnVis);
+                            cnAoF = lerp(0.8, cnAoPix, cnVis);
                             // a cliff at the 60 m grid's own scale: grey rock between
                             // fewer crowns (Linville Gorge's walls, Grandfather's crest)
-                            float cnRk = smoothstep(0.80, 0.66, cnNg.y) * 0.65;
+                            cnRk = smoothstep(0.80, 0.66, cnNg.y) * 0.65;
                             // FAR FOREST 2: the canopy's grain at every distance (see _PSXFarForest2)
                             if (_PSXFarForest2 > 0.5)
                             {
@@ -2823,11 +2924,12 @@ Shader "PSX/Lit"
                                 cnOnC *= ffVc;
                                 cnVis = ffVc;
                             }
+                            }   // (not far forest 3)
                             cnCol = lerp(cnCol, float3(0.15, 0.15, 0.145), cnRk * (1.0 - cnOnC * cnVis * 0.5));
-                            // the fringe card: its own shading, the land's colour
-                            if (_HorizonFringe > 0.5) { cnCol *= tex.rgb * 2.0; cnSunF = 1.0; cnAoF = 1.0; }
+                            // the fringe card: its own shading, the land's colour (a far forest 3 strip: the land's light)
+                            if (_HorizonFringe > 0.5 && !ff3) { cnCol *= tex.rgb * 2.0; cnSunF = 1.0; cnAoF = 1.0; }
                             // FAR FOREST 2: the dress's colour graded toward the far cards in front
-                            if (_PSXFarForest2 > 0.5) cnCol = PSXFF2GradeCol(cnCol);
+                            if (_PSXFarForest2 > 0.5 && !ff3) cnCol = PSXFF2GradeCol(cnCol);
                             tex.rgb = lerp(tex.rgb, cnCol, cnHf);
                             cnSun = lerp(1.0, cnSunF, cnHf);
                             cnAO = lerp(1.0, cnAoF, cnHf);
@@ -2982,15 +3084,18 @@ Shader "PSX/Lit"
                     float dd = length(i.wpos - _WorldSpaceCameraPos);
                     // FAR FOREST 2: a far tree card (it grows with distance) thins out over a longer stretch, so
                     // the forest's far edge is a gradient into the canopy behind it, not a line
-                    bool ddFF = _PSXFarForest2 > 0.5 && _PSXFarGrow.z > 1.0;
-                    float ddFrom = _PSXDetailFade.x - (ddFF ? _PSXFF2Card.x : 0.0);
+                    // (FAR FOREST 3: the same, with its own constants _PSXFF3Edge; it wins over far forest 2)
+                    bool ddFF3 = _PSXFarForest3 > 0.5 && _PSXFarGrow.z > 1.0;
+                    bool ddFF = (_PSXFarForest2 > 0.5 || ddFF3) && _PSXFarGrow.z > 1.0;
+                    float3 ddE = ddFF3 ? _PSXFF3Edge.xyz : float3(_PSXFF2Card.x, _PSXFF2Edge.x, _PSXFF2Edge.y);
+                    float ddFrom = _PSXDetailFade.x - (ddFF ? ddE.x : 0.0);
                     float ddTo = _PSXDetailFade.y;
                     // (fix 12-06) and its far edge follows the stands, not a circle round the eye: a world-anchored
                     // field pulls a stand's edge up to _PSXFF2Edge.x nearer, so the band's top is ragged on screen
-                    if (ddFF && _PSXFF2Edge.x > 0.0)
+                    if (ddFF && ddE.y > 0.0)
                     {
-                        float2 ddQ = i.wpos.xz / max(_PSXFF2Edge.y, 10.0);
-                        float ddPull = (PSXFF2Noise(ddQ) * 0.6 + PSXFF2Noise(ddQ * 2.7 + 5.3) * 0.4) * _PSXFF2Edge.x;
+                        float2 ddQ = i.wpos.xz / max(ddE.z, 10.0);
+                        float ddPull = (PSXFF2Noise(ddQ) * 0.6 + PSXFF2Noise(ddQ * 2.7 + 5.3) * 0.4) * ddE.y;
                         ddFrom -= ddPull; ddTo -= ddPull;
                     }
                     if (dd > ddFrom)

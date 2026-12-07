@@ -61,7 +61,7 @@ namespace PSXRacing.EditorTools
             log.AppendLine("FARFOREST " + System.DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + $"  PC {PlatformProfile.PC}  frame {Mathf.RoundToInt(H * Aspect) & ~1} x {H}");
             var sets = new HashSet<string>(Env("FF_SETS", "frames").Split(','));
             string venue = Env("FF_VENUE", "LakeLure");
-            bool wasOn = FarForest2.On;
+            bool wasOn = FarForest2.On, was3 = FarForest3.On;
             int sky = int.Parse(Env("FF_SKY", "1"), Ci);
             SkyModePrefs.ToolSky = sky;
             log.AppendLine($"sky: ToolSky {sky} (dynamic {SkyModePrefs.Dynamic})");
@@ -90,6 +90,10 @@ namespace PSXRacing.EditorTools
                     Flush();
                     if (sets.Contains("perf")) Perf(s, Floats(Env("FF_PERF", "3576,5328,6512")));
                     Flush();
+                    if (sets.Contains("perf3")) PerfClone(s, Floats(Env("FF_PERF", "3576,5328,6512")));
+                    Flush();
+                    if (sets.Contains("sheets")) Sheets(venue);
+                    Flush();
                     if (sets.Contains("pop")) PopTour(s);
                     Flush();
                 }
@@ -112,6 +116,7 @@ namespace PSXRacing.EditorTools
             {
                 Shader.SetGlobalFloat("_PSXFF2Debug", 0f);
                 FarForest2.On = wasOn;
+                FarForest3.On = was3;
                 Seasons.Forced = null;
                 SkyModePrefs.ToolSky = -1;
                 Flush();
@@ -185,7 +190,13 @@ namespace PSXRacing.EditorTools
             return s;
         }
 
-        static void Mode(string mode) { FarForest2.On = mode != "old"; }
+        /// <summary>(lure-far3 12-07) old = both rows off; new = FAR FOREST 3 (farforest3); ff2 = round A's farforest2;
+        /// both = the two rows on (farforest3 wins).</summary>
+        static void Mode(string mode)
+        {
+            FarForest2.On = mode == "ff2" || mode == "both";
+            FarForest3.On = mode == "new" || mode == "both";
+        }
 
         static void Condition(Scene s, string dress, string hourName, Vector3 eye)
         {
@@ -208,6 +219,7 @@ namespace PSXRacing.EditorTools
             TimeOfDay.Apply(hour, s.sun);
             s.globals.Apply();
             FarForest2.PushDress(d);
+            FarForest3.PushDress(d);
             DynamicSky.PrimeClouds(eye);
         }
 
@@ -398,11 +410,11 @@ namespace PSXRacing.EditorTools
                     System.Environment.SetEnvironmentVariable(k, kv.Substring(eq + 1).Trim().Replace('/', ','));
                     set.Add(k);
                 }
-                FarForest2.Init();
+                FarForest2.Init(); FarForest3.Init();
                 log.AppendLine($"  variant {parts[0]}: {parts[1]}");
-                Frames(s, stations, new[] { "fall", "winter" }, new[] { "noon", "afternoon" }, new[] { "new" }, "_v" + parts[0].Trim(), false);
+                Frames(s, stations, Env("FF_VDRESSES", "fall,winter").Split(','), Env("FF_VHOURS", "noon,afternoon").Split(','), new[] { "new" }, "_v" + parts[0].Trim(), false);
                 foreach (var k in set) System.Environment.SetEnvironmentVariable(k, null);
-                FarForest2.Init();
+                FarForest2.Init(); FarForest3.Init();
                 Flush();
             }
         }
@@ -524,6 +536,133 @@ namespace PSXRacing.EditorTools
             }
             File.WriteAllText(Path.Combine(outDir, "pop_pairs.tsv"), rows.ToString());
             log.AppendLine($"  pop tour {t[0]:0}-{t[1]:0} m every {t[2]:0} m, pairs {t[3]:0.0} m apart, fall afternoon: {n} samples in {(System.DateTime.Now - t0).TotalMinutes:0.0} min");
+        }
+
+        /// <summary>(lure-far3) The crown sheets AS THE GAME READS THEM: each dress's imported texture (compressed,
+        /// mipped) decoded through the GPU at its full size and at a quarter, for the tile checks.</summary>
+        static void Sheets(string venue)
+        {
+            foreach (var dress in new[] { "Winter", "Spring", "Summer", "Fall", "Snow" })
+            {
+                string path = "Assets/StoreAssets/Gen/FarForest3/" + venue + "_FarCrowns_" + dress + ".png";
+                var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+                if (tex == null) { log.AppendLine("  sheet missing: " + path); continue; }
+                foreach (int size in new[] { tex.width, tex.width / 4 })
+                {
+                    var rt = new RenderTexture(size, size, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+                    rt.Create();
+                    Graphics.Blit(tex, rt);
+                    var prev = RenderTexture.active; RenderTexture.active = rt;
+                    var t = new Texture2D(size, size, TextureFormat.RGB24, false);
+                    t.ReadPixels(new Rect(0, 0, size, size), 0, 0); t.Apply();
+                    RenderTexture.active = prev;
+                    File.WriteAllBytes(Path.Combine(outDir, $"sheet_{venue}_{dress}_{size}.png"), t.EncodeToPNG());
+                    Object.DestroyImmediate(t); rt.Release(); Object.DestroyImmediate(rt);
+                }
+                var imp = AssetImporter.GetAtPath(path) as TextureImporter;
+                log.AppendLine($"  sheet {dress}: {tex.width} x {tex.height} {tex.format}, mips {tex.mipmapCount}, filter {tex.filterMode}, aniso {tex.anisoLevel}, wrap {tex.wrapMode}" +
+                               (imp != null ? $", sRGB {imp.sRGBTexture}" : ""));
+            }
+        }
+
+        /// <summary>COST, AMPLIFIED (lure-far3 12-07; NightR1Shots' clone method). At each station, the chase frame at
+        /// the frame size: every Horizon-layer renderer in view (the far land, the treeline) cloned M - 1 times in
+        /// place (the same matrix: identical depth, LEqual, so each of its pixels is shaded M times), then OLD | NEW |
+        /// OLD triples, each a block of 6 frames drained by a 1-px read; NEW - mean(OLD) / M = the far land's own
+        /// GPU difference a frame. Then the same triples with no clones (the whole frame, unamplified).</summary>
+        static void PerfClone(Scene s, float[] stations)
+        {
+            int w = Mathf.RoundToInt(H * Aspect) & ~1;
+            int horizon = LayerMask.NameToLayer(StageCulling.HorizonLayerName);
+            const int M = 8;
+            int K = int.Parse(Env("FF_PERF_K", "12"), Ci);
+            var one = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+            bool async0 = ShaderUtil.allowAsyncCompilation;
+            ShaderUtil.allowAsyncCompilation = false;
+            SunShadows.HoldSky = true;
+            try
+            {
+                foreach (var m in stations)
+                {
+                    Pose(s, m, out var eye, out var rot, out var vfov, out var shift);
+                    Mode("new");
+                    Condition(s, "fall", "afternoon", eye);
+                    s.cam.transform.SetPositionAndRotation(eye, rot);
+                    if (s.sc != null) s.sc.Configure(s.cam);
+                    s.cam.fieldOfView = vfov;
+                    s.cam.projectionMatrix = ChaseCamera.ShiftedProjection(vfov, (float)w / H, s.cam.nearClipPlane, s.cam.farClipPlane, shift);
+                    SunShadows.RenderFor(s.cam);
+                    var rt = new RenderTexture(w, H, 32, RenderTextureFormat.ARGB32); rt.Create();
+                    void Drain() { var p = RenderTexture.active; RenderTexture.active = rt; one.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); one.Apply(); RenderTexture.active = p; }
+                    double Frame(string mode)
+                    {
+                        Mode(mode);
+                        var req = new RenderPipeline.StandardRequest { destination = rt };
+                        if (s.forest != null) s.forest.DrawNow(s.cam);
+                        RenderPipeline.SubmitRenderRequest(s.cam, req);
+                        Drain();
+                        var sw = System.Diagnostics.Stopwatch.StartNew();
+                        for (int k = 0; k < 6; k++) { if (s.forest != null) s.forest.DrawNow(s.cam); RenderPipeline.SubmitRenderRequest(s.cam, req); }
+                        Drain();
+                        return sw.Elapsed.TotalMilliseconds / 6;
+                    }
+                    string Triples(string tag, int amp)
+                    {
+                        var diffs = new List<double>(); double so = 0, sn = 0;
+                        Frame("old"); Frame("new");
+                        for (int k = 0; k < K; k++)
+                        {
+                            double a = Frame("old"), b = Frame("new"), c = Frame("old");
+                            diffs.Add(b - 0.5 * (a + c)); so += 0.5 * (a + c); sn += b;
+                        }
+                        diffs.Sort();
+                        double mean = 0; foreach (var d in diffs) mean += d; mean /= diffs.Count;
+                        double sd = 0; foreach (var d in diffs) sd += (d - mean) * (d - mean); sd = System.Math.Sqrt(sd / System.Math.Max(1, diffs.Count - 1));
+                        double se = sd / System.Math.Sqrt(diffs.Count);
+                        return string.Format(Ci, "{0}: OLD {1:0.000} ms, NEW {2:0.000} ms a frame; NEW - OLD median {3:+0.000;-0.000} mean {4:+0.000;-0.000} se {5:0.000} ms; PER FRAME (/ {6}): median {7:+0.0000;-0.0000} mean {8:+0.0000;-0.0000} se {9:0.0000} ms ({10} triples)",
+                                             tag, so / K, sn / K, diffs[diffs.Count / 2], mean, se, amp, diffs[diffs.Count / 2] / amp, mean / amp, se / amp, K);
+                    }
+                    log.AppendLine($"  PERF3 {s.id} {m:0} m ({w}x{H}, fall afternoon, sky map held): " + Triples("whole frame, no clones", 1));
+                    Flush();
+                    var planes = GeometryUtility.CalculateFrustumPlanes(s.cam);
+                    var clones = new List<GameObject>();
+                    int nr = 0;
+                    foreach (var r in Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude))
+                    {
+                        if (r.gameObject.layer != horizon || !r.enabled || !r.gameObject.activeInHierarchy || r.gameObject.name == "FF3CostClone" || !GeometryUtility.TestPlanesAABB(planes, r.bounds)) continue;
+                        var mf = r.GetComponent<MeshFilter>();
+                        if (mf == null || mf.sharedMesh == null) continue;
+                        nr++;
+                        for (int k = 1; k < M; k++)
+                        {
+                            var go = new GameObject("FF3CostClone") { hideFlags = HideFlags.DontSave };
+                            go.layer = r.gameObject.layer;
+                            go.transform.SetParent(r.transform, false);
+                            go.AddComponent<MeshFilter>().sharedMesh = mf.sharedMesh;
+                            var r2 = go.AddComponent<MeshRenderer>();
+                            r2.sharedMaterials = r.sharedMaterials;
+                            r2.renderingLayerMask = r.renderingLayerMask;
+                            r2.shadowCastingMode = ShadowCastingMode.Off;
+                            r2.receiveShadows = r.receiveShadows;
+                            clones.Add(go);
+                        }
+                    }
+                    try
+                    {
+                        log.AppendLine($"  PERF3 {s.id} {m:0} m: {nr} Horizon-layer renderers in view x{M}: " + Triples("far land amplified", M));
+                    }
+                    finally { foreach (var go in clones) if (go != null) Object.DestroyImmediate(go); }
+                    rt.Release(); Object.DestroyImmediate(rt);
+                    s.cam.ResetProjectionMatrix();
+                    Flush();
+                }
+            }
+            finally
+            {
+                ShaderUtil.allowAsyncCompilation = async0;
+                SunShadows.HoldSky = false;
+                Object.DestroyImmediate(one);
+            }
         }
 
         /// <summary>COST (fix 12-06). (1) GPU-bound: the far land alone (the Horizon layer, where NEW's work is) at

@@ -1,0 +1,126 @@
+using UnityEngine;
+
+namespace PSXRacing
+{
+    /// <summary>
+    /// FAR FOREST 3 (lure-far3 12-07; LAB row "farforest3", World, PC only, live). The owner, after a test drive of
+    /// Lake Lure on 12-06: "the distant mountains without trees looked very bare with 'tree textures' that only
+    /// covered small portions. I reviewed Gran Turismo 2 and 4 and both look much better." Round A (farforest2, a
+    /// procedural grain on the painted canopy) read as camouflage smudges in winter and drew no treeline.
+    ///
+    /// NEW (PSX/Lit _PSXFarForest3, on materials the scene build gave a crown sheet, _FF3On):
+    ///   * THE FAR CANOPY IS OUR OWN TREES SEEN FROM ABOVE: at the scene build the stage's own far trees (its far
+    ///     forest's species in their planted shares, each dress's leaves or bare twigs, the evergreens dark) are
+    ///     drawn from straight above through PSX/Lit's own albedo and scattered into a seamless crown sheet per dress
+    ///     (PSXRacingBuilder.FarForest3: crowns, the dark gaps between them, the taller crowns over the lower). The
+    ///     far land reads it in world space at true crown scale (<see cref="TileM"/> metres a sheet), mipped and
+    ///     trilinear, so nothing shimmers at 2-9 km.
+    ///   * A TREELINE ON THE RIDGES: upright strips on the far land's crests that make the skyline from the route
+    ///     (found from the DEM at the build), world-anchored, their top a row of crowns, coloured from the same
+    ///     sheet and lit as the land under them; dithered in past the far cards' reach (<see cref="Line"/>).
+    ///   * NO SEAM AT THE CARDS' END: the sheet graded per dress to the far cards in front (<see cref="Grade"/>,
+    ///     measured), and the cards' far edge ending stand by stand (<see cref="Edge"/>).
+    ///   NO HAZE (the owner, 12-06): nothing greys the far land toward the sky.
+    /// OLD = exactly as before (every global here is read only under _PSXFarForest3, and only on a material that
+    /// carries a sheet). With farforest2 on as well, farforest3 wins on every material that carries a sheet.
+    ///
+    /// Tools override any constant with PSX_FF3_TILE / PSX_FF3_EDGE / PSX_FF3_LINE / PSX_FF3_GRADE&lt;dress&gt; =
+    /// "x,y,z,w" (dress 0 Winter, 1 Spring, 2 Summer, 3 Fall, 4 Snow).
+    /// </summary>
+    public static class FarForest3
+    {
+        static readonly int OnId = Shader.PropertyToID("_PSXFarForest3");
+        static readonly int GradeId = Shader.PropertyToID("_PSXFF3Grade");
+        static readonly int TileId = Shader.PropertyToID("_PSXFF3Tile");
+        static readonly int EdgeId = Shader.PropertyToID("_PSXFF3Edge");
+        static readonly int LineId = Shader.PropertyToID("_PSXFF3Line");
+
+        /// <summary>The row's default: OLD until every gate holds (HANDOFF "LAKE LURE FAR MOUNTAINS ROUND 3").
+        /// PSX_FARFOREST3=1 or the LAB row shows NEW.</summary>
+        public static bool Default => false;
+        static bool on = Env("PSX_FARFOREST3") ?? Default;
+
+        public static bool On { get => on; set { on = value; Push(); } }
+
+        /// <summary>Metres one crown sheet covers on each axis, and its texels a side (the bake's own: 0.375 m a
+        /// texel, a 10 m crown 27 texels).</summary>
+        public const float TileM = 384f;
+        public const int SheetPx = 1024;
+
+        /// <summary>Per dress (Winter, Spring, Summer, Fall, Snow): x luminance gain, y saturation gain, z contrast
+        /// about the sheet's own mean, w the stands' slow drift (300-900 m, world-anchored: no tile repeat reads).
+        /// x / y MEASURED against the far tree cards in front (see HANDOFF).</summary>
+        public static readonly Vector4[] GradeDefault =
+        {
+            new Vector4(1.00f, 1.00f, 1.15f, 0.22f),   // Winter
+            new Vector4(1.00f, 1.00f, 1.15f, 0.22f),   // Spring
+            new Vector4(1.00f, 1.00f, 1.15f, 0.22f),   // Summer
+            new Vector4(1.00f, 1.00f, 1.15f, 0.22f),   // Fall
+            new Vector4(1.00f, 1.00f, 1.00f, 0.15f),   // Snow
+        };
+        public static readonly Vector4[] Grade = (Vector4[])GradeDefault.Clone();
+
+        /// <summary>x 1 / the sheet's metres; y..z the land under the far cards turns into the sheet from y to z
+        /// metres from the eye; w the sun the far canopy takes (its crowns' own shade is in the sheet).</summary>
+        public static readonly Vector4 TileDefault = new Vector4(1f / TileM, 500f, 1300f, 0.88f);
+        public static Vector4 Tile = TileDefault;
+        /// <summary>x: the far tree cards' dissolve starts this many metres before the detail fade's own; y: metres a
+        /// stand's far edge comes nearer (world-anchored); z: the stands' size (m); w unused.</summary>
+        public static readonly Vector4 EdgeDefault = new Vector4(450f, 300f, 260f, 0f);
+        public static Vector4 Edge = EdgeDefault;
+        /// <summary>The treeline strips: x..y dithered in from x to y metres from the eye (the far cards dissolve
+        /// 1,980-2,200 m); z the crowns' spacing (m); w the canopy's mean top over the strip's foot (m: the foot
+        /// stands <see cref="LineSinkM"/> under the land).</summary>
+        public static readonly Vector4 LineDefault = new Vector4(1900f, 2250f, 8f, 24f);
+        public static Vector4 Line = LineDefault;
+        /// <summary>The strip's foot under the land (m) and its height (m) (the build's own).</summary>
+        public const float LineSinkM = 10f, LineHeightM = 32f;
+
+        static bool? Env(string k)
+        {
+            var v = System.Environment.GetEnvironmentVariable(k);
+            if (string.IsNullOrEmpty(v)) return null;
+            return v != "0";
+        }
+
+        static Vector4 EnvVec(string k, Vector4 d)
+        {
+            var v = System.Environment.GetEnvironmentVariable(k);
+            if (string.IsNullOrEmpty(v)) return d;
+            var p = v.Split(',');
+            var ci = System.Globalization.CultureInfo.InvariantCulture;
+            for (int i = 0; i < 4 && i < p.Length; i++)
+                if (float.TryParse(p[i], System.Globalization.NumberStyles.Float, ci, out float f)) d[i] = f;
+            return d;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+#if UNITY_EDITOR
+        [UnityEditor.InitializeOnLoadMethod]
+#endif
+        public static void Init()
+        {
+            Tile = EnvVec("PSX_FF3_TILE", TileDefault);
+            Edge = EnvVec("PSX_FF3_EDGE", EdgeDefault);
+            Line = EnvVec("PSX_FF3_LINE", LineDefault);
+            for (int d = 0; d < Grade.Length; d++) Grade[d] = EnvVec("PSX_FF3_GRADE" + d, GradeDefault[d]);
+            Push();
+        }
+
+        /// <summary>A dress was put on (SeasonDress.Apply): its grade.</summary>
+        public static void PushDress(int dress)
+        {
+            int d = Mathf.Clamp(dress < 0 ? (int)Season.Fall : dress, 0, Grade.Length - 1);
+            Shader.SetGlobalVector(GradeId, Grade[d]);
+        }
+
+        public static void Push()
+        {
+            Shader.SetGlobalFloat(OnId, on ? 1f : 0f);
+            Shader.SetGlobalVector(TileId, Tile);
+            Shader.SetGlobalVector(EdgeId, Edge);
+            Shader.SetGlobalVector(LineId, Line);
+            PushDress(SeasonDress.AppliedDress);
+        }
+    }
+}

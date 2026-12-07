@@ -507,6 +507,14 @@ namespace PSXRacing
                 look = "Mountain stages, past the trees' reach (2.2 km): the far slopes keep a forest's grain at every distance (groups of crowns, dark evergreen specks), coloured like the tree cards in front (winter a grey-brown leafless wood, not tan earth); the trees' far edge ends unevenly, stand by stand, instead of on a line. No haze. Default OLD (12-06: not all its gates held). OLD: the smooth painted canopy.",
                 env = new[] { "PSX_FARFOREST2" }, members = new[] { "FarForest2.On" },
             });
+            // far forest 3 (lure-far3 12-07): the far canopy made of the stage's own trees seen from above, a treeline on the ridges (FarForest3.cs)
+            Register(new LabRow
+            {
+                id = "farforest3", group = LabGroup.World, name = "FAR MOUNTAINS: OUR OWN TREES + TREELINE", when = LabWhen.Now, pcOnly = true,
+                def = () => FarForest3.Default,
+                look = "Mountain stages, past the trees' reach (2.2 km): the far slopes are the stage's own trees seen from above (crowns, the dark gaps between them, evergreens dark; in winter grey-brown leafless crowns), coloured to the tree cards in front; the ridges that make the skyline carry a row of tree crowns instead of a smooth line. Needs a stage scene built with it (the sheets and the treeline are made at the build); on an older scene it changes nothing but the cards' far edge. No haze. Default OLD. With FAR MOUNTAINS: FOREST, NOT PAINT on too, this row wins on the far land.",
+                env = new[] { "PSX_FARFOREST3" }, members = new[] { "FarForest3.On" },
+            });
             // noise walls round 2 (12-03): the red wall's surface, live on every standing tile
             Register(new LabRow
             {
