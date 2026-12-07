@@ -120,14 +120,38 @@ namespace PSXRacing.EditorTools
         }
 
         static int b1Samples, b1Fallback;
+        /// <summary>The drawn surface over the rule's frontage ground (the lattice plane), in 5 cm bins from -1 m: what the rule does not see (a walk, a lot's grade).</summary>
+        static readonly int[] b1Over = new int[60];
 
         static float B1Surface(B1Surf s, CityMap map, int tx, int tz, Vector2 p, float yMax)
         {
             b1Samples++;
             bool inTile = Mathf.FloorToInt(p.x / CityMeshes.TileSize) == tx && Mathf.FloorToInt(p.y / CityMeshes.TileSize) == tz;
-            if (inTile && s.Top(p.x, p.y, yMax, out float y)) return y;
+            if (inTile && s.Top(p.x, p.y, yMax, out float y))
+            {
+                b1Over[Mathf.Clamp(Mathf.FloorToInt((y - CityMeshes.FrontGround(map, p.x, p.y) + 1f) / 0.05f), 0, b1Over.Length - 1)]++;
+                return y;
+            }
             b1Fallback++;
             return CityMeshes.LatticeAt(map, p.x, p.y);
+        }
+
+        static string B1OverText()
+        {
+            long n = 0; foreach (int c in b1Over) n += c;
+            if (n == 0) return "no samples";
+            var sb = new StringBuilder();
+            float[] qs = { 0.05f, 0.5f, 0.9f, 0.99f };
+            long acc = 0; int qi = 0;
+            for (int i = 0; i < b1Over.Length && qi < qs.Length; i++)
+            {
+                acc += b1Over[i];
+                while (qi < qs.Length && acc >= qs[qi] * n) { sb.Append($"p{qs[qi] * 100:0} {(i + 1) * 0.05f - 1f:+0.00;-0.00} m, "); qi++; }
+            }
+            long over10 = 0, over20 = 0;
+            for (int i = 0; i < b1Over.Length; i++) { float lo = i * 0.05f - 1f; if (lo >= 0.10f - 1e-4f) over10 += b1Over[i]; if (lo >= 0.20f - 1e-4f) over20 += b1Over[i]; }
+            sb.Append($"over +0.10 m {over10 * 100f / n:0.0}%, over +0.20 m {over20 * 100f / n:0.0}%");
+            return sb.ToString();
         }
 
         static bool B1DoorKind(byte k) => k == CityMeshes.FloorKindShopsCore || k == CityMeshes.FloorKindShopsCov || k == CityMeshes.FloorKindGf || k == CityMeshes.FloorKindFillShop;
@@ -334,7 +358,7 @@ namespace PSXRacing.EditorTools
                 // ---- THE WHOLE PASS: every tile, NEW as built (both rules' floors in each record) ----
                 CityMeshes.FloorFixOn = string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("PSX_SANITY_B1_MODE")) ? true : System.Environment.GetEnvironmentVariable("PSX_SANITY_B1_MODE") != "0";
                 CityMeshes.FloorAudit = new List<CityMeshes.FloorRec>(1 << 16);
-                b1Samples = 0; b1Fallback = 0;
+                b1Samples = 0; b1Fallback = 0; System.Array.Clear(b1Over, 0, b1Over.Length);
                 long ms = 0, tris = 0, subs = 0; int done = 0;
                 var sw2 = System.Diagnostics.Stopwatch.StartNew();
                 foreach (var t in tiles)
@@ -367,6 +391,7 @@ namespace PSXRacing.EditorTools
                     }
                 }
                 Line($"B1 pass: tiles {skip}..{skip + done} of {allTiles}{(skip + done < allTiles ? " (PARTIAL: PSX_SANITY_B1_SKIP=" + (skip + done) + " for the rest)" : " (all)")} built in {ms / 1000f:0.0} s (FLOORFIX={(CityMeshes.FloorFixOn ? 1 : 0)} as built), {res.Count} buildings with an entrance wall, {b1Samples} surface samples ({b1Fallback * 100f / Mathf.Max(1, b1Samples):0.00}% outside the tile or over no drawn surface: the lattice), building triangles {tris}, building submeshes {subs}, {sw2.Elapsed.TotalMinutes:0.0} min");
+                Line($"B1 the drawn surface 1 m out over the rule's lattice frontage (what the floor rule does not see: walks, lot grades): {B1OverText()}");
             }
             finally
             {

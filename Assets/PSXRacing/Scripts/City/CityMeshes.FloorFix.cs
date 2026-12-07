@@ -150,6 +150,30 @@ namespace PSXRacing.City
             return h00 + tz * (h01 - h00) + tx * (h11 - h01);
         }
 
+        /// <summary>PSX_CITY_FLOORFIX_WALK=0: the frontage is the lattice alone (a walk's slab, 10-25 cm over it, not seen).</summary>
+        public static bool FloorFixWalkOn = System.Environment.GetEnvironmentVariable("PSX_CITY_FLOORFIX_WALK") != "0";
+
+        /// <summary>The frontage a door opens on at a plan point: the lattice, or
+        /// where a street's sidewalk is laid there (a walk street, within its
+        /// walk's width of the drawn edge) the walk's slab - the curb's top over
+        /// the road at the crown's height, about (the edge is under the crown
+        /// by its crossfall, the walk rises 2 % from the curb: a door a few cm
+        /// proud of it, never under it).</summary>
+        public static float FrontY(CityMap map, Vector2 p)
+        {
+            float g = FrontGround(map, p.x, p.y);
+            if (!FloorFixWalkOn || !WalksOn) return g;
+            if (!map.NearestRoadPoint(p, 14f, true, out int ei, out float s, out _)) return g;
+            var e = map.edges[ei];
+            if (e.tunnel || e.bridge || !WalkEdge(map, e)) return g;
+            float off = OffRoadModel(e, null, s, p);
+            float w = WalkWOf(map, e);
+            if (off < -0.3f || off > w + 0.3f) return g;
+            return Mathf.Max(g, e.YAt(s) + WalkFrontM);
+        }
+        /// <summary>A sidewalk's slab over its street's crown, as a door meets it.</summary>
+        const float WalkFrontM = 0.12f;
+
         static float NatCorner(CityMap map, int ix, int iz)
         {
             long k = LatticeKey(ix, iz);
@@ -211,7 +235,7 @@ namespace PSXRacing.City
             for (int j = 0; j <= k; j++)
             {
                 var p = Vector2.Lerp(a, c, j / (float)k) + n * FrontOutM;
-                hi = Mathf.Max(hi, FrontGround(map, p.x, p.y));
+                hi = Mathf.Max(hi, FrontY(map, p));
             }
             return hi;
         }
@@ -253,7 +277,7 @@ namespace PSXRacing.City
         {
             float hi = FrontHigh(map, pa, pc, n);
             var m = (pa + pc) * 0.5f + n * FrontOutM;
-            return Mathf.Max(FrontGround(map, m.x, m.y), hi - StepBuryM);
+            return Mathf.Max(FrontY(map, m), hi - StepBuryM);
         }
 
         // ------------------------------------------------------------------
