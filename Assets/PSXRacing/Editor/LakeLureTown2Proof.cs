@@ -157,7 +157,9 @@ namespace PSXRacing.EditorTools
             // ---- the fix round (12-06 late): the detail ceiling masks (every pass), and for the NEW pass the pop-in
             // drive, the night tile boards and lamp-lit facades, and the Enhanced / HD binding check
             if (Env("T2_MASKS") == "1") sb.Append(Masks(cam, dir, pass, stations, Pose, sun, g));
-            if (pass == Env("T2_EXTRA_PASS", "new"))
+            // T2_EXTRA_PASS: the passes that get the extras, comma separated ("old,new" drives both towns over the
+            // same eyes, so a culling difference can be put down to the town that has it or to the stage)
+            if (("," + Env("T2_EXTRA_PASS", "new") + ",").Contains("," + pass + ","))
             {
                 if (Env("T2_TILES") == "1") sb.Append(NightTiles(cam, dir, path, Pose, sun, g));
                 if (Env("T2_TIERS") == "1") sb.Append(Tiers());
@@ -351,7 +353,8 @@ namespace PSXRacing.EditorTools
                 if (g != null) g.Apply();
                 PSXScreenshotTool.SetNightGlow(hour == TimeOfDay.Night);
                 int k = 0, abN = 0, abPop = 0; long abPx = 0; int worstPx = 0; float worstAt = -1f, worstBlock = 0f, worstBlockAt = -1f;
-                Color32[] worstA = null, worstB = null;
+                Color32[] worstA = null, worstB = null, blockA = null, blockB = null;
+                var abCsv = new StringBuilder("m,px_over_8,largest_block\n");
                 var tables = new List<(float m, Dictionary<Vector3Int, float> w)>();
                 int maxPushed = 0;
                 for (float m = m0; m <= m1 + 0.01f; m += 2.5f, k++)
@@ -395,8 +398,17 @@ namespace PSXRacing.EditorTools
                             blk = Mathf.Max(blk, s / 64f);
                         }
                     abN++; abPx += px; if (px > 0) abPop++;
+                    abCsv.AppendLine($"{m:0.0},{px},{blk:0.0}");
                     if (px > worstPx) { worstPx = px; worstAt = m; worstA = A; worstB = B; }
-                    if (blk > worstBlock) { worstBlock = blk; worstBlockAt = m; }
+                    if (blk > worstBlock) { worstBlock = blk; worstBlockAt = m; blockA = A; blockB = B; }
+                }
+                File.WriteAllText(Path.Combine(ddir, $"cull_ab_{hname}.csv"), abCsv.ToString());
+                if (blockA != null)
+                {
+                    var t = new Texture2D(qw, qh, TextureFormat.RGB24, false);
+                    t.SetPixels32(blockA); t.Apply(); File.WriteAllBytes(Path.Combine(ddir, $"block_{hname}_culled.png"), t.EncodeToPNG());
+                    t.SetPixels32(blockB); t.Apply(); File.WriteAllBytes(Path.Combine(ddir, $"block_{hname}_unculled.png"), t.EncodeToPNG());
+                    Object.DestroyImmediate(t);
                 }
                 sb.AppendLine($"  DRIVE {hname}: {k} frames; CULLING A/B at {abN} eyes: {abPop} with any pixel off by > 8 levels (the worst {worstPx} px of {qw * qh} at {worstAt:0} m), the largest 8x8 block mean step {worstBlock:0.0} levels at {worstBlockAt:0} m; {abPx} px in all");
                 if (worstA != null)
