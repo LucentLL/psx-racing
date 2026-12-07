@@ -340,11 +340,14 @@ def openings():
         if curtain:
             cx0, cx1, ccol = curtain
             d.rectangle(R(x0 + (x1 - x0) * cx0, y0, x0 + (x1 - x0) * cx1, y1), fill=ccol)
-        g = int(rr.integers(1, 255))
-        dn.rectangle(R(x0, y0, x1, y1), fill=(255, g, 255 if shop else 0))
+        # ONE id a cell (a window, a door, a shopfront), never a pane: PSX/Lit decides lit or dark by it, and a
+        # window must never be half lit
+        dn.rectangle(R(x0, y0, x1, y1), fill=(255, cell_id[0], 255 if shop else 0))
     # ---- windows: 4 cells 256 x 384 (grid) on the top-left
     WIN = [((246, 246, 240), 3, 2, 3, 2), ((52, 90, 64), 2, 1, 2, 1), ((196, 200, 204), 1, 1, 1, 1), ((104, 70, 44), 2, 2, 2, 2)]
+    cell_id = [1]
     for k, (fc, ux, uy, lx, ly) in enumerate(WIN):
+        cell_id[0] = 31 + 40 * k
         x0, y0, x1, y1 = k * 256, 0, k * 256 + 256, 384
         d.rectangle(R(x0, y0, x1, y1), fill=fc)
         st = 16; mid = 192
@@ -370,6 +373,7 @@ def openings():
     # ---- doors: 4 cells 256 x 384 (grid) under the windows
     DOOR = [(246, 246, 240), (46, 86, 58), (110, 74, 46), (150, 44, 40)]
     for k, dc in enumerate(DOOR):
+        cell_id[0] = 47 + 40 * k
         x0, y0, x1, y1 = k * 256, 384, k * 256 + 256, 768
         d.rectangle(R(x0, y0, x1, y1), fill=dc)
         dk = tuple(int(c * 0.72) for c in dc); lt = tuple(min(255, int(c * 1.12)) for c in dc)
@@ -399,6 +403,7 @@ def openings():
             ((236, 234, 226), 'c', 'wood'), ((96, 64, 40), 'c', 'logs'), ((36, 66, 120), 'cc', 'wood')]
     GOODS = [(196, 60, 50), (230, 190, 70), (70, 120, 170), (90, 150, 90), (220, 220, 210), (150, 100, 60), (180, 120, 170)]
     for k, (fc, door, kick) in enumerate(SHOP):
+        cell_id[0] = 23 + 37 * k
         col_, row_ = k % 2, k // 2
         x0, y0 = 1024 + col_ * 512, row_ * 340
         x1, y1 = x0 + 512, y0 + 340
