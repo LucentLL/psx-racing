@@ -31,7 +31,10 @@ namespace PSXRacing.EditorTools
     public static partial class PSXRacingBuilder
     {
         /// <summary>The switch's default when PSX_STAGETOWN2 is unset (decided by the round's gates).</summary>
-        internal const bool Town2Default = false;
+        /// <summary>ON since PC104 (12-07, coordinator): built-game check at Lake Lure's town, PC103 | PC104 alternated
+        /// twice on one screen: avg 314 / 284 fps | 372 / 366 fps (no cost), and the town lit at night by its 91
+        /// lanterns where PC103 was black. PSX_STAGETOWN2=0 = the old town (a stage scene build).</summary>
+        internal const bool Town2Default = true;
         internal static bool Town2On
         {
             get

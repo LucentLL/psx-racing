@@ -1,3 +1,13 @@
+# PC104 SHIPPED 12-07 02:43 (coordinator): both shortcuts open `C:\Users\mcgee\PSXRelease\Win64_PC104`; PC103 recycled
+
+**Source** mountain-nm 4f9576ae, exe 01:36, FULL city bake d3548df5f765 (the arrows rule is city code), the Lake Lure stage scene rebuilt in PSXLab with `PSX_STAGETOWN2=1` (StageLab + PatchStages; report 51 FAIL lines, all EDGE FACE on rock banks, no earlier Lake Lure report to compare).
+- **Ramp forks round 2, arrows rule ON** (`PSX_CITY_FORKS2` unset = arrows; 0 = old; 1 = + the nose fillet, opt-in): no ONLY / turn arrows in the lanes of a ramp that splits into ramps (264 approaches at 228 nodes); street turn lanes keep theirs. Gate ALL 17,271 (baseline 17,279). The nose fillet is NOT shipped: it raises SHIFT +146, SJOG +69, SURFACE +57 and adds about 0.85 s to the city load.
+- **Lake Lure town round B** (`lure-town`): modelled lantern posts lit at night with Glow markers (91), facades with recessed windows / trim / Enhanced tier (HD staged in scratch `lakelure1206/town/hd_release`, not released), baked shade. Code default now NEW (`Town2Default = true`).
+**Tests:** 17 tours, 17 SOUND OK, 0 exceptions, 0 shader problems, ONROAD OK; LAB CHECK OK (LakeLure pass 14).
+**Built-game check (`pc104/look104.ps1`):** the town section (5.0-7.3 km, 65 s) PC103 | PC104 alternated twice on one screen: avg 314 / 284 fps | 372 / 366 fps, p99 5.6 / 6.3 | 4.1 / 4.4 ms: the new town costs nothing measurable (it is faster). Night pictures: PC103's town is black but for the headlights, PC104's street is lit by the lanterns with lit windows; the lamps' starbursts are large. Pop-in was not measured frame by frame.
+**NOT in PC104:** round A far forest (`lure-far` 6caa52f6, pushed, not merged: NOT MET after review; it also holds the Lake Lure wide-grid restore that needs its own measured build); the Afterdark night round 1 (running).
+**Sandbox:** Codex's PSXLab files (12-06 09:28 on) set aside in `C:\Users\mcgee\PSXWork\codex_psxlab_files_2026-12-07\` for the build and put back after it (CivicMount29 with its metas); `civic_eg.obj` left as the build put it (the repo's EG v30), Codex's older copy is in that folder.
+
 # RAMP FORKS ROUND 2 12-06 (agent "forks2", branch `road-forks2` from `mountain-nm` ccd11cde, code head 9e3f0037; NOT pushed, NOT merged, NOT built): item 1 MET (gate OK with `=arrows`); item 2 NOT MET (the nose fillet is smooth in the pictures but raises the line gate: SHIFT, SJOG, SURFACE); switch default OLD
 
 **Switch `PSX_CITY_FORKS2`, LAB row `forks2` (World, BuiltIn): unset / 0 = as before (DEFAULT); `=1` = arrows rule + nose fillet;
