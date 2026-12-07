@@ -1,3 +1,106 @@
+# WET SSR v2 12-07 (agent wet-ssr2, Afterdark round 2 = study step 3 items 1, 2, 4; branch `wet-ssr2` from mountain-nm 644516fa; PUSHED, NOT merged, NOT built): LAB row `wetssr2`, default OFF. Look MET in the editor (rough, streaked, contact-hardened). OFF costs nothing: MET (byte-identical programs). Cost MET by round 1's clone method (+0.36 / +0.38 ms a 4K frame, budget +0.5); the direct frame timing is noisy (+0.33 / +0.62, se 0.28 / 0.13)
+
+Brief: `scratchpad\afterdark1207\BRIEF_round2.md`. Scratch (every path below): `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\afterdark1207\r2\`.
+**Switch:** LAB row `wetssr2` (Lights, NOW = live, PC only), "WET ROAD: ROUGH, STREAKED REFLECTIONS", **default OFF** (`WetSSR2.Default => false`); env `PSX_WETSSR2` = 0|1 holds it. The WetPass reads `WetSSR2.On` every frame.
+
+## What it does (`Scripts/WetSSR2.cs`; `Shaders/PSXWetSSR.cginc` under `#ifdef PSX_WETSSR2`; `Scripts/SpeedBlurFeature.cs` WetPass)
+- **1 Contact hardening: MET.**
+  - With the row on, the WetPass also makes a HALF-SIZE copy of the frame with a mip chain, `_PSXSSRMips`: a bilinear 2 x 2 blit from the copy, then `GenerateMips` in an unsafe pass.
+  - It is read through the full copy's own sampler, made trilinear and anisotropic while the row is on, so the pass adds no sampler.
+  - The footprint is the cone's width where the ray met: `FilmCone` 0.005 per metre of ray on the rain film, `PoolCone` 0.002 in a RAIN 2 pool, times the metres up the ray (`SSRMarch2`). A wall's foot on the road stays sharp; its top and the far towers blur.
+  - Why half size: Unity's D3D12 GenerateMips costs a fixed ~0.29 ms on the 3832 x 2054 frame. That holds in any format (sRGB, UNorm, half float, 10:10:10:2), with or without UAV, at 12 levels or 6 (`a7`, `a8`, `a9`). At 1916 x 1027 it costs 0.09 ms (`a10`).
+  - The half-size chain looks the same as the full one (`a11_sheets\HALF_vs_FULL_chain_square.jpg`: mean |d| 0.0015 at dusk, 0.0004 at night).
+- **2 The streak: MET.**
+  - The footprint is `Stretch` 6 times longer down the screen than across it at a grazing look (1 + 5 (1 - N.V); round looking straight down). Its half-length is capped at 0.04 of the frame's height.
+  - It is ONE gradient tap, walked by the texture unit's anisotropic filter (8x = the stretch rounded up) at the mip of the short side.
+  - 12 explicit trilinear taps were tried (sweep `a2`): wider and softer across, 12x the fetches; dropped.
+- **4 Emitters: MET.** The tap filters the emitter mask (alpha) with the colour, so `base.a + met.a x kk` still keys PSX/Blit's halation on reflected lamps and windows. An emitter's light is lifted back over the 8-bit clip by `EmitterBoost` 8 x its filtered alpha; without it, a lamp head written at 1.0 and smeared down a streak fades to nothing.
+- **Near pass: built, default OFF (`WetSSR2.NearPass`).** On a miss, it takes the march's nearest pass over an emitter standing up off the water: the half of a lamp's streak toward the lens. At the four spots it changed nothing measurable (road luma within 0.0001 of `new`), so it is off. It is kept for a later round (the tool's `near` mode).
+- **Tuning:** two sweeps (`a2_sweep\`, `a4_sweep\`: OLD and 5-7 settings at the Square, Elizabeth and W Trade, night and dusk).
+  - FilmCone 0.008-0.035, or a half-length past 0.04, washed the Square's tower out to a dull sheen at dusk.
+  - 0.005 x 6 x 0.04 keeps it as bright vertical streaks of its window columns.
+- **Dither: not needed.** The copies are sRGB 8-bit and filtered in linear space, and the film grain dithers the output. Dark-road plateaus match OLD (`a11_sheets\BANDING_*.jpg`):
+  - identical vertical neighbours: 18.3 vs 18.5 % at the Square, 14.9 vs 14.1 % at Elizabeth;
+  - longest same-code run: 18 vs 18 px, 15 vs 12 px.
+- Item 3 (porosity, puddles): NOT built (per the brief).
+- Android: untouched (no SSR). `WetSSR2VariantStripper` keeps the variant out of non-Windows builds.
+
+## OFF costs nothing (round 1's lesson): MET
+- All new shader code is the `PSX_WETSSR2` variant of PSX/Lit's WetSSR pass only (`#pragma multi_compile_fragment __ PSX_WETSSR2`). It is a GLOBAL keyword that the WetPass sets with `cmd.SetKeyword` around its own `DrawRendererList` and clears after, only while the row is on. No uniform branch was added to any OFF program.
+- **Compile proof:** every OFF program is byte-identical to the base, **14 of 14**.
+  - Method: `WetSSR2Shots`, PSX_W2_COMPILE, against mountain-nm 644516fa's shaders copied in as `PSX/LitW2Base`.
+  - Pass 0 `[]`, `PSX_HD`, `PSX_FACADE+PSX_HD`, `PSX_SKYVIS`, `PSX_HD+PSX_GROUNDBLEND`; pass 1 `[]`, `PSX_SKYVIS`. Vertex and fragment, D3D.
+- **C#:** with the row off, the WetPass records exactly its old passes: the same copy, no half copy, no mips. The only additions are a bool read and four data fields a frame.
+
+## Numbers per spot (EDITOR, PC profile, HD, 3832 x 2054 through PSX/Blit; road = the frame's lower 45 %; `a11_sheets\numbers.tsv`)
+
+| Spot | Weather | Frame changed (\|dY\| > 0.02) | Road detail (mean \|Laplacian\|), OLD -> NEW | Road mean luma, OLD -> NEW |
+|---|---|---|---|---|
+| Trade at Tryon (S Tryon toward the Square) | night rain | 2.6 % | 0.0242 -> 0.0230 (-5 %) | 0.1538 -> 0.1548 |
+| | dusk rain | 9.4 % | 0.0358 -> 0.0313 (-13 %) | 0.2457 -> 0.2531 |
+| Elizabeth Ave under I-277 | night rain | 0.7 % | 0.0287 -> 0.0281 | 0.1640 -> 0.1642 |
+| | dusk rain | 2.7 % | 0.0440 -> 0.0391 (-11 %) | 0.2851 -> 0.2859 |
+| W Trade under I-77 | night rain | 0.6 % | 0.0324 -> 0.0322 | 0.2683 -> 0.2682 |
+| | dusk rain | 3.3 % | 0.0726 -> 0.0707 | 0.3269 -> 0.3265 |
+| Myers Park, Queens Road West | night rain | 0.7 % | 0.0444 -> 0.0440 | 0.5230 -> 0.5229 |
+| | dusk rain | 1.2 % | 0.0488 -> 0.0477 | 0.5350 -> 0.5350 |
+
+- **The mean is kept:** the blur moves light, it does not remove it.
+- **The Square at dusk:** +0.007, the emitter boost on its lit windows. Its mid-tone road pixels (0.2-0.5) go 1.81 M -> 1.99 M: the streaks.
+
+## Shimmer: the slow pass (8 frames 0.139 m apart = 30 km/h at 60 fps, night rain; `a11_sheets\shimmer_*.txt`, `PASS_*.gif`)
+Frame-to-frame change on the road, OLD -> NEW. The rain rings run on the editor's wall clock in both.
+- **Square:** mean |dY| 0.01486 -> 0.01431; pixels over 0.05: 6.13 -> 5.70 %; temporal 2nd difference over 0.05: 12.79 -> 12.07 %. Less shimmer.
+- **W Trade:** 0.01990 -> 0.01982; 9.19 -> 9.17 %; 16.68 -> 16.62 %. Unchanged.
+
+## Cost (RTX 3070, D3D12 editor = the PC player's API per his 12-06 Player.log; 3832 x 2054, night rain, chase pose; `a11\wetssr2_log.txt`)
+**Budget +0.5 ms: MET by parts (round 1's clone method, the brief's model).**
+- **The pass's own extra:** the wet renderers in view cloned x8; the WetSSR pass has no depth test, so it shades 8 times.
+  - Per frame, Square +0.225 ms (mean +0.278, se 0.052); W Trade +0.245 (mean +0.323, se 0.074).
+  - Less the half copy and mips' 1/8: **+0.206 / +0.226 ms**.
+- **The half copy + its mips:** **0.154 / 0.153 ms** a frame.
+- **Sum: +0.36 / +0.38 ms** on medians, +0.41 / +0.49 on means.
+- **The frame as it is** (row on against off; 12 interleaved triples of 6 drained renders): Square +0.329 ms (mean +0.714, se 0.276); W Trade +0.615 (mean +0.504, se 0.135). Too noisy this run to confirm or refute the 0.5. Earlier runs were consistent with the parts:
+  - a5, the full-size chain: +0.67 / +0.56;
+  - a8, a 6-level full-size chain: +0.61 / +0.67.
+- **History:**
+  - First settings, a3 (anisotropy 16, full-size chain): +0.70 / +0.71 a frame.
+  - Anisotropy 8 took ~0.06 ms off the pass.
+  - The half-size chain took 0.29 -> 0.15 ms off the mips.
+- **Near pass, if turned on:** +0.287 / +0.346 per frame (vs +0.225 / +0.245 without), about +0.06 to +0.10 ms.
+- **Row OFF:** zero by construction (the programs and passes above).
+
+## Compile: 0 errors (D3D11 bytecode and GLES3)
+- **PSX/Lit pass 1 (WetSSR):** `PSX_WETSSR2` 1365 instructions (OFF 1284), with `PSX_SKYVIS` 1366 (1285). **Samplers 6 (max s5) with and without the row: none added.** The half chain shares the copy's sampler.
+- **Pass 0:** unchanged and identical to 644516fa: default 5784 / 10 samplers, HD 5974 / 12, facade+HD 7376 / 12, SKYVIS 5794 / 10, HD+groundblend 6102 / 13.
+- GLES3x compiles both passes, every variant above.
+- **The coordinator's `SamplerBudgetCheck` (`r2\sampler_budget_a6.txt`, on the first commit; pass 0 and pass 1's no-keyword programs are unchanged since): SAMPLER BUDGET OK (148 compiles).**
+
+## Sheets (EDITOR, OLD | NEW: half size, plus a full-size crop round the largest change; night rain and dusk rain)
+- **Spots:** `a11_sheets\SHEET_square.jpg`, `SHEET_elizB.jpg`, `SHEET_wtradeB.jpg`, `SHEET_myers.jpg`, with `numbers.tsv`.
+- **Slow passes:** `PASS_square.gif`, `PASS_wtradeB.gif`, `shimmer_*.txt`.
+- **Checks:** `BANDING_*.jpg` (contrast x4); `HALF_vs_FULL_chain_square.jpg`.
+- **Sweeps:** `a2_sweep\` and `a4_sweep\` (`SWEEP_*.jpg` grids, `SWEEPCROP_*.jpg` full-size crops).
+- **Raw PNGs:** `a11\`.
+- **Tool:** `-executeMethod PSXRacing.EditorTools.WetSSR2Shots.Run`; job script `r2\job.ps1`.
+  - Env: PSX_W2_PLACES / MODES / WEATHERS / PASS / TIME / COMPILE / MIPFMT.
+  - Modes: `old`, `new`, `near`, `nonm`, `new@film@stretch@boost@halflength`.
+
+## NOT met / NOT verified
+- **Lamp streaks run mainly AWAY from the lens** wherever the ray toward the lens misses into open sky. The near pass that should fill that half is built but OFF (no measured effect at the four spots). The video's long streaks toward the lens are only partly reproduced. Under I-277 the lit opening beyond the deck streaks well; lamps against open sky do not.
+- **Cost:** MET only by parts. The direct frame timing in this run is too noisy to confirm (W Trade median +0.62, se 0.13).
+- **Proof gaps:**
+  - the built game (no exe) and the LAB flip in a player;
+  - motion in a player: the slow pass is edit mode, 2 of the 4 spots, 30 km/h only (no 120 km/h pass);
+  - a GPU profiler capture: drained wall-clock timing instead, round 1's method;
+  - the cockpit view, and the speed blur together with this.
+- **Emitter boost 8:** an art choice the owner should judge. It brightens the reflections of lit windows (Square dusk road mean +0.007).
+
+## Files
+- **NEW:** `Scripts/WetSSR2.cs`, `Editor/WetSSR2Shots.cs` (+ .meta; also holds `WetSSR2VariantStripper`).
+- **Changed:** `Scripts/SpeedBlurFeature.cs` (WetPass), `Scripts/Lab/LabSwitches.cs` (the row), `Shaders/PSXWetSSR.cginc`, `Shaders/PSXLit.shader` (one pragma on the WetSSR pass).
+- The branch first merged mountain-nm 644516fa (fast-forward), as the coordinator asked.
+
 # PC105 SHIPPED 12-07 08:07 (coordinator): both shortcuts open `C:\Users\mcgee\PSXRelease\Win64_PC105`; PC104 recycled
 
 **Source** mountain-nm fe01340d, exe 07:02, city bake reused d3548df5f765 (no city code changed since PC104), the Lake Lure stage scene rebuilt in PSXLab (StageLab + PatchStages; report 53 FAIL lines: 52 EDGE FACE on rock banks + the summary line, against PC104's 51).
