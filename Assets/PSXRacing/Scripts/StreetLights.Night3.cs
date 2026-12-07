@@ -218,7 +218,8 @@ namespace PSXRacing
             if (n3Lamps > 0)
             {
                 n3Cmd.SetViewProjectionMatrices(Matrix4x4.identity, SplatProj(span));
-                n3Mat.SetVector(SplatRId, new Vector4(1f / (N3PoolM * N3PoolM), 1f / (N3GlowM * N3GlowM), N4UScale, 0f));
+                // w: (round 3; fix round) the penumbra and the texels' coverage (PSXLampSplat pass 0; 0 while NIGHT 4 is off)
+                n3Mat.SetVector(SplatRId, new Vector4(1f / (N3PoolM * N3PoolM), 1f / (N3GlowM * N3GlowM), N4UScale, Night4 && N4Penumbra ? 1f : 0f));
                 N4BindSplat(n3Mat);
                 n3Cmd.DrawMesh(n3Mesh, Matrix4x4.Translate(new Vector3(-origin.x, -origin.y, 0f)), n3Mat, 0, 0);
             }
