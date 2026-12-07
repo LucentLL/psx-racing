@@ -2302,8 +2302,7 @@ Shader "PSX/Lit"
                 // fetch (taken here for the same reason)
                 float3 dWx = ddx(i.wpos);
                 float3 dWy = ddy(i.wpos);
-                // ...and the uv's, for a far forest 3 treeline strip's crown sheet (taken here for the same reason)
-                float2 ff3UvDx = ddx(uv), ff3UvDy = ddy(uv);
+                // (a far forest 3 treeline strip's uv derivatives follow from these: no derivative of its own, below)
             #ifdef PSX_HD
                 // ...and the uv's, for the HD normal's frame (taken here too)
                 float2 uvDx = ddx(uv), uvDy = ddy(uv);
@@ -2765,6 +2764,18 @@ Shader "PSX/Lit"
                     // canopy, and dithered in past the forest's own reach
                     // FAR FOREST 3: this material carries a crown sheet and the row is on
                     bool ff3 = _PSXFarForest3 > 0.5 && _FF3On > 0.5;
+                    // FAR FOREST 3's TREELINE STRIP (fix 12-07, D9: no ddx / ddy of its own on any pixel): its uv is metres
+                    // along the line (u = the world position along it, from a fixed origin) and metres up; the line runs
+                    // square to the strip's upright face, so the uv's screen derivatives follow from the world position's
+                    // (dWx, dWy above, taken for every pixel anyway). Only on a strip; the row OFF draws none.
+                    float2 ff3UvDx = float2(0.0, 0.0), ff3UvDy = float2(0.0, 0.0);
+                    if (_HorizonFringe > 1.5)
+                    {
+                        float3 l3N = cross(dWx, dWy);
+                        float2 l3A = normalize(float2(l3N.z, -l3N.x) + float2(1e-7, 0.0));
+                        ff3UvDx = float2(dot(dWx.xz, l3A), dWx.y);
+                        ff3UvDy = float2(dot(dWy.xz, l3A), dWy.y);
+                    }
                     if (_HorizonFringe > 0.5)
                     {
                         float2 cnPx = floor(i.pos.xy);
@@ -2806,15 +2817,31 @@ Shader "PSX/Lit"
                                 float2 f3Q = f3Line ? uv * _PSXFF3Tile.x + float2(0.37, 0.71) : cnW * _PSXFF3Tile.x;
                                 float2 f3Dx = (f3Line ? ff3UvDx : dWx.xz) * _PSXFF3Tile.x;
                                 float2 f3Dy = (f3Line ? ff3UvDy : dWy.xz) * _PSXFF3Tile.x;
-                                float3 f3C = PSX_FF3_GRAD(f3Q, f3Dx, f3Dy).rgb;
-                                // NO STRETCHED CROWNS: on a steep facet the sheet is laid across its face as well (the
-                                // side projection along the facet's own bearing), blended in from 32 to 53 degrees
-                                if (!f3Line && cnNg.y < 0.85)
+                                float3 f3C;
+                                if (f3Line) f3C = PSX_FF3_GRAD(f3Q, f3Dx, f3Dy).rgb;
+                                else
                                 {
-                                    bool f3Z = abs(cnNg.z) > abs(cnNg.x);
-                                    float2 f3S = (f3Z ? i.wpos.xy : i.wpos.zy) * _PSXFF3Tile.x + 0.5;
-                                    float2 f3Sx = (f3Z ? dWx.xy : dWx.zy) * _PSXFF3Tile.x, f3Sy = (f3Z ? dWy.xy : dWy.zy) * _PSXFF3Tile.x;
-                                    f3C = lerp(f3C, PSX_FF3_GRAD(f3S, f3Sx, f3Sy).rgb, smoothstep(0.85, 0.6, cnNg.y));
+                                    // NO STRETCHED CROWNS (fix 12-07, D3): TRIPLANAR - the sheet laid on the three world
+                                    // planes, each weighted by its share of the land's (smooth) normal to the 4th power, so
+                                    // a steep face takes the side planes and no plane switches hard between facets (job 4's
+                                    // XY / ZY switch striated the crowns where facets met); a plane under 2 % is not read
+                                    // (one fetch on gentle land, two or three on steep faces)
+                                    float3 f3W = cnNg * cnNg; f3W *= f3W;
+                                    f3W /= max(f3W.x + f3W.y + f3W.z, 1e-5);
+                                    f3C = float3(0.0, 0.0, 0.0);
+                                    float f3Ws = 0.0;
+                                    if (f3W.y > 0.02) { f3C += PSX_FF3_GRAD(f3Q, f3Dx, f3Dy).rgb * f3W.y; f3Ws += f3W.y; }
+                                    if (f3W.x > 0.02)
+                                    {
+                                        float2 f3S = i.wpos.zy * _PSXFF3Tile.x + float2(0.5, 0.21);
+                                        f3C += PSX_FF3_GRAD(f3S, dWx.zy * _PSXFF3Tile.x, dWy.zy * _PSXFF3Tile.x).rgb * f3W.x; f3Ws += f3W.x;
+                                    }
+                                    if (f3W.z > 0.02)
+                                    {
+                                        float2 f3S = i.wpos.xy * _PSXFF3Tile.x + float2(0.13, 0.5);
+                                        f3C += PSX_FF3_GRAD(f3S, dWx.xy * _PSXFF3Tile.x, dWy.xy * _PSXFF3Tile.x).rgb * f3W.z; f3Ws += f3W.z;
+                                    }
+                                    f3C /= max(f3Ws, 1e-5);
                                 }
                                 // contrast about the sheet's own mean (.z), then the stands' slow drift (.w, 300-900 m,
                                 // world-anchored: the sheet's repeat never reads at 2-9 km); x 2: the sheet holds half

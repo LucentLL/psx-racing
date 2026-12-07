@@ -60,7 +60,8 @@ namespace PSXRacing
             // 3's leafless crowns.
             // (z again from job 3's fine texture, ~ z x gain: fall 5.74 at 0.55, summer / spring 5.07 at 0.8, winter
             // 2.95 at 1.4 -> fall 0.75 and summer / spring 1.2 for the real 7.8; winter 2.1 for ~4.5 at its darker level)
-            new Vector4(0.222f, 1.155f, 2.10f, 0.22f),   // Winter (pass 1 measured 0.954 at 0.200)
+            // (fix 12-07, D6: winter is a twig haze over the litter now, not dark crowns x 2.1 contrast - the cobbles)
+            new Vector4(0.222f, 1.155f, 1.40f, 0.22f),   // Winter (pass 1 measured 0.954 at 0.200)
             new Vector4(0.511f, 0.975f, 1.20f, 0.22f),   // Spring (3 stations; pass 1 0.994 at 0.503)
             new Vector4(0.513f, 0.975f, 1.20f, 0.22f),   // Summer (3 stations; pass 1 0.991 at 0.503)
             new Vector4(0.494f, 0.986f, 0.75f, 0.22f),   // Fall (pass 1 0.991 at 0.485)
@@ -73,8 +74,11 @@ namespace PSXRacing
         public static readonly Vector4 TileDefault = new Vector4(1f / TileM, 500f, 1300f, 0.88f);
         public static Vector4 Tile = TileDefault;
         /// <summary>x: the far tree cards' dissolve starts this many metres before the detail fade's own; y: metres a
-        /// stand's far edge comes nearer (world-anchored); z: the stands' size (m); w unused.</summary>
-        public static readonly Vector4 EdgeDefault = new Vector4(450f, 300f, 260f, 0f);
+        /// stand's far edge comes nearer (world-anchored); z: the stands' size (m); w unused.
+        /// FIX 12-07 (review D1, blocker): 0 / 0 - the far cards end exactly as OLD. The pull (450 / 300) dissolved the
+        /// cards standing on ridges 1.2-2.2 km away into see-through ghost crowns over a bare crest, where nothing
+        /// replaces them (the treeline stands past 2.05 km from the route). Kept as a tool override (PSX_FF3_EDGE).</summary>
+        public static readonly Vector4 EdgeDefault = new Vector4(0f, 0f, 260f, 0f);
         public static Vector4 Edge = EdgeDefault;
         /// <summary>The treeline strips: x..y dithered in from x to y metres from the eye (the far cards dissolve
         /// 1,980-2,200 m); z the crowns' spacing (m); w the canopy's mean top over the strip's foot (m: the foot
@@ -83,6 +87,10 @@ namespace PSXRacing
         public static Vector4 Line = LineDefault;
         /// <summary>The strip's foot under the land (m) and its height (m) (the build's own).</summary>
         public const float LineSinkM = 10f, LineHeightM = 40f;
+        /// <summary>The most PSX/Lit's crown profile (PSXFF3Top) rises over <see cref="Line"/>.w: a crown +3, a tall one
+        /// +2, the clumps +3 and +2 (m). The build asserts Line.w + this stays under <see cref="LineHeightM"/> (a crown
+        /// cut flat by the strip's own top drew job 1's battlements).</summary>
+        public const float TopOverMeanM = 10f;
 
         static bool? Env(string k)
         {
@@ -115,13 +123,17 @@ namespace PSXRacing
             Push();
         }
 
-        /// <summary>A dress was put on (SeasonDress.Apply): its grade.</summary>
+        /// <summary>A dress was put on (SeasonDress.Apply): its grade, and the treeline's sheet for it (row on).</summary>
         public static void PushDress(int dress)
         {
             int d = Mathf.Clamp(dress < 0 ? (int)Season.Fall : dress, 0, Grade.Length - 1);
             Shader.SetGlobalVector(GradeId, Grade[d]);
+            FarForest3Scene.ApplyAll(on, dress);
         }
 
+        /// <summary>The globals, and every stage scene's far forest 3 parts (FarForest3Scene, fix 12-07 D9): row OFF =
+        /// the treeline's renderers off and no sheet bound on any material - the scene draws and binds what a scene
+        /// built without far forest 3 does.</summary>
         public static void Push()
         {
             Shader.SetGlobalFloat(OnId, on ? 1f : 0f);

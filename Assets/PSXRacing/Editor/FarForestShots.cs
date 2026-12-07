@@ -77,6 +77,15 @@ namespace PSXRacing.EditorTools
                 {
                     // (lure-far3) the crown sheets re-baked from this scene's own far plantings (no scene build)
                     if (sets.Contains("rebake")) { log.AppendLine("  REBAKE " + PSXRacingBuilder.RebakeFarForest3Sheets(venue)); Flush(); }
+                    // (fix 12-07, D9) the row OFF costs nothing: what it draws and binds, OFF against the base
+                    if (sets.Contains("d9"))
+                    {
+                        bool async0 = ShaderUtil.allowAsyncCompilation;
+                        ShaderUtil.allowAsyncCompilation = false;
+                        try { OffProof(s, Floats(Env("FF_D9", "3576,5328,6512"))); }
+                        finally { ShaderUtil.allowAsyncCompilation = async0; }
+                        Flush();
+                    }
                     if (sets.Contains("calib")) Calibrate(s, stations);
                     if (sets.Contains("match")) Match(s);
                     Flush();
@@ -94,6 +103,15 @@ namespace PSXRacing.EditorTools
                     if (sets.Contains("perf")) Perf(s, Floats(Env("FF_PERF", "3576,5328,6512")));
                     Flush();
                     if (sets.Contains("perf3")) PerfClone(s, Floats(Env("FF_PERF", "3576,5328,6512")));
+                    Flush();
+                    // (fix 12-07, D9) the row OFF against the base's shader, the same clone method
+                    if (sets.Contains("perf3base"))
+                    {
+                        string was = System.Environment.GetEnvironmentVariable("FF_PERF_PAIR");
+                        System.Environment.SetEnvironmentVariable("FF_PERF_PAIR", "base,old");
+                        try { PerfClone(s, Floats(Env("FF_PERF", "3576,5328,6512"))); }
+                        finally { System.Environment.SetEnvironmentVariable("FF_PERF_PAIR", was); }
+                    }
                     Flush();
                     if (sets.Contains("sheets")) Sheets(venue);
                     Flush();
@@ -118,6 +136,7 @@ namespace PSXRacing.EditorTools
             finally
             {
                 Shader.SetGlobalFloat("_PSXFF2Debug", 0f);
+                BaseShader(false);
                 FarForest2.On = wasOn;
                 FarForest3.On = was3;
                 Seasons.Forced = null;
@@ -207,6 +226,106 @@ namespace PSXRacing.EditorTools
         {
             FarForest2.On = mode == "ff2" || mode == "both";
             FarForest3.On = mode == "new" || mode == "both";
+            BaseShader(mode == "base");
+            // (fix 12-07) a cost clone of a treeline renderer follows the row as its original does
+            foreach (var c in lineClones) if (c != null) c.enabled = FarForest3.On;
+        }
+
+        /// <summary>(fix 12-07, D9) "base": the row OFF and every Horizon-layer material on the BASE's PSX/Lit (the branch
+        /// point's shader, copied in as "PSX/LitBaseFF3" by the job for the run): what the game drew before far forest 3.</summary>
+        static Shader baseShader, litShader;
+        static readonly List<Material> swapped = new List<Material>();
+        static readonly List<MeshRenderer> lineClones = new List<MeshRenderer>();
+        static bool baseWarned;
+        static void BaseShader(bool on)
+        {
+            if (on == (swapped.Count > 0)) return;
+            if (!on) { foreach (var m in swapped) if (m != null) m.shader = litShader; swapped.Clear(); return; }
+            if (baseShader == null) baseShader = Shader.Find("PSX/LitBaseFF3");
+            litShader = Shader.Find("PSX/Lit");
+            if (baseShader == null || litShader == null) { if (!baseWarned) log.AppendLine("  BASE: no PSX/LitBaseFF3 shader in the project - base = the branch's own OFF"); baseWarned = true; return; }
+            int hl = LayerMask.NameToLayer(StageCulling.HorizonLayerName);
+            var seen = new HashSet<Material>();
+            foreach (var r in Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                if (r.gameObject.layer == hl)
+                    foreach (var m in r.sharedMaterials)
+                        if (m != null && m.shader == litShader && seen.Add(m)) { m.shader = baseShader; swapped.Add(m); }
+        }
+
+        /// <summary>(fix 12-07, D9) THE ROW OFF COSTS NOTHING: (1) the scene's far forest 3 parts with the row OFF / ON /
+        /// OFF - treeline renderers drawn, materials with a sheet bound; (2) at each station the row OFF against the scene
+        /// with every far forest 3 part taken out (treeline inactive, no material carrying a sheet: a scene built with
+        /// PSX_FF3_BUILD=0) and against the BASE's shader (the branch point's PSX/Lit), pixel for pixel, with a repeat of
+        /// OFF for the floor.</summary>
+        static void OffProof(Scene s, float[] stations)
+        {
+            var fs = Object.FindObjectsByType<FarForest3Scene>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            if (fs.Length == 0) { log.AppendLine("  D9: no FarForest3Scene in the scene (built before the fix?)"); return; }
+            foreach (bool on in new[] { false, true, false })
+            {
+                Mode(on ? "new" : "old");
+                int drawn = 0, all = 0, bound = 0, mats = 0, culled = 0;
+                foreach (var f in fs)
+                {
+                    if (f.lines != null) foreach (var r in f.lines) { if (r == null) continue; all++; if (r.enabled && !r.forceRenderingOff && r.gameObject.activeInHierarchy) drawn++; else culled++; }
+                    if (f.mats != null) foreach (var m in f.mats) { if (m == null) continue; mats++; if (m.GetTexture("_FF3Crowns") != null) bound++; }
+                    if (f.lineMat != null) { mats++; if (f.lineMat.GetTexture("_FF3Crowns") != null) bound++; }
+                }
+                // any material in the scene (any renderer) holding a crown sheet at all
+                int anyBound = 0;
+                var seen = new HashSet<Material>();
+                foreach (var r in Object.FindObjectsByType<Renderer>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                    foreach (var m in r.sharedMaterials)
+                        if (m != null && seen.Add(m) && m.HasProperty("_FF3Crowns") && m.GetTexture("_FF3Crowns") != null) anyBound++;
+                log.AppendLine($"  D9 row {(on ? "ON " : "OFF")}: treeline renderers drawn {drawn} of {all} (off {culled}); far forest 3 materials with a sheet bound {bound} of {mats}; scene materials holding a crown sheet {anyBound} of {seen.Count}");
+            }
+            Mode("old");
+            int h0 = H;
+            H = int.Parse(Env("FF_D9_H", "1027"), Ci);
+            try
+            {
+                foreach (var m in stations)
+                {
+                    Pose(s, m, out var eye, out var rot, out var vfov, out var shift);
+                    Mode("old");
+                    Condition(s, "fall", "afternoon", eye);
+                    var a = Render(s, eye, rot, vfov, shift);
+                    var a2 = Render(s, eye, rot, vfov, shift);
+                    // stripped: the treeline's objects inactive, no material carrying a sheet (_FF3On 0)
+                    var actives = new List<GameObject>();
+                    var onMats = new List<Material>();
+                    foreach (var f in fs)
+                    {
+                        if (f.lines != null) foreach (var r in f.lines) if (r != null && r.gameObject.activeSelf) { r.gameObject.SetActive(false); actives.Add(r.gameObject); }
+                        if (f.mats != null) foreach (var mm in f.mats) if (mm != null && mm.GetFloat("_FF3On") > 0.5f) { mm.SetFloat("_FF3On", 0f); onMats.Add(mm); }
+                    }
+                    var b = Render(s, eye, rot, vfov, shift);
+                    foreach (var g in actives) g.SetActive(true);
+                    foreach (var mm in onMats) mm.SetFloat("_FF3On", 1f);
+                    Mode("base");
+                    var c = Render(s, eye, rot, vfov, shift);
+                    Mode("old");
+                    string Diff(Texture2D p, Texture2D q)
+                    {
+                        if (p == null || q == null) return "n/a";
+                        var pp = p.GetPixels32(); var qq = q.GetPixels32();
+                        int n = 0, mx = 0;
+                        for (int k = 0; k < pp.Length; k++)
+                        {
+                            int dd = Mathf.Max(Mathf.Abs(pp[k].r - qq[k].r), Mathf.Max(Mathf.Abs(pp[k].g - qq[k].g), Mathf.Abs(pp[k].b - qq[k].b)));
+                            if (dd > 0) n++;
+                            mx = Mathf.Max(mx, dd);
+                        }
+                        return $"{n} px differ (max {mx})";
+                    }
+                    log.AppendLine($"  D9 {s.id} {m:0} m fall afternoon {a.width}x{a.height}: OFF vs OFF again {Diff(a, a2)}; OFF vs far forest 3 taken out {Diff(a, b)}; OFF vs the base's shader {Diff(a, c)}");
+                    if (a != null) File.WriteAllBytes(Path.Combine(outDir, $"d9_{s.id}_{m:0}_off.png"), a.EncodeToPNG());
+                    if (c != null) File.WriteAllBytes(Path.Combine(outDir, $"d9_{s.id}_{m:0}_base.png"), c.EncodeToPNG());
+                    foreach (var t in new[] { a, a2, b, c }) if (t != null) Object.DestroyImmediate(t);
+                    Flush();
+                }
+            }
+            finally { H = h0; Mode("old"); }
         }
 
         static void Condition(Scene s, string dress, string hourName, Vector3 eye)
@@ -670,6 +789,9 @@ namespace PSXRacing.EditorTools
             int horizon = LayerMask.NameToLayer(StageCulling.HorizonLayerName);
             const int M = 8;
             int K = int.Parse(Env("FF_PERF_K", "12"), Ci);
+            // (fix 12-07) the pair timed: "old,new" (row OFF | ON) or "base,old" (the base's shader | the row OFF: D9)
+            var pair = Env("FF_PERF_PAIR", "old,new").Split(',');
+            string pa = pair[0].Trim(), pb = pair.Length > 1 ? pair[1].Trim() : "new";
             var one = new Texture2D(1, 1, TextureFormat.RGBA32, false);
             bool async0 = ShaderUtil.allowAsyncCompilation;
             ShaderUtil.allowAsyncCompilation = false;
@@ -703,18 +825,19 @@ namespace PSXRacing.EditorTools
                     string Triples(string tag, int amp)
                     {
                         var diffs = new List<double>(); double so = 0, sn = 0;
-                        Frame("old"); Frame("new");
+                        Frame(pa); Frame(pb);
                         for (int k = 0; k < K; k++)
                         {
-                            double a = Frame("old"), b = Frame("new"), c = Frame("old");
+                            double a = Frame(pa), b = Frame(pb), c = Frame(pa);
                             diffs.Add(b - 0.5 * (a + c)); so += 0.5 * (a + c); sn += b;
                         }
+                        Mode("old");
                         diffs.Sort();
                         double mean = 0; foreach (var d in diffs) mean += d; mean /= diffs.Count;
                         double sd = 0; foreach (var d in diffs) sd += (d - mean) * (d - mean); sd = System.Math.Sqrt(sd / System.Math.Max(1, diffs.Count - 1));
                         double se = sd / System.Math.Sqrt(diffs.Count);
-                        return string.Format(Ci, "{0}: OLD {1:0.000} ms, NEW {2:0.000} ms a frame; NEW - OLD median {3:+0.000;-0.000} mean {4:+0.000;-0.000} se {5:0.000} ms; PER FRAME (/ {6}): median {7:+0.0000;-0.0000} mean {8:+0.0000;-0.0000} se {9:0.0000} ms ({10} triples)",
-                                             tag, so / K, sn / K, diffs[diffs.Count / 2], mean, se, amp, diffs[diffs.Count / 2] / amp, mean / amp, se / amp, K);
+                        return string.Format(Ci, "{0}: {11} {1:0.000} ms, {12} {2:0.000} ms a frame; {12} - {11} median {3:+0.000;-0.000} mean {4:+0.000;-0.000} se {5:0.000} ms; PER FRAME (/ {6}): median {7:+0.0000;-0.0000} mean {8:+0.0000;-0.0000} se {9:0.0000} ms ({10} triples)",
+                                             tag, so / K, sn / K, diffs[diffs.Count / 2], mean, se, amp, diffs[diffs.Count / 2] / amp, mean / amp, se / amp, K, pa.ToUpper(), pb.ToUpper());
                     }
                     log.AppendLine($"  PERF3 {s.id} {m:0} m ({w}x{H}, fall afternoon, sky map held): " + Triples("whole frame, no clones", 1));
                     Flush();
@@ -738,14 +861,15 @@ namespace PSXRacing.EditorTools
                             r2.renderingLayerMask = r.renderingLayerMask;
                             r2.shadowCastingMode = ShadowCastingMode.Off;
                             r2.receiveShadows = r.receiveShadows;
+                            if (r.gameObject.name.StartsWith("Treeline_")) lineClones.Add(r2);
                             clones.Add(go);
                         }
                     }
                     try
                     {
-                        log.AppendLine($"  PERF3 {s.id} {m:0} m: {nr} Horizon-layer renderers in view x{M}: " + Triples("far land amplified", M));
+                        log.AppendLine($"  PERF3 {s.id} {m:0} m: {nr} Horizon-layer renderers in view x{M} ({lineClones.Count / (M - 1)} of them treeline, drawn only with the row on): " + Triples("far land amplified", M));
                     }
-                    finally { foreach (var go in clones) if (go != null) Object.DestroyImmediate(go); }
+                    finally { foreach (var go in clones) if (go != null) Object.DestroyImmediate(go); lineClones.Clear(); }
                     rt.Release(); Object.DestroyImmediate(rt);
                     s.cam.ResetProjectionMatrix();
                     Flush();

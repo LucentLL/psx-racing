@@ -60,6 +60,8 @@ namespace PSXRacing.EditorTools
             var far = scaleVar.GetRange(farStart, scaleVar.Count - farStart);
             if (!FF3MakeSheets(kit.variants, kit.leafByDress, far, MeshPrefix, out var sheets, out var means, out string info)) { Log("Far forest 3: " + info); return; }
             // ---- 3. the far land's every dress carries its sheet ---------------------------------------------
+            // (fix 12-07, D9: SAVED OFF - the material holds no sheet; FarForest3Scene binds it only while the row is on)
+            ff3Dressed.Clear();
             int mats = 0;
             foreach (var e in seasonEntries)
             {
@@ -74,7 +76,7 @@ namespace PSXRacing.EditorTools
                     {
                         if (!mm.HasProperty("_FF3On") || !mm.HasProperty("_HorizonCrowns") || mm.GetFloat("_Horizon") < 0.5f || mm.GetFloat("_HorizonCrowns") < 0.5f) continue;
                         if (mm.HasProperty("_HorizonFringe") && mm.GetFloat("_HorizonFringe") > 1.5f) continue;   // (a strip: below)
-                        FF3Dress(mm, sheets[d], means[d]);
+                        FF3Dress(mm, d, means[d]);
                         mats++;
                     }
                 }
@@ -88,14 +90,32 @@ namespace PSXRacing.EditorTools
                 {
                     if (mm == null || !mm.HasProperty("_FF3On") || mm.GetFloat("_FF3On") > 0.5f || mm.GetFloat("_Horizon") < 0.5f || mm.GetFloat("_HorizonCrowns") < 0.5f) continue;
                     if (mm.HasProperty("_HorizonFringe") && mm.GetFloat("_HorizonFringe") > 1.5f) continue;
-                    FF3Dress(mm, sheets[(int)Season.Fall], means[(int)Season.Fall]);
+                    FF3Dress(mm, (int)Season.Fall, means[(int)Season.Fall]);
                     mats++;
                 }
             }
             // ---- 4. the treeline ------------------------------------------------------------------------------
-            int strips = FF3BuildTreeline(pts, sheets, means, out string lineNote);
-            Log($"Far forest 3: {info}; {mats} far-land materials dressed; treeline {strips} strips ({lineNote}); {clock.Elapsed.TotalSeconds:0.0} s in all.");
+            int strips = FF3BuildTreeline(pts, means, out var lineRends, out var lineMat, out string lineNote);
+            // ---- 5. (fix 12-07, D9) the scene's switch: everything above stays OFF until the row turns it on -----
+            var holder = new GameObject("FarForest3");
+            if (stageHorizonRoot != null) holder.transform.SetParent(stageHorizonRoot, false);
+            var fs = holder.AddComponent<FarForest3Scene>();
+            fs.lines = lineRends.ToArray();
+            fs.lineMat = lineMat;
+            fs.mats = new Material[ff3Dressed.Count];
+            fs.matDress = new int[ff3Dressed.Count];
+            for (int i = 0; i < ff3Dressed.Count; i++) { fs.mats[i] = ff3Dressed[i].m; fs.matDress[i] = ff3Dressed[i].d; }
+            fs.sheets = sheets;
+            fs.means = means;
+            fs.Apply(false, (int)Season.Fall);   // saved OFF (OnEnable re-applies the row's state at load)
+            foreach (var r in lineRends) if (r != null) { r.enabled = false; r.forceRenderingOff = false; }
+            foreach (var (m, _) in ff3Dressed) if (m != null) { m.SetTexture("_FF3Crowns", null); EditorUtility.SetDirty(m); }
+            if (lineMat != null) { lineMat.SetTexture("_FF3Crowns", null); EditorUtility.SetDirty(lineMat); }
+            Log($"Far forest 3: {info}; {mats} far-land materials dressed; treeline {strips} strips ({lineNote}); saved OFF (FarForest3Scene: {fs.lines.Length} treeline renderers disabled, {fs.mats.Length + (lineMat != null ? 1 : 0)} materials with no sheet bound); {clock.Elapsed.TotalSeconds:0.0} s in all.");
         }
+
+        /// <summary>The far-land materials this build dressed, and each one's dress (FarForest3Scene binds their sheets).</summary>
+        static readonly List<(Material m, int d)> ff3Dressed = new List<(Material m, int d)>();
 
         /// <summary>(tools, lure-far3) THE SHEETS AGAIN, NO SCENE BUILD: the open stage scene's own far plantings (its
         /// MeshForest: the far forest's chunks are the ones whose cards are "FarTreesB_"), the sheets re-baked into the
@@ -221,13 +241,27 @@ namespace PSXRacing.EditorTools
                 double sr = 0, sg = 0, sb = 0, sw = 0;
                 if (bs != null) for (int i = 0; i < bs.cov.Length; i++) { sr += bs.r[i] * bs.cov[i]; sg += bs.g[i] * bs.cov[i]; sb += bs.b[i] * bs.cov[i]; sw += bs.cov[i]; }
                 float tr = sw > 1e-3 ? (float)(sr / sw) : 0.060f, tg = sw > 1e-3 ? (float)(sg / sw) : 0.050f, tb = sw > 1e-3 ? (float)(sb / sw) : 0.042f;
+                // (fix 12-07, D6: job 4's leafless crown was the solid outline at 58 % in the bark's own dark colour, domed
+                // and ringed by its neighbours' shade - from afar a dark cobble mosaic) A LEAFLESS CROWN FROM AFAR IS A
+                // TWIG HAZE: grey-brown (the bark's hue half greyed, lighter than the bark: the fine twigs catch the sky),
+                // about half cover at its middle thinning to nothing at its rim (no edge to read as a stone), uneven twig
+                // by twig, so the litter shows through it and the evergreens stand out as the dark specks.
+                float tl = 0.2126f * tr + 0.7152f * tg + 0.0722f * tb;
+                float lift = Mathf.Clamp(0.085f / Mathf.Max(1e-3f, tl), 0.8f, 3f);
+                float gr = Mathf.Lerp(tr, tl, 0.5f) * lift, gg = Mathf.Lerp(tg, tl, 0.5f) * lift, gb = Mathf.Lerp(tb, tl, 0.5f) * lift;
                 var ns = new FF3Stamp { n = lf.n, texM = lf.texM, scale = lf.scale, r = new float[lf.cov.Length], g = new float[lf.cov.Length], b = new float[lf.cov.Length], cov = new float[lf.cov.Length] };
+                float c0 = (lf.n - 1) * 0.5f, rmax = 1f;
+                for (int i = 0; i < lf.cov.Length; i++)
+                    if (lf.cov[i] > 0.05f) rmax = Mathf.Max(rmax, Mathf.Sqrt((i % lf.n - c0) * (i % lf.n - c0) + (i / lf.n - c0) * (i / lf.n - c0)));
                 for (int i = 0; i < lf.cov.Length; i++)
                 {
-                    // (a twig mass is uneven: each texel a little lighter or darker, by its place)
+                    float ex = i % lf.n - c0, ez = i / lf.n - c0;
+                    float rr = Mathf.Sqrt(ex * ex + ez * ez) / rmax;
+                    float body = Mathf.Sqrt(Mathf.Clamp01(1f - rr * rr));
+                    float grain = 0.55f + 0.9f * FF3Rand(i % lf.n, i / lf.n, 77 + (int)(key >> 8));
                     float j = 0.85f + 0.3f * TMNoise(i % lf.n, i / lf.n);
-                    ns.r[i] = tr * j; ns.g[i] = tg * j; ns.b[i] = tb * j;
-                    ns.cov[i] = lf.cov[i] * 0.58f;
+                    ns.r[i] = gr * j; ns.g[i] = gg * j; ns.b[i] = gb * j;
+                    ns.cov[i] = Mathf.Clamp01(Mathf.Min(1f, lf.cov[i] * 1.5f) * (0.12f + 0.42f * body) * grain);
                 }
                 stamps[key] = ns;
                 synth++;
@@ -268,11 +302,14 @@ namespace PSXRacing.EditorTools
             return true;
         }
 
-        static void FF3Dress(Material m, Texture2D sheet, Vector4 mean)
+        /// <summary>A far-land material takes dress <paramref name="d"/>'s sheet - bound by FarForest3Scene only while the
+        /// row is on (fix 12-07, D9): saved with no texture in _FF3Crowns.</summary>
+        static void FF3Dress(Material m, int d, Vector4 mean)
         {
-            m.SetTexture("_FF3Crowns", sheet);
-            m.SetFloat("_FF3On", sheet != null ? 1f : 0f);
+            m.SetTexture("_FF3Crowns", null);
+            m.SetFloat("_FF3On", 1f);
             m.SetVector("_FF3Mean", mean);
+            ff3Dressed.Add((m, d));
             EditorUtility.SetDirty(m);
         }
 
@@ -420,14 +457,47 @@ namespace PSXRacing.EditorTools
         }
         static float FF3Rand(int a, int b, int c) => (FF3Hash(a, b, c) & 0xffffffu) / 16777216f;
 
-        /// <summary>A periodic field over the sheet (whole periods: seamless), 0..1.</summary>
+        /// <summary>Lattice value noise on the torus: a random value at each of p x p lattice points (indices wrapped:
+        /// seamless), smooth between them, 0..1.</summary>
+        static float FF3ValueNoise(float u, float v, int p, int seed)
+        {
+            float x = u * p, y = v * p;
+            int ix = Mathf.FloorToInt(x), iy = Mathf.FloorToInt(y);
+            float fx = x - ix, fy = y - iy;
+            fx = fx * fx * (3f - 2f * fx); fy = fy * fy * (3f - 2f * fy);
+            int x0 = ((ix % p) + p) % p, y0 = ((iy % p) + p) % p, x1 = (x0 + 1) % p, y1 = (y0 + 1) % p;
+            int s = seed * 7919 + p;
+            float a = FF3Rand(x0, y0, s), b = FF3Rand(x1, y0, s), c = FF3Rand(x0, y1, s), d = FF3Rand(x1, y1, s);
+            return Mathf.Lerp(Mathf.Lerp(a, b, fx), Mathf.Lerp(c, d, fx), fy);
+        }
+
+        /// <summary>A smooth field over the sheet, seamless (fix 12-07, D4: job 1-4's sum of whole-period sinusoids drew
+        /// straight diagonal bands ~60 m apart across the 8 x 8 repeat): three octaves of lattice noise on the torus,
+        /// 96 / 48 / 24 m cells over the 384 m sheet, the second octave's lattice turned 45 degrees (u + v, u - v: still
+        /// whole periods) so no octave's grid lines up with another's. 0..1, bell-shaped: callers rank it.</summary>
         static float FF3Field(float u, float v, int seed)
         {
-            float a = Mathf.PI * 2f;
-            float s = Mathf.Sin(u * a * 3f + seed * 1.7f) * Mathf.Cos(v * a * 2f + seed * 0.9f)
-                    + 0.7f * Mathf.Sin((u * 5f - v * 4f) * a + seed * 2.3f)
-                    + 0.5f * Mathf.Cos((u * 9f + v * 7f) * a + seed * 0.4f) * Mathf.Sin((v * 8f - u * 3f) * a + seed);
-            return Mathf.Clamp01(0.5f + s * 0.3f);
+            float r1 = Mathf.Repeat(u + v, 1f), r2 = Mathf.Repeat(u - v, 1f);
+            return 0.5f * FF3ValueNoise(u, v, 4, seed) + 0.3f * FF3ValueNoise(r1, r2, 6, seed + 1) + 0.2f * FF3ValueNoise(u, v, 16, seed + 2);
+        }
+
+        /// <summary>A field's values over the sheet's cells turned into their ranks (0..1, uniform; the stands' shapes kept),
+        /// so a share drawn from it is the share asked for.</summary>
+        static float[] FF3Ranked(int cells, int seed, bool swap)
+        {
+            var val = new float[cells * cells];
+            var idx = new int[cells * cells];
+            for (int gz = 0; gz < cells; gz++)
+                for (int gx = 0; gx < cells; gx++)
+                {
+                    float u = (gx + 0.5f) / cells, v = (gz + 0.5f) / cells;
+                    val[gz * cells + gx] = swap ? FF3Field(v, u, seed) : FF3Field(u, v, seed);
+                    idx[gz * cells + gx] = gz * cells + gx;
+                }
+            System.Array.Sort((float[])val.Clone(), idx);
+            var rank = new float[cells * cells];
+            for (int k = 0; k < idx.Length; k++) rank[idx[k]] = (k + 0.5f) / idx.Length;
+            return rank;
         }
 
         /// <summary>The sheet's crowns: a jittered grid on the torus at 0.8 of the median crown, each cell kept in a
@@ -439,25 +509,39 @@ namespace PSXRacing.EditorTools
             int cells = Mathf.Max(8, Mathf.RoundToInt(T / FF3SpacingM));
             float sp = T / cells;
             var list = new List<FF3Tree>(cells * cells);
-            // the plantings by species (then size): a field value picks a species' run of them
-            picks = new List<Vector2>(picks);
-            picks.Sort((a, b) => a.y != b.y ? a.y.CompareTo(b.y) : a.x.CompareTo(b.x));
+            // (fix 12-07, D12) THE SPECIES IN THEIR PLANTED SHARES: each species' own plantings (its sizes) and its share
+            // of the far forest; a cell picks the species by a uniform value through those shares (job 4: a bell-shaped,
+            // clamped field into one species-sorted list made clones of the list's two ends), then one of that species'
+            // own plantings at random (its size). Half the cells take the value from the stands' field RANKED (uniform,
+            // the stands' organic shapes kept), half at random: a stand of hemlock, a stand of oak, mixed between.
+            var bySp = new SortedDictionary<int, List<float>>();
+            foreach (var p0 in picks)
+            {
+                int v0 = Mathf.RoundToInt(p0.y);
+                if (!bySp.TryGetValue(v0, out var l0)) bySp[v0] = l0 = new List<float>();
+                l0.Add(p0.x);
+            }
+            var spIds = new List<int>(bySp.Keys);
+            var spCdf = new float[spIds.Count];
+            {
+                float acc = 0f;
+                for (int k = 0; k < spIds.Count; k++) { acc += bySp[spIds[k]].Count; spCdf[k] = acc / picks.Count; }
+                spCdf[spIds.Count - 1] = 1f;
+            }
+            var standRank = FF3Ranked(cells, 23, false);
+            var openRank = FF3Ranked(cells, 11, true);
             for (int gz = 0; gz < cells; gz++)
                 for (int gx = 0; gx < cells; gx++)
                 {
-                    float u = (gx + 0.5f) / cells, v = (gz + 0.5f) / cells;
-                    float open = FF3Field(u, v, 11);
-                    // openings: about one cell in fourteen bare to the floor, in groups
-                    if (FF3Rand(gx, gz, 3) > Mathf.Lerp(1.0f, 0.80f, Mathf.SmoothStep(0.55f, 0.85f, open))) continue;
-                    // a stand's own planting half the time: the plantings ordered by species, picked by a smooth periodic
-                    // field (job 3's square patch grid drew rectangles of one species), so a stand is an organic patch
-                    int pick = FF3Rand(gx, gz, 5) < 0.5f
-                        ? (int)(Mathf.Clamp01(0.5f + (FF3Field(u, v, 23) - 0.5f) * 1.6f + (FF3Field(v, u, 29) - 0.5f) * 0.6f) * picks.Count)
-                        : (int)(FF3Rand(gx, gz, 9) * picks.Count);
-                    pick = Mathf.Clamp(pick, 0, picks.Count - 1);
-                    var p = picks[pick];
-                    int vi = Mathf.RoundToInt(p.y);
-                    float s = p.x * norm;
+                    float open = openRank[gz * cells + gx];
+                    // openings: about one cell in sixteen bare to the floor, in groups (the ranked field's top quarter)
+                    if (FF3Rand(gx, gz, 3) > Mathf.Lerp(1.0f, 0.6f, Mathf.SmoothStep(0.75f, 0.95f, open))) continue;
+                    float q = FF3Rand(gx, gz, 5) < 0.5f ? standRank[gz * cells + gx] : FF3Rand(gx, gz, 9);
+                    int sk = 0;
+                    while (sk < spCdf.Length - 1 && q > spCdf[sk]) sk++;
+                    var sizes = bySp[spIds[sk]];
+                    int vi = spIds[sk];
+                    float s = sizes[Mathf.Clamp((int)(FF3Rand(gx, gz, 21) * sizes.Count), 0, sizes.Count - 1)] * norm;
                     float yaw = FF3Rand(gx, gz, 13) * Mathf.PI * 2f;
                     list.Add(new FF3Tree
                     {
@@ -478,7 +562,9 @@ namespace PSXRacing.EditorTools
             float texM = FarForest3.TileM / N;
             var R = new float[N * N]; var G = new float[N * N]; var B = new float[N * N]; var H = new float[N * N]; var C = new float[N * N];
             // the floor (linear albedo, x 0.5 as the stamps): the shaded gap in leaf, the litter's grey-brown in winter, snow
-            Color floor = d == (int)Season.Winter ? new Color(0.100f, 0.082f, 0.066f)
+            // (fix 12-07, D6) the winter floor: the litter under bare twigs, grey-brown and lit through them - near the
+            // twig haze's own level (job 4's 0.100 / 0.082 / 0.066 under dark crowns drew the cobbles' mortar)
+            Color floor = d == (int)Season.Winter ? new Color(0.150f, 0.128f, 0.106f)
                         : d == Seasons.DressSnow ? new Color(0.50f, 0.51f, 0.54f)
                         : d == (int)Season.Fall ? new Color(0.030f, 0.022f, 0.012f)
                         : new Color(0.016f, 0.020f, 0.010f);
@@ -492,6 +578,8 @@ namespace PSXRacing.EditorTools
                 float ratio = t.scale / Mathf.Max(1e-3f, st.scale);
                 float halfM = sn * st.texM * 0.5f * ratio;
                 float bare = d == (int)Season.Winter && !variants[t.vi].conifer ? 1f : 0f;
+                // (fix 12-07, D6) a leafless crown: flat (no dome), each tree its own shade of grey-brown
+                float own = bare > 0.5f ? 0.78f + 0.44f * FF3Rand(Mathf.RoundToInt(t.x * 8f), Mathf.RoundToInt(t.z * 8f), 31) : 1f;
                 int r0 = Mathf.CeilToInt(halfM / texM) + 1;
                 int cx = Mathf.FloorToInt(t.x / texM), cz = Mathf.FloorToInt(t.z / texM);
                 for (int dz = -r0; dz <= r0; dz++)
@@ -514,7 +602,7 @@ namespace PSXRacing.EditorTools
                         // the dome: lighter at the crown's top, its rim in its own shade (a leafless crown: flat)
                         float rr = Mathf.Sqrt(wx * wx + wz * wz) / Mathf.Max(0.5f, halfM);
                         float dome = Mathf.Sqrt(Mathf.Clamp01(1f - rr * rr));
-                        float shade = Mathf.Lerp(0.72f + 0.28f * dome, 0.82f + 0.18f * dome, bare);
+                        float shade = Mathf.Lerp(0.72f + 0.28f * dome, own, bare);
                         float h = t.top - (1f - dome) * 0.6f * halfM;
                         int tx = ((cx + dx) % N + N) % N, tz = ((cz + dz) % N + N) % N;
                         int ti = tz * N + tx;
@@ -529,9 +617,11 @@ namespace PSXRacing.EditorTools
             var M = FF3BoxWrap(FF3BoxWrap(H, N, ar), N, ar);
             var px = new Color32[N * N];
             double sr = 0, sg = 0, sb = 0, sc = 0;
+            // (fix 12-07, D6) in winter the light falls through the bare crowns: a gap takes little of their shade
+            float aoK = d == (int)Season.Winter ? 0.12f : 0.5f;
             for (int i = 0; i < N * N; i++)
             {
-                float ao = 1f - 0.5f * Mathf.Clamp01((M[i] - H[i]) / 8f);
+                float ao = 1f - aoK * Mathf.Clamp01((M[i] - H[i]) / 8f);
                 float r = R[i] * ao, g = G[i] * ao, b = B[i] * ao;
                 sr += r; sg += g; sb += b; sc += C[i];
                 px[i] = new Color32((byte)Mathf.Clamp(Mathf.RoundToInt(Mathf.LinearToGammaSpace(r) * 255f), 0, 255),
@@ -587,9 +677,21 @@ namespace PSXRacing.EditorTools
         }
 
         // ---- THE TREELINE ---------------------------------------------------------------------------------------
-        static int FF3BuildTreeline(List<Vector3> pts, Texture2D[] sheets, Vector4[] means, out string note)
+        static int FF3BuildTreeline(List<Vector3> pts, Vector4[] means, out List<Renderer> rends, out Material lineMat, out string note)
         {
             note = "none";
+            rends = new List<Renderer>();
+            lineMat = null;
+            // (fix 12-07, D2) THE PROFILE FITS THE STRIP: PSX/Lit's crown profile rises at most TopOverMeanM over the
+            // canopy's mean top (Line.w); were that over the strip's own height, its crowns would be cut flat (job 1's
+            // battlements). A build that breaks it stops here, loudly.
+            float profMax = FarForest3.Line.w + FarForest3.TopOverMeanM;
+            if (profMax > FarForest3.LineHeightM - 1f)
+            {
+                Debug.LogError($"[PSXBuild] Far forest 3: the treeline's crown profile reaches {profMax:0.0} m over the strip's foot, over its {FarForest3.LineHeightM:0} m height - no treeline built.");
+                note = $"ASSERT FAILED: profile max {profMax:0.0} m >= strip {FarForest3.LineHeightM:0} m - none built";
+                return 0;
+            }
             if (stageHorizonRoot == null || demFar == null || demFarMeta == null || pts == null || pts.Count < 4) { note = "no horizon"; return 0; }
             HorizonDemRect(out float dx0, out float dx1, out float dz0, out float dz1);
             const float S = FarCell;
@@ -698,7 +800,8 @@ namespace PSXRacing.EditorTools
                 }
                 quads++;
             }
-            var mat = FF3LineMat(sheets, means);
+            var mat = FF3LineMat(means);
+            lineMat = mat;
             var root = new GameObject("FarForest3Treeline");
             root.transform.SetParent(stageHorizonRoot, false);
             int made = 0;
@@ -710,32 +813,32 @@ namespace PSXRacing.EditorTools
                 var mesh = new Mesh { indexFormat = mm.v.Count < 65000 ? IndexFormat.UInt16 : IndexFormat.UInt32 };
                 mesh.SetVertices(mm.v); mesh.SetNormals(mm.n); mesh.SetUVs(0, mm.u); mesh.SetTriangles(mm.t, 0);
                 mesh.RecalculateBounds();
-                HorizonGO(root.transform, "Treeline_" + hx + "_" + hz, mesh, mat, ox, oz, "StageFF3Line_" + hx + "_" + hz);
+                var go = HorizonGO(root.transform, "Treeline_" + hx + "_" + hz, mesh, mat, ox, oz, "StageFF3Line_" + hx + "_" + hz);
+                var r = go != null ? go.GetComponent<MeshRenderer>() : null;
+                if (r != null) rends.Add(r);
                 made++;
             }
-            note = $"{eyes} eyes x {rays / Mathf.Max(1, eyes)} bearings, {hits.Count} skyline vertices past {FF3LineFromRouteM:0} m, {quads} strips ({quads * FF3LineSegs * 4} tris) in {made} meshes";
+            note = $"{eyes} eyes x {rays / Mathf.Max(1, eyes)} bearings, {hits.Count} skyline vertices past {FF3LineFromRouteM:0} m, {quads} strips ({quads * FF3LineSegs * 4} tris) in {made} meshes; crown profile max {profMax:0} m in a {FarForest3.LineHeightM:0} m strip";
             return quads;
         }
 
-        /// <summary>The treeline's material, in every dress (the dress's sheet; _HorizonFringe 2).</summary>
-        static Material FF3LineMat(Texture2D[] sheets, Vector4[] means)
+        /// <summary>The treeline's material: ONE for every dress, no texture of its own (its colour is the crown sheet,
+        /// which FarForest3Scene binds per dress while the row is on: fix 12-07, D9 - the old per-dress materials held
+        /// the sheets as their main texture, so they were bound with the row off); _HorizonFringe 2.</summary>
+        static Material FF3LineMat(Vector4[] means)
         {
             string key = MeshPrefix + "FF3Treeline";
-            var baseMat = MakeMat(key, FF3SheetPath((int)Season.Fall), cutoff: 0f, affine: 0f, twoSided: false);
-            RegisterSeasonalTexture(key, baseMat, d => FF3SheetPath(d), "far", cutoff: 0f, twoSided: false);
-            var dresses = DressesOf(baseMat);
-            for (int d = 0; d < dresses.Length; d++)
-            {
-                var m = dresses[d];
-                if (m == null) continue;
-                m.mainTextureScale = Vector2.one; m.mainTextureOffset = Vector2.zero;
-                m.SetFloat("_Horizon", 1f);
-                m.SetFloat("_HorizonFringe", 2f);
-                SetFarCanopy(m, d);
-                FF3Dress(m, sheets[d], means[d]);
-                EditorUtility.SetDirty(m);
-            }
-            return baseMat;
+            var m = MakeMat(key, null, cutoff: 0f, affine: 0f, twoSided: false);
+            m.SetTexture("_MainTex", null);
+            m.mainTextureScale = Vector2.one; m.mainTextureOffset = Vector2.zero;
+            m.SetFloat("_Horizon", 1f);
+            m.SetFloat("_HorizonFringe", 2f);
+            SetFarCanopy(m, (int)Season.Fall);
+            m.SetTexture("_FF3Crowns", null);
+            m.SetFloat("_FF3On", 1f);
+            m.SetVector("_FF3Mean", means[(int)Season.Fall]);
+            EditorUtility.SetDirty(m);
+            return m;
         }
     }
 }
