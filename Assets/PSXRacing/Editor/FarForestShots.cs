@@ -102,7 +102,8 @@ namespace PSXRacing.EditorTools
                         if (Env("FF_OTHER_BUILD", "0") == "1") Build(id);
                         var o = Open(id);
                         if (o == null) continue;
-                        Frames(o, Floats(kv[1]), new[] { "fall", "winter" }, new[] { "noon", "afternoon" }, new[] { "old", "new" }, "", true);
+                        var at = kv[1].Trim() == "auto" ? AutoStations(o) : Floats(kv[1]);
+                        Frames(o, at, new[] { "fall", "winter" }, new[] { "noon", "afternoon" }, new[] { "old", "new" }, "", true);
                         Flush();
                     }
             }
@@ -306,6 +307,51 @@ namespace PSXRacing.EditorTools
                         }
                 }
             }
+        }
+
+        /// <summary>The stations of a stage that SEE its far land: the mask (far land, magenta) at 540 lines every
+        /// FF_SCAN metres of the route, the three with the most far land at least 600 m apart.</summary>
+        static float[] AutoStations(Scene s)
+        {
+            int h0 = H;
+            H = 540;
+            var share = new List<KeyValuePair<float, float>>();
+            try
+            {
+                float len = s.path.Count * s.path.spacing, step = F(Env("FF_SCAN", "150"));
+                bool first = true;
+                for (float m = 100f; m < len - 100f; m += step)
+                {
+                    Pose(s, m, out var eye, out var rot, out var vfov, out var shift);
+                    Mode("new");
+                    if (first) { Condition(s, "fall", "noon", eye); first = false; }
+                    Shader.SetGlobalFloat("_PSXFF2Debug", 1f);
+                    var t = Render(s, eye, rot, vfov, shift);
+                    Shader.SetGlobalFloat("_PSXFF2Debug", 0f);
+                    if (t == null) break;
+                    int n = 0;
+                    var px = t.GetPixels32();
+                    foreach (var p in px) if (p.r > 200 && p.g < 60 && p.b > 200) n++;
+                    Object.DestroyImmediate(t);
+                    share.Add(new KeyValuePair<float, float>(m, 100f * n / px.Length));
+                }
+            }
+            finally { H = h0; }
+            share.Sort((a, b) => b.Value.CompareTo(a.Value));
+            var pick = new List<float>();
+            foreach (var kv in share)
+            {
+                bool far = true;
+                foreach (var q in pick) if (Mathf.Abs(q - kv.Key) < 600f) far = false;
+                if (far) pick.Add(kv.Key);
+                if (pick.Count == 3) break;
+            }
+            var sb = new StringBuilder($"  {s.id}: far land on screen per station (scan every {Env("FF_SCAN", "150")} m), best:");
+            for (int i = 0; i < Mathf.Min(8, share.Count); i++) sb.Append($" {share[i].Key:0} m {share[i].Value:0.0} %");
+            log.AppendLine(sb.ToString());
+            log.AppendLine("  picked " + string.Join(", ", pick.ConvertAll(v => v.ToString("0", Ci))));
+            pick.Sort();
+            return pick.ToArray();
         }
 
         /// <summary>THE LIGHT MATCH: OLD and NEW at 1920 x 1080 (the built game's own picture size in the PC93 / PC103
