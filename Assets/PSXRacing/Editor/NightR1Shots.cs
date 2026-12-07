@@ -34,11 +34,13 @@ namespace PSXRacing.EditorTools
         static void SetMode(string m)
         {
             // "wso": the mirror's occlusion as shipped; "wsofull" / "wsolean": with every point blending its cell /
-            // only a point under cover blending (NightR1.WetSOFull), the same row otherwise
+            // only a point under cover blending (NightR1.WetSOFull), the same row otherwise; "def": the three rows
+            // at their shipped defaults (NightR1.Def*), what a player gets without touching the LAB
             NightR1.WetSOFull = m == "wsofull" || (m != "wsolean" && WsoFullDefault);
-            NightR1.WetSpecOcc = m == "new" || m.StartsWith("wso");
-            NightR1.RetroReflect = m == "new" || m == "retro";
-            NightR1.LampGlints = m == "new" || m == "glint";
+            bool def = m == "def";
+            NightR1.WetSpecOcc = m == "new" || m.StartsWith("wso") || (def && NightR1.DefWetSpecOcc);
+            NightR1.RetroReflect = m == "new" || m == "retro" || (def && NightR1.DefRetroReflect);
+            NightR1.LampGlints = m == "new" || m == "glint" || (def && NightR1.DefLampGlints);
             NightR1.Push();
         }
 
@@ -51,7 +53,10 @@ namespace PSXRacing.EditorTools
             bool w0 = NightR1.WetSpecOcc, r0 = NightR1.RetroReflect, g0 = NightR1.LampGlints;
             try
             {
-                log.Append($"profile PC {PlatformProfile.PC} HD want {TextureHD.Want}\n");
+                // (fix round) PSX_N1_TOUCHMAPS=1: the sky map a phone with its touch controls up has (60 m, 384)
+                SunShadows.ToolsTouchMaps = System.Environment.GetEnvironmentVariable("PSX_N1_TOUCHMAPS") == "1";
+                log.Append($"profile PC {PlatformProfile.PC} PCShadows {PlatformProfile.PCShadows} HD want {TextureHD.Want} sun shadows (OPTIONS) {SunShadowPrefs.Enabled} touch maps {SunShadows.ToolsTouchMaps} " +
+                           $"REFLECTIONS pref {ReflectionPrefs.On} defaults wso {NightR1.DefWetSpecOcc} retro {NightR1.DefRetroReflect} glint {NightR1.DefLampGlints}\n");
                 if (System.Environment.GetEnvironmentVariable("PSX_N1_COMPILE") == "1") CompileCheck();
                 if (System.Environment.GetEnvironmentVariable("PSX_N1_COMPILEONLY") == "1") { log.Append("NIGHTR1 OK (compile only)\n"); return; }
                 var def = TrackCatalog.At(TrackCatalog.IndexOf("Charlotte"));
@@ -82,12 +87,25 @@ namespace PSXRacing.EditorTools
                     string id = f[0];
                     Vector2 at, toward;
                     string why = "";
-                    int signEdge = -1;
+                    int signEdge = -1, forcedEdge = -1;
+                    float forcedS = 0f;
                     if (f[1] == "X")
                     {
                         at = new Vector2(F(f[2]), F(f[3])); toward = new Vector2(F(f[4]), F(f[5]));
                         // an optional 7th field: the car moved that far along its heading (negative: back)
                         if (f.Length > 6) { var hd = (toward - at).normalized; at += hd * F(f[6]); toward += hd * F(f[6]); why = "shifted " + f[6] + " m"; }
+                    }
+                    else if (f[1] == "E")
+                    {
+                        // (fix round) id~E~edge~s~fx~fz[~eye]: a logged pose again exactly - that edge at that station,
+                        // heading the way (fx, fz) points; "eye" adds the driver's-eye pose a SIGN place has
+                        int en = int.Parse(f[2], Ci);
+                        if (en < 0 || en >= map.edges.Length) { log.Append(id + ": no edge " + f[2] + "\n"); continue; }
+                        var ee = map.edges[en];
+                        at = ee.PointAt(F(f[3]));
+                        toward = at + new Vector2(F(f[4]), F(f[5])) * 20f;
+                        forcedEdge = en; forcedS = F(f[3]);
+                        why = "logged pose e" + f[2] + " s " + f[3];
                     }
                     else if (f[1] == "NAME")
                     {
@@ -127,7 +145,8 @@ namespace PSXRacing.EditorTools
                     }
                     else { at = CityRefSpots.LL(double.Parse(f[1], Ci), double.Parse(f[2], Ci)); toward = CityRefSpots.LL(double.Parse(f[3], Ci), double.Parse(f[4], Ci)); }
                     int ei; float s0;
-                    if (signEdge >= 0 && signEdge < map.edges.Length)
+                    if (forcedEdge >= 0) { ei = forcedEdge; s0 = forcedS; }
+                    else if (signEdge >= 0 && signEdge < map.edges.Length)
                     {
                         // the station of the sign's own road nearest the wanted point
                         ei = signEdge; var se = map.edges[ei]; s0 = 0f; float bestD = float.MaxValue;
@@ -162,7 +181,7 @@ namespace PSXRacing.EditorTools
                         Vector3 eye0 = pos - t3 * 6.5f + Vector3.up * 2.3f;
                         poses.Add(("chase", eye0, Quaternion.LookRotation(pos + Vector3.up * 0.8f + t3 * 12f - eye0), baseFov));
                     }
-                    if (f[1] == "SIGN")
+                    if (f[1] == "SIGN" || (f[1] == "E" && f.Length > 6 && f[6] == "eye"))
                     {
                         // a driver's eye, just in front of the car (no bonnet in the frame; the lamps 0.55 m under
                         // it and 0.6 m behind): BridgeShadeShots' eye pose
@@ -248,6 +267,7 @@ namespace PSXRacing.EditorTools
         // ------------------------------------------------------------------
         static void TimeRows(Camera cam, bool rain, bool ssr, int w, int h)
         {
+            if (System.Environment.GetEnvironmentVariable("PSX_N1_COSTV2") == "1") { TimeRowsV2(cam, rain, ssr, w, h); return; }
             string[] rows = !rain ? new[] { "retro", "glint", "new" } : ssr ? new[] { "wsolean", "wsofull", "retro", "new" } : new[] { "wsolean", "wsofull" };
             var globals = Object.FindAnyObjectByType<PSXGlobals>();
             // THE NIGHT MAP'S CPU (wetspecocc): one sky-map redraw for the mirror (edit mode redraws on every call:
@@ -320,6 +340,179 @@ namespace PSXRacing.EditorTools
             SunShadows.HoldSky = false;
             SetMode("old");
             if (globals != null) globals.Apply();
+        }
+
+        // ------------------------------------------------------------------
+        //  THE COST, FIX ROUND (12-07; PSX_N1_COSTV2=1). The frame-level timing
+        //  above cannot resolve a tenth of a millisecond (its block-to-block
+        //  noise is ~0.5-0.8 ms), so:
+        //  (1) THE GPU'S SHARE, AMPLIFIED. One frame at the pose (the camera's
+        //      own globals; the night map drawn as the row wants it), then the
+        //      PSX/Lit draws in view - every MeshRenderer in the frustum with a
+        //      PSX/Lit material, its own material, pass 0, and in rain with
+        //      REFLECTIONS on the "PSXWetSSR" pass 1 of the wet ones - laid once
+        //      into a target at the owner's size with the camera's matrices (the
+        //      depth they leave), then drawn M times more and drained: each later
+        //      draw shades what the frame shows and early-Z drops the rest, so a
+        //      block is M frames' worth of PSX/Lit's pixel work and nothing else.
+        //      The row against all-off, interleaved (OLD, row, OLD); the
+        //      difference / M is the row's GPU time per frame.
+        //  (2) THE NIGHT MAP: M redraws (the casters' scan and draw) and a drain,
+        //      the row on against off: the redraw's CPU + GPU, as play pays it
+        //      once per SkyRedrawM driven.
+        //  (3) THE FRAME, as above, WITHOUT holding the sky map: every render
+        //      of the row redraws the night map (the worst case; play redraws
+        //      once per 10 m), the shipped defaults ("def") against OLD.
+        // ------------------------------------------------------------------
+        static void TimeRowsV2(Camera cam, bool rain, bool ssr, int w, int h)
+        {
+            string[] rows = !rain ? new[] { "def", "retro", "glint", "new" } : ssr ? new[] { "def", "wso", "retro", "new" } : new[] { "def", "wso" };
+            var globals = Object.FindAnyObjectByType<PSXGlobals>();
+            string wx = rain ? (ssr ? "rain" : "rain-nossr") : "dry";
+            var lit = Shader.Find("PSX/Lit");
+            var planes = GeometryUtility.CalculateFrustumPlanes(cam);
+            var items = new List<(Renderer r, Material m, int sub, int pass)>();
+            int n0 = 0, n1 = 0;
+            foreach (var r in Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude))
+            {
+                if (!r.enabled || !r.gameObject.activeInHierarchy || !GeometryUtility.TestPlanesAABB(planes, r.bounds)) continue;
+                var mats = r.sharedMaterials;
+                for (int s = 0; s < mats.Length; s++)
+                {
+                    var mt = mats[s];
+                    if (mt == null || mt.shader != lit) continue;
+                    items.Add((r, mt, s, 0)); n0++;
+                    if (ssr && mt.HasProperty("_Wet") && mt.GetFloat("_Wet") > 0f && (r.renderingLayerMask & WetReflections.WetRenderingLayer) != 0) { items.Add((r, mt, s, 1)); n1++; }
+                }
+            }
+            var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32) { filterMode = FilterMode.Point };
+            rt.Create();
+            var one = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+            void Drain()
+            {
+                var prev = RenderTexture.active;
+                RenderTexture.active = rt;
+                one.ReadPixels(new Rect(0, 0, 1, 1), 0, 0);
+                one.Apply();
+                RenderTexture.active = prev;
+            }
+            var proj = Matrix4x4.Perspective(cam.fieldOfView, w / (float)h, cam.nearClipPlane, cam.farClipPlane);
+            var view = cam.worldToCameraMatrix;
+            const int M = 12;
+            var lay = new CommandBuffer { name = "NightR1 cost lay" };
+            lay.SetRenderTarget(rt);
+            lay.ClearRenderTarget(true, true, Color.black);
+            lay.SetViewProjectionMatrices(view, proj);
+            foreach (var it in items) if (it.pass == 0) lay.DrawRenderer(it.r, it.m, it.sub, 0);
+            var again = new CommandBuffer { name = "NightR1 cost redraw" };
+            again.SetRenderTarget(rt);
+            again.SetViewProjectionMatrices(view, proj);
+            for (int k = 0; k < M; k++) foreach (var it in items) again.DrawRenderer(it.r, it.m, it.sub, it.pass);
+            log.Append(string.Format(Ci, "    COST2 {0}: {1} PSX/Lit draws in view (pass 0) + {2} wet (pass 1), {3}x{4}, M {5}\n", wx, n0, n1, w, h, M));
+
+            void Prep(string m)
+            {
+                SetMode(m);
+                if (globals != null) globals.Apply();
+                CarLights.PushGlobals();
+                StreetLights.Push(cam.transform.position, cam.transform.forward);
+                // one frame at the pose: the camera's own globals, the night map drawn (or not) as the row wants
+                RenderPipeline.SubmitRenderRequest(cam, new RenderPipeline.StandardRequest { destination = rt });
+                Graphics.ExecuteCommandBuffer(lay);
+                Drain();
+            }
+            double subMs = 0, allMs = 0; int subN = 0;
+            double Gpu(string m)
+            {
+                Prep(m);
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                Graphics.ExecuteCommandBuffer(again);
+                double sub = sw.Elapsed.TotalMilliseconds;
+                Drain();
+                sw.Stop();
+                if (m == "old") { subMs += sub; allMs += sw.Elapsed.TotalMilliseconds; subN++; }
+                return sw.Elapsed.TotalMilliseconds / M;
+            }
+            {
+                // the target holds the frame's PSX/Lit pixels (not a culled or empty draw): the mean of its lower half
+                Prep("old");
+                var probe = new Texture2D(w, h / 2, TextureFormat.RGBA32, false);
+                var prev = RenderTexture.active; RenderTexture.active = rt; probe.ReadPixels(new Rect(0, 0, w, h / 2), 0, 0); probe.Apply(); RenderTexture.active = prev;
+                var px = probe.GetPixels32(); double sum = 0; int lit0 = 0;
+                foreach (var c in px) { int s = c.r + c.g + c.b; sum += s; if (s > 6) lit0++; }
+                log.Append(string.Format(Ci, "    COST2 {0}: the laid target's lower half mean {1:0.0}/765, {2:0.0} % of its pixels drawn\n", wx, sum / px.Length, 100.0 * lit0 / px.Length));
+                Object.DestroyImmediate(probe);
+            }
+            double MapBlock(string m)
+            {
+                SetMode(m);
+                if (globals != null) globals.Apply();
+                SunShadows.RenderFor(cam);
+                Drain();
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                for (int i = 0; i < M; i++) SunShadows.RenderFor(cam);
+                Drain();
+                sw.Stop();
+                return sw.Elapsed.TotalMilliseconds / M;
+            }
+            void Stats(string what, string row, System.Func<string, double> f, int K)
+            {
+                var dOld = new List<double>(); var dNew = new List<double>(); var diffs = new List<double>();
+                f("old"); f(row);   // warm
+                for (int k = 0; k < K; k++)
+                {
+                    double a = f("old"), b = f(row), c = f("old");
+                    dOld.Add(0.5 * (a + c)); dNew.Add(b); diffs.Add(b - 0.5 * (a + c));
+                }
+                dOld.Sort(); dNew.Sort(); diffs.Sort();
+                double sd = 0, mean = 0; foreach (var d in diffs) mean += d; mean /= diffs.Count;
+                foreach (var d in diffs) sd += (d - mean) * (d - mean); sd = System.Math.Sqrt(sd / (diffs.Count - 1));
+                log.Append(string.Format(Ci, "    COST2 {0} {1} {2}: OLD median {3:0.0000} ms, {2} median {4:0.0000} ms, diff median {5:+0.0000;-0.0000} ms (mean {6:+0.0000;-0.0000}, sd {7:0.0000}, se {8:0.0000}, {9} interleaved triples)\n",
+                                         what, wx, row, dOld[K / 2], dNew[K / 2], diffs[K / 2], mean, sd, sd / System.Math.Sqrt(K), K));
+            }
+            SunShadows.HoldSky = false;
+            try
+            {
+                // (1) the GPU's share of each row, per frame
+                foreach (var row in rows) Stats("GPU", row, Gpu, 24);
+                // GPU-bound? the CPU's submit of a block against the block's whole time (drained)
+                if (subN > 0) log.Append(string.Format(Ci, "    COST2 GPU {0}: OLD block of {1} redraws: CPU submit {2:0.00} ms, whole (drained) {3:0.00} ms\n", wx, M, subMs / subN, allMs / subN));
+                // (2) the night map's redraw (CPU + GPU, drained): the row on against off
+                if (rain) Stats("MAP", "wso", MapBlock, 12);
+                // (3) the frame, the night map redrawn by every render of the row (worst case)
+                var rt2 = new RenderTexture(w, h, 32, RenderTextureFormat.ARGB32) { filterMode = FilterMode.Point };
+                rt2.Create();
+                double Frame(string m)
+                {
+                    SetMode(m);
+                    if (globals != null) globals.Apply();
+                    CarLights.PushGlobals();
+                    StreetLights.Push(cam.transform.position, cam.transform.forward);
+                    RenderPipeline.SubmitRenderRequest(cam, new RenderPipeline.StandardRequest { destination = rt2 });
+                    var prev = RenderTexture.active; RenderTexture.active = rt2; one.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); one.Apply(); RenderTexture.active = prev;
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    for (int i = 0; i < 8; i++)
+                    {
+                        CarLights.PushGlobals();
+                        StreetLights.Push(cam.transform.position, cam.transform.forward);
+                        RenderPipeline.SubmitRenderRequest(cam, new RenderPipeline.StandardRequest { destination = rt2 });
+                    }
+                    prev = RenderTexture.active; RenderTexture.active = rt2; one.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); one.Apply(); RenderTexture.active = prev;
+                    sw.Stop();
+                    return sw.Elapsed.TotalMilliseconds / 8;
+                }
+                Stats("FRAME(redraw every frame)", "def", Frame, 15);
+                rt2.Release(); Object.DestroyImmediate(rt2);
+            }
+            finally
+            {
+                SunShadows.HoldSky = false;
+                lay.Release(); again.Release();
+                Object.DestroyImmediate(one);
+                rt.Release(); Object.DestroyImmediate(rt);
+                SetMode("old");
+                if (globals != null) globals.Apply();
+            }
         }
 
         // ------------------------------------------------------------------

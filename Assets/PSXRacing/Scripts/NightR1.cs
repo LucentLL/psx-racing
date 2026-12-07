@@ -30,7 +30,10 @@ namespace PSXRacing
 
         // ---- the rows' defaults (NEW only where the round's proof held; NightR1 hand-back) ----
         public static bool DefWetSpecOcc => true;
-        public static bool DefRetroReflect => true;
+        // (12-07 fix round) OLD: the step is not complete - the number plates are PSX/CarPaint's texels (not this
+        // round's file) - and the lobe that keeps the return tight leaves the chase camera's lane paint near the
+        // same (+0.02..0.04 luma on 0.03-0.16 % of the frame); only the driver's eye on a guide sign changes plainly
+        public static bool DefRetroReflect => false;
         public static bool DefLampGlints => false;   // (12-07) glints visible at one of three uptown views: OLD until shown more widely
 
         static bool Env(string name, bool def)

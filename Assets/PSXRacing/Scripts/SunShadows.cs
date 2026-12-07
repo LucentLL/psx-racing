@@ -369,6 +369,9 @@ namespace PSXRacing
         /// <summary>Tools only (NightR1Shots' cost): edit mode keeps the sky map as drawn, as play does for a car
         /// standing still, so a render's time is the frame's and not a redraw's. Never set by the game.</summary>
         public static bool HoldSky;
+        /// <summary>Tools only (NightR1Shots' phone frames): the touch screen's smaller maps (HalfExtentTouchM,
+        /// SkyResolutionTouch), as a phone with its touch controls up has them. Never set by the game.</summary>
+        public static bool ToolsTouchMaps;
 
         static bool Off => Strength <= 0.001f && SkyStrength <= 0.001f && !WetMap;
 
@@ -670,7 +673,7 @@ namespace PSXRacing
 
             var touch = TouchControls.Instance;
             bool wasSmall = small;
-            small = touch != null && touch.Visible;
+            small = (touch != null && touch.Visible) || ToolsTouchMaps;
             if (small != wasSmall) skyStale = true;
             // THE PC PROFILE: a 360 m square at 4096 - twice the reach, twice as sharp
             Fit(ref map, ResOverride > 0 ? ResOverride : small ? ResolutionTouch : PlatformProfile.PCShadows ? PlatformProfile.ShadowRes : Resolution, "PSXSunShadowMap");
