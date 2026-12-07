@@ -485,7 +485,9 @@ namespace PSXRacing.EditorTools
                     mesh.colors = new[] { Color.white, Color.white, Color.white, Color.white };
                     mesh.normals = new[] { n, n, n, n };
                     var tg = new Vector4(right.x, right.y, right.z, 1f); mesh.tangents = new[] { tg, tg, tg, tg };
-                    mesh.triangles = new[] { 0, 2, 1, 0, 3, 2 };
+                    // clockwise as the eye sees it (Unity's front face); fix1 had them the other way round and the
+                    // board was culled as a back face: its night frames show no board
+                    mesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
                     mesh.RecalculateBounds();
                     var go = new GameObject("T2TileBoard"); go.AddComponent<MeshFilter>().sharedMesh = mesh;
                     var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = mat;
@@ -508,12 +510,17 @@ namespace PSXRacing.EditorTools
             {
                 pose(m, out var em, out _, out _);
                 Frame(em, out var G, out var P, out var o, out var f);
-                Vector3 eye = P - o * 3f + Vector3.up * 1.7f;
-                Vector3 look = G + o * 8f; look.y = P.y + 3.2f;
-                cam.fieldOfView = 55.7f;
-                string fn = $"t2_facade_night_{m:0}";
-                PSXScreenshotTool.ShotAs(cam, fn, eye, Quaternion.LookRotation(look - eye, Vector3.up)); MoveShot(fn, dir);
-                fac++;
+                // both sides of the street (fix1 looked only past the lantern, and most lanterns stand on the
+                // park / lake side: no facade in 5 of its 6 frames)
+                foreach (var (side, s) in new[] { ("lamp", 1f), ("far", -1f) })
+                {
+                    Vector3 eye = P - o * (3f * s) + Vector3.up * 1.7f;
+                    Vector3 look = P + o * (14f * s); look.y = P.y + 3.2f;
+                    cam.fieldOfView = 55.7f;
+                    string fn = $"t2_facade_night_{m:0}_{side}";
+                    PSXScreenshotTool.ShotAs(cam, fn, eye, Quaternion.LookRotation(look - eye, Vector3.up)); MoveShot(fn, dir);
+                    fac++;
+                }
             }
             sb.AppendLine($"  NIGHT FACADES: {fac} frames across the street at the lantern nearest each station");
             return sb.ToString();
