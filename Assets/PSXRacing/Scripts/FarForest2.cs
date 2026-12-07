@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace PSXRacing
 {
@@ -14,7 +14,7 @@ namespace PSXRacing
     /// the cards in front; and in winter the land past the cards read as bare tan earth.
     ///
     /// NEW (PSX/Lit _PSXFarForest2, all live): the far canopy keeps a forest's grain at every distance (the 9 m
-    /// crowns while one spans about five pixels, their dark gaps only while a gap itself spans pixels; then
+    /// crowns while one spans about three pixels, their dark gaps only while a gap itself spans pixels; then
     /// 18-288 m groups of crowns, each drawn while it spans a pixel and a half - band-limited, world-anchored),
     /// evergreen specks, the stands' colours varied continuously, graded per dress toward the far cards
     /// (<see cref="Grade"/>, <see cref="Dress"/>); the far tree cards thinning out over a longer stretch
@@ -50,10 +50,10 @@ namespace PSXRacing
         /// pine, hemlock and rhododendron in the coves: the leafless forest's dark specks), not the tan earth.</summary>
         public static readonly Vector4[] GradeDefault =
         {
-            new Vector4(0.52f, 0.55f, -0.35f, 2.2f),   // Winter (12-06 fix: 0.60 left it 1.19x the cards' brightness)
-            new Vector4(0.64f, 1.15f, 0.00f, 1.0f),    // Spring
-            new Vector4(0.64f, 1.15f, 0.00f, 1.0f),    // Summer
-            new Vector4(0.86f, 1.15f, 0.06f, 1.2f),    // Fall
+            new Vector4(0.44f, 0.55f, -0.35f, 2.2f),   // Winter (12-06 fix: 0.60 left it 1.19x the cards' brightness, 0.52 1.27x)
+            new Vector4(0.57f, 1.15f, 0.00f, 1.0f),    // Spring (12-06 fix: 0.64 was 1.13x the cards)
+            new Vector4(0.59f, 1.15f, 0.00f, 1.0f),    // Summer (12-06 fix: 0.64 was 1.08x)
+            new Vector4(0.76f, 1.15f, 0.06f, 1.2f),    // Fall (12-06 fix: 0.86 was 1.18x)
             new Vector4(1.00f, 1.00f, 0.00f, 1.0f),    // Snow
         };
         public static readonly Vector4[] Grade = (Vector4[])GradeDefault.Clone();
@@ -64,17 +64,17 @@ namespace PSXRacing
         /// octave (lower = finer: the small groups carry the grain, the big ones only a drift).</summary>
         public static readonly Vector4[] DressDefault =
         {
-            new Vector4(1.30f, 0.30f, 0.62f, 0.55f),   // Winter
-            new Vector4(0.80f, 1.00f, 0.50f, 0.72f),   // Spring
-            new Vector4(0.80f, 1.00f, 0.50f, 0.72f),   // Summer
-            new Vector4(0.70f, 1.00f, 0.50f, 0.72f),   // Fall (12-06 fix: 1.0 overshot the real fine texture, 12.0 vs 7.8)
+            new Vector4(2.50f, 0.35f, 0.62f, 0.50f),   // Winter (12-06 job 3b: 1.4 / 1.9 / 2.5 tried, 2.5 the least smooth)
+            new Vector4(1.30f, 1.00f, 0.50f, 0.55f),   // Spring
+            new Vector4(1.30f, 1.00f, 0.50f, 0.55f),   // Summer
+            new Vector4(1.10f, 1.00f, 0.50f, 0.55f),   // Fall (12-06 job 3b: 1.1 / 1.5 / 2.0 tried, 1.1 nearest the real smooth share and fine texture)
             new Vector4(1.00f, 0.60f, 0.55f, 0.72f),   // Snow
         };
         public static readonly Vector4[] Dress = (Vector4[])DressDefault.Clone();
 
         /// <summary>x grain (relative luminance per unit of noise), y amplitude kept per octave (when a dress gives
-        /// none), z evergreen specks, w pixels a crown must span to be drawn as one (12-06 fix: 5, was 3).</summary>
-        public static readonly Vector4 TexDefault = new Vector4(0.60f, 0.72f, 0.85f, 5.0f);
+        /// none), z evergreen specks, w pixels a crown must span to be drawn as one (its dark gaps only where a gap spans pixels: 12-06 fix).</summary>
+        public static readonly Vector4 TexDefault = new Vector4(0.60f, 0.72f, 0.85f, 3.0f);
         public static Vector4 Tex = TexDefault;
         /// <summary>x: the far tree cards' dissolve starts this many metres before the detail fade's own; y: rock on
         /// the steepest facets (old: every facet past ~37 degrees went grey); z..w: the land under the far cards
@@ -84,7 +84,7 @@ namespace PSXRacing
         public static Vector4 Card = CardDefault;
         /// <summary>x: metres a stand's far edge comes nearer (world-anchored), y: the stands' size in metres, z: the
         /// evergreen specks' lift toward the stand's colour (0 = the conifer colour itself), w unused.</summary>
-        public static readonly Vector4 EdgeDefault = new Vector4(550f, 260f, 0.35f, 0f);
+        public static readonly Vector4 EdgeDefault = new Vector4(300f, 260f, 0.35f, 0f);
         public static Vector4 Edge = EdgeDefault;
 
         static bool? Env(string k)

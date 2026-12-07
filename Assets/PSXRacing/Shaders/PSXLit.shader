@@ -2752,8 +2752,9 @@ Shader "PSX/Lit"
                             {
                                 float ffFp = max(cnFp, 0.05);
                                 float ffPx = cnCell / ffFp;   // pixels one 9 m crown spans
-                                // the crowns themselves while one spans about _PSXFF2Tex.w px (fix 12-06: 5, was 3 -
-                                // at 2-5 px a crown and its dark gap read as cobblestones with black mortar)
+                                // the crowns themselves while one spans about _PSXFF2Tex.w px (3); their dark gaps
+                                // only by ffGapK below (fix 12-06: at 2-5 px a crown with a black gap read as a
+                                // cobblestone with black mortar)
                                 float ffPxW = max(_PSXFF2Tex.w, 0.5);
                                 float ffVc = smoothstep(ffPxW * 0.6, ffPxW * 1.4, ffPx) * (_PSXFF2Dress.y > 0.0 ? _PSXFF2Dress.y : 1.0);
                                 // a gap's shade only where the gap itself spans pixels (a crown 1.2-2.4x the drawn
@@ -2793,7 +2794,10 @@ Shader "PSX/Lit"
                                 float3 ffFar = ffMean * ffGrain;
                                 // the crowns where they are big enough (their own colour, dome and gap), else the groups;
                                 // the gaps' colour, shade and the domes' light only as far as ffGapK allows
-                                float3 ffCrC = cnR2 < ffShare ? _CanopyConifer.rgb * (0.85 + 0.3 * cnR3) : ffBroad * (0.8 + 0.4 * cnR3);
+                                // (an evergreen crown lifted toward the stand as its specks are: job 3b drew them as
+                                // near-black blots on a fall slope)
+                                float3 ffCon = lerp(_CanopyConifer.rgb * (0.85 + 0.3 * cnR3), ffBroad, saturate(_PSXFF2Edge.z));
+                                float3 ffCrC = cnR2 < ffShare ? ffCon : ffBroad * (0.8 + 0.4 * cnR3);
                                 float3 ffPix = cnOnC > 0.5 ? ffCrC : lerp(ffMean, _CanopyGap.rgb, ffGapK);
                                 cnCol = lerp(ffFar, ffPix * lerp(1.0, ffGrain, 0.5), ffVc);
                                 float ffSunFar = lerp(0.72, 0.92, cnHigh);
