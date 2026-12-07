@@ -1,3 +1,15 @@
+# PC105 SHIPPED 12-07 08:07 (coordinator): both shortcuts open `C:\Users\mcgee\PSXRelease\Win64_PC105`; PC104 recycled
+
+**Source** mountain-nm fe01340d, exe 07:02, city bake reused d3548df5f765 (no city code changed since PC104), the Lake Lure stage scene rebuilt in PSXLab (StageLab + PatchStages; report 53 FAIL lines: 52 EDGE FACE on rock banks + the summary line, against PC104's 51).
+The owner's rule (12-07): review-failed work goes INTO the build behind a live LAB row, default OFF, so he judges it in the game. So PC105 merges:
+- **night-r1** (Afterdark round 1, agent W): `wetspecocc` **ON on PC** (`NightR1.DefWetSpecOcc => PlatformProfile.PC`): a wet road under a deck no longer mirrors open sky (editor cost +0.03-0.14 ms a 4K frame, plus the night sky map's redraw; phones OFF, their 60 m map steps at its rim). `retroreflect` OFF (plates not done, chase-view paint marginal), `lampglints` OFF (one of three views).
+- **car-beads**: `carbeads` OFF (dark dots on light paint, +0.5 ms per million pixels).
+- **lure-far** (Lake Lure round A): `farforest2` OFF (NOT MET: a camouflage pattern in winter, no treeline). Its **Lake Lure wide-grid restore is IN** (the far terrain no longer mirrored).
+**Tests:** 17 tours, 17 SOUND OK, 0 exceptions, 0 shader problems, ONROAD OK; LAB CHECK OK (LakeLure pass 13, trade pass 10, 0 fail).
+**Built-game check (`pc105/look105.ps1`):** the lake section (1.4-3.1 km, 65 s) PC104 | PC105 alternated twice on one screen: avg 421.7 / 384.0 | 408.9 / 423.0 fps, p99 3.7 / 4.7 | 3.8 / 3.6 ms: the restored grid costs nothing measurable. 8 lake pictures (afternoon) looked normal.
+**Build log: 4 shader errors, as in PC103 and PC104 (PC102 had 0):** PSX/Lit's fragment variants `PSX_HD PSX_ROCKFACE` and `PROCEDURAL_INSTANCING_ON PSX_HD PSX_ROCKFACE PSX_SKYVIS`, ps_4_0 and ps_5_0, "maximum sampler register index (16) exceeded" at PSXWet.cginc(155) `_PSXRoadCoverTex`: the HD rock face has had no compiled variant since PC103 (bridge shade v3 added `_PSXSkyOpenMap`). Being fixed for PC106.
+**Sandbox:** Codex's PSXLab files set aside in `C:\Users\mcgee\PSXWork\codex_psxlab_files_2026-12-07b\` for the build and put back after it (CivicMount29 + its meta).
+
 # PC104 SHIPPED 12-07 02:43 (coordinator): both shortcuts open `C:\Users\mcgee\PSXRelease\Win64_PC104`; PC103 recycled
 
 **Source** mountain-nm 4f9576ae, exe 01:36, FULL city bake d3548df5f765 (the arrows rule is city code), the Lake Lure stage scene rebuilt in PSXLab with `PSX_STAGETOWN2=1` (StageLab + PatchStages; report 51 FAIL lines, all EDGE FACE on rock banks, no earlier Lake Lure report to compare).
