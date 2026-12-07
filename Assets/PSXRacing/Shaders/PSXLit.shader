@@ -727,7 +727,8 @@ Shader "PSX/Lit"
             float4 _PSXFF2Tex;     // x grain, y amplitude kept per octave, z evergreen specks, w px a crown must span to be drawn as one
             float4 _PSXFF2Card;    // x: the far cards' dissolve starts this many m before the detail fade's own; y: steep-face rock share
             float _PSXFF2Debug;    // tools only: 1 = the far layers as flat keys (see the end of the fragment)
-            float _PSXFF2Crowns;   // per dress (FarForest2.Crowns): how much of the 9 m crowns' own layer is drawn (winter 0.25)
+            float4 _PSXFF2Dress;   // per dress (FarForest2.Dress): x grain gain, y the 9 m crowns' own layer, z the darkest the grain takes a stand, w amplitude kept per octave
+            float4 _PSXFF2Edge;    // x: metres a stand's far edge comes nearer (world-anchored, 0 = a circle round the eye as before), y: its stands' size (m), z: the evergreen specks' lift toward the stand (0 = the conifer colour)
             float PSXFF2Noise(float2 p)
             {
                 float2 i0 = floor(p), f = frac(p);
@@ -2750,9 +2751,16 @@ Shader "PSX/Lit"
                             if (_PSXFarForest2 > 0.5)
                             {
                                 float ffFp = max(cnFp, 0.05);
-                                // the crowns themselves while one spans about _PSXFF2Tex.w px
+                                float ffPx = cnCell / ffFp;   // pixels one 9 m crown spans
+                                // the crowns themselves while one spans about _PSXFF2Tex.w px (fix 12-06: 5, was 3 -
+                                // at 2-5 px a crown and its dark gap read as cobblestones with black mortar)
                                 float ffPxW = max(_PSXFF2Tex.w, 0.5);
-                                float ffVc = smoothstep(ffPxW * 0.6, ffPxW * 1.4, cnCell / ffFp) * (_PSXFF2Crowns > 0.0 ? _PSXFF2Crowns : 1.0);
+                                float ffVc = smoothstep(ffPxW * 0.6, ffPxW * 1.4, ffPx) * (_PSXFF2Dress.y > 0.0 ? _PSXFF2Dress.y : 1.0);
+                                // a gap's shade only where the gap itself spans pixels (a crown 1.2-2.4x the drawn
+                                // size); smaller, a gap is the stand's mean colour and light: band-limited, no dark
+                                // mortar, nothing under a pixel to shimmer
+                                float ffGapK = smoothstep(ffPxW * 1.2, ffPxW * 2.4, ffPx);
+                                float ffKeep = _PSXFF2Dress.w > 0.0 ? _PSXFF2Dress.w : _PSXFF2Tex.y;
                                 // groups of crowns, 18-288 m: each octave while it spans 1.2-2.4 px or more; the
                                 // smallest drawn one also carries the evergreens' specks and the stands' colour
                                 float ffG = 0.0, ffAmp = 1.0, ffSpk = 0.0, ffSpkW = 0.0, ffHue = 0.0, ffHueW = 0.0;
@@ -2762,7 +2770,7 @@ Shader "PSX/Lit"
                                     float ffVis = smoothstep(1.2, 2.4, ffCell / ffFp);
                                     float2 ffQ = cnW / ffCell + float2(17.3, 5.1) * ffK;
                                     ffG += (PSXFF2Noise(ffQ) - 0.5) * ffAmp * ffVis;
-                                    ffAmp *= _PSXFF2Tex.y;
+                                    ffAmp *= ffKeep;
                                     // the first octave drawn (and the one before it fading out): specks and hue
                                     float ffFirst = ffVis * (1.0 - ffSpkW);
                                     ffSpk += PSXFF2Noise(ffQ * 1.37 + 41.7) * ffFirst; ffSpkW += ffFirst;
@@ -2776,15 +2784,23 @@ Shader "PSX/Lit"
                                 float3 ffMean = lerp(lerp(ffBroad, _CanopyConifer.rgb, ffShare * 0.5), _CanopyGap.rgb, 0.12);
                                 // the evergreens: dark specks where the smallest drawn octave says so
                                 float ffSpkM = smoothstep(1.0 - ffShare - 0.10, 1.0 - ffShare + 0.06, ffSpk) * _PSXFF2Tex.z * saturate(ffSpkW);
-                                ffMean = lerp(ffMean, _CanopyConifer.rgb * 1.1, ffSpkM);
-                                // the grain (mean-preserving), a little stronger toward a low sun (lit and shaded crowns)
-                                float ffGrain = 1.0 + clamp(ffG * _PSXFF2Tex.x * lerp(1.25, 0.9, cnHigh), -0.6, 0.6);
+                                // (fix 12-06: a speck is an evergreen in the stand, not a black hole: _PSXFF2Edge.z lifts it)
+                                ffMean = lerp(ffMean, lerp(_CanopyConifer.rgb * 1.1, ffMean, saturate(_PSXFF2Edge.z)), ffSpkM);
+                                // the grain (mean-preserving), a little stronger toward a low sun (lit and shaded crowns);
+                                // per dress its strength (_PSXFF2Dress.x) and the darkest it takes a stand (.z)
+                                float ffLow = _PSXFF2Dress.z > 0.0 ? _PSXFF2Dress.z : 0.4;
+                                float ffGrain = 1.0 + clamp(ffG * _PSXFF2Tex.x * (_PSXFF2Dress.x > 0.0 ? _PSXFF2Dress.x : 1.0) * lerp(1.25, 0.9, cnHigh), ffLow - 1.0, 0.6);
                                 float3 ffFar = ffMean * ffGrain;
-                                // the crowns where they are big enough (their own colour, dome and gap), else the groups
-                                float3 ffPix = lerp(_CanopyGap.rgb, cnR2 < ffShare ? _CanopyConifer.rgb * (0.85 + 0.3 * cnR3) : ffBroad * (0.8 + 0.4 * cnR3), cnOnC);
+                                // the crowns where they are big enough (their own colour, dome and gap), else the groups;
+                                // the gaps' colour, shade and the domes' light only as far as ffGapK allows
+                                float3 ffCrC = cnR2 < ffShare ? _CanopyConifer.rgb * (0.85 + 0.3 * cnR3) : ffBroad * (0.8 + 0.4 * cnR3);
+                                float3 ffPix = cnOnC > 0.5 ? ffCrC : lerp(ffMean, _CanopyGap.rgb, ffGapK);
                                 cnCol = lerp(ffFar, ffPix * lerp(1.0, ffGrain, 0.5), ffVc);
-                                cnSunF = lerp(lerp(0.72, 0.92, cnHigh), cnSunPix, ffVc);
-                                cnAoF = lerp(0.8, cnAoPix, ffVc);
+                                float ffSunFar = lerp(0.72, 0.92, cnHigh);
+                                float ffSunPix = cnOnC > 0.5 ? lerp(ffSunFar, cnDome, ffGapK) : lerp(ffSunFar, lerp(0.15, 0.55, cnHigh), ffGapK);
+                                float ffAoPix = cnOnC > 0.5 ? lerp(0.8, lerp(0.62, 1.0, cnCr.x), ffGapK) : lerp(0.8, 0.4, ffGapK);
+                                cnSunF = lerp(ffSunFar, ffSunPix, ffVc);
+                                cnAoF = lerp(0.8, ffAoPix, ffVc);
                                 // rock only on the steepest facets (old: every facet past ~37 degrees went grey)
                                 cnRk = smoothstep(0.62, 0.48, cnNg.y) * _PSXFF2Card.y;
                                 cnOnC *= ffVc;
@@ -2949,12 +2965,22 @@ Shader "PSX/Lit"
                     float dd = length(i.wpos - _WorldSpaceCameraPos);
                     // FAR FOREST 2: a far tree card (it grows with distance) thins out over a longer stretch, so
                     // the forest's far edge is a gradient into the canopy behind it, not a line
-                    float ddFrom = _PSXDetailFade.x - (_PSXFarForest2 > 0.5 && _PSXFarGrow.z > 1.0 ? _PSXFF2Card.x : 0.0);
+                    bool ddFF = _PSXFarForest2 > 0.5 && _PSXFarGrow.z > 1.0;
+                    float ddFrom = _PSXDetailFade.x - (ddFF ? _PSXFF2Card.x : 0.0);
+                    float ddTo = _PSXDetailFade.y;
+                    // (fix 12-06) and its far edge follows the stands, not a circle round the eye: a world-anchored
+                    // field pulls a stand's edge up to _PSXFF2Edge.x nearer, so the band's top is ragged on screen
+                    if (ddFF && _PSXFF2Edge.x > 0.0)
+                    {
+                        float2 ddQ = i.wpos.xz / max(_PSXFF2Edge.y, 10.0);
+                        float ddPull = (PSXFF2Noise(ddQ) * 0.6 + PSXFF2Noise(ddQ * 2.7 + 5.3) * 0.4) * _PSXFF2Edge.x;
+                        ddFrom -= ddPull; ddTo -= ddPull;
+                    }
                     if (dd > ddFrom)
                     {
                         float2 dpx2 = floor(i.pos.xy);
                         float ddith = frac(52.9829189 * frac(dot(dpx2, float2(0.06711056, 0.00583715))));
-                        clip((1.0 - saturate((dd - ddFrom) / max(_PSXDetailFade.y - ddFrom, 1.0))) - ddith - 1e-5);
+                        clip((1.0 - saturate((dd - ddFrom) / max(ddTo - ddFrom, 1.0))) - ddith - 1e-5);
                     }
                 }
                 // THE FAR LAND (CityFarLand): only past the squeeze's start A,
@@ -3568,18 +3594,7 @@ Shader "PSX/Lit"
                 if (_PSXAerial.w > 0.5)
                 {
                     float aF = min(1.0 - exp(-max(eyeDist - _PSXAerial.x, 0.0) * _PSXAerial.y), _PSXAerial.z);
-                    float3 airC = _PSXAerialCol.rgb * i.ring;
-                    // (lure-far 12-06, LAB "farair": _PSXAerialCol.a 2) the air RETUNED: the sky behind the point (as
-                    // PSX/Sky draws it there) turned a warm grey of its own luminance (r how far) at g of its level - so
-                    // never brighter than the sky behind, never darker than the air between (the ring the far-haze
-                    // cap scales took the v2 colour nearly to black in the 12-06 frames: the land went darker)
-                    if (_PSXAerialCol.a > 1.5)
-                    {
-                        float3 sbh = PSXSkyBehind(-toEye);
-                        float sbl = dot(sbh, float3(0.2126, 0.7152, 0.0722));
-                        airC = lerp(sbh, sbl * float3(1.05, 1.0, 0.9), _PSXAerialCol.r) * _PSXAerialCol.g;
-                    }
-                    col = lerp(col, PSXFogTone(PSXFogTowardSun(airC, V)), aF);
+                    col = lerp(col, PSXFogTone(PSXFogTowardSun(_PSXAerialCol.rgb * i.ring, V)), aF);
                 }
                 // The emitter mask (PSXTone.cginc): a lit surface is no light
                 // source. Its streaks on a wet road are (below), and so are

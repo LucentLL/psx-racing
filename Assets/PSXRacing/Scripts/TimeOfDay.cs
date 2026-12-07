@@ -517,20 +517,8 @@ namespace PSXRacing
                         {
                             float nt = NightFor(index);
                             var air = Color.Lerp(p.skyHorizon, p.skyTop, 0.45f) * Mathf.Lerp(0.95f, 0.4f, nt);
-                            var law = new Vector4(AerialStartM, 1f / AerialLengthM, AerialMost, 1f);
-                            // (lure-far 12-06, LAB "farair") THE AIR RETUNED to the measured targets: the real Lake Lure
-                            // mountain at 2-5 km keeps 0.45 of the roadside's colour distance from the sky and is
-                            // desaturated toward a WARM GREY (hue 173 degrees from the sky), not tinted blue as GT4's.
-                            // A warm grey of the horizon's own luminance, from 0.7 km, 1 - exp(-d / 7.5 km), at most 0.62.
-                            if (!FarForest2.AirOldLaw)
-                            {
-                                // (PSX/Lit reads a = 2 as the retuned air: r the grey's share, g the level; the sky
-                                // behind each point is its colour, so it never outshines that sky)
-                                air = new Color(FarForest2.AirGrey, FarForest2.AirLevel * Mathf.Lerp(1f, 0.4f, nt), 0f, 2f);
-                                law = new Vector4(FarForest2.AirStartM, 1f / FarForest2.AirLengthM, FarForest2.AirMost, 1f);
-                            }
-                            Shader.SetGlobalVector(AerialId, law);
-                            Shader.SetGlobalVector(AerialColId, new Vector4(air.r, air.g, air.b, FarForest2.AirOldLaw ? 1f : 2f));
+                            Shader.SetGlobalVector(AerialId, new Vector4(AerialStartM, 1f / AerialLengthM, AerialMost, 1f));
+                            Shader.SetGlobalVector(AerialColId, new Vector4(air.r, air.g, air.b, 1f));
                         }
                     }
                     Shader.SetGlobalFloat("_PSXHorizonBandCut", bandCut);

@@ -458,16 +458,8 @@ namespace PSXRacing
             {
                 id = "farforest2", group = LabGroup.World, name = "FAR MOUNTAINS: FOREST, NOT PAINT", when = LabWhen.Now, pcOnly = true,
                 def = () => FarForest2.Default,
-                look = "Mountain stages, past the trees' reach (2.2 km): the far slopes keep a forest's grain at every distance (crowns, groups of crowns, dark evergreen specks), coloured like the tree cards in front (winter a grey-brown leafless wood, not tan earth); the trees' far edge thins out instead of stopping on a line. Default OLD (12-06: not all its gates held). OLD: the smooth painted canopy.",
+                look = "Mountain stages, past the trees' reach (2.2 km): the far slopes keep a forest's grain at every distance (groups of crowns, dark evergreen specks), coloured like the tree cards in front (winter a grey-brown leafless wood, not tan earth); the trees' far edge ends unevenly, stand by stand, instead of on a line. No haze. Default OLD (12-06: not all its gates held). OLD: the smooth painted canopy.",
                 env = new[] { "PSX_FARFOREST2" }, members = new[] { "FarForest2.On" },
-            });
-            // far air (lure-far 12-06): the haze with distance, retuned to the real mountain's measure; an option, OFF by his rule
-            Register(new LabRow
-            {
-                id = "farair", group = LabGroup.World, name = "FAR MOUNTAINS: HAZE WITH DISTANCE", when = LabWhen.Now, pcOnly = true, option = true,
-                def = () => false,
-                look = "Mountain stages: from 0.7 km the land takes a little warm grey with distance (a ridge at 3-5 km about a third), as the real Blue Ridge air does - each ridge a step paler than the one in front. Never near the car. OFF: clear air to the horizon (as before).",
-                env = new[] { "PSX_AERIAL" }, members = new[] { "FarForest2.Air" },
             });
             // noise walls round 2 (12-03): the red wall's surface, live on every standing tile
             Register(new LabRow
