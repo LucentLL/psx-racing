@@ -61,7 +61,9 @@ namespace PSXRacing
             // (z again from job 3's fine texture, ~ z x gain: fall 5.74 at 0.55, summer / spring 5.07 at 0.8, winter
             // 2.95 at 1.4 -> fall 0.75 and summer / spring 1.2 for the real 7.8; winter 2.1 for ~4.5 at its darker level)
             // (fix 12-07, D6: winter is a twig haze over the litter now, not dark crowns x 2.1 contrast - the cobbles)
-            new Vector4(0.100f, 1.155f, 1.40f, 0.22f),   // Winter (the twig haze's sheet is 2.2x lighter: re-measured below)
+            // (fix round 12-07, f3: winter MEASURED on the retuned twig haze at contrast 2.4, two passes, 14 frames: land /
+            // cards median 1.012 (0.660-1.214), hue 12.3 deg apart)
+            new Vector4(0.148f, 1.428f, 2.40f, 0.22f),   // Winter
             // (fix round 12-07, f2: MEASURED again on the fix's sheets - lattice stands, planted shares, 6 % openings -
             // two passes each at noon and afternoon: fall 12 frames, land / cards median 1.001 (0.890-1.439), hue 1.2 deg
             // apart; summer / spring 6 frames 1.001 (0.868-1.507), hue 0.8 deg)

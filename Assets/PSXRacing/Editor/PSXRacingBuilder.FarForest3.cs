@@ -497,12 +497,14 @@ namespace PSXRacing.EditorTools
 
         /// <summary>A smooth field over the sheet, seamless (fix 12-07, D4: job 1-4's sum of whole-period sinusoids drew
         /// straight diagonal bands ~60 m apart across the 8 x 8 repeat): three octaves of lattice noise on the torus,
-        /// 96 / 48 / 24 m cells over the 384 m sheet, the second octave's lattice turned 45 degrees (u + v, u - v: still
+        /// 48 / 32 / 16 m cells over the 384 m sheet, the second octave's lattice turned 45 degrees (u + v, u - v: still
         /// whole periods) so no octave's grid lines up with another's. 0..1, bell-shaped: callers rank it.</summary>
         static float FF3Field(float u, float v, int seed)
         {
+            // (f3's 8 x 8: 96 m stands repeated as blotches tile by tile - the stands are 48 m and under on the sheet now;
+            // the larger, non-repeating variation is the shader's world-anchored drift, _PSXFF3Grade.w)
             float r1 = Mathf.Repeat(u + v, 1f), r2 = Mathf.Repeat(u - v, 1f);
-            return 0.5f * FF3ValueNoise(u, v, 4, seed) + 0.3f * FF3ValueNoise(r1, r2, 6, seed + 1) + 0.2f * FF3ValueNoise(u, v, 16, seed + 2);
+            return 0.5f * FF3ValueNoise(u, v, 8, seed) + 0.3f * FF3ValueNoise(r1, r2, 12, seed + 1) + 0.2f * FF3ValueNoise(u, v, 24, seed + 2);
         }
 
         /// <summary>A field's values over the sheet's cells turned into their ranks (0..1, uniform; the stands' shapes kept),
@@ -563,7 +565,7 @@ namespace PSXRacing.EditorTools
                     // left a third of the cells bare)
                     float so = Mathf.Clamp01((open - 0.75f) / 0.20f); so = so * so * (3f - 2f * so);
                     if (FF3Rand(gx, gz, 3) > Mathf.Lerp(1.0f, 0.6f, so)) continue;
-                    float q = FF3Rand(gx, gz, 5) < 0.5f ? standRank[gz * cells + gx] : FF3Rand(gx, gz, 9);
+                    float q = FF3Rand(gx, gz, 5) < 0.4f ? standRank[gz * cells + gx] : FF3Rand(gx, gz, 9);
                     int sk = 0;
                     while (sk < spCdf.Length - 1 && q > spCdf[sk]) sk++;
                     var sizes = bySp[spIds[sk]];
