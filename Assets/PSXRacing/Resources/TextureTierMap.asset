@@ -274,4 +274,55 @@ MonoBehaviour:
   - original: {fileID: 2800000, guid: 272b6911378040ff9428b2811641eaf3, type: 3}
     enhanced: TexEnhanced/City/Understory/Understory_Winter_ov1
     id: Roadside_LowVegetation/Understory_Winter
+  - original: {fileID: 2800000, guid: 2d75f1e2007f15f4288bf1850e9325af, type: 3}
+    enhanced: TexEnhanced/LakeLure/Tex2/t2_awning_blue
+    id: LakeLureTown2/t2_awning_blue
+  - original: {fileID: 2800000, guid: 9ec4c8a6d6c61134095da35d7a6582ae, type: 3}
+    enhanced: TexEnhanced/LakeLure/Tex2/t2_awning_green
+    id: LakeLureTown2/t2_awning_green
+  - original: {fileID: 2800000, guid: 568cac7219c99cd408cad95eb4a99c20, type: 3}
+    enhanced: TexEnhanced/LakeLure/Tex2/t2_awning_red
+    id: LakeLureTown2/t2_awning_red
+  - original: {fileID: 2800000, guid: af8968c53eaaef642966ac44790344fc, type: 3}
+    enhanced: TexEnhanced/LakeLure/Tex2/t2_board
+    id: LakeLureTown2/t2_board
+  - original: {fileID: 2800000, guid: 8ad4c7bddc88f534489dd385c7075912, type: 3}
+    enhanced: TexEnhanced/LakeLure/Tex2/t2_brick
+    id: LakeLureTown2/t2_brick
+  - original: {fileID: 2800000, guid: 544737143b5c7c048a09c216163a0250, type: 3}
+    enhanced: TexEnhanced/LakeLure/Tex2/t2_lampglass
+    id: LakeLureTown2/t2_lampglass
+  - original: {fileID: 2800000, guid: d49ff3a72a7a77745a50a5c9b5941d8b, type: 3}
+    enhanced: TexEnhanced/LakeLure/Tex2/t2_logs
+    id: LakeLureTown2/t2_logs
+  - original: {fileID: 2800000, guid: a57ab6d9498bd2f45937c0476928eab8, type: 3}
+    enhanced: TexEnhanced/LakeLure/Tex2/t2_metal
+    id: LakeLureTown2/t2_metal
+  - original: {fileID: 2800000, guid: 53ad1762b61773c459dd6f8d6fb8fc1d, type: 3}
+    enhanced: TexEnhanced/LakeLure/Tex2/t2_openings
+    id: LakeLureTown2/t2_openings
+  - original: {fileID: 2800000, guid: 800e11412ec6b5148922252f9de86ca4, type: 3}
+    enhanced: TexEnhanced/LakeLure/Tex2/t2_polewood
+    id: LakeLureTown2/t2_polewood
+  - original: {fileID: 2800000, guid: 8ced7edd994cc3740944269b540b854e, type: 3}
+    enhanced: TexEnhanced/LakeLure/Tex2/t2_shake
+    id: LakeLureTown2/t2_shake
+  - original: {fileID: 2800000, guid: 9e087dd94ac246444bbd26d5d2a6d278, type: 3}
+    enhanced: TexEnhanced/LakeLure/Tex2/t2_shingle
+    id: LakeLureTown2/t2_shingle
+  - original: {fileID: 2800000, guid: 6ff876120c300224cab19f95cc919b49, type: 3}
+    enhanced: TexEnhanced/LakeLure/Tex2/t2_shutter
+    id: LakeLureTown2/t2_shutter
+  - original: {fileID: 2800000, guid: bfd942236d69d69459fd5e43cbc1727b, type: 3}
+    enhanced: TexEnhanced/LakeLure/Tex2/t2_siding
+    id: LakeLureTown2/t2_siding
+  - original: {fileID: 2800000, guid: f2fdcf030cfd8d445b0ae030b40271f5, type: 3}
+    enhanced: TexEnhanced/LakeLure/Tex2/t2_stone
+    id: LakeLureTown2/t2_stone
+  - original: {fileID: 2800000, guid: 73f0ab85018b7b147bd98260f5d7c312, type: 3}
+    enhanced: TexEnhanced/LakeLure/Tex2/t2_stucco
+    id: LakeLureTown2/t2_stucco
+  - original: {fileID: 2800000, guid: c9385f9bdf7bba74390f20ad07076a9d, type: 3}
+    enhanced: TexEnhanced/LakeLure/Tex2/t2_trim
+    id: LakeLureTown2/t2_trim
   bundleVersion: 5f9bf9ea6e058c049080e032bb016c8a

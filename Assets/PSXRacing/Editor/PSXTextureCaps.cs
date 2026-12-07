@@ -34,6 +34,9 @@ namespace PSXRacing.EditorTools
             // of the owner's 512 pack concrete and steel on one sheet; at 256 a
             // girder's band would be 32 px for 1.2 m of web
             if (assetPath.EndsWith("/Art/City/Pack/city_structure.png")) return 512;
+            // LAKE LURE TOWN 2 (lure-town, 2026-12-06): the openings atlas (4 windows, 4 doors, 6 shopfronts) is
+            // written at 1024 x 512; the walls, roofs and trim at 256 for 4 m (64 px a metre, 2.5x the old town's):
+            // MipsFor below keeps them whole
             if (MipsFor(assetPath)) return 1024;
             // The converted traffic cars (owner, 2026-09-25: "can we increase
             // the texture size cap?"). A GT2 car was four 256 PS1 pages; its
@@ -59,7 +62,8 @@ namespace PSXRacing.EditorTools
         /// whole strokes - EXIT 36's "6" read as an "S" from 55 m; everything
         /// else keeps the PSX point filter.</summary>
         public static UnityEngine.FilterMode FilterFor(string assetPath) =>
-            assetPath.EndsWith("/Art/City/Signs/CityGuide.png") || IsFarLand(assetPath) ? UnityEngine.FilterMode.Trilinear : UnityEngine.FilterMode.Point;
+            assetPath.EndsWith("/Art/City/Signs/CityGuide.png") || IsFarLand(assetPath) || assetPath.EndsWith("/Art/LakeLure/lure_signs2.png")
+                ? UnityEngine.FilterMode.Trilinear : UnityEngine.FilterMode.Point;
 
         /// <summary>THE STAGE HORIZON (2026-11-09): the land a PC stage draws
         /// from 150 m to tens of kilometres. Point-sampled and unmipped, the old
@@ -74,6 +78,9 @@ namespace PSXRacing.EditorTools
             assetPath.EndsWith("/Art/City/Signs/CityGuide.png") ||
             // the bridges pass: a 300 m girder seen from 400 m is its band's
             // form lines a texel apart - mips keep it from crawling
-            assetPath.EndsWith("/Art/City/Pack/city_structure.png");
+            assetPath.EndsWith("/Art/City/Pack/city_structure.png") ||
+            // lure-town: the town's new walls, roofs, trim and openings (no shimmer past 76 m), and its sign
+            // sheet at 1024 x 1024 (the old 1024 x 1280 came in at 256: a shop board 13 texels tall)
+            assetPath.Contains("/Art/LakeLure/Tex2/") || assetPath.EndsWith("/Art/LakeLure/lure_signs2.png");
     }
 }

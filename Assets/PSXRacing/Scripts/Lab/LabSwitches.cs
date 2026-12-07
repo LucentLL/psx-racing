@@ -329,6 +329,14 @@ namespace PSXRacing
                 look = "Built into the Lake Lure scene: the pale sun-bleached road, the inn's open lawn, the shops at street level, the video's signs and lake views. =0 on a switch at the scene build = round 2's look. A scene build.",
                 env = new[] { "PSX_LURE_PALEROAD", "PSX_LURE_VIDEOLOOK", "PSX_LURE_VIDEOSIGNS", "PSX_LURE_VIDEOVIEWS" }, requires = "TunnelHeadlights.On",
             });
+            // lure-town 12-06: the Lake Lure / Chimney Rock town round 2 (build-time, the Lake Lure stage)
+            Register(new LabRow
+            {
+                id = "stagetown2", group = LabGroup.World, name = "LAKE LURE: TOWN + LAMPS 2", when = LabWhen.BuiltIn,
+                look = "Built into the Lake Lure scene: modelled cast lantern posts lit at night, facades with recessed windows, shopfronts and trim in new 64 px/m art (Classic; Enhanced 128, HD 256), the buildings in the sky bake, round poles, pixel-safe wires, the sign sheet at 1024. PSX_STAGETOWN2=1 NEW / =0 OLD at the scene build. A scene build.",
+                env = new[] { "PSX_STAGETOWN2" }, requires = "TunnelHeadlights.On",
+                builtValue = () => UnityEngine.GameObject.Find("TownLampLights") != null ? "NEW (BUILD)" : null,
+            });
             // beach-dunes 12-03: the Bogue Banks foredune, the Coast & Dunes sand floors and plants (build-time, the three beach venues)
             Register(new LabRow
             {

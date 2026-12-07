@@ -46,6 +46,10 @@ namespace PSXRacing.EditorTools
         const string LureTex = Root + "/Art/LakeLure/Tex/";
         static Material TownMat(string key)
         {
+            // (lure-town, PSX_STAGETOWN2) a NEW building's own twin of a material ("b2:"), a NEW furniture one ("t2")
+            if (key.StartsWith("b2:")) return TownMat2(key.Substring(3));
+            if (key.StartsWith("t2")) return TownMat2(key.Substring(2));
+            if (key == "signs" && Town2On) return MakeMat(MeshPrefix + "TownSigns", Root + "/Art/LakeLure/lure_signs2.png", cutoff: 0.5f, twoSided: false);
             switch (key)
             {
                 case "siding": return MakeMat(MeshPrefix + "TownSiding", LureTex + "siding_white.png");
@@ -86,7 +90,9 @@ namespace PSXRacing.EditorTools
             public readonly List<Vector3> v = new List<Vector3>();
             public readonly List<Vector2> uv = new List<Vector2>();
             public readonly Dictionary<string, List<int>> sub = new Dictionary<string, List<int>>();
-            List<int> T(string k) { if (!sub.TryGetValue(k, out var l)) sub[k] = l = new List<int>(); return l; }
+            /// <summary>(lure-town) put before every key: "b2:" gives a NEW building its own materials.</summary>
+            public string keyPrefix = "";
+            List<int> T(string k) { k = keyPrefix + k; if (!sub.TryGetValue(k, out var l)) sub[k] = l = new List<int>(); return l; }
             /// <summary>A quad a-b-c-d (counter-clockwise seen from its front).</summary>
             public void Quad(string k, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector2 ua, Vector2 ub, Vector2 uc, Vector2 ud)
             {
@@ -154,7 +160,8 @@ namespace PSXRacing.EditorTools
         static void LoadSignUv()
         {
             signUv = new Dictionary<string, Rect>();
-            string p = ProjectRootPath(Root + "/Art/LakeLure/lure_signs.json");
+            // (lure-town) NEW: the same faces on a 1024 x 1024 sheet, imported whole
+            string p = ProjectRootPath(Root + (Town2On ? "/Art/LakeLure/lure_signs2.json" : "/Art/LakeLure/lure_signs.json"));
             if (!File.Exists(p)) return;
             var s = JsonUtility.FromJson<WorldSigns>(File.ReadAllText(p));
             for (int i = 0; i < s.names.Length; i++) signUv[s.names[i]] = new Rect(s.uv[4 * i], s.uv[4 * i + 1], s.uv[4 * i + 2], s.uv[4 * i + 3]);
@@ -215,8 +222,25 @@ namespace PSXRacing.EditorTools
             if (town)
             {
                 BuildWorldStreets(parent);
-                BuildWorldBuildings(pts, parent);
-                if (own) { BuildWorldWalksAndBridges(pts, parent); BuildWorldFurniture(pts, parent); }
+                if (Town2Both)
+                {
+                    // (lure-town, proof only) PSX_STAGETOWN2=both: the OLD and the NEW buildings and furniture in one
+                    // scene under TownOLD / TownNEW (LakeLureTown2Proof shows one at a time); never a game build
+                    foreach (int pass in new[] { 0, 1 })
+                    {
+                        var r = new GameObject(pass == 1 ? "TownNEW" : "TownOLD").transform; r.SetParent(parent, false);
+                        town2Force = pass; town2Suffix = pass == 1 ? "_N" : "_O"; LoadSignUv();
+                        BuildWorldBuildings(pts, r);
+                        if (own) BuildWorldFurniture(pts, r);
+                    }
+                    town2Force = -1; town2Suffix = ""; LoadSignUv();
+                    if (own) BuildWorldWalksAndBridges(pts, parent);
+                }
+                else
+                {
+                    BuildWorldBuildings(pts, parent);
+                    if (own) { BuildWorldWalksAndBridges(pts, parent); BuildWorldFurniture(pts, parent); }
+                }
             }
         }
 
@@ -233,6 +257,9 @@ namespace PSXRacing.EditorTools
             // round 2 (owner's video): real forms - a hipped roof on every pitched footprint the gable cannot cover,
             // steeper house roofs, corner boards, chimneys, the inn's long two-storey veranda (PSX_LURE_FORMS=0: round 1)
             bool forms = WorldSwitch("PSX_LURE_FORMS");
+            // (lure-town, PSX_STAGETOWN2) the NEW facades: walls in storey bands with recessed openings, trim, new art
+            bool town2 = Town2On;
+            int t2open = 0; var t2types = new int[4];
             float halfW = RoadWidth * 0.5f;
             int bi = -1;
             foreach (var b in world.buildings)
@@ -250,7 +277,8 @@ namespace PSXRacing.EditorTools
                 foreach (var p in ring) if (StageCorridor(p.x, p.z, halfW + 1.6f, out _)) { inRoad = true; break; }
                 if (inRoad) { skipped++; continue; }
                 int chunk = Mathf.FloorToInt(b.st / 400f);
-                if (!bufs.TryGetValue(chunk, out var buf)) { bufs[chunk] = buf = new TownBuf(); collV[chunk] = new List<Vector3>(); collT[chunk] = new List<int>(); }
+                // (lure-town) NEW: every material a building wears is its own twin ("b2:"), so the sky bake can key it
+                if (!bufs.TryGetValue(chunk, out var buf)) { bufs[chunk] = buf = new TownBuf { keyPrefix = town2 ? "b2:" : "" }; collV[chunk] = new List<Vector3>(); collT[chunk] = new List<int>(); }
                 int h = Hash(b.xz[0], b.xz[1]);
                 // ground: the lower of the lidar and the built ground under it; walls run 0.6 m into it
                 float gMin = b.g0, gMax = b.g1;
@@ -317,6 +345,11 @@ namespace PSXRacing.EditorTools
                                : new Vector3(roadAt.x - cen.x, 0, roadAt.z - cen.z).normalized;
                 int front = -1; float frontDot = 0.35f, frontScore = 0f;
                 var cv = collV[chunk]; var ct = collT[chunk];
+                // (lure-town) NEW: the building's type and picks; the porch front known before the walls (its door)
+                var t2 = town2 ? Town2StyleFor(h, kind, zone, role, shop, floors, b.area, wall) : null;
+                int t2pf = -1;
+                if (t2 != null) { t2types[t2.type]++; t2.pitched = pitchDeg > 0f && !canopy; if (forms && !canopy) t2pf = PorchFront(ring, toRoad, out _); }
+                string gableWall = t2 != null ? t2.wall : wall;
                 // ----- walls
                 for (int i = 0; i < ring.Count && !canopy; i++)
                 {
@@ -327,7 +360,10 @@ namespace PSXRacing.EditorTools
                     if (forms) { if (dot > 0.45f && len >= 4f && dot * len > frontScore) { frontScore = dot * len; front = i; } }
                     else if (dot > frontDot && len >= 4f) { frontDot = dot; front = i; }
                     float wu = wall == "siding" ? 4f : 2.5f;
-                    if (forms && (wall == "siding" || wall == "planks" || wall == "cedar"))
+                    if (t2 != null)
+                        // NEW: a corner board on every corner (masonry too: a painted quoin board)
+                        buf.Box(t2.trim, new Vector3(a.x, (floorY + eave) * 0.5f, a.z) + outN * 0.025f, dir, Vector3.up, outN, 0.11f, (eave - floorY) * 0.5f, 0.06f);
+                    else if (forms && (wall == "siding" || wall == "planks" || wall == "cedar"))
                         buf.Box("trim", new Vector3(a.x, (floorY + eave) * 0.5f, a.z) + outN * 0.02f, dir, Vector3.up, outN, 0.1f, (eave - floorY) * 0.5f, 0.06f);
                     float top = gable ? eave : eave + (pitchDeg > 0f || canopy ? 0f : 0.7f);
                     Vector3 A0 = new Vector3(a.x, baseY, a.z), C0 = new Vector3(c.x, baseY, c.z), A1 = new Vector3(a.x, top, a.z), C1 = new Vector3(c.x, top, c.z);
@@ -353,11 +389,17 @@ namespace PSXRacing.EditorTools
                         buf.Quad("stone", A0, new Vector3(a.x, floorY, a.z), new Vector3(c.x, floorY, c.z), C0,
                                  new Vector2(0, 0), new Vector2(0, (floorY - fb) / 2f), new Vector2(len / 2f, (floorY - fb) / 2f), new Vector2(len / 2f, 0));
                     }
-                    buf.Quad(wall, new Vector3(a.x, floorY, a.z), A1, C1, new Vector3(c.x, floorY, c.z),
-                             new Vector2(0, 0), new Vector2(0, (top - floorY) / 2.5f), new Vector2(len / wu, (top - floorY) / 2.5f), new Vector2(len / wu, 0));
                     int ci = cv.Count; cv.Add(A0); cv.Add(A1); cv.Add(C1); cv.Add(C0); ct.Add(ci); ct.Add(ci + 2); ct.Add(ci + 1); ct.Add(ci); ct.Add(ci + 3); ct.Add(ci + 2);
                     // windows (and the storefront on a shop's street side)
                     bool street = shop && dot > 0.55f && len >= 4f && !(forms && role == "inn");
+                    if (t2 != null)
+                    {
+                        // NEW: the wall in storey bands round its recessed openings, with its trim
+                        t2open += Town2Wall(buf, a, c, dir, outN, len, floorY, top, floors, storey, t2, street, i == t2pf, dot > 0.2f);
+                        continue;
+                    }
+                    buf.Quad(wall, new Vector3(a.x, floorY, a.z), A1, C1, new Vector3(c.x, floorY, c.z),
+                             new Vector2(0, 0), new Vector2(0, (top - floorY) / 2.5f), new Vector2(len / wu, (top - floorY) / 2.5f), new Vector2(len / wu, 0));
                     for (int f = 0; f < floors; f++)
                     {
                         float fy = floorY + f * storey;
@@ -439,8 +481,10 @@ namespace PSXRacing.EditorTools
                     foreach (float u in new[] { x0, x1 })
                     {
                         var g0 = Pt(u, z0, eave); var g1 = Pt(u, z1, eave); var g2 = Pt(u, zm, ridge);
-                        if (u == x0) buf.Tri(wall, g1, g0, g2, Vector2.zero, new Vector2((z1 - z0) / 2.5f, 0), new Vector2((z1 - z0) / 5f, rise / 2.5f));
-                        else buf.Tri(wall, g0, g1, g2, Vector2.zero, new Vector2((z1 - z0) / 2.5f, 0), new Vector2((z1 - z0) / 5f, rise / 2.5f));
+                        float gt = t2 != null ? 4f : 2.5f;   // (lure-town) NEW's wall art is a 4 m tile
+                        float gv0 = t2 != null ? eave / gt : 0f;
+                        if (u == x0) buf.Tri(gableWall, g1, g0, g2, new Vector2(0, gv0), new Vector2((z1 - z0) / gt, gv0), new Vector2((z1 - z0) / (2f * gt), gv0 + rise / gt));
+                        else buf.Tri(gableWall, g0, g1, g2, new Vector2(0, gv0), new Vector2((z1 - z0) / gt, gv0), new Vector2((z1 - z0) / (2f * gt), gv0 + rise / gt));
                     }
                 }
                 else if (forms && pitchDeg > 0f && HipRoof(buf, ring, eave, pitchDeg, roofMat, Mathf.Min(x1 - x0, z1 - z0))) hips++;
@@ -537,8 +581,14 @@ namespace PSXRacing.EditorTools
             }
             foreach (var kv in bufs)
             {
-                TownEmit(kv.Value, "Buildings_" + kv.Key, parent);
-                TownCollider(collV[kv.Key], collT[kv.Key], "Buildings_" + kv.Key, parent, SolidLayer);
+                // (lure-town) NEW: "Town2B_" - baked by the sky light as a structure (PSXRacingBuilder.BakedLight)
+                TownEmit(kv.Value, (town2 ? "Town2B_" : "Buildings_") + kv.Key + town2Suffix, parent);
+                TownCollider(collV[kv.Key], collT[kv.Key], "Buildings_" + kv.Key + town2Suffix, parent, SolidLayer);
+            }
+            if (town2)
+            {
+                long t2tris = 0; foreach (var kv in bufs) foreach (var l in kv.Value.sub.Values) t2tris += l.Count / 3;
+                Log($"Stage world buildings, TOWN 2 (PSX_STAGETOWN2): {t2open} recessed openings; types house {t2types[0]}, shop {t2types[1]}, motel {t2types[2]}, office {t2types[3]}; {t2tris} triangles in {bufs.Count} chunks.");
             }
             var kinds = new List<string>(); foreach (var kv in byKind) kinds.Add(kv.Key + " " + kv.Value);
             Log($"Stage world buildings: {built} built on their 2024 footprints ({string.Join(", ", kinds)}), {porches} porches, {signs} shop boards; {skipped} left out (too small, too big, or reaching into the road)" +
@@ -1068,6 +1118,12 @@ namespace PSXRacing.EditorTools
                 go.transform.position = c + Vector3.up * height * 0.5f;
                 var cap = go.AddComponent<CapsuleCollider>(); cap.radius = radius; cap.height = height; cap.direction = 1;
             }
+            // (lure-town, PSX_STAGETOWN2) NEW: round poles with pins, wires a pixel wide at least (PSX/Lit's furniture
+            // variant on the city's furniture atlas), the village's lantern posts lit at night
+            bool town2 = Town2On;
+            bool wires2 = town2 && AssetDatabase.LoadAssetAtPath<Texture2D>(Root + "/Art/City/Furniture/CityFurniture.png") != null;
+            if (wires2) Town2WireBegin();
+            var lampHeads = new List<Vector3>();
             // ---- wooden utility poles with their wires: every 45 m, on the side away from the water
             var poleAt = new List<Vector3>(); var poleSide = new List<float>();
             float sideNow = 1f; Vector3 prev = Vector3.zero; bool havePrev = false;
@@ -1086,14 +1142,21 @@ namespace PSXRacing.EditorTools
                 Vector3 p = pts[i] + RightAt(pts, i) * sideNow * (halfW + 6.0f) + (pts[Mathf.Min(pts.Count - 1, i + 1)] - pts[i]).normalized * 2f;
                 p.y = DrapeY(p.x, p.z);
                 if (!Clear(p, 0.3f) || Mathf.Abs(p.y - pts[i].y) > 3f || WalledNear(i, sideNow, 2)) { havePrev = false; continue; }
-                buf.Box("darkwood", p + Vector3.up * 5.2f, Vector3.right, Vector3.up, Vector3.forward, 0.13f, 6.0f, 0.13f);
                 Vector3 rt = RightAt(pts, i);
-                buf.Box("darkwood", p + Vector3.up * 10.4f, rt, Vector3.up, Vector3.Cross(rt, Vector3.up), 1.25f, 0.06f, 0.06f);
+                if (town2) Town2Pole(buf, p, rt);
+                else
+                {
+                    buf.Box("darkwood", p + Vector3.up * 5.2f, Vector3.right, Vector3.up, Vector3.forward, 0.13f, 6.0f, 0.13f);
+                    buf.Box("darkwood", p + Vector3.up * 10.4f, rt, Vector3.up, Vector3.Cross(rt, Vector3.up), 1.25f, 0.06f, 0.06f);
+                }
                 Solid("Pole_" + poles, p - Vector3.up * 0.5f, 0.15f, 11.5f);
                 if (havePrev)
                 {
                     foreach (var (off, hgt, sag) in new[] { (-1.0f, 10.55f, 0.7f), (0f, 10.55f, 0.7f), (1.0f, 10.55f, 0.7f), (0f, 7.4f, 0.5f), (0f, 6.8f, 0.45f) })
-                        Wire(buf, prev + rt * off + Vector3.up * hgt, p + rt * off + Vector3.up * hgt, sag);
+                    {
+                        if (wires2) Town2Wire(prev + rt * off + Vector3.up * hgt, p + rt * off + Vector3.up * hgt, sag, 0.0125f);
+                        else Wire(buf, prev + rt * off + Vector3.up * hgt, p + rt * off + Vector3.up * hgt, sag);
+                    }
                 }
                 prev = p; havePrev = true; poleAt.Add(p); poleSide.Add(sideNow); poles++;
             }
@@ -1107,6 +1170,13 @@ namespace PSXRacing.EditorTools
                         p.y = DrapeY(p.x, p.z);
                         if (StageCorridor(p.x, p.z, halfW + 1.4f, out _) || Mathf.Abs(p.y - pts[i].y) > 1.5f || WalledNear(i, side, 1)) continue;
                         if (StageKeepOut(p.x, p.z) && (worldKeep[(int)((p.z - worldKeepZ0) / WorldKeepCell) * worldKeepCols + (int)((p.x - worldKeepX0) / WorldKeepCell)] & 2) != 0) continue;
+                        if (town2)
+                        {
+                            // NEW: the village's cast lantern post, its arm and lantern over the road; a Glow marker at the lantern
+                            lampHeads.Add(Town2Lantern(buf, p, -RightAt(pts, i) * side));
+                            lamps++;
+                            continue;
+                        }
                         buf.Box("black", p + Vector3.up * 0.25f, Vector3.right, Vector3.up, Vector3.forward, 0.16f, 0.25f, 0.16f);
                         buf.Box("black", p + Vector3.up * 2.1f, Vector3.right, Vector3.up, Vector3.forward, 0.06f, 1.9f, 0.06f);
                         buf.Box("lantern", p + Vector3.up * 4.25f, Vector3.right, Vector3.up, Vector3.forward, 0.17f, 0.26f, 0.17f);
@@ -1166,8 +1236,11 @@ namespace PSXRacing.EditorTools
                     if (PlaceSign(m - 40f, 1f, "ped", 0.75f, 0.75f, true)) placedSigns++;
                     if (PlaceSign(m + 40f, -1f, "ped", 0.75f, 0.75f, false)) placedSigns++;
                 }
-            TownEmit(buf, "Furniture", parent);
-            Log($"Stage world furniture: {poles} wooden utility poles with their wires (45 m, the side away from the water, 6 m past the tarmac edge, solid), {lamps} lantern lamps and {placedSigns} signs (thin posts, drawn and not solid, as the reflector posts).");
+            TownEmit(buf, "Furniture" + town2Suffix, parent);
+            if (wires2) Town2WireEmit(parent);
+            if (town2) Town2LampGlows(lampHeads, parent);
+            Log($"Stage world furniture: {poles} wooden utility poles with their wires (45 m, the side away from the water, 6 m past the tarmac edge, solid), {lamps} lantern lamps and {placedSigns} signs (thin posts, drawn and not solid, as the reflector posts)." +
+                (town2 ? $" TOWN 2: round poles with pins; wires {(wires2 ? "a pixel wide at least (" + t2wt.Count / 3 + " triangles)" : "as before (no furniture atlas)")}; {lampHeads.Count} lanterns lit at night (Glow markers under TownLampLights)." : ""));
         }
 
         /// <summary>One wire between two points, sagging: a thin cross of two
