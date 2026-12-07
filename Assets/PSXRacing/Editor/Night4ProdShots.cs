@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Text;
 using UnityEditor;
@@ -103,7 +104,7 @@ namespace PSXRacing.EditorTools
                 bool first = true;
                 foreach (var spec in places.Split(';'))
                 {
-                    if (!parts.Contains("shots") && !parts.Contains("load") && !parts.Contains("cost")) break;
+                    if (!parts.Contains("shots") && !parts.Contains("load") && !parts.Contains("cost") && !parts.Contains("cost3")) break;
                     var f = spec.Trim().Split('~');
                     if (f.Length < 6) continue;
                     string id = f[0];
@@ -118,11 +119,14 @@ namespace PSXRacing.EditorTools
                     first = false;
                     if (parts.Contains("shots")) Try("shots " + id, () => Shots(id, pose, modes, weathers));
                     if (parts.Contains("cost") && id == Env("PSX_N4P_COSTAT", "square")) Try("cost", () => Cost(pose));
+                    if (parts.Contains("cost3") && id == Env("PSX_N4P_COSTAT", "square"))
+                        foreach (var wx in weathers) Try("cost3 " + wx, () => Cost3(pose, wx));
                     Flush();
                     world.DropAll();
                 }
                 if (parts.Contains("leak")) Try("leak", Leak);
                 if (parts.Contains("approach")) Try("approach", Approach);
+                if (parts.Contains("approach2")) Try("approach2", Approach2);
                 if (parts.Contains("rock")) Try("rock", () => Rock(dir));
                 log.Append(fails == 0 ? "NIGHT4PROD OK\n" : "NIGHT4PROD PARTS FAILED " + fails + "\n");
             }
@@ -418,6 +422,117 @@ namespace PSXRacing.EditorTools
         }
 
         // ------------------------------------------------------------------
+        //  THE GPU'S SHARE BY CLONES (round 1's method, NightR1Shots.TimeRowsV3): every PSX/Lit renderer in view
+        //  drawn M times in place (identical depth, LEqual: each pixel it shows shaded M times), frames of old and
+        //  new interleaved, drained; the difference / M is NIGHT 4's pixel cost a frame. The car's fan is cast on
+        //  the job threads as in play (not waited for in each render).
+        // ------------------------------------------------------------------
+        static void Cost3((Vector3 eye, Quaternion r, float fov) p, string wx)
+        {
+            const int M = 8, K = 16;
+            Night(wx == "rain");
+            float f0 = cam.fieldOfView;
+            cam.fieldOfView = p.fov;
+            cam.transform.SetPositionAndRotation(p.eye, p.r);
+            cam.aspect = W / (float)H;
+            CarLights.ToolOccSnap = false; CarLights.OccAsync = true;
+            var lit = Shader.Find("PSX/Lit");
+            var planes = GeometryUtility.CalculateFrustumPlanes(cam);
+            var clones = new List<GameObject>();
+            var rt = new RenderTexture(W, H, 32, RenderTextureFormat.ARGB32) { filterMode = FilterMode.Point };
+            rt.Create();
+            var one = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+            void DrainRT()
+            {
+                var prev = RenderTexture.active;
+                RenderTexture.active = rt;
+                one.ReadPixels(new Rect(0, 0, 1, 1), 0, 0);
+                one.Apply();
+                RenderTexture.active = prev;
+            }
+            string modeNow = "";
+            double Frame(string m)
+            {
+                if (m != modeNow) { SetMode(m); modeNow = m; PushAll(p.eye, p.r); }
+                CarLights.PushGlobals();
+                StreetLights.Push(cam.transform.position, cam.transform.forward);
+                RenderPipeline.SubmitRenderRequest(cam, new RenderPipeline.StandardRequest { destination = rt });
+                DrainRT();
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                for (int i = 0; i < 6; i++)
+                {
+                    CarLights.PushGlobals();
+                    StreetLights.Push(cam.transform.position, cam.transform.forward);
+                    RenderPipeline.SubmitRenderRequest(cam, new RenderPipeline.StandardRequest { destination = rt });
+                }
+                DrainRT();
+                return sw.Elapsed.TotalMilliseconds / 6;
+            }
+            SunShadows.HoldSky = true;
+            bool async0 = ShaderUtil.allowAsyncCompilation;
+            ShaderUtil.allowAsyncCompilation = false;
+            try
+            {
+                double plain = 0; for (int i = 0; i < 3; i++) plain += Frame("old"); plain /= 3;
+                int nr = 0;
+                foreach (var r in Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude))
+                {
+                    if (!r.enabled || !r.gameObject.activeInHierarchy || r.gameObject.name == "N4CostClone" || !GeometryUtility.TestPlanesAABB(planes, r.bounds)) continue;
+                    bool any = false;
+                    foreach (var mt in r.sharedMaterials) if (mt != null && mt.shader == lit) { any = true; break; }
+                    var mf = r.GetComponent<MeshFilter>();
+                    if (!any || mf == null || mf.sharedMesh == null) continue;
+                    nr++;
+                    MaterialPropertyBlock pb = null;
+                    if (r.HasPropertyBlock()) { pb = new MaterialPropertyBlock(); r.GetPropertyBlock(pb); }
+                    for (int k = 1; k < M; k++)
+                    {
+                        var go = new GameObject("N4CostClone") { hideFlags = HideFlags.DontSave };
+                        go.layer = r.gameObject.layer;
+                        go.transform.SetParent(r.transform, false);
+                        go.AddComponent<MeshFilter>().sharedMesh = mf.sharedMesh;
+                        var r2 = go.AddComponent<MeshRenderer>();
+                        r2.sharedMaterials = r.sharedMaterials;
+                        r2.renderingLayerMask = r.renderingLayerMask;
+                        r2.shadowCastingMode = ShadowCastingMode.Off;
+                        r2.receiveShadows = r.receiveShadows;
+                        if (pb != null) r2.SetPropertyBlock(pb);
+                        clones.Add(go);
+                    }
+                }
+                double amped = 0; for (int i = 0; i < 3; i++) amped += Frame("old"); amped /= 3;
+                log.Append(string.Format(Ci, "  COST3 night {0} {1}x{2}: {3} PSX/Lit renderers in view, {4} clones (x{5}); OLD frame {6:0.000} ms plain, {7:0.000} ms cloned\n",
+                                         wx, W, H, nr, clones.Count, M, plain, amped));
+                Flush();
+                var dOld = new List<double>(); var dNew = new List<double>(); var diffs = new List<double>();
+                Frame("old"); Frame("new");
+                for (int k = 0; k < K; k++)
+                {
+                    double a = Frame("old"), b = Frame("new"), c = Frame("old");
+                    dOld.Add(0.5 * (a + c)); dNew.Add(b); diffs.Add(b - 0.5 * (a + c));
+                }
+                dOld.Sort(); dNew.Sort(); diffs.Sort();
+                double sd = 0, mean = 0; foreach (var d in diffs) mean += d; mean /= diffs.Count;
+                foreach (var d in diffs) sd += (d - mean) * (d - mean); sd = System.Math.Sqrt(sd / (diffs.Count - 1));
+                double se = sd / System.Math.Sqrt(K);
+                log.Append(string.Format(Ci, "  COST3 night {0}: OLD frame median {1:0.000} ms, NEW {2:0.000} ms, diff median {3:+0.000;-0.000} ms (mean {4:+0.000;-0.000}, se {5:0.000}); PER FRAME (/ {6}): median {7:+0.0000;-0.0000} ms, mean {8:+0.0000;-0.0000}, se {9:0.0000} ({10} triples, EDITOR)\n",
+                                         wx, dOld[K / 2], dNew[K / 2], diffs[K / 2], mean, se, M, diffs[K / 2] / M, mean / M, se / M, K));
+                Flush();
+            }
+            finally
+            {
+                ShaderUtil.allowAsyncCompilation = async0;
+                foreach (var go in clones) if (go != null) Object.DestroyImmediate(go);
+                SunShadows.HoldSky = false;
+                Object.DestroyImmediate(one);
+                rt.Release(); Object.DestroyImmediate(rt);
+                cam.fieldOfView = f0; cam.ResetAspect();
+                CarLights.ToolOccSnap = true; CarLights.OccAsync = false;
+                SetMode("old");
+            }
+        }
+
+        // ------------------------------------------------------------------
         //  THE LEAK PROBES (PerfTour.Night4.cs's, in edit mode)
         // ------------------------------------------------------------------
         static readonly List<Vector3> heads = new List<Vector3>();
@@ -480,7 +595,10 @@ namespace PSXRacing.EditorTools
             {
                 var f = spec.Split('~');
                 if (f.Length < 4) continue;
-                var at2 = CityRefSpots.LL(double.Parse(f[1], Ci), double.Parse(f[2], Ci));
+                // name~lat~lon~kind[~road] or name~W~x~z~kind[~road] (world plan metres)
+                Vector2 at2;
+                if (f[1] == "W") { at2 = new Vector2(F(f[2]), F(f[3])); f = new[] { f[0], "0", "0" }.Concat(f.Skip(4)).ToArray(); }
+                else at2 = CityRefSpots.LL(double.Parse(f[1], Ci), double.Parse(f[2], Ci));
                 var c0 = Ground(new Vector3(at2.x, 200f, at2.y));
                 world.EnsureRing(c0, 1);
                 c0 = Ground(new Vector3(at2.x, 200f, at2.y));
@@ -719,11 +837,108 @@ namespace PSXRacing.EditorTools
         }
 
         // ------------------------------------------------------------------
+        //  THE APPROACH ALONG THE ROAD (PerfTour.Approach's path: PerfTour.FollowRoad, every metre, the camera on
+        //  the lane toward the target, 3 m up): spec name~x~z~towardX~towardZ~RoadNameHas (world plan metres).
+        //  The patch: the road under the field lamp nearest the route's first 60 m; the oncoming car: the
+        //  player's car in the far lane at the patch's station, facing the camera, the patch 15 m before it.
+        // ------------------------------------------------------------------
+        static void Approach2()
+        {
+            Size(1027);
+            foreach (var spec in Env("PSX_N4P_AP2", "tryon~-2334.0~4713.8~-2790~4324~Tryon").Split(';'))
+            {
+                var f = spec.Split('~');
+                if (f.Length < 6) continue;
+                var from = new Vector2(F(f[1]), F(f[2])); var toward = new Vector2(F(f[3]), F(f[4]));
+                var route = PerfTour.FollowRoad(map, f[0], from, toward, f[5], 1400f);
+                if (route == null) { log.Append("APPROACH2 " + f[0] + ": no road\n"); continue; }
+                var cline = new List<Vector3>(); var tn = new List<Vector3>(); var hw = new List<float>();
+                for (int k = 0; k < route.edges.Length; k++)
+                {
+                    var e = map.edges[route.edges[k]]; bool fw = route.dirs[k] > 0;
+                    for (float s = 0f; s < e.length; s += 1f)
+                    {
+                        float a = fw ? s : e.length - s;
+                        var q = e.PointAt(a); var tt = e.TangentAt(a); if (!fw) tt = -tt;
+                        cline.Add(new Vector3(q.x, e.YAt(a), q.y)); tn.Add(new Vector3(tt.x, 0f, tt.y).normalized); hw.Add(e.width * 0.5f);
+                    }
+                }
+                if (cline.Count < 100) { log.Append("APPROACH2 " + f[0] + ": road too short\n"); continue; }
+                // the station nearest the asked point, the ring round it
+                int i0 = 0; { float bd = float.MaxValue; for (int k = 0; k < cline.Count; k++) { float dd = new Vector2(cline[k].x - from.x, cline[k].z - from.y).sqrMagnitude; if (dd < bd) { bd = dd; i0 = k; } } }
+                world.EnsureRing(cline[i0], 1);
+                Night(false);
+                StreetLights.Push(cline[i0] + Vector3.up * 3f, -tn[i0]);
+                log.Append("  approach2 prepare: " + StreetLights.N4PrepareNow(true, true) + "\n");
+                bool hasHead = false; Vector3 head = default;
+                for (int k = i0; !hasHead && k < Mathf.Min(cline.Count, i0 + 120); k += 3) hasHead = StreetLights.NearestFieldLamp(cline[k], 25f, out head);
+                if (!hasHead) { log.Append("APPROACH2 " + f[0] + ": no field lamp on the first 120 m\n"); continue; }
+                int iP = i0; { float bd = float.MaxValue; for (int k = i0; k < Mathf.Min(cline.Count, i0 + 200); k++) { float dd = new Vector2(cline[k].x - head.x, cline[k].z - head.z).sqrMagnitude; if (dd < bd) { bd = dd; iP = k; } } }
+                Vector3 cP = cline[iP];
+                Vector3 right0 = Vector3.Cross(Vector3.up, -tn[iP]).normalized;
+                float laneOff = Mathf.Clamp(hw[iP] * 0.5f, 1.6f, 5.5f);
+                Vector3 side = new Vector3(head.x - cP.x, 0f, head.z - cP.z);
+                float sd = Mathf.Min(side.magnitude, Mathf.Max(1f, hw[iP] - 1.5f));
+                var patch = Ground(cP + (side.sqrMagnitude > 1e-4f ? side.normalized : right0) * sd);
+                int maxD = cline.Count - 1 - iP;
+                log.Append(string.Format(Ci, "APPROACH2 {0}: route {1} m, lamp head {2}, patch {3}, camera line to {4} m\n", f[0], cline.Count, V(head), V(patch), maxD));
+                Vector3 Eye(float d)
+                {
+                    int i = Mathf.Clamp(iP + Mathf.RoundToInt(d), 0, cline.Count - 1);
+                    var r = Vector3.Cross(Vector3.up, -tn[i]).normalized;
+                    return cline[i] + r * laneOff + Vector3.up * 3f;
+                }
+                // (a) the lamp's patch, the car's lamps off
+                foreach (var m in new[] { "old", "new" })
+                {
+                    SetMode(m);
+                    if (car != null) car.TeleportTo(Ground(cline[Mathf.Max(0, iP - 40)]) + Vector3.up * 0.02f, Quaternion.LookRotation(-tn[iP]));   // (behind the patch, lamps off)
+                    foreach (var lights in Object.FindObjectsByType<CarLights>(FindObjectsInactive.Exclude)) lights.PreviewBuild(false);
+                    foreach (float d in Dists)
+                    {
+                        if (d > maxD) continue;
+                        var eye = Eye(d);
+                        var r = Quaternion.LookRotation((patch - eye).normalized, Vector3.up);
+                        string file = $"ap2_{f[0]}_lamp_{m}_{d:0000}";
+                        Shot(file, eye, r, 40f);
+                        Patch(file, eye, r, 40f, patch, "d " + d.ToString("0", Ci) + " light " + StreetLights.N3LightAt(patch).ToString("0.0000", Ci));
+                    }
+                }
+                // (b) the oncoming car: far lane at the patch's station, facing the camera, lamps on; its patch 15 m on
+                {
+                    Vector3 opp = Ground(cP - right0 * laneOff) + Vector3.up * 0.02f;
+                    if (car != null) car.TeleportTo(opp, Quaternion.LookRotation(tn[iP])); else player.transform.SetPositionAndRotation(opp, Quaternion.LookRotation(tn[iP]));
+                    var cpatch = Ground(opp + tn[iP] * 15f);
+                    foreach (var m in new[] { "old", "new" })
+                    {
+                        SetMode(m);
+                        foreach (var lights in Object.FindObjectsByType<CarLights>(FindObjectsInactive.Exclude)) lights.PreviewBuild(true);
+                        foreach (float d in Dists)
+                        {
+                            if (d > maxD) continue;
+                            var eye = Eye(d + 15f);
+                            var r = Quaternion.LookRotation((cpatch - eye).normalized, Vector3.up);
+                            string file = $"ap2_{f[0]}_car_{m}_{d:0000}";
+                            Shot(file, eye, r, 40f);
+                            Patch(file, eye, r, 40f, cpatch, "d " + d.ToString("0", Ci) + " reach " + this0Reach(cpatch) + " pool " + CarLights.PoolAt(cpatch).ToString("0.0000", Ci) + " headlights " + CarLights.PushedCount);
+                        }
+                    }
+                    log.Append("APPROACH2 " + f[0] + " car " + V(opp) + " patch " + V(cpatch) + "\n");
+                }
+                SetMode("old");
+                Flush();
+                world.DropAll();
+            }
+            Size(H);
+        }
+        static string this0Reach(Vector3 p) => cl != null ? cl.OccReachToward(p).ToString("0.0", Ci) + "/" + cl.OccPatchDist(p).ToString("0.0", Ci) : "-";
+
+        // ------------------------------------------------------------------
         //  THE ROCK FACE: a stage, night, the car's beams against its rock
         // ------------------------------------------------------------------
         static void Rock(string dir)
         {
-            string id = Env("PSX_N4P_STAGE", "ChimneyRock");
+            string id = Env("PSX_N4P_STAGE", "GillespieGap");
             int idx = TrackCatalog.IndexOf(id);
             var def = idx >= 0 ? TrackCatalog.At(idx) : null;
             if (def == null || !PSXScreenshotTool.Open(def, out cam, out player)) { log.Append("ROCK: " + id + " did not open\n"); return; }
