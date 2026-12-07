@@ -499,18 +499,22 @@ namespace PSXRacing.EditorTools
             // (PSX_N1_COSTMNM=1) row "mnm": mountain-nm's own PSX/Lit (the job's copy "PSX/LitR1Old") on every
             // PSX/Lit renderer in view (copies of their materials, set on the scene's renderers, never on an asset)
             // against this branch's with every row off: what the new code costs while it is switched off
-            var swapR = new List<(MeshRenderer r, Material[] cur, Material[] old)>();
+            // row "cpy" (the control, f5's two places disagreed in sign): the same copies left on THIS branch's
+            // PSX/Lit - a swap's own effect on the draw order and batching; mnm - cpy is the shader's alone
+            var swapR = new List<(MeshRenderer r, Material[] cur, Material[] old, Material[] same)>();
             var oldCopies = new Dictionary<Material, Material>();
-            bool onOld = false;
-            void UseOld(bool on)
+            var sameCopies = new Dictionary<Material, Material>();
+            int onSet = 0;
+            void Use(int set)
             {
-                if (on == onOld) return;
-                foreach (var s in swapR) if (s.r != null) s.r.sharedMaterials = on ? s.old : s.cur;
-                onOld = on;
+                if (set == onSet) return;
+                foreach (var s in swapR) if (s.r != null) s.r.sharedMaterials = set == 1 ? s.old : set == 2 ? s.same : s.cur;
+                onSet = set;
             }
+            void UseOld(bool on) => Use(on ? 1 : 0);
             double Frame(string m)
             {
-                UseOld(m == "mnm");
+                Use(m == "mnm" ? 1 : m == "cpy" ? 2 : 0);
                 SetMode(m);
                 if (globals != null) globals.Apply();
                 CarLights.PushGlobals();
@@ -600,17 +604,19 @@ namespace PSXRacing.EditorTools
                             foreach (var mt in cur) if (mt != null && mt.shader == lit) { any = true; break; }
                             if (!any) continue;
                             var old = new Material[cur.Length];
+                            var same = new Material[cur.Length];
                             for (int s = 0; s < cur.Length; s++)
                             {
                                 var mt = cur[s];
-                                if (mt == null || mt.shader != lit) { old[s] = mt; continue; }
+                                if (mt == null || mt.shader != lit) { old[s] = mt; same[s] = mt; continue; }
                                 if (!oldCopies.TryGetValue(mt, out var cp)) { cp = new Material(mt) { name = mt.name + " (R1Old)", hideFlags = HideFlags.DontSave }; cp.shader = r1old; oldCopies[mt] = cp; }
-                                old[s] = cp;
+                                if (!sameCopies.TryGetValue(mt, out var cs)) { cs = new Material(mt) { name = mt.name + " (copy)", hideFlags = HideFlags.DontSave }; sameCopies[mt] = cs; }
+                                old[s] = cp; same[s] = cs;
                             }
-                            swapR.Add((r, cur, old));
+                            swapR.Add((r, cur, old, same));
                         }
-                        log.Append(string.Format(Ci, "    COST3 mnm: {0} renderers, {1} material copies on PSX/LitR1Old\n", swapR.Count, oldCopies.Count));
-                        rows = new[] { "mnm" };
+                        log.Append(string.Format(Ci, "    COST3 mnm: {0} renderers, {1} material copies on PSX/LitR1Old (+ as many on PSX/Lit: row cpy)\n", swapR.Count, oldCopies.Count));
+                        rows = new[] { "mnm", "cpy" };
                     }
                 }
                 foreach (var row in rows) Stats(row, 16, M);
@@ -620,6 +626,7 @@ namespace PSXRacing.EditorTools
                 ShaderUtil.allowAsyncCompilation = async0;
                 UseOld(false);
                 foreach (var cp in oldCopies.Values) if (cp != null) Object.DestroyImmediate(cp);
+                foreach (var cp in sameCopies.Values) if (cp != null) Object.DestroyImmediate(cp);
                 foreach (var go in clones) if (go != null) Object.DestroyImmediate(go);
                 SunShadows.HoldSky = false;
                 Object.DestroyImmediate(one);
