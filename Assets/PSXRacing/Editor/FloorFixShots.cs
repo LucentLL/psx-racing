@@ -36,6 +36,17 @@ namespace PSXRacing.EditorTools
             catch (System.Exception ex) { Debug.LogException(ex); }
         }
 
+        /// <summary>The shots first, then the B1 check (a shared sandbox's hold: the pictures are in hand
+        /// even if the whole-city pass meets its PSX_SANITY_B1_MAXMIN).
+        /// Headless: -executeMethod PSXRacing.EditorTools.FloorFixShots.RunShotsThenCheck</summary>
+        public static void RunShotsThenCheck()
+        {
+            try { Run(); }
+            catch (System.Exception ex) { Debug.LogException(ex); }
+            try { CitySanity.RunBuildings(); }
+            catch (System.Exception ex) { Debug.LogException(ex); }
+        }
+
         public static void Run()
         {
             var def = System.Array.Find(TrackCatalog.All, d => d.id == "Charlotte");
