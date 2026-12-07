@@ -52,11 +52,14 @@ namespace PSXRacing
         /// x / y MEASURED against the far tree cards in front (see HANDOFF).</summary>
         public static readonly Vector4[] GradeDefault =
         {
-            new Vector4(1.00f, 1.00f, 1.15f, 0.22f),   // Winter
-            new Vector4(1.00f, 1.00f, 1.15f, 0.22f),   // Spring
-            new Vector4(1.00f, 1.00f, 1.15f, 0.22f),   // Summer
-            new Vector4(1.00f, 1.00f, 1.15f, 0.22f),   // Fall
-            new Vector4(1.00f, 1.00f, 1.00f, 0.15f),   // Snow
+            // MEASURED 12-07 (FarForestShots "calib", Lake Lure, the study's stations at noon and afternoon, his dynamic
+            // sky, 1,027 lines): the far land's luma against the far card band as seen (the cards and the land showing
+            // between them), two passes; saturation the same way. Job 2's frames use exactly these.
+            new Vector4(0.392f, 1.084f, 1.15f, 0.22f),   // Winter (pass 0: 1.658 x the band at gain 1)
+            new Vector4(0.587f, 1.002f, 1.15f, 0.22f),   // Spring (3 stations; 1.348 at gain 1)
+            new Vector4(0.589f, 1.002f, 1.15f, 0.22f),   // Summer (3 stations; 1.348 at gain 1)
+            new Vector4(0.646f, 0.988f, 1.15f, 0.22f),   // Fall (1.224 at gain 1; 0.997 at 0.641)
+            new Vector4(1.00f, 1.00f, 1.00f, 0.15f),     // Snow (not measured: no snow dress on Lake Lure's clear days)
         };
         public static readonly Vector4[] Grade = (Vector4[])GradeDefault.Clone();
 
