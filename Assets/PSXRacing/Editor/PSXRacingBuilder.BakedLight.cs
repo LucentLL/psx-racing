@@ -124,6 +124,9 @@ namespace PSXRacing.EditorTools
             if (n.StartsWith("StageWall") || n.StartsWith("StageBank") || n.StartsWith("BankTop")
                 || n.StartsWith("BridgeDeck") || n.StartsWith("BridgeJoint") || n.StartsWith("RetainWall")
                 || n.StartsWith("Guardrail")) return SkyRole.Structure;
+            // (lure-town, PSX_STAGETOWN2) a stage town's NEW buildings: baked as structures (dark under eaves and
+            // porches, at wall feet) and standing in the field as occluders for the ground round them
+            if (n.StartsWith("LureTown2B")) return SkyRole.Structure;
             return SkyRole.None;
         }
 
@@ -799,11 +802,24 @@ namespace PSXRacing.EditorTools
             // the colour stream as it ships (4 B a vertex), for a compressed-
             // size estimate outside Unity (the build is Brotli)
             var dump = new MemoryStream();
+            // (lure-town) a material that reads the vertex colour as DATA (an atlas cell, a house tint) must never get one
+            bool ReadsColour(Material mat) => mat != null && (mat.IsKeywordEnabled("PSX_ATLAS_RECT") || mat.IsKeywordEnabled("PSX_FURNITURE")
+                                                             || mat.IsKeywordEnabled("PSX_FACADE") || (mat.HasProperty("_HouseTint") && mat.GetFloat("_HouseTint") > 0.5f));
+            int mixedColoured = 0;
             foreach (var j in jobs)
             {
                 var r = j.mf.GetComponent<Renderer>();
                 bool allKeyed = r != null && r.sharedMaterials.Length > 0;
                 if (r != null) foreach (var mat in r.sharedMaterials) if (mat == null || !keyedSet.Contains(mat)) allKeyed = false;
+                if (!allKeyed && r != null)
+                {
+                    // (lure-town, the 12-03 FAIL "1 of 415 without") a baked mesh wearing a keyed material beside an
+                    // unkeyed one: it carries its colour all the same (the unkeyed material never reads it), so the
+                    // keyed one never meets a mesh with no colour
+                    bool anyKeyed = false, data = false;
+                    foreach (var mat in r.sharedMaterials) { if (mat != null && keyedSet.Contains(mat)) anyKeyed = true; if (ReadsColour(mat)) data = true; }
+                    if (anyKeyed && !data) { allKeyed = true; mixedColoured++; }
+                }
                 if (!allKeyed) { meshesSkipped++; j.vis = null; continue; }
                 var cols = new Color32[j.vis.Length];
                 for (int i = 0; i < cols.Length; i++)
@@ -826,17 +842,32 @@ namespace PSXRacing.EditorTools
             foreach (var mat in keyed) skyReport.AppendLine("    " + mat.name);
             SkyStats(jobs);
             // every renderer wearing a keyed material carries a colour a vertex
-            int bad = 0, wearing = 0;
+            int bad = 0, wearing = 0, opened = 0;
+            if (mixedColoured > 0) skyReport.AppendLine($"  {mixedColoured} baked mesh(es) beside an unkeyed material coloured all the same (lure-town)");
             foreach (var r in Object.FindObjectsByType<Renderer>(FindObjectsInactive.Include))
             {
-                bool wears = false;
-                foreach (var mat in r.sharedMaterials) if (mat != null && mat.IsKeywordEnabled(SkyVisKeyword)) wears = true;
+                bool wears = false, data = false;
+                foreach (var mat in r.sharedMaterials) { if (mat != null && mat.IsKeywordEnabled(SkyVisKeyword)) wears = true; if (ReadsColour(mat)) data = true; }
                 if (!wears) continue;
                 wearing++;
                 var mf = r.GetComponent<MeshFilter>();
                 var m = mf != null ? mf.sharedMesh : null;
-                if (m == null || m.colors32 == null || m.colors32.Length != m.vertexCount) bad++;
+                if (m != null && (m.colors32 == null || m.colors32.Length != m.vertexCount) && !data && wearers.TryGetValue(m, out int nw) && nw == 1)
+                {
+                    // (lure-town) a mesh the bake never measured wearing a keyed material (a dress variant): open
+                    // sky (255) a vertex, so the shader reads a defined value - the sky map alone, as unbaked
+                    var white = new Color32[m.vertexCount];
+                    for (int i = 0; i < white.Length; i++) white[i] = new Color32(255, 255, 255, 255);
+                    m.colors32 = white; EditorUtility.SetDirty(m); opened++;
+                    skyReport.AppendLine($"  coloured open (not measured): {r.name} ({m.name}) wearing {string.Join(", ", System.Array.ConvertAll(r.sharedMaterials, x => x != null ? x.name : "null"))}");
+                }
+                if (m == null || m.colors32 == null || m.colors32.Length != m.vertexCount)
+                {
+                    bad++;
+                    skyReport.AppendLine($"  without a colour: {r.name} ({(m != null ? m.name : "no mesh")}) wearing {string.Join(", ", System.Array.ConvertAll(r.sharedMaterials, x => x != null ? x.name : "null"))}");
+                }
             }
+            if (opened > 0) AssetDatabase.SaveAssets();
             SkyCheck(bad == 0 && wearing > 0, "every renderer wearing a sky-baked material carries a colour a vertex", $"{bad} of {wearing} without");
             skyReport.AppendLine($"  total {clock.ElapsedMilliseconds} ms");
             File.WriteAllText(Path.Combine(root, "PSXRacing_bakedlight.txt"), skyReport.ToString());
