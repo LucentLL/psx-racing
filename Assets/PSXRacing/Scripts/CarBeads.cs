@@ -13,11 +13,12 @@ namespace PSXRacing
     /// every bead was swapped for its sub-pixel average and nearly vanished, while the rear panel seen square
     /// kept its speckle.
     ///
-    /// NEW (PSXCarBeads.cginc): beads on every painted panel, dense on the ones that face the sky; from the rain
-    /// falling or the film it leaves (_PSXCarWet), none on a dry car; each bead a water dome that mirrors the
-    /// world along its own normal and holds a spark of the sun, the lamp table, the sky and a following car's
-    /// beams; a spark or bead under a pixel keeps its energy (one-pixel kernel on the true footprint), so it reads
-    /// the same at every distance and in every viewer. The glass keeps its beads as they were.
+    /// NEW (PSXCarBeads.cginc): on the PAINT that faces the sky (the mask's paint class), CD2's own beads from the
+    /// rain falling OR the film it leaves (_PSXCarWet), none on a dry car; each bead a water dome holding a spark of
+    /// the sun, the lamp table, the sky and a following car's beams, and (drawn large) its own mirror of the world
+    /// where that is brighter - never darker; a spark or bead under a pixel keeps its energy (one-pixel kernel on
+    /// the true footprint), so it reads the same at every distance and in every viewer. The sides, the glass, trim,
+    /// wheels, rivulets and snow keep the old look exactly.
     /// Pushed as the global _PSXCarBeads.x (1 NEW); an unset global is the OLD look. PSX_CARBEADS=0: OLD.
     /// </summary>
     public static class CarBeads
