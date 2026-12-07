@@ -33,7 +33,7 @@ namespace PSXRacing
         // with REFLECTIONS off; +0.02..0.03 under I-77 at W Trade), +-0.04, plus 0.17-0.21 ms for each night sky-map
         // redraw (one per 10 m driven) - and on a phone's 60 m map a redraw steps a far patch of wet road at the
         // map's rim (zero pop-in; the PC's 180 m map showed no step)
-        public static bool DefWetSpecOcc => false;
+        public static bool DefWetSpecOcc => PlatformProfile.PC;   // (12-07, coordinator, PC105) ON on PC only (a phone's 60 m sky map steps at its rim): the owner wants to judge it in the game; a wet road under a deck no longer mirrors open sky (cost +0.03-0.14 ms measured in the editor)
         // (12-07 fix round) OLD: the step is not complete - the number plates are PSX/CarPaint's texels (not this
         // round's file) - and the lobe that keeps the return tight leaves the chase camera's lane paint near the
         // same (+0.02..0.04 luma on 0.03-0.16 % of the frame); only the driver's eye on a guide sign changes plainly
