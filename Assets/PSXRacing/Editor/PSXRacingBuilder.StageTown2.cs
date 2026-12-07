@@ -64,12 +64,16 @@ namespace PSXRacing.EditorTools
         static Town2Style Town2StyleFor(int h, string kind, string zone, string role, bool shop, int floors, float area, string wall)
         {
             var s = new Town2Style();
-            bool motel = kind == "hotel" || kind == "motel" || kind == "apartments" || role == "inn"
-                         || ((zone == "lake" || zone == "inlet") && !shop && floors >= 2 && area > 220f && (h / 7) % 3 == 0);
+            bool motel = kind == "hotel" || kind == "motel" || kind == "apartments" || role == "inn";
             bool office = kind == "commercial" || kind == "retail" || kind == "office" || kind == "civic" || kind == "public"
-                          || role == "postoffice" || role == "firehall" || role == "welcome" || role == "arcade"
-                          || (zone == "downtown" && !shop);
-            s.type = shop ? 1 : motel ? 2 : office ? 3 : 0;
+                          || role == "postoffice" || role == "firehall" || role == "welcome" || role == "arcade";
+            s.type = motel ? 2 : office ? 3 : shop ? 1 : 0;
+            // OSM tags most of the town "yes": by a stable hash, a third of the bigger untagged buildings by the
+            // lake, the inlet and in Bat Cave off the shop fronts are motor courts (a door and a window a room), and
+            // a quarter of the downtown and village shops are offices (the shop's front on the street, office
+            // windows elsewhere)
+            if (s.type == 0 && kind == "yes" && (zone == "lake" || zone == "inlet" || zone == "batcave") && area > 140f && (h / 7) % 3 == 0) s.type = 2;
+            if (s.type == 1 && (zone == "downtown" || zone == "village") && (h / 11) % 4 == 0) s.type = 3;
             int k = (h / 13) % 997;
             // windows: 0 six-over-six (house), 1 two-over-two (village), 2 one-over-one (motel, office), 3 four-lite casement pair
             s.win = s.type == 0 ? (k % 3 == 0 ? 1 : 0) : s.type == 1 ? (k % 2 == 0 ? 1 : 3) : s.type == 2 ? 2 : (k % 2 == 0 ? 2 : 3);
@@ -420,7 +424,7 @@ namespace PSXRacing.EditorTools
             Vector3 hang = prev;
             Vector3 top = hang - Vector3.up * 0.10f;
             BeamBetween(buf, K, hang, top, 0.012f);
-            float hw = 0.17f, gh = 0.42f;
+            float hw = 0.19f, gh = 0.46f;
             Vector3 lc = top - Vector3.up * (0.20f + gh * 0.5f);   // the glass's centre
             // pyramid cap and finial
             Vector3 capBase = lc + Vector3.up * (gh * 0.5f + 0.03f);
