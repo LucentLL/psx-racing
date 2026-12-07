@@ -41,8 +41,10 @@ namespace PSXRacing
         /// enough - a leafless wood seen from afar is a fine grey-brown, not a field of domes (job 1: "cobblestones").</summary>
         public static readonly float[] Crowns = { 0.25f, 1f, 1f, 1f, 0.6f };
 
-        /// <summary>The row's default (NEW only once the round's gates hold; see HANDOFF).</summary>
-        public static bool Default => true;
+        /// <summary>The row's default: OLD (12-06: the round's gates did not hold - no treeline, the colour distance
+        /// moved away from the real mountain's, the far air reads dark in the editor, no second stage checked; see
+        /// HANDOFF "LAKE LURE FAR MOUNTAINS 12-06"). PSX_FARFOREST2=1 or the LAB row shows NEW.</summary>
+        public static bool Default => false;
         static bool on = Env("PSX_FARFOREST2") ?? Default;
 
         public static bool On { get => on; set { on = value; Push(); } }

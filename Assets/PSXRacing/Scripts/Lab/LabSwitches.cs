@@ -458,7 +458,7 @@ namespace PSXRacing
             {
                 id = "farforest2", group = LabGroup.World, name = "FAR MOUNTAINS: FOREST, NOT PAINT", when = LabWhen.Now, pcOnly = true,
                 def = () => FarForest2.Default,
-                look = "Mountain stages, past the trees' reach (2.2 km): the far slopes keep a forest's grain at every distance (crowns, groups of crowns, dark evergreen specks), coloured like the tree cards in front (winter a grey-brown leafless wood, not tan earth); the trees' far edge thins out instead of stopping on a line. OLD: the smooth painted canopy.",
+                look = "Mountain stages, past the trees' reach (2.2 km): the far slopes keep a forest's grain at every distance (crowns, groups of crowns, dark evergreen specks), coloured like the tree cards in front (winter a grey-brown leafless wood, not tan earth); the trees' far edge thins out instead of stopping on a line. Default OLD (12-06: not all its gates held). OLD: the smooth painted canopy.",
                 env = new[] { "PSX_FARFOREST2" }, members = new[] { "FarForest2.On" },
             });
             // far air (lure-far 12-06): the haze with distance, retuned to the real mountain's measure; an option, OFF by his rule
