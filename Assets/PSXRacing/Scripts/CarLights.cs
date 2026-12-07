@@ -1186,6 +1186,7 @@ namespace PSXRacing
         public static void PushGlobals()
         {
             int n = 0;
+            ownSlotA = ownSlotB = -1;
             if (lightsOn)
             {
                 sorted.Clear();
@@ -1225,6 +1226,7 @@ namespace PSXRacing
                 if (MeterOn && !MeterHold) MeterRank.Clear();
                 bool meterB = MeterHold && MeterPrev != null;
                 int carsTaken = noPop && !meterB ? scoredCount : sorted.Count;
+                var own = OwnCar(cam);   // (night-r1, retroreflect)
                 for (int c = 0; c < sorted.Count; c++) sorted[c].tableW = 0f;   // (NIGHT 3: the pools take the rest)
                 OccUpdate(cam);   // (NIGHT 4: what each car's lamps can see, CarLights.Occlusion.cs)
                 Vector3 eyeNow = cam != null ? cam.transform.position : Vector3.zero;
@@ -1255,6 +1257,7 @@ namespace PSXRacing
                         gRight[n] = new Vector4(r.x, r.y, r.z, cosInner);
                         gColor[n] = new Vector4(cw.r, cw.g, cw.b, glint);
                         gOcc[n] = OccSlot(l);
+                        if (l == own) { if (ownSlotA < 0) ownSlotA = n; else ownSlotB = n; }
                         n++;
                     }
                     if (n > nWas) l.tableW = w;
@@ -1278,7 +1281,36 @@ namespace PSXRacing
             Shader.SetGlobalVectorArray(FwdId, gFwd);
             Shader.SetGlobalVectorArray(RightId, gRight);
             Shader.SetGlobalVectorArray(ColorId, gColor);
+            // (night-r1, retroreflect) the camera's own car's slots: PSXHeadRetro walks those two only
+            Shader.SetGlobalVector(RetroOwnId, new Vector4(ownSlotA, ownSlotB, ownSlotA < 0 ? 0f : ownSlotB < 0 ? 1f : 2f, 0f));
         }
+
+        // ---- (night-r1 12-07, LAB row "retroreflect"; PSXHeadlights.cginc PSXHeadRetro) ----
+        static readonly int RetroOwnId = Shader.PropertyToID("_PSXRetroOwn");
+        static int ownSlotA = -1, ownSlotB = -1;
+        static ChaseCamera ownChase;
+        static float ownChaseLook = -10f;
+        /// <summary>The car the camera follows (its ChaseCamera's target; else the scene's one ChaseCamera, looked
+        /// for at most once a second): the paint and signs return ITS low beams to the eye. Null: no car.</summary>
+        static CarLights OwnCar(Camera cam)
+        {
+            ChaseCamera ch = cam != null ? cam.GetComponent<ChaseCamera>() : null;
+            if (ch == null)
+            {
+                if (ownChase == null && Time.realtimeSinceStartup - ownChaseLook > 1f)
+                {
+                    ownChaseLook = Time.realtimeSinceStartup;
+                    ownChase = Object.FindAnyObjectByType<ChaseCamera>();
+                }
+                ch = ownChase;
+            }
+            var t = ch != null ? ch.target : null;
+            if (t == null) return null;
+            var l = t.GetComponent<CarLights>();
+            return l != null ? l : t.GetComponentInParent<CarLights>();
+        }
+        /// <summary>The tools: the own car's slots as last pushed (-1 none).</summary>
+        public static Vector2Int RetroOwnSlots => new Vector2Int(ownSlotA, ownSlotB);
 
         /// <summary>
         /// The diffuse light the pushed table puts on a surface at

@@ -429,6 +429,8 @@ namespace PSXRacing
             // Times the player's own switch (OPTIONS, SUN SHADOWS): the hour
             // says how strong, the player says whether at all.
             float maps = sun != null ? SunShadowPrefs.Amount : 0f;
+            // (night-r1, wetspecocc) the sky map for the wet road's mirror alone at an hour whose ambient takes none
+            SunShadows.WetMapWanted = NightR1.WetSpecOcc && wetness > 0.001f && maps > 0f;
             SunShadows.Configure(sunShadow * maps, skyShade * maps, dir);
             // NOT StreetLights.Push() here: this runs in Update, before the
             // cars and the chase camera move in LateUpdate, and a table chosen

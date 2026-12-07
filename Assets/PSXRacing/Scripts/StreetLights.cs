@@ -800,6 +800,14 @@ namespace PSXRacing
             // lamps within the table's reach have one - on a damp clear night that glint came up on the
             // road under a lamp as the eye closed to ~200 m (the approach curves: a road patch x3 between
             // 290 m and 180 m). His clear-night frames are dry: no table glint for them unless it rains.
+            // (night-r1, lampglints) every street lamp the table chose, wet night or dry, also into the facades' own
+            // glint table, read by PSX/Lit's facade variant alone (the road, the cars and the rain never see it)
+            if (e.kind == Kind.Street && NightR1.LampGlints && glintN < GlintMax)
+            {
+                gGlintPos[glintN] = new Vector4(e.pos.x, e.pos.y, e.pos.z, e.radius);
+                gGlintColor[glintN] = new Vector4(e.linear.x * k, e.linear.y * k, e.linear.z * k, (float)e.kind);
+                glintN++;
+            }
             if (Night3 && e.field && e.kind == Kind.Street && FieldActive && Shader.GetGlobalFloat(WetnessId) < N3GlintWetMin) return;
             gPos[n] = new Vector4(e.pos.x, e.pos.y, e.pos.z, e.radius);
             gColor[n] = new Vector4(e.linear.x * k, e.linear.y * k, e.linear.z * k, (float)e.kind);
@@ -827,6 +835,28 @@ namespace PSXRacing
             Shader.SetGlobalFloat(PointsId, pts);
             Shader.SetGlobalVectorArray(PosId, gPos);
             Shader.SetGlobalVectorArray(ColorId, gColor);
+            // (night-r1, lampglints) the dry night's street lamps for the facades' glints (Emit), every push
+            for (int i = glintN; i < GlintMax; i++) gGlintPos[i] = gGlintColor[i] = Vector4.zero;
+            GlintPushed = glintN;
+            Shader.SetGlobalFloat(GlintCountId, glintN);
+            Shader.SetGlobalVectorArray(GlintPosId, gGlintPos);
+            Shader.SetGlobalVectorArray(GlintColorId, gGlintColor);
+            glintN = 0;
         }
+
+        // ---- (night-r1 12-07, LAB row "lampglints"; NightR1.cs, PSXLamps.cginc PSXLampGlints) ----
+        /// <summary>The facades' own glint table: NIGHT 3 leaves a lit street's lamps out of the table above on a
+        /// dry night (their pool is the field's, and a dry road must not glint), and a facade walking that table
+        /// for glints would walk all twenty slots; so with the row on the six best-ranked street lamps go here
+        /// (wet or dry), where only PSX/Lit's facade variant reads them (PSX_MAX_GLINTS).</summary>
+        public const int GlintMax = 6;
+        static readonly Vector4[] gGlintPos = new Vector4[GlintMax];
+        static readonly Vector4[] gGlintColor = new Vector4[GlintMax];
+        static int glintN;
+        static readonly int GlintCountId = Shader.PropertyToID("_PSXGlintCount");
+        static readonly int GlintPosId = Shader.PropertyToID("_PSXGlintPos");
+        static readonly int GlintColorId = Shader.PropertyToID("_PSXGlintColor");
+        /// <summary>The tools: how many lamps the glint table held at the last push.</summary>
+        public static int GlintPushed { get; private set; }
     }
 }

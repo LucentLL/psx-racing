@@ -386,6 +386,42 @@ void PSXLampsCore(float3 wpos, float3 N, float3 V, float power, float specOn, fl
     }
 }
 
+// THE FACADES' OWN GLINT TABLE (night-r1 12-07, LAB row "lampglints"; StreetLights.Send). NIGHT 3 leaves a lit
+// street's lamps out of the table above on a dry night (their pool is the field's, and a dry road must not glint),
+// and a facade walking that table for glints would walk all twenty slots; with the row on the six best-ranked
+// street lamps come here, wet or dry, and only PSX/Lit's facade variant walks them, for the glints in its glass and
+// metal. A wet surface's Blinn-Phong, cone and seen-side rules; the reach GLINT_REACH pool radii (a window's glint
+// of a lamp two blocks off is a pixel: not worth the walk), faded to nothing at it.
+#define PSX_MAX_GLINTS 6
+#define GLINT_REACH 2.5
+float  _PSXGlintCount;
+float4 _PSXGlintPos[PSX_MAX_GLINTS];     // as _PSXLampPos
+float4 _PSXGlintColor[PSX_MAX_GLINTS];   // as _PSXLampColor (street kind)
+float3 PSXLampGlints(float3 wpos, float3 N, float3 V, float power)
+{
+    float3 spec = float3(0.0, 0.0, 0.0);
+    if (_PSXGlintCount < 0.5) return spec;
+    int count = (int)_PSXGlintCount;
+    for (int j = 0; j < PSX_MAX_GLINTS; j++)
+    {
+        if (j >= count) break;
+        float4 P = _PSXGlintPos[j];
+        float radius = max(P.w, 0.5);
+        float3 L = P.xyz - wpos;
+        float d = max(length(L), 0.05);
+        if (d >= radius * GLINT_REACH) continue;
+        float3 l = L / d;
+        float3 hv = l + V;
+        float3 H = hv * rsqrt(max(dot(hv, hv), 1e-6));
+        float nh = pow(max(saturate(dot(N + _PSXSpecBend, H)), 1e-4), power);
+        float reach = 1.0 - saturate(d / (radius * GLINT_REACH));
+        reach *= reach;
+        float coneS = saturate(l.y * 1.5 + 0.35);
+        spec += _PSXGlintColor[j].rgb * (nh * reach * coneS * step(0.0, dot(N, l)));
+    }
+    return spec;
+}
+
 /// Diffuse and glints in one walk of the table (see PSXLampsCore).
 void PSXLampsBoth(float3 wpos, float3 N, float3 V, float power, float specOn,
                   out float3 diff, out float3 spec)

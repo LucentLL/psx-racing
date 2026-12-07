@@ -40,6 +40,11 @@ float _PSXFogFar;
 float _PSXFogCurve;
 float _PSXWetness;
 #include "PSXWet.cginc"
+// (night-r1 12-07, wetspecocc) the sky the first pass laid down was scaled by the point's sky visibility
+// (PSXWet.cginc, PSXWetSpecOcc): the same map here, so the world replaces exactly that sky
+float4 _PSXLightDir;
+float _PSXSunModel;
+#include "PSXSunShadow.cginc"
 
 sampler2D _PSXSSRColour;   // the frame so far (opaques + sky): what the water can mirror
 sampler2D _PSXSSRDepth;    // the camera's own depth attachment
@@ -67,6 +72,9 @@ struct appdata_ssr
     float4 vertex : POSITION;
     float3 normal : NORMAL;
     float2 uv : TEXCOORD0;      // RAIN 2: the gutter pan's atlas band
+#ifdef PSX_SKYVIS
+    float4 color : COLOR;       // (wetspecocc) the baked sky share in r, as the first pass reads it (PSX_BAKEDSKY)
+#endif
 };
 
 struct v2f_ssr
@@ -76,6 +84,9 @@ struct v2f_ssr
     float3 wnrm : TEXCOORD1;
     float fog : TEXCOORD2;
     float2 uv : TEXCOORD3;
+#ifdef PSX_SKYVIS
+    float sky : TEXCOORD4;
+#endif
 };
 
 v2f_ssr vertSSR(appdata_ssr v)
@@ -91,6 +102,9 @@ v2f_ssr vertSSR(appdata_ssr v)
     o.wpos = wpos;
     o.wnrm = n;
     o.uv = v.uv;
+#ifdef PSX_SKYVIS
+    o.sky = _PSXSunModel < 0.5 ? 1.0 : v.color.r;
+#endif
     // the first pass's fog, by view distance
     float dist = length(mul(UNITY_MATRIX_MV, v.vertex).xyz);
     float fogT = saturate((dist - _PSXFogNear) / max(_PSXFogFar - _PSXFogNear, 1.0));
@@ -230,6 +244,17 @@ fixed4 fragSSR(v2f_ssr i) : SV_Target
     fixed4 base = tex2Dlod(_PSXSSRColour, float4(pix, 0.0, 0.0));
     fixed4 met = tex2Dlod(_PSXSSRColour, float4(hitUV, 0.0, 0.0));
     float3 sky = PSXWetSky(R, PSXAdaptGain());
+    // (night-r1, wetspecocc) the sky as the first pass laid it down: scaled by the same visibility (the same map,
+    // the same baked share), so the trade is exact; on a miss the fragment is discarded above and that sky stays
+    if (PSX_R1_WSO)
+    {
+        float soStr = _PSXSkyParams.x > 0.001 ? _PSXSkyParams.x : (_PSXWetSOMap > 0.5 ? 1.0 : 0.0);
+        float vis = PSXSkyOpenSoft(i.wpos, N, 0.0, soStr, _PSXWetSO.z, _PSXWetSO.w);
+    #ifdef PSX_SKYVIS
+        vis = min(vis, i.sky);
+    #endif
+        sky *= PSXWetSpecOcc(vis, N, V, R);
+    }
     float kk = k * conf;
     float3 col = max(base.rgb + (met.rgb - sky) * kk, 0.0);
     return fixed4(col, saturate(base.a + met.a * kk));

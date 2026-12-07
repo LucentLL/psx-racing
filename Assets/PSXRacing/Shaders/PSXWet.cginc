@@ -316,4 +316,31 @@ float3 PSXWetSky(float3 R, float adapt)
     return PSXSkyIn(R, WET_SKY_LOD) * (WET_SKY * adapt);
 }
 
+// NO SKY IN THE WATER UNDER COVER (night-r1 12-07, LAB row "wetspecocc"; the Afterdark study, M1). The water
+// mirrored the open sky wherever it lay: under a deck, in a bore, under a tree - and in the rain at night the
+// sodium skyglow of the horizon band lay as a pale sheen on the road under every structure, where the video's
+// undersides and the road beneath them stay black. The sky a point still sees is the ambient's own measure
+// (PSXSkyOpen: the top-down sky map, the baked sky share where a stage has it); a mirror sees the sky only along
+// its ray, so the occlusion is SHARPER than the ambient's (Lagarde & de Rousiers, "Moving Frostbite to PBR",
+// specular occlusion from ambient visibility): saturate((N.V + vis)^e - 1 + vis), e = 2^(-16 r - 1) - at the
+// grazing look a chase camera has, a roof's 0.22 keeps about 5 % of the sky and a crown's 0.55 about half - and
+// a ray bent under the road's own plane (RAIN 2's rings) sees no sky (horizon occlusion, Filament).
+// Both passes take the SAME factor: the "PSXWetSSR" pass trades exactly the sky the first one laid down.
+float4 _PSXWetSO;      // x on (NightR1.WetSpecOcc), y the occlusion's roughness r, z the softening cell (m), w 1 = blend
+                       // the cell everywhere (else only under cover: PSXSkyOpenSoft); x 0 = OLD
+float _PSXWetSOMap;    // 1 while SunShadows draws the sky map for this mirror alone (dusk, night: the ambient takes none)
+// the row's test; a tool compiling the shader without the step (NightR1Shots' instruction counts) defines PSX_R1_NO_WSO
+#ifdef PSX_R1_NO_WSO
+#define PSX_R1_WSO false
+#else
+#define PSX_R1_WSO (_PSXWetSO.x > 0.5)
+#endif
+float PSXWetSpecOcc(float vis, float3 N, float3 V, float3 R)
+{
+    float e = exp2(-16.0 * _PSXWetSO.y - 1.0);
+    float so = saturate(pow(max(saturate(dot(N, V)) + vis, 1e-4), e) - 1.0 + vis);
+    float hz = saturate(1.0 + 1.1 * dot(R, N));
+    return so * hz * hz;
+}
+
 #endif

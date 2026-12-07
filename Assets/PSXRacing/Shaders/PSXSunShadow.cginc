@@ -387,9 +387,11 @@ float PSXSkyOpenPrep(sampler2D map, float2 uv)
 sampler2D _PSXSkyOpenMap;
 // How much of the AMBIENT a world point keeps: 1 under open sky, down to
 // PSX_SKY_ROOFED with a roof over it, partway under a tree.
-float PSXSkyOpen(float3 wpos, float3 N, float leaf)
+// (night-r1 12-07, wetspecocc) the same answer at a given strength: the wet road's mirror reads the map at an hour
+// whose ambient takes none of it (SunShadows draws it then for the mirror alone, _PSXSkyParams.x 0). PSXSkyOpen is
+// this at the ambient's own strength, the code it always was.
+float PSXSkyOpenS(float3 wpos, float3 N, float leaf, float strength)
 {
-    float strength = _PSXSkyParams.x;
     if (strength <= 0.001) return 1.0;
     // The rays come straight down, so "edge-on" is how far N is from vertical:
     // a wall is moved out from under its own coping, a road is not moved.
@@ -451,6 +453,52 @@ float PSXSkyOpen(float3 wpos, float3 N, float leaf)
     float keep = lerp(max(PSX_SKY_LEAVES, leaf), 1.0, step(z, t.y));   // leaves overhead, or not
     keep = lerp(roofed, keep, step(z, t.x));                           // a roof has the last word
     return lerp(1.0, keep, strength * rim);
+}
+float PSXSkyOpen(float3 wpos, float3 N, float leaf)
+{
+    return PSXSkyOpenS(wpos, N, leaf, _PSXSkyParams.x);
+}
+
+// (night-r1, wetspecocc) THE SAME ANSWER, SOFTENED AND LEAN, for the wet road's mirror: four answers at the corners
+// of the world-aligned `cell` (m) round the point, blended by where it falls between them. One tap's answer is a step
+// at a deck's footprint, a staircase of the map's texels across the road (the first frames: a jagged dark zone
+// under I-77 at West Trade); blended it is a ramp `cell` metres wide along the outline, as an occlusion seen in
+// water is. Lean: one matrix product (the corners are its columns away), and of the roof rules only the game's -
+// the plain roof, and bridgeshade 3's one tap of the openness map under a full sun; its tools-only versions 1 and 2
+// (rings and marches, hundreds of instructions inlined four times) are not walked here.
+float PSXSkyKeepAt(float3 s, float leaf)
+{
+    float2 fromMid = abs(s.xy - 0.5) * 2.0;
+    float rim = saturate((1.0 - max(fromMid.x, fromMid.y)) * PSX_SHADOW_RIM) * step(s.z, 0.9999) * step(0.0001, s.z);
+    float2 t = PSXShadowTexel(_PSXSkyMap, s.xy);
+    float z = s.z - _PSXSkyParams.w;
+    float roofed = PSX_SKY_ROOFED;
+    if (_PSXBridgeShade > 2.5 && _PSXShadowParams.x > 0.5 && z > t.x)
+        roofed = lerp(PSX_SKY_ROOFED, _PSXBridgeOpenKeep, tex2Dlod(_PSXSkyOpenMap, float4(s.xy, 0.0, 0.0)).r);
+    float keep = lerp(max(PSX_SKY_LEAVES, leaf), 1.0, step(z, t.y));
+    keep = lerp(roofed, keep, step(z, t.x));
+    return lerp(1.0, keep, rim);
+}
+float PSXSkyOpenSoft(float3 wpos, float3 N, float leaf, float strength, float cell, float full)
+{
+    if (strength <= 0.001) return 1.0;
+    float3 p = wpos + N * (_PSXSkyParams.z * sqrt(saturate(1.0 - N.y * N.y)));
+    float3 sp = mul(_PSXSkyMatrix, float4(p, 1.0)).xyz;
+    // full 0: the point's own answer first - open sky (most of a wet road) is open, one tap; only a point under
+    // something blends its cell's corners, so the ramp runs inward from the outline. full 1: every point blends
+    // (the ramp both sides of the outline, four taps everywhere)
+    [branch] if (full < 0.5 && PSXSkyKeepAt(sp, leaf) >= 0.999) return 1.0;
+    float2 g = p.xz / cell - 0.5;
+    float2 c0 = floor(g), f = g - c0;
+    float3 dX = float3(_PSXSkyMatrix[0][0], _PSXSkyMatrix[1][0], _PSXSkyMatrix[2][0]);
+    float3 dZ = float3(_PSXSkyMatrix[0][2], _PSXSkyMatrix[1][2], _PSXSkyMatrix[2][2]);
+    // the cell's first corner, in map space: the point's own, moved by the matrix's x and z columns
+    float2 w0 = (c0 + 0.5) * cell - p.xz;
+    float3 s0 = sp + dX * w0.x + dZ * w0.y;
+    dX *= cell; dZ *= cell;
+    float a = PSXSkyKeepAt(s0, leaf), b = PSXSkyKeepAt(s0 + dX, leaf);
+    float c = PSXSkyKeepAt(s0 + dZ, leaf), d = PSXSkyKeepAt(s0 + dX + dZ, leaf);
+    return lerp(1.0, lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y), strength);
 }
 
 // SHADE KEEPS THE LIT SURFACE'S HUE (bridgeshade, the owner's "same as
