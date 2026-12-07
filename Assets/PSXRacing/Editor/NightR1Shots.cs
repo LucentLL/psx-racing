@@ -282,7 +282,18 @@ namespace PSXRacing.EditorTools
         // ------------------------------------------------------------------
         static void TimeRows(Camera cam, bool rain, bool ssr, int w, int h)
         {
-            if (System.Environment.GetEnvironmentVariable("PSX_N1_COSTV2") == "1") { TimeRowsV2(cam, rain, ssr, w, h); return; }
+            // v3 alone (PSX_N1_COSTV3=1 without v2): the clones' GPU rows only
+            if (System.Environment.GetEnvironmentVariable("PSX_N1_COSTV3") == "1" && System.Environment.GetEnvironmentVariable("PSX_N1_COSTV2") != "1")
+            {
+                TimeRowsV3(cam, rain, ssr, w, h);
+                return;
+            }
+            if (System.Environment.GetEnvironmentVariable("PSX_N1_COSTV2") == "1")
+            {
+                TimeRowsV2(cam, rain, ssr, w, h);
+                if (System.Environment.GetEnvironmentVariable("PSX_N1_COSTV3") == "1") TimeRowsV3(cam, rain, ssr, w, h);
+                return;
+            }
             string[] rows = !rain ? new[] { "retro", "glint", "new" } : ssr ? new[] { "wsolean", "wsofull", "retro", "new" } : new[] { "wsolean", "wsofull" };
             var globals = Object.FindAnyObjectByType<PSXGlobals>();
             // THE NIGHT MAP'S CPU (wetspecocc): one sky-map redraw for the mirror (edit mode redraws on every call:
@@ -450,8 +461,133 @@ namespace PSXRacing.EditorTools
         //      of the row redraws the night map (the worst case; play redraws
         //      once per 10 m), the shipped defaults ("def") against OLD.
         // ------------------------------------------------------------------
+        // ------------------------------------------------------------------
+        //  THE GPU'S SHARE, AMPLIFIED BY CLONES (v3; PSX_N1_COSTV3=1). v2's
+        //  own redraws drew no pixel (f3: its probe read 0 % drawn), so its GPU
+        //  rows are void. Here the camera's own render does the work: every
+        //  MeshRenderer in view with a PSX/Lit material is cloned M - 1 times
+        //  in place (its mesh, materials, property block, rendering layers, a
+        //  child at identity: the same matrix; no shadows), so the pipeline
+        //  draws each M times - identical depth passes LEqual, so every pixel
+        //  of theirs the frame shows is shaded M times (and the wet ones' SSR
+        //  pass M times), everything else once. Frames timed as above (render
+        //  6, drain), the sky map held (its redraw is (2) and (3) of v2); the
+        //  row against OLD interleaved; the row's GPU time per frame is the
+        //  difference / M. The clones go when the rows are timed.
+        // ------------------------------------------------------------------
+        static void TimeRowsV3(Camera cam, bool rain, bool ssr, int w, int h)
+        {
+            string[] rows = !rain ? new[] { "retro", "glint", "new" } : ssr ? new[] { "def", "new" } : new[] { "def" };
+            string wx = rain ? (ssr ? "rain" : "rain-nossr") : "dry";
+            var globals = Object.FindAnyObjectByType<PSXGlobals>();
+            var lit = Shader.Find("PSX/Lit");
+            var planes = GeometryUtility.CalculateFrustumPlanes(cam);
+            const int M = 8;
+            var clones = new List<GameObject>();
+            var rt = new RenderTexture(w, h, 32, RenderTextureFormat.ARGB32) { filterMode = FilterMode.Point };
+            rt.Create();
+            var one = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+            void Drain()
+            {
+                var prev = RenderTexture.active;
+                RenderTexture.active = rt;
+                one.ReadPixels(new Rect(0, 0, 1, 1), 0, 0);
+                one.Apply();
+                RenderTexture.active = prev;
+            }
+            double cpuSum = 0; int cpuN = 0;
+            double Frame(string m)
+            {
+                SetMode(m);
+                if (globals != null) globals.Apply();
+                CarLights.PushGlobals();
+                StreetLights.Push(cam.transform.position, cam.transform.forward);
+                RenderPipeline.SubmitRenderRequest(cam, new RenderPipeline.StandardRequest { destination = rt });
+                Drain();
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                for (int i = 0; i < 6; i++)
+                {
+                    CarLights.PushGlobals();
+                    StreetLights.Push(cam.transform.position, cam.transform.forward);
+                    RenderPipeline.SubmitRenderRequest(cam, new RenderPipeline.StandardRequest { destination = rt });
+                }
+                double cpu = sw.Elapsed.TotalMilliseconds;
+                Drain();
+                sw.Stop();
+                if (m == "old") { cpuSum += cpu / 6; cpuN++; }
+                return sw.Elapsed.TotalMilliseconds / 6;
+            }
+            void Stats(string row, int K, int amp)
+            {
+                var dOld = new List<double>(); var dNew = new List<double>(); var diffs = new List<double>();
+                Frame("old"); Frame(row);   // warm
+                for (int k = 0; k < K; k++)
+                {
+                    double a = Frame("old"), b = Frame(row), c = Frame("old");
+                    dOld.Add(0.5 * (a + c)); dNew.Add(b); diffs.Add(b - 0.5 * (a + c));
+                }
+                dOld.Sort(); dNew.Sort(); diffs.Sort();
+                double sd = 0, mean = 0; foreach (var d in diffs) mean += d; mean /= diffs.Count;
+                foreach (var d in diffs) sd += (d - mean) * (d - mean); sd = System.Math.Sqrt(sd / (diffs.Count - 1));
+                double se = sd / System.Math.Sqrt(K);
+                log.Append(string.Format(Ci, "    COST3 {0} {1} x{2}: OLD frame median {3:0.000} ms, {1} {4:0.000} ms, diff median {5:+0.000;-0.000} ms (mean {6:+0.000;-0.000}, se {7:0.000}); PER FRAME (/ {2}): median {8:+0.0000;-0.0000} ms, mean {9:+0.0000;-0.0000}, se {10:0.0000} ({11} triples); OLD CPU submit {12:0.00} ms a frame\n",
+                                         wx, row, amp, dOld[K / 2], dNew[K / 2], diffs[K / 2], mean, se, diffs[K / 2] / amp, mean / amp, se / amp, K, cpuN > 0 ? cpuSum / cpuN : 0.0));
+                cpuSum = 0; cpuN = 0;
+                Flush();
+            }
+            SunShadows.HoldSky = true;
+            try
+            {
+                // the frame without clones first (the amplification's check: the clones must cost M - 1 times
+                // PSX/Lit's pixel work), then with them
+                double plain = 0; for (int i = 0; i < 3; i++) plain += Frame("old"); plain /= 3;
+                int nr = 0;
+                foreach (var r in Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude))
+                {
+                    if (!r.enabled || !r.gameObject.activeInHierarchy || r.gameObject.name == "NightR1CostClone" || !GeometryUtility.TestPlanesAABB(planes, r.bounds)) continue;
+                    bool any = false;
+                    foreach (var mt in r.sharedMaterials) if (mt != null && mt.shader == lit) { any = true; break; }
+                    var mf = r.GetComponent<MeshFilter>();
+                    if (!any || mf == null || mf.sharedMesh == null) continue;
+                    nr++;
+                    MaterialPropertyBlock pb = null;
+                    if (r.HasPropertyBlock()) { pb = new MaterialPropertyBlock(); r.GetPropertyBlock(pb); }
+                    for (int k = 1; k < M; k++)
+                    {
+                        var go = new GameObject("NightR1CostClone") { hideFlags = HideFlags.DontSave };
+                        go.layer = r.gameObject.layer;
+                        go.transform.SetParent(r.transform, false);
+                        go.AddComponent<MeshFilter>().sharedMesh = mf.sharedMesh;
+                        var r2 = go.AddComponent<MeshRenderer>();
+                        r2.sharedMaterials = r.sharedMaterials;
+                        r2.renderingLayerMask = r.renderingLayerMask;
+                        r2.shadowCastingMode = ShadowCastingMode.Off;
+                        r2.receiveShadows = r.receiveShadows;
+                        if (pb != null) r2.SetPropertyBlock(pb);
+                        clones.Add(go);
+                    }
+                }
+                double amped = 0; for (int i = 0; i < 3; i++) amped += Frame("old"); amped /= 3;
+                log.Append(string.Format(Ci, "    COST3 {0}: {1} PSX/Lit renderers in view, {2} clones (x{3}); OLD frame {4:0.000} ms plain, {5:0.000} ms cloned (+{6:0.000} ms: (M - 1) x PSX/Lit's work in view)\n",
+                                         wx, nr, clones.Count, M, plain, amped, amped - plain));
+                Flush();
+                foreach (var row in rows) Stats(row, 16, M);
+            }
+            finally
+            {
+                foreach (var go in clones) if (go != null) Object.DestroyImmediate(go);
+                SunShadows.HoldSky = false;
+                Object.DestroyImmediate(one);
+                rt.Release(); Object.DestroyImmediate(rt);
+                SetMode("old");
+                if (globals != null) globals.Apply();
+            }
+        }
+
         static void TimeRowsV2(Camera cam, bool rain, bool ssr, int w, int h)
         {
+            // (v3 on) v2's own-redraw GPU rows drew nothing (f3): skipped, its map and frame rows kept
+            bool skipGpu = System.Environment.GetEnvironmentVariable("PSX_N1_COSTV3") == "1";
             string[] rows = !rain ? new[] { "def", "retro", "glint", "new" } : ssr ? new[] { "def", "wso", "retro", "new" } : new[] { "def", "wso" };
             var globals = Object.FindAnyObjectByType<PSXGlobals>();
             string wx = rain ? (ssr ? "rain" : "rain-nossr") : "dry";
@@ -533,6 +669,7 @@ namespace PSXRacing.EditorTools
                 if (m == "old" && !withSsr) { subMs += sub; allMs += sw.Elapsed.TotalMilliseconds; subN++; }
                 return sw.Elapsed.TotalMilliseconds / M;
             }
+            if (!skipGpu)
             {
                 // the target holds the frame's PSX/Lit pixels (not a culled or empty draw): the mean of its lower half
                 Prep("old");
@@ -576,7 +713,7 @@ namespace PSXRacing.EditorTools
             try
             {
                 // (1) the GPU's share of each row, per frame
-                foreach (var row in rows) Stats("GPU", row, Gpu, 24);
+                if (!skipGpu) foreach (var row in rows) Stats("GPU", row, Gpu, 24);
                 // GPU-bound? the CPU's submit of a block against the block's whole time (drained)
                 if (subN > 0) log.Append(string.Format(Ci, "    COST2 GPU {0}: OLD block of {1} redraws: CPU submit {2:0.00} ms, whole (drained) {3:0.00} ms\n", wx, M, subMs / subN, allMs / subN));
                 // (2) the night map's redraw (CPU + GPU, drained): the row on against off
@@ -607,7 +744,7 @@ namespace PSXRacing.EditorTools
                 rt2.Release(); Object.DestroyImmediate(rt2);
                 // (4) last (the riskiest draw: pass 1 outside its feature's own setup reads the SSR targets the last
                 // frame left): the GPU's share with the wet ones' "PSXWetSSR" pass drawn too
-                if (ssr && n1 > 0)
+                if (ssr && n1 > 0 && !skipGpu)
                 {
                     withSsr = true;
                     Stats("GPU+SSRPASS", "wso", Gpu, 16);
