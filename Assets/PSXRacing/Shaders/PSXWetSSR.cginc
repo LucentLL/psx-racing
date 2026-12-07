@@ -210,6 +210,154 @@ float SSRMarch(float3 wpos, float3 R, float2 fragXY, out float2 hitUV)
     return conf;
 }
 
+#ifdef PSX_WETSSR2
+// ---------------------------------------------------------------------------
+// WET SSR v2 (wet-ssr2 12-07; LAB row "wetssr2", WetSSR2.cs; the Afterdark study, step 3 items 1, 2 and 4).
+// The mirror above is SHARP: one LOD-0 tap where the ray met something. Wet asphalt is a ROUGH mirror - a
+// film over grit - and at a driver's grazing look its lobe is long down the screen: a lamp, a tail lamp or a
+// lit shopfront lies in the water as a long soft vertical streak, and no building is mirrored sharp except
+// where it meets the road. ONLY THIS VARIANT (the global keyword PSX_WETSSR2, set by SpeedBlurFeature's
+// WetPass around its draw while the row is on) carries any of it; with the row off the pass is the code above.
+//   1 CONTACT HARDENING. The WetPass gives the frame copy a mip chain (this variant only), and the tap's
+//     footprint is the cone's width where the ray met: the film's cone (_PSXWetSSR2.x, blur radius per metre
+//     of ray) or a standing pool's (.y) x how far up the ray it met. A wall's foot on the road stays sharp, its
+//     top blurs.
+//   2 THE STREAK. The footprint is that width across the screen and up to z times it down the screen (fully
+//     at a grazing look, round looking straight down): ONE tex2Dgrad, the texture unit's anisotropic filter
+//     (up to 16:1) walking the long axis at the mip of the short one. The far half of a lamp's streak is that
+//     long footprint round a hit on its pole or the wall behind it; the half toward the lens is a ray that
+//     MISSES - it passes over the lamp head into the sky - so on a miss the march's nearest pass over something
+//     standing up off the water (never the road itself) is taken, by how much of the cone it fills (.w 1),
+//     and only as far as it is a light (the emitter mask): the sky beyond a deck's edge stays the sky.
+//   4 THE EMITTERS. The tap filters the frame's alpha (the emitter mask) with its colour, so a reflected lamp's
+//     streak still glows in PSX/Blit's halation, as the lamp does; and an emitter's light is lifted back over
+//     the 8-bit clip (_PSXWetSSR2b.x) so that, smeared down a streak, it stays a light.
+// ---------------------------------------------------------------------------
+float4 _PSXWetSSR2;            // x the film's cone, y a pool's (blur radius per metre of ray), z the stretch down the screen, w 1 = near passes
+float4 _PSXWetSSR2b;           // x an emitter's light over the 8-bit frame's clip, z the footprint's half-length at most this
+                               // share of the frame's height (y, w unused)
+#define SSR2_HMAX      0.03    // the footprint's half-width at most this share of the frame's height
+#define SSR2_NEAR_A    4.0     // a near pass shows as far as the emitter mask x this covers its tap (only a light streaks)
+#define SSR2_NEAR_G    1.6     // a near pass counts within this many cone half-widths of the ray..
+#define SSR2_NEAR_UP   0.25    // ..over a point this many metres above the water's plane..
+#define SSR2_NEAR_UPK  0.30    //   ..plus this share of the ray's own height there (the road ahead is not a lamp)
+
+// The rough tap at uv: rH pixels either side across the screen, rV up and down it - ONE tex2Dgrad on the copy's
+// mip chain, which the texture unit's anisotropic filter (the copy is made with anisoLevel 16; the PC quality
+// level forces it on) walks down the long axis at the mip of the short one (12 explicit trilinear taps were tried
+// on 12-07: wider and softer across, 12 times the fetches). An emitter's light is multiplied back up from the
+// 8-bit frame's clip (_PSXWetSSR2b.x, by the emitter mask the tap filtered): smeared down a long streak, a lamp
+// head written at 1.0 would fade to nothing; it stays a light.
+float4 SSR2Tap(float2 uv, float rH, float rV)
+{
+    float4 c = tex2Dgrad(_PSXSSRColour, uv, float2(2.0 * rH / _ScreenParams.x, 0.0), float2(0.0, 2.0 * rV / _ScreenParams.y));
+    c.rgb *= 1.0 + (max(_PSXWetSSR2b.x, 1.0) - 1.0) * c.a;
+    return c;
+}
+
+// SSRMarch, plus how far up the ray it met (m) and that point's eye depth; on a miss, the ray's nearest pass
+// over something standing up off the water, weighted by how much of the cone (coneV, per metre) it fills
+// (nearPass 1: the caller lets only an emitter show there).
+float SSRMarch2(float3 wpos, float3 R, float3 N, float2 fragXY, float coneV, out float2 hitUV, out float hitM, out float hitZ, out float nearPass)
+{
+    hitUV = float2(0.0, 0.0);
+    hitM = 0.0;
+    hitZ = 1.0;
+    nearPass = 0.0;
+    float3 p0 = mul(UNITY_MATRIX_V, float4(wpos + R * SSR_START_M, 1.0)).xyz;
+    float3 d = mul((float3x3)UNITY_MATRIX_V, R);
+    float len = SSR_MAX_M;
+    float nearZ = -_ProjectionParams.y * 1.5;
+    if (d.z > 1e-4) len = min(len, (nearZ - p0.z) / d.z);
+    if (len <= 0.0) return 0.0;
+    float3 p1 = p0 + d * len;
+    float4 h0 = mul(UNITY_MATRIX_P, float4(p0, 1.0));
+    float4 h1 = mul(UNITY_MATRIX_P, float4(p1, 1.0));
+    float k0 = 1.0 / h0.w, k1 = 1.0 / h1.w;
+    float2 s0 = h0.xy * k0, s1 = h1.xy * k1;
+    float2 ds = s1 - s0;
+    float tEnd = 1.0;
+    if (ds.x > 1e-6) tEnd = min(tEnd, (1.0 - s0.x) / ds.x);
+    else if (ds.x < -1e-6) tEnd = min(tEnd, (-1.0 - s0.x) / ds.x);
+    if (ds.y > 1e-6) tEnd = min(tEnd, (1.0 - s0.y) / ds.y);
+    else if (ds.y < -1e-6) tEnd = min(tEnd, (-1.0 - s0.y) / ds.y);
+    if (tEnd <= 0.0) return 0.0;
+    float jitter = frac(52.9829189 * frac(dot(fragXY, float2(0.06711056, 0.00583715))));
+    float dt = tEnd / SSR_STEPS;
+    float farZ = _ProjectionParams.z * 0.999;
+    float tPrev = 0.0, zPrev = 1.0 / k0, tHit = -1.0;
+    // the near pass: the water's plane in view space, and a pixel's view-space point from its depth
+    // (x = Z (ndc.x + P02) / P00, y = Z (ndc.y + P12) / P11, z = -Z)
+    bool nearOn = _PSXWetSSR2.w > 0.5;
+    float3 wv = mul(UNITY_MATRIX_V, float4(wpos, 1.0)).xyz;
+    float3 nv = mul((float3x3)UNITY_MATRIX_V, N);
+    float2 pOff = float2(UNITY_MATRIX_P[0][2], UNITY_MATRIX_P[1][2]);
+    float2 pInv = float2(1.0 / UNITY_MATRIX_P[0][0], 1.0 / UNITY_MATRIX_P[1][1]);
+    float rise = dot(d, nv);
+    float gNear = SSR2_NEAR_G, tNear = -1.0;
+    [loop]
+    for (int s = 0; s < SSR_STEPS; s++)
+    {
+        float t = dt * (s + jitter);
+        float rayZ = 1.0 / lerp(k0, k1, t);
+        float2 sc = lerp(s0, s1, t);
+        float seenZ = SSRSeenZ(SSRUV(sc));
+        if (rayZ >= seenZ && seenZ < farZ
+            && seenZ >= min(zPrev, rayZ) - (SSR_THICK_M + SSR_THICK_K * seenZ))
+        {
+            tHit = t;
+            break;
+        }
+        // NEAR PASS: the ray is in front of a real surface here (not the sky) - how close it comes to that
+        // surface's point, against the cone's half-width that far up the ray; only a point standing up off
+        // the water counts (the road ahead, under every grazing ray, would mirror itself)
+        if (nearOn && rayZ < seenZ && seenZ < farZ)
+        {
+            float3 ps = float3((sc + pOff) * pInv * seenZ, -seenZ);
+            float3 v = ps - p0;
+            float along = max(dot(v, d), 1e-3);
+            float g = sqrt(max(dot(v, v) - along * along, 0.0)) / (coneV * along);
+            if (g < gNear && dot(ps - wv, nv) > SSR2_NEAR_UP + SSR2_NEAR_UPK * along * rise) { gNear = g; tNear = t; }
+        }
+        tPrev = t;
+        zPrev = rayZ;
+    }
+    float tUse, cover = 1.0;
+    if (tHit >= 0.0)
+    {
+        // the crossing, by halving the step that found it (SSRMarch's, the cabin's near-occluder rule too)
+        bool maskNear = _PSXRainLookOff.z < 0.5 && _PSXCabinSplit < 0.5;
+        float lo = tPrev, hi = tHit;
+        [unroll]
+        for (int r = 0; r < SSR_REFINE; r++)
+        {
+            float m = 0.5 * (lo + hi);
+            float rz = 1.0 / lerp(k0, k1, m);
+            float sz = SSRSeenZ(SSRUV(lerp(s0, s1, m)));
+            float rlo = 1.0 / lerp(k0, k1, lo);
+            bool crossed = rz >= sz && (!maskNear || sz >= min(rlo, rz) - (SSR_THICK_M + SSR_THICK_K * sz));
+            if (crossed) hi = m; else lo = m;
+        }
+        tUse = hi;
+    }
+    else
+    {
+        if (tNear < 0.0) return 0.0;
+        tUse = tNear;
+        cover = exp(-2.0 * gNear * gNear);
+        nearPass = 1.0;
+    }
+    hitUV = SSRUV(lerp(s0, s1, tUse));
+    float2 e = min(hitUV, 1.0 - hitUV);
+    float conf = saturate(min(e.x, e.y) / SSR_EDGE);
+    float u = tUse * k1 / lerp(k0, k1, tUse);
+    conf *= 1.0 - smoothstep(SSR_FADE_FROM, 1.0, u * len / SSR_MAX_M);
+    hitM = u * len + SSR_START_M;
+    hitZ = 1.0 / lerp(k0, k1, tUse);
+    return conf * cover;
+}
+#endif
+
 fixed4 fragSSR(v2f_ssr i) : SV_Target
 {
     // this pixel in the frame's copies
@@ -234,15 +382,41 @@ fixed4 fragSSR(v2f_ssr i) : SV_Target
     float3 Nw = N;
     if (_PSXRain2.x > 0.5) Nw = PSXRain2Normal(N);
     float3 R = reflect(-V, Nw);
+#ifdef PSX_WETSSR2
+    // (wet-ssr2) the cone: the film's, or a standing pool's (RAIN 2's); long down the screen at a grazing look
+    float pool = _PSXRain2.x > 0.5 ? PSXR2Pool : 0.0;
+    float coneH = lerp(_PSXWetSSR2.x, _PSXWetSSR2.y, saturate(pool));
+    float coneV = coneH * (1.0 + (max(_PSXWetSSR2.z, 1.0) - 1.0) * (1.0 - saturate(dot(N, V))));
+    float2 hitUV;
+    float hitM, hitZ, nearPass;
+    float conf = SSRMarch2(i.wpos, R, N, i.pos.xy, coneV, hitUV, hitM, hitZ, nearPass);
+    if (conf <= 0.0) discard;
+    // the footprint where it met: the cone's half-width and half-length there, in the frame's pixels
+    float ppm = 0.5 * _ScreenParams.y * abs(UNITY_MATRIX_P[1][1]) / max(hitZ, 0.05);
+    float rH = clamp(coneH * hitM * ppm, 0.5, SSR2_HMAX * _ScreenParams.y);
+    float rV = clamp(coneV * hitM * ppm, rH, max(_PSXWetSSR2b.z, SSR2_HMAX) * _ScreenParams.y);
+#else
     float2 hitUV;
     float conf = SSRMarch(i.wpos, R, i.pos.xy, hitUV);
     if (conf <= 0.0) discard;
+#endif
 
     // 4 - the world for the sky, as far as the march is sure of it. The
     // frame's alpha is the emitter mask (PSXTone.cginc): a lit window met in
     // the water is a light in the water.
     fixed4 base = tex2Dlod(_PSXSSRColour, float4(pix, 0.0, 0.0));
+#ifdef PSX_WETSSR2
+    // (wet-ssr2) the rough tap of the mip chain: 2 rH across, 2 rV down (colour and emitter alpha); a near pass
+    // shows only as far as it is a light
+    float4 met = SSR2Tap(hitUV, rH, rV);
+    if (nearPass > 0.5)
+    {
+        conf *= saturate(SSR2_NEAR_A * met.a);
+        if (conf <= 0.0) discard;
+    }
+#else
     fixed4 met = tex2Dlod(_PSXSSRColour, float4(hitUV, 0.0, 0.0));
+#endif
     float3 sky = PSXWetSky(R, PSXAdaptGain());
     // (night-r1, wetspecocc) the sky as the first pass laid it down: scaled by the same visibility (the same map,
     // the same baked share), so the trade is exact; on a miss the fragment is discarded above and that sky stays

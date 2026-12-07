@@ -212,6 +212,15 @@ namespace PSXRacing
                 env = new[] { "PSX_LAMPGLINTS" }, members = new[] { "NightR1.LampGlints" },
                 def = () => NightR1.DefLampGlints,
             });
+            // wet-ssr2 (12-07, Afterdark round 2; WetSSR2.cs): the wet road's mirror rough and streaked (a shader
+            // variant and a mip chain only while on: OFF costs nothing)
+            Register(new LabRow
+            {
+                id = "wetssr2", group = LabGroup.Lights, name = "WET ROAD: ROUGH, STREAKED REFLECTIONS", when = LabWhen.Now, pcOnly = true,
+                look = "Rain, REFLECTIONS on: street lamps, tail lights and lit shop windows lie in the wet road as long soft vertical streaks, and buildings blur the further up they are (sharp only where they meet the road). OLD: a sharp mirror.",
+                env = new[] { "PSX_WETSSR2" }, members = new[] { "WetSSR2.On" },
+                def = () => WetSSR2.Default,
+            });
             Register(new LabRow
             {
                 id = "citylamps3", group = LabGroup.Lights, name = "CITY LAMP ROWS 3", when = LabWhen.BuiltIn,

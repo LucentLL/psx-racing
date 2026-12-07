@@ -4081,6 +4081,11 @@ Shader "PSX/Lit"
             #pragma fragment fragSSR
             // (night-r1, wetspecocc) a stage road's baked sky share, read as the first pass reads it
             #pragma shader_feature_local __ PSX_SKYVIS
+            // (wet-ssr2, LAB row "wetssr2") the rough, streaked mirror: a GLOBAL keyword that SpeedBlurFeature's
+            // WetPass sets around its own draw only while the row is on (WetSSR2.cs); this pass only, fragment only,
+            // so with the row off every PSX/Lit program is the one it was. Kept out of every build but the Windows
+            // player's (WetSSR2VariantStripper: a phone never runs this pass).
+            #pragma multi_compile_fragment __ PSX_WETSSR2
             #include "PSXWetSSR.cginc"
             ENDCG
         }
