@@ -29,7 +29,11 @@ namespace PSXRacing
         static readonly int GlintId = Shader.PropertyToID("_PSXLampGlints");
 
         // ---- the rows' defaults (NEW only where the round's proof held; NightR1 hand-back) ----
-        public static bool DefWetSpecOcc => true;
+        // (12-07 fix round) OLD: over its 0.05 ms budget - GPU +0.10 ms a 4K frame at the Square in the rain (+0.14
+        // with REFLECTIONS off; +0.02..0.03 under I-77 at W Trade), +-0.04, plus 0.17-0.21 ms for each night sky-map
+        // redraw (one per 10 m driven) - and on a phone's 60 m map a redraw steps a far patch of wet road at the
+        // map's rim (zero pop-in; the PC's 180 m map showed no step)
+        public static bool DefWetSpecOcc => false;
         // (12-07 fix round) OLD: the step is not complete - the number plates are PSX/CarPaint's texels (not this
         // round's file) - and the lobe that keeps the return tight leaves the chase camera's lane paint near the
         // same (+0.02..0.04 luma on 0.03-0.16 % of the frame); only the driver's eye on a guide sign changes plainly

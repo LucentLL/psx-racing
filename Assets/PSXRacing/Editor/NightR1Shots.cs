@@ -496,8 +496,21 @@ namespace PSXRacing.EditorTools
                 RenderTexture.active = prev;
             }
             double cpuSum = 0; int cpuN = 0;
+            // (PSX_N1_COSTMNM=1) row "mnm": mountain-nm's own PSX/Lit (the job's copy "PSX/LitR1Old") on every
+            // PSX/Lit renderer in view (copies of their materials, set on the scene's renderers, never on an asset)
+            // against this branch's with every row off: what the new code costs while it is switched off
+            var swapR = new List<(MeshRenderer r, Material[] cur, Material[] old)>();
+            var oldCopies = new Dictionary<Material, Material>();
+            bool onOld = false;
+            void UseOld(bool on)
+            {
+                if (on == onOld) return;
+                foreach (var s in swapR) if (s.r != null) s.r.sharedMaterials = on ? s.old : s.cur;
+                onOld = on;
+            }
             double Frame(string m)
             {
+                UseOld(m == "mnm");
                 SetMode(m);
                 if (globals != null) globals.Apply();
                 CarLights.PushGlobals();
@@ -536,6 +549,8 @@ namespace PSXRacing.EditorTools
                 Flush();
             }
             SunShadows.HoldSky = true;
+            bool async0 = ShaderUtil.allowAsyncCompilation;
+            ShaderUtil.allowAsyncCompilation = false;   // no placeholder shader in a timed frame
             try
             {
                 // the frame without clones first (the amplification's check: the clones must cost M - 1 times
@@ -571,10 +586,40 @@ namespace PSXRacing.EditorTools
                 log.Append(string.Format(Ci, "    COST3 {0}: {1} PSX/Lit renderers in view, {2} clones (x{3}); OLD frame {4:0.000} ms plain, {5:0.000} ms cloned (+{6:0.000} ms: (M - 1) x PSX/Lit's work in view)\n",
                                          wx, nr, clones.Count, M, plain, amped, amped - plain));
                 Flush();
+                if (System.Environment.GetEnvironmentVariable("PSX_N1_COSTMNM") == "1")
+                {
+                    var r1old = Shader.Find("PSX/LitR1Old");
+                    if (r1old == null) { log.Append("    COST3 mnm: PSX/LitR1Old is not in the project\n"); rows = new string[0]; }
+                    else
+                    {
+                        foreach (var r in Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude))
+                        {
+                            if (!r.enabled || !r.gameObject.activeInHierarchy) continue;
+                            var cur = r.sharedMaterials;
+                            bool any = false;
+                            foreach (var mt in cur) if (mt != null && mt.shader == lit) { any = true; break; }
+                            if (!any) continue;
+                            var old = new Material[cur.Length];
+                            for (int s = 0; s < cur.Length; s++)
+                            {
+                                var mt = cur[s];
+                                if (mt == null || mt.shader != lit) { old[s] = mt; continue; }
+                                if (!oldCopies.TryGetValue(mt, out var cp)) { cp = new Material(mt) { name = mt.name + " (R1Old)", hideFlags = HideFlags.DontSave }; cp.shader = r1old; oldCopies[mt] = cp; }
+                                old[s] = cp;
+                            }
+                            swapR.Add((r, cur, old));
+                        }
+                        log.Append(string.Format(Ci, "    COST3 mnm: {0} renderers, {1} material copies on PSX/LitR1Old\n", swapR.Count, oldCopies.Count));
+                        rows = new[] { "mnm" };
+                    }
+                }
                 foreach (var row in rows) Stats(row, 16, M);
             }
             finally
             {
+                ShaderUtil.allowAsyncCompilation = async0;
+                UseOld(false);
+                foreach (var cp in oldCopies.Values) if (cp != null) Object.DestroyImmediate(cp);
                 foreach (var go in clones) if (go != null) Object.DestroyImmediate(go);
                 SunShadows.HoldSky = false;
                 Object.DestroyImmediate(one);
