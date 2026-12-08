@@ -1997,7 +1997,7 @@ namespace PSXRacing.City
                 // outward (a convex corner of the lot) the two kerb pieces ended square at the corner and the ground showed in
                 // the wedge between them (round L's G2, "at a lot's edge"); the kerb now runs on round the corner, its profile
                 // swept about the corner point
-                if (GroundGapFixOn) EmitLotCurbCorners(map, li, r, sgn, o, min, bk);
+                if (GroundCornersOn) EmitLotCurbCorners(map, li, r, sgn, o, min, bk);   // (fix round: a sub-switch, PSX_CITY_GROUNDFIX_CORNERS=1)
             }
         }
 

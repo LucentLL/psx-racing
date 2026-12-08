@@ -32,18 +32,40 @@ namespace PSXRacing.City
     public static partial class CityMeshes
     {
         // (fix round 12-07: default OFF - G2, the ground seen in gaps, was not down)
-        // (round L2, 12-08: DEFAULT ON - the drop + the kerb corners: G1 136.9 -> 86.6 km2, G2 71,404 -> 70,784 m2, no fall hole
-        // (2,397 + 29 tiles); the live build's longest step 5.15 ms (Uptown 4.5) with the per-triangle clock (480 + 29 tiles);
-        // the line gate reads none of it (road slots only); PSX_CITY_GROUNDFIX=0 = off, =roads the roads alone)
-        public static bool GroundFixOn = System.Environment.GetEnvironmentVariable("PSX_CITY_GROUNDFIX") != "0";
+        // (round L2 FIX ROUND, 12-08, the review's L2-1: the 0.5 m drop opened slots and cracks its own sample check could not
+        // see. The drop now takes a lattice triangle only when its WHOLE plan is covered - GfExactCovered clips it against the
+        // covering triangles - and the kerb corners are a sub-switch (PSX_CITY_GROUNDFIX_CORNERS=1). The default is
+        // GroundFixPlatformDefault: ON for the PC / editor bake, OFF on a phone, which builds every tile live (the drop's cost
+        // there is not measured). PSX_CITY_GROUNDFIX=0 = off, =1 on anywhere, =roads the roads alone.)
+#if UNITY_ANDROID || UNITY_IOS
+        const bool GroundFixPlatformDefault = false;
+#else
+        const bool GroundFixPlatformDefault = true;
+#endif
+        public static bool GroundFixOn = GroundFixEnvOn();
         public static bool GroundFixBuildings = System.Environment.GetEnvironmentVariable("PSX_CITY_GROUNDFIX") != "roads";
+        static bool GroundFixEnvOn()
+        {
+            string e = System.Environment.GetEnvironmentVariable("PSX_CITY_GROUNDFIX");
+            return string.IsNullOrEmpty(e) ? GroundFixPlatformDefault : e != "0";
+        }
+        /// <summary>(round L2 fix round) The drop's exact test (GfExactCovered) after the 0.5 m samples; =0 only to measure the
+        /// old rule's holes (PSX_CITY_GROUNDFIX_EXACT=0).</summary>
+        public static bool GroundFixExact = System.Environment.GetEnvironmentVariable("PSX_CITY_GROUNDFIX_EXACT") != "0";
+        /// <summary>(round L2 fix round) A lot's kerb turns its convex corners (EmitLotCurbCorners): a sub-switch, OFF unless
+        /// PSX_CITY_GROUNDFIX_CORNERS=1 - its pieces go in the walk slot, which the line gate reads (MEDIAN), and the
+        /// whole-city gate has not been run with them.</summary>
+        public static bool GroundCornersOn => GroundFixOn && System.Environment.GetEnvironmentVariable("PSX_CITY_GROUNDFIX_CORNERS") == "1";
 
         /// <summary>The lattice triangles seen and dropped since the last reset, and the time it took (and the
         /// longest single step of the sliced build: a live tile build's spike).</summary>
         public static class GroundFixStats
         {
             public static long trisIn, trisDropped, ticks, maxStepTicks, steps;
-            public static void Reset() { trisIn = trisDropped = ticks = maxStepTicks = steps = 0; }
+            /// <summary>(round L2 fix round) Lattice triangles the 0.5 m samples would have dropped that the exact test kept
+            /// (some of their plan has nothing over it), their plan area, and the tests that gave up (too many pieces).</summary>
+            public static long exactKept, exactGaveUp; public static double exactKeptM2;
+            public static void Reset() { trisIn = trisDropped = ticks = maxStepTicks = steps = exactKept = exactGaveUp = 0; exactKeptM2 = 0; }
             public static double Ms => ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
             public static double MaxStepMs => maxStepTicks * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
         }
@@ -197,6 +219,7 @@ namespace PSXRacing.City
             if (gfLat == null) { gfLat = new float[GfN * GfN]; gfCov = new byte[GfN * GfN]; gfBld = new bool[GfN * GfN]; }
             for (int i = 0; i < gfLat.Length; i++) gfLat[i] = float.NaN;
             System.Array.Clear(gfCov, 0, gfCov.Length);
+            GfCoverReset(map, tm.origin);
             gfBaseG = Mathf.Min(groundBaseV[0], g.v.Count); gfBaseP = Mathf.Min(groundBaseV[1], pv.v.Count);
             gfK = 0; while (!GfRasterRun(g, 0, gfBaseG, true)) { GfStepEnd(); yield return 0; GfStepStart(); }
             gfK = 0; while (!GfRasterRun(pv, 0, gfBaseP, true)) { GfStepEnd(); yield return 0; GfStepStart(); }
@@ -271,7 +294,7 @@ namespace PSXRacing.City
                 foreach (var p in f.pts) { x0 = Mathf.Min(x0, p.x); x1 = Mathf.Max(x1, p.x); z0 = Mathf.Min(z0, p.y); z1 = Mathf.Max(z1, p.y); }
                 int i0 = Mathf.Max(0, Mathf.CeilToInt((x0 - o.x) / GfStep - 0.5f)), i1 = Mathf.Min(GfN - 1, Mathf.FloorToInt((x1 - o.x) / GfStep - 0.5f));
                 int j0 = Mathf.Max(0, Mathf.CeilToInt((z0 - o.z) / GfStep - 0.5f)), j1 = Mathf.Min(GfN - 1, Mathf.FloorToInt((z1 - o.z) / GfStep - 0.5f));
-                if (gfRow < j0) gfRow = j0;
+                if (gfRow < j0) { gfRow = j0; gfFoot.Add(list[gfK]); }   // (the exact test's outlines: once, at the outline's first row)
                 for (; gfRow <= j1; gfRow++)
                 {
                     if (((gfRow - j0) & 1) == 1 && GfOver()) return false;
@@ -383,6 +406,7 @@ namespace PSXRacing.City
                 if (gfLat == null) { gfLat = new float[GfN * GfN]; gfCov = new byte[GfN * GfN]; gfBld = new bool[GfN * GfN]; }
                 for (int i = 0; i < gfLat.Length; i++) gfLat[i] = float.NaN;
                 System.Array.Clear(gfCov, 0, gfCov.Length);
+                GfCoverReset(map, tm.origin);
                 // 1. the lattice's top: the triangles BuildGround made (every corner among the vertices it laid; a
                 //    verge, a closing piece or an island top laid later is a surface over it, not the lattice)
                 gfBaseG = Mathf.Min(groundBaseV[0], g.v.Count); gfBaseP = Mathf.Min(groundBaseV[1], pv.v.Count);
@@ -447,6 +471,8 @@ namespace PSXRacing.City
         /// 5 cm under to 60 cm over that top.</summary>
         static void GfTri(Vector3 a, Vector3 b, Vector3 c, int mode)
         {
+            // (round L2 fix round) the covering triangle itself, for the exact test
+            if (mode == 1 || mode == 3) GfAddCover(a, b, c, mode == 3 ? -0.0005f : -GfBelowM, GfAboveM);
             float minx = Mathf.Min(a.x, Mathf.Min(b.x, c.x)), maxx = Mathf.Max(a.x, Mathf.Max(b.x, c.x));
             float minz = Mathf.Min(a.z, Mathf.Min(b.z, c.z)), maxz = Mathf.Max(a.z, Mathf.Max(b.z, c.z));
             int i0 = Mathf.Max(0, Mathf.CeilToInt(minx / GfStep - 0.5f)), i1 = Mathf.Min(GfN - 1, Mathf.FloorToInt(maxx / GfStep - 0.5f));
@@ -531,6 +557,7 @@ namespace PSXRacing.City
                 if (f.pts == null || f.pts.Length < 3 || f.hidden || f.part || f.replaced || f.propKind != 0 || f.landmark != 0 ||
                     f.minH > 0.01f || f.h < 2.5f || f.style == 3 || f.gable) continue;
                 if (CityDecks.ForFootprint(fi) != null) continue;   // a parking deck stands open on its columns
+                gfFoot.Add(fi);   // (the exact test's outlines)
                 float x0 = float.MaxValue, z0 = float.MaxValue, x1 = float.MinValue, z1 = float.MinValue;
                 foreach (var p in f.pts) { x0 = Mathf.Min(x0, p.x); x1 = Mathf.Max(x1, p.x); z0 = Mathf.Min(z0, p.y); z1 = Mathf.Max(z1, p.y); }
                 int i0 = Mathf.Max(0, Mathf.CeilToInt((x0 - o.x) / GfStep - 0.5f)), i1 = Mathf.Min(GfN - 1, Mathf.FloorToInt((x1 - o.x) / GfStep - 0.5f));
@@ -563,9 +590,269 @@ namespace PSXRacing.City
             tl.Clear(); tl.AddRange(gfKeep);
         }
 
-        /// <summary>Is every sample inside the triangle (or, a sliver with none, the
-        /// samples at its corners and middle) deep under a covering surface?</summary>
+        /// <summary>May the lattice triangle go? Its 0.5 m samples are a FILTER only (every sample inside it, or for a sliver
+        /// with none the samples nearest its corners and middle, deep under a cover); the decision is the exact test
+        /// (round L2 fix round, the review's L2-1): the triangle's WHOLE plan covered (GfExactCovered).</summary>
         static bool GfDeepUnder(Vector3 a, Vector3 b, Vector3 c)
+        {
+            if (!GfDeepSamples(a, b, c)) return false;
+            if (!GroundFixExact) return true;
+            if (GfExactCovered(a, b, c)) return true;
+            GroundFixStats.exactKept++;
+            GroundFixStats.exactKeptM2 += 0.5 * System.Math.Abs((double)(b.x - a.x) * (c.z - a.z) - (double)(b.z - a.z) * (c.x - a.x));
+            return false;
+        }
+
+        // ---- THE EXACT TEST (round L2 fix round; the review's L2-1: the 0.5 m samples dropped lattice triangles whose few
+        //      samples were covered even where the rest of the triangle had nothing over it - a 1.17 m x 7 cm slot 5.5 m into
+        //      lot 2122's way, 3-5 mm cracks along the curb-cut seams at entrances 152, 2738 and 478) ------------------------
+        // The covering triangles phase 2 rasterised (the road slots, the walks, beds and pavers, the ground pieces over the
+        // lattice), each with its height window over the lattice, in 4 m cells of the tile; the plain buildings' outlines.
+        // A lattice triangle goes only when what is left of its plan after taking away every cover that lies within its
+        // window over it (convex pieces, cut exactly in double precision) is nothing but float dust (no piece 0.1 mm thick),
+        // or lies wholly inside a plain building's outline with the building drawn over it. A cover only partly in its window
+        // takes nothing away (the triangle stays: conservative); so does a test that runs out of pieces.
+        const int GfCN = 64;
+        const float GfCStep = TileSize / GfCN;
+        static readonly List<Vector3> gfCv = new List<Vector3>(1 << 16);
+        static readonly List<Vector2> gfCw = new List<Vector2>(1 << 14);
+        static List<int>[] gfCell;
+        static int[] gfCStamp = new int[1 << 14];
+        static int gfCStampNo;
+        static readonly List<int> gfFoot = new List<int>(64);
+        static Vector3 gfOrigin;
+        static CityMap gfMapNow;
+
+        static void GfCoverReset(CityMap map, Vector3 origin)
+        {
+            gfCv.Clear(); gfCw.Clear(); gfFoot.Clear(); gfOrigin = origin; gfMapNow = map;
+            if (gfCell == null) { gfCell = new List<int>[GfCN * GfCN]; for (int i = 0; i < gfCell.Length; i++) gfCell[i] = new List<int>(8); }
+            else for (int i = 0; i < gfCell.Length; i++) gfCell[i].Clear();
+        }
+
+        static void GfAddCover(Vector3 a, Vector3 b, Vector3 c, float lo, float hi)
+        {
+            if (gfCell == null) return;
+            float d = (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x);
+            if (Mathf.Abs(d) < 1e-6f) return;   // a face standing up covers nothing in plan
+            float minx = Mathf.Min(a.x, Mathf.Min(b.x, c.x)), maxx = Mathf.Max(a.x, Mathf.Max(b.x, c.x));
+            float minz = Mathf.Min(a.z, Mathf.Min(b.z, c.z)), maxz = Mathf.Max(a.z, Mathf.Max(b.z, c.z));
+            if (maxx < 0f || maxz < 0f || minx > TileSize || minz > TileSize) return;
+            int id = gfCw.Count;
+            gfCv.Add(a); gfCv.Add(b); gfCv.Add(c); gfCw.Add(new Vector2(lo, hi));
+            int i0 = Mathf.Clamp(Mathf.FloorToInt(minx / GfCStep), 0, GfCN - 1), i1 = Mathf.Clamp(Mathf.FloorToInt(maxx / GfCStep), 0, GfCN - 1);
+            int j0 = Mathf.Clamp(Mathf.FloorToInt(minz / GfCStep), 0, GfCN - 1), j1 = Mathf.Clamp(Mathf.FloorToInt(maxz / GfCStep), 0, GfCN - 1);
+            for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) gfCell[j * GfCN + i].Add(id);
+        }
+
+        const int GfMaxPieces = 48, GfMaxVerts = 48;
+        const double GfThinM = 1e-4;   // a piece thinner than 0.1 mm is float dust (2 x area / perimeter)
+        static readonly double[][] gfPx = GfPool(), gfPz = GfPool(), gfQx = GfPool(), gfQz = GfPool();
+        static readonly int[] gfPn = new int[GfMaxPieces], gfQn = new int[GfMaxPieces];
+        static readonly double[] gfAx = new double[GfMaxVerts], gfAz = new double[GfMaxVerts], gfBx = new double[GfMaxVerts], gfBz = new double[GfMaxVerts];
+        static readonly double[] gfCx = new double[GfMaxVerts], gfCz = new double[GfMaxVerts];
+        static double[][] GfPool() { var p = new double[GfMaxPieces][]; for (int i = 0; i < p.Length; i++) p[i] = new double[GfMaxVerts]; return p; }
+
+        /// <summary>The part of the convex polygon (sx, sz, n) on the inside (or outside) of the line p -> q of a triangle
+        /// whose turn is <paramref name="s"/> (+1 / -1); -1 when it would need more corners than the pool holds.</summary>
+        static int GfClipHalf(double[] sx, double[] sz, int n, double px, double pz, double qx, double qz, double s, bool inside, double[] dx, double[] dz)
+        {
+            int m = 0;
+            double ex = qx - px, ez = qz - pz;
+            for (int i = 0; i < n; i++)
+            {
+                int k = i + 1 == n ? 0 : i + 1;
+                double fu = s * (ex * (sz[i] - pz) - ez * (sx[i] - px));
+                double fw = s * (ex * (sz[k] - pz) - ez * (sx[k] - px));
+                if (!inside) { fu = -fu; fw = -fw; }
+                bool iu = fu >= 0.0, iw = fw >= 0.0;
+                if (iu)
+                {
+                    if (m >= GfMaxVerts) return -1;
+                    dx[m] = sx[i]; dz[m] = sz[i]; m++;
+                }
+                if (iu != iw)
+                {
+                    double t = fu / (fu - fw);
+                    double nx = sx[i] + (sx[k] - sx[i]) * t, nz = sz[i] + (sz[k] - sz[i]) * t;
+                    if (m > 0 && System.Math.Abs(dx[m - 1] - nx) < 1e-9 && System.Math.Abs(dz[m - 1] - nz) < 1e-9) continue;
+                    if (m >= GfMaxVerts) return -1;
+                    dx[m] = nx; dz[m] = nz; m++;
+                }
+            }
+            return m;
+        }
+
+        /// <summary>Is the polygon more than float dust (area, and 2 x area / perimeter at least <see cref="GfThinM"/>)?</summary>
+        static bool GfSolid(double[] x, double[] z, int n)
+        {
+            if (n < 3) return false;
+            double a2 = 0.0, per = 0.0;
+            for (int i = 0; i < n; i++)
+            {
+                int k = i + 1 == n ? 0 : i + 1;
+                a2 += x[i] * z[k] - x[k] * z[i];
+                double ex = x[k] - x[i], ez = z[k] - z[i];
+                per += System.Math.Sqrt(ex * ex + ez * ez);
+            }
+            double area = 0.5 * System.Math.Abs(a2);
+            return area > 1e-8 && per > 0.0 && 2.0 * area / per >= GfThinM;
+        }
+
+        /// <summary>The height of the plane through a, b, c at (x, z) (the plan triangle must not be flat).</summary>
+        static double GfPlaneY(Vector3 a, Vector3 b, Vector3 c, double x, double z)
+        {
+            double d = ((double)b.z - c.z) * ((double)a.x - c.x) + ((double)c.x - b.x) * ((double)a.z - c.z);
+            double w0 = (((double)b.z - c.z) * (x - c.x) + ((double)c.x - b.x) * (z - c.z)) / d;
+            double w1 = (((double)c.z - a.z) * (x - c.x) + ((double)a.x - c.x) * (z - c.z)) / d;
+            return w0 * a.y + w1 * b.y + (1.0 - w0 - w1) * c.y;
+        }
+
+        static bool GfExactCovered(Vector3 a, Vector3 b, Vector3 c)
+        {
+            if (gfCell == null) return false;
+            double dT = ((double)b.z - c.z) * ((double)a.x - c.x) + ((double)c.x - b.x) * ((double)a.z - c.z);
+            if (System.Math.Abs(dT) < 1e-12) return true;   // flat in plan: it covers nothing, its going opens nothing
+            int np = 1;
+            gfPx[0][0] = a.x; gfPz[0][0] = a.z; gfPx[0][1] = b.x; gfPz[0][1] = b.z; gfPx[0][2] = c.x; gfPz[0][2] = c.z; gfPn[0] = 3;
+            float minx = Mathf.Min(a.x, Mathf.Min(b.x, c.x)), maxx = Mathf.Max(a.x, Mathf.Max(b.x, c.x));
+            float minz = Mathf.Min(a.z, Mathf.Min(b.z, c.z)), maxz = Mathf.Max(a.z, Mathf.Max(b.z, c.z));
+            int i0 = Mathf.Clamp(Mathf.FloorToInt(minx / GfCStep), 0, GfCN - 1), i1 = Mathf.Clamp(Mathf.FloorToInt(maxx / GfCStep), 0, GfCN - 1);
+            int j0 = Mathf.Clamp(Mathf.FloorToInt(minz / GfCStep), 0, GfCN - 1), j1 = Mathf.Clamp(Mathf.FloorToInt(maxz / GfCStep), 0, GfCN - 1);
+            if (gfCStamp.Length < gfCw.Count) gfCStamp = new int[Mathf.NextPowerOfTwo(gfCw.Count + 1)];
+            if (++gfCStampNo == int.MaxValue) { System.Array.Clear(gfCStamp, 0, gfCStamp.Length); gfCStampNo = 1; }
+            for (int j = j0; j <= j1 && np > 0; j++)
+                for (int i = i0; i <= i1 && np > 0; i++)
+                {
+                    var cell = gfCell[j * GfCN + i];
+                    for (int q = 0; q < cell.Count && np > 0; q++)
+                    {
+                        int id = cell[q];
+                        if (gfCStamp[id] == gfCStampNo) continue;
+                        gfCStamp[id] = gfCStampNo;
+                        Vector3 A = gfCv[3 * id], B = gfCv[3 * id + 1], C = gfCv[3 * id + 2];
+                        if (Mathf.Max(A.x, Mathf.Max(B.x, C.x)) < minx || Mathf.Min(A.x, Mathf.Min(B.x, C.x)) > maxx ||
+                            Mathf.Max(A.z, Mathf.Max(B.z, C.z)) < minz || Mathf.Min(A.z, Mathf.Min(B.z, C.z)) > maxz) continue;
+                        double s = ((double)B.x - A.x) * ((double)C.z - A.z) - ((double)B.z - A.z) * ((double)C.x - A.x) >= 0.0 ? 1.0 : -1.0;
+                        double lo = gfCw[id].x - 1e-4, hi = gfCw[id].y + 1e-4;
+                        int nq = 0;
+                        for (int p = 0; p < np; p++)
+                        {
+                            double[] sx = gfPx[p], sz = gfPz[p]; int n = gfPn[p];
+                            // the cover's part over this piece: in its window everywhere? (linear: its corners say)
+                            int m1 = GfClipHalf(sx, sz, n, A.x, A.z, B.x, B.z, s, true, gfAx, gfAz);
+                            int m2 = m1 >= 3 ? GfClipHalf(gfAx, gfAz, m1, B.x, B.z, C.x, C.z, s, true, gfBx, gfBz) : m1;
+                            int m3 = m2 >= 3 ? GfClipHalf(gfBx, gfBz, m2, C.x, C.z, A.x, A.z, s, true, gfCx, gfCz) : m2;
+                            if (m1 < 0 || m2 < 0 || m3 < 0) { GroundFixStats.exactGaveUp++; return false; }
+                            bool takes = m1 >= 3 && m2 >= 3 && m3 >= 3 && GfSolid(gfCx, gfCz, m3);
+                            if (takes)
+                                for (int v = 0; v < m3 && takes; v++)
+                                {
+                                    double dy = GfPlaneY(A, B, C, gfCx[v], gfCz[v]) - GfPlaneY(a, b, c, gfCx[v], gfCz[v]);
+                                    if (dy < lo || dy > hi) takes = false;
+                                }
+                            if (!takes)
+                            {
+                                if (nq >= GfMaxPieces) { GroundFixStats.exactGaveUp++; return false; }
+                                System.Array.Copy(sx, gfQx[nq], n); System.Array.Copy(sz, gfQz[nq], n); gfQn[nq] = n; nq++;
+                                continue;
+                            }
+                            // the piece less the cover: outside edge 1; inside 1, outside 2; inside 1 and 2, outside 3
+                            double[] cx = sx, cz = sz; int cn = n;
+                            for (int e = 0; e < 3; e++)
+                            {
+                                Vector3 P = e == 0 ? A : e == 1 ? B : C, Q = e == 0 ? B : e == 1 ? C : A;
+                                if (nq >= GfMaxPieces) { GroundFixStats.exactGaveUp++; return false; }
+                                int mo = GfClipHalf(cx, cz, cn, P.x, P.z, Q.x, Q.z, s, false, gfQx[nq], gfQz[nq]);
+                                if (mo < 0) { GroundFixStats.exactGaveUp++; return false; }
+                                if (GfSolid(gfQx[nq], gfQz[nq], mo)) { gfQn[nq] = mo; nq++; }
+                                if (e == 2) break;
+                                double[] tx = e == 0 ? gfAx : gfBx, tz = e == 0 ? gfAz : gfBz;
+                                int mi = GfClipHalf(cx, cz, cn, P.x, P.z, Q.x, Q.z, s, true, tx, tz);
+                                if (mi < 0) { GroundFixStats.exactGaveUp++; return false; }
+                                cx = tx; cz = tz; cn = mi;
+                                if (cn < 3) break;
+                            }
+                        }
+                        // swap
+                        for (int p = 0; p < nq; p++)
+                        {
+                            var t1 = gfPx[p]; gfPx[p] = gfQx[p]; gfQx[p] = t1;
+                            var t2 = gfPz[p]; gfPz[p] = gfQz[p]; gfQz[p] = t2;
+                            gfPn[p] = gfQn[p];
+                        }
+                        np = nq;
+                    }
+                }
+            if (np == 0) return true;
+            // what is left: wholly inside a plain building's outline, the building drawn over it?
+            if (!GroundFixBuildings || gfFoot.Count == 0 || gfMapNow == null) return false;
+            for (int p = 0; p < np; p++)
+                if (!GfPieceUnderBuilding(gfPx[p], gfPz[p], gfPn[p])) return false;
+            return true;
+        }
+
+        /// <summary>Is the convex piece (tile frame) wholly inside one of the tile's plain buildings' outlines (every corner
+        /// in, no corner of the outline strictly inside the piece), with the building drawn over every 0.5 m sample in it
+        /// and over the samples nearest its corners?</summary>
+        static bool GfPieceUnderBuilding(double[] px, double[] pz, int n)
+        {
+            double a2 = 0.0;
+            for (int i = 0; i < n; i++) { int k = i + 1 == n ? 0 : i + 1; a2 += px[i] * pz[k] - px[k] * pz[i]; }
+            double turn = a2 >= 0.0 ? 1.0 : -1.0;
+            double minx = double.MaxValue, minz = double.MaxValue, maxx = double.MinValue, maxz = double.MinValue;
+            for (int i = 0; i < n; i++) { minx = System.Math.Min(minx, px[i]); maxx = System.Math.Max(maxx, px[i]); minz = System.Math.Min(minz, pz[i]); maxz = System.Math.Max(maxz, pz[i]); }
+            bool inOne = false;
+            foreach (int fi in gfFoot)
+            {
+                var f = gfMapNow.footprints[fi];
+                bool all = true;
+                for (int i = 0; i < n && all; i++)
+                    if (!InRing(f.pts, new Vector2((float)(px[i] + gfOrigin.x), (float)(pz[i] + gfOrigin.z)))) all = false;
+                if (!all) continue;
+                bool cornerIn = false;
+                foreach (var r in f.pts)
+                {
+                    double rx = r.x - gfOrigin.x, rz = r.y - gfOrigin.z;
+                    if (rx <= minx || rx >= maxx || rz <= minz || rz >= maxz) continue;
+                    bool strictly = true;
+                    for (int i = 0; i < n && strictly; i++)
+                    {
+                        int k = i + 1 == n ? 0 : i + 1;
+                        double cr = turn * ((px[k] - px[i]) * (rz - pz[i]) - (pz[k] - pz[i]) * (rx - px[i]));
+                        if (cr <= 1e-9) strictly = false;
+                    }
+                    if (strictly) { cornerIn = true; break; }
+                }
+                if (!cornerIn) { inOne = true; break; }
+            }
+            if (!inOne) return false;
+            // drawn over it: the samples inside, and the ones nearest each corner
+            int si0 = Mathf.Max(0, Mathf.CeilToInt((float)(minx / GfStep) - 0.5f)), si1 = Mathf.Min(GfN - 1, Mathf.FloorToInt((float)(maxx / GfStep) - 0.5f));
+            int sj0 = Mathf.Max(0, Mathf.CeilToInt((float)(minz / GfStep) - 0.5f)), sj1 = Mathf.Min(GfN - 1, Mathf.FloorToInt((float)(maxz / GfStep) - 0.5f));
+            for (int j = sj0; j <= sj1; j++)
+                for (int i = si0; i <= si1; i++)
+                {
+                    double x = (i + 0.5) * GfStep, z = (j + 0.5) * GfStep;
+                    bool inside = true;
+                    for (int v = 0; v < n && inside; v++)
+                    {
+                        int k = v + 1 == n ? 0 : v + 1;
+                        if (turn * ((px[k] - px[v]) * (z - pz[v]) - (pz[k] - pz[v]) * (x - px[v])) < 0.0) inside = false;
+                    }
+                    if (inside && !gfBld[j * GfN + i]) return false;
+                }
+            for (int v = 0; v < n; v++)
+            {
+                int i = Mathf.Clamp(Mathf.FloorToInt((float)(px[v] / GfStep)), 0, GfN - 1), j = Mathf.Clamp(Mathf.FloorToInt((float)(pz[v] / GfStep)), 0, GfN - 1);
+                if (!gfBld[j * GfN + i]) return false;
+            }
+            return true;
+        }
+
+        /// <summary>The 0.5 m filter: every sample inside the triangle (or, a sliver with none, the samples at its corners and
+        /// middle) deep under a covering surface. Never the decision alone (GfDeepUnder).</summary>
+        static bool GfDeepSamples(Vector3 a, Vector3 b, Vector3 c)
         {
             float minx = Mathf.Min(a.x, Mathf.Min(b.x, c.x)), maxx = Mathf.Max(a.x, Mathf.Max(b.x, c.x));
             float minz = Mathf.Min(a.z, Mathf.Min(b.z, c.z)), maxz = Mathf.Max(a.z, Mathf.Max(b.z, c.z));
