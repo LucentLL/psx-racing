@@ -320,6 +320,77 @@ namespace PSXRacing.EditorTools
         static string B1Key(in CityMeshes.FloorRec r) =>
             string.Format(Inv, "{0}|{1}|{2:0.0}|{3:0.0}|{4:0.000}", r.id, r.kind, r.a.x, r.a.y, r.t0);
 
+        /// <summary>N tiles of the pass: the investigation's worst sites and his candidates (+ PSX_SANITY_B1_VERIFY_FI), then an even spread.</summary>
+        static List<Vector2Int> B1PickTiles(CityMap map, List<Vector2Int> tiles, int n)
+        {
+            float T = CityMeshes.TileSize;
+            var vt = new List<Vector2Int>();
+            var vfi = new List<int> { 26114, 32369, 1, 18310, 11639, 15164, 15246, 49 };
+            foreach (var sfi in (System.Environment.GetEnvironmentVariable("PSX_SANITY_B1_VERIFY_FI") ?? "").Split(','))
+                if (int.TryParse(sfi.Trim(), out int xfi) && xfi >= 0) vfi.Add(xfi);
+            foreach (int fi in vfi)
+                if (fi < map.footprints.Length)
+                {
+                    var c = map.footprints[fi].centre;
+                    var t = new Vector2Int(Mathf.FloorToInt(c.x / T), Mathf.FloorToInt(c.y / T));
+                    if (!vt.Contains(t)) vt.Add(t);
+                }
+            int step = Mathf.Max(1, tiles.Count / Mathf.Max(1, n - vt.Count));
+            for (int i = step / 2; i < tiles.Count && vt.Count < n; i += step) if (!vt.Contains(tiles[i])) vt.Add(tiles[i]);
+            return vt;
+        }
+
+        /// <summary>
+        /// (Round B2 fix, the review's D4) ROUND L's G1 / G2 on tiles built PC108 (PSX_CITY_FLOORFIX_DRAWN=0) and NEW (the
+        /// switches as set), in turn (PC108 first on even tiles): CitySanity.Lots.cs LtMeasure, which rasterises the
+        /// buildings mesh as "under a building" (G1 counts it, G2 skips it), so the shop runs' splits - each run's canopy
+        /// inset 0.4 m, none under 4 m (EmitStorefront) - can move both. PSX_SANITY_B1_G=N tiles (the verify's sites first).
+        /// </summary>
+        static void B1GroundCheck(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> buildings, List<Vector2Int> gt)
+        {
+            bool keepFix = CityMeshes.FloorFixOn, keepD = CityMeshes.FloorDrawnOn;
+            var acc = new double[2, 7];   // lattice m2, G1, G1 under a road/lot/walk, G1 under a building, G1 lattice twice, G2 holes, G2 slivers
+            var bt = new long[2];
+            int differG1 = 0, differG2 = 0; double maxDG1 = 0, maxDG2 = 0; string worstG1 = "", worstG2 = "";
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                CityMeshes.FloorFixOn = true;
+                CityMeshes.FloorAudit = null;
+                int ti = 0;
+                foreach (var t in gt)
+                {
+                    var one = new LtTile[2];
+                    for (int pass = 0; pass < 2; pass++)
+                    {
+                        int s = (pass == 0) == (ti % 2 == 0) ? 0 : 1;   // 0 PC108, 1 NEW
+                        CityMeshes.FloorDrawnOn = s == 1 && keepD;
+                        var tm = CityMeshes.Build(map, trims, buildings, t.x, t.y);
+                        if (tm == null) continue;
+                        bt[s] += B1Tris(tm.buildings);
+                        one[s] = LtMeasure(tm);
+                        LtDestroy(tm);
+                        var r = one[s];
+                        acc[s, 0] += r.latM2; acc[s, 1] += r.g1M2; acc[s, 2] += r.g1RoadM2; acc[s, 3] += r.g1BldM2; acc[s, 4] += r.g1TwiceM2; acc[s, 5] += r.holeM2; acc[s, 6] += r.sliverM2;
+                    }
+                    ti++;
+                    double d1 = one[1].g1M2 - one[0].g1M2, d2 = (one[1].holeM2 + one[1].sliverM2) - (one[0].holeM2 + one[0].sliverM2);
+                    if (System.Math.Abs(d1) > 1e-6) { differG1++; if (System.Math.Abs(d1) > System.Math.Abs(maxDG1)) { maxDG1 = d1; worstG1 = $"tile ({t.x}, {t.y})"; } }
+                    if (System.Math.Abs(d2) > 1e-6) { differG2++; if (System.Math.Abs(d2) > System.Math.Abs(maxDG2)) { maxDG2 = d2; worstG2 = $"tile ({t.x}, {t.y})"; } }
+                }
+            }
+            finally
+            {
+                CityMeshes.FloorFixOn = keepFix;
+                CityMeshes.FloorDrawnOn = keepD;
+            }
+            Line(string.Format(Inv, "B1 round L's ground check on {0} tiles (the verify's sites + an even spread of the building tiles), each built PC108 (PSX_CITY_FLOORFIX_DRAWN=0) | NEW, 0.5 m raster (CitySanity.Lots LtMeasure), {1:0} s:", gt.Count, clock.Elapsed.TotalSeconds));
+            Line(string.Format(Inv, "  G1 stacked ground m2 PC108 {0:0.0} | NEW {1:0.0} ({2:+0.0;-0.0}; under a road/lot/walk {3:0.0} | {4:0.0}, under a building {5:0.0} | {6:0.0}, lattice twice {7:0.0} | {8:0.0}); G1 differs on {9} tiles, the most {10:+0.00;-0.00} m2 ({11})",
+                acc[0, 1], acc[1, 1], acc[1, 1] - acc[0, 1], acc[0, 2], acc[1, 2], acc[0, 3], acc[1, 3], acc[0, 4], acc[1, 4], differG1, maxDG1, worstG1));
+            Line(string.Format(Inv, "  G2 holes m2 PC108 {0:0.00} | NEW {1:0.00} ({2:+0.00;-0.00}; nothing drawn {3:0.00} | {4:0.00}, lattice seen in a gap under 1 m {5:0.00} | {6:0.00}); G2 differs on {7} tiles, the most {8:+0.00;-0.00} m2 ({9}); lattice drawn {10:0} | {11:0} m2; building triangles {12} | {13}",
+                acc[0, 5] + acc[0, 6], acc[1, 5] + acc[1, 6], acc[1, 5] + acc[1, 6] - acc[0, 5] - acc[0, 6], acc[0, 5], acc[1, 5], acc[0, 6], acc[1, 6], differG2, maxDG2, worstG2, acc[0, 0], acc[1, 0], bt[0], bt[1]));
+        }
+
         public static void PartB1()
         {
             var map = CityMap.Get();
@@ -441,6 +512,10 @@ namespace PSXRacing.EditorTools
                     verifyLines.Add($"B1 cost on those tiles OLD | NEW: build {msO} | {msN} ms ({(msN - msO) * 100f / Mathf.Max(1, msO):+0.0;-0.0}%), building triangles {trisO} | {trisN} ({(trisN - trisO) * 100f / Mathf.Max(1, trisO):+0.00;-0.00}%), building vertices {vertsO} | {vertsN}, building submeshes (draws) {subO} | {subN}");
                     foreach (var l in verifyLines) Line(l);
                 }
+
+                // ---- (round B2 fix, the review's D4) round L's G1 / G2 on tiles built PC108 | NEW ----
+                int nG = int.TryParse(System.Environment.GetEnvironmentVariable("PSX_SANITY_B1_G"), out int ng) ? ng : 0;
+                if (nG > 0 && tiles.Count > 0) B1GroundCheck(map, trims, buildings, B1PickTiles(map, tiles, nG));
 
                 // ---- THE WHOLE PASS: every tile, NEW as built (both rules' floors in each record) ----
                 CityMeshes.FloorFixOn = string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("PSX_SANITY_B1_MODE")) ? true : System.Environment.GetEnvironmentVariable("PSX_SANITY_B1_MODE") != "0";

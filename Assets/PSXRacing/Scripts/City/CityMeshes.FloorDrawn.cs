@@ -53,12 +53,17 @@ namespace PSXRacing.City
         {
             public static long gatherTicks, readTicks, tris, reads, drawn, model;
             public static int tiles, pads, padRuns, padsTooTall, padsEdge, padsNoPaving;
+            /// <summary>(Round B2 fix) steep fronts (rise over SteepRiseM from the door), those given the halfway floor;
+            /// shop runs whose plinth was read off the drawn surface, those left without one (wholly under it).</summary>
+            public static int steep, steepSplit, plinthDrawnRuns, plinthDrawnNone;
             public static double maxGatherMs, maxChunkMs, padM2, padMaxFace, padLatM2;
-            public static void Reset() { gatherTicks = readTicks = tris = reads = drawn = model = 0; tiles = pads = padRuns = padsTooTall = padsEdge = padsNoPaving = 0; maxGatherMs = maxChunkMs = padM2 = padMaxFace = padLatM2 = 0; }
+            public static void Reset() { gatherTicks = readTicks = tris = reads = drawn = model = 0; tiles = pads = padRuns = padsTooTall = padsEdge = padsNoPaving = 0; steep = steepSplit = plinthDrawnRuns = plinthDrawnNone = 0; maxGatherMs = maxChunkMs = padM2 = padMaxFace = padLatM2 = 0; }
             public static string Line()
             {
                 double f = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
                 return $"drawn frontage reads: {tiles} tiles gathered ({tris} triangles) in {gatherTicks * f:0} ms (max {maxGatherMs:0.0} ms a tile, the longest step {maxChunkMs:0.0} ms), {reads} reads in {readTicks * f:0} ms: {drawn} on a drawn surface, {model} on the model (outside the tile or over nothing); " +
+                       $"steep fronts (PSX_CITY_FLOORFIX_STEEP {(FloorSteepOn ? "ON" : "OFF")}: the high end over {SteepRiseM:0.00} m above the door) {steep}, given the halfway floor (PC108 stood them higher) {steepSplit}; " +
+                       $"shop runs' plinths read off the drawn surface {plinthDrawnRuns}, left out (wholly under it) {plinthDrawnNone}; " +
                        $"raised walks (PSX_CITY_FLOORFIX_PADS {(FloorPadsOn ? "ON" : "OFF")}): {pads} bays in {padRuns} runs, {padM2:0} m2 ({padLatM2:0} m2 over the ground mesh's lattice: round L's G1 rises by at most that), tallest face {padMaxFace:0.00} m, {padsTooTall} steep bays left buried (a face over {PadMaxFaceM:0.0} m), {padsEdge} left buried at a tile's edge or over nothing drawn, {padsNoPaving} on a tile with no paved ground (left stepped)";
             }
         }
@@ -280,7 +285,9 @@ namespace PSXRacing.City
         /// it (within <see cref="WalkBackNearM"/>), at least <see cref="WalkBackMinM"/> where it falls away - and
         /// only then banks down 1V:4H; PC108's model banked down from the walk's back + 0.6 m (the plain verge).
         /// Read off the natural lattice (<see cref="FrontGround"/>), the same number in a tile, the far skyline and a
-        /// proxy. Where the tile's drawn surface is not at hand (outside the tile) this is the shop fronts' read.
+        /// proxy. NOT read by any build (the review's D8): only the editor's diagnostic (Editor/FloorSurfaceDiag.cs) prints
+        /// it beside the drawn surface, as a candidate model. A shop front's read outside the tile, over nothing drawn, in the
+        /// far skyline or a proxy is PC108's <see cref="FrontY"/> (<see cref="FrontD(CityMap, Vector2, out bool)"/>).
         /// </summary>
         public static float FrontYB(CityMap map, Vector2 p)
         {
@@ -335,7 +342,8 @@ namespace PSXRacing.City
         /// their high ends buried by their own slope. Measured whole city ON (v4/v5): floating bays 99 OLD -> 35, but bays
         /// sunk > 0.5 m 30 (PC108) -> 245: B1 reads each bay's frontage up to its run's ends, where a raised walk steps
         /// to its neighbour's level, so one of the two bays at every step reads the other's walk (a step in the walk
-        /// is a step at the shop's foot either way); not shipped until the step is drawn as the check can pass it.</summary>
+        /// is a step at the shop's foot either way); not shipped until the step is drawn as the check can pass it. WITHHELD from
+        /// every build (the review's D5): no LAB row, the bake never sets it - the editor checks' switch only.</summary>
         public static bool FloorPadsOn = System.Environment.GetEnvironmentVariable("PSX_CITY_FLOORFIX_PADS") == "1";
         const float PadDeepM = 2.0f;
         /// <summary>A bay whose high end would stay buried more than this stands on a raised walk.</summary>
@@ -456,13 +464,40 @@ namespace PSXRacing.City
             return hi;
         }
 
-        static float FrontLowD(CityMap map, Vector2 a, Vector2 c, Vector2 n)
+        /// <summary>The lowest frontage along [a, c] at <paramref name="outM"/> out of the wall, every metre at most;
+        /// <paramref name="allDrawn"/>: every read lay on the tile's drawn surface (none fell back to the model).</summary>
+        static float FrontLowD(CityMap map, Vector2 a, Vector2 c, Vector2 n, float outM, out bool allDrawn)
         {
             float len = Vector2.Distance(a, c);
             int k = Mathf.Max(2, Mathf.CeilToInt(len));
             float lo = float.PositiveInfinity;
-            for (int j = 0; j <= k; j++) lo = Mathf.Min(lo, FrontD(map, Vector2.Lerp(a, c, j / (float)k) + n * FrontOutM));
+            allDrawn = true;
+            for (int j = 0; j <= k; j++)
+            {
+                lo = Mathf.Min(lo, FrontD(map, Vector2.Lerp(a, c, j / (float)k) + n * outM, out bool dr));
+                allDrawn &= dr;
+            }
             return lo;
+        }
+
+        /// <summary>A plinth's margin where the run's frontage is the drawn surface itself (the review's D7: none wholly under it).</summary>
+        const float PlinthDrawnMarginM = 0.03f;
+
+        /// <summary>Does a shop run need its stone plinth: can the ground in front show under its floor? Off the model (PC108,
+        /// the switch off, a read outside the tile) as PC108: its lowest 1 m out under the floor + 0.10 m. Off the tile's drawn
+        /// surface (round B2 fix, the review's D7): its lowest under the floor + a few cm, 1 m out or at the wall's foot (the
+        /// ground may fall toward the wall under the 1 m read: a slit under the glass, never) - a plinth wholly under the
+        /// walk or lot is not drawn.</summary>
+        static bool PlinthUnderRun(CityMap map, Vector2 a, Vector2 c, Vector2 n, float rf)
+        {
+            float lo = FrontLowD(map, a, c, n, FrontOutM, out bool allDrawn);
+            if (!FloorDrawnOn || !fdTile || !allDrawn) return lo < rf + 0.10f;
+            FloorDrawnStats.plinthDrawnRuns++;
+            if (lo < rf + PlinthDrawnMarginM) return true;
+            float foot = FrontLowD(map, a, c, n, 0.05f, out bool footDrawn);
+            if (!footDrawn || foot < rf + PlinthDrawnMarginM) return true;
+            FloorDrawnStats.plinthDrawnNone++;
+            return false;
         }
     }
 }
