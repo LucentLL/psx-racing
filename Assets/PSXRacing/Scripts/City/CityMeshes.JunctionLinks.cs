@@ -50,8 +50,128 @@ namespace PSXRacing.City
         }
 
         /// <summary>The same, for the map the marks were last built for
-        /// (<see cref="EnsureJcl"/> runs with them, before any ribbon).</summary>
-        public static bool IsJcl(CityMap.Edge e) => JclOn && jcl != null && e != null && e.index >= 0 && e.index < jcl.Length && jcl[e.index];
+        /// (<see cref="EnsureJcl"/> runs with them, before any ribbon). Round J
+        /// (J3): a split signalised junction's inner road counts too
+        /// (<see cref="IsSplitStrip"/>): drawn as plain pavement, never a fan's
+        /// through pair.</summary>
+        public static bool IsJcl(CityMap.Edge e) => e != null && ((JclOn && jcl != null && e.index >= 0 && e.index < jcl.Length && jcl[e.index]) || IsSplitStrip(e.index));
+
+        // ------------------------------------------------------------------
+        //  ROUND J, J3 (12-07, PSX_CITY_JFIX_STRIPS): A SPLIT JUNCTION IS ONE
+        //  BOX. CitySignals runs signal nodes joined by a road under 40 m as
+        //  ONE junction (one controller, stop lines and heads on its outer
+        //  approaches only), but the road between two of its nodes was drawn
+        //  as an ordinary ribbon: its double yellow, lane lines, edge lines and
+        //  turn arrows lay inside what reads as one junction box (Central Ave
+        //  at Pecan Ave: two T nodes 12.6 m apart; 557 such roads city-wide by
+        //  the investigation's census). MUTCD 3B.01 / 3B.04: no centre or lane
+        //  line is carried through an intersection. Such a road - both ends
+        //  junction nodes (3+ arms) of one signalised junction, not already
+        //  inside a paved cluster - is drawn like a median crossing (plain
+        //  pavement) and carries no mark.
+        // ------------------------------------------------------------------
+        static bool[] strip;
+        static CityMap stripMap; static Trims stripTrims; static int stripOn;
+        /// <summary>For the audit: the inner roads found, their ribbon metres, the marks taken off them.</summary>
+        public static int StripCount, StripMarksDropped; public static float StripMetres;
+
+        /// <summary>Round J (J3): is edge <paramref name="ei"/> the road between two nodes of one split
+        /// signalised junction (as the last marks build found them)?</summary>
+        public static bool IsSplitStrip(int ei) => strip != null && ei >= 0 && ei < strip.Length && strip[ei];
+
+        /// <summary>The split junctions' inner roads of these (control) trims; none with the switch off.</summary>
+        public static void EnsureStrips(CityMap map, Trims t)
+        {
+            if (map == null || t == null) { strip = null; return; }
+            int on = (JunctionFix.StripsOn ? 1 : 0) | (JunctionFix.ChainsOn ? 2 : 0);
+            if (stripMap == map && stripTrims == t && stripOn == on) return;
+            stripMap = map; stripTrims = t; stripOn = on;
+            strip = null; StripCount = 0; StripChains = 0; StripMetres = 0f; StripMarksDropped = 0;
+            if (on == 0) return;
+            var s = new bool[map.edges.Length];
+            var inJ = new HashSet<int>();
+            foreach (var j in CitySignals.All(map, t))
+            {
+                if (!j.signal || j.nodes == null || j.nodes.Length < 2) continue;
+                inJ.Clear();
+                foreach (int n in j.nodes) inJ.Add(n);
+                foreach (int n in j.nodes)
+                    foreach (int ei in map.nodeEdges[n])
+                    {
+                        var e = map.edges[ei];
+                        if (e.a == e.b || e.a != n || !inJ.Contains(e.b) || s[ei]) continue;   // each road once, from its a end
+                        if (e.length > JunctionFix.StripMaxM || t.Internal(ei)) continue;
+                        if (StripDegree(map, e.a) < 3 || StripDegree(map, e.b) < 3) continue;        // a stub to a joint is an approach
+                        // a junction BOX at both ends: where the road runs on mitred through a node (a through pair
+                        // with clipped branches: no box) its lines are the next road's, and must carry on
+                        if (!StripBox(t, e.a) || !StripBox(t, e.b)) continue;
+                        s[ei] = true; StripCount++;
+                        StripMetres += Mathf.Max(0f, e.length - t.atA[ei] - t.atB[ei]);
+                    }
+                // fix round (review D4, PSX_CITY_JFIX_CHAINS): the same road drawn as SEVERAL edges through 2-arm
+                // joints (a bend point or a way split between the two junction nodes) - walked joint to joint
+                if (JunctionFix.ChainsOn)
+                    foreach (int n in j.nodes)
+                    {
+                        if (StripDegree(map, n) < 3 || !StripBox(t, n)) continue;
+                        foreach (int ei in map.nodeEdges[n])
+                        {
+                            if (!InnerChain(map, n, ei, inJ, JunctionFix.StripMaxM, stripChain, out int end, out _)) continue;
+                            if (stripChain.Count < 2 || end < n || !StripBox(t, end)) continue;   // one edge: the rule above; each chain once
+                            bool skip = false;
+                            foreach (int ci in stripChain) if (s[ci] || t.Internal(ci)) { skip = true; break; }
+                            if (skip) continue;
+                            foreach (int ci in stripChain) { s[ci] = true; StripMetres += Mathf.Max(0f, map.edges[ci].length - t.atA[ci] - t.atB[ci]); }
+                            StripCount++; StripChains++;
+                        }
+                    }
+            }
+            strip = s;
+        }
+
+        static readonly List<int> stripChain = new List<int>(8);
+        /// <summary>Fix round (D4): of <see cref="StripCount"/>, the roads made of several edges through 2-arm joints.</summary>
+        public static int StripChains;
+
+        /// <summary>Round J fix round (D4): walk from junction node <paramref name="n"/> along edge
+        /// <paramref name="ei"/> through 2-arm joints to the next node that is not a joint. True when that is
+        /// another node of <paramref name="inJ"/> with 3+ arms within <paramref name="maxM"/> of road (the edges
+        /// walked in <paramref name="chain"/>, the road's length in <paramref name="len"/>). Shared with the
+        /// sanity check (J3), so the fix and the check see the same inner roads.</summary>
+        public static bool InnerChain(CityMap map, int n, int ei, HashSet<int> inJ, float maxM, List<int> chain, out int end, out float len)
+        {
+            chain.Clear(); end = -1; len = 0f;
+            int cur = n, e = ei;
+            for (int step = 0; step < 12; step++)
+            {
+                var ed = map.edges[e];
+                if (ed.a == ed.b) return false;
+                int other = ed.a == cur ? ed.b : ed.a;
+                len += ed.length; chain.Add(e);
+                if (len > maxM) return false;
+                int deg = StripDegree(map, other);
+                if (deg == 2)
+                {
+                    int nx = -1;
+                    foreach (int q in map.nodeEdges[other]) { var eq = map.edges[q]; if (q != e && eq.a != eq.b) { nx = q; break; } }
+                    if (nx < 0 || chain.Contains(nx)) return false;
+                    cur = other; e = nx; continue;
+                }
+                end = other;
+                return deg >= 3 && other != n && inJ.Contains(other);
+            }
+            return false;
+        }
+
+        /// <summary>Round J (J3): node n draws a junction box (a fan, not a mitred continuation).</summary>
+        public static bool StripBox(Trims t, int n) => t != null && t.patch != null && n >= 0 && n < t.patch.Length && t.patch[n] && (t.mitre == null || !t.mitre[n]);
+
+        static int StripDegree(CityMap map, int n)
+        {
+            int k = 0;
+            foreach (int ei in map.nodeEdges[n]) { var e = map.edges[ei]; if (e.a != e.b) k++; }
+            return k;
+        }
 
         public static void EnsureJcl(CityMap map)
         {

@@ -1581,9 +1581,35 @@ namespace PSXRacing.EditorTools
                 }
                 scope[e.index] = inBox;
             }
+            // (round J, 12-07) PSX_LG_TILES = a file of "tx tz" lines: only those tiles, and only the edges with a point in
+            // them in scope - the A/B of a change known to touch only those tiles (never compared with the baseline)
+            string tileFile = Environment.GetEnvironmentVariable("PSX_LG_TILES");
+            if (!string.IsNullOrWhiteSpace(tileFile) && File.Exists(tileFile))
+            {
+                var want = new HashSet<long>();
+                foreach (var ln in File.ReadAllLines(tileFile))
+                {
+                    var q = ln.Split(new[] { ' ', '\t', ',' }, StringSplitOptions.RemoveEmptyEntries);
+                    if (q.Length >= 2 && int.TryParse(q[0], out int qx) && int.TryParse(q[1], out int qz)) want.Add(((long)qx << 32) ^ (uint)qz);
+                }
+                tiles.RemoveAll(k => !want.Contains(((long)k.tx << 32) ^ (uint)k.tz));
+                foreach (var e in map.edges)
+                {
+                    if (!scope[e.index]) continue;
+                    bool inT = false;
+                    for (float s = 0f; !inT; s += 2f)
+                    {
+                        var p = e.PointAt(Mathf.Min(s, e.length));
+                        inT = want.Contains(((long)Mathf.FloorToInt(p.x / T) << 32) ^ (uint)Mathf.FloorToInt(p.y / T));
+                        if (s >= e.length) break;
+                    }
+                    scope[e.index] = inT;
+                }
+            }
+            else tileFile = null;
             tiles.Sort((a, b) => a.tz != b.tz ? a.tz.CompareTo(b.tz) : a.tx.CompareTo(b.tx));
-            bool whole = string.IsNullOrWhiteSpace(box) && string.IsNullOrWhiteSpace(nameOnly);
-            Line($"LINE GATE '{tag}': graph {map.graphHash:x8}, {map.edges.Length} edges, {tiles.Count} road tiles{(whole ? " (the whole city)" : $" (PSX_LG_BOX '{box}', PSX_LG_NAME '{nameOnly}')")}; PSX_CITY_SPLITAXIS {LineModel.SplitAxis}");
+            bool whole = string.IsNullOrWhiteSpace(box) && string.IsNullOrWhiteSpace(nameOnly) && tileFile == null;
+            Line($"LINE GATE '{tag}': graph {map.graphHash:x8}, {map.edges.Length} edges, {tiles.Count} road tiles{(whole ? " (the whole city)" : $" (PSX_LG_BOX '{box}', PSX_LG_NAME '{nameOnly}', PSX_LG_TILES '{tileFile}')")}; PSX_CITY_SPLITAXIS {LineModel.SplitAxis}");
 
             StringBuilder spotDump = null; Vector2 spot = default; float spotR = 0f;
             string spotEnv = Environment.GetEnvironmentVariable("PSX_LG_SPOT");

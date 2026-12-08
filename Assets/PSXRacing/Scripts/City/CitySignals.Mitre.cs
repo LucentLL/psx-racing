@@ -219,6 +219,8 @@ namespace PSXRacing.City
                 float divider = atB ? -LineModel.DividerLat(e) : LineModel.DividerLat(e);
                 bool twltl = e.hasLset ? e.lsCentre == 2 : e.turnLane;
                 inL = divider + (twltl ? 1.7f : 0.15f);
+                // round J fix round (review D7): the bar's end as MakeApproach draws it with BARS on
+                if (JunctionFix.BarsOn && DrawnCentre(e, s, atB, out float yIn)) inL = yIn + 0.15f;
             }
             if (inR - inL < 2.4f) inL = inR - 2.4f;
             float y = e.YAt(s);

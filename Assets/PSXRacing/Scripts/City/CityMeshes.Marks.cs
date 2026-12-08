@@ -107,6 +107,7 @@ namespace PSXRacing.City
             if (marksMap == map && marksTrims == t) return;
             marksMap = map; marksTrims = t;
             EnsureJcl(map);   // Five Points round 4: short links inside a junction complex
+            EnsureStrips(map, t);   // round J (J3): a split signalised junction's inner roads
             Marks.Clear();
             MarkStats = new MarkTally();
             if (!MarksOn || map == null || t == null) return;
@@ -123,6 +124,10 @@ namespace PSXRacing.City
             NoseMarks(map, t);
             float t2 = (float)sw.Elapsed.TotalMilliseconds;
             YieldMarks(map, t);
+            // round J (J3): a split junction's inner road is inside the box - no arrow, no lane-use line on it
+            if (strip != null)
+                for (int i = 0; i < strip.Length; i++)
+                    if (strip[i] && Marks.TryGetValue(i, out var sl)) { StripMarksDropped += sl.Count; Marks.Remove(i); }
             MarkStats.buildMs = (float)sw.Elapsed.TotalMilliseconds;
             MarkStats.partsMs = $"zones {t0:0} / mouths {t1 - t0:0} / turn-only {t2 - t1:0} / yields {MarkStats.buildMs - t2:0} ms";
             Debug.Log($"[City] lane-use paint (L6): {MarkStats.auxZones} aux lanes dotted ({MarkStats.auxM:0} m), {MarkStats.goreZones} gores white to their nose, " +
