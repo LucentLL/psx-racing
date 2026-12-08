@@ -397,7 +397,11 @@ namespace PSXRacing.City
                 // (round B2) a strip centre's bay whose lot rises along it more than a step takes: a RAISED WALK in front
                 // of it at its floor - the walk's highest - with a curb face down to the lot (CityMeshes.FloorDrawn.cs)
                 bool pad = false;
-                if (bays && FloorPadsOn && fdTile && inBuild && !skylineBuild && hi - f > PadNeedM && PadFits(fixMap, pa, pc, outward, out float padTop)) { pad = true; f = padTop; }
+                if (bays && FloorPadsOn && fdTile && inBuild && !skylineBuild && hi - f > PadNeedM)
+                {
+                    if (buckets[(int)Slot.Pavement].Count == 0) FloorDrawnStats.padsNoPaving++;
+                    else if (PadFits(fixMap, pa, pc, outward, out float padTop)) { pad = true; f = padTop; }
+                }
                 stepFloors.Add(f); stepDoors.Add(door); stepPad.Add(pad);
             }
             // the runs: neighbouring fronts within StepJoinM share one floor (the higher), a raised walk's with raised walks'
@@ -482,7 +486,8 @@ namespace PSXRacing.City
                 if (!r.pad) continue;
                 float lt = q > 0 && stepRuns[q - 1].pad ? stepRuns[q - 1].rf : float.NaN;
                 float rt = q + 1 < stepRuns.Count && stepRuns[q + 1].pad ? stepRuns[q + 1].rf : float.NaN;
-                EmitPad(tm, fixMap, Vector2.Lerp(a, c, (float)r.i0 / nf), Vector2.Lerp(a, c, (float)r.i1 / nf), outward, r.rf, lt, rt, r.i1 - r.i0);
+                // (drawn at the end of the tile's build, after every pass that reads the ground's sheets: FloorDrawnFlushPads)
+                padQueue.Add(new PadSpec { ra = Vector2.Lerp(a, c, (float)r.i0 / nf), rc = Vector2.Lerp(a, c, (float)r.i1 / nf), n = outward, top = r.rf, lt = lt, rt = rt, fronts = r.i1 - r.i0 });
             }
             // each run's canopy and sign band, and the audit's fronts
             foreach (var r in stepRuns)

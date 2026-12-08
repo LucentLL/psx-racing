@@ -52,14 +52,14 @@ namespace PSXRacing.City
         public static class FloorDrawnStats
         {
             public static long gatherTicks, readTicks, tris, reads, drawn, model;
-            public static int tiles, pads, padRuns, padsTooTall, padsEdge;
+            public static int tiles, pads, padRuns, padsTooTall, padsEdge, padsNoPaving;
             public static double maxGatherMs, maxChunkMs, padM2, padMaxFace, padLatM2;
-            public static void Reset() { gatherTicks = readTicks = tris = reads = drawn = model = 0; tiles = pads = padRuns = padsTooTall = padsEdge = 0; maxGatherMs = maxChunkMs = padM2 = padMaxFace = padLatM2 = 0; }
+            public static void Reset() { gatherTicks = readTicks = tris = reads = drawn = model = 0; tiles = pads = padRuns = padsTooTall = padsEdge = padsNoPaving = 0; maxGatherMs = maxChunkMs = padM2 = padMaxFace = padLatM2 = 0; }
             public static string Line()
             {
                 double f = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
                 return $"drawn frontage reads: {tiles} tiles gathered ({tris} triangles) in {gatherTicks * f:0} ms (max {maxGatherMs:0.0} ms a tile, the longest step {maxChunkMs:0.0} ms), {reads} reads in {readTicks * f:0} ms: {drawn} on a drawn surface, {model} on the model (outside the tile or over nothing); " +
-                       $"raised walks (PSX_CITY_FLOORFIX_PADS {(FloorPadsOn ? "ON" : "OFF")}): {pads} bays in {padRuns} runs, {padM2:0} m2 ({padLatM2:0} m2 over the ground mesh's lattice: round L's G1 rises by at most that), tallest face {padMaxFace:0.00} m, {padsTooTall} steep bays left buried (a face over {PadMaxFaceM:0.0} m), {padsEdge} left buried at a tile's edge or over nothing drawn";
+                       $"raised walks (PSX_CITY_FLOORFIX_PADS {(FloorPadsOn ? "ON" : "OFF")}): {pads} bays in {padRuns} runs, {padM2:0} m2 ({padLatM2:0} m2 over the ground mesh's lattice: round L's G1 rises by at most that), tallest face {padMaxFace:0.00} m, {padsTooTall} steep bays left buried (a face over {PadMaxFaceM:0.0} m), {padsEdge} left buried at a tile's edge or over nothing drawn, {padsNoPaving} on a tile with no paved ground (left stepped)";
             }
         }
 
@@ -96,6 +96,7 @@ namespace PSXRacing.City
             fdTile = FloorFixOn && FloorDrawnOn;
             fdGathered = false; fdGathering = false;
             fdMin = tileMin;
+            padQueue.Clear();
         }
 
         /// <summary>Triangles gathered a step of the time-sliced build (about 2-3 ms in the editor; the city perf
@@ -339,6 +340,22 @@ namespace PSXRacing.City
         /// <summary>The walk starts this far inside the wall (no seam at the shop's foot) and its faces go this far into the lot.</summary>
         const float PadInM = 0.05f, PadSinkM = 0.05f;
         static readonly float[] padDepths = { 0.3f, 0.7f, FrontOutM, 1.5f, PadDeepM };
+
+        struct PadSpec { public Vector2 ra, rc, n; public float top, lt, rt; public int fronts; }
+        /// <summary>The raised walks the tile's buildings asked for, drawn at the very end of its build
+        /// (<see cref="FloorDrawnFlushPads"/>): after the ground's closing pass, the islands, the lot curbs and the
+        /// lane clip, none of which reads them (a walk laid among them gave a sheet an open edge to close and could
+        /// move a lot island's curb into another slot), just before the ground mesh is made.</summary>
+        static readonly List<PadSpec> padQueue = new List<PadSpec>(16);
+
+        /// <summary>TileSteps, before the ground mesh (city faults B2): the queued raised walks into the ground's
+        /// concrete (a bay takes one only on a tile already drawing paved ground: no new submesh, so no new draw).</summary>
+        static void FloorDrawnFlushPads(CityMap map, TileMeshes tm)
+        {
+            if (padQueue.Count == 0) return;
+            foreach (var p in padQueue) EmitPad(tm, map, p.ra, p.rc, p.n, p.top, p.lt, p.rt, p.fronts);
+            padQueue.Clear();
+        }
 
         /// <summary>A raised walk in front of [pa, pc]: its top, the highest drawn surface under it (along the wall
         /// every half metre, 0.3 to 2 m out); false where its face would stand over <see cref="PadMaxFaceM"/>, or where
