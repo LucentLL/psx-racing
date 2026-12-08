@@ -225,7 +225,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "jhalos", group = LabGroup.Lights, name = "SIGNALS LIT ONLY TOWARD THEIR LANES", when = LabWhen.Now,
-                look = "Night at a signal: each head glows only toward the lanes it faces; the cross street's green no longer glows at you beside your red. OLD: lit to 87 deg off its axis.",
+                look = "Night at a signal: each head glows only toward the lanes it faces (none past 46 deg off its axis); the cross street's green no longer glows at you beside your red. OLD: lit to 87 deg off its axis.",
                 env = new[] { "PSX_CITY_JFIX_HALOS" }, members = new[] { "JunctionFix.Halos" },
                 apply = () => PSXRacing.City.CitySignals.ApplyHaloCut(),
             });

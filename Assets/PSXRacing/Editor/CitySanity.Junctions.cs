@@ -396,7 +396,8 @@ namespace PSXRacing.EditorTools
             }
             Report("J4", noOwn + wrong, string.Format(JInv,
                 "signalised approaches whose drivers see no head of their own lit toward them {0}, or a head of another phase lit toward them {1} ({2} heads; of another channel at all {7}); of {3} approaches, {4} heads at {5} tiles; halo cut {6}",
-                noOwn, wrong, wrongHeads, apps, headsN, tiles, JunctionFix.HalosOn ? "round J (cos 0.5 .. 0.8)" : "old (cos 0.05 .. 0.6)", wrongCh));
+                noOwn, wrong, wrongHeads, apps, headsN, tiles,
+                JunctionFix.HalosOn ? $"round J (cos {JunctionFix.HaloLo:0.00} .. {JunctionFix.HaloHi:0.00})" : $"old (cos {JunctionFix.HaloLoOld:0.00} .. {JunctionFix.HaloHiOld:0.00})", wrongCh));
             Line(string.Format(JInv, "COST junction tiles (every tile owning a signalised junction): {0} tiles built in {1:0.0} s (with occupancy and furniture), {2} road triangles, {3} furniture + lens triangles, {4} halo quads, {5} meshes (draw calls before batching)",
                 tiles, buildMs / 1000.0, roadTris, furnTris, haloQuads, meshes));
         }

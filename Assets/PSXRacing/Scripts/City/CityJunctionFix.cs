@@ -16,9 +16,11 @@ namespace PSXRacing.City
     ///           to <see cref="StripMaxM"/> between two of its junction nodes is plain pavement, no centre, lane
     ///           or edge line and no arrow, like a median crossing (CityMeshes.JunctionLinks.cs). The traffic
     ///           and the signals already ran it as one junction (no stop line, no head on that road).
-    ///   HALOS   (J4, PSX_CITY_JFIX_HALOS) a signal lens's halo is lit only toward the approach it faces: full to
-    ///           37 deg off its axis, none past 60 (it was 53 / 87: a cross street's green, seen at 45-70 deg
-    ///           from a red approach, glowed at 0.5-1.0 - "a green facing me while mine is red").
+    ///   HALOS   (J4, PSX_CITY_JFIX_HALOS, the LAB row "jhalos") a signal lens's halo is lit only toward the
+    ///           approach it faces: full to 18 deg off its axis, half at 36, none past 46 (a 12 in lens with its
+    ///           visor: ITE's intensity table falls to a few per cent by 27.5 deg); it was full to 53 and none
+    ///           only past 87: a cross street's green, seen 45-70 deg off its axis from a red approach, glowed
+    ///           at 0.5-1.0 - "a green facing me while mine is red". The lens itself still shows its colour.
     /// The game's tiles are BAKED: a change to BARS or STRIPS needs the city re-baked (the halos are a material
     /// value read at run time).
     /// </summary>
@@ -44,8 +46,9 @@ namespace PSXRacing.City
         public const float StripMaxM = 25f;
 
         /// <summary>A signal lens's halo against the cosine of the angle between its axis and the eye: the old
-        /// cut (smoothstep 0.05 .. 0.6) and round J's (0.5 .. 0.8). PSX/Halo's _FaceCut carries the pair.</summary>
-        public const float HaloLoOld = 0.05f, HaloHiOld = 0.6f, HaloLo = 0.5f, HaloHi = 0.8f;
+        /// cut (smoothstep 0.05 .. 0.6: none past 87 deg, full within 53) and round J's (0.7 .. 0.95: none past
+        /// 46 deg, half at 36, full within 18). PSX/Halo's _FaceCut carries the pair.</summary>
+        public const float HaloLoOld = 0.05f, HaloHiOld = 0.6f, HaloLo = 0.7f, HaloHi = 0.95f;
 
         /// <summary>How lit a lens's halo reads from an eye at this cosine off its axis (0..1), as drawn.</summary>
         public static float HaloLit(float cos) => HalosOn ? Smooth(HaloLo, HaloHi, cos) : Smooth(HaloLoOld, HaloHiOld, cos);
