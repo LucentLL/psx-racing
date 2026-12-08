@@ -53,7 +53,8 @@ namespace PSXRacing.City
         /// <summary>For the audit (the last BuildEases).</summary>
         public static int ThruPairs, ThruAligned, ThruHalf, ThruOneArm, ThruSmall, ThruLeftCentreLane, ThruLeftOneWay,
                           ThruLeftWidths, ThruLeftBig, ThruLeftShared, ThruLeftInner, ThruLeftRoom, ThruLeftUnmarked, ThruEdges, ThruPartial,
-                          ThruLeftLanes, ThruLeftOpposed, ThruTurnLeft, ThruTurnRight, ThruTurnApproaches, ThruResidual;
+                          ThruLeftLanes, ThruLeftOpposed, ThruTurnLeft, ThruTurnRight, ThruTurnApproaches, ThruResidual,
+                          ThruTurnNoBad, ThruTurnOneLane, ThruTurnOsmN, ThruTurnNoSide, ThruTurnAllTurn;
         public static float ThruMaxShiftM, ThruSumShiftM, ThruMs, ThruShortHold, ThruUnfloored;
         public static readonly List<string> ThruLog = new List<string>();
 
@@ -87,7 +88,7 @@ namespace PSXRacing.City
             $"({ThruHalf} on both arms, {ThruOneArm} on one arm, {ThruResidual} to within {ThruMinM} m; {ThruEdges} edges shifted, max {ThruMaxShiftM:0.00} m, {ThruShortHold:0} tapers with a shortened hold, {ThruUnfloored:0} under the 30.5 m floor), " +
             $"already within {ThruMinM} m {ThruSmall}; left: LANES WORSE IF LINED UP {ThruLeftLanes} (opposed bays {ThruLeftOpposed}), centre turn lane {ThruLeftCentreLane}, one-way {ThruLeftOneWay}, unmarked {ThruLeftUnmarked}, " +
             $"lane widths differ {ThruLeftWidths}, over {2f * ThruMaxArmM:0.0} m {ThruLeftBig}, arm in two pairs {ThruLeftShared}, inner road {ThruLeftInner}, " +
-            $"no room for the taper {ThruLeftRoom}, half aligned {ThruPartial}; turn-only lanes marked where OSM is silent: {ThruTurnLeft} LEFT, {ThruTurnRight} RIGHT on {ThruTurnApproaches} approaches; {ThruMs:0.0} ms";
+            $"no room for the taper {ThruLeftRoom}, half aligned {ThruPartial}; turn-only lanes marked where OSM is silent: {ThruTurnLeft} LEFT, {ThruTurnRight} RIGHT on {ThruTurnApproaches} approaches (directions with a lane into an oncoming lane or a curb left unmarked: one lane {ThruTurnOneLane}, OSM lanes not the drawn ones {ThruTurnOsmN}, no such turn at the node {ThruTurnNoSide}, every lane would turn {ThruTurnAllTurn}); {ThruMs:0.0} ms";
 
         // ---------------------------------------------------------------- world-space reading
         static readonly List<LineAt> thruTmp = new List<LineAt>(16);
@@ -96,30 +97,52 @@ namespace PSXRacing.City
         static readonly List<Vector2> tbA = new List<Vector2>(8), tbS = new List<Vector2>(8), tbO = new List<Vector2>(8);
         static readonly List<float> tPts = new List<float>(16);
 
-        /// <summary>The drawn lines of arm <paramref name="e"/> at its mouth <paramref name="s"/> in the pair's frame:
-        /// each extended along the arm's own heading at the mouth (<paramref name="d"/>, away from the node) to the
-        /// node's row (square to <paramref name="u"/>, the travel axis), x = metres right of travel from the node.
-        /// extra: a shift of the whole section (+ left of a->b) to try. Sorted by x.</summary>
-        static void ThruWorld(CityMap.Edge e, float s, Vector2 d, Vector2 node, Vector2 u, float extra, List<(float x, byte kind)> into)
+        /// <summary>The drawn lines of arm <paramref name="e"/> at its mouth <paramref name="s"/>, metres right of travel
+        /// off the arm's own way line (flip: travelled a -> b), each moved by <paramref name="add"/> (the approach arm's
+        /// carry onto the far arm's frame, <see cref="ThruCarry"/>). extra: a shift of the whole section (+ left of
+        /// a->b) to try. Sorted by x.</summary>
+        static void ThruWorld(CityMap.Edge e, float s, bool flip, float add, float extra, List<(float x, byte kind)> into)
         {
             into.Clear();
             LinesAt(e, s, thruTmp);
             var lay = LayoutOf(e);
-            var tan = e.TangentAt(s);
-            var nl = new Vector2(-tan.y, tan.x);
-            var p0 = e.PointAt(s);
-            var r = new Vector2(u.y, -u.x);
-            float du = Vector2.Dot(d, u);
-            if (Mathf.Abs(du) < 0.5f) du = du < 0f ? -0.5f : 0.5f;
             foreach (var l in thruTmp)
             {
                 if (l.k < 0 || l.k >= lay.kind.Length) continue;
-                var p = p0 + (l.lat + extra) * nl;
-                float tt = -Vector2.Dot(p - node, u) / du;
-                into.Add((Vector2.Dot(p + tt * d - node, r), lay.kind[l.k]));
+                float lat = l.lat + extra;
+                into.Add(((flip ? -lat : lat) + add, lay.kind[l.k]));
             }
             into.Sort((a, b) => a.x.CompareTo(b.x));
         }
+
+        /// <summary>WHERE THE NEAR ARM'S WAY LINE ARRIVES at the far mouth, metres right of the far arm's way line
+        /// (review D4, as built): the near way line at its mouth pA (travel heading tA) carried across the box along
+        /// the arc that turns it uniformly to the far arm's heading tB over the distance between the mouths - a straight
+        /// carry where the arms are in line, the road's own bend where they are not (a tangent carried straight to the
+        /// node reads a bend with unequal trims as a jog of (a^2 - b^2) / 2R). An OSM jog of the way lines inside the box
+        /// (the node off the line the arms run on) is what remains.</summary>
+        public static float ThruCarry(Vector2 pA, Vector2 tA, Vector2 pB, Vector2 tB)
+        {
+            float L = (pB - pA).magnitude;
+            if (L < 0.01f) return 0f;
+            float phi = Vector2.SignedAngle(tA, tB) * Mathf.Deg2Rad;
+            var nA = new Vector2(-tA.y, tA.x);
+            Vector2 end;
+            if (Mathf.Abs(phi) < 1e-4f) end = pA + tA * L;
+            else
+            {
+                // the arc of length L (chord-corrected) turning by phi
+                float arc = L * (phi * 0.5f) / Mathf.Max(1e-6f, Mathf.Sin(phi * 0.5f));
+                float k = phi / arc;
+                end = pA + tA * (Mathf.Sin(phi) / k) + nA * ((1f - Mathf.Cos(phi)) / k);
+            }
+            var rB = new Vector2(tB.y, -tB.x);
+            return Vector2.Dot(end - pB, rB);
+        }
+
+        /// <summary>The carry for travel from arm (eA, sA, away dA) into arm (eB, sB, away dB).</summary>
+        static float ThruCarryOf(CityMap.Edge eA, float sA, Vector2 dA, CityMap.Edge eB, float sB, Vector2 dB) =>
+            ThruCarry(eA.PointAt(sA), -dA, eB.PointAt(sB), dB);
 
         static float ThruYellowW(List<(float x, byte kind)> xs)
         {
@@ -173,14 +196,14 @@ namespace PSXRacing.City
             return r;
         }
 
-        /// <summary>Both directions of a pair: [0] A -> B, [1] B -> A (the same lines read in the reverse frame).</summary>
-        static void ThruEval(CityMap.Edge Ae, float As, Vector2 dA, CityMap.Edge Be, float Bs, Vector2 dB, Vector2 N, Vector2 u,
+        /// <summary>Both directions of a pair: [0] A -> B (A's lines carried by cAB into B's frame), [1] B -> A (B's
+        /// carried by cBA into A's). flipA / flipB: travelled a -> b going A -> B.</summary>
+        static void ThruEval(CityMap.Edge Ae, float As, bool flipA, CityMap.Edge Be, float Bs, bool flipB, float cAB, float cBA,
                              float exA, float exB, int tAB, int nAB, int tBA, int nBA, out ThruSide ab, out ThruSide ba)
         {
-            ThruWorld(Ae, As, dA, N, u, exA, twA); ThruWorld(Be, Bs, dB, N, u, exB, twB);
+            ThruWorld(Ae, As, flipA, cAB, exA, twA); ThruWorld(Be, Bs, flipB, 0f, exB, twB);
             ab = ThruLand(twA, twB, tAB, nAB);
-            twR1.Clear(); for (int i = twB.Count - 1; i >= 0; i--) twR1.Add((-twB[i].x, twB[i].kind));
-            twR2.Clear(); for (int i = twA.Count - 1; i >= 0; i--) twR2.Add((-twA[i].x, twA[i].kind));
+            ThruWorld(Be, Bs, !flipB, cBA, exB, twR1); ThruWorld(Ae, As, !flipA, 0f, exA, twR2);
             ba = ThruLand(twR1, twR2, tBA, nBA);
         }
 
@@ -373,6 +396,7 @@ namespace PSXRacing.City
             ThruPairs = ThruAligned = ThruHalf = ThruOneArm = ThruSmall = ThruLeftCentreLane = ThruLeftOneWay = ThruLeftWidths = 0;
             ThruLeftBig = ThruLeftShared = ThruLeftInner = ThruLeftRoom = ThruLeftUnmarked = ThruEdges = ThruPartial = 0;
             ThruLeftLanes = ThruLeftOpposed = ThruTurnLeft = ThruTurnRight = ThruTurnApproaches = ThruResidual = 0;
+            ThruTurnNoBad = ThruTurnOneLane = ThruTurnOsmN = ThruTurnNoSide = ThruTurnAllTurn = 0;
             ThruMaxShiftM = 0f; ThruSumShiftM = 0f; ThruShortHold = 0f; ThruUnfloored = 0f; ThruLog.Clear(); ThruTurnAdd.Clear(); thruSeen.Clear();
             var t = ThroughTrims;
             if (t == null || t.patch == null || t.mitre == null) { ThruMs = 0f; return; }
@@ -413,11 +437,10 @@ namespace PSXRacing.City
                         ThruPairs++;
                         if (A.pairs > 1 || B.pairs > 1) { ThruLeftShared++; continue; }
                         if ((A.e.hasLset && A.e.lsCentre == 2) || (B.e.hasLset && B.e.lsCentre == 2)) { ThruLeftCentreLane++; continue; }
-                        // the pair's travel axis A -> B, and the drawn yellows in it (world space, review D4)
-                        var u = B.d - A.d;
-                        if (u.sqrMagnitude < 1e-6f) continue;
-                        u.Normalize();
-                        ThruWorld(A.e, A.s, A.d, N, u, 0f, twA); ThruWorld(B.e, B.s, B.d, N, u, 0f, twB);
+                        // the drawn yellows as built (review D4): A's carried across the box into B's frame
+                        bool flipA = A.e.b == n, flipB = B.e.a == n;
+                        float cAB = ThruCarryOf(A.e, A.s, A.d, B.e, B.s, B.d), cBA = ThruCarryOf(B.e, B.s, B.d, A.e, A.s, A.d);
+                        ThruWorld(A.e, A.s, flipA, cAB, 0f, twA); ThruWorld(B.e, B.s, flipB, 0f, 0f, twB);
                         float ya = ThruYellowW(twA), yb = ThruYellowW(twB);
                         if (float.IsNaN(ya) || float.IsNaN(yb)) { ThruLeftUnmarked++; continue; }
                         thruSeen.Add(new ThruSeenPair { n = n, A = A.e, B = B.e, sA = A.s, sB = B.s, dA = A.d, dB = B.d });
@@ -429,15 +452,13 @@ namespace PSXRacing.City
                         if (Mathf.Abs(delta) > 2f * ThruMaxArmM) { ThruLeftBig++; Log($"n{n} '{nm}' jog {delta:+0.00;-0.00}: over {2f * ThruMaxArmM:0.0} m"); continue; }
                         bool InnerRoad(CityMap.Edge e) => e.length < ThruInnerM && map.nodeEdges[e.a].Count >= 3 && map.nodeEdges[e.b].Count >= 3;
                         if (InnerRoad(A.e) || InnerRoad(B.e)) { ThruLeftInner++; continue; }
-                        // each arm's world move per metre of edge shift (its own angle to the pair's axis)
-                        ThruWorld(A.e, A.s, A.d, N, u, 1f, twR1); float gA = ThruYellowW(twR1) - ya;
-                        ThruWorld(B.e, B.s, B.d, N, u, 1f, twR1); float gB = ThruYellowW(twR1) - yb;
-                        if (float.IsNaN(gA) || float.IsNaN(gB) || Mathf.Abs(gA) < 0.5f || Mathf.Abs(gB) < 0.5f) { ThruLeftUnmarked++; continue; }
+                        // travel-right metres per metre of edge shift (+ left of a->b)
+                        float gA = flipA ? -1f : 1f, gB = flipB ? -1f : 1f;
                         // WHAT LINING UP DOES TO THE LANES (review D1): both directions, as drawn now and with the
                         // yellows lined up (the landing depends only on the arms' relative move)
                         int tAB = ThruOsmTurn(map, A.e, n, out int nAB), tBA = ThruOsmTurn(map, B.e, n, out int nBA);
-                        ThruEval(A.e, A.s, A.d, B.e, B.s, B.d, N, u, 0f, 0f, tAB, nAB, tBA, nBA, out var b0, out var b1);
-                        ThruEval(A.e, A.s, A.d, B.e, B.s, B.d, N, u, delta / gA, 0f, tAB, nAB, tBA, nBA, out var a0, out var a1);
+                        ThruEval(A.e, A.s, flipA, B.e, B.s, flipB, cAB, cBA, 0f, 0f, tAB, nAB, tBA, nBA, out var b0, out var b1);
+                        ThruEval(A.e, A.s, flipA, B.e, B.s, flipB, cAB, cBA, delta / gA, 0f, tAB, nAB, tBA, nBA, out var a0, out var a1);
                         if (!ThruBetter(b0, b1, a0, a1))
                         {
                             ThruLeftLanes++;
@@ -573,20 +594,20 @@ namespace PSXRacing.City
                     var In = dir == 0 ? p.A : p.B; var Out = dir == 0 ? p.B : p.A;
                     float sIn = dir == 0 ? p.sA : p.sB, sOut = dir == 0 ? p.sB : p.sA;
                     Vector2 dIn = dir == 0 ? p.dA : p.dB, dOut = dir == 0 ? p.dB : p.dA;
-                    var u = dOut - dIn;
-                    if (u.sqrMagnitude < 1e-6f) continue;
-                    u.Normalize();
-                    ThruWorld(In, sIn, dIn, map.nodes[p.n], u, 0f, twA); ThruWorld(Out, sOut, dOut, map.nodes[p.n], u, 0f, twB);
+                    float c = ThruCarryOf(In, sIn, dIn, Out, sOut, dOut);
+                    ThruWorld(In, sIn, In.b == p.n, c, 0f, twA); ThruWorld(Out, sOut, Out.a == p.n, 0f, 0f, twB);
                     int turn = ThruOsmTurn(map, In, p.n, out int osmN);
                     var r = ThruLand(twA, twB, turn, osmN);
-                    if (r.lanes < 2 || r.lanes != osmN) continue;
+                    if (r.lanes < 0 || (r.oncBits == 0 && r.curbBits == 0)) { ThruTurnNoBad++; continue; }
+                    if (r.lanes < 2) { ThruTurnOneLane++; continue; }
+                    if (r.lanes != osmN) { ThruTurnOsmN++; continue; }
                     ThruTurns(map, p.n, In.index, Out.index, -dIn, out bool hasL, out bool hasR);
                     int left = 0, right = 0;
                     if (hasL) for (int i = 0; i < r.lanes && ((r.oncBits >> i) & 1) != 0; i++) left |= 1 << i;
                     if (hasR) for (int i = r.lanes - 1; i >= 0 && ((r.curbBits >> i) & 1) != 0; i--) right |= 1 << i;
                     right &= ~left;
-                    if (left == 0 && right == 0) continue;
-                    if ((r.thrBits & ~(left | right)) == 0) continue;     // every lane would turn: not a lane trap
+                    if (left == 0 && right == 0) { ThruTurnNoSide++; continue; }
+                    if ((r.thrBits & ~(left | right)) == 0) { ThruTurnAllTurn++; continue; }     // every lane would turn: not a lane trap
                     bool forward = In.b == p.n;
                     long key = ((long)In.index << 1) | (forward ? 1L : 0L);
                     ThruTurnAdd.TryGetValue(key, out int was);

@@ -52,13 +52,31 @@ namespace PSXRacing.EditorTools
                 {
                     var c = st.Pop();
                     x0 = Mathf.Min(x0, c.x); x1 = Mathf.Max(x1, c.x); z0 = Mathf.Min(z0, c.y); z1 = Mathf.Max(z1, c.y);
-                    for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++)
+                    for (int dx = -3; dx <= 3; dx++) for (int dz = -3; dz <= 3; dz++)
                     {
                         var nb = new Vector2Int(c.x + dx, c.y + dz);
                         if (set.Contains(nb) && seen.Add(nb)) st.Push(nb);
                     }
                 }
                 boxes.Add(new RectInt(x0, z0, x1 - x0 + 1, z1 - z0 + 1));
+            }
+            // every B1 call re-solves the city's trims (~4 s): at most 16 boxes, the two whose union adds the fewest
+            // tiles merged first (the extra tiles are measured too: more buildings, never fewer)
+            while (boxes.Count > 16)
+            {
+                int bi = 0, bk = 1; long best = long.MaxValue;
+                for (int i = 0; i < boxes.Count; i++)
+                    for (int k = i + 1; k < boxes.Count; k++)
+                    {
+                        var a = boxes[i]; var q = boxes[k];
+                        int ux0 = Mathf.Min(a.xMin, q.xMin), uz0 = Mathf.Min(a.yMin, q.yMin), ux1 = Mathf.Max(a.xMax, q.xMax), uz1 = Mathf.Max(a.yMax, q.yMax);
+                        long add = (long)(ux1 - ux0) * (uz1 - uz0) - (long)a.width * a.height - (long)q.width * q.height;
+                        if (add < best) { best = add; bi = i; bk = k; }
+                    }
+                var A = boxes[bi]; var B = boxes[bk];
+                int x0m = Mathf.Min(A.xMin, B.xMin), z0m = Mathf.Min(A.yMin, B.yMin), x1m = Mathf.Max(A.xMax, B.xMax), z1m = Mathf.Max(A.yMax, B.yMax);
+                boxes[bi] = new RectInt(x0m, z0m, x1m - x0m, z1m - z0m);
+                boxes.RemoveAt(bk);
             }
             float T = CityMeshes.TileSize;
             string was = System.Environment.GetEnvironmentVariable("PSX_SANITY_B1_BOX");
@@ -67,6 +85,7 @@ namespace PSXRacing.EditorTools
             var clock = System.Diagnostics.Stopwatch.StartNew();
             foreach (var b in boxes)
             {
+                if (clock.Elapsed.TotalSeconds > 300) { bad++; continue; }      // a time guard: counted unread
                 System.Environment.SetEnvironmentVariable("PSX_SANITY_B1_BOX", string.Format(CultureInfo.InvariantCulture, "{0},{1},{2},{3}",
                     b.xMin * T, b.yMin * T, b.xMax * T - 0.01f, b.yMax * T - 0.01f));
                 int len = log.Length;

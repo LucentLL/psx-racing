@@ -183,9 +183,10 @@ namespace PSXRacing.EditorTools
         // ------------------------------------------------------------------------------------------------
         //  ROUND J2 FIX (12-08, review D1 / D4): the same pairs read AS BUILT in WORLD space. Each arm's drawn lines
         //  at its mouth (LinesAt, the lines the ribbon paints) and each turn arrow painted in its lanes (the glyph
-        //  marks the paint draws) are extended along that arm's own heading at the mouth to the node's row (the
-        //  line through the node square to the pair's axis): an OSM jog of the way lines inside the box counts as
-        //  the drivers see it (J1 reads each arm off its own way line). Written apart from the fix's code.
+        //  marks the paint draws) are carried across the box onto the far mouth along the arc that turns the near
+        //  arm's heading into the far arm's (JCarry): an OSM jog of the way lines inside the box counts as the
+        //  drivers see it (J1 reads each arm off its own way line), a smooth bend does not (a straight extension to
+        //  the node reads a bend with unequal trims as a jog: counted beside it). Written apart from the fix's code.
         //   J1x   the drawn centre lines jog >= 0.5 m at the node row (at signals, >= 1.8 m, >= 3 m); split into
         //         LAYOUT jogs (every lane with no turn arrow lands on its own departure lane: opposed turn bays,
         //         a centre lane opening) and BROKEN ones (a lane with no turn arrow lands elsewhere)
@@ -207,6 +208,41 @@ namespace PSXRacing.EditorTools
                 into.Add((JToRow(p0 + l.lat * nl, d, node, u), lay.kind[l.k]));
             }
             into.Sort((a, b) => a.x.CompareTo(b.x));
+        }
+
+        /// <summary>An arm's drawn lines at its mouth, metres right of travel off its own way line (flip: travelled
+        /// a -> b), each moved by <paramref name="add"/>.</summary>
+        static void JLats(CityMap.Edge e, float s, bool flip, float add, List<(float x, byte kind)> into)
+        {
+            into.Clear();
+            LineModel.LinesAt(e, s, jwTmp);
+            var lay = LineModel.LayoutOf(e);
+            foreach (var l in jwTmp)
+            {
+                if (l.k < 0 || l.k >= lay.kind.Length) continue;
+                into.Add(((flip ? -l.lat : l.lat) + add, lay.kind[l.k]));
+            }
+            into.Sort((a, b) => a.x.CompareTo(b.x));
+        }
+
+        /// <summary>Where the near arm's way line arrives at the far mouth (metres right of the far way line): carried
+        /// from its mouth pA along the arc that turns its travel heading tA uniformly into the far heading tB over the
+        /// distance between the mouths (a straight carry for arms in line; the road's own bend on a curve, which a
+        /// straight extension to the node reads as a jog of (a^2 - b^2) / 2R where the trims differ).</summary>
+        static float JCarry(Vector2 pA, Vector2 tA, Vector2 pB, Vector2 tB)
+        {
+            float L = (pB - pA).magnitude;
+            if (L < 0.01f) return 0f;
+            float phi = Vector2.SignedAngle(tA, tB) * Mathf.Deg2Rad;
+            Vector2 end;
+            if (Mathf.Abs(phi) < 1e-4f) end = pA + tA * L;
+            else
+            {
+                float r = L / (2f * Mathf.Sin(phi * 0.5f));        // signed radius from the chord
+                var nA = new Vector2(-tA.y, tA.x);
+                end = pA + tA * (r * Mathf.Sin(phi)) + nA * (r * (1f - Mathf.Cos(phi)));
+            }
+            return Vector2.Dot(end - pB, new Vector2(tB.y, -tB.x));
         }
 
         /// <summary>A point carried along an arm's heading d to the node's row: metres right of travel u.</summary>
@@ -232,7 +268,7 @@ namespace PSXRacing.EditorTools
 
         /// <summary>The turn arrows painted in an approach's lanes within 45 m of its mouth, carried to the node's row
         /// (x right of travel, side -1 left / +1 right).</summary>
-        static void JArrows(CityMap.Edge e, float s, bool forward, Vector2 d, Vector2 node, Vector2 u, List<(float x, int side)> into)
+        static void JArrows(CityMap.Edge e, float s, bool forward, float add, List<(float x, int side)> into)
         {
             into.Clear();
             var ml = CityMeshes.MarksOf(e.index);
@@ -246,8 +282,7 @@ namespace PSXRacing.EditorTools
                 foreach (var pc in m.pieces) foreach (var q in pc) { lat += q.x; sm += q.y; c++; }
                 if (c == 0) continue;
                 lat /= c; sm /= c;
-                var tan = e.TangentAt(sm); var nl = new Vector2(-tan.y, tan.x);
-                into.Add((JToRow(e.PointAt(sm) + lat * nl, d, node, u), m.side));
+                into.Add(((forward ? -lat : lat) + add, m.side));
             }
         }
 
@@ -269,7 +304,7 @@ namespace PSXRacing.EditorTools
             var ma = new List<(float x, byte kind)>(16); var mb = new List<(float x, byte kind)>(16);
             var arr = new List<(float x, int side)>(8);
             var bA = new List<Vector2>(8); var bS = new List<Vector2>(8); var bO = new List<Vector2>(8);
-            int pairs = 0, jogs = 0, jogSig = 0, jog18 = 0, jog3 = 0, jogLayout = 0, jogBroken = 0, jogLane = 0, jogsModel = 0;
+            int pairs = 0, jogs = 0, jogSig = 0, jog18 = 0, jog3 = 0, jogLayout = 0, jogBroken = 0, jogLane = 0, jogsModel = 0, jogsStraight = 0;
             int dirs = 0, lanesIn = 0, arrowLanes = 0, thr = 0, onc = 0, curb = 0, strad = 0, noThrough = 0, oncSig = 0, curbSig = 0;
             float worst = 0f; Vector2 worstAt = default;
             for (int n = 0; n < map.nodes.Length; n++)
@@ -297,11 +332,17 @@ namespace PSXRacing.EditorTools
                         if (arms[i].e.oneway || arms[k].e.oneway) continue;
                         var A0 = arms[i]; var B0 = arms[k];
                         var u0 = (B0.d - A0.d); if (u0.sqrMagnitude < 1e-6f) continue; u0.Normalize();
+                        // (reference) each arm's lines extended straight along its heading to the node's row
                         JWorld(A0.e, A0.s, A0.d, N, u0, xa); JWorld(B0.e, B0.s, B0.d, N, u0, xb);
+                        float sa = JCentre(xa, out _), sb = JCentre(xb, out _);
+                        // as built: A's lines carried across the box into B's frame
+                        float c0 = JCarry(A0.e.PointAt(A0.s), -A0.d, B0.e.PointAt(B0.s), B0.d);
+                        JLats(A0.e, A0.s, A0.e.b == n, c0, xa); JLats(B0.e, B0.s, B0.e.a == n, 0f, xb);
                         float ca = JCentre(xa, out bool laneA), cb = JCentre(xb, out bool laneB);
                         if (float.IsNaN(ca) || float.IsNaN(cb)) continue;
                         pairs++;
                         float jogW = cb - ca;
+                        if (!float.IsNaN(sa) && !float.IsNaN(sb) && Mathf.Abs(sb - sa) >= 0.5f) jogsStraight++;
                         // the model-frame jog (J1's reading) beside it
                         JLaterals(A0.e, A0.s, A0.e.b == n, la, ma); JLaterals(B0.e, B0.s, B0.e.a == n, lb, mb);
                         float jogM = JYellowMid(mb) - JYellowMid(ma);
@@ -312,8 +353,8 @@ namespace PSXRacing.EditorTools
                         for (int dir = 0; dir < 2; dir++)
                         {
                             var A = dir == 0 ? A0 : B0; var B = dir == 0 ? B0 : A0;
-                            var u = (B.d - A.d).normalized;
-                            JWorld(A.e, A.s, A.d, N, u, xa); JWorld(B.e, B.s, B.d, N, u, xb);
+                            float cd = JCarry(A.e.PointAt(A.s), -A.d, B.e.PointAt(B.s), B.d);
+                            JLats(A.e, A.s, A.e.b == n, cd, xa); JLats(B.e, B.s, B.e.a == n, 0f, xb);
                             float ya = JCentre(xa, out bool lnA), yb = JCentre(xb, out bool lnB);
                             // a centre lane arm: its lanes start at the yellow on their own side
                             float yaS = ya, ybS = yb, ybO = yb;
@@ -323,7 +364,7 @@ namespace PSXRacing.EditorTools
                             if (bA.Count == 0 || xb.Count < 2) continue;
                             float bLo = xb[0].x, bHi = xb[xb.Count - 1].x;
                             bool forward = A.e.b == n;
-                            JArrows(A.e, A.s, forward, A.d, N, u, arr);
+                            JArrows(A.e, A.s, forward, cd, arr);
                             int cT = 0, cO = 0, cC = 0, cS = 0, cA = 0;
                             foreach (var band in bA)
                             {
@@ -369,10 +410,10 @@ namespace PSXRacing.EditorTools
                     }
             }
             Report("J1x", jogs, string.Format(JInv,
-                "AS BUILT, world space: straight two-way pairs whose drawn centre lines, each carried along its own arm's heading to the node's row, are >= 0.5 m apart, at signals {0}; >= 1.8 m {1}, >= 3 m {2}; " +
+                "AS BUILT: straight two-way pairs whose drawn centre lines are >= 0.5 m apart where the near one, carried across the box (along the arc that turns it into the far arm's heading), meets the far mouth, at signals {0}; >= 1.8 m {1}, >= 3 m {2}; " +
                 "BROKEN (a lane with no turn arrow lands elsewhere) {3}, LAYOUT (every lane with no arrow lands on its own lane: opposed bays, a centre lane opening) {4}; at a centre lane {5}; worst {6:0.0} m at ({7:0},{8:0}); " +
-                "{9} pairs judged (J1's model-frame reading of the same pairs: {10} centre jogs >= 0.5 m)",
-                jogSig, jog18, jog3, jogBroken, jogLayout, jogLane, worst, worstAt.x, worstAt.y, pairs, jogsModel));
+                "{9} pairs judged (the same pairs: J1's model-frame reading {10} centre jogs >= 0.5 m; each line extended straight along its own heading to the node's row {11})",
+                jogSig, jog18, jog3, jogBroken, jogLayout, jogLane, worst, worstAt.x, worstAt.y, pairs, jogsModel, jogsStraight));
             Report("J1hT", onc, string.Format(JInv, "AS BUILT, world space: approach lanes with NO TURN ARROW whose straight-on continuation lies in an oncoming lane, at signals {0}; of {1} lanes in {2} directions ({3} lanes carry a turn arrow)", oncSig, lanesIn, dirs, arrowLanes));
             Report("J1kT", curb, string.Format(JInv, "AS BUILT, world space: approach lanes with NO TURN ARROW whose straight-on continuation lies past the far curb (a lane into a curb), at signals {0}", curbSig));
             Report("J1sT", strad, string.Format(JInv, "AS BUILT, world space: approach lanes with no turn arrow landing on their own lanes more than 1 m off a lane's middle (or on a line); lanes through {0}", thr));
