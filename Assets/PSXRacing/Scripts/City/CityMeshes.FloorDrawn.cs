@@ -331,8 +331,12 @@ namespace PSXRacing.City
         //  Never a face over PadMaxFaceM (a loading dock, not a walk): that bay
         //  stays stepped as PC108 drew it.
         // ------------------------------------------------------------------
-        /// <summary>Round B2: the raised walks; PSX_CITY_FLOORFIX_PADS=0: none (the steep bays stay stepped, their high ends buried).</summary>
-        public static bool FloorPadsOn = System.Environment.GetEnvironmentVariable("PSX_CITY_FLOORFIX_PADS") != "0";
+        /// <summary>Round B2: the raised walks, OPT-IN (PSX_CITY_FLOORFIX_PADS=1); default OFF - the steep bays stay stepped,
+        /// their high ends buried by their own slope. Measured whole city ON (v4/v5): floating bays 99 OLD -> 35, but bays
+        /// sunk > 0.5 m 30 (PC108) -> 245: B1 reads each bay's frontage up to its run's ends, where a raised walk steps
+        /// to its neighbour's level, so one of the two bays at every step reads the other's walk (a step in the walk
+        /// is a step at the shop's foot either way); not shipped until the step is drawn as the check can pass it.</summary>
+        public static bool FloorPadsOn = System.Environment.GetEnvironmentVariable("PSX_CITY_FLOORFIX_PADS") == "1";
         const float PadDeepM = 2.0f;
         /// <summary>A bay whose high end would stay buried more than this stands on a raised walk.</summary>
         const float PadNeedM = 0.12f;
