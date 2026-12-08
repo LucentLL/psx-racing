@@ -138,6 +138,35 @@ namespace PSXRacing.EditorTools
             finally { capOverride = float.NaN; }
         }
 
+        /// <summary>One hold: SANITY B1 as the env sets it (NEW), its files kept as city_sanity_b1_new.*, then the OLD
+        /// rule's pass (PSX_SANITY_B1_MODE=0) over the tiles from PSX_B1_OLDTAIL_SKIP on (the rest of a whole-city OLD
+        /// pass whose first part another hold ran with PSX_SANITY_B1_MAXTILES), kept as city_sanity_b1_oldtail.*.
+        /// -executeMethod PSXRacing.EditorTools.FloorSurfaceDiag.RunB1NewThenOldTail</summary>
+        public static void RunB1NewThenOldTail()
+        {
+            string root = Directory.GetParent(Application.dataPath).FullName;
+            void Keep(string tag)
+            {
+                foreach (var n in new[] { "city_sanity_b1.txt", "city_sanity_b1.csv", "city_sanity_b1_worst.tsv" })
+                {
+                    var p = Path.Combine(root, n);
+                    if (File.Exists(p)) File.Copy(p, Path.Combine(root, n.Replace("city_sanity_b1", "city_sanity_b1_" + tag)), true);
+                }
+            }
+            try { CitySanity.RunBuildings(); Keep("new"); }
+            catch (System.Exception ex) { Debug.LogException(ex); }
+            string skip = System.Environment.GetEnvironmentVariable("PSX_B1_OLDTAIL_SKIP");
+            if (string.IsNullOrEmpty(skip)) return;
+            System.Environment.SetEnvironmentVariable("PSX_SANITY_B1_MODE", "0");
+            System.Environment.SetEnvironmentVariable("PSX_SANITY_B1_SKIP", skip);
+            System.Environment.SetEnvironmentVariable("PSX_SANITY_B1_VERIFY", "0");
+            System.Environment.SetEnvironmentVariable("PSX_SANITY_B1_NBR", "0");
+            System.Environment.SetEnvironmentVariable("PSX_SANITY_B1_MAXTILES", "");
+            System.Environment.SetEnvironmentVariable("PSX_SANITY_B1_MAXMIN", "8");
+            try { CitySanity.RunBuildings(); Keep("oldtail"); }
+            catch (System.Exception ex) { Debug.LogException(ex); }
+        }
+
         public static void Run()
         {
             var log = new StringBuilder();
