@@ -583,9 +583,17 @@ namespace PSXRacing.City
                 }
                 foreach (var piece in lotOut)
                 {
-                    int v0 = gb.v.Count;
-                    foreach (var p in piece) { gb.v.Add(p); gb.uv.Add(GroundUV(paved, p.x + o.x, p.z + o.z)); }
-                    { int pt0_ = gb.t.Count; for (int k = 1; k + 1 < piece.Count; k++) { gb.t.Add(v0); gb.t.Add(v0 + k + 1); gb.t.Add(v0 + k); } ProvHook?.Invoke(gb, gb.t, pt0_); }
+                    // (round L2, CityMeshes.GroundFix.cs) a piece on a lot entrance's way widened to the walk's cut: the apron's concrete
+                    bool pv = paved;
+                    var gbp = gb;
+                    if (!paved && GroundGapFixOn)
+                    {
+                        var mid = Vector3.zero; foreach (var q in piece) mid += q; mid /= piece.Count;
+                        if (LotEntWideAt(map, mid.x + o.x, mid.z + o.z)) { pv = true; gbp = GroundBucket(true); }
+                    }
+                    int v0 = gbp.v.Count;
+                    foreach (var p in piece) { gbp.v.Add(p); gbp.uv.Add(GroundUV(pv, p.x + o.x, p.z + o.z)); }
+                    { int pt0_ = gbp.t.Count; for (int k = 1; k + 1 < piece.Count; k++) { gbp.t.Add(v0); gbp.t.Add(v0 + k + 1); gbp.t.Add(v0 + k); } ProvHook?.Invoke(gbp, gbp.t, pt0_); }
                     FreePoly(piece);
                 }
                 lotOut.Clear();

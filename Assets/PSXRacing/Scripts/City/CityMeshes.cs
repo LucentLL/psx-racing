@@ -2870,7 +2870,8 @@ namespace PSXRacing.City
         }
 
         static bool PavedAt(CityMap map, float x, float z) =>
-            (Ground2On ? G2PavedAt(map, x, z) : PavedCell(map, Mathf.FloorToInt(x / LatticeCell), Mathf.FloorToInt(z / LatticeCell))) || ApronAt(map, x, z);
+            (Ground2On ? G2PavedAt(map, x, z) : PavedCell(map, Mathf.FloorToInt(x / LatticeCell), Mathf.FloorToInt(z / LatticeCell))) || ApronAt(map, x, z) ||
+            (GroundGapFixOn && LotEntWideAt(map, x, z));   // (round L2) the way paved across the walk's cut (CityMeshes.GroundFix.cs)
 
         // ------------------------------------------------------------------
         //  Branches: a ramp beside its mainline, the minor arm of a fork.

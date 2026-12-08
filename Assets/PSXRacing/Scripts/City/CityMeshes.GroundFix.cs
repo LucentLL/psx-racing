@@ -45,6 +45,63 @@ namespace PSXRacing.City
             public static double MaxStepMs => maxStepTicks * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
         }
 
+        // ---- NO GRASS BETWEEN THE WALK AND THE LOT (round L2, the owner's shot 2: "you can see through the ground to
+        //      drawn layers underneath" - the green sliver at the corridor / walk corner) -------------------------------
+        /// <summary>
+        /// A lot entrance's way (its corridor from the pavement's edge to the lot, a link between two lots) is paved
+        /// across the WALK'S CUT, not only the throat: the ground pieces and verge strips within the way's half width
+        /// + the curb cut's taper (LotEntTaperM, 1 m) either side, from the pavement's edge to half a metre past where
+        /// the way meets the lot, take the concrete of the apron instead of grass - the grass that showed between the
+        /// corridor's asphalt, the walk's back and the apron's concrete. Material only: no vertex moves, no triangle is
+        /// added or dropped (the kerbs and the curb cut read ApronAt, untouched). PSX_CITY_GROUNDFIX on and
+        /// PSX_CITY_GROUNDFIX_GAPS not "0".
+        /// </summary>
+        public static bool GroundGapFixOn => GroundFixOn && System.Environment.GetEnvironmentVariable("PSX_CITY_GROUNDFIX_GAPS") != "0";
+        static Dictionary<long, List<Vector2[]>> gfWideByTile;
+        static CityMap gfWideFor; static int gfWideN = -1;
+        static readonly object gfWideLock = new object();
+
+        /// <summary>Is the plan point within a lot entrance's way widened to the walk's cut (see above)?</summary>
+        static bool LotEntWideAt(CityMap map, float x, float z)
+        {
+            if (!LotEntOn || !LotsOn || lotEntMapFor != map || lotEntWays.Count == 0) return false;
+            if (gfWideFor != map || gfWideN != lotEntWays.Count || gfWideByTile == null)
+                lock (gfWideLock)
+                    if (gfWideFor != map || gfWideN != lotEntWays.Count || gfWideByTile == null)
+                    {
+                        var by = new Dictionary<long, List<Vector2[]>>();
+                        foreach (var w in lotEntWays)
+                        {
+                            var t = new Vector2(-w.n.y, w.n.x);
+                            float hw = w.half + LotEntTaperM;
+                            var Q = new[] { w.mouth - t * hw, w.mouth + t * hw, w.mouth + w.n * (w.gap + 0.5f) + t * hw, w.mouth + w.n * (w.gap + 0.5f) - t * hw };
+                            float x0 = Mathf.Min(Mathf.Min(Q[0].x, Q[1].x), Mathf.Min(Q[2].x, Q[3].x)), x1 = Mathf.Max(Mathf.Max(Q[0].x, Q[1].x), Mathf.Max(Q[2].x, Q[3].x));
+                            float z0 = Mathf.Min(Mathf.Min(Q[0].y, Q[1].y), Mathf.Min(Q[2].y, Q[3].y)), z1 = Mathf.Max(Mathf.Max(Q[0].y, Q[1].y), Mathf.Max(Q[2].y, Q[3].y));
+                            for (int tx = Mathf.FloorToInt(x0 / TileSize); tx <= Mathf.FloorToInt(x1 / TileSize); tx++)
+                                for (int tz = Mathf.FloorToInt(z0 / TileSize); tz <= Mathf.FloorToInt(z1 / TileSize); tz++)
+                                {
+                                    long k = LotTileKey(tx, tz);
+                                    if (!by.TryGetValue(k, out var l)) by[k] = l = new List<Vector2[]>(4);
+                                    l.Add(Q);
+                                }
+                        }
+                        gfWideByTile = by; gfWideFor = map; gfWideN = lotEntWays.Count;
+                    }
+            if (!gfWideByTile.TryGetValue(LotTileKey(Mathf.FloorToInt(x / TileSize), Mathf.FloorToInt(z / TileSize)), out var list)) return false;
+            foreach (var Q in list)
+            {
+                bool inside = true; float s0 = 0f;
+                for (int c = 0; c < 4 && inside; c++)
+                {
+                    var a = Q[c]; var b = Q[(c + 1) % 4];
+                    float s = (b.x - a.x) * (z - a.y) - (b.y - a.y) * (x - a.x);
+                    if (c == 0) s0 = s; else if (s * s0 < 0f) inside = false;
+                }
+                if (inside) return true;
+            }
+            return false;
+        }
+
         const int GfN = 512;
         const float GfStep = TileSize / GfN;
         const float GfBelowM = 0.05f, GfAboveM = 0.60f;
