@@ -1,3 +1,51 @@
+# CITY FAULTS ROUND B - BUILDING FLOORS 12-07 (agent city-bases; branch `city-bases` from mountain-nm e1fcf3d7; PUSHED, NOT merged, NOT built)
+
+The owner 12-07 on PC107: "Stores entrances are halfway underground". Check -> fix -> proof, EDITOR only (PSXPerf, edit mode, batch, silent; no play mode, no exe).
+**Switch `PSX_CITY_FLOORFIX`, default ON** (0 = the old floors). Sub-switch `PSX_CITY_FLOORFIX_WALK` (default ON: the frontage sees the street's side as drawn). LAB row `cityfloors` (BuiltIn: a city bake decides it).
+**The build needs a CITY RE-BAKE** (CityTileCache, every tile, + the far skyline / proxies; CityBeacons reads the new floor). No data re-export.
+
+## MET / NOT MET
+- **Check first: MET.** `SANITY B1` (`Editor/CitySanity.Buildings.cs`, `PartB1`; + the minimal `Editor/CitySanity.cs` whose `Run()` calls every `Part*()` by reflection - the J round adds the same file, keep one). Whole city as built: 9,679 tiles, 37,462 footprints + 672 fill boxes, 15-19 min.
+- **Baseline (mountain-nm's floors): MET.** OLD = the old rule's floor on the same walls, recorded by the same build; 60 tiles built both ways: 546 walls, max |floor diff| **0.000 m**, max |foot diff| 0.000 m.
+- **B1 down a lot: MET.** **SANITY B1 OLD 12,788 | NEW 2,254** of 14,208 non-house buildings with an entrance wall (-82 %). Sunk > 0.15 m **12,441 | 1,552**; > 0.5 m 8,780 | 172; > 1 m 4,868 | 77; > 2 m 1,565 | 52.
+- **No floating ones: NOT MET.** Floating > 0.15 m **454 | 766** (> 0.5 m 134 | 162): door steps at the middle of a stepped bay on steep lots (strip-centre bays 101 | 381, lettered fronts 120 | 157); 222 Uptown ground-floor doors were already over the walk (GfFloorAt's own step, unchanged: 222 | 222).
+- **No other SANITY class / line gate class up: MET by construction, gate NOT RUN.** Road, ground, curb, barrier, water, rail and lamp meshes identical to the bit OLD | NEW on 60/60 verify tiles (the gate's and J/L's input); the gate reads no building. The whole-city gate (25+ min of the shared lock) was not run; J1-J4 / L1 / G1-G2 parts are not in this branch.
+- **Pictures: MET** (editor, 3832 x 2054, noon and night, OLD | NEW, zoomed crop + one-line label): 5 probable spots of his (fi 18310 S McDowell St lot, 11639 N College St, 15164 E 10th St, 15246 E 11th St, 49 Metropolitan Ave) + 4 worst (fi 1 Morehead Medical shop row, 26114 Morehead Ridge Dr, 32369 E MLK Jr Blvd, 31605 N Davidson St). Street frames at chase height (2.2 m), 12 m out of the entrance wall - not the chase camera behind a car. His exact building is still not pinned.
+- **Cost: MET** (60 verify tiles, OLD and NEW built in turn): build 9,976 | 9,964 ms (-0.1 %); building triangles 112,419 | 120,809 (**+7.46 %**: plinths, stepped runs with their own canopy and sign); building submeshes (draws) **315 | 315** (no new material). Whole-city NEW: building triangles 20,717,528 on the 9,679 tiles.
+
+## The check: `SANITY B1`
+- `-executeMethod PSXRacing.EditorTools.CitySanity.RunBuildings` (or `CitySanity.Run`). Builds each tile as the game does and reads `CityMeshes.FloorAudit`: every ENTRANCE wall drawn - a lettered shopfront's 6 m fronts, a strip centre's 7.5 m bays, an Uptown ground-floor door (GfFloorAt), a fill box's front, the street wall (best facing its nearest street) of every other non-house building - with the floor drawn there.
+- Surface = the tile's own DRAWN ground and road meshes (lattice, verges, lots, walks, plazas, pavement), the highest non-vertical triangle 1 m out of the wall, every metre along it (outside the tile or over nothing: the lattice, 10.6 % of samples).
+- SUNK = that surface over the floor anywhere along an entrance (glass buried). FLOATING = a door's floor over the surface at the door (a front's / bay's middle, a GF door), or a wall's foot over the surface (air). > 0.15 m fails.
+- Writes `city_sanity_b1.txt / .csv / _worst.tsv` (every building, world x/z, lat/lon). Env: `PSX_SANITY_B1_VERIFY=N`, `_BOX`, `_SKIP` + `_MAXMIN` (two holds), `_MAXTILES`, `_MODE`.
+
+## The fix (`Scripts/City/CityMeshes.FloorFix.cs`, new)
+- A non-house building's floor = the drawn frontage's HIGHEST along its ONE entrance wall (the wall facing its nearest street best - a strip centre: its lot - the shopfront's own rule), 1 m out: the lattice plane, or the street's side as drawn (a walk's slab ~crown + 0.12; else the shoulder; then the verge 1V:4H over the land). Walls still run to the LOWEST ground; the roof rises with the floor.
+- A shopfront STEPS: each lettered 6 m front / 7.5 m bay its own floor (door at the walk, at most 10 cm of glass buried at its high end); fronts within 5 cm one run (one floor, canopy, sign); a stone plinth under each run (column-7 stone in the facade bucket); the wall's atlas over a lower run to the band line.
+- Other walls: where the ground falls below the floor by up to 1.2 m a stone plinth (storeys start whole at the floor); deeper, the storeys go on down (the first frames showed a 3-5 m blank stone wall at E 10th St - redone).
+- Parts take their outline's floor; read off the plan as mapped, so tiles, far skyline and proxies agree (no roof jump at the hand-over). Houses keep their pads; landmarks, decks and churches unchanged; no street within 70 m + half its size: the old floor.
+- Files: NEW `CityMeshes.FloorFix.cs`; **shared** `CityMeshes.cs` (building sections only: BuildBuildings, EmitWallStyled's floor argument, EmitFootprint's floor / plinth / audit hooks); `CityMeshes.GroundFloors.cs` (audit hook in GfFloorAt, GfBegin's old band line for the audit; drawing unchanged); `CityMeshes.Proxies.cs` (EmitLotShape); `CityBeacons.cs` (tower height reads the new floor, uncached); **shared** `Scripts/Lab/LabSwitches.cs` (one BuiltIn row); editor `CitySanity.cs`, `CitySanity.Buildings.cs`, `FloorFixShots.cs` (+ metas).
+
+## Numbers by kind (OLD | NEW; fail = sunk or floating > 0.15 m)
+| kind | n | fail | sunk >0.15 | >0.5 | >1 | >2 | float >0.15 | >0.5 |
+|---|---|---|---|---|---|---|---|---|
+| shops core (lettered) | 2,034 | 1,884 / 577 | 1,816 / 451 | 1,335 / 40 | 748 / 2 | 236 / 0 | 120 / 157 | 12 / 17 |
+| shops coverage (bays) | 6,655 | 5,934 / 676 | 5,876 / 321 | 4,050 / 17 | 2,168 / 0 | 626 / 0 | 101 / 381 | 24 / 47 |
+| Uptown GF bays | 302 | 222 / 222 | 7 / 7 | 0 / 0 | 0 / 0 | 0 / 0 | 222 / 222 | 98 / 98 |
+| brick low | 3,328 | 2,948 / 166 | 2,946 / 163 | 2,039 / 15 | 1,102 / 8 | 346 / 4 | 3 / 3 | 0 / 0 |
+| midrise | 1,143 | 1,088 / 179 | 1,088 / 178 | 912 / 49 | 653 / 39 | 285 / 28 | 1 / 1 | 0 / 0 |
+| tower glass | 74 | 74 / 38 | 74 / 38 | 68 / 33 | 60 / 28 | 42 / 20 | 0 / 0 | 0 / 0 |
+| fill box shopfront | 230 | 224 / 155 | 220 / 153 | 148 / 15 | 56 / 0 | 10 / 0 | 7 / 2 | 0 / 0 |
+| fill box plain | 442 | 414 / 241 | 414 / 241 | 228 / 3 | 81 / 0 | 20 / 0 | 0 / 0 | 0 / 0 |
+- Residual NEW worst: one multi-part complex on E MLK Jr Blvd / S Brevard St (fi 32360-32371, sunk 5.8-9.3 m: its parts share the outline's floor, which faces the low street), the stadium's parts (landmark 14) and fi 32120 (landmark 16) - landmarks keep the old floor by design. Most residual sunk is 0.15-0.5 m: the drawn surface over the rule's lattice frontage is +0.10 m or more on 10.8 % of samples (p99 +0.45 m) - lot curbs, graded house lots, pavement within 1 m - not yet read by the rule.
+- Iteration 1 (multi-wall max, uncapped plinth; same check): OLD 12,787 | NEW 2,221 - the final rule trades 33 more fails for no tall blank plinths and one entrance wall.
+
+## Sheets, outputs
+- Sheets (18): art `Review\CityFaults_2026-12-07\B_floors\B1_<spot>_<noon|night>.jpg`. Scratch `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\cityfaults1207\b\`: `full2_city_sanity_b1.txt / .csv / _worst.tsv` (final), `full1_*` (iteration 1), `shots2\` (PNGs), `sheets.py`, `run_job.ps1`, `b1_merge.py`, logs `full1.log`, `full2.log`.
+
+## Not verified
+- Nothing in an exe or after a city re-bake (the bake, the far skyline and proxies were not built here; the far roofs follow by construction). The whole-city line gate not run (input identical on 60 tiles). No OLD build of every tile (OLD numbers are the old rule's floors recorded on the same walls; verified bit-exact on 60 tiles). His exact building not pinned. LAB row and LAB check not run. The beacons' tower test only reads the floor (no frame of a beacon).
+
 # PC107 SHIPPED 12-07 15:09 (coordinator): both shortcuts open `C:\Users\mcgee\PSXRelease\Win64_PC107`; PC106 recycled
 
 **Source** mountain-nm e96a6f38 (PC106 + the night4-prod merge), exe 13:51, PLAYER ONLY, city bake reused d3548df5f765. Build log 0 shader errors.
