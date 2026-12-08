@@ -134,24 +134,47 @@ namespace PSXRacing.City
             }
             float half = LotEntThroatHalf;
             float best = float.MaxValue; int bE = -1, bSide = 0; float bS = 0f; LotPathInfo bInfo = default;
+            // (the record) why no place: the edges whose whole stretch along the lot lies within a drawn curb return,
+            // and the path's own reasons at the places outside them (the side the lot is on)
+            int inReturn = 0, tried = 0; leMeetWhy.Clear();
+            var sbR = new System.Text.StringBuilder();
             foreach (var kv in leEdgeRange)
             {
                 var e = map.edges[kv.Key];
-                float lo = Mathf.Max(kv.Value.x, LeMeetCorner(map, tr, e, e.a, half));
-                float hi = Mathf.Min(kv.Value.y, e.length - LeMeetCorner(map, tr, e, e.b, half));
-                if (hi < lo) continue;
+                float cA = LeMeetCorner(map, tr, e, e.a, half), cB = LeMeetCorner(map, tr, e, e.b, half);
+                float lo = Mathf.Max(kv.Value.x, cA);
+                float hi = Mathf.Min(kv.Value.y, e.length - cB);
+                if (hi < lo)
+                {
+                    inReturn++;
+                    if (sbR.Length < 160) sbR.Append($" e{e.index} [{kv.Value.x:0.0}-{kv.Value.y:0.0} of {e.length:0.0} m; clear from {cA:0.0} to {e.length - cB:0.0}]");
+                    continue;
+                }
                 int n = Mathf.Max(1, Mathf.CeilToInt((hi - lo) / 0.5f));
                 for (int side = -1; side <= 1; side += 2)
                     for (int k = 0; k <= n; k++)
                     {
                         float s = lo + (hi - lo) * k / n;
                         if (e.ElevatedAt(s)) continue;
-                        if (!LotPath(map, e, s, side, 0f, li, LotFixMeetM + 6f, false, false, false, out var info) || !LotPathFirstIs(map, info, li)) continue;
+                        tried++;
+                        if (!LotPath(map, e, s, side, 0f, li, LotFixMeetM + 6f, false, false, false, out var info))
+                        {
+                            if (info.why != "the lot is not reached") leMeetWhy[info.why] = (leMeetWhy.TryGetValue(info.why, out int c0) ? c0 : 0) + 1;
+                            continue;
+                        }
+                        if (!LotPathFirstIs(map, info, li)) { leMeetWhy["another lot's asphalt first"] = (leMeetWhy.TryGetValue("another lot's asphalt first", out int c1) ? c1 : 0) + 1; continue; }
                         float score = info.gap + (info.stallsAcross ? 4f : 0f) + e.cls * 3f;
                         if (score < best) { best = score; bE = e.index; bS = s; bSide = side; bInfo = info; }
                     }
             }
-            if (bE < 0) return false;
+            if (bE < 0)
+            {
+                string why = leMeetWhy.Count == 0 ? (inReturn > 0 ? "every stretch along it within a junction's drawn curb return" : "not reached square off the street") : "";
+                foreach (var kv in leMeetWhy) why += (why.Length > 0 ? "; " : "") + kv.Key + " x" + kv.Value;
+                LotFixMeetWhyCount[leMeetWhy.Count == 0 ? why : "the path: " + LeTopWhy()] = (LotFixMeetWhyCount.TryGetValue(leMeetWhy.Count == 0 ? why : "the path: " + LeTopWhy(), out int c2) ? c2 : 0) + 1;
+                if (LotFixMeetAt.Count < 80) LotFixMeetAt.Add($"NO CUT lot {li} ({0.5f * (b.x + b.z):0}, {0.5f * (b.y + b.w):0}): {why}; {tried} places tried, {inReturn} stretch(es) within a drawn return:{sbR}");
+                return false;
+            }
             var be = map.edges[bE];
             ents.Add(new CityMap.LotEntrance { edge = bE, s = bS, side = (sbyte)bSide, half = half });
             LotEntCorridor(map, be, bS, bSide, half, li, bInfo.gap, lots);
@@ -160,12 +183,22 @@ namespace PSXRacing.City
             return true;
         }
         public static readonly List<string> LotFixMeetAt = new List<string>();
+        public static readonly SortedDictionary<string, int> LotFixMeetWhyCount = new SortedDictionary<string, int>();
+        static readonly SortedDictionary<string, int> leMeetWhy = new SortedDictionary<string, int>();
+        static string LeTopWhy()
+        {
+            string w = ""; int n = -1;
+            foreach (var kv in leMeetWhy) if (kv.Value > n) { n = kv.Value; w = kv.Key; }
+            return w;
+        }
 
         /// <summary>How far from a node a meet cut's middle may come: the throat clear of the junction's drawn
-        /// curb return (the fan's reach on the edge) and of the cross street's pavement; 1 m from a plain end.</summary>
+        /// curb return (the fan's reach on the edge) and of the cross street's pavement; 1 m from a dead end; at a
+        /// node where the street only runs on (two edges) the throat may straddle it.</summary>
         static float LeMeetCorner(CityMap map, Trims tr, CityMap.Edge e, int node, float half)
         {
             var ne = map.nodeEdges[node];
+            if (ne.Count == 2) return 0f;
             if (ne.Count < 3) return half + 1f;
             float w = 0f;
             foreach (int oi in ne) if (oi != e.index) w = Mathf.Max(w, map.edges[oi].HalfMax);
@@ -1494,7 +1527,7 @@ namespace PSXRacing.City
             if (LotFixOn)
             {
                 leRelaxed = true;
-                LotFixMeetAt.Clear();
+                LotFixMeetAt.Clear(); LotFixMeetWhyCount.Clear();
                 Trims meetTrims = null;
                 try
                 {
@@ -1557,7 +1590,13 @@ namespace PSXRacing.City
             LotEntStats.ms = (float)clock.Elapsed.TotalMilliseconds;
             LotEntStats.msDerive = LotEntStats.ms - LotEntStats.msUsable - LotEntStats.msTouch;
             Debug.Log("[City] " + LotEntStats.Line());
-            if (LotFixOn && LotFixMeetAt.Count > 0) Debug.Log("[City] LOT FIX: the meet cuts (a street curb cut by the drawn curb return):\n  " + string.Join("\n  ", LotFixMeetAt));
+            if (LotFixOn && LotFixMeetAt.Count > 0)
+            {
+                var sbm = new System.Text.StringBuilder($"[City] LOT FIX: the lots that meet a street (15 m) and had no place by the eased rule - {LotEntStats.meetCut} given a street curb cut by the drawn curb return's rule; why not, the rest:");
+                foreach (var kv in LotFixMeetWhyCount) sbm.Append($"\n  {kv.Value,4}  {kv.Key}");
+                foreach (var s in LotFixMeetAt) sbm.Append("\n    ").Append(s);
+                Debug.Log(sbm.ToString());
+            }
             if (LotFixOn && LotFixWhyCount.Count > 0)
             {
                 var sb = new System.Text.StringBuilder("[City] LOT FIX: the lots within 60 m of a street the eased frontage found no place for, why:");
