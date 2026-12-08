@@ -45,8 +45,10 @@ namespace PSXRacing.City
         /// where the run is short but never under <see cref="ThruHoldMinM"/> (a taper that ends at the stop bar is
         /// the diagonal yellow of the owner's shot 1).</summary>
         public const float ThruHoldM = 30f, ThruHoldMinM = 10f;
-        /// <summary>No arm moves by more than a lane.</summary>
-        public const float ThruMaxArmM = 3.7f;
+        /// <summary>No arm moves by more than this (its curbs and walks move with it: a full lane, 3.66 m, opened grass
+        /// strips and moved lamps in the first pictures at E 7th St / N McDowell St): a lane's jog is shared, half each
+        /// where both arms have room, at worst 2.5 / 1.16 m.</summary>
+        public const float ThruMaxArmM = 2.5f;
         /// <summary>A jog this small is left alone (the check counts over 0.5 m).</summary>
         public const float ThruMinM = 0.3f;
         /// <summary>A road shorter than this between two junction nodes is an inner road of a split junction
