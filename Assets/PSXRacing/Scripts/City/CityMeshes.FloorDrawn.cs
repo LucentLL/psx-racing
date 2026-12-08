@@ -52,14 +52,14 @@ namespace PSXRacing.City
         public static class FloorDrawnStats
         {
             public static long gatherTicks, readTicks, tris, reads, drawn, model;
-            public static int tiles, pads, padRuns, padsTooTall;
+            public static int tiles, pads, padRuns, padsTooTall, padsEdge;
             public static double maxGatherMs, maxChunkMs, padM2, padMaxFace, padLatM2;
-            public static void Reset() { gatherTicks = readTicks = tris = reads = drawn = model = 0; tiles = pads = padRuns = padsTooTall = 0; maxGatherMs = maxChunkMs = padM2 = padMaxFace = padLatM2 = 0; }
+            public static void Reset() { gatherTicks = readTicks = tris = reads = drawn = model = 0; tiles = pads = padRuns = padsTooTall = padsEdge = 0; maxGatherMs = maxChunkMs = padM2 = padMaxFace = padLatM2 = 0; }
             public static string Line()
             {
                 double f = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
                 return $"drawn frontage reads: {tiles} tiles gathered ({tris} triangles) in {gatherTicks * f:0} ms (max {maxGatherMs:0.0} ms a tile, the longest step {maxChunkMs:0.0} ms), {reads} reads in {readTicks * f:0} ms: {drawn} on a drawn surface, {model} on the model (outside the tile or over nothing); " +
-                       $"raised walks (PSX_CITY_FLOORFIX_PADS {(FloorPadsOn ? "ON" : "OFF")}): {pads} bays in {padRuns} runs, {padM2:0} m2 ({padLatM2:0} m2 over the ground mesh's lattice: round L's G1 rises by at most that), tallest face {padMaxFace:0.00} m, {padsTooTall} steep bays left buried (a face over {PadMaxFaceM:0.0} m)";
+                       $"raised walks (PSX_CITY_FLOORFIX_PADS {(FloorPadsOn ? "ON" : "OFF")}): {pads} bays in {padRuns} runs, {padM2:0} m2 ({padLatM2:0} m2 over the ground mesh's lattice: round L's G1 rises by at most that), tallest face {padMaxFace:0.00} m, {padsTooTall} steep bays left buried (a face over {PadMaxFaceM:0.0} m), {padsEdge} left buried at a tile's edge or over nothing drawn";
             }
         }
 
@@ -255,15 +255,19 @@ namespace PSXRacing.City
         /// <summary>The frontage a shop front's door opens on at plan point p: the tile's drawn surface there
         /// (round B2), else - outside the tile, over nothing drawn, the far skyline, a proxy, the switch off -
         /// PC108's model (<see cref="FrontY"/>).</summary>
-        static float FrontD(CityMap map, Vector2 p)
+        static float FrontD(CityMap map, Vector2 p) => FrontD(map, p, out _);
+
+        /// <summary><see cref="FrontD(CityMap, Vector2)"/>; <paramref name="drawn"/>: read off the tile's drawn surface (not the model).</summary>
+        static float FrontD(CityMap map, Vector2 p, out bool drawn)
         {
+            drawn = false;
             float m = FrontY(map, p);
             if (!fdTile || !inBuild || skylineBuild || proxyBuild) return m;
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             bool hit = FdTop(p, m + FdOverM, out float y);
             FloorDrawnStats.readTicks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
             FloorDrawnStats.reads++;
-            if (hit) { FloorDrawnStats.drawn++; return y; }
+            if (hit) { FloorDrawnStats.drawn++; drawn = true; return y; }
             FloorDrawnStats.model++;
             return m;
         }
@@ -334,20 +338,23 @@ namespace PSXRacing.City
         public const float PadMaxFaceM = 1.0f;
         /// <summary>The walk starts this far inside the wall (no seam at the shop's foot) and its faces go this far into the lot.</summary>
         const float PadInM = 0.05f, PadSinkM = 0.05f;
-        static readonly float[] padDepths = { 0.3f, FrontOutM, PadDeepM };
+        static readonly float[] padDepths = { 0.3f, 0.7f, FrontOutM, 1.5f, PadDeepM };
 
         /// <summary>A raised walk in front of [pa, pc]: its top, the highest drawn surface under it (along the wall
-        /// every metre, 0.3 m, 1 m and its depth out); false where its face would stand over <see cref="PadMaxFaceM"/>.</summary>
+        /// every half metre, 0.3 to 2 m out); false where its face would stand over <see cref="PadMaxFaceM"/>, or where
+        /// any of it is not this tile's drawn surface (outside the tile, over nothing drawn: no walk across a tile's edge,
+        /// whose far side the tile cannot read).</summary>
         static bool PadFits(CityMap map, Vector2 pa, Vector2 pc, Vector2 n, out float top)
         {
             float len = Vector2.Distance(pa, pc);
-            int k = Mathf.Max(2, Mathf.CeilToInt(len));
+            int k = Mathf.Max(2, Mathf.CeilToInt(len * 2f));
             top = float.NegativeInfinity;
             float low = float.PositiveInfinity;
             foreach (float d in padDepths)
                 for (int j = 0; j <= k; j++)
                 {
-                    float y = FrontD(map, Vector2.Lerp(pa, pc, j / (float)k) + n * d);
+                    float y = FrontD(map, Vector2.Lerp(pa, pc, j / (float)k) + n * d, out bool drawn);
+                    if (!drawn) { FloorDrawnStats.padsEdge++; return false; }
                     top = Mathf.Max(top, y);
                     if (d == PadDeepM) low = Mathf.Min(low, y);
                 }

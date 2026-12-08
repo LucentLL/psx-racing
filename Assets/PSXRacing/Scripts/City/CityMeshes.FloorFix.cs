@@ -316,13 +316,21 @@ namespace PSXRacing.City
             // (round B2, CityMeshes.FloorDrawn.cs: the tile's drawn surface in front, where it draws one)
             hi = FrontHighD(map, pa, pc, n);
             var m = (pa + pc) * 0.5f + n * FrontOutM;
-            door = FrontD(map, m);
-            // (round B2: the walk under the whole doorway, its lowest - the middle +- 0.75 m every quarter metre -
-            // where the walk or lot changes under the door, or slopes across it: the door never stands a step over any of it)
-            if (FloorDrawnOn)
+            door = FrontD(map, m, out bool dDrawn);
+            // (round B2: the walk under the whole doorway, its lowest - the middle +- 0.5 m every quarter metre - where it
+            // slopes across the door: the door never stands a step over any of it. Only the tile's drawn reads count (the
+            // model a read falls back to outside the tile is no walk), and a read more than DoorGapM under the middle's
+            // is a gap in the walk or a lower surface beside it, not the walk under the door)
+            if (FloorDrawnOn && dDrawn)
             {
+                float mid = door;
                 var along = (pc - pa).normalized * 0.25f;
-                for (int q = 1; q <= 3; q++) door = Mathf.Min(door, Mathf.Min(FrontD(map, m - along * q), FrontD(map, m + along * q)));
+                for (int q = 1; q <= 2; q++)
+                    for (int sg = -1; sg <= 1; sg += 2)
+                    {
+                        float y = FrontD(map, m + along * (q * sg), out bool dr);
+                        if (dr && y > mid - DoorGapM) door = Mathf.Min(door, y);
+                    }
             }
             return Mathf.Min(Mathf.Max(door, hi - StepBuryM), door + DoorFloatMaxM);
         }
@@ -345,6 +353,8 @@ namespace PSXRacing.City
         static readonly List<bool> stepPad = new List<bool>(64);
         /// <summary>(Round B2) a run's floor stands at most this far over the walk at any of its doors (B1's 0.15 m).</summary>
         const float DoorRunCapM = 0.13f;
+        /// <summary>(Round B2) a doorway read this far under the door's middle is a gap or a lower surface, not its walk.</summary>
+        const float DoorGapM = 0.15f;
         static readonly List<StepRun> stepRuns = new List<StepRun>(32);
         static readonly List<int> stepRunOf = new List<int>(64);
         static readonly List<float> stepCols = new List<float>(64);
