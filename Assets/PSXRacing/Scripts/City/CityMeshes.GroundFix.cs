@@ -31,8 +31,11 @@ namespace PSXRacing.City
     // ======================================================================
     public static partial class CityMeshes
     {
-        // (fix round 12-07: default OFF - G2, the ground seen in gaps, is not down yet; PSX_CITY_GROUNDFIX=1 on, =roads the roads alone)
-        public static bool GroundFixOn = System.Environment.GetEnvironmentVariable("PSX_CITY_GROUNDFIX") == "1" || System.Environment.GetEnvironmentVariable("PSX_CITY_GROUNDFIX") == "roads";
+        // (fix round 12-07: default OFF - G2, the ground seen in gaps, was not down)
+        // (round L2, 12-08: DEFAULT ON - G1 137.5 -> 84.8 km2, G2 74,906 -> 73,588 m2 (gaps at a lot's edge -26 %), no fall
+        // hole, the live build's longest step 5.15 ms (Uptown 4.5) on 480 + 29 tiles; PSX_CITY_GROUNDFIX=0 = off, =roads the
+        // roads alone)
+        public static bool GroundFixOn = System.Environment.GetEnvironmentVariable("PSX_CITY_GROUNDFIX") != "0";
         public static bool GroundFixBuildings = System.Environment.GetEnvironmentVariable("PSX_CITY_GROUNDFIX") != "roads";
 
         /// <summary>The lattice triangles seen and dropped since the last reset, and the time it took (and the

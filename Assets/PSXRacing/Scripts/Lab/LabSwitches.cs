@@ -455,7 +455,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "groundfix", group = LabGroup.World, name = "ONE GROUND (NONE UNDER ROADS)", when = LabWhen.BuiltIn,
-                look = "DEFAULT OFF (review not passed: the ground seen in narrow gaps is not down). Built into the city tiles: the grass and concrete ground is no longer drawn under roads, junctions, lots, walks and plain buildings (it lay 10 cm under them, never seen, drawn every frame); a lot piece under a road is not drawn either. Fewer ground triangles; nothing seen changes. PSX_CITY_GROUNDFIX=1 = on; =roads keeps the ground under buildings. Bake-time, not live: an in-game A/B needs two city bakes.",
+                look = "DEFAULT ON (round L2, 12-08: hidden ground 137.5 -> 84.8 km2 city est., ground seen in gaps 74,906 -> 73,588 m2, no fall hole, a live tile build's longest step 5 ms). Built into the city tiles: the grass and concrete ground is no longer drawn under roads, junctions, lots, walks and plain buildings (it lay 10 cm under them, never seen, drawn every frame); a strip of ground under 2 m between two lots is paved and the kerbs that faced each other across it go (the owner's Plaza Midwood lots); a lot's kerb turns its corners (no ground in the wedge). PSX_CITY_GROUNDFIX=0 = off; =roads keeps the ground under buildings. Bake-time, not live: an in-game A/B needs two city bakes.",
                 env = new[] { "PSX_CITY_GROUNDFIX" }, requires = "CityMeshes.GroundFixOn",
             });
             Register(new LabRow
