@@ -19,7 +19,8 @@ namespace PSXRacing.EditorTools
     ///   J1 LINES CONTINUE: at every junction fan, each straight-through pair of arms (within 20 deg) whose
     ///      ribbons carry lines: the centre line (the middle of each arm's yellows, two-way arms) moved more
     ///      than 0.5 m sideways from one mouth to the other, or a lane line moved 0.5 - 1.8 m (further is a
-    ///      lane that ends or begins: a reason). Lateral = across the through direction, world metres.
+    ///      lane that ends or begins: a reason). Lateral = right of travel, off each arm's own way line (the
+    ///      way lines meet at the node: bend-proof), metres.
     ///   J2 STOP BARS: a stop bar (signal, or STOP) on a two-way approach whose left end lies past the drawn
     ///      centre line (its far side: over the oncoming lanes); the detail counts bars stopping > 0.6 m short.
     ///   J3 PAINT IN THE BOX: a split signalised junction's inner road (both ends 3+-arm nodes of one
@@ -56,7 +57,9 @@ namespace PSXRacing.EditorTools
             J1Lines(map, t, nodeJ, csv);
             J2Bars(map, js, csv);
             J3Box(map, t, js, csv);
-            J4Heads(map, t, js, csv);
+            // PSX_SANITY_J4=0: no heads (the 876 tile builds, ~7 min): J1-J3 in a minute
+            if (Environment.GetEnvironmentVariable("PSX_SANITY_J4") != "0") J4Heads(map, t, js, csv);
+            else Line("  J4 not run (PSX_SANITY_J4=0)");
             File.WriteAllText(JCsvPath("junctions"), csv.ToString());
             Line($"  junctions CSV: {JCsvPath("junctions")}");
         }
@@ -83,16 +86,19 @@ namespace PSXRacing.EditorTools
         }
 
         // ---------------------------------------------------------------- J1
-        static void JLaterals(CityMap.Edge e, float s, Vector2 o, Vector2 r, List<LineModel.LineAt> tmp, List<(float x, byte kind)> into)
+        /// <summary>An arm's drawn lines at its mouth as laterals in the frame of TRAVEL from arm A into arm B
+        /// (+ right of travel), each off its own arm's way line: the way lines meet at the node, so a line runs
+        /// straight on across the box when its lateral is the same on both arms, whatever the bend (a plan
+        /// projection read a bend with unequal trims as a jog). flip: the arm is travelled a -> b.</summary>
+        static void JLaterals(CityMap.Edge e, float s, bool flip, List<LineModel.LineAt> tmp, List<(float x, byte kind)> into)
         {
             into.Clear();
             LineModel.LinesAt(e, s, tmp);
             var lay = LineModel.LayoutOf(e);
-            var p = e.PointAt(s); var tan = e.TangentAt(s); var left = new Vector2(-tan.y, tan.x);
             foreach (var l in tmp)
             {
                 if (l.k < 0 || l.k >= lay.kind.Length) continue;
-                into.Add((Vector2.Dot(p + left * l.lat - o, r), lay.kind[l.k]));
+                into.Add((flip ? -l.lat : l.lat, lay.kind[l.k]));
             }
         }
 
@@ -153,8 +159,8 @@ namespace PSXRacing.EditorTools
                     {
                         var A = arms[i]; var B = arms[k];
                         if (Vector2.Dot(A.d, B.d) > -0.94f) continue;              // straight on, within 20 deg
-                        var D = (B.d - A.d).normalized; var R = new Vector2(D.y, -D.x);
-                        JLaterals(A.e, A.s, o, R, la, xa); JLaterals(B.e, B.s, o, R, lb, xb);
+                        // travel A -> B: A arrives at n (a -> b when its b end is n), B leaves it (a -> b from its a end)
+                        JLaterals(A.e, A.s, A.e.b == n, la, xa); JLaterals(B.e, B.s, B.e.a == n, lb, xb);
                         if (xa.Count == 0 || xb.Count == 0) continue;
                         pairs++;
                         string sub = null; float meas = 0f;
