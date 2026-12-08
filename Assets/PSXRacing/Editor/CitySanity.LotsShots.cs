@@ -57,10 +57,31 @@ namespace PSXRacing.EditorTools
                     if (f.Length < 3) continue;
                     string label = f[0];
                     Vector2 at, fwd, target;
-                    if (f[1] == "lot")
+                    if (f[1] == "lot" || f[1] == "lotin")
                     {
                         int li = int.Parse(f[2], I);
                         if (!LsLotPose(map, li, out at, out fwd, out target)) { log.Append($"{label}: lot {li} - no street within 400 m\n"); continue; }
+                        if (f[1] == "lotin")
+                        {
+                            // the owner's picture: in the lot, heading out to the street over its edge (14 m in, 2.5 m
+                            // aside so the car does not hide the edge)
+                            var side = new Vector2(-fwd.y, fwd.x);
+                            at = target + fwd * 14f + side * 2.5f;
+                            fwd = (target - at).normalized;
+                        }
+                    }
+                    else if (f[1] == "road")
+                    {
+                        // on the road nearest a point ("uptown": the Square), 25 m short of it, heading along the road
+                        Vector2 p0 = map.uptown;
+                        if (f[2] != "uptown") { var c = f[2].Split(','); p0 = new Vector2(float.Parse(c[0], I), float.Parse(c[1], I)); }
+                        if (!map.NearestRoadPoint(p0, 120f, true, out int ei, out float s0, out _)) { log.Append($"{label}: no road near\n"); continue; }
+                        var e = map.edges[ei];
+                        float sa = Mathf.Clamp(s0 - 25f, 0f, e.length);
+                        at = e.PointAt(sa); target = e.PointAt(s0);
+                        fwd = (target - at).sqrMagnitude > 1f ? (target - at).normalized : e.TangentAt(sa);
+                        // the right-hand lane
+                        at += new Vector2(fwd.y, -fwd.x) * 1.8f;
                     }
                     else if (f[1] == "square")
                     {

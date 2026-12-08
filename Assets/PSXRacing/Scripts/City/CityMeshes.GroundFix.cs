@@ -95,7 +95,7 @@ namespace PSXRacing.City
             if (phase == 1)
             {
                 // 2. what covers it: the roads' slots (collided), the walks, beds and pavers, and the verges
-                GfRaster(g, 1, gfBaseG, false); GfRaster(pv, 1, gfBaseP, false);
+                GfRaster(g, 3, gfBaseG, false); GfRaster(pv, 3, gfBaseP, false);
                 foreach (var s in RoadAndStructureSlots) if (s != Slot.Concrete) GfRaster(buckets[(int)s], 1);
                 GfRaster(buckets[(int)Slot.Sidewalk], 1);
                 GfRaster(buckets[(int)Slot.MedianBed], 1);
@@ -172,10 +172,12 @@ namespace PSXRacing.City
                     float y = w0 * a.y + w1 * b.y + w2 * c.y;
                     int k = j * GfN + i;
                     if (mode == 0) { float l = gfLat[k]; if (float.IsNaN(l) || y > l) gfLat[k] = y; }
-                    else if (mode == 1)
+                    else if (mode == 1 || mode == 3)
                     {
+                        // (mode 3, a verge or another ground piece over the lattice: at its level or over it, so the
+                        // ground seen does not drop where the lattice goes - half a millimetre for the float)
                         float l = gfLat[k];
-                        if (!float.IsNaN(l) && y >= l - GfBelowM && y <= l + GfAboveM) gfCov[k] = 1;
+                        if (!float.IsNaN(l) && y >= l - (mode == 3 ? 0.0005f : GfBelowM) && y <= l + GfAboveM) gfCov[k] = 1;
                     }
                     else
                     {
