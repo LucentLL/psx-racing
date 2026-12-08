@@ -32,9 +32,9 @@ namespace PSXRacing.City
     public static partial class CityMeshes
     {
         // (fix round 12-07: default OFF - G2, the ground seen in gaps, was not down)
-        // (round L2, 12-08: DEFAULT ON - G1 137.5 -> 84.8 km2, G2 74,906 -> 73,588 m2 (gaps at a lot's edge -26 %), no fall
-        // hole, the live build's longest step 5.15 ms (Uptown 4.5) on 480 + 29 tiles; PSX_CITY_GROUNDFIX=0 = off, =roads the
-        // roads alone)
+        // (round L2, 12-08: DEFAULT ON - the drop + the kerb corners: G1 136.9 -> 86.6 km2, G2 71,404 -> 70,784 m2, no fall hole
+        // (2,397 + 29 tiles); the live build's longest step 5.15 ms (Uptown 4.5) with the per-triangle clock (480 + 29 tiles);
+        // the line gate reads none of it (road slots only); PSX_CITY_GROUNDFIX=0 = off, =roads the roads alone)
         public static bool GroundFixOn = System.Environment.GetEnvironmentVariable("PSX_CITY_GROUNDFIX") != "0";
         public static bool GroundFixBuildings = System.Environment.GetEnvironmentVariable("PSX_CITY_GROUNDFIX") != "roads";
 
@@ -111,6 +111,11 @@ namespace PSXRacing.City
 
         // ---- NO KERBED STRIP BETWEEN TWO LOTS (round L2: the owner's "Parking lots with curbs that block the exit" at the
         //      Plaza Midwood block - lots 2187 and 1876 a 1.5 m strip of grass apart, a kerb facing a kerb across it) -------
+        /// <summary>(round L2) the strip rule below: OFF unless PSX_CITY_GROUNDFIX_LOTGAPS=1 (and the ground fix on) - its
+        /// paving goes into the road mesh's lot slot, which the line gate reads: on 110 tiles it raised KINK 58 -> 59 (two
+        /// pavement-edge turns of 0.80-0.84 deg against the 0.75 deg limit, Lawyers Road and North Tryon Street).</summary>
+        public static bool GroundLotGapsOn => GroundFixOn && System.Environment.GetEnvironmentVariable("PSX_CITY_GROUNDFIX_LOTGAPS") == "1";
+
         /// <summary>A strip of ground narrower than this between two lots' asphalt (or a lot's own across an inlet) is paved
         /// and loses its kerbs.</summary>
         /// (PSX_CITY_GROUNDFIX_LOTGAPM: metres, default 2 - the measured rule; the Plaza Midwood strip between lots 2187 and

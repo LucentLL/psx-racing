@@ -2094,7 +2094,7 @@ namespace PSXRacing.City
             // ground under 2 m (two lots the map drew a hand apart, a lot's own narrow inlet): the strip is paved instead
             // (LotGapPaveAt) - the kerbs that faced each other there shut one lot off from the next (the owner's shot 2)
             // (not while the lot entrance pass works: its kept result, charlotte_lotent*.bytes, is the same either way)
-            if (GroundGapFixOn && !lotEntPassRunning && LotAcrossNarrowGap(map, m, outw)) return false;
+            if (GroundLotGapsOn && !lotEntPassRunning && LotAcrossNarrowGap(map, m, outw)) return false;
             return true;
         }
 

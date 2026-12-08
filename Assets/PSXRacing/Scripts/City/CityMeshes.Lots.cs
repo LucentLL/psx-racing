@@ -590,7 +590,7 @@ namespace PSXRacing.City
                     {
                         var mid = Vector3.zero; foreach (var q in piece) mid += q; mid /= piece.Count;
                         // (round L2) a strip under 2 m between lots: the lots' asphalt, flush (as a yard), no ground there
-                        if (LotGapPaveAt(map, mid.x + o.x, mid.z + o.z))
+                        if (GroundLotGapsOn && LotGapPaveAt(map, mid.x + o.x, mid.z + o.z))
                         {
                             EmitFlat(buckets[(int)SlotOf(JunctionProfile, Surface.AsphaltOld)], piece, o, false);
                             FreePoly(piece);

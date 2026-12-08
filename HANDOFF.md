@@ -1,3 +1,216 @@
+# ROUND L2 - LOTS OPEN TO THEIR STREET, NO SEE-THROUGH GROUND 12-08 (agent city-lots2; branch `city-lots2` from mountain-nm 51324aea; PUSHED, NOT merged, NOT built): L1 NOT MET (773 -> 754 with LOTFIX on; < 100 needs the map's minor streets: 613 of the 754 have no street of the map within 160 m) | L1d NEW CHECK (as drawn) 1,609 -> 1,586 | G2 MET (falls) | G1 MET (-37 %) | the drop's longest live step 119 -> 5.15 ms, no fall hole | PSX_CITY_GROUNDFIX DEFAULT ON (the drop + the kerb corners; the strip rule PSX_CITY_GROUNDFIX_LOTGAPS OFF: KINK +1) | PSX_CITY_LOTFIX DEFAULT OFF | the owner's Plaza Midwood strip NOT changed (2.6 m) | whole-city line gate NOT run | the build needs a CITY RE-BAKE
+
+The owner (PC107, 12-07): "Parking lots with curbs that block the exit. And you can see through the ground to drawn layers
+underneath...that's wasted resources and faulting map-making." Brief `scratchpad\cityfaults1207\BRIEF_round2.md` (round L2).
+EDITOR proof only (PSXPerf, edit mode, batch, silent; no play mode, no exe, never PSXLab). Runs, CSVs, dumps, sheets:
+`C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\cityfaults1207\l2\`
+(`out\` the reports and CSVs, `dumps_base\` / `dumps_new\` plan views of the drawn triangles, `sheets\` the pictures,
+`h1_*.log` ... `h4_*.log` the Unity logs). OLD = mountain-nm 51324aea's code (both switches 0) + the new check part (Hold 1,
+measured before any fix); NEW = the committed code with PSX_CITY_LOTFIX=1 and PSX_CITY_GROUNDFIX=1.
+
+## 1. The checks (new part `Editor/CitySanity.LotsDrive.cs`; CitySanity.cs and round L's CitySanity.Lots.cs untouched)
+`-executeMethod PSXRacing.EditorTools.CitySanity.RunLotsDrive` (and `PartLotsDrive` in `CitySanity.Run`; PSX_SANITY_DRIVE=0
+skips it). PSX_SANITY_L2PARTS: L1 (round L's L1, unchanged), DRIVE, G, DUMP, GAPTILES, TILES. All from the DRAWN meshes
+(CityMeshes.Build: the tiles the game stands up):
+- **L1d - can a car DRIVE in, as drawn** (the brief: "a car-sized path from a street lane into the lot over the drawn
+  meshes"): for every entrance (4,457 OLD) the way from 2.5 m inside the pavement's edge (the lane) square in to 3 m inside
+  its lot, three lines 0.9 m apart, every 0.25 m, over the collided surfaces as built (the ground mesh - lattice, walks, LOT
+  KERBS, beds - and the road mesh - roads, fans, lots, corridors): no step over 10 cm, no metre over 20 %, no hole, no wall
+  (barrier, guardrail, noise wall, building) 0.25-1.6 m over the floor in the car's box. A lot passes on its own way (the
+  audit's entrance) or THROUGH a lot that passes - and the join between the two is driven as drawn too (2.5 m back to
+  3.8 m on, square across the edge where one lot's asphalt meets the other's). Counted BESIDE L1 (L1 is not redefined).
+- **G2e - the owner's shot-2 kind at each entrance**: in the entrance's window (the pavement's edge to 1 m inside the lot,
+  the way's width + 1.5 m either side, 0.25 m) a GREEN SLIVER = grass the top surface with paving (the concrete ground, a
+  walk, the way, a road or a lot) within 1 m on both sides, at any height; round L's 4 cm rule there; asphalt over the
+  concrete ground or a walk within 2 cm ("asphalt and concrete overlapping, a lower layer seen through"); grass in the way.
+- **G** - round L's G1 / G2 per tile (its own LtMeasure rule) on its 1-in-16 hash sample + the Uptown ring + the Plaza
+  Midwood block, with every G2 gap sample PLACED (at a lot entrance / at a lot's edge / elsewhere), **G2s** (the green
+  slivers city-wide at 0.25 m), **GFALL** (ground fix on: a drivable sample whose lattice went with nothing collided left
+  6 cm under to 61 cm over it and no building over it - the brief's raycast grid as a 0.5 m raster over every changed
+  tile), and the drop's LONGEST SINGLE STEP of a live (sliced) tile build.
+- CSVs: `sanity_drive_<tag>.csv` (every entrance path: pass, why, where, step, slivers), `sanity_drivelots_<tag>.csv`
+  (every lot: rules, drawn, why), `sanity_G2_<tag>.csv` (every tile, both modes), `sanity_drivetiles_<tag>.csv` (lamps,
+  street trees), `sanity_L1_<tag>.csv` (round L's).
+- **Pictures tool** `Editor/CitySanity.LotsShots2.cs` (`RunLotsShots2`): per lot one frame from the street lane 16 m
+  before its driveway, turned toward it, and one from 11 m inside the lot heading out, noon and night, the game's chase view
+  at 3832 x 2054; the car stands on the lot or street (the highest hit within 1 m of the lowest - round L's "lotin" frames
+  stood the car on a ROOF); NEW writes its poses, OLD reads them.
+
+## 2. SANITY, whole city, OLD | NEW
+| class | OLD | NEW |
+|---|---|---|
+| **L1** no drivable way in from a street (round L's class: the rules as built) | **773** (490.0 ha) | **754** (482.2 ha) |
+| ... meeting a street (15 m) / within 60 m / within 150 m / no street of the map within 160 m | 29 / 70 / 144 / 615 | 26 / 55 / 128 / 613 |
+| ... inside the core streets box (the only part of the map with residential / unclassified streets) | 61 of 2,592 lots | 51 |
+| ... sealed all round / served but blocked | 655 / 7 | 521 / 4 |
+| **L1d** no way in a car can DRIVE as drawn (new) | **1,609** | **1,586** |
+| ... no way in by the rules / own way fails as drawn / through a lot that fails / a join that fails | 773 / 206 / 599 / 31 | 754 / 206 / 599 / 27 |
+| entrance paths tested / passing as drawn | 4,457 / 3,925 | 4,480 / 3,948 |
+| ... failing: step up / step down / steeper than 20 % / wall / no surface | 180 / 176 / 147 / 28 / 1 | 180 / 149 / 148 / 28 / 27 (*) |
+| **G2e** entrances with a green sliver / m2 (every path row) | **1,592 / 2,102.6** | **1,593 / 1,836.8** (-12.6 % m2) |
+| ... round L's 4 cm rule in the windows: entrances / m2 | 870 / 265.8 | 731 / 230.0 |
+| ... asphalt over the concrete ground or a walk within 2 cm: entrances / m2 | 1,533 / 627.2 | 1,529 / 618.4 |
+| ... grass inside the way between the walk and the lot: entrances | 274 | 246 |
+| **G1** ground drawn under another surface, city est. (480-tile hash sample x 79.9; ground fix off / on, lot fix on) | **137.46 km2** | **84.80 km2** (-38 %) |
+| **G2** nothing drawn + ground seen in a gap under 1 m, city est. | **74,906 m2** (64,240 + 10,667) | **73,588 m2** (63,940 + 9,648) |
+| ... the gaps at a lot entrance / at a lot's edge / elsewhere | 260 / 3,636 / 6,772 | 240 / 2,677 / 6,732 |
+| **G2s** green slivers city-wide (any height), at an entrance + elsewhere | 244,534 (58,841 + 185,693) | 232,684 (58,422 + 174,262) |
+| **GFALL** fall holes (ground fix on) | - | **0.00 m2** (480 + 29 tiles; 0.00 on the full 2,397 + 29 too, Hold 2) |
+| the drop's LONGEST single step of a live tile build (sample / Uptown / Plaza Midwood) | (round L: 42.3 / 119.3 / 32.4 ms) | **5.15 / 4.51 / 4.14 ms** |
+| Uptown 25 tiles exact: G1 / G2 gaps | 969,885 / 126.8 m2 | 591,560 / 102.3 m2 |
+| Plaza Midwood 4 tiles exact: G1 / G2 gaps | 113,999 / 32.8 m2 | 66,474 / 30.0 m2 |
+(*) 26 of the 27 "no surface" paths read it EXACTLY at the pavement's edge (d = 0.00, the sample on the seam between the
+road's and the walk's triangles); in OLD the lattice under that seam answered with a 12-52 cm "step down" (all 26 failed in
+OLD too). GFALL (0.5 m) finds no fall hole; a hairline at the seam was not checked at 1 cm.
+- The G rows are the committed code WITH the strip rule on (PSX_CITY_GROUNDFIX_LOTGAPS=1, as measured before it became a
+  sub-switch) on round L's first 480 sample tiles (+ the 29 spot tiles exact), off | on in one process
+  (Hold 4; the full 2,397-tile run of the committed code did not fit the lock's time). The full 2,397-tile run (Hold 2) of
+  the code before the strip rule and the per-triangle clock: G1 136.93 -> 86.59 km2, G2 71,404 -> 70,784 m2 (gaps 8,700 ->
+  8,080, at a lot's edge 4,408 -> 3,804), G2s 249,317 -> 246,907, GFALL 0.00, longest step 35.1 ms (one roof's raster:
+  fixed by the per-triangle clock). The mountain-nm baseline itself (Hold 1, both switches 0, the 2,397 + 29 tiles):
+  G1 136,928,696 m2; G2 71,400 (62,704 + 8,696: entrance 264, lot edge 4,416, elsewhere 4,016); G2s 249,291.
+- Cost (480 sample tiles): lattice triangles 114.8 M -> 110.8 M city est.; all triangles 230.5 M -> 227.9 M; submeshes
+  (draw calls) 246,651 -> 246,891 (+0.1 %: a junction-slot asphalt submesh where a tile's strip was paved); build per tile
+  35.8 -> 54.7 ms (the drop's own 16.2 ms: the city bake about +10 min, as round L measured). Runtime on PC 0 (baked tiles).
+  Uptown 513 -> 585 ms a tile.
+
+## 3. The owner's block (Plaza Midwood, lots 1868, 1873-1876, 2186, 2187) and the pictures
+- As drawn (L1d), OLD and NEW alike: 1868, 1873, 1876, 2186 and 2187 can be driven into; **1874 and 1875 cannot** (the rules
+  reach them through a neighbour; the drawn walk does not get there: a join or a lot on that chain fails as drawn); one of
+  2186's two ways stops at a step at the lot's edge, 9 m in.
+- The geometry between 2187 and 1876 (`dumps_new\dump_pt13.png`, and `dumps_new2\dump_pt0.png` with the committed code):
+  **a strip of grass between the two lots' rings, 2.6 m ring to ring, a 0.55 m kerb on each side facing the other and
+  1.5 m of grass between, the ground showing in gaps at its south end where the link toward 1875 crosses** - the likeliest
+  place of his shot 2 ("curbs that block the exit", "see through the ground"). **It is NOT changed**: the strip rule takes
+  strips under 2.0 m between rings, and this one is 2.6 m. A 3.0 m rule would take it; that was not measured (no lock
+  time left). The city-wide rule did take the narrower ones (G2 at a lot's edge -26 %).
+- Pictures: `sheets\L2_<spot>_<st|in>_<noon|night>.jpg` (46 sheets, JPG: OLD | NEW, 3832 x 2054 halved, the zoom box where
+  the frames differ most, the pixels changed, a LOOK FOR line), one frame from the street lane 16 m before the driveway and
+  one from 11 m inside the lot heading out. The new driveways: `kirkwood3641` (a 3.6 m driveway, 23 m of asphalt across the
+  lawn to the lot: the clearest; a utility pole stands at its edge - poles are not moved by LotEntOnWay), `freedompark678`
+  (3.6 m), `crescent3010`, `bay3104` (7.3 m; at Bay St a roadside TREE that stood where the driveway now runs is gone -
+  roadside trees are planted at run time off lots and their ways), `stitchbend4000` (7.3 m). His block (`pm*`): no-change
+  checks but for kerb ends and texture shimmer (16-79 k px of 7.87 M). Lots 1874, 1875 and 2187 have no way in of their own,
+  so their street poses fall back to the street point nearest the ring: `pm1875_st` stood the car inside a building (OLD) /
+  on its roof (NEW: the ground under the building dropped) and was deleted; `pm1874_st` and `pm2187_st` face walls.
+- At the strip itself, three frames (`L2_strip2187e`, `L2_strip1876w`, `L2_strip2187s`, noon and night; 2,920 / 17,727 / 3,447 px changed at noon, under 200 at night): no-change checks, as the 2.6 m strip is outside the rule.
+- The raw frames were deleted once the sheets were made (disk).
+
+## 4. The fixes (all city code: a CITY RE-BAKE)
+- **PSX_CITY_LOTFIX - lots (LAB `lotfix`, BuiltIn, DEFAULT OFF)**, `CityMeshes.LotEntrances.cs`:
+  - The **why-record of round 1's meet cut was run first** (Hold 1 bake, `h1_bake_why.log`): of the 24 lots it tried
+    (within 15 m), 0 placed - 12 not reached square off the street, 7 under 3 m deep, 3 another road, 2 a building.
+  - **The meet cut for every lot within 60 m** (was 15 m), a REAL driveway (an entrance of the map: the street's curb cut to
+    the 2 cm lip with its taper, the walk crossed, the apron; the corridor's paving to the lot; the throat in the lot's
+    kerb): its width by the lot - 9.1 m for 4,000 m2 or more, 7.3 m, a single lane of 3.6 m under 600 m2 or where two lanes
+    do not fit; its throat 1.5 m clear of the junction's DRAWN curb return (the fan's trim) and of the cross street's
+    pavement; 3 m clear of every other driveway on that side of that street; no metre over 20 %. Placed: 2 (lots 678 and
+    3641, 3.6 m each); with the eased frontage's 12, 4 more by links and 1 reached through them, 19 lots opened (773 ->
+    754). Of the 51 the meet cut tried and could not place (`h2_bake.log`): 30 a building on the way, 9 not reached square
+    off the street, 5 every place within 3 m of another driveway, 5 under 3 m deep, 1 another road, 1 water.
+  - **LotFixGate removed** (the 699 kerb gaps toward a street up to 2.5 km away: no way in); **the 8 m kerb opening for a
+    lot left with none removed** (it was no way in and left kerb stubs; `CityMeshes.Walks.cs` LotCurbHere, one line).
+  - **Kerb returns**: a lot kerb a throat cuts turns out along the way's side in a 1 m quarter circle and comes down under
+    the ground over its last third (EmitLotKerbReturn) - no cut stub.
+  - `Resources/charlotte_lotent3.bytes` **v5**, committed (LotEntranceBake with this code: 599,245 bytes, md5 0e6757e3...;
+    the pass leaves the ground fix's strip rule out, so the bytes are the same with the ground fix on or off). With
+    LOTFIX off the old `charlotte_lotent.bytes` is read, untouched.
+- **PSX_CITY_GROUNDFIX - one ground (LAB `groundfix`, BuiltIn, DEFAULT ON; =0 off, =roads keeps the ground under
+  buildings)**, `CityMeshes.GroundFix.cs` (+ one or two lines in `CityMeshes.cs` PavedAt, `CityMeshes.Ground2.cs`
+  G2EmitClassified, `CityMeshes.Lots.cs` LotCellBody's leftover loop, `CityMeshes.Walks.cs` LotCurbHere / EmitLotCurbs):
+  - **The drop in live steps (item 3)**: the same four phases cut into runs of triangles / outline rows / road segments, the
+    clock read after every triangle, a step ends after 4 ms of work (PSX_CITY_GROUNDFIX_STEPMS); the result is the same to
+    the triangle (only where a live build yields moves). Longest step 119 ms -> 4.5 ms in Uptown, 5.15 ms on the sample.
+  - **No kerbed strip between two lots - SUB-SWITCH, OFF BY DEFAULT (PSX_CITY_GROUNDFIX_LOTGAPS=1; section 6: KINK +1)**: at Plaza Midwood lots 2187 and 1876 lie a 1.5 m
+    strip of grass apart, a kerb facing a kerb across it, the slivers of ground at its end where the link to 1875 crosses
+    (`dumps_new\dump_pt13.png`, the base geometry). A lot's kerb is not laid where a lot's asphalt (another's, or its own
+    across an inlet) lies within 2 m out with no building between, and the ground pieces of such a strip are paved with
+    the lots' asphalt, flush (LotAcrossNarrowGap / LotGapPaveAt).
+  - **A lot kerb turns its convex corners**: the two 4 m pieces ended square at a corner and the ground showed in the wedge
+    between them (round L's G2 "at a lot's edge", `dumps_base\dump_pt1.png`, `pt3`); the profile is swept round the corner.
+  - Tried and left OFF (PSX_CITY_GROUNDFIX_APRON=1): the way's apron paved in concrete across the walk's cut ("the same
+    width as the walk's cut") - in Hold 2 the entrances' green slivers fell 5 % only and grass under the throats' asphalt
+    strips became concrete (asphalt over concrete within 2 cm 1,492 -> 1,812 entrances).
+
+## 5. Lamps and trees from the new driveways (CityMeshes.cs LotEntOnWay)
+In the 1,701 tiles both runs built for the drive test (every tile holding a lot entrance): street lamps 6,202 | 6,202, street
+trees 3,066 | 3,066 - no lamp or tree moved. Four NEW-only tiles (neighbours of new driveways: (-9, 4), (34, -30), (42, 84),
+(42, 85)) hold 10 / 0 / 0 / 5 lamps NEW; their OLD count was not taken (the job was cut to fit the lock's time). Roadside
+trees planted at run time (CityTrees) were not counted.
+
+## 6. Line gate (CityAudit.RunLineGate, PSX_LG_TILES: 110 road tiles = every tile of a new driveway and its 8 neighbours, his block, and the 24 sample tiles where the strip rule changed the most; never compared with the baseline)
+| class | OLD (both 0) | LOTFIX only | GROUNDFIX only (with the strip rule) | both on (with the strip rule) |
+|---|---|---|---|---|
+| SHIFT | 35 | 35 | 34 | 34 |
+| SJOG | 32 | 31 | 32 | 31 |
+| **KINK** | 58 | 58 | **59** | **59** |
+| WIDTH / SURFACE / JUNCTION / MEDIAN / STEP / BARRIER / BRIDGE | 17 / 0 / 22 / 5 / 97 / 14 / 0 | = | = | = |
+| CONT | 93 | 93 | 92 | 92 |
+- **LOTFIX raises no class** on its tiles (SJOG -1). **The strip rule's paving raises KINK by 1**: two new readings, the
+  pavement edge turning 0.84 deg on Lawyers Road (17805, -4819) and 0.80 deg on North Tryon Street (1605, 7869) against the
+  0.75 deg limit - its asphalt goes into the road mesh's lot slot, which the gate reads as pavement. So **the strip rule is
+  OFF by default** (PSX_CITY_GROUNDFIX_LOTGAPS=1 turns it on). With it off, GROUNDFIX changes nothing the gate reads (it
+  reads the road mesh's driving slots only, `CityAudit.LineGate.cs`: the drop removes ground-mesh lattice, the kerb corners
+  are walk-slot triangles), so the default build's gate inputs are the OLD ones by construction (not re-run).
+- The WHOLE-CITY gate was NOT run (25-60 min: no lock time left). J's whole-city run of mountain-nm's lines stands as OLD
+  (SHIFT 2652, SJOG 2734, KINK 3052, WIDTH 632, CONT 1770, SURFACE 234, JUNCTION 576, MEDIAN 75, STEP 3902, BARRIER 1630,
+  BRIDGE 12). Files: `out\gtold_*`, `gtl_*`, `gtg_*`, `gtnew_*` (`city_linegate.txt / .json / .csv`).
+
+## 7. Switches
+- **PSX_CITY_LOTFIX: DEFAULT OFF** (LabSwitches `lotfix`, BuiltIn): L1 fell 19 only, far from the target; it opens no lot
+  worse as drawn (L1d 1,609 -> 1,586 with both on), moves no lamp, raises no gate class on its tiles (110 tiles: no class up). Turning it
+  on = the 19 lots and the kerb returns, with a city re-bake.
+- **PSX_CITY_GROUNDFIX: DEFAULT ON = the drop + the kerb corners** (LabSwitches `groundfix`, BuiltIn): G1 136.9 -> 86.6 km2,
+  G2 71,404 -> 70,784 m2, no fall hole (the full 2,397 + 29 tiles, Hold 2), the live step 5.15 ms (the per-triangle clock), the
+  gate reads none of it. **The strip rule is a sub-switch, OFF** (PSX_CITY_GROUNDFIX_LOTGAPS=1): it takes G2 further (on 480
+  tiles 74,906 -> 73,588, at a lot's edge -26 %) and the joins (L1d), but raises the gate's KINK by 1 on its tiles; the apron
+  concrete is OFF too (PSX_CITY_GROUNDFIX_APRON=1). =0 gives mountain-nm's ground; =roads keeps the
+  ground under buildings (round L's note for round B's floors: B's FLOORFIX is on in every number here).
+
+## 8. What the build needs
+- A **CITY RE-BAKE** (the ground fix is on by default: every tile's ground, the lots' kerbs and strips change), then the
+  player build. `charlotte_lotent3.bytes` v5 is committed (read only with LOTFIX=1).
+- Shared files touched (small): `CityMeshes.cs` (PavedAt, 1 line), `CityMeshes.Walks.cs` (LotCurbHere 4 lines,
+  EmitLotCurbCorners), `CityMeshes.Lots.cs` (LotCellBody's leftover loop), `CityMeshes.Ground2.cs` (2 lines),
+  `CityMeshes.LotEntrances.cs` and `CityMeshes.GroundFix.cs` (round L's files), `LabSwitches.cs` (the two rows' text).
+  New: `Editor/CitySanity.LotsDrive.cs`, `Editor/CitySanity.LotsShots2.cs` (+ metas). CitySanity.cs untouched.
+
+## 9. MET / NOT MET
+- **1. L1 under 100 with real driveways: NOT MET** - 773 -> 754. The why-record ran first (0 of 24); the gates are gone; the
+  driveways placed are real (curb cut, walk crossed, apron, paving, width by the lot, the curb return + 1.5 m, 3 m from
+  other driveways) and 11 of the 13 new entrances pass the drawn drive test (2 fail: lot 338 a step up 2 m inside the lot,
+  lot 3985 a step up at the walk). The rest by reason: **613 no street of the map within 160 m** (outside the core box the
+  map holds only motorway-to-tertiary roads: 712 of the 773 OLD lots lie there, 31 % of its lots, against 2.4 % inside the
+  core box where residential / unclassified streets were fetched); 28 at 60-160 m; 55 within 60 m (of 51 the meet cut
+  tried: 30 a building on the way, 9 not reached square, 5 every place within 3 m of another driveway, 5 under 3 m deep,
+  1 road, 1 water). **A fetch would change it a lot**: the city's residential / unclassified / service streets outside the
+  core box (a city-wide ROAD change, not a lot change) would at the core's rate leave about 55 of those 2,277 lots without
+  a way in - L1 about 110 instead of 754. The coordinator asks the owner.
+- **The drawn-drivability check: MET** (L1d, whole city, OLD | NEW 1,609 | 1,586; the joins between lots driven too).
+- **2. G2 must fall: MET** - with the default (the drop + the kerb corners): 71,404 -> 70,784 m2 (the full sample; gaps
+  8,700 -> 8,080, at a lot's edge 4,408 -> 3,804); with the strip rule on as well: 74,906 -> 73,588 m2 on 480 tiles (at a
+  lot's edge -26 %; Uptown 126.8 -> 102.3, Plaza Midwood 32.8 -> 30.0); his shot-2 kind counted (G2e at every entrance, G2s
+  city-wide) and down with everything on (G2e sliver area -12.6 %, 4 cm-rule entrances 870 -> 731). **His strip between
+  lots 2187 and 1876 is NOT changed** (2.6 m ring to ring; the rule takes under 2 m; PSX_CITY_GROUNDFIX_LOTGAPM=3 would, not
+  measured). "The same width as the walk's cut"
+  was tried and left off (section 4).
+- **3. The drop in live steps under about 8 ms, no fall holes, then ON: MET** - 5.15 ms (Uptown 4.51), GFALL 0.00 m2;
+  default ON.
+- **4. Switches, lamps / trees, kerb returns: MET** (LOTFIX off, GROUNDFIX on; lamps / street trees unchanged in the 1,701
+  shared tiles; returns at every throat cut; the 8 m stubs gone). Roadside trees (CityTrees) not counted.
+- **5. Proof: PARTLY** - L1 / L1d / G2e whole city from the committed code; G on 480 + 29 tiles from the committed code (the
+  full 2,397 from the code before the strip rule); pictures MET at 12 lots + the strip (the owner's strip itself unchanged); line gate on 110 tiles only (KINK +1 from the strip rule, now off by default), the whole city NOT run.
+
+## 10. Not verified
+- Nothing in the built game (no exe, no play mode): editor builds and frames only.
+- The whole-city line gate (110 tiles only); the default build (GROUNDFIX without the strip rule) gate-neutral by construction, not re-run.
+- G of the committed code on the full 2,397-tile sample (480 + 29 done); GPU frame time (triangles and draw calls only).
+- The 27 "no surface" drive samples at the pavement's edge at 1 cm (a seam or a hairline).
+- Why 1874 / 1875 (Plaza Midwood) stay unreached as drawn (the rules reach them through a neighbour; the drawn walk does not:
+  a join or a lot on their chain fails); 206 lots whose own way fails as drawn (steps at the walk and the lot's edge, slopes)
+  are counted, not fixed.
+- The OLD lamp count of 4 new-driveway neighbour tiles; roadside trees.
+
 # ROUND J FIX ROUND 12-07 21:20-23:20 (agent city-junctions, after the adversarial review D1-D8; branch `city-junctions`, code 9fcb27d1 + e7e9cceb (the check's labels only); PUSHED, NOT merged, NOT built): D1 OPEN | D2 FIXED (whole-city gate OLD | NEW: no class up, CONT 1772 -> 1770) | D3 PARTLY (fixed-angle measure J4f in: 279 | 278; no head re-aimed) | D4 FIXED (multi-edge inner roads in fix and check; the kept paint counted, J3r 221) | D5 FIXED | D6 FIXED | D7 FIXED | D8 PARTLY (best as-built match S Mint St at W Morehead St; his candidates re-shot at the final code) | the build needs a CITY RE-BAKE
 
 Every number here comes from the committed code 9fcb27d1 (e7e9cceb only corrects the J4f line's labels; no count changes). Runs: `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\cityfaults1207\j\` `sanity_f_old|new.txt|_junctions.csv`, `gate_old|new_city_linegate.*`, `gate_old|new.out`, `shots_g\`. EDITOR only (PSXPerf, edit mode, batch, silent).
