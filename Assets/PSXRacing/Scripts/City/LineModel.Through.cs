@@ -40,9 +40,11 @@ namespace PSXRacing.City
         /// arms' trims and the paved clusters' internal edges.</summary>
         public static CityMeshes.Trims ThroughTrims;
 
-        /// <summary>The full shift is held this far past the mouth (the stop bar and the lane-use arrows),
-        /// shortened where the run is short.</summary>
-        public const float ThruHoldM = 15f;
+        /// <summary>The full shift is held this far past the mouth (the stop bar, the lane-use arrows and the
+        /// queue: the driver's line runs straight into and across the box, the taper is further back), shortened
+        /// where the run is short but never under <see cref="ThruHoldMinM"/> (a taper that ends at the stop bar is
+        /// the diagonal yellow of the owner's shot 1).</summary>
+        public const float ThruHoldM = 30f, ThruHoldMinM = 10f;
         /// <summary>No arm moves by more than a lane.</summary>
         public const float ThruMaxArmM = 3.7f;
         /// <summary>A jog this small is left alone (the check counts over 0.5 m).</summary>
@@ -55,12 +57,17 @@ namespace PSXRacing.City
         /// one arm), already within ThruMinM, and left by reason.</summary>
         public static int ThruPairs, ThruAligned, ThruHalf, ThruOneArm, ThruSmall, ThruLeftCentreLane, ThruLeftOneWay,
                           ThruLeftWidths, ThruLeftBig, ThruLeftShared, ThruLeftInner, ThruLeftRoom, ThruLeftUnmarked, ThruEdges, ThruPartial;
-        public static float ThruMaxShiftM, ThruSumShiftM, ThruMs, ThruShortHold;
+        public static float ThruMaxShiftM, ThruSumShiftM, ThruMs, ThruShortHold, ThruUnfloored;
         public static readonly List<string> ThruLog = new List<string>();
 
         /// <summary>A through shift's tag (negative, unique per node: never a join's EaseTag).</summary>
         public static long ThruTag(int node) => -(5000000L + node);
-        public static bool IsThruTag(long tag) => tag <= -5000000L && tag > -5000000L - 100000000L;
+        /// <summary>(JunctionMeasures tags its eases -(7000000 + edge): the range is one million nodes.)</summary>
+        public static bool IsThruTag(long tag) => tag <= -5000000L && tag > -6000000L;
+
+        /// <summary>MUTCD's lane-shift length per metre across (3B.12-3B.13, the brief's rule): S^2/60 below 45 mph,
+        /// S from 45 (S in mph; the ratio is unit-free).</summary>
+        static float ThruRate(CityMap.Edge e) { float mph = SpeedMph(e); return mph < 45f ? mph * mph / 60f : mph; }
 
         /// <summary>The through alignment's own shift at s (+ left of a->b): the arrow groups allow a lane that
         /// runs at full width under this constant shift (CityMeshes.Marks Group).</summary>
@@ -75,7 +82,7 @@ namespace PSXRacing.City
 
         public static string ThruReport() =>
             $"through alignment (PSX_CITY_JTHRU {(JunctionFix.ThruOn ? 1 : 0)}): {ThruPairs} straight two-way pairs at fans; aligned {ThruAligned} " +
-            $"({ThruHalf} half on each arm, {ThruOneArm} on one arm; {ThruEdges} edges shifted, max {ThruMaxShiftM:0.00} m, {ThruShortHold:0} with a shortened hold), " +
+            $"({ThruHalf} on both arms, {ThruOneArm} on one arm; {ThruEdges} edges shifted, max {ThruMaxShiftM:0.00} m, {ThruShortHold:0} tapers with a shortened hold, {ThruUnfloored:0} at MUTCD's length under the 30.5 m floor), " +
             $"already within {ThruMinM} m {ThruSmall}; left: centre turn lane {ThruLeftCentreLane}, one-way {ThruLeftOneWay}, unmarked {ThruLeftUnmarked}, " +
             $"lane widths differ {ThruLeftWidths}, over {2f * ThruMaxArmM:0.0} m {ThruLeftBig}, arm in two pairs {ThruLeftShared}, inner road {ThruLeftInner}, " +
             $"no room for the taper {ThruLeftRoom}, half aligned (one arm's taper had no room) {ThruPartial}; {ThruMs:0.0} ms";
@@ -109,8 +116,10 @@ namespace PSXRacing.City
         }
 
         /// <summary>The run a shift at node <paramref name="n"/> may use on <paramref name="e"/>: on through mitred
-        /// joints while the edge is as wide on both sides (RoomAlong's rule), never onto a bridge or tunnel; less
-        /// the near mouth's trim and the far end's trim (a fan's mouth). farNode / farEdge: where it stops.</summary>
+        /// 2-arm joints (a shift moves the whole cross-section, so it runs on where the width changes too: both sides
+        /// of that joint move together and its own step is untouched - LineModel's SHIFTRUN rule), never onto a
+        /// bridge or tunnel or a one-way piece; less the near mouth's trim and the far fan's trim (the next junction
+        /// is judged as it was). farNode / farEdge: where it stops.</summary>
         static float ThruRoom(CityMap map, System.Func<CityMap.Edge, int, int> partner, CityMeshes.Trims t, CityMap.Edge e, int n,
                               out int farNode, out int farEdge)
         {
@@ -118,17 +127,14 @@ namespace PSXRacing.City
             if (e.bridge || e.tunnel) return 0f;
             float total = e.length;
             var cur = e; int from = n;
-            for (int guard = 0; guard < 12; guard++)
+            for (int guard = 0; guard < 16; guard++)
             {
                 int far = cur.a == from ? cur.b : cur.a;
                 farNode = far; farEdge = cur.index;
                 int pi = partner(cur, far);
                 if (pi < 0) { total -= t.TrimAt(cur, far); break; }      // a fan (its mouth) or a dead end
                 var p = map.edges[pi];
-                if (p == cur || p.a == p.b || p.bridge || p.tunnel || p.oneway != cur.oneway) break;
-                bool same = (p.a == far) == (cur.b == far);               // p's plus is cur's plus
-                float cP = cur.lmPlus, cM = cur.lmMinus, pP = same ? p.lmPlus : p.lmMinus, pM = same ? p.lmMinus : p.lmPlus;
-                if (Mathf.Abs(cP - pP) > 0.05f || Mathf.Abs(cM - pM) > 0.05f) break;   // a width change: the joint's own ease
+                if (p == cur || p.a == p.b || p.bridge || p.tunnel || p.oneway != cur.oneway || map.nodeEdges[far].Count != 2) break;
                 total += p.length;
                 cur = p; from = far;
             }
@@ -159,7 +165,7 @@ namespace PSXRacing.City
             var clock = System.Diagnostics.Stopwatch.StartNew();
             ThruPairs = ThruAligned = ThruHalf = ThruOneArm = ThruSmall = ThruLeftCentreLane = ThruLeftOneWay = ThruLeftWidths = 0;
             ThruLeftBig = ThruLeftShared = ThruLeftInner = ThruLeftRoom = ThruLeftUnmarked = ThruEdges = ThruPartial = 0;
-            ThruMaxShiftM = 0f; ThruSumShiftM = 0f; ThruShortHold = 0f; ThruLog.Clear();
+            ThruMaxShiftM = 0f; ThruSumShiftM = 0f; ThruShortHold = 0f; ThruUnfloored = 0f; ThruLog.Clear();
             var t = ThroughTrims;
             if (t == null || t.patch == null || t.mitre == null) { ThruMs = 0f; return; }
             var arms = new List<ThruArm>(8);
@@ -215,19 +221,25 @@ namespace PSXRacing.City
                         if (InnerRoad(A.e) || InnerRoad(B.e)) { ThruLeftInner++; continue; }
                         float roomA = ThruRoom(map, partner, t, A.e, n, out int fnA, out int feA);
                         float roomB = ThruRoom(map, partner, t, B.e, n, out int fnB, out int feB);
-                        float half = 0.5f * Mathf.Abs(delta);
-                        float NeedOf(CityMap.Edge e, float w) => FlooredLength(e, w);
-                        // the room each end may use: a run shifted from both its ends (another fan's pair at its far
-                        // end) is shared - counted after every node is planned (below); here the whole room
+                        float jog = Mathf.Abs(delta);
+                        // what each arm can take: its room over MUTCD's rate (the brief's L = W S^2/60, W S from 45 mph),
+                        // never more than a lane. A run shifted from both its ends (another fan's pair at its far end) is
+                        // shared - settled after every node is planned (below); here the whole room
+                        float capA = Mathf.Min(ThruMaxArmM, Mathf.Max(0f, roomA - ThruHoldMinM) / ThruRate(A.e));
+                        float capB = Mathf.Min(ThruMaxArmM, Mathf.Max(0f, roomB - ThruHoldMinM) / ThruRate(B.e));
+                        int lanesA = A.e.hasLset ? A.e.lsNF + A.e.lsNB : A.e.lanes, lanesB = B.e.hasLset ? B.e.lsNF + B.e.lsNB : B.e.lanes;
                         float shareA, shareB;
-                        if (half <= ThruMaxArmM && roomA >= NeedOf(A.e, half) && roomB >= NeedOf(B.e, half)) { shareA = 0.5f; shareB = 0.5f; }
-                        else if (Mathf.Abs(delta) <= ThruMaxArmM && roomA >= NeedOf(A.e, Mathf.Abs(delta)) && roomA >= roomB) { shareA = 1f; shareB = 0f; }
-                        else if (Mathf.Abs(delta) <= ThruMaxArmM && roomB >= NeedOf(B.e, Mathf.Abs(delta))) { shareA = 0f; shareB = 1f; }
-                        else if (Mathf.Abs(delta) <= ThruMaxArmM && roomA >= NeedOf(A.e, Mathf.Abs(delta))) { shareA = 1f; shareB = 0f; }
+                        // a lane more on one arm: that arm takes the whole jog where it can (the through lanes of the
+                        // narrower road keep their place; the added lane lies on one side - the owner's rule for bays)
+                        if (lanesA > lanesB && capA >= jog) { shareA = 1f; shareB = 0f; }
+                        else if (lanesB > lanesA && capB >= jog) { shareA = 0f; shareB = 1f; }
+                        // else half each where both can, else in proportion to what each can take
+                        else if (capA >= 0.5f * jog && capB >= 0.5f * jog) { shareA = 0.5f; shareB = 0.5f; }
+                        else if (capA + capB >= jog) { shareA = capA / (capA + capB); shareB = 1f - shareA; }
                         else
                         {
                             ThruLeftRoom++;
-                            Log($"n{n} '{nm}' jog {delta:+0.00;-0.00}: no room (A e{A.e.index} {roomA:0} m for {NeedOf(A.e, half):0}, B e{B.e.index} {roomB:0} m for {NeedOf(B.e, half):0})");
+                            Log($"n{n} '{nm}' jog {delta:+0.00;-0.00}: no room (A e{A.e.index} {roomA:0} m: {capA:0.00} m at {ThruRate(A.e):0.0}:1, B e{B.e.index} {roomB:0} m: {capB:0.00} m at {ThruRate(B.e):0.0}:1)");
                             continue;
                         }
                         // A moves +share*delta (toward B's yellow), B moves -share*delta; travel-right -> edge (+ left of a->b)
@@ -239,28 +251,37 @@ namespace PSXRacing.City
                     }
             }
             // a run shifted from both its ends shares its room (each shift is zero where the other's hold begins)
-            var planAt = new HashSet<long>();
-            foreach (var p in plans) planAt.Add(((long)p.edge << 32) | (uint)p.node);
+            var planAt = new Dictionary<long, int>();
+            for (int i = 0; i < plans.Count; i++) planAt[((long)plans[i].edge << 32) | (uint)plans[i].node] = i;
             var add = new List<Ease>[map.edges.Length];
             var placed = new int[pairN]; var planned = new int[pairN];
             foreach (var p in plans)
             {
                 planned[p.pair]++;
                 var e = map.edges[p.edge];
-                bool shared = p.farEdge >= 0 && p.farNode >= 0 && planAt.Contains(((long)p.farEdge << 32) | (uint)p.farNode);
-                float room = shared ? 0.5f * p.room : p.room;
                 float w = Mathf.Abs(p.shiftEdge);
-                float need = FlooredLength(e, w);
-                float len = Mathf.Min(need, room);
-                if (len < 0.5f * need)
+                float need = w * ThruRate(e);                      // MUTCD's length (the least)
+                // a run shifted from both ends: each end its share of the room, in proportion to its length
+                float room = p.room;
+                if (p.farEdge >= 0 && p.farNode >= 0 && planAt.TryGetValue(((long)p.farEdge << 32) | (uint)p.farNode, out int qi))
                 {
-                    // a run shifted from both ends too short for both tapers: a taper squeezed under half its length
-                    // is not drawn (its pair stays as it was, or half aligned)
-                    Log($"n{p.node} '{p.what}' e{p.edge} {p.shiftEdge:+0.00;-0.00}: shared run {p.room:0} m, {len:0} m for {need:0}");
+                    var q = plans[qi];
+                    float needQ = Mathf.Abs(q.shiftEdge) * ThruRate(map.edges[q.edge]);
+                    room = p.room * need / Mathf.Max(1e-3f, need + needQ);
+                }
+                if (room < need + ThruHoldMinM - 0.01f)
+                {
+                    // a run shifted from both ends too short for both tapers and their holds: not drawn (its pair
+                    // stays as it was, or half aligned)
+                    Log($"n{p.node} '{p.what}' e{p.edge} {p.shiftEdge:+0.00;-0.00}: shared run {p.room:0} m, {room:0} m for {need:0} + hold {ThruHoldMinM:0}");
                     continue;
                 }
-                float hold = Mathf.Clamp(room - len, 0f, ThruHoldM);
+                // the floored length (the 100 ft urban floor, the curve's least radius) where the room allows, after
+                // the least hold; then the hold up to its full length
+                float len = Mathf.Max(need, Mathf.Min(FlooredLength(e, w), room - ThruHoldMinM));
+                float hold = Mathf.Clamp(room - len, ThruHoldMinM, ThruHoldM);
                 if (hold < ThruHoldM - 0.01f) ThruShortHold++;
+                if (len < FlooredLength(e, w) - 0.01f) ThruUnfloored++;
                 ThruPropagate(map, add, partner, e, p.node, p.shiftEdge, len, -(p.trim + hold), ThruTag(p.node), 0);
                 ThruMaxShiftM = Mathf.Max(ThruMaxShiftM, w); ThruSumShiftM += w;
                 placed[p.pair]++;
