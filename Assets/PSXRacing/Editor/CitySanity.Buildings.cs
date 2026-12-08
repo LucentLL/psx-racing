@@ -53,6 +53,8 @@ namespace PSXRacing.EditorTools
             public int id; public byte kind; public bool core;
             public float sunkN = float.NegativeInfinity, floN = float.NegativeInfinity, sunkO = float.NegativeInfinity, floO = float.NegativeInfinity;
             public float plinthN = float.NegativeInfinity, worstN = float.NegativeInfinity;
+            /// <summary>(Round B2) as built: a sample outside the tile read off the tile it lies in (PSX_SANITY_B1_NBR=1).</summary>
+            public float sunkT = float.NegativeInfinity, floT = float.NegativeInfinity, sunkTO = float.NegativeInfinity, floTO = float.NegativeInfinity;
             public Vector2 atN, atO, nN, nO; public float floorN, floorO, surfN, surfO;
             public float wallLen;
         }
@@ -124,10 +126,14 @@ namespace PSXRacing.EditorTools
         /// <summary>The drawn surface over the rule's frontage ground (the lattice plane), in 5 cm bins from -1 m: what the rule does not see (a walk, a lot's grade).</summary>
         static readonly int[] b1Over = new int[60];
 
-        static float B1Surface(B1Surf s, CityMap map, int tx, int tz, Vector2 p, float yMax)
+        static float B1Surface(B1Surf s, CityMap map, int tx, int tz, Vector2 p, float yMax) => B1Surface(s, map, tx, tz, p, yMax, out _);
+
+        /// <summary><paramref name="outside"/>: the sample lies outside its building's tile (read as the lattice here).</summary>
+        static float B1Surface(B1Surf s, CityMap map, int tx, int tz, Vector2 p, float yMax, out bool outside)
         {
             b1Samples++;
             bool inTile = Mathf.FloorToInt(p.x / CityMeshes.TileSize) == tx && Mathf.FloorToInt(p.y / CityMeshes.TileSize) == tz;
+            outside = !inTile;
             if (inTile && s.Top(p.x, p.y, yMax, out float y))
             {
                 b1Over[Mathf.Clamp(Mathf.FloorToInt((y - CityMeshes.FrontGround(map, p.x, p.y) + 1f) / 0.05f), 0, b1Over.Length - 1)]++;
@@ -135,6 +141,44 @@ namespace PSXRacing.EditorTools
             }
             b1Fallback++;
             return CityMeshes.LatticeAt(map, p.x, p.y);
+        }
+
+        // ---- (round B2) the as-built reading of the samples outside their building's tile ----
+        // B1 reads a sample that lies outside the tile drawing its building as the lattice (the tile's own meshes
+        // end at its edge): 8-10 % of the samples, where the neighbouring tile may draw a walk, its backing or a lot
+        // over it. PSX_SANITY_B1_NBR=1 reads each of them again off the tile it lies in, built for it (or read when
+        // that tile is built later in the pass), and prints "B1 as built" BESIDE the B1 class, which keeps its own
+        // definition (the class is never redefined to fit a fix).
+        struct B1Def { public int id; public float floor, foot, floorOld, footOld, yMax; public bool doorMid; public Vector2 p; }
+        static bool b1Nbr;
+        static readonly Dictionary<long, List<B1Def>> b1Deferred = new Dictionary<long, List<B1Def>>();
+        static int b1DefSamples, b1DefTilesLater, b1DefTilesExtra, b1DefNoSurface;
+
+        static long B1TileKey(Vector2 p) => ((long)Mathf.FloorToInt(p.x / CityMeshes.TileSize) << 32) ^ (uint)Mathf.FloorToInt(p.y / CityMeshes.TileSize);
+
+        /// <summary>One sample into a building's as-built ("T") worst, under both rules.</summary>
+        static void B1Acc(B1Res b, float y, float floor, float foot, float floorOld, float footOld, bool doorMid)
+        {
+            float sk = y - floor, fl = foot - y;
+            if (doorMid) fl = Mathf.Max(fl, floor - y);
+            b.sunkT = Mathf.Max(b.sunkT, sk); b.floT = Mathf.Max(b.floT, fl);
+            float so = y - floorOld, fo = footOld - y;
+            if (doorMid) fo = Mathf.Max(fo, floorOld - y);
+            b.sunkTO = Mathf.Max(b.sunkTO, so); b.floTO = Mathf.Max(b.floTO, fo);
+        }
+
+        /// <summary>The deferred samples lying in this tile, read off its drawn surface (else the lattice).</summary>
+        static void B1EvalDeferred(long key, B1Surf s, CityMap map, Dictionary<int, B1Res> res)
+        {
+            if (!b1Deferred.TryGetValue(key, out var list)) return;
+            foreach (var d in list)
+            {
+                if (!res.TryGetValue(d.id, out var b)) continue;
+                float y;
+                if (!s.Top(d.p.x, d.p.y, d.yMax, out y)) { y = CityMeshes.LatticeAt(map, d.p.x, d.p.y); b1DefNoSurface++; }
+                B1Acc(b, y, d.floor, d.foot, d.floorOld, d.footOld, d.doorMid);
+            }
+            b1Deferred.Remove(key);
         }
 
         static string B1OverText()
@@ -181,8 +225,17 @@ namespace PSXRacing.EditorTools
             {
                 float sm = k == 0 ? s0 : Mathf.Lerp(s0, s1, j / (float)k);
                 var p = r.a + dir * sm + r.n * CityMeshes.FrontOutM;
-                float y = B1Surface(s, map, tx, tz, p, yMax);
+                float y = B1Surface(s, map, tx, tz, p, yMax, out bool outside);
                 bool mid = k == 0 || j * 2 == k || (k % 2 == 1 && (j * 2 == k - 1));
+                // (round B2) the as-built reading: the same sample, or - outside the tile - read off its own tile later
+                if (outside && b1Nbr)
+                {
+                    long key = B1TileKey(p);
+                    if (!b1Deferred.TryGetValue(key, out var dl)) b1Deferred[key] = dl = new List<B1Def>();
+                    dl.Add(new B1Def { id = r.id, floor = r.floor, foot = r.foot, floorOld = r.floorOld, footOld = r.footOld, yMax = yMax, doorMid = door && mid, p = p });
+                    b1DefSamples++;
+                }
+                else B1Acc(b, y, r.floor, r.foot, r.floorOld, r.footOld, door && mid);
                 // NEW (as built)
                 float sk = y - r.floor;
                 float fl = r.foot - y;
@@ -220,6 +273,33 @@ namespace PSXRacing.EditorTools
         {
             ulong h = 1469598103934665603UL;
             foreach (var m in new[] { tm.ground, tm.roads, tm.kerbs, tm.barriers, tm.water, tm.banks, tm.guardrails, tm.lampPosts }) h = B1Hash(m, h);
+            return h;
+        }
+
+        /// <summary>(Round B2) what the line gate reads of a tile: the roads, kerbs, barriers, guardrails and lamps, and the
+        /// ground mesh's WALK submesh only (CityAudit.LgCollect2's curb vertices) - the raised walks lie in its Pavement.</summary>
+        static ulong B1GateHash(CityMeshes.TileMeshes tm)
+        {
+            ulong h = 1469598103934665603UL;
+            foreach (var m in new[] { tm.roads, tm.kerbs, tm.barriers, tm.water, tm.banks, tm.guardrails, tm.lampPosts }) h = B1Hash(m, h);
+            if (tm.ground != null && tm.groundSlots != null)
+            {
+                var v = tm.ground.vertices;
+                unchecked
+                {
+                    for (int sm = 0; sm < tm.groundSlots.Length; sm++)
+                    {
+                        if (tm.groundSlots[sm] != CityMeshes.Slot.Sidewalk) continue;
+                        foreach (int i in tm.ground.GetTriangles(sm))
+                        {
+                            var p = v[i];
+                            h = (h ^ (uint)System.BitConverter.SingleToInt32Bits(p.x)) * 1099511628211UL;
+                            h = (h ^ (uint)System.BitConverter.SingleToInt32Bits(p.y)) * 1099511628211UL;
+                            h = (h ^ (uint)System.BitConverter.SingleToInt32Bits(p.z)) * 1099511628211UL;
+                        }
+                    }
+                }
+            }
             return h;
         }
 
@@ -300,7 +380,11 @@ namespace PSXRacing.EditorTools
                 {
                     var vt = new List<Vector2Int>();
                     // the investigation's worst sites and his candidates first, then an even spread
-                    foreach (int fi in new[] { 26114, 32369, 1, 18310, 11639, 15164, 15246, 49 })
+                    var vfi = new List<int> { 26114, 32369, 1, 18310, 11639, 15164, 15246, 49 };
+                    // (round B2) PSX_SANITY_B1_VERIFY_FI="a,b,...": more footprints whose tiles are verified (the raised walks' strip centres)
+                    foreach (var sfi in (System.Environment.GetEnvironmentVariable("PSX_SANITY_B1_VERIFY_FI") ?? "").Split(','))
+                        if (int.TryParse(sfi.Trim(), out int xfi) && xfi >= 0) vfi.Add(xfi);
+                    foreach (int fi in vfi)
                         if (fi < map.footprints.Length)
                         {
                             var c = map.footprints[fi].centre;
@@ -315,9 +399,10 @@ namespace PSXRacing.EditorTools
                     var oldRecs = new Dictionary<string, CityMeshes.FloorRec>();
                     List<CityMeshes.FloorRec> newRecs = null;
                     int vi = 0;
+                    int sameGate = 0;
                     foreach (var t in vt)
                     {
-                        ulong hO = 0, hN = 0;
+                        ulong hO = 0, hN = 0, gO = 0, gN = 0;
                         // the two builds in turn, OLD first on even tiles and NEW first on odd (the first build of a tile warms its sections)
                         for (int pass = 0; pass < 2; pass++)
                         {
@@ -327,14 +412,15 @@ namespace PSXRacing.EditorTools
                             var sw = System.Diagnostics.Stopwatch.StartNew();
                             var tmB = CityMeshes.Build(map, trims, buildings, t.x, t.y);
                             long bms = sw.ElapsedMilliseconds;
-                            ulong h = B1RoadHash(tmB);
+                            ulong h = B1RoadHash(tmB), g = B1GateHash(tmB);
                             long tr = B1Tris(tmB.buildings); int sbm = tmB.buildings != null ? tmB.buildings.subMeshCount : 0; int vx = tmB.buildings != null ? tmB.buildings.vertexCount : 0;
-                            if (fix) { msN += bms; hN = h; trisN += tr; subN += sbm; vertsN += vx; newRecs = CityMeshes.FloorAudit; }
-                            else { msO += bms; hO = h; trisO += tr; subO += sbm; vertsO += vx; oldRecs.Clear(); foreach (var r in CityMeshes.FloorAudit) oldRecs[B1Key(r)] = r; }
+                            if (fix) { msN += bms; hN = h; gN = g; trisN += tr; subN += sbm; vertsN += vx; newRecs = CityMeshes.FloorAudit; }
+                            else { msO += bms; hO = h; gO = g; trisO += tr; subO += sbm; vertsO += vx; oldRecs.Clear(); foreach (var r in CityMeshes.FloorAudit) oldRecs[B1Key(r)] = r; }
                             B1Drop(tmB);
                         }
                         vi++;
                         if (hO == hN) sameRoads++;
+                        if (gO == gN) sameGate++;
                         var seen = new HashSet<string>();
                         foreach (var r in newRecs)
                         {
@@ -350,7 +436,7 @@ namespace PSXRacing.EditorTools
                         }
                         foreach (var kv in oldRecs) if (!seen.Contains(kv.Key) && kv.Value.kind != CityMeshes.FloorKindShopsCore && kv.Value.kind != CityMeshes.FloorKindShopsCov && kv.Value.kind != CityMeshes.FloorKindFillShop) oldOnly++;
                     }
-                    verifyLines.Add($"B1 verify ({vt.Count} tiles built both ways, the worst sites + an even spread): road, ground, curb, barrier, water, rail and lamp meshes identical to the bit on {sameRoads}/{vt.Count} tiles (the line gate's input)");
+                    verifyLines.Add($"B1 verify ({vt.Count} tiles built both ways, the worst sites + an even spread): road, ground, curb, barrier, water, rail and lamp meshes identical to the bit on {sameRoads}/{vt.Count} tiles; what the line gate reads (those, the ground's walk submesh, not its Pavement where the raised walks lie) on {sameGate}/{vt.Count}");
                     verifyLines.Add($"B1 verify: the old rule's floors recorded by the NEW build vs the OLD build's own: {matched} walls matched, max |floor diff| {maxDF:0.000} m, max |foot diff| {maxDFoot:0.000} m{(worstD.Length > 0 ? " (" + worstD + ")" : "")}; unmatched (not shop runs) new {unmatched} old {oldOnly}");
                     verifyLines.Add($"B1 cost on those tiles OLD | NEW: build {msO} | {msN} ms ({(msN - msO) * 100f / Mathf.Max(1, msO):+0.0;-0.0}%), building triangles {trisO} | {trisN} ({(trisN - trisO) * 100f / Mathf.Max(1, trisO):+0.00;-0.00}%), building vertices {vertsO} | {vertsN}, building submeshes (draws) {subO} | {subN}");
                     foreach (var l in verifyLines) Line(l);
@@ -361,6 +447,8 @@ namespace PSXRacing.EditorTools
                 CityMeshes.FloorAudit = new List<CityMeshes.FloorRec>(1 << 16);
                 b1Samples = 0; b1Fallback = 0; System.Array.Clear(b1Over, 0, b1Over.Length);
                 CityMeshes.FloorDrawnStats.Reset();
+                b1Nbr = System.Environment.GetEnvironmentVariable("PSX_SANITY_B1_NBR") == "1";
+                b1Deferred.Clear(); b1DefSamples = b1DefTilesLater = b1DefTilesExtra = b1DefNoSurface = 0;
                 long ms = 0, tris = 0, subs = 0; int done = 0;
                 var sw2 = System.Diagnostics.Stopwatch.StartNew();
                 foreach (var t in tiles)
@@ -372,7 +460,9 @@ namespace PSXRacing.EditorTools
                     ms += sw.ElapsedMilliseconds;
                     tris += B1Tris(tm.buildings); subs += tm.buildings != null ? tm.buildings.subMeshCount : 0;
                     int r1 = CityMeshes.FloorAudit.Count;
-                    if (r1 > r0)
+                    long tkey = ((long)t.x << 32) ^ (uint)t.y;
+                    bool wantDef = b1Nbr && b1Deferred.ContainsKey(tkey);
+                    if (r1 > r0 || wantDef)
                     {
                         surf.Reset(t.x * T, t.y * T);
                         surf.Add(tm.ground, tm.origin);
@@ -383,6 +473,7 @@ namespace PSXRacing.EditorTools
                             if (!res.TryGetValue(r.id, out var b)) res[r.id] = b = new B1Res { id = r.id, kind = r.kind, core = r.core };
                             B1Eval(r, surf, map, t.x, t.y, b);
                         }
+                        if (wantDef) { b1DefTilesLater++; B1EvalDeferred(tkey, surf, map, res); }
                     }
                     B1Drop(tm);
                     CityMeshes.FloorAudit.Clear();
@@ -393,6 +484,35 @@ namespace PSXRacing.EditorTools
                     }
                 }
                 Line($"B1 pass: tiles {skip}..{skip + done} of {allTiles}{(skip + done < allTiles ? " (PARTIAL: PSX_SANITY_B1_SKIP=" + (skip + done) + " for the rest)" : " (all)")} built in {ms / 1000f:0.0} s (FLOORFIX={(CityMeshes.FloorFixOn ? 1 : 0)} as built), {res.Count} buildings with an entrance wall, {b1Samples} surface samples ({b1Fallback * 100f / Mathf.Max(1, b1Samples):0.00}% outside the tile or over no drawn surface: the lattice), building triangles {tris}, building submeshes {subs}, {sw2.Elapsed.TotalMinutes:0.0} min");
+                // (round B2) the samples outside their tile whose tile came earlier in the pass (or draws no building): built now
+                if (b1Nbr)
+                {
+                    float nbrMax = float.TryParse(System.Environment.GetEnvironmentVariable("PSX_SANITY_B1_NBRMIN"), NumberStyles.Float, Inv, out float nm) && nm > 0 ? nm : 8f;
+                    var sw3 = System.Diagnostics.Stopwatch.StartNew();
+                    var keys = new List<long>(b1Deferred.Keys);
+                    keys.Sort();
+                    int left = 0;
+                    foreach (long key in keys)
+                    {
+                        if (sw3.Elapsed.TotalMinutes > nbrMax) { left += b1Deferred[key].Count; continue; }
+                        int tx = (int)(key >> 32), tz = (int)(uint)(key & 0xFFFFFFFF);
+                        CityMeshes.FloorAudit = null;   // (the neighbour's own buildings are not recorded twice)
+                        var tm = CityMeshes.Build(map, trims, buildings, tx, tz);
+                        surf.Reset(tx * T, tz * T);
+                        surf.Add(tm.ground, tm.origin);
+                        surf.Add(tm.roads, tm.origin);
+                        B1EvalDeferred(key, surf, map, res);
+                        B1Drop(tm);
+                        b1DefTilesExtra++;
+                        if (b1DefTilesExtra % 500 == 0) { Debug.Log($"[CitySanity] B1 as built: {b1DefTilesExtra} neighbour tiles, {sw3.Elapsed.TotalMinutes:0.0} min"); System.GC.Collect(); }
+                    }
+                    // (any left past the cap: read as the lattice, as B1 reads them, and counted)
+                    foreach (var kv in b1Deferred)
+                        foreach (var d in kv.Value)
+                            if (res.TryGetValue(d.id, out var b)) B1Acc(b, CityMeshes.LatticeAt(map, d.p.x, d.p.y), d.floor, d.foot, d.floorOld, d.footOld, d.doorMid);
+                    b1Deferred.Clear();
+                    Line($"B1 as built (PSX_SANITY_B1_NBR=1): {b1DefSamples} samples outside their building's tile read off the tile they lie in - {b1DefTilesLater} tiles read as the pass built them, {b1DefTilesExtra} built for them ({sw3.Elapsed.TotalMinutes:0.0} min), {b1DefNoSurface} over no drawn surface (the lattice), {left} past the time cap (the lattice)");
+                }
                 Line($"B1 the drawn surface 1 m out over the rule's lattice frontage (what the floor rule does not see: walks, lot grades): {B1OverText()}");
                 Line($"B1 (round B2) PSX_CITY_FLOORFIX_DRAWN {(CityMeshes.FloorDrawnOn ? "ON" : "OFF")} as built: {CityMeshes.FloorDrawnStats.Line()}");
             }
@@ -426,15 +546,33 @@ namespace PSXRacing.EditorTools
             for (int k = 0; k < nk; k++)
                 if (n[k] > 0)
                     Line($"  B1 {CityMeshes.FloorKindNames[k],-26} n {n[k],6}: fail OLD {bO[k],6} | NEW {bN[k],6}; sunk >0.15 {sO[k, 0],6} | {sN[k, 0],6}  >0.5 {sO[k, 1],5} | {sN[k, 1],5}  >1 {sO[k, 2],5} | {sN[k, 2],5}  >2 {sO[k, 3],4} | {sN[k, 3],4}; floating >0.15 {fO[k, 0],5} | {fN[k, 0],5}  >0.5 {fO[k, 1],5} | {fN[k, 1],5}; plinth >1.5 m {pl[k]}");
+            // (round B2) the as-built reading beside the class (PSX_SANITY_B1_NBR=1): the samples outside their tile read off the tile they lie in
+            if (b1Nbr)
+            {
+                var tbO = new int[nk]; var tbN = new int[nk]; var tsO = new int[nk]; var tsN = new int[nk]; var tfO = new int[nk]; var tfN = new int[nk];
+                foreach (var b in res.Values)
+                {
+                    int k = b.kind;
+                    if (b.sunkTO > B1Tol) tsO[k]++; if (b.sunkT > B1Tol) tsN[k]++;
+                    if (b.floTO > B1Tol) tfO[k]++; if (b.floT > B1Tol) tfN[k]++;
+                    if (b.sunkTO > B1Tol || b.floTO > B1Tol) tbO[k]++;
+                    if (b.sunkT > B1Tol || b.floT > B1Tol) tbN[k]++;
+                }
+                Line($"B1 AS BUILT {Sum(tbN)} (the same check, a sample outside its building's tile read off the drawn surface of the tile it lies in, not the lattice; OLD rule {Sum(tbO)}; sunk > 0.15 OLD {Sum(tsO)} | NEW {Sum(tsN)}; floating > 0.15 OLD {Sum(tfO)} | NEW {Sum(tfN)}) - beside SANITY B1, whose definition stands");
+                for (int k = 0; k < nk; k++)
+                    if (n[k] > 0)
+                        Line($"  B1 as built {CityMeshes.FloorKindNames[k],-26} n {n[k],6}: fail OLD {tbO[k],6} | NEW {tbN[k],6}; sunk >0.15 {tsO[k],6} | {tsN[k],6}; floating >0.15 {tfO[k],5} | {tfN[k],5}");
+            }
 
             // ---- the CSV (every building) and the worst list (pictures) ----
             var csv = new StringBuilder();
-            csv.AppendLine("id,kind,core,old_sunk,old_float,new_sunk,new_float,new_plinth,old_x,old_z,old_floor,old_surface,new_x,new_z,new_floor,new_surface,nx,nz,wall_len,latlon");
+            csv.AppendLine("id,kind,core,old_sunk,old_float,new_sunk,new_float,new_plinth,old_x,old_z,old_floor,old_surface,new_x,new_z,new_floor,new_surface,nx,nz,wall_len,latlon" + (b1Nbr ? ",t_old_sunk,t_old_float,t_new_sunk,t_new_float" : ""));
             var list = new List<B1Res>(res.Values);
             list.Sort((x, y) => y.sunkO.CompareTo(x.sunkO));
             foreach (var b in list)
                 csv.AppendLine(string.Format(Inv, "{0},{1},{2},{3:0.000},{4:0.000},{5:0.000},{6:0.000},{7:0.000},{8:0.0},{9:0.0},{10:0.000},{11:0.000},{12:0.0},{13:0.0},{14:0.000},{15:0.000},{16:0.000},{17:0.000},{18:0.0},\"{19}\"",
-                    b.id, CityMeshes.FloorKindNames[b.kind], b.core ? 1 : 0, b.sunkO, b.floO, b.sunkN, b.floN, b.plinthN, b.atO.x, b.atO.y, b.floorO, b.surfO, b.atN.x, b.atN.y, b.floorN, b.surfN, b.nO.x, b.nO.y, b.wallLen, CityAudit.LatLon(b.atO.x, b.atO.y)));
+                    b.id, CityMeshes.FloorKindNames[b.kind], b.core ? 1 : 0, b.sunkO, b.floO, b.sunkN, b.floN, b.plinthN, b.atO.x, b.atO.y, b.floorO, b.surfO, b.atN.x, b.atN.y, b.floorN, b.surfN, b.nO.x, b.nO.y, b.wallLen, CityAudit.LatLon(b.atO.x, b.atO.y))
+                    + (b1Nbr ? string.Format(Inv, ",{0:0.000},{1:0.000},{2:0.000},{3:0.000}", b.sunkTO, b.floTO, b.sunkT, b.floT) : ""));
             File.WriteAllText(CsvPath("b1"), csv.ToString());
             var worst = new StringBuilder();
             worst.AppendLine("rank\tid\tkind\told_sunk\tnew_sunk\tnew_float\tx\tz\tnx\tnz\tfloor_old\tfloor_new\tsurface");

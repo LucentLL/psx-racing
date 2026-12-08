@@ -53,13 +53,13 @@ namespace PSXRacing.City
         {
             public static long gatherTicks, readTicks, tris, reads, drawn, model;
             public static int tiles, pads, padRuns, padsTooTall;
-            public static double maxGatherMs, maxChunkMs, padM2, padMaxFace;
-            public static void Reset() { gatherTicks = readTicks = tris = reads = drawn = model = 0; tiles = pads = padRuns = padsTooTall = 0; maxGatherMs = maxChunkMs = padM2 = padMaxFace = 0; }
+            public static double maxGatherMs, maxChunkMs, padM2, padMaxFace, padLatM2;
+            public static void Reset() { gatherTicks = readTicks = tris = reads = drawn = model = 0; tiles = pads = padRuns = padsTooTall = 0; maxGatherMs = maxChunkMs = padM2 = padMaxFace = padLatM2 = 0; }
             public static string Line()
             {
                 double f = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
                 return $"drawn frontage reads: {tiles} tiles gathered ({tris} triangles) in {gatherTicks * f:0} ms (max {maxGatherMs:0.0} ms a tile, the longest step {maxChunkMs:0.0} ms), {reads} reads in {readTicks * f:0} ms: {drawn} on a drawn surface, {model} on the model (outside the tile or over nothing); " +
-                       $"raised walks (PSX_CITY_FLOORFIX_PADS {(FloorPadsOn ? "ON" : "OFF")}): {pads} bays in {padRuns} runs, {padM2:0} m2, tallest face {padMaxFace:0.00} m, {padsTooTall} steep bays left buried (a face over {PadMaxFaceM:0.0} m)";
+                       $"raised walks (PSX_CITY_FLOORFIX_PADS {(FloorPadsOn ? "ON" : "OFF")}): {pads} bays in {padRuns} runs, {padM2:0} m2 ({padLatM2:0} m2 over the ground mesh's lattice: round L's G1 rises by at most that), tallest face {padMaxFace:0.00} m, {padsTooTall} steep bays left buried (a face over {PadMaxFaceM:0.0} m)";
             }
         }
 
@@ -132,9 +132,14 @@ namespace PSXRacing.City
             return false;
         }
 
+        /// <summary>Per gathered triangle: is it the ground mesh's lattice (its Ground or Pavement slot: what round L's G1
+        /// counts as ground lying under another surface)? The raised walks' bound on G1.</summary>
+        static readonly List<bool> fdLat = new List<bool>(1 << 13);
+        static bool fdAddLat;
+
         static void FdGatherReset()
         {
-            fdTris.Clear();
+            fdTris.Clear(); fdLat.Clear();
             foreach (var l in fdGrid) l.Clear();
             fdSlot = 0; fdPass = 0; fdK = 0; fdIsland = 0; fdTileTicks = 0;
             fdGathering = true;
@@ -154,6 +159,7 @@ namespace PSXRacing.City
                 bool want = sl == Slot.Ground || sl == Slot.Pavement || sl == Slot.Sidewalk || sl == Slot.MedianBed || sl == Slot.WalkPaver || sl == Slot.Concrete || RoadSlot(fdSlot, out _, out _);
                 if (!want) continue;
                 var bk = buckets[fdSlot];
+                fdAddLat = sl == Slot.Ground || sl == Slot.Pavement;
                 for (; fdPass < 2; fdPass++, fdK = 0)
                 {
                     var tl = fdPass == 0 ? bk.t : bk.tn;
@@ -167,6 +173,7 @@ namespace PSXRacing.City
                 }
             }
             // the lot islands' tops (laid into the ground at the end of the build)
+            fdAddLat = true;
             for (; fdIsland < islandTops.Count; fdIsland++)
             {
                 var piece = islandTops[fdIsland];
@@ -209,6 +216,7 @@ namespace PSXRacing.City
             if (mag < 1e-6f || Mathf.Abs(ny) < 0.25f * mag) return;
             int idx = fdTris.Count;
             fdTris.Add(a); fdTris.Add(b); fdTris.Add(c);
+            fdLat.Add(fdAddLat);
             int gx0 = Mathf.Clamp((int)(x0 / FdCell), 0, FdN - 1), gx1 = Mathf.Clamp((int)(x1 / FdCell), 0, FdN - 1);
             int gz0 = Mathf.Clamp((int)(z0 / FdCell), 0, FdN - 1), gz1 = Mathf.Clamp((int)(z1 / FdCell), 0, FdN - 1);
             for (int gz = gz0; gz <= gz1; gz++)
@@ -217,9 +225,12 @@ namespace PSXRacing.City
         }
 
         /// <summary>The highest drawn surface of this tile over p at or under yMax (false: none, or p outside the tile).</summary>
-        static bool FdTop(Vector2 p, float yMax, out float y)
+        static bool FdTop(Vector2 p, float yMax, out float y) => FdTop(p, yMax, out y, out _);
+
+        /// <summary>... and whether that surface is the ground mesh's lattice (<see cref="fdLat"/>).</summary>
+        static bool FdTop(Vector2 p, float yMax, out float y, out bool lat)
         {
-            y = float.NegativeInfinity;
+            y = float.NegativeInfinity; lat = false;
             float lx = p.x - fdMin.x, lz = p.y - fdMin.y;
             if (lx < 0f || lz < 0f || lx >= TileSize || lz >= TileSize) return false;
             if (!fdGathered) FdGather();
@@ -236,7 +247,7 @@ namespace PSXRacing.City
                 if (l1 < e || l2 < e || l3 < e) continue;
                 float yy = l1 * a.y + l2 * b.y + l3 * c.y;
                 if (yy > yMax || yy <= y) continue;
-                y = yy; hit = true;
+                y = yy; hit = true; lat = fdLat[idx / 3];
             }
             return hit;
         }
@@ -309,8 +320,9 @@ namespace PSXRacing.City
         //  front of it, on a level concrete walk PadDeepM deep (under its 1.3 m
         //  canopy and past it), with a face down to the lot along its edge and
         //  down to the lot or the next bay's walk at its ends: the strip centre's
-        //  stepped walk on a hill. In the ground mesh's walk slot (no new draw,
-        //  the ground's collider: a car meets its face as it meets a curb).
+        //  stepped walk on a hill. In the ground mesh's concrete (its Pavement
+        //  slot, the paved frontage round it: no new draw; the ground's
+        //  collider: a car meets its face as it meets a curb).
         //  Never a face over PadMaxFaceM (a loading dock, not a walk): that bay
         //  stays stepped as PC108 drew it.
         // ------------------------------------------------------------------
@@ -351,16 +363,17 @@ namespace PSXRacing.City
         {
             float len = Vector2.Distance(ra, rc);
             if (len < 0.05f) return;
-            var bk = buckets[(int)Slot.Sidewalk];
+            // the ground's own concrete (the paved frontage a strip centre's bays face: the diag's commonest surface in front
+            // of them), in its slot of the ground mesh - not the street walks' slot, which the line gate reads as curbs
+            var bk = buckets[(int)Slot.Pavement];
             bool keepNc = Bucket.NoCollide; Bucket.NoCollide = false;
             Vector2 dir = (rc - ra) / len;
-            float vS = walkBandV[2];
+            const float TexM = 6f;   // GroundUV's paved repeat
             Vector2 a0 = ra - n * PadInM, a1 = ra + n * PadDeepM, c1 = rc + n * PadDeepM, c0 = rc - n * PadInM;
-            float uL = len / WalkTexM, vD = (PadDeepM + PadInM) / WalkTexM;
-            bk.Up(L(a0, top, tm), L(a1, top, tm), L(c1, top, tm), L(c0, top, tm),
-                  new Vector2(0f, vS + vD), new Vector2(0f, vS), new Vector2(uL, vS), new Vector2(uL, vS + vD));
+            Vector2 UVp(Vector2 w) => new Vector2(w.x / TexM, w.y / TexM);
+            bk.Up(L(a0, top, tm), L(a1, top, tm), L(c1, top, tm), L(c0, top, tm), UVp(a0), UVp(a1), UVp(c1), UVp(c0));
             float lowest = top;
-            // the face along the lot, every metre or so, its foot a little into the lot
+            // the face along the lot, every metre or so, its foot a little into the lot (U along, V down from the top: no stretch)
             int k = Mathf.Max(1, Mathf.CeilToInt(len / 1.5f));
             var o3 = new Vector3(n.x, 0f, n.y);
             float yPrev = Mathf.Min(FrontD(map, a1), top) - PadSinkM;
@@ -368,9 +381,9 @@ namespace PSXRacing.City
             {
                 Vector2 p = Vector2.Lerp(a1, c1, (j - 1) / (float)k), q = Vector2.Lerp(a1, c1, j / (float)k);
                 float yq = Mathf.Min(FrontD(map, q), top) - PadSinkM;
-                float up = (j - 1) / (float)k * uL, uq = j / (float)k * uL;
+                float up = (j - 1) / (float)k * len / TexM, uq = j / (float)k * len / TexM;
                 bk.Face(L(p, yPrev, tm), L(p, top, tm), L(q, top, tm), L(q, yq, tm), o3,
-                        new Vector2(up, vS + (top - yPrev) / WalkTexM), new Vector2(up, vS), new Vector2(uq, vS), new Vector2(uq, vS + (top - yq) / WalkTexM));
+                        new Vector2(up, (top - yPrev) / TexM), new Vector2(up, 0f), new Vector2(uq, 0f), new Vector2(uq, (top - yq) / TexM));
                 lowest = Mathf.Min(lowest, Mathf.Min(yPrev, yq));
                 yPrev = yq;
             }
@@ -382,19 +395,24 @@ namespace PSXRacing.City
                 Vector2 e0 = side == 0 ? a0 : c0, e1 = side == 0 ? a1 : c1;
                 var f3 = side == 0 ? new Vector3(-dir.x, 0f, -dir.y) : new Vector3(dir.x, 0f, dir.y);
                 const int ke = 3;
+                float deep = PadDeepM + PadInM;
                 float yA = float.IsNaN(nb) ? Mathf.Min(FrontD(map, e0 + n * (PadInM + 0.3f)), top) - PadSinkM : nb;
                 for (int j = 1; j <= ke; j++)
                 {
                     Vector2 p = Vector2.Lerp(e0, e1, (j - 1) / (float)ke), q = Vector2.Lerp(e0, e1, j / (float)ke);
                     float yB = float.IsNaN(nb) ? Mathf.Min(FrontD(map, q), top) - PadSinkM : nb;
-                    float dp = (j - 1) / (float)ke * vD * WalkTexM, dq = j / (float)ke * vD * WalkTexM;
+                    float dp = (j - 1) / (float)ke * deep / TexM, dq = j / (float)ke * deep / TexM;
                     bk.Face(L(p, yA, tm), L(p, top, tm), L(q, top, tm), L(q, yB, tm), f3,
-                            new Vector2(dp / WalkTexM, vS + (top - yA) / WalkTexM), new Vector2(dp / WalkTexM, vS), new Vector2(dq / WalkTexM, vS), new Vector2(dq / WalkTexM, vS + (top - yB) / WalkTexM));
+                            new Vector2(dp, (top - yA) / TexM), new Vector2(dp, 0f), new Vector2(dq, 0f), new Vector2(dq, (top - yB) / TexM));
                     lowest = Mathf.Min(lowest, Mathf.Min(yA, yB));
                     yA = yB;
                 }
             }
             Bucket.NoCollide = keepNc;
+            // (the bound on round L's G1: the ground mesh's lattice now lying under the walk, sampled every half metre)
+            for (float sx = 0.25f; sx < len; sx += 0.5f)
+                for (float sy = 0.25f; sy < PadDeepM; sy += 0.5f)
+                    if (FdTop(ra + dir * sx + n * sy, top + 0.05f, out _, out bool lat) && lat) FloorDrawnStats.padLatM2 += 0.25;
             FloorDrawnStats.pads += fronts; FloorDrawnStats.padRuns++;
             FloorDrawnStats.padM2 += len * (PadDeepM + PadInM);
             FloorDrawnStats.padMaxFace = System.Math.Max(FloorDrawnStats.padMaxFace, top - lowest - PadSinkM);
