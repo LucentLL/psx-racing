@@ -98,9 +98,13 @@ namespace PSXRacing.EditorTools
             double lat = 0, g1 = 0, hole = 0, sliver = 0; long tris = 0, subs = 0;
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var csv = new System.Text.StringBuilder("tx,tz,lattice_m2,g1_m2,in_view_m2,hole_m2,sliver_m2,all_tris\n");
+            double buildMs = 0; long ribbon0 = CityMeshes.RibbonQuads, strips0 = CityMeshes.RibbonStrips;
+            { var w = CityMeshes.Build(map, trims, proc, tiles[0].x, tiles[0].y); LtDestroy(w); }   // warm
             foreach (var t in tiles)
             {
+                var bc = System.Diagnostics.Stopwatch.StartNew();
                 var tm = CityMeshes.Build(map, trims, proc, t.x, t.y);
+                buildMs += bc.Elapsed.TotalMilliseconds;
                 if (tm == null) continue;
                 var r = LtMeasure(tm);
                 LtDestroy(tm);
@@ -116,6 +120,8 @@ namespace PSXRacing.EditorTools
             Report("G3t", (int)System.Math.Round(lat - g1), string.Format(CultureInfo.InvariantCulture,
                 "m2 of ground lattice LEFT IN VIEW on those tiles (drawn {0:0}, under another surface {1:0}): a strip opened between a moved walk and a fixed frontage adds to it at any width; all triangles {2}, submeshes {3}; {4:0} s",
                 lat, g1, tris, subs, clock.Elapsed.TotalSeconds));
+            Line(string.Format(CultureInfo.InvariantCulture, "  COST on those tiles: build {0:0} ms in all ({1:0.0} ms a tile, warm), ribbon spans drawn as one quad {2}, ribbon strips {3}; the through pass {4:0.0} ms a trims solve",
+                buildMs, buildMs / Mathf.Max(1, tiles.Count), CityMeshes.RibbonQuads - ribbon0, CityMeshes.RibbonStrips - strips0, LineModel.ThruMs));
         }
     }
 }
