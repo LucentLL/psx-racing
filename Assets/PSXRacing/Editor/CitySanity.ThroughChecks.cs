@@ -99,7 +99,7 @@ namespace PSXRacing.EditorTools
             var proc = CityBuildings.Precompute(map);
             bool gWas = CityMeshes.GroundFixOn;
             CityMeshes.GroundFixOn = false;    // as shipped (PSX_CITY_GROUNDFIX unset)
-            double lat = 0, g1 = 0, hole = 0, sliver = 0; long tris = 0, subs = 0;
+            double lat = 0, g1 = 0, hole = 0, sliver = 0, fgM2 = 0; long tris = 0, subs = 0; int fgRuns = 0, fgErr = 0;
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var csv = new System.Text.StringBuilder("tx,tz,lattice_m2,g1_m2,in_view_m2,hole_m2,sliver_m2,all_tris\n");
             double buildMs = 0; long ribbon0 = CityMeshes.RibbonQuads, strips0 = CityMeshes.RibbonStrips;
@@ -111,6 +111,7 @@ namespace PSXRacing.EditorTools
                 buildMs += bc.Elapsed.TotalMilliseconds;
                 if (tm == null) continue;
                 var r = LtMeasure(tm);
+                try { var fg = FrontGap(tm); fgM2 += fg.m2; fgRuns += fg.runs; } catch (System.Exception ex) { fgErr++; if (fgErr == 1) Debug.LogException(ex); }
                 LtDestroy(tm);
                 lat += r.latM2; g1 += r.g1M2; hole += r.holeM2; sliver += r.sliverM2; tris += r.allTris; subs += r.subMeshes;
                 csv.Append(t.x).Append(',').Append(t.y).Append(',').Append(r.latM2.ToString("0.0", CultureInfo.InvariantCulture)).Append(',')
@@ -124,8 +125,128 @@ namespace PSXRacing.EditorTools
             Report("G3t", (int)System.Math.Round(lat - g1), string.Format(CultureInfo.InvariantCulture,
                 "m2 of ground lattice LEFT IN VIEW on those tiles (drawn {0:0}, under another surface {1:0}): a strip opened between a moved walk and a fixed frontage adds to it at any width; all triangles {2}, submeshes {3}; {4:0} s",
                 lat, g1, tris, subs, clock.Elapsed.TotalSeconds));
+            Report("FGt", (int)System.Math.Round(fgM2), string.Format(CultureInfo.InvariantCulture,
+                "m2 of GRASS GROUND IN VIEW in a strip 1-4 m wide between a paved surface (road, walk, lot, paved ground) and a building, on those tiles, at 0.5 m along x and z (review D6: the strip a shifted walk opens in front of a fixed frontage; G2 counts only gaps under 1 m): {0} strips{1}",
+                fgRuns, fgErr > 0 ? $"; {fgErr} tiles failed" : ""));
             Line(string.Format(CultureInfo.InvariantCulture, "  COST on those tiles: build {0:0} ms in all ({1:0.0} ms a tile, warm), ribbon spans drawn as one quad {2}, ribbon strips {3}; the through pass {4:0.0} ms a trims solve",
                 buildMs, buildMs / Mathf.Max(1, tiles.Count), CityMeshes.RibbonQuads - ribbon0, CityMeshes.RibbonStrips - strips0, LineModel.ThruMs));
+        }
+
+        // ------------------------------------------------------------------------------------------------
+        //  RESUMED FIX ROUND (12-08 evening, review D6): GRASS SEEN BETWEEN A WALK AND A BUILDING, as built. One
+        //  built tile at 0.5 m in plan: the ground mesh's Ground submesh (the grass lattice) is G; the paved ground
+        //  (its Pavement submesh), the walks, beds and pavers (its other submeshes), the roads and the kerbs are P;
+        //  a building's roof or floor is B. A G cell is IN VIEW when no P lies on it (from 5 cm under to 4 m over it)
+        //  and no B. A run of in-view G cells along x or z with a P cell at one end and a B cell at the other, 1-4 m
+        //  long, is a strip of grass between the street side and the building: counted (each cell once).
+        // ------------------------------------------------------------------------------------------------
+        const int FgN = 512;
+        const float FgStep = CityMeshes.TileSize / FgN;
+        static float[] fgG; static byte[] fgF;   // fgF bits: 1 P anywhere, 2 P over the grass, 4 B, 8 counted
+        struct FgTile { public double m2; public int runs; }
+
+        static FgTile FrontGap(CityMeshes.TileMeshes tm)
+        {
+            var r = new FgTile();
+            if (fgG == null) { fgG = new float[FgN * FgN]; fgF = new byte[FgN * FgN]; }
+            for (int i = 0; i < fgG.Length; i++) fgG[i] = float.NaN;
+            System.Array.Clear(fgF, 0, fgF.Length);
+            if (tm.ground == null) return r;
+            var gv = tm.ground.vertices;
+            // pass 1: the grass lattice's top
+            for (int sm = 0; sm < tm.ground.subMeshCount; sm++)
+            {
+                var s = tm.groundSlots != null && sm < tm.groundSlots.Length ? tm.groundSlots[sm] : CityMeshes.Slot.Ground;
+                if (s != CityMeshes.Slot.Ground) continue;
+                var tr = tm.ground.GetTriangles(sm);
+                for (int q = 0; q + 2 < tr.Length; q += 3) FgTri(gv[tr[q]], gv[tr[q + 1]], gv[tr[q + 2]], 0);
+            }
+            // pass 2: the paved surfaces and the buildings
+            for (int sm = 0; sm < tm.ground.subMeshCount; sm++)
+            {
+                var s = tm.groundSlots != null && sm < tm.groundSlots.Length ? tm.groundSlots[sm] : CityMeshes.Slot.Ground;
+                if (s == CityMeshes.Slot.Ground) continue;
+                var tr = tm.ground.GetTriangles(sm);
+                for (int q = 0; q + 2 < tr.Length; q += 3) FgTri(gv[tr[q]], gv[tr[q + 1]], gv[tr[q + 2]], 1);
+            }
+            foreach (var m in new[] { tm.roads, tm.kerbs })
+            {
+                if (m == null) continue;
+                var v = m.vertices;
+                for (int sm = 0; sm < m.subMeshCount; sm++) { var tr = m.GetTriangles(sm); for (int q = 0; q + 2 < tr.Length; q += 3) FgTri(v[tr[q]], v[tr[q + 1]], v[tr[q + 2]], 1); }
+            }
+            if (tm.buildings != null)
+            {
+                var v = tm.buildings.vertices;
+                for (int sm = 0; sm < tm.buildings.subMeshCount; sm++) { var tr = tm.buildings.GetTriangles(sm); for (int q = 0; q + 2 < tr.Length; q += 3) FgTri(v[tr[q]], v[tr[q + 1]], v[tr[q + 2]], 2); }
+            }
+            // the runs, along x (rows) then z (columns)
+            const int minRun = 2, maxRun = 8;     // 1 m .. 4 m
+            for (int axis = 0; axis < 2; axis++)
+                for (int a = 0; a < FgN; a++)
+                {
+                    int b = 0;
+                    while (b < FgN)
+                    {
+                        int k0 = axis == 0 ? a * FgN + b : b * FgN + a;
+                        if (!FgView(k0)) { b++; continue; }
+                        int e = b;
+                        while (e + 1 < FgN && FgView(axis == 0 ? a * FgN + e + 1 : (e + 1) * FgN + a)) e++;
+                        int len = e - b + 1;
+                        if (len >= minRun && len <= maxRun && b > 0 && e + 1 < FgN)
+                        {
+                            byte lo = fgF[axis == 0 ? a * FgN + b - 1 : (b - 1) * FgN + a], hi = fgF[axis == 0 ? a * FgN + e + 1 : (e + 1) * FgN + a];
+                            bool pb = (lo & 1) != 0 && (lo & 4) == 0 && (hi & 4) != 0, bp = (lo & 4) != 0 && (hi & 1) != 0 && (hi & 4) == 0;
+                            if (pb || bp)
+                            {
+                                r.runs++;
+                                for (int c = b; c <= e; c++)
+                                {
+                                    int k = axis == 0 ? a * FgN + c : c * FgN + a;
+                                    if ((fgF[k] & 8) == 0) { fgF[k] |= 8; r.m2 += FgStep * FgStep; }
+                                }
+                            }
+                        }
+                        b = e + 1;
+                    }
+                }
+            return r;
+        }
+
+        static bool FgView(int k) => !float.IsNaN(fgG[k]) && (fgF[k] & (2 | 4)) == 0;
+
+        /// <summary>mode 0 the grass (its top), 1 a paved surface, 2 a building.</summary>
+        static void FgTri(Vector3 a, Vector3 b, Vector3 c, int mode)
+        {
+            float minx = Mathf.Min(a.x, Mathf.Min(b.x, c.x)), maxx = Mathf.Max(a.x, Mathf.Max(b.x, c.x));
+            float minz = Mathf.Min(a.z, Mathf.Min(b.z, c.z)), maxz = Mathf.Max(a.z, Mathf.Max(b.z, c.z));
+            int i0 = Mathf.Max(0, Mathf.CeilToInt(minx / FgStep - 0.5f)), i1 = Mathf.Min(FgN - 1, Mathf.FloorToInt(maxx / FgStep - 0.5f));
+            int j0 = Mathf.Max(0, Mathf.CeilToInt(minz / FgStep - 0.5f)), j1 = Mathf.Min(FgN - 1, Mathf.FloorToInt(maxz / FgStep - 0.5f));
+            if (i0 > i1 || j0 > j1) return;
+            float d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+            if (Mathf.Abs(d) < 1e-7f) return;
+            float inv = 1f / d;
+            for (int j = j0; j <= j1; j++)
+            {
+                float pz = (j + 0.5f) * FgStep;
+                for (int i = i0; i <= i1; i++)
+                {
+                    float px = (i + 0.5f) * FgStep;
+                    float w0 = ((b.z - c.z) * (px - c.x) + (c.x - b.x) * (pz - c.z)) * inv;
+                    if (w0 < -1e-4f) continue;
+                    float w1 = ((c.z - a.z) * (px - c.x) + (a.x - c.x) * (pz - c.z)) * inv;
+                    if (w1 < -1e-4f) continue;
+                    float w2 = 1f - w0 - w1;
+                    if (w2 < -1e-4f) continue;
+                    float y = w0 * a.y + w1 * b.y + w2 * c.y;
+                    int k = j * FgN + i;
+                    if (mode == 0) { if (float.IsNaN(fgG[k]) || y > fgG[k]) fgG[k] = y; continue; }
+                    if (mode == 2) { fgF[k] |= 4; continue; }
+                    fgF[k] |= 1;
+                    float g = fgG[k];
+                    if (!float.IsNaN(g) && y >= g - 0.05f && y <= g + 4f) fgF[k] |= 2;
+                }
+            }
         }
     }
 }
