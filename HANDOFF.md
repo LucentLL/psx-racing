@@ -1,4 +1,4 @@
-﻿# ROUND L - LOTS + GROUND 12-07 (agent city-lots; branch `city-lots` from mountain-nm e1fcf3d7; PUSHED, NOT merged, NOT built; AFTER THE FIX ROUND both switches DEFAULT OFF). EDITOR proof only (PSXPerf, edit mode, batch, silent; no play mode, no exe)
+# ROUND L - LOTS + GROUND 12-07 (agent city-lots; branch `city-lots` from mountain-nm e1fcf3d7; PUSHED, NOT merged, NOT built; AFTER THE FIX ROUND both switches DEFAULT OFF). EDITOR proof only (PSXPerf, edit mode, batch, silent; no play mode, no exe)
 
 The owner (PC107): "Parking lots with curbs that block the exit. And you can see through the ground to drawn layers
 underneath...that's wasted resources and faulting map-making." Brief: scratch `cityfaults1207\BRIEF_fix.md`; the

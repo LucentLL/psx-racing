@@ -193,12 +193,10 @@ namespace PSXRacing.City
         }
 
         /// <summary>How far from a node a meet cut's middle may come: the throat clear of the junction's drawn
-        /// curb return (the fan's reach on the edge) and of the cross street's pavement; 1 m from a dead end; at a
-        /// node where the street only runs on (two edges) the throat may straddle it.</summary>
+        /// curb return (the fan's reach on the edge) and of the cross street's pavement; 1 m from a plain end.</summary>
         static float LeMeetCorner(CityMap map, Trims tr, CityMap.Edge e, int node, float half)
         {
             var ne = map.nodeEdges[node];
-            if (ne.Count == 2) return 0f;
             if (ne.Count < 3) return half + 1f;
             float w = 0f;
             foreach (int oi in ne) if (oi != e.index) w = Mathf.Max(w, map.edges[oi].HalfMax);
