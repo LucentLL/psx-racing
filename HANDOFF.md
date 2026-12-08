@@ -1,3 +1,116 @@
+# ROUND J2 12-08 (agent city-junctions2; branch `city-junctions2` from mountain-nm 51324aea; code 3dd2fa5c; PUSHED, NOT merged, NOT built): J1 PARTLY (centre-line jogs 159 -> 99, at signals 102 -> 60, >= 3 m 90 -> 52) | PSX_CITY_JTHRU default OFF (the line gate rises on the changed tiles: SHIFT, SJOG, CONT, BARRIER; a lane line changes style inside the shifted stretches) | whole-city gate NOT run (no lock time) | J4f NOT attempted | with the switch off the build needs nothing
+
+The owner, 12-07 on PC107's Uptown Loop: "still so many intersections that don't make any logical sense" - shot 1: the double
+yellow ends at the stop bar and the far one starts metres to the side. Brief `scratchpad\cityfaults1207\BRIEF_round2.md`.
+EDITOR only (PSXPerf, edit mode, batch, silent; no play mode, no exe, no PSXLab). Scratch:
+`C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\cityfaults1207\j2\`
+(OLD `sanity_a_old*`; NEW at 3dd2fa5c `sanity_c_new*`, `lots_c_*`, `gatetiles_c_*`, `spot_c_*.tsv`, `shots_c\`, `sheets_c\`;
+the intermediate 5c675a36 `*_b_*`; scripts `hold_job.ps1`, `gate_job.ps1`, `sheets_j2.py`, `j1diff.py`, `gatecmp.py`, `placediff.py`).
+
+## The fix: `Scripts/City/LineModel.Through.cs` (new), switch PSX_CITY_JTHRU, default OFF
+At every junction FAN, each straight-through pair of two-way arms (within 20 deg; one centre line each; lanes of one width) whose
+yellows are more than 0.3 m apart at the mouths is lined up:
+- Each arm's WHOLE cross-section (pavement, every line, the lanes' centre) moves by its share of the jog with a tagged SHIFT ease
+  (the line model's own kind: everything that reads the line model follows - ribbon and paint, the fans and curb returns at the
+  trims, the stop bar at the drawn yellow (round J's BARS), the signal approaches (PaveEdgeM), traffic lanes (LaneBounds adds
+  ShiftAt), AI and race lines (LaneCentre)).
+- The full shift is HELD from the mouth (10 m at least, 30 m where the run allows: the bar, the arrows and the queue see straight
+  lines; with the first 15 m hold the yellow still swept toward the bar in the chase view), then eased back onto the arm's own
+  line BEYOND the box over MUTCD's length (the brief's L = W S^2/60 below 45 mph, W S from 45; the 30.5 m urban floor and the
+  curve's least radius where the run allows), only inside a CLEAN stretch of the run (no other line or pavement edge moving),
+  zero at the far mouth, through mitred 2-arm joints, never onto a bridge, tunnel or one-way piece; a run shifted from both ends
+  shares its room by length.
+- Which arm: the arm with a lane more takes the whole jog where it can; else half each; else in proportion to what each can take;
+  at most 3.0 m on one arm (a full lane, 3.66 m, opened a grass strip and moved a lamp at E 7th St / N McDowell St in the first
+  pictures); a pair one of whose tapers has no room is left whole.
+- Lanes keep their widths and every approach its lanes at its bar (line sets untouched); the lane a direction has more now lies
+  on the OUTSIDE of the box (a turning lane) instead of pointing into the oncoming lanes.
+- Elsewhere, small: `LineModel.cs` (the call at the end of BuildEases, 3 lines), `CityMeshes.cs` (1 line: ThroughTrims),
+  `CityMeshes.Marks.cs` Group (an arrow group under the held shift is laid; adds 0 with the switch off), `CityJunctionFix.cs`
+  (JunctionFix.Thru / ThruDefault), `LabSwitches.cs` (row `jthru`, World, BUILT IN). New: `Editor/CitySanity.Through.cs` (part
+  PartThrough: J1h/J1k/J1s/J1w + the changed tiles), `Editor/ThroughShots.cs`. CitySanity.cs / CitySanity.Junctions.cs untouched.
+
+## SANITY, whole city, OLD (PSX_CITY_JTHRU=0 = mountain-nm 51324aea = what ships, the switch off) | NEW (=1), code 3dd2fa5c
+- **J1 288 | 228** (definition unchanged). Centre line 159 | 99 (at signals 102 | 60; >= 1.8 m 126 | 73; >= 3 m 90 | 52; by size
+  0.5-1.8 m 33 | 26, 1.8-3 m 36 | 21, >= 3 m 90 | 52; worst 7.3 | 7.3 m); lane lines 163 | 146; pairs judged 3632 | 3632.
+  60 centre jogs gone, **0 new** (`j1diff.py`). Left 99: 38 at a centre turn lane (not handled), 53 same lanes split differently
+  (9 two-lane jogs over 6 m on 45 mph parkways; the rest no clean stretch long enough for MUTCD's taper on a short arm - S Mint St
+  at W Morehead St, his best match, among them), 8 lane count differs.
+  The fix's count: 3400 straight two-way pairs at fans, 67 aligned (55 on both arms, 12 on one), 266 edges shifted, largest
+  2.84 m; 1003 already within 0.3 m; left: centre turn lane 60, a one-way arm 520, unmarked 2213, over 6 m 9, arm in two pairs 3,
+  inner road 19, no room 26. (The intermediate 5c675a36, before the clean-stretch rule: J1 218, centre 89, 76 aligned.)
+- New lane classes (CitySanity.Through.cs): **J1h** lanes pointing into an ONCOMING lane across the box **142 | 85**;
+  **J1k** lanes meeting the far curb **231 | 296 (UP, by design: the brief's "no lane ending into a curb" is NOT MET)**;
+  J1s lanes landing > 1 m off a lane's middle 185 | 169; **J1w** approaches with lanes under 3.0 m at the bar **185 | 185**.
+- J2 0 | 0 (J2p 0 | 0), J3 13 | 13, J3r 221 | 221, **J4 339 | 339** (no own head 16 | 16), **J4f 278 | 278** (heads 8107 | 8110:
+  heads hang over the shifted lanes).
+- **L1 773 | 773.** **G (exact tiles, ground fix off as shipped):** Uptown 25 tiles G1 969,900 | 969,675 m2, holes 378.0 | 378.0,
+  ground seen in gaps < 1 m 129.0 | 130.5 m2 (**G2 +1.5 m2, UP**), triangles 1,062,523 | 1,064,055; Plaza Midwood identical.
+  (The city G estimate was run on 1 sample tile only: not a city figure.) **B1 not run.**
+
+## Line gate
+- **Whole city: NOT RUN.** One run needs ~25 min of the PSXPerf lock; from 00:24 to 03:11 the lock went to the other two rounds at
+  every release (my one hold, 03:11-03:33, carried the sanity, J4, lots, pictures and the tile gate).
+- **The changed tiles** (`PSX_LG_TILES`, the 352 road tiles the shifted edges touch, OLD | NEW, 3dd2fa5c): SHIFT 170 | 192 (UP),
+  SJOG 134 | 160 (UP), KINK 128 | 126, WIDTH 69 | 69, CONT 380 | 395 (UP), SURFACE 5 | 5, **JUNCTION 56 | 32** ("through lanes
+  deflect across the junction" 36 | 11: the gate's own as-built reading of the jog from the drawn meshes), MEDIAN 2 | 2,
+  STEP 123 | 123, BARRIER 72 | 74 (UP), BRIDGE 0 | 0; ALL 1139 | 1178.
+  - SHIFT / SJOG (31 / 31 new places): the gate reads a line's whole move in a window: my 1.83 m taper beside an existing 3.66 m
+    lane add or drop on the same road reads as one 5.49 m move in ~80 m (needs 245 m at 45 mph); the gate also judges some roads
+    at a higher speed than the line model's class speeds my rate used. The clean-stretch rule stops overlap, not adjacency.
+    Next: keep a taper's length clear of any other move, and take the gate's speed (LineGateRules) for the rate.
+  - CONT (16 new places; "line interrupted" 0 | 5): inside a shifted stretch a lane line that the road shows SOLID beside it is
+    drawn as 10 ft dashes cut from the solid column (quad dump `spot_c_0.tsv`, e6118 Rozzelles Ferry Rd s 89-128: 3.05 m of paint
+    every 12.19 m at the line's lateral, moving with the taper; `spot_c_1.tsv` e6330 the same, also where the shift is constant).
+    The line's style changes at the shift - a fault you would see. Narrowed, not fixed: a span with a through shift fails
+    `EmitRibbon`'s Full() test (its extents are not lmPlus / lmMinus) and draws the line set's own broken line (StripDashed),
+    while the unshifted spans beside it show a solid line from another path (the textured quad or a turn-only override). The fix
+    is to let a pure shift keep the unshifted span's path (Full() discounting `LineModel.ThruShiftAt`, the identity runs' plus
+    taking the shift); not made (no lock time to verify a mesh change).
+  - JUNCTION: 2 new places (W Craighead Rd n16601, Boyer St n15356) are pairs J1 reads as lined up (3.66 -> 0) that the gate did not
+    judge in OLD (both yellows must end at the trim) and now reads by extrapolating each yellow straight across a 22-29 m box
+    at a bend: 3.4 / 4.5 m.
+
+## Pictures: art `Review\CityFaults_2026-12-07\junctions2_final_3dd2fa5c\` (27 JPG sheets, from the final code)
+EDITOR 3832 x 2054, chase view behind the car on the approach, noon and night, plus a plan view from 70 m; one camera for OLD and
+NEW (from the OLD lane; the car stands in its lane as each mode draws it); bottom row zoomed, ring = where the far centre line
+starts; the label says what to look for or that it is a no-change check.
+- **Changed:** `J2_e7brevard_*` (E 7th St at N Brevard St, his candidate: the double yellow runs straight for 30 m into the box and
+  on into the far one; bar ends at it), `J2_w4th_*` (W 4th St at n1465, uptown), `J2_graham4th_*` (W 4th St at S Graham St, round
+  J's Graham spot), `J2_beatties_*` (Beatties Ford Rd n10237).
+- **No change** (labelled so): `J2_mint_*` (S Mint St at W Morehead St, his best match: no clean stretch on S Mint's short arm),
+  `J2_e7mcdowell_*`, `J2_atando_*`, `J2_elizabeth_*` (aligned at 5c675a36, left by the clean-stretch rule), `J2_selwyn_*` (centre
+  turn lane: no-change check).
+- The intermediate 5c675a36 set (`junctions2\`, labelled with its commit) shows E 7th St at N McDowell St aligned with its taper
+  10-40 m before the bar: the yellow still sweeps toward the box there (why the hold rule matters).
+
+## Cost
+- The alignment pass: ~30 ms per trims solve (sampling each arm's run every 2 m for clean stretches). Changed tiles (352): build
+  81 | 83 s; ribbon quads 157,630 | 171,356 (+8.7 % there: a shifted span draws its lines as strips, not one textured quad);
+  paint quads 110,017 | 113,046. Arrow groups 1581 | 1578; solid turn-only lines 5213 | 5213. Draw calls unchanged (no new
+  material or mesh). No frame cost measured (no player).
+
+## Switches
+- `PSX_CITY_JTHRU` (`JunctionFix.Thru`; =1 on, =0 off, unset: `JunctionFix.ThruDefault` = **false**). LAB row `jthru` (World,
+  BUILT IN: baked into the tiles). Independent of PSX_CITY_JFIX. Left OFF: item 2's conditions are not met (gate classes rise,
+  the line-style fault, G2 +1.5 m2 in Uptown, J1k up, the whole-city gate not run).
+
+## What the build needs
+- Switch OFF (default): nothing. The new code is not entered (BuildThroughShifts not called; the arrow test adds 0); OLD numbers
+  above are mountain-nm's. Turning it on needs a CITY RE-BAKE.
+
+## Not verified / left
+- J1's 99 left (above); the centre-turn-lane kind needs the mitred joins' two-sided narrowing at a fan (`BuildEases`, LineFixOn
+  "fixT = 0") with the hold; the adjacency rule and the gate's speed for SHIFT / SJOG; the line-style fix (CONT).
+- "No lane ending into a curb": NOT MET (J1k up); such a lane needs its turn arrow (marks come from turn:lanes only) or the far arm
+  widened at the mouth with a merge beyond the box.
+- **J4f (item 4): NOT attempted.** PC108's J4f 278 stands; the design: a per-head visibility cut (lens and glow) in the lens and
+  halo shaders, or heads re-hung over their own lanes in CitySignals.
+- The whole-city line gate (OLD and NEW), B1, the city G estimate: not run. Walks and curbs move up to 2.84 m beside a shifted arm;
+  buildings at the back of the walk do not.
+- Nothing in a built game (no exe, no route sweep, no frame cost); traffic, AI and race lines read the shifted lanes by
+  construction, not watched; the controller's crossing widths read round J's nominal bar (inLNom), so phase timing is unchanged.
+
 # ROUND J FIX ROUND 12-07 21:20-23:20 (agent city-junctions, after the adversarial review D1-D8; branch `city-junctions`, code 9fcb27d1 + e7e9cceb (the check's labels only); PUSHED, NOT merged, NOT built): D1 OPEN | D2 FIXED (whole-city gate OLD | NEW: no class up, CONT 1772 -> 1770) | D3 PARTLY (fixed-angle measure J4f in: 279 | 278; no head re-aimed) | D4 FIXED (multi-edge inner roads in fix and check; the kept paint counted, J3r 221) | D5 FIXED | D6 FIXED | D7 FIXED | D8 PARTLY (best as-built match S Mint St at W Morehead St; his candidates re-shot at the final code) | the build needs a CITY RE-BAKE
 
 Every number here comes from the committed code 9fcb27d1 (e7e9cceb only corrects the J4f line's labels; no count changes). Runs: `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\cityfaults1207\j\` `sanity_f_old|new.txt|_junctions.csv`, `gate_old|new_city_linegate.*`, `gate_old|new.out`, `shots_g\`. EDITOR only (PSXPerf, edit mode, batch, silent).
