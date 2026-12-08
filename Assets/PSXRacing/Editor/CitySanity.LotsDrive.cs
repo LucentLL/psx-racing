@@ -813,7 +813,8 @@ namespace PSXRacing.EditorTools
             var csv = new StringBuilder("tx,tz,x,z,set,mode,lattice_m2,g1_m2,g2_hole_m2,g2_gap_m2,gap_entrance_m2,gap_lotedge_m2,gap_other_m2,gap_x,gap_z,fall_m2,fall_x,fall_z,lattice_tris,all_tris,submeshes,build_ms,drop_ms,drop_step_ms,green_sliver_entrance_m2,green_sliver_other_m2,green_x,green_z,void_rows_m2,void_cols_m2,void_tris,gone_tris,exact_kept\n");
             var acc = new Dictionary<string, double[]>();   // 0 tiles 1 lat 2 g1 3 hole 4 gap 5 gapEnt 6 gapLot 7 gapOther 8 fall 9 latTris 10 allTris 11 sub 12 ms 13 dropMs 14 maxStep 15 greenEnt 16 greenOther
                                                             // 17 exactKept 18 exactKeptM2 19 void rows m2 20 void only-a-building m2 21 tris with a void 22 void cols m2 23 gone tris 24 steps 25 gaveUp 26 tiles with a void
-            double[] Acc(string k) { if (!acc.TryGetValue(k, out var a)) acc[k] = a = new double[28]; return a; }
+                                                            // 27 whole-tile voids m2 (spot tiles) 28 of them under 1 m wide
+            double[] Acc(string k) { if (!acc.TryGetValue(k, out var a)) acc[k] = a = new double[32]; return a; }
             var clock = System.Diagnostics.Stopwatch.StartNew();
             bool was = CityMeshes.GroundFixOn, wasExact = CityMeshes.GroundFixExact;
             { var w = CityMeshes.Build(map, trims, proc, utx, utz); LtDestroy(w); }
@@ -830,6 +831,7 @@ namespace PSXRacing.EditorTools
                 var res = new Dictionary<int, (LtTile r, double ms, double dropMs, double step, double gapE, double gapL, double gapO, float gx, float gz)>();
                 var slE = new Dictionary<int, double>(); var slO = new Dictionary<int, double>(); var slX = new Dictionary<int, float>(); var slZ = new Dictionary<int, float>();
                 var exK = new Dictionary<int, (long kept, double m2, long steps, long gaveUp)>();
+                var vAll = new Dictionary<int, (double m2, double under1m, float x, float z)>();
                 foreach (int md in modes)
                 {
                     bool on = md != 0;
@@ -876,6 +878,7 @@ namespace PSXRacing.EditorTools
                     slE[md] = gs.ent; slO[md] = gs.other; slX[md] = gs.x; slZ[md] = gs.z;
                     res[md] = (r, ms, dropMs, step, gE, gL, gO, gx, gz);
                     tmBy[md] = tm;
+                    if (t.label != "sample") vAll[md] = LdVoidAll(tm);   // (the whole tile at 2 cm: the spot tiles only)
                     if (md == 0) { if (fhLat == null) fhLat = new float[LtN * LtN]; System.Array.Copy(ltLat, fhLat, fhLat.Length); }
                 }
                 // FALL HOLES (round L2's GFALL, 0.5 m) and GVOID (the fix round's independent check, 2 cm lines exact along
@@ -914,6 +917,11 @@ namespace PSXRacing.EditorTools
                     a[15] += slE[md]; a[16] += slO[md];
                     if (exK.TryGetValue(md, out var ek)) { a[17] += ek.kept; a[18] += ek.m2; a[24] += ek.steps; a[25] += ek.gaveUp; }
                     if (on && voids.TryGetValue(md, out var vd)) { a[19] += vd.rows; a[20] += vd.bldOnly; a[21] += vd.trisVoid; a[22] += vd.cols; a[23] += vd.tris; if (vd.rows + vd.cols > 0) a[26]++; }
+                    if (vAll.TryGetValue(md, out var va))
+                    {
+                        a[27] += va.m2; a[28] += va.under1m;
+                        if (!float.IsNaN(va.x)) vcsv.AppendLine(string.Format(LtI, "{0},{1},{2},{3:0.00},{4:0.00},voidall,{5:0.0000},-1", t.tx, t.tz, modeName[md], va.x, va.z, va.under1m));
+                    }
                     var oo = new Vector3(t.tx * CityMeshes.TileSize, 0f, t.tz * CityMeshes.TileSize);
                     csv.AppendLine(string.Format(LtI, "{0},{1},{2:0},{3:0},{4},{5},{6:0},{7:0},{8:0.00},{9:0.00},{10:0.00},{11:0.00},{12:0.00},{13},{14},{15:0.00},{16},{17},{18},{19},{20},{21:0.0},{22:0.0},{23:0.00},{24:0.00},{25:0.00},{26},{27},{28:0.0000},{29:0.0000},{30},{31},{32}",
                         t.tx, t.tz, oo.x + 128f, oo.z + 128f, t.label, modeName[md], r.latM2, r.g1M2, r.holeM2, r.sliverM2, v.gapE, v.gapL, v.gapO,
@@ -940,6 +948,8 @@ namespace PSXRacing.EditorTools
                 string F(double[] a, int i, double scale, string fmt) => a == null ? "-" : (a[i] * scale).ToString(fmt, LtI);
                 log.AppendLine($"  [{set}, {(set == "sample" ? "city-wide est." : "exact")}, tiles {F(A0, 0, 1, "0")} | {F(A1, 0, 1, "0")} | {F(A2, 0, 1, "0")}] ground fix OFF | ON (exact test {(wasExact ? "on" : "OFF")}) | LOOSE (the 0.5 m rule alone)");
                 log.AppendLine($"    GVOID (2 cm lines exact along x and z over the dropped triangles; nothing of the ground or road mesh within 6 cm under to 61 cm over the old lattice, no building over it) m2 raw: ON rows {F(A1, 19, 1, "0.0000")} cols {F(A1, 22, 1, "0.0000")} in {F(A1, 21, 1, "0")} of {F(A1, 23, 1, "0")} dropped triangles, {F(A1, 26, 1, "0")} tiles | LOOSE rows {F(A2, 19, 1, "0.0000")} cols {F(A2, 22, 1, "0.0000")} in {F(A2, 21, 1, "0")} of {F(A2, 23, 1, "0")} triangles, {F(A2, 26, 1, "0")} tiles; covered by a building alone m2 ON {F(A1, 20, 1, "0.00")} | LOOSE {F(A2, 20, 1, "0.00")}");
+                if (set != "sample")
+                    log.AppendLine($"    VOIDS beside G2 (the whole tile, 2 cm lines exact along x: NOTHING drawn at any height - ground, roads, buildings, barriers, water, banks, structure) m2 OLD {F(A0, 27, 1, "0.000")} (under 1 m wide {F(A0, 28, 1, "0.000")}) | ON {F(A1, 27, 1, "0.000")} ({F(A1, 28, 1, "0.000")}) | LOOSE {F(A2, 27, 1, "0.000")} ({F(A2, 28, 1, "0.000")})");
                 log.AppendLine($"    the exact test kept {F(A1, 17, 1, "0")} triangles ({F(A1, 18, 1, "0.0")} m2 raw) the 0.5 m samples would have dropped; gave up (too many pieces, kept) {F(A1, 25, 1, "0")}; live-build steps {F(A1, 24, 1, "0")} ON | {F(A2, 24, 1, "0")} LOOSE; G1 LOOSE {F(A2, 2, kk, "0")}; build ms a tile LOOSE {(A2 == null ? "-" : (A2[12] / Mathf.Max(1, (float)A2[0])).ToString("0.0", LtI))} (drop {(A2 == null ? "-" : (A2[13] / Mathf.Max(1, (float)A2[0])).ToString("0.0", LtI))}, longest step {F(A2, 14, 1, "0.00")} ms)");
                 log.AppendLine($"    G1 m2 {F(A0, 2, kk, "0")} | {F(A1, 2, kk, "0")}; lattice drawn m2 {F(A0, 1, kk, "0")} | {F(A1, 1, kk, "0")}");
                 log.AppendLine($"    G2 nothing drawn m2 {F(A0, 3, kk, "0.0")} | {F(A1, 3, kk, "0.0")}; lattice seen in a gap under 1 m {F(A0, 4, kk, "0.0")} | {F(A1, 4, kk, "0.0")} (at a lot entrance {F(A0, 5, kk, "0.0")} | {F(A1, 5, kk, "0.0")}; at a lot's edge {F(A0, 6, kk, "0.0")} | {F(A1, 6, kk, "0.0")}; elsewhere {F(A0, 7, kk, "0.0")} | {F(A1, 7, kk, "0.0")})");
@@ -1112,6 +1122,83 @@ namespace PSXRacing.EditorTools
         struct VdIv { public double a, b; public bool bld; }
         static readonly List<VdIv> vdIv = new List<VdIv>(256);
         static readonly System.Comparison<VdIv> vdCmp = (p, q) => p.a.CompareTo(q.a);
+
+        /// <summary>(round L2 fix round, the review's L2-4: "a void count (nothing drawn at 2 cm or finer) beside G2") THE
+        /// WHOLE TILE's voids: lines every 2 cm along x (offset 13.7 mm), each exact along its length, where NO triangle of the
+        /// ground, road, building (collider), barrier or water mesh lies over the plan point at any height - see-through to
+        /// nothing. m2 and the stretches under 1 m wide (cracks and slots) apart; the first place.</summary>
+        static (double m2, double under1m, float x, float z) LdVoidAll(CityMeshes.TileMeshes tm)
+        {
+            vdTri.Clear(); vdBld.Clear();
+            if (vdCell == null) { vdCell = new List<int>[VdCN * VdCN]; for (int i = 0; i < vdCell.Length; i++) vdCell[i] = new List<int>(16); }
+            else for (int i = 0; i < vdCell.Length; i++) vdCell[i].Clear();
+            void AddMesh(Mesh m)
+            {
+                if (m == null) return;
+                var v = m.vertices;
+                for (int sm = 0; sm < m.subMeshCount; sm++)
+                {
+                    var tr = m.GetTriangles(sm);
+                    for (int q = 0; q + 2 < tr.Length; q += 3)
+                    {
+                        Vector3 a = v[tr[q]], b = v[tr[q + 1]], c = v[tr[q + 2]];
+                        float d = (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x);
+                        if (Mathf.Abs(d) < 1e-7f) continue;
+                        float minz = Mathf.Min(a.z, Mathf.Min(b.z, c.z)), maxz = Mathf.Max(a.z, Mathf.Max(b.z, c.z));
+                        float minx = Mathf.Min(a.x, Mathf.Min(b.x, c.x)), maxx = Mathf.Max(a.x, Mathf.Max(b.x, c.x));
+                        if (maxx < 0f || maxz < 0f || minx > CityMeshes.TileSize || minz > CityMeshes.TileSize) continue;
+                        int id = vdBld.Count;
+                        vdTri.Add(a); vdTri.Add(b); vdTri.Add(c); vdBld.Add(false);
+                        // rows only: bin by z (one cell row per 2 m band, every column it spans)
+                        int i0 = Mathf.Clamp(Mathf.FloorToInt(minx / VdCStep), 0, VdCN - 1), i1 = Mathf.Clamp(Mathf.FloorToInt(maxx / VdCStep), 0, VdCN - 1);
+                        int j0 = Mathf.Clamp(Mathf.FloorToInt(minz / VdCStep), 0, VdCN - 1), j1 = Mathf.Clamp(Mathf.FloorToInt(maxz / VdCStep), 0, VdCN - 1);
+                        for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) vdCell[j * VdCN + i].Add(id);
+                    }
+                }
+            }
+            AddMesh(tm.ground); AddMesh(tm.roads); AddMesh(tm.buildingCollider != null ? tm.buildingCollider : tm.buildings);
+            AddMesh(tm.barriers); AddMesh(tm.water); AddMesh(tm.banks); AddMesh(tm.structure);
+            if (vdStamp.Length < vdBld.Count) vdStamp = new int[Mathf.NextPowerOfTwo(vdBld.Count + 1)];
+            double m2 = 0, u1 = 0; float fx = float.NaN, fz = float.NaN;
+            var o = tm.origin;
+            int rows = Mathf.FloorToInt((CityMeshes.TileSize - VdOff) / VdStep) + 1;
+            for (int k = 0; k < rows; k++)
+            {
+                double w = VdOff + k * (double)VdStep;
+                vdIv.Clear();
+                if (++vdStampNo == int.MaxValue) { System.Array.Clear(vdStamp, 0, vdStamp.Length); vdStampNo = 1; }
+                int cw = Mathf.Clamp(Mathf.FloorToInt((float)w / VdCStep), 0, VdCN - 1);
+                for (int cu = 0; cu < VdCN; cu++)
+                {
+                    var cell = vdCell[cw * VdCN + cu];
+                    for (int q = 0; q < cell.Count; q++)
+                    {
+                        int id = cell[q];
+                        if (vdStamp[id] == vdStampNo) continue;
+                        vdStamp[id] = vdStampNo;
+                        if (!VdSpan(vdTri[3 * id], vdTri[3 * id + 1], vdTri[3 * id + 2], w, true, out double ca, out double cb)) continue;
+                        ca = System.Math.Max(ca, 0.0); cb = System.Math.Min(cb, CityMeshes.TileSize);
+                        if (cb > ca) vdIv.Add(new VdIv { a = ca, b = cb });
+                    }
+                }
+                vdIv.Sort(vdCmp);
+                double cur = 0.0;
+                void Gap(double g0, double g1)
+                {
+                    double len = g1 - g0;
+                    if (len <= VdTol) return;
+                    m2 += len * VdStep; if (len < 1.0) u1 += len * VdStep;
+                    if (float.IsNaN(fx) && len < 1.0) { fx = o.x + (float)(0.5 * (g0 + g1)); fz = o.z + (float)w; }
+                }
+                foreach (var iv in vdIv)
+                {
+                    if (iv.a > cur + VdTol) Gap(cur, iv.a);
+                    if (iv.b > cur) cur = iv.b;
+                }
+                if (CityMeshes.TileSize > cur + VdTol) Gap(cur, CityMeshes.TileSize);
+            }
+            return (m2, u1, fx, fz);
+        }
 
         static List<Vector3> LdGoneTris(CityMeshes.TileMeshes off, CityMeshes.TileMeshes on)
         {
