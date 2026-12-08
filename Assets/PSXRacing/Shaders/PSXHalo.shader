@@ -125,7 +125,7 @@ Shader "PSX/Halo"
         [HideInInspector] _TopFloorPx ("Top light floor (fb px, half)", Float) = 0
         [HideInInspector] _TopFlashMul ("Flasher floor x", Float) = 1
         // (round J, 12-07) a one-way lens (uv1.y > 0.5): lit from 0 at cos x to full at cos y off its axis
-        // (CitySignals sets (0.5, 0.8) with PSX_CITY_JFIX; this default is the old cut)
+        // (CitySignals sets (0.7, 0.95) with PSX_CITY_JFIX: none past 46 deg; this default is the old cut)
         [HideInInspector] _FaceCut ("One-way lens: facing cut (cos from, to)", Vector) = (0.05, 0.6, 0, 0)
     }
     SubShader
