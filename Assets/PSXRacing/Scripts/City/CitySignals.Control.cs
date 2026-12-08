@@ -672,7 +672,7 @@ namespace PSXRacing.City
                     var e = map.edges[a.edge];
                     int k = rankOfAxis[axisOf[r]];
                     cls[k] = Mathf.Max(cls[k], e.link ? 2 : e.cls);
-                    widthOf[k] += Mathf.Max(3f, a.inR - a.inL);
+                    widthOf[k] += Mathf.Max(3f, a.inR - a.inLNom);   // round J (D7): the nominal width - the timing does not move with BARS
                     for (int s = r + 1; s < refs.Count; s++) box = Mathf.Max(box, Vector2.Distance(a.at, refs[s].j.approaches[refs[s].i].at));
                 }
                 float yellow = Mathf.Clamp(Mathf.Ceil((1f + vMax / (2f * 3.05f)) * 2f) / 2f, 3f, 5.5f);

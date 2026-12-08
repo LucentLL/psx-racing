@@ -50,7 +50,7 @@ namespace PSXRacing.EditorTools
             int sigJ = 0; foreach (var j in js) if (j.signal) sigJ++;
             Line($"JUNCTIONS: graph {map.graphHash:x8}, {map.edges.Length} edges, {js.Count} controlled junctions ({sigJ} signalised); " +
                  $"PSX_CITY_JFIX {(JunctionFix.On ? 1 : 0)} (bars {(JunctionFix.BarsOn ? 1 : 0)}, strips {(JunctionFix.StripsOn ? 1 : 0)}, halos {(JunctionFix.HalosOn ? 1 : 0)}); " +
-                 $"split strips {CityMeshes.StripCount} ({CityMeshes.StripMetres:0} m, {CityMeshes.StripMarksDropped} marks dropped); solved in {tSolve:0} s");
+                 $"chains {(JunctionFix.ChainsOn ? 1 : 0)}; split strips {CityMeshes.StripCount} ({CityMeshes.StripChains} over several edges; {CityMeshes.StripMetres:0} m, {CityMeshes.StripMarksDropped} marks dropped); solved in {tSolve:0} s");
             var csv = new StringBuilder("class,sub,x,z,node,edge,edge2,measure_m,signal,name,detail\n");
             var nodeJ = new Dictionary<int, CitySignals.Junction>();
             foreach (var j in js) if (j.nodes != null) foreach (int n in j.nodes) nodeJ[n] = j;
@@ -195,9 +195,30 @@ namespace PSXRacing.EditorTools
         }
 
         // ---------------------------------------------------------------- J2
+        /// <summary>Fix round (review D5): the FAR stripe of the centre line nearest the approach's lanes
+        /// (travel-right metres): the next yellow left of the near one within 0.6 m (a double yellow's other
+        /// stripe); the near one when the line is single.</summary>
+        static float JFarStripe(CityMap.Edge e, float s, bool atB, float near, List<LineModel.LineAt> tmp)
+        {
+            LineModel.LinesAt(e, s, tmp);
+            var lay = LineModel.LayoutOf(e);
+            float far = near;
+            foreach (var l in tmp)
+            {
+                if (l.k < 0 || l.k >= lay.kind.Length) continue;
+                byte kd = lay.kind[l.k];
+                if (kd != LineModel.KYellow && kd != LineModel.KYellowDash) continue;
+                float xr = atB ? -l.lat : l.lat;
+                if (xr < near - 0.01f && xr > near - 0.6f) far = Mathf.Min(far, xr);
+            }
+            return far;
+        }
+
         static void J2Bars(CityMap map, IReadOnlyList<CitySignals.Junction> js, StringBuilder csv)
         {
-            int bars = 0, over = 0, overSig = 0, shortN = 0, unmarked = 0, oneWay = 0, measured = 0;
+            int bars = 0, over = 0, overSig = 0, shortN = 0, unmarked = 0, oneWay = 0, measured = 0, inPair = 0;
+            int b03 = 0, b10 = 0, b30 = 0, b3p = 0;
+            var tmpL = new List<LineModel.LineAt>(16);
             float worst = 0f; Vector2 worstAt = default;
             foreach (var j in js)
             {
@@ -213,14 +234,24 @@ namespace PSXRacing.EditorTools
                     bool atB = e.b == a.node;
                     if (!CitySignals.DrawnCentre(e, a.sStop, atB, out float yx)) { unmarked++; continue; }
                     float yh = LineModel.LayoutOf(e).yHalf;
-                    float past = (yx - yh) - a.inL;     // > 0: the bar's left end lies beyond the yellow's far side
+                    float far = JFarStripe(e, a.sStop, atB, yx, tmpL);
+                    // fix round (D5): over the ONCOMING lanes = past the far stripe of the double yellow; a bar
+                    // ending between the two stripes is counted apart (J2p), not as over the oncoming lanes
+                    float past = (far - yh) - a.inL;    // > 0: the bar's left end lies beyond the centre line's far side
+                    float pastNear = (yx - yh) - a.inL; // > 0: beyond the near stripe's far side
                     float gap = a.inL - (yx + yh);      // > 0: the bar stops short of the yellow
                     var p = a.at + a.Right * a.inL;
                     if (past > 0.05f)
                     {
                         over++; if (j.signal) overSig++;
                         if (past > worst) { worst = past; worstAt = p; }
-                        JRow(csv, "J2", "bar over the oncoming lanes", p, a.node, a.edge, -1, past, j.signal, e.name, string.Format(JInv, "bar from {0:0.00} m, drawn centre {1:0.00} m (travel-right)", a.inL, yx));
+                        if (past < 0.3f) b03++; else if (past < 1f) b10++; else if (past < 3f) b30++; else b3p++;
+                        JRow(csv, "J2", "bar over the oncoming lanes", p, a.node, a.edge, -1, past, j.signal, e.name, string.Format(JInv, "bar from {0:0.00} m, drawn centre {1:0.00} m, its far stripe {2:0.00} m (travel-right)", a.inL, yx, far));
+                    }
+                    else if (pastNear > 0.05f)
+                    {
+                        inPair++;
+                        JRow(csv, "J2p", "bar ends inside the double yellow", p, a.node, a.edge, -1, pastNear, j.signal, e.name, string.Format(JInv, "bar from {0:0.00} m, near stripe {1:0.00} m, far stripe {2:0.00} m", a.inL, yx, far));
                     }
                     else if (gap > 0.6f)
                     {
@@ -230,51 +261,84 @@ namespace PSXRacing.EditorTools
                 }
             }
             JReport("J2", over, string.Format(JInv,
-                "stop bars running past the drawn centre line over the oncoming lanes, at signals {0}, worst {1:0.0} m at ({2:0},{3:0}); {4} stop > 0.6 m short of it; of {5} bars ({6} one-way, {7} on unmarked two-way roads not judged; {8} on measured junction surfaces not judged)",
-                overSig, worst, worstAt.x, worstAt.y, shortN, bars, oneWay, unmarked, measured));
+                "stop bars running past the drawn centre line's FAR stripe over the oncoming lanes, at signals {0} (by how far: < 0.3 m {9}, 0.3-1 m {10}, 1-3 m {11}, >= 3 m {12}), worst {1:0.0} m at ({2:0},{3:0}); {13} more end between the double yellow's stripes (J2p, not counted); {4} stop > 0.6 m short of it; of {5} bars ({6} one-way, {7} on unmarked two-way roads not judged; {8} on measured junction surfaces not judged)",
+                overSig, worst, worstAt.x, worstAt.y, shortN, bars, oneWay, unmarked, measured, b03, b10, b30, b3p, inPair));
         }
 
         // ---------------------------------------------------------------- J3
         static void J3Box(CityMap map, CityMeshes.Trims t, IReadOnlyList<CitySignals.Junction> js, StringBuilder csv)
         {
             var tmp = new List<LineModel.LineAt>(16);
-            int inner = 0, painted = 0, merged = 0, noRib = 0, arrows = 0, longer = 0, mitred = 0;
+            int inner = 0, painted = 0, merged = 0, noRib = 0, arrows = 0, longer = 0, mitred = 0, chains = 0, paintedChains = 0;
+            int resLong = 0, resMitre = 0; float resLongM = 0f, resMitreM = 0f;
             float paintM = 0f;
-            var inJ = new HashSet<int>(); var seen = new HashSet<int>();
+            var inJ = new HashSet<int>(); var seen = new HashSet<long>(); var chain = new List<int>(8);
             foreach (var j in js)
             {
                 if (!j.signal || j.nodes == null || j.nodes.Length < 2) continue;
                 inJ.Clear(); foreach (int n in j.nodes) inJ.Add(n);
                 foreach (int n in j.nodes)
+                {
+                    if (JDegree(map, n) < 3) continue;
                     foreach (int ei in map.nodeEdges[n])
                     {
-                        var e = map.edges[ei];
-                        if (e.a == e.b || e.a != n || !inJ.Contains(e.b) || !seen.Add(ei)) continue;
-                        if (JDegree(map, e.a) < 3 || JDegree(map, e.b) < 3) continue;
-                        if (!CityMeshes.StripBox(t, e.a) || !CityMeshes.StripBox(t, e.b)) { mitred++; continue; }   // runs on through a mitred joint: not in a box
-                        if (e.length > JunctionFix.StripMaxM) { if (e.length <= CitySignals.ClusterM) longer++; continue; }
+                        // fix round (review D4): the inner road walked joint to joint through 2-arm nodes (the
+                        // fix's own walk, CityMeshes.InnerChain), up to CitySignals' 40 m cluster
+                        if (!CityMeshes.InnerChain(map, n, ei, inJ, CitySignals.ClusterM, chain, out int end, out float len)) continue;
+                        if (end < n) continue;                                               // each road once, from its lower node
+                        if (!seen.Add(((long)chain[0] << 32) | (uint)chain[chain.Count - 1])) continue;
+                        bool isChain = chain.Count > 1;
+                        if (isChain) chains++;
+                        // its paint: lines on any of its ribbons, arrows on any of its edges
+                        float rib = 0f; bool lines = false, internalAny = false; int glyphs = 0, other = 0, nLines = 0;
+                        foreach (int ci in chain)
+                        {
+                            var ce = map.edges[ci];
+                            if (t.Internal(ci)) internalAny = true;
+                            float r = Mathf.Max(0f, ce.length - t.atA[ci] - t.atB[ci]);
+                            rib += r;
+                            if (r >= 0.3f && !CityMeshes.IsJcl(ce))
+                            {
+                                LineModel.LinesAt(ce, 0.5f * (t.atA[ci] + ce.length - t.atB[ci]), tmp);
+                                if (tmp.Count > 0) { lines = true; nLines = Mathf.Max(nLines, tmp.Count); }
+                            }
+                            var ml = CityMeshes.MarksOf(ci);
+                            if (ml != null) foreach (var m in ml) { if (m.style == CityMeshes.MkGlyph) glyphs++; else other++; }
+                        }
+                        bool paint = lines || glyphs > 0;
+                        var e = map.edges[chain[0]];
+                        var mid = e.PointAt(0.5f * e.length);
+                        string what = $"{(lines ? nLines + " lines" : "no lines")}, {glyphs} arrows, {other} other marks, {len:0.0} m between n{n} and n{end}{(isChain ? $" over {chain.Count} edges" : "")}";
+                        // the residual the fix leaves on purpose, COUNTED (D4): a road that runs on mitred through
+                        // one of the nodes (no box there: the through road's lines), and 25-40 m between two signals
+                        if (!CityMeshes.StripBox(t, n) || !CityMeshes.StripBox(t, end))
+                        {
+                            mitred++;
+                            if (paint && !internalAny && rib >= 0.6f) { resMitre++; resMitreM += lines ? rib : 0f; JRow(csv, "J3r", "kept paint: runs on mitred through a node", mid, n, chain[0], end, rib, true, e.name, what); }
+                            continue;
+                        }
+                        if (len > JunctionFix.StripMaxM)
+                        {
+                            longer++;
+                            if (paint && !internalAny && rib >= 0.6f) { resLong++; resLongM += lines ? rib : 0f; JRow(csv, "J3r", "kept paint: 25-40 m between two signals", mid, n, chain[0], end, rib, true, e.name, what); }
+                            continue;
+                        }
                         inner++;
-                        if (t.Internal(ei)) { merged++; continue; }
-                        float rib = e.length - t.atA[ei] - t.atB[ei];
+                        if (internalAny) { merged++; continue; }
                         if (rib < 0.6f) { noRib++; continue; }
-                        bool lines = false;
-                        if (!CityMeshes.IsJcl(e)) { LineModel.LinesAt(e, 0.5f * (t.atA[ei] + e.length - t.atB[ei]), tmp); lines = tmp.Count > 0; }
-                        int glyphs = 0, other = 0;
-                        var ml = CityMeshes.MarksOf(ei);
-                        if (ml != null) foreach (var m in ml) { if (m.style == CityMeshes.MkGlyph) glyphs++; else other++; }
-                        if (!lines && glyphs == 0) continue;
-                        painted++; arrows += glyphs; if (lines) paintM += rib;
+                        if (!paint) continue;
+                        painted++; if (isChain) paintedChains++; arrows += glyphs; if (lines) paintM += rib;
                         // the approach to view it from: the junction's, into one of its ends, most along the road
-                        var sd = (map.nodes[e.b] - map.nodes[e.a]).normalized; int vn = -1, ve = -1; float vb = 0.5f;
+                        var sd = (map.nodes[end] - map.nodes[n]).normalized; int vn = -1, ve = -1; float vb = 0.5f;
                         foreach (var q in j.approaches)
                         {
-                            if (q.node != e.a && q.node != e.b) continue;
-                            float al = Vector2.Dot(q.u, q.node == e.a ? sd : -sd);
+                            if (q.node != n && q.node != end) continue;
+                            float al = Vector2.Dot(q.u, q.node == n ? sd : -sd);
                             if (al > vb) { vb = al; vn = q.node; ve = q.edge; }
                         }
-                        JRow(csv, "J3", "paint on a split junction's inner road", e.PointAt(0.5f * e.length), e.a, ei, e.b, rib, true, e.name,
-                             $"{(lines ? tmp.Count + " lines" : "no lines")}, {glyphs} arrows, {other} other marks, {e.length:0.0} m between n{e.a} and n{e.b}; view n{vn}~e{ve}");
+                        JRow(csv, "J3", "paint on a split junction's inner road", mid, n, chain[0], end, rib, true, e.name, what + $"; view n{vn}~e{ve}");
                     }
+                }
             }
             int inBox = 0;
             foreach (var kv in CityMeshes.Marks)
@@ -294,8 +358,11 @@ namespace PSXRacing.EditorTools
                 }
             }
             JReport("J3", painted + inBox, string.Format(JInv,
-                "paint inside a junction box: {0} split junctions' inner roads (up to {7:0} m, a box at both ends) drawn with lines or arrows ({1:0} m of ribbon, {2} arrows) of {3} inner roads ({4} already one paved cluster, {5} with no ribbon; not counted: {8} more of {7:0}-40 m between two signals, which keep their paint, and {9} that run on mitred through a node); {6} arrows whose middle lies inside a fan",
-                painted, paintM, arrows, inner, merged, noRib, inBox, JunctionFix.StripMaxM, longer, mitred));
+                "paint inside a junction box: {0} split junctions' inner roads (up to {7:0} m, a box at both ends; {10} of them over several edges through 2-arm joints) drawn with lines or arrows ({1:0} m of ribbon, {2} arrows) of {3} inner roads ({11} of them over several edges; {4} already one paved cluster, {5} with no ribbon); {6} arrows whose middle lies inside a fan. Residual apart (J3r): {8} of {7:0}-40 m between two signals, {9} that run on mitred through a node",
+                painted, paintM, arrows, inner, merged, noRib, inBox, JunctionFix.StripMaxM, longer, mitred, paintedChains, chains));
+            JReport("J3r", resLong + resMitre, string.Format(JInv,
+                "inner roads of a split signalised junction that KEEP their paint on purpose (counted, judged apart): {0} of {1:0}-40 m between two signals ({2:0} m of lined ribbon), {3} that run on mitred through a node - no box there, the through road's lines carry on ({4:0} m)",
+                resLong, JunctionFix.StripMaxM, resLongM, resMitre, resMitreM));
         }
 
         // ---------------------------------------------------------------- J4
@@ -348,8 +415,9 @@ namespace PSXRacing.EditorTools
                 if (tiles % 200 == 0) Debug.Log($"[CitySanity] J4 {tiles} of {keys.Count} tiles, {clock.Elapsed.TotalSeconds:0} s");
             }
             int apps = 0, noOwn = 0, wrong = 0, wrongHeads = 0, wrongCh = 0;
+            int f30 = 0, f30Heads = 0, f30Single = 0, f30Twin = 0, noOwn30 = 0;
             var ds = new[] { 40f, 15f, 3f };
-            var wrongSet = new HashSet<int>(); var chSet = new HashSet<int>();
+            var wrongSet = new HashSet<int>(); var chSet = new HashSet<int>(); var wrong30 = new HashSet<int>();
             foreach (var j in js)
             {
                 if (!j.signal) continue;
@@ -359,6 +427,7 @@ namespace PSXRacing.EditorTools
                     var a = j.approaches[ai];
                     apps++;
                     bool own = false; wrongSet.Clear(); chSet.Clear();
+                    bool own30 = false; wrong30.Clear(); float f30Cos = 0f, f30Side = 0f;
                     float wCos = 0f, wAhead = 0f, wSide = 0f; int wGroup = -1;
                     float mid = 0.5f * (a.inL + a.inR);
                     if (hs != null)
@@ -373,7 +442,19 @@ namespace PSXRacing.EditorTools
                                 if (dist < 2f || dist > 90f) continue;
                                 var dir = toH / dist;
                                 if (Vector2.Dot(dir, a.u) < 0.64f) continue;                  // outside 50 deg of ahead
-                                float lit = JunctionFix.HaloLit(Vector2.Dot(h.face, -dir));
+                                // fix round (review D3): a FIXED-ANGLE facing measure, blind to the halo cut - a
+                                // head whose axis points within 30 deg of the driver's eye faces him, lit or not
+                                float fc = Vector2.Dot(h.face, -dir);
+                                if (fc >= 0.866f)
+                                {
+                                    if (h.channel == a.channel) own30 = true;
+                                    else if (h.group != a.group)
+                                    {
+                                        wrong30.Add(hi);
+                                        if (fc > f30Cos) { f30Cos = fc; var rel = new Vector2(h.pos.x, h.pos.z) - a.at; f30Side = Vector2.Dot(rel, a.Right); }
+                                    }
+                                }
+                                float lit = JunctionFix.HaloLit(fc);
                                 if (lit < 0.5f) continue;
                                 // its own: its channel; wrong: another PHASE's (a head of its own phase on
                                 // another channel - the opposing approach's - shows what it shows)
@@ -397,6 +478,31 @@ namespace PSXRacing.EditorTools
                         JRow(csv, "J4a", "no head of its own lit toward the approach", a.at, a.node, a.edge, -1, hs != null ? hs.Count : 0, true, e.name, $"junction {j.id}, channel {a.channel}");
                     }
                     if (chSet.Count > 0) wrongCh++;
+                    // the fixed-angle measure (D3): its rows J4f, apart from the halo's J4a / J4b
+                    if (!own30 && hs != null) noOwn30++;
+                    if (wrong30.Count > 0)
+                    {
+                        f30++; f30Heads += wrong30.Count;
+                        bool single = j.nodes == null || j.nodes.Length < 2;
+                        if (single) f30Single++;
+                        // a same-way approach of the junction at the same node beside it (another phase's
+                        // bar within 2 m of its own lanes: two roads drawn into one mouth, or a Y-merge)
+                        bool twin = false;
+                        for (int bi = 0; bi < j.approaches.Count && !twin; bi++)
+                        {
+                            if (bi == ai) continue;
+                            var b = j.approaches[bi];
+                            if (b.node != a.node || b.group == a.group || Vector2.Dot(a.u, b.u) < 0.94f) continue;
+                            float lo = Vector2.Dot(b.at - a.at, a.Right);
+                            float bL = lo + Mathf.Min(b.inL, b.inR), bR = lo + Mathf.Max(b.inL, b.inR);
+                            float gap = Mathf.Max(bL - a.inR, a.inL - bR);
+                            if (gap < 2f) twin = true;
+                        }
+                        if (twin) f30Twin++;
+                        JRow(csv, "J4f", "a head of another phase faces the approach (within 30 deg of its axis)", a.at, a.node, a.edge, -1, wrong30.Count, true, map.edges[a.edge].name,
+                             string.Format(JInv, "junction {0} ({1} nodes), phase {2}; the most facing {3:0} deg off its axis, {4:0} m to the right{5}",
+                                           j.id, j.nodes != null ? j.nodes.Length : 0, a.group, Mathf.Acos(Mathf.Clamp(f30Cos, -1f, 1f)) * Mathf.Rad2Deg, f30Side, twin ? "; a same-way approach of another phase beside it at this node" : ""));
+                    }
                     if (wrongSet.Count > 0)
                     {
                         wrong++; wrongHeads += wrongSet.Count;
@@ -410,6 +516,9 @@ namespace PSXRacing.EditorTools
                 "signalised approaches whose drivers see no head of their own lit toward them {0}, or a head of another phase lit toward them {1} ({2} heads; of another channel at all {7}); of {3} approaches, {4} heads at {5} tiles; halo cut {6}",
                 noOwn, wrong, wrongHeads, apps, headsN, tiles,
                 JunctionFix.HalosOn ? $"round J (cos {JunctionFix.HaloLo:0.00} .. {JunctionFix.HaloHi:0.00})" : $"old (cos {JunctionFix.HaloLoOld:0.00} .. {JunctionFix.HaloHiOld:0.00})", wrongCh));
+            JReport("J4f", f30, string.Format(JInv,
+                "FIXED ANGLE (blind to the halo cut): signalised approaches facing a head of another phase within 30 deg of its axis ({0} heads); at single-node junctions {1}; with a same-way approach of another phase beside it at the node {2}; no head of its own within 30 deg {3} (of {4} approaches with heads)",
+                f30, f30Heads, f30Single, f30Twin, noOwn30, apps));
             Line(string.Format(JInv, "COST junction tiles (every tile owning a signalised junction): {0} tiles built in {1:0.0} s (with occupancy and furniture), {2} road triangles, {3} furniture + lens triangles, {4} halo quads, {5} meshes (draw calls before batching)",
                 tiles, buildMs / 1000.0, roadTris, furnTris, haloQuads, meshes));
         }

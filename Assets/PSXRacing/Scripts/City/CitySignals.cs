@@ -384,6 +384,10 @@ namespace PSXRacing.City
             public float sStop;
             public Vector2 at, u;
             public float inL, inR;
+            /// <summary>Round J fix round (review D7): the bar's left end at the line set's nominal divider
+            /// (e1fcf3d7's inL; = inL with PSX_CITY_JFIX_BARS off). The controller's crossing widths read it,
+            /// so the phase timing does not move with the drawn-centre bar.</summary>
+            public float inLNom;
             public int lanesIn;
             public float roadY;
             /// <summary>Signals: the junction's phase (0 = the main road's) and
@@ -959,7 +963,7 @@ namespace PSXRacing.City
             var u = atB ? tan : -tan;
             int sideR = atB ? 1 : -1;                                 // travel-right as a side of the points
             float edgeR = e.PaveEdgeM(sStop, sideR), edgeL = e.PaveEdgeM(sStop, -sideR);
-            float inL, inR = edgeR - 0.3f;
+            float inL, inR = edgeR - 0.3f, inLNom = float.NaN;
             int lanesIn;
             if (e.oneway)
             {
@@ -988,14 +992,17 @@ namespace PSXRacing.City
                 // nearest the approach's lanes - not at the line set's nominal divider, which the lane fit, a
                 // relay, a taper or a split's start move the drawn line off (the owner's 12-07 shot: the bar ran
                 // on past the double yellow over the oncoming lanes)
+                inLNom = inL;
                 if (JunctionFix.BarsOn && DrawnCentre(e, sStop, atB, out float yIn)) inL = yIn + 0.15f;
                 lanesIn = e.hasLset ? (atB ? e.lsNF : e.lsNB) : Mathf.Max(1, (e.lanes - (e.turnLane ? 1 : 0)) / 2);
             }
             if (inR - inL < 2.4f) inL = inR - 2.4f;
+            if (float.IsNaN(inLNom)) inLNom = inL;
+            if (inR - inLNom < 2.4f) inLNom = inR - 2.4f;
             a = new Approach
             {
                 edge = e.index, node = n, sStop = sStop, at = e.PointAt(sStop), u = u,
-                inL = inL, inR = inR, lanesIn = Mathf.Clamp(lanesIn, 1, 6), roadY = e.YAt(sStop),
+                inL = inL, inR = inR, inLNom = inLNom, lanesIn = Mathf.Clamp(lanesIn, 1, 6), roadY = e.YAt(sStop),
             };
             return true;
         }

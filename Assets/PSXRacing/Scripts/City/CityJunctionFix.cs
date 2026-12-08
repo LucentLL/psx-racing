@@ -28,7 +28,7 @@ namespace PSXRacing.City
     {
         static string Env(string k) => System.Environment.GetEnvironmentVariable(k);
         static readonly bool barsEnv = Env("PSX_CITY_JFIX_BARS") != "0", stripsEnv = Env("PSX_CITY_JFIX_STRIPS") != "0",
-                             halosEnv = Env("PSX_CITY_JFIX_HALOS") != "0";
+                             halosEnv = Env("PSX_CITY_JFIX_HALOS") != "0", chainsEnv = Env("PSX_CITY_JFIX_CHAINS") != "0";
 
         /// <summary>The round's master switch (a field: a tool may flip it, then re-solve the trims).</summary>
         public static bool On = Env("PSX_CITY_JFIX") != "0";
@@ -38,6 +38,10 @@ namespace PSXRacing.City
 
         public static bool BarsOn => On && barsEnv;
         public static bool StripsOn => On && stripsEnv;
+        /// <summary>STRIPS, fix round (review D4, PSX_CITY_JFIX_CHAINS): an inner road drawn as several edges
+        /// through 2-arm joints (a bend point or a way split between the two junction nodes) is the same road
+        /// and is plain pavement too; =0: single edges only (e193b579).</summary>
+        public static bool ChainsOn => StripsOn && chainsEnv;
         public static bool HalosOn => On && Halos;
 
         /// <summary>STRIPS: the longest inner road of a split junction drawn as part of its box - the median

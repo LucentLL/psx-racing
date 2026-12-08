@@ -71,7 +71,7 @@ namespace PSXRacing.City
         //  pavement) and carries no mark.
         // ------------------------------------------------------------------
         static bool[] strip;
-        static CityMap stripMap; static Trims stripTrims; static bool stripOn;
+        static CityMap stripMap; static Trims stripTrims; static int stripOn;
         /// <summary>For the audit: the inner roads found, their ribbon metres, the marks taken off them.</summary>
         public static int StripCount, StripMarksDropped; public static float StripMetres;
 
@@ -83,11 +83,11 @@ namespace PSXRacing.City
         public static void EnsureStrips(CityMap map, Trims t)
         {
             if (map == null || t == null) { strip = null; return; }
-            bool on = JunctionFix.StripsOn;
+            int on = (JunctionFix.StripsOn ? 1 : 0) | (JunctionFix.ChainsOn ? 2 : 0);
             if (stripMap == map && stripTrims == t && stripOn == on) return;
             stripMap = map; stripTrims = t; stripOn = on;
-            strip = null; StripCount = 0; StripMetres = 0f; StripMarksDropped = 0;
-            if (!on) return;
+            strip = null; StripCount = 0; StripChains = 0; StripMetres = 0f; StripMarksDropped = 0;
+            if (on == 0) return;
             var s = new bool[map.edges.Length];
             var inJ = new HashSet<int>();
             foreach (var j in CitySignals.All(map, t))
@@ -108,8 +108,59 @@ namespace PSXRacing.City
                         s[ei] = true; StripCount++;
                         StripMetres += Mathf.Max(0f, e.length - t.atA[ei] - t.atB[ei]);
                     }
+                // fix round (review D4, PSX_CITY_JFIX_CHAINS): the same road drawn as SEVERAL edges through 2-arm
+                // joints (a bend point or a way split between the two junction nodes) - walked joint to joint
+                if (JunctionFix.ChainsOn)
+                    foreach (int n in j.nodes)
+                    {
+                        if (StripDegree(map, n) < 3 || !StripBox(t, n)) continue;
+                        foreach (int ei in map.nodeEdges[n])
+                        {
+                            if (!InnerChain(map, n, ei, inJ, JunctionFix.StripMaxM, stripChain, out int end, out _)) continue;
+                            if (stripChain.Count < 2 || end < n || !StripBox(t, end)) continue;   // one edge: the rule above; each chain once
+                            bool skip = false;
+                            foreach (int ci in stripChain) if (s[ci] || t.Internal(ci)) { skip = true; break; }
+                            if (skip) continue;
+                            foreach (int ci in stripChain) { s[ci] = true; StripMetres += Mathf.Max(0f, map.edges[ci].length - t.atA[ci] - t.atB[ci]); }
+                            StripCount++; StripChains++;
+                        }
+                    }
             }
             strip = s;
+        }
+
+        static readonly List<int> stripChain = new List<int>(8);
+        /// <summary>Fix round (D4): of <see cref="StripCount"/>, the roads made of several edges through 2-arm joints.</summary>
+        public static int StripChains;
+
+        /// <summary>Round J fix round (D4): walk from junction node <paramref name="n"/> along edge
+        /// <paramref name="ei"/> through 2-arm joints to the next node that is not a joint. True when that is
+        /// another node of <paramref name="inJ"/> with 3+ arms within <paramref name="maxM"/> of road (the edges
+        /// walked in <paramref name="chain"/>, the road's length in <paramref name="len"/>). Shared with the
+        /// sanity check (J3), so the fix and the check see the same inner roads.</summary>
+        public static bool InnerChain(CityMap map, int n, int ei, HashSet<int> inJ, float maxM, List<int> chain, out int end, out float len)
+        {
+            chain.Clear(); end = -1; len = 0f;
+            int cur = n, e = ei;
+            for (int step = 0; step < 12; step++)
+            {
+                var ed = map.edges[e];
+                if (ed.a == ed.b) return false;
+                int other = ed.a == cur ? ed.b : ed.a;
+                len += ed.length; chain.Add(e);
+                if (len > maxM) return false;
+                int deg = StripDegree(map, other);
+                if (deg == 2)
+                {
+                    int nx = -1;
+                    foreach (int q in map.nodeEdges[other]) { var eq = map.edges[q]; if (q != e && eq.a != eq.b) { nx = q; break; } }
+                    if (nx < 0 || chain.Contains(nx)) return false;
+                    cur = other; e = nx; continue;
+                }
+                end = other;
+                return deg >= 3 && other != n && inJ.Contains(other);
+            }
+            return false;
         }
 
         /// <summary>Round J (J3): node n draws a junction box (a fan, not a mitred continuation).</summary>
