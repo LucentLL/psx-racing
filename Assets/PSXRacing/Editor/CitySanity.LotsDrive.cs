@@ -216,7 +216,7 @@ namespace PSXRacing.EditorTools
         public struct LdResult
         {
             public bool pass; public string why; public float maxStep, maxSlope, at;
-            public float gapM2, greenM2, zM2, unpavedM2;
+            public float gapM2, greenM2, zM2, unpavedM2, sliverM2;
         }
 
         /// <summary>The way from (mouth, n) - t along the street - half <paramref name="half"/>, the lot's asphalt
@@ -357,6 +357,15 @@ namespace PSXRacing.EditorTools
                     bool gapD = (Hi(di - 1, lj) || Hi(di - 2, lj) || Hi(di - 3, lj) || Hi(di - 4, lj)) && (Hi(di + 1, lj) || Hi(di + 2, lj) || Hi(di + 3, lj) || Hi(di + 4, lj));
                     bool gapL = (Hi(di, lj - 1) || Hi(di, lj - 2) || Hi(di, lj - 3) || Hi(di, lj - 4)) && (Hi(di, lj + 1) || Hi(di, lj + 2) || Hi(di, lj + 3) || Hi(di, lj + 4));
                     if (gapD || gapL) { R.gapM2 += LdStep * LdStep; if (k0 == 1) R.greenM2 += LdStep * LdStep; }
+                    // the green sliver at any height (the owner's shot 2): grass on top, paving (the concrete ground, a walk,
+                    // a road or a lot) within 1 m on both sides
+                    if (k0 == 1)
+                    {
+                        bool Pv(int a, int b) => a >= diA && a <= diB && b >= 0 && b < nl && topK[a * nl + b] >= 2 && topK[a * nl + b] <= 4;
+                        bool sD = (Pv(di - 1, lj) || Pv(di - 2, lj) || Pv(di - 3, lj) || Pv(di - 4, lj)) && (Pv(di + 1, lj) || Pv(di + 2, lj) || Pv(di + 3, lj) || Pv(di + 4, lj));
+                        bool sL = (Pv(di, lj - 1) || Pv(di, lj - 2) || Pv(di, lj - 3) || Pv(di, lj - 4)) && (Pv(di, lj + 1) || Pv(di, lj + 2) || Pv(di, lj + 3) || Pv(di, lj + 4));
+                        if (sD || sL) R.sliverM2 += LdStep * LdStep;
+                    }
                 }
             return R;
         }
@@ -486,9 +495,9 @@ namespace PSXRacing.EditorTools
                 }
             var lotPass = new sbyte[nl];       // 0 not tested, 1 passes as drawn, -1 fails
             var lotWhy = new string[nl];
-            var csv = new StringBuilder("entrance,x,z,lot,d_lot,half,pass,why,at_m,max_step_m,max_slope,gap_m2,green_m2,z_m2,unpaved_m2\n");
-            int tested = 0, passN = 0, gapEnts = 0, greenEnts = 0, zEnts = 0, unpavedEnts = 0;
-            double gapM2 = 0, greenM2 = 0, zM2 = 0, unpavedM2 = 0;
+            var csv = new StringBuilder("entrance,x,z,lot,d_lot,half,pass,why,at_m,max_step_m,max_slope,gap_m2,green_m2,z_m2,unpaved_m2,green_sliver_m2\n");
+            int tested = 0, passN = 0, gapEnts = 0, greenEnts = 0, zEnts = 0, unpavedEnts = 0, sliverEnts = 0;
+            double gapM2 = 0, greenM2 = 0, zM2 = 0, unpavedM2 = 0, sliverM2 = 0;
             var whyEnt = new SortedDictionary<string, int>();
             foreach (var en in ents)
             {
@@ -516,11 +525,12 @@ namespace PSXRacing.EditorTools
                         if (R.greenM2 > 0) { greenEnts++; greenM2 += R.greenM2; }
                         if (R.zM2 > 0) { zEnts++; zM2 += R.zM2; }
                         if (R.unpavedM2 > 0) { unpavedEnts++; unpavedM2 += R.unpavedM2; }
+                        if (R.sliverM2 > 0) { sliverEnts++; sliverM2 += R.sliverM2; }
                     }
                     if (li >= 0) { if (lotPass[li] != 1) { lotPass[li] = (sbyte)(R.pass ? 1 : -1); lotWhy[li] = R.pass ? null : R.why; } }
                     int lotNo = li >= 0 ? li : -1 - li;
-                    csv.AppendLine(string.Format(LtI, "{0},{1:0.0},{2:0.0},{3},{4:0.00},{5:0.00},{6},{7},{8:0.00},{9:0.000},{10:0.000},{11:0.00},{12:0.00},{13:0.00},{14:0.00}",
-                        ei, mouth.x, mouth.y, lotNo, d, half, R.pass ? 1 : 0, R.why ?? "", R.at, R.maxStep, R.maxSlope * 1f, R.gapM2, R.greenM2, R.zM2, R.unpavedM2));
+                    csv.AppendLine(string.Format(LtI, "{0},{1:0.0},{2:0.0},{3},{4:0.00},{5:0.00},{6},{7},{8:0.00},{9:0.000},{10:0.000},{11:0.00},{12:0.00},{13:0.00},{14:0.00},{15:0.00}",
+                        ei, mouth.x, mouth.y, lotNo, d, half, R.pass ? 1 : 0, R.why ?? "", R.at, R.maxStep, R.maxSlope * 1f, R.gapM2, R.greenM2, R.zM2, R.unpavedM2, R.sliverM2));
                 }
             }
             // the lots: own way passes as drawn, else through a lot that does (asphalt to asphalt: the audit's join)
@@ -573,8 +583,9 @@ namespace PSXRacing.EditorTools
             log.AppendLine($"  L1d joins between lots (the rules' LotsTouch) that a car cannot cross as drawn (a kerb, a step, a wall between): {joinFail}");
             foreach (var kv in whyEnt) log.AppendLine($"  L1d entrance paths that fail as drawn: {kv.Value,5}  {kv.Key}");
             foreach (var kv in whyLot) log.AppendLine($"  L1d lots (rules: a way in) that fail as drawn: {kv.Value,5}  {kv.Key}");
-            log.AppendLine(string.Format(LtI, "SANITY G2e {0} (lot entrances where the lattice shows in a gap under 1 m between the walk, the way and the lot as drawn - the owner's shot 2 - {1:0.0} m2; the green (grass) part at {2} entrances, {3:0.0} m2; asphalt over the concrete lattice or a walk within 2 cm at {4} entrances, {5:0.0} m2; grass inside the way between the walk and the lot at {6} entrances, {7:0.0} m2; of {8} entrances with a lot within reach)",
-                gapEnts, gapM2, greenEnts, greenM2, zEnts, zM2, unpavedEnts, unpavedM2, tested));
+            log.AppendLine(string.Format(LtI, "SANITY G2e {0} (lot entrances with a GREEN SLIVER as drawn - the owner's shot 2: grass the top surface with paving (the concrete ground, a walk, the way, a road or the lot) within 1 m on both sides, at any height, in the entrance's window - {1:0.0} m2; " +
+                "round L's G2 rule there (the ground in a gap under 1 m between paving 4 cm or more over it) at {2} entrances, {3:0.0} m2 (green {4}, {5:0.0} m2); asphalt over the concrete ground or a walk within 2 cm at {6} entrances, {7:0.0} m2; grass inside the way between the walk and the lot at {8} entrances, {9:0.0} m2; of {10} entrance paths)",
+                sliverEnts, sliverM2, gapEnts, gapM2, greenEnts, greenM2, zEnts, zM2, unpavedEnts, unpavedM2, tested));
             File.WriteAllText(Path.Combine(dir, "sanity_drive_" + tag + ".csv"), csv.ToString());
             File.WriteAllText(Path.Combine(dir, "sanity_drivelots_" + tag + ".csv"), lcsv.ToString());
             var fcsv = new StringBuilder("tx,tz,lamps,street_trees\n");
@@ -618,9 +629,9 @@ namespace PSXRacing.EditorTools
             var tiles = new List<(int tx, int tz, string label)>();
             if (from == 0) tiles.AddRange(spot);
             for (int i = from; i < sampleMax; i++) tiles.Add((all[i].tx, all[i].tz, "sample"));
-            var csv = new StringBuilder("tx,tz,x,z,set,mode,lattice_m2,g1_m2,g2_hole_m2,g2_gap_m2,gap_entrance_m2,gap_lotedge_m2,gap_other_m2,gap_x,gap_z,fall_m2,fall_x,fall_z,lattice_tris,all_tris,submeshes,build_ms,drop_ms,drop_step_ms\n");
-            var acc = new Dictionary<string, double[]>();   // 0 tiles 1 lat 2 g1 3 hole 4 gap 5 gapEnt 6 gapLot 7 gapOther 8 fall 9 latTris 10 allTris 11 sub 12 ms 13 dropMs 14 maxStep
-            double[] Acc(string k) { if (!acc.TryGetValue(k, out var a)) acc[k] = a = new double[16]; return a; }
+            var csv = new StringBuilder("tx,tz,x,z,set,mode,lattice_m2,g1_m2,g2_hole_m2,g2_gap_m2,gap_entrance_m2,gap_lotedge_m2,gap_other_m2,gap_x,gap_z,fall_m2,fall_x,fall_z,lattice_tris,all_tris,submeshes,build_ms,drop_ms,drop_step_ms,green_sliver_entrance_m2,green_sliver_other_m2,green_x,green_z\n");
+            var acc = new Dictionary<string, double[]>();   // 0 tiles 1 lat 2 g1 3 hole 4 gap 5 gapEnt 6 gapLot 7 gapOther 8 fall 9 latTris 10 allTris 11 sub 12 ms 13 dropMs 14 maxStep 15 greenEnt 16 greenOther
+            double[] Acc(string k) { if (!acc.TryGetValue(k, out var a)) acc[k] = a = new double[18]; return a; }
             var clock = System.Diagnostics.Stopwatch.StartNew();
             bool was = CityMeshes.GroundFixOn;
             { var w = CityMeshes.Build(map, trims, proc, utx, utz); LtDestroy(w); }
@@ -633,6 +644,7 @@ namespace PSXRacing.EditorTools
                 if ((tileNo++ & 1) == 1) modes.Reverse();
                 CityMeshes.TileMeshes tmOff = null, tmOn = null;
                 var res = new Dictionary<bool, (LtTile r, double ms, double dropMs, double step, double gapE, double gapL, double gapO, float gx, float gz)>();
+                var slE = new Dictionary<bool, double>(); var slO = new Dictionary<bool, double>(); var slX = new Dictionary<bool, float>(); var slZ = new Dictionary<bool, float>();
                 foreach (bool on in modes)
                 {
                     CityMeshes.GroundFixOn = on;
@@ -669,6 +681,10 @@ namespace PSXRacing.EditorTools
                             }
                             if (ent) { gE += cellA; if (float.IsNaN(gx)) { gx = wx; gz = wz; } } else if (lotEdge) gL += cellA; else gO += cellA;
                         }
+                    // THE GREEN SLIVERS (the owner's shot 2, as built): grass as the top surface with paving (the concrete
+                    // ground, a walk, a road or a lot) within 1 m on both sides, at any height, 0.25 m
+                    var gs = LdSlivers(map, tm);
+                    slE[on] = gs.ent; slO[on] = gs.other; slX[on] = gs.x; slZ[on] = gs.z;
                     res[on] = (r, ms, dropMs, step, gE, gL, gO, gx, gz);
                     if (on) tmOn = tm; else { tmOff = tm; if (fhLat == null) fhLat = new float[LtN * LtN]; System.Array.Copy(ltLat, fhLat, fhLat.Length); }
                     if (tmOn != null && tmOff != null) break;
@@ -697,12 +713,14 @@ namespace PSXRacing.EditorTools
                     a[0]++; a[1] += r.latM2; a[2] += r.g1M2; a[3] += r.holeM2; a[4] += r.sliverM2; a[5] += v.gapE; a[6] += v.gapL; a[7] += v.gapO;
                     if (on) a[8] += fallM2;
                     a[9] += r.latTris; a[10] += r.allTris; a[11] += r.subMeshes; a[12] += v.ms; a[13] += v.dropMs; a[14] = System.Math.Max(a[14], v.step);
+                    a[15] += slE[on]; a[16] += slO[on];
                     var oo = new Vector3(t.tx * CityMeshes.TileSize, 0f, t.tz * CityMeshes.TileSize);
-                    csv.AppendLine(string.Format(LtI, "{0},{1},{2:0},{3:0},{4},{5},{6:0},{7:0},{8:0.00},{9:0.00},{10:0.00},{11:0.00},{12:0.00},{13},{14},{15:0.00},{16},{17},{18},{19},{20},{21:0.0},{22:0.0},{23:0.00}",
+                    csv.AppendLine(string.Format(LtI, "{0},{1},{2:0},{3:0},{4},{5},{6:0},{7:0},{8:0.00},{9:0.00},{10:0.00},{11:0.00},{12:0.00},{13},{14},{15:0.00},{16},{17},{18},{19},{20},{21:0.0},{22:0.0},{23:0.00},{24:0.00},{25:0.00},{26},{27}",
                         t.tx, t.tz, oo.x + 128f, oo.z + 128f, t.label, on ? "new" : "old", r.latM2, r.g1M2, r.holeM2, r.sliverM2, v.gapE, v.gapL, v.gapO,
                         float.IsNaN(v.gx) ? "" : v.gx.ToString("0.0", LtI), float.IsNaN(v.gz) ? "" : v.gz.ToString("0.0", LtI),
                         on ? fallM2 : 0.0, on && !float.IsNaN(fx) ? fx.ToString("0.0", LtI) : "", on && !float.IsNaN(fz) ? fz.ToString("0.0", LtI) : "",
-                        r.latTris, r.allTris, r.subMeshes, v.ms, v.dropMs, v.step));
+                        r.latTris, r.allTris, r.subMeshes, v.ms, v.dropMs, v.step, slE[on], slO[on],
+                        float.IsNaN(slX[on]) ? "" : slX[on].ToString("0.0", LtI), float.IsNaN(slZ[on]) ? "" : slZ[on].ToString("0.0", LtI)));
                 }
                 LtDestroy(tmOn); LtDestroy(tmOff);
             }
@@ -719,6 +737,7 @@ namespace PSXRacing.EditorTools
                 log.AppendLine($"  [{set}, {(set == "sample" ? "city-wide est." : "exact")}, tiles {F(A0, 0, 1, "0")} | {F(A1, 0, 1, "0")}] ground fix OFF | ON");
                 log.AppendLine($"    G1 m2 {F(A0, 2, kk, "0")} | {F(A1, 2, kk, "0")}; lattice drawn m2 {F(A0, 1, kk, "0")} | {F(A1, 1, kk, "0")}");
                 log.AppendLine($"    G2 nothing drawn m2 {F(A0, 3, kk, "0.0")} | {F(A1, 3, kk, "0.0")}; lattice seen in a gap under 1 m {F(A0, 4, kk, "0.0")} | {F(A1, 4, kk, "0.0")} (at a lot entrance {F(A0, 5, kk, "0.0")} | {F(A1, 5, kk, "0.0")}; at a lot's edge {F(A0, 6, kk, "0.0")} | {F(A1, 6, kk, "0.0")}; elsewhere {F(A0, 7, kk, "0.0")} | {F(A1, 7, kk, "0.0")})");
+                log.AppendLine($"    GREEN SLIVERS (grass the top surface with paving - the concrete ground, a walk, a road or a lot - within 1 m on both sides, any height; 0.25 m) m2: at a lot entrance {F(A0, 15, kk, "0.0")} | {F(A1, 15, kk, "0.0")}; elsewhere {F(A0, 16, kk, "0.0")} | {F(A1, 16, kk, "0.0")}");
                 log.AppendLine($"    FALL HOLES (the lattice gone, nothing collided within 6 cm under to 61 cm over it, no building over it) m2 {F(A1, 8, kk, "0.00")} (raw {F(A1, 8, 1, "0.00")} in the tiles measured)");
                 log.AppendLine($"    COST lattice triangles {F(A0, 9, kk, "0")} | {F(A1, 9, kk, "0")}; all triangles {F(A0, 10, kk, "0")} | {F(A1, 10, kk, "0")}; submeshes {F(A0, 11, kk, "0")} | {F(A1, 11, kk, "0")}; build ms a tile {(A0 == null ? "-" : (A0[12] / Mathf.Max(1, (float)A0[0])).ToString("0.0", LtI))} | {(A1 == null ? "-" : (A1[12] / Mathf.Max(1, (float)A1[0])).ToString("0.0", LtI))} (the drop's own {(A1 == null ? "-" : (A1[13] / Mathf.Max(1, (float)A1[0])).ToString("0.0", LtI))} a tile; its LONGEST SINGLE STEP of a sliced build {F(A1, 14, 1, "0.00")} ms)");
                 if (set == "sample")
@@ -728,10 +747,92 @@ namespace PSXRacing.EditorTools
                     log.AppendLine(string.Format(LtI, "SANITY G2 {0:0} (m2: nothing drawn {1:0} + the lattice seen in a gap under 1 m {2:0} - at a lot entrance {3:0}, at a lot's edge {4:0}, elsewhere {5:0} - city-wide est., {6}; OFF {7:0} = {8:0} + {9:0})",
                         (Am[3] + Am[4]) * kk, Am[3] * kk, Am[4] * kk, Am[5] * kk, Am[6] * kk, Am[7] * kk, A1 != null ? "ground fix ON" : "OFF",
                         A0 != null ? (A0[3] + A0[4]) * kk : double.NaN, A0 != null ? A0[3] * kk : double.NaN, A0 != null ? A0[4] * kk : double.NaN));
+                    log.AppendLine(string.Format(LtI, "SANITY G2s {0:0} (m2 of GREEN SLIVERS - the owner's shot 2: grass the top surface with paving within 1 m on both sides, at any height - city-wide est., {1}: at a lot entrance {2:0}, elsewhere {3:0}; OFF {4:0})",
+                        (Am[15] + Am[16]) * kk, A1 != null ? "ground fix ON" : "OFF", Am[15] * kk, Am[16] * kk, A0 != null ? (A0[15] + A0[16]) * kk : double.NaN));
                     if (A1 != null) log.AppendLine(string.Format(LtI, "SANITY GFALL {0:0.00} (m2 of fall holes with the ground fix on, in {1} of the tiles measured: a drivable sample whose lattice went with nothing collided left at its level; target 0) ; the drop's longest single step {2:0.00} ms (target about 8)", A1[8], fallTiles, A1[14]));
                 }
             }
             File.WriteAllText(Path.Combine(dir, "sanity_G2_" + tag + ".csv"), csv.ToString());
+        }
+
+        const int SlN = 1024;
+        const float SlStep = CityMeshes.TileSize / SlN;
+        static float[] slY; static byte[] slK;
+
+        /// <summary>THE GREEN SLIVERS of a built tile: at 0.25 m the top surface's kind (1 grass: the ground mesh's
+        /// Ground slot, 2 the concrete ground, 3 a walk / bed / paver, 4 the road mesh, 5 a building); a grass top with
+        /// paving (2-4) within 1 m on both sides along x or z is a sliver - at a lot entrance (an apron, corridor or
+        /// throat within 1.5 m) or elsewhere. The first entrance sliver's place.</summary>
+        static (double ent, double other, float x, float z) LdSlivers(CityMap map, CityMeshes.TileMeshes tm)
+        {
+            if (slY == null) { slY = new float[SlN * SlN]; slK = new byte[SlN * SlN]; }
+            for (int i = 0; i < slY.Length; i++) slY[i] = float.NegativeInfinity;
+            System.Array.Clear(slK, 0, slK.Length);
+            void Ras(Mesh m, CityMeshes.Slot[] slots, int mode)
+            {
+                if (m == null) return;
+                var v = m.vertices;
+                for (int sm = 0; sm < m.subMeshCount; sm++)
+                {
+                    byte kind = (byte)mode;
+                    if (mode == 0)
+                    {
+                        var sl = slots != null && sm < slots.Length ? slots[sm] : CityMeshes.Slot.Ground;
+                        kind = sl == CityMeshes.Slot.Ground ? (byte)1 : sl == CityMeshes.Slot.Pavement ? (byte)2 : (byte)3;
+                    }
+                    var tr = m.GetTriangles(sm);
+                    for (int q = 0; q + 2 < tr.Length; q += 3)
+                    {
+                        Vector3 a = v[tr[q]], b = v[tr[q + 1]], c = v[tr[q + 2]];
+                        float minx = Mathf.Min(a.x, Mathf.Min(b.x, c.x)), maxx = Mathf.Max(a.x, Mathf.Max(b.x, c.x));
+                        float minz = Mathf.Min(a.z, Mathf.Min(b.z, c.z)), maxz = Mathf.Max(a.z, Mathf.Max(b.z, c.z));
+                        int i0 = Mathf.Max(0, Mathf.CeilToInt(minx / SlStep - 0.5f)), i1 = Mathf.Min(SlN - 1, Mathf.FloorToInt(maxx / SlStep - 0.5f));
+                        int j0 = Mathf.Max(0, Mathf.CeilToInt(minz / SlStep - 0.5f)), j1 = Mathf.Min(SlN - 1, Mathf.FloorToInt(maxz / SlStep - 0.5f));
+                        if (i0 > i1 || j0 > j1) continue;
+                        float d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+                        if (Mathf.Abs(d) < 1e-7f) continue;
+                        float inv = 1f / d;
+                        for (int j = j0; j <= j1; j++)
+                        {
+                            float pz = (j + 0.5f) * SlStep;
+                            for (int i = i0; i <= i1; i++)
+                            {
+                                float px = (i + 0.5f) * SlStep;
+                                float w0 = ((b.z - c.z) * (px - c.x) + (c.x - b.x) * (pz - c.z)) * inv;
+                                if (w0 < -1e-4f) continue;
+                                float w1 = ((c.z - a.z) * (px - c.x) + (a.x - c.x) * (pz - c.z)) * inv;
+                                if (w1 < -1e-4f) continue;
+                                float w2 = 1f - w0 - w1;
+                                if (w2 < -1e-4f) continue;
+                                float y = w0 * a.y + w1 * b.y + w2 * c.y;
+                                int k = j * SlN + i;
+                                if (y > slY[k]) { slY[k] = y; slK[k] = kind; }
+                            }
+                        }
+                    }
+                }
+            }
+            Ras(tm.ground, tm.groundSlots, 0);
+            Ras(tm.roads, null, 4);
+            Ras(tm.buildings, null, 5);
+            double ent = 0, other = 0; float fx = float.NaN, fz = float.NaN;
+            var o = tm.origin;
+            const float cell = SlStep * SlStep;
+            bool P(int i, int j) { if (i < 0 || j < 0 || i >= SlN || j >= SlN) return false; byte k = slK[j * SlN + i]; return k >= 2 && k <= 4; }
+            for (int j = 0; j < SlN; j++)
+                for (int i = 0; i < SlN; i++)
+                {
+                    if (slK[j * SlN + i] != 1) continue;
+                    bool gx = (P(i - 1, j) || P(i - 2, j) || P(i - 3, j) || P(i - 4, j)) && (P(i + 1, j) || P(i + 2, j) || P(i + 3, j) || P(i + 4, j));
+                    bool gz = (P(i, j - 1) || P(i, j - 2) || P(i, j - 3) || P(i, j - 4)) && (P(i, j + 1) || P(i, j + 2) || P(i, j + 3) || P(i, j + 4));
+                    if (!gx && !gz) continue;
+                    float wx = o.x + (i + 0.5f) * SlStep, wz = o.z + (j + 0.5f) * SlStep;
+                    bool at = false;
+                    for (int q = 0; q < 5 && !at; q++)
+                        at = CityMeshes.ApronAtForTools(map, wx + (q == 1 ? 1.5f : q == 2 ? -1.5f : 0f), wz + (q == 3 ? 1.5f : q == 4 ? -1.5f : 0f));
+                    if (at) { ent += cell; if (float.IsNaN(fx)) { fx = wx; fz = wz; } } else other += cell;
+                }
+            return (ent, other, fx, fz);
         }
 
         /// <summary>The samples (of <paramref name="gone"/>) where something collided lies 6 cm under to 61 cm over
