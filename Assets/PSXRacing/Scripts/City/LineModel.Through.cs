@@ -128,13 +128,13 @@ namespace PSXRacing.City
             float phi = Vector2.SignedAngle(tA, tB) * Mathf.Deg2Rad;
             var nA = new Vector2(-tA.y, tA.x);
             Vector2 end;
-            if (Mathf.Abs(phi) < 1e-4f) end = pA + tA * L;
+            float sh = Mathf.Sin(phi * 0.5f);
+            if (Mathf.Abs(sh) < 1e-5f) end = pA + tA * L;
             else
             {
-                // the arc of length L (chord-corrected) turning by phi
-                float arc = L * (phi * 0.5f) / Mathf.Max(1e-6f, Mathf.Sin(phi * 0.5f));
-                float k = phi / arc;
-                end = pA + tA * (Mathf.Sin(phi) / k) + nA * ((1f - Mathf.Cos(phi)) / k);
+                // the circular arc whose chord is L turning by phi (signed radius: + a left bend, - a right one)
+                float r = L / (2f * sh);
+                end = pA + tA * (r * Mathf.Sin(phi)) + nA * (r * (1f - Mathf.Cos(phi)));
             }
             var rB = new Vector2(tB.y, -tB.x);
             return Vector2.Dot(end - pB, rB);

@@ -60,39 +60,24 @@ namespace PSXRacing.EditorTools
                 }
                 boxes.Add(new RectInt(x0, z0, x1 - x0 + 1, z1 - z0 + 1));
             }
-            // every B1 call re-solves the city's trims (~4 s): at most 16 boxes, the two whose union adds the fewest
-            // tiles merged first (the extra tiles are measured too: more buildings, never fewer)
-            while (boxes.Count > 16)
-            {
-                int bi = 0, bk = 1; long best = long.MaxValue;
-                for (int i = 0; i < boxes.Count; i++)
-                    for (int k = i + 1; k < boxes.Count; k++)
-                    {
-                        var a = boxes[i]; var q = boxes[k];
-                        int ux0 = Mathf.Min(a.xMin, q.xMin), uz0 = Mathf.Min(a.yMin, q.yMin), ux1 = Mathf.Max(a.xMax, q.xMax), uz1 = Mathf.Max(a.yMax, q.yMax);
-                        long add = (long)(ux1 - ux0) * (uz1 - uz0) - (long)a.width * a.height - (long)q.width * q.height;
-                        if (add < best) { best = add; bi = i; bk = k; }
-                    }
-                var A = boxes[bi]; var B = boxes[bk];
-                int x0m = Mathf.Min(A.xMin, B.xMin), z0m = Mathf.Min(A.yMin, B.yMin), x1m = Mathf.Max(A.xMax, B.xMax), z1m = Mathf.Max(A.yMax, B.yMax);
-                boxes[bi] = new RectInt(x0m, z0m, x1m - x0m, z1m - z0m);
-                boxes.RemoveAt(bk);
-            }
+            // every B1 call re-solves the city's trims (~4 s): the boxes smallest first, within a time budget (the
+            // tiles measured are counted against the tiles listed)
+            boxes.Sort((p, q) => (p.width * p.height).CompareTo(q.width * q.height));
             float T = CityMeshes.TileSize;
             string was = System.Environment.GetEnvironmentVariable("PSX_SANITY_B1_BOX");
-            int fails = 0, sunk = 0, flo = 0, sunk5 = 0, flo5 = 0, bld = 0, calls = 0, bad = 0;
+            int fails = 0, sunk = 0, flo = 0, sunk5 = 0, flo5 = 0, bld = 0, calls = 0, bad = 0, tilesRead = 0;
             var rxN = new Regex(@"SANITY B1 (\d+) .*?of (\d+) non-house buildings.*?sunk > 0\.15 OLD \d+ \| NEW (\d+), > 0\.5 \d+ \| (\d+).*?floating > 0\.15 OLD \d+ \| NEW (\d+), > 0\.5 \d+ \| (\d+)");
             var clock = System.Diagnostics.Stopwatch.StartNew();
             foreach (var b in boxes)
             {
-                if (clock.Elapsed.TotalSeconds > 300) { bad++; continue; }      // a time guard: counted unread
+                if (clock.Elapsed.TotalSeconds > 420) { bad++; continue; }      // a time guard: counted unread
                 System.Environment.SetEnvironmentVariable("PSX_SANITY_B1_BOX", string.Format(CultureInfo.InvariantCulture, "{0},{1},{2},{3}",
                     b.xMin * T, b.yMin * T, b.xMax * T - 0.01f, b.yMax * T - 0.01f));
                 int len = log.Length;
                 try { PartB1(); } catch (System.Exception ex) { Debug.LogException(ex); }
                 string got = log.ToString(len, log.Length - len);
                 log.Length = len;          // the per-box report stays in the editor log, the sum goes here
-                calls++;
+                calls++; tilesRead += b.width * b.height;
                 var m = rxN.Match(got);
                 if (!m.Success) { bad++; continue; }
                 fails += int.Parse(m.Groups[1].Value); bld += int.Parse(m.Groups[2].Value);
@@ -101,8 +86,8 @@ namespace PSXRacing.EditorTools
             }
             System.Environment.SetEnvironmentVariable("PSX_SANITY_B1_BOX", was);
             Report("B1t", fails, string.Format(CultureInfo.InvariantCulture,
-                "round B's B1 (FLOORFIX as shipped) on {0} boxes round the {1} tiles the through shifts touch ({2} unread): {3} non-house buildings with an entrance wall; sunk > 0.15 m {4} (> 0.5 m {5}), floating > 0.15 m {6} (> 0.5 m {7}); {8:0} s",
-                boxes.Count, tiles.Count, bad, bld, sunk, sunk5, flo, flo5, clock.Elapsed.TotalSeconds));
+                "round B's B1 (FLOORFIX as shipped) on {0} boxes round the {1} tiles the through shifts touch ({2} boxes unread in the time budget; {9} box tiles read): {3} non-house buildings with an entrance wall; sunk > 0.15 m {4} (> 0.5 m {5}), floating > 0.15 m {6} (> 0.5 m {7}); {8:0} s",
+                boxes.Count, tiles.Count, bad, bld, sunk, sunk5, flo, flo5, clock.Elapsed.TotalSeconds, tilesRead));
         }
 
         public static void PartThroughG()
