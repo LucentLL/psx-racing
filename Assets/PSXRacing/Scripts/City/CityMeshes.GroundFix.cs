@@ -237,7 +237,7 @@ namespace PSXRacing.City
             var v = bk.v; var tl = bk.t;
             for (; gfK + 2 < tl.Count; gfK += 3)
             {
-                if ((gfK % 96) == 0 && gfK > 0 && GfOver()) return false;
+                if (gfK > 0 && GfOver()) return false;   // (every triangle: a warehouse roof is tens of thousands of samples)
                 int a = tl[gfK], b = tl[gfK + 1], c = tl[gfK + 2];
                 bool isLat = a < baseV && b < baseV && c < baseV;
                 if (isLat != lattice) continue;
@@ -263,7 +263,7 @@ namespace PSXRacing.City
                 if (gfRow < j0) gfRow = j0;
                 for (; gfRow <= j1; gfRow++)
                 {
-                    if (((gfRow - j0) & 7) == 7 && GfOver()) return false;
+                    if (((gfRow - j0) & 1) == 1 && GfOver()) return false;
                     for (int i = i0; i <= i1; i++)
                     {
                         int k = gfRow * GfN + i;
@@ -313,7 +313,7 @@ namespace PSXRacing.City
         {
             for (; gfK < GfN - 1; gfK++)
             {
-                if ((gfK & 31) == 0 && GfOver()) return false;
+                if ((gfK & 7) == 0 && GfOver()) return false;
                 int j = gfK;
                 for (int i = 1; i < GfN - 1; i++)
                 {
@@ -333,7 +333,7 @@ namespace PSXRacing.City
             var v = bk.v; var tl = bk.t;
             for (; gfK + 2 < tl.Count; gfK += 3)
             {
-                if ((gfK % 96) == 0 && gfK > 0 && GfOver()) return false;
+                if (gfK > 0 && GfOver()) return false;   // (every triangle: a warehouse roof is tens of thousands of samples)
                 bool isLat = tl[gfK] < baseV && tl[gfK + 1] < baseV && tl[gfK + 2] < baseV;
                 Vector3 a = v[tl[gfK]], b = v[tl[gfK + 1]], c = v[tl[gfK + 2]];
                 if (isLat && GfDeepUnder(a, b, c)) { gfDropped++; continue; }
