@@ -36,7 +36,8 @@ namespace PSXRacing.EditorTools
     {
         static readonly CultureInfo JInv = CultureInfo.InvariantCulture;
 
-        static void PartJunctions()
+        /// <summary>The junction part (public: every CitySanity.Run the rounds wrote finds it).</summary>
+        public static void PartJunctions()
         {
             var map = CityMap.Get();
             if (map == null) { Line("SANITY J FAILED: charlotte_city.bytes missing"); return; }
@@ -56,9 +57,13 @@ namespace PSXRacing.EditorTools
             J2Bars(map, js, csv);
             J3Box(map, t, js, csv);
             J4Heads(map, t, js, csv);
-            File.WriteAllText(CsvPath("junctions"), csv.ToString());
-            Line($"  junctions CSV: {CsvPath("junctions")}");
+            File.WriteAllText(JCsvPath("junctions"), csv.ToString());
+            Line($"  junctions CSV: {JCsvPath("junctions")}");
         }
+
+        // the part's own helpers (it relies on nothing of CitySanity.cs but Line, which every version has)
+        static void JReport(string code, int count, string detail) => Line($"SANITY {code} {count} ({detail})");
+        static string JCsvPath(string part) => Path.Combine(Directory.GetParent(Application.dataPath).FullName, "city_sanity_" + part + ".csv");
 
         static int JDegree(CityMap map, int n)
         {
@@ -178,7 +183,7 @@ namespace PSXRacing.EditorTools
                                            A.e.b == n ? "in" : "out", A.e.width, A.e.lmOff, B.e.b == n ? "in" : "out", B.e.width, B.e.lmOff));
                     }
             }
-            Report("J1", cases, string.Format(JInv,
+            JReport("J1", cases, string.Format(JInv,
                 "straight-through pairs whose lines move > 0.5 m sideways across the box, at signals {0}: centre line {1} (at signals {2}; >= 1.8 m {3}, >= 3 m {4}; {5} where the name changes), lane lines {6}; worst {7:0.0} m at ({8:0},{9:0}); {10} pairs judged at {11} fans",
                 casesSig, centre, centreSig, c18, c30, nameChange, lanes, worst, worstAt.x, worstAt.y, pairs, fans));
         }
@@ -218,7 +223,7 @@ namespace PSXRacing.EditorTools
                     }
                 }
             }
-            Report("J2", over, string.Format(JInv,
+            JReport("J2", over, string.Format(JInv,
                 "stop bars running past the drawn centre line over the oncoming lanes, at signals {0}, worst {1:0.0} m at ({2:0},{3:0}); {4} stop > 0.6 m short of it; of {5} bars ({6} one-way, {7} on unmarked two-way roads not judged; {8} on measured junction surfaces not judged)",
                 overSig, worst, worstAt.x, worstAt.y, shortN, bars, oneWay, unmarked, measured));
         }
@@ -281,7 +286,7 @@ namespace PSXRacing.EditorTools
                          inA ? t.atA[e.index] - sc : sc - (e.length - t.atB[e.index]), false, e.name, "");
                 }
             }
-            Report("J3", painted + inBox, string.Format(JInv,
+            JReport("J3", painted + inBox, string.Format(JInv,
                 "paint inside a junction box: {0} split junctions' inner roads (up to {7:0} m) drawn with lines or arrows ({1:0} m of ribbon, {2} arrows) of {3} inner roads ({4} already one paved cluster, {5} with no ribbon; {8} more of {7:0}-40 m between two signals keep their paint, not counted); {6} arrows whose middle lies inside a fan",
                 painted, paintM, arrows, inner, merged, noRib, inBox, JunctionFix.StripMaxM, longer));
         }
@@ -394,7 +399,7 @@ namespace PSXRacing.EditorTools
                     }
                 }
             }
-            Report("J4", noOwn + wrong, string.Format(JInv,
+            JReport("J4", noOwn + wrong, string.Format(JInv,
                 "signalised approaches whose drivers see no head of their own lit toward them {0}, or a head of another phase lit toward them {1} ({2} heads; of another channel at all {7}); of {3} approaches, {4} heads at {5} tiles; halo cut {6}",
                 noOwn, wrong, wrongHeads, apps, headsN, tiles,
                 JunctionFix.HalosOn ? $"round J (cos {JunctionFix.HaloLo:0.00} .. {JunctionFix.HaloHi:0.00})" : $"old (cos {JunctionFix.HaloLoOld:0.00} .. {JunctionFix.HaloHiOld:0.00})", wrongCh));
