@@ -37,7 +37,11 @@ investigation `cityfaults1207\lots_ground.md`. Runs, CSVs and sheets: `C:\Users\
 | G2 ground seen in a gap < 1 m, city est. | 8,696 m2 | 8,776 m2 (+80; Uptown 129 = 129, Plaza Midwood 32 = 32) |
 L1: runs `base` (mountain-nm code, PSX_CITY_LOTFIX=0) and `new2` (the final pass, charlotte_lotent3.bytes). G: run `gfix`
 (lots as OLD, the ground fix off | on in one process, the same 2,397 + 29 tiles) on the code of a72512a0; the final code
-also keeps the lattice near decks and takes a verge as cover only at the lattice's level: the final code's own run (`gfix2`) was queued behind the other rounds' lock holds - see the hand-back if it landed.
+also keeps the lattice near decks and takes a verge as cover only at the lattice's level (fc7c3130): both only KEEP more
+lattice, so the final G1 is a little over 86.2 km2 and neither G2 figure can rise from them; that code's own G run was
+queued behind the other rounds' lock holds and did not run. The final code compiles: Unity's Roslyn (6000.5.5f1 bundled
+SDK) with PSXPerf's references and defines, Assembly-CSharp 477 sources and Assembly-CSharp-Editor 449 from this
+worktree, 0 errors (`l\csc_check.py`); its LotsShots `lotin` / `road` poses and the deck guard were never run.
 Classes J1-J4 and B1 are the other rounds' (not in this branch). Line gate: a box run OLD | NEW (Uptown, Plaza Midwood, the east side) was queued behind the other rounds' holds - NOT RUN at this writing; the whole-city gate (25-60 min) was never in reach of one hold.
 
 ## The fixes (step 2) - both default ON (their numbers pass); a city re-bake
