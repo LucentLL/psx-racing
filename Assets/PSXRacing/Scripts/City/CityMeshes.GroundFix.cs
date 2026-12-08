@@ -20,7 +20,9 @@ namespace PSXRacing.City
     //  each plain building this tile owns (on the ground: no part, outline,
     //  deck, model, house or replacement) are rasterised at 0.5 m; the
     //  covered mask is shrunk by one sample (0.5 m: no edge of a road or wall
-    //  opens a gap); a lattice triangle (the Ground or Pavement slot) whose
+    //  opens a gap) and kept off every raised stretch (its half width + 3 m:
+    //  the land under a bridge's end and an approach on fill stay as they
+    //  were); a lattice triangle (the Ground or Pavement slot) whose
     //  every sample is in what is left is not drawn. Nothing is cut, so no
     //  triangle is added; wherever the lattice goes, a car stands on the
     //  road's own collider (only collided triangles cover) or inside walls.
@@ -108,6 +110,7 @@ namespace PSXRacing.City
                     foreach (var s in BuildingSlots) GfRaster(buckets[(int)s], 2);
                     GfFootprints(map, tm, tx, tz);
                 }
+                GfKeepNearDecks(map, tm);
                 return;
             }
             if (phase == 2)
@@ -184,6 +187,39 @@ namespace PSXRacing.City
                         float l = gfLat[k];
                         if (!float.IsNaN(l) && y >= l - GfBelowM) gfBld[k] = true;
                     }
+                }
+            }
+        }
+
+        static readonly HashSet<int> gfSegs = new HashSet<int>();
+        /// <summary>Near a deck (a raised stretch of any road, its half width + 3 m round) the lattice stays as it
+        /// was: the land under a bridge's end, an approach on fill, and the drive audit's FALL HOLES rule (a road
+        /// surface with nothing under it near a structure is a hole) all read it there.</summary>
+        static void GfKeepNearDecks(CityMap map, TileMeshes tm)
+        {
+            var o = tm.origin;
+            gfSegs.Clear();
+            map.EdgeSegsInRect(new Vector2(o.x - 40f, o.z - 40f), new Vector2(o.x + TileSize + 40f, o.z + TileSize + 40f), gfSegs);
+            foreach (int packed in gfSegs)
+            {
+                var e = map.edges[packed >> 12]; int si = packed & 0xFFF;
+                if (si + 1 >= e.pts.Length) continue;
+                float s0 = e.s[si], s1 = e.s[si + 1];
+                float r = e.HalfMax + 3f;
+                int n = Mathf.Max(1, Mathf.CeilToInt((s1 - s0) / 2f));
+                for (int k = 0; k <= n; k++)
+                {
+                    float s = s0 + (s1 - s0) * k / n;
+                    if (!e.bridge && !e.ElevatedAt(s)) continue;
+                    var p = e.PointAt(s);
+                    int i0 = Mathf.Max(0, Mathf.FloorToInt((p.x - r - o.x) / GfStep)), i1 = Mathf.Min(GfN - 1, Mathf.CeilToInt((p.x + r - o.x) / GfStep));
+                    int j0 = Mathf.Max(0, Mathf.FloorToInt((p.y - r - o.z) / GfStep)), j1 = Mathf.Min(GfN - 1, Mathf.CeilToInt((p.y + r - o.z) / GfStep));
+                    for (int j = j0; j <= j1; j++)
+                        for (int i = i0; i <= i1; i++)
+                        {
+                            float dx = o.x + (i + 0.5f) * GfStep - p.x, dz = o.z + (j + 0.5f) * GfStep - p.y;
+                            if (dx * dx + dz * dz <= r * r) gfCov[j * GfN + i] = 0;
+                        }
                 }
             }
         }
