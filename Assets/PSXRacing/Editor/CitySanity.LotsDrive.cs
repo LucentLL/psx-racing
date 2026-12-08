@@ -146,6 +146,9 @@ namespace PSXRacing.EditorTools
             public Vector3[] w;                        // wall triangles
             public List<int>[] sb, wb;                 // 8 m bins (32 x 32)
             public int[] stamp, wstamp;
+            // (round L2 fix round, the review's L2-9: L1d+ only) the street lamps' posts (with a collider) and the street
+            // trees' trunks, each a vertical edge from its foot (a 'triangle': foot, top, foot + 1 cm)
+            public Vector3[] p; public List<int>[] pb; public int[] pstamp;
         }
         const int LdBins = 32;
         const float LdBin = CityMeshes.TileSize / LdBins;
@@ -156,6 +159,8 @@ namespace PSXRacing.EditorTools
         static long ldBuilt; static double ldBuildMs;
         /// <summary>Per tile built: its lamps and street trees (the new driveways' lamp / tree changes, OLD | NEW).</summary>
         static readonly Dictionary<long, (int lamps, int trees)> ldFurniture = new Dictionary<long, (int, int)>();
+        static readonly HashSet<long> ldFurnSeen = new HashSet<long>();
+        static readonly StringBuilder ldFurnPos = new StringBuilder();
 
         static long LdKey(int tx, int tz) => ((long)tx << 32) ^ (uint)tz;
 
@@ -168,6 +173,13 @@ namespace PSXRacing.EditorTools
             ldBuildMs += c.Elapsed.TotalMilliseconds; ldBuilt++;
             T = LdFrom(tm, new Vector3(tx * CityMeshes.TileSize, 0f, tz * CityMeshes.TileSize));
             if (tm != null) ldFurniture[k] = (tm.lamps != null ? tm.lamps.Count : 0, tm.streetTrees != null ? tm.streetTrees.Count : 0);
+            // (round L2 fix round, the review's L2-6) every lamp post and street tree by POSITION, for an OLD | NEW compare
+            if (tm != null && !ldFurnSeen.Contains(k))
+            {
+                ldFurnSeen.Add(k);
+                if (tm.lamps != null) foreach (var l in tm.lamps) ldFurnPos.AppendLine(string.Format(LtI, "{0},{1},lamp,{2:0.00},{3:0.00},{4:0.00}", tx, tz, l.foot.x + tm.origin.x, l.foot.z + tm.origin.z, l.foot.y + tm.origin.y));
+                if (tm.streetTrees != null) foreach (var st in tm.streetTrees) ldFurnPos.AppendLine(string.Format(LtI, "{0},{1},tree,{2:0.00},{3:0.00},{4:0.00}", tx, tz, st.foot.x + tm.origin.x, st.foot.z + tm.origin.z, st.foot.y + tm.origin.y));
+            }
             LtDestroy(tm);
             ldCache[k] = T; ldOrder.Add(k);
             while (ldOrder.Count > 96) { ldCache.Remove(ldOrder[0]); ldOrder.RemoveAt(0); }
@@ -208,9 +220,26 @@ namespace PSXRacing.EditorTools
                 Add(tm.noiseWalls, null, false, true);
                 Add(tm.buildingCollider != null ? tm.buildingCollider : tm.buildings, null, false, true);
             }
-            T.s = sv.ToArray(); T.sk = sk.ToArray(); T.w = wv.ToArray();
-            T.sb = LdBinOf(T.s, T.o); T.wb = LdBinOf(T.w, T.o);
-            T.stamp = new int[T.sk.Length]; T.wstamp = new int[T.w.Length / 3];
+            var pv = new List<Vector3>();
+            if (tm != null)
+            {
+                if (tm.lamps != null)
+                    foreach (var l in tm.lamps)
+                    {
+                        if (l.breakaway) continue;   // drawn, no box: a car passes
+                        var f = l.foot + T.o;
+                        pv.Add(f); pv.Add(f + Vector3.up * Mathf.Max(2f, l.height)); pv.Add(f + new Vector3(0.01f, 0f, 0f));
+                    }
+                if (tm.streetTrees != null)
+                    foreach (var st in tm.streetTrees)
+                    {
+                        var f = st.foot + T.o;
+                        pv.Add(f); pv.Add(f + Vector3.up * 3f); pv.Add(f + new Vector3(0.01f, 0f, 0f));
+                    }
+            }
+            T.s = sv.ToArray(); T.sk = sk.ToArray(); T.w = wv.ToArray(); T.p = pv.ToArray();
+            T.sb = LdBinOf(T.s, T.o); T.wb = LdBinOf(T.w, T.o); T.pb = LdBinOf(T.p, T.o);
+            T.stamp = new int[T.sk.Length]; T.wstamp = new int[T.w.Length / 3]; T.pstamp = new int[T.p.Length / 3];
             return T;
         }
 
@@ -256,7 +285,11 @@ namespace PSXRacing.EditorTools
         {
             public bool pass; public string why; public float maxStep, maxSlope, at;
             public float gapM2, greenM2, zM2, unpavedM2, sliverM2;
+            /// <summary>(round L2 fix round, L1d+) the pass with a lamp post or street tree in the car's box failing too,
+            /// and grass inside the way between the walk and the lot (over 0.5 m2) failing as unpaved.</summary>
+            public bool passPlus; public string whyPlus;
         }
+        const float LdUnpavedFailM2 = 0.5f;
 
         /// <summary>The way from (mouth, n) - t along the street - half <paramref name="half"/>, the lot's asphalt
         /// <paramref name="dLot"/> along n: the drive test and the entrance window's gaps.</summary>
@@ -272,6 +305,7 @@ namespace PSXRacing.EditorTools
             Vector2 mn = Vector2.Min(Vector2.Min(p0, p1), Vector2.Min(p2, p3)) - Vector2.one, mx = Vector2.Max(Vector2.Max(p0, p1), Vector2.Max(p2, p3)) + Vector2.one;
             int stamp = ++ldStamp;
             var walls = new List<Vector3>();
+            var posts = new List<Vector3>();
             for (int tx = Mathf.FloorToInt(mn.x / CityMeshes.TileSize); tx <= Mathf.FloorToInt(mx.x / CityMeshes.TileSize); tx++)
                 for (int tz = Mathf.FloorToInt(mn.y / CityMeshes.TileSize); tz <= Mathf.FloorToInt(mx.y / CityMeshes.TileSize); tz++)
                 {
@@ -296,6 +330,14 @@ namespace PSXRacing.EditorTools
                                     if (T.wstamp[ti] == stamp) continue;
                                     T.wstamp[ti] = stamp;
                                     walls.Add(T.w[ti * 3]); walls.Add(T.w[ti * 3 + 1]); walls.Add(T.w[ti * 3 + 2]);
+                                }
+                            var pl = T.pb != null ? T.pb[j * LdBins + i] : null;
+                            if (pl != null)
+                                foreach (int ti in pl)
+                                {
+                                    if (T.pstamp[ti] == stamp) continue;
+                                    T.pstamp[ti] = stamp;
+                                    posts.Add(T.p[ti * 3]); posts.Add(T.p[ti * 3 + 1]); posts.Add(T.p[ti * 3 + 2]);
                                 }
                         }
                 }
@@ -406,6 +448,20 @@ namespace PSXRacing.EditorTools
                         if (sD || sL) R.sliverM2 += LdStep * LdStep;
                     }
                 }
+            // (round L2 fix round, L1d+) the same path with the lamp posts and street trees as walls, and unpaved fails
+            R.passPlus = R.pass; R.whyPlus = R.why;
+            for (int q = 0; q + 2 < posts.Count && R.passPlus; q += 3)
+            {
+                var A = posts[q]; var B = posts[q + 1];   // the vertical edge
+                float da = Vector2.Dot(new Vector2(A.x, A.z) - mouth, n), la = Vector2.Dot(new Vector2(A.x, A.z) - mouth, t);
+                // the post's own half width (a cobra head's 0.26 m, a trunk's about 0.3 m) widens the car's box
+                if (da < LdStart || da > dEnd || la < -LdHalfCar - 0.15f || la > LdHalfCar + 0.15f) continue;
+                int di = Mathf.Clamp(Mathf.RoundToInt((da - G.d0) / LdStep), 0, nd - 1);
+                float f = floorC[di];
+                if (float.IsNaN(f)) continue;
+                if (B.y > f + 0.25f && A.y < f + 1.6f) { R.passPlus = false; R.whyPlus = "a lamp post or street tree in the way"; }
+            }
+            if (R.passPlus && R.unpavedM2 > LdUnpavedFailM2) { R.passPlus = false; R.whyPlus = "unpaved: grass inside the way between the walk and the lot"; }
             return R;
         }
 
@@ -461,9 +517,25 @@ namespace PSXRacing.EditorTools
         /// <summary>Can a car cross from lot <paramref name="a"/> into lot <paramref name="b"/> AS DRAWN where their asphalt
         /// meets (a ring point of either whose land 0.8 m out is the other's asphalt, the rules' LotsTouch points): the drive
         /// test 2.5 m back on the one to 3.8 m on into the other, square across the edge; up to 8 places tried.</summary>
-        static bool LdJoinDrawn(CityMap map, int a, int b, out string why)
+        static readonly Dictionary<long, (bool old, bool plus, string why)> ldJoinMemo = new Dictionary<long, (bool, bool, string)>();
+
+        static bool LdJoinDrawn(CityMap map, int a, int b, out string why) => LdJoinDrawn(map, a, b, out why, out _);
+
+        /// <summary>(round L2 fix round) the join as drawn, both definitions: L1d's (<paramref name="why"/>, the return) and
+        /// L1d+'s (<paramref name="plus"/>: lamp posts and street trees as walls); memoised by the pair.</summary>
+        static bool LdJoinDrawn(CityMap map, int a, int b, out string why, out bool plus)
+        {
+            long key = (long)a * 1000003L + b;
+            if (ldJoinMemo.TryGetValue(key, out var mm)) { why = mm.why; plus = mm.plus; return mm.old; }
+            bool old = LdJoinDrawnOnce(map, a, b, out why, out plus);
+            ldJoinMemo[key] = (old, plus, why);
+            return old;
+        }
+
+        static bool LdJoinDrawnOnce(CityMap map, int a, int b, out string why, out bool plus)
         {
             why = "no place where they touch";
+            plus = false; bool old = false;
             int tries = 0;
             for (int pass = 0; pass < 2; pass++)
             {
@@ -489,12 +561,15 @@ namespace PSXRacing.EditorTools
                         tries++;
                         // (the test runs from the mouth along n: here from 2.5 m inside li, across the edge, 3.8 m on)
                         var R = LdTest(m, outw, t, LdHalfCar, 0.8f);
-                        if (R.pass) { why = null; return true; }
-                        why = R.why;
+                        // (the first pass decides L1d as before; the tries go on only for L1d+)
+                        if (R.pass && !old) { old = true; why = null; }
+                        if (R.passPlus) plus = true;
+                        if (old && plus) return true;
+                        if (!old) why = R.why;
                     }
                 }
             }
-            return false;
+            return old;
         }
 
         /// <summary>Where along n from the mouth lot <paramref name="li"/>'s asphalt starts (-1: not within 62 m).</summary>
@@ -541,7 +616,11 @@ namespace PSXRacing.EditorTools
                 }
             var lotPass = new sbyte[nl];       // 0 not tested, 1 passes as drawn, -1 fails
             var lotWhy = new string[nl];
-            var csv = new StringBuilder("entrance,x,z,lot,d_lot,half,pass,why,at_m,max_step_m,max_slope,gap_m2,green_m2,z_m2,unpaved_m2,green_sliver_m2\n");
+            // (round L2 fix round, the review's L2-9) L1d+: ANY entrance path into the lot credits it (not only the audit's
+            // best), lamp posts and street trees are walls, a way over grass between the walk and the lot fails as unpaved
+            var lotPlus = new sbyte[nl]; var lotWhyPlus = new string[nl];
+            ldJoinMemo.Clear();
+            var csv = new StringBuilder("entrance,x,z,lot,d_lot,half,pass,why,at_m,max_step_m,max_slope,gap_m2,green_m2,z_m2,unpaved_m2,green_sliver_m2,pass_plus,why_plus\n");
             int tested = 0, passN = 0, gapEnts = 0, greenEnts = 0, zEnts = 0, unpavedEnts = 0, sliverEnts = 0;
             double gapM2 = 0, greenM2 = 0, zM2 = 0, unpavedM2 = 0, sliverM2 = 0;
             var whyEnt = new SortedDictionary<string, int>();
@@ -575,8 +654,10 @@ namespace PSXRacing.EditorTools
                     }
                     if (li >= 0) { if (lotPass[li] != 1) { lotPass[li] = (sbyte)(R.pass ? 1 : -1); lotWhy[li] = R.pass ? null : R.why; } }
                     int lotNo = li >= 0 ? li : -1 - li;
-                    csv.AppendLine(string.Format(LtI, "{0},{1:0.0},{2:0.0},{3},{4:0.00},{5:0.00},{6},{7},{8:0.00},{9:0.000},{10:0.000},{11:0.00},{12:0.00},{13:0.00},{14:0.00},{15:0.00}",
-                        ei, mouth.x, mouth.y, lotNo, d, half, R.pass ? 1 : 0, R.why ?? "", R.at, R.maxStep, R.maxSlope * 1f, R.gapM2, R.greenM2, R.zM2, R.unpavedM2, R.sliverM2));
+                    if (lotPlus[lotNo] != 1) { lotPlus[lotNo] = (sbyte)(R.passPlus ? 1 : -1); lotWhyPlus[lotNo] = R.passPlus ? null : R.whyPlus; }
+                    csv.AppendLine(string.Format(LtI, "{0},{1:0.0},{2:0.0},{3},{4:0.00},{5:0.00},{6},{7},{8:0.00},{9:0.000},{10:0.000},{11:0.00},{12:0.00},{13:0.00},{14:0.00},{15:0.00},{16},{17}",
+                        ei, mouth.x, mouth.y, lotNo, d, half, R.pass ? 1 : 0, R.why ?? "", R.at, R.maxStep, R.maxSlope * 1f, R.gapM2, R.greenM2, R.zM2, R.unpavedM2, R.sliverM2,
+                        R.passPlus ? 1 : 0, R.whyPlus ?? ""));
                 }
             }
             // the lots: own way passes as drawn, else through a lot that does (asphalt to asphalt: the audit's join)
@@ -605,9 +686,36 @@ namespace PSXRacing.EditorTools
                         }
                     }
             }
+            // L1d+: the same walk from every lot that ANY tested path reaches (posts / trees / unpaved as above)
+            var drivePlus = new bool[nl];
+            var queueP = new Queue<int>();
+            int joinFailPlus = 0;
+            for (int li = 0; li < nl; li++) if (lotPlus[li] == 1) { drivePlus[li] = true; queueP.Enqueue(li); }
+            while (queueP.Count > 0)
+            {
+                int a = queueP.Dequeue();
+                var b = map.lots[a].box;
+                for (int tx = Mathf.FloorToInt((b.x - 1f) / CityMeshes.TileSize); tx <= Mathf.FloorToInt((b.z + 1f) / CityMeshes.TileSize); tx++)
+                    for (int tz = Mathf.FloorToInt((b.y - 1f) / CityMeshes.TileSize); tz <= Mathf.FloorToInt((b.w + 1f) / CityMeshes.TileSize); tz++)
+                    {
+                        var ll = CityMeshes.LotsInTile(map, tx, tz);
+                        if (ll == null) continue;
+                        foreach (int lj in ll)
+                        {
+                            if (drivePlus[lj] || map.lots[lj].ring == null || map.lots[lj].ring.Length < 3) continue;
+                            var ob = map.lots[lj].box;
+                            if (ob.z < b.x - 1f || ob.x > b.z + 1f || ob.w < b.y - 1f || ob.y > b.w + 1f) continue;
+                            if (!CityMeshes.LotsTouchForTools(map, a, lj)) continue;
+                            LdJoinDrawn(map, a, lj, out _, out bool jp);
+                            if (!jp) { joinFailPlus++; continue; }
+                            drivePlus[lj] = true; queueP.Enqueue(lj);
+                        }
+                    }
+            }
             int counted = 0, noDrive = 0, rulesOwnFail = 0, rulesThroughFail = 0, rulesNone = 0;
+            int noDrivePlus = 0, plusCredited = 0, plusPost = 0, plusUnpaved = 0, plusRulesNone = 0;
             var whyLot = new SortedDictionary<string, int>();
-            var lcsv = new StringBuilder("lot,x,z,area_m2,rules,drawn,why\n");
+            var lcsv = new StringBuilder("lot,x,z,area_m2,rules,drawn,why,drawn_plus,why_plus\n");
             for (int li = 0; li < nl; li++)
             {
                 if (A.state[li] == 0) continue;
@@ -622,8 +730,16 @@ namespace PSXRacing.EditorTools
                     if (A.state[li] == 1) rulesOwnFail++; else if (A.state[li] == 2) rulesThroughFail++; else rulesNone++;
                     if (A.state[li] != 3) whyLot[w] = (whyLot.TryGetValue(w, out int cw) ? cw : 0) + 1;
                 }
-                lcsv.AppendLine(string.Format(LtI, "{0},{1:0.0},{2:0.0},{3:0},{4},{5},{6}", li, 0.5f * (bb.x + bb.z), 0.5f * (bb.y + bb.w), A.areaM2[li], rules, drive[li] ? 1 : 0, w.Replace(',', ';')));
+                if (!drivePlus[li]) noDrivePlus++;
+                if (drivePlus[li] && !drive[li]) { plusCredited++; if (A.state[li] == 3) plusRulesNone++; }
+                string wp = drivePlus[li] ? "" : lotPlus[li] == -1 ? "its ways fail as drawn: " + lotWhyPlus[li] : drive[li] ? "reached only through a lot or join that fails L1d+" : w;
+                if (!drivePlus[li] && drive[li] && lotWhyPlus[li] != null && lotWhyPlus[li].StartsWith("a lamp")) plusPost++;
+                if (!drivePlus[li] && drive[li] && lotWhyPlus[li] != null && lotWhyPlus[li].StartsWith("unpaved")) plusUnpaved++;
+                lcsv.AppendLine(string.Format(LtI, "{0},{1:0.0},{2:0.0},{3:0},{4},{5},{6},{7},{8}", li, 0.5f * (bb.x + bb.z), 0.5f * (bb.y + bb.w), A.areaM2[li], rules, drive[li] ? 1 : 0, w.Replace(',', ';'),
+                    drivePlus[li] ? 1 : 0, (wp ?? "").Replace(',', ';')));
             }
+            log.AppendLine(string.Format(LtI, "SANITY L1d+ {0} (L1d with the review's L2-9 corrections, beside L1d (not replacing it): a lot is credited by ANY entrance path into it that passes, not only the audit's best; a street lamp's post or a street tree in the car's box is a wall; grass inside the way between the walk and the lot (over {1:0.0} m2) fails as unpaved. Not walls here: utility poles and roadside trees, which are planted at run time. {2} lots pass L1d+ that fail L1d (another entrance; {6} of them have no way in by the rules, L1); {3} pass L1d but fail L1d+ on a post or tree, {4} on unpaved; joins that fail L1d+: {5})",
+                noDrivePlus, LdUnpavedFailM2, plusCredited, plusPost, plusUnpaved, joinFailPlus, plusRulesNone));
             log.AppendLine(string.Format(LtI, "SANITY L1d {0} (lots with no way in a car can DRIVE as drawn - a car-sized path from the street lane into the lot over the built meshes: no step over 10 cm, no metre over 20 %, no hole, no wall; or through a lot that has one - of {1} drawn lots: {2} have no way in by the rules (L1), {3} have their own way in by the rules but it fails as drawn, {4} are reached through a lot that fails; {5} entrance paths tested, {6} pass; tiles built {7} in {8:0} s; {9:0} s in all)",
                 noDrive, counted, rulesNone, rulesOwnFail, rulesThroughFail, tested, passN, ldBuilt, ldBuildMs / 1000.0, clock.Elapsed.TotalSeconds));
             log.AppendLine($"  L1d joins between lots (the rules' LotsTouch) that a car cannot cross as drawn (a kerb, a step, a wall between): {joinFail}");
@@ -642,6 +758,8 @@ namespace PSXRacing.EditorTools
                 lampsAll += kv.Value.lamps; treesAll += kv.Value.trees;
             }
             File.WriteAllText(Path.Combine(dir, "sanity_drivetiles_" + tag + ".csv"), fcsv.ToString());
+            File.WriteAllText(Path.Combine(dir, "sanity_drivefurn_" + tag + ".csv"), "tx,tz,kind,x,z,y\n" + ldFurnPos.ToString());
+            ldFurnPos.Clear(); ldFurnSeen.Clear();
             log.AppendLine($"  (the {ldFurniture.Count} tiles built for the drive test hold {lampsAll} street lamps and {treesAll} street trees: sanity_drivetiles_{tag}.csv, for the OLD | NEW lamp and tree count)");
             ldCache.Clear(); ldOrder.Clear(); ldFurniture.Clear();
         }
