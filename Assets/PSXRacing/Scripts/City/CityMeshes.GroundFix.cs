@@ -113,7 +113,10 @@ namespace PSXRacing.City
         //      Plaza Midwood block - lots 2187 and 1876 a 1.5 m strip of grass apart, a kerb facing a kerb across it) -------
         /// <summary>A strip of ground narrower than this between two lots' asphalt (or a lot's own across an inlet) is paved
         /// and loses its kerbs.</summary>
-        const float LotGapM = 2.0f;
+        /// (PSX_CITY_GROUNDFIX_LOTGAPM: metres, default 2 - the measured rule; the Plaza Midwood strip between lots 2187 and
+        /// 1876 is 2.6 m ring to ring and needs 3, NOT measured)
+        static readonly float LotGapM = float.TryParse(System.Environment.GetEnvironmentVariable("PSX_CITY_GROUNDFIX_LOTGAPM"),
+            System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float lgm) && lgm > 0f ? lgm : 2.0f;
 
         /// <summary>Is there a lot's asphalt within <see cref="LotGapM"/> out from a lot's edge at <paramref name="m"/>
         /// (beyond the kerb's own 0.8 m), with no building in between?</summary>
@@ -134,7 +137,7 @@ namespace PSXRacing.City
         {
             if (!LotsOn || map.lots == null) return false;
             var p = new Vector2(x, z);
-            const float h = 0.5f * LotGapM;
+            float h = 0.5f * LotGapM;
             for (int k = 0; k < 4; k++)
             {
                 float a = k * 0.25f * Mathf.PI;
