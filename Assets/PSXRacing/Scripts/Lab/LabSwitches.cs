@@ -449,7 +449,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "lotfix", group = LabGroup.World, name = "LOTS: A WAY IN FROM THE STREET", when = LabWhen.BuiltIn,
-                look = "DEFAULT OFF (review not passed: most lots with no way in from a street still have none - their service roads are not in the map). Built into the city tiles: a parking lot that meets a street and had no driveway (its frontage near a corner or on a short block) gets a street curb cut and a paved way in; a lot's own kerb is judged from the street's drawn edge; a lot still without a way in keeps no kerb on its street side and gets a kerb gap facing its nearest street. PSX_CITY_LOTFIX=1 = on. Bake-time, not live: an in-game A/B needs two city bakes (and charlotte_lotent3.bytes v4).",
+                look = "DEFAULT OFF (round L2, 12-08: lots with no drivable way in 773 -> 754 only - 613 of the rest have no street of the map within 160 m: outside the core box the map holds only arterials). Built into the city tiles: a lot within 60 m of a street that had no way in gets a REAL driveway where a place exists - a cut in the street's curb, the walk crossed, an apron and paving to the lot; 3.6 m single lane, 7.3 m, or 9.1 m for a big lot; 1.5 m clear of the junction's curb return and 3 m of other driveways; a lot kerb a throat cuts ends in a curved return; no long-reach kerb gaps; a lot's kerb judged from the street's drawn edge. PSX_CITY_LOTFIX=1 = on. Bake-time, not live: an in-game A/B needs two city bakes (charlotte_lotent3.bytes v5).",
                 env = new[] { "PSX_CITY_LOTFIX" }, requires = "CityMeshes.LotFixOn",
             });
             Register(new LabRow
