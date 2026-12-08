@@ -238,7 +238,7 @@ namespace PSXRacing.EditorTools
         static void J3Box(CityMap map, CityMeshes.Trims t, IReadOnlyList<CitySignals.Junction> js, StringBuilder csv)
         {
             var tmp = new List<LineModel.LineAt>(16);
-            int inner = 0, painted = 0, merged = 0, noRib = 0, arrows = 0, longer = 0;
+            int inner = 0, painted = 0, merged = 0, noRib = 0, arrows = 0, longer = 0, mitred = 0;
             float paintM = 0f;
             var inJ = new HashSet<int>(); var seen = new HashSet<int>();
             foreach (var j in js)
@@ -251,6 +251,7 @@ namespace PSXRacing.EditorTools
                         var e = map.edges[ei];
                         if (e.a == e.b || e.a != n || !inJ.Contains(e.b) || !seen.Add(ei)) continue;
                         if (JDegree(map, e.a) < 3 || JDegree(map, e.b) < 3) continue;
+                        if (!CityMeshes.StripBox(t, e.a) || !CityMeshes.StripBox(t, e.b)) { mitred++; continue; }   // runs on through a mitred joint: not in a box
                         if (e.length > JunctionFix.StripMaxM) { if (e.length <= CitySignals.ClusterM) longer++; continue; }
                         inner++;
                         if (t.Internal(ei)) { merged++; continue; }
@@ -293,8 +294,8 @@ namespace PSXRacing.EditorTools
                 }
             }
             JReport("J3", painted + inBox, string.Format(JInv,
-                "paint inside a junction box: {0} split junctions' inner roads (up to {7:0} m) drawn with lines or arrows ({1:0} m of ribbon, {2} arrows) of {3} inner roads ({4} already one paved cluster, {5} with no ribbon; {8} more of {7:0}-40 m between two signals keep their paint, not counted); {6} arrows whose middle lies inside a fan",
-                painted, paintM, arrows, inner, merged, noRib, inBox, JunctionFix.StripMaxM, longer));
+                "paint inside a junction box: {0} split junctions' inner roads (up to {7:0} m, a box at both ends) drawn with lines or arrows ({1:0} m of ribbon, {2} arrows) of {3} inner roads ({4} already one paved cluster, {5} with no ribbon; not counted: {8} more of {7:0}-40 m between two signals, which keep their paint, and {9} that run on mitred through a node); {6} arrows whose middle lies inside a fan",
+                painted, paintM, arrows, inner, merged, noRib, inBox, JunctionFix.StripMaxM, longer, mitred));
         }
 
         // ---------------------------------------------------------------- J4

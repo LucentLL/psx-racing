@@ -102,12 +102,18 @@ namespace PSXRacing.City
                         if (e.a == e.b || e.a != n || !inJ.Contains(e.b) || s[ei]) continue;   // each road once, from its a end
                         if (e.length > JunctionFix.StripMaxM || t.Internal(ei)) continue;
                         if (StripDegree(map, e.a) < 3 || StripDegree(map, e.b) < 3) continue;        // a stub to a joint is an approach
+                        // a junction BOX at both ends: where the road runs on mitred through a node (a through pair
+                        // with clipped branches: no box) its lines are the next road's, and must carry on
+                        if (!StripBox(t, e.a) || !StripBox(t, e.b)) continue;
                         s[ei] = true; StripCount++;
                         StripMetres += Mathf.Max(0f, e.length - t.atA[ei] - t.atB[ei]);
                     }
             }
             strip = s;
         }
+
+        /// <summary>Round J (J3): node n draws a junction box (a fan, not a mitred continuation).</summary>
+        public static bool StripBox(Trims t, int n) => t != null && t.patch != null && n >= 0 && n < t.patch.Length && t.patch[n] && (t.mitre == null || !t.mitre[n]);
 
         static int StripDegree(CityMap map, int n)
         {
