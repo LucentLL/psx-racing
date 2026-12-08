@@ -586,10 +586,17 @@ namespace PSXRacing.City
                     // (round L2, CityMeshes.GroundFix.cs) a piece on a lot entrance's way widened to the walk's cut: the apron's concrete
                     bool pv = paved;
                     var gbp = gb;
-                    if (!paved && GroundGapFixOn)
+                    if (GroundGapFixOn)
                     {
                         var mid = Vector3.zero; foreach (var q in piece) mid += q; mid /= piece.Count;
-                        if (LotEntWideAt(map, mid.x + o.x, mid.z + o.z)) { pv = true; gbp = GroundBucket(true); }
+                        // (round L2) a strip under 2 m between lots: the lots' asphalt, flush (as a yard), no ground there
+                        if (LotGapPaveAt(map, mid.x + o.x, mid.z + o.z))
+                        {
+                            EmitFlat(buckets[(int)SlotOf(JunctionProfile, Surface.AsphaltOld)], piece, o, false);
+                            FreePoly(piece);
+                            continue;
+                        }
+                        if (!paved && LotEntWideAt(map, mid.x + o.x, mid.z + o.z)) { pv = true; gbp = GroundBucket(true); }
                     }
                     int v0 = gbp.v.Count;
                     foreach (var p in piece) { gbp.v.Add(p); gbp.uv.Add(GroundUV(pv, p.x + o.x, p.z + o.z)); }

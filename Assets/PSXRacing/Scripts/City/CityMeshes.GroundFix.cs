@@ -57,6 +57,10 @@ namespace PSXRacing.City
         /// PSX_CITY_GROUNDFIX_GAPS not "0".
         /// </summary>
         public static bool GroundGapFixOn => GroundFixOn && System.Environment.GetEnvironmentVariable("PSX_CITY_GROUNDFIX_GAPS") != "0";
+        /// <summary>(round L2) the way's apron concrete across the walk's cut: OFF unless PSX_CITY_GROUNDFIX_APRON=1 - measured
+        /// (Hold 2, 12-08): the entrances' green slivers 1,939.6 -> 1,849.4 m2 only, and it turned grass under the throats'
+        /// asphalt strips into concrete there (asphalt over concrete within 2 cm 1,492 -> 1,812 entrances).</summary>
+        static readonly bool GroundApronOn = System.Environment.GetEnvironmentVariable("PSX_CITY_GROUNDFIX_APRON") == "1";
         static Dictionary<long, List<Vector2[]>> gfWideByTile;
         static CityMap gfWideFor; static int gfWideN = -1;
         static readonly object gfWideLock = new object();
@@ -64,7 +68,7 @@ namespace PSXRacing.City
         /// <summary>Is the plan point within a lot entrance's way widened to the walk's cut (see above)?</summary>
         static bool LotEntWideAt(CityMap map, float x, float z)
         {
-            if (!LotEntOn || !LotsOn || lotEntMapFor != map || lotEntWays.Count == 0) return false;
+            if (!GroundApronOn || !LotEntOn || !LotsOn || lotEntMapFor != map || lotEntWays.Count == 0) return false;
             if (gfWideFor != map || gfWideN != lotEntWays.Count || gfWideByTile == null)
                 lock (gfWideLock)
                     if (gfWideFor != map || gfWideN != lotEntWays.Count || gfWideByTile == null)
@@ -98,6 +102,42 @@ namespace PSXRacing.City
                     if (c == 0) s0 = s; else if (s * s0 < 0f) inside = false;
                 }
                 if (inside) return true;
+            }
+            return false;
+        }
+
+        // ---- NO KERBED STRIP BETWEEN TWO LOTS (round L2: the owner's "Parking lots with curbs that block the exit" at the
+        //      Plaza Midwood block - lots 2187 and 1876 a 1.5 m strip of grass apart, a kerb facing a kerb across it) -------
+        /// <summary>A strip of ground narrower than this between two lots' asphalt (or a lot's own across an inlet) is paved
+        /// and loses its kerbs.</summary>
+        const float LotGapM = 2.0f;
+
+        /// <summary>Is there a lot's asphalt within <see cref="LotGapM"/> out from a lot's edge at <paramref name="m"/>
+        /// (beyond the kerb's own 0.8 m), with no building in between?</summary>
+        static bool LotAcrossNarrowGap(CityMap map, Vector2 m, Vector2 outw)
+        {
+            for (float d = 1.2f; d <= LotGapM + 1e-3f; d += 0.4f)
+                if (LotPavementAt(map, m + outw * d) >= 0)
+                    return map.FootprintClear(m + outw * (0.5f * d), 0.5f);
+            return false;
+        }
+
+        /// <summary>For the tools: <see cref="LotAcrossNarrowGap"/>.</summary>
+        public static bool LotGapForTools(CityMap map, Vector2 m, Vector2 outw) { EnsureLots(map); return LotAcrossNarrowGap(map, m, outw); }
+
+        /// <summary>Is a ground piece's middle in a strip under 2 m wide between lots' asphalt (on both sides along one of
+        /// four directions), clear of buildings? It is then paved with the lots' asphalt.</summary>
+        static bool LotGapPaveAt(CityMap map, float x, float z)
+        {
+            if (!LotsOn || map.lots == null) return false;
+            var p = new Vector2(x, z);
+            const float h = 0.5f * LotGapM;
+            for (int k = 0; k < 4; k++)
+            {
+                float a = k * 0.25f * Mathf.PI;
+                var dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                if (LotPavementAt(map, p + dir * h) >= 0 && LotPavementAt(map, p - dir * h) >= 0)
+                    return map.FootprintClear(p, 0.6f);
             }
             return false;
         }

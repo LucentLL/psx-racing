@@ -74,6 +74,45 @@ namespace PSXRacing.EditorTools
             if (parts.Contains("DRIVE")) LdDrive(map, trims, proc, dir, tag, log);
             if (parts.Contains("G")) LdGround(map, trims, proc, dir, tag, log);
             if (parts.Contains("DUMP")) LdDump(map, trims, proc, dir, tag, log);
+            if (parts.Contains("GAPTILES"))
+            {
+                // the tiles where a strip under 2 m between lots is paved and loses its kerbs (the ground fix's gaps):
+                // a lot ring's edge every 2 m with a lot's asphalt 1.2-2 m out (LotAcrossNarrowGap) - for the gate's tile A/B
+                var gt = new HashSet<long>(); int hits = 0;
+                for (int li = 0; li < map.lots.Length; li++)
+                {
+                    var L = map.lots[li];
+                    if (L.aisleOnly || L.ring == null || L.ring.Length < 3) continue;
+                    var r = L.ring; int n = r.Length;
+                    float area = 0f;
+                    for (int i = 0; i < n; i++) { var p = r[i]; var q = r[(i + 1) % n]; area += p.x * q.y - q.x * p.y; }
+                    float sgn = area > 0f ? 1f : -1f;
+                    for (int i = 0; i < n; i++)
+                    {
+                        Vector2 a = r[i], b = r[(i + 1) % n];
+                        var d = b - a; float len = d.magnitude;
+                        if (len < 0.05f) continue;
+                        var outw = new Vector2(d.y, -d.x) / len * sgn;
+                        int k = Mathf.Max(1, Mathf.CeilToInt(len / 2f));
+                        for (int j = 0; j < k; j++)
+                        {
+                            var m = a + d * ((j + 0.5f) / k);
+                            if (!CityMeshes.LotGapForTools(map, m, outw)) continue;
+                            hits++;
+                            for (int dx = -1; dx <= 1; dx++)
+                                for (int dz = -1; dz <= 1; dz++)
+                                {
+                                    var q = m + new Vector2(dx, dz) * 2.5f;
+                                    gt.Add(LdKey(Mathf.FloorToInt(q.x / CityMeshes.TileSize), Mathf.FloorToInt(q.y / CityMeshes.TileSize)));
+                                }
+                        }
+                    }
+                }
+                var sbt = new StringBuilder();
+                foreach (long k in gt) sbt.AppendLine($"{(int)(k >> 32)} {(int)(uint)k}");
+                File.WriteAllText(Path.Combine(dir, "gap_tiles_" + tag + ".txt"), sbt.ToString());
+                log.AppendLine($"GAPTILES {hits} lot-edge places with another lot's asphalt 1.2-2 m out, in {gt.Count} tiles (gap_tiles_{tag}.txt)");
+            }
             if (parts.Contains("TILES"))
             {
                 // the lamps and street trees of the tiles listed (PSX_SANITY_TILES: "tx,tz;tx,tz..."): the other side's count
@@ -633,8 +672,11 @@ namespace PSXRacing.EditorTools
             int cityTiles = all.Count;
             int sampleMax = int.TryParse(System.Environment.GetEnvironmentVariable("PSX_SANITY_GTILES"), out int gt) && gt > 0 ? Mathf.Min(gt, cityTiles) : 2397;
             int from = int.TryParse(System.Environment.GetEnvironmentVariable("PSX_SANITY_GFROM"), out int gf) && gf > 0 ? gf : 0;
+            // (a run in parts: PSX_SANITY_GFROM..PSX_SANITY_GTILES of the same hash order; the spot tiles with the first
+            // part only, or never with PSX_SANITY_GSPOTS=0; the parts' CSVs sum to the whole)
+            bool spots = from == 0 && System.Environment.GetEnvironmentVariable("PSX_SANITY_GSPOTS") != "0";
             var tiles = new List<(int tx, int tz, string label)>();
-            if (from == 0) tiles.AddRange(spot);
+            if (spots) tiles.AddRange(spot);
             for (int i = from; i < sampleMax; i++) tiles.Add((all[i].tx, all[i].tz, "sample"));
             var csv = new StringBuilder("tx,tz,x,z,set,mode,lattice_m2,g1_m2,g2_hole_m2,g2_gap_m2,gap_entrance_m2,gap_lotedge_m2,gap_other_m2,gap_x,gap_z,fall_m2,fall_x,fall_z,lattice_tris,all_tris,submeshes,build_ms,drop_ms,drop_step_ms,green_sliver_entrance_m2,green_sliver_other_m2,green_x,green_z\n");
             var acc = new Dictionary<string, double[]>();   // 0 tiles 1 lat 2 g1 3 hole 4 gap 5 gapEnt 6 gapLot 7 gapOther 8 fall 9 latTris 10 allTris 11 sub 12 ms 13 dropMs 14 maxStep 15 greenEnt 16 greenOther

@@ -1406,7 +1406,17 @@ namespace PSXRacing.City
         /// caches are rebuilt after it): see the header. Deterministic from
         /// the map alone, in lot order.
         /// </summary>
+        /// <summary>(round L2) the pass is working (LotCurbHere leaves the ground fix's strip rule out: the bytes do not depend on it).</summary>
+        [System.ThreadStatic] static bool lotEntPassRunning;
+
         public static void InstallLotEntrances(CityMap map)
+        {
+            lotEntPassRunning = true;
+            try { InstallLotEntrancesBody(map); }
+            finally { lotEntPassRunning = false; }
+        }
+
+        static void InstallLotEntrancesBody(CityMap map)
         {
             lotEntQuads.Clear(); lotEntMapFor = map; lotEntRampByTile = null; lotEntStallsWas.Clear(); lotEntStallsNow.Clear();
             lotEntWays.Clear(); lotEntWaysByTile = null; lotEntThroatQuads.Clear(); lotEntLeft.Clear(); LotFixWhyCount.Clear(); LotFixWhyAt.Clear();
