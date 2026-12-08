@@ -2465,6 +2465,7 @@ namespace PSXRacing.City
             stepItem = 6;
             yield return 0;
             stepItem = 0;
+            if (GroundFixOn) foreach (var _ in GroundUnderDropSteps(map, tm, tx, tz)) yield return 0;   // (city faults 12-07) no lattice drawn under a road, walk or building (CityMeshes.GroundFix.cs)
             tm.ground = MeshFrom("ground", new[] { Slot.Ground, Slot.Pavement, Slot.Sidewalk, Slot.MedianBed, Slot.WalkPaver }, out var gSlots, false);
             tm.groundSlots = gSlots;
             yield return 0;

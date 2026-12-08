@@ -93,6 +93,206 @@ The owner, 12-07 ~16:40 on PC107's Uptown Loop: "still so many intersections tha
 - Nothing in a built game: no exe, no route sweep, no watched drive; editor frames only. No whole-city line gate (4).
 - His spot is still a ranked guess. At E 7th St / N Brevard St the bar already ended at the double yellow (no J2 there); the far yellow still starts 3.66 m to the side [corrected: was 2.2 m] (J1); at night the side-on halos go. His "bar from the left kerb across the double yellow" matches the J2 cases (Selwyn, S Graham St 1.5 km from where he left the route).
 - The frames of `shots_d` were shot at a0afe83e (the first STRIPS rule; bars and halos as final); of its split-junction roads only E 7th St's is in the final set, and only it is shown. `shots_f` at 91916f97 (final).
+# ROUND L - LOTS + GROUND 12-07 (agent city-lots; branch `city-lots` from mountain-nm e1fcf3d7; PUSHED, NOT merged, NOT built; AFTER THE FIX ROUND both switches DEFAULT OFF). EDITOR proof only (PSXPerf, edit mode, batch, silent; no play mode, no exe)
+
+The owner (PC107): "Parking lots with curbs that block the exit. And you can see through the ground to drawn layers
+underneath...that's wasted resources and faulting map-making." Brief: scratch `cityfaults1207\BRIEF_fix.md`; the
+investigation `cityfaults1207\lots_ground.md`. Runs, CSVs and sheets: `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\cityfaults1207\l\`
+(`out\` the numbers and CSVs, `sheets\` the pictures, `bake3b.log` the lot pass's record).
+
+## FIX ROUND 21:10-22:40 (the adversarial review L-1 ... L-9): FIXED 4 (L-1 the measure, L-5, L-6, L-8) | OPEN 5 (L-2, L-3, L-4, L-7, L-9)
+All figures below from the COMMITTED code 7f5a8de3 (bake, L1 OLD and NEW, pictures, G; HEAD 19374615 adds only the meet
+cut's record of why, which writes nothing to the bytes), PSX_CITY_LOTFIX=1 + PSX_CITY_GROUNDFIX=1 for NEW, both 0 for OLD. Files: `l\out\sanity_lots_fx_new.txt`,
+`sanity_lots_fx_old.txt`, `sanity_lots_fx_g.txt` (+ their CSVs), `l\fx_bake.log`, sheets `l\sheets_fx\` (20, OLD | NEW, 3832 wide).
+| SANITY (whole city, as built) | OLD (mountain-nm) | NEW (both on) |
+|---|---|---|
+| **L1 lots with no drivable way in from a street** (the baseline's own measure, restored) | **773** (490.1 ha) | **757** (482.6 ha), -2.1% |
+| ... sealed all round (sub-line) | 655 | 50 |
+| ... meeting a street (15 m) / of those sealed | 29 / 16 | 27 / 0 |
+| ... within 60 m / 150 m of a street | 70 / 144 | 58 / 131 |
+| **served but blocked** (own way in or through a lot, yet shut all round; target 0) | 7 (own 5, through 2) | 6 (own 4, through 2) |
+| **G1** ground under another surface, city est. (1 in 16 sample x 16) | 136.94 km2 | 86.63 km2 (-36.7%) |
+| G1 Uptown 25 tiles / Plaza Midwood 4, exact | 969,925 / 114,023 m2 | 590,783 / 66,015 m2 |
+| **G2** nothing drawn, city est. | 62,704 m2 | 62,704 m2 (=) |
+| G2 ground seen in a gap < 1 m, city est. (Uptown / Plaza Midwood exact) | 8,656 (127.3 / 32.0) | 8,656 (127.3 / 32.0) (=) |
+| triangles: lattice / all meshes, city est. | 115.2 M / 233.9 M | 111.7 M / 230.3 M |
+| draw calls (submeshes), sample | 240,528 | 240,528 |
+| build ms per tile, sample (OLD/NEW order alternating tile by tile) | 37.3 | 53.2 (+15.9 = the drop's own 15.9) |
+(G's OLD column is the ground fix off with the lot fix on - the lot fix changes a few lots, not the lattice; the earlier
+OLD-both-off run `gfix` read the same 136.9 km2 / 8,696 m2.)
+
+- **L-1 (blocker) FIXED - the measure; the class itself NOT MET.** `SANITY L1` is again the baseline's class: lots with no
+  drivable way in from a street, as built (CityMeshes.LotEntranceAudit: a 3 m path off the lane through the street's CUT
+  curb, paved all the way, no lot kerb / island / building / stall row across it, no metre over 20%; or through a lot that
+  has one). The lot fix's 7.3 m kerb gaps (LotFixGate, 699 lots, up to 2.5 km from a street) are never counted as a way in
+  (no curb cut at the street end) - stricter than a route check through them; "sealed" is a sub-line. OLD 773 | NEW 757:
+  -16 (the 12 eased-frontage cuts + 4 links to them). Target < 100 NOT met: 745 of the 757 have no entrance in the data -
+  their service roads are not in the map (a fetch of OSM highway=service needs the owner's yes: the no-downloads rule).
+- **L-2 (blocker) OPEN.** New `LotFixMeetCut` (CityMeshes.LotEntrances.cs): a lot that meets a street (15 m) and that the
+  eased rule could not place gets a street curb cut (an entrance: walk + street curb cut via ApronAt, paving, throat) with
+  the corner rule FROM THE DRAWN CURB RETURN (the throat 0.5 m clear of the junction fan's reach on that edge, the ribbon's
+  trim, and 1.5 m clear of the cross street's pavement; a throat may straddle a node where the street only runs on).
+  Result: **0 of the 27** lots (bake of 7f5a8de3). Why per lot was NOT measured: the record (in HEAD) needs one more bake, and the lock stayed with round J's line gate from 22:05 to past this round's end. Likely (not proved): the drawn returns reach further than the plan corner the eased rule used (cross street's half width + 3 m), so this rule is stricter there, and the rest fail on the path itself (the eased rule's record: 15 a building on the way, 11 under 3 m deep, 9 not reached square). So the 27 still have no curb cut; their street-side lot kerb is gone (the first hand-back's 8 m rule), the
+  walk and the street's curb in front of them are not cut. Pictures: `L_seigle3513*`, `L_keswick3713*`, `L_commonwealth3562in`,
+  `L_brevard3087in` (noon + night): px changed OLD | NEW 23,070 / 21,854 (street views: the lot kerb), 57,251 / 75,803 / 51,352 / 0 (from inside). Seigle 3513 from the street: the lot's asphalt reaches the walk's back; the walk and the street's curb are whole in OLD and NEW; NEW only cuts back one lot-kerb piece beside the grass (a stub that ends mid-edge).
+- **L-3 (major) OPEN (count added, not 0).** Served-but-blocked is now counted (table: 7 -> 6; CSV rows "served but shut all
+  round": NEW 2167, 4720, 3133, 1995, 4078, 4474). The as-built LotPath through the served lots' joins was NOT run. The `lotin`
+  poses were shot (from inside the lot heading out, OLD | NEW, noon + night): `L_pm1868in` (2,088 px changed noon),
+  `L_pm2187in` (0), `L_pm1876in` (10), `L_blocked2167in` (0): **the owner's probable spot (2187, 1876) is unchanged by the fix.**
+- **L-4 (major) OPEN.** G2 with the final code, both switches on: the gap figure no longer rises (8,696 -> 8,776 in the first
+  hand-back; now 8,656 = 8,656: the verge-at-the-lattice rule of fc7c3130) but does not fall; nothing drawn 62,704 = 62,704.
+  Closing the corridor / throat / walk gaps (plan B2) was not attempted. 266 of the 2,397 sample tiles hold a gap (0.5-23 m2 each).
+- **L-5 (major) FIXED.** Every figure and sheet of this round comes from the committed code with the shipping-candidate
+  setting (both on); `Resources/charlotte_lotent3.bytes` committed = the bake measured (md5 9b3adeff0e871e1dd7311850f3d3e4b9, v4, made by 7f5a8de3).
+- **L-6 (major) FIXED (measured).** Builds alternate OLD/NEW tile by tile: sample 37.3 | 53.2 ms per tile, +15.9 ms = the
+  drop's own 15.9 ms (+43%, not +7%): the city bake (CityMeshes.Build alone, 38,352 tiles) about **+10 min**. Uptown 516.0 |
+  565.1 ms (drop 66.5 ms a tile), Plaza Midwood 427.4 | 506.1 (drop 40.6). **A live build (Android; PC without a current
+  bake) takes the drop in 4 steps: the longest single step 42.3 ms (sample), 119.3 ms (Uptown), 32.4 ms (Plaza Midwood) in
+  the editor** - a frame spike; the drop must be sliced finer before it is ever on for a live build.
+- **L-7 (major) OPEN.** The whole-city line gate was not run (the box run of the first hand-back: 161 road tiles, every
+  class equal). J1-J4 and B1 are not in this branch: run them after the merge with both switches on (coordinator).
+- **L-8 (minor) FIXED.** Both switches default OFF (`LotFixOn` = PSX_CITY_LOTFIX "1"; `GroundFixOn` = PSX_CITY_GROUNDFIX
+  "1" or "roads"): off = mountain-nm (the old charlotte_lotent.bytes, nothing dropped). The LAB rows say DEFAULT OFF and
+  that they are bake-time (LabWhen.BuiltIn): an in-game A/B needs two city bakes - a live row is not possible for a change
+  baked into the tiles.
+- **L-9 (minor) OPEN.** Lamp / tree changes from the gates' throats (LotEntOnWay) not counted; trimmed lot kerbs still end
+  mid-edge (no return).
+- What the build needs now: nothing (both OFF). To try either: PSX_CITY_LOTFIX=1 / PSX_CITY_GROUNDFIX=1 at the city bake.
+- THE FIRST HAND-BACK BELOW stands as its record; where it says "default ON", "L1 655 -> 50" or "never shut all round",
+  this section supersedes it.
+
+## The check (step 1): `Editor/CitySanity.Lots.cs` (part `PartLots`; `CitySanity.cs` is round J's file, verbatim)
+`-executeMethod PSXRacing.EditorTools.CitySanity.RunLots` (or `CitySanity.Run`, `PSX_SANITY_ONLY=Lots`). As built:
+- **L1** lots SEALED with no drivable way in: no usable entrance from a street (the tile builder's own rule,
+  CityMeshes.LotEntranceAudit: a 3 m path off the lane through the street's curb cut, paved all the way, no lot kerb,
+  island, building or stall row across it, no metre over 20%; or reached through a lot that has one) AND kerb, wall or
+  uncut street curb all round. The detail gives the lots with no usable entrance, how many meet a street (ring within
+  15 m of its drawn edge), within 60 / 150 m. CSV `sanity_L1_<tag>.csv` (lot, world x/z, area, why, sealed, street m).
+- **G1** m2 of ground (the ground mesh's Ground + Pavement submeshes) drawn under another surface: a road / fan / lot /
+  walk 5 cm under to 4 m over it, a building, or ground drawn twice. **G2** m2 where nothing is drawn, plus m2 of ground
+  seen in a gap under 1 m between paved surfaces 4 cm or more over it (a lower layer showing). Built tiles
+  (CityMeshes.Build, the game's meshes) rasterised at 0.5 m: a fixed hash sample of 2,397 of the 38,352 tiles of the
+  city's box (1 in 16; city figure = sample x 16) + the Uptown 5 x 5 ring and the Plaza Midwood block counted exactly,
+  each built with the ground fix off and on in one process. CSV `sanity_G_<tag>.csv` (per tile: x/z, areas, a hole's
+  and a gap's x/z, triangles, submeshes, build ms).
+
+## SANITY, OLD (mountain-nm e1fcf3d7) | NEW (both fixes on)
+| class | OLD | NEW |
+|---|---|---|
+| **L1** lots sealed with no way in | **655** | **50** (all at the map's edge: no street within 2.5 km) |
+| lots with no usable entrance from a street | 773 (490.1 ha) | 757 (482.6 ha) |
+| ... of them meeting a street (15 m) / sealed | 29 / 16 | 27 / **0** |
+| lots sealed all round in all | 662 | 56 |
+| **G1** ground under another surface, city est. | **136.9 km2** | **86.2 km2 (-37%)** |
+| ... under roads / lots / walks | 43.3 | 21.7 (-50%) |
+| ... under buildings | 72.9 | 47.2 (-35%) |
+| ... ground drawn twice (verges on the lattice) | 20.8 | 17.2 |
+| G1 Uptown 25 tiles, exact | 969,939 m2 | 588,647 m2 (-39%) |
+| G1 Plaza Midwood 4 tiles, exact | 114,023 m2 | 65,138 m2 (-43%) |
+| **G2** nothing drawn, city est. | 62,704 m2 | 62,704 m2 (=) |
+| G2 ground seen in a gap < 1 m, city est. | 8,696 m2 | 8,776 m2 (+80; Uptown 129 = 129, Plaza Midwood 32 = 32) |
+L1: runs `base` (mountain-nm code, PSX_CITY_LOTFIX=0) and `new2` (the final pass, charlotte_lotent3.bytes). G: run `gfix`
+(lots as OLD, the ground fix off | on in one process, the same 2,397 + 29 tiles) on the code of a72512a0; the final code
+also keeps the lattice near decks and takes a verge as cover only at the lattice's level (fc7c3130): both only KEEP more
+lattice, so the final G1 is a little over 86.2 km2 and neither G2 figure can rise from them; that code's own G run was
+queued behind the other rounds' lock holds and did not run. The final code compiles: Unity's Roslyn (6000.5.5f1 bundled
+SDK) with PSXPerf's references and defines, Assembly-CSharp 477 sources and Assembly-CSharp-Editor 449 from this
+worktree, 0 errors (`l\csc_check.py`); its LotsShots `lotin` / `road` poses and the deck guard were never run.
+Classes J1-J4 and B1 are the other rounds' (not in this branch). Line gate (the gate's editor entry, PSX_LG_BOX -2900,3300,1300,5300: Uptown, Plaza Midwood and the east side, 161 road
+tiles, the final code), OLD | NEW places: SHIFT 51 | 51, SJOG 43 | 43, KINK 103 | 103, WIDTH 16 | 16, CONT 67 | 67,
+SURFACE 4 | 4, JUNCTION 29 | 29, MEDIAN 5 | 5, STEP 235 | 235, BARRIER 59 | 59, BRIDGE 1 | 1 - no class and no kind
+changed (failures equal too; `out\lg_old_*`, `out\lg_new_*`). The whole-city gate (25-60 min) was not in reach of a hold.
+
+## The fixes (step 2) - both default ON (their numbers pass); a city re-bake
+- **PSX_CITY_LOTFIX** (CityMeshes.LotEntrances.cs, CityMeshes.Walks.cs LotCurbHere; LAB row `lotfix`; 0 = as before):
+  (1) the pass's last try for a lot within 60 m of a street: its frontage again with the corner rule eased (the drive's
+  side 1 m past the curb return: 4.65 m, not 6), edges of 6 m, a place every metre: **12 lots** get a curb cut and a
+  paved way in (+4 more joined to them by a paved link: 773 -> 757 with none); (2) the lot kerb judged from
+  the street's DRAWN edge + walk (LineModel.Extents) as well as the centreline (a kerb only goes, never comes); (3) a lot
+  the pass still leaves with none keeps no kerb within 8 m of a street's walk, and gets a **7.3 m gap in its kerb**
+  (a two-way drive's throat) at the ring point nearest its nearest street (400 m, else 2.5 km; clear of buildings):
+  **699 of 753** - never shut all round. The pass's result is kept apart in `Resources/charlotte_lotent3.bytes` (v3,
+  committed), so LOTFIX=0 reads the old charlotte_lotent.bytes untouched and nothing is worked out at load either way.
+- **PSX_CITY_GROUNDFIX** (new CityMeshes.GroundFix.cs, a one-line hook in CityMeshes.cs TileSteps before the ground
+  mesh is made; LAB row `groundfix`; 0 = as before, `roads` = keep the ground under buildings): the lattice triangles
+  BuildGround laid (lot pieces cut under fans and ribbons included) are dropped where they lie wholly under what the
+  tile itself draws AND collides - every road slot (ribbons, fans, lots, corridors), walks, median beds, pavers, the
+  verges at or over the lattice - or under a plain building's outline where its building is drawn over it; the cover is
+  shrunk by 0.5 m so no edge opens; nothing is cut, so no triangle is added; four steps of the sliced build.
+
+## Cost (step 3): editor, CityMeshes.Build, OLD | NEW
+- Triangles, city est.: lattice 115.2 M | 111.6 M (-3.1%); ground mesh 127.0 M | 123.4 M; all meshes 226.4 M | 222.8 M
+  (-1.6%). Uptown 25 tiles: lattice 243,487 | 219,648 (-9.8%), ground mesh 354,789 | 330,950 (-6.7%), all 1,048,308 |
+  1,024,469 (-2.3%). Plaza Midwood: lattice 50,560 | 43,646 (-13.7%). **Draw calls (submeshes) unchanged** (541 | 541
+  Uptown). The hidden ground: 50.7 km2 of it (city est.) no longer drawn under other surfaces.
+- Build time per tile: sample 45.6 | 49.0 ms (+7%; the drop itself 16.2 ms, in 4 steps), Uptown 530.7 | 558.9 ms (drop
+  67 ms, about 17 ms a step), Plaza Midwood 508.1 | 460.1 ms. City bake (CityMeshes.Build alone, 38,352 tiles): about
+  29.1 -> 31.3 min. Runtime cost 0 on PC (tiles come from the bake). Lot fix: 0 at load (read from the bytes in 16 ms;
+  worked out live it is 11.9 s), +3,227 kerb openings and 13 corridors (not timed apart).
+
+## Pictures (step 3): `l\sheets\L_<spot>_<noon|night>.png` (18 sheets): each OLD | NEW
+at 3832 x 2054 (editor, Charlotte's scene, tiles built live, the game's chase pose), the zoomed crop under each and a
+LOOK AT line. pm1876 / pm1873 = Plaza Midwood off Commonwealth Ave (the owner's probable spot 2/3: these lots already
+had ways in; the frames are the same); seigle3513, commonwealth3562, brevard3087, keswick3713 = lots sealed all round
+before: the lot kerb on the street side is gone in NEW (the street's own curb is not cut there: their frontage lies in
+a junction corner); trade529 = no way in before: the grass strip and the lot kerb between the walk and the lot are a paved way in now (the pose stands the car on the far verge);
+selwyn3332 = 202 m from its street, the 7.3 m kerb gap; square = the ground fix's picture (the same frame OLD | NEW,
+nothing seen through; that pose stands the car in the Square's park). The crops sit on the car's roof in the street
+poses (the frames above them show the lot); a second set from inside the lot heading out (the owner's shot 2) is coded
+(`lotin` poses in CitySanity.LotsShots.cs) but was not shot: the lock went to the other rounds.
+Pixels changed by more than 24 codes, noon, OLD | NEW (of 7.87 M): pm1876 0, pm1873 0, square 15 (the ground fix: nothing
+seen changes), seigle3513 17,157, brevard3087 17,705, keswick3713 19,539, commonwealth3562 6,634 (the lot kerb), selwyn3332
+17,760 (the gap), trade529 94,414 (the way in, and the minimap).
+
+## MET / NOT MET
+- **L1 check** MET: `CitySanity.Lots.cs`, whole city as built (5,169 drawn lots), CSV with world x/z.
+- **G1 / G2 checks** MET: built tiles rasterised at 0.5 m; a 1-in-16 hash sample of the whole city + the Uptown ring and
+  the Plaza Midwood block exactly; CSV per tile with x/z and a hole's and a gap's place.
+- **A drivable curb cut for every lot that meets a street**: PARTLY. 12 lots within 60 m of a street got a real curb cut
+  and paved way in (16 with the links to them); the 27 lots that meet a street (15 m) and still have none are no longer
+  sealed (their street-side kerb is gone, 16 -> 0 sealed) but the walk's street curb in front of them is not cut. Why
+  the eased rule found no place for the 54 within 60 m (bake log): 16 their whole frontage is inside a junction's
+  corner, 15 a building on the way, 11 under 3 m deep / wide, 9 not reached square off the street, 2 not on a run of
+  the best tier, 1 another road on the way.
+- **Map driveways used**: NOT MET. The export's LENT uses the parking aisles (already); OSM's service=driveway ways
+  were never fetched - the local caches hold parking aisles (lots_core / lots_city) and, for the core box only, 3,620
+  highway=service ways (140 drive-throughs, 0 tagged driveway) in streets_core.json. 745 of the 757 lots still without
+  a way in have no entrance in the data; their service roads need a fetch (the no-downloads rule: the owner's call),
+  then the pass can pave along the mapped way (the plan's A1 / A5).
+- **The curb judged from the drawn edge**: MET (LotCurbHere: LineModel.Extents + the walk as well as the centreline;
+  a kerb only goes). Usable data entrances as built 1,521 -> 1,524.
+- **Never shut all round** (the plan's gate "shut all round 655 -> 0"): 655 -> 50; the 50 left are at the map's edge
+  (x +-20 to 24 km, z up to 31 km) with no street within 2.5 km.
+- **The base ground not drawn under roads / walks / buildings, cut lot pieces dropped**: MET where wholly covered
+  (0.5 m margin, off decks): G1 136.9 -> 86.2 km2 (city est.), Uptown -39%, Plaza Midwood -43%.
+- **No lower layer showing through**: PARTLY. The fix opens nothing (nothing drawn: 62,704 = 62,704 m2 city est.;
+  378 = 378 Uptown; 57.5 = 57.5 Plaza Midwood) and the layers under roads are gone, but the ground seen in gaps under
+  1 m between paved surfaces (a corridor beside the walk's curb cut, the investigation's green sliver in shot 2) is
+  not closed: 8,696 -> 8,776 m2 city est. (+80 m2, where a verge up to 1 cm under the dropped lattice became the top; the final code takes a verge as cover only at the lattice's level, 0.5 mm, for this).
+- **Proof**: numbers OLD | NEW MET; pictures MET (editor chase view, 3832 x 2054, noon and night, OLD | NEW with
+  zoomed crops and a label each); cost MET (triangles down, draw calls equal, build time +7% a tile); the line gate MET in its box (161 road tiles, every class equal OLD | NEW; whole city not run);
+  the drive audit's FALL HOLES NOT RUN (lock time): by construction the lattice stays within a raised stretch's half width + 3 m, and that audit counts a lone road surface as a hole only near a structure; a car stands on the road's own collider wherever the lattice is gone (only collided triangles cover).
+- Defaults: both ON (their numbers pass); OFF = mountain-nm (PSX_CITY_LOTFIX=0 reads the old bytes; GROUNDFIX=0 drops
+  nothing).
+
+## What the build needs
+- A FULL city tile re-bake (both fixes change the tiles) and the player build. `charlotte_lotent3.bytes` is committed
+  (graph b2aa3453, this rule); after merging J and B, if either changed what its key reads (edges' length / width /
+  class, the lots, LineModel Phase C), re-make it: `-executeMethod PSXRacing.EditorTools.CityAudit.LotEntranceBake`
+  (PSX_CITY_LOTFIX unset); otherwise the pass is worked out at load (~12 s) with a warning.
+- Shared files touched (small): CityMeshes.cs (the one-line hook in TileSteps), CityMeshes.Walks.cs (LotCurbHere),
+  LabSwitches.cs (two BuiltIn rows). Round B: with GROUNDFIX the ground under a plain building goes; a floor change
+  must keep the walls down to the ground (or ship with PSX_CITY_GROUNDFIX=roads).
+
+## Not verified / not done
+- Nothing in the built game: no exe, no play mode (editor frames only, tiles built live with PSX_TILECACHE=0).
+- The WHOLE-city line gate (25-60 min, past one lock hold): a box run OLD | NEW only (Uptown, Plaza Midwood, the east
+  side: PSX_LG_BOX -2900,3300,1300,5300).
+- GPU frame time: triangles and draw calls only (no timed A/B).
+- The served-through-a-neighbour joins (1,251 lots) as built (the plan's A2): counted as the audit has them.
+- G1/G2 city figures are a 1-in-16 sample x 16 (the exact sets are Uptown and Plaza Midwood).
+- Round B's floor change with the ground fix (see above), round J's lines with the lot fix's 12 new curb cuts (the
+  box line gate covers the east side only).
 
 # PC107 SHIPPED 12-07 15:09 (coordinator): both shortcuts open `C:\Users\mcgee\PSXRelease\Win64_PC107`; PC106 recycled
 
@@ -4043,7 +4243,7 @@ stay OFF, each with its numbers.
 
 ---
 
-ï»¿# HANDOFF - SPLITS PHASE C + TAPER FLOORS (agent "splits2", branch `charlotte-splits2`, 2026-11-16 afternoon; NOT pushed, NOT merged; STOPPED at 16:00 for the usage cap)
+Ã¯Â»Â¿# HANDOFF - SPLITS PHASE C + TAPER FLOORS (agent "splits2", branch `charlotte-splits2`, 2026-11-16 afternoon; NOT pushed, NOT merged; STOPPED at 16:00 for the usage cap)
 
 STATE + NEXT STEPS (10 lines)
 1. Default UNCHANGED: PSX_CITY_SPLITAXIS=bfr (PC46's Beatties Ford). New opt-in scope `city` (Phase C) + J1b taper floors (on under city only; PSX_CITY_TAPERFLOOR=0/1).
@@ -4559,12 +4759,12 @@ Base: `charlotte-tracks-b1` 21e7dec8 (X1, D3, C7) + lane C's f839431b (the hoste
 4. HUD / MAP / CARD: lap slot `CHECKPOINT k/15` (circuits of 2+ laps `LAP 1/2  CP k/15`, `FINISH`, `FINISHED`); the
    cue in the BEST slot `^  CHECKPOINT 4  640 M`; centre banner `CHECKPOINT 3   +1.4` / `LEAD` and `MISSED CHECKPOINT
    4 - TURN BACK`; minimap GPS line (0.5 s / on leaving it), gates (next = big diamond held on the rim), remaining
-   to the flag; race card gate dots and "15 CHECKPOINTS Â· ANY ROUTE" (arcade and CITY cards).
+   to the flag; race card gate dots and "15 CHECKPOINTS Ã‚Â· ANY ROUTE" (arcade and CITY cards).
 
 ## Switches (environment; =0 is the old behaviour)
-PSX_CP_RACES default ON (only venues with a file convert: stage 1 = I485West; =0 every city race fixed-line) Â·
-PSX_CP_VENUES (dev list) Â· PSX_CP_AI_ROUTE, PSX_CP_GPS, PSX_CP_RESPAWN, PSX_CP_ODOMETER ON with the master Â·
-PSX_CP_MARKERS default OFF until the owner has seen the beam sheets (=1 shows the beams, bands and posts) Â·
+PSX_CP_RACES default ON (only venues with a file convert: stage 1 = I485West; =0 every city race fixed-line) Ã‚Â·
+PSX_CP_VENUES (dev list) Ã‚Â· PSX_CP_AI_ROUTE, PSX_CP_GPS, PSX_CP_RESPAWN, PSX_CP_ODOMETER ON with the master Ã‚Â·
+PSX_CP_MARKERS default OFF until the owner has seen the beam sheets (=1 shows the beams, bands and posts) Ã‚Â·
 PSX_RACEFRACTION_FIX default OFF (=1: fixed-line loops' fraction without the extra lap; no watched loop race yet).
 
 ## Proof (PSXCity, watched editor, real frames; reports in scratchpad `checkpoints\stage1\out\`)
@@ -5445,7 +5645,7 @@ flex ON, file reader OFF, montage OFF.
   -$20. The tape = the sum of its clips + the result (a race at all, a win or a podium, the field, a close finish).
 - `Tapes.cs`: tape v2 - the points and the clips (with their tags and dollars) ride in an EXT2 block; a v1 tape loads
   and plays and keeps its old price; a tape from a newer build is refused by name. The VCR films a v2 tape at the
-  tape's own points. `LifeHomeScreen.Tapes.cs`: each row's second line is the tape's best clip ("BEST  CP 3: 77 MPH Â·
+  tape's own points. `LifeHomeScreen.Tapes.cs`: each row's second line is the tape's best clip ("BEST  CP 3: 77 MPH Ã‚Â·
   SLIDE"); the shelf and the VIDEO STORE list WHAT THE CAMERAS SAW, the store with each clip's dollars.
 - `Shaders/PSXCamcorder.shader`: the static between recordings; GAIN UP to 3.2x in the dark with a shadow lift (night
   mountain tapes were too black); the interior silhouette removed.
@@ -5469,8 +5669,8 @@ world only, without the replay's own HUD text.
   checkpoints, FINISH), 23 cameras, all 14 found during the race, 0 on a road, the OSD names 14 of 14 clips; noon
   and night. Two points have one camera (CP 8, CP 11).
 - FLEX: the same race clean and with a slide at checkpoint 3 (the autopilot's handbrake): clean tape $56 (CP 3: 92
-  MPH +$11) against $98 (CP 3: 77 MPH Â· SLIDE +$53). The first try threw it sideways at 133 km/h into the trees:
-  CP 2: SLIDE Â· CRASH +$6 (a crash in view loses the value). City tapes of one lap: $174 .. $268 ("The start, 12
+  MPH +$11) against $98 (CP 3: 77 MPH Ã‚Â· SLIDE +$53). The first try threw it sideways at 133 km/h into the trees:
+  CP 2: SLIDE Ã‚Â· CRASH +$6 (a crash in view loses the value). City tapes of one lap: $174 .. $268 ("The start, 12
   checkpoints and the finish, a win." $252, its last checkpoints LED).
 - TapeCheck on this round's code (hidden, once): 51 ok, 0 FAIL. Round 1's two failures pass: FF scans "with the
   sound off", "EJECT lands at home ... on the tape shelf". The deck plays a v2 tape through its clips, REW, FF,
@@ -5606,7 +5806,7 @@ the checker are in. Owner sheet: art workspace `Charlotte_Tracks_Batch1_2026-11-
 
 ## What is in (per-track files only, taken unchanged from the lane heads; no .cs change)
 - `Resources/CityTracks/x1.json` (+meta, GUID 230f153c...) from tracks-lane-A 4dd82b53 (commit 47efa34e).
-  It holds CltX1 "TRYON SPRINT â€” SOUTH END" and CltX1Rev "... SOUTH END II", a 2.69 km sprint run in both directions
+  It holds CltX1 "TRYON SPRINT Ã¢â‚¬â€ SOUTH END" and CltX1Rev "... SOUTH END II", a 2.69 km sprint run in both directions
   in TryonSprint's scene.
 - `d3.json` (+meta, f002c278...) from tracks-lane-C d9023727 (7117456b): CltD3 "US 74 1/2 MILE: INDEPENDENCE". It is
   an 804 m drag, one way (NW, inbound), in TryonSprint's scene, limit 89.
@@ -8372,7 +8572,7 @@ Worktree `C:\Users\mcgee\PSX Racing-events` off mountain-nm 9ced6b84. Sandbox PS
 
 ## What changed
 - NEW `Scripts/LifeSim/Events.cs`: the catalogue (10 sanctioned, 6 street; tracks by id with a mountain fallback where a build ships no Charlotte), the schedule (event = every `period` weekends from weekend `phase`; weekend k's Friday = day 1 + 7k), the rule (drivetrain, hp as built, model year, origin, rep), SIGN UP / WITHDRAW, `DueNow`/`RaceAt`, the field (seeded catalogue cars in the event's hp window, "~N HP"), `TrafficFor` (the one place: sanctioned NONE, street LIGHT, MEDIUM on busy city roads, never more), `RecordResult` (prize by place, rep, club points, bonus), `MarkWrongCar`, `SweepInFlight` (DNF), `Tick` (no-shows at the rollover; every event race of the day scored for the clubs, NPC order seeded), standings, word of mouth (`ArrivedAtLot`), notices (mail + diary + pager, mail expires in 14 days). Switch `PSX_EVENTS=0` hides everything (saves keep their event fields).
-- NEW `Scripts/LifeSim/LifeHomeScreen.Events.cs`: MAIN day view row WEEK | EVENTS (gold on a race day); the EVENTS page (SANCTIONED / STREET toggles, rows with emblem, rule badges, progress dots, status, 1st prize); an event's page (badges, ENTRY / BONUS / REP / YOUR CAR rows, SIGN UP or WITHDRAW with a confirm, race cards: road, date, block, hour, traffic, field ~hp, prizes 1-6, state); the event race's pre-race page (house: reminder + car list; line: START, wrong car = no-show); calendar words (EVENT Â· ROOKIE / RACE 1 OF 2, P2 Â· $300, NO-SHOW); club standings block + a club's EVENT POINTS line; RUN THE X RACE INSTEAD on a clash with a club race (either way).
+- NEW `Scripts/LifeSim/LifeHomeScreen.Events.cs`: MAIN day view row WEEK | EVENTS (gold on a race day); the EVENTS page (SANCTIONED / STREET toggles, rows with emblem, rule badges, progress dots, status, 1st prize); an event's page (badges, ENTRY / BONUS / REP / YOUR CAR rows, SIGN UP or WITHDRAW with a confirm, race cards: road, date, block, hour, traffic, field ~hp, prizes 1-6, state); the event race's pre-race page (house: reminder + car list; line: START, wrong car = no-show); calendar words (EVENT Ã‚Â· ROOKIE / RACE 1 OF 2, P2 Ã‚Â· $300, NO-SHOW); club standings block + a club's EVENT POINTS line; RUN THE X RACE INSTEAD on a clash with a club race (either way).
 - Save **v29**: LifeState `evEntries`, `evHeard`, `racingRep`, `evClubScores`, `evNews`; `LifeSimManager.MigrateToEvents` (lists exist, stamps 29). InsuranceR1c's `saveVersion == 28` pin -> `>= 28`.
 - Shared-file hooks (each one or two lines): `LifeHomeScreen.cs` Start (Events.SweepInFlight after the blacklist's), Rebuild `case "events"`, GoBack first line (EventsBack), BuildDayBlocks WEEK row, BlockLines first line, BuildHub race row (EventRaceRow), CellWord first lines, BuildPreRace first line (EventPreRaceFirst). `LifeHomeScreen.Clubs.cs` 3 calls. `LifeRules.cs` ApplyRaceResult step 0b (RecordResult before the block is spent) + `else if (eventRace)` branch (no purse payout, no daily cap, no generic rep), rollover `Events.Tick`, NightHasPlans (an early night does not sleep through a signed-up NIGHT race). `RaceHandoff.cs` EventKey/EventRace (+ClearAll). `CarMeets.MarkArrived` (word of mouth once a night). `Town/DepartScreen.cs` the line's RACE row names a due event race and the daily cap does not shut it.
 - Tools: `Editor/LifeSimSelfTest.Events.cs` (registered in RunAll), `Editor/EventsPlayCheck.cs` + `tools/events-play-check.ps1`, `Editor/EventsPreview.cs` ("PSX Racing/Preview Events" -> Screenshots/events; pad walk at screen-pixel scale, overlaps, CLIP, nav reach). Metas for the five new scripts committed (PSXPerf GUIDs).
@@ -8459,7 +8659,7 @@ Worktree `C:\Users\mcgee\PSX Racing-uinav` off mountain-nm 8d656a01 (PC37). Sand
 
 **Cause** (`Scripts/Town/TownWorld.cs` CollectOrder): the town's PICK UP clocked on AND spent the whole scheduled shift at the counter (`LifeRules.SpendShift`, as the race-track delivery always had: the NIGHT shift is EVENING + NIGHT, which rolls the day), then END DRIVE's apply-back (`LifeRules.ApplyRaceResult`, the free-roam branch) spent one block more (ActDrive): an evening pickup came home on the next day's MORNING. The race-track flow never hit this, because its drop ended in a race scene whose apply-back is a Delivery (no block).
 
-**Fix:** on the merged map (`LocalDropsHere`) the shift is `PizzaRun.ShiftOn`: clock on at the FIRST run only (attendance as before); the counter hands over the NEXT run without a second clock-on ("NEXT RUN â€” TAKE THE ORDER", cue "NEXT ORDER â€” TONY'S"); the shift's blocks are spent when it ENDS â€” END SHIFT calls the same `SpendShift` rule, then `TownExit.GoHome(.., "main", commute: true)` (no block on top). END DRIVE part-way through a shift is the one block every drive costs (labelled WORK in the day); any arrival home ends the shift (`LifeHomeScreen`). The done panel offers **NEXT ORDER** and **END SHIFT** on a shift (CARRY ON otherwise). Wages unchanged (attendance at the first run, weekly cheque); tips unchanged. `PSX_TOWN_LOCALDROP=0` keeps the old up-front spend for race-track runs. No scene rebuild for this round (runtime + play check only).
+**Fix:** on the merged map (`LocalDropsHere`) the shift is `PizzaRun.ShiftOn`: clock on at the FIRST run only (attendance as before); the counter hands over the NEXT run without a second clock-on ("NEXT RUN Ã¢â‚¬â€ TAKE THE ORDER", cue "NEXT ORDER Ã¢â‚¬â€ TONY'S"); the shift's blocks are spent when it ENDS Ã¢â‚¬â€ END SHIFT calls the same `SpendShift` rule, then `TownExit.GoHome(.., "main", commute: true)` (no block on top). END DRIVE part-way through a shift is the one block every drive costs (labelled WORK in the day); any arrival home ends the shift (`LifeHomeScreen`). The done panel offers **NEXT ORDER** and **END SHIFT** on a shift (CARRY ON otherwise). Wages unchanged (attendance at the first run, weekly cheque); tips unchanged. `PSX_TOWN_LOCALDROP=0` keeps the old up-front spend for race-track runs. No scene rebuild for this round (runtime + play check only).
 
 **Gates:** typecheck OK. NOT RUN: the self-test against an 8d656a01 base and the extended TownHomePlayCheck (two drops then END SHIFT; END DRIVE after a drop = same day, one block) were queued in PSXCity from 17:27, but agent 'uinav' held its lock without a break (17:17-18:37 a CrashPlayCheck and a 60-min LifeHomePreview.Capture, then a new job at 18:37); the queued job was stopped at 18:40 so it cannot leave a lock behind. To run them: sync this branch into a free sandbox, PSXRacingBuilder.BuildTownMenu (-quit), LifeSimSelfTest.Run (-quit) against the same two calls on an 8d656a01 snapshot, then TownHomePlayCheck.Run WITHOUT -quit and without -nographics (it exits itself; report PSXRacing_townhome_play_check.txt).
 
@@ -8615,10 +8815,10 @@ No save step, no Resources/scene/shader/City change, no re-bake. New (+ .meta): 
 
 # HANDOFF - FAULTS R1a PART 1 "HITS LAND WHERE YOU HIT" - the core half (agent "r1a", branch faults-r1a, 2026-11-12; NOT pushed, NOT merged)
 
-Worktree `C:\Users\mcgee\PSX Racing-faultr1a` off mountain-nm 324afc17 (R0a, R0b, R0c, D merged). Sandbox PSXCity (lock "r1a", released; car_facts.json + .meta copied in by path). Design: art workspace `Fault_System_Design_2026-11-11.md` (OWNER'S ANSWERS 1 and 8; Ã‚Â§2 save rules and "Size and timing"; Ã‚Â§3.1 located crashes, banking, zone tables; Ã‚Â§4 BODY/COOLING rows; Ã‚Â§9; the R1a row of Ã‚Â§10). Reports: scratchpad `r1a\` (runner `r1a.ps1`; `base_selftest.txt`, `h*_selftest.txt`, `h*_damage.txt`, `h*_crashplay.txt`, `h*_solo_census.csv`, `h*_race_census.csv`; `compare.py`, `census.py`).
+Worktree `C:\Users\mcgee\PSX Racing-faultr1a` off mountain-nm 324afc17 (R0a, R0b, R0c, D merged). Sandbox PSXCity (lock "r1a", released; car_facts.json + .meta copied in by path). Design: art workspace `Fault_System_Design_2026-11-11.md` (OWNER'S ANSWERS 1 and 8; Ãƒâ€šÃ‚Â§2 save rules and "Size and timing"; Ãƒâ€šÃ‚Â§3.1 located crashes, banking, zone tables; Ãƒâ€šÃ‚Â§4 BODY/COOLING rows; Ãƒâ€šÃ‚Â§9; the R1a row of Ãƒâ€šÃ‚Â§10). Reports: scratchpad `r1a\` (runner `r1a.ps1`; `base_selftest.txt`, `h*_selftest.txt`, `h*_damage.txt`, `h*_crashplay.txt`, `h*_solo_census.csv`, `h*_race_census.csv`; `compare.py`, `census.py`).
 
 ## What changed (switch: PSX_FAULT_LOCATED=0 = R0a's stop-gap table at the hit, i.e. the base; PSX_FAULT_CRASH=0 still = the crash from before R0a, which turns this off too)
-- NEW `Scripts/DamageModel.cs`. WHERE: every contact in the car's own frame (CarBody.box): FRONT / REAR / SIDE L R (R0a's Classify and centre band), the four CORNERS (patch within tyre radius + 0.15 m of a live wheel hub, in plan; a corner wins), UNDER (the car pushed up from below, outside the tyre patches - an upright car's tyre patch is the suspension's), ROOF (pushed down from above, or a horizontal hit above the beltline = the shell's measured cowl). It sees roof landings and belly strikes before the world-up test, which stays only for DamageScore (AI retirement and the carHP summary unchanged). HOW HARD: delta-V = normal impulse summed over 0.2 s after a collider's Enter / mass, capped at closing x m_other/(m_car+m_other) x 1.2 (traffic 1,400 kg, wall infinite); after 0.2 s a held contact is a scrape (adds nothing); pulses within 4 m and 0.6 s in one zone are ONE incident (its hardest pulse); trees/poles a band up, glancing (<30 deg) a band down (bottom band: a scuff only); a crushed bar x1.3 in its zone. WHAT: the Ã‚Â§3.1 tables, cumulative, one die per row, re-read on the same dice as a pulse grows (monotone, tested). Rows written: panel_damage (cover cracked / door dent / crushed, value % in mag), bumper_bar (hidden, x1.3), lamp_out (side), radiator_leak (stage 1/2/3 = 0.5/2/6 %/min), exhaust_damage (power x0.97, live), roof_glass (stage 1/2/3 = glass / roof dented / roof crushed). Corner columns (toe / tie rod / arm) write the existing `alignment` row through R0a's one-alignment rule (minor 0.042 / severe 0.14 deg, struck side) until R1b's per-wheel corners; bump-stop strikes at 6/8/10 m/s read the corner columns. Scuffs and dents move paint/body lanes as R0a's did. Rows of later rounds (SRS, oil pan, frame/rails, fan, condenser, mounts, catalyst, lines) are not rolled.
+- NEW `Scripts/DamageModel.cs`. WHERE: every contact in the car's own frame (CarBody.box): FRONT / REAR / SIDE L R (R0a's Classify and centre band), the four CORNERS (patch within tyre radius + 0.15 m of a live wheel hub, in plan; a corner wins), UNDER (the car pushed up from below, outside the tyre patches - an upright car's tyre patch is the suspension's), ROOF (pushed down from above, or a horizontal hit above the beltline = the shell's measured cowl). It sees roof landings and belly strikes before the world-up test, which stays only for DamageScore (AI retirement and the carHP summary unchanged). HOW HARD: delta-V = normal impulse summed over 0.2 s after a collider's Enter / mass, capped at closing x m_other/(m_car+m_other) x 1.2 (traffic 1,400 kg, wall infinite); after 0.2 s a held contact is a scrape (adds nothing); pulses within 4 m and 0.6 s in one zone are ONE incident (its hardest pulse); trees/poles a band up, glancing (<30 deg) a band down (bottom band: a scuff only); a crushed bar x1.3 in its zone. WHAT: the Ãƒâ€šÃ‚Â§3.1 tables, cumulative, one die per row, re-read on the same dice as a pulse grows (monotone, tested). Rows written: panel_damage (cover cracked / door dent / crushed, value % in mag), bumper_bar (hidden, x1.3), lamp_out (side), radiator_leak (stage 1/2/3 = 0.5/2/6 %/min), exhaust_damage (power x0.97, live), roof_glass (stage 1/2/3 = glass / roof dented / roof crushed). Corner columns (toe / tie rod / arm) write the existing `alignment` row through R0a's one-alignment rule (minor 0.042 / severe 0.14 deg, struck side) until R1b's per-wheel corners; bump-stop strikes at 6/8/10 m/s read the corner columns. Scuffs and dents move paint/body lanes as R0a's did. Rows of later rounds (SRS, oil pan, frame/rails, fan, condenser, mounts, catalyst, lines) are not rolled.
 - LIVE: the radiator weeps at once through EngineTemp.radiatorCond/radiatorWeep (R0a's path), the pull through hitSteerPull, the exhaust through faultAccelMult; the next drive carries the leak (DamageLedger.Arm reads the car's radiator_leak row) and a crushed bar (its bumper_bar rows).
 - ROLL / DROP / WATER, banked AT THE EVENT (no respawn in careers since R0c): ROLL from the first big tilt to rest (quarter-turns from the swept tilt, its roof pulses inside it, the ROOF table at the hardest roof pulse, at least band 1 once over on the roof; banked once while it lies there); DROP = a fall of 1.5 m or more, landing speed max(measured, sqrt(2gh)), the UNDER table at landing - 3 m/s (frame band over 8 m/s), its belly pulse inside it, the stops striking on their own; WATER = origin 0.5 m under the drawn sea: flood title, hydrolock 50% with the engine running through EngineTemp.Seize (story names no part). The tow / QUIT then banks the leg as R0c does; nothing is banked twice (hitIds).
 - NEW `Scripts/LifeSim/DamageBank.cs`: the small damage file `<saveKey>.dmg.<carId>.<drive>.json` in LifeSimManager.CopyDir (990 bytes for two incidents), written by the ledger (debounced 2 s; flushed on exit stamps, a swap, OnDestroy and app pause). Folded by hitId at every exit stamp (CrashStopGap.StampHandoff: finish line, QUIT/tow BankLeg, city exits), PauseMenu EXIT and RESTART (debug only: reloads the damaged car), the apply-back (ApplyRaceResult) and Load (a drive the game never finished). A file is deleted only after the save that carries it (LifeSimManager.Save -> AfterSave). Banks onto the car the file names - never ActiveCar; not armed on a test drive or in the CITY edition. Every row hidden, stamped with R0b's cause (impact, zone 1-6, side, delta-V in hitMps) plus hitId, stage, mag, corner1.
@@ -8698,7 +8898,7 @@ SANDBOX TARGET: `Invoke-UnityJob` (tools/unity-wait.ps1) adds `-buildTarget WebG
 - No save version, no City code, no tile re-bake. `CrashStopGap.BumperFor` (R0a) still derives the bumper from origin + year ("until car_facts carries one"); R1a can switch it to `CarFacts.Get(spec).bumperEra`.
 # HANDOFF - FAULTS R0c "ROOM FOR TWO" + OWNER'S ANSWERS 1 AND 8 (agent "r0c", branch faults-r0c, 2026-11-12; NOT pushed, NOT merged)
 
-Worktree `C:\Users\mcgee\PSX Racing-faultr0c` off mountain-nm 7ae0ec13 (R0a merged). Sandbox PSXCity (lock "r0c", released). Design: art workspace `Fault_System_Design_2026-11-11.md` (OWNER'S ANSWERS 1, 4, 8; Ã‚Â§8 "Room" and "Selling"; Ã‚Â§10 R0c row). Reports: scratchpad `r0c\` (runner `r0c.ps1`). NO SAVE CHANGE: no new LifeState/OwnedCar field, no version step (v24 stays current); the trade-in quote is held in memory for the day.
+Worktree `C:\Users\mcgee\PSX Racing-faultr0c` off mountain-nm 7ae0ec13 (R0a merged). Sandbox PSXCity (lock "r0c", released). Design: art workspace `Fault_System_Design_2026-11-11.md` (OWNER'S ANSWERS 1, 4, 8; Ãƒâ€šÃ‚Â§8 "Room" and "Selling"; Ãƒâ€šÃ‚Â§10 R0c row). Reports: scratchpad `r0c\` (runner `r0c.ps1`). NO SAVE CHANGE: no new LifeState/OwnedCar field, no version step (v24 stays current); the trade-in quote is held in memory for the day.
 
 ## What changed (switches, each 0 = today's behaviour)
 - ROOM (`PSX_ROOM_FOR_TWO`): NEW `Scripts/LifeSim/Room.cs`. `Room.GarageSlots(s)` (= `LifeRules.GarageSlots`) = the house rung's garage (`LifeRules.Housing`, read from housingType) + 1 yard spot (the lawn bay the home street already draws), never less than the stored garageSlots (debug careers keep 6). A v24 one-car career ("house1g", stored 1) has room for 2 with no save change. Every purchase gate and slot display reads it: CarMarket.Buy, Viewings.Adopt, the market/dealer/buy/viewing pages (LifeHomeScreen), GarageWorld's empty-bay prompt.
@@ -8743,7 +8943,7 @@ Sandbox PSXCity, code synced from the worktree (head 412ea4f0 for the self-test 
 - Shared files touched (small, local edits): PauseMenu.cs, StuckRecovery.cs, PlayerCarInput.cs, RaceHUD.cs, RaceManager.cs (1 getter), LifeSim/LifeRules.cs (1 forwarder), LifeSim/CarMarket.cs (1 gate), LifeSim/Viewing.cs (1 gate), LifeSim/LifeHomeScreen.cs (slot reads + 5 hook lines), OnFoot/GarageWorld.cs (1 read), Editor/LifeSimSelfTest.cs (1 line in RunAll).
 # HANDOFF - FAULTS R0b "STOP THE LEAKS" (agent "r0b", branch faults-r0b, 2026-11-12; NOT pushed, NOT merged)
 
-Worktree `C:\Users\mcgee\PSX Racing-faultr0b` off mountain-nm 7ae0ec13 (R0a merged). Sandbox PSXPerf (lock "r0b", released). Design: art workspace `Fault_System_Design_2026-11-11.md` (OWNER'S ANSWERS, Ã‚Â§1, Ã‚Â§2, Ã‚Â§4 "How the RG2 ids map", Ã‚Â§6 "Seller viewings"/"Closing the leaks", Ã‚Â§7, Ã‚Â§9, the R0b row of Ã‚Â§10) plus the coordinator's 11-12 add (a stored CAUSE on every fault row). Reports: scratchpad `r0b\` (runner `run.ps1`; base_selftest.txt, h2_*.txt, h3_*.txt).
+Worktree `C:\Users\mcgee\PSX Racing-faultr0b` off mountain-nm 7ae0ec13 (R0a merged). Sandbox PSXPerf (lock "r0b", released). Design: art workspace `Fault_System_Design_2026-11-11.md` (OWNER'S ANSWERS, Ãƒâ€šÃ‚Â§1, Ãƒâ€šÃ‚Â§2, Ãƒâ€šÃ‚Â§4 "How the RG2 ids map", Ãƒâ€šÃ‚Â§6 "Seller viewings"/"Closing the leaks", Ãƒâ€šÃ‚Â§7, Ãƒâ€šÃ‚Â§9, the R0b row of Ãƒâ€šÃ‚Â§10) plus the coordinator's 11-12 add (a stored CAUSE on every fault row). Reports: scratchpad `r0b\` (runner `run.ps1`; base_selftest.txt, h2_*.txt, h3_*.txt).
 
 ## What changed (switches; each =0 is today's behaviour; the text fixes have none)
 - ONE GATE: new `Scripts/LifeSim/FaultView.cs` - `FaultView.Known/KnownCount/KnownList` replace both KnownFaults copies (LifeHomeScreen, Viewings) and the hand-written hidden filters (garage list, viewing list, pre-race list, 3D garage bench, spares). TestNoPartLeak's tripwire keeps `.hidden` out of the screen files.
@@ -8778,10 +8978,10 @@ Worktree `C:\Users\mcgee\PSX Racing-faultr0b` off mountain-nm 7ae0ec13 (R0a merg
 
 # HANDOFF - FAULTS R0a MERGED AND GATED: crash stop-gap + save safety (agent "r0a-gate", branch faults-r0a-crash, 2026-11-12; NOT pushed, NOT merged into mountain-nm)
 
-Worktree `C:\Users\mcgee\PSX Racing-faults`, branch faults-r0a-crash = the crash half (4cf8ac09) + the save half (faults-r0a-save 84549b8e), off mountain-nm 19d6d4a3. Sandbox PSXCity (lock "r0a-gate", released). Design: art workspace `Fault_System_Design_2026-11-11.md` (OWNER SUMMARY, Ã‚Â§1, Ã‚Â§2 "Save safety" and "Versions", Ã‚Â§3.1, Ã‚Â§9 and its R0a stop-gap table, the R0a row of Ã‚Â§10). Reports: scratchpad `r0a-gate\gate_*.txt` (runner `gate.ps1`); the base runs are the crash half's `r0a-crash\base_*.txt` (19d6d4a3, same sandbox). The two halves' own sections follow this one (crash first, then save); read them for the detail.
+Worktree `C:\Users\mcgee\PSX Racing-faults`, branch faults-r0a-crash = the crash half (4cf8ac09) + the save half (faults-r0a-save 84549b8e), off mountain-nm 19d6d4a3. Sandbox PSXCity (lock "r0a-gate", released). Design: art workspace `Fault_System_Design_2026-11-11.md` (OWNER SUMMARY, Ãƒâ€šÃ‚Â§1, Ãƒâ€šÃ‚Â§2 "Save safety" and "Versions", Ãƒâ€šÃ‚Â§3.1, Ãƒâ€šÃ‚Â§9 and its R0a stop-gap table, the R0a row of Ãƒâ€šÃ‚Â§10). Reports: scratchpad `r0a-gate\gate_*.txt` (runner `gate.ps1`); the base runs are the crash half's `r0a-crash\base_*.txt` (19d6d4a3, same sandbox). The two halves' own sections follow this one (crash first, then save); read them for the detail.
 
 ## What R0a changes
-- CRASHES (switches `PSX_FAULT_CRASH=0` = today's crash, `PSX_FAULT_FAMILY=0` = every roller back on the Japanese pool; both 0 = today exactly). The leg's hardest hit is located (front / rear / side and left / right / centre, from the contact patch in the car's own frame) and sized (normal closing speed, m/s), and the Ã‚Â§9 table is rolled ONCE, AT THE HIT: scuff (paint -2..-5), body dent, bumper_crack (bumper_dent on chrome and 5-mph bumpers) 70% from 3 m/s front/rear, radiator -25..-60 plus a coolant weep 60% from 6 m/s front, alignment on the struck side 40% from 10 m/s front/rear and 50% from 6 m/s on a flank (severe from 15 / 9), bump stop from 6 m/s. A hit centred on the nose or tail has no side and never pulls. The pull acts at once (CarController.hitSteerPull, 0.042 deg minor / 0.14 deg severe of road wheel; the old fault was 0.25 of lock, about 5 deg), the radiator at once (EngineTemp.radiatorCond + weep); the apply-back (LifeSim/CrashBank.cs) writes exactly what was rolled, no second roll. Every roller maps origin to family (ger, gbr, fra, ita, eur -> eur; usa; jpn). Existing alignment faults in a save also pull in degrees now (no migration). With the stop-gap on, the garage cooling line and the pre-race warning say "the cooling", not "the radiator" (f60143fb - keep it unless R0b lands first).
+- CRASHES (switches `PSX_FAULT_CRASH=0` = today's crash, `PSX_FAULT_FAMILY=0` = every roller back on the Japanese pool; both 0 = today exactly). The leg's hardest hit is located (front / rear / side and left / right / centre, from the contact patch in the car's own frame) and sized (normal closing speed, m/s), and the Ãƒâ€šÃ‚Â§9 table is rolled ONCE, AT THE HIT: scuff (paint -2..-5), body dent, bumper_crack (bumper_dent on chrome and 5-mph bumpers) 70% from 3 m/s front/rear, radiator -25..-60 plus a coolant weep 60% from 6 m/s front, alignment on the struck side 40% from 10 m/s front/rear and 50% from 6 m/s on a flank (severe from 15 / 9), bump stop from 6 m/s. A hit centred on the nose or tail has no side and never pulls. The pull acts at once (CarController.hitSteerPull, 0.042 deg minor / 0.14 deg severe of road wheel; the old fault was 0.25 of lock, about 5 deg), the radiator at once (EngineTemp.radiatorCond + weep); the apply-back (LifeSim/CrashBank.cs) writes exactly what was rolled, no second roll. Every roller maps origin to family (ger, gbr, fra, ita, eur -> eur; usa; jpn). Existing alignment faults in a save also pull in degrees now (no migration). With the stop-gap on, the garage cooling line and the pre-race warning say "the cooling", not "the radiator" (f60143fb - keep it unless R0b lands first).
 - SAVES (switch `PSX_SAVE_GUARD=0` = the old Load/Save, no copies; the writer stamp stays). `LifeState.writerVersion` is stamped by every Save() - added WITHOUT a version bump, v24 stays current. A backup file before any migration step (last 3 kept). A save from a newer build loads READ-ONLY and is never written. A v25+ save written back by an older build is detected and the title offers this build's own `.last` copy (written on a new career's first save and the first save after each daily rollover). A load or migration that throws keeps the raw string as a `.failed` copy, leaves the main key alone and starts no game until an explicit, confirmed NEW GAME. Copies are files, never PlayerPrefs: player `%USERPROFILE%\AppData\LocalLow\DefaultCompany\PSX Racing\saves`, editor `<project>\Library\PSXSaveCopies`.
 
 ## The merge
@@ -8808,7 +9008,7 @@ Worktree `C:\Users\mcgee\PSX Racing-faults`, branch faults-r0a-crash = the crash
 Save cost (editor, inside the full run): worked career 25,668 bytes (19 of them the stamp); Save() 0.43 ms guard off / 0.44 on; first save after a rollover (writes the `.last` file) 6.4 ms, once per game day; load 0.58 ms, with a migration 7.2 ms.
 
 ## The failing gate (a decision for the owner, not a code defect)
-Ã‚Â§10's "bumper rows at most 50% of the faults" fails when counted as fault rows: 71% on the stratified sweep, 66-76% on random seeds, in all 7 origins. Cause: the design's own Ã‚Â§9 table. Below 10 m/s (6 on a flank) the bumper is the ONLY fault row a wall hit can write (70% of front/rear hits from 3 m/s), while dents and the radiator are condition losses, not rows; so fault rows are mostly bumpers by construction, whatever the crash mix. Counted per crash it passes: a bumper row on 142 of 500 wall crashes, 32% of what needs repairing. The first round's 45% came from making a quarter of the crashes bump-stop strikes, which nothing measured supports. Options: lower the 70% bumper roll, write the dent as a row, or read the gate per crash. R1a replaces this table with located zone tables anyway.
+Ãƒâ€šÃ‚Â§10's "bumper rows at most 50% of the faults" fails when counted as fault rows: 71% on the stratified sweep, 66-76% on random seeds, in all 7 origins. Cause: the design's own Ãƒâ€šÃ‚Â§9 table. Below 10 m/s (6 on a flank) the bumper is the ONLY fault row a wall hit can write (70% of front/rear hits from 3 m/s), while dents and the radiator are condition losses, not rows; so fault rows are mostly bumpers by construction, whatever the crash mix. Counted per crash it passes: a bumper row on 142 of 500 wall crashes, 32% of what needs repairing. The first round's 45% came from making a quarter of the crashes bump-stop strikes, which nothing measured supports. Options: lower the 70% bumper roll, write the dent as a row, or read the gate per crash. R1a replaces this table with located zone tables anyway.
 
 ## Not verified
 - No player build, no PerfTour run, Android and WebGL not run. Nothing driven by hand; no gamepad or wheel feel (0.04 deg is subtle by design).
@@ -8832,7 +9032,7 @@ Save cost (editor, inside the full run): worked career 25,668 bytes (19 of them 
 
 # HANDOFF - FAULTS R0a, CRASH HALF: located, sized, live pull (agent "r0a-crash", branch faults-r0a-crash, 2026-11-12; NOT pushed, NOT merged)
 
-Worktree `C:\Users\mcgee\PSX Racing-faults` off mountain-nm 19d6d4a3. Sandbox PSXCity (lock "r0a-crash", released). Design: art workspace `Fault_System_Design_2026-11-11.md` Ã‚Â§9 (R0a stop-gap table) and the R0a row of Ã‚Â§10. The save-safety half of R0a is a separate branch (faults-r0a-save). No save change here: no new LifeState/OwnedCar field, no version step.
+Worktree `C:\Users\mcgee\PSX Racing-faults` off mountain-nm 19d6d4a3. Sandbox PSXCity (lock "r0a-crash", released). Design: art workspace `Fault_System_Design_2026-11-11.md` Ãƒâ€šÃ‚Â§9 (R0a stop-gap table) and the R0a row of Ãƒâ€šÃ‚Â§10. The save-safety half of R0a is a separate branch (faults-r0a-save). No save change here: no new LifeState/OwnedCar field, no version step.
 
 ## REVIEW ROUND (2026-11-12): 19 findings from 3 adversarial reviewers - all real; 18 fixed as asked, 1 narrowed (F6), none rejected
 Commits cbd1725f (runtime), 3c8a8c90 (tests), f60143fb (cooling text, droppable), de395cc2 (patch centre over all contact points; banked-leg test fix), 01fe977e and the later test-only commits (unique test car ids, a fresh drive per play-check run, the wear check's message), and the HANDOFF commit.
@@ -8840,7 +9040,7 @@ Commits cbd1725f (runtime), 3c8a8c90 (tests), f60143fb (cooling text, droppable)
 - THE LEG'S HARDEST HIT, AND THE WORST OF IT (F3, F13). Only a hit that is the leg's new hardest is rolled (CollisionResponder.RecordHit, the rule in one place; the first round's "a later crash rolls fresh and merges" described the ledger, not the game). Merge takes the larger loss per lane, never the sum (6.5 then 7 m/s nose-ins could take 120 off the radiator; the band stops at 60), and a band tie goes to the later hit. Ledger.Hit ignores a softer contact of the same crash and merges a harder one; a bump strike merges after the open crash. TestCrashLive goes through RecordHit: 11, 12 (same crash), 13 m/s (flank) rolled, a later 10 m/s not; stamped body -30 / paint -3.5 (was -52.5 / -7).
 - CENTRED HITS, AND WHERE A HIT IS (F5, F9, F14). Classify gives side 0 inside 0.2 of the half-width and Resolve rolls no alignment for side 0 (R1a: a centre-front hit bends no corner). The hit is located by the centre of the box around its contact points (CrashStopGap.PatchCentre), not the impulse-weighted point, which sits on the wall's inner edge. Play check (RX-7 nose into walls at 12.1 m/s; patch centre x vs the impulse-weighted x): left 35% -0.60 vs -0.27; left 60% -0.38 vs +0.19 and left 75% -0.24 vs +0.23 (the weighted point reads the WRONG side); full width 0.00 vs -0.16 -> FRONT CENTRE, no alignment with the alignment die forced; square tail at 11 m/s 0.00 -> REAR CENTRE, no alignment; right 35% +0.60; a right flank into the 200 m barrier +0.94 -> SIDE RIGHT.
 - SWITCHES INDEPENDENT (F4). The two legacy impact rolls pass "jpn": PSX_FAULT_CRASH=0 alone is today's crash with PSX_FAULT_FAMILY on (a German car 10/10 bumper_crack at jpn prices; it would have rolled the eur pool's electrical "impact" rows).
-- WEAR NEVER CRACKS A BUMPER (F6, narrowed). With the stop-gap on, the player's own wear rolls (RollThresholdFault -> RollWearFault noImpactOnly) skip rows only a hit causes (FaultCatalog.ImpactOnly: bumper_crack, bumper_dent) and roll nothing when nothing else is eligible: 20 long legs on a ruined body lane of a low-mileage car, 0 bumper and 0 body-lane rows (jpn, usa); switch off, 18 bumper rows in the same 20 legs. NOT applied to market rolls (SeedHidden, listings, viewings, salvage parts): a previous owner is a cause the design names (Ã‚Â§1), and a "brakes" ad on a low-mileage Japanese car would then sell at 45% off with nothing wrong (R0b maps ad phrases to ids; R4c replaces SeedHidden).
+- WEAR NEVER CRACKS A BUMPER (F6, narrowed). With the stop-gap on, the player's own wear rolls (RollThresholdFault -> RollWearFault noImpactOnly) skip rows only a hit causes (FaultCatalog.ImpactOnly: bumper_crack, bumper_dent) and roll nothing when nothing else is eligible: 20 long legs on a ruined body lane of a low-mileage car, 0 bumper and 0 body-lane rows (jpn, usa); switch off, 18 bumper rows in the same 20 legs. NOT applied to market rolls (SeedHidden, listings, viewings, salvage parts): a previous owner is a cause the design names (Ãƒâ€šÃ‚Â§1), and a "brakes" ad on a low-mileage Japanese car would then sell at 45% off with nothing wrong (R0b maps ad phrases to ids; R4c replaces SeedHidden).
 - BODY WEAR ROLL AFTER A CRASH (F12). Step 5's body-lane wear roll reads the body from before the leg's crash (PSX_FAULT_CRASH=0: after, as before). TestCrashBankedLegs banks 3,500 swept outcomes through ApplyRaceResult over 5 km legs on all 7 origins (body and paint at 70; engine and tyres new, because a 5 km leg at 40,000 miles takes ~44 off the tyre lane and from 70 that rolls tyre-lane wear rows, which is what the first run of the test caught): the rows added equal the rows rolled on every leg, only bumper_crack / bumper_dent / alignment, no electrical row. 602 of the legs left the body under 40 (430 of them European); read after the crash, the old order would have added about 46 wear rows on them (33 on European cars, half electrical).
 - THE GATE (F7, F15). Gated on WALLS ONLY (front, rear, side; every band equally), bump strikes swept on their own, a distinct FNV seed per origin (ger and ita shared one). DECISION for the coordinator/owner: read as REPAIR OUTCOMES bumpers are 32% (random-seed runs 29-35%) - passes; read as FAULT ROWS they are 71% (66-76%) - FAILS in all 7 origins. The table's 70% bumper roll on every front/rear hit from 3 m/s, against alignment rows only from 10 m/s (6 on a flank) and no row for a dent or a radiator, cannot meet a rows reading for wall contact. The first round's 45% came from making a quarter of the 500 bump strikes, which nothing measured supports.
 - RNG (F10). Arm seeds the ledger from Guid.NewGuid, so arming takes no UnityEngine.Random draw (PerfTour's InitState replays again).
@@ -8857,7 +9057,7 @@ Commits cbd1725f (runtime), 3c8a8c90 (tests), f60143fb (cooling text, droppable)
 - The fault acted only after the next scene load (Aggregate_ at FillCarRequestFor). Wear rolls passed no origin either (LifeRules.cs:1780), and the heat/market/inspection/viewing rollers passed raw origins, so the 77 ger/gbr/fra/ita/eur cars rolled the Japanese pools.
 
 ## What changed (switches: PSX_FAULT_CRASH=0, PSX_FAULT_FAMILY=0; both 0 = today exactly)
-- NEW Scripts/CrashStopGap.cs: the Ã‚Â§9 table as a pure function (Resolve / ResolveBottom; bumper rating 2.2 m/s for origin usa 1973-82, 1.5 chrome before 1973, else 1.1; severe alignment from 15 m/s front/rear, 9 side and bump stop), Classify (zone and side from the contact patch's centre in the car's own frame; side 0 inside 0.2 of the half-width - review round), the career car's Ledger (rolled AT THE HIT, and only for a hit that is the leg's new hardest - CollisionResponder.RecordHit: a harder contact of the same crash within 0.6 s re-reads the same dice, a softer one is ignored, a softer later crash is never rolled; the leg's outcome is the worst of what was rolled, lane by lane, never a sum; damage never un-happens), Arm (guards FromLifeSim && !TestDrive && Edition.HasCareer), StampHandoff (the one writer for both exits). Pull constants 0.042 deg minor / 0.14 deg severe (set by the drift play check). Radiator outcome: radiatorCond -25..-60 live plus a weep (WeepPctPerSec 0.14, pressure-scaled).
+- NEW Scripts/CrashStopGap.cs: the Ãƒâ€šÃ‚Â§9 table as a pure function (Resolve / ResolveBottom; bumper rating 2.2 m/s for origin usa 1973-82, 1.5 chrome before 1973, else 1.1; severe alignment from 15 m/s front/rear, 9 side and bump stop), Classify (zone and side from the contact patch's centre in the car's own frame; side 0 inside 0.2 of the half-width - review round), the career car's Ledger (rolled AT THE HIT, and only for a hit that is the leg's new hardest - CollisionResponder.RecordHit: a harder contact of the same crash within 0.6 s re-reads the same dice, a softer one is ignored, a softer later crash is never rolled; the leg's outcome is the worst of what was rolled, lane by lane, never a sum; damage never un-happens), Arm (guards FromLifeSim && !TestDrive && Edition.HasCareer), StampHandoff (the one writer for both exits). Pull constants 0.042 deg minor / 0.14 deg severe (set by the drift play check). Radiator outcome: radiatorCond -25..-60 live plus a weep (WeepPctPerSec 0.14, pressure-scaled).
 - CollisionResponder.cs: WorstHitZone/Side/Local (the centre of the box around the hit's contact points in CarBody.box's frame - review round; WorstHitWeighted keeps the impulse-weighted point for the play check only), WorstBottomWheel, RecordHit (the leg's record rule in one place, the Ledger hook at the new worst hit), the Ledger hook at the new worst bump-stop strike, StartOverForNewCar. DamageScore and WorstHit untouched (AI retirement, delivery scoring, carHP summary unchanged).
 - RaceHandoff.cs: WorstHitMps, WorstHitZone (1 front 2 rear 3 side), WorstHitSide (-1/+1), BottomWorstWheel (+1, 0 none), CrashRolled/CrashClasses/CrashPaintLoss/CrashBodyLoss/CrashRadiatorLoss/CrashBumperId/CrashAlignSide/CrashAlignSeverity, all cleared in ClearResult (and so ClearAll); SteerPullDeg (request half) cleared in ClearAll.
 - RaceManager.cs, City/CityMode.cs: the 4 stamp lines -> CrashStopGap.StampHandoff (same values plus the new ones).
@@ -8888,7 +9088,7 @@ Commits cbd1725f (runtime), 3c8a8c90 (tests), f60143fb (cooling text, droppable)
 
 # HANDOFF - FAULTS R0a SAVE SAFETY 11-12 (branch faults-r0a-save off mountain-nm 19d6d4a3; agent "r0a-save"; NOT pushed, NOT merged)
 
-Worktree `C:\Users\mcgee\PSX Racing-faultsave`. Sandbox PSXPerf (lock "r0a-save", released). Design: `Fault_System_Design_2026-11-11.md` Ã‚Â§2 "Save safety" + "Versions", Ã‚Â§9 (LifeSimManager row), Ã‚Â§10 R0a. The crash half of R0a is on faults-r0a-crash (another agent). No version step added: v24 stays current.
+Worktree `C:\Users\mcgee\PSX Racing-faultsave`. Sandbox PSXPerf (lock "r0a-save", released). Design: `Fault_System_Design_2026-11-11.md` Ãƒâ€šÃ‚Â§2 "Save safety" + "Versions", Ãƒâ€šÃ‚Â§9 (LifeSimManager row), Ãƒâ€šÃ‚Â§10 R0a. The crash half of R0a is on faults-r0a-crash (another agent). No version step added: v24 stays current.
 
 ## Review round 11-12 (three adversarial reviewers, 15 findings: all fixed, duplicates merged)
 - FAILED career, NEW GAME (medium, two reviewers). A career that would not load is a blank state in memory, so `HasCareer` was false and NEW GAME skipped the ERASE confirm; the note called that harmless ("KEPT ... AS A BACKUP. NEW GAME STARTS A SEPARATE CAREER") although the new career replaces the main key and nothing reads `.failed` back. Now NEW GAME goes through the confirm with its own line (`LifeSimManager.FailedEraseLine`), and the note says only what is true: "...IT IS LEFT AS IT WAS, FOR A FIXED BUILD TO LOAD. NEW GAME REPLACES IT." Not done (optional): offering `.last` on a FAILED career - in the main case (a step that throws) `.last` is at the same old version and would hit the same step.
@@ -8953,7 +9153,7 @@ Worktree `C:\Users\mcgee\PSX Racing-faultsave`. Sandbox PSXPerf (lock "r0a-save"
   - Keep `LastUnstampedVersion` at 24 forever.
   - Write the step as `if (s.saveVersion < 25) MigrateToX(s);` and stamp `s.saveVersion = 25;` (TestSaveVersionLadder checks this).
   - The step must be safe to run a second time on a save that already went through it: TestSaveVersionLadder then runs it twice on a worked career and fails if the career changes.
-- When the first v25 build ships, recycle every PC build from before R0a (design Ã‚Â§2 "Old builds"). Only a build with this guard refuses to write a newer save back.
+- When the first v25 build ships, recycle every PC build from before R0a (design Ãƒâ€šÃ‚Â§2 "Old builds"). Only a build with this guard refuses to write a newer save back.
 
 # HANDOFF - CITY INTEGRATION 11-11 ("cityinteg", branch integ-city-1111; NOT pushed, NOT merged by me)
 
@@ -9358,7 +9558,7 @@ Owner: "I parked my Honda at a car meet and it rolled away, lights on, front sus
 ## Results (13 cars, lot + 15% slope, left in R, 30 s): before drift 0.7-1.6 m lot / 9-362 m slope, lamps on; after 0.000 m lot, <=0.003 m slope, lamps off, back in 0.00 m/s, gaps unchanged. At-rest shell lift after: 0 for all but Viper 11 mm (its own front arch is ~1 cm lower than its tyre at the crown, same in the old model - artist data) and BTR 7.7 mm. Sweep: 152 -> 127 rows with a tyre over its arch at rest (all old-pack crown binds, unchanged).
 Sheet: scratchpad parked\parked_before_after.png. Blue blocks = TownWorld zone-line knots (PSXRacingBuilder.Town.cs EdgeMarkers, owner-chosen self-lit dots), not a fault.
 Coordinator: scripts + ArchHubs.bytes only; no scene rebuild, no car re-bake.
-Ã¯Â»Â¿# HANDOFF - CURBS ROUND 2: GATES, ROLLED CURB, WHEEL VS CURB, PAN, LIDS (charlotte-curbs-drains, 2026-11-11 evening; NOT pushed, NOT merged)
+ÃƒÂ¯Ã‚Â»Ã‚Â¿# HANDOFF - CURBS ROUND 2: GATES, ROLLED CURB, WHEEL VS CURB, PAN, LIDS (charlotte-curbs-drains, 2026-11-11 evening; NOT pushed, NOT merged)
 
 Agent "curbs2", sandbox PSXPerf (lock removed). Proof sheet: scratchpad `curbs2\curbs_round2.png` (before | round 1 | round 2), street-view pairs `curbs2\pairs_curbs2.png`, drive matrix `curbs2\drive_matrix_r2.txt` (raw `drive_r2_raw.txt`, rerun `drive_graham_rerun.txt`).
 
@@ -9439,7 +9639,7 @@ Branch `charlotte-curbs-drains` (worktree `C:\Users\mcgee\PSX Racing-curbs`) off
 - Re-bake needed (tile geometry: walk mesh + structure mesh). No new Slot, mesh, material, TileMeshes field or format change; everything rides Slot.Sidewalk (walk) and the structure mesh (Slot.Structure). Tiles with no bridge now also have a structure mesh.
 - Seams interface: my side starts at the drawn road edge (Section.L/R). The curb foot is at the drawn edge, 2.5 cm under it; the gutter pan is a render-only plate ON the road from the edge to 0.6 m inside it, 1 cm proud, built from the span's own L/R heights; manholes likewise on the ribbon. Nothing of mine touches the ribbon, fan or skirts.
 - Shared-file edits: `CityMeshes.cs` one line (after PlaceLamps). New files with .meta: CityMeshes.Curbs2.cs, Editor/CityCurbDrive.cs, Editor/CityRefSpots.Curbs.cs.
-Ã¯Â»Â¿# HANDOFF - ROAD SEAMS / ROAD SLAB (charlotte-road-seams, 2026-11-11; NOT pushed, NOT merged)
+ÃƒÂ¯Ã‚Â»Ã‚Â¿# HANDOFF - ROAD SEAMS / ROAD SLAB (charlotte-road-seams, 2026-11-11; NOT pushed, NOT merged)
 
 Branch `charlotte-road-seams` (worktree `C:\Users\mcgee\PSX Racing-seams`) off mountain-nm c81f2a59. Sandbox PSXBuild (lock "seams", removed). Owner 2026-11-11, N Graham St: "I see through gaps in the road at every intersection ... I asked for roads to have real thickness".
 

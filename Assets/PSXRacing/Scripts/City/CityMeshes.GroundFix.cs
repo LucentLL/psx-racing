@@ -1,0 +1,320 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace PSXRacing.City
+{
+    // ======================================================================
+    //  ONE GROUND (city faults 12-07; the owner, PC107 Uptown Loop: "you can
+    //  see through the ground to drawn layers underneath...that's wasted
+    //  resources and faulting map-making"). BuildGround laid every 8 m
+    //  lattice cell of a tile, grass or concrete, under every road, junction
+    //  fan, walk, lot corridor and building too, and a lot piece cut under a
+    //  fan or a ribbon went back into that lattice: ground drawn under
+    //  another surface (held 10 cm or more under it), never seen, drawn.
+    //
+    //  THE RULE (GroundUnderDrop, once per tile, after every surface is in and
+    //  before the ground mesh is made): what the tile itself draws AND
+    //  collides over the lattice - every road slot (ribbons, fans, lots,
+    //  stalls, corridors, throats), the walks, the median beds, the pavers,
+    //  within 5 cm under to 60 cm over the lattice's top - and the outline of
+    //  each plain building this tile owns (on the ground: no part, outline,
+    //  deck, model, house or replacement) are rasterised at 0.5 m; the
+    //  covered mask is shrunk by one sample (0.5 m: no edge of a road or wall
+    //  opens a gap) and kept off every raised stretch (its half width + 3 m:
+    //  the land under a bridge's end and an approach on fill stay as they
+    //  were); a lattice triangle (the Ground or Pavement slot) whose
+    //  every sample is in what is left is not drawn. Nothing is cut, so no
+    //  triangle is added; wherever the lattice goes, a car stands on the
+    //  road's own collider (only collided triangles cover) or inside walls.
+    //  PSX_CITY_GROUNDFIX=0: as before; =roads: the roads alone (buildings'
+    //  ground kept).
+    // ======================================================================
+    public static partial class CityMeshes
+    {
+        // (fix round 12-07: default OFF - G2, the ground seen in gaps, is not down yet; PSX_CITY_GROUNDFIX=1 on, =roads the roads alone)
+        public static bool GroundFixOn = System.Environment.GetEnvironmentVariable("PSX_CITY_GROUNDFIX") == "1" || System.Environment.GetEnvironmentVariable("PSX_CITY_GROUNDFIX") == "roads";
+        public static bool GroundFixBuildings = System.Environment.GetEnvironmentVariable("PSX_CITY_GROUNDFIX") != "roads";
+
+        /// <summary>The lattice triangles seen and dropped since the last reset, and the time it took (and the
+        /// longest single step of the sliced build: a live tile build's spike).</summary>
+        public static class GroundFixStats
+        {
+            public static long trisIn, trisDropped, ticks, maxStepTicks;
+            public static void Reset() { trisIn = trisDropped = ticks = maxStepTicks = 0; }
+            public static double Ms => ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            public static double MaxStepMs => maxStepTicks * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+        }
+
+        const int GfN = 512;
+        const float GfStep = TileSize / GfN;
+        const float GfBelowM = 0.05f, GfAboveM = 0.60f;
+        /// <summary>The lattice's top at each 0.5 m sample of the tile (NaN: none), and the cover (1 covered, 3 deep).</summary>
+        static float[] gfLat;
+        static byte[] gfCov;
+        /// <summary>A building's triangle drawn over the sample (any height over the lattice).</summary>
+        static bool[] gfBld;
+        static readonly List<int> gfKeep = new List<int>(4096);
+
+        /// <summary>The drop in four steps of the time-sliced build (CityWorld's few milliseconds a frame): the
+        /// lattice, what covers it, the shrink, the drop.</summary>
+        static IEnumerable<int> GroundUnderDropSteps(CityMap map, TileMeshes tm, int tx, int tz)
+        {
+            gfPhase = 0;
+            while (gfPhase < 4)
+            {
+                GroundUnderDrop(map, tm, tx, tz, gfPhase);
+                gfPhase++;
+                if (gfPhase < 4) yield return 0;
+            }
+        }
+        static int gfPhase;
+
+        static void GroundUnderDrop(CityMap map, TileMeshes tm, int tx, int tz) { for (int p = 0; p < 4; p++) GroundUnderDrop(map, tm, tx, tz, p); }
+
+        static void GroundUnderDrop(CityMap map, TileMeshes tm, int tx, int tz, int phase)
+        {
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            try { GfPhase(map, tm, tx, tz, phase); }
+            finally
+            {
+                long dt = System.Diagnostics.Stopwatch.GetTimestamp() - t0;
+                GroundFixStats.ticks += dt;
+                if (dt > GroundFixStats.maxStepTicks) GroundFixStats.maxStepTicks = dt;
+            }
+        }
+
+        static int gfBaseG, gfBaseP;
+        static bool gfSkip;
+
+        static void GfPhase(CityMap map, TileMeshes tm, int tx, int tz, int phase)
+        {
+            var g = buckets[(int)Slot.Ground]; var pv = buckets[(int)Slot.Pavement];
+            if (phase == 0) gfSkip = g.t.Count + pv.t.Count == 0;
+            if (gfSkip) return;
+            if (phase == 0)
+            {
+                if (gfLat == null) { gfLat = new float[GfN * GfN]; gfCov = new byte[GfN * GfN]; gfBld = new bool[GfN * GfN]; }
+                for (int i = 0; i < gfLat.Length; i++) gfLat[i] = float.NaN;
+                System.Array.Clear(gfCov, 0, gfCov.Length);
+                // 1. the lattice's top: the triangles BuildGround made (every corner among the vertices it laid; a
+                //    verge, a closing piece or an island top laid later is a surface over it, not the lattice)
+                gfBaseG = Mathf.Min(groundBaseV[0], g.v.Count); gfBaseP = Mathf.Min(groundBaseV[1], pv.v.Count);
+                GfRaster(g, 0, gfBaseG, true); GfRaster(pv, 0, gfBaseP, true);
+                return;
+            }
+            if (phase == 1)
+            {
+                // 2. what covers it: the roads' slots (collided), the walks, beds and pavers, and the verges
+                GfRaster(g, 3, gfBaseG, false); GfRaster(pv, 3, gfBaseP, false);
+                foreach (var s in RoadAndStructureSlots) if (s != Slot.Concrete) GfRaster(buckets[(int)s], 1);
+                GfRaster(buckets[(int)Slot.Sidewalk], 1);
+                GfRaster(buckets[(int)Slot.MedianBed], 1);
+                GfRaster(buckets[(int)Slot.WalkPaver], 1);
+                if (GroundFixBuildings)
+                {
+                    // a plain building's outline covers only where the building is DRAWN over it (a wall cut back
+                    // off the walk, a setback, a building not drawn at all: the lattice stays)
+                    System.Array.Clear(gfBld, 0, gfBld.Length);
+                    foreach (var s in BuildingSlots) GfRaster(buckets[(int)s], 2);
+                    GfFootprints(map, tm, tx, tz);
+                }
+                GfKeepNearDecks(map, tm);
+                return;
+            }
+            if (phase == 2)
+            {
+                // 3. deep: covered, and every neighbour covered (samples on the tile's rim never are)
+                for (int j = 1; j < GfN - 1; j++)
+                    for (int i = 1; i < GfN - 1; i++)
+                    {
+                        int k = j * GfN + i;
+                        if (gfCov[k] == 0) continue;
+                        if (gfCov[k - 1] != 0 && gfCov[k + 1] != 0 && gfCov[k - GfN] != 0 && gfCov[k + GfN] != 0 &&
+                            gfCov[k - GfN - 1] != 0 && gfCov[k - GfN + 1] != 0 && gfCov[k + GfN - 1] != 0 && gfCov[k + GfN + 1] != 0)
+                            gfCov[k] |= 2;
+                    }
+                return;
+            }
+            // 4. the lattice triangles wholly over deep samples are not drawn
+            GfDrop(g, gfBaseG); GfDrop(pv, gfBaseP);
+        }
+
+        static void GfRaster(Bucket bk, int mode) => GfRaster(bk, mode, int.MaxValue, true);
+
+        /// <summary>The bucket's collided triangles: <paramref name="lattice"/> those whose every corner is
+        /// under <paramref name="baseV"/> (the lattice's own), else the rest.</summary>
+        static void GfRaster(Bucket bk, int mode, int baseV, bool lattice)
+        {
+            var v = bk.v; var tl = bk.t;
+            for (int k = 0; k + 2 < tl.Count; k += 3)
+            {
+                int a = tl[k], b = tl[k + 1], c = tl[k + 2];
+                bool isLat = a < baseV && b < baseV && c < baseV;
+                if (isLat != lattice) continue;
+                GfTri(v[a], v[b], v[c], mode);
+            }
+        }
+
+        /// <summary>The samples ((i + 0.5) x 0.5 m, tile frame) inside a triangle's plan:
+        /// mode 0 the lattice's top there, mode 1 covered where the triangle lies
+        /// 5 cm under to 60 cm over that top.</summary>
+        static void GfTri(Vector3 a, Vector3 b, Vector3 c, int mode)
+        {
+            float minx = Mathf.Min(a.x, Mathf.Min(b.x, c.x)), maxx = Mathf.Max(a.x, Mathf.Max(b.x, c.x));
+            float minz = Mathf.Min(a.z, Mathf.Min(b.z, c.z)), maxz = Mathf.Max(a.z, Mathf.Max(b.z, c.z));
+            int i0 = Mathf.Max(0, Mathf.CeilToInt(minx / GfStep - 0.5f)), i1 = Mathf.Min(GfN - 1, Mathf.FloorToInt(maxx / GfStep - 0.5f));
+            int j0 = Mathf.Max(0, Mathf.CeilToInt(minz / GfStep - 0.5f)), j1 = Mathf.Min(GfN - 1, Mathf.FloorToInt(maxz / GfStep - 0.5f));
+            if (i0 > i1 || j0 > j1) return;
+            float d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+            if (Mathf.Abs(d) < 1e-7f) return;
+            float inv = 1f / d;
+            for (int j = j0; j <= j1; j++)
+            {
+                float pz = (j + 0.5f) * GfStep;
+                for (int i = i0; i <= i1; i++)
+                {
+                    float px = (i + 0.5f) * GfStep;
+                    float w0 = ((b.z - c.z) * (px - c.x) + (c.x - b.x) * (pz - c.z)) * inv;
+                    if (w0 < -1e-5f) continue;
+                    float w1 = ((c.z - a.z) * (px - c.x) + (a.x - c.x) * (pz - c.z)) * inv;
+                    if (w1 < -1e-5f) continue;
+                    float w2 = 1f - w0 - w1;
+                    if (w2 < -1e-5f) continue;
+                    float y = w0 * a.y + w1 * b.y + w2 * c.y;
+                    int k = j * GfN + i;
+                    if (mode == 0) { float l = gfLat[k]; if (float.IsNaN(l) || y > l) gfLat[k] = y; }
+                    else if (mode == 1 || mode == 3)
+                    {
+                        // (mode 3, a verge or another ground piece over the lattice: at its level or over it, so the
+                        // ground seen does not drop where the lattice goes - half a millimetre for the float)
+                        float l = gfLat[k];
+                        if (!float.IsNaN(l) && y >= l - (mode == 3 ? 0.0005f : GfBelowM) && y <= l + GfAboveM) gfCov[k] = 1;
+                    }
+                    else
+                    {
+                        float l = gfLat[k];
+                        if (!float.IsNaN(l) && y >= l - GfBelowM) gfBld[k] = true;
+                    }
+                }
+            }
+        }
+
+        static readonly HashSet<int> gfSegs = new HashSet<int>();
+        /// <summary>Near a deck (a raised stretch of any road, its half width + 3 m round) the lattice stays as it
+        /// was: the land under a bridge's end, an approach on fill, and the drive audit's FALL HOLES rule (a road
+        /// surface with nothing under it near a structure is a hole) all read it there.</summary>
+        static void GfKeepNearDecks(CityMap map, TileMeshes tm)
+        {
+            var o = tm.origin;
+            gfSegs.Clear();
+            map.EdgeSegsInRect(new Vector2(o.x - 40f, o.z - 40f), new Vector2(o.x + TileSize + 40f, o.z + TileSize + 40f), gfSegs);
+            foreach (int packed in gfSegs)
+            {
+                var e = map.edges[packed >> 12]; int si = packed & 0xFFF;
+                if (si + 1 >= e.pts.Length) continue;
+                float s0 = e.s[si], s1 = e.s[si + 1];
+                float r = e.HalfMax + 3f;
+                int n = Mathf.Max(1, Mathf.CeilToInt((s1 - s0) / 2f));
+                for (int k = 0; k <= n; k++)
+                {
+                    float s = s0 + (s1 - s0) * k / n;
+                    if (!e.bridge && !e.ElevatedAt(s)) continue;
+                    var p = e.PointAt(s);
+                    int i0 = Mathf.Max(0, Mathf.FloorToInt((p.x - r - o.x) / GfStep)), i1 = Mathf.Min(GfN - 1, Mathf.CeilToInt((p.x + r - o.x) / GfStep));
+                    int j0 = Mathf.Max(0, Mathf.FloorToInt((p.y - r - o.z) / GfStep)), j1 = Mathf.Min(GfN - 1, Mathf.CeilToInt((p.y + r - o.z) / GfStep));
+                    for (int j = j0; j <= j1; j++)
+                        for (int i = i0; i <= i1; i++)
+                        {
+                            float dx = o.x + (i + 0.5f) * GfStep - p.x, dz = o.z + (j + 0.5f) * GfStep - p.y;
+                            if (dx * dx + dz * dz <= r * r) gfCov[j * GfN + i] = 0;
+                        }
+                }
+            }
+        }
+
+        /// <summary>The plain buildings this tile owns (by centre, as BuildFootprints): their outlines cover.</summary>
+        static void GfFootprints(CityMap map, TileMeshes tm, int tx, int tz)
+        {
+            var list = map.FootprintsInTile(tx, tz);
+            if (list == null) return;
+            var o = tm.origin;
+            foreach (int fi in list)
+            {
+                var f = map.footprints[fi];
+                if (f.pts == null || f.pts.Length < 3 || f.hidden || f.part || f.replaced || f.propKind != 0 || f.landmark != 0 ||
+                    f.minH > 0.01f || f.h < 2.5f || f.style == 3 || f.gable) continue;
+                if (CityDecks.ForFootprint(fi) != null) continue;   // a parking deck stands open on its columns
+                float x0 = float.MaxValue, z0 = float.MaxValue, x1 = float.MinValue, z1 = float.MinValue;
+                foreach (var p in f.pts) { x0 = Mathf.Min(x0, p.x); x1 = Mathf.Max(x1, p.x); z0 = Mathf.Min(z0, p.y); z1 = Mathf.Max(z1, p.y); }
+                int i0 = Mathf.Max(0, Mathf.CeilToInt((x0 - o.x) / GfStep - 0.5f)), i1 = Mathf.Min(GfN - 1, Mathf.FloorToInt((x1 - o.x) / GfStep - 0.5f));
+                int j0 = Mathf.Max(0, Mathf.CeilToInt((z0 - o.z) / GfStep - 0.5f)), j1 = Mathf.Min(GfN - 1, Mathf.FloorToInt((z1 - o.z) / GfStep - 0.5f));
+                for (int j = j0; j <= j1; j++)
+                    for (int i = i0; i <= i1; i++)
+                    {
+                        int k = j * GfN + i;
+                        if (float.IsNaN(gfLat[k]) || !gfBld[k]) continue;
+                        if (InRing(f.pts, new Vector2(o.x + (i + 0.5f) * GfStep, o.z + (j + 0.5f) * GfStep))) gfCov[k] = 1;
+                    }
+            }
+        }
+
+        static void GfDrop(Bucket bk, int baseV)
+        {
+            var v = bk.v; var tl = bk.t;
+            gfKeep.Clear();
+            int dropped = 0;
+            for (int k = 0; k + 2 < tl.Count; k += 3)
+            {
+                bool isLat = tl[k] < baseV && tl[k + 1] < baseV && tl[k + 2] < baseV;
+                Vector3 a = v[tl[k]], b = v[tl[k + 1]], c = v[tl[k + 2]];
+                if (isLat && GfDeepUnder(a, b, c)) { dropped++; continue; }
+                gfKeep.Add(tl[k]); gfKeep.Add(tl[k + 1]); gfKeep.Add(tl[k + 2]);
+            }
+            GroundFixStats.trisIn += tl.Count / 3;
+            if (dropped == 0) return;
+            GroundFixStats.trisDropped += dropped;
+            tl.Clear(); tl.AddRange(gfKeep);
+        }
+
+        /// <summary>Is every sample inside the triangle (or, a sliver with none, the
+        /// samples at its corners and middle) deep under a covering surface?</summary>
+        static bool GfDeepUnder(Vector3 a, Vector3 b, Vector3 c)
+        {
+            float minx = Mathf.Min(a.x, Mathf.Min(b.x, c.x)), maxx = Mathf.Max(a.x, Mathf.Max(b.x, c.x));
+            float minz = Mathf.Min(a.z, Mathf.Min(b.z, c.z)), maxz = Mathf.Max(a.z, Mathf.Max(b.z, c.z));
+            if (minx < 0f || minz < 0f || maxx > TileSize || maxz > TileSize) return false;
+            int i0 = Mathf.Max(0, Mathf.CeilToInt(minx / GfStep - 0.5f)), i1 = Mathf.Min(GfN - 1, Mathf.FloorToInt(maxx / GfStep - 0.5f));
+            int j0 = Mathf.Max(0, Mathf.CeilToInt(minz / GfStep - 0.5f)), j1 = Mathf.Min(GfN - 1, Mathf.FloorToInt(maxz / GfStep - 0.5f));
+            float d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+            int inside = 0;
+            if (Mathf.Abs(d) > 1e-7f && i0 <= i1 && j0 <= j1)
+            {
+                float inv = 1f / d;
+                for (int j = j0; j <= j1; j++)
+                {
+                    float pz = (j + 0.5f) * GfStep;
+                    for (int i = i0; i <= i1; i++)
+                    {
+                        float px = (i + 0.5f) * GfStep;
+                        float w0 = ((b.z - c.z) * (px - c.x) + (c.x - b.x) * (pz - c.z)) * inv;
+                        if (w0 < -1e-5f) continue;
+                        float w1 = ((c.z - a.z) * (px - c.x) + (a.x - c.x) * (pz - c.z)) * inv;
+                        if (w1 < -1e-5f) continue;
+                        if (1f - w0 - w1 < -1e-5f) continue;
+                        if ((gfCov[j * GfN + i] & 2) == 0) return false;
+                        inside++;
+                    }
+                }
+            }
+            if (inside > 0) return true;
+            // a sliver between samples: its corners' and middle's nearest samples
+            var m = (a + b + c) / 3f;
+            foreach (var p in new[] { a, b, c, m })
+            {
+                int i = Mathf.Clamp(Mathf.FloorToInt(p.x / GfStep), 0, GfN - 1), j = Mathf.Clamp(Mathf.FloorToInt(p.z / GfStep), 0, GfN - 1);
+                if ((gfCov[j * GfN + i] & 2) == 0) return false;
+            }
+            return true;
+        }
+    }
+}
