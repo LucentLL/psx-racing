@@ -13,9 +13,10 @@ namespace PSXRacing.EditorTools
     /// Charlotte scene - its sky, hour, grade, lamps, the tile ring round the
     /// eye built live (PSX_TILECACHE=0) - at the owner's 3832 x 2054 (HD lines,
     /// point-scaled to his screen): each spot with PSX_CITY_FLOORFIX off and
-    /// on, by day and by night, from the street at chase height (2.2 m) about
-    /// 12 m out of the building's entrance wall and 5 m along it, aimed at the
-    /// wall's foot (the frame's middle: where the sheets crop).
+    /// on, by day and by night, from a chase position (2.0 m over the street
+    /// or lot, 8 m out of the entrance wall and 15 m back along it) looking
+    /// along the front at its middle's foot (the frame's middle: where the
+    /// sheets crop).
     ///   PSX_B1_SHOTS="name,x,z,nx,nz;..." a point 1 m out of the entrance
     ///   wall and the wall's outward normal (city_sanity_b1_worst.tsv), or
     ///   "name,f&lt;index&gt;" a footprint (its wall facing its nearest street).
@@ -95,13 +96,16 @@ namespace PSXRacing.EditorTools
                 int w = CityFarShots.Even(Mathf.RoundToInt(lines * DispW / (float)DispH));
                 foreach (var sp in spots)
                 {
+                    // a CHASE position (fix round, the review's D5): a car's chase camera driving past - 8 m out of the
+                    // wall in the street or lot, 15 m back along it, 2.0 m over the ground there - looking ahead along the
+                    // front at its foot, so the stepped runs and the band line run across the frame
                     var t = new Vector2(-sp.n.y, sp.n.x);
-                    var e2 = sp.p + sp.n * 12f + t * 5f;
+                    var e2 = sp.p + sp.n * 8f - t * 15f;
                     float gE = CityMeshes.LatticeAt(map, e2.x, e2.y);
                     if (map.NearestRoadPoint(e2, 6f, false, out int ei, out float es, out _)) gE = Mathf.Max(gE, map.edges[ei].YAt(es));
                     float gW = CityElevation.GroundY(map, sp.p.x, sp.p.y);
-                    var eye = new Vector3(e2.x, gE + 2.2f, e2.y);
-                    var aim = new Vector3(sp.p.x - sp.n.x * 1f, gW + 1.4f, sp.p.y - sp.n.y * 1f);
+                    var eye = new Vector3(e2.x, gE + 2.0f, e2.y);
+                    var aim = new Vector3(sp.p.x - sp.n.x * 1f, gW + 1.8f, sp.p.y - sp.n.y * 1f);
                     var rot = Quaternion.LookRotation(aim - eye);
                     foreach (bool fix in new[] { false, true })
                     {
@@ -148,25 +152,12 @@ namespace PSXRacing.EditorTools
             Debug.Log("[FloorShots] DONE | " + log.ToString().Replace("\n", " | "));
         }
 
-        /// <summary>A footprint's entrance: 1 m out of the middle of its wall facing its nearest street, and that wall's normal.</summary>
+        /// <summary>A footprint's entrance: 1 m out of the middle of the wall the frontage rule reads (a strip
+        /// centre's facing its lot, any other its nearest street: CityMeshes.EntranceWall), and that wall's normal.</summary>
         static bool FrontOf(CityMap map, int fi, out Vector2 p, out Vector2 n)
         {
             p = default; n = default;
-            var f = map.footprints[fi];
-            // the game's rule (EmitFootprint's shopfront, the audit's street wall): the wall facing the nearest street best
-            if (f.pts == null || f.pts.Length < 3 || !map.NearestRoadPoint(f.centre, 70f, true, out int ei, out float s, out _)) return false;
-            var to = (map.edges[ei].PointAt(s) - f.centre).normalized;
-            float best = 0.5f; int bi = -1;
-            for (int i = 0; i < f.pts.Length; i++)
-            {
-                var d = f.pts[(i + 1) % f.pts.Length] - f.pts[i];
-                if (d.sqrMagnitude < 4f) continue;
-                var nn = new Vector2(d.y, -d.x).normalized;
-                float dt = Vector2.Dot(nn, to);
-                if (dt > best) { best = dt; bi = i; }
-            }
-            if (bi < 0) return false;
-            var a = f.pts[bi]; var c = f.pts[(bi + 1) % f.pts.Length];
+            if (!CityMeshes.EntranceWall(map, fi, out var a, out var c)) return false;
             var dd = c - a;
             n = new Vector2(dd.y, -dd.x).normalized;
             p = (a + c) * 0.5f + n * 1f;

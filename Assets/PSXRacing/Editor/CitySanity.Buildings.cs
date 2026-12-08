@@ -36,12 +36,13 @@ namespace PSXRacing.EditorTools
     /// </summary>
     public static partial class CitySanity
     {
+        /// <summary>B1 alone (CitySanity.Run calls PartB1 with the other parts): its lines to city_sanity_b1.txt.</summary>
         public static void RunBuildings()
         {
-            sanityLines.Clear();
+            log = new StringBuilder();
             try { PartB1(); }
             catch (System.Exception ex) { Line("SANITY B1 FAILED (" + ex.GetType().Name + ": " + ex.Message + ")"); Debug.LogException(ex); }
-            Flush("city_sanity_b1.txt");
+            File.WriteAllText(Path.Combine(Root, "city_sanity_b1.txt"), log.ToString());
         }
 
         const float B1Tol = 0.15f;
@@ -432,7 +433,7 @@ namespace PSXRacing.EditorTools
             foreach (var b in list)
                 csv.AppendLine(string.Format(Inv, "{0},{1},{2},{3:0.000},{4:0.000},{5:0.000},{6:0.000},{7:0.000},{8:0.0},{9:0.0},{10:0.000},{11:0.000},{12:0.0},{13:0.0},{14:0.000},{15:0.000},{16:0.000},{17:0.000},{18:0.0},\"{19}\"",
                     b.id, CityMeshes.FloorKindNames[b.kind], b.core ? 1 : 0, b.sunkO, b.floO, b.sunkN, b.floN, b.plinthN, b.atO.x, b.atO.y, b.floorO, b.surfO, b.atN.x, b.atN.y, b.floorN, b.surfN, b.nO.x, b.nO.y, b.wallLen, CityAudit.LatLon(b.atO.x, b.atO.y)));
-            File.WriteAllText("city_sanity_b1.csv", csv.ToString());
+            File.WriteAllText(CsvPath("b1"), csv.ToString());
             var worst = new StringBuilder();
             worst.AppendLine("rank\tid\tkind\told_sunk\tnew_sunk\tnew_float\tx\tz\tnx\tnz\tfloor_old\tfloor_new\tsurface");
             for (int i = 0; i < Mathf.Min(80, list.Count); i++)
@@ -450,7 +451,7 @@ namespace PSXRacing.EditorTools
                 worst.AppendLine(string.Format(Inv, "{0}\t{1}\t{2}\t{3:0.00}\t{4:0.00}\t{5:0.00}\t{6:0.0}\t{7:0.0}\t{8:0.000}\t{9:0.000}\t{10:0.00}\t{11:0.00}\t{12:0.00}",
                     i + 1, b.id, CityMeshes.FloorKindNames[b.kind], b.sunkO, b.sunkN, b.floN, b.atN.x, b.atN.y, b.nN.x, b.nN.y, b.floorO, b.floorN, b.surfN));
             }
-            File.WriteAllText("city_sanity_b1_worst.tsv", worst.ToString());
+            File.WriteAllText(Path.Combine(Root, "city_sanity_b1_worst.tsv"), worst.ToString());
             Line($"B1 files: city_sanity_b1.csv ({list.Count} buildings), city_sanity_b1_worst.tsv; {clock.Elapsed.TotalMinutes:0.0} min in all");
         }
     }
