@@ -212,18 +212,22 @@ namespace PSXRacing.City
             var to = q - f.centre;
             if (to.sqrMagnitude < 1e-4f) return float.NaN;
             to.Normalize();
-            float hi = float.NegativeInfinity;
-            int n = pts.Length;
+            // the entrance: the ONE wall facing that way best (the shopfront's own rule) - a building square to a
+            // corner has two walls half facing it, and the higher one's ground would leave the other's shops under
+            // a tall band of wall
+            int n = pts.Length, best = -1;
+            float bestDot = 0.5f;
             for (int i = 0; i < n; i++)
             {
-                Vector2 a = pts[i], c = pts[(i + 1) % n], d = c - a;
+                Vector2 d = pts[(i + 1) % n] - pts[i];
                 float len = d.magnitude;
                 if (len < 2f) continue;
-                var nn = new Vector2(d.y, -d.x) / len;
-                if (Vector2.Dot(nn, to) <= 0.5f) continue;
-                hi = Mathf.Max(hi, FrontHigh(map, a, c, nn));
+                float dt = Vector2.Dot(new Vector2(d.y, -d.x) / len, to);
+                if (dt > bestDot) { bestDot = dt; best = i; }
             }
-            return float.IsNegativeInfinity(hi) ? float.NaN : hi;
+            if (best < 0) return float.NaN;
+            Vector2 wa = pts[best], wc = pts[(best + 1) % n], wd = wc - wa;
+            return FrontHigh(map, wa, wc, new Vector2(wd.y, -wd.x).normalized);
         }
 
         /// <summary>The highest frontage along a wall, every metre at most.</summary>
@@ -369,9 +373,14 @@ namespace PSXRacing.City
                 lo = Mathf.Min(lo, FrontGround(map, p.x, p.y));
             }
             if (lo > floor - 0.10f) return y0;
+            // a base course, not a blank wall: where the ground falls more than a plinth's height below the
+            // floor the storeys go on down to it (a hillside building's lower floor, its windows), as before
+            if (floor - lo > PlinthMaxM) return y0;
             FloorPlinth(tm, a, c, y0, floor, n);
             return floor;
         }
+        /// <summary>The tallest stone plinth a wall that is not a shopfront takes under its floor.</summary>
+        const float PlinthMaxM = 1.2f;
 
         /// <summary>A stone plinth (column 7's stone under the building's tint: the facade bucket, no draw) from y0 to y1.</summary>
         static void FloorPlinth(TileMeshes tm, Vector2 a, Vector2 c, float y0, float y1, Vector2 outward)
