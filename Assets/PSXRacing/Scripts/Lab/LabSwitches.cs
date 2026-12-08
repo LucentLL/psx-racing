@@ -435,13 +435,13 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "lotfix", group = LabGroup.World, name = "LOTS: A WAY IN FROM THE STREET", when = LabWhen.BuiltIn,
-                look = "Built into the city tiles: a parking lot that meets a street and had no driveway (its frontage near a corner or on a short block) gets a curb cut and a paved way in; a lot's own kerb is judged from the street's drawn edge; a lot still without a way in keeps no kerb on its street side (never shut all round). PSX_CITY_LOTFIX=0 = as before. A city bake (and charlotte_lotent.bytes v3).",
+                look = "DEFAULT OFF (review not passed: most lots with no way in from a street still have none - their service roads are not in the map). Built into the city tiles: a parking lot that meets a street and had no driveway (its frontage near a corner or on a short block) gets a street curb cut and a paved way in; a lot's own kerb is judged from the street's drawn edge; a lot still without a way in keeps no kerb on its street side and gets a kerb gap facing its nearest street. PSX_CITY_LOTFIX=1 = on. Bake-time, not live: an in-game A/B needs two city bakes (and charlotte_lotent3.bytes v4).",
                 env = new[] { "PSX_CITY_LOTFIX" }, requires = "CityMeshes.LotFixOn",
             });
             Register(new LabRow
             {
                 id = "groundfix", group = LabGroup.World, name = "ONE GROUND (NONE UNDER ROADS)", when = LabWhen.BuiltIn,
-                look = "Built into the city tiles: the grass and concrete ground is no longer drawn under roads, junctions, lots, walks and plain buildings (it lay 10 cm under them, never seen, drawn every frame); a lot piece under a road is not drawn either. Fewer ground triangles; nothing seen changes. PSX_CITY_GROUNDFIX=0 = as before; =roads keeps the ground under buildings. A city bake.",
+                look = "DEFAULT OFF (review not passed: the ground seen in narrow gaps is not down). Built into the city tiles: the grass and concrete ground is no longer drawn under roads, junctions, lots, walks and plain buildings (it lay 10 cm under them, never seen, drawn every frame); a lot piece under a road is not drawn either. Fewer ground triangles; nothing seen changes. PSX_CITY_GROUNDFIX=1 = on; =roads keeps the ground under buildings. Bake-time, not live: an in-game A/B needs two city bakes.",
                 env = new[] { "PSX_CITY_GROUNDFIX" }, requires = "CityMeshes.GroundFixOn",
             });
             Register(new LabRow

@@ -31,15 +31,18 @@ namespace PSXRacing.City
     // ======================================================================
     public static partial class CityMeshes
     {
-        public static bool GroundFixOn = System.Environment.GetEnvironmentVariable("PSX_CITY_GROUNDFIX") != "0";
+        // (fix round 12-07: default OFF - G2, the ground seen in gaps, is not down yet; PSX_CITY_GROUNDFIX=1 on, =roads the roads alone)
+        public static bool GroundFixOn = System.Environment.GetEnvironmentVariable("PSX_CITY_GROUNDFIX") == "1" || System.Environment.GetEnvironmentVariable("PSX_CITY_GROUNDFIX") == "roads";
         public static bool GroundFixBuildings = System.Environment.GetEnvironmentVariable("PSX_CITY_GROUNDFIX") != "roads";
 
-        /// <summary>The lattice triangles seen and dropped since the last reset, and the time it took.</summary>
+        /// <summary>The lattice triangles seen and dropped since the last reset, and the time it took (and the
+        /// longest single step of the sliced build: a live tile build's spike).</summary>
         public static class GroundFixStats
         {
-            public static long trisIn, trisDropped, ticks;
-            public static void Reset() { trisIn = trisDropped = ticks = 0; }
+            public static long trisIn, trisDropped, ticks, maxStepTicks;
+            public static void Reset() { trisIn = trisDropped = ticks = maxStepTicks = 0; }
             public static double Ms => ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            public static double MaxStepMs => maxStepTicks * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
         }
 
         const int GfN = 512;
@@ -72,7 +75,12 @@ namespace PSXRacing.City
         {
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             try { GfPhase(map, tm, tx, tz, phase); }
-            finally { GroundFixStats.ticks += System.Diagnostics.Stopwatch.GetTimestamp() - t0; }
+            finally
+            {
+                long dt = System.Diagnostics.Stopwatch.GetTimestamp() - t0;
+                GroundFixStats.ticks += dt;
+                if (dt > GroundFixStats.maxStepTicks) GroundFixStats.maxStepTicks = dt;
+            }
         }
 
         static int gfBaseG, gfBaseP;

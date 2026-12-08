@@ -114,7 +114,7 @@ namespace PSXRacing.EditorTools
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var A = CityMeshes.LotEntranceAudit(map, trims, proc);
             var csv = new StringBuilder("lot,x,z,area_m2,state,why,sealed_all_round,street_m,street\n");
-            int none = 0, sealedN = 0, meets = 0, meetsSealed = 0, w60 = 0, w150 = 0;
+            int none = 0, sealedN = 0, meets = 0, meetsSealed = 0, w60 = 0, w150 = 0, blockedOwn = 0, blockedThrough = 0;
             double noneM2 = 0;
             var why = new SortedDictionary<string, int>();
             for (int li = 0; li < A.state.Length; li++)
@@ -125,7 +125,12 @@ namespace PSXRacing.EditorTools
                 bool shut = A.shut != null && A.shut[li];
                 if (A.state[li] != 3)
                 {
-                    if (shut) csv.AppendLine(string.Format(LtI, "{0},{1:0.0},{2:0.0},{3:0},{4},{5},{6},,", li, cx, cz, A.areaM2[li], A.state[li] == 1 ? "own" : "through", "", 1));
+                    // SERVED BUT BLOCKED (fix round, the review's L-3): its own way in or a lot it joins, yet shut all round as drawn
+                    if (shut)
+                    {
+                        if (A.state[li] == 1) blockedOwn++; else blockedThrough++;
+                        csv.AppendLine(string.Format(LtI, "{0},{1:0.0},{2:0.0},{3:0},{4},{5},{6},,", li, cx, cz, A.areaM2[li], A.state[li] == 1 ? "own" : "through", "served but shut all round", 1));
+                    }
                     continue;
                 }
                 none++; noneM2 += A.areaM2[li];
@@ -138,10 +143,16 @@ namespace PSXRacing.EditorTools
                 why[w] = (why.TryGetValue(w, out int c) ? c : 0) + 1;
                 csv.AppendLine(string.Format(LtI, "{0},{1:0.0},{2:0.0},{3:0},none,{4},{5},{6},{7}", li, cx, cz, A.areaM2[li], w.Replace(',', ';'), shut ? 1 : 0, d == float.MaxValue ? "" : d.ToString("0.0", LtI), st));
             }
-            log.AppendLine(string.Format(LtI, "SANITY L1 {0} (lots SEALED with no drivable way in: no usable entrance from a street and curb, wall or uncut street curb all round, as built, of {1} drawn lots; " +
-                "lots with no usable entrance from a street {2} ({3:0.0} ha), {4} of them MEET a street (ring within 15 m of its drawn edge), {5} of those sealed; {6} within 60 m of a street, {7} within 150 m, the rest further (their service roads are not in the map's road graph); " +
-                "{8} lots have their own way in, {9} are reached through a lot that has one; lots sealed all round in all {10}; {11} ms)",
-                sealedN, A.lots, none, noneM2 / 1e4, meets, meetsSealed, w60, w150, A.usable, A.served, A.curbedAllRound, clock.ElapsedMilliseconds));
+            // (fix round, the review's L-1) THE HEADLINE IS THE BASELINE'S: lots with no drivable way in from a street - no
+            // usable entrance as built (a 3 m path off the lane through the street's CUT curb, paved all the way, no lot kerb,
+            // island, building or stall row across it, no metre over 20%) and not reached through a lot that has one. A
+            // kerb gap facing a street with no curb cut there (the lot fix's gate) is NOT a way in; "sealed" is a sub-line.
+            log.AppendLine(string.Format(LtI, "SANITY L1 {0} (lots with no drivable way in from a street, as built, of {1} drawn lots: {2:0.0} ha; " +
+                "{3} of them SEALED (curb, wall or uncut street curb all round); {4} of them MEET a street (ring within 15 m of its drawn edge), {5} of those sealed; {6} within 60 m of a street, {7} within 150 m, the rest further (their service roads are not in the map's road graph); " +
+                "SERVED BUT BLOCKED {8} (own way in {9}, through a lot {10}: counted reached yet shut all round as drawn; target 0); " +
+                "{11} lots have their own way in, {12} are reached through a lot that has one; lots sealed all round in all {13}; {14} ms)",
+                none, A.lots, noneM2 / 1e4, sealedN, meets, meetsSealed, w60, w150, blockedOwn + blockedThrough, blockedOwn, blockedThrough, A.usable, A.served, A.curbedAllRound, clock.ElapsedMilliseconds));
+            log.AppendLine(string.Format(LtI, "  L1 sealed (sub-line): {0} of the {1} with no way in are shut all round; served but blocked {2}", sealedN, none, blockedOwn + blockedThrough));
             foreach (var kv in why) log.AppendLine($"  L1 why: {kv.Value,5}  {kv.Key}");
             File.WriteAllText(Path.Combine(dir, "sanity_L1_" + tag + ".csv"), csv.ToString());
         }
@@ -200,13 +211,21 @@ namespace PSXRacing.EditorTools
             bool was = CityMeshes.GroundFixOn;
             // warm every table a build fills on the Uptown tile
             { var w = CityMeshes.Build(map, trims, proc, utx, utz); LtDestroy(w); }
+            // (fix round, the review's L-6) the build order alternates tile by tile - OLD first on even tiles, NEW first
+            // on odd ones - so neither side is timed warm after the other; and the drop's longest single step (the
+            // sliced build's spike on a phone, which builds its tiles live) is kept per side
+            var maxStep = new Dictionary<string, double>();
+            int tileNo = 0;
             foreach (var t in tiles)
             {
                 if (t.label == "sample") { if (clock.Elapsed.TotalSeconds > budgetS) break; sampled++; }
-                foreach (bool on in modes)
+                var order = new List<bool>(modes);
+                if ((tileNo++ & 1) == 1) order.Reverse();
+                foreach (bool on in order)
                 {
                     CityMeshes.GroundFixOn = on;
                     long fix0 = CityMeshes.GroundFixStats.ticks;
+                    CityMeshes.GroundFixStats.maxStepTicks = 0;
                     var c = System.Diagnostics.Stopwatch.StartNew();
                     var tm = CityMeshes.Build(map, trims, proc, t.tx, t.tz);
                     double ms = c.Elapsed.TotalMilliseconds;
@@ -215,6 +234,7 @@ namespace PSXRacing.EditorTools
                     var r = LtMeasure(tm);
                     LtDestroy(tm);
                     string key = (t.label == "sample" ? "sample" : t.label) + (on ? "|new" : "|old");
+                    maxStep[key] = System.Math.Max(maxStep.TryGetValue(key, out double ms0) ? ms0 : 0.0, CityMeshes.GroundFixStats.MaxStepMs);
                     var ac = Acc(key);
                     ac.tiles++; ac.latM2 += r.latM2; ac.g1RoadM2 += r.g1RoadM2; ac.g1BldM2 += r.g1BldM2; ac.g1TwiceM2 += r.g1TwiceM2; ac.g1M2 += r.g1M2;
                     ac.holeM2 += r.holeM2; ac.sliverM2 += r.sliverM2; ac.ms += ms; ac.fixMs += fixMs;
@@ -225,7 +245,7 @@ namespace PSXRacing.EditorTools
                         float.IsNaN(r.hx) ? "" : (o.x + r.hx).ToString("0.0", LtI), float.IsNaN(r.hx) ? "" : (o.z + r.hz).ToString("0.0", LtI),
                         float.IsNaN(r.sx) ? "" : (o.x + r.sx).ToString("0.0", LtI), float.IsNaN(r.sx) ? "" : (o.z + r.sz).ToString("0.0", LtI),
                         r.latTris, r.groundTris, r.allTris, r.subMeshes, ms));
-                    if (on == modes[modes.Count - 1]) worst.Add((r.g1M2, r.holeM2 + r.sliverM2, t.tx, t.tz, t.label, o.x + r.hx, o.z + r.hz, o.x + r.sx, o.z + r.sz));
+                    if (on == modes[modes.Count - 1] || modes.Count == 1) worst.Add((r.g1M2, r.holeM2 + r.sliverM2, t.tx, t.tz, t.label, o.x + r.hx, o.z + r.hz, o.x + r.sx, o.z + r.sz));
                 }
             }
             CityMeshes.GroundFixOn = was;
@@ -241,7 +261,7 @@ namespace PSXRacing.EditorTools
                 log.AppendLine($"  [{set}, {unit}, {(A0 ?? A1)?.tiles ?? 0} tiles] OLD | NEW");
                 log.AppendLine($"    G1 stacked ground m2: {F(A0, a => a.g1M2, kk, "0")} | {F(A1, a => a.g1M2, kk, "0")}   (under a road/lot/walk {F(A0, a => a.g1RoadM2, kk, "0")} | {F(A1, a => a.g1RoadM2, kk, "0")}; under a building {F(A0, a => a.g1BldM2, kk, "0")} | {F(A1, a => a.g1BldM2, kk, "0")}; lattice twice {F(A0, a => a.g1TwiceM2, kk, "0")} | {F(A1, a => a.g1TwiceM2, kk, "0")}); lattice drawn m2 {F(A0, a => a.latM2, kk, "0")} | {F(A1, a => a.latM2, kk, "0")}");
                 log.AppendLine($"    G2 holes m2: nothing drawn {F(A0, a => a.holeM2, kk, "0.0")} | {F(A1, a => a.holeM2, kk, "0.0")}; lattice seen in a gap under 1 m {F(A0, a => a.sliverM2, kk, "0.0")} | {F(A1, a => a.sliverM2, kk, "0.0")}");
-                log.AppendLine($"    COST: lattice triangles {F(A0, a => a.latTris, kk, "0")} | {F(A1, a => a.latTris, kk, "0")}; ground mesh triangles {F(A0, a => a.groundTris, kk, "0")} | {F(A1, a => a.groundTris, kk, "0")}; all meshes' triangles {F(A0, a => a.allTris, kk, "0")} | {F(A1, a => a.allTris, kk, "0")}; submeshes (draw calls) {F(A0, a => a.subMeshes, kk, "0")} | {F(A1, a => a.subMeshes, kk, "0")}; build ms per tile {F(A0, a => a.ms / Mathf.Max(1, a.tiles), 1, "0.0")} | {F(A1, a => a.ms / Mathf.Max(1, a.tiles), 1, "0.0")} (the drop's own {F(A1, a => a.fixMs / Mathf.Max(1, a.tiles), 1, "0.0")})");
+                log.AppendLine($"    COST: lattice triangles {F(A0, a => a.latTris, kk, "0")} | {F(A1, a => a.latTris, kk, "0")}; ground mesh triangles {F(A0, a => a.groundTris, kk, "0")} | {F(A1, a => a.groundTris, kk, "0")}; all meshes' triangles {F(A0, a => a.allTris, kk, "0")} | {F(A1, a => a.allTris, kk, "0")}; submeshes (draw calls) {F(A0, a => a.subMeshes, kk, "0")} | {F(A1, a => a.subMeshes, kk, "0")}; build ms per tile {F(A0, a => a.ms / Mathf.Max(1, a.tiles), 1, "0.0")} | {F(A1, a => a.ms / Mathf.Max(1, a.tiles), 1, "0.0")} (the order alternating tile by tile; the drop's own {F(A1, a => a.fixMs / Mathf.Max(1, a.tiles), 1, "0.0")}, its longest single step {(maxStep.TryGetValue(set + "|new", out double mx) ? mx.ToString("0.0", LtI) : "-")} ms)");
                 if (set == "sample")
                 {
                     log.AppendLine(string.Format(LtI, "SANITY G1 {0:0} (m2 of ground drawn under another surface, city-wide est., {1}; OLD {2:0})", A1 != null ? A1.g1M2 * kk : A0.g1M2 * kk, A1 != null ? "NEW (ground fix on)" : "OLD", A0 != null ? A0.g1M2 * kk : double.NaN));
