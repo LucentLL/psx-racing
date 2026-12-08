@@ -172,7 +172,8 @@ namespace PSXRacing.City
                                 if (oe.edge == e.index && oe.side == side && Mathf.Abs(oe.s - s) < half + oe.half + LotFixDriveGapM) { clash = true; break; }
                             if (clash) { nearDrive++; continue; }
                             tried++;
-                            if (!LotPath(map, e, s, side, 0f, li, reach, false, false, false, out var info))
+                            // (round L2: and no metre steeper than 20 % on the way: the audit's own test as built)
+                            if (!LotPath(map, e, s, side, 0f, li, reach, false, false, true, out var info))
                             {
                                 if (info.why != "the lot is not reached") leMeetWhy[info.why] = (leMeetWhy.TryGetValue(info.why, out int c0) ? c0 : 0) + 1;
                                 continue;

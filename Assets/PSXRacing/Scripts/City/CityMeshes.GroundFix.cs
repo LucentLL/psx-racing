@@ -115,8 +115,15 @@ namespace PSXRacing.City
                     while (!GfFootprintsRun(map, tm, list)) { GfStepEnd(); yield return 0; GfStepStart(); }
                 }
             }
-            GfKeepNearDecks(map, tm);
-            if (GfOver()) { GfStepEnd(); yield return 0; GfStepStart(); }
+            gfSegList.Clear();
+            {
+                var o0 = tm.origin;
+                gfSegs.Clear();
+                map.EdgeSegsInRect(new Vector2(o0.x - 40f, o0.z - 40f), new Vector2(o0.x + TileSize + 40f, o0.z + TileSize + 40f), gfSegs);
+                gfSegList.AddRange(gfSegs);
+                gfSegList.Sort();
+            }
+            gfK = 0; while (!GfKeepNearDecksRun(map, tm)) { GfStepEnd(); yield return 0; GfStepStart(); }
             // 3. deep: covered, and every neighbour covered
             gfK = 1; while (!GfDeepRun()) { GfStepEnd(); yield return 0; GfStepStart(); }
             // 4. the lattice triangles wholly over deep samples are not drawn
@@ -168,6 +175,38 @@ namespace PSXRacing.City
                     }
                 }
                 if (GfOver()) { gfK++; gfRow = -1; return gfK >= list.Count; }
+            }
+            return true;
+        }
+
+        static readonly List<int> gfSegList = new List<int>(256);
+        /// <summary>GfKeepNearDecks in runs of road segments from gfK (the same segments, the same discs).</summary>
+        static bool GfKeepNearDecksRun(CityMap map, TileMeshes tm)
+        {
+            var o = tm.origin;
+            for (; gfK < gfSegList.Count; gfK++)
+            {
+                if (gfK > 0 && GfOver()) return false;
+                int packed = gfSegList[gfK];
+                var e = map.edges[packed >> 12]; int si = packed & 0xFFF;
+                if (si + 1 >= e.pts.Length) continue;
+                float s0 = e.s[si], s1 = e.s[si + 1];
+                float r = e.HalfMax + 3f;
+                int n = Mathf.Max(1, Mathf.CeilToInt((s1 - s0) / 2f));
+                for (int k = 0; k <= n; k++)
+                {
+                    float s = s0 + (s1 - s0) * k / n;
+                    if (!e.bridge && !e.ElevatedAt(s)) continue;
+                    var p = e.PointAt(s);
+                    int i0 = Mathf.Max(0, Mathf.FloorToInt((p.x - r - o.x) / GfStep)), i1 = Mathf.Min(GfN - 1, Mathf.CeilToInt((p.x + r - o.x) / GfStep));
+                    int j0 = Mathf.Max(0, Mathf.FloorToInt((p.y - r - o.z) / GfStep)), j1 = Mathf.Min(GfN - 1, Mathf.CeilToInt((p.y + r - o.z) / GfStep));
+                    for (int j = j0; j <= j1; j++)
+                        for (int i = i0; i <= i1; i++)
+                        {
+                            float dx = o.x + (i + 0.5f) * GfStep - p.x, dz = o.z + (j + 0.5f) * GfStep - p.y;
+                            if (dx * dx + dz * dz <= r * r) gfCov[j * GfN + i] = 0;
+                        }
+                }
             }
             return true;
         }

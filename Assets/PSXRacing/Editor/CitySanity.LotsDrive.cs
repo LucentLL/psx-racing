@@ -74,6 +74,21 @@ namespace PSXRacing.EditorTools
             if (parts.Contains("DRIVE")) LdDrive(map, trims, proc, dir, tag, log);
             if (parts.Contains("G")) LdGround(map, trims, proc, dir, tag, log);
             if (parts.Contains("DUMP")) LdDump(map, trims, proc, dir, tag, log);
+            if (parts.Contains("TILES"))
+            {
+                // the lamps and street trees of the tiles listed (PSX_SANITY_TILES: "tx,tz;tx,tz..."): the other side's count
+                ldMap = map; ldTrims = trims; ldProc = proc; ldFurniture.Clear();
+                var fcsv = new StringBuilder("tx,tz,lamps,street_trees\n");
+                foreach (var tt in (System.Environment.GetEnvironmentVariable("PSX_SANITY_TILES") ?? "").Split(';'))
+                {
+                    var c = tt.Split(',');
+                    if (c.Length < 2 || !int.TryParse(c[0], out int tx) || !int.TryParse(c[1], out int tz)) continue;
+                    var tm = CityMeshes.Build(map, trims, proc, tx, tz);
+                    fcsv.AppendLine(string.Format(LtI, "{0},{1},{2},{3}", tx, tz, tm != null && tm.lamps != null ? tm.lamps.Count : 0, tm != null && tm.streetTrees != null ? tm.streetTrees.Count : 0));
+                    LtDestroy(tm);
+                }
+                File.WriteAllText(Path.Combine(dir, "sanity_tiles_" + tag + ".csv"), fcsv.ToString());
+            }
             File.WriteAllText(Path.Combine(dir, "sanity_lots2_" + tag + ".txt"), log.ToString());
             foreach (var ln in log.ToString().Split('\n'))
                 if (ln.StartsWith("SANITY ")) Line(ln.TrimEnd('\r'));
