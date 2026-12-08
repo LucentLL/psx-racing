@@ -360,6 +360,7 @@ namespace PSXRacing.EditorTools
                 CityMeshes.FloorFixOn = string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("PSX_SANITY_B1_MODE")) ? true : System.Environment.GetEnvironmentVariable("PSX_SANITY_B1_MODE") != "0";
                 CityMeshes.FloorAudit = new List<CityMeshes.FloorRec>(1 << 16);
                 b1Samples = 0; b1Fallback = 0; System.Array.Clear(b1Over, 0, b1Over.Length);
+                CityMeshes.FloorDrawnStats.Reset();
                 long ms = 0, tris = 0, subs = 0; int done = 0;
                 var sw2 = System.Diagnostics.Stopwatch.StartNew();
                 foreach (var t in tiles)
@@ -393,6 +394,7 @@ namespace PSXRacing.EditorTools
                 }
                 Line($"B1 pass: tiles {skip}..{skip + done} of {allTiles}{(skip + done < allTiles ? " (PARTIAL: PSX_SANITY_B1_SKIP=" + (skip + done) + " for the rest)" : " (all)")} built in {ms / 1000f:0.0} s (FLOORFIX={(CityMeshes.FloorFixOn ? 1 : 0)} as built), {res.Count} buildings with an entrance wall, {b1Samples} surface samples ({b1Fallback * 100f / Mathf.Max(1, b1Samples):0.00}% outside the tile or over no drawn surface: the lattice), building triangles {tris}, building submeshes {subs}, {sw2.Elapsed.TotalMinutes:0.0} min");
                 Line($"B1 the drawn surface 1 m out over the rule's lattice frontage (what the floor rule does not see: walks, lot grades): {B1OverText()}");
+                Line($"B1 (round B2) PSX_CITY_FLOORFIX_DRAWN {(CityMeshes.FloorDrawnOn ? "ON" : "OFF")} as built: {CityMeshes.FloorDrawnStats.Line()}");
             }
             finally
             {

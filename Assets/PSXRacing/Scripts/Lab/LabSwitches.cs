@@ -477,6 +477,13 @@ namespace PSXRacing
                 look = "Built into the city tiles: a building that is not a house stands on the ground in front of its entrance - a shopfront's bays step with the walk or lot, a stone plinth where the ground falls away - not on its lowest corner (OLD: on a slope the lot or walk climbs the shop glass). Default NEW from PC108 (whole city: storefronts sunk more than 15 cm 12,441 -> 1,824; 54 more strip-centre bays sit a step high, round B2's); PSX_CITY_FLOORFIX=0 = the old floors. A city bake.",
                 env = new[] { "PSX_CITY_FLOORFIX" }, requires = "CityMeshes.FloorFixOn",
             });
+            // city faults B2 (12-07 night): the shop fronts' floors read off the tile's drawn walk / lot / ground
+            Register(new LabRow
+            {
+                id = "cityfloorsdrawn", group = LabGroup.World, name = "SHOP FLOORS FROM THE DRAWN SURFACE", when = LabWhen.BuiltIn,
+                look = "Built into the city tiles (with BUILDING FLOORS AT THE STREET): each shop front's door, its buried high end and its stone plinth read off the walk, lot or ground the tile actually draws in front of it, not PC108's model of it (OLD: doors up to half a metre under a walk's level backing, or a step over a lot). PSX_CITY_FLOORFIX_DRAWN=0 = PC108's floors. A city bake.",
+                env = new[] { "PSX_CITY_FLOORFIX_DRAWN" }, requires = "CityMeshes.FloorDrawnOn",
+            });
             Register(new LabRow
             {
                 id = "baymarks", group = LabGroup.World, name = "TURN BAY MARKINGS", when = LabWhen.BuiltIn,

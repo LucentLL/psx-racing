@@ -311,9 +311,10 @@ namespace PSXRacing.City
         /// end is buried by its own slope (a sill under the walk), never the door lifted over it.</summary>
         static float StepFloor(CityMap map, Vector2 pa, Vector2 pc, Vector2 n)
         {
-            float hi = FrontHigh(map, pa, pc, n);
+            // (round B2, CityMeshes.FloorDrawn.cs: the tile's drawn surface in front, where it draws one)
+            float hi = FrontHighD(map, pa, pc, n);
             var m = (pa + pc) * 0.5f + n * FrontOutM;
-            float door = FrontY(map, m);
+            float door = FrontD(map, m);
             return Mathf.Min(Mathf.Max(door, hi - StepBuryM), door + DoorFloatMaxM);
         }
 
@@ -379,7 +380,7 @@ namespace PSXRacing.City
                 Vector2 ra = Vector2.Lerp(a, c, (float)r0 / nf), rc = Vector2.Lerp(a, c, (float)r1 / nf);
                 // the plinth only where the ground in front can show under the run's floor (the review's D6: one wholly
                 // under the walk is not drawn; 0.10 m of margin for the drawn surface lying under the rule's ground)
-                bool plinth = FrontLow(fixMap, ra, rc, outward) < rf + 0.10f;
+                bool plinth = FrontLowD(fixMap, ra, rc, outward) < rf + 0.10f;
                 stepRuns.Add(new StepRun { i0 = r0, i1 = r1, rf = rf, rTop = Mathf.Min(rf + ShopFloorH, y1), plinth = plinth });
                 for (int i = r0; i < r1; i++) stepRunOf.Add(stepRuns.Count - 1);
                 lowF = Mathf.Min(lowF, rf);

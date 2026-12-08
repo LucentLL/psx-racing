@@ -83,7 +83,12 @@ namespace PSXRacing.EditorTools
             int oldWeather = RaceHandoff.WeatherOverride;
             RaceHandoff.WeatherOverride = 0;
             var keepPixels = PSXQuality.Current;
-            bool keepFix = CityMeshes.FloorFixOn;
+            bool keepFix = CityMeshes.FloorFixOn, keepDrawn = CityMeshes.FloorDrawnOn;
+            // (round B2) the variants: old = PSX_CITY_FLOORFIX=0, pc108 = the frontage model (PSX_CITY_FLOORFIX_DRAWN=0),
+            // new = the switches as set; PSX_B1_VARIANTS (default "old,new")
+            var variants = new List<string>();
+            foreach (var vn in (System.Environment.GetEnvironmentVariable("PSX_B1_VARIANTS") ?? "old,new").Split(','))
+                if (vn.Trim().Length > 0) variants.Add(vn.Trim().ToLowerInvariant());
             string dir = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots");
             Directory.CreateDirectory(dir);
             var go = new GameObject("~floorShotsWorld");
@@ -107,9 +112,10 @@ namespace PSXRacing.EditorTools
                     var eye = new Vector3(e2.x, gE + 2.0f, e2.y);
                     var aim = new Vector3(sp.p.x - sp.n.x * 1f, gW + 1.8f, sp.p.y - sp.n.y * 1f);
                     var rot = Quaternion.LookRotation(aim - eye);
-                    foreach (bool fix in new[] { false, true })
+                    foreach (string variant in variants)
                     {
-                        CityMeshes.FloorFixOn = fix;
+                        CityMeshes.FloorFixOn = variant != "old";
+                        CityMeshes.FloorDrawnOn = variant != "pc108" && keepDrawn;
                         world.DropAll();
                         world.EnsureRing(eye, world.ring);
                         foreach (int hour in hours)
@@ -127,7 +133,7 @@ namespace PSXRacing.EditorTools
                             var shown = PSXScreenshotTool.Dithered(rt);
                             var tex = CityFarShots.Read(shown);
                             var big = CityFarShots.PointTo(tex, DispW, DispH);
-                            string file = $"b1_{sp.name}_{TimeOfDay.All[hour].name.ToLowerInvariant()}_{(fix ? "new" : "old")}.png";
+                            string file = $"b1_{sp.name}_{TimeOfDay.All[hour].name.ToLowerInvariant()}_{variant}.png";
                             File.WriteAllBytes(Path.Combine(dir, file), big.EncodeToPNG());
                             if (big != tex) Object.DestroyImmediate(big);
                             Object.DestroyImmediate(tex);
@@ -143,6 +149,7 @@ namespace PSXRacing.EditorTools
             finally
             {
                 CityMeshes.FloorFixOn = keepFix;
+                CityMeshes.FloorDrawnOn = keepDrawn;
                 PSXQuality.Current = keepPixels;
                 RaceHandoff.WeatherOverride = oldWeather;
                 if (world != null) world.DropAll();
