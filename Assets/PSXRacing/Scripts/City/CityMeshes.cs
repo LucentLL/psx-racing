@@ -2436,6 +2436,7 @@ namespace PSXRacing.City
             Phase(5);
             yield return 0;
             stepPhase = 6; stepItem = -1; stepPart = 0;
+            foreach (var _ in FloorDrawnGatherSteps(map, buildings, tx, tz)) yield return 0;   // city faults B2 (CityMeshes.FloorDrawn.cs): the shop fronts read this tile's drawn surfaces
             BuildBuildings(map, buildings, tm, tx, tz);
             Phase(6);
             yield return 0;
@@ -12087,7 +12088,6 @@ namespace PSXRacing.City
         static void BuildBuildings(CityMap map, Dictionary<long, List<CityBuildings.B>> buildings,
                                    TileMeshes tm, int tx, int tz)
         {
-            FloorDrawnBegin(new Vector2(tx * TileSize, tz * TileSize));   // city faults B2 (CityMeshes.FloorDrawn.cs): the shop fronts read this tile's drawn surfaces
             long key = ((long)tx << 24) ^ (tz & 0xFFFFFF);
             if (buildings == null || !buildings.TryGetValue(key, out var list)) return;
 

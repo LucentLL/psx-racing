@@ -52,14 +52,35 @@ namespace PSXRacing.City
         public static class FloorDrawnStats
         {
             public static long gatherTicks, readTicks, tris, reads, drawn, model;
-            public static int tiles;
-            public static double maxGatherMs;
-            public static void Reset() { gatherTicks = readTicks = tris = reads = drawn = model = 0; tiles = 0; maxGatherMs = 0; }
+            public static int tiles, pads, padRuns, padsTooTall;
+            public static double maxGatherMs, maxChunkMs, padM2, padMaxFace;
+            public static void Reset() { gatherTicks = readTicks = tris = reads = drawn = model = 0; tiles = pads = padRuns = padsTooTall = 0; maxGatherMs = maxChunkMs = padM2 = padMaxFace = 0; }
             public static string Line()
             {
                 double f = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
-                return $"drawn frontage reads: {tiles} tiles gathered ({tris} triangles) in {gatherTicks * f:0} ms (max {maxGatherMs:0.0} ms a tile), {reads} reads in {readTicks * f:0} ms: {drawn} on a drawn surface, {model} on the model (outside the tile or over nothing)";
+                return $"drawn frontage reads: {tiles} tiles gathered ({tris} triangles) in {gatherTicks * f:0} ms (max {maxGatherMs:0.0} ms a tile, the longest step {maxChunkMs:0.0} ms), {reads} reads in {readTicks * f:0} ms: {drawn} on a drawn surface, {model} on the model (outside the tile or over nothing); " +
+                       $"raised walks (PSX_CITY_FLOORFIX_PADS {(FloorPadsOn ? "ON" : "OFF")}): {pads} bays in {padRuns} runs, {padM2:0} m2, tallest face {padMaxFace:0.00} m, {padsTooTall} steep bays left buried (a face over {PadMaxFaceM:0.0} m)";
             }
+        }
+
+        /// <summary>The building floors cached (FrontFloor) under which setting of the switch: a run that builds both
+        /// (the sanity check, the shots) reads each with its own.</summary>
+        static bool floorCacheDrawn;
+        static void FloorCacheSwitch()
+        {
+            if (floorCacheDrawn == FloorDrawnOn) return;
+            floorCache.Clear();
+            floorCacheDrawn = FloorDrawnOn;
+        }
+
+        /// <summary>The ground a wall's plinth stands over at plan point p (<see cref="PlinthBelowFloor"/>): the tile's
+        /// drawn surface (round B2: a plinth only where the ground in front really falls below the floor), else - the
+        /// switch off, outside the tile - the lattice as PC108 read it.</summary>
+        static float PlinthGround(CityMap map, Vector2 p)
+        {
+            float g = FrontGround(map, p.x, p.y);
+            if (!fdTile || !inBuild || skylineBuild || proxyBuild) return g;
+            return FdTop(p, FrontY(map, p) + FdOverM, out float y) ? y : g;
         }
 
         static List<int>[] FdNewGrid()
@@ -69,42 +90,110 @@ namespace PSXRacing.City
             return g;
         }
 
-        /// <summary>A tile's building phase begins (BuildBuildings): the next frontage read gathers its surfaces.</summary>
+        /// <summary>The building phase of a tile begins: the frontage reads gather its surfaces.</summary>
         static void FloorDrawnBegin(Vector2 tileMin)
         {
             fdTile = FloorFixOn && FloorDrawnOn;
-            fdGathered = false;
+            fdGathered = false; fdGathering = false;
             fdMin = tileMin;
         }
 
-        /// <summary>This tile's drawn surfaces (the ground mesh's slots, the road mesh's - its lots - and the lot
-        /// islands still to be flushed), the faces that look up, gridded in 4 m cells.</summary>
-        static void FdGather()
+        /// <summary>Triangles gathered a step of the time-sliced build (about 2-3 ms in the editor; the city perf
+        /// probe's big step is 8 ms).</summary>
+        const int FdChunkTris = 12000;
+        static bool fdGathering;
+        static int fdSlot, fdPass, fdK, fdIsland;
+        static long fdTileTicks;
+
+        /// <summary>TileSteps, before BuildBuildings (city faults B2): the tile's drawn surfaces gathered a chunk a
+        /// step, on a tile with a building that is not a house (a frontage to read); elsewhere nothing.</summary>
+        static IEnumerable<int> FloorDrawnGatherSteps(CityMap map, Dictionary<long, List<CityBuildings.B>> buildings, int tx, int tz)
         {
-            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-            fdGathered = true;
+            FloorDrawnBegin(new Vector2(tx * TileSize, tz * TileSize));
+            if (!fdTile || !FloorDrawnTileWants(map, buildings, tx, tz)) yield break;
+            FdGatherReset();
+            while (!FdGatherChunk(FdChunkTris)) { yield return 0; stepPhase = 6; stepItem = -2; stepPart = 40; }
+            stepItem = -1; stepPart = 0;
+        }
+
+        /// <summary>Does this tile stand a building whose floor reads its frontage (a non-house footprint, a fill box)?</summary>
+        static bool FloorDrawnTileWants(CityMap map, Dictionary<long, List<CityBuildings.B>> buildings, int tx, int tz)
+        {
+            var list = map.FootprintsInTile(tx, tz);
+            if (list != null)
+                foreach (int fi in list)
+                {
+                    var f = map.footprints[fi];
+                    if (f.propKind == 0 && !f.hidden && f.style != 3 && !f.gable && f.landmark == 0) return true;
+                }
+            long key = ((long)tx << 24) ^ (tz & 0xFFFFFF);
+            if (buildings != null && buildings.TryGetValue(key, out var bl))
+                foreach (var b in bl) if (b.kind == 0 && !b.gable) return true;
+            return false;
+        }
+
+        static void FdGatherReset()
+        {
             fdTris.Clear();
             foreach (var l in fdGrid) l.Clear();
+            fdSlot = 0; fdPass = 0; fdK = 0; fdIsland = 0; fdTileTicks = 0;
+            fdGathering = true;
+        }
+
+        /// <summary>This tile's drawn surfaces (the ground mesh's slots, the road mesh's - its lots - and the lot
+        /// islands still to be flushed), the faces that look up, gridded in 4 m cells: up to <paramref name="budget"/>
+        /// triangles more; true when all are in.</summary>
+        static bool FdGatherChunk(int budget)
+        {
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             var o = tileOrigin;
-            for (int si = 0; si < buckets.Length; si++)
+            int done = 0;
+            for (; fdSlot < buckets.Length; fdSlot++, fdPass = 0, fdK = 0)
             {
-                var sl = (Slot)si;
-                bool want = sl == Slot.Ground || sl == Slot.Pavement || sl == Slot.Sidewalk || sl == Slot.MedianBed || sl == Slot.WalkPaver || sl == Slot.Concrete || RoadSlot(si, out _, out _);
+                var sl = (Slot)fdSlot;
+                bool want = sl == Slot.Ground || sl == Slot.Pavement || sl == Slot.Sidewalk || sl == Slot.MedianBed || sl == Slot.WalkPaver || sl == Slot.Concrete || RoadSlot(fdSlot, out _, out _);
                 if (!want) continue;
-                var bk = buckets[si];
-                for (int pass = 0; pass < 2; pass++)
+                var bk = buckets[fdSlot];
+                for (; fdPass < 2; fdPass++, fdK = 0)
                 {
-                    var tl = pass == 0 ? bk.t : bk.tn;
+                    var tl = fdPass == 0 ? bk.t : bk.tn;
                     if (tl == null) continue;
-                    for (int k = 0; k + 2 < tl.Count; k += 3) FdAdd(bk.v[tl[k]] + o, bk.v[tl[k + 1]] + o, bk.v[tl[k + 2]] + o);
+                    for (; fdK + 2 < tl.Count; fdK += 3)
+                    {
+                        if (done >= budget) { FdChunkEnd(t0, false); return false; }
+                        FdAdd(bk.v[tl[fdK]] + o, bk.v[tl[fdK + 1]] + o, bk.v[tl[fdK + 2]] + o);
+                        done++;
+                    }
                 }
             }
             // the lot islands' tops (laid into the ground at the end of the build)
-            foreach (var piece in islandTops)
+            for (; fdIsland < islandTops.Count; fdIsland++)
+            {
+                var piece = islandTops[fdIsland];
                 for (int k = 1; k + 1 < piece.Count; k++) FdAdd(piece[0] + o, piece[k + 1] + o, piece[k] + o);
+            }
+            FdChunkEnd(t0, true);
+            return true;
+        }
+
+        static void FdChunkEnd(long t0, bool last)
+        {
             long dt = System.Diagnostics.Stopwatch.GetTimestamp() - t0;
-            FloorDrawnStats.gatherTicks += dt; FloorDrawnStats.tiles++;
-            FloorDrawnStats.maxGatherMs = System.Math.Max(FloorDrawnStats.maxGatherMs, dt * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
+            fdTileTicks += dt;
+            FloorDrawnStats.gatherTicks += dt;
+            double f = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            FloorDrawnStats.maxChunkMs = System.Math.Max(FloorDrawnStats.maxChunkMs, dt * f);
+            if (!last) return;
+            fdGathered = true; fdGathering = false;
+            FloorDrawnStats.tiles++;
+            FloorDrawnStats.maxGatherMs = System.Math.Max(FloorDrawnStats.maxGatherMs, fdTileTicks * f);
+        }
+
+        /// <summary>The whole gather at once (a read before the steps gathered it: a build outside TileSteps' order).</summary>
+        static void FdGather()
+        {
+            if (!fdGathering) FdGatherReset();
+            while (!FdGatherChunk(int.MaxValue)) { }
         }
 
         static void FdAdd(Vector3 a, Vector3 b, Vector3 c)
@@ -209,6 +298,106 @@ namespace PSXRacing.City
             }
             float side = top - Mathf.Max(0f, off - w - level) * 0.25f;
             return Mathf.Max(g, side);
+        }
+
+        // ------------------------------------------------------------------
+        //  THE RAISED WALK (round B2; the brief: "where a strip centre's lot
+        //  slopes along the front, the walk in front may follow the bay floors
+        //  (a raised walk with a curb to the lot is the real form)"). A bay whose
+        //  lot rises along it more than a step takes - its door at the lot, its
+        //  high end buried past PadNeedM - stands instead at the HIGHEST lot in
+        //  front of it, on a level concrete walk PadDeepM deep (under its 1.3 m
+        //  canopy and past it), with a face down to the lot along its edge and
+        //  down to the lot or the next bay's walk at its ends: the strip centre's
+        //  stepped walk on a hill. In the ground mesh's walk slot (no new draw,
+        //  the ground's collider: a car meets its face as it meets a curb).
+        //  Never a face over PadMaxFaceM (a loading dock, not a walk): that bay
+        //  stays stepped as PC108 drew it.
+        // ------------------------------------------------------------------
+        /// <summary>Round B2: the raised walks; PSX_CITY_FLOORFIX_PADS=0: none (the steep bays stay stepped, their high ends buried).</summary>
+        public static bool FloorPadsOn = System.Environment.GetEnvironmentVariable("PSX_CITY_FLOORFIX_PADS") != "0";
+        const float PadDeepM = 2.0f;
+        /// <summary>A bay whose high end would stay buried more than this stands on a raised walk.</summary>
+        const float PadNeedM = 0.12f;
+        public const float PadMaxFaceM = 1.0f;
+        /// <summary>The walk starts this far inside the wall (no seam at the shop's foot) and its faces go this far into the lot.</summary>
+        const float PadInM = 0.05f, PadSinkM = 0.05f;
+        static readonly float[] padDepths = { 0.3f, FrontOutM, PadDeepM };
+
+        /// <summary>A raised walk in front of [pa, pc]: its top, the highest drawn surface under it (along the wall
+        /// every metre, 0.3 m, 1 m and its depth out); false where its face would stand over <see cref="PadMaxFaceM"/>.</summary>
+        static bool PadFits(CityMap map, Vector2 pa, Vector2 pc, Vector2 n, out float top)
+        {
+            float len = Vector2.Distance(pa, pc);
+            int k = Mathf.Max(2, Mathf.CeilToInt(len));
+            top = float.NegativeInfinity;
+            float low = float.PositiveInfinity;
+            foreach (float d in padDepths)
+                for (int j = 0; j <= k; j++)
+                {
+                    float y = FrontD(map, Vector2.Lerp(pa, pc, j / (float)k) + n * d);
+                    top = Mathf.Max(top, y);
+                    if (d == PadDeepM) low = Mathf.Min(low, y);
+                }
+            if (top - low > PadMaxFaceM) { FloorDrawnStats.padsTooTall++; return false; }
+            return true;
+        }
+
+        /// <summary>The raised walk in front of the run [ra, rc] (<paramref name="fronts"/> bays) at <paramref name="top"/>:
+        /// the level slab, its face along the lot, its ends down to the lot or to a lower neighbour's walk
+        /// (<paramref name="leftTop"/> / <paramref name="rightTop"/>: the neighbouring runs' walks, NaN none; a higher
+        /// neighbour draws the step itself). The walk's own texture, V in metres from its curb's nose (no stretch).</summary>
+        static void EmitPad(TileMeshes tm, CityMap map, Vector2 ra, Vector2 rc, Vector2 n, float top, float leftTop, float rightTop, int fronts)
+        {
+            float len = Vector2.Distance(ra, rc);
+            if (len < 0.05f) return;
+            var bk = buckets[(int)Slot.Sidewalk];
+            bool keepNc = Bucket.NoCollide; Bucket.NoCollide = false;
+            Vector2 dir = (rc - ra) / len;
+            float vS = walkBandV[2];
+            Vector2 a0 = ra - n * PadInM, a1 = ra + n * PadDeepM, c1 = rc + n * PadDeepM, c0 = rc - n * PadInM;
+            float uL = len / WalkTexM, vD = (PadDeepM + PadInM) / WalkTexM;
+            bk.Up(L(a0, top, tm), L(a1, top, tm), L(c1, top, tm), L(c0, top, tm),
+                  new Vector2(0f, vS + vD), new Vector2(0f, vS), new Vector2(uL, vS), new Vector2(uL, vS + vD));
+            float lowest = top;
+            // the face along the lot, every metre or so, its foot a little into the lot
+            int k = Mathf.Max(1, Mathf.CeilToInt(len / 1.5f));
+            var o3 = new Vector3(n.x, 0f, n.y);
+            float yPrev = Mathf.Min(FrontD(map, a1), top) - PadSinkM;
+            for (int j = 1; j <= k; j++)
+            {
+                Vector2 p = Vector2.Lerp(a1, c1, (j - 1) / (float)k), q = Vector2.Lerp(a1, c1, j / (float)k);
+                float yq = Mathf.Min(FrontD(map, q), top) - PadSinkM;
+                float up = (j - 1) / (float)k * uL, uq = j / (float)k * uL;
+                bk.Face(L(p, yPrev, tm), L(p, top, tm), L(q, top, tm), L(q, yq, tm), o3,
+                        new Vector2(up, vS + (top - yPrev) / WalkTexM), new Vector2(up, vS), new Vector2(uq, vS), new Vector2(uq, vS + (top - yq) / WalkTexM));
+                lowest = Mathf.Min(lowest, Mathf.Min(yPrev, yq));
+                yPrev = yq;
+            }
+            // the ends: down to a lower neighbour's walk, or to the lot
+            for (int side = 0; side < 2; side++)
+            {
+                float nb = side == 0 ? leftTop : rightTop;
+                if (!float.IsNaN(nb) && nb >= top - 0.005f) continue;   // the higher (or level) neighbour's step, or none
+                Vector2 e0 = side == 0 ? a0 : c0, e1 = side == 0 ? a1 : c1;
+                var f3 = side == 0 ? new Vector3(-dir.x, 0f, -dir.y) : new Vector3(dir.x, 0f, dir.y);
+                const int ke = 3;
+                float yA = float.IsNaN(nb) ? Mathf.Min(FrontD(map, e0 + n * (PadInM + 0.3f)), top) - PadSinkM : nb;
+                for (int j = 1; j <= ke; j++)
+                {
+                    Vector2 p = Vector2.Lerp(e0, e1, (j - 1) / (float)ke), q = Vector2.Lerp(e0, e1, j / (float)ke);
+                    float yB = float.IsNaN(nb) ? Mathf.Min(FrontD(map, q), top) - PadSinkM : nb;
+                    float dp = (j - 1) / (float)ke * vD * WalkTexM, dq = j / (float)ke * vD * WalkTexM;
+                    bk.Face(L(p, yA, tm), L(p, top, tm), L(q, top, tm), L(q, yB, tm), f3,
+                            new Vector2(dp / WalkTexM, vS + (top - yA) / WalkTexM), new Vector2(dp / WalkTexM, vS), new Vector2(dq / WalkTexM, vS), new Vector2(dq / WalkTexM, vS + (top - yB) / WalkTexM));
+                    lowest = Mathf.Min(lowest, Mathf.Min(yA, yB));
+                    yA = yB;
+                }
+            }
+            Bucket.NoCollide = keepNc;
+            FloorDrawnStats.pads += fronts; FloorDrawnStats.padRuns++;
+            FloorDrawnStats.padM2 += len * (PadDeepM + PadInM);
+            FloorDrawnStats.padMaxFace = System.Math.Max(FloorDrawnStats.padMaxFace, top - lowest - PadSinkM);
         }
 
         /// <summary><see cref="FrontHigh"/> / <see cref="FrontLow"/> on <see cref="FrontD"/>: a shop front's frontage, every metre at most.</summary>
