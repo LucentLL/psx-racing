@@ -449,7 +449,7 @@ namespace PSXRacing.EditorTools
             if (tiles.Count > maxTiles) tiles.RemoveRange(maxTiles, tiles.Count - maxTiles);
             Line($"B1 setup: {cand} footprints (not houses, not models) + {boxes} fill boxes on {tiles.Count} tiles{(box ? " (box " + bs + ")" : " (the whole city)")}; map + trims + lots {clock.ElapsedMilliseconds} ms; FLOORFIX switch default {(CityMeshes.FloorFixOn ? "ON" : "OFF")}");
 
-            bool keepFix = CityMeshes.FloorFixOn;
+            bool keepFix = CityMeshes.FloorFixOn, keepDrawnP = CityMeshes.FloorDrawnOn;
             var surf = new B1Surf();
             var res = new Dictionary<int, B1Res>();
             var verifyLines = new List<string>();
@@ -529,6 +529,10 @@ namespace PSXRacing.EditorTools
 
                 // ---- THE WHOLE PASS: every tile, NEW as built (both rules' floors in each record) ----
                 CityMeshes.FloorFixOn = string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("PSX_SANITY_B1_MODE")) ? true : System.Environment.GetEnvironmentVariable("PSX_SANITY_B1_MODE") != "0";
+                // (round B2 fix) PSX_SANITY_B1_DRAWN=0 / 1: the whole pass alone with PSX_CITY_FLOORFIX_DRAWN off / on (PC108's
+                // as-built pass in the same editor as NEW's pictures)
+                string b1Drawn = System.Environment.GetEnvironmentVariable("PSX_SANITY_B1_DRAWN");
+                if (b1Drawn == "0") CityMeshes.FloorDrawnOn = false; else if (b1Drawn == "1") CityMeshes.FloorDrawnOn = true;
                 CityMeshes.FloorAudit = new List<CityMeshes.FloorRec>(1 << 16);
                 b1Samples = 0; b1Fallback = 0; System.Array.Clear(b1Over, 0, b1Over.Length);
                 CityMeshes.FloorDrawnStats.Reset();
@@ -606,6 +610,7 @@ namespace PSXRacing.EditorTools
             {
                 CityMeshes.FloorAudit = null;
                 CityMeshes.FloorFixOn = keepFix;
+                CityMeshes.FloorDrawnOn = keepDrawnP;
             }
 
             // ---- THE REPORT ----
