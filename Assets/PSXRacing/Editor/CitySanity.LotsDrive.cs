@@ -131,7 +131,7 @@ namespace PSXRacing.EditorTools
             if (tm != null) ldFurniture[k] = (tm.lamps != null ? tm.lamps.Count : 0, tm.streetTrees != null ? tm.streetTrees.Count : 0);
             LtDestroy(tm);
             ldCache[k] = T; ldOrder.Add(k);
-            while (ldOrder.Count > 24) { ldCache.Remove(ldOrder[0]); ldOrder.RemoveAt(0); }
+            while (ldOrder.Count > 96) { ldCache.Remove(ldOrder[0]); ldOrder.RemoveAt(0); }
             return T;
         }
 
@@ -484,7 +484,14 @@ namespace PSXRacing.EditorTools
                 CityMeshes.LotEntranceFrame(map, ei, out var m, out _, out _);
                 ents.Add((ei, Mathf.FloorToInt(m.x / CityMeshes.TileSize), Mathf.FloorToInt(m.y / CityMeshes.TileSize)));
             }
-            ents.Sort((p, q) => p.tx != q.tx ? p.tx.CompareTo(q.tx) : ((p.tx & 1) == 0 ? p.tz.CompareTo(q.tz) : q.tz.CompareTo(p.tz)));
+            // in bands of four tile columns, serpentine (a way's window that reaches the next tile finds it built)
+            ents.Sort((p, q) =>
+            {
+                int bp = Mathf.FloorToInt(p.tx / 4f), bq = Mathf.FloorToInt(q.tx / 4f);
+                if (bp != bq) return bp.CompareTo(bq);
+                if (p.tz != q.tz) return (bp & 1) == 0 ? p.tz.CompareTo(q.tz) : q.tz.CompareTo(p.tz);
+                return p.tx.CompareTo(q.tx);
+            });
             // the lots' own ways (the audit's entrance per lot) by entrance
             var lotsOf = new Dictionary<int, List<int>>();
             for (int li = 0; li < nl; li++)
