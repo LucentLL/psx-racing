@@ -474,7 +474,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "cityfloors", group = LabGroup.World, name = "BUILDING FLOORS AT THE STREET", when = LabWhen.BuiltIn,
-                look = "Built into the city tiles: a building that is not a house stands on the ground in front of its entrance - a shopfront's bays step with the walk or lot, a stone plinth where the ground falls away - not on its lowest corner (OLD: on a slope the lot or walk climbs the shop glass). Default OLD until the strip-centre bays float no more than the old floors (PSX_CITY_FLOORFIX=1 = the new floors). A city bake.",
+                look = "Built into the city tiles: a building that is not a house stands on the ground in front of its entrance - a shopfront's bays step with the walk or lot, a stone plinth where the ground falls away - not on its lowest corner (OLD: on a slope the lot or walk climbs the shop glass). Default NEW from PC108 (whole city: storefronts sunk more than 15 cm 12,441 -> 1,824; 54 more strip-centre bays sit a step high, round B2's); PSX_CITY_FLOORFIX=0 = the old floors. A city bake.",
                 env = new[] { "PSX_CITY_FLOORFIX" }, requires = "CityMeshes.FloorFixOn",
             });
             Register(new LabRow
