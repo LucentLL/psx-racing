@@ -1993,6 +1993,7 @@ namespace PSXRacing.City
             // the line model's one-sided tapers, run on through mitred joints
             // (the splits round: a fan's edge is where a junction split's profile starts)
             LineModel.SplitTrimHook = (e, node) => t.TrimAt(e, node);
+            LineModel.ThroughTrims = t;   // round J2 (PSX_CITY_JTHRU): the fans whose through pairs line up
             var lmClock = System.Diagnostics.Stopwatch.StartNew();
             LineModel.BuildEases(map, joins, (e, node) =>
             {

@@ -728,6 +728,9 @@ namespace PSXRacing.City
             for (int i = 0; i < add.Length; i++) if (add[i] != null) map.edges[i].lmEase = add[i].ToArray();
             // c7roads round 3 (R1): arm pairs that leave a node on the same side pushed apart (LineModel.Gores.cs)
             BuildGoreSplits(map, partner, splitAt);
+            // round J2 (12-07, PSX_CITY_JTHRU): a fan's straight-through pairs lined up at the box (LineModel.Through.cs)
+            if (JunctionFix.ThruOn) BuildThroughShifts(map, partner);
+            else { ThruPairs = ThruAligned = 0; ThruLog.Clear(); }
         }
         public static int SplitTapers, HeldJoins, CrossedJoins;
 

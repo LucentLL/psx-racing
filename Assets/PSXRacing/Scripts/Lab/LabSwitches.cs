@@ -235,6 +235,13 @@ namespace PSXRacing
                 look = "Built into the city tiles: stop bars end at the centre line; no lines or arrows between the two halves of a split junction. Changed by a city bake only.",
                 env = new[] { "PSX_CITY_JFIX" }, requires = "JunctionFix.On",
             });
+            // round J2 (12-07, city-junctions2): the centre line and lane lines run on across the junction box
+            Register(new LabRow
+            {
+                id = "jthru", group = LabGroup.World, name = "LINES RUN ON ACROSS THE JUNCTION (ROUND J2)", when = LabWhen.BuiltIn,
+                look = "Built into the city tiles: where a road goes straight through a junction its double yellow and lane lines start on the far side where they end on the near side; the road shifts beyond the box on a long taper. OLD: the far double yellow starts a lane to the side. Changed by a city bake only.",
+                env = new[] { "PSX_CITY_JTHRU" }, requires = "JunctionFix.Thru",
+            });
             Register(new LabRow
             {
                 id = "citylamps3", group = LabGroup.Lights, name = "CITY LAMP ROWS 3", when = LabWhen.BuiltIn,

@@ -1073,6 +1073,10 @@ namespace PSXRacing.City
                 LineModel.Extents(e, sc, out float eM, out float eP);
                 // (a left-turn pocket beside the lanes is not a change of theirs)
                 float pkW = PocketWidthAt(e, sc);
+                // (round J2) the through alignment's held shift moves the whole lane band, no lane's width: under it a
+                // lane runs at full width (its taper is a shift change: the test below still skips that)
+                float thr = JunctionFix.ThruOn ? LineModel.ThruShiftAt(e, sc) : 0f;
+                eM += thr; eP -= thr;
                 if ((e.lmPlus != 0f || e.lmMinus != 0f) && (Mathf.Abs(eM - e.lmMinus) > 1e-3f || Mathf.Abs(eP - pkW - e.lmPlus) > 1e-3f))
                 { MarkStats.groupsSkipped++; return false; }
                 if (LineModel.Relayed(e, sc) || Mathf.Abs(LineModel.ShiftAt(e, sc) - shMid) > 0.05f || (pkW > 0f ? AuxActiveBesidePocket(e, sc, pkW) : AuxActive(e, sc))) { MarkStats.groupsSkipped++; return false; }

@@ -1,0 +1,293 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace PSXRacing.City
+{
+    public static partial class LineModel
+    {
+        // ================================================================
+        //  ROUND J2 (12-07, PSX_CITY_JTHRU): THE LINES RUN ON ACROSS THE BOX
+        // ================================================================
+        // The owner on PC107's Uptown Loop (12-07): "still so many intersections that don't make any logical
+        // sense" - his first shot: the double yellow ends at the stop bar and the far one starts metres to the
+        // side. Every arm of a junction FAN centres its own lanes on its own way line (DividerLat), so where the
+        // two arms of a straight-through road split their lanes differently (F2B2 -> F1B3, F2B3 -> F3B2) or one
+        // carries a lane more (F1B1 -> F1B2), the centre line and every lane line jump sideways inside the box:
+        // 159 centre-line jogs over 0.5 m city-wide (126 of 1.8 m or more), the drivers' lanes pointing into the
+        // oncoming ones across the box.
+        //
+        // THROUGH ALIGNMENT: at every fan, each straight-through pair of two-way arms with one centre line each
+        // and lanes of one width has its yellows lined up at the box. The jog is split between the two arms where
+        // both have room (half each: a lane's jog is half a lane on each, the curbs move least), else taken by the
+        // arm that has room. Each arm's WHOLE cross-section (pavement, every line, the lanes' centre) moves by its
+        // share with a SHIFT ease (the median tapers' kind, so everything that reads the line model follows: the
+        // ribbon and its paint, the fans and curb returns at their trims, stop bars at the drawn yellow (round J's
+        // BARS), the traffic lanes, the AI and race lines, the signal approaches):
+        //   * held at full shift from the mouth over the approach (ThruHoldM: the stop bar and the arrows stand
+        //     where the lanes run straight), then
+        //   * eased back onto the arm's own line over MUTCD's length (3B.12-3B.13: L = W S^2/60 to 40 mph, W S
+        //     from 45; the urban floor 30.5 m; FlooredLength), BEYOND the box.
+        // Every lane keeps its width (3.66 m) and every approach its lanes at its stop bar; the lane a direction
+        // has more on one side of the box now lies on the OUTSIDE (a lane that turns there) instead of pointing
+        // into the oncoming lanes. The shift is zero at the far mouth of the run (the next junction's own pairs
+        // are judged as they were), never runs onto a bridge or tunnel, and only runs on through mitred 2-arm
+        // joints of the same width (RoomAlong's rule).
+        // Not handled (counted, ThruLog): a centre turn lane on either arm (c2: a TWLTL opening at the box needs a
+        // two-sided taper, not a shift), a one-way arm, lanes of different widths, a jog over 2 x ThruMaxArmM, an
+        // arm in two straight pairs, short inner roads between two fans, and runs with no room for the taper.
+
+        /// <summary>The trims of the solve being built (CityMeshes sets it before BuildEases): the fans, their
+        /// arms' trims and the paved clusters' internal edges.</summary>
+        public static CityMeshes.Trims ThroughTrims;
+
+        /// <summary>The full shift is held this far past the mouth (the stop bar and the lane-use arrows),
+        /// shortened where the run is short.</summary>
+        public const float ThruHoldM = 15f;
+        /// <summary>No arm moves by more than a lane.</summary>
+        public const float ThruMaxArmM = 3.7f;
+        /// <summary>A jog this small is left alone (the check counts over 0.5 m).</summary>
+        public const float ThruMinM = 0.3f;
+        /// <summary>A road shorter than this between two junction nodes is an inner road of a split junction
+        /// (round J's strips, CitySignals' 40 m cluster): never aligned.</summary>
+        public const float ThruInnerM = 40f;
+
+        /// <summary>For the audit (the last BuildEases): straight two-way pairs seen at fans, aligned (half each /
+        /// one arm), already within ThruMinM, and left by reason.</summary>
+        public static int ThruPairs, ThruAligned, ThruHalf, ThruOneArm, ThruSmall, ThruLeftCentreLane, ThruLeftOneWay,
+                          ThruLeftWidths, ThruLeftBig, ThruLeftShared, ThruLeftInner, ThruLeftRoom, ThruLeftUnmarked, ThruEdges, ThruPartial;
+        public static float ThruMaxShiftM, ThruSumShiftM, ThruMs, ThruShortHold;
+        public static readonly List<string> ThruLog = new List<string>();
+
+        /// <summary>A through shift's tag (negative, unique per node: never a join's EaseTag).</summary>
+        public static long ThruTag(int node) => -(5000000L + node);
+        public static bool IsThruTag(long tag) => tag <= -5000000L && tag > -5000000L - 100000000L;
+
+        /// <summary>The through alignment's own shift at s (+ left of a->b): the arrow groups allow a lane that
+        /// runs at full width under this constant shift (CityMeshes.Marks Group).</summary>
+        public static float ThruShiftAt(CityMap.Edge e, float s)
+        {
+            var ez = e.lmEase;
+            if (ez == null) return 0f;
+            float sh = 0f;
+            for (int i = 0; i < ez.Length; i++) if (ez[i].shift && IsThruTag(ez[i].tag)) sh += Reduction(e, ez[i], s);
+            return sh;
+        }
+
+        public static string ThruReport() =>
+            $"through alignment (PSX_CITY_JTHRU {(JunctionFix.ThruOn ? 1 : 0)}): {ThruPairs} straight two-way pairs at fans; aligned {ThruAligned} " +
+            $"({ThruHalf} half on each arm, {ThruOneArm} on one arm; {ThruEdges} edges shifted, max {ThruMaxShiftM:0.00} m, {ThruShortHold:0} with a shortened hold), " +
+            $"already within {ThruMinM} m {ThruSmall}; left: centre turn lane {ThruLeftCentreLane}, one-way {ThruLeftOneWay}, unmarked {ThruLeftUnmarked}, " +
+            $"lane widths differ {ThruLeftWidths}, over {2f * ThruMaxArmM:0.0} m {ThruLeftBig}, arm in two pairs {ThruLeftShared}, inner road {ThruLeftInner}, " +
+            $"no room for the taper {ThruLeftRoom}, half aligned (one arm's taper had no room) {ThruPartial}; {ThruMs:0.0} ms";
+
+        /// <summary>The centre yellow's lateral at s in the frame of TRAVEL (+ right of travel; flip: the edge is
+        /// travelled a -> b), NaN when the edge draws none or more than one centre line.</summary>
+        static float ThruYellow(CityMap.Edge e, float s, bool flip, List<LineAt> tmp)
+        {
+            LinesAt(e, s, tmp);
+            var lay = LayoutOf(e);
+            float lo = float.MaxValue, hi = float.MinValue;
+            foreach (var l in tmp)
+            {
+                if (l.k < 0 || l.k >= lay.kind.Length) continue;
+                byte kd = lay.kind[l.k];
+                if (kd != KYellow && kd != KYellowDash) continue;
+                float x = flip ? -l.lat : l.lat;
+                lo = Mathf.Min(lo, x); hi = Mathf.Max(hi, x);
+            }
+            if (lo > hi) return float.NaN;
+            if (hi - lo > 0.6f) return float.NaN;     // two centre lines apart: a centre lane, not one double yellow
+            return 0.5f * (lo + hi);
+        }
+
+        /// <summary>The width of one lane on an edge's line set (pavement less shoulders over its lanes).</summary>
+        static float ThruLaneW(CityMap.Edge e)
+        {
+            int n = e.hasLset ? e.lsNF + e.lsNB + (e.lsCentre == 2 ? 1 : 0) : Mathf.Max(1, e.lanes);
+            float band = ((e.lmPlus != 0f || e.lmMinus != 0f) ? e.lmPlus + e.lmMinus : e.width) - e.shl - e.shr;
+            return n > 0 ? band / n : band;
+        }
+
+        /// <summary>The run a shift at node <paramref name="n"/> may use on <paramref name="e"/>: on through mitred
+        /// joints while the edge is as wide on both sides (RoomAlong's rule), never onto a bridge or tunnel; less
+        /// the near mouth's trim and the far end's trim (a fan's mouth). farNode / farEdge: where it stops.</summary>
+        static float ThruRoom(CityMap map, System.Func<CityMap.Edge, int, int> partner, CityMeshes.Trims t, CityMap.Edge e, int n,
+                              out int farNode, out int farEdge)
+        {
+            farNode = -1; farEdge = -1;
+            if (e.bridge || e.tunnel) return 0f;
+            float total = e.length;
+            var cur = e; int from = n;
+            for (int guard = 0; guard < 12; guard++)
+            {
+                int far = cur.a == from ? cur.b : cur.a;
+                farNode = far; farEdge = cur.index;
+                int pi = partner(cur, far);
+                if (pi < 0) { total -= t.TrimAt(cur, far); break; }      // a fan (its mouth) or a dead end
+                var p = map.edges[pi];
+                if (p == cur || p.a == p.b || p.bridge || p.tunnel || p.oneway != cur.oneway) break;
+                bool same = (p.a == far) == (cur.b == far);               // p's plus is cur's plus
+                float cP = cur.lmPlus, cM = cur.lmMinus, pP = same ? p.lmPlus : p.lmMinus, pM = same ? p.lmMinus : p.lmPlus;
+                if (Mathf.Abs(cP - pP) > 0.05f || Mathf.Abs(cM - pM) > 0.05f) break;   // a width change: the joint's own ease
+                total += p.length;
+                cur = p; from = far;
+            }
+            return total - t.TrimAt(e, n);
+        }
+
+        static void ThruPropagate(CityMap map, List<Ease>[] add, System.Func<CityMap.Edge, int, int> partner,
+                                  CityMap.Edge e, int fromNode, float shift, float len, float d0, long tag, int depth)
+        {
+            (add[e.index] ??= new List<Ease>(2)).Add(new Ease { shift = true, fromA = e.a == fromNode, dw = shift, len = len, d0 = d0, tag = tag });
+            if (d0 + e.length >= len || depth >= 12) return;
+            int far = e.a == fromNode ? e.b : e.a;
+            int pi = partner(e, far);
+            if (pi < 0) return;
+            var p = map.edges[pi];
+            if (p == e || p.a == p.b) return;
+            float ps = ((e.a == fromNode) == (p.a == far)) ? shift : -shift;
+            ThruPropagate(map, add, partner, p, far, ps, len, d0 + e.length, tag, depth + 1);
+        }
+
+        struct ThruArm { public CityMap.Edge e; public float s; public Vector2 d; public int pairs; }
+        struct ThruPlan { public int edge, node, farNode, farEdge, pair; public float shiftEdge, room, trim; public string what; }
+
+        /// <summary>Called at the end of BuildEases with the switch on: every fan's straight-through pairs lined up
+        /// (see above). Reads the lines as the eases so far draw them (LinesAt), adds tagged shift eases.</summary>
+        static void BuildThroughShifts(CityMap map, System.Func<CityMap.Edge, int, int> partner)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            ThruPairs = ThruAligned = ThruHalf = ThruOneArm = ThruSmall = ThruLeftCentreLane = ThruLeftOneWay = ThruLeftWidths = 0;
+            ThruLeftBig = ThruLeftShared = ThruLeftInner = ThruLeftRoom = ThruLeftUnmarked = ThruEdges = ThruPartial = 0;
+            ThruMaxShiftM = 0f; ThruSumShiftM = 0f; ThruShortHold = 0f; ThruLog.Clear();
+            var t = ThroughTrims;
+            if (t == null || t.patch == null || t.mitre == null) { ThruMs = 0f; return; }
+            var arms = new List<ThruArm>(8);
+            var tmp = new List<LineAt>(16);
+            var plans = new List<ThruPlan>(512);
+            int pairN = 0;
+            void Log(string s) { if (ThruLog.Count < 600) ThruLog.Add(s); }
+            for (int n = 0; n < map.nodes.Length; n++)
+            {
+                if (!t.patch[n] || t.mitre[n] || (t.bulb != null && t.bulb[n])) continue;
+                int deg = 0;
+                foreach (int ei in map.nodeEdges[n]) { var e0 = map.edges[ei]; if (e0.a != e0.b) deg++; }
+                if (deg < 3) continue;
+                arms.Clear();
+                foreach (int ei in map.nodeEdges[n])
+                {
+                    var e = map.edges[ei];
+                    if (e.a == e.b || t.Internal(ei) || CityMeshes.IsJcl(map, ei)) continue;
+                    if (e.length - t.atA[ei] - t.atB[ei] < 0.6f) continue;
+                    bool atA = e.a == n;
+                    float s = atA ? t.atA[ei] : e.length - t.atB[ei];
+                    var tan = e.TangentAt(s);
+                    arms.Add(new ThruArm { e = e, s = s, d = atA ? tan : -tan });
+                }
+                if (arms.Count < 2) continue;
+                // an arm straight on to two others (a skewed 5-way): neither pair is aligned
+                for (int i = 0; i < arms.Count; i++)
+                    for (int k = i + 1; k < arms.Count; k++)
+                        if (Vector2.Dot(arms[i].d, arms[k].d) <= -0.94f)
+                        { var ai = arms[i]; ai.pairs++; arms[i] = ai; var ak = arms[k]; ak.pairs++; arms[k] = ak; }
+                for (int i = 0; i < arms.Count; i++)
+                    for (int k = i + 1; k < arms.Count; k++)
+                    {
+                        var A = arms[i]; var B = arms[k];
+                        if (Vector2.Dot(A.d, B.d) > -0.94f) continue;       // straight on, within 20 deg (the check's rule)
+                        if (A.e.oneway || B.e.oneway) { if (!(A.e.oneway && B.e.oneway)) ThruLeftOneWay++; continue; }
+                        ThruPairs++;
+                        if (A.pairs > 1 || B.pairs > 1) { ThruLeftShared++; continue; }
+                        // travel A -> B: A arrives (a -> b when its b end is n), B leaves (a -> b from its a end)
+                        bool flipA = A.e.b == n, flipB = B.e.a == n;
+                        if ((A.e.hasLset && A.e.lsCentre == 2) || (B.e.hasLset && B.e.lsCentre == 2)) { ThruLeftCentreLane++; continue; }
+                        float ya = ThruYellow(A.e, A.s, flipA, tmp), yb = ThruYellow(B.e, B.s, flipB, tmp);
+                        if (float.IsNaN(ya) || float.IsNaN(yb)) { ThruLeftUnmarked++; continue; }
+                        float delta = yb - ya;                                   // travel-right metres
+                        if (Mathf.Abs(delta) <= ThruMinM) { ThruSmall++; continue; }
+                        string nm = A.e.name == B.e.name ? A.e.name : A.e.name + " / " + B.e.name;
+                        if (Mathf.Abs(ThruLaneW(A.e) - ThruLaneW(B.e)) > 0.1f)
+                        { ThruLeftWidths++; Log($"n{n} '{nm}' jog {delta:+0.00;-0.00}: lane widths {ThruLaneW(A.e):0.00} / {ThruLaneW(B.e):0.00} m"); continue; }
+                        if (Mathf.Abs(delta) > 2f * ThruMaxArmM) { ThruLeftBig++; Log($"n{n} '{nm}' jog {delta:+0.00;-0.00}: over {2f * ThruMaxArmM:0.0} m"); continue; }
+                        // a short road between two junction nodes: an inner road of a split junction (its lines are
+                        // the strips' business, round J), never shifted
+                        bool InnerRoad(CityMap.Edge e) => e.length < ThruInnerM && map.nodeEdges[e.a].Count >= 3 && map.nodeEdges[e.b].Count >= 3;
+                        if (InnerRoad(A.e) || InnerRoad(B.e)) { ThruLeftInner++; continue; }
+                        float roomA = ThruRoom(map, partner, t, A.e, n, out int fnA, out int feA);
+                        float roomB = ThruRoom(map, partner, t, B.e, n, out int fnB, out int feB);
+                        float half = 0.5f * Mathf.Abs(delta);
+                        float NeedOf(CityMap.Edge e, float w) => FlooredLength(e, w);
+                        // the room each end may use: a run shifted from both its ends (another fan's pair at its far
+                        // end) is shared - counted after every node is planned (below); here the whole room
+                        float shareA, shareB;
+                        if (half <= ThruMaxArmM && roomA >= NeedOf(A.e, half) && roomB >= NeedOf(B.e, half)) { shareA = 0.5f; shareB = 0.5f; }
+                        else if (Mathf.Abs(delta) <= ThruMaxArmM && roomA >= NeedOf(A.e, Mathf.Abs(delta)) && roomA >= roomB) { shareA = 1f; shareB = 0f; }
+                        else if (Mathf.Abs(delta) <= ThruMaxArmM && roomB >= NeedOf(B.e, Mathf.Abs(delta))) { shareA = 0f; shareB = 1f; }
+                        else if (Mathf.Abs(delta) <= ThruMaxArmM && roomA >= NeedOf(A.e, Mathf.Abs(delta))) { shareA = 1f; shareB = 0f; }
+                        else
+                        {
+                            ThruLeftRoom++;
+                            Log($"n{n} '{nm}' jog {delta:+0.00;-0.00}: no room (A e{A.e.index} {roomA:0} m for {NeedOf(A.e, half):0}, B e{B.e.index} {roomB:0} m for {NeedOf(B.e, half):0})");
+                            continue;
+                        }
+                        // A moves +share*delta (toward B's yellow), B moves -share*delta; travel-right -> edge (+ left of a->b)
+                        int pairId = pairN++;
+                        if (shareA > 0f) plans.Add(new ThruPlan { edge = A.e.index, node = n, farNode = fnA, farEdge = feA, room = roomA, trim = t.TrimAt(A.e, n),
+                                                                  shiftEdge = (flipA ? -1f : 1f) * shareA * delta, what = nm, pair = pairId });
+                        if (shareB > 0f) plans.Add(new ThruPlan { edge = B.e.index, node = n, farNode = fnB, farEdge = feB, room = roomB, trim = t.TrimAt(B.e, n),
+                                                                  shiftEdge = (flipB ? -1f : 1f) * -shareB * delta, what = nm, pair = pairId });
+                    }
+            }
+            // a run shifted from both its ends shares its room (each shift is zero where the other's hold begins)
+            var planAt = new HashSet<long>();
+            foreach (var p in plans) planAt.Add(((long)p.edge << 32) | (uint)p.node);
+            var add = new List<Ease>[map.edges.Length];
+            var placed = new int[pairN]; var planned = new int[pairN];
+            foreach (var p in plans)
+            {
+                planned[p.pair]++;
+                var e = map.edges[p.edge];
+                bool shared = p.farEdge >= 0 && p.farNode >= 0 && planAt.Contains(((long)p.farEdge << 32) | (uint)p.farNode);
+                float room = shared ? 0.5f * p.room : p.room;
+                float w = Mathf.Abs(p.shiftEdge);
+                float need = FlooredLength(e, w);
+                float len = Mathf.Min(need, room);
+                if (len < 0.5f * need)
+                {
+                    // a run shifted from both ends too short for both tapers: a taper squeezed under half its length
+                    // is not drawn (its pair stays as it was, or half aligned)
+                    Log($"n{p.node} '{p.what}' e{p.edge} {p.shiftEdge:+0.00;-0.00}: shared run {p.room:0} m, {len:0} m for {need:0}");
+                    continue;
+                }
+                float hold = Mathf.Clamp(room - len, 0f, ThruHoldM);
+                if (hold < ThruHoldM - 0.01f) ThruShortHold++;
+                ThruPropagate(map, add, partner, e, p.node, p.shiftEdge, len, -(p.trim + hold), ThruTag(p.node), 0);
+                ThruMaxShiftM = Mathf.Max(ThruMaxShiftM, w); ThruSumShiftM += w;
+                placed[p.pair]++;
+            }
+            for (int q = 0; q < pairN; q++)
+            {
+                if (placed[q] == 0) { ThruLeftRoom++; continue; }
+                if (placed[q] < planned[q]) { ThruPartial++; continue; }
+                ThruAligned++;
+                if (planned[q] == 2) ThruHalf++; else ThruOneArm++;
+            }
+            for (int i = 0; i < add.Length; i++)
+            {
+                if (add[i] == null) continue;
+                var e = map.edges[i];
+                var ez = e.lmEase;
+                if (ez == null) e.lmEase = add[i].ToArray();
+                else
+                {
+                    var nz = new Ease[ez.Length + add[i].Count];
+                    System.Array.Copy(ez, nz, ez.Length);
+                    for (int k = 0; k < add[i].Count; k++) nz[ez.Length + k] = add[i][k];
+                    e.lmEase = nz;
+                }
+                ThruEdges++;
+            }
+            ThruMs = (float)clock.Elapsed.TotalMilliseconds;
+        }
+    }
+}
