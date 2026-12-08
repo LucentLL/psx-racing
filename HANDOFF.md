@@ -1,3 +1,79 @@
+# CITY FAULTS ROUND B2 - STOREFRONT FLOORS FROM THE DRAWN SURFACE 12-08 (agent city-bases2; branch `city-bases2` from mountain-nm 51324aea; runtime code 346c848f, measured as 9ae435f6; PUSHED, NOT merged, NOT built): 1 drawn frontage MET (storefronts sunk > 0.15 m PC108 1,197 -> 688, > 0.5 m 91 -> 40) | 2 floating no worse than OLD in any kind MET (lettered 120 OLD | 93 PC108 | 22 NEW, strip-centre bays 101 | 155 | 31, fill-box shopfronts 7 | 1 | 1, the rest equal); the raised walk built, NOT shipped (opt-in) | 3 pictures PARTLY (4 of 7 spots framed; crack crops clean) | 4 cost MET (whole-city building triangles OLD 20,127,388 | PC108 21,105,468 | NEW 21,104,092) | 5 PSX_CITY_FLOORFIX_DRAWN default ON | the build needs a CITY RE-BAKE
+
+The owner on PC107: "Stores entrances are halfway underground". PC108 stands every building at its frontage (round B) but read that frontage off a MODEL of the ground; 1,197 storefronts stayed sunk > 0.15 m (91 > 0.5 m) and strip-centre bays floated more than before (155, OLD 101). Check -> fix -> proof, EDITOR only (PSXPerf, edit mode, batch, silent; no play mode, no exe, never PSXLab). Every NEW number below is from the committed code with the shipping settings (PSX_CITY_FLOORFIX on, _DRAWN on, _PADS off); PC108 = mountain-nm 51324aea as is (its own whole-city pass, run first: identical to round B's full3, SANITY B1 2,200).
+
+## Why PC108 left them (`Editor/FloorSurfaceDiag.cs`: 150,773 samples, exactly where B1 samples, at the 2,194 buildings PC108 failed)
+- In front of the entrances the tile draws mostly PAVED GROUND (113k of 138k in-tile samples), then lot slab (11k), grass (7k), walk (5k), road (1.3k).
+- PC108's model lay > 0.10 m off the drawn surface on 22.6 % of samples, almost all UNDER it (20.9 %): the walk's BACKING (CityMeshes.WalkBack.cs) lays the ground level with the walk's back for up to 5-10 m over a lattice held 0.10 m under the tarmac, and the model banked down 1V:4H from 0.6 m past the walk - a door 0.2-0.5 m under the paving it opens on. Where the model lay OVER the drawn surface (a lot beside a raised road), a door stood a step over the lot (PC108's worst bay, fi 52701: 2.8 m).
+- PC108's joined runs lifted doors: a run took its highest front's floor, chained 0.03 m at a time, so a door stood up to 0.18 m and more over its walk - most of PC108's floating bays.
+- 8.4 % of samples lie outside the tile that draws their building; SANITY B1 reads those as the lattice (a tile's meshes end at its edge).
+
+## The fix (NEW `Scripts/City/CityMeshes.FloorDrawn.cs`; round B's `CityMeshes.FloorFix.cs`)
+- **PSX_CITY_FLOORFIX_DRAWN (default ON)**: a shop front's door, its buried high end and its plinth read THE TILE'S OWN DRAWN SURFACES - every ground, walk, paver, lot and road triangle laid before its buildings (and the lot islands laid after), the highest under the model + 3 m, 1 m out of the wall, every metre: the surface B1 measures. Outside the tile, over nothing drawn, in the far skyline or a proxy: PC108's model.
+  - the door: the lowest drawn read over the doorway (its middle +- 0.5 m every 0.25 m; a read > 0.15 m under the middle's is a gap, dropped); a run never lifts any of its doors more than 0.13 m.
+  - plinths (every wall) only where the drawn ground in front falls below the floor (`plinths only where visible`).
+  - the building's own floor (its storeys, its roof: what the far skyline, the proxies and the beacons use) stays PC108's: nothing jumps at the hand-over.
+  - the gather runs before BuildBuildings, 12,000 triangles a step (TileSteps: one line), on tiles with a non-house building.
+- **PSX_CITY_FLOORFIX_PADS (OPT-IN, default OFF)**: the raised walk the brief allows ("a raised walk with a curb to the lot") - a strip-centre bay whose lot rises along it more than a step takes stands at the highest lot in front of it on a level concrete walk 2 m deep (the ground's paving slot: no new draw), with faces down to the lot or the next bay's walk; none over a 1 m face, none across a tile's edge; drawn at the very end of the tile's build. Measured whole city ON (v4 2d57bed0): floating bays 101 -> 35, B1 1,567, BUT bays sunk > 0.5 m 30 (PC108) -> 245: B1 samples each bay to its run's ends, where the walk steps to the next bay's level, so one bay of every step reads the other's walk (FloorSurfaceDiag on v4: all 73 deep samples at a front's end). NOT shipped; a step drawn so B1 can pass it is the open item.
+
+## SANITY B1, whole city: OLD (the old rule's floors, recorded in PC108's pass) | PC108 | NEW (bold)
+| kind | n | fail OLD / PC108 / NEW | sunk >0.15 m | sunk >0.5 m | floating >0.15 m | floating >0.5 m |
+|---|---|---|---|---|---|---|
+| shops core (lettered) | 2034 | 1884 / 572 / **213** | 1816 / 509 / **201** | 1335 / 44 / **7** | 120 / 93 / **22** | 12 / 16 / **2** |
+| shops coverage (bays) | 6655 | 5934 / 628 / **495** | 5876 / 535 / **477** | 4050 / 30 / **33** | 101 / 155 / **31** | 24 / 29 / **2** |
+| fill box shopfront | 230 | 224 / 154 / **11** | 220 / 153 / **10** | 148 / 17 / **0** | 7 / 1 / **1** | 0 / 0 / **0** |
+| uptown ground-floor bays | 302 | 222 / 222 / **222** | 7 / 7 / **7** | 0 / 0 / **0** | 222 / 222 / **222** | 98 / 98 / **98** |
+| brick low (street wall) | 3328 | 2948 / 166 / **166** | 2946 / 163 / **163** | 2039 / 15 / **15** | 3 / 3 / **3** | 0 / 0 / **0** |
+| midrise (street wall) | 1143 | 1088 / 179 / **179** | 1088 / 178 / **178** | 912 / 49 / **49** | 1 / 1 / **1** | 0 / 0 / **0** |
+| tower glass (street wall) | 74 | 74 / 38 / **38** | 74 / 38 / **38** | 68 / 33 / **33** | 0 / 0 / **0** | 0 / 0 / **0** |
+| fill box plain front | 442 | 414 / 241 / **241** | 414 / 241 / **241** | 228 / 3 / **3** | 0 / 0 / **0** | 0 / 0 / **0** |
+| **all** | 14208 | 12788 / 2200 / **1565** | 12441 / 1824 / **1315** | 8780 / 191 / **140** | 454 / 475 / **280** | 134 / 143 / **102** |
+
+SANITY B1 **OLD 12,788 | PC108 2,200 | NEW 1,565** (of 14,208 non-house buildings with an entrance wall). Sunk > 0.15 m 12,441 | 1,824 | **1,315**; > 0.5 m 8,780 | 191 | **140**; > 1 m 4,868 | 81 | **81**; > 2 m 1,565 | 52 | **52**. Floating > 0.15 m 454 | 475 | **280**; > 0.5 m 134 | 143 | **102**. The street walls (brick, midrise, tower, fill-box plain) and the Uptown ground-floor doors are unchanged from PC108 (their floors are the buildings' own floors; the 222 Uptown doors stand a deliberate step over the walk, GfFloorAt, equal to OLD).
+
+**Storefronts** (lettered + strip-centre bays + fill-box shopfronts) sunk > 0.15 m / > 0.5 m: OLD 7,912 / 5,533 | PC108 1,197 / 91 | **NEW 688 / 40**. What is left is mostly SLOPE (FloorSurfaceDiag on v1: of the fronts still sunk, the frontage rises > 0.4 m along the front and the high end is the buried one): a door at the walk with at most 0.12 m of step can bury its 6-7.5 m front's high end by its own slope past 0.15 m on grades over about 7-9 %. The raised walk is the strip centres' answer (opt-in, above); the lettered fronts on steep streets keep it.
+
+Outside the tile (8.4 % of samples) the rule reads PC108's model. The v4 pass (2d57bed0, walks on) also ran PSX_SANITY_B1_NBR=1, reading those samples off the tile they lie in: B1 AS BUILT 1,666 vs the class's 1,567 in that pass (sunk 1,430 vs 1,313; floating 264 vs 284): B1's lattice reading outside the tile hides about a hundred sunk fronts and shows about twenty floating ones that are not.
+
+Verify (60 tiles built OLD and NEW in turn; the worst sites, his candidates, six strip centres and an even spread): the road, ground, curb, barrier, water, rail and lamp meshes identical to the bit on **60/60**, and what the line gate reads (those + the ground's walk submesh) on **60/60**; the old rule's floors recorded by the NEW build = the OLD build's own on 501 walls (max diff 0.000 m).
+
+## Line gate and round L's checks
+- NOT RUN as whole-city gates (the shared sandbox's queue: about 100 min of this round went to waiting for it). With the shipping settings (no raised walks) nothing but the buildings mesh changes: the gate's and round L's inputs are identical to the bit on the 60 verify tiles, and the gate builds without the fill boxes and reads no building. So the line gate and L1 / G1 / G2 cannot move.
+- With PSX_CITY_FLOORFIX_PADS=1: the walks lie in the ground mesh's paving (not the walk slot the gate reads as curbs) and are drawn after every pass that reads the ground; v4 (walks drawn in the building phase, the walk slot) changed what the gate reads on 4 of 60 tiles; v5's late draw is not measured. G1 rises by at most the walks' area over the lattice: 13,535 m2 city-wide (v4) = 0.01 % of G1's 136.9 km2. L1 reads the lot data, not meshes: unaffected.
+
+## Cost
+- **Whole-city building triangles OLD 20,127,388 | PC108 21,105,468 | NEW 21,104,092** (NEW -0.01 % against PC108, +4.85 % against OLD). OLD from a whole-city pass with PSX_CITY_FLOORFIX=0 in two holds (tiles 0-7,500: 18,055,958; 7,500-9,679: 2,071,430); NEW and PC108 from their own whole-city passes. Draws: building submeshes 49,033 | 49,033 (PC108 | NEW); 60 verify tiles 322 | 322 (OLD | NEW).
+- Plinths only where visible: a wall's plinth reads the drawn ground in front (PlinthBelowFloor), a run's plinth too; plinths > 1.5 m 313 (PC108) -> 307.
+- Build: the gather 13.3 s over the 9,678 tiles that have a non-house building (1.4 ms a tile on average, at most 6.7 ms; it runs 12,000 triangles a step before BuildBuildings: the longest step 5.6 ms in the editor); 716,784 reads 0.36 s. The whole-city pass built in 905.3 s (PC108's pass 920.7 s; the machine was shared, within noise).
+- The raised walks (opt-in, v4): 966 bays in 963 runs, 15,141 m2, the tallest face 1.14 m; about 24 triangles a run in the ground mesh.
+
+## Pictures (art `Review\CityFaults_2026-12-07\B2_floors\`, editor, 3832x2054 HD lines, chase position 2 m up / 8 m out / 15 m back, noon and night, OLD | PC108 | NEW, a zoom row and a one-line label each)
+- `B2_c15246_*` (E 11th St lettered row, the review's crack place), `B2_w1_*` (Morehead Medical row, the other crack place), `B2_w60869_*` (the strip centre on its 9 m sloping lot, from the lot), `B2_c18310_*` (his probable spot, S McDowell St lettered row): PC108 and NEW differ only in where some runs step (NEW's doors at the drawn walk); no new fault seen.
+- `B2_crops_bandline_1to1.jpg`: 1:1 crops (no scaling) of the band line and the run ends at c15246 and w1, PC108 and NEW, noon and night: no dotted crack, no cut window rows.
+- NOT framed: the 3 spots meant for the worst left and PC108's floating bays - fi 5108 (the chase camera framed the wall the entrance rule picks, a brick side; its floating bays face elsewhere), fi 52701 (the eye landed inside a structure) and fi 17288 (inside a street tree's crown). Their frames are in scratch `b2\sheets\`; they show nothing to judge. The worst left need a camera placed off the worst sample, not the rule's wall: open.
+
+## Switches
+- `PSX_CITY_FLOORFIX_DRAWN` default ON (=0: PC108's floors exactly - the same model reads, the same runs, no gather step). LAB row `cityfloorsdrawn` (BuiltIn: a city bake decides it).
+- `PSX_CITY_FLOORFIX_PADS` default OFF (=1: the raised walks; no LAB row).
+- `PSX_CITY_FLOORFIX` stays default ON.
+
+## Files
+- NEW `Scripts/City/CityMeshes.FloorDrawn.cs`; `Scripts/City/CityMeshes.FloorFix.cs` (StepFloor, the runs, the plinth read); SHARED `Scripts/City/CityMeshes.cs` (TileSteps only: the gather steps before BuildBuildings, the raised walks' flush before the ground mesh - two lines), `Scripts/Lab/LabSwitches.cs` (one BuiltIn row).
+- Editor: `CitySanity.Buildings.cs` (the B1 class unchanged; the drawn-read stats line; PSX_SANITY_B1_NBR=1 prints B1 AS BUILT beside it; the verify hashes what the line gate reads; PSX_SANITY_B1_VERIFY_FI), `FloorFixShots.cs` (PSX_B1_VARIANTS old,pc108,new), NEW `FloorSurfaceDiag.cs` (+ .meta: the diag, RunB1ThenDiag, RunB1NewThenOldTail).
+
+## What the build needs
+- A CITY RE-BAKE (CityTileCache, every tile): the shop fronts' floors and plinths change. The far skyline and the proxies do not (the buildings' own floors are PC108's). No data re-export.
+
+## Not verified / open
+- Nothing ran in an exe or after a city re-bake; the far skyline and proxies were not rebuilt (by construction unchanged).
+- The whole-city line gate and round L's checks were not run (inputs identical on 60/60 verify tiles; the gate does not read buildings).
+- Pictures: 3 of the 7 spots did not frame what they were for (the chase camera from the rule's entrance wall: fi 5108 framed a brick side, fi 52701 an inside, fi 17288 a tree's crown); the worst remaining sunk and floating are NOT pictured. A camera placed from the worst sample (the CSV's x, z, normal), not the rule's wall, is the next step.
+- The raised walks (opt-in) fail B1 at each step between bays (sunk > 0.5 m 30 -> 245 with them on); a step drawn so B1 can pass it, or B1 sampling a bay short of its ends, is open - and they were never pictured.
+- Outside its building's tile the rule still reads the model (8.4 % of samples): the AS BUILT reading (v4) puts about 120 more fronts sunk than the class shows; a frontage read from the neighbouring tile would need the bake (a tile cannot read its neighbour's meshes in a live build).
+- His exact building is still not pinned (round B's candidates; c18310 is unchanged PC108 -> NEW: its fronts already met the walk).
+
+Scratch: `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\cityfaults1207\b2\` - `base108_*` (PC108), `v1_*`, `v2_*`, `v4_*` (pads on), `v6_*` (the shipping code), `shotsold1_*` (the OLD pass, tiles 0-7500), `v6_city_sanity_b1_oldtail.*` (7500-9679), `v1_floor_diag.csv` / `v4_floor_diag.csv`, `sheets\`, the scripts (`run_job.ps1`, `table.py`, `compare.py`, `diag_report.py`, `diag_models.py`, `sheets_b2.py`, `crops_b2.py`).
+
 # ROUND J FIX ROUND 12-07 21:20-23:20 (agent city-junctions, after the adversarial review D1-D8; branch `city-junctions`, code 9fcb27d1 + e7e9cceb (the check's labels only); PUSHED, NOT merged, NOT built): D1 OPEN | D2 FIXED (whole-city gate OLD | NEW: no class up, CONT 1772 -> 1770) | D3 PARTLY (fixed-angle measure J4f in: 279 | 278; no head re-aimed) | D4 FIXED (multi-edge inner roads in fix and check; the kept paint counted, J3r 221) | D5 FIXED | D6 FIXED | D7 FIXED | D8 PARTLY (best as-built match S Mint St at W Morehead St; his candidates re-shot at the final code) | the build needs a CITY RE-BAKE
 
 Every number here comes from the committed code 9fcb27d1 (e7e9cceb only corrects the J4f line's labels; no count changes). Runs: `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\cityfaults1207\j\` `sanity_f_old|new.txt|_junctions.csv`, `gate_old|new_city_linegate.*`, `gate_old|new.out`, `shots_g\`. EDITOR only (PSXPerf, edit mode, batch, silent).
