@@ -730,7 +730,7 @@ namespace PSXRacing.City
             BuildGoreSplits(map, partner, splitAt);
             // round J2 (12-07, PSX_CITY_JTHRU): a fan's straight-through pairs lined up at the box (LineModel.Through.cs)
             if (JunctionFix.ThruOn) BuildThroughShifts(map, partner);
-            else { ThruPairs = ThruAligned = 0; ThruLog.Clear(); }
+            else { ThruPairs = ThruAligned = 0; ThruLog.Clear(); ThruTurnAdd.Clear(); }
         }
         public static int SplitTapers, HeldJoins, CrossedJoins;
 

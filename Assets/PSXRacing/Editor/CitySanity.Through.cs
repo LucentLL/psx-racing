@@ -139,6 +139,7 @@ namespace PSXRacing.EditorTools
                 }
             Report("J1w", narrow, string.Format(JInv, "signal and STOP approaches whose lanes are under 3.0 m at the stop bar ((bar width) / lanes in), of {0}; narrowest {1:0.00} m at ({2:0},{3:0})",
                 apps, narrow > 0 ? worstW : 0f, worstAt.x, worstAt.y));
+            PartThroughWorld(map, t, nodeJ);
             // the alignment's left cases, for the record
             if (LineModel.ThruLog.Count > 0)
             {
@@ -177,6 +178,207 @@ namespace PSXRacing.EditorTools
             }
             File.WriteAllText(Path.Combine(Root, "city_sanity_through_tiles.txt"), tl.ToString());
             Line($"  through CSV: {JCsvPath("through")}; {shifted} edges carry a through shift, {tiles.Count} tiles (city_sanity_through_tiles.txt) ({clock.Elapsed.TotalSeconds:0} s)");
+        }
+
+        // ------------------------------------------------------------------------------------------------
+        //  ROUND J2 FIX (12-08, review D1 / D4): the same pairs read AS BUILT in WORLD space. Each arm's drawn lines
+        //  at its mouth (LinesAt, the lines the ribbon paints) and each turn arrow painted in its lanes (the glyph
+        //  marks the paint draws) are extended along that arm's own heading at the mouth to the node's row (the
+        //  line through the node square to the pair's axis): an OSM jog of the way lines inside the box counts as
+        //  the drivers see it (J1 reads each arm off its own way line). Written apart from the fix's code.
+        //   J1x   the drawn centre lines jog >= 0.5 m at the node row (at signals, >= 1.8 m, >= 3 m); split into
+        //         LAYOUT jogs (every lane with no turn arrow lands on its own departure lane: opposed turn bays,
+        //         a centre lane opening) and BROKEN ones (a lane with no turn arrow lands elsewhere)
+        //   J1hT / J1kT / J1sT  approach lanes with NO TURN ARROW painted whose straight-on continuation lies in an
+        //         oncoming lane / past the far curb (a lane into a curb) / off its lane's middle by more than 1 m
+        //   J1t   directions with no lane through at all (every lane with no arrow lands elsewhere)
+        // ------------------------------------------------------------------------------------------------
+        static readonly List<LineModel.LineAt> jwTmp = new List<LineModel.LineAt>(16);
+
+        static void JWorld(CityMap.Edge e, float s, Vector2 d, Vector2 node, Vector2 u, List<(float x, byte kind)> into)
+        {
+            into.Clear();
+            LineModel.LinesAt(e, s, jwTmp);
+            var lay = LineModel.LayoutOf(e);
+            var tan = e.TangentAt(s); var nl = new Vector2(-tan.y, tan.x); var p0 = e.PointAt(s);
+            foreach (var l in jwTmp)
+            {
+                if (l.k < 0 || l.k >= lay.kind.Length) continue;
+                into.Add((JToRow(p0 + l.lat * nl, d, node, u), lay.kind[l.k]));
+            }
+            into.Sort((a, b) => a.x.CompareTo(b.x));
+        }
+
+        /// <summary>A point carried along an arm's heading d to the node's row: metres right of travel u.</summary>
+        static float JToRow(Vector2 p, Vector2 d, Vector2 node, Vector2 u)
+        {
+            float du = Vector2.Dot(d, u);
+            if (Mathf.Abs(du) < 0.5f) du = du < 0f ? -0.5f : 0.5f;
+            float tt = -Vector2.Dot(p - node, u) / du;
+            var x = p + tt * d - node;
+            return Vector2.Dot(x, new Vector2(u.y, -u.x));
+        }
+
+        /// <summary>The centre of the drawn centre line(s): one double yellow's middle, or a centre lane's middle.</summary>
+        static float JCentre(List<(float x, byte kind)> xs, out bool lane)
+        {
+            lane = false;
+            float lo = float.MaxValue, hi = float.MinValue;
+            foreach (var q in xs) if (q.kind == LineModel.KYellow || q.kind == LineModel.KYellowDash) { lo = Mathf.Min(lo, q.x); hi = Mathf.Max(hi, q.x); }
+            if (lo > hi) return float.NaN;
+            lane = hi - lo > 0.6f;
+            return 0.5f * (lo + hi);
+        }
+
+        /// <summary>The turn arrows painted in an approach's lanes within 45 m of its mouth, carried to the node's row
+        /// (x right of travel, side -1 left / +1 right).</summary>
+        static void JArrows(CityMap.Edge e, float s, bool forward, Vector2 d, Vector2 node, Vector2 u, List<(float x, int side)> into)
+        {
+            into.Clear();
+            var ml = CityMeshes.MarksOf(e.index);
+            if (ml == null) return;
+            foreach (var m in ml)
+            {
+                if (m.style != CityMeshes.MkGlyph || m.side == 0 || m.pieces == null || m.pieces.Count == 0) continue;
+                if (forward ? (m.s1 < s - 45f || m.s0 > s + 1f) : (m.s0 > s + 45f || m.s1 < s - 1f)) continue;
+                // the arrow's direction of travel must be this approach's (a TWLTL pair has one each way)
+                float lat = 0f, sm = 0f; int c = 0;
+                foreach (var pc in m.pieces) foreach (var q in pc) { lat += q.x; sm += q.y; c++; }
+                if (c == 0) continue;
+                lat /= c; sm /= c;
+                var tan = e.TangentAt(sm); var nl = new Vector2(-tan.y, tan.x);
+                into.Add((JToRow(e.PointAt(sm) + lat * nl, d, node, u), m.side));
+            }
+        }
+
+        static void JBandsW(List<(float x, byte kind)> xs, float y, bool right, List<Vector2> into)
+        {
+            into.Clear();
+            var pts = new List<float>(xs.Count + 1);
+            foreach (var q in xs) if (right ? q.x >= y - 0.01f : q.x <= y + 0.01f) pts.Add(q.x);
+            pts.Add(y); pts.Sort();
+            for (int i = 0; i + 1 < pts.Count; i++) if (pts[i + 1] - pts[i] >= 2.4f) into.Add(new Vector2(pts[i], pts[i + 1]));
+        }
+
+        static void PartThroughWorld(CityMap map, CityMeshes.Trims t, Dictionary<int, CitySignals.Junction> nodeJ)
+        {
+            var csv = new StringBuilder("class,x,z,node,edge_in,edge_out,signal,name,jog_world_m,jog_model_m,lanes_in,arrows,through,oncoming,curb,straddle,shift_in_m,shift_out_m,detail\n");
+            var arms = new List<(CityMap.Edge e, float s, Vector2 d)>(8);
+            var xa = new List<(float x, byte kind)>(16); var xb = new List<(float x, byte kind)>(16);
+            var la = new List<LineModel.LineAt>(16); var lb = new List<LineModel.LineAt>(16);
+            var ma = new List<(float x, byte kind)>(16); var mb = new List<(float x, byte kind)>(16);
+            var arr = new List<(float x, int side)>(8);
+            var bA = new List<Vector2>(8); var bS = new List<Vector2>(8); var bO = new List<Vector2>(8);
+            int pairs = 0, jogs = 0, jogSig = 0, jog18 = 0, jog3 = 0, jogLayout = 0, jogBroken = 0, jogLane = 0, jogsModel = 0;
+            int dirs = 0, lanesIn = 0, arrowLanes = 0, thr = 0, onc = 0, curb = 0, strad = 0, noThrough = 0, oncSig = 0, curbSig = 0;
+            float worst = 0f; Vector2 worstAt = default;
+            for (int n = 0; n < map.nodes.Length; n++)
+            {
+                if (t.patch == null || !t.patch[n] || (t.mitre != null && t.mitre[n])) continue;
+                if (JDegree(map, n) < 3) continue;
+                arms.Clear();
+                foreach (int ei in map.nodeEdges[n])
+                {
+                    var e = map.edges[ei];
+                    if (e.a == e.b || t.Internal(ei) || CityMeshes.IsJcl(e)) continue;
+                    if (e.length - t.atA[ei] - t.atB[ei] < 0.6f) continue;
+                    bool atA = e.a == n;
+                    float s = atA ? t.atA[ei] : e.length - t.atB[ei];
+                    var tan = e.TangentAt(s);
+                    arms.Add((e, s, atA ? tan : -tan));
+                }
+                if (arms.Count < 2) continue;
+                bool sig = nodeJ.TryGetValue(n, out var jn) && jn.signal;
+                var N = map.nodes[n];
+                for (int i = 0; i < arms.Count; i++)
+                    for (int k = i + 1; k < arms.Count; k++)
+                    {
+                        if (Vector2.Dot(arms[i].d, arms[k].d) > -0.94f) continue;
+                        if (arms[i].e.oneway || arms[k].e.oneway) continue;
+                        var A0 = arms[i]; var B0 = arms[k];
+                        var u0 = (B0.d - A0.d); if (u0.sqrMagnitude < 1e-6f) continue; u0.Normalize();
+                        JWorld(A0.e, A0.s, A0.d, N, u0, xa); JWorld(B0.e, B0.s, B0.d, N, u0, xb);
+                        float ca = JCentre(xa, out bool laneA), cb = JCentre(xb, out bool laneB);
+                        if (float.IsNaN(ca) || float.IsNaN(cb)) continue;
+                        pairs++;
+                        float jogW = cb - ca;
+                        // the model-frame jog (J1's reading) beside it
+                        JLaterals(A0.e, A0.s, A0.e.b == n, la, ma); JLaterals(B0.e, B0.s, B0.e.a == n, lb, mb);
+                        float jogM = JYellowMid(mb) - JYellowMid(ma);
+                        if (Mathf.Abs(jogM) >= 0.5f) jogsModel++;
+                        bool broken = false;
+                        string rowsDetail = "";
+                        // both directions
+                        for (int dir = 0; dir < 2; dir++)
+                        {
+                            var A = dir == 0 ? A0 : B0; var B = dir == 0 ? B0 : A0;
+                            var u = (B.d - A.d).normalized;
+                            JWorld(A.e, A.s, A.d, N, u, xa); JWorld(B.e, B.s, B.d, N, u, xb);
+                            float ya = JCentre(xa, out bool lnA), yb = JCentre(xb, out bool lnB);
+                            // a centre lane arm: its lanes start at the yellow on their own side
+                            float yaS = ya, ybS = yb, ybO = yb;
+                            if (lnA) { float hiA = float.MinValue; foreach (var q in xa) if ((q.kind == LineModel.KYellow || q.kind == LineModel.KYellowDash)) hiA = Mathf.Max(hiA, q.x); yaS = hiA; }
+                            if (lnB) { float hiB = float.MinValue, loB = float.MaxValue; foreach (var q in xb) if ((q.kind == LineModel.KYellow || q.kind == LineModel.KYellowDash)) { hiB = Mathf.Max(hiB, q.x); loB = Mathf.Min(loB, q.x); } ybS = hiB; ybO = loB; }
+                            JBandsW(xa, yaS, true, bA); JBandsW(xb, ybS, true, bS); JBandsW(xb, ybO, false, bO);
+                            if (bA.Count == 0 || xb.Count < 2) continue;
+                            float bLo = xb[0].x, bHi = xb[xb.Count - 1].x;
+                            bool forward = A.e.b == n;
+                            JArrows(A.e, A.s, forward, A.d, N, u, arr);
+                            int cT = 0, cO = 0, cC = 0, cS = 0, cA = 0;
+                            foreach (var band in bA)
+                            {
+                                bool arrow = false;
+                                foreach (var q in arr) if (q.x >= band.x && q.x <= band.y) { arrow = true; break; }
+                                if (arrow) { cA++; continue; }
+                                float c = 0.5f * (band.x + band.y);
+                                if (c < bLo || c > bHi) { cC++; continue; }
+                                bool found = false;
+                                foreach (var bb in bS)
+                                    if (c >= bb.x && c <= bb.y) { found = true; if (Mathf.Abs(c - 0.5f * (bb.x + bb.y)) <= 1f) cT++; else cS++; break; }
+                                if (found) continue;
+                                foreach (var bb in bO) if (c >= bb.x && c <= bb.y) { found = true; cO++; break; }
+                                if (!found) cS++;
+                            }
+                            dirs++; lanesIn += bA.Count; arrowLanes += cA; thr += cT; onc += cO; curb += cC; strad += cS;
+                            if (sig) { oncSig += cO; curbSig += cC; }
+                            if (bA.Count - cA > 0 && cT == 0) noThrough++;
+                            if (cO + cC + cS > 0) broken = true;
+                            float shA = LineModel.ThruShiftAt(A.e, A.s), shB = LineModel.ThruShiftAt(B.e, B.s);
+                            if (cO + cC + cS == 0 && Mathf.Abs(jogW) < 0.5f && Mathf.Abs(shA) < 1e-3f && Mathf.Abs(shB) < 1e-3f) continue;
+                            var o = map.nodes[n];
+                            string nm = A.e.name == B.e.name ? A.e.name : A.e.name + " / " + B.e.name;
+                            string cls = cO > 0 ? "J1hT" : cC > 0 ? "J1kT" : cS > 0 ? "J1sT" : Mathf.Abs(jogW) >= 0.5f ? "J1x_layout" : "ok";
+                            csv.Append(cls).Append(',').Append(o.x.ToString("0.0", JInv)).Append(',').Append(o.y.ToString("0.0", JInv)).Append(',')
+                               .Append(n).Append(',').Append(A.e.index).Append(',').Append(B.e.index).Append(',').Append(sig ? 1 : 0).Append(',')
+                               .Append('"').Append((nm ?? "").Replace("\"", "'")).Append("\",")
+                               .Append((dir == 0 ? jogW : -jogW).ToString("0.00", JInv)).Append(',').Append((dir == 0 ? jogM : -jogM).ToString("0.00", JInv)).Append(',')
+                               .Append(bA.Count).Append(',').Append(cA).Append(',').Append(cT).Append(',').Append(cO).Append(',').Append(cC).Append(',').Append(cS).Append(',')
+                               .Append(shA.ToString("0.00", JInv)).Append(',').Append(shB.ToString("0.00", JInv)).Append(',')
+                               .Append('"').Append(string.Format(JInv, "F{0}B{1}c{2} -> F{3}B{4}c{5}", A.e.lsNF, A.e.lsNB, A.e.lsCentre, B.e.lsNF, B.e.lsNB, B.e.lsCentre)).Append("\"\n");
+                        }
+                        if (Mathf.Abs(jogW) >= 0.5f)
+                        {
+                            jogs++;
+                            if (sig) jogSig++;
+                            if (Mathf.Abs(jogW) >= 1.8f) jog18++;
+                            if (Mathf.Abs(jogW) >= 3f) jog3++;
+                            if (laneA || laneB) jogLane++;
+                            if (broken) jogBroken++; else jogLayout++;
+                            if (Mathf.Abs(jogW) > worst) { worst = Mathf.Abs(jogW); worstAt = N; }
+                        }
+                    }
+            }
+            Report("J1x", jogs, string.Format(JInv,
+                "AS BUILT, world space: straight two-way pairs whose drawn centre lines, each carried along its own arm's heading to the node's row, are >= 0.5 m apart, at signals {0}; >= 1.8 m {1}, >= 3 m {2}; " +
+                "BROKEN (a lane with no turn arrow lands elsewhere) {3}, LAYOUT (every lane with no arrow lands on its own lane: opposed bays, a centre lane opening) {4}; at a centre lane {5}; worst {6:0.0} m at ({7:0},{8:0}); " +
+                "{9} pairs judged (J1's model-frame reading of the same pairs: {10} centre jogs >= 0.5 m)",
+                jogSig, jog18, jog3, jogBroken, jogLayout, jogLane, worst, worstAt.x, worstAt.y, pairs, jogsModel));
+            Report("J1hT", onc, string.Format(JInv, "AS BUILT, world space: approach lanes with NO TURN ARROW whose straight-on continuation lies in an oncoming lane, at signals {0}; of {1} lanes in {2} directions ({3} lanes carry a turn arrow)", oncSig, lanesIn, dirs, arrowLanes));
+            Report("J1kT", curb, string.Format(JInv, "AS BUILT, world space: approach lanes with NO TURN ARROW whose straight-on continuation lies past the far curb (a lane into a curb), at signals {0}", curbSig));
+            Report("J1sT", strad, string.Format(JInv, "AS BUILT, world space: approach lanes with no turn arrow landing on their own lanes more than 1 m off a lane's middle (or on a line); lanes through {0}", thr));
+            Report("J1t", noThrough, string.Format(JInv, "AS BUILT: directions with lanes that carry no turn arrow, none of which lands on a departure lane (no lane through), of {0}", dirs));
+            Line($"  marks (round J2 fix): through turn-only groups laid {CityMeshes.ThruMarkGroups}, solid lane lines {CityMeshes.ThruMarkLines}, skipped {CityMeshes.ThruMarkSkipped}");
+            File.WriteAllText(JCsvPath("throughworld"), csv.ToString());
         }
 
         /// <summary>The lane bands of one direction from a mouth's lines (travel frame): right = the bands between

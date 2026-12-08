@@ -1223,11 +1223,14 @@ namespace PSXRacing.City
             CityMeshes.TurnOnly(e, out int fwd, out int bwd, out int nF, out int nB, out _);
             int bits = dir > 0 ? fwd : bwd, osmN = dir > 0 ? nF : nB;
             int n = Lanes(e.index, dir);
-            if (bits == 0 || osmN != n || n < 2) return;
-            if (bits == (1 << n) - 1) return;
             if (e.wayId != 0)
                 foreach (int oi in map.nodeEdges[node])
-                    if (oi != e.index && map.edges[oi].wayId == e.wayId) return;
+                    if (oi != e.index && map.edges[oi].wayId == e.wayId) { bits = 0; break; }
+            // (round J2 fix, PSX_CITY_JTHRU) a lane the through pass marked LEFT / RIGHT ONLY at this node (the arrows the paint draws)
+            int thru = node == (dir > 0 ? e.b : e.a) ? LineModel.ThruTurnBits(e, dir > 0) : 0;
+            bits |= (thru & 0xFF) | ((thru >> 8) & 0xFF);
+            if (bits == 0 || osmN != n || n < 2) return;
+            if (bits == (1 << n) - 1) return;
             // OSM lane k (0 the leftmost in travel) is kerb-counted lane n-1-k
             for (int k = 0; k < n && (bits & (1 << k)) != 0; k++) left |= 1 << (n - 1 - k);
             for (int k = n - 1; k >= 0 && (bits & (1 << k)) != 0; k--) right |= 1 << (n - 1 - k);

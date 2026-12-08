@@ -1993,7 +1993,7 @@ namespace PSXRacing.City
             // the line model's one-sided tapers, run on through mitred joints
             // (the splits round: a fan's edge is where a junction split's profile starts)
             LineModel.SplitTrimHook = (e, node) => t.TrimAt(e, node);
-            LineModel.ThroughTrims = t;   // round J2 (PSX_CITY_JTHRU): the fans whose through pairs line up
+            LineModel.ThroughTrims = JunctionFix.ThruOn ? t : null;   // round J2 (PSX_CITY_JTHRU): the fans whose through pairs line up
             var lmClock = System.Diagnostics.Stopwatch.StartNew();
             LineModel.BuildEases(map, joins, (e, node) =>
             {
@@ -2001,6 +2001,7 @@ namespace PSXRacing.City
                 int o = t.throughA[node] == e.index ? t.throughB[node] : t.throughB[node] == e.index ? t.throughA[node] : -1;
                 return o == e.index ? -1 : o;
             });
+            LineModel.ThroughTrims = null;
             // (the road-lines round, 11-17) the cost: the line model's eases, every load (scope and switches on the line)
             LineModel.BuildEasesMs = (float)lmClock.Elapsed.TotalMilliseconds;
             Debug.Log($"[city] line model eases built in {LineModel.BuildEasesMs:0.0} ms (PSX_CITY_SPLITAXIS {LineModel.SplitAxis}, LINEFIX {(LineModel.LineFixOn ? 1 : 0)}): joins {LineModel.PartJoinsMs:0}, refuges {LineModel.PartRefugesMs:0}, twins {LineModel.PartTwinsMs:0} ({LineModel.TightTwinPairs} pairs, {LineModel.TwinPruned} + {LineModel.TwinCoarsePruned} coarse pruned), splits {LineModel.PartSplitsMs:0}, meetings {LineModel.PartMeetingsMs:0} ms");
@@ -4222,15 +4223,18 @@ namespace PSXRacing.City
             LineModel.Extents(e, B.s, out float eMB, out float ePB);
             float fullP = e.lmPlus != 0f || e.lmMinus != 0f ? e.lmPlus : e.width * 0.5f;
             float fullM = e.lmPlus != 0f || e.lmMinus != 0f ? e.lmMinus : e.width * 0.5f;
-            bool Full(in Section c, float eM, float eP, float lL, float lR) =>
+            // (round J2 fix, review D7) the through alignment moves the whole cross-section: a span under it is the
+            // full section moved, drawn by the same path as its neighbours (no line changes style at a shift)
+            float thA = JunctionFix.ThruOn ? LineModel.ThruShiftAt(e, A.s) : 0f, thB = JunctionFix.ThruOn ? LineModel.ThruShiftAt(e, B.s) : 0f;
+            bool Full(in Section c, float eM, float eP, float lL, float lR, float th) =>
                 !c.collapsed && !c.clippedIn && !c.sqL && !c.sqR
-                && Mathf.Abs(eM - fullM) < 1e-3f && Mathf.Abs(eP - fullP) < 1e-3f
+                && Mathf.Abs(eM + th - fullM) < 1e-3f && Mathf.Abs(eP - th - fullP) < 1e-3f
                 && Mathf.Abs(lL + eM) < 0.02f && Mathf.Abs(lR - eP) < 0.02f;
             // a U=c line across two sections turned by theta strays laterally
             // by w (1 - cos theta) / 2 at most (w the half width): within V/2
             float w = 0.5f * Mathf.Max(latRA - latLA, latRB - latLB);
             bool bendOk = w * (1f - Vector2.Dot(A.right, B.right)) * 0.5f <= 0.0125f;
-            bool full = Full(A, eMA, ePA, latLA, latRA) && Full(B, eMB, ePB, latLB, latRB) && bendOk
+            bool full = Full(A, eMA, ePA, latLA, latRA, thA) && Full(B, eMB, ePB, latLB, latRB, thB) && bendOk
                         // a relay (roads pass L4) moves the lines off the texture's columns
                         && !LineModel.Relayed(e, A.s) && !LineModel.Relayed(e, B.s);
             // THE EDGE'S OWN LINES (roads pass L2): its line set on its
@@ -4255,13 +4259,15 @@ namespace PSXRacing.City
             // from the drawn edge to that line's inner side takes paint-free texels and the
             // rest stays one strip at the texture's own U (3 quads at most, not 1 per line)
             int noEdge = lay.m.Length > 0 ? CurbNoEdgeLines(e) : 0;
+            // (round J2 fix, D7) a through taper's span (A and B shifted apart) beside a curb: the strips path, as before
+            if (noEdge != 0 && Mathf.Abs(thA - thB) >= 1e-3f) full = false;
             if (noEdge != 0 && full && lay.isDefault && !marks && !IsJcl(e))
             {
                 int kEm = (noEdge & 2) != 0 ? LineOfKind(lay, LineModel.KEdgeM) : -1;
                 int kEp = (noEdge & 1) != 0 ? LineOfKind(lay, LineModel.KEdgeP) : -1;
                 if (kEm >= 0 || kEp >= 0)
                 {
-                    float pl = e.lmPlus != 0f || e.lmMinus != 0f ? e.lmPlus : e.width * 0.5f;
+                    float pl = (e.lmPlus != 0f || e.lmMinus != 0f ? e.lmPlus : e.width * 0.5f) + thA;
                     float PHe = lay.half;
                     float uPL = (tex.bandHi + 0.75f) / tw, uPR = (tex.bandLo + 0.25f) / tw;
                     float xA = latLA, xB = latLB, yA = latRA, yB = latRB;
@@ -4330,8 +4336,10 @@ namespace PSXRacing.City
             // pavement with no paint under it - as ONE strip at the texture's
             // own U (u = (plus - lat) / W: exactly the quad's mapping), and
             // only the differences as strips of their own
-            bool ident = full && !lay.isDefault;
-            float fullPl = e.lmPlus != 0f || e.lmMinus != 0f ? e.lmPlus : e.width * 0.5f;
+            // (round J2 fix, D7) an identity run maps U from the plus edge: under a held through shift that edge is
+            // moved by it (a taper span, A and B shifted differently, draws its lines as strips)
+            bool ident = full && !lay.isDefault && Mathf.Abs(thA - thB) < 1e-3f;
+            float fullPl = (e.lmPlus != 0f || e.lmMinus != 0f ? e.lmPlus : e.width * 0.5f) + thA;
             float runA = latLA, runB = latLB;           // where the pending identity strip starts
             bool runOpen = false;
             // walk from the L edge to the R edge

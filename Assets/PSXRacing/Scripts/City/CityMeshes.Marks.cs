@@ -118,6 +118,7 @@ namespace PSXRacing.City
             CrosswalkMarks(map, t);
             float t1 = (float)sw.Elapsed.TotalMilliseconds;
             TurnMarks(map, t);
+            if (JunctionFix.ThruOn) ThroughTurnMarks(map, t);   // round J2 fix: LEFT / RIGHT ONLY where a lane does not run on (CityMeshes.Through.cs)
             TwltlArrows(map, t);
             PocketMarks(map, t);
             MeasureMarks(map, t);   // (road-surface round 2) a measured edge's fitted and picked paint
