@@ -471,8 +471,9 @@ namespace PSXRacing.City
         /// 5 cm under to 60 cm over that top.</summary>
         static void GfTri(Vector3 a, Vector3 b, Vector3 c, int mode)
         {
-            // (round L2 fix round) the covering triangle itself, for the exact test
+            // (round L2 fix round) the covering triangle itself, for the exact test (a building's: any height over the lattice)
             if (mode == 1 || mode == 3) GfAddCover(a, b, c, mode == 3 ? -0.0005f : -GfBelowM, GfAboveM);
+            else if (mode == 2) GfAddCover(a, b, c, -GfBelowM, float.MaxValue, true);
             float minx = Mathf.Min(a.x, Mathf.Min(b.x, c.x)), maxx = Mathf.Max(a.x, Mathf.Max(b.x, c.x));
             float minz = Mathf.Min(a.z, Mathf.Min(b.z, c.z)), maxz = Mathf.Max(a.z, Mathf.Max(b.z, c.z));
             int i0 = Mathf.Max(0, Mathf.CeilToInt(minx / GfStep - 0.5f)), i1 = Mathf.Min(GfN - 1, Mathf.FloorToInt(maxx / GfStep - 0.5f));
@@ -623,14 +624,21 @@ namespace PSXRacing.City
         static Vector3 gfOrigin;
         static CityMap gfMapNow;
 
+        /// <summary>The cover is a building's drawn triangle (taken only for what is left inside a plain building's outline).</summary>
+        static readonly List<bool> gfCb = new List<bool>(1 << 14);
+
         static void GfCoverReset(CityMap map, Vector3 origin)
         {
-            gfCv.Clear(); gfCw.Clear(); gfFoot.Clear(); gfOrigin = origin; gfMapNow = map;
+            gfCv.Clear(); gfCw.Clear(); gfCb.Clear(); gfFoot.Clear(); gfOrigin = origin; gfMapNow = map;
             if (gfCell == null) { gfCell = new List<int>[GfCN * GfCN]; for (int i = 0; i < gfCell.Length; i++) gfCell[i] = new List<int>(8); }
             else for (int i = 0; i < gfCell.Length; i++) gfCell[i].Clear();
+            if (gfCellB == null) { gfCellB = new List<int>[GfCN * GfCN]; for (int i = 0; i < gfCellB.Length; i++) gfCellB[i] = new List<int>(8); }
+            else for (int i = 0; i < gfCellB.Length; i++) gfCellB[i].Clear();
         }
+        /// <summary>The buildings' covers in their own 4 m cells (the roads' pass never walks them).</summary>
+        static List<int>[] gfCellB;
 
-        static void GfAddCover(Vector3 a, Vector3 b, Vector3 c, float lo, float hi)
+        static void GfAddCover(Vector3 a, Vector3 b, Vector3 c, float lo, float hi, bool building = false)
         {
             if (gfCell == null) return;
             float d = (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x);
@@ -639,10 +647,11 @@ namespace PSXRacing.City
             float minz = Mathf.Min(a.z, Mathf.Min(b.z, c.z)), maxz = Mathf.Max(a.z, Mathf.Max(b.z, c.z));
             if (maxx < 0f || maxz < 0f || minx > TileSize || minz > TileSize) return;
             int id = gfCw.Count;
-            gfCv.Add(a); gfCv.Add(b); gfCv.Add(c); gfCw.Add(new Vector2(lo, hi));
+            gfCv.Add(a); gfCv.Add(b); gfCv.Add(c); gfCw.Add(new Vector2(lo, hi)); gfCb.Add(building);
             int i0 = Mathf.Clamp(Mathf.FloorToInt(minx / GfCStep), 0, GfCN - 1), i1 = Mathf.Clamp(Mathf.FloorToInt(maxx / GfCStep), 0, GfCN - 1);
             int j0 = Mathf.Clamp(Mathf.FloorToInt(minz / GfCStep), 0, GfCN - 1), j1 = Mathf.Clamp(Mathf.FloorToInt(maxz / GfCStep), 0, GfCN - 1);
-            for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) gfCell[j * GfCN + i].Add(id);
+            var grid = building ? gfCellB : gfCell;
+            for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) grid[j * GfCN + i].Add(id);
         }
 
         const int GfMaxPieces = 48, GfMaxVerts = 48;
@@ -717,6 +726,24 @@ namespace PSXRacing.City
             gfPx[0][0] = a.x; gfPz[0][0] = a.z; gfPx[0][1] = b.x; gfPz[0][1] = b.z; gfPx[0][2] = c.x; gfPz[0][2] = c.z; gfPn[0] = 3;
             float minx = Mathf.Min(a.x, Mathf.Min(b.x, c.x)), maxx = Mathf.Max(a.x, Mathf.Max(b.x, c.x));
             float minz = Mathf.Min(a.z, Mathf.Min(b.z, c.z)), maxz = Mathf.Max(a.z, Mathf.Max(b.z, c.z));
+            np = GfSubtract(a, b, c, np, false, minx, maxx, minz, maxz);
+            if (np < 0) { GroundFixStats.exactGaveUp++; return false; }
+            if (np == 0) return true;
+            // what is left: wholly inside a plain building's outline, and covered there by the building's own drawn
+            // triangles (any height over the lattice), cut exactly as above
+            if (!GroundFixBuildings || gfFoot.Count == 0 || gfMapNow == null) return false;
+            for (int p = 0; p < np; p++)
+                if (!GfPieceInOutline(gfPx[p], gfPz[p], gfPn[p])) return false;
+            np = GfSubtract(a, b, c, np, true, minx, maxx, minz, maxz);
+            if (np < 0) { GroundFixStats.exactGaveUp++; return false; }
+            return np == 0;
+        }
+
+        /// <summary>The pieces (gfPx / gfPz / gfPn, <paramref name="np"/> of them) less every cover of the kind
+        /// (<paramref name="building"/>) over the triangle's box that lies in its height window over the lattice triangle
+        /// a, b, c; the pieces left (-1: more pieces or corners than the pool holds).</summary>
+        static int GfSubtract(Vector3 a, Vector3 b, Vector3 c, int np, bool building, float minx, float maxx, float minz, float maxz)
+        {
             int i0 = Mathf.Clamp(Mathf.FloorToInt(minx / GfCStep), 0, GfCN - 1), i1 = Mathf.Clamp(Mathf.FloorToInt(maxx / GfCStep), 0, GfCN - 1);
             int j0 = Mathf.Clamp(Mathf.FloorToInt(minz / GfCStep), 0, GfCN - 1), j1 = Mathf.Clamp(Mathf.FloorToInt(maxz / GfCStep), 0, GfCN - 1);
             if (gfCStamp.Length < gfCw.Count) gfCStamp = new int[Mathf.NextPowerOfTwo(gfCw.Count + 1)];
@@ -724,12 +751,13 @@ namespace PSXRacing.City
             for (int j = j0; j <= j1 && np > 0; j++)
                 for (int i = i0; i <= i1 && np > 0; i++)
                 {
-                    var cell = gfCell[j * GfCN + i];
+                    var cell = (building ? gfCellB : gfCell)[j * GfCN + i];
                     for (int q = 0; q < cell.Count && np > 0; q++)
                     {
                         int id = cell[q];
                         if (gfCStamp[id] == gfCStampNo) continue;
                         gfCStamp[id] = gfCStampNo;
+                        if (gfCb[id] != building) continue;
                         Vector3 A = gfCv[3 * id], B = gfCv[3 * id + 1], C = gfCv[3 * id + 2];
                         if (Mathf.Max(A.x, Mathf.Max(B.x, C.x)) < minx || Mathf.Min(A.x, Mathf.Min(B.x, C.x)) > maxx ||
                             Mathf.Max(A.z, Mathf.Max(B.z, C.z)) < minz || Mathf.Min(A.z, Mathf.Min(B.z, C.z)) > maxz) continue;
@@ -743,7 +771,7 @@ namespace PSXRacing.City
                             int m1 = GfClipHalf(sx, sz, n, A.x, A.z, B.x, B.z, s, true, gfAx, gfAz);
                             int m2 = m1 >= 3 ? GfClipHalf(gfAx, gfAz, m1, B.x, B.z, C.x, C.z, s, true, gfBx, gfBz) : m1;
                             int m3 = m2 >= 3 ? GfClipHalf(gfBx, gfBz, m2, C.x, C.z, A.x, A.z, s, true, gfCx, gfCz) : m2;
-                            if (m1 < 0 || m2 < 0 || m3 < 0) { GroundFixStats.exactGaveUp++; return false; }
+                            if (m1 < 0 || m2 < 0 || m3 < 0) return -1;
                             bool takes = m1 >= 3 && m2 >= 3 && m3 >= 3 && GfSolid(gfCx, gfCz, m3);
                             if (takes)
                                 for (int v = 0; v < m3 && takes; v++)
@@ -753,7 +781,7 @@ namespace PSXRacing.City
                                 }
                             if (!takes)
                             {
-                                if (nq >= GfMaxPieces) { GroundFixStats.exactGaveUp++; return false; }
+                                if (nq >= GfMaxPieces) return -1;
                                 System.Array.Copy(sx, gfQx[nq], n); System.Array.Copy(sz, gfQz[nq], n); gfQn[nq] = n; nq++;
                                 continue;
                             }
@@ -762,14 +790,14 @@ namespace PSXRacing.City
                             for (int e = 0; e < 3; e++)
                             {
                                 Vector3 P = e == 0 ? A : e == 1 ? B : C, Q = e == 0 ? B : e == 1 ? C : A;
-                                if (nq >= GfMaxPieces) { GroundFixStats.exactGaveUp++; return false; }
+                                if (nq >= GfMaxPieces) return -1;
                                 int mo = GfClipHalf(cx, cz, cn, P.x, P.z, Q.x, Q.z, s, false, gfQx[nq], gfQz[nq]);
-                                if (mo < 0) { GroundFixStats.exactGaveUp++; return false; }
+                                if (mo < 0) return -1;
                                 if (GfSolid(gfQx[nq], gfQz[nq], mo)) { gfQn[nq] = mo; nq++; }
                                 if (e == 2) break;
                                 double[] tx = e == 0 ? gfAx : gfBx, tz = e == 0 ? gfAz : gfBz;
                                 int mi = GfClipHalf(cx, cz, cn, P.x, P.z, Q.x, Q.z, s, true, tx, tz);
-                                if (mi < 0) { GroundFixStats.exactGaveUp++; return false; }
+                                if (mi < 0) return -1;
                                 cx = tx; cz = tz; cn = mi;
                                 if (cn < 3) break;
                             }
@@ -784,18 +812,13 @@ namespace PSXRacing.City
                         np = nq;
                     }
                 }
-            if (np == 0) return true;
-            // what is left: wholly inside a plain building's outline, the building drawn over it?
-            if (!GroundFixBuildings || gfFoot.Count == 0 || gfMapNow == null) return false;
-            for (int p = 0; p < np; p++)
-                if (!GfPieceUnderBuilding(gfPx[p], gfPz[p], gfPn[p])) return false;
-            return true;
+            return np;
         }
 
         /// <summary>Is the convex piece (tile frame) wholly inside one of the tile's plain buildings' outlines (every corner
-        /// in, no corner of the outline strictly inside the piece), with the building drawn over every 0.5 m sample in it
-        /// and over the samples nearest its corners?</summary>
-        static bool GfPieceUnderBuilding(double[] px, double[] pz, int n)
+        /// in, no corner of the outline strictly inside the piece)? (Covered there only by the building's own drawn
+        /// triangles, GfSubtract: no 0.5 m sample decides.)</summary>
+        static bool GfPieceInOutline(double[] px, double[] pz, int n)
         {
             double a2 = 0.0;
             for (int i = 0; i < n; i++) { int k = i + 1 == n ? 0 : i + 1; a2 += px[i] * pz[k] - px[k] * pz[i]; }
@@ -826,28 +849,7 @@ namespace PSXRacing.City
                 }
                 if (!cornerIn) { inOne = true; break; }
             }
-            if (!inOne) return false;
-            // drawn over it: the samples inside, and the ones nearest each corner
-            int si0 = Mathf.Max(0, Mathf.CeilToInt((float)(minx / GfStep) - 0.5f)), si1 = Mathf.Min(GfN - 1, Mathf.FloorToInt((float)(maxx / GfStep) - 0.5f));
-            int sj0 = Mathf.Max(0, Mathf.CeilToInt((float)(minz / GfStep) - 0.5f)), sj1 = Mathf.Min(GfN - 1, Mathf.FloorToInt((float)(maxz / GfStep) - 0.5f));
-            for (int j = sj0; j <= sj1; j++)
-                for (int i = si0; i <= si1; i++)
-                {
-                    double x = (i + 0.5) * GfStep, z = (j + 0.5) * GfStep;
-                    bool inside = true;
-                    for (int v = 0; v < n && inside; v++)
-                    {
-                        int k = v + 1 == n ? 0 : v + 1;
-                        if (turn * ((px[k] - px[v]) * (z - pz[v]) - (pz[k] - pz[v]) * (x - px[v])) < 0.0) inside = false;
-                    }
-                    if (inside && !gfBld[j * GfN + i]) return false;
-                }
-            for (int v = 0; v < n; v++)
-            {
-                int i = Mathf.Clamp(Mathf.FloorToInt((float)(px[v] / GfStep)), 0, GfN - 1), j = Mathf.Clamp(Mathf.FloorToInt((float)(pz[v] / GfStep)), 0, GfN - 1);
-                if (!gfBld[j * GfN + i]) return false;
-            }
-            return true;
+            return inOne;
         }
 
         /// <summary>The 0.5 m filter: every sample inside the triangle (or, a sliver with none, the samples at its corners and

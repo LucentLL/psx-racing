@@ -884,7 +884,7 @@ namespace PSXRacing.EditorTools
                 // FALL HOLES (round L2's GFALL, 0.5 m) and GVOID (the fix round's independent check, 2 cm lines exact along
                 // their length, over the dropped triangles themselves): where the lattice went (off -> on)
                 var fall = new Dictionary<int, (double m2, float x, float z)>();
-                var voids = new Dictionary<int, (double rows, double bldOnly, double cols, int tris, int trisVoid, float x, float z)>();
+                var voids = new Dictionary<int, (double rows, double bldOnly, double cols, int tris, int trisVoid, float x, float z, long pts)>();
                 for (int md = 1; md <= 2; md++)
                 {
                     var tmOn = tmBy[md]; var tmOff = tmBy[0];
@@ -916,7 +916,7 @@ namespace PSXRacing.EditorTools
                     a[9] += r.latTris; a[10] += r.allTris; a[11] += r.subMeshes; a[12] += v.ms; a[13] += v.dropMs; a[14] = System.Math.Max(a[14], v.step);
                     a[15] += slE[md]; a[16] += slO[md];
                     if (exK.TryGetValue(md, out var ek)) { a[17] += ek.kept; a[18] += ek.m2; a[24] += ek.steps; a[25] += ek.gaveUp; }
-                    if (on && voids.TryGetValue(md, out var vd)) { a[19] += vd.rows; a[20] += vd.bldOnly; a[21] += vd.trisVoid; a[22] += vd.cols; a[23] += vd.tris; if (vd.rows + vd.cols > 0) a[26]++; }
+                    if (on && voids.TryGetValue(md, out var vd)) { a[19] += vd.rows; a[20] += vd.bldOnly; a[21] += vd.trisVoid; a[22] += vd.cols; a[23] += vd.tris; if (vd.rows + vd.cols > 0) a[26]++; a[29] += vd.pts; if (vd.pts > 0) a[30]++; }
                     if (vAll.TryGetValue(md, out var va))
                     {
                         a[27] += va.m2; a[28] += va.under1m;
@@ -950,6 +950,7 @@ namespace PSXRacing.EditorTools
                 log.AppendLine($"    GVOID (2 cm lines exact along x and z over the dropped triangles; nothing of the ground or road mesh within 6 cm under to 61 cm over the old lattice, no building over it) m2 raw: ON rows {F(A1, 19, 1, "0.0000")} cols {F(A1, 22, 1, "0.0000")} in {F(A1, 21, 1, "0")} of {F(A1, 23, 1, "0")} dropped triangles, {F(A1, 26, 1, "0")} tiles | LOOSE rows {F(A2, 19, 1, "0.0000")} cols {F(A2, 22, 1, "0.0000")} in {F(A2, 21, 1, "0")} of {F(A2, 23, 1, "0")} triangles, {F(A2, 26, 1, "0")} tiles; covered by a building alone m2 ON {F(A1, 20, 1, "0.00")} | LOOSE {F(A2, 20, 1, "0.00")}");
                 if (set != "sample")
                     log.AppendLine($"    VOIDS beside G2 (the whole tile, 2 cm lines exact along x: NOTHING drawn at any height - ground, roads, buildings, barriers, water, banks, structure) m2 OLD {F(A0, 27, 1, "0.000")} (under 1 m wide {F(A0, 28, 1, "0.000")}) | ON {F(A1, 27, 1, "0.000")} ({F(A1, 28, 1, "0.000")}) | LOOSE {F(A2, 27, 1, "0.000")} ({F(A2, 28, 1, "0.000")})");
+                log.AppendLine($"    GVOIDp (the review's reading: the 2 cm POINTS of those lines, offset 13.7 mm from the drop's 0.5 m grid, with nothing under them) points ON {F(A1, 29, 1, "0")} ({F(A1, 29, VdStep * VdStep, "0.0000")} m2) in {F(A1, 30, 1, "0")} tiles | LOOSE {F(A2, 29, 1, "0")} ({F(A2, 29, VdStep * VdStep, "0.0000")} m2) in {F(A2, 30, 1, "0")} tiles");
                 log.AppendLine($"    the exact test kept {F(A1, 17, 1, "0")} triangles ({F(A1, 18, 1, "0.0")} m2 raw) the 0.5 m samples would have dropped; gave up (too many pieces, kept) {F(A1, 25, 1, "0")}; live-build steps {F(A1, 24, 1, "0")} ON | {F(A2, 24, 1, "0")} LOOSE; G1 LOOSE {F(A2, 2, kk, "0")}; build ms a tile LOOSE {(A2 == null ? "-" : (A2[12] / Mathf.Max(1, (float)A2[0])).ToString("0.0", LtI))} (drop {(A2 == null ? "-" : (A2[13] / Mathf.Max(1, (float)A2[0])).ToString("0.0", LtI))}, longest step {F(A2, 14, 1, "0.00")} ms)");
                 log.AppendLine($"    G1 m2 {F(A0, 2, kk, "0")} | {F(A1, 2, kk, "0")}; lattice drawn m2 {F(A0, 1, kk, "0")} | {F(A1, 1, kk, "0")}");
                 log.AppendLine($"    G2 nothing drawn m2 {F(A0, 3, kk, "0.0")} | {F(A1, 3, kk, "0.0")}; lattice seen in a gap under 1 m {F(A0, 4, kk, "0.0")} | {F(A1, 4, kk, "0.0")} (at a lot entrance {F(A0, 5, kk, "0.0")} | {F(A1, 5, kk, "0.0")}; at a lot's edge {F(A0, 6, kk, "0.0")} | {F(A1, 6, kk, "0.0")}; elsewhere {F(A0, 7, kk, "0.0")} | {F(A1, 7, kk, "0.0")})");
@@ -966,8 +967,8 @@ namespace PSXRacing.EditorTools
                     log.AppendLine(string.Format(LtI, "SANITY G2s {0:0} (m2 of GREEN SLIVERS - the owner's shot 2: grass the top surface with paving within 1 m on both sides, at any height - city-wide est., {1}: at a lot entrance {2:0}, elsewhere {3:0}; OFF {4:0})",
                         (Am[15] + Am[16]) * kk, A1 != null ? "ground fix ON" : "OFF", Am[15] * kk, Am[16] * kk, A0 != null ? (A0[15] + A0[16]) * kk : double.NaN));
                     if (A1 != null) log.AppendLine(string.Format(LtI, "SANITY GFALL {0:0.00} (m2 of fall holes with the ground fix on, in {1} of the tiles measured: a drivable sample whose lattice went with nothing collided left at its level; target 0) ; the drop's longest single step {2:0.00} ms (target about 8)", A1[8], fallTiles, A1[14]));
-                    if (A1 != null) log.AppendLine(string.Format(LtI, "SANITY GVOID {0:0.0000} (m2 raw, the sample tiles: the dropped lattice's plan with no collided surface at its level and no building over it, 2 cm lines exact along x | along z {1:0.0000}; {2:0} of {3:0} dropped triangles; target 0){4}",
-                        A1[19], A1[22], A1[21], A1[23], A2 != null ? string.Format(LtI, " ; LOOSE (the old 0.5 m rule) {0:0.0000} | {1:0.0000} m2 in {2:0} triangles", A2[19], A2[22], A2[21]) : ""));
+                    if (A1 != null) log.AppendLine(string.Format(LtI, "SANITY GVOID {0:0.0000} (m2 raw, the sample tiles: the dropped lattice's plan with no collided surface at its level and no building over it, 2 cm lines exact along x | along z {1:0.0000}; {2:0} of {3:0} dropped triangles; 2 cm points {5:0}; target 0){4}",
+                        A1[19], A1[22], A1[21], A1[23], A2 != null ? string.Format(LtI, " ; LOOSE (the old 0.5 m rule) {0:0.0000} | {1:0.0000} m2 in {2:0} triangles, 2 cm points {3:0}", A2[19], A2[22], A2[21], A2[29]) : "", A1[29]));
                 }
             }
             File.WriteAllText(Path.Combine(dir, "sanity_G2_" + tag + ".csv"), csv.ToString());
@@ -1258,11 +1259,14 @@ namespace PSXRacing.EditorTools
             return hi >= lo;
         }
 
-        static (double rows, double bldOnly, double cols, int tris, int trisVoid, float x, float z) LdVoids(CityMeshes.TileMeshes off, CityMeshes.TileMeshes on, int tx, int tz, string mode, StringBuilder vcsv)
+        static long vdPts;
+
+        static (double rows, double bldOnly, double cols, int tris, int trisVoid, float x, float z, long pts) LdVoids(CityMeshes.TileMeshes off, CityMeshes.TileMeshes on, int tx, int tz, string mode, StringBuilder vcsv)
         {
+            vdPts = 0;
             var gone = LdGoneTris(off, on);
             int nT = gone.Count / 3;
-            if (nT == 0) return (0, 0, 0, 0, 0, float.NaN, float.NaN);
+            if (nT == 0) return (0, 0, 0, 0, 0, float.NaN, float.NaN, 0);
             vdTri.Clear(); vdBld.Clear();
             if (vdCell == null) { vdCell = new List<int>[VdCN * VdCN]; for (int i = 0; i < vdCell.Length; i++) vdCell[i] = new List<int>(16); }
             else for (int i = 0; i < vdCell.Length; i++) vdCell[i].Clear();
@@ -1350,13 +1354,27 @@ namespace PSXRacing.EditorTools
                         for (int pass = 0; pass < 2; pass++)
                         {
                             double cur = ua, gap = 0; double firstGap = double.NaN;
+                            // (the review's own reading as well: the 2 cm POINTS of the line - x = 13.7 mm + i x 2 cm on a row -
+                            // that fall in a gap of any width; a point lands in a hairline seam about as often as the seam is
+                            // wide over 2 cm, in a 3-5 mm crack every few lines)
+                            void Pts(double g0, double g1)
+                            {
+                                if (pass != 0 || !alongX || g1 <= g0) return;
+                                for (int pi = Mathf.CeilToInt((float)((g0 - VdOff) / VdStep)); VdOff + pi * (double)VdStep < g1; pi++)
+                                {
+                                    double px = VdOff + pi * (double)VdStep;
+                                    if (px > g0 && px > ua && px < ub) vdPts++;
+                                }
+                            }
                             foreach (var iv in vdIv)
                             {
                                 if (pass == 1 && iv.bld) continue;
+                                if (iv.a > cur) Pts(cur, iv.a);
                                 if (iv.a > cur + VdTol) { gap += iv.a - cur; if (double.IsNaN(firstGap)) firstGap = cur; }
                                 if (iv.b > cur) cur = iv.b;
                                 if (cur >= ub) break;
                             }
+                            if (ub > cur) Pts(cur, ub);
                             if (ub > cur + VdTol) { gap += ub - cur; if (double.IsNaN(firstGap)) firstGap = cur; }
                             if (pass == 0)
                             {
@@ -1377,7 +1395,7 @@ namespace PSXRacing.EditorTools
                 }
                 if (tVoid) trisVoid++;
             }
-            return (rows, bldOnly, cols, nT, trisVoid, fx, fz);
+            return (rows, bldOnly, cols, nT, trisVoid, fx, fz, vdPts);
         }
 
         // ------------------------------------------------------------------ DUMP: the triangles round a point (the gaps' shape)
