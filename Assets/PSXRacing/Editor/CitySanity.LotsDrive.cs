@@ -338,8 +338,9 @@ namespace PSXRacing.EditorTools
                     if (k0 != 1 && k0 != 2) continue;
                     float y = topY[idx] + 0.04f;
                     bool Hi(int a, int b) => a >= diA && a <= diB && b >= 0 && b < nl && (topK[a * nl + b] == 3 || topK[a * nl + b] == 4) && topY[a * nl + b] > y;
-                    bool gapD = (Hi(di - 1, lj) || Hi(di - 2, lj)) && (Hi(di + 1, lj) || Hi(di + 2, lj));
-                    bool gapL = (Hi(di, lj - 1) || Hi(di, lj - 2)) && (Hi(di, lj + 1) || Hi(di, lj + 2));
+                    // (round L's G2 rule: paved over it within 1 m either side - four samples of 0.25 m here)
+                    bool gapD = (Hi(di - 1, lj) || Hi(di - 2, lj) || Hi(di - 3, lj) || Hi(di - 4, lj)) && (Hi(di + 1, lj) || Hi(di + 2, lj) || Hi(di + 3, lj) || Hi(di + 4, lj));
+                    bool gapL = (Hi(di, lj - 1) || Hi(di, lj - 2) || Hi(di, lj - 3) || Hi(di, lj - 4)) && (Hi(di, lj + 1) || Hi(di, lj + 2) || Hi(di, lj + 3) || Hi(di, lj + 4));
                     if (gapD || gapL) { R.gapM2 += LdStep * LdStep; if (k0 == 1) R.greenM2 += LdStep * LdStep; }
                 }
             return R;
@@ -392,6 +393,45 @@ namespace PSXRacing.EditorTools
                     }
                 }
             }
+        }
+
+        /// <summary>Can a car cross from lot <paramref name="a"/> into lot <paramref name="b"/> AS DRAWN where their asphalt
+        /// meets (a ring point of either whose land 0.8 m out is the other's asphalt, the rules' LotsTouch points): the drive
+        /// test 2.5 m back on the one to 3.8 m on into the other, square across the edge; up to 8 places tried.</summary>
+        static bool LdJoinDrawn(CityMap map, int a, int b, out string why)
+        {
+            why = "no place where they touch";
+            int tries = 0;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                int li = pass == 0 ? a : b, lj = pass == 0 ? b : a;
+                var r = map.lots[li].ring; int nr = r.Length;
+                float area = 0f;
+                for (int i = 0; i < nr; i++) { var p = r[i]; var q = r[(i + 1) % nr]; area += p.x * q.y - q.x * p.y; }
+                float sgn = area > 0f ? 1f : -1f;
+                var bj = map.lots[lj].box;
+                for (int i = 0; i < nr && tries < 8; i++)
+                {
+                    Vector2 p0 = r[i], p1 = r[(i + 1) % nr];
+                    var d = p1 - p0; float len = d.magnitude;
+                    if (len < 3f) continue;
+                    if (Mathf.Max(p0.x, p1.x) < bj.x - 1f || Mathf.Min(p0.x, p1.x) > bj.z + 1f || Mathf.Max(p0.y, p1.y) < bj.y - 1f || Mathf.Min(p0.y, p1.y) > bj.w + 1f) continue;
+                    var outw = new Vector2(d.y, -d.x) / len * sgn;
+                    var t = d / len;
+                    int k = Mathf.Max(1, Mathf.CeilToInt(len / 3f));
+                    for (int j = 0; j < k && tries < 8; j++)
+                    {
+                        var m = p0 + d * ((j + 0.5f) / k);
+                        if (CityMeshes.LotPavedForTools(map, m + outw * 0.8f) != lj || CityMeshes.LotPavedForTools(map, m - outw * 2.5f) != li) continue;
+                        tries++;
+                        // (the test runs from the mouth along n: here from 2.5 m inside li, across the edge, 3.8 m on)
+                        var R = LdTest(m, outw, t, LdHalfCar, 0.8f);
+                        if (R.pass) { why = null; return true; }
+                        why = R.why;
+                    }
+                }
+            }
+            return false;
         }
 
         /// <summary>Where along n from the mouth lot <paramref name="li"/>'s asphalt starts (-1: not within 62 m).</summary>
@@ -471,6 +511,7 @@ namespace PSXRacing.EditorTools
             // the lots: own way passes as drawn, else through a lot that does (asphalt to asphalt: the audit's join)
             var drive = new bool[nl];
             var queue = new Queue<int>();
+            int joinFail = 0; var joinWhy = new Dictionary<int, string>();
             for (int li = 0; li < nl; li++) if (lotPass[li] == 1) { drive[li] = true; queue.Enqueue(li); }
             while (queue.Count > 0)
             {
@@ -487,6 +528,8 @@ namespace PSXRacing.EditorTools
                             var ob = map.lots[lj].box;
                             if (ob.z < b.x - 1f || ob.x > b.z + 1f || ob.w < b.y - 1f || ob.y > b.w + 1f) continue;
                             if (!CityMeshes.LotsTouchForTools(map, a, lj)) continue;
+                            // and AS DRAWN: a car crosses from the one to the other where they touch (no kerb between)
+                            if (!LdJoinDrawn(map, a, lj, out string jw)) { joinFail++; joinWhy[lj] = jw; continue; }
                             drive[lj] = true; queue.Enqueue(lj);
                         }
                     }
@@ -500,7 +543,8 @@ namespace PSXRacing.EditorTools
                 counted++;
                 var bb = map.lots[li].box;
                 string rules = A.state[li] == 1 ? "own" : A.state[li] == 2 ? "through" : "none";
-                string w = drive[li] ? "" : A.state[li] == 3 ? "no way in by the rules (L1)" : lotPass[li] == -1 ? "its own way fails as drawn: " + lotWhy[li] : A.state[li] == 2 ? "the lot it is reached through fails as drawn" : "not tested";
+                string w = drive[li] ? "" : A.state[li] == 3 ? "no way in by the rules (L1)" : lotPass[li] == -1 ? "its own way fails as drawn: " + lotWhy[li] :
+                           joinWhy.TryGetValue(li, out string jw2) ? "where it joins a lot with a way in, as drawn: " + jw2 : A.state[li] == 2 ? "the lot it is reached through has no way in as drawn" : "not tested";
                 if (!drive[li])
                 {
                     noDrive++;
@@ -511,6 +555,7 @@ namespace PSXRacing.EditorTools
             }
             log.AppendLine(string.Format(LtI, "SANITY L1d {0} (lots with no way in a car can DRIVE as drawn - a car-sized path from the street lane into the lot over the built meshes: no step over 10 cm, no metre over 20 %, no hole, no wall; or through a lot that has one - of {1} drawn lots: {2} have no way in by the rules (L1), {3} have their own way in by the rules but it fails as drawn, {4} are reached through a lot that fails; {5} entrance paths tested, {6} pass; tiles built {7} in {8:0} s; {9:0} s in all)",
                 noDrive, counted, rulesNone, rulesOwnFail, rulesThroughFail, tested, passN, ldBuilt, ldBuildMs / 1000.0, clock.Elapsed.TotalSeconds));
+            log.AppendLine($"  L1d joins between lots (the rules' LotsTouch) that a car cannot cross as drawn (a kerb, a step, a wall between): {joinFail}");
             foreach (var kv in whyEnt) log.AppendLine($"  L1d entrance paths that fail as drawn: {kv.Value,5}  {kv.Key}");
             foreach (var kv in whyLot) log.AppendLine($"  L1d lots (rules: a way in) that fail as drawn: {kv.Value,5}  {kv.Key}");
             log.AppendLine(string.Format(LtI, "SANITY G2e {0} (lot entrances where the lattice shows in a gap under 1 m between the walk, the way and the lot as drawn - the owner's shot 2 - {1:0.0} m2; the green (grass) part at {2} entrances, {3:0.0} m2; asphalt over the concrete lattice or a walk within 2 cm at {4} entrances, {5:0.0} m2; grass inside the way between the walk and the lot at {6} entrances, {7:0.0} m2; of {8} entrances with a lot within reach)",
