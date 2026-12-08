@@ -312,29 +312,30 @@ namespace PSXRacing.EditorTools
                     int sameRoads = 0, matched = 0, unmatched = 0, oldOnly = 0;
                     float maxDF = 0f, maxDFoot = 0f; string worstD = "";
                     var oldRecs = new Dictionary<string, CityMeshes.FloorRec>();
+                    List<CityMeshes.FloorRec> newRecs = null;
+                    int vi = 0;
                     foreach (var t in vt)
                     {
-                        CityMeshes.FloorFixOn = false;
-                        CityMeshes.FloorAudit = new List<CityMeshes.FloorRec>();
-                        var sw = System.Diagnostics.Stopwatch.StartNew();
-                        var tmO = CityMeshes.Build(map, trims, buildings, t.x, t.y);
-                        msO += sw.ElapsedMilliseconds;
-                        ulong hO = B1RoadHash(tmO);
-                        trisO += B1Tris(tmO.buildings); subO += tmO.buildings != null ? tmO.buildings.subMeshCount : 0; vertsO += tmO.buildings != null ? tmO.buildings.vertexCount : 0;
-                        oldRecs.Clear();
-                        foreach (var r in CityMeshes.FloorAudit) oldRecs[B1Key(r)] = r;
-                        B1Drop(tmO);
-
-                        CityMeshes.FloorFixOn = true;
-                        CityMeshes.FloorAudit = new List<CityMeshes.FloorRec>();
-                        sw.Restart();
-                        var tmN = CityMeshes.Build(map, trims, buildings, t.x, t.y);
-                        msN += sw.ElapsedMilliseconds;
-                        ulong hN = B1RoadHash(tmN);
-                        trisN += B1Tris(tmN.buildings); subN += tmN.buildings != null ? tmN.buildings.subMeshCount : 0; vertsN += tmN.buildings != null ? tmN.buildings.vertexCount : 0;
+                        ulong hO = 0, hN = 0;
+                        // the two builds in turn, OLD first on even tiles and NEW first on odd (the first build of a tile warms its sections)
+                        for (int pass = 0; pass < 2; pass++)
+                        {
+                            bool fix = (pass == 0) == (vi % 2 == 1);
+                            CityMeshes.FloorFixOn = fix;
+                            CityMeshes.FloorAudit = new List<CityMeshes.FloorRec>();
+                            var sw = System.Diagnostics.Stopwatch.StartNew();
+                            var tmB = CityMeshes.Build(map, trims, buildings, t.x, t.y);
+                            long bms = sw.ElapsedMilliseconds;
+                            ulong h = B1RoadHash(tmB);
+                            long tr = B1Tris(tmB.buildings); int sbm = tmB.buildings != null ? tmB.buildings.subMeshCount : 0; int vx = tmB.buildings != null ? tmB.buildings.vertexCount : 0;
+                            if (fix) { msN += bms; hN = h; trisN += tr; subN += sbm; vertsN += vx; newRecs = CityMeshes.FloorAudit; }
+                            else { msO += bms; hO = h; trisO += tr; subO += sbm; vertsO += vx; oldRecs.Clear(); foreach (var r in CityMeshes.FloorAudit) oldRecs[B1Key(r)] = r; }
+                            B1Drop(tmB);
+                        }
+                        vi++;
                         if (hO == hN) sameRoads++;
                         var seen = new HashSet<string>();
-                        foreach (var r in CityMeshes.FloorAudit)
+                        foreach (var r in newRecs)
                         {
                             string key = B1Key(r);
                             if (oldRecs.TryGetValue(key, out var o))
@@ -347,7 +348,6 @@ namespace PSXRacing.EditorTools
                             else if (r.kind != CityMeshes.FloorKindShopsCore && r.kind != CityMeshes.FloorKindShopsCov && r.kind != CityMeshes.FloorKindFillShop) unmatched++;
                         }
                         foreach (var kv in oldRecs) if (!seen.Contains(kv.Key) && kv.Value.kind != CityMeshes.FloorKindShopsCore && kv.Value.kind != CityMeshes.FloorKindShopsCov && kv.Value.kind != CityMeshes.FloorKindFillShop) oldOnly++;
-                        B1Drop(tmN);
                     }
                     verifyLines.Add($"B1 verify ({vt.Count} tiles built both ways, the worst sites + an even spread): road, ground, curb, barrier, water, rail and lamp meshes identical to the bit on {sameRoads}/{vt.Count} tiles (the line gate's input)");
                     verifyLines.Add($"B1 verify: the old rule's floors recorded by the NEW build vs the OLD build's own: {matched} walls matched, max |floor diff| {maxDF:0.000} m, max |foot diff| {maxDFoot:0.000} m{(worstD.Length > 0 ? " (" + worstD + ")" : "")}; unmatched (not shop runs) new {unmatched} old {oldOnly}");
