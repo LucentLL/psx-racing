@@ -192,8 +192,29 @@ namespace PSXRacing.EditorTools
                 Shot(file, eyeP, rP, 60f);
                 var px = Pixel(eyeP, rP, 60f, fp);
                 log.Append(string.Format(Ci, "PIX\t{0}.png\t{1:0}\t{2:0}\n", file, px.x, px.y));
+                NodeRenderers(id, node);
             }
             Flush();
+        }
+
+        /// <summary>(review D14) what is drawn over the node: every mesh renderer whose bounds cover the node in plan
+        /// within 3 m below to 6 m above it, with its materials' shaders - the black polygon of the plan views.</summary>
+        static void NodeRenderers(string id, int node)
+        {
+            var p = new Vector3(map.nodes[node].x, map.nodeY[node], map.nodes[node].y);
+            int k = 0;
+            foreach (var r in Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (!r.enabled) continue;
+                var b = r.bounds;
+                if (p.x < b.min.x || p.x > b.max.x || p.z < b.min.z || p.z > b.max.z || b.max.y < p.y - 3f || b.min.y > p.y + 6f) continue;
+                if (k++ >= 40) break;
+                var sb = new StringBuilder();
+                foreach (var m in r.sharedMaterials) sb.Append(m == null ? "null" : m.name + "/" + (m.shader != null ? m.shader.name : "?")).Append(' ');
+                log.Append(string.Format(Ci, "D14 {0} n{1}: {2} '{3}' y {4:0.00}..{5:0.00} layer {6} queue? mats {7}\n", id, node, r.GetType().Name, r.gameObject.name, b.min.y, b.max.y, r.gameObject.layer, sb));
+            }
+            if (Physics.Raycast(p + Vector3.up * 60f, Vector3.down, out var hit, 80f))
+                log.Append(string.Format(Ci, "D14 {0} n{1}: raycast down hits '{2}' at y {3:0.00} (node y {4:0.00})\n", id, node, hit.collider.gameObject.name, hit.point.y, p.y));
         }
 
         static (Vector3 eye, Quaternion r, float fov) ChasePose(Vector3 pos, Quaternion rot, Vector3 t3)
