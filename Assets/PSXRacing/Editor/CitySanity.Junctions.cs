@@ -517,8 +517,8 @@ namespace PSXRacing.EditorTools
                 noOwn, wrong, wrongHeads, apps, headsN, tiles,
                 JunctionFix.HalosOn ? $"round J (cos {JunctionFix.HaloLo:0.00} .. {JunctionFix.HaloHi:0.00})" : $"old (cos {JunctionFix.HaloLoOld:0.00} .. {JunctionFix.HaloHiOld:0.00})", wrongCh));
             JReport("J4f", f30, string.Format(JInv,
-                "FIXED ANGLE (blind to the halo cut): signalised approaches facing a head of another phase within 30 deg of its axis ({0} heads); at single-node junctions {1}; with a same-way approach of another phase beside it at the node {2}; no head of its own within 30 deg {3} (of {4} approaches with heads)",
-                f30, f30Heads, f30Single, f30Twin, noOwn30, apps));
+                "FIXED ANGLE (blind to the halo cut): signalised approaches facing a head of another phase within 30 deg of its axis ({0} heads); at single-node junctions {1}; with a same-way approach of another phase beside it at the node {2}; no head of its own within 30 deg {3}; of {4} approaches",
+                f30Heads, f30Single, f30Twin, noOwn30, apps));
             Line(string.Format(JInv, "COST junction tiles (every tile owning a signalised junction): {0} tiles built in {1:0.0} s (with occupancy and furniture), {2} road triangles, {3} furniture + lens triangles, {4} halo quads, {5} meshes (draw calls before batching)",
                 tiles, buildMs / 1000.0, roadTris, furnTris, haloQuads, meshes));
         }
