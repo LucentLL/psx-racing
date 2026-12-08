@@ -93,15 +93,16 @@ namespace PSXRacing.EditorTools
             log.Append($"profile PC {PlatformProfile.PC} tile cache {CityTileCache.On} ({CityTileCache.Why}); {W} x {H}\n");
         }
 
-        /// <summary>The switch, and everything keyed by it made afresh: the trims (the signals' approaches and the
-        /// marks follow them), the halos' cut, the ring dropped.</summary>
+        /// <summary>The switch, and what it shapes made afresh ON THE SAME TRIMS (the world's: a second
+        /// ComputeTrims in one editor is not the first - the marks of call 2 and call 3 differ - so the A/B would
+        /// compare two trims, not the switch): the signals' junctions (BARS: their approaches), the marks (STRIPS:
+        /// their arrows; EnsureStrips follows the switch itself), the halos' cut, the ring dropped and rebuilt.</summary>
         static void SetMode(bool on)
         {
             JunctionFix.On = on;
-            trims = CityMeshes.ComputeTrims(map);
-            typeof(CityWorld).GetField("cachedTrims", BindingFlags.Static | BindingFlags.NonPublic)?.SetValue(null, trims);
-            typeof(CityWorld).GetField("trimsFor", BindingFlags.Static | BindingFlags.NonPublic)?.SetValue(null, map);
-            typeof(CityWorld).GetField("nodeTrims", BindingFlags.Instance | BindingFlags.NonPublic)?.SetValue(world, trims);
+            if (trims == null) trims = world.NodeTrims ?? CityWorld.TrimsFor(map);
+            typeof(CitySignals).GetField("junctions", BindingFlags.Static | BindingFlags.NonPublic)?.SetValue(null, null);
+            typeof(CityMeshes).GetField("marksMap", BindingFlags.Static | BindingFlags.NonPublic)?.SetValue(null, null);
             CitySignals.HaloMaterial(); CitySignals.ApplyHaloCut();
             world.DropAll();
         }
@@ -112,6 +113,10 @@ namespace PSXRacing.EditorTools
             int node = int.Parse(f[1], Ci), edge = int.Parse(f[2], Ci);
             string focus = f[3];
             float back = f.Length > 4 ? float.Parse(f[4], Ci) : 26f;
+            // the car and the camera stand where the OLD mode puts them, in both modes (NEW moves a bar's end, and
+            // the lanes' middle with it: a car placed by each mode's own approach drew two different frames)
+            bool posed = false; Vector3 pos0 = default; Quaternion rot0 = Quaternion.identity; (Vector3 eye, Quaternion r, float fov) pose0 = default;
+            int stripEdge = -1;
             foreach (bool on in new[] { false, true })
             {
                 SetMode(on);
@@ -128,7 +133,7 @@ namespace PSXRacing.EditorTools
                             if (al > vb) { vb = al; vn = q.node; ve = q.edge; }
                         }
                     if (vn < 0) { log.Append(id + ": no approach along e" + edge + "\n"); return; }
-                    focus = "e" + edge; node = vn; edge = ve;
+                    stripEdge = edge; focus = "e" + edge; node = vn; edge = ve;
                 }
                 string mode = on ? "new" : "old";
                 // the approach as this mode solves it
@@ -148,26 +153,37 @@ namespace PSXRacing.EditorTools
                     var tn = e.TangentAt(sStop); u = atB ? tn : -tn;
                     mid = e.oneway ? 0f : 2.5f;
                 }
-                float s = Mathf.Clamp(atB ? sStop - back : sStop + back, 0.5f, e.length - 0.5f);
-                var tan = e.TangentAt(s); var uu = atB ? tan : -tan;
-                var right = new Vector2(uu.y, -uu.x);
-                var p2 = e.PointAt(s) + right * Mathf.Clamp(mid, -6f, 8f);
-                var pos = new Vector3(p2.x, e.YAt(s), p2.y);
-                world.EnsureRing(pos, 1);
-                if (Physics.Raycast(pos + Vector3.up * 3f, Vector3.down, out var hit, 10f)) pos = hit.point;
-                pos += Vector3.up * 0.45f;
-                var fwd = new Vector3(uu.x, 0f, uu.y).normalized;
-                var rot = Quaternion.LookRotation(fwd);
-                if (car != null) car.TeleportTo(pos, rot); else player.transform.SetPositionAndRotation(pos, rot);
-                var pose = ChasePose(pos, rot, fwd);
+                if (!posed)
+                {
+                    float s = Mathf.Clamp(atB ? sStop - back : sStop + back, 0.5f, e.length - 0.5f);
+                    var tan = e.TangentAt(s); var uu = atB ? tan : -tan;
+                    var right = new Vector2(uu.y, -uu.x);
+                    var p2 = e.PointAt(s) + right * Mathf.Clamp(mid, -6f, 8f);
+                    pos0 = new Vector3(p2.x, e.YAt(s), p2.y);
+                    world.EnsureRing(pos0, 1);
+                    if (Physics.Raycast(pos0 + Vector3.up * 3f, Vector3.down, out var hit, 10f)) pos0 = hit.point;
+                    pos0 += Vector3.up * 0.45f;
+                    var fwd0 = new Vector3(uu.x, 0f, uu.y).normalized;
+                    rot0 = Quaternion.LookRotation(fwd0);
+                    if (car != null) car.TeleportTo(pos0, rot0); else player.transform.SetPositionAndRotation(pos0, rot0);
+                    pose0 = ChasePose(pos0, rot0, fwd0);
+                    posed = true;
+                }
+                else
+                {
+                    world.EnsureRing(pos0, 1);
+                    if (car != null) car.TeleportTo(pos0, rot0); else player.transform.SetPositionAndRotation(pos0, rot0);
+                }
+                var pos = pos0; var pose = pose0;
                 // the focus point
                 Vector3 fp;
                 if (focus == "bar" && found) { var b = a.at + a.Right * a.inL; fp = new Vector3(b.x, a.roadY, b.y); }
                 else if (focus.StartsWith("e") && int.TryParse(focus.Substring(1), NumberStyles.Integer, Ci, out int fe) && fe >= 0 && fe < map.edges.Length)
                 { var fm = map.edges[fe]; var q = fm.PointAt(fm.length * 0.5f); fp = new Vector3(q.x, fm.YAt(fm.length * 0.5f), q.y); }
                 else fp = new Vector3(centre.x, map.nodeY[node], centre.y);
-                log.Append(string.Format(Ci, "{0} {1}: e{2} '{3}' -> n{4}, approach {5}, bar {6:0.00}..{7:0.00} m, car ({8:0.0} {9:0.0}), focus {10} ({11:0.0} {12:0.0})\n",
-                    id, mode, edge, e.name, node, found ? "found" : "NOT a signal/stop approach", found ? a.inL : 0f, found ? a.inR : 0f, pos.x, pos.z, focus, fp.x, fp.z));
+                log.Append(string.Format(Ci, "{0} {1}: e{2} '{3}' -> n{4}, approach {5}, bar {6:0.00}..{7:0.00} m, car ({8:0.0} {9:0.0}), focus {10} ({11:0.0} {12:0.0}){13}\n",
+                    id, mode, edge, e.name, node, found ? "found" : "NOT a signal/stop approach", found ? a.inL : 0f, found ? a.inR : 0f, pos.x, pos.z, focus, fp.x, fp.z,
+                    stripEdge >= 0 ? $"; strip e{stripEdge}: split strip {CityMeshes.IsSplitStrip(stripEdge)}, drawn as a junction link {CityMeshes.IsJcl(map.edges[stripEdge])}, strips {CityMeshes.StripCount}" : ""));
                 foreach (var hName in hours)
                 {
                     int hour = hName == "night" ? TimeOfDay.Night : hName == "dusk" ? TimeOfDay.Dusk : TimeOfDay.Noon;
@@ -176,6 +192,18 @@ namespace PSXRacing.EditorTools
                     Shot(file, pose.eye, pose.r, pose.fov);
                     var px = Pixel(pose.eye, pose.r, pose.fov, fp);
                     log.Append(string.Format(Ci, "PIX\t{0}.png\t{1:0}\t{2:0}\n", file, px.x, px.y));
+                }
+                // a split junction's inner road: also straight down from 55 m, the road running up the frame (noon)
+                if (stripEdge >= 0)
+                {
+                    SetHour(TimeOfDay.Noon);
+                    var se = map.edges[stripEdge];
+                    var sm = se.PointAt(se.length * 0.5f); var st = se.TangentAt(se.length * 0.5f);
+                    var eyeP = new Vector3(sm.x, se.YAt(se.length * 0.5f) + 55f, sm.y);
+                    var rP = Quaternion.LookRotation(Vector3.down, new Vector3(st.x, 0f, st.y));
+                    string file = id + "_" + mode + "_plan";
+                    Shot(file, eyeP, rP, 60f);
+                    log.Append(string.Format(Ci, "PIX\t{0}.png\t{1:0}\t{2:0}\n", file, W * 0.5f, H * 0.5f));
                 }
                 Flush();
             }
