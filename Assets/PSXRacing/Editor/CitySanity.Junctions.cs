@@ -173,7 +173,9 @@ namespace PSXRacing.EditorTools
                         cases++; if (sig) casesSig++;
                         if (meas > worst) { worst = meas; worstAt = o; }
                         JRow(csv, "J1", sub, o, n, A.e.index, B.e.index, meas, sig, A.e.name == B.e.name ? A.e.name : A.e.name + " / " + B.e.name,
-                             $"F{A.e.lsNF}B{A.e.lsNB}c{A.e.lsCentre} -> F{B.e.lsNF}B{B.e.lsNB}c{B.e.lsCentre}");
+                             string.Format(JInv, "F{0}B{1}c{2} -> F{3}B{4}c{5}; {6} w {7:0.0} off {8:0.00} -> {9} w {10:0.0} off {11:0.00}",
+                                           A.e.lsNF, A.e.lsNB, A.e.lsCentre, B.e.lsNF, B.e.lsNB, B.e.lsCentre,
+                                           A.e.b == n ? "in" : "out", A.e.width, A.e.lmOff, B.e.b == n ? "in" : "out", B.e.width, B.e.lmOff));
                     }
             }
             Report("J1", cases, string.Format(JInv,
