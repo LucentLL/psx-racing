@@ -345,6 +345,7 @@ namespace PSXRacing.EditorTools
                     var a = j.approaches[ai];
                     apps++;
                     bool own = false; wrongSet.Clear(); chSet.Clear();
+                    float wCos = 0f, wAhead = 0f, wSide = 0f; int wGroup = -1;
                     float mid = 0.5f * (a.inL + a.inR);
                     if (hs != null)
                         foreach (float d in ds)
@@ -363,7 +364,16 @@ namespace PSXRacing.EditorTools
                                 // its own: its channel; wrong: another PHASE's (a head of its own phase on
                                 // another channel - the opposing approach's - shows what it shows)
                                 if (h.channel == a.channel) own = true;
-                                else { chSet.Add(hi); if (h.group != a.group) wrongSet.Add(hi); }
+                                else
+                                {
+                                    chSet.Add(hi);
+                                    if (h.group != a.group)
+                                    {
+                                        wrongSet.Add(hi);
+                                        float c = Vector2.Dot(h.face, -dir);
+                                        if (c > wCos) { wCos = c; var rel = new Vector2(h.pos.x, h.pos.z) - a.at; wAhead = Vector2.Dot(rel, a.u); wSide = Vector2.Dot(rel, a.Right); wGroup = h.group; }
+                                    }
+                                }
                             }
                         }
                     var e = map.edges[a.edge];
@@ -376,7 +386,9 @@ namespace PSXRacing.EditorTools
                     if (wrongSet.Count > 0)
                     {
                         wrong++; wrongHeads += wrongSet.Count;
-                        JRow(csv, "J4b", "a head of another phase lit toward the approach", a.at, a.node, a.edge, -1, wrongSet.Count, true, e.name, $"junction {j.id}, channel {a.channel}, phase {a.group}");
+                        JRow(csv, "J4b", "a head of another phase lit toward the approach", a.at, a.node, a.edge, -1, wrongSet.Count, true, e.name,
+                             string.Format(JInv, "junction {0} ({1} nodes, {2} approaches), phase {3}; the most facing: phase {4}, {5:0} deg off its axis, {6:0} m past the bar, {7:0} m to the right",
+                                           j.id, j.nodes.Length, j.approaches.Count, a.group, wGroup, Mathf.Acos(Mathf.Clamp(wCos, -1f, 1f)) * Mathf.Rad2Deg, wAhead, wSide));
                     }
                 }
             }
