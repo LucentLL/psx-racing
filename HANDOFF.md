@@ -42,7 +42,10 @@ lattice, so the final G1 is a little over 86.2 km2 and neither G2 figure can ris
 queued behind the other rounds' lock holds and did not run. The final code compiles: Unity's Roslyn (6000.5.5f1 bundled
 SDK) with PSXPerf's references and defines, Assembly-CSharp 477 sources and Assembly-CSharp-Editor 449 from this
 worktree, 0 errors (`l\csc_check.py`); its LotsShots `lotin` / `road` poses and the deck guard were never run.
-Classes J1-J4 and B1 are the other rounds' (not in this branch). Line gate: a box run OLD | NEW (Uptown, Plaza Midwood, the east side) was queued behind the other rounds' holds - NOT RUN at this writing; the whole-city gate (25-60 min) was never in reach of one hold.
+Classes J1-J4 and B1 are the other rounds' (not in this branch). Line gate (the gate's editor entry, PSX_LG_BOX -2900,3300,1300,5300: Uptown, Plaza Midwood and the east side, 161 road
+tiles, the final code), OLD | NEW places: SHIFT 51 | 51, SJOG 43 | 43, KINK 103 | 103, WIDTH 16 | 16, CONT 67 | 67,
+SURFACE 4 | 4, JUNCTION 29 | 29, MEDIAN 5 | 5, STEP 235 | 235, BARRIER 59 | 59, BRIDGE 1 | 1 - no class and no kind
+changed (failures equal too; `out\lg_old_*`, `out\lg_new_*`). The whole-city gate (25-60 min) was not in reach of a hold.
 
 ## The fixes (step 2) - both default ON (their numbers pass); a city re-bake
 - **PSX_CITY_LOTFIX** (CityMeshes.LotEntrances.cs, CityMeshes.Walks.cs LotCurbHere; LAB row `lotfix`; 0 = as before):
@@ -111,7 +114,7 @@ seen changes), seigle3513 17,157, brevard3087 17,705, keswick3713 19,539, common
   1 m between paved surfaces (a corridor beside the walk's curb cut, the investigation's green sliver in shot 2) is
   not closed: 8,696 -> 8,776 m2 city est. (+80 m2, where a verge up to 1 cm under the dropped lattice became the top; the final code takes a verge as cover only at the lattice's level, 0.5 mm, for this).
 - **Proof**: numbers OLD | NEW MET; pictures MET (editor chase view, 3832 x 2054, noon and night, OLD | NEW with
-  zoomed crops and a label each); cost MET (triangles down, draw calls equal, build time +7% a tile); the line gate NOT RUN (see above);
+  zoomed crops and a label each); cost MET (triangles down, draw calls equal, build time +7% a tile); the line gate MET in its box (161 road tiles, every class equal OLD | NEW; whole city not run);
   the drive audit's FALL HOLES NOT RUN (lock time): by construction the lattice stays within a raised stretch's half width + 3 m, and that audit counts a lone road surface as a hole only near a structure; a car stands on the road's own collider wherever the lattice is gone (only collided triangles cover).
 - Defaults: both ON (their numbers pass); OFF = mountain-nm (PSX_CITY_LOTFIX=0 reads the old bytes; GROUNDFIX=0 drops
   nothing).
