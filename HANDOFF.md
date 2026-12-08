@@ -72,11 +72,14 @@ at 3832 x 2054 (editor, Charlotte's scene, tiles built live, the game's chase po
 LOOK AT line. pm1876 / pm1873 = Plaza Midwood off Commonwealth Ave (the owner's probable spot 2/3: these lots already
 had ways in; the frames are the same); seigle3513, commonwealth3562, brevard3087, keswick3713 = lots sealed all round
 before: the lot kerb on the street side is gone in NEW (the street's own curb is not cut there: their frontage lies in
-a junction corner); trade529 = no way in before, a curb cut and paved way now (that pose stands the car on the verge);
+a junction corner); trade529 = no way in before: the grass strip and the lot kerb between the walk and the lot are a paved way in now (the pose stands the car on the far verge);
 selwyn3332 = 202 m from its street, the 7.3 m kerb gap; square = the ground fix's picture (the same frame OLD | NEW,
 nothing seen through; that pose stands the car in the Square's park). The crops sit on the car's roof in the street
 poses (the frames above them show the lot); a second set from inside the lot heading out (the owner's shot 2) is coded
 (`lotin` poses in CitySanity.LotsShots.cs) but was not shot: the lock went to the other rounds.
+Pixels changed by more than 24 codes, noon, OLD | NEW (of 7.87 M): pm1876 0, pm1873 0, square 15 (the ground fix: nothing
+seen changes), seigle3513 17,157, brevard3087 17,705, keswick3713 19,539, commonwealth3562 6,634 (the lot kerb), selwyn3332
+17,760 (the gap), trade529 94,414 (the way in, and the minimap).
 
 ## MET / NOT MET
 - **L1 check** MET: `CitySanity.Lots.cs`, whole city as built (5,169 drawn lots), CSV with world x/z.
