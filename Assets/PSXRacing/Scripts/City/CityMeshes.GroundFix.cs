@@ -39,8 +39,8 @@ namespace PSXRacing.City
         /// longest single step of the sliced build: a live tile build's spike).</summary>
         public static class GroundFixStats
         {
-            public static long trisIn, trisDropped, ticks, maxStepTicks;
-            public static void Reset() { trisIn = trisDropped = ticks = maxStepTicks = 0; }
+            public static long trisIn, trisDropped, ticks, maxStepTicks, steps;
+            public static void Reset() { trisIn = trisDropped = ticks = maxStepTicks = steps = 0; }
             public static double Ms => ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
             public static double MaxStepMs => maxStepTicks * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
         }
@@ -55,17 +55,157 @@ namespace PSXRacing.City
         static bool[] gfBld;
         static readonly List<int> gfKeep = new List<int>(4096);
 
-        /// <summary>The drop in four steps of the time-sliced build (CityWorld's few milliseconds a frame): the
-        /// lattice, what covers it, the shrink, the drop.</summary>
+        /// <summary>(round L2, 12-07: the owner's "wasted resources", the review's 119 ms step in Uptown) the drop
+        /// of a LIVE tile build (the time-sliced build: a phone, or a PC without a current bake) in steps of at most
+        /// this many milliseconds of work each - the same four phases (the lattice, what covers it, the shrink, the
+        /// drop) cut into runs of triangles, rows and outlines with the clock read between them; the result is the
+        /// same to the triangle (only where the build yields moves). PSX_CITY_GROUNDFIX_STEPMS: the budget.</summary>
+        public static float GroundFixStepMs = float.TryParse(System.Environment.GetEnvironmentVariable("PSX_CITY_GROUNDFIX_STEPMS"),
+            System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float gfms) && gfms > 0f ? gfms : 4f;
+
+        static long gfStepT0, gfBudgetTicks;
+        /// <summary>Has this step used its budget? (Read between runs of work, never inside one.)</summary>
+        static bool GfOver() => System.Diagnostics.Stopwatch.GetTimestamp() - gfStepT0 > gfBudgetTicks;
+        /// <summary>A step ends: its time to the stats; the next one starts now.</summary>
+        static void GfStepEnd()
+        {
+            long now = System.Diagnostics.Stopwatch.GetTimestamp(), dt = now - gfStepT0;
+            GroundFixStats.ticks += dt;
+            if (dt > GroundFixStats.maxStepTicks) GroundFixStats.maxStepTicks = dt;
+            GroundFixStats.steps++;
+            gfStepT0 = now;
+        }
+        /// <summary>A step starts (after the build's yield: the frame between is not this step's).</summary>
+        static void GfStepStart() => gfStepT0 = System.Diagnostics.Stopwatch.GetTimestamp();
+
+        /// <summary>The drop as the time-sliced build's steps (CityWorld's few milliseconds a frame).</summary>
         static IEnumerable<int> GroundUnderDropSteps(CityMap map, TileMeshes tm, int tx, int tz)
         {
-            gfPhase = 0;
-            while (gfPhase < 4)
+            gfBudgetTicks = (long)(GroundFixStepMs * 0.001 * System.Diagnostics.Stopwatch.Frequency);
+            gfStepT0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            var g = buckets[(int)Slot.Ground]; var pv = buckets[(int)Slot.Pavement];
+            if (g.t.Count + pv.t.Count == 0) { GfStepEnd(); yield break; }
+            // 1. the lattice's top
+            if (gfLat == null) { gfLat = new float[GfN * GfN]; gfCov = new byte[GfN * GfN]; gfBld = new bool[GfN * GfN]; }
+            for (int i = 0; i < gfLat.Length; i++) gfLat[i] = float.NaN;
+            System.Array.Clear(gfCov, 0, gfCov.Length);
+            gfBaseG = Mathf.Min(groundBaseV[0], g.v.Count); gfBaseP = Mathf.Min(groundBaseV[1], pv.v.Count);
+            gfK = 0; while (!GfRasterRun(g, 0, gfBaseG, true)) { GfStepEnd(); yield return 0; GfStepStart(); }
+            gfK = 0; while (!GfRasterRun(pv, 0, gfBaseP, true)) { GfStepEnd(); yield return 0; GfStepStart(); }
+            // 2. what covers it
+            gfK = 0; while (!GfRasterRun(g, 3, gfBaseG, false)) { GfStepEnd(); yield return 0; GfStepStart(); }
+            gfK = 0; while (!GfRasterRun(pv, 3, gfBaseP, false)) { GfStepEnd(); yield return 0; GfStepStart(); }
+            foreach (var s in RoadAndStructureSlots)
             {
-                GroundUnderDrop(map, tm, tx, tz, gfPhase);
-                gfPhase++;
-                if (gfPhase < 4) yield return 0;
+                if (s == Slot.Concrete) continue;
+                gfK = 0; while (!GfRasterRun(buckets[(int)s], 1, int.MaxValue, true)) { GfStepEnd(); yield return 0; GfStepStart(); }
             }
+            foreach (var s in new[] { Slot.Sidewalk, Slot.MedianBed, Slot.WalkPaver })
+            {
+                gfK = 0; while (!GfRasterRun(buckets[(int)s], 1, int.MaxValue, true)) { GfStepEnd(); yield return 0; GfStepStart(); }
+            }
+            if (GroundFixBuildings)
+            {
+                System.Array.Clear(gfBld, 0, gfBld.Length);
+                foreach (var s in BuildingSlots) { gfK = 0; while (!GfRasterRun(buckets[(int)s], 2, int.MaxValue, true)) { GfStepEnd(); yield return 0; GfStepStart(); } }
+                var list = map.FootprintsInTile(tx, tz);
+                if (list != null)
+                {
+                    gfK = 0; gfRow = -1;
+                    while (!GfFootprintsRun(map, tm, list)) { GfStepEnd(); yield return 0; GfStepStart(); }
+                }
+            }
+            GfKeepNearDecks(map, tm);
+            if (GfOver()) { GfStepEnd(); yield return 0; GfStepStart(); }
+            // 3. deep: covered, and every neighbour covered
+            gfK = 1; while (!GfDeepRun()) { GfStepEnd(); yield return 0; GfStepStart(); }
+            // 4. the lattice triangles wholly over deep samples are not drawn
+            gfK = 0; gfKeep.Clear(); gfDropped = 0; while (!GfDropRun(g, gfBaseG)) { GfStepEnd(); yield return 0; GfStepStart(); }
+            gfK = 0; gfKeep.Clear(); gfDropped = 0; while (!GfDropRun(pv, gfBaseP)) { GfStepEnd(); yield return 0; GfStepStart(); }
+            GfStepEnd();
+        }
+        static int gfK, gfRow, gfDropped;
+
+        /// <summary>Raster the bucket's triangles from gfK on until the step's budget is spent: false (and gfK
+        /// where it stopped) when it was, true when the bucket is done.</summary>
+        static bool GfRasterRun(Bucket bk, int mode, int baseV, bool lattice)
+        {
+            var v = bk.v; var tl = bk.t;
+            for (; gfK + 2 < tl.Count; gfK += 3)
+            {
+                if ((gfK % 96) == 0 && gfK > 0 && GfOver()) return false;
+                int a = tl[gfK], b = tl[gfK + 1], c = tl[gfK + 2];
+                bool isLat = a < baseV && b < baseV && c < baseV;
+                if (isLat != lattice) continue;
+                GfTri(v[a], v[b], v[c], mode);
+            }
+            return true;
+        }
+
+        /// <summary>GfFootprints in runs: an outline's rows from gfRow, outlines from gfK.</summary>
+        static bool GfFootprintsRun(CityMap map, TileMeshes tm, List<int> list)
+        {
+            var o = tm.origin;
+            for (; gfK < list.Count; gfK++, gfRow = -1)
+            {
+                var f = map.footprints[list[gfK]];
+                if (f.pts == null || f.pts.Length < 3 || f.hidden || f.part || f.replaced || f.propKind != 0 || f.landmark != 0 ||
+                    f.minH > 0.01f || f.h < 2.5f || f.style == 3 || f.gable) continue;
+                if (CityDecks.ForFootprint(list[gfK]) != null) continue;
+                float x0 = float.MaxValue, z0 = float.MaxValue, x1 = float.MinValue, z1 = float.MinValue;
+                foreach (var p in f.pts) { x0 = Mathf.Min(x0, p.x); x1 = Mathf.Max(x1, p.x); z0 = Mathf.Min(z0, p.y); z1 = Mathf.Max(z1, p.y); }
+                int i0 = Mathf.Max(0, Mathf.CeilToInt((x0 - o.x) / GfStep - 0.5f)), i1 = Mathf.Min(GfN - 1, Mathf.FloorToInt((x1 - o.x) / GfStep - 0.5f));
+                int j0 = Mathf.Max(0, Mathf.CeilToInt((z0 - o.z) / GfStep - 0.5f)), j1 = Mathf.Min(GfN - 1, Mathf.FloorToInt((z1 - o.z) / GfStep - 0.5f));
+                if (gfRow < j0) gfRow = j0;
+                for (; gfRow <= j1; gfRow++)
+                {
+                    if (((gfRow - j0) & 7) == 7 && GfOver()) return false;
+                    for (int i = i0; i <= i1; i++)
+                    {
+                        int k = gfRow * GfN + i;
+                        if (float.IsNaN(gfLat[k]) || !gfBld[k]) continue;
+                        if (InRing(f.pts, new Vector2(o.x + (i + 0.5f) * GfStep, o.z + (gfRow + 0.5f) * GfStep))) gfCov[k] = 1;
+                    }
+                }
+                if (GfOver()) { gfK++; gfRow = -1; return gfK >= list.Count; }
+            }
+            return true;
+        }
+
+        /// <summary>The shrink (phase 3) in runs of rows from gfK.</summary>
+        static bool GfDeepRun()
+        {
+            for (; gfK < GfN - 1; gfK++)
+            {
+                if ((gfK & 31) == 0 && GfOver()) return false;
+                int j = gfK;
+                for (int i = 1; i < GfN - 1; i++)
+                {
+                    int k = j * GfN + i;
+                    if (gfCov[k] == 0) continue;
+                    if (gfCov[k - 1] != 0 && gfCov[k + 1] != 0 && gfCov[k - GfN] != 0 && gfCov[k + GfN] != 0 &&
+                        gfCov[k - GfN - 1] != 0 && gfCov[k - GfN + 1] != 0 && gfCov[k + GfN - 1] != 0 && gfCov[k + GfN + 1] != 0)
+                        gfCov[k] |= 2;
+                }
+            }
+            return true;
+        }
+
+        /// <summary>GfDrop in runs of triangles from gfK (the kept list grows; the bucket's list is replaced at the end).</summary>
+        static bool GfDropRun(Bucket bk, int baseV)
+        {
+            var v = bk.v; var tl = bk.t;
+            for (; gfK + 2 < tl.Count; gfK += 3)
+            {
+                if ((gfK % 96) == 0 && gfK > 0 && GfOver()) return false;
+                bool isLat = tl[gfK] < baseV && tl[gfK + 1] < baseV && tl[gfK + 2] < baseV;
+                Vector3 a = v[tl[gfK]], b = v[tl[gfK + 1]], c = v[tl[gfK + 2]];
+                if (isLat && GfDeepUnder(a, b, c)) { gfDropped++; continue; }
+                gfKeep.Add(tl[gfK]); gfKeep.Add(tl[gfK + 1]); gfKeep.Add(tl[gfK + 2]);
+            }
+            GroundFixStats.trisIn += tl.Count / 3;
+            if (gfDropped > 0) { GroundFixStats.trisDropped += gfDropped; tl.Clear(); tl.AddRange(gfKeep); }
+            return true;
         }
         static int gfPhase;
 

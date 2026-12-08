@@ -2012,7 +2012,9 @@ namespace PSXRacing.City
             // walk as well (whichever is wider: a kerb only goes, never comes); and a lot the pass left with no way in
             // keeps no kerb within 8 m of a street's walk - never a ring shut all round with a street that near
             bool fix = LotFixOn;
-            float open = fix && lotEntMapFor == map && lotEntLeft.Contains(li) ? LotFixOpenM : 3f;
+            // (round L2) no 8 m opening for a lot left with no way in any more: its street's curb is not cut, so it was no
+            // way in, and its kerb ended mid-edge (a stub); a lot within 60 m of a street gets a real driveway instead
+            float open = 3f;
             foreach (int packed in lotCurbSegs)
             {
                 var e = map.edges[packed >> 12];
