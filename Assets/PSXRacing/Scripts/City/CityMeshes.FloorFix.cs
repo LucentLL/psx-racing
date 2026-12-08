@@ -248,7 +248,9 @@ namespace PSXRacing.City
             var f = map.footprints[fi];
             var gf = f.part && f.outline >= 0 && f.outline < map.footprints.Length ? map.footprints[f.outline] : f;
             if (f.style == 3 || f.landmark != 0 || gf.landmark != 0) return oldFloor;
-            float ff = FrontFloor(map, fi);
+            // (read, never cached: whatever stage of the load asks, the tiles' and the skyline's own floors stay theirs)
+            int key = f.part && f.outline >= 0 && f.outline < map.footprints.Length ? f.outline : fi;
+            float ff = floorCacheMap == map && floorCache.TryGetValue(key, out float v) ? v : FrontFloorOf(map, map.footprints[key], key);
             return float.IsNaN(ff) ? oldFloor : Mathf.Max(ff, oldFloor - FrontDropMaxM);
         }
 
