@@ -153,15 +153,16 @@ namespace PSXRacing.EditorTools
         {
             p = default; n = default;
             var f = map.footprints[fi];
-            if (f.pts == null || f.pts.Length < 3 || !map.NearestRoadPoint(f.centre, 90f, true, out int ei, out float s, out _)) return false;
+            // the game's rule (EmitFootprint's shopfront, the audit's street wall): the wall facing the nearest street best
+            if (f.pts == null || f.pts.Length < 3 || !map.NearestRoadPoint(f.centre, 70f, true, out int ei, out float s, out _)) return false;
             var to = (map.edges[ei].PointAt(s) - f.centre).normalized;
-            float best = 0.3f; int bi = -1;
+            float best = 0.5f; int bi = -1;
             for (int i = 0; i < f.pts.Length; i++)
             {
                 var d = f.pts[(i + 1) % f.pts.Length] - f.pts[i];
                 if (d.sqrMagnitude < 4f) continue;
                 var nn = new Vector2(d.y, -d.x).normalized;
-                float dt = Vector2.Dot(nn, to) * Mathf.Sqrt(d.magnitude);
+                float dt = Vector2.Dot(nn, to);
                 if (dt > best) { best = dt; bi = i; }
             }
             if (bi < 0) return false;
