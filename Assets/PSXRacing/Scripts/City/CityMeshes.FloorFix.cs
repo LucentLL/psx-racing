@@ -15,7 +15,10 @@ namespace PSXRacing.City
     //  real slope (the lattice). On a slope the street wall was buried by the
     //  whole fall across the plan: the lot climbed up the shop glass.
     //
-    //  THE RULE (PSX_CITY_FLOORFIX, default ON; 0 = the old floor, the A/B):
+    //  THE RULE (PSX_CITY_FLOORFIX=1; DEFAULT OFF since the fix round - the
+    //  whole-city check passes every class but floating, 454 | 475 > 0.15 m,
+    //  the strip-centre bays 101 | 155 - the brief: a correction whose numbers
+    //  do not all pass ships default OFF):
     //    the FLOOR    is the drawn ground in front of the entrance walls - the
     //                 walls that face the nearest street (a strip centre's:
     //                 its lot), read 1 m out on the lattice the lot / walk /
@@ -42,10 +45,10 @@ namespace PSXRacing.City
     // ======================================================================
     public static partial class CityMeshes
     {
-        /// <summary>PSX_CITY_FLOORFIX=0: every building on its lowest corner, as
-        /// before (the A/B). Not readonly: the sanity check and the shots build
-        /// both in one run.</summary>
-        public static bool FloorFixOn = System.Environment.GetEnvironmentVariable("PSX_CITY_FLOORFIX") != "0";
+        /// <summary>PSX_CITY_FLOORFIX=1: the frontage floors; unset or 0 (the
+        /// default since the fix round): every building on its lowest corner, as
+        /// before. Not readonly: the sanity check and the shots build both in one run.</summary>
+        public static bool FloorFixOn = System.Environment.GetEnvironmentVariable("PSX_CITY_FLOORFIX") == "1";
 
         /// <summary>How far out of a wall its frontage is read (the walk, lot or plaza its door opens on).</summary>
         public const float FrontOutM = 1.0f;
