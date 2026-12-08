@@ -1,3 +1,133 @@
+# ROUND L - LOTS + GROUND 12-07 (agent city-lots; branch `city-lots` from mountain-nm e1fcf3d7; PUSHED, NOT merged, NOT built). EDITOR proof only (PSXPerf, edit mode, batch, silent; no play mode, no exe)
+
+The owner (PC107): "Parking lots with curbs that block the exit. And you can see through the ground to drawn layers
+underneath...that's wasted resources and faulting map-making." Brief: scratch `cityfaults1207\BRIEF_fix.md`; the
+investigation `cityfaults1207\lots_ground.md`. Runs, CSVs and sheets: `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\cityfaults1207\l\`
+(`out\` the numbers and CSVs, `sheets\` the pictures, `bake3b.log` the lot pass's record).
+
+## The check (step 1): `Editor/CitySanity.Lots.cs` (part `PartLots`; `CitySanity.cs` is round J's file, verbatim)
+`-executeMethod PSXRacing.EditorTools.CitySanity.RunLots` (or `CitySanity.Run`, `PSX_SANITY_ONLY=Lots`). As built:
+- **L1** lots SEALED with no drivable way in: no usable entrance from a street (the tile builder's own rule,
+  CityMeshes.LotEntranceAudit: a 3 m path off the lane through the street's curb cut, paved all the way, no lot kerb,
+  island, building or stall row across it, no metre over 20%; or reached through a lot that has one) AND kerb, wall or
+  uncut street curb all round. The detail gives the lots with no usable entrance, how many meet a street (ring within
+  15 m of its drawn edge), within 60 / 150 m. CSV `sanity_L1_<tag>.csv` (lot, world x/z, area, why, sealed, street m).
+- **G1** m2 of ground (the ground mesh's Ground + Pavement submeshes) drawn under another surface: a road / fan / lot /
+  walk 5 cm under to 4 m over it, a building, or ground drawn twice. **G2** m2 where nothing is drawn, plus m2 of ground
+  seen in a gap under 1 m between paved surfaces 4 cm or more over it (a lower layer showing). Built tiles
+  (CityMeshes.Build, the game's meshes) rasterised at 0.5 m: a fixed hash sample of 2,397 of the 38,352 tiles of the
+  city's box (1 in 16; city figure = sample x 16) + the Uptown 5 x 5 ring and the Plaza Midwood block counted exactly,
+  each built with the ground fix off and on in one process. CSV `sanity_G_<tag>.csv` (per tile: x/z, areas, a hole's
+  and a gap's x/z, triangles, submeshes, build ms).
+
+## SANITY, OLD (mountain-nm e1fcf3d7) | NEW (both fixes on)
+| class | OLD | NEW |
+|---|---|---|
+| **L1** lots sealed with no way in | **655** | **50** (all at the map's edge: no street within 2.5 km) |
+| lots with no usable entrance from a street | 773 (490.1 ha) | 757 (482.6 ha) |
+| ... of them meeting a street (15 m) / sealed | 29 / 16 | 27 / **0** |
+| lots sealed all round in all | 662 | 56 |
+| **G1** ground under another surface, city est. | **136.9 km2** | **86.2 km2 (-37%)** |
+| ... under roads / lots / walks | 43.3 | 21.7 (-50%) |
+| ... under buildings | 72.9 | 47.2 (-35%) |
+| ... ground drawn twice (verges on the lattice) | 20.8 | 17.2 |
+| G1 Uptown 25 tiles, exact | 969,939 m2 | 588,647 m2 (-39%) |
+| G1 Plaza Midwood 4 tiles, exact | 114,023 m2 | 65,138 m2 (-43%) |
+| **G2** nothing drawn, city est. | 62,704 m2 | 62,704 m2 (=) |
+| G2 ground seen in a gap < 1 m, city est. | 8,696 m2 | 8,776 m2 (+80; Uptown 129 = 129, Plaza Midwood 32 = 32) |
+L1: runs `base` (mountain-nm code, PSX_CITY_LOTFIX=0) and `new2` (the final pass, charlotte_lotent3.bytes). G: run `gfix`
+(lots as OLD, the ground fix off | on in one process, the same 2,397 + 29 tiles) on the code of a72512a0; the final code
+also keeps the lattice near decks and takes a verge as cover only at the lattice's level: the final code's own run (`gfix2`) was queued behind the other rounds' lock holds - see the hand-back if it landed.
+Classes J1-J4 and B1 are the other rounds' (not in this branch). Line gate: a box run OLD | NEW (Uptown, Plaza Midwood, the east side) was queued behind the other rounds' holds - NOT RUN at this writing; the whole-city gate (25-60 min) was never in reach of one hold.
+
+## The fixes (step 2) - both default ON (their numbers pass); a city re-bake
+- **PSX_CITY_LOTFIX** (CityMeshes.LotEntrances.cs, CityMeshes.Walks.cs LotCurbHere; LAB row `lotfix`; 0 = as before):
+  (1) the pass's last try for a lot within 60 m of a street: its frontage again with the corner rule eased (the drive's
+  side 1 m past the curb return: 4.65 m, not 6), edges of 6 m, a place every metre: **12 lots** get a curb cut and a
+  paved way in (+4 more joined to them by a paved link: 773 -> 757 with none); (2) the lot kerb judged from
+  the street's DRAWN edge + walk (LineModel.Extents) as well as the centreline (a kerb only goes, never comes); (3) a lot
+  the pass still leaves with none keeps no kerb within 8 m of a street's walk, and gets a **7.3 m gap in its kerb**
+  (a two-way drive's throat) at the ring point nearest its nearest street (400 m, else 2.5 km; clear of buildings):
+  **699 of 753** - never shut all round. The pass's result is kept apart in `Resources/charlotte_lotent3.bytes` (v3,
+  committed), so LOTFIX=0 reads the old charlotte_lotent.bytes untouched and nothing is worked out at load either way.
+- **PSX_CITY_GROUNDFIX** (new CityMeshes.GroundFix.cs, a one-line hook in CityMeshes.cs TileSteps before the ground
+  mesh is made; LAB row `groundfix`; 0 = as before, `roads` = keep the ground under buildings): the lattice triangles
+  BuildGround laid (lot pieces cut under fans and ribbons included) are dropped where they lie wholly under what the
+  tile itself draws AND collides - every road slot (ribbons, fans, lots, corridors), walks, median beds, pavers, the
+  verges at or over the lattice - or under a plain building's outline where its building is drawn over it; the cover is
+  shrunk by 0.5 m so no edge opens; nothing is cut, so no triangle is added; four steps of the sliced build.
+
+## Cost (step 3): editor, CityMeshes.Build, OLD | NEW
+- Triangles, city est.: lattice 115.2 M | 111.6 M (-3.1%); ground mesh 127.0 M | 123.4 M; all meshes 226.4 M | 222.8 M
+  (-1.6%). Uptown 25 tiles: lattice 243,487 | 219,648 (-9.8%), ground mesh 354,789 | 330,950 (-6.7%), all 1,048,308 |
+  1,024,469 (-2.3%). Plaza Midwood: lattice 50,560 | 43,646 (-13.7%). **Draw calls (submeshes) unchanged** (541 | 541
+  Uptown). The hidden ground: 50.7 km2 of it (city est.) no longer drawn under other surfaces.
+- Build time per tile: sample 45.6 | 49.0 ms (+7%; the drop itself 16.2 ms, in 4 steps), Uptown 530.7 | 558.9 ms (drop
+  67 ms, about 17 ms a step), Plaza Midwood 508.1 | 460.1 ms. City bake (CityMeshes.Build alone, 38,352 tiles): about
+  29.1 -> 31.3 min. Runtime cost 0 on PC (tiles come from the bake). Lot fix: 0 at load (read from the bytes in 16 ms;
+  worked out live it is 11.9 s), +3,227 kerb openings and 13 corridors (not timed apart).
+
+## Pictures (step 3): `l\sheets\L_<spot>_<noon|night>.png` (18 sheets): each OLD | NEW
+at 3832 x 2054 (editor, Charlotte's scene, tiles built live, the game's chase pose), the zoomed crop under each and a
+LOOK AT line. pm1876 / pm1873 = Plaza Midwood off Commonwealth Ave (the owner's probable spot 2/3: these lots already
+had ways in; the frames are the same); seigle3513, commonwealth3562, brevard3087, keswick3713 = lots sealed all round
+before: the lot kerb on the street side is gone in NEW (the street's own curb is not cut there: their frontage lies in
+a junction corner); trade529 = no way in before, a curb cut and paved way now (that pose stands the car on the verge);
+selwyn3332 = 202 m from its street, the 7.3 m kerb gap; square = the ground fix's picture (the same frame OLD | NEW,
+nothing seen through; that pose stands the car in the Square's park). The crops sit on the car's roof in the street
+poses (the frames above them show the lot); a second set from inside the lot heading out (the owner's shot 2) is coded
+(`lotin` poses in CitySanity.LotsShots.cs) but was not shot: the lock went to the other rounds.
+
+## MET / NOT MET
+- **L1 check** MET: `CitySanity.Lots.cs`, whole city as built (5,169 drawn lots), CSV with world x/z.
+- **G1 / G2 checks** MET: built tiles rasterised at 0.5 m; a 1-in-16 hash sample of the whole city + the Uptown ring and
+  the Plaza Midwood block exactly; CSV per tile with x/z and a hole's and a gap's place.
+- **A drivable curb cut for every lot that meets a street**: PARTLY. 12 lots within 60 m of a street got a real curb cut
+  and paved way in (16 with the links to them); the 27 lots that meet a street (15 m) and still have none are no longer
+  sealed (their street-side kerb is gone, 16 -> 0 sealed) but the walk's street curb in front of them is not cut. Why
+  the eased rule found no place for the 54 within 60 m (bake log): 16 their whole frontage is inside a junction's
+  corner, 15 a building on the way, 11 under 3 m deep / wide, 9 not reached square off the street, 2 not on a run of
+  the best tier, 1 another road on the way.
+- **Map driveways used**: NOT MET. The export's LENT uses the parking aisles (already); OSM's service=driveway ways
+  were never fetched - the local caches hold parking aisles (lots_core / lots_city) and, for the core box only, 3,620
+  highway=service ways (140 drive-throughs, 0 tagged driveway) in streets_core.json. 745 of the 757 lots still without
+  a way in have no entrance in the data; their service roads need a fetch (the no-downloads rule: the owner's call),
+  then the pass can pave along the mapped way (the plan's A1 / A5).
+- **The curb judged from the drawn edge**: MET (LotCurbHere: LineModel.Extents + the walk as well as the centreline;
+  a kerb only goes). Usable data entrances as built 1,521 -> 1,524.
+- **Never shut all round** (the plan's gate "shut all round 655 -> 0"): 655 -> 50; the 50 left are at the map's edge
+  (x +-20 to 24 km, z up to 31 km) with no street within 2.5 km.
+- **The base ground not drawn under roads / walks / buildings, cut lot pieces dropped**: MET where wholly covered
+  (0.5 m margin, off decks): G1 136.9 -> 86.2 km2 (city est.), Uptown -39%, Plaza Midwood -43%.
+- **No lower layer showing through**: PARTLY. The fix opens nothing (nothing drawn: 62,704 = 62,704 m2 city est.;
+  378 = 378 Uptown; 57.5 = 57.5 Plaza Midwood) and the layers under roads are gone, but the ground seen in gaps under
+  1 m between paved surfaces (a corridor beside the walk's curb cut, the investigation's green sliver in shot 2) is
+  not closed: 8,696 -> 8,776 m2 city est. (+80 m2, where a verge up to 1 cm under the dropped lattice became the top; the final code takes a verge as cover only at the lattice's level, 0.5 mm, for this).
+- **Proof**: numbers OLD | NEW MET; pictures MET (editor chase view, 3832 x 2054, noon and night, OLD | NEW with
+  zoomed crops and a label each); cost MET (triangles down, draw calls equal, build time +7% a tile); the line gate NOT RUN (see above);
+  the drive audit's FALL HOLES NOT RUN (lock time): by construction the lattice stays within a raised stretch's half width + 3 m, and that audit counts a lone road surface as a hole only near a structure; a car stands on the road's own collider wherever the lattice is gone (only collided triangles cover).
+- Defaults: both ON (their numbers pass); OFF = mountain-nm (PSX_CITY_LOTFIX=0 reads the old bytes; GROUNDFIX=0 drops
+  nothing).
+
+## What the build needs
+- A FULL city tile re-bake (both fixes change the tiles) and the player build. `charlotte_lotent3.bytes` is committed
+  (graph b2aa3453, this rule); after merging J and B, if either changed what its key reads (edges' length / width /
+  class, the lots, LineModel Phase C), re-make it: `-executeMethod PSXRacing.EditorTools.CityAudit.LotEntranceBake`
+  (PSX_CITY_LOTFIX unset); otherwise the pass is worked out at load (~12 s) with a warning.
+- Shared files touched (small): CityMeshes.cs (the one-line hook in TileSteps), CityMeshes.Walks.cs (LotCurbHere),
+  LabSwitches.cs (two BuiltIn rows). Round B: with GROUNDFIX the ground under a plain building goes; a floor change
+  must keep the walls down to the ground (or ship with PSX_CITY_GROUNDFIX=roads).
+
+## Not verified / not done
+- Nothing in the built game: no exe, no play mode (editor frames only, tiles built live with PSX_TILECACHE=0).
+- The WHOLE-city line gate (25-60 min, past one lock hold): a box run OLD | NEW only (Uptown, Plaza Midwood, the east
+  side: PSX_LG_BOX -2900,3300,1300,5300).
+- GPU frame time: triangles and draw calls only (no timed A/B).
+- The served-through-a-neighbour joins (1,251 lots) as built (the plan's A2): counted as the audit has them.
+- G1/G2 city figures are a 1-in-16 sample x 16 (the exact sets are Uptown and Plaza Midwood).
+- Round B's floor change with the ground fix (see above), round J's lines with the lot fix's 12 new curb cuts (the
+  box line gate covers the east side only).
+
 # PC107 SHIPPED 12-07 15:09 (coordinator): both shortcuts open `C:\Users\mcgee\PSXRelease\Win64_PC107`; PC106 recycled
 
 **Source** mountain-nm e96a6f38 (PC106 + the night4-prod merge), exe 13:51, PLAYER ONLY, city bake reused d3548df5f765. Build log 0 shader errors.
