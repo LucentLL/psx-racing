@@ -470,6 +470,13 @@ namespace PSXRacing
                 look = "Built into the city tiles: the raised median beside a turn bay is concrete over its whole run (no grass and concrete patches). A city bake.",
                 env = new[] { "PSX_CITY_BAYMEDIAN" }, requires = "CityMeshes.BayMedianOn",
             });
+            // city faults B (12-07, "store entrances are halfway underground"): building floors at the frontage
+            Register(new LabRow
+            {
+                id = "cityfloors", group = LabGroup.World, name = "BUILDING FLOORS AT THE STREET", when = LabWhen.BuiltIn,
+                look = "Built into the city tiles: a building that is not a house stands on the ground in front of its entrance - a shopfront's bays step with the walk or lot, a stone plinth where the ground falls away - not on its lowest corner (OLD: on a slope the lot or walk climbs the shop glass). Default OLD until the strip-centre bays float no more than the old floors (PSX_CITY_FLOORFIX=1 = the new floors). A city bake.",
+                env = new[] { "PSX_CITY_FLOORFIX" }, requires = "CityMeshes.FloorFixOn",
+            });
             Register(new LabRow
             {
                 id = "baymarks", group = LabGroup.World, name = "TURN BAY MARKINGS", when = LabWhen.BuiltIn,

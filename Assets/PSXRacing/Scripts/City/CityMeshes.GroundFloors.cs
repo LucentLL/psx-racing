@@ -282,7 +282,7 @@ namespace PSXRacing.City
             gfTall = Mathf.Max(top - floor, gf.h) >= 30f;
             gfPoly.Clear(); gfPoly.AddRange(poly);
             // the street walls: the front (the longest on the best street) and the highest ground along them
-            float best = 0f, maxG = floor;
+            float best = 0f, maxG = floor, maxS = float.NegativeInfinity;
             gfHasFront = false; gfMainFront = false;
             int n0 = poly.Count, streetWalls = 0;
             for (int i = 0; i < n0; i++)
@@ -297,8 +297,10 @@ namespace PSXRacing.City
                 {
                     var p = Vector2.Lerp(a, c, q * 0.5f) + n * 1.0f;
                     maxG = Mathf.Max(maxG, CityElevation.GroundY(map, p.x, p.y));
+                    maxS = Mathf.Max(maxS, CityElevation.GroundY(map, p.x, p.y));
                 }
                 maxG = Mathf.Max(maxG, map.edges[ei].YAt(arc) + 0.28f);
+                maxS = Mathf.Max(maxS, map.edges[ei].YAt(arc) + 0.28f);
                 float score = len * (dress == DressMain ? 1.6f : 1f) * (off < 9f ? 1f : 0.6f);
                 if (placeFront) score = len < 12f ? 0.01f : 1000f - RoadsideOccupancy.DistToSeg(GfPlaces[gfPlace].at, a, c);   // a place's front: the wall its point is beside
                 if (score > best) { best = score; gfFrontMid = (a + c) * 0.5f; gfHasFront = true; gfMainFront = dress == DressMain; }
@@ -308,6 +310,14 @@ namespace PSXRacing.City
             int ns = Mathf.Max(1, facBaseN);
             while (floor + ns * facFloorH - maxG < 3.0f && ns < 4) ns++;
             gfSplit = floor + ns * facFloorH;
+            // (the sanity check's B1: the band line the old floor gave, for its bays' old floors - CityMeshes.FloorFix.cs)
+            if (FloorAudit != null)
+            {
+                float mo = Mathf.Max(floorOldCur, maxS);
+                int no = Mathf.Max(1, facBaseN);
+                while (floorOldCur + no * facFloorH - mo < 3.0f && no < 4) no++;
+                gfSplitOld = floorOldCur + no * facFloorH;
+            }
             if (gfKind != GfDeck && top - gfSplit < 2.0f) return false;
             // a deck's entrance: OSM's driveway, else a third along its front
             gfHasDoor = false;
@@ -426,7 +436,11 @@ namespace PSXRacing.City
             float t = gfLen > 0.01f ? s / gfLen : 0f;
             float road = t < 0.5f ? Mathf.Lerp(gfRoadY0, gfRoadYm, t * 2f) : Mathf.Lerp(gfRoadYm, gfRoadY1, t * 2f - 1f);
             // (a clear step over the walk's back edge - about road + 0.13 - never a floor level with the slab that may run in under it)
-            return Mathf.Min(Mathf.Max(g, road + 0.28f), gfSplit - 2.4f);
+            float fl = Mathf.Min(Mathf.Max(g, road + 0.28f), gfSplit - 2.4f);
+            // the sanity check's B1 (CityMeshes.FloorFix.cs): this bay's door, and where the old band line put it
+            if (FloorAudit != null && gfLen > 0.01f)
+                AuditFloor(FloorKindGf, gfA, gfA + gfD * gfLen, gfN, t, t, fl, gfY0, Mathf.Min(Mathf.Max(g, road + 0.28f), gfSplitOld - 2.4f), footOldCur);
+            return fl;
         }
 
         static float GfRoadY(Vector2 p, float fallback)

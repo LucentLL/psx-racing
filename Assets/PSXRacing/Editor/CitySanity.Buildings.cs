@@ -1,0 +1,458 @@
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using UnityEngine;
+using PSXRacing.City;
+
+namespace PSXRacing.EditorTools
+{
+    /// <summary>
+    /// B1 - BUILDING FLOORS MEET THE GROUND (city faults round B, 2026-12-07;
+    /// the owner on PC107: "Stores entrances are halfway underground").
+    ///
+    /// Builds every tile that draws a building that is not a house, the way
+    /// the game does (CityMeshes.Build, the switches as set), and reads
+    /// <see cref="CityMeshes.FloorAudit"/>: every ENTRANCE wall the build drew
+    /// (a lettered shopfront's 6 m fronts, a strip centre's bays, an Uptown
+    /// ground-floor bay's door, a fill box's front, and the street wall of
+    /// every other building) with the floor it drew there. The SURFACE in
+    /// front is the tile's own drawn ground and road meshes (lattice, verges,
+    /// lots, walks, plazas, pavement), the highest one 1 m out of the wall,
+    /// read every metre along it (outside the tile: the lattice, counted).
+    ///   SUNK      the surface over the floor anywhere along an entrance
+    ///             (the glass buried): > 0.15 m fails.
+    ///   FLOATING  a door's floor over the surface at that door (the middle of
+    ///             a shop front, a ground-floor bay's door), or a wall's foot
+    ///             over the surface (air under it): > 0.15 m fails.
+    /// One NEW build gives both rules: every record carries the floor the old
+    /// rule (PSX_CITY_FLOORFIX=0) drew on the same wall; PSX_SANITY_B1_VERIFY=N
+    /// builds N tiles both ways and checks those against the old build's own
+    /// records, and that the road, ground, curb and barrier meshes - the line
+    /// gate's input - are the same to the bit.
+    /// Prints SANITY B1 lines, writes city_sanity_b1.txt / .csv / _worst.tsv.
+    /// Headless: -executeMethod PSXRacing.EditorTools.CitySanity.RunBuildings
+    /// (PSX_SANITY_B1_BOX "x0,z0,x1,z1" a box; PSX_SANITY_B1_MAXTILES a cap).
+    /// </summary>
+    public static partial class CitySanity
+    {
+        /// <summary>B1 alone (CitySanity.Run calls PartB1 with the other parts): its lines to city_sanity_b1.txt.</summary>
+        public static void RunBuildings()
+        {
+            log = new StringBuilder();
+            try { PartB1(); }
+            catch (System.Exception ex) { Line("SANITY B1 FAILED (" + ex.GetType().Name + ": " + ex.Message + ")"); Debug.LogException(ex); }
+            File.WriteAllText(Path.Combine(Root, "city_sanity_b1.txt"), log.ToString());
+        }
+
+        const float B1Tol = 0.15f;
+        static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+
+        sealed class B1Res
+        {
+            public int id; public byte kind; public bool core;
+            public float sunkN = float.NegativeInfinity, floN = float.NegativeInfinity, sunkO = float.NegativeInfinity, floO = float.NegativeInfinity;
+            public float plinthN = float.NegativeInfinity, worstN = float.NegativeInfinity;
+            public Vector2 atN, atO, nN, nO; public float floorN, floorO, surfN, surfO;
+            public float wallLen;
+        }
+
+        /// <summary>The drawn surfaces of one tile (ground and roads meshes), a 4 m grid of their non-vertical triangles.</summary>
+        sealed class B1Surf
+        {
+            const float Cell = 4f, Margin = 8f;
+            const int N = 68;
+            float x0, z0;
+            readonly List<Vector3> v = new List<Vector3>(1 << 18);
+            readonly List<int> tri = new List<int>(1 << 19);
+            readonly List<int>[] cells = new List<int>[N * N];
+            public B1Surf() { for (int i = 0; i < cells.Length; i++) cells[i] = new List<int>(8); }
+            public void Reset(float tileX, float tileZ)
+            {
+                x0 = tileX - Margin; z0 = tileZ - Margin;
+                v.Clear(); tri.Clear();
+                foreach (var c in cells) c.Clear();
+            }
+            public void Add(Mesh m, Vector3 origin)
+            {
+                if (m == null) return;
+                var vs = m.vertices; var ts = m.triangles;
+                int b = v.Count;
+                for (int i = 0; i < vs.Length; i++) v.Add(vs[i] + origin);
+                for (int i = 0; i + 2 < ts.Length; i += 3)
+                {
+                    Vector3 p = v[b + ts[i]], q = v[b + ts[i + 1]], r = v[b + ts[i + 2]];
+                    var nrm = Vector3.Cross(q - p, r - p);
+                    float mag = nrm.magnitude;
+                    if (mag < 1e-6f || Mathf.Abs(nrm.y) < 0.25f * mag) continue;   // a vertical face (a curb's, a wall's)
+                    int ti = tri.Count;
+                    tri.Add(b + ts[i]); tri.Add(b + ts[i + 1]); tri.Add(b + ts[i + 2]);
+                    int cx0 = Mathf.Clamp((int)((Mathf.Min(p.x, Mathf.Min(q.x, r.x)) - x0) / Cell), 0, N - 1);
+                    int cx1 = Mathf.Clamp((int)((Mathf.Max(p.x, Mathf.Max(q.x, r.x)) - x0) / Cell), 0, N - 1);
+                    int cz0 = Mathf.Clamp((int)((Mathf.Min(p.z, Mathf.Min(q.z, r.z)) - z0) / Cell), 0, N - 1);
+                    int cz1 = Mathf.Clamp((int)((Mathf.Max(p.z, Mathf.Max(q.z, r.z)) - z0) / Cell), 0, N - 1);
+                    for (int cz = cz0; cz <= cz1; cz++)
+                        for (int cx = cx0; cx <= cx1; cx++) cells[cz * N + cx].Add(ti);
+                }
+            }
+            /// <summary>The highest drawn surface over (x, z) at or under yMax.</summary>
+            public bool Top(float x, float z, float yMax, out float y)
+            {
+                y = float.NegativeInfinity;
+                int cx = (int)((x - x0) / Cell), cz = (int)((z - z0) / Cell);
+                if (cx < 0 || cz < 0 || cx >= N || cz >= N) return false;
+                bool hit = false;
+                foreach (int ti in cells[cz * N + cx])
+                {
+                    Vector3 a = v[tri[ti]], b = v[tri[ti + 1]], c = v[tri[ti + 2]];
+                    float d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+                    if (Mathf.Abs(d) < 1e-9f) continue;
+                    float l1 = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / d;
+                    float l2 = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / d;
+                    float l3 = 1f - l1 - l2;
+                    const float e = -1e-4f;
+                    if (l1 < e || l2 < e || l3 < e) continue;
+                    float yy = l1 * a.y + l2 * b.y + l3 * c.y;
+                    if (yy > yMax) continue;
+                    if (yy > y) { y = yy; hit = true; }
+                }
+                return hit;
+            }
+        }
+
+        static int b1Samples, b1Fallback;
+        /// <summary>The drawn surface over the rule's frontage ground (the lattice plane), in 5 cm bins from -1 m: what the rule does not see (a walk, a lot's grade).</summary>
+        static readonly int[] b1Over = new int[60];
+
+        static float B1Surface(B1Surf s, CityMap map, int tx, int tz, Vector2 p, float yMax)
+        {
+            b1Samples++;
+            bool inTile = Mathf.FloorToInt(p.x / CityMeshes.TileSize) == tx && Mathf.FloorToInt(p.y / CityMeshes.TileSize) == tz;
+            if (inTile && s.Top(p.x, p.y, yMax, out float y))
+            {
+                b1Over[Mathf.Clamp(Mathf.FloorToInt((y - CityMeshes.FrontGround(map, p.x, p.y) + 1f) / 0.05f), 0, b1Over.Length - 1)]++;
+                return y;
+            }
+            b1Fallback++;
+            return CityMeshes.LatticeAt(map, p.x, p.y);
+        }
+
+        static string B1OverText()
+        {
+            long n = 0; foreach (int c in b1Over) n += c;
+            if (n == 0) return "no samples";
+            var sb = new StringBuilder();
+            float[] qs = { 0.05f, 0.5f, 0.9f, 0.99f };
+            long acc = 0; int qi = 0;
+            for (int i = 0; i < b1Over.Length && qi < qs.Length; i++)
+            {
+                acc += b1Over[i];
+                while (qi < qs.Length && acc >= qs[qi] * n) { sb.Append($"p{qs[qi] * 100:0} {(i + 1) * 0.05f - 1f:+0.00;-0.00} m, "); qi++; }
+            }
+            long over10 = 0, over20 = 0;
+            for (int i = 0; i < b1Over.Length; i++) { float lo = i * 0.05f - 1f; if (lo >= 0.10f - 1e-4f) over10 += b1Over[i]; if (lo >= 0.20f - 1e-4f) over20 += b1Over[i]; }
+            sb.Append($"over +0.10 m {over10 * 100f / n:0.0}%, over +0.20 m {over20 * 100f / n:0.0}%");
+            return sb.ToString();
+        }
+
+        static bool B1DoorKind(byte k) => k == CityMeshes.FloorKindShopsCore || k == CityMeshes.FloorKindShopsCov || k == CityMeshes.FloorKindGf || k == CityMeshes.FloorKindFillShop;
+
+        /// <summary>One record against the drawn surface: its building's worst, under both rules.</summary>
+        static void B1Eval(in CityMeshes.FloorRec r, B1Surf s, CityMap map, int tx, int tz, B1Res b)
+        {
+            float len = Vector2.Distance(r.a, r.c);
+            if (len < 0.05f) return;
+            b.wallLen = Mathf.Max(b.wallLen, len);
+            float yMax = Mathf.Max(r.floor, r.floorOld) + 8f;
+            bool door = B1DoorKind(r.kind);
+            float s0, s1;
+            if (r.t0 == r.t1) { s0 = s1 = r.t0 * len; }
+            else
+            {
+                s0 = r.t0 * len; s1 = r.t1 * len;
+                float inset = Mathf.Min(0.5f, len * 0.25f);
+                if (r.t0 <= 0f) s0 = Mathf.Max(s0, inset);
+                if (r.t1 >= 1f) s1 = Mathf.Min(s1, len - inset);
+                if (s1 < s0) s0 = s1 = (r.t0 + r.t1) * 0.5f * len;
+            }
+            var dir = (r.c - r.a) / len;
+            int k = s1 > s0 ? Mathf.Max(2, Mathf.CeilToInt(s1 - s0)) : 0;
+            for (int j = 0; j <= k; j++)
+            {
+                float sm = k == 0 ? s0 : Mathf.Lerp(s0, s1, j / (float)k);
+                var p = r.a + dir * sm + r.n * CityMeshes.FrontOutM;
+                float y = B1Surface(s, map, tx, tz, p, yMax);
+                bool mid = k == 0 || j * 2 == k || (k % 2 == 1 && (j * 2 == k - 1));
+                // NEW (as built)
+                float sk = y - r.floor;
+                float fl = r.foot - y;
+                if (door && mid) fl = Mathf.Max(fl, r.floor - y);
+                b.sunkN = Mathf.Max(b.sunkN, sk);
+                b.floN = Mathf.Max(b.floN, fl);
+                if (Mathf.Max(sk, fl) > b.worstN) { b.worstN = Mathf.Max(sk, fl); b.atN = p; b.nN = r.n; b.floorN = r.floor; b.surfN = y; }
+                b.plinthN = Mathf.Max(b.plinthN, r.floor - y);
+                // OLD (the old rule's floor on the same wall)
+                float so = y - r.floorOld;
+                if (so > b.sunkO) { b.sunkO = so; b.atO = p; b.nO = r.n; b.floorO = r.floorOld; b.surfO = y; }
+                float fo = r.footOld - y;
+                if (door && mid) fo = Mathf.Max(fo, r.floorOld - y);
+                if (fo > b.floO) b.floO = fo;
+            }
+        }
+
+        static ulong B1Hash(Mesh m, ulong h)
+        {
+            if (m == null) return h ^ 0x9E3779B97F4A7C15UL;
+            unchecked
+            {
+                foreach (var p in m.vertices)
+                {
+                    h = (h ^ (uint)System.BitConverter.SingleToInt32Bits(p.x)) * 1099511628211UL;
+                    h = (h ^ (uint)System.BitConverter.SingleToInt32Bits(p.y)) * 1099511628211UL;
+                    h = (h ^ (uint)System.BitConverter.SingleToInt32Bits(p.z)) * 1099511628211UL;
+                }
+                foreach (int t in m.triangles) h = (h ^ (uint)t) * 1099511628211UL;
+            }
+            return h;
+        }
+
+        static ulong B1RoadHash(CityMeshes.TileMeshes tm)
+        {
+            ulong h = 1469598103934665603UL;
+            foreach (var m in new[] { tm.ground, tm.roads, tm.kerbs, tm.barriers, tm.water, tm.banks, tm.guardrails, tm.lampPosts }) h = B1Hash(m, h);
+            return h;
+        }
+
+        static void B1Drop(CityMeshes.TileMeshes tm)
+        {
+            foreach (var m in new[] { tm.ground, tm.roads, tm.barriers, tm.kerbs, tm.water, tm.banks, tm.buildings, tm.buildingCollider, tm.lampPosts, tm.guardrails })
+                if (m != null) Object.DestroyImmediate(m);
+        }
+
+        static long B1Tris(Mesh m)
+        {
+            if (m == null) return 0;
+            long n = 0;
+            for (int i = 0; i < m.subMeshCount; i++) n += (long)m.GetIndexCount(i);
+            return n / 3;
+        }
+
+        static string B1Key(in CityMeshes.FloorRec r) =>
+            string.Format(Inv, "{0}|{1}|{2:0.0}|{3:0.0}|{4:0.000}", r.id, r.kind, r.a.x, r.a.y, r.t0);
+
+        public static void PartB1()
+        {
+            var map = CityMap.Get();
+            if (map == null) { Line("SANITY B1 FAILED (no city map)"); return; }
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var trims = CityMeshes.NodeTrims(map);
+            var buildings = CityBuildings.Precompute(map);
+            float T = CityMeshes.TileSize;
+
+            // the box (a place) or the whole city
+            bool box = false; float bx0 = 0, bz0 = 0, bx1 = 0, bz1 = 0;
+            var bs = System.Environment.GetEnvironmentVariable("PSX_SANITY_B1_BOX");
+            if (!string.IsNullOrEmpty(bs))
+            {
+                var p = bs.Split(',');
+                if (p.Length == 4) { box = true; bx0 = float.Parse(p[0], Inv); bz0 = float.Parse(p[1], Inv); bx1 = float.Parse(p[2], Inv); bz1 = float.Parse(p[3], Inv); }
+            }
+            bool InBox(Vector2 q) => !box || (q.x >= bx0 && q.x <= bx1 && q.y >= bz0 && q.y <= bz1);
+
+            // the tiles that draw a building that is not a house (footprints by their centre, CityBuildings' boxes)
+            var tileSet = new HashSet<long>();
+            var tiles = new List<Vector2Int>();
+            void AddTile(Vector2 q)
+            {
+                int tx = Mathf.FloorToInt(q.x / T), tz = Mathf.FloorToInt(q.y / T);
+                if (tileSet.Add(((long)tx << 32) ^ (uint)tz)) tiles.Add(new Vector2Int(tx, tz));
+            }
+            int cand = 0;
+            foreach (var f in map.footprints)
+            {
+                if (f.propKind != 0 || f.hidden || f.style == 3 || f.gable || !InBox(f.centre)) continue;
+                cand++; AddTile(f.centre);
+            }
+            int boxes = 0;
+            if (buildings != null)
+                foreach (var kv in buildings)
+                    foreach (var b in kv.Value)
+                        if (b.kind == 0 && !b.gable && InBox(b.pos)) { boxes++; AddTile(b.pos); }
+            tiles.Sort((x, y) => x.y != y.y ? x.y.CompareTo(y.y) : x.x.CompareTo(y.x));
+            int allTiles = tiles.Count;
+            // a long city in two holds of the shared sandbox: PSX_SANITY_B1_SKIP tiles skipped, PSX_SANITY_B1_MAXMIN minutes at most (the CSVs merge)
+            int skip = int.TryParse(System.Environment.GetEnvironmentVariable("PSX_SANITY_B1_SKIP"), out int sk0) && sk0 > 0 ? Mathf.Min(sk0, tiles.Count) : 0;
+            if (skip > 0) tiles.RemoveRange(0, skip);
+            float maxMin = float.TryParse(System.Environment.GetEnvironmentVariable("PSX_SANITY_B1_MAXMIN"), NumberStyles.Float, Inv, out float mm) && mm > 0 ? mm : float.MaxValue;
+            int maxTiles = int.TryParse(System.Environment.GetEnvironmentVariable("PSX_SANITY_B1_MAXTILES"), out int mt) && mt > 0 ? mt : int.MaxValue;
+            if (tiles.Count > maxTiles) tiles.RemoveRange(maxTiles, tiles.Count - maxTiles);
+            Line($"B1 setup: {cand} footprints (not houses, not models) + {boxes} fill boxes on {tiles.Count} tiles{(box ? " (box " + bs + ")" : " (the whole city)")}; map + trims + lots {clock.ElapsedMilliseconds} ms; FLOORFIX switch default {(CityMeshes.FloorFixOn ? "ON" : "OFF")}");
+
+            bool keepFix = CityMeshes.FloorFixOn;
+            var surf = new B1Surf();
+            var res = new Dictionary<int, B1Res>();
+            var verifyLines = new List<string>();
+            try
+            {
+                // ---- VERIFY: N tiles built both ways ----
+                int nVerify = int.TryParse(System.Environment.GetEnvironmentVariable("PSX_SANITY_B1_VERIFY"), out int nv) ? nv : 0;
+                if (nVerify > 0 && tiles.Count > 0)
+                {
+                    var vt = new List<Vector2Int>();
+                    // the investigation's worst sites and his candidates first, then an even spread
+                    foreach (int fi in new[] { 26114, 32369, 1, 18310, 11639, 15164, 15246, 49 })
+                        if (fi < map.footprints.Length)
+                        {
+                            var c = map.footprints[fi].centre;
+                            var t = new Vector2Int(Mathf.FloorToInt(c.x / T), Mathf.FloorToInt(c.y / T));
+                            if (!vt.Contains(t)) vt.Add(t);
+                        }
+                    int step = Mathf.Max(1, tiles.Count / Mathf.Max(1, nVerify - vt.Count));
+                    for (int i = step / 2; i < tiles.Count && vt.Count < nVerify; i += step) if (!vt.Contains(tiles[i])) vt.Add(tiles[i]);
+                    long msO = 0, msN = 0, trisO = 0, trisN = 0, subO = 0, subN = 0, vertsO = 0, vertsN = 0;
+                    int sameRoads = 0, matched = 0, unmatched = 0, oldOnly = 0;
+                    float maxDF = 0f, maxDFoot = 0f; string worstD = "";
+                    var oldRecs = new Dictionary<string, CityMeshes.FloorRec>();
+                    List<CityMeshes.FloorRec> newRecs = null;
+                    int vi = 0;
+                    foreach (var t in vt)
+                    {
+                        ulong hO = 0, hN = 0;
+                        // the two builds in turn, OLD first on even tiles and NEW first on odd (the first build of a tile warms its sections)
+                        for (int pass = 0; pass < 2; pass++)
+                        {
+                            bool fix = (pass == 0) == (vi % 2 == 1);
+                            CityMeshes.FloorFixOn = fix;
+                            CityMeshes.FloorAudit = new List<CityMeshes.FloorRec>();
+                            var sw = System.Diagnostics.Stopwatch.StartNew();
+                            var tmB = CityMeshes.Build(map, trims, buildings, t.x, t.y);
+                            long bms = sw.ElapsedMilliseconds;
+                            ulong h = B1RoadHash(tmB);
+                            long tr = B1Tris(tmB.buildings); int sbm = tmB.buildings != null ? tmB.buildings.subMeshCount : 0; int vx = tmB.buildings != null ? tmB.buildings.vertexCount : 0;
+                            if (fix) { msN += bms; hN = h; trisN += tr; subN += sbm; vertsN += vx; newRecs = CityMeshes.FloorAudit; }
+                            else { msO += bms; hO = h; trisO += tr; subO += sbm; vertsO += vx; oldRecs.Clear(); foreach (var r in CityMeshes.FloorAudit) oldRecs[B1Key(r)] = r; }
+                            B1Drop(tmB);
+                        }
+                        vi++;
+                        if (hO == hN) sameRoads++;
+                        var seen = new HashSet<string>();
+                        foreach (var r in newRecs)
+                        {
+                            string key = B1Key(r);
+                            if (oldRecs.TryGetValue(key, out var o))
+                            {
+                                matched++; seen.Add(key);
+                                float df = Mathf.Abs(o.floor - r.floorOld), dfo = Mathf.Abs(o.foot - r.footOld);
+                                if (df > maxDF) { maxDF = df; worstD = $"id {r.id} kind {r.kind} at ({r.a.x:0.0},{r.a.y:0.0}) old built {o.floor:0.000} recorded {r.floorOld:0.000}"; }
+                                maxDFoot = Mathf.Max(maxDFoot, dfo);
+                            }
+                            else if (r.kind != CityMeshes.FloorKindShopsCore && r.kind != CityMeshes.FloorKindShopsCov && r.kind != CityMeshes.FloorKindFillShop) unmatched++;
+                        }
+                        foreach (var kv in oldRecs) if (!seen.Contains(kv.Key) && kv.Value.kind != CityMeshes.FloorKindShopsCore && kv.Value.kind != CityMeshes.FloorKindShopsCov && kv.Value.kind != CityMeshes.FloorKindFillShop) oldOnly++;
+                    }
+                    verifyLines.Add($"B1 verify ({vt.Count} tiles built both ways, the worst sites + an even spread): road, ground, curb, barrier, water, rail and lamp meshes identical to the bit on {sameRoads}/{vt.Count} tiles (the line gate's input)");
+                    verifyLines.Add($"B1 verify: the old rule's floors recorded by the NEW build vs the OLD build's own: {matched} walls matched, max |floor diff| {maxDF:0.000} m, max |foot diff| {maxDFoot:0.000} m{(worstD.Length > 0 ? " (" + worstD + ")" : "")}; unmatched (not shop runs) new {unmatched} old {oldOnly}");
+                    verifyLines.Add($"B1 cost on those tiles OLD | NEW: build {msO} | {msN} ms ({(msN - msO) * 100f / Mathf.Max(1, msO):+0.0;-0.0}%), building triangles {trisO} | {trisN} ({(trisN - trisO) * 100f / Mathf.Max(1, trisO):+0.00;-0.00}%), building vertices {vertsO} | {vertsN}, building submeshes (draws) {subO} | {subN}");
+                    foreach (var l in verifyLines) Line(l);
+                }
+
+                // ---- THE WHOLE PASS: every tile, NEW as built (both rules' floors in each record) ----
+                CityMeshes.FloorFixOn = string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("PSX_SANITY_B1_MODE")) ? true : System.Environment.GetEnvironmentVariable("PSX_SANITY_B1_MODE") != "0";
+                CityMeshes.FloorAudit = new List<CityMeshes.FloorRec>(1 << 16);
+                b1Samples = 0; b1Fallback = 0; System.Array.Clear(b1Over, 0, b1Over.Length);
+                long ms = 0, tris = 0, subs = 0; int done = 0;
+                var sw2 = System.Diagnostics.Stopwatch.StartNew();
+                foreach (var t in tiles)
+                {
+                    if (sw2.Elapsed.TotalMinutes > maxMin) break;
+                    int r0 = CityMeshes.FloorAudit.Count;
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    var tm = CityMeshes.Build(map, trims, buildings, t.x, t.y);
+                    ms += sw.ElapsedMilliseconds;
+                    tris += B1Tris(tm.buildings); subs += tm.buildings != null ? tm.buildings.subMeshCount : 0;
+                    int r1 = CityMeshes.FloorAudit.Count;
+                    if (r1 > r0)
+                    {
+                        surf.Reset(t.x * T, t.y * T);
+                        surf.Add(tm.ground, tm.origin);
+                        surf.Add(tm.roads, tm.origin);
+                        for (int i = r0; i < r1; i++)
+                        {
+                            var r = CityMeshes.FloorAudit[i];
+                            if (!res.TryGetValue(r.id, out var b)) res[r.id] = b = new B1Res { id = r.id, kind = r.kind, core = r.core };
+                            B1Eval(r, surf, map, t.x, t.y, b);
+                        }
+                    }
+                    B1Drop(tm);
+                    CityMeshes.FloorAudit.Clear();
+                    if (++done % 500 == 0)
+                    {
+                        Debug.Log($"[CitySanity] B1 {done}/{tiles.Count} tiles, {res.Count} buildings, {sw2.Elapsed.TotalMinutes:0.0} min");
+                        System.GC.Collect();
+                    }
+                }
+                Line($"B1 pass: tiles {skip}..{skip + done} of {allTiles}{(skip + done < allTiles ? " (PARTIAL: PSX_SANITY_B1_SKIP=" + (skip + done) + " for the rest)" : " (all)")} built in {ms / 1000f:0.0} s (FLOORFIX={(CityMeshes.FloorFixOn ? 1 : 0)} as built), {res.Count} buildings with an entrance wall, {b1Samples} surface samples ({b1Fallback * 100f / Mathf.Max(1, b1Samples):0.00}% outside the tile or over no drawn surface: the lattice), building triangles {tris}, building submeshes {subs}, {sw2.Elapsed.TotalMinutes:0.0} min");
+                Line($"B1 the drawn surface 1 m out over the rule's lattice frontage (what the floor rule does not see: walks, lot grades): {B1OverText()}");
+            }
+            finally
+            {
+                CityMeshes.FloorAudit = null;
+                CityMeshes.FloorFixOn = keepFix;
+            }
+
+            // ---- THE REPORT ----
+            int nk = CityMeshes.FloorKindNames.Length;
+            var n = new int[nk]; var sO = new int[nk, 4]; var sN = new int[nk, 4]; var fO = new int[nk, 2]; var fN = new int[nk, 2]; var bO = new int[nk]; var bN = new int[nk]; var pl = new int[nk];
+            float[] tiers = { B1Tol, 0.5f, 1f, 2f };
+            foreach (var b in res.Values)
+            {
+                int k = b.kind;
+                n[k]++;
+                for (int i = 0; i < 4; i++) { if (b.sunkO > tiers[i]) sO[k, i]++; if (b.sunkN > tiers[i]) sN[k, i]++; }
+                if (b.floO > B1Tol) fO[k, 0]++; if (b.floO > 0.5f) fO[k, 1]++;
+                if (b.floN > B1Tol) fN[k, 0]++; if (b.floN > 0.5f) fN[k, 1]++;
+                if (b.sunkO > B1Tol || b.floO > B1Tol) bO[k]++;
+                if (b.sunkN > B1Tol || b.floN > B1Tol) bN[k]++;
+                if (b.plinthN > 1.5f) pl[k]++;
+            }
+            int Sum(int[] a) { int s = 0; foreach (int x in a) s += x; return s; }
+            int Sum2(int[,] a, int j) { int s = 0; for (int i = 0; i < nk; i++) s += a[i, j]; return s; }
+            int total = Sum(n);
+            Line($"SANITY B1 {Sum(bN)} (entrance floors sunk or floating > 0.15 m against the drawn surface 1 m in front of the doors, FLOORFIX=1; OLD rule {Sum(bO)}; of {total} non-house buildings with an entrance wall; " +
+                 $"sunk > 0.15 OLD {Sum2(sO, 0)} | NEW {Sum2(sN, 0)}, > 0.5 {Sum2(sO, 1)} | {Sum2(sN, 1)}, > 1 {Sum2(sO, 2)} | {Sum2(sN, 2)}, > 2 {Sum2(sO, 3)} | {Sum2(sN, 3)}; " +
+                 $"floating > 0.15 OLD {Sum2(fO, 0)} | NEW {Sum2(fN, 0)}, > 0.5 {Sum2(fO, 1)} | {Sum2(fN, 1)}; plinths > 1.5 m NEW {Sum(pl)})");
+            for (int k = 0; k < nk; k++)
+                if (n[k] > 0)
+                    Line($"  B1 {CityMeshes.FloorKindNames[k],-26} n {n[k],6}: fail OLD {bO[k],6} | NEW {bN[k],6}; sunk >0.15 {sO[k, 0],6} | {sN[k, 0],6}  >0.5 {sO[k, 1],5} | {sN[k, 1],5}  >1 {sO[k, 2],5} | {sN[k, 2],5}  >2 {sO[k, 3],4} | {sN[k, 3],4}; floating >0.15 {fO[k, 0],5} | {fN[k, 0],5}  >0.5 {fO[k, 1],5} | {fN[k, 1],5}; plinth >1.5 m {pl[k]}");
+
+            // ---- the CSV (every building) and the worst list (pictures) ----
+            var csv = new StringBuilder();
+            csv.AppendLine("id,kind,core,old_sunk,old_float,new_sunk,new_float,new_plinth,old_x,old_z,old_floor,old_surface,new_x,new_z,new_floor,new_surface,nx,nz,wall_len,latlon");
+            var list = new List<B1Res>(res.Values);
+            list.Sort((x, y) => y.sunkO.CompareTo(x.sunkO));
+            foreach (var b in list)
+                csv.AppendLine(string.Format(Inv, "{0},{1},{2},{3:0.000},{4:0.000},{5:0.000},{6:0.000},{7:0.000},{8:0.0},{9:0.0},{10:0.000},{11:0.000},{12:0.0},{13:0.0},{14:0.000},{15:0.000},{16:0.000},{17:0.000},{18:0.0},\"{19}\"",
+                    b.id, CityMeshes.FloorKindNames[b.kind], b.core ? 1 : 0, b.sunkO, b.floO, b.sunkN, b.floN, b.plinthN, b.atO.x, b.atO.y, b.floorO, b.surfO, b.atN.x, b.atN.y, b.floorN, b.surfN, b.nO.x, b.nO.y, b.wallLen, CityAudit.LatLon(b.atO.x, b.atO.y)));
+            File.WriteAllText(CsvPath("b1"), csv.ToString());
+            var worst = new StringBuilder();
+            worst.AppendLine("rank\tid\tkind\told_sunk\tnew_sunk\tnew_float\tx\tz\tnx\tnz\tfloor_old\tfloor_new\tsurface");
+            for (int i = 0; i < Mathf.Min(80, list.Count); i++)
+            {
+                var b = list[i];
+                worst.AppendLine(string.Format(Inv, "{0}\t{1}\t{2}\t{3:0.00}\t{4:0.00}\t{5:0.00}\t{6:0.0}\t{7:0.0}\t{8:0.000}\t{9:0.000}\t{10:0.00}\t{11:0.00}\t{12:0.00}",
+                    i + 1, b.id, CityMeshes.FloorKindNames[b.kind], b.sunkO, b.sunkN, b.floN, b.atO.x, b.atO.y, b.nO.x, b.nO.y, b.floorO, b.floorN, b.surfO));
+            }
+            // the NEW worst too (what is left)
+            list.Sort((x, y) => Mathf.Max(y.sunkN, y.floN).CompareTo(Mathf.Max(x.sunkN, x.floN)));
+            worst.AppendLine("NEW worst (sunk or floating)");
+            for (int i = 0; i < Mathf.Min(40, list.Count); i++)
+            {
+                var b = list[i];
+                worst.AppendLine(string.Format(Inv, "{0}\t{1}\t{2}\t{3:0.00}\t{4:0.00}\t{5:0.00}\t{6:0.0}\t{7:0.0}\t{8:0.000}\t{9:0.000}\t{10:0.00}\t{11:0.00}\t{12:0.00}",
+                    i + 1, b.id, CityMeshes.FloorKindNames[b.kind], b.sunkO, b.sunkN, b.floN, b.atN.x, b.atN.y, b.nN.x, b.nN.y, b.floorO, b.floorN, b.surfN));
+            }
+            File.WriteAllText(Path.Combine(Root, "city_sanity_b1_worst.tsv"), worst.ToString());
+            Line($"B1 files: city_sanity_b1.csv ({list.Count} buildings), city_sanity_b1_worst.tsv; {clock.Elapsed.TotalMinutes:0.0} min in all");
+        }
+    }
+}
