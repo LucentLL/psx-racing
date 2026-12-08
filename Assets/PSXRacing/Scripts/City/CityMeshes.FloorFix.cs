@@ -317,13 +317,13 @@ namespace PSXRacing.City
             hi = FrontHighD(map, pa, pc, n);
             var m = (pa + pc) * 0.5f + n * FrontOutM;
             door = FrontD(map, m, out bool dDrawn);
+            float mid = door;
             // (round B2: the walk under the whole doorway, its lowest - the middle +- 0.5 m every quarter metre - where it
             // slopes across the door: the door never stands a step over any of it. Only the tile's drawn reads count (the
             // model a read falls back to outside the tile is no walk), and a read more than DoorGapM under the middle's
             // is a gap in the walk or a lower surface beside it, not the walk under the door)
             if (FloorDrawnOn && dDrawn)
             {
-                float mid = door;
                 var along = (pc - pa).normalized * 0.25f;
                 for (int q = 1; q <= 2; q++)
                     for (int sg = -1; sg <= 1; sg += 2)
@@ -333,27 +333,29 @@ namespace PSXRacing.City
                     }
             }
             float f = Mathf.Min(Mathf.Max(door, hi - StepBuryM), door + DoorFloatMaxM);
-            // (round B2 fix, the review's D2) a STEEP front - its high end more than SteepRiseM over its door, the door read
-            // off the drawn surface: the door at the walk buries the high end by the rest of the rise (a strip centre's bay at
-            // the bottom of its lot's dip or slope, the uphill glass in the lot). Where PC108 stood that front higher (its model
-            // frontage) it takes the HALFWAY floor - its door and its high end each off the surface by half the rise - never
-            // under the door-at-the-walk floor and never over PC108's own: no front buried deeper than the door-at-the-walk
-            // rule leaves it, none floating higher than PC108 stood it. (Its door then stands more than DoorRunCapM over the
-            // walk: it is a run of its own.) PSX_CITY_FLOORFIX_STEEP=0: the door at the walk whatever the rise (9ae435f6).
-            if (FloorDrawnOn && FloorSteepOn && dDrawn && hi - door > SteepRiseM)
+            // (round B2 fix, the review's D2) a STEEP front - the door at the walk (at most DoorFloatMaxM over it) still leaves
+            // its high end buried past SteepBuryM (B1's tolerance: a rise of more than about 0.27 m from the door, the review's
+            // "~0.3 m"), the door read off the drawn surface: a strip centre's bay at the bottom of its lot's dip or slope, the
+            // uphill glass in the lot. Where PC108 stood that front higher (its model frontage) it takes the BALANCED floor -
+            // halfway between the walk at the door's middle and the high end, so the door and the high end are off the surface
+            // by the same - never under the door-at-the-walk floor and never over PC108's own: no front buried deeper than the
+            // door-at-the-walk rule leaves it, none floating higher than PC108 stood it, and a front PC108 stood within B1's
+            // 0.15 m both ways stays within it. (Its door may stand more than DoorRunCapM over the walk: then it is a run of
+            // its own.) PSX_CITY_FLOORFIX_STEEP=0: the door at the walk whatever the rise (the round's first NEW, 9ae435f6).
+            if (FloorDrawnOn && FloorSteepOn && dDrawn && hi - f > SteepBuryM)
             {
                 FloorDrawnStats.steep++;
                 float fP = StepFloorModel(map, pa, pc, n);
-                if (fP > f) { f = Mathf.Min(fP, 0.5f * (door + hi)); FloorDrawnStats.steepSplit++; }
+                if (fP > f) { f = Mathf.Min(fP, Mathf.Max(f, 0.5f * (mid + hi))); FloorDrawnStats.steepSplit++; }
             }
             return f;
         }
 
-        /// <summary>(Round B2 fix, the review's D2) a steep front takes the halfway floor where PC108 stood it higher;
+        /// <summary>(Round B2 fix, the review's D2) a steep front takes the balanced floor where PC108 stood it higher;
         /// PSX_CITY_FLOORFIX_STEEP=0: its door at the walk whatever its rise (the round's first NEW, 9ae435f6).</summary>
         public static bool FloorSteepOn = System.Environment.GetEnvironmentVariable("PSX_CITY_FLOORFIX_STEEP") != "0";
-        /// <summary>A front whose frontage rises more than this from its door to its high end is steep (the review: ~0.3 m).</summary>
-        const float SteepRiseM = 0.30f;
+        /// <summary>A front whose high end the door-at-the-walk floor leaves buried more than this (SANITY B1's tolerance) is steep.</summary>
+        const float SteepBuryM = 0.15f;
 
         /// <summary>PC108's floor for one shop front (its StepFloor on the model frontage, before any run lifted it).</summary>
         static float StepFloorModel(CityMap map, Vector2 pa, Vector2 pc, Vector2 n)

@@ -53,7 +53,7 @@ namespace PSXRacing.City
         {
             public static long gatherTicks, readTicks, tris, reads, drawn, model;
             public static int tiles, pads, padRuns, padsTooTall, padsEdge, padsNoPaving;
-            /// <summary>(Round B2 fix) steep fronts (rise over SteepRiseM from the door), those given the halfway floor;
+            /// <summary>(Round B2 fix) steep fronts (the door at the walk leaves the high end buried past SteepBuryM), those given the balanced floor;
             /// shop runs whose plinth was read off the drawn surface, those left without one (wholly under it).</summary>
             public static int steep, steepSplit, plinthDrawnRuns, plinthDrawnNone;
             public static double maxGatherMs, maxChunkMs, padM2, padMaxFace, padLatM2;
@@ -62,7 +62,7 @@ namespace PSXRacing.City
             {
                 double f = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
                 return $"drawn frontage reads: {tiles} tiles gathered ({tris} triangles) in {gatherTicks * f:0} ms (max {maxGatherMs:0.0} ms a tile, the longest step {maxChunkMs:0.0} ms), {reads} reads in {readTicks * f:0} ms: {drawn} on a drawn surface, {model} on the model (outside the tile or over nothing); " +
-                       $"steep fronts (PSX_CITY_FLOORFIX_STEEP {(FloorSteepOn ? "ON" : "OFF")}: the high end over {SteepRiseM:0.00} m above the door) {steep}, given the halfway floor (PC108 stood them higher) {steepSplit}; " +
+                       $"steep fronts (PSX_CITY_FLOORFIX_STEEP {(FloorSteepOn ? "ON" : "OFF")}: the door at the walk leaves the high end buried over {SteepBuryM:0.00} m) {steep}, given the balanced floor (PC108 stood them higher) {steepSplit}; " +
                        $"shop runs' plinths read off the drawn surface {plinthDrawnRuns}, left out (wholly under it) {plinthDrawnNone}; " +
                        $"raised walks (PSX_CITY_FLOORFIX_PADS {(FloorPadsOn ? "ON" : "OFF")}): {pads} bays in {padRuns} runs, {padM2:0} m2 ({padLatM2:0} m2 over the ground mesh's lattice: round L's G1 rises by at most that), tallest face {padMaxFace:0.00} m, {padsTooTall} steep bays left buried (a face over {PadMaxFaceM:0.0} m), {padsEdge} left buried at a tile's edge or over nothing drawn, {padsNoPaving} on a tile with no paved ground (left stepped)";
             }
