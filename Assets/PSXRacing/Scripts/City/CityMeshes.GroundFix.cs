@@ -610,7 +610,7 @@ namespace PSXRacing.City
         // The covering triangles phase 2 rasterised (the road slots, the walks, beds and pavers, the ground pieces over the
         // lattice), each with its height window over the lattice, in 4 m cells of the tile; the plain buildings' outlines.
         // A lattice triangle goes only when what is left of its plan after taking away every cover that lies within its
-        // window over it (convex pieces, cut exactly in double precision) is nothing but float dust (no piece 0.1 mm thick),
+        // window over it (convex pieces, cut exactly in double precision) is nothing but the arithmetic's dust (no piece 1 um thick),
         // or lies wholly inside a plain building's outline with the building drawn over it. A cover only partly in its window
         // takes nothing away (the triangle stays: conservative); so does a test that runs out of pieces.
         const int GfCN = 64;
@@ -655,7 +655,13 @@ namespace PSXRacing.City
         }
 
         const int GfMaxPieces = 48, GfMaxVerts = 48;
-        const double GfThinM = 1e-4;   // a piece thinner than 0.1 mm is float dust (2 x area / perimeter)
+        // (round L2 fix round 2, 12-08: 0.1 mm let hairline seams through - the road / walk / throat seams the drop's own
+        // GVOID check found 0.5-5 mm long along its 2 cm lines where they cross at a shallow angle, 0.06-0.2 mm across, 937
+        // of its 2 cm points with nothing under them on 480 tiles. A seam between two drawn meshes is real at a float's
+        // step: 1.5-15 um in a tile's frame. The double clipping's own noise is about 1e-13 m. So a piece 1 um thick or more
+        // keeps the lattice under it: only the arithmetic's dust is dropped.)
+        const double GfThinM = 1e-6;   // a piece thinner than 1 um is the double clipping's dust (2 x area / perimeter)
+        const double GfDustM2 = 1e-11; // ... or smaller than 1e-11 m2 (a 2 um x 5 um crumb)
         static readonly double[][] gfPx = GfPool(), gfPz = GfPool(), gfQx = GfPool(), gfQz = GfPool();
         static readonly int[] gfPn = new int[GfMaxPieces], gfQn = new int[GfMaxPieces];
         static readonly double[] gfAx = new double[GfMaxVerts], gfAz = new double[GfMaxVerts], gfBx = new double[GfMaxVerts], gfBz = new double[GfMaxVerts];
@@ -705,7 +711,7 @@ namespace PSXRacing.City
                 per += System.Math.Sqrt(ex * ex + ez * ez);
             }
             double area = 0.5 * System.Math.Abs(a2);
-            return area > 1e-8 && per > 0.0 && 2.0 * area / per >= GfThinM;
+            return area > GfDustM2 && per > 0.0 && 2.0 * area / per >= GfThinM;
         }
 
         /// <summary>The height of the plane through a, b, c at (x, z) (the plan triangle must not be flat).</summary>
