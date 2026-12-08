@@ -6,9 +6,9 @@ investigation `cityfaults1207\lots_ground.md`. Runs, CSVs and sheets: `C:\Users\
 (`out\` the numbers and CSVs, `sheets\` the pictures, `bake3b.log` the lot pass's record).
 
 ## FIX ROUND 21:10-22:40 (the adversarial review L-1 ... L-9): FIXED 4 (L-1 the measure, L-5, L-6, L-8) | OPEN 5 (L-2, L-3, L-4, L-7, L-9)
-All figures below from the COMMITTED code: 7f5a8de3 (bake, L1 OLD and NEW, pictures, G) and f56bfcf2 (the meet cut's record:
-a second bake + L1, see L-2), PSX_CITY_LOTFIX=1 + PSX_CITY_GROUNDFIX=1 for NEW, both 0 for OLD. Files: `l\out\sanity_lots_fx_new.txt`,
-`sanity_lots_fx_old.txt`, `sanity_lots_fx_g.txt` (+ their CSVs), `l\fx_bake.log`, `l\fx2_bake.log`, sheets `l\sheets_fx\` (20, OLD | NEW, 3832 wide).
+All figures below from the COMMITTED code 7f5a8de3 (bake, L1 OLD and NEW, pictures, G; HEAD 19374615 adds only the meet
+cut's record of why, which writes nothing to the bytes), PSX_CITY_LOTFIX=1 + PSX_CITY_GROUNDFIX=1 for NEW, both 0 for OLD. Files: `l\out\sanity_lots_fx_new.txt`,
+`sanity_lots_fx_old.txt`, `sanity_lots_fx_g.txt` (+ their CSVs), `l\fx_bake.log`, sheets `l\sheets_fx\` (20, OLD | NEW, 3832 wide).
 | SANITY (whole city, as built) | OLD (mountain-nm) | NEW (both on) |
 |---|---|---|
 | **L1 lots with no drivable way in from a street** (the baseline's own measure, restored) | **773** (490.1 ha) | **757** (482.6 ha), -2.1% |
@@ -37,9 +37,9 @@ OLD-both-off run `gfix` read the same 136.9 km2 / 8,696 m2.)
   eased rule could not place gets a street curb cut (an entrance: walk + street curb cut via ApronAt, paving, throat) with
   the corner rule FROM THE DRAWN CURB RETURN (the throat 0.5 m clear of the junction fan's reach on that edge, the ribbon's
   trim, and 1.5 m clear of the cross street's pavement; a throat may straddle a node where the street only runs on).
-  Result: **0 of the 27** lots (bake of 7f5a8de3; the per-lot record of why, from f56bfcf2, was queued behind the other rounds' lock holds). So the 27 still have no curb cut; their street-side lot kerb is gone (the first hand-back's 8 m rule), the
+  Result: **0 of the 27** lots (bake of 7f5a8de3). Why per lot was NOT measured: the record (in HEAD) needs one more bake, and the lock stayed with round J's line gate from 22:05 to past this round's end. Likely (not proved): the drawn returns reach further than the plan corner the eased rule used (cross street's half width + 3 m), so this rule is stricter there, and the rest fail on the path itself (the eased rule's record: 15 a building on the way, 11 under 3 m deep, 9 not reached square). So the 27 still have no curb cut; their street-side lot kerb is gone (the first hand-back's 8 m rule), the
   walk and the street's curb in front of them are not cut. Pictures: `L_seigle3513*`, `L_keswick3713*`, `L_commonwealth3562in`,
-  `L_brevard3087in` (noon + night): px changed OLD | NEW 23,070 / 21,854 (street views: the lot kerb), 57,251 / 75,803 / 51,352 / 0 (from inside).
+  `L_brevard3087in` (noon + night): px changed OLD | NEW 23,070 / 21,854 (street views: the lot kerb), 57,251 / 75,803 / 51,352 / 0 (from inside). Seigle 3513 from the street: the lot's asphalt reaches the walk's back; the walk and the street's curb are whole in OLD and NEW; NEW only cuts back one lot-kerb piece beside the grass (a stub that ends mid-edge).
 - **L-3 (major) OPEN (count added, not 0).** Served-but-blocked is now counted (table: 7 -> 6; CSV rows "served but shut all
   round": NEW 2167, 4720, 3133, 1995, 4078, 4474). The as-built LotPath through the served lots' joins was NOT run. The `lotin`
   poses were shot (from inside the lot heading out, OLD | NEW, noon + night): `L_pm1868in` (2,088 px changed noon),
