@@ -146,6 +146,7 @@ namespace PSXRacing.EditorTools
                 Line($"  through alignment notes ({LineModel.ThruLog.Count}, first 40):");
                 for (int i = 0; i < Mathf.Min(40, LineModel.ThruLog.Count); i++) Line("    " + LineModel.ThruLog[i]);
             }
+            File.WriteAllLines(Path.Combine(Root, "city_sanity_through_log.txt"), LineModel.ThruLog);
             File.WriteAllText(JCsvPath("through"), csv.ToString());
             // the tiles the through shifts touch (every edge carrying one, sampled every 2 m, and the tiles round
             // them: a fan's corners and the next arm's mouth), for the line gate's PSX_LG_TILES A/B
