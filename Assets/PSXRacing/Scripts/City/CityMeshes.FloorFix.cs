@@ -162,14 +162,19 @@ namespace PSXRacing.City
         public static float FrontY(CityMap map, Vector2 p)
         {
             float g = FrontGround(map, p.x, p.y);
-            if (!FloorFixWalkOn || !WalksOn) return g;
+            if (!FloorFixWalkOn) return g;
             if (!map.NearestRoadPoint(p, 14f, true, out int ei, out float s, out _)) return g;
             var e = map.edges[ei];
-            if (e.tunnel || e.bridge || !WalkEdge(map, e)) return g;
+            if (e.tunnel || e.bridge || e.ElevatedAt(s)) return g;
             float off = OffRoadModel(e, null, s, p);
-            float w = WalkWOf(map, e);
-            if (off < -0.3f || off > w + 0.3f) return g;
-            return Mathf.Max(g, e.YAt(s) + WalkFrontM);
+            if (off < -0.3f || off > 10f) return g;
+            // the street's side as drawn: a walk's slab (a walk street), else the shoulder an inch under the edge;
+            // past it the verge falls 1V:4H to the land (a street on fill: its side stands over the lattice)
+            bool walk = WalksOn && WalkEdge(map, e);
+            float w = walk ? WalkWOf(map, e) : 0f;
+            float top = e.YAt(s) + (walk ? WalkFrontM : -0.03f);
+            float side = top - Mathf.Max(0f, off - w - VergeShoulderM) * 0.25f;
+            return Mathf.Max(g, side);
         }
         /// <summary>A sidewalk's slab over its street's crown, as a door meets it.</summary>
         const float WalkFrontM = 0.12f;
@@ -206,8 +211,10 @@ namespace PSXRacing.City
             bool shop = f.style == 4 && f.minH <= 0.05f && f.h > ShopFloorH + 1.5f;
             bool cov = shop && (!map.footprintBounds.Contains(f.centre) || LrIs(fi, LcStrip));
             Vector2 q;
+            // (a big building's street can be more than 70 m from its middle: the reach grows with its plan)
+            float reach = 70f + Mathf.Max(f.hu, f.hv);
             if (cov && NearestLotPoint(map, f.centre, 90f, out q)) { }
-            else if (map.NearestRoadPoint(f.centre, 70f, true, out int ei, out float s, out _)) q = map.edges[ei].PointAt(s);
+            else if (map.NearestRoadPoint(f.centre, reach, true, out int ei, out float s, out _)) q = map.edges[ei].PointAt(s);
             else return float.NaN;
             var to = q - f.centre;
             if (to.sqrMagnitude < 1e-4f) return float.NaN;
