@@ -431,6 +431,19 @@ namespace PSXRacing
                 look = "Built into the city tiles: a concrete apron along each shop's, school's, church's and works' own walls, asphalt yards round shops, works and offices, Uptown paved by its streets and buildings (no 1 km disc), parks and interchange infields green - no 8 m grass/concrete squares. On by default since PC96; a build made with PSX_CITY_GROUND=0 has the old 8 m cells. Asphalt yards are bare (no bays or islands yet); parking the map does not have stays grass. A city bake.",
                 env = new[] { "PSX_CITY_GROUND" }, requires = "CityMeshes.Ground2On",
             });
+            // city faults 12-07 (round L): lots that meet a street get a way in; one ground surface
+            Register(new LabRow
+            {
+                id = "lotfix", group = LabGroup.World, name = "LOTS: A WAY IN FROM THE STREET", when = LabWhen.BuiltIn,
+                look = "Built into the city tiles: a parking lot that meets a street and had no driveway (its frontage near a corner or on a short block) gets a curb cut and a paved way in; a lot's own kerb is judged from the street's drawn edge; a lot still without a way in keeps no kerb on its street side (never shut all round). PSX_CITY_LOTFIX=0 = as before. A city bake (and charlotte_lotent.bytes v3).",
+                env = new[] { "PSX_CITY_LOTFIX" }, requires = "CityMeshes.LotFixOn",
+            });
+            Register(new LabRow
+            {
+                id = "groundfix", group = LabGroup.World, name = "ONE GROUND (NONE UNDER ROADS)", when = LabWhen.BuiltIn,
+                look = "Built into the city tiles: the grass and concrete ground is no longer drawn under roads, junctions, lots, walks and plain buildings (it lay 10 cm under them, never seen, drawn every frame); a lot piece under a road is not drawn either. Fewer ground triangles; nothing seen changes. PSX_CITY_GROUNDFIX=0 = as before; =roads keeps the ground under buildings. A city bake.",
+                env = new[] { "PSX_CITY_GROUNDFIX" }, requires = "CityMeshes.GroundFixOn",
+            });
             Register(new LabRow
             {
                 id = "baylanes", group = LabGroup.World, name = "TURN BAYS AS LANES", when = LabWhen.BuiltIn,

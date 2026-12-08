@@ -2008,6 +2008,11 @@ namespace PSXRacing.City
             lotCurbSegs.Clear();
             const float reach = 30f;
             map.EdgeSegsInRect(m - Vector2.one * reach, m + Vector2.one * reach, lotCurbSegs);
+            // (city faults 12-07, the LOT FIX, CityMeshes.LotEntrances.cs) the street judged from its DRAWN edge and
+            // walk as well (whichever is wider: a kerb only goes, never comes); and a lot the pass left with no way in
+            // keeps no kerb within 8 m of a street's walk - never a ring shut all round with a street that near
+            bool fix = LotFixOn;
+            float open = fix && lotEntMapFor == map && lotEntLeft.Contains(li) ? LotFixOpenM : 3f;
             foreach (int packed in lotCurbSegs)
             {
                 var e = map.edges[packed >> 12];
@@ -2016,7 +2021,18 @@ namespace PSXRacing.City
                 Vector2 a = e.pts[seg], b = e.pts[seg + 1], ab = b - a;
                 float l2 = ab.sqrMagnitude;
                 float u = l2 > 1e-4f ? Mathf.Clamp01(Vector2.Dot(m - a, ab) / l2) : 0f;
-                if (Vector2.Distance(m, a + ab * u) < e.width * 0.5f + WalkW + 3f) return false;
+                float dist = Vector2.Distance(m, a + ab * u);
+                if (dist < e.width * 0.5f + WalkW + 3f) return false;
+                if (fix && !e.tunnel && dist < 30f)
+                {
+                    float sAt = Mathf.Clamp(e.s[seg] + Mathf.Sqrt(l2) * u, 0f, e.length);
+                    if (e.ElevatedAt(sAt)) continue;
+                    int side = ab.x * (m.y - a.y) - ab.y * (m.x - a.x) > 0f ? 1 : -1;
+                    LineModel.Extents(e, sAt, out float eMinus, out float ePlus);
+                    float walk = WalkSide(map, e, side) ? Cs3WalkW(map, e) : 0f;
+                    float beyond = e.link || e.cls >= 5 ? 3f : open;
+                    if (dist < (side > 0 ? ePlus : eMinus) + walk + beyond) return false;
+                }
             }
             foreach (int lj in tileLots)
             {
