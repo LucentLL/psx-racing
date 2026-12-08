@@ -352,6 +352,7 @@ namespace PSXRacing.EditorTools
             var acc = new double[2, 7];   // lattice m2, G1, G1 under a road/lot/walk, G1 under a building, G1 lattice twice, G2 holes, G2 slivers
             var bt = new long[2];
             int differG1 = 0, differG2 = 0; double maxDG1 = 0, maxDG2 = 0; string worstG1 = "", worstG2 = "";
+            int sameRoads = 0, sameGate = 0;
             var clock = System.Diagnostics.Stopwatch.StartNew();
             try
             {
@@ -361,6 +362,7 @@ namespace PSXRacing.EditorTools
                 foreach (var t in gt)
                 {
                     var one = new LtTile[2];
+                    var hr = new ulong[2]; var hg = new ulong[2];
                     for (int pass = 0; pass < 2; pass++)
                     {
                         int s = (pass == 0) == (ti % 2 == 0) ? 0 : 1;   // 0 PC108, 1 NEW
@@ -368,12 +370,15 @@ namespace PSXRacing.EditorTools
                         var tm = CityMeshes.Build(map, trims, buildings, t.x, t.y);
                         if (tm == null) continue;
                         bt[s] += B1Tris(tm.buildings);
+                        hr[s] = B1RoadHash(tm); hg[s] = B1GateHash(tm);
                         one[s] = LtMeasure(tm);
                         LtDestroy(tm);
                         var r = one[s];
                         acc[s, 0] += r.latM2; acc[s, 1] += r.g1M2; acc[s, 2] += r.g1RoadM2; acc[s, 3] += r.g1BldM2; acc[s, 4] += r.g1TwiceM2; acc[s, 5] += r.holeM2; acc[s, 6] += r.sliverM2;
                     }
                     ti++;
+                    if (hr[0] == hr[1]) sameRoads++;
+                    if (hg[0] == hg[1]) sameGate++;
                     double d1 = one[1].g1M2 - one[0].g1M2, d2 = (one[1].holeM2 + one[1].sliverM2) - (one[0].holeM2 + one[0].sliverM2);
                     if (System.Math.Abs(d1) > 1e-6) { differG1++; if (System.Math.Abs(d1) > System.Math.Abs(maxDG1)) { maxDG1 = d1; worstG1 = $"tile ({t.x}, {t.y})"; } }
                     if (System.Math.Abs(d2) > 1e-6) { differG2++; if (System.Math.Abs(d2) > System.Math.Abs(maxDG2)) { maxDG2 = d2; worstG2 = $"tile ({t.x}, {t.y})"; } }
@@ -384,7 +389,7 @@ namespace PSXRacing.EditorTools
                 CityMeshes.FloorFixOn = keepFix;
                 CityMeshes.FloorDrawnOn = keepD;
             }
-            Line(string.Format(Inv, "B1 round L's ground check on {0} tiles (the verify's sites + an even spread of the building tiles), each built PC108 (PSX_CITY_FLOORFIX_DRAWN=0) | NEW, 0.5 m raster (CitySanity.Lots LtMeasure), {1:0} s:", gt.Count, clock.Elapsed.TotalSeconds));
+            Line(string.Format(Inv, "B1 round L's ground check on {0} tiles (the verify's sites + an even spread of the building tiles), each built PC108 (PSX_CITY_FLOORFIX_DRAWN=0) | NEW, 0.5 m raster (CitySanity.Lots LtMeasure), {1:0} s; PC108 | NEW: the road, ground, curb, barrier, water, rail and lamp meshes identical to the bit on {2}/{0} tiles, what the line gate reads on {3}/{0}:", gt.Count, clock.Elapsed.TotalSeconds, sameRoads, sameGate));
             Line(string.Format(Inv, "  G1 stacked ground m2 PC108 {0:0.0} | NEW {1:0.0} ({2:+0.0;-0.0}; under a road/lot/walk {3:0.0} | {4:0.0}, under a building {5:0.0} | {6:0.0}, lattice twice {7:0.0} | {8:0.0}); G1 differs on {9} tiles, the most {10:+0.00;-0.00} m2 ({11})",
                 acc[0, 1], acc[1, 1], acc[1, 1] - acc[0, 1], acc[0, 2], acc[1, 2], acc[0, 3], acc[1, 3], acc[0, 4], acc[1, 4], differG1, maxDG1, worstG1));
             Line(string.Format(Inv, "  G2 holes m2 PC108 {0:0.00} | NEW {1:0.00} ({2:+0.00;-0.00}; nothing drawn {3:0.00} | {4:0.00}, lattice seen in a gap under 1 m {5:0.00} | {6:0.00}); G2 differs on {7} tiles, the most {8:+0.00;-0.00} m2 ({9}); lattice drawn {10:0} | {11:0} m2; building triangles {12} | {13}",
@@ -435,6 +440,11 @@ namespace PSXRacing.EditorTools
             int skip = int.TryParse(System.Environment.GetEnvironmentVariable("PSX_SANITY_B1_SKIP"), out int sk0) && sk0 > 0 ? Mathf.Min(sk0, tiles.Count) : 0;
             if (skip > 0) tiles.RemoveRange(0, skip);
             float maxMin = float.TryParse(System.Environment.GetEnvironmentVariable("PSX_SANITY_B1_MAXMIN"), NumberStyles.Float, Inv, out float mm) && mm > 0 ? mm : float.MaxValue;
+            // (round B2 fix) PSX_SANITY_B1_JOBMIN: the whole editor job's minutes from its start (a shared sandbox's hold, the
+            // pictures first): the pass stops in time for the as-built reads and the report to be written
+            float jobMin = float.TryParse(System.Environment.GetEnvironmentVariable("PSX_SANITY_B1_JOBMIN"), NumberStyles.Float, Inv, out float jm0) && jm0 > 0 ? jm0 : 0f;
+            var procStart = System.Diagnostics.Process.GetCurrentProcess().StartTime;
+            double JobLeft() => jobMin > 0 ? jobMin - (System.DateTime.Now - procStart).TotalMinutes : double.MaxValue;
             int maxTiles = int.TryParse(System.Environment.GetEnvironmentVariable("PSX_SANITY_B1_MAXTILES"), out int mt) && mt > 0 ? mt : int.MaxValue;
             if (tiles.Count > maxTiles) tiles.RemoveRange(maxTiles, tiles.Count - maxTiles);
             Line($"B1 setup: {cand} footprints (not houses, not models) + {boxes} fill boxes on {tiles.Count} tiles{(box ? " (box " + bs + ")" : " (the whole city)")}; map + trims + lots {clock.ElapsedMilliseconds} ms; FLOORFIX switch default {(CityMeshes.FloorFixOn ? "ON" : "OFF")}");
@@ -526,9 +536,10 @@ namespace PSXRacing.EditorTools
                 b1Deferred.Clear(); b1DefSamples = b1DefTilesLater = b1DefTilesExtra = b1DefNoSurface = 0;
                 long ms = 0, tris = 0, subs = 0; int done = 0;
                 var sw2 = System.Diagnostics.Stopwatch.StartNew();
+                float nbrCap = float.TryParse(System.Environment.GetEnvironmentVariable("PSX_SANITY_B1_NBRMIN"), NumberStyles.Float, Inv, out float nm0) && nm0 > 0 ? nm0 : 8f;
                 foreach (var t in tiles)
                 {
-                    if (sw2.Elapsed.TotalMinutes > maxMin) break;
+                    if (sw2.Elapsed.TotalMinutes > maxMin || JobLeft() < (b1Nbr ? nbrCap : 0f) + 1.0) break;
                     int r0 = CityMeshes.FloorAudit.Count;
                     var sw = System.Diagnostics.Stopwatch.StartNew();
                     var tm = CityMeshes.Build(map, trims, buildings, t.x, t.y);
@@ -569,7 +580,7 @@ namespace PSXRacing.EditorTools
                     int left = 0;
                     foreach (long key in keys)
                     {
-                        if (sw3.Elapsed.TotalMinutes > nbrMax) { left += b1Deferred[key].Count; continue; }
+                        if (sw3.Elapsed.TotalMinutes > nbrMax || JobLeft() < 0.8) { left += b1Deferred[key].Count; continue; }
                         int tx = (int)(key >> 32), tz = (int)(uint)(key & 0xFFFFFFFF);
                         CityMeshes.FloorAudit = null;   // (the neighbour's own buildings are not recorded twice)
                         var tm = CityMeshes.Build(map, trims, buildings, tx, tz);
