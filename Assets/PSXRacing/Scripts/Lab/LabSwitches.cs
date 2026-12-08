@@ -481,7 +481,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "cityfloorsdrawn", group = LabGroup.World, name = "SHOP FLOORS FROM THE DRAWN SURFACE", when = LabWhen.BuiltIn,
-                look = "Built into the city tiles (with BUILDING FLOORS AT THE STREET): each shop front's door, its buried high end and its stone plinth read off the walk, lot or ground the tile actually draws in front of it, not PC108's model of it (OLD: doors up to half a metre under a walk's level backing, or a step over a lot). PSX_CITY_FLOORFIX_DRAWN=0 = PC108's floors. A city bake.",
+                look = "Built into the city tiles (with BUILDING FLOORS AT THE STREET): each shop front's door, its buried high end and its stone plinth read off the walk, lot or ground the tile actually draws in front of it, not PC108's model of it (OLD: doors up to half a metre under a walk's level backing, or a step over a lot). Default NEW from round B2; PSX_CITY_FLOORFIX_DRAWN=0 = PC108's floors. (The strip centres' raised walks are opt-in: PSX_CITY_FLOORFIX_PADS=1.) A city bake.",
                 env = new[] { "PSX_CITY_FLOORFIX_DRAWN" }, requires = "CityMeshes.FloorDrawnOn",
             });
             Register(new LabRow
