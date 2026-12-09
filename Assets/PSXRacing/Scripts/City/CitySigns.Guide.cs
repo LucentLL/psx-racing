@@ -119,7 +119,7 @@ namespace PSXRacing.City
         {
             if (siteMap == map) return;
             siteMap = map;
-            sites.Clear(); siteCells.Clear(); exitInfos.Clear();
+            sites.Clear(); siteCells.Clear(); exitInfos.Clear(); MergeSignsAdded = 0;
             droppedMile = droppedHalf = droppedMinor = 0;
             var overhead = new List<(Vector2 p, Vector2 t, int site)>();
             var exits = new List<int>();
@@ -178,6 +178,20 @@ namespace PSXRacing.City
                         ground = !exi.left && exi.dropped == 0;
                     }
                     if (!BackAlong(map, e, e.length, back, out var ae, out float aS)) continue;
+                    // (round A, 12-09, PSX_CITY_MERGEFIX_SIGN) where the merge fix laid another leg straight through a
+                    // join than the map's angles had (n2302: I-277, not US 74), this walk follows the new one and the
+                    // exit's advance sign left the other road's side. BOTH approaches lead to the exit: the map's own
+                    // leg gets the sign it had, on the ground, where the same walk puts it along that leg.
+                    if (CityMeshes.MergeSignOn && ground && BackAlong(map, e, e.length, back, out var ae2, out float aS2, mapLegs: true) && ae2 != ae
+                        && MinLanesBack(map, ae2, 400f) <= 3)
+                    {
+                        var p2 = ae2.PointAt(aS2); var t2 = ae2.TangentAt(aS2);
+                        bool near2 = false;
+                        foreach (var (q, tq, _) in overhead)
+                            if ((q - p2).sqrMagnitude < SiteSpacingM * SiteSpacingM && Vector2.Dot(t2, tq) > 0.5f) { near2 = true; break; }
+                        sites.Add(new Site { kind = GuideKind.Advance, exitEdge = ei, edge = ae2.index, s = aS2, miles = miles, nominal = p2, ground = true, groundOnly = near2 });
+                        MergeSignsAdded++;
+                    }
                     // (the lanes where the sign stands: an auxiliary lane begun nearer the exit is not there yet)
                     if (ground && MinLanesBack(map, ae, 400f) > 3) ground = false;
                     if (ground)
@@ -273,7 +287,10 @@ namespace PSXRacing.City
 
         /// <summary>Back up a carriageway from arc s of e by dist, through each
         /// node onto the straightest motorway carriageway running into it.</summary>
-        static bool BackAlong(CityMap map, CityMap.Edge e, float s, float dist, out CityMap.Edge at, out float sAt)
+        /// <summary>Advance signs added on a join's other approach (PSX_CITY_MERGEFIX_SIGN), last build of the sites.</summary>
+        public static int MergeSignsAdded;
+
+        static bool BackAlong(CityMap map, CityMap.Edge e, float s, float dist, out CityMap.Edge at, out float sAt, bool mapLegs = false)
         {
             for (int hop = 0; hop < 80; hop++)
             {
@@ -288,6 +305,8 @@ namespace PSXRacing.City
                     float d = Vector2.Dot(o.TangentAt(o.length), t0);
                     if (d > best) { best = d; prev = o; }
                 }
+                // (round A) the leg the MAP's angles ran straight through this join, where the merge fix laid the other
+                if (mapLegs && CityMeshes.MergeMapLeg(e.a, out int ml) && map.edges[ml].b == e.a && IsMainline(map.edges[ml])) prev = map.edges[ml];
                 if (prev == null) break;
                 e = prev; s = e.length;
             }

@@ -314,9 +314,13 @@ namespace PSXRacing.EditorTools
                 return 2;
             }
             if (LgNearRampNode(map, r[im].e, r[im].s, LineGateRules.GoreReachM)) { lgUnderOther++; return 1; }
+            // (round A, 12-09) a merge zone's nose is a gore whatever the joining road's class: at n2302 US 74 joins
+            // I-277 and neither is a link, so the reading above did not know the place (PSX_LG_ZONENOSE=0: as before)
+            if (lgZoneNose && CityMeshes.NearZoneNose(r[im].e, r[im].s, 12f)) { lgUnderOther++; return 1; }
             return 0;
         }
         static readonly HashSet<long> lgOverlapSeen = new HashSet<long>();
+        static readonly bool lgZoneNose = Environment.GetEnvironmentVariable("PSX_LG_ZONENOSE") != "0";
 
         /// <summary>Is a gore's painted area (its polygons, edge -2) within r of a point at about this height?</summary>
         static bool LgNearGore(double x, double z, float y, double r)

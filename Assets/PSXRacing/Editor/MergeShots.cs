@@ -40,6 +40,7 @@ namespace PSXRacing.EditorTools
             string dir = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots", "mergeshots");
             Directory.CreateDirectory(dir);
             string mode = MergeFix.On ? "new" : "old";
+            { string mo = System.Environment.GetEnvironmentVariable("PSX_MSHOTS_MODE"); if (mo == "old" || mo == "new") mode = mo; }   // (12-09) an A/B of two settings with the switch on
             log = new StringBuilder("MERGE SHOTS " + mode + " " + System.DateTime.Now.ToString("yyyy-MM-dd HH:mm") + "\n");
             logPath = Path.Combine(dir, "mergeshots_" + mode + "_log.txt");
             int code = 0;

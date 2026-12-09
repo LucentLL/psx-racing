@@ -452,6 +452,7 @@ namespace PSXRacing.City
             zonePairs.Clear();
             foreach (var z in cands) foreach (var k in z.pairs) zonePairs.Add(k);
             Zones.AddRange(cands);
+            MergeCutHostsNow(map);   // (round A, PSX_CITY_MERGEFIX_CUT) the hosts whose nose step is cut
             // (ramp forks 12-06) the outer edge curves into the ramp at the nose instead of turning there
             NoseFillets(map, t);
             BuildMs = (float)sw.Elapsed.TotalMilliseconds;
@@ -843,6 +844,12 @@ namespace PSXRacing.City
                     var vi = new Vector3(z.endInner.x, y, z.endInner.y);
                     var eo = z.endOuter + (LineModel.NoseFilletOn && z.filT > 0f ? z.filN * z.filD : Vector2.zero);   // (forks2) the nose fillet
                     var vo = new Vector3(eo.x, y, eo.y);
+                    if (MergeCutZone(z))
+                    {
+                        // (round A, PSX_CITY_MERGEFIX_CUT) lapped past N over the host's widened ribbon: no T-junction seam
+                        var lap = e.TangentAt(c.sEnd) * (c.nodeDir * MergeCutLapM);
+                        vi.x += lap.x; vi.z += lap.y; vo.x += lap.x; vo.z += lap.y;
+                    }
                     if (c.innerSide > 0) { sec.R = vi; sec.L = vo; } else { sec.L = vi; sec.R = vo; }
                     sec.collapsed = false; sec.clippedIn = true; sec.innerSide = c.innerSide; sec.zoneEnd = true;
                     return;

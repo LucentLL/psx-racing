@@ -476,10 +476,86 @@ namespace PSXRacing.City
 
         /// <summary>ComputeTrims' through pair at a 3-arm node, from the lane data where it says (arms: the node's
         /// arms as ComputeTrims lists them).</summary>
+        /// <summary>PSX_CITY_MERGEFIX_CUT (12-09): the cut at a merge zone's nose. The joining ribbon's last section lies
+        /// on its host's cross-line at the nose N, its columns' corners between the host's own (the host has other
+        /// columns there: it has just widened by the joining lanes) - T-junctions all along that line, a hairline of
+        /// whatever is behind showing as specks across the joining lanes. With the cut the last section laps
+        /// <see cref="MergeCutLapM"/> past N over the host's widened ribbon, at the host's height. (No paint is drawn
+        /// across the step: the line gate's KINK / SURFACE at such a nose is its own chaining of the gore's closing line,
+        /// which ends at N, into the outer edge line, which starts there.) "0" off;
+        /// "all" every zone in the city (NOT proven city-wide: opt-in); unset: the zones at <see cref="MergeCutNodes"/>
+        /// on the export it was measured on (n2302, the owner's US 74 / I-277 join).</summary>
+        public static readonly string MergeCutMode = MaCutOf(System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_CUT"));
+        static string MaCutOf(string v) { v = (v ?? "").Trim().ToLowerInvariant(); return v == "0" || v == "off" ? "0" : v == "all" ? "all" : "nodes"; }
+        static readonly HashSet<int> MergeCutNodes = new HashSet<int> { 2302 };
+        static readonly HashSet<int> mergeCutHosts = new HashSet<int>();
+        /// <summary>The host edges that hold the nose of a zone at one of <see cref="MergeCutNodes"/> (after every zones build).</summary>
+        static void MergeCutHostsNow(CityMap map)
+        {
+            mergeCutHosts.Clear(); mergeWallOther.Clear(); MergeWallPiecesCut = 0;
+            if (!MergeFix.On || map.graphHash != MergeHeldGraph) return;
+            foreach (var z in Zones) if (MergeCutNodes.Contains(z.node)) mergeCutHosts.Add(z.endHost);
+            foreach (int n in MergeCutNodes)
+                if (n < map.nodes.Length && MergeNode(map, n, out _, out var lL, out var lR, out _)) { mergeWallOther[lL.index] = lR.index; mergeWallOther[lR.index] = lL.index; }
+        }
+        /// <summary>PSX_CITY_MERGEFIX_WALL=0 off (12-09): at the joins of <see cref="MergeCutNodes"/> a side rail's piece
+        /// whose face would stand within <see cref="MergeWallOffM"/> of the other feeding road's edge line is left out;
+        /// the run ends there (the concrete rules turn the new end down). At n2302 I-277's right-side rail ran on along
+        /// its own edge across the gore's start to 10 cm from US 74's left edge line.</summary>
+        public static readonly bool MergeWallOn = System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_WALL") != "0";
+        public const float MergeWallOffM = 0.6f;
+        static readonly Dictionary<int, int> mergeWallOther = new Dictionary<int, int>();
+        public static int MergeWallPiecesCut;
+
+        static bool MergeWallNear(CityMap map, CityMap.Edge e, Vector3 rA, Vector3 rB, Vector3 origin, int pieces, bool keep)
+        {
+            if (!MergeFix.On || !MergeWallOn || !mergeWallOther.TryGetValue(e.index, out int oi)) return false;
+            var o = map.edges[oi];
+            float lineL = MaLaneEdge(o, true), lineR = -MaLaneEdge(o, false);
+            if (!keep) for (int q = 0; q < pieces; q++) railOverArm[q] = false;
+            bool any = false;
+            for (int q = 0; q < pieces; q++)
+            {
+                if (railOverArm[q]) continue;
+                var p3 = Vector3.Lerp(rA, rB, (q + 0.5f) / pieces) + origin;
+                var p = new Vector2(p3.x, p3.z);
+                // the nearest point of the other road's line, and the side p lies on
+                float best = float.MaxValue, lat = 0f; bool inside = false;
+                for (int k = 1; k < o.pts.Length; k++)
+                {
+                    var a = o.pts[k - 1]; var d = o.pts[k] - a; float len2 = d.sqrMagnitude;
+                    if (len2 < 1e-6f) continue;
+                    float t = Vector2.Dot(p - a, d) / len2;
+                    var c = a + d * Mathf.Clamp01(t);
+                    float dist = (p - c).sqrMagnitude;
+                    if (dist < best) { best = dist; lat = (d.x * (p.y - a.y) - d.y * (p.x - a.x)) / Mathf.Sqrt(len2); inside = t >= -0.02f && t <= 1.02f; }
+                }
+                if (!inside) continue;
+                // the rail's face is half its width from its line
+                float off = Mathf.Min(Mathf.Abs(lat - lineL), Mathf.Abs(lat - lineR)) - 0.5f * RailW;
+                if (off < MergeWallOffM) { railOverArm[q] = true; any = true; MergeWallPiecesCut++; }
+            }
+            return any;
+        }
+
+        public const float MergeCutLapM = 0.04f;
+        static bool MergeCutZone(MergeZone z) => MergeFix.On && z != null && (MergeCutMode == "all" || (MergeCutMode == "nodes" && mergeCutHosts.Contains(z.endHost) && MergeCutNodes.Contains(z.node)));
+        /// <summary>Is (edge, s) within reach of a merge zone's nose on its host? (the line gate's excuse, CityAudit.LineGate)</summary>
+        public static bool NearZoneNose(int edge, float s, float reach)
+        {
+            foreach (var z in Zones) if (z.endHost == edge && Mathf.Abs(z.endHostS - s) <= reach) return true;
+            return false;
+        }
+
         /// <summary>The leg the MAP's angles took as the through road at each node the lane data overrules (MergeAlign's
         /// scan, before anything is laid): the elevation's seat pass keeps it (see <see cref="MergeSeatByLanes"/>). Once
         /// the lanes' leg is laid tangent the angles alone would pick it too, so the pass is told.</summary>
         static readonly Dictionary<int, int> MergeSeatLeg = new Dictionary<int, int>();
+
+        /// <summary>The map's own through leg at a join the lane data overrules (for the guide signs' other approach).</summary>
+        internal static bool MergeMapLeg(int node, out int edge) { edge = -1; return MergeFix.On && MergeSeatLeg.TryGetValue(node, out edge); }
+        /// <summary>PSX_CITY_MERGEFIX_SIGN=0: the exit's advance sign stands on the laid through road only (PC110).</summary>
+        public static readonly bool MergeSignOn = System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_SIGN") != "0";
 
         static void MergeSeatPair(CityMap map, int n, List<(CityMap.Edge e, Vector2 dir, float hw)> arms, ref int tA, ref int tB, ref float best)
         {
