@@ -49,12 +49,18 @@ namespace PSXRacing.City
         public const float ThruGapM = 42f;
         /// <summary>A synthesized turn-only lane's solid lane line runs this far back from the stop end.</summary>
         public const float ThruLsM = 45f;
+        /// <summary>(resumed fix round, review D6) an arm with a building (not a house) within this of either pavement
+        /// edge along its shifted stretch is not shifted: the walk moves with the curb and the building does not, so a
+        /// walk moved away from the frontage opens a grass strip and one moved toward it runs into the wall.</summary>
+        public const float ThruFrontM = 8f;
+        /// <summary>PSX_CITY_JTHRU_FRONT=0: arms beside a frontage shift as before (the guard off).</summary>
+        public static bool ThruFrontOn = System.Environment.GetEnvironmentVariable("PSX_CITY_JTHRU_FRONT") != "0";
 
         /// <summary>For the audit (the last BuildEases).</summary>
         public static int ThruPairs, ThruAligned, ThruHalf, ThruOneArm, ThruSmall, ThruLeftCentreLane, ThruLeftOneWay,
                           ThruLeftWidths, ThruLeftBig, ThruLeftShared, ThruLeftInner, ThruLeftRoom, ThruLeftUnmarked, ThruEdges, ThruPartial,
                           ThruLeftLanes, ThruLeftOpposed, ThruTurnLeft, ThruTurnRight, ThruTurnApproaches, ThruResidual,
-                          ThruTurnNoBad, ThruTurnOneLane, ThruTurnOsmN, ThruTurnNoSide, ThruTurnAllTurn;
+                          ThruTurnNoBad, ThruTurnOneLane, ThruTurnOsmN, ThruTurnNoSide, ThruTurnAllTurn, ThruFrontArms, ThruLeftFront;
         public static float ThruMaxShiftM, ThruSumShiftM, ThruMs, ThruShortHold, ThruUnfloored;
         public static readonly List<string> ThruLog = new List<string>();
 
@@ -88,7 +94,7 @@ namespace PSXRacing.City
             $"({ThruHalf} on both arms, {ThruOneArm} on one arm, {ThruResidual} to within {ThruMinM} m; {ThruEdges} edges shifted, max {ThruMaxShiftM:0.00} m, {ThruShortHold:0} tapers with a shortened hold, {ThruUnfloored:0} under the 30.5 m floor), " +
             $"already within {ThruMinM} m {ThruSmall}; left: LANES WORSE IF LINED UP {ThruLeftLanes} (opposed bays {ThruLeftOpposed}), centre turn lane {ThruLeftCentreLane}, one-way {ThruLeftOneWay}, unmarked {ThruLeftUnmarked}, " +
             $"lane widths differ {ThruLeftWidths}, over {2f * ThruMaxArmM:0.0} m {ThruLeftBig}, arm in two pairs {ThruLeftShared}, inner road {ThruLeftInner}, " +
-            $"no room for the taper {ThruLeftRoom}, half aligned {ThruPartial}; turn-only lanes marked where OSM is silent: {ThruTurnLeft} LEFT, {ThruTurnRight} RIGHT on {ThruTurnApproaches} approaches (directions with a lane into an oncoming lane or a curb left unmarked: one lane {ThruTurnOneLane}, OSM lanes not the drawn ones {ThruTurnOsmN}, no such turn at the node {ThruTurnNoSide}, every lane would turn {ThruTurnAllTurn}); {ThruMs:0.0} ms";
+            $"no room for the taper {ThruLeftRoom} (of them beside a building frontage {ThruLeftFront}; arms kept still for a frontage {ThruFrontArms}, guard {(ThruFrontOn ? "on" : "off")}), half aligned {ThruPartial}; turn-only lanes marked where OSM is silent: {ThruTurnLeft} LEFT, {ThruTurnRight} RIGHT on {ThruTurnApproaches} approaches (directions with a lane into an oncoming lane or a curb left unmarked: one lane {ThruTurnOneLane}, OSM lanes not the drawn ones {ThruTurnOsmN}, no such turn at the node {ThruTurnNoSide}, every lane would turn {ThruTurnAllTurn}); {ThruMs:0.0} ms";
 
         // ---------------------------------------------------------------- world-space reading
         static readonly List<LineAt> thruTmp = new List<LineAt>(16);
@@ -370,6 +376,73 @@ namespace PSXRacing.City
             return best;
         }
 
+        /// <summary>(review D6) Is there a building (not a house: a lawn takes a moved walk) within
+        /// <see cref="ThruFrontM"/> of either pavement edge of the run from the mouth at <paramref name="n"/> out to
+        /// <paramref name="upTo"/> metres (through mitred 2-arm joints, as the shift runs)? Probes every 4 m.</summary>
+        static bool ThruFronted(CityMap map, System.Func<CityMap.Edge, int, int> partner, CityMeshes.Trims t, CityMap.Edge e, int n, float upTo)
+        {
+            if (map.footprints == null || map.footprints.Length == 0) return false;
+            float trim = t.TrimAt(e, n), r = 0.5f * ThruFrontM;
+            var cur = e; int from = n; float baseD = 0f;
+            for (int guard = 0; guard < 16; guard++)
+            {
+                bool fromA = cur.a == from;
+                for (float x = 0f; ; x += 4f)
+                {
+                    float xx = Mathf.Min(x, cur.length);
+                    float d = baseD + xx - trim;
+                    if (d >= -2f && d <= upTo)
+                    {
+                        float s = fromA ? xx : cur.length - xx;
+                        var p = cur.PointAt(s); var tan = cur.TangentAt(s); var nl = new Vector2(-tan.y, tan.x);
+                        Extents(cur, s, out float eM, out float eP);
+                        if (ThruBuildingNear(map, p + nl * (eP + r), r) || ThruBuildingNear(map, p - nl * (eM + r), r)) return true;
+                    }
+                    if (d > upTo || xx >= cur.length) break;
+                }
+                if (baseD + cur.length - trim > upTo) break;
+                int far = fromA ? cur.b : cur.a;
+                int pi = partner(cur, far);
+                if (pi < 0) break;
+                var pe = map.edges[pi];
+                if (pe == cur || pe.a == pe.b || map.nodeEdges[far].Count != 2) break;
+                baseD += cur.length; cur = pe; from = far;
+            }
+            return false;
+        }
+
+        /// <summary>A building that is not a house (style 3 or a gable) with a wall within r of p, or p inside it.</summary>
+        static bool ThruBuildingNear(CityMap map, Vector2 p, float r)
+        {
+            int cx = Mathf.FloorToInt(p.x / CityMap.FootCell), cz = Mathf.FloorToInt(p.y / CityMap.FootCell);
+            float r2 = r * r;
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dz = -1; dz <= 1; dz++)
+                {
+                    var list = map.FootprintsInTile(cx + dx, cz + dz);
+                    if (list == null) continue;
+                    foreach (int fi in list)
+                    {
+                        var f = map.footprints[fi];
+                        if (f.replaced || f.style == 3 || f.gable || f.pts == null || f.pts.Length < 3) continue;
+                        float reach = r + Mathf.Sqrt(f.hu * f.hu + f.hv * f.hv) + 1f;
+                        if ((f.centre - p).sqrMagnitude > reach * reach) continue;
+                        var pts = f.pts;
+                        bool inside = false;
+                        for (int a = pts.Length - 1, b = 0; b < pts.Length; a = b++)
+                        {
+                            Vector2 dd = pts[b] - pts[a];
+                            float L2 = dd.sqrMagnitude;
+                            float tt = L2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(p - pts[a], dd) / L2) : 0f;
+                            if ((pts[a] + dd * tt - p).sqrMagnitude < r2) return true;
+                            if ((pts[b].y > p.y) != (pts[a].y > p.y) && p.x < (pts[a].x - pts[b].x) * (p.y - pts[b].y) / (pts[a].y - pts[b].y) + pts[b].x) inside = !inside;
+                        }
+                        if (inside) return true;
+                    }
+                }
+            return false;
+        }
+
         static void ThruPropagate(CityMap map, List<Ease>[] add, System.Func<CityMap.Edge, int, int> partner,
                                   CityMap.Edge e, int fromNode, float shift, float len, float d0, long tag, int depth)
         {
@@ -396,7 +469,7 @@ namespace PSXRacing.City
             ThruPairs = ThruAligned = ThruHalf = ThruOneArm = ThruSmall = ThruLeftCentreLane = ThruLeftOneWay = ThruLeftWidths = 0;
             ThruLeftBig = ThruLeftShared = ThruLeftInner = ThruLeftRoom = ThruLeftUnmarked = ThruEdges = ThruPartial = 0;
             ThruLeftLanes = ThruLeftOpposed = ThruTurnLeft = ThruTurnRight = ThruTurnApproaches = ThruResidual = 0;
-            ThruTurnNoBad = ThruTurnOneLane = ThruTurnOsmN = ThruTurnNoSide = ThruTurnAllTurn = 0;
+            ThruTurnNoBad = ThruTurnOneLane = ThruTurnOsmN = ThruTurnNoSide = ThruTurnAllTurn = ThruFrontArms = ThruLeftFront = 0;
             ThruMaxShiftM = 0f; ThruSumShiftM = 0f; ThruShortHold = 0f; ThruUnfloored = 0f; ThruLog.Clear(); ThruTurnAdd.Clear(); thruSeen.Clear();
             var t = ThroughTrims;
             if (t == null || t.patch == null || t.mitre == null) { ThruMs = 0f; return; }
@@ -475,6 +548,13 @@ namespace PSXRacing.City
                         var cleanB = ThruClean(map, partner, t, B.e, n, roomB, tmp);
                         float capA = Mathf.Min(ThruMaxArmM, ThruCleanLongest(cleanA, roomA) / ThruRate(A.e));
                         float capB = Mathf.Min(ThruMaxArmM, ThruCleanLongest(cleanB, roomB) / ThruRate(B.e));
+                        // (review D6) an arm with a building frontage along the stretch its shift could use stays still
+                        bool frontA = false, frontB = false;
+                        if (ThruFrontOn)
+                        {
+                            if (capA > 0f && ThruFronted(map, partner, t, A.e, n, Mathf.Min(roomA, ThruHoldM + Mathf.Min(capA, jog) * ThruRate(A.e) + 1f))) { capA = 0f; frontA = true; ThruFrontArms++; }
+                            if (capB > 0f && ThruFronted(map, partner, t, B.e, n, Mathf.Min(roomB, ThruHoldM + Mathf.Min(capB, jog) * ThruRate(B.e) + 1f))) { capB = 0f; frontB = true; ThruFrontArms++; }
+                        }
                         int lanesA = A.e.hasLset ? A.e.lsNF + A.e.lsNB : A.e.lanes, lanesB = B.e.hasLset ? B.e.lsNF + B.e.lsNB : B.e.lanes;
                         float shareA, shareB;
                         if (lanesA > lanesB && capA >= jog) { shareA = 1f; shareB = 0f; }
@@ -491,7 +571,8 @@ namespace PSXRacing.City
                         else
                         {
                             ThruLeftRoom++;
-                            Log($"n{n} '{nm}' jog {delta:+0.00;-0.00}: no room (A e{A.e.index} {roomA:0} m: {capA:0.00} m at {ThruRate(A.e):0.0}:1, B e{B.e.index} {roomB:0} m: {capB:0.00} m at {ThruRate(B.e):0.0}:1)");
+                            if (frontA || frontB) ThruLeftFront++;
+                            Log($"n{n} '{nm}' jog {delta:+0.00;-0.00}: no room (A e{A.e.index} {roomA:0} m: {capA:0.00} m at {ThruRate(A.e):0.0}:1{(frontA ? " beside a building frontage" : "")}, B e{B.e.index} {roomB:0} m: {capB:0.00} m at {ThruRate(B.e):0.0}:1{(frontB ? " beside a building frontage" : "")})");
                             continue;
                         }
                         // A moves +shareA*delta (travel-right, toward B's yellow), B moves -shareB*delta: in each
