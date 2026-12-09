@@ -62,6 +62,8 @@ namespace PSXRacing.EditorTools
             public bool cap0, cap1;
             /// <summary>M4a: the foot over the drawn surface (NaN: not sampled); it stands on a deck.</summary>
             public float air = float.NaN; public bool onDeck;
+            /// <summary>M4a's two readings: the traffic face's foot and the outer face's over the drawn surface under each (NaN: not read).</summary>
+            public float airIn = float.NaN, airOut = float.NaN;
             /// <summary>M3c: metres of it inside a drawn road's lanes, whose, and whether that is a two-way ribbon's centre.</summary>
             public float laneM; public int laneEdge = -1; public bool laneCentre;
             // judged
@@ -187,6 +189,7 @@ namespace PSXRacing.EditorTools
             var logWas = CityMeshes.concreteLog;
             CityMeshes.concreteLog = new List<CityMeshes.ConcretePiece>(4096);
             long barTris = 0; double buildMs = 0, readMs = 0; int n = 0, unknownQuads = 0, unnamed = 0;
+            CityMeshes.BarWeldsAll = CityMeshes.BarBridgesAll = CityMeshes.BarRaisedAll = CityMeshes.BarLeftAll = 0;
             var tilePieces = new List<BrP>(1024);
             try
             {
@@ -228,6 +231,7 @@ namespace PSXRacing.EditorTools
             finally { CityMeshes.concreteLog = logWas; }
             log.AppendLine(string.Format(BrI, "  COST {0} tiles built in {1:0.0} s ({2:0.0} ms a tile; reading them {3:0.0} s more); barrier mesh triangles {4}; pieces {5} ({6} not named by the gate's record; {7} barrier-mesh top quads of an unknown layout)",
                 n, buildMs / 1000.0, n > 0 ? buildMs / n : 0, readMs / 1000.0, barTris, pieces.Count, unnamed, unknownQuads));
+            log.AppendLine($"  THE FIX on these tiles (BarFixOn {CityMeshes.BarFixOn}): joints welded {CityMeshes.BarWeldsAll}, bridged {CityMeshes.BarBridgesAll}, turned-down ends raised {CityMeshes.BarRaisedAll}, joints left as they were {CityMeshes.BarLeftAll}");
             string suffix = BrPartSuffix();
             File.WriteAllText(Path.Combine(dir, "bar_tiles_" + tag + suffix + ".tsv"), tileRows.ToString());
             BrWrite(Path.Combine(dir, "bar_pieces_" + tag + suffix + ".tsv"), pieces, whole);
@@ -342,7 +346,7 @@ namespace PSXRacing.EditorTools
             {
                 if (p.kind == BrWBeam) continue;
                 var m = (p.C0 + p.C1) * 0.5f; Vector2 c0 = BrXZ(p.C0), c1 = BrXZ(p.C1);
-                int best = -1; float bd = 0.3f;
+                int best = -1; float bd = 1.2f;   // (both ends' distances together: a welded end has moved up to 0.45 m)
                 for (int dx = -1; dx <= 1; dx++)
                     for (int dz = -1; dz <= 1; dz++)
                     {
@@ -493,6 +497,7 @@ namespace PSXRacing.EditorTools
                 }
                 var p = tilePieces[pi];
                 float gi = BrSecond(g[0, 0], g[0, 1], g[0, 2]), go = BrSecond(g[1, 0], g[1, 1], g[1, 2]);
+                p.airIn = gi; p.airOut = go;
                 if (p.kind == BrWBeam)
                 {
                     // the beam's top over the surface under it (its foot is the beam's underside: 0.31 m of steel)
@@ -524,7 +529,7 @@ namespace PSXRacing.EditorTools
                 sb.Append(p.tx).Append('\t').Append(p.tz).Append('\t').Append(p.kind).Append('\t').Append(string.IsNullOrEmpty(p.rule) ? "-" : p.rule).Append('\t').Append(p.edge).Append('\t').Append(p.side).Append('\t')
                   .Append(p.elev ? 1 : 0).Append('\t').Append(p.hold ? 1 : 0).Append('\t').Append(p.cap0 ? 1 : 0).Append('\t').Append(p.cap1 ? 1 : 0).Append('\t').Append(p.onDeck ? 1 : 0).Append('\t')
                   .Append(p.laneEdge).Append('\t').Append(p.laneCentre ? 1 : 0);
-                foreach (float f in new[] { p.i0.x, p.i0.y, p.i0.z, p.o0.x, p.o0.y, p.o0.z, p.i1.x, p.i1.y, p.i1.z, p.o1.x, p.o1.y, p.o1.z, p.fi0, p.fi1, p.fo0, p.fo1, p.air, p.laneM })
+                foreach (float f in new[] { p.i0.x, p.i0.y, p.i0.z, p.o0.x, p.o0.y, p.o0.z, p.i1.x, p.i1.y, p.i1.z, p.o1.x, p.o1.y, p.o1.z, p.fi0, p.fi1, p.fo0, p.fo1, p.air, p.laneM, p.airIn, p.airOut })
                     sb.Append('\t').Append(float.IsNaN(f) ? "nan" : f.ToString("0.###", BrI));
                 sb.Append('\n');
             }
@@ -553,6 +558,7 @@ namespace PSXRacing.EditorTools
                         i0 = new Vector3(F(13), F(14), F(15)), o0 = new Vector3(F(16), F(17), F(18)), i1 = new Vector3(F(19), F(20), F(21)), o1 = new Vector3(F(22), F(23), F(24)),
                         fi0 = F(25), fi1 = F(26), fo0 = F(27), fo1 = F(28), air = F(29), laneM = F(30),
                     };
+                    if (q.Length > 32) { p.airIn = F(31); p.airOut = F(32); }
                     pieces.Add(p);
                 }
             }
@@ -606,8 +612,11 @@ namespace PSXRacing.EditorTools
             return (string.IsNullOrEmpty(e.name) ? (e.link ? "(ramp)" : "(unnamed)") : e.name.Replace(',', ' ')) + (e.bridge ? " [bridge]" : "");
         }
 
+        static string brOutDir, brOutTag;
+
         static void BrJudge(CityMap map, CityMeshes.Trims trims, string dir, string tag, List<BrP> P, HashSet<long> built, bool whole, StringBuilder log)
         {
+            brOutDir = dir; brOutTag = tag;
             var clock = System.Diagnostics.Stopwatch.StartNew();
             float T = CityMeshes.TileSize;
             var csv = new StringBuilder("class,sub,x,z,y,measure_m,side_m,rise_m,kind_a,rule_a,edge_a,road_a,kind_b,rule_b,edge_b,road_b,note\n");
@@ -746,6 +755,7 @@ namespace PSXRacing.EditorTools
             // ---- M1, M2
             int m1 = 0, m1a = 0, m1b = 0, m1c = 0, m2 = 0, m2s = 0, m2s15 = 0, m2s30 = 0, m2r = 0, m2r15 = 0, m2r30 = 0, m2w = 0, both = 0, sound = 0;
             float worstGap = 0f, worstSide = 0f, worstRise = 0f;
+            int m1Seam = 0, m1Steel = 0, m2Seam = 0, m2Steel = 0;
             var m1Rule = new SortedDictionary<string, int>(); var m2Rule = new SortedDictionary<string, int>();
             string Pair(BrP a, BrP b)
             {
@@ -759,6 +769,12 @@ namespace PSXRacing.EditorTools
                 var at = (p.C(jn.pe) + q.C(jn.qe)) * 0.5f;
                 bool gapped = jn.gap >= BrGapMin && jn.gap <= BrGapMax;
                 bool stepS = jn.like && jn.side > BrStep, stepR = jn.like && jn.rise > BrStep;
+                // (counted apart, inside the totals: the two pieces belong to two tiles, or are steel)
+                bool seam = p.tx != q.tx || p.tz != q.tz;
+                if (gapped && seam) m1Seam++;
+                if (gapped && p.Steel && q.Steel) m1Steel++;
+                if ((stepS || stepR) && seam) m2Seam++;
+                if ((stepS || stepR) && p.Steel && q.Steel) m2Steel++;
                 if (gapped)
                 {
                     m1++; if (jn.gap >= 0.1f) m1a++; if (jn.gap >= 0.3f) m1b++; if (jn.gap >= 1f) m1c++;
@@ -788,13 +804,13 @@ namespace PSXRacing.EditorTools
                 if (l.Count > n) sb.Append("; ... ").Append(l.Count - n).Append(" more kinds");
                 return sb.ToString();
             }
-            log.AppendLine(string.Format(BrI, "SANITY M1 {0} (gaps in a barrier line that continues, 0.02-5 m between the two end faces: {1} of 0.1 m or more, {2} of 0.3 m or more, {3} of 1 m or more; worst {4:0.00} m; of {5} joints read ({6} sound); by the rules that meet: {7})",
-                m1, m1a, m1b, m1c, worstGap, joints.Count, sound, Top(m1Rule, 8)));
-            log.AppendLine(string.Format(BrI, "SANITY M2 {0} (steps at a joint, like to like: sideways over 0.05 m {1} (over 0.15 m {2}, over 0.3 m {3}; worst {4:0.00} m), in height over 0.05 m {5} (over 0.15 m {6}, over 0.3 m {7}; worst {8:0.00} m); {9} of them also an M1 gap; by the rules that meet: {10}. Apart, M2w {11}: a W-beam tied to concrete off its line or height)",
-                m2, m2s, m2s15, m2s30, worstSide, m2r, m2r15, m2r30, worstRise, both, Top(m2Rule, 8), m2w));
+            log.AppendLine(string.Format(BrI, "SANITY M1 {0} (gaps in a barrier line that continues, 0.02-5 m between the two end faces: {1} of 0.1 m or more, {2} of 0.3 m or more, {3} of 1 m or more; worst {4:0.00} m; of {5} joints read ({6} sound); of the {0}: {8} between two W-beam pieces, {9} between pieces of two tiles; by the rules that meet: {7})",
+                m1, m1a, m1b, m1c, worstGap, joints.Count, sound, Top(m1Rule, 8), m1Steel, m1Seam));
+            log.AppendLine(string.Format(BrI, "SANITY M2 {0} (steps at a joint, like to like: sideways over 0.05 m {1} (over 0.15 m {2}, over 0.3 m {3}; worst {4:0.00} m), in height over 0.05 m {5} (over 0.15 m {6}, over 0.3 m {7}; worst {8:0.00} m); {9} of them also an M1 gap; of the {0}: {12} between two W-beam pieces, {13} between pieces of two tiles; by the rules that meet: {10}. Apart, M2w {11}: a W-beam tied to concrete off its line or height)",
+                m2, m2s, m2s15, m2s30, worstSide, m2r, m2r15, m2r30, worstRise, both, Top(m2Rule, 8), m2w, m2Steel, m2Seam));
 
             // ---- M3 a, b: pieces through each other
-            int m3a = 0, m3b = 0; float m3bM = 0f;
+            int m3a = 0, m3b = 0, m3bOld = 0, m3Lap = 0, m3Inset = 0, m3Fork = 0; float m3bM = 0f;
             var m3Rule = new SortedDictionary<string, int>();
             var done = new HashSet<long>();
             for (int i = 0; i < P.Count; i++)
@@ -849,6 +865,15 @@ namespace PSXRacing.EditorTools
                             }
                             if (inside >= 0.5f)
                             {
+                                m3bOld++;
+                                // counted apart (the round's first reading, M3b-first, took all of these as doubles):
+                                //   steel on concrete - a W-beam's first metres are bolted along the parapet it leads into;
+                                //   a split leg's foot, built a hair inside its own carriageway's Jersey;
+                                //   two pieces that start at one point and part (a V's two legs): they share ground until they are apart
+                                float nearEnds = Mathf.Min(Mathf.Min(Vector2.Distance(a, c), Vector2.Distance(a, d)), Mathf.Min(Vector2.Distance(b, c), Vector2.Distance(b, d)));
+                                if (p.Steel != q.Steel) { m3Lap++; continue; }
+                                if (p.kind == BrInset || q.kind == BrInset) { m3Inset++; continue; }
+                                if (nearEnds <= 0.7f) { m3Fork++; Row("M3v", "two pieces from one point", where, inside, 0f, 0f, p, q, ""); continue; }
                                 m3b++; m3bM += inside;
                                 string k = Pair(p, q); m3Rule[k] = m3Rule.TryGetValue(k, out int v) ? v + 1 : 1;
                                 Row("M3", "b inside another", where, inside, 0f, 0f, p, q, "");
@@ -868,21 +893,27 @@ namespace PSXRacing.EditorTools
                 m3cRule[k] = m3cRule.TryGetValue(k, out int v) ? v + 1 : 1;
                 Row("M3", "c in a lane", (p.C0 + p.C1) * 0.5f, p.laneM, 0f, 0f, p, null, "the lanes of e" + p.laneEdge + " " + BrRoad(map, p.laneEdge));
             }
-            log.AppendLine(string.Format(BrI, "SANITY M3 {0} (pieces crossing: (a) {1} pairs whose centre lines cross away from their ends at one height; (b) {2} pairs with 0.5 m or more of one inside the other's footprint ({3:0} m); by the rules: {4}. (c) {5} pieces with 1 m or more inside a drawn road's lanes at their own level ({6:0} m; {7}); apart, {8} on a two-way ribbon's own centre line)",
-                m3a + m3b + m3c, m3a, m3b, m3bM, Top(m3Rule, 6), m3c, m3cM, Top(m3cRule, 6), m3cCentre));
+            log.AppendLine(string.Format(BrI, "SANITY M3 {0} (pieces crossing: (a) {1} pairs whose centre lines cross away from their ends at one height; (b) {2} pairs with 0.5 m or more of one inside the other's footprint ({3:0} m); by the rules: {4}. (c) {5} pieces with 1 m or more inside a drawn road's lanes at their own level ({6:0} m; {7}); apart, {8} on a two-way ribbon's own centre line. Apart from (b), which by the round's first reading was {9}: M3v {10} pairs that start at one point and part (a V), {11} W-beam pieces bolted along concrete, {12} split feet inside their own Jersey)",
+                m3a + m3b + m3c, m3a, m3b, m3bM, Top(m3Rule, 6), m3c, m3cM, Top(m3cRule, 6), m3cCentre, m3bOld, m3Fork, m3Lap, m3Inset));
 
             // ---- M4 a: in the air
-            int m4a = 0, m4a50 = 0, m4a100 = 0, m4aNothing = 0, sampled = 0;
+            int m4a = 0, m4a50 = 0, m4a100 = 0, m4aNothing = 0, sampled = 0, m4aFirst = 0;
             var m4aRule = new SortedDictionary<string, int>();
             foreach (var p in P)
             {
-                if (float.IsNaN(p.air)) continue;
+                // the round's first reading (either face of every piece off a deck): kept beside the count below
+                if (!float.IsNaN(p.air) && p.air > BrAirM) m4aFirst++;
+                // A RAIL is a closed solid (traffic face, top, outer face, underside): it stands out over the edge that carries
+                // it - a deck's, a retaining face's - by design, and nothing shows under it. It is in the air where its
+                // TRAFFIC face is. An open-bottomed piece (a Jersey, a wall) is in the air where either face is.
+                float air = p.kind == BrRail ? p.airIn : p.air;
+                if (float.IsNaN(air)) continue;
                 sampled++;
-                if (p.air <= BrAirM) continue;
-                m4a++; if (p.air > 0.5f) m4a50++; if (p.air > 1f) m4a100++; if (p.air >= 98f) m4aNothing++;
+                if (air <= BrAirM) continue;
+                m4a++; if (air > 0.5f) m4a50++; if (air > 1f) m4a100++; if (air >= 98f) m4aNothing++;
                 string k = (string.IsNullOrEmpty(p.rule) ? BrKindNames[p.kind] : p.rule) + (p.onDeck ? " on a deck" : "");
                 m4aRule[k] = m4aRule.TryGetValue(k, out int v) ? v + 1 : 1;
-                Row("M4", "a in the air", (p.C0 + p.C1) * 0.5f, Mathf.Min(p.air, 99f), 0f, 0f, p, null, p.onDeck ? "on a deck: its traffic face" : "");
+                Row("M4", "a in the air", (p.C0 + p.C1) * 0.5f, Mathf.Min(air, 99f), 0f, 0f, p, null, p.kind == BrRail ? "a rail: its traffic face" : "");
             }
             // ---- runs: pieces joined end to end (a joint under 0.5 m of gap and 1 m of step)
             var par = new int[P.Count];
@@ -933,8 +964,8 @@ namespace PSXRacing.EditorTools
                 m4bRule[k] = m4bRule.TryGetValue(k, out int v) ? v + 1 : 1;
                 Row("M4", kv.Value < BrVeryShortM ? "b run under 10 m" : "b run under 30 m", (h.C0 + h.C1) * 0.5f, kv.Value, 0f, 0f, h, null, "both ends free");
             }
-            log.AppendLine(string.Format(BrI, "SANITY M4 {0} (rails in the air or too short: (a) {1} pieces with the foot more than 0.15 m over the drawn surface under them (over 0.5 m {2}, over 1 m {3}, nothing drawn under {4}; of {5} sampled; {6}); (b) {7} runs under 30 m with both ends free ({8} of them under 10 m; {9:0} m in all; of {10} runs; {11}))",
-                m4a + m4b, m4a, m4a50, m4a100, m4aNothing, sampled, Top(m4aRule, 6), m4b, m4bVery, m4bM, runsN, Top(m4bRule, 8)));
+            log.AppendLine(string.Format(BrI, "SANITY M4 {0} (rails in the air or too short: (a) {1} pieces with the foot more than 0.15 m over the drawn surface under them - a rail's traffic face, either face of an open-bottomed piece (over 0.5 m {2}, over 1 m {3}, nothing drawn under {4}; of {5} sampled; {6}; by the round's first reading, either face of every piece off a deck, {12}); (b) {7} runs under 30 m with both ends free ({8} of them under 10 m; {9:0} m in all; of {10} runs; {11}))",
+                m4a + m4b, m4a, m4a50, m4a100, m4aNothing, sampled, Top(m4aRule, 6), m4b, m4bVery, m4bM, runsN, Top(m4bRule, 8), m4aFirst));
 
             // ---- M5: things on or through a structure
             if (Environment.GetEnvironmentVariable("PSX_SANITY_BAR_SIGNS") != "0") BrSigns(map, trims, built, whole, log, Row);
@@ -1000,13 +1031,42 @@ namespace PSXRacing.EditorTools
                 if (!bld.TryGetValue(key, out var list)) return false;
                 foreach (var b in list)
                 {
-                    if (b.kind != 0) continue;
                     var d = p - b.pos;
                     float c = Mathf.Cos(b.yaw), s = Mathf.Sin(b.yaw);
                     float lx = d.x * c - d.y * s, lz = d.x * s + d.y * c;
                     if (Mathf.Abs(lx) < b.w * 0.5f - 0.1f && Mathf.Abs(lz) < b.d * 0.5f - 0.1f) return true;
                 }
                 return false;
+            }
+            // the spots: every sign near each, its posts and what is drawn over or under them
+            string spotsEnv = Environment.GetEnvironmentVariable("PSX_SANITY_BAR_SPOT");
+            if (!string.IsNullOrWhiteSpace(spotsEnv) && brOutDir != null)
+            {
+                var sb = new StringBuilder();
+                foreach (var spec in spotsEnv.Split(';'))
+                {
+                    var q = spec.Split(',');
+                    if (q.Length < 3) continue;
+                    var c = new Vector2(float.Parse(q[0], BrI), float.Parse(q[1], BrI)); float r = float.Parse(q[2], BrI);
+                    sb.Append("SPOT ").Append(spec).Append('\n');
+                    foreach (var pu in pures)
+                    {
+                        if (Vector2.Distance(pu.sign.pos, c) > r + 40f && Vector2.Distance(pu.sign.owner, c) > r + 40f) continue;
+                        sb.Append(string.Format(BrI, "S\t{0}\tplaced {1}\tpos ({2:0.0}, {3:0.0})\towner ({4:0.0}, {5:0.0})\tground {6:0.0}\tbottom {7:0.0}\ttop {8:0.0}\tlegA ({9:0.0}, {10:0.0})\tlegB ({11:0.0}, {12:0.0})\tedge {13}\n",
+                            pu.kind, pu.placed ? 1 : 0, pu.sign.pos.x, pu.sign.pos.y, pu.sign.owner.x, pu.sign.owner.y, pu.sign.ground, pu.sign.bottom, pu.sign.top, pu.sign.legA.x, pu.sign.legA.y, pu.sign.legB.x, pu.sign.legB.y, pu.sign.edge));
+                        foreach (var (pc, size, yaw) in pu.posts)
+                        {
+                            CityMeshes.BarPaveLevels(map, trims, new Vector2(pc.x, pc.z), pave);
+                            var p2 = new Vector2(pc.x, pc.z);
+                            float fpNear = map.AnyFootprintNear(p2, 0.02f) ? 0f : map.AnyFootprintNear(p2, 1f) ? 1f : map.AnyFootprintNear(p2, 2f) ? 2f : map.AnyFootprintNear(p2, 4f) ? 4f : map.AnyFootprintNear(p2, 8f) ? 8f : 99f;
+                            sb.Append(string.Format(BrI, "  post ({0:0.0}, {1:0.0}) y {2:0.0}..{3:0.0} size {4:0.0} x {5:0.0}; in a building {6}; a real footprint within {7:0} m; pavement there:", pc.x, pc.z, pc.y - size.y * 0.5f, pc.y + size.y * 0.5f, size.x, size.z, InBuilding(p2) ? 1 : 0, fpNear));
+                            foreach (var pv in pave) sb.Append(string.Format(BrI, " [{0} y {1:0.0}{2} dL {3:0.0} dR {4:0.0}]", pv.who >= 0 ? "e" + pv.who : "fan n" + (-1 - pv.who), pv.y, pv.deck ? " DECK" : "", pv.dL, pv.dR));
+                            sb.Append('\n');
+                        }
+                        foreach (var (a, b) in pu.spans) sb.Append(string.Format(BrI, "  span ({0:0.0}, {1:0.0}) - ({2:0.0}, {3:0.0})\n", a.x, a.y, b.x, b.y));
+                    }
+                }
+                File.WriteAllText(Path.Combine(brOutDir, "bar_signs_" + brOutTag + ".tsv"), sb.ToString());
             }
             foreach (var pu in pures)
             {

@@ -477,6 +477,13 @@ namespace PSXRacing
                 look = "Built into the city tiles: a building that is not a house stands on the ground in front of its entrance - a shopfront's bays step with the walk or lot, a stone plinth where the ground falls away - not on its lowest corner (OLD: on a slope the lot or walk climbs the shop glass). Default NEW from PC108 (whole city: storefronts sunk more than 15 cm 12,441 -> 1,824; 54 more strip-centre bays sit a step high, round B2's); PSX_CITY_FLOORFIX=0 = the old floors. A city bake.",
                 env = new[] { "PSX_CITY_FLOORFIX" }, requires = "CityMeshes.FloorFixOn",
             });
+            // city roads 12-08 (round B, "a random 1ft chunk of median missing"): barrier lines welded at their joints
+            Register(new LabRow
+            {
+                id = "barfix", group = LabGroup.World, name = "BARRIERS: ONE LINE, NO GAPS", when = LabWhen.BuiltIn,
+                look = "DEFAULT OFF until its round passes. Built into the city tiles: where two pieces of one barrier, wall or parapet line met a hand's width apart, a step aside or a step in height, the two ends are welded to one cross-section (the line bends where it stepped); two ends up to 5 m apart with no pavement between them are joined by a piece; an end turned down toward the next piece stands at full height. PSX_CITY_BARFIX=1 = on, =0 = as before. A city bake.",
+                env = new[] { "PSX_CITY_BARFIX" }, requires = "CityMeshes.BarFixOn",
+            });
             Register(new LabRow
             {
                 id = "baymarks", group = LabGroup.World, name = "TURN BAY MARKINGS", when = LabWhen.BuiltIn,
