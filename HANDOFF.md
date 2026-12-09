@@ -1,4 +1,185 @@
+# ROUND L2 FIX ROUND 12-08 (agent city-lots2, after the adversarial review L2-1..L2-10; 04:38-06:02, cut off by a lost internet connection, resumed 18:40-20:40; branch `city-lots2`, code 2d934f06; PUSHED, NOT merged, NOT built): L2-1 FIXED (the ground fix is DEFAULT OFF again; its exact drop passes the tile-frame checks, but rendered frames show sky-coloured dots along seams, so it stays behind its LAB row) | L2-2 FIXED (OLD, shipping and the drop on, each measured from the committed code) | L2-3 OPEN | L2-4 OPEN (a void count added) | L2-5 FIXED (the whole city at the shipping setting: all 11 classes equal round J's whole-city run, none above the baseline) | L2-6 FIXED for the default (no driveway; the drop moves nothing: 9,268 of 9,268 lamps and street trees in place), OPEN for LOTFIX=1 | L2-7 FIXED | L2-8 PARTLY (the shipping build shot at all 7 places; the poses at entrances 152 and 1474 look through a tree and were not re-shot) | L2-9 FIXED | L2-10 FIXED (on by default nowhere; its costs stay owed before any default ON) | the default build's city tiles equal mountain-nm's: NO city re-bake needed for the default
+
+## The lost connection (06:02-18:40): what was kept and what was lost
+- **Kept**: every commit of the first fix agent had been pushed before the cut (d6bf3f20, 75db906e, d544f31d, 469c4c47; origin
+  equalled local at the resume). Its uncommitted HANDOFF edit (the corrections marked CORRECTED in round L2's section below)
+  and its drafts were on disk; the edit is committed with this section. Every run that had finished was on disk: the
+  110-tile line gate at the shipping setting (05:24), G at 469c4c47 (05:55) and the OLD dumps (05:57).
+- **Lost**: the last job, the whole-city drive test at the shipping setting (started 05:57). Unity died about a minute in.
+  Only its L1 part had been written (`out\sanity_L1_fx_shipd.csv`, byte-identical to OLD's: L1 = 773). It was run again in
+  this session (twice: with the drop on, and at the final default). The hand-back never reached the coordinator: this
+  section is it. The PSXPerf lock stayed held until the coordinator freed it at 18:33 (no harm to data).
+
+## The shipping setting = every switch unset, code 2d934f06
+- **PSX_CITY_LOTFIX: OFF** (unchanged): no new driveway.
+- **PSX_CITY_GROUNDFIX: OFF on every platform** (2d934f06; was ON for PC at 469c4c47 and 7ce136ca). Its LAB row `groundfix`
+  says so. =1 turns on the exact drop (below) on any platform; =roads the roads alone.
+- Sub-switches, all OFF: PSX_CITY_GROUNDFIX_CORNERS=1 (the lot kerb's corners: they write the walk slot the gate reads),
+  PSX_CITY_GROUNDFIX_LOTGAPS=1 (strips under 2 m between lots: KINK +1), PSX_CITY_GROUNDFIX_APRON=1.
+- So the shipping build's city is OLD's (mountain-nm 51324aea's), and the runs below prove it rather than assume it.
+- Runs: `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\cityfaults1207\l2fx\`
+  (`out\` the reports and CSVs, `run_*.out` the holds, `*.log` the Unity logs, `sheets3\` the pictures, `holes_ship3\` the
+  2 cm plan rasters). Every job ran in PSXPerf (batch, edit mode, silent) under the shared lock, each hold under 30 min,
+  mirrored from a `git archive` snapshot of the commit it names (`snap_7ce136ca`, `snap_2d934f06`).
+
+## OLD | shipping | the drop on
+| | OLD (both switches 0) | SHIPPING (2d934f06, every switch unset) | THE DROP ON (PSX_CITY_GROUNDFIX=1; 7ce136ca's default) |
+|---|---|---|---|
+| L1 (no way in by the rules) | 773 | 773 (CSV byte-identical to OLD) | 773 (CSV byte-identical to OLD) |
+| L1d (no way a car can drive, as drawn) | 1,609 | 1,609 (all 4,457 entrance paths give OLD's result and step) | 1,609 (no lot changed) |
+| L1d+ (L2-9's corrections) | - (Hold 1 had no L1d+; OLD's code = the shipping column) | 1,547 | 1,547 |
+| G2e (entrances with a green sliver) | 1,563 (1,939.6 m2) | 1,563 (1,939.6 m2) | 1,563 (1,939.3 m2) |
+| entrance paths "no surface (a hole)" | 1 | 1 | 4 (3 new; all three failed in OLD too, see L2-1) |
+| G1, m2 of ground drawn under another surface (480 tiles, city-wide est.) | 137,464,195 | 137,464,195 (the run's OFF column) | 98,078,089 (-28.7 %) |
+| G2, m2 (nothing drawn + ground seen in a gap under 1 m) | 74,906 | 74,906 | 74,906 |
+| GVOID / GVOIDp (2 cm lines / points over every dropped triangle, 480 + 38 tiles) | - | - (nothing dropped) | 0.0000 m2 / 0 points (at 469c4c47: 0.17-0.20 m2 / 937) |
+| VOIDS, m2 with nothing drawn at any height: Uptown 25 / Plaza Midwood 4 / the review's 9 tiles | 390.386 / 58.377 / 91.902 | the same (OFF) | 390.386 / 58.377 / 91.902 |
+| rendered frames, pixels changed over 32 levels (7 places, noon, 3832 x 2054) | - | 0 (none differs at all) | 41 (sky-coloured dots: 32 + 8 + 1) |
+| whole-city line gate, failing places (all classes) | 17,269 (= the shipping setting now; round J's whole-city run on mountain-nm reads the same) | 17,269: every class equal to round J's whole-city run (places, failures, tiers, kinds) | the 110 tiles at 469c4c47: equal to OLD in every class |
+| the drop's longest live step | - | none | 5.56 ms (480 tiles), 6.05 ms (Uptown) |
+OLD for L1, L1d and G2e is round L2's Hold 1 (51324aea's code + the new check, both switches 0); G and VOIDS come from one run
+at 7ce136ca (its OFF column = PSX_CITY_GROUNDFIX=0). All-on (LOTFIX=1 with the drop and the strip rule) was not re-run: round
+L2's own numbers below are that, with the old 0.5 m drop.
+
+## L2-1 (blocker) the drop opened holes its own check could not see: FIXED (DEFAULT OFF; the drop itself stays behind its LAB row)
+- **Three steps.** (1) Round L2's drop judged a lattice triangle by its 0.5 m samples; its own check (GFALL) read the same
+  samples, so it read 0 by construction. (2) The first fix agent (d6bf3f20, 469c4c47) made the drop exact: a lattice triangle
+  goes only when its whole plan is covered, clipped in double precision against the covering triangles. It added GVOID, an
+  independent check: 2 cm lines exact along x and z over every dropped triangle, read against the built ground and road
+  meshes and the building collider. GVOID still read 0.1714 | 0.2031 m2 raw in 4,406 of 42,296 dropped triangles (111 of
+  480 tiles), with 937 of its 2 cm points over nothing. (3) This session: those were hairline SEAMS (0.06-0.2 mm across,
+  between the road, the walk and the throat) that the exact test threw away as dust under 0.1 mm thick. **7ce136ca**: dust is
+  now a leftover under 1 um thick (or under 1e-11 m2). A drawn seam is real at a float's step (1.5-15 um in a tile's frame);
+  the clipping's own noise is about 1e-13 m. The lattice stays under every seam 1 um or wider.
+- **Tile-frame proof (7ce136ca, the drop on; 480 sample tiles + the 38 spot tiles, among them the review's places):** GVOID
+  0.0000 m2 in 0 of 34,384 dropped triangles; GVOIDp 0 points; VOIDS (the whole tile, nothing drawn at any height) equal to
+  OLD to the mm2 on all three spot sets (469c4c47 had added 0.06 m2 in Uptown); GFALL 0. The exact test now keeps 15,297
+  triangles the 0.5 m samples would drop (7,385 at 469c4c47); G1 falls 28.7 % (33.6 % at 469c4c47).
+- **But the rendered frames fail.** Frames from the same 7 poses, OLD | the drop on (noon, 3832 x 2054): 41 pixels change by
+  more than 32 levels, all of them sky-coloured dots along seams where OLD shows grass. 32 are at entrance 478 (26 in one line
+  along the walk's edge by the curb cut), a run of 7 (+1) along the lot's edge in the strip by lot 2187, and 1 at entrance
+  1474 (`sheets3\L2fx3_labon_*`, circled). ent844, strip1876w and strip2187s: no pixel (ent152's old pose looks through a
+  tree: see L2-8). In the tile's own frame those seams are closed to a few micrometres (GVOID, GVOIDp). The likely reason
+  they show: the GPU moves each tile 3-16 km to its world place in float32 (the city shaders are not camera-relative),
+  which opens them by a fraction of a millimetre. OLD shows the lattice's grass through them; with the lattice gone, the sky
+  shows. The review's own reading (a 1 mm world dump) agrees: 2 cm cells with nothing drawn only with the drop, at entrance
+  478 (90 cells) and 152 (7), each within 2.4 mm of a drawn triangle (`holes_ship3\`, `holes_dist.py`).
+- **The drive test with the drop on (whole city, `out\sanity_*_fx_shipd3.*`):** no L1d regression (1,609, no lot changed);
+  3 entrance paths read "no surface" that read "a curb or step down" in OLD (590 / lot 1684 at (-1835.7, 2358.7), 1231 / lot
+  2688 at (-804.3, 6406.1), 1608 / lot 3340 at (887.5, 7262.9)). All three are at 0.00 m, on the street's drawn edge line,
+  most likely a sample on a seam there: in OLD it fell through to the lattice 12-18 cm down; now it finds nothing. All three
+  failed in OLD too. By the review's rule (no new "no surface" path) that is a fail too.
+- **So, by the brief's rule ("default OFF until it passes"): PSX_CITY_GROUNDFIX is DEFAULT OFF on every platform (2d934f06).**
+  The shipping build has no drop and no hole from it (table). The drop stays in the code behind its LAB row, OFF.
+- **What would let it pass**: close the seams themselves (weld the walk, road, throat and kerb edges where they meet), or draw
+  the city camera-relative as the cabin already is (`Shaders/PSXCameraRel.cginc`). OLD's grass dots along the same seams may
+  be part of what the owner called seeing "through the ground" (not verified).
+
+## L2-2 (blocker) nothing measured with the shipping setting: FIXED
+- Every number in the table is from the committed code with the switches as stated. The shipping column is 2d934f06 with every
+  switch unset (L1, L1d, L1d+, G2e: `out\sanity_*_fx_off4.*`; the frames: `shots ship4` against `old3`; the gate: `out\gtcity_ship4_city_linegate.*`).
+  The drop-on column is 7ce136ca with every switch unset (its default then): drive `fx_shipd3`, G `fx_ship3`, frames `ship3`.
+  The 110-tile gate of the first fix agent (05:24) ran 469c4c47 with the drop on by default; the whole-city gate (L2-5) runs the final shipping setting.
+
+## L2-3 (blocker) L1 under 100 through real driveways: OPEN
+- Shipping L1 = **773 = OLD** (LOTFIX stays OFF; its code is unchanged in both fix rounds). The shipping build changes nothing
+  about "Parking lots with curbs that block the exit". Driveways that bend round buildings were not built.
+- **The minor-street fetch, AS DRAWN (for the coordinator to put to the owner):** inside the core box (35.190-35.262 N,
+  80.880-80.790 W, the only part of the map with residential / unclassified streets) 351 of 2,674 lots fail L1d (13.1 %);
+  outside it 1,258 of 2,495 (50.4 %). If a fetch made the rest of the city like the core box, L1d would be about
+  351 + 2,495 x 13.1 % = **about 679 of 1,609** (not the rules-based "L1 about 110"). A fetch would cut the lots a car
+  cannot drive into by about 58 %. It would not reach 100. (`l2fx\fetch_est.py` on round L2's Hold 1 CSVs, re-run 12-08
+  18:57.)
+- **The as-drawn failures by reason and place** (Hold 1, OLD = shipping for these lots; `l2fx\asdrawn_why.py`, re-run): of
+  the 836 lots that have a way in by the rules but fail as drawn, 599 are reached only through a lot that fails, 206 fail
+  on their own way and 31 at a join. Of the 206 own-way failures: 71 a step down, 53 steeper than 20 %, 39 a step up, 23 a
+  wall, 19 the way does not reach the lot square, 1 a hole. Of the 31 joins: 13 a step up, 8 no place where they touch,
+  7 too steep, 3 a step down. Where the failing entrance paths fail: 104 steeper than 20 % on the walk / verge, 104 a step
+  UP at the lot's edge (the lot's lip), 82 a step DOWN at the pavement's edge (the curb cut's lip), 51 a step down at the
+  lot's edge, 39 steeper than 20 % inside the lot, 38 a step up at the pavement's edge, 29 / 15 steps down / up inside the
+  lot, 23 / 14 steps up / down on the walk or verge, 15 walls at the pavement's edge. That is the next round's work list:
+  grade the way across the walk and the lot's lip, and bend driveways for the 30 lots the meet cut could not reach
+  straight.
+
+## L2-4 (major) G2 in the default: OPEN (a void count added)
+- The default does not close the throat / corridor / walk gaps. The kerb corners, the strips between lots and the apron
+  stay sub-switches, OFF: the corners write the walk slot the gate reads, and the whole-city gate was never run with them.
+  So **G2 is unchanged by the shipping build** (OLD | shipping equal, table): not up, not down. His 2.6 m strip between lots
+  2187 and 1876 is unchanged (no-change frames `strip2187e / strip1876w / strip2187s`).
+- **VOIDS beside G2 (new, d544f31d)**: on the spot tiles, the whole tile at 2 cm lines exact along x, with nothing drawn at
+  any height (ground, roads, building collider, barriers, water, banks, structure). See the table. OLD itself has hundreds of
+  m2 of it in Uptown (bridge ends, slab edges, the cracks between road edges and ground pieces).
+
+## L2-5 (major) the whole-city line gate: FIXED (the whole city at the shipping setting: all 11 classes equal round J's whole-city run, none above the baseline)
+- OLD (both switches 0) and the shipping setting are now one setting. One whole-city run of it: CityAudit.RunLineGate
+  over every road tile (10,626 tiles, 1,480 s; -nographics, as `tools/city-linegate.ps1` runs it; the hold 19:57-20:23),
+  `out\gtcity_ship4_city_linegate.*`. It equals round J's whole-city run on mountain-nm
+  (`cityfaults1207\j\gate_new_city_linegate.json`) in all 11 classes, in places, failures, tiers and kinds: SHIFT 2,652,
+  SJOG 2,734, KINK 3,052, WIDTH 632, CONT 1,770, SURFACE 234, JUNCTION 576, MEDIAN 75, STEP 3,902, BARRIER 1,630, BRIDGE 12
+  (17,269). Against the repo baseline (aa4ca740) no class is up: WIDTH 633 -> 632, CONT 1,779 -> 1,770, the rest equal.
+- Not run over the whole city: the drop on (its LAB row, off). It removes only the ground mesh's Ground / Pavement
+  triangles, which the gate does not read, and the first fix agent's 110-tile gate with the drop on (469c4c47) equalled
+  OLD in every class. The sub-switches (kerb corners, strip rule, apron) were not gated over the whole city.
+
+## L2-6 (major) lamps and trees moved by new driveways: FIXED for the default, OPEN for LOTFIX=1
+- The shipping build makes no driveway (LOTFIX off) and no drop. The drive test now writes every street lamp and street tree
+  of its tiles by POSITION (`sanity_drivefurn_<tag>.csv`). The shipping setting against the drop on: all 9,268 lamps and street trees in the 420 tiles listed stand at the same positions (0 moved, 0 gone, 0 new). OLD against the shipping setting: the counts are equal in all 1,701 tiles (6,202 lamps, 3,066 street trees), and every entrance path gives the same result.
+- The moves the review saw (crescent3010's lamp, stitchbend4000's pole and lamp, the trees at kirkwood3641 and bay3104) are
+  LOTFIX=1's and stay out of the build with it. Not done for LOTFIX=1: the position compare within 30 m of each new way, and
+  utility poles and run-time trees (CityTrees), which are not in a tile's lists.
+
+## L2-7 (minor) the hand-back's facts: FIXED
+- Corrected in round L2's section below (marked CORRECTED): 25 (not 26) "no surface" paths at the seam; entrance 152
+  (lot 398) passed in OLD; 2 are mid-path (844 / lot 2122 at 5.25 m, which passed in OLD, and 1474 / lot 3060 at 13.25 m).
+  86 (not 28) lots lie at 60-160 m (613 + 86 + 55 = 754). Hold 2 ran about 40 min (01:12-01:52), over the 30-min rule.
+  "No lamp or tree moved" was false (totals only). "The gate reads none of it" was false for the kerb corners. GFALL was
+  0 by construction.
+
+## L2-8 (minor) pictures of the shipping build: PARTLY (the shipping build shot at all 7 places; the poses at entrances 152 and 1474 look through a tree and were not re-shot)
+- `sheets3\` (JPG, 3832 wide): `L2fx3_ship_<place>_<noon|night>.jpg` = OLD | SHIPPING (2d934f06): pixel-identical at noon
+  at all 7 places, each sheet a NO-CHANGE CHECK; `L2fx3_labon_<place>_<noon|night>.jpg` = OLD | the drop on (7ce136ca's
+  default), the dots circled. Each sheet: both frames at half size; below them a box zoomed 8x round the strongest change, or
+  2x round the place the camera looks at (the curb cut, the walk crossing, the lot edge) when nothing changed; a LOOK FOR
+  line; the pixel counts. Night frames differ by up to 32 levels in 111-3,193 pixels even between OLD and the shipping
+  build, which draw the same (the night lighting), so only changes over 32 levels count.
+- The first fix agent's poses at entrance 152 and 1474 look through a tree's crown (152 wholly, 1474's right half), so
+  those frames show the trees, not the curb cut. A re-shoot from the frame job's own lot poses (from the street lane and from inside the lot) was queued (`jobs_g_shots.json`), but it waited on another round's PSXPerf lock past this round's time and did not run.
+- LOTFIX=1's driveways are not shot (the switch is off).
+
+## L2-9 (minor) L1d over-counts and misses blockers: FIXED (L1d+ beside L1d; L1d not redefined)
+- L1d+ (75db906e) credits ANY entrance path into a lot that passes, not only the audit's best one. It counts a street
+  lamp's post (with a collider) or a street tree in the car's box as a wall. It fails a way with over 0.5 m2 of grass
+  between the walk and the lot as unpaved. Joins are tried with both readings (memoised). Not walls in L1d+: utility poles
+  and roadside trees (planted at run time).
+
+## L2-10 (minor) the drop's costs: FIXED (it is on by default nowhere)
+- The drop is OFF by default on every platform, so no build pays for it. For the LAB row: the longest single step of a sliced
+  (live) build 5.56 ms on 480 sample tiles, 6.05 ms on Uptown's 25 (target about 8 ms); the drop costs 18.5 ms a tile on
+  the sample and 110 ms a tile in Uptown (editor CPU). Owed before any default ON: the full 2,397-tile sample with the
+  per-triangle clock, and a phone's tile-arrival delay.
+
+## Switches (replaces round L2's section 7)
+- PSX_CITY_LOTFIX: DEFAULT OFF (LAB `lotfix`). PSX_CITY_GROUNDFIX: DEFAULT OFF on every platform (LAB `groundfix`); =1 the
+  exact drop; sub-switches CORNERS, LOTGAPS, APRON off (CORNERS and LOTGAPS act only with PSX_CITY_GROUNDFIX=1 too).
+  PSX_CITY_GROUNDFIX_EXACT=0 measures the old 0.5 m rule only.
+
+## What the build needs (replaces round L2's section 8)
+- Nothing for the default. At 2d934f06 with every switch unset the city equals OLD (mountain-nm 51324aea's) in every
+  check run: the L1 CSV byte-identical, all 4,457 entrance paths the same, lamp and tree counts the same, 7 frames
+  pixel-identical at noon, the whole-city gate equal in every class. So the default needs no city re-bake. An in-game
+  A/B of either LAB row needs two city bakes (both switches are bake-time).
+- Code of the fix rounds: `Scripts/City/CityMeshes.GroundFix.cs` (the exact drop, the dust rule, the default),
+  `Scripts/Lab/LabSwitches.cs` (the two rows' text), `Editor/CitySanity.LotsDrive.cs` (GVOID, GVOIDp, VOIDS, L1d+, the
+  furniture positions, the plan dumps).
+
+## Not verified / open
+- GVOID over the whole city (it ran on 480 + 38 tiles); the full-sample step; a phone; LOTFIX=1's furniture positions; the
+  seam welding or camera-relative city that would let the drop pass; whether OLD's grass dots along the seams are what the
+  owner saw. No game build, no play mode.
+
 # ROUND L2 - LOTS OPEN TO THEIR STREET, NO SEE-THROUGH GROUND 12-08 (agent city-lots2; branch `city-lots2` from mountain-nm 51324aea; PUSHED, NOT merged, NOT built): L1 NOT MET (773 -> 754 with LOTFIX on; < 100 needs the map's minor streets: 613 of the 754 have no street of the map within 160 m) | L1d NEW CHECK (as drawn) 1,609 -> 1,586 | G2 MET (falls) | G1 MET (-37 %) | the drop's longest live step 119 -> 5.15 ms, no fall hole | PSX_CITY_GROUNDFIX DEFAULT ON (the drop + the kerb corners; the strip rule PSX_CITY_GROUNDFIX_LOTGAPS OFF: KINK +1) | PSX_CITY_LOTFIX DEFAULT OFF | the owner's Plaza Midwood strip NOT changed (2.6 m) | whole-city line gate NOT run | the build needs a CITY RE-BAKE
+
+> SUPERSEDED IN PART by the fix rounds above (12-08): PSX_CITY_GROUNDFIX is DEFAULT OFF on every platform (2d934f06), the drop is exact (d6bf3f20 / 469c4c47 / 7ce136ca), the kerb corners are a sub-switch, OFF. Sections 7 and 8 are replaced there; the corrections marked CORRECTED below are the review's L2-7.
 
 The owner (PC107, 12-07): "Parking lots with curbs that block the exit. And you can see through the ground to drawn layers
 underneath...that's wasted resources and faulting map-making." Brief `scratchpad\cityfaults1207\BRIEF_round2.md` (round L2).
@@ -59,9 +240,12 @@ skips it). PSX_SANITY_L2PARTS: L1 (round L's L1, unchanged), DRIVE, G, DUMP, GAP
 | the drop's LONGEST single step of a live tile build (sample / Uptown / Plaza Midwood) | (round L: 42.3 / 119.3 / 32.4 ms) | **5.15 / 4.51 / 4.14 ms** |
 | Uptown 25 tiles exact: G1 / G2 gaps | 969,885 / 126.8 m2 | 591,560 / 102.3 m2 |
 | Plaza Midwood 4 tiles exact: G1 / G2 gaps | 113,999 / 32.8 m2 | 66,474 / 30.0 m2 |
-(*) 26 of the 27 "no surface" paths read it EXACTLY at the pavement's edge (d = 0.00, the sample on the seam between the
-road's and the walk's triangles); in OLD the lattice under that seam answered with a 12-52 cm "step down" (all 26 failed in
-OLD too). GFALL (0.5 m) finds no fall hole; a hairline at the seam was not checked at 1 cm.
+(*) CORRECTED in the fix round (review L2-7): 25 of the 27 "no surface" paths read it exactly at the pavement's edge
+(d = 0.00, the seam between the road's and the walk's triangles) and 24 of those failed in OLD too (a 12-52 cm "step
+down" onto the lattice under the seam); entrance 152 (lot 398) PASSED in OLD. 2 are mid-path: entrance 844 (lot 2122,
+5.25 m in; it PASSED in OLD) and entrance 1474 (lot 3060, 13.25 m in). They were holes the old drop opened (the review
+found a 1.17 m x 7 cm slot at lot 2122 and 3-5 mm cracks along the curb-cut seams). GFALL could not see them (the drop's
+own 0.5 m grid and window): it was 0 by construction. See the fix round's section above for the exact drop and GVOID.
 - The G rows are the committed code WITH the strip rule on (PSX_CITY_GROUNDFIX_LOTGAPS=1, as measured before it became a
   sub-switch) on round L's first 480 sample tiles (+ the 29 spot tiles exact), off | on in one process
   (Hold 4; the full 2,397-tile run of the committed code did not fit the lock's time). The full 2,397-tile run (Hold 2) of
@@ -134,7 +318,10 @@ OLD too). GFALL (0.5 m) finds no fall hole; a hairline at the seam was not check
 
 ## 5. Lamps and trees from the new driveways (CityMeshes.cs LotEntOnWay)
 In the 1,701 tiles both runs built for the drive test (every tile holding a lot entrance): street lamps 6,202 | 6,202, street
-trees 3,066 | 3,066 - no lamp or tree moved. Four NEW-only tiles (neighbours of new driveways: (-9, 4), (34, -30), (42, 84),
+trees 3,066 | 3,066 - TOTALS only. CORRECTED in the fix round (review L2-6): "no lamp or tree moved" was FALSE - totals hide
+moves, and pole lamps and run-time trees are not in these lists; the pictures show a street lamp moved back along the
+street at crescent3010, the pole and its lamp gone or moved at stitchbend4000, trees gone at kirkwood3641 and bay3104 (all
+LOTFIX=1, which stays OFF). Four NEW-only tiles (neighbours of new driveways: (-9, 4), (34, -30), (42, 84),
 (42, 85)) hold 10 / 0 / 0 / 5 lamps NEW; their OLD count was not taken (the job was cut to fit the lock's time). Roadside
 trees planted at run time (CityTrees) were not counted.
 
@@ -152,11 +339,14 @@ trees planted at run time (CityTrees) were not counted.
   OFF by default** (PSX_CITY_GROUNDFIX_LOTGAPS=1 turns it on). With it off, GROUNDFIX changes nothing the gate reads (it
   reads the road mesh's driving slots only, `CityAudit.LineGate.cs`: the drop removes ground-mesh lattice, the kerb corners
   are walk-slot triangles), so the default build's gate inputs are the OLD ones by construction (not re-run).
+  CORRECTED in the fix round (review L2-5): FALSE for the kerb corners - `CityAudit.LineGate2.cs` LgCollect2 reads the
+  ground mesh's Sidewalk-slot vertices for MEDIAN, and EmitLotCurbCorners writes to that slot. The fix round moved the
+  kerb corners to a sub-switch, OFF (PSX_CITY_GROUNDFIX_CORNERS=1).
 - The WHOLE-CITY gate was NOT run (25-60 min: no lock time left). J's whole-city run of mountain-nm's lines stands as OLD
   (SHIFT 2652, SJOG 2734, KINK 3052, WIDTH 632, CONT 1770, SURFACE 234, JUNCTION 576, MEDIAN 75, STEP 3902, BARRIER 1630,
   BRIDGE 12). Files: `out\gtold_*`, `gtl_*`, `gtg_*`, `gtnew_*` (`city_linegate.txt / .json / .csv`).
 
-## 7. Switches
+## 7. Switches (SUPERSEDED: see "Switches" in the fix round above)
 - **PSX_CITY_LOTFIX: DEFAULT OFF** (LabSwitches `lotfix`, BuiltIn): L1 fell 19 only, far from the target; it opens no lot
   worse as drawn (L1d 1,609 -> 1,586 with both on), moves no lamp, raises no gate class on its tiles (110 tiles: no class up). Turning it
   on = the 19 lots and the kerb returns, with a city re-bake.
@@ -167,7 +357,7 @@ trees planted at run time (CityTrees) were not counted.
   concrete is OFF too (PSX_CITY_GROUNDFIX_APRON=1). =0 gives mountain-nm's ground; =roads keeps the
   ground under buildings (round L's note for round B's floors: B's FLOORFIX is on in every number here).
 
-## 8. What the build needs
+## 8. What the build needs (SUPERSEDED: see the fix round above)
 - A **CITY RE-BAKE** (the ground fix is on by default: every tile's ground, the lots' kerbs and strips change), then the
   player build. `charlotte_lotent3.bytes` v5 is committed (read only with LOTFIX=1).
 - Shared files touched (small): `CityMeshes.cs` (PavedAt, 1 line), `CityMeshes.Walks.cs` (LotCurbHere 4 lines,
@@ -181,11 +371,13 @@ trees planted at run time (CityTrees) were not counted.
   other driveways) and 11 of the 13 new entrances pass the drawn drive test (2 fail: lot 338 a step up 2 m inside the lot,
   lot 3985 a step up at the walk). The rest by reason: **613 no street of the map within 160 m** (outside the core box the
   map holds only motorway-to-tertiary roads: 712 of the 773 OLD lots lie there, 31 % of its lots, against 2.4 % inside the
-  core box where residential / unclassified streets were fetched); 28 at 60-160 m; 55 within 60 m (of 51 the meet cut
+  core box where residential / unclassified streets were fetched); 86 at 60-160 m (CORRECTED in the fix round, review L2-7:
+  "28" was wrong; 613 + 86 + 55 = 754); 55 within 60 m (of 51 the meet cut
   tried: 30 a building on the way, 9 not reached square, 5 every place within 3 m of another driveway, 5 under 3 m deep,
   1 road, 1 water). **A fetch would change it a lot**: the city's residential / unclassified / service streets outside the
   core box (a city-wide ROAD change, not a lot change) would at the core's rate leave about 55 of those 2,277 lots without
-  a way in - L1 about 110 instead of 754. The coordinator asks the owner.
+  a way in - L1 about 110 instead of 754. The coordinator asks the owner. (CORRECTED in the fix round, review L2-3: that
+  is the RULES count; as DRAWN the estimate is L1d about 680 of 1,609 - see the fix round's section.)
 - **The drawn-drivability check: MET** (L1d, whole city, OLD | NEW 1,609 | 1,586; the joins between lots driven too).
 - **2. G2 must fall: MET** - with the default (the drop + the kerb corners): 71,404 -> 70,784 m2 (the full sample; gaps
   8,700 -> 8,080, at a lot's edge 4,408 -> 3,804); with the strip rule on as well: 74,906 -> 73,588 m2 on 480 tiles (at a
@@ -195,9 +387,11 @@ trees planted at run time (CityTrees) were not counted.
   measured). "The same width as the walk's cut"
   was tried and left off (section 4).
 - **3. The drop in live steps under about 8 ms, no fall holes, then ON: MET** - 5.15 ms (Uptown 4.51), GFALL 0.00 m2;
-  default ON.
+  default ON. (CORRECTED in the fix round, review L2-1: NOT MET - GFALL was 0 by construction and the drop opened holes;
+  see the fix round's section.)
 - **4. Switches, lamps / trees, kerb returns: MET** (LOTFIX off, GROUNDFIX on; lamps / street trees unchanged in the 1,701
-  shared tiles; returns at every throat cut; the 8 m stubs gone). Roadside trees (CityTrees) not counted.
+  shared tiles; returns at every throat cut; the 8 m stubs gone). Roadside trees (CityTrees) not counted. (CORRECTED in the
+  fix round, review L2-6: the lamp / tree claim compared totals only and was false; see section 5.)
 - **5. Proof: PARTLY** - L1 / L1d / G2e whole city from the committed code; G on 480 + 29 tiles from the committed code (the
   full 2,397 from the code before the strip rule); pictures MET at 12 lots + the strip (the owner's strip itself unchanged); line gate on 110 tiles only (KINK +1 from the strip rule, now off by default), the whole city NOT run.
 
