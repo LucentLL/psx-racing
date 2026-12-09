@@ -105,8 +105,10 @@ namespace PSXRacing.City
                     if (su < sections[0].s || su > sections[n - 1].s) break;
                     if (!SectionAt(su, out var L, out var R, out var right)) break;
                     // the span it stands beside
+                    // (read 5 cm further back: the end line itself is a section, with the deck's span on its other side)
                     int k = 1;
-                    while (k < n - 1 && sections[k].s < su) k++;
+                    float sk = su - dir * 0.05f;
+                    while (k < n - 1 && sections[k].s < sk) k++;
                     var f = spanFlags[k]; var sf = f[side];
                     if (f.elev || f.skip || f.wedge || sf.gap || sf.union || sf.retain || sf.cut || sf.median) break;
                     if (sections[k - 1].Strip(side) >= 0f || sections[k].Strip(side) >= 0f) break;
