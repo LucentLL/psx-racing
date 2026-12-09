@@ -149,17 +149,18 @@ namespace PSXRacing.EditorTools
             File.WriteAllLines(Path.Combine(Root, "city_sanity_through_log.txt"), LineModel.ThruLog);
             File.WriteAllText(JCsvPath("through"), csv.ToString());
             // the tiles the through shifts touch (every edge carrying one, sampled every 2 m, and the tiles round
-            // them: a fan's corners and the next arm's mouth), for the line gate's PSX_LG_TILES A/B
+            // them: a fan's corners and the next arm's mouth), for the line gate's PSX_LG_TILES A/B; (resumed fix
+            // round) also every approach the turn pass marks turn-only (its arrows and solid lane line change too)
             var tiles = new HashSet<long>(); var tl = new StringBuilder();
-            int shifted = 0;
+            int shifted = 0, turnOnly = 0;
             foreach (var e in map.edges)
             {
                 var ez = e.lmEase;
-                if (ez == null) continue;
                 bool has = false;
-                foreach (var z in ez) if (z.shift && LineModel.IsThruTag(z.tag)) { has = true; break; }
-                if (!has) continue;
-                shifted++;
+                if (ez != null) foreach (var z in ez) if (z.shift && LineModel.IsThruTag(z.tag)) { has = true; break; }
+                if (has) shifted++;
+                else if (LineModel.ThruTurnBits(e, true) != 0 || LineModel.ThruTurnBits(e, false) != 0) turnOnly++;
+                else continue;
                 for (float s = 0f; ; s += 2f)
                 {
                     var p = e.PointAt(Mathf.Min(s, e.length));
@@ -178,7 +179,7 @@ namespace PSXRacing.EditorTools
                 }
             }
             File.WriteAllText(Path.Combine(Root, "city_sanity_through_tiles.txt"), tl.ToString());
-            Line($"  through CSV: {JCsvPath("through")}; {shifted} edges carry a through shift, {tiles.Count} tiles (city_sanity_through_tiles.txt) ({clock.Elapsed.TotalSeconds:0} s)");
+            Line($"  through CSV: {JCsvPath("through")}; {shifted} edges carry a through shift, {turnOnly} more carry only turn-only marks of the turn pass, {tiles.Count} tiles (city_sanity_through_tiles.txt) ({clock.Elapsed.TotalSeconds:0} s)");
         }
 
         // ------------------------------------------------------------------------------------------------
