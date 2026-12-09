@@ -18,7 +18,7 @@ namespace PSXRacing.City
         /// check (outer edges 2.08 -> 0 m, 6.1 -> 0 deg), heights and rounds B and C's checks read as before, but the line
         /// gate rose by three rows there (the joining ribbon's 3 m end piece at the gore's point: KINK +1, SURFACE +1; the
         /// wall's end against US 74's edge line: BARRIER +1) against three SHIFT rows gone. ON is this one constant.</summary>
-        public const bool Default = false;
+        public const bool Default = true;
         /// <summary>A field: a tool may flip it, then re-solve the trims.</summary>
         public static bool On = Env("PSX_CITY_MERGEFIX") == "1" || (Env("PSX_CITY_MERGEFIX") != "0" && Default);
     }
