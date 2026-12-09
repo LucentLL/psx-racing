@@ -51,6 +51,7 @@ namespace PSXRacing.EditorTools
     ///   PSX_MERGES_NODES=2302,2273   only these nodes (and a full section dump of each: city_sanity_merges_dump.tsv)
     ///   PSX_MERGES_BOX=x0,z0,x1,z1   only the nodes in this box
     ///   PSX_MERGES_PART=k/n          part k of n (0-based; nodes ordered by tile row): a whole-city run in holds
+    ///   PSX_MERGES_PARTS=a-b/n       parts a..b of n in ONE editor run, each written as it ends (CitySanity.PartMerges)
     ///   PSX_MERGES_TAG=name          names the run's files (city_sanity_merges_{tag}.csv ...)
     /// </summary>
     public static partial class CityAudit
@@ -83,6 +84,7 @@ namespace PSXRacing.EditorTools
         struct MgEvent { public string cls, what; public int node; public double x, z; public float m, d; }
 
         static readonly List<MgEvent> mgEvents = new List<MgEvent>();
+        static CityMeshes.Trims mgTrims; static CityMap mgTrimsMap;
         static Dictionary<long, List<long>> mgPaintGrid;
         static readonly CultureInfo MgInv = CultureInfo.InvariantCulture;
 
@@ -405,14 +407,15 @@ namespace PSXRacing.EditorTools
         //  The run
         // ================================================================
         /// <summary>Y1-Y3 over the city (or PSX_MERGES_NODES / _BOX / _PART). line: a note; report: one SANITY line.</summary>
-        public static void MergeSanity(Action<string> line, Action<string, int, string> report, string root)
+        public static void MergeSanity(Action<string> line, Action<string, int, string> report, string root, string partOverride = null, string tagOverride = null)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var map = CityMap.Get();
             if (map == null) { line("SANITY Y1 FAILED: charlotte_city.bytes missing"); return; }
-            string tag = Environment.GetEnvironmentVariable("PSX_MERGES_TAG");
+            string tag = tagOverride ?? Environment.GetEnvironmentVariable("PSX_MERGES_TAG");
             string suffix = string.IsNullOrWhiteSpace(tag) ? "" : "_" + tag.Trim();
-            var t = CityMeshes.ComputeTrims(map);
+            if (mgTrims == null || mgTrimsMap != map) { mgTrims = CityMeshes.ComputeTrims(map); mgTrimsMap = map; }
+            var t = mgTrims;
             lgMap = map; lgTrims = t;
             lgPieces = new List<LgPiece>[map.edges.Length]; lgSpans = new List<LgSpan>[map.edges.Length]; lgByEdge = new List<int>[map.edges.Length];
             lgGhosts.Clear(); lgFans.Clear(); lgStrands.Clear(); lgFails.Clear(); lgHandOverAt.Clear();
@@ -448,7 +451,7 @@ namespace PSXRacing.EditorTools
                 places.Add(p);
             }
             int all = places.Count;
-            string only = Environment.GetEnvironmentVariable("PSX_MERGES_NODES"), box = Environment.GetEnvironmentVariable("PSX_MERGES_BOX"), part = Environment.GetEnvironmentVariable("PSX_MERGES_PART");
+            string only = Environment.GetEnvironmentVariable("PSX_MERGES_NODES"), box = Environment.GetEnvironmentVariable("PSX_MERGES_BOX"), part = partOverride ?? Environment.GetEnvironmentVariable("PSX_MERGES_PART");
             HashSet<int> dumpNodes = null;
             if (!string.IsNullOrWhiteSpace(only))
             {

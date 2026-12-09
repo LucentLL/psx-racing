@@ -19,7 +19,18 @@ namespace PSXRacing.EditorTools
     {
         public static void PartMerges()
         {
-            CityAudit.MergeSanity(Line, Report, Root);
+            // PSX_MERGES_PARTS=a-b/n: parts a..b of n in this one editor run (one start-up, one trims solve), each
+            // part's CSVs written as it ends (tag {PSX_MERGES_TAG}_p{k}of{n}): a run cut off keeps what it finished
+            string parts = System.Environment.GetEnvironmentVariable("PSX_MERGES_PARTS");
+            var m = string.IsNullOrWhiteSpace(parts) ? null : System.Text.RegularExpressions.Regex.Match(parts.Trim(), @"^(\d+)-(\d+)/(\d+)$");
+            if (m == null || !m.Success) { CityAudit.MergeSanity(Line, Report, Root); return; }
+            int a = int.Parse(m.Groups[1].Value), b = int.Parse(m.Groups[2].Value), n = int.Parse(m.Groups[3].Value);
+            string tag = (System.Environment.GetEnvironmentVariable("PSX_MERGES_TAG") ?? "run").Trim();
+            for (int k = a; k <= b && k < n; k++)
+            {
+                CityAudit.MergeSanity(Line, Report, Root, k + "/" + n, tag + "_p" + k + "of" + n);
+                File.AppendAllText(Path.Combine(Root, "city_sanity_merges_progress.txt"), tag + " part " + k + "/" + n + " done " + System.DateTime.Now.ToString("HH:mm:ss") + System.Environment.NewLine);
+            }
         }
     }
 }
