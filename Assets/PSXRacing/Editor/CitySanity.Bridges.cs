@@ -39,8 +39,8 @@ namespace PSXRacing.EditorTools
     ///        pixel, measured on PC108's own chase frames) and its kind. A case needs two sight lines.
     ///        INDEPENDENT OF THE FIX: the probes come from the drawn surface and the solve's run ends (data the
     ///        fix does not change); what closes a sight line is any drawn triangle, whichever rule laid it.
-    ///   S2 - road surface under drawn ground: m2 of a driving surface (ribbon, fan, lot) with the ground
-    ///        mesh's top 3 cm to 3 m over it (0.25 m raster of each tile built here).
+    ///   S2 - road surface under drawn ground: m2 of ROAD RIBBON with the ground mesh's top 3 cm to 3 m over it
+    ///        (0.25 m raster of each tile built here); junction fans and lots (one slot) are counted apart.
     ///   S3 - road showing through a verge: m2 of driving surface on top in a strip under 1 m wide with ground
     ///        on top on both sides of it at its own level (a sliver no pavement is).
     ///   S2 and S3 are measured on the tiles this part builds: every tile within reach of a structure (the
@@ -48,7 +48,7 @@ namespace PSXRacing.EditorTools
     ///
     ///   -executeMethod PSXRacing.EditorTools.CitySanity.Run   with PSX_SANITY_ONLY=Bridges
     ///   PSX_SANITY_BR_NEAR  = "x,z,r"   only runs with a point within r of (x, z)
-    ///   PSX_SANITY_BR_PART  = "k/n"     the k-th of n parts of the city's chunks (0-based; the CSVs take _pK)
+    ///   PSX_SANITY_BR_PART  = "k/n"     the k-th of n parts of the city's chunks (0-based; "k-m/n": parts k to m; the CSVs take _pK)
     ///   PSX_SANITY_BR_DUMP  = "x,z,r,y0" the drawn triangles within r of (x, z) above y0, to city_sanity_bridges_dump.tsv
     ///   PSX_SANITY_BR_GROUND = 0        skip S2 / S3
     ///   PSX_SANITY_BR_TAG   = suffix of the CSVs (after _pK)
@@ -113,7 +113,7 @@ namespace PSXRacing.EditorTools
         static bool bsGroundOn;
         static readonly HashSet<long> bsMeasured = new HashSet<long>();
         static StringBuilder bsGroundCsv, bsCostCsv;
-        static double bsS2M2, bsS2DeepM2, bsS3M2; static int bsS2Tiles, bsS3Tiles;
+        static double bsS2M2, bsS2FanM2, bsS2DeepM2, bsS3M2; static int bsS2Tiles, bsS3Tiles;
         static long bsTrisRoads, bsTrisBarriers, bsTrisStructure, bsTrisGround, bsTrisAll;
         static string bsDump; static StringBuilder bsDumpOut;
 
@@ -138,19 +138,24 @@ namespace PSXRacing.EditorTools
             string tag = Environment.GetEnvironmentVariable("PSX_SANITY_BR_TAG") ?? "";
             bsDump = Environment.GetEnvironmentVariable("PSX_SANITY_BR_DUMP");
             bsGroundOn = Environment.GetEnvironmentVariable("PSX_SANITY_BR_GROUND") != "0";
-            int partK = 0, partN = 1;
-            if (!string.IsNullOrEmpty(part)) { var pf = part.Split('/'); partK = int.Parse(pf[0], BsI); partN = Mathf.Max(1, int.Parse(pf[1], BsI)); }
+            int partK = 0, partN = 1, partK1 = 0;
+            if (!string.IsNullOrEmpty(part))
+            {
+                // "k/n", or a run of parts "k-m/n"
+                var pf = part.Split('/'); var kr = pf[0].Split('-');
+                partK = int.Parse(kr[0], BsI); partK1 = kr.Length > 1 ? int.Parse(kr[1], BsI) : partK; partN = Mathf.Max(1, int.Parse(pf[1], BsI));
+            }
             string suffix = (partN > 1 ? "_p" + partK : "") + tag;
             bool hasNear = false; Vector2 nearC = default; float nearR = 0f;
             if (!string.IsNullOrEmpty(near)) { var nf = near.Split(','); nearC = new Vector2(float.Parse(nf[0], BsI), float.Parse(nf[1], BsI)); nearR = float.Parse(nf[2], BsI); hasNear = true; }
             string fixEnv = Environment.GetEnvironmentVariable("PSX_CITY_BRIDGEFIX");
             Line($"BRIDGES (S1-S3): PSX_CITY_BRIDGEFIX={fixEnv ?? "(unset)"} (BridgeFixOn {BsFixOn()}); graph hash {map.graphHash:x8}; map + trims + buildings {clock.ElapsedMilliseconds} ms" +
-                 (hasNear ? $"; NEAR {near}" : "") + (partN > 1 ? $"; PART {partK} of {partN}" : ""));
+                 (hasNear ? $"; NEAR {near}" : "") + (partN > 1 ? $"; PART {part}" : ""));
 
             bsTiles.Clear(); bsMeshes.Clear(); bsMeasured.Clear(); bsStamp = 0; bsTilesBuilt = 0; bsBuildMs = 0; bsCastMs = bsSecMs = bsRasterMs = 0;
-            bsS2M2 = bsS2DeepM2 = bsS3M2 = 0; bsS2Tiles = bsS3Tiles = 0;
+            bsS2M2 = bsS2FanM2 = bsS2DeepM2 = bsS3M2 = 0; bsS2Tiles = bsS3Tiles = 0;
             bsTrisRoads = bsTrisBarriers = bsTrisStructure = bsTrisGround = bsTrisAll = 0;
-            bsGroundCsv = new StringBuilder("tx,tz,s2_m2,s2_deep_m2,s3_m2,s2_x,s2_z,s2_depth_m,s3_x,s3_z\n");
+            bsGroundCsv = new StringBuilder("tx,tz,s2_m2,s2_deep_m2,s3_m2,s2_x,s2_z,s2_depth_m,s3_x,s3_z,s2_fan_lot_m2\n");
             bsCostCsv = new StringBuilder("tx,tz,build_ms,roads_tris,barriers_tris,structure_tris,ground_tris,all_tris\n");
             bsDumpOut = string.IsNullOrEmpty(bsDump) ? null : new StringBuilder("mesh\tsub\tax\tay\taz\tbx\tby\tbz\tcx\tcy\tcz\n");
             bool backWas = Physics.queriesHitBackfaces;
@@ -227,7 +232,7 @@ namespace PSXRacing.EditorTools
                 int done = 0;
                 for (int ci = 0; ci < chunks.Count; ci++)
                 {
-                    if (partN > 1 && (int)((long)ci * partN / chunks.Count) != partK) continue;
+                    if (partN > 1) { int pk = (int)((long)ci * partN / chunks.Count); if (pk < partK || pk > partK1) continue; }
                     var (r, c0, c1, _) = chunks[ci];
                     var e = r.e;
                     // the tiles: the chunk's box and the eyes' reach
@@ -341,7 +346,7 @@ namespace PSXRacing.EditorTools
                 File.WriteAllText(CsvPath("bridges" + suffix), csv.ToString());
                 var ks = new StringBuilder();
                 foreach (var kv in byKind) ks.Append($"; {kv.Value} {kv.Key}");
-                Report("S1", cases.Count, $"bridge stretches seen through, as built, of {runs.Count} runs on structure ({runM / 1000.0:0.0} km){(partN > 1 ? $", PART {partK}/{partN}" : "")}: " +
+                Report("S1", cases.Count, $"bridge stretches seen through, as built, of {runs.Count} runs on structure ({runM / 1000.0:0.0} km){(partN > 1 ? $", PART {part}" : "")}: " +
                     $"the opening at the worst eye >= 1 px {n1}, >= 3 px {n3}, >= 10 px {n10} (0.30 mrad a pixel at 3832 x 2054); {lenAll:0} m of deck edge / end in all; " +
                     $"FROM A ROAD'S LANES {nLane} (>= 1 px {nLane1}, >= 3 px {nLane3}, >= 10 px {nLane10}; {lenLane:0} m), the rest only from beside the bridge{ks}");
                 Line($"  S1 measure: {secsAll} cross-sections ({noSurface} with no drawn surface), {eyesAll} eye stations, {rays / 1e6:0.0} M sight lines, {seeRays} seen through; " +
@@ -355,7 +360,7 @@ namespace PSXRacing.EditorTools
                 }
                 if (bsGroundOn)
                 {
-                    Report("S2", (int)Math.Round(bsS2M2), $"m2 of driving surface under drawn ground (3 cm to 3 m over it), on the {bsMeasured.Count} tiles within reach of a structure{(partN > 1 ? $", PART {partK}/{partN}" : "")}: {bsS2Tiles} tiles with any; deeper than 3 m {bsS2DeepM2:0} m2 (not counted)");
+                    Report("S2", (int)Math.Round(bsS2M2), $"m2 of ROAD RIBBON under drawn ground (3 cm to 3 m over it), on the {bsMeasured.Count} tiles within reach of a structure{(partN > 1 ? $", PART {part}" : "")}: {bsS2Tiles} tiles with any; counted apart: junction fans and lots under ground {bsS2FanM2:0} m2 (one slot: the lots are round L2's ground), any driving surface deeper than 3 m {bsS2DeepM2:0} m2");
                     Report("S3", (int)Math.Round(bsS3M2), $"m2 of driving surface showing in a strip under 1 m wide with ground on top both sides of it, same tiles: {bsS3Tiles} tiles with any");
                     File.WriteAllText(CsvPath("bridges_ground" + suffix), bsGroundCsv.ToString());
                 }
@@ -810,7 +815,7 @@ namespace PSXRacing.EditorTools
         const float BgStep = CityMeshes.TileSize / BgN;
         static float[] bgGround, bgRoad; static byte[] bgFlag;
 
-        static void BgTri(Vector3 a, Vector3 b, Vector3 c, bool ground)
+        static void BgTri(Vector3 a, Vector3 b, Vector3 c, bool ground, bool fan = false)
         {
             float minx = Mathf.Min(a.x, Mathf.Min(b.x, c.x)), maxx = Mathf.Max(a.x, Mathf.Max(b.x, c.x));
             float minz = Mathf.Min(a.z, Mathf.Min(b.z, c.z)), maxz = Mathf.Max(a.z, Mathf.Max(b.z, c.z));
@@ -841,7 +846,7 @@ namespace PSXRacing.EditorTools
                     {
                         // the road under drawn ground: judged surface by surface (a deck over a road is two)
                         float g = bgGround[k];
-                        if (!float.IsNaN(g) && g > y + 0.03f) bgFlag[k] |= (byte)(g <= y + 3f ? 1 : 2);
+                        if (!float.IsNaN(g) && g > y + 0.03f) bgFlag[k] |= (byte)(g <= y + 3f ? (fan ? 4 : 1) : 2);
                         if (float.IsNaN(bgRoad[k]) || y > bgRoad[k]) bgRoad[k] = y;
                     }
                 }
@@ -870,12 +875,13 @@ namespace PSXRacing.EditorTools
                 {
                     var s = tm.roadSlots != null && sm < tm.roadSlots.Length ? tm.roadSlots[sm] : CityMeshes.Slot.Concrete;
                     if (s < CityMeshes.Slot.RoadFirst || s >= CityMeshes.Slot.Sidewalk) continue;   // the driving surfaces
+                    bool fan = CityMeshes.RoadSlot((int)s, out int prof, out _) && prof == CityMeshes.JunctionProfile;   // a junction's fan, or a lot (one slot)
                     var tr = tm.roads.GetTriangles(sm);
-                    for (int q = 0; q + 2 < tr.Length; q += 3) BgTri(v[tr[q]], v[tr[q + 1]], v[tr[q + 2]], false);
+                    for (int q = 0; q + 2 < tr.Length; q += 3) BgTri(v[tr[q]], v[tr[q + 1]], v[tr[q + 2]], false, fan);
                 }
             }
             const float cellA = BgStep * BgStep;
-            double s2 = 0, s2deep = 0, s3 = 0; float s2x = float.NaN, s2z = 0f, s2d = 0f, s3x = float.NaN, s3z = 0f;
+            double s2 = 0, s2fan = 0, s2deep = 0, s3 = 0; float s2x = float.NaN, s2z = 0f, s2d = 0f, s3x = float.NaN, s3z = 0f;
             // road on top here? ground on top here (at the road's own level beside it)?
             bool In(int i, int j) => i >= 0 && j >= 0 && i < BgN && j < BgN;
             bool RoadTop(int i, int j) { int k = j * BgN + i; return !float.IsNaN(bgRoad[k]) && (float.IsNaN(bgGround[k]) || bgRoad[k] >= bgGround[k] - 0.03f); }
@@ -896,6 +902,7 @@ namespace PSXRacing.EditorTools
                         float dep = bgGround[k] - (float.IsNaN(bgRoad[k]) ? bgGround[k] : bgRoad[k]);
                         if (float.IsNaN(s2x) || dep > s2d) { s2x = (i + 0.5f) * BgStep; s2z = (j + 0.5f) * BgStep; s2d = dep; }
                     }
+                    else if ((bgFlag[k] & 4) != 0) s2fan += cellA;
                     else if ((bgFlag[k] & 2) != 0) s2deep += cellA;
                     if (!RoadTop(i, j)) continue;
                     float y = bgRoad[k];
@@ -912,14 +919,14 @@ namespace PSXRacing.EditorTools
                     }
                     if (sliver) { s3 += cellA; if (float.IsNaN(s3x)) { s3x = (i + 0.5f) * BgStep; s3z = (j + 0.5f) * BgStep; } }
                 }
-            bsS2M2 += s2; bsS2DeepM2 += s2deep; bsS3M2 += s3;
+            bsS2M2 += s2; bsS2FanM2 += s2fan; bsS2DeepM2 += s2deep; bsS3M2 += s3;
             if (s2 > 0) bsS2Tiles++;
             if (s3 > 0) bsS3Tiles++;
             var o = tm.origin;
-            if (s2 > 0 || s3 > 0 || s2deep > 0)
-                bsGroundCsv.AppendLine(string.Format(BsI, "{0},{1},{2:0.00},{3:0.00},{4:0.00},{5},{6},{7:0.00},{8},{9}", tx, tz, s2, s2deep, s3,
+            if (s2 > 0 || s3 > 0 || s2deep > 0 || s2fan > 0)
+                bsGroundCsv.AppendLine(string.Format(BsI, "{0},{1},{2:0.00},{3:0.00},{4:0.00},{5},{6},{7:0.00},{8},{9},{10:0.00}", tx, tz, s2, s2deep, s3,
                     float.IsNaN(s2x) ? "" : (o.x + s2x).ToString("0.0", BsI), float.IsNaN(s2x) ? "" : (o.z + s2z).ToString("0.0", BsI), s2d,
-                    float.IsNaN(s3x) ? "" : (o.x + s3x).ToString("0.0", BsI), float.IsNaN(s3x) ? "" : (o.z + s3z).ToString("0.0", BsI)));
+                    float.IsNaN(s3x) ? "" : (o.x + s3x).ToString("0.0", BsI), float.IsNaN(s3x) ? "" : (o.z + s3z).ToString("0.0", BsI), s2fan));
         }
     }
 }

@@ -130,6 +130,8 @@ namespace PSXRacing.EditorTools
                 if (score < bestScore) { bestScore = score; be = e; bs = e.s[si] + Mathf.Sqrt(L2) * t; }
             }
             float y0 = be != null ? be.YAt(bs) : 0f;
+            // the car drives ALONG its road (the way of the look), as the game's would
+            if (be != null) { var tn = be.TangentAt(bs); if (Vector2.Dot(tn, u) < 0f) tn = -tn; u = tn; }
             var pos0 = new Vector3(at.x, y0, at.y);
             var fwd0 = new Vector3(u.x, 0f, u.y);
             var rot0 = Quaternion.LookRotation(fwd0);
