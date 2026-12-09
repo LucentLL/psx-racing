@@ -246,7 +246,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "mergefix", group = LabGroup.World, name = "MERGES AND SPLITS RUN AS ONE ROAD (ROUND A)", when = LabWhen.BuiltIn,
-                look = "Built into the city tiles: where two one-way roads join or part (I-277 where US 74 joins it), the outer edges, their edge lines and the barrier beside them run straight through, each lane goes on as a lane. OLD: the edge line and barrier jog sideways at the join. Changed by a city bake only.",
+                look = (City.MergeFix.Default ? "DEFAULT ON. " : "DEFAULT OFF (round A, 12-09: the bend is gone, but the line gate still reads a 3 m piece at the gore's point and the wall's end against US 74's edge line). ") + "Built into the city tiles: I-277 where US 74 joins it (the one merge the lane data and the map disagree on that is laid so far) - the yellow left edge line and the barrier beside it run in one sweep onto the bridge, US 74 turns in beside I-277 on one curve, four lanes run on. OLD: the edge line and barrier bend twice before the bridge. Changed by a city bake only.",
                 env = new[] { "PSX_CITY_MERGEFIX" }, requires = "MergeFix.On",
             });
             Register(new LabRow
