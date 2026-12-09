@@ -1,3 +1,107 @@
+# ROUND A RESUMED 12-09 (agent city-merges3; branch `city-merges3` on mountain-nm 1e6125fe = PC109; code 7043b55b (the runs: 95344218; the two commits after it change texts only); PUSHED, NOT merged, NOT built): the bend in the highway at n2302 (I-277 / US 74) is gone with PSX_CITY_MERGEFIX on | default OFF by the round's rule: the line gate rose by three rows at the join (the gore point's 3 m end piece: KINK +1, SURFACE +1; the wall's end 10 cm from US 74's edge line: BARRIER +1) | ON = `MergeFix.Default = true`, one constant (the LAB row's text follows it) | n266 and n2958 held back
+
+The owner, 12-08 night, on the PC108 | PC109 picture, the yellow edge line's S-bend marked in red: "so you opted to fix the gap in
+the median, but not the unrealistic bend in the highway road?" and "logically the roads come first, everything is built around
+them". One thing was worked on: node 2302. EDITOR only (PSXPerf, edit mode, batch, silent), with PSX_CITY_BARFIX and
+PSX_CITY_BRIDGEFIX on (the base's defaults). Scratch as below (`...\scratchpad\round3\a\`), files `*_r2_*` (OLD), `*_r5_*` (NEW).
+
+## What the switch does now (`PSX_CITY_MERGEFIX=1`; the alignment's setting is `lanes`, the code's own)
+Only where the lane data names another through road than the map's angles do, and only at n2302 (n266 and n2958 are HELD BACK,
+`CityMeshes.MergeHeldNodes`, see below; PSX_CITY_MERGEFIX_ALL=1 lets them go):
+1. THE THROUGH ROAD is I-277 (the lane data's), not US 74 (the map's angle, by a tenth of a degree): `MergeThroughPair`.
+2. I-277's last 125 m are laid tangent to the four-lane road (2.45 m at most), the trunk's first 40 m onto its chord: the yellow
+   left edge line and the barrier beside it lose their S.
+3. NEW 12-09, US 74 TURNS IN BESIDE I-277 ON ONE CURVE (`MergeAlign`, the branch): a fillet 90 m long, tangent to US 74's own
+   line and to I-277's lane edge, at the TRUNK's speed (50 mph; at US 74's own 65 it asked 149 m and had 111), then 9 m beside
+   I-277; the gore's two lines close to a point 24 m before the node. US 74's right edge is one curve into the four-lane road's
+   edge (the 12-08 corner of 7.9 deg, 72 m before the node, is gone). Its line moves 2.5 m at most where it is drawn.
+4. NEW 12-09, THE HEIGHTS ARE SEATED AS BEFORE (`MergeSeatPair`, the elevation's seat pass; PSX_CITY_MERGEFIX_SEAT=1 for 12-08's
+   behaviour). Why the re-lay broke US 74's grade: the road that is not the through road takes the other's height where their
+   pavements meet. US 74 comes off a bridge 12 m before that point, 0.4 m above I-277's own grade; as the branch it had 12 m to
+   drop (grade breaks of 2.8 and 3.7 %). Seated as before, I-277 comes up to the bridge's height over its own run: both
+   profiles are OLD's to 2 cm.
+The 12-08 note "no lane line for 40 m after the gore point" was WRONG: the line is there from the gore point, as the zone's wide
+dotted line (0.9 m dots every 3.66 m); the check's 2 m sections aliased with it. The check's line tracking now follows the
+walk's own sideways drift and reads Y2 only where a leg has lines of its own (`CityAudit.Merges.cs`); the dump carries heights.
+
+## Measured, OLD | NEW (NEW = the switch on by env; the same code path as `MergeFix.Default = true`)
+| what, scope | OLD | NEW |
+|---|---|---|
+| Y1 outer edge / outer solid line, n2302, I-277 side (m) | 2.08 | 0.00 |
+| Y1, n2302, US 74 side (m) | 0.31 | 0.00 |
+| Y1k angle points of 3 deg or more, n2302, I-277 / US 74 side (deg) | 6.1 / 1.0 | 0 / 0 |
+| Y2 unmarked width, n2302 | 1 (11.0 m wide for 38 m, in the lanes) | 1 (the paved gore's first 14 m, 7.9 m closing to 5.7 m between its two lines) |
+| Y3, n2302 | 0 | 0 |
+| heights, both feeding roads and the bridge, 150 m before to 60 m past | - | OLD's to 0.02 m |
+| n266, n2958, n2273 (the check's rows) | - | identical |
+| line gate, the 11 tiles round the three nodes (2 of them changed): places ALL | 129 | 131 |
+| ... SHIFT / SJOG / KINK / WIDTH / CONT | 15 / 9 / 21 / 5 / 27 | 14 / 9 / 22 / 5 / 27 |
+| ... SURFACE / JUNCTION / MEDIAN / STEP / BARRIER / BRIDGE | 7 / 2 / 1 / 29 / 13 / 0 | 8 / 2 / 1 / 29 / 14 / 0 |
+| line gate rows within 160 m of n2302 | 18 | 19 |
+| ... of them SHIFT / KINK / SURFACE / BARRIER / STEP / CONT / WIDTH | 3 / 1 / 0 / 0 / 9 / 4 / 1 | 1 / 2 / 1 / 1 / 9 / 4 / 1 |
+| round B, CitySanity.Barriers, the 9 tiles round n2302: M1 / M2 / M3 / M4 / M5 / M5d | 0 / 1 / 0 / 3 / 0 / 0 | 0 / 1 / 0 / 3 / 0 / 0 |
+| ... joints welded / bridged; barrier triangles | 218 / 1; 12,192 | 218 / 0; 12,310 |
+| round C, CitySanity.Bridges S1 within 300 m of n2302 (none of the 4 on e1419) | 4, 26 m | 4, 26 m |
+| Y1 >= 0.3 / 1 / 1.8 m, WHOLE CITY, 2526 places | 1295 / 1171 / 1035 | 1294 / 1170 / 1034 |
+| Y1k places (angle points), whole city | 2144 (8942) | 2143 (8940) |
+| Y2 stretches (places), whole city | 295 (261) | 299 (264) |
+| Y3 places (m), whole city | 9 (134) | 9 (134) |
+
+Whole city: 5 of 2526 rows differ. n2302, and Y2 +1 at n374, n2311, n2400, n3147 (0.9 to 3.7 km along I-277 and US 74). At
+those four every pavement edge (1200 sections) and every solid line reads the same OLD | NEW; the broken and dotted lines'
+dashes fall at other stations (the lines of the four-lane road now start at the gore's point, so their pattern is phased from
+there), and the check's 2 m sections read a dotted line's beat as a 10 to 26 m gap at four more places. NOT unmarked lanes;
+the check's fault, left as measured. (Yesterday's check read Y2 1083 (570) OLD for the same reason at more places.)
+Gate rows GONE at n2302: the yellow edge line moving 6.98 m sideways in 60 m (the bend he marked), the right edge and its line
+swinging 7.32 m out over 91 m of the bridge (2 rows). NEW: SHIFT 2.89 m in 43 m (the gore's closing line), KINK 38.7 deg and
+SURFACE 3 m (the joining ribbon's end piece at the gore's point), BARRIER (the wall's end, 10 cm from US 74's left edge line).
+Every other row on the 11 tiles is the same OLD | NEW.
+Cost: MergeAlign at load 104 ms once; the 9 tiles round the nodes 1014 | 980 ms a tile, ribbon quads 21,888 | 22,492 (+2.8 %,
+all on the two changed tiles); no live-build step added. The build needs a city RE-BAKE.
+
+## What did not follow the road at n2302 (seen in the pictures and the gate)
+- THE GORE POINT: the joining road's ribbon ends in a square piece 3 m long lying over I-277's right edge line (the merge
+  zone's own cut: its last piece is pulled onto the host's section; OLD has 7 such patches of 2 m on these tiles). The line
+  gate reads it as SURFACE +1 and KINK +1 (38.7 deg on those 3 m). To the eye: a 3 m break in a white line at the gore's tip.
+- THE WALL BETWEEN THE TWO ROADS: where it ends at the start of the gore it stands against US 74's left edge line (the gate's
+  BARRIER +1, e2377 s 9, 112 m before the node). Round B's own check reads the same OLD | NEW. Not hand-fitted.
+- THE ADVANCE GUIDE SIGN "Fourth St / Third St 1/4 MILE" stands on the through road: it left US 74's roadside (us74 sheet, OLD)
+  and stands beside I-277 now. US 74's approach has none.
+- THE MEDIAN between the two directions of I-277: the wall follows and is one line (M1 0); the grass wedge OLD shows at one
+  joint is closed. The hatched shoulder band changes sides of the wall at one station with square ends, as in OLD; with the
+  roads 2.4 m further apart there the bands are wider and the square ends show more from above.
+- The dotted line between I-277's right lane and US 74's left lane is the zone's AUX pattern; both lanes run on, so MUTCD
+  3B.04 would have a normal broken line there. Not changed (the zone's marks are shared by 834 zones).
+- Lamp posts stand at other places along the right side in the us74 frames and trees differ beside the re-laid road; none seen
+  in a lane in the five places' sheets, not checked beyond them.
+- The broken and dotted lines along I-277 and US 74 are phased from the gore's point now: their dashes fall elsewhere for
+  kilometres (same lines, same offsets).
+
+## n266 and n2958: LEFT OUT of `lanes`
+- n266 (split of two ramps): with the rule 5.59 -> 5.63 m and 34 deg unchanged, a new 5.8 deg point, the gate SJOG +2, SHIFT +1,
+  STEP +1, SURFACE +1. Held back; its pictures are pixel-identical OLD | NEW.
+- n2958 (two ramps merge): numbers better (2.42 -> 1.26 m, 14.6 -> 9.6 deg; the gate 5 rows gone, 2 new) but the plan picture
+  showed a piece of barrier about 17 m long standing in the merged pavement between the lanes, square patches round it, and a new
+  2 m SURFACE patch at n639 280 m on. Held back. (`sheets_r4\A_n2958_plan.jpg` is that picture, made before it was held back.)
+
+## Still open at the other merges (not worked on)
+As the 12-08 section below: the class (whole city Y1 >= 0.3 m at about half of 2526 places, 879 of them street slip lanes),
+ramp noses (486 in scope; the fillet now exists and has run at two nodes), the merge zone's cut at every gore point, `thru`'s
+neighbour effects (n618).
+
+## Pictures (`...\scratchpadound3\sheets_r5\`, editor chase view 3832x2054 and plan, OLD | NEW, zoom + LOOK FOR)
+`A_spot_noon.jpg`, `A_spot_night.jpg` (his view: the camera of `Review\PC109_2026-12-09\PC109_gap_noon.jpg`, the crop on the
+yellow edge line he marked), `A_spot_plan.jpg`, `A_join_plan.jpg` (150 m before to 150 m past), `A_join_noon/night.jpg`,
+`A_us74_noon/night.jpg` (from US 74), `A_n266_*`, `A_n2958_*` (NO CHANGE, pixel-identical), `A_n2958_plan_WITH_THE_RULE_run4.jpg`
+(why n2958 is held back), `X_gore_point_plan_*`, `X_median_plan_*`, `X_wall_from_us74_*` (the three things that did not follow).
+
+## Next
+1. The merge zone's cut at a gore's point (`CityMeshes.Merge.cs`: the ramp's last piece is pulled onto the host's section; a
+   2-3 m square end over the host's edge line at every zone): fix it once and n2302's two rows and seven like them on these
+   tiles go. 2. Round B: a wall between two converging pavements ends against the nearer edge line (n2302's gore start;
+   n2958's piece in the merged pavement). 3. Then n2958 and n266, then `thru` / the ramp noses with the fillet.
+
+
 # PC109 12-09 00:52 (coordinator): PC108 + the seven road rounds merged; BRIDGES and BARRIERS fixes ON, every other round OFF behind its LAB row; both shortcuts on PC109; THE ROAD GATE IS NOT MET
 
 **Build:** source mountain-nm 26095758 (the merges of city-lots2 95a2edbe, city-joints3 af58335c, city-merges3 40bdaeba, city-bridges3 03b89808, city-bases2 02490920, city-barriers3 d162d33e, city-junctions2 05808e18; type-check OK), full city re-bake d2d1d0d52778 (6470 MB), player 3478 MB at 12-08 23:59, `C:\Users\mcgee\PSXRelease\Win64_PC109`. Build log: 0 exceptions, 0 shader errors. No new car deliveries in `Cars/`; Codex had written nothing in PSXLab since PC108 (CivicMount29 moved out and back).
