@@ -95,8 +95,8 @@ namespace PSXRacing.EditorTools
         {
             var p = new Vector3(x, yGuess, z);
             world.EnsureRing(p, 1);
-            // from above every deck: the first road surface under the sky
-            if (Physics.Raycast(new Vector3(x, yGuess + 40f, z), Vector3.down, out var hit, 120f)) p = hit.point;
+            // from 3 m over the road's own height there (never from over a deck that crosses above)
+            if (Physics.Raycast(new Vector3(x, yGuess + 3f, z), Vector3.down, out var hit, 12f)) p = hit.point;
             return p;
         }
 
