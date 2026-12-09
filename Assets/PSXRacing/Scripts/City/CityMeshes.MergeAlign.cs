@@ -26,6 +26,10 @@ namespace PSXRacing.City
     /// (two legs of one kind only: a ramp is still never the through road while a road is). City-wide 3 nodes change
     /// (n2302, n266, n2958); at the 499 others with such a record the builder already agreed.
     ///
+    /// FREEWAYS, EXPRESSWAY CARRIAGEWAYS AND RAMPS ONLY by default (the trunk and the through leg both: class 5, a
+    /// one-way class 4 road, or a ramp). A surface street's curbs, walks, slip-lane islands and frontages hang on its
+    /// line too: PSX_CITY_MERGEFIX_STREETS=1 lays them by the same rules (not measured or pictured in round A).
+    ///
     /// THE FIX is in the ALIGNMENT, once, at load, before anything reads it (the line model, the elevation solve, the
     /// ribbons and paint, shoulders and rumble strips, barriers and rails, traffic lanes, the AI and race lines, ramp
     /// seats, signs and lamps all hang on the road's line, so all of them follow and nothing is moved in the road's
@@ -58,7 +62,10 @@ namespace PSXRacing.City
         /// "0" (no alignment: the through-road rule alone).</summary>
         public static string MergeAlignMode = MaModeOf(System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_ALIGN"));
         static string MaModeOf(string v) { v = (v ?? "").Trim().ToLowerInvariant(); return v == "0" || v == "off" ? "0" : v == "thru" ? "thru" : "all"; }
-        public static int MaRoundabouts, MaSmooth, MaThroughByLanes, MaFront, MaPointsAdded;
+        public static int MaRoundabouts, MaSmooth, MaThroughByLanes, MaFront, MaPointsAdded, MaStreets;
+        /// <summary>PSX_CITY_MERGEFIX_STREETS=1: surface streets' merges and splits are laid too (default: freeways,
+        /// expressway carriageways and ramps only).</summary>
+        public static bool MergeAlignStreets = System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_STREETS") == "1";
         public static readonly List<string> MergeAlignLog = new List<string>();
         /// <summary>The edges whose points the last <see cref="MergeAlign"/> moved.</summary>
         public static readonly List<int> MergeAlignEdges = new List<int>();
@@ -450,7 +457,7 @@ namespace PSXRacing.City
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
             MergeAlignLog.Clear();
-            MaNodes = MaMouths = MaTrunks = MaThrough = MaBranches = MaOverCap = MaShort = MaNoNose = MaEdgesMoved = MaPointsMoved = MaJointsMoved = MaBranchFlat = MaRoundabouts = MaSmooth = MaThroughByLanes = MaFront = MaPointsAdded = 0; MaMaxMove = 0f;
+            MaNodes = MaMouths = MaTrunks = MaThrough = MaBranches = MaOverCap = MaShort = MaNoNose = MaEdgesMoved = MaPointsMoved = MaJointsMoved = MaBranchFlat = MaRoundabouts = MaSmooth = MaThroughByLanes = MaFront = MaPointsAdded = MaStreets = 0; MaMaxMove = 0f;
             var touched = new HashSet<int>();
             MaFootGrid(map);
             var todo = new List<(int n, CityMap.Edge trunk, CityMap.Edge thru, CityMap.Edge branch, Vector2 tau)>(2048);
@@ -488,6 +495,9 @@ namespace PSXRacing.City
                 var branch = thru == la ? lb : la;
                 // a mitred node: the other leg clips onto the through pair (within 60 deg of one of them)
                 if (thru == null || Mathf.Max(Vector2.Dot(OutDir(branch, n), OutDir(thru, n)), Vector2.Dot(OutDir(branch, n), dT)) < BranchCos) { MaMouths++; continue; }
+                // freeways, expressway carriageways and ramps only, unless PSX_CITY_MERGEFIX_STREETS=1: a street's curbs,
+                // walks, slip-lane islands and frontages hang on its line too (laid by the same rules, not yet pictured)
+                if (!MergeAlignStreets && !(FreewayLike(trunk) && FreewayLike(thru))) { MaStreets++; continue; }
                 var tch = MaWalk(map, trunk, n, MaTrunkM + 10f, readOnly: true);
                 var tau = (tch.At(Mathf.Min(30f, tch.length), out _) - map.nodes[n]).normalized;
                 todo.Add((n, trunk, thru, branch, tau));
@@ -609,7 +619,7 @@ namespace PSXRacing.City
             MergeAlignEdges.Clear(); MergeAlignEdges.AddRange(touched); MergeAlignEdges.Sort();
             maFoot = null; maFootMap = null;
             MaMs = (float)clock.Elapsed.TotalMilliseconds;
-            LineModel.SetMergeReport($"align '{MergeAlignMode}': {MaNodes} merges and splits of one-way roads ({MaRoundabouts} more at roundabouts, not touched); the through road taken from the lane data at {MaThroughByLanes}; {MaTrunks} trunks, {MaThrough} through legs and {MaBranches} branches laid again ({MaEdgesMoved} edges, {MaPointsMoved} points moved, {MaPointsAdded} added at the noses, {MaJointsMoved} joints; largest move {MaMaxMove:0.00} m); left: {MaSmooth} with no angle point at the node, {MaMouths} junction mouths, {MaBranchFlat} branches within {MaBranchMinDeg:0.0} deg of their host at the nose, {MaNoNose} never beside it, {MaShort} too short, {MaOverCap} over {MaCapM:0} m (0.3 m on a deck, none on a measured road), {MaFront} toward a building within {MaFrontM:0} m of the pavement; {MaMs:0} ms");
+            LineModel.SetMergeReport($"align '{MergeAlignMode}': {MaNodes} merges and splits of one-way roads ({MaRoundabouts} more at roundabouts, not touched); the through road taken from the lane data at {MaThroughByLanes}; {MaTrunks} trunks, {MaThrough} through legs and {MaBranches} branches laid again ({MaEdgesMoved} edges, {MaPointsMoved} points moved, {MaPointsAdded} added at the noses, {MaJointsMoved} joints; largest move {MaMaxMove:0.00} m); left: {MaStreets} on surface streets (PSX_CITY_MERGEFIX_STREETS {(MergeAlignStreets ? 1 : 0)}), {MaSmooth} with no angle point at the node, {MaMouths} junction mouths, {MaBranchFlat} branches within {MaBranchMinDeg:0.0} deg of their host at the nose, {MaNoNose} never beside it, {MaShort} too short, {MaOverCap} over {MaCapM:0} m (0.3 m on a deck, none on a measured road), {MaFront} toward a building within {MaFrontM:0} m of the pavement; {MaMs:0} ms");
             return MaEdgesMoved;
         }
     }
