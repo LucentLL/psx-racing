@@ -4336,6 +4336,15 @@ namespace PSXRacing.City
                 if (linesA[i].k == linesB[j].k) { spanLines.Add((linesA[i].k, linesA[i].lat, linesB[j].lat)); i++; j++; }
                 else if (linesA[i].k > linesB[j].k) i++; else j++;
             }
+            // (round A, 12-09, PSX_CITY_MERGEFIX_CUT) at a merge zone's nose the host's edge line on the joining side ENDS
+            // (the gore's two lines close on it there) and the outer edge line past the step is another line: in the 2 cm
+            // step span the line next to the widening edge is not painted, so nothing reads the one as running into the
+            // other (the line gate chained them and read a 7 m jump under the joining ribbon: its SURFACE row)
+            if (spanLines.Count > 0 && B.s - A.s < 0.06f && A.s - B.s < 0.06f && MergeCutAt(e))
+            {
+                if (Mathf.Abs(latLB - latLA) > 0.5f) spanLines.RemoveAt(0);
+                if (spanLines.Count > 0 && Mathf.Abs(latRB - latRA) > 0.5f) spanLines.RemoveAt(spanLines.Count - 1);
+            }
             float PH = lay.half;
             if (marks) return EmitMarked(bk, e, A, B, v0, v1, lay, tex, latLA, latRA, latLB, latRB);
             int strips = 0;
