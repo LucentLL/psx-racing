@@ -32,6 +32,12 @@ namespace PSXRacing.EditorTools
     ///       tighter than the speed's minimum radius). A step where one piece's edge ends and the next begins is the
     ///       same S with D near 0. None of the gate's excuses (near a ramp's node, over another ribbon, a gore).
     ///       Counted per side at W >= 0.3 m, >= 1 m, >= 1.8 m.
+    ///   Y1k the same two lines' ANGLE POINTS (the gate's KINK measure, |2 turn(4 m) - turn(8 m)|, read again over
+    ///       8 m and 16 m chords so a curve's facets drop out): counted at 3 deg and more (a corner a driver sees) and
+    ///       at the gate's own limit (0.75 deg at 45 mph and above, 2 deg below).
+    /// THE PLACE'S OWN STRETCH: a case counts where it lies on a leg or within <see cref="MgTrunkOwnM"/> of the node on
+    /// the trunk (the lines are read <see cref="MgTrunkReadM"/> on along the trunk so a swing across the node is seen
+    /// whole); further along the trunk is the next place's, or a joint's (round D's K1).
     ///   Y2  lanes as painted (the bands between neighbouring lines, 2.4 m and wider; not a shoulder, not left of a
     ///       yellow edge line, not a gore wedge), followed section to section along travel. A lane that ENDS must taper
     ///       out at its speed's rate: Y2e it ends at full width with no pavement ahead (into nothing / a wall), Y2w it
@@ -51,11 +57,16 @@ namespace PSXRacing.EditorTools
     {
         public const float MgReachM = 150f, MgStepM = 2f, MgJunctionClearM = 12f, MgRayM = 28f, MgLevelM = 1.5f;
         public const float MgLaneMinM = 2.4f, MgLaneWideM = 5.5f, MgShoulderMaxM = 4.6f, MgDoubleM = 0.45f;
+        /// <summary>A lane that runs to the pavement's edge with no edge line may hold a shoulder or parking beside it:
+        /// it is "wide" only past the widest lane and the widest shoulder together.</summary>
+        public const float MgLaneWideAtEdgeM = MgLaneWideM + MgShoulderMaxM;
+        public const float MgTrunkOwnM = 30f, MgTrunkReadM = 60f, MgKinkSeenDeg = 3f;
 
         sealed class MgPlace
         {
             public int node; public bool merge; public CityMap.Edge legL, legR, trunk; public string kind; public Vector2 at;
             public float y1L, y1R, y1LD, y1RD; public string y1LWhat = "", y1RWhat = ""; public int unreadL, unreadR;
+            public float kL, kR; public int kSeen, kGate;
             public int y2e, y2w, y2t, y2s; public float y3m; public int lanesIn, lanesOut, noPave;
             public float reachL, reachR, reachT;
         }
@@ -65,10 +76,10 @@ namespace PSXRacing.EditorTools
             public float u; public CityMap.Edge e; public float s, y; public Vector2 c, tt, nl; public float xL, xR; public int h0, hn;
         }
         struct MgHit { public float x; public byte tk; public bool yellow, broken; public int edge; }
-        sealed class MgTrack { public int j0, j1, hits, brokenHits, yellowHits; public float lastX; public int lastJ; public float[] x; public List<(int j, float x)> at = new List<(int, float)>(8); public bool solid, yellow; }
-        struct MgSep { public float x; public byte type; public bool yellow; }   // type 0 pavement edge, 1 solid line, 2 broken line
-        struct MgBand { public float a, b; public byte ta, tb; public bool ya; public int track; }
-        sealed class MgLane { public int j0, j1; public List<float> a = new List<float>(64), b = new List<float>(64); public bool bothSolid = true; }
+        sealed class MgTrack { public int j0, j1, hits, brokenHits, yellowHits, edgeMHits, edgePHits; public bool edgeM, edgeP; public float lastX; public int lastJ; public float[] x; public List<(int j, float x)> at = new List<(int, float)>(8); public bool solid, yellow; }
+        struct MgSep { public float x; public byte type; public bool yellow, edgeM, edgeP; }   // type 0 pavement edge, 1 solid line, 2 broken line
+        struct MgBand { public float a, b; public byte ta, tb; public bool ya; public int track; public float lim; }
+        sealed class MgLane { public int j0, j1; public List<float> a = new List<float>(64), b = new List<float>(64), lim = new List<float>(64); public bool bothSolid = true; }
         struct MgEvent { public string cls, what; public int node; public double x, z; public float m, d; }
 
         static readonly List<MgEvent> mgEvents = new List<MgEvent>();
@@ -266,7 +277,7 @@ namespace PSXRacing.EditorTools
 
         /// <summary>The line gate's S-jog rule (LgShape, SJOG) on one world line sampled every metre; no excuses.
         /// Returns the widest failing jog's W (0: none), its D and where; unread counts jogs over 7.4 m.</summary>
-        static float MgJog(List<Vector2> r, Func<int, (CityMap.Edge e, float s)> at, CityMap map, out float dAt, out Vector2 pAt, out int unread, out string what)
+        static float MgJog(List<Vector2> r, int own0, int own1, Func<int, (CityMap.Edge e, float s)> at, CityMap map, out float dAt, out Vector2 pAt, out int unread, out string what)
         {
             dAt = 0f; pAt = default; unread = 0; what = "";
             int n = r.Count;
@@ -308,7 +319,7 @@ namespace PSXRacing.EditorTools
                 double W = 0;
                 for (int i = ja; i < jb; i++) W += Math.Sin((h[i] - hb) * Math.PI / 180.0);
                 W = Math.Abs(W);
-                if (W < LineGateRules.JogMinM) continue;
+                if (W < LineGateRules.JogMinM || i1 < own0 || i1 > own1) continue;
                 if (W > LineGateRules.JogMaxM) { unread++; continue; }
                 var (e, s) = at(i1);
                 float mph = LineGateRules.Mph(e); float rate = LineGateRules.TaperRate(mph);
@@ -348,6 +359,46 @@ namespace PSXRacing.EditorTools
                 }
                 acc += d;
             }
+        }
+
+        /// <summary>The line gate's KINK measure on one world line sampled every metre: angle points (local maxima,
+        /// 6 m apart at least) inside [i0, i1]. Returns the sharpest (deg) and where; seen counts those of
+        /// <see cref="MgKinkSeenDeg"/> and more, gate those over the gate's limit for the road's speed.</summary>
+        static float MgKinks(List<Vector2> r, int i0, int i1, Func<int, (CityMap.Edge e, float s)> at, out Vector2 pAt, out int seen, out int gate, List<(Vector2 p, float k)> into)
+        {
+            pAt = default; seen = 0; gate = 0;
+            int n = r.Count;
+            float worst = 0f; int last = -100;
+            double Turn(int i, int b)
+            {
+                double ax = r[i].x - r[i - b].x, az = r[i].y - r[i - b].y, bx = r[i + b].x - r[i].x, bz = r[i + b].y - r[i].y;
+                return Math.Atan2(ax * bz - az * bx, ax * bx + az * bz) * 180.0 / Math.PI;
+            }
+            double K(int i, int b) => i - 2 * b >= 0 && i + 2 * b <= n - 1 ? Math.Abs(2 * Turn(i, b) - Turn(i, 2 * b)) : double.NaN;
+            double KMin(int i)
+            {
+                double k = K(i, 4);
+                if (double.IsNaN(k)) k = K(i, 2);
+                if (double.IsNaN(k)) return 0;
+                for (int bb = 8; bb <= 16; bb *= 2) { double q = K(i, bb); if (!double.IsNaN(q)) k = Math.Min(k, q); }
+                return k;
+            }
+            for (int i = Math.Max(4, i0); i <= Math.Min(n - 5, i1); i++)
+            {
+                double k = KMin(i);
+                if (k < 0.75) continue;
+                bool peak = true;
+                for (int q = Math.Max(4, i - 3); q <= Math.Min(n - 5, i + 3) && peak; q++) if (q != i && KMin(q) > k + 1e-9) peak = false;
+                if (!peak || i - last < 6) continue;
+                var (e, _) = at(i);
+                float lim = LineGateRules.KinkDeg(LineGateRules.Mph(e));
+                if (k <= lim && k < MgKinkSeenDeg) continue;
+                last = i;
+                if (k > lim) gate++;
+                if (k >= MgKinkSeenDeg) { seen++; into?.Add((r[i], (float)k)); }
+                if (k > worst) { worst = (float)k; pAt = r[i]; }
+            }
+            return worst;
         }
 
         // ================================================================
@@ -496,7 +547,7 @@ namespace PSXRacing.EditorTools
 
             // ---- judge ----
             StringBuilder dump = dumpNodes != null ? new StringBuilder("node\tside\tj\tu\tedge\ts\tcx\tcz\txR\txL\tRx\tRz\tLx\tLz\thits (x:kind)\n") : null;
-            var csv = new StringBuilder("node,x,z,kind,merge,legL,legR,trunk,name,reachL,reachR,reachT,Y1L_m,Y1L_D,Y1R_m,Y1R_D,Y1_unread,Y2e,Y2w,Y2t,Y2s,Y3_m,lanes_in,lanes_out,no_pavement_sections,Y1L_what,Y1R_what\n");
+            var csv = new StringBuilder("node,x,z,kind,merge,legL,legR,trunk,name,reachL,reachR,reachT,Y1L_m,Y1L_D,Y1R_m,Y1R_D,Y1_unread,Y2e,Y2w,Y2t,Y2s,Y3_m,lanes_in,lanes_out,no_pavement_sections,Y1kL_deg,Y1kR_deg,Y1k_seen,Y1k_gate,Y1L_what,Y1R_what\n");
             var allowed = new HashSet<int>();
             var st = new List<MgSt>(256); var hits = new List<MgHit>(2048);
             var seenEv = new HashSet<long>();
@@ -519,12 +570,14 @@ namespace PSXRacing.EditorTools
                    .Append(p.y1L.ToString("0.00", MgInv)).Append(',').Append(p.y1LD.ToString("0", MgInv)).Append(',').Append(p.y1R.ToString("0.00", MgInv)).Append(',').Append(p.y1RD.ToString("0", MgInv)).Append(',')
                    .Append(p.unreadL + p.unreadR).Append(',').Append(p.y2e).Append(',').Append(p.y2w).Append(',').Append(p.y2t).Append(',').Append(p.y2s).Append(',')
                    .Append(p.y3m.ToString("0", MgInv)).Append(',').Append(p.lanesIn).Append(',').Append(p.lanesOut).Append(',').Append(p.noPave).Append(',')
+                   .Append(p.kL.ToString("0.0", MgInv)).Append(',').Append(p.kR.ToString("0.0", MgInv)).Append(',').Append(p.kSeen).Append(',').Append(p.kGate).Append(',')
                    .Append('"').Append(p.y1LWhat).Append("\",\"").Append(p.y1RWhat).Append("\"\n");
             }
 
             // ---- the lines ----
             int sides = 0, s03 = 0, s1 = 0, s18 = 0, n03 = 0, n1 = 0, n18 = 0, unread = 0;
             int y2e = 0, y2w = 0, y2t = 0, y2s = 0, y2n = 0, y3n = 0; float y3m = 0f, worst = 0f; MgPlace worstP = null;
+            int kPlaces = 0, kSeen = 0, kGate = 0, kGatePlaces = 0; float kWorst = 0f; MgPlace kWorstP = null;
             var byKind = new SortedDictionary<string, int[]>();
             foreach (var p in places)
             {
@@ -533,20 +586,25 @@ namespace PSXRacing.EditorTools
                 if (p.y1L >= 0.3f) s03++; if (p.y1R >= 0.3f) s03++; if (p.y1L >= 1f) s1++; if (p.y1R >= 1f) s1++; if (p.y1L >= 1.8f) s18++; if (p.y1R >= 1.8f) s18++;
                 if (m >= 0.3f) n03++; if (m >= 1f) n1++; if (m >= 1.8f) n18++;
                 if (m > worst) { worst = m; worstP = p; }
+                kSeen += p.kSeen; kGate += p.kGate; if (p.kSeen > 0) kPlaces++; if (p.kGate > 0) kGatePlaces++;
+                if (Mathf.Max(p.kL, p.kR) > kWorst) { kWorst = Mathf.Max(p.kL, p.kR); kWorstP = p; }
                 y2e += p.y2e; y2w += p.y2w; y2t += p.y2t; y2s += p.y2s; if (p.y2e + p.y2w + p.y2t + p.y2s > 0) y2n++;
                 if (p.y3m >= 6f) { y3n++; y3m += p.y3m; }
-                if (!byKind.TryGetValue(p.kind, out var k)) byKind[p.kind] = k = new int[6];
-                k[0]++; if (m >= 0.3f) k[1]++; if (m >= 1f) k[2]++; if (m >= 1.8f) k[3]++; if (p.y2e + p.y2w + p.y2t + p.y2s > 0) k[4]++; if (p.y3m >= 6f) k[5]++;
+                if (!byKind.TryGetValue(p.kind, out var k)) byKind[p.kind] = k = new int[7];
+                k[0]++; if (m >= 0.3f) k[1]++; if (m >= 1f) k[2]++; if (m >= 1.8f) k[3]++; if (p.y2e + p.y2w + p.y2t + p.y2s > 0) k[4]++; if (p.y3m >= 6f) k[5]++; if (p.kSeen > 0) k[6]++;
             }
             report("Y1", n03, string.Format(MgInv,
                 "merges and splits whose outer pavement edge or outer solid line steps or S-jogs >= 0.3 m sideways through the node, as drawn (the gate's S-jog rule in the world frame, no excuses); >= 1 m {0}, >= 1.8 m {1}; by side {2} / {3} / {4} of {5} sides at {6} places; worst {7:0.00} m at n{8} ({9:0},{10:0}); jogs over 7.4 m not read {11}",
                 n1, n18, s03, s1, s18, sides, places.Count, worst, worstP != null ? worstP.node : -1, worstP != null ? worstP.at.x : 0f, worstP != null ? worstP.at.y : 0f, unread));
+            report("Y1k", kPlaces, string.Format(MgInv,
+                "merges and splits whose outer pavement edge or outer solid line turns {0:0} deg or more at a point on the place's own stretch (the gate's KINK measure, no excuses): {1} such angle points; over the gate's own limit (0.75 deg at 45 mph and above, 2 deg below) {2} at {3} places; sharpest {4:0.0} deg at n{5}",
+                MgKinkSeenDeg, kSeen, kGate, kGatePlaces, kWorst, kWorstP != null ? kWorstP.node : -1));
             report("Y2", y2e + y2w + y2t + y2s, string.Format(MgInv,
                 "painted lanes that do not continue, at {0} places: Y2e ends at full width with no pavement ahead {1}, Y2w ends into / runs as a lane over 5.5 m wide with no taper {2}, Y2t tapers out shorter than its speed's rate {3}, Y2s squeezed out sideways into a normal lane {4}",
                 y2n, y2e, y2w, y2t, y2s));
             report("Y3", y3n, string.Format(MgInv, "merges and splits with 6 m or more of paint drawn twice (two lines of its pieces side by side within 0.45 m, not a gore's closing V); {0:0} m in all", y3m));
             foreach (var kv in byKind)
-                line(string.Format(MgInv, "  {0}: {1} places; Y1 >= 0.3 m {2}, >= 1 m {3}, >= 1.8 m {4}; Y2 {5}; Y3 {6}", kv.Key, kv.Value[0], kv.Value[1], kv.Value[2], kv.Value[3], kv.Value[4], kv.Value[5]));
+                line(string.Format(MgInv, "  {0}: {1} places; Y1 >= 0.3 m {2}, >= 1 m {3}, >= 1.8 m {4}; Y1k {7}; Y2 {5}; Y3 {6}", kv.Key, kv.Value[0], kv.Value[1], kv.Value[2], kv.Value[3], kv.Value[4], kv.Value[5], kv.Value[6]));
             File.WriteAllText(Path.Combine(root, "city_sanity_merges" + suffix + ".csv"), csv.ToString());
             var ev = new StringBuilder("class,node,x,z,m,d,what\n");
             foreach (var e in mgEvents)
@@ -593,12 +651,17 @@ namespace PSXRacing.EditorTools
             // ---------------- Y1: the outer pavement edge and the outermost solid line ----------------
             var pts = new List<Vector2>(n); var src = new List<int>(n); var r = new List<Vector2>(n * 2 + 8); var rs = new List<int>(n * 2 + 8);
             float worst = 0f, worstD = 0f; string worstWhat = ""; Vector2 worstAt = default; int unread = 0;
+            // the place's own stretch (see the header): read on to MgTrunkReadM along the trunk, counted to MgTrunkOwnM
+            bool Read(float u) => p.merge ? u <= MgTrunkReadM : u >= -MgTrunkReadM;
+            bool Own(float u) => p.merge ? u <= MgTrunkOwnM : u >= -MgTrunkOwnM;
+            float worstK = 0f; var kinks = new List<(Vector2 p, float k)>(4);
             for (int pass = 0; pass < 2; pass++)
             {
                 pts.Clear(); src.Clear();
                 for (int j = 0; j < n; j++)
                 {
                     var s = st[j];
+                    if (!Read(s.u)) continue;
                     if (float.IsNaN(s.xL)) { if (pass == 0) p.noPave++; continue; }
                     float x;
                     if (pass == 0) x = side == 0 ? s.xL : s.xR;
@@ -617,7 +680,18 @@ namespace PSXRacing.EditorTools
                     pts.Add(s.c + s.nl * x); src.Add(j);
                 }
                 MgResample(pts, src, r, rs);
-                float w = MgJog(r, i => (st[rs[i]].e, st[rs[i]].s), map, out float d, out var at, out int ur, out string what);
+                int own0 = -1, own1 = -1;
+                for (int i = 0; i < r.Count; i++) if (Own(st[rs[i]].u)) { if (own0 < 0) own0 = i; own1 = i; }
+                if (own0 < 0) continue;
+                kinks.Clear();
+                float kk = MgKinks(r, own0, own1, i => (st[rs[i]].e, st[rs[i]].s), out var kAt, out int kSeen, out int kGate, kinks);
+                p.kSeen += kSeen; p.kGate += kGate; if (kk > worstK) worstK = kk;
+                foreach (var (kp, kv) in kinks)
+                {
+                    int dummyK = 0;
+                    MgEvent1(seenEv, pass == 0 ? (side == 0 ? "Y1k edge L" : "Y1k edge R") : (side == 0 ? "Y1k line L" : "Y1k line R"), p.node, kp, kv, 0f, string.Format(MgInv, "turns {0:0.0} deg at a point", kv), ref dummyK);
+                }
+                float w = MgJog(r, own0, own1, i => (st[rs[i]].e, st[rs[i]].s), map, out float d, out var at, out int ur, out string what);
                 unread += ur;
                 if (w > worst) { worst = w; worstD = d; worstAt = at; worstWhat = (pass == 0 ? "pavement edge " : "outer solid line ") + what; }
                 if (w >= 0.3f)
@@ -626,8 +700,8 @@ namespace PSXRacing.EditorTools
                     MgEvent1(seenEv, pass == 0 ? (side == 0 ? "Y1 edge L" : "Y1 edge R") : (side == 0 ? "Y1 line L" : "Y1 line R"), p.node, at, w, d, what, ref dummy);
                 }
             }
-            if (side == 0) { p.y1L = worst; p.y1LD = worstD; p.y1LWhat = worstWhat; p.unreadL = unread; }
-            else { p.y1R = worst; p.y1RD = worstD; p.y1RWhat = worstWhat; p.unreadR = unread; }
+            if (side == 0) { p.y1L = worst; p.y1LD = worstD; p.y1LWhat = worstWhat; p.unreadL = unread; p.kL = worstK; }
+            else { p.y1R = worst; p.y1RD = worstD; p.y1RWhat = worstWhat; p.unreadR = unread; p.kR = worstK; }
 
             // ---------------- the painted lines as tracks ----------------
             var tracks = new List<MgTrack>(16); var open = new List<MgTrack>(16);
@@ -648,6 +722,7 @@ namespace PSXRacing.EditorTools
                     if (best == null) { best = new MgTrack { j0 = j }; tracks.Add(best); open.Add(best); }
                     best.at.Add((j, hq.x)); best.lastJ = j; best.lastX = hq.x; best.j1 = j; best.hits++;
                     if (hq.broken) best.brokenHits++; if (hq.yellow) best.yellowHits++;
+                    if (hq.tk == LineModel.KEdgeM) best.edgeMHits++; else if (hq.tk == LineModel.KEdgeP) best.edgePHits++;
                 }
                 open.RemoveAll(tr => j - tr.lastJ > 7);
             }
@@ -662,6 +737,7 @@ namespace PSXRacing.EditorTools
                 }
                 tr.solid = tr.brokenHits * 2 < tr.hits && tr.hits >= 0.7f * (tr.j1 - tr.j0 + 1);
                 tr.yellow = tr.yellowHits * 2 > tr.hits;
+                tr.edgeM = tr.edgeMHits * 2 > tr.hits; tr.edgeP = tr.edgePHits * 2 > tr.hits;
             }
 
             // ---------------- Y3: paint drawn twice ----------------
@@ -670,6 +746,7 @@ namespace PSXRacing.EditorTools
                 for (int j = 0; j < n; j++)
                 {
                     var s = st[j];
+                    if (!Own(s.u)) continue;
                     for (int q = 0; q + 1 < s.hn; q++)
                     {
                         var a = hits[s.h0 + q]; var b = hits[s.h0 + q + 1];
@@ -709,7 +786,7 @@ namespace PSXRacing.EditorTools
                     if (j < tr.j0 || j > tr.j1) continue;
                     float x = tr.x[j - tr.j0];
                     if (x <= s.xR + 0.05f || x >= s.xL - 0.05f) continue;
-                    seps.Add(new MgSep { x = x, type = (byte)(tr.solid ? 1 : 2), yellow = tr.yellow });
+                    seps.Add(new MgSep { x = x, type = (byte)(tr.solid ? 1 : 2), yellow = tr.yellow, edgeM = tr.edgeM, edgeP = tr.edgeP });
                 }
                 seps.Add(new MgSep { x = s.xL, type = 0 });
                 seps.Sort((a, b) => a.x.CompareTo(b.x));
@@ -718,10 +795,12 @@ namespace PSXRacing.EditorTools
                     var a = seps[i]; var b = seps[i + 1];
                     float w = b.x - a.x;
                     if (w < MgLaneMinM) continue;
-                    if (((a.type == 0 && b.type == 1) || (b.type == 0 && a.type == 1)) && w <= MgShoulderMaxM) continue;   // a shoulder
-                    if (a.type == 0 && b.type == 0 && seps.Count > 2) continue;
-                    if (a.type == 1 && a.yellow) continue;                                                              // left of a left edge line
-                    bl.Add(new MgBand { a = a.x, b = b.x, ta = a.type, tb = b.type, ya = a.yellow, track = -1 });
+                    // a shoulder: outside an edge line (right of the right edge line's column, left of the left one's)
+                    if (a.type == 0 && b.type == 1 && b.edgeM && w <= MgShoulderMaxM) continue;
+                    if (b.type == 0 && a.type == 1 && (a.edgeP || a.yellow) && w <= MgShoulderMaxM) continue;
+                    if (a.type == 0 && b.type == 0) continue;                                                           // no paint either side: not a marked lane
+                    if (a.type == 1 && a.yellow) continue;                                                              // left of a yellow left edge line
+                    bl.Add(new MgBand { a = a.x, b = b.x, ta = a.type, tb = b.type, ya = a.yellow, track = -1, lim = a.type == 0 || b.type == 0 ? MgLaneWideAtEdgeM : MgLaneWideM });
                 }
             }
             var lanes = new List<MgLane>(16);
@@ -734,7 +813,7 @@ namespace PSXRacing.EditorTools
                     var b = bl[i];
                     if (b.track >= 0) continue;
                     b.track = lanes.Count; bl[i] = b;
-                    var ln = new MgLane { j0 = j, j1 = j }; ln.a.Add(b.a); ln.b.Add(b.b); ln.bothSolid = b.ta == 1 && b.tb == 1;
+                    var ln = new MgLane { j0 = j, j1 = j }; ln.a.Add(b.a); ln.b.Add(b.b); ln.lim.Add(b.lim); ln.bothSolid = b.ta == 1 && b.tb == 1;
                     lanes.Add(ln);
                 }
                 if (j + 1 >= n) continue;
@@ -755,7 +834,7 @@ namespace PSXRacing.EditorTools
                     if ((usedI & (1 << i)) != 0 || (usedK & (1 << k)) != 0) continue;
                     usedI |= 1 << i; usedK |= 1 << k;
                     var c = nx[k]; c.track = bl[i].track; nx[k] = c;
-                    var me = lanes[c.track]; me.a.Add(c.a); me.b.Add(c.b); me.j1 = j + 1; if (!(c.ta == 1 && c.tb == 1)) me.bothSolid = false;
+                    var me = lanes[c.track]; me.a.Add(c.a); me.b.Add(c.b); me.lim.Add(c.lim); me.j1 = j + 1; if (!(c.ta == 1 && c.tb == 1)) me.bothSolid = false;
                 }
             }
             // a gore: solid lines both sides and its width running out as a wedge
@@ -782,7 +861,7 @@ namespace PSXRacing.EditorTools
                     int k0 = -1;
                     for (int k = 0; k <= cnt; k++)
                     {
-                        bool wide = k < cnt && W(k) > MgLaneWideM;
+                        bool wide = k < cnt && W(k) > ln.lim[k];
                         if (wide && k0 < 0) k0 = k;
                         if (!wide && k0 >= 0)
                         {
@@ -792,14 +871,14 @@ namespace PSXRacing.EditorTools
                             if (len >= 8f && !taper)
                             {
                                 var sc = st[ln.j0 + (k0 + k - 1) / 2]; int km = (k0 + k - 1) / 2;
-                                MgEvent1(seenEv, "Y2w", p.node, sc.c + sc.nl * (0.5f * (ln.a[km] + ln.b[km])), wMax, len, string.Format(MgInv, "a painted lane {0:0.0} m wide for {1:0} m with no line to split it and no taper", wMax, len), ref p.y2w);
+                                if (Own(sc.u)) MgEvent1(seenEv, "Y2w", p.node, sc.c + sc.nl * (0.5f * (ln.a[km] + ln.b[km])), wMax, len, string.Format(MgInv, "a painted lane {0:0.0} m wide for {1:0} m with no line to split it and no taper", wMax, len), ref p.y2w);
                             }
                             k0 = -1;
                         }
                     }
                 }
-                // where it ends (not at the end of what was read)
-                if (ln.j1 >= n - 2) continue;
+                // where it ends (not at the end of what was read; on the place's own stretch)
+                if (ln.j1 >= n - 2 || !Own(st[ln.j1].u)) continue;
                 {
                     int ke = cnt - 1; float wEnd = W(ke), wMax = wEnd; int kMax = ke;
                     for (int k = ke; k >= Mathf.Max(0, ke - 60); k--) if (W(k) > wMax + 0.05f) { wMax = W(k); kMax = k; }
@@ -821,7 +900,7 @@ namespace PSXRacing.EditorTools
                     if (!paved) { MgEvent1(seenEv, "Y2e", p.node, at, wEnd, 0f, string.Format(MgInv, "a painted lane {0:0.0} m wide ends with no pavement ahead", wEnd), ref p.y2e); continue; }
                     MgBand into = default; bool found = false;
                     foreach (var b in bands[ln.j1 + 1]) if (xn >= b.a && xn <= b.b) { into = b; found = true; break; }
-                    if (found && into.b - into.a > MgLaneWideM)
+                    if (found && into.b - into.a > into.lim)
                         MgEvent1(seenEv, "Y2w", p.node, at, into.b - into.a, 0f, string.Format(MgInv, "a painted lane {0:0.0} m wide ends at full width into a lane {1:0.0} m wide (its line stops, no taper)", wEnd, into.b - into.a), ref p.y2w);
                     else if (found)
                         MgEvent1(seenEv, "Y2s", p.node, at, wEnd, 0f, string.Format(MgInv, "a painted lane {0:0.0} m wide is squeezed out sideways into a lane {1:0.0} m wide with no taper", wEnd, into.b - into.a), ref p.y2s);
