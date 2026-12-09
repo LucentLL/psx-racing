@@ -452,6 +452,26 @@ namespace PSXRacing.EditorTools
             }
             tiles.Sort((a, b) => a.tz != b.tz ? a.tz.CompareTo(b.tz) : a.tx.CompareTo(b.tx));
             line($"MERGES '{tag}': graph {map.graphHash:x8}; {all} merges and splits of one-way roads in the city, {places.Count} read{partNote}; {tiles.Count} road tiles to build");
+            line("  the fix: " + LineModel.MergeReport() + (MergeFix.On && CityMeshes.MergeThroughNodes.Count > 0 ? "; through pair from the lane data at n" + string.Join(", n", CityMeshes.MergeThroughNodes) : ""));
+            if (MergeFix.On)
+            {
+                // the tiles the alignment touches (every moved edge, and 40 m round it), for the line gate's PSX_LG_TILES A/B
+                var tl = new StringBuilder(); var seenA = new HashSet<long>();
+                foreach (int ei in CityMeshes.MergeAlignEdges)
+                {
+                    var e = map.edges[ei];
+                    for (float s = 0f; ; s += 4f)
+                    {
+                        var pt = e.PointAt(Mathf.Min(s, e.length));
+                        int x0 = Mathf.FloorToInt((pt.x - 40f) / T), x1 = Mathf.FloorToInt((pt.x + 40f) / T), z0 = Mathf.FloorToInt((pt.y - 40f) / T), z1 = Mathf.FloorToInt((pt.y + 40f) / T);
+                        for (int tx = x0; tx <= x1; tx++) for (int tz = z0; tz <= z1; tz++) if (seenA.Add(((long)tx << 32) ^ (uint)tz)) tl.Append(tx).Append(' ').Append(tz).Append((char)10);
+                        if (s >= e.length) break;
+                    }
+                }
+                File.WriteAllText(Path.Combine(root, "city_sanity_merges_tiles.txt"), tl.ToString());
+                File.WriteAllLines(Path.Combine(root, "city_sanity_merges_align_log.txt"), CityMeshes.MergeAlignLog);
+                line($"  {CityMeshes.MergeAlignEdges.Count} edges moved, {seenA.Count} tiles (city_sanity_merges_tiles.txt)");
+            }
 
             var noBld = new Dictionary<long, List<CityBuildings.B>>();
             bool tapWas = CityMeshes.RecordTap;

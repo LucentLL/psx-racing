@@ -48,17 +48,20 @@ namespace PSXRacing.City
     /// own measure, |2 turn(6 m) - turn(12 m)| of <see cref="MaKinkDeg"/> or more: a curve running smoothly through
     /// the node is left as the map has it). A move under 5 cm is not made;
     /// a move over <see cref="MaCapM"/> is not made either (counted: the map's own geometry is too far off to
-    /// reshape blind). The node itself never moves; a plain 2-arm joint inside a reshaped stretch moves with it.
+    /// reshape blind), nor one over <see cref="MaStructCapM"/> on a deck or in a tunnel, nor any on a road whose edges are measured, nor one that would bring the pavement within
+    /// <see cref="MaFrontM"/> of a building (the walk moves with the curb, the wall does not). The node itself never moves; a plain 2-arm joint inside a reshaped stretch moves with it.
     /// </summary>
     public static partial class CityMeshes
     {
-        public const float MaReachM = 150f, MaTrunkM = 40f, MaMinM = 12f, MaCapM = 4f, MaNoseDeg = 0.5f, MaMinMoveM = 0.05f, MaBranchMaxDeg = 35f, MaKinkDeg = 0.75f, MaBranchMinDeg = 1.5f, MaStructCapM = 0.3f;
+        public const float MaReachM = 150f, MaTrunkM = 40f, MaMinM = 12f, MaCapM = 4f, MaNoseDeg = 0.5f, MaMinMoveM = 0.05f, MaBranchMaxDeg = 35f, MaKinkDeg = 0.75f, MaBranchMinDeg = 1.5f, MaStructCapM = 0.3f, MaFrontM = 6f;
         /// <summary>PSX_CITY_MERGEFIX_ALIGN: "all" (default: trunks, through legs and branches), "thru" (no branch),
         /// "0" (no alignment: the through-road rule alone).</summary>
         public static string MergeAlignMode = MaModeOf(System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_ALIGN"));
         static string MaModeOf(string v) { v = (v ?? "").Trim().ToLowerInvariant(); return v == "0" || v == "off" ? "0" : v == "thru" ? "thru" : "all"; }
-        public static int MaRoundabouts, MaSmooth, MaThroughByLanes;
+        public static int MaRoundabouts, MaSmooth, MaThroughByLanes, MaFront;
         public static readonly List<string> MergeAlignLog = new List<string>();
+        /// <summary>The edges whose points the last <see cref="MergeAlign"/> moved.</summary>
+        public static readonly List<int> MergeAlignEdges = new List<int>();
         public static int MaNodes, MaMouths, MaTrunks, MaThrough, MaBranches, MaOverCap, MaShort, MaNoNose, MaEdgesMoved, MaPointsMoved, MaJointsMoved, MaBranchFlat;
         public static float MaMaxMove, MaMs;
 
@@ -101,7 +104,7 @@ namespace PSXRacing.City
         }
 
         /// <summary>An arm walked away from a node through plain one-way 2-arm joints.</summary>
-        static MaChain MaWalk(CityMap map, CityMap.Edge first, int node, float reach)
+        static MaChain MaWalk(CityMap map, CityMap.Edge first, int node, float reach, bool readOnly = false)
         {
             var ch = new MaChain();
             var cur = first; int at = node;
@@ -124,7 +127,7 @@ namespace PSXRacing.City
                 if (ch.length >= reach) break;
                 var nx = map.edges[arms[0] == cur.index ? arms[1] : arms[0]];
                 if (nx == cur || nx.a == nx.b || !nx.oneway || (nx.a == far) != fromA) { ch.endsAtJunction = true; break; }
-                if (nx.bridge || nx.tunnel) break;          // never on along a structure
+                if (!readOnly && (nx.bridge || nx.tunnel || MaMeasured(nx))) break;   // never laid on along a structure or a measured road
                 cur = nx; at = far;
             }
             return ch;
@@ -135,7 +138,9 @@ namespace PSXRacing.City
         static float MaRoom(MaChain ch) => ch.endsAtJunction ? 0.45f * ch.length : ch.length - 3f;
         /// <summary>The largest move allowed on a road's first piece: a deck or a tunnel is held within
         /// <see cref="MaStructCapM"/> (its structure, its twin and what it spans stand where they are).</summary>
-        static float MaCapOf(CityMap.Edge first, float cap) => first.bridge || first.tunnel ? Mathf.Min(cap, MaStructCapM) : cap;
+        static float MaCapOf(CityMap.Edge first, float cap) => MaMeasured(first) ? 0f : first.bridge || first.tunnel ? Mathf.Min(cap, MaStructCapM) : cap;
+        /// <summary>A road whose pavement edges are MEASURED (JunctionMeasures: offsets off its own line) keeps its line.</summary>
+        static bool MaMeasured(CityMap.Edge e) { var m = JunctionMeasures.Current; return m != null && m.edges.ContainsKey(e.index); }
 
         /// <summary>A cubic from p0 (leaving along d0) to p1 (running on along d1), sampled evenly by length.</summary>
         static void MaCubic(Vector2 p0, Vector2 d0, Vector2 p1, Vector2 d1, List<Vector2> pts, List<float> len)
@@ -161,11 +166,63 @@ namespace PSXRacing.City
             return Vector2.LerpUnclamped(pts[lo], pts[hi], seg > 1e-6f ? (target - len[lo]) / seg : 0f);
         }
 
+        // ---- buildings: a road is not laid toward a frontage (the walk moves with the curb, the wall does not) ----
+        static Dictionary<long, List<int>> maFoot; static CityMap maFootMap;
+        const float MaFootCell = 64f;
+        static void MaFootGrid(CityMap map)
+        {
+            maFootMap = map; maFoot = null;
+            if (map.footprints == null || map.footprints.Length == 0) return;
+            maFoot = new Dictionary<long, List<int>>(1 << 14);
+            for (int i = 0; i < map.footprints.Length; i++)
+            {
+                var f = map.footprints[i];
+                if (f == null || f.pts == null || f.pts.Length < 3) continue;
+                float x0 = float.MaxValue, z0 = float.MaxValue, x1 = float.MinValue, z1 = float.MinValue;
+                foreach (var q in f.pts) { if (q.x < x0) x0 = q.x; if (q.x > x1) x1 = q.x; if (q.y < z0) z0 = q.y; if (q.y > z1) z1 = q.y; }
+                int cx0 = Mathf.FloorToInt(x0 / MaFootCell), cx1 = Mathf.FloorToInt(x1 / MaFootCell), cz0 = Mathf.FloorToInt(z0 / MaFootCell), cz1 = Mathf.FloorToInt(z1 / MaFootCell);
+                if (cx1 - cx0 > 12 || cz1 - cz0 > 12) continue;
+                for (int cx = cx0; cx <= cx1; cx++)
+                    for (int cz = cz0; cz <= cz1; cz++)
+                    {
+                        long k = ((long)cx << 32) ^ (uint)cz;
+                        if (!maFoot.TryGetValue(k, out var l)) maFoot[k] = l = new List<int>(4);
+                        l.Add(i);
+                    }
+            }
+        }
+        /// <summary>A building's wall within r of p, or p inside one.</summary>
+        static bool MaFrontage(Vector2 p, float r)
+        {
+            if (maFoot == null) return false;
+            int cx0 = Mathf.FloorToInt((p.x - r) / MaFootCell), cx1 = Mathf.FloorToInt((p.x + r) / MaFootCell), cz0 = Mathf.FloorToInt((p.y - r) / MaFootCell), cz1 = Mathf.FloorToInt((p.y + r) / MaFootCell);
+            float r2 = r * r;
+            for (int cx = cx0; cx <= cx1; cx++)
+                for (int cz = cz0; cz <= cz1; cz++)
+                {
+                    if (!maFoot.TryGetValue(((long)cx << 32) ^ (uint)cz, out var l)) continue;
+                    foreach (int fi in l)
+                    {
+                        var pts = maFootMap.footprints[fi].pts; bool inside = false;
+                        for (int a = pts.Length - 1, b = 0; b < pts.Length; a = b++)
+                        {
+                            Vector2 dd = pts[b] - pts[a]; float l2 = dd.sqrMagnitude;
+                            float tt = l2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(p - pts[a], dd) / l2) : 0f;
+                            if ((pts[a] + dd * tt - p).sqrMagnitude < r2) return true;
+                            if ((pts[b].y > p.y) != (pts[a].y > p.y) && p.x < (pts[a].x - pts[b].x) * (p.y - pts[b].y) / (pts[a].y - pts[b].y) + pts[b].x) inside = !inside;
+                        }
+                        if (inside) return true;
+                    }
+                }
+            return false;
+        }
+
         static readonly List<Vector2> maPts = new List<Vector2>(512); static readonly List<float> maLen = new List<float>(512);
         static readonly List<(int k, Vector2 q)> maMoves = new List<(int, Vector2)>(128);
 
         /// <summary>Lay the chain's points between d0 and d1 (chain distances) on the cubic from (p0, dir0) to
-        /// (p1, dir1). Returns the largest move (0: none made, under the least move or over the cap: -1).</summary>
+        /// (p1, dir1). Returns the largest move (0: none made, under the least move; over the cap: -1; toward a
+        /// building's frontage: -2).</summary>
         static float MaLay(CityMap map, MaChain ch, float d0, float d1, Vector2 p0, Vector2 dir0, Vector2 p1, Vector2 dir1, float cap, HashSet<int> touched, bool commit = true)
         {
             MaCubic(p0, dir0, p1, dir1, maPts, maLen);
@@ -181,6 +238,9 @@ namespace PSXRacing.City
             }
             if (worst < MaMinMoveM) return 0f;
             if (worst > cap) return -1f;
+            // toward a frontage: a point moved 0.3 m or more whose pavement would stand within MaFrontM of a wall
+            foreach (var (k, q) in maMoves)
+                if ((q - ch.p[k]).sqrMagnitude >= 0.09f && MaFrontage(q, map.edges[ch.e0[k]].HalfMax + MaFrontM)) return -2f;
             if (!commit) return worst;
             foreach (var (k, q) in maMoves)
             {
@@ -292,8 +352,9 @@ namespace PSXRacing.City
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
             MergeAlignLog.Clear();
-            MaNodes = MaMouths = MaTrunks = MaThrough = MaBranches = MaOverCap = MaShort = MaNoNose = MaEdgesMoved = MaPointsMoved = MaJointsMoved = MaBranchFlat = MaRoundabouts = MaSmooth = MaThroughByLanes = 0; MaMaxMove = 0f;
+            MaNodes = MaMouths = MaTrunks = MaThrough = MaBranches = MaOverCap = MaShort = MaNoNose = MaEdgesMoved = MaPointsMoved = MaJointsMoved = MaBranchFlat = MaRoundabouts = MaSmooth = MaThroughByLanes = MaFront = 0; MaMaxMove = 0f;
             var touched = new HashSet<int>();
+            MaFootGrid(map);
             var todo = new List<(int n, CityMap.Edge trunk, CityMap.Edge thru, CityMap.Edge branch, Vector2 tau)>(2048);
             for (int n = 0; n < map.nodes.Length; n++)
             {
@@ -327,7 +388,7 @@ namespace PSXRacing.City
                 var branch = thru == la ? lb : la;
                 // a mitred node: the other leg clips onto the through pair (within 60 deg of one of them)
                 if (thru == null || Mathf.Max(Vector2.Dot(OutDir(branch, n), OutDir(thru, n)), Vector2.Dot(OutDir(branch, n), dT)) < BranchCos) { MaMouths++; continue; }
-                var tch = MaWalk(map, trunk, n, MaTrunkM + 10f);
+                var tch = MaWalk(map, trunk, n, MaTrunkM + 10f, readOnly: true);
                 var tau = (tch.At(Mathf.Min(30f, tch.length), out _) - map.nodes[n]).normalized;
                 todo.Add((n, trunk, thru, branch, tau));
             }
@@ -337,7 +398,7 @@ namespace PSXRacing.City
             {
                 var node = map.nodes[n];
                 // only where the map has an angle point at the node (a curve running smoothly through it is left)
-                if (MaKink(MaWalk(map, thru, n, 30f), MaWalk(map, trunk, n, 30f), 6f) < MaKinkDeg) { MaSmooth++; continue; }
+                if (MaKink(MaWalk(map, thru, n, 30f, readOnly: true), MaWalk(map, trunk, n, 30f, readOnly: true), 6f) < MaKinkDeg) { MaSmooth++; continue; }
                 {
                     var ch = MaWalk(map, trunk, n, MaTrunkM + 10f);
                     float d = Mathf.Min(MaTrunkM, MaRoom(ch));
@@ -357,6 +418,7 @@ namespace PSXRacing.City
                         var p1 = ch.At(d, out var dir1);
                         float mv = MaLay(map, ch, 0f, d, node, -tau, p1, dir1, MaCapOf(thru, MaCapM), touched);
                         if (mv > 0f) { MaThrough++; if (MergeAlignLog.Count < 400 && mv > 1f) MergeAlignLog.Add($"n{n}: through leg e{thru.index} laid tangent over {d:0} m, largest move {mv:0.00} m"); }
+                        else if (mv == -2f) MaFront++;
                         else if (mv < 0f) { MaOverCap++; if (MergeAlignLog.Count < 400) MergeAlignLog.Add($"n{n}: through leg e{thru.index} would move over {MaCapM:0} m (left)"); }
                     }
                 }
@@ -366,7 +428,7 @@ namespace PSXRacing.City
             foreach (var (n, trunk, thru, branch, tau) in todo)
             {
                 var node = map.nodes[n];
-                var H = MaWalk(map, thru, n, 320f);
+                var H = MaWalk(map, thru, n, 320f, readOnly: true);
                 var B = MaWalk(map, branch, n, 520f);
                 if (B.p.Count < 3 || H.p.Count < 2) continue;
                 // which side of the host the branch runs on (the chains run away from the node)
@@ -407,6 +469,7 @@ namespace PSXRacing.City
                 float capB = MaCapOf(branch, MaCapM);
                 float mvA = MaLay(map, B, dN, dN + dB, pN, tN, p1, dir1, capB, touched, commit: false);
                 float mvB = MaLay(map, B, 0f, dN, node, dir0, pN, tN, capB, touched, commit: false);
+                if (mvA == -2f || mvB == -2f) { MaFront++; continue; }
                 if (mvA < 0f || mvB < 0f) { MaOverCap++; if (MergeAlignLog.Count < 400) MergeAlignLog.Add($"n{n}: branch e{branch.index} would move over {capB:0.0} m at its nose {dN:0} m out ({theta:0.0} deg; left)"); continue; }
                 if (mvA <= 0f && mvB <= 0f) { MaBranchFlat++; continue; }
                 // the far part first (the near part's distances do not change it), then the run into the node
@@ -423,8 +486,10 @@ namespace PSXRacing.City
                 e.length = acc;
             }
             MaEdgesMoved = touched.Count;
+            MergeAlignEdges.Clear(); MergeAlignEdges.AddRange(touched); MergeAlignEdges.Sort();
+            maFoot = null; maFootMap = null;
             MaMs = (float)clock.Elapsed.TotalMilliseconds;
-            LineModel.SetMergeReport($"align '{MergeAlignMode}': {MaNodes} merges and splits of one-way roads ({MaRoundabouts} more at roundabouts, not touched); the through road taken from the lane data at {MaThroughByLanes}; {MaTrunks} trunks, {MaThrough} through legs and {MaBranches} branches laid again ({MaEdgesMoved} edges, {MaPointsMoved} points, {MaJointsMoved} joints; largest move {MaMaxMove:0.00} m); left: {MaSmooth} with no angle point at the node, {MaMouths} junction mouths, {MaBranchFlat} branches within {MaBranchMinDeg:0.0} deg of their host at the nose, {MaNoNose} never beside it, {MaShort} too short, {MaOverCap} over {MaCapM:0} m; {MaMs:0} ms");
+            LineModel.SetMergeReport($"align '{MergeAlignMode}': {MaNodes} merges and splits of one-way roads ({MaRoundabouts} more at roundabouts, not touched); the through road taken from the lane data at {MaThroughByLanes}; {MaTrunks} trunks, {MaThrough} through legs and {MaBranches} branches laid again ({MaEdgesMoved} edges, {MaPointsMoved} points, {MaJointsMoved} joints; largest move {MaMaxMove:0.00} m); left: {MaSmooth} with no angle point at the node, {MaMouths} junction mouths, {MaBranchFlat} branches within {MaBranchMinDeg:0.0} deg of their host at the nose, {MaNoNose} never beside it, {MaShort} too short, {MaOverCap} over {MaCapM:0} m (0.3 m on a deck, none on a measured road), {MaFront} toward a building within {MaFrontM:0} m of the pavement; {MaMs:0} ms");
             return MaEdgesMoved;
         }
     }

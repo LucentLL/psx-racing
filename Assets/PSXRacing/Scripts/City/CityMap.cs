@@ -1205,8 +1205,8 @@ namespace PSXRacing.City
             // round A (12-08, PSX_CITY_MERGEFIX): the legs of every merge and split of one-way roads laid tangent to
             // their trunk and beside each other (CityMeshes.MergeAlign.cs), before any index, the twin decks and the
             // elevation solve read the lines (the graph hash above is the file's own)
-            if (MergeFix.On) CityMeshes.MergeAlign(map);
             if (bld != null) map.ParseFootprints(bld);
+            if (MergeFix.On) CityMeshes.MergeAlign(map);
             map.BuildHashes();
             // the twin-deck table (plan B1): from the graph, before the solve
             // that holds each pair to one height
