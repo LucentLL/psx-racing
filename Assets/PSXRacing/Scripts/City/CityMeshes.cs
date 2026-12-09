@@ -4253,19 +4253,6 @@ namespace PSXRacing.City
             float tw = tex.texW;
             // roads pass L6: a span carrying lane-use paint is drawn as columns
             bool marks = lay.m.Length > 0 && tex.m.Length > 0 && SpanMarks(e, A.s, B.s);
-            // (round A, 12-09, PSX_CITY_MERGEFIX_CUT) THE STEP AT A MERGE ZONE'S NOSE. The host widens by its joining lanes
-            // in a span 2 cm long, and the span was drawn in the host's columns, each from where it was to where it is
-            // past the step: the shoulder's column - the one with the rumble strip in it - ran 3.7 or 7.3 m sideways in
-            // those 2 cm, a hairline of its light and dark texels across the joining lanes at the gore's point (the
-            // owner's join, 12-09: "a seam of white specks"). Such a span is plain pavement.
-            if (B.s - A.s < 0.06f && A.s - B.s < 0.06f && !A.collapsed && !B.collapsed
-                && (Mathf.Abs(latLB - latLA) > 0.5f || Mathf.Abs(latRB - latRA) > 0.5f) && MergeCutAt(e))
-            {
-                float g0 = (tex.bandLo + 0.25f) / tw, g1 = (tex.bandHi + 0.75f) / tw;
-                bk.Quad(A.L, B.L, B.R, A.R, new Vector2(g1, v0), new Vector2(g1, v1), new Vector2(g0, v1), new Vector2(g0, v0));
-                RibbonQuads++;
-                return 0;
-            }
             if (IsJcl(e) && !A.collapsed && !B.collapsed)
             {
                 // Five Points round 4: a short link inside a junction complex
@@ -4385,11 +4372,18 @@ namespace PSXRacing.City
                         float uL, uR;
                         if (lay.isDefault) GapOf(lay, kn, prevK, out uL, out uR);
                         else { uL = (tex.bandHi + 0.75f) / tw; uR = (tex.bandLo + 0.25f) / tw; }
+                        // (round A, 12-09, PSX_CITY_MERGEFIX_CUT) THE STEP AT A MERGE ZONE'S NOSE. The host widens by its
+                        // joining lanes in a span 2 cm long, and the pavement strip beside its edge line - the shoulder's,
+                        // with the rumble strip in its texels - was drawn from 3 m wide to 10 m wide across that span: a
+                        // hairline of the rumble strip's light and dark texels across the joining lanes at the gore's
+                        // point (the owner's join, 12-09: "a seam of white specks"). That strip takes plain pavement.
+                        bool stepWide = B.s - A.s < 0.06f && A.s - B.s < 0.06f && Mathf.Abs((nB - cB) - (nA - cA)) > 0.5f && MergeCutAt(e);
+                        if (stepWide) { uL = (tex.bandHi + 0.75f) / tw; uR = (tex.bandLo + 0.25f) / tw; }
                         if (JointStripsOn)
                         {
                             // (round D, CityMeshes.Joints.cs) a strip narrower than its paint-free band takes the band's
                             // texels at their own scale (from the side its only line is on; else from the middle)
-                            int anc = !lay.isDefault ? 0 : prevK < 0 && !edge ? 1 : edge && prevK >= 0 ? -1 : 0;   // (the gap beside an edge line holds its rumble strip)
+                            int anc = !lay.isDefault || stepWide ? 0 : prevK < 0 && !edge ? 1 : edge && prevK >= 0 ? -1 : 0;   // (the gap beside an edge line holds its rumble strip)
                             TrueBand(tex.W, uL, uR, nA - cA, anc, out float uLA, out float uRA);
                             TrueBand(tex.W, uL, uR, nB - cB, anc, out float uLB, out float uRB);
                             Strip4(bk, A, B, latLA, latRA, latLB, latRB, cA, cB, nA, nB, uLA, uRA, uLB, uRB, v0, v1);
