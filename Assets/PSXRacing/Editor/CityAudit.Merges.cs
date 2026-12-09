@@ -506,6 +506,11 @@ namespace PSXRacing.EditorTools
             }
             tiles.Sort((a, b) => a.tz != b.tz ? a.tz.CompareTo(b.tz) : a.tx.CompareTo(b.tx));
             line($"MERGES '{tag}': graph {map.graphHash:x8}; {all} merges and splits of one-way roads in the city, {places.Count} read{partNote}; {tiles.Count} road tiles to build");
+            {
+                var zr = new StringBuilder();
+                foreach (var kv in CityMeshes.ZoneRejects) zr.Append(zr.Length > 0 ? "; " : "").Append(kv.Key).Append(' ').Append(kv.Value);
+                line($"  merge zones built {CityMeshes.Zones.Count}; branches turned away: {zr}");
+            }
             line("  the fix: " + LineModel.MergeReport() + (MergeFix.On && CityMeshes.MergeThroughNodes.Count > 0 ? "; through pair from the lane data at n" + string.Join(", n", CityMeshes.MergeThroughNodes) : ""));
             if (MergeFix.On)
             {
