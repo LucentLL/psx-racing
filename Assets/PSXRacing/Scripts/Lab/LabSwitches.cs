@@ -477,6 +477,13 @@ namespace PSXRacing
                 look = "Built into the city tiles: a building that is not a house stands on the ground in front of its entrance - a shopfront's bays step with the walk or lot, a stone plinth where the ground falls away - not on its lowest corner (OLD: on a slope the lot or walk climbs the shop glass). Default NEW from PC108 (whole city: storefronts sunk more than 15 cm 12,441 -> 1,824; 54 more strip-centre bays sit a step high, round B2's); PSX_CITY_FLOORFIX=0 = the old floors. A city bake.",
                 env = new[] { "PSX_CITY_FLOORFIX" }, requires = "CityMeshes.FloorFixOn",
             });
+            // city roads round 3 C (12-08, "seeing through gaps in bridges while driving under them")
+            Register(new LabRow
+            {
+                id = "bridgefix", group = LabGroup.World, name = "BRIDGES CLOSED (NOTHING SEEN THROUGH)", when = LabWhen.BuiltIn,
+                look = "Built into the city tiles: under and beside every bridge the deck, its parapets, girders, abutments and the walls beside its ends close - no slit shows the sky, the far rail or a building through the bridge. PSX_CITY_BRIDGEFIX=0 = the bridges as PC108 drew them. A city bake.",
+                env = new[] { "PSX_CITY_BRIDGEFIX" }, requires = "CityMeshes.BridgeFixOn",
+            });
             Register(new LabRow
             {
                 id = "baymarks", group = LabGroup.World, name = "TURN BAY MARKINGS", when = LabWhen.BuiltIn,
