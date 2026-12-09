@@ -372,7 +372,11 @@ namespace PSXRacing.City
         // too (two tapers share it); the run less 30 m of full-width lane (at least half the run) where it ends at
         // a junction, a merge or a split. Never shorter than before. A merge, a split and a junction are not joints
         // (LengthFor's other paths, round A's).
-        static readonly bool jfTapers = System.Environment.GetEnvironmentVariable("PSX_CITY_JOINTFIX_TAPERS") != "0";
+        // OPT-IN (PSX_CITY_JOINTFIX_TAPERS=1): on the Uptown box it took K1 97 -> 91 and the gate's SJOG 78 -> 74 but raised
+        // CONT 123 -> 129 (a lane line starting where a 200 m taper reaches full width reads as "ends with the pavement's
+        // width unchanged"); the 3.0 m rule below was added for that and is NOT measured yet. It changes some 1,300
+        // tapers city-wide, so it stays off until a whole-city line gate has seen it.
+        static readonly bool jfTapers = System.Environment.GetEnvironmentVariable("PSX_CITY_JOINTFIX_TAPERS") == "1";
 
         /// <summary>LinesAt's hook (Shift): a line with no partner in the narrow layout - the line of the lane a
         /// taper opens or ends - was painted only where the taper is at full width. Over MUTCD's longer taper the
