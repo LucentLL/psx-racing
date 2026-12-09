@@ -32,8 +32,11 @@ namespace PSXRacing.EditorTools
     ///        surface; a one-way road looks ahead only), and BESIDE the bridge (25 and 60 m out from each side,
     ///        1.6 m over whatever is drawn there). A sight line from an eye to a probe is SEEN THROUGH when
     ///          (a) nothing drawn faces the eye before the probe (the eye looks INTO the solid), or
-    ///          (b) the first face it meets at the bridge is a BACK face (the renderer culls it: the eye looks
-    ///              through the piece at whatever lies behind - the sky, the far rail, a building).
+    ///          (b) the first face it meets at the bridge is a BACK face (the renderer culls it) and the line
+    ///              then runs on more than a metre before a face that faces the eye, or meets none: the eye
+    ///              looks through the piece at what lies behind - the sky, the far rail, a building. (A back
+    ///              face with a drawn face a hand behind it - a one-sided face standing in the ground - hides
+    ///              nothing: (a) is then judged on the first face that faces the eye.)
     ///        Cases = stretches of one side of one run (sections no more than 2 m apart), each with its
     ///        length, the widest opening at the worst eye (metres, and pixels at 3832 x 2054: 0.52 mrad a
     ///        pixel, the chase camera's 56 deg vertical field) and its kind. A case needs two sight lines.
@@ -728,26 +731,99 @@ namespace PSXRacing.EditorTools
         }
 
         // ------------------------------------------------------------------ the sight lines
+        /// <summary>A sight line that meets a BACK face first has looked through that piece only if it then runs on
+        /// more than this before a face that faces the eye (or meets none): a one-sided face standing in the
+        /// ground, or flat against another piece, is culled and what stands a hand behind it is drawn - nothing
+        /// is seen through.</summary>
+        const float BsThroughM = 1f;
+        static int[] bsKind = new int[0]; static float[] bsBackAt = new float[0]; static byte[] bsBackMesh = new byte[0];
+        static readonly List<int> bsPending = new List<int>(4096);
+
         static void BsCast(List<BsRay> rayList, List<BsEye> eyes, List<BsTarget> targets, List<BsSec> secs, Dictionary<long, BsFind> finds,
                            ref long rays, ref long seeRays, ref long backElsewhere)
         {
             int n = rayList.Count;
             var swCast = System.Diagnostics.Stopwatch.StartNew();
+            if (bsKind.Length < n) { bsKind = new int[n + n / 4]; bsBackAt = new float[n + n / 4]; bsBackMesh = new byte[n + n / 4]; }
             var cmds = new NativeArray<RaycastCommand>(n, Allocator.TempJob);
             var hits = new NativeArray<RaycastHit>(n, Allocator.TempJob);
             try
             {
-                var qp = new QueryParameters(~0, false, QueryTriggerInteraction.Ignore, true);   // back faces too: the first face of either side
+                // 1. the first face of either side
+                var qp = new QueryParameters(~0, false, QueryTriggerInteraction.Ignore, true);
                 for (int i = 0; i < n; i++)
                 {
                     var ry = rayList[i];
                     var from = eyes[ry.eye].p;
-                    var d = (targets[ry.target].p - from) / ry.dT;
-                    cmds[i] = new RaycastCommand(from, d, qp, ry.dT + BsPastM);
+                    cmds[i] = new RaycastCommand(from, (targets[ry.target].p - from) / ry.dT, qp, ry.dT + BsPastM);
                 }
                 RaycastCommand.ScheduleBatch(cmds, hits, 256).Complete();
                 rays += n;
-                // per (eye, section, column): the metres seen through
+                bsPending.Clear();
+                for (int i = 0; i < n; i++)
+                {
+                    var ry = rayList[i]; var tg = targets[ry.target];
+                    int probeKind = tg.type == 2 ? 0 : tg.type == 0 ? BkEdge : tg.type == 1 ? BkRail : tg.type == 3 ? BkUnder : BkFill;
+                    var hit = hits[i];
+                    bsKind[i] = 0;
+                    if (hit.normal == Vector3.zero) { bsKind[i] = probeKind; continue; }   // nothing at all: the probe is reached
+                    bool back = false; byte mk = BmOther;
+                    if (bsMeshes.TryGetValue(hit.colliderEntityId, out var m))
+                    {
+                        mk = m.kind;
+                        int ti = hit.triangleIndex * 3;
+                        if (ti >= 0 && ti + 2 < m.t.Length)
+                        {
+                            Vector3 a = m.v[m.t[ti]], b = m.v[m.t[ti + 1]], c = m.v[m.t[ti + 2]];
+                            var dir = (tg.p - eyes[ry.eye].p) / ry.dT;
+                            back = Vector3.Dot(Vector3.Cross(b - a, c - a), dir) > 0f;
+                        }
+                    }
+                    if (!back) { if (hit.distance >= ry.dT - 0.004f) bsKind[i] = probeKind; continue; }   // a face toward the eye: before the probe, or not
+                    // a back face first: the renderer culls it - what does the eye see behind it? (2)
+                    bsBackAt[i] = hit.distance; bsBackMesh[i] = mk;
+                    bsPending.Add(i);
+                }
+                // 2. behind a back face: the first face TOWARD the eye on the same line
+                if (bsPending.Count > 0)
+                {
+                    int m2 = bsPending.Count;
+                    var cmds2 = new NativeArray<RaycastCommand>(m2, Allocator.TempJob);
+                    var hits2 = new NativeArray<RaycastHit>(m2, Allocator.TempJob);
+                    try
+                    {
+                        var qf = new QueryParameters(~0, false, QueryTriggerInteraction.Ignore, false);
+                        for (int j = 0; j < m2; j++)
+                        {
+                            var ry = rayList[bsPending[j]];
+                            var from = eyes[ry.eye].p;
+                            cmds2[j] = new RaycastCommand(from, (targets[ry.target].p - from) / ry.dT, qf, ry.dT + BsPastM);
+                        }
+                        RaycastCommand.ScheduleBatch(cmds2, hits2, 256).Complete();
+                        rays += m2;
+                        for (int j = 0; j < m2; j++)
+                        {
+                            int i = bsPending[j];
+                            var ry = rayList[i]; var tg = targets[ry.target];
+                            int probeKind = tg.type == 2 ? 0 : tg.type == 0 ? BkEdge : tg.type == 1 ? BkRail : tg.type == 3 ? BkUnder : BkFill;
+                            bool none = hits2[j].normal == Vector3.zero;
+                            float dF = none ? float.MaxValue : hits2[j].distance;
+                            bool through = none || dF - bsBackAt[i] > BsThroughM;
+                            if (through && bsBackAt[i] >= ry.dT - 3f)
+                            {
+                                byte mk = bsBackMesh[i];
+                                bsKind[i] = mk == BmRoads ? BkBackRoad : mk == BmBarriers ? BkBackBarrier : mk == BmStructure ? BkBackStructure : BkBackOther;
+                            }
+                            else
+                            {
+                                if (through) backElsewhere++;
+                                if (none || dF >= ry.dT - 0.004f) bsKind[i] = probeKind;   // no face toward the eye before the probe
+                            }
+                        }
+                    }
+                    finally { cmds2.Dispose(); hits2.Dispose(); }
+                }
+                // 3. per (eye, section, column): the metres seen through
                 int gEye = -1, gSec = -1, gCol = -99; float gM = 0f; int gKinds = 0, gRays = 0; Vector3 gAt = default; float gD = 0f, gElev = 0f; bool gAcross = false;
                 void Commit()
                 {
@@ -770,40 +846,11 @@ namespace PSXRacing.EditorTools
                         Commit();
                         gEye = ry.eye; gSec = tg.sec; gCol = tg.col; gM = 0f; gKinds = 0; gRays = 0;
                     }
-                    var hit = hits[i];
-                    bool any = hit.normal != Vector3.zero;
-                    int kind = 0;
-                    var from = eyes[ry.eye].p;
-                    var dir = (tg.p - from) / ry.dT;
-                    if (!any)
-                    {
-                        if (tg.type != 2) kind = tg.type == 0 ? BkEdge : tg.type == 1 ? BkRail : tg.type == 3 ? BkUnder : BkFill;
-                    }
-                    else
-                    {
-                        bool back = false; byte mk = BmOther;
-                        if (bsMeshes.TryGetValue(hit.colliderEntityId, out var m))
-                        {
-                            mk = m.kind;
-                            int ti = hit.triangleIndex * 3;
-                            if (ti >= 0 && ti + 2 < m.t.Length)
-                            {
-                                Vector3 a = m.v[m.t[ti]], b = m.v[m.t[ti + 1]], c = m.v[m.t[ti + 2]];
-                                back = Vector3.Dot(Vector3.Cross(b - a, c - a), dir) > 0f;
-                            }
-                        }
-                        if (back)
-                        {
-                            if (hit.distance < ry.dT - 3f) backElsewhere++;
-                            else kind = mk == BmRoads ? BkBackRoad : mk == BmBarriers ? BkBackBarrier : mk == BmStructure ? BkBackStructure : BkBackOther;
-                        }
-                        else if (tg.type != 2 && hit.distance >= ry.dT - 0.004f)
-                            kind = tg.type == 0 ? BkEdge : tg.type == 1 ? BkRail : tg.type == 3 ? BkUnder : BkFill;
-                    }
+                    int kind = bsKind[i];
                     if (kind == 0) continue;
                     seeRays++;
                     gKinds |= kind; gRays++; gM += tg.w; gAt = tg.p; gD = ry.dT; gAcross = tg.type == 3;
-                    gElev = Mathf.Asin(Mathf.Clamp(dir.y, -1f, 1f));
+                    gElev = Mathf.Asin(Mathf.Clamp((tg.p.y - eyes[ry.eye].p.y) / ry.dT, -1f, 1f));
                 }
                 Commit();
             }
