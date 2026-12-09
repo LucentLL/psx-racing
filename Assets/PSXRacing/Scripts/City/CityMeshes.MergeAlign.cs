@@ -479,7 +479,9 @@ namespace PSXRacing.City
         /// <summary>PSX_CITY_MERGEFIX_CUT (12-09): the cut at a merge zone's nose. The joining ribbon's last section lies
         /// on its host's cross-line at the nose N, its columns' corners between the host's own (the host has other
         /// columns there: it has just widened by the joining lanes) - T-junctions all along that line, a hairline of
-        /// whatever is behind showing as specks across the joining lanes. With the cut the last section laps
+        /// whatever is behind showing. With the cut (a) the host's 2 cm step span at N is plain pavement (it was drawn in
+        /// the host's columns, the shoulder's rumble strip dragged 7.3 m sideways across the joining lanes: the specks the
+        /// owner's join showed, CityMeshes.EmitRibbon) and (b) the joining ribbon's last section laps
         /// <see cref="MergeCutLapM"/> past N over the host's widened ribbon, at the host's height. (No paint is drawn
         /// across the step: the line gate's KINK / SURFACE at such a nose is its own chaining of the gore's closing line,
         /// which ends at N, into the outer edge line, which starts there.) "0" off;
@@ -539,6 +541,8 @@ namespace PSXRacing.City
         }
 
         public const float MergeCutLapM = 0.04f;
+        /// <summary>Is e the host that holds the nose of a zone the cut applies to? (EmitRibbon: the step span)</summary>
+        static bool MergeCutAt(CityMap.Edge e) => MergeFix.On && (MergeCutMode == "all" || (MergeCutMode == "nodes" && mergeCutHosts.Contains(e.index)));
         static bool MergeCutZone(MergeZone z) => MergeFix.On && z != null && (MergeCutMode == "all" || (MergeCutMode == "nodes" && mergeCutHosts.Contains(z.endHost) && MergeCutNodes.Contains(z.node)));
         /// <summary>Is (edge, s) within reach of a merge zone's nose on its host? (the line gate's excuse, CityAudit.LineGate)</summary>
         public static bool NearZoneNose(int edge, float s, float reach)

@@ -4253,6 +4253,19 @@ namespace PSXRacing.City
             float tw = tex.texW;
             // roads pass L6: a span carrying lane-use paint is drawn as columns
             bool marks = lay.m.Length > 0 && tex.m.Length > 0 && SpanMarks(e, A.s, B.s);
+            // (round A, 12-09, PSX_CITY_MERGEFIX_CUT) THE STEP AT A MERGE ZONE'S NOSE. The host widens by its joining lanes
+            // in a span 2 cm long, and the span was drawn in the host's columns, each from where it was to where it is
+            // past the step: the shoulder's column - the one with the rumble strip in it - ran 3.7 or 7.3 m sideways in
+            // those 2 cm, a hairline of its light and dark texels across the joining lanes at the gore's point (the
+            // owner's join, 12-09: "a seam of white specks"). Such a span is plain pavement.
+            if (B.s - A.s < 0.06f && A.s - B.s < 0.06f && !A.collapsed && !B.collapsed
+                && (Mathf.Abs(latLB - latLA) > 0.5f || Mathf.Abs(latRB - latRA) > 0.5f) && MergeCutAt(e))
+            {
+                float g0 = (tex.bandLo + 0.25f) / tw, g1 = (tex.bandHi + 0.75f) / tw;
+                bk.Quad(A.L, B.L, B.R, A.R, new Vector2(g1, v0), new Vector2(g1, v1), new Vector2(g0, v1), new Vector2(g0, v0));
+                RibbonQuads++;
+                return 0;
+            }
             if (IsJcl(e) && !A.collapsed && !B.collapsed)
             {
                 // Five Points round 4: a short link inside a junction complex
