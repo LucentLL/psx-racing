@@ -37,11 +37,14 @@ namespace PSXRacing.City
         // covering triangles - and the kerb corners are a sub-switch (PSX_CITY_GROUNDFIX_CORNERS=1). The default is
         // GroundFixPlatformDefault: ON for the PC / editor bake, OFF on a phone, which builds every tile live (the drop's cost
         // there is not measured). PSX_CITY_GROUNDFIX=0 = off, =1 on anywhere, =roads the roads alone.)
-#if UNITY_ANDROID || UNITY_IOS
+        // (round L2 fix round 2, 12-08: DEFAULT OFF on every platform. The tile-frame checks read 0 (GVOID, GVOIDp), but the
+        // rendered OLD | ON frames at the review's places show sky-coloured dots along the seams between the walk, the road,
+        // the kerb and the grass pieces: 32 pixels at entrance 478, 8 at the strip by lot 2187, 1 at entrance 1474. The seams are
+        // closed to a few micrometres in the tile's own frame, and open by a fraction of a millimetre when the GPU moves the tile
+        // 3-16 km to its world place in float32 (the city shaders are not camera-relative). OLD shows the lattice's grass
+        // through them; with the lattice gone, the sky shows. So the drop waits behind its LAB row (PSX_CITY_GROUNDFIX=1)
+        // until those seams are welded or the city draws camera-relative.)
         const bool GroundFixPlatformDefault = false;
-#else
-        const bool GroundFixPlatformDefault = true;
-#endif
         public static bool GroundFixOn = GroundFixEnvOn();
         public static bool GroundFixBuildings = System.Environment.GetEnvironmentVariable("PSX_CITY_GROUNDFIX") != "roads";
         static bool GroundFixEnvOn()
