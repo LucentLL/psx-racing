@@ -57,7 +57,7 @@ namespace PSXRacing.City
     /// </summary>
     public static partial class CityMeshes
     {
-        public const float MaReachM = 150f, MaTrunkM = 40f, MaMinM = 12f, MaCapM = 4f, MaMinMoveM = 0.05f, MaBranchMaxDeg = 25f, MaKinkDeg = 0.75f, MaBranchMinDeg = 1.5f, MaStructCapM = 0.3f, MaFrontM = 6f, MaNoseInM = 30f, MaNoseRunM = 12f, MaNoseOpenM = 0.12f, MaNoseSegM = 3f, MaJunctionKeepM = 25f;
+        public const float MaReachM = 150f, MaTrunkM = 40f, MaMinM = 12f, MaCapM = 4f, MaMinMoveM = 0.05f, MaBranchMaxDeg = 25f, MaKinkDeg = 0.75f, MaBranchMinDeg = 1.5f, MaStructCapM = 0.3f, MaFrontM = 6f, MaNoseInM = 30f, MaNoseRunM = 12f, MaNoseOpenM = 0.12f, MaNoseSegM = 3f, MaJunctionKeepM = 25f, MaLaySegM = 5f;
         /// <summary>PSX_CITY_MERGEFIX_ALIGN: "thru" (the default: the through-road rule, trunks and through legs),
         /// "all" (the branches too: opt-in - on the Uptown Loop's 66 tiles the line gate rose with it, SJOG 52 -> 61 and
         /// STEP 170 -> 179 places: a ramp laid beside its host turns back within the room it has, a reverse curve
@@ -268,7 +268,11 @@ namespace PSXRacing.City
         static float MaLay(CityMap map, MaChain ch, float d0, float d1, Vector2 p0, Vector2 dir0, Vector2 p1, Vector2 dir1, float cap, HashSet<int> touched, bool commit = true)
         {
             maOne.Clear(); maOne.Add(new MaPiece(d0, d1, p0, dir0, p1, dir1));
-            return MaLay(map, ch, maOne, cap, touched, commit, 0f);
+            // tried first; made with a vertex every MaLaySegM at most (the map's own stand up to 25 m apart on a straight:
+            // a curve laid on three of them is two angle points the line gate reads as kinks)
+            float mv = MaLay(map, ch, maOne, cap, touched, false, 0f);
+            if (mv > 0f && commit) MaLay(map, ch, maOne, cap, touched, true, MaLaySegM);
+            return mv;
         }
 
         /// <summary>Lay the chain on several cubics at once (each over its own stretch of chain distances, the
@@ -637,7 +641,7 @@ namespace PSXRacing.City
             MergeAlignEdges.Clear(); MergeAlignEdges.AddRange(touched); MergeAlignEdges.Sort();
             maFoot = null; maFootMap = null;
             MaMs = (float)clock.Elapsed.TotalMilliseconds;
-            LineModel.SetMergeReport($"align '{MergeAlignMode}': {MaNodes} merges and splits of one-way roads ({MaRoundabouts} more at roundabouts, not touched); the through road taken from the lane data at {MaThroughByLanes}; {MaTrunks} trunks, {MaThrough} through legs and {MaBranches} branches laid again ({MaEdgesMoved} edges, {MaPointsMoved} points moved, {MaPointsAdded} added at the noses, {MaJointsMoved} joints; largest move {MaMaxMove:0.00} m); left: {MaStreets} on surface streets (PSX_CITY_MERGEFIX_STREETS {(MergeAlignStreets ? 1 : 0)}), {MaSmooth} with no angle point at the node, {MaMouths} junction mouths, {MaBranchFlat} branches within {MaBranchMinDeg:0.0} deg of their host at the nose, {MaNoNose} never beside it, {MaShort} too short, {MaOverCap} over {MaCapM:0} m (0.3 m on a deck, none on a measured road), {MaFront} toward a building within {MaFrontM:0} m of the pavement; {MaMs:0} ms");
+            LineModel.SetMergeReport($"align '{MergeAlignMode}': {MaNodes} merges and splits of one-way roads ({MaRoundabouts} more at roundabouts, not touched); the through road taken from the lane data at {MaThroughByLanes}; {MaTrunks} trunks, {MaThrough} through legs and {MaBranches} branches laid again ({MaEdgesMoved} edges, {MaPointsMoved} points moved, {MaPointsAdded} added, {MaJointsMoved} joints; largest move {MaMaxMove:0.00} m); left: {MaStreets} on surface streets (PSX_CITY_MERGEFIX_STREETS {(MergeAlignStreets ? 1 : 0)}), {MaSmooth} with no angle point at the node, {MaMouths} junction mouths, {MaBranchFlat} branches within {MaBranchMinDeg:0.0} deg of their host at the nose, {MaNoNose} never beside it, {MaShort} too short, {MaOverCap} over {MaCapM:0} m (0.3 m on a deck, none on a measured road), {MaFront} toward a building within {MaFrontM:0} m of the pavement; {MaMs:0} ms");
             return MaEdgesMoved;
         }
     }
