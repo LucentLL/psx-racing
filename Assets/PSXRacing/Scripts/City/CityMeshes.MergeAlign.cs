@@ -58,10 +58,13 @@ namespace PSXRacing.City
     public static partial class CityMeshes
     {
         public const float MaReachM = 150f, MaTrunkM = 40f, MaMinM = 12f, MaCapM = 4f, MaMinMoveM = 0.05f, MaBranchMaxDeg = 25f, MaKinkDeg = 0.75f, MaBranchMinDeg = 1.5f, MaStructCapM = 0.3f, MaFrontM = 6f, MaNoseInM = 30f, MaNoseRunM = 12f, MaNoseOpenM = 0.12f, MaNoseSegM = 3f, MaJunctionKeepM = 25f;
-        /// <summary>PSX_CITY_MERGEFIX_ALIGN: "all" (default: trunks, through legs and branches), "thru" (no branch),
+        /// <summary>PSX_CITY_MERGEFIX_ALIGN: "thru" (the default: the through-road rule, trunks and through legs),
+        /// "all" (the branches too: opt-in - on the Uptown Loop's 66 tiles the line gate rose with it, SJOG 52 -> 61 and
+        /// STEP 170 -> 179 places: a ramp laid beside its host turns back within the room it has, a reverse curve
+        /// tighter than the gate's minimum radius; the gore's closing V reads as a shifting edge line),
         /// "0" (no alignment: the through-road rule alone).</summary>
         public static string MergeAlignMode = MaModeOf(System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_ALIGN"));
-        static string MaModeOf(string v) { v = (v ?? "").Trim().ToLowerInvariant(); return v == "0" || v == "off" ? "0" : v == "thru" ? "thru" : "all"; }
+        static string MaModeOf(string v) { v = (v ?? "").Trim().ToLowerInvariant(); return v == "0" || v == "off" ? "0" : v == "all" ? "all" : "thru"; }
         public static int MaRoundabouts, MaSmooth, MaThroughByLanes, MaFront, MaPointsAdded, MaStreets;
         /// <summary>PSX_CITY_MERGEFIX_STREETS=1: surface streets' merges and splits are laid too (default: freeways,
         /// expressway carriageways and ramps only).</summary>
@@ -360,6 +363,16 @@ namespace PSXRacing.City
             return worst;
         }
 
+        /// <summary>AASHTO Green Book Table 3-7 (e max 4 %; 6 % from 65 mph), as the line gate has it (LineGateRules.MinRadiusM).</summary>
+        static float MaMinRadiusM(float mph)
+        {
+            float[] v = { 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70 };
+            float[] ft = { 42, 86, 154, 250, 371, 533, 711, 926, 1190, 1500, 1660, 2040 };
+            if (mph <= v[0]) return ft[0] * 0.3048f;
+            for (int i = 1; i < v.Length; i++) if (mph <= v[i]) return Mathf.Lerp(ft[i - 1], ft[i], (mph - v[i - 1]) / (v[i] - v[i - 1])) * 0.3048f;
+            return ft[ft.Length - 1] * 0.3048f;
+        }
+
         static Vector2 MaRot(Vector2 v, float deg)
         {
             float r = deg * Mathf.Deg2Rad, c = Mathf.Cos(r), s = Mathf.Sin(r);
@@ -570,13 +583,18 @@ namespace PSXRacing.City
                 // the cubic's length: the turn made on the branch's own design radius, 30 m at least
                 float mph = branch.link ? 35f : branch.cls >= 5 ? 65f : branch.cls >= 4 ? 55f : branch.cls >= 3 ? 45f : 35f;
                 if (branch.speedKmh > 0) mph = branch.speedKmh / 1.609344f;
-                float dB = Mathf.Clamp(2.5f * LineModel.DesignRadiusM(mph) * theta * Mathf.Deg2Rad, 30f, MaReachM);
+                // (the line gate judges a ramp at 35 mph and a road at its posted or class speed: the turn back onto the
+                //  host's line must hold AASHTO's minimum radius for that speed, 1.6 times the arc for the cubic's own
+                //  peak, or the two curves read - and drive - as an S)
+                float gateMph = branch.speedKmh > 0 ? branch.speedKmh / 1.609344f : branch.link ? 35f : branch.cls >= 5 ? 65f : branch.cls >= 4 ? 55f : branch.cls >= 3 ? 45f : branch.cls >= 2 ? 40f : 35f;
+                float needB = 1.6f * MaMinRadiusM(gateMph) * theta * Mathf.Deg2Rad;
+                float dB = Mathf.Clamp(Mathf.Max(needB, 2.5f * LineModel.DesignRadiusM(mph) * theta * Mathf.Deg2Rad), 30f, MaReachM);
                 // past the nose the branch first runs BESIDE the host (opening MaNoseOpenM over MaNoseRunM: the nose is
                 // a point, found at a flat angle whatever the zone's own lane edges are to a few cm), then turns away
                 // (shorter where the map brings the branch in steeply: the run costs its angle times its length sideways)
                 float run = Mathf.Min(Mathf.Clamp(MaNoseRunM * 8f / theta, 4f, MaNoseRunM), H.length - 1f - xN);
                 dB = Mathf.Min(dB, MaRoom(B) - dN - run);
-                if (dB < 8f || run < 4f) { MaShort++; if (MergeAlignLog.Count < 400) MergeAlignLog.Add($"n{n}: branch e{branch.index} has {dB:0} m past its nose to lay again (left)"); continue; }
+                if (dB < 8f || run < 4f || dB < needB - 0.5f) { MaShort++; if (MergeAlignLog.Count < 400) MergeAlignLog.Add($"n{n}: branch e{branch.index} has {dB:0} m past its nose to lay again (left)"); continue; }
                 float sgn = left ? 1f : -1f, open = Mathf.Atan2(MaNoseOpenM, run) * Mathf.Rad2Deg;
                 var nrm = new Vector2(-dirH.y, dirH.x) * sgn;   // toward the branch
                 var pN = pH + nrm * sep;
