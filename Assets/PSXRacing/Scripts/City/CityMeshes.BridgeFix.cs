@@ -77,10 +77,10 @@ namespace PSXRacing.City
         }
 
         /// <summary>An abutment's return walls: how far back along the approach they look, their step, where
-        /// they stand (just behind the plane of the approach rail's outer face, RailOverhangM outside the edge),
+        /// they stand (4 cm behind the plane of the approach rail's outer face, inside its solid: no two faces in one depth),
         /// their top under the edge (under a rail: inside its solid; else just under the verge's first inch) and
         /// how low the land must stand under the edge for a piece to be laid.</summary>
-        const float WingLenM = 10f, WingStepM = 2f, WingOutM = RailOverhangM - 0.01f, WingTopRailM = 0.2f, WingTopBareM = 0.06f, WingNeedM = 0.3f;
+        const float WingLenM = 10f, WingStepM = 2f, WingOutM = RailOverhangM - 0.04f, WingTopRailM = 0.2f, WingTopBareM = 0.06f, WingNeedM = 0.3f;
         public static int WingWallPieces;
 
         /// <summary>
