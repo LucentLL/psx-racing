@@ -463,7 +463,7 @@ namespace PSXRacing.City
             if (bayEndMap != map || bayEndScope != SplitAxis) ApplyBayEnds(map);
             ClearSplitFrames();
             taggedEdges = new Dictionary<long, List<int>>();
-            EasedJoins = 0; EasedDefault = 0; EaseSteps = 0; SplitTapers = 0; HeldJoins = 0; CrossedJoins = 0;
+            EasedJoins = 0; EasedDefault = 0; EaseSteps = 0; SplitTapers = 0; HeldJoins = 0; CrossedJoins = 0; JointTapersRaised = JointTapersShort = JointTapersBay = 0; JointTapersAddedM = 0f; JointTaperEdgeSet.Clear(); JointSplitHolds = 0; JointSplitHoldLog.Clear();
             BranchDropHeld = 0; BranchDropFound = 0; BranchDropLog.Clear(); BranchDropHeldAt.Clear();
             TwoSidedJoins = 0; OuterLaneEnds = 0; RelayJoins = 0; RelayShort = 0; ReShifts = 0; RelayNoseLive = 0; TaperFloorRaised = 0; TaperFloorShort = 0; TaperFloorShortLog.Clear(); RelayHandOvers = 0; RelayBayCross = 0;
             var splitAt = new Dictionary<int, Split>();
@@ -580,7 +580,7 @@ namespace PSXRacing.City
                         PropagateShift(map, add, partner, N, n, shiftN, shLen, 0f, 0);
                         int wSide = -fixT * (wForward ? 1 : -1);
                         // (wedlane 11-06) the lane leaves on the branch: W holds its width to the node
-                        if (BranchDropAt(map, add, partner, W, N, n, wSide, shiftN)) { HeldJoins++; continue; }
+                        if (JointSplitHold(map, add, partner, W, N, n, wSide) || BranchDropAt(map, add, partner, W, N, n, wSide, shiftN)) { HeldJoins++; continue; }   // (round D: LineModel.Joints.cs)
                         float len = LengthFor(W, n, wSide, dMove, out bool fromTapr);
                         // an outer TURN lane that ends: its traffic turns off, nobody merges - the bay's taper (8:1 to
                         // 15:1, AASHTO's deceleration-lane taper) at the node, not the merging taper W S that ran it out
@@ -630,7 +630,7 @@ namespace PSXRacing.City
                     if (Mathf.Abs(d) <= 0.005f) continue;
                     var W = d > 0f ? E : O; var N = d > 0f ? O : E;
                     int wSide = d > 0f ? eSide : oSide;
-                    if (BranchDropAt(map, add, partner, W, N, n, wSide)) continue;   // (wedlane 11-06)
+                    if (JointSplitHold(map, add, partner, W, N, n, wSide) || BranchDropAt(map, add, partner, W, N, n, wSide)) continue;   // (wedlane 11-06; round D: LineModel.Joints.cs)
                     float len = LengthFor(W, n, wSide, Mathf.Abs(d), out bool fromTapr);
                     if (len < 0.5f) { EaseSteps++; continue; }
                     EasedJoins++; if (!fromTapr) EasedDefault++;
@@ -728,6 +728,9 @@ namespace PSXRacing.City
             for (int i = 0; i < add.Length; i++) if (add[i] != null) map.edges[i].lmEase = add[i].ToArray();
             // c7roads round 3 (R1): arm pairs that leave a node on the same side pushed apart (LineModel.Gores.cs)
             BuildGoreSplits(map, partner, splitAt);
+            // round J2 (12-07, PSX_CITY_JTHRU): a fan's straight-through pairs lined up at the box (LineModel.Through.cs)
+            if (JunctionFix.ThruOn) BuildThroughShifts(map, partner);
+            else { ThruPairs = ThruAligned = 0; ThruLog.Clear(); ThruTurnAdd.Clear(); }
         }
         public static int SplitTapers, HeldJoins, CrossedJoins;
 
@@ -2414,7 +2417,9 @@ namespace PSXRacing.City
             {
                 var t = taprMap.tapr[ti];
                 int tSide = t.side == 0 ? 1 : -1;
-                if (tSide == side && t.len >= 0.5f) { fromTapr = true; return TaperFloorOn ? Mathf.Max(t.len, FlooredLength(w, dw)) : t.len; }
+                // (round D, PSX_CITY_JOINTFIX) at a plain two-arm joint the record's length is raised to MUTCD's (a bay's to the
+                // bay taper) within the wide run's room: LineModel.Joints.cs
+                if (tSide == side && t.len >= 0.5f) { fromTapr = true; return JointTaperLength(w, node, side, dw, TaperFloorOn ? Mathf.Max(t.len, FlooredLength(w, dw)) : t.len, t.flags); }
                 // "full width at the node" (a junction mouth) that the builder
                 // mitres - a lane that opens at a merge, beside the branch
                 // that brings it: the shortest taper the class allows
@@ -2809,7 +2814,8 @@ namespace PSXRacing.City
         static bool Shift(CityMap.Edge e, int k, in Ease z, float r, float from, ref float lat)
         {
             float target = z.partner != null && k < z.partner.Length ? z.partner[k] : float.NaN;
-            if (float.IsNaN(target)) return false;
+            // (round D, PSX_CITY_JOINTFIX: LineModel.Joints.cs) a lane's own line is painted from where the lane is 3.0 m wide
+            if (float.IsNaN(target)) return JointLaneLineAt(z, r);
             lat += (target - from) * (r / z.dw);
             return true;
         }

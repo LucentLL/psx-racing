@@ -36,6 +36,16 @@ namespace PSXRacing.City
         /// <see cref="CitySignals.ApplyHaloCut"/> sets the material at once (no bake: a material value).</summary>
         public static bool Halos = halosEnv;
 
+        /// <summary>ROUND J2 (12-07, PSX_CITY_JTHRU, the LAB row "jthru", built in): at every junction fan the
+        /// straight-through road's centre line and lane lines run on across the box - each arm's cross-section
+        /// shifted at the box by its share of the jog and eased back onto its own line beyond it over MUTCD's
+        /// length (LineModel.Through.cs). Independent of <see cref="On"/>. =1 on, =0 off, unset: the default.
+        /// A field: a tool may flip it, then re-solve the trims.</summary>
+        public static bool Thru = Env("PSX_CITY_JTHRU") == "1" || (Env("PSX_CITY_JTHRU") != "0" && ThruDefault);
+        /// <summary>The shipping default (OFF until J1, the line gate, the other SANITY classes and the pictures pass).</summary>
+        public const bool ThruDefault = false;
+        public static bool ThruOn => Thru;
+
         public static bool BarsOn => On && barsEnv;
         public static bool StripsOn => On && stripsEnv;
         /// <summary>STRIPS, fix round (review D4, PSX_CITY_JFIX_CHAINS): an inner road drawn as several edges

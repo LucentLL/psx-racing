@@ -118,6 +118,7 @@ namespace PSXRacing.City
             CrosswalkMarks(map, t);
             float t1 = (float)sw.Elapsed.TotalMilliseconds;
             TurnMarks(map, t);
+            if (JunctionFix.ThruOn) ThroughTurnMarks(map, t);   // round J2 fix: LEFT / RIGHT ONLY where a lane does not run on (CityMeshes.Through.cs)
             TwltlArrows(map, t);
             PocketMarks(map, t);
             MeasureMarks(map, t);   // (road-surface round 2) a measured edge's fitted and picked paint
@@ -1073,6 +1074,10 @@ namespace PSXRacing.City
                 LineModel.Extents(e, sc, out float eM, out float eP);
                 // (a left-turn pocket beside the lanes is not a change of theirs)
                 float pkW = PocketWidthAt(e, sc);
+                // (round J2) the through alignment's held shift moves the whole lane band, no lane's width: under it a
+                // lane runs at full width (its taper is a shift change: the test below still skips that)
+                float thr = JunctionFix.ThruOn ? LineModel.ThruShiftAt(e, sc) : 0f;
+                eM += thr; eP -= thr;
                 if ((e.lmPlus != 0f || e.lmMinus != 0f) && (Mathf.Abs(eM - e.lmMinus) > 1e-3f || Mathf.Abs(eP - pkW - e.lmPlus) > 1e-3f))
                 { MarkStats.groupsSkipped++; return false; }
                 if (LineModel.Relayed(e, sc) || Mathf.Abs(LineModel.ShiftAt(e, sc) - shMid) > 0.05f || (pkW > 0f ? AuxActiveBesidePocket(e, sc, pkW) : AuxActive(e, sc))) { MarkStats.groupsSkipped++; return false; }
@@ -1623,13 +1628,17 @@ namespace PSXRacing.City
                     case 1:
                     {
                         float pL = (tex.bandHi + 0.75f) / tw, pR = (tex.bandLo + 0.25f) / tw;
+                        TrueBand(tex.W, pL, pR, Mathf.Max(c.hiA - c.loA, c.hiB - c.loB), 0, out pL, out pR);   // (round D, CityMeshes.Joints.cs)
                         quads += StripDashed(bk, A, B, latLA, latRA, latLB, latRB, c.loA, c.loB, c.hiA, c.hiB, c.uL, c.uR, pL, pR, v0, v1);
                         break;
                     }
                     case 3:
-                        quads += Dotted(bk, A, B, latLA, latRA, latLB, latRB, c.loA, c.loB, c.hiA, c.hiB, wHi, wLo,
-                                        (tex.bandHi + 0.75f) / tw, (tex.bandLo + 0.25f) / tw, v0, v1, along);
+                    {
+                        float dL = (tex.bandHi + 0.75f) / tw, dR = (tex.bandLo + 0.25f) / tw;
+                        TrueBand(tex.W, dL, dR, Mathf.Max(c.hiA - c.loA, c.hiB - c.loB), 0, out dL, out dR);   // (round D)
+                        quads += Dotted(bk, A, B, latLA, latRA, latLB, latRB, c.loA, c.loB, c.hiA, c.hiB, wHi, wLo, dL, dR, v0, v1, along);
                         break;
+                    }
                     default:
                         Strip(bk, A, B, latLA, latRA, latLB, latRB, c.loA, c.loB, c.hiA, c.hiB, c.uL, c.uR, v0, v1);
                         quads++;
@@ -1646,6 +1655,7 @@ namespace PSXRacing.City
         static int Dotted(Bucket bk, in Section A, in Section B, float lLA, float lRA, float lLB, float lRB,
                           float aL, float bL, float aR, float bR, float uLineL, float uLineR, float uPaveL, float uPaveR, float v0, float v1, Vector2 along)
         {
+            if (JointStripsOn) { aL -= ColumnOverlapM; bL -= ColumnOverlapM; aR += ColumnOverlapM; bR += ColumnOverlapM; }   // (round D) no T-junction beside the dots
             float aS = A.s;
             Vector3 qAL = ColAt(A, lLA, lRA, aL, aS, along), qBL = ColAt(B, lLB, lRB, bL, aS, along),
                     qBR = ColAt(B, lLB, lRB, bR, aS, along), qAR = ColAt(A, lLA, lRA, aR, aS, along);
@@ -1697,7 +1707,14 @@ namespace PSXRacing.City
             {
                 float lo = Mathf.Lerp(cA, cB, t), hi = Mathf.Lerp(nA, nB, t);
                 float f = hi - lo > 1e-4f ? Mathf.Clamp01((lat - lo) / (hi - lo)) : 0.5f;
-                u = ident ? (Mathf.Lerp(pA, pB, t) - Mathf.Lerp(lo, hi, f)) / W : Mathf.Lerp(bL, bR, f);
+                if (ident) u = (Mathf.Lerp(pA, pB, t) - Mathf.Lerp(lo, hi, f)) / W;
+                else if (JointStripsOn && hi - lo < (bL - bR) * W * 0.98f)
+                {
+                    // (round D, CityMeshes.Joints.cs) a column narrower than the band: the band's middle at its own scale
+                    float mid = 0.5f * (bL + bR), half = 0.5f * Mathf.Max(0f, hi - lo) / W;
+                    u = Mathf.Lerp(mid + half, mid - half, f);
+                }
+                else u = Mathf.Lerp(bL, bR, f);
                 return Vector3.Lerp(Vector3.Lerp(qAL, qBL, t), Vector3.Lerp(qAR, qBR, t), f);
             }
             int quads = 0;
