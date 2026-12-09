@@ -242,6 +242,13 @@ namespace PSXRacing
                 look = "Built into the city tiles: where a road goes straight through a junction its double yellow and lane lines start on the far side where they end on the near side; the road shifts beyond the box on a long taper. OLD: the far double yellow starts a lane to the side. Changed by a city bake only.",
                 env = new[] { "PSX_CITY_JTHRU" }, requires = "JunctionFix.Thru",
             });
+            // round A (12-08, city-merges3): merges and splits of one-way roads run as one road
+            Register(new LabRow
+            {
+                id = "mergefix", group = LabGroup.World, name = "MERGES AND SPLITS RUN AS ONE ROAD (ROUND A)", when = LabWhen.BuiltIn,
+                look = "Built into the city tiles: where two one-way roads join or part (I-277 where US 74 joins it), the outer edges, their edge lines and the barrier beside them run straight through, each lane goes on as a lane. OLD: the edge line and barrier jog sideways at the join. Changed by a city bake only.",
+                env = new[] { "PSX_CITY_MERGEFIX" }, requires = "MergeFix.On",
+            });
             Register(new LabRow
             {
                 id = "citylamps3", group = LabGroup.Lights, name = "CITY LAMP ROWS 3", when = LabWhen.BuiltIn,

@@ -1202,6 +1202,10 @@ namespace PSXRacing.City
             if (!map.GraphHashMatches)
                 Debug.LogError($"[City] charlotte_city.bytes: GHSH says {map.graphHash:x8}, the graph hashes to {computed:x8} - the file is damaged or was written by a different exporter");
 
+            // round A (12-08, PSX_CITY_MERGEFIX): the legs of every merge and split of one-way roads laid tangent to
+            // their trunk and beside each other (CityMeshes.MergeAlign.cs), before any index, the twin decks and the
+            // elevation solve read the lines (the graph hash above is the file's own)
+            if (MergeFix.On) CityMeshes.MergeAlign(map);
             if (bld != null) map.ParseFootprints(bld);
             map.BuildHashes();
             // the twin-deck table (plan B1): from the graph, before the solve

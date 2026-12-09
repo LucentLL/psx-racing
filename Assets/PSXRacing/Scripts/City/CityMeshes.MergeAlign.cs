@@ -1,0 +1,431 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace PSXRacing.City
+{
+    /// <summary>
+    /// ROUND A (12-08): MERGES AND SPLITS RUN AS ONE ROAD (the owner on PC108's Uptown Loop, I-277 where US 74 joins
+    /// it: "wavy lines on merging highways"). Switch PSX_CITY_MERGEFIX (<see cref="MergeFix"/>).
+    ///
+    /// THE FAULT. The map draws the two roadways of a merge (or a split) as lines that HOOK into one node: the legs'
+    /// last 40-120 m bend toward the trunk's line and meet it at an angle (I-277 at US 74, n2302: I-277's two lanes
+    /// run parallel to the four-lane road 3.5 m to its left, bend 4 deg right over the last 50 m, and the four-lane
+    /// road leaves the node 8 deg to the left of that; US 74 comes straight in at 7 deg). Every cross-section hangs on
+    /// its road's line, so the outer pavement edges, the edge lines beside them, the barrier that follows the edge
+    /// and the lanes all take the hook: a bend, a second bend, an angle point at the node - the wavy yellow line.
+    /// The joining roadway (a ramp, the other carriageway) meets its host at the same angle at the nose, so its outer
+    /// edge and edge line turn there too and the gore's lines cross instead of closing.
+    ///
+    /// THE THROUGH ROAD BY ITS LANES (<see cref="MergeThroughLeg"/>, read by ComputeTrims). The builder took as the
+    /// through road the leg whose last map segment lines up best with the trunk's first - at two roads of one kind a
+    /// matter of a tenth of a degree of the mapper's hook. At n2302 that was US 74: I-277's own two lanes were drawn as
+    /// a branch joining US 74 from the left (two aux lanes on US 74's left that ran out on the bridge, the four-lane
+    /// road's right lanes fading in from nothing), while the lane data says the opposite (the four-lane road's record
+    /// adds two lanes on the RIGHT at the node: US 74's). Where the two legs' lanes tile the trunk's and the trunk's
+    /// own lane record says which side's lanes are added or dropped at the node, the OTHER leg is the through road
+    /// (two legs of one kind only: a ramp is still never the through road while a road is). City-wide 3 nodes change
+    /// (n2302, n266, n2958); at the 499 others with such a record the builder already agreed.
+    ///
+    /// THE FIX is in the ALIGNMENT, once, at load, before anything reads it (the line model, the elevation solve, the
+    /// ribbons and paint, shoulders and rumble strips, barriers and rails, traffic lanes, the AI and race lines, ramp
+    /// seats, signs and lamps all hang on the road's line, so all of them follow and nothing is moved in the road's
+    /// own frame: no lane shifts sideways on its road). At every node where one-way roads join or part (three arms,
+    /// all one-way, two in and one out or one in and two out) that the builder draws as a through road with a clipped
+    /// branch:
+    ///   TRUNK    the trunk's first metres (<see cref="MaTrunkM"/>) are laid on one curve that leaves the node along
+    ///            the trunk's own chord (the map's smoothing leaves a 1-3 deg wiggle at a node).
+    ///   THROUGH  the leg the trunk continues (the builder's through pair) arrives TANGENT to the trunk: its last
+    ///            metres (up to <see cref="MaReachM"/>, through plain 2-arm joints, never on along a deck or tunnel,
+    ///            never past the middle of a road between two junctions) are laid on one cubic from where the map still has it to the node. Its lanes
+    ///            keep the place the lane data gives them at the node (the through lanes keep their position).
+    ///   BRANCH   the other leg arrives BESIDE the through leg and parallel to it: at the point where its lane edge
+    ///            reaches the through leg's lane edge (the nose the merge zone finds) it is laid tangent to that leg
+    ///            (opening <see cref="MaNoseDeg"/> deg, so the nose is still a point), on one cubic back to where the
+    ///            map has it; from the nose to the node its line (never drawn: the host carries its lanes there) runs
+    ///            on into the node as before. Its outer edge then runs into the host's widened edge with no turn, and
+    ///            the gore's two lines close to a point.
+    /// The trunk and the through leg are laid again only where the map has an ANGLE POINT at the node (the line gate's
+    /// own measure, |2 turn(6 m) - turn(12 m)| of <see cref="MaKinkDeg"/> or more: a curve running smoothly through
+    /// the node is left as the map has it). A move under 5 cm is not made;
+    /// a move over <see cref="MaCapM"/> is not made either (counted: the map's own geometry is too far off to
+    /// reshape blind). The node itself never moves; a plain 2-arm joint inside a reshaped stretch moves with it.
+    /// </summary>
+    public static partial class CityMeshes
+    {
+        public const float MaReachM = 150f, MaTrunkM = 40f, MaMinM = 12f, MaCapM = 4f, MaNoseDeg = 0.5f, MaMinMoveM = 0.05f, MaBranchMaxDeg = 35f, MaKinkDeg = 0.75f, MaBranchMinDeg = 1.5f, MaStructCapM = 0.3f;
+        /// <summary>PSX_CITY_MERGEFIX_ALIGN: "all" (default: trunks, through legs and branches), "thru" (no branch),
+        /// "0" (no alignment: the through-road rule alone).</summary>
+        public static string MergeAlignMode = MaModeOf(System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_ALIGN"));
+        static string MaModeOf(string v) { v = (v ?? "").Trim().ToLowerInvariant(); return v == "0" || v == "off" ? "0" : v == "thru" ? "thru" : "all"; }
+        public static int MaRoundabouts, MaSmooth, MaThroughByLanes;
+        public static readonly List<string> MergeAlignLog = new List<string>();
+        public static int MaNodes, MaMouths, MaTrunks, MaThrough, MaBranches, MaOverCap, MaShort, MaNoNose, MaEdgesMoved, MaPointsMoved, MaJointsMoved, MaBranchFlat;
+        public static float MaMaxMove, MaMs;
+
+        sealed class MaChain
+        {
+            public readonly List<Vector2> p = new List<Vector2>(64); public readonly List<float> cum = new List<float>(64);
+            // each point's owner (edge, index in its pts) and, at a 2-arm joint, the second owner and the node
+            public readonly List<int> e0 = new List<int>(64), i0 = new List<int>(64), e1 = new List<int>(64), i1 = new List<int>(64), node = new List<int>(64);
+            public float length; public bool endsAtJunction; public int endNode;
+            public Vector2 At(float d, out Vector2 dir)
+            {
+                int n = p.Count;
+                if (d <= 0f) { dir = (p[1] - p[0]).normalized; return p[0]; }
+                for (int k = 1; k < n; k++)
+                {
+                    if (d > cum[k] && k < n - 1) continue;
+                    var a = p[k - 1]; var b = p[k]; float seg = cum[k] - cum[k - 1];
+                    dir = seg > 1e-5f ? (b - a) / seg : (p[Mathf.Min(n - 1, k + 1)] - a).normalized;
+                    return Vector2.LerpUnclamped(a, b, seg > 1e-5f ? Mathf.Clamp01((d - cum[k - 1]) / seg) : 0f);
+                }
+                dir = (p[n - 1] - p[n - 2]).normalized; return p[n - 1];
+            }
+            /// <summary>The nearest point of the chain to q: its distance along and q's offset to the left of the
+            /// chain's direction (+).</summary>
+            public float Project(Vector2 q, out float along)
+            {
+                float best = float.MaxValue, lat = 0f; along = 0f;
+                for (int k = 1; k < p.Count; k++)
+                {
+                    var a = p[k - 1]; var ab = p[k] - a; float l2 = ab.sqrMagnitude;
+                    if (l2 < 1e-8f) continue;
+                    float u = Mathf.Clamp01(Vector2.Dot(q - a, ab) / l2);
+                    var c = a + ab * u; float d2 = (q - c).sqrMagnitude;
+                    if (d2 >= best) continue;
+                    best = d2; along = cum[k - 1] + (cum[k] - cum[k - 1]) * u;
+                    lat = (ab.x * (q.y - a.y) - ab.y * (q.x - a.x)) / Mathf.Sqrt(l2);   // + = left of a -> b
+                }
+                return lat;
+            }
+        }
+
+        /// <summary>An arm walked away from a node through plain one-way 2-arm joints.</summary>
+        static MaChain MaWalk(CityMap map, CityMap.Edge first, int node, float reach)
+        {
+            var ch = new MaChain();
+            var cur = first; int at = node;
+            for (int g = 0; g < 32; g++)
+            {
+                bool fromA = cur.a == at; int n = cur.pts.Length;
+                for (int k = 0; k < n; k++)
+                {
+                    int pi = fromA ? k : n - 1 - k;
+                    if (k == 0 && ch.p.Count > 0) { ch.e1[ch.p.Count - 1] = cur.index; ch.i1[ch.p.Count - 1] = pi; ch.node[ch.p.Count - 1] = at; continue; }
+                    var q = cur.pts[pi];
+                    ch.cum.Add(ch.p.Count == 0 ? 0f : ch.cum[ch.cum.Count - 1] + Vector2.Distance(ch.p[ch.p.Count - 1], q));
+                    ch.p.Add(q); ch.e0.Add(cur.index); ch.i0.Add(pi); ch.e1.Add(-1); ch.i1.Add(-1); ch.node.Add(-1);
+                }
+                ch.length = ch.cum[ch.cum.Count - 1];
+                int far = fromA ? cur.b : cur.a;
+                ch.endNode = far;
+                var arms = map.nodeEdges[far];
+                if (arms.Count != 2) { ch.endsAtJunction = arms.Count >= 3; break; }
+                if (ch.length >= reach) break;
+                var nx = map.edges[arms[0] == cur.index ? arms[1] : arms[0]];
+                if (nx == cur || nx.a == nx.b || !nx.oneway || (nx.a == far) != fromA) { ch.endsAtJunction = true; break; }
+                if (nx.bridge || nx.tunnel) break;          // never on along a structure
+                cur = nx; at = far;
+            }
+            return ch;
+        }
+
+        /// <summary>How much of a chain may be laid again from its node: all but 3 m, or less than half of a road that
+        /// runs on to another junction (its far end is that junction's).</summary>
+        static float MaRoom(MaChain ch) => ch.endsAtJunction ? 0.45f * ch.length : ch.length - 3f;
+        /// <summary>The largest move allowed on a road's first piece: a deck or a tunnel is held within
+        /// <see cref="MaStructCapM"/> (its structure, its twin and what it spans stand where they are).</summary>
+        static float MaCapOf(CityMap.Edge first, float cap) => first.bridge || first.tunnel ? Mathf.Min(cap, MaStructCapM) : cap;
+
+        /// <summary>A cubic from p0 (leaving along d0) to p1 (running on along d1), sampled evenly by length.</summary>
+        static void MaCubic(Vector2 p0, Vector2 d0, Vector2 p1, Vector2 d1, List<Vector2> pts, List<float> len)
+        {
+            pts.Clear(); len.Clear();
+            float k = Vector2.Distance(p0, p1);
+            var t0 = d0 * k; var t1 = d1 * k;
+            int m = Mathf.Clamp(Mathf.CeilToInt(k / 0.75f), 24, 400);
+            for (int i = 0; i <= m; i++)
+            {
+                float u = i / (float)m, u2 = u * u, u3 = u2 * u;
+                var q = (2f * u3 - 3f * u2 + 1f) * p0 + (u3 - 2f * u2 + u) * t0 + (-2f * u3 + 3f * u2) * p1 + (u3 - u2) * t1;
+                len.Add(i == 0 ? 0f : len[i - 1] + Vector2.Distance(pts[i - 1], q));
+                pts.Add(q);
+            }
+        }
+        static Vector2 MaCubicAt(List<Vector2> pts, List<float> len, float frac)
+        {
+            float target = Mathf.Clamp01(frac) * len[len.Count - 1];
+            int lo = 0, hi = len.Count - 1;
+            while (hi - lo > 1) { int mid = (lo + hi) >> 1; if (len[mid] <= target) lo = mid; else hi = mid; }
+            float seg = len[hi] - len[lo];
+            return Vector2.LerpUnclamped(pts[lo], pts[hi], seg > 1e-6f ? (target - len[lo]) / seg : 0f);
+        }
+
+        static readonly List<Vector2> maPts = new List<Vector2>(512); static readonly List<float> maLen = new List<float>(512);
+        static readonly List<(int k, Vector2 q)> maMoves = new List<(int, Vector2)>(128);
+
+        /// <summary>Lay the chain's points between d0 and d1 (chain distances) on the cubic from (p0, dir0) to
+        /// (p1, dir1). Returns the largest move (0: none made, under the least move or over the cap: -1).</summary>
+        static float MaLay(CityMap map, MaChain ch, float d0, float d1, Vector2 p0, Vector2 dir0, Vector2 p1, Vector2 dir1, float cap, HashSet<int> touched, bool commit = true)
+        {
+            MaCubic(p0, dir0, p1, dir1, maPts, maLen);
+            maMoves.Clear();
+            float worst = 0f;
+            for (int k = 1; k < ch.p.Count; k++)
+            {
+                if (ch.cum[k] <= d0 + 1e-3f) continue;
+                if (ch.cum[k] >= d1 - 1e-3f) break;
+                var q = MaCubicAt(maPts, maLen, (ch.cum[k] - d0) / (d1 - d0));
+                worst = Mathf.Max(worst, Vector2.Distance(q, ch.p[k]));
+                maMoves.Add((k, q));
+            }
+            if (worst < MaMinMoveM) return 0f;
+            if (worst > cap) return -1f;
+            if (!commit) return worst;
+            foreach (var (k, q) in maMoves)
+            {
+                ch.p[k] = q;
+                map.edges[ch.e0[k]].pts[ch.i0[k]] = q; touched.Add(ch.e0[k]);
+                if (ch.e1[k] >= 0) { map.edges[ch.e1[k]].pts[ch.i1[k]] = q; touched.Add(ch.e1[k]); map.nodes[ch.node[k]] = q; MaJointsMoved++; }
+                MaPointsMoved++;
+            }
+            for (int k = 1; k < ch.p.Count; k++) ch.cum[k] = ch.cum[k - 1] + Vector2.Distance(ch.p[k - 1], ch.p[k]);
+            ch.length = ch.cum[ch.cum.Count - 1];
+            MaMaxMove = Mathf.Max(MaMaxMove, worst);
+            return worst;
+        }
+
+        static Vector2 MaRot(Vector2 v, float deg)
+        {
+            float r = deg * Mathf.Deg2Rad, c = Mathf.Cos(r), s = Mathf.Sin(r);
+            return new Vector2(v.x * c - v.y * s, v.x * s + v.y * c);
+        }
+
+        /// <summary>A leg's lanes' edge off its line on the side toward a point beside it (its extent there less
+        /// the shoulder), from the lane data alone (no ease is built yet).</summary>
+        static float MaLaneEdge(CityMap.Edge e, bool left)
+        {
+            if (e.lmPlus == 0f && e.lmMinus == 0f) return Mathf.Max(0f, e.width * 0.5f - (left ? e.shl : e.shr));
+            return Mathf.Max(0f, left ? e.lmPlus - e.shl : e.lmMinus - e.shr);
+        }
+
+        /// <summary>A node where one-way roads join or part: three arms, all one-way, two in and one out (a merge)
+        /// or one in and two out (a split), none a roundabout's. legL / legR: the two legs by the side of travel.</summary>
+        public static bool MergeNode(CityMap map, int n, out CityMap.Edge trunk, out CityMap.Edge legL, out CityMap.Edge legR, out bool merge)
+        {
+            trunk = legL = legR = null; merge = false;
+            var arms = map.nodeEdges[n];
+            if (arms == null || arms.Count != 3) return false;
+            CityMap.Edge i0 = null, i1 = null, o0 = null, o1 = null; int nin = 0, nout = 0;
+            foreach (int ei in arms)
+            {
+                var e = map.edges[ei];
+                if (e.a == e.b || !e.oneway || e.roundabout || e.pts.Length < 2 || e.length < 0.5f) return false;
+                if (e.b == n) { if (nin == 0) i0 = e; else i1 = e; nin++; } else { if (nout == 0) o0 = e; else o1 = e; nout++; }
+            }
+            if (!((nin == 2 && nout == 1) || (nin == 1 && nout == 2))) return false;
+            merge = nin == 2;
+            trunk = merge ? o0 : i0; var la = merge ? i0 : o0; var lb = merge ? i1 : o1;
+            var td = merge ? trunk.TangentAt(0f) : trunk.TangentAt(trunk.length);
+            var nl = new Vector2(-td.y, td.x);
+            Vector2 Away(CityMap.Edge e) => e.PointAt(e.a == n ? Mathf.Min(15f, e.length) : Mathf.Max(0f, e.length - 15f));
+            float xa = Vector2.Dot(Away(la) - map.nodes[n], nl), xb = Vector2.Dot(Away(lb) - map.nodes[n], nl);
+            legL = xa >= xb ? la : lb; legR = xa >= xb ? lb : la;
+            return true;
+        }
+
+        static int MaLanes(CityMap.Edge e) => e.lanes > 0 ? e.lanes : RoadProfiles.All[e.profile].lanes;
+
+        /// <summary>THE THROUGH ROAD BY ITS LANES: at a merge or split whose two legs are of one kind (both roads or
+        /// both ramps) and whose lanes tile the trunk's, the trunk's own lane record at the node (TAPR) says which
+        /// side's lanes are added or dropped there; they are that side's leg's, so the other leg is the through road.
+        /// Null: the lane data does not say (the builder's angle rule decides, as before).</summary>
+        public static CityMap.Edge MergeThroughLeg(CityMap map, int n)
+        {
+            if (!MergeFix.On || !MergeNode(map, n, out var trunk, out var legL, out var legR, out _)) return null;
+            if (legL.link != legR.link) return null;
+            if (MaLanes(legL) + MaLanes(legR) != MaLanes(trunk)) return null;
+            int end = trunk.a == n ? 0 : 1;
+            bool hasL = LineModel.TaprAtEnd(trunk.index, end, 0, out var tL), hasR = LineModel.TaprAtEnd(trunk.index, end, 1, out var tR);
+            CityMap.Edge want = null;
+            if (hasR && !hasL && Mathf.Abs(tR.dw - MaLanes(legR) * RoadProfiles.LaneM) <= 1.2f) want = legL;
+            else if (hasL && !hasR && Mathf.Abs(tL.dw - MaLanes(legL) * RoadProfiles.LaneM) <= 1.2f) want = legR;
+            if (want == null || Vector2.Dot(OutDir(want, n), OutDir(trunk, n)) >= ThroughCos) return null;
+            return want;
+        }
+
+        /// <summary>The nodes whose through pair the lane data changed in the last trims solves.</summary>
+        public static readonly HashSet<int> MergeThroughNodes = new HashSet<int>();
+
+        /// <summary>ComputeTrims' through pair at a 3-arm node, from the lane data where it says (arms: the node's
+        /// arms as ComputeTrims lists them).</summary>
+        static void MergeThroughPair(CityMap map, int n, List<(CityMap.Edge e, Vector2 dir, float hw)> arms, ref int tA, ref int tB, ref float best)
+        {
+            var want = MergeThroughLeg(map, n);
+            if (want == null || !MergeNode(map, n, out var trunk, out _, out _, out _)) return;
+            int iw = -1, it = -1;
+            for (int i = 0; i < arms.Count; i++) { if (arms[i].e == want) iw = i; else if (arms[i].e == trunk) it = i; }
+            if (iw < 0 || it < 0) return;
+            float d = Vector2.Dot(arms[iw].dir, arms[it].dir);
+            if (d >= ThroughCos) return;
+            if ((tA == iw && tB == it) || (tA == it && tB == iw)) return;
+            tA = Mathf.Min(iw, it); tB = Mathf.Max(iw, it); best = d;
+            MergeThroughNodes.Add(n);
+        }
+
+        /// <summary>The angle point at the chains' shared node (both run away from it): |2 turn(b) - turn(2b)|, deg -
+        /// 0 on a curve running smoothly through, the whole angle at an angle point (the line gate's KINK measure).</summary>
+        static float MaKink(MaChain a, MaChain b, float baseM)
+        {
+            float Turn(float d)
+            {
+                var u = a.p[0] - a.At(Mathf.Min(d, a.length), out _); var v = b.At(Mathf.Min(d, b.length), out _) - b.p[0];
+                return Vector2.SignedAngle(u, v);
+            }
+            if (a.length < 2f * baseM || b.length < 2f * baseM) return Mathf.Abs(Turn(Mathf.Min(baseM, Mathf.Min(a.length, b.length))));
+            return Mathf.Abs(2f * Turn(baseM) - Turn(2f * baseM));
+        }
+
+        /// <summary>Called by CityMap.Parse once the graph is read and checked, before any index, the twin decks and
+        /// the elevation solve. Returns the edges whose points moved.</summary>
+        public static int MergeAlign(CityMap map)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            MergeAlignLog.Clear();
+            MaNodes = MaMouths = MaTrunks = MaThrough = MaBranches = MaOverCap = MaShort = MaNoNose = MaEdgesMoved = MaPointsMoved = MaJointsMoved = MaBranchFlat = MaRoundabouts = MaSmooth = MaThroughByLanes = 0; MaMaxMove = 0f;
+            var touched = new HashSet<int>();
+            var todo = new List<(int n, CityMap.Edge trunk, CityMap.Edge thru, CityMap.Edge branch, Vector2 tau)>(2048);
+            for (int n = 0; n < map.nodes.Length; n++)
+            {
+                var arms = map.nodeEdges[n];
+                if (arms == null || arms.Count != 3) continue;
+                if (!MergeNode(map, n, out var trunk, out var la, out var lb, out _))
+                {
+                    bool ring = false; foreach (int ei in arms) ring |= map.edges[ei].roundabout;
+                    if (ring) MaRoundabouts++;
+                    continue;
+                }
+                // the builder's through pair (ComputeTrims): the lane data's where it says (MergeThroughLeg), else the
+                // two arms that most nearly continue each other, a ramp never the through road while two roads do
+                Vector2 dT = OutDir(trunk, n), dA = OutDir(la, n), dB = OutDir(lb, n);
+                float dotA = Vector2.Dot(dT, dA), dotB = Vector2.Dot(dT, dB), dotL = Vector2.Dot(dA, dB);
+                CityMap.Edge thru = MergeThroughLeg(map, n);
+                if (thru != null) { if ((dotA <= dotB ? la : lb) != thru) MaThroughByLanes++; }
+                else
+                    for (int pass = 0; pass < 2 && thru == null; pass++)
+                    {
+                        float best = 1f; int pick = -1;
+                        if (!(pass == 0 && (trunk.link || la.link)) && dotA < best) { best = dotA; pick = 0; }
+                        if (!(pass == 0 && (trunk.link || lb.link)) && dotB < best) { best = dotB; pick = 1; }
+                        if (!(pass == 0 && (la.link || lb.link)) && dotL < best) { best = dotL; pick = 2; }
+                        if (pick == 2) break;                       // the two legs go through each other: not a merge
+                        if (pick >= 0) thru = pick == 0 ? la : lb;
+                        if (thru != null && best >= ThroughCos) thru = null;
+                        if (pick >= 0) break;
+                    }
+                MaNodes++;
+                var branch = thru == la ? lb : la;
+                // a mitred node: the other leg clips onto the through pair (within 60 deg of one of them)
+                if (thru == null || Mathf.Max(Vector2.Dot(OutDir(branch, n), OutDir(thru, n)), Vector2.Dot(OutDir(branch, n), dT)) < BranchCos) { MaMouths++; continue; }
+                var tch = MaWalk(map, trunk, n, MaTrunkM + 10f);
+                var tau = (tch.At(Mathf.Min(30f, tch.length), out _) - map.nodes[n]).normalized;
+                todo.Add((n, trunk, thru, branch, tau));
+            }
+            if (MergeAlignMode == "0") todo.Clear();
+            // ---- the trunks and the through legs ----
+            foreach (var (n, trunk, thru, branch, tau) in todo)
+            {
+                var node = map.nodes[n];
+                // only where the map has an angle point at the node (a curve running smoothly through it is left)
+                if (MaKink(MaWalk(map, thru, n, 30f), MaWalk(map, trunk, n, 30f), 6f) < MaKinkDeg) { MaSmooth++; continue; }
+                {
+                    var ch = MaWalk(map, trunk, n, MaTrunkM + 10f);
+                    float d = Mathf.Min(MaTrunkM, MaRoom(ch));
+                    if (d >= MaMinM)
+                    {
+                        var p1 = ch.At(d, out var dir1);
+                        float mv = MaLay(map, ch, 0f, d, node, tau, p1, dir1, MaCapOf(trunk, 1.5f), touched);
+                        if (mv > 0f) MaTrunks++;
+                    }
+                }
+                {
+                    var ch = MaWalk(map, thru, n, MaReachM + 10f);
+                    float d = Mathf.Min(MaReachM, MaRoom(ch));
+                    if (d < MaMinM) { if (Vector2.Angle(-tau, OutDir(thru, n)) > 0.5f) { MaShort++; if (MergeAlignLog.Count < 400) MergeAlignLog.Add($"n{n}: through leg e{thru.index} has {d:0} m to lay again (left)"); } }
+                    else
+                    {
+                        var p1 = ch.At(d, out var dir1);
+                        float mv = MaLay(map, ch, 0f, d, node, -tau, p1, dir1, MaCapOf(thru, MaCapM), touched);
+                        if (mv > 0f) { MaThrough++; if (MergeAlignLog.Count < 400 && mv > 1f) MergeAlignLog.Add($"n{n}: through leg e{thru.index} laid tangent over {d:0} m, largest move {mv:0.00} m"); }
+                        else if (mv < 0f) { MaOverCap++; if (MergeAlignLog.Count < 400) MergeAlignLog.Add($"n{n}: through leg e{thru.index} would move over {MaCapM:0} m (left)"); }
+                    }
+                }
+            }
+            // ---- the branches, beside the through legs as they now run ----
+            if (MergeAlignMode == "thru") todo.Clear();
+            foreach (var (n, trunk, thru, branch, tau) in todo)
+            {
+                var node = map.nodes[n];
+                var H = MaWalk(map, thru, n, 320f);
+                var B = MaWalk(map, branch, n, 520f);
+                if (B.p.Count < 3 || H.p.Count < 2) continue;
+                // which side of the host the branch runs on (the chains run away from the node)
+                float lat15 = H.Project(B.At(Mathf.Min(15f, B.length), out _), out _);
+                bool left = lat15 > 0f;                                  // left of the host's away direction
+                // each road's own frame: the chain runs away from the node; a -> b is travel
+                bool hAway = thru.a == n, bAway = branch.a == n;       // the chain runs with a -> b
+                float sep = MaLaneEdge(thru, left == hAway) + MaLaneEdge(branch, left != bAway) - 0.05f;
+                if (sep < 1.5f) { MaNoNose++; continue; }
+                float room = MaRoom(B) - MaMinM;
+                float dN = -1f, xN = 0f, prevLat = 0f, prevD = 0f;
+                for (float d = 1f; d <= Mathf.Min(room, 320f); d += 1f)
+                {
+                    float lt = H.Project(B.At(d, out _), out float along) * (left ? 1f : -1f);
+                    if (along >= H.length - 0.5f) break;
+                    if (lt >= sep) { float f = lt - prevLat > 1e-4f ? (sep - prevLat) / (lt - prevLat) : 1f; dN = Mathf.Lerp(prevD, d, Mathf.Clamp01(f)); break; }
+                    prevLat = lt; prevD = d;
+                }
+                if (dN < 2f) { MaNoNose++; if (MergeAlignLog.Count < 400) MergeAlignLog.Add($"n{n}: branch e{branch.index} is never beside e{thru.index} within reach ({sep:0.0} m apart needed; left)"); continue; }
+                var pB = B.At(dN, out var dirB);
+                H.Project(pB, out xN);
+                var pH = H.At(xN, out var dirH);
+                float theta = Vector2.Angle(dirB, dirH);
+                if (theta > MaBranchMaxDeg) { MaMouths++; continue; }
+                if (theta < MaBranchMinDeg) { MaBranchFlat++; continue; }
+                // the cubic's length: the turn made on the branch's own design radius, 30 m at least
+                float mph = branch.link ? 35f : branch.cls >= 5 ? 65f : branch.cls >= 4 ? 55f : branch.cls >= 3 ? 45f : 35f;
+                if (branch.speedKmh > 0) mph = branch.speedKmh / 1.609344f;
+                float dB = Mathf.Clamp(2.5f * LineModel.DesignRadiusM(mph) * theta * Mathf.Deg2Rad, 30f, MaReachM);
+                dB = Mathf.Min(dB, MaRoom(B) - dN);
+                if (dB < MaMinM) { MaShort++; if (MergeAlignLog.Count < 400) MergeAlignLog.Add($"n{n}: branch e{branch.index} has {dB:0} m past its nose to lay again (left)"); continue; }
+                var nrm = new Vector2(-dirH.y, dirH.x) * (left ? 1f : -1f);   // toward the branch
+                var pN = pH + nrm * sep;
+                var tN = MaRot(dirH, (left ? 1f : -1f) * MaNoseDeg);         // opening away from the host
+                var p1 = B.At(dN + dB, out var dir1);
+                // both parts must pass before either is made
+                var dir0 = (B.p[1] - B.p[0]).normalized;
+                float capB = MaCapOf(branch, MaCapM);
+                float mvA = MaLay(map, B, dN, dN + dB, pN, tN, p1, dir1, capB, touched, commit: false);
+                float mvB = MaLay(map, B, 0f, dN, node, dir0, pN, tN, capB, touched, commit: false);
+                if (mvA < 0f || mvB < 0f) { MaOverCap++; if (MergeAlignLog.Count < 400) MergeAlignLog.Add($"n{n}: branch e{branch.index} would move over {capB:0.0} m at its nose {dN:0} m out ({theta:0.0} deg; left)"); continue; }
+                if (mvA <= 0f && mvB <= 0f) { MaBranchFlat++; continue; }
+                // the far part first (the near part's distances do not change it), then the run into the node
+                MaLay(map, B, dN, dN + dB, pN, tN, p1, dir1, capB, touched);
+                MaLay(map, B, 0f, dN, node, dir0, pN, tN, capB, touched);
+                MaBranches++;
+                if (MergeAlignLog.Count < 400 && Mathf.Max(mvA, mvB) > 1.5f) MergeAlignLog.Add($"n{n}: branch e{branch.index} laid beside e{thru.index} at its nose {dN:0} m out ({theta:0.0} deg -> {MaNoseDeg:0.0}), back over {dB:0} m, largest move {Mathf.Max(mvA, mvB):0.00} m");
+            }
+            foreach (int ei in touched)
+            {
+                var e = map.edges[ei];
+                float acc = 0f;
+                for (int p = 1; p < e.pts.Length; p++) { acc += Vector2.Distance(e.pts[p - 1], e.pts[p]); e.s[p] = acc; }
+                e.length = acc;
+            }
+            MaEdgesMoved = touched.Count;
+            MaMs = (float)clock.Elapsed.TotalMilliseconds;
+            LineModel.SetMergeReport($"align '{MergeAlignMode}': {MaNodes} merges and splits of one-way roads ({MaRoundabouts} more at roundabouts, not touched); the through road taken from the lane data at {MaThroughByLanes}; {MaTrunks} trunks, {MaThrough} through legs and {MaBranches} branches laid again ({MaEdgesMoved} edges, {MaPointsMoved} points, {MaJointsMoved} joints; largest move {MaMaxMove:0.00} m); left: {MaSmooth} with no angle point at the node, {MaMouths} junction mouths, {MaBranchFlat} branches within {MaBranchMinDeg:0.0} deg of their host at the nose, {MaNoNose} never beside it, {MaShort} too short, {MaOverCap} over {MaCapM:0} m; {MaMs:0} ms");
+            return MaEdgesMoved;
+        }
+    }
+}
