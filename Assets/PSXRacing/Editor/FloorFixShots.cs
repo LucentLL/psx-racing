@@ -20,7 +20,10 @@ namespace PSXRacing.EditorTools
     ///   PSX_B1_SHOTS="name,x,z,nx,nz;..." a point 1 m out of the entrance
     ///   wall and the wall's outward normal (city_sanity_b1_worst.tsv), or
     ///   "name,f&lt;index&gt;" a footprint (its wall facing its nearest street).
-    ///   PSX_B1_HOURS (default noon,night). PNGs: Screenshots\b1_&lt;name&gt;_&lt;hour&gt;_&lt;old|new&gt;.png
+    ///   PSX_B1_HOURS (default noon,night). PSX_B1_VARIANTS (default old,new; round B2: old,pc108,new - old the
+    ///   floors off, pc108 PSX_CITY_FLOORFIX_DRAWN=0, new the switches as set - round B2's floors need
+    ///   PSX_CITY_FLOORFIX_DRAWN=1 since the fix round set its default OFF).
+    ///   PNGs: Screenshots\b1_&lt;name&gt;_&lt;hour&gt;_&lt;variant&gt;.png
     /// Headless: -executeMethod PSXRacing.EditorTools.FloorFixShots.Run
     /// </summary>
     public static class FloorFixShots
@@ -83,7 +86,12 @@ namespace PSXRacing.EditorTools
             int oldWeather = RaceHandoff.WeatherOverride;
             RaceHandoff.WeatherOverride = 0;
             var keepPixels = PSXQuality.Current;
-            bool keepFix = CityMeshes.FloorFixOn;
+            bool keepFix = CityMeshes.FloorFixOn, keepDrawn = CityMeshes.FloorDrawnOn;
+            // (round B2) the variants: old = PSX_CITY_FLOORFIX=0, pc108 = the frontage model (PSX_CITY_FLOORFIX_DRAWN=0),
+            // new = the switches as set; PSX_B1_VARIANTS (default "old,new")
+            var variants = new List<string>();
+            foreach (var vn in (System.Environment.GetEnvironmentVariable("PSX_B1_VARIANTS") ?? "old,new").Split(','))
+                if (vn.Trim().Length > 0) variants.Add(vn.Trim().ToLowerInvariant());
             string dir = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots");
             Directory.CreateDirectory(dir);
             var go = new GameObject("~floorShotsWorld");
@@ -99,17 +107,43 @@ namespace PSXRacing.EditorTools
                     // a CHASE position (fix round, the review's D5): a car's chase camera driving past - 8 m out of the
                     // wall in the street or lot, 15 m back along it, 2.0 m over the ground there - looking ahead along the
                     // front at its foot, so the stepped runs and the band line run across the frame
-                    var t = new Vector2(-sp.n.y, sp.n.x);
-                    var e2 = sp.p + sp.n * 8f - t * 15f;
-                    float gE = CityMeshes.LatticeAt(map, e2.x, e2.y);
-                    if (map.NearestRoadPoint(e2, 6f, false, out int ei, out float es, out _)) gE = Mathf.Max(gE, map.edges[ei].YAt(es));
                     float gW = CityElevation.GroundY(map, sp.p.x, sp.p.y);
-                    var eye = new Vector3(e2.x, gE + 2.0f, e2.y);
                     var aim = new Vector3(sp.p.x - sp.n.x * 1f, gW + 1.8f, sp.p.y - sp.n.y * 1f);
-                    var rot = Quaternion.LookRotation(aim - eye);
-                    foreach (bool fix in new[] { false, true })
+                    var eye = ChaseEye(map, sp.p, sp.n, 1f, 15f, 8f);
+                    // (round B2 fix, the review's D1) the first chase position - this one, the other way along the wall,
+                    // nearer, further out - with nothing overhead (a deck, a canopy, the inside of a building) and a clear
+                    // line to the wall point, tested on the NEW build's colliders; none clear: the first, said in the log
+                    string pick = "";
+                    if (System.Environment.GetEnvironmentVariable("PSX_B1_EYECHECK") != "0")
                     {
-                        CityMeshes.FloorFixOn = fix;
+                        CityMeshes.FloorFixOn = keepFix; CityMeshes.FloorDrawnOn = keepDrawn;
+                        world.DropAll();
+                        world.EnsureRing(eye, world.ring);
+                        Physics.SyncTransforms();
+                        bool keepBack = Physics.queriesHitBackfaces;
+                        Physics.queriesHitBackfaces = true;
+                        try
+                        {
+                            float[,] cand = { { 1, 15, 8 }, { -1, 15, 8 }, { 1, 10, 6 }, { -1, 10, 6 }, { 1, 9, 11 }, { -1, 9, 11 }, { 1, 20, 12 }, { -1, 20, 12 }, { 1, 6, 5 }, { -1, 6, 5 }, { 1, 25, 16 }, { -1, 25, 16 } };
+                            bool found = false;
+                            for (int ci = 0; ci < cand.GetLength(0); ci++)
+                            {
+                                var e = ChaseEye(map, sp.p, sp.n, cand[ci, 0], cand[ci, 1], cand[ci, 2]);
+                                // the eye at 2 m over the drawn surface under it (the lot, the walk), where a collider gives one near the model's
+                                if (Physics.Raycast(new Vector3(e.x, e.y + 1f, e.z), Vector3.down, out var gh, 6f)) e.y = gh.point.y + 2.0f;
+                                string why = EyeBlocked(e, aim);
+                                if (why == null) { eye = e; found = true; pick += $"chase #{ci + 1} (side {cand[ci, 0]:0}, {cand[ci, 1]:0} m back, {cand[ci, 2]:0} m out)"; break; }
+                                pick += $"#{ci + 1} {why}; ";
+                            }
+                            if (!found) pick += "NONE CLEAR: the first";
+                        }
+                        finally { Physics.queriesHitBackfaces = keepBack; }
+                    }
+                    var rot = Quaternion.LookRotation(aim - eye);
+                    foreach (string variant in variants)
+                    {
+                        CityMeshes.FloorFixOn = variant != "old";
+                        CityMeshes.FloorDrawnOn = variant != "pc108" && keepDrawn;
                         world.DropAll();
                         world.EnsureRing(eye, world.ring);
                         foreach (int hour in hours)
@@ -127,7 +161,7 @@ namespace PSXRacing.EditorTools
                             var shown = PSXScreenshotTool.Dithered(rt);
                             var tex = CityFarShots.Read(shown);
                             var big = CityFarShots.PointTo(tex, DispW, DispH);
-                            string file = $"b1_{sp.name}_{TimeOfDay.All[hour].name.ToLowerInvariant()}_{(fix ? "new" : "old")}.png";
+                            string file = $"b1_{sp.name}_{TimeOfDay.All[hour].name.ToLowerInvariant()}_{variant}.png";
                             File.WriteAllBytes(Path.Combine(dir, file), big.EncodeToPNG());
                             if (big != tex) Object.DestroyImmediate(big);
                             Object.DestroyImmediate(tex);
@@ -135,14 +169,15 @@ namespace PSXRacing.EditorTools
                             rt.Release(); Object.DestroyImmediate(rt);
                         }
                     }
-                    log.Append(string.Format(inv, "{0}: wall point ({1:0.0},{2:0.0}) n ({3:0.00},{4:0.00}) eye ({5:0.0},{6:0.00},{7:0.0}) {8} {9}x{10} -> {11}x{12}\n",
-                        sp.name, sp.p.x, sp.p.y, sp.n.x, sp.n.y, eye.x, eye.y, eye.z, CityAudit.LatLon(sp.p.x, sp.p.y), w, lines, DispW, DispH));
+                    log.Append(string.Format(inv, "{0}: wall point ({1:0.0},{2:0.0}) n ({3:0.00},{4:0.00}) eye ({5:0.0},{6:0.00},{7:0.0}) {8} {9}x{10} -> {11}x{12} {13}\n",
+                        sp.name, sp.p.x, sp.p.y, sp.n.x, sp.n.y, eye.x, eye.y, eye.z, CityAudit.LatLon(sp.p.x, sp.p.y), w, lines, DispW, DispH, pick));
                     world.DropAll();
                 }
             }
             finally
             {
                 CityMeshes.FloorFixOn = keepFix;
+                CityMeshes.FloorDrawnOn = keepDrawn;
                 PSXQuality.Current = keepPixels;
                 RaceHandoff.WeatherOverride = oldWeather;
                 if (world != null) world.DropAll();
@@ -150,6 +185,28 @@ namespace PSXRacing.EditorTools
             }
             File.WriteAllText(Path.Combine(dir, "b1_shots.txt"), log.ToString());
             Debug.Log("[FloorShots] DONE | " + log.ToString().Replace("\n", " | "));
+        }
+
+        /// <summary>A chase eye: <paramref name="outM"/> out of the wall point, <paramref name="back"/> m back along the wall
+        /// (<paramref name="side"/> +1 or -1: which way), 2.0 m over the lattice or the street there.</summary>
+        static Vector3 ChaseEye(CityMap map, Vector2 p, Vector2 n, float side, float back, float outM)
+        {
+            var t = new Vector2(-n.y, n.x) * side;
+            var e2 = p + n * outM - t * back;
+            float gE = CityMeshes.LatticeAt(map, e2.x, e2.y);
+            if (map.NearestRoadPoint(e2, 6f, false, out int ei, out float es, out _)) gE = Mathf.Max(gE, map.edges[ei].YAt(es));
+            return new Vector3(e2.x, gE + 2.0f, e2.y);
+        }
+
+        /// <summary>Why an eye cannot see the wall point (null: it can): something over it within 30 m (a deck, a canopy, a
+        /// roof seen from inside), or a collider across the line to the point more than 2.5 m short of it.</summary>
+        static string EyeBlocked(Vector3 eye, Vector3 aim)
+        {
+            if (Physics.Raycast(eye, Vector3.up, out var up, 30f)) return $"overhead {up.collider.name} {up.distance:0.0} m";
+            var d = aim - eye;
+            float dist = d.magnitude;
+            if (Physics.Raycast(eye, d / dist, out var h, dist) && h.distance < dist - 2.5f) return $"blocked by {h.collider.name} at {h.distance:0.0} of {dist:0.0} m";
+            return null;
         }
 
         /// <summary>A footprint's entrance: 1 m out of the middle of the wall the frontage rule reads (a strip

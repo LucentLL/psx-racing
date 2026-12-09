@@ -505,6 +505,13 @@ namespace PSXRacing
                 look = "DEFAULT ON. Built into the city tiles: a bridge's underside and side faces are no longer cut away over the lanes below, its abutments get a backwall and return walls, its parapet ends are closed - no sky, far rail or building through the bridge from the road under it (some stretches at merges and bridge ends are still open). PSX_CITY_BRIDGEFIX=0 = the bridges as PC108 drew them. A city bake.",
                 env = new[] { "PSX_CITY_BRIDGEFIX" }, requires = "CityMeshes.BridgeFixOn",
             });
+            // city faults B2 (12-07 night): the shop fronts' floors read off the tile's drawn walk / lot / ground
+            Register(new LabRow
+            {
+                id = "cityfloorsdrawn", group = LabGroup.World, name = "SHOP FLOORS FROM THE DRAWN SURFACE", when = LabWhen.BuiltIn,
+                look = "Built into the city tiles (with BUILDING FLOORS AT THE STREET): each shop front's door, its buried high end and its stone plinth read off the walk, lot or ground the tile actually draws in front of it, not PC108's model of it (OLD: doors up to half a metre under a walk's level backing, or a step over a lot); a steep front (its door at the walk would leave its uphill end buried more than 15 cm) where PC108 stood it higher takes a balanced floor, its door and its uphill end off the surface by the same, between those two floors (PSX_CITY_FLOORFIX_STEEP=0: its door at the walk). Default OLD = PC108's floors (round B2 fix round: OFF until its whole-city numbers and pictures pass on this code); PSX_CITY_FLOORFIX_DRAWN=1 = NEW. (The strip centres' raised walks are NOT in any build: they fail the floors check at every step between bays.) A city bake.",
+                env = new[] { "PSX_CITY_FLOORFIX_DRAWN" }, requires = "CityMeshes.FloorDrawnOn",
+            });
             Register(new LabRow
             {
                 id = "baymarks", group = LabGroup.World, name = "TURN BAY MARKINGS", when = LabWhen.BuiltIn,

@@ -2441,6 +2441,7 @@ namespace PSXRacing.City
             Phase(5);
             yield return 0;
             stepPhase = 6; stepItem = -1; stepPart = 0;
+            foreach (var _ in FloorDrawnGatherSteps(map, buildings, tx, tz)) yield return 0;   // city faults B2 (CityMeshes.FloorDrawn.cs): the shop fronts read this tile's drawn surfaces
             BuildBuildings(map, buildings, tm, tx, tz);
             Phase(6);
             yield return 0;
@@ -2471,6 +2472,7 @@ namespace PSXRacing.City
             yield return 0;
             stepItem = 0;
             if (GroundFixOn) foreach (var _ in GroundUnderDropSteps(map, tm, tx, tz)) yield return 0;   // (city faults 12-07) no lattice drawn under a road, walk or building (CityMeshes.GroundFix.cs)
+            FloorDrawnFlushPads(map, tm);   // (city faults B2) the strip centres' raised walks, after every pass that reads the ground (CityMeshes.FloorDrawn.cs)
             tm.ground = MeshFrom("ground", new[] { Slot.Ground, Slot.Pavement, Slot.Sidewalk, Slot.MedianBed, Slot.WalkPaver }, out var gSlots, false);
             tm.groundSlots = gSlots;
             yield return 0;

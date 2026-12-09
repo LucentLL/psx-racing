@@ -200,6 +200,7 @@ namespace PSXRacing.City
         public static float FrontFloor(CityMap map, int fi)
         {
             if (floorCacheMap != map) { floorCache.Clear(); natFront.Clear(); floorCacheMap = map; }
+            FloorCacheSwitch();
             var f = map.footprints[fi];
             int key = f.part && f.outline >= 0 && f.outline < map.footprints.Length ? f.outline : fi;
             if (floorCache.TryGetValue(key, out float v)) return v;
@@ -277,6 +278,7 @@ namespace PSXRacing.City
             var gf = f.part && f.outline >= 0 && f.outline < map.footprints.Length ? map.footprints[f.outline] : f;
             if (f.style == 3 || f.landmark != 0 || gf.landmark != 0) return oldFloor;
             // (read, never cached: whatever stage of the load asks, the tiles' and the skyline's own floors stay theirs)
+            FloorCacheSwitch();
             int key = f.part && f.outline >= 0 && f.outline < map.footprints.Length ? f.outline : fi;
             float ff = floorCacheMap == map && floorCache.TryGetValue(key, out float v) ? v : FrontFloorOf(map, map.footprints[key], key);
             return float.IsNaN(ff) ? oldFloor : Mathf.Max(ff, oldFloor - FrontDropMaxM);
@@ -309,12 +311,58 @@ namespace PSXRacing.City
         /// walk there - never more than <see cref="DoorFloatMaxM"/> over it - and, where the front's rise
         /// allows, its high end buried by no more than <see cref="StepBuryM"/>; on a steeper front the high
         /// end is buried by its own slope (a sill under the walk), never the door lifted over it.</summary>
-        static float StepFloor(CityMap map, Vector2 pa, Vector2 pc, Vector2 n)
+        static float StepFloor(CityMap map, Vector2 pa, Vector2 pc, Vector2 n, out float door, out float hi)
         {
-            float hi = FrontHigh(map, pa, pc, n);
+            // (round B2, CityMeshes.FloorDrawn.cs: the tile's drawn surface in front, where it draws one)
+            hi = FrontHighD(map, pa, pc, n);
             var m = (pa + pc) * 0.5f + n * FrontOutM;
-            float door = FrontY(map, m);
-            return Mathf.Min(Mathf.Max(door, hi - StepBuryM), door + DoorFloatMaxM);
+            door = FrontD(map, m, out bool dDrawn);
+            float mid = door;
+            // (round B2: the walk under the whole doorway, its lowest - the middle +- 0.5 m every quarter metre - where it
+            // slopes across the door: the door never stands a step over any of it. Only the tile's drawn reads count (the
+            // model a read falls back to outside the tile is no walk), and a read more than DoorGapM under the middle's
+            // is a gap in the walk or a lower surface beside it, not the walk under the door)
+            if (FloorDrawnOn && dDrawn)
+            {
+                var along = (pc - pa).normalized * 0.25f;
+                for (int q = 1; q <= 2; q++)
+                    for (int sg = -1; sg <= 1; sg += 2)
+                    {
+                        float y = FrontD(map, m + along * (q * sg), out bool dr);
+                        if (dr && y > mid - DoorGapM) door = Mathf.Min(door, y);
+                    }
+            }
+            float f = Mathf.Min(Mathf.Max(door, hi - StepBuryM), door + DoorFloatMaxM);
+            // (round B2 fix, the review's D2) a STEEP front - the door at the walk (at most DoorFloatMaxM over it) still leaves
+            // its high end buried past SteepBuryM (B1's tolerance: a rise of more than about 0.27 m from the door, the review's
+            // "~0.3 m"), the door read off the drawn surface: a strip centre's bay at the bottom of its lot's dip or slope, the
+            // uphill glass in the lot. Where PC108 stood that front higher (its model frontage) it takes the BALANCED floor -
+            // halfway between the walk at the door's middle and the high end, so the door and the high end are off the surface
+            // by the same - never under the door-at-the-walk floor and never over PC108's own: no front buried deeper than the
+            // door-at-the-walk rule leaves it, none floating higher than PC108 stood it, and a front PC108 stood within B1's
+            // 0.15 m both ways stays within it. (Its door may stand more than DoorRunCapM over the walk: then it is a run of
+            // its own.) PSX_CITY_FLOORFIX_STEEP=0: the door at the walk whatever the rise (the round's first NEW, 9ae435f6).
+            if (FloorDrawnOn && FloorSteepOn && dDrawn && hi - f > SteepBuryM)
+            {
+                FloorDrawnStats.steep++;
+                float fP = StepFloorModel(map, pa, pc, n);
+                if (fP > f) { f = Mathf.Min(fP, Mathf.Max(f, 0.5f * (mid + hi))); FloorDrawnStats.steepSplit++; }
+            }
+            return f;
+        }
+
+        /// <summary>(Round B2 fix, the review's D2) a steep front takes the balanced floor where PC108 stood it higher;
+        /// PSX_CITY_FLOORFIX_STEEP=0: its door at the walk whatever its rise (the round's first NEW, 9ae435f6).</summary>
+        public static bool FloorSteepOn = System.Environment.GetEnvironmentVariable("PSX_CITY_FLOORFIX_STEEP") != "0";
+        /// <summary>A front whose high end the door-at-the-walk floor leaves buried more than this (SANITY B1's tolerance) is steep.</summary>
+        const float SteepBuryM = 0.15f;
+
+        /// <summary>PC108's floor for one shop front (its StepFloor on the model frontage, before any run lifted it).</summary>
+        static float StepFloorModel(CityMap map, Vector2 pa, Vector2 pc, Vector2 n)
+        {
+            float hiM = FrontHigh(map, pa, pc, n);
+            float dM = FrontY(map, (pa + pc) * 0.5f + n * FrontOutM);
+            return Mathf.Min(Mathf.Max(dM, hiM - StepBuryM), dM + DoorFloatMaxM);
         }
 
         /// <summary>The lowest frontage along a stretch of wall, every metre at most.</summary>
@@ -330,8 +378,13 @@ namespace PSXRacing.City
         // ------------------------------------------------------------------
         //  THE STEPPED SHOPFRONT
         // ------------------------------------------------------------------
-        struct StepRun { public int i0, i1; public float rf, rTop; public bool plinth; }
-        static readonly List<float> stepFloors = new List<float>(64);
+        struct StepRun { public int i0, i1; public float rf, rTop; public bool plinth, pad; }
+        static readonly List<float> stepFloors = new List<float>(64), stepDoors = new List<float>(64);
+        static readonly List<bool> stepPad = new List<bool>(64);
+        /// <summary>(Round B2) a run's floor stands at most this far over the walk at any of its doors (B1's 0.15 m).</summary>
+        const float DoorRunCapM = 0.13f;
+        /// <summary>(Round B2) a doorway read this far under the door's middle is a gap or a lower surface, not its walk.</summary>
+        const float DoorGapM = 0.15f;
         static readonly List<StepRun> stepRuns = new List<StepRun>(32);
         static readonly List<int> stepRunOf = new List<int>(64);
         static readonly List<float> stepCols = new List<float>(64);
@@ -366,21 +419,42 @@ namespace PSXRacing.City
             if (wallW < 0.05f) return;
             bool bays = baysSeed >= 0;
             int nf = ShopFrontCount(wallW, bays);
-            stepFloors.Clear();
+            stepFloors.Clear(); stepDoors.Clear(); stepPad.Clear();
             for (int i = 0; i < nf; i++)
-                stepFloors.Add(StepFloor(fixMap, Vector2.Lerp(a, c, (float)i / nf), Vector2.Lerp(a, c, (float)(i + 1) / nf), outward));
-            // the runs: neighbouring fronts within StepJoinM share one floor (the higher)
+            {
+                Vector2 pa = Vector2.Lerp(a, c, (float)i / nf), pc = Vector2.Lerp(a, c, (float)(i + 1) / nf);
+                float f = StepFloor(fixMap, pa, pc, outward, out float door, out float hi);
+                // (round B2) a strip centre's bay whose lot rises along it more than a step takes: a RAISED WALK in front
+                // of it at its floor - the walk's highest - with a curb face down to the lot (CityMeshes.FloorDrawn.cs)
+                bool pad = false;
+                if (bays && FloorPadsOn && fdTile && inBuild && !skylineBuild && hi - f > PadNeedM)
+                {
+                    if (buckets[(int)Slot.Pavement].Count == 0) FloorDrawnStats.padsNoPaving++;
+                    else if (PadFits(fixMap, pa, pc, outward, out float padTop)) { pad = true; f = padTop; }
+                }
+                stepFloors.Add(f); stepDoors.Add(door); stepPad.Add(pad);
+            }
+            // the runs: neighbouring fronts within StepJoinM share one floor (the higher), a raised walk's with raised walks'
+            // only, and (round B2) never a door lifted past DoorRunCapM over the walk at it
             stepRuns.Clear(); stepRunOf.Clear();
             float lowF = float.PositiveInfinity, bandTop = split;
             for (int r0 = 0; r0 < nf;)
             {
                 int r1 = r0 + 1; float rf = stepFloors[r0];
-                while (r1 < nf && Mathf.Abs(stepFloors[r1] - stepFloors[r0]) < StepJoinM) { rf = Mathf.Max(rf, stepFloors[r1]); r1++; }
+                float cap = stepPad[r0] || !FloorDrawnOn ? float.MaxValue : stepDoors[r0] + DoorRunCapM;
+                while (r1 < nf && stepPad[r1] == stepPad[r0] && Mathf.Abs(stepFloors[r1] - stepFloors[r0]) < StepJoinM)
+                {
+                    float nrf = Mathf.Max(rf, stepFloors[r1]);
+                    float ncap = stepPad[r1] || !FloorDrawnOn ? cap : Mathf.Min(cap, stepDoors[r1] + DoorRunCapM);
+                    if (nrf > ncap) break;
+                    rf = nrf; cap = ncap; r1++;
+                }
                 Vector2 ra = Vector2.Lerp(a, c, (float)r0 / nf), rc = Vector2.Lerp(a, c, (float)r1 / nf);
                 // the plinth only where the ground in front can show under the run's floor (the review's D6: one wholly
-                // under the walk is not drawn; 0.10 m of margin for the drawn surface lying under the rule's ground)
-                bool plinth = FrontLow(fixMap, ra, rc, outward) < rf + 0.10f;
-                stepRuns.Add(new StepRun { i0 = r0, i1 = r1, rf = rf, rTop = Mathf.Min(rf + ShopFloorH, y1), plinth = plinth });
+                // under the walk is not drawn; 0.10 m of margin for the drawn surface lying under the rule's ground - and
+                // (round B2 fix, the review's D7) a few cm where it IS the drawn surface); a raised walk's run has none
+                bool plinth = !stepPad[r0] && PlinthUnderRun(fixMap, ra, rc, outward, rf);
+                stepRuns.Add(new StepRun { i0 = r0, i1 = r1, rf = rf, rTop = Mathf.Min(rf + ShopFloorH, y1), plinth = plinth, pad = stepPad[r0] });
                 for (int i = r0; i < r1; i++) stepRunOf.Add(stepRuns.Count - 1);
                 lowF = Mathf.Min(lowF, rf);
                 bandTop = Mathf.Max(bandTop, Mathf.Min(rf + ShopFloorH, y1));
@@ -435,6 +509,16 @@ namespace PSXRacing.City
             }
             // the wall over the band line: one piece in the same columns
             if (y1 > bandTop + 0.01f) UpperColumns(tm, wallSlot, a, c, wallW, bandTop, y1, outward);
+            // (round B2) the raised walks in front of the runs that stand on one (CityMeshes.FloorDrawn.cs)
+            for (int q = 0; q < stepRuns.Count; q++)
+            {
+                var r = stepRuns[q];
+                if (!r.pad) continue;
+                float lt = q > 0 && stepRuns[q - 1].pad ? stepRuns[q - 1].rf : float.NaN;
+                float rt = q + 1 < stepRuns.Count && stepRuns[q + 1].pad ? stepRuns[q + 1].rf : float.NaN;
+                // (drawn at the end of the tile's build, after every pass that reads the ground's sheets: FloorDrawnFlushPads)
+                padQueue.Add(new PadSpec { ra = Vector2.Lerp(a, c, (float)r.i0 / nf), rc = Vector2.Lerp(a, c, (float)r.i1 / nf), n = outward, top = r.rf, lt = lt, rt = rt, fronts = r.i1 - r.i0 });
+            }
             // each run's canopy and sign band, and the audit's fronts
             foreach (var r in stepRuns)
             {
@@ -585,7 +669,7 @@ namespace PSXRacing.City
             for (int j = 0; j <= k; j++)
             {
                 var p = Vector2.Lerp(a, c, j / (float)k) + n * 0.5f;
-                lo = Mathf.Min(lo, FrontGround(map, p.x, p.y));
+                lo = Mathf.Min(lo, PlinthGround(map, p));   // (round B2: the drawn surface where the tile draws one)
             }
             if (lo > floor - 0.10f) return y0;
             // a base course, not a blank wall: where the ground falls more than a plinth's height below the
