@@ -481,7 +481,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "barfix", group = LabGroup.World, name = "BARRIERS: ONE LINE, NO GAPS", when = LabWhen.BuiltIn,
-                look = "DEFAULT OFF until its round passes. Built into the city tiles: where two pieces of one barrier, wall or parapet line met a hand's width apart, a step aside or a step in height, the two ends are welded to one cross-section (the line bends where it stepped); two ends up to 5 m apart with no pavement between them are joined by a piece; an end turned down toward the next piece stands at full height. PSX_CITY_BARFIX=1 = on, =0 = as before. A city bake.",
+                look = "DEFAULT OFF until its round passes. Built into the city tiles: where two pieces of one barrier, wall or parapet line met a hand's width apart, a step aside or a step in height, the two ends are welded to one cross-section (the line bends where it stepped); two ends up to 2.5 m apart with no pavement between them are joined by a piece; an end turned down toward the next piece stands at full height; a gore's nose is one sloped wedge of concrete, not two walls that cross. PSX_CITY_BARFIX=1 = on, =0 = as before. A city bake.",
                 env = new[] { "PSX_CITY_BARFIX" }, requires = "CityMeshes.BarFixOn",
             });
             Register(new LabRow

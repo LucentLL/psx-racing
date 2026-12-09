@@ -35,6 +35,17 @@ namespace PSXRacing.EditorTools
     ///       any gantry leg or billboard post that runs up through a deck; a gantry or billboard
     ///       whose post or span stands inside a building.
     ///
+    /// THE READINGS THAT CHANGED IN THE ROUND (each line prints the first reading's count beside the second):
+    ///   M3b the first reading took every pair with 0.5 m of one piece inside the other. Counted apart since:
+    ///       a W-beam bolted along the concrete it leads into (the transition, by design), a split leg's foot
+    ///       built inside its own carriageway's Jersey, and two pieces that start at one point and part (M3v).
+    ///   M4a the first reading took either face of every piece off a deck. A RAIL is a closed solid that stands
+    ///       out over the edge that carries it (a deck's, a retaining face's): the second reading takes its
+    ///       traffic face only; an open-bottomed piece (a Jersey, a wall) still by either face.
+    ///   M5d (added) a ground-legged overhead sign within 60 m past an overpass over its own road, or 8 m before
+    ///       one: nothing stands through the bridge, but from the roads round it the legs read as through the
+    ///       deck and the truss as on it (the sweep's u08450), and a driver cannot read it behind the bridge.
+    ///
     ///   -executeMethod PSXRacing.EditorTools.CitySanity.RunBarriers
     /// PSX_SANITY_OUT: the folder (default city_sanity beside Assets); PSX_SANITY_TAG: the files' suffix.
     /// PSX_SANITY_BAR_MODE: collect (build the tiles, write the pieces), judge (read every part's pieces of
@@ -189,7 +200,8 @@ namespace PSXRacing.EditorTools
             var logWas = CityMeshes.concreteLog;
             CityMeshes.concreteLog = new List<CityMeshes.ConcretePiece>(4096);
             long barTris = 0; double buildMs = 0, readMs = 0; int n = 0, unknownQuads = 0, unnamed = 0;
-            CityMeshes.BarWeldsAll = CityMeshes.BarBridgesAll = CityMeshes.BarRaisedAll = CityMeshes.BarLeftAll = 0;
+            CityMeshes.BarWeldsAll = CityMeshes.BarBridgesAll = CityMeshes.BarRaisedAll = CityMeshes.BarLeftAll = CityMeshes.BarBeamWeldsAll = CityMeshes.BarWedgesAll = CityMeshes.BarWeldTiles = 0;
+            CityMeshes.BarWeldMsAll = CityMeshes.BarWeldMsMax = 0;
             var tilePieces = new List<BrP>(1024);
             try
             {
@@ -231,7 +243,9 @@ namespace PSXRacing.EditorTools
             finally { CityMeshes.concreteLog = logWas; }
             log.AppendLine(string.Format(BrI, "  COST {0} tiles built in {1:0.0} s ({2:0.0} ms a tile; reading them {3:0.0} s more); barrier mesh triangles {4}; pieces {5} ({6} not named by the gate's record; {7} barrier-mesh top quads of an unknown layout)",
                 n, buildMs / 1000.0, n > 0 ? buildMs / n : 0, readMs / 1000.0, barTris, pieces.Count, unnamed, unknownQuads));
-            log.AppendLine($"  THE FIX on these tiles (BarFixOn {CityMeshes.BarFixOn}): joints welded {CityMeshes.BarWeldsAll}, bridged {CityMeshes.BarBridgesAll}, turned-down ends raised {CityMeshes.BarRaisedAll}, joints left as they were {CityMeshes.BarLeftAll}");
+            log.AppendLine(string.Format(BrI, "  THE FIX on these tiles (BarFixOn {0}): joints welded {1}, bridged {2}, turned-down ends raised {3}, joints left as they were {4}; W-beam joints welded {5}; noses drawn as one wedge {6}; the weld's own time {7:0.0} ms a tile ({8:0.0} ms the slowest tile, {9:0.0} s in all)",
+                CityMeshes.BarFixOn, CityMeshes.BarWeldsAll, CityMeshes.BarBridgesAll, CityMeshes.BarRaisedAll, CityMeshes.BarLeftAll, CityMeshes.BarBeamWeldsAll, CityMeshes.BarWedgesAll,
+                CityMeshes.BarWeldTiles > 0 ? CityMeshes.BarWeldMsAll / CityMeshes.BarWeldTiles : 0, CityMeshes.BarWeldMsMax, CityMeshes.BarWeldMsAll / 1000.0));
             string suffix = BrPartSuffix();
             File.WriteAllText(Path.Combine(dir, "bar_tiles_" + tag + suffix + ".tsv"), tileRows.ToString());
             BrWrite(Path.Combine(dir, "bar_pieces_" + tag + suffix + ".tsv"), pieces, whole);
@@ -755,7 +769,7 @@ namespace PSXRacing.EditorTools
             // ---- M1, M2
             int m1 = 0, m1a = 0, m1b = 0, m1c = 0, m2 = 0, m2s = 0, m2s15 = 0, m2s30 = 0, m2r = 0, m2r15 = 0, m2r30 = 0, m2w = 0, both = 0, sound = 0;
             float worstGap = 0f, worstSide = 0f, worstRise = 0f;
-            int m1Seam = 0, m1Steel = 0, m2Seam = 0, m2Steel = 0;
+            int m1Seam = 0, m1Steel = 0, m2Seam = 0, m2Steel = 0, m1Paved = 0, m1Wide = 0;
             var m1Rule = new SortedDictionary<string, int>(); var m2Rule = new SortedDictionary<string, int>();
             string Pair(BrP a, BrP b)
             {
@@ -775,13 +789,23 @@ namespace PSXRacing.EditorTools
                 if (gapped && p.Steel && q.Steel) m1Steel++;
                 if ((stepS || stepR) && seam) m2Seam++;
                 if ((stepS || stepR) && p.Steel && q.Steel) m2Steel++;
+                bool paved = false;
+                if (gapped)
+                {
+                    // (counted apart, inside the total) drawn pavement at the middle of the gap, at the pieces' own level: a way through
+                    CityMeshes.BarPaveLevels(map, trims, new Vector2(at.x, at.z), brPave);
+                    float standAt = 0.5f * (p.Foot(jn.pe) + q.Foot(jn.qe));
+                    foreach (var pv in brPave) if (Mathf.Abs(pv.y - standAt) <= 0.75f) paved = true;
+                    if (paved) m1Paved++;
+                    if (jn.gap >= 2.5f) m1Wide++;
+                }
                 if (gapped)
                 {
                     m1++; if (jn.gap >= 0.1f) m1a++; if (jn.gap >= 0.3f) m1b++; if (jn.gap >= 1f) m1c++;
                     worstGap = Mathf.Max(worstGap, jn.gap);
                     string k = Pair(p, q); m1Rule[k] = m1Rule.TryGetValue(k, out int v) ? v + 1 : 1;
                     Row("M1", jn.gap >= 1f ? "gap 1 m+" : jn.gap >= 0.3f ? "gap 0.3 m+" : jn.gap >= 0.1f ? "gap 0.1 m+" : "gap 0.02 m+", at, jn.gap, jn.side, jn.rise, p, q,
-                        string.Format(BrI, "ahead {0:0.00} m; caps {1}{2}", jn.fwd, (jn.pe == 0 ? p.cap0 : p.cap1) ? "Y" : "n", (jn.qe == 0 ? q.cap0 : q.cap1) ? "Y" : "n"));
+                        string.Format(BrI, "ahead {0:0.00} m; caps {1}{2}{3}{4}{5}", jn.fwd, (jn.pe == 0 ? p.cap0 : p.cap1) ? "Y" : "n", (jn.qe == 0 ? q.cap0 : q.cap1) ? "Y" : "n", seam ? "; two tiles" : "", p.Steel && q.Steel ? "; steel" : "", paved ? "; pavement in the gap" : ""));
                 }
                 if (stepS || stepR)
                 {
@@ -804,8 +828,8 @@ namespace PSXRacing.EditorTools
                 if (l.Count > n) sb.Append("; ... ").Append(l.Count - n).Append(" more kinds");
                 return sb.ToString();
             }
-            log.AppendLine(string.Format(BrI, "SANITY M1 {0} (gaps in a barrier line that continues, 0.02-5 m between the two end faces: {1} of 0.1 m or more, {2} of 0.3 m or more, {3} of 1 m or more; worst {4:0.00} m; of {5} joints read ({6} sound); of the {0}: {8} between two W-beam pieces, {9} between pieces of two tiles; by the rules that meet: {7})",
-                m1, m1a, m1b, m1c, worstGap, joints.Count, sound, Top(m1Rule, 8), m1Steel, m1Seam));
+            log.AppendLine(string.Format(BrI, "SANITY M1 {0} (gaps in a barrier line that continues, 0.02-5 m between the two end faces: {1} of 0.1 m or more, {2} of 0.3 m or more, {3} of 1 m or more; worst {4:0.00} m; of {5} joints read ({6} sound); of the {0}: {8} between two W-beam pieces, {9} between pieces of two tiles, {10} with drawn pavement in the gap at the pieces' level (a way through), {11} of 2.5 m or more; by the rules that meet: {7})",
+                m1, m1a, m1b, m1c, worstGap, joints.Count, sound, Top(m1Rule, 8), m1Steel, m1Seam, m1Paved, m1Wide));
             log.AppendLine(string.Format(BrI, "SANITY M2 {0} (steps at a joint, like to like: sideways over 0.05 m {1} (over 0.15 m {2}, over 0.3 m {3}; worst {4:0.00} m), in height over 0.05 m {5} (over 0.15 m {6}, over 0.3 m {7}; worst {8:0.00} m); {9} of them also an M1 gap; of the {0}: {12} between two W-beam pieces, {13} between pieces of two tiles; by the rules that meet: {10}. Apart, M2w {11}: a W-beam tied to concrete off its line or height)",
                 m2, m2s, m2s15, m2s30, worstSide, m2r, m2r15, m2r30, worstRise, both, Top(m2Rule, 8), m2w, m2Steel, m2Seam));
 
@@ -1104,6 +1128,22 @@ namespace PSXRacing.EditorTools
                 if (hitThrough) cand.Add((pu, "through a deck", atT, mT, what));
                 if (hitOn) cand.Add((pu, "a billboard on a deck", atO, 0f, what));
                 if (hitBld) cand.Add((pu, "in a building", atB, 0f, what));
+                // M5d (added in the round, counted apart): a ground-legged overhead sign just past an overpass over its own
+                // road - from the roads round it its legs and truss read as standing through and on the bridge
+                if (pu.kind == CitySigns.Kind.Gantry && pu.sign.edge >= 0 && pu.sign.edge < map.edges.Length)
+                {
+                    var e = map.edges[pu.sign.edge];
+                    CityElevation.ProjectOn(e, pu.sign.pos, out float sg);
+                    float hitD = float.NaN;
+                    for (float d = -CitySigns.BarPastOverpassM; d <= (e.oneway ? CitySigns.BarBeforeOverpassM : CitySigns.BarPastOverpassM) && float.IsNaN(hitD); d += 4f)
+                    {
+                        float ss = sg + d;
+                        if (ss < 0f || ss > e.length) continue;
+                        CityMeshes.BarPaveLevels(map, trims, e.PointAt(ss), pave);
+                        foreach (var pv in pave) if (pv.who != e.index && pv.y > e.YAt(ss) + 3.5f) { hitD = d; break; }
+                    }
+                    if (!float.IsNaN(hitD)) cand.Add((pu, "behind an overpass", new Vector3(pu.sign.pos.x, pu.sign.bottom, pu.sign.pos.y), -hitD, what));
+                }
             }
             // as built: the owner tile's own signs (it may drop one on its fill houses or lamps)
             var tileSigns = new Dictionary<long, List<Vector2>>();
@@ -1129,11 +1169,17 @@ namespace PSXRacing.EditorTools
                 foreach (var p in list) if (Vector2.Distance(p, pu.sign.pos) < 0.05f) return true;
                 return false;
             }
-            int dropped = 0;
+            int dropped = 0, behind = 0;
             var kinds = new SortedDictionary<string, int>();
             foreach (var (pu, sub, at, m, note) in cand)
             {
                 if (!Stands(pu)) { dropped++; continue; }
+                if (sub == "behind an overpass")
+                {
+                    behind++;
+                    Row("M5d", sub, at, m, 0f, 0f, null, null, string.Format(BrI, "{0} at ({1:0.0}; {2:0.0}) on e{3}: a road crosses over {4:0} m up the road from it", note, pu.sign.pos.x, pu.sign.pos.y, pu.sign.edge, m));
+                    continue;
+                }
                 if (sub == "through a deck") through++; else if (sub == "a billboard on a deck") onDeck++; else inBuilding++;
                 string k = note + " " + sub; kinds[k] = kinds.TryGetValue(k, out int v) ? v + 1 : 1;
                 Row("M5", sub, at, m, 0f, 0f, null, null, string.Format(BrI, "{0} at ({1:0.0}; {2:0.0}) ground {3:0.0} top {4:0.0}", note, pu.sign.pos.x, pu.sign.pos.y, pu.sign.ground, pu.sign.top));
@@ -1142,6 +1188,8 @@ namespace PSXRacing.EditorTools
             foreach (var kv in kinds) ks.Append(ks.Length > 0 ? "; " : "").Append(kv.Key).Append(' ').Append(kv.Value);
             log.AppendLine(string.Format(BrI, "SANITY M5 {0} (things on or through a structure: {1} gantries / billboards with a post or leg up through a bridge deck, {2} billboards standing on a deck, {3} with a post or span inside a building; of {4} placed on the built tiles ({5} candidates their own tile does not draw); {6}; {7:0} s. Not read: street lamps, utility poles, signal poles, trees)",
                 through + onDeck + inBuilding, through, onDeck, inBuilding, placed, dropped, ks, clock.Elapsed.TotalSeconds));
+            log.AppendLine(string.Format(BrI, "SANITY M5d {0} (added in the round, apart from M5: ground-legged overhead signs within {1:0} m past an overpass over their own road, or {2:0} m before one - from the roads round them their legs read as through the bridge and their truss as on it)",
+                behind, CitySigns.BarPastOverpassM, CitySigns.BarBeforeOverpassM));
             _ = lampsThrough; _ = whole;
         }
     }

@@ -126,8 +126,9 @@ namespace PSXRacing.City
         //  continues": CitySanity.Barriers M1 / M2), and
         //    - WELDS a pair that nearly meets: both ends take ONE cross-section (place, width and height), and the
         //      move is run out along the pieces behind it, so the line bends where it stepped;
-        //    - BRIDGES a pair that stands apart (up to 5 m) with a piece from one end's cross-section to the
-        //      other's, unless drawn pavement lies between them (a real opening);
+        //    - BRIDGES a pair that stands apart in line (0.25 m to 2.5 m) with a piece from one end's cross-section
+        //      to the other's, unless drawn pavement lies between them (a real opening); a wider opening is left:
+        //      it may be a way through that is no ribbon (a drive, a path);
         //    - RAISES an end that was turned down toward the other (two turned-down ends of a gap are a dip).
         //  A parapet (a rail) never moves outward (off what carries it). Only pieces of ONE tile are joined: a
         //  joint whose two pieces belong to two tiles is left as it was (the check counts those apart).
@@ -141,11 +142,11 @@ namespace PSXRacing.City
         const float BfJoinCos = 0.766f, BfAheadMinM = -0.6f, BfAheadMaxM = 5f, BfSideMaxM = 4.5f, BfTopDyM = 2f;
         /// <summary>A pair further apart than this along the line (and in line) is bridged; a pair with a step aside is
         /// welded up to BfWeldAheadM apart.</summary>
-        const float BfBridgeMinM = 0.25f, BfWeldAheadM = 1.2f;
+        const float BfBridgeMinM = 0.25f, BfWeldAheadM = 1.2f, BfBridgeMaxM = 2.5f;
         /// <summary>The widest step aside a weld takes up, and the steepest a bridge may run across the line.</summary>
         const float BfWeldSideM = 0.9f, BfBridgeSlope = 0.5f;
         /// <summary>The length a sideways move is run out over, per metre of move; the steepest it may end up.</summary>
-        const float BfRunOut = 8f, BfMaxSlope = 0.5f;
+        const float BfRunOut = 8f, BfMaxSlope = 0.5f, BfLastSlope = 1.2f;
 
         struct BfPiece
         {
@@ -296,6 +297,18 @@ namespace PSXRacing.City
         /// <summary>The weld, on the barrier bucket as it stands (ConcreteRunRulesNow: every piece is in, the run rules done).</summary>
         static void BarWeld()
         {
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            BarWeldCore();
+            double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            BarWeldMsAll += ms; BarWeldTiles++;
+            if (ms > BarWeldMsMax) BarWeldMsMax = ms;
+        }
+        /// <summary>The weld's own cost since the counters were cleared: milliseconds in all, the slowest tile's, the tiles.</summary>
+        public static double BarWeldMsAll, BarWeldMsMax;
+        public static int BarWeldTiles;
+
+        static void BarWeldCore()
+        {
             barWelds = barBridges = barRaised = barLeftOffset = barLeftPave = barLeftShort = 0;
             var bk = barrierBucket;
             if (bk.v.Count == 0) return;
@@ -400,6 +413,13 @@ namespace PSXRacing.City
             return lift;
         }
 
+        /// <summary>The level a piece stands on at an end, from its two feet (NaN: no face there) and its top.</summary>
+        static float BfStand(float footL, float footR, float top, bool rail)
+        {
+            float f = float.IsNaN(footL) ? footR : float.IsNaN(footR) ? footL : Mathf.Max(footL, footR);
+            return float.IsNaN(f) ? top - BarrierH : rail ? f : f + KerbFaceM;
+        }
+
         /// <summary>One pair of facing ends: weld, bridge or leave.</summary>
         static void BfJoin(int a, int b)
         {
@@ -424,13 +444,15 @@ namespace PSXRacing.City
             // bridge across a step would stand square to the line)
             bool weld = !(fwd > BfBridgeMinM && side <= Mathf.Max(0.08f, BfBridgeSlope * fwd));
             if (weld && (fwd > BfWeldAheadM || side > BfWeldSideM)) { barLeftOffset++; return; }
+            // (an opening wider than this may be a way through that is no ribbon - a drive, a path: it is left)
+            if (!weld && fwd > BfBridgeMaxM) { barLeftOffset++; return; }
             var up = Vector3.up;
             if (!weld)
             {
                 // ---- BRIDGE: a piece from P's cross-section to Q's, each as it stands (raised)
                 Vector3 a0 = P.C(pe) + up * liftP, b0 = Q.C(qe) + up * liftQ;
-                float stand = !float.IsNaN(pLf) ? pLf + KerbFaceM : pL.y - BarrierH;
-                float standQ = !float.IsNaN(qLf) ? qLf + KerbFaceM : qL.y - BarrierH;
+                // the level each stands on: its higher foot (a rail's outer face hangs a deck's depth lower), a kerb face up for a Jersey
+                float stand = BfStand(pLf, pRf, pL.y, P.RailLike), standQ = BfStand(qLf, qRf, qL.y, Q.RailLike);
                 if (BfOnPave(new Vector3(a0.x, stand, a0.z), new Vector3(b0.x, standQ, b0.z), 0.25f)) { barLeftPave++; return; }
                 if (liftP > 0f) { BfRaise(a, true); barRaised++; }
                 if (liftQ > 0f) { BfRaise(b, true); barRaised++; }
@@ -458,10 +480,12 @@ namespace PSXRacing.City
             }
             // ---- WELD: one cross-section for both. Three choices - half way, P's, Q's - the first that holds:
             // no parapet moved outward, no piece shortened to nothing, nothing moved onto pavement, the move run
-            // out no steeper than 1:2
-            for (int choice = 0; choice < 3; choice++)
+            // out no steeper than 1:2 (then, where none holds - a short piece with nothing behind it to run out over -
+            // the three again at up to 1.2:1: a short kinked piece stands for a square step and a slot)
+            for (int choice = 0; choice < 6; choice++)
             {
-                float wP = choice == 0 ? 0.5f : choice == 1 ? 0f : 1f;   // P's share of the move
+                float maxSlope = choice < 3 ? BfMaxSlope : BfLastSlope;
+                float wP = choice % 3 == 0 ? 0.5f : choice % 3 == 1 ? 0f : 1f;   // P's share of the move
                 Vector3 xL = Vector3.Lerp(pL + up * liftP, qL + up * liftQ, wP), xR = Vector3.Lerp(pR + up * liftP, qR + up * liftQ, wP);
                 float xLf = float.IsNaN(pLf) ? qLf : float.IsNaN(qLf) ? pLf : Mathf.Lerp(pLf, qLf, wP), xRf = float.IsNaN(pRf) ? qRf : float.IsNaN(qRf) ? pRf : Mathf.Lerp(pRf, qRf, wP);
                 bool ok = true;
@@ -485,14 +509,14 @@ namespace PSXRacing.City
                     float sLat = Mathf.Abs(BfCross(mdir, S));
                     float room = BfBack(who == 0 ? a : b, BfRunOut * sLat + 0.5f);
                     float D = Mathf.Min(BfRunOut * sLat, room);
-                    if (sLat > 0.02f && sLat > BfMaxSlope * Mathf.Max(D, 0.01f)) { ok = false; break; }
+                    if (sLat > 0.02f && sLat > maxSlope * Mathf.Max(D, 0.01f)) { ok = false; break; }
                     if (who == 0) outP = D; else outQ = D;
                 }
                 if (!ok) continue;
                 {
                     // not onto pavement (where neither end stood on it before)
                     Vector3 nc = (xL + xR) * 0.5f;
-                    float stand = !float.IsNaN(xLf) ? xLf + KerbFaceM : nc.y - BarrierH;
+                    float stand = BfStand(xLf, xRf, nc.y, P.RailLike && Q.RailLike);
                     var along = new Vector3(u.x, 0f, u.y) * 0.3f;
                     var ncS = new Vector3(nc.x, stand, nc.z);
                     Vector3 pc = P.C(pe), qc = Q.C(qe);
@@ -536,6 +560,122 @@ namespace PSXRacing.City
                 return;
             }
             barLeftShort++;
+        }
+
+        // ------------------------------------------------------------------
+        //  THE W-BEAMS: one line of steel
+        //
+        //  A W-beam run is laid span by span along one road's edge; where a run on one road piece hands over to
+        //  the next road piece's, or to a lead-in, the two beams' ends stood a hand's width aside or a metre or two
+        //  apart (the same joints as the concrete's, in steel). The beams are drawn from TileMeshes.wbeams when
+        //  the tile is finished: before that, every pair of free beam ends that face each other (up to 3 m apart
+        //  along the line, 0.75 m aside, at one height) is brought to ONE point half way; their posts and their
+        //  collider follow. One tile's beams only.
+        // ------------------------------------------------------------------
+
+        /// <summary>The last tile build's W-beam joints welded (and since the counters were cleared).</summary>
+        public static int barBeamWelds, BarBeamWeldsAll;
+        static int[] bfwBest = new int[0];
+        static float[] bfwScore = new float[0];
+        static readonly List<(Vector3 from, Vector3 delta, Vector3 far)> bfwMoves = new List<(Vector3, Vector3, Vector3)>(16);
+
+        /// <summary>The W-beam weld (the tile's beams are all in <see cref="TileMeshes.wbeams"/>, not yet drawn).</summary>
+        static void BarWeldBeams(TileMeshes tm)
+        {
+            barBeamWelds = 0;
+            var W = tm.wbeams;
+            int n = W.Count;
+            if (n < 2) return;
+            if (bfwBest.Length < n * 2) { bfwBest = new int[n * 4]; bfwScore = new float[n * 4]; }
+            Vector3 End(int code) { var w = W[code >> 1]; return (code & 1) == 0 ? new Vector3(w.a.x, w.topA, w.a.z) : new Vector3(w.b.x, w.topB, w.b.z); }
+            for (int a = 0; a < n * 2; a++)
+            {
+                bfwBest[a] = -1; bfwScore[a] = float.MaxValue;
+                var p = End(a); var pf = End(a ^ 1);
+                var u = new Vector2(p.x - pf.x, p.z - pf.z);
+                float pl = u.magnitude;
+                if (pl < 0.05f) continue;
+                u /= pl;
+                bool tied = false;
+                for (int b = 0; b < n * 2 && !tied; b++)
+                {
+                    if ((b >> 1) == (a >> 1)) continue;
+                    var q = End(b);
+                    float dx = q.x - p.x, dz = q.z - p.z;
+                    if (dx * dx + dz * dz > 16f) continue;
+                    if (dx * dx + dz * dz < 4e-4f && Mathf.Abs(q.y - p.y) < 0.05f) { tied = true; break; }
+                    var qf = End(b ^ 1);
+                    var v = new Vector2(qf.x - q.x, qf.z - q.z);
+                    float ql = v.magnitude;
+                    if (ql < 0.05f) continue;
+                    v /= ql;
+                    if (Vector2.Dot(u, v) < BfJoinCos) continue;
+                    float f = dx * u.x + dz * u.y, s = Mathf.Abs(u.x * dz - u.y * dx);
+                    if (f < -0.4f || f > 3f || s > 0.75f || Mathf.Abs(q.y - p.y) > 0.35f) continue;
+                    float score = Mathf.Sqrt(dx * dx + dz * dz) + 2f * Mathf.Abs(q.y - p.y);
+                    if (score < bfwScore[a] || (score == bfwScore[a] && b < bfwBest[a])) { bfwScore[a] = score; bfwBest[a] = b; }
+                }
+                if (tied) bfwBest[a] = -2;
+            }
+            bfwMoves.Clear();
+            for (int a = 0; a < n * 2; a++)
+            {
+                int b = bfwBest[a];
+                if (b < 0 || b < a || bfwBest[b] != a) continue;
+                var P = W[a >> 1]; var Q = W[b >> 1];
+                bool pa = (a & 1) == 0, qa = (b & 1) == 0;
+                Vector3 pe = pa ? P.a : P.b, qe = qa ? Q.a : Q.b;
+                var mid = 0.5f * (pe + qe);
+                float top = 0.5f * ((pa ? P.topA : P.topB) + (qa ? Q.topA : Q.topB)), bot = 0.5f * ((pa ? P.botA : P.botB) + (qa ? Q.botA : Q.botB));
+                var outw = ((pa ? P.outA : P.outB) + (qa ? Q.outA : Q.outB));
+                if (outw.sqrMagnitude < 1e-6f) continue;
+                outw.Normalize();
+                bfwMoves.Add((new Vector3(pe.x, pa ? P.topA : P.topB, pe.z), new Vector3(mid.x - pe.x, top - (pa ? P.topA : P.topB), mid.z - pe.z), pa ? P.b : P.a));
+                bfwMoves.Add((new Vector3(qe.x, qa ? Q.topA : Q.topB, qe.z), new Vector3(mid.x - qe.x, top - (qa ? Q.topA : Q.topB), mid.z - qe.z), qa ? Q.b : Q.a));
+                if (pa) { P.a = mid; P.topA = top; P.botA = bot; P.outA = outw; P.endA = false; } else { P.b = mid; P.topB = top; P.botB = bot; P.outB = outw; P.endB = false; }
+                if (qa) { Q.a = mid; Q.topA = top; Q.botA = bot; Q.outA = outw; Q.endA = false; } else { Q.b = mid; Q.topB = top; Q.botB = bot; Q.outB = outw; Q.endB = false; }
+                W[a >> 1] = P; W[b >> 1] = Q;
+                barBeamWelds++;
+            }
+            if (bfwMoves.Count == 0) return;
+            BarBeamWeldsAll += barBeamWelds;
+            // the collider (the drawn beam's own box, a hand deep behind its face) and the posts follow: what stands
+            // at a moved end moves with it, a post along the piece by its share
+            var gv = guardBucket.v;
+            for (int i = 0; i < gv.Count; i++)
+            {
+                var v = gv[i];
+                int best = -1; float bd = 0.2f * 0.2f;
+                for (int k = 0; k < bfwMoves.Count; k++)
+                {
+                    var m = bfwMoves[k];
+                    float dx = v.x - m.from.x, dz = v.z - m.from.z;
+                    if (v.y > m.from.y + 0.1f || v.y < m.from.y - 0.6f) continue;
+                    float d2 = dx * dx + dz * dz;
+                    if (d2 < bd) { bd = d2; best = k; }
+                }
+                if (best >= 0) gv[i] = v + bfwMoves[best].delta;
+            }
+            var posts = tm.wbeamPosts;
+            for (int i = 0; i < posts.Count; i++)
+            {
+                var p = posts[i];
+                foreach (var m in bfwMoves)
+                {
+                    // along the moved piece (from its far end, which stays, to the end that moved), within a hand of its line
+                    var ab = new Vector2(m.from.x - m.far.x, m.from.z - m.far.z);
+                    float L2 = ab.sqrMagnitude;
+                    if (L2 < 1e-4f) continue;
+                    var ap = new Vector2(p.at.x - m.far.x, p.at.z - m.far.z);
+                    float t = Vector2.Dot(ap, ab) / L2;
+                    if (t < 0.02f || t > 1.02f) continue;
+                    float off = Mathf.Abs(ab.x * ap.y - ab.y * ap.x) / Mathf.Sqrt(L2);
+                    if (off > 0.3f) continue;
+                    p.at += new Vector3(m.delta.x, 0f, m.delta.z) * Mathf.Clamp01(t);
+                    posts[i] = p;
+                    break;
+                }
+            }
         }
 
         // ------------------------------------------------------------------
@@ -593,9 +733,19 @@ namespace PSXRacing.City
             var front = 0.5f * (a0 + a1) - mid; front.y = 0f;
             bk.Face(a0 + foot, a0 + lowA, a1 + lowA, a1 + foot, front,
                     new Vector2(va, 0.3f), new Vector2(va, 0.45f), new Vector2(va + 0.05f, 0.45f), new Vector2(va + 0.05f, 0.3f));
-            // its top (mapped off the pieces' 0.45 / 0.5: it is no line piece to the check or the weld)
-            bk.Up(a0 + lowA, b0 + lowB, b1 + lowB, a1 + lowA,
-                  new Vector2(0.46f, va), new Vector2(0.46f, vb), new Vector2(0.49f, vb), new Vector2(0.49f, va));
+            // its back, closed (the block and the two tails stand against it; where one of them is not laid nothing else would close it)
+            float wBack = Vector3.Distance(b0, b1);
+            bk.Face(b0 + foot, b0 + lowB, b1 + lowB, b1 + foot, -front,
+                    new Vector2(vb, 0.3f), new Vector2(vb, 0.45f), new Vector2(vb + wBack / RoadVTile, 0.45f), new Vector2(vb + wBack / RoadVTile, 0.3f));
+            // its top, in strips a face's height wide, each mapped as a face is (nothing stretched; and mapped off the
+            // pieces' 0.45 / 0.5, so it is no line piece to the check or the weld)
+            int strips = Mathf.Clamp(Mathf.CeilToInt(wBack / 1.05f), 1, 6);
+            for (int k = 0; k < strips; k++)
+            {
+                float f0 = (float)k / strips, f1 = (float)(k + 1) / strips;
+                bk.Up(Vector3.Lerp(a0, a1, f0) + lowA, Vector3.Lerp(b0, b1, f0) + lowB, Vector3.Lerp(b0, b1, f1) + lowB, Vector3.Lerp(a0, a1, f1) + lowA,
+                      new Vector2(va, 0.3f), new Vector2(vb, 0.3f), new Vector2(vb, 0.45f), new Vector2(va, 0.45f));
+            }
             // (its vertices are a gated writer's: the gate's record holds no line piece for it)
             ConCover(conV);
             barWedges++; BarWedgesAll++;
