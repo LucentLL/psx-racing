@@ -16,12 +16,25 @@ namespace PSXRacing.City
         /// <summary>PSX_CITY_BARFIX: =0 the barriers as before (the OLD of every A/B), =1 the fix.
         /// Not readonly: the sanity check and the shots may build both in one run.</summary>
         public static bool BarFixOn = BarFixEnv();
-        /// <summary>The default when PSX_CITY_BARFIX is not set.</summary>
-        public const bool BarFixDefault = false;
+        /// <summary>The default when PSX_CITY_BARFIX is not set. ON since the round's follow-up (12-08 22:40): the
+        /// frames of 14 places and the line gate on 255 tiles (the Uptown Loop and the 60 tiles the fix changes
+        /// most) showed no class rising and no sheet worse - but for the W-beam part, below.</summary>
+        public const bool BarFixDefault = true;
         static bool BarFixEnv()
         {
             string v = System.Environment.GetEnvironmentVariable("PSX_CITY_BARFIX");
             return string.IsNullOrEmpty(v) ? BarFixDefault : v != "0";
+        }
+        /// <summary>PSX_CITY_BARFIX_BEAMS: the W-beam part of the fix alone (<see cref="BarWeldBeams"/>), under
+        /// PSX_CITY_BARFIX. DEFAULT OFF: in the frame of its place (I-277 at x -1521 z 5315) the two rails it joins
+        /// are both turned-down terminals, so the welded rail dives to the ground and comes up again (a V) - worse
+        /// than the opening it closes. It needs the two terminals raised to the rail's height first.</summary>
+        public static bool BarBeamsOn = BarBeamsEnv();
+        public const bool BarBeamsDefault = false;
+        static bool BarBeamsEnv()
+        {
+            string v = System.Environment.GetEnvironmentVariable("PSX_CITY_BARFIX_BEAMS");
+            return string.IsNullOrEmpty(v) ? BarBeamsDefault : v != "0";
         }
 
         // ------------------------------------------------------------------

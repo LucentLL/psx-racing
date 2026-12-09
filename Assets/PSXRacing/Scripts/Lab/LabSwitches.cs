@@ -481,8 +481,14 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "barfix", group = LabGroup.World, name = "BARRIERS: ONE LINE, NO GAPS", when = LabWhen.BuiltIn,
-                look = "DEFAULT OFF until its round passes. Built into the city tiles: where two pieces of one barrier, wall or parapet line met a hand's width apart, a step aside or a step in height, the two ends are welded to one cross-section (the line bends where it stepped); two ends up to 2.5 m apart with no pavement between them are joined by a piece; an end turned down toward the next piece stands at full height; a gore's nose is one sloped wedge of concrete, not two walls that cross. PSX_CITY_BARFIX=1 = on, =0 = as before. A city bake.",
+                look = "DEFAULT ON. Built into the city tiles: where two pieces of one barrier, wall or parapet line met a hand's width apart, a step aside or a step in height, the two ends are welded to one cross-section (the line bends where it stepped); two ends up to 2.5 m apart with no pavement between them are joined by a piece; an end turned down toward the next piece stands at full height; a gore's nose is one sloped wedge of concrete, not two walls that cross; no overhead sign stands just past an overpass. PSX_CITY_BARFIX=0 = as before. A city bake.",
                 env = new[] { "PSX_CITY_BARFIX" }, requires = "CityMeshes.BarFixOn",
+            });
+            Register(new LabRow
+            {
+                id = "barfixbeams", group = LabGroup.World, name = "BARRIERS: STEEL RAIL JOINTS", when = LabWhen.BuiltIn,
+                look = "DEFAULT OFF: its picture was worse. Built into the city tiles, under BARRIERS: ONE LINE: two steel guardrails that end up to 3 m apart are joined. Where both ends are turned-down terminals the joined rail dives to the ground and comes up again. PSX_CITY_BARFIX_BEAMS=1 = on. A city bake.",
+                env = new[] { "PSX_CITY_BARFIX_BEAMS" }, requires = "CityMeshes.BarBeamsOn",
             });
             Register(new LabRow
             {

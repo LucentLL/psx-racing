@@ -2486,7 +2486,7 @@ namespace PSXRacing.City
             ConcreteTileEnd();
             tm.barriers = MeshFromBucket("barriers", barrierBucket);
             tm.unionJerseyM = unionJerseyTally;
-            if (BarFixOn) BarWeldBeams(tm);   // (round B, city roads 12-08) the W-beams' joints, before they are drawn (CityMeshes.BarFix.cs)
+            if (BarFixOn && BarBeamsOn) BarWeldBeams(tm);   // (round B, city roads 12-08) the W-beams' joints, before they are drawn (CityMeshes.BarFix.cs); its own sub-switch, default OFF
             tm.guardrails = MeshFromBucket("guardrails", guardBucket);
             DrawWBeams(tm);   // the bridges pass: galvanized W-beams with the structure
             tm.structure = MeshFromBucket("structure", structBucket);
