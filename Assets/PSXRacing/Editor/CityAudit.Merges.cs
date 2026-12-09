@@ -568,6 +568,16 @@ namespace PSXRacing.EditorTools
                 line($"  merge zones built {CityMeshes.Zones.Count}; branches turned away: {zr}");
             }
             line("  the fix: " + LineModel.MergeReport() + (MergeFix.On && CityMeshes.MergeThroughNodes.Count > 0 ? "; through pair from the lane data at n" + string.Join(", n", CityMeshes.MergeThroughNodes) : ""));
+            if (MergeFix.On && CityMeshes.MergeAlignBranches.Count > 0)
+            {
+                // a branch laid beside its host runs in to the node under the host's lanes: is there a merge zone to carry them?
+                var zoned = new HashSet<long>();
+                foreach (var z in CityMeshes.Zones) zoned.Add(((long)z.node << 32) ^ (uint)z.branch);
+                int noZone = 0; var nz = new StringBuilder();
+                foreach (var (nd, ed) in CityMeshes.MergeAlignBranches)
+                    if (!zoned.Contains(((long)nd << 32) ^ (uint)ed)) { noZone++; if (noZone <= 40) nz.Append(" n").Append(nd); }
+                line($"  branches laid {CityMeshes.MergeAlignBranches.Count}; with NO merge zone at their node (the run in to the node is then drawn) {noZone}:{nz}");
+            }
             if (MergeFix.On)
             {
                 // the tiles the alignment touches (every moved edge, and 40 m round it), for the line gate's PSX_LG_TILES A/B

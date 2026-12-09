@@ -42,12 +42,15 @@ namespace PSXRacing.City
     ///            metres (25 m for each degree of the angle point, 40 m to <see cref="MaReachM"/>, through plain 2-arm joints, never on along a deck or tunnel,
     ///            never past the middle of a road between two junctions) are laid on one cubic from where the map still has it to the node. Its lanes
     ///            keep the place the lane data gives them at the node (the through lanes keep their position).
-    ///   BRANCH   the other leg arrives BESIDE the through leg and parallel to it: at the point where its lane edge
-    ///            reaches the through leg's lane edge (the nose the merge zone finds) it is laid tangent to that leg
-    ///            and runs beside it for <see cref="MaNoseRunM"/> (opening <see cref="MaNoseOpenM"/>, so the nose is
-    ///            still a point), then on one cubic back to where the map has it; from the nose to the node its line (never drawn: the host carries its lanes there) runs
-    ///            on into the node as before (its last <see cref="MaNoseInM"/> turn onto the nose's line). Its outer edge then runs into the host's widened edge with no turn, and
-    ///            the gore's two lines close to a point.
+    ///   BRANCH   (opt-in, PSX_CITY_MERGEFIX_ALIGN=all) the other leg arrives BESIDE the through leg and parallel to it.
+    ///            The map's line meets the through leg's lane edge at an angle (the natural nose X). The turn is laid as
+    ///            ONE curve tangent to both lines (a fillet: it leaves the map's line T beyond X and meets the lane edge
+    ///            T short of X, 2 T = the turn at the branch's minimum radius), then the branch runs beside the host
+    ///            for <see cref="MaNoseRunM"/> toward the node (closing <see cref="MaNoseOpenM"/>, so the nose is
+    ///            still a point), and only its hidden run in to the node (never drawn where a merge zone stands: the
+    ///            host carries its lanes there) comes off the map's line. Its outer edge then runs into the host's
+    ///            widened edge with no turn, and the gore's two lines close to a point. (The first draft laid the
+    ///            branch through X itself: a reverse curve by construction; see the code.)
     /// The trunk and the through leg are laid again only where the map has an ANGLE POINT at the node (the line gate's
     /// own measure, |2 turn(6 m) - turn(12 m)| of <see cref="MaKinkDeg"/> or more: a curve running smoothly through
     /// the node is left as the map has it). A move under 5 cm is not made;
@@ -57,7 +60,7 @@ namespace PSXRacing.City
     /// </summary>
     public static partial class CityMeshes
     {
-        public const float MaReachM = 150f, MaTrunkM = 40f, MaMinM = 12f, MaCapM = 4f, MaMinMoveM = 0.05f, MaBranchMaxDeg = 25f, MaKinkDeg = 0.75f, MaBranchMinDeg = 1.5f, MaStructCapM = 0.3f, MaFrontM = 6f, MaNoseInM = 30f, MaNoseRunM = 12f, MaNoseOpenM = 0.12f, MaNoseSegM = 3f, MaJunctionKeepM = 25f, MaLaySegM = 5f;
+        public const float MaReachM = 150f, MaTrunkM = 40f, MaMinM = 12f, MaCapM = 4f, MaMinMoveM = 0.05f, MaBranchMaxDeg = 25f, MaKinkDeg = 0.75f, MaBranchMinDeg = 1.5f, MaStructCapM = 0.3f, MaFrontM = 6f, MaNoseInM = 30f, MaNoseRunM = 12f, MaNoseOpenM = 0.12f, MaNoseSegM = 3f, MaJunctionKeepM = 25f, MaLaySegM = 5f, MaNoseKeepM = 10f;
         /// <summary>PSX_CITY_MERGEFIX_ALIGN: "thru" (the default: the through-road rule, trunks and through legs),
         /// "all" (the branches too: opt-in - on the Uptown Loop's 66 tiles the line gate rose with it, SJOG 52 -> 61 and
         /// STEP 170 -> 179 places: a ramp laid beside its host turns back within the room it has, a reverse curve
@@ -73,7 +76,9 @@ namespace PSXRacing.City
         /// <summary>The edges whose points the last <see cref="MergeAlign"/> moved.</summary>
         public static readonly List<int> MergeAlignEdges = new List<int>();
         public static int MaNodes, MaMouths, MaTrunks, MaThrough, MaBranches, MaOverCap, MaShort, MaNoNose, MaEdgesMoved, MaPointsMoved, MaJointsMoved, MaBranchFlat;
-        public static float MaMaxMove, MaMs;
+        public static float MaMaxMove, MaMaxHidden, MaMs;
+        /// <summary>The branches laid (node, edge), for the check's report: has each a merge zone to carry its lanes?</summary>
+        public static readonly List<(int node, int edge)> MergeAlignBranches = new List<(int node, int edge)>();
 
         sealed class MaChain
         {
@@ -280,22 +285,26 @@ namespace PSXRacing.City
         /// moves). maxSeg > 0 (a branch at its nose): the laid stretch also gets a vertex every maxSeg metres at
         /// most (the map's own are 4-9 m apart: too few to hold a curve that runs beside another road to a few
         /// centimetres) and is laid whatever its largest move; the chain's own arrays are then STALE.</summary>
-        static float MaLay(CityMap map, MaChain ch, List<MaPiece> pieces, float cap, HashSet<int> touched, bool commit, float maxSeg)
+        /// <param name="hiddenTo">The chain distance up to which the line is never drawn (a branch's run in to its nose: the
+        /// merge zone carries its lanes there): its points may move twice the cap (never on a structure) and its vertices
+        /// are not held to the no-new-corner rule.</param>
+        static float MaLay(CityMap map, MaChain ch, List<MaPiece> pieces, float cap, HashSet<int> touched, bool commit, float maxSeg, float hiddenTo = -1f)
         {
             float lo = float.MaxValue, hi = float.MinValue;
             foreach (var pc in pieces) { if (!pc.sane) return -1f; lo = Mathf.Min(lo, pc.d0); hi = Mathf.Max(hi, pc.d1); }
             maMoves.Clear();
-            float worst = 0f;
+            float worst = 0f, worstHid = 0f;
             for (int k = 1; k < ch.p.Count; k++)
             {
                 if (ch.cum[k] <= lo + 1e-3f) continue;
                 if (ch.cum[k] >= hi - 1e-3f) break;
                 if (!MaPieceAt(pieces, ch.cum[k], out var q)) continue;
-                worst = Mathf.Max(worst, Vector2.Distance(q, ch.p[k]));
+                float mvd = Vector2.Distance(q, ch.p[k]);
+                if (ch.cum[k] < hiddenTo - 1e-3f) worstHid = Mathf.Max(worstHid, mvd); else worst = Mathf.Max(worst, mvd);
                 maMoves.Add((k, q));
             }
-            if (worst > cap) return -1f;
-            if (worst < MaMinMoveM && !(commit && maxSeg > 0f)) return 0f;
+            if (worst > cap || worstHid > (cap <= MaStructCapM + 1e-3f ? cap : 2f * MaCapM)) return -1f;
+            if (Mathf.Max(worst, worstHid) < MaMinMoveM && !(commit && maxSeg > 0f)) return 0f;
             // no new corner: a vertex of the laid line may not turn 15 deg or more unless the map's own line turned
             // within 8 deg of that there (a branch whose own curve past the nose is too tight to lay in the room it has)
             if (maMoves.Count > 0)
@@ -304,6 +313,7 @@ namespace PSXRacing.City
                 Vector2 New(int k) { foreach (var mv in maMoves) if (mv.k == k) return mv.q; return ch.p[k]; }
                 for (int k = kA; k <= kB; k++)
                 {
+                    if (ch.cum[k] < hiddenTo - 1e-3f) continue;
                     Vector2 a = New(k - 1), b = New(k), c = New(k + 1);
                     if ((b - a).sqrMagnitude < 0.01f || (c - b).sqrMagnitude < 0.01f) continue;
                     float tn = Vector2.Angle(b - a, c - b);
@@ -313,7 +323,7 @@ namespace PSXRacing.City
             // toward a frontage: a point moved 0.3 m or more whose pavement would stand within MaFrontM of a wall
             foreach (var (k, q) in maMoves)
                 if ((q - ch.p[k]).sqrMagnitude >= 0.09f && MaFrontage(q, map.edges[ch.e0[k]].HalfMax + MaFrontM)) return -2f;
-            if (!commit) return worst;
+            if (!commit) return Mathf.Max(worst, worstHid);
             // the new vertices between the map's own, from the lines as they stand (before the moves below)
             maIns.Clear();
             if (maxSeg > 0f)
@@ -363,8 +373,8 @@ namespace PSXRacing.City
                 for (int k = 1; k < ch.p.Count; k++) ch.cum[k] = ch.cum[k - 1] + Vector2.Distance(ch.p[k - 1], ch.p[k]);
                 ch.length = ch.cum[ch.cum.Count - 1];
             }
-            MaMaxMove = Mathf.Max(MaMaxMove, worst);
-            return worst;
+            MaMaxMove = Mathf.Max(MaMaxMove, worst); MaMaxHidden = Mathf.Max(MaMaxHidden, worstHid);
+            return Mathf.Max(worst, worstHid);
         }
 
         /// <summary>AASHTO Green Book Table 3-7 (e max 4 %; 6 % from 65 mph), as the line gate has it (LineGateRules.MinRadiusM).</summary>
@@ -474,7 +484,7 @@ namespace PSXRacing.City
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
             MergeAlignLog.Clear();
-            MaNodes = MaMouths = MaTrunks = MaThrough = MaBranches = MaOverCap = MaShort = MaNoNose = MaEdgesMoved = MaPointsMoved = MaJointsMoved = MaBranchFlat = MaRoundabouts = MaSmooth = MaThroughByLanes = MaFront = MaPointsAdded = MaStreets = 0; MaMaxMove = 0f;
+            MaNodes = MaMouths = MaTrunks = MaThrough = MaBranches = MaOverCap = MaShort = MaNoNose = MaEdgesMoved = MaPointsMoved = MaJointsMoved = MaBranchFlat = MaRoundabouts = MaSmooth = MaThroughByLanes = MaFront = MaPointsAdded = MaStreets = 0; MaMaxMove = MaMaxHidden = 0f; MergeAlignBranches.Clear();
             var touched = new HashSet<int>();
             MaFootGrid(map);
             var todo = new List<(int n, CityMap.Edge trunk, CityMap.Edge thru, CityMap.Edge branch, Vector2 tau)>(2048);
@@ -592,41 +602,52 @@ namespace PSXRacing.City
                 //  peak, or the two curves read - and drive - as an S)
                 float gateMph = branch.speedKmh > 0 ? branch.speedKmh / 1.609344f : branch.link ? 35f : branch.cls >= 5 ? 65f : branch.cls >= 4 ? 55f : branch.cls >= 3 ? 45f : branch.cls >= 2 ? 40f : 35f;
                 float needB = 1.6f * MaMinRadiusM(gateMph) * theta * Mathf.Deg2Rad;
-                float dB = Mathf.Clamp(Mathf.Max(needB, 2.5f * LineModel.DesignRadiusM(mph) * theta * Mathf.Deg2Rad), 30f, MaReachM);
-                // past the nose the branch first runs BESIDE the host (opening MaNoseOpenM over MaNoseRunM: the nose is
-                // a point, found at a flat angle whatever the zone's own lane edges are to a few cm), then turns away
-                // (shorter where the map brings the branch in steeply: the run costs its angle times its length sideways)
-                float run = Mathf.Min(Mathf.Clamp(MaNoseRunM * 8f / theta, 4f, MaNoseRunM), H.length - 1f - xN);
-                dB = Mathf.Min(dB, MaRoom(B) - dN - run);
-                if (dB < 8f || run < 4f || dB < needB - 0.5f) { MaShort++; if (MergeAlignLog.Count < 400) MergeAlignLog.Add($"n{n}: branch e{branch.index} has {dB:0} m past its nose to lay again (left)"); continue; }
+                // THE FILLET (12-08, after the first run in Unity). The map's line and the host's lane edge meet at the
+                // natural nose X, dN out. The first draft laid the branch through X parallel to the host and brought it
+                // back to the map's line with one cubic: but the map's line leaves X at theta, so that cubic had to
+                // swing out to about 2 theta and come back - a reverse curve the line gate read as an S-jog at 9 of the
+                // Uptown Loop's merges. The turn is now ONE curve tangent to both lines: it leaves the map's line T
+                // beyond X, passes outside X (by T theta / 4, under 0.6 m on a ramp) and meets the host's lane edge T
+                // short of X; from there it runs BESIDE the host toward the node for `run` (closing MaNoseOpenM, so
+                // the nose is a point found at a flat angle), and only its hidden run in to the node (the merge zone
+                // carries its lanes there) comes off the map's line. 2 T = the turn's length: the gate's minimum
+                // radius for the branch's speed at the cubic's own peak (needB), the design radius where there is room.
+                float run = Mathf.Clamp(MaNoseRunM * 8f / theta, 4f, MaNoseRunM);
+                float T = 0.5f * Mathf.Clamp(Mathf.Max(needB, 2.5f * LineModel.DesignRadiusM(mph) * theta * Mathf.Deg2Rad), 20f, MaReachM);
+                T = Mathf.Min(T, MaRoom(B) - dN);                              // room on the branch beyond X
+                float dIn = Mathf.Max(MaNoseKeepM, 2f * sep);                    // the nose stays this far from the node
+                if (dN - T - run < dIn) run = 4f;
+                if (dN - T - run < dIn) T = dN - run - dIn;
+                if (2f * T < 0.94f * needB || T < 4f) { MaShort++; if (MergeAlignLog.Count < 400) MergeAlignLog.Add($"n{n}: branch e{branch.index} meets e{thru.index} {dN:0} m out at {theta:0.0} deg: no room for the turn ({needB:0} m at its speed's minimum radius; left)"); continue; }
+                float dNose = dN - T - run, x0 = xN - T - run, x1 = xN - T, dB = 2f * T;
+                if (x0 < 2f || x1 > H.length - 1f) { MaShort++; continue; }
                 float sgn = left ? 1f : -1f, open = Mathf.Atan2(MaNoseOpenM, run) * Mathf.Rad2Deg;
-                var nrm = new Vector2(-dirH.y, dirH.x) * sgn;   // toward the branch
-                var pN = pH + nrm * sep;
-                var tN = MaRot(dirH, sgn * open);                // opening away from the host
-                var pHM = H.At(xN + run, out var dirHM);
+                var pH0n = H.At(x0, out var dirH0);
+                var pN = pH0n + new Vector2(-dirH0.y, dirH0.x) * (sgn * sep);
+                var tN = MaRot(dirH0, sgn * open);               // opening away from the host
+                var pHM = H.At(x1, out var dirHM);
                 var pM = pHM + new Vector2(-dirHM.y, dirHM.x) * (sgn * (sep + MaNoseOpenM));
                 var tM = MaRot(dirHM, sgn * open);
-                var p1 = B.At(dN + run + dB, out var dir1);
-                // the run in to the nose (never drawn where the merge zone stands: the host carries its lanes there):
-                // only its last metres turn onto the nose's line, from where the map has it
-                float dH = dN - Mathf.Min(dN, MaNoseInM);
-                var pH0 = node; var dir0 = (B.p[1] - B.p[0]).normalized;
-                if (dH > 1f) pH0 = B.At(dH, out dir0); else dH = 0f;
+                var p1 = B.At(dN + T, out var dir1);
+                // the hidden run in to the nose: its last metres come off the map's line (the first MaNoseKeepM / 2 of
+                // the branch are never touched: the node's own angles stay the map's)
+                float dH = Mathf.Max(0.5f * MaNoseKeepM, dNose - MaNoseInM);
+                var pH0 = B.At(dH, out var dir0);
                 // the three pieces are laid as one (each read off the chain as it stands)
                 float capB = MaCapOf(branch, MaCapM);
                 var pieces = new List<MaPiece>(3)
                 {
-                    new MaPiece(dH, dN, pH0, dir0, pN, tN),
-                    new MaPiece(dN, dN + run, pN, tN, pM, tM),
-                    new MaPiece(dN + run, dN + run + dB, pM, tM, p1, dir1),
+                    new MaPiece(dH, dNose, pH0, dir0, pN, tN),
+                    new MaPiece(dNose, dNose + run, pN, tN, pM, tM),
+                    new MaPiece(dNose + run, dN + T, pM, tM, p1, dir1),
                 };
-                float mvB = MaLay(map, B, pieces, capB, touched, false, 0f);
+                float mvB = MaLay(map, B, pieces, capB, touched, false, 0f, dNose);
                 if (mvB == -2f) { MaFront++; continue; }
                 if (mvB < 0f) { MaOverCap++; if (MergeAlignLog.Count < 400) MergeAlignLog.Add($"n{n}: branch e{branch.index} would move over {capB:0.0} m at its nose {dN:0} m out ({theta:0.0} deg; left)"); continue; }
                 if (mvB <= 0f) { MaBranchFlat++; continue; }
-                MaLay(map, B, pieces, capB, touched, true, MaNoseSegM);
-                MaBranches++;
-                if (MergeAlignLog.Count < 400 && mvB > 1.5f) MergeAlignLog.Add($"n{n}: branch e{branch.index} laid beside e{thru.index} at its nose {dN:0} m out ({theta:0.0} deg -> {open:0.0}), back over {dB:0} m, largest move {mvB:0.00} m");
+                MaLay(map, B, pieces, capB, touched, true, MaNoseSegM, dNose);
+                MaBranches++; MergeAlignBranches.Add((n, branch.index));
+                if (MergeAlignLog.Count < 400 && mvB > 1.5f) MergeAlignLog.Add($"n{n}: branch e{branch.index} turned beside e{thru.index}: the lines meet {dN:0} m out at {theta:0.0} deg, one curve of {dB:0} m, the nose {dNose:0} m out ({open:0.0} deg), largest move {mvB:0.00} m");
             }
             foreach (int ei in touched)
             {
@@ -641,7 +662,7 @@ namespace PSXRacing.City
             MergeAlignEdges.Clear(); MergeAlignEdges.AddRange(touched); MergeAlignEdges.Sort();
             maFoot = null; maFootMap = null;
             MaMs = (float)clock.Elapsed.TotalMilliseconds;
-            LineModel.SetMergeReport($"align '{MergeAlignMode}': {MaNodes} merges and splits of one-way roads ({MaRoundabouts} more at roundabouts, not touched); the through road taken from the lane data at {MaThroughByLanes}; {MaTrunks} trunks, {MaThrough} through legs and {MaBranches} branches laid again ({MaEdgesMoved} edges, {MaPointsMoved} points moved, {MaPointsAdded} added, {MaJointsMoved} joints; largest move {MaMaxMove:0.00} m); left: {MaStreets} on surface streets (PSX_CITY_MERGEFIX_STREETS {(MergeAlignStreets ? 1 : 0)}), {MaSmooth} with no angle point at the node, {MaMouths} junction mouths, {MaBranchFlat} branches within {MaBranchMinDeg:0.0} deg of their host at the nose, {MaNoNose} never beside it, {MaShort} too short, {MaOverCap} over {MaCapM:0} m (0.3 m on a deck, none on a measured road), {MaFront} toward a building within {MaFrontM:0} m of the pavement; {MaMs:0} ms");
+            LineModel.SetMergeReport($"align '{MergeAlignMode}': {MaNodes} merges and splits of one-way roads ({MaRoundabouts} more at roundabouts, not touched); the through road taken from the lane data at {MaThroughByLanes}; {MaTrunks} trunks, {MaThrough} through legs and {MaBranches} branches laid again ({MaEdgesMoved} edges, {MaPointsMoved} points moved, {MaPointsAdded} added, {MaJointsMoved} joints; largest move {MaMaxMove:0.00} m, {MaMaxHidden:0.00} m on a branch's hidden run in to its nose); left: {MaStreets} on surface streets (PSX_CITY_MERGEFIX_STREETS {(MergeAlignStreets ? 1 : 0)}), {MaSmooth} with no angle point at the node, {MaMouths} junction mouths, {MaBranchFlat} branches within {MaBranchMinDeg:0.0} deg of their host at the nose, {MaNoNose} never beside it, {MaShort} with no room, {MaOverCap} over {MaCapM:0} m (0.3 m on a deck, none on a measured road), {MaFront} toward a building within {MaFrontM:0} m of the pavement; {MaMs:0} ms");
             return MaEdgesMoved;
         }
     }
