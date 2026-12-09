@@ -35,7 +35,7 @@ namespace PSXRacing.City
     ///   TRUNK    the trunk's first metres (<see cref="MaTrunkM"/>) are laid on one curve that leaves the node along
     ///            the trunk's own chord (the map's smoothing leaves a 1-3 deg wiggle at a node).
     ///   THROUGH  the leg the trunk continues (the builder's through pair) arrives TANGENT to the trunk: its last
-    ///            metres (up to <see cref="MaReachM"/>, through plain 2-arm joints, never on along a deck or tunnel,
+    ///            metres (25 m for each degree of the angle point, 40 m to <see cref="MaReachM"/>, through plain 2-arm joints, never on along a deck or tunnel,
     ///            never past the middle of a road between two junctions) are laid on one cubic from where the map still has it to the node. Its lanes
     ///            keep the place the lane data gives them at the node (the through lanes keep their position).
     ///   BRANCH   the other leg arrives BESIDE the through leg and parallel to it: at the point where its lane edge
@@ -498,7 +498,10 @@ namespace PSXRacing.City
             {
                 var node = map.nodes[n];
                 // only where the map has an angle point at the node (a curve running smoothly through it is left)
-                if (MaKink(MaWalk(map, thru, n, 30f, readOnly: true), MaWalk(map, trunk, n, 30f, readOnly: true), 6f) < MaKinkDeg) { MaSmooth++; continue; }
+                float kink = MaKink(MaWalk(map, thru, n, 30f, readOnly: true), MaWalk(map, trunk, n, 30f, readOnly: true), 6f);
+                if (kink < MaKinkDeg) { MaSmooth++; continue; }
+                // the reach grows with the angle to take out: 25 m a degree, 40 m at least (a 1 deg point is not worth 150 m of road)
+                float reach = Mathf.Clamp(kink * 25f, 40f, MaReachM);
                 {
                     var ch = MaWalk(map, trunk, n, MaTrunkM + 10f);
                     float d = Mathf.Min(MaTrunkM, MaRoom(ch));
@@ -511,7 +514,7 @@ namespace PSXRacing.City
                 }
                 {
                     var ch = MaWalk(map, thru, n, MaReachM + 10f);
-                    float d = Mathf.Min(MaReachM, MaRoom(ch));
+                    float d = Mathf.Min(reach, MaRoom(ch));
                     if (d < MaMinM) { if (Vector2.Angle(-tau, OutDir(thru, n)) > 0.5f) { MaShort++; if (MergeAlignLog.Count < 400) MergeAlignLog.Add($"n{n}: through leg e{thru.index} has {d:0} m to lay again (left)"); } }
                     else
                     {
