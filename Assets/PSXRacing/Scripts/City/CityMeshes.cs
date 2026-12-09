@@ -1739,7 +1739,7 @@ namespace PSXRacing.City
                         }
                 // round A (PSX_CITY_MERGEFIX): where one-way roads join or part and the lane data says which leg the
                 // trunk continues, that leg is the through road (CityMeshes.MergeAlign.cs, MergeThroughLeg)
-                if (MergeFix.On && arms.Count == 3 && !(DividerSeatPass && !MergeSeatByLanes)) MergeThroughPair(map, n, arms, ref tA, ref tB, ref best);
+                if (MergeFix.On && arms.Count == 3) { if (DividerSeatPass && !MergeSeatByLanes) MergeSeatPair(map, n, arms, ref tA, ref tB, ref best); else MergeThroughPair(map, n, arms, ref tA, ref tB, ref best); }
                 bool through = tA >= 0 && best < ThroughCos;
 
                 // Where the lane count (or the shoulder) changes at a mitred

@@ -473,6 +473,20 @@ namespace PSXRacing.City
 
         /// <summary>ComputeTrims' through pair at a 3-arm node, from the lane data where it says (arms: the node's
         /// arms as ComputeTrims lists them).</summary>
+        /// <summary>The leg the MAP's angles took as the through road at each node the lane data overrules (MergeAlign's
+        /// scan, before anything is laid): the elevation's seat pass keeps it (see <see cref="MergeSeatByLanes"/>). Once
+        /// the lanes' leg is laid tangent the angles alone would pick it too, so the pass is told.</summary>
+        static readonly Dictionary<int, int> MergeSeatLeg = new Dictionary<int, int>();
+
+        static void MergeSeatPair(CityMap map, int n, List<(CityMap.Edge e, Vector2 dir, float hw)> arms, ref int tA, ref int tB, ref float best)
+        {
+            if (!MergeSeatLeg.TryGetValue(n, out int leg) || !MergeNode(map, n, out var trunk, out _, out _, out _)) return;
+            int iw = -1, it = -1;
+            for (int i = 0; i < arms.Count; i++) { if (arms[i].e.index == leg) iw = i; else if (arms[i].e == trunk) it = i; }
+            if (iw < 0 || it < 0) return;
+            tA = Mathf.Min(iw, it); tB = Mathf.Max(iw, it); best = Mathf.Min(Vector2.Dot(arms[iw].dir, arms[it].dir), ThroughCos - 0.01f);
+        }
+
         static void MergeThroughPair(CityMap map, int n, List<(CityMap.Edge e, Vector2 dir, float hw)> arms, ref int tA, ref int tB, ref float best)
         {
             var want = MergeThroughLeg(map, n);
@@ -506,7 +520,7 @@ namespace PSXRacing.City
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
             MergeAlignLog.Clear();
-            MaNodes = MaMouths = MaTrunks = MaThrough = MaBranches = MaOverCap = MaShort = MaNoNose = MaEdgesMoved = MaPointsMoved = MaJointsMoved = MaBranchFlat = MaRoundabouts = MaSmooth = MaThroughByLanes = MaFront = MaPointsAdded = MaStreets = MaNotLanes = 0; MaMaxMove = MaMaxHidden = 0f; MergeAlignBranches.Clear();
+            MaNodes = MaMouths = MaTrunks = MaThrough = MaBranches = MaOverCap = MaShort = MaNoNose = MaEdgesMoved = MaPointsMoved = MaJointsMoved = MaBranchFlat = MaRoundabouts = MaSmooth = MaThroughByLanes = MaFront = MaPointsAdded = MaStreets = MaNotLanes = 0; MaMaxMove = MaMaxHidden = 0f; MergeAlignBranches.Clear(); MergeSeatLeg.Clear();
             var touched = new HashSet<int>();
             MaFootGrid(map);
             var todo = new List<(int n, CityMap.Edge trunk, CityMap.Edge thru, CityMap.Edge branch, Vector2 tau)>(2048);
@@ -528,7 +542,7 @@ namespace PSXRacing.City
                 float dotA = Vector2.Dot(dT, dA), dotB = Vector2.Dot(dT, dB), dotL = Vector2.Dot(dA, dB);
                 CityMap.Edge thru = MergeThroughLeg(map, n);
                 bool byLanes = false;
-                if (thru != null) { if ((dotA <= dotB ? la : lb) != thru) { MaThroughByLanes++; byLanes = true; } }
+                if (thru != null) { if ((dotA <= dotB ? la : lb) != thru) { MaThroughByLanes++; byLanes = true; MergeSeatLeg[n] = (dotA <= dotB ? la : lb).index; } }
                 else
                     for (int pass = 0; pass < 2 && thru == null; pass++)
                     {

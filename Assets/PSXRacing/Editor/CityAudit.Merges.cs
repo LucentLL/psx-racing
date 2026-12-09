@@ -908,6 +908,11 @@ namespace PSXRacing.EditorTools
                 var s = st[j];
                 var bl = bands[j] = new List<MgBand>(8);
                 if (float.IsNaN(s.xL)) continue;
+                // (12-09) a leg between its nose and the node has no ribbon of its own (the host carries its lanes): its
+                // walk there runs askew under the host's lines, which are read on the host's own walk
+                bool ownLine = s.hn == 0;
+                for (int q = 0; q < s.hn && !ownLine; q++) ownLine = hits[s.h0 + q].edge == s.e.index;
+                if (!ownLine) continue;
                 seps.Clear();
                 foreach (var tr in tracks)
                 {
