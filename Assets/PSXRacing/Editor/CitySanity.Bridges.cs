@@ -35,8 +35,8 @@ namespace PSXRacing.EditorTools
     ///          (b) the first face it meets at the bridge is a BACK face (the renderer culls it: the eye looks
     ///              through the piece at whatever lies behind - the sky, the far rail, a building).
     ///        Cases = stretches of one side of one run (sections no more than 2 m apart), each with its
-    ///        length, the widest opening at the worst eye (metres, and pixels at 3832 x 2054: 0.30 mrad a
-    ///        pixel, measured on PC108's own chase frames) and its kind. A case needs two sight lines.
+    ///        length, the widest opening at the worst eye (metres, and pixels at 3832 x 2054: 0.52 mrad a
+    ///        pixel, the chase camera's 56 deg vertical field) and its kind. A case needs two sight lines.
     ///        INDEPENDENT OF THE FIX: the probes come from the drawn surface and the solve's run ends (data the
     ///        fix does not change); what closes a sight line is any drawn triangle, whichever rule laid it.
     ///   S2 - road surface under drawn ground: m2 of ROAD RIBBON with the ground mesh's top 3 cm to 3 m over it
@@ -66,7 +66,7 @@ namespace PSXRacing.EditorTools
         const float BsSeeMaxM = 115f, BsSeeMinM = 4f;
         static readonly float[] BsEyeHeights = { 1.15f, 2.3f };
         const float BsPastM = 25f;          // a sight line runs on this far past its probe
-        const float BsMradPerPx = 0.30f;
+        const float BsMradPerPx = 0.52f;   // the chase camera: 56 deg up and down over 2054 px
         const int BsTileCap = 80;
         const int BsEyesCross = 160, BsEyesBeside = 48;
         const int BsBatch = 400000;
@@ -347,7 +347,7 @@ namespace PSXRacing.EditorTools
                 var ks = new StringBuilder();
                 foreach (var kv in byKind) ks.Append($"; {kv.Value} {kv.Key}");
                 Report("S1", cases.Count, $"bridge stretches seen through, as built, of {runs.Count} runs on structure ({runM / 1000.0:0.0} km){(partN > 1 ? $", PART {part}" : "")}: " +
-                    $"the opening at the worst eye >= 1 px {n1}, >= 3 px {n3}, >= 10 px {n10} (0.30 mrad a pixel at 3832 x 2054); {lenAll:0} m of deck edge / end in all; " +
+                    $"the opening at the worst eye >= 1 px {n1}, >= 3 px {n3}, >= 10 px {n10} (0.52 mrad a pixel at 3832 x 2054); {lenAll:0} m of deck edge / end in all; " +
                     $"FROM A ROAD'S LANES {nLane} (>= 1 px {nLane1}, >= 3 px {nLane3}, >= 10 px {nLane10}; {lenLane:0} m), the rest only from beside the bridge{ks}");
                 Line($"  S1 measure: {secsAll} cross-sections ({noSurface} with no drawn surface), {eyesAll} eye stations, {rays / 1e6:0.0} M sight lines, {seeRays} seen through; " +
                      $"{backElsewhere} met a back face before the bridge (not counted); facing self-check {bsFacingBad} bad of {bsFacingChecked}; tiles built {bsTilesBuilt} in {bsBuildMs / 1000.0:0} s (S2 / S3 raster {bsRasterMs / 1000.0:0} s); sections + eyes {bsSecMs / 1000.0:0} s, sight lines {bsCastMs / 1000.0:0} s; {clock.Elapsed.TotalSeconds:0} s");
