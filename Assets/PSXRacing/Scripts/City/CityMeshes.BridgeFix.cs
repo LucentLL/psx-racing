@@ -28,6 +28,9 @@ namespace PSXRacing.City
     ///      with the verge sheet and the rail standing over it: from the lanes below, beside the abutment, the eye
     ///      looked in under the approach's edge. A wall along each approach edge closes it, only where the land
     ///      under or beside the edge stands low.
+    ///   5. A PARAPET'S END AT ITS EDGE'S END IS CLOSED (CityMeshes.cs, EmitSide): a deck or approach rail ran on
+    ///      uncapped into the road beyond wherever that road draws its edge within 0.75 m (EdgeContinueM); out of
+    ///      line by up to that much, or with no rail beyond, both open ends showed the rail's inside.
     /// The tiles are BAKED: the fix needs the city re-baked.
     /// </summary>
     public static partial class CityMeshes
