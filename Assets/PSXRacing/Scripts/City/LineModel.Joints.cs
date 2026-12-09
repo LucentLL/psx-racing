@@ -60,6 +60,9 @@ namespace PSXRacing.City
                 JointFitDips, JointFitBumps, JointFitEdges, JointFitM, JointFitChains, JointFitSides, JointFitNoProfile, JointFitLong, JointFitBays,
                 JointTapersRaised, JointTapersAddedM, JointTapersBay, JointTapersShort, JointSplitHolds);
 
+        /// <summary>The least speed-change lane a ramp's lane keeps beside a freeway before it may taper away.</summary>
+        public const float JointSpeedChangeM = 150f;
+
         static bool JfOk(CityMap.Edge e) =>
             e != null && e.oneway && e.a != e.b && !e.roundabout && e.profile >= 0 && e.profile < RoadProfiles.All.Length && RoadProfiles.All[e.profile].oneway;
         static int JfLanes(CityMap.Edge e) => RoadProfiles.All[e.profile].lanes;
@@ -220,6 +223,11 @@ namespace PSXRacing.City
                     bool fast = !bay && (first.cls >= 4 || first.link);
                     float rate = fast ? (mph >= 42.5f ? mph : mph * mph / 60f) : BayTaperRate(mph);
                     float need = dn * w * rate * (realL && realR ? 2f : 1f);
+                    // beside a FREEWAY's merge or split the lane that ends there is a ramp's: it needs its speed-change lane
+                    // (Green Book tables 10-3 / 10-5: some 150 m and more at these speeds) before its taper - a lane the
+                    // map opens again sooner than that is the ramp's own lane running on (I-277 after the Mint Street
+                    // ramp: 213 m tagged lanes=3 between the 3 + 2 merge and the 4-lane deck)
+                    if (dip && fast && first.cls >= 5 && !(realL && realR)) need += JointSpeedChangeM;
                     if (len >= need) { if (pass == 0) JointFitLong++; continue; }
                     // every piece must have a profile for the count
                     bool fits = true;
