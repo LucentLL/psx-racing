@@ -16,7 +16,7 @@ namespace PSXRacing.EditorTools
     /// PSX_TILECACHE=0 so every tile is built by this code). The switch is flipped in-process and the ring
     /// rebuilt. Every frame through PSXScreenshotTool.ShotAs (the film grade), W x H (default 3832 x 2054).
     ///   -executeMethod PSXRacing.EditorTools.BridgeFixShots.Run   (with graphics: no -nographics)
-    ///   PSX_BSHOTS_PLACES = id~x~z~lookx~lookz[~fx~fy~fz];...   the car at world (x, z) on the road whose line
+    ///   PSX_BSHOTS_PLACES = id~x~z~lookx~lookz[~fx~fy~fz[~ring]];...   the car at world (x, z) on the road whose line
     ///                       runs most along the look direction there, facing (lookx, lookz); f: a world point
     ///                       whose pixel is logged (the crop's centre: the opening the check found)
     ///   PSX_BSHOTS_HOURS = noon,night      PSX_BSHOTS_MODES = old,new
@@ -110,6 +110,7 @@ namespace PSXRacing.EditorTools
             var at = new Vector2(float.Parse(f[1], Ci), float.Parse(f[2], Ci));
             var look = new Vector2(float.Parse(f[3], Ci), float.Parse(f[4], Ci));
             bool hasFocus = f.Length >= 8;
+            int ring = f.Length >= 9 ? int.Parse(f[8], Ci) : 1;   // tiles round the car's (2: the game's own ring, for a bridge far ahead)
             Vector3 fp = hasFocus ? new Vector3(float.Parse(f[5], Ci), float.Parse(f[6], Ci), float.Parse(f[7], Ci)) : default;
             var u = (look - at).normalized;
             // the road under the car: the edge whose line passes nearest, most along the look direction
@@ -140,7 +141,7 @@ namespace PSXRacing.EditorTools
             {
                 bool on = mode.Trim() == "new";
                 SetMode(on);
-                world.EnsureRing(pos0, 1);
+                world.EnsureRing(pos0, ring);
                 if (!posed)
                 {
                     if (Physics.Raycast(pos0 + Vector3.up * 3f, Vector3.down, out var hit, 10f)) pos0 = hit.point;
