@@ -6,8 +6,8 @@ left by close to a lane width and then swings back right"). Brief `scratchpad\ro
 carriageway; overlapping road pieces that are not the legs of one merge or split. EDITOR only (PSXPerf, edit mode, batch,
 silent; no play mode, no exe, no PSXLab). Scratch (SP\round3\d):
 `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\round3\d\`
-(`box1_old_box_*`, `box1_newnt_box_*`, `box1_new_box_*` = the first run at c71f8993; `fin_*` = the last run; `sheets_c71f\`,
-`sheets_fin\`; `for_round_A.md`; scripts `job_d2.ps1`, `k1diff.py`, `gatediff.py`, `sheets_d.py`, `fitsim.mjs`, `chainof.mjs`).
+(`box1_old_box_*`, `box1_newnt_box_*`, `box1_new_box_*` = the one run, at c71f8993; `sheets_c71f` = its five sheets;
+`for_round_A.md`; scripts `job_d2.ps1`, `k1diff.py`, `gatediff.py`, `sheets_d.py`, `fitsim.mjs`, `chainof.mjs`).
 
 ## The check: `Editor/CitySanity.Joints.cs` (part Joints) + `Editor/CityAudit.JointsRead.cs`, AS BUILT
 The part runs the line gate's own build (every road tile with the road tap on, every ribbon quad read back: `CityAudit.RunLineGate`,
@@ -158,8 +158,9 @@ LAST RUN: none. The code after c71f8993 (the split hold, the T-junction overlap,
   `Editor/JointShots.cs`. CitySanity.cs and the line gate's files untouched.
 
 ## OPEN / not verified
-- No whole-city K1 / K2 / K2s and no whole-city line gate, OLD or NEW (the PSXPerf lock: 3 holds asked, 1 got in the first
-  2.5 hours). No gate on the fit's city-wide tiles (`tiles_h2.txt`, 542 tiles) either.
+- No whole-city K1 / K2 / K2s and no whole-city line gate, OLD or NEW, and no gate on the fit's city-wide tiles (`tiles_h2.txt`,
+  542 tiles). The PSXPerf lock gave this round ONE hold (20:22 - 20:38); the second was asked from 20:40 and had not come by
+  21:58 (rounds B2, A twice and J2 held it), past the coordinator's limit. Every number here is the Uptown box at c71f8993.
 - The split hold, the T-junction overlap and the +150 m rule have never been run: with them unverified the fit's own measured state is "WIDTH +2, BARRIER +2 at one split".
 - The tapers part: box only, CONT up; the 3.0 m rule never run.
 - The strips in HD (no HD textures in the sandbox) and in a built game. The curb's gutter strip.
@@ -174,9 +175,11 @@ LAST RUN: none. The code after c71f8993 (the split hold, the T-junction overlap,
 - Nothing in a built game; no frame cost.
 
 ## Next three steps (to resume)
-1. One hold: `job_d2.ps1 -Stages "old:tiles;new:tiles" -TilesFile tiles_h2.txt` (about 10 min) for K1 / K2 and the gate on the
-   fit's city-wide tiles, and the 9 picture places in `labels.tsv` both ways; read the hold at n610 in `fin_new_box_*spots*`
-   style dumps first. Then a whole-city OLD and NEW (26 min each) for K1 / K2s and the gate.
+1. One hold (about 12 min): `job_d2.ps1 -Tag fin -Stages "old:box;new:box" -Box "-4300,3200,-800,6600" -Spots <spots_all.txt>
+   -ShotPlaces <u01750;u03350> -ShotHours noon`: the Uptown box both ways at the final code. Is the split hold right at n610
+   (K1 at n3667 / n3668 gone, WIDTH and BARRIER back to 29 / 105), is the hairline beside the dashes gone, do three solves
+   agree. Then `-Stages "old:tiles;new:tiles" -TilesFile tiles_h2.txt` (the fit's 542 city-wide tiles), the 9 picture places
+   of `labels.tsv`, and a whole-city OLD and NEW (26 min each) for K1 / K2s and the gate.
 2. Decide the splits with round A (hold on or off under MERGEFIX), then the ramp ON a twin deck (u04950 / u06250 / u06450):
    allow the zone where the union is on the other side of the host (CityMeshes.Merge.cs line 592), with the deck's width and
    parapet checked by round C's S1.
