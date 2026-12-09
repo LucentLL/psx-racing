@@ -142,6 +142,8 @@ namespace PSXRacing.City
         {
             if (ConRunRulesOn) ConRunRules();
             conTile.Clear(); conPend = 0;
+            // (round B, city roads 12-08) the joints of the lines as built: welded, bridged (CityMeshes.BarFix.cs)
+            if (BarFixOn) BarWeld();
         }
 
         static void ConcreteTileEnd()

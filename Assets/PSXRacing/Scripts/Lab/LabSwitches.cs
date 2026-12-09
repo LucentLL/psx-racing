@@ -512,6 +512,19 @@ namespace PSXRacing
                 look = "Built into the city tiles (with BUILDING FLOORS AT THE STREET): each shop front's door, its buried high end and its stone plinth read off the walk, lot or ground the tile actually draws in front of it, not PC108's model of it (OLD: doors up to half a metre under a walk's level backing, or a step over a lot); a steep front (its door at the walk would leave its uphill end buried more than 15 cm) where PC108 stood it higher takes a balanced floor, its door and its uphill end off the surface by the same, between those two floors (PSX_CITY_FLOORFIX_STEEP=0: its door at the walk). Default OLD = PC108's floors (round B2 fix round: OFF until its whole-city numbers and pictures pass on this code); PSX_CITY_FLOORFIX_DRAWN=1 = NEW. (The strip centres' raised walks are NOT in any build: they fail the floors check at every step between bays.) A city bake.",
                 env = new[] { "PSX_CITY_FLOORFIX_DRAWN" }, requires = "CityMeshes.FloorDrawnOn",
             });
+            // city roads 12-08 (round B, "a random 1ft chunk of median missing"): barrier lines welded at their joints
+            Register(new LabRow
+            {
+                id = "barfix", group = LabGroup.World, name = "BARRIERS: ONE LINE, NO GAPS", when = LabWhen.BuiltIn,
+                look = "DEFAULT ON. Built into the city tiles: where two pieces of one barrier, wall or parapet line met a hand's width apart, a step aside or a step in height, the two ends are welded to one cross-section (the line bends where it stepped); two ends up to 2.5 m apart with no pavement between them are joined by a piece; an end turned down toward the next piece stands at full height; a gore's nose is one sloped wedge of concrete, not two walls that cross; no overhead sign stands just past an overpass. PSX_CITY_BARFIX=0 = as before. A city bake.",
+                env = new[] { "PSX_CITY_BARFIX" }, requires = "CityMeshes.BarFixOn",
+            });
+            Register(new LabRow
+            {
+                id = "barfixbeams", group = LabGroup.World, name = "BARRIERS: STEEL RAIL JOINTS", when = LabWhen.BuiltIn,
+                look = "DEFAULT OFF: its picture was worse. Built into the city tiles, under BARRIERS: ONE LINE: two steel guardrails that end up to 3 m apart are joined. Where both ends are turned-down terminals the joined rail dives to the ground and comes up again. PSX_CITY_BARFIX_BEAMS=1 = on. A city bake.",
+                env = new[] { "PSX_CITY_BARFIX_BEAMS" }, requires = "CityMeshes.BarBeamsOn",
+            });
             Register(new LabRow
             {
                 id = "baymarks", group = LabGroup.World, name = "TURN BAY MARKINGS", when = LabWhen.BuiltIn,

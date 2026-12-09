@@ -2493,6 +2493,7 @@ namespace PSXRacing.City
             ConcreteTileEnd();
             tm.barriers = MeshFromBucket("barriers", barrierBucket);
             tm.unionJerseyM = unionJerseyTally;
+            if (BarFixOn && BarBeamsOn) BarWeldBeams(tm);   // (round B, city roads 12-08) the W-beams' joints, before they are drawn (CityMeshes.BarFix.cs); its own sub-switch, default OFF
             tm.guardrails = MeshFromBucket("guardrails", guardBucket);
             DrawWBeams(tm);   // the bridges pass: galvanized W-beams with the structure
             tm.structure = MeshFromBucket("structure", structBucket);
@@ -3605,7 +3606,9 @@ namespace PSXRacing.City
                 }
                 var acrossOI = new Vector2(vOut.x - vIn.x, vOut.z - vIn.z);
                 var inward = new Vector3(-acrossOI.x, 0f, -acrossOI.y) / Mathf.Max(1e-3f, acrossOI.magnitude);
-                for (int leg = 0; leg < 2 && noseLen >= 1f; leg++)
+                // (round B, city roads 12-08) the V as ONE wedge of concrete where both its faces stand clear (CityMeshes.BarFix.cs); else the two legs
+                bool wedge = BarFixOn && noseLen >= 1f && BarNoseWedge(map, trims, o3, apex, vOut, vIn, acrossOI, noseLen, v0, elev, n.H.index, side);
+                for (int leg = 0; leg < 2 && noseLen >= 1f && !wedge; leg++)
                 {
                     // the leg's line ends a rail's width into the gore, so its
                     // traffic face ends on that pavement's edge

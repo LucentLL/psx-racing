@@ -551,6 +551,8 @@ namespace PSXRacing.City
             }
             else
             {
+                // (round B, city roads 12-08: CitySigns.BarFix.cs) not just past an overpass, nor under one
+                if (CityMeshes.BarFixOn && BarOverpassNear(map, trims, e, s)) { why = "behind an overpass"; return false; }
                 hasR = FindLeg(p0, right, pavR, out legR);
                 hasL = FindLeg(p0, left, pavL, out legL);
             }
