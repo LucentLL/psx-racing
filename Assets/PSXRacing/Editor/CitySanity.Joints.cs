@@ -49,6 +49,14 @@ namespace PSXRacing.EditorTools
             var n = CityAudit.JointsAsBuilt(Line, k1Csv, k2Csv, Root);
             Line($"JOINTS (after the trims solve): {LineModel.JointFixReport()}");
             foreach (var hl in LineModel.JointSplitHoldLog) Line("    hold: " + hl);
+            {
+                // the ramp ends the merge-zone code turned away (for the record: a ramp joining ON a twin deck keeps the old
+                // drawing, its lane clipped to a sliver - sweep u04950, u06250, u06450; nobody's fix tonight)
+                var zr = new StringBuilder();
+                foreach (var kv in CityMeshes.ZoneRejects) zr.Append(kv.Value).Append(" '").Append(kv.Key).Append("', ");
+                int drawn = 0; foreach (var z in CityMeshes.Zones) if (z.k > 0) drawn++;
+                Line($"  merge zones drawn {drawn} of {CityMeshes.Zones.Count}; ramp ends turned away: {zr}");
+            }
             // IS THE TRIMS SOLVE THE SAME EVERY TIME? (the sweep's frames at u00450 / u03350 show lane lines the
             // editor does not draw at the same commit.) The solve the tiles above were built from, then two more in
             // this process: the merge zones and a sum over every ease must not change.
