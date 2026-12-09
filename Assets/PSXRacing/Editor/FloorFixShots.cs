@@ -21,7 +21,8 @@ namespace PSXRacing.EditorTools
     ///   wall and the wall's outward normal (city_sanity_b1_worst.tsv), or
     ///   "name,f&lt;index&gt;" a footprint (its wall facing its nearest street).
     ///   PSX_B1_HOURS (default noon,night). PSX_B1_VARIANTS (default old,new; round B2: old,pc108,new - old the
-    ///   floors off, pc108 PSX_CITY_FLOORFIX_DRAWN=0, new the switches as set).
+    ///   floors off, pc108 PSX_CITY_FLOORFIX_DRAWN=0, new the switches as set - round B2's floors need
+    ///   PSX_CITY_FLOORFIX_DRAWN=1 since the fix round set its default OFF).
     ///   PNGs: Screenshots\b1_&lt;name&gt;_&lt;hour&gt;_&lt;variant&gt;.png
     /// Headless: -executeMethod PSXRacing.EditorTools.FloorFixShots.Run
     /// </summary>

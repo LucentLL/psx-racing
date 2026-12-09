@@ -20,7 +20,7 @@ namespace PSXRacing.City
     //  the drawn surface lay under the model a door stood a step over its lot
     //  (the strip-centre bays: floating 101 -> 155).
     //
-    //  THE RULE (PSX_CITY_FLOORFIX_DRAWN; =0 PC108's model). A shop front's
+    //  THE RULE (PSX_CITY_FLOORFIX_DRAWN=1; default OFF = PC108's model). A shop front's
     //  floor - its door, the bury at its high end, the plinth under it - is
     //  read off THE TILE'S OWN DRAWN SURFACES in front of it: every ground,
     //  walk, paver, lot and road triangle the tile has laid by the time its
@@ -35,9 +35,10 @@ namespace PSXRacing.City
     // ======================================================================
     public static partial class CityMeshes
     {
-        /// <summary>Round B2: shop fronts' floors read off the tile's drawn surfaces (default ON when its numbers pass);
-        /// PSX_CITY_FLOORFIX_DRAWN=0: PC108's model. Not readonly: the sanity check and the shots build both.</summary>
-        public static bool FloorDrawnOn = System.Environment.GetEnvironmentVariable("PSX_CITY_FLOORFIX_DRAWN") != "0";
+        /// <summary>Round B2: shop fronts' floors read off the tile's drawn surfaces, PSX_CITY_FLOORFIX_DRAWN=1. DEFAULT OFF
+        /// (= PC108's model, exactly) by the brief's gate until the head's own whole-city numbers and its pictures pass
+        /// (round B2 fix round, 12-08: not yet measured on this head). Not readonly: the sanity check and the shots build both.</summary>
+        public static bool FloorDrawnOn = System.Environment.GetEnvironmentVariable("PSX_CITY_FLOORFIX_DRAWN") == "1";
 
         const float FdCell = 4f;
         const int FdN = (int)(TileSize / FdCell);
