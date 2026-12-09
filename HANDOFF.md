@@ -1,115 +1,229 @@
-# ROUND J2 12-08 (agent city-junctions2; branch `city-junctions2` from mountain-nm 51324aea; code 3dd2fa5c; PUSHED, NOT merged, NOT built): J1 PARTLY (centre-line jogs 159 -> 99, at signals 102 -> 60, >= 3 m 90 -> 52) | PSX_CITY_JTHRU default OFF (the line gate rises on the changed tiles: SHIFT, SJOG, CONT, BARRIER; a lane line changes style inside the shifted stretches) | whole-city gate NOT run (no lock time) | J4f NOT attempted | with the switch off the build needs nothing
+# ROUND J2 FIX 12-08 (agent city-junctions2, after the adversarial review D1-D14 of 3dd2fa5c; branch `city-junctions2`; code 05808e18; PUSHED, NOT merged, NOT built): D1 OPEN | D2 OPEN (W Morehead FIXED, S Mint and n10610 left as drawn) | D3 OPEN | D4 FIXED | D5 FIXED | D6 OPEN | D7 OPEN | D8 FIXED | D9 OPEN | D10 PARTLY | D11 PARTLY | D12 coordinator | D13 FIXED | D14 OPEN | PSX_CITY_JTHRU default OFF | the merge needs a CITY RE-BAKE whatever the switch
 
-The owner, 12-07 on PC107's Uptown Loop: "still so many intersections that don't make any logical sense" - shot 1: the double
-yellow ends at the stop bar and the far one starts metres to the side. Brief `scratchpad\cityfaults1207\BRIEF_round2.md`.
-EDITOR only (PSXPerf, edit mode, batch, silent; no play mode, no exe, no PSXLab). Scratch:
-`C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\cityfaults1207\j2\`
-(OLD `sanity_a_old*`; NEW at 3dd2fa5c `sanity_c_new*`, `lots_c_*`, `gatetiles_c_*`, `spot_c_*.tsv`, `shots_c\`, `sheets_c\`;
-the intermediate 5c675a36 `*_b_*`; scripts `hold_job.ps1`, `gate_job.ps1`, `sheets_j2.py`, `j1diff.py`, `gatecmp.py`, `placediff.py`).
+The connection dropped from about 06:05 to 18:38 on 12-08. No committed work was lost. origin/city-junctions2 held all six
+commits made between 04:12 and 06:05, the worktree was clean, the reflog was linear, and the two stash entries are old and
+unrelated. Lost in flight: the re-check of 166c99ea, the OLD E half of the whole-city gate, and the HANDOFF update. All were
+redone below except the whole-city gate.
 
-## The fix: `Scripts/City/LineModel.Through.cs` (new), switch PSX_CITY_JTHRU, default OFF
-At every junction FAN, each straight-through pair of two-way arms (within 20 deg; one centre line each; lanes of one width) whose
-yellows are more than 0.3 m apart at the mouths is lined up:
-- Each arm's WHOLE cross-section (pavement, every line, the lanes' centre) moves by its share of the jog with a tagged SHIFT ease
-  (the line model's own kind: everything that reads the line model follows - ribbon and paint, the fans and curb returns at the
-  trims, the stop bar at the drawn yellow (round J's BARS), the signal approaches (PaveEdgeM), traffic lanes (LaneBounds adds
-  ShiftAt), AI and race lines (LaneCentre)).
-- The full shift is HELD from the mouth (10 m at least, 30 m where the run allows: the bar, the arrows and the queue see straight
-  lines; with the first 15 m hold the yellow still swept toward the bar in the chase view), then eased back onto the arm's own
-  line BEYOND the box over MUTCD's length (the brief's L = W S^2/60 below 45 mph, W S from 45; the 30.5 m urban floor and the
-  curve's least radius where the run allows), only inside a CLEAN stretch of the run (no other line or pavement edge moving),
-  zero at the far mouth, through mitred 2-arm joints, never onto a bridge, tunnel or one-way piece; a run shifted from both ends
-  shares its room by length.
-- Which arm: the arm with a lane more takes the whole jog where it can; else half each; else in proportion to what each can take;
-  at most 3.0 m on one arm (a full lane, 3.66 m, opened a grass strip and moved a lamp at E 7th St / N McDowell St in the first
-  pictures); a pair one of whose tapers has no room is left whole.
-- Lanes keep their widths and every approach its lanes at its bar (line sets untouched); the lane a direction has more now lies
-  on the OUTSIDE of the box (a turning lane) instead of pointing into the oncoming lanes.
-- Elsewhere, small: `LineModel.cs` (the call at the end of BuildEases, 3 lines), `CityMeshes.cs` (1 line: ThroughTrims),
-  `CityMeshes.Marks.cs` Group (an arrow group under the held shift is laid; adds 0 with the switch off), `CityJunctionFix.cs`
-  (JunctionFix.Thru / ThruDefault), `LabSwitches.cs` (row `jthru`, World, BUILT IN). New: `Editor/CitySanity.Through.cs` (part
-  PartThrough: J1h/J1k/J1s/J1w + the changed tiles), `Editor/ThroughShots.cs`. CitySanity.cs / CitySanity.Junctions.cs untouched.
+EDITOR only: PSXPerf, edit mode, batch, silent. Scratch folder:
+`C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\cityfaults1207\j2\`.
+- NEW at 05808e18: `sanity_g_new*`.
+- OLD on the same code with PSX_CITY_JTHRU=0: `sanity_f_old*` (whole city) and `sanity_g_old*` (the changed tiles).
+- Gate on the changed tiles: `gatetiles_g_*`. B1t: `sanity_j_*`. Frames: `shots_g\*.json` and the logs.
+- Scripts: `hold_job5.ps1`, `sheets_j2f.py`, `sancmp.py`, `j1diff.py`, `thdiff.py`, `twdiff.py`, `placediff.py`, `diffbox.py`,
+  `green_f.py`.
+- OLD is this code with the switch off, where the new paths add nothing. Its centre jogs read 159, >= 1.8 m 126, >= 3 m 90;
+  the brief's mountain-nm figures are 160 / 126 / 90.
 
-## SANITY, whole city, OLD (PSX_CITY_JTHRU=0 = mountain-nm 51324aea = what ships, the switch off) | NEW (=1), code 3dd2fa5c
-- **J1 288 | 228** (definition unchanged). Centre line 159 | 99 (at signals 102 | 60; >= 1.8 m 126 | 73; >= 3 m 90 | 52; by size
-  0.5-1.8 m 33 | 26, 1.8-3 m 36 | 21, >= 3 m 90 | 52; worst 7.3 | 7.3 m); lane lines 163 | 146; pairs judged 3632 | 3632.
-  60 centre jogs gone, **0 new** (`j1diff.py`). Left 99: 38 at a centre turn lane (not handled), 53 same lanes split differently
-  (9 two-lane jogs over 6 m on 45 mph parkways; the rest no clean stretch long enough for MUTCD's taper on a short arm - S Mint St
-  at W Morehead St, his best match, among them), 8 lane count differs.
-  The fix's count: 3400 straight two-way pairs at fans, 67 aligned (55 on both arms, 12 on one), 266 edges shifted, largest
-  2.84 m; 1003 already within 0.3 m; left: centre turn lane 60, a one-way arm 520, unmarked 2213, over 6 m 9, arm in two pairs 3,
-  inner road 19, no room 26. (The intermediate 5c675a36, before the clean-stretch rule: J1 218, centre 89, 76 aligned.)
-- New lane classes (CitySanity.Through.cs): **J1h** lanes pointing into an ONCOMING lane across the box **142 | 85**;
-  **J1k** lanes meeting the far curb **231 | 296 (UP, by design: the brief's "no lane ending into a curb" is NOT MET)**;
-  J1s lanes landing > 1 m off a lane's middle 185 | 169; **J1w** approaches with lanes under 3.0 m at the bar **185 | 185**.
-- J2 0 | 0 (J2p 0 | 0), J3 13 | 13, J3r 221 | 221, **J4 339 | 339** (no own head 16 | 16), **J4f 278 | 278** (heads 8107 | 8110:
-  heads hang over the shifted lanes).
-- **L1 773 | 773.** **G (exact tiles, ground fix off as shipped):** Uptown 25 tiles G1 969,900 | 969,675 m2, holes 378.0 | 378.0,
-  ground seen in gaps < 1 m 129.0 | 130.5 m2 (**G2 +1.5 m2, UP**), triangles 1,062,523 | 1,064,055; Plaza Midwood identical.
-  (The city G estimate was run on 1 sample tile only: not a city figure.) **B1 not run.**
+## What changed since 3dd2fa5c
+- **87eaa8d4 (D1 D2 D4 D7 D13).** The pass reads each straight-through pair in WORLD space. Each arm's drawn lines are carried
+  across the box along the arc that turns them into the far arm's heading.
+  - Line-up rule: it lines a pair up only where that lands more approach lanes on their own departure lanes and none fewer, in
+    both directions. Opposed turn bays keep their jog, which is the real layout.
+  - Turn pass: where OSM's turn:lanes is silent and the node has that turn, a lane that lands on the oncoming lanes is marked
+    LEFT ONLY and one that lands past the far curb RIGHT ONLY. Each gets an arrow, ONLY and a solid lane line for 45 m;
+    traffic keeps straight-on cars out of them.
+  - Tapers use the line gate's own rate, with 42 m of flat from any other move.
+  - A shifted span keeps its neighbours' drawing path: EmitRibbon's Full() and the identity runs discount the shift.
+  - ThroughTrims is set only while the switch is on.
+- 22b32745 (D14): the plan views log what is drawn over the node.
+- 63ef3d1c (D11): cost counters.
+- 93281081 and 166c99ea: the arc carry with a signed radius (a clamp broke right-hand bends).
+- 09d74016: the pass's notes go to `city_sanity_through_log.txt`.
+- 2a774e22 (D6, check): FGt, defined in the SANITY section below.
+- **569a1f8a (D6, fix): the frontage guard.** An arm with a building (not a house) within 8 m of either pavement edge along the
+  stretch its shift could use keeps still. `PSX_CITY_JTHRU_FRONT=0` turns the guard off.
+- 05808e18 (check): the changed-tile list also takes every approach the turn pass marks.
+- Files touched:
+  - New: `LineModel.Through.cs`, `CityMeshes.Through.cs`, `Editor/CitySanity.Through.cs`, `CitySanity.ThroughChecks.cs`,
+    `ThroughShots.cs`.
+  - Small edits: `CityMeshes.cs` (EmitRibbon Full / identity run / taper-strip lines, ThroughTrims), `CityMeshes.Marks.cs`
+    (Group, the turn-mark call), `CityTraffic.cs` (TurnOnlyLanes ORs the pass's bits: 0 with the switch off), `LineModel.cs`
+    (the call), `CityJunctionFix.cs` (Thru), `LabSwitches.cs` (row `jthru`).
+  - `CitySanity.cs` and `CitySanity.Junctions.cs` are untouched.
 
-## Line gate
-- **Whole city: NOT RUN.** One run needs ~25 min of the PSXPerf lock; from 00:24 to 03:11 the lock went to the other two rounds at
-  every release (my one hold, 03:11-03:33, carried the sanity, J4, lots, pictures and the tile gate).
-- **The changed tiles** (`PSX_LG_TILES`, the 352 road tiles the shifted edges touch, OLD | NEW, 3dd2fa5c): SHIFT 170 | 192 (UP),
-  SJOG 134 | 160 (UP), KINK 128 | 126, WIDTH 69 | 69, CONT 380 | 395 (UP), SURFACE 5 | 5, **JUNCTION 56 | 32** ("through lanes
-  deflect across the junction" 36 | 11: the gate's own as-built reading of the jog from the drawn meshes), MEDIAN 2 | 2,
-  STEP 123 | 123, BARRIER 72 | 74 (UP), BRIDGE 0 | 0; ALL 1139 | 1178.
-  - SHIFT / SJOG (31 / 31 new places): the gate reads a line's whole move in a window: my 1.83 m taper beside an existing 3.66 m
-    lane add or drop on the same road reads as one 5.49 m move in ~80 m (needs 245 m at 45 mph); the gate also judges some roads
-    at a higher speed than the line model's class speeds my rate used. The clean-stretch rule stops overlap, not adjacency.
-    Next: keep a taper's length clear of any other move, and take the gate's speed (LineGateRules) for the rate.
-  - CONT (16 new places; "line interrupted" 0 | 5): inside a shifted stretch a lane line that the road shows SOLID beside it is
-    drawn as 10 ft dashes cut from the solid column (quad dump `spot_c_0.tsv`, e6118 Rozzelles Ferry Rd s 89-128: 3.05 m of paint
-    every 12.19 m at the line's lateral, moving with the taper; `spot_c_1.tsv` e6330 the same, also where the shift is constant).
-    The line's style changes at the shift - a fault you would see. Narrowed, not fixed: a span with a through shift fails
-    `EmitRibbon`'s Full() test (its extents are not lmPlus / lmMinus) and draws the line set's own broken line (StripDashed),
-    while the unshifted spans beside it show a solid line from another path (the textured quad or a turn-only override). The fix
-    is to let a pure shift keep the unshifted span's path (Full() discounting `LineModel.ThruShiftAt`, the identity runs' plus
-    taking the shift); not made (no lock time to verify a mesh change).
-  - JUNCTION: 2 new places (W Craighead Rd n16601, Boyer St n15356) are pairs J1 reads as lined up (3.66 -> 0) that the gate did not
-    judge in OLD (both yellows must end at the trim) and now reads by extrapolating each yellow straight across a 22-29 m box
-    at a bend: 3.4 / 4.5 m.
+## The pass at 05808e18 (PSX_CITY_JTHRU=1)
+- 3400 straight two-way pairs at fans. **110 lined up** (68 on both arms, 42 on one); 235 edges shifted, largest 2.69 m.
+  866 pairs were already within 0.3 m.
+- Pairs left as drawn:
 
-## Pictures: art `Review\CityFaults_2026-12-07\junctions2_final_3dd2fa5c\` (27 JPG sheets, from the final code)
-EDITOR 3832 x 2054, chase view behind the car on the approach, noon and night, plus a plan view from 70 m; one camera for OLD and
-NEW (from the OLD lane; the car stands in its lane as each mode draws it); bottom row zoomed, ring = where the far centre line
-starts; the label says what to look for or that it is a no-change check.
-- **Changed:** `J2_e7brevard_*` (E 7th St at N Brevard St, his candidate: the double yellow runs straight for 30 m into the box and
-  on into the far one; bar ends at it), `J2_w4th_*` (W 4th St at n1465, uptown), `J2_graham4th_*` (W 4th St at S Graham St, round
-  J's Graham spot), `J2_beatties_*` (Beatties Ford Rd n10237).
-- **No change** (labelled so): `J2_mint_*` (S Mint St at W Morehead St, his best match: no clean stretch on S Mint's short arm),
-  `J2_e7mcdowell_*`, `J2_atando_*`, `J2_elizabeth_*` (aligned at 5c675a36, left by the clean-stretch rule), `J2_selwyn_*` (centre
-  turn lane: no-change check).
-- The intermediate 5c675a36 set (`junctions2\`, labelled with its commit) shows E 7th St at N McDowell St aligned with its taper
-  10-40 m before the bar: the yellow still sweeps toward the box there (why the hold rule matters).
+  | Reason | Pairs |
+  |---|---|
+  | Lanes worse if lined up | 86 (of them opposed bays: 6) |
+  | Centre turn lane | 60 |
+  | One-way | 520 |
+  | Unmarked | 2213 |
+  | Over 6 m | 9 |
+  | Inner road | 27 |
+  | No room for the taper | 26 (12 of them because of the frontage guard) |
 
-## Cost
-- The alignment pass: ~30 ms per trims solve (sampling each arm's run every 2 m for clean stretches). Changed tiles (352): build
-  81 | 83 s; ribbon quads 157,630 | 171,356 (+8.7 % there: a shifted span draws its lines as strips, not one textured quad);
-  paint quads 110,017 | 113,046. Arrow groups 1581 | 1578; solid turn-only lines 5213 | 5213. Draw calls unchanged (no new
-  material or mesh). No frame cost measured (no player).
+  The frontage guard kept 30 arms still.
+- Turn-only marks: 3 LEFT and 24 RIGHT on 27 approaches (laid: 24 arrow groups and 27 solid lane lines; 3 skipped).
+- The owner's junctions are all left as drawn, because lining them up makes lanes land worse:
+  - S Mint St / W Morehead St n13257 (2.91 and 2.43 m).
+  - E 7th St / N McDowell St n10610 (3.59 m).
+  - E 7th St / N Brevard St n1529 (2.23 m, opposed bays).
+  - The review's six gate places (Hoskins n7831, Statesville n5314, Old Concord n6387, W Craighead n16601, Boyer n15356,
+    W Morehead n13257), W 4th St / S Graham St n7700, Beatties Ford Rd n10237 and N Graham St / Atando Ave n15054.
 
-## Switches
-- `PSX_CITY_JTHRU` (`JunctionFix.Thru`; =1 on, =0 off, unset: `JunctionFix.ThruDefault` = **false**). LAB row `jthru` (World,
-  BUILT IN: baked into the tiles). Independent of PSX_CITY_JFIX. Left OFF: item 2's conditions are not met (gate classes rise,
-  the line-style fault, G2 +1.5 m2 in Uptown, J1k up, the whole-city gate not run).
+## SANITY, OLD (switch off) | NEW (switch on), 05808e18
+- **J1 288 | 332 (UP, definition unchanged).**
+  - Centre line jogs 159 | 203. At signals 102 | 123, >= 1.8 m 126 | 126, >= 3 m 90 | 90. Lane lines 163 | 166.
+  - 6 centre jogs gone and 50 new. All 50 new ones are at the nodes the pass shifted (0.51-2.69 m, median 0.72).
+- The as-built readings below are world space, on the same 1192 pairs.
+  - **J1x 239 | 182.** At signals 148 | 121; >= 1.8 m 128 | 121; >= 3 m 86 | 86; BROKEN 175 | 150; LAYOUT 64 | 32.
+  - The same pairs extended straight along their own heading: 250 | 218.
+  - The same pairs in J1's model frame: 159 | 203.
+  - Lanes with no turn arrow, as built:
+
+    | Class | Lanes landing... | OLD | NEW |
+    |---|---|---|---|
+    | J1hT | in an oncoming lane | 92 | 83 |
+    | J1kT | past the far curb | 200 | 174 |
+    | J1sT | off their lane's middle | 219 | 195 |
+    | J1t | directions with no lane through | 290 | 258 |
+
+    In the world reading, 54 directions land fewer lanes badly and none land more (`twdiff.py`).
+- Model-frame lane classes:
+
+  | Class | OLD | NEW | Note |
+  |---|---|---|---|
+  | J1h | 142 | 143 | **UP** |
+  | J1k | 231 | 236 | **UP**: 6 new directions, all on shifted one-lane-each-way pairs (n1178, n7921, n15060), where the model frame reads the 2.0-2.7 m shift as a lane into the curb |
+  | J1s | 185 | 203 | **UP** |
+  | J1w | 185 | 185 | |
+- J2 0 | 0, J3 13 | 13, J3r 221 | 221, L1 773 | 773.
+- J4 339 | 338 and J4f 278 | 278. OLD here is the brief's mountain-nm figures; J4 was not re-run with the switch off.
+- **On the 707 changed tiles, exact.** No other tile changes with the switch on, so these are the city's deltas. The ground fix
+  is off, as shipped.
+  - G1t 7,361,777 | 7,361,514 m2.
+  - **G2t 5,740 | 5,729 m2.** Nothing drawn 5,280.8 | 5,267.5; ground seen in a gap under 1 m 459.8 | 461.3 (+1.5 m2).
+  - G3t 35,097,296 | 35,097,091 m2.
+  - **FGt 35,324 | 35,266 m2** (31,199 | 31,116 strips). FGt counts grass in view in a strip 1-4 m wide between a paved
+    surface and a building.
+  - **B1t 1504 | 1503** (round B's B1 as shipped, on the same 68 boxes round the 707 tiles: 2914 box tiles read and 0 boxes
+    unread in both). Sunk > 0.15 m 1184 | 1183 (> 0.5 m 163 | 164), floating > 0.15 m 383 | 383 (> 0.5 m 130 | 130).
+- Whether the yellow is lined up depends on which reading you trust. The arc and the straight extension say the pass helps. J1's
+  model frame, and the gate's JUNCTION reading at two places, say it adds jogs at the shifted nodes. The pictures support both at
+  different nodes:
+  - At n7921 (S Davidson St, chase view) the OLD near yellow points left of the far one and NEW runs on into it.
+  - At n15060 (Sylvania Ave, plan view) the far arm bends after its mouth. NEW moves the near arm 2.69 m to the right and a
+    grass strip opens on its left.
+
+## Line gate on the changed tiles (657 road tiles, PSX_LG_TILES = the 707 above), OLD | NEW, 05808e18
+
+| Class | OLD | NEW | Change |
+|---|---|---|---|
+| SHIFT | 151 | 152 | **+1** |
+| SJOG | 145 | 150 | **+5** |
+| KINK | 199 | 199 | |
+| WIDTH | 92 | 92 | |
+| CONT | 531 | 534 | **+3** |
+| SURFACE | 10 | 10 | |
+| JUNCTION | 72 | 69 | -3 |
+| MEDIAN | 5 | 5 | |
+| STEP | 234 | 234 | |
+| BARRIER | 115 | 115 | no longer rises |
+| BRIDGE | 1 | 1 | |
+| ALL | 1555 | 1561 | +6 |
+
+New places (`placediff.py`):
+- SHIFT: 10 new, 5 gone. The new ones read 2.2-8.2 m moves inside 23-92 m, 62-284 m from shifted nodes whose shifts are
+  only 0.17-1.55 m: Hamilton Rd, Reagan Dr, Salome Church Rd, Fairview Rd, S Tryon St, N Caswell Rd, Sunset Rd, N Polk St,
+  Mount Holly-Huntersville Rd and Quail Hollow Rd. Most look like existing moves that the gate's window now reads at another
+  spot. Not pictured.
+- SJOG: 6 new, 2 gone. New Gray Rock Rd, E Westinghouse Blvd (two), S Tryon St, E 7th St n1607 and W Morehead St n1458. These
+  are 2-5.5 m swings over 44-196 m beside 0.3-0.9 m shifts. Not pictured.
+- CONT: 5 new, 2 gone. "Line interrupted" next to shifted stretches at W Sugar Creek Rd e7717 and Plaza Road Extension
+  e1728 / e1729. "Line ends inside its road" at Salome Church Rd e4825. "Line ends at a joint" at Fairview Rd e18516.
+- JUNCTION: 2 new, 5 gone. At Stevens Mill Rd n1771 and N Davidson St n7787 the gate extrapolates each yellow straight across
+  the box and reads 3.3 / 2.8 m where the pass lined the pair up along the arc.
+
+**The whole-city gate was NOT run.** It needs three halves (NEW W, NEW E, OLD E) of 13-15 min each, which is two more holds.
+No tile outside the 707 changes with the switch on, so the city's OLD | NEW delta is the one above, except for chains the gate
+cuts at the edge of the tile list.
+
+## Pictures: art `Review\CityFaults_2026-12-07\junctions2_fix_05808e18\` (48 JPG sheets from 05808e18)
+Each sheet has OLD | NEW frames, a zoomed crop and a label. Each panel is ringed at its own far centre line. Every sheet prints
+how many pixels differ.
+- **Changed:**
+  - `J2f_shift1n7921_*`: S Davidson St, lined up, with an S-bend in the yellow before the bar.
+  - `J2f_shift0n15060_*`: Sylvania Ave, 2.69 m. **A new grass strip** opens left of the moved walk (green px in the plan 51,128 |
+    62,692). The signal heads change from a mast arm to a span wire. The NEW chase frames catch the car yawed after its
+    2.69 m teleport (the plan shows it in its lane).
+  - `J2f_arrow0n1231_*`: Sharon Rd, a 0.73 m line-up and an added arrow.
+  - `J2f_hoskins_*`: no shift, but a LEFT ONLY arrow and a solid lane line on the Rozzelles Ferry Rd approach.
+- **No change at the junction**, labelled as no-change checks; the frames differ in 0-29 scattered px:
+  - `mint`, `morehead`, `e7brevard`, `selwyn`, `graham4th`, `beatties`, `statesville`, `oldconcord`, `craighead`, `boyer`.
+  - `e7mcdowell`: at noon only the signal lenses differ (323 px, the phase at capture).
+  - `ngraham`: a lane line and a shadow differ at the frame's bottom edge.
+
+## The review's defects
+- **D1 (blocker) OPEN.** Lining up now needs every direction to land better (world space), and opposed bays keep their jog.
+  - As built, lanes into a curb J1kT 200 -> 174 and into the oncoming lanes J1hT 92 -> 83; no direction lands worse.
+  - **But J1k, the review's measure, rises 231 -> 236.**
+- **D2 (blocker) OPEN.**
+  - W Morehead St is no longer touched (FIXED: it differs from OLD by at most 9 px).
+  - S Mint St n13257 and n10610 are left as drawn. Lining them up would send a lane into the far curb. They need the far arm's
+    extra lane developed by a taper beyond the box (a line-set change); not made.
+  - The mint sheet is labelled as a no-change check and differs by 0 / 1 / 5 px.
+- **D3 (blocker) OPEN.** The gate on the changed tiles still rises (SHIFT +1, SJOG +5, CONT +3). The whole-city gate was not run.
+  All six named places are pictured. None is shifted now; Hoskins gains a LEFT ONLY arrow.
+- **D4 FIXED.** As-built J1x is in, with layout and broken, the straight-extension reading, and J1hT / J1kT / J1sT / J1t.
+  n1529 still reads 2.23 m as built, OLD = NEW (opposed bays; its inner lane still lands on the oncoming lane with no arrow).
+- **D5 FIXED.** Each panel is ringed at its own PIX and every sheet prints its changed px. No-change labels are used only where the
+  junction is unchanged. (Atando Ave, n15054's other pair, is also left as drawn; not re-shot.)
+- **D6 OPEN.**
+  - The check is in: FGt, 35,324 -> 35,266 m2. The guard is in: 30 arms kept still. n1529 is no longer shifted.
+  - n15060 opens a grass strip between a moved walk and a parking lot. No building is involved, so neither FGt nor the guard
+    sees it.
+- **D7 OPEN.** The discount for the shift is in, but CONT still rises by 3. Three new "line interrupted" places sit next to shifted
+  stretches. They are not quad-dumped.
+- **D8 FIXED (stated).** `Scripts/City` changed, and CityTileBake.CodeDirs hashes it, so merging needs a CITY RE-BAKE even with
+  the switch off.
+- **D9 OPEN.** J4f was not attempted. The design is still programmed-visibility heads or heads re-hung over their own lanes.
+- **D10 PARTLY.** G is exact on all changed tiles (above). The gate covers the changed tiles only. B1t ran with the switch on and off
+  on the same boxes: 1504 | 1503.
+- **D11 PARTLY.**
+  - Load, on the changed tiles: build time 126.5 | 125.5 ms a tile (noise); triangles 10,461,289 | 10,478,565 (+0.17 %);
+    ribbon strips 190,824 | 198,445 (+4 %).
+  - The pass costs 58.9 ms per trims solve. Draw calls are unchanged.
+  - Frame time was not measured (no game build).
+- **D12.** The review gives shots_a/b/c/ab (1.59 GB) to the coordinator. This round's raw frames (`shots_g`, 825 MB) were deleted
+  after the sheets.
+- **D13 FIXED** (87eaa8d4).
+- **D14 OPEN (narrowed).**
+  - The black polygon sits in the box at n15060, n7921, n7831 and n15054, in OLD and NEW alike. It is seen only from straight above; the
+    chase views show asphalt there.
+  - The raycast at the node hits 'Roads'. The tile hole count ("nothing drawn") is 0 m2 at n7831 and n15054, where it shows. So
+    it is a drawn surface that renders black from overhead, not a hole, and not this round's change.
+  - The cause (the junction asphalt's reflection seen straight down?) is not proven.
+
+## Switch
+`PSX_CITY_JTHRU` (`JunctionFix.Thru`; =1 on, =0 off, unset = `ThruDefault` = **false**), LAB row `jthru` (World, BUILT IN).
+**Default stays OFF.** The rule for ON fails:
+- J1 rises 288 -> 332.
+- J1h, J1k and J1s rise.
+- The gate rises (SHIFT, SJOG, CONT).
+- The pictures show a new grass strip at n15060.
+
+The as-built classes fall (J1x -57, J1hT -9, J1kT -26, J1sT -24, J1t -32), as do G2t (-11 m2) and FGt (-58 m2), and B1t holds
+(1504 -> 1503). That does not meet the rule. `PSX_CITY_JTHRU_FRONT=0` turns off the frontage guard only.
 
 ## What the build needs
-- Switch OFF (default): nothing. The new code is not entered (BuildThroughShifts not called; the arrow test adds 0); OLD numbers
-  above are mountain-nm's. Turning it on needs a CITY RE-BAKE.
+- A **CITY RE-BAKE** on merge, switch on or off (Scripts/City changed).
+- With the switch off, the new paths add nothing. The OLD numbers above are this code with the switch off, and they match the
+  brief's mountain-nm figures.
 
 ## Not verified / left
-- J1's 99 left (above); the centre-turn-lane kind needs the mitred joins' two-sided narrowing at a fan (`BuildEases`, LineFixOn
-  "fixT = 0") with the hold; the adjacency rule and the gate's speed for SHIFT / SJOG; the line-style fix (CONT).
-- "No lane ending into a curb": NOT MET (J1k up); such a lane needs its turn arrow (marks come from turn:lanes only) or the far arm
-  widened at the mouth with a merge beyond the box.
-- **J4f (item 4): NOT attempted.** PC108's J4f 278 stands; the design: a per-head visibility cut (lens and glow) in the lens and
-  halo shaders, or heads re-hung over their own lanes in CitySignals.
-- The whole-city line gate (OLD and NEW), B1, the city G estimate: not run. Walks and curbs move up to 2.84 m beside a shifted arm;
-  buildings at the back of the walk do not.
-- Nothing in a built game (no exe, no route sweep, no frame cost); traffic, AI and race lines read the shifted lanes by
-  construction, not watched; the controller's crossing widths read round J's nominal bar (inLNom), so phase timing is unchanged.
+- The whole-city gate (OLD E and NEW W/E).
+- J4f.
+- S Mint St and n10610 (the far arm's extra lane needs its own taper beyond the box).
+- Which reading of a bend through the box is right. The arc that the pass and J1x use and the straight extrapolation that J1
+  and the gate use disagree at the 50 shifted nodes that J1 now counts.
+- The walk-to-lot strip at n15060.
+- CONT's interrupted lines.
+- Anything in a built game: no exe, no frame time, no traffic or AI watched on shifted lanes.
 
 # ROUND J FIX ROUND 12-07 21:20-23:20 (agent city-junctions, after the adversarial review D1-D8; branch `city-junctions`, code 9fcb27d1 + e7e9cceb (the check's labels only); PUSHED, NOT merged, NOT built): D1 OPEN | D2 FIXED (whole-city gate OLD | NEW: no class up, CONT 1772 -> 1770) | D3 PARTLY (fixed-angle measure J4f in: 279 | 278; no head re-aimed) | D4 FIXED (multi-edge inner roads in fix and check; the kept paint counted, J3r 221) | D5 FIXED | D6 FIXED | D7 FIXED | D8 PARTLY (best as-built match S Mint St at W Morehead St; his candidates re-shot at the final code) | the build needs a CITY RE-BAKE
 
