@@ -15,7 +15,7 @@ EDITOR only: PSXPerf, edit mode, batch, silent. Scratch folder:
 - OLD is this code with the switch off, where the new paths add nothing. Its centre jogs read 159, >= 1.8 m 126, >= 3 m 90;
   the brief's mountain-nm figures are 160 / 126 / 90.
 
-## What changed since 3dd2fa5c
+## What changed since 3dd2fa5c (that commit's HANDOFF.md holds the hand-back the review read)
 - **87eaa8d4 (D1 D2 D4 D7 D13).** The pass reads each straight-through pair in WORLD space. Each arm's drawn lines are carried
   across the box along the arc that turns them into the far arm's heading.
   - Line-up rule: it lines a pair up only where that lands more approach lanes on their own departure lanes and none fewer, in
