@@ -7,7 +7,10 @@ namespace PSXRacing.City
     /// ROUND C, BRIDGES (12-08; the owner on PC108's Uptown Loop: "seeing through gaps in bridges while
     /// driving under them"). Every fix here is judged by the city sanity check's S1
     /// (Editor/CitySanity.Bridges.cs: sight lines from the roads' lanes into the drawn bridge) over the
-    /// whole city. PSX_CITY_BRIDGEFIX=0: every structure exactly as mountain-nm b755fe4c drew it.
+    /// whole city. DEFAULT OFF (12-08, the round stopped early: S1 fell 2,183 -> 339 stretches but is not at
+    /// zero, and ground kept more than 3 m over a road rose 57 -> 267 m2 on 21 tiles, not yet looked at; HANDOFF.md,
+    /// round C): PSX_CITY_BRIDGEFIX=1 at the bake turns it on. Off, every structure is exactly as mountain-nm
+    /// b755fe4c drew it.
     ///
     ///   1. THE LANE CLIP HAS A CEILING (CityMeshes.LaneClip.cs, LaneClipOver). The cause of the owner's
     ///      report: since 11-25 "nothing raised or laid inside a lane" cut every ground-level bucket's
@@ -36,7 +39,7 @@ namespace PSXRacing.City
     public static partial class CityMeshes
     {
         /// <summary>The round's switch (a field: a picture tool flips it and drops the tiles).</summary>
-        public static bool BridgeFixOn = System.Environment.GetEnvironmentVariable("PSX_CITY_BRIDGEFIX") != "0";
+        public static bool BridgeFixOn = System.Environment.GetEnvironmentVariable("PSX_CITY_BRIDGEFIX") == "1";
 
         /// <summary>A retaining face is laid in pieces no longer than this (the closing pass's own step:
         /// the lattice under it bends at its 8 m corners and along its diagonals).</summary>

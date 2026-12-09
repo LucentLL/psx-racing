@@ -481,7 +481,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "bridgefix", group = LabGroup.World, name = "BRIDGES CLOSED (NOTHING SEEN THROUGH)", when = LabWhen.BuiltIn,
-                look = "Built into the city tiles: under and beside every bridge the deck, its parapets, girders, abutments and the walls beside its ends close - no slit shows the sky, the far rail or a building through the bridge. PSX_CITY_BRIDGEFIX=0 = the bridges as PC108 drew them. A city bake.",
+                look = "DEFAULT OFF (the round stopped early: bridge stretches seen through fell 2,183 -> 339 over the city, not zero, and one ground tally rose). Built into the city tiles when baked with PSX_CITY_BRIDGEFIX=1: a bridge's underside and side faces are no longer cut away over the lanes below, its abutments get a backwall and return walls, its parapet ends are closed - no sky, far rail or building through the bridge from the road under it. Off = the bridges as PC108 drew them. A city bake.",
                 env = new[] { "PSX_CITY_BRIDGEFIX" }, requires = "CityMeshes.BridgeFixOn",
             });
             Register(new LabRow
