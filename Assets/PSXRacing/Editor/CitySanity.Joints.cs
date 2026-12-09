@@ -22,6 +22,7 @@ namespace PSXRacing.EditorTools
     ///   K1p  the same for the PAVEMENT's edges (written apart: a turn bay's or a bus bay's own flare is in it)
     ///   K2   pairs of road pieces drawn over each other at one level (0.5 m2 or more), their m2, and how many
     ///        carry paint from both; by what the two pieces are to each other in the graph
+    ///   K2s  pavement strips drawn with their texture squeezed (the dark stripe between dashes) or stretched
     /// Writes city_sanity_joints.csv (K1 / K1p, one row a joint, world x / z) and city_sanity_overlaps.csv (K2, one
     /// row a pair).
     ///   PSX_SANITY_ONLY=Joints          this part
@@ -44,11 +45,16 @@ namespace PSXRacing.EditorTools
                 var en = new List<int>(LineModel.JointFitEndNodes); en.Sort();
                 fl.Add("END NODES (a merge or split whose trunk the fit changed): " + string.Join(" ", en));
                 File.WriteAllLines(Path.Combine(Root, "city_sanity_jointfix.txt"), fl);
+            }
+            var n = CityAudit.JointsAsBuilt(Line, k1Csv, k2Csv, Root);
+            Line($"JOINTS (after the trims solve): {LineModel.JointFixReport()}");
+            {
                 // the tiles the fit touches (every changed edge and the edges within two joints of it, sampled every
                 // 2 m, a neighbour tile where within 40 m of its border): the line gate's PSX_LG_TILES for the A/B
-                if (map0 != null && LineModel.JointFitEdgeSet.Count > 0)
+                if (map0 != null && LineModel.JointFitEdgeSet.Count + LineModel.JointTaperEdgeSet.Count > 0)
                 {
                     var near = new HashSet<int>(LineModel.JointFitEdgeSet);
+                    near.UnionWith(LineModel.JointTaperEdgeSet);
                     for (int hop = 0; hop < 2; hop++)
                     {
                         var add = new List<int>();
@@ -79,10 +85,9 @@ namespace PSXRacing.EditorTools
                         }
                     }
                     File.WriteAllText(Path.Combine(Root, "city_sanity_joints_tiles.txt"), tl.ToString());
-                    Line($"  the fit touches {LineModel.JointFitEdgeSet.Count} edges ({near.Count} with their neighbours within two joints), {tiles.Count} tiles (city_sanity_joints_tiles.txt)");
+                    Line($"  the fit touches {LineModel.JointFitEdgeSet.Count} edges (lane counts) and {LineModel.JointTaperEdgeSet.Count} (longer tapers), {near.Count} with their neighbours within two joints, {tiles.Count} tiles (city_sanity_joints_tiles.txt)");
                 }
             }
-            var n = CityAudit.JointsAsBuilt(Line, k1Csv, k2Csv, Root);
             Report("K1", n.k1a, string.Format(inv,
                 "plain joints where a painted line steps, moves faster than a taper or swings out and back by 0.3 m or more within 60 m, as drawn; >= 1 m {0}, >= 1.8 m {1}; of {2} joints read ({3} in the map); at deck joints {4} of {5}, at lane-count changes {6} of {7}; lines that step at the joint itself {8}; worst {9:0.00} m at {10}",
                 n.k1b, n.k1c, n.judged, n.joints, n.deckK1, n.deckJoints, n.laneK1, n.laneJoints, n.steps, n.worst, n.worstAt));
@@ -96,6 +101,7 @@ namespace PSXRacing.EditorTools
             var k2 = new List<string>(n.k2By.Keys);
             k2.Sort((a, b) => n.k2By[b][1].CompareTo(n.k2By[a][1]));
             foreach (var k in k2) Line(string.Format(inv, "  K2 {0}: {1:0} pairs, {2:0} m2, paint from both {3:0}", k, n.k2By[k][0], n.k2By[k][1], n.k2By[k][2]));
+            Report("K2s", n.stripeQuads, string.Format(inv, "pavement strips under 0.5 m wide drawn with more than three times their width of texture squeezed into them (the flat dark stripe between a broken line's dashes, with a light border), {0:0} m of them; and {1:0} m of ribbon with a strip of 1.5 m or more stretched or squeezed past 1.25x", n.stripeM, n.stretchedM));
             Report("K2x", n.k2xEdges, string.Format(inv, "road pieces with 0.5 m2 or more under (or over) pavement that another emitter draws at the same level (a pocket, a patch, a median strip; counted apart, not in K2), {0:0} m2 in all", n.k2xArea));
             Line($"  joints CSV: {k1Csv}; overlaps CSV: {k2Csv} ({clock.Elapsed.TotalSeconds:0} s with the line gate's build)");
         }

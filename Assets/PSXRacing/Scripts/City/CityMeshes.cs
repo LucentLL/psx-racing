@@ -4363,7 +4363,17 @@ namespace PSXRacing.City
                         float uL, uR;
                         if (lay.isDefault) GapOf(lay, kn, prevK, out uL, out uR);
                         else { uL = (tex.bandHi + 0.75f) / tw; uR = (tex.bandLo + 0.25f) / tw; }
-                        Strip(bk, A, B, latLA, latRA, latLB, latRB, cA, cB, nA, nB, uL, uR, v0, v1); strips++;
+                        if (JointStripsOn)
+                        {
+                            // (round D, CityMeshes.Joints.cs) a strip narrower than its paint-free band takes the band's
+                            // texels at their own scale (from the side its only line is on; else from the middle)
+                            int anc = !lay.isDefault ? 0 : prevK < 0 && !edge ? 1 : edge && prevK >= 0 ? -1 : 0;   // (the gap beside an edge line holds its rumble strip)
+                            TrueBand(tex.W, uL, uR, nA - cA, anc, out float uLA, out float uRA);
+                            TrueBand(tex.W, uL, uR, nB - cB, anc, out float uLB, out float uRB);
+                            Strip4(bk, A, B, latLA, latRA, latLB, latRB, cA, cB, nA, nB, uLA, uRA, uLB, uRB, v0, v1);
+                        }
+                        else Strip(bk, A, B, latLA, latRA, latLB, latRB, cA, cB, nA, nB, uL, uR, v0, v1);
+                        strips++;
                     }
                 }
                 if (edge) break;
@@ -4383,6 +4393,7 @@ namespace PSXRacing.City
                         // a broken line its texture has no broken column for:
                         // the solid column's paint in 10 ft dashes, pavement between
                         float pL = (tex.bandHi + 0.75f) / tw, pR = (tex.bandLo + 0.25f) / tw;
+                        TrueBand(tex.W, pL, pR, 2f * PH, 0, out pL, out pR);   // (round D) the pavement between the dashes at its own scale
                         strips += StripDashed(bk, A, B, latLA, latRA, latLB, latRB, lA - PH, lB - PH, lA + PH, lB + PH, uHi, uLo, pL, pR, v0, v1);
                     }
                     else { Strip(bk, A, B, latLA, latRA, latLB, latRB, lA - PH, lB - PH, lA + PH, lB + PH, uHi, uLo, v0, v1); strips++; }

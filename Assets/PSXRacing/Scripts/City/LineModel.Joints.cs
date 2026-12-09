@@ -56,8 +56,9 @@ namespace PSXRacing.City
         /// <summary>One line for the sanity check: what the fix did on this map.</summary>
         public static string JointFixReport() => !JointFixOn ? "off"
             : string.Format(System.Globalization.CultureInfo.InvariantCulture,
-                "lane fit along one-way chains: {0} dips filled, {1} bumps taken out ({2} edges, {3:0} m) in {4} chains with a lane-count change; left: {5} runs whose neighbours carry the lane on different sides, {6} no profile for the count, {7} dips / bumps long enough for their tapers, {8} turn bays (the bay rules draw them)",
-                JointFitDips, JointFitBumps, JointFitEdges, JointFitM, JointFitChains, JointFitSides, JointFitNoProfile, JointFitLong, JointFitBays);
+                "lane fit along one-way chains: {0} dips filled, {1} bumps taken out ({2} edges, {3:0} m) in {4} chains with a lane-count change; left: {5} runs whose neighbours carry the lane on different sides, {6} no profile for the count, {7} dips / bumps long enough for their tapers, {8} turn bays (the bay rules draw them); tapers at plain joints (last trims solve): {9} raised toward MUTCD's length (+{10:0} m in all; {11} of them bay tapers), {12} still short of it for room",
+                JointFitDips, JointFitBumps, JointFitEdges, JointFitM, JointFitChains, JointFitSides, JointFitNoProfile, JointFitLong, JointFitBays,
+                JointTapersRaised, JointTapersAddedM, JointTapersBay, JointTapersShort);
 
         static bool JfOk(CityMap.Edge e) =>
             e != null && e.oneway && e.a != e.b && !e.roundabout && e.profile >= 0 && e.profile < RoadProfiles.All.Length && RoadProfiles.All[e.profile].oneway;
@@ -264,6 +265,102 @@ namespace PSXRacing.City
                 }
                 if (!changed) break;
             }
+        }
+
+        // ================================================================
+        //  CAUSE 2, THE TAPER WRITTEN AT HALF ITS ROOM
+        // ================================================================
+        // Where a lane count really changes at a plain joint, the wide arm eases over the exporter's own length
+        // (section TAPR). That length was written as min(MUTCD, half the wide run) in places - "the record was
+        // written at L/2" (J1b) - also where the run's other end tapers nothing: a lane of 3.66 m ending over 25 m
+        // of a 49 m run (7:1 at 50 mph; the line gate's largest SHIFT / SJOG cause city-wide is "taper"). Under
+        // PSX_CITY_JOINTFIX the taper at a PLAIN two-arm joint takes MUTCD's length (W S from 45 mph, W S^2 / 60
+        // below, the class floor, the least radius: FlooredLength) - a turn bay the bay taper (8:1 to 15:1) - within
+        // its room: the whole wide run on that side; half of it where the run's far end narrows on the same side
+        // too (two tapers share it); the run less 30 m of full-width lane (at least half the run) where it ends at
+        // a junction, a merge or a split. Never shorter than before. A merge, a split and a junction are not joints
+        // (LengthFor's other paths, round A's).
+        static readonly bool jfTapers = System.Environment.GetEnvironmentVariable("PSX_CITY_JOINTFIX_TAPERS") != "0";
+        public static int JointTapersRaised, JointTapersShort, JointTapersBay;
+        /// <summary>The full-width length a lane keeps before a junction, a merge or a split its run ends at.</summary>
+        public const float JointTaperStoreM = 30f;
+        public static float JointTapersAddedM;
+        /// <summary>The edges a raised taper runs over (the last trims solve).</summary>
+        public static readonly HashSet<int> JointTaperEdgeSet = new HashSet<int>();
+
+        /// <summary>The wide run's length from a joint on a side (w's frame: +1 plus), through plain joints while
+        /// the next piece is as wide there; farNarrows: the run ends at a plain joint whose next piece is NARROWER
+        /// on that side (its own taper lies on this run too).</summary>
+        static float JfRoom(CityMap map, CityMap.Edge w, int fromNode, int side, out bool farNarrows, out bool farJunction)
+        {
+            farNarrows = false; farJunction = false;
+            float total = 0f;
+            var cur = w; int from = fromNode, sd = side;
+            for (int guard = 0; guard < 24; guard++)
+            {
+                total += cur.length;
+                int far = cur.a == from ? cur.b : cur.a;
+                var l = map.nodeEdges[far];
+                if (l == null || l.Count != 2) { farJunction = l != null && l.Count > 2; break; }
+                int pi = l[0] == cur.index ? l[1] : l[0];
+                if (pi == cur.index) break;
+                var p = map.edges[pi];
+                if (p.a == p.b) break;
+                int sideT = cur.a == from ? sd : -sd;          // the side in the travel frame (away from the joint)
+                int pSide = p.a == far ? sideT : -sideT;
+                float c1 = sd > 0 ? cur.lmPlus : cur.lmMinus, p1 = pSide > 0 ? p.lmPlus : p.lmMinus;
+                if (Mathf.Abs(c1 - p1) > 0.05f) { farNarrows = p1 < c1; break; }
+                cur = p; from = far; sd = pSide;
+            }
+            return total;
+        }
+
+        /// <summary>Is the outermost lane of a one-way edge on a side (+1 plus = its left) a turn-only lane?</summary>
+        static bool JfOuterTurnOnly(CityMap.Edge e, int side)
+        {
+            if (!e.oneway || !e.hasLset || e.profile < 0 || e.profile >= RoadProfiles.All.Length) return false;
+            int n = RoadProfiles.All[e.profile].lanes;
+            int bit = side > 0 ? 0 : n - 1;
+            return ((e.lsTurnOnly & 0xFF) & (1 << bit)) != 0;
+        }
+
+        /// <summary>LengthFor's hook: the length of the taper on the wide arm w at <paramref name="node"/> on a
+        /// side (w's frame), given the length the record (or the default) gives now.</summary>
+        static float JointTaperLength(CityMap.Edge w, int node, int side, float dw, float cur, int taprFlags)
+        {
+            if (!JointFixOn || !jfTapers || taprMap == null || w == null || dw <= 0.05f) return cur;
+            var map = taprMap;
+            if (node < 0 || node >= map.nodeEdges.Length || map.nodeEdges[node] == null || map.nodeEdges[node].Count != 2) return cur;
+            bool bay = (taprFlags & 1) != 0 || JfOuterTurnOnly(w, side);
+            float want = bay ? Mathf.Max(BayCrossMinM, dw * BayTaperRate(SpeedMph(w))) : FlooredLength(w, dw);
+            if (want <= cur + 0.5f) return cur;
+            float room = JfRoom(map, w, node, side, out bool farNarrows, out bool farJunction);
+            if (farNarrows) room *= 0.5f;
+            // a run that ends at a junction, a merge or a split keeps its lane at full width over the last 30 m
+            // (the stop bar's lanes, the lane handed to a ramp), or over half of a run shorter than 60 m (as before)
+            else if (farJunction) room = Mathf.Max(0.5f * room, room - JointTaperStoreM);
+            float len = Mathf.Max(cur, Mathf.Min(want, room));
+            if (len > cur + 0.5f)
+            {
+                JointTapersRaised++; JointTapersAddedM += len - cur;
+                if (bay) JointTapersBay++;
+                if (len < want - 0.5f) JointTapersShort++;
+                // the pieces the longer taper runs over (the tiles of the A/B)
+                var c = w; int from = node; float acc = 0f;
+                for (int guard = 0; guard < 24; guard++)
+                {
+                    JointTaperEdgeSet.Add(c.index);
+                    acc += c.length;
+                    if (acc >= len) break;
+                    int far = c.a == from ? c.b : c.a;
+                    var l = map.nodeEdges[far];
+                    if (l == null || l.Count != 2) break;
+                    int pi = l[0] == c.index ? l[1] : l[0];
+                    if (pi == c.index) break;
+                    c = map.edges[pi]; from = far;
+                }
+            }
+            return len;
         }
     }
 }

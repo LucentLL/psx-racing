@@ -33,6 +33,11 @@ namespace PSXRacing.EditorTools
     ///        the polygons' own intersection, summed per pair of edges (0.5 m2 or more), by what the two are to each
     ///        other in the graph (successive pieces, legs at one merge / split node, arms of one junction, no shared
     ///        node), and whether paint of BOTH lies inside the other's pavement.
+    ///   K2s  SMEARED STRIPS. Pavement strips drawn with their texture squeezed or stretched across the road: quads under
+    ///        0.5 m wide whose U covers more than three times their width of texture (the flat dark stripe between the
+    ///        dashes of a broken line, with a light border: read on PC108 as a second surface under the line), in
+    ///        metres; and ribbon with a strip of 1.5 m or more stretched or squeezed past 1.25x. The line gate's own
+    ///        census of every drawn quad's corners and UVs (LgCollect, LgSurface).
     /// </summary>
     public static partial class CityAudit
     {
@@ -40,6 +45,10 @@ namespace PSXRacing.EditorTools
         {
             public int joints, judged, k1a, k1b, k1c, k1pa, k1pb, k1pc, steps, deckJoints, deckK1, laneJoints, laneK1;
             public int k2Pairs, k2Both, k2xEdges; public double k2Area, k2BothArea, k2xArea;
+            /// <summary>K2s: pavement strips under 0.5 m wide drawn with a band of texture squeezed to under a third (the dark
+            /// smooth stripe between dashes), and the ribbon with a strip of 1.5 m or more stretched or squeezed past 1.25x
+            /// (the gate's own census of the drawn quads' UVs).</summary>
+            public int stripeQuads; public double stripeM, stretchedM;
             public readonly Dictionary<string, int[]> k1By = new Dictionary<string, int[]>();      // reason -> [>=0.3, >=1, >=1.8]
             public readonly Dictionary<string, double[]> k2By = new Dictionary<string, double[]>(); // relation -> [pairs, m2, both]
             public float worst; public string worstAt = "";
@@ -242,6 +251,7 @@ namespace PSXRacing.EditorTools
             RunLineGate();
             var map = lgMap; var t = lgTrims;
             var num = new JointsNumbers();
+            num.stripeQuads = lgStripeQuads; num.stripeM = lgStripeM; num.stretchedM = lgStretchedM;
             if (map == null || t == null || lgByEdge == null) { line("  joints: the line gate collected nothing"); return num; }
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var splitEdges = new HashSet<int>();

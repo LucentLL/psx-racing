@@ -463,7 +463,7 @@ namespace PSXRacing.City
             if (bayEndMap != map || bayEndScope != SplitAxis) ApplyBayEnds(map);
             ClearSplitFrames();
             taggedEdges = new Dictionary<long, List<int>>();
-            EasedJoins = 0; EasedDefault = 0; EaseSteps = 0; SplitTapers = 0; HeldJoins = 0; CrossedJoins = 0;
+            EasedJoins = 0; EasedDefault = 0; EaseSteps = 0; SplitTapers = 0; HeldJoins = 0; CrossedJoins = 0; JointTapersRaised = JointTapersShort = JointTapersBay = 0; JointTapersAddedM = 0f; JointTaperEdgeSet.Clear();
             BranchDropHeld = 0; BranchDropFound = 0; BranchDropLog.Clear(); BranchDropHeldAt.Clear();
             TwoSidedJoins = 0; OuterLaneEnds = 0; RelayJoins = 0; RelayShort = 0; ReShifts = 0; RelayNoseLive = 0; TaperFloorRaised = 0; TaperFloorShort = 0; TaperFloorShortLog.Clear(); RelayHandOvers = 0; RelayBayCross = 0;
             var splitAt = new Dictionary<int, Split>();
@@ -2417,7 +2417,9 @@ namespace PSXRacing.City
             {
                 var t = taprMap.tapr[ti];
                 int tSide = t.side == 0 ? 1 : -1;
-                if (tSide == side && t.len >= 0.5f) { fromTapr = true; return TaperFloorOn ? Mathf.Max(t.len, FlooredLength(w, dw)) : t.len; }
+                // (round D, PSX_CITY_JOINTFIX) at a plain two-arm joint the record's length is raised to MUTCD's (a bay's to the
+                // bay taper) within the wide run's room: LineModel.Joints.cs
+                if (tSide == side && t.len >= 0.5f) { fromTapr = true; return JointTaperLength(w, node, side, dw, TaperFloorOn ? Mathf.Max(t.len, FlooredLength(w, dw)) : t.len, t.flags); }
                 // "full width at the node" (a junction mouth) that the builder
                 // mitres - a lane that opens at a merge, beside the branch
                 // that brings it: the shortest taper the class allows
