@@ -1,3 +1,23 @@
+# PC109 12-09 00:52 (coordinator): PC108 + the seven road rounds merged; BRIDGES and BARRIERS fixes ON, every other round OFF behind its LAB row; both shortcuts on PC109; THE ROAD GATE IS NOT MET
+
+**Build:** source mountain-nm 26095758 (the merges of city-lots2 95a2edbe, city-joints3 af58335c, city-merges3 40bdaeba, city-bridges3 03b89808, city-bases2 02490920, city-barriers3 d162d33e, city-junctions2 05808e18; type-check OK), full city re-bake d2d1d0d52778 (6470 MB), player 3478 MB at 12-08 23:59, `C:\Users\mcgee\PSXRelease\Win64_PC109`. Build log: 0 exceptions, 0 shader errors. No new car deliveries in `Cars/`; Codex had written nothing in PSXLab since PC108 (CivicMount29 moved out and back).
+**Tests (silent):** 17 tours, 0 exceptions, 0 shader problems, sound muted in all 17, 0 cars off their road; LAB check LakeLure pass 13 / no change 63 / fail 0, trade pass 12 / no change 64 / fail 0. CltC7 tour 1% low 23.8 / 24.2 fps (PC108 19.4 / 17.2, PC107 12.8 / 13.5: that tour's own level); TryonSprint 72-75 (PC108 54), Little Switzerland 80.
+
+| Round | Switch | In PC109 | Why |
+|---|---|---|---|
+| C bridges seen through (Fable) | PSX_CITY_BRIDGEFIX | **ON** | S1 2,183 -> 339 stretches whole city; ground tally back at 57 m2 after the ceiling was narrowed to the Concrete bucket; line gate flat on 113 tiles |
+| B barriers (Fable) | PSX_CITY_BARFIX | **ON** | M1 96 -> 30, M2 354 -> 36 whole city (with the W-beam weld; about 33 / 42 without); gate flat on 255 tiles (BARRIER -2); 13 of 14 sheets better or same |
+| B, W-beam weld | PSX_CITY_BARFIX_BEAMS | OFF | its sheet was worse (two turned-down ends joined into a V) |
+| A merges and splits (Fable) | PSX_CITY_MERGEFIX | OFF | his spot's yellow line straightens, but new faults beside it; `thru` makes 16 places worse; `lanes` never ran |
+| D joints (Fable) | PSX_CITY_JOINTFIX | OFF | Uptown K1 100 -> 97, WIDTH +2, BARRIER +2; the cure (split hold) never ran; no whole-city run |
+| J2 junction lanes (Opus) | PSX_CITY_JTHRU | OFF | verify: J1 288 -> 332 at the final code, gate rises |
+| L2 lots and ground (Opus) | PSX_CITY_LOTFIX, PSX_CITY_GROUNDFIX | OFF | verify: L1 773 -> 754 only; the ground drop shows 41 sky pixels and 3 new 'no surface' paths |
+| B2 store floors (Opus) | PSX_CITY_FLOORFIX_DRAWN | OFF | verify: B1 2,200 -> 1,465 but storefronts off both ways 1 -> 10 and the worst places unshot |
+
+**The road gate (counts near zero, his spots fixed, a clean judged sweep): NOT MET.** His 12-08 report: the missing chunk of median is closed and the bridges are closed where the check counts them (339 stretches left, 73 near the Uptown Loop); the wavy lines at merges are NOT fixed (rounds A and D are off). Each round's section below has its OPEN list and its next three steps; rounds A, B, C, D were stopped at about 3 hours on the allowance.
+**NOT done for PC109:** the whole-city sanity vs PC108's baseline in one run, the clean A/B (cost) vs PC108, the day and night route sweep with judges (held: it needs a fleet), night pictures, the capture tool's forest fix (PerfTour.Capture before MeshForest.LateUpdate), the "[Engines] ... ready" log spam in his 12-08 race log (about 43,000 lines in 8 minutes). PC108 is still on disk.
+**Owner, 12-08 21:50:** finish this, and keep at least 15 % of the week for menus and the gameplay loop. No new road rounds this week unless he says so.
+
 # ROUND C, BRIDGES SEEN THROUGH 12-08 (agent city-bridges3; branch `city-bridges3` from mountain-nm b755fe4c; PUSHED, NOT merged, NOT built; STOPPED EARLY at 22:15 on the coordinator's word): the cause is found and closed (S1 2,183 -> 339 stretches, 35.6 km -> 1.5 km of open deck edge); NOT at zero; switch default ON since the 22:10 follow-up (the next three lines)
 
 **FOLLOW-UP 12-08 22:10 (the coordinator's word; commit 54657f68): the lane clip's ceiling now applies to the Concrete bucket alone** (a deck's soffit and fascias, a union's slab, a fan's soffit); Ground, Pavement, Sidewalk, MedianBed, WalkPaver, kerbs and banks keep the old lane clip exactly. `PSX_CITY_BRIDGEFIX_GROUND=1` = the wider ceiling of e2bd789d (what sections 4 to 7 measured), to compare.
