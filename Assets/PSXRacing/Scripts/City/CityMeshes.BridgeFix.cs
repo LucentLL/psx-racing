@@ -23,6 +23,11 @@ namespace PSXRacing.City
     ///   3. A RETAINING FACE FOLLOWS THE GROUND (<see cref="EmitRetainFace"/>): one quad a span, its foot
     ///      read at the span's two ends only, stood open over ground that falls away between them (the
     ///      wedge of sky between a deck's end and the wall beside its approach).
+    ///   4. AN ABUTMENT HAS RETURN WALLS (<see cref="EmitWingWalls"/>): the backwall is as wide as the deck. Past
+    ///      its two ends, under the approach's edges, the lattice may fall away under the road (the same hollow)
+    ///      with the verge sheet and the rail standing over it: from the lanes below, beside the abutment, the eye
+    ///      looked in under the approach's edge. A wall along each approach edge closes it, only where the land
+    ///      under or beside the edge stands low.
     /// The tiles are BAKED: the fix needs the city re-baked.
     /// </summary>
     public static partial class CityMeshes
@@ -68,6 +73,61 @@ namespace PSXRacing.City
                 float f0 = RetainFootAt(2 * j), f1 = RetainFootAt(2 * j + 2);
                 barrierBucket.WallSloped(p0, p1, Mathf.Min(f0, p0.y - KerbFaceM), p0.y, Mathf.Min(f1, p1.y - KerbFaceM), p1.y,
                                          outA, Mathf.Lerp(v0, v1, t0), Mathf.Lerp(v0, v1, t1), 0f, 0.15f);
+            }
+        }
+
+        /// <summary>An abutment's return walls: how far back along the approach they look, their step, where
+        /// they stand (just behind the plane of the approach rail's outer face, RailOverhangM outside the edge),
+        /// their top under the edge (under a rail: inside its solid; else just under the verge's first inch) and
+        /// how low the land must stand under the edge for a piece to be laid.</summary>
+        const float WingLenM = 10f, WingStepM = 2f, WingOutM = RailOverhangM - 0.01f, WingTopRailM = 0.2f, WingTopBareM = 0.06f, WingNeedM = 0.3f;
+        public static int WingWallPieces;
+
+        /// <summary>
+        /// The return walls of the abutment at arc <paramref name="s"/> of the current edge (its sections and
+        /// span flags are the tile's own, as EmitAbutments reads them); <paramref name="dir"/>: which way the
+        /// bridge is. Along each edge of the approach, from the end line back: a wall from under the land up
+        /// to under the edge, facing out, wherever the lattice 0.3 m outside it, under it or 0.8 m in under the
+        /// road stands more than <see cref="WingNeedM"/> below the edge. Not on a side another surface owns or
+        /// shares (a gore, a union, a squeeze strip), nor on a retained one (its own face closes it).
+        /// </summary>
+        static void EmitWingWalls(CityMap map, TileMeshes tm, float s, int dir)
+        {
+            int n = sections.Count;
+            if (n < 2) return;
+            var o = tm.origin;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                bool have = false, prevNeed = false; Vector3 prevW = default; float prevTop = 0f, prevBot = 0f, prevU = 0f;
+                for (float u = 0f; u <= WingLenM + 1e-3f; u += WingStepM)
+                {
+                    float su = s - dir * u;   // back along the approach
+                    if (su < sections[0].s || su > sections[n - 1].s) break;
+                    if (!SectionAt(su, out var L, out var R, out var right)) break;
+                    // the span it stands beside
+                    int k = 1;
+                    while (k < n - 1 && sections[k].s < su) k++;
+                    var f = spanFlags[k]; var sf = f[side];
+                    if (f.elev || f.skip || f.wedge || sf.gap || sf.union || sf.retain || sf.cut || sf.median) break;
+                    if (sections[k - 1].Strip(side) >= 0f || sections[k].Strip(side) >= 0f) break;
+                    var ed = side < 0 ? L : R;
+                    var outw = new Vector3(right.x, 0f, right.y) * (side < 0 ? -1f : 1f);
+                    var w = ed + outw * WingOutM;
+                    float gOut = LatticeY(map, w.x + o.x + outw.x * 0.3f, w.z + o.z + outw.z * 0.3f);
+                    float gAt = LatticeY(map, w.x + o.x, w.z + o.z);
+                    float gIn = LatticeY(map, ed.x + o.x - outw.x * 0.8f, ed.z + o.z - outw.z * 0.8f);
+                    float gLow = Mathf.Min(gOut, Mathf.Min(gAt, gIn));
+                    bool need = ed.y - gLow > WingNeedM;
+                    float top = ed.y - (sf.rail ? WingTopRailM : WingTopBareM), bot = gLow - 0.8f;
+                    if (have && (need || prevNeed))
+                    {
+                        structBucket.WallSloped(prevW, w, prevBot, prevTop, bot, top, new Vector2(outw.x, outw.z),
+                                                prevU / StructRepeatM, u / StructRepeatM, BandWall0, BandWall1);
+                        WingWallPieces++;
+                    }
+                    have = true; prevW = w; prevTop = top; prevBot = bot; prevU = u; prevNeed = need;
+                    if (!need && u >= 4f) break;   // the land is back under the road
+                }
             }
         }
 

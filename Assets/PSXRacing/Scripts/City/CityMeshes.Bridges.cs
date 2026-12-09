@@ -587,6 +587,7 @@ namespace PSXRacing.City
                 var face = new Vector2(tan.x, tan.y) * dir;
                 float u = PlanWidth(wl, wr) / StructRepeatM;
                 structBucket.WallSloped(wl, wr, g - 0.8f, topL, g - 0.8f, topR, face, 0f, u, BandWall0, BandWall1);
+                if (closeAll) EmitWingWalls(map, tm, s, dir);   // (round C) the abutment's return walls (CityMeshes.BridgeFix.cs)
             }
         }
             // ---- W-BEAM RUNS (the bridges pass, item 2) ----------------------------
