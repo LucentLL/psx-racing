@@ -52,9 +52,15 @@ namespace PSXRacing.City
             if (lBands.Count > 0)
             {
                 foreach (var s in new[] { Slot.Ground, Slot.Pavement, Slot.Sidewalk, Slot.MedianBed, Slot.WalkPaver, Slot.Concrete })
+                {
+                    // (round C) the ceiling is the structure's: its concrete (soffits, fascias, a union's slab) alone
+                    lCeiling = s == Slot.Concrete || BridgeFixGroundOn;
                     ClipBucket(buckets[(int)s], s.ToString());
+                }
+                lCeiling = BridgeFixGroundOn;
                 ClipBucket(kerbBucket, "kerbs");
                 ClipBucket(bankBucket, "banks");
+                lCeiling = false;
             }
             LaneClipMs += clock.Elapsed.TotalMilliseconds;
         }
@@ -163,7 +169,8 @@ namespace PSXRacing.City
                     // a steep face: whole, by its centre
                     var cen = new Vector2((a.x + b.x + c.x) / 3f, (a.z + b.z + c.z) / 3f);
                     bool drop = false;
-                    foreach (int bi in lCand) { var q = lBands[bi]; if (maxY > q.y - LaneClipBelowM && InBand(q, cen)) { drop = true; break; } }
+                    float minYs = Mathf.Min(a.y, Mathf.Min(b.y, c.y));   // (round C) a face wholly over the traffic is a structure's (LaneClipOver)
+                    foreach (int bi in lCand) { var q = lBands[bi]; if (maxY > q.y - LaneClipBelowM && !LaneClipOver(minYs, q.y) && InBand(q, cen)) { drop = true; break; } }
                     if (drop) { LaneClipDropped++; changed = true; continue; }
                     lNewT.Add(i0); lNewT.Add(i1); lNewT.Add(i2); continue;
                 }
@@ -179,8 +186,8 @@ namespace PSXRacing.City
                         var inside = pc;
                         for (int j = 0; j < 4 && inside.Count >= 3; j++) inside = HalfPlane(inside, Corner(q, j), Corner(q, (j + 1) & 3), true);
                         if (inside.Count < 3 || LcArea(inside) < 1e-4f) { lNext.Add(pc); continue; }
-                        float yIn = float.MinValue; foreach (var v in inside) yIn = Mathf.Max(yIn, v.y);
-                        if (yIn < q.y - LaneClipBelowM) { lNext.Add(pc); continue; }
+                        float yIn = float.MinValue, yLow = float.MaxValue; foreach (var v in inside) { yIn = Mathf.Max(yIn, v.y); yLow = Mathf.Min(yLow, v.y); }
+                        if (yIn < q.y - LaneClipBelowM || LaneClipOver(yLow, q.y)) { lNext.Add(pc); continue; }
                         cut = true;
                         var rest = pc;
                         for (int j = 0; j < 4 && rest.Count >= 3; j++)
@@ -219,6 +226,25 @@ namespace PSXRacing.City
             }
             if (changed) { tl.Clear(); tl.AddRange(lNewT); }
         }
+
+        /// <summary>(Round C, 12-08: "seeing through gaps in bridges while driving under them") The cut had no
+        /// upper bound: a bridge's soffit and fascias (Concrete), the strip floored between two decks and a union's
+        /// slab stand "at or above" the pavement of every road that passes UNDER them, so each was cut away over that
+        /// road's travelled way - from the lanes below the deck showed the sky between its girders and under its
+        /// parapets (South Tryon Street over I-277: no soffit over 34 of its 102 m). A piece whose lowest point
+        /// stands more than a car's height and half a metre over the arm's pavement is over the traffic, not in
+        /// the lane: it is kept. Switch off: cut as before.
+        /// THE STRUCTURE'S CONCRETE ONLY (12-08 22:10, the coordinator): with the ceiling on every clipped bucket,
+        /// ground and bank pieces standing more than 2.5 m over a lane were kept too - the check's tally "ground more
+        /// than 3 m over a road" rose 57 -> 267 m2 on 21 tiles, unexplained. The ceiling now applies to the Concrete
+        /// bucket alone (a deck's soffit and fascias, a union's slab, a fan's soffit); Ground, Pavement, Sidewalk,
+        /// MedianBed, WalkPaver, kerbs and banks keep the old lane clip exactly. PSX_CITY_BRIDGEFIX_GROUND=1: the
+        /// ceiling on every clipped bucket again (the wider behaviour, to compare).</summary>
+        public const float LaneClipOverM = RoadsideRules.CarBandM + 0.5f;
+        public static bool BridgeFixGroundOn = System.Environment.GetEnvironmentVariable("PSX_CITY_BRIDGEFIX_GROUND") == "1";
+        /// <summary>Does the bucket being clipped have the ceiling? (Set by LaneClip, bucket by bucket.)</summary>
+        static bool lCeiling;
+        static bool LaneClipOver(float lowest, float pavementY) => BridgeFixOn && lCeiling && lowest > pavementY + LaneClipOverM;
 
         static bool InBand(in LBand q, Vector2 p)
         {

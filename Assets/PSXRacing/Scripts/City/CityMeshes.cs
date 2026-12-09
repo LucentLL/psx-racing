@@ -7084,6 +7084,14 @@ namespace PSXRacing.City
                     float ovA = pieces == 1 ? RailOverhangM : OverhangAtT(t0), ovB = pieces == 1 ? RailOverhangM : OverhangAtT(t1);
                     bool capA = q == 0 ? sf.capStart : overArm && railOverArm[q - 1];
                     bool capB = q == pieces - 1 ? sf.capEnd : overArm && railOverArm[q + 1];
+                    // (round C) a parapet's end at its edge's own end is closed whatever the road beyond draws: where
+                    // the two rails meet out of line (EdgeContinueM allows 0.75 m) or nothing meets it, the eye looked
+                    // into the rail; where they meet flush the face stands inside both and is never seen
+                    if (BridgeFixOn && (f.elev || f.approach))
+                    {
+                        if (q == 0 && i == 1) capA = true;
+                        if (q == pieces - 1 && i == sections.Count - 1) capB = true;
+                    }
                     float tpA = Mathf.Lerp(taper[i - 1], taper[i], t0), tpB = Mathf.Lerp(taper[i - 1], taper[i], t1);
                     ConCtx(f.elev ? "side-rail-deck" : sf.retain ? "side-rail-retain" : "side-rail-ground", e.index, side, -1, f.elev);
                     conHold = sf.retain;   // on a retaining face: it guards an ungraded drop whatever the graded ground reads
@@ -7174,6 +7182,9 @@ namespace PSXRacing.City
                 float yA = RetainFootY(map, A, side, eA) - CityElevation.CorridorSink;
                 float yB = RetainFootY(map, B, side, eB) - CityElevation.CorridorSink;
                 int conV = barrierBucket.v.Count;
+                // (round C) the face's foot follows the ground along the span (CityMeshes.BridgeFix.cs)
+                if (BridgeFixOn) EmitRetainFace(map, eA, eB, outA, outB, v0, v1);
+                else
                 barrierBucket.WallSloped(eA, eB, Mathf.Min(yA, eA.y - KerbFaceM), eA.y,
                                          Mathf.Min(yB, eB.y - KerbFaceM), eB.y, outA, v0, v1, 0f, 0.15f);
                 ConCover(conV);

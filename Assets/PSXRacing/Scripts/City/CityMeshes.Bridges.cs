@@ -520,6 +520,10 @@ namespace PSXRacing.City
 
         // ---- the abutments ----------------------------------------------------
         static readonly List<float> abutEnds = new List<float>(4);
+        /// <summary>(Round C) How far past the deck's end, under the approach, the backwall's foot looks for
+        /// lower ground, and the least air under the slab at the end line that gets a backwall.</summary>
+        static readonly float[] AbutBackM = { 1.5f, 3f, 5f };
+        const float AbutMinGapM = 0.08f;
 
         /// <summary>The backwall at each place this edge's deck meets its fill
         /// (inside the edge, and at a node where it is on the ground and the
@@ -560,11 +564,30 @@ namespace PSXRacing.City
                     g = Mathf.Min(g, Mathf.Min(LatticeY(map, q.x + o.x, q.z + o.z), CityElevation.GroundY(map, q.x + o.x, q.z + o.z)));
                 }
                 float topL = wl.y - dk, topR = wr.y - dk;
-                if (Mathf.Min(topL, topR) - g < 0.5f || Mathf.Max(topL, topR) - g > 9f) continue;   // on its fill, or a deck ending in the air
+                // (round C) ...and the ground under the approach's first metres: where another road's corridor
+                // holds the lattice down there (a ramp passing the abutment), the land at the end line stands
+                // near the slab while the road past it lies over a hollow - under 0.5 m of air at the end line
+                // drew no backwall, and from the lanes below the eye looked in under the approach, through its
+                // road sheet, at the sky. The backwall closes any gap a hand high, its foot under the hollow.
+                bool closeAll = BridgeFixOn;
+                float gEnd = g;   // the land at the end line (the "deck ending in the air" test reads this alone)
+                if (closeAll)
+                {
+                    var tanE = e.TangentAt(Mathf.Clamp(s, 0f, e.length));
+                    var away = new Vector3(tanE.x, 0f, tanE.y) * -dir;
+                    foreach (float back in AbutBackM)
+                        for (int k = 0; k <= 4; k++)
+                        {
+                            var q = Vector3.Lerp(wl, wr, k / 4f) + away * back;
+                            g = Mathf.Min(g, LatticeY(map, q.x + o.x, q.z + o.z));
+                        }
+                }
+                if (Mathf.Min(topL, topR) - g < (closeAll ? AbutMinGapM : 0.5f) || Mathf.Max(topL, topR) - gEnd > 9f) continue;   // on its fill, or a deck ending in the air
                 var tan = e.TangentAt(Mathf.Clamp(s, 0f, e.length));
                 var face = new Vector2(tan.x, tan.y) * dir;
                 float u = PlanWidth(wl, wr) / StructRepeatM;
                 structBucket.WallSloped(wl, wr, g - 0.8f, topL, g - 0.8f, topR, face, 0f, u, BandWall0, BandWall1);
+                if (closeAll) EmitWingWalls(map, tm, s, dir);   // (round C) the abutment's return walls (CityMeshes.BridgeFix.cs)
             }
         }
             // ---- W-BEAM RUNS (the bridges pass, item 2) ----------------------------
