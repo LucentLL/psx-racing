@@ -46,7 +46,7 @@ namespace PSXRacing.City
                              jfBumps = System.Environment.GetEnvironmentVariable("PSX_CITY_JOINTFIX_BUMPS") != "0";
 
         public static readonly List<string> JointFixLog = new List<string>();
-        public static int JointFitDips, JointFitBumps, JointFitEdges, JointFitSides, JointFitNoProfile, JointFitChains, JointFitLong;
+        public static int JointFitDips, JointFitBumps, JointFitEdges, JointFitSides, JointFitNoProfile, JointFitChains, JointFitLong, JointFitBays;
         public static float JointFitM;
         /// <summary>The edges whose lane count the fit changed, and the merge / split nodes whose trunk it changed
         /// (round A reads them: a trunk that now carries the sum of its legs).</summary>
@@ -56,8 +56,8 @@ namespace PSXRacing.City
         /// <summary>One line for the sanity check: what the fix did on this map.</summary>
         public static string JointFixReport() => !JointFixOn ? "off"
             : string.Format(System.Globalization.CultureInfo.InvariantCulture,
-                "lane fit along one-way chains: {0} dips filled, {1} bumps taken out ({2} edges, {3:0} m) in {4} chains with a lane-count change; left: {5} runs whose neighbours carry the lane on different sides, {6} no profile for the count, {7} dips / bumps long enough for their tapers",
-                JointFitDips, JointFitBumps, JointFitEdges, JointFitM, JointFitChains, JointFitSides, JointFitNoProfile, JointFitLong);
+                "lane fit along one-way chains: {0} dips filled, {1} bumps taken out ({2} edges, {3:0} m) in {4} chains with a lane-count change; left: {5} runs whose neighbours carry the lane on different sides, {6} no profile for the count, {7} dips / bumps long enough for their tapers, {8} turn bays (the bay rules draw them)",
+                JointFitDips, JointFitBumps, JointFitEdges, JointFitM, JointFitChains, JointFitSides, JointFitNoProfile, JointFitLong, JointFitBays);
 
         static bool JfOk(CityMap.Edge e) =>
             e != null && e.oneway && e.a != e.b && !e.roundabout && e.profile >= 0 && e.profile < RoadProfiles.All.Length && RoadProfiles.All[e.profile].oneway;
@@ -80,6 +80,17 @@ namespace PSXRacing.City
             if (o == e.index) return -1;
             var x = map.edges[o];
             return JfOk(x) && x.b == e.a ? o : -1;
+        }
+
+        /// <summary>Are the edge's lanes [fromLeft, fromLeft + count) all turn-only in its line set (bit 0 the leftmost)?
+        /// None asked: yes.</summary>
+        static bool JfTurnOnly(CityMap.Edge e, int fromLeft, int count)
+        {
+            if (count <= 0) return true;
+            if (!e.hasLset || fromLeft < 0) return false;
+            int bits = e.lsTurnOnly & 0xFF;
+            for (int q = fromLeft; q < fromLeft + count; q++) if ((bits & (1 << q)) == 0) return false;
+            return true;
         }
 
         /// <summary>The lanes that merge into a chain's head (every other arm a one-way piece arriving), or -1.</summary>
@@ -117,7 +128,7 @@ namespace PSXRacing.City
         public static void ApplyJointFit(CityMap map, float[] taprOff)
         {
             JointFixLog.Clear(); JointFitEdgeSet.Clear(); JointFitEndNodes.Clear();
-            JointFitDips = JointFitBumps = JointFitEdges = JointFitSides = JointFitNoProfile = JointFitChains = JointFitLong = 0; JointFitM = 0f;
+            JointFitDips = JointFitBumps = JointFitEdges = JointFitSides = JointFitNoProfile = JointFitChains = JointFitLong = JointFitBays = 0; JointFitM = 0f;
             if (!JointFixOn || map == null || map.edges == null || map.nodeEdges == null || taprOff == null) return;
             var E = map.edges;
             var seen = new bool[E.Length];
@@ -170,16 +181,9 @@ namespace PSXRacing.City
                     if ((dip && !jfDips) || (bump && !jfBumps)) continue;
                     int target = dip ? Mathf.Min(L, R) : Mathf.Max(L, R);
                     int dn = Mathf.Abs(target - n);
-                    // a freeway's, an expressway's or a ramp's lane ends and opens on MUTCD's taper (W S, W S^2 / 60 under
-                    // 45 mph); a surface street's extra lane is a turn bay, which opens on the bay taper (8:1 to 15:1):
-                    // two bays 150 m apart are two bays, and a bay 150 m long is a bay
-                    bool fast = E[chain[runStart]].cls >= 4 || E[chain[runStart]].link;
-                    float rate = fast ? (mph >= 42.5f ? mph : mph * mph / 60f) : BayTaperRate(mph);
-                    float need = dn * w * rate * (realL && realR ? 2f : 1f);
-                    if (len >= need) { if (pass == 0) JointFitLong++; continue; }
                     // the side: from a real neighbour (the one that has the target count first)
                     CityMap.Edge first = E[chain[runStart]], last = E[chain[runEnd]];
-                    int kL = -1, kR = -1; bool sidesOk = true;
+                    int kL = -1, kR = -1; bool sidesOk = true, bay = true;
                     for (int q = 0; q < 2; q++)
                     {
                         bool left = q == 0;
@@ -201,8 +205,21 @@ namespace PSXRacing.City
                         else { sidesOk = false; break; }
                         if (kL < 0) { kL = tL; kR = tR; }
                         else if (kL != tL || kR != tR) { sidesOk = false; break; }
+                        // a dip's lanes are the neighbour's: turn bays there? (its lanes next to this run's band)
+                        if (dip) bay &= JfTurnOnly(D, xL - tL, tL) && JfTurnOnly(D, m - xR, tR);
                     }
                     if (!sidesOk || kL < 0) { if (pass == 0) JointFitSides++; continue; }
+                    // a bump's lanes are its own: turn bays?
+                    if (bump) { bay = true; for (int q = runStart; q <= runEnd; q++) bay &= JfTurnOnly(E[chain[q]], 0, kL) && JfTurnOnly(E[chain[q]], n - kR, kR); }
+                    // A TURN BAY (the line set's turn-only lanes) is a bay however short: it opens on the bay taper (8:1 to
+                    // 15:1) and the bay rules draw it; it is never taken out, and two bays are joined only where the gap
+                    // between them is shorter than their two bay tapers. Any other lane ends and opens on MUTCD's taper
+                    // (W S, W S^2 / 60 under 45 mph) on a freeway, an expressway or a ramp, on the bay taper on a street.
+                    if (bump && bay) { if (pass == 0) JointFitBays++; continue; }
+                    bool fast = !bay && (first.cls >= 4 || first.link);
+                    float rate = fast ? (mph >= 42.5f ? mph : mph * mph / 60f) : BayTaperRate(mph);
+                    float need = dn * w * rate * (realL && realR ? 2f : 1f);
+                    if (len >= need) { if (pass == 0) JointFitLong++; continue; }
                     // every piece must have a profile for the count
                     bool fits = true;
                     for (int q = runStart; q <= runEnd; q++)
@@ -227,6 +244,8 @@ namespace PSXRacing.City
                             // the turn-only bits count from the left lane
                             int bits = e.lsTurnOnly & 0xFF;
                             bits = dip ? bits << kL : bits >> kL;
+                            // a gap between two bays filled: the lane is the bays' turn lane
+                            if (dip && bay) { for (int q2 = 0; q2 < kL; q2++) bits |= 1 << q2; for (int q2 = pr.lanes - kR; q2 < pr.lanes; q2++) bits |= 1 << q2; }
                             e.lsTurnOnly = (ushort)((e.lsTurnOnly & 0xFF00) | (bits & ((1 << pr.lanes) - 1) & 0xFF));
                         }
                         taprOff[e.index] += dOff;

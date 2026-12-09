@@ -39,7 +39,7 @@ namespace PSXRacing.EditorTools
         public sealed class JointsNumbers
         {
             public int joints, judged, k1a, k1b, k1c, k1pa, k1pb, k1pc, steps, deckJoints, deckK1, laneJoints, laneK1;
-            public int k2Pairs, k2Both; public double k2Area, k2BothArea;
+            public int k2Pairs, k2Both, k2xEdges; public double k2Area, k2BothArea, k2xArea;
             public readonly Dictionary<string, int[]> k1By = new Dictionary<string, int[]>();      // reason -> [>=0.3, >=1, >=1.8]
             public readonly Dictionary<string, double[]> k2By = new Dictionary<string, double[]>(); // relation -> [pairs, m2, both]
             public float worst; public string worstAt = "";
@@ -167,6 +167,67 @@ namespace PSXRacing.EditorTools
             for (int k = 0; k < n; k++) { int k2 = (k + 1) % n; area += sx[k] * sz[k2] - sx[k2] * sz[k]; mx += sx[k]; mz += sz[k]; }
             cx = mx / n; cz = mz / n;
             return Math.Abs(area) * 0.5;
+        }
+
+        /// <summary>The WORKLIST's side of a spot dump (never part of a measure): what the line model holds on every
+        /// edge near the spots - offsets, extents, each ease with its numbers, the merge zones, the twin-deck runs -
+        /// and the drawn pavement edges and lines (LinesAt) every 10 m.</summary>
+        static void JkModelDump(CityMap map, CityMeshes.Trims t, List<(string name, float x, float z, float r)> spots, string path)
+        {
+            var inv = CultureInfo.InvariantCulture;
+            var sb = new StringBuilder();
+            var zoneById = new Dictionary<int, CityMeshes.MergeZone>();
+            foreach (var z in CityMeshes.Zones) zoneById[z.id] = z;
+            var done = new HashSet<int>();
+            var la = new List<LineModel.LineAt>(16);
+            foreach (var sp in spots)
+            {
+                sb.Append("=== ").Append(sp.name).Append(string.Format(inv, " ({0:0},{1:0}) r {2:0}\n", sp.x, sp.z, sp.r));
+                foreach (var e in map.edges)
+                {
+                    if (e.a == e.b || e.pts == null || e.cls < 3 && !e.link) continue;
+                    bool near = false;
+                    for (float s = 0f; !near; s += 5f)
+                    {
+                        var p = e.PointAt(Mathf.Min(s, e.length));
+                        near = (p.x - sp.x) * (p.x - sp.x) + (p.y - sp.z) * (p.y - sp.z) <= sp.r * sp.r;
+                        if (s >= e.length) break;
+                    }
+                    if (!near || !done.Add(e.index)) continue;
+                    sb.Append(string.Format(inv, "e{0} '{1}' n{2}[{3}]->n{4}[{5}] L {6:0.0} lanes {7} prof {8} {9}{10}{11} off {12:0.00} plus {13:0.00} minus {14:0.00} trims {15:0.0}/{16:0.0} mitre {17}/{18} unions {19}\n",
+                        e.index, e.name, e.a, map.nodeEdges[e.a].Count, e.b, map.nodeEdges[e.b].Count, e.length, e.lanes, RoadProfiles.All[e.profile].key,
+                        e.oneway ? "1way" : "2way", e.link ? " LINK" : "", e.bridge ? " BRIDGE" : "", e.lmOff, e.lmPlus, e.lmMinus, t.atA[e.index], t.atB[e.index],
+                        t.mitre[e.a] ? 1 : 0, t.mitre[e.b] ? 1 : 0, t.unions != null && e.index < t.unions.Length && t.unions[e.index] != null ? t.unions[e.index].Count : 0));
+                    if (t.unions != null && e.index < t.unions.Length && t.unions[e.index] != null)
+                        foreach (var u in t.unions[e.index])
+                            sb.Append(string.Format(inv, "    union run s {0:0.0}..{1:0.0} with e{2} side {3} owner {4} approach {5}\n", u.s0, u.s1, u.nb, u.side, u.owner, u.approach));
+                    if (e.lmEase != null)
+                        foreach (var z in e.lmEase)
+                        {
+                            string kind = z.prof != null ? (z.measure ? "measure" : z.widen ? "widen-profile" : z.shift ? "shift-profile" : "profile") : z.aux ? "AUX" : z.relay ? "relay" : z.shift ? "shift" : z.centreOnly ? "centre-only taper" : z.twoRole != 0 ? "two-sided taper" : "taper";
+                            sb.Append(string.Format(inv, "    {0} side {1} fromA {2} dw {3:0.00} len {4:0.0} d0 {5:0.0} tag {6:x}", kind, z.side, z.fromA, z.dw, z.len, z.d0, z.tag));
+                            if (z.aux)
+                            {
+                                sb.Append(string.Format(inv, " arm {0} D {1:0.0} wN {2:0.00} W {3:0.00} Ls {4:0.0} XF {5:0.0} Lt {6:0.0} lineN {7:0.00} zone {8}", z.auxArm, z.auxD, z.auxWN, z.auxW, z.auxLs, z.auxXF, z.auxLt, z.auxLineN, z.auxZone));
+                                if (zoneById.TryGetValue(z.auxZone, out var mz))
+                                    sb.Append(string.Format(inv, " [n{0} branch e{1} host e{2} other e{3} {4} style {5} k {6} lReq {7:0} need {8:0} avail {9:0} clamp {10}]",
+                                        mz.node, mz.branch, mz.host, mz.other, mz.merge ? "merge" : "diverge", mz.style, mz.k, mz.lReq, mz.need, mz.avail, mz.clamp ?? "-"));
+                            }
+                            sb.Append('\n');
+                        }
+                    for (float s = 0f; ; s += 10f)
+                    {
+                        float ss = Mathf.Min(s, e.length);
+                        LineModel.Extents(e, ss, out float eM, out float eP);
+                        LineModel.LinesAt(e, ss, la);
+                        sb.Append(string.Format(inv, "      s {0,6:0.0}: pave -{1:0.00} .. +{2:0.00}; lines", ss, eM, eP));
+                        foreach (var l in la) sb.Append(string.Format(inv, " {0:0.00}", l.lat));
+                        sb.Append('\n');
+                        if (s >= e.length) break;
+                    }
+                }
+            }
+            File.WriteAllText(path, sb.ToString());
         }
 
         static string JkRoadKind(CityMap.Edge e) => e.link ? "ramp" : e.oneway ? (e.cls >= 4 ? "freeway" : "one-way") : (e.cls >= 3 ? "two-way arterial" : "two-way street");
@@ -394,17 +455,22 @@ namespace PSXRacing.EditorTools
                    .Append(steps).Append(',').Append(near).Append(',').Append('"').Append(cause.Replace("\"", "'")).Append("\"\n");
             }
             File.WriteAllText(csvK1, csv.ToString());
-            if (dump != null) File.WriteAllText(Path.Combine(root, "city_sanity_joints_spots.tsv"), dump.ToString());
+            if (dump != null)
+            {
+                File.WriteAllText(Path.Combine(root, "city_sanity_joints_spots.tsv"), dump.ToString());
+                JkModelDump(map, t, spots, Path.Combine(root, "city_sanity_joints_spots_model.txt"));
+            }
             double k1S = clock.Elapsed.TotalSeconds;
 
             // =========================== K2 ===========================
             var pair = new Dictionary<long, double[]>(4096);       // [area, sum x * a, sum z * a, y]
+            var otherOn = new Dictionary<int, double[]>(4096);     // ribbon edge -> [area, sum x * a, sum z * a] under another emitter's pavement
             var stamp = new int[lgPolys.Count];
             for (int i = 0; i < stamp.Length; i++) stamp[i] = -1;
             for (int i = 0; i < lgPolys.Count; i++)
             {
                 var a = lgPolys[i];
-                if (a.edge < 0) continue;
+                if (a.edge < -1) continue;                      // gores and fans: paint and junction boxes, not ribbons
                 float mnx = Mathf.Min(Mathf.Min(a.x0, a.x1), Mathf.Min(a.x2, a.x3)), mxx = Mathf.Max(Mathf.Max(a.x0, a.x1), Mathf.Max(a.x2, a.x3));
                 float mnz = Mathf.Min(Mathf.Min(a.z0, a.z1), Mathf.Min(a.z2, a.z3)), mxz = Mathf.Max(Mathf.Max(a.z0, a.z1), Mathf.Max(a.z2, a.z3));
                 int cx0 = (int)Math.Floor(mnx / LgPolyCell), cx1 = (int)Math.Floor(mxx / LgPolyCell), cz0 = (int)Math.Floor(mnz / LgPolyCell), cz1 = (int)Math.Floor(mxz / LgPolyCell);
@@ -418,11 +484,19 @@ namespace PSXRacing.EditorTools
                             if (j <= i || stamp[j] == i) continue;
                             stamp[j] = i;
                             var b = lgPolys[j];
-                            if (b.edge < 0 || b.edge == a.edge || Mathf.Abs(b.y - a.y) > 0.6f) continue;
+                            if (b.edge < -1 || b.edge == a.edge || Mathf.Abs(b.y - a.y) > 0.6f) continue;
                             if (Mathf.Max(Mathf.Max(b.x0, b.x1), Mathf.Max(b.x2, b.x3)) < mnx || Mathf.Min(Mathf.Min(b.x0, b.x1), Mathf.Min(b.x2, b.x3)) > mxx) continue;
                             if (Mathf.Max(Mathf.Max(b.z0, b.z1), Mathf.Max(b.z2, b.z3)) < mnz || Mathf.Min(Mathf.Min(b.z0, b.z1), Mathf.Min(b.z2, b.z3)) > mxz) continue;
                             double ar = JkQuadOverlap(a, b, out double ox, out double oz);
                             if (ar < 1e-4) continue;
+                            if (a.edge < 0 || b.edge < 0)
+                            {
+                                // a ribbon under (or over) pavement another emitter draws (a pocket, a patch, a median strip)
+                                int re = Math.Max(a.edge, b.edge);
+                                if (!otherOn.TryGetValue(re, out var oa)) otherOn[re] = oa = new double[3];
+                                oa[0] += ar; oa[1] += ox * ar; oa[2] += oz * ar;
+                                continue;
+                            }
                             long key = ((long)Math.Min(a.edge, b.edge) << 32) | (uint)Math.Max(a.edge, b.edge);
                             if (!pair.TryGetValue(key, out var acc)) pair[key] = acc = new double[4];
                             acc[0] += ar; acc[1] += ox * ar; acc[2] += oz * ar; acc[3] = 0.5 * (a.y + b.y);
@@ -500,6 +574,15 @@ namespace PSXRacing.EditorTools
                     .Append(acc[0].ToString("0.0", inv)).Append(',').Append(p12.ToString("0.0", inv)).Append(',').Append(p21.ToString("0.0", inv)).Append(',').Append(both ? 1 : 0).Append(',')
                     .Append(JkRoadKind(E1)).Append(',').Append(JkRoadKind(E2)).Append(',').Append(E1.lanes).Append(',').Append(E2.lanes).Append(',').Append(E1.bridge ? 1 : 0).Append(',').Append(E2.bridge ? 1 : 0).Append(',')
                     .Append(acc[3].ToString("0.0", inv)).Append('\n');
+            }
+            foreach (var kv in otherOn)
+            {
+                if (kv.Value[0] < 0.5) continue;
+                num.k2xEdges++; num.k2xArea += kv.Value[0];
+                var Ex = map.edges[kv.Key];
+                csv2.Append("K2x,").Append((kv.Value[1] / kv.Value[0]).ToString("0.0", inv)).Append(',').Append((kv.Value[2] / kv.Value[0]).ToString("0.0", inv)).Append(',').Append(kv.Key).Append(",-1,")
+                    .Append('"').Append((Ex.name ?? "").Replace("\"", "'")).Append("\",\"\",another emitter's pavement,-1,").Append(kv.Value[0].ToString("0.0", inv)).Append(",0,0,0,")
+                    .Append(JkRoadKind(Ex)).Append(",,").Append(Ex.lanes).Append(",,").Append(Ex.bridge ? 1 : 0).Append(",,").Append('\n');
             }
             File.WriteAllText(csvK2, csv2.ToString());
             line($"  joints read as built from {lgTiles} tiles ({lgStrands.Count} strands, {lgPolys.Count} pavement polygons): K1 {k1S:0.0} s, K2 {clock.Elapsed.TotalSeconds - k1S:0.0} s");

@@ -36,6 +36,7 @@ namespace PSXRacing.EditorTools
             var clock = System.Diagnostics.Stopwatch.StartNew();
             string k1Csv = CsvPath("joints"), k2Csv = CsvPath("overlaps");
             foreach (var f in new[] { k1Csv, k2Csv }) if (File.Exists(f)) File.Delete(f);
+            var map0 = CityMap.Get();      // the fit runs at load
             Line($"JOINTS: PSX_CITY_JOINTFIX {(LineModel.JointFixOn ? "on" : "off")}; {LineModel.JointFixReport()}");
             {
                 // what the fit changed, for the record (and round A: the merge / split nodes whose trunk changed)
@@ -43,6 +44,43 @@ namespace PSXRacing.EditorTools
                 var en = new List<int>(LineModel.JointFitEndNodes); en.Sort();
                 fl.Add("END NODES (a merge or split whose trunk the fit changed): " + string.Join(" ", en));
                 File.WriteAllLines(Path.Combine(Root, "city_sanity_jointfix.txt"), fl);
+                // the tiles the fit touches (every changed edge and the edges within two joints of it, sampled every
+                // 2 m, a neighbour tile where within 40 m of its border): the line gate's PSX_LG_TILES for the A/B
+                if (map0 != null && LineModel.JointFitEdgeSet.Count > 0)
+                {
+                    var near = new HashSet<int>(LineModel.JointFitEdgeSet);
+                    for (int hop = 0; hop < 2; hop++)
+                    {
+                        var add = new List<int>();
+                        foreach (int ei in near)
+                            foreach (int nd in new[] { map0.edges[ei].a, map0.edges[ei].b })
+                                foreach (int o in map0.nodeEdges[nd]) if (!near.Contains(o)) add.Add(o);
+                        foreach (int o in add) near.Add(o);
+                    }
+                    var tiles = new HashSet<long>(); var tl = new StringBuilder();
+                    float T = CityMeshes.TileSize;
+                    foreach (int ei in near)
+                    {
+                        var e = map0.edges[ei];
+                        for (float s = 0f; ; s += 2f)
+                        {
+                            var p = e.PointAt(Mathf.Min(s, e.length));
+                            int tx = Mathf.FloorToInt(p.x / T), tz = Mathf.FloorToInt(p.y / T);
+                            float bx = p.x - tx * T, bz = p.y - tz * T;
+                            for (int dx = -1; dx <= 1; dx++)
+                                for (int dz = -1; dz <= 1; dz++)
+                                {
+                                    if (dx < 0 && bx > 40f) continue; if (dx > 0 && bx < T - 40f) continue;
+                                    if (dz < 0 && bz > 40f) continue; if (dz > 0 && bz < T - 40f) continue;
+                                    long key = ((long)(tx + dx) << 32) ^ (uint)(tz + dz);
+                                    if (tiles.Add(key)) tl.Append(tx + dx).Append(' ').Append(tz + dz).Append('\n');
+                                }
+                            if (s >= e.length) break;
+                        }
+                    }
+                    File.WriteAllText(Path.Combine(Root, "city_sanity_joints_tiles.txt"), tl.ToString());
+                    Line($"  the fit touches {LineModel.JointFitEdgeSet.Count} edges ({near.Count} with their neighbours within two joints), {tiles.Count} tiles (city_sanity_joints_tiles.txt)");
+                }
             }
             var n = CityAudit.JointsAsBuilt(Line, k1Csv, k2Csv, Root);
             Report("K1", n.k1a, string.Format(inv,
@@ -58,6 +96,7 @@ namespace PSXRacing.EditorTools
             var k2 = new List<string>(n.k2By.Keys);
             k2.Sort((a, b) => n.k2By[b][1].CompareTo(n.k2By[a][1]));
             foreach (var k in k2) Line(string.Format(inv, "  K2 {0}: {1:0} pairs, {2:0} m2, paint from both {3:0}", k, n.k2By[k][0], n.k2By[k][1], n.k2By[k][2]));
+            Report("K2x", n.k2xEdges, string.Format(inv, "road pieces with 0.5 m2 or more under (or over) pavement that another emitter draws at the same level (a pocket, a patch, a median strip; counted apart, not in K2), {0:0} m2 in all", n.k2xArea));
             Line($"  joints CSV: {k1Csv}; overlaps CSV: {k2Csv} ({clock.Elapsed.TotalSeconds:0} s with the line gate's build)");
         }
     }

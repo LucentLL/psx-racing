@@ -242,18 +242,18 @@ namespace PSXRacing
                 look = "Built into the city tiles: where a road goes straight through a junction its double yellow and lane lines start on the far side where they end on the near side; the road shifts beyond the box on a long taper. OLD: the far double yellow starts a lane to the side. Changed by a city bake only.",
                 env = new[] { "PSX_CITY_JTHRU" }, requires = "JunctionFix.Thru",
             });
+            Register(new LabRow
+            {
+                id = "citylamps3", group = LabGroup.Lights, name = "CITY LAMP ROWS 3", when = LabWhen.BuiltIn,
+                look = "Built into the city tiles: the lamp posts' spacing. Changed by a city bake only.",
+                env = new[] { "PSX_CITY_LAMPS3" }, requires = "CityMeshes.Lamps3",
+            });
             // round D (12-08, city-joints3): a one-way carriageway keeps its lanes through its short pieces
             Register(new LabRow
             {
                 id = "jointfix", group = LabGroup.World, name = "LANES RUN THROUGH THE JOINTS (ROUND D)", when = LabWhen.BuiltIn,
                 look = "Built into the city tiles: on a freeway or ramp, a lane no longer ends and opens again inside a few car lengths where one map piece meets the next (a bridge deck, a short piece before an exit); the edge line and lane lines run straight through. OLD: the edge line swings a lane in and out at the joint. Changed by a city bake only.",
                 env = new[] { "PSX_CITY_JOINTFIX" }, requires = "LineModel.JointFix",
-            });
-            Register(new LabRow
-            {
-                id = "citylamps3", group = LabGroup.Lights, name = "CITY LAMP ROWS 3", when = LabWhen.BuiltIn,
-                look = "Built into the city tiles: the lamp posts' spacing. Changed by a city bake only.",
-                env = new[] { "PSX_CITY_LAMPS3" }, requires = "CityMeshes.Lamps3",
             });
             // ---- WORLD ----------------------------------------------------------
             Register(new LabRow
