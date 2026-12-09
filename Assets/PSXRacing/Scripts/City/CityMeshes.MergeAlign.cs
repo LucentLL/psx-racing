@@ -53,7 +53,7 @@ namespace PSXRacing.City
     /// </summary>
     public static partial class CityMeshes
     {
-        public const float MaReachM = 150f, MaTrunkM = 40f, MaMinM = 12f, MaCapM = 4f, MaMinMoveM = 0.05f, MaBranchMaxDeg = 25f, MaKinkDeg = 0.75f, MaBranchMinDeg = 1.5f, MaStructCapM = 0.3f, MaFrontM = 6f, MaNoseInM = 30f, MaNoseRunM = 12f, MaNoseOpenM = 0.12f, MaNoseSegM = 3f;
+        public const float MaReachM = 150f, MaTrunkM = 40f, MaMinM = 12f, MaCapM = 4f, MaMinMoveM = 0.05f, MaBranchMaxDeg = 25f, MaKinkDeg = 0.75f, MaBranchMinDeg = 1.5f, MaStructCapM = 0.3f, MaFrontM = 6f, MaNoseInM = 30f, MaNoseRunM = 12f, MaNoseOpenM = 0.12f, MaNoseSegM = 3f, MaJunctionKeepM = 25f;
         /// <summary>PSX_CITY_MERGEFIX_ALIGN: "all" (default: trunks, through legs and branches), "thru" (no branch),
         /// "0" (no alignment: the through-road rule alone).</summary>
         public static string MergeAlignMode = MaModeOf(System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_ALIGN"));
@@ -133,9 +133,12 @@ namespace PSXRacing.City
             return ch;
         }
 
-        /// <summary>How much of a chain may be laid again from its node: all but 3 m, or less than half of a road that
-        /// runs on to another junction (its far end is that junction's).</summary>
-        static float MaRoom(MaChain ch) => ch.endsAtJunction ? 0.45f * ch.length : ch.length - 3f;
+        /// <summary>How much of a chain may be laid again from its node: all but 3 m; all but <see cref="MaJunctionKeepM"/>
+        /// of a road that runs on to a junction (its mouth there keeps its line); less than half of a road that runs
+        /// on to another merge or split (its far end is that one's).</summary>
+        static float MaRoom(MaChain ch) => !ch.endsAtJunction ? ch.length - 3f
+            : maMergeNodes.Contains(ch.endNode) ? 0.45f * ch.length : Mathf.Max(0.45f * ch.length, ch.length - MaJunctionKeepM);
+        static readonly HashSet<int> maMergeNodes = new HashSet<int>();
         /// <summary>The largest move allowed on a road's first piece: a deck or a tunnel is held within
         /// <see cref="MaStructCapM"/> (its structure, its twin and what it spans stand where they are).</summary>
         static float MaCapOf(CityMap.Edge first, float cap) => MaMeasured(first) ? 0f : first.bridge || first.tunnel ? Mathf.Min(cap, MaStructCapM) : cap;
@@ -451,6 +454,8 @@ namespace PSXRacing.City
             var touched = new HashSet<int>();
             MaFootGrid(map);
             var todo = new List<(int n, CityMap.Edge trunk, CityMap.Edge thru, CityMap.Edge branch, Vector2 tau)>(2048);
+            maMergeNodes.Clear();
+            for (int n = 0; n < map.nodes.Length; n++) if (map.nodeEdges[n] != null && map.nodeEdges[n].Count == 3 && MergeNode(map, n, out _, out _, out _, out _)) maMergeNodes.Add(n);
             for (int n = 0; n < map.nodes.Length; n++)
             {
                 var arms = map.nodeEdges[n];
