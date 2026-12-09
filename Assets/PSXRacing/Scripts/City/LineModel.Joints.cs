@@ -56,9 +56,9 @@ namespace PSXRacing.City
         /// <summary>One line for the sanity check: what the fix did on this map.</summary>
         public static string JointFixReport() => !JointFixOn ? "off"
             : string.Format(System.Globalization.CultureInfo.InvariantCulture,
-                "lane fit along one-way chains: {0} dips filled, {1} bumps taken out ({2} edges, {3:0} m) in {4} chains with a lane-count change; left: {5} runs whose neighbours carry the lane on different sides, {6} no profile for the count, {7} dips / bumps long enough for their tapers, {8} turn bays (the bay rules draw them); tapers at plain joints (last trims solve): {9} raised toward MUTCD's length (+{10:0} m in all; {11} of them bay tapers), {12} still short of it for room",
+                "lane fit along one-way chains: {0} dips filled, {1} bumps taken out ({2} edges, {3:0} m) in {4} chains with a lane-count change; left: {5} runs whose neighbours carry the lane on different sides, {6} no profile for the count, {7} dips / bumps long enough for their tapers, {8} turn bays (the bay rules draw them); tapers at plain joints (last trims solve): {9} raised toward MUTCD's length (+{10:0} m in all; {11} of them bay tapers), {12} still short of it for room; splits whose changed trunk holds its lanes to the node {13}",
                 JointFitDips, JointFitBumps, JointFitEdges, JointFitM, JointFitChains, JointFitSides, JointFitNoProfile, JointFitLong, JointFitBays,
-                JointTapersRaised, JointTapersAddedM, JointTapersBay, JointTapersShort);
+                JointTapersRaised, JointTapersAddedM, JointTapersBay, JointTapersShort, JointSplitHolds);
 
         static bool JfOk(CityMap.Edge e) =>
             e != null && e.oneway && e.a != e.b && !e.roundabout && e.profile >= 0 && e.profile < RoadProfiles.All.Length && RoadProfiles.All[e.profile].oneway;
@@ -259,12 +259,96 @@ namespace PSXRacing.City
                                 realL ? L.ToString() : "merge " + L, realR ? R.ToString() : "split " + R));
                     }
                     if (!realL) JointFitEndNodes.Add(first.a);
-                    if (!realR) JointFitEndNodes.Add(last.b);
+                    if (!realR) { JointFitEndNodes.Add(last.b); if (target == sd) JfSplitRecord(map, last); }
                     if (dip) JointFitDips++; else JointFitBumps++;
                     changed = true;
                 }
                 if (!changed) break;
             }
+        }
+
+        // ================================================================
+        //  THE SPLIT A FILLED RUN ENDS AT: THE TRUNK HOLDS ITS LANES TO THE NODE
+        // ================================================================
+        // I-277 before the US 74 split (n610): the 65 m tagged lanes=3 now carry the deck's four lanes, and the
+        // split is 4 -> 2 + 2. The join rule there (BuildEases, both edges step) eased the trunk's two left lanes
+        // away over the 90 m class floor before the node, the 2-lane link then starting from nothing: the fault
+        // moved from the deck to the split. A trunk the fit changed, whose lanes now equal its two legs' at a
+        // split, keeps its full width to the node; the through leg is shifted flush onto its lanes on the held
+        // side (the join's own shift, as before) and the leg that leaves on the other side is shifted so that its
+        // LANES lie on the trunk's lanes there (lane to lane, not edge to edge: a ramp's shoulder is narrower),
+        // each easing back onto its own line over MUTCD's shifting taper. The same device as the lane that
+        // leaves on a branch (BranchDropAt), at the nodes the fit made balanced only.
+        // PSX_CITY_JOINTFIX_HOLD=0: off (round A's merge / split pass may own these nodes instead).
+        static readonly bool jfHold = System.Environment.GetEnvironmentVariable("PSX_CITY_JOINTFIX_HOLD") != "0";
+        public static int JointSplitHolds;
+        public static readonly List<string> JointSplitHoldLog = new List<string>();
+
+        /// <summary>At load: the changed trunk's lane-count record at its split end says which side the lanes
+        /// leave on (the leg that is not the straight continuation), so the join holds the other side.</summary>
+        static void JfSplitRecord(CityMap map, CityMap.Edge trunk)
+        {
+            if (!jfHold || map.tapr == null) return;
+            var l = map.nodeEdges[trunk.b];
+            if (l == null || l.Count != 3) return;
+            var tw = trunk.TangentAt(trunk.length);
+            CityMap.Edge thru = null, br = null; float best = -2f;
+            foreach (int o in l)
+            {
+                if (o == trunk.index) continue;
+                var x = map.edges[o];
+                float d = Vector2.Dot(tw, x.TangentAt(0f));
+                if (d > best) { best = d; br = thru; thru = x; } else br = x;
+            }
+            if (thru == null || br == null) return;
+            var tb = br.TangentAt(Mathf.Min(br.length, 20f)) + br.TangentAt(0f);
+            int side = Vector2.Dot(tb, new Vector2(-tw.y, tw.x)) >= 0f ? 1 : -1;      // the branch's side: +1 the trunk's plus (left)
+            var rec = new Tapr { edge = trunk.index, end = 1, side = (byte)(side > 0 ? 0 : 1), src = 4, flags = 2 | 4, dw = JfLanes(br) * RoadProfiles.LaneM, len = 0f, room = 0f, off = 0f };
+            var list = new List<Tapr>(map.tapr.Length + 1);
+            bool put = false;
+            foreach (var t in map.tapr)
+            {
+                if (t.edge == trunk.index && t.end == 1 && (t.flags & 16) == 0) { if (!put) { list.Add(rec); put = true; } continue; }
+                list.Add(t);
+            }
+            if (!put) list.Add(rec);
+            map.tapr = list.ToArray();
+        }
+
+        /// <summary>BuildEases' hook (before BranchDropAt, at both of its calls): true where W is a trunk the fit
+        /// changed, arriving at a split it now balances; the leaving leg on <paramref name="wSide"/> is shifted
+        /// lane to lane and W keeps its width.</summary>
+        static bool JointSplitHold(CityMap map, List<Ease>[] add, System.Func<CityMap.Edge, int, int> partner,
+                                   CityMap.Edge W, CityMap.Edge N, int n, int wSide)
+        {
+            if (!JointFixOn || !jfHold || !W.oneway || W.b != n || !JointFitEdgeSet.Contains(W.index) || !JointFitEndNodes.Contains(n)) return false;
+            var arms = map.nodeEdges[n];
+            if (arms == null || arms.Count != 3 || !JfOk(N) || N.a != n) return false;
+            var tw = W.TangentAt(W.length);
+            var toSide = new Vector2(-tw.y, tw.x) * wSide;
+            CityMap.Edge br = null;
+            foreach (int oi in arms)
+            {
+                var o = map.edges[oi];
+                if (o == W || o == N) continue;
+                if (!JfOk(o) || o.a != n) return false;
+                var to = o.TangentAt(Mathf.Min(o.length, 20f)) + o.TangentAt(0f);
+                if (Vector2.Dot(to.normalized, tw) < 0.5f || Vector2.Dot(to, toSide) <= 0f) return false;   // ahead, on the side the lanes leave
+                br = o;
+            }
+            if (br == null || JfLanes(W) != JfLanes(N) + JfLanes(br)) return false;
+            // lane to lane: the leg's outer lane edge onto the trunk's (both run a -> b in travel)
+            float wLane = wSide > 0 ? W.lmPlus - W.shl : W.lmMinus - W.shr, bLane = wSide > 0 ? br.lmPlus - br.shl : br.lmMinus - br.shr;
+            float shift = wSide * (wLane - bLane);
+            if (Mathf.Abs(shift) >= 0.02f)
+                PropagateShift(map, add, partner, br, n, shift, Mathf.Max(FloorOf(br), Mathf.Abs(shift) * ShiftRate(br)), 0f, 0);
+            BranchDropHeldAt[n] = Mathf.Max(Mathf.Abs(shift), BranchDropHeldAt.TryGetValue(n, out float was) ? was : 0f);
+            JointSplitHolds++;
+            if (JointSplitHoldLog.Count < 200)
+                JointSplitHoldLog.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                    "n{0} ({1:0},{2:0}): e{3} '{4}' {5} lanes held to the node; through e{6} {7} lanes, leg e{8} {9} lanes shifted {10:+0.00;-0.00} m",
+                    n, map.nodes[n].x, map.nodes[n].y, W.index, W.name, JfLanes(W), N.index, JfLanes(N), br.index, JfLanes(br), shift));
+            return true;
         }
 
         // ================================================================
@@ -281,6 +365,15 @@ namespace PSXRacing.City
         // a junction, a merge or a split. Never shorter than before. A merge, a split and a junction are not joints
         // (LengthFor's other paths, round A's).
         static readonly bool jfTapers = System.Environment.GetEnvironmentVariable("PSX_CITY_JOINTFIX_TAPERS") != "0";
+
+        /// <summary>LinesAt's hook (Shift): a line with no partner in the narrow layout - the line of the lane a
+        /// taper opens or ends - was painted only where the taper is at full width. Over MUTCD's longer taper the
+        /// last half metre of width takes tens of metres, so the line started long after its lane was a lane (and
+        /// the line gate read a line ending "with the pavement's width unchanged"). It is painted from where the
+        /// lane is 3.0 m wide (the least lane; a one-lane taper only).</summary>
+        public const float JointLaneMinM = 3.0f;
+        static bool JointLaneLineAt(in Ease z, float r) =>
+            JointFixOn && jfTapers && !z.relay && !z.shift && z.dw <= RoadProfiles.LaneM + 0.5f && r <= z.dw - JointLaneMinM;
         public static int JointTapersRaised, JointTapersShort, JointTapersBay;
         /// <summary>The full-width length a lane keeps before a junction, a merge or a split its run ends at.</summary>
         public const float JointTaperStoreM = 30f;

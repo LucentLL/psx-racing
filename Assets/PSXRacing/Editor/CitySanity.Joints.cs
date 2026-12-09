@@ -48,6 +48,30 @@ namespace PSXRacing.EditorTools
             }
             var n = CityAudit.JointsAsBuilt(Line, k1Csv, k2Csv, Root);
             Line($"JOINTS (after the trims solve): {LineModel.JointFixReport()}");
+            foreach (var hl in LineModel.JointSplitHoldLog) Line("    hold: " + hl);
+            // IS THE TRIMS SOLVE THE SAME EVERY TIME? (the sweep's frames at u00450 / u03350 show lane lines the
+            // editor does not draw at the same commit.) The solve the tiles above were built from, then two more in
+            // this process: the merge zones and a sum over every ease must not change.
+            if (System.Environment.GetEnvironmentVariable("PSX_JOINTS_SOLVES") != "0" && map0 != null)
+            {
+                string Sig()
+                {
+                    double sum = 0; int eases = 0, aux = 0;
+                    foreach (var e in map0.edges)
+                    {
+                        if (e.lmEase == null) continue;
+                        foreach (var z in e.lmEase) { eases++; if (z.aux) aux++; sum += e.index * 1e-3 + z.dw * 3.1 + z.len * 0.7 + z.d0 * 0.3 + z.auxD + z.auxW * 2.0 + z.auxXF * 0.5 + z.auxLt; }
+                    }
+                    int zk = 0; foreach (var z in CityMeshes.Zones) if (z.k > 0) zk++;
+                    return string.Format(inv, "{0} merge zones ({1} drawn), {2} eases ({3} aux), ease sum {4:0.000}", CityMeshes.Zones.Count, zk, eases, aux, sum);
+                }
+                string s0 = Sig();
+                CityMeshes.ComputeTrims(map0); string s1 = Sig();
+                CityMeshes.ComputeTrims(map0); string s2 = Sig();
+                Line("  trims solve as the tiles were built: " + s0);
+                Line("  the next solve in this process:     " + s1 + (s1 == s0 ? "" : "   <-- DIFFERS"));
+                Line("  and the one after:                   " + s2 + (s2 == s1 ? "" : "   <-- DIFFERS"));
+            }
             {
                 // the tiles the fit touches (every changed edge and the edges within two joints of it, sampled every
                 // 2 m, a neighbour tile where within 40 m of its border): the line gate's PSX_LG_TILES for the A/B
@@ -89,8 +113,8 @@ namespace PSXRacing.EditorTools
                 }
             }
             Report("K1", n.k1a, string.Format(inv,
-                "plain joints where a painted line steps, moves faster than a taper or swings out and back by 0.3 m or more within 60 m, as drawn; >= 1 m {0}, >= 1.8 m {1}; of {2} joints read ({3} in the map); at deck joints {4} of {5}, at lane-count changes {6} of {7}; lines that step at the joint itself {8}; worst {9:0.00} m at {10}",
-                n.k1b, n.k1c, n.judged, n.joints, n.deckK1, n.deckJoints, n.laneK1, n.laneJoints, n.steps, n.worst, n.worstAt));
+                "plain joints where a painted line steps, moves faster than a taper or swings out and back by 0.3 m or more within 60 m, as drawn; >= 1 m {0}, >= 1.8 m {1}; of {2} joints read ({3} in the map); at deck joints {4} of {5}, at lane-count changes {6} of {7}; lines that step at the joint itself {8}; worst {9:0.00} m at {10}; of the K1 joints {11} are within 60 m of a junction and pass at the turn bay's taper (8:1 to 15:1): a turn lane opening or ending there",
+                n.k1b, n.k1c, n.judged, n.joints, n.deckK1, n.deckJoints, n.laneK1, n.laneJoints, n.steps, n.worst, n.worstAt, n.k1Bay));
             Report("K1p", n.k1pa, string.Format(inv, "plain joints where a PAVEMENT edge does the same; >= 1 m {0}, >= 1.8 m {1}", n.k1pb, n.k1pc));
             var keys = new List<string>(n.k1By.Keys);
             keys.Sort((a, b) => n.k1By[b][0] != n.k1By[a][0] ? n.k1By[b][0].CompareTo(n.k1By[a][0]) : string.CompareOrdinal(a, b));

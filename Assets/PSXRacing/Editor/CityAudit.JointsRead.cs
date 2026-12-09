@@ -44,6 +44,10 @@ namespace PSXRacing.EditorTools
         public sealed class JointsNumbers
         {
             public int joints, judged, k1a, k1b, k1c, k1pa, k1pb, k1pc, steps, deckJoints, deckK1, laneJoints, laneK1;
+            /// <summary>Of K1: joints within 60 m of a junction whose worst line passes (under 0.3 m) when its move is
+            /// read at the turn bay's taper (AASHTO 8:1 at 30 mph to 15:1 at 50, the gate's BayRate) instead of
+            /// MUTCD's: a turn lane opening or ending at its junction. Counted beside K1, never taken out of it.</summary>
+            public int k1Bay;
             public int k2Pairs, k2Both, k2xEdges; public double k2Area, k2BothArea, k2xArea;
             /// <summary>K2s: pavement strips under 0.5 m wide drawn with a band of texture squeezed to under a third (the dark
             /// smooth stripe between dashes), and the ribbon with a strip of 1.5 m or more stretched or squeezed past 1.25x
@@ -269,7 +273,7 @@ namespace PSXRacing.EditorTools
             var dump = spots.Count > 0 ? new StringBuilder("spot\tnode\tedgeA\tedgeB\ttrack\tcat\tkind\tw\tlat\tx\tz\tedge\ts\n") : null;
 
             // =========================== K1 ===========================
-            var csv = new StringBuilder("class,x,z,node,edge_a,edge_b,name,road,joint,lanes_a,lanes_b,mph,rate,k1_m,k1_kind,k1_line,k1_from_w,k1_to_w,k1p_m,k1p_kind,k1p_from_w,k1p_to_w,steps,near,cause\n");
+            var csv = new StringBuilder("class,x,z,node,edge_a,edge_b,name,road,joint,lanes_a,lanes_b,mph,rate,k1_m,k1_kind,k1_line,k1_from_w,k1_to_w,k1p_m,k1p_kind,k1p_from_w,k1p_to_w,steps,near,cause,k1_at_bay_rate_m,bay_pass\n");
             var walk = new List<JkWalk>(16);
             var ids = new List<int>(64); var parent = new Dictionary<int, int>(64);
             var walkOf = new Dictionary<int, JkWalk>(16);
@@ -396,6 +400,7 @@ namespace PSXRacing.EditorTools
                 float rate = terminal ? Mathf.Min(LineGateRules.TerminalRate, LineGateRules.TaperRate(mph)) : LineGateRules.TaperRate(mph);
                 float slope = JkSlopeK / Mathf.Max(1f, rate);
                 float k1 = 0f, k1p = 0f, k1w0 = 0f, k1w1 = 0f, k1pw0 = 0f, k1pw1 = 0f; string k1Kind = "", k1Line = "", k1pKind = "";
+                float k1bay = 0f, slopeBay = JkSlopeK / Mathf.Max(1f, LineGateRules.BayRate(mph));
                 bool nearSpot = false; string spotName = "";
                 if (dump != null)
                 {
@@ -426,6 +431,7 @@ namespace PSXRacing.EditorTools
                         if (!sHere) { rd.s = rn.s; rd.s0 = rn.s0; rd.s1 = rn.s1; rd.s2 = rn.s2; }
                     }
                     float v = Mathf.Max(rd.fast, rd.s);
+                    if (tr.cat >= 2) k1bay = Mathf.Max(k1bay, Mathf.Max(JkMeasure(tr.p, JkWindow, slopeBay).fast, rd.s));
                     bool isS = rd.s > rd.fast;
                     string kd = isS ? "S" : (rd.f1 - rd.f0 < 0.5f ? "step" : "fast");
                     float w0 = isS ? rd.s0 : rd.f0, w1 = isS ? rd.s2 : rd.f1;
@@ -444,6 +450,8 @@ namespace PSXRacing.EditorTools
                 if (lanes && k1 >= 0.3f) num.laneK1++;
                 string joint = (deck ? "deck " : "") + (lanes ? "lanes " : "") + (Mathf.Abs(A.width - B.width) > 0.05f && !lanes ? "width " : "") + (A.wayId != B.wayId ? "way" : "piece");
                 bool junctionNear = LgJunctionWithin(map, ia, A.a == n ? 0f : A.length, JkWindow);
+                bool bayPass = k1 >= 0.3f && k1bay < 0.3f && junctionNear;
+                if (bayPass) num.k1Bay++;
                 string near = (terminal ? "ramp terminal " : "") + (junctionNear ? "junction within 60 m" : "open road");
                 string road = JkRoadKind(A) == JkRoadKind(B) ? JkRoadKind(A) : JkRoadKind(A) + " / " + JkRoadKind(B);
                 string cause = LgCauseOf(map, t, splitEdges, A, 0f, A.length);
@@ -462,7 +470,7 @@ namespace PSXRacing.EditorTools
                    .Append(road).Append(',').Append(joint).Append(',').Append(A.lanes).Append(',').Append(B.lanes).Append(',').Append(mph.ToString("0", inv)).Append(',').Append(rate.ToString("0.0", inv)).Append(',')
                    .Append(k1.ToString("0.00", inv)).Append(',').Append(k1Kind).Append(',').Append(k1Line).Append(',').Append(k1w0.ToString("0.0", inv)).Append(',').Append(k1w1.ToString("0.0", inv)).Append(',')
                    .Append(k1p.ToString("0.00", inv)).Append(',').Append(k1pKind).Append(',').Append(k1pw0.ToString("0.0", inv)).Append(',').Append(k1pw1.ToString("0.0", inv)).Append(',')
-                   .Append(steps).Append(',').Append(near).Append(',').Append('"').Append(cause.Replace("\"", "'")).Append("\"\n");
+                   .Append(steps).Append(',').Append(near).Append(',').Append('"').Append(cause.Replace("\"", "'")).Append("\",").Append(k1bay.ToString("0.00", inv)).Append(',').Append(bayPass ? 1 : 0).Append('\n');
             }
             File.WriteAllText(csvK1, csv.ToString());
             if (dump != null)
