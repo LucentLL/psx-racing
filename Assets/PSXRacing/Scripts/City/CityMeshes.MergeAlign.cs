@@ -53,7 +53,7 @@ namespace PSXRacing.City
     /// </summary>
     public static partial class CityMeshes
     {
-        public const float MaReachM = 150f, MaTrunkM = 40f, MaMinM = 12f, MaCapM = 4f, MaMinMoveM = 0.05f, MaBranchMaxDeg = 35f, MaKinkDeg = 0.75f, MaBranchMinDeg = 1.5f, MaStructCapM = 0.3f, MaFrontM = 6f, MaNoseInM = 30f, MaNoseRunM = 12f, MaNoseOpenM = 0.2f, MaNoseSegM = 3f;
+        public const float MaReachM = 150f, MaTrunkM = 40f, MaMinM = 12f, MaCapM = 4f, MaMinMoveM = 0.05f, MaBranchMaxDeg = 25f, MaKinkDeg = 0.75f, MaBranchMinDeg = 1.5f, MaStructCapM = 0.3f, MaFrontM = 6f, MaNoseInM = 30f, MaNoseRunM = 12f, MaNoseOpenM = 0.12f, MaNoseSegM = 3f;
         /// <summary>PSX_CITY_MERGEFIX_ALIGN: "all" (default: trunks, through legs and branches), "thru" (no branch),
         /// "0" (no alignment: the through-road rule alone).</summary>
         public static string MergeAlignMode = MaModeOf(System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_ALIGN"));
@@ -143,10 +143,15 @@ namespace PSXRacing.City
         static bool MaMeasured(CityMap.Edge e) { var m = JunctionMeasures.Current; return m != null && m.edges.ContainsKey(e.index); }
 
         /// <summary>A cubic from p0 (leaving along d0) to p1 (running on along d1), sampled evenly by length.</summary>
-        static void MaCubic(Vector2 p0, Vector2 d0, Vector2 p1, Vector2 d1, List<Vector2> pts, List<float> len)
+        /// <summary>False where the curve is no road line: it doubles back or bulges (an end direction over 60 deg
+        /// off the chord, or the curve over 1.2 times the chord's length).</summary>
+        static bool MaCubic(Vector2 p0, Vector2 d0, Vector2 p1, Vector2 d1, List<Vector2> pts, List<float> len)
         {
             pts.Clear(); len.Clear();
             float k = Vector2.Distance(p0, p1);
+            if (k < 0.5f) return false;
+            var chord = (p1 - p0) / k;
+            bool sane = Vector2.Dot(chord, d0) > 0.5f && Vector2.Dot(chord, d1) > 0.5f;
             var t0 = d0 * k; var t1 = d1 * k;
             int m = Mathf.Clamp(Mathf.CeilToInt(k / 0.75f), 24, 400);
             for (int i = 0; i <= m; i++)
@@ -156,6 +161,7 @@ namespace PSXRacing.City
                 len.Add(i == 0 ? 0f : len[i - 1] + Vector2.Distance(pts[i - 1], q));
                 pts.Add(q);
             }
+            return sane && len[len.Count - 1] <= 1.2f * k;
         }
         static Vector2 MaCubicAt(List<Vector2> pts, List<float> len, float frac)
         {
@@ -230,7 +236,7 @@ namespace PSXRacing.City
         /// (walk it again before the next use).</summary>
         static float MaLay(CityMap map, MaChain ch, float d0, float d1, Vector2 p0, Vector2 dir0, Vector2 p1, Vector2 dir1, float cap, HashSet<int> touched, bool commit = true, float maxSeg = 0f)
         {
-            MaCubic(p0, dir0, p1, dir1, maPts, maLen);
+            if (!MaCubic(p0, dir0, p1, dir1, maPts, maLen)) return -1f;
             maMoves.Clear();
             float worst = 0f;
             for (int k = 1; k < ch.p.Count; k++)
@@ -505,9 +511,10 @@ namespace PSXRacing.City
                 float dB = Mathf.Clamp(2.5f * LineModel.DesignRadiusM(mph) * theta * Mathf.Deg2Rad, 30f, MaReachM);
                 // past the nose the branch first runs BESIDE the host (opening MaNoseOpenM over MaNoseRunM: the nose is
                 // a point, found at a flat angle whatever the zone's own lane edges are to a few cm), then turns away
-                float run = Mathf.Min(MaNoseRunM, H.length - 1f - xN);
+                // (shorter where the map brings the branch in steeply: the run costs its angle times its length sideways)
+                float run = Mathf.Min(Mathf.Clamp(MaNoseRunM * 8f / theta, 4f, MaNoseRunM), H.length - 1f - xN);
                 dB = Mathf.Min(dB, MaRoom(B) - dN - run);
-                if (dB < MaMinM || run < 4f) { MaShort++; if (MergeAlignLog.Count < 400) MergeAlignLog.Add($"n{n}: branch e{branch.index} has {dB:0} m past its nose to lay again (left)"); continue; }
+                if (dB < 8f || run < 4f) { MaShort++; if (MergeAlignLog.Count < 400) MergeAlignLog.Add($"n{n}: branch e{branch.index} has {dB:0} m past its nose to lay again (left)"); continue; }
                 float sgn = left ? 1f : -1f, open = Mathf.Atan2(MaNoseOpenM, run) * Mathf.Rad2Deg;
                 var nrm = new Vector2(-dirH.y, dirH.x) * sgn;   // toward the branch
                 var pN = pH + nrm * sep;
