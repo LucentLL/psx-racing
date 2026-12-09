@@ -4344,6 +4344,9 @@ namespace PSXRacing.City
             {
                 if (Mathf.Abs(latLB - latLA) > 0.5f) spanLines.RemoveAt(0);
                 if (spanLines.Count > 0 && Mathf.Abs(latRB - latRA) > 0.5f) spanLines.RemoveAt(spanLines.Count - 1);
+                // (and the 2 cm are drawn by the plain path below, whose widening strip takes plain pavement: the marked
+                //  path gave it the shoulder's rumble texels, which are the specks)
+                if (Mathf.Abs(latLB - latLA) > 0.5f || Mathf.Abs(latRB - latRA) > 0.5f) marks = false;
             }
             float PH = lay.half;
             if (marks) return EmitMarked(bk, e, A, B, v0, v1, lay, tex, latLA, latRA, latLB, latRB);
