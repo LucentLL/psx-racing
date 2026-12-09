@@ -33,10 +33,12 @@ namespace PSXRacing.EditorTools
     ///        1.6 m over whatever is drawn there). A sight line from an eye to a probe is SEEN THROUGH when
     ///          (a) nothing drawn faces the eye before the probe (the eye looks INTO the solid), or
     ///          (b) the first face it meets at the bridge is a BACK face (the renderer culls it) and the line
-    ///              then runs on more than a metre before a face that faces the eye, or meets none: the eye
+    ///              then runs on more than 3 m before a face that faces the eye, or meets none: the eye
     ///              looks through the piece at what lies behind - the sky, the far rail, a building. (A back
     ///              face with a drawn face a hand behind it - a one-sided face standing in the ground - hides
-    ///              nothing: (a) is then judged on the first face that faces the eye.)
+    ///              nothing: (a) is then judged on the first face that faces the eye.) Only the back of the
+    ///              road on top, of a barrier or of the structure counts; a one-sided concrete closing face or
+    ///              a ground sheet met from behind is tallied apart.
     ///        Cases = stretches of one side of one run (sections no more than 2 m apart), each with its
     ///        length, the widest opening at the worst eye (metres, and pixels at 3832 x 2054: 0.52 mrad a
     ///        pixel, the chase camera's 56 deg vertical field) and its kind. A case needs two sight lines.
@@ -81,7 +83,7 @@ namespace PSXRacing.EditorTools
             var sb = new StringBuilder();
             void A(int bit, string s) { if ((k & bit) != 0) { if (sb.Length > 0) sb.Append('+'); sb.Append(s); } }
             A(BkEdge, "slab edge open"); A(BkRail, "parapet open"); A(BkUnder, "no soffit under the deck"); A(BkFill, "under the approach");
-            A(BkBackRoad, "through the deck (the road's back)"); A(BkBackBarrier, "through a parapet or wall (its back)");
+            A(BkBackRoad, "through the deck (the road on top, from below)"); A(BkBackBarrier, "through a parapet or wall (its back)");
             A(BkBackStructure, "through a girder or pier (its back)"); A(BkBackOther, "through another piece (its back)");
             return sb.ToString();
         }
@@ -106,8 +108,8 @@ namespace PSXRacing.EditorTools
         struct BsRay { public int eye, target; public float dT; }
 
         sealed class BsTile { public CityMeshes.TileMeshes tm; public GameObject go; public int stamp; public List<EntityId> ids = new List<EntityId>(); }
-        sealed class BsMesh { public Vector3[] v; public int[] t; public byte kind; public Vector3 origin; }
-        const byte BmRoads = 0, BmBarriers = 1, BmStructure = 2, BmGround = 3, BmOther = 4;
+        sealed class BsMesh { public Vector3[] v; public int[] t; public byte kind; public Vector3 origin; public int drivingFrom = int.MaxValue, drivingTo = -1; public int[] subStart; public bool[] subDriving; }
+        const byte BmRoads = 0, BmBarriers = 1, BmStructure = 2, BmGround = 3, BmOther = 4, BmConcrete = 5;
         static readonly Dictionary<long, BsTile> bsTiles = new Dictionary<long, BsTile>();
         static readonly Dictionary<EntityId, BsMesh> bsMeshes = new Dictionary<EntityId, BsMesh>();
         static int bsStamp, bsTilesBuilt; static double bsBuildMs, bsCastMs, bsSecMs, bsRasterMs;
@@ -229,7 +231,7 @@ namespace PSXRacing.EditorTools
 
                 var finds = new Dictionary<long, BsFind>();   // (run, col, section index) -> the widest opening
                 long rays = 0, seeRays = 0, backElsewhere = 0, eyesAll = 0, secsAll = 0, noSurface = 0;
-                bsFacingBad = bsFacingChecked = 0;
+                bsFacingBad = bsFacingChecked = 0; bsOneSided = 0;
                 var eyes = new List<BsEye>(256); var targets = new List<BsTarget>(16384); var secs = new List<BsSec>(256);
                 var rayList = new List<BsRay>(BsBatch + 4096);
                 int done = 0;
@@ -353,7 +355,7 @@ namespace PSXRacing.EditorTools
                     $"the opening at the worst eye >= 1 px {n1}, >= 3 px {n3}, >= 10 px {n10} (0.52 mrad a pixel at 3832 x 2054); {lenAll:0} m of deck edge / end in all; " +
                     $"FROM A ROAD'S LANES {nLane} (>= 1 px {nLane1}, >= 3 px {nLane3}, >= 10 px {nLane10}; {lenLane:0} m), the rest only from beside the bridge{ks}");
                 Line($"  S1 measure: {secsAll} cross-sections ({noSurface} with no drawn surface), {eyesAll} eye stations, {rays / 1e6:0.0} M sight lines, {seeRays} seen through; " +
-                     $"{backElsewhere} met a back face before the bridge (not counted); facing self-check {bsFacingBad} bad of {bsFacingChecked}; tiles built {bsTilesBuilt} in {bsBuildMs / 1000.0:0} s (S2 / S3 raster {bsRasterMs / 1000.0:0} s); sections + eyes {bsSecMs / 1000.0:0} s, sight lines {bsCastMs / 1000.0:0} s; {clock.Elapsed.TotalSeconds:0} s");
+                     $"{backElsewhere} looked through a piece before the bridge and {bsOneSided} through a one-sided concrete face or ground sheet from behind (neither counted); facing self-check {bsFacingBad} bad of {bsFacingChecked}; tiles built {bsTilesBuilt} in {bsBuildMs / 1000.0:0} s (S2 / S3 raster {bsRasterMs / 1000.0:0} s); sections + eyes {bsSecMs / 1000.0:0} s, sight lines {bsCastMs / 1000.0:0} s; {clock.Elapsed.TotalSeconds:0} s");
                 for (int i = 0; i < Mathf.Min(12, cases.Count); i++)
                 {
                     var c = cases[i];
@@ -414,7 +416,31 @@ namespace PSXRacing.EditorTools
             mc.sharedMesh = m;
             var id = mc.GetEntityId();
             t.ids.Add(id);
-            bsMeshes[id] = new BsMesh { v = m.vertices, t = tris, kind = kind, origin = t.tm.origin };
+            var bm = new BsMesh { v = m.vertices, t = tris, kind = kind, origin = t.tm.origin };
+            if (kind == BmRoads && t.tm.roadSlots != null)
+            {
+                // which of its triangles are a driving surface (a ribbon, a fan, a lot) and which the structure's concrete
+                int n = m.subMeshCount;
+                bm.subStart = new int[n + 1]; bm.subDriving = new bool[n];
+                for (int sm = 0; sm < n; sm++)
+                {
+                    var d = m.GetSubMesh(sm);
+                    bm.subStart[sm] = d.indexStart;
+                    var sl = sm < t.tm.roadSlots.Length ? t.tm.roadSlots[sm] : CityMeshes.Slot.Concrete;
+                    bm.subDriving[sm] = sl >= CityMeshes.Slot.RoadFirst && sl < CityMeshes.Slot.Sidewalk;
+                    bm.subStart[sm + 1] = d.indexStart + d.indexCount;
+                }
+            }
+            bsMeshes[id] = bm;
+        }
+
+        /// <summary>Is triangle index <paramref name="ti"/> (x 3) of the roads mesh a driving surface's?</summary>
+        static bool BsDriving(BsMesh m, int ti)
+        {
+            if (m.subStart == null) return true;
+            for (int sm = 0; sm + 1 < m.subStart.Length; sm++)
+                if (ti >= m.subStart[sm] && ti < m.subStart[sm + 1]) return m.subDriving[sm];
+            return true;
         }
 
         static void BsEnsure(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> bld, Vector2 mn, Vector2 mx)
@@ -733,9 +759,13 @@ namespace PSXRacing.EditorTools
         // ------------------------------------------------------------------ the sight lines
         /// <summary>A sight line that meets a BACK face first has looked through that piece only if it then runs on
         /// more than this before a face that faces the eye (or meets none): a one-sided face standing in the
-        /// ground, or flat against another piece, is culled and what stands a hand behind it is drawn - nothing
-        /// is seen through.</summary>
-        const float BsThroughM = 1f;
+        /// ground, or flat against another piece, is culled and what stands just behind it is drawn - nothing
+        /// is seen through. And only the back of a deck's driving surface (the road on top, from below), of a
+        /// barrier (the inside of a parapet) or of the structure (the inside of a girder or pier) counts: a
+        /// one-sided concrete face (a closing face under a deck's edge, seen from under the deck) or a ground
+        /// sheet met from behind is tallied apart (<see cref="bsOneSided"/>), not a bridge seen through.</summary>
+        const float BsThroughM = 3f;
+        static long bsOneSided;
         static int[] bsKind = new int[0]; static float[] bsBackAt = new float[0]; static byte[] bsBackMesh = new byte[0];
         static readonly List<int> bsPending = new List<int>(4096);
 
@@ -777,6 +807,7 @@ namespace PSXRacing.EditorTools
                             Vector3 a = m.v[m.t[ti]], b = m.v[m.t[ti + 1]], c = m.v[m.t[ti + 2]];
                             var dir = (tg.p - eyes[ry.eye].p) / ry.dT;
                             back = Vector3.Dot(Vector3.Cross(b - a, c - a), dir) > 0f;
+                            if (back && mk == BmRoads && !BsDriving(m, ti)) mk = BmConcrete;
                         }
                     }
                     if (!back) { if (hit.distance >= ry.dT - 0.004f) bsKind[i] = probeKind; continue; }   // a face toward the eye: before the probe, or not
@@ -809,14 +840,13 @@ namespace PSXRacing.EditorTools
                             bool none = hits2[j].normal == Vector3.zero;
                             float dF = none ? float.MaxValue : hits2[j].distance;
                             bool through = none || dF - bsBackAt[i] > BsThroughM;
-                            if (through && bsBackAt[i] >= ry.dT - 3f)
-                            {
-                                byte mk = bsBackMesh[i];
-                                bsKind[i] = mk == BmRoads ? BkBackRoad : mk == BmBarriers ? BkBackBarrier : mk == BmStructure ? BkBackStructure : BkBackOther;
-                            }
+                            byte mk = bsBackMesh[i];
+                            bool piece = mk == BmRoads || mk == BmBarriers || mk == BmStructure;
+                            if (through && piece && bsBackAt[i] >= ry.dT - 3f)
+                                bsKind[i] = mk == BmRoads ? BkBackRoad : mk == BmBarriers ? BkBackBarrier : BkBackStructure;
                             else
                             {
-                                if (through) backElsewhere++;
+                                if (through) { if (piece) backElsewhere++; else bsOneSided++; }
                                 if (none || dF >= ry.dT - 0.004f) bsKind[i] = probeKind;   // no face toward the eye before the probe
                             }
                         }
