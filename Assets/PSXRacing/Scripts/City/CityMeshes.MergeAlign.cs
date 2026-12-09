@@ -71,7 +71,7 @@ namespace PSXRacing.City
         /// tighter than the gate's minimum radius; the gore's closing V reads as a shifting edge line),
         /// "0" (no alignment: the through-road rule alone).</summary>
         public static string MergeAlignMode = MaModeOf(System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_ALIGN"));
-        static string MaModeOf(string v) { v = (v ?? "").Trim().ToLowerInvariant(); return v == "0" || v == "off" ? "0" : v == "all" ? "all" : v == "thru" ? "thru" : v == "lanesb" ? "lanesb" : "lanes"; }
+        static string MaModeOf(string v) { v = (v ?? "").Trim().ToLowerInvariant(); return v == "0" || v == "off" ? "0" : v == "all" ? "all" : v == "thru" ? "thru" : v == "lanes0" ? "lanes0" : "lanes"; }
         public static int MaRoundabouts, MaSmooth, MaThroughByLanes, MaFront, MaPointsAdded, MaStreets;
         /// <summary>PSX_CITY_MERGEFIX_STREETS=1: surface streets' merges and splits are laid too (default: freeways,
         /// expressway carriageways and ramps only).</summary>
@@ -81,6 +81,13 @@ namespace PSXRacing.City
         public static readonly List<int> MergeAlignEdges = new List<int>();
         public static int MaNodes, MaMouths, MaTrunks, MaThrough, MaBranches, MaOverCap, MaShort, MaNoNose, MaEdgesMoved, MaPointsMoved, MaJointsMoved, MaBranchFlat;
         public static float MaMaxMove, MaMaxHidden, MaMs;
+        /// <summary>PSX_CITY_MERGEFIX_SEAT=1: the elevation's seat pass takes the lane data's through road too (12-08's
+        /// behaviour). Default off (12-09): THE HEIGHTS ARE SEATED AS THE MAP'S ANGLES SAY, AS BEFORE. At n2302 US 74
+        /// comes off a bridge 12 m before its pavement meets I-277's, 0.4 m above I-277's own grade there. Seated as
+        /// the lanes say, US 74 (now the branch) had those 12 m to drop: grade breaks of 2.8 and 3.7 % (the line gate's
+        /// STEP). Seated as before, I-277 comes up to the bridge's height over its own free run and both roads keep the
+        /// profiles they had. The plan (ribbons, lanes, the zone) follows the lanes either way.</summary>
+        public static readonly bool MergeSeatByLanes = System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_SEAT") == "1";
         public static int MaNotLanes;
         /// <summary>The branches laid (node, edge), for the check's report: has each a merge zone to carry its lanes?</summary>
         public static readonly List<(int node, int edge)> MergeAlignBranches = new List<(int node, int edge)>();
@@ -290,9 +297,10 @@ namespace PSXRacing.City
         /// moves). maxSeg > 0 (a branch at its nose): the laid stretch also gets a vertex every maxSeg metres at
         /// most (the map's own are 4-9 m apart: too few to hold a curve that runs beside another road to a few
         /// centimetres) and is laid whatever its largest move; the chain's own arrays are then STALE.</summary>
-        /// <param name="hiddenTo">The chain distance up to which the line is never drawn (a branch's run in to its nose: the
-        /// merge zone carries its lanes there): its points may move twice the cap (never on a structure) and its vertices
-        /// are not held to the no-new-corner rule.</param>
+        /// <param name="hiddenTo">The chain distance up to which the MAP's line lies under the host's lanes (a branch from
+        /// its node to the natural nose): there the laid line is judged against the host's lane edge it now runs beside,
+        /// not against the map's line - its points may move twice the cap (never on a structure) and its vertices are not
+        /// held to the no-new-corner rule (the curve is a cubic with a vertex every 3 m).</param>
         static float MaLay(CityMap map, MaChain ch, List<MaPiece> pieces, float cap, HashSet<int> touched, bool commit, float maxSeg, float hiddenTo = -1f)
         {
             float lo = float.MaxValue, hi = float.MinValue;
@@ -437,9 +445,18 @@ namespace PSXRacing.City
         /// both ramps) and whose lanes tile the trunk's, the trunk's own lane record at the node (TAPR) says which
         /// side's lanes are added or dropped there; they are that side's leg's, so the other leg is the through road.
         /// Null: the lane data does not say (the builder's angle rule decides, as before).</summary>
+        /// <summary>Nodes the lane-data rule is HELD BACK at, on the export it was measured on (PSX_CITY_MERGEFIX_ALL=1: none
+        /// held). n266 (a split of two ramps at I-77 / Brookshire, 12-09): with the rule its outer edge read the same
+        /// (5.59 -> 5.63 m, 34 deg) and the line gate rose there (SJOG +2, SHIFT +1, STEP +1, SURFACE +1): left as the
+        /// map's angles have it until its own geometry is worked on.</summary>
+        static readonly HashSet<int> MergeHeldNodes = new HashSet<int> { 266 };
+        const uint MergeHeldGraph = 0xb2aa3453u;
+        static readonly bool MergeHeldOff = System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_ALL") == "1";
+
         public static CityMap.Edge MergeThroughLeg(CityMap map, int n)
         {
             if (!MergeFix.On || !MergeNode(map, n, out var trunk, out var legL, out var legR, out _)) return null;
+            if (!MergeHeldOff && map.graphHash == MergeHeldGraph && MergeHeldNodes.Contains(n)) return null;
             if (legL.link != legR.link) return null;
             if (MaLanes(legL) + MaLanes(legR) != MaLanes(trunk)) return null;
             int end = trunk.a == n ? 0 : 1;
@@ -531,7 +548,7 @@ namespace PSXRacing.City
                 // freeways, expressway carriageways and ramps only, unless PSX_CITY_MERGEFIX_STREETS=1: a street's curbs,
                 // walks, slip-lane islands and frontages hang on its line too (laid by the same rules, not yet pictured)
                 if (!MergeAlignStreets && !(FreewayLike(trunk) && FreewayLike(thru))) { MaStreets++; continue; }
-                if ((MergeAlignMode == "lanes" || MergeAlignMode == "lanesb") && !byLanes) { MaNotLanes++; continue; }
+                if ((MergeAlignMode == "lanes" || MergeAlignMode == "lanes0") && !byLanes) { MaNotLanes++; continue; }
                 var tch = MaWalk(map, trunk, n, MaTrunkM + 10f, readOnly: true);
                 var tau = (tch.At(Mathf.Min(30f, tch.length), out _) - map.nodes[n]).normalized;
                 todo.Add((n, trunk, thru, branch, tau));
@@ -571,7 +588,7 @@ namespace PSXRacing.City
                 }
             }
             // ---- the branches, beside the through legs as they now run ----
-            if (MergeAlignMode == "thru" || MergeAlignMode == "lanes") todo.Clear();
+            if (MergeAlignMode == "thru" || MergeAlignMode == "lanes0") todo.Clear();
             foreach (var (n, trunk, thru, branch, tau) in todo)
             {
                 var node = map.nodes[n];
@@ -608,6 +625,10 @@ namespace PSXRacing.City
                 //  host's line must hold AASHTO's minimum radius for that speed, 1.6 times the arc for the cubic's own
                 //  peak, or the two curves read - and drive - as an S)
                 float gateMph = branch.speedKmh > 0 ? branch.speedKmh / 1.609344f : branch.link ? 35f : branch.cls >= 5 ? 65f : branch.cls >= 4 ? 55f : branch.cls >= 3 ? 45f : branch.cls >= 2 ? 40f : 35f;
+                // (12-09) a branch that ends in a slower road turns at THAT road's speed: US 74 (65 mph) joins I-277
+                // (50 mph) at n2302 - at 65 the turn asked 149 m and had 111
+                float trunkMph = trunk.speedKmh > 0 ? trunk.speedKmh / 1.609344f : trunk.link ? 35f : trunk.cls >= 5 ? 65f : trunk.cls >= 4 ? 55f : trunk.cls >= 3 ? 45f : trunk.cls >= 2 ? 40f : 35f;
+                gateMph = Mathf.Min(gateMph, trunkMph); mph = Mathf.Min(mph, trunkMph);
                 float needB = 1.6f * MaMinRadiusM(gateMph) * theta * Mathf.Deg2Rad;
                 // THE FILLET (12-08, after the first run in Unity). The map's line and the host's lane edge meet at the
                 // natural nose X, dN out. The first draft laid the branch through X parallel to the host and brought it
@@ -648,11 +669,11 @@ namespace PSXRacing.City
                     new MaPiece(dNose, dNose + run, pN, tN, pM, tM),
                     new MaPiece(dNose + run, dN + T, pM, tM, p1, dir1),
                 };
-                float mvB = MaLay(map, B, pieces, capB, touched, false, 0f, dNose);
+                float mvB = MaLay(map, B, pieces, capB, touched, false, 0f, dN);
                 if (mvB == -2f) { MaFront++; continue; }
                 if (mvB < 0f) { MaOverCap++; if (MergeAlignLog.Count < 400) MergeAlignLog.Add($"n{n}: branch e{branch.index} would move over {capB:0.0} m at its nose {dN:0} m out ({theta:0.0} deg; left)"); continue; }
                 if (mvB <= 0f) { MaBranchFlat++; continue; }
-                MaLay(map, B, pieces, capB, touched, true, MaNoseSegM, dNose);
+                MaLay(map, B, pieces, capB, touched, true, MaNoseSegM, dN);
                 MaBranches++; MergeAlignBranches.Add((n, branch.index));
                 if (MergeAlignLog.Count < 400 && mvB > 1.5f) MergeAlignLog.Add($"n{n}: branch e{branch.index} turned beside e{thru.index}: the lines meet {dN:0} m out at {theta:0.0} deg, one curve of {dB:0} m, the nose {dNose:0} m out ({open:0.0} deg), largest move {mvB:0.00} m");
             }
@@ -669,7 +690,7 @@ namespace PSXRacing.City
             MergeAlignEdges.Clear(); MergeAlignEdges.AddRange(touched); MergeAlignEdges.Sort();
             maFoot = null; maFootMap = null;
             MaMs = (float)clock.Elapsed.TotalMilliseconds;
-            LineModel.SetMergeReport($"align '{MergeAlignMode}': {MaNodes} merges and splits of one-way roads ({MaRoundabouts} more at roundabouts, not touched); the through road taken from the lane data at {MaThroughByLanes}; {MaTrunks} trunks, {MaThrough} through legs and {MaBranches} branches laid again ({MaEdgesMoved} edges, {MaPointsMoved} points moved, {MaPointsAdded} added, {MaJointsMoved} joints; largest move {MaMaxMove:0.00} m, {MaMaxHidden:0.00} m on a branch's hidden run in to its nose); left: {MaNotLanes} where the lane data and the map's angles name the same through road (align lanes / lanesb only), {MaStreets} on surface streets (PSX_CITY_MERGEFIX_STREETS {(MergeAlignStreets ? 1 : 0)}), {MaSmooth} with no angle point at the node, {MaMouths} junction mouths, {MaBranchFlat} branches within {MaBranchMinDeg:0.0} deg of their host at the nose, {MaNoNose} never beside it, {MaShort} with no room, {MaOverCap} over {MaCapM:0} m (0.3 m on a deck, none on a measured road), {MaFront} toward a building within {MaFrontM:0} m of the pavement; {MaMs:0} ms");
+            LineModel.SetMergeReport($"align '{MergeAlignMode}': {MaNodes} merges and splits of one-way roads ({MaRoundabouts} more at roundabouts, not touched); the through road taken from the lane data at {MaThroughByLanes}; {MaTrunks} trunks, {MaThrough} through legs and {MaBranches} branches laid again ({MaEdgesMoved} edges, {MaPointsMoved} points moved, {MaPointsAdded} added, {MaJointsMoved} joints; largest move {MaMaxMove:0.00} m, {MaMaxHidden:0.00} m on a branch's hidden run in to its nose); left: {MaNotLanes} where the lane data and the map's angles name the same through road (align lanes / lanes0 only), {MaStreets} on surface streets (PSX_CITY_MERGEFIX_STREETS {(MergeAlignStreets ? 1 : 0)}), {MaSmooth} with no angle point at the node, {MaMouths} junction mouths, {MaBranchFlat} branches within {MaBranchMinDeg:0.0} deg of their host at the nose, {MaNoNose} never beside it, {MaShort} with no room, {MaOverCap} over {MaCapM:0} m (0.3 m on a deck, none on a measured road), {MaFront} toward a building within {MaFrontM:0} m of the pavement; {MaMs:0} ms");
             return MaEdgesMoved;
         }
     }

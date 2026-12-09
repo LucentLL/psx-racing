@@ -628,7 +628,7 @@ namespace PSXRacing.EditorTools
             line($"  built {lgTiles} tiles in {buildS:0} s ({(lgTiles > 0 ? 1000.0 * buildS / lgTiles : 0):0} ms a tile); {lgQuads} ribbon quads read ({lgPaintQuads} paint)");
 
             // ---- judge ----
-            StringBuilder dump = dumpNodes != null ? new StringBuilder("node\tside\tj\tu\tedge\ts\tcx\tcz\txR\txL\tRx\tRz\tLx\tLz\thits (x:kind)\n") : null;
+            StringBuilder dump = dumpNodes != null ? new StringBuilder("node\tside\tj\tu\tedge\ts\tcx\tcz\txR\txL\tRx\tRz\tLx\tLz\thits (x:kind)\tbands\ty\n") : null;
             var csv = new StringBuilder("node,x,z,kind,merge,legL,legR,trunk,name,reachL,reachR,reachT,Y1L_m,Y1L_D,Y1R_m,Y1R_D,Y1_unread,Y2e,Y2w,Y2t,Y2s,Y3_m,lanes_in,lanes_out,no_pavement_sections,Y1kL_deg,Y1kR_deg,Y1k_seen,Y1k_gate,Y1L_what,Y1R_what\n");
             var allowed = new HashSet<int>();
             var st = new List<MgSt>(256); var hits = new List<MgHit>(2048);
@@ -809,6 +809,25 @@ namespace PSXRacing.EditorTools
 
             // ---------------- the painted lines as tracks ----------------
             var tracks = new List<MgTrack>(16); var open = new List<MgTrack>(16);
+            // (12-09) THE WALK'S OWN DRIFT. Between a nose and its node the branch's walk crosses its host's lanes at the
+            // map's angle, so every line there slides sideways in the walk's frame (0.17 m a metre at n2302) and a
+            // broken or dotted line's next piece, 9 to 14 m on, fell outside the link's tolerance: lines that are
+            // painted read as missing (Y2 1 -> 4 at n2302 on 12-08). The slide of one section is the median step of
+            // the lines hit in it AND in the section before; hits are linked in the frame with that slide taken out.
+            var drift = new float[n]; var stepBuf = new List<float>(8);
+            for (int j = 1; j < n; j++)
+            {
+                stepBuf.Clear();
+                var s1 = st[j]; var s0 = st[j - 1];
+                for (int q = 0; q < s1.hn; q++)
+                {
+                    float x = hits[s1.h0 + q].x, bestD = 0.6f; bool got = false;
+                    for (int r0 = 0; r0 < s0.hn; r0++) { float d = x - hits[s0.h0 + r0].x; if (Mathf.Abs(d) < Mathf.Abs(bestD)) { bestD = d; got = true; } }
+                    if (got) stepBuf.Add(bestD);
+                }
+                stepBuf.Sort();
+                drift[j] = drift[j - 1] + (stepBuf.Count > 0 ? stepBuf[stepBuf.Count / 2] : 0f);
+            }
             for (int j = 0; j < n; j++)
             {
                 var s = st[j];
@@ -818,9 +837,9 @@ namespace PSXRacing.EditorTools
                     MgTrack best = null; float bd = float.MaxValue;
                     foreach (var tr in open)
                     {
-                        if (tr.lastJ == j || j - tr.lastJ > 7) continue;
-                        float tol = 0.3f + 0.08f * (j - tr.lastJ) * MgStepM;
-                        float dd = Mathf.Abs(hq.x - tr.lastX);
+                        if (tr.lastJ == j || j - tr.lastJ > 9) continue;
+                        float tol = 0.3f + 0.05f * (j - tr.lastJ) * MgStepM;
+                        float dd = Mathf.Abs((hq.x - drift[j]) - (tr.lastX - drift[tr.lastJ]));
                         if (dd <= tol && dd < bd) { bd = dd; best = tr; }
                     }
                     if (best == null) { best = new MgTrack { j0 = j }; tracks.Add(best); open.Add(best); }
@@ -828,7 +847,7 @@ namespace PSXRacing.EditorTools
                     if (hq.broken) best.brokenHits++; if (hq.yellow) best.yellowHits++;
                     if (hq.tk == LineModel.KEdgeM) best.edgeMHits++; else if (hq.tk == LineModel.KEdgeP) best.edgePHits++;
                 }
-                open.RemoveAll(tr => j - tr.lastJ > 7);
+                open.RemoveAll(tr => j - tr.lastJ > 9);
             }
             tracks.RemoveAll(tr => tr.hits < 2);
             foreach (var tr in tracks)
@@ -960,6 +979,7 @@ namespace PSXRacing.EditorTools
                     }
                     dump.Append('\t');
                     foreach (var b in bands[j]) dump.Append('[').Append(b.a.ToString("0.0", MgInv)).Append(' ').Append(b.b.ToString("0.0", MgInv)).Append(']');
+                    dump.Append('\t').Append(s.e.YAt(s.s).ToString("0.00", MgInv));   // the road's own solved height there
                     dump.Append('\n');
                 }
             }
