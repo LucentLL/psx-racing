@@ -583,6 +583,14 @@ namespace PSXRacing.EditorTools
                         if (s >= e.length) break;
                     }
                 }
+                // and 170 m round every node whose through pair the lane data changed (its trims change with no edge moved)
+                foreach (int nd in CityMeshes.MergeThroughNodes)
+                {
+                    var pn = map.nodes[nd];
+                    for (int tx = Mathf.FloorToInt((pn.x - 170f) / T); tx <= Mathf.FloorToInt((pn.x + 170f) / T); tx++)
+                        for (int tz = Mathf.FloorToInt((pn.y - 170f) / T); tz <= Mathf.FloorToInt((pn.y + 170f) / T); tz++)
+                            if (seenA.Add(((long)tx << 32) ^ (uint)tz)) tl.Append(tx).Append(' ').Append(tz).Append((char)10);
+                }
                 File.WriteAllText(Path.Combine(root, "city_sanity_merges_tiles.txt"), tl.ToString());
                 File.WriteAllLines(Path.Combine(root, "city_sanity_merges_align_log.txt"), CityMeshes.MergeAlignLog);
                 line($"  {CityMeshes.MergeAlignEdges.Count} edges moved, {seenA.Count} tiles (city_sanity_merges_tiles.txt)");
