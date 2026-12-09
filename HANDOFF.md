@@ -3,7 +3,7 @@
 ## FOLLOW-UP 22:20-22:45 (the coordinator's: frames and a limited gate, then the default) - read this first
 - **Default: `BarFixDefault = true`** (commit c30233df). The W-beam weld is behind its own sub-switch `PSX_CITY_BARFIX_BEAMS` (`CityMeshes.BarBeamsOn`, LAB row `barfixbeams`), **default OFF**: its frame was worse. PC109 needs a city re-bake to carry the fix.
 - **Line gate OLD | NEW on 255 road tiles** (the Uptown Loop box, 195 tiles, and the 60 tiles outside it that the fix changes most - 167 tiles in the whole city have a barrier piece moved by more than 2 cm), all 11 classes, places: SHIFT 211 | 211, SJOG 165 | 165, KINK 332 | 332, WIDTH 68 | 68, CONT 355 | 355, SURFACE 33 | 33, JUNCTION 82 | 82, MEDIAN 10 | 10, STEP 552 | 552, BARRIER 237 | 235, BRIDGE 3 | 3. (Run with the W-beam weld on; the W-beam weld draws nothing the gate reads.) The whole-city gate was still not run.
-- **Sheets, noon, OLD | NEW with crop and LOOK FOR** (`round3\sheets\B_*_noon.jpg`; I looked at each):
+- **Sheets, noon, OLD | NEW with crop and LOOK FOR** (`round3\b\sheets\B_*_noon.jpg`; I looked at each):
   - `B_gap` (his spot): BETTER - the dark slot through the median is closed.
   - `B_u00650`, `B_u00650b` (gore nose): BETTER - two crossing sloped walls with an open wedge between become one sloped wedge joined to both parapets. Its top reads a little streaked at a grazing angle in the close frame.
   - `B_gantry` (moved sign, from I-277): BETTER - the "US 29 Graham St" sign was hidden behind the Hamilton Street bridge; it now stands before it and reads.
