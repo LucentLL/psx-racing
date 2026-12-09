@@ -446,10 +446,13 @@ namespace PSXRacing.City
         /// side's lanes are added or dropped there; they are that side's leg's, so the other leg is the through road.
         /// Null: the lane data does not say (the builder's angle rule decides, as before).</summary>
         /// <summary>Nodes the lane-data rule is HELD BACK at, on the export it was measured on (PSX_CITY_MERGEFIX_ALL=1: none
-        /// held). n266 (a split of two ramps at I-77 / Brookshire, 12-09): with the rule its outer edge read the same
-        /// (5.59 -> 5.63 m, 34 deg) and the line gate rose there (SJOG +2, SHIFT +1, STEP +1, SURFACE +1): left as the
-        /// map's angles have it until its own geometry is worked on.</summary>
-        static readonly HashSet<int> MergeHeldNodes = new HashSet<int> { 266 };
+        /// held), 12-09. n266 (a split of two ramps at I-77 / Brookshire): with the rule its outer edge read the same
+        /// (5.59 -> 5.63 m, 34 deg) and the line gate rose there (SJOG +2, SHIFT +1, STEP +1, SURFACE +1). n2958 (two
+        /// ramps merging at I-77 / I-277 west): its numbers were better (outer edge 2.42 -> 1.26 m, 14.6 -> 9.6 deg; the
+        /// line gate 5 rows gone, 2 new) but the plan picture showed a piece of barrier about 17 m long standing in the
+        /// merged pavement between the lanes and square patches round it, and a new 2 m SURFACE patch at n639, the split
+        /// the merged ramp feeds 280 m on. Both stay as the map's angles have them until worked on in their own right.</summary>
+        static readonly HashSet<int> MergeHeldNodes = new HashSet<int> { 266, 2958 };
         const uint MergeHeldGraph = 0xb2aa3453u;
         static readonly bool MergeHeldOff = System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_ALL") == "1";
 
