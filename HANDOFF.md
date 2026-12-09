@@ -1,3 +1,33 @@
+# ROUND A STEP 3 12-09 afternoon (agent city-merges3; branch `city-merges3` on mountain-nm 82f1b264 = PC110, where PSX_CITY_MERGEFIX is ON; code e5dfd227 (the runs: a61ee0a4; the commit after it only puts the line gate back as it was); PUSHED, NOT merged, NOT built): the three small things left at the n2302 join - the seam at the gore's point, the wall's end, US 74's advance sign - each behind its own sub-switch, ON at n2302 only
+
+OLD = PC110 as shipped (the three sub-switches off), NEW = their defaults. Runs `*_t1_pc_*` (OLD), `*_t7_step_*` / `*_t8_*` (NEW).
+1. THE SEAM AT THE GORE'S POINT (`PSX_CITY_MERGEFIX_CUT`: unset = the zones at `MergeCutNodes` {2302}; `all` = every zone, NOT
+   proven, opt-in; `0` off). What it was: the host widens by its joining lanes in a span 2 cm long and that span was drawn in
+   the host's columns; the shoulder's strip - the one with the rumble strip in its texels - went from 3 m to 10 m wide across it,
+   a hairline of light specks across US 74's two lanes (not a square piece over I-277's line: the 12-09 morning reading was
+   wrong). Now, in that span: the widening strip takes plain pavement, the edge line next to it is not painted (the host's edge
+   line ENDS at the gore's point), the span goes through the plain path (`CityMeshes.EmitRibbon`), and the joining ribbon's
+   last section laps 4 cm over the host (`ApplyZoneCut`). Close plan (1.4 cm a pixel): the specks across the two lanes are
+   gone, a hair-thin dark line is left, a few specks remain for 2.5 m LEFT of the point. From the car 55 m back: 7 pixels differ.
+   Line gate, the 11 tiles: KINK 22 -> 21 places, SURFACE 8 -> 7, no class up. All three rows at the join (KINK, SURFACE, BARRIER) fall with
+   the line gate exactly as PC110's (`gate_t9_*`); places ALL 131 -> 128; rows within 160 m of n2302 19 -> 16 (PC109: 18).
+2. THE WALL'S END (`PSX_CITY_MERGEFIX_WALL`, =0 off). The gate's row was US 74's OWN left rail (the bridge parapet run on
+   along the ground): it ended 2.7 m past the gore's painted start, where US 74's left line is the gore's white line and the gate
+   has no edge line. It now ends 0.6 m before that start (`CityMeshes.MergeWallNear`, the rail quarters; 2 pieces fewer; and a
+   leg's rail within 0.6 m of the other leg's edge line is left out - none was). Gate BARRIER 14 -> 13 places. Round B's check,
+   9 tiles: M1 0 | 0, M2 1 | 1, M3 0 | 0, M4 3 | 3, M5 0 | 0, M5d 0 | 0; 218 joints welded both; the median is one line.
+3. THE ADVANCE GUIDE SIGN (`PSX_CITY_MERGEFIX_SIGN`, =0 off). The signs' walk upstream takes the straightest road into a join:
+   I-277 since the fix. Where the merge fix overruled the map's leg (`MergeSeatLeg`: n2302) the exit's sign is ALSO placed along
+   the map's own approach, at its own distance (half the gap to the exit before it along that road): exit e2354, 1/4 MILE, on
+   US 74 e2377 s 14, standing on the right roadside at (-1382, 3942). Signs on the 9 tiles 9 -> 10; M5 0, M5d 0. I-277's sign
+   is untouched. Tree crowns stand close round it in the frame.
+The line gate is untouched (an excuse for a zone's nose was tried and taken out again: not needed).
+NO-CHANGE check: his view from I-277 differs in 3 pixels of 7.9 million. The Merges check at n2302 reads the same (Y1 0 / 0, angle points 0 / 0, Y2 1 | 1), Bridges S1 4 | 4.
+Pictures `...\round3\a\sheets_s\`: `A_gore_plan.jpg` (the seam), `A_gore_noon/night.jpg`, `A_wall_noon/night/plan.jpg`,
+`A_sign_noon/night.jpg`, `A_spot_noon/night.jpg` (no change).
+NOT done: the cut city-wide (`all`: 834 zones, never run); the shoulders' rumble strips still end at the nose's station; the
+dotted aux line pattern between the joined lanes; n2958, n266 and the other merges as below.
+
 # PC110 12-09 10:36 (coordinator): PC109 + the bend at the I-277 / US 74 join fixed (PSX_CITY_MERGEFIX default ON, `lanes` = node 2302 alone); both shortcuts on PC110; ROADS FIRST is the owner's rule from here on
 
 **The owner, 12-09 about 01:10-01:20**, on my PC108 | PC109 picture with the S-bend of the yellow edge line marked in red: "so you opted to fix the gap in the median, but not the unrealistic bend in the highway road?" and "Continue, please, but logically the roads come first, everything is built around them. It doesn't make sense to fix the median, then the road, then have to fix the median again to match the new road." **Order of road work from now on: road shape and alignment first, then lane lines, then medians / barriers / walls, then roadside things; after any re-lay the dependent checks are re-run on the changed tiles.**
