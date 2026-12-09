@@ -79,12 +79,12 @@ namespace PSXRacing.City
 
         public static class LotEntStats
         {
-            public static int lots, usableBefore, served, repaired, derived, derivedSecond, onTrunk, nearJunction, throughStalls, farReach, longDrive, linked, left, connectors, throats, relaxed, gates, meetCut;
+            public static int lots, usableBefore, served, repaired, derived, derivedSecond, onTrunk, nearJunction, throughStalls, farReach, longDrive, linked, left, connectors, throats, relaxed, gates, meetCut, meetSingle, meetWide, kerbReturns;
             public static float ms, msUsable, msTouch, msDerive, kerbFillM;
             public static readonly List<string> leftAt = new List<string>();
-            public static void Reset() { lots = usableBefore = served = repaired = derived = derivedSecond = onTrunk = nearJunction = throughStalls = farReach = longDrive = linked = left = connectors = throats = relaxed = gates = meetCut = 0; ms = msUsable = msTouch = msDerive = 0f; leftAt.Clear(); }
+            public static void Reset() { lots = usableBefore = served = repaired = derived = derivedSecond = onTrunk = nearJunction = throughStalls = farReach = longDrive = linked = left = connectors = throats = relaxed = gates = meetCut = meetSingle = meetWide = kerbReturns = 0; ms = msUsable = msTouch = msDerive = 0f; leftAt.Clear(); }
             public static string Line() =>
-                (LotFixOn ? $"LOT FIX (PSX_CITY_LOTFIX) on: {relaxed} lots within {LotFixReachM:0} m of a street given a way in by the eased frontage rule, {meetCut} lots that meet a street ({LotFixMeetM:0} m) given a street curb cut and a paved way in by the drawn curb return's rule; {lotEntLeft.Count} left with none, {gates} of them given a 7.3 m gap in their kerb facing the nearest street (not a way in from a street: no curb cut there); " : "") +
+                (LotFixOn ? $"LOT FIX (PSX_CITY_LOTFIX) on: {relaxed} lots within {LotFixReachM:0} m of a street given a way in by the eased frontage rule, {meetCut} lots within {LotFixReachM:0} m given a street curb cut and a paved driveway by the drawn curb return's rule ({meetSingle} single-lane 3.6 m, {meetWide} 9.1 m, the rest 7.3 m); {lotEntLeft.Count} left with none (no long-reach kerb gaps: round L2); " : "") +
                 $"lot entrances ({(LotEntOn ? "ON" : "OFF (PSX_CITY_LOTENT=0)")}): {lots} lots; {usableBefore} had a usable entrance in the data, {served} reached through a lot that has one; " +
                 $"{repaired} entrances of the data paved through to their lot, {derived} derived on the street frontage (+{derivedSecond} second ones on a frontage over {LotEntTwoM:0} m; " +
                 $"{onTrunk} on a trunk road, {nearJunction} within {LotEntCornerM:0} m of a corner, {throughStalls} through a stall row (its lines taken out), {farReach} {LotEntReachM:0}-{LotEntFarReachM:0} m from the street, {longDrive} by a drive of {LotEntFarReachM:0}-{LotEntDriveReachM:0} m); " +
@@ -115,7 +115,9 @@ namespace PSXRacing.City
             var L = map.lots[li]; var b = L.box; var ring = L.ring;
             if (ring == null || ring.Length < 3) return false;
             leSegs.Clear(); leEdgeRange.Clear();
-            float R = LotFixMeetM + 16f;
+            // (round L2) every lot within 60 m of a street's drawn edge, not 15 m: the eased frontage's own reach
+            float reach = LotFixReachM;
+            float R = reach + 16f;
             map.EdgeSegsInRect(new Vector2(b.x - R, b.y - R), new Vector2(b.z + R, b.w + R), leSegs);
             foreach (int packed in leSegs)
             {
@@ -123,7 +125,7 @@ namespace PSXRacing.City
                 var e = map.edges[ei];
                 if (e.link || e.tunnel || e.bridge || e.a == e.b || e.cls >= 5 || si + 1 >= e.pts.Length) continue;
                 Vector2 a = e.pts[si], ab = e.pts[si + 1] - a;
-                float lim = LotFixMeetM + e.HalfMax;
+                float lim = reach + e.HalfMax;
                 bool near = false;
                 for (int k = 0; k < ring.Length && !near; k++)
                     if (RoadsideOccupancy.SegSegDistance(a, a + ab, ring[k], ring[(k + 1) % ring.Length]) < lim) near = true;
@@ -132,41 +134,58 @@ namespace PSXRacing.City
                 if (leEdgeRange.TryGetValue(ei, out var have)) rg = new Vector2(Mathf.Min(have.x, rg.x), Mathf.Max(have.y, rg.y));
                 leEdgeRange[ei] = rg;
             }
-            float half = LotEntThroatHalf;
-            float best = float.MaxValue; int bE = -1, bSide = 0; float bS = 0f; LotPathInfo bInfo = default;
+            // (round L2) THE DRIVEWAY'S WIDTH by the lot (NCDOT's driveway policy: one-way / single 12 ft, two-way 24 ft,
+            // a busy lot's up to 36 ft): a big lot 9.1 m, else 7.3 m; a small lot, or a frontage too short for two lanes
+            // clear of the corner, a single lane of 3.6 m
+            float area = LeRingArea(ring);
+            float[] halves = area >= LotFixBigM2 ? lfHalvesBig : area < LotFixSmallM2 ? lfHalvesSmall : lfHalvesMid;
+            float best = float.MaxValue; int bE = -1, bSide = 0; float bS = 0f, bHalf = 0f; LotPathInfo bInfo = default;
             // (the record) why no place: the edges whose whole stretch along the lot lies within a drawn curb return,
             // and the path's own reasons at the places outside them (the side the lot is on)
-            int inReturn = 0, tried = 0; leMeetWhy.Clear();
+            int inReturn = 0, tried = 0, nearDrive = 0; leMeetWhy.Clear();
             var sbR = new System.Text.StringBuilder();
-            foreach (var kv in leEdgeRange)
+            foreach (float half in halves)
             {
-                var e = map.edges[kv.Key];
-                float cA = LeMeetCorner(map, tr, e, e.a, half), cB = LeMeetCorner(map, tr, e, e.b, half);
-                float lo = Mathf.Max(kv.Value.x, cA);
-                float hi = Mathf.Min(kv.Value.y, e.length - cB);
-                if (hi < lo)
+                if (bE >= 0) break;   // the widest width that has a place
+                inReturn = 0;
+                foreach (var kv in leEdgeRange)
                 {
-                    inReturn++;
-                    if (sbR.Length < 160) sbR.Append($" e{e.index} [{kv.Value.x:0.0}-{kv.Value.y:0.0} of {e.length:0.0} m; clear from {cA:0.0} to {e.length - cB:0.0}]");
-                    continue;
-                }
-                int n = Mathf.Max(1, Mathf.CeilToInt((hi - lo) / 0.5f));
-                for (int side = -1; side <= 1; side += 2)
-                    for (int k = 0; k <= n; k++)
+                    var e = map.edges[kv.Key];
+                    float cA = LeMeetCorner(map, tr, e, e.a, half), cB = LeMeetCorner(map, tr, e, e.b, half);
+                    float lo = Mathf.Max(kv.Value.x, cA);
+                    float hi = Mathf.Min(kv.Value.y, e.length - cB);
+                    if (hi < lo)
                     {
-                        float s = lo + (hi - lo) * k / n;
-                        if (e.ElevatedAt(s)) continue;
-                        tried++;
-                        if (!LotPath(map, e, s, side, 0f, li, LotFixMeetM + 6f, false, false, false, out var info))
-                        {
-                            if (info.why != "the lot is not reached") leMeetWhy[info.why] = (leMeetWhy.TryGetValue(info.why, out int c0) ? c0 : 0) + 1;
-                            continue;
-                        }
-                        if (!LotPathFirstIs(map, info, li)) { leMeetWhy["another lot's asphalt first"] = (leMeetWhy.TryGetValue("another lot's asphalt first", out int c1) ? c1 : 0) + 1; continue; }
-                        float score = info.gap + (info.stallsAcross ? 4f : 0f) + e.cls * 3f;
-                        if (score < best) { best = score; bE = e.index; bS = s; bSide = side; bInfo = info; }
+                        inReturn++;
+                        if (sbR.Length < 160) sbR.Append($" e{e.index} [{kv.Value.x:0.0}-{kv.Value.y:0.0} of {e.length:0.0} m; clear from {cA:0.0} to {e.length - cB:0.0}]");
+                        continue;
                     }
+                    int n = Mathf.Max(1, Mathf.CeilToInt((hi - lo) / 0.5f));
+                    for (int side = -1; side <= 1; side += 2)
+                        for (int k = 0; k <= n; k++)
+                        {
+                            float s = lo + (hi - lo) * k / n;
+                            if (e.ElevatedAt(s)) continue;
+                            // clear of the other driveways on this side of this street (their throats 3 m apart)
+                            bool clash = false;
+                            foreach (var oe in ents)
+                                if (oe.edge == e.index && oe.side == side && Mathf.Abs(oe.s - s) < half + oe.half + LotFixDriveGapM) { clash = true; break; }
+                            if (clash) { nearDrive++; continue; }
+                            tried++;
+                            // (round L2: and no metre steeper than 20 % on the way: the audit's own test as built)
+                            if (!LotPath(map, e, s, side, 0f, li, reach, false, false, true, out var info))
+                            {
+                                if (info.why != "the lot is not reached") leMeetWhy[info.why] = (leMeetWhy.TryGetValue(info.why, out int c0) ? c0 : 0) + 1;
+                                continue;
+                            }
+                            if (!LotPathFirstIs(map, info, li)) { leMeetWhy["another lot's asphalt first"] = (leMeetWhy.TryGetValue("another lot's asphalt first", out int c1) ? c1 : 0) + 1; continue; }
+                            if (half < 3f && !LeSingleFits(map, li, info, half)) { leMeetWhy["the lot narrower than the lane there"] = (leMeetWhy.TryGetValue("the lot narrower than the lane there", out int c3) ? c3 : 0) + 1; continue; }
+                            float score = info.gap + (info.stallsAcross ? 4f : 0f) + e.cls * 3f;
+                            if (score < best) { best = score; bE = e.index; bS = s; bSide = side; bInfo = info; bHalf = half; }
+                        }
+                }
             }
+            if (bE < 0 && nearDrive > 0 && leMeetWhy.Count == 0) leMeetWhy["every place within 3 m of another driveway"] = nearDrive;
             if (bE < 0)
             {
                 string why = leMeetWhy.Count == 0 ? (inReturn > 0 ? "every stretch along it within a junction's drawn curb return" : "not reached square off the street") : "";
@@ -176,10 +195,26 @@ namespace PSXRacing.City
                 return false;
             }
             var be = map.edges[bE];
-            ents.Add(new CityMap.LotEntrance { edge = bE, s = bS, side = (sbyte)bSide, half = half });
-            LotEntCorridor(map, be, bS, bSide, half, li, bInfo.gap, lots);
-            if (bInfo.stallsAcross) LotEntClearStalls(map.lots[li], bInfo.mouth, bInfo.n, bInfo.t, half, bInfo.gap);
-            if (LotFixMeetAt.Count < 80) LotFixMeetAt.Add($"lot {li} ({0.5f * (b.x + b.z):0}, {0.5f * (b.y + b.w):0}): e{bE} s {bS:0.0} side {bSide}, {bInfo.gap:0.0} m from the pavement");
+            ents.Add(new CityMap.LotEntrance { edge = bE, s = bS, side = (sbyte)bSide, half = bHalf });
+            LotEntCorridor(map, be, bS, bSide, bHalf, li, bInfo.gap, lots);
+            if (bInfo.stallsAcross) LotEntClearStalls(map.lots[li], bInfo.mouth, bInfo.n, bInfo.t, bHalf, bInfo.gap);
+            if (bHalf < 3f) LotEntStats.meetSingle++; else if (bHalf > 4f) LotEntStats.meetWide++;
+            if (LotFixMeetAt.Count < 80) LotFixMeetAt.Add($"lot {li} ({0.5f * (b.x + b.z):0}, {0.5f * (b.y + b.w):0}): e{bE} s {bS:0.0} side {bSide}, {2f * bHalf:0.0} m wide, {bInfo.gap:0.0} m from the pavement");
+            return true;
+        }
+        /// <summary>(round L2) the driveway widths a meet cut tries, widest first (halves): a lot of 4000 m2 or more
+        /// (about 150 stalls) 9.1 m then 7.3; under 600 m2 (about 20 stalls) a single lane of 3.6 m; else 7.3 then 3.6.</summary>
+        const float LotFixBigM2 = 4000f, LotFixSmallM2 = 600f, LotFixDriveGapM = 3f;
+        static readonly float[] lfHalvesBig = { 4.55f, 3.65f }, lfHalvesMid = { 3.65f, 1.8f }, lfHalvesSmall = { 1.8f };
+        /// <summary>A single lane's way in: the car's width of the lot's own asphalt 3 m in (LotPath read 3 m wide).</summary>
+        static bool LeSingleFits(CityMap map, int li, in LotPathInfo info, float half)
+        {
+            for (float dd = 1f; dd <= LotEntInM + 1e-3f; dd += 1f)
+                for (int k = -1; k <= 1; k += 2)
+                {
+                    var q = info.mouth + info.n * (info.gap + dd) + info.t * (k * Mathf.Min(half, LotEntCarHalf));
+                    if (LotPavementAt(map, q) < 0) return false;
+                }
             return true;
         }
         public static readonly List<string> LotFixMeetAt = new List<string>();
@@ -201,8 +236,10 @@ namespace PSXRacing.City
             float w = 0f;
             foreach (int oi in ne) if (oi != e.index) w = Mathf.Max(w, map.edges[oi].HalfMax);
             float fan = tr != null ? tr.TrimAt(e, node) : 0f;
-            return half + Mathf.Max(fan + LotFixReturnM, w + LotFixCrossM);
+            // (round L2) the brief's rule: the throat 1.5 m clear of the junction's drawn curb return (was 0.5 m)
+            return half + Mathf.Max(fan + LotFixReturn2M, w + LotFixCrossM);
         }
+        const float LotFixReturn2M = 1.5f;
         /// <summary>How far past the street's walk a lot left with no way in keeps no kerb on its street side
         /// (never a ring shut all round where a street is that near).</summary>
         const float LotFixOpenM = 8f;
@@ -780,6 +817,19 @@ namespace PSXRacing.City
                         bool would = LotCurbHere(map, li, m, outw);
                         lotEntThroatsOff = false;
                         if (!would) continue;                                          // no kerb there, throat or not
+                        // (round L2: "trimmed kerbs end with a return, never a stub") the end a throat cut turns out along
+                        // the way's side in a quarter circle (1 m) and comes down to the ground there (LOT FIX on)
+                        if (LotFixOn)
+                        {
+                            bool cutA = (qa - pa).sqrMagnitude > 1e-4f, cutB = (qb - pb).sqrMagnitude > 1e-4f;
+                            float len0 = (qb - qa).magnitude;
+                            float rr = Mathf.Min(LeReturnR, (cutA && cutB ? 0.45f : 0.9f) * len0);
+                            if (rr > 0.2f)
+                            {
+                                if (cutA) { var u = (qa - qb) / len0; var s0 = qa - u * rr; EmitLotKerbReturn(map, o, bk, s0, u, outw, rr); qa = s0; }
+                                if (cutB) { var u = (qb - qa).normalized; var s0 = qb - u * rr; EmitLotKerbReturn(map, o, bk, s0, u, outw, rr); qb = s0; }
+                            }
+                        }
                         for (int q = 0; q < 4; q++)
                         {
                             var ca = qa + outw * lotCurbU[q]; var cb = qb + outw * lotCurbU[q];
@@ -795,6 +845,45 @@ namespace PSXRacing.City
                     }
                 }
             }
+        }
+
+        /// <summary>(round L2) a cut lot kerb's return: its radius.</summary>
+        const float LeReturnR = 1.0f;
+        static readonly Vector3[] leRetA = new Vector3[4], leRetB = new Vector3[4];
+
+        /// <summary>
+        /// A LOT KERB'S RETURN (round L2): from <paramref name="s0"/>, heading <paramref name="u"/> (toward the
+        /// opening), the kerb turns a quarter circle of radius <paramref name="r"/> out from the lot (toward
+        /// <paramref name="outw"/>), so it ends along the way's side, and over its last third comes down under the
+        /// ground: the end of a real lot's curb at a driveway, not a cut stub. The walks' own profile, bucket and mapping.
+        /// </summary>
+        static void EmitLotKerbReturn(CityMap map, Vector3 o, Bucket bk, Vector2 s0, Vector2 u, Vector2 outw, float r)
+        {
+            var c = s0 + outw * r;
+            const int N = 4;
+            float arc = 0.5f * Mathf.PI * r;
+            for (int seg = 0; seg < N; seg++)
+            {
+                for (int end = 0; end < 2; end++)
+                {
+                    float th = (seg + end) * (0.5f * Mathf.PI) / N;
+                    var p = c - outw * (r * Mathf.Cos(th)) + u * (r * Mathf.Sin(th));
+                    var prof = outw * Mathf.Cos(th) - u * Mathf.Sin(th);   // toward the land (the circle's middle)
+                    float f = Mathf.Clamp01((0.5f * Mathf.PI - th) / (0.5f * Mathf.PI / 3f));
+                    var dst = end == 0 ? leRetA : leRetB;
+                    for (int q = 0; q < 4; q++)
+                    {
+                        var cq = p + prof * lotCurbU[q];
+                        dst[q] = new Vector3(cq.x - o.x, LatticeY(map, cq.x, cq.y) + Mathf.Lerp(-0.03f, lotCurbH[q], f), cq.y - o.z);
+                    }
+                }
+                float uA = arc * seg / N, uB = arc * (seg + 1) / N;
+                for (int q = 0; q < 3; q++)
+                    bk.Up(leRetA[q], leRetA[q + 1], leRetB[q + 1], leRetB[q],
+                          new Vector2(uA / WalkTexM, lotCurbU[q] / WalkTexM), new Vector2(uA / WalkTexM, lotCurbU[q + 1] / WalkTexM),
+                          new Vector2(uB / WalkTexM, lotCurbU[q + 1] / WalkTexM), new Vector2(uB / WalkTexM, lotCurbU[q] / WalkTexM));
+            }
+            LotEntStats.kerbReturns++;
         }
 
         // ---- the ways into the lots (the kerb's exact opening) -----------------
@@ -1317,7 +1406,17 @@ namespace PSXRacing.City
         /// caches are rebuilt after it): see the header. Deterministic from
         /// the map alone, in lot order.
         /// </summary>
+        /// <summary>(round L2) the pass is working (LotCurbHere leaves the ground fix's strip rule out: the bytes do not depend on it).</summary>
+        [System.ThreadStatic] static bool lotEntPassRunning;
+
         public static void InstallLotEntrances(CityMap map)
+        {
+            lotEntPassRunning = true;
+            try { InstallLotEntrancesBody(map); }
+            finally { lotEntPassRunning = false; }
+        }
+
+        static void InstallLotEntrancesBody(CityMap map)
         {
             lotEntQuads.Clear(); lotEntMapFor = map; lotEntRampByTile = null; lotEntStallsWas.Clear(); lotEntStallsNow.Clear();
             lotEntWays.Clear(); lotEntWaysByTile = null; lotEntThroatQuads.Clear(); lotEntLeft.Clear(); LotFixWhyCount.Clear(); LotFixWhyAt.Clear();
@@ -1554,7 +1653,8 @@ namespace PSXRacing.City
                             }
                         }
                         // (fix round, the review's L-2) a lot that MEETS a street: its curb cut by the drawn curb return
-                        if (!got && LotMeetsStreet(map, li, LotFixMeetM))
+                        // (round L2: every lot within 60 m, the driveway's width by the lot)
+                        if (!got)
                         {
                             if (meetTrims == null) meetTrims = ComputeTrims(map);
                             if (LotFixMeetCut(map, li, meetTrims, ents, lots)) { LotEntStats.meetCut++; got = true; }
@@ -1575,7 +1675,8 @@ namespace PSXRacing.City
             for (int li = 0; li < nl; li++)
             {
                 if (!target[li] || usable[li]) continue;
-                if (LotFixOn) { lotEntLeft.Add(li); if (LotFixGate(map, li)) LotEntStats.gates++; }
+                // (round L2: the brief - "a kerb gap toward a street 2.5 km away is not a way in") no LotFixGate
+                if (LotFixOn) lotEntLeft.Add(li);
                 LotEntStats.left++;
                 var b = map.lots[li].box;
                 if (LotEntStats.leftAt.Count < 400) LotEntStats.leftAt.Add($"lot {li} ({0.5f * (b.x + b.z):0}, {0.5f * (b.y + b.w):0}): {whyNot[li]}");
@@ -1611,7 +1712,7 @@ namespace PSXRacing.City
         const uint LotEntMagic = 0x544E454Cu;   // "LENT"
         /// <summary>Bump when the rule changes: a kept result of another version is not read.
         /// (city faults 12-07) 3 with the LOT FIX on: the eased frontage's lots, and the lots left with none, kept too.</summary>
-        static int LotEntVersion => LotFixOn ? 4 : 2;   // (fix round 12-07: 4, the meet cuts)
+        static int LotEntVersion => LotFixOn ? 5 : 2;   // (fix round 12-07: 4, the meet cuts; round L2: 5, the meet cuts within 60 m, no gates)
         /// <summary>Where the last pass's result came from.</summary>
         public static string LotEntSource = "";
         static uint lotEntKey;
@@ -1790,6 +1891,8 @@ namespace PSXRacing.City
             public byte[] state;
             /// <summary>Per lot (city faults 12-07, CitySanity L1): shut all round (kerb, wall or uncut street curb on every side).</summary>
             public bool[] shut;
+            /// <summary>Per lot (round L2, CitySanity L1d): the entrance whose as-built path reached it (-1: none of its own).</summary>
+            public int[] best;
             public string[] why;
             public float[] areaM2;
             public readonly SortedDictionary<string, int> whyCount = new SortedDictionary<string, int>();
@@ -1874,7 +1977,8 @@ namespace PSXRacing.City
             if (proc != null) lampBuildings = proc;
             leTrims = trims; leProc = proc;
             int nl = map.lots.Length;
-            A.state = new byte[nl]; A.why = new string[nl]; A.areaM2 = new float[nl]; A.shut = new bool[nl];
+            A.state = new byte[nl]; A.why = new string[nl]; A.areaM2 = new float[nl]; A.shut = new bool[nl]; A.best = new int[nl];
+            for (int li = 0; li < nl; li++) A.best[li] = -1;
             A.dataEntrances = map.lotEntrances != null ? map.lotEntrances.Length : 0;
             int osmEnd = map.stationLotsFrom >= 0 ? map.stationLotsFrom : nl;
             var target = new bool[nl];
@@ -1887,7 +1991,8 @@ namespace PSXRacing.City
             {
                 if (map.lots[li].ring == null || map.lots[li].ring.Length < 3) continue;
                 if (OverPropLot(map.lots[li])) { if (target[li]) A.propLots++; target[li] = false; continue; }
-                bool ok = LotHasUsableEntrance(map, li, true, out bool reached, out _, out string why);
+                bool ok = LotHasUsableEntrance(map, li, true, out bool reached, out int bestEnt, out string why);
+                if (ok) A.best[li] = bestEnt;
                 // (an aisle or a driveway with its own entrance leads on into the lots it joins)
                 if (ok) { queue.Enqueue(li); seen[li] = true; }
                 if (!target[li]) continue;
@@ -1946,6 +2051,10 @@ namespace PSXRacing.City
         }
 
         public static float LotRingAreaForTools(Vector2[] r) => LeRingArea(r);
+        /// <summary>For the tools (round L2): do two lots join asphalt to asphalt (the pass's and the audit's own test)?</summary>
+        public static bool LotsTouchForTools(CityMap map, int a, int b) => LotsTouch(map, a, b);
+        /// <summary>For the tools (round L2): an entrance this pass added, with the pass switched off (LotEntSet).</summary>
+        public static bool LotEntranceHiddenForTools(CityMap map, int i) => LotEntHiddenEntrance(map, i);
         /// <summary>For the tools: the walk as the walk code has it on this side of the street (0: none), and whether its curb is cut at an opening (a roll curb is driven over).</summary>
         public static float WalkWidthForTools(CityMap map, CityMap.Edge e, int side) => WalkSide(map, e, side) ? Cs3WalkW(map, e) : 0f;
         public static bool CurbCutForTools(CityMap map, CityMap.Edge e) => !Cs3NoCut(map, e);

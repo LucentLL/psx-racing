@@ -1993,8 +1993,56 @@ namespace PSXRacing.City
                     }
                     uAcc += len;
                 }
+                // (round L2, the ground fix's gaps: CityMeshes.GroundFix.cs) THE KERB TURNS ITS CORNERS: where the ring turns
+                // outward (a convex corner of the lot) the two kerb pieces ended square at the corner and the ground showed in
+                // the wedge between them (round L's G2, "at a lot's edge"); the kerb now runs on round the corner, its profile
+                // swept about the corner point
+                if (GroundCornersOn) EmitLotCurbCorners(map, li, r, sgn, o, min, bk);   // (fix round: a sub-switch, PSX_CITY_GROUNDFIX_CORNERS=1)
             }
         }
+
+        static void EmitLotCurbCorners(CityMap map, int li, Vector2[] r, float sgn, Vector3 o, Vector2 min, Bucket bk)
+        {
+            int n = r.Length;
+            for (int i = 0; i < n; i++)
+            {
+                Vector2 v = r[i], pv = r[(i + n - 1) % n], nx = r[(i + 1) % n];
+                if (v.x < min.x || v.x >= min.x + TileSize || v.y < min.y || v.y >= min.y + TileSize) continue;
+                var d0 = v - pv; var d1 = nx - v;
+                float l0 = d0.magnitude, l1 = d1.magnitude;
+                if (l0 < 0.05f || l1 < 0.05f) continue;
+                float cr = d0.x * d1.y - d0.y * d1.x;
+                if (cr * sgn <= 1e-6f * l0 * l1) continue;   // a convex corner of the lot only (its outward normals part)
+                var o0 = new Vector2(d0.y, -d0.x) / l0 * sgn; var o1 = new Vector2(d1.y, -d1.x) / l1 * sgn;
+                // the two pieces that meet here: both laid?
+                int k0 = Mathf.Max(1, Mathf.CeilToInt(l0 / 4f)), k1 = Mathf.Max(1, Mathf.CeilToInt(l1 / 4f));
+                var m0 = v - d0 * (0.5f / k0); var m1 = v + d1 * (0.5f / k1);
+                if (!LotCurbHere(map, li, m0, o0) || !LotCurbHere(map, li, m1, o1)) continue;
+                float ang = Vector2.SignedAngle(o0, o1);
+                int steps = Mathf.Max(1, Mathf.CeilToInt(Mathf.Abs(ang) / 30f));
+                for (int s = 0; s < steps; s++)
+                {
+                    for (int e = 0; e < 2; e++)
+                    {
+                        float a = ang * (s + e) / steps * Mathf.Deg2Rad;
+                        var nr = new Vector2(o0.x * Mathf.Cos(a) - o0.y * Mathf.Sin(a), o0.x * Mathf.Sin(a) + o0.y * Mathf.Cos(a));
+                        var dst = e == 0 ? lotCurbA : lotCurbB;
+                        for (int q = 0; q < 4; q++)
+                        {
+                            var c = v + nr * lotCurbU[q];
+                            dst[q] = new Vector3(c.x - o.x, LatticeY(map, c.x, c.y) + lotCurbH[q], c.y - o.z);
+                        }
+                    }
+                    for (int q = 0; q < 3; q++)
+                        bk.Up(lotCurbA[q], lotCurbA[q + 1], lotCurbB[q + 1], lotCurbB[q],
+                              new Vector2(0f, lotCurbU[q] / WalkTexM), new Vector2(0f, lotCurbU[q + 1] / WalkTexM),
+                              new Vector2(0.2f / WalkTexM, lotCurbU[q + 1] / WalkTexM), new Vector2(0.2f / WalkTexM, lotCurbU[q] / WalkTexM));
+                }
+                LotCornerStats++;
+            }
+        }
+        /// <summary>(round L2) lot kerb corners turned (the count since the last reset of the tools).</summary>
+        public static int LotCornerStats;
 
         static readonly HashSet<int> lotCurbSegs = new HashSet<int>();
 
@@ -2012,7 +2060,9 @@ namespace PSXRacing.City
             // walk as well (whichever is wider: a kerb only goes, never comes); and a lot the pass left with no way in
             // keeps no kerb within 8 m of a street's walk - never a ring shut all round with a street that near
             bool fix = LotFixOn;
-            float open = fix && lotEntMapFor == map && lotEntLeft.Contains(li) ? LotFixOpenM : 3f;
+            // (round L2) no 8 m opening for a lot left with no way in any more: its street's curb is not cut, so it was no
+            // way in, and its kerb ended mid-edge (a stub); a lot within 60 m of a street gets a real driveway instead
+            float open = 3f;
             foreach (int packed in lotCurbSegs)
             {
                 var e = map.edges[packed >> 12];
@@ -2040,6 +2090,11 @@ namespace PSXRacing.City
                 var r = map.lots[lj].ring;
                 if (r != null && InRing(r, land)) return false;
             }
+            // (round L2, the ground fix's gaps, CityMeshes.GroundFix.cs) no kerb facing a lot's asphalt across a strip of
+            // ground under 2 m (two lots the map drew a hand apart, a lot's own narrow inlet): the strip is paved instead
+            // (LotGapPaveAt) - the kerbs that faced each other there shut one lot off from the next (the owner's shot 2)
+            // (not while the lot entrance pass works: its kept result, charlotte_lotent*.bytes, is the same either way)
+            if (GroundLotGapsOn && !lotEntPassRunning && LotAcrossNarrowGap(map, m, outw)) return false;
             return true;
         }
 
