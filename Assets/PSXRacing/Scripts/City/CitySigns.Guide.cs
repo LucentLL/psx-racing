@@ -182,16 +182,28 @@ namespace PSXRacing.City
                     // join than the map's angles had (n2302: I-277, not US 74), this walk follows the new one and the
                     // exit's advance sign left the other road's side. BOTH approaches lead to the exit: the map's own
                     // leg gets the sign it had, on the ground, where the same walk puts it along that leg.
-                    if (CityMeshes.MergeSignOn && ground && BackAlong(map, e, e.length, back, out var ae2, out float aS2, mapLegs: true) && ae2 != ae
+                    // (its distance is its own: half the gap to the exit before it ALONG THAT APPROACH, as the main walk's is)
+                    float miles2 = milesNominal, back2 = milesNominal * MileM; bool alt = CityMeshes.MergeSignOn && ground;
+                    if (alt && S2Density)
+                    {
+                        float gap2 = PrevExitGap(map, e, true);
+                        if (milesNominal > 0.75f && gap2 < MileM + 150f) alt = false;
+                        else if (milesNominal < 0.75f && gap2 < 0.5f * MileM + 150f)
+                        {
+                            if (gap2 < 300f) alt = false;
+                            else { back2 = gap2 * 0.5f; miles2 = Mathf.Max(0.25f, Mathf.Round(back2 / MileM * 4f) / 4f); }
+                        }
+                    }
+                    if (alt && BackAlong(map, e, e.length, back2, out var ae2, out float aS2, mapLegs: true) && ae2 != ae
                         && MinLanesBack(map, ae2, 400f) <= 3)
                     {
                         var p2 = ae2.PointAt(aS2); var t2 = ae2.TangentAt(aS2);
                         bool near2 = false;
                         foreach (var (q, tq, _) in overhead)
                             if ((q - p2).sqrMagnitude < SiteSpacingM * SiteSpacingM && Vector2.Dot(t2, tq) > 0.5f) { near2 = true; break; }
-                        sites.Add(new Site { kind = GuideKind.Advance, exitEdge = ei, edge = ae2.index, s = aS2, miles = miles, nominal = p2, ground = true, groundOnly = near2 });
+                        sites.Add(new Site { kind = GuideKind.Advance, exitEdge = ei, edge = ae2.index, s = aS2, miles = miles2, nominal = p2, ground = true, groundOnly = near2 });
                         MergeSignsAdded++;
-                        Debug.Log($"[MergeFix] advance sign for exit e{ei} ({miles:0.00} mi) also on the map's own approach: e{ae2.index} '{ae2.name}' s {aS2:0} ({p2.x:0}, {p2.y:0}); the walk's: e{ae.index} '{ae.name}' s {aS:0}; ground only {near2}");
+                        Debug.Log($"[MergeFix] advance sign for exit e{ei} ({miles2:0.00} mi) also on the map's own approach: e{ae2.index} '{ae2.name}' s {aS2:0} ({p2.x:0}, {p2.y:0}); the walk's: e{ae.index} '{ae.name}' s {aS:0} ({miles:0.00} mi); ground only {near2}");
                     }
                     // (the lanes where the sign stands: an auxiliary lane begun nearer the exit is not there yet)
                     if (ground && MinLanesBack(map, ae, 400f) > 3) ground = false;

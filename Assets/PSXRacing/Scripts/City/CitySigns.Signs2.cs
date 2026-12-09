@@ -127,7 +127,7 @@ namespace PSXRacing.City
         /// <summary>How far back along the carriageway the previous exit
         /// diverges (a one-way link leaving it), from this exit's diverge;
         /// float.MaxValue past two miles.</summary>
-        static float PrevExitGap(CityMap map, CityMap.Edge e)
+        static float PrevExitGap(CityMap map, CityMap.Edge e, bool mapLegs = false)
         {
             float dist = e.length;
             var cur = e;
@@ -148,6 +148,8 @@ namespace PSXRacing.City
                     float d = Vector2.Dot(o.TangentAt(o.length), t0);
                     if (d > best) { best = d; prev = o; }
                 }
+                // (round A) the leg the MAP's angles ran straight through this join (see BackAlong)
+                if (mapLegs && CityMeshes.MergeMapLeg(n, out int ml) && map.edges[ml].b == n && IsMainline(map.edges[ml])) prev = map.edges[ml];
                 if (prev == null) break;
                 cur = prev; dist += cur.length;
             }
