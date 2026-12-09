@@ -83,7 +83,7 @@ namespace PSXRacing.EditorTools
             var sb = new StringBuilder();
             void A(int bit, string s) { if ((k & bit) != 0) { if (sb.Length > 0) sb.Append('+'); sb.Append(s); } }
             A(BkEdge, "slab edge open"); A(BkRail, "parapet open"); A(BkUnder, "no soffit under the deck"); A(BkFill, "under the approach");
-            A(BkBackRoad, "through the deck (the road on top, from below)"); A(BkBackBarrier, "through a parapet or wall (its back)");
+            A(BkBackRoad, "through the deck (the road on top from below)"); A(BkBackBarrier, "through a parapet or wall (its back)");
             A(BkBackStructure, "through a girder or pier (its back)"); A(BkBackOther, "through another piece (its back)");
             return sb.ToString();
         }
