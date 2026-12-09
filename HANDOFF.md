@@ -1,4 +1,19 @@
-# ROUND B 12-08 19:15-22:20 (agent city-barriers3; branch `city-barriers3` from mountain-nm b755fe4c; PUSHED, NOT merged, NOT built): barriers, walls and rails as one line | the owner's missing chunk of median at I-277 / US 74 BRIDGED | whole city M1 gaps 96 -> 30, M2 steps 354 -> 36, M4a in the air 34 -> 41 (WORSE) | LINE GATE NOT RUN | switch PSX_CITY_BARFIX default OFF (recommended) | shipping the fix needs a CITY RE-BAKE
+# ROUND B 12-08 19:15-22:45 (agent city-barriers3; branch `city-barriers3` from mountain-nm b755fe4c; PUSHED, NOT merged, NOT built): barriers, walls and rails as one line | the owner's missing chunk of median at I-277 / US 74 BRIDGED | whole city M1 gaps 96 -> 30, M2 steps 354 -> 36, M4a in the air 34 -> 41 | line gate on 255 tiles: no class rises | switch PSX_CITY_BARFIX default ON, its W-beam part (PSX_CITY_BARFIX_BEAMS) default OFF | the build needs a CITY RE-BAKE
+
+## FOLLOW-UP 22:20-22:45 (the coordinator's: frames and a limited gate, then the default) - read this first
+- **Default: `BarFixDefault = true`** (commit c30233df). The W-beam weld is behind its own sub-switch `PSX_CITY_BARFIX_BEAMS` (`CityMeshes.BarBeamsOn`, LAB row `barfixbeams`), **default OFF**: its frame was worse. PC109 needs a city re-bake to carry the fix.
+- **Line gate OLD | NEW on 255 road tiles** (the Uptown Loop box, 195 tiles, and the 60 tiles outside it that the fix changes most - 167 tiles in the whole city have a barrier piece moved by more than 2 cm), all 11 classes, places: SHIFT 211 | 211, SJOG 165 | 165, KINK 332 | 332, WIDTH 68 | 68, CONT 355 | 355, SURFACE 33 | 33, JUNCTION 82 | 82, MEDIAN 10 | 10, STEP 552 | 552, BARRIER 237 | 235, BRIDGE 3 | 3. (Run with the W-beam weld on; the W-beam weld draws nothing the gate reads.) The whole-city gate was still not run.
+- **Sheets, noon, OLD | NEW with crop and LOOK FOR** (`round3\sheets\B_*_noon.jpg`; I looked at each):
+  - `B_gap` (his spot): BETTER - the dark slot through the median is closed.
+  - `B_u00650`, `B_u00650b` (gore nose): BETTER - two crossing sloped walls with an open wedge between become one sloped wedge joined to both parapets. Its top reads a little streaked at a grazing angle in the close frame.
+  - `B_gantry` (moved sign, from I-277): BETTER - the "US 29 Graham St" sign was hidden behind the Hamilton Street bridge; it now stands before it and reads.
+  - `B_u08450` (the same sign's leg, from under the bridge): BETTER for the leg (gone from behind the deck's edge). SIDE EFFECT: a tree now grows where the leg stood (trees keep clear of signs); its place against the deck was not checked.
+  - `B_railend` (height weld): BETTER - a low stub and a square step with a dark hole under it become one ramp up to the parapet.
+  - `B_rule1`, `B_rule2` (bridged gaps picked by rule), `B_u06250` (bridged parapets): BETTER - the slots are closed; u06250's change is small.
+  - `B_jersey` (Jersey to rail): BETTER - the square shoulder is one loft. `B_notch` (Exit 3B wall): BETTER, small - the stepped cap at the corner is one height.
+  - `B_wbeam` (W-beam weld): WORSE - the two rails it joins are turned-down terminals; joined, the rail dives to the ground and comes up (a V). Hence the sub-switch. `B_wbeam_three_noon.jpg`: OLD | weld on | shipping default; at the shipping default that crop is pixel-identical to OLD, and the nose frame is pixel-identical to NEW.
+  - `B_u02250`, `B_u02050`, `B_u00850`: SAME (no-change checks: 0, 60 and 7 pixels of 7.9 million differ).
+- Still open from below: M4a's 8 bridge pieces over an open slot in the median strip; night frames; the whole-city gate; the other SANITY parts; the tree at u08450.
 
 The coordinator stopped the round at 21:45 (allowance). NOT done: the whole-city line gate, every picture but the owner's spot at noon, the other SANITY parts. Everything below is from the fix code a60d4521 with `PSX_CITY_BARFIX=0` for OLD and `=1` for NEW, each in its own editor, sandbox `C:\Users\mcgee\PSXWork\PSXPerf2`, edit mode, batch, silent. Files: `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\round3\b\out\` (`sanity_barriers_city_old.txt`, `sanity_barriers_city_new.txt`, `sanity_M_city_old.csv`, `sanity_M_city_new.csv`, `bar_pieces_*`, `bar_tiles_*`, `bar_spots_*`, `bar_signs_*`); the sheet in `...\round3\b\sheets\`.
 
@@ -35,7 +50,7 @@ The coordinator stopped the round at 21:45 (allowance). NOT done: the whole-city
 - The weld's own clock: 0.1 ms a tile on average, 0.6 s for the whole city; the slowest tile 13.5 ms in one run and 8.5 ms in another: on the densest tile it is over the 8 ms mark for one live-build step.
 
 ## Switch
-`PSX_CITY_BARFIX` (`CityMeshes.BarFixOn`; `BarFixDefault = false` as committed). LAB row `barfix` (World, built in). RECOMMENDED DEFAULT: OFF. M1, M2, M3 and M5d are better, but M4a is worse by 7 (the bridge pieces over the open slot), the line gate was not run, and only one frame was looked at.
+`PSX_CITY_BARFIX` (`CityMeshes.BarFixOn`; `BarFixDefault = true` since c30233df; it was false in the runs below, which set the variable explicitly). LAB row `barfix` (World, built in). SUPERSEDED BY THE FOLLOW-UP ABOVE (default ON, the W-beam part OFF). At 22:12 the recommendation was OFF: M1, M2, M3 and M5d are better, but M4a is worse by 7 (the bridge pieces over the open slot), the line gate was not run, and only one frame was looked at.
 
 ## What the build needs
 Nothing with the switch OFF. To ship the fix: a CITY RE-BAKE with `PSX_CITY_BARFIX=1` (the barriers mesh, the W-beam list and the gantry placement are baked into the tiles).
