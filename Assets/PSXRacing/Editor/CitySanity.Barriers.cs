@@ -136,7 +136,16 @@ namespace PSXRacing.EditorTools
             if (mode != "judge") whole = BrCollect(map, trims, dir, tag, pieces, built, log);
             if (mode != "collect")
             {
-                if (mode == "judge") whole = BrRead(dir, tag, pieces, built, log);
+                if (mode == "judge")
+                {
+                    whole = BrRead(dir, tag, pieces, built, log);
+                    // (no tile was built in this process: one build sets up what the probes read - the section caches, the fans)
+                    float T0 = CityMeshes.TileSize;
+                    var warm = CityMeshes.Build(map, trims, new Dictionary<long, List<CityBuildings.B>>(), Mathf.FloorToInt(map.uptown.x / T0), Mathf.FloorToInt(map.uptown.y / T0));
+                    if (warm != null)
+                        foreach (var m in new[] { warm.ground, warm.roads, warm.barriers, warm.kerbs, warm.water, warm.banks, warm.buildings, warm.buildingCollider, warm.lampPosts, warm.guardrails, warm.structure, warm.medianPlants, warm.noiseWalls, warm.rail })
+                            if (m != null) UnityEngine.Object.DestroyImmediate(m);
+                }
                 BrJudge(map, trims, dir, tag, pieces, built, whole, log);
             }
             File.WriteAllText(Path.Combine(dir, "sanity_barriers_" + tag + (mode == "collect" ? "_collect" + BrPartSuffix() : "") + ".txt"), log.ToString());
