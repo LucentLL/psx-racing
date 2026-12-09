@@ -166,7 +166,18 @@ namespace PSXRacing.City
             public float W(int e) => Vector2.Distance(new Vector2(I(e).x, I(e).z), new Vector2(O(e).x, O(e).z));
             /// <summary>Its height at an end: the traffic face's (the outer face's where it has none).</summary>
             public float H(int e) => !float.IsNaN(FI(e)) ? I(e).y - FI(e) : !float.IsNaN(FO(e)) ? O(e).y - FO(e) : 0.8f;
-            public bool RailLike => Mathf.Abs(0.5f * (W(0) + W(1)) - (RailW + RailOverhangM)) < 0.04f;
+            /// <summary>A rail (a parapet): as wide as one, and its outer face hanging lower than its traffic face (a deck's
+            /// depth, or buried under a verge). A union median's Jersey can be as wide: its two feet stand at one level,
+            /// and it has traffic on both sides (no side of it is "outward").</summary>
+            public bool RailLike
+            {
+                get
+                {
+                    if (Mathf.Abs(0.5f * (W(0) + W(1)) - (RailW + RailOverhangM)) >= 0.04f) return false;
+                    if (float.IsNaN(fi0) || float.IsNaN(fo0) || float.IsNaN(fi1) || float.IsNaN(fo1)) return true;
+                    return fi0 - fo0 > 0.15f || fi1 - fo1 > 0.15f;
+                }
+            }
         }
         struct BfFace { public long kHi; public int lo0, lo1; }
 
@@ -438,11 +449,16 @@ namespace PSXRacing.City
             // a turned-down end is raised back to its line's height (as if: decided below)
             float liftP = BfRaise(a, false), liftQ = BfRaise(b, false);
             float rise = Mathf.Max(Mathf.Abs(qL.y + liftQ - pL.y - liftP), Mathf.Abs(qR.y + liftQ - pR.y - liftP));
-            if (rise > 0.5f) { barLeftOffset++; return; }
+            // A LINE THAT CARRIES ON DOES NOT STEP IN HEIGHT. Where one end still stands half a metre or more under the
+            // other - a sloped terminal that starts at knee height against a parapet's end, a low stub before a wall -
+            // the low end is welded UP to the other's cross-section: the low piece is then the ramp (a sloped end, as
+            // a parapet's is built), and no square face stands at the joint. Only that end moves.
+            int stays = -1;   // 0: P's cross-section stays (Q's end comes up to it), 1: Q's
+            if (rise > 0.5f) stays = pL.y + liftP + pR.y >= qL.y + liftQ + qR.y ? 0 : 1;
             // a pair that stands apart along the line with little or no step aside is BRIDGED (a new piece with its own
             // run of texture: nothing is stretched); a pair that nearly meets, or stands a step aside, is WELDED (a
             // bridge across a step would stand square to the line)
-            bool weld = !(fwd > BfBridgeMinM && side <= Mathf.Max(0.08f, BfBridgeSlope * fwd));
+            bool weld = stays >= 0 || !(fwd > BfBridgeMinM && side <= Mathf.Max(0.08f, BfBridgeSlope * fwd));
             if (weld && (fwd > BfWeldAheadM || side > BfWeldSideM)) { barLeftOffset++; return; }
             // (an opening wider than this may be a way through that is no ribbon - a drive, a path: it is left)
             if (!weld && fwd > BfBridgeMaxM) { barLeftOffset++; return; }
@@ -486,6 +502,7 @@ namespace PSXRacing.City
             {
                 float maxSlope = choice < 3 ? BfMaxSlope : BfLastSlope;
                 float wP = choice % 3 == 0 ? 0.5f : choice % 3 == 1 ? 0f : 1f;   // P's share of the move
+                if (stays >= 0 && wP != (stays == 0 ? 0f : 1f)) continue;
                 Vector3 xL = Vector3.Lerp(pL + up * liftP, qL + up * liftQ, wP), xR = Vector3.Lerp(pR + up * liftP, qR + up * liftQ, wP);
                 float xLf = float.IsNaN(pLf) ? qLf : float.IsNaN(qLf) ? pLf : Mathf.Lerp(pLf, qLf, wP), xRf = float.IsNaN(pRf) ? qRf : float.IsNaN(qRf) ? pRf : Mathf.Lerp(pRf, qRf, wP);
                 bool ok = true;
