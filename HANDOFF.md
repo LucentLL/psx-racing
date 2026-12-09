@@ -606,6 +606,144 @@ LAST RUN: none. The code after c71f8993 (the split hold, the T-junction overlap,
    parapet checked by round C's S1.
 3. The tapers: run `PSX_CITY_JOINTFIX_TAPERS=1` on the box for CONT with the 3.0 m rule; if clean, the whole-city gate; then the
    straddling taper (the wide run too short: start the taper on the narrow arm) for the 54 junction-side K1 joints.
+# ROUND A 12-08 (agent city-merges3; branch `city-merges3` from city-junctions2 569a1f8a; code eb373f1c; PUSHED, NOT merged, NOT built): merges and splits NOT MET (whole city Y1 >= 0.3 m at 1295 of 2526 places, untouched by what is proven) | the owner's US 74 / I-277 spot: yellow line and bridge lanes fixed with the switch ON, smaller new faults beside it | PSX_CITY_MERGEFIX default OFF
+
+The owner, 12-08 on PC108's Uptown Loop: "wavy lines on merging highways with a random 1ft chunk of median missing". His spot:
+route m ~2,490, node 2302 (x -1410 z 3866), e2331 "I-277" (2 lanes) + e2377 "US 74" (2 lanes) -> e1419 "I-277" (4 lanes, a
+bridge). Brief `scratchpad\round3\BRIEF_round3.md`. EDITOR only (PSXPerf, edit mode, batch, silent). The coordinator stopped the
+round at 21:45 (allowance); what is below is what was measured by then. Scratch:
+`C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\round3\a\`.
+
+## Why his spot is wavy (two causes, both in the map's own lines)
+1. THE WRONG THROUGH ROAD. ComputeTrims takes "the two arms that most nearly continue each other". At n2302 the trunk leaves at
+   53.1 deg, US 74 arrives at 54.2, I-277 at 45.0: US 74 won by a tenth of a degree of one map segment, so I-277's two lanes
+   were drawn as a merge zone on US 74's LEFT (two extra lanes that ran out on the bridge). The lane data says the opposite
+   (TAPR on e1419: the RIGHT side moves 7.3 m).
+2. THE HOOK. OSM's lines bend into the node: I-277 runs parallel 3.5 m left from 60 m out, then turns 4 deg right; the trunk
+   leaves 8 deg left and settles back. Ramp noses city-wide meet their host at 9 deg (p50), 19 deg (p90).
+
+## The check: SANITY part "Merges" (`Editor/CitySanity.Merges.cs` -> `Editor/CityAudit.Merges.cs`, new; CitySanity.cs untouched)
+As built, from the drawn meshes and lines (the line gate's tap), at every node where one-way roads join or part (three arms,
+2 in 1 out or 1 in 2 out, no roundabout): 2526 places. Sections every 2 m, 150 m each way; "own stretch" = the legs + 30 m of trunk.
+- Y1  the outer pavement edge (the merge's own ribbons and gores) and the outermost solid line, each walked through the node in
+  the WORLD frame: it leaves its 8 / 16 / 32 / 64 m chord to one side and then the other, each offset over what two curves of
+  the road's minimum radius give. Counted per place at >= 0.3 m, >= 1 m, >= 1.8 m. No excuses.
+- Y1k the same two lines' angle points of 3 deg or more (the gate's KINK measure, no excuses).
+- Y2  10 m or more of a painted lane over 5.5 m wide with no line to split it and no taper.
+- Y3  6 m or more of two painted lines side by side within 0.45 m (not a gore's closing V).
+THE DEFINITION CHANGED ONCE, after the first 37-place run and before any whole-city baseline (the first draft ported the gate's
+S-jog rule: 32 "jogs over 7.4 m not read" at 37 places; its lane-end classes read gores and shoulders as lanes). First draft at the
+37 places, OLD | first-draft 'all': Y1 17 / 17 / 16 | 18 / 17 / 16; Y2 232 | 257 events; Y3 0 | 5 places.
+Env: PSX_SANITY_ONLY=Merges; PSX_MERGES_NODES (also writes the section dump), _BOX, _PART=k/n, _PARTS=a-b/n, _TAG.
+Not judged by the check: whether the gore's lines close to a point (only Y3's doubles), lanes ending into a wall.
+
+## Baseline, whole city, OLD (switch off), 6 parts
+Y1 >= 0.3 m 1295, >= 1 m 1171, >= 1.8 m 1035 of 2526 places | Y1k 2144 places (8942 angle points) | Y2 1083 stretches at 570
+places | Y3 9 places, 134 m.
+Y1 >= 0.3 m by kind: street + ramp (slip lanes at junctions) 879 of 1371 | one-way carriageways 208 of 511 | freeway + ramp
+104 of 422 | ramps 102 of 214 | freeway + freeway 2 of 4. The slip lanes are most of the class and were out of this round's scope.
+
+## The fix (switch PSX_CITY_MERGEFIX, LAB row `mergefix`, World, BUILT IN, default OFF)
+- `CityMeshes.MergeThroughPair` (new, in `CityMeshes.MergeAlign.cs`; one call in `CityMeshes.cs` ComputeTrimsCore): at a
+  3-arm merge / split the through road is the leg the LANE DATA continues (a TAPR record on the trunk at the node, the two legs'
+  lanes tiling the trunk, same link-ness), not the nearest angle. Changes 3 nodes in the city: n2302, n266, n2958.
+- `CityMeshes.MergeAlign` (new; one call in `CityMap.Parse`, after the graph-hash check and footprints, before BuildHashes): the
+  map's own lines are laid again ONCE AT LOAD (geometry, not a road-frame ease: the gate judges SHIFT in the road's frame). Trunk:
+  its first 40 m onto its own chord. Through leg: tangent to the trunk on one cubic (25 m a degree, 40-150 m), a vertex every 5 m.
+  Guards: roundabouts, mouths over 25 deg, decks / tunnels 0.3 m, measured roads none, cap 4 m, frontage within 6 m, no new
+  corner of 15 deg, 45 % of a road between two merges, 25 m kept before a junction. Freeway-like roads only
+  (PSX_CITY_MERGEFIX_STREETS=1 for streets: never run).
+- PSX_CITY_MERGEFIX_ALIGN picks how far it goes:
+  `lanes` (the code's ON-state): only the 3 nodes above. NEVER RUN ON ITS OWN: the sandbox lock did not come back before
+          the round was stopped. Its three nodes were measured inside `thru` (below).
+  `thru`: every freeway-like merge / split with an angle point at the node (100 trunks, 109 through legs, 220 edges, largest
+          move 3.81 m). MEASURED, MIXED (below): opt-in.
+  `all` / `lanesb`: the branches too. The first draft (a lay through the natural nose) was a reverse curve by construction and
+          was measured worse; it is replaced by ONE tangent curve (a fillet) that TYPE-CHECKS AND HAS NEVER RUN. Opt-in.
+  `0`: the through-road rule alone.
+- `MergeFix` (`Scripts/City/CityMergeFix.cs`), `LineModel.Merges.cs` (MergeReport, TaprAtEnd), `LabSwitches.cs` (one row).
+  `Editor/MergeShots.cs` (the chase / plan pictures, same world pose in both modes).
+
+## Measured (code 200f5ccf for `thru`; OLD = switch off)
+| scope | OLD | `thru` | first-draft `all` |
+|---|---|---|---|
+| Y1 >= 0.3 / 1 / 1.8 m, 37 sweep nodes | 22 / 19 / 17 | 20 / 20 / 16 | 22 / 21 / 16 |
+| Y1k places (points), 37 nodes | 36 (145) | 36 (139) | 29 (116) |
+| Y2 stretches (places), 37 nodes | 29 (14) | 31 (15) | 30 (17) |
+| Y3, 37 nodes | 0 | 0 | 0 |
+| Y1 >= 0.3 / 1 / 1.8 m, WHOLE CITY 2526 | 1295 / 1171 / 1035 | 1290 / 1170 / 1038 | not run |
+| Y1k places (points), whole city | 2144 (8942) | 2143 (8931) | not run |
+| Y2 stretches (places), whole city | 1083 (570) | 1084 (579) | not run |
+| Y3 places (m), whole city | 9 (134) | 10 (144) | not run |
+| line gate, the loop's 66 tiles, ALL places | 674 | 684 | 696 |
+| ... SJOG / STEP / BARRIER / WIDTH places | 52 / 170 / 81 / 29 | 57 / 172 / 84 / 30 | 61 / 179 / 83 / 29 |
+| ... SHIFT / KINK / CONT / SURFACE places | 75 / 130 / 101 / 13 | 75 / 129 / 101 / 13 | 76 / 131 / 100 / 14 |
+`thru`, whole city: Y1 gone at 11 places, new at 6 (n2090 3.9 m, n415 2.9, n437 2.2, n392 0.7, n5564 0.4, n9872 0.3), worse by
+0.3 m or more at 16 (n5644 3.6 -> 6.7, n618 0.7 -> 3.5, n546, n564, n267 4.1 -> 5.3, n9863 ...). n618: none of its own lines
+moved; a neighbour's lay let another branch pass the zone's 35 deg test, n618's zone was then turned away as "beside another
+zone's aux lane", and its merge is drawn without one (a 54 deg corner). The generator's zones depend on their neighbours.
+`lanes` alone: NOT MEASURED. Its three nodes inside `thru`, OLD -> NEW: n2302 Y1 left 2.08 -> 0 m, right 0.31 -> 0, angle points
+left 6.1 -> 0 deg, right 1.0 -> 7.9, Y2 1 -> 4 | n2958 Y1 right 2.42 -> 1.26 m, angle points 4.5 / 14.6 -> 0 / 8.9 deg | n266 Y1 left
+5.59 -> 5.63 m, angle points 34.2 / 0 -> 34.5 / 5.8 deg.
+
+## His spot, switch ON, as measured in `thru` (`lanes` lays the same through leg there: e2331, 125 m, 2.45 m)
+FIXED: the yellow left edge line (Y1 left 2.08 m -> 0, its 6.1 deg angle point -> 0); on the bridge four lanes run on from the
+node (OLD: two lanes and the right edge swinging 7.3 m out over 91 m, the gate's SHIFT rows there are gone).
+NEW, smaller: (a) US 74's right edge and edge line turn 7.9 deg at ONE point 72 m before the node, where they meet the
+host's widened edge (OLD 1.0 deg; the branch fillet is what turns it, never run); (b) Y2 1 -> 4: for about 40 m after the gore's
+point there is no lane line between I-277's right lane and US 74's left lane (the zone's line starts late); (c) the line gate
+on the loop's tiles: 3-4 new BARRIER rows (the wall between the two roads now stands against their edge lines where they come together, about 130 m
+before the node), 5 new STEP rows on US 74 (grade breaks up to 3.7 % where the limit at 65 mph is 0.3 %, about 100-140 m before the node; OLD 0.6-0.7 % there), one SHIFT (I-277's
+right edge line 2.7 m in 15 m at the nose), one SURFACE patch of 3 m. (d) Trees and a guide sign beside a re-laid road stand
+differently (seen at u02250; not checked city-wide).
+Not changed: the four-lane road is drawn 6-9 m right of the county's pavement (the lane data glues the left lane pair to the
+map's line); the county's right edge is one straight taper over ~170 m (reference only: Mecklenburg County GIS pavement edges).
+
+## Cost
+MergeAlign at load 133 ms (`thru`), 251 ms (first-draft `all`), once. The 48 tiles of the 37 nodes: OLD 68-70 s (1410-1451 ms a
+tile), 102,478 ribbon quads; `thru` 75 s (1558 ms), 104,583 quads (+2.1 %: a vertex every 5 m on the laid lines). Run-to-run noise
+is about 10 %; no live-build step added. `lanes`: not measured (three nodes).
+The build needs: a full city RE-BAKE, and bake and runtime must agree: the env switch is not set in a built game, so shipping ON
+means `MergeFix.Default = true` in code.
+
+## NOT fixed
+- The class: whole-city Y1 / Y1k / Y2 / Y3 are where they were.
+- Sweep places: u02250 (n932, 5.63 m both ways), u03150 (n2296, 11.7 deg at the ramp's nose), u08650 / u08750 (n3301, 3.11 m,
+  18.9 deg; pixel-identical), u04950 (n2865, a merge on a twin deck: zones turn decks away, the lay leaves decks), u05950.
+- Ramp noses (486 branches in scope): only the never-run fillet addresses them.
+- Slip lanes at street junctions (879 of the 1295): out of scope, not laid.
+- The garbled dotted exit-lane lines (u00050, u088-u091): round D's (squeezed strip texels, PSX_CITY_JOINTFIX).
+## NOT verified
+- `lanes`, the code's ON-state, on its own: no run, no whole-city A/B, no gate on its tiles, no picture. The pictures of his
+  spot are `thru`'s (the same through leg is laid there; whether the neighbours matter was not measured).
+- The line gate beyond the loop's 66 tiles (the 500 tiles `thru` changes were not gated; never the whole city).
+- The other SANITY classes on the changed tiles. PSX_CITY_JTHRU=1 with the switch on (every run had JTHRU at its default, off).
+- Heights: MergeAlign runs before the elevation solve; the gate's STEP rows near n2302 say heights changed there.
+- The fillet (`all`, `lanesb`), streets, the JS mirror tools (tools/city/lib know nothing of the alignment), traffic and AI lanes
+  on a re-laid road, the race lines / track files (they key on the graph hash, which the alignment does not change).
+- Nothing was built or played.
+
+## Next three steps
+1. Make his spot clean in `lanes` / `lanesb`: run the fillet for US 74 at n2302 (lanesb) and look at the 7.9 deg point; start the
+   lane line at the gore's point (the zone's line, `CityMeshes.Merge.cs`); find why US 74's grade breaks before the nose; re-run
+   round B's barrier placement on the laid edge. Then the whole-city A/B and the gate on its tiles: only then ON.
+2. Ramp noses: run `all` at the 37 nodes and the loop gate. The check prints "branches laid ... with NO merge zone": a lay must be
+   declined where no zone stands and where it flips a neighbour's zone (n618) - lay, build zones, drop the lays without one, parse
+   again - and the trunk and its through leg must be laid together or not at all.
+3. The 879 slip lanes: decide with round D whether they are merges (this check) or junction corners (theirs); a slip lane's corner
+   reads as a step here.
+
+## Files
+New: `Scripts/City/CityMergeFix.cs`, `CityMeshes.MergeAlign.cs`, `LineModel.Merges.cs`; `Editor/CityAudit.Merges.cs`,
+`CitySanity.Merges.cs`, `MergeShots.cs` (each with its .meta). Shared, one line each: `CityMeshes.cs` (ComputeTrimsCore: the
+MergeThroughPair call), `CityMap.cs` (Parse: the MergeAlign call), `LabSwitches.cs` (row `mergefix`). LineModel.cs untouched.
+Scratch: `sheets_thru\` (9 sweep places, opt-in `thru`, code 200f5ccf, each labelled with what
+to look for or NO CHANGE / NOT FIXED), `merges_h1b_old_city.csv` / `_new_city.csv` (whole city OLD / `thru`, every place),
+`city_sanity_merges_*` (rows, events, section dumps), `gate_h1_old_*`, `gate_h2_new_*` (`thru`), `gate_h1_new_*` (first-draft
+`all`), `hold_a.ps1` + `launch.ps1` (one lock hold, steps), `merge_parts.py`, `cmp_nodes.py`, `gatediff.py`, `dump_view.py`,
+`plan_plot.py`, `sheets_a.py`, `align_proto.mjs` (the offline twin of the FIRST draft), `handoff_notes.md` (lock log: no Unity run
+in the first 100 minutes, five agents on one sandbox), `for_round_D.md`.
+
 
 # ROUND J2 12-08 (agent city-junctions2; branch `city-junctions2` from mountain-nm 51324aea; code 3dd2fa5c; PUSHED, NOT merged, NOT built): J1 PARTLY (centre-line jogs 159 -> 99, at signals 102 -> 60, >= 3 m 90 -> 52) | PSX_CITY_JTHRU default OFF (the line gate rises on the changed tiles: SHIFT, SJOG, CONT, BARRIER; a lane line changes style inside the shifted stretches) | whole-city gate NOT run (no lock time) | J4f NOT attempted | with the switch off the build needs nothing
 
