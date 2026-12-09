@@ -1,0 +1,64 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using UnityEngine;
+using PSXRacing.City;
+
+namespace PSXRacing.EditorTools
+{
+    /// <summary>
+    /// THE CITY SANITY CHECK, JOINTS AND OVERLAPPING ROAD PIECES (round D, 12-08; the owner on PC108's Uptown Loop:
+    /// "I also still see inconsistent road paths/lines"; the route sweep: an edge line that jumps close to a lane
+    /// width where a bridge deck starts and swings back, thin solid lines crossing the dashes at an angle where
+    /// two road pieces lie over each other).
+    ///
+    /// AS BUILT: the part builds every road tile with the road tap on and reads the drawn ribbon quads (the line
+    /// gate's reader, CityAudit.RunLineGate - so one run gives the line gate's totals too, in city_linegate.*),
+    /// never the line model's answers (CityAudit.JointsRead.cs holds the reading and the definitions):
+    ///   K1   plain joints (one road piece in, one out: a way boundary, a deck's start or end, a lane-count or width
+    ///        change) where a PAINTED line steps, moves sideways faster than any taper, or swings out and back,
+    ///        within 60 m - counted at 0.3 m, 1 m and 1.8 m
+    ///   K1p  the same for the PAVEMENT's edges (written apart: a turn bay's or a bus bay's own flare is in it)
+    ///   K2   pairs of road pieces drawn over each other at one level (0.5 m2 or more), their m2, and how many
+    ///        carry paint from both; by what the two pieces are to each other in the graph
+    /// Writes city_sanity_joints.csv (K1 / K1p, one row a joint, world x / z) and city_sanity_overlaps.csv (K2, one
+    /// row a pair).
+    ///   PSX_SANITY_ONLY=Joints          this part
+    ///   PSX_LG_BOX / PSX_LG_TILES       only those tiles (a box run for one place; the gate's own scoping)
+    ///   PSX_JOINTS_SPOTS=name,x,z,r;... every line's (w, lat) at the joints near those points (the worklist)
+    /// </summary>
+    public static partial class CitySanity
+    {
+        public static void PartJoints()
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            string k1Csv = CsvPath("joints"), k2Csv = CsvPath("overlaps");
+            foreach (var f in new[] { k1Csv, k2Csv }) if (File.Exists(f)) File.Delete(f);
+            Line($"JOINTS: PSX_CITY_JOINTFIX {(LineModel.JointFixOn ? "on" : "off")}; {LineModel.JointFixReport()}");
+            {
+                // what the fit changed, for the record (and round A: the merge / split nodes whose trunk changed)
+                var fl = new List<string>(LineModel.JointFixLog);
+                var en = new List<int>(LineModel.JointFitEndNodes); en.Sort();
+                fl.Add("END NODES (a merge or split whose trunk the fit changed): " + string.Join(" ", en));
+                File.WriteAllLines(Path.Combine(Root, "city_sanity_jointfix.txt"), fl);
+            }
+            var n = CityAudit.JointsAsBuilt(Line, k1Csv, k2Csv, Root);
+            Report("K1", n.k1a, string.Format(inv,
+                "plain joints where a painted line steps, moves faster than a taper or swings out and back by 0.3 m or more within 60 m, as drawn; >= 1 m {0}, >= 1.8 m {1}; of {2} joints read ({3} in the map); at deck joints {4} of {5}, at lane-count changes {6} of {7}; lines that step at the joint itself {8}; worst {9:0.00} m at {10}",
+                n.k1b, n.k1c, n.judged, n.joints, n.deckK1, n.deckJoints, n.laneK1, n.laneJoints, n.steps, n.worst, n.worstAt));
+            Report("K1p", n.k1pa, string.Format(inv, "plain joints where a PAVEMENT edge does the same; >= 1 m {0}, >= 1.8 m {1}", n.k1pb, n.k1pc));
+            var keys = new List<string>(n.k1By.Keys);
+            keys.Sort((a, b) => n.k1By[b][0] != n.k1By[a][0] ? n.k1By[b][0].CompareTo(n.k1By[a][0]) : string.CompareOrdinal(a, b));
+            foreach (var k in keys) Line(string.Format(inv, "  K1 {0}: {1} (>= 1 m {2}, >= 1.8 m {3})", k, n.k1By[k][0], n.k1By[k][1], n.k1By[k][2]));
+            Report("K2", n.k2Pairs, string.Format(inv,
+                "pairs of road pieces drawn over each other at one level (0.5 m2 or more a pair), {0:0} m2 in all; {1} pairs ({2:0} m2) carry paint from both",
+                n.k2Area, n.k2Both, n.k2BothArea));
+            var k2 = new List<string>(n.k2By.Keys);
+            k2.Sort((a, b) => n.k2By[b][1].CompareTo(n.k2By[a][1]));
+            foreach (var k in k2) Line(string.Format(inv, "  K2 {0}: {1:0} pairs, {2:0} m2, paint from both {3:0}", k, n.k2By[k][0], n.k2By[k][1], n.k2By[k][2]));
+            Line($"  joints CSV: {k1Csv}; overlaps CSV: {k2Csv} ({clock.Elapsed.TotalSeconds:0} s with the line gate's build)");
+        }
+    }
+}

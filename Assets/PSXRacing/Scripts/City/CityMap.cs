@@ -1060,6 +1060,9 @@ namespace PSXRacing.City
                 // the road-lines round (PSX_CITY_LINEFIX): the ways whose tags carry seven lanes take the
                 // seven-lane profile and their own line set (LineModel.LaneFit.cs) before the line model starts
                 LineModel.ApplyLaneFit(map);
+                // round D (12-08, PSX_CITY_JOINTFIX): a one-way chain's short lane-count dips and bumps taken out
+                // (LineModel.Joints.cs) before the line model reads the offsets
+                LineModel.ApplyJointFit(map, taprOff);
                 LineModel.Init(map, taprOff);
                 // roads pass L8: the turning circles, the parking lots, their entrances
                 if (Has("TURN"))

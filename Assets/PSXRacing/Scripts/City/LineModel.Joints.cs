@@ -1,0 +1,250 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace PSXRacing.City
+{
+    /// <summary>
+    /// ROUND D (12-08; the owner on PC108's Uptown Loop: "I also still see inconsistent road paths/lines"; the
+    /// route sweep at u01750: "where the concrete bridge deck meets the asphalt, the right lane's solid edge line
+    /// kinks sharply left by close to a lane width and then swings back right"): JOINTS ALONG ONE CARRIAGEWAY.
+    /// PSX_CITY_JOINTFIX (=1 on, =0 off, unset: <see cref="JointFixDefault"/>; the LAB row "jointfix", built in).
+    ///
+    /// CAUSE 1, THE LANE COUNT THAT DIPS OR BUMPS. OSM tags lanes per way, and a carriageway is cut into ways at
+    /// every bridge, speed sign and ramp. A short way whose count differs from BOTH its neighbours' (I-277 after
+    /// the 12th Street on-ramp: the 49 m deck lanes=4, the next 65 m lanes=3, then the split into 2 + 2) made the
+    /// line model end a lane and open it again inside a few car lengths: each taper squeezed into the room its
+    /// wide run has (LineModel.RoomAlong: 13:1 at 50 mph where MUTCD's W S needs 50:1), the edge line swinging a
+    /// lane in and out. No road is built that way: a lane that ends needs L = W S (W S^2 / 60 under 45 mph) to
+    /// end and as much to open again.
+    ///
+    /// THE FIT (at load, after the lane fit and before the line model's offsets: the graph is untouched, and
+    /// everything that reads an edge's lanes - ribbon, paint, shoulders, barriers, decks, traffic, the AI line -
+    /// follows). Along every chain of one-way pieces through plain two-arm nodes:
+    ///   DIP   a run of pieces with fewer lanes than the piece before AND what follows (the next piece; at the
+    ///         chain's end, the lanes of the legs it splits into; at its head, the lanes that merge into it),
+    ///         shorter than the tapers it would need (one lane's taper each end; one in all where one end is a
+    ///         merge or split): the lane runs on - the run takes the lower of the two counts, the lanes it had
+    ///         keep their place and the new one lies on the side the neighbour has it.
+    ///   BUMP  a run with more lanes than both, shorter than its two tapers: the lane is not opened - the run
+    ///         takes the higher of the two counts, losing the lane on the side its neighbour lacks it.
+    ///   The taper: MUTCD's W S (W S^2 / 60 under 45 mph) on a freeway, an expressway or a ramp; the turn bay's
+    ///   8:1 to 15:1 on a surface street (its extra lane is a bay: two bays 150 m apart stay two bays).
+    /// A run whose neighbours carry the lane on different sides is left (counted). One real lane-count change at
+    /// a plain joint is needed either side: a single piece between a merge and a split is the merge's and the
+    /// split's own business (round A).
+    /// </summary>
+    public static partial class LineModel
+    {
+        /// <summary>The shipping default (OFF until K1 / K2, the line gate and the pictures pass).</summary>
+        public const bool JointFixDefault = false;
+        /// <summary>A field: a tool may flip it, then reload the map and re-solve the trims.</summary>
+        public static bool JointFix = System.Environment.GetEnvironmentVariable("PSX_CITY_JOINTFIX") == "1"
+            || (System.Environment.GetEnvironmentVariable("PSX_CITY_JOINTFIX") != "0" && JointFixDefault);
+        public static bool JointFixOn => JointFix;
+        /// <summary>PSX_CITY_JOINTFIX_DIPS=0 / _BUMPS=0: that part off (the A/B of one part).</summary>
+        static readonly bool jfDips = System.Environment.GetEnvironmentVariable("PSX_CITY_JOINTFIX_DIPS") != "0",
+                             jfBumps = System.Environment.GetEnvironmentVariable("PSX_CITY_JOINTFIX_BUMPS") != "0";
+
+        public static readonly List<string> JointFixLog = new List<string>();
+        public static int JointFitDips, JointFitBumps, JointFitEdges, JointFitSides, JointFitNoProfile, JointFitChains, JointFitLong;
+        public static float JointFitM;
+        /// <summary>The edges whose lane count the fit changed, and the merge / split nodes whose trunk it changed
+        /// (round A reads them: a trunk that now carries the sum of its legs).</summary>
+        public static readonly HashSet<int> JointFitEdgeSet = new HashSet<int>();
+        public static readonly HashSet<int> JointFitEndNodes = new HashSet<int>();
+
+        /// <summary>One line for the sanity check: what the fix did on this map.</summary>
+        public static string JointFixReport() => !JointFixOn ? "off"
+            : string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                "lane fit along one-way chains: {0} dips filled, {1} bumps taken out ({2} edges, {3:0} m) in {4} chains with a lane-count change; left: {5} runs whose neighbours carry the lane on different sides, {6} no profile for the count, {7} dips / bumps long enough for their tapers",
+                JointFitDips, JointFitBumps, JointFitEdges, JointFitM, JointFitChains, JointFitSides, JointFitNoProfile, JointFitLong);
+
+        static bool JfOk(CityMap.Edge e) =>
+            e != null && e.oneway && e.a != e.b && !e.roundabout && e.profile >= 0 && e.profile < RoadProfiles.All.Length && RoadProfiles.All[e.profile].oneway;
+        static int JfLanes(CityMap.Edge e) => RoadProfiles.All[e.profile].lanes;
+
+        static int JfNext(CityMap map, CityMap.Edge e)
+        {
+            var l = map.nodeEdges[e.b];
+            if (l == null || l.Count != 2) return -1;
+            int o = l[0] == e.index ? l[1] : l[0];
+            if (o == e.index) return -1;
+            var x = map.edges[o];
+            return JfOk(x) && x.a == e.b ? o : -1;
+        }
+        static int JfPrev(CityMap map, CityMap.Edge e)
+        {
+            var l = map.nodeEdges[e.a];
+            if (l == null || l.Count != 2) return -1;
+            int o = l[0] == e.index ? l[1] : l[0];
+            if (o == e.index) return -1;
+            var x = map.edges[o];
+            return JfOk(x) && x.b == e.a ? o : -1;
+        }
+
+        /// <summary>The lanes that merge into a chain's head (every other arm a one-way piece arriving), or -1.</summary>
+        static int JfSupply(CityMap map, CityMap.Edge head)
+        {
+            var l = map.nodeEdges[head.a];
+            if (l == null || l.Count < 3) return -1;
+            int sum = 0;
+            foreach (int o in l)
+            {
+                if (o == head.index) continue;
+                var x = map.edges[o];
+                if (!JfOk(x) || x.b != head.a) return -1;
+                sum += JfLanes(x);
+            }
+            return sum;
+        }
+        /// <summary>The lanes of the legs a chain's tail splits into (every other arm a one-way piece leaving), or -1.</summary>
+        static int JfDemand(CityMap map, CityMap.Edge tail)
+        {
+            var l = map.nodeEdges[tail.b];
+            if (l == null || l.Count < 3) return -1;
+            int sum = 0;
+            foreach (int o in l)
+            {
+                if (o == tail.index) continue;
+                var x = map.edges[o];
+                if (!JfOk(x) || x.a != tail.b) return -1;
+                sum += JfLanes(x);
+            }
+            return sum;
+        }
+
+        /// <summary>CityMap's loader calls this after the lane fit and before <see cref="Init"/> reads the offsets.</summary>
+        public static void ApplyJointFit(CityMap map, float[] taprOff)
+        {
+            JointFixLog.Clear(); JointFitEdgeSet.Clear(); JointFitEndNodes.Clear();
+            JointFitDips = JointFitBumps = JointFitEdges = JointFitSides = JointFitNoProfile = JointFitChains = JointFitLong = 0; JointFitM = 0f;
+            if (!JointFixOn || map == null || map.edges == null || map.nodeEdges == null || taprOff == null) return;
+            var E = map.edges;
+            var seen = new bool[E.Length];
+            var chain = new List<int>(32);
+            for (int i0 = 0; i0 < E.Length; i0++)
+            {
+                if (seen[i0] || !JfOk(E[i0])) continue;
+                int cur = i0;
+                for (int guard = 0; guard < 4000; guard++)
+                {
+                    int prev = JfPrev(map, E[cur]);
+                    if (prev < 0 || prev == i0 || seen[prev]) break;
+                    cur = prev;
+                }
+                chain.Clear();
+                for (int guard = 0; guard < 4000 && cur >= 0 && !seen[cur]; guard++) { chain.Add(cur); seen[cur] = true; cur = JfNext(map, E[cur]); }
+                if (chain.Count >= 2) JfChain(map, taprOff, chain);
+            }
+            if (JointFitEdges > 0) Debug.Log("[city] joint fit (PSX_CITY_JOINTFIX): " + JointFixReport());
+        }
+
+        static void JfChain(CityMap map, float[] taprOff, List<int> chain)
+        {
+            var E = map.edges;
+            int k = chain.Count;
+            bool any = false;
+            for (int i = 1; i < k; i++) if (JfLanes(E[chain[i]]) != JfLanes(E[chain[0]])) { any = true; break; }
+            if (!any) return;
+            JointFitChains++;
+            int su = JfSupply(map, E[chain[0]]), sd = JfDemand(map, E[chain[k - 1]]);
+            const float w = RoadProfiles.LaneM;
+            for (int pass = 0; pass < 6; pass++)
+            {
+                bool changed = false;
+                int i = 0;
+                while (i < k)
+                {
+                    int n = JfLanes(E[chain[i]]);
+                    int j = i;
+                    float len = E[chain[i]].length, mph = SpeedMph(E[chain[i]]);
+                    while (j + 1 < k && JfLanes(E[chain[j + 1]]) == n) { j++; len += E[chain[j]].length; mph = Mathf.Max(mph, SpeedMph(E[chain[j]])); }
+                    bool realL = i > 0, realR = j < k - 1;
+                    int L = realL ? JfLanes(E[chain[i - 1]]) : (su >= 0 ? su : n);
+                    int R = realR ? JfLanes(E[chain[j + 1]]) : (sd >= 0 ? sd : n);
+                    int runStart = i, runEnd = j;
+                    i = j + 1;
+                    if (!realL && !realR) continue;
+                    bool dip = L > n && R > n, bump = L < n && R < n;
+                    if (!dip && !bump) continue;
+                    if ((dip && !jfDips) || (bump && !jfBumps)) continue;
+                    int target = dip ? Mathf.Min(L, R) : Mathf.Max(L, R);
+                    int dn = Mathf.Abs(target - n);
+                    // a freeway's, an expressway's or a ramp's lane ends and opens on MUTCD's taper (W S, W S^2 / 60 under
+                    // 45 mph); a surface street's extra lane is a turn bay, which opens on the bay taper (8:1 to 15:1):
+                    // two bays 150 m apart are two bays, and a bay 150 m long is a bay
+                    bool fast = E[chain[runStart]].cls >= 4 || E[chain[runStart]].link;
+                    float rate = fast ? (mph >= 42.5f ? mph : mph * mph / 60f) : BayTaperRate(mph);
+                    float need = dn * w * rate * (realL && realR ? 2f : 1f);
+                    if (len >= need) { if (pass == 0) JointFitLong++; continue; }
+                    // the side: from a real neighbour (the one that has the target count first)
+                    CityMap.Edge first = E[chain[runStart]], last = E[chain[runEnd]];
+                    int kL = -1, kR = -1; bool sidesOk = true;
+                    for (int q = 0; q < 2; q++)
+                    {
+                        bool left = q == 0;
+                        if (left ? !realL : !realR) continue;
+                        var D = left ? E[chain[runStart - 1]] : E[chain[runEnd + 1]];
+                        var P = left ? first : last;
+                        int m = JfLanes(D);
+                        float oD = taprOff[D.index], oP = taprOff[P.index];
+                        // how far the neighbour's lane band reaches past this run's on each side (dip), or falls short (bump)
+                        float dLm = (oD + m * w * 0.5f) - (oP + n * w * 0.5f), dRm = (oP - n * w * 0.5f) - (oD - m * w * 0.5f);
+                        if (!dip) { dLm = -dLm; dRm = -dRm; }
+                        int xL = Mathf.RoundToInt(dLm / w), xR = Mathf.RoundToInt(dRm / w);
+                        if (Mathf.Abs(dLm - xL * w) > 0.6f || Mathf.Abs(dRm - xR * w) > 0.6f || xL < 0 || xR < 0) { sidesOk = false; break; }
+                        // of the neighbour's xL + xR lanes more (fewer), this run takes dn: one-sided, or the whole difference
+                        int tL, tR;
+                        if (xL + xR == dn) { tL = xL; tR = xR; }
+                        else if (xL == 0 && xR >= dn) { tL = 0; tR = dn; }
+                        else if (xR == 0 && xL >= dn) { tL = dn; tR = 0; }
+                        else { sidesOk = false; break; }
+                        if (kL < 0) { kL = tL; kR = tR; }
+                        else if (kL != tL || kR != tR) { sidesOk = false; break; }
+                    }
+                    if (!sidesOk || kL < 0) { if (pass == 0) JointFitSides++; continue; }
+                    // every piece must have a profile for the count
+                    bool fits = true;
+                    for (int q = runStart; q <= runEnd; q++)
+                    {
+                        var e = E[chain[q]];
+                        int pi = RoadProfiles.IndexFor(e.cls, e.link, true, target, false);
+                        if (pi < 0 || pi >= RoadProfiles.All.Length || RoadProfiles.All[pi].lanes != target || !RoadProfiles.All[pi].oneway) { fits = false; break; }
+                    }
+                    if (!fits) { if (pass == 0) JointFitNoProfile++; continue; }
+                    // a dip adds kL lanes on the left and kR on the right; a bump takes them off
+                    float dOff = (dip ? 1f : -1f) * (kL - kR) * w * 0.5f;
+                    for (int q = runStart; q <= runEnd; q++)
+                    {
+                        var e = E[chain[q]];
+                        int pi = RoadProfiles.IndexFor(e.cls, e.link, true, target, false);
+                        var pr = RoadProfiles.All[pi];
+                        int was = JfLanes(e);
+                        e.profile = pi; e.width = pr.Width; e.shl = pr.shl; e.shr = pr.shr; e.lanes = pr.lanes;
+                        if (e.hasLset)
+                        {
+                            e.lsNF = (byte)pr.lanes; e.lsNB = 0; e.lsCentre = 0;
+                            // the turn-only bits count from the left lane
+                            int bits = e.lsTurnOnly & 0xFF;
+                            bits = dip ? bits << kL : bits >> kL;
+                            e.lsTurnOnly = (ushort)((e.lsTurnOnly & 0xFF00) | (bits & ((1 << pr.lanes) - 1) & 0xFF));
+                        }
+                        taprOff[e.index] += dOff;
+                        JointFitEdgeSet.Add(e.index);
+                        JointFitEdges++; JointFitM += e.length;
+                        if (JointFixLog.Count < 400)
+                            JointFixLog.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                                "{0} e{1} '{2}' way {3} {4:0} m ({5:0},{6:0}): {7} -> {8} lanes ({9} L {10} R; run {11:0} m of {12:0} m needed at {13:0} mph; before {14}, after {15})",
+                                dip ? "DIP" : "BUMP", e.index, e.name, e.wayId, e.length, e.pts[0].x, e.pts[0].y, was, pr.lanes, kL, kR, len, need, mph,
+                                realL ? L.ToString() : "merge " + L, realR ? R.ToString() : "split " + R));
+                    }
+                    if (!realL) JointFitEndNodes.Add(first.a);
+                    if (!realR) JointFitEndNodes.Add(last.b);
+                    if (dip) JointFitDips++; else JointFitBumps++;
+                    changed = true;
+                }
+                if (!changed) break;
+            }
+        }
+    }
+}
