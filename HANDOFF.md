@@ -1,3 +1,188 @@
+# ROUND D 12-08 (agent city-joints3; branch `city-joints3` from city-junctions2 2a774e22; PUSHED, NOT merged, NOT built; STOPPED at the coordinator's 21:45 wrap-up): K1 / K2 / K2s check IN | lane fit + strips measured on the Uptown box only (K1 100 -> 97, K2s 30,517 -> 24,284 strips, gate SHIFT 126 -> 124, SJOG 82 -> 78, but WIDTH +2 and BARRIER +2 at the US 74 split) | the split hold that answers those two, the T-junction overlap and the +150 m rule: NOT RUN (written and type-checked after the only measured run) | PSX_CITY_JOINTFIX default OFF (every part) | no whole-city run, no HD picture, not tried with PSX_CITY_MERGEFIX | switch on needs a CITY RE-BAKE
+
+The owner, 12-08 about 19:00 on PC108's Uptown Loop: "I also still see inconsistent road paths/lines." The route sweep had listed
+the places (u01750 GLARING: "where the concrete bridge deck meets the asphalt, the right lane's solid edge line kinks sharply
+left by close to a lane width and then swings back right"). Brief `scratchpad\round3\BRIEF_round3.md`, ROUND D: joints along one
+carriageway; overlapping road pieces that are not the legs of one merge or split. EDITOR only (PSXPerf, edit mode, batch,
+silent; no play mode, no exe, no PSXLab). Scratch (SP\round3\d):
+`C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\round3\d\`
+(`box1_old_box_*`, `box1_newnt_box_*`, `box1_new_box_*` = the first run at c71f8993; `fin_*` = the last run; `sheets_c71f\`,
+`sheets_fin\`; `for_round_A.md`; scripts `job_d2.ps1`, `k1diff.py`, `gatediff.py`, `sheets_d.py`, `fitsim.mjs`, `chainof.mjs`).
+
+## The check: `Editor/CitySanity.Joints.cs` (part Joints) + `Editor/CityAudit.JointsRead.cs`, AS BUILT
+The part runs the line gate's own build (every road tile with the road tap on, every ribbon quad read back: `CityAudit.RunLineGate`,
+so ONE job gives the gate's totals too) and reads its strands and span polygons, never the line model's answers:
+- **K1** plain joints (a node of exactly two arms that the builder mitres: a way boundary, a deck's start or end, a lane-count or
+  width change) where a PAINTED line, followed 60 m each way through further plain joints (never past a junction) in the road's
+  own frame (w along, lat left of travel off the map line), FAST: moves sideways by more than a taper explains,
+  max |lat2 - lat1| - 1.6 (w2 - w1) / r (r the gate's rate: MUTCD W S, W S^2 / 60 under 45 mph, 25:1 at a freeway ramp terminal;
+  1.6 / r is the steepest slope of a full-length smoothstep: a legal taper reads 0, a step its whole size), or S: swings out and
+  back (max of min(there, back)); counted at 0.3 m, 1 m, 1.8 m. A move is the joint's when it comes within 10 m of it. Unlinked
+  ends at the joint within 2.4 m of each other are one line that steps. Gore (channelizing) lines and marks are not read.
+- **K1p** the same for the pavement's edges (apart: a turn bay's own flare is in it).
+- Beside K1, never taken out of it: the K1 joints within 60 m of a junction that pass (< 0.3 m) at the turn bay's taper (AASHTO
+  8:1 at 30 mph to 15:1 at 50, the gate's BayRate): a turn lane opening or ending at its junction. (Added after the first run: only
+  the last run has it.)
+- **K2** pairs of ribbons of different edges drawn over each other at one level (within 0.6 m; the span polygons' intersection,
+  0.5 m2 or more a pair), by what the two are in the graph (successive pieces / legs of one merge or split / arms at one ramp
+  junction / arms of one junction / one piece between / no shared node), and whether paint of BOTH lies in the other's pavement.
+  **K2x** (apart) a ribbon under pavement another emitter draws (a pocket, a patch, a median strip).
+- **K2s** smeared strips, the gate's own census of every drawn quad's corners and UVs: pavement strips under 0.5 m wide with more
+  than three times their width of texture squeezed into them, and ribbon with a strip of 1.5 m or more stretched or squeezed
+  past 1.25x.
+- `PSX_SANITY_ONLY=Joints`; `PSX_LG_BOX` / `PSX_LG_TILES` scope it as they scope the gate; `PSX_JOINTS_SPOTS=name,x,z,r;...` dumps
+  every line's (w, lat) and the line model's eases / zones near those points (worklist only); it also re-solves the trims twice
+  and says whether the zones and eases changed (`PSX_JOINTS_SOLVES=0` skips that). Writes city_sanity_joints.csv,
+  city_sanity_overlaps.csv, city_sanity_jointfix.txt, city_sanity_joints_tiles.txt (the fit's tiles for PSX_LG_TILES).
+
+## The fix: switch PSX_CITY_JOINTFIX (`LineModel.JointFix`, default OFF; LAB row `jointfix`, World, BUILT IN), each part with its own off switch
+1. **THE LANE FIT** (`Scripts/City/LineModel.Joints.cs` ApplyJointFit, called by CityMap's loader between ApplyLaneFit and
+   LineModel.Init; `PSX_CITY_JOINTFIX_DIPS=0` / `_BUMPS=0`). OSM tags lanes per way and a carriageway is cut into ways at every
+   bridge and ramp. Along every chain of one-way pieces through plain 2-arm nodes, a run with FEWER lanes than what precedes and
+   what follows it (at the chain's head: the lanes that merge into it; at its tail: the legs it splits into), shorter than the
+   tapers it would need, takes the lower of the two counts (DIP: the lane runs on); a run with MORE lanes than both, shorter than
+   its two tapers, takes the higher (BUMP: the lane is not opened). The taper: MUTCD W S (W S^2 / 60 under 45 mph) on freeways,
+   expressways and ramps, the turn bay's 8:1 - 15:1 on streets; +150 m beside a FREEWAY's merge or split (the ramp lane's
+   speed-change length). Turn bays (the line set's turn-only lanes) are never taken out; a gap between two bays is filled only
+   when shorter than their two bay tapers. The lanes a run had keep their place (the offset follows the neighbour's lane band);
+   a run whose two neighbours carry the lane on different sides is left. One REAL lane-count change at a plain joint is needed
+   either side (a single piece between a merge and a split is round A's). Profile, width, shoulders, lanes, line set and the
+   TAPR offset change at load, so ribbon, paint, decks, barriers, traffic lanes and the AI line follow.
+   Whole city (measured at c71f8993, before the +150 m rule): 53 dips filled, 26 bumps taken out, 90 edges, 8.9 km, in 1,346
+   one-way chains with a lane-count change; left: 138 runs whose neighbours disagree on the side, 365 long enough for their
+   tapers, 164 turn bays. The +150 m rule adds one run, by the offline copy of the rule (`fitsim.mjs`): I-277 e1490, 213 m.
+   JUDGMENT CALL to veto with `_BUMPS=0`: six I-77 pieces tagged lanes=6 (558 - 618 m, no speed tag, between 3-lane pieces at
+   plain joints: e8796, e8795, e8547, e8546, e8929; e8927 5 lanes) are cut to their neighbours' 3 (2). They read as the stub of
+   the express lanes the game does not draw; I did not check them against a photo.
+2. **THE SPLIT HOLD** (`JointSplitHold`, called before BranchDropAt at both of its calls in BuildEases; `PSX_CITY_JOINTFIX_HOLD=0`).
+   A trunk the fit changed that now carries exactly its two legs' lanes into a split keeps its full width to the node; the leg
+   that leaves is shifted LANE TO LANE onto the trunk's lanes (a ramp's shoulder is narrower than a freeway's), the through leg
+   by the join's own shift; both ease back over MUTCD's shifting taper. At load the trunk's TAPR record at that end is rewritten
+   to say which side the lanes leave on. Added because the first run showed the fill alone moves u01750's fault to the split:
+   the join rule eased the trunk's two left lanes away over 90 m before the node (K1 2.39 m new at n3668; gate WIDTH +2 "lane
+   8.6 m wide", BARRIER +1 "a wall 1.88 m inside the edge line of e335").
+3. **THE STRIPS** (`Scripts/City/CityMeshes.Joints.cs` TrueBand / Strip4; `PSX_CITY_JOINTFIX_STRIPS=0`). Wherever a span is drawn
+   as columns (a taper, a line set that is not its texture's, a broken line cut from a solid column, lane-use paint) each
+   pavement strip was given ALL the texels of a paint-free band: a lane's 3.66 m of asphalt squeezed into the 12 - 24 cm between
+   two dashes. A strip narrower than its band now takes the band's texels at their own scale (from the band's middle; a
+   shoulder from its line's side). No vertex moves, no quad is added, no line's own strip changes. And (013830ad) a dashed or
+   dotted column reaches 2 mm under the one-quad strips beside it: its dash and gap quads' corners lay ON their edges
+   (T-junctions; a dotted one-pixel hairline from each dash's end is in the first frames, OLD and NEW).
+   NOT touched: the gutter strip beside a curb (CurbNoEdgeLines draws it from a whole lane band too): most of what K2s still counts.
+4. **THE TAPERS, OPT-IN** (`PSX_CITY_JOINTFIX_TAPERS=1`; JointTaperLength hooked into LengthFor, JointLaneLineAt into Shift).
+   A lane-count taper at a plain joint takes MUTCD's length (a bay the bay taper) within its room (the whole wide run; half
+   where the run's far end narrows too; 30 m of full-width lane kept before a junction) instead of the exporter's L/2, and a
+   lane's own line is painted from where the lane is 3.0 m wide. Whole city: 1,303 tapers raised, +48.5 km, 604 still short for
+   room.
+
+## SANITY and the line gate, AS BUILT, Uptown box only (PSX_LG_BOX -4300,3200,-800,6600: 195 road tiles, 585 plain joints read)
+FIRST RUN, code c71f8993 = the lane fit + the strips' TrueBand, with NO split hold, NO T-junction overlap, NO +150 m rule:
+| | OLD (switch off) | NEW (tapers off) | NEW + tapers |
+|---|---|---|---|
+| K1 >= 0.3 m / >= 1 m / >= 1.8 m | 100 / 70 / 44 | 97 / 67 / 45 | 91 / 66 / 44 |
+| K1p >= 0.3 / 1 / 1.8 | 109 / 69 / 38 | 106 / 66 / 39 | 100 / 66 / 40 |
+| K2 pairs, m2, paint from both | 47, 507, 8 | 47, 507, 8 | 47, 507, 8 |
+| K2s thin squeezed strips, m | 30,517, 89,248 | 24,284, 80,415 | 24,253, 80,287 |
+| K2s ribbon with a strip past 1.25x, m | 67,813 | 66,438 | 66,684 |
+| K2x pieces, m2 | 173, 4,118 | 172, 4,117 | 171, 4,113 |
+| gate SHIFT / SJOG / KINK | 126 / 82 / 215 | 124 / 78 / 215 | 123 / 74 / 215 |
+| gate WIDTH / CONT / SURFACE | 29 / 123 / 12 | **31** / 123 / 12 | **32** / **129** / 12 |
+| gate JUNCTION / MEDIAN / STEP | 55 / 8 / 386 | 55 / 8 / 385 | 55 / 8 / 384 |
+| gate BARRIER / BRIDGE / ALL | 105 / 1 / 1142 | **107** / 0 / 1138 | **107** / 0 / 1139 |
+- K1 joints gone with the fit (4): n3302 + n10166 (I-277 bump e8496, sweep u08750), n2075 + n2076 (West 5th St). New (1): n3668,
+  the US 74 split described under the hold. K1 at n3667 (u01750's deck end, 2.21 m) stays in that run for the same reason.
+- K1's 100 OLD by where: 54 within 60 m of a junction (33 on two-way roads: turn lanes opening on 20 - 55 m pieces), 27 at a ramp
+  terminal (round A's zones: 8 S, 3 steps of the edge line at an aux lane's nose), 19 on open road.
+- The WIDTH and BARRIER rises of the fit are all at the US 74 split (e2445, e2448, e335); the CONT rise of the tapers is a lane
+  line starting where a 100 - 200 m taper reaches full width (the gate reads the pavement's width as unchanged within 25 m): the
+  3.0 m line rule was written for it and has NOT been run.
+- K2 in the box is small and none of it is "successive pieces": 22 pairs arms at one ramp junction (227 m2), 16 legs of one
+  merge / split (139 m2), 5 arms of one junction (96 m2), 3 one piece between (19 m2), 1 no shared node (Dalton Avenue /
+  Duls Lane, 27 m2). The sweep's "two road surfaces overlap" places are not overlaps in the drawn meshes: they are the squeezed
+  strips (K2s) and the merge zones' own drawing.
+LAST RUN: none. The code after c71f8993 (the split hold, the T-junction overlap, the +150 m rule, the bay count beside K1, the three-solve comparison) compiles and has never been run in Unity.
+
+## Pictures (editor chase view 3832 x 2054 at the sweep's own x / z and heading, noon and night, zoomed crop, label; JPG)
+- `SP\round3\d\sheets_c71f\` (code c71f8993, fit + strips, NO split hold): `D_u08750.jpg` CHANGED (OLD the right lane twice as
+  wide, the edge line bulging; NEW an auxiliary lane with its dotted line, a straight edge line); `D_u03350.jpg` CHANGED only
+  under zoom (OLD a flat band along the right lane line between its dashes, NEW asphalt; four lanes straight in both: the
+  sweep's diagonal line is not in the editor's frame); `D_u01750.jpg` OLD = the sweep's fault exactly, NEW at that code = the
+  fault MOVED to the left side (the reason for the hold: not a pass); `D_u00450.jpg`, `D_u06750.jpg` no-change checks; each
+  with a `_plan.jpg`.
+- No picture at the final code.
+- The sandbox has NO HD road textures (`Resources/TextureHDMap.asset` is in PSXLab only): the frames show the Classic / Enhanced
+  road, where a squeezed strip is a faint band. What the owner sees in PC108 (HD) was not reproduced; the strips are judged
+  here by K2s and a zoom.
+
+## Sweep places of this round's list, one by one
+- u01750 (GLARING): cause found and measured (lanes 4 -> 3 on a 25 m taper at the deck's end, then 3 -> 2 + 2: a 65 m dip).
+  With the fill alone the deck-end kink is gone and the fault moves to the US 74 split (measured). The split hold written for that has NOT been run: u01750 is NOT shown fixed.
+- u03350 / u03450 / u03550: cause measured: the 3 m piece e2352 tagged lanes=3 between the 3 + 1 merge n345 and the 4-lane deck;
+  the ramp's aux lane closed over 33 m while a TAPR taper opened the 4th lane over 90 m. With the fit the line model draws four
+  lanes straight from the node (dump: lines -10.91 / -7.32 / -3.66 / 0 / 3.60 constant, the join's ease centre-only). Picture
+  u03350 only; the flat band between the dashes gone under zoom.
+- u08750 (round A handed it over): FIXED in the picture (the bump e8496).
+- u05050: the approach's S (K1 2.71 m at n2402) should go with the +150 m rule (e1490); NOT run. The dark triangle at the far
+  end of the deck was not looked at.
+- u00450: NOT REPRODUCED. The editor at this commit draws three straight lanes across that deck, OLD and NEW (K1 0 at n3309 /
+  n3543, the 12-07 whole-city gate has no failure there either); PC108's frame shows an exit lane opening across the deck and
+  four lanes beyond. Not explained (see Open).
+- u00650: the 1.47 m step there is a GORE line at the exit's nose (n503), round A's zone; the lane lines are straight (K1 0).
+- u06250 / u06450 (and round A's u04950): a ramp joining ON a twin deck. `CityMeshes.Merge.cs` refuses the merge zone there
+  ("on a twin deck"), the ramp is clipped to a sliver and the lane opens after the node. Round A wrote that it does not take
+  it; neither did I. NOT fixed.
+- u06750: no K1 there as built; no-change picture.
+- u02750, u03050, u03850, u04450, u06950, u08150: the two pieces are legs of one merge or split (the data, `for_round_A.md`):
+  round A's. The "dashed plus solid" / "grey strip between the dashes" part of u03050 and u06950 is the strips'.
+- u07950 / u08050: K1 3.09 m at n10168 / n10169 (a lane add on a 65 m taper beside an aux lane): the opt-in tapers' case and
+  round A's zone; the "dark smooth stripe under the dashes" is the strips'. No picture.
+- u07750: a local street meeting a retaining wall: not a joint and not an overlap (round B / C).
+
+## Cost
+- The fit: one pass over the one-way chains at load (not timed apart; the box's 195 tiles built in 109 s OLD, 109 s NEW, 116 s
+  with the tapers). Ribbon quads read 214,245 | 213,685 | 214,206. The strips add no quad and no draw call. No frame cost
+  measured (no player).
+
+## What the build needs
+- Switch OFF (default): nothing; the new code is not entered (ApplyJointFit returns at once, the hooks return their input).
+- Switch ON: a CITY RE-BAKE.
+
+## Shared files and functions touched (all behind the switch)
+- `LineModel.cs`: BuildEases (the counter reset line; `JointSplitHold(...) ||` before BranchDropAt at its two calls), LengthFor
+  (the TAPR branch returns through JointTaperLength), Shift (a line with no partner returns JointLaneLineAt).
+- `CityMeshes.cs`: EmitRibbon's column path (the pavement strip's U; the StripDashed call), StripDashed (2 mm overlap).
+- `CityMeshes.Marks.cs`: EmitMarked (the StripDashed and Dotted calls), Dotted (2 mm overlap), Pave (the non-identity U).
+- `CityMap.cs`: one call, `LineModel.ApplyJointFit(map, taprOff)`. `LabSwitches.cs`: the row `jointfix` (after `citylamps3`,
+  clear of round A's row).
+- New: `LineModel.Joints.cs`, `CityMeshes.Joints.cs`, `Editor/CitySanity.Joints.cs`, `Editor/CityAudit.JointsRead.cs`,
+  `Editor/JointShots.cs`. CitySanity.cs and the line gate's files untouched.
+
+## OPEN / not verified
+- No whole-city K1 / K2 / K2s and no whole-city line gate, OLD or NEW (the PSXPerf lock: 3 holds asked, 1 got in the first
+  2.5 hours). No gate on the fit's city-wide tiles (`tiles_h2.txt`, 542 tiles) either.
+- The split hold, the T-junction overlap and the +150 m rule have never been run: with them unverified the fit's own measured state is "WIDTH +2, BARRIER +2 at one split".
+- The tapers part: box only, CONT up; the 3.0 m rule never run.
+- The strips in HD (no HD textures in the sandbox) and in a built game. The curb's gutter strip.
+- With PSX_CITY_MERGEFIX on: never run together. Round A's MergeAlign moves the legs' map lines at the same splits where my hold
+  shifts the leaving leg; one of the two may have to stand down there (`PSX_CITY_JOINTFIX_HOLD=0`).
+- The other SANITY classes (J1 - J4, L1, G, B1) on the changed tiles; traffic and AI lanes on the changed edges (they read the
+  line model, not watched).
+- u00450: why PC108 draws an exit lane the editor does not. One candidate, not tested: the exit's nose at n503 lies about where
+  the twin deck e2321 starts (26.7 m), so "on a twin deck" may be decided by a rounding that differs between the editor and the
+  player. The check's three-solve comparison was written to see whether the solve itself wanders: not run.
+- The six I-77 lanes=6 pieces (the fit's judgment call above).
+- Nothing in a built game; no frame cost.
+
+## Next three steps (to resume)
+1. One hold: `job_d2.ps1 -Stages "old:tiles;new:tiles" -TilesFile tiles_h2.txt` (about 10 min) for K1 / K2 and the gate on the
+   fit's city-wide tiles, and the 9 picture places in `labels.tsv` both ways; read the hold at n610 in `fin_new_box_*spots*`
+   style dumps first. Then a whole-city OLD and NEW (26 min each) for K1 / K2s and the gate.
+2. Decide the splits with round A (hold on or off under MERGEFIX), then the ramp ON a twin deck (u04950 / u06250 / u06450):
+   allow the zone where the union is on the other side of the host (CityMeshes.Merge.cs line 592), with the deck's width and
+   parapet checked by round C's S1.
+3. The tapers: run `PSX_CITY_JOINTFIX_TAPERS=1` on the box for CONT with the 3.0 m rule; if clean, the whole-city gate; then the
+   straddling taper (the wide run too short: start the taper on the narrow arm) for the 54 junction-side K1 joints.
+
 # ROUND J2 12-08 (agent city-junctions2; branch `city-junctions2` from mountain-nm 51324aea; code 3dd2fa5c; PUSHED, NOT merged, NOT built): J1 PARTLY (centre-line jogs 159 -> 99, at signals 102 -> 60, >= 3 m 90 -> 52) | PSX_CITY_JTHRU default OFF (the line gate rises on the changed tiles: SHIFT, SJOG, CONT, BARRIER; a lane line changes style inside the shifted stretches) | whole-city gate NOT run (no lock time) | J4f NOT attempted | with the switch off the build needs nothing
 
 The owner, 12-07 on PC107's Uptown Loop: "still so many intersections that don't make any logical sense" - shot 1: the double
