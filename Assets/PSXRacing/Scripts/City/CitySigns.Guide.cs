@@ -191,6 +191,7 @@ namespace PSXRacing.City
                             if ((q - p2).sqrMagnitude < SiteSpacingM * SiteSpacingM && Vector2.Dot(t2, tq) > 0.5f) { near2 = true; break; }
                         sites.Add(new Site { kind = GuideKind.Advance, exitEdge = ei, edge = ae2.index, s = aS2, miles = miles, nominal = p2, ground = true, groundOnly = near2 });
                         MergeSignsAdded++;
+                        Debug.Log($"[MergeFix] advance sign for exit e{ei} ({miles:0.00} mi) also on the map's own approach: e{ae2.index} '{ae2.name}' s {aS2:0} ({p2.x:0}, {p2.y:0}); the walk's: e{ae.index} '{ae.name}' s {aS:0}; ground only {near2}");
                     }
                     // (the lanes where the sign stands: an auxiliary lane begun nearer the exit is not there yet)
                     if (ground && MinLanesBack(map, ae, 400f) > 3) ground = false;

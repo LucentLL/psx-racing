@@ -7094,7 +7094,7 @@ namespace PSXRacing.City
                 bool overArm = RailOverArms(map, trims, tm, e, A, B, side, rA, rB, -outA, -outB, armPieces);
                 // (round A, 12-09, PSX_CITY_MERGEFIX_WALL) the wall between two roads that come together ends before it
                 // stands inside the standard offset from the OTHER road's edge line (its own is RailShyOut's)
-                if (MergeWallNear(map, e, rA, rB, tm.origin, armPieces, overArm)) overArm = true;
+                if (MergeWallNear(map, e, side, A.s, B.s, rA, rB, tm.origin, armPieces, overArm)) overArm = true;
                 int pieces = overArm ? armPieces : shortOver ? OverhangSamples - 1 : 1;
                 for (int q = 0; q < pieces; q++)
                 {

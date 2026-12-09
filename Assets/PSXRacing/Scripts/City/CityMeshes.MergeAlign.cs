@@ -509,13 +509,30 @@ namespace PSXRacing.City
         static readonly Dictionary<int, int> mergeWallOther = new Dictionary<int, int>();
         public static int MergeWallPiecesCut;
 
-        static bool MergeWallNear(CityMap map, CityMap.Edge e, Vector3 rA, Vector3 rB, Vector3 origin, int pieces, bool keep)
+        static bool MergeWallNear(CityMap map, CityMap.Edge e, int side, float sA, float sB, Vector3 rA, Vector3 rB, Vector3 origin, int pieces, bool keep)
         {
             if (!MergeFix.On || !MergeWallOn || !mergeWallOther.TryGetValue(e.index, out int oi)) return false;
             var o = map.edges[oi];
             float lineL = MaLaneEdge(o, true), lineR = -MaLaneEdge(o, false);
             if (!keep) for (int q = 0; q < pieces; q++) railOverArm[q] = false;
             bool any = false;
+            // (a) THE JOINING ROAD'S OWN RAIL ON THE GORE'S SIDE. From the gore's painted start P (the two pavements 4.5 m
+            // apart) to the nose its edge line on that side is the gore's white line at its lane edge and what lies
+            // beyond it is the gore, not a shoulder: the rail ends MergeWallOffM before P. (At n2302 US 74's left rail,
+            // the bridge parapet run on along the ground, ended 2.7 m past P: the line gate's BARRIER row.)
+            foreach (int n in MergeCutNodes)
+            {
+                var z = ZoneAt(e.index, n);
+                if (z == null || z.innerSide * side <= 0 || !MarkStats.gore.TryGetValue(z.id, out var g)) continue;
+                bool atB = e.b == n;
+                float sP = atB ? e.length - g.tP : g.tP;       // P on this edge (beyond its far end: every piece is past P)
+                for (int q = 0; q < pieces; q++)
+                {
+                    if (railOverArm[q]) continue;
+                    float s = Mathf.Lerp(sA, sB, (q + 0.5f) / pieces);
+                    if (atB ? s >= sP - MergeWallOffM : s <= sP + MergeWallOffM) { railOverArm[q] = true; any = true; MergeWallPiecesCut++; }
+                }
+            }
             for (int q = 0; q < pieces; q++)
             {
                 if (railOverArm[q]) continue;
