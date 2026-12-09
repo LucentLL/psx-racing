@@ -8,11 +8,75 @@ namespace PSXRacing.City
     /// driving under them"). Every fix here is judged by the city sanity check's S1
     /// (Editor/CitySanity.Bridges.cs: sight lines from the roads' lanes into the drawn bridge) over the
     /// whole city. PSX_CITY_BRIDGEFIX=0: every structure exactly as mountain-nm b755fe4c drew it.
+    ///
+    ///   1. THE LANE CLIP HAS A CEILING (CityMeshes.LaneClip.cs, LaneClipOver). The cause of the owner's
+    ///      report: since 11-25 "nothing raised or laid inside a lane" cut every ground-level bucket's
+    ///      triangles inside a drawn arm's travelled way that stand "at or above its pavement" - with no
+    ///      upper bound, so a bridge's SOFFIT and FASCIAS (the Concrete bucket), the strip floored between
+    ///      two decks and a union's slab were cut away over every road that passes under them. A box girder
+    ///      hid the hole but for the deck's overhangs (the slit "between the parapet and the beam": South
+    ///      Tryon Street over I-277); between plate girders the whole deck was open to the sky.
+    ///   2. THE BACKWALL CLOSES A HAND OF AIR (CityMeshes.Bridges.cs, EmitAbutments). Where another road's
+    ///      corridor holds the lattice down under an approach, the land at the deck's end line stands near
+    ///      the slab and the road past it lies over a hollow: no backwall was drawn there (under 0.5 m),
+    ///      and the eye looked in under the approach.
+    ///   3. A RETAINING FACE FOLLOWS THE GROUND (<see cref="EmitRetainFace"/>): one quad a span, its foot
+    ///      read at the span's two ends only, stood open over ground that falls away between them (the
+    ///      wedge of sky between a deck's end and the wall beside its approach).
     /// The tiles are BAKED: the fix needs the city re-baked.
     /// </summary>
     public static partial class CityMeshes
     {
         /// <summary>The round's switch (a field: a picture tool flips it and drops the tiles).</summary>
         public static bool BridgeFixOn = System.Environment.GetEnvironmentVariable("PSX_CITY_BRIDGEFIX") != "0";
+
+        /// <summary>A retaining face is laid in pieces no longer than this (the closing pass's own step:
+        /// the lattice under it bends at its 8 m corners and along its diagonals).</summary>
+        const float RetainStepM = 2f;
+        /// <summary>How far under the lowest ground beside it a piece's foot is tucked.</summary>
+        const float RetainTuckM = 0.1f;
+        static readonly List<float> retainFoot = new List<float>(64);
+
+        /// <summary>
+        /// The face under a retained edge from <paramref name="eA"/> to <paramref name="eB"/> (tile-local, at
+        /// the tarmac's height), in pieces of <see cref="RetainStepM"/>: each piece's foot is the lowest
+        /// lattice within half a step either way along the face's line (RailOverhangM outside it, where the
+        /// old face read it at the span's two ends), less the corridor's sink and a tuck. The old face was
+        /// one quad a span - up to ten metres - with a straight foot between two samples: where the ground
+        /// fell away between them (the first span past a deck's end, a hollow another road's corridor
+        /// holds) the wall stood open over it.
+        /// </summary>
+        static void EmitRetainFace(CityMap map, Vector3 eA, Vector3 eB, Vector2 outA, Vector2 outB, float v0, float v1)
+        {
+            float len = Vector2.Distance(new Vector2(eA.x, eA.z), new Vector2(eB.x, eB.z));
+            int pieces = Mathf.Clamp(Mathf.CeilToInt(len / RetainStepM), 1, 24);
+            int n = 2 * pieces;
+            retainFoot.Clear();
+            for (int k = 0; k <= n; k++)
+            {
+                float t = (float)k / n;
+                var p = Vector3.Lerp(eA, eB, t);
+                var o2 = Vector2.Lerp(outA, outB, t);
+                o2 = o2.sqrMagnitude > 1e-8f ? o2.normalized : outA;
+                var q = new Vector2(p.x + tileOrigin.x, p.z + tileOrigin.z) + o2 * RailOverhangM;
+                retainFoot.Add(LatticeY(map, q.x, q.y));
+            }
+            for (int j = 0; j < pieces; j++)
+            {
+                float t0 = (float)j / pieces, t1 = (float)(j + 1) / pieces;
+                var p0 = Vector3.Lerp(eA, eB, t0); var p1 = Vector3.Lerp(eA, eB, t1);
+                float f0 = RetainFootAt(2 * j), f1 = RetainFootAt(2 * j + 2);
+                barrierBucket.WallSloped(p0, p1, Mathf.Min(f0, p0.y - KerbFaceM), p0.y, Mathf.Min(f1, p1.y - KerbFaceM), p1.y,
+                                         outA, Mathf.Lerp(v0, v1, t0), Mathf.Lerp(v0, v1, t1), 0f, 0.15f);
+            }
+        }
+
+        static float RetainFootAt(int k)
+        {
+            float y = retainFoot[k];
+            if (k > 0) y = Mathf.Min(y, retainFoot[k - 1]);
+            if (k < retainFoot.Count - 1) y = Mathf.Min(y, retainFoot[k + 1]);
+            return y - CityElevation.CorridorSink - RetainTuckM;
+        }
     }
 }

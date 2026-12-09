@@ -7146,6 +7146,9 @@ namespace PSXRacing.City
                 float yA = RetainFootY(map, A, side, eA) - CityElevation.CorridorSink;
                 float yB = RetainFootY(map, B, side, eB) - CityElevation.CorridorSink;
                 int conV = barrierBucket.v.Count;
+                // (round C) the face's foot follows the ground along the span (CityMeshes.BridgeFix.cs)
+                if (BridgeFixOn) EmitRetainFace(map, eA, eB, outA, outB, v0, v1);
+                else
                 barrierBucket.WallSloped(eA, eB, Mathf.Min(yA, eA.y - KerbFaceM), eA.y,
                                          Mathf.Min(yB, eB.y - KerbFaceM), eB.y, outA, v0, v1, 0f, 0.15f);
                 ConCover(conV);

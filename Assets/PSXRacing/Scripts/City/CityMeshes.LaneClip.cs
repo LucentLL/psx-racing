@@ -163,7 +163,8 @@ namespace PSXRacing.City
                     // a steep face: whole, by its centre
                     var cen = new Vector2((a.x + b.x + c.x) / 3f, (a.z + b.z + c.z) / 3f);
                     bool drop = false;
-                    foreach (int bi in lCand) { var q = lBands[bi]; if (maxY > q.y - LaneClipBelowM && InBand(q, cen)) { drop = true; break; } }
+                    float minYs = Mathf.Min(a.y, Mathf.Min(b.y, c.y));   // (round C) a face wholly over the traffic is a structure's (LaneClipOver)
+                    foreach (int bi in lCand) { var q = lBands[bi]; if (maxY > q.y - LaneClipBelowM && !LaneClipOver(minYs, q.y) && InBand(q, cen)) { drop = true; break; } }
                     if (drop) { LaneClipDropped++; changed = true; continue; }
                     lNewT.Add(i0); lNewT.Add(i1); lNewT.Add(i2); continue;
                 }
@@ -179,8 +180,8 @@ namespace PSXRacing.City
                         var inside = pc;
                         for (int j = 0; j < 4 && inside.Count >= 3; j++) inside = HalfPlane(inside, Corner(q, j), Corner(q, (j + 1) & 3), true);
                         if (inside.Count < 3 || LcArea(inside) < 1e-4f) { lNext.Add(pc); continue; }
-                        float yIn = float.MinValue; foreach (var v in inside) yIn = Mathf.Max(yIn, v.y);
-                        if (yIn < q.y - LaneClipBelowM) { lNext.Add(pc); continue; }
+                        float yIn = float.MinValue, yLow = float.MaxValue; foreach (var v in inside) { yIn = Mathf.Max(yIn, v.y); yLow = Mathf.Min(yLow, v.y); }
+                        if (yIn < q.y - LaneClipBelowM || LaneClipOver(yLow, q.y)) { lNext.Add(pc); continue; }
                         cut = true;
                         var rest = pc;
                         for (int j = 0; j < 4 && rest.Count >= 3; j++)
@@ -219,6 +220,16 @@ namespace PSXRacing.City
             }
             if (changed) { tl.Clear(); tl.AddRange(lNewT); }
         }
+
+        /// <summary>(Round C, 12-08: "seeing through gaps in bridges while driving under them") The cut had no
+        /// upper bound: a bridge's soffit and fascias (Concrete), the strip floored between two decks and a union's
+        /// slab stand "at or above" the pavement of every road that passes UNDER them, so each was cut away over that
+        /// road's travelled way - from the lanes below the deck showed the sky between its girders and under its
+        /// parapets (South Tryon Street over I-277: no soffit over 34 of its 102 m). A piece whose lowest point
+        /// stands more than a car's height and half a metre over the arm's pavement is over the traffic, not in
+        /// the lane: it is kept. PSX_CITY_BRIDGEFIX=0: cut as before.</summary>
+        public const float LaneClipOverM = RoadsideRules.CarBandM + 0.5f;
+        static bool LaneClipOver(float lowest, float pavementY) => BridgeFixOn && lowest > pavementY + LaneClipOverM;
 
         static bool InBand(in LBand q, Vector2 p)
         {

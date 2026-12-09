@@ -107,7 +107,7 @@ namespace PSXRacing.EditorTools
         const byte BmRoads = 0, BmBarriers = 1, BmStructure = 2, BmGround = 3, BmOther = 4;
         static readonly Dictionary<long, BsTile> bsTiles = new Dictionary<long, BsTile>();
         static readonly Dictionary<EntityId, BsMesh> bsMeshes = new Dictionary<EntityId, BsMesh>();
-        static int bsStamp, bsTilesBuilt; static double bsBuildMs;
+        static int bsStamp, bsTilesBuilt; static double bsBuildMs, bsCastMs, bsSecMs, bsRasterMs;
         static readonly RaycastHit[] bsBuf = new RaycastHit[48];
         static readonly HashSet<int> bsSegs = new HashSet<int>();
         static bool bsGroundOn;
@@ -147,7 +147,7 @@ namespace PSXRacing.EditorTools
             Line($"BRIDGES (S1-S3): PSX_CITY_BRIDGEFIX={fixEnv ?? "(unset)"} (BridgeFixOn {BsFixOn()}); graph hash {map.graphHash:x8}; map + trims + buildings {clock.ElapsedMilliseconds} ms" +
                  (hasNear ? $"; NEAR {near}" : "") + (partN > 1 ? $"; PART {partK} of {partN}" : ""));
 
-            bsTiles.Clear(); bsMeshes.Clear(); bsMeasured.Clear(); bsStamp = 0; bsTilesBuilt = 0; bsBuildMs = 0;
+            bsTiles.Clear(); bsMeshes.Clear(); bsMeasured.Clear(); bsStamp = 0; bsTilesBuilt = 0; bsBuildMs = 0; bsCastMs = bsSecMs = bsRasterMs = 0;
             bsS2M2 = bsS2DeepM2 = bsS3M2 = 0; bsS2Tiles = bsS3Tiles = 0;
             bsTrisRoads = bsTrisBarriers = bsTrisStructure = bsTrisGround = bsTrisAll = 0;
             bsGroundCsv = new StringBuilder("tx,tz,s2_m2,s2_deep_m2,s3_m2,s2_x,s2_z,s2_depth_m,s3_x,s3_z\n");
@@ -237,6 +237,7 @@ namespace PSXRacing.EditorTools
                     float pad = BsEyeReachM + 30f;
                     BsEnsure(map, trims, bld, mn - Vector2.one * pad, mx + Vector2.one * pad);
                     // ---- the cross-sections as drawn, and their probes ----
+                    var swSec = System.Diagnostics.Stopwatch.StartNew();
                     secs.Clear(); targets.Clear();
                     for (float s = Mathf.Ceil(c0 - 1e-3f); s <= c1 + 1e-3f; s += BsAlongM)
                     {
@@ -268,6 +269,7 @@ namespace PSXRacing.EditorTools
                     // ---- the eyes ----
                     BsEyes(map, r, c0, c1, eyes);
                     eyesAll += eyes.Count;
+                    bsSecMs += swSec.Elapsed.TotalMilliseconds;
                     // ---- the sight lines ----
                     rayList.Clear();
                     for (int ei = 0; ei < eyes.Count; ei++)
@@ -343,7 +345,7 @@ namespace PSXRacing.EditorTools
                     $"the opening at the worst eye >= 1 px {n1}, >= 3 px {n3}, >= 10 px {n10} (0.30 mrad a pixel at 3832 x 2054); {lenAll:0} m of deck edge / end in all; " +
                     $"FROM A ROAD'S LANES {nLane} (>= 1 px {nLane1}, >= 3 px {nLane3}, >= 10 px {nLane10}; {lenLane:0} m), the rest only from beside the bridge{ks}");
                 Line($"  S1 measure: {secsAll} cross-sections ({noSurface} with no drawn surface), {eyesAll} eye stations, {rays / 1e6:0.0} M sight lines, {seeRays} seen through; " +
-                     $"{backElsewhere} met a back face before the bridge (not counted); facing self-check {bsFacingBad} bad of {bsFacingChecked}; tiles built {bsTilesBuilt} in {bsBuildMs / 1000.0:0} s; {clock.Elapsed.TotalSeconds:0} s");
+                     $"{backElsewhere} met a back face before the bridge (not counted); facing self-check {bsFacingBad} bad of {bsFacingChecked}; tiles built {bsTilesBuilt} in {bsBuildMs / 1000.0:0} s (S2 / S3 raster {bsRasterMs / 1000.0:0} s); sections + eyes {bsSecMs / 1000.0:0} s, sight lines {bsCastMs / 1000.0:0} s; {clock.Elapsed.TotalSeconds:0} s");
                 for (int i = 0; i < Mathf.Min(12, cases.Count); i++)
                 {
                     var c = cases[i];
@@ -453,7 +455,7 @@ namespace PSXRacing.EditorTools
                             foreach (var m in new[] { tm.ground, tm.roads, tm.barriers, tm.guardrails, tm.kerbs, tm.lampPosts, tm.banks, tm.water, tm.buildings, tm.structure, tm.medianPlants, tm.noiseWalls, tm.rail }) ta += BsTris(m);
                             bsTrisRoads += tr; bsTrisBarriers += tb; bsTrisStructure += ts; bsTrisGround += tg; bsTrisAll += ta;
                             bsCostCsv.AppendLine(string.Format(BsI, "{0},{1},{2:0.0},{3},{4},{5},{6},{7}", tx, tz, ms, tr, tb, ts, tg, ta));
-                            if (bsGroundOn) BsGroundOrder(tm, tx, tz);
+                            if (bsGroundOn) { var swR = System.Diagnostics.Stopwatch.StartNew(); BsGroundOrder(tm, tx, tz); bsRasterMs += swR.Elapsed.TotalMilliseconds; }
                             if (bsDumpOut != null) BsDumpTile(tm);
                         }
                     }
@@ -725,6 +727,7 @@ namespace PSXRacing.EditorTools
                            ref long rays, ref long seeRays, ref long backElsewhere)
         {
             int n = rayList.Count;
+            var swCast = System.Diagnostics.Stopwatch.StartNew();
             var cmds = new NativeArray<RaycastCommand>(n, Allocator.TempJob);
             var hits = new NativeArray<RaycastHit>(n, Allocator.TempJob);
             try
@@ -799,7 +802,7 @@ namespace PSXRacing.EditorTools
                 }
                 Commit();
             }
-            finally { cmds.Dispose(); hits.Dispose(); }
+            finally { cmds.Dispose(); hits.Dispose(); bsCastMs += swCast.Elapsed.TotalMilliseconds; }
         }
 
         // ------------------------------------------------------------------ S2 / S3: the ground and the roads, by height
