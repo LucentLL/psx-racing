@@ -4431,6 +4431,10 @@ namespace PSXRacing.City
         static int StripDashed(Bucket bk, in Section A, in Section B, float lLA, float lRA, float lLB, float lRB,
                                float aL, float bL, float aR, float bR, float uLineL, float uLineR, float uPaveL, float uPaveR, float v0, float v1)
         {
+            // (round D, CityMeshes.Joints.cs) the dashes and gaps cut this column into quads whose corners only lie ON the
+            // one-quad strips beside it (T-junctions: a dotted hairline of whatever is behind, from each dash's end): the
+            // column reaches 2 mm under its two neighbours, as every column span already does along the road
+            if (JointStripsOn) { aL -= ColumnOverlapM; bL -= ColumnOverlapM; aR += ColumnOverlapM; bR += ColumnOverlapM; }
             var along = B.P - A.P;
             along = along.sqrMagnitude > 1e-8f ? along.normalized * ColumnOverlapM : Vector2.zero;
             float aS = A.s;

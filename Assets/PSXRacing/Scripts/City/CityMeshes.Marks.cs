@@ -1655,6 +1655,7 @@ namespace PSXRacing.City
         static int Dotted(Bucket bk, in Section A, in Section B, float lLA, float lRA, float lLB, float lRB,
                           float aL, float bL, float aR, float bR, float uLineL, float uLineR, float uPaveL, float uPaveR, float v0, float v1, Vector2 along)
         {
+            if (JointStripsOn) { aL -= ColumnOverlapM; bL -= ColumnOverlapM; aR += ColumnOverlapM; bR += ColumnOverlapM; }   // (round D) no T-junction beside the dots
             float aS = A.s;
             Vector3 qAL = ColAt(A, lLA, lRA, aL, aS, along), qBL = ColAt(B, lLB, lRB, bL, aS, along),
                     qBR = ColAt(B, lLB, lRB, bR, aS, along), qAR = ColAt(A, lLA, lRA, aR, aS, along);
