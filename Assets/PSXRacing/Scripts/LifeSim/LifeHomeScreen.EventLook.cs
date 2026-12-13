@@ -432,7 +432,7 @@ namespace PSXRacing.LifeSim
                 var ring = EvRound(gp, "EvStampRing", -gw * 0.5f + 6f, -6f, gw - 12f, gw - 12f, MenuKit.Good, (gw - 12f) * 0.5f);
                 EvRound(gp, "EvStampFace", -gw * 0.5f + 10f, -10f, gw - 20f, gw - 20f, new Color(0.10f, 0.30f, 0.16f, 1f), (gw - 20f) * 0.5f);
                 ring.SetAsFirstSibling();
-                var st = EvLine("SIGNED UP", 22, -gw * 0.5f + 12f, -gw * 0.5f + 16f, gw - 24f, 32f, MenuKit.Good, TextAnchor.MiddleCenter, true, gp);
+                var st = EvLine("SIGNED UP", 20, -gw * 0.5f + 20f, -gw * 0.5f + 16f, gw - 40f, 32f, MenuKit.Good, TextAnchor.MiddleCenter, true, gp);
                 st.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 12f);
             }
             else

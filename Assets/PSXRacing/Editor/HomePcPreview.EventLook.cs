@@ -114,6 +114,7 @@ namespace PSXRacing.EditorTools
                 // ---- MAIN > EVENTS (the older pages) ----
                 Shoot(outDir, "main_events_list", "events", new (string, object)[] { ("evView", "") });
                 Shoot(outDir, "main_events_list_end", "events", new (string, object)[] { ("evView", "") }, scrollTo: 0f);
+                Shoot(outDir, "main_events_street_list", "events", new (string, object)[] { ("evView", ""), ("evList", "street") });
                 Shoot(outDir, "main_events_rookie", "events", new (string, object)[] { ("evView", "rookie") });
                 Shoot(outDir, "main_events_rookie_end", "events", new (string, object)[] { ("evView", "rookie") }, scrollTo: 0f);
 
