@@ -263,7 +263,7 @@ namespace PSXRacing.LifeSim
         public static bool IsKnown(LifeState s, Place p)
         {
             if (s == null || p == null) return false;
-            if (p.isPublic) return p.kind != PlaceKind.Event || Events.On;
+            if (p.isPublic) return (p.kind != PlaceKind.Event && p.kind != PlaceKind.EventBoard) || Events.On;
             if (Learned(s, p.id)) return true;
             if (p.kind == PlaceKind.Club) return Clubs.StandingOf(s, p.club) != null;
             if (p.kind == PlaceKind.Event) return Events.Visible(s, p.ev);

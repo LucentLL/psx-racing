@@ -85,6 +85,7 @@ namespace PSXRacing.LifeSim
                 if (tab != "phone") phoneDoor = "";
                 if (tab != "inventory") invDoor = "";
                 HomeCalls.TaxiVisitOrd = -1;   // back in the house: the cab's visit is over
+                HomeCalls.TaxiVenue = "";
             }
         }
 
