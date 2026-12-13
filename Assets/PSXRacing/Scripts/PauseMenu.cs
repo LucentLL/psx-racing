@@ -132,8 +132,8 @@ namespace PSXRacing
 
             // Re-read the fuel row on the way in: its price is a function of
             // how empty the tank is right now.
-            if (v && fuelLabel != null) fuelLabel.text = FuelLabel();
-            if (v && exitLabel != null) exitLabel.text = ExitLabel();
+            if (v && fuelLabel != null) FitRow(fuelLabel, FuelLabel());
+            if (v && exitLabel != null) FitRow(exitLabel, ExitLabel());
             // And the temperatures out there (weather layers, 2026-10-25).
             if (v && weatherLabel != null) weatherLabel.text = Seasons.TempLine(Seasons.Now);
             if (v) RefreshLabLine();
@@ -231,7 +231,10 @@ namespace PSXRacing
         /// </summary>
         void CallTowTruck()
         {
-            CareerDrive.ChargeTow();
+            // THE INSURER ON THE ROAD (owner, 2026-12-13): on the policy when this car is
+            // covered and a call-out is left this month; else the seat pays, as before.
+            if (RoadCoverNow(out var cs, out _)) { LifeSim.HomeCalls.UseRoadCover(cs, "tow truck home"); LifeSim.LifeSimManager.Save(); }
+            else CareerDrive.ChargeTow();
             ExitToMenu();
         }
 
@@ -337,7 +340,8 @@ namespace PSXRacing
             // OWNER'S ANSWER 8: a career car that cannot get itself home goes
             // on a truck, and the truck costs.
             if (CareerDrive.NeedsTow(playerCar))
-                return "CALL TOW TRUCK — " + LifeSim.MenuKit.Money(CareerDrive.TowFeeHere());
+                return RoadCoverNow(out var cs, out _) ? "TOW TRUCK: " + LifeSim.HomeCalls.RoadCoverWords(cs)
+                     : "CALL TOW TRUCK — " + LifeSim.MenuKit.Money(CareerDrive.TowFeeHere());
             var engine = playerCar != null ? playerCar.GetComponent<EngineTemp>() : null;
             if ((engine != null && engine.Seized) || DamageRules.Wrecked(playerCar)) return "TOW CAR HOME";
             return City.CityMode.Instance != null ? "END DRIVE (GO HOME)" : "QUIT RACE (GO HOME)";
@@ -347,6 +351,31 @@ namespace PSXRacing
         Text weatherLabel;
 
         FuelTank Tank => playerCar != null ? playerCar.GetComponent<FuelTank>() : null;
+
+        /// <summary>The insurer's cover for the car being driven, on a career drive
+        /// (LifeSim.HomeCalls.RoadCovered): FULL cover and a call-out left this month.</summary>
+        bool RoadCoverNow(out LifeSim.LifeState s, out LifeSim.OwnedCar car)
+        {
+            s = null; car = null;
+            if (!RaceHandoff.FromLifeSim || !Edition.HasCareer) return false;
+            s = LifeSim.LifeSimManager.State;
+            if (s == null) return false;
+            car = s.FindCar(RaceHandoff.CarId) ?? s.ActiveCar;
+            return LifeSim.HomeCalls.RoadCovered(s, car);
+        }
+
+        /// <summary>A row's words, made to fit its 420 units: the size comes down to the
+        /// floor, then the letters are drawn a little narrower. Never cut.</summary>
+        static void FitRow(Text t, string words)
+        {
+            if (t == null) return;
+            t.text = words;
+            t.fontSize = LifeSim.MenuKit.Small;
+            t.rectTransform.localScale = Vector3.one;
+            const float Room = 400f;
+            if (t.preferredWidth > Room) t.fontSize = LifeSim.MenuKit.MinLabelSize;
+            if (t.preferredWidth > Room) t.rectTransform.localScale = new Vector3(Mathf.Max(0.8f, Room / t.preferredWidth), 1f, 1f);
+        }
 
         /// <summary>
         /// The escape hatch for a car that ran dry between pumps.
@@ -366,6 +395,7 @@ namespace PSXRacing
             // Free where there is no wallet: a standalone editor race, and the
             // CITY edition, which has no career to bill.
             if (!RaceHandoff.FromLifeSim || !Edition.HasCareer) return "FUEL TRUCK: FILL (FREE)";
+            if (RoadCoverNow(out var cs, out _)) return "FUEL TRUCK: " + LifeSim.HomeCalls.RoadCoverWords(cs);
             int cost = LifeSim.LifeRules.CallOutRefuelCost(tank.percent, tank.Profile);
             var s = LifeSim.LifeSimManager.State;
             return s.money < cost
@@ -380,6 +410,18 @@ namespace PSXRacing
 
             if (RaceHandoff.FromLifeSim && Edition.HasCareer)
             {
+                if (RoadCoverNow(out var cov, out var covCar))
+                {
+                    // On the policy: nothing from the wallet, one off the month's count.
+                    tank.percent = 100f;
+                    if (covCar != null) covCar.fuel = 100f;
+                    RaceHandoff.StartFuelPct = 100f;
+                    LifeSim.HomeCalls.UseRoadCover(cov, "fuel truck call-out");
+                    LifeSim.LifeSimManager.Save();
+                    if (fuelLabel != null) FitRow(fuelLabel, FuelLabel());
+                    if (exitLabel != null) FitRow(exitLabel, ExitLabel());
+                    return;
+                }
                 var s = LifeSim.LifeSimManager.State;
                 int cost = LifeSim.LifeRules.CallOutRefuelCost(tank.percent, tank.Profile);
                 if (s.money < cost) { if (fuelLabel != null) fuelLabel.text = FuelLabel(); return; }
@@ -400,7 +442,7 @@ namespace PSXRacing
             }
             else tank.percent = 100f;
 
-            if (fuelLabel != null) fuelLabel.text = FuelLabel();
+            if (fuelLabel != null) FitRow(fuelLabel, FuelLabel());
         }
 
         void ToggleDebug()
@@ -619,12 +661,14 @@ namespace PSXRacing
             {
                 var fuelBtn = Row(FuelLabel(), CallFuelTruck);
                 fuelLabel = fuelBtn.GetComponentInChildren<Text>();
+                FitRow(fuelLabel, FuelLabel());
             }
             // Answer 1: RESTART is a debug option only in a career.
             if (CareerDrive.RestartOffered) Row("RESTART RACE", RestartRace);
             // Where it goes, not "menu": a playtester read EXIT TO MENU as
             // quitting the game.
             exitLabel = Row(ExitLabel(), LeaveOrTow).GetComponentInChildren<Text>();
+            FitRow(exitLabel, ExitLabel());
 
             // One door to the settings menu. A strip of its page names opened
             // the same strip again on top (owner, 2026-11-06).

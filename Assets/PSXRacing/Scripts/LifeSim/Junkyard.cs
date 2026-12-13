@@ -236,7 +236,9 @@ namespace PSXRacing.LifeSim
         public static void RefreshStock(LifeState s)
         {
             if (s.junkyard == null) s.junkyard = new List<YardPart>();
-            s.junkyard.RemoveAll(p => p == null || p.expiresDay < s.day);
+            // A hold lapses first (v34); a part still held stays on its rack past its day.
+            TickHolds(s);
+            s.junkyard.RemoveAll(p => p == null || (p.expiresDay < s.day && !IsHeld(s, p)));
 
             for (int sh = 0; sh < ShelfLife.Length; sh++)
             {
@@ -324,6 +326,86 @@ namespace PSXRacing.LifeSim
                 "boxed, no receipts", "still on the donor", "swapped out for newer",
             };
             return hints[Next(rng, 0, hints.Length)];
+        }
+
+        // ================= a hold (round MENU-OPEN, 2026-12-13, save v34) =================
+        //
+        // The owner's phone row: the yard holds ONE listed part for the player
+        // until the end of the NEXT day. It is paid for at the yard when it is
+        // collected (the yard's own price, the standing's factor in it, as any
+        // part); while it is held it cannot leave the list. A hold nobody came
+        // for lapses with a line in the diary and a small knock to the standing
+        // with the yard.
+
+        /// <summary>The hold runs to the end of the day this many days on (1 = tomorrow).</summary>
+        public const int HoldDays = 1;
+        /// <summary>What a lapsed hold costs the standing with the yard (a
+        /// late delivery there is -2).</summary>
+        public const int HoldLapsePoints = -1;
+
+        /// <summary>Is this part held for the player today?</summary>
+        public static bool IsHeld(LifeState s, YardPart part) => HomeMenu.On && s != null && part != null && part.heldUntil > 0 && part.heldUntil >= s.day;
+
+        /// <summary>The part the yard is holding for the player, or null.</summary>
+        public static YardPart Held(LifeState s)
+        {
+            if (s == null || s.junkyard == null) return null;
+            foreach (var p in s.junkyard) if (IsHeld(s, p)) return p;
+            return null;
+        }
+
+        /// <summary>Why the yard will not hold this part, or null.</summary>
+        public static string HoldRefusal(LifeState s, YardPart part)
+        {
+            if (s == null || part == null || s.junkyard == null || !s.junkyard.Contains(part)) return "it is gone";
+            var held = Held(s);
+            if (held == part) return "it is held for you already";
+            if (held != null) return "one hold at a time - you have the " + held.label.ToLowerInvariant();
+            return null;
+        }
+
+        /// <summary>The yard puts the part aside until the end of the next day.
+        /// Returns the refusal or null.</summary>
+        public static string Hold(LifeState s, YardPart part)
+        {
+            string no = HoldRefusal(s, part);
+            if (no != null) return no;
+            part.heldUntil = Mathf.Max(1, s.day) + HoldDays;
+            if (s.calendarLog != null)
+                s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": the yard is holding " + part.label.ToLowerInvariant() +
+                                  " for you until the end of " + LifeRules.LogDate(part.heldUntil) + " - pay at the yard");
+            return null;
+        }
+
+        /// <summary>The player rings to let the hold go, in time: no knock.</summary>
+        public static bool DropHold(LifeState s)
+        {
+            var held = Held(s);
+            if (held == null) return false;
+            held.heldUntil = 0;
+            if (s.calendarLog != null)
+                s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": let the yard's hold on " + held.label.ToLowerInvariant() + " go");
+            return true;
+        }
+
+        /// <summary>The daily rollover: a hold whose day has passed lapses - the
+        /// part goes back on the rack, the diary says so, and the yard remembers
+        /// (Relations, when its LAB row is on). Returns how many lapsed.</summary>
+        public static int TickHolds(LifeState s)
+        {
+            if (s == null || s.junkyard == null) return 0;
+            int n = 0;
+            foreach (var p in s.junkyard)
+            {
+                if (p == null || p.heldUntil <= 0 || p.heldUntil >= s.day) continue;
+                p.heldUntil = 0;
+                n++;
+                Relations.Knock(s, "junkyard", HoldLapsePoints);
+                if (s.calendarLog != null)
+                    s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": the yard's hold on " + p.label.ToLowerInvariant() +
+                                      " lapsed - it is back on the rack");
+            }
+            return n;
         }
 
         // ================= quoting and buying =================

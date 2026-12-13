@@ -6288,11 +6288,12 @@ namespace PSXRacing.LifeSim
             // say something about money or the player cannot tell a part they
             // cannot afford from one that does not fit.
             MenuKit.Label(body,
-                q.available ? MenuKit.Money(q.price) + (S.money >= q.price ? "" : "  (short)")
-                            : "KEEP " + MenuKit.Money(keepPrice) + (S.money >= keepPrice ? "" : "  (short)"),
+                (Junkyard.IsHeld(S, part) ? "HELD FOR YOU  ·  " : "") +   // round MENU-OPEN
+                (q.available ? MenuKit.Money(q.price) + (S.money >= q.price ? "" : "  (short)")
+                            : "KEEP " + MenuKit.Money(keepPrice) + (S.money >= keepPrice ? "" : "  (short)")),
                 16, new Vector2(0.5f, 1f), new Vector2(ColR - 14f, y - 8f),
                 TextAnchor.MiddleRight,
-                usable ? MenuKit.Accent : MenuKit.Bad,
+                Junkyard.IsHeld(S, part) && usable ? MenuKit.Good : usable ? MenuKit.Accent : MenuKit.Bad,
                 ColW * 0.36f, height: 26f).raycastTarget = false;
 
             string risk = q.risk > 0 ? "  ·  " + q.risk + "% it brings something with it" : "";

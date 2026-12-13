@@ -1478,6 +1478,7 @@ namespace PSXRacing.LifeSim
             if (s.saveVersion < 31) MigrateToHouseMenu(s);
             if (s.saveVersion < 32) MigrateToShops(s);
             if (s.saveVersion < 33) MigrateToRelations(s);
+            if (s.saveVersion < 34) MigrateToYardHold(s);
         }
 
         /// <summary>
@@ -1495,6 +1496,20 @@ namespace PSXRacing.LifeSim
             s.roadsideMonth = 0;
             s.roadsideUsed = 0;
             s.saveVersion = 32;
+        }
+
+        /// <summary>
+        /// v34, THE YARD'S HOLD (round MENU-OPEN, 2026-12-13): YardPart.heldUntil
+        /// (see Junkyard.Hold). An older career has no hold; a missing field
+        /// reads 0 = not held, so the step only stamps the version. Depends on
+        /// no other step; idempotent (a career with a hold keeps it); throws
+        /// nothing on a null.
+        /// </summary>
+        public static void MigrateToYardHold(LifeState s)
+        {
+            if (s == null || CodeVersion < 34) return;
+            if (s.junkyard == null) s.junkyard = new System.Collections.Generic.List<YardPart>();
+            s.saveVersion = 34;
         }
 
         /// <summary>

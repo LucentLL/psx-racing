@@ -168,7 +168,11 @@ namespace PSXRacing.Town
             // the town's west end now, so this line is the only one there is
             // and the row the street's junction used to carry lives here.
             bool paperHere = !fromTown || TownLayout.HomeInTown;
-            SetRowBudget(DoorCount(carrying, fromTown, Edition.HasCharlotte, paperHere), y);
+            // DRIVING TO THE HIDDEN SHOPS (round MENU-OPEN, 2026-12-13): once known they
+            // are destinations - ONE more row (a phone's column holds five), two
+            // buttons in it when both are known. From your own street, with no order aboard.
+            var hiddenShops = !carrying && !fromTown ? Relations.DrivableShops(S) : new System.Collections.Generic.List<Place>();
+            SetRowBudget(DoorCount(carrying, fromTown, Edition.HasCharlotte, paperHere) + (hiddenShops.Count > 0 ? 1 : 0), y);
 
             if (carrying && PizzaRun.LocalDrop)
             {
@@ -218,7 +222,9 @@ namespace PSXRacing.Town
                     : Clubs.AnyMeetNow(S) ? "A club meet at " + CarMeets.PlaceName.ToLowerInvariant() +
                                             " — east end of the main street."
                     : "The shop, the pumps, the lot and the yard. A few minutes down the road.",
-                    canDrive, () => Leave("town"));
+                    canDrive, () => { Relations.DriveDest = ""; Leave("town"); });
+
+            if (hiddenShops.Count > 0) HiddenRow(panel, ref y, hiddenShops, canDrive);
 
             // Hidden outright while carrying, not greyed: two shut doors
             // explain themselves less well than their absence beside MAKE THE
@@ -302,6 +308,34 @@ namespace PSXRacing.Town
                 var watch = MenuNav.Watch(gameObject, rows[0]);
                 MenuNav.Defer(watch, null, rows, null);
             }
+        }
+
+        /// <summary>
+        /// The known hidden shops as destinations (round MENU-OPEN): one row,
+        /// a button for each. Picking one is the drive into town with its door
+        /// marked (Relations.DriveDest; TownWorld puts the pin and the prompt there).
+        /// </summary>
+        void HiddenRow(RectTransform panel, ref float y, System.Collections.Generic.List<Place> shops, bool canDrive)
+        {
+            float btnH = Mathf.Clamp(rowPitch - 32f, 40f, 46f);
+            float blurbH = rowPitch - btnH - 2f;
+            int n = Mathf.Min(2, shops.Count);
+            float w = n == 1 ? 460f : 224f;
+            for (int i = 0; i < n; i++)
+            {
+                var p = shops[i];
+                float x = n == 1 ? 0f : (i == 0 ? -118f : 118f);
+                var b = MenuKit.Button(panel, p.name, new Vector2(0.5f, 1f), new Vector2(x, y),
+                    new Vector2(w, btnH), canDrive ? (UnityEngine.Events.UnityAction)(() => { Relations.DriveDest = p.id; Leave("town"); }) : null, 20,
+                    canDrive ? (Color?)null : MenuKit.BtnBgDisabled);
+                b.gameObject.name = "Btn_depart_" + p.id;
+                MenuKit.FitOneLine(b.GetComponentInChildren<UnityEngine.UI.Text>(), w - 16f);
+            }
+            y -= btnH + 2f;
+            MenuKit.Label(panel, !canDrive ? "Not enough fuel to get there."
+                : n == 1 ? "In town. No sign on it: the door is marked for you." : "In town. No sign on either: the door is marked for you.",
+                14, new Vector2(0.5f, 1f), new Vector2(0f, y), TextAnchor.MiddleCenter, MenuKit.Dim, 700f, height: blurbH);
+            y -= blurbH;
         }
 
         /// <summary>How tall one door and its line are. Set by

@@ -237,6 +237,7 @@ namespace PSXRacing.Town
         {
             // Every frame, before the cue's timer: the drop's clock counts in
             // frames, and the car stopping at the house is a moment.
+            TickHiddenDoors();   // round MENU-OPEN: before the drop, which lights the pins
             TickLocalDrop();
 
             if (Time.unscaledTime < cueNext) return;
@@ -874,6 +875,71 @@ namespace PSXRacing.Town
         }
 
         // ------------------------------------------------------------------
+        //  the hidden shops' doors (round MENU-OPEN, 2026-12-13)
+        // ------------------------------------------------------------------
+        // Once known, THE NIGHT SHIFT and UNIT 9 SPRAY can be driven to. Their
+        // address is the one their deliveries already use (one of the
+        // neighbours' doors, Relations.AddressShare); the door there gets a
+        // prompt that opens their counter with the car standing outside, the
+        // way a forecourt's does. Made at run time on the existing door: no
+        // scene change, no art. A place not known has no prompt and no pin; a
+        // delivery to that same door goes first (its prompt is the door's).
+        static readonly string[] HiddenIds = { Relations.NightShiftId, Relations.SprayId };
+        readonly FootTarget[] hiddenDoors = new FootTarget[2];
+        /// <summary>The neighbour's door that carries the pin for the hidden
+        /// shop picked on the departure screen, or -1.</summary>
+        int hiddenMark = -1;
+        float hiddenNext;
+
+        /// <summary>The check's hook: the hidden shop's door target, or null.</summary>
+        public FootTarget HiddenDoorOf(string placeId)
+        {
+            for (int i = 0; i < HiddenIds.Length; i++) if (HiddenIds[i] == placeId) return hiddenDoors[i];
+            return null;
+        }
+
+        /// <summary>The check's hook: do it now, not on the half-second.</summary>
+        public void RefreshHiddenDoors() { hiddenNext = 0f; TickHiddenDoors(); }
+
+        void TickHiddenDoors()
+        {
+            if (Time.unscaledTime < hiddenNext) return;
+            hiddenNext = Time.unscaledTime + 0.5f;
+            var s = S;
+            int mark = -1;
+            bool changed = false;
+            for (int h = 0; h < HiddenIds.Length; h++)
+            {
+                var place = Places.ById(HiddenIds[h]);
+                int idx = dropDoors != null ? Relations.DoorIndex(HiddenIds[h], dropDoors.Length) : -1;
+                bool want = s != null && place != null && Relations.Drivable(s, place) && idx >= 0 && dropDoors[idx] != null
+                            && !(PizzaRun.LocalDrop && PizzaRun.DropHouse == idx);
+                if (want && hiddenDoors[h] == null)
+                {
+                    var t = MakeDoor(dropDoors[idx], "HiddenDoor_" + place.id, 4.5f);
+                    t.requireLineOfSight = false;   // the anchor stands a step in front of the facade, as the drop's does
+                    t.title = place.name;
+                    t.detail = "No sign on it. They know you here.";
+                    t.action = place.kind == PlaceKind.Paint ? "TALK PAINT" : "BOOK IT IN";
+                    t.verb = "ENTER";
+                    var pc = place;
+                    t.onUse = () => { Relations.DriveDest = ""; TownExit.GoToShop(player, CarWhere.PageOf(pc), pc.name); };
+                    hiddenDoors[h] = t;
+                    changed = true;
+                }
+                else if (!want && hiddenDoors[h] != null)
+                {
+                    Destroy(hiddenDoors[h].gameObject);
+                    hiddenDoors[h] = null;
+                    changed = true;
+                }
+                if (want && Relations.DriveDest == place.id) mark = idx;
+            }
+            hiddenMark = mark;
+            if (changed) ForecourtMode.Instance?.Relabel();
+        }
+
+        // ------------------------------------------------------------------
         //  an order for a business (round RELATIONS, 2026-12-13)
         // ------------------------------------------------------------------
         /// <summary>A business's OWN spot on this map: the door the player
@@ -1026,13 +1092,15 @@ namespace PSXRacing.Town
                 {
                     var m = dropMarkers[i];
                     if (m == null) continue;
-                    bool on = door != null && i == PizzaRun.DropHouse;
+                    bool on = (door != null && i == PizzaRun.DropHouse) || (door == null && i == hiddenMark);   // or the hidden shop picked as the destination
                     if (m.activeSelf != on) m.SetActive(on);
                 }
             TickOwnDoorPin(door);
             if (door == null)
             {
-                mapTargetOn = false;
+                // round MENU-OPEN: no order aboard - the map points at the hidden shop picked on the way out.
+                mapTargetOn = hiddenMark >= 0 && dropDoors != null && hiddenMark < dropDoors.Length && dropDoors[hiddenMark] != null;
+                if (mapTargetOn) mapTarget = new Vector2(dropDoors[hiddenMark].position.x, dropDoors[hiddenMark].position.z);
                 GiveBackOwnDoor();
                 if (dropTarget != null) { Destroy(dropTarget.gameObject); dropTarget = null; dropTargetHouse = -1; }
                 return;
