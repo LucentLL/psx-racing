@@ -153,6 +153,50 @@ namespace PSXRacing.EditorTools
                 Shoot(outDir, "pc_site_events_signed", "computer", new (string, object)[] { ("pcView", "site"), ("pcPlace", Places.BoardId) });
                 LifeHomePreview.Shoot(outDir, "calendar_week_after_signup", "main", calView: "Week", sizes: Sizes, probe: Overlaps);
 
+                // ---- THE SHOPS (round SHOPS, v32): the counter, the tow both ways, the insurer ----
+                var gc = new (string, object)[] { ("garageCarId", car.id) };
+                // OLD side: the switch OFF, the mechanic and the paint shop take the money at home.
+                HomeMenu.On = false;
+                LifeHomePreview.Shoot(outDir, "shops_old_service_at_home", "service", sizes: Sizes, fields: gc, probe: Overlaps);
+                LifeHomePreview.Shoot(outDir, "shops_old_paint_at_home", "paint", sizes: Sizes, fields: gc, probe: Overlaps);
+                HomeMenu.On = true;
+                Shoot(outDir, "shops_service_at_home", "service", gc);
+                Shoot(outDir, "shops_service_at_home_end", "service", gc, scrollTo: 0f);
+                Shoot(outDir, "shops_paint_at_home", "paint", gc);
+                Shoot(outDir, "shops_paint_at_home_end", "paint", gc, scrollTo: 0f);
+                Shoot(outDir, "shops_carmenu_at_home", "carmenu", gc);
+                Shoot(outDir, "shops_pc_site_insurer", "computer", new (string, object)[] { ("pcView", "site"), ("pcPlace", "insurer") });
+                car.insCover = Insurance.Liability;
+                Shoot(outDir, "shops_phone_insurer_not_covered", "phone", new (string, object)[] { ("phonePlace", "insurer") });
+                car.insCover = Insurance.Full;
+                Shoot(outDir, "shops_phone_insurer_covered", "phone", new (string, object)[] { ("phonePlace", "insurer") });
+                // Towed to the mechanic: MY CARS says where; the phone offers it home; the cab to the counter.
+                string towErr = HomeCalls.Tow(s, car, "mechanic");
+                if (towErr != null) Fail("the tow to the mechanic was refused: " + towErr);
+                LifeSimManager.Save();
+                Shoot(outDir, "shops_mycars_car_at_mechanic", "garage");
+                Shoot(outDir, "shops_service_car_at_mechanic", "service", gc);
+                Shoot(outDir, "shops_phone_tow_car_at_mechanic", "phone", new (string, object)[] { ("phonePlace", "tow"), ("towCarId", car.id) });
+                HomeCalls.TaxiToPlace(s, Places.ById("mechanic"), "service");
+                Shoot(outDir, "shops_service_at_counter", "service", gc);
+                Shoot(outDir, "shops_service_at_counter_end", "service", gc, scrollTo: 0f);
+                HomeCalls.TaxiVisitOrd = -1;
+                // Driven to the paint shop: the counter with LEAVE IT HERE.
+                car.standAt = "";
+                Town.TownReturn.Pending = true;
+                Town.TownReturn.VenueName = CarWhere.PaintName;
+                Town.TownReturn.CarId = car.id;
+                Shoot(outDir, "shops_paint_at_counter_driven", "paint", gc);
+                Shoot(outDir, "shops_paint_at_counter_driven_end", "paint", gc, scrollTo: 0f);
+                Town.TownReturn.Clear();
+                // Left at the paint shop and the cab back to collect it.
+                car.standAt = "paint";
+                HomeCalls.TaxiToPlace(s, Places.ById("paint"), "paint");
+                Shoot(outDir, "shops_paint_ready_to_collect", "paint", gc);
+                HomeCalls.TaxiVisitOrd = -1;
+                car.standAt = "";
+                LifeSimManager.Save();
+
                 // ---- the unlock ----
                 Places.Learn(s, Places.TestPlaceId, "debug");
                 Places.lastHeard = null;
@@ -165,6 +209,8 @@ namespace PSXRacing.EditorTools
                 HomeMenu.On = menuWas;
                 LifeHomeScreen.PcOnline = onlineWas;
                 MenuKit.ScreenSizeOverride = Vector2.zero;
+                Town.TownReturn.Clear();
+                HomeCalls.TaxiVisitOrd = -1;
                 RaceHandoff.ClearAll();
                 Duty.lastNotice = null;
                 Places.lastHeard = null;

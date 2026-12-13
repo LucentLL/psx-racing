@@ -505,6 +505,7 @@ namespace PSXRacing.LifeSim
                 case PlaceKind.Tow: return new Color(0.86f, 0.80f, 0.58f, 1f);
                 case PlaceKind.Taxi: return new Color(0.45f, 0.95f, 0.95f, 1f);
                 case PlaceKind.EventBoard: return new Color(1f, 0.90f, 0.30f, 1f);
+                case PlaceKind.Insurer: return new Color(0.70f, 0.82f, 1f, 1f);
                 default: return new Color(0.70f, 0.70f, 0.70f, 1f);
             }
         }
@@ -741,6 +742,7 @@ namespace PSXRacing.LifeSim
                 case PlaceKind.Tow: SiteTow(ref y, px, pw); break;
                 case PlaceKind.Taxi: SiteTaxi(ref y, px, pw); break;
                 case PlaceKind.EventBoard: SiteBoard(ref y, px, pw); break;
+                case PlaceKind.Insurer: SiteInsurer(ref y, px, pw); break;
                 default: PcPara("UNDER CONSTRUCTION. Come back later.", 20, px, ref y, pw, ink); break;
             }
 
@@ -1301,6 +1303,7 @@ namespace PSXRacing.LifeSim
                 case PlaceKind.Event: return "\"" + p.name + ", entries.\"";
                 case PlaceKind.Tow: return "\"" + p.name + ". Which car? You pay the driver when the truck comes.\"";
                 case PlaceKind.Taxi: return "\"" + p.name.TrimEnd('.') + ". Where to? You pay the driver when he comes.\"";
+                case PlaceKind.Insurer: return "\"" + p.name + ", roadside claims. Which car is it?\"";
                 default: return "It rings and rings.";
             }
         }
@@ -1359,14 +1362,17 @@ namespace PSXRacing.LifeSim
                               ". The rest is quoted with the car in front of us.\"")));
                     o.Add(new PhoneOption("HOW DO I PAY?", () =>
                         PhoneSay("\"At the counter. Drive in, or take a cab (" + cab + ") and we fetch the car.\"")));
-                    o.Add(new PhoneOption("BOOK A SERVICE SLOT - NOT AVAILABLE YET", null));
+                    // v32: no slot is needed - a slot would only cost clicks ("Realistic, but not fun").
+                    o.Add(new PhoneOption("DO I NEED A SLOT?", () =>
+                        PhoneSay("\"No appointment. Bring the car in any block, or have it towed in, and order at the counter. A car left with us waits until you collect it.\"")));
                     break;
                 }
                 case PlaceKind.Paint:
                 {
                     o.Add(new PhoneOption("HOW MUCH FOR A RESPRAY?", () =>
                         PhoneSay("\"It depends on the car and the colour. The chart is at the counter, and so is the till: drive in, or take a cab (" + cab + ").\"")));
-                    o.Add(new PhoneOption("BOOK THE BOOTH - NOT AVAILABLE YET", null));
+                    o.Add(new PhoneOption("DO I NEED TO BOOK THE BOOTH?", () =>
+                        PhoneSay("\"No. Bring the car in, or have it towed in, and pick the colour at the counter. It is back the next morning.\"")));
                     break;
                 }
                 case PlaceKind.Paper:
@@ -1412,7 +1418,8 @@ namespace PSXRacing.LifeSim
                         () => { clubView = c.id; confirmLeaveClub = false; PhoneDoor("club"); }));
                     break;
                 }
-                case PlaceKind.Tow: TowOptions(o); break;
+                case PlaceKind.Tow: TowOptions(o, false); break;
+                case PlaceKind.Insurer: TowOptions(o, true); break;
                 case PlaceKind.Taxi: TaxiOptions(o); break;
                 default:
                     o.Add(new PhoneOption("ANYONE THERE?", () => PhoneSay("\"Wrong number.\"  (A test place: nothing is sold here yet.)")));
@@ -1431,7 +1438,25 @@ namespace PSXRacing.LifeSim
         /// place for a car to stand at a shop without a job; a shop fetches the
         /// car when work is booked at its counter), and the insurer's line.
         /// </summary>
-        void TowOptions(List<PhoneOption> o)
+        /// <summary>Where the tow truck is asked to take the car: a service
+        /// place's id, or "" for home. Page state.</summary>
+        string towDest = null;
+
+        /// <summary>The places a car can be towed to from where it is: every
+        /// known service place it is not at, and home when it is away.</summary>
+        List<string> TowDests(OwnedCar car)
+        {
+            var list = new List<string>();
+            var st = CarWhere.StandPlace(S, car);
+            if (st != null) list.Add("");
+            foreach (var p in Places.Listed(S))
+                if (CarWhere.IsServicePlace(p) && (st == null || st.id != p.id)) list.Add(p.id);
+            return list;
+        }
+
+        static string DestName(string id) => string.IsNullOrEmpty(id) ? "HOME" : (Places.ById(id)?.name ?? id);
+
+        void TowOptions(List<PhoneOption> o, bool insured)
         {
             var cars = S.cars;
             var tc = S.FindCar(towCarId) ?? S.ActiveCar ?? (cars.Count > 0 ? cars[0] : null);
@@ -1448,20 +1473,64 @@ namespace PSXRacing.LifeSim
                     Rebuild();
                 }) : null));
 
-            string noFuel = HomeCalls.FuelRefusal(S, tc);
-            o.Add(new PhoneOption(noFuel == null ? "BRING FUEL - " + MenuKit.Money(LifeRules.CallOutRefuelCost(tc)) + ", TANK FILLED"
+            if (insured)
+            {
+                // THE INSURER'S LINE (v32): the same truck, on the policy.
+                string cover = HomeCalls.RoadsideRefusal(S, tc);
+                o.Add(new PhoneOption(cover == null
+                        ? "COVERED: FULL COVER, " + HomeCalls.RoadsideLeft(S) + " OF " + HomeCalls.RoadsideFreePerMonth + " CALL-OUTS LEFT THIS MONTH"
+                        : "NOT COVERED: " + cover.ToUpperInvariant(),
+                    () => PhoneSay(cover == null
+                        ? "\"Your " + ShortCarName(tc) + " has full cover: a tow or fuel brought, free, " + HomeCalls.RoadsideFreePerMonth +
+                          " times a month. " + HomeCalls.RoadsideLeft(S) + " left this month.\""
+                        : "\"I'm sorry, you're not covered for that: " + cover + ". The towing company will come for the fee: " +
+                          HomeCalls.TowName + ", " + (Places.ById("tow")?.phone ?? "") + ".\"")));
+            }
+
+            string noFuel = !insured ? HomeCalls.FuelRefusal(S, tc)
+                : CarWhere.Away(S, tc) ? "the car is at a shop"
+                : tc.fuel >= 99.5f ? "the tank is full"
+                : HomeCalls.RoadsideRefusal(S, tc);
+            string fuelPrice = insured ? "ON THE POLICY" : MenuKit.Money(LifeRules.CallOutRefuelCost(tc));
+            o.Add(new PhoneOption(noFuel == null ? "BRING FUEL - " + fuelPrice + ", TANK FILLED"
                                                  : "BRING FUEL - " + noFuel.ToUpperInvariant(),
                 noFuel == null ? (UnityEngine.Events.UnityAction)(() =>
                 {
                     int cost = LifeRules.CallOutRefuelCost(tc);
-                    string err = HomeCalls.BringFuel(S, tc);
+                    string err = insured ? HomeCalls.BringFuelInsured(S, tc) : HomeCalls.BringFuel(S, tc);
                     LifeSimManager.Save();
                     Rebuild();
-                    Toast(err ?? "TANK FILLED - " + MenuKit.Money(cost) + " PAID TO THE DRIVER");
+                    Toast(err != null ? err.ToUpperInvariant()
+                        : insured ? "TANK FILLED - ON THE INSURER" : "TANK FILLED - " + MenuKit.Money(cost) + " PAID TO THE DRIVER");
                 }) : null));
-            o.Add(new PhoneOption("TOW IT TO A SHOP - NOT AVAILABLE YET", null));
-            o.Add(new PhoneOption(away ? "TOW IT HOME - NO NEED: " + CarWhere.ReadyLabel(S, tc) : "TOW IT HOME - NOT AVAILABLE YET", null));
-            o.Add(new PhoneOption("THROUGH YOUR INSURER - NOT AVAILABLE YET", null));
+
+            // THE TOW, BOTH WAYS (v32): to a service place, or home from one.
+            var dests = TowDests(tc);
+            if (towDest == null || !dests.Contains(towDest)) towDest = dests.Count > 0 ? dests[0] : "";
+            o.Add(new PhoneOption("TAKE IT TO: " + DestName(towDest) + (dests.Count > 1 ? "  (NEXT PLACE)" : ""),
+                dests.Count > 1 ? (UnityEngine.Events.UnityAction)(() =>
+                {
+                    int i = dests.IndexOf(towDest);
+                    towDest = dests[(i + 1) % dests.Count];
+                    Rebuild();
+                }) : null));
+            string noTow = HomeCalls.TowRefusal(S, tc, towDest, insured);
+            string towPrice = insured ? "ON THE POLICY" : MenuKit.Money(CareerDrive.TowHookUp) + " TO THE DRIVER";
+            o.Add(new PhoneOption(noTow == null ? "SEND THE TRUCK - " + towPrice : "SEND THE TRUCK - " + noTow.ToUpperInvariant(),
+                noTow == null ? (UnityEngine.Events.UnityAction)(() =>
+                {
+                    string dest = towDest;
+                    string err = HomeCalls.Tow(S, tc, dest, insured);
+                    LifeSimManager.Save();
+                    towDest = null;
+                    Rebuild();
+                    Toast(err != null ? err.ToUpperInvariant()
+                        : ShortCarName(tc).ToUpperInvariant() + " TOWED TO " + DestName(dest) + (insured ? " - ON THE INSURER" : " - " + towPrice));
+                }) : null));
+            if (!insured)
+                o.Add(new PhoneOption("ON YOUR INSURANCE? RING " + HomeCalls.InsurerName, () =>
+                    PhoneSay("\"If your policy covers roadside help, call them first: " + HomeCalls.InsurerName + ", " +
+                             (Places.ById("insurer")?.phone ?? "") + ". Otherwise you pay the driver.\"")));
         }
 
         /// <summary>
@@ -1491,9 +1560,21 @@ namespace PSXRacing.LifeSim
                         Toast("THE CAB SETS YOU DOWN AT " + name + " - " + MenuKit.Money(HomeCalls.TaxiReturnFare) + " THERE AND BACK");
                     }) : null));
             }
-            Ride(CarWhere.DealerName, "dealer", null);
-            Ride(CarWhere.MechanicName, "service", () => garageCarId = S.activeCar);
-            Ride(CarWhere.PaintName, "paint", () => { garageCarId = S.activeCar; paintPick = -1; });
+            // v32: every known service place (a row of Places.All of kind Dealer,
+            // Mechanic or Paint); the counter's page opens on a car of the
+            // player's standing there, if one is.
+            foreach (var sp in Places.Listed(S))
+            {
+                if (!CarWhere.IsServicePlace(sp)) continue;
+                var place = sp;
+                Ride(place.name, CarWhere.PageOf(place), () =>
+                {
+                    HomeCalls.TaxiPlaceId = place.id;
+                    var there = CarWhere.FirstAt(S, place);
+                    garageCarId = there != null ? there.id : S.activeCar;
+                    paintPick = -1;
+                });
+            }
             Ride(Junkyard.YardName, "junkyard", null);
             o.Add(new PhoneOption("TO SEE A CAR FROM THE PAPER - NO CAB NEEDED, RING THE HERALD", null));
         }
@@ -1512,14 +1593,35 @@ namespace PSXRacing.LifeSim
                 mine.Add(new[]
                 {
                     c.displayName,
-                    CarWhere.Away(S, c) ? CarWhere.ShopName(CarWhere.PlaceOf(S, c)) : "AT HOME",
+                    CarWhere.Away(S, c) ? CarWhere.WhereName(S, c) : "AT HOME",
                     CrashFates.Undrivable(c) ? "WON'T DRIVE" : "FUEL " + Mathf.RoundToInt(c.fuel) + "%",
                 });
             MenuKit.FitOneLine(PcText("YOUR CARS", 20, px, y, pw, 26f, PcInk, bold: true), pw);
             y -= 28f;
             PcTable(ref y, px, pw, new[] { "CAR", "WHERE", "STATE" }, new[] { 0.52f, 0.26f, 0.22f }, mine,
                 new Color(0.62f, 0.24f, 0.04f, 1f), "No car on file.");
-            PcPara("You pay the driver when the truck comes.", 20, px, ref y, pw, PcInk);
+            PcPara("To a shop, or home from one: the hook-up, paid to the driver when the truck comes. On full cover? Ring your insurer first.", 20, px, ref y, pw, PcInk);
+        }
+
+        /// <summary>The insurer's web page (v32): the roadside cover, plainly.</summary>
+        void SiteInsurer(ref float y, float px, float pw)
+        {
+            var rows = new List<string[]>
+            {
+                new[] { "FULL COVER", "a tow or fuel brought, free, " + HomeCalls.RoadsideFreePerMonth + " a month" },
+                new[] { "LIABILITY " + Insurance.MinimumLimits, "no roadside help" },
+            };
+            PcTable(ref y, px, pw, new[] { "POLICY", "ROADSIDE" }, new[] { 0.40f, 0.60f }, rows, new Color(0.10f, 0.20f, 0.42f, 1f), "");
+            var mine = new List<string[]>();
+            foreach (var c in S.cars)
+                mine.Add(new[] { c.displayName, Insurance.On ? Insurance.CoverName(S, c) : "NO POLICY",
+                                 HomeCalls.RoadsideRefusal(S, c) == null ? "COVERED" : "NOT COVERED" });
+            MenuKit.FitOneLine(PcText("YOUR CARS", 20, px, y, pw, 26f, PcInk, bold: true), pw);
+            y -= 28f;
+            PcTable(ref y, px, pw, new[] { "CAR", "POLICY", "ROADSIDE" }, new[] { 0.44f, 0.34f, 0.22f }, mine,
+                new Color(0.10f, 0.20f, 0.42f, 1f), "No car on file.");
+            PcPara(HomeCalls.RoadsideLeft(S) + " of " + HomeCalls.RoadsideFreePerMonth + " free call-outs left this month. Call the number to send a truck.",
+                20, px, ref y, pw, PcInk);
         }
 
         void SiteTaxi(ref float y, float px, float pw)

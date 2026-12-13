@@ -21,7 +21,7 @@ namespace PSXRacing.LifeSim
     }
 
     /// <summary>What a place IS decides its web page and its phone options.</summary>
-    public enum PlaceKind { Paper, Dealer, Junkyard, Mechanic, Paint, Club, Event, Hidden, Tow, Taxi, EventBoard }
+    public enum PlaceKind { Paper, Dealer, Junkyard, Mechanic, Paint, Club, Event, Hidden, Tow, Taxi, EventBoard, Insurer }
 
     /// <summary>
     /// THE TOW TRUCK AND THE TAXI ON THE PHONE (owner, 2026-12-13: "Useful
@@ -54,6 +54,177 @@ namespace PSXRacing.LifeSim
         /// part exchange. Statics: a test drive off the lot is a scene load.</summary>
         public static int TaxiVisitOrd = -1;
         public static string TaxiVenue = "";
+        /// <summary>The place (Places id) the cab set the player down at.</summary>
+        public static string TaxiPlaceId = "";
+
+        // =================== THE SHOPS (v32): every number of this round ===================
+        /// <summary>The cab from a shop to the house, one way, after leaving a
+        /// car there (NEW, v32: half the return fare).</summary>
+        public const int TaxiOneWayFare = 10;
+        /// <summary>The insurer's roadside cover: FULL cover on the car includes
+        /// this many free call-outs (a tow or fuel brought) a calendar month,
+        /// for the whole household; LIABILITY includes none (NEW, v32).</summary>
+        public const int RoadsideFreePerMonth = 2;
+        public const string InsurerName = "CROWN STATE MUTUAL";
+
+        /// <summary>
+        /// THE ONE COUNTER PRICE: what a job at a service place costs there,
+        /// from the game's own base price. Today it is the base price for every
+        /// place; a per-place factor (a better deal for a regular) goes HERE.
+        /// Every price the counter shows and charges for services, cooling,
+        /// inspections and paint goes through it (LifeRules.ServiceCost).
+        /// </summary>
+        public static int PlacePrice(string placeId, int basePrice) => basePrice;
+
+        /// <summary>The place a car's counter price is for: where it stands,
+        /// or the shop it was driven to; "" at home.</summary>
+        public static string PriceCarPlaceId(OwnedCar car)
+        {
+            if (!HomeMenu.On || car == null) return "";
+            if (!string.IsNullOrEmpty(car.standAt)) return car.standAt;
+            if (Town.TownReturn.Pending && Town.TownReturn.CarId == car.id)
+            {
+                var p = CarWhere.PlaceOfName(Town.TownReturn.VenueName);
+                if (p != null) return p.id;
+            }
+            return "";
+        }
+
+        /// <summary>The cab to a place and back (fare, block), standing the
+        /// player at its counter page. Returns the refusal or null.</summary>
+        public static string TaxiToPlace(LifeState s, Place p, string page)
+        {
+            string no = TaxiTo(s, page, p != null ? p.name : "");
+            if (no == null) TaxiPlaceId = p != null ? p.id : "";
+            return no;
+        }
+
+        // ---- the tow truck, both ways ----
+
+        /// <summary>Where the truck can take this car, or why not. dest = a
+        /// service place's id, or "" for home.</summary>
+        public static string TowRefusal(LifeState s, OwnedCar car, string dest, bool insured = false)
+        {
+            if (s == null || car == null) return "no car";
+            var job = CarWhere.AwayJob(s, car);
+            if (job != null) return "it is in the workshop - " + CarWhere.ReadyLabel(s, car).ToLowerInvariant();
+            var st = CarWhere.StandPlace(s, car);
+            if (string.IsNullOrEmpty(dest) && st == null) return "it is at home";
+            if (st != null && st.id == dest) return "it is there already";
+            if (!string.IsNullOrEmpty(dest) && !CarWhere.IsServicePlace(Places.ById(dest))) return "nowhere to take it";
+            if (insured) return RoadsideRefusal(s, car);
+            return s.money < CareerDrive.TowHookUp ? "need " + MenuKit.Money(CareerDrive.TowHookUp) : null;
+        }
+
+        /// <summary>
+        /// THE TOW: the car goes on the truck to a service place, or home from
+        /// where it stands. The game's hook-up fee (CareerDrive.TowHookUp; the
+        /// shops are inside its included miles) is paid to the driver, or the
+        /// insurer's cover takes it. No block of the player's day: the driver
+        /// takes the car. Returns the refusal or null.
+        /// </summary>
+        public static string Tow(LifeState s, OwnedCar car, string dest, bool insured = false)
+        {
+            string no = TowRefusal(s, car, dest, insured);
+            if (no != null) return no;
+            string payLine;
+            if (insured) { UseRoadside(s); payLine = "on the insurer"; }
+            else { s.money -= CareerDrive.TowHookUp; payLine = MenuKit.Money(CareerDrive.TowHookUp); }
+            var p = Places.ById(dest);
+            car.standAt = p != null ? p.id : "";
+            if (p != null) CarWhere.HandOver(s, car);
+            else if (s.ActiveCar == null || CarWhere.Away(s, s.ActiveCar)) s.activeCar = car.id;
+            if (s.calendarLog != null)
+                s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": " + car.displayName + " towed " +
+                                  (p != null ? "to " + p.name.ToLowerInvariant() : "home") + " - " + payLine);
+            return null;
+        }
+
+        // ---- the insurer's roadside line ----
+
+        static int MonthKey(LifeState s)
+        {
+            var d = LifeRules.DateOf(Mathf.Max(1, s.day));
+            return d.Year * 12 + d.Month;
+        }
+
+        /// <summary>Free call-outs left this month (0 when not covered).</summary>
+        public static int RoadsideLeft(LifeState s)
+        {
+            if (s == null) return 0;
+            int used = s.roadsideMonth == MonthKey(s) ? s.roadsideUsed : 0;
+            return Mathf.Max(0, RoadsideFreePerMonth - used);
+        }
+
+        /// <summary>Why the insurer will not send the truck for this car, or null.</summary>
+        public static string RoadsideRefusal(LifeState s, OwnedCar car)
+        {
+            if (s == null || car == null) return "no car";
+            if (!Insurance.On) return "no policy holds roadside cover";
+            if (Insurance.CoverOf(s, car) != Insurance.Full) return "liability cover has no roadside help";
+            if (RoadsideLeft(s) <= 0) return "this month's " + RoadsideFreePerMonth + " call-outs are used";
+            return null;
+        }
+
+        static void UseRoadside(LifeState s)
+        {
+            int k = MonthKey(s);
+            if (s.roadsideMonth != k) { s.roadsideMonth = k; s.roadsideUsed = 0; }
+            s.roadsideUsed++;
+        }
+
+        /// <summary>Fuel brought by the insurer: the call-out and the fuel on
+        /// the cover. Returns the refusal or null.</summary>
+        public static string BringFuelInsured(LifeState s, OwnedCar car)
+        {
+            if (s == null || car == null) return "no car";
+            if (CarWhere.Away(s, car)) return "the car is at a shop";
+            if (car.fuel >= 99.5f) return "the tank is full";
+            string no = RoadsideRefusal(s, car);
+            if (no != null) return no;
+            UseRoadside(s);
+            car.fuel = 100f;
+            if (s.calendarLog != null)
+                s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": fuel brought - on the insurer");
+            return null;
+        }
+
+        // ---- at the counter ----
+
+        /// <summary>Driven to a shop: leave the car there (no job) and take the
+        /// cab home. The trip into town ends; it already cost its block.</summary>
+        public static string LeaveAndCabHome(LifeState s, OwnedCar car, Place here)
+        {
+            if (s == null || car == null || here == null) return "no car";
+            if (s.money < TaxiOneWayFare) return "the cab home is " + MenuKit.Money(TaxiOneWayFare);
+            s.money -= TaxiOneWayFare;
+            car.standAt = here.id;
+            CarWhere.HandOver(s, car);
+            Town.TownReturn.Clear();
+            LifeRules.SpendActivitySlot(s, LifeRules.ActDrive);
+            if (s.calendarLog != null)
+                s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": left " + car.displayName + " at " +
+                                  here.name.ToLowerInvariant() + ", cab home - " + MenuKit.Money(TaxiOneWayFare));
+            return null;
+        }
+
+        /// <summary>Collect a car waiting at the shop the player is at, and
+        /// drive it home (the cab's return leg is not used).</summary>
+        public static string CollectAndDriveHome(LifeState s, OwnedCar car)
+        {
+            if (s == null || car == null) return "no car";
+            if (!CarWhere.WaitingAt(s, car)) return "nothing to collect";
+            var here = CarWhere.HerePlace(s);
+            if (here == null || !CarWhere.CarAt(s, car, here)) return "you are not at " + CarWhere.WhereName(s, car).ToLowerInvariant();
+            if (CrashFates.Undrivable(car)) return "it won't drive: call the tow truck";
+            car.standAt = "";
+            s.activeCar = car.id;
+            TaxiVisitOrd = -1;
+            if (s.calendarLog != null)
+                s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": collected " + car.displayName + " from " +
+                                  here.name.ToLowerInvariant() + " and drove it home");
+            return null;
+        }
 
         /// <summary>At a counter now, by cab (and not in a car of their own).</summary>
         public static bool ByTaxi(LifeState s) =>
@@ -76,6 +247,8 @@ namespace PSXRacing.LifeSim
             LifeRules.SpendActivitySlot(s, LifeRules.ActErrand);
             TaxiVisitOrd = Duty.NowOrd(s);
             TaxiVenue = venuePage ?? "";
+            TaxiPlaceId = "";
+            foreach (var p in Places.All) if (p.name == venueName) { TaxiPlaceId = p.id; break; }
             return null;
         }
 
@@ -211,6 +384,11 @@ namespace PSXRacing.LifeSim
                     new Place { id = "taxi", kind = PlaceKind.Taxi, name = HomeCalls.TaxiName, site = "night-owl-cab",
                         blurb = "A cab to your door, there and back.",
                         at = new Vector2(0.66f, 0.50f), isPublic = true },
+                    // v32: the insurer's line (roadside cover: HomeCalls.RoadsideFreePerMonth).
+                    new Place { id = "insurer", kind = PlaceKind.Insurer, name = HomeCalls.InsurerName, site = "crown-state-mutual",
+                        blurb = "Car insurance. Policy holders with full cover: a tow or fuel brought, free, " +
+                                HomeCalls.RoadsideFreePerMonth + " times a month.",
+                        at = new Vector2(0.16f, 0.44f), isPublic = true },
                 };
                 for (int i = 0; i < Clubs.All.Length; i++)
                 {

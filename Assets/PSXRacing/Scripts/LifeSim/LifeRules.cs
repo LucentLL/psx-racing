@@ -2093,6 +2093,14 @@ namespace PSXRacing.LifeSim
         public static void DropOff(LifeState s, OwnedCar car, int venue)
         {
             if (s == null || car == null) return;
+            // v32, house menu on: the car now STANDS at the place it was booked
+            // into (the counter the player is at), and stays there when the work
+            // is done until it is collected (CarWhere.WaitingAt).
+            if (HomeMenu.On && CarWhere.StandPlace(s, car) == null)
+            {
+                var here = CarWhere.HerePlace(s);
+                car.standAt = here != null && CarWhere.VenueOfKind(here.kind) == venue ? here.id : CarWhere.DefaultPlaceId(venue);
+            }
             var next = CarWhere.HandOver(s, car);
             lastDropOff = ShortName(car) + " LEFT AT " + CarWhere.ShopNameOf(venue) + " — " +
                           CarWhere.ReadyLabel(s, car) +
@@ -2265,6 +2273,16 @@ namespace PSXRacing.LifeSim
             for (int i = 0; i < wasAway.Count; i++)
             {
                 var c = wasAway[i];
+                if (CarWhere.AwayJob(s, c) != null) continue;
+                if (CarWhere.WaitingAt(s, c))
+                {
+                    // v32, house menu on: the work is done and the car waits at
+                    // the shop to be collected (a cab there, or the tow truck).
+                    string at = CarWhere.WhereName(s, c);
+                    s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + c.displayName + " is ready to collect at " + at);
+                    lastCarBack = ShortName(c) + " IS READY TO COLLECT AT " + at;
+                    continue;
+                }
                 if (CarWhere.Away(s, c)) continue;
                 string shop = CarWhere.ShopNameOf(cameFrom[i]);
                 s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + c.displayName +
@@ -2298,7 +2316,9 @@ namespace PSXRacing.LifeSim
         public static int ServiceCost(OwnedCar car, int baseCost)
         {
             float mult = Mathf.Clamp(Mathf.Sqrt(Mathf.Max(1f, car.paidPrice) / 15000f), 0.6f, 3.5f);
-            return Mathf.RoundToInt(baseCost * mult);
+            // v32: through the one counter price (HomeCalls.PlacePrice) for the
+            // place the car is at; today the base price.
+            return HomeCalls.PlacePrice(HomeCalls.PriceCarPlaceId(car), Mathf.RoundToInt(baseCost * mult));
         }
 
         public static string BuyService(LifeState s, OwnedCar car, int serviceIdx)

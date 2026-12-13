@@ -1472,6 +1472,24 @@ namespace PSXRacing.LifeSim
             if (s.saveVersion < 29) MigrateToEvents(s);
             if (s.saveVersion < 30) MigrateToLakeLure(s, writtenAt >= 22);
             if (s.saveVersion < 31) MigrateToHouseMenu(s);
+            if (s.saveVersion < 32) MigrateToShops(s);
+        }
+
+        /// <summary>
+        /// v32, THE SHOPS (2026-12-13): a car has a place it stands
+        /// (OwnedCar.standAt) and the insurer counts its free roadside call-outs
+        /// (LifeState.roadsideMonth / roadsideUsed). Every car starts at home -
+        /// a car in a shop's workshop is still there by its open job, as before
+        /// - and no call-out is used. Idempotent; throws nothing on a null.
+        /// </summary>
+        public static void MigrateToShops(LifeState s)
+        {
+            if (s == null || CodeVersion < 32) return;
+            if (s.cars != null)
+                foreach (var c in s.cars) if (c != null) c.standAt = "";
+            s.roadsideMonth = 0;
+            s.roadsideUsed = 0;
+            s.saveVersion = 32;
         }
 
         /// <summary>
