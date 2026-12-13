@@ -49,12 +49,12 @@ namespace PSXRacing.EditorTools
                         if (gap < worst) { worst = gap; worstPair = Places.All[i].id + " / " + Places.All[j].id; }
                     }
                 Check(worst >= 0.06f, "no two markers touch (spots 6% of the map apart or more)", worst.ToString("0.000") + ", " + worstPair);
-                Check(Places.All.Length == 7 + Clubs.All.Length + Events.All.Length + 1,
-                      "the paper, the dealer, the yard, the mechanic, the paint shop, the tow truck, the taxi, every club, every event and one test place",
+                Check(Places.All.Length == 8 + Clubs.All.Length + Events.All.Length + 1,
+                      "the paper, the dealer, the yard, the mechanic, the paint shop, the events board, the tow truck, the taxi, every club, every event and one test place",
                       Places.All.Length);
 
                 // ---- day one: what is public ----
-                foreach (var id in new[] { "herald", "dealer", "junkyard", "mechanic", "paint", "tow", "taxi" })
+                foreach (var id in new[] { "herald", "dealer", "junkyard", "mechanic", "paint", "tow", "taxi", Places.BoardId })
                     Check(Places.IsKnown(s, id), id + " is public from the start");
                 int sanctioned = 0, sanctionedKnown = 0, streetKnown = 0, clubsKnown = 0;
                 foreach (var p in Places.All)
@@ -67,7 +67,12 @@ namespace PSXRacing.EditorTools
                 Check(streetKnown == 0, "no street event is known on day one", streetKnown);
                 Check(clubsKnown == 0, "no car club is known on day one", clubsKnown);
                 Check(!Places.IsKnown(s, Places.TestPlaceId), "the hidden test place is not known");
-                Check(Places.Known(s).Count == 7 + sanctioned, "the map and the phone list hold the public places only", Places.Known(s).Count);
+                Check(Places.Known(s).Count == 8 + sanctioned, "the public places only are known", Places.Known(s).Count);
+                Check(Places.Listed(s).Count == 8, "the map has eight markers: the sanctioned events are posted on the board, not one marker each", Places.Listed(s).Count);
+                int withPhone = 0;
+                foreach (var lp in Places.Listed(s)) if (lp.HasPhone) withPhone++;
+                Check(withPhone == 7 && !Places.ById(Places.BoardId).HasPhone && !Places.ById("event:rookie").HasPhone,
+                      "the phone list has seven numbers: an event has no number (it is signed up for on its page)", withPhone);
 
                 // ---- the game's own ways of passing things on are read, not copied ----
                 var listed = System.Array.Find(Events.All, e => e.street && e.listed);
@@ -146,12 +151,85 @@ namespace PSXRacing.EditorTools
                 var born = new LifeState();
                 Check(born.saveVersion == 31 && born.knownPlaces != null && born.knownPlaces.Count == 0,
                       "a new career is born at v31 with nothing learned", born.saveVersion);
+                // The save guard's re-run: a career born with the house menu, stamped back and migrated again.
+                var seeded = LifeRules.SeedNewGame("PLACES", 30, LifeRules.DefaultJobIndex);
+                Check(seeded.placesSeededAt == 31 && seeded.knownPlaces.Count == 0, "a new game is marked as born with the house menu, knowing no club", seeded.placesSeededAt);
+                seeded.saveVersion = 30;
+                LifeSimManager.Migrate(seeded);
+                Check(seeded.saveVersion == 31 && seeded.knownPlaces.Count == 0, "the v31 step run again on it hands it no club", seeded.knownPlaces.Count);
+                Check(old.placesSeededAt == 31, "and an old career is marked once the step has given it the clubs", old.placesSeededAt);
                 LifeSimManager.MigrateToHouseMenu(null);
                 Check(true, "the step throws nothing on a null");
 
                 // ---- the switch ----
                 var row = LabSwitches.Rows().Find(r => r.id == "homemenu");
                 Check(row != null && row.Present && row.Default, "LAB has the HOUSE MENU row, NEW by default", row != null ? row.name : "none");
+
+                // ---- events: sign up without the car; the last eligible car gone (owner, 2026-12-13) ----
+                Line("house menu - events: no eligible car at sign-up, and the last eligible car gone:");
+                var noticesWas = new List<string>(Events.lostCarNotices);
+                Events.lostCarNotices.Clear();
+                try
+                {
+                    var es = LifeRules.SeedNewGame("ELIG", 30, LifeRules.DefaultJobIndex);
+                    es.cars.Clear(); es.activeCar = ""; es.money = 5000; es.day = 1; es.slotIndex = LifeRules.DawnSlot;
+                    var rk = Events.ById("rookie");
+                    Check(!Events.HasEligibleCar(es, rk) && Events.SignUpRefusal(es, rk) == null,
+                          "with no eligible car the sign-up is open", Events.SignUpRefusal(es, rk));
+                    string warn = Events.NoEligibleCarLine(es, rk);
+                    Check(warn != null && warn.Contains(rk.name) && warn.Contains(Events.RuleWords(rk)) && warn.Contains("still sign up"),
+                          "the pop-up's words name the event and its restriction, and say the sign-up is still open", warn);
+                    bool okE = Events.SignUp(es, rk, out string el);
+                    var ee = Events.ActiveEntry(es, rk);
+                    Check(okE && ee != null && !ee.hadCar && es.money == 5000 - rk.fee, "signed up without the car: the fee paid", el);
+                    Check(ee != null && Events.RaceAt(es, Events.RaceDay(rk, ee.edition, 0), Events.RaceSlot(rk, 0)).entry == ee,
+                          "and the race is in the calendar");
+                    Check(Events.CheckEligibility(es) == 0 && Events.lostCarNotices.Count == 0,
+                          "never having had the car, nothing is said about losing it");
+                    CarSpec elig = null, other = null;
+                    foreach (var c in CarCatalog.All)
+                    {
+                        if (c.IsRaceCar || c.IsRallyCar) continue;
+                        bool takes = Events.RuleRefusal(rk, c, CarSpec.ToHp(c.hp)) == null;
+                        if (takes && elig == null) elig = c;
+                        if (!takes && other == null) other = c;
+                    }
+                    Check(elig != null && other != null && ee != null, "a car the ROOKIE CUP takes and one it does not", elig?.name + " / " + other?.name);
+                    if (elig != null && other != null && ee != null)
+                    {
+                        var keep = CarMarket.MakeOwnedCar(es, other, 90, 1000f, other.price);
+                        var mine = CarMarket.MakeOwnedCar(es, elig, 90, 1000f, elig.price);
+                        if (!es.cars.Contains(keep)) es.cars.Add(keep);
+                        if (!es.cars.Contains(mine)) es.cars.Add(mine);
+                        es.activeCar = mine.id;
+                        Check(Events.CheckEligibility(es) == 0 && ee.hadCar && Events.NoEligibleCarLine(es, rk) == null,
+                              "an eligible car in the garage: noted, nothing said");
+                        CarMarket.QuickSell(es, mine);
+                        Check(!es.cars.Contains(mine), "the eligible car is sold (the game's own sale)");
+                        string first = Events.lostCarNotices.Count > 0 ? Events.lostCarNotices[0] : "";
+                        Check(Events.lostCarNotices.Count == 1 && ee.warnedNoCar &&
+                              first.StartsWith("You no longer have an eligible car for the " + rk.name + " on "),
+                              "the sale itself queues the pop-up: You no longer have an eligible car for X on DATE", first);
+                        Check(first.Contains(Events.WhenLine(rk, ee.edition, 0)), "with the race's day and block", Events.WhenLine(rk, ee.edition, 0));
+                        Check(Events.CheckEligibility(es) == 0 && Events.lostCarNotices.Count == 1, "asked again, nothing more is queued");
+                        var again = CarMarket.MakeOwnedCar(es, elig, 90, 1000f, elig.price);
+                        if (!es.cars.Contains(again)) es.cars.Add(again);
+                        Events.CheckEligibility(es);
+                        es.cars.Remove(again);
+                        Check(Events.CheckEligibility(es) == 0 && Events.lostCarNotices.Count == 1,
+                              "another eligible car bought and lost: still one pop-up for the event (once an event)");
+                        Check(Events.ActiveEntry(es, rk) == ee && !ee.withdrawn && !ee.closed, "it only warns: the entry stands");
+                        var saved = JsonUtility.FromJson<LifeState>(JsonUtility.ToJson(es));
+                        var se = Events.ActiveEntry(saved, rk);
+                        Check(se != null && se.hadCar && se.warnedNoCar && Events.CheckEligibility(saved) == 0,
+                              "saved and loaded, the event is not warned about again");
+                    }
+                }
+                finally
+                {
+                    Events.lostCarNotices.Clear();
+                    Events.lostCarNotices.AddRange(noticesWas);
+                }
 
                 // ---- the tow truck and the taxi on the phone (HomeCalls) ----
                 Line("house menu - the tow truck and the taxi (HomeCalls):");

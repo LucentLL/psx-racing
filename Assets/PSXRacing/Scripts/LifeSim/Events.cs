@@ -96,6 +96,12 @@ namespace PSXRacing.LifeSim
         public bool bonusPaid;
         /// <summary>Every race settled (or withdrawn).</summary>
         public bool closed;
+        /// <summary>The player has owned a car the event takes at some point
+        /// since signing up (v31: sign-up no longer asks for one).</summary>
+        public bool hadCar;
+        /// <summary>"You no longer have an eligible car" has been said for
+        /// this entry: once an event, whatever happens after.</summary>
+        public bool warnedNoCar;
 
         public string Key => id + "#" + edition;
     }
@@ -662,11 +668,76 @@ namespace PSXRacing.LifeSim
             if (rep < ev.repNeed)
                 return "needs " + (ev.street ? "street" : "racing") + " rep " + ev.repNeed +
                        " - you have " + Mathf.FloorToInt(rep);
-            if (!OwnsQualifying(s, ev)) return "you own no car it takes (" + RuleWords(ev).ToLowerInvariant() + ")";
+            // The owner, 2026-12-13: "You don't have to have the car that meets the
+            // requirements, but a pop-up would be nice." So no car is no refusal
+            // (SignUpNeedsCar brings the old rule back); the screen that signs
+            // up says NoEligibleCarLine first.
+            if (SignUpNeedsCar && !OwnsQualifying(s, ev)) return "you own no car it takes (" + RuleWords(ev).ToLowerInvariant() + ")";
             int n = OpenEdition(ev, Duty.NowOrd(s));
             if (EntryFor(s, ev, n) != null) return "you withdrew from this running - the next one opens after it";
             if (s.money < ev.fee) return "the entry is " + MenuKit.Money(ev.fee);
             return ClashWith(s, ev, n);
+        }
+
+        // ---------------- an eligible car (v31, owner 2026-12-13) ----------------
+
+        /// <summary>The old rule: no sign-up without a car the event takes. OFF.</summary>
+        public static bool SignUpNeedsCar = false;
+
+        /// <summary>Does the player have, now, a car the event takes that can
+        /// be driven? A car at a shop counts (it comes back); a wreck no shop
+        /// has repaired does not.</summary>
+        public static bool HasEligibleCar(LifeState s, EventDef ev)
+        {
+            if (s == null || s.cars == null || ev == null) return false;
+            foreach (var c in s.cars)
+                if (c != null && CarRefusal(ev, c) == null && !CrashFates.Undrivable(c)) return true;
+            return false;
+        }
+
+        /// <summary>The sign-up pop-up's words when no car in the garage meets
+        /// the restrictions, or null when one does.</summary>
+        public static string NoEligibleCarLine(LifeState s, EventDef ev)
+        {
+            if (ev == null || HasEligibleCar(s, ev)) return null;
+            return "You don't currently have an eligible car for the " + ev.name + ". It takes: " + RuleWords(ev) +
+                   ". You can still sign up: bring a car it takes on race day, or it is a no-show.";
+        }
+
+        /// <summary>"You no longer have an eligible car for X on DATE", one line
+        /// an event, waiting for the home screen's pop-up (read and removed
+        /// there).</summary>
+        public static readonly List<string> lostCarNotices = new List<string>();
+
+        /// <summary>
+        /// Called wherever a car leaves the garage or stops being drivable (a
+        /// sale, a trade-in, the junkyard, a write-off, a wreck), and again
+        /// whenever the home screen is drawn: an entry whose player HAD a car
+        /// the event takes and has none now is told so, once. It only warns;
+        /// the no-show and wrong-car rules decide the day. Returns how many
+        /// notices it queued.
+        /// </summary>
+        public static int CheckEligibility(LifeState s)
+        {
+            if (!On || s == null || s.evEntries == null) return 0;
+            int queued = 0;
+            foreach (var e in s.evEntries)
+            {
+                if (e == null || e.closed || e.withdrawn) continue;
+                var ev = ById(e.id);
+                if (ev == null) continue;
+                int r = NextPending(e, ev);
+                if (r < 0) continue;
+                if (HasEligibleCar(s, ev)) { e.hadCar = true; continue; }
+                if (!e.hadCar || e.warnedNoCar) continue;
+                e.warnedNoCar = true;
+                lostCarNotices.Add("You no longer have an eligible car for the " + ev.name + " on " + WhenLine(ev, e.edition, r) +
+                                   ". It takes: " + RuleWords(ev) + ". The entry stands: without a car it takes that day, it is a no-show.");
+                if (s.calendarLog != null)
+                    s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": no eligible car now for the " + ev.name.ToLowerInvariant());
+                queued++;
+            }
+            return queued;
         }
 
         /// <summary>Pay the fee and write the running's races into the
@@ -676,7 +747,7 @@ namespace PSXRacing.LifeSim
             line = SignUpRefusal(s, ev);
             if (line != null) return false;
             int n = OpenEdition(ev, Duty.NowOrd(s));
-            var e = new EventEntry { id = ev.id, edition = n, signedDay = s.day, fee = ev.fee };
+            var e = new EventEntry { id = ev.id, edition = n, signedDay = s.day, fee = ev.fee, hadCar = HasEligibleCar(s, ev) };
             Ensure(e, ev);
             if (s.evEntries == null) s.evEntries = new List<EventEntry>();
             s.evEntries.Add(e);

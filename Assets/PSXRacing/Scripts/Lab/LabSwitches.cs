@@ -907,7 +907,7 @@ namespace PSXRacing
             // THE HOUSE MENU (owner, 2026-12-13): on the TAPES tab for want of a menus tab.
             Register(new LabRow
             {
-                id = "homemenu", group = LabGroup.Tapes, name = "HOUSE MENU: COMPUTER + PHONE", when = LabWhen.Now,
+                id = "homemenu", group = LabGroup.Tapes, name = "HOUSE MENU: PC + PHONE", when = LabWhen.Now,
                 look = "At home: MY CARS, INVENTORY, COMPUTER (city map, web pages) and PHONE. OLD: STORED WHEELS and NEWS tabs.",
                 env = new[] { "PSX_HOMEMENU" }, members = new[] { "LifeSim.HomeMenu.On" },
             });

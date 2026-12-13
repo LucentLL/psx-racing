@@ -188,8 +188,16 @@ namespace PSXRacing.EditorTools
             Check(Events.SignUpRefusal(s, frcup)?.Contains("rep") == true, "the REAR DRIVE CUP wants racing rep",
                   Events.SignUpRefusal(s, frcup));
             s.racingRep = 50;
-            Check(Events.SignUpRefusal(s, frcup)?.Contains("no car") == true, "and a car its rule takes",
+            // v31 (owner, 2026-12-13): "You don't have to have the car that meets the
+            // requirements, but a pop-up would be nice." No car is a warning, not a refusal.
+            Check(Events.SignUpRefusal(s, frcup) == null && !Events.HasEligibleCar(s, frcup) &&
+                  Events.NoEligibleCarLine(s, frcup)?.Contains("don't currently have an eligible car") == true,
+                  "with the rep, no car its rule takes is a warning and no refusal", Events.SignUpRefusal(s, frcup) ?? Events.NoEligibleCarLine(s, frcup));
+            Events.SignUpNeedsCar = true;
+            Check(Events.SignUpRefusal(s, frcup)?.Contains("no car") == true, "the old rule is one switch away (SignUpNeedsCar)",
                   Events.SignUpRefusal(s, frcup));
+            Events.SignUpNeedsCar = false;
+            Check(Events.NoEligibleCarLine(s, rookie) == null, "a car the event takes: no warning");
             s.racingRep = 0;
             int money = s.money;
             bool ok = Events.SignUp(s, rookie, out string line);

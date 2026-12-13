@@ -21,7 +21,7 @@ namespace PSXRacing.LifeSim
     }
 
     /// <summary>What a place IS decides its web page and its phone options.</summary>
-    public enum PlaceKind { Paper, Dealer, Junkyard, Mechanic, Paint, Club, Event, Hidden, Tow, Taxi }
+    public enum PlaceKind { Paper, Dealer, Junkyard, Mechanic, Paint, Club, Event, Hidden, Tow, Taxi, EventBoard }
 
     /// <summary>
     /// THE TOW TRUCK AND THE TAXI ON THE PHONE (owner, 2026-12-13: "Useful
@@ -31,14 +31,16 @@ namespace PSXRacing.LifeSim
     /// also bring gas").
     ///
     /// THE PRICES, in one place, to be changed here:
-    ///   - the cab: <see cref="TaxiReturnFare"/>, the house to the dealership
-    ///     and home again (NEW with this round: 1999, about $1.60 a mile, six
-    ///     miles each way);
+    ///   - the cab: <see cref="TaxiReturnFare"/>, the house to a counter (the
+    ///     dealership, the mechanic, the paint shop, the yard) and home again
+    ///     (NEW with this round: 1999, about $1.60 a mile, six miles each way);
     ///   - the tow truck's hook-up and its fuel call-out are the game's own
     ///     and are NOT set here: CareerDrive.TowHookUp ($55, charged by a
     ///     shop's repair on a car that cannot be driven) and
     ///     LifeRules.FuelCallOutFee ($40, plus the fuel).
-    /// The cab's trip takes the block, as a drive across town does.
+    /// The cab's trip takes the block, as a drive across town does. Both are
+    /// paid to the driver when he comes (owner, 2026-12-13: nothing is bought
+    /// over the computer or the phone; money changes hands in person).
     /// </summary>
     public static class HomeCalls
     {
@@ -46,34 +48,38 @@ namespace PSXRacing.LifeSim
         public const string TaxiName = "NIGHT OWL CAB CO.";
         public const int TaxiReturnFare = 20;
 
-        /// <summary>The block (Duty.Ord) the cab set the player down at the
-        /// dealership in, or -1: they came with no car, so the lot has no car of
-        /// theirs to appraise or take in part exchange. A static: a test drive
-        /// off the lot is a scene load.</summary>
+        /// <summary>The block (Duty.Ord) the cab set the player down in, or -1,
+        /// and the page of the counter it set them down at. They came with no
+        /// car, so the dealer's lot has no car of theirs to appraise or take in
+        /// part exchange. Statics: a test drive off the lot is a scene load.</summary>
         public static int TaxiVisitOrd = -1;
+        public static string TaxiVenue = "";
 
-        /// <summary>At the dealership now, by cab (and not in a car of their own).</summary>
+        /// <summary>At a counter now, by cab (and not in a car of their own).</summary>
         public static bool ByTaxi(LifeState s) =>
             s != null && TaxiVisitOrd >= 0 && TaxiVisitOrd == Duty.NowOrd(s) && !Town.TownReturn.Pending;
 
         public static string TaxiRefusal(LifeState s) =>
             s == null ? "nobody to carry" : s.money < TaxiReturnFare ? "the fare is " + MenuKit.Money(TaxiReturnFare) : null;
 
-        /// <summary>The cab to the dealership and back: the fare, and the block
-        /// the trip takes. Returns the refusal, or null when the player is
-        /// standing on the lot.</summary>
-        public static string TaxiToDealer(LifeState s)
+        /// <summary>The cab to a counter and back: the fare (to the driver), and
+        /// the block the trip takes. Returns the refusal, or null when the
+        /// player is standing there.</summary>
+        public static string TaxiTo(LifeState s, string venuePage, string venueName)
         {
             string no = TaxiRefusal(s);
             if (no != null) return no;
             s.money -= TaxiReturnFare;
             if (s.calendarLog != null)
-                s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": cab to " + CarWhere.DealerName.ToLowerInvariant() +
+                s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": cab to " + (venueName ?? "").ToLowerInvariant() +
                                   " and back - " + MenuKit.Money(TaxiReturnFare));
             LifeRules.SpendActivitySlot(s, LifeRules.ActErrand);
             TaxiVisitOrd = Duty.NowOrd(s);
+            TaxiVenue = venuePage ?? "";
             return null;
         }
+
+        public static string TaxiToDealer(LifeState s) => TaxiTo(s, "dealer", CarWhere.DealerName);
 
         /// <summary>Why the truck cannot bring this car fuel, or null. The same
         /// gate as MY CARS' CALL FUEL TRUCK, and a car at a shop is not at the
@@ -118,6 +124,13 @@ namespace PSXRacing.LifeSim
         public Vector2 at;
         /// <summary>Known from day one (dealers, the yard, ordinary shops, sanctioned events).</summary>
         public bool isPublic;
+        /// <summary>A sanctioned event: posted on the events board (its own page and
+        /// its own number are reached from there), so it has no marker of its own
+        /// and no row of its own in the phone list.</summary>
+        public bool onBoard;
+        /// <summary>Has a number to call. An event has none: it is signed up for
+        /// on its own page, the entry paid on line (owner, 2026-12-13).</summary>
+        public bool HasPhone => kind != PlaceKind.Event && kind != PlaceKind.EventBoard;
         public ClubDef club;
         public EventDef ev;
     }
@@ -143,6 +156,8 @@ namespace PSXRacing.LifeSim
         /// <summary>The one hidden place of this round: nothing is sold there. A
         /// Debug row on the PHONE page reveals it, so the unlock can be watched.</summary>
         public const string TestPlaceId = "backroom";
+        /// <summary>The sanctioned events' board: one marker, one number, every posting.</summary>
+        public const string BoardId = "events";
 
         /// <summary>"YOU HEARD ABOUT X", read once by the home screen's toast.</summary>
         public static string lastHeard;
@@ -187,6 +202,9 @@ namespace PSXRacing.LifeSim
                     new Place { id = "paint", kind = PlaceKind.Paint, name = CarWhere.PaintName, site = "colourworks",
                         blurb = "Resprays, in the booth.",
                         at = new Vector2(0.59f, 0.58f), isPublic = true },
+                    new Place { id = BoardId, kind = PlaceKind.EventBoard, name = "CAROLINA EVENTS BOARD", site = "carolina-events",
+                        blurb = "Every sanctioned event, posted: dates, entry, the cars it takes, the prizes.",
+                        at = new Vector2(0.84f, 0.35f), isPublic = true },
                     new Place { id = "tow", kind = PlaceKind.Tow, name = HomeCalls.TowName, site = "hook-and-haul",
                         blurb = "Wrecker service, day and night. Fuel brought to your door.",
                         at = new Vector2(0.30f, 0.52f), isPublic = true },
@@ -205,7 +223,7 @@ namespace PSXRacing.LifeSim
                 {
                     var e = Events.All[i];
                     list.Add(new Place { id = "event:" + e.id, kind = PlaceKind.Event, name = e.name, site = e.id,
-                        blurb = e.blurb, at = EventSpots[i % EventSpots.Length], ev = e, isPublic = !e.street });
+                        blurb = e.blurb, at = EventSpots[i % EventSpots.Length], ev = e, isPublic = !e.street, onBoard = !e.street });
                 }
                 list.Add(new Place { id = TestPlaceId, kind = PlaceKind.Hidden, name = "THE BACK ROOM", site = "the-back-room",
                     blurb = "A test place: nothing is sold here yet.", at = new Vector2(0.58f, 0.47f) });
@@ -253,6 +271,15 @@ namespace PSXRacing.LifeSim
         }
 
         public static bool IsKnown(LifeState s, string id) => IsKnown(s, ById(id));
+
+        /// <summary>The places with a marker on the map and a row in the phone
+        /// list: every known place but the ones posted on the events board.</summary>
+        public static List<Place> Listed(LifeState s)
+        {
+            var list = new List<Place>();
+            foreach (var p in All) if (!p.onBoard && IsKnown(s, p)) list.Add(p);
+            return list;
+        }
 
         /// <summary>Every place the player knows, in the catalog's order.</summary>
         public static List<Place> Known(LifeState s)

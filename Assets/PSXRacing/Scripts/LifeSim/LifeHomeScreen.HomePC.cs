@@ -106,7 +106,16 @@ namespace PSXRacing.LifeSim
         /// <summary>B / Escape / BACK inside the computer and the phone. True when it was theirs.</summary>
         bool HomePcBack()
         {
-            if (tab == "computer" && pcView == "site") { pcView = "map"; Rebuild(); return true; }
+            if (tab == "popup") { ClosePopup(false); return true; }
+            if (tab == "computer" && pcView == "site")
+            {
+                // An event's page opened from the board backs out to the board.
+                var at = Places.ById(pcPlace);
+                if (pcFromBoard && at != null && at.onBoard) { pcFromBoard = false; pcPlace = Places.BoardId; }
+                else pcView = "map";
+                Rebuild();
+                return true;
+            }
             if (tab == "phone" && !string.IsNullOrEmpty(phonePlace))
             {
                 if (phoneFrom == "computer") PhoneBackToPage(); else PhoneHangUp();
@@ -507,7 +516,7 @@ namespace PSXRacing.LifeSim
         void BuildPcMap()
         {
             PcDesktop("LOL Navigator");
-            var known = Places.Known(S);
+            var known = Places.Listed(S);
             float H = BodyH - PcTaskH;
             float left = ColL, w = ColW, top = -6f, h = H - 12f;
             float y = PcWindow("LOL Navigator - Charlotte City Map", left, top, w, h, null);
@@ -652,14 +661,36 @@ namespace PSXRacing.LifeSim
             PcDesktop(p.name);
             float H = BodyH - PcTaskH;
             float left = ColL, w = ColW, top = -6f;
-            UnityEngine.Events.UnityAction toMap = () => { pcView = "map"; Rebuild(); };
+            // A posted event's page came off the board, and goes back to it.
+            bool offBoard = p.onBoard && pcFromBoard;
+            UnityEngine.Events.UnityAction toMap = () =>
+            {
+                if (offBoard) { pcFromBoard = false; pcPlace = Places.BoardId; } else pcView = "map";
+                Rebuild();
+            };
             float y = PcWindow(p.name + " - LOL Navigator", left, top, w, H - 12f, toMap);
             float x0 = left + 10f, cw = w - 20f;
 
-            // The bar: back to the map, CALL, and the address to read (never to type).
-            float bw = Mathf.Min(170f, cw * 0.22f), cb = Mathf.Min(250f, cw * 0.32f);
-            PcButton("< MAP", x0, y, bw, 40f, toMap);
-            PcButton("CALL  " + p.phone, x0 + bw + 8f, y, cb, 40f, () => PcCall(p), 20, new Color(1f, 0.93f, 0.45f, 1f));
+            // The bar: back to the map, then CALL - or, on an event's page, SIGN
+            // UP (the one thing paid on line) - and the address to read (never
+            // to type).
+            bool isEvent = p.kind == PlaceKind.Event;
+            float bw = Mathf.Min(170f, cw * 0.22f), cb = isEvent || p.HasPhone ? Mathf.Min(isEvent ? 300f : 250f, cw * (isEvent ? 0.36f : 0.32f)) : -8f;
+            PcButton(offBoard ? "< EVENTS" : "< MAP", x0, y, bw, 40f, toMap);
+            if (isEvent)
+            {
+                var entry = Events.ActiveEntry(S, p.ev);
+                string shut = entry == null ? Events.SignUpRefusal(S, p.ev) : null;
+                var cev = p.ev;
+                PcButton(entry != null ? "SIGNED UP" : shut == null ? "SIGN UP - " + MenuKit.Money(p.ev.fee) : "CAN'T SIGN UP",
+                        x0 + bw + 8f, y, cb, 40f,
+                        entry == null && shut == null ? (UnityEngine.Events.UnityAction)(() => EventSignUp(cev)) : null,
+                        20, new Color(1f, 0.93f, 0.45f, 1f))
+                    .gameObject.name = "Btn_SIGNUP " + p.ev.id;
+            }
+            else if (p.HasPhone)
+                PcButton("CALL  " + p.phone, x0 + bw + 8f, y, cb, 40f, () => PcCall(p), 20, new Color(1f, 0.93f, 0.45f, 1f))
+                    .gameObject.name = "Btn_CALL " + p.id;
             float lw = cw - bw - cb - 24f;
             if (lw > 120f)
             {
@@ -681,6 +712,7 @@ namespace PSXRacing.LifeSim
                 case PlaceKind.Hidden: paper = new Color(0.82f, 0.82f, 0.82f, 1f); bannerBg = PcDark; bannerInk = new Color(0.45f, 1f, 0.50f, 1f); break;
                 case PlaceKind.Tow: paper = new Color(0.95f, 0.93f, 0.86f, 1f); bannerBg = new Color(0.62f, 0.24f, 0.04f, 1f); break;
                 case PlaceKind.Taxi: paper = new Color(1f, 0.98f, 0.86f, 1f); bannerBg = new Color(1f, 0.84f, 0.10f, 1f); bannerInk = PcInk; break;
+                case PlaceKind.EventBoard: paper = new Color(0.94f, 0.96f, 1f, 1f); bannerBg = new Color(0.10f, 0.20f, 0.42f, 1f); bannerInk = new Color(1f, 0.90f, 0.35f, 1f); break;
             }
             pcPaper = PcRect(body, "PcPaper", x0, y, cw, 100f, paper);
             PcBevel(pcPaper, false);
@@ -703,16 +735,19 @@ namespace PSXRacing.LifeSim
                 case PlaceKind.Event: SiteEvent(ref y, px, pw, p.ev); break;
                 case PlaceKind.Tow: SiteTow(ref y, px, pw); break;
                 case PlaceKind.Taxi: SiteTaxi(ref y, px, pw); break;
+                case PlaceKind.EventBoard: SiteBoard(ref y, px, pw); break;
                 default: PcPara("UNDER CONSTRUCTION. Come back later.", 20, px, ref y, pw, ink); break;
             }
 
             PcRect(body, "PcRule", px, y, pw, 2f, PcShade);
             y -= 10f;
-            PcPara("To book, buy or ask: CALL " + p.phone + ". Nothing is sold on this page.", 20, px, ref y, pw, ink, bold: true);
+            PcPara(isEvent ? "Sign up on this page: the entry is paid on line and every race goes into your calendar."
+                : p.kind == PlaceKind.EventBoard ? "Pick an event for its page. You sign up there; the entry is paid on line."
+                : "To ask, or to make an appointment: CALL " + p.phone + ". Nothing is sold on this page - you pay in person.", 20, px, ref y, pw, ink, bold: true);
             MenuKit.FitOneLine(PcText("You are visitor no. " + (1200 + (S.day * 37 + p.site.Length * 211) % 8800).ToString("000000"),
                 20, px, y, pw, 26f, PcShade), pw);
             y -= 34f;
-            PcButton("BACK TO THE MAP", px, y, Mathf.Min(pw, 300f), 42f, toMap);
+            PcButton(offBoard ? "BACK TO THE EVENTS BOARD" : "BACK TO THE MAP", px, y, Mathf.Min(pw, 340f), 42f, toMap);
             y -= 42f;
             PcWindowEnd(Mathf.Min(top - (H - 12f), y - 20f));
         }
@@ -893,18 +928,220 @@ namespace PSXRacing.LifeSim
                 new[] { "CARS", Events.RuleWords(ev) },
                 new[] { "ENTRY", MenuKit.Money(ev.fee) },
                 new[] { "FIRST PRIZE", ev.prizes != null && ev.prizes.Length > 0 ? MenuKit.Money(ev.prizes[0]) : "-" },
-                new[] { "YOU", entry != null ? "SIGNED UP" : "NOT ENTERED - call to sign up" },
+                new[] { "YOU", entry != null ? "SIGNED UP - it is in your calendar" : "NOT ENTERED - SIGN UP is at the top of this page" },
             };
             PcTable(ref y, px, pw, new[] { "THE EVENT", "" }, new[] { 0.24f, 0.76f }, facts, ev.color, "");
+            PcPara(ev.street ? "A street event: the night's traffic is on the road."
+                             : "A sanctioned event: marshals on the course, the road closed. NO TRAFFIC.", 20, px, ref y, pw, PcInk, bold: true);
+            string shutWhy = entry == null ? Events.SignUpRefusal(S, ev) : null;
+            if (shutWhy != null) PcPara("Sign-up is shut: " + shutWhy + ".", 20, px, ref y, pw, PcInk, bold: true);
+            if (entry == null && Events.NoEligibleCarLine(S, ev) != null)
+                PcPara("You have no car it takes today. You can still sign up, and bring one on race day.", 20, px, ref y, pw, PcInk);
             var races = new List<string[]>();
             for (int r = 0; r < ev.races.Length; r++)
             {
                 int venue = Events.VenueOf(ev, r);
-                races.Add(new[] { "RACE " + (r + 1), Events.WhenLine(ev, n, r), venue >= 0 ? TrackCatalog.At(venue).name : "to be announced" });
+                int hp = Events.FieldFor(ev, n, r).roughHp;
+                races.Add(new[] { "RACE " + (r + 1), Events.WhenLine(ev, n, r), venue >= 0 ? TrackCatalog.At(venue).name : "to be announced",
+                                  hp > 0 ? "~" + hp + " HP" : "-" });
             }
             MenuKit.FitOneLine(PcText("THE NEXT RUNNING", 20, px, y, pw, 26f, PcInk, bold: true), pw);
             y -= 28f;
-            PcTable(ref y, px, pw, new[] { "RACE", "WHEN", "WHERE" }, new[] { 0.16f, 0.40f, 0.44f }, races, ev.color, "");
+            PcTable(ref y, px, pw, new[] { "RACE", "WHEN", "WHERE", "FIELD" }, new[] { 0.13f, 0.33f, 0.38f, 0.16f }, races, ev.color, "");
+            PrizeTable(ref y, px, pw, ev);
+        }
+
+        /// <summary>What each race pays, places 1 to 6, and the bonus for winning them all.</summary>
+        void PrizeTable(ref float y, float px, float pw, EventDef ev)
+        {
+            if (ev.prizes == null || ev.prizes.Length == 0) return;
+            int n = Mathf.Min(6, ev.prizes.Length);
+            var head = new string[n];
+            var row = new string[n];
+            var frac = new float[n];
+            string[] ord = { "1ST", "2ND", "3RD", "4TH", "5TH", "6TH" };
+            for (int i = 0; i < n; i++) { head[i] = ord[i]; row[i] = MenuKit.Money(ev.prizes[i]); frac[i] = 1f / n; }
+            MenuKit.FitOneLine(PcText("PRIZES, EACH RACE" + (ev.bonus > 0 ? "   (win every race: +" + MenuKit.Money(ev.bonus) + ")" : ""),
+                20, px, y, pw, 26f, PcInk, bold: true), pw);
+            y -= 28f;
+            PcTable(ref y, px, pw, head, frac, new List<string[]> { row }, ev.color, "");
+        }
+
+        /// <summary>
+        /// THE EVENTS BOARD (owner, 2026-12-13: "on the computer, I'd like
+        /// Events to be posted. They can have entry fees, restrictions, and
+        /// since they are sanctioned, they have no traffic"). Every sanctioned
+        /// event, posted: when it next runs, the entry, the cars it takes, each
+        /// race's road and the field's rough power, the prizes for places 1 to
+        /// 6. An event's name is a link to its own page, and that page's CALL
+        /// TO SIGN UP goes to the phone. Street events are not here: they pass
+        /// by word of mouth, as before.
+        /// </summary>
+        void SiteBoard(ref float y, float px, float pw)
+        {
+            PcPara("SANCTIONED EVENTS: marshals on the course and the road closed. NO TRAFFIC. " +
+                   "Sign up by phone; the races go into your calendar. You do not need the car to sign up - only on the day.",
+                   20, px, ref y, pw, PcInk);
+            foreach (var ev in Events.OfKind(false))
+            {
+                var cev = ev;
+                int n = Events.ShownEdition(S, ev);
+                bool signed = Events.ActiveEntry(S, ev) != null;
+                // The event's name: the link to its page.
+                var link = PcButton(ev.name + (signed ? "   - YOU ARE SIGNED UP" : ""), px, y, pw, 40f, () =>
+                {
+                    pcPlace = "event:" + cev.id;
+                    pcFromBoard = true;
+                    Rebuild();
+                }, 20, ev.color, Color.white);
+                link.gameObject.name = "Btn_board_" + ev.id;
+                y -= 42f;
+                var rows = new List<string[]>
+                {
+                    new[] { "ENTRY " + MenuKit.Money(ev.fee), "CARS: " + Events.RuleWords(ev),
+                            ev.repNeed > 0 ? "RACING REP " + ev.repNeed : "OPEN TO ALL" },
+                };
+                PcTable(ref y, px, pw, new[] { "ENTRY", "RESTRICTIONS", "LICENCE" }, new[] { 0.22f, 0.50f, 0.28f }, rows,
+                    new Color(0.30f, 0.30f, 0.34f, 1f), "");
+                y += 12f;   // the two tables of one posting sit together
+                var races = new List<string[]>();
+                for (int r = 0; r < ev.races.Length; r++)
+                {
+                    int venue = Events.VenueOf(ev, r);
+                    int hp = Events.FieldFor(ev, n, r).roughHp;
+                    races.Add(new[] { "RACE " + (r + 1), Events.WhenLine(ev, n, r), venue >= 0 ? TrackCatalog.At(venue).name : "to be announced",
+                                      hp > 0 ? "~" + hp + " HP" : "-" });
+                }
+                PcTable(ref y, px, pw, new[] { "RACE", "WHEN", "WHERE", "FIELD" }, new[] { 0.13f, 0.33f, 0.38f, 0.16f }, races,
+                    new Color(0.30f, 0.30f, 0.34f, 1f), "");
+                y += 12f;
+                var prize = new List<string[]> { new string[6] };
+                for (int i = 0; i < 6; i++) prize[0][i] = ev.prizes != null && i < ev.prizes.Length ? MenuKit.Money(ev.prizes[i]) : "-";
+                PcTable(ref y, px, pw, new[] { "1ST", "2ND", "3RD", "4TH", "5TH", "6TH" },
+                    new[] { 1f / 6f, 1f / 6f, 1f / 6f, 1f / 6f, 1f / 6f, 1f / 6f }, prize, new Color(0.30f, 0.30f, 0.34f, 1f), "");
+                y -= 8f;
+            }
+        }
+
+        /// <summary>An event's page was opened from the board (its way back).</summary>
+        bool pcFromBoard;
+
+        // =================== the pop-up ===================
+        //
+        // A notice that takes the page: a box, its words, one or two buttons.
+        // It is a page of its own ("popup"), so the strip shows BACK alone, a
+        // pad lands on its buttons and nothing else can be pressed under it.
+
+        sealed class HomePopup
+        {
+            public string title, text, yes, no;
+            public UnityEngine.Events.UnityAction onYes;
+        }
+        HomePopup popup;
+        /// <summary>PREVIEW ONLY: the event whose sign-up pop-up the page opens on.</summary>
+        string popupPreviewEvent = "";
+        string popupReturn = "main";
+
+        void ShowPopup(string title, string text, string yes, UnityEngine.Events.UnityAction onYes, string no)
+        {
+            popup = new HomePopup { title = title, text = text, yes = yes, onYes = onYes, no = no };
+            if (tab != "popup") popupReturn = tab;
+            tab = "popup";
+            Rebuild();
+        }
+
+        void ClosePopup(bool yes)
+        {
+            var p = popup;
+            popup = null;
+            tab = popupReturn;
+            if (yes && p != null && p.onYes != null) p.onYes();
+            else Rebuild();
+        }
+
+        /// <summary>
+        /// At the top of every rebuild. The catch-all for an entered event that
+        /// has lost its last eligible car (whatever took the car away), and the
+        /// queue: one waiting notice takes the page, the next one after it.
+        /// </summary>
+        void PopupGate()
+        {
+            if (wizard || S == null || S.cars == null || S.cars.Count == 0) return;
+            if (Events.CheckEligibility(S) > 0) LifeSimManager.Save();
+            // PREVIEW ONLY: open on the sign-up pop-up of this event.
+            if (popup == null && !string.IsNullOrEmpty(popupPreviewEvent))
+            {
+                var pev = Events.ById(popupPreviewEvent);
+                popupPreviewEvent = "";
+                if (pev != null)
+                {
+                    popup = new HomePopup { title = "NO ELIGIBLE CAR", yes = "SIGN UP ANYWAY - " + MenuKit.Money(pev.fee), onYes = () => { }, no = "NOT NOW",
+                        text = Events.NoEligibleCarLine(S, pev) ?? "You have a car the " + pev.name + " takes." };
+                    popupReturn = tab;
+                    tab = "popup";
+                }
+            }
+            if (tab == "popup" && popup == null) tab = popupReturn;   // a pop-up page with nothing to say
+            if (popup != null || tab == "fate" || tab == "popup" || Events.lostCarNotices.Count == 0) return;
+            string line = Events.lostCarNotices[0];
+            Events.lostCarNotices.RemoveAt(0);
+            popup = new HomePopup { title = "NO ELIGIBLE CAR", text = line, no = "OK" };
+            popupReturn = tab;
+            tab = "popup";
+        }
+
+        void BuildPopup()
+        {
+            if (popup == null) return;
+            float w = Mathf.Min(ColW, 760f), pad = 28f;
+            float top = -28f, y = top - 22f;
+            var box = MenuKit.Rect(body, "PopupBox", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, top),
+                new Vector2(w, 100f), new Color(0.10f, 0.10f, 0.13f, 0.98f));
+            box.GetComponent<Image>().raycastTarget = false;
+            MenuKit.Rect(body, "PopupRule", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, top),
+                new Vector2(w, 3f), MenuKit.Accent).GetComponent<Image>().raycastTarget = false;
+            MenuKit.FitOneLine(MenuKit.Label(body, popup.title, MenuKit.Head, new Vector2(0.5f, 1f), new Vector2(-w * 0.5f + pad, y),
+                TextAnchor.MiddleLeft, MenuKit.Accent, w - pad * 2f, 40f, bold: true), w - pad * 2f);
+            y -= 52f;
+            MenuKit.Para(body, popup.text, MenuKit.Small, new Vector2(0.5f, 1f), new Vector2(-w * 0.5f + pad, y), out float used,
+                TextAnchor.UpperLeft, Color.white, w - pad * 2f);
+            y -= used + 22f;
+            bool two = popup.onYes != null && !string.IsNullOrEmpty(popup.yes);
+            float bwid = two ? (w - pad * 2f - 12f) * 0.5f : Mathf.Min(w - pad * 2f, 320f);
+            if (two)
+            {
+                var yesB = MenuKit.Button(body, popup.yes, new Vector2(0.5f, 1f),
+                    new Vector2(MenuKit.ColLeft(-w * 0.5f + pad, bwid), y), new Vector2(bwid, 52f), () => ClosePopup(true), 18, GoBg);
+                yesB.gameObject.name = "Btn_popup_yes";
+                MenuKit.FitOneLine(yesB.GetComponentInChildren<Text>(), bwid - 20f);
+            }
+            var noB = MenuKit.Button(body, string.IsNullOrEmpty(popup.no) ? "OK" : popup.no, new Vector2(0.5f, 1f),
+                new Vector2(two ? MenuKit.ColLeft(-w * 0.5f + pad + bwid + 12f, bwid) : 0f, y), new Vector2(bwid, 52f),
+                () => ClosePopup(false), 18);
+            noB.gameObject.name = "Btn_popup_no";
+            y -= 52f + pad;
+            box.sizeDelta = new Vector2(w, top - y);
+        }
+
+        /// <summary>
+        /// SIGN UP, from the phone or from the EVENTS page: the events' own
+        /// sign-up, with the owner's pop-up first when no car in the garage
+        /// meets the restrictions ("You don't have to have the car that meets
+        /// the requirements, but a pop-up would be nice"): go on, or back out.
+        /// </summary>
+        void EventSignUp(EventDef ev)
+        {
+            if (ev == null) return;
+            UnityEngine.Events.UnityAction go = () =>
+            {
+                bool ok = Events.SignUp(S, ev, out string line);
+                LifeSimManager.Save();
+                Rebuild();
+                Toast(ok ? line : line.ToUpperInvariant());
+            };
+            string warn = Events.NoEligibleCarLine(S, ev);
+            if (warn == null) { go(); return; }
+            ShowPopup("NO ELIGIBLE CAR", warn, "SIGN UP ANYWAY - " + MenuKit.Money(ev.fee), go, "NOT NOW");
         }
 
         // =================== PHONE ===================
@@ -960,7 +1197,7 @@ namespace PSXRacing.LifeSim
         void BuildPhone()
         {
             var p = Places.ById(phonePlace);
-            if (p != null && !Places.IsKnown(S, p)) { p = null; phonePlace = ""; phoneFrom = ""; }
+            if (p != null && (!Places.IsKnown(S, p) || !p.HasPhone)) { p = null; phonePlace = ""; phoneFrom = ""; }
             float y = -16f;
             float w = Mathf.Min(ColW, 760f);
             float x = MenuKit.ColLeft(ColL, w);
@@ -971,8 +1208,9 @@ namespace PSXRacing.LifeSim
                 MenuKit.Label(body, "The numbers you know. Pick one to call.", MenuKit.Tiny,
                     new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft, MenuKit.Dim, ColW, height: 24f);
                 y -= 34f;
-                foreach (var k in Places.Known(S))
+                foreach (var k in Places.Listed(S))
                 {
+                    if (!k.HasPhone) continue;   // an event is signed up for on its page
                     var captured = k;
                     var row = MenuKit.Button(body, "", new Vector2(0.5f, 1f), new Vector2(x, y), new Vector2(w, 44f),
                         () => { phonePlace = captured.id; phoneFrom = ""; phoneSaid = ""; Rebuild(); }, 18);
@@ -1052,14 +1290,19 @@ namespace PSXRacing.LifeSim
         }
 
         /// <summary>
-        /// What a number can do. Each option is either said back as a line of
-        /// text, or it is one of the game's own bookings (made by the same call
-        /// the old pages made), or it opens the desk page that takes the order.
+        /// What a number can do. NOTHING IS PAID FOR ON THE PHONE (owner,
+        /// 2026-12-13: "I'd like car purchases and payments for services to be
+        /// done in person (on-site) not over computer or phone"). An option is
+        /// said back as a line of text, or it is an appointment the game has (a
+        /// viewing of a car in the paper, a club's invitation), or - the tow
+        /// truck and the cab - it is paid to the driver when he comes. A thing
+        /// the game cannot book yet is a greyed row that says so.
         /// </summary>
         List<PhoneOption> PhoneOptions(Place p)
         {
             var o = new List<PhoneOption>();
             var car = S.ActiveCar;
+            string cab = HomeCalls.TaxiName + ", " + (Places.ById("taxi")?.phone ?? "");
             switch (p.kind)
             {
                 case PlaceKind.Junkyard:
@@ -1072,8 +1315,9 @@ namespace PSXRacing.LifeSim
                         PhoneSay("\"Racked today - " + string.Join(", ", bits.ToArray()) +
                                  ". The rest is still bolted to the shells: drive out and walk the rows.\"");
                     }));
-                    // The yard's own order page: the prices, the fitting days and the skill gates it always had.
-                    o.Add(new PhoneOption("ORDER A RACKED PART - THE PARTS DESK", () => PhoneDoor("junkyard")));
+                    o.Add(new PhoneOption("HOW DO I BUY?", () =>
+                        PhoneSay("\"Cash at the counter, nothing by phone. Drive out, or take a cab: " + cab + ".\"")));
+                    o.Add(new PhoneOption("HOLD A PART FOR ME - NOT AVAILABLE YET", null));
                     break;
                 }
                 case PlaceKind.Dealer:
@@ -1087,32 +1331,39 @@ namespace PSXRacing.LifeSim
                             : "\"" + S.dealerLot.Count + " cars, " + MenuKit.Money(lo) + " to " + MenuKit.Money(hi) +
                               ". Come and walk the lot: a test drive with the salesman, finance at the desk.\"");
                     }));
-                    AddInspection(o, car, Inspection.Pro.Dealer);
+                    o.Add(new PhoneOption("CAN I BUY BY PHONE?", () =>
+                        PhoneSay("\"No. Cars are sold on the lot, in person. No car to come in? A cab runs here: " + cab + ".\"")));
                     break;
                 }
                 case PlaceKind.Mechanic:
                 {
-                    AddInspection(o, car, Inspection.Pro.Mechanic);
-                    o.Add(new PhoneOption(car != null ? "BOOK SHOP WORK - THE SERVICE DESK" : "BOOK SHOP WORK - NO CAR",
-                        car != null ? (UnityEngine.Events.UnityAction)(() => { garageCarId = car.id; PhoneDoor("service"); }) : null));
+                    o.Add(new PhoneOption("WHAT DOES AN INSPECTION COST?", () =>
+                        PhoneSay(car == null ? "\"For which car?\""
+                            : "\"" + MenuKit.Money(Inspection.ProCost(car, Inspection.Pro.Mechanic)) + " for your " + car.displayName +
+                              ". The rest is quoted with the car in front of us.\"")));
+                    o.Add(new PhoneOption("HOW DO I PAY?", () =>
+                        PhoneSay("\"At the counter. Drive in, or take a cab (" + cab + ") and we fetch the car.\"")));
+                    o.Add(new PhoneOption("BOOK A SERVICE SLOT - NOT AVAILABLE YET", null));
                     break;
                 }
                 case PlaceKind.Paint:
                 {
-                    o.Add(new PhoneOption(car != null ? "BOOK A RESPRAY - THE PAINT DESK" : "BOOK A RESPRAY - NO CAR",
-                        car != null ? (UnityEngine.Events.UnityAction)(() => { garageCarId = car.id; paintPick = -1; PhoneDoor("paint"); }) : null));
+                    o.Add(new PhoneOption("HOW MUCH FOR A RESPRAY?", () =>
+                        PhoneSay("\"It depends on the car and the colour. The chart is at the counter, and so is the till: drive in, or take a cab (" + cab + ").\"")));
+                    o.Add(new PhoneOption("BOOK THE BOOTH - NOT AVAILABLE YET", null));
                     break;
                 }
                 case PlaceKind.Paper:
                 {
+                    // The paper's desk: every advert, and the player's own. A car is
+                    // bought at the seller's, so an advert's page offers the visit.
                     o.Add(new PhoneOption("THE CLASSIFIEDS DESK - EVERY ADVERT, AND YOUR OWN", () => { buyTarget = null; PhoneDoor("market"); }));
                     if (S.newspaper != null)
                         foreach (var l in S.newspaper)
                         {
                             if (o.Count >= 7) break;
                             var captured = l;
-                            // The advert's own page: GO AND SEE IT is the viewing, as it always was.
-                            o.Add(new PhoneOption("RING ABOUT THE " + l.displayName + " - " + MenuKit.Money(l.price),
+                            o.Add(new PhoneOption("ARRANGE TO SEE THE " + l.displayName + " - " + MenuKit.Money(l.price),
                                 () => { buyTarget = captured; phoneDoor = "market"; tab = "buy"; Rebuild(); }));
                         }
                     break;
@@ -1145,35 +1396,6 @@ namespace PSXRacing.LifeSim
                         () => { clubView = c.id; confirmLeaveClub = false; PhoneDoor("club"); }));
                     break;
                 }
-                case PlaceKind.Event:
-                {
-                    var ev = p.ev;
-                    int n = Events.ShownEdition(S, ev);
-                    o.Add(new PhoneOption("WHEN IS IT?", () =>
-                        PhoneSay("\"" + Events.ScheduleWords(ev, n) + ". Entry " + MenuKit.Money(ev.fee) + ". " + Events.RuleWords(ev) + ".\"")));
-                    if (Events.ActiveEntry(S, ev) != null)
-                        o.Add(new PhoneOption("YOU ARE SIGNED UP - IT IS IN THE CALENDAR", null));
-                    else
-                    {
-                        string no = Events.SignUpRefusal(S, ev);
-                        o.Add(new PhoneOption(no == null ? "SIGN UP - " + MenuKit.Money(ev.fee) : "SIGN UP - " + no.ToUpperInvariant(),
-                            no == null ? (UnityEngine.Events.UnityAction)(() =>
-                            {
-                                Events.SignUp(S, ev, out string line);
-                                LifeSimManager.Save();
-                                Rebuild();
-                                Toast(line);
-                            }) : null));
-                    }
-                    o.Add(new PhoneOption("THE EVENT'S PAGE - FIELD, PRIZES, WITHDRAW", () =>
-                    {
-                        evList = ev.street ? "street" : "sanctioned";
-                        evView = ev.id;
-                        evConfirmWithdraw = false;
-                        PhoneDoor("events");
-                    }));
-                    break;
-                }
                 case PlaceKind.Tow: TowOptions(o); break;
                 case PlaceKind.Taxi: TaxiOptions(o); break;
                 default:
@@ -1187,12 +1409,11 @@ namespace PSXRacing.LifeSim
 
         /// <summary>
         /// THE TOW TRUCK. One car at a time (option 1 steps through them, a car
-        /// that will not drive included): fuel brought to it at the house - the
-        /// game's own call-out - or the car taken to a shop, which is that
-        /// shop's own desk opened for THAT car: ordering there is what sends
-        /// it, and a repair on a car that cannot be driven carries the game's
-        /// own hook-up fee. A car at a shop comes home by itself when its job
-        /// is done, so TOW IT HOME says when; the insurer's line is not built.
+        /// that will not drive included). BUILT: fuel brought to the car at the
+        /// house - the game's own call-out, paid to the driver when he comes.
+        /// NOT BUILT, greyed: taking a car to a shop and back (the game has no
+        /// place for a car to stand at a shop without a job; a shop fetches the
+        /// car when work is booked at its counter), and the insurer's line.
         /// </summary>
         void TowOptions(List<PhoneOption> o)
         {
@@ -1202,7 +1423,7 @@ namespace PSXRacing.LifeSim
             towCarId = tc.id;
             bool away = CarWhere.Away(S, tc), dead = CrashFates.Undrivable(tc);
             string state = away ? CarWhere.BlockedReason(S, tc)
-                : dead ? "WON'T DRIVE, " + MenuKit.Money(CareerDrive.TowHookUp) + " HOOK-UP ON A REPAIR" : "AT HOME, FUEL " + Mathf.RoundToInt(tc.fuel) + "%";
+                : dead ? "WON'T DRIVE" : "AT HOME, FUEL " + Mathf.RoundToInt(tc.fuel) + "%";
             o.Add(new PhoneOption("CAR: " + ShortCarName(tc).ToUpperInvariant() + " - " + state + (cars.Count > 1 ? "  (NEXT CAR)" : ""),
                 cars.Count > 1 ? (UnityEngine.Events.UnityAction)(() =>
                 {
@@ -1212,7 +1433,7 @@ namespace PSXRacing.LifeSim
                 }) : null));
 
             string noFuel = HomeCalls.FuelRefusal(S, tc);
-            o.Add(new PhoneOption(noFuel == null ? "BRING FUEL - " + MenuKit.Money(LifeRules.CallOutRefuelCost(tc)) + ", TANK FILLED"
+            o.Add(new PhoneOption(noFuel == null ? "BRING FUEL - " + MenuKit.Money(LifeRules.CallOutRefuelCost(tc)) + " TO THE DRIVER, TANK FILLED"
                                                  : "BRING FUEL - " + noFuel.ToUpperInvariant(),
                 noFuel == null ? (UnityEngine.Events.UnityAction)(() =>
                 {
@@ -1220,51 +1441,45 @@ namespace PSXRacing.LifeSim
                     string err = HomeCalls.BringFuel(S, tc);
                     LifeSimManager.Save();
                     Rebuild();
-                    Toast(err ?? "TANK FILLED - " + MenuKit.Money(cost));
+                    Toast(err ?? "TANK FILLED - " + MenuKit.Money(cost) + " PAID TO THE DRIVER");
                 }) : null));
-
-            void Shop(string label, int venue, string page, System.Action before)
-            {
-                string no = CarWhere.RefuseWork(S, tc, venue);
-                o.Add(new PhoneOption(no == null ? label : label + " - " + no.ToUpperInvariant(),
-                    no == null ? (UnityEngine.Events.UnityAction)(() =>
-                    {
-                        garageCarId = tc.id;
-                        before?.Invoke();
-                        PhoneDoor(page);
-                    }) : null));
-            }
-            Shop("TO " + CarWhere.MechanicName + " - THE SERVICE DESK", CarWhere.VenueMechanic, "service", null);
-            Shop("TO " + CarWhere.PaintName + " - THE PAINT DESK", CarWhere.VenuePaint, "paint", () => paintPick = -1);
-            Shop("TO " + CarWhere.DealerName + " - THE CAR'S JOB SHEET", CarWhere.VenueDealer, "carmenu", null);
-            o.Add(new PhoneOption(away ? "TOW IT HOME - NO NEED: " + CarWhere.ReadyLabel(S, tc)
-                                       : "TOW IT HOME - IT IS AT HOME", null));
+            o.Add(new PhoneOption("TOW IT TO A SHOP - NOT AVAILABLE YET", null));
+            o.Add(new PhoneOption(away ? "TOW IT HOME - NO NEED: " + CarWhere.ReadyLabel(S, tc) : "TOW IT HOME - NOT AVAILABLE YET", null));
             o.Add(new PhoneOption("THROUGH YOUR INSURER - NOT AVAILABLE YET", null));
         }
 
         /// <summary>
-        /// THE TAXI: the house to the dealership and home again, for the fare
-        /// and the block the trip takes (HomeCalls). The lot is the lot's own
-        /// page - walk it, test drive, buy and drive the car home - without the
-        /// trade-in rows, because no car of the player's is standing there.
+        /// THE TAXI: from the house to a counter and home again - the
+        /// dealership, the mechanic, the paint shop, the yard - for the fare
+        /// (paid to the driver) and the block the trip takes (HomeCalls). What
+        /// opens is that place's own on-site page, where money changes hands in
+        /// person; the dealer's has no trade-in rows, because no car of the
+        /// player's is standing on the lot.
         /// </summary>
         void TaxiOptions(List<PhoneOption> o)
         {
             string no = HomeCalls.TaxiRefusal(S);
-            o.Add(new PhoneOption("TO " + CarWhere.DealerName + " AND BACK - " + MenuKit.Money(HomeCalls.TaxiReturnFare) +
-                                  (no == null ? ", ONE BLOCK" : " (SHORT)"),
-                no == null ? (UnityEngine.Events.UnityAction)(() =>
-                {
-                    string err = HomeCalls.TaxiToDealer(S);
-                    if (err != null) { Toast(err); return; }
-                    LifeSimManager.Save();
-                    phoneDoor = "dealer";
-                    tab = "dealer";
-                    Rebuild();
-                    Toast("THE CAB SETS YOU DOWN AT " + CarWhere.DealerName + " - " + MenuKit.Money(HomeCalls.TaxiReturnFare) + " THERE AND BACK");
-                }) : null));
+            void Ride(string name, string page, System.Action before)
+            {
+                o.Add(new PhoneOption("TO " + name + " AND BACK - " + MenuKit.Money(HomeCalls.TaxiReturnFare) +
+                                      (no == null ? " TO THE DRIVER, ONE BLOCK" : " (SHORT)"),
+                    no == null ? (UnityEngine.Events.UnityAction)(() =>
+                    {
+                        string err = HomeCalls.TaxiTo(S, page, name);
+                        if (err != null) { Toast(err); return; }
+                        LifeSimManager.Save();
+                        before?.Invoke();
+                        phoneDoor = page;
+                        tab = page;
+                        Rebuild();
+                        Toast("THE CAB SETS YOU DOWN AT " + name + " - " + MenuKit.Money(HomeCalls.TaxiReturnFare) + " THERE AND BACK");
+                    }) : null));
+            }
+            Ride(CarWhere.DealerName, "dealer", null);
+            Ride(CarWhere.MechanicName, "service", () => garageCarId = S.activeCar);
+            Ride(CarWhere.PaintName, "paint", () => { garageCarId = S.activeCar; paintPick = -1; });
+            Ride(Junkyard.YardName, "junkyard", null);
             o.Add(new PhoneOption("TO SEE A CAR FROM THE PAPER - NO CAB NEEDED, RING THE HERALD", null));
-            o.Add(new PhoneOption("TO A SHOP HOLDING YOUR CAR - NOT AVAILABLE YET", null));
         }
 
         void SiteTow(ref float y, float px, float pw)
@@ -1288,37 +1503,17 @@ namespace PSXRacing.LifeSim
             y -= 28f;
             PcTable(ref y, px, pw, new[] { "CAR", "WHERE", "STATE" }, new[] { 0.52f, 0.26f, 0.22f }, mine,
                 new Color(0.62f, 0.24f, 0.04f, 1f), "No car on file.");
-            PcPara("We take a car to the mechanic, the paint shop or the dealership: call, pick the car, and the shop's desk books the work.",
-                20, px, ref y, pw, PcInk);
+            PcPara("You pay the driver when the truck comes.", 20, px, ref y, pw, PcInk);
         }
 
         void SiteTaxi(ref float y, float px, float pw)
         {
-            var fares = new List<string[]>
-            {
-                new[] { "YOUR HOUSE TO " + CarWhere.DealerName + " AND BACK", MenuKit.Money(HomeCalls.TaxiReturnFare) },
-            };
+            var fares = new List<string[]>();
+            foreach (var name in new[] { CarWhere.DealerName, CarWhere.MechanicName, CarWhere.PaintName, Junkyard.YardName })
+                fares.Add(new[] { "YOUR HOUSE TO " + name + " AND BACK", MenuKit.Money(HomeCalls.TaxiReturnFare) });
             PcTable(ref y, px, pw, new[] { "RIDE", "FARE" }, new[] { 0.72f, 0.28f }, fares, new Color(0.20f, 0.20f, 0.20f, 1f), "");
-            PcPara("No car, or none fit to drive? Ride out to the lot, and drive home in the one you buy. The trip takes one block of the day.",
+            PcPara("No car, or none fit to drive? Ride out to the counter, and drive home in the car you buy. You pay the driver; the trip takes one block of the day.",
                 20, px, ref y, pw, PcInk);
-        }
-
-        /// <summary>The professional inspection, booked as the car's own page
-        /// books it: the same fee, the same block, the same gate.</summary>
-        void AddInspection(List<PhoneOption> o, OwnedCar car, Inspection.Pro who)
-        {
-            if (car == null) { o.Add(new PhoneOption("BOOK AN INSPECTION - NO CAR", null)); return; }
-            int fee = Inspection.ProCost(car, who);
-            bool can = S.money >= fee && !CarWhere.Away(S, car);
-            string why = CarWhere.Away(S, car) ? " - THE CAR IS AWAY" : S.money < fee ? " - SHORT" : ", THIS BLOCK";
-            o.Add(new PhoneOption("BOOK AN INSPECTION - " + MenuKit.Money(fee) + why,
-                can ? (UnityEngine.Events.UnityAction)(() =>
-                {
-                    string line = Inspection.BookPro(S, car, who);
-                    LifeSimManager.Save();
-                    Rebuild();
-                    Toast(line);
-                }) : null));
         }
     }
 

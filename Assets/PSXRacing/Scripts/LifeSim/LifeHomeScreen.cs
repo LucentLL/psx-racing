@@ -1385,6 +1385,7 @@ namespace PSXRacing.LifeSim
         void Rebuild()
         {
             if (FateDue()) tab = "fate";   // R1c-A: the hospital, a write-off, the obituary come first
+            PopupGate();   // v31: a waiting notice takes the page (LifeHomeScreen.HomePC.cs)
             // The world's date, for whichever scene loads next. Here rather
             // than at each launch site because there are five of those and
             // the season is not a property of a race.
@@ -1487,6 +1488,7 @@ namespace PSXRacing.LifeSim
                 case "inventory": BuildInventory(); break;
                 case "computer": BuildComputer(); break;
                 case "phone": BuildPhone(); break;
+                case "popup": BuildPopup(); break;
             }
 
             BuildCarSide();
@@ -6547,8 +6549,19 @@ namespace PSXRacing.LifeSim
             // would be a smaller cash payment and the same monthly one, which
             // is a loan against a price nobody agreed to.
             var visit = Viewings.Find(S, listing);
-            foreach (var opt in visit != null ? Viewings.FinanceFor(S, visit)
-                                              : CarMarket.FinanceOptions(S, listing))
+            // THE HOUSE MENU (owner, 2026-12-13: "I'd like car purchases ... to
+            // be done in person (on-site) not over computer or phone"): the
+            // advert is not a till. The car is bought at the seller's, on the
+            // viewing page GO AND SEE IT opens. LAB OFF: bought here, as before.
+            var buyOpts = visit != null ? Viewings.FinanceFor(S, visit) : CarMarket.FinanceOptions(S, listing);
+            if (HomeMenu.On)
+            {
+                buyOpts = new System.Collections.Generic.List<CarMarket.FinanceOption>();
+                MenuKit.Label(body, "You buy it at the seller's, in person: GO AND SEE IT.", 15, new Vector2(0.5f, 1f),
+                    new Vector2(ColL, y), TextAnchor.MiddleLeft, MenuKit.Accent, ColW, height: 26f);
+                y -= 34f;
+            }
+            foreach (var opt in buyOpts)
             {
                 var captured = opt;
                 bool afford = S.money >= opt.downPayment && S.cars.Count < Room.GarageSlots(S);

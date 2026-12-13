@@ -92,7 +92,9 @@ namespace PSXRacing.EditorTools
                 LifeHomeScreen.PcOnline = true;
                 Shoot(outDir, "pc_map", "computer", new (string, object)[] { ("pcView", "map") });
                 Shoot(outDir, "pc_map_end", "computer", new (string, object)[] { ("pcView", "map") }, scrollTo: 0f);
-                foreach (var id in new[] { "junkyard", "dealer", "herald", "mechanic", "paint", "tow", "taxi", "club:japanese", "event:rookie" })
+                s.racingRep = 100f;   // every cup open, so the board's pages show their SIGN UP
+                foreach (var id in new[] { "junkyard", "dealer", "herald", "mechanic", "paint", "tow", "taxi", "club:japanese",
+                                           Places.BoardId, "event:rookie", "event:eucup" })
                 {
                     string tag = id.Replace(":", "_");
                     Shoot(outDir, "pc_site_" + tag, "computer", new (string, object)[] { ("pcView", "site"), ("pcPlace", id) });
@@ -108,24 +110,40 @@ namespace PSXRacing.EditorTools
                 Shoot(outDir, "phone_mechanic", "phone", new (string, object)[] { ("phonePlace", "mechanic") });
                 Shoot(outDir, "phone_herald", "phone", new (string, object)[] { ("phonePlace", "herald") });
                 Shoot(outDir, "phone_club_invited", "phone", new (string, object)[] { ("phonePlace", "club:japanese") });
-                Shoot(outDir, "phone_event", "phone", new (string, object)[] { ("phonePlace", "event:rookie") });
-                // The tow truck and the taxi (HomeCalls), and the lot as the cab leaves the player on it.
+                Shoot(outDir, "phone_dealer", "phone", new (string, object)[] { ("phonePlace", "dealer") });
+                // The tow truck and the taxi (HomeCalls), and the counters as the cab leaves the player at them.
                 Shoot(outDir, "phone_tow", "phone", new (string, object)[] { ("phonePlace", "tow") });
                 Shoot(outDir, "phone_taxi", "phone", new (string, object)[] { ("phonePlace", "taxi") });
                 HomeCalls.TaxiVisitOrd = Duty.NowOrd(s);
                 Shoot(outDir, "dealer_by_taxi", "dealer", new (string, object)[] { ("phoneDoor", "dealer") });
+                Shoot(outDir, "yard_by_taxi", "junkyard", new (string, object)[] { ("phoneDoor", "junkyard") });
                 HomeCalls.TaxiVisitOrd = -1;
-                // The yard's order page as the phone opens it (BACK is the phone).
-                Shoot(outDir, "phone_junkyard_desk", "junkyard", new (string, object)[] { ("phoneDoor", "junkyard") });
+                // The paper's advert at home: a visit to arrange, no till.
+                if (s.newspaper.Count > 0)
+                    Shoot(outDir, "advert_at_home", "buy", new (string, object)[] { ("buyTarget", s.newspaper[0]), ("phoneDoor", "market") });
 
-                // ---- a booking by phone, and the calendar that has it ----
+                // ---- the two pop-ups ----
+                Shoot(outDir, "popup_no_eligible_car", "computer",
+                    new (string, object)[] { ("pcView", "site"), ("pcPlace", "event:eucup"), ("popupPreviewEvent", "eucup") });
+                Events.lostCarNotices.Clear();
+                foreach (var size in Sizes)
+                {
+                    Events.lostCarNotices.Add("You no longer have an eligible car for the ROOKIE CUP on " +
+                                              Events.WhenLine(Events.ById("rookie"), 0, 0) + ". It takes: " + Events.RuleWords(Events.ById("rookie")) +
+                                              ". The entry stands: without a car it takes that day, it is a no-show.");
+                    LifeHomePreview.Shoot(outDir, "popup_lost_eligible_car", "main", sizes: new[] { size }, probe: Overlaps);
+                }
+                Events.lostCarNotices.Clear();
+
+                // ---- a sign-up on the event's page, and the calendar that has it ----
                 bool ok = Events.SignUp(s, Events.ById("rookie"), out string line);
-                Debug.Log("[HomePcPreview] sign-up by the phone's call: " + ok + " - " + line);
+                Debug.Log("[HomePcPreview] sign-up, as the page's button does it: " + ok + " - " + line);
                 if (!ok) Fail("the ROOKIE CUP sign-up was refused: " + line);
                 Duty.lastNotice = null;
                 LifeSimManager.Save();
-                Shoot(outDir, "phone_event_signed", "phone", new (string, object)[] { ("phonePlace", "event:rookie") });
-                LifeHomePreview.Shoot(outDir, "calendar_week_after_call", "main", calView: "Week", sizes: Sizes, probe: Overlaps);
+                Shoot(outDir, "pc_site_event_rookie_signed", "computer", new (string, object)[] { ("pcView", "site"), ("pcPlace", "event:rookie") });
+                Shoot(outDir, "pc_site_events_signed", "computer", new (string, object)[] { ("pcView", "site"), ("pcPlace", Places.BoardId) });
+                LifeHomePreview.Shoot(outDir, "calendar_week_after_signup", "main", calView: "Week", sizes: Sizes, probe: Overlaps);
 
                 // ---- the unlock ----
                 Places.Learn(s, Places.TestPlaceId, "debug");

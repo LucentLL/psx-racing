@@ -22,17 +22,22 @@ namespace PSXRacing.EditorTools
     /// EventsPlayCheck pattern). From a seeded save, in play mode, in LifeHome:
     ///
     ///   A. WITH A PAD (a virtual gamepad, real presses): RB to the COMPUTER
-    ///      tab, the dial-up is up, any button skips it, the map; DOWN to the
-    ///      junkyard in the list, A opens its web page; to CALL, A; the phone
-    ///      has the yard dialled; option 2 opens the parts desk; a racked part
-    ///      is ordered (the yard's own order code); the calendar marks the day
-    ///      it is ready; B walks back: the desk, the phone, the web page.
+    ///      tab, the dial-up, any button skips it, the map; DOWN to the
+    ///      junkyard in the list, A opens its web page (stock, prices, nothing
+    ///      to type in); CALL; the phone answers in text and takes no money; B
+    ///      walks back to the page and the map. Then the EVENTS BOARD: an
+    ///      event's page, SIGN UP on the page (the entry paid on line), the
+    ///      calendar's week has the race.
     ///   B. WITH A MOUSE (a pointer ray at the control's place on screen, the
     ///      click delivered to what the ray hits first - a touch is the same
-    ///      path): the COMPUTER tab, the junkyard's marker ON THE MAP, CALL,
-    ///      option 1 answered in text, BACK TO THE WEB PAGE; then the PHONE
-    ///      tab, the ROOKIE CUP's number, SIGN UP, and the week of its first
-    ///      race in the calendar says EVENT.
+    ///      path): the marker ON THE MAP, CALL, an answer, BACK TO THE WEB
+    ///      PAGE; an event with no eligible car: the pop-up, NOT NOW, then
+    ///      SIGN UP ANYWAY; the eligible car sold: the pop-up "You no longer
+    ///      have an eligible car", once.
+    ///   E. THE TOW TRUCK AND THE TAXI: fuel brought to the house; a cab to
+    ///      the yard, a racked part paid for AT THE YARD, the calendar marks
+    ///      the day it is ready; a cab to the dealership (no trade-in rows);
+    ///      the paper's advert has no BUY at home, only GO AND SEE IT.
     ///   C. THE UNLOCK: the debug row on the phone list reveals the hidden
     ///      test place: toast, marker, number.
     ///   D. THE SWITCH: LAB off under the page puts the old tabs back.
@@ -229,9 +234,22 @@ namespace PSXRacing.EditorTools
             }
         }
 
+        void SetTab(string t)
+        {
+            typeof(LifeHomeScreen).GetField("tab", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(screen, t);
+            typeof(LifeHomeScreen).GetMethod("Rebuild", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(screen, null);
+        }
+
+        static bool Greyed(string name)
+        {
+            var go = Find(name);
+            var b = go != null ? go.GetComponent<Button>() : null;
+            return b != null && !b.interactable;
+        }
+
         IEnumerator Start()
         {
-            hardStop = Time.realtimeSinceStartup + 300f;
+            hardStop = Time.realtimeSinceStartup + 360f;
             yield return Frames(30);
             screen = FindFirstObjectByType<LifeHomeScreen>();
             Check(screen != null, "the home screen is up");
@@ -243,9 +261,13 @@ namespace PSXRacing.EditorTools
             var tabs = Get<string[]>("tabIds");
             Check(tabs != null && string.Join(",", tabs) == "main,garage,inventory,computer,phone",
                   "the strip: MAIN, MY CARS, INVENTORY, COMPUTER, PHONE", tabs != null ? string.Join(",", tabs) : "none");
+            var rookie = Events.ById("rookie");
+            string hit;
+            bool ok;
+            int n = -2;
 
             // ================= A. the pad =================
-            HomePcPlayCheck.Section("A. a pad: computer, dial-up, map, the junkyard's page, CALL, the parts desk, the calendar");
+            HomePcPlayCheck.Section("A. a pad: computer, dial-up, map, the junkyard's page, CALL; the events board, SIGN UP on the page, the calendar");
             for (int i = 0; i < 3; i++) yield return Press(GamepadButton.RightShoulder);
             Check(Get<string>("tab") == "computer", "RB three times: the COMPUTER tab", Get<string>("tab"));
             Check(!LifeHomeScreen.PcOnline && TextOnScreen(t => t == "Connect To LOL"), "the dial-up is up: Connect To LOL");
@@ -255,12 +277,11 @@ namespace PSXRacing.EditorTools
             yield return Frames(5);
             Check(LifeHomeScreen.PcOnline && TextOnScreen(t => t == "PLACES YOU KNOW"), "any button skips it: on line, the city map");
             int markers = UnityEngine.Object.FindObjectsByType<PcClick>().Length;
-            int known = Places.Known(S).Count;
-            Check(markers == known && known >= 6, "one marker for each place the player knows", markers + " markers, " + known + " known");
-            Check(Find("PcMarker_" + Places.TestPlaceId) == null && FindStarts("PcMarker_club:") == null,
-                  "no marker for the hidden place or for a club nobody has named");
+            int listed = Places.Listed(S).Count;
+            Check(markers == listed && listed == 8, "one marker for each place on the map", markers + " markers, " + listed + " listed");
+            Check(Find("PcMarker_" + Places.TestPlaceId) == null && FindStarts("PcMarker_club:") == null && FindStarts("PcMarker_event:") == null,
+                  "no marker for the hidden place, for a club nobody has named, or for an event (they are posted on the board)");
 
-            int n = -2;
             yield return PadTo("Btn_place_junkyard", v => n = v);
             Check(n >= 0, "the pad reaches the junkyard in the list", n + " presses, on " + Sel());
             yield return Press(GamepadButton.South);
@@ -279,47 +300,20 @@ namespace PSXRacing.EditorTools
             yield return Frames(5);
             Check(Get<string>("tab") == "phone" && Get<string>("phonePlace") == "junkyard" && Get<string>("phoneFrom") == "computer",
                   "A on CALL: the phone, the yard's number dialled", Get<string>("tab") + " " + Get<string>("phonePlace"));
-            Check(S.money == moneyAtPage && S.pendingParts.Count == jobsAtPage && S.partsShelf.Count == shelfAtPage,
-                  "the web page sold and booked nothing");
-
             n = -2;
-            yield return PadTo("Btn_phoneopt_2", v => n = v);
-            Check(n >= 0, "the pad reaches option 2", n + " presses, on " + Sel());
+            yield return PadTo("Btn_phoneopt_1", v => n = v);
             yield return Press(GamepadButton.South);
             yield return Frames(5);
-            Check(Get<string>("tab") == "junkyard", "option 2: the yard's parts desk", Get<string>("tab"));
-
-            // A part that fits the car: ordered by the yard's own code, it is a job with a ready day.
-            var car = S.ActiveCar;
-            var spec = CarCatalog.Get(car.specId);
-            YardPart want = null;
-            Junkyard.Quote wq = default;
-            foreach (var part in S.junkyard)
-            {
-                var q = Junkyard.GetQuote(S, car, spec, part);
-                if (q.available && q.price <= S.money && q.days > 0) { want = part; wq = q; break; }
-            }
-            Check(want != null, "the yard has a part that fits the car and takes days to fit", want != null ? want.label + " " + wq.days + "d" : "none");
-            if (want != null)
-            {
-                string rowName = "Btn_yard_" + want.shelf + "_" + want.label;
-                n = -2;
-                yield return PadTo(rowName, v => n = v);
-                Check(n >= 0, "the pad reaches the part's row", n + " presses, on " + Sel());
-                int money = S.money, jobs = S.pendingParts.Count;
-                yield return Press(GamepadButton.South);
-                yield return Frames(5);
-                Check(S.pendingParts.Count == jobs + 1 && S.money == money - wq.price,
-                      "A: ordered, at the yard's own price", MenuKit.Money(money - S.money) + " for " + want.label);
-                var job = S.pendingParts.Count > jobs ? S.pendingParts[S.pendingParts.Count - 1] : null;
-                var marks = typeof(LifeHomeScreen).GetMethod("DayMarks", BindingFlags.NonPublic | BindingFlags.Instance);
-                string mark = job != null && marks != null ? (string)marks.Invoke(screen, new object[] { job.readyDay }) : "";
-                Check(job != null && mark.Contains("P"), "the calendar marks the day it is ready (P, the month view)",
-                      job != null ? LifeRules.DateLabel(job.readyDay) + " \"" + mark + "\"" : "no job");
-            }
-            yield return Press(GamepadButton.East);
+            Check(n >= 0 && Get<string>("phoneSaid").Contains("Racked today"), "option 1 is answered in text", Get<string>("phoneSaid"));
+            n = -2;
+            yield return PadTo("Btn_phoneopt_2", v => n = v);
+            yield return Press(GamepadButton.South);
             yield return Frames(5);
-            Check(Get<string>("tab") == "phone" && Get<string>("phonePlace") == "junkyard", "B: back at the phone, the yard still dialled", Get<string>("tab"));
+            Check(n >= 0 && Get<string>("tab") == "phone" && Get<string>("phoneSaid").Contains("Cash at the counter"),
+                  "option 2, HOW DO I BUY: at the counter, in person", Get<string>("phoneSaid"));
+            Check(Greyed("Btn_phoneopt_3"), "HOLD A PART is a greyed row (the game has no hold yet)");
+            Check(S.money == moneyAtPage && S.pendingParts.Count == jobsAtPage && S.partsShelf.Count == shelfAtPage,
+                  "the web page and the phone sold and booked nothing");
             yield return Press(GamepadButton.East);
             yield return Frames(5);
             Check(Get<string>("tab") == "computer" && Get<string>("pcView") == "site" && Get<string>("pcPlace") == "junkyard",
@@ -328,9 +322,62 @@ namespace PSXRacing.EditorTools
             yield return Frames(5);
             Check(Get<string>("tab") == "computer" && Get<string>("pcView") == "map", "B: the map", Get<string>("pcView"));
 
+            n = -2;
+            yield return PadTo("Btn_place_" + Places.BoardId, v => n = v);
+            Check(n >= 0, "the pad reaches the EVENTS BOARD in the list", n + " presses, on " + Sel());
+            yield return Press(GamepadButton.South);
+            yield return Frames(5);
+            int posted = Events.OfKind(false).Count, links = 0;
+            foreach (var ev in Events.OfKind(false)) if (Find("Btn_board_" + ev.id) != null) links++;
+            Check(Get<string>("pcPlace") == Places.BoardId && links == posted && posted > 0,
+                  "the board posts every sanctioned event, each a link", links + " of " + posted);
+            Check(TextOnScreen(t => t.Contains("NO TRAFFIC")), "and says it plainly: sanctioned events run with NO TRAFFIC");
+            bool streetPosted = false;
+            foreach (var ev in Events.OfKind(true)) if (Find("Btn_board_" + ev.id) != null) streetPosted = true;
+            Check(!streetPosted, "no street event is posted there");
+            n = -2;
+            yield return PadTo("Btn_board_rookie", v => n = v);
+            Check(n >= 0, "the pad reaches the ROOKIE CUP's link", n + " presses, on " + Sel());
+            yield return Press(GamepadButton.South);
+            yield return Frames(5);
+            Check(Get<string>("pcPlace") == "event:rookie" && TextOnScreen(t => t.StartsWith("PRIZES, EACH RACE")) && TextOnScreen(t => t == "6TH"),
+                  "A: the event's page: its races, the field, the prizes for places 1 to 6", Get<string>("pcPlace"));
+            Check(Find("Btn_CALL event:rookie") == null, "no CALL on an event's page");
+            n = -2;
+            yield return PadTo("Btn_SIGNUP rookie", v => n = v);
+            Check(n >= 0, "the pad reaches SIGN UP", n + " presses, on " + Sel());
+            int cash = S.money;
+            yield return Press(GamepadButton.South);
+            yield return Frames(5);
+            var entry = Events.ActiveEntry(S, rookie);
+            Check(entry != null && S.money == cash - rookie.fee && Get<string>("tab") == "computer",
+                  "A on SIGN UP: entered by the events' own code, the entry paid on line, still on the page",
+                  entry != null ? MenuKit.Money(cash - S.money) : Get<string>("tab"));
+            Check(Greyed("Btn_SIGNUP rookie") && TextOnScreen(t => t == "SIGNED UP"), "the button now reads SIGNED UP");
+            if (entry != null)
+            {
+                int raceDay = Events.RaceDay(rookie, entry.edition, 0);
+                SetTab("main");
+                var cv = typeof(LifeHomeScreen).GetField("calView", BindingFlags.NonPublic | BindingFlags.Instance);
+                cv.SetValue(screen, Enum.Parse(cv.FieldType, "Week"));
+                typeof(LifeHomeScreen).GetField("calWeekDay", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(screen, raceDay);
+                SetTab("main");
+                yield return Frames(5);
+                Check(TextOnScreen(t => t == "EVENT"), "the calendar's week of " + LifeRules.DateLabel(raceDay) + " has the race: EVENT");
+                cv.SetValue(screen, Enum.Parse(cv.FieldType, "Day"));
+                SetTab("computer");
+                yield return Frames(5);
+            }
+            yield return Press(GamepadButton.East);
+            yield return Frames(5);
+            Check(Get<string>("pcPlace") == Places.BoardId && Get<string>("pcView") == "site", "B: back to the board", Get<string>("pcPlace"));
+            yield return Press(GamepadButton.East);
+            yield return Frames(5);
+            Check(Get<string>("pcView") == "map", "B: the map", Get<string>("pcView"));
+
             // ================= B. the pointer =================
-            HomePcPlayCheck.Section("B. a mouse / a finger: the marker on the map, CALL, an answer in text, an event sign-up, the calendar");
-            bool ok = Click(Find("Btn_PHONE"), out string hit);
+            HomePcPlayCheck.Section("B. a mouse / a finger: the marker, CALL, an answer; the two eligibility pop-ups");
+            ok = Click(Find("Btn_PHONE"), out hit);
             yield return Frames(5);
             Check(ok && Get<string>("tab") == "phone", "a click on the PHONE tab", hit);
             ok = Click(Find("Btn_COMPUTER"), out hit);
@@ -346,47 +393,88 @@ namespace PSXRacing.EditorTools
             Check(ok && Get<string>("tab") == "phone" && Get<string>("phonePlace") == "junkyard", "a click on CALL: the phone", hit);
             ok = Click(Find("Btn_phoneopt_1"), out hit);
             yield return Frames(5);
-            Check(ok && Get<string>("phoneSaid").Contains("Racked today"), "option 1 answers in text", Get<string>("phoneSaid"));
+            Check(ok && Get<string>("phoneSaid").Contains("Racked today"), "option 1 answers in text", hit);
             ok = Click(Find("Btn_9   BACK TO THE WEB PAGE"), out hit);
             yield return Frames(5);
             Check(ok && Get<string>("tab") == "computer" && Get<string>("pcView") == "site", "9: back to the web page", hit);
 
-            var ev = Events.ById("rookie");
-            ok = Click(Find("Btn_PHONE"), out hit);
-            yield return Frames(5);
-            var row = Find("Btn_phone_event:rookie");
-            Check(row != null, "the ROOKIE CUP's number is in the list (sanctioned: public)");
-            // The list is long: bring the row under the pointer the way a drag or the wheel would.
-            var sr = row != null ? row.GetComponentInParent<ScrollRect>() : null;
-            if (sr != null) { MenuNavWatch.EnsureVisible(sr, (RectTransform)row.transform); Canvas.ForceUpdateCanvases(); yield return Frames(2); }
-            ok = Click(row, out hit);
-            yield return Frames(5);
-            Check(ok && Get<string>("phonePlace") == "event:rookie", "a click on it: dialled", hit);
-            int cash = S.money;
-            ok = Click(Find("Btn_phoneopt_2"), out hit);
-            yield return Frames(5);
-            var entry = Events.ActiveEntry(S, ev);
-            Check(ok && entry != null && S.money == cash - ev.fee, "option 2, SIGN UP: entered by the events' own code, the fee paid",
-                  entry != null ? MenuKit.Money(cash - S.money) : hit);
-            if (entry != null)
+            // An event the garage has no car for: the pop-up, both ways out.
+            S.racingRep = 100f;
+            EventDef noCar = null;
+            foreach (var ev in Events.OfKind(false))
+                if (Events.ActiveEntry(S, ev) == null && Events.SignUpRefusal(S, ev) == null && !Events.HasEligibleCar(S, ev)) { noCar = ev; break; }
+            Check(noCar != null, "a sanctioned event open to sign-up that no car in the garage meets", noCar != null ? noCar.name + " (" + Events.RuleWords(noCar) + ")" : "none");
+            if (noCar != null)
             {
-                int raceDay = Events.RaceDay(ev, entry.edition, 0);
-                typeof(LifeHomeScreen).GetField("tab", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(screen, "main");
-                var cv = typeof(LifeHomeScreen).GetField("calView", BindingFlags.NonPublic | BindingFlags.Instance);
-                typeof(LifeHomeScreen).GetMethod("Rebuild", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(screen, null);
-                cv.SetValue(screen, Enum.Parse(cv.FieldType, "Week"));
-                typeof(LifeHomeScreen).GetField("calWeekDay", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(screen, raceDay);
-                typeof(LifeHomeScreen).GetMethod("Rebuild", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(screen, null);
+                ok = Click(Find("Btn_< MAP"), out hit);
                 yield return Frames(5);
-                Check(TextOnScreen(t => t == "EVENT"), "the calendar's week of " + LifeRules.DateLabel(raceDay) + " has the race: EVENT");
+                ok = Click(Find("PcMarker_" + Places.BoardId), out hit);
+                yield return Frames(5);
+                Check(ok && Get<string>("pcPlace") == Places.BoardId, "a click on the EVENTS BOARD's marker", hit);
+                yield return ClickRow("Btn_board_" + noCar.id);
+                Check(Get<string>("pcPlace") == "event:" + noCar.id, "a click on the event's link: its page", Get<string>("pcPlace"));
+                cash = S.money;
+                ok = Click(Find("Btn_SIGNUP " + noCar.id), out hit);
+                yield return Frames(5);
+                Check(ok && Get<string>("tab") == "popup" && TextOnScreen(t => t.Contains("don't currently have an eligible car")) &&
+                      TextOnScreen(t => t.Contains(noCar.name)),
+                      "SIGN UP with no eligible car: the pop-up says so, naming the event", hit);
+                Check(Find("Btn_popup_yes") != null && Find("Btn_popup_no") != null && Sel().StartsWith("Btn_popup"),
+                      "it has two buttons, and the pad's cursor is on one", Sel());
+                Check(Events.ActiveEntry(S, noCar) == null && S.money == cash, "nothing is signed or paid while it is up");
+                ok = Click(Find("Btn_popup_no"), out hit);
+                yield return Frames(5);
+                Check(ok && Get<string>("tab") == "computer" && Events.ActiveEntry(S, noCar) == null && S.money == cash,
+                      "NOT NOW: back on the page, not entered, nothing paid", Get<string>("tab"));
+                ok = Click(Find("Btn_SIGNUP " + noCar.id), out hit);
+                yield return Frames(5);
+                // The pad this time: A on the button the cursor is on (SIGN UP ANYWAY).
+                n = -2;
+                yield return PadTo("Btn_popup_yes", v => n = v);
+                yield return Press(GamepadButton.South);
+                yield return Frames(5);
+                Check(n >= 0 && Events.ActiveEntry(S, noCar) != null && S.money == cash - noCar.fee && Get<string>("tab") == "computer",
+                      "SIGN UP ANYWAY (pad): entered without the car, the entry paid", MenuKit.Money(cash - S.money));
+            }
+
+            // The last eligible car sold: the pop-up, once.
+            var civic = S.ActiveCar;
+            CarSpec big = null;
+            foreach (var c in CarCatalog.All)
+                if (!c.IsRaceCar && !c.IsRallyCar && Events.RuleRefusal(rookie, c, CarSpec.ToHp(c.hp)) != null &&
+                    PSXRacing.OnFoot.CarShell.DefFor(c) != null) { big = c; break; }
+            Check(big != null, "a second car the ROOKIE CUP does not take", big?.name);
+            if (big != null && entry != null)
+            {
+                var second = CarMarket.MakeOwnedCar(S, big, 80, 30000f, big.price);
+                if (!S.cars.Contains(second)) S.cars.Add(second);
+                second.fuel = 60f;
+                CarMarket.QuickSell(S, civic);
+                Check(!S.cars.Contains(civic) && Events.lostCarNotices.Count == 1, "the Civic is sold (the game's own sale): one notice is waiting",
+                      Events.lostCarNotices.Count);
+                LifeSimManager.Save();
+                ok = Click(Find("Btn_MAIN"), out hit);
+                yield return Frames(5);
+                Check(Get<string>("tab") == "popup" && TextOnScreen(t => t.StartsWith("You no longer have an eligible car for the " + rookie.name + " on ")),
+                      "the next page is the pop-up: You no longer have an eligible car for the ROOKIE CUP on <date>", Get<string>("tab"));
+                Check(Find("Btn_popup_no") != null && Find("Btn_popup_yes") == null, "one button: OK");
+                yield return Press(GamepadButton.East);
+                yield return Frames(5);
+                Check(Get<string>("tab") == "main", "B (or OK) closes it: MAIN", Get<string>("tab"));
+                ok = Click(Find("Btn_PHONE"), out hit);
+                yield return Frames(5);
+                Check(Get<string>("tab") == "phone" && Events.lostCarNotices.Count == 0 && Events.ActiveEntry(S, rookie) == entry,
+                      "it is said once; the entry stands", Get<string>("tab"));
             }
 
             // ================= E. the tow truck and the taxi =================
-            HomePcPlayCheck.Section("E. the tow truck and the taxi on the phone (HomeCalls)");
+            HomePcPlayCheck.Section("E. the tow truck and the taxi on the phone; money changes hands in person");
             S.ActiveCar.fuel = 40f;
             ok = Click(Find("Btn_PHONE"), out hit);
             yield return Frames(5);
             if (!string.IsNullOrEmpty(Get<string>("phonePlace"))) { Click(Find("Btn_0   HANG UP"), out hit); yield return Frames(5); }
+            Check(Find("Btn_phone_event:rookie") == null && Find("Btn_phone_" + Places.BoardId) == null,
+                  "the phone list has no number for an event or for the board");
             yield return ClickRow("Btn_phone_tow");
             Check(Get<string>("phonePlace") == "tow", "the tow company's number is public: dialled", Get<string>("phonePlace"));
             int fuelCost = LifeRules.CallOutRefuelCost(S.ActiveCar);
@@ -394,17 +482,9 @@ namespace PSXRacing.EditorTools
             ok = Click(Find("Btn_phoneopt_2"), out hit);
             yield return Frames(5);
             Check(ok && S.ActiveCar.fuel >= 99.5f && S.money == cash - fuelCost,
-                  "option 2, BRING FUEL: the tank is filled at the game's own call-out price", MenuKit.Money(cash - S.money));
-            ok = Click(Find("Btn_phoneopt_3"), out hit);
-            yield return Frames(5);
-            Check(ok && Get<string>("tab") == "service" && Get<string>("garageCarId") == S.activeCar,
-                  "option 3, to the mechanic: the service desk, for that car", Get<string>("tab"));
-            yield return Press(GamepadButton.East);
-            yield return Frames(5);
-            Check(Get<string>("tab") == "phone" && Get<string>("phonePlace") == "tow", "B: back at the phone", Get<string>("tab"));
-            Check(Find("Btn_phoneopt_6") != null && !Find("Btn_phoneopt_6").GetComponent<Button>().interactable &&
-                  Find("Btn_phoneopt_7") != null && !Find("Btn_phoneopt_7").GetComponent<Button>().interactable,
-                  "TOW IT HOME and THROUGH YOUR INSURER are greyed rows");
+                  "option 2, BRING FUEL: the tank is filled at the game's own call-out price, paid to the driver", MenuKit.Money(cash - S.money));
+            Check(Greyed("Btn_phoneopt_3") && Greyed("Btn_phoneopt_4") && Greyed("Btn_phoneopt_5"),
+                  "TOW IT TO A SHOP, TOW IT HOME and THROUGH YOUR INSURER are greyed rows");
 
             Click(Find("Btn_0   HANG UP"), out hit);
             yield return Frames(5);
@@ -412,24 +492,83 @@ namespace PSXRacing.EditorTools
             Check(Get<string>("phonePlace") == "taxi", "the cab company's number is public: dialled", Get<string>("phonePlace"));
             cash = S.money;
             int ordBefore = Duty.NowOrd(S);
+            ok = Click(Find("Btn_phoneopt_4"), out hit);
+            yield return Frames(8);
+            Check(ok && Get<string>("tab") == "junkyard" && S.money == cash - HomeCalls.TaxiReturnFare && Duty.NowOrd(S) == ordBefore + 1,
+                  "option 4, the cab to the yard: at its counter, the fare paid to the driver, one block", Get<string>("tab") + " " + MenuKit.Money(cash - S.money));
+            var car = S.ActiveCar;
+            var spec = CarCatalog.Get(car.specId);
+            YardPart want = null;
+            Junkyard.Quote wq = default;
+            foreach (var part in S.junkyard)
+            {
+                var q = Junkyard.GetQuote(S, car, spec, part);
+                if (q.available && q.price <= S.money && q.days > 0) { want = part; wq = q; break; }
+            }
+            Check(want != null, "the yard has a part that fits the car and takes days to fit", want != null ? want.label + " " + wq.days + "d" : "none");
+            if (want != null)
+            {
+                int money = S.money, jobs = S.pendingParts.Count;
+                yield return ClickRow("Btn_yard_" + want.shelf + "_" + want.label);
+                Check(S.pendingParts.Count == jobs + 1 && S.money == money - wq.price,
+                      "paid for AT THE YARD, at the yard's own price", MenuKit.Money(money - S.money) + " for " + want.label);
+                var job = S.pendingParts.Count > jobs ? S.pendingParts[S.pendingParts.Count - 1] : null;
+                var marks = typeof(LifeHomeScreen).GetMethod("DayMarks", BindingFlags.NonPublic | BindingFlags.Instance);
+                string mark = job != null && marks != null ? (string)marks.Invoke(screen, new object[] { job.readyDay }) : "";
+                Check(job != null && mark.Contains("P"), "the calendar marks the day it is ready (P, the month view)",
+                      job != null ? LifeRules.DateLabel(job.readyDay) + " \"" + mark + "\"" : "no job");
+            }
+            yield return Press(GamepadButton.East);
+            yield return Frames(5);
+            Check(Get<string>("tab") == "phone", "B: home again, at the phone", Get<string>("tab"));
+
+            cash = S.money;
+            ordBefore = Duty.NowOrd(S);
             ok = Click(Find("Btn_phoneopt_1"), out hit);
             yield return Frames(8);
-            Check(ok && Get<string>("tab") == "dealer" && S.money == cash - HomeCalls.TaxiReturnFare,
-                  "option 1, the cab to the dealership: on the lot, the fare paid", Get<string>("tab") + " " + MenuKit.Money(cash - S.money));
-            Check(Duty.NowOrd(S) == ordBefore + 1, "the trip took one block", LifeRules.SlotNames[S.slotIndex]);
+            Check(ok && Get<string>("tab") == "dealer" && S.money == cash - HomeCalls.TaxiReturnFare && Duty.NowOrd(S) == ordBefore + 1,
+                  "option 1, the cab to the dealership: on the lot, the fare paid, one block", Get<string>("tab") + " " + MenuKit.Money(cash - S.money));
             Check(HomeCalls.ByTaxi(S) && !TextOnScreen(t => t.Contains("TRADE-IN")),
                   "by cab: the lot offers no trade-in of a car that is not there");
             Check(S.dealerLot.Count > 0 && TextOnScreen(t => t.Contains(CarWhere.DealerName)), "the lot's own page, with its cars", S.dealerLot.Count);
             yield return Press(GamepadButton.East);
             yield return Frames(5);
-            Check(Get<string>("tab") == "phone" && !HomeCalls.ByTaxi(S), "B: home again, at the phone; the visit is over", Get<string>("tab"));
+            Check(Get<string>("tab") == "phone" && !HomeCalls.ByTaxi(S), "B: home again; the visit is over", Get<string>("tab"));
+
+            // The paper's advert: a visit to arrange, no till.
+            Click(Find("Btn_0   HANG UP"), out hit);
+            yield return Frames(5);
+            yield return ClickRow("Btn_phone_herald");
+            if (S.newspaper != null && S.newspaper.Count > 0)
+            {
+                cash = S.money;
+                int owned = S.cars.Count;
+                ok = Click(Find("Btn_phoneopt_2"), out hit);
+                yield return Frames(5);
+                bool visit = false, till = false;
+                foreach (var b in UnityEngine.Object.FindObjectsByType<Button>())
+                {
+                    var bt = b.GetComponentInChildren<Text>();
+                    if (bt == null || !b.isActiveAndEnabled) continue;
+                    if (bt.text.StartsWith("GO AND SEE IT")) visit = true;
+                    if (bt.text.StartsWith("CASH")) till = true;
+                }
+                Check(ok && Get<string>("tab") == "buy" && visit && !till && TextOnScreen(t => t.StartsWith("You buy it at the seller's")),
+                      "an advert's page at home: GO AND SEE IT, and no BUY (a car is bought at the seller's)", Get<string>("tab"));
+                Check(S.money == cash && S.cars.Count == owned, "nothing was bought");
+                yield return Press(GamepadButton.East);
+                yield return Frames(5);
+                yield return Press(GamepadButton.East);
+                yield return Frames(5);
+                Check(Get<string>("tab") == "phone", "B, B: the classifieds, then the phone", Get<string>("tab"));
+            }
+            else Check(false, "the paper has a car for sale");
 
             // ================= C. the unlock =================
             HomePcPlayCheck.Section("C. the unlock: a hidden place, revealed by the phone list's debug row");
             S.debugMode = true;
-            typeof(LifeHomeScreen).GetField("tab", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(screen, "phone");
             typeof(LifeHomeScreen).GetField("phonePlace", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(screen, "");
-            typeof(LifeHomeScreen).GetMethod("Rebuild", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(screen, null);
+            SetTab("phone");
             yield return Frames(5);
             Check(Find("Btn_phone_" + Places.TestPlaceId) == null, "before: no number for it");
             var dbg = FindStarts("Btn_DEBUG - HEAR ABOUT");
@@ -449,6 +588,7 @@ namespace PSXRacing.EditorTools
                 }
                 Check(TextOnScreen(t => t.Contains("YOU HEARD ABOUT THE BACK ROOM")), "the toast: YOU HEARD ABOUT THE BACK ROOM");
                 Check(Find("Btn_phone_" + Places.TestPlaceId) != null, "its number is in the phone list");
+                typeof(LifeHomeScreen).GetField("pcView", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(screen, "map");
                 ok = Click(Find("Btn_COMPUTER"), out hit);
                 yield return Frames(5);
                 Check(Find("PcMarker_" + Places.TestPlaceId) != null, "and its marker is on the map");

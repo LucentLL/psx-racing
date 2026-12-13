@@ -273,6 +273,7 @@ namespace PSXRacing.LifeSim
             s.pendingParts.RemoveAll(p => p.carId == car.id);
             s.carAds.RemoveAll(a => a.carId == car.id);
             s.cars.Remove(car);
+            Events.CheckEligibility(s);   // v31: an entered event may have lost its last eligible car
             quotes.Remove(car.id);
             if (s.activeCar == car.id) s.activeCar = s.cars.Count > 0 ? s.cars[0].id : "";
             if (logLine != null) s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + logLine);

@@ -445,6 +445,14 @@ namespace PSXRacing.LifeSim
         /// shop somebody named): the map shows them and the phone has their
         /// number. Public places are never in it. A LIST (JsonUtility).</summary>
         public List<KnownPlace> knownPlaces = new List<KnownPlace>();
+        /// <summary>The save version the set was first filled at: 31 for a
+        /// career born with the house menu (LifeRules.SeedNewGame: it knows no
+        /// club yet) and for an older one once the v31 step has given it the
+        /// clubs the paper used to print. 0 = an older career the step has not
+        /// seen. NO INITIALIZER on purpose: JsonUtility leaves a missing field
+        /// at its initializer, and 0 is how an old save is told from a new one
+        /// when the step is run again.</summary>
+        public int placesSeededAt;
 
         public OwnedCar FindCar(string id) =>
             cars.Find(c => c.id == id);

@@ -414,9 +414,8 @@ namespace PSXRacing.LifeSim
                     new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(bwid, 54f),
                     no == null ? (UnityEngine.Events.UnityAction)(() =>
                     {
-                        bool ok = Events.SignUp(S, cev, out string line);
-                        LifeSimManager.Save(); Rebuild();
-                        Toast(ok ? line : line.ToUpperInvariant());
+                        // v31: the owner's pop-up first when no car in the garage meets the restrictions (EventSignUp).
+                        EventSignUp(cev);
                     }) : null, 19, no == null ? GoBg : MenuKit.BtnBgDisabled);
                 y -= 62f;
                 Paragraph(no != null ? Cap(no) + "."
