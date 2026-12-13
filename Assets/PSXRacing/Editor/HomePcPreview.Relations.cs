@@ -80,6 +80,7 @@ namespace PSXRacing.EditorTools
                         new (string, object)[] { ("pcView", "site"), ("pcPlace", id) }, scrollTo: 0f);
                 }
                 Shoot(outDir, "phone_list_one_hidden", "phone");
+                Shoot(outDir, "phone_list_one_hidden_end", "phone", null, 0f);
                 Shoot(outDir, "phone_nightshift", "phone", new (string, object)[] { ("phonePlace", Relations.NightShiftId) });
                 HomeCalls.TaxiVisitOrd = Duty.NowOrd(s);
                 Shoot(outDir, "yard_counter_trusted", "junkyard", new (string, object)[] { ("phoneDoor", "junkyard") });
@@ -109,6 +110,7 @@ namespace PSXRacing.EditorTools
                 Shoot(outDir, "old_map_switch_off", "computer", new (string, object)[] { ("pcView", "map") });
                 Shoot(outDir, "old_site_junkyard_switch_off", "computer", new (string, object)[] { ("pcView", "site"), ("pcPlace", "junkyard") });
                 Shoot(outDir, "old_phone_list_switch_off", "phone");
+                Shoot(outDir, "old_phone_list_switch_off_end", "phone", null, 0f);
                 Relations.On = true;
             }
             finally
