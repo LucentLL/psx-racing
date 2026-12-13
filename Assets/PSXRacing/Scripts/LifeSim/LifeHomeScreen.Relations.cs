@@ -71,8 +71,8 @@ namespace PSXRacing.LifeSim
             relationsShown = Relations.On;
             if (!Relations.On) return;
             const float H = 26f, Sw = 34f;
-            float headW = Mathf.Min(150f, cw * 0.16f);
-            MenuKit.FitOneLine(PcText("YOUR STANDING:", 20, x0, y, headW, H, PcInk, bold: true), headW);
+            float headW = cw >= 1100f ? 140f : 0f;   // a 4:3 window has no room for the caption
+            if (headW > 0f) PcText("STANDING:", 20, x0, y, headW - 8f, H, PcInk, bold: true);
             float cell = (cw - headW) / 6f;
             for (int i = 0; i < 6; i++)
             {
@@ -90,7 +90,7 @@ namespace PSXRacing.LifeSim
         /// standing's mark, then the number and the name.</summary>
         void PcPlaceRow(Button b, Place p, int number, float listW, float rowH)
         {
-            const float Sw = 34f;
+            const float Sw = 30f;
             bool rel = Relations.On;
             float sw = rel ? Sw : 8f;
             var swatch = PcRect(b.transform, "Swatch", -listW * 0.5f + 4f, -5f, sw, rowH - 10f, PcMarkerColor(p));
@@ -100,7 +100,7 @@ namespace PSXRacing.LifeSim
             string mark = PcStandingMark(p);
             if (mark.Length > 0)
                 PcText(mark, 20, -listW * 0.5f + 4f, -5f, sw, rowH - 10f, PcInk, TextAnchor.MiddleCenter, true, b.transform);
-            float tx = -listW * 0.5f + 4f + sw + 8f, tw = listW - sw - 20f;
+            float tx = -listW * 0.5f + 4f + sw + 6f, tw = listW - sw - 16f;
             MenuKit.FitOneLine(PcText(number + "  " + p.name, 20, tx, 0f, tw, rowH, PcInk, parent: b.transform), tw);
         }
 
@@ -170,6 +170,24 @@ namespace PSXRacing.LifeSim
                 PcPara("The same chart of colours, the same night in the booth. Cash when the car is done.", 20, px, ref y, pw, PcInk);
             }
             return true;
+        }
+
+
+        /// <summary>At a counter (the yard's page, the dealer's lot): one line
+        /// saying why the prices are what they are - "TRUSTED (++)  ·  10% off:
+        /// they trust you". Nothing at NEUTRAL (the list price) or with the LAB
+        /// row off, so the page is as it was.</summary>
+        void RelationsDealLine(string placeId, ref float y)
+        {
+            relationsShown = Relations.On;
+            if (!Relations.On || Relations.Level(S, placeId) == 2 || !Relations.HasStanding(Places.ById(placeId))) return;
+            bool good = Relations.Level(S, placeId) > 2;
+            var t = MenuKit.Label(body, "YOUR STANDING HERE: " + Relations.LevelName(S, placeId) + " (" + Relations.LevelMark(S, placeId) + ")  ·  " +
+                    Relations.DealText(S, placeId), 15, new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
+                good ? MenuKit.Good : MenuKit.Bad, ColW, height: 24f);
+            t.raycastTarget = false;
+            MenuKit.FitOneLine(t, ColW);
+            y -= 28f;
         }
 
         /// <summary>The debug row's two actions (OPTIONS, a debug career): the next

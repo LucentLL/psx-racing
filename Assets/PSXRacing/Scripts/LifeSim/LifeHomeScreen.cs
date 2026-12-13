@@ -6167,6 +6167,7 @@ namespace PSXRacing.LifeSim
                 15, new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
                 car != null ? MenuKit.Dim : MenuKit.Bad, ColW, height: 24f).raycastTarget = false;
             y -= 30f;
+            RelationsDealLine("junkyard", ref y);   // why the prices are what they are (round RELATIONS)
             MenuKit.Rect(body, "Rule", new Vector2(0.5f, 1f), new Vector2(0f, 1f),
                 new Vector2(ColL, y), new Vector2(ColW, 2f), MenuKit.Accent);
             y -= 26f;
@@ -7003,6 +7004,7 @@ namespace PSXRacing.LifeSim
                 15, new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
                 MenuKit.Dim, 820f);
             y -= 30f;
+            RelationsDealLine("dealer", ref y);   // the salesman's price follows the standing (round RELATIONS)
 
             // THE SHOWROOM: the lot one car at a time first, the trade-in under it
             // (LifeHomeScreen.Showroom.cs).

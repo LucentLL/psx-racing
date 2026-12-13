@@ -539,7 +539,7 @@ namespace PSXRacing.LifeSim
             PcMapLegend(x0, ref y, cw);   // the standing's colours and marks (round RELATIONS)
             const float RowH = 40f, RowStep = 42f;   // a finger's row, as the game's own lists are
             float areaTop = y, areaH = Mathf.Max(160f, areaTop - (top - h + 8f));
-            float listW = Mathf.Clamp(cw * 0.36f, 324f, 380f);
+            float listW = Mathf.Clamp(cw * 0.36f, Relations.On ? 356f : 324f, 380f);   // room for the standing's mark (round RELATIONS)
             float mapW = cw - listW - 10f;
 
             // ---- the map ----

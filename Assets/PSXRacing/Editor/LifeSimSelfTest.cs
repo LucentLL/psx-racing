@@ -143,6 +143,7 @@ namespace PSXRacing.EditorTools
             Guard(nameof(TestWaterB), TestWaterB);   // water part B: LifeSimSelfTest.WaterB.cs
             Guard(nameof(TestTapes), TestTapes);   // camcorder tapes: LifeSimSelfTest.Tapes.cs
             Guard(nameof(TestPlaces), TestPlaces);   // the house menu's known places: LifeSimSelfTest.Places.cs
+            Guard(nameof(TestRelations), TestRelations);   // round RELATIONS: LifeSimSelfTest.Relations.cs
             Guard(nameof(TestCamcorder), TestCamcorder);   // the camcorder: LifeSimSelfTest.Camcorder.cs
             Guard(nameof(TestCamcorderHands), TestCamcorderHands);   // replayfx: LifeSimSelfTest.ReplayFx.cs
             Guard(nameof(TestRain2), TestRain2);   // rain 2: LifeSimSelfTest.Rain2.cs

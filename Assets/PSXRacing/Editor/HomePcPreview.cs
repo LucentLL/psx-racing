@@ -17,7 +17,7 @@ namespace PSXRacing.EditorTools
     /// control overlaps (NavScrollPreview's check).
     ///   menu: PSX Racing/Preview House Menu -> Screenshots/homepc
     /// </summary>
-    public static class HomePcPreview
+    public static partial class HomePcPreview
     {
         static readonly (string name, int w, int h)[] Sizes =
         {

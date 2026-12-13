@@ -69,10 +69,10 @@ namespace PSXRacing.LifeSim
         public const int GoodDelta = 2, LateDelta = -2, DamagedDelta = -2, BothDelta = -3;
         /// <summary>The five levels, worst first, and the points each starts at
         /// (the two below neutral are reached going down).</summary>
-        public static readonly string[] LevelNames = { "UNWELCOME", "POOR", "NEUTRAL", "GOOD", "TRUSTED" };
+        public static readonly string[] LevelNames = { "BAD", "POOR", "NEUTRAL", "GOOD", "TRUSTED" };
         /// <summary>The cue that is not a colour: on the map's list, its legend and its markers.</summary>
         public static readonly string[] LevelMarks = { "--", "-", "=", "+", "++" };
-        public const int UnwelcomeAt = -6, PoorAt = -2, GoodAt = 2, TrustedAt = 6;
+        public const int BadAt = -6, PoorAt = -2, GoodAt = 2, TrustedAt = 6;
         /// <summary>What a place charges the player at each level (1 = its list price).</summary>
         public static readonly float[] LevelFactor = { 1.10f, 1.05f, 1.00f, 0.95f, 0.90f };
         public static readonly string[] LevelReason =
@@ -157,7 +157,7 @@ namespace PSXRacing.LifeSim
 
         /// <summary>0..4, worst first; 2 is neutral.</summary>
         public static int LevelOfPoints(int points) =>
-            points <= UnwelcomeAt ? 0 : points <= PoorAt ? 1 : points < GoodAt ? 2 : points < TrustedAt ? 3 : 4;
+            points <= BadAt ? 0 : points <= PoorAt ? 1 : points < GoodAt ? 2 : points < TrustedAt ? 3 : 4;
 
         public static int Level(LifeState s, string id) => LevelOfPoints(Points(s, id));
         public static string LevelName(LifeState s, string id) => LevelNames[Level(s, id)];
@@ -184,7 +184,12 @@ namespace PSXRacing.LifeSim
         }
 
         /// <summary>The same for the career being played (a price rule with no career handed to it).</summary>
-        public static int PriceNow(string placeId, int listPrice) => Price(LifeSimManager.State, placeId, listPrice);
+        public static int PriceNow(string placeId, int listPrice) => Price(Now, placeId, listPrice);
+
+        /// <summary>The career <see cref="PriceNow"/> reads: the one in memory
+        /// (it never loads one; with none, the list price). A test hands its own.</summary>
+        public static LifeState NowOverride;
+        static LifeState Now => NowOverride ?? LifeSimManager.Loaded;
 
         /// <summary>"5% off: they know you" / "5% more: they remember a bad
         /// delivery" / "list price"; empty with the LAB row off or for a place

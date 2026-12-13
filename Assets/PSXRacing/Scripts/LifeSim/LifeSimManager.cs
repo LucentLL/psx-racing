@@ -73,6 +73,10 @@ namespace PSXRacing.LifeSim
         /// CITY edition, where <see cref="Save"/> writes nothing.</summary>
         public static bool Persists => Edition.HasCareer;
 
+        /// <summary>The career in memory, or null: never loads or starts one
+        /// (a price rule asking "for whom" must not open the save).</summary>
+        public static LifeState Loaded => Edition.HasCareer ? state : null;
+
         public static bool HasSave => Persists && PlayerPrefs.HasKey(saveKey);
 
         /// <summary>
