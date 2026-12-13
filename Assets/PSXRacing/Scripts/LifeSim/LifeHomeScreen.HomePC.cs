@@ -317,7 +317,7 @@ namespace PSXRacing.LifeSim
                 t.color = act != null ? (ink ?? PcInk) : PcShade;
                 var ol = t.GetComponent<Outline>();
                 if (ol != null) ol.enabled = false;
-                MenuKit.FitOneLine(t, w - 16f);
+                if (w >= 60f) MenuKit.FitOneLine(t, w - 16f);
             }
             var edge = b.transform.Find("Edge");
             if (edge != null) edge.gameObject.SetActive(false);
@@ -433,7 +433,7 @@ namespace PSXRacing.LifeSim
         {
             PcDesktop("Connect To LOL");
             float H = BodyH - PcTaskH;
-            float w = Mathf.Min(ColW, 640f), h = Mathf.Min(H - 16f, 330f);
+            float w = Mathf.Min(ColW, 640f), h = Mathf.Min(H - 16f, 296f);
             float left = -w * 0.5f, top = -Mathf.Max(8f, (H - h) * 0.5f);
             float y = PcWindow("Connect To LOL", left, top, w, h, null);
             float x0 = left + 20f, cw = w - 40f;
@@ -454,15 +454,15 @@ namespace PSXRacing.LifeSim
                     TextAnchor.MiddleCenter, lit), bw - 8f);
             }
             y -= bh + 12f;
-            string status = pcDialStep <= 0 ? "Dialling 555-0100 ..."
-                : pcDialStep == 1 ? "The modem is talking ..."
-                : "Password saved. Signing on ...";
+            string status = pcDialStep <= 0 ? "Dialling 555-0100"
+                : pcDialStep == 1 ? "The modem is talking"
+                : "Password saved. Signing on";
             MenuKit.FitOneLine(PcText(status, 20, x0, y, cw, 26f, PcInk), cw);
             y -= 36f;
             float sw = Mathf.Min(cw, 360f);
             PcButton("SKIP  (ANY BUTTON)", left + (w - sw) * 0.5f, y, sw, 44f, PcFinishDial);
             y -= 44f;
-            PcWindowEnd(Mathf.Min(top - h, y - 14f));
+            PcWindowEnd(y - 16f);
         }
 
         void OpenSite(Place p)
@@ -516,7 +516,7 @@ namespace PSXRacing.LifeSim
 
             const float RowH = 34f, RowStep = 36f;
             float areaTop = y, areaH = Mathf.Max(160f, areaTop - (top - h + 8f));
-            float listW = Mathf.Clamp(cw * 0.33f, 250f, 360f);
+            float listW = Mathf.Clamp(cw * 0.36f, 324f, 380f);
             float mapW = cw - listW - 10f;
 
             // ---- the map ----
@@ -552,7 +552,8 @@ namespace PSXRacing.LifeSim
                     ri.rectTransform.offsetMin = ri.rectTransform.offsetMax = Vector2.zero;
                 }
             }
-            const float Mark = 34f;
+            // A marker is at most 5.5% of the map across: the spots are set 6% apart or more.
+            float Mark = Mathf.Clamp(side * 0.055f, 30f, 36f);
             for (int i = 0; i < known.Count; i++)
             {
                 var p = known[i];
@@ -725,10 +726,10 @@ namespace PSXRacing.LifeSim
                     {
                         part.label, Junkyard.GradeWord(part.grade),
                         q.available ? MenuKit.Money(q.price) : MenuKit.Money(Junkyard.RackKeepPrice(part)) + " spare",
-                        days + "d left",
+                        days + "d",
                     });
                 }
-                PcTable(ref y, px, pw, new[] { "PART", "GRADE", "PRICE", "ON THE RACK" }, new[] { 0.46f, 0.18f, 0.20f, 0.16f },
+                PcTable(ref y, px, pw, new[] { "PART", "GRADE", "PRICE", "LEFT" }, new[] { 0.50f, 0.18f, 0.20f, 0.12f },
                     rows, PcDark, "Picked clean. Something turns up.");
             }
         }
@@ -749,7 +750,7 @@ namespace PSXRacing.LifeSim
                         });
                 MenuKit.FitOneLine(PcText(wantNew ? "IN THE SHOWROOM - NEW" : "ON THE LOT - USED", 20, px, y, pw, 26f, PcInk, bold: true), pw);
                 y -= 28f;
-                PcTable(ref y, px, pw, new[] { "CAR", "MILES", "COND", "PRICE" }, new[] { 0.52f, 0.18f, 0.12f, 0.18f },
+                PcTable(ref y, px, pw, new[] { "CAR", "MILES", "COND", "PRICE" }, new[] { 0.60f, 0.16f, 0.09f, 0.15f },
                     rows, PcNavy, "None this week.");
             }
             PcPara("Credit on file: " + S.creditScore + " (" + CarMarket.CreditTier(S.creditScore).name +
@@ -773,7 +774,7 @@ namespace PSXRacing.LifeSim
             if (S.newspaper != null)
                 foreach (var l in S.newspaper)
                     rows.Add(new[] { l.displayName, l.odoMiles.ToString("N0") + " mi", l.cond.ToString(), MenuKit.Money(l.price) });
-            PcTable(ref y, px, pw, new[] { "CAR", "MILES", "COND", "ASKING" }, new[] { 0.52f, 0.18f, 0.12f, 0.18f },
+            PcTable(ref y, px, pw, new[] { "CAR", "MILES", "COND", "ASKING" }, new[] { 0.60f, 0.16f, 0.09f, 0.15f },
                 rows, new Color(0.25f, 0.25f, 0.25f, 1f), "No cars this week.");
 
             Head(ref y, "MOTORING - the clubs");
@@ -1027,7 +1028,7 @@ namespace PSXRacing.LifeSim
                 case PlaceKind.Junkyard: return "\"" + p.name + ". Cash only, no returns. What do you need?\"";
                 case PlaceKind.Dealer: return "\"" + p.name + ", sales. How can we help?\"";
                 case PlaceKind.Paper: return "\"" + p.name + ", classifieds desk.\"";
-                case PlaceKind.Mechanic: return "\"Workshop.\"";
+                case PlaceKind.Mechanic: return "\"" + p.name + ", workshop.\"";
                 case PlaceKind.Paint: return "\"" + p.name + ". Paint desk.\"";
                 case PlaceKind.Club: return "\"" + p.name + ". Who gave you this number?\"";
                 case PlaceKind.Event: return "\"" + p.name + ", entries.\"";

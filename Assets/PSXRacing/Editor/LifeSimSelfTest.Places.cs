@@ -37,17 +37,17 @@ namespace PSXRacing.EditorTools
                       "every place has its own id and its own number", ids.Count + "/" + phones.Count + " of " + Places.All.Length);
                 Check(namesOk, "every place has a name, a web address and a 555-01xx number");
                 Check(spotsOk, "every spot is inside the band of the city the widest phone shows (0.34 to 0.66 north-south)");
-                // No two markers touch on the narrowest map (588 units across, a 34-unit marker).
+                // No two markers touch: the spots are 6% of the map apart or more, a marker 5.5% across at most.
                 float worst = 999f;
                 string worstPair = "";
                 for (int i = 0; i < Places.All.Length; i++)
                     for (int j = i + 1; j < Places.All.Length; j++)
                     {
-                        var d = (Places.All[i].at - Places.All[j].at) * 588f;
+                        var d = Places.All[i].at - Places.All[j].at;
                         float gap = Mathf.Max(Mathf.Abs(d.x), Mathf.Abs(d.y));
                         if (gap < worst) { worst = gap; worstPair = Places.All[i].id + " / " + Places.All[j].id; }
                     }
-                Check(worst >= 36f, "no two markers touch on a 4:3 screen's map", worst.ToString("0") + " units, " + worstPair);
+                Check(worst >= 0.06f, "no two markers touch (spots 6% of the map apart or more)", worst.ToString("0.000") + ", " + worstPair);
                 Check(Places.All.Length == 5 + Clubs.All.Length + Events.All.Length + 1,
                       "the paper, the dealer, the yard, the mechanic, the paint shop, every club, every event and one test place",
                       Places.All.Length);
