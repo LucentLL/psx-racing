@@ -65,7 +65,12 @@ namespace PSXRacing.EditorTools
                 // cars-1130 (11-30): the Accord coupe HD v18, coupe_03's first HD set
                 "coupe_03",
                 // cars-1206 (12-06): EG v30, SN95 v26, and the first HD sets of the R34 (v15) and the AE86 (v20)
-                "gtr_99", "hatch_83_popup" };
+                "gtr_99", "hatch_83_popup",
+                // cars-1213 (12-13): the first HD sets of the Supra v47, Charger v06, Prelude v16, Miata NA v15, C5 v07,
+                // Hatch 76 v08, R32 v17 and the 280Z v06
+                "gt_liftback_97", "charger_70", "coupe_99", "roadster_na_popup", "fixed_roof_99", "hatch_76", "gtr_89", "longnose_71",
+                // and the '73 hardtop (Kenmeri HD v04, landed 12-13 18:28)
+                "gt_hardtop_73" };
             foreach (var m in CarModelLibrary.Models)
                 if (File.Exists("Assets/PSXRacing/Art/Car/Models/" + m.key + "/" + m.key + "_covers.obj")) keys.Add(m.key);
             sb.AppendLine("baking: " + string.Join(" ", keys));

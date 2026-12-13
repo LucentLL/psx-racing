@@ -39,6 +39,16 @@ R34 = 'R34_Bayside_Blue_v15/'
 AE86 = 'AE86_HD_v20/Textures/'
 # 2026-11-30 (cars-1130): the Accord coupe HD v18, the first HD set for coupe_03 (update in place).
 ACC = 'Accord_Coupe_HD_v18/'
+# 2026-12-13 (cars-1213): Supra v47, Charger v06, Prelude v16, Miata NA v15, C5 v07, Hatch 76 v08, R32 v17, 280Z v06.
+SUPRA = 'Supra_MKIV_GlossBlack_HD_v47/'
+CHG = 'Charger_BurntOrange_HD_v06/'
+PRE = 'Prelude_TypeS_v16/'
+MIATA = 'Miata_NA_HD_v15/'
+C5 = 'C5_DarkBowlingGreen_HD_v07/'
+H76 = 'Hatch_76_HD_v08/'
+R32 = 'R32_KH2_HD_v17/Textures/'
+Z = 'Fairlady_280Z_HD_v06/Textures/'
+KEN = 'Kenmeri_Silver_HD_v04/Textures/'   # the '73 hardtop, landed 12-13 18:28
 FC = 'FC_1987_Bronze_HD_v03/'
 SC = 'Soarer_1998_HD_v03/'
 MA70 = 'MA70_TurboA_HD_v03/'
@@ -68,6 +78,16 @@ SETS = [
     ('coupe_03', 'coupe_03_512x256', ACC + 'Accord_Nighthawk', 'surface'),
     ('gtr_99', 'gtr_99_512x256', R34 + 'R34', 'orm'),
     ('hatch_83_popup', 'hatch_83_white_black_512x256', AE86 + 'ae86_white_black', 'surface'),
+    # 2026-12-13 (cars-1213): the first HD sets of eight shells. `kind@file`: the packed map under its own name.
+    ('gt_liftback_97', 'gt_liftback_97_512x256', SUPRA + 'Supra_GlossBlack', 'orm@' + SUPRA + 'Supra_GlossBlack_ORM.png'),
+    ('charger_70', 'charger_70_512x256', CHG + 'Charger_BurntOrange', 'orm'),
+    ('coupe_99', 'coupe_512x256', PRE + 'coupe', 'orm@' + PRE + 'coupe_orm_hd.png'),
+    ('roadster_na_popup', 'roadster_na_red_512x256', MIATA + 'Miata_NA_Red', 'orm'),
+    ('fixed_roof_99', 'fixed_roof_99_green_512x256', C5 + 'C5', 'surface'),
+    ('hatch_76', 'hatch_76_512x256', H76 + 'Hatch76', 'orm'),
+    ('gtr_89', 'gtr_89_512x256', R32 + 'R32_KH2', 'surface@' + R32 + 'R32_KH2_surface_hd.png'),
+    ('longnose_71', 'longnose_71_brown_512x256', Z + 'Fairlady_301', 'surface'),
+    ('gt_hardtop_73', 'gt_hardtop_73_silver_512x256', KEN + 'Kenmeri', 'surface'),
 ]
 LAMPMAPS = {
     'rx7_fd_93': FD + 'FD_LightMask_RGB.png', 'rx7_fd_99': FD + 'FD_LightMask_RGB.png', 'rx7_fd_nowing': FD + 'FD_LightMask_RGB.png',
@@ -89,6 +109,15 @@ LAMPMAPS = {
     'coupe_03': ACC + 'Accord_LightMask_RGB.png',
     'gtr_99': R34 + 'R34_lightmask_hd.png',
     'hatch_83_popup': AE86 + 'AE86_LightMask_RGBA_hd.png',
+    'gt_liftback_97': SUPRA + 'Supra_GlossBlack_LightMask_RGB.png',
+    'charger_70': CHG + 'Charger_BurntOrange_lightmask_hd.png',
+    'coupe_99': PRE + 'coupe_lightmask_hd.png',
+    'roadster_na_popup': MIATA + 'Miata_NA_lightmask_hd.png',
+    'fixed_roof_99': C5 + 'C5_lightmask_hd.png',
+    'hatch_76': H76 + 'Hatch76_LightMask.png',
+    'gtr_89': R32 + 'R32_KH2_lightmask_hd.png',
+    'longnose_71': Z + 'Fairlady_LightMask_RGB.png',
+    'gt_hardtop_73': KEN + 'Kenmeri_lightmask_hd.png',
 }
 # cars-1206: the delivered material masks (RGBA glass / bright metal / bare trim / paint, in the sheet's layout),
 # staged as <body>_matmask_hd.png for CarMatMaskBaker (a delivered mask is trusted).
@@ -97,6 +126,15 @@ MATMASKS = {
     'pony_coupe_96': SN95 + 'Game/HD/pony_coupe_96_matmask_hd.png',
     'gtr_99': R34 + 'R34_matmask_hd.png',
     'hatch_83_popup': AE86 + 'ae86_matmask_hd.png',
+    'gt_liftback_97': SUPRA + 'Supra_GlossBlack_matmask_hd.png',
+    'charger_70': CHG + 'Charger_BurntOrange_matmask_hd.png',
+    'coupe_99': PRE + 'coupe_matmask_hd.png',
+    'roadster_na_popup': MIATA + 'Miata_NA_matmask_hd.png',
+    'fixed_roof_99': C5 + 'C5_matmask_hd.png',
+    'hatch_76': H76 + 'Hatch76_matmask_hd.png',
+    'gtr_89': R32 + 'R32_KH2_matmask_hd.png',
+    'longnose_71': Z + 'Fairlady_matmask_hd.png',
+    'gt_hardtop_73': KEN + 'Kenmeri_matmask_hd.png',
 }
 # STAGE_ONLY=body,body stages only those bodies (the older deliveries need not still be on disk).
 _only = [b for b in os.environ.get('STAGE_ONLY', '').split(',') if b]
@@ -127,13 +165,15 @@ for body, sheet, stem, kind in SETS:
     shutil.copyfile(src + '_overhaul1_hd.png', os.path.join(stage, key + '_hd.png'))
     shutil.copyfile(src + '_overhaul1_hd_normal.png', os.path.join(stage, key + '_hd_normal.png'))
     H, W = col.shape[:2]
+    packed = None
+    if '@' in kind: kind, packed = kind.split('@', 1); packed = os.path.join(cars, packed)   # cars-1213
     if kind == 'surface':
-        s = load(src + '_overhaul1_hd_surface.png', 'RGBA')
+        s = load(packed or src + '_overhaul1_hd_surface.png', 'RGBA')
         orm = np.stack([s[..., 3], s[..., 1], s[..., 2], s[..., 0]], -1)
     elif kind == 'ormA':
         orm = load(src + '_overhaul1_hd_orm.png', 'RGBA')
     else:
-        s = load(src + ('_overhaul1_hd_orm.png' if kind == 'orm' else '_overhaul1_hd_surface.png'), 'RGB')
+        s = load(packed or src + ('_overhaul1_hd_orm.png' if kind == 'orm' else '_overhaul1_hd_surface.png'), 'RGB')
         orm = np.concatenate([s, np.full((H, W, 1), 255, np.uint8)], -1)
     save(orm, os.path.join(stage, key + '_hd_orm.png'), 'RGBA')
     # paint stats: strongly coloured, reflective-class texels
