@@ -904,6 +904,13 @@ namespace PSXRacing
                 look = "SAVE TAPE after a race, the tape shelf at home and the VIDEO counter. OFF hides them; saved tapes stay.",
                 env = new[] { "PSX_TAPES" }, members = new[] { "Tapes.Enabled" },
             });
+            // THE HOUSE MENU (owner, 2026-12-13): on the TAPES tab for want of a menus tab.
+            Register(new LabRow
+            {
+                id = "homemenu", group = LabGroup.Tapes, name = "HOUSE MENU: COMPUTER + PHONE", when = LabWhen.Now,
+                look = "At home: MY CARS, INVENTORY, COMPUTER (city map, web pages) and PHONE. OLD: STORED WHEELS and NEWS tabs.",
+                env = new[] { "PSX_HOMEMENU" }, members = new[] { "LifeSim.HomeMenu.On" },
+            });
             Register(new LabRow
             {
                 id = "tapeflex", group = LabGroup.Tapes, name = "TAPES: PRICE BY CLIPS", when = LabWhen.Now,
