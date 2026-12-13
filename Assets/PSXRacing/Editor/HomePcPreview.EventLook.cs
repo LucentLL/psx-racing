@@ -60,7 +60,7 @@ namespace PSXRacing.EditorTools
                 Shoot(outDir, "board_open_end", "computer", Site(Places.BoardId), scrollTo: 0f);
 
                 // ---- an event's page: open, shut, the longest names ----
-                foreach (var id in new[] { "rookie", "awdcup", "uscup" })
+                foreach (var id in new[] { "rookie", "ffcup", "awdcup", "uscup" })   // ffcup: the road with the longest name
                 {
                     if (Events.ById(id) == null) { Fail("no event " + id); continue; }
                     Shoot(outDir, "event_" + id + "_open", "computer", SiteOffBoard("event:" + id));
