@@ -1162,7 +1162,8 @@ namespace PSXRacing.LifeSim
         /// is priced off the car's own tank, so a supercar's rescue costs what
         /// a supercar's tank costs; only the fee is flat.</summary>
         public static int CallOutRefuelCost(float fuelPct, FuelProfile fuel) =>
-            FuelCallOutFee + fuel.CostToFill(fuelPct);
+            // The tow company's price to THIS player: by the standing with it (round RELATIONS).
+            Relations.PriceNow("tow", FuelCallOutFee + fuel.CostToFill(fuelPct));
 
         public static int CallOutRefuelCost(OwnedCar car) =>
             car == null ? FuelCallOutFee
@@ -2313,12 +2314,16 @@ namespace PSXRacing.LifeSim
         /// <summary>Services scale with the car the way repairs do — the same
         /// clamp(sqrt(price/15000), 0.6, 3.5) shape, so an oil change on an
         /// exotic costs more than on a beater but not absurdly so.</summary>
-        public static int ServiceCost(OwnedCar car, int baseCost)
+        public static int ServiceCost(OwnedCar car, int baseCost) =>
+            // v32 / integrate1: the MECHANIC's work, through the one counter price
+            // (HomeCalls.PlacePrice) at the mechanic-like place the car is at.
+            HomeCalls.PlacePrice(HomeCalls.PricePlaceFor(car, CarWhere.VenueMechanic), ServiceListCost(car, baseCost));
+
+        /// <summary>The list price of a service, before any place's factor.</summary>
+        public static int ServiceListCost(OwnedCar car, int baseCost)
         {
             float mult = Mathf.Clamp(Mathf.Sqrt(Mathf.Max(1f, car.paidPrice) / 15000f), 0.6f, 3.5f);
-            // v32: through the one counter price (HomeCalls.PlacePrice) for the
-            // place the car is at; today the base price.
-            return HomeCalls.PlacePrice(HomeCalls.PriceCarPlaceId(car), Mathf.RoundToInt(baseCost * mult));
+            return Mathf.RoundToInt(baseCost * mult);
         }
 
         public static string BuyService(LifeState s, OwnedCar car, int serviceIdx)
@@ -2526,7 +2531,9 @@ namespace PSXRacing.LifeSim
             float value = Mathf.Max(1f, car != null ? car.catalogPrice : 1f);
             float price = job == JobSwap ? 520f + value * 0.05f
                                          : 1250f + value * 0.10f;
-            return Mathf.RoundToInt(Mathf.Min(price, FaultCatalog.RepairPriceCap));
+            // integrate1: at the mechanic-like place's own price (HomeCalls.PlacePrice).
+            return HomeCalls.PlacePrice(HomeCalls.PricePlaceFor(car, CarWhere.VenueMechanic),
+                                        Mathf.RoundToInt(Mathf.Min(price, FaultCatalog.RepairPriceCap)));
         }
 
         /// <summary>The two jobs, in the order the page offers them: the good

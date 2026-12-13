@@ -46,7 +46,10 @@ namespace PSXRacing.LifeSim
     {
         public const string TowName = "HOOK & HAUL TOWING";
         public const string TaxiName = "NIGHT OWL CAB CO.";
-        public const int TaxiReturnFare = 20;
+        public const int TaxiBaseFare = 20;
+        /// <summary>The fare as the cab company charges it to THIS player: the
+        /// list fare by the standing with it (round RELATIONS; Relations.Price).</summary>
+        public static int TaxiReturnFare => Relations.PriceNow("taxi", TaxiBaseFare);
 
         /// <summary>The block (Duty.Ord) the cab set the player down in, or -1,
         /// and the page of the counter it set them down at. They came with no
@@ -74,10 +77,36 @@ namespace PSXRacing.LifeSim
         /// Every price the counter shows and charges for services, cooling,
         /// inspections and paint goes through it (LifeRules.ServiceCost).
         /// </summary>
-        public static int PlacePrice(string placeId, int basePrice) => basePrice;
+        public static int PlacePrice(string placeId, int basePrice) =>
+            string.IsNullOrEmpty(placeId) ? basePrice : Relations.PriceNow(placeId, basePrice);   // integrate1: the standing's factor (and a hidden shop's own)
 
-        /// <summary>The place a car's counter price is for: where it stands,
-        /// or the shop it was driven to; "" at home.</summary>
+        /// <summary>
+        /// integrate1: the place whose price a job of this venue code is quoted
+        /// at for this car - the service place it stands at when that place
+        /// does this work, or the shop it was driven to, or else the ordinary
+        /// shop of that kind (DELMAR AUTO, COLOURWORKS, CRESTLINE MOTORS).
+        /// </summary>
+        public static string PricePlaceFor(OwnedCar car, int venue)
+        {
+            if (car == null || venue <= CarWhere.VenueDiy) return "";
+            if (HomeMenu.On)
+            {
+                var st = Places.ById(car.standAt);
+                if (CarWhere.IsServicePlace(st) && CarWhere.VenueOfKind(st.kind) == venue) return st.id;
+                if (Town.TownReturn.Pending && Town.TownReturn.CarId == car.id)
+                {
+                    var p = CarWhere.PlaceOfName(Town.TownReturn.VenueName);
+                    if (p != null && CarWhere.VenueOfKind(p.kind) == venue) return p.id;
+                }
+            }
+            return CarWhere.DefaultPlaceId(venue);
+        }
+
+        /// <summary>The tow company's hook-up as it charges this player
+        /// (CareerDrive.TowHookUp by its standing, as the cab and the fuel).</summary>
+        public static int TowFee => Relations.PriceNow("tow", CareerDrive.TowHookUp);
+
+        /// <summary>The place a car stands at, or the shop it was driven to; "" at home.</summary>
         public static string PriceCarPlaceId(OwnedCar car)
         {
             if (!HomeMenu.On || car == null) return "";
@@ -113,7 +142,8 @@ namespace PSXRacing.LifeSim
             if (st != null && st.id == dest) return "it is there already";
             if (!string.IsNullOrEmpty(dest) && !CarWhere.IsServicePlace(Places.ById(dest))) return "nowhere to take it";
             if (insured) return RoadsideRefusal(s, car);
-            return s.money < CareerDrive.TowHookUp ? "need " + MenuKit.Money(CareerDrive.TowHookUp) : null;
+            int fee = TowFee;
+            return s.money < fee ? "need " + MenuKit.Money(fee) : null;
         }
 
         /// <summary>
@@ -129,7 +159,7 @@ namespace PSXRacing.LifeSim
             if (no != null) return no;
             string payLine;
             if (insured) { UseRoadside(s); payLine = "on the insurer"; }
-            else { s.money -= CareerDrive.TowHookUp; payLine = MenuKit.Money(CareerDrive.TowHookUp); }
+            else { int fee = TowFee; s.money -= fee; payLine = MenuKit.Money(fee); }
             var p = Places.ById(dest);
             car.standAt = p != null ? p.id : "";
             if (p != null) CarWhere.HandOver(s, car);
@@ -405,6 +435,13 @@ namespace PSXRacing.LifeSim
                 }
                 list.Add(new Place { id = TestPlaceId, kind = PlaceKind.Hidden, name = "THE BACK ROOM", site = "the-back-room",
                     blurb = "A test place: nothing is sold here yet.", at = new Vector2(0.58f, 0.47f) });
+                // THE TWO HIDDEN SHOPS (round RELATIONS, 2026-12-13): heard of only through
+                // a special delivery (Relations.JudgeDelivery). Mechanic-like and paint-like:
+                // the kind says whose work they do; Relations has their prices.
+                list.Add(new Place { id = Relations.NightShiftId, kind = PlaceKind.Mechanic, name = Relations.NightShiftName, site = "the-night-shift",
+                    blurb = "After hours, cash, no sign on the door. The day shop's work, for less.", at = new Vector2(0.92f, 0.50f) });
+                list.Add(new Place { id = Relations.SprayId, kind = PlaceKind.Paint, name = Relations.SprayName, site = "unit-9",
+                    blurb = "An unmarked unit with a spray booth in it. By word of mouth only.", at = new Vector2(0.16f, 0.44f) });
                 // 555-01xx: the block of numbers kept for fiction.
                 for (int i = 0; i < list.Count; i++) list[i].phone = "555-01" + (12 + i * 3).ToString("00");
                 all = list.ToArray();
@@ -441,6 +478,8 @@ namespace PSXRacing.LifeSim
         public static bool IsKnown(LifeState s, Place p)
         {
             if (s == null || p == null) return false;
+            // LAB "relations" OFF: the hidden shops stay hidden, learned or not.
+            if (!Relations.On && Relations.IsHiddenShop(p.id)) return false;
             if (p.isPublic) return (p.kind != PlaceKind.Event && p.kind != PlaceKind.EventBoard) || Events.On;
             if (Learned(s, p.id)) return true;
             if (p.kind == PlaceKind.Club) return Clubs.StandingOf(s, p.club) != null;

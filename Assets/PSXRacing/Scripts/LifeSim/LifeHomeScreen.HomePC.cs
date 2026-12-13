@@ -145,6 +145,8 @@ namespace PSXRacing.LifeSim
                 Places.lastHeard = null;
                 Toast(heard);
             }
+            // LAB "relations" flipped under the page (round RELATIONS): the map, a page, the phone list.
+            if (RelationsFlipped()) { Rebuild(); return true; }
             if (!HomeMenu.On) return false;
 
             if (tab == "computer" && !PcOnline)
@@ -535,9 +537,10 @@ namespace PSXRacing.LifeSim
                 x0 + 8f, y, cw - 16f, 28f, PcInk), cw - 16f);
             y -= 34f;
 
+            PcMapLegend(x0, ref y, cw);   // the standing's colours and marks (round RELATIONS)
             const float RowH = 40f, RowStep = 42f;   // a finger's row, as the game's own lists are
             float areaTop = y, areaH = Mathf.Max(160f, areaTop - (top - h + 8f));
-            float listW = Mathf.Clamp(cw * 0.36f, 324f, 380f);
+            float listW = Mathf.Clamp(cw * 0.36f, Relations.On ? 356f : 324f, 380f);   // room for the standing's mark (round RELATIONS)
             float mapW = cw - listW - 10f;
 
             // ---- the map ----
@@ -579,7 +582,7 @@ namespace PSXRacing.LifeSim
             {
                 var p = known[i];
                 var m = MenuKit.Rect(sq, "PcMarker_" + p.id, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                    new Vector2((p.at.x - 0.5f) * side, (p.at.y - 0.5f) * side), new Vector2(Mark, Mark), MarkerColor(p.kind));
+                    new Vector2((p.at.x - 0.5f) * side, (p.at.y - 0.5f) * side), new Vector2(Mark, Mark), PcMarkerColor(p));
                 PcBevel(m, true);
                 // A finger's target, wider than the marker where its neighbours leave room.
                 float reach = Mathf.Max(0f, (Mathf.Min(48f, side * 0.06f) - Mark) * 0.5f);
@@ -589,6 +592,7 @@ namespace PSXRacing.LifeSim
                 var ol = num.GetComponent<Outline>();
                 if (ol != null) ol.enabled = false;
                 var captured = p;
+                PcMarkerPips(m, p, Mark);
                 m.gameObject.AddComponent<PcClick>().act = () => OpenSite(captured);
             }
             PcBevel(frame, false);
@@ -601,10 +605,9 @@ namespace PSXRacing.LifeSim
             {
                 var p = known[i];
                 var captured = p;
-                var b = PcButton((i + 1) + "  " + p.name, lx, ly, listW, RowH, () => OpenSite(captured));
+                var b = PcButton(Relations.On ? "" : (i + 1) + "  " + p.name, lx, ly, listW, RowH, () => OpenSite(captured));
                 b.gameObject.name = "Btn_place_" + p.id;
-                var sw = PcRect(b.transform, "Swatch", -listW * 0.5f + 4f, -5f, 8f, RowH - 10f, MarkerColor(p.kind));
-                sw.SetAsFirstSibling();
+                PcPlaceRow(b, p, i + 1, listW, RowH);
                 ly -= RowStep;
             }
             PcWindowEnd(Mathf.Min(top - h, ly - 6f));
@@ -720,6 +723,7 @@ namespace PSXRacing.LifeSim
                 case PlaceKind.Taxi: paper = new Color(1f, 0.98f, 0.86f, 1f); bannerBg = new Color(1f, 0.84f, 0.10f, 1f); bannerInk = PcInk; break;
                 case PlaceKind.EventBoard: paper = new Color(0.94f, 0.96f, 1f, 1f); bannerBg = new Color(0.10f, 0.20f, 0.42f, 1f); bannerInk = new Color(1f, 0.90f, 0.35f, 1f); break;
             }
+            bool hiddenShop = PcHiddenShopLook(p, ref paper, ref bannerBg, ref bannerInk);   // round RELATIONS
             pcPaper = PcRect(body, "PcPaper", x0, y, cw, 100f, paper);
             PcBevel(pcPaper, false);
             float px = x0 + 14f, pw = cw - 28f;
@@ -729,8 +733,10 @@ namespace PSXRacing.LifeSim
             y -= 62f;
             PcPara(p.blurb, 20, px, ref y, pw, ink, bold: true);
             y -= 4f;
+            PcStandingLine(p, ref y, px, pw);   // the player's standing with it, in words (round RELATIONS)
 
-            switch (p.kind)
+            if (hiddenShop) SiteHiddenShop(p, ref y, px, pw);
+            else switch (p.kind)
             {
                 case PlaceKind.Junkyard: SiteJunkyard(ref y, px, pw); break;
                 case PlaceKind.Dealer: SiteDealer(ref y, px, pw); break;
@@ -1358,7 +1364,7 @@ namespace PSXRacing.LifeSim
                 {
                     o.Add(new PhoneOption("WHAT DOES AN INSPECTION COST?", () =>
                         PhoneSay(car == null ? "\"For which car?\""
-                            : "\"" + MenuKit.Money(Inspection.ProCost(car, Inspection.Pro.Mechanic)) + " for your " + car.displayName +
+                            : "\"" + MenuKit.Money(HomeCalls.PlacePrice(p.id, Inspection.ProListCost(car, Inspection.Pro.Mechanic))) + " for your " + car.displayName +   // integrate1: this place's own price
                               ". The rest is quoted with the car in front of us.\"")));
                     o.Add(new PhoneOption("HOW DO I PAY?", () =>
                         PhoneSay("\"At the counter. Drive in, or take a cab (" + cab + ") and we fetch the car.\"")));
@@ -1515,7 +1521,7 @@ namespace PSXRacing.LifeSim
                     Rebuild();
                 }) : null));
             string noTow = HomeCalls.TowRefusal(S, tc, towDest, insured);
-            string towPrice = insured ? "ON THE POLICY" : MenuKit.Money(CareerDrive.TowHookUp) + " TO THE DRIVER";
+            string towPrice = insured ? "ON THE POLICY" : MenuKit.Money(HomeCalls.TowFee) + " TO THE DRIVER";
             o.Add(new PhoneOption(noTow == null ? "SEND THE TRUCK - " + towPrice : "SEND THE TRUCK - " + noTow.ToUpperInvariant(),
                 noTow == null ? (UnityEngine.Events.UnityAction)(() =>
                 {
@@ -1583,7 +1589,7 @@ namespace PSXRacing.LifeSim
         {
             var prices = new List<string[]>
             {
-                new[] { "HOOK-UP, FIRST " + CareerDrive.TowIncludedMiles.ToString("0") + " MILES", MenuKit.Money(CareerDrive.TowHookUp) },
+                new[] { "HOOK-UP, FIRST " + CareerDrive.TowIncludedMiles.ToString("0") + " MILES", MenuKit.Money(HomeCalls.TowFee) },
                 new[] { "EACH MILE AFTER", "$" + CareerDrive.TowPerMile.ToString("0.00") },
                 new[] { "FUEL BROUGHT TO YOUR DOOR", MenuKit.Money(LifeRules.FuelCallOutFee) + " + the fuel" },
             };

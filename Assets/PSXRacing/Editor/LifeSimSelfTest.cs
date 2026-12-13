@@ -149,6 +149,7 @@ namespace PSXRacing.EditorTools
             Guard(nameof(TestTapes), TestTapes);   // camcorder tapes: LifeSimSelfTest.Tapes.cs
             Guard(nameof(TestPlaces), () => { HomeMenu.On = true; try { TestPlaces(); } finally { HomeMenu.On = false; } });   // the house menu's known places: LifeSimSelfTest.Places.cs
             Guard(nameof(TestShops), () => { HomeMenu.On = true; try { TestShops(); } finally { HomeMenu.On = false; } });   // the shops (v32): LifeSimSelfTest.Shops.cs
+            Guard(nameof(TestRelations), () => { HomeMenu.On = true; try { TestRelations(); } finally { HomeMenu.On = false; } });   // round RELATIONS: LifeSimSelfTest.Relations.cs
             Guard(nameof(TestCamcorder), TestCamcorder);   // the camcorder: LifeSimSelfTest.Camcorder.cs
             Guard(nameof(TestCamcorderHands), TestCamcorderHands);   // replayfx: LifeSimSelfTest.ReplayFx.cs
             Guard(nameof(TestRain2), TestRain2);   // rain 2: LifeSimSelfTest.Rain2.cs

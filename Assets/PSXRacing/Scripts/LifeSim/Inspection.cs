@@ -590,8 +590,11 @@ namespace PSXRacing.LifeSim
         /// this game gets.</summary>
         static int BaseFee(Pro who) => who == Pro.Dealer ? 300 : 120;
 
-        public static int ProCost(OwnedCar car, Pro who) =>
-            LifeRules.ServiceCost(car, BaseFee(who));
+        public static int ProCost(OwnedCar car, Pro who) =>   // integrate1: at that place's own price
+            HomeCalls.PlacePrice(HomeCalls.PricePlaceFor(car, who == Pro.Dealer ? CarWhere.VenueDealer : CarWhere.VenueMechanic), ProListCost(car, who));
+
+        /// <summary>The list price, before any place's factor (the phone quotes a place's own from it).</summary>
+        public static int ProListCost(OwnedCar car, Pro who) => LifeRules.ServiceListCost(car, BaseFee(who));
 
         public static string ProLabel(Pro who) =>
             who == Pro.Dealer ? "DEALER INSPECTION" : "MECHANIC INSPECTION";

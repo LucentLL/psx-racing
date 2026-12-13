@@ -741,6 +741,9 @@ namespace PSXRacing.LifeSim
                 else { q.price = Mathf.RoundToInt(f.cost * effMult); q.days = 0; }
             }
             q.price = Mathf.Min(q.price, RepairPriceCap);
+            // integrate1: a shop's repair at that place's own price (HomeCalls.PlacePrice).
+            if (venue == Venue.Mechanic) q.price = HomeCalls.PlacePrice(HomeCalls.PricePlaceFor(car, CarWhere.VenueMechanic), q.price);
+            else if (venue == Venue.Dealer) q.price = HomeCalls.PlacePrice(HomeCalls.PricePlaceFor(car, CarWhere.VenueDealer), q.price);
             return q;
         }
 

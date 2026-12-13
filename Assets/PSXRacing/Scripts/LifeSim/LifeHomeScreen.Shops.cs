@@ -48,6 +48,11 @@ namespace PSXRacing.LifeSim
                 string shop = standsHere ? st.name : CarWhere.ShopNameOf(venue);
                 string line = "PAID IN PERSON: this work is ordered and paid for at " + shop + "'s counter, with the car there.";
                 if (st != null) line += " The car is at " + st.name + " - " + CarWhere.ReadyLabel(S, car).ToLowerInvariant() + ".";
+                // integrate1: a known hidden shop of this kind has no forecourt in the town.
+                if (st == null)
+                    foreach (var hp in Places.Listed(S))
+                        if (CarWhere.IsServicePlace(hp) && !hp.isPublic && CarWhere.VenueOfKind(hp.kind) == venue)
+                            line += " Also " + hp.name + ": no forecourt - have the car towed there and take a cab.";
                 MenuKit.Para(body, line, MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(ColL, y), out float lh,
                     TextAnchor.UpperLeft, MenuKit.Accent, ColW);
                 y -= lh + 10f;
@@ -109,6 +114,8 @@ namespace PSXRacing.LifeSim
             MenuKit.FitOneLine(MenuKit.Label(body, "AT THE COUNTER - " + here.name, MenuKit.Tiny, new Vector2(0.5f, 1f),
                 new Vector2(ColL, y), TextAnchor.MiddleLeft, MenuKit.Good, ColW, height: 24f, bold: true), ColW);
             y -= 30f;
+            // integrate1: the place's deal, said once above the rows its factor prices.
+            RelationsDealLine(here.id, ref y);
             if (CarWhere.WaitingAt(S, car) && CarWhere.CarAt(S, car, here))
             {
                 bool dead = CrashFates.Undrivable(car);

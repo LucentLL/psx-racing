@@ -117,7 +117,8 @@ namespace PSXRacing.LifeSim
         /// car uses, so a respray on an exotic costs more than one on a beater
         /// without becoming a different order of magnitude.</summary>
         public static int Cost(OwnedCar car) =>
-            car == null ? RespraySpend : LifeRules.ServiceCost(car, RespraySpend);
+            car == null ? RespraySpend   // integrate1: at the paint-like place's own price
+                        : HomeCalls.PlacePrice(HomeCalls.PricePlaceFor(car, CarWhere.VenuePaint), LifeRules.ServiceListCost(car, RespraySpend));
 
         /// <summary>How long the booth keeps the car: dropped off today, back
         /// first thing tomorrow. A real respray is a week; this is one night,

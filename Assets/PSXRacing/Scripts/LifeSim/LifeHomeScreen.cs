@@ -3093,7 +3093,10 @@ namespace PSXRacing.LifeSim
                 LifeSimManager.Save(); Rebuild();
                 Toast("DEBUG: inspection reset");
             });
-            y -= 50f;
+            y -= 46f;
+            // Round RELATIONS: the next order at Tony's is a special delivery / a business's.
+            BuildRelationsDebug(ref y, w, Gap);
+            y -= 4f;
         }
 
         /// <summary>
@@ -6175,6 +6178,7 @@ namespace PSXRacing.LifeSim
                 15, new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
                 car != null ? MenuKit.Dim : MenuKit.Bad, ColW, height: 24f).raycastTarget = false;
             y -= 30f;
+            RelationsDealLine("junkyard", ref y);   // why the prices are what they are (round RELATIONS)
             MenuKit.Rect(body, "Rule", new Vector2(0.5f, 1f), new Vector2(0f, 1f),
                 new Vector2(ColL, y), new Vector2(ColW, 2f), MenuKit.Accent);
             y -= 26f;
@@ -7011,6 +7015,7 @@ namespace PSXRacing.LifeSim
                 15, new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
                 MenuKit.Dim, 820f);
             y -= 30f;
+            RelationsDealLine("dealer", ref y);   // the salesman's price follows the standing (round RELATIONS)
 
             // THE SHOWROOM: the lot one car at a time first, the trade-in under it
             // (LifeHomeScreen.Showroom.cs).
@@ -7065,7 +7070,7 @@ namespace PSXRacing.LifeSim
                 MenuKit.Label(body, (listing.isNew ? "NEW  " : "") + listing.displayName, 16,
                     new Vector2(0.5f, 1f), new Vector2(ColL + 14f, y - 8f), TextAnchor.MiddleLeft,
                     listing.isNew ? MenuKit.Good : Color.white, ColW - 28f).raycastTarget = false;
-                MenuKit.Label(body, MenuKit.Money(seen != null ? seen.offerPrice : listing.price) +
+                MenuKit.Label(body, MenuKit.Money(seen != null ? seen.offerPrice : Relations.Price(S, "dealer", listing.price)) +
                         (listing.isNew
                             ? "  ·  delivery miles only"
                             : "  ·  " + listing.odoMiles.ToString("N0") + " mi  ·  cond " +

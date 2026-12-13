@@ -119,7 +119,8 @@ namespace PSXRacing.LifeSim
         {
             if (!HomeMenu.On || car == null || string.IsNullOrEmpty(car.standAt)) return null;
             var p = Places.ById(car.standAt);
-            return IsServicePlace(p) ? p : null;
+            // integrate1: a hidden shop the player does not know (LAB relations OFF) is gone: the car reads as at home.
+            return IsServicePlace(p) && (p.isPublic || Places.IsKnown(s, p)) ? p : null;
         }
 
         /// <summary>The venue code of the place the car stands at, or VenueDiy.</summary>

@@ -82,7 +82,8 @@ namespace PSXRacing.LifeSim
         //     done and not collected) and roadsideMonth / roadsideUsed (the
         //     insurer's free call-outs, see HomeCalls). ADDED fields; the step
         //     puts every car at home.
-        public int saveVersion = 32;   // NEW careers are born at the current version: a fresh save stamped 10 would be "migrated" on its next load and have its twin indices shifted for a move that never happened to it
+        // v33 (2026-12-13): RELATIONS - relations (see Relations): the standing with each business, the delivery record. ADDED field; the step gives an old career an empty one.
+        public int saveVersion = 33;   // NEW careers are born at the current version: a fresh save stamped 10 would be "migrated" on its next load and have its twin indices shifted for a move that never happened to it
 
         /// <summary>
         /// The save version of the BUILD that last wrote this career (R0a,
@@ -468,6 +469,10 @@ namespace PSXRacing.LifeSim
         /// roadside call-outs were last counted in, and how many were used in
         /// it (HomeCalls.RoadsideFreePerMonth).</summary>
         public int roadsideMonth, roadsideUsed;
+        // === Relations (v33, see Relations) ===
+        /// <summary>The standing with each business (moved by deliveries to it),
+        /// the delivery record, and the debug row's two latches.</summary>
+        public RelationsState relations = new RelationsState();
 
         public OwnedCar FindCar(string id) =>
             cars.Find(c => c.id == id);

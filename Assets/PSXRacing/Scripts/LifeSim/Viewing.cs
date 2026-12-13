@@ -494,7 +494,10 @@ namespace PSXRacing.LifeSim
                     if (FaultView.Known(f) || (v.felt != null && v.felt.Contains(f.id)))
                         mult *= FaultCatalog.TierPriceMult(FaultCatalog.TierOf(f.id));
                 }
-            return Mathf.Max(200, Mathf.RoundToInt(v.askPrice * Mathf.Max(0.35f, mult)));
+            int price = Mathf.Max(200, Mathf.RoundToInt(v.askPrice * Mathf.Max(0.35f, mult)));
+            // ON THE DEALER'S LOT the salesman's price follows the standing with
+            // the dealership (round RELATIONS); a private seller has none.
+            return v.source == "lot" ? Relations.PriceNow("dealer", price) : price;
         }
 
         /// <summary>Known problems, for the screen. Counted rather than listed

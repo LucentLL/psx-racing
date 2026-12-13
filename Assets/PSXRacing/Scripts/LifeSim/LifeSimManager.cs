@@ -73,6 +73,10 @@ namespace PSXRacing.LifeSim
         /// CITY edition, where <see cref="Save"/> writes nothing.</summary>
         public static bool Persists => Edition.HasCareer;
 
+        /// <summary>The career in memory, or null: never loads or starts one
+        /// (a price rule asking "for whom" must not open the save).</summary>
+        public static LifeState Loaded => Edition.HasCareer ? state : null;
+
         public static bool HasSave => Persists && PlayerPrefs.HasKey(saveKey);
 
         /// <summary>
@@ -1473,6 +1477,7 @@ namespace PSXRacing.LifeSim
             if (s.saveVersion < 30) MigrateToLakeLure(s, writtenAt >= 22);
             if (s.saveVersion < 31) MigrateToHouseMenu(s);
             if (s.saveVersion < 32) MigrateToShops(s);
+            if (s.saveVersion < 33) MigrateToRelations(s);
         }
 
         /// <summary>
@@ -1490,6 +1495,24 @@ namespace PSXRacing.LifeSim
             s.roadsideMonth = 0;
             s.roadsideUsed = 0;
             s.saveVersion = 32;
+        }
+
+        /// <summary>
+        /// v33, RELATIONS (2026-12-13): the standing with each business and the
+        /// delivery record (LifeState.relations, see Relations). An old career
+        /// gets an empty one: every place neutral, nothing delivered, no hidden
+        /// shop known (they did not exist before this, so none can be in
+        /// knownPlaces). Depends on no other step. Idempotent - a second run
+        /// changes nothing, and a career that has standings keeps them; throws
+        /// nothing on a null.
+        /// </summary>
+        public static void MigrateToRelations(LifeState s)
+        {
+            if (s == null || CodeVersion < 33) return;
+            if (s.relations == null) s.relations = new RelationsState();
+            if (s.relations.standing == null) s.relations.standing = new System.Collections.Generic.List<PlaceStanding>();
+            if (s.relations.forceBusiness == null) s.relations.forceBusiness = "";
+            s.saveVersion = 33;
         }
 
         /// <summary>
