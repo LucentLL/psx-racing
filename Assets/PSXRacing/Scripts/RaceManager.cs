@@ -214,6 +214,9 @@ namespace PSXRacing
             // A TAPE on the VCR at home takes the race over; a career race
             // gets SAVE TO TAPE (TapePlayback, 2026-11-16).
             TapePlayback.Attach(this);
+            // THE OPENING (2026-12-13): a loading screen until the world is whole, the grid's overview,
+            // then the countdown (RaceFlow; LAB row "raceflow"). Last: it reads what the three above set.
+            RaceFlow.Attach(this);
         }
 
         /// <summary>While this answers true the countdown waits where it is:

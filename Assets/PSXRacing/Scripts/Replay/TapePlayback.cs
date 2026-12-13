@@ -131,8 +131,9 @@ namespace PSXRacing
             yield return null;
             yield return null;
             float t0 = Time.realtimeSinceStartup;
+            // (12-13) under RaceFlow's loading screen the wait is its own (it has the timeout)
             while (RaceManager.HoldCountdown != null && RaceManager.HoldCountdown() &&
-                   Time.realtimeSinceStartup - t0 < 90f)
+                   (RaceFlow.Active != null || Time.realtimeSinceStartup - t0 < 90f))
                 yield return null;
             Begin();
         }

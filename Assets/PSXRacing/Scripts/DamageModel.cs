@@ -1006,6 +1006,8 @@ namespace PSXRacing
         public Incident Wheel(int corner, int stage, float vn, string what, float now)
         {
             if (corner < 0 || corner > 3 || stage <= 0) return null;
+            // (12-13) the bench's RULES: VEHICLE DAMAGE off - no kerb rash either
+            if (Banks && LifeSim.DebugCarOps.DamageOff(LifeSim.LifeSimManager.State)) return null;
             var inc = JoinOrOpen(DamageModel.KWheel, DamageModel.ZCorner, corner % 2 == 0 ? -1 : 1, corner, now, false, false, what);
             inc.tLast = now;
             if (!string.IsNullOrEmpty(what) && string.IsNullOrEmpty(inc.what)) inc.what = what;

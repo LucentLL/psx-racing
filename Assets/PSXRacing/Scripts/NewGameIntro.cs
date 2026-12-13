@@ -68,7 +68,7 @@ namespace PSXRacing
         public static int Sky => EnvInt("PSX_INTRO_SKY", (int)SkyKind.Overcast, 0, 2);
         /// <summary>A PREVIEW only: PSX_INTRO_DAY=288 (15 October 1999) shows the opening on another day of the
         /// calendar (its season and its date on the caption). The career's own start is never changed here:
-        /// that is the owner's decision (it starts on day 1, Friday 1 January 1999).</summary>
+        /// that is the owner's decision (12-13: LifeRules.NewGameDay, Tuesday 1 June; the year prints as 199X).</summary>
         public static int PreviewDay => EnvInt("PSX_INTRO_DAY", 0, 0, 3650);
 
         // =================== the numbers ===================
