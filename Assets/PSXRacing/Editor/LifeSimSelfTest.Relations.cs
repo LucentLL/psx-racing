@@ -111,11 +111,23 @@ namespace PSXRacing.EditorTools
                 // ---- where the player pays ----
                 var ps = LifeRules.SeedNewGame("RELPAY", 30, LifeRules.DefaultJobIndex);
                 Junkyard.RefreshStock(ps);
+                if (ps.ActiveCar == null)
+                {
+                    CarSpec road = null;
+                    foreach (var c in CarCatalog.All) if (!c.IsRaceCar && !c.IsRallyCar) { road = c; break; }
+                    if (road != null)
+                    {
+                        var made = CarMarket.MakeOwnedCar(ps, road, 80, 20000f, road.price);
+                        if (!ps.cars.Contains(made)) ps.cars.Add(made);
+                        ps.activeCar = made.id;
+                    }
+                }
                 var pcar = ps.ActiveCar;
                 var pspec = pcar != null ? CarCatalog.Get(pcar.specId) : null;
                 YardPart fit = null;
                 foreach (var part in ps.junkyard)
-                    if (part != null && Junkyard.GetQuote(ps, pcar, pspec, part).price > 40) { fit = part; break; }
+                    if (part != null && (fit == null || Junkyard.GetQuote(ps, pcar, pspec, part).price > Junkyard.GetQuote(ps, pcar, pspec, fit).price)) fit = part;
+                if (fit != null && Junkyard.GetQuote(ps, pcar, pspec, fit).price < 10) fit = null;
                 if (fit != null)
                 {
                     Relations.NowOverride = ps;
@@ -128,7 +140,7 @@ namespace PSXRacing.EditorTools
                           "at the yard a TRUSTED driver pays 10% less: a part fitted, a part kept, a part pulled",
                           q0 + ">" + q1 + ", " + k0 + ">" + k1 + ", " + pull0 + ">" + pull1);
                 }
-                else Check(false, "a yard part to price");
+                else Check(false, "a yard part to price", "car " + (pcar != null ? pcar.displayName : "none") + ", " + ps.junkyard.Count + " parts");
                 Relations.NowOverride = ps;
                 int fare0 = HomeCalls.TaxiReturnFare;
                 Relations.JudgeDelivery(ps, "taxi", false, late, 1f);
