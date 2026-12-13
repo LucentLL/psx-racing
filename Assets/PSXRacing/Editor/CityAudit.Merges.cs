@@ -566,6 +566,10 @@ namespace PSXRacing.EditorTools
                 var zr = new StringBuilder();
                 foreach (var kv in CityMeshes.ZoneRejects) zr.Append(zr.Length > 0 ? "; " : "").Append(kv.Key).Append(' ').Append(kv.Value);
                 line($"  merge zones built {CityMeshes.Zones.Count}; branches turned away: {zr}");
+                // (12-13) every zone, for the neighbours' check: a re-lay at one node must not drop another node's zone
+                var zl = new StringBuilder();
+                foreach (var z in CityMeshes.Zones) zl.Append(z.node).Append(' ').Append(z.branch).Append(' ').Append(z.host).Append(' ').Append(z.style).Append(' ').Append(z.k).Append((char)10);
+                File.WriteAllText(Path.Combine(root, "city_sanity_merges_zones" + suffix + ".txt"), zl.ToString());
             }
             line("  the fix: " + LineModel.MergeReport() + (MergeFix.On && CityMeshes.MergeThroughNodes.Count > 0 ? "; through pair from the lane data at n" + string.Join(", n", CityMeshes.MergeThroughNodes) : ""));
             if (MergeFix.On && CityMeshes.MergeAlignBranches.Count > 0)

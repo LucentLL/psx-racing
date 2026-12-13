@@ -71,7 +71,7 @@ namespace PSXRacing.City
         /// tighter than the gate's minimum radius; the gore's closing V reads as a shifting edge line),
         /// "0" (no alignment: the through-road rule alone).</summary>
         public static string MergeAlignMode = MaModeOf(System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_ALIGN"));
-        static string MaModeOf(string v) { v = (v ?? "").Trim().ToLowerInvariant(); return v == "0" || v == "off" ? "0" : v == "all" ? "all" : v == "thru" ? "thru" : v == "lanes0" ? "lanes0" : "lanes"; }
+        static string MaModeOf(string v) { v = (v ?? "").Trim().ToLowerInvariant(); return v == "0" || v == "off" ? "0" : v == "all" ? "all" : v == "thru" ? "thru" : v == "lanes0" ? "lanes0" : "set"; }
         public static int MaRoundabouts, MaSmooth, MaThroughByLanes, MaFront, MaPointsAdded, MaStreets;
         /// <summary>PSX_CITY_MERGEFIX_STREETS=1: surface streets' merges and splits are laid too (default: freeways,
         /// expressway carriageways and ramps only).</summary>
@@ -453,13 +453,28 @@ namespace PSXRacing.City
         /// merged pavement between the lanes and square patches round it, and a new 2 m SURFACE patch at n639, the split
         /// the merged ramp feeds 280 m on. Both stay as the map's angles have them until worked on in their own right.</summary>
         static readonly HashSet<int> MergeHeldNodes = new HashSet<int> { 266, 2958 };
+        /// <summary>THE SET (12-13): the merge / split nodes the alignment acts at with PSX_CITY_MERGEFIX_ALIGN unset ("set"):
+        /// each was measured on its own tiles (the Merges check better, the line gate with no class up, rounds B and C's
+        /// checks no worse, its picture looked at) on the export <see cref="MergeHeldGraph"/>. At a node of the set: the
+        /// through road is the lane data's where it says, the trunk and the through leg are laid tangent (together or
+        /// not at all), the other leg turns in on one curve, the nose's cut and the rail-end rule apply.
+        /// PSX_CITY_MERGEFIX_NODES="a,b,c" replaces the set (a measuring run).</summary>
+        public static readonly HashSet<int> MergeSetNodes = MaSetOf(System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_NODES"));
+        static HashSet<int> MaSetOf(string v)
+        {
+            var set = new HashSet<int>();
+            if (string.IsNullOrWhiteSpace(v)) { foreach (int n in MergeSetDefault) set.Add(n); return set; }
+            foreach (var q in v.Split(',', ' ', ';', '+')) if (int.TryParse(q.Trim(), out int n)) set.Add(n);
+            return set;
+        }
+        static readonly int[] MergeSetDefault = { 2302 };
         const uint MergeHeldGraph = 0xb2aa3453u;
         static readonly bool MergeHeldOff = System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_ALL") == "1";
 
         public static CityMap.Edge MergeThroughLeg(CityMap map, int n)
         {
             if (!MergeFix.On || !MergeNode(map, n, out var trunk, out var legL, out var legR, out _)) return null;
-            if (!MergeHeldOff && map.graphHash == MergeHeldGraph && MergeHeldNodes.Contains(n)) return null;
+            if (!MergeHeldOff && map.graphHash == MergeHeldGraph && MergeHeldNodes.Contains(n) && !MergeSetNodes.Contains(n)) return null;
             if (legL.link != legR.link) return null;
             if (MaLanes(legL) + MaLanes(legR) != MaLanes(trunk)) return null;
             int end = trunk.a == n ? 0 : 1;
@@ -489,7 +504,7 @@ namespace PSXRacing.City
         /// on the export it was measured on (n2302, the owner's US 74 / I-277 join).</summary>
         public static readonly string MergeCutMode = MaCutOf(System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_CUT"));
         static string MaCutOf(string v) { v = (v ?? "").Trim().ToLowerInvariant(); return v == "0" || v == "off" ? "0" : v == "all" ? "all" : "nodes"; }
-        static readonly HashSet<int> MergeCutNodes = new HashSet<int> { 2302 };
+        static HashSet<int> MergeCutNodes => MergeSetNodes;
         static readonly HashSet<int> mergeCutHosts = new HashSet<int>();
         /// <summary>The host edges that hold the nose of a zone at one of <see cref="MergeCutNodes"/> (after every zones build).</summary>
         static void MergeCutHostsNow(CityMap map)
@@ -662,7 +677,8 @@ namespace PSXRacing.City
                 // freeways, expressway carriageways and ramps only, unless PSX_CITY_MERGEFIX_STREETS=1: a street's curbs,
                 // walks, slip-lane islands and frontages hang on its line too (laid by the same rules, not yet pictured)
                 if (!MergeAlignStreets && !(FreewayLike(trunk) && FreewayLike(thru))) { MaStreets++; continue; }
-                if ((MergeAlignMode == "lanes" || MergeAlignMode == "lanes0") && !byLanes) { MaNotLanes++; continue; }
+                if (MergeAlignMode == "lanes0" && !byLanes) { MaNotLanes++; continue; }
+                if (MergeAlignMode == "set" && !(map.graphHash == MergeHeldGraph && MergeSetNodes.Contains(n))) { MaNotLanes++; continue; }
                 var tch = MaWalk(map, trunk, n, MaTrunkM + 10f, readOnly: true);
                 var tau = (tch.At(Mathf.Min(30f, tch.length), out _) - map.nodes[n]).normalized;
                 todo.Add((n, trunk, thru, branch, tau));
@@ -677,28 +693,28 @@ namespace PSXRacing.City
                 if (kink < MaKinkDeg) { MaSmooth++; continue; }
                 // the reach grows with the angle to take out: 25 m a degree, 40 m at least (a 1 deg point is not worth 150 m of road)
                 float reach = Mathf.Clamp(kink * 25f, 40f, MaReachM);
+                // (12-13) THE TRUNK AND ITS THROUGH LEG ARE LAID TOGETHER OR NOT AT ALL: a trunk turned onto its chord with
+                // the leg left where it was changes the node's angles, and the builder may then take the other leg through
+                var chT = MaWalk(map, trunk, n, MaTrunkM + 10f);
+                float dTk = Mathf.Min(MaTrunkM, MaRoom(chT));
+                var chL = MaWalk(map, thru, n, MaReachM + 10f);
+                float dLg = Mathf.Min(reach, MaRoom(chL));
+                float mvT = 0f, mvL = 0f; Vector2 pT1 = default, dT1 = default, pL1 = default, dL1 = default;
+                if (dTk >= MaMinM) { pT1 = chT.At(dTk, out dT1); mvT = MaLay(map, chT, 0f, dTk, node, tau, pT1, dT1, MaCapOf(trunk, 1.5f), touched, false); }
+                if (dLg >= MaMinM) { pL1 = chL.At(dLg, out dL1); mvL = MaLay(map, chL, 0f, dLg, node, -tau, pL1, dL1, MaCapOf(thru, MaCapM), touched, false); }
+                bool trunkOff = dTk < MaMinM ? Vector2.Angle(tau, OutDir(trunk, n)) > 0.5f : mvT < 0f;
+                bool legOff = dLg < MaMinM ? Vector2.Angle(-tau, OutDir(thru, n)) > 0.5f : mvL < 0f;
+                if (trunkOff || legOff)
                 {
-                    var ch = MaWalk(map, trunk, n, MaTrunkM + 10f);
-                    float d = Mathf.Min(MaTrunkM, MaRoom(ch));
-                    if (d >= MaMinM)
-                    {
-                        var p1 = ch.At(d, out var dir1);
-                        float mv = MaLay(map, ch, 0f, d, node, tau, p1, dir1, MaCapOf(trunk, 1.5f), touched);
-                        if (mv > 0f) MaTrunks++;
-                    }
+                    if (mvT == -2f || mvL == -2f) MaFront++; else if (dTk < MaMinM || dLg < MaMinM) MaShort++; else MaOverCap++;
+                    if (MergeAlignLog.Count < 400) MergeAlignLog.Add($"n{n}: trunk e{trunk.index} ({dTk:0} m, {(trunkOff ? "cannot" : "can")}) and through leg e{thru.index} ({dLg:0} m, {(legOff ? "cannot" : "can")}) are laid together or not at all (left)");
+                    continue;
                 }
+                if (mvT > 0f) { MaLay(map, chT, 0f, dTk, node, tau, pT1, dT1, MaCapOf(trunk, 1.5f), touched); MaTrunks++; }
+                if (mvL > 0f)
                 {
-                    var ch = MaWalk(map, thru, n, MaReachM + 10f);
-                    float d = Mathf.Min(reach, MaRoom(ch));
-                    if (d < MaMinM) { if (Vector2.Angle(-tau, OutDir(thru, n)) > 0.5f) { MaShort++; if (MergeAlignLog.Count < 400) MergeAlignLog.Add($"n{n}: through leg e{thru.index} has {d:0} m to lay again (left)"); } }
-                    else
-                    {
-                        var p1 = ch.At(d, out var dir1);
-                        float mv = MaLay(map, ch, 0f, d, node, -tau, p1, dir1, MaCapOf(thru, MaCapM), touched);
-                        if (mv > 0f) { MaThrough++; if (MergeAlignLog.Count < 400 && mv > 1f) MergeAlignLog.Add($"n{n}: through leg e{thru.index} laid tangent over {d:0} m, largest move {mv:0.00} m"); }
-                        else if (mv == -2f) MaFront++;
-                        else if (mv < 0f) { MaOverCap++; if (MergeAlignLog.Count < 400) MergeAlignLog.Add($"n{n}: through leg e{thru.index} would move over {MaCapM:0} m (left)"); }
-                    }
+                    MaLay(map, chL, 0f, dLg, node, -tau, pL1, dL1, MaCapOf(thru, MaCapM), touched); MaThrough++;
+                    if (MergeAlignLog.Count < 400) MergeAlignLog.Add($"n{n}: through leg e{thru.index} laid tangent over {dLg:0} m, largest move {mvL:0.00} m (trunk {mvT:0.00} m)");
                 }
             }
             // ---- the branches, beside the through legs as they now run ----
