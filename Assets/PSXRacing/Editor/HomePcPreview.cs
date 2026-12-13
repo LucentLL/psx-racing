@@ -85,6 +85,12 @@ namespace PSXRacing.EditorTools
                 LifeHomePreview.Shoot(outDir, "house_main", "main", mustFit: true, sizes: Sizes, probe: Overlaps);
                 Shoot(outDir, "house_inventory", "inventory");
                 Shoot(outDir, "house_mycars", "garage");
+                // The old tabs (the switch OFF) on the same career at the same moment: the OLD side of the sheets.
+                HomeMenu.On = false;
+                LifeHomePreview.Shoot(outDir, "old_main_switch_off", "main", mustFit: true, sizes: Sizes, probe: Overlaps);
+                LifeHomePreview.Shoot(outDir, "old_mycars_switch_off", "garage", sizes: Sizes, probe: Overlaps);
+                LifeHomePreview.Shoot(outDir, "old_news_switch_off", "news", sizes: Sizes, probe: Overlaps);
+                HomeMenu.On = true;
 
                 // ---- the computer ----
                 LifeHomeScreen.PcOnline = false;
@@ -151,10 +157,6 @@ namespace PSXRacing.EditorTools
                 LifeSimManager.Save();
                 Shoot(outDir, "pc_map_unlocked", "computer", new (string, object)[] { ("pcView", "map") });
 
-                // ---- the old tabs, the switch OFF: a no-change check ----
-                HomeMenu.On = false;
-                LifeHomePreview.Shoot(outDir, "old_main_switch_off", "main", mustFit: true, sizes: Sizes, probe: Overlaps);
-                LifeHomePreview.Shoot(outDir, "old_news_switch_off", "news", sizes: Sizes, probe: Overlaps);
             }
             finally
             {
