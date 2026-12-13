@@ -80,6 +80,78 @@ namespace PSXRacing.LifeSim
         /// <summary>Whether the pause menu offers DEBUG BENCH at all.</summary>
         public static bool BenchAvailable => Available || CityBenchAvailable;
 
+        // ------------------------------------------------------------------
+        //  TEST RULES (owner, 2026-12-13: "There needs to be options to
+        //  disable "death", "concussion", and "vehicle damage" in Debug menu
+        //  for more efficient testing.")
+        //
+        //  Three switches on the bench's RULES page, each ON by default (the
+        //  normal game), kept in the career's own save (LifeState.dbgNo*), read
+        //  only in a debug career. They gate the game's own paths, nothing new:
+        //   DEATH off          CrashFates.Gate: a fatal injury score is read as
+        //                      the worst HOSPITAL injury (no obituary, no locked
+        //                      career).
+        //   CONCUSSION off     CrashFates.Gate: no injury short of death - no
+        //                      blackout (InjuryFx never starts, the drive does
+        //                      not end for the driver's sake) and no hospital
+        //                      stay, days or bill. With DEATH off too nobody is
+        //                      ever hurt (what PSX_INJURY=0 does for the tools).
+        //   VEHICLE DAMAGE off DamageLedger.Reresolve: a crash, roll, drop,
+        //                      kerb or bump-stop strike leaves the car nothing -
+        //                      no dents or glass, no part rows, no bags, no
+        //                      structural FAIL ("the car cannot go on"), no
+        //                      write-off - and LifeRules' end-of-drive body and
+        //                      paint loss by contact is skipped. NOT switched
+        //                      off: wear by distance, heat (a cooked engine
+        //                      still seizes), fuel, and faults the bench plants.
+        //  A set PSX_INJURY=0 / PSX_FAULT_FAIL=0 still wins, as before.
+        // ------------------------------------------------------------------
+        public const int RuleDeath = 0, RuleConcussion = 1, RuleDamage = 2, RuleCount = 3;
+        public static readonly string[] RuleNames = { "DEATH", "CONCUSSION", "VEHICLE DAMAGE" };
+        public static readonly string[] RuleOnText =
+        {
+            "ON: a crash that is hard enough kills the driver and ends the career.",
+            "ON: a hard hit knocks the driver out; a harder one is hospital days and a bill.",
+            "ON: crashes dent the car, break parts and can end the drive.",
+        };
+        public static readonly string[] RuleOffText =
+        {
+            "OFF: the driver cannot die. A crash that would kill is the longest hospital stay.",
+            "OFF: no blackout and no hospital stay. With DEATH off too, the driver is never hurt.",
+            "OFF: crashes leave no dents, broken parts or wreck. Wear, heat and bench faults stay.",
+        };
+
+        /// <summary>Whether a rule is ON (the normal game). Always ON outside a
+        /// debug career: a flag left in a save does nothing there.</summary>
+        public static bool RuleOn(LifeState s, int rule)
+        {
+            if (s == null || !s.debugMode) return true;
+            return rule == RuleDeath ? !s.dbgNoDeath : rule == RuleConcussion ? !s.dbgNoConcussion : !s.dbgNoDamage;
+        }
+
+        /// <summary>Set a rule on the career (the caller saves: the bench writes once, on close).</summary>
+        public static void SetRule(LifeState s, int rule, bool on)
+        {
+            if (s == null) return;
+            if (rule == RuleDeath) s.dbgNoDeath = !on;
+            else if (rule == RuleConcussion) s.dbgNoConcussion = !on;
+            else if (rule == RuleDamage) s.dbgNoDamage = !on;
+            Debug.Log("[Bench] rule " + RuleNames[Mathf.Clamp(rule, 0, RuleCount - 1)] + " -> " + (on ? "ON" : "OFF"));
+        }
+
+        public static bool DeathOff(LifeState s) => !RuleOn(s, RuleDeath);
+        public static bool ConcussionOff(LifeState s) => !RuleOn(s, RuleConcussion);
+        public static bool DamageOff(LifeState s) => !RuleOn(s, RuleDamage);
+
+        /// <summary>"RULES OFF: DEATH, VEHICLE DAMAGE", or null with all three on.</summary>
+        public static string RulesLine(LifeState s)
+        {
+            string l = null;
+            for (int i = 0; i < RuleCount; i++)
+                if (!RuleOn(s, i)) l = (l == null ? "RULES OFF: " : l + ", ") + RuleNames[i];
+            return l;
+        }
+
         /// <summary>
         /// The car under the player, as the SAVE knows it.
         ///

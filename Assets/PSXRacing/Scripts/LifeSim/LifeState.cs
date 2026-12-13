@@ -145,6 +145,11 @@ namespace PSXRacing.LifeSim
         /// grinding a season first. An ADDED field, so JsonUtility leaves every
         /// existing save at false and no migration is needed.</summary>
         public bool debugMode;
+        /// <summary>TEST RULES (owner 2026-12-13, DEBUG BENCH > RULES): true = that
+        /// thing is OFF for this career. Read only while <see cref="debugMode"/>
+        /// is on (DebugCarOps.RuleOn). ADDED fields: every existing save reads
+        /// false = the normal game, no migration.</summary>
+        public bool dbgNoDeath, dbgNoConcussion, dbgNoDamage;
 
         // === Garage ===
         public string activeCar = "";

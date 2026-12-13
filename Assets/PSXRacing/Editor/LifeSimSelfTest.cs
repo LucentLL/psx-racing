@@ -412,10 +412,43 @@ namespace PSXRacing.EditorTools
             for (int day = 1; day <= 364; day++) if (LifeRules.IsPayday(day)) paydays++;
             Check(paydays == 52, "and fifty-two paydays", paydays);
 
-            Check(LifeRules.DateLabel(1).Contains("1999") && LifeRules.DateLabel(1).StartsWith("FRI"),
-                  "the header prints the year", LifeRules.DateLabel(1));
-            Check(LifeRules.MonthLabel(1) == "JANUARY 1999",
+            // (2026-12-13, the owner: "Year should be always be 199X.") The year
+            // is PRINTED as 199X; the calendar under it is the real one above.
+            Check(LifeRules.DateLabel(1) == "FRI 1 JAN 199X",
+                  "the header prints the year as 199X", LifeRules.DateLabel(1));
+            Check(LifeRules.MonthLabel(1) == "JANUARY 199X",
                   "and the calendar prints its month", LifeRules.MonthLabel(1));
+            // Across a year end, and years on: the printed year never moves,
+            // the weekday runs on without a break, the month is the real one.
+            int dec31 = LifeRules.DayNumber(new System.DateTime(1999, 12, 31));
+            Check(LifeRules.DateLabel(dec31) == "FRI 31 DEC 199X" && LifeRules.DateLabel(dec31 + 1) == "SAT 1 JAN 199X",
+                  "a year end: FRI 31 DEC 199X is followed by SAT 1 JAN 199X",
+                  LifeRules.DateLabel(dec31) + " -> " + LifeRules.DateLabel(dec31 + 1));
+            bool never = true; string firstYear = "";
+            for (int day = 1; day <= 3650; day++)
+            {
+                string l = LifeRules.DateLabel(day), m = LifeRules.MonthLabel(day), c = Camcorder.DateStamp(day);
+                if (l.EndsWith(" 199X") && m.EndsWith(" 199X") && c.EndsWith(" 199X") &&
+                    !l.Contains("19 9") && !l.Contains("200") && !m.Contains("200") && !c.Contains("200")) continue;
+                never = false; firstYear = "day " + day + ": " + l + " | " + m + " | " + c; break;
+            }
+            Check(never, "ten years of days: the header, the calendar and the camcorder stamp all say 199X", firstYear);
+            Check(LifeRules.MonthOf(dec31 + 1) == 1 && Seasons.Of(dec31 + 1) == Season.Winter &&
+                  Seasons.Of(LifeRules.DayNumber(new System.DateTime(2000, 7, 15))) == Season.Summer,
+                  "and the second year's seasons still follow its months", Seasons.Of(dec31 + 1));
+
+            // (2026-12-13, the owner: "Start game (simulation mode) on June 1st.")
+            Check(LifeRules.MonthOf(LifeRules.NewGameDay) == 6 && LifeRules.DayOfMonth(LifeRules.NewGameDay) == 1 &&
+                  LifeRules.DateLabel(LifeRules.NewGameDay) == "TUE 1 JUN 199X",
+                  "a new simulation career starts on 1 June, a Tuesday", LifeRules.DateLabel(LifeRules.NewGameDay));
+            var june = LifeRules.SeedNewGame("JUNE", 25, LifeRules.DefaultJobIndex, LifeRules.NewGameDay);
+            Check(june.day == LifeRules.NewGameDay && june.slotIndex == new LifeState().slotIndex &&
+                  june.calendarLog.Count > 0 && june.calendarLog[0].StartsWith("1 JUN:"),
+                  "the wizard's seed stands on 1 June at the hour a career always started, and its diary says so",
+                  "day " + june.day + ", slot " + june.slotIndex + ", " + (june.calendarLog.Count > 0 ? june.calendarLog[0] : "no diary"));
+            Check(Seasons.Of(june.day) == Season.Summer, "in summer", Seasons.Of(june.day));
+            Check(LifeRules.SeedNewGame("JAN", 25, LifeRules.DefaultJobIndex).day == 1,
+                  "the tools' seed (no start day asked) is still day 1");
         }
 
         /// <summary>

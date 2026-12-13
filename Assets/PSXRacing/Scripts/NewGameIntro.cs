@@ -768,7 +768,9 @@ namespace PSXRacing
             /// <summary>The drive's own UI: the date on the caption and the card, the skip prompt's words.</summary>
             public void BuildStageUI(System.DateTime date)
             {
-                string d = date.ToString("dddd d MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture).ToUpperInvariant();
+                // (12-13) the year as the game prints it: "TUESDAY 1 JUNE 199X"
+                string d = date.ToString("dddd d MMMM", System.Globalization.CultureInfo.InvariantCulture).ToUpperInvariant() +
+                           " " + LifeRules.YearOnScreen(date);
                 if (captionLine2 != null) captionLine2.text = "LITTLE SWITZERLAND  ·  " + d;
                 if (cardLine2 != null) cardLine2.text = "NORTH CAROLINA  ·  " + d;
                 RefreshSkipLabel();

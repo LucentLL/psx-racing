@@ -883,7 +883,7 @@ namespace PSXRacing.LifeSim
             void Begin(bool firstDrive)
             {
                 wizFirstDrive = firstDrive;
-                LifeSimManager.StartNewGame(chosen, wizAge, wizJob);
+                LifeSimManager.StartNewGame(chosen, wizAge, wizJob, LifeRules.NewGameDay);   // (12-13) 1 June
                 // R1c-B: the plan picked on the job card, at hire.
                 if (Insurance.HealthOn) Insurance.ChoosePlan(LifeSimManager.State, wizPlan);
                 Destroy(root.gameObject);
@@ -5585,7 +5585,7 @@ namespace PSXRacing.LifeSim
             var b = DateAt(start + 6);
             return LifeRules.WeekDayNames[0] + " " + a.Day + " " + LifeRules.MonthShort[a.Month - 1] +
                    "  –  " + LifeRules.WeekDayNames[6] + " " + b.Day + " " +
-                   LifeRules.MonthShort[b.Month - 1] + " " + b.Year;
+                   LifeRules.MonthShort[b.Month - 1] + " " + LifeRules.YearOnScreen(b);   // (12-13) "199X"
         }
 
         void StepWeek(int step)

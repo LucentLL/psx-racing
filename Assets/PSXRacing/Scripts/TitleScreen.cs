@@ -534,7 +534,7 @@ namespace PSXRacing
             MenuKit.Label(canvas.transform, Application.productName.ToUpperInvariant(), 64,
                 new Vector2(0f, 1f), new Vector2(48f, -56f), TextAnchor.MiddleLeft,
                 MenuKit.Accent, 900f, 80f, bold: true);
-            MenuKit.Label(canvas.transform, "NORTH CAROLINA  ·  1999", MenuKit.Body,
+            MenuKit.Label(canvas.transform, "NORTH CAROLINA  ·  " + LifeRules.YearText, MenuKit.Body,   // (12-13) "199X"
                 new Vector2(0f, 1f), new Vector2(52f, -112f), TextAnchor.MiddleLeft,
                 MenuKit.Dim, 600f);
 
