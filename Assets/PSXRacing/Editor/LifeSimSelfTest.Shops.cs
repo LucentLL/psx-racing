@@ -21,7 +21,7 @@ namespace PSXRacing.EditorTools
                 // ---- v32 ----
                 var old = JsonUtility.FromJson<LifeState>("{\"saveVersion\":31,\"day\":40,\"cars\":[{\"id\":\"a\",\"displayName\":\"A\"},{\"id\":\"b\",\"displayName\":\"B\"}]}");
                 LifeSimManager.Migrate(old);
-                Check(old.saveVersion == 32 && new LifeState().saveVersion == 32, "a v31 save is stamped v32, the current version", old.saveVersion);
+                Check(old.saveVersion >= 32 && old.saveVersion == new LifeState().saveVersion, "a v31 save comes through the v32 step to the current version", old.saveVersion);
                 bool home = old.cars.Count == 2;
                 foreach (var c in old.cars) home &= c.standAt == "" && !CarWhere.Away(old, c);
                 Check(home, "the v32 step: every car starts at home");

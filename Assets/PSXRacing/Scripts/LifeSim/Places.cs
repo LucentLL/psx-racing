@@ -418,7 +418,7 @@ namespace PSXRacing.LifeSim
                     new Place { id = "insurer", kind = PlaceKind.Insurer, name = HomeCalls.InsurerName, site = "crown-state-mutual",
                         blurb = "Car insurance. Policy holders with full cover: a tow or fuel brought, free, " +
                                 HomeCalls.RoadsideFreePerMonth + " times a month.",
-                        at = new Vector2(0.16f, 0.44f), isPublic = true },
+                        at = new Vector2(0.08f, 0.52f), isPublic = true },
                 };
                 for (int i = 0; i < Clubs.All.Length; i++)
                 {
