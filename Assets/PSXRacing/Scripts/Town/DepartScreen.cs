@@ -169,10 +169,12 @@ namespace PSXRacing.Town
             // and the row the street's junction used to carry lives here.
             bool paperHere = !fromTown || TownLayout.HomeInTown;
             // DRIVING TO THE HIDDEN SHOPS (round MENU-OPEN, 2026-12-13): once known they
-            // are destinations - ONE more row (a phone's column holds five), two
-            // buttons in it when both are known. From your own street, with no order aboard.
+            // are destinations. They are IN TOWN, so they stand beside IN TOWN on its
+            // row - no row more (five two-line rows do not fit the handheld column, which
+            // is also the owner's own window). From your own street, with no order aboard.
             var hiddenShops = !carrying && !fromTown ? Relations.DrivableShops(S) : new System.Collections.Generic.List<Place>();
-            SetRowBudget(DoorCount(carrying, fromTown, Edition.HasCharlotte, paperHere) + (hiddenShops.Count > 0 ? 1 : 0), y);
+            sameRow.Clear();
+            SetRowBudget(DoorCount(carrying, fromTown, Edition.HasCharlotte, paperHere), y);
 
             if (carrying && PizzaRun.LocalDrop)
             {
@@ -213,18 +215,20 @@ namespace PSXRacing.Town
                              : "Not enough fuel to get there.",
                     canDrive, () => Leave("drivehome"));
             else
+            {
                 // On a meet night the row says so: the lot is in town, and this
                 // is the last place the player is asked where they are going.
-                Row(panel, ref y, "IN TOWN",
+                string townBlurb =
                     !canDrive ? "Not enough fuel to get there."
                     : CarMeets.OnNow(S) ? "Car meet tonight at " + CarMeets.PlaceName.ToLowerInvariant() +
                                           " — east end of the main street."
                     : Clubs.AnyMeetNow(S) ? "A club meet at " + CarMeets.PlaceName.ToLowerInvariant() +
                                             " — east end of the main street."
-                    : "The shop, the pumps, the lot and the yard. A few minutes down the road.",
-                    canDrive, () => { Relations.DriveDest = ""; Leave("town"); });
-
-            if (hiddenShops.Count > 0) HiddenRow(panel, ref y, hiddenShops, canDrive);
+                    : hiddenShops.Count > 0 ? "The shops and the yard, or straight to a door with no sign: it is marked for you."
+                    : "The shop, the pumps, the lot and the yard. A few minutes down the road.";
+                if (hiddenShops.Count > 0) TownRowWithShops(panel, ref y, townBlurb, canDrive, hiddenShops);
+                else Row(panel, ref y, "IN TOWN", townBlurb, canDrive, () => { Relations.DriveDest = ""; Leave("town"); });
+            }
 
             // Hidden outright while carrying, not greyed: two shut doors
             // explain themselves less well than their absence beside MAKE THE
@@ -302,6 +306,30 @@ namespace PSXRacing.Town
             // three doors and walk through none of them.
             var rows = MenuNav.Collect(panel);
             MenuNav.Column(rows);
+            // The doors that share IN TOWN's row: LEFT and RIGHT between them (round MENU-OPEN).
+            // UP and DOWN leave the row whole: down to the door under it, up to what was above IN TOWN.
+            if (sameRow.Count > 1)
+            {
+                int last = rows.IndexOf(sameRow[sameRow.Count - 1]);
+                UnityEngine.UI.Selectable under = last >= 0 && last + 1 < rows.Count ? rows[last + 1] : null;
+                UnityEngine.UI.Selectable above = sameRow[0].navigation.selectOnUp;
+                for (int i = 0; i < sameRow.Count; i++)
+                {
+                    var nav = sameRow[i].navigation;
+                    nav.mode = UnityEngine.UI.Navigation.Mode.Explicit;
+                    nav.selectOnLeft = i > 0 ? sameRow[i - 1] : null;
+                    nav.selectOnRight = i < sameRow.Count - 1 ? sameRow[i + 1] : null;
+                    nav.selectOnUp = above;
+                    if (under != null) nav.selectOnDown = under;
+                    sameRow[i].navigation = nav;
+                }
+                if (under != null)
+                {
+                    var un = under.navigation;
+                    un.selectOnUp = sameRow[0];
+                    under.navigation = un;
+                }
+            }
             if (rows.Count > 0)
             {
                 MenuNav.Select(rows[0]);
@@ -310,31 +338,45 @@ namespace PSXRacing.Town
             }
         }
 
+        /// <summary>The buttons that share IN TOWN's row (round MENU-OPEN), for
+        /// the pad's LEFT and RIGHT between them.</summary>
+        readonly System.Collections.Generic.List<UnityEngine.UI.Button> sameRow = new System.Collections.Generic.List<UnityEngine.UI.Button>();
+
         /// <summary>
-        /// The known hidden shops as destinations (round MENU-OPEN): one row,
-        /// a button for each. Picking one is the drive into town with its door
-        /// marked (Relations.DriveDest; TownWorld puts the pin and the prompt there).
+        /// IN TOWN with the known hidden shops beside it (round MENU-OPEN): they
+        /// are in town, so they are doors on the same row, one line under them.
+        /// Picking a shop is the same drive into town with its door marked
+        /// (Relations.DriveDest; TownWorld puts the pin and the prompt there).
         /// </summary>
-        void HiddenRow(RectTransform panel, ref float y, System.Collections.Generic.List<Place> shops, bool canDrive)
+        void TownRowWithShops(RectTransform panel, ref float y, string blurb, bool canDrive,
+                              System.Collections.Generic.List<Place> shops)
         {
             float btnH = Mathf.Clamp(rowPitch - 32f, 40f, 46f);
             float blurbH = rowPitch - btnH - 2f;
             int n = Mathf.Min(2, shops.Count);
-            float w = n == 1 ? 460f : 224f;
-            for (int i = 0; i < n; i++)
+            const float Gap = 8f;
+            var widths = new float[n + 1];
+            widths[0] = n == 1 ? 200f : 150f;
+            float total = widths[0];
+            for (int i = 0; i < n; i++) { widths[i + 1] = shops[i].name.Length * 12f + 30f; total += Gap + widths[i + 1]; }
+            if (n == 1 && total < 460f) { widths[1] += 460f - total; total = 460f; }   // one shop: the row is as wide as the others
+            float left = -total * 0.5f;
+            for (int i = 0; i <= n; i++)
             {
-                var p = shops[i];
-                float x = n == 1 ? 0f : (i == 0 ? -118f : 118f);
-                var b = MenuKit.Button(panel, p.name, new Vector2(0.5f, 1f), new Vector2(x, y),
-                    new Vector2(w, btnH), canDrive ? (UnityEngine.Events.UnityAction)(() => { Relations.DriveDest = p.id; Leave("town"); }) : null, 20,
+                var p = i > 0 ? shops[i - 1] : null;
+                string dest = p != null ? p.id : "";
+                var b = MenuKit.Button(panel, p != null ? p.name : "IN TOWN", new Vector2(0.5f, 1f),
+                    new Vector2(left + widths[i] * 0.5f, y), new Vector2(widths[i], btnH),
+                    canDrive ? (UnityEngine.Events.UnityAction)(() => { Relations.DriveDest = dest; Leave("town"); }) : null, 20,
                     canDrive ? (Color?)null : MenuKit.BtnBgDisabled);
-                b.gameObject.name = "Btn_depart_" + p.id;
-                MenuKit.FitOneLine(b.GetComponentInChildren<UnityEngine.UI.Text>(), w - 16f);
+                if (p != null) b.gameObject.name = "Btn_depart_" + p.id;
+                MenuKit.FitOneLine(b.GetComponentInChildren<UnityEngine.UI.Text>(), widths[i] - 16f);
+                sameRow.Add(b);
+                left += widths[i] + Gap;
             }
             y -= btnH + 2f;
-            MenuKit.Label(panel, !canDrive ? "Not enough fuel to get there."
-                : n == 1 ? "In town. No sign on it: the door is marked for you." : "In town. No sign on either: the door is marked for you.",
-                14, new Vector2(0.5f, 1f), new Vector2(0f, y), TextAnchor.MiddleCenter, MenuKit.Dim, 700f, height: blurbH);
+            MenuKit.Label(panel, blurb, 14, new Vector2(0.5f, 1f), new Vector2(0f, y),
+                TextAnchor.MiddleCenter, MenuKit.Dim, 700f, height: blurbH);
             y -= blurbH;
         }
 

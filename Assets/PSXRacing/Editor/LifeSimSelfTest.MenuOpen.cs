@@ -197,17 +197,10 @@ namespace PSXRacing.EditorTools
                 HomeMenu.On = false;
                 Check(!Relations.Drivable(s, night), "LAB homemenu OFF: no counter to drive to");
                 HomeMenu.On = true;
-                // One more door on the departure screen still fits a phone's column.
-                {
-                    const float FirstY = -128f;
-                    float phone = MenuKit.DesignHeightHandheld;
-                    float panel = phone - PSXRacing.Town.DepartScreen.PanelInset;
-                    int doors = PSXRacing.Town.DepartScreen.DoorCount(false, false, true, true) + 1;
-                    float pitch = PSXRacing.Town.DepartScreen.PitchFor(doors, FirstY, phone);
-                    float used = Mathf.Abs(FirstY) + doors * pitch + PSXRacing.Town.DepartScreen.WayOut;
-                    Check(doors == 5 && used <= panel - PSXRacing.Town.DepartScreen.BottomMargin,
-                          "the departure screen: five doors (the hidden shops' row) and the way out fit a phone's column", used + " of " + panel);
-                }
+                // On the departure screen the hidden shops stand beside IN TOWN on its row: no door more.
+                Check(PSXRacing.Town.DepartScreen.DoorCount(false, false, true, true) == 4,
+                      "the departure screen: the hidden shops share IN TOWN's row (four doors from your street, as before)",
+                      PSXRacing.Town.DepartScreen.DoorCount(false, false, true, true));
             }
             finally
             {
