@@ -68,7 +68,7 @@ namespace PSXRacing
         public static int Sky => EnvInt("PSX_INTRO_SKY", (int)SkyKind.Overcast, 0, 2);
         /// <summary>A PREVIEW only: PSX_INTRO_DAY=288 (15 October 1999) shows the opening on another day of the
         /// calendar (its season and its date on the caption). The career's own start is never changed here:
-        /// that is the owner's decision (it starts on day 1, Friday 1 January 1999).</summary>
+        /// that is the owner's decision (12-13: LifeRules.NewGameDay, Tuesday 1 June; the year prints as 199X).</summary>
         public static int PreviewDay => EnvInt("PSX_INTRO_DAY", 0, 0, 3650);
 
         // =================== the numbers ===================
@@ -768,7 +768,9 @@ namespace PSXRacing
             /// <summary>The drive's own UI: the date on the caption and the card, the skip prompt's words.</summary>
             public void BuildStageUI(System.DateTime date)
             {
-                string d = date.ToString("dddd d MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture).ToUpperInvariant();
+                // (12-13) the year as the game prints it: "TUESDAY 1 JUNE 199X"
+                string d = date.ToString("dddd d MMMM", System.Globalization.CultureInfo.InvariantCulture).ToUpperInvariant() +
+                           " " + LifeRules.YearOnScreen(date);
                 if (captionLine2 != null) captionLine2.text = "LITTLE SWITZERLAND  ·  " + d;
                 if (cardLine2 != null) cardLine2.text = "NORTH CAROLINA  ·  " + d;
                 RefreshSkipLabel();

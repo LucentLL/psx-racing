@@ -292,6 +292,13 @@ namespace PSXRacing
                 look = "Start gates in Charlotte grow out of the distance instead of switching on at 450 m.",
                 env = new[] { "PSX_GATEFADE" }, members = new[] { "CityRaceStarts.FadeIn" },
             });
+            // race-flow (12-13): "races show the cars on road while city is still loading" (RaceFlow.cs)
+            Register(new LabRow
+            {
+                id = "raceflow", group = LabGroup.World, name = "RACE START: LOADING SCREEN, THEN THE GRID", when = LabWhen.NextLoad,
+                look = "A race or a tape: a loading screen until the course, the roadside and the rivals' route are all built, then a few seconds over the cars on the grid (any button skips), then the racing camera and the countdown. OLD: the cars on the road while the city builds round them.",
+                env = new[] { "PSX_RACEFLOW" }, members = new[] { "RaceFlow.On" },
+            });
             Register(new LabRow
             {
                 id = "fall2", group = LabGroup.World, name = "FALL COLOURS 2", when = LabWhen.BuiltIn,

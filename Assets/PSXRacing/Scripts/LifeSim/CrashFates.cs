@@ -120,6 +120,17 @@ namespace PSXRacing.LifeSim
         public static int OutcomeOf(float score) =>
             score >= DeathAt ? Death : score >= HospitalAt ? Hospital : score >= ConcussAt ? Concussion : None;
 
+        /// <summary>TEST RULES (owner 2026-12-13, the bench's RULES page; a debug career only, the
+        /// identity anywhere else): what the career's switches leave of an outcome. DEATH off: a fatal
+        /// score is the worst hospital injury. CONCUSSION off: nothing short of death (no blackout, no
+        /// hospital). Both off: nobody is hurt.</summary>
+        public static int Gate(LifeState s, int outcome)
+        {
+            if (outcome == Death && DebugCarOps.DeathOff(s)) outcome = Hospital;
+            if ((outcome == Concussion || outcome == Hospital) && DebugCarOps.ConcussionOff(s)) outcome = None;
+            return outcome;
+        }
+
         public struct Stay { public int tier, hospitalDays, recoveryDays, bill; public string what; }
 
         /// <summary>A hospital-level score as one stay, 1999 prices (pure).</summary>
@@ -178,7 +189,7 @@ namespace PSXRacing.LifeSim
             if (sc <= inc.injScore) return;
             inc.injScore = sc;
             int was = inc.injury;
-            inc.injury = OutcomeOf(sc);
+            inc.injury = Gate(LifeSimManager.State, OutcomeOf(sc));   // (12-13) the bench's RULES
             if (inc.injury >= Concussion && inc.injury > was)
             {
                 Debug.Log("[Fates] " + OutcomeName(inc.injury) + ": score " + sc.ToString("0.0") + " (" +
@@ -239,10 +250,13 @@ namespace PSXRacing.LifeSim
         {
             if (s == null || car == null || r == null) return;
             if (s.fate == null) s.fate = new CrashFate();
-            if (InjuryOn && r.inj > None && r.injScore > s.fate.pendingScore && !s.fate.dead)
+            // (12-13) the bench's RULES: read again here, so a rule switched off before the drive is
+            // banked still holds; with every rule on this is OutcomeOf(r.injScore), as before
+            int o = Gate(s, OutcomeOf(r.injScore));
+            if (InjuryOn && r.inj > None && o > None && r.injScore > s.fate.pendingScore && !s.fate.dead)
             {
                 var f = s.fate;
-                f.pending = OutcomeOf(r.injScore);
+                f.pending = o;
                 f.pendingScore = r.injScore;
                 f.pendingDay = s.day;
                 f.pendingCar = car.displayName ?? "";
@@ -283,10 +297,11 @@ namespace PSXRacing.LifeSim
         {
             if (s == null || s.fate == null || s.fate.pending == None || s.fate.dead) return false;
             var f = s.fate;
-            int o = f.pending;
+            int o = Gate(s, f.pending);   // (12-13) the bench's RULES
             float score = f.pendingScore;
             f.pending = None;
             f.pendingScore = 0f;
+            if (o == None) { LifeSimManager.Save(); return false; }   // switched off since the crash: nothing happened
             if (o == Concussion)
             {
                 s.calendarLog.Add(LifeRules.LogDate(s.day) + ": blacked out at the wheel after the crash " + f.pendingWhere + " — a concussion");

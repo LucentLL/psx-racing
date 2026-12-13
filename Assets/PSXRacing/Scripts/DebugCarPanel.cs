@@ -53,7 +53,7 @@ namespace PSXRacing
         /// this component happens to run first.</summary>
         public int ClosedFrame { get; private set; } = -1;
 
-        public enum Page { Faults, Parts, World, Car, Map }
+        public enum Page { Faults, Parts, World, Car, Map, Rules }
         Page page = Page.Faults;
 
         /// <summary>
@@ -76,7 +76,7 @@ namespace PSXRacing
         /// index). For the preview tool, which cannot press the make's button.</summary>
         public void PreviewMake(string make) => carMake = make;
 
-        static readonly string[] TabKeys = { "tab_faults", "tab_parts", "tab_world", "tab_car", "tab_map" };
+        static readonly string[] TabKeys = { "tab_faults", "tab_parts", "tab_world", "tab_car", "tab_map", "tab_rules" };
 
         /// <summary>Draw the MAP page with no city drive under it (the
         /// preview tool, like <see cref="forceDrivePages"/>).</summary>
@@ -98,6 +98,8 @@ namespace PSXRacing
             if (career && drive) list.Add(Page.Car);
             if (forceMapPage || (drive && City.CityWorld.Active != null && FindAnyObjectByType<City.CityMode>() != null))
                 list.Add(Page.Map);
+            // (12-13) the test rules (DEATH, CONCUSSION, VEHICLE DAMAGE): a career's, in the garage and in a drive
+            if (career) list.Add(Page.Rules);
             return list;
         }
 
@@ -320,12 +322,20 @@ namespace PSXRacing
             float tabW = (ColW - Gap * (tabs - 1)) / tabs;
             // The counts ride in the caption only while there is room for
             // them: a quarter of a 4:3 canvas holds fifteen capitals.
+            // (12-13, the sixth tab) Each caption in the longest form its tab holds: the full one, a
+            // short one ("FAULTS 5"), the bare word. Nothing is cut with an ellipsis.
+            int tabFit = CapsFit(tabW - 16f);
+            string Fit(string full, string shorter, string bare) =>
+                full.Length <= tabFit ? full : shorter.Length <= tabFit ? shorter : bare;
+            int stages = car != null && spec != null ? Upgrades.TotalStages(car) : -1;
+            bool rulesOff = DebugCarOps.RulesLine(s) != null;
             string[] captions =
             {
-                "FAULTS" + (faults > 0 ? "  (" + faults + (drive ? ")" : " ON)") : ""),
-                (drive ? "PARTS" : "PARTS + STAGES") +
-                    (car != null && spec != null ? "  (" + Upgrades.TotalStages(car) + ")" : ""),
+                faults > 0 ? Fit("FAULTS  (" + faults + (drive ? ")" : " ON)"), "FAULTS " + faults, "FAULTS") : "FAULTS",
+                stages >= 0 ? Fit((drive ? "PARTS" : "PARTS + STAGES") + "  (" + stages + ")", "PARTS " + stages, "PARTS")
+                            : Fit(drive ? "PARTS" : "PARTS + STAGES", "PARTS", "PARTS"),
                 "WORLD", "CAR", "MAP",
+                rulesOff ? Fit("RULES  (OFF)", "RULES OFF", "RULES") : "RULES",
             };
             for (int i = 0; i < tabs; i++)
             {
@@ -381,6 +391,7 @@ namespace PSXRacing
             if (page == Page.World) BuildWorld();
             else if (page == Page.Map) BuildMap();
             else if (s != null && page == Page.Car) BuildCar(s, car);
+            else if (s != null && page == Page.Rules) BuildRules(s);
             else if (s == null || car == null)
                 MenuKit.Label(content, "There is no car to work on.", MenuKit.Body,
                     new Vector2(0.5f, 1f), new Vector2(ColL, -20f), TextAnchor.MiddleLeft,
@@ -1007,6 +1018,49 @@ namespace PSXRacing
                 new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
                 MenuKit.Dim, ColW, height: 26f);
             y -= 30f;
+        }
+
+        // ---- RULES ---------------------------------------------------------
+
+        /// <summary>
+        /// The test rules (owner, 2026-12-13: "There needs to be options to
+        /// disable "death", "concussion", and "vehicle damage" in Debug menu
+        /// for more efficient testing."). Three switches, each ON = the normal
+        /// game, kept in the career's save; what each one gates is written at
+        /// <see cref="DebugCarOps.RuleOn"/>. One row each: the switch, and
+        /// under it one line saying what the state it is in does.
+        /// </summary>
+        void BuildRules(LifeState s)
+        {
+            float y = -8f;
+            MenuKit.Label(content,
+                Clip(note ?? "For testing. All three ON is the normal game. Kept with this career, also after a restart.",
+                     LowerFit(ColW)),
+                MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
+                note != null ? MenuKit.Accent : MenuKit.Dim, ColW, height: 28f);
+            y -= 40f;
+            float bw = Mathf.Min(ColW, 520f);
+            const float CellH = 50f;
+            for (int i = 0; i < DebugCarOps.RuleCount; i++)
+            {
+                int k = i;
+                bool on = DebugCarOps.RuleOn(s, k);
+                var b = Named(MenuKit.Button(content, DebugCarOps.RuleNames[k] + ":  " + (on ? "ON" : "OFF"),
+                    new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(ColL, bw), y), new Vector2(bw, CellH), () =>
+                    {
+                        bool to = !DebugCarOps.RuleOn(s, k);
+                        DebugCarOps.SetRule(s, k, to);
+                        dirty = true;   // the career's save, written once when the bench closes
+                        note = DebugCarOps.RuleNames[k] + " is " + (to ? "ON" : "OFF") + " from now on";
+                        Rebuild();
+                    }, 20), "rule_" + k);
+                if (!on) MenuKit.MarkTab(b, true);   // lit = off the normal game
+                y -= CellH + 6f;
+                MenuKit.Label(content, Clip(on ? DebugCarOps.RuleOnText[k] : DebugCarOps.RuleOffText[k], LowerFit(ColW)),
+                    MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
+                    on ? MenuKit.Dim : MenuKit.Accent, ColW, height: 26f);
+                y -= 40f;
+            }
         }
 
         // ---- MAP -----------------------------------------------------------

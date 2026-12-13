@@ -336,7 +336,7 @@ namespace PSXRacing.EditorTools
                            ", near misses " + h.nearMisses + ", margin " + h.margin.ToString("0.00") + "  price $" + Tapes.Price(h));
             Check(h.cars.Count == rp.TrackCount && h.cars[h.playerIndex].player, "the field is on the label, the player's car marked",
                   h.cars.Count + " cars, player #" + h.playerIndex);
-            Check(Camcorder.DateStamp(h.day) == "NOV 16 1999", "the career's date is on it", Camcorder.DateStamp(h.day));
+            Check(Camcorder.DateStamp(h.day) == "NOV 16 199X", "the career's date is on it", Camcorder.DateStamp(h.day));
 
             // The tape is the recording, at 15 Hz.
             var back = Tapes.Load(h.path, out var tt, out var ff, out string why);

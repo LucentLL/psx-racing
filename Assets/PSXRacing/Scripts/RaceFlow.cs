@@ -1,0 +1,580 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UI;
+using PSXRacing.LifeSim;
+
+namespace PSXRacing
+{
+    /// <summary>
+    /// THE RACE'S OPENING (owner, 2026-12-13: "I don't like that races show the
+    /// cars on road while city is still loading. There should be a loading
+    /// screen until all things are loaded. Then overview of cars, then racing
+    /// camera view. This issue carries over into replays where cars just sit
+    /// still until world loads, then countdown, then race start.").
+    ///
+    /// BEFORE (LAB row OLD): the scene opens on the chase camera behind the
+    /// player's car on the grid with the HUD up; a city course builds round
+    /// the cars in view under a white "LOADING COURSE n%" line while the
+    /// countdown is held (CityWorld.PreloadCourse + CheckpointRace's fields);
+    /// when the hold lets go the ring's off-course tiles, the trees' frames and
+    /// the far buildings are still arriving through the 3-2-1. A tape (the VCR)
+    /// waits on the same hold with its cars parked on the half-built road.
+    ///
+    /// NOW (LAB row NEW, the default):
+    ///   1 LOADING  a plain screen in the menu's look (the venue's name, a bar
+    ///              and a line that say what is being built, from the streaming
+    ///              code's own counts) covers the scene from its first frame.
+    ///              LOADED is read, never timed: the holds already on the
+    ///              countdown are off (the course's tiles, the rivals' route
+    ///              fields) AND the city's own queues are empty (WorldLoad: no
+    ///              ring tile wanted round the player or a rival, no tile job
+    ///              open, no tree frame waiting, no filling station queued) for
+    ///              LoadedFrames frames running; then, for at most SoftSeconds
+    ///              more, the tile fades run out and the far buildings' open
+    ///              chunk is built. The queues are CityWorld's private state,
+    ///              READ BY REFLECTION: nothing under Scripts/City is edited,
+    ///              because every file there is in the baked city's fingerprint
+    ///              (CityTileBake.CodeDirs) and a touched one makes the shipped
+    ///              bake STALE - a 6.5 GB re-bake for a loading screen. A
+    ///              mountain stage streams nothing: its screen stands for the
+    ///              first MinFrames frames only.
+    ///              TIMEOUT: StallSeconds with no count moving, or MaxSeconds in
+    ///              all, and the screen lifts with every hold released - a stuck
+    ///              load cannot hang the race (it logs what was still pending).
+    ///   2 OVERVIEW the cars on the grid (a race only): the HUD off, the lens
+    ///              in front of the pole car looking back down the grid, then
+    ///              behind the last car looking up the road, OverviewSeconds in
+    ///              all, the starting order beside it; any key, button, click
+    ///              or tap skips it. None existed before; this one is new.
+    ///              A delivery from a standing start has no grid: none shown.
+    ///   3 the racing camera, the countdown, the start - untouched.
+    /// A TAPE gets 1 and then plays (TapePlayback waits on the same hold).
+    ///
+    /// NOT COVERED (as before): a rolling start (a delivery leaves at speed, no
+    /// countdown to hold), free roam, the title screen's drive and NEW GAME's
+    /// opening. A tool's batch run keeps the old start unless PSX_RACEFLOW=1,
+    /// like NewGameIntro: their shots are timed from the scene's first frame.
+    /// </summary>
+    [DefaultExecutionOrder(10000)]   // its LateUpdate after the chase rig's: the overview takes the lens it placed
+    public sealed class RaceFlow : MonoBehaviour
+    {
+        static string Env(string k) => System.Environment.GetEnvironmentVariable(k);
+        /// <summary>LAB row "raceflow" (next load). PSX_RACEFLOW=0: the old start; =1: the new one in a tool's batch run too.</summary>
+        public static bool On = Env("PSX_RACEFLOW") != "0";
+        public static bool Enabled =>
+            ForTools ?? (On && (Env("PSX_RACEFLOW") == "1" || !(Application.isBatchMode || PerfTour.Active || DoorTour.Active || ShotLink.Active)));
+        /// <summary>A tool's own choice for its run (the play check's OLD and NEW legs in one session): it
+        /// overrides the row and the batch rule. The LAB keeps a NEXT LOAD row's choice and writes it back
+        /// into <see cref="On"/> at every level load, so a tool cannot simply set On. Null in the game.</summary>
+        public static bool? ForTools;
+
+        public enum Phase { Loading, Overview, Done }
+        public static RaceFlow Active { get; private set; }
+        public Phase Now { get; private set; } = Phase.Loading;
+        /// <summary>The loading screen is up: CityWorld's own "LOADING COURSE" line stands down.</summary>
+        public static bool Covering => Active != null && Active.loadCanvas != null;
+
+        /// <summary>No count moved for this long: the load is stuck. And the most the screen ever stands.</summary>
+        public const float StallSeconds = 60f, MaxSeconds = 300f;
+        /// <summary>The most the fades and the far buildings are waited for once the world round the cars is whole.</summary>
+        public const float SoftSeconds = 8f;
+        public const float OverviewSeconds = 5f, SkipAfter = 0.5f, CutAt = 0.52f;
+        public const int MinFrames = 3, LoadedFrames = 3;
+        public const int SortOrder = 190;   // over every HUD canvas (150 and under), under the pause menu (200)
+
+        // ---- the play check's record ----
+        public static float LoadSeconds { get; private set; } = -1f;
+        public static float OverviewEndedAt { get; private set; } = -1f;
+        public static string EndReason { get; private set; } = "";
+        public static int MaxPendingSeen { get; private set; }
+
+        RaceManager rm;
+        bool tape;
+        System.Func<bool> prevHold;
+        float t0, lastMoveT, hardAt = -1f, overviewT, tapeWaitT = -1f;
+        int frames, okFrames, startPending, coverFrames;
+        long lastSig = -1;
+        /// <summary>The stall detector's reading of the two counts: it changes when either does (pure).</summary>
+        public static long Progress(int hard, int soft) => (long)hard * 1000003L + soft;
+        bool released;
+        Canvas loadCanvas, gridCanvas;
+        Image fill;
+        Text status;
+        float shown;
+        readonly List<Canvas> hidden = new List<Canvas>();
+        Camera cam;
+        ChaseCamera.View savedView;
+        bool viewTaken;
+        Vector3 front, rear, fwd, right;
+        bool gridKnown;
+
+        /// <summary>RaceManager.Start, last: the field is settled, the course is queued, a tape is on or not.</summary>
+        public static void Attach(RaceManager race)
+        {
+            if (race == null || !Enabled || Active != null) return;
+            if (RaceHandoff.TitleScreen || NewGameIntro.Instance != null || NewGameIntro.Pending) return;
+            if (race.RollingStart || race.State != RaceManager.RaceState.Countdown) return;
+            var f = race.gameObject.AddComponent<RaceFlow>();
+            f.rm = race;
+            f.tape = TapePlayback.Active;
+            f.Begin();
+        }
+
+        void Begin()
+        {
+            Active = this;
+            LoadSeconds = OverviewEndedAt = -1f;
+            EndReason = "";
+            MaxPendingSeen = 0;
+            t0 = lastMoveT = Time.realtimeSinceStartup;
+            // the countdown (and a tape's start) waits for this, chained onto whatever already holds it
+            prevHold = RaceManager.HoldCountdown;
+            RaceManager.HoldCountdown = () => !released;
+            var venue = TrackCatalog.At(RaceHandoff.TrackIndex);
+            string title = venue != null && !string.IsNullOrEmpty(venue.name) ? venue.name.ToUpperInvariant() : "RACE";
+            int field = 0;
+            foreach (var c in rm.allCars) if (c != null && c.gameObject.activeInHierarchy) field++;
+            string sub = tape ? "TAPE" : RaceHandoff.Delivery ? "DELIVERY" : field > 1 ? field + " CARS" : "TIME ATTACK";
+            loadCanvas = BuildLoadScreen(transform, title, sub, out fill, out status);
+            Debug.Log($"[RaceFlow] loading screen up: {title} ({sub}), holds chained: {(prevHold != null ? "yes" : "none")}");
+        }
+
+        void OnDestroy()
+        {
+            if (Active == this) Active = null;
+            ShowHud();
+        }
+
+        // =================== loading ===================
+
+        /// <summary>What is still to come, counted from the code that builds it, and the line that says so.
+        /// <paramref name="hard"/>: the world round the cars; soft: fades and far buildings.</summary>
+        int Pending(out int hard, out string line)
+        {
+            hard = 0;
+            line = "";
+            var w = City.CityWorld.Active;
+            if (w != null)
+            {
+                if (w.CourseLoading)
+                {
+                    hard += WorldLoad.CourseLeft(w);
+                    line = "BUILDING THE COURSE   " + WorldLoad.CourseDone(w) + " / " + WorldLoad.CourseTotal(w) + " TILES";
+                }
+                int rest = WorldLoad.Pending(w) - WorldLoad.CourseLeft(w);
+                if (rest > 0)
+                {
+                    hard += rest;
+                    if (line.Length == 0) line = "ROADSIDE, TREES AND STATIONS   " + rest + " TO GO";
+                }
+            }
+            if (prevHold != null && prevHold())
+            {
+                // CheckpointRace's fields (and the course, counted above)
+                if (w == null || !w.CourseLoading) { hard += 1; if (line.Length == 0) line = "PLANNING THE RIVALS' ROUTE"; }
+            }
+            if (frames < MinFrames) { hard += 1; if (line.Length == 0) line = "SETTING THE GRID"; }
+            int soft = 0;
+            if (w != null)
+            {
+                soft += WorldLoad.Fading;
+                if (WorldLoad.FarBusy(w)) soft += 1;
+                if (soft > 0 && line.Length == 0) line = "FAR BUILDINGS";
+            }
+            return hard + soft;
+        }
+
+        void Update()
+        {
+            if (Now == Phase.Loading) StepLoading();
+            else if (Now == Phase.Overview) StepOverview();
+        }
+
+        void StepLoading()
+        {
+            frames++;
+            float now = Time.realtimeSinceStartup;
+            if (tapeWaitT >= 0f)
+            {
+                // the tape is told to play: the screen stays until its first frame is on (or 2 s)
+                if (RaceReplay.Playing || now - tapeWaitT > 2f)
+                {
+                    DropCover();
+                    Finish("tape");
+                }
+                return;
+            }
+            int pending = Pending(out int hard, out string line);
+            if (pending > MaxPendingSeen) MaxPendingSeen = pending;
+            if (startPending < hard) startPending = hard;
+            // MOVED = either count changed. Never their sum: while a course builds the tile fades do not
+            // tick, so every tile built takes one off the queue and puts one on the fades - the sum stood
+            // still for the whole course and the first play check timed out at 60 s with 104 of 220 built.
+            long sig = Progress(hard, pending - hard);
+            if (sig != lastSig) { lastSig = sig; lastMoveT = now; }
+            okFrames = hard == 0 ? okFrames + 1 : 0;
+            if (hard == 0 && okFrames >= LoadedFrames && hardAt < 0f) hardAt = now;
+            if (hard > 0) hardAt = -1f;
+
+            // the bar: the share of the most ever waiting round the cars (the hard count) that is done; it
+            // never runs back. The fades and far buildings after it are the line's "FAR BUILDINGS", bar full.
+            float frac = startPending > 0 ? 1f - hard / (float)startPending : 1f;
+            shown = Mathf.Max(shown, Mathf.Clamp01(frac));
+            if (fill != null) fill.rectTransform.anchorMax = new Vector2(Mathf.Max(0.004f, shown), 1f);
+            if (status != null) status.text = line.Length > 0 ? line : "READY";
+
+            string why = null;
+            if (hardAt >= 0f && (pending == 0 || now - hardAt >= SoftSeconds)) why = pending == 0 ? "loaded" : "loaded (far buildings still arriving after " + SoftSeconds.ToString("0") + " s)";
+            else if (now - lastMoveT >= StallSeconds) why = "TIMEOUT: nothing moved for " + StallSeconds.ToString("0") + " s, " + pending + " pending (" + line + ")";
+            else if (now - t0 >= MaxSeconds) why = "TIMEOUT: " + MaxSeconds.ToString("0") + " s, " + pending + " pending (" + line + ")";
+            if (why == null) return;
+            EndLoading(why, now);
+        }
+
+        void EndLoading(string why, float now)
+        {
+            LoadSeconds = now - t0;
+            EndReason = why;
+            if (why.StartsWith("TIMEOUT")) Debug.LogWarning("[RaceFlow] " + why + " - the screen lifts and every hold is released");
+            Debug.Log($"[RaceFlow] {why} in {LoadSeconds:0.0} s ({frames} frames, most pending {MaxPendingSeen})");
+            if (tape)
+            {
+                // a tape plays from here: TapePlayback.Start is waiting on the hold
+                released = true;
+                RaceManager.HoldCountdown = null;
+                tapeWaitT = now;
+                if (status != null) status.text = "READY";
+                return;
+            }
+            // a delivery from a standing start is not a race: no grid to show, straight to the countdown
+            if (RaceHandoff.Delivery || !FindGrid()) { DropCover(); Finish(RaceHandoff.Delivery ? "delivery" : "no grid"); return; }
+            Now = Phase.Overview;
+            overviewT = 0f;
+            // THE CUT: the loading screen stays for the overview's first two frames, so the HUD is off and the
+            // lens is on the grid (its LateUpdate) before anything of the scene is seen
+            coverFrames = 2;
+            HideHud();
+            gridCanvas = BuildGridCard(transform, GridTitle(), GridRows());
+            var chase = FindAnyObjectByType<ChaseCamera>();
+            cam = chase != null ? chase.GetComponent<Camera>() : Camera.main;
+            Debug.Log("[RaceFlow] overview of the grid begins");
+        }
+
+        void Finish(string why)
+        {
+            released = true;
+            RaceManager.HoldCountdown = null;   // every hold is done with (or timed out): the countdown runs
+            Now = Phase.Done;
+            OverviewEndedAt = Time.realtimeSinceStartup - t0;
+            if (gridCanvas != null) { gridCanvas.enabled = false; Destroy(gridCanvas.gameObject); }
+            gridCanvas = null;
+            DropCover();
+            ShowHud();
+            if (viewTaken && savedView != ChaseCamera.Current) ChaseCamera.PreviewView(savedView);
+            viewTaken = false;
+            Debug.Log($"[RaceFlow] done ({why}) at {OverviewEndedAt:0.0} s: the racing camera, the countdown");
+            if (Active == this) Active = null;
+            Destroy(this);
+        }
+
+        // =================== the overview ===================
+
+        bool FindGrid()
+        {
+            var lead = rm.playerCar;
+            if (lead == null) return false;
+            fwd = lead.transform.forward;
+            right = lead.transform.right;
+            float best = float.MinValue, worst = float.MaxValue;
+            int n = 0;
+            foreach (var c in rm.allCars)
+            {
+                if (c == null || !c.gameObject.activeInHierarchy) continue;
+                float d = Vector3.Dot(c.transform.position, fwd);
+                if (d > best) { best = d; front = c.transform.position; }
+                if (d < worst) { worst = d; rear = c.transform.position; }
+                n++;
+            }
+            // the grid's own centre line: both ends moved onto the player's lateral mean
+            gridKnown = n > 0;
+            return gridKnown;
+        }
+
+        List<CarController> GridOrder()
+        {
+            var list = new List<CarController>();
+            foreach (var c in rm.allCars) if (c != null && c.gameObject.activeInHierarchy) list.Add(c);
+            Vector3 f = rm.playerCar != null ? rm.playerCar.transform.forward : Vector3.forward;
+            list.Sort((a, b) => Vector3.Dot(b.transform.position, f).CompareTo(Vector3.Dot(a.transform.position, f)));
+            return list;
+        }
+
+        string GridTitle()
+        {
+            var venue = TrackCatalog.At(RaceHandoff.TrackIndex);
+            return venue != null && !string.IsNullOrEmpty(venue.name) ? venue.name.ToUpperInvariant() : "RACE";
+        }
+
+        List<(string text, bool you)> GridRows()
+        {
+            var rows = new List<(string, bool)>();
+            var order = GridOrder();
+            for (int i = 0; i < order.Count && i < MaxRows; i++)
+            {
+                var c = order[i];
+                bool you = c == rm.playerCar;
+                rows.Add(((i + 1) + "   " + (you ? "YOU - " : "") + CarName(c), you));   // YOU first: a long name is what gets cut
+            }
+            return rows;
+        }
+
+        static string CarName(CarController c)
+        {
+            var spec = c.activeSpec;
+            if (spec != null && !string.IsNullOrEmpty(spec.name)) return spec.name.ToUpperInvariant();
+            var body = c.GetComponent<CarBody>();
+            var def = body != null ? body.Def : null;
+            return def != null && !string.IsNullOrEmpty(def.displayName) ? def.displayName.ToUpperInvariant() : "CAR";
+        }
+
+        void DropCover()
+        {
+            if (loadCanvas == null) return;
+            loadCanvas.enabled = false;
+            Destroy(loadCanvas.gameObject);
+            loadCanvas = null;
+        }
+
+        void StepOverview()
+        {
+            if (!viewTaken)
+            {
+                // from outside, a mounted view draws the car cut away for the seat: the chase rig for the overview
+                viewTaken = true;
+                savedView = ChaseCamera.Current;
+                if (savedView != ChaseCamera.View.Chase && savedView != ChaseCamera.View.Close) ChaseCamera.PreviewView(ChaseCamera.View.Chase);
+            }
+            if (loadCanvas != null) { if (--coverFrames <= 0) DropCover(); return; }
+            if (!PauseMenu.IsOpen) overviewT += Time.unscaledDeltaTime;
+            if (overviewT >= OverviewSeconds) { Finish("overview ran"); return; }
+            if (overviewT >= SkipAfter && !PauseMenu.IsOpen && AnyPress()) Finish("overview skipped");
+        }
+
+        /// <summary>Any key, any pad button, a click or a tap, this frame.</summary>
+        public static bool AnyPress()
+        {
+            var kb = Keyboard.current;
+            if (kb != null && kb.anyKey.wasPressedThisFrame && !kb.escapeKey.wasPressedThisFrame) return true;
+            var pad = Gamepad.current;
+            if (pad != null && (pad.buttonSouth.wasPressedThisFrame || pad.buttonEast.wasPressedThisFrame ||
+                                pad.buttonWest.wasPressedThisFrame || pad.buttonNorth.wasPressedThisFrame ||
+                                pad.leftShoulder.wasPressedThisFrame || pad.rightShoulder.wasPressedThisFrame ||
+                                pad.leftTrigger.wasPressedThisFrame || pad.rightTrigger.wasPressedThisFrame ||
+                                pad.selectButton.wasPressedThisFrame)) return true;
+            var mouse = Mouse.current;
+            if (mouse != null && mouse.leftButton.wasPressedThisFrame) return true;
+            var touch = Touchscreen.current;
+            return touch != null && touch.primaryTouch.press.wasPressedThisFrame;
+        }
+
+        /// <summary>The lens at <paramref name="t"/> (0..1) of the overview: in front of the pole car looking
+        /// back down the grid, then (a cut) behind the last car looking up the road. On the grid's own line,
+        /// over the road the cars stand on, never under it (pure but for the ground probe).</summary>
+        public static void OverviewPose(float t, Vector3 front, Vector3 rear, Vector3 fwd, out Vector3 pos, out Vector3 look)
+        {
+            Vector3 mid = Vector3.Lerp(front, rear, 0.5f);
+            // both shots on the line through the grid's middle, along the cars' own heading (it carries the grade)
+            Vector3 f0 = mid + fwd * Vector3.Dot(front - mid, fwd), r0 = mid + fwd * Vector3.Dot(rear - mid, fwd);
+            if (t < CutAt)
+            {
+                float u = Mathf.SmoothStep(0f, 1f, t / CutAt);
+                pos = f0 + fwd * Mathf.Lerp(7.5f, 11f, u) + Vector3.up * Mathf.Lerp(1.0f, 2.3f, u);
+                look = Vector3.Lerp(f0, r0, 0.35f) + Vector3.up * 0.55f;
+            }
+            else
+            {
+                float u = Mathf.SmoothStep(0f, 1f, (t - CutAt) / (1f - CutAt));
+                pos = r0 - fwd * Mathf.Lerp(6.5f, 9.5f, u) + Vector3.up * Mathf.Lerp(1.7f, 3.1f, u);
+                look = f0 + fwd * 18f + Vector3.up * 0.4f;
+            }
+        }
+
+        void LateUpdate()
+        {
+            if (Now != Phase.Overview || cam == null || !gridKnown) return;
+            OverviewPose(Mathf.Clamp01(overviewT / OverviewSeconds), front, rear, fwd, out Vector3 pos, out Vector3 look);
+            // never under the road: the ground under the lens, from well above it
+            if (Physics.Raycast(pos + Vector3.up * 1.5f, Vector3.down, out var hit, 6f, ~0, QueryTriggerInteraction.Ignore) &&
+                hit.collider != null && hit.collider.GetComponentInParent<CarController>() == null)
+                pos.y = Mathf.Max(pos.y, hit.point.y + 0.6f);
+            cam.transform.SetPositionAndRotation(pos, Quaternion.LookRotation((look - pos).normalized, Vector3.up));
+        }
+
+        void HideHud()
+        {
+            hidden.Clear();
+            foreach (var c in FindObjectsByType<Canvas>(FindObjectsInactive.Exclude))
+            {
+                if (c == null || !c.isRootCanvas || !c.enabled || c.renderMode == RenderMode.WorldSpace) continue;
+                string n = c.gameObject.name;
+                if (n == "DisplayCanvas" || n == "PauseCanvas" || n == "RaceFlowLoad" || n == "RaceFlowGrid" || c.sortingOrder >= 200) continue;
+                c.enabled = false;
+                hidden.Add(c);
+            }
+        }
+
+        void ShowHud()
+        {
+            foreach (var c in hidden) if (c != null) c.enabled = true;
+            hidden.Clear();
+        }
+
+        /// <summary>CityWorld draws its own white "LOADING COURSE n%" with IMGUI, which lies over every
+        /// canvas: while the loading screen is up its band (62-70% down the screen, kept empty by the
+        /// layout below) is painted over in the screen's own charcoal, from a nearer GUI depth.</summary>
+        void OnGUI()
+        {
+            if (loadCanvas == null) return;
+            GUI.depth = -500;
+            var old = GUI.color;
+            GUI.color = MenuKit.Bg;
+            GUI.DrawTexture(new Rect(0f, Screen.height * 0.615f, Screen.width, Screen.height * 0.09f), Texture2D.whiteTexture);
+            GUI.color = old;
+        }
+
+        /// <summary>
+        /// THE CITY'S LOAD STATE, read off the streaming code's own queues. They are private to
+        /// CityWorld / CityProxies / CityTileFade and stay so (see the class note: a file under
+        /// Scripts/City may not be edited for this), so they are read by reflection, bound once.
+        /// A field that is ever renamed reads as "nothing pending" and logs once; the self-test
+        /// pins every name (<see cref="Bound"/>), so a rename fails there, not in a race.
+        /// </summary>
+        public static class WorldLoad
+        {
+            const System.Reflection.BindingFlags Inst = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+            const System.Reflection.BindingFlags Stat = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+            static readonly System.Reflection.FieldInfo courseQueue = typeof(City.CityWorld).GetField("courseQueue", Inst);
+            static readonly System.Reflection.FieldInfo courseTotal = typeof(City.CityWorld).GetField("courseTotal", Inst);
+            static readonly System.Reflection.FieldInfo courseDone = typeof(City.CityWorld).GetField("courseDone", Inst);
+            static readonly System.Reflection.FieldInfo wanted = typeof(City.CityWorld).GetField("wanted", Inst);
+            static readonly System.Reflection.FieldInfo job = typeof(City.CityWorld).GetField("job", Inst);
+            static readonly System.Reflection.FieldInfo farNext = typeof(City.CityProxies).GetField("next", Inst);
+            static readonly System.Reflection.FieldInfo farJobOpen = typeof(City.CityProxies).GetField("jobOpen", Inst);
+            static readonly System.Reflection.FieldInfo ramps = typeof(City.CityTileFade).GetField("ramps", Stat);
+            static bool warned;
+
+            /// <summary>Every queue this reads was found by name (the self-test's pin).</summary>
+            public static bool Bound =>
+                courseQueue != null && courseTotal != null && courseDone != null && wanted != null && job != null &&
+                farNext != null && farJobOpen != null && ramps != null;
+            public static string Missing()
+            {
+                string m = "";
+                void Add(object f, string n) { if (f == null) m += (m.Length > 0 ? ", " : "") + n; }
+                Add(courseQueue, "CityWorld.courseQueue"); Add(courseTotal, "CityWorld.courseTotal"); Add(courseDone, "CityWorld.courseDone");
+                Add(wanted, "CityWorld.wanted"); Add(job, "CityWorld.job"); Add(farNext, "CityProxies.next");
+                Add(farJobOpen, "CityProxies.jobOpen"); Add(ramps, "CityTileFade.ramps");
+                return m;
+            }
+
+            static int Count(System.Reflection.FieldInfo f, object o)
+            {
+                if (f == null) { if (!warned) { warned = true; Debug.LogWarning("[RaceFlow] the city's load state could not be read: " + Missing()); } return 0; }
+                var c = f.GetValue(o) as System.Collections.ICollection;
+                return c != null ? c.Count : 0;
+            }
+            static int Int(System.Reflection.FieldInfo f, object o) => f != null ? (int)f.GetValue(o) : 0;
+
+            public static int CourseLeft(City.CityWorld w) => w != null ? Count(courseQueue, w) : 0;
+            public static int CourseTotal(City.CityWorld w) => w != null ? Int(courseTotal, w) : 0;
+            public static int CourseDone(City.CityWorld w) => w != null ? Int(courseDone, w) : 0;
+            /// <summary>Tiles the ring round the player and the rivals wanted and did not have at the
+            /// world's last full Update (its list is refilled every frame it streams).</summary>
+            public static int RingWanted(City.CityWorld w) => w != null ? Count(wanted, w) : 0;
+            public static bool JobOpen(City.CityWorld w) => w != null && job != null && job.GetValue(w) != null;
+            /// <summary>Everything the world still has to build or stand up round the cars: course tiles
+            /// queued, ring tiles wanted, a tile job open, tree frames waiting or open, stations queued.</summary>
+            public static int Pending(City.CityWorld w)
+            {
+                if (w == null) return 0;
+                return CourseLeft(w) + RingWanted(w) + (JobOpen(w) ? 1 : 0) + w.TreesPending + (w.TreeJobOpen ? 1 : 0) + w.StationsPending;
+            }
+            /// <summary>The far buildings have a chunk open or an upload under way.</summary>
+            public static bool FarBusy(City.CityWorld w)
+            {
+                var p = w != null ? w.Proxies : null;
+                if (p == null || farNext == null || farJobOpen == null) return false;
+                return farNext.GetValue(p) != null || (bool)farJobOpen.GetValue(p);
+            }
+            /// <summary>Tile, tree-frame and proxy shares still fading in.</summary>
+            public static int Fading => Count(ramps, null);
+        }
+
+        // =================== the two screens (also built by the preview tool, in edit mode) ===================
+
+        public const int MaxRows = 8;
+
+        /// <summary>The loading screen: the menu's charcoal, the venue in amber, a bar, one line under it.</summary>
+        public static Canvas BuildLoadScreen(Transform parent, string title, string sub, out Image fill, out Text status)
+        {
+            var canvas = MenuKit.Canvas(parent, "RaceFlowLoad", SortOrder);
+            var bg = MenuKit.Stretch(canvas.transform, "Bg", Vector2.zero, Vector2.one, 0f, 0f, 0f, 0f, MenuKit.Bg);
+            float W = MenuKit.HalfWidth * 2f;
+            float colW = Mathf.Min(W - 96f, 860f);
+            MenuKit.Label(bg, "NOW LOADING", MenuKit.Small, new Vector2(0.5f, 0.5f), new Vector2(0f, 158f),
+                TextAnchor.MiddleCenter, MenuKit.Dim, colW, 30f);
+            // the venue in the title size when it fits, a size down when it is a long one (never cut short of 49 letters)
+            bool big = title != null && title.Length <= Mathf.FloorToInt(colW / 29f);
+            MenuKit.Label(bg, Clip(title, Mathf.FloorToInt(colW / (big ? 29f : 17.6f))), big ? MenuKit.Title : MenuKit.Body, new Vector2(0.5f, 0.5f), new Vector2(0f, 110f),
+                TextAnchor.MiddleCenter, MenuKit.Accent, colW, 56f, bold: true);
+            MenuKit.Label(bg, Clip(sub, Mathf.FloorToInt(colW / 15f)), MenuKit.Small, new Vector2(0.5f, 0.5f), new Vector2(0f, 46f),
+                TextAnchor.MiddleCenter, Color.white, colW, 30f);
+            // the bar: a track and its fill (anchorMax.x = the share done)
+            var track = MenuKit.Stretch(bg, "Bar", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), -colW * 0.5f, -colW * 0.5f, -14f, 0f, MenuKit.BtnBg);   // (MenuKit.Stretch: right is inward-positive)
+            var f = MenuKit.Stretch(track, "Fill", Vector2.zero, new Vector2(0.004f, 1f), 0f, 0f, 0f, 0f, MenuKit.Accent);
+            fill = f.GetComponent<Image>();
+            status = MenuKit.Label(bg, "", MenuKit.Tiny, new Vector2(0.5f, 0.5f), new Vector2(0f, -36f),
+                TextAnchor.MiddleCenter, MenuKit.Dim, colW, 28f);
+            return canvas;
+        }
+
+        /// <summary>The overview's card: the venue, STARTING GRID, the order, the skip line. TOP RIGHT: the pause
+        /// button keeps the top left corner (it stays up, over this), and the HUD that lives top right is off.</summary>
+        public static Canvas BuildGridCard(Transform parent, string title, List<(string text, bool you)> rows)
+        {
+            var canvas = MenuKit.Canvas(parent, "RaceFlowGrid", SortOrder);
+            float W = MenuKit.HalfWidth * 2f;
+            float cardW = Mathf.Min(520f, W * 0.5f);
+            int fit = Mathf.Max(10, Mathf.FloorToInt((cardW - 28f) / 12.6f));
+            int n = Mathf.Min(rows != null ? rows.Count : 0, MaxRows);
+            float cardH = 78f + n * 27f + 40f;
+            var card = MenuKit.Stretch(canvas.transform, "Card", new Vector2(1f, 1f), new Vector2(1f, 1f), -(24f + cardW), 24f, -(20f + cardH), -20f, MenuKit.PanelBg);
+            // a long venue name: the part before its " - " (the loading screen has just said it whole)
+            int titleFit = Mathf.FloorToInt((cardW - 28f) / 15.5f);
+            if (title != null && title.Length > titleFit)
+            {
+                int cut = title.IndexOf(" - ", System.StringComparison.Ordinal);
+                if (cut < 0) cut = title.IndexOf(" \u2014 ", System.StringComparison.Ordinal);
+                if (cut > 0) title = title.Substring(0, cut);
+            }
+            MenuKit.Label(card, Clip(title, titleFit), MenuKit.Small, new Vector2(0f, 1f), new Vector2(14f, -8f),
+                TextAnchor.MiddleLeft, MenuKit.Accent, cardW - 28f, 30f, bold: true);
+            MenuKit.Label(card, "STARTING GRID", MenuKit.Tiny, new Vector2(0f, 1f), new Vector2(14f, -40f),
+                TextAnchor.MiddleLeft, MenuKit.Dim, cardW - 28f, 26f);
+            for (int i = 0; i < n; i++)
+                MenuKit.Label(card, Clip(rows[i].text, fit), MenuKit.Tiny, new Vector2(0f, 1f), new Vector2(14f, -72f - i * 27f),
+                    TextAnchor.MiddleLeft, rows[i].you ? MenuKit.Accent : Color.white, cardW - 28f, 26f);   // the player's row: amber, same weight (bold cut its name)
+            // the skip line, the card's last row (a strip of its own at the screen's foot sat on the debug line)
+            MenuKit.Label(card, "ANY BUTTON:  SKIP", MenuKit.Tiny, new Vector2(0f, 1f), new Vector2(14f, -78f - n * 27f),
+                TextAnchor.MiddleLeft, MenuKit.Dim, cardW - 28f, 26f);
+            return canvas;
+        }
+
+        static string Clip(string s, int max)
+        {
+            if (string.IsNullOrEmpty(s) || max < 4 || s.Length <= max) return s ?? "";
+            return s.Substring(0, max - 3).TrimEnd() + "...";
+        }
+    }
+}

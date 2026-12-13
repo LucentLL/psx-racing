@@ -135,6 +135,116 @@ namespace PSXRacing.EditorTools
             Debug.Log("[BenchPreview] done");
         }
 
+        /// <summary>The four sizes the owner judges a page at (rules of 12-13):
+        /// his own window, a wide phone, 16:9 and 4:3.</summary>
+        static readonly (string name, int w, int h)[] OwnerSizes =
+        {
+            ("owner_2000x1077", 2000, 1077),
+            ("phone_wide", 1998, 891),
+            ("landscape_16x9", 1280, 720),
+            ("tablet_4x3", 1024, 768),
+        };
+
+        /// <summary>
+        /// race-flow (2026-12-13): the bench's RULES page (DEATH, CONCUSSION,
+        /// VEHICLE DAMAGE) in a drive (six tabs) and in the garage (three),
+        /// all on and with two off, and every home page that prints the date
+        /// (the header, the week, the month) on 1 June of a new career, over
+        /// a year end and in the second year - the year is 199X on all of
+        /// them. Four sizes; the bench's pad-reach, overflow and clipped-text
+        /// lines print as in Capture. Writes Screenshots/raceflow/.
+        /// </summary>
+        public static void CaptureRules()
+        {
+            string outDir = Path.Combine(
+                Directory.GetParent(Application.dataPath).FullName, "Screenshots", "raceflow");
+            Directory.CreateDirectory(outDir);
+            LifeSimManager.DeleteSave();
+            // the wizard's own start: 1 June
+            LifeSimManager.StartNewGame("VINCE", 25, LifeRules.DefaultJobIndex, LifeRules.NewGameDay);
+            var st = LifeSimManager.State;
+            LifeRules.EnableDebug(st);
+            LifeRules.SeedFallbackCar(st);
+            var car = st.ActiveCar;
+            Debug.Log("[BenchPreview] a new career stands on " + LifeRules.DateLabel(st.day) + " (day " + st.day + ")");
+
+            Shoot(outDir, "rules_drive_on", car, DebugCarPanel.Page.Rules, sizes: OwnerSizes);
+            DebugCarOps.SetRule(st, DebugCarOps.RuleDeath, false);
+            DebugCarOps.SetRule(st, DebugCarOps.RuleDamage, false);
+            Shoot(outDir, "rules_drive_off", car, DebugCarPanel.Page.Rules, sizes: OwnerSizes);
+            Shoot(outDir, "rules_garage_off", car, DebugCarPanel.Page.Rules, sizes: OwnerSizes, drive: false);
+            // the worst case for the tab strip: a Charlotte drive's six tabs, faults on the car, a rule off
+            foreach (var id in new[] { "rotor_warp", "alignment", "ps_leak" })
+            {
+                var nf = FaultCatalog.MakeById(id, "jpn");
+                if (nf != null) car.faults.Add(nf);
+            }
+            Shoot(outDir, "rules_drive_map_off", car, DebugCarPanel.Page.Rules, sizes: OwnerSizes, map: true);
+            Shoot(outDir, "rules_faults_tab", car, DebugCarPanel.Page.Faults, sizes: OwnerSizes, map: true);
+            car.faults.Clear();
+            DebugCarOps.SetRule(st, DebugCarOps.RuleDeath, true);
+            DebugCarOps.SetRule(st, DebugCarOps.RuleDamage, true);
+
+            // the year, on every home page that prints it
+            LifeHomePreview.Shoot(outDir, "year_home", "main", sizes: OwnerSizes);
+            LifeHomePreview.Shoot(outDir, "year_week", "main", calView: "Week", sizes: OwnerSizes);
+            LifeHomePreview.Shoot(outDir, "year_month", "main", calView: "Month", sizes: OwnerSizes);
+            // a week that runs over the year end, and the second year
+            st.day = LifeRules.DayNumber(new System.DateTime(1999, 12, 30));
+            LifeHomePreview.Shoot(outDir, "yearend_home", "main", sizes: OwnerSizes);
+            LifeHomePreview.Shoot(outDir, "yearend_week", "main", calView: "Week", sizes: OwnerSizes);
+            st.day = LifeRules.DayNumber(new System.DateTime(2000, 1, 3));
+            LifeHomePreview.Shoot(outDir, "year2_home", "main", sizes: OwnerSizes);
+            LifeHomePreview.Shoot(outDir, "year2_month", "main", calView: "Month", sizes: OwnerSizes);
+
+            ShootRaceFlow(outDir);
+
+            RaceHandoff.ClearAll();
+            MenuKit.ScreenSizeOverride = Vector2.zero;
+            Debug.Log("[BenchPreview] rules done");
+        }
+
+        /// <summary>race-flow (12-13): the race's loading screen (part way, with the longest venue name
+        /// the catalog has) and the overview's STARTING GRID card (eight rows, the catalog's longest car
+        /// names) at the four sizes, over the tool's grey stage. Layout only: the play check films them
+        /// over a race.</summary>
+        static void ShootRaceFlow(string outDir)
+        {
+            string longestVenue = "UPTOWN LOOP";
+            for (int i = 0; i < TrackCatalog.Count; i++)
+            {
+                var d = TrackCatalog.All[i];
+                if (d != null && d.name != null && d.name.Length > longestVenue.Length) longestVenue = d.name.ToUpperInvariant();
+            }
+            var names = new List<string>();
+            foreach (var c in CarCatalog.All) if (c != null && !string.IsNullOrEmpty(c.name)) names.Add(c.name.ToUpperInvariant());
+            names.Sort((a, b) => b.Length.CompareTo(a.Length));
+            var rows = new List<(string text, bool you)>();
+            for (int i = 0; i < RaceFlow.MaxRows; i++)
+                rows.Add(((i + 1) + "   " + (i == 3 ? "YOU - " : "") + (i < names.Count ? names[i] : "CAR"), i == 3));
+            foreach (var size in OwnerSizes)
+            {
+                foreach (var which in new[] { "load", "grid" })
+                {
+                    var cam = NewStage(size.w, size.h, out var rt);
+                    MenuKit.ScreenSizeOverride = new Vector2(size.w, size.h);
+                    var host = new GameObject("RaceFlowPreview");
+                    if (which == "load")
+                    {
+                        RaceFlow.BuildLoadScreen(host.transform, longestVenue, "8 CARS", out var fill, out var status);
+                        fill.rectTransform.anchorMax = new Vector2(0.62f, 1f);
+                        status.text = "BUILDING THE COURSE   131 / 210 TILES";
+                    }
+                    else RaceFlow.BuildGridCard(host.transform, longestVenue, rows);
+                    Repoint(cam, size.w, size.h);
+                    string where = "raceflow_" + which + "/" + size.name;
+                    CheckOverflow(host.transform, where);
+                    LifeHomePreview.ReportClippedText(cam, where, size.w, size.h);
+                    Snap(cam, rt, size.w, size.h, Path.Combine(outDir, "raceflow_" + which + "_" + size.name + ".png"));
+                }
+            }
+        }
+
         /// <summary>The PARTS page's DRIVE SIDE row (2026-10-16) at the
         /// bench's aspects: an EG Civic in a debug career, flipped to LHD by
         /// the bench's own rule (two switch cells, LHD marked), and an R32,
@@ -173,9 +283,10 @@ namespace PSXRacing.EditorTools
         }
 
         static void Shoot(string outDir, string label, OwnedCar car, DebugCarPanel.Page page,
-                          float scrollTo = 1f, string make = null, bool map = false)
+                          float scrollTo = 1f, string make = null, bool map = false,
+                          (string name, int w, int h)[] sizes = null, bool drive = true)
         {
-            foreach (var size in Sizes)
+            foreach (var size in sizes ?? Sizes)
             {
                 var cam = NewStage(size.w, size.h, out var rt);
                 MenuKit.ScreenSizeOverride = new Vector2(size.w, size.h);
@@ -185,7 +296,7 @@ namespace PSXRacing.EditorTools
                 panel.target = car;
                 // No drive under an edit-mode page, so the two drive-only
                 // pages are asked for outright.
-                panel.forceDrivePages = true;
+                panel.forceDrivePages = drive;
                 panel.forceMapPage = map;
                 panel.PreviewMake(make);
                 // Chosen BEFORE Open, not by turning the page after it: the

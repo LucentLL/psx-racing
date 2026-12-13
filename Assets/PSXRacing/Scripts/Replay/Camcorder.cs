@@ -134,7 +134,7 @@ namespace PSXRacing
         {
             var d = PSXRacing.LifeSim.LifeRules.DateOf(Mathf.Max(1, day));
             string[] m = { "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC" };
-            return m[d.Month - 1] + " " + d.Day + " " + d.Year;
+            return m[d.Month - 1] + " " + d.Day + " " + PSXRacing.LifeSim.LifeRules.YearOnScreen(d);   // (12-13) "199X"
         }
 
         /// <summary>"9:42 PM" for a clock in hours (wraps past midnight).</summary>

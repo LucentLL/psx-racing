@@ -26,6 +26,9 @@ namespace PSXRacing.EditorTools
                 Guard(nameof(TestInjuryTable), TestInjuryTable);
                 Guard(nameof(TestRecoveryHealth), TestRecoveryHealth);
                 Guard(nameof(TestFatesCareer), TestFatesCareer);
+                Guard(nameof(TestBenchRules), TestBenchRules);
+                Guard(nameof(TestRaceFlow), TestRaceFlow);
+                Guard(nameof(TestBenchRulesLedger), TestBenchRulesLedger);
                 Guard(nameof(TestFailStaysRepair), TestFailStaysRepair);
                 Guard(nameof(TestWriteOff), TestWriteOff);
                 Guard(nameof(TestDeathLocks), TestDeathLocks);
@@ -133,6 +136,148 @@ namespace PSXRacing.EditorTools
             DamageBank.ApplyIncident(s2, car2, FateRec(502, DamageModel.ZFront, 18.1f, 5, DamageRules.FailNone, CrashFates.Hospital, 17f));
             Check(s2.fate.pending == CrashFates.None && LifeRules.DriveRefusal(s2, car2) == null, "PSX_INJURY=0: nobody is hurt");
             CrashFates.InjuryOn = true;
+        }
+
+        /// <summary>(2026-12-13) The bench's RULES page: DEATH, CONCUSSION, VEHICLE DAMAGE, each ON by
+        /// default, read only in a debug career, kept in the save.</summary>
+        static void TestBenchRules()
+        {
+            Line("the bench's RULES (12-13) - DEATH, CONCUSSION, VEHICLE DAMAGE off for testing:");
+            var spec = CrashSpec("jpn", 1990);
+            if (spec == null) { Check(false, "a car to crash"); return; }
+            var plain = LifeRules.SeedNewGame("RULESPLAIN", 27, LifeRules.DefaultJobIndex);
+            Check(DebugCarOps.RuleOn(plain, DebugCarOps.RuleDeath) && DebugCarOps.RuleOn(plain, DebugCarOps.RuleConcussion) &&
+                  DebugCarOps.RuleOn(plain, DebugCarOps.RuleDamage) && DebugCarOps.RulesLine(plain) == null,
+                  "a new career: all three ON (the normal game)");
+            plain.dbgNoDeath = plain.dbgNoConcussion = plain.dbgNoDamage = true;
+            Check(DebugCarOps.RuleOn(plain, DebugCarOps.RuleDeath) && DebugCarOps.RuleOn(plain, DebugCarOps.RuleDamage) &&
+                  CrashFates.Gate(plain, CrashFates.Death) == CrashFates.Death && CrashFates.Gate(plain, CrashFates.Concussion) == CrashFates.Concussion,
+                  "flags left in a career that is not a debug one do nothing");
+
+            LifeState MakeDebug(string n) { var d = LifeRules.SeedNewGame(n, 27, LifeRules.DefaultJobIndex); LifeRules.EnableDebug(d); return d; }
+            // DEATH off: a fatal score is the worst hospital stay, the career is not locked
+            var s = MakeDebug("RULESDEATH");
+            var car = DmgCar(s, spec, spec.id + "#rulesdeath");
+            s.activeCar = car.id;
+            DebugCarOps.SetRule(s, DebugCarOps.RuleDeath, false);
+            Check(DebugCarOps.RulesLine(s) == "RULES OFF: DEATH", "the bench names what is off", DebugCarOps.RulesLine(s));
+            DamageBank.ApplyIncident(s, car, FateRec(701, DamageModel.ZFront, 30f, 5, DamageRules.FailNone, CrashFates.Death, 31f));
+            Check(s.fate.pending == CrashFates.Hospital, "DEATH off: a fatal crash waits as a hospital stay", CrashFates.OutcomeName(s.fate.pending));
+            Check(CrashFates.Process(s) && !CrashFates.Dead(s) && s.fate.page == "hospital",
+                  "and is processed as one: nobody dies, the career goes on", "dead " + CrashFates.Dead(s) + ", page " + s.fate.page);
+            // the same crash with DEATH on kills (the normal game, in a debug career too)
+            var k = MakeDebug("RULESKILL");
+            var kc = DmgCar(k, spec, spec.id + "#ruleskill");
+            DamageBank.ApplyIncident(k, kc, FateRec(702, DamageModel.ZFront, 30f, 5, DamageRules.FailNone, CrashFates.Death, 31f));
+            Check(k.fate.pending == CrashFates.Death, "DEATH on: the same crash is fatal");
+            // CONCUSSION off: nothing short of death; with DEATH off too nobody is hurt
+            var c = MakeDebug("RULESCONC");
+            var cc = DmgCar(c, spec, spec.id + "#rulesconc");
+            DebugCarOps.SetRule(c, DebugCarOps.RuleConcussion, false);
+            DamageBank.ApplyIncident(c, cc, FateRec(703, DamageModel.ZFront, 11f, 4, DamageRules.FailNone, CrashFates.Concussion, 11f));
+            DamageBank.ApplyIncident(c, cc, FateRec(704, DamageModel.ZFront, 18f, 5, DamageRules.FailNone, CrashFates.Hospital, 17f));
+            Check(c.fate.pending == CrashFates.None && !CrashFates.Process(c), "CONCUSSION off: no blackout and no hospital stay is kept",
+                  CrashFates.OutcomeName(c.fate.pending));
+            Check(CrashFates.Gate(c, CrashFates.Death) == CrashFates.Death, "but a fatal crash still is (DEATH is its own switch)");
+            DebugCarOps.SetRule(c, DebugCarOps.RuleDeath, false);
+            Check(CrashFates.Gate(c, CrashFates.Death) == CrashFates.None && CrashFates.Gate(c, CrashFates.Hospital) == CrashFates.None,
+                  "both off: the driver is never hurt");
+            // VEHICLE DAMAGE off: the end-of-drive body and paint loss by contact is skipped; kept in the save's text
+            var d = MakeDebug("RULESDMG");
+            DebugCarOps.SetRule(d, DebugCarOps.RuleDamage, false);
+            Check(DebugCarOps.DamageOff(d) && !DebugCarOps.DamageOff(plain) && !DebugCarOps.DamageOff(null), "VEHICLE DAMAGE off is read from the debug career only");
+            var back = JsonUtility.FromJson<LifeState>(JsonUtility.ToJson(d));
+            Check(back != null && back.dbgNoDamage && !back.dbgNoDeath && DebugCarOps.DamageOff(back),
+                  "the switches are part of the save: set after a restart");
+            DebugCarOps.SetRule(d, DebugCarOps.RuleDamage, true);
+            Check(DebugCarOps.RulesLine(d) == null, "switched back on: the normal game again");
+        }
+
+        /// <summary>(2026-12-13) VEHICLE DAMAGE off at the ledger: the same 30 m/s nose hit that wrecks the
+        /// car with the rule on leaves it nothing with the rule off - and the driver is still read.</summary>
+        static void TestBenchRulesLedger()
+        {
+            Line("the bench's RULES (12-13) - VEHICLE DAMAGE off, on a career drive's own ledger:");
+            var spec = CrashSpec("jpn", 1990);
+            if (spec == null) { Check(false, "a Japanese road car to crash"); return; }
+            var s = LifeRules.SeedNewGame("RULESLEDGER", 25, LifeRules.DefaultJobIndex);
+            LifeRules.EnableDebug(s);
+            var owned = DmgCar(s, spec, spec.id + "#rulesledger");
+            s.activeCar = owned.id;
+            var car = DmgBench(spec, out var temp, out var resp);
+            var endWas = InjuryFx.EndDriveOverride;
+            try
+            {
+                DmgUseState(s);
+                DmgCareerDrive(owned, spec);
+                InjuryFx.EndDriveOverride = _ => { };
+                DebugCarOps.SetRule(s, DebugCarOps.RuleDamage, false);
+                DebugCarOps.SetRule(s, DebugCarOps.RuleDeath, false);
+                DebugCarOps.SetRule(s, DebugCarOps.RuleConcussion, false);
+                Check(CrashStopGap.Arm(car) && resp.Damage != null && resp.Damage.Banks, "the career drive arms its ledger");
+                var L = resp.Damage;
+                L.DrawOverride = () => DmgDice(0.05f);
+                var a = L.PlantHit(DamageModel.ZFront, 0, -1, 30f, 10f);
+                var w = L.Wheel(1, 3, 6f, "Curb", 11f);
+                Check(a != null && !a.outcome.Any && a.fail == DamageRules.FailNone && L.Failed == DamageRules.FailNone && L.Events == 0 && car.faultAccelMult > 0f,
+                      "VEHICLE DAMAGE off: a 30 m/s nose hit leaves no rows, no FAIL, the car still drives",
+                      a == null ? "no incident" : DamageModel.KindName(a.kind) + " rows " + a.outcome.rows.Count + ", fail " + a.fail + ", events " + L.Events);
+                Check(w == null, "and a hard kerb strike leaves no rash");
+                Check(a != null && a.injScore >= CrashFates.LongAt && a.injury == CrashFates.None,
+                      "the driver was read (a score for the longest hospital stay) and, with DEATH and CONCUSSION off too, is not hurt",
+                      a == null ? "-" : "score " + a.injScore.ToString("0.0") + ", outcome " + CrashFates.OutcomeName(a.injury));
+                // the rule back on: the same hit is the game's own
+                DebugCarOps.SetRule(s, DebugCarOps.RuleDamage, true);
+                var b = L.PlantHit(DamageModel.ZRear, 0, -1, 30f, 40f);
+                Check(b != null && b.outcome.Any && b.fail != DamageRules.FailNone && L.Failed != DamageRules.FailNone,
+                      "VEHICLE DAMAGE on: the same hit dents the car and it cannot go on", b == null ? "-" : "rows " + b.outcome.rows.Count + ", fail " + b.fail);
+            }
+            finally
+            {
+                InjuryFx.EndDriveOverride = endWas;
+                if (InjuryFx.Active != null) Object.DestroyImmediate(InjuryFx.Active.gameObject);
+                TuneDrop(car);
+                RaceHandoff.ClearAll();
+                DmgUseState(null);
+            }
+        }
+
+        /// <summary>(2026-12-13) RaceFlow's pure parts: the overview's lens and the switch's defaults.
+        /// What "loaded" reads and the sequence itself are the play check's (race-flow-check).</summary>
+        static void TestRaceFlow()
+        {
+            Line("race-flow (12-13) - the loading screen, the grid's overview:");
+            Check(RaceFlow.On || System.Environment.GetEnvironmentVariable("PSX_RACEFLOW") == "0", "the new start is the default (LAB row raceflow)");
+            Check(!RaceFlow.Enabled || System.Environment.GetEnvironmentVariable("PSX_RACEFLOW") == "1",
+                  "a tool's batch run keeps the old start unless PSX_RACEFLOW=1 (its shots are timed from the first frame)");
+            Check(RaceFlow.WorldLoad.Bound, "the city's load state is readable: every private queue the loading screen reads is still there by name",
+                  RaceFlow.WorldLoad.Missing());
+            Check(RaceFlow.WorldLoad.Pending(null) == 0 && !RaceFlow.WorldLoad.FarBusy(null) && RaceFlow.WorldLoad.Fading >= 0,
+                  "and a scene with no city has nothing pending");
+            Check(RaceFlow.StallSeconds > 0f && RaceFlow.MaxSeconds > RaceFlow.StallSeconds && RaceFlow.SoftSeconds < RaceFlow.StallSeconds,
+                  "a stuck load has its timeouts", RaceFlow.StallSeconds + " s without progress, " + RaceFlow.MaxSeconds + " s in all");
+            // the play check's find (12-13): a course tile built takes one off the queue and puts one on the fades
+            Check(RaceFlow.Progress(219, 0) != RaceFlow.Progress(218, 1) && RaceFlow.Progress(5, 7) == RaceFlow.Progress(5, 7) &&
+                  RaceFlow.Progress(0, 3) != RaceFlow.Progress(0, 2),
+                  "the stall detector sees a tile move from the course's queue to the fades as progress (their sum stands still)");
+            // an eight-car grid on a 6% climb, heading north-east
+            Vector3 fwd = new Vector3(0.7f, 0.06f, 0.7f).normalized;
+            Vector3 front = new Vector3(100f, 20f, 100f), rear = front - fwd * 32f + Vector3.Cross(Vector3.up, fwd).normalized * 2.4f;
+            bool ok = true; string bad = "";
+            for (int k = 0; k <= 100 && ok; k++)
+            {
+                float t = k / 100f;
+                RaceFlow.OverviewPose(t, front, rear, fwd, out Vector3 pos, out Vector3 look);
+                Vector3 mid = Vector3.Lerp(front, rear, 0.5f);
+                float along = Vector3.Dot(pos - mid, fwd), side = Mathf.Abs(Vector3.Dot(pos - mid, Vector3.Cross(Vector3.up, fwd).normalized));
+                float over = pos.y - (mid.y + fwd.y / Mathf.Max(0.01f, new Vector2(fwd.x, fwd.z).magnitude) * new Vector2(pos.x - mid.x, pos.z - mid.z).magnitude * Mathf.Sign(along));
+                bool first = t < RaceFlow.CutAt;
+                bool facing = first ? Vector3.Dot(look - pos, fwd) < 0f : Vector3.Dot(look - pos, fwd) > 0f;
+                bool clear = first ? along > 16f + 7f : along < -(16f + 6f);
+                if (facing && clear && side < 0.01f && over > 0.9f && over < 3.4f) continue;
+                ok = false; bad = "t " + t.ToString("0.00") + ": along " + along.ToString("0.0") + ", side " + side.ToString("0.00") + ", over the road " + over.ToString("0.00") + ", facing " + facing;
+            }
+            Check(ok, "the overview's lens: ahead of the pole car looking back, then behind the last car looking up the road, on the grid's line, 1 to 3.4 m over the road", bad);
         }
 
         static void TestFailStaysRepair()

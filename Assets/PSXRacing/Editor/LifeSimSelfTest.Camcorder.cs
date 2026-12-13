@@ -18,7 +18,7 @@ namespace PSXRacing.EditorTools
         static void TestCamcorder()
         {
             Line("camcorder:");
-            Check(Camcorder.DateStamp(320) == "NOV 16 1999", "the stamp's date is the career's, camcorder order", Camcorder.DateStamp(320));
+            Check(Camcorder.DateStamp(320) == "NOV 16 199X", "the stamp's date is the career's, camcorder order, the year as the game prints it", Camcorder.DateStamp(320));
             Check(Camcorder.TimeStamp(21.7f) == "9:42 PM", "and its clock", Camcorder.TimeStamp(21.7f));
             Check(Camcorder.TimeStamp(0.25f) == "12:15 AM" && Camcorder.TimeStamp(12f) == "12:00 PM", "midnight and noon read as a camcorder reads them",
                   Camcorder.TimeStamp(0.25f) + " / " + Camcorder.TimeStamp(12f));

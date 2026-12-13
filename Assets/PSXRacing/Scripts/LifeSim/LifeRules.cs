@@ -135,19 +135,41 @@ namespace PSXRacing.LifeSim
             return System.DateTime.DaysInMonth(d.Year, d.Month);
         }
 
-        /// <summary>"FRI 1 JAN 1999" — short enough for the header line, which
+        /// <summary>
+        /// THE YEAR AS THE GAME PRINTS IT (owner, 2026-12-13: "Year should be
+        /// always be 199X."). The calendar underneath is untouched - a real
+        /// date counted from <see cref="Epoch"/>, so weekdays run on across a
+        /// year end and the seasons and the weather follow the month - but no
+        /// screen ever says which year it is, however long a career runs.
+        /// EVERY printed year goes through <see cref="YearOnScreen"/>: the
+        /// header, the calendar, the week title, the camcorder's stamp and the
+        /// tapes' spines, the opening's caption, the title screen.
+        /// </summary>
+        public const string YearText = "199X";
+        public static string YearOnScreen(System.DateTime d) => YearText;
+        public static string YearOnScreen(int day) => YearText;
+
+        /// <summary>A NEW simulation career's first day (owner, 2026-12-13:
+        /// "Start game (simulation mode) on June 1st."): 1 June, a TUESDAY on
+        /// the calendar above, summer. The wizard passes it to
+        /// LifeSimManager.StartNewGame; an existing save keeps its own day, and
+        /// the tools' careers (self-tests, play checks, previews, the tours)
+        /// still start on day 1 unless they ask for this.</summary>
+        public static readonly int NewGameDay = DayNumber(new System.DateTime(1999, 6, 1));
+
+        /// <summary>"FRI 1 JAN 199X" — short enough for the header line, which
         /// also carries the slot and the debug flag.</summary>
         public static string DateLabel(int day)
         {
             var d = DateOf(day);
-            return DowNames[Dow(day)] + " " + d.Day + " " + MonthShort[d.Month - 1] + " " + d.Year;
+            return DowNames[Dow(day)] + " " + d.Day + " " + MonthShort[d.Month - 1] + " " + YearOnScreen(d);
         }
 
-        /// <summary>"JANUARY 1999", for the calendar's own header.</summary>
+        /// <summary>"JANUARY 199X", for the calendar's own header.</summary>
         public static string MonthLabel(int day)
         {
             var d = DateOf(day);
-            return MonthNames[d.Month - 1] + " " + d.Year;
+            return MonthNames[d.Month - 1] + " " + YearOnScreen(d);
         }
 
         /// <summary>Date stamp for a diary line: "1 JAN". Deliberately as short
@@ -1435,7 +1457,8 @@ namespace PSXRacing.LifeSim
                 // R1a: the damage files banked this leg's dents before this
                 // ran (at the hit's exit stamp) - add them back for that read.
                 float hpBeforeCrash = Mathf.Min(100f, car.carHP + DamageBank.TakeLegBody(car));
-                float damage = RaceHandoff.DamageScore;
+                // (12-13) the bench's RULES: VEHICLE DAMAGE off - no body or paint loss by contact either
+                float damage = DebugCarOps.DamageOff(s) ? 0f : RaceHandoff.DamageScore;
                 if (damage > 0f)
                 {
                     car.carHP = Mathf.Max(0f, car.carHP - damage * BodyDamagePerHit);
@@ -3108,12 +3131,18 @@ namespace PSXRacing.LifeSim
             }
         }
 
-        public static LifeState SeedNewGame(string name, int age, int jobIdx)
+        /// <param name="startDay">The career's first day. 1 (1 January) for the
+        /// tools, as it always was; the wizard's NEW GAME passes
+        /// <see cref="NewGameDay"/> (1 June, owner 2026-12-13). Set before
+        /// anything is seeded, so the listings, the lot and the diary's first
+        /// line are all dated from it.</param>
+        public static LifeState SeedNewGame(string name, int age, int jobIdx, int startDay = 1)
         {
             var job = Jobs[Mathf.Clamp(jobIdx, 0, Jobs.Length - 1)];
             bool debug = IsDebugName(name);
             var s = new LifeState
             {
+                day = Mathf.Max(1, startDay),
                 playerName = string.IsNullOrEmpty(name) ? "DRIVER" : name,
                 age = Mathf.Clamp(age, 21, 60),
                 money = debug ? DebugMoney : Random.Range(job.saveMin, job.saveMax + 1),
@@ -3141,7 +3170,7 @@ namespace PSXRacing.LifeSim
             // only gate a challenge has now, so a name has to be standing on a
             // rung before it can climb one.
             Blacklist.SeedBoard(s);
-            s.calendarLog.Add(LogDate(1) + ": moved in. " + job.name + ", " +
+            s.calendarLog.Add(LogDate(s.day) + ": moved in. " + job.name + ", " +
                               MenuKit.Money(s.money) + " saved." +
                               (debug ? "  [DEBUG CAREER]" : ""));
             CarMarket.RefreshListings(s);

@@ -829,6 +829,15 @@ namespace PSXRacing
                                          inc.zone == DamageModel.ZFront || inc.zone == DamageModel.ZRear ? barCrushed[inc.zone] && !BarThisIncident(inc) : false);
             if (band < inc.band) band = inc.band;
             inc.band = band;
+            if (Banks && LifeSim.DebugCarOps.DamageOff(LifeSim.LifeSimManager.State))
+            {
+                // TEST RULE (owner 2026-12-13, the bench's RULES page: VEHICLE DAMAGE off, a debug career
+                // only): the car takes nothing from this - no rows, no bags, no structural FAIL. The
+                // driver is still read (DEATH and CONCUSSION are their own switches).
+                LifeSim.CrashFates.OnIncident(car, inc, Banks);
+                dirty = true;
+                return;
+            }
             DamageModel.Resolve(inc, bumper);
             SrsBag.AfterResolve(inc, Acts);   // R1a part 2a: crush order + bags (+ the arcade's FULL)
             CheckFail(inc);
@@ -997,6 +1006,8 @@ namespace PSXRacing
         public Incident Wheel(int corner, int stage, float vn, string what, float now)
         {
             if (corner < 0 || corner > 3 || stage <= 0) return null;
+            // (12-13) the bench's RULES: VEHICLE DAMAGE off - no kerb rash either
+            if (Banks && LifeSim.DebugCarOps.DamageOff(LifeSim.LifeSimManager.State)) return null;
             var inc = JoinOrOpen(DamageModel.KWheel, DamageModel.ZCorner, corner % 2 == 0 ? -1 : 1, corner, now, false, false, what);
             inc.tLast = now;
             if (!string.IsNullOrEmpty(what) && string.IsNullOrEmpty(inc.what)) inc.what = what;
@@ -1153,7 +1164,9 @@ namespace PSXRacing
             lastWrite = now >= 0f ? now : Time.time;
             var f = new LifeSim.DamageBank.DamageFile { carId = CarId, day = Day, odo = Odo, drive = DriveTag };
             foreach (var inc in incidents)
-                if (inc.outcome.Any) f.incidents.Add(LifeSim.DamageBank.Record(inc));
+                // (12-13) VEHICLE DAMAGE off leaves an incident no rows: it is still banked when it hurt the driver
+                if (inc.outcome.Any || (inc.injury > LifeSim.CrashFates.None && LifeSim.DebugCarOps.DamageOff(LifeSim.LifeSimManager.State)))
+                    f.incidents.Add(LifeSim.DamageBank.Record(inc));
             if (f.incidents.Count > 0) LifeSim.DamageBank.Write(f);
             else if (LifeSim.DebugCarOps.LiveOn)
             {

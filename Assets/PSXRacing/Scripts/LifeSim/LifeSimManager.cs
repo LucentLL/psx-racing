@@ -1883,10 +1883,12 @@ namespace PSXRacing.LifeSim
         /// starting savings (applyStartingConditions bands). The explicit
         /// NEW GAME: the only thing that writes over a career the save guard
         /// was holding (see <see cref="ReleaseForNewGame"/>).</summary>
-        public static void StartNewGame(string name, int age, int jobIdx)
+        /// <param name="startDay">The career's first day (LifeRules.SeedNewGame):
+        /// the wizard passes LifeRules.NewGameDay, 1 June; the tools keep day 1.</param>
+        public static void StartNewGame(string name, int age, int jobIdx, int startDay = 1)
         {
             ReleaseForNewGame();
-            state = LifeRules.SeedNewGame(name, age, jobIdx);
+            state = LifeRules.SeedNewGame(name, age, jobIdx, startDay);
             // Its first save writes this build's own .last at once: from here
             // on .last only ever holds the career on the main key.
             lastDue = true;

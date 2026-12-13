@@ -278,7 +278,7 @@ namespace PSXRacing
                   v => (v * SteerPrefs.StepPercent) + "%",
                   "How much lock a push of the stick, the keys or the touch wheel asks for. 100% is the standard feel.");
             Step(SettingsTab.Gameplay, "SPEED", () => SpeedUnits.Label,
-                 "What the speedometer counts in. MPH by default - it is 1999 in North Carolina.",
+                 "What the speedometer counts in. MPH by default - it is 199X in North Carolina.",
                  () => SpeedUnits.Toggle());
             Step(SettingsTab.Gameplay, "CLUSTER BULB", () => ClusterBulbs.Name,
                  "The colour behind the dials after dark.",
