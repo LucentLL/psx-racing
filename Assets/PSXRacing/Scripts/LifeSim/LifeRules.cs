@@ -1162,7 +1162,8 @@ namespace PSXRacing.LifeSim
         /// is priced off the car's own tank, so a supercar's rescue costs what
         /// a supercar's tank costs; only the fee is flat.</summary>
         public static int CallOutRefuelCost(float fuelPct, FuelProfile fuel) =>
-            FuelCallOutFee + fuel.CostToFill(fuelPct);
+            // The tow company's price to THIS player: by the standing with it (round RELATIONS).
+            Relations.PriceNow("tow", FuelCallOutFee + fuel.CostToFill(fuelPct));
 
         public static int CallOutRefuelCost(OwnedCar car) =>
             car == null ? FuelCallOutFee

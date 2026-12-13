@@ -405,8 +405,8 @@ namespace PSXRacing.LifeSim
                 // A third to two thirds of what the same stage costs new, by
                 // grade. Fitting it is on you either way — there is no shop
                 // price on a part with no warranty behind it.
-                q.price = Mathf.RoundToInt(plan.diyPrice *
-                                           (0.30f + 0.30f * Mathf.Clamp01(part.grade / 100f)));
+                q.price = Relations.Price(s, "junkyard", Mathf.RoundToInt(plan.diyPrice *
+                                           (0.30f + 0.30f * Mathf.Clamp01(part.grade / 100f))));   // the yard's price to this player (round RELATIONS)
                 q.effect = plan.stageName +
                            "  ·  stage " + plan.toStage +
                            (plan.unit == "kg" ? "  ·  -" + plan.delta + " kg"
@@ -423,8 +423,8 @@ namespace PSXRacing.LifeSim
 
             q.add = EffectiveAdd(part.add, part.grade);
             q.days = part.days;
-            q.price = Mathf.Max(8, Mathf.RoundToInt(
-                part.basePrice * CarMult(spec) * (0.5f + 0.5f * Mathf.Clamp01(part.grade / 100f))));
+            q.price = Relations.Price(s, "junkyard", Mathf.Max(8, Mathf.RoundToInt(
+                part.basePrice * CarMult(spec) * (0.5f + 0.5f * Mathf.Clamp01(part.grade / 100f)))));
             q.effect = "+" + q.add + " " + StatWord(part.stat);
             // One job per lane per car, matching the rule the mechanic bench
             // keeps: two radiators queued for the same engine is one radiator
@@ -458,12 +458,12 @@ namespace PSXRacing.LifeSim
 
         /// <summary>A part off the RACK to keep as a spare: its value, never
         /// under the rack's own $8 floor.</summary>
-        public static int RackKeepPrice(YardPart part) => Mathf.Max(8, PartValue(part));
+        public static int RackKeepPrice(YardPart part) => Relations.PriceNow("junkyard", Mathf.Max(8, PartValue(part)));
 
         /// <summary>A part pulled off a WRECK to keep as a spare: the same
         /// pull discount a fit gets, plus the tool rental.</summary>
         public static int PullKeepPrice(LifeState s, YardPart part) =>
-            Mathf.Max(5, Mathf.RoundToInt(PartValue(part) * PullPriceMult)) + ToolRental(s);
+            Relations.Price(s, "junkyard", Mathf.Max(5, Mathf.RoundToInt(PartValue(part) * PullPriceMult))) + ToolRental(s);
 
         /// <summary>
         /// Buy a racked part to keep (v24, Spares): no car involved, so

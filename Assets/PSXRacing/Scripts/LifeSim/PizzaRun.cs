@@ -103,6 +103,17 @@ namespace PSXRacing.LifeSim
         /// <summary>An order is aboard and it is going to a house in town.</summary>
         public static bool LocalDrop => Carrying && DropHouse >= 0;
 
+        // ---- an order for a business, and a special delivery (round RELATIONS, 2026-12-13) ----
+        /// <summary>The place the order on the seat is for (Places id), or empty
+        /// for a neighbour's house. Rolled at the counter (Relations.RollOrder).</summary>
+        public static string DropPlace = "";
+        /// <summary>A SPECIAL DELIVERY: to an address that is not on the
+        /// player's map; DropPlace is the hidden shop behind it.</summary>
+        public static bool Special;
+        /// <summary>A drop door index at or above this is a business's own door
+        /// on the town's map (TownWorld), not one of the neighbours' doors.</summary>
+        public const int OwnDoorBase = 1000;
+
         // ---- the shift in town (owner, PC37: "it doesn't give me an option to
         // complete shift") ----
         /// <summary>
@@ -121,6 +132,8 @@ namespace PSXRacing.LifeSim
         public static void ClearRun()
         {
             MeetClub = "";
+            DropPlace = "";
+            Special = false;
             DropHouse = -1;
             DropName = "";
             LocalSeconds = 0f;
@@ -158,6 +171,8 @@ namespace PSXRacing.LifeSim
             CarryHit = false;
             Carrying = true;
             SpawnAtShop = true;
+            DropPlace = "";
+            Special = false;
             // A track run until somebody names a house (TownWorld.MakeLocalDrop).
             DropHouse = -1;
             DropName = "";

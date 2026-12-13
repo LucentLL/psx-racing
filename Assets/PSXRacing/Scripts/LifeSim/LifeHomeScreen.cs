@@ -3093,7 +3093,10 @@ namespace PSXRacing.LifeSim
                 LifeSimManager.Save(); Rebuild();
                 Toast("DEBUG: inspection reset");
             });
-            y -= 50f;
+            y -= 46f;
+            // Round RELATIONS: the next order at Tony's is a special delivery / a business's.
+            BuildRelationsDebug(ref y, w, Gap);
+            y -= 4f;
         }
 
         /// <summary>

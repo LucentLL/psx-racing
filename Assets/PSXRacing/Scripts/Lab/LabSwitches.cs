@@ -918,6 +918,13 @@ namespace PSXRacing
                 look = "At home: MY CARS, INVENTORY, COMPUTER (city map, web pages) and PHONE. OLD: STORED WHEELS and NEWS tabs.",
                 env = new[] { "PSX_HOMEMENU" }, members = new[] { "LifeSim.HomeMenu.On" },
             });
+            // DELIVERIES AND THE TOWN'S BUSINESSES (owner, 2026-12-13; round RELATIONS).
+            Register(new LabRow
+            {
+                id = "relations", group = LabGroup.Tapes, name = "DELIVERIES: STANDING WITH BUSINESSES", when = LabWhen.Now,
+                look = "Orders for businesses, a standing with each (prices, map colours), special deliveries, two hidden shops. OLD: none.",
+                env = new[] { "PSX_RELATIONS" }, members = new[] { "LifeSim.Relations.On" },
+            });
             Register(new LabRow
             {
                 id = "tapeflex", group = LabGroup.Tapes, name = "TAPES: PRICE BY CLIPS", when = LabWhen.Now,

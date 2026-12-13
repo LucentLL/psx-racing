@@ -77,7 +77,11 @@ namespace PSXRacing.LifeSim
         // v31 (2026-12-13): THE HOUSE MENU - knownPlaces (see Places): the places
         //     the player was TOLD about. ADDED field; the step gives an old career
         //     the ordinary clubs (the paper printed them all before v31).
-        public int saveVersion = 31;   // NEW careers are born at the current version: a fresh save stamped 10 would be "migrated" on its next load and have its twin indices shifted for a move that never happened to it
+        // v32: RESERVED for round SHOPS (2026-12-13; a car's saved place, the counters).
+        // v33 (2026-12-13): RELATIONS - relations (see Relations): the standing with
+        //     each business, the delivery record. ADDED field; the step gives an old
+        //     career an empty one (every place neutral, no hidden shop known).
+        public int saveVersion = 33;   // NEW careers are born at the current version: a fresh save stamped 10 would be "migrated" on its next load and have its twin indices shifted for a move that never happened to it
 
         /// <summary>
         /// The save version of the BUILD that last wrote this career (R0a,
@@ -458,6 +462,11 @@ namespace PSXRacing.LifeSim
         /// at its initializer, and 0 is how an old save is told from a new one
         /// when the step is run again.</summary>
         public int placesSeededAt;
+
+        // === Relations (v33, see Relations) ===
+        /// <summary>The standing with each business (moved by deliveries to it),
+        /// the delivery record, and the debug row's two latches.</summary>
+        public RelationsState relations = new RelationsState();
 
         public OwnedCar FindCar(string id) =>
             cars.Find(c => c.id == id);

@@ -46,7 +46,10 @@ namespace PSXRacing.LifeSim
     {
         public const string TowName = "HOOK & HAUL TOWING";
         public const string TaxiName = "NIGHT OWL CAB CO.";
-        public const int TaxiReturnFare = 20;
+        public const int TaxiBaseFare = 20;
+        /// <summary>The fare as the cab company charges it to THIS player: the
+        /// list fare by the standing with it (round RELATIONS; Relations.Price).</summary>
+        public static int TaxiReturnFare => Relations.PriceNow("taxi", TaxiBaseFare);
 
         /// <summary>The block (Duty.Ord) the cab set the player down in, or -1,
         /// and the page of the counter it set them down at. They came with no
@@ -227,6 +230,13 @@ namespace PSXRacing.LifeSim
                 }
                 list.Add(new Place { id = TestPlaceId, kind = PlaceKind.Hidden, name = "THE BACK ROOM", site = "the-back-room",
                     blurb = "A test place: nothing is sold here yet.", at = new Vector2(0.58f, 0.47f) });
+                // THE TWO HIDDEN SHOPS (round RELATIONS, 2026-12-13): heard of only through
+                // a special delivery (Relations.JudgeDelivery). Mechanic-like and paint-like:
+                // the kind says whose work they do; Relations has their prices.
+                list.Add(new Place { id = Relations.NightShiftId, kind = PlaceKind.Mechanic, name = Relations.NightShiftName, site = "the-night-shift",
+                    blurb = "After hours, cash, no sign on the door. The day shop's work, for less.", at = new Vector2(0.92f, 0.50f) });
+                list.Add(new Place { id = Relations.SprayId, kind = PlaceKind.Paint, name = Relations.SprayName, site = "unit-9",
+                    blurb = "An unmarked unit with a spray booth in it. By word of mouth only.", at = new Vector2(0.16f, 0.44f) });
                 // 555-01xx: the block of numbers kept for fiction.
                 for (int i = 0; i < list.Count; i++) list[i].phone = "555-01" + (12 + i * 3).ToString("00");
                 all = list.ToArray();
@@ -263,6 +273,8 @@ namespace PSXRacing.LifeSim
         public static bool IsKnown(LifeState s, Place p)
         {
             if (s == null || p == null) return false;
+            // LAB "relations" OFF: the hidden shops stay hidden, learned or not.
+            if (!Relations.On && Relations.IsHiddenShop(p.id)) return false;
             if (p.isPublic) return (p.kind != PlaceKind.Event && p.kind != PlaceKind.EventBoard) || Events.On;
             if (Learned(s, p.id)) return true;
             if (p.kind == PlaceKind.Club) return Clubs.StandingOf(s, p.club) != null;
