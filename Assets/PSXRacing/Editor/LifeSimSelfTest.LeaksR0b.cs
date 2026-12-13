@@ -106,6 +106,9 @@ namespace PSXRacing.EditorTools
                                                  stat = "engine", add = 10, readyDay = s.day + 3, venue = CarWhere.VenueMechanic });
             int oil = System.Array.FindIndex(LifeRules.MechanicServices, x => x.name == "OIL CHANGE");
             Check(oil >= 0, "the mechanic sells an OIL CHANGE");
+            // v32: the old path (bought from the house), so the house menu OFF for these buys.
+            bool hmWas = HomeMenu.On;
+            HomeMenu.On = false;
             string err = LifeRules.BuyService(s, car, oil);
             Check(err == null, "an oil change is bought", err);
             var gearbox = car.faults.Find(f => f.id == "trans_slip");
@@ -128,6 +131,7 @@ namespace PSXRacing.EditorTools
             int rot = System.Array.FindIndex(LifeRules.MechanicServices, x => x.name == "TIRE ROTATION");
             LifeRules.BuyService(s, car, rot);
             Check(car.faults.Exists(f => f.id == "alignment"), "a rotation replaces nothing");
+            HomeMenu.On = hmWas;
 
             Check(FaultClass.ClearedByRespray(Row("paint_fade", "Clear Coat Peeling", "hp")) &&
                   !FaultClass.ClearedByRespray(Row("paint_bubble", "Paint Bubbling/Rust", "hp")) &&
