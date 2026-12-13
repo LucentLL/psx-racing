@@ -299,6 +299,8 @@ namespace PSXRacing.EditorTools
                     yield return Frames(3);
                     int cost = LifeRules.CallOutRefuelCost(tank.percent, tank.Profile);
                     Check(fuel.text == "CALL FUEL TRUCK — " + MenuKit.Money(cost), "liability cover: the row shows the price, as before", fuel.text);
+                    foreach (var size in Sizes)
+                        Shot("pause_price_" + size.name, size.w, size.h, fuel.canvas.rootCanvas, (c, w, h) => CheckText(c, fuel, w, h, "the priced fuel row at " + size.name));
                     cash = S.money;
                     int usedWas = S.roadsideUsed;
                     if (fb != null) fb.onClick.Invoke();

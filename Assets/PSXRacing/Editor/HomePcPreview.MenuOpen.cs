@@ -98,6 +98,9 @@ namespace PSXRacing.EditorTools
                 s.activeCar = carA.id;
 
                 // ---- 4. the hidden shops by road ----
+                // OLD side of the departure screen: no hidden shop known, the row as it was.
+                var departOld = typeof(LifeHomePreview).GetMethod("ShootDepart", BindingFlags.NonPublic | BindingFlags.Static);
+                if (departOld != null) departOld.Invoke(null, new object[] { outDir, "hidden_depart_none", Sizes, false });
                 Places.Learn(s, Relations.NightShiftId, "preview", quiet: true);
                 Places.lastHeard = null;
                 LifeSimManager.Save();
