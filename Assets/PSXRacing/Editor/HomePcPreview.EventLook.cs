@@ -72,7 +72,7 @@ namespace PSXRacing.EditorTools
                 if (street != null)
                 {
                     Events.Hear(s, street, "preview");
-                    s.streetRep = 60f;
+                    Duty.lastNotice = null;   // the word-of-mouth mail is a toast of its own: not this page's
                     Places.lastHeard = null;
                     Shoot(outDir, "event_street_longest_name", "computer", Site("event:" + street.id));
                     Shoot(outDir, "event_street_longest_name_end", "computer", Site("event:" + street.id), scrollTo: 0f);
@@ -105,7 +105,6 @@ namespace PSXRacing.EditorTools
                 {
                     entry.place[0] = 1;   // PREVIEW ONLY: the first race won, as the results would record it
                     if (entry.prize != null && entry.prize.Count > 0) entry.prize[0] = rookie.prizes[0];
-                    if (entry.place.Count > 1) entry.place[1] = 3;
                 }
                 Shoot(outDir, "board_signed_one_won", "computer", Site(Places.BoardId));
                 Shoot(outDir, "board_signed_one_won_end", "computer", Site(Places.BoardId), scrollTo: 0f);

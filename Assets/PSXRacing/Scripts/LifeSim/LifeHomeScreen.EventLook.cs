@@ -262,7 +262,7 @@ namespace PSXRacing.LifeSim
         /// chips and a mark per race, and where the player stands with it. The
         /// whole card is the button. Returns its height.
         /// </summary>
-        float EvCard(EventDef ev, float left, float top, float w, string name, UnityEngine.Events.UnityAction act, bool draw = true)
+        float EvCard(EventDef ev, float left, float top, float w, string name, UnityEngine.Events.UnityAction act, bool draw = true, float h = 0f)
         {
             const float Badge = 78f, Mark = 24f;
             var chips = EvEntryChips(ev, false);
@@ -271,7 +271,7 @@ namespace PSXRacing.LifeSim
             float full = w - chipL - 12f;
             int rows = EvChipFlow(null, chips, 0f, 0f, full, full - marksW);
             float barTop = -50f, barH = rows * 30f + 8f;
-            float h = Mathf.Max(6f + Badge + 6f, -barTop + barH + 6f + 26f + 8f);
+            h = Mathf.Max(h, Mathf.Max(6f + Badge + 6f, -barTop + barH + 6f + 26f + 8f));   // a row's cards share the taller height
             if (!draw) return h;
 
             var b = EvButton(name, left, top, w, h, 12f, EvCardBg, act);
@@ -298,7 +298,19 @@ namespace PSXRacing.LifeSim
             EvChip(body, "NO TRAFFIC  ·  ROADS CLOSED", px + hw + 10f, y - 5f, ChipOpen, Color.white);
             y -= 48f;
 
-            var evs = Events.OfKind(false);
+            EvCardGrid(Events.OfKind(false), px, ref y, pw, "Btn_board_", id =>
+            {
+                pcPlace = "event:" + id;
+                pcFromBoard = true;
+                evConfirmWithdraw = false;
+                Rebuild();
+            });
+        }
+
+        /// <summary>Events as a grid of cards: two across where the width allows,
+        /// one on a narrow column; a row is as tall as its taller card.</summary>
+        void EvCardGrid(List<EventDef> evs, float px, ref float y, float pw, string namePrefix, System.Action<string> open)
+        {
             bool two = pw >= 800f;
             float gap = 14f, cw = two ? (pw - gap) * 0.5f : pw;
             for (int i = 0; i < evs.Count; i += two ? 2 : 1)
@@ -307,14 +319,8 @@ namespace PSXRacing.LifeSim
                 if (two && i + 1 < evs.Count) h = Mathf.Max(h, EvCard(evs[i + 1], px, y, cw, "", null, draw: false));
                 for (int k = 0; k < (two ? 2 : 1) && i + k < evs.Count; k++)
                 {
-                    var cev = evs[i + k];
-                    EvCard(cev, px + k * (cw + gap), y, cw, "Btn_board_" + cev.id, () =>
-                    {
-                        pcPlace = "event:" + cev.id;
-                        pcFromBoard = true;
-                        evConfirmWithdraw = false;
-                        Rebuild();
-                    });
+                    string id = evs[i + k].id;
+                    EvCard(evs[i + k], px + k * (cw + gap), y, cw, namePrefix + id, () => open(id), h: h);
                 }
                 y -= h + 12f;
             }
@@ -351,12 +357,14 @@ namespace PSXRacing.LifeSim
 
         /// <summary>One race: when on a chip, the road on a dark pill with its
         /// mark, the field's rough power, and the prizes as six tiles.</summary>
-        void EvRaceBlock(EventDef ev, int edition, int r, float px, ref float y, float pw)
+        void EvRaceBlock(EventDef ev, int edition, EventEntry entry, int r, float px, ref float y, float pw)
         {
             string when = Events.WhenLine(ev, edition, r);
             int venue = Events.VenueOf(ev, r);
-            string road = venue >= 0 ? TrackCatalog.At(venue).name : "TO BE ANNOUNCED";
-            int hp = Events.FieldFor(ev, edition, r).roughHp;
+            var track = venue >= 0 ? TrackCatalog.At(venue) : null;
+            string road = track != null ? track.name : "TO BE ANNOUNCED";
+            var fieldOf = Events.FieldFor(ev, edition, r);
+            int hp = fieldOf.roughHp;
             string field = hp > 0 ? "~" + hp + " HP" : "FREE";
             float whenW = EvChipW(when) + 4f, hpW = Mathf.Ceil(EvTextW(field, 26, true) * 0.9f) + 8f;
             // On a narrow window the chip sits on its own line above the pill.
@@ -374,8 +382,17 @@ namespace PSXRacing.LifeSim
             EvRound(body, "EvRoadLine", pillL + pillW, y - 19f, 10f, 3f, EvPill, 1f);
             EvLine(field, 26, px + pw - hpW, y, hpW, 40f, Color.white, TextAnchor.MiddleRight, true, null, 0.9f);
             y -= 48f;
-            EvPrizes(ev, px + 4f, ref y, Mathf.Min(pw - 8f, 760f));
-            y -= 10f;
+            // How this race stands for a signed-up player (the events' own word), on a chip beside the prizes.
+            var (word, ink) = RaceState(ev, edition, entry, r);
+            float stateW = word.Length > 0 ? EvChipW(word) + 12f : 0f;
+            if (word.Length > 0) EvChip(body, word, px + pw - stateW + 12f, y - 2f, new Color(0.13f, 0.13f, 0.14f, 1f), ink);
+            EvPrizes(ev, px + 4f, ref y, Mathf.Min(pw - 8f - stateW, 760f));
+            // The start hour, the size of the field and the road, small, under the amounts.
+            int hour = Events.HourFor(ev, edition, r);
+            string facts = TimeOfDay.At(hour).clock + "  ·  " + (fieldOf.cars != null ? fieldOf.cars.Count + 1 : 0) + " CARS" +
+                           (track != null ? "  ·  " + VenueNumbers(track).ToUpperInvariant() : "");
+            EvLine(facts, 20, px + 6f, y, pw - 12f, 24f, MenuKit.Dim, TextAnchor.MiddleLeft, false, null, 0.86f);
+            y -= 24f + 12f;
         }
 
         /// <summary>
@@ -435,14 +452,33 @@ namespace PSXRacing.LifeSim
             EvChipFlow(body, chips, px + 14f, y - 7f, pw - 28f, pw - 28f);
             y -= rows * 30f + 10f + 8f;
 
-            // ---- where the player stands with it ----
+            // ---- where the player stands with it: chips, not sentences ----
+            Color youBg = new Color(0.13f, 0.13f, 0.14f, 1f);
+            var you = new List<EvChipDef>();
             if (entry != null)
             {
-                string no = Events.WithdrawRefusal(S, ev);
-                int r = Events.NextPending(entry, ev);
-                string line = r >= 0 ? "IN YOUR CALENDAR  ·  NEXT " + Events.WhenLine(ev, entry.edition, r) : "IN YOUR CALENDAR";
+                int nr = Events.NextPending(entry, ev);
+                you.Add(new EvChipDef(nr >= 0 ? "IN YOUR CALENDAR  ·  NEXT " + Events.WhenLine(ev, entry.edition, nr) : "IN YOUR CALENDAR", youBg, MenuKit.Good));
+            }
+            else if (shut != null) you.Add(new EvChipDef("SIGN-UP IS SHUT  ·  " + shut.ToUpperInvariant(), youBg, MenuKit.Bad));
+            else if (Events.NoEligibleCarLine(S, ev) != null)
+                you.Add(new EvChipDef("NO CAR OF YOURS FITS TODAY  ·  YOU CAN STILL SIGN UP", youBg, MenuKit.Accent));
+            var myCar = S.ActiveCar;
+            string wrong = Events.CarRefusal(ev, myCar);
+            you.Add(new EvChipDef(myCar == null ? "NO CAR" : "YOUR CAR  ·  " + LifeRules.ShortName(myCar).ToUpperInvariant() + "  ·  " + (wrong == null ? "QUALIFIES" : wrong),
+                youBg, wrong == null ? MenuKit.Good : MenuKit.Bad));
+            if (ev.repNeed > 0)
+            {
+                float rep = Events.RepFor(S, ev);
+                you.Add(new EvChipDef("YOUR REP " + Mathf.FloorToInt(rep) + " OF " + ev.repNeed, youBg, rep >= ev.repNeed ? MenuKit.Good : MenuKit.Bad));
+            }
+            string noW = entry != null ? Events.WithdrawRefusal(S, ev) : "not signed up";
+            float youW = pw - (noW == null ? Mathf.Min(300f, pw * 0.38f) + 12f : 0f);
+            int youRows = EvChipFlow(body, you, px, y - 6f, youW, youW);
+            if (entry != null)
+            {
+                string no = noW;
                 float bwid = no == null ? Mathf.Min(300f, pw * 0.38f) : 0f;
-                EvLine(line, 22, px + 6f, y, pw - bwid - 18f, 40f, MenuKit.Good, TextAnchor.MiddleLeft, true, null, 0.86f);
                 if (no == null)
                 {
                     var wb = EvButton("Btn_WITHDRAW " + ev.id, px + pw - bwid, y, bwid, 40f, 20f,
@@ -460,22 +496,10 @@ namespace PSXRacing.LifeSim
                     EvLine(evConfirmWithdraw ? "PRESS AGAIN: NOTHING BACK" : "WITHDRAW", 20, -bwid * 0.5f + 12f, 0f, bwid - 24f, 40f, Color.white,
                         TextAnchor.MiddleCenter, true, wb.transform, 0.86f);
                 }
-                y -= 46f;
             }
-            else if (shut != null)
-            {
-                EvLine("SIGN-UP IS SHUT  ·  " + shut.ToUpperInvariant(), 22, px + 6f, y, pw - 12f, 32f, MenuKit.Bad, TextAnchor.MiddleLeft, true, null, 0.86f);
-                y -= 38f;
-            }
-            else if (Events.NoEligibleCarLine(S, ev) != null)
-            {
-                EvLine("NO CAR OF YOURS FITS TODAY  ·  YOU CAN STILL SIGN UP", 22, px + 6f, y, pw - 12f, 32f, MenuKit.Accent,
-                    TextAnchor.MiddleLeft, true, null, 0.86f);
-                y -= 38f;
-            }
-            y -= 4f;
+            y -= Mathf.Max(youRows * 30f + 8f, noW == null ? 46f : 0f) + 6f;
 
-            for (int r = 0; r < ev.races.Length; r++) EvRaceBlock(ev, n, r, px, ref y, pw);
+            for (int r = 0; r < ev.races.Length; r++) EvRaceBlock(ev, n, entry, r, px, ref y, pw);
         }
 
         // ---------------- the status bar, and the page ----------------

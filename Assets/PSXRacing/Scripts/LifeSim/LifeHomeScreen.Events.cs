@@ -24,9 +24,6 @@ namespace PSXRacing.LifeSim
 
         bool EventOverClub => evOverClubOrd == Duty.NowOrd(S);
 
-        static readonly Color EvSignedBg = new Color(0.20f, 0.30f, 0.24f, 1f);
-        static readonly Color BadgeBg = new Color(0.08f, 0.08f, 0.10f, 1f);
-        static readonly Color DotEmpty = new Color(0.22f, 0.22f, 0.24f, 1f);
 
         // =================== hooks the shared screen calls ===================
 
@@ -228,12 +225,15 @@ namespace PSXRacing.LifeSim
                   "races go in your calendar. Every race pays places 1-6; win them all for the bonus.", ref y);
 
             int shown = 0, hidden = 0;
+            // The same cards as the computer's board (LifeHomeScreen.EventLook.cs), two across where there is room.
+            var cards = new System.Collections.Generic.List<EventDef>();
             foreach (var ev in Events.OfKind(street))
             {
                 if (!Events.Visible(S, ev)) { hidden++; continue; }
-                EventRow(ev, ref y, span);
+                cards.Add(ev);
                 shown++;
             }
+            EvCardGrid(cards, x0, ref y, span, "Btn_EVENT_", id => { evView = id; evConfirmWithdraw = false; Rebuild(); });
             if (street && hidden > 0)
                 Paragraph(shown == 0
                     ? "Nobody has told you where they run yet. Street rep " + Events.StreetListRep +
@@ -257,248 +257,17 @@ namespace PSXRacing.LifeSim
             }
         }
 
-        /// <summary>One event on a list: emblem, name, when, badges, progress
-        /// dots and where the player stands. Tap for the event's page.</summary>
-        void EventRow(EventDef ev, ref float y, float span)
-        {
-            var e = Events.ActiveEntry(S, ev);
-            int n = Events.ShownEdition(S, ev);
-            string no = e == null ? Events.SignUpRefusal(S, ev) : null;
-            var cev = ev;
-            const float H = 100f;
-            var row = MenuKit.Button(body, "", new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(span, H),
-                () => { evView = cev.id; evConfirmWithdraw = false; Rebuild(); }, MenuKit.Tiny,
-                e != null ? EvSignedBg : ClubRowBg);
-            row.gameObject.name = "Btn_EVENT_" + ev.id;
-            var rt = (RectTransform)row.transform;
-            Emblem(rt, ev, new Vector2(0f, 1f), new Vector2(14f, -14f), 72f);
-            float tx = 100f, rightW = Mathf.Min(300f, span * 0.30f), midW = span - tx - rightW - 24f;
-            MenuKit.FitOneLine(MenuKit.Label(rt, ev.name, MenuKit.Small, new Vector2(0f, 1f), new Vector2(tx, -6f),
-                TextAnchor.MiddleLeft, MenuKit.Accent, midW, height: 28f, bold: true), midW);
-            string when = e != null ? NextRaceWords(ev, e)
-                : "NEXT " + Events.WhenLine(ev, n, 0) + (ev.races.Length > 1 ? " + " + (ev.races.Length - 1) + " MORE" : "");
-            MenuKit.FitOneLine(MenuKit.Label(rt, when + "  ·  ENTRY " + MenuKit.Money(ev.fee), MenuKit.Tiny,
-                new Vector2(0f, 1f), new Vector2(tx, -36f), TextAnchor.MiddleLeft, Color.white, midW, height: 24f), midW);
-            BadgeRow(rt, ev, new Vector2(0f, 1f), tx, -66f, midW);
-            Dots(rt, ev, e, new Vector2(-14f, -10f));
-            string status = e != null ? "SIGNED UP"
-                : no == null ? "OPEN"
-                : no.StartsWith("needs") ? "NEEDS " + (ev.street ? "STREET" : "RACING") + " REP " + ev.repNeed
-                : no.StartsWith("you own no") ? "NO CAR FOR IT"
-                : no.StartsWith("the entry") ? "ENTRY " + MenuKit.Money(ev.fee)
-                : no.StartsWith("clashes") ? "CLASHES"
-                : no.StartsWith("you withdrew") ? "WITHDRAWN" : "CLOSED";
-            MenuKit.FitOneLine(MenuKit.Label(rt, status, MenuKit.Tiny, new Vector2(1f, 1f), new Vector2(-14f, -40f),
-                TextAnchor.MiddleRight, e != null ? MenuKit.Good : no == null ? Color.white : MenuKit.Dim, rightW,
-                height: 24f, bold: e != null), rightW);
-            string prize = "1ST " + MenuKit.Money(ev.prizes[0]) + "  ·  " + ev.races.Length + " RACES";
-            MenuKit.FitOneLine(MenuKit.Label(rt, prize, MenuKit.Tiny, new Vector2(1f, 1f), new Vector2(-14f, -66f),
-                TextAnchor.MiddleRight, MenuKit.Dim, rightW, height: 24f), rightW);
-            y -= H + 6f;
-        }
-
-        /// <summary>"RACE 2 SUN 22 NOV · MORNING" for a live entry.</summary>
-        static string NextRaceWords(EventDef ev, EventEntry e)
-        {
-            int r = Events.NextPending(e, ev);
-            return r < 0 ? "ALL RUN" : "RACE " + (r + 1) + " " + Events.WhenLine(ev, e.edition, r);
-        }
-
-        /// <summary>The emblem: the event's letters on its colour, framed.</summary>
-        void Emblem(RectTransform parent, EventDef ev, Vector2 anchor, Vector2 pos, float size)
-        {
-            var frame = MenuKit.Rect(parent, "Emblem", anchor, new Vector2(0f, 1f), pos, new Vector2(size, size),
-                MenuKit.Accent);
-            frame.GetComponent<Image>().raycastTarget = false;
-            var fill = MenuKit.Rect(frame, "Fill", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero,
-                new Vector2(size - 6f, size - 6f), ev.color);
-            fill.GetComponent<Image>().raycastTarget = false;
-            var band = MenuKit.Rect(fill, "Band", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 6f),
-                new Vector2(size - 18f, 4f), new Color(1f, 1f, 1f, 0.55f));
-            band.GetComponent<Image>().raycastTarget = false;
-            int len = ev.mono != null ? ev.mono.Length : 1;
-            var t = MenuKit.Label(fill, ev.mono, len >= 3 ? MenuKit.Small : MenuKit.Head, new Vector2(0.5f, 0.5f),
-                new Vector2(0f, 4f), TextAnchor.MiddleCenter, Color.white, size - 8f, height: size - 16f, bold: true);
-            t.raycastTarget = false;
-        }
-
-        /// <summary>The rule as small framed badges, left to right; a badge
-        /// that would run past the room is left off (the event page wraps the
-        /// same words in full).</summary>
-        void BadgeRow(RectTransform parent, EventDef ev, Vector2 anchor, float x, float y, float room)
-        {
-            float cx = 0f;
-            foreach (var word in Events.Badges(ev))
-            {
-                var t = MenuKit.Label(parent, word, MenuKit.Tiny, anchor, Vector2.zero, TextAnchor.MiddleCenter,
-                    word.Contains("REP") ? MenuKit.Accent : Color.white, 400f, height: 24f, bold: true);
-                float w = Mathf.Ceil(t.preferredWidth) + 16f;
-                if (cx + w > room) { Object.DestroyImmediate(t.gameObject); break; }
-                var bg = MenuKit.Rect(parent, "Badge", anchor, new Vector2(0f, 1f), new Vector2(x + cx, y),
-                    new Vector2(w, 24f), BadgeBg);
-                bg.GetComponent<Image>().raycastTarget = false;
-                var edge = MenuKit.Rect(bg, "Edge", new Vector2(0f, 1f), new Vector2(0f, 1f), Vector2.zero,
-                    new Vector2(w, 2f), MenuKit.Line);
-                edge.GetComponent<Image>().raycastTarget = false;
-                t.transform.SetParent(bg, false);
-                var lrt = t.rectTransform;
-                lrt.anchorMin = lrt.anchorMax = new Vector2(0.5f, 0.5f);
-                lrt.pivot = new Vector2(0.5f, 0.5f);
-                lrt.anchoredPosition = Vector2.zero;
-                lrt.sizeDelta = new Vector2(w, 24f);
-                cx += w + 6f;
-            }
-        }
-
-        /// <summary>Progress dots, one a race, at a top-right corner: gold =
-        /// won, green = placed, red = missed, dark = still to run.</summary>
-        void Dots(RectTransform parent, EventDef ev, EventEntry e, Vector2 topRight)
-        {
-            int n = ev.races.Length;
-            for (int i = 0; i < n; i++)
-            {
-                int p = Events.PlaceOf(e, i);
-                Color c = e == null || p == Events.Pending || p == Events.Withdrawn ? DotEmpty
-                        : p == 1 ? MenuKit.Accent : p > 1 ? MenuKit.Good : MenuKit.Bad;
-                var d = MenuKit.Rect(parent, "Dot", new Vector2(1f, 1f), new Vector2(1f, 1f),
-                    new Vector2(topRight.x - (n - 1 - i) * 26f, topRight.y), new Vector2(18f, 18f), c);
-                d.GetComponent<Image>().raycastTarget = false;
-            }
-        }
-
         // =================== one event ===================
 
+        /// <summary>An event's page at home: the same banner, round SIGN UP, chips
+        /// and race blocks as its page on the computer (EvEventPage).</summary>
         void BuildEventPage(EventDef ev)
         {
             float y = -14f;
-            var e = Events.ActiveEntry(S, ev);
-            int n = Events.ShownEdition(S, ev);
             MenuKit.Button(body, "<  ALL EVENTS", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(ColL, 220f), y),
                 new Vector2(220f, 40f), () => { evView = ""; evConfirmWithdraw = false; Rebuild(); }, 17);
-            MenuKit.FitOneLine(MenuKit.Label(body, ev.name, MenuKit.Small, new Vector2(0.5f, 1f),
-                new Vector2(ColL + 234f, y), TextAnchor.MiddleLeft, MenuKit.Accent, ColW - 234f, height: 40f, bold: true),
-                ColW - 234f);
             y -= 50f;
-
-            // The emblem, what kind of event, and the rule as badges.
-            Emblem(body, ev, new Vector2(0.5f, 1f), new Vector2(ColL, y), 72f);
-            float bx = ColL + 88f, bw = ColW - 88f;
-            MenuKit.FitOneLine(MenuKit.Label(body, ev.street
-                    ? "STREET  ·  PUBLIC ROADS AT NIGHT  ·  TRAFFIC  ·  DAMAGE IS YOURS"
-                    : "SANCTIONED  ·  NO TRAFFIC  ·  MARSHALS ON THE COURSE", MenuKit.Tiny, new Vector2(0.5f, 1f),
-                new Vector2(bx, y - 4f), TextAnchor.MiddleLeft, ev.street ? MeetInk : MenuKit.Good, bw, height: 24f,
-                bold: true), bw);
-            BadgeRow(body, ev, new Vector2(0.5f, 1f), bx, y - 40f, bw);
-            y -= 84f;
-            Paragraph(ev.blurb, ref y, Color.white);
-
-            float rep = Events.RepFor(S, ev);
-            DutyRow("ENTRY", MenuKit.Money(ev.fee) + (e != null ? "  ·  PAID" : "  ·  PAID AT SIGN-UP"), ref y);
-            DutyRow("BONUS", MenuKit.Money(ev.bonus) + " FOR WINNING ALL " + ev.races.Length, ref y, MenuKit.Accent);
-            DutyRow(ev.street ? "STREET REP" : "RACING REP",
-                Mathf.FloorToInt(rep) + (ev.repNeed > 0 ? "  ·  NEEDS " + ev.repNeed : "  ·  NONE NEEDED"), ref y,
-                rep >= ev.repNeed ? MenuKit.Good : MenuKit.Bad);
-            var car = S.ActiveCar;
-            string wrong = Events.CarRefusal(ev, car);
-            DutyRow("YOUR CAR", car == null ? "NONE" : LifeRules.ShortName(car) + "  ·  " +
-                (wrong == null ? "QUALIFIES" : "WRONG CAR - " + wrong), ref y, wrong == null ? MenuKit.Good : MenuKit.Bad);
-            y -= 4f;
-
-            // ---- the door: SIGN UP, or WITHDRAW ----
-            float bwid = Mathf.Min(ColW, 520f);
-            if (e == null)
-            {
-                string no = Events.SignUpRefusal(S, ev);
-                var cev = ev;
-                MenuKit.Button(body, no == null ? "SIGN UP  ·  " + MenuKit.Money(ev.fee) : "CAN'T SIGN UP",
-                    new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(bwid, 54f),
-                    no == null ? (UnityEngine.Events.UnityAction)(() =>
-                    {
-                        // v31: the owner's pop-up first when no car in the garage meets the restrictions (EventSignUp).
-                        EventSignUp(cev);
-                    }) : null, 19, no == null ? GoBg : MenuKit.BtnBgDisabled);
-                y -= 62f;
-                Paragraph(no != null ? Cap(no) + "."
-                    : "Signing up pays the entry and writes every race below into your calendar. Miss one and it is " +
-                      "a no-show: no prize, the entry kept, rep lost. Withdraw before the day for nothing back.",
-                    ref y, no != null ? MenuKit.Bad : MenuKit.Dim);
-            }
-            else
-            {
-                string no = Events.WithdrawRefusal(S, ev);
-                var cev = ev;
-                MenuKit.Button(body, no != null ? "SIGNED UP" : evConfirmWithdraw ? "PRESS AGAIN TO WITHDRAW" : "WITHDRAW",
-                    new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(bwid, 50f),
-                    no == null ? (UnityEngine.Events.UnityAction)(() =>
-                    {
-                        if (!evConfirmWithdraw) { evConfirmWithdraw = true; Rebuild(); return; }
-                        evConfirmWithdraw = false;
-                        Events.Withdraw(S, cev, out string line);
-                        LifeSimManager.Save(); Rebuild();
-                        Toast(line);
-                    }) : null, 18,
-                    no != null ? MenuKit.BtnBgDisabled
-                    : evConfirmWithdraw ? (Color?)new Color(0.44f, 0.16f, 0.14f, 1f) : null);
-                y -= 58f;
-                Paragraph(no != null ? "SIGNED UP. " + Cap(no) + "."
-                    : "Signed up. Withdrawing gives nothing back - but it costs no rep, and a no-show does.",
-                    ref y, MenuKit.Accent);
-            }
-
-            // ---- the races ----
-            MenuKit.Label(body, "THE RACES  ·  " + (e != null ? "YOUR ENTRY" : "NEXT RUNNING"), MenuKit.Tiny,
-                new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft, MenuKit.Accent, ColW, height: 26f,
-                bold: true);
-            y -= 30f;
-            for (int r = 0; r < ev.races.Length; r++) RaceCard(ev, n, e, r, ref y);
-        }
-
-        static string Cap(string s) => string.IsNullOrEmpty(s) ? s : char.ToUpperInvariant(s[0]) + s.Substring(1);
-
-        /// <summary>One race of a running: road, day and block, traffic, the
-        /// field's rough power, prizes 1-6, and how it went.</summary>
-        void RaceCard(EventDef ev, int n, EventEntry e, int r, ref float y)
-        {
-            float cw = Mathf.Min(ColW, 1000f), cx = -cw * 0.5f;
-            var bg = MenuKit.Rect(body, "RaceCard", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, y),
-                new Vector2(cw, 10f), ClubRowBg);
-            bg.GetComponent<Image>().raycastTarget = false;
-            float top = y, ly = y - 8f, tx = cx + 14f, tw = cw - 28f;
-            int v = Events.VenueOf(ev, r);
-            var t = v >= 0 ? TrackCatalog.At(v) : null;
-
-            var (word, ink) = RaceState(ev, n, e, r);
-            float sw = Mathf.Min(320f, tw * 0.40f);
-            MenuKit.FitOneLine(MenuKit.Label(body, "RACE " + (r + 1) + "  ·  " + (t != null ? t.name : "NOT IN THIS EDITION"),
-                MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(tx, ly), TextAnchor.MiddleLeft, Color.white,
-                tw - sw - 10f, height: 26f, bold: true), tw - sw - 10f);
-            if (word.Length > 0)
-                MenuKit.FitOneLine(MenuKit.Label(body, word, MenuKit.Tiny, new Vector2(0.5f, 1f),
-                    new Vector2(tx + tw, ly), TextAnchor.MiddleRight, ink, sw, height: 26f, bold: true), sw);
-            ly -= 30f;
-            void Line(string s, Color c)
-            {
-                MenuKit.Para(body, s, MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(tx, ly), out float h,
-                    TextAnchor.UpperLeft, c, tw);
-                ly -= h + 4f;
-            }
-            int hour = Events.HourFor(ev, n, r);
-            int traffic = Events.TrafficFor(ev, t);
-            Line(Events.WhenLine(ev, n, r) + " " + TimeOfDay.At(hour).clock + "  ·  " +
-                 (traffic == TrafficLevels.None ? "NO TRAFFIC" : TrafficLevels.Name(traffic) + " TRAFFIC"), MeetInk);
-            var f = Events.FieldFor(ev, n, r);
-            Line("FIELD ~" + f.roughHp + " HP  ·  " + (f.cars.Count + 1) + " CARS" +
-                 (t != null ? "  ·  " + VenueNumbers(t) : ""), MenuKit.Dim);
-            var sb = new System.Text.StringBuilder();
-            string[] ord = { "1ST", "2ND", "3RD", "4TH", "5TH", "6TH" };
-            for (int i = 0; i < ev.prizes.Length && i < ord.Length; i++)
-            {
-                if (i > 0) sb.Append("   ");
-                sb.Append(ord[i]).Append(' ').Append(MenuKit.Money(ev.prizes[i]));
-            }
-            Line(sb.ToString(), Color.white);
-            bg.sizeDelta = new Vector2(cw, top - ly + 4f);
-            y = ly - 10f;
+            EvEventPage(ev, ColL, ref y, ColW);
         }
 
         /// <summary>Where one race of a running stands, in a word and a colour.</summary>
