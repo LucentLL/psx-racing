@@ -103,6 +103,11 @@ namespace PSXRacing.EditorTools
             //
             // A throw is now a FAILURE, named and counted, and the suite carries
             // on. The whole point of a test run is the report.
+            // v32 (round SHOPS): the suite tests the OLD paths (work booked from the
+            // house) with the house menu OFF; the house menu's own tests (TestPlaces,
+            // TestShops) switch it ON for themselves. Restored before the page renders.
+            bool homeMenuWas = HomeMenu.On;
+            HomeMenu.On = false;
             Guard(nameof(TestCatalogLoads), TestCatalogLoads);
             Guard(nameof(TestCalendarPipeline), TestCalendarPipeline);
             Guard(nameof(TestRepairEconomy), TestRepairEconomy);
@@ -142,8 +147,8 @@ namespace PSXRacing.EditorTools
             Guard(nameof(TestReplay), TestReplay);
             Guard(nameof(TestWaterB), TestWaterB);   // water part B: LifeSimSelfTest.WaterB.cs
             Guard(nameof(TestTapes), TestTapes);   // camcorder tapes: LifeSimSelfTest.Tapes.cs
-            Guard(nameof(TestPlaces), TestPlaces);
-            Guard(nameof(TestShops), TestShops);     // the shops (v32): LifeSimSelfTest.Shops.cs   // the house menu's known places: LifeSimSelfTest.Places.cs
+            Guard(nameof(TestPlaces), () => { HomeMenu.On = true; try { TestPlaces(); } finally { HomeMenu.On = false; } });   // the house menu's known places: LifeSimSelfTest.Places.cs
+            Guard(nameof(TestShops), () => { HomeMenu.On = true; try { TestShops(); } finally { HomeMenu.On = false; } });   // the shops (v32): LifeSimSelfTest.Shops.cs
             Guard(nameof(TestCamcorder), TestCamcorder);   // the camcorder: LifeSimSelfTest.Camcorder.cs
             Guard(nameof(TestCamcorderHands), TestCamcorderHands);   // replayfx: LifeSimSelfTest.ReplayFx.cs
             Guard(nameof(TestRain2), TestRain2);   // rain 2: LifeSimSelfTest.Rain2.cs
@@ -192,6 +197,7 @@ namespace PSXRacing.EditorTools
             // R0b stop the leaks (LifeSimSelfTest.LeaksR0b.cs). LAST: its page
             // renders build the home screen in edit mode, and nothing after
             // them should inherit what that leaves behind.
+            HomeMenu.On = homeMenuWas;
             RunLeaksR0bTests();
 
             Line(failures == 0 ? "SELF-TEST OK" : "SELF-TEST FAILED (" + failures + ")");

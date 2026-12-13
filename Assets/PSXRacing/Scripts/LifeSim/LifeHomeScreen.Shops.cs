@@ -77,7 +77,7 @@ namespace PSXRacing.LifeSim
                 if (st != null) return;   // at another shop: fetch it from there first
                 string noDrive = DriveThereRefusal(car);
                 var drive = MenuKit.Button(body, noDrive == null ? "DRIVE IT THERE" : "DRIVE IT THERE - " + noDrive.ToUpperInvariant(),
-                    new Vector2(0.5f, 1f), new Vector2(bx, y), new Vector2(half, 46f),
+                    new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(ColL, half), y), new Vector2(half, 46f),
                     noDrive == null ? (UnityEngine.Events.UnityAction)(() =>
                     {
                         S.activeCar = car.id;
@@ -88,7 +88,7 @@ namespace PSXRacing.LifeSim
                     }) : null, 15, noDrive == null ? GoBg : MenuKit.BtnBgDisabled);
                 drive.gameObject.name = "Btn_counter_drive";
                 MenuKit.FitOneLine(drive.GetComponentInChildren<UnityEngine.UI.Text>(), half - 16f);
-                var tow = MenuKit.Button(body, "CALL THE TOW TRUCK", new Vector2(0.5f, 1f), new Vector2(bx + half + 12f, y),
+                var tow = MenuKit.Button(body, "CALL THE TOW TRUCK", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(ColL + half + 12f, half), y),
                     new Vector2(half, 46f), () =>
                     {
                         towCarId = car.id;

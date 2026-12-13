@@ -278,7 +278,7 @@ namespace PSXRacing.EditorTools
             Check(LifeHomeScreen.PcOnline && TextOnScreen(t => t == "PLACES YOU KNOW"), "any button skips it: on line, the city map");
             int markers = UnityEngine.Object.FindObjectsByType<PcClick>().Length;
             int listed = Places.Listed(S).Count;
-            Check(markers == listed && listed == 8, "one marker for each place on the map", markers + " markers, " + listed + " listed");
+            Check(markers == listed && listed == 9, "one marker for each place on the map (v32: the insurer is the ninth)", markers + " markers, " + listed + " listed");
             Check(Find("PcMarker_" + Places.TestPlaceId) == null && FindStarts("PcMarker_club:") == null && FindStarts("PcMarker_event:") == null,
                   "no marker for the hidden place, for a club nobody has named, or for an event (they are posted on the board)");
 
@@ -483,8 +483,8 @@ namespace PSXRacing.EditorTools
             yield return Frames(5);
             Check(ok && S.ActiveCar.fuel >= 99.5f && S.money == cash - fuelCost,
                   "option 2, BRING FUEL: the tank is filled at the game's own call-out price, paid to the driver", MenuKit.Money(cash - S.money));
-            Check(Greyed("Btn_phoneopt_3") && Greyed("Btn_phoneopt_4") && Greyed("Btn_phoneopt_5"),
-                  "TOW IT TO A SHOP, TOW IT HOME and THROUGH YOUR INSURER are greyed rows");
+            Check(!Greyed("Btn_phoneopt_3") && !Greyed("Btn_phoneopt_4") && !Greyed("Btn_phoneopt_5"),
+                  "v32: TAKE IT TO, SEND THE TRUCK and the insurer' number are live rows (round 1 had them greyed)");
 
             Click(Find("Btn_0   HANG UP"), out hit);
             yield return Frames(5);

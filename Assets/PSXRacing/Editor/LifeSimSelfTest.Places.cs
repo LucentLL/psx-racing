@@ -67,12 +67,12 @@ namespace PSXRacing.EditorTools
                 Check(streetKnown == 0, "no street event is known on day one", streetKnown);
                 Check(clubsKnown == 0, "no car club is known on day one", clubsKnown);
                 Check(!Places.IsKnown(s, Places.TestPlaceId), "the hidden test place is not known");
-                Check(Places.Known(s).Count == 8 + sanctioned, "the public places only are known", Places.Known(s).Count);
-                Check(Places.Listed(s).Count == 8, "the map has eight markers: the sanctioned events are posted on the board, not one marker each", Places.Listed(s).Count);
+                Check(Places.Known(s).Count == 9 + sanctioned, "the public places only are known", Places.Known(s).Count);
+                Check(Places.Listed(s).Count == 9, "the map has nine markers (v32: the insurer): the sanctioned events are posted on the board, not one marker each", Places.Listed(s).Count);
                 int withPhone = 0;
                 foreach (var lp in Places.Listed(s)) if (lp.HasPhone) withPhone++;
-                Check(withPhone == 7 && !Places.ById(Places.BoardId).HasPhone && !Places.ById("event:rookie").HasPhone,
-                      "the phone list has seven numbers: an event has no number (it is signed up for on its page)", withPhone);
+                Check(withPhone == 8 && !Places.ById(Places.BoardId).HasPhone && !Places.ById("event:rookie").HasPhone,
+                      "the phone list has eight numbers (v32: the insurer): an event has no number (it is signed up for on its page)", withPhone);
 
                 // ---- the game's own ways of passing things on are read, not copied ----
                 var listed = System.Array.Find(Events.All, e => e.street && e.listed);

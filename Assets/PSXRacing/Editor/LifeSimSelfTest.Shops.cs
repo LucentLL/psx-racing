@@ -37,10 +37,14 @@ namespace PSXRacing.EditorTools
                 HomeCalls.TaxiVisitOrd = -1;
                 var s = LifeRules.SeedNewGame("SHOPS", 30, LifeRules.DefaultJobIndex);
                 s.money = 5000;
-                var car = s.ActiveCar;
-                Check(car != null, "a career with a car");
-                if (car == null) return;
-                var spec = CarCatalog.Get(car.specId);
+                CarSpec spec = null;
+                foreach (var cs in CarCatalog.All) if (!cs.IsRaceCar && !cs.IsRallyCar) { spec = cs; break; }
+                Check(spec != null, "a road car in the catalog");
+                if (spec == null) return;
+                s.cars.Clear();
+                var car = CarMarket.MakeOwnedCar(s, spec, 90, 5000f, spec.price);
+                if (!s.cars.Contains(car)) s.cars.Add(car);
+                s.activeCar = car.id;
                 var second = spec != null ? CarMarket.MakeOwnedCar(s, spec, 80, 20000f, spec.price) : null;
                 if (second != null && !s.cars.Contains(second)) s.cars.Add(second);
 
