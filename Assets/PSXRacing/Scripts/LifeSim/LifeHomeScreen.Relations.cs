@@ -71,7 +71,7 @@ namespace PSXRacing.LifeSim
             relationsShown = Relations.On;
             if (!Relations.On) return;
             const float H = 26f, Sw = 34f;
-            float headW = cw >= 1100f ? 140f : 0f;   // a 4:3 window has no room for the caption
+            float headW = cw >= 990f ? 128f : 0f;   // the caption is 111 units; a 4:3 window (915) has no room for it
             if (headW > 0f) PcText("STANDING:", 20, x0, y, headW - 8f, H, PcInk, bold: true);
             float cell = (cw - headW) / 6f;
             for (int i = 0; i < 6; i++)
