@@ -148,7 +148,7 @@ namespace PSXRacing.EditorTools
 
                 // ---- 3. the insurer on the road ----
                 carA.insCover = Insurance.Liability;
-                Check(!HomeCalls.RoadCovered(s, carA), "liability cover: the road rows charge the seat");
+                if (!Insurance.HasLoan(s, carA)) Check(!HomeCalls.RoadCovered(s, carA), "liability cover: the road rows charge the seat");
                 carA.insCover = Insurance.Full;
                 s.roadsideMonth = 0;
                 s.roadsideUsed = 0;

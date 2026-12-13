@@ -291,14 +291,15 @@ namespace PSXRacing.EditorTools
                           MenuKit.Money(cash - S.money) + " charged, tank " + Mathf.RoundToInt(tank.percent) + "%, " + HomeCalls.RoadsideLeft(S) + " left");
                     string last = S.calendarLog.Count > 0 ? S.calendarLog[S.calendarLog.Count - 1] : "";
                     Check(last.Contains("fuel truck call-out - on the insurer"), "the diary says it was on the insurer", last);
-                    // Not covered: the price, as before.
-                    car.insCover = Insurance.Liability;
+                    // None left this month: the price, as before. (A car on a loan is always FULL cover, so the count is what the check takes away.)
+                    int usedKeep = S.roadsideUsed;
+                    S.roadsideUsed = HomeCalls.RoadsideFreePerMonth;
                     tank.percent = 40f;
                     setOpen.Invoke(pm, new object[] { false });
                     setOpen.Invoke(pm, new object[] { true });
                     yield return Frames(3);
                     int cost = LifeRules.CallOutRefuelCost(tank.percent, tank.Profile);
-                    Check(fuel.text == "CALL FUEL TRUCK — " + MenuKit.Money(cost), "liability cover: the row shows the price, as before", fuel.text);
+                    Check(fuel.text == "CALL FUEL TRUCK — " + MenuKit.Money(cost), "no call-out left this month: the row shows the price, as before", fuel.text);
                     foreach (var size in Sizes)
                         Shot("pause_price_" + size.name, size.w, size.h, fuel.canvas.rootCanvas, (c, w, h) => CheckText(c, fuel, w, h, "the priced fuel row at " + size.name));
                     cash = S.money;
@@ -307,6 +308,7 @@ namespace PSXRacing.EditorTools
                     yield return Frames(3);
                     Check(S.money == cash - cost && S.roadsideUsed == usedWas && tank.percent >= 99.5f, "pressed: charged the price, the month's count untouched",
                           MenuKit.Money(cash - S.money));
+                    S.roadsideUsed = usedKeep;
                     // The switch OFF with full cover: the seat pays.
                     car.insCover = Insurance.Full;
                     tank.percent = 40f;
