@@ -60,6 +60,10 @@ namespace PSXRacing.EditorTools
             Directory.CreateDirectory(ShotDir);
             foreach (var f in Directory.GetFiles(ShotDir, "*.png")) File.Delete(f);
 
+            // THE PLAIN HOUSE RUN: this check drives to a neighbour's door. Orders for
+            // businesses and special deliveries (round RELATIONS) have their own
+            // check (RelationsPlayCheck), so they are held off here.
+            Relations.On = false;
             LifeSimManager.StartNewGame("Town Check", 24, LifeRules.DefaultJobIndex);
             var S = LifeSimManager.State;
             S.money = 2000;

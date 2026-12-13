@@ -249,20 +249,20 @@ namespace PSXRacing.LifeSim
         }
 
         /// <summary>
-        /// THE ORDER AT THE COUNTER: is it for a business, or a special
-        /// delivery? Called once per order, where the ticket is rolled
-        /// (TownWorld.CollectOrder), for an order that goes to a door in town
-        /// and is not a club's garage-night order. Returns the place's id (a
-        /// hidden shop's, with <paramref name="special"/> true, for a special
-        /// delivery) or null for an ordinary house.
+        /// THE ORDER AT THE COUNTER, in two steps, each called once per order
+        /// where the ticket is rolled (TownWorld.CollectOrder), for an order
+        /// that goes to a door on the town's map.
+        ///
+        /// FIRST, ahead of the car clubs' garage-night rota: a special
+        /// delivery (rolled at the first order of a shift on a good record, or
+        /// armed by the debug row) or a business the debug row named. Returns
+        /// the place's id (a hidden shop's, with <paramref name="special"/>
+        /// true) or null - and then the club rota is asked, as it always was.
         /// </summary>
-        public static string RollOrder(LifeState s, bool firstOfShift, out bool special) =>
-            RollOrder(s, firstOfShift, UnityEngine.Random.value, UnityEngine.Random.value,
-                      UnityEngine.Random.Range(0, 1000), out special);
+        public static string RollFirst(LifeState s, bool firstOfShift, out bool special) =>
+            RollFirst(s, firstOfShift, UnityEngine.Random.value, out special);
 
-        /// <summary>The same with the dice handed in (the self-test).</summary>
-        public static string RollOrder(LifeState s, bool firstOfShift, float rollSpecial, float rollBusiness, int pick,
-                                       out bool special)
+        public static string RollFirst(LifeState s, bool firstOfShift, float rollSpecial, out bool special)
         {
             special = false;
             if (!On || s == null) return null;
@@ -275,8 +275,6 @@ namespace PSXRacing.LifeSim
                 special = true;
                 return hidden;
             }
-            var pool = Businesses(s);
-            if (pool.Count == 0) return null;
             if (!string.IsNullOrEmpty(r.forceBusiness))
             {
                 string id = r.forceBusiness;
@@ -284,9 +282,29 @@ namespace PSXRacing.LifeSim
                 var fp = Places.ById(id);
                 if (HasStanding(fp) && Places.IsKnown(s, fp)) return id;
             }
-            if (rollBusiness >= BusinessOrderChance) return null;
-            return pool[Mathf.Abs(pick) % pool.Count].id;
+            return null;
         }
+
+        /// <summary>SECOND, for an order that is neither of those nor a club's
+        /// garage night: by <see cref="BusinessOrderChance"/> it is for one of
+        /// the businesses the player knows; else null, a neighbour's house.</summary>
+        public static string RollBusiness(LifeState s) =>
+            RollBusiness(s, UnityEngine.Random.value, UnityEngine.Random.Range(0, 1000));
+
+        public static string RollBusiness(LifeState s, float rollBusiness, int pick)
+        {
+            if (!On || s == null || rollBusiness >= BusinessOrderChance) return null;
+            var pool = Businesses(s);
+            return pool.Count == 0 ? null : pool[Mathf.Abs(pick) % pool.Count].id;
+        }
+
+        /// <summary>Both steps for an order that is not a club's (the self-test's dice).</summary>
+        public static string RollOrder(LifeState s, bool firstOfShift, out bool special) =>
+            RollFirst(s, firstOfShift, out special) ?? RollBusiness(s);
+
+        public static string RollOrder(LifeState s, bool firstOfShift, float rollSpecial, float rollBusiness, int pick,
+                                       out bool special) =>
+            RollFirst(s, firstOfShift, rollSpecial, out special) ?? RollBusiness(s, rollBusiness, pick);
 
         /// <summary>A place with no spot of its own on the town's map is served
         /// at an address the job already reaches: which of the neighbours'

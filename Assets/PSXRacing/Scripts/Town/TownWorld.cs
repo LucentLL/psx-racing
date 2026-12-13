@@ -796,7 +796,12 @@ namespace PSXRacing.Town
             int tod = TimeOfDay.ForSlot(s.slotIndex, s.day);
             // A CAR-MEET ORDER (Clubs.MeetOrderFor), decided at the counter
             // and announced before the player sets off.
-            var meetClub = Clubs.MeetOrderFor(s);
+            // A SPECIAL DELIVERY, or an order the debug row armed (round RELATIONS,
+            // 2026-12-13), comes ahead of the clubs' rota: on a rota shift every
+            // order is a garage night's, and a special delivery is rolled once.
+            bool special = false;
+            string business = LocalDropsHere ? Relations.RollFirst(s, !PizzaRun.ShiftOn, out special) : null;
+            var meetClub = business == null ? Clubs.MeetOrderFor(s) : null;
 
             // The shift costs the evening whether or not the box arrives, and
             // clocking on must precede the spend — spending the last slot of
@@ -808,12 +813,9 @@ namespace PSXRacing.Town
             // DRIVE after one drop cost the whole shift AND a block on top,
             // which is how a night run ended on the next calendar day.
             bool townShift = LocalDropsHere;
-            // AN ORDER FOR A BUSINESS, OR A SPECIAL DELIVERY (round RELATIONS,
-            // 2026-12-13): decided here with the ticket, for an order that
-            // goes to a door on this map and is not a club's garage night.
-            bool special = false;
-            string business = townShift && meetClub == null
-                ? Relations.RollOrder(s, !PizzaRun.ShiftOn, out special) : null;
+            // AN ORDER FOR A BUSINESS (round RELATIONS): by chance, for an order
+            // that goes to a door on this map and is not a club's garage night.
+            if (townShift && business == null && meetClub == null) business = Relations.RollBusiness(s);
             if (!townShift)
             {
                 LifeRules.ClockOnShift(s);
