@@ -332,6 +332,22 @@ namespace PSXRacing.EditorTools
             Check(Get<string>("pcPlace") == Places.BoardId && links == posted && posted > 0,
                   "the board posts every sanctioned event, each a link", links + " of " + posted);
             Check(TextOnScreen(t => t.Contains("NO TRAFFIC")), "and says it plainly: sanctioned events run with NO TRAFFIC");
+            // The board is cards now (owner, 2026-12-13: not a spreadsheet): a round badge, a bar of chips, a mark per race.
+            {
+                var card = Find("Btn_board_rookie");
+                int badges = 0, bars = 0, marks = 0;
+                if (card != null) foreach (Transform c in card.transform)
+                {
+                    if (c.name == "EvBadgeRing") badges++;
+                    if (c.name == "EvBar") bars++;
+                    if (c.name.StartsWith("EvMark_")) marks++;
+                }
+                Check(badges == 1 && bars == 1 && marks == rookie.races.Length && Find("PcTh") == null,
+                      "each posting is a card: a round badge, a bar, one mark per race, and no table on the page",
+                      badges + " badge, " + bars + " bar, " + marks + " marks of " + rookie.races.Length);
+                Check(Find("EvStatus") != null && Find("Btn_EvBack") != null && TextOnScreen(t => t == MenuKit.Money(S.money)),
+                      "the status bar is at the foot: back, the date, the money, the car");
+            }
             bool streetPosted = false;
             foreach (var ev in Events.OfKind(true)) if (Find("Btn_board_" + ev.id) != null) streetPosted = true;
             Check(!streetPosted, "no street event is posted there");
@@ -340,8 +356,9 @@ namespace PSXRacing.EditorTools
             Check(n >= 0, "the pad reaches the ROOKIE CUP's link", n + " presses, on " + Sel());
             yield return Press(GamepadButton.South);
             yield return Frames(5);
-            Check(Get<string>("pcPlace") == "event:rookie" && TextOnScreen(t => t.StartsWith("PRIZES, EACH RACE")) && TextOnScreen(t => t == "6TH"),
-                  "A: the event's page: its races, the field, the prizes for places 1 to 6", Get<string>("pcPlace"));
+            Check(Get<string>("pcPlace") == "event:rookie" && Find("EvBanner") != null && Find("EvRoad_" + (rookie.races.Length - 1)) != null &&
+                  Find("EvPrize_6") != null && Find("PcTh") == null && TextOnScreen(t => t == MenuKit.Money(rookie.prizes[0])),
+                  "A: the event's page: the banner, a block per race (its road on a pill), six numbered prize tiles, no table", Get<string>("pcPlace"));
             Check(Find("Btn_CALL event:rookie") == null, "no CALL on an event's page");
             n = -2;
             yield return PadTo("Btn_SIGNUP rookie", v => n = v);
@@ -353,7 +370,10 @@ namespace PSXRacing.EditorTools
             Check(entry != null && S.money == cash - rookie.fee && Get<string>("tab") == "computer",
                   "A on SIGN UP: entered by the events' own code, the entry paid on line, still on the page",
                   entry != null ? MenuKit.Money(cash - S.money) : Get<string>("tab"));
-            Check(Greyed("Btn_SIGNUP rookie") && TextOnScreen(t => t == "SIGNED UP"), "the button now reads SIGNED UP");
+            Check(Greyed("Btn_SIGNUP rookie") && TextOnScreen(t => t == "SIGNED UP") && Find("EvStampRing") != null,
+                  "the round button is now the SIGNED UP stamp");
+            Check(Find("Btn_WITHDRAW rookie") != null == (Events.WithdrawRefusal(S, rookie) == null), "and WITHDRAW is there while the game allows it",
+                  Events.WithdrawRefusal(S, rookie) ?? "allowed");
             if (entry != null)
             {
                 int raceDay = Events.RaceDay(rookie, entry.edition, 0);
