@@ -521,7 +521,7 @@ namespace PSXRacing.LifeSim
             // A car is in one place: the shop cannot build a car that is at
             // the dealership, and you cannot build one that is not at home.
             string elsewhere = CarWhere.RefuseWork(s, car,
-                useShop ? CarWhere.VenueMechanic : CarWhere.VenueDiy);
+                useShop ? CarWhere.VenueMechanic : CarWhere.VenueDiy, counter: false);
             if (elsewhere != null) return elsewhere;
 
             int price = useShop ? plan.shopPrice : plan.diyPrice;

@@ -77,7 +77,12 @@ namespace PSXRacing.LifeSim
         // v31 (2026-12-13): THE HOUSE MENU - knownPlaces (see Places): the places
         //     the player was TOLD about. ADDED field; the step gives an old career
         //     the ordinary clubs (the paper printed them all before v31).
-        public int saveVersion = 31;   // NEW careers are born at the current version: a fresh save stamped 10 would be "migrated" on its next load and have its twin indices shifted for a move that never happened to it
+        // v32 (2026-12-13): THE SHOPS - OwnedCar.standAt (a car can stand at a
+        //     shop with no job: driven there and left, towed there, or its work
+        //     done and not collected) and roadsideMonth / roadsideUsed (the
+        //     insurer's free call-outs, see HomeCalls). ADDED fields; the step
+        //     puts every car at home.
+        public int saveVersion = 32;   // NEW careers are born at the current version: a fresh save stamped 10 would be "migrated" on its next load and have its twin indices shifted for a move that never happened to it
 
         /// <summary>
         /// The save version of the BUILD that last wrote this career (R0a,
@@ -459,6 +464,11 @@ namespace PSXRacing.LifeSim
         /// when the step is run again.</summary>
         public int placesSeededAt;
 
+        /// <summary>v32: the month (year * 12 + month) the insurer's free
+        /// roadside call-outs were last counted in, and how many were used in
+        /// it (HomeCalls.RoadsideFreePerMonth).</summary>
+        public int roadsideMonth, roadsideUsed;
+
         public OwnedCar FindCar(string id) =>
             cars.Find(c => c.id == id);
 
@@ -482,6 +492,12 @@ namespace PSXRacing.LifeSim
         public float odoMiles;       // RG2 is miles-native; every formula reads miles
         public float fuel = 100f;    // tank percent, per car (schema: fuel)
         public int paidPrice;
+        /// <summary>v32, THE SHOPS (house menu on): where the car stands when it
+        /// is not at home: a service place's id (Places.All, kind Mechanic,
+        /// Paint or Dealer); empty = at home. Set when it is driven to a shop
+        /// and left, towed there or booked in at the counter; cleared when it is
+        /// driven or towed home. See CarWhere.StandPlace.</summary>
+        public string standAt = "";
 
         // Condition, 0-100. RG2's four stats are engine / tires / carHP
         // (chassis-body hit points) / paint; brakes and suspension exist only

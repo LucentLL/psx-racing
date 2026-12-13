@@ -249,7 +249,7 @@ namespace PSXRacing.EditorTools
 
         IEnumerator Start()
         {
-            hardStop = Time.realtimeSinceStartup + 360f;
+            hardStop = Time.realtimeSinceStartup + 480f;
             yield return Frames(30);
             screen = FindFirstObjectByType<LifeHomeScreen>();
             Check(screen != null, "the home screen is up");
@@ -595,6 +595,8 @@ namespace PSXRacing.EditorTools
             }
             S.debugMode = false;
 
+            yield return Shops();
+
             // ================= D. the switch =================
             HomePcPlayCheck.Section("D. the LAB row OFF under the page: the old tabs");
             HomeMenu.On = false;
@@ -609,6 +611,191 @@ namespace PSXRacing.EditorTools
             Check(tabs != null && tabs.Length == 5 && tabs[3] == "computer", "ON again: the house menu", tabs != null ? string.Join(",", tabs) : "none");
 
             Done();
+        }
+
+        /// <summary>The active button whose own label starts with this text.</summary>
+        static Button ButtonText(string prefix)
+        {
+            foreach (var b in UnityEngine.Object.FindObjectsByType<Button>())
+            {
+                if (!b.isActiveAndEnabled) continue;
+                foreach (var t in b.GetComponentsInChildren<Text>())
+                    if (t.text != null && t.text.StartsWith(prefix)) return b;
+            }
+            return null;
+        }
+
+        IEnumerator ClickText(string prefix, Action<bool> done)
+        {
+            var b = ButtonText(prefix);
+            if (b == null) { Note("no button \"" + prefix + "\""); done(false); yield break; }
+            var sr = b.GetComponentInParent<ScrollRect>();
+            if (sr != null) { MenuNavWatch.EnsureVisible(sr, (RectTransform)b.transform); Canvas.ForceUpdateCanvases(); yield return Frames(2); }
+            string hit = "not pressed";
+            bool ok = b.interactable && Click(b.gameObject, out hit);
+            yield return Frames(6);
+            if (!ok) Note("\"" + prefix + "\": interactable " + b.interactable + ", hit " + hit);
+            done(ok);
+        }
+
+        void SetField(string name, object v) =>
+            typeof(LifeHomeScreen).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance).SetValue(screen, v);
+
+        void Phone(string place)
+        {
+            SetField("phonePlace", place);
+            SetField("phoneFrom", "");
+            SetField("phoneSaid", "");
+            SetTab("phone");
+        }
+
+        /// <summary>
+        /// E. THE SHOPS (round SHOPS, v32): (a) the tow to the mechanic, the
+        /// cab to its counter, a service and a repair paid there, the repair
+        /// done on its day, collected and driven home; (b) a car driven to the
+        /// paint shop and left there, the cab home; (c) the insurer's line,
+        /// covered and not; (d) the LAB row OFF: MY CARS takes the money at home.
+        /// </summary>
+        IEnumerator Shops()
+        {
+            HomePcPlayCheck.Section("E. the shops: a car at a place, the counter, the tow both ways, the insurer");
+            bool ok = false;
+            HomeMenu.On = true;
+            Town.TownReturn.Clear();
+            HomeCalls.TaxiVisitOrd = -1;
+            var car = S.ActiveCar;
+            Check(car != null, "a car to work on");
+            if (car == null) yield break;
+            foreach (var c in S.cars) c.standAt = "";
+            S.pendingParts.RemoveAll(p => p != null && p.carId == car.id);
+            S.money = Mathf.Max(S.money, 20000);
+            car.fuel = 80f;
+            SetField("garageCarId", car.id);
+
+            // ---- (a) at home the mechanic's page takes no money ----
+            SetTab("service");
+            yield return Frames(5);
+            int cash = S.money;
+            string svc = LifeRules.MechanicServices[0].name;
+            var svcBtn = ButtonText(svc);
+            Check(svcBtn != null && !svcBtn.interactable && TextOnScreen(t => t.StartsWith("PAID IN PERSON")),
+                  "(a) at home: the MECHANIC page's rows are greyed and say the work is paid at the counter");
+            Check(Find("Btn_counter_drive") != null && Find("Btn_counter_tow") != null, "with DRIVE IT THERE and CALL THE TOW TRUCK");
+            yield return ClickRow("Btn_counter_tow");
+            Check(Get<string>("tab") == "phone" && Get<string>("phonePlace") == "tow", "CALL THE TOW TRUCK: the tow company on the phone");
+            for (int i = 0; i < 6 && ButtonText("3   TAKE IT TO: " + CarWhere.MechanicName) == null; i++)
+                yield return ClickText("3   TAKE IT TO:", v => ok = v);
+            yield return ClickText("4   SEND THE TRUCK -", v => ok = v);
+            Check(ok && CarWhere.StandPlace(S, car) != null && CarWhere.StandPlace(S, car).id == "mechanic" && S.money == cash - CareerDrive.TowHookUp,
+                  "SEND THE TRUCK: the car is at the mechanic, the hook-up paid to the driver", MenuKit.Money(cash - S.money));
+            SetTab("garage");
+            yield return Frames(5);
+            Check(TextOnScreen(t => t.Contains(CarWhere.MechanicName) && t.Contains("READY TO COLLECT")) || TextOnScreen(t => t.Contains("MECHANIC")),
+                  "MY CARS shows it away, at the mechanic");
+            Check(!CarWhere.Available(S, car) && !CarWhere.HomeOrder(S).Contains(car), "it cannot be driven from home");
+
+            Phone("taxi");
+            yield return Frames(5);
+            int ord = Duty.NowOrd(S);
+            cash = S.money;
+           var cabBtn = ButtonText("2   TO " + CarWhere.MechanicName) ?? ButtonText("1   TO " + CarWhere.MechanicName) ?? ButtonText("3   TO " + CarWhere.MechanicName);
+            ok = cabBtn != null && Click(cabBtn.gameObject, out string _);
+            yield return Frames(8);
+            Check(ok && Get<string>("tab") == "service" && CarWhere.HerePlace(S) == Places.ById("mechanic") && S.money == cash - HomeCalls.TaxiReturnFare,
+                  "the cab to the mechanic: at its counter, the fare paid", Get<string>("tab"));
+            Check(TextOnScreen(t => t.StartsWith("AT THE COUNTER")), "the page says AT THE COUNTER");
+            cash = S.money;
+            int price = Clubs.MechanicPrice(S, car, LifeRules.ServiceCost(car, LifeRules.MechanicServices[0].cost));
+            yield return ClickText(svc, v => ok = v);
+            Check(ok && S.money == cash - price, "a service ordered and PAID AT THE COUNTER, at the game's own price", MenuKit.Money(cash - S.money));
+
+            // A repair that keeps the car: a fault on it, the MECH row on the car's page.
+            CarFault fault = null;
+            foreach (var stat in new[] { "engine", "tires", "carHP", "paint" })
+            {
+                var f = FaultCatalog.RollWearFault(car, stat, false, "wear", "jpn");
+                if (f == null) continue;
+                var q = FaultCatalog.GetQuote(S, car, f, FaultCatalog.Venue.Mechanic);
+                if (q.available && q.days > 0) { fault = f; break; }
+            }
+            Check(fault != null, "a fault the mechanic takes days over", fault != null ? fault.label : "none");
+            if (fault != null)
+            {
+                fault.hidden = false;
+                fault.diagnosed = true;
+                car.faults.Add(fault);
+                SetTab("carmenu");
+                yield return Frames(5);
+                cash = S.money;
+                var fq = FaultCatalog.GetQuote(S, car, fault, FaultCatalog.Venue.Mechanic);
+                yield return ClickText("MECH ", v => ok = v);
+                var job = CarWhere.AwayJob(S, car);
+                Check(ok && job != null && S.money < cash, "the repair ordered and paid at the counter: the car is in the workshop",
+                      MenuKit.Money(cash - S.money) + ", ready " + CarWhere.ReadyLabel(S, car));
+                HomeCalls.TaxiVisitOrd = -1;   // the cab home
+                for (int i = 0; i < 40 && CarWhere.AwayJob(S, car) != null; i++) LifeRules.SpendActivitySlot(S, LifeRules.ActErrand);
+                Check(CarWhere.AwayJob(S, car) == null && CarWhere.WaitingAt(S, car),
+                      "home; on its day the job is done and the car WAITS at the mechanic", CarWhere.BlockedReason(S, car));
+                Phone("taxi");
+                yield return Frames(5);
+                cabBtn = ButtonText("2   TO " + CarWhere.MechanicName) ?? ButtonText("1   TO " + CarWhere.MechanicName) ?? ButtonText("3   TO " + CarWhere.MechanicName);
+                ok = cabBtn != null && Click(cabBtn.gameObject, out string _);
+                yield return Frames(8);
+                Check(ok && Get<string>("tab") == "service" && Find("Btn_counter_collect") != null, "the cab back: READY TO COLLECT at the counter");
+                yield return ClickRow("Btn_counter_collect");
+                Check(!CarWhere.Away(S, car) && S.activeCar == car.id && Get<string>("tab") == "garage",
+                      "collected and driven home: at home, in MY CARS", CarWhere.PlaceOf(S, car));
+            }
+
+            // ---- (b) driven to the paint shop, left there, the cab home ----
+            HomeCalls.TaxiVisitOrd = -1;
+            SetTab("paint");
+            yield return Frames(5);
+            yield return ClickRow("Btn_counter_drive");
+            Check(Get<string>("tab") == "drive", "(b) DRIVE IT THERE opens the departure screen", Get<string>("tab"));
+            // The drive itself is a scene load into the town: set the forecourt as TownVenue.GoToShop sets it.
+            Town.TownReturn.Pending = true;
+            Town.TownReturn.VenueName = CarWhere.PaintName;
+            Town.TownReturn.CarId = car.id;
+            SetField("garageCarId", car.id);
+            SetTab("paint");
+            yield return Frames(5);
+            Check(TextOnScreen(t => t.StartsWith("AT THE COUNTER - " + CarWhere.PaintName)), "walked in at the paint shop: its counter");
+            cash = S.money;
+            yield return ClickRow("Btn_counter_leave");
+            Check(CarWhere.StandPlace(S, car) == Places.ById("paint") && S.money == cash - HomeCalls.TaxiOneWayFare && !Town.TownReturn.Pending &&
+                  Get<string>("tab") == "garage", "LEAVE IT HERE, CAB HOME: the car at the paint shop, the one-way fare paid, home", MenuKit.Money(cash - S.money));
+            Check(TextOnScreen(t => t.Contains(CarWhere.PaintName)), "MY CARS says it is at " + CarWhere.PaintName);
+
+            // ---- (c) the insurer, not covered and covered ----
+            car.insCover = Insurance.Liability;
+            bool loan = Insurance.HasLoan(S, car);
+            Phone("insurer");
+            yield return Frames(5);
+            if (!loan)
+                Check(TextOnScreen(t => t.Contains("NOT COVERED")) && ButtonText("5   SEND THE TRUCK") != null && !ButtonText("5   SEND THE TRUCK").interactable,
+                      "(c) liability only: the insurer's line says NOT COVERED and sends no truck");
+            car.insCover = Insurance.Full;
+            SetTab("phone");
+            yield return Frames(5);
+            cash = S.money;
+            Check(TextOnScreen(t => t.StartsWith("2   COVERED: FULL COVER")), "full cover: COVERED, the call-outs left this month");
+            yield return ClickText("5   SEND THE TRUCK - ON THE POLICY", v => ok = v);
+            Check(ok && !CarWhere.Away(S, car) && S.money == cash, "SEND THE TRUCK on the policy: towed home from the paint shop, nothing paid",
+                  CarWhere.PlaceOf(S, car));
+
+            // ---- (d) the LAB row OFF: MY CARS takes the money at home ----
+            HomeMenu.On = false;
+            SetField("garageCarId", car.id);
+            SetTab("service");
+            yield return Frames(5);
+            cash = S.money;
+            yield return ClickText(svc, v => ok = v);
+            Check(ok && S.money < cash && Find("Btn_counter_drive") == null, "(d) OFF: the MECHANIC page at home takes the money, as before",
+                  MenuKit.Money(cash - S.money));
+            HomeMenu.On = true;
+            SetTab("main");
+            yield return Frames(5);
         }
 
         void Done()

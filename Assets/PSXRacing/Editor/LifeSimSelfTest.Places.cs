@@ -49,12 +49,12 @@ namespace PSXRacing.EditorTools
                         if (gap < worst) { worst = gap; worstPair = Places.All[i].id + " / " + Places.All[j].id; }
                     }
                 Check(worst >= 0.06f, "no two markers touch (spots 6% of the map apart or more)", worst.ToString("0.000") + ", " + worstPair);
-                Check(Places.All.Length == 8 + Clubs.All.Length + Events.All.Length + 1,
-                      "the paper, the dealer, the yard, the mechanic, the paint shop, the events board, the tow truck, the taxi, every club, every event and one test place",
+                Check(Places.All.Length == 9 + Clubs.All.Length + Events.All.Length + 1,
+                      "the paper, the dealer, the yard, the mechanic, the paint shop, the events board, the tow truck, the taxi, the insurer, every club, every event and one test place",
                       Places.All.Length);
 
                 // ---- day one: what is public ----
-                foreach (var id in new[] { "herald", "dealer", "junkyard", "mechanic", "paint", "tow", "taxi", Places.BoardId })
+                foreach (var id in new[] { "herald", "dealer", "junkyard", "mechanic", "paint", "tow", "taxi", "insurer", Places.BoardId })
                     Check(Places.IsKnown(s, id), id + " is public from the start");
                 int sanctioned = 0, sanctionedKnown = 0, streetKnown = 0, clubsKnown = 0;
                 foreach (var p in Places.All)
@@ -141,7 +141,7 @@ namespace PSXRacing.EditorTools
                     ordinary++;
                     if (Places.IsKnown(old, Places.Of(c))) ordinaryKnown++;
                 }
-                Check(old.saveVersion == 31 && old.saveVersion == new LifeState().saveVersion, "a v30 save is stamped v31, the current version", old.saveVersion);
+                Check(old.saveVersion >= 31 && old.saveVersion == new LifeState().saveVersion, "a v30 save is stamped v31, the current version", old.saveVersion);
                 Check(ordinaryKnown == ordinary && !eliteKnown,
                       "it knows every ordinary club (the paper printed them) and not the elite one", ordinaryKnown + "/" + ordinary);
                 Check(Places.lastHeard == null, "and nothing is toasted for it");
@@ -149,14 +149,14 @@ namespace PSXRacing.EditorTools
                 LifeSimManager.Migrate(old);
                 Check(JsonUtility.ToJson(old) == once, "a second pass changes nothing");
                 var born = new LifeState();
-                Check(born.saveVersion == 31 && born.knownPlaces != null && born.knownPlaces.Count == 0,
+                Check(born.saveVersion >= 31 && born.knownPlaces != null && born.knownPlaces.Count == 0,
                       "a new career is born at v31 with nothing learned", born.saveVersion);
                 // The save guard's re-run: a career born with the house menu, stamped back and migrated again.
                 var seeded = LifeRules.SeedNewGame("PLACES", 30, LifeRules.DefaultJobIndex);
                 Check(seeded.placesSeededAt == 31 && seeded.knownPlaces.Count == 0, "a new game is marked as born with the house menu, knowing no club", seeded.placesSeededAt);
                 seeded.saveVersion = 30;
                 LifeSimManager.Migrate(seeded);
-                Check(seeded.saveVersion == 31 && seeded.knownPlaces.Count == 0, "the v31 step run again on it hands it no club", seeded.knownPlaces.Count);
+                Check(seeded.saveVersion >= 31 && seeded.knownPlaces.Count == 0, "the v31 step run again on it hands it no club", seeded.knownPlaces.Count);
                 Check(old.placesSeededAt == 31, "and an old career is marked once the step has given it the clubs", old.placesSeededAt);
                 LifeSimManager.MigrateToHouseMenu(null);
                 Check(true, "the step throws nothing on a null");

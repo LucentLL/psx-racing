@@ -605,9 +605,17 @@ namespace PSXRacing.LifeSim
         /// go somewhere and come back — and because a paid inspection that cost
         /// no time would make the player's own toolbox pointless.
         /// </summary>
+        /// <summary>v32 (house menu on): a professional inspection is ordered at
+        /// the mechanic's or the dealer's counter, the car there. Null = go on
+        /// (always, with the menu off).</summary>
+        public static string ProRefusal(LifeState s, OwnedCar car, Pro who) =>
+            HomeMenu.On ? CarWhere.RefuseWork(s, car, who == Pro.Dealer ? CarWhere.VenueDealer : CarWhere.VenueMechanic) : null;
+
         public static string BookPro(LifeState s, OwnedCar car, Pro who)
         {
             if (car == null) return "no car";
+            string notHere = ProRefusal(s, car, who);
+            if (notHere != null) return notHere;
             int price = ProCost(car, who) + CrashFates.TowIn(car);   // R1c-A: a wrecked car is towed in
             if (s.money < price) return "need " + MenuKit.Money(price);
 

@@ -82,8 +82,132 @@ namespace PSXRacing.LifeSim
         static bool After(PendingPart a, PendingPart b) =>
             a.readyDay > b.readyDay || (a.readyDay == b.readyDay && a.readySlot > b.readySlot);
 
-        /// <summary>Is this car somewhere the player cannot drive it from?</summary>
-        public static bool Away(LifeState s, OwnedCar car) => AwayJob(s, car) != null;
+        /// <summary>Is this car somewhere the player cannot drive it from? In a
+        /// shop's workshop (an open job), or - house menu on, v32 - standing at
+        /// a shop with no job (<see cref="StandPlace"/>).</summary>
+        public static bool Away(LifeState s, OwnedCar car) => AwayJob(s, car) != null || StandPlace(s, car) != null;
+
+        // =================== THE SHOPS (v32, house menu on) ===================
+        // Owner, 2026-12-13: "I'd like car purchases and payments for services
+        // to be done in person (on-site)". A car can STAND at a service place:
+        // driven there and left, towed there, or booked in and its work done
+        // and not collected. Work is ordered and paid at the place's COUNTER,
+        // with the car there and the player there (by car or by cab).
+        //
+        // GENERIC OVER PLACES: a service place is any row of Places.All whose
+        // kind is Mechanic, Paint or Dealer. Its kind says which work it does
+        // (VenueOfKind: the job rules' venue code), its id is where a car
+        // stands (OwnedCar.standAt), its name is the door the town and the
+        // forecourt use. A second mechanic added as a row gets a counter, a
+        // tow destination and a cab ride with no new code.
+        // With the menu off (LAB homemenu OLD) no car stands anywhere and work
+        // is booked from the house, as before.
+
+        /// <summary>The job rules' venue code for a service place's kind, or VenueDiy.</summary>
+        public static int VenueOfKind(PlaceKind k) =>
+            k == PlaceKind.Mechanic ? VenueMechanic : k == PlaceKind.Dealer ? VenueDealer
+            : k == PlaceKind.Paint ? VenuePaint : VenueDiy;
+
+        public static bool IsServicePlace(Place p) => p != null && VenueOfKind(p.kind) > VenueDiy;
+
+        /// <summary>The ordinary place for a venue code (the dealer, the mechanic, the paint shop).</summary>
+        public static string DefaultPlaceId(int venue) =>
+            venue == VenueMechanic ? "mechanic" : venue == VenueDealer ? "dealer" : venue == VenuePaint ? "paint" : "";
+
+        /// <summary>The service place the car stands at, or null (at home, or the menu off).</summary>
+        public static Place StandPlace(LifeState s, OwnedCar car)
+        {
+            if (!HomeMenu.On || car == null || string.IsNullOrEmpty(car.standAt)) return null;
+            var p = Places.ById(car.standAt);
+            return IsServicePlace(p) ? p : null;
+        }
+
+        /// <summary>The venue code of the place the car stands at, or VenueDiy.</summary>
+        public static int StandVenue(LifeState s, OwnedCar car)
+        {
+            var p = StandPlace(s, car);
+            return p == null ? VenueDiy : VenueOfKind(p.kind);
+        }
+
+        /// <summary>At a shop, its work done (or none asked): waiting to be collected.</summary>
+        public static bool WaitingAt(LifeState s, OwnedCar car) => StandPlace(s, car) != null && AwayJob(s, car) == null;
+
+        /// <summary>The service place whose door carries this name (the forecourt's).</summary>
+        public static Place PlaceOfName(string doorName)
+        {
+            if (string.IsNullOrEmpty(doorName)) return null;
+            foreach (var p in Places.All) if (IsServicePlace(p) && p.name == doorName) return p;
+            return null;
+        }
+
+        /// <summary>The home screen's page for a place's counter.</summary>
+        public static string PageOf(Place p) =>
+            p == null ? "" : p.kind == PlaceKind.Mechanic ? "service" : p.kind == PlaceKind.Paint ? "paint"
+            : p.kind == PlaceKind.Dealer ? "dealer" : "";
+
+        /// <summary>The service place the PLAYER is standing in now: walked in
+        /// from the forecourt (Town.TownReturn) or set down by the cab
+        /// (HomeCalls.TaxiPlaceId), or null.</summary>
+        public static Place HerePlace(LifeState s)
+        {
+            if (Town.TownReturn.Pending) return PlaceOfName(Town.TownReturn.VenueName);
+            if (HomeCalls.ByTaxi(s))
+            {
+                var p = Places.ById(HomeCalls.TaxiPlaceId);
+                return IsServicePlace(p) ? p : null;
+            }
+            return null;
+        }
+
+        /// <summary>Is the car itself at that place: standing there, in its
+        /// workshop, or the car the player drove to its door.</summary>
+        public static bool CarAt(LifeState s, OwnedCar car, Place here)
+        {
+            if (car == null || here == null) return false;
+            var st = StandPlace(s, car);
+            if (st != null) return st.id == here.id;
+            var job = AwayJob(s, car);
+            if (job != null) return job.venue == VenueOfKind(here.kind) && here.id == DefaultPlaceId(job.venue);
+            return Town.TownReturn.Pending && Town.TownReturn.CarId == car.id && PlaceOfName(Town.TownReturn.VenueName) == here;
+        }
+
+        /// <summary>
+        /// THE COUNTER: why work of this venue code cannot be ordered and paid
+        /// for right now, or null. House menu on: the player must be standing
+        /// in a place that does that work and the car must be there. Off:
+        /// always null.
+        /// </summary>
+        public static string CounterRefusal(LifeState s, OwnedCar car, int venue)
+        {
+            if (!HomeMenu.On || car == null || venue <= VenueDiy) return null;
+            var here = HerePlace(s);
+            if (here == null || VenueOfKind(here.kind) != venue)
+            {
+                var st = StandPlace(s, car);
+                string where = st != null && VenueOfKind(st.kind) == venue ? st.name : ShopNameOf(venue);
+                return "done at " + where.ToLowerInvariant() + ", at the counter";
+            }
+            if (!CarAt(s, car, here)) return "the car is not at " + here.name.ToLowerInvariant();
+            return null;
+        }
+
+        /// <summary>The first car of the player's at a place (standing there or
+        /// in its workshop), for the counter's page; null when none.</summary>
+        public static OwnedCar FirstAt(LifeState s, Place p)
+        {
+            if (s == null || s.cars == null || p == null) return null;
+            foreach (var c in s.cars) if (c != null && CarAt(s, c, p) && (StandPlace(s, c) != null || AwayJob(s, c) != null)) return c;
+            return null;
+        }
+
+        /// <summary>The name of where the car is, for a sentence.</summary>
+        public static string WhereName(LifeState s, OwnedCar car)
+        {
+            var st = StandPlace(s, car);
+            if (st != null) return st.name;
+            var job = AwayJob(s, car);
+            return job != null ? ShopNameOf(job.venue) : "HOME";
+        }
 
         /// <summary>The one question every launcher asks.</summary>
         public static bool Available(LifeState s, OwnedCar car) => car != null && !Away(s, car);
@@ -119,6 +243,8 @@ namespace PSXRacing.LifeSim
         {
             var job = AwayJob(s, car);
             if (job != null) return PlaceOfVenue(job.venue);
+            int st = StandVenue(s, car);
+            if (st > VenueDiy) return PlaceOfVenue(st);
             int i = HomeOrder(s).IndexOf(car);
             if (i < 0) return CarPlace.Yard;
             return i < GarageBays ? CarPlace.Garage
@@ -171,7 +297,8 @@ namespace PSXRacing.LifeSim
         public static string ReadyLabel(LifeState s, OwnedCar car)
         {
             var job = AwayJob(s, car);
-            return job == null ? "" : "READY " + WhenLabel(s, job.readyDay, job.readySlot);
+            if (job == null) return WaitingAt(s, car) ? "READY TO COLLECT" : "";
+            return "READY " + WhenLabel(s, job.readyDay, job.readySlot);
         }
 
         /// <summary>Why this car cannot be driven right now, as a line a
@@ -179,8 +306,8 @@ namespace PSXRacing.LifeSim
         public static string BlockedReason(LifeState s, OwnedCar car)
         {
             var job = AwayJob(s, car);
-            if (job == null) return null;
-            return "AT " + ShopNameOf(job.venue) + " — " + ReadyLabel(s, car);
+            if (job == null && !WaitingAt(s, car)) return null;
+            return "AT " + WhereName(s, car) + " — " + ReadyLabel(s, car);
         }
 
         /// <summary>
@@ -192,11 +319,16 @@ namespace PSXRacing.LifeSim
         /// you cannot do a DIY clutch on a car that is not in your garage.
         /// Returns the refusal, or null.
         /// </summary>
-        public static string RefuseWork(LifeState s, OwnedCar car, int venue)
+        public static string RefuseWork(LifeState s, OwnedCar car, int venue, bool counter = true)
         {
             var job = AwayJob(s, car);
-            if (job == null || job.venue == venue) return null;
-            return "car is at " + ShopNameOf(job.venue).ToLowerInvariant();
+            if (job != null && job.venue != venue) return "car is at " + ShopNameOf(job.venue).ToLowerInvariant();
+            int st = StandVenue(s, car);
+            if (st > VenueDiy && st != venue) return "car is at " + WhereName(s, car).ToLowerInvariant();
+            // v32: a shop's own work is ordered at its counter (house menu on).
+            // counter = false: a shop-fitted UPGRADE, left as it was by the
+            // owner (parts, upgrades and tools are still bought from the house).
+            return counter ? CounterRefusal(s, car, venue) : null;
         }
 
         /// <summary>The first block after the one the clock is in — what "same

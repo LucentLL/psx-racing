@@ -3885,6 +3885,15 @@ namespace PSXRacing.LifeSim
                 MenuKit.Label(body, "FAULTS", 15, new Vector2(0.5f, 1f),
                     new Vector2(ColL, y), TextAnchor.MiddleLeft, MenuKit.Bad, 300f, bold: true);
                 y -= 30f;
+                // v32 (house menu on): MECH and DLR repairs are paid at those
+                // counters; the car's page says so once, with the way there.
+                if (HomeMenu.On && CarWhere.HerePlace(S) == null)
+                {
+                    MenuKit.Para(body, "MECH and DLR repairs are ordered and paid at " + CarWhere.MechanicName + "'s or " +
+                        CarWhere.DealerName + "'s counter, with the car there: DRIVE IT THERE or CALL THE TOW TRUCK (the MECHANIC page).",
+                        MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(ColL, y), out float cnH, TextAnchor.UpperLeft, MenuKit.Accent, ColW);
+                    y -= cnH + 8f;
+                }
                 // Hidden faults are on this car and are already slowing it down;
                 // listing them here would hand the player the answer INSPECT
                 // exists to make them work for.
@@ -5385,7 +5394,7 @@ namespace PSXRacing.LifeSim
                     : (plan.canDiy ? "DIY " + MenuKit.Money(price)
                                    : "DIY needs skill " + plan.skillReq);
                 if (usable && CarWhere.RefuseWork(S, car,
-                        shop ? CarWhere.VenueMechanic : CarWhere.VenueDiy) != null) usable = false;
+                        shop ? CarWhere.VenueMechanic : CarWhere.VenueDiy, counter: false) != null) usable = false;
 
                 var capturedKind = kind;
                 bool capturedShop = shop;
@@ -5443,7 +5452,7 @@ namespace PSXRacing.LifeSim
                     string label = shop ? "SHOP " + MenuKit.Money(price)
                         : (kit.canDiy ? "DIY " + MenuKit.Money(price) : "DIY needs skill " + kit.skillReq);
                     if (usable && CarWhere.RefuseWork(S, car,
-                            shop ? CarWhere.VenueMechanic : CarWhere.VenueDiy) != null) usable = false;
+                            shop ? CarWhere.VenueMechanic : CarWhere.VenueDiy, counter: false) != null) usable = false;
                     bool capturedShop = shop;
                     MenuKit.Button(body, label, new Vector2(0.5f, 1f), new Vector2(x, y), new Vector2(btnW, 40f),
                         usable ? (UnityEngine.Events.UnityAction)(() =>
@@ -5569,6 +5578,8 @@ namespace PSXRacing.LifeSim
                     // player is about to drive away in.
                     LifeRules.SpendActivitySlot(S, LifeRules.ActErrand);
                     LifeRules.lastCarBack = null;
+                    // v32: waited for, so collected - it is outside, not left there.
+                    if (CarWhere.AwayJob(S, there) == null) there.standAt = "";
                     if (!CarWhere.Away(S, there)) S.activeCar = there.id;
                     left = LifeRules.ShortName(there) + " — DONE WHILE YOU WAITED, ONE BLOCK";
                 }
@@ -7120,7 +7131,9 @@ namespace PSXRacing.LifeSim
             // be serviced here until it is back. Said once, above the rows it
             // greys out, rather than as seven refusals.
             string elsewhere = CarWhere.RefuseWork(S, car, CarWhere.VenueMechanic);
-            if (elsewhere != null)
+            // v32 (house menu on): where the work is paid for, and the ways there.
+            CounterPanel(ref y, car, CarWhere.VenueMechanic);
+            if (elsewhere != null && CarWhere.CounterRefusal(S, car, CarWhere.VenueMechanic) == null)
             {
                 MenuKit.Label(body, "The " + elsewhere + " — " +
                     CarWhere.ReadyLabel(S, car).ToLowerInvariant() + ". Nothing here until then.",
@@ -7222,7 +7235,9 @@ namespace PSXRacing.LifeSim
                 int fee = Inspection.ProCost(car, who);
                 // Booking one takes the car somewhere and brings it back, and
                 // a car that is already away cannot be taken anywhere.
-                bool canPay = S.money >= fee && !CarWhere.Away(S, car);
+                bool canPay = S.money >= fee && (HomeMenu.On
+                    ? Inspection.ProRefusal(S, car, captured) == null   // v32: at that place's counter, the car there
+                    : !CarWhere.Away(S, car));
                 string note = who == Inspection.Pro.Dealer
                     ? "  ·  finds everything" : "  ·  finds most of it";
                 MenuKit.Button(body, Inspection.ProLabel(who) + " — " + MenuKit.Money(fee) + note,
@@ -7338,10 +7353,12 @@ namespace PSXRacing.LifeSim
             // refused is worse than no press.
             var booth = Paint.InBooth(S, car);
             string elsewhere = CarWhere.RefuseWork(S, car, CarWhere.VenuePaint);
+            // v32 (house menu on): where the respray is paid for, and the ways there.
+            CounterPanel(ref y, car, CarWhere.VenuePaint);
             bool afford = S.money >= price && booth == null && elsewhere == null;
             string label = booth != null
                     ? "IN THE BOOTH — " + CarWhere.ReadyLabel(S, car)
-                : elsewhere != null ? "THE " + elsewhere.ToUpperInvariant()
+                : elsewhere != null ? (elsewhere.StartsWith("car is") ? "THE " : "") + elsewhere.ToUpperInvariant()
                 : sameColour
                     ? "REFINISH IT — " + MenuKit.Money(price)
                     : "SPRAY IT " + Paint.LabelOf(def, show) + " — " + MenuKit.Money(price);

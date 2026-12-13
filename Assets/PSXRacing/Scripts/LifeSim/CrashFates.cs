@@ -378,7 +378,7 @@ namespace PSXRacing.LifeSim
         public const string WreckLine = "WRECKED — IT WON'T DRIVE UNTIL A SHOP FIXES IT";
 
         /// <summary>A shop's tow-in for a car that cannot be driven to them.</summary>
-        public static int TowIn(OwnedCar car) => Undrivable(car) ? CareerDrive.TowHookUp : 0;
+        public static int TowIn(OwnedCar car) => Undrivable(car) && !(HomeMenu.On && car != null && !string.IsNullOrEmpty(car.standAt)) ? CareerDrive.TowHookUp : 0;   // v32: a car already standing at a shop came on the truck it paid for
 
         /// <summary>Recovering at home, locked out (R1c-A only: with the fast-forward the
         /// recovery is spent in hospital and nothing is locked after it).</summary>
