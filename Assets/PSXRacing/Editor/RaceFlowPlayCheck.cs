@@ -99,11 +99,7 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>The new start on or off, as the LAB row and the tools' switch would set it.</summary>
-        internal static void SetFlow(bool on)
-        {
-            RaceFlow.On = on;
-            System.Environment.SetEnvironmentVariable("PSX_RACEFLOW", on ? "1" : "0");   // a batch run asks for it outright
-        }
+        internal static void SetFlow(bool on) => RaceFlow.ForTools = on;   // (not RaceFlow.On: the LAB writes its row back at every load)
 
         /// <summary>A booked race's handoff, RacePlayCheck's way: the player's car and three rivals, morning.</summary>
         internal static void PrimeRace()
@@ -139,6 +135,7 @@ namespace PSXRacing.EditorTools
             log.AppendLine(failures == 0 ? "RACE-FLOW CHECK OK" : "RACE-FLOW CHECK FAILED (" + failures + ")");
             File.WriteAllText(ReportPath, log.ToString());
             Tapes.DirOverride = null;
+            RaceFlow.ForTools = null;
             EditorApplication.Exit(failures == 0 ? 0 : 1);
         }
     }

@@ -221,7 +221,7 @@ namespace PSXRacing.EditorTools
             names.Sort((a, b) => b.Length.CompareTo(a.Length));
             var rows = new List<(string text, bool you)>();
             for (int i = 0; i < RaceFlow.MaxRows; i++)
-                rows.Add(((i + 1) + "   " + (i < names.Count ? names[i] : "CAR") + (i == 3 ? "   (YOU)" : ""), i == 3));
+                rows.Add(((i + 1) + "   " + (i == 3 ? "YOU  -  " : "") + (i < names.Count ? names[i] : "CAR"), i == 3));
             foreach (var size in OwnerSizes)
             {
                 foreach (var which in new[] { "load", "grid" })

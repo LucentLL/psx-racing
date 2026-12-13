@@ -63,7 +63,11 @@ namespace PSXRacing
         /// <summary>LAB row "raceflow" (next load). PSX_RACEFLOW=0: the old start; =1: the new one in a tool's batch run too.</summary>
         public static bool On = Env("PSX_RACEFLOW") != "0";
         public static bool Enabled =>
-            On && (Env("PSX_RACEFLOW") == "1" || !(Application.isBatchMode || PerfTour.Active || DoorTour.Active || ShotLink.Active));
+            ForTools ?? (On && (Env("PSX_RACEFLOW") == "1" || !(Application.isBatchMode || PerfTour.Active || DoorTour.Active || ShotLink.Active)));
+        /// <summary>A tool's own choice for its run (the play check's OLD and NEW legs in one session): it
+        /// overrides the row and the batch rule. The LAB keeps a NEXT LOAD row's choice and writes it back
+        /// into <see cref="On"/> at every level load, so a tool cannot simply set On. Null in the game.</summary>
+        public static bool? ForTools;
 
         public enum Phase { Loading, Overview, Done }
         public static RaceFlow Active { get; private set; }
@@ -89,7 +93,10 @@ namespace PSXRacing
         bool tape;
         System.Func<bool> prevHold;
         float t0, lastMoveT, hardAt = -1f, overviewT, tapeWaitT = -1f;
-        int frames, okFrames, lastPending = -1, startPending;
+        int frames, okFrames, startPending;
+        long lastSig = -1;
+        /// <summary>The stall detector's reading of the two counts: it changes when either does (pure).</summary>
+        public static long Progress(int hard, int soft) => (long)hard * 1000003L + soft;
         bool released;
         Canvas loadCanvas, gridCanvas;
         Image fill;
@@ -201,14 +208,19 @@ namespace PSXRacing
             }
             int pending = Pending(out int hard, out string line);
             if (pending > MaxPendingSeen) MaxPendingSeen = pending;
-            if (startPending < pending) startPending = pending;
-            if (pending != lastPending) { lastPending = pending; lastMoveT = now; }
+            if (startPending < hard) startPending = hard;
+            // MOVED = either count changed. Never their sum: while a course builds the tile fades do not
+            // tick, so every tile built takes one off the queue and puts one on the fades - the sum stood
+            // still for the whole course and the first play check timed out at 60 s with 104 of 220 built.
+            long sig = Progress(hard, pending - hard);
+            if (sig != lastSig) { lastSig = sig; lastMoveT = now; }
             okFrames = hard == 0 ? okFrames + 1 : 0;
             if (hard == 0 && okFrames >= LoadedFrames && hardAt < 0f) hardAt = now;
             if (hard > 0) hardAt = -1f;
 
-            // the bar: the share of the most ever pending that is done - it never runs back
-            float frac = startPending > 0 ? 1f - pending / (float)startPending : 1f;
+            // the bar: the share of the most ever waiting round the cars (the hard count) that is done; it
+            // never runs back. The fades and far buildings after it are the line's "FAR BUILDINGS", bar full.
+            float frac = startPending > 0 ? 1f - hard / (float)startPending : 1f;
             shown = Mathf.Max(shown, Mathf.Clamp01(frac));
             if (fill != null) fill.rectTransform.anchorMax = new Vector2(Mathf.Max(0.004f, shown), 1f);
             if (status != null) status.text = line.Length > 0 ? line : "READY";
@@ -311,7 +323,7 @@ namespace PSXRacing
             {
                 var c = order[i];
                 bool you = c == rm.playerCar;
-                rows.Add(((i + 1) + "   " + CarName(c) + (you ? "   (YOU)" : ""), you));
+                rows.Add(((i + 1) + "   " + (you ? "YOU  -  " : "") + CarName(c), you));   // YOU first: a long name is what gets cut
             }
             return rows;
         }
@@ -515,7 +527,8 @@ namespace PSXRacing
             return canvas;
         }
 
-        /// <summary>The overview's card: the venue, STARTING GRID, the order, the skip line. Top left, out of the cars' way.</summary>
+        /// <summary>The overview's card: the venue, STARTING GRID, the order, the skip line. TOP RIGHT: the pause
+        /// button keeps the top left corner (it stays up, over this), and the HUD that lives top right is off.</summary>
         public static Canvas BuildGridCard(Transform parent, string title, List<(string text, bool you)> rows)
         {
             var canvas = MenuKit.Canvas(parent, "RaceFlowGrid", SortOrder);
@@ -523,18 +536,19 @@ namespace PSXRacing
             float cardW = Mathf.Min(430f, W * 0.46f);
             int fit = Mathf.Max(10, Mathf.FloorToInt((cardW - 28f) / 12.6f));
             int n = Mathf.Min(rows != null ? rows.Count : 0, MaxRows);
-            float cardH = 78f + n * 27f + 10f;
-            var card = MenuKit.Stretch(canvas.transform, "Card", new Vector2(0f, 1f), new Vector2(0f, 1f), 24f, -(24f + cardW), -(20f + cardH), -20f, MenuKit.PanelBg);
+            int fitBold = Mathf.Max(10, Mathf.FloorToInt((cardW - 28f) / 14.2f));
+            float cardH = 78f + n * 27f + 40f;
+            var card = MenuKit.Stretch(canvas.transform, "Card", new Vector2(1f, 1f), new Vector2(1f, 1f), -(24f + cardW), 24f, -(20f + cardH), -20f, MenuKit.PanelBg);
             MenuKit.Label(card, Clip(title, Mathf.FloorToInt((cardW - 28f) / 15.5f)), MenuKit.Small, new Vector2(0f, 1f), new Vector2(14f, -8f),
                 TextAnchor.MiddleLeft, MenuKit.Accent, cardW - 28f, 30f, bold: true);
             MenuKit.Label(card, "STARTING GRID", MenuKit.Tiny, new Vector2(0f, 1f), new Vector2(14f, -40f),
                 TextAnchor.MiddleLeft, MenuKit.Dim, cardW - 28f, 26f);
             for (int i = 0; i < n; i++)
-                MenuKit.Label(card, Clip(rows[i].text, fit), MenuKit.Tiny, new Vector2(0f, 1f), new Vector2(14f, -72f - i * 27f),
+                MenuKit.Label(card, Clip(rows[i].text, rows[i].you ? fitBold : fit), MenuKit.Tiny, new Vector2(0f, 1f), new Vector2(14f, -72f - i * 27f),
                     TextAnchor.MiddleLeft, rows[i].you ? MenuKit.Accent : Color.white, cardW - 28f, 26f, bold: rows[i].you);
-            var skip = MenuKit.Stretch(canvas.transform, "Skip", new Vector2(1f, 0f), new Vector2(1f, 0f), -(24f + 300f), 24f, 18f, 18f + 34f, MenuKit.PanelBg);
-            MenuKit.Label(skip, "ANY BUTTON:  SKIP", MenuKit.Tiny, new Vector2(0.5f, 0.5f), new Vector2(0f, 0f),
-                TextAnchor.MiddleCenter, MenuKit.Dim, 290f, 26f);
+            // the skip line, the card's last row (a strip of its own at the screen's foot sat on the debug line)
+            MenuKit.Label(card, "ANY BUTTON:  SKIP", MenuKit.Tiny, new Vector2(0f, 1f), new Vector2(14f, -78f - n * 27f),
+                TextAnchor.MiddleLeft, MenuKit.Dim, cardW - 28f, 26f);
             return canvas;
         }
 

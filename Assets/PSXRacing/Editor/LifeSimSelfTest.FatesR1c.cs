@@ -28,6 +28,7 @@ namespace PSXRacing.EditorTools
                 Guard(nameof(TestFatesCareer), TestFatesCareer);
                 Guard(nameof(TestBenchRules), TestBenchRules);
                 Guard(nameof(TestRaceFlow), TestRaceFlow);
+                Guard(nameof(TestBenchRulesLedger), TestBenchRulesLedger);
                 Guard(nameof(TestFailStaysRepair), TestFailStaysRepair);
                 Guard(nameof(TestWriteOff), TestWriteOff);
                 Guard(nameof(TestDeathLocks), TestDeathLocks);
@@ -192,6 +193,55 @@ namespace PSXRacing.EditorTools
             Check(DebugCarOps.RulesLine(d) == null, "switched back on: the normal game again");
         }
 
+        /// <summary>(2026-12-13) VEHICLE DAMAGE off at the ledger: the same 30 m/s nose hit that wrecks the
+        /// car with the rule on leaves it nothing with the rule off - and the driver is still read.</summary>
+        static void TestBenchRulesLedger()
+        {
+            Line("the bench's RULES (12-13) - VEHICLE DAMAGE off, on a career drive's own ledger:");
+            var spec = CrashSpec("jpn", 1990);
+            if (spec == null) { Check(false, "a Japanese road car to crash"); return; }
+            var s = LifeRules.SeedNewGame("RULESLEDGER", 25, LifeRules.DefaultJobIndex);
+            LifeRules.EnableDebug(s);
+            var owned = DmgCar(s, spec, spec.id + "#rulesledger");
+            s.activeCar = owned.id;
+            var car = DmgBench(spec, out var temp, out var resp);
+            var endWas = InjuryFx.EndDriveOverride;
+            try
+            {
+                DmgUseState(s);
+                DmgCareerDrive(owned, spec);
+                InjuryFx.EndDriveOverride = _ => { };
+                DebugCarOps.SetRule(s, DebugCarOps.RuleDamage, false);
+                DebugCarOps.SetRule(s, DebugCarOps.RuleDeath, false);
+                DebugCarOps.SetRule(s, DebugCarOps.RuleConcussion, false);
+                Check(CrashStopGap.Arm(car) && resp.Damage != null && resp.Damage.Banks, "the career drive arms its ledger");
+                var L = resp.Damage;
+                L.DrawOverride = () => DmgDice(0.05f);
+                var a = L.PlantHit(DamageModel.ZFront, 0, -1, 30f, 10f);
+                var w = L.Wheel(1, 3, 6f, "Curb", 11f);
+                Check(a != null && !a.outcome.Any && a.fail == DamageRules.FailNone && L.Failed == DamageRules.FailNone && L.Events == 0 && car.faultAccelMult > 0f,
+                      "VEHICLE DAMAGE off: a 30 m/s nose hit leaves no rows, no FAIL, the car still drives",
+                      a == null ? "no incident" : DamageModel.KindName(a.kind) + " rows " + a.outcome.rows.Count + ", fail " + a.fail + ", events " + L.Events);
+                Check(w == null, "and a hard kerb strike leaves no rash");
+                Check(a != null && a.injScore > CrashFates.DeathAt && a.injury == CrashFates.None,
+                      "the driver was read (a fatal score) and, with DEATH and CONCUSSION off too, is not hurt",
+                      a == null ? "-" : "score " + a.injScore.ToString("0.0") + ", outcome " + CrashFates.OutcomeName(a.injury));
+                // the rule back on: the same hit is the game's own
+                DebugCarOps.SetRule(s, DebugCarOps.RuleDamage, true);
+                var b = L.PlantHit(DamageModel.ZRear, 0, -1, 30f, 40f);
+                Check(b != null && b.outcome.Any && b.fail != DamageRules.FailNone && L.Failed != DamageRules.FailNone,
+                      "VEHICLE DAMAGE on: the same hit dents the car and it cannot go on", b == null ? "-" : "rows " + b.outcome.rows.Count + ", fail " + b.fail);
+            }
+            finally
+            {
+                InjuryFx.EndDriveOverride = endWas;
+                if (InjuryFx.Active != null) Object.DestroyImmediate(InjuryFx.Active.gameObject);
+                TuneDrop(car);
+                RaceHandoff.ClearAll();
+                DmgUseState(null);
+            }
+        }
+
         /// <summary>(2026-12-13) RaceFlow's pure parts: the overview's lens and the switch's defaults.
         /// What "loaded" reads and the sequence itself are the play check's (race-flow-check).</summary>
         static void TestRaceFlow()
@@ -206,6 +256,10 @@ namespace PSXRacing.EditorTools
                   "and a scene with no city has nothing pending");
             Check(RaceFlow.StallSeconds > 0f && RaceFlow.MaxSeconds > RaceFlow.StallSeconds && RaceFlow.SoftSeconds < RaceFlow.StallSeconds,
                   "a stuck load has its timeouts", RaceFlow.StallSeconds + " s without progress, " + RaceFlow.MaxSeconds + " s in all");
+            // the play check's find (12-13): a course tile built takes one off the queue and puts one on the fades
+            Check(RaceFlow.Progress(219, 0) != RaceFlow.Progress(218, 1) && RaceFlow.Progress(5, 7) == RaceFlow.Progress(5, 7) &&
+                  RaceFlow.Progress(0, 3) != RaceFlow.Progress(0, 2),
+                  "the stall detector sees a tile move from the course's queue to the fades as progress (their sum stands still)");
             // an eight-car grid on a 6% climb, heading north-east
             Vector3 fwd = new Vector3(0.7f, 0.06f, 0.7f).normalized;
             Vector3 front = new Vector3(100f, 20f, 100f), rear = front - fwd * 32f + Vector3.Cross(Vector3.up, fwd).normalized * 2.4f;
