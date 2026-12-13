@@ -851,7 +851,8 @@ namespace PSXRacing.EditorTools
             Check(ok && Get<string>("tab") == "service" && CarWhere.HerePlace(S) == Places.ById(ns) && S.money == cash - fare,
                   "the cab's rides include it: at THE NIGHT SHIFT's counter, the fare paid", Get<string>("tab") + " " + MenuKit.Money(cash - S.money));
             Check(TextOnScreen(t => t.StartsWith("AT THE COUNTER - " + Relations.NightShiftName)), "the page says AT THE COUNTER - THE NIGHT SHIFT");
-            Check(TextOnScreen(t => t.Contains("under the day shop's price")), "and its deal, once: under the day shop's price");
+            Check(TextOnScreen(t => t.StartsWith("YOUR STANDING HERE: " + Relations.LevelName(S, ns))) && Relations.DealText(S, ns).Contains("under the day shop's price"),
+                  "and its deal, once: YOUR STANDING HERE, under the day shop's price", Relations.DealText(S, ns));
 
             // A service at its own price: 0.80 of the day shop's list x the standing's factor.
             var svc = LifeRules.MechanicServices[0];
