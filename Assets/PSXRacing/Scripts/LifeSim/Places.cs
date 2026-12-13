@@ -234,9 +234,11 @@ namespace PSXRacing.LifeSim
         public static bool RoadCovered(LifeState s, OwnedCar car) =>
             HomeMenu.On && s != null && car != null && RoadsideRefusal(s, car) == null;
 
-        /// <summary>"COVERED · 1 OF 2 LEFT": what the row says before it is pressed.</summary>
+        /// <summary>"COVERED - 1 OF 2 LEFT": what the row says before it is pressed (the
+        /// count is the calendar month's; THIS MONTH does not fit the pause menu's
+        /// 420-unit row at the 20-unit floor, and the diary line says it).</summary>
         public static string RoadCoverWords(LifeState s) =>
-            "COVERED · " + RoadsideLeft(s) + " OF " + RoadsideFreePerMonth + " LEFT";
+            "COVERED - " + RoadsideLeft(s) + " OF " + RoadsideFreePerMonth + " LEFT";
 
         /// <summary>The call-out is taken on the policy: one off the month's
         /// count, nothing from the wallet, a line in the diary.</summary>

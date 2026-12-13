@@ -282,6 +282,9 @@ namespace PSXRacing
         /// <summary>The preview tool's car-less pause screen with the fuel
         /// row in it anyway, so the screen is checked at its tallest.</summary>
         public static bool PreviewFuelRow;
+        /// <summary>The preview tool (round MENU-OPEN): the two truck rows as a covered
+        /// player reads them - there is no car in a preview to hold a policy.</summary>
+        public static string PreviewCoverWords;
 
         // ---- the settings menu ----------------------------------------------
         SettingsPanel settings;
@@ -337,6 +340,7 @@ namespace PSXRacing
         /// which the banner on the road tells the player to pick by name.</summary>
         string ExitLabel()
         {
+            if (PreviewCoverWords != null) return "TOW TRUCK: " + PreviewCoverWords;   // the preview tool's covered row
             // OWNER'S ANSWER 8: a career car that cannot get itself home goes
             // on a truck, and the truck costs.
             if (CareerDrive.NeedsTow(playerCar))
@@ -390,7 +394,7 @@ namespace PSXRacing
         string FuelLabel()
         {
             var tank = Tank;
-            if (tank == null) return "FUEL TRUCK: N/A";
+            if (tank == null) return PreviewCoverWords != null ? "FUEL TRUCK: " + PreviewCoverWords : "FUEL TRUCK: N/A";
             if (tank.percent >= 99.5f) return "FUEL TRUCK: TANK FULL";
             // Free where there is no wallet: a standalone editor race, and the
             // CITY edition, which has no career to bill.

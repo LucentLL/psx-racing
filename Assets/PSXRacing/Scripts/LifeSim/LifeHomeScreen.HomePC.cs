@@ -415,7 +415,7 @@ namespace PSXRacing.LifeSim
             var start = Cell("PcStart", new Vector2(0f, 0.5f), 4f, 104f, true);
             PcDoor(start, -104f * 0.5f + 8f, -3f, 22f);
             Word(start, "Start", 30f, true);
-            float trayW = 150f;
+            float trayW = 190f;   // round MENU-OPEN: "LOL  AFTERNOON" was cut at 150 (any block but DAWN, NOON, NIGHT)
             float taskW = Mathf.Min(420f, MenuKit.HalfWidth * 2f - 104f - trayW - 24f);
             var run = Cell("PcTask", new Vector2(0f, 0.5f), 114f, taskW, false);
             Word(run, task, 8f, true);
