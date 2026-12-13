@@ -85,10 +85,12 @@ namespace PSXRacing.EditorTools
                 LifeHomePreview.Shoot(outDir, "house_main", "main", mustFit: true, sizes: Sizes, probe: Overlaps);
                 Shoot(outDir, "house_inventory", "inventory");
                 Shoot(outDir, "house_mycars", "garage");
+                Shoot(outDir, "house_mycars_end", "garage", null, 0f);
                 // The old tabs (the switch OFF) on the same career at the same moment: the OLD side of the sheets.
                 HomeMenu.On = false;
                 LifeHomePreview.Shoot(outDir, "old_main_switch_off", "main", mustFit: true, sizes: Sizes, probe: Overlaps);
                 LifeHomePreview.Shoot(outDir, "old_mycars_switch_off", "garage", sizes: Sizes, probe: Overlaps);
+                LifeHomePreview.Shoot(outDir, "old_mycars_switch_off_end", "garage", scrollTo: 0f, sizes: Sizes, probe: Overlaps);
                 LifeHomePreview.Shoot(outDir, "old_news_switch_off", "news", sizes: Sizes, probe: Overlaps);
                 HomeMenu.On = true;
 
