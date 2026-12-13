@@ -73,7 +73,7 @@ namespace PSXRacing
         public static RaceFlow Active { get; private set; }
         public Phase Now { get; private set; } = Phase.Loading;
         /// <summary>The loading screen is up: CityWorld's own "LOADING COURSE" line stands down.</summary>
-        public static bool Covering => Active != null && Active.Now == Phase.Loading;
+        public static bool Covering => Active != null && Active.loadCanvas != null;
 
         /// <summary>No count moved for this long: the load is stuck. And the most the screen ever stands.</summary>
         public const float StallSeconds = 60f, MaxSeconds = 300f;
@@ -93,7 +93,7 @@ namespace PSXRacing
         bool tape;
         System.Func<bool> prevHold;
         float t0, lastMoveT, hardAt = -1f, overviewT, tapeWaitT = -1f;
-        int frames, okFrames, startPending;
+        int frames, okFrames, startPending, coverFrames;
         long lastSig = -1;
         /// <summary>The stall detector's reading of the two counts: it changes when either does (pure).</summary>
         public static long Progress(int hard, int soft) => (long)hard * 1000003L + soft;
@@ -200,8 +200,7 @@ namespace PSXRacing
                 // the tape is told to play: the screen stays until its first frame is on (or 2 s)
                 if (RaceReplay.Playing || now - tapeWaitT > 2f)
                 {
-                    if (loadCanvas != null) Destroy(loadCanvas.gameObject);
-                    loadCanvas = null;
+                    DropCover();
                     Finish("tape");
                 }
                 return;
@@ -248,12 +247,13 @@ namespace PSXRacing
                 if (status != null) status.text = "READY";
                 return;
             }
-            if (loadCanvas != null) Destroy(loadCanvas.gameObject);
-            loadCanvas = null;
             // a delivery from a standing start is not a race: no grid to show, straight to the countdown
-            if (RaceHandoff.Delivery || !FindGrid()) { Finish(RaceHandoff.Delivery ? "delivery" : "no grid"); return; }
+            if (RaceHandoff.Delivery || !FindGrid()) { DropCover(); Finish(RaceHandoff.Delivery ? "delivery" : "no grid"); return; }
             Now = Phase.Overview;
             overviewT = 0f;
+            // THE CUT: the loading screen stays for the overview's first two frames, so the HUD is off and the
+            // lens is on the grid (its LateUpdate) before anything of the scene is seen
+            coverFrames = 2;
             HideHud();
             gridCanvas = BuildGridCard(transform, GridTitle(), GridRows());
             var chase = FindAnyObjectByType<ChaseCamera>();
@@ -267,8 +267,9 @@ namespace PSXRacing
             RaceManager.HoldCountdown = null;   // every hold is done with (or timed out): the countdown runs
             Now = Phase.Done;
             OverviewEndedAt = Time.realtimeSinceStartup - t0;
-            if (gridCanvas != null) Destroy(gridCanvas.gameObject);
+            if (gridCanvas != null) { gridCanvas.enabled = false; Destroy(gridCanvas.gameObject); }
             gridCanvas = null;
+            DropCover();
             ShowHud();
             if (viewTaken && savedView != ChaseCamera.Current) ChaseCamera.PreviewView(savedView);
             viewTaken = false;
@@ -323,7 +324,7 @@ namespace PSXRacing
             {
                 var c = order[i];
                 bool you = c == rm.playerCar;
-                rows.Add(((i + 1) + "   " + (you ? "YOU  -  " : "") + CarName(c), you));   // YOU first: a long name is what gets cut
+                rows.Add(((i + 1) + "   " + (you ? "YOU - " : "") + CarName(c), you));   // YOU first: a long name is what gets cut
             }
             return rows;
         }
@@ -337,9 +338,16 @@ namespace PSXRacing
             return def != null && !string.IsNullOrEmpty(def.displayName) ? def.displayName.ToUpperInvariant() : "CAR";
         }
 
+        void DropCover()
+        {
+            if (loadCanvas == null) return;
+            loadCanvas.enabled = false;
+            Destroy(loadCanvas.gameObject);
+            loadCanvas = null;
+        }
+
         void StepOverview()
         {
-            if (!PauseMenu.IsOpen) overviewT += Time.unscaledDeltaTime;
             if (!viewTaken)
             {
                 // from outside, a mounted view draws the car cut away for the seat: the chase rig for the overview
@@ -347,6 +355,8 @@ namespace PSXRacing
                 savedView = ChaseCamera.Current;
                 if (savedView != ChaseCamera.View.Chase && savedView != ChaseCamera.View.Close) ChaseCamera.PreviewView(ChaseCamera.View.Chase);
             }
+            if (loadCanvas != null) { if (--coverFrames <= 0) DropCover(); return; }
+            if (!PauseMenu.IsOpen) overviewT += Time.unscaledDeltaTime;
             if (overviewT >= OverviewSeconds) { Finish("overview ran"); return; }
             if (overviewT >= SkipAfter && !PauseMenu.IsOpen && AnyPress()) Finish("overview skipped");
         }
@@ -425,7 +435,7 @@ namespace PSXRacing
         /// layout below) is painted over in the screen's own charcoal, from a nearer GUI depth.</summary>
         void OnGUI()
         {
-            if (Now != Phase.Loading || loadCanvas == null) return;
+            if (loadCanvas == null) return;
             GUI.depth = -500;
             var old = GUI.color;
             GUI.color = MenuKit.Bg;
@@ -514,7 +524,9 @@ namespace PSXRacing
             float colW = Mathf.Min(W - 96f, 860f);
             MenuKit.Label(bg, "NOW LOADING", MenuKit.Small, new Vector2(0.5f, 0.5f), new Vector2(0f, 158f),
                 TextAnchor.MiddleCenter, MenuKit.Dim, colW, 30f);
-            MenuKit.Label(bg, Clip(title, Mathf.FloorToInt(colW / 29f)), MenuKit.Title, new Vector2(0.5f, 0.5f), new Vector2(0f, 110f),
+            // the venue in the title size when it fits, a size down when it is a long one (never cut short of 49 letters)
+            bool big = title != null && title.Length <= Mathf.FloorToInt(colW / 29f);
+            MenuKit.Label(bg, Clip(title, Mathf.FloorToInt(colW / (big ? 29f : 17.6f))), big ? MenuKit.Title : MenuKit.Body, new Vector2(0.5f, 0.5f), new Vector2(0f, 110f),
                 TextAnchor.MiddleCenter, MenuKit.Accent, colW, 56f, bold: true);
             MenuKit.Label(bg, Clip(sub, Mathf.FloorToInt(colW / 15f)), MenuKit.Small, new Vector2(0.5f, 0.5f), new Vector2(0f, 46f),
                 TextAnchor.MiddleCenter, Color.white, colW, 30f);
@@ -533,19 +545,26 @@ namespace PSXRacing
         {
             var canvas = MenuKit.Canvas(parent, "RaceFlowGrid", SortOrder);
             float W = MenuKit.HalfWidth * 2f;
-            float cardW = Mathf.Min(430f, W * 0.46f);
+            float cardW = Mathf.Min(520f, W * 0.5f);
             int fit = Mathf.Max(10, Mathf.FloorToInt((cardW - 28f) / 12.6f));
             int n = Mathf.Min(rows != null ? rows.Count : 0, MaxRows);
-            int fitBold = Mathf.Max(10, Mathf.FloorToInt((cardW - 28f) / 14.2f));
             float cardH = 78f + n * 27f + 40f;
             var card = MenuKit.Stretch(canvas.transform, "Card", new Vector2(1f, 1f), new Vector2(1f, 1f), -(24f + cardW), 24f, -(20f + cardH), -20f, MenuKit.PanelBg);
-            MenuKit.Label(card, Clip(title, Mathf.FloorToInt((cardW - 28f) / 15.5f)), MenuKit.Small, new Vector2(0f, 1f), new Vector2(14f, -8f),
+            // a long venue name: the part before its " - " (the loading screen has just said it whole)
+            int titleFit = Mathf.FloorToInt((cardW - 28f) / 15.5f);
+            if (title != null && title.Length > titleFit)
+            {
+                int cut = title.IndexOf(" - ", System.StringComparison.Ordinal);
+                if (cut < 0) cut = title.IndexOf(" \u2014 ", System.StringComparison.Ordinal);
+                if (cut > 0) title = title.Substring(0, cut);
+            }
+            MenuKit.Label(card, Clip(title, titleFit), MenuKit.Small, new Vector2(0f, 1f), new Vector2(14f, -8f),
                 TextAnchor.MiddleLeft, MenuKit.Accent, cardW - 28f, 30f, bold: true);
             MenuKit.Label(card, "STARTING GRID", MenuKit.Tiny, new Vector2(0f, 1f), new Vector2(14f, -40f),
                 TextAnchor.MiddleLeft, MenuKit.Dim, cardW - 28f, 26f);
             for (int i = 0; i < n; i++)
-                MenuKit.Label(card, Clip(rows[i].text, rows[i].you ? fitBold : fit), MenuKit.Tiny, new Vector2(0f, 1f), new Vector2(14f, -72f - i * 27f),
-                    TextAnchor.MiddleLeft, rows[i].you ? MenuKit.Accent : Color.white, cardW - 28f, 26f, bold: rows[i].you);
+                MenuKit.Label(card, Clip(rows[i].text, fit), MenuKit.Tiny, new Vector2(0f, 1f), new Vector2(14f, -72f - i * 27f),
+                    TextAnchor.MiddleLeft, rows[i].you ? MenuKit.Accent : Color.white, cardW - 28f, 26f);   // the player's row: amber, same weight (bold cut its name)
             // the skip line, the card's last row (a strip of its own at the screen's foot sat on the debug line)
             MenuKit.Label(card, "ANY BUTTON:  SKIP", MenuKit.Tiny, new Vector2(0f, 1f), new Vector2(14f, -78f - n * 27f),
                 TextAnchor.MiddleLeft, MenuKit.Dim, cardW - 28f, 26f);

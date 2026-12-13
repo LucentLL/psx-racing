@@ -61,7 +61,7 @@ namespace PSXRacing.EditorTools
             log = new StringBuilder();
             failures = 0;
             plan = (System.Environment.GetEnvironmentVariable("PSX_RF_PLAN") ?? "").ToLowerInvariant();
-            if (plan != "old" && plan != "new") plan = "all";
+            if (plan != "old" && plan != "new" && plan != "race") plan = "all";   // race: the new start's race leg alone
             venueId = System.Environment.GetEnvironmentVariable("PSX_RF_VENUE");
             if (string.IsNullOrEmpty(venueId)) venueId = "UptownLoop";
             TitleScreen.Skip = true;
@@ -91,7 +91,7 @@ namespace PSXRacing.EditorTools
 
             EditorSceneManager.OpenScene(scenes[s].path);
             PrimeRace();
-            SetFlow(plan == "new");
+            SetFlow(plan == "new" || plan == "race");
             EditorSettings.enterPlayModeOptionsEnabled = true;
             EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
             EditorApplication.playModeStateChanged += OnState;
@@ -161,6 +161,7 @@ namespace PSXRacing.EditorTools
         {
             string plan = RaceFlowPlayCheck.plan;
             bool old = plan == "old";
+            if (plan == "race") { yield return RunLeg("race_new", false, true, saveTape: false); RaceFlowPlayCheck.Finish(); yield break; }
             if (plan != "new") yield return RunLeg("race_old", false, false, saveTape: false);
             if (plan == "all")
             {

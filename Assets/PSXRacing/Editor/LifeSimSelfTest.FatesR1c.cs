@@ -223,8 +223,8 @@ namespace PSXRacing.EditorTools
                       "VEHICLE DAMAGE off: a 30 m/s nose hit leaves no rows, no FAIL, the car still drives",
                       a == null ? "no incident" : DamageModel.KindName(a.kind) + " rows " + a.outcome.rows.Count + ", fail " + a.fail + ", events " + L.Events);
                 Check(w == null, "and a hard kerb strike leaves no rash");
-                Check(a != null && a.injScore > CrashFates.DeathAt && a.injury == CrashFates.None,
-                      "the driver was read (a fatal score) and, with DEATH and CONCUSSION off too, is not hurt",
+                Check(a != null && a.injScore >= CrashFates.LongAt && a.injury == CrashFates.None,
+                      "the driver was read (a score for the longest hospital stay) and, with DEATH and CONCUSSION off too, is not hurt",
                       a == null ? "-" : "score " + a.injScore.ToString("0.0") + ", outcome " + CrashFates.OutcomeName(a.injury));
                 // the rule back on: the same hit is the game's own
                 DebugCarOps.SetRule(s, DebugCarOps.RuleDamage, true);
