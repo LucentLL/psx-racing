@@ -321,8 +321,8 @@ namespace PSXRacing.Town
                     anchor = door;
                     where = " — " + PizzaRun.DropName;
                     near = PizzaRun.LocalArrived || ForecourtMode.OnFoot
-                        ? "THE DROP — WALK IT TO THE DOOR, " + PizzaRun.DropName
-                        : "THE DROP — STOP HERE, " + PizzaRun.DropName;
+                        ? (PizzaRun.Special ? "SPECIAL DELIVERY" : "THE DROP") + " — WALK IT TO THE DOOR, " + PizzaRun.DropName
+                        : (PizzaRun.Special ? "SPECIAL DELIVERY" : "THE DROP") + " — STOP HERE, " + PizzaRun.DropName;
                 }
                 // A CAR-MEET ORDER says whose garage night it is going to.
                 var meetFor = Clubs.ById(PizzaRun.MeetClub);
