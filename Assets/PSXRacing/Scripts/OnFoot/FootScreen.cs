@@ -79,7 +79,9 @@ namespace PSXRacing.OnFoot
                 LifeRules.lastPage = null;
             }
             toast = message;
-            toastUntil = Time.unscaledTime + 2.6f;
+            // A long line (an order with its address and its terms) wraps now, and
+            // stays long enough to be read: 2.6 s as before up to 80 letters, 6 s at most.
+            toastUntil = Time.unscaledTime + Mathf.Clamp(2.6f + ((message != null ? message.Length : 0) - 80) * 0.025f, 2.6f, 6f);
         }
 
         void Build()
@@ -131,6 +133,10 @@ namespace PSXRacing.OnFoot
             toastText = Label(canvasGO.transform, font, 24, new Vector2(0.5f, 1f),
                               new Vector2(0f, -34f), TextAnchor.UpperCenter,
                               new Color(0.55f, 1f, 0.62f), 980f, 34f);
+            // WRAPPED inside its 980 units (round RELATIONS, 2026-12-13): an order's
+            // line is longer than the screen is wide, and a line that overflows runs
+            // off both edges of a 4:3 window. It hangs down from the top instead.
+            toastText.horizontalOverflow = HorizontalWrapMode.Wrap;
 
             hintText = Label(canvasGO.transform, font, 17, new Vector2(0f, 0f),
                              new Vector2(28f, 24f), TextAnchor.LowerLeft, Dim, 900f, 52f);

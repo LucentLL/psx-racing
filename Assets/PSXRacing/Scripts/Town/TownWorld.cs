@@ -847,11 +847,12 @@ namespace PSXRacing.Town
                          : trackIndex >= 0 && trackIndex < TrackCatalog.All.Length
                          ? TrackCatalog.All[trackIndex].name : "the drop";
             string drinks = bottles == 0 ? "" : bottles == 1 ? " AND A 2 LITRE" : " AND TWO 2 LITRES";
-            screen?.Toast("ORDER UP — " + (toppings.Length == 1 ? "ONE BOX" : toppings.Length + " BOXES") + drinks +
+            screen?.Toast("ORDER UP — " + Relations.OrderLead(PizzaRun.DropPlace, PizzaRun.Special) +
+                          (toppings.Length == 1 ? "ONE BOX" : toppings.Length + " BOXES") + drinks +
                           " TO " + venue.ToUpperInvariant() + ", $" + pay +
                           ". BEAT " + LifeRules.DeliveryClock(par) +
                           " FOR MORE." + (meetClub != null ? " " + Clubs.MeetOrderLine(meetClub) + "." : "") +
-                          (PizzaRun.DropPlace.Length > 0 ? " " + Relations.OrderLine(PizzaRun.DropPlace, PizzaRun.Special) + "." : "") +
+                          Relations.OrderTail(PizzaRun.DropPlace, PizzaRun.Special) +
                           (!local ? " OUT TO THE CAR, THEN OUT OF TOWN."
                            : DropIsOwnDoor ? " OUT TO THE CAR - THEIR DOOR IS MARKED." : " OUT TO THE CAR - THE HOUSE IS MARKED."));
             RefreshPizzaDoor();

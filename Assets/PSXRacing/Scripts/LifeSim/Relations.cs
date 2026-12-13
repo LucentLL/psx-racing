@@ -295,11 +295,14 @@ namespace PSXRacing.LifeSim
         public static float AddressShare(string placeId) =>
             placeId == "tow" ? 0.25f : placeId == "taxi" ? 0.60f : placeId == SprayId ? 0.85f : 1f;
 
-        /// <summary>The words on the order for a business: its name; a special
-        /// delivery names nobody (the address is all the player is told).</summary>
-        public static string OrderLine(string placeId, bool special) =>
-            special ? "SPECIAL DELIVERY - AN ADDRESS NOT ON YOUR MAP. ON TIME AND IN ONE PIECE"
-                    : "A BUSINESS ORDER - IT COUNTS WITH THEM";
+        /// <summary>The order's words at the counter: what kind it is, said
+        /// FIRST (a special delivery names nobody: the address is all the player
+        /// is told), and what rides on it, said after the quote.</summary>
+        public static string OrderLead(string placeId, bool special) =>
+            string.IsNullOrEmpty(placeId) ? "" : special ? "SPECIAL DELIVERY, AN ADDRESS NOT ON YOUR MAP: " : "A BUSINESS ORDER: ";
+
+        public static string OrderTail(string placeId, bool special) =>
+            string.IsNullOrEmpty(placeId) ? "" : special ? " ON TIME AND INTACT, OR NO WORD COMES BACK." : " IT COUNTS WITH THEM.";
 
         // ---------------- the judgement ----------------
         /// <summary>

@@ -409,7 +409,7 @@ namespace PSXRacing.EditorTools
             bool addressOnly = PizzaRun.DropHouse >= 0 && PizzaRun.DropHouse < world.dropNames.Length && PizzaRun.DropName == world.dropNames[PizzaRun.DropHouse];
             Check(PizzaRun.Special && PizzaRun.DropPlace == Relations.NightShiftId && addressOnly,
                   "a special delivery: to an address, and nobody is named", PizzaRun.DropName);
-            Check(toast != null && toast.text.Contains("SPECIAL DELIVERY - AN ADDRESS NOT ON YOUR MAP") && !toast.text.Contains(Relations.NightShiftName),
+            Check(toast != null && toast.text.Contains("SPECIAL DELIVERY, AN ADDRESS NOT ON YOUR MAP") && !toast.text.Contains(Relations.NightShiftName),
                   "the counter says so", toast != null ? toast.text : "no toast");
             yield return Seconds(0.6f);
             Check(TownWorld.Cue != null && TownWorld.Cue.Contains("SPECIAL DELIVERY"), "and the signpost", TownWorld.Cue);
@@ -536,7 +536,16 @@ namespace PSXRacing.EditorTools
             {
                 oldScale = scaler.uiScaleMode; oldFactor = scaler.scaleFactor;
                 scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
-                scaler.scaleFactor = H / MenuKit.DesignHeight;
+                // The canvas's own rule at this size: MenuKit's design height, or the
+                // scaler's own reference and match (the walker's screen: 1280x720, 0.5).
+                float f = H / MenuKit.DesignHeight;
+                if (oldScale == CanvasScaler.ScaleMode.ScaleWithScreenSize)
+                {
+                    var r = scaler.referenceResolution;
+                    float m = scaler.screenMatchMode == CanvasScaler.ScreenMatchMode.MatchWidthOrHeight ? scaler.matchWidthOrHeight : 1f;
+                    f = Mathf.Pow(2f, Mathf.Lerp(Mathf.Log(W / r.x, 2f), Mathf.Log(H / r.y, 2f), m));
+                }
+                scaler.scaleFactor = f;
             }
             Canvas.ForceUpdateCanvases();
             var req = new UnityEngine.Rendering.RenderPipeline.StandardRequest();
@@ -587,15 +596,28 @@ namespace PSXRacing.EditorTools
             return true;
         }
 
-        /// <summary>One line (the counter's toast): all of it drawn, inside its box and the screen.</summary>
+        /// <summary>The counter's toast: all of it drawn, inside the width of
+        /// its box and inside the screen (it wraps and hangs down from the top,
+        /// so its own height is not its limit), and over no other line of the
+        /// walker's screen.</summary>
         static void CheckText(Camera cam, Text t, int w, int h, string what)
         {
             const float Slack = 2f;
             if (!Glyphs(cam, t, out Rect g, out Rect box, out bool cut)) { Check(false, what + ": drawn"); return; }
-            bool inBox = g.xMin >= box.xMin - Slack && g.xMax <= box.xMax + Slack && g.yMin >= box.yMin - Slack && g.yMax <= box.yMax + Slack;
+            bool inBox = g.xMin >= box.xMin - Slack && g.xMax <= box.xMax + Slack;
             bool onScreen = g.xMin >= -Slack && g.xMax <= w + Slack && g.yMin >= -Slack && g.yMax <= h + Slack;
-            Check(!cut && inBox && onScreen, what + ": whole, inside its box and the screen",
-                  (cut ? "truncated " : "") + (inBox ? "" : "spills its box ") + (onScreen ? "" : "off the screen ") + g);
+            var over = new List<string>();
+            foreach (var o in t.canvas.rootCanvas.GetComponentsInChildren<Text>())
+            {
+                if (o == t || !o.isActiveAndEnabled || string.IsNullOrEmpty(o.text)) continue;
+                if (!Glyphs(cam, o, out Rect og, out _, out _)) continue;
+                if (g.xMin < og.xMax - 1f && og.xMin < g.xMax - 1f && g.yMin < og.yMax - 1f && og.yMin < g.yMax - 1f)
+                    over.Add(o.text.Length > 28 ? o.text.Substring(0, 28) + "..." : o.text);
+            }
+            Check(!cut && inBox && onScreen && over.Count == 0, what + ": whole, inside its box's width and the screen, over no other line",
+                  (cut ? "truncated " : "") + (inBox ? "" : "wider than its box ") + (onScreen ? "" : "off the screen ") +
+                  (over.Count > 0 ? "over '" + string.Join("' and '", over.ToArray()) + "' " : "") +
+                  Mathf.RoundToInt(g.width) + "x" + Mathf.RoundToInt(g.height) + " px of " + w + "x" + h);
         }
 
         /// <summary>The delivery-done panel: no line clipped by its own box or

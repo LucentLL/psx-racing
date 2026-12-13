@@ -176,7 +176,10 @@ namespace PSXRacing.Town
                 // run is back the other way, and every other door is shut while
                 // the order is aboard.
                 Row(panel, ref y, "MAKE THE DELIVERY",
-                    PizzaRun.DropName + " is in your neighbourhood, the far end of the main street.",
+                    // A business with its own door (round RELATIONS) is in the town, not up your street.
+                    PizzaRun.DropHouse >= PizzaRun.OwnDoorBase
+                        ? PizzaRun.DropName + " is in town, on the main street. Its door is marked."
+                        : PizzaRun.DropName + " is in your neighbourhood, the far end of the main street.",
                     false, null);
             }
             else if (carrying)
