@@ -411,9 +411,10 @@ namespace PSXRacing.EditorTools
                   "a special delivery: to an address, and nobody is named", PizzaRun.DropName);
             Check(toast != null && toast.text.Contains("SPECIAL DELIVERY, AN ADDRESS NOT ON YOUR MAP") && !toast.text.Contains(Relations.NightShiftName),
                   "the counter says so", toast != null ? toast.text : "no toast");
-            yield return Seconds(0.6f);
-            Check(TownWorld.Cue != null && TownWorld.Cue.Contains("SPECIAL DELIVERY"), "and the signpost", TownWorld.Cue);
             if (toast != null) foreach (var size in Sizes) Shot("order_special_" + size.name, size.w, size.h, toast.canvas.rootCanvas, (c, w, h) => CheckText(c, toast, w, h, "the special order's toast at " + size.name));
+            // The NEXT ORDER line holds the signpost's slot for six seconds; then the order's own line.
+            for (float t0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - t0 < 9f && !(TownWorld.Cue != null && TownWorld.Cue.Contains("SPECIAL DELIVERY"));) yield return null;
+            Check(TownWorld.Cue != null && TownWorld.Cue.Contains("SPECIAL DELIVERY"), "and the signpost, once the NEXT ORDER line has gone", TownWorld.Cue);
             PizzaRun.LocalSeconds = PizzaRun.ParSeconds * 1.6f;
             Line("  (placed: the run's clock is set past its par)");
             yield return Deliver("order 5");
@@ -547,6 +548,8 @@ namespace PSXRacing.EditorTools
                 }
                 scaler.scaleFactor = f;
             }
+            // Every line laid out again AT THIS SIZE, so what is measured is what is drawn.
+            foreach (var g in ui.GetComponentsInChildren<Graphic>()) g.SetAllDirty();
             Canvas.ForceUpdateCanvases();
             var req = new UnityEngine.Rendering.RenderPipeline.StandardRequest();
             if (UnityEngine.Rendering.RenderPipeline.SupportsRenderRequest(cam, req))
@@ -566,6 +569,7 @@ namespace PSXRacing.EditorTools
             File.WriteAllBytes(path, tex.EncodeToPNG());
             ui.renderMode = mode; ui.worldCamera = oldCam;
             if (scaler != null) { scaler.uiScaleMode = oldScale; scaler.scaleFactor = oldFactor; }
+            foreach (var g in ui.GetComponentsInChildren<Graphic>()) g.SetAllDirty();
             Canvas.ForceUpdateCanvases();
             cam.targetTexture = null;
             rt.Release();
