@@ -21,7 +21,86 @@ namespace PSXRacing.LifeSim
     }
 
     /// <summary>What a place IS decides its web page and its phone options.</summary>
-    public enum PlaceKind { Paper, Dealer, Junkyard, Mechanic, Paint, Club, Event, Hidden }
+    public enum PlaceKind { Paper, Dealer, Junkyard, Mechanic, Paint, Club, Event, Hidden, Tow, Taxi }
+
+    /// <summary>
+    /// THE TOW TRUCK AND THE TAXI ON THE PHONE (owner, 2026-12-13: "Useful
+    /// things to Call with Phone are Tow Truck ... Or player can call for taxi
+    /// from home to location ... This allows player to perform actions
+    /// without currently owning (or having an available car). ... Towing can
+    /// also bring gas").
+    ///
+    /// THE PRICES, in one place, to be changed here:
+    ///   - the cab: <see cref="TaxiReturnFare"/>, the house to the dealership
+    ///     and home again (NEW with this round: 1999, about $1.60 a mile, six
+    ///     miles each way);
+    ///   - the tow truck's hook-up and its fuel call-out are the game's own
+    ///     and are NOT set here: CareerDrive.TowHookUp ($55, charged by a
+    ///     shop's repair on a car that cannot be driven) and
+    ///     LifeRules.FuelCallOutFee ($40, plus the fuel).
+    /// The cab's trip takes the block, as a drive across town does.
+    /// </summary>
+    public static class HomeCalls
+    {
+        public const string TowName = "HOOK & HAUL TOWING";
+        public const string TaxiName = "NIGHT OWL CAB CO.";
+        public const int TaxiReturnFare = 20;
+
+        /// <summary>The block (Duty.Ord) the cab set the player down at the
+        /// dealership in, or -1: they came with no car, so the lot has no car of
+        /// theirs to appraise or take in part exchange. A static: a test drive
+        /// off the lot is a scene load.</summary>
+        public static int TaxiVisitOrd = -1;
+
+        /// <summary>At the dealership now, by cab (and not in a car of their own).</summary>
+        public static bool ByTaxi(LifeState s) =>
+            s != null && TaxiVisitOrd >= 0 && TaxiVisitOrd == Duty.NowOrd(s) && !Town.TownReturn.Pending;
+
+        public static string TaxiRefusal(LifeState s) =>
+            s == null ? "nobody to carry" : s.money < TaxiReturnFare ? "the fare is " + MenuKit.Money(TaxiReturnFare) : null;
+
+        /// <summary>The cab to the dealership and back: the fare, and the block
+        /// the trip takes. Returns the refusal, or null when the player is
+        /// standing on the lot.</summary>
+        public static string TaxiToDealer(LifeState s)
+        {
+            string no = TaxiRefusal(s);
+            if (no != null) return no;
+            s.money -= TaxiReturnFare;
+            if (s.calendarLog != null)
+                s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": cab to " + CarWhere.DealerName.ToLowerInvariant() +
+                                  " and back - " + MenuKit.Money(TaxiReturnFare));
+            LifeRules.SpendActivitySlot(s, LifeRules.ActErrand);
+            TaxiVisitOrd = Duty.NowOrd(s);
+            return null;
+        }
+
+        /// <summary>Why the truck cannot bring this car fuel, or null. The same
+        /// gate as MY CARS' CALL FUEL TRUCK, and a car at a shop is not at the
+        /// house to be filled.</summary>
+        public static string FuelRefusal(LifeState s, OwnedCar car)
+        {
+            if (s == null || car == null) return "no car";
+            if (CarWhere.Away(s, car)) return "the car is at a shop";
+            if (car.fuel >= 99.5f) return "the tank is full";
+            int cost = LifeRules.CallOutRefuelCost(car);
+            return s.money < cost ? "need " + MenuKit.Money(cost) : null;
+        }
+
+        /// <summary>The fuel call-out, as MY CARS' button does it: the game's own
+        /// price, the tank filled, the diary line. Returns the refusal or null.</summary>
+        public static string BringFuel(LifeState s, OwnedCar car)
+        {
+            string no = FuelRefusal(s, car);
+            if (no != null) return no;
+            int cost = LifeRules.CallOutRefuelCost(car);
+            s.money -= cost;
+            car.fuel = 100f;
+            if (s.calendarLog != null)
+                s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": fuel truck call-out - " + MenuKit.Money(cost));
+            return null;
+        }
+    }
 
     /// <summary>
     /// One place on the computer's city map: a marker, a web page and a phone
@@ -108,6 +187,12 @@ namespace PSXRacing.LifeSim
                     new Place { id = "paint", kind = PlaceKind.Paint, name = CarWhere.PaintName, site = "colourworks",
                         blurb = "Resprays, in the booth.",
                         at = new Vector2(0.59f, 0.58f), isPublic = true },
+                    new Place { id = "tow", kind = PlaceKind.Tow, name = HomeCalls.TowName, site = "hook-and-haul",
+                        blurb = "Wrecker service, day and night. Fuel brought to your door.",
+                        at = new Vector2(0.30f, 0.52f), isPublic = true },
+                    new Place { id = "taxi", kind = PlaceKind.Taxi, name = HomeCalls.TaxiName, site = "night-owl-cab",
+                        blurb = "A cab to your door, there and back.",
+                        at = new Vector2(0.66f, 0.50f), isPublic = true },
                 };
                 for (int i = 0; i < Clubs.All.Length; i++)
                 {

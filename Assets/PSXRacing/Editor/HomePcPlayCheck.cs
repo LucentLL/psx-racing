@@ -206,6 +206,20 @@ namespace PSXRacing.EditorTools
             return null;
         }
 
+        /// <summary>A row of a long list: brought into view the way a drag or
+        /// the wheel would, then clicked where it stands.</summary>
+        IEnumerator ClickRow(string name)
+        {
+            var row = Find(name);
+            Check(row != null, name + " is on the page");
+            if (row == null) yield break;
+            var sr = row.GetComponentInParent<ScrollRect>();
+            if (sr != null) { MenuNavWatch.EnsureVisible(sr, (RectTransform)row.transform); Canvas.ForceUpdateCanvases(); yield return Frames(2); }
+            bool ok = Click(row, out string hit);
+            yield return Frames(5);
+            Check(ok, "a click on " + name, hit);
+        }
+
         void Update()
         {
             if (hardStop > 0f && Time.realtimeSinceStartup > hardStop)
@@ -366,6 +380,49 @@ namespace PSXRacing.EditorTools
                 yield return Frames(5);
                 Check(TextOnScreen(t => t == "EVENT"), "the calendar's week of " + LifeRules.DateLabel(raceDay) + " has the race: EVENT");
             }
+
+            // ================= E. the tow truck and the taxi =================
+            HomePcPlayCheck.Section("E. the tow truck and the taxi on the phone (HomeCalls)");
+            S.ActiveCar.fuel = 40f;
+            ok = Click(Find("Btn_PHONE"), out hit);
+            yield return Frames(5);
+            if (!string.IsNullOrEmpty(Get<string>("phonePlace"))) { Click(Find("Btn_0   HANG UP"), out hit); yield return Frames(5); }
+            yield return ClickRow("Btn_phone_tow");
+            Check(Get<string>("phonePlace") == "tow", "the tow company's number is public: dialled", Get<string>("phonePlace"));
+            int fuelCost = LifeRules.CallOutRefuelCost(S.ActiveCar);
+            cash = S.money;
+            ok = Click(Find("Btn_phoneopt_2"), out hit);
+            yield return Frames(5);
+            Check(ok && S.ActiveCar.fuel >= 99.5f && S.money == cash - fuelCost,
+                  "option 2, BRING FUEL: the tank is filled at the game's own call-out price", MenuKit.Money(cash - S.money));
+            ok = Click(Find("Btn_phoneopt_3"), out hit);
+            yield return Frames(5);
+            Check(ok && Get<string>("tab") == "service" && Get<string>("garageCarId") == S.activeCar,
+                  "option 3, to the mechanic: the service desk, for that car", Get<string>("tab"));
+            yield return Press(GamepadButton.East);
+            yield return Frames(5);
+            Check(Get<string>("tab") == "phone" && Get<string>("phonePlace") == "tow", "B: back at the phone", Get<string>("tab"));
+            Check(Find("Btn_phoneopt_6") != null && !Find("Btn_phoneopt_6").GetComponent<Button>().interactable &&
+                  Find("Btn_phoneopt_7") != null && !Find("Btn_phoneopt_7").GetComponent<Button>().interactable,
+                  "TOW IT HOME and THROUGH YOUR INSURER are greyed rows");
+
+            Click(Find("Btn_0   HANG UP"), out hit);
+            yield return Frames(5);
+            yield return ClickRow("Btn_phone_taxi");
+            Check(Get<string>("phonePlace") == "taxi", "the cab company's number is public: dialled", Get<string>("phonePlace"));
+            cash = S.money;
+            int ordBefore = Duty.NowOrd(S);
+            ok = Click(Find("Btn_phoneopt_1"), out hit);
+            yield return Frames(8);
+            Check(ok && Get<string>("tab") == "dealer" && S.money == cash - HomeCalls.TaxiReturnFare,
+                  "option 1, the cab to the dealership: on the lot, the fare paid", Get<string>("tab") + " " + MenuKit.Money(cash - S.money));
+            Check(Duty.NowOrd(S) == ordBefore + 1, "the trip took one block", LifeRules.SlotNames[S.slotIndex]);
+            Check(HomeCalls.ByTaxi(S) && !TextOnScreen(t => t.Contains("TRADE-IN")),
+                  "by cab: the lot offers no trade-in of a car that is not there");
+            Check(S.dealerLot.Count > 0 && TextOnScreen(t => t.Contains(CarWhere.DealerName)), "the lot's own page, with its cars", S.dealerLot.Count);
+            yield return Press(GamepadButton.East);
+            yield return Frames(5);
+            Check(Get<string>("tab") == "phone" && !HomeCalls.ByTaxi(S), "B: home again, at the phone; the visit is over", Get<string>("tab"));
 
             // ================= C. the unlock =================
             HomePcPlayCheck.Section("C. the unlock: a hidden place, revealed by the phone list's debug row");

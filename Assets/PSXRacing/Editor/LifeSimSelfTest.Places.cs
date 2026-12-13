@@ -16,6 +16,7 @@ namespace PSXRacing.EditorTools
             Line("house menu - known places (v31):");
             string heardWas = Places.lastHeard;
             string noticeWas = Duty.lastNotice;
+            int taxiWas = HomeCalls.TaxiVisitOrd;
             try
             {
                 Places.lastHeard = null;
@@ -48,12 +49,12 @@ namespace PSXRacing.EditorTools
                         if (gap < worst) { worst = gap; worstPair = Places.All[i].id + " / " + Places.All[j].id; }
                     }
                 Check(worst >= 0.06f, "no two markers touch (spots 6% of the map apart or more)", worst.ToString("0.000") + ", " + worstPair);
-                Check(Places.All.Length == 5 + Clubs.All.Length + Events.All.Length + 1,
-                      "the paper, the dealer, the yard, the mechanic, the paint shop, every club, every event and one test place",
+                Check(Places.All.Length == 7 + Clubs.All.Length + Events.All.Length + 1,
+                      "the paper, the dealer, the yard, the mechanic, the paint shop, the tow truck, the taxi, every club, every event and one test place",
                       Places.All.Length);
 
                 // ---- day one: what is public ----
-                foreach (var id in new[] { "herald", "dealer", "junkyard", "mechanic", "paint" })
+                foreach (var id in new[] { "herald", "dealer", "junkyard", "mechanic", "paint", "tow", "taxi" })
                     Check(Places.IsKnown(s, id), id + " is public from the start");
                 int sanctioned = 0, sanctionedKnown = 0, streetKnown = 0, clubsKnown = 0;
                 foreach (var p in Places.All)
@@ -66,7 +67,7 @@ namespace PSXRacing.EditorTools
                 Check(streetKnown == 0, "no street event is known on day one", streetKnown);
                 Check(clubsKnown == 0, "no car club is known on day one", clubsKnown);
                 Check(!Places.IsKnown(s, Places.TestPlaceId), "the hidden test place is not known");
-                Check(Places.Known(s).Count == 5 + sanctioned, "the map and the phone list hold the public places only", Places.Known(s).Count);
+                Check(Places.Known(s).Count == 7 + sanctioned, "the map and the phone list hold the public places only", Places.Known(s).Count);
 
                 // ---- the game's own ways of passing things on are read, not copied ----
                 var listed = System.Array.Find(Events.All, e => e.street && e.listed);
@@ -151,9 +152,46 @@ namespace PSXRacing.EditorTools
                 // ---- the switch ----
                 var row = LabSwitches.Rows().Find(r => r.id == "homemenu");
                 Check(row != null && row.Present && row.Default, "LAB has the HOUSE MENU row, NEW by default", row != null ? row.name : "none");
+
+                // ---- the tow truck and the taxi on the phone (HomeCalls) ----
+                Line("house menu - the tow truck and the taxi (HomeCalls):");
+                var t = new LifeState { day = 5, slotIndex = LifeRules.NoonSlot, money = HomeCalls.TaxiReturnFare - 1 };
+                Check(HomeCalls.TaxiRefusal(t) != null && HomeCalls.TaxiToDealer(t) != null &&
+                      t.money == HomeCalls.TaxiReturnFare - 1 && t.slotIndex == LifeRules.NoonSlot && !HomeCalls.ByTaxi(t),
+                      "the cab refuses a player who is short of the fare, and takes nothing", HomeCalls.TaxiRefusal(t));
+                t.money = 500;
+                int ordWas = Duty.NowOrd(t), logWas2 = t.calendarLog.Count;
+                Check(HomeCalls.TaxiToDealer(t) == null && t.money == 500 - HomeCalls.TaxiReturnFare,
+                      "the cab to the dealership and back: the fare is paid", MenuKit.Money(500 - t.money));
+                Check(Duty.NowOrd(t) == ordWas + 1, "and the trip took one block", LifeRules.SlotNames[t.slotIndex]);
+                Check(t.calendarLog.Count > logWas2, "the diary has the ride");
+                Check(HomeCalls.ByTaxi(t), "at the lot by cab: the trade-in rows are held back");
+                LifeRules.SpendActivitySlot(t, LifeRules.ActErrand);
+                Check(!HomeCalls.ByTaxi(t), "a block later the cab's visit is over");
+                CarSpec fuelSpec = null;
+                foreach (var c in CarCatalog.All) if (!c.IsRaceCar && !c.IsRallyCar) { fuelSpec = c; break; }
+                if (fuelSpec != null)
+                {
+                    var fc = CarMarket.MakeOwnedCar(t, fuelSpec, 80, 20000f, fuelSpec.price);
+                    if (!t.cars.Contains(fc)) t.cars.Add(fc);
+                    fc.fuel = 20f;
+                    int cost = LifeRules.CallOutRefuelCost(fc), had = t.money;
+                    Check(HomeCalls.FuelRefusal(t, fc) == null && HomeCalls.BringFuel(t, fc) == null && fc.fuel == 100f &&
+                          t.money == had - cost && cost >= LifeRules.FuelCallOutFee,
+                          "fuel by phone: the tank is filled at the game's own call-out price", MenuKit.Money(cost));
+                    Check(HomeCalls.BringFuel(t, fc) != null && t.money == had - cost, "a full tank is refused and nothing is charged",
+                          HomeCalls.FuelRefusal(t, fc));
+                    fc.fuel = 5f;
+                    t.money = 0;
+                    Check(HomeCalls.BringFuel(t, fc) != null && fc.fuel == 5f, "no money, no fuel", HomeCalls.FuelRefusal(t, fc));
+                }
+                else Check(false, "a car for the fuel call-out test");
+                Check(Places.ById("tow").name == HomeCalls.TowName && Places.ById("taxi").name == HomeCalls.TaxiName,
+                      "the two numbers carry the tow company's and the cab company's names");
             }
             finally
             {
+                HomeCalls.TaxiVisitOrd = taxiWas;
                 Places.lastHeard = heardWas;
                 Duty.lastNotice = noticeWas;
             }

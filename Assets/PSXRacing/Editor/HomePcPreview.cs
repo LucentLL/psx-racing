@@ -92,7 +92,7 @@ namespace PSXRacing.EditorTools
                 LifeHomeScreen.PcOnline = true;
                 Shoot(outDir, "pc_map", "computer", new (string, object)[] { ("pcView", "map") });
                 Shoot(outDir, "pc_map_end", "computer", new (string, object)[] { ("pcView", "map") }, scrollTo: 0f);
-                foreach (var id in new[] { "junkyard", "dealer", "herald", "mechanic", "paint", "club:japanese", "event:rookie" })
+                foreach (var id in new[] { "junkyard", "dealer", "herald", "mechanic", "paint", "tow", "taxi", "club:japanese", "event:rookie" })
                 {
                     string tag = id.Replace(":", "_");
                     Shoot(outDir, "pc_site_" + tag, "computer", new (string, object)[] { ("pcView", "site"), ("pcPlace", id) });
@@ -109,6 +109,12 @@ namespace PSXRacing.EditorTools
                 Shoot(outDir, "phone_herald", "phone", new (string, object)[] { ("phonePlace", "herald") });
                 Shoot(outDir, "phone_club_invited", "phone", new (string, object)[] { ("phonePlace", "club:japanese") });
                 Shoot(outDir, "phone_event", "phone", new (string, object)[] { ("phonePlace", "event:rookie") });
+                // The tow truck and the taxi (HomeCalls), and the lot as the cab leaves the player on it.
+                Shoot(outDir, "phone_tow", "phone", new (string, object)[] { ("phonePlace", "tow") });
+                Shoot(outDir, "phone_taxi", "phone", new (string, object)[] { ("phonePlace", "taxi") });
+                HomeCalls.TaxiVisitOrd = Duty.NowOrd(s);
+                Shoot(outDir, "dealer_by_taxi", "dealer", new (string, object)[] { ("phoneDoor", "dealer") });
+                HomeCalls.TaxiVisitOrd = -1;
                 // The yard's order page as the phone opens it (BACK is the phone).
                 Shoot(outDir, "phone_junkyard_desk", "junkyard", new (string, object)[] { ("phoneDoor", "junkyard") });
 

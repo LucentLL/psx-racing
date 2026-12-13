@@ -84,8 +84,12 @@ namespace PSXRacing.LifeSim
             {
                 if (tab != "phone") phoneDoor = "";
                 if (tab != "inventory") invDoor = "";
+                HomeCalls.TaxiVisitOrd = -1;   // back in the house: the cab's visit is over
             }
         }
+
+        /// <summary>The car the tow truck's number is talking about.</summary>
+        string towCarId = "";
 
         /// <summary>Where BACK goes under the house menu, or null for the table's answer.</summary>
         string HomeParentOf(string t)
@@ -485,6 +489,8 @@ namespace PSXRacing.LifeSim
                 case PlaceKind.Paint: return new Color(0.88f, 0.55f, 1f, 1f);
                 case PlaceKind.Club: return new Color(0.50f, 0.95f, 0.55f, 1f);
                 case PlaceKind.Event: return new Color(1f, 0.90f, 0.30f, 1f);
+                case PlaceKind.Tow: return new Color(0.86f, 0.80f, 0.58f, 1f);
+                case PlaceKind.Taxi: return new Color(0.45f, 0.95f, 0.95f, 1f);
                 default: return new Color(0.70f, 0.70f, 0.70f, 1f);
             }
         }
@@ -514,7 +520,7 @@ namespace PSXRacing.LifeSim
                 x0 + 8f, y, cw - 16f, 28f, PcInk), cw - 16f);
             y -= 34f;
 
-            const float RowH = 34f, RowStep = 36f;
+            const float RowH = 40f, RowStep = 42f;   // a finger's row, as the game's own lists are
             float areaTop = y, areaH = Mathf.Max(160f, areaTop - (top - h + 8f));
             float listW = Mathf.Clamp(cw * 0.36f, 324f, 380f);
             float mapW = cw - listW - 10f;
@@ -560,6 +566,9 @@ namespace PSXRacing.LifeSim
                 var m = MenuKit.Rect(sq, "PcMarker_" + p.id, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                     new Vector2((p.at.x - 0.5f) * side, (p.at.y - 0.5f) * side), new Vector2(Mark, Mark), MarkerColor(p.kind));
                 PcBevel(m, true);
+                // A finger's target, wider than the marker where its neighbours leave room.
+                float reach = Mathf.Max(0f, (Mathf.Min(48f, side * 0.06f) - Mark) * 0.5f);
+                m.GetComponent<Image>().raycastPadding = new Vector4(-reach, -reach, -reach, -reach);
                 var num = MenuKit.Label(m, (i + 1).ToString(), 20, new Vector2(0.5f, 0.5f), Vector2.zero,
                     TextAnchor.MiddleCenter, PcInk, Mark, Mark, bold: true);
                 var ol = num.GetComponent<Outline>();
@@ -670,6 +679,8 @@ namespace PSXRacing.LifeSim
                 case PlaceKind.Club: paper = new Color(0.92f, 1f, 0.92f, 1f); bannerBg = new Color(0.05f, 0.30f, 0.10f, 1f); bannerInk = new Color(1f, 0.95f, 0.50f, 1f); break;
                 case PlaceKind.Event: bannerBg = p.ev != null ? p.ev.color : PcNavy; break;
                 case PlaceKind.Hidden: paper = new Color(0.82f, 0.82f, 0.82f, 1f); bannerBg = PcDark; bannerInk = new Color(0.45f, 1f, 0.50f, 1f); break;
+                case PlaceKind.Tow: paper = new Color(0.95f, 0.93f, 0.86f, 1f); bannerBg = new Color(0.62f, 0.24f, 0.04f, 1f); break;
+                case PlaceKind.Taxi: paper = new Color(1f, 0.98f, 0.86f, 1f); bannerBg = new Color(1f, 0.84f, 0.10f, 1f); bannerInk = PcInk; break;
             }
             pcPaper = PcRect(body, "PcPaper", x0, y, cw, 100f, paper);
             PcBevel(pcPaper, false);
@@ -690,6 +701,8 @@ namespace PSXRacing.LifeSim
                 case PlaceKind.Paint: SitePaint(ref y, px, pw); break;
                 case PlaceKind.Club: SiteClub(ref y, px, pw, p.club); break;
                 case PlaceKind.Event: SiteEvent(ref y, px, pw, p.ev); break;
+                case PlaceKind.Tow: SiteTow(ref y, px, pw); break;
+                case PlaceKind.Taxi: SiteTaxi(ref y, px, pw); break;
                 default: PcPara("UNDER CONSTRUCTION. Come back later.", 20, px, ref y, pw, ink); break;
             }
 
@@ -1032,6 +1045,8 @@ namespace PSXRacing.LifeSim
                 case PlaceKind.Paint: return "\"" + p.name + ". Paint desk.\"";
                 case PlaceKind.Club: return "\"" + p.name + ". Who gave you this number?\"";
                 case PlaceKind.Event: return "\"" + p.name + ", entries.\"";
+                case PlaceKind.Tow: return "\"" + p.name + ". Which car, and where is it going?\"";
+                case PlaceKind.Taxi: return "\"" + p.name + ". Where to?\"";
                 default: return "It rings and rings.";
             }
         }
@@ -1159,11 +1174,133 @@ namespace PSXRacing.LifeSim
                     }));
                     break;
                 }
+                case PlaceKind.Tow: TowOptions(o); break;
+                case PlaceKind.Taxi: TaxiOptions(o); break;
                 default:
                     o.Add(new PhoneOption("ANYONE THERE?", () => PhoneSay("\"Wrong number.\"  (A test place: nothing is sold here yet.)")));
                     break;
             }
             return o;
+        }
+
+        // =================== the tow truck and the taxi (HomeCalls) ===================
+
+        /// <summary>
+        /// THE TOW TRUCK. One car at a time (option 1 steps through them, a car
+        /// that will not drive included): fuel brought to it at the house - the
+        /// game's own call-out - or the car taken to a shop, which is that
+        /// shop's own desk opened for THAT car: ordering there is what sends
+        /// it, and a repair on a car that cannot be driven carries the game's
+        /// own hook-up fee. A car at a shop comes home by itself when its job
+        /// is done, so TOW IT HOME says when; the insurer's line is not built.
+        /// </summary>
+        void TowOptions(List<PhoneOption> o)
+        {
+            var cars = S.cars;
+            var tc = S.FindCar(towCarId) ?? S.ActiveCar ?? (cars.Count > 0 ? cars[0] : null);
+            if (tc == null) { o.Add(new PhoneOption("NO CAR ON FILE", null)); return; }
+            towCarId = tc.id;
+            bool away = CarWhere.Away(S, tc), dead = CrashFates.Undrivable(tc);
+            string state = away ? CarWhere.BlockedReason(S, tc)
+                : dead ? "WON'T DRIVE, " + MenuKit.Money(CareerDrive.TowHookUp) + " HOOK-UP ON A REPAIR" : "AT HOME, FUEL " + Mathf.RoundToInt(tc.fuel) + "%";
+            o.Add(new PhoneOption("CAR: " + ShortCarName(tc).ToUpperInvariant() + " - " + state + (cars.Count > 1 ? "  (NEXT CAR)" : ""),
+                cars.Count > 1 ? (UnityEngine.Events.UnityAction)(() =>
+                {
+                    int i = cars.IndexOf(tc);
+                    towCarId = cars[(i + 1) % cars.Count].id;
+                    Rebuild();
+                }) : null));
+
+            string noFuel = HomeCalls.FuelRefusal(S, tc);
+            o.Add(new PhoneOption(noFuel == null ? "BRING FUEL - " + MenuKit.Money(LifeRules.CallOutRefuelCost(tc)) + ", TANK FILLED"
+                                                 : "BRING FUEL - " + noFuel.ToUpperInvariant(),
+                noFuel == null ? (UnityEngine.Events.UnityAction)(() =>
+                {
+                    int cost = LifeRules.CallOutRefuelCost(tc);
+                    string err = HomeCalls.BringFuel(S, tc);
+                    LifeSimManager.Save();
+                    Rebuild();
+                    Toast(err ?? "TANK FILLED - " + MenuKit.Money(cost));
+                }) : null));
+
+            void Shop(string label, int venue, string page, System.Action before)
+            {
+                string no = CarWhere.RefuseWork(S, tc, venue);
+                o.Add(new PhoneOption(no == null ? label : label + " - " + no.ToUpperInvariant(),
+                    no == null ? (UnityEngine.Events.UnityAction)(() =>
+                    {
+                        garageCarId = tc.id;
+                        before?.Invoke();
+                        PhoneDoor(page);
+                    }) : null));
+            }
+            Shop("TO " + CarWhere.MechanicName + " - THE SERVICE DESK", CarWhere.VenueMechanic, "service", null);
+            Shop("TO " + CarWhere.PaintName + " - THE PAINT DESK", CarWhere.VenuePaint, "paint", () => paintPick = -1);
+            Shop("TO " + CarWhere.DealerName + " - THE CAR'S JOB SHEET", CarWhere.VenueDealer, "carmenu", null);
+            o.Add(new PhoneOption(away ? "TOW IT HOME - NO NEED: " + CarWhere.ReadyLabel(S, tc)
+                                       : "TOW IT HOME - IT IS AT HOME", null));
+            o.Add(new PhoneOption("THROUGH YOUR INSURER - NOT AVAILABLE YET", null));
+        }
+
+        /// <summary>
+        /// THE TAXI: the house to the dealership and home again, for the fare
+        /// and the block the trip takes (HomeCalls). The lot is the lot's own
+        /// page - walk it, test drive, buy and drive the car home - without the
+        /// trade-in rows, because no car of the player's is standing there.
+        /// </summary>
+        void TaxiOptions(List<PhoneOption> o)
+        {
+            string no = HomeCalls.TaxiRefusal(S);
+            o.Add(new PhoneOption("TO " + CarWhere.DealerName + " AND BACK - " + MenuKit.Money(HomeCalls.TaxiReturnFare) +
+                                  (no == null ? ", ONE BLOCK" : " (SHORT)"),
+                no == null ? (UnityEngine.Events.UnityAction)(() =>
+                {
+                    string err = HomeCalls.TaxiToDealer(S);
+                    if (err != null) { Toast(err); return; }
+                    LifeSimManager.Save();
+                    phoneDoor = "dealer";
+                    tab = "dealer";
+                    Rebuild();
+                    Toast("THE CAB SETS YOU DOWN AT " + CarWhere.DealerName + " - " + MenuKit.Money(HomeCalls.TaxiReturnFare) + " THERE AND BACK");
+                }) : null));
+            o.Add(new PhoneOption("TO SEE A CAR FROM THE PAPER - NO CAB NEEDED, RING THE HERALD", null));
+            o.Add(new PhoneOption("TO A SHOP HOLDING YOUR CAR - NOT AVAILABLE YET", null));
+        }
+
+        void SiteTow(ref float y, float px, float pw)
+        {
+            var prices = new List<string[]>
+            {
+                new[] { "HOOK-UP, FIRST " + CareerDrive.TowIncludedMiles.ToString("0") + " MILES", MenuKit.Money(CareerDrive.TowHookUp) },
+                new[] { "EACH MILE AFTER", "$" + CareerDrive.TowPerMile.ToString("0.00") },
+                new[] { "FUEL BROUGHT TO YOUR DOOR", MenuKit.Money(LifeRules.FuelCallOutFee) + " + the fuel" },
+            };
+            PcTable(ref y, px, pw, new[] { "SERVICE", "PRICE" }, new[] { 0.62f, 0.38f }, prices, new Color(0.62f, 0.24f, 0.04f, 1f), "");
+            var mine = new List<string[]>();
+            foreach (var c in S.cars)
+                mine.Add(new[]
+                {
+                    c.displayName,
+                    CarWhere.Away(S, c) ? CarWhere.ShopName(CarWhere.PlaceOf(S, c)) : "AT HOME",
+                    CrashFates.Undrivable(c) ? "WON'T DRIVE" : "FUEL " + Mathf.RoundToInt(c.fuel) + "%",
+                });
+            MenuKit.FitOneLine(PcText("YOUR CARS", 20, px, y, pw, 26f, PcInk, bold: true), pw);
+            y -= 28f;
+            PcTable(ref y, px, pw, new[] { "CAR", "WHERE", "STATE" }, new[] { 0.52f, 0.26f, 0.22f }, mine,
+                new Color(0.62f, 0.24f, 0.04f, 1f), "No car on file.");
+            PcPara("We take a car to the mechanic, the paint shop or the dealership: call, pick the car, and the shop's desk books the work.",
+                20, px, ref y, pw, PcInk);
+        }
+
+        void SiteTaxi(ref float y, float px, float pw)
+        {
+            var fares = new List<string[]>
+            {
+                new[] { "YOUR HOUSE TO " + CarWhere.DealerName + " AND BACK", MenuKit.Money(HomeCalls.TaxiReturnFare) },
+            };
+            PcTable(ref y, px, pw, new[] { "RIDE", "FARE" }, new[] { 0.72f, 0.28f }, fares, new Color(0.20f, 0.20f, 0.20f, 1f), "");
+            PcPara("No car, or none fit to drive? Ride out to the lot, and drive home in the one you buy. The trip takes one block of the day.",
+                20, px, ref y, pw, PcInk);
         }
 
         /// <summary>The professional inspection, booked as the car's own page
