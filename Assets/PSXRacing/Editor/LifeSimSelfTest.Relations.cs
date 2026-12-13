@@ -74,9 +74,9 @@ namespace PSXRacing.EditorTools
                 int logWas = s.calendarLog.Count;
                 string l1 = Relations.JudgeDelivery(s, "junkyard", false, good, 1f);
                 Check(Relations.Points(s, "junkyard") == Relations.GoodDelta && Relations.LevelName(s, "junkyard") == "GOOD" &&
-                      l1 != null && l1.Contains(Junkyard.YardName) && l1.Contains("NOW GOOD"),
+                      l1 == "ON TIME AND INTACT - STANDING NOW GOOD",
                       "on time and intact raises it: one good delivery to the yard is GOOD", l1);
-                Check(l1 != null && l1.Length <= 64, "the line fits the delivery-done panel's note (64)", l1?.Length);
+                Check(l1 != null && l1.Length <= 48, "the line is short enough for the delivery-done panel's note (48 letters at most)", l1?.Length);
                 Check(s.calendarLog.Count == logWas + 1, "and the diary has it");
                 Check(Mathf.Approximately(Relations.Factor(s, "junkyard"), 0.95f) && Relations.Price(s, "junkyard", 200) == 190 &&
                       Relations.DealText(s, "junkyard") == "5% off: they know you",
@@ -197,7 +197,7 @@ namespace PSXRacing.EditorTools
                 // ---- made: the place is heard of, on the map and the phone, above neutral ----
                 int listed = Places.Listed(o).Count;
                 string m1 = Relations.JudgeDelivery(o, sid, true, good, 1f);
-                Check(m1 == "SPECIAL DELIVERY MADE - YOU HEARD ABOUT " + Relations.NightShiftName && m1.Length <= 64, "made on time and intact: the line says who", m1);
+                Check(m1 == "MADE IT - YOU HEARD ABOUT " + Relations.NightShiftName && m1.Length <= 48, "made on time and intact: the line says who", m1);
                 Check(Places.IsKnown(o, sid) && Places.Learned(o, sid) && Places.Listed(o).Count == listed + 1 && Places.ById(sid).HasPhone,
                       "the hidden shop is known: a marker on the map and a number in the phone list");
                 Check(Places.lastHeard == "YOU HEARD ABOUT " + Relations.NightShiftName, "the toast is waiting", Places.lastHeard);

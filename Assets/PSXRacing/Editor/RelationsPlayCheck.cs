@@ -350,7 +350,7 @@ namespace PSXRacing.EditorTools
             var done = DeliveryDoneScreen.Open;
             Check(done != null && !PizzaRun.Carrying, "delivered: the panel is up");
             if (done == null) { Done(); yield break; }
-            Check(done.note == Junkyard.YardName + ": ON TIME AND INTACT - NOW GOOD", "the panel says how it went with them", done.note);
+            Check(done.note == "ON TIME AND INTACT - STANDING NOW GOOD", "the panel says how it went with them", done.note);
             Check(Relations.LevelName(S, "junkyard") == "GOOD" && Relations.Points(S, "junkyard") == Relations.GoodDelta,
                   "on time and intact: the standing with the yard is GOOD", Relations.Points(S, "junkyard"));
             Check(part != null && Junkyard.RackKeepPrice(part) == Mathf.RoundToInt(k0 * 0.95f),
@@ -367,7 +367,7 @@ namespace PSXRacing.EditorTools
             Line("  (placed: the run's clock is set past its par - " + LifeRules.DeliveryClock(PizzaRun.LocalSeconds) + " against " + LifeRules.DeliveryClock(PizzaRun.ParSeconds) + ")");
             yield return Deliver("order 2");
             done = DeliveryDoneScreen.Open;
-            Check(done != null && done.note == Junkyard.YardName + ": LATE - NOW NEUTRAL" && Relations.LevelName(S, "junkyard") == "NEUTRAL",
+            Check(done != null && done.note == "LATE - STANDING NOW NEUTRAL" && Relations.LevelName(S, "junkyard") == "NEUTRAL",
                   "a late delivery lowers it: NEUTRAL again", done != null ? done.note : "no panel");
             Check(part != null && Junkyard.RackKeepPrice(part) == k0, "and the price is the list price again", "$" + (part != null ? Junkyard.RackKeepPrice(part) : 0));
 
@@ -378,7 +378,7 @@ namespace PSXRacing.EditorTools
             Line("  (placed: the order's condition is set to half)");
             yield return Deliver("order 3");
             done = DeliveryDoneScreen.Open;
-            Check(done != null && done.note == Junkyard.YardName + ": DAMAGED - NOW POOR" && Relations.LevelName(S, "junkyard") == "POOR",
+            Check(done != null && done.note == "DAMAGED - STANDING NOW POOR" && Relations.LevelName(S, "junkyard") == "POOR",
                   "a damaged delivery lowers it: POOR", done != null ? done.note : "no panel");
             Check(part != null && Junkyard.RackKeepPrice(part) == Mathf.RoundToInt(k0 * 1.05f), "and the yard charges 5% more",
                   "$" + k0 + " -> $" + (part != null ? Junkyard.RackKeepPrice(part) : 0));
@@ -396,7 +396,7 @@ namespace PSXRacing.EditorTools
             Check(toast != null && toast.text.Contains(HomeCalls.TaxiName + " AT "), "the counter gives the address with the name", toast != null ? toast.text : "no toast");
             yield return Deliver("order 4");
             done = DeliveryDoneScreen.Open;
-            Check(done != null && done.note == HomeCalls.TaxiName + ": ON TIME AND INTACT - NOW GOOD" &&
+            Check(done != null && done.note == "ON TIME AND INTACT - STANDING NOW GOOD" &&
                   HomeCalls.TaxiReturnFare == Mathf.RoundToInt(fare0 * 0.95f),
                   "delivered well: GOOD with the cab company, and its fare follows", done != null ? done.note + ", fare $" + fare0 + " -> $" + HomeCalls.TaxiReturnFare : "no panel");
 
@@ -430,7 +430,7 @@ namespace PSXRacing.EditorTools
             Check(PizzaRun.Special && PizzaRun.DropPlace == Relations.NightShiftId, "it comes round again");
             yield return Deliver("order 6");
             done = DeliveryDoneScreen.Open;
-            Check(done != null && done.note == "SPECIAL DELIVERY MADE - YOU HEARD ABOUT " + Relations.NightShiftName,
+            Check(done != null && done.note == "MADE IT - YOU HEARD ABOUT " + Relations.NightShiftName,
                   "made on time and intact: the panel says who it was", done != null ? done.note : "no panel");
             Check(Places.IsKnown(S, Relations.NightShiftId) && Relations.LevelName(S, Relations.NightShiftId) == "GOOD",
                   "the hidden shop is known, and the standing with it starts GOOD");

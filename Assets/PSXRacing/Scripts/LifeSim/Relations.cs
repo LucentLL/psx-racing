@@ -355,7 +355,7 @@ namespace PSXRacing.LifeSim
                     r.specialsFailed++;
                     s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": a special delivery went wrong (" +
                                       verdict.ToLowerInvariant() + ") - no word came back");
-                    return "SPECIAL DELIVERY FAILED - " + verdict + ". NO WORD CAME BACK";
+                    return "SPECIAL DELIVERY FAILED - " + verdict;
                 }
                 r.specialsMade++;
                 bool heard = Places.Learn(s, placeId, "a special delivery");
@@ -363,7 +363,7 @@ namespace PSXRacing.LifeSim
                 if (heard) hs.points = Mathf.Max(hs.points, SpecialStartPoints);
                 hs.good++;
                 hs.lastDay = s.day;
-                return "SPECIAL DELIVERY MADE - YOU HEARD ABOUT " + p.name;
+                return "MADE IT - YOU HEARD ABOUT " + p.name;
             }
 
             var st = Ensure(s, placeId);
@@ -375,7 +375,8 @@ namespace PSXRacing.LifeSim
             int now = LevelOfPoints(st.points);
             s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": delivery to " + p.name.ToLowerInvariant() + " " +
                               verdict.ToLowerInvariant() + " - standing " + LevelNames[now].ToLowerInvariant());
-            return p.name + ": " + verdict + " - " + (now != was ? "NOW " : "STILL ") + LevelNames[now];
+            // The place is named on the panel's own line above; the note has 600 units.
+            return verdict + " - STANDING " + (now != was ? "NOW " : "STILL ") + LevelNames[now];
         }
 
         // ---------------- debug ----------------
