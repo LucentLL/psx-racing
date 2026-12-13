@@ -7059,7 +7059,7 @@ namespace PSXRacing.LifeSim
                 MenuKit.Label(body, (listing.isNew ? "NEW  " : "") + listing.displayName, 16,
                     new Vector2(0.5f, 1f), new Vector2(ColL + 14f, y - 8f), TextAnchor.MiddleLeft,
                     listing.isNew ? MenuKit.Good : Color.white, ColW - 28f).raycastTarget = false;
-                MenuKit.Label(body, MenuKit.Money(seen != null ? seen.offerPrice : listing.price) +
+                MenuKit.Label(body, MenuKit.Money(seen != null ? seen.offerPrice : Relations.Price(S, "dealer", listing.price)) +
                         (listing.isNew
                             ? "  ·  delivery miles only"
                             : "  ·  " + listing.odoMiles.ToString("N0") + " mi  ·  cond " +

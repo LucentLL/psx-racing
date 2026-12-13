@@ -171,7 +171,7 @@ namespace PSXRacing.LifeSim
             card.tag = listing.isNew ? "NEW  ·  IN THE SHOWROOM" : "USED  ·  ON THE LOT";
             card.tagColor = listing.isNew ? MenuKit.Good : MenuKit.Accent;
             card.priceLabel = "PRICE";
-            card.price = MenuKit.Money(seen != null ? seen.offerPrice : listing.price);
+            card.price = MenuKit.Money(seen != null ? seen.offerPrice : Relations.Price(S, "dealer", listing.price));
             card.note = (listing.isNew ? "delivery miles only"
                                        : listing.odoMiles.ToString("N0") + " mi  ·  cond " + listing.cond) +
                         (seen != null ? "  ·  you have looked at this one" : "");
