@@ -1471,6 +1471,30 @@ namespace PSXRacing.LifeSim
             if (s.saveVersion < 28) MigrateToInsurance(s);
             if (s.saveVersion < 29) MigrateToEvents(s);
             if (s.saveVersion < 30) MigrateToLakeLure(s, writtenAt >= 22);
+            if (s.saveVersion < 31) MigrateToHouseMenu(s);
+        }
+
+        /// <summary>
+        /// v31, THE HOUSE MENU (2026-12-13): the saved set of places the player
+        /// was told about (LifeState.knownPlaces, see Places). The paper printed
+        /// every ordinary club before this, so an old career knows them all; the
+        /// elite club keeps its own rule. A career BORN at v31 knows no club and
+        /// is marked (LifeState.placesSeededAt, set by SeedNewGame), so the step
+        /// run again on it (the save guard's re-run) hands it nothing; a
+        /// write-back by a build from before v31 drops the mark with the set,
+        /// and the re-run then gives the clubs back. Idempotent; throws nothing
+        /// on a null.
+        /// </summary>
+        public static void MigrateToHouseMenu(LifeState s)
+        {
+            if (s == null || CodeVersion < 31) return;
+            if (s.knownPlaces == null) s.knownPlaces = new System.Collections.Generic.List<KnownPlace>();
+            if (s.placesSeededAt == 0)
+            {
+                Places.MigrateOldCareer(s);
+                s.placesSeededAt = 31;
+            }
+            s.saveVersion = 31;
         }
 
         /// <summary>

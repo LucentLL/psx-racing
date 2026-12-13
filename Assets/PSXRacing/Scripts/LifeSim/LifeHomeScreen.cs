@@ -1204,6 +1204,14 @@ namespace PSXRacing.LifeSim
             // (owner, 2026-10-31) — before that there is no list to show them.
             tabIds = S.blInvited ? new[] { "main", "garage", "wheels", "rivals", "news" }
                                  : new[] { "main", "garage", "wheels", "news" };
+            // THE HOUSE MENU (owner, 2026-12-13; LAB "homemenu", OFF = the line
+            // above): MY CARS, INVENTORY, COMPUTER, PHONE beside MAIN. The paper
+            // is on the computer and the wheel rack is in the inventory
+            // (LifeHomeScreen.HomePC.cs).
+            if (HomeMenu.On)
+                tabIds = S.blInvited ? new[] { "main", "garage", "inventory", "computer", "phone", "rivals" }
+                                     : new[] { "main", "garage", "inventory", "computer", "phone" };
+            homeMenuBuilt = HomeMenu.On;
 
             string[] tabs = tabIds;
             tabButtons.Clear();
@@ -1377,6 +1385,7 @@ namespace PSXRacing.LifeSim
         void Rebuild()
         {
             if (FateDue()) tab = "fate";   // R1c-A: the hospital, a write-off, the obituary come first
+            PopupGate();   // v31: a waiting notice takes the page (LifeHomeScreen.HomePC.cs)
             // The world's date, for whichever scene loads next. Here rather
             // than at each launch site because there are five of those and
             // the season is not a property of a race.
@@ -1392,6 +1401,7 @@ namespace PSXRacing.LifeSim
             // was, and what made erasing a save ten presses down and then ten
             // presses down again.
             CaptureNavCursor();
+            HomePcReset();   // the computer's taskbar and its share of the body (LifeHomeScreen.HomePC.cs)
             if (bodyViewport != null) Destroy(bodyViewport.gameObject);
             // Fill everything below the tab bar. The old fixed 560-tall panel
             // anchored to the bottom overlapped the tabs on any canvas shorter
@@ -1474,10 +1484,15 @@ namespace PSXRacing.LifeSim
                 case "tapes": BuildTapes(); break;   // camcorder tapes: LifeHomeScreen.Tapes.cs
                 case "videostore": BuildVideoStore(); break;
                 case "montage": BuildMontage(); break;
+                // The house menu (2026-12-13): LifeHomeScreen.HomePC.cs
+                case "inventory": BuildInventory(); break;
+                case "computer": BuildComputer(); break;
+                case "phone": BuildPhone(); break;
+                case "popup": BuildPopup(); break;
             }
 
             BuildCarSide();
-            MenuKit.FitScrollContent(body, BodyH);
+            MenuKit.FitScrollContent(body, BodyH - bodyBottomInset);
             MarkActiveTab();
             WireNavigation();
         }
@@ -1636,6 +1651,10 @@ namespace PSXRacing.LifeSim
             // the reported "back sends me to my home menu and I lose the car".
             if (tab == "inspect" && InspectingAVisit) return "viewing";
             if (tab == "wheels" && wheelsFromInspect) return "inspectfocus";
+            // The house menu: a page the phone or the inventory opened backs
+            // out to it, and the paper's pages to the phone (no NEWS tab).
+            string homeParent = HomeParentOf(tab);
+            if (homeParent != null) return homeParent;
             if (tab == "viewing")
             {
                 var v = Viewings.ByKey(S, S.activeViewing);
@@ -1725,6 +1744,8 @@ namespace PSXRacing.LifeSim
             // The settings menu likewise: its own page over this one, with
             // its own use for the shoulders, B and Escape.
             if (settings != null && (settings.IsOpen || settings.ClosedFrame == Time.frameCount)) return;
+            // The house menu: the LAB flip, the dial-up, the phone's number keys.
+            if (TickHomePC()) return;
 
             var pad = UnityEngine.InputSystem.Gamepad.current;
             var kb = UnityEngine.InputSystem.Keyboard.current;
@@ -1794,6 +1815,7 @@ namespace PSXRacing.LifeSim
         void GoBack()
         {
             if (EventsBack()) return;   // v29: one event's page backs out to the lists
+            if (HomePcBack()) return;   // a web page backs out to the map, a call to the list
             FlushSetup();
             bool toCar = (tab == "service" || tab == "paint") &&
                          Town.TownReturn.Pending && CarWhere.Available(S, S.ActiveCar);
@@ -3643,7 +3665,7 @@ namespace PSXRacing.LifeSim
                 }) : null, 17, canFill ? (Color?)null : MenuKit.BtnBgDisabled);
             ty -= 52f;
             // The parts shelf and the wheel rack, also not about one car (v24).
-            StorageDoors(tx, tw, ref ty);
+            if (!HomeMenu.On) StorageDoors(tx, tw, ref ty);   // the house menu: they are INVENTORY
 
             // Whichever side ran longer decides where the list starts.
             y = Mathf.Min(ty, y - viewH - (view != null ? 30f : 0f)) - 8f;
@@ -6187,7 +6209,8 @@ namespace PSXRacing.LifeSim
                 TextAnchor.MiddleLeft, MenuKit.Dim, ColW, height: 44f);
             y -= 52f;
             JunkBlock(ref y);   // R0c: JUNK IT
-            ExitRow(ref y, "BACK TO THE PAPER", () => { tab = "news"; Rebuild(); });
+            if (HomeMenu.On) ExitRow(ref y, "BACK", GoBack);   // the paper is on the computer: back to the phone
+            else ExitRow(ref y, "BACK TO THE PAPER", () => { tab = "news"; Rebuild(); });
         }
 
         /// <summary>One pull on the shelf: what it is and how rough, what it
@@ -6526,8 +6549,19 @@ namespace PSXRacing.LifeSim
             // would be a smaller cash payment and the same monthly one, which
             // is a loan against a price nobody agreed to.
             var visit = Viewings.Find(S, listing);
-            foreach (var opt in visit != null ? Viewings.FinanceFor(S, visit)
-                                              : CarMarket.FinanceOptions(S, listing))
+            // THE HOUSE MENU (owner, 2026-12-13: "I'd like car purchases ... to
+            // be done in person (on-site) not over computer or phone"): the
+            // advert is not a till. The car is bought at the seller's, on the
+            // viewing page GO AND SEE IT opens. LAB OFF: bought here, as before.
+            var buyOpts = visit != null ? Viewings.FinanceFor(S, visit) : CarMarket.FinanceOptions(S, listing);
+            if (HomeMenu.On)
+            {
+                buyOpts = new System.Collections.Generic.List<CarMarket.FinanceOption>();
+                MenuKit.Label(body, "You buy it at the seller's, in person: GO AND SEE IT.", 15, new Vector2(0.5f, 1f),
+                    new Vector2(ColL, y), TextAnchor.MiddleLeft, MenuKit.Accent, ColW, height: 26f);
+                y -= 34f;
+            }
+            foreach (var opt in buyOpts)
             {
                 var captured = opt;
                 bool afford = S.money >= opt.downPayment && S.cars.Count < Room.GarageSlots(S);

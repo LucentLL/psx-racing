@@ -495,6 +495,7 @@ namespace PSXRacing.LifeSim
             s.pendingParts.RemoveAll(p => p.carId == car.id);
             s.carAds.RemoveAll(a => a.carId == car.id);
             s.cars.Remove(car);
+            Events.CheckEligibility(s);   // v31: an entered event may have lost its last eligible car
             if (s.activeCar == car.id) s.activeCar = s.cars[0].id;
             s.calendarLog.Add(LifeRules.LogDate(s.day) + ": sold " + car.displayName + " " +
                               MenuKit.Money(net));
@@ -557,6 +558,7 @@ namespace PSXRacing.LifeSim
             Spares.ReturnJobsToShelf(s, car);   // a spare going on is not sold with the car
             s.pendingParts.RemoveAll(p => p.carId == car.id);
             s.cars.Remove(car);
+            Events.CheckEligibility(s);   // v31: an entered event may have lost its last eligible car
             s.carAds.Remove(ad);
             if (s.activeCar == car.id) s.activeCar = s.cars[0].id;
             s.calendarLog.Add(LifeRules.LogDate(s.day) + ": sold " + car.displayName + " " +

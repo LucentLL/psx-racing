@@ -3129,6 +3129,9 @@ namespace PSXRacing.LifeSim
                 // roam since the fictional circuits went (v22), and that is
                 // not a race.
                 trackIndex = TrackCatalog.FirstOffered(),
+                // The house menu (v31): a new career knows no car club yet, and
+                // says so, so the v31 step never hands it the old paper's list.
+                placesSeededAt = 31,
             };
             s.creditScore = StartingCredit(s.age, s.money, job.name);
             // Same switch the in-career button uses, so the two entry points

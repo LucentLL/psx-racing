@@ -332,8 +332,14 @@ namespace PSXRacing.LifeSim
                       "be at one. Join at a club's meet at " + CarMeets.PlaceName.ToLowerInvariant() + ", in a car " +
                       "it takes, or by invitation. Members MUST make the meet and the race every week.", ref y);
             float span = Mathf.Min(ColW, 1000f);
+            // THE HOUSE MENU (v31): a club nobody has named to the player is not listed (Places).
+            int clubsShown = 0;
+            foreach (var kc in Clubs.All) if (!HomeMenu.On || Places.IsKnown(S, Places.Of(kc))) clubsShown++;
+            if (clubsShown == 0)
+                Paragraph("You know of no club yet. Word gets round at the car meet, and a club met at the lot is a club you know.", ref y, MenuKit.Accent);
             foreach (var c in Clubs.All)
             {
+                if (HomeMenu.On && !Places.IsKnown(S, Places.Of(c))) continue;
                 var st = Clubs.StandingOf(S, c);
                 bool member = st != null && st.member;
                 bool barred = st != null && !member && st.readmitDay > 0 && S.day < st.readmitDay;

@@ -49,7 +49,7 @@ namespace PSXRacing.LifeSim
         // ---- Crestline: the appraisal and the trade-in (the dealer page is the visit) ----
         void TradeInBlock(ref float y)
         {
-            if (!Room.TradeInOn) return;
+            if (!Room.TradeInOn || HomeCalls.ByTaxi(S)) return;   // by cab: no car of yours is on the lot
             var car = S.ActiveCar;
             if (car == null || !CarWhere.Available(S, car)) return;
             RoomHeading("YOUR " + Clip(car.displayName.ToUpperInvariant(), 30) + " — TRADE-IN", ref y);
@@ -98,7 +98,7 @@ namespace PSXRacing.LifeSim
         // ---- a car off Crestline's lot, with the appraised car in part exchange ----
         void PartExchangeRows(Viewing v, float bx, float bw, ref float y)
         {
-            if (!Room.TradeInOn || v == null || v.car == null || v.source != "lot") return;
+            if (!Room.TradeInOn || v == null || v.car == null || v.source != "lot" || HomeCalls.ByTaxi(S)) return;
             var trade = S.ActiveCar;
             if (trade == null || !Room.Appraised(S, trade)) return;
             int net = Room.TradeInNet(S, trade);

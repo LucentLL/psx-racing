@@ -146,7 +146,7 @@ namespace PSXRacing.LifeSim
                     Toast("TANK FILLED - " + MenuKit.Money(truck));
                 }) : null, 17, canFill ? (Color?)null : MenuKit.BtnBgDisabled);
             y -= 52f;
-            StorageDoors(ColL, ColW, ref y);
+            if (!HomeMenu.On) StorageDoors(ColL, ColW, ref y);   // the house menu: they are INVENTORY
             y -= 8f;
             return true;
         }

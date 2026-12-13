@@ -229,6 +229,7 @@ namespace PSXRacing.LifeSim
             KeepInjury(s, car, r);
             if (s == null) return;
             CheckWriteOff(s, car, valueBefore, r);
+            Events.CheckEligibility(s);   // v31: a wreck is no car to bring to an entered event
         }
 
         /// <summary>The driver's half of an incident: the worst injury of the

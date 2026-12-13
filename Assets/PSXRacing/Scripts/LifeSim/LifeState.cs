@@ -74,7 +74,10 @@ namespace PSXRacing.LifeSim
         // v29 (2026-11-15): EVENTS - evEntries/evHeard/racingRep/evClubScores/
         //     evNews (see Events); ADDED fields, the step gives an old career
         //     empty lists and racing rep 0.
-        public int saveVersion = 30;   // NEW careers are born at the current version: a fresh save stamped 10 would be "migrated" on its next load and have its twin indices shifted for a move that never happened to it
+        // v31 (2026-12-13): THE HOUSE MENU - knownPlaces (see Places): the places
+        //     the player was TOLD about. ADDED field; the step gives an old career
+        //     the ordinary clubs (the paper printed them all before v31).
+        public int saveVersion = 31;   // NEW careers are born at the current version: a fresh save stamped 10 would be "migrated" on its next load and have its twin indices shifted for a move that never happened to it
 
         /// <summary>
         /// The save version of the BUILD that last wrote this career (R0a,
@@ -436,6 +439,20 @@ namespace PSXRacing.LifeSim
         public List<ClubScore> evClubScores = new List<ClubScore>();
         /// <summary>Event results for the EVENTS page, newest last (bounded).</summary>
         public List<string> evNews = new List<string>();
+
+        // === The house menu (v31, see Places) ===
+        /// <summary>Places the player was TOLD about (a club seen at the lot, a
+        /// shop somebody named): the map shows them and the phone has their
+        /// number. Public places are never in it. A LIST (JsonUtility).</summary>
+        public List<KnownPlace> knownPlaces = new List<KnownPlace>();
+        /// <summary>The save version the set was first filled at: 31 for a
+        /// career born with the house menu (LifeRules.SeedNewGame: it knows no
+        /// club yet) and for an older one once the v31 step has given it the
+        /// clubs the paper used to print. 0 = an older career the step has not
+        /// seen. NO INITIALIZER on purpose: JsonUtility leaves a missing field
+        /// at its initializer, and 0 is how an old save is told from a new one
+        /// when the step is run again.</summary>
+        public int placesSeededAt;
 
         public OwnedCar FindCar(string id) =>
             cars.Find(c => c.id == id);

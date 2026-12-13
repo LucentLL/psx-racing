@@ -835,6 +835,7 @@ namespace PSXRacing.LifeSim
         public static string ArrivedAtLot(LifeState s)
         {
             if (s == null) return null;
+            Places.SeenAtLot(s);   // the house menu (v31): a club seen meeting here is a club the player knows
             var lines = new List<string>();
             foreach (var c in MeetingAt(s.day, s.slotIndex))
             {
@@ -1137,6 +1138,7 @@ namespace PSXRacing.LifeSim
         {
             var c = ById(clubId);
             if (s == null || c == null) return null;
+            Places.Learn(s, c, "a delivery to their garage night");   // the house menu (v31)
             if (!CanBeAskedIn(s, c)) return null;
             if (DroveWell(seconds, parSeconds, condition, consumable, refused))
             {
