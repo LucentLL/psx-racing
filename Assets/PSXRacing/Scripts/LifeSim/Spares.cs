@@ -375,7 +375,8 @@ namespace PSXRacing.LifeSim
         /// labour at the mechanic), and whether the player can pay.</summary>
         static FitPlan Gate(LifeState s, OwnedCar car, FitPlan f, bool mechanic, bool gates)
         {
-            f.labour = mechanic ? Clubs.MechanicPrice(s, car, Mathf.Max(30, f.labour)) : 0;
+            f.labour = mechanic ? Clubs.MechanicPrice(s, car,   // integrate1: at the mechanic-like place's own price
+                HomeCalls.PlacePrice(HomeCalls.PricePlaceFor(car, CarWhere.VenueMechanic), Mathf.Max(30, f.labour))) : 0;
             if (gates)
             {
                 if (!mechanic && s.mechSkill < f.skillReq)
