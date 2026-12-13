@@ -446,6 +446,9 @@ namespace PSXRacing.LifeSim
         void BuildPcDial()
         {
             PcDesktop("Connect To LOL");
+            // The desktop's own name, where the desktop shows: the door, and Windoors 98.
+            PcDoor(body, ColL + 8f, -8f, 30f);
+            PcText("Windoors 98", 22, ColL + 34f, -8f, 220f, 30f, Color.white, bold: true);
             float H = BodyH - PcTaskH;
             float w = Mathf.Min(ColW, 640f), h = Mathf.Min(H - 16f, 296f);
             float left = -w * 0.5f, top = -Mathf.Max(8f, (H - h) * 0.5f);
