@@ -6219,13 +6219,14 @@ namespace PSXRacing.LifeSim
             // to the yard used to open this page, and a page of tidy priced
             // rows is the opposite of what a salvage yard is for.
             y -= 8f;
-            MenuKit.Label(body,
+            // round MENU-OPEN: a paragraph (it was one line, cut by the screen's edge at 4:3).
+            MenuKit.Para(body,
                 "This is what the yard has already pulled and racked. What is " +
                 "still bolted to the shells in the compound is yours to find — " +
                 "drive out and walk the rows.",
-                MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(ColL, y),
-                TextAnchor.MiddleLeft, MenuKit.Dim, ColW, height: 44f);
-            y -= 52f;
+                MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(ColL, y), out float rackedH,
+                TextAnchor.UpperLeft, MenuKit.Dim, ColW);
+            y -= rackedH + 12f;
             JunkBlock(ref y);   // R0c: JUNK IT
             if (HomeMenu.On) ExitRow(ref y, "BACK", GoBack);   // the paper is on the computer: back to the phone
             else ExitRow(ref y, "BACK TO THE PAPER", () => { tab = "news"; Rebuild(); });

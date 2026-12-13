@@ -1080,7 +1080,8 @@ namespace PSXRacing.EditorTools
             yield return PadTo(swapName, n => presses = n);
             Check(presses >= 0, "a pad reaches the swap button", presses + " presses");
             cash = S.money;
-            yield return Press(GamepadButton.South);
+            if (presses >= 0) yield return Press(GamepadButton.South);
+            else { Note("(the pad did not reach it: the pointer presses it instead)"); yield return ClickRow(swapName); }
             yield return Frames(6);
             Check(car.standAt == "" && other.standAt == "mechanic" && S.activeCar == car.id && !Town.TownReturn.Pending && S.money == cash,
                   "pressed (pad A): A is home and the car driven, B stands at " + CarWhere.MechanicName + ", nothing charged",
@@ -1108,6 +1109,7 @@ namespace PSXRacing.EditorTools
             yield return Frames(5);
             Check(Find(swapName) == null && !TextOnScreen(t => t.StartsWith("PAID IN PERSON")), "LAB homemenu OFF: no swap, the old page");
             HomeMenu.On = true;
+            yield return Frames(5);
 
             // ---- the road to a hidden shop, from the shop's page ----
             HomePcPlayCheck.Section("G4. menu-open: the MECHANIC page's road to a known hidden shop");

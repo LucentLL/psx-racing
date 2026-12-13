@@ -320,17 +320,27 @@ namespace PSXRacing.EditorTools
             }
 
             Line("--- F4. menu-open: the door, the counter, the way back out");
+            world.RefreshHiddenDoors();   // the switch was flipped under it above: the door as it stands now
+            yield return Frames(3);
+            door = world.HiddenDoorOf(ns);
+            if (door == null) { Check(false, "the door is there after the pause menu's checks"); yield break; }
             var fm = ForecourtMode.Instance;
             if (fm == null) { Check(false, "a forecourt to walk on"); yield break; }
             Vector3 carWas = world.player.transform.position;
             fm.BeginAfoot(dt.position + dt.forward * 1.6f - Vector3.up * 0.9f, Quaternion.LookRotation(-dt.forward, Vector3.up));
             Line("  (placed: the walker is stood at the door, as the delivery check stands him; the car is where the drive into town left it)");
             yield return Seconds(0.8f);
-            var prompt = TextWith(t => t.Contains(night.name));
-            Check(prompt != null, "on foot at the door: the prompt names THE NIGHT SHIFT", prompt != null ? prompt.text : "no prompt on screen");
+            var prompt = TextWith(t => t == night.name);
+            var promptLine = TextWith(t => t.Contains(door.action));
+            Check(prompt != null && promptLine != null, "on foot at the door: the prompt names THE NIGHT SHIFT and offers " + door.action + " on " + door.verb,
+                  (prompt != null ? prompt.text : "no title") + " / " + (promptLine != null ? promptLine.text : "no prompt line"));
             if (prompt != null)
                 foreach (var size in Sizes)
-                    Shot("hidden_door_" + size.name, size.w, size.h, prompt.canvas.rootCanvas, (c, w, h) => CheckText(c, prompt, w, h, "the door's prompt at " + size.name));
+                    Shot("hidden_door_" + size.name, size.w, size.h, prompt.canvas.rootCanvas, (c, w, h) =>
+                    {
+                        CheckText(c, prompt, w, h, "the door's title at " + size.name);
+                        if (promptLine != null) CheckText(c, promptLine, w, h, "the door's prompt line at " + size.name);
+                    });
             door.onUse();
             yield return WaitScene(0, 120f);
             yield return Seconds(2.5f);
