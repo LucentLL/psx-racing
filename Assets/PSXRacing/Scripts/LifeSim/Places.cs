@@ -140,7 +140,7 @@ namespace PSXRacing.LifeSim
             var st = CarWhere.StandPlace(s, car);
             if (string.IsNullOrEmpty(dest) && st == null) return "it is at home";
             if (st != null && st.id == dest) return "it is there already";
-            if (!string.IsNullOrEmpty(dest) && !CarWhere.IsServicePlace(Places.ById(dest))) return "nowhere to take it";
+            if (!string.IsNullOrEmpty(dest) && (!CarWhere.IsServicePlace(Places.ById(dest)) || !Places.IsKnown(s, dest))) return "nowhere to take it";
             if (insured) return RoadsideRefusal(s, car);
             int fee = TowFee;
             return s.money < fee ? "need " + MenuKit.Money(fee) : null;

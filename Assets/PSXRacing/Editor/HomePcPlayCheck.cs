@@ -596,6 +596,7 @@ namespace PSXRacing.EditorTools
             S.debugMode = false;
 
             yield return Shops();
+            yield return NightShift();
 
             // ================= D. the switch =================
             HomePcPlayCheck.Section("D. the LAB row OFF under the page: the old tabs");
@@ -794,6 +795,118 @@ namespace PSXRacing.EditorTools
             Check(ok && S.money < cash && Find("Btn_counter_drive") == null, "(d) OFF: the MECHANIC page at home takes the money, as before",
                   MenuKit.Money(cash - S.money));
             HomeMenu.On = true;
+            SetTab("main");
+            yield return Frames(5);
+        }
+
+        /// <summary>
+        /// F. integrate1: a special delivery made well -> THE NIGHT SHIFT known
+        /// -> the car towed there from the phone -> a cab there -> a service
+        /// ordered and paid at its counter at its own price (0.80 of the day
+        /// shop's, times the standing's factor) -> a repair -> home -> done ->
+        /// the cab back and driven home. The delivery itself is PLACED: the
+        /// job's own judge is handed an on-time, intact run (RelationsPlayCheck
+        /// drives the walker through the real one).
+        /// </summary>
+        IEnumerator NightShift()
+        {
+            HomePcPlayCheck.Section("F. integrate1: THE NIGHT SHIFT - known by a special delivery, the car towed in, the counter at its own price");
+            bool ok = false;
+            Relations.On = true;
+            HomeMenu.On = true;
+            Town.TownReturn.Clear();
+            HomeCalls.TaxiVisitOrd = -1;
+            var car = S.ActiveCar;
+            if (car == null) { Check(false, "a car"); yield break; }
+            foreach (var c in S.cars) c.standAt = "";
+            S.pendingParts.RemoveAll(p => p != null && p.carId == car.id);
+            car.faults.Clear();
+            S.money = Mathf.Max(S.money, 20000);
+            string ns = Relations.NightShiftId;
+            Check(!Places.IsKnown(S, ns), "before: THE NIGHT SHIFT is not known");
+            string verdict = Relations.JudgeDelivery(S, ns, true,
+                new LifeRules.DeliveryOutcome { seconds = 40f, parSeconds = 90f, condition = 1f, quoted = 30, tip = 30 }, 1f);
+            Check(Places.IsKnown(S, ns) && verdict != null && verdict.Contains(Relations.NightShiftName),
+                  "a special delivery made on time and intact: THE NIGHT SHIFT is known", verdict);
+
+            // The tow there, from the phone.
+            Phone("tow");
+            yield return Frames(5);
+            int cash = S.money, fee = HomeCalls.TowFee;
+            for (int i = 0; i < 8 && ButtonText("3   TAKE IT TO: " + Relations.NightShiftName) == null; i++)
+                yield return ClickText("3   TAKE IT TO:", v => ok = v);
+            Check(ButtonText("3   TAKE IT TO: " + Relations.NightShiftName) != null, "the tow's destinations include THE NIGHT SHIFT");
+            yield return ClickText("4   SEND THE TRUCK -", v => ok = v);
+            Check(ok && CarWhere.StandPlace(S, car) != null && CarWhere.StandPlace(S, car).id == ns && S.money == cash - fee,
+                  "SEND THE TRUCK: the car is at THE NIGHT SHIFT, the hook-up paid", MenuKit.Money(cash - S.money));
+
+            // The cab there.
+            Phone("taxi");
+            yield return Frames(5);
+            var cab = ButtonText("6   TO " + Relations.NightShiftName) ?? ButtonText("5   TO " + Relations.NightShiftName) ?? ButtonText("4   TO " + Relations.NightShiftName);
+            cash = S.money;
+            int fare = HomeCalls.TaxiReturnFare;
+            ok = cab != null && cab.interactable && Click(cab.gameObject, out string _);
+            yield return Frames(8);
+            Check(ok && Get<string>("tab") == "service" && CarWhere.HerePlace(S) == Places.ById(ns) && S.money == cash - fare,
+                  "the cab's rides include it: at THE NIGHT SHIFT's counter, the fare paid", Get<string>("tab") + " " + MenuKit.Money(cash - S.money));
+            Check(TextOnScreen(t => t.StartsWith("AT THE COUNTER - " + Relations.NightShiftName)), "the page says AT THE COUNTER - THE NIGHT SHIFT");
+            Check(TextOnScreen(t => t.Contains("under the day shop's price")), "and its deal, once: under the day shop's price");
+
+            // A service at its own price: 0.80 of the day shop's list x the standing's factor.
+            var svc = LifeRules.MechanicServices[0];
+            int list = LifeRules.ServiceListCost(car, svc.cost);
+            int lvl = Relations.Level(S, ns);
+            int expect = Mathf.RoundToInt(list * Relations.NightShiftBase * Relations.LevelFactor[lvl]);
+            expect = Clubs.MechanicPrice(S, car, expect);
+            int dayShop = Clubs.MechanicPrice(S, car, Relations.Price(S, "mechanic", list));
+            cash = S.money;
+            yield return ClickText(svc.name, v => ok = v);
+            Check(ok && S.money == cash - expect && expect < dayShop,
+                  "a service paid at THE NIGHT SHIFT's counter at its own price: list " + MenuKit.Money(list) + " x 0.80 x " +
+                  Relations.LevelFactor[lvl].ToString("0.00") + " (" + Relations.LevelNames[lvl] + ")", MenuKit.Money(cash - S.money) + " (day shop " + MenuKit.Money(dayShop) + ")");
+
+            // A repair that keeps the car, then home, done, collected.
+            CarFault fault = null;
+            foreach (var stat in new[] { "engine", "tires", "carHP", "paint" })
+            {
+                var f = FaultCatalog.RollWearFault(car, stat, false, "wear", "jpn");
+                if (f == null) continue;
+                var q = FaultCatalog.GetQuote(S, car, f, FaultCatalog.Venue.Mechanic);
+                if (q.available && q.days > 0) { fault = f; break; }
+            }
+            if (fault != null)
+            {
+                fault.hidden = false;
+                fault.diagnosed = true;
+                car.faults.Add(fault);
+                SetTab("carmenu");
+                yield return Frames(5);
+                cash = S.money;
+                yield return ClickText("MECH ", v => ok = v);
+                Check(ok && CarWhere.AwayJob(S, car) != null && S.money < cash && car.standAt == ns,
+                      "a repair ordered and paid there: in THE NIGHT SHIFT's workshop", MenuKit.Money(cash - S.money));
+                HomeCalls.TaxiVisitOrd = -1;
+                for (int i = 0; i < 40 && CarWhere.AwayJob(S, car) != null; i++) LifeRules.SpendActivitySlot(S, LifeRules.ActErrand);
+                Check(CarWhere.WaitingAt(S, car) && CarWhere.StandPlace(S, car).id == ns, "home; the job done, the car waits at THE NIGHT SHIFT",
+                      CarWhere.BlockedReason(S, car));
+                SetField("garageCarId", car.id);
+                SetTab("service");
+                yield return Frames(5);
+                Check(Find("Btn_counter_drive") == null && Find("Btn_counter_cab") != null,
+                      "from home: TAKE A CAB THERE, no DRIVE IT THERE (it has no forecourt)");
+                yield return ClickRow("Btn_counter_cab");
+                Check(CarWhere.HerePlace(S) == Places.ById(ns) && Find("Btn_counter_collect") != null, "the cab back: READY TO COLLECT");
+                yield return ClickRow("Btn_counter_collect");
+                Check(!CarWhere.Away(S, car) && S.activeCar == car.id, "driven home from THE NIGHT SHIFT", CarWhere.PlaceOf(S, car));
+            }
+            else Check(false, "a fault the mechanic takes days over");
+
+            // LAB relations OFF: the shop is gone everywhere.
+            Relations.On = false;
+            Check(!Places.IsKnown(S, ns) && HomeCalls.TowRefusal(S, car, ns) != null,
+                  "relations OFF: THE NIGHT SHIFT is unknown and no tow goes there");
+            Relations.On = true;
             SetTab("main");
             yield return Frames(5);
         }

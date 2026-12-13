@@ -195,6 +195,25 @@ namespace PSXRacing.EditorTools
                 Shoot(outDir, "shops_paint_ready_to_collect", "paint", gc);
                 HomeCalls.TaxiVisitOrd = -1;
                 car.standAt = "";
+                // integrate1: THE NIGHT SHIFT known (as a special delivery leaves it): the mechanic's page
+                // at home names it; its web page; the car towed in and its counter at its own price.
+                if (Relations.On)
+                {
+                    Relations.JudgeDelivery(s, Relations.NightShiftId, true,
+                        new LifeRules.DeliveryOutcome { seconds = 40f, parSeconds = 90f, condition = 1f, quoted = 30, tip = 30 }, 1f);
+                    Places.lastHeard = null;
+                    LifeSimManager.Save();
+                    Shoot(outDir, "shops_service_at_home_nightshift_known", "service", gc);
+                    Shoot(outDir, "shops_pc_site_nightshift", "computer", new (string, object)[] { ("pcView", "site"), ("pcPlace", Relations.NightShiftId) });
+                    Shoot(outDir, "shops_pc_site_nightshift_end", "computer", new (string, object)[] { ("pcView", "site"), ("pcPlace", Relations.NightShiftId) }, scrollTo: 0f);
+                    Shoot(outDir, "shops_phone_nightshift", "phone", new (string, object)[] { ("phonePlace", Relations.NightShiftId) });
+                    if (HomeCalls.Tow(s, car, Relations.NightShiftId) != null) Fail("the tow to THE NIGHT SHIFT was refused");
+                    Shoot(outDir, "shops_service_car_at_nightshift", "service", gc);
+                    HomeCalls.TaxiToPlace(s, Places.ById(Relations.NightShiftId), "service");
+                    Shoot(outDir, "shops_service_at_nightshift_counter", "service", gc);
+                    HomeCalls.TaxiVisitOrd = -1;
+                    car.standAt = "";
+                }
                 LifeSimManager.Save();
 
                 // ---- the unlock ----
