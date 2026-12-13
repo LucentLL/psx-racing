@@ -41,6 +41,8 @@ namespace PSXRacing.OnFoot
         public FootTouchPanel panel;
 
         Text titleText, detailText, actionText, action2Text, headerText, hintText, toastText;
+        /// <summary>Where the toast hangs from: under the header's line.</summary>
+        const float ToastTop = -62f;
         Image crosshair;
 
         string toast;
@@ -131,10 +133,12 @@ namespace PSXRacing.OnFoot
             action2Text.fontStyle = FontStyle.Bold;
 
             toastText = Label(canvasGO.transform, font, 24, new Vector2(0.5f, 1f),
-                              new Vector2(0f, -34f), TextAnchor.UpperCenter,
+                              new Vector2(0f, ToastTop), TextAnchor.UpperCenter,
                               new Color(0.55f, 1f, 0.62f), 980f, 34f);
-            // WRAPPED inside its 980 units (round RELATIONS, 2026-12-13): an order's
-            // line is longer than the screen is wide, and a line that overflows runs
+            // UNDER THE HEADER, AND WRAPPED inside its 980 units (round RELATIONS,
+            // 2026-12-13). It stood at -34, on the header's own line (place, money,
+            // date: -26 to -50), and the two were drawn through each other. An order's
+            // line is also longer than the screen is wide, and a line that overflows runs
             // off both edges of a 4:3 window. It hangs down from the top instead.
             toastText.horizontalOverflow = HorizontalWrapMode.Wrap;
 
