@@ -202,6 +202,29 @@ namespace PSXRacing.EditorTools
             yield return Frames(4);
         }
 
+        /// <summary>A pointer at the control's own place on screen: what the
+        /// ray hits first gets the click (a mouse button or a finger).</summary>
+        static bool Click(GameObject target, out string hit)
+        {
+            hit = "nothing";
+            var es = UnityEngine.EventSystems.EventSystem.current;
+            if (es == null || target == null) return false;
+            Canvas.ForceUpdateCanvases();
+            var corners = new Vector3[4];
+            ((RectTransform)target.transform).GetWorldCorners(corners);
+            Vector2 at = RectTransformUtility.WorldToScreenPoint(null, (corners[0] + corners[2]) * 0.5f);
+            var ped = new UnityEngine.EventSystems.PointerEventData(es) { position = at, button = UnityEngine.EventSystems.PointerEventData.InputButton.Left };
+            var hits = new List<UnityEngine.EventSystems.RaycastResult>();
+            es.RaycastAll(ped, hits);
+            if (hits.Count == 0) return false;
+            hit = hits[0].gameObject.name;
+            var handler = UnityEngine.EventSystems.ExecuteEvents.GetEventHandler<UnityEngine.EventSystems.IPointerClickHandler>(hits[0].gameObject);
+            if (handler == null) return false;
+            bool onTarget = handler == target || handler.transform.IsChildOf(target.transform);
+            UnityEngine.EventSystems.ExecuteEvents.Execute(handler, ped, UnityEngine.EventSystems.ExecuteEvents.pointerClickHandler);
+            return onTarget;
+        }
+
         static bool Near(Color a, Color b) =>
             Mathf.Abs(a.r - b.r) < 0.02f && Mathf.Abs(a.g - b.g) < 0.02f && Mathf.Abs(a.b - b.b) < 0.02f;
 
@@ -473,6 +496,19 @@ namespace PSXRacing.EditorTools
             Check(line != null && line.text.Contains("GOOD (+)") && line.text.Contains("24% under the day shop's price") &&
                   TextWith(t => t == "HERE") != null && TextWith(t => t.StartsWith("CALL  555-01")) != null,
                   "the hidden shop's page: its standing, its prices beside the day shop's, its number", line != null ? line.text : "none");
+            // A POINTER (a mouse button or a finger) on the hidden shop's marker, then on its page's CALL.
+            yield return Page("computer", "map");
+            bool hitOk = Click(Find("PcMarker_" + Relations.NightShiftId), out string hit);
+            yield return Frames(5);
+            Check(hitOk && (string)typeof(LifeHomeScreen).GetField("pcView", Any).GetValue(screen) == "site" &&
+                  (string)typeof(LifeHomeScreen).GetField("pcPlace", Any).GetValue(screen) == Relations.NightShiftId,
+                  "a click on the hidden shop's marker opens its page", hit);
+            hitOk = Click(Find("Btn_CALL " + Relations.NightShiftId), out hit);
+            yield return Frames(5);
+            Check(hitOk && (string)typeof(LifeHomeScreen).GetField("tab", Any).GetValue(screen) == "phone" &&
+                  (string)typeof(LifeHomeScreen).GetField("phonePlace", Any).GetValue(screen) == Relations.NightShiftId &&
+                  TextWith(t => t.Contains(Relations.NightShiftName + ", workshop")) != null,
+                  "a click on CALL dials it, and it answers as a workshop", hit);
             yield return Page("phone");
             Check(Find("Btn_phone_" + Relations.NightShiftId) != null && Find("Btn_phone_" + Relations.SprayId) == null,
                   "the phone list has its number, and not the other's");
