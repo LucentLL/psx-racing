@@ -500,6 +500,7 @@ namespace PSXRacing.LifeSim
                 case PlaceKind.Event: return new Color(1f, 0.90f, 0.30f, 1f);
                 case PlaceKind.Tow: return new Color(0.86f, 0.80f, 0.58f, 1f);
                 case PlaceKind.Taxi: return new Color(0.45f, 0.95f, 0.95f, 1f);
+                case PlaceKind.EventBoard: return new Color(1f, 0.90f, 0.30f, 1f);
                 default: return new Color(0.70f, 0.70f, 0.70f, 1f);
             }
         }
@@ -942,12 +943,12 @@ namespace PSXRacing.LifeSim
             {
                 int venue = Events.VenueOf(ev, r);
                 int hp = Events.FieldFor(ev, n, r).roughHp;
-                races.Add(new[] { "RACE " + (r + 1), Events.WhenLine(ev, n, r), venue >= 0 ? TrackCatalog.At(venue).name : "to be announced",
+                races.Add(new[] { Events.WhenLine(ev, n, r), venue >= 0 ? TrackCatalog.At(venue).name : "to be announced",
                                   hp > 0 ? "~" + hp + " HP" : "-" });
             }
             MenuKit.FitOneLine(PcText("THE NEXT RUNNING", 20, px, y, pw, 26f, PcInk, bold: true), pw);
             y -= 28f;
-            PcTable(ref y, px, pw, new[] { "RACE", "WHEN", "WHERE", "FIELD" }, new[] { 0.13f, 0.33f, 0.38f, 0.16f }, races, ev.color, "");
+            PcTable(ref y, px, pw, new[] { "WHEN", "WHERE", "FIELD" }, new[] { 0.33f, 0.54f, 0.13f }, races, ev.color, "");
             PrizeTable(ref y, px, pw, ev);
         }
 
@@ -980,7 +981,7 @@ namespace PSXRacing.LifeSim
         void SiteBoard(ref float y, float px, float pw)
         {
             PcPara("SANCTIONED EVENTS: marshals on the course and the road closed. NO TRAFFIC. " +
-                   "Sign up by phone; the races go into your calendar. You do not need the car to sign up - only on the day.",
+                   "Pick an event for its page and sign up there: the entry is paid on line and the races go into your calendar. You do not need the car to sign up - only on the day.",
                    20, px, ref y, pw, PcInk);
             foreach (var ev in Events.OfKind(false))
             {
@@ -998,10 +999,10 @@ namespace PSXRacing.LifeSim
                 y -= 42f;
                 var rows = new List<string[]>
                 {
-                    new[] { "ENTRY " + MenuKit.Money(ev.fee), "CARS: " + Events.RuleWords(ev),
-                            ev.repNeed > 0 ? "RACING REP " + ev.repNeed : "OPEN TO ALL" },
+                    new[] { MenuKit.Money(ev.fee), Events.RuleWords(ev),
+                            ev.repNeed > 0 ? ev.repNeed + " OR MORE" : "OPEN TO ALL" },
                 };
-                PcTable(ref y, px, pw, new[] { "ENTRY", "RESTRICTIONS", "LICENCE" }, new[] { 0.22f, 0.50f, 0.28f }, rows,
+                PcTable(ref y, px, pw, new[] { "ENTRY", "CARS IT TAKES", "RACING REP" }, new[] { 0.22f, 0.50f, 0.28f }, rows,
                     new Color(0.30f, 0.30f, 0.34f, 1f), "");
                 y += 12f;   // the two tables of one posting sit together
                 var races = new List<string[]>();
@@ -1009,10 +1010,10 @@ namespace PSXRacing.LifeSim
                 {
                     int venue = Events.VenueOf(ev, r);
                     int hp = Events.FieldFor(ev, n, r).roughHp;
-                    races.Add(new[] { "RACE " + (r + 1), Events.WhenLine(ev, n, r), venue >= 0 ? TrackCatalog.At(venue).name : "to be announced",
+                    races.Add(new[] { Events.WhenLine(ev, n, r), venue >= 0 ? TrackCatalog.At(venue).name : "to be announced",
                                       hp > 0 ? "~" + hp + " HP" : "-" });
                 }
-                PcTable(ref y, px, pw, new[] { "RACE", "WHEN", "WHERE", "FIELD" }, new[] { 0.13f, 0.33f, 0.38f, 0.16f }, races,
+                PcTable(ref y, px, pw, new[] { "WHEN", "WHERE", "FIELD" }, new[] { 0.33f, 0.54f, 0.13f }, races,
                     new Color(0.30f, 0.30f, 0.34f, 1f), "");
                 y += 12f;
                 var prize = new List<string[]> { new string[6] };
@@ -1184,9 +1185,10 @@ namespace PSXRacing.LifeSim
 
         struct PhoneOption
         {
-            public string label;
+            public string label, sub;
             public UnityEngine.Events.UnityAction act;
-            public PhoneOption(string label, UnityEngine.Events.UnityAction act) { this.label = label; this.act = act; }
+            /// <summary>sub: a second line under the label (a long car name gets a line to itself).</summary>
+            public PhoneOption(string label, UnityEngine.Events.UnityAction act, string sub = null) { this.label = label; this.act = act; this.sub = sub; }
         }
 
         /// <summary>
@@ -1251,12 +1253,22 @@ namespace PSXRacing.LifeSim
             for (int i = 0; i < opts.Count && i < 8; i++)
             {
                 var o = opts[i];
-                var b = MenuKit.Button(body, (i + 1) + "   " + o.label, new Vector2(0.5f, 1f), new Vector2(x, y),
-                    new Vector2(w, 46f), o.act, 18, o.act != null ? (Color?)null : MenuKit.BtnBgDisabled);
+                bool twoLine = !string.IsNullOrEmpty(o.sub);
+                float oh = twoLine ? 62f : 46f;
+                var b = MenuKit.Button(body, twoLine ? "" : (i + 1) + "   " + o.label, new Vector2(0.5f, 1f), new Vector2(x, y),
+                    new Vector2(w, oh), o.act, 18, o.act != null ? (Color?)null : MenuKit.BtnBgDisabled);
                 b.gameObject.name = "Btn_phoneopt_" + (i + 1);
-                MenuKit.FitOneLine(b.GetComponentInChildren<Text>(), w - 24f);
+                if (twoLine)
+                {
+                    // Two lines in one button: what the option does, and the long name it is about.
+                    MenuKit.FitOneLine(MenuKit.Label(b.transform, (i + 1) + "   " + o.label, 20, new Vector2(0.5f, 0.5f), new Vector2(0f, 13f),
+                        TextAnchor.MiddleCenter, Color.white, w - 24f, 26f, bold: true), w - 24f);
+                    MenuKit.FitOneLine(MenuKit.Label(b.transform, o.sub, MenuKit.Tiny, new Vector2(0.5f, 0.5f), new Vector2(0f, -14f),
+                        TextAnchor.MiddleCenter, MenuKit.Accent, w - 24f, 24f), w - 24f);
+                }
+                else MenuKit.FitOneLine(b.GetComponentInChildren<Text>(), w - 24f);
                 phoneActs.Add(o.act);
-                y -= 52f;
+                y -= oh + 6f;
             }
             if (phoneFrom == "computer")
             {
@@ -1283,8 +1295,8 @@ namespace PSXRacing.LifeSim
                 case PlaceKind.Paint: return "\"" + p.name + ". Paint desk.\"";
                 case PlaceKind.Club: return "\"" + p.name + ". Who gave you this number?\"";
                 case PlaceKind.Event: return "\"" + p.name + ", entries.\"";
-                case PlaceKind.Tow: return "\"" + p.name + ". Which car, and where is it going?\"";
-                case PlaceKind.Taxi: return "\"" + p.name + ". Where to?\"";
+                case PlaceKind.Tow: return "\"" + p.name + ". Which car? You pay the driver when the truck comes.\"";
+                case PlaceKind.Taxi: return "\"" + p.name.TrimEnd('.') + ". Where to? You pay the driver when he comes.\"";
                 default: return "It rings and rings.";
             }
         }
@@ -1363,8 +1375,8 @@ namespace PSXRacing.LifeSim
                         {
                             if (o.Count >= 7) break;
                             var captured = l;
-                            o.Add(new PhoneOption("ARRANGE TO SEE THE " + l.displayName + " - " + MenuKit.Money(l.price),
-                                () => { buyTarget = captured; phoneDoor = "market"; tab = "buy"; Rebuild(); }));
+                            o.Add(new PhoneOption("ARRANGE TO SEE A CAR - " + MenuKit.Money(l.price),
+                                () => { buyTarget = captured; phoneDoor = "market"; tab = "buy"; Rebuild(); }, l.displayName));
                         }
                     break;
                 }
@@ -1433,7 +1445,7 @@ namespace PSXRacing.LifeSim
                 }) : null));
 
             string noFuel = HomeCalls.FuelRefusal(S, tc);
-            o.Add(new PhoneOption(noFuel == null ? "BRING FUEL - " + MenuKit.Money(LifeRules.CallOutRefuelCost(tc)) + " TO THE DRIVER, TANK FILLED"
+            o.Add(new PhoneOption(noFuel == null ? "BRING FUEL - " + MenuKit.Money(LifeRules.CallOutRefuelCost(tc)) + ", TANK FILLED"
                                                  : "BRING FUEL - " + noFuel.ToUpperInvariant(),
                 noFuel == null ? (UnityEngine.Events.UnityAction)(() =>
                 {
@@ -1462,7 +1474,7 @@ namespace PSXRacing.LifeSim
             void Ride(string name, string page, System.Action before)
             {
                 o.Add(new PhoneOption("TO " + name + " AND BACK - " + MenuKit.Money(HomeCalls.TaxiReturnFare) +
-                                      (no == null ? " TO THE DRIVER, ONE BLOCK" : " (SHORT)"),
+                                      (no == null ? ", ONE BLOCK" : " (SHORT)"),
                     no == null ? (UnityEngine.Events.UnityAction)(() =>
                     {
                         string err = HomeCalls.TaxiTo(S, page, name);
