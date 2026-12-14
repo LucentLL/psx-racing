@@ -568,7 +568,8 @@ const MODELS = [
   // first HD set), converted/gt_liftback_97_v47.
   { key: 'gt_liftback_97', obj: `${here}/converted/gt_liftback_97_v47/gt_liftback_97_v47.obj`,
     tex: `${here}/converted/gt_liftback_97_v47`, skins: /^gt_liftback_97_512x256$/, gt4LengthM: 4.520,
-    dropMtl: /flush_clear_optical_shells/ },
+    dropMtl: /flush_clear_optical_shells/,
+    pinHidden: [{ objects: /^Tail_/, from: 'RearLampCarrier_1' }, { objects: /^Head_/, from: 'LensSeal__Headlight_housing_1' }] },
   { key: 'sedan_98', obj: `${here}/converted/sedan_98/sedan_98.obj`,
     tex: `${here}/converted/sedan_98`, skins: /^sedan_98_512x256$/, gt4LengthM: 4.680 },
   { key: 'fullsize_taxi', obj: `${here}/converted/fullsize_taxi/fullsize_taxi.obj`,
@@ -761,6 +762,34 @@ for (const m of MODELS.concat(TEST_MODELS)) {
     for (const o of src.objects)
       if (m.uvPin.objects.includes(o.name)) for (const f of o.faces) for (const c of f) c.vt = pin;
     report.push(`${m.key.padEnd(14)} uvPin ${m.uvPin.objects.join('+')} -> (${(su / sn).toFixed(4)}, ${(sv / sn).toFixed(4)}) of ${m.uvPin.from}`);
+  }
+
+  // `pinHidden` (2026-12-13, cars-1213, the Supra v47's seated lamps): a lamp that is a closed solid behind a
+  // clear cover carries its lit texels on its hidden back plate too (a tail lamp's faces that look FORWARD, a
+  // head lamp's that look BACK, inside the body). The lamp map would light them and CarLampMapCheck counts them
+  // ("...on faces that look back"). Those faces keep their place and take ONE texel, the mean UV of the `from`
+  // object's corners (a dark housing). Nose at -Z, as every converted source is.
+  if (m.pinHidden) {
+    for (const rule of m.pinHidden) {
+      const from = src.objects.find(o => o.name === rule.from);
+      if (!from) throw new Error(`${m.key}: pinHidden from ${rule.from} missing`);
+      let su = 0, sv = 0, sn = 0;
+      for (const f of from.faces) for (const c of f) if (c.vt) { su += src.vt[c.vt - 1][0]; sv += src.vt[c.vt - 1][1]; sn++; }
+      src.vt.push([su / sn, sv / sn]);
+      const pin = src.vt.length;
+      let n = 0, objs = 0;
+      for (const o of src.objects) {
+        if (!rule.objects.test(o.name)) continue;
+        objs++;
+        for (const f of o.faces) {
+          let nz = 0, cz = 0;
+          for (const c of f) { if (c.vn) nz += src.vn[c.vn - 1][2]; cz += src.v[c.v - 1][2]; }
+          const rear = cz / f.length > 0;
+          if (rear ? nz <= 0 : nz >= 0) { for (const c of f) c.vt = pin; n++; }
+        }
+      }
+      report.push(`${m.key.padEnd(14)} pinHidden ${rule.objects}: ${n} hidden back faces of ${objs} lamp objects -> (${(su / sn).toFixed(4)}, ${(sv / sn).toFixed(4)}) of ${rule.from}`);
+    }
   }
 
   const bodyFaces = [];
