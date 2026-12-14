@@ -908,7 +908,10 @@ namespace PSXRacing.City
                 float run = Mathf.Clamp(MaNoseRunM * 8f / theta, 4f, MaNoseRunM);
                 float T = 0.5f * Mathf.Clamp(Mathf.Max(needB, 2.5f * LineModel.DesignRadiusM(mph) * theta * Mathf.Deg2Rad), 20f, MaReachM);
                 T = Mathf.Min(T, MaRoom(B) - dN);                              // room on the branch beyond X
-                float dIn = Mathf.Max(MaNoseKeepM, 2f * sep);                    // the nose stays this far from the node
+                // (12-13 late) ... and far enough for the outer shoulder to widen from the branch's to the host's after the nose
+                // at 20:1 (n4134: its 1.2 m had 20 m, and the outer edge read as a second curve, 0.65 m)
+                float shH = (left == hAway) ? thru.shl : thru.shr, shB = (left == bAway) ? branch.shl : branch.shr;
+                float dIn = Mathf.Max(Mathf.Max(MaNoseKeepM, 2f * sep), 20f * Mathf.Max(0f, shH - shB) + 1f);   // the nose stays this far from the node
                 if (dN - T - run < dIn) run = 4f;
                 if (dN - T - run < dIn) T = dN - run - dIn;
                 if (2f * T < 0.94f * needB || T < 4f) { MaShort++; if (MergeAlignLog.Count < 400) MergeAlignLog.Add($"n{n}: branch e{branch.index} meets e{thru.index} {dN:0} m out at {theta:0.0} deg: no room for the turn ({needB:0} m at its speed's minimum radius; left)"); continue; }
