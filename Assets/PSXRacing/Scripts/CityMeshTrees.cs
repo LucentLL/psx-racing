@@ -90,7 +90,7 @@ namespace PSXRacing.City
         /// <summary>Plants a slot holds (a tile plants at most CityTrees.MaxPerTile,
         /// plus its street trees).</summary>
         // (trees-1214: with the woods on a tile plants up to CityTrees.WoodsHardCap)
-        static int PerSlot => CityTrees.WoodsOn ? Mathf.Max(480, CityTrees.WoodsHardCap + 24) : 480;
+        static int PerSlot => !CityTrees.WoodsOn ? 480 : CityTrees.WoodsStyle == 2 ? CityTrees.WoodsModelCap + 24 : Mathf.Max(480, CityTrees.WoodsHardCap + 24);
 
         /// <summary>COST TOOLS (trees-1214): a second pooled forest filled with ANOTHER planting of the live tiles
         /// (the plants given by tile key, <paramref name="perSlot"/> a slot), sharing their card renderers - so an
@@ -153,6 +153,8 @@ namespace PSXRacing.City
             public double ms;
             public int frames;
             public List<byte> ctx;
+            /// <summary>(trees-1214 round 2) The tile's BACKDROP trees: drawn as their cards at every distance, never given to the pool.</summary>
+            public List<CityTrees.Tree> cards;
         }
         readonly List<Job> jobs = new List<Job>();
         public int JobsPending => jobs.Count;
@@ -489,6 +491,8 @@ namespace PSXRacing.City
                 // (a frame's budget half gone: the next tree waits - one tree is at most MaxTests tests)
                 if (budgetMs < float.MaxValue && clock.Elapsed.TotalMilliseconds > budgetMs * 0.6f && job.next > 0) break;
                 var t = job.src[job.next++];
+                // (trees-1214 round 2) a BACKDROP tree is its card at every distance: never a model, never in the pool
+                if (CityTrees.IsCard(t)) { (job.cards ??= new List<CityTrees.Tree>()).Add(t); if (t.solid) job.solids++; continue; }
                 if (t.street) StreetIn++;
                 var tc = System.Diagnostics.Stopwatch.StartNew();
                 tests = 0;
@@ -558,6 +562,9 @@ namespace PSXRacing.City
             var tt = job.tt;
             tt.trees.Clear();
             tt.trees.AddRange(job.keep);
+            // (the backdrop trees after the models: a tile's plants and its first trees stay index for index)
+            if (job.cards != null) tt.trees.AddRange(job.cards);
+            StandBackdrop(job.key, tt.tx, tt.tz, job.cards, job.keep);
             int oldSolids = tt.solids;
             tt.solids = job.solids;
             if (stood && (job.changed || oldSolids != job.solids) && world.Trunks != null && TileAlive(job.key))
@@ -574,8 +581,121 @@ namespace PSXRacing.City
         /// which also finishes every fit still queued).</summary>
         public void Flush() { Work(float.MaxValue); Flush(int.MaxValue); }
 
+        // ---- THE BACKDROP (trees-1214 round 2): the trees no road sees but through a wood's own edge ----
+        // CityTrees gives them the part StemCard: the rows behind an edge's tall row, and the trees deep in a wood.
+        // They are drawn as the two crossed cards the tile's own card mesh holds for them, in one mesh a tile, at
+        // EVERY distance: nothing changes form, so nothing can pop, and a tree is eight vertices. While the pool
+        // draws the tile's models its card mesh is hidden and this one stands in for those trees alone; when the
+        // tile's cards show (out of the view's cone) both hold the same cards in the same place.
+        public const string BackdropName = "TreesBackdrop";
+        // THE BRUSH: at the foot of every skirt and tall-row tree of an edge, a mountain laurel bush of the roadside
+        // understory's own atlas (CityUnderstory, the game's woodland-edge shrub; evergreen), 3 to 4 m across - the
+        // skirt's trees stand 2.2 m apart, so the bushes close the wood's face from the grass up and hide the feet of
+        // the trunks behind. Cards in one mesh a tile, like the backdrop: no model, nothing to pop.
+        public const string BrushName = "TreesBrush";
+        sealed class Extra { public MeshRenderer mr; public Mesh mesh; public bool brush; public int count; }
+        readonly Dictionary<long, List<Extra>> extrasOf = new Dictionary<long, List<Extra>>();
+        static readonly List<Vector3> bdV = new List<Vector3>(4096), bdN = new List<Vector3>(4096);
+        static readonly List<Vector2> bdUv = new List<Vector2>(4096);
+        static readonly List<int> bdT = new List<int>(6144);
+        /// <summary>Backdrop trees and brush bushes standing in the live tiles (tools).</summary>
+        public int BackdropTrees { get; private set; }
+        public int BrushBushes { get; private set; }
+        public static bool BrushOn = System.Environment.GetEnvironmentVariable("PSX_CITY_WOODS_BRUSH") != "0";
+
+        void DropExtras(long key)
+        {
+            if (!extrasOf.TryGetValue(key, out var list)) return;
+            foreach (var x in list)
+            {
+                if (x.brush) BrushBushes -= x.count; else BackdropTrees -= x.count;
+                if (x.mesh != null) { if (Application.isPlaying) Destroy(x.mesh); else DestroyImmediate(x.mesh); }
+                if (x.mr != null) { if (Application.isPlaying) Destroy(x.mr.gameObject); else DestroyImmediate(x.mr.gameObject); }
+            }
+            extrasOf.Remove(key);
+        }
+
+        void StandExtra(long key, Transform tile, int tx, int tz, string name, bool brush, int count)
+        {
+            var m = new Mesh { name = name, hideFlags = HideFlags.DontSave };
+            if (bdV.Count > CityTrees.MaxU16Vertices) m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            m.SetVertices(bdV); m.SetNormals(bdN); m.SetUVs(0, bdUv); m.SetTriangles(bdT, 0, false);
+            m.RecalculateBounds();
+            var go = new GameObject(name) { layer = CityTrees.FoliageLayer, hideFlags = HideFlags.DontSave };
+            go.transform.SetParent(tile, false);
+            // (the tile's meshes are laid in tile space at the tile's origin)
+            go.transform.position = new Vector3(tx * CityMeshes.TileSize, 0f, tz * CityMeshes.TileSize);
+            go.AddComponent<MeshFilter>().sharedMesh = m;
+            var mr = go.AddComponent<MeshRenderer>();
+            var mat = brush ? CityUnderstory.MaterialFor(CityTrees.DressNow()) : CityTrees.MaterialFor(CityTrees.DressNow());
+            mr.sharedMaterial = mat;
+            mr.enabled = mat != null;
+            // (the tile's own card mesh casts these trees' sun shadows, as it does for every tree; the understory casts none)
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            if (!extrasOf.TryGetValue(key, out var list)) extrasOf[key] = list = new List<Extra>(2);
+            list.Add(new Extra { mr = mr, mesh = m, brush = brush, count = count });
+            if (brush) BrushBushes += count; else BackdropTrees += count;
+        }
+
+        void StandBackdrop(long key, int tx, int tz, List<CityTrees.Tree> cards, List<CityTrees.Tree> models)
+        {
+            DropExtras(key);
+            if (world == null) return;
+            var tile = world.transform.Find("Tile_" + tx + "_" + tz);
+            if (tile == null) return;
+            if (cards != null && cards.Count > 0)
+            {
+                CityTrees.CardData(cards, tx, tz, bdV, bdN, bdUv, bdT);
+                StandExtra(key, tile, tx, tz, BackdropName, false, cards.Count);
+            }
+            if (!BrushOn) return;
+            bdV.Clear(); bdN.Clear(); bdUv.Clear(); bdT.Clear();
+            var origin = new Vector3(tx * CityMeshes.TileSize, 0f, tz * CityMeshes.TileSize);
+            int bushes = 0;
+            // (the skirt's, the tall row's and the edge's backdrop rows' trees: not the trees deep in a wood, which no road sees)
+            for (int pass = 0; pass < 2; pass++)
+            {
+                var list = pass == 0 ? models : cards;
+                if (list == null) continue;
+                foreach (var t in list)
+                {
+                    bool skirt = t.stem == CityTrees.StemSkirt;
+                    if (!skirt && t.stem != CityTrees.StemWallRow && t.stem != CityTrees.StemBackRow) continue;
+                    float hsh = CityTrees.Hash01(Mathf.RoundToInt(t.foot.x * 4f), Mathf.RoundToInt(t.foot.z * 4f), 77);
+                    var foot = t.foot - origin;
+                    foot.y += CityTrees.SinkM;
+                    CityUnderstory.Card(bdV, bdN, bdUv, bdT, foot, CityUnderstory.CellLaurel, skirt ? Mathf.Lerp(1.3f, 1.75f, hsh) : Mathf.Lerp(1.1f, 1.5f, hsh), hsh * 180f);
+                    bushes++;
+                }
+            }
+            if (bushes > 0) StandExtra(key, tile, tx, tz, BrushName, true, bushes);
+        }
+
+        /// <summary>The backdrops and the brush kept in step: a dropped tile's meshes freed, the day's dress worn.</summary>
+        void SyncBackdrops()
+        {
+            if (extrasOf.Count == 0) return;
+            var mat = CityTrees.MaterialFor(CityTrees.DressNow());
+            var umat = CityUnderstory.MaterialFor(CityTrees.DressNow());
+            List<long> gone = null;
+            foreach (var kv in extrasOf)
+            {
+                bool dead = false;
+                foreach (var x in kv.Value)
+                {
+                    if (x.mr == null) { dead = true; continue; }
+                    var want = x.brush ? umat : mat;
+                    if (x.mr.sharedMaterial != want) { x.mr.sharedMaterial = want; x.mr.enabled = want != null; }
+                }
+                if (dead) (gone ??= new List<long>()).Add(kv.Key);
+            }
+            if (gone != null) foreach (long k in gone) DropExtras(k);
+        }
+
         void Flush(int maxFills)
         {
+            SyncBackdrops();
             if (forest == null || world == null) return;
             // a tile dropped: its card renderer went with it
             List<long> gone = null;

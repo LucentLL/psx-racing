@@ -84,6 +84,59 @@ namespace PSXRacing.City
             return grid[iz * nx + ix] / (float)steps;
         }
 
+        // ------------------------------------------------------------------
+        //  THE FOREST CLASS (trees-1214 round 2; owner 12-14: "Yes download
+        //  tree map data"): what kind of wood stands in a canopy cell, from
+        //  the USGS NLCD 2021 land cover on the same 60 m lattice
+        //  (Resources/charlotte_landclass.bytes, 2 bits a cell, 186 kB):
+        //  0 no forest, 1 deciduous (and woody wetland), 2 evergreen, 3 mixed.
+        //  A cell is forest when 4 of 9 points in it are. The planting reads
+        //  it for the pine share and for where a wood meets a road's edge.
+        //  Credit: Tree canopy and land cover data: USDA Forest Service and
+        //  U.S. Geological Survey (MRLC). Public domain.
+        //  PLCL v1: u32 'PLCL' | i32 1 | u32 nx, nz | f32 x0, z0, cell |
+        //  u16 year | u16 bits (2) | ceil(nx*nz/4) bytes, cell i in byte
+        //  i >> 2 at bit (i & 3) * 2.
+        // ------------------------------------------------------------------
+        static bool clsTried;
+        static byte[] cls;
+        static int cnx, cnz;
+        static float cx0, cz0, ccell = 60f;
+        public const int ClassNone = 0, ClassDeciduous = 1, ClassEvergreen = 2, ClassMixed = 3;
+
+        /// <summary>The forest class layer is there (without it every cell reads <see cref="ClassNone"/>).</summary>
+        public static bool ClassLoaded { get { EnsureClass(); return cls != null; } }
+
+        static void EnsureClass()
+        {
+            if (clsTried) return;
+            if (!CharlotteData.Ready) return;
+            clsTried = true;
+            var ta = CharlotteData.Load("charlotte_landclass");
+            if (ta == null) return;
+            byte[] b = ta.bytes;
+            Resources.UnloadAsset(ta);
+            if (b == null || b.Length < 32 || System.BitConverter.ToUInt32(b, 0) != 0x4C434C50 || System.BitConverter.ToInt32(b, 4) != 1) { Debug.LogError("[City] charlotte_landclass.bytes: bad header"); return; }
+            int w = System.BitConverter.ToInt32(b, 8), h = System.BitConverter.ToInt32(b, 12);
+            if (w < 2 || h < 2 || 32 + ((long)w * h + 3) / 4 != b.Length) { Debug.LogError("[City] charlotte_landclass.bytes: its size is not its header's"); return; }
+            cnx = w; cnz = h; cx0 = System.BitConverter.ToSingle(b, 16); cz0 = System.BitConverter.ToSingle(b, 20); ccell = System.BitConverter.ToSingle(b, 24);
+            var g = new byte[b.Length - 32];
+            System.Buffer.BlockCopy(b, 32, g, 0, g.Length);
+            cls = g;
+        }
+
+        /// <summary>The forest class of the cell a world point is in (0 none, 1 deciduous, 2 evergreen, 3 mixed).</summary>
+        public static int ForestClass(float x, float z)
+        {
+            EnsureClass();
+            if (cls == null) return ClassNone;
+            x /= CityMap.LayoutScale; z /= CityMap.LayoutScale;
+            int ix = Mathf.RoundToInt((x - cx0) / ccell), iz = Mathf.RoundToInt((z - cz0) / ccell);
+            if (ix < 0 || iz < 0 || ix >= cnx || iz >= cnz) return ClassNone;
+            int i = iz * cnx + ix;
+            return (cls[i >> 2] >> ((i & 3) * 2)) & 3;
+        }
+
         /// <summary>The canopy fraction at a point, bilinear between the
         /// lattice nodes (for the audit's truth along a road).</summary>
         public static float Fraction(float x, float z)

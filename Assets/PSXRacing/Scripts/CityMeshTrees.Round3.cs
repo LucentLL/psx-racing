@@ -352,13 +352,34 @@ namespace PSXRacing.City
                 St(gShrub, 3.0f, 1.2f, 4.2f);
                 return;
             }
+            // (trees-1214 round 2) THE EDGE OF A WOOD. Its skirt: leaves to the ground - the young beeches and the willow
+            // bushes, as tall as the planting asked (a low line in front, a taller one behind it; uniform scale)
+            if (t.stem == CityTrees.StemSkirt)
+            {
+                float hs = Mathf.Clamp(t.h * 0.9f, 3.2f, 12.5f);
+                if (hs < 5.2f && r1 < 0.4f) St(gShrub, Mathf.Min(hs, 4.6f), 2.2f, 5f);
+                // (the taller line behind: the medium trees, whose crowns start low, before a young beech grown that tall)
+                if (hs >= 8.8f) St(gMedium, hs, 6f, 13f);
+                St(gSmall, Mathf.Min(hs, 10f), 2.6f, 10f);
+                St(gMedium, Mathf.Max(hs, 6f), 5f, 13f);
+                St(gShrub, 3f, 1.6f, 4.6f);
+                return;
+            }
+            // its tall row: an edge tree keeps its low branches in the light - the open-grown forms first, the forest's after
+            if (t.stem == CityTrees.StemWallRow && sp != CityTrees.Species.Pine)
+            {
+                St(gLarge, L(16f, 23f), 12f, 25f);
+                St(gForest, L(17f, 25f), 12f, 26f);
+                St(gMedium, L(9f, 13f), 5f, 14f);
+                return;
+            }
             if (s.young)
             {
                 St(gSmall, Mathf.Clamp(t.h * 0.85f, 3.5f, 8f), 2.6f, 8.5f);
                 St(gShrub, 2.6f, 1.2f, 3.6f);
                 return;
             }
-            bool wild = s.ctx == Ctx.Woodland || s.ctx == Ctx.Open;
+            bool wild = s.ctx == Ctx.Woodland || s.ctx == Ctx.Open || t.stem == CityTrees.StemWallRow;
             if (sp == CityTrees.Species.Pine)
             {
                 // loblolly and shortleaf: the tallest thing on a lot, the crown high

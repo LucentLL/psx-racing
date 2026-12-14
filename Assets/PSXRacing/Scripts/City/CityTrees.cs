@@ -161,22 +161,81 @@ namespace PSXRacing.City
         public static float WoodsM2, WoodsYardM2;
         /// <summary>No tile plants more than this with the woods on (CityMeshTrees.PerSlot holds it).</summary>
         public static int WoodsHardCap;
+
+        // ------------------------------------------------------------------
+        //  ROUND 2 (12-14, the coordinator's read of round 1's sheet: "it is
+        //  not his photo ... the crowns start 4 to 6 m up, bare trunks stand
+        //  on mown lawn, and sky shows between stems"). THE EDGE, judged from
+        //  the driver's seat (CityRefSpots.RunWoods' band measure):
+        //    * WoodsStyle 2: a wood's face is a SKIRT two lines deep (five
+        //      young trees a station, leaves to the ground, 3.5 to 8 m),
+        //      WoodsWallRows rows of tall forest trees behind it, and
+        //      WoodsBackRows rows of BACKDROP trees behind those;
+        //    * a BACKDROP tree is drawn as its two crossed cards at every
+        //      distance (CityMeshTrees draws them in one mesh a tile; the
+        //      tile's own card mesh holds the same cards): it never changes
+        //      form, so it cannot pop, and it costs eight vertices;
+        //    * WoodsDeepCards: a tree DEEP in a wood (its square and the eight
+        //      round it read WoodsDeepCanopy or more, the land cover calls it
+        //      forest, no road within
+        //      NearReachM) is a backdrop tree too - no road sees it but
+        //      through the wood's own edge. That pays for the skirt;
+        //    * WoodsAllRoads: the same edge where the land cover has FOREST
+        //      behind any road's clear zone (CityCanopy.ForestClass), and a
+        //      STREET ROW (a tree every other station, each side) along
+        //      streets and arterials the survey has under canopy;
+        //    * the pine share of a wall or edge follows the forest class.
+        //  A tree's part is carried in Tree.stem, below zero (a street tree's
+        //  clear stem is above it; every reader asks stem > 0 or <= 0), so
+        //  the tile file's format does not change.
+        // ------------------------------------------------------------------
+        /// <summary>1 round 1's wall, 2 round 2's edge.</summary>
+        public static int WoodsStyle;
+        public static int WoodsBackRows;
+        public static bool WoodsAllRoads, WoodsDeepCards;
+        /// <summary>Round 2 is level 1 (the default level); round 1's wall is then gone from the levels.</summary>
+        public const bool WoodsRound2Default = true;
+        /// <summary>Level 1 plants the edges on every road and the street rows too (set by the round's cost measure).</summary>
+        public const bool WoodsAllRoadsAtOne = false;
+        /// <summary>A tree's part, carried in Tree.stem: the skirt, the tall row, a backdrop tree deep in a wood, a backdrop row behind an edge
+        /// (IsCard: the last two are drawn as cards at every distance).</summary>
+        public const float StemSkirt = -1f, StemWallRow = -2f, StemCard = -3f, StemBackRow = -4f;
+        public static bool IsCard(in Tree t) => t.stem <= StemCard;
+        const float WoodsDeepCanopy = 0.6f, WoodsStreetMin = 0.30f, WoodsForestEdgeMin = 0.5f;
+        /// <summary>Model trees (not backdrop cards) a tile may hold with the woods on: what CityMeshTrees' slot holds.</summary>
+        public const int WoodsModelCap = 640;
+
+        static float skirtH, tallK = 1f;
+        static int classNow;
+        /// <summary>What the edges planted since a tool last cleared it: skirt, tall row, backdrop row, street row, deep trees made backdrop.</summary>
+        public static readonly int[] EdgeCount = new int[5];
+
         static CityTrees()
         {
             string s = System.Environment.GetEnvironmentVariable("PSX_CITY_WOODS");
             SetWoods(s == "0" ? 0 : s == "1" ? 1 : s == "2" ? 2 : WoodsDefaultLevel);
         }
-        /// <summary>Set the level (the game: once, from PSX_CITY_WOODS; tools flip it and build the tiles again).</summary>
+        /// <summary>Set the level (the game: once, from PSX_CITY_WOODS; tools flip it and build the tiles again).
+        /// 0 OLD. With <see cref="WoodsRound2Default"/>: 1 THE EDGES (round 2), 2 the edges and denser woods.
+        /// Without it: 1 round 1's walls, 2 round 2's edges.</summary>
         public static void SetWoods(int level)
         {
             WoodsLevel = Mathf.Clamp(level, 0, 2);
             WoodsOn = WoodsLevel > 0;
-            bool full = WoodsLevel == 2;
-            WoodsWallRows = EnvI("PSX_CITY_WOODS_ROWS", full ? 4 : 2);
-            WoodsM2 = EnvF("PSX_CITY_WOODS_M2", full ? 40f : CrownM2);
-            WoodsYardM2 = EnvF("PSX_CITY_WOODS_YARD_M2", full ? 70f : CrownM2);
-            WoodsMaxPerTile = EnvI("PSX_CITY_WOODS_CAP", full ? 960 : MaxPerTile);
-            WoodsHardCap = EnvI("PSX_CITY_WOODS_HARDCAP", full ? 1000 : 640);
+            bool r2 = WoodsLevel == 2 || (WoodsLevel == 1 && WoodsRound2Default);
+            bool dense = WoodsLevel == 2 && WoodsRound2Default;
+            WoodsStyle = EnvI("PSX_CITY_WOODS_STYLE", r2 ? 2 : 1);
+            WoodsWallRows = EnvI("PSX_CITY_WOODS_ROWS", WoodsStyle == 2 ? (dense ? 2 : 1) : 2);
+            WoodsBackRows = EnvI("PSX_CITY_WOODS_BACKROWS", WoodsStyle == 2 ? (dense ? 3 : 2) : 0);
+            // (the coordinator, 12-14 10:35: the freeway wall first; the other roads once it passes. Level 2 has them; level 1
+            // only with WoodsAllRoadsAtOne. PSX_CITY_WOODS_ALLROADS=0 / 1 overrides.)
+            string ar = System.Environment.GetEnvironmentVariable("PSX_CITY_WOODS_ALLROADS");
+            WoodsAllRoads = WoodsStyle == 2 && (ar == "1" || (ar != "0" && (dense || WoodsAllRoadsAtOne)));
+            WoodsDeepCards = WoodsStyle == 2 && System.Environment.GetEnvironmentVariable("PSX_CITY_WOODS_DEEPCARDS") != "0";
+            WoodsM2 = EnvF("PSX_CITY_WOODS_M2", dense ? 60f : CrownM2);
+            WoodsYardM2 = EnvF("PSX_CITY_WOODS_YARD_M2", CrownM2);
+            WoodsMaxPerTile = EnvI("PSX_CITY_WOODS_CAP", dense ? 640 : MaxPerTile);
+            WoodsHardCap = EnvI("PSX_CITY_WOODS_HARDCAP", WoodsStyle == 2 ? 1600 : 640);
         }
         /// <summary>THE SKIRT: in front of the wall's first row a row of young trees, leaves to the ground, two a
         /// station (the owner's photos: the wood's edge is low and leafy, the tall stems stand behind it; a wall of
@@ -217,6 +276,124 @@ namespace PSXRacing.City
         public static readonly int[] WallWhy = new int[6];
         public static readonly string[] WallWhyNames = { "planted", "canopy cell under the least", "square's count full", "mask / spacing / low leaves", "median side or gore", "tile full" };
         static readonly HashSet<int> wallSegs = new HashSet<int>();
+
+        /// <summary>(round 2) The side of a DIVIDED road's carriageway that is its median: another one-way
+        /// carriageway of class 2 or more within 60 m that way. It stays as it is.</summary>
+        static bool DividedSideShut(CityMap map, int ownEdge, Vector2 c, Vector2 outward)
+        {
+            var far = c + outward * 60f;
+            wallSegs.Clear();
+            map.EdgeSegsInRect(Vector2.Min(c, far) - Vector2.one, Vector2.Max(c, far) + Vector2.one, wallSegs);
+            foreach (int packed in wallSegs)
+            {
+                int ei = packed >> 12, si = packed & 0xFFF;
+                if (ei == ownEdge) continue;
+                var e = map.edges[ei];
+                if (e.tunnel || e.link || !e.oneway || e.cls < 2 || si + 1 >= e.pts.Length) continue;
+                if (RoadsideOccupancy.SegSegDistance(c, far, e.pts[si], e.pts[si + 1]) < 0.05f) return true;
+            }
+            return false;
+        }
+
+        /// <summary>(round 2) The last tree planted takes a part (<see cref="StemSkirt"/>, <see cref="StemWallRow"/>, <see cref="StemCard"/>).</summary>
+        static void MarkLast(TreeTile tt, float part)
+        {
+            int n = tt.trees.Count - 1;
+            if (n < 0) return;
+            var t = tt.trees[n];
+            if (t.stem > 0f) return;   // (a street tree in its grate keeps its clear stem)
+            t.stem = part;
+            tt.trees[n] = t;
+        }
+
+        /// <summary>
+        /// (round 2) ONE STATION OF AN EDGE, one side of a road piece. kind 0: a freeway's wall (a skirt two lines
+        /// deep, the tall rows, the backdrop rows); 1: a wood's edge on any other road (one skirt line, one tall
+        /// row, two backdrop rows at most); 2: a street row (one tree, every other station). Every point is asked
+        /// of the mask like any other tree; the skirt and the rows are models up to <paramref name="edgeModels"/>'
+        /// cap a tile, the backdrop rows cards.
+        /// </summary>
+        static void PlantEdge(CityMap map, RoadsideOccupancy occ, TreeTile tt, Vector2 min, float density, float distUp,
+                              RoadsideOccupancy.Piece pc, int st, Vector2 c, Vector2 d, Vector2 nrm, int side, int kind, ref int edgeModels)
+        {
+            float off0 = pc.hw + pc.clear + LineFirstM;
+            float size = CityMeshes.TileSize;
+            bool Try(float off, float along, int salt, float part, float h, float tall, int row, float spacing)
+            {
+                var p = c + nrm * (side * off) + d * (along * WoodsStepM);
+                if (p.x < min.x || p.y < min.y || p.x >= min.x + size || p.y >= min.y + size) return false;
+                if (density < 1f && Hash01(pc.edge, st, 2900 + side * 3 + salt) > density) return false;
+                if (tt.trees.Count >= WoodsHardCap) { WallWhy[5]++; return false; }
+                // (nothing hidden that must be seen: no edge tree within WoodsSignClearM of a guide sign's line from its driver)
+                if (NearSignLine(p)) { WallWhy[3]++; return false; }
+                wallNow = part != 0f; wallRow = row; skirtNow = part == StemSkirt; skirtH = h; tallK = tall; spacingNow = spacing;
+                bool ok = TryPlant(map, occ, tt, p, pc.edge, st, 2800 + side * 3 + salt, 0f, distUp, -1f);
+                wallNow = false; wallRow = 0; skirtNow = false; skirtH = 0f; tallK = 1f; spacingNow = MinSpacingM;
+                if (ok)
+                {
+                    if (part != 0f) MarkLast(tt, part);
+                    int x = Mathf.FloorToInt((p.x - min.x) / SquareM), z = Mathf.FloorToInt((p.y - min.y) / SquareM);
+                    squarePlaced[z * Squares + x]++;
+                    tt.lined++;
+                }
+                WallWhy[ok ? 0 : 3]++;
+                return ok;
+            }
+            float J(int salt) => Hash01(pc.edge, st, 2700 + side * 3 + salt);
+            if (kind == 2)
+            {
+                // a street row: a grown tree every other station, just behind the clear zone
+                if ((st & 1) == 0 && Try(off0 - 0.4f + J(1), (J(2) - 0.5f) * 0.6f, 1, 0f, 0f, 1f, 0, MinSpacingM)) EdgeCount[3]++;
+                return;
+            }
+            // THE SKIRT: young trees, leaves to the ground - a low line in front, a taller one behind it
+            for (int k = 0; k < 3; k++)
+                if (edgeModels < WoodsEdgeModelCap && Try(off0 + J(10 + k) * 1.0f, (k + 0.5f) / 3f - 0.5f + (J(20 + k) - 0.5f) * 0.12f, 10 + k, StemSkirt, Mathf.Lerp(4.4f, 7f, J(30 + k)), 1f, 0, 1.9f))
+                { edgeModels++; EdgeCount[0]++; }
+            if (kind == 0)
+                for (int k = 0; k < 2; k++)
+                    if (edgeModels < WoodsEdgeModelCap && Try(off0 + 2.4f + J(40 + k) * 0.8f, (k + 0.25f) / 2f - 0.5f + (J(50 + k) - 0.5f) * 0.15f, 40 + k, StemSkirt, Mathf.Lerp(10f, 13.5f, J(60 + k)), 1f, 0, 2.6f))
+                    { edgeModels++; EdgeCount[0]++; }
+            // THE TALL ROWS: forest trees, models
+            float offR = off0 + (kind == 0 ? 5.2f : 3.6f);
+            int rows = kind == 0 ? WoodsWallRows : 1;
+            for (int r = 0; r < rows; r++)
+                if (edgeModels < WoodsEdgeModelCap && Try(offR + r * WoodsRowM + J(70 + r) * WoodsJitterM, (r & 1) * 0.5f - 0.25f + (J(80 + r) - 0.5f) * 0.4f, 70 + r, StemWallRow, 0f, 1f, r, WoodsSpacingM))
+                { edgeModels++; EdgeCount[1]++; }
+            // THE BACKDROP ROWS: cards at every distance, two a station, taller than the game's own cards
+            int back = kind == 0 ? WoodsBackRows : Mathf.Min(WoodsBackRows, 2);
+            float offB = offR + rows * WoodsRowM - 1f;
+            for (int b = 0; b < back; b++)
+                for (int k = 0; k < 2; k++)
+                    if (Try(offB + b * 4.6f + J(90 + b * 2 + k) * 1.5f, (k + ((b & 1) * 0.5f)) / 2f - 0.5f + (J(110 + b * 2 + k) - 0.5f) * 0.3f, 90 + b * 2 + k, StemBackRow, 0f, 1.4f, 1 + b, 3.6f))
+                        EdgeCount[2]++;
+        }
+        static readonly List<(Vector2 a, Vector2 b)> signLines = new List<(Vector2, Vector2)>(16);
+        const float WoodsSignClearM = 6f;
+        static bool NearSignLine(Vector2 p)
+        {
+            foreach (var (a, b) in signLines) if (RoadsideOccupancy.DistToSeg(p, a, b) < WoodsSignClearM) return true;
+            return false;
+        }
+        /// <summary>The skirt and tall rows of the edges a tile may hold as models (a freeway through a tile with
+        /// woods on both sides: 39 stations x 2 sides x 6).</summary>
+        const int WoodsEdgeModelCap = 480;
+
+        /// <summary>(round 2) What does not fit CityMeshTrees' slot is drawn as its card: the last model trees
+        /// planted past <see cref="WoodsModelCap"/> take the backdrop's part (a street tree never does).</summary>
+        static void CapModels(TreeTile tt)
+        {
+            int models = 0;
+            for (int i = 0; i < tt.trees.Count; i++)
+            {
+                var t = tt.trees[i];
+                if (IsCard(t)) continue;
+                if (++models <= WoodsModelCap || t.stem > 0f) continue;
+                t.stem = StemCard;
+                tt.trees[i] = t;
+                EdgeCount[4]++;
+            }
+        }
 
         /// <summary>The side of a freeway piece is its MEDIAN (another freeway carriageway within
         /// WoodsMedianM that way) or a ramp's GORE (a ramp within WoodsGoreM): it stays grass.</summary>
@@ -574,6 +751,66 @@ namespace PSXRacing.City
             }
             // THE WOODS (trees-1214): the wall several rows deep on every free cell behind the clear zone,
             // whatever the cell's canopy reads and over the square's count; the median side and the gores stay grass
+            else if (WoodsStyle == 2)
+            {
+                // ROUND 2, THE EDGES: a freeway's wall, a wood's edge on any other road, a street row (PlantEdge)
+                // the lines the tile's guide, exit and bridge signs are read along (CitySigns.Face.viewer): the edges keep off them
+                signLines.Clear();
+                if (tt.signs != null)
+                    foreach (var sf in tt.signs.faces)
+                        if (sf.kind == CitySigns.Kind.Gantry || sf.kind == CitySigns.Kind.Guide || sf.kind == CitySigns.Kind.Bridge)
+                            signLines.Add((new Vector2(sf.viewer.x, sf.viewer.z), new Vector2(sf.centre.x, sf.centre.z)));
+                int edgeModels = 0;
+                foreach (var pc in occ.pieces)
+                {
+                    if ((++wallPieces & 7) == 0) { clock.Stop(); yield return 0; clock.Start(); }
+                    if (pc.deck) continue;
+                    var e = map.edges[pc.edge];
+                    bool freeway = e.cls >= 5;
+                    if (!freeway && (!WoodsAllRoads || e.link)) continue;
+                    bool rampA = freeway && e.link && NodeMeetsStreet(map, e.a), rampB = freeway && e.link && NodeMeetsStreet(map, e.b);
+                    var d = pc.b - pc.a;
+                    float L = d.magnitude;
+                    if (L < 0.1f) continue;
+                    d /= L;
+                    var nrm = new Vector2(-d.y, d.x);
+                    // (a piece wholly more than the edge's depth outside the tile plants nothing in it)
+                    var mid = (pc.a + pc.b) * 0.5f;
+                    float reach = pc.hw + pc.clear + 50f;
+                    if (mid.x < min.x - reach || mid.y < min.y - reach || mid.x > min.x + CityMeshes.TileSize + reach || mid.y > min.y + CityMeshes.TileSize + reach) continue;
+                    int shutL = -1, shutR = -1;
+                    for (float s = Mathf.Ceil(pc.sa / WoodsStepM) * WoodsStepM; s < pc.sb; s += WoodsStepM)
+                    {
+                        if ((rampA && s < WoodsRampEndM) || (rampB && s > e.length - WoodsRampEndM)) continue;
+                        int st = Mathf.RoundToInt(s / WoodsStepM);
+                        var c = pc.a + d * (s - pc.sa);
+                        for (int side = -1; side <= 1; side += 2)
+                        {
+                            int shut = side < 0 ? shutL : shutR;
+                            if (shut < 0)
+                            {
+                                shut = (freeway ? WallSideShut(map, pc.edge, mid, nrm * side) : e.oneway && DividedSideShut(map, pc.edge, mid, nrm * side)) ? 1 : 0;
+                                if (side < 0) shutL = shut; else shutR = shut;
+                            }
+                            if (shut == 1) { WallWhy[4]++; continue; }
+                            // what the survey has behind this road's edge here: the cell just behind the clear zone, the cell
+                            // WoodsEdgeOutM farther out (a 60 m cell at a road's edge is half pavement), the land cover's class
+                            var p0 = c + nrm * (side * (pc.hw + pc.clear + LineFirstM + 1f));
+                            var p1 = p0 + nrm * (side * WoodsEdgeOutM);
+                            var pq = p0 + nrm * (side * 14f);
+                            float can0 = CityCanopy.CellFraction(p0.x, p0.y), can = Mathf.Max(can0, CityCanopy.CellFraction(p1.x, p1.y));
+                            classNow = CityCanopy.ForestClass(pq.x, pq.y);
+                            int kind;
+                            if (freeway) { if (can < WoodsEdgeMin) { WallWhy[1]++; continue; } kind = 0; }
+                            else if (classNow != CityCanopy.ClassNone && can >= WoodsForestEdgeMin) kind = 1;
+                            else if (e.cls <= 3 && can0 >= WoodsStreetMin) kind = 2;
+                            else continue;
+                            PlantEdge(map, occ, tt, min, density, distUp, pc, st, c, d, nrm, side, kind, ref edgeModels);
+                            classNow = 0;
+                        }
+                    }
+                }
+            }
             else
             foreach (var pc in occ.pieces)
             {
@@ -656,10 +893,24 @@ namespace PSXRacing.City
                     // (the woods: a wood's stems stand closer than street and yard trees)
                     // (only where the woods plant more than the old count: at the old count a tile with no freeway is the old tile)
                     spacingNow = WoodsOn && WoodsM2 < CrownM2 - 0.5f && canopy >= WoodsCanopyMin ? WoodsSpacingM : MinSpacingM;
+                    // (round 2) DEEP IN A WOOD: this square and the eight round it read WoodsDeepCanopy or more
+                    // (and the land cover calls it FOREST: a back yard under old oaks is seen between the houses and keeps its models)
+                    bool deep = WoodsOn && WoodsDeepCards && canopy >= WoodsDeepCanopy && CityCanopy.ForestClass(sq.x + SquareM * 0.5f, sq.y + SquareM * 0.5f) != CityCanopy.ClassNone;
+                    for (int dz = -1; dz <= 1 && deep; dz++)
+                        for (int dx = -1; dx <= 1 && deep; dx++)
+                        {
+                            int nx2 = x + dx, nz2 = z + dz;
+                            float cn = nx2 >= 0 && nz2 >= 0 && nx2 < Squares && nz2 < Squares ? squareCanopy[nz2 * Squares + nx2]
+                                     : CityCanopy.CellFraction(sq.x + (dx + 0.5f) * SquareM, sq.y + (dz + 0.5f) * SquareM);
+                            if (cn < WoodsDeepCanopy) deep = false;
+                        }
                     for (int k = 0; k < tries && placed < n; k++)
                     {
                         var p = sq + new Vector2(Hash01(gx, gz, 10 + 2 * k), Hash01(gx, gz, 11 + 2 * k)) * SquareM;
-                        if (TryPlant(map, occ, tt, p, gx, gz, k, canopy, distUp, -1f)) placed++;
+                        if (!TryPlant(map, occ, tt, p, gx, gz, k, canopy, distUp, -1f)) continue;
+                        placed++;
+                        // no road within NearReachM sees it but through the wood's own edge: a backdrop tree (its card at every distance)
+                        if (deep && tt.trees[tt.trees.Count - 1].road > RoadsideOccupancy.NearReachM) { MarkLast(tt, StemCard); EdgeCount[4]++; }
                     }
                     spacingNow = MinSpacingM;
                     pool += n - placed;
@@ -693,6 +944,7 @@ namespace PSXRacing.City
             // CITY RAIL (12-04 follow-up): the trees planted as if no track were there; those standing on a drawn bed leave,
             // every other tree keeps its place, species and size; then the bed joins the mask for the understory
             if (CityRail.On) { CityRail.DropTrees(map, trims, buildings, tt.trees, tx, tz); CityRail.MarkOccupancy(map, trims, buildings, occ, tx, tz); }
+            if (WoodsOn && WoodsStyle == 2) CapModels(tt);
             clock.Stop(); yield return 0; clock.Start();
             BuildMesh(tt);
             StepNow = "mesh";
@@ -941,6 +1193,9 @@ namespace PSXRacing.City
             // driver's eye actually looks through
             bool young = skirtNow || (canopy >= 0.6f && sp != Species.Myrtle && Hash01(gx, gz, 400 + k) < 0.22f);
             if (young) h *= 0.55f + 0.2f * Hash01(gx, gz, 500 + k);
+            // (round 2) a skirt tree's own height; a backdrop tree taller than the game's cards (the wall's back rows: 16 to 24 m)
+            if (skirtNow && skirtH > 0f) h = skirtH;
+            else if (!young && tallK != 1f) h *= Conifer(sp) ? 1f + (tallK - 1f) * 0.4f : tallK;
             float ground = CityMeshes.LatticeAt(map, p.x, p.y) - SinkM;
 
             // A CARD OVER THE TARMAC ONLY HIGH UP. A card is a flat plane as
@@ -988,6 +1243,8 @@ namespace PSXRacing.City
             };
             // Q15: a trunk a car can reach is solid if it is 30 cm or more;
             // a smaller tree breaks away (no collider)
+            // (round 2) the skirt's taller line is trees of 9 m and more: a trunk a car does not drive through
+            if (skirtNow && h >= 9f) t.dbh = Mathf.Max(t.dbh, 0.32f);
             t.solid = road <= TrunkReachM && t.dbh >= SolidTrunkM;
             if (t.solid) tt.solids++;
             else if (road <= TrunkReachM) tt.breakaway++;
@@ -1001,6 +1258,13 @@ namespace PSXRacing.City
             // a freeway's tree wall: the broad hardwoods mostly (a pine's crown
             // is a third of one, and a wall of them is a picket fence)
             // (the woods: behind the front row the owner's photos' mix, pines among the hardwoods)
+            // (round 2) the pine share the land cover's forest class gives: evergreen forest mostly pine, mixed four in ten,
+            // deciduous one in ten; no forest class (developed land with trees): the wall's own mix
+            if (wall && WoodsOn && WoodsStyle == 2 && classNow != CityCanopy.ClassNone)
+            {
+                float pine = classNow == CityCanopy.ClassEvergreen ? 0.75f : classNow == CityCanopy.ClassMixed ? 0.40f : 0.10f;
+                return roll < 0.02f ? Species.Bare : roll < 0.02f + pine ? Species.Pine : Species.Hardwood;
+            }
             if (wall && WoodsOn && wallRow > 0) return roll < 0.02f ? Species.Bare : roll < 0.40f ? Species.Pine : Species.Hardwood;
             if (wall) return roll < 0.02f ? Species.Bare : roll < 0.25f ? Species.Pine : Species.Hardwood;
             if (roll < 0.02f) return Species.Bare;
