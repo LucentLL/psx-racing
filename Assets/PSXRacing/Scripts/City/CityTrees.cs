@@ -1260,8 +1260,6 @@ namespace PSXRacing.City
             };
             // Q15: a trunk a car can reach is solid if it is 30 cm or more;
             // a smaller tree breaks away (no collider)
-            // (round 2) the skirt's taller line is trees of 9 m and more: a trunk a car does not drive through
-            if (skirtNow && h >= 9f) t.dbh = Mathf.Max(t.dbh, 0.32f);
             t.solid = road <= TrunkReachM && t.dbh >= SolidTrunkM;
             if (t.solid) tt.solids++;
             else if (road <= TrunkReachM) tt.breakaway++;
