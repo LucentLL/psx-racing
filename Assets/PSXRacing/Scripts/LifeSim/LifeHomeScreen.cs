@@ -9010,9 +9010,14 @@ namespace PSXRacing.LifeSim
                 LifeRules.lastEngineJobDone = null;
             }
             if (statusText != null) Destroy(statusText.transform.parent.gameObject);
+            // THE HOUSE MENU's phone keeps HANG UP and BACK TO THE WEB PAGE at the
+            // page's foot (round COMPUTER 2): the toast stands in the header there,
+            // clear of every control. And a toast never takes a click, on any page.
+            bool toastUp = HomeMenu.On && tab == "phone";
             var box = MenuKit.Rect(canvas.transform, "Toast",
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 24f), new Vector2(780f, 52f), new Color(0f, 0f, 0f, 0.78f));
+                new Vector2(0.5f, toastUp ? 1f : 0f), new Vector2(0.5f, toastUp ? 1f : 0f),
+                new Vector2(0f, toastUp ? -4f : 24f), new Vector2(780f, 52f), new Color(0f, 0f, 0f, toastUp ? 0.92f : 0.78f));
+            box.GetComponent<Image>().raycastTarget = false;
             statusText = MenuKit.Label(box, msg, 18, new Vector2(0.5f, 0.5f),
                 Vector2.zero, TextAnchor.MiddleCenter, MenuKit.Accent, 760f, bold: true);
             statusText.rectTransform.pivot = new Vector2(0.5f, 0.5f);

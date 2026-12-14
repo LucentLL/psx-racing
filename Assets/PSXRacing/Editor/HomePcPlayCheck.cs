@@ -359,7 +359,7 @@ namespace PSXRacing.EditorTools
             Check(OnScreen(Find("Btn_< BACK")) && OnScreen(Find("Btn_HOME")) && Find("Btn_MAP") != null && OnScreen(Find("Btn_X")),
                   "the window's bar: BACK, HOME, MAP, and X, on screen");
             Check(AllControlsOnScreen(out string offMap), "every control of the map window is on screen at rest", offMap);
-            int markers = UnityEngine.Object.FindObjectsByType<PcClick>().Length;
+            int markers = UnityEngine.Object.FindObjectsByType<PcClick>().Count(c => c.gameObject.name.StartsWith("PcMarker_"));   // (START is a click target too)
             int listed = Places.Listed(S).Count;
             Check(markers == listed && listed == 9, "one marker for each place on the map (v32: the insurer is the ninth)", markers + " markers, " + listed + " listed");
             Check(Find("PcMarker_" + Places.TestPlaceId) == null && FindStarts("PcMarker_club:") == null && FindStarts("PcMarker_event:") == null,
