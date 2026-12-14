@@ -23,7 +23,11 @@ function P([string]$t) { Write-Host ("{0:HH:mm:ss} {1}" -f (Get-Date), $t) }
 if ($N -lt 70) { P "PC$N is older than PC70: not run"; exit 2 }
 if (-not (Test-Path $exe)) { P "NO EXE $exe"; exit 2 }
 New-Item -ItemType Directory -Force $Out | Out-Null
-function Busy { @(Get-CimInstance Win32_Process -Filter "Name='PSXRacing.exe'").Count -gt 0 }
+# busy = any PSXRacing.exe (the owner's game or a test run: one save file), or a smoke between two of its tours
+function Busy {
+    if (@(Get-CimInstance Win32_Process -Filter "Name='PSXRacing.exe'").Count -gt 0) { return $true }
+    @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match "smoke_any" }).Count -gt 0
+}
 function Wait-Clear {
     $t0 = Get-Date
     while (Busy) {
@@ -44,6 +48,8 @@ foreach ($r in $runs) {
     if ($r.R2) { $env:PSX_RACEFLOW2 = $r.R2 } else { Remove-Item Env:PSX_RACEFLOW2 -ErrorAction SilentlyContinue }
     $tag = "rf2_" + $r.Tag
     $log = "$Out\${tag}_player.log"
+    # the mesh trees' own per-frame trace (frame,time,dt_ms,fit_ms,fills,jobs,...,car_x,car_z,...): jobs after the lift = tiles still cards
+    $env:PSX_CT_TRACE = "$Out\ctrees_trace_" + $r.Tag + ".csv"
     P ("PC$N " + $r.Tag + ": " + $query)
     $p = Start-Process -FilePath $exe -PassThru -ArgumentList @("-batchmode", "-perftour", ('"' + $query + "&tag=$tag" + '"'), "-perfout", ('"' + $Out + '"'), "-logFile", ('"' + $log + '"'))
     if (-not $p.WaitForExit($MaxMin * 60000)) { $p.Kill(); P ("KILLED " + $r.Tag + " after $MaxMin min"); $code = 5 }
@@ -56,9 +62,9 @@ foreach ($r in $runs) {
         $rep = "$Out\raceflow_probe_" + $r.Tag + ".txt"
         if (Test-Path $rep) { Get-Content $rep | ForEach-Object { "   " + $_ } } else { P ("NO PROBE REPORT " + $rep + " (does this exe carry round 2?)"); $code = 1 }
     } else {
-        $tr = Get-ChildItem $Out -Filter "ctrees_trace.csv" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-        if ($tr) { P ("mesh trees' trace: " + $tr.FullName + " (frame,time,dt_ms,fit_ms,fills,jobs,...: jobs > 0 after the lift = tiles still cards)") }
+        $tr = "$Out\ctrees_trace_" + $r.Tag + ".csv"
+        if (Test-Path $tr) { P ("mesh trees' trace: " + $tr + " (" + (Get-Content $tr | Measure-Object -Line).Lines + " frames)") } else { P "no mesh trees' trace (cards only on this run?)" }
     }
 }
-Remove-Item Env:PSX_RACEFLOW, Env:PSX_RACEFLOW2, Env:PSX_RACEFLOW_PROBE -ErrorAction SilentlyContinue
+Remove-Item Env:PSX_RACEFLOW, Env:PSX_RACEFLOW2, Env:PSX_RACEFLOW_PROBE, Env:PSX_CT_TRACE -ErrorAction SilentlyContinue
 exit $code
