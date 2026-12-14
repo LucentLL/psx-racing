@@ -842,7 +842,8 @@ namespace PSXRacing.EditorTools
                   "the car's menu: what you can do with it is under the stage, every control on screen", offCar);
             SetTab("tune");
             yield return Frames(5);
-            Check(Find("Btn_pager_next") != null && AllControlsOnScreen(out string offTune),
+            bool tuneOnScreen = AllControlsOnScreen(out string offTune);
+            Check(Find("Btn_pager_next") != null && tuneOnScreen,
                   "PARTS + TUNING is cut into screens: PREVIOUS / NEXT at its foot, every control on screen", offTune);
             n = -2;
             yield return PadTo("Btn_pager_next", v => n = v);
