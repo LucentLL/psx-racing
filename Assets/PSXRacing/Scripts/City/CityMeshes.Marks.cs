@@ -61,6 +61,13 @@ namespace PSXRacing.City
             public int zone; public string what; public bool yellow;
             /// <summary>(road forks 12-05) MkAuxDW / MkAuxLS: the lanes the aux run carries (lane lines between them).</summary>
             public int lanes;
+            /// <summary>(round A, 12-13/14) a MIRROR zone's aux mark: the trunk hands these lanes over, so they are full
+            /// lanes all along its mirrored ease; their lines are counted from the OUTER edge line (the exit lanes' line
+            /// to the through lanes too), and are drawn through the taper, where the trunk's own lines for them end.</summary>
+            public bool mirror;
+            /// <summary>(round A, 12-13/14) an OPEN zone's aux mark (the ramp brings more lanes than the aux lane carries and the
+            /// edge line opens to them on a taper): the lane line starts where the outer lane has half its width.</summary>
+            public bool open;
             /// <summary>(road forks 12-05) MkGoreCH: the gap between the ramp's lane edge and the host's edge line at N.</summary>
             public float gap0;
             /// <summary>(road-surface round 2) MkPick: the picked line; MkBand: an offset off the band's left edge.</summary>
@@ -185,6 +192,8 @@ namespace PSXRacing.City
                 {
                     if (!q.aux || q.auxZone != z.id || q.auxXF >= q.auxD - 0.5f) continue;
                     float dLo = q.auxArm > 0 ? q.auxXF : -q.auxD, dHi = q.auxArm > 0 ? q.auxD : -q.auxXF;
+                    bool mirror = MergeMirrorZone(z);
+                    if (mirror && q.auxArm < 0) dHi = -q.auxXF + q.auxLt;   // (round A) through the mirrored taper
                     float a = q.fromA ? dLo - q.d0 : e.length - (dHi - q.d0);
                     float b = q.fromA ? dHi - q.d0 : e.length - (dLo - q.d0);
                     a = Mathf.Max(0f, a); b = Mathf.Min(e.length, b);
@@ -194,7 +203,7 @@ namespace PSXRacing.City
                     if (z.bay && BayMarksOn && q.side > 0)
                         for (float sa = b - 6f, n = 0; sa - ArrowH >= a + 2f && n < 6; sa -= BayArrowEveryM, n++)
                             if (PocketArrow(t, e, sa, Mathf.Min(q.auxW, PocketLaneM))) MarkStats.pocketArrows++;
-                    AddMark(new PaintMark { style = pocket ? MkAuxLS : MkAuxDW, edge = ei, s0 = a, s1 = b, side = q.side, zone = z.id, lanes = z.k });
+                    AddMark(new PaintMark { style = pocket ? MkAuxLS : MkAuxDW, edge = ei, s0 = a, s1 = b, side = q.side, zone = z.id, lanes = MergeOpenLanes(z), mirror = mirror, open = MergeOpenLanes(z) != z.k });
                     MarkStats.auxMarks++; MarkStats.auxM += b - a; any = true;
                     if (pocket) { MarkStats.pocketZoneLines++; if (b - a > arrowLen) { arrowLen = b - a; arrowE = e; arrowS = b - 6f; arrowW = q.auxW; } }
                 }
@@ -1433,7 +1442,8 @@ namespace PSXRacing.City
                 // from their edge lines: where the aux run is wider than its lanes (a shoulder's difference at the node)
                 // a line counted from the through edge stood 1.3 m beside the stem's lane line it continues
                 float oa = wa - j * RoadProfiles.LaneM, ob = wb - j * RoadProfiles.LaneM;
-                if (oa < 0.6f * RoadProfiles.LaneM || ob < 0.6f * RoadProfiles.LaneM) break;
+                float least = (m.open ? 0.5f : 0.6f) * RoadProfiles.LaneM - (m.open ? 0.02f : 0f);
+                if (!m.mirror && (oa < least || ob < least)) break;
                 mcols.Add(new MCol { loA = la + m.side * oa - PH, hiA = la + m.side * oa + PH, loB = lb + m.side * ob - PH, hiB = lb + m.side * ob + PH, kind = 1, uL = wHi, uR = wLo, k = -1, extra = true });
                 MarkStats.auxLaneLines++;
             }
@@ -1500,7 +1510,14 @@ namespace PSXRacing.City
                 {
                     float la = AuxThroughLat(e, A.s, m.side), lb = AuxThroughLat(e, B.s, m.side);
                     if (float.IsNaN(la) || float.IsNaN(lb)) continue;
-                    Add(la - DWHalf, la + DWHalf, lb - DWHalf, lb + DWHalf, 3, wHi, wLo, -1, true);
+                    float da = la, db = lb;
+                    if (m.mirror)
+                    {
+                        // the exit lanes' line to the through lanes: its lanes' widths in from the outer edge line
+                        float wa = LineModel.AuxLineShift(e, A.s, m.side) - LineModel.AuxFilletAt(e, A.s, m.side), wb = LineModel.AuxLineShift(e, B.s, m.side) - LineModel.AuxFilletAt(e, B.s, m.side);
+                        da = la + m.side * (wa - m.lanes * RoadProfiles.LaneM); db = lb + m.side * (wb - m.lanes * RoadProfiles.LaneM);
+                    }
+                    Add(da - DWHalf, da + DWHalf, db - DWHalf, db + DWHalf, 3, wHi, wLo, -1, true);
                     AuxLaneLines(e, A.s, B.s, m, la, lb, PH, wHi, wLo);
                 }
                 else if (m.style == MkAuxLS)

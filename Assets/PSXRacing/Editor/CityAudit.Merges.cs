@@ -491,6 +491,15 @@ namespace PSXRacing.EditorTools
             if (map == null) { line("SANITY Y1 FAILED: charlotte_city.bytes missing"); return; }
             string tag = tagOverride ?? Environment.GetEnvironmentVariable("PSX_MERGES_TAG");
             string suffix = string.IsNullOrWhiteSpace(tag) ? "" : "_" + tag.Trim();
+            // (12-13/14) the zone probe also traces every zone decision at the listed nodes' edges (why a node has no zone)
+            if (mgTrims == null && Environment.GetEnvironmentVariable("PSX_MERGES_ZONEPROBE") == "1" && !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PSX_MERGES_NODES")))
+            {
+                var wantT = new HashSet<int>();
+                foreach (var q in Environment.GetEnvironmentVariable("PSX_MERGES_NODES").Split(',', ' ', ';', '+')) if (int.TryParse(q.Trim(), out int wn)) wantT.Add(wn);
+                var tr = new HashSet<int>();
+                foreach (var e in map.edges) if (wantT.Contains(e.a) || wantT.Contains(e.b)) tr.Add(e.index);
+                CityMeshes.ZoneTraceEdges = tr; CityMeshes.ZoneTrace.Clear();
+            }
             if (mgTrims == null || mgTrimsMap != map) { mgTrims = CityMeshes.ComputeTrims(map); mgTrimsMap = map; }
             var t = mgTrims;
             lgMap = map; lgTrims = t;
@@ -613,6 +622,14 @@ namespace PSXRacing.EditorTools
                             if (H.lmEase != null) foreach (var ez in H.lmEase) if (ez.aux && (ez.side > 0) == (sideH > 0)) zp.Append($" | aux zone {ez.auxZone} arm {ez.auxArm} D {ez.auxD:0.0} wN {ez.auxWN:0.00} W {ez.auxW:0.00} ls {ez.auxLs:0.0} xf {ez.auxXF:0.0} lt {ez.auxLt:0.0} = {LineModel.AuxAt(H, ez, sH):0.00}");
                             zp.Append(NL);
                         }
+                        // (12-13, past midnight) every ease on the trunk's first pieces: the lane model's own eases beside the zone's
+                        foreach (float xe in new[] { -2f, -100f })
+                        {
+                            if (!z.HostAt(map, xe, out var HE, out float sE, out int sdE) || HE.lmEase == null) continue;
+                            zp.Append($"  eases on e{HE.index} (x {xe:0}, zone side {sdE}, length {HE.length:0.0}, lanes {HE.lanes}):").Append(NL);
+                            foreach (var q in HE.lmEase)
+                                zp.Append($"    side {q.side} fromA {q.fromA} d0 {q.d0:0.0} len {q.len:0.0} dw {q.dw:0.00} dwOther {q.dwOther:0.00} span {q.span:0.00} narrow {q.narrow} twoRole {q.twoRole} relay {q.relay} shift {q.shift} widen {q.widen} centreOnly {q.centreOnly} coin {q.coin} narrowFlip {q.narrowFlip} aux {q.aux} tag {q.tag} partner {(q.partner == null ? "-" : string.Join("/", System.Array.ConvertAll(q.partner, v => v.ToString("0.00"))))}").Append(NL);
+                        }
                         var CE = map.edges[z.cutEdge];
                         foreach (float ds in new[] { -6f, -2f, 0f, 2f, 6f })
                         {
@@ -620,11 +637,14 @@ namespace PSXRacing.EditorTools
                             zp.Append($"  ramp e{CE.index}@{sc:0.0}: minus {cm:0.00} plus {cp:0.00} lanes {CE.lanes} shl {CE.shl:0.00} shr {CE.shr:0.00} innerSide {z.innerSide}").Append(NL);
                         }
                     }
+                    zp.Append("ZONE TRACE (every zone decision at the listed nodes' edges)").Append(NL).Append(CityMeshes.ZoneTrace.ToString());
                     File.WriteAllText(Path.Combine(root, "city_sanity_merges_zoneprobe" + suffix + ".txt"), zp.ToString());
                 }
             }
             line("  the mirror taper: " + (CityMeshes.MergeMirrorLog.Count == 0 ? "no zone" : string.Join("; ", CityMeshes.MergeMirrorLog)) + " (mode " + CityMeshes.MergeMirrorMode + ")");
             line("  one pavement through a merge: " + (CityMeshes.MergeAgeLog.Count == 0 ? "no ramp" : string.Join("; ", CityMeshes.MergeAgeLog)));
+            line("  the trunk's own wobble: " + (CityMeshes.MergeSmoothLog.Count == 0 ? "no node" : string.Join("; ", CityMeshes.MergeSmoothLog)));
+            line("  the second lane on a taper: " + (CityMeshes.MergeOpenLog.Count == 0 ? "no node" : string.Join("; ", CityMeshes.MergeOpenLog)));
             line("  the outer pavement edge: " + (mgEdgeOwn ? "the merge's own ribbons' (12-13 night; PSX_MERGES_EDGE=old for the definition before: a gore's quads on a leg's outer side counted, so the edge could hop onto a neighbouring road's)" : "OLD DEFINITION (PSX_MERGES_EDGE=old): gore quads count on a leg's outer side too"));
             line("  the nose: one taper at " + (CityMeshes.MergeNoseZones.Count == 0 ? "no zone" : "n" + string.Join(", n", new SortedSet<int>(CityMeshes.MergeNoseZones))) + " (mode " + CityMeshes.MergeNoseMode + ")" + (CityMeshes.MergeNoseLeft.Count > 0 ? "; " + string.Join("; ", CityMeshes.MergeNoseLeft) : ""));
             line("  the fix: " + LineModel.MergeReport() + (MergeFix.On && CityMeshes.MergeThroughNodes.Count > 0 ? "; through pair from the lane data at n" + string.Join(", n", CityMeshes.MergeThroughNodes) : ""));
@@ -663,7 +683,7 @@ namespace PSXRacing.EditorTools
                 }
                 File.WriteAllText(Path.Combine(root, "city_sanity_merges_tiles.txt"), tl.ToString());
                 File.WriteAllLines(Path.Combine(root, "city_sanity_merges_align_log.txt"), CityMeshes.MergeAlignLog);
-                line($"  {CityMeshes.MergeAlignEdges.Count} edges moved, {seenA.Count} tiles (city_sanity_merges_tiles.txt)");
+                line($"  {CityMeshes.MergeAlignEdges.Count} edges moved ({string.Join(" ", CityMeshes.MergeAlignEdges.ConvertAll(i => "e" + i + ":" + map.edges[i].length.ToString("0.00")))}), {seenA.Count} tiles (city_sanity_merges_tiles.txt)");
             }
 
             var noBld = new Dictionary<long, List<CityBuildings.B>>();

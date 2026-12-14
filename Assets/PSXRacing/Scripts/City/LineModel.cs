@@ -94,6 +94,8 @@ namespace PSXRacing.City
             /// (tan x length / width between 1.5 and 3); never a corner at N unless the angle is over what the length
             /// can turn (capped at 3 x width / length).</summary>
             public bool auxOne; public float auxTan;
+            /// <summary>(round A, 12-13/14) THE SECOND LANE OPENS ON A TAPER: the edge line follows the pavement out to a wider ramp's outer lane edge on an ease of <see cref="AuxOpenRatio"/> : 1 or flatter (the forks rule asks 12 : 1).</summary>
+            public bool auxOpen;
             /// <summary>The medians pass round 2 (2026-11-02), A REFUGE
             /// ISLAND'S PROFILE: the value is sampled, not eased - prof[k] at
             /// k * profDs from this edge's near end (chain distance profD0 =
@@ -370,7 +372,7 @@ namespace PSXRacing.City
                 // before N; where the ramp brings more lanes than the aux lane carries, the edge line follows that
                 // edge (it stayed a lane out and ran into the ramp's lane line at N, the new lane growing outside it)
                 // (only where that ease is a taper, 12:1 or flatter: a shorter one would put a jog in the line)
-                if (ForkLinesOn && ez[i].auxLineN > ez[i].auxW + 0.3f && ez[i].auxLs >= AuxLineRatio * (ez[i].auxLineN - ez[i].auxW) && x <= ez[i].auxD + 1e-3f && x >= ez[i].auxXF && x > ez[i].auxD - ez[i].auxLs)
+                if (ForkLinesOn && ez[i].auxLineN > ez[i].auxW + 0.3f && ez[i].auxLs >= (ez[i].auxOpen ? AuxOpenRatio : AuxLineRatio) * (ez[i].auxLineN - ez[i].auxW) && x <= ez[i].auxD + 1e-3f && x >= ez[i].auxXF && x > ez[i].auxD - ez[i].auxLs)
                     w = ez[i].auxW + (ez[i].auxLineN - ez[i].auxW) * Smooth((x - (ez[i].auxD - ez[i].auxLs)) / ez[i].auxLs);
                 // (forks2) the edge line rides the nose fillet with its pavement (in the taper AuxProfile has it)
                 if (x >= ez[i].auxXF && x <= ez[i].auxD + 1e-3f) w += AuxFillet(ez[i], x);

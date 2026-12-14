@@ -604,10 +604,41 @@ namespace PSXRacing.City
             }
         }
 
+        // THE TURN MEETS FURTHER OUT (12-13/14, NOT PROVEN: opt-in with PSX_CITY_MERGEFIX_MEETOUT=1; it laid nothing at the three
+        // nodes tried - n932, n2938, n406 have 9, -1 and 1.5 m before their meeting point, and a curve that leaves the
+        // host's line that close to the map's corner is an S). Unset: the turn is left where it has no room, as before.
+        public static readonly bool MergeMeetOutOn = System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_MEETOUT") == "1";
+        public static int MaMeetOut;
+        public static readonly float MergeMeetOutRatio = float.TryParse(System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_MEETRATIO"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float mr) ? mr : 0.33f;
+
+        // THE TRUNK'S OWN WOBBLE (12-13/14): node -> reach (m). PSX_CITY_MERGEFIX_SMOOTH="318:130,..." replaces the set; "0" none.
+        static Dictionary<int, float> mergeSmoothNodes;
+        public static readonly List<string> MergeSmoothLog = new List<string>();
+        public static Dictionary<int, float> MergeSmoothNodes
+        {
+            get
+            {
+                if (mergeSmoothNodes != null) return mergeSmoothNodes;
+                var set = new Dictionary<int, float>();
+                string v = System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_SMOOTH");
+                if (string.IsNullOrWhiteSpace(v)) set[318] = 130f;   // (12-14) n318 (u05950): the dashes and the right edge line before the split
+                else
+                    foreach (var q in v.Split(',', ' ', ';', '+'))
+                    {
+                        var kv = q.Split(':');
+                        if (kv.Length == 2 && int.TryParse(kv[0].Trim(), out int n) && float.TryParse(kv[1].Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float r)) set[n] = r;
+                    }
+                return mergeSmoothNodes = set;
+            }
+        }
+
         // THE MIRROR TAPER (12-13 night): PSX_CITY_MERGEFIX_MIRROR "0" off; "all" every style T zone whose taper runs past
         // its node (not proven: opt-in); unset: the nodes of the set. PSX_CITY_MERGEFIX_MIRRORNODES="a,b" replaces the set.
         static string mergeMirrorMode; static HashSet<int> mergeMirrorNodes;
         public static readonly List<string> MergeMirrorLog = new List<string>();
+        static readonly HashSet<int> mergeMirrorZones = new HashSet<int>();
+        /// <summary>A zone whose trunk's own ease was mirrored (this zones build): its aux marks run through the taper.</summary>
+        static bool MergeMirrorZone(MergeZone z) => z != null && mergeMirrorZones.Contains(z.id);
         public static string MergeMirrorMode { get { if (mergeMirrorMode == null) { string v = (System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_MIRROR") ?? "").Trim().ToLowerInvariant(); mergeMirrorMode = v == "0" || v == "off" ? "0" : v == "all" ? "all" : "nodes"; } return mergeMirrorMode; } }
         public static HashSet<int> MergeMirrorNodes
         {
@@ -616,7 +647,7 @@ namespace PSXRacing.City
                 if (mergeMirrorNodes != null) return mergeMirrorNodes;
                 var set = new HashSet<int>();
                 string v = System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_MIRRORNODES");
-                if (string.IsNullOrWhiteSpace(v)) { foreach (int n in new int[] { }) set.Add(n); }
+                if (string.IsNullOrWhiteSpace(v)) { foreach (int n in new int[] { 932 }) set.Add(n); }   // (12-14) n932: taken on the look, with its lanes' lines
                 else foreach (var q in v.Split(',', ' ', ';', '+')) if (int.TryParse(q.Trim(), out int n)) set.Add(n);
                 return mergeMirrorNodes = set;
             }
@@ -625,6 +656,66 @@ namespace PSXRacing.City
         {
             if (!MergeFix.On || z == null || z.style != 'T' || z.bay || z.backToBack || z.lt <= 1f || z.xf > 0.5f || map.graphHash != MergeHeldGraph) return false;
             return MergeMirrorMode == "all" || (MergeMirrorMode == "nodes" && MergeMirrorNodes.Contains(z.node));
+        }
+        // A ZONE ON A TWIN DECK (12-13/14): the zones pass rejects a merge whose host is one carriageway of a twin-deck union
+        // ("on a twin deck"), and the entering lane then has no aux lane: the host's solid edge line and rumble strip run
+        // between it and the through lanes and it ends against the deck's parapet (n2865, n2947 on the Uptown Loop). The
+        // nodes of the set keep their zone. DEFAULT NO NODE (12-14). Tried at n2865, n2947 and n2938: from the road each is
+        // the better merge by far (a dotted line and a taper where the lane was walled off) and the Y check falls to 0 at
+        // all three, but round C's bridge check reads the see-through openings under the two decks' approaches LARGER
+        // with the zone on (n2947: 2.5 -> 5.0 m and 1 -> 8 m; n2865: 4.5 -> 6.0 m), n2938 opens a 2 cm gap in the median
+        // Jersey, and the line gate reads the host's edge line across each nose as a 47 deg corner (clean in plan).
+        // PSX_CITY_MERGEFIX_DECKZONES="2865,2947" turns them on.
+        static HashSet<int> mergeDeckZoneNodes;
+        public static HashSet<int> MergeDeckZoneNodes
+        {
+            get
+            {
+                if (mergeDeckZoneNodes != null) return mergeDeckZoneNodes;
+                var set = new HashSet<int>();
+                string v = System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_DECKZONES");
+                if (string.IsNullOrWhiteSpace(v)) { }
+                else foreach (var q in v.Split(',', ' ', ';', '+')) if (int.TryParse(q.Trim(), out int n)) set.Add(n);
+                return mergeDeckZoneNodes = set;
+            }
+        }
+        static bool MergeDeckZoneAt(CityMap map, int n) => MergeFix.On && map.graphHash == MergeHeldGraph && MergeDeckZoneNodes.Contains(n);
+
+        // THE SECOND LANE OPENS ON A TAPER (12-13/14): a split whose ramp brings more lanes than OSM drops at the node (n2861:
+        // one lane dropped, a two-lane ramp). The pavement already widens to the ramp's width between the node and the nose;
+        // the edge line stayed one lane out (the forks rule follows the pavement only on 12 : 1 or flatter; n2861 is 11.9 : 1)
+        // and the second lane began at a point at the nose, 4.3 m outside the line. At a node of the set the edge line
+        // follows on 10 : 1 or flatter and the lane line between the ramp's lanes starts where the outer lane has 0.6 of
+        // its width. PSX_CITY_MERGEFIX_OPENNODES="a,b" sets the nodes. DEFAULT NO NODE (12-14, tried at n2861 and left out: the
+        // edge line then meets the ramp's at the nose, 9.00 against 9.17 m where it stood 4.3 m inside, but a 14 m piece
+        // of rumble strip is left in the exit lane, the check reads 12 m of wide lane with no line, and the line gate a
+        // 3.65 m shift in 44 m that wants 54 m and a 3 m patch at the nose).
+        static HashSet<int> mergeOpenNodes;
+        public static readonly List<string> MergeOpenLog = new List<string>();
+        static readonly Dictionary<int, int> mergeOpenZones = new Dictionary<int, int>();
+        /// <summary>The lanes an OPEN zone's aux marks carry (the ramp's), else the zone's own k.</summary>
+        static int MergeOpenLanes(MergeZone z) => z != null && mergeOpenZones.TryGetValue(z.id, out int n) ? n : z.k;
+        public static HashSet<int> MergeOpenNodes
+        {
+            get
+            {
+                if (mergeOpenNodes != null) return mergeOpenNodes;
+                var set = new HashSet<int>();
+                string v = System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_OPENNODES");
+                if (string.IsNullOrWhiteSpace(v)) { foreach (int n in new int[] { }) set.Add(n); }
+                else foreach (var q in v.Split(',', ' ', ';', '+')) if (int.TryParse(q.Trim(), out int n)) set.Add(n);
+                return mergeOpenNodes = set;
+            }
+        }
+        static bool MergeOpenAt(CityMap map, MergeZone z)
+        {
+            if (!MergeFix.On || z == null || z.merge || z.bay || z.backToBack || map.graphHash != MergeHeldGraph || !MergeOpenNodes.Contains(z.node)) return false;
+            float dw = z.brLaneW - z.target;
+            if (dw < 0.3f || z.ls < LineModel.AuxOpenRatio * dw) { MergeOpenLog.Add($"n{z.node}: the ramp's lanes are {dw:0.00} m wider than the aux lane over {z.ls:0.0} m (10 : 1 or flatter wanted; left)"); return false; }
+            int lanes = Mathf.Max(z.k, Mathf.RoundToInt(z.brLaneW / RoadProfiles.LaneM));
+            mergeOpenZones[z.id] = lanes;
+            MergeOpenLog.Add($"n{z.node}: the edge line follows the pavement out {dw:0.00} m over {z.ls:0.0} m ({z.ls / dw:0.0} : 1) to the ramp's {lanes} lanes at its nose");
+            return true;
         }
         static bool MergeNoseAt(CityMap map, MergeZone z)
         {
@@ -770,10 +861,12 @@ namespace PSXRacing.City
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
             MergeAlignLog.Clear();
+            MaMeetOut = 0;
             MaNodes = MaMouths = MaTrunks = MaThrough = MaBranches = MaOverCap = MaShort = MaNoNose = MaEdgesMoved = MaPointsMoved = MaJointsMoved = MaBranchFlat = MaRoundabouts = MaSmooth = MaThroughByLanes = MaFront = MaPointsAdded = MaStreets = MaNotLanes = 0; MaMaxMove = MaMaxHidden = 0f; MergeAlignBranches.Clear(); MergeSeatLeg.Clear();
             var touched = new HashSet<int>();
             MaFootGrid(map);
             var todo = new List<(int n, CityMap.Edge trunk, CityMap.Edge thru, CityMap.Edge branch, Vector2 tau)>(2048);
+            var smoothTodo = new List<(int n, CityMap.Edge trunk, float reach)>(4);
             maMergeNodes.Clear();
             for (int n = 0; n < map.nodes.Length; n++) if (map.nodeEdges[n] != null && map.nodeEdges[n].Count == 3 && MergeNode(map, n, out _, out _, out _, out _)) maMergeNodes.Add(n);
             for (int n = 0; n < map.nodes.Length; n++)
@@ -812,13 +905,29 @@ namespace PSXRacing.City
                 // freeways, expressway carriageways and ramps only, unless PSX_CITY_MERGEFIX_STREETS=1: a street's curbs,
                 // walks, slip-lane islands and frontages hang on its line too (laid by the same rules, not yet pictured)
                 if (!MergeAlignStreets && !(FreewayLike(trunk) && FreewayLike(thru))) { MaStreets++; continue; }
+                // (12-13/14) THE TRUNK'S OWN WOBBLE: a node of MergeSmoothNodes has its trunk laid on one cubic over a reach
+                if (map.graphHash == MergeHeldGraph && MergeSmoothNodes.TryGetValue(n, out float smReach)) smoothTodo.Add((n, trunk, smReach));
                 if (MergeAlignMode == "lanes0" && !byLanes) { MaNotLanes++; continue; }
                 if (MergeAlignMode == "set" && !(map.graphHash == MergeHeldGraph && MergeSetNodes.Contains(n))) { MaNotLanes++; continue; }
                 var tch = MaWalk(map, trunk, n, MaTrunkM + 10f, readOnly: true);
                 var tau = (tch.At(Mathf.Min(30f, tch.length), out _) - map.nodes[n]).normalized;
                 todo.Add((n, trunk, thru, branch, tau));
             }
-            if (MergeAlignMode == "0") todo.Clear();
+            if (MergeAlignMode == "0") { todo.Clear(); smoothTodo.Clear(); }
+            // ---- the trunks whose own line wobbles (n318: the map's line swings 3 deg one way, 2 the other and 3 back
+            //      in the 110 m before the split; the dashes and both edge lines follow it): ONE cubic from the node's
+            //      own direction to the line's own direction at the reach ----
+            MergeSmoothLog.Clear();
+            foreach (var (n, trunk, reach) in smoothTodo)
+            {
+                var ch = MaWalk(map, trunk, n, reach + 10f);
+                float d = Mathf.Min(reach, MaRoom(ch));
+                if (d < 40f) { MergeSmoothLog.Add($"n{n}: trunk e{trunk.index} has {d:0} m to lay (left)"); continue; }
+                var dir0 = (ch.At(Mathf.Min(8f, d * 0.1f), out _) - map.nodes[n]).normalized;
+                var p1 = ch.At(d, out var dir1);
+                float mv = MaLay(map, ch, 0f, d, map.nodes[n], dir0, p1, dir1, MaCapOf(trunk, 1.5f), touched);
+                MergeSmoothLog.Add(mv > 0f ? $"n{n}: trunk e{trunk.index} laid on one curve over {d:0} m, largest move {mv:0.00} m" : $"n{n}: trunk e{trunk.index} not laid over {d:0} m ({(mv == -2f ? "a frontage" : mv < 0f ? "over the cap" : "no move")}; left)");
+            }
             // ---- the trunks and the through legs ----
             foreach (var (n, trunk, thru, branch, tau) in todo)
             {
@@ -913,9 +1022,19 @@ namespace PSXRacing.City
                 float shH = (left == hAway) ? thru.shl : thru.shr, shB = (left == bAway) ? branch.shl : branch.shr;
                 float dIn = Mathf.Max(Mathf.Max(MaNoseKeepM, 2f * sep), 20f * Mathf.Max(0f, shH - shB) + 1f);   // the nose stays this far from the node
                 if (dN - T - run < dIn) run = 4f;
-                if (dN - T - run < dIn) T = dN - run - dIn;
-                if (2f * T < 0.94f * needB || T < 4f) { MaShort++; if (MergeAlignLog.Count < 400) MergeAlignLog.Add($"n{n}: branch e{branch.index} meets e{thru.index} {dN:0} m out at {theta:0.0} deg: no room for the turn ({needB:0} m at its speed's minimum radius; left)"); continue; }
-                float dNose = dN - T - run, x0 = xN - T - run, x1 = xN - T, dB = 2f * T;
+                float Tb = T, T0 = T;                                          // the turn's length beyond X, on the branch's own line
+                if (dN - T - run < dIn) { T = dN - run - dIn; Tb = T; }
+                // (12-13/14) THE TURN MEETS FURTHER OUT: where the nose's room leaves the turn too short, the curve keeps its
+                // length by leaving the map's line later (beyond X by what it lacks before X: one curve still, tangent
+                // to both lines, its middle further out). Only where the short side keeps MergeMeetOutRatio of the long one.
+                if ((2f * T < 0.94f * needB || T < 4f) && MergeMeetOutOn)
+                {
+                    float b = Mathf.Min(Mathf.Max(2f * T0, needB) - T, MaRoom(B) - dN);
+                    if (MergeAlignLog.Count < 400) MergeAlignLog.Add($"n{n}: branch e{branch.index}: meets {dN:0.0} m out, nose room {dIn:0.0} m (sep {sep:0.00}), run {run:0.0}, {T:0.0} m before the meeting point, {b:0.0} m beyond it, {needB:0.0} m needed, wanted {2f * T0:0.0}");
+                    if (T >= 4f && T + b >= 0.94f * needB && T >= MergeMeetOutRatio * b) { Tb = b; MaMeetOut++; if (MergeAlignLog.Count < 400) MergeAlignLog.Add($"n{n}: branch e{branch.index} meets e{thru.index} {dN:0} m out at {theta:0.0} deg: the turn has {T:0.0} m before the meeting point and takes {Tb:0.0} m beyond it ({needB:0} m needed)"); }
+                }
+                if (T + Tb < 0.94f * needB || T < 4f) { MaShort++; if (MergeAlignLog.Count < 400) MergeAlignLog.Add($"n{n}: branch e{branch.index} meets e{thru.index} {dN:0} m out at {theta:0.0} deg: no room for the turn ({needB:0} m at its speed's minimum radius; left)"); continue; }
+                float dNose = dN - T - run, x0 = xN - T - run, x1 = xN - T, dB = T + Tb;
                 if (x0 < 2f || x1 > H.length - 1f) { MaShort++; continue; }
                 float sgn = left ? 1f : -1f, open = Mathf.Atan2(MaNoseOpenM, run) * Mathf.Rad2Deg;
                 var pH0n = H.At(x0, out var dirH0);
@@ -924,7 +1043,7 @@ namespace PSXRacing.City
                 var pHM = H.At(x1, out var dirHM);
                 var pM = pHM + new Vector2(-dirHM.y, dirHM.x) * (sgn * (sep + MaNoseOpenM));
                 var tM = MaRot(dirHM, sgn * open);
-                var p1 = B.At(dN + T, out var dir1);
+                var p1 = B.At(dN + Tb, out var dir1);
                 // the hidden run in to the nose: its last metres come off the map's line (the first MaNoseKeepM / 2 of
                 // the branch are never touched: the node's own angles stay the map's)
                 float dH = Mathf.Max(0.5f * MaNoseKeepM, dNose - MaNoseInM);
@@ -935,7 +1054,7 @@ namespace PSXRacing.City
                 {
                     new MaPiece(dH, dNose, pH0, dir0, pN, tN),
                     new MaPiece(dNose, dNose + run, pN, tN, pM, tM),
-                    new MaPiece(dNose + run, dN + T, pM, tM, p1, dir1),
+                    new MaPiece(dNose + run, dN + Tb, pM, tM, p1, dir1),
                 };
                 float mvB = MaLay(map, B, pieces, capB, touched, false, 0f, dN);
                 if (mvB == -2f) { MaFront++; continue; }
