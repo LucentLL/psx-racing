@@ -4243,37 +4243,49 @@ namespace PSXRacing.LifeSim
             // Say what a clean result MEANS. Most checks find nothing, and
             // without this line a thorough inspection of a sound car reads as a
             // screen that does not work rather than as good news.
-            MenuKit.Para(body,
-                "A used car carries problems nobody told you about. Better tools and a "
-                + "steadier hand find more of them; a clean check is worth having.",
-                MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(ColL, y), out float introH,
-                TextAnchor.UpperLeft, MenuKit.Dim, ColW);
-            y -= introH + 8f;
+            void Intro()
+            {
+                MenuKit.Para(body,
+                    "A used car carries problems nobody told you about. Better tools and a "
+                    + "steadier hand find more of them; a clean check is worth having.",
+                    MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(ColL, y), out float introH,
+                    TextAnchor.UpperLeft, MenuKit.Dim, ColW);
+                y -= introH + 8f;
+            }
+            // THE HOUSE MENU, round COMPUTER 3 (the owner's rule: no option below the fold): on
+            // a short wide page (a phone, his 2000x1077 window) the car and the eight places to
+            // look did not fit one screen, and the first screen was the heading alone. There the
+            // places stand BESIDE the car, and the line of words goes under them. Elsewhere: as it was.
+            bool inspBeside = HomeMenu.On && MenuKit.DesignHeight < 700f && ColW >= 940f;
+            if (!inspBeside) Intro();
 
             // Sized near the plan-view aspect of a real car (about 2.4:1) so the
             // diagram fills the panel instead of sitting in two black bars.
             float diagW = Mathf.Min(ColW, 460f), diagH = diagW / 2.4f;
             var panel = MenuKit.Rect(body, "Chassis", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, y), new Vector2(diagW, diagH),
+                new Vector2(inspBeside ? ColL + diagW * 0.5f : 0f, y), new Vector2(diagW, diagH),
                 new Color(0f, 0f, 0f, 0.55f));
             DrawChassis(panel, diagW, diagH, null, car);
-            y -= diagH + 12f;
+            float inspBlockTop = y;
+            if (!inspBeside) y -= diagH + 12f;
 
+            float inspLeft = inspBeside ? ColL + diagW + 16f : ColL;
+            float inspPitch = inspBeside ? 44f : 50f, inspBtnH = inspBeside ? 40f : 42f;
             MenuKit.Label(body, "WHERE DO YOU WANT TO LOOK?", MenuKit.Tiny,
-                new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
-                Color.white, ColW, height: 22f);
+                new Vector2(0.5f, 1f), new Vector2(inspLeft, y), TextAnchor.MiddleLeft,
+                Color.white, inspBeside ? ColW - diagW - 16f : ColW, height: 22f);
             y -= 28f;
 
-            float w = Mathf.Min(300f, (ColW - 12f) / 2f);
+            float w = Mathf.Min(300f, ((inspBeside ? ColW - diagW - 16f : ColW) - 12f) / 2f);
             for (int i = 0; i < Inspection.Order.Length; i++)
             {
                 var c = Inspection.Order[i];
                 var captured = c;
                 bool done = Inspection.ComponentDone(S, car, c);
-                float x = (i % 2 == 0) ? ColL : ColL + w + 12f;
+                float x = (i % 2 == 0) ? inspLeft : inspLeft + w + 12f;
                 MenuKit.Button(body, (done ? "* " : "") + Inspection.Name(c),
                     new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(x, w), y),
-                    new Vector2(w, 42f),
+                    new Vector2(w, inspBtnH),
                     () =>
                     {
                         inspectComp = captured;
@@ -4282,9 +4294,14 @@ namespace PSXRacing.LifeSim
                         LifeSimManager.Save();
                         Rebuild();
                     }, 15, done ? new Color(0.14f, 0.24f, 0.16f, 1f) : (Color?)null);
-                if (i % 2 == 1) y -= 50f;
+                if (i % 2 == 1) y -= inspPitch;
             }
-            if (Inspection.Order.Length % 2 == 1) y -= 50f;
+            if (Inspection.Order.Length % 2 == 1) y -= inspPitch;
+            if (inspBeside)
+            {
+                y = Mathf.Min(y, inspBlockTop - diagH - 12f);
+                Intro();
+            }
             y -= 8f;
 
             BuildInspectFindings(ref y);
