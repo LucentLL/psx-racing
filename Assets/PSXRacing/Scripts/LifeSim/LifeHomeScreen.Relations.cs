@@ -50,8 +50,8 @@ namespace PSXRacing.LifeSim
             if (n == 0) return;
             const float Pip = 5f;
             float top = level > 2 ? -3f : -(mark - 3f - Pip);
-            PcRect(m, "Pip", -mark * 0.5f + 4f, top, Pip, Pip, PcInk);
-            if (n > 1) PcRect(m, "Pip", mark * 0.5f - 4f - Pip, top, Pip, Pip, PcInk);
+            PcRect(m, "Pip", -mark * 0.5f + 4f, top, Pip, Pip, PcOnBright);
+            if (n > 1) PcRect(m, "Pip", mark * 0.5f - 4f - Pip, top, Pip, Pip, PcOnBright);
         }
 
         /// <summary>A swatch in a standing's colour with its mark on it.</summary>
@@ -60,7 +60,7 @@ namespace PSXRacing.LifeSim
             var sw = PcRect(parent, "Swatch", left, top, w, h, c);
             PcBevel(sw, false, 1f);
             if (!string.IsNullOrEmpty(mark))
-                PcText(mark, 20, left, top, w, h, PcInk, TextAnchor.MiddleCenter, true, parent);
+                PcText(mark, 20, left, top, w, h, PcOnBright, TextAnchor.MiddleCenter, true, parent);
         }
 
         /// <summary>The legend, one line across the map window: each level's
@@ -99,7 +99,7 @@ namespace PSXRacing.LifeSim
             // The name moves clear of the wider swatch; the row's own caption is left empty.
             string mark = PcStandingMark(p);
             if (mark.Length > 0)
-                PcText(mark, 20, -listW * 0.5f + 4f, -5f, sw, rowH - 10f, PcInk, TextAnchor.MiddleCenter, true, b.transform);
+                PcText(mark, 20, -listW * 0.5f + 4f, -5f, sw, rowH - 10f, PcOnBright, TextAnchor.MiddleCenter, true, b.transform);
             float tx = -listW * 0.5f + 4f + sw + 6f, tw = listW - sw - 16f;
             MenuKit.FitOneLine(PcText(number + "  " + p.name, 20, tx, 0f, tw, rowH, PcInk, parent: b.transform), tw);
         }

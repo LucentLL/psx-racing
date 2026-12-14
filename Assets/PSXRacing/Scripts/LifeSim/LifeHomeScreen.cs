@@ -1495,7 +1495,8 @@ namespace PSXRacing.LifeSim
             }
 
             BuildCarSide();
-            MenuKit.FitScrollContent(body, BodyH - bodyBottomInset);
+            // The computer fills its room to the taskbar: no slack under it, so its pages never scroll by a sliver.
+            MenuKit.FitScrollContent(body, BodyH - bodyBottomInset, bodyBottomInset > 0f ? 0f : MenuKit.ScrollPad);
             MarkActiveTab();
             WireNavigation();
         }
