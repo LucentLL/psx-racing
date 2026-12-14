@@ -311,7 +311,8 @@ namespace PSXRacing.EditorTools
             yield return Frames(5);
             Check(n >= 0 && Get<string>("tab") == "phone" && Get<string>("phoneSaid").Contains("Cash at the counter"),
                   "option 2, HOW DO I BUY: at the counter, in person", Get<string>("phoneSaid"));
-            Check(Greyed("Btn_phoneopt_3"), "HOLD A PART is a greyed row (the game has no hold yet)");
+            // round MENU-OPEN: the hold is built (section G1 plays it); the row is live while nothing is held.
+            Check(!Greyed("Btn_phoneopt_3") && ButtonHas("HOLD A PART FOR ME") != null, "HOLD A PART FOR ME is a live row (the hold: section G1)");
             Check(S.money == moneyAtPage && S.pendingParts.Count == jobsAtPage && S.partsShelf.Count == shelfAtPage,
                   "the web page and the phone sold and booked nothing");
             yield return Press(GamepadButton.East);
@@ -945,6 +946,9 @@ namespace PSXRacing.EditorTools
             return null;
         }
 
+        /// <summary>A rack's name up to its long dash (THE BIN, THIS WEEK'S PULLS, THE BACK LOT).</summary>
+        static string RackWords(int sh) => Junkyard.ShelfNames[sh].Split('\u2014')[0].Trim();
+
         IEnumerator ClickHas(string part, Action<bool> done)
         {
             var b = ButtonHas(part);
@@ -989,12 +993,13 @@ namespace PSXRacing.EditorTools
                   "the yard's number: HOLD A PART FOR ME is a live row (it was greyed)");
             int cash = S.money;
             yield return ClickHas("HOLD A PART FOR ME", v => ok = v);
-            Check(ok && ButtonHas(Junkyard.ShelfNames[0]) != null && ButtonHas(Junkyard.ShelfNames[2]) != null && ButtonHas("NEVER MIND") != null,
+            // (A label draws the long dash of a rack's name as a hyphen: the racks are found by the words before it.)
+            Check(ok && ButtonHas(RackWords(0)) != null && ButtonHas(RackWords(2)) != null && ButtonHas("NEVER MIND") != null,
                   "pressed: it asks which rack, and NEVER MIND");
             int shelf = -1;
             for (int sh = 0; sh < Junkyard.ShelfNames.Length && shelf < 0; sh++)
                 if (Junkyard.OnShelf(S, (Junkyard.Shelf)sh).Count > 0) shelf = sh;
-            yield return ClickHas(Junkyard.ShelfNames[Mathf.Max(0, shelf)], v => ok = v);
+            yield return ClickHas(RackWords(Mathf.Max(0, shelf)), v => ok = v);
             var want = shelf >= 0 ? Junkyard.OnShelf(S, (Junkyard.Shelf)shelf)[0] : null;
             Check(ok && want != null && ButtonHas("HOLD: " + want.label.ToUpperInvariant()) != null, "a rack: its parts, each with grade and price",
                   want != null ? want.label : "none");
