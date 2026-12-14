@@ -1800,8 +1800,9 @@ namespace PSXRacing.LifeSim
                 if (kb.pageDownKey.wasPressedThisFrame) step = 1;
                 else if (kb.pageUpKey.wasPressedThisFrame) step = -1;
             }
-            // Round MENUS-1214: on a page with more than one screen these (and the wheel) turn the screen.
-            if (PagerInput(step)) return;
+            // Round MENUS-1214: on a page with more than one screen the wheel turns the screen; so do these,
+            // on a page under the strip (on the strip's own pages they still walk the strip, as before).
+            if (PagerInput(System.Array.IndexOf(tabIds, tab) >= 0 ? 0 : step)) return;
             if (step != 0 && System.Array.IndexOf(tabIds, tab) >= 0)
             {
                 FlushSetup();
