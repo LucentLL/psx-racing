@@ -1462,6 +1462,7 @@ namespace PSXRacing.LifeSim
             if (tab != "wheels") wheelsFromInspect = false;
 
             PagerReset();   // round MENUS-1214: the page about to be built says what its frame and its pager are
+            DealerPicsStop();   // (part B) pictures a page was still waiting for stop with it
             switch (tab)
             {
                 case "main": BuildMain(); break;

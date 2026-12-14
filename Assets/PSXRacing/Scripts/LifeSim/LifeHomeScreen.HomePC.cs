@@ -559,6 +559,8 @@ namespace PSXRacing.LifeSim
             pcStartSub = "";
             pcFromBoard = false;
             pcPageScroll = 0f;
+            pcCarShow = -1;   // (a dealer's site opens on its line-up: LifeHomeScreen.DealerSite.cs)
+            pcLotFocus = -1;
             pcView = "site";
             pcPlace = p.id;
             tab = "computer";
