@@ -1,3 +1,117 @@
+# ROUND A 12-13 evening (agent city-merges3; branch `city-merges3` = origin/mountain-nm ed4328c5 + 5 commits, code 19ccff32; PUSHED, NOT merged, NOT built): the other highway merges on the Uptown Loop - ONE node added (n2296), 28 tried and left out with their reasons; the n2302 method does not reach most of them
+
+**The owner, 12-13 (as the coordinator passed it on):** "Both", to the offer "the other highway merges on the Uptown Loop". **Roads first:** the road's shape was laid first at every node tried; barriers, lines and signs were re-checked after, none hand-fitted.
+
+**THE RESULT IN ONE LINE:** of the 30 freeway-like merges and splits among the loop's 37 sweep nodes, the n2302 method (trunk and through leg laid tangent, the other leg on one curve to a point) makes ONE more read as one road and pass every test: **n2296**, the on-ramp onto I-277 at loop place u03150. Everything else stays as it is, each with its measured reason (table below). The default set in code is now **n2302 + n2296**. **The build that takes this needs a full city re-bake.**
+
+## What changed in code
+- `CityMeshes.MergeAlign.cs`: the alignment acts at a measured SET of nodes (`MergeSetDefault`, on the graph 0xb2aa3453 only), not "where the lane data overrules the map". `PSX_CITY_MERGEFIX_ALIGN` unset = `set`. `PSX_CITY_MERGEFIX_NODES=a,b,c` replaces the set for a measuring run. The nose's cut (CUT) and the rail-end rule (WALL) act at every node of the set (`MergeCutNodes => MergeSetNodes`); the advance sign (SIGN) only where the lane data overrules the map (n2302). A held node (n266, n2958) is un-held when it is in the set.
+- The trunk and its through leg are now laid together or not at all (a trunk turned with its leg left changes the node's angles).
+- `CityAudit.Merges.cs`: the check writes `city_sanity_merges_zones_<tag>.txt` (every merge zone: node, branch, host, style, k), so a re-lay that drops a NEIGHBOUR's zone (the n618 fault) is seen. That is how n2958 was caught again (it drops n437's zone).
+- LAB row `mergefix`: text names the two places.
+- **A fault of mine found and fixed inside the round:** the default set was a static field declared after the field that reads it, so every run WITHOUT `PSX_CITY_MERGEFIX_NODES` threw in `CityMeshes`' type initializer (commit 585f936a has it; 19ccff32 fixes it). The measuring runs set the variable and did not meet it; the first run from the code default did. All numbers marked "code default" below are from 19ccff32 or later.
+
+## Method (and what the 2 hours were)
+OLD = the code as merged (set = n2302, PC111's city). All 30 nodes were laid again together once (check, line gate on the loop's 66 tiles, round B's barrier check on the loop box 237 tiles, round C's bridge check, a noon picture each), then the nodes that passed the check were run alone (n2296 + n3651 + n2302) to separate their gate rows from their neighbours', then the code default (n2302 + n2296) over the whole city. 25 minutes went to waiting for the owner's play test (no Unity job was started while his game ran).
+
+## The node added: n2296 (I-277, the on-ramp e1415; loop place u03150)
+- The road: the ramp met the freeway's line 113 m out at 13.1 deg; it now turns in on ONE curve of 55 m and runs beside the freeway to a nose 78 m out (0.9 deg), behind a painted gore. Largest move of the ramp 4.95 m; the through leg 0.40 m, the trunk 0.12 m, both tangent.
+- Check OLD -> NEW: sharpest corner of the outer edge / outer line 11.7 -> 0.8 deg (other side 0.9 -> 0.9); sideways step 0 -> 0; unmarked wide lane 0 -> 0; doubled paint 0 -> 0. Its merge zone is kept (1 -> 1).
+- Line gate on its 3 tiles: rows 65 -> 62; KINK 31 -> 30, SHIFT 11 -> 9, every other class the same, none up. Gone: the edge line's 34.8 deg point, two SHIFT rows of the edge line (3.66 m in 4 m, 2.91 m in 12 m), one of the pavement edge. New: one SHIFT row, the edge line (right) moves 2.84 m in 26 m where the gate wants 71 m at 50 mph. That row is the open item at this node: better than the three it replaces, not to spec.
+- Round B (barriers) within 170 m: 0 -> 0 items; on the loop box M1 6 | 6, M2 11 | 11, M3 3 | 3, M4 40 | 40, M5 0 | 0, M5d 0 | 0, pieces 18802 both. Round C (bridges) S1 near it 3 -> 3.
+- Its neighbours: n345 (112 m on) keeps its zone and its numbers (2.2 -> 2.1 deg, 15.0 -> 15.0 deg); n2271 and n2273 unchanged; n2302 unchanged (51 pixels of its frame differ).
+- Heights: the freeway's as OLD to 0.01 m; the ramp's within 0.07 m at the same station (it lies up to 5.0 m to the side); the sharpest grade break 1.0 % in both.
+- By eye (noon and night, my look): the ramp runs in beside the freeway as a parallel lane and the gore closes to a point; the freeway's own lanes are as before. The ramp's pavement is a darker tone than the freeway's, as it is everywhere in the city (not new, more visible now that the ramp lies beside the freeway for 78 m).
+
+## Every loop node, IN or OUT, and why
+The "step, corner" column is the Merges check's worst sideways step and sharpest corner at the node, OLD > NEW, from the run with all 30 laid again together; gate rows named in an OUT row are within 170 m of the node in that run and can belong to a neighbour that was also laid again.
+
+| node | loop place | kind | status | step, corner OLD > NEW | why |
+|---|---|---|---|---|---|
+| n304 | u00050 | split freeway+ramp I-277 | OUT | 0.00>0.00 m, 6>6 deg | check not better / what the fix did: trunk e1928 (40 m, can) and through leg e1921 (40 m, cannot) are laid together or not at all (left); branch e175 would move over 0.3 m at its nose 50 m out (5.9 deg; left) |
+| n3306 | u00150 | merge freeway+ramp I-277 | OUT | 1.50>1.50 m, 22>22 deg | check not better; gate up: SHIFT 10>11 / what the fix did: through leg e2153 laid tangent over 29 m, largest move 0.37 m (trunk 0.09 m); branch e2958 is never beside e2153 within reach (12.8 m apart needed; left) |
+| n366 | u00250 | split freeway+ramp I-277 | OUT | 0.00>0.87 m, 6>4 deg | check worse: y1r; gate up: SHIFT 3>4 / the fix did not act there (no angle point between trunk and through leg at the node; the branch was not turned) |
+| n794 | u02250 | split freeway+ramp US 74 | OUT | 0.00>0.00 m, 5>5 deg | check not better; gate up: SJOG 0>1 / what the fix did: branch e439 would move over 0.3 m at its nose 60 m out (6.7 deg; left) |
+| n932 | u02250 | split freeway+ramp I-277 | OUT | 5.63>5.62 m, 89>89 deg | check not better; gate up: SJOG 6>7 / what the fix did: through leg e958 laid tangent over 40 m, largest move 0.20 m (trunk 0.09 m); branch e521 meets e958 35 m out at 13.6 deg: no room for the turn (43 m at its speed's minimum radius; left) |
+| n2273 | u02550 | merge freeway+ramp I-277 | OUT | 2.81>2.77 m, 19>19 deg | check not better / what the fix did: through leg e2360 laid tangent over 40 m, largest move 0.20 m (trunk 0.05 m); branch e2368 is never beside e2360 within reach (3.6 m apart needed; left) |
+| n2302 | u02550 | merge freeway+freeway I-277 | IN (since PC110) | 0.00>0.00 m, 0>0 deg | the first node; unchanged this round (step 0 m, corner 0 deg in both) |
+| n2271 | u02750 | split freeway+ramp I-277 | OUT | 0.00>0.00 m, 21>21 deg | check not better; gate up: KINK 13>14 / the fix did not act there (no angle point between trunk and through leg at the node; the branch was not turned) |
+| n345 | u03150 | merge freeway+ramp I-277 | OUT | 0.00>0.00 m, 15>15 deg | check not better; gate up: STEP 9>10 / what the fix did: trunk e2352 (0 m, cannot) and through leg e2351 (40 m, can) are laid together or not at all (left); branch e196 meets e2351 31 m out at 19.4 deg: no room for the turn (61 m at its speed's minimum radius; left) |
+| n2296 | u03150 | merge freeway+ramp I-277 | IN (added) | 0.00>0.00 m, 12>1 deg | check 0.00>0.00 m, 12>1 deg; gate rows near it: KINK 15>14, SHIFT 7>5 |
+| n618 | u04950 | merge ramps | OUT | 0.67>0.67 m, 22>22 deg | check not better; gate up: KINK 15>16,SHIFT 12>14,STEP 13>14 / what the fix did: trunk e340 (40 m, cannot) and through leg e1425 (19 m, can) are laid together or not at all (left) |
+| n2861 | u04950 | split freeway+ramp I-277 | OUT | 5.18>5.29 m, 23>29 deg | check worse: kr; check not better; gate up: KINK 21>22,SHIFT 13>15,STEP 12>13 / what the fix did: branch e9833 turned beside e2036: the lines meet 43 m out at 7.2 deg, one curve of 30 m, the nose 16 m out (0.6 deg), largest move 1.89 m |
+| n2865 | u04950 | merge freeway+ramp I-277 | OUT | 3.89>3.89 m, 24>24 deg | check not better; gate up: KINK 19>20 / what the fix did: branch e1835 would move over 0.3 m at its nose 135 m out (6.0 deg; left) |
+| n2958 | u05750 | merge ramps | OUT | 2.42>1.26 m, 15>10 deg | tried again (held since 12-09): corner 14.6>9.6 deg, edge 2.42>1.26 m, BUT its neighbour n437 loses its merge zone (they share e9805), a concrete piece stands in the merged pavement (round B's check +2 short rails, both ends free) and the picture shows it |
+| n318 | u05950 | split ramps | OUT | 0.00>0.00 m, 7>7 deg | check not better; gate up: CONT 3>4 / what the fix did: branch e182 meets e5237 9 m out at 11.9 deg: no room for the turn (38 m at its speed's minimum radius; left) |
+| n3651 | u06050 | merge ramps | OUT | 3.93>3.06 m, 23>17 deg | ALONE its numbers are better (edge 3.93>3.06 m, corner 22.9>17.1 deg; gate on its 5 tiles 105>104 rows, no class up; barriers same; bridges S1 3>2) but BY EYE the loop's own ramp still pinches to a point with a wavy edge line: not a smooth road, a lower count only |
+| n1525 | u06150 | split freeway+ramp I-77 | OUT | 0.31>0.29 m, 2>8 deg | check worse: kr; check not better; gate up: SHIFT 10>11,SJOG 3>4 / what the fix did: through leg e888 laid tangent over 40 m, largest move 0.25 m (trunk 0.05 m) |
+| n2947 | u06250 | merge freeway+ramp I-77 | OUT | 2.90>2.90 m, 14>14 deg | check not better; gate up: SHIFT 8>9 / what the fix did: trunk e2140 (40 m, cannot) and through leg e1890 (40 m, can) are laid together or not at all (left); branch e1897 is never beside e1890 within reach (5.4 m apart needed; left) |
+| n2938 | u06750 | merge freeway+ramp I-77 | OUT | 3.22>3.22 m, 7>7 deg | check not better / what the fix did: trunk e1885 (40 m, can) and through leg e1884 (40 m, cannot) are laid together or not at all (left); branch e1887 meets e1884 28 m out at 10.8 deg: no room for the turn (34 m at its speed's minimum radius; left) |
+| n406 | u06950 | split freeway+ramp I-77 | OUT | 0.00>0.00 m, 13>13 deg | check not better; gate up: KINK 12>14 / what the fix did: branch e227 meets e1882 30 m out at 15.8 deg: no room for the turn (50 m at its speed's minimum radius; left) |
+| n507 | u06950 | split freeway+ramp I-77 | OUT | 0.78>1.06 m, 17>20 deg | check worse: y1r,kr; check not better; gate up: KINK 21>23 / what the fix did: through leg e1262 laid tangent over 40 m, largest move 0.26 m (trunk 0.19 m) |
+| n267 | u07650 | merge freeway+ramp I-77 | OUT | 4.07>5.34 m, 67>95 deg | check worse: y1r,kr; gate up: SHIFT 3>4,SJOG 3>5 / what the fix did: branch e156 turned beside e6765: the lines meet 49 m out at 5.6 deg, one curve of 23 m, the nose 25 m out (0.6 deg), largest move 2.40 m |
+| n4134 | u07650 | merge freeway+ramp I-77 | OUT | 0.00>0.65 m, 10>2 deg | check worse: y1r; gate up: SHIFT 3>4 / what the fix did: through leg e6628 laid tangent over 40 m, largest move 0.25 m (trunk 0.06 m); branch e2923 turned beside e6628: the lines meet 47 m out at 10.8 deg, one curve of 45 m, the nose 21 m out (1.7 deg), largest move 4.93 m |
+| n412 | u07750 | split ramps | OUT | 0.00>0.00 m, 10>10 deg | check not better; gate up: SHIFT 3>4,SJOG 3>5 / what the fix did: branch e230 meets e338 15 m out at 14.7 deg: no room for the turn (46 m at its speed's minimum radius; left) |
+| n266 | u07950 | split ramps | OUT | 5.59>5.63 m, 34>35 deg | tried again (held since 12-09): no better (edge 5.59>5.63 m, corner 34.2>34.6 deg); gate near it SJOG 1>3, CONT 1>2 |
+| n2065 | u08050 | merge ramps | OUT | 0.00>0.00 m, 5>4 deg | check not better; gate up: CONT 2>3 / the fix did not act there (no angle point between trunk and through leg at the node; the branch was not turned) |
+| n10167 | u08050 | split freeway+ramp I-77 | OUT | 0.00>0.00 m, 5>0 deg | check worse: y2; gate up: CONT 1>2 / what the fix did: branch e8502 turned beside e8499: the lines meet 64 m out at 5.8 deg, one curve of 24 m, the nose 39 m out (0.6 deg), largest move 3.45 m |
+| n570 | u08150 | split freeway+ramp I-77 | OUT | 4.89>4.89 m, 69>69 deg | check not better / the fix did not act there (no angle point between trunk and through leg at the node; the branch was not turned) |
+| n3301 | u08650 | merge freeway+ramp I-277 | OUT | 3.11>3.11 m, 19>19 deg | check not better; gate up: CONT 0>1 / what the fix did: branch e4616 meets e2151 10 m out at 18.0 deg: no room for the turn (57 m at its speed's minimum radius; left) |
+| n3303 | u08650 | split freeway+ramp I-277 | OUT | 0.00>0.00 m, 7>7 deg | check not better; gate up: CONT 2>3 / the fix did not act there (no angle point between trunk and through leg at the node; the branch was not turned) |
+| n9697 |  | split street+ramp East Brooklyn Village Avenue | OUT (not in scope) |  | a surface-street place of the 37: the fix does not act on streets (PSX_CITY_MERGEFIX_STREETS 0); not tried |
+| n344 |  | split street+ramp East Brooklyn Village Avenue | OUT (not in scope) |  | a surface-street place of the 37: the fix does not act on streets (PSX_CITY_MERGEFIX_STREETS 0); not tried |
+| n13594 |  | merge street+ramp South Mint Street | OUT (not in scope) |  | a surface-street place of the 37: the fix does not act on streets (PSX_CITY_MERGEFIX_STREETS 0); not tried |
+| n464 |  | merge street+ramp | OUT (not in scope) |  | a surface-street place of the 37: the fix does not act on streets (PSX_CITY_MERGEFIX_STREETS 0); not tried |
+| n2329 |  | split street+ramp East 3rd Street | OUT (not in scope) |  | a surface-street place of the 37: the fix does not act on streets (PSX_CITY_MERGEFIX_STREETS 0); not tried |
+| n19781 |  | split carriageways Avidxchange Lane | OUT (not in scope) |  | a surface-street place of the 37: the fix does not act on streets (PSX_CITY_MERGEFIX_STREETS 0); not tried |
+| n19782 |  | merge carriageways AvidXchange Lane | OUT (not in scope) |  | a surface-street place of the 37: the fix does not act on streets (PSX_CITY_MERGEFIX_STREETS 0); not tried |
+
+**What the table says about the method:** the big numbers left on the loop (n932 5.6 m / 89 deg, n570 4.9 m / 69 deg, n266, n267, n2861, n2865, n3301, n2938, n2947, n2273, n3306, n3651) are in the joining ramp's OUTER pavement edge and edge line at its nose (where the ramp's ribbon ends and the zone's taper starts), not in the centre lines. The check words them the same way at all twelve: the pavement edge or the outer solid line leaves its chord 3 to 5.6 m to one side and the other within 4 to 16 m. Laying centre lines tangent does not move that. Where the one-curve turn acted (the log names six besides n2302: n267, n2296, n2861, n2958, n4134, n10167) the corner fell at four (n2296 11.7 -> 0.8, n4134 10.5 -> 2.3, n10167 5.0 -> 0, n2958 14.6 -> 9.6) and rose at two (n267 67 -> 95, n2861 23 -> 29); at every one but n2296 another test failed. At 7 nodes the turn has no room at the ramp's design speed (the map's ramp meets the freeway 9 to 35 m from the node at 11 to 19 deg), at 3 a deck forbids the move (0.3 m), at 3 the ramp is never beside the freeway within reach.
+
+## The two held nodes, tried once more
+- **n2958: OUT again.** Corner 14.6 -> 9.6 deg and edge 2.42 -> 1.26 m, but its neighbour n437 loses its merge zone (they share e9805), a concrete piece stands in the merged pavement (round B's check: 2 new short rails with both ends free, at (-4612, 4190) and (-4616, 4183)), and the picture shows it.
+- **n266: OUT again.** No better (5.59 -> 5.63 m, 34.2 -> 34.6 deg); the gate near it SJOG 1 -> 3, CONT 1 -> 2; its neighbour n267 gets worse (4.07 -> 5.34 m, 67 -> 95 deg).
+
+## Whole city, OLD | NEW (the Merges check, 2526 places; NEW = the code default)
+Y1 (outer edge or outer line steps sideways) >= 0.3 / 1 / 1.8 m: 1294 / 1170 / 1034 | 1294 / 1170 / 1034 places. Y1k (corner of 3 deg or more): 2143 places, 8940 points | 2142 places, 8938 points. Y2 (unmarked wide lane): 299 stretches at 264 places | 299 at 264. Y3 (doubled paint): 9 places, 134 m | 9 places, 134 m. **Exactly one of the 2526 places differs: n2296 (corner 11.7 -> 0.8 deg). Nothing rises anywhere.** (Baseline run 18:36, code default run 19:53, both whole city in 6 parts.)
+
+## Line gate
+- The loop's 66 tiles, OLD | NEW (code default): rows 1428 -> 1423; KINK 377 -> 375, SHIFT 165 -> 162; BARRIER 269, BRIDGE 1, CONT 152, JUNCTION 24, MEDIAN 2, SJOG 102, STEP 296, SURFACE 13, WIDTH 27 the same. No class up. One new row (the SHIFT at n2296 above), six gone (four at n2296, two further along I-277, see below).
+- The changed tiles: the alignment touches 5 tiles (-7 13, -7 14, -8 13 at n2296; -6 14, -6 15 at n2302): rows 99 -> 96, KINK 38 -> 37, SHIFT 12 -> 10, the rest the same. n2302's two tiles 34 -> 34.
+- One row I cannot explain: two rows are gone on I-277 DOWNSTREAM of n2296 where no road was moved: a SHIFT at (-2964, 4188) (the edge line moves 2.83 m in 38 m at an exit, 1.4 km on) and a KINK of 0.8 deg at (-3573, 4459) (limit 0.75). A second baseline run has the SHIFT row again, so it is the set, not chance. The frame at (-2964, 4188) OLD | NEW differs in 0.25 % of its pixels, all on the ends of the lane dashes and the grooves of the rumble strips: the paint's stations slide a few centimetres along I-277 past the re-laid piece. I did not trace which station flips each row. Both rows are down, none is up, the Merges check has no place changed there.
+
+## CUT at every nose (`PSX_CITY_MERGEFIX_CUT=all`)
+NOT proven; stays opt-in. Line gate on the loop's 66 tiles, code default | CUT=all: rows 1423 -> 1402; SURFACE 13 -> 0 (every "another road's pavement lies over this one" patch on the loop gone), KINK 375 -> 369 (among them the 34.8, 45.5 and 48.1 deg points of edge lines at noses), SHIFT 162 -> 157, JUNCTION 24 -> 23; but three classes go UP: CONT 152 -> 154 (four new "lane line ends at the joint with the pavement's width unchanged" rows, two old ones gone), SJOG 102 -> 103 (three new, among them the right edge line at (-3784, 4428) swinging 33 deg and back, 3.49 m in 13 m), STEP 296 -> 297. So the gate does not allow it on the loop, and it was not run city-wide. CUT and WALL are ON at n2296 as at n2302 (the set's nodes). Not looked at by eye.
+
+## Pictures (JPG; raw PNGs deleted) `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\round3\a\sheets_u\`
+- `A_n2296_noon.jpg`, `A_n2296_night.jpg`: the node added, from the seat, OLD 
+ NEW with the zoomed crop and its LOOK FOR line (frames of the code default 19ccff32).
+- `A_p2296_plan.jpg`: the same from 170 m straight above.
+- `A_n345_noon.jpg`: NEIGHBOUR CHECK, the next merge 112 m on (same road; the camera stands on the re-laid trunk).
+- `A_f1489_noon.jpg`: NO-CHANGE CHECK 1.4 km on, where a gate row went (dash ends and rumble grooves only).
+- `A_n3651L_noon.jpg`: n3651 TRIED, NOT TAKEN, from the loop's own ramp (it pinches to a point in both).
+- `A_tried_not_taken_1.jpg`, `A_tried_not_taken_2.jpg`: nine more nodes, OLD 
+ TRIED, each with why it is out (n2958 with the concrete piece in the pavement).
+
+## What did not follow the road
+- At n2296: nothing found. Barrier pieces and items the same on the box; no sign, pole or tree stands in the new pavement in the noon, night and plan frames; one lamp post of the ramp's row stands at a new place along the moved ramp (it follows the ramp). NOT measured: trees and lamps against the moved ramp (my round has no check for them; I looked at two frames only).
+- At n2958 (not shipped): the concrete piece in the merged pavement. That is the reason it stays out.
+
+## NOT verified
+Nothing was built or played. No game exe, no play mode. The pictures are editor frames from the seat's height. Night was looked at for n2296 only. Performance was not measured (the set of two moves 106 points and adds 79 on 6 edges; n2302 alone was 64 and 51 on 3). The barrier and bridge checks were run with n3651 also in the set (it is 2.5 km from n2296 and shares no tile with it), not a second time from the code default.
+
+## OPEN
+- **On the loop:** 28 of the 30 freeway-like nodes are as they were. The worst to a driver, by the check: n932 (u02250), n570 (u08150), n266 / n267 (u07650 to u07950), n2861 / n2865 (u04950, twin deck), n3651 (u06050), n3301 (u08650), n2938 / n2947 (u06250 to u06750), n2273 (u02550). They need the NOSE redrawn (the ramp's outer edge and edge line carried through the zone on one taper), which is a different piece of work from this round's alignment. The 7 street places of the 37 were not tried.
+- n2296's new SHIFT row (2.84 m in 26 m).
+- The ramps' darker pavement tone beside the freeway.
+- From before, unchanged: rumble strips end at the nose station; the aux lane's dotted pattern where lanes continue; the four-lane road 6 to 9 m right of the county pavement at n2302; CUT at every nose not proven; `thru` / `all` modes still opt-in with their neighbour effects.
+- **In the city:** the whole-city numbers above are the state: over half of all merges and splits still have a step of 0.3 m or more in the outer edge. This round moved one.
+
+## Next three steps
+1. The nose itself: carry the joining ramp's outer pavement edge and edge line through the merge zone on one taper (AASHTO 50:1 / 25:1), measured with the same Y1 / Y1k at the 12 loop nodes named above. That is where the loop's remaining numbers are.
+2. Let the one-curve turn start further out where the map's ramp meets the freeway too close to the node (the 7 "no room" nodes), with the cap raised only where the county pavement file shows room.
+3. n2958 with its zone rule: the neighbour's zone must survive (the "beside another zone's aux lane" reject) before the barrier there can follow.
+
 # PC113 12-13 17:07 (coordinator): PC112 + round SHOPS + round RELATIONS, joined on `integrate1`; both shortcuts on PC113
 
 **The owner, 12-13:** "Please build all of this in game, as requested". PC113 carries what PC112 left greyed and the delivery relationships he described the same afternoon (his words are in the rounds' sections below).
