@@ -1391,6 +1391,14 @@ namespace PSXRacing.LifeSim
             else DestroyImmediate(c.gameObject);
         }
 
+        /// <summary>The old page, on a rebuild: destroyed at the frame's end in the game (as before);
+        /// outright in the editor preview, where no frame ever ends - so a preview can turn a page
+        /// (round MENUS-1214's check walks every NEXT) without the old one staying under the new.</summary>
+        static void KillBody(GameObject g)
+        {
+            if (Application.isPlaying) Destroy(g); else DestroyImmediate(g);
+        }
+
         void Rebuild()
         {
             if (FateDue()) tab = "fate";   // R1c-A: the hospital, a write-off, the obituary come first
@@ -1411,13 +1419,13 @@ namespace PSXRacing.LifeSim
             // presses down again.
             CaptureNavCursor();
             HomePcReset();   // the computer's taskbar and its share of the body (LifeHomeScreen.HomePC.cs)
-            if (bodyViewport != null) Destroy(bodyViewport.gameObject);
+            if (bodyViewport != null) KillBody(bodyViewport.gameObject);
             // Fill everything below the tab bar. The old fixed 560-tall panel
             // anchored to the bottom overlapped the tabs on any canvas shorter
             // than 718 units — which a 2.24:1 phone is.
             bodyViewport = MenuKit.Stretch(canvas.transform, "Body",
                 new Vector2(0f, 0f), new Vector2(1f, 1f), 0f, 0f, 0f, -(HeaderH + TabH));
-            if (carSide != null) Destroy(carSide.gameObject);
+            if (carSide != null) KillBody(carSide.gameObject);
             carSide = null;
             sideInset = CarSidePage(tab) ? SideW : 0f;
             sideSkin = -1;
