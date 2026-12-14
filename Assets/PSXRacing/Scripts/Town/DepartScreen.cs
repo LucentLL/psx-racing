@@ -224,7 +224,7 @@ namespace PSXRacing.Town
                                           " — east end of the main street."
                     : Clubs.AnyMeetNow(S) ? "A club meet at " + CarMeets.PlaceName.ToLowerInvariant() +
                                             " — east end of the main street."
-                    : hiddenShops.Count > 0 ? "The shops and the yard, or straight to a door with no sign: it is marked for you."
+                    : hiddenShops.Count > 0 ? "The shops and the yard, or straight to a door with no sign (it is marked)."
                     : "The shop, the pumps, the lot and the yard. A few minutes down the road.";
                 if (hiddenShops.Count > 0) TownRowWithShops(panel, ref y, townBlurb, canDrive, hiddenShops);
                 else Row(panel, ref y, "IN TOWN", townBlurb, canDrive, () => { Relations.DriveDest = ""; Leave("town"); });

@@ -199,6 +199,8 @@ namespace PSXRacing.EditorTools
         /// outside, the way back out - and the insurer's cover on the pause
         /// menu's fuel and tow rows, pressed on a real drive.
         /// </summary>
+        static string Hy(string s) => (s ?? "").Replace("\u2014", "-");
+
         IEnumerator MenuOpenRoad()
         {
             Line("--- F1. menu-open: THE NIGHT SHIFT as a destination");
@@ -301,7 +303,8 @@ namespace PSXRacing.EditorTools
                     setOpen.Invoke(pm, new object[] { true });
                     yield return Frames(3);
                     int cost = LifeRules.CallOutRefuelCost(tank.percent, tank.Profile);
-                    Check(fuel.text == "CALL FUEL TRUCK — " + MenuKit.Money(cost), "no call-out left this month: the row shows the price, as before", fuel.text);
+                    // (A label draws the long dash as a hyphen: both sides are compared with hyphens.)
+                    Check(Hy(fuel.text) == Hy("CALL FUEL TRUCK — " + MenuKit.Money(cost)), "no call-out left this month: the row shows the price, as before", fuel.text);
                     foreach (var size in Sizes)
                         Shot("pause_price_" + size.name, size.w, size.h, fuel.canvas.rootCanvas, (c, w, h) => CheckText(c, fuel, w, h, "the priced fuel row at " + size.name));
                     cash = S.money;
@@ -318,7 +321,7 @@ namespace PSXRacing.EditorTools
                     setOpen.Invoke(pm, new object[] { false });
                     setOpen.Invoke(pm, new object[] { true });
                     yield return Frames(3);
-                    Check(fuel.text.StartsWith("CALL FUEL TRUCK — "), "LAB homemenu OFF, full cover: the price, as before", fuel.text);
+                    Check(Hy(fuel.text).StartsWith(Hy("CALL FUEL TRUCK — ")), "LAB homemenu OFF, full cover: the price, as before", fuel.text);
                     HomeMenu.On = true;
                 }
                 setOpen.Invoke(pm, new object[] { false });
@@ -332,7 +335,7 @@ namespace PSXRacing.EditorTools
             if (door == null) { Check(false, "the door is there after the pause menu's checks"); yield break; }
             var fm = ForecourtMode.Instance;
             if (fm == null) { Check(false, "a forecourt to walk on"); yield break; }
-            Vector3 carWas = world.player.transform.position;
+            Vector3 carWas;
             fm.BeginAfoot(dt.position + dt.forward * 1.6f - Vector3.up * 0.9f, Quaternion.LookRotation(-dt.forward, Vector3.up));
             Line("  (placed: the walker is stood at the door, as the delivery check stands him; the car is where the drive into town left it)");
             yield return Seconds(0.8f);
@@ -347,6 +350,7 @@ namespace PSXRacing.EditorTools
                         CheckText(c, prompt, w, h, "the door's title at " + size.name);
                         if (promptLine != null) CheckText(c, promptLine, w, h, "the door's prompt line at " + size.name);
                     });
+            carWas = world.player.transform.position;   // where the door finds the car
             door.onUse();
             yield return WaitScene(0, 120f);
             yield return Seconds(2.5f);
