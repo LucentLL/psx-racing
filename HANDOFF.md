@@ -623,8 +623,7 @@ As the 12-08 section below: the class (whole city Y1 >= 0.3 m at about half of 2
 ramp noses (486 in scope; the fillet now exists and has run at two nodes), the merge zone's cut at every gore point, `thru`'s
 neighbour effects (n618).
 
-## Pictures (`...\scratchpad
-ound3\sheets_r5\`, editor chase view 3832x2054 and plan, OLD | NEW, zoom + LOOK FOR)
+## Pictures (`...\scratchpadound3\sheets_r5\`, editor chase view 3832x2054 and plan, OLD | NEW, zoom + LOOK FOR)
 `A_spot_noon.jpg`, `A_spot_night.jpg` (his view: the camera of `Review\PC109_2026-12-09\PC109_gap_noon.jpg`, the crop on the
 yellow edge line he marked), `A_spot_plan.jpg`, `A_join_plan.jpg` (150 m before to 150 m past), `A_join_noon/night.jpg`,
 `A_us74_noon/night.jpg` (from US 74), `A_n266_*`, `A_n2958_*` (NO CHANGE, pixel-identical), `A_n2958_plan_WITH_THE_RULE_run4.jpg`
@@ -13106,8 +13105,7 @@ As the 12-08 section below: the class (whole city Y1 >= 0.3 m at about half of 2
 ramp noses (486 in scope; the fillet now exists and has run at two nodes), the merge zone's cut at every gore point, `thru`'s
 neighbour effects (n618).
 
-## Pictures (`...\scratchpad
-ound3\sheets_r5\`, editor chase view 3832x2054 and plan, OLD | NEW, zoom + LOOK FOR)
+## Pictures (`...\scratchpadound3\sheets_r5\`, editor chase view 3832x2054 and plan, OLD | NEW, zoom + LOOK FOR)
 `A_spot_noon.jpg`, `A_spot_night.jpg` (his view: the camera of `Review\PC109_2026-12-09\PC109_gap_noon.jpg`, the crop on the
 yellow edge line he marked), `A_spot_plan.jpg`, `A_join_plan.jpg` (150 m before to 150 m past), `A_join_noon/night.jpg`,
 `A_us74_noon/night.jpg` (from US 74), `A_n266_*`, `A_n2958_*` (NO CHANGE, pixel-identical), `A_n2958_plan_WITH_THE_RULE_run4.jpg`
