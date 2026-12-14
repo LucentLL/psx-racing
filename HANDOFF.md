@@ -1,3 +1,154 @@
+# TREES-1214 ROUND 3 12-14 (agent trees-1214; branch `trees-1214` on top of round 2's fdbe4994; PUSHED, NOT merged, NOT built): no guide sign behind a tree, and the freeway wall dark, level and closed in winter. LAB `WOODS ALONG THE FREEWAYS` level 1 is now round 3. A build that takes this needs the FULL CITY RE-BAKE and a CITY TREE KIT rebuilt from this code
+
+**The coordinator's brief for the round:** hidden signs first (I-77 6 > 10, I-85 4 > 5 in round 2); real pines in the wall from what the game owns, only on a measured light match and in one form at every distance; one dark even mass (no bright young trees in the skirt, a level top, a dark forest floor); the wall must not open in winter; the 90 % measure again with the colour test checked by hand; cost, audits, LAB row.
+
+## 0. What round 3 is, in one list
+- **Signs:** in every tile that holds an edge, NO tree stands within reach of a guide, exit or bridge sign's line from its driver: the tile's own signs and the next tiles' (new `CitySigns.GuideSightLines`). The edge's skirt keeps 9 m off a line, its tall and backdrop trees 11 m, every other tree of the tile 12 m. The same rule runs for round 2's look (`PSX_CITY_WOODS_STYLE=2`).
+- **Skirt:** the kit's four small beeches a second time in a DARK EVERGREEN leaf (kit build, `CTEdgeSaplings`; a tint the shader already allows, no new model), in place of round 2's bright young beeches and willows.
+- **Tall row:** level, 19.5 to 22.5 m; more than half of it the kit's dark pine (deciduous or unclassed land 55 %, mixed 75 %, evergreen 90 %: `WoodsWallPine`), the rest hardwood.
+- **Backdrop rows (cards at every distance):** the near row all pine, 21.5 to 24 m: the top line; the far row a pine and a hardwood filler of 15.5 to 18.5 m that closes what the pines' open crowns leave.
+- **Forest floor:** under every tree of the edge a patch of the median beds' bark mulch (`mulch_dirt_6_city`, in the game since the median dress) darkened to leaf litter, on the ground's own lattice (`CityMeshTrees`, one mesh a tile).
+- **The owned pine:** the Mountain Environment pack's pine is now in the city kit when the pack's files are staged (`CTCityPines`: three forms), and the kit build makes a second card atlas with its picture in the pine cells (`cardAtlasWall`). **Its use in the wall is OFF: it failed its light match** (section 2).
+Round 2 as it shipped is `PSX_CITY_WOODS_STYLE=2` (with the sign rule); round 1's wall `=1`.
+
+## 1. Hidden signs (item 1): the cause, the fix, each sign looked at
+**How it was looked at.** New in `CityRefSpots.RunWoods` (`signlook`): every guide, exit and bridge sign face is photographed from the driver it is turned to (the point `CitySigns` aims it at, 150 m up the road; 55 to 100 m for chevrons and ramp signs) and from 60 m on the same line, once with the trees and once with none; the share of the face (a 9 x 5 lattice over it) where the two frames differ is the share a tree covers. A 480 x 270 crop round each face is kept. The old line test (a crown within its radius of the centre line) is still printed, with the tree that trips it.
+**The cause (two, both real):**
+1. **A sign is read from the NEXT tile.** The driver's point is 150 m up the road; a tile is 256 m. Round 2 kept its edge trees off the lines of the tile's own signs only, so a skirt or tall tree planted from the neighbouring tile stood in front (I-77 chevrons #8 and #9: "a skirt tree, in another tile than the sign").
+2. **The edge changes which of the tile's ORDINARY trees are planted** (it takes spacing and count), and some of the new ones stood on a line the old planting had left clear (I-85 chevron #20: an ordinary tree's trunk 32 m in front; I-485 #0, #1, #3, #8). Round 2's rule did not cover ordinary trees at all.
+My round 2 guess that the test over-counted cards was WRONG: the pictures show real trees in front of the signs.
+**The fix:** `CitySigns.GuideSightLines` gives a tile the lines of every placed guide sign within 200 m (the pure signs the tile's own sign pass has already decided: nothing new is computed), and in a tile that holds an edge every tree keeps off them: skirt 9 m, tall and backdrop 11 m, any other tree 12 m.
+
+**The result (final code; round 2 = as it shipped, without the rule):**
+| place (guide, exit and bridge sign faces) | OLD | round 2 | round 3 |
+|---|---|---|---|
+| I-485 west (13): HALF OR MORE of the face covered, from its driver or from 60 m | 6 | 7 | **0** |
+| I-485 west: any cover at all | 8 | 8 | **0** |
+| I-77 (20): half or more covered | 6 | 5 | **0** |
+| I-77: any cover at all | 8 | 10 | **0** |
+| I-85 (34): half or more covered | 6 | 8 | **0** |
+| I-85: any cover at all | 13 | 14 | **5** |
+| Uptown Loop (39): half or more covered / any cover | 3 / 8 | 3 / 8 | 3 / 8 NO CHANGE |
+| the old line test (a crown on the centre line): I-485 / I-77 / I-85 / Uptown Loop | 7 / 6 / 4 / 5 | 6 / 10 / 5 / 5 | **0 / 0 / 0 / 5** |
+| billboards and pole signs by the line test, same order | 3 / 13 / 4 / 1 | 3 / 13 / 3 / 1 | 3 / 13 / 3 / 1 |
+| signal heads from 70 m, same order | 0 / 0 / 3 / 2 | 0 / 0 / 3 / 2 | 0 / 0 / 3 / 2 |
+| trees in a junction's sight triangle, same order | 0 / 0 / 0 / 3 | 0 / 0 / 0 / 3 | 0 / 0 / 0 / 3 |
+
+- **The bar ("no sign face hidden that was not hidden in OLD"): MET at all four places by the half-covered count**, and round 3 is better than OLD: none of the 18 faces OLD half-hid at the three freeway places is half-hidden now (the old planting's own trees stood in front of them); at I-485 west and I-77 every face is fully clear.
+- **NOT fully met at ONE face: I-85 #5**, a 1.3 x 2.0 m ramp sign, is about a quarter covered in round 3 (27 % from its driver, 29 % from 60 m) where OLD left it clear (4 / 2 %); round 2 had 31 / 31 %. It stays readable in the picture. The cause is NOT found (the 9 m skirt distance did not move it). I-85 #28 reads 47 / 38 % against OLD's 42 / 29 %: a lot's own bush at its foot in all three.
+- Every face round 2 made worse is pictured OLD | ROUND 2 | ROUND 3 from both distances (sheet 2: I-485 #0 #1 #3 #8, I-77 #8 #9 #18, I-85 #17 #20 #5 #28).
+- The Uptown Loop's three half-hidden faces are OLD's own (no edge is planted in those tiles, so the rule does not run there).
+
+## 2. Real pines (item 2): in the kit; NOT in the wall, because the light match failed
+- **The route exists.** The city tree kit is itself built from store packs in the sandbox (`PSXRacingBuilder.EnsureCityTreeKit`; the kit asset and the tree-match sheets are gitignored; the committed part is the builder). So the owned pine came in the same way: `CTCityPines` loads the Mountain Environment pack's `Forest_pine_08`, `_09`, `_07` (the mountain stages' white pine since PC89) with the stages' own needle and bark set-up, when `Assets/StoreAssets/NMMountainEnv/Pines` is staged; a kit built without the files is the old kit. Kit log in PSXPerf: 28.2 / 26.8 / 25.2 m, 4,218 / 3,542 / 5,757 triangles at the nearest level. No store file is committed.
+- **One form at every distance** meant a card: the kit build cuts a second card atlas (`cardAtlasWall`, the city's sixteen cells with the three pine cells from the owned pine's own tree-match sheets), and the wall's pine cards wear it in a mesh of their own (`TreesPines`). The city's own atlas, its tile cards and its far trees are not touched.
+- **The measured light match (new `lightmatch` in the tool; I-485 west seat; the pine cards against the broadleaf MODELS beside them in the same frame, 10 to 22 m up the wall; luma of 255):**
+
+| | pine cards: mean colour, luma (lit third / shaded third), saturation | broadleaf models |
+|---|---|---|
+| noon, gain 1.0, no tint | 50 79 12, 62.7 (74.9 / 53.9), 0.89 | 59 74 41, 65.8 (111.1 / 20.6), 0.48 |
+| dusk | 37 58 9, 46.3 (59.4 / 36.7), 0.89 | 39 42 24, 39.2 (66.0 / 18.0), 0.49 |
+| night | 19 28 3, 22.6 (39.4 / 7.3), 0.93 | 39 41 20, 38.2 (71.9 / 11.8), 0.61 |
+| noon, gain 0.62 x tint 0.50 0.60 0.52 | 8 23 2, 16.4 (20.1 / 13.7), 0.94 | 58 74 40, 65.1 (109.2 / 21.7), 0.51 |
+
+  **NOT A MATCH.** At the gain where the mean luma agrees at noon the cards are FLAT (lit third to shaded third 75 to 54; the models 111 to 21), a VIVID YELLOW-GREEN (saturation 0.89 against 0.48, blue 12 against 41), brighter than their neighbours at dusk and darker at night; darkened, they go black. By picture (sheet 3) they read as a row of pale bare boles under flat green tops: the pack's pine is a forest-grown tree with a long bare trunk, not an edge pine leafy to the ground. **So it stays OFF** (`PSX_CITY_WOODS_PINECARDS=1` turns the picture on; `PSX_CITY_WOODS_PINEFORM=1` makes the tall row's pines cards). The pine as a MODEL in the wall was not tried: a model changes level with distance, which the brief rules out.
+- **What is missing to ship it:** a card of the pine that is lit like the trees beside it (the tile-card material has one light normal for the whole card: no lit and shaded side), a picture finer than the atlas's 128 px cell for a tree 20 m from the lane, and an EDGE form of the pine (boughs to the ground) or a skirt in front that hides the bare boles. Or: the pine as a model city-wide in place of the poplar stand-in, with its own far card - consistent at every distance the forest already handles, but it changes every pine in Charlotte and needs its own light-match round.
+- **What the wall uses instead:** the kit's dark pine stand-ins as models in the tall row, the city's own pine cards in the backdrop.
+
+## 3. One dark even mass (item 3)
+- **Skirt:** round 2's young beeches and willows out; the kit's dark evergreen saplings in (4.7 / 5.9 / 8.5 m, p10 / p50 / p90). Tried and dropped by picture: willow bushes in front (brighter than the beeches), the dark pine stand-ins at sapling size (bare feet over the laurel).
+- **Top line:** tall-row models 19.9 / 21.0 / 22.3 m (p10 / p50 / p90 of 366 in the I-485 ring); pine backdrop 21.5 to 24 m. In round 2 the tall row ran 16.8 to 23.6 m and the backdrop 16 to 23 m.
+- **Forest floor:** `mulch_dirt_6_city` (256 px, the median beds' ground, world-planar 4 m a repeat as the beds lay it), tinted 0.40 0.38 0.31. **Tiling checked on both axes** on the shipped PNG: 3 x 3 repeat, half-tile offset and 8 x 8 small view looked at (`r3_floor_tile_check.png`): no seam, no band; wrap step 38.3 (U) and 38.8 (V) against 35.9 and 38.2 between interior neighbours. Not checked: an Enhanced or HD variant of that texture (the patches use whatever the MedianBed material binds).
+- **Colour of the wall's face (the trees' pixels in the band, I-485 seat, noon) against his photo 1's wall (three rectangles inside the wall; an overcast day):**
+
+| | mean colour (R G B of 255) | luma, mean +- spread |
+|---|---|---|
+| his photo 1, the wall | 38 to 42, 47 to 51, 29 to 32 | 42 to 46 +- 18 to 21 |
+| OLD | 25 32 15 | 28.0 +- 27.6 |
+| round 2 | 36 46 12 | 39.5 +- 30.8 |
+| **round 3** | 21 29 12 | 24.6 +- 22.4 |
+
+  Reading: round 3's SPREAD (22) is the nearest to the photo's (18 to 21): one mass, where round 2 is a mottle (31). Its MEAN is darker than the photo's (25 against 42 to 46): the game's noon sun leaves deep shade inside the wall, the photo is an overcast day; round 2's mean (39.5) is nearer. Every game wall is short of BLUE (12 to 15 against 29 to 32): the game's greens are yellower than his pines. No overcast run was made, so the lights are not the same.
+
+## 4. Winter (item 4)
+Pictured at the I-485 seat, round 2 beside round 3, with zooms (sheet 1). **Round 2 in winter:** thin brown crowns over green brush; the sky shows through the wall. **Round 3 in winter:** a closed dark green wall: the saplings, the tall row's pines (55 to 90 % of it), the pine top line and the laurel are in leaf; the hardwoods among them (the rest of the tall row, the filler cards) are brown. The band measure in winter: NOT RUN (a picture only).
+
+## 5. The measure again (item 5)
+Foliage share of the band (30 to 150 m ahead, the wood's ground line to 12 m, each side; the colour test as in round 2, unchanged; final code):
+| | OLD | round 2 | round 3 |
+|---|---|---|---|
+| **I-485 west, the seat, near / far / both** | 68.9 / 63.9 / 67.0 % | 91.4 / 82.9 / 88.2 % | **88.1 / 82.0 / 85.8 %** |
+| the same, the trees' pixels (foliage + trunk) | 82 % | 95 % | 95 % |
+| sky / ground in the band, near side | 4.3 / 12.6 % | 0.0 / 4.2 % | 0.0 / 4.9 % |
+| **I-485 west driven 2 km, the 17 side-seats where the survey has woods** | mean 67.2, lowest 51.8 | mean 81.9, lowest 58.3, 4 at 90 %+ | **mean 79.3, lowest 56.6, 1 at 90 %+** |
+| I-85 north-east, the seat (new), near / far / both | 66.4 / 55.6 / 63.1 % | 87.8 / 85.2 / 87.0 % | 86.2 / 85.6 / 86.0 % |
+| I-85 driven 2 km, 14 wooded side-seats | mean 68.8, lowest 53.1 | mean 84.9, lowest 80.6 | mean 83.2, lowest 78.1 |
+| I-77, the seat (in an interchange), both | 60.1 % | 67.1 % | 66.4 % |
+| **I-77 driven 2 km (the tool's drive now follows the road), 10 wooded side-seats** | mean 64.0, lowest 40.1 | mean 78.0, lowest 46.3 | mean 76.5, lowest 45.8 |
+| Uptown Loop | 5.5 % | 5.5 % | 5.5 % NO CHANGE |
+
+**Target 90 %: NOT MET, and by this test round 3 reads 1.5 to 2.5 points BELOW round 2** (85.8 against 88.2 at the seat; 79.3 against 81.9 along I-485). Sky through the wall is 0.0 % in both; the trees' pixels are 95 % in both; the difference is all in how the colour test splits tree pixels into leaf and trunk, and the hand-marked check below says that split under-counts leaf in a dark wall. I do not claim round 3 is more closed than round 2: by the picture it is as closed, darker and more level. The low seats along the drives are interchanges, gores, bridges, sign lines and ground the survey reads under 30 %.
+
+**The colour test against a frame marked by hand** (`PSX_WOODS_MARK=i485w:r3`; sheet 5): 40 of the band's 1,574 samples at the I-485 seat, round 3, each a 41 px crop of the frame with the pixel ticked; I named each by eye and compared. **Not a blind check: I had seen the test's answers in the log before I marked them, and the crops are small and dark; several marks are uncertain.** The test: 34 foliage, 4 trunk, 0 sky, 2 ground or other. By eye 36 of 40 agree. Of the test's 4 "trunk", 2 are a stem or branch (#4, #25) and 2 are dark leaf or shade inside a crown with no stem at the pixel (#1, #3). The test's 2 "ground or other" (#35, #37) are leaves by eye: the roadside understory's own shrubs, or leaves the no-tree frame also holds, which the test cannot call a tree. **So on this sample the test reads 85 % foliage where a person reads 90 to 95 %: it UNDER-counts leaf in a dark wall by about 5 to 10 points** (a very dark pixel with a hair more red than green falls to "trunk"). Round 3's wall is darker than round 2's, so the bias costs round 3 more: the 2-point drop from round 2 to round 3 in the table is inside it. The rule was left as it was so the three columns stay comparable; "trees' pixels" (foliage + trunk) is the number the bias does not touch: 95 % in round 2, 95 % in round 3, 82 % in OLD at the seat.
+
+## 6. Cost, audits, checks (item 6)
+**Cost** (editor, PC profile, the old planting's forest against the new one over the same city, interleaved ABBA, 5 rounds of 32 frames; the machine was building PC120 beside it; CPU and GPU not separated; the player's tour is the coordinator's):
+| place | setting | 1920 x 1080 | 3832 x 2054 | drawn in view |
+|---|---|---|---|---|
+| I-485 west | round 2 | 57.4 > 59.5 ms, +2.1 (paired +2.1 +- 0.4) | 62.3 > 64.4 ms, +2.1 (paired +2.5 +- 0.4) | 3,814 > 2,090 plants, 0.68 > 0.53 M tris |
+| I-485 west | **round 3** | 77.1 > 80.0 ms, **+2.8** (paired +2.6 +- 1.0) | 81.6 > 84.0 ms, **+2.4** (paired +3.2 +- 0.6) | 3,814 > 2,041 plants, 0.68 > 0.52 M tris |
+| Uptown Loop | round 2 | 107.3 > 107.2 ms, -0.1 | 111.3 > 111.4 ms, +0.1 | 366 > 366 plants: NO CHANGE |
+| Uptown Loop | **round 3** | 121.6 > 121.3 ms, -0.3 | 126.7 > 125.2 ms, -1.4 | 366 > 366 plants: NO CHANGE |
+
+- **I-485 west, round 3: +2.8 ms and +2.4 ms**, 0.3 to 0.7 ms over round 2 in the same run. Of the A frame of its own pass that is 3.7 % and 2.9 % (4.0 % by the paired mean at 4K); of the run's first OLD frame (57.4 / 62.3 ms; the tool's frames slow down pass by pass) it is 5.0 % and 3.8 %. **AT the 5 % bar, not clearly inside it.** What round 3 adds to round 2 in view: one more mesh a tile (the floor), four more kit species (the saplings); it draws 49 fewer models.
+- **Uptown Loop: no change** (the same plants; inside the noise).
+- NOT measured: what seven more kit species (four saplings, three pines that no tree wears) cost a forest that draws none of them: the A/B's OLD forest is built from the same kit.
+- Providence Road and Myers Park were NOT re-timed: round 3 changes nothing off the freeways that round 2 did not.
+
+**Checks (all on the last code commit, e19f7120):**
+- **Trees through solids** (`CityFoliageAudit`, 68 to 69 tiles of I-485 west and I-77): OLD 17,855 trees 0; round 2 12,771 models 0; round 3 12,651 models 0; trunks standing with no drawn tree 0 in all three.
+- **Medians, gores, ramp feet:** grass in every frame looked at (the seats, the sign crops). Cemeteries and schools: not touched (the edge is planted behind freeway and ramp verges only).
+- **`CityAudit.RunTrees`, 635 tiles, the default level:** 150,951 trees (round 2 151,051; OLD 143,835); **1 FAIL line, the old one** (trunks on reserved cells: 173; round 2 174, OLD 186); every other line ok: Q15 0, a tile plants the same trees every build, none doubled across a seam, none in a race run-off, the motorway band's crowns 13.4 % against the map's 14.9 %.
+- **Self-test:** FAILED (153), the same 153 FAIL lines as before round 3 and before round 1 (no line differs from round 2's); ok lines 3,756 > 3,756.
+- **Typecheck:** OK.
+- Line gate, barrier and bridge checks: NOT re-run (they read `CityMeshes.Build` only; `CitySigns.Guide.cs` gained a method and changed no sign).
+- No play-mode run, no exe run, no download; PSXLab not touched.
+
+## 7. LAB row and levels (item 7)
+`citywoods` `WOODS ALONG THE FREEWAYS`: 0 OFF, **1 EDGES = round 3** (`CityTrees.WoodsRound3Default = true`), 2 EDGES ON EVERY ROAD (round 3's edge on every road; not re-measured this round). `PSX_CITY_WOODS_STYLE=2` is round 2's look with the sign rule; `=1` round 1's wall. Round 3's knobs: `PSX_CITY_WOODS_WALLPINE=a,b,c`, `_PINEFORM`, `_PINECARDS`, `_SKIRTDARK`, `_FLOOR`, `_FLOORTINT`; kit: `PSX_CITY_PINES`, `PSX_CITY_EDGE_SAPLINGS`, `PSX_CITY_EDGE_TINT`.
+**Why round 3 is level 1:** it passes its own checks where round 2 failed one: no guide sign half-hidden (round 2: 7 / 5 / 8 at I-485 / I-77 / I-85, and worse than OLD at ten faces), trees through solids 0, the Uptown Loop unchanged, the tree audit and the self-test with the old FAIL lines only. By the picture it is the darker, more level wall and it stays closed in winter. Against it: the cost is AT the bar (+2.8 ms; round 2 +2.1 in the same run), the band measure reads 2 points under round 2, one I-85 ramp sign is a quarter covered, and the owned pine is not in the wall. If the cost is read as over the bar, `WoodsRound3Default = false` puts round 2's look back on level 1 with the sign rule still on (one constant, a re-bake); `PSX_CITY_WOODS_FLOOR=0` alone takes the floor's mesh out.
+
+## 8. Proof (scratch `ui1\trees1214\`; every sheet viewed in its final form)
+- `TREES1214_R3_1_I485.jpg`: the same seat OLD | ROUND 2 | ROUND 3 beside his photo 1 at the same size, zoomed crops of the near wall and of the far side with LOOK FOR lines; winter round 2 against round 3 with zooms; fall; night round 3 beside round 2.
+- `TREES1214_R3_2_signs.jpg`: the eleven sign faces of section 1, OLD | ROUND 2 | ROUND 3 from the driver and from 60 m.
+- `TREES1214_R3_3_lightmatch.jpg`: the owned pine's cards beside the broadleaf models at noon, dusk and night, with the numbers.
+- `TREES1214_R3_4_places.jpg`: I-77 and I-85 seats OLD | ROUND 2 | ROUND 3 with zooms; the Uptown Loop as a no-change check.
+- `TREES1214_R3_5_handmark.jpg`: the forty samples of the hand-marked check. `r3_floor_tile_check.png`: the floor texture's repeat.
+- Logs: `r3_final_log.txt` (everything in sections 1, 5 and 6 but the light match), `r3_q3_log.txt` and `r3_q2_log.txt` (the light match), `r3_final_band.csv`, `city_tree_audit_r3.txt`.
+- Raw frames deleted from scratch and from `C:\Users\mcgee\PSXPerf\Screenshots\woods\`. His photo is read for the sheets and its wall's colour only; nothing of it is in the repo or the game.
+
+## 9. NOT DONE
+1. **The owned pine in the wall** (section 2): in the kit, measured, OFF.
+2. **90 %** (section 5).
+3. **I-85 ramp sign #5** a quarter covered; cause not found.
+4. **Winter and night are pictures, not measures.** No overcast picture.
+5. **The forest floor is patches under the trees, not the wood's whole footprint**: between the edge's rows and under the deep wood behind them the ground is still the lawn (it is not seen from the road in the frames I looked at).
+6. **The city's own pine cards** (the backdrop's top line) are olive and coarse close up (I-85 zoom, sheet 4): the 128 px card atlas.
+7. Level 2 (other roads, street rows) and the city-wide canopy measure: not in this round. Level 2 now carries round 3's look and was NOT re-measured.
+8. No exe was built or run; pop-in in motion and the player's frame cost are the coordinator's (tools\popin-perf.ps1).
+
+## 10. Files
+`Scripts/City/CityTrees.cs` (round 3's rules; `StemPineRow = -5`), `Scripts/City/CitySigns.Guide.cs` (NEW public `GuideSightLines`; nothing else in the signs changed), `Scripts/CityMeshTrees.cs` (`TreesPines`, `TreesFloor`, the wall card material), `Scripts/CityMeshTrees.Round3.cs` (the skirt's and tall row's picks; `gEdgeDark`, `gPineReal`), `Scripts/CityTreeKit.cs` (`Role.Pine` at the END of the enum, `cardAtlasWall`), `Editor/PSXRacingBuilder.CityTreeKit.cs` (`CTCityPines`, `CTEdgeSaplings`), `Editor/PSXRacingBuilder.TreeMatch.cs` (`TMCityWallAtlas`), `Scripts/Lab/LabSwitches.cs` (SHARED: the row's text), `Editor/CityRefSpots.Woods.cs` (the tool).
+**The build needs:** the full city re-bake; the city tree kit rebuilt by this code (it is rebuilt on a PC content pass); for the owned pine to be in the kit at all, `tools/store-assets.ps1 -Only "Mountain Environment"` staged in the build sandbox (without it the kit and the wall are the same, since the pine's picture is OFF).
+
+## Open, for the coordinator
+1. **The pine.** The owned pine as a card fails its light match and reads as bare boles (section 2). The two ways on are a new card path for it (lit like the trees beside it, finer than 128 px, an edge form) or the pine as a model city-wide in place of the poplar stand-in with its own light-match round. Which, if either?
+2. **Cost is at the bar** at I-485 west in the editor (+2.8 ms, 5.0 % of the run's first OLD frame). The player's number is yours (tools\popin-perf.ps1); if it is over, the floor's mesh is the first thing to drop (`PSX_CITY_WOODS_FLOOR=0`), then `WoodsRound3Default = false`.
+3. **Pop-in:** round 3 adds no form that changes with distance (the saplings and the tall row's pines are kit models on the forest's own ladder, as round 2's were; the floor is ground). Not looked at in motion by me.
+4. **I-85 ramp sign #5** a quarter covered: look at it in the build (on the ramp about 130 m from the round's I-85 seat, 35.2893, -80.7706).
+5. **The band measure under-reads leaf in a dark wall** (hand-marked check): if the 90 % target stays the gate, the test needs a better leaf / trunk split (a depth or id pass instead of colour) before round 4 is judged by it.
+6. `LabSwitches.cs` and `CitySigns.Guide.cs` are shared files: one row's text; one new public method.
+
 # TREES-1214 ROUND 2 12-14 (agent trees-1214; branch `trees-1214` on top of round 1's a91c9b18; PUSHED, NOT merged, NOT built): the freeway wall judged from the driver's seat. LAB `WOODS ALONG THE FREEWAYS` level 1 is now THE EDGES. A build that takes this needs the FULL CITY RE-BAKE (Scripts/City changed again)
 
 **The owner on round 1's sheet, 12-14 about 10:35:** "The tree density is better, but still not nearly a "wall" like the real images.  Mostly next to highways". The coordinator's read: in his photo the wood is a solid green face from the grass to the crowns; in round 1 the crowns start 4 to 6 m up, bare trunks stand on mown lawn and sky shows between stems.
