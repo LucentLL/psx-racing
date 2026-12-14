@@ -475,8 +475,8 @@ namespace PSXRacing.City
         // a property, not a field: MergeSetNodes above is filled in the type initializer, where a field declared after it is
         // still null (12-13: the first run without PSX_CITY_MERGEFIX_NODES threw there)
         // (12-13 late) + 267 and 4134, two style G noses on I-77 where the corner was the ramp's own angle: the ramp now
-        // arrives on one curve (5.6 deg > 0.6 and 10.8 > 1.7 at the nose; the check's corner 4.6 > 0 and 10.5 > 2.3 deg).
-        // Taken on the look of the frames; at 4134 the outer edge swings 0.65 m after the nose (the shoulder widening).
+        // arrives on one curve (5.6 and 10.8 deg > 1.7 deg at the nose; the corrected check's corner 4.6 > 0 and 10.5 > 0 deg,
+        // no step at either). The line gate gains a SHIFT row at n267 (the gore's lines closing) and two 0.8 deg rows 250 m on.
         static int[] MergeSetDefault => new[] { 2302, 2296, 267, 4134 };
         const uint MergeHeldGraph = 0xb2aa3453u;
         static readonly bool MergeHeldOff = System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_ALL") == "1";
