@@ -469,10 +469,10 @@ namespace PSXRacing.City
         }
         // 2302: I-277 where US 74 joins it (PC110, 12-09). 12-13, of the 30 freeway-like merges and splits on the Uptown Loop tried:
         // 2296 (the on-ramp e1415 onto I-277: met the freeway at 13 deg, now one 55 m curve to a nose 78 m out; its edge line's
-        // 34.8 deg point is gone) and 3651 (two ramps merging: the through ramp laid tangent, a small change). The other 27 are
-        // OUT, each with its measured reason (HANDOFF, round A 12-13): the turn has no room at the ramp's speed, a deck, a
-        // neighbour's zone dropped (2958), the check or the line gate worse.
-        static readonly int[] MergeSetDefault = { 2302, 2296, 3651 };
+        // 34.8 deg point is gone). The other 28 are OUT, each with its measured reason (HANDOFF, round A 12-13): the turn has
+        // no room at the ramp's speed, a deck, a neighbour's zone dropped (2958), the check or the line gate worse, or the
+        // numbers better but the road still not smooth to the eye (3651: its ramp still pinches to a point).
+        static readonly int[] MergeSetDefault = { 2302, 2296 };
         const uint MergeHeldGraph = 0xb2aa3453u;
         static readonly bool MergeHeldOff = System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_ALL") == "1";
 
