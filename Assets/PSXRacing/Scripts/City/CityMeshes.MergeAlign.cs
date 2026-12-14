@@ -511,7 +511,65 @@ namespace PSXRacing.City
         /// on the export it was measured on (n2302, the owner's US 74 / I-277 join).</summary>
         public static readonly string MergeCutMode = MaCutOf(System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_CUT"));
         static string MaCutOf(string v) { v = (v ?? "").Trim().ToLowerInvariant(); return v == "0" || v == "off" ? "0" : v == "all" ? "all" : "nodes"; }
-        static HashSet<int> MergeCutNodes => MergeSetNodes;
+        /// <summary>(12-13 night) the nodes whose nose is cut: the alignment's set and, beside it, the nodes where the cut
+        /// alone was measured (the edge line no longer steps a lane sideways across the nose's 2 cm span).
+        /// PSX_CITY_MERGEFIX_CUTNODES="a,b" replaces those extra nodes (a measuring run). Made on first use, never in
+        /// the type initializer.</summary>
+        static HashSet<int> mergeCutNodes;
+        static HashSet<int> MergeCutNodes
+        {
+            get
+            {
+                if (mergeCutNodes != null) return mergeCutNodes;
+                var set = new HashSet<int>(MergeSetNodes);
+                string v = System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_CUTNODES");
+                if (string.IsNullOrWhiteSpace(v)) { foreach (int n in new int[] { }) set.Add(n); }
+                else foreach (var q in v.Split(',', ' ', ';', '+')) if (int.TryParse(q.Trim(), out int n)) set.Add(n);
+                return mergeCutNodes = set;
+            }
+        }
+
+        // ----------------------------------------------------------------
+        //  THE NOSE (round A, 12-13 night). The owner: "wavy lines on merging highways". At a style T zone the ramp's
+        //  outer edge and edge line arrived at N at the ramp's own angle, turned parallel to the host AT N (a corner
+        //  of that angle), eased to a full lane, ran, and left on a second S-curve. Now, at the nodes of
+        //  MergeNoseNodes, they run from the ramp's own outer edge at N to nothing on ONE cubic over the zone's whole
+        //  length, with the ramp's direction at N and the host's at the end (LineModel.Ease.auxOne). The host's own
+        //  lanes and lines do not move; the zone's end and the host pieces that carry it are the same.
+        //  PSX_CITY_MERGEFIX_NOSE: "0" off; "all" every style T zone on the export (not proven: opt-in); unset: the
+        //  nodes of the set. PSX_CITY_MERGEFIX_NOSENODES="a,b" replaces the set (a measuring run).
+        // ----------------------------------------------------------------
+        static string mergeNoseMode; static HashSet<int> mergeNoseNodes;
+        public static readonly List<int> MergeNoseZones = new List<int>();
+        public static readonly List<string> MergeNoseLeft = new List<string>();
+        public static string MergeNoseMode { get { if (mergeNoseMode == null) { string v = (System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_NOSE") ?? "").Trim().ToLowerInvariant(); mergeNoseMode = v == "0" || v == "off" ? "0" : v == "all" ? "all" : "nodes"; } return mergeNoseMode; } }
+        /// <summary>The nodes whose style T zones take the one-taper nose (lazily made: nothing here is read in the type initializer).</summary>
+        public static HashSet<int> MergeNoseNodes
+        {
+            get
+            {
+                if (mergeNoseNodes != null) return mergeNoseNodes;
+                var set = new HashSet<int>();
+                string v = System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_NOSENODES");
+                if (string.IsNullOrWhiteSpace(v)) { foreach (int n in new int[] { }) set.Add(n); }
+                else foreach (var q in v.Split(',', ' ', ';', '+')) if (int.TryParse(q.Trim(), out int n)) set.Add(n);
+                return mergeNoseNodes = set;
+            }
+        }
+        static bool MergeNoseAt(CityMap map, MergeZone z)
+        {
+            if (!MergeFix.On || z == null || z.style != 'T' || z.k != 1 || z.bay || z.backToBack || z.lt <= 1f || map.graphHash != MergeHeldGraph) return false;
+            if (MergeNoseMode == "0" || (MergeNoseMode == "nodes" && !MergeNoseNodes.Contains(z.node))) return false;
+            // only a zone that is a taper from its nose already (a full-width run, the owner's DOT length, stays as it is;
+            // a two-lane ramp's lanes do not taper away together), and only where the ramp's angle lets ONE curve of the
+            // standard length be tangent to it (tan x length / width between 1 and 3: flatter, the old S-curve is as
+            // good; steeper, the taper would be spent in its first metres: measured at n618, 29 deg)
+            if (z.xf < z.D - 0.5f) { if (MergeNoseMode == "nodes") MergeNoseLeft.Add($"n{z.node}: a full-width run of {z.D - z.xf:0} m from its nose (left)"); return false; }
+            float ratio = Mathf.Tan(z.theta * Mathf.Deg2Rad) * z.lt / Mathf.Max(0.1f, z.wN);
+            if (ratio < 1f || ratio > 3f) { if (MergeNoseMode == "nodes") MergeNoseLeft.Add($"n{z.node}: {z.theta:0.0} deg over {z.lt:0} m for {z.wN:0.00} m is {ratio:0.0} (1 to 3 wanted; left)"); return false; }
+            MergeNoseZones.Add(z.node);
+            return true;
+        }
         static readonly HashSet<int> mergeCutHosts = new HashSet<int>();
         /// <summary>The host edges that hold the nose of a zone at one of <see cref="MergeCutNodes"/> (after every zones build).</summary>
         static void MergeCutHostsNow(CityMap map)

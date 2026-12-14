@@ -87,6 +87,13 @@ namespace PSXRacing.City
             /// <summary>(ramp forks 12-06, PSX_CITY_FORKS2) the nose fillet: its radius and the length before N over
             /// which the aux lane's outer edge curves out to meet the ramp's outer edge tangentially (0: none).</summary>
             public float auxFilR, auxFilT;
+            /// <summary>(round A, 12-13, THE NOSE) ONE TAPER: the aux lane's outer pavement edge and its edge line run from
+            /// the ramp's own outer edge at N to nothing on ONE cubic over auxLt (the whole zone's length from N): at N it
+            /// has the ramp's own direction (auxTan = the tangent of the ramp's angle to its host there), at its end the
+            /// host's. No ease to a full width, no full-width run, no second curve where the angle and the length allow
+            /// (tan x length / width between 1.5 and 3); never a corner at N unless the angle is over what the length
+            /// can turn (capped at 3 x width / length).</summary>
+            public bool auxOne; public float auxTan;
             /// <summary>The medians pass round 2 (2026-11-02), A REFUGE
             /// ISLAND'S PROFILE: the value is sampled, not eased - prof[k] at
             /// k * profDs from this edge's near end (chain distance profD0 =
@@ -149,6 +156,7 @@ namespace PSXRacing.City
         public static float AuxProfile(in Ease z, float x)
         {
             if (x > z.auxD + 1e-3f) return 0f;
+            if (z.auxOne) return AuxOne(z, x, z.auxWN);
             // at N itself always the ramp's own outer edge (the shared vertex; (forks2) out by the nose fillet)
             if (x >= z.auxD - 1e-3f) return z.auxWN + AuxFillet(z, x);
             if (x >= z.auxXF) return AuxFull(z, x) + AuxFillet(z, x);
@@ -160,6 +168,15 @@ namespace PSXRacing.City
                 return w0 * Smooth((x - (z.auxXF - z.auxLt)) / z.auxLt) + AuxFillet(z, x);
             }
             return 0f;
+        }
+        /// <summary>(round A, 12-13) the one-taper profile from w0 at N (<see cref="Ease.auxOne"/>).</summary>
+        public static float AuxOne(in Ease z, float x, float w0)
+        {
+            float L = z.auxLt, d = z.auxD - x;
+            if (d <= 0f) return w0;
+            if (L < 1e-3f || d >= L) return 0f;
+            float t = d / L, m = -Mathf.Min(z.auxTan * L, 3f * w0);
+            return w0 * (2f * t * t * t - 3f * t * t + 1f) + m * (t * t * t - 2f * t * t + t);
         }
         static float AuxFull(in Ease z, float x) =>
             z.auxLs > 1e-3f && x > z.auxD - z.auxLs ? z.auxW + (z.auxWN - z.auxW) * Smooth((x - (z.auxD - z.auxLs)) / z.auxLs) : z.auxW;
@@ -346,6 +363,8 @@ namespace PSXRacing.City
             {
                 if (!ez[i].aux || (ez[i].side > 0) != (side > 0)) continue;
                 float x = ez[i].auxArm * (ez[i].d0 + (ez[i].fromA ? s : e.length - s));
+                // (round A, 12-13) one taper: the edge line runs from the ramp's lanes' outer edge at N on the pavement's own curve
+                if (ez[i].auxOne) { float wl = x > ez[i].auxD + 1e-3f ? 0f : AuxOne(ez[i], x, ez[i].auxW); if (wl > a) a = wl; continue; }
                 float w = x > ez[i].auxD + 1e-3f ? 0f : x >= ez[i].auxXF ? ez[i].auxW : AuxProfile(ez[i], x);
                 // (road forks 12-05, rules 3 / 4 / 7) the pavement widens to the ramp's own width over the last auxLs
                 // before N; where the ramp brings more lanes than the aux lane carries, the edge line follows that

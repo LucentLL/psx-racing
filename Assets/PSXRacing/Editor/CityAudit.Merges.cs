@@ -570,7 +570,38 @@ namespace PSXRacing.EditorTools
                 var zl = new StringBuilder();
                 foreach (var z in CityMeshes.Zones) zl.Append(z.node).Append(' ').Append(z.branch).Append(' ').Append(z.host).Append(' ').Append(z.style).Append(' ').Append(z.k).Append((char)10);
                 File.WriteAllText(Path.Combine(root, "city_sanity_merges_zones" + suffix + ".txt"), zl.ToString());
+                // (12-13, the nose round) PSX_MERGES_ZONEPROBE=1 with PSX_MERGES_NODES: each listed node's zones as the model
+                // has them (the nose, the widths, the taper) and the host's extents sampled through the zone
+                if (Environment.GetEnvironmentVariable("PSX_MERGES_ZONEPROBE") == "1" && !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PSX_MERGES_NODES")))
+                {
+                    var want = new HashSet<int>();
+                    foreach (var q in Environment.GetEnvironmentVariable("PSX_MERGES_NODES").Split(',', ' ', ';', '+')) if (int.TryParse(q.Trim(), out int wn)) want.Add(wn);
+                    var zp = new StringBuilder(); char NL = (char)10;
+                    foreach (var z in CityMeshes.Zones)
+                    {
+                        if (!want.Contains(z.node)) continue;
+                        zp.Append($"ZONE n{z.node} branch e{z.branch} host e{z.host} other e{z.other} {(z.merge ? "merge" : "split")} style {z.style} k {z.k} side {z.side}/{z.sideOther} theta {z.theta:0.0} D {z.D:0.0} wN {z.wN:0.00} target {z.target:0.00} ls {z.ls:0.0} xf {z.xf:0.0} lt {z.lt:0.0} ltRule {z.ltRule:0.0} lReq {z.lReq:0.0} need {z.need:0.0} avail {z.avail:0.0} clamp '{z.clamp}' brLaneW {z.brLaneW:0.00} fil {z.filTheta:0.0}deg R{z.filR:0.0} T{z.filT:0.0} D{z.filD:0.00} '{z.filSkip}' b2b {z.backToBack} mismatch {z.sideMismatch} v {z.vHost:0}/{z.vRamp:0} cut e{z.cutEdge}@{z.sCut:0.0} endHost e{z.endHost}@{z.endHostS:0.0}").Append(NL);
+                        float[] xs = { z.D + 4f, z.D + 0.5f, z.D - 0.5f, z.D - 2f, z.D - 6f, z.D - 12f, z.D * 0.5f, 2f, -2f, -10f, -30f, -60f, -100f };
+                        foreach (float x in xs)
+                        {
+                            if (!z.HostAt(map, x, out var H, out float sH, out int sideH)) { zp.Append($"  x {x:0.0}: no host").Append(NL); continue; }
+                            LineModel.ExtentsNoAux(H, sH, out float m0, out float p0); LineModel.Extents(H, sH, out float m1, out float p1);
+                            float no = sideH > 0 ? p0 : m0, with = sideH > 0 ? p1 : m1;
+                            zp.Append($"  x {x:0.0}: e{H.index}@{sH:0.0} side {sideH} lanes {H.lanes} extent no-aux {no:0.00} with {with:0.00} (aux {with - no:0.00}) AuxWidth {LineModel.AuxWidth(H, sH, sideH):0.00} line shift {LineModel.AuxLineShift(H, sH, sideH):0.00} other side {(sideH > 0 ? m1 : p1):0.00} shl {H.shl:0.00} shr {H.shr:0.00}");
+                            if (H.lmEase != null) foreach (var ez in H.lmEase) if (ez.aux && (ez.side > 0) == (sideH > 0)) zp.Append($" | aux zone {ez.auxZone} arm {ez.auxArm} D {ez.auxD:0.0} wN {ez.auxWN:0.00} W {ez.auxW:0.00} ls {ez.auxLs:0.0} xf {ez.auxXF:0.0} lt {ez.auxLt:0.0} = {LineModel.AuxAt(H, ez, sH):0.00}");
+                            zp.Append(NL);
+                        }
+                        var CE = map.edges[z.cutEdge];
+                        foreach (float ds in new[] { -6f, -2f, 0f, 2f, 6f })
+                        {
+                            float sc = Mathf.Clamp(z.sCut + ds, 0f, CE.length); LineModel.Extents(CE, sc, out float cm, out float cp);
+                            zp.Append($"  ramp e{CE.index}@{sc:0.0}: minus {cm:0.00} plus {cp:0.00} lanes {CE.lanes} shl {CE.shl:0.00} shr {CE.shr:0.00} innerSide {z.innerSide}").Append(NL);
+                        }
+                    }
+                    File.WriteAllText(Path.Combine(root, "city_sanity_merges_zoneprobe" + suffix + ".txt"), zp.ToString());
+                }
             }
+            line("  the nose: one taper at " + (CityMeshes.MergeNoseZones.Count == 0 ? "no zone" : "n" + string.Join(", n", new SortedSet<int>(CityMeshes.MergeNoseZones))) + " (mode " + CityMeshes.MergeNoseMode + ")" + (CityMeshes.MergeNoseLeft.Count > 0 ? "; " + string.Join("; ", CityMeshes.MergeNoseLeft) : ""));
             line("  the fix: " + LineModel.MergeReport() + (MergeFix.On && CityMeshes.MergeThroughNodes.Count > 0 ? "; through pair from the lane data at n" + string.Join(", n", CityMeshes.MergeThroughNodes) : ""));
             if (MergeFix.On && CityMeshes.MergeAlignBranches.Count > 0)
             {
