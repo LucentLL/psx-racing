@@ -16,7 +16,7 @@
 - The sweep: `Editor/HomePcPreview.Computer3.cs`, `HomePcPreview.CaptureNoScroll3` (72 pages x 4 sizes): round 2's 41 pages; the six SETUP pages, a seller's viewing, a call-out on the rivals' board and its road list; a career with 8 cars, 14 spares, 14 sets of wheels, every club and place known; the mechanic's and the paint shop's counters, a claim; NEW GAME's three pages. A page that throws is named and the sweep goes on.
 
 ## The branch
-`computer3` was cut from mountain-nm f97ca8e5 and has **mountain-nm 8e984038 merged in** (menu-open2 and the car batch landed there during the round; the merge was clean, no conflict). MENU-OPEN's hold picker is in the redrawn phone, its counter rows are cut into screens like any others, and its play-check sections pass on the merged code.
+`computer3` was cut from mountain-nm f97ca8e5 and has **mountain-nm d1d4ea2e merged in** (menu-open2 and the car batch landed there during the round as 8e984038: a clean merge, no conflict; d1d4ea2e added only a HANDOFF section, kept under this one). MENU-OPEN's hold picker is in the redrawn phone, its counter rows are cut into screens like any others, and its play-check sections pass on the merged code.
 
 ## Counter pages (for round MENU-OPEN)
 No counter builder and no option-building function was renamed or restructured. The counters' rows are as they were; the pager only decides which screen a row is on. `PhoneOptions`, `TowOptions`, `TaxiOptions`, `CounterPanel` untouched.
@@ -31,7 +31,7 @@ No counter builder and no option-building function was renamed or restructured. 
 `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\ui1\computer3\sheets\`: 42 sheets, OLD (the base, the page at rest) | NEW with a zoomed crop of the page's foot and a LOOK FOR line, at 2000x1077 and phone_wide: `sheet_01_mycars`, `02_all_my_cars_8`, `03_car_menu`, `04_service`, `05_parts_tuning`, `06_inspect`, `07_specs`, `08_yard_counter`, `09_dealer_lot`, `10_job`, `11_bills`, `12_eat`, `13_book_a_race`, `14_events_board`, `15_events_list`, `16_event_page`, `17_new_game`, `18_parts_shelf_14`, `19_part_fitting`, `20_viewing`, `21_mechanic_counter`. The raw pictures were deleted (disk).
 
 ## What the build needs
-- Merge `computer3` (it already holds mountain-nm 8e984038). No scene, asset, shader or save change. New scripts with their .meta: `Scripts/LifeSim/LifeHomeScreen.Pager.cs`, `Editor/HomePcPreview.Computer3.cs`.
+- Merge `computer3` (it already holds mountain-nm d1d4ea2e: a fast-forward if mountain-nm has not moved since). No scene, asset, shader or save change. New scripts with their .meta: `Scripts/LifeSim/LifeHomeScreen.Pager.cs`, `Editor/HomePcPreview.Computer3.cs`.
 - Under the LAB row `homemenu` (default as it stands); OFF gives the old scrolling pages. The two things outside the row: NEW GAME's plan row on a short canvas, and the null guard on the mechanic's page.
 
 ## Open
@@ -40,6 +40,12 @@ No counter builder and no option-building function was renamed or restructured. 
 - On the two short windows the events board shows 2 cards a screen (5 screens for 10 events). Smaller cards would be a restyle; not done.
 - The car's menu: the condition bars are one press away (NEXT). If the owner wants them on the first screen, the stage has to go smaller still or sit beside them.
 - Other rounds' play checks that press a row by name on a long page (`EventsPlayCheck`, the shops' own) were NOT run; a row on a later screen is not found until the check turns the page (`TurnTo` / `TurnMore` / `TurnToText` in `HomePcPlayCheck` show how).
+
+# PC115 12-13 21:36 (coordinator): PC114 + round RACE-FLOW 2, proven in the built game; both shortcuts on PC115. PC116 building
+
+**PC115:** source mountain-nm cbe3c56f, city tiles reused, built 12-13 20:35; build log 0 exceptions, 0 shader errors; smoke and LAB check clean (LakeLure pass 15 / fail 0, trade pass 12 / fail 0). The owner's three race faults of 18:55, measured from the one exe with `tools\raceflow-built-check.ps1 -N 115` (CltC7, night, 7 rivals), OLD (`PSX_RACEFLOW2=0`) | NEW: master level behind the loading screen 0.450 | 0.000; tiles whose trees were still cards at the lift 24 (the last handed over 0.9 s after) | 0; parked-car samples at the head of the replay's recording 408 (13.6 s) | 0; racing-camera frame change in the 4 s after the lift up to 0.42 % | 0.00 %. From the overview lens NEW reads a steady 0.11 % in the roadside band at every step (OLD 0.00): read as the full tree models' sway, NOT looked at frame by frame.
+**PC116 (building from mountain-nm 8e984038):** COMPUTER 2 + MENU-OPEN (proven again on the merged code: 195 / 195 and 150 / 150) + CARS-1213 (nine models; noon and night road checks seen). The build's car prep step is `scratchpad\ui1\cars1213\pc_cars_prep_1213.ps1` (45 staged HD files). Save v34.
+**Still running:** COMPUTER 3 (the owner's no-scroll rule on the 15 pages that still fail and the ones the sweep could not open), round A (the ramp noses at the 12 worst loop merges; its build needs the full city re-bake).
 
 # ROUND MENU-OPEN 12-13 (agent relations; branch `menu-open1` on mountain-nm 3a303cbd; PUSHED, NOT merged, NOT built; all four items PLAYED in the two play checks): the house menu's four open items - a HOLD on a junkyard part, COLLECT A CAR BY ARRIVING IN ANOTHER, the INSURER'S COVER on the pause menu's truck rows, DRIVING TO THE HIDDEN SHOPS; save v34
 
