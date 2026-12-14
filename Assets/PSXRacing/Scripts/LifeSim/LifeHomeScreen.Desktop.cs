@@ -525,13 +525,15 @@ namespace PSXRacing.LifeSim
             const float PageBtn = 158f;
             float barY = y;
             float freeRight = PcToolbar(ref y, x0, cw, PcSiteBack, false, !isEvent && p.HasPhone ? p : null,
-                "lol://www." + p.site + ".lol/", evLook ? 0f : PageBtn * 2f + 12f);
+                "lol://www." + p.site + ".lol/", p.kind == PlaceKind.EventBoard ? 0f : PageBtn * 2f + 12f);
 
             // THE EVENTS BOARD AND AN EVENT'S PAGE are dark graphic pages of their own
             // (owner, 2026-12-13: "looks like a spreadsheet"): LifeHomeScreen.EventLook.cs.
             if (evLook)
             {
-                BuildPcEventLook(p, x0, y, cw, top - h, PcSiteBack, offBoard);
+                // (round COMPUTER 3: an event's page is in its own box under the bar; PAGE UP / PAGE DOWN when it is the longer)
+                var evInner = BuildPcEventLook(p, x0, y, cw, top - h, PcSiteBack, offBoard, out float evViewH);
+                if (evInner != null) PcPageButtons(evInner, evViewH, freeRight, barY, PageBtn);
                 return;
             }
 
@@ -595,7 +597,12 @@ namespace PSXRacing.LifeSim
             PcBevel(box, false);
             box.GetComponent<Image>().raycastTarget = false;
 
-            // Longer than its box: PAGE UP and PAGE DOWN on the bar, for a pad and for a finger.
+            PcPageButtons(inner, viewH, freeRight, barY, PageBtn);
+        }
+
+        /// <summary>A page's text longer than its box: PAGE UP and PAGE DOWN on the bar, for a pad and for a finger.</summary>
+        void PcPageButtons(RectTransform inner, float viewH, float freeRight, float barY, float PageBtn)
+        {
             float over = inner.sizeDelta.y - viewH;
             if (over > 1f)
             {

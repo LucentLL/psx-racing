@@ -1496,7 +1496,9 @@ namespace PSXRacing.LifeSim
 
             BuildCarSide();
             // The computer fills its room to the taskbar: no slack under it, so its pages never scroll by a sliver.
-            MenuKit.FitScrollContent(body, BodyH - bodyBottomInset, bodyBottomInset > 0f ? 0f : MenuKit.ScrollPad);
+            // Round COMPUTER 3: a page with more than one screen of controls is cut into screens (LifeHomeScreen.Pager.cs).
+            bool paged = PageByScreen();
+            MenuKit.FitScrollContent(body, BodyH - bodyBottomInset, bodyBottomInset > 0f || paged ? 0f : MenuKit.ScrollPad);
             MarkActiveTab();
             WireNavigation();
         }
@@ -3550,6 +3552,17 @@ namespace PSXRacing.LifeSim
                 return;
             }
 
+            // THE HOUSE MENU, round COMPUTER 3 (no option below the fold): the stage, and
+            // under it one row - TOOLBOX, the fuel truck, ALL MY CARS (the list, a page
+            // of its own that turns in screens), THE TAPE SHELF (LifeHomeScreen.Pager.cs).
+            if (HomeMenu.On && Showroom.On)
+            {
+                if (garageList) { BuildGarageList(ref y); return; }
+                heroReserve = GarageRowReserve();
+                bool staged = GarageHero(ref y);
+                heroReserve = -1f;
+                if (staged) return;
+            }
             // THE SHOWROOM: one car at a time over the list (LifeHomeScreen.Showroom.cs).
             if (!(Showroom.On && GarageHero(ref y))) BuildDrivingBlock(ref y);
             BuildGarageSwitcher(ref y);
@@ -3705,7 +3718,9 @@ namespace PSXRacing.LifeSim
             var spec0 = CarCatalog.Get(car.specId);
             // THE SHOWROOM (owner, 2026-11-15): the car big and turning at the
             // top, LEFT / RIGHT through the garage, the page under it.
+            if (HomeMenu.On) heroReserve = PagerFoot + 100f;   // the two rows of actions stay on the first screen, under the stage
             bool hero = Showroom.On && CarMenuHero(car, ref y);
+            heroReserve = -1f;
             float viewW = Mathf.Min(300f, ColW * 0.42f), viewH = viewW / 1.6f;
             var view = hero ? null : CarViewPanel(spec0, MenuKit.ColLeft(ColL, viewW), y, viewW, viewH,
                                     CarModelLibrary.Default, car);
@@ -3714,6 +3729,8 @@ namespace PSXRacing.LifeSim
                     new Vector2(MenuKit.ColLeft(ColL, viewW), y - viewH - 2f),
                     TextAnchor.MiddleCenter, MenuKit.Dim, viewW, height: 20f);
 
+            void StatusBlock()
+            {
             float tx = view != null ? ColL + viewW + 18f : ColL;
             float tw = ColR - tx;
             float ty = y;
@@ -3759,7 +3776,10 @@ namespace PSXRacing.LifeSim
             CompactBar("COOLANT", car.coolant, tx, tw, ref ty);
             CompactBar("FUEL", car.fuel, tx, tw, ref ty, exact: true);
             y = (hero ? ty : Mathf.Min(ty, y - viewH - 22f)) - 8f;
+            }
 
+            void ActionRows()
+            {
             float gBtnW = Mathf.Min(300f, (ColW - 20f) / 3f);
             float gMid = ColL + gBtnW + 10f;
             float gRight = gMid + gBtnW + 10f;
@@ -3833,6 +3853,10 @@ namespace PSXRacing.LifeSim
                     new Vector2(MenuKit.ColLeft(gRight, gBtnW), y), new Vector2(gBtnW, 44f),
                     () => { tab = "market"; Rebuild(); }, 16);
             y -= 56f;
+            }
+            // THE HOUSE MENU (round COMPUTER 3): what you can DO with the car is on the first screen, under
+            // the stage; how it IS (the bars, the notes) follows on the next. LAB OFF: the old order.
+            if (HomeMenu.On && hero) { ActionRows(); StatusBlock(); } else { StatusBlock(); ActionRows(); }
 
             // The notes, under the buttons, where a long list may scroll. What to
             // do about a dead engine comes before how it died.

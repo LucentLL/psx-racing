@@ -36,7 +36,7 @@ namespace PSXRacing.LifeSim
         /// whole band into, whatever the page has already put above it (the
         /// dealer's lines, the viewing's heading). The page's next row (4 or
         /// more under the hero) then starts at the fold, not half cut by it.</summary>
-        static float HeroRoom(float y) => BodyH + y - 4f;
+        static float HeroRoom(float y) => BodyH + y - 4f - HeroReserve;   // (HeroReserve: the house menu keeps the page's foot free, LifeHomeScreen.Pager.cs)
 
         /// <summary>The stage with a car the player owns on it: its livery,
         /// its built power and weight, what it is worth.</summary>
@@ -126,6 +126,8 @@ namespace PSXRacing.LifeSim
                 }))
                 return false;
 
+            // THE HOUSE MENU (round COMPUTER 3): one row under the stage, all of it on the first screen.
+            if (HomeMenu.On) { GarageRow(ref y); return true; }
             // Not about the car on the stage (owner, 2026-11-06): the toolbox,
             // the truck for the car you are in, and the shelves.
             var active = S.ActiveCar ?? S.cars[0];

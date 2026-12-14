@@ -130,6 +130,8 @@ namespace PSXRacing.LifeSim
         bool HomePcBack()
         {
             if (tab == "popup") { ClosePopup(false); return true; }
+            // MY CARS' list (round COMPUTER 3): B is the stage again.
+            if (tab == "garage" && garageList) { garageList = false; Rebuild(); return true; }
             // The Start menu: B closes a sub-menu, then the menu.
             if (tab == "computer" && pcStart)
             {

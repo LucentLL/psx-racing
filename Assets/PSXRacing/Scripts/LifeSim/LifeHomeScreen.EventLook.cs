@@ -289,7 +289,7 @@ namespace PSXRacing.LifeSim
         }
 
         /// <summary>THE BOARD: every sanctioned event as a card, two across where the window is wide enough.</summary>
-        void EvBoard(float px, ref float y, float pw)
+        void EvBoard(float px, ref float y, float pw, float floor = float.NegativeInfinity)
         {
             // The header: what these are, and that they run with NO TRAFFIC.
             float hw = EvChipW("SANCTIONED EVENTS") + 26f;
@@ -304,27 +304,72 @@ namespace PSXRacing.LifeSim
                 pcFromBoard = true;
                 evConfirmWithdraw = false;
                 Rebuild();
-            });
+            }, floor);
         }
 
         /// <summary>Events as a grid of cards: two across where the width allows,
         /// one on a narrow column; a row is as tall as its taller card.</summary>
-        void EvCardGrid(List<EventDef> evs, float px, ref float y, float pw, string namePrefix, System.Action<string> open)
+        void EvCardGrid(List<EventDef> evs, float px, ref float y, float pw, string namePrefix, System.Action<string> open,
+                        float floor = float.NegativeInfinity)
         {
             bool two = pw >= 800f;
             float gap = 14f, cw = two ? (pw - gap) * 0.5f : pw;
-            for (int i = 0; i < evs.Count; i += two ? 2 : 1)
+            int per = two ? 2 : 1;
+            float RowH(int i)
             {
-                float h = EvCard(evs[i], px, y, cw, "", null, draw: false);
-                if (two && i + 1 < evs.Count) h = Mathf.Max(h, EvCard(evs[i + 1], px, y, cw, "", null, draw: false));
-                for (int k = 0; k < (two ? 2 : 1) && i + k < evs.Count; k++)
+                float rh = EvCard(evs[i], px, 0f, cw, "", null, draw: false);
+                if (two && i + 1 < evs.Count) rh = Mathf.Max(rh, EvCard(evs[i + 1], px, 0f, cw, "", null, draw: false));
+                return rh;
+            }
+            // ROUND COMPUTER 3 (the owner's rule: no option below the fold; layout only, the cards
+            // are as they were): given a floor, the grid shows the rows that fit above it and one
+            // MORE EVENTS button that turns to the next; without one it is the whole list, as before.
+            int start = 0, end = evs.Count, pages = 1;
+            const float MoreH = 42f;
+            if (!float.IsNegativeInfinity(floor))
+            {
+                float total = 0f;
+                for (int i = 0; i < evs.Count; i += per) total += RowH(i) + 12f;
+                if (y - (total - 12f) < floor)
+                {
+                    float room = y - floor - (MoreH + 10f);
+                    var starts = new List<int> { 0 };
+                    float used = 0f;
+                    for (int i = 0; i < evs.Count; i += per)
+                    {
+                        float rh = RowH(i);
+                        if (used > 0f && used + rh > room) { starts.Add(i); used = 0f; }
+                        used += rh + 12f;
+                    }
+                    pages = starts.Count;
+                    evCardPage = ((evCardPage % pages) + pages) % pages;
+                    start = starts[evCardPage];
+                    end = evCardPage + 1 < pages ? starts[evCardPage + 1] : evs.Count;
+                }
+            }
+            for (int i = start; i < end; i += per)
+            {
+                float h = RowH(i);
+                for (int k = 0; k < per && i + k < evs.Count; k++)
                 {
                     string id = evs[i + k].id;
                     EvCard(evs[i + k], px + k * (cw + gap), y, cw, namePrefix + id, () => open(id), h: h);
                 }
                 y -= h + 12f;
             }
+            if (pages > 1)
+            {
+                float mw = Mathf.Min(360f, pw);
+                var more = EvButton(namePrefix + "more", px + pw - mw, floor + MoreH, mw, MoreH, 12f, MenuKit.Accent, () => { evCardPage++; Rebuild(); });
+                var ml = more.GetComponentInChildren<Text>();
+                if (ml != null) ml.gameObject.SetActive(false);
+                EvLine("MORE EVENTS   " + (evCardPage + 1) + " / " + pages, 22, -mw * 0.5f + 10f, 0f, mw - 20f, MoreH, EvInk, TextAnchor.MiddleCenter, true, more.transform);
+                y = floor;
+            }
         }
+
+        /// <summary>Which screen of a card grid that has a floor (MORE EVENTS turns it).</summary>
+        int evCardPage;
 
         // ---------------- one event's page ----------------
 
@@ -538,17 +583,40 @@ namespace PSXRacing.LifeSim
         /// bar: dark, edge to edge, the status bar at the window's foot (or
         /// after the page, when the page is the longer).
         /// </summary>
-        void BuildPcEventLook(Place p, float x0, float y, float cw, float winBottom, UnityEngine.Events.UnityAction back, bool offBoard)
+        RectTransform BuildPcEventLook(Place p, float x0, float y, float cw, float winBottom, UnityEngine.Events.UnityAction back, bool offBoard,
+                                       out float viewH)
         {
+            // ROUND COMPUTER 3 (the owner's rule: no option below the fold; layout only): the status
+            // bar is FIXED at the window's foot. The board shows the cards that fit above it and MORE
+            // EVENTS; an event's page is in its own box between the browser's bar and the status bar
+            // (its SIGN UP is at the box's top; the rounds under it scroll there, PAGE UP / PAGE DOWN
+            // on the bar). Returns that box's content, for those buttons; null for the board.
             const float BarH = 44f;
-            pcPaper = PcRect(body, "EvPage", x0, y, cw, 100f, EvPage);
+            float barTop = winBottom + 8f + 6f + BarH;
+            float boxBottom = barTop + 6f;
+            pcPaper = PcRect(body, "EvPage", x0, y, cw, y - (winBottom + 8f), EvPage);
             float px = x0 + 12f, pw = cw - 24f;
-            y -= 10f;
-            if (p.kind == PlaceKind.EventBoard) EvBoard(px, ref y, pw);
-            else if (p.ev != null) EvEventPage(p.ev, px, ref y, pw);
-            float barTop = Mathf.Min(y - 4f, winBottom + 8f + 6f + BarH);
+            RectTransform inner = null;
+            viewH = y - boxBottom;
+            if (p.kind == PlaceKind.EventBoard)
+            {
+                float by = y - 10f;
+                EvBoard(px, ref by, pw, boxBottom);
+            }
+            else if (p.ev != null)
+            {
+                var box = PcRect(body, "EvPageBox", x0, y, cw, viewH, new Color(0f, 0f, 0f, 0f));
+                var view = MenuKit.Stretch(box, "EvPageView", Vector2.zero, Vector2.one, 0f, 0f, 0f, 0f);
+                var outer = body;
+                inner = MenuKit.ScrollBody(view);
+                body = inner;
+                float iy = -10f;
+                EvEventPage(p.ev, px, ref iy, pw);
+                body = outer;
+                MenuKit.FitScrollContent(inner, viewH, 8f);
+            }
             EvStatusBar(px, barTop, pw, back, offBoard ? "< EVENTS" : "< MAP");
-            PcWindowEnd(Mathf.Min(winBottom, barTop - BarH - 6f - 8f));
+            return inner;
         }
     }
 }
