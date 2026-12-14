@@ -1,3 +1,89 @@
+# ROUND A 12-13 night (agent city-merges3; branch `city-merges3`, code b3f9390e; PUSHED, NOT merged, NOT built): THE NOSE - what the twelve worst numbers really are; a one-taper nose rule, written and measured, that ships OFF: NO node of the twelve passes all five tests
+
+**The owner (as the coordinator passed it on):** "wavy lines on merging highways", "the unrealistic bend in the highway road"; ROADS FIRST. **The job:** redraw the nose at the twelve worst loop nodes on one taper; take a node only if the Y checks are better, the gate has no class up, rounds B and C are no worse, the neighbours' zones are kept and the picture reads as one smooth road.
+
+**THE RESULT IN ONE LINE:** **No node is added tonight; the default city is the one of 1469a5c2.** The nose rule is in code and works where it applies: at n3651 and n266 the outer edge line and its pavement edge run to the nose in ONE curve instead of a corner at the nose and an S after it, and the frames show it. Neither node passes all five tests (my Y check is not better at either, and n3651's dark lane still ends in a point), so both are held out, measured and ready: one line turns them on and the whole-city run for exactly that setting is done. The other ten of the twelve are out of the rule's reach: five have no merge zone at all, three are style G noses whose corner is the ramp's own angle, two are two-lane exits that need a mirror taper. The nose cut was measured at 12 more nodes and not taken: the gate's rows fall, the frames from the seat are the same. Step 3 and item 4 are not done. **A build that takes this branch needs a full city re-bake** (it already did for n2296).
+
+## What the twelve worst numbers really are (measured tonight; this corrects my hand-back of 20:15)
+I wrote that the 3 to 5.6 m jogs were "in the ramp's outer edge at its nose". A probe of the model at every zone (`PSX_MERGES_ZONEPROBE=1`) and the gate's quad dump at two noses say otherwise:
+- **The model is continuous at every nose.** The host's widened edge half a metre before N is the ramp's own outer edge to within 2 cm at all 11 zones probed (n266, n267, n570, n618, n932, n2296, n2861, n3301, n3651, n4134, n10167).
+- **n3651's 3.9 m is not a nose step.** From N on, my check's "outer pavement edge" hops from the ramp's edge to I-77's right pavement edge, which runs 3.4 m beside it there (the grass strip between them ends). The hop is the gore of the NEXT merge, read as a step. The check is not changed (rule); its number at n3651 is reported beside a direct trace below.
+- **Five of the twelve have no merge zone at all** (n2865, n2938, n2947, n2273, n3306: twin deck and the other reject rules): the ramp's ribbon is clipped at the host's edge as before the zones existed. No nose rule reaches them until a zone is built there.
+- **What IS wrong at a nose, by kind:**
+  1. A zone that is a taper from its nose (ramp into ramp at 40 mph: n3651, n266, n618): the outer edge and its line arrive at the ramp's angle, turn parallel to the host AT N (a corner of 4 to 6 deg) and leave on a smoothstep S. This is the "wavy" yellow line at n3651. **The nose rule below removes it.**
+  2. The host's edge line painted across the nose's 2 cm span and the ramp's square end lying over the host (the gate's SURFACE, KINK and "3.66 m sideways in 4 m" SHIFT rows at noses). **The nose cut (CUT, from 12-09) removes it; it now has its own node set.**
+  3. A style G zone (OSM adds the lane: n267, n570, n4134, n3301, n2861): the corner at N is the ramp's own angle to the freeway (5.6 to 28 deg). Only turning the ramp removes it (the one-curve turn, step 3). Not done.
+  4. A two-lane exit where the trunk hands its own lanes over (n932, n10167): the aux taper and the trunk's own lane ease are two curves of different lengths; their sum wobbles 0.9 m over 100 m at n932, and the edge notches in 1.07 m over the 8 m from the node to N. One taper made it WORSE there (tried; gate +4 SHIFT, +1 SURFACE at n932). It needs the aux made the mirror of the trunk's ease. Not done.
+
+## What is in code
+- `LineModel.Ease.auxOne / auxTan`, `LineModel.AuxOne`: THE ONE-TAPER NOSE. The aux lane's outer pavement edge and its edge line run from the ramp's own outer edge at N to nothing on one cubic over the zone's whole length: the ramp's direction at N, the host's at the end. The zone's end and the host pieces that carry it are the same; the host's own lanes and lines do not move.
+- `CityMeshes.MergeNoseAt` (MergeAlign.cs): where it applies. Only a style T zone of ONE lane that is a taper from its nose already (a full-width run, the owner's "EXTEND TO DOT LENGTH", stays as it is), and only where tan(angle) x length / width is between 1 and 3 (one curve tangent to the ramp; flatter, the old S is as good; steeper, the taper is spent in its first metres: measured at n618, 29 deg, gate KINK +1). `PSX_CITY_MERGEFIX_NOSE` = 0 / all / unset (the set); `PSX_CITY_MERGEFIX_NOSENODES=a,b` replaces the set for a measuring run.
+- `CityMeshes.MergeCutNodes`: the nose cut's own set beside the alignment's (`PSX_CITY_MERGEFIX_CUTNODES=a,b` replaces the extra nodes).
+- `CityAudit.Merges.cs`: `PSX_MERGES_ZONEPROBE=1` with `PSX_MERGES_NODES` writes `city_sanity_merges_zoneprobe_<tag>.txt` (each zone's nose, widths, taper; the host's extents through the zone).
+- Both sets are read on first use, not in the type initializer (the 585f936a fault). Every commit pushed tonight was run once from the code default first.
+
+## Node by node
+| node | loop place | its zone | status | measured, OLD > NEW | why |
+|---|---|---|---|---|---|
+| n3651 | u06050 | style T, 1 lane, 4.6 deg, a taper from its nose | **HELD OUT, measured and ready** | the outer (yellow) line's sharpest turn at the nose 4.7 > under 2.0 deg (traced from the check's dump). My check as defined: edge 3.93 > 5.80 m, corner 22.9 > 35.3 deg, Y2 0 > 1: it reads I-77's pavement edge, and the hop onto it is now 12 m past the node (4.4 m, where the two pavements meet) instead of at the nose (3.4 m) | Y not better (it reads worse). Gate on its tiles the same count, no class up (a 1.2 deg KINK gone, a 0.8 deg one new, both on I-77's edge); rounds B and C the same; zone kept. By eye: the yellow line runs to the merge in one curve and the grey bay left of it is gone, BUT the dark lane still ends in a point at the nose: better, not yet one smooth road |
+| n266 | u07950 | style T, 1 lane, 5.8 deg, a taper from its nose | **HELD OUT, measured and ready** | the outer (yellow) line's turn at the nose 4.3 > 0.9 deg (trace). My check: the same (5.59 m, 34.2 deg: not this line) | Y not better (unchanged). Gate: no row changed near it; rounds B and C the same; zone kept. By eye: the yellow line's kink before the split is one curve and the split reads smooth |
+| n618 | u04950 | style T, 1 lane, 29 deg | OUT | nose rule tried: check 0.67 > 0 m, 22.2 > 17.4 deg, but gate KINK +1 (4.5 deg in the lane line) and the taper is spent early (4.55 m in 47 m where it was 4.54 m in 72 m) | the ramp meets its host at 29 deg; the rule's angle guard now leaves it. The cut alone: a square ribbon end gone in the gate, nothing to see from the seat |
+| n932 | u02250 | style T, 2 lanes, 10 deg; the trunk hands two lanes over | OUT | nose rule tried: the outer line's corner at the nose 9.1 > 2.4 deg (trace), but the trunk's edge bulges in before the node: gate 4 SHIFT, 1 SURFACE, 1 WIDTH new (2 WIDTH, 1 SHIFT gone); check Y2 0 > 1 | needs the mirror taper (next step 1) |
+| n10167 | u08050 | style T, 2 lanes, 5.8 deg | OUT | nose rule tried: check corner 5.0 > 0 deg, gate 4 SHIFT gone and 1 new; but two lanes tapering together leave 2.7 m of lane at the node for a two-lane exit | a two-lane zone is outside the rule |
+| n2296 | u03150 | style T, 1 lane, 1.0 deg, a 44 m full-width run | as it is | nose rule tried: check 0.8 > 0.0 deg; gate rows the same (the 2.84 m in 26 m row stays) | no gain, and the full-width lane would go: the rule leaves a zone with a full-width run |
+| n570 | u08150 | style G, 28.4 deg, 10 m from the node | OUT | the cut: the same | the ramp leaves at 28 deg; only the ramp's own turn changes the corner |
+| n267 | u07650 | style G, 5.6 deg | OUT | the cut: the same | as n570; its ramp is n266's other leg |
+| n2861 | u04950 | style G, 7.2 deg, a two-lane ramp | OUT | the cut: its own nose the same; the OTHER nose on its host e2036, 900 m east, loses a 34.8 deg point and a 3.66 m in 4 m step | nothing to see from the seat |
+| n3301 | u08650 | style G, 18 deg, 10 m from the node | OUT | the cut at every nose: gate CONT +1 there | the ramp's own turn |
+| n2865, n2938, n2947, n2273, n3306 | u04950, u06750, u06250, u02550, u00150 | NO merge zone | OUT | nothing changed | the reject rules (twin deck and others) build no zone there: no nose to redraw |
+| n794, n412, n2065, n4134 (not of the twelve) | u02250, u07750, u08050, u07650 | style G | the cut tried, NOT taken | gate: the edge line's 3.40 m in 4 m gone at n794; a square ribbon end gone at n412 and n2065; n4134's corner 10.5 > 8.9 deg in my check | the frames from the seat are the same to the pixel (n794, n412) or within 0.02 % (n2065, n4134) |
+
+**To turn the two held-out nodes on:** `CityMeshes.MergeAlign.cs`, `MergeNoseNodes`, `new int[] { }` -> `new int[] { 3651, 266 }` (or `PSX_CITY_MERGEFIX_NOSENODES=3651,266` at the bake). The numbers below headed "with the two nodes on" are from exactly that setting (commit 6b94a16c).
+**What my check reads at n3651, and why it rises:** its "outer pavement edge" is not the ramp's from the point where the ramp's pavement comes within reach of I-77's; it then follows I-77's edge. Before, that hop was at the nose (3.4 m); with the rule the ramp's own edge runs on smoothly for 66 m and the hop is where the two pavements really meet (4.4 m). The number goes up because the hop is bigger. Y2 0 -> 1 at n3651: the merged lane is over 5.5 m wide for the first 16 m past the nose now (40 m before); the check excused the old one as a taper and does not excuse the new one, and I did not trace why. I did not change the check.
+**The trial with the cut** (the nose rule at n3651 + n266 and the cut at n794, n2861, n618, n3651, n1525, n507, n4134, n267, n412, n10167, n2065, n366, against 19ccff32): line gate on the loop's 66 tiles 1423 -> 1415 rows (KINK 375 -> 373, SHIFT 162 -> 160, SURFACE 13 -> 9, every other class the same, no class up); round B's items the same 70 (M1 6, M2 11, M3 3, M4 40, M5 0, M5d 0), concrete pieces 15981 -> 15987 (the rail-end rule at the cut nodes); round C S1 82 
+ 82 rows, 308 
+ 308 m; all 834 merge zones kept; my check changed only at n3651, n4134 (10.5 -> 8.9 deg), n412 (9.9 -> 9.8), n2065 (4.8 -> 4.5). Frames from the seat at the cut nodes: not one pixel differs at n794, n2861, n412, n10167, n267, n366, n507; under 0.06 % at n618, n2065, n4134, n1525.
+
+## Whole city and the gate, OLD (code default 19ccff32) | NEW (code default b3f9390e)
+**The default (b3f9390e, nothing added):** the same city as 19ccff32; run from the default at 12 loop nodes after the last commit, every number as before (see below).
+**With the two nodes on (6b94a16c), whole city, 2526 places, OLD 
+ NEW:** Y1 >= 0.3 / 1 / 1.8 m 1294 / 1170 / 1034 
+ 1294 / 1170 / 1034; Y1k 2142 places, 8938 points 
+ 2142 places, 8933 points; Y2 299 stretches at 264 places 
+ 300 at 265; Y3 9 places, 134 m 
+ 9 places, 134 m. Exactly one place differs: n3651 (edge 3.93 -> 5.80 m, corner 22.9 -> 35.3 deg, Y2 0 -> 1: the reading explained above). n266 and every other place the same.
+**With the two nodes on, the line gate:** the loop's 66 tiles 1423 -> 1423 rows, every class the same (one KINK of 1.2 deg gone, one of 0.8 deg new, both on I-77's right edge beside n3651); the 8 tiles round the two nodes 102 -> 102, every class the same.
+
+## Pictures (JPG; raw PNGs deleted) `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\round3\a\sheets_v\`
+- `A_n3651L_noon.jpg`, `A_n3651L_night.jpg`: n3651 from the loop's own ramp, OLD 
+ NEW with the zoomed crop and its LOOK FOR line (NEW = the rule at the two nodes, frames of commit 6b94a16c; HELD OUT).
+- `A_n266N_noon.jpg`, `A_n266N_night.jpg`: n266, the same.
+- `A_cut_n794_noon_no_change.jpg`: the nose cut TRIED at n794, NOT taken: a no-change check (not one pixel differs).
+- Scratch tools that made the numbers: `line_shape.py` (the outer line traced in the world frame from the check's dump), `gate_tiles.py`, `diff_boxes.py`, in the folder above `sheets_v`.
+
+## What did not follow the road
+- With the two nodes on, at n3651 and n266 only the widening's profile changes: the roads' centre lines, the host's own lanes and lines, lamps, signs and trees stand where they stand. The grass follows the new pavement edge in the frames (the grey bay at n3651 is grass now).
+- NOT measured against the new edge: a tree or a lamp at the old edge of the bay (none in the four frames).
+- Round B's check was run with the nose rule at both nodes (and the cut at 12): items the same. Not run again without the cut.
+
+## NOT done, NOT verified
+- **Step 3 (the one-curve turn further out at the seven "no room" nodes): not started.** The map's ramp meets the freeway 9 to 35 m from the node at 11 to 19 deg; a tangent turn there moves the ramp 8 m and more, far over the 4 m cap, and each node needs its own check against the county pavement.
+- **Item 4, n2296's short SHIFT row (2.84 m in 26 m): not fixed.** The one-taper rule was tried at n2296: the row stays (it is the gore's two lines closing, not the taper), and the rule would take away the 44 m full-width lane there, so n2296 keeps its profile.
+- Nothing was built or played. Editor frames only. Performance not measured (no geometry is added: the same sections, other offsets).
+- Round B's and round C's checks ran on the trial (the nose rule at the same two nodes plus the cut at 12 nodes), not again on the final default, which is the trial without the cut. The outer-line trace is a script on the check's dump, not a class of the check.
+
+## OPEN
+- The twelve: n932 and n10167 (two-lane exits: the mirror taper); n570, n267, n3301, n2861 (style G: the ramp's own angle at the nose, 5.6 to 28 deg); n2865, n2938, n2947, n2273 (no merge zone; n3306 too); n618 (29 deg: a junction mouth in shape); n3651 and n266 (the rule ready, held out; n3651 also needs its dark lane's end and its gore lines).
+- The two-tone pavement at a nose (a ramp's darker surface ends on the nose's cross-line where the host's lighter one takes over): at n3651 it is now the most visible thing left. A surface matter, not a shape.
+- The gore side at n3651: the ramp's own right edge line ends 8 m before N and the other ramp's line comes in at 6 deg; the two should close as one V.
+- My check's outer edge takes a neighbouring road's edge where two pavements touch (n3651). It should read only the merge's own ribbons; the old number must be reported beside the new one when that is done.
+- From before, unchanged: n2958's zone rule, CUT at every nose not proven (CONT, SJOG, STEP up on the loop), `thru` / `all` opt-in.
+
+## Next three steps
+1. The mirror taper at two-lane exits (n932, n10167, and the "EXIT ONLY" kind city-wide): aux = the trunk's full width minus its own eased width, so the outer edge is one straight line into the ramp.
+2. A zone at the five nodes that have none (the twin-deck reject at n2865 first), then the same nose rules there.
+3. The ramp's own turn at the style G noses (n4134 and n10167 came closest on 12-13: corner 10.5 > 2.3 and 5.0 > 0 deg), with the shoulder's ease after the nose made long enough not to read as a second curve.
+
 # ROUND A 12-13 evening (agent city-merges3; branch `city-merges3` = origin/mountain-nm ed4328c5 + 5 commits, code 19ccff32; PUSHED, NOT merged, NOT built): the other highway merges on the Uptown Loop - ONE node added (n2296), 28 tried and left out with their reasons; the n2302 method does not reach most of them
 
 **The owner, 12-13 (as the coordinator passed it on):** "Both", to the offer "the other highway merges on the Uptown Loop". **Roads first:** the road's shape was laid first at every node tried; barriers, lines and signs were re-checked after, none hand-fitted.
