@@ -6514,6 +6514,11 @@ namespace PSXRacing.LifeSim
         void BuildBuyDetail()
         {
             if (buyTarget == null) { tab = "market"; Rebuild(); return; }
+            // THE HOUSE MENU (owner, 2026-12-13, PC113: "player should never have to
+            // scroll down to see options off screen"): the advert on one screen,
+            // the car on the left, its words and GO AND SEE IT / BACK on the right
+            // (LifeHomeScreen.Desktop.cs). LAB OFF: the page below, as it was.
+            if (HomeMenu.On) { BuildAdvertOneScreen(); return; }
             var listing = buyTarget;
             var spec = CarCatalog.Get(listing.specId);
             float y = -20f;

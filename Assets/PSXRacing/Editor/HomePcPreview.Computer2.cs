@@ -123,8 +123,8 @@ namespace PSXRacing.EditorTools
                 // The box's four corners, a pixel in: the page behind the glyphs.
                 var samples = new List<float>();
                 Color bg = Color.black;
-                foreach (var pt in new[] { new Vector2(r.xMin + 1.5f, r.yMin + 1.5f), new Vector2(r.xMax - 1.5f, r.yMin + 1.5f),
-                                           new Vector2(r.xMin + 1.5f, r.yMax - 1.5f), new Vector2(r.xMax - 1.5f, r.yMax - 1.5f) })
+                foreach (var pt in new[] { new Vector2(r.xMin + 4.5f, r.yMin + 4.5f), new Vector2(r.xMax - 4.5f, r.yMin + 4.5f),
+                                           new Vector2(r.xMin + 4.5f, r.yMax - 4.5f), new Vector2(r.xMax - 4.5f, r.yMax - 4.5f) })
                 {
                     int x = Mathf.Clamp(Mathf.RoundToInt(pt.x), 0, tex.width - 1), y = Mathf.Clamp(Mathf.RoundToInt(pt.y), 0, tex.height - 1);
                     if (x < area.xMin || x > area.xMax || y < area.yMin || y > area.yMax) continue;
@@ -326,7 +326,7 @@ namespace PSXRacing.EditorTools
                 P("computer_event_page", "computer", F(("pcView", "site"), ("pcPlace", "event:rookie")));
                 P("phone", "phone");
                 P("phone_call_tow", "phone", F(("phonePlace", "tow")));
-                if (s.newspaper.Count > 0) P("advert", "buy", F(("buyTarget", s.newspaper[0]), ("phoneDoor", "market")));
+                if (s.newspaper.Count > 0) P("advert", "buy", F(("buyTarget", s.newspaper[0]), ("buyFrom", "market"), ("phoneDoor", "market")));
                 P("classifieds", "market", F(("phoneDoor", "market")));
                 P("car_menu", "carmenu", gc);
                 P("car_specs", "specs", gc);
@@ -334,7 +334,7 @@ namespace PSXRacing.EditorTools
                 P("car_paint", "paint", gc);
                 P("car_tune", "tune", gc);
                 P("car_setup", "setup", gc);
-                P("car_inspect", "inspect", gc);
+                P("car_inspect", "inspect", s.ActiveCar != null ? F(("inspectCarId", s.ActiveCar.id)) : null);
                 P("toolbox", "toolbox", gc);
                 P("stored_parts", "parts");
                 P("stored_wheels", "wheels");
@@ -343,6 +343,9 @@ namespace PSXRacing.EditorTools
                 P("bills", "bills");
                 P("job", "jobs");
                 P("options", "options");
+                P("rivals", "rivals");
+                P("calendar", "calendar");
+                P("video_store", "videostore");
                 P("drive", "drive");
                 P("book_a_race", "prerace");
                 P("events", "events");

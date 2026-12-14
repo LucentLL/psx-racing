@@ -273,7 +273,7 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void BuildPcStart()
         {
-            PcDesktop("Start");
+            PcDesktop(pcView == "map" ? "LOL Navigator" : pcView == "site" && Places.ById(pcPlace) != null ? Places.ById(pcPlace).name : null);
             float H = BodyH - PcTaskH;
             var items = new List<PcMenuItem>();
             string title = "";
@@ -405,11 +405,15 @@ namespace PSXRacing.LifeSim
             PcToolbar(ref y, x0, cw, PcGoDesktop, true, null, "lol://maps/charlotte      " + known.Count + " places you know", 0f);
 
             PcMapLegend(x0, ref y, cw);   // the standing's colours and marks (round RELATIONS)
-            const float RowH = 40f, RowGap = 2f;
+            const float RowGap = 2f;
+            float RowH = 40f;
             float areaTop = y, areaH = Mathf.Max(120f, areaTop - (top - h + 10f));
             float colW = Relations.On ? 356f : 324f;
             // A short window (a phone) gives the list two columns; a tall one keeps the map wide.
             int maxCols = areaH < 300f && cw > 1000f ? 2 : 1;
+            // A list one or two rows too long for its room takes a slightly lower row before it takes a second page.
+            int fit40 = Mathf.FloorToInt((areaH - 28f + RowGap) / (40f + RowGap)) * maxCols, fit36 = Mathf.FloorToInt((areaH - 28f + RowGap) / (36f + RowGap)) * maxCols;
+            if (known.Count > fit40 && known.Count <= fit36) RowH = 36f;
             var g = PcFit(known.Count, maxCols * colW + (maxCols - 1) * 6f, areaH - 28f, colW, RowH, RowGap, maxCols, ref pcListPage);
             float listW = g.cols * colW + (g.cols - 1) * 6f;
             float mapW = cw - listW - 10f;
@@ -515,7 +519,7 @@ namespace PSXRacing.LifeSim
             float x0 = left + 10f, cw = w - 20f;
             bool isEvent = p.kind == PlaceKind.Event;
             bool evLook = isEvent || p.kind == PlaceKind.EventBoard;
-            const float PageBtn = 92f;
+            const float PageBtn = 124f;
             float barY = y;
             float freeRight = PcToolbar(ref y, x0, cw, PcSiteBack, false, !isEvent && p.HasPhone ? p : null,
                 "lol://www." + p.site + ".lol/", evLook ? 0f : PageBtn * 2f + 12f);
@@ -601,9 +605,83 @@ namespace PSXRacing.LifeSim
                     if (inner != null) inner.anchoredPosition = new Vector2(0f, pcPageScroll * over);
                 }
                 PcButton("PAGE UP", freeRight + 6f, barY, PageBtn, 40f, () => Turn(-1f)).gameObject.name = "Btn_PAGE UP";
-                PcButton("PAGE DN", freeRight + 12f + PageBtn, barY, PageBtn, 40f, () => Turn(1f)).gameObject.name = "Btn_PAGE DOWN";
+                PcButton("PAGE DOWN", freeRight + 12f + PageBtn, barY, PageBtn, 40f, () => Turn(1f)).gameObject.name = "Btn_PAGE DOWN";
             }
             else pcPageScroll = 0f;
+        }
+
+        // ---------------- the advert, on one screen ----------------
+
+        /// <summary>
+        /// A car in the paper (the owner's third screenshot: GO AND SEE IT and
+        /// BACK sat under the picture, below the fold). One screen: the car on
+        /// the left, as tall as the page; on the right what the advert says,
+        /// and at the column's foot, fixed, GO AND SEE IT and BACK. The car is
+        /// bought at the seller's, so there is no till here.
+        /// </summary>
+        void BuildAdvertOneScreen()
+        {
+            var listing = buyTarget;
+            var spec = CarCatalog.Get(listing.specId);
+            float budget = BodyH - MenuKit.ScrollPad - 2f;
+            float lw = Mathf.Floor(ColW * 0.56f), gap = 22f;
+            float rx = ColL + lw + gap, rw = ColW - lw - gap;
+            float y = -10f;
+
+            // ---- left: the car ----
+            bool stage = false;
+            if (spec != null)
+            {
+                Viewer.Show(spec);
+                Viewer.Dress(VisitCar());   // a car already looked over: as the visit holds it
+                var def = Viewer.Shown;
+                if (Showroom.On && def != null)
+                {
+                    var card = Showroom.From(spec, spec.name, def, Paint.FactorySkin(spec, def));
+                    Showroom.Build(body, Viewer, card, ColL, lw, y, budget + y, 0, 1, null);
+                    stage = true;
+                }
+                else CarViewPanel(spec, ColL + lw * 0.5f, y, lw, Mathf.Min(budget + y, 320f));
+            }
+
+            // ---- right: what the advert says ----
+            float ry = y;
+            void Line(string s, Color c, bool bold = false)
+            {
+                MenuKit.Para(body, s, 20, new Vector2(0.5f, 1f), new Vector2(rx, ry), out float h, TextAnchor.UpperLeft, c, rw, bold);
+                ry -= h + 6f;
+            }
+            if (!stage) Line(listing.displayName, MenuKit.Accent, true);
+            else Line("FOR SALE IN THE HERALD", MenuKit.Accent, true);
+            if (spec != null)
+            {
+                Line(CarSpec.ToHp(spec.hp) + " hp  ·  " + spec.kg + " kg  ·  " + spec.drv + " · " + DriveSide.Label(spec.id) +
+                     "  ·  " + spec.gears + "-speed  ·  " + spec.modelYear + "  ·  " +
+                     Mathf.RoundToInt(SpeedUnits.FromKmh(spec.topSpeedMps * 3.6f)) + SpeedUnits.Suffix, Color.white);
+                string boost = spec.IsTurbo ? "turbo" : spec.IsSupercharged ? "supercharged" : "naturally aspirated";
+                string engine = string.IsNullOrEmpty(spec.eType) ? "engine" : spec.eType;
+                Line(engine + (spec.dispCc > 0 ? "  ·  " + spec.dispCc + "cc" : "") + "  ·  " + boost +
+                     (spec.IsBuiltToTune ? "  ·  " + Upgrades.AlreadyBuilt(spec).ToLowerInvariant()
+                                         : "  ·  builds to " + CarSpec.ToHp(spec.builtHp) + " hp"), MenuKit.Dim);
+            }
+            Line(listing.odoMiles.ToString("N0") + " miles  ·  condition " + listing.cond + "  ·  asking " + MenuKit.Money(listing.price), Color.white);
+            if (listing.problem.Length > 0)
+                Line("! SELLER DISCLOSES: " + listing.problem + " - priced 45% under book, and you will be fixing it.", MenuKit.Bad);
+            if (S.cars.Count >= Room.GarageSlots(S))
+                Line("Garage is full (" + Room.GarageSlots(S) + "). Sell something first.", MenuKit.Bad);
+            Line("You buy it at the seller's, in person.", MenuKit.Accent);
+
+            // ---- the column's foot, fixed: the visit, and the way back ----
+            float backTop = -(budget - 46f), goTop = backTop + 56f;
+            bool paper = S.newspaper.Contains(listing);
+            if (paper)
+            {
+                var target = listing;
+                MenuKit.Button(body, "GO AND SEE IT  (an afternoon)", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(rx, rw), goTop),
+                    new Vector2(rw, 50f), () => DriveToSeller(target), 18, GoBg);
+            }
+            MenuKit.Button(body, "BACK", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(rx, rw), backTop), new Vector2(rw, 46f),
+                () => { buyTarget = null; tab = buyFrom; Rebuild(); }, 18);
         }
 
         // ---------------- the phone ----------------
@@ -654,7 +732,7 @@ namespace PSXRacing.LifeSim
                 bool debugRow = S.debugMode && !Places.IsKnown(S, Places.TestPlaceId);
                 float top = -54f, areaH = top - foot - (debugRow ? 50f : 0f);
                 const float TileH = 66f, Gap = 8f;
-                var g = PcFit(list.Count, W, areaH, 290f, TileH, Gap, 4, ref phoneListPage);
+                var g = PcFit(list.Count, W, areaH, 344f, TileH, Gap, 4, ref phoneListPage);
                 int first = g.page * g.perPage, shown = Mathf.Min(g.perPage, list.Count - first);
                 int cells = shown + (g.paged ? 1 : 0);
                 for (int c = 0; c < cells; c++)
@@ -719,14 +797,17 @@ namespace PSXRacing.LifeSim
 
             // The options: one column up to four, two beyond; what does not fit waits behind MORE.
             var opts = PhoneOptions(p);
-            bool anySub = false;
-            foreach (var o in opts) if (!string.IsNullOrEmpty(o.sub)) anySub = true;
             const float OGap = 6f;
-            float minH = anySub ? 54f : 44f;
             float optTop = yy, optH = optTop - (foot + FootH + 10f);
             int cols = opts.Count > 4 ? 2 : 1;
+            if (cols == 1 && opts.Count > Mathf.Max(1, Mathf.FloorToInt((optH + OGap) / (44f + OGap)))) cols = 2;
+            float ow = cols == 2 ? (W - 10f) * 0.5f : Mathf.Min(W, 820f);
+            // A label too long for its cell goes on two lines (never cut): the cells are then all two lines high.
+            bool tall = false;
+            for (int i = 0; i < opts.Count; i++)
+                if (!string.IsNullOrEmpty(opts[i].sub) || EvTextW("8   " + opts[i].label, 20, true) > ow - 28f) tall = true;
+            float minH = tall ? 56f : 44f;
             int rowsFit = Mathf.Max(1, Mathf.FloorToInt((optH + OGap) / (minH + OGap)));
-            if (cols == 1 && opts.Count > rowsFit) cols = 2;
             int capacity = Mathf.Min(cols * rowsFit, 8);
             bool paged = opts.Count > capacity;
             int perPage = Mathf.Max(1, capacity - (paged ? 1 : 0));
@@ -736,7 +817,6 @@ namespace PSXRacing.LifeSim
             int cellsOpt = shownOpt + (paged ? 1 : 0);
             int rowsUsed = Mathf.Max(1, Mathf.CeilToInt(cellsOpt / (float)cols));
             float oh = Mathf.Clamp((optH - OGap * (rowsUsed - 1)) / rowsUsed, minH, 62f);
-            float ow = cols == 2 ? (W - 10f) * 0.5f : Mathf.Min(W, 820f);
             for (int c = 0; c < cellsOpt; c++)
             {
                 int col = c % cols, row = c / cols;
@@ -751,19 +831,28 @@ namespace PSXRacing.LifeSim
                     break;
                 }
                 var o = opts[firstOpt + c];
-                bool twoLine = !string.IsNullOrEmpty(o.sub);
-                var b = MenuKit.Button(body, twoLine ? "" : (c + 1) + "   " + o.label, new Vector2(0.5f, 1f), pos, size, o.act, 18,
+                string line1 = (c + 1) + "   " + o.label, line2 = o.sub;
+                if (string.IsNullOrEmpty(line2) && EvTextW(line1, 20, true) > ow - 28f)
+                {
+                    // Break at the last space the first line has room for.
+                    int cut = -1;
+                    for (int i = line1.Length - 1; i > 4; i--)
+                        if (line1[i] == ' ' && EvTextW(line1.Substring(0, i), 20, true) <= ow - 28f) { cut = i; break; }
+                    if (cut > 0) { line2 = line1.Substring(cut + 1).Trim(); line1 = line1.Substring(0, cut).TrimEnd(' ', '-', ','); }
+                }
+                bool twoLine = !string.IsNullOrEmpty(line2);
+                var b = MenuKit.Button(body, twoLine ? "" : line1, new Vector2(0.5f, 1f), pos, size, o.act, 18,
                     o.act != null ? (Color?)null : MenuKit.BtnBgDisabled);
                 b.gameObject.name = "Btn_phoneopt_" + (firstOpt + c + 1);
                 if (twoLine)
                 {
-                    // Two lines in one button: what the option does, and the long name it is about.
-                    MenuKit.FitOneLine(MenuKit.Label(b.transform, (c + 1) + "   " + o.label, 20, new Vector2(0.5f, 0.5f), new Vector2(0f, 12f),
-                        TextAnchor.MiddleCenter, Color.white, ow - 24f, 26f, bold: true), ow - 24f);
-                    MenuKit.FitOneLine(MenuKit.Label(b.transform, o.sub, MenuKit.Tiny, new Vector2(0.5f, 0.5f), new Vector2(0f, -13f),
-                        TextAnchor.MiddleCenter, MenuKit.Accent, ow - 24f, 24f), ow - 24f);
+                    // Two lines in one button: what the option does, and the rest of it (a long car name, a price).
+                    Color c1 = o.act != null ? Color.white : MenuKit.Dim;
+                    MenuKit.FitOneLine(MenuKit.Label(b.transform, line1, 20, new Vector2(0.5f, 0.5f), new Vector2(0f, 13f),
+                        TextAnchor.MiddleCenter, c1, ow - 24f, 26f, bold: true), ow - 24f);
+                    MenuKit.FitOneLine(MenuKit.Label(b.transform, line2, MenuKit.Tiny, new Vector2(0.5f, 0.5f), new Vector2(0f, -13f),
+                        TextAnchor.MiddleCenter, o.act != null ? MenuKit.Accent : MenuKit.Dim, ow - 24f, 24f), ow - 24f);
                 }
-                else MenuKit.FitOneLine(b.GetComponentInChildren<Text>(), ow - 24f);
                 phoneActs.Add(o.act);
             }
             if (fromPage)
