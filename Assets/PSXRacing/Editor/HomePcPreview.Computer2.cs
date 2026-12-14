@@ -324,6 +324,7 @@ namespace PSXRacing.EditorTools
                 P("computer_site_junkyard", "computer", F(("pcView", "site"), ("pcPlace", "junkyard")));
                 P("computer_events_board", "computer", F(("pcView", "site"), ("pcPlace", Places.BoardId)));
                 P("computer_event_page", "computer", F(("pcView", "site"), ("pcPlace", "event:rookie")));
+                P("popup_no_eligible_car", "computer", F(("pcView", "site"), ("pcPlace", "event:eucup"), ("popupPreviewEvent", "eucup")));
                 P("phone", "phone");
                 P("phone_call_tow", "phone", F(("phonePlace", "tow")));
                 if (s.newspaper.Count > 0) P("advert", "buy", F(("buyTarget", s.newspaper[0]), ("buyFrom", "market"), ("phoneDoor", "market")));
