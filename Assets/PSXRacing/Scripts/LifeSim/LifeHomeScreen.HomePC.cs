@@ -637,6 +637,10 @@ namespace PSXRacing.LifeSim
             var spec = car != null ? CarCatalog.Get(car.specId) : null;
             PcPara(car != null ? "Prices quoted for your " + car.displayName + ". A part that does not fit it is priced as a spare for your shelf."
                                : "No car on file: every part is priced as a spare for your shelf.", 20, px, ref y, pw, PcInk);
+            // round MENU-OPEN: the part the yard holds for this player, said first.
+            var heldPart = Junkyard.Held(S);
+            if (heldPart != null)
+                PcPara("HELD FOR YOU: " + YardHoldLine(heldPart) + " Pay at the yard's counter.", 20, px, ref y, pw, PcInk, bold: true);
             for (int sh = 0; sh < Junkyard.ShelfNames.Length; sh++)
             {
                 var shelf = (Junkyard.Shelf)sh;
@@ -653,7 +657,7 @@ namespace PSXRacing.LifeSim
                     {
                         part.label, Junkyard.GradeWord(part.grade),
                         q.available ? MenuKit.Money(q.price) : MenuKit.Money(Junkyard.RackKeepPrice(part)) + " spare",
-                        days + "d",
+                        Junkyard.IsHeld(S, part) ? "HELD" : days + "d",   // round MENU-OPEN
                     });
                 }
                 PcTable(ref y, px, pw, new[] { "PART", "GRADE", "PRICE", "LEFT" }, new[] { 0.50f, 0.18f, 0.20f, 0.12f },
@@ -921,6 +925,7 @@ namespace PSXRacing.LifeSim
 
         void PhoneHangUp()
         {
+            phoneHoldShelf = HoldNotPicking;
             phonePlace = "";
             phoneFrom = "";
             phoneSaid = "";
@@ -1009,7 +1014,7 @@ namespace PSXRacing.LifeSim
                     }));
                     o.Add(new PhoneOption("HOW DO I BUY?", () =>
                         PhoneSay("\"Cash at the counter, nothing by phone. Drive out, or take a cab: " + cab + ".\"")));
-                    o.Add(new PhoneOption("HOLD A PART FOR ME - NOT AVAILABLE YET", null));
+                    YardHoldOptions(o);   // round MENU-OPEN: the hold (was a greyed row)
                     break;
                 }
                 case PlaceKind.Dealer:

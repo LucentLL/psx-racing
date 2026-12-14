@@ -48,11 +48,16 @@ namespace PSXRacing.LifeSim
                 string shop = standsHere ? st.name : CarWhere.ShopNameOf(venue);
                 string line = "PAID IN PERSON: this work is ordered and paid for at " + shop + "'s counter, with the car there.";
                 if (st != null) line += " The car is at " + st.name + " - " + CarWhere.ReadyLabel(S, car).ToLowerInvariant() + ".";
+                // round MENU-OPEN: a waiting car can be fetched in another one.
+                if (st != null && CarWhere.WaitingAt(S, car) && S.cars != null && S.cars.Count > 1)
+                    line += " Take a cab there, or drive another car there and swap.";
                 // integrate1: a known hidden shop of this kind has no forecourt in the town.
                 if (st == null)
                     foreach (var hp in Places.Listed(S))
                         if (CarWhere.IsServicePlace(hp) && !hp.isPublic && CarWhere.VenueOfKind(hp.kind) == venue)
-                            line += " Also " + hp.name + ": no forecourt - have the car towed there and take a cab.";
+                            line += Relations.Drivable(S, hp)   // round MENU-OPEN: by road too
+                                ? " Also " + hp.name + ": no sign - drive it there (its door is marked in town), or have it towed there and take a cab."
+                                : " Also " + hp.name + ": no forecourt - have the car towed there and take a cab.";
                 MenuKit.Para(body, line, MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(ColL, y), out float lh,
                     TextAnchor.UpperLeft, MenuKit.Accent, ColW);
                 y -= lh + 10f;
@@ -89,6 +94,7 @@ namespace PSXRacing.LifeSim
                         LifeSimManager.Save();
                         tab = "drive";
                         Rebuild();
+                        Relations.DriveDest = "";
                         Toast("DRIVE TO THE SHOPS AND WALK IN AT " + shop);
                     }) : null, 15, noDrive == null ? GoBg : MenuKit.BtnBgDisabled);
                 drive.gameObject.name = "Btn_counter_drive";
@@ -107,6 +113,7 @@ namespace PSXRacing.LifeSim
                 tow.gameObject.name = "Btn_counter_tow";
                 MenuKit.FitOneLine(tow.GetComponentInChildren<UnityEngine.UI.Text>(), half - 16f);
                 y -= 54f;
+                HiddenDriveRows(ref y, bx, bw, car, venue);   // round MENU-OPEN
                 return;
             }
 
@@ -116,7 +123,13 @@ namespace PSXRacing.LifeSim
             y -= 30f;
             // integrate1: the place's deal, said once above the rows its factor prices.
             RelationsDealLine(here.id, ref y);
-            if (CarWhere.WaitingAt(S, car) && CarWhere.CarAt(S, car, here))
+            var drivenIn = DrivenHere();
+            if (drivenIn != null && drivenIn != car && CarWhere.WaitingAt(S, car) && CarWhere.CarAt(S, car, here))
+            {
+                // round MENU-OPEN: arrived in another car - drive this one home, leave that one.
+                SwapButton(ref y, bx, bw, car, drivenIn, here);
+            }
+            else if (CarWhere.WaitingAt(S, car) && CarWhere.CarAt(S, car, here))
             {
                 bool dead = CrashFates.Undrivable(car);
                 var go = MenuKit.Button(body, dead ? "READY TO COLLECT - IT WON'T DRIVE: CALL THE TOW TRUCK" : "READY TO COLLECT - DRIVE IT HOME",
@@ -150,6 +163,7 @@ namespace PSXRacing.LifeSim
                 leave.gameObject.name = "Btn_counter_leave";
                 MenuKit.FitOneLine(leave.GetComponentInChildren<UnityEngine.UI.Text>(), bw - 20f);
                 y -= 54f;
+                SwapRowsFor(ref y, bx, bw, car, here);   // round MENU-OPEN: or go home in one that waits here
             }
             else if (!CarWhere.CarAt(S, car, here))
             {

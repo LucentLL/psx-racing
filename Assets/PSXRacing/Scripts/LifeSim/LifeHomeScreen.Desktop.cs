@@ -812,7 +812,8 @@ namespace PSXRacing.LifeSim
                     new Vector2(fw, FootH), PhoneBackToPage, 18, GoBg);
 
             // The options: one column up to four, two beyond; what does not fit waits behind MORE.
-            var opts = PhoneOptions(p);
+            if (p.kind != PlaceKind.Junkyard) phoneHoldShelf = HoldNotPicking;
+            var opts = p.kind == PlaceKind.Junkyard && YardHoldPicking ? YardHoldPickOptions() : PhoneOptions(p);
             const float OGap = 6f;
             float optTop = yy, optH = optTop - (foot + FootH + 10f);
             int cols = opts.Count > 4 ? 2 : 1;

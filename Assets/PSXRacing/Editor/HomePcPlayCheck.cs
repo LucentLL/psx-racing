@@ -455,7 +455,8 @@ namespace PSXRacing.EditorTools
             yield return Frames(5);
             Check(n >= 0 && Get<string>("tab") == "phone" && Get<string>("phoneSaid").Contains("Cash at the counter"),
                   "option 2, HOW DO I BUY: at the counter, in person", Get<string>("phoneSaid"));
-            Check(Greyed("Btn_phoneopt_3"), "HOLD A PART is a greyed row (the game has no hold yet)");
+            // round MENU-OPEN: the hold is built (section G1 plays it); the row is live while nothing is held.
+            Check(!Greyed("Btn_phoneopt_3") && ButtonHas("HOLD A PART FOR ME") != null, "HOLD A PART FOR ME is a live row (the hold: section G1)");
             Check(S.money == moneyAtPage && S.pendingParts.Count == jobsAtPage && S.partsShelf.Count == shelfAtPage,
                   "the web page and the phone sold and booked nothing");
             yield return Press(GamepadButton.East);
@@ -821,6 +822,7 @@ namespace PSXRacing.EditorTools
 
             yield return Shops();
             yield return NightShift();
+            yield return MenuOpen();   // round MENU-OPEN
 
             // ================= H. round COMPUTER 3: no option under the fold =================
             HomePcPlayCheck.Section("H. the no-scroll rule in the running game: MY CARS on one screen, the car's menu, a page that turns in screens");
@@ -1164,6 +1166,212 @@ namespace PSXRacing.EditorTools
             Relations.On = false;
             Check(!Places.IsKnown(S, ns) && HomeCalls.TowRefusal(S, car, ns) != null,
                   "relations OFF: THE NIGHT SHIFT is unknown and no tow goes there");
+            Relations.On = true;
+            SetTab("main");
+            yield return Frames(5);
+        }
+
+        /// <summary>The active button with this text anywhere in one of its labels.</summary>
+        static Button ButtonHas(string part)
+        {
+            foreach (var b in UnityEngine.Object.FindObjectsByType<Button>())
+            {
+                if (!b.isActiveAndEnabled) continue;
+                foreach (var t in b.GetComponentsInChildren<Text>())
+                    if (t.text != null && t.text.Contains(part)) return b;
+            }
+            return null;
+        }
+
+        /// <summary>A rack's name up to its long dash (THE BIN, THIS WEEK'S PULLS, THE BACK LOT).</summary>
+        static string RackWords(int sh) => Junkyard.ShelfNames[sh].Split('\u2014')[0].Trim();
+
+        IEnumerator ClickHas(string part, Action<bool> done)
+        {
+            var b = ButtonHas(part);
+            if (b == null) { Note("no button with \"" + part + "\""); done(false); yield break; }
+            var sr = b.GetComponentInParent<ScrollRect>();
+            if (sr != null) { MenuNavWatch.EnsureVisible(sr, (RectTransform)b.transform); Canvas.ForceUpdateCanvases(); yield return Frames(2); }
+            string hit = "not pressed";
+            bool ok = b.interactable && Click(b.gameObject, out hit);
+            yield return Frames(6);
+            if (!ok) Note("\"" + part + "\": interactable " + b.interactable + ", hit " + hit);
+            done(ok);
+        }
+
+        /// <summary>
+        /// G. ROUND MENU-OPEN (2026-12-13): (1) the yard's hold - asked for on
+        /// the phone, HELD FOR YOU on the yard's web page and at its counter,
+        /// paid there; a second one left to lapse; (2) the swap at a counter,
+        /// by pad; (4) the shop page's road to a known hidden shop. (3, the
+        /// insurer on the road, needs a car on a road: the town check plays it.)
+        /// </summary>
+        IEnumerator MenuOpen()
+        {
+            HomePcPlayCheck.Section("G1. menu-open: a hold on a junkyard part - phone, web page, counter, lapse");
+            bool ok = false;
+            Relations.On = true;
+            HomeMenu.On = true;
+            LifeHomeScreen.PcOnline = true;
+            Town.TownReturn.Clear();
+            HomeCalls.TaxiVisitOrd = -1;
+            var car = S.ActiveCar;
+            if (car == null) { Check(false, "a car"); yield break; }
+            foreach (var c in S.cars) c.standAt = "";
+            S.pendingParts.RemoveAll(p => p != null && p.carId == car.id);
+            S.money = Mathf.Max(S.money, 20000);
+            Junkyard.DropHold(S);
+            Junkyard.RefreshStock(S);
+            Check(S.junkyard.Count > 0, "the yard has parts racked", S.junkyard.Count);
+
+            Phone("junkyard");
+            yield return Frames(5);
+            Check(ButtonHas("HOLD A PART FOR ME") != null && ButtonHas("NOT AVAILABLE YET") == null,
+                  "the yard's number: HOLD A PART FOR ME is a live row (it was greyed)");
+            int cash = S.money;
+            yield return ClickHas("HOLD A PART FOR ME", v => ok = v);
+            // (A label draws the long dash of a rack's name as a hyphen: the racks are found by the words before it.)
+            Check(ok && ButtonHas(RackWords(0)) != null && ButtonHas(RackWords(2)) != null && ButtonHas("NEVER MIND") != null,
+                  "pressed: it asks which rack, and NEVER MIND");
+            int shelf = -1;
+            for (int sh = 0; sh < Junkyard.ShelfNames.Length && shelf < 0; sh++)
+                if (Junkyard.OnShelf(S, (Junkyard.Shelf)sh).Count > 0) shelf = sh;
+            yield return ClickHas(RackWords(Mathf.Max(0, shelf)), v => ok = v);
+            var want = shelf >= 0 ? Junkyard.OnShelf(S, (Junkyard.Shelf)shelf)[0] : null;
+            Check(ok && want != null && ButtonHas("HOLD: " + want.label.ToUpperInvariant()) != null, "a rack: its parts, each with grade and price",
+                  want != null ? want.label : "none");
+            if (want == null) yield break;
+            yield return ClickHas("HOLD: " + want.label.ToUpperInvariant(), v => ok = v);
+            Check(ok && Junkyard.Held(S) == want && want.heldUntil == S.day + Junkyard.HoldDays && S.money == cash,
+                  "a part picked: held until the end of the next day, nothing paid on the phone", LifeRules.LogDate(want.heldUntil));
+            Check(TextOnScreen(t => t.Contains("It has your name on it until we close on " + LifeRules.LogDate(want.heldUntil))), "the yard says until when, and that it is cash at the counter");
+            Check(ButtonHas("WHAT ARE YOU HOLDING FOR ME?") != null && ButtonHas("LET THE HOLD GO") != null && ButtonHas("HOLD A PART FOR ME") == null,
+                  "the number now offers WHAT ARE YOU HOLDING FOR ME? and LET THE HOLD GO (one hold at a time)");
+            Check(Junkyard.HoldRefusal(S, S.junkyard.Find(p => p != want)) != null || S.junkyard.Count < 2, "a second hold is refused");
+
+            SetField("pcView", "site");
+            SetField("pcPlace", "junkyard");
+            SetTab("computer");
+            yield return Frames(6);
+            Check(TextOnScreen(t => t.StartsWith("HELD FOR YOU: " + want.label)) && TextOnScreen(t => t == "HELD"),
+                  "the yard's web page: HELD FOR YOU, and HELD in the part's row");
+
+            var yard = Places.ById("junkyard");
+            cash = S.money;
+            HomeCalls.TaxiToPlace(S, yard, "junkyard");
+            int fare = cash - S.money;
+            SetTab("junkyard");
+            yield return Frames(6);
+            Check(TextOnScreen(t => t.StartsWith("HELD FOR YOU")), "at the yard (by cab, " + MenuKit.Money(fare) + "): the part's row says HELD FOR YOU");
+            var spec = CarCatalog.Get(car.specId);
+            var q = Junkyard.GetQuote(S, car, spec, want);
+            int price = q.available ? q.price : Junkyard.RackKeepPrice(want);
+            cash = S.money;
+            yield return ClickRow("Btn_yard_" + want.shelf + "_" + want.label);
+            Check(S.money == cash - price && !S.junkyard.Contains(want) && Junkyard.Held(S) == null,
+                  "collected: paid at the yard, the yard's own price, and it is off the list", MenuKit.Money(cash - S.money) + " of " + MenuKit.Money(price));
+            HomeCalls.TaxiVisitOrd = -1;
+
+            // A second hold, left to lapse.
+            if (S.junkyard.Count > 0)
+            {
+                var left = S.junkyard[0];
+                Check(Junkyard.Hold(S, left) == null, "a second hold, after the first was collected");
+                int pts = Relations.Points(S, "junkyard");
+                int until = left.heldUntil, logN = S.calendarLog.Count;
+                for (int i = 0; i < 30 && S.day <= until; i++) LifeRules.SpendActivitySlot(S, LifeRules.ActErrand);
+                bool said = false;
+                for (int i = logN; i < S.calendarLog.Count; i++) said |= S.calendarLog[i].Contains("lapsed");
+                Check(S.day > until && !Junkyard.IsHeld(S, left) && Junkyard.Held(S) == null && said,
+                      "not collected: the day after next it has lapsed, and the diary says so", "day " + S.day + ", held to " + until);
+                Check(Relations.Points(S, "junkyard") == pts + Junkyard.HoldLapsePoints, "and the standing with the yard is down " + (-Junkyard.HoldLapsePoints),
+                      pts + " -> " + Relations.Points(S, "junkyard"));
+            }
+
+            // ---- the swap ----
+            HomePcPlayCheck.Section("G2. menu-open: collect a car by arriving in another one");
+            OwnedCar other = null;
+            foreach (var c in S.cars) if (c != car && !CarWhere.Away(S, c) && !CrashFates.Undrivable(c)) { other = c; break; }
+            if (other == null)
+            {
+                var sp2 = CarCatalog.Get(car.specId);
+                other = CarMarket.MakeOwnedCar(S, sp2, 80, 20000f, sp2.price);
+                if (!S.cars.Contains(other)) S.cars.Add(other);
+                Note("(placed: a second car was put in the garage for the swap)");
+            }
+            car.faults.Clear();
+            car.standAt = "mechanic";   // A waits at the mechanic's, its work done
+            S.activeCar = other.id;
+            SetField("garageCarId", car.id);
+            SetTab("service");
+            yield return Frames(5);
+            Check(TextOnScreen(t => t.Contains("or drive another car there and swap")), "at home, A at the mechanic's: the page says a cab, or another car and a swap");
+            Town.TownReturn.Pending = true;
+            Town.TownReturn.VenueName = CarWhere.MechanicName;
+            Town.TownReturn.CarId = other.id;
+            Note("(placed: the forecourt is set as the door sets it - B driven to " + CarWhere.MechanicName + "; the drive's scene load is not played)");
+            SetField("garageCarId", other.id);
+            SetTab("service");
+            yield return Frames(5);
+            string swapName = "Btn_counter_swap_" + car.id;
+            Check(Find("Btn_counter_leave") != null && Find(swapName) != null,
+                  "at the counter in B: LEAVE IT HERE, CAB HOME and, beside it, DRIVE A HOME / LEAVE B HERE");
+            Check(TextOnScreen(t => t.StartsWith("DRIVE ") && t.EndsWith(" HOME")) && TextOnScreen(t => t.StartsWith("LEAVE ") && t.EndsWith(" HERE")),
+                  "the button names both cars");
+            int presses = -2;
+            yield return PadTo(swapName, n => presses = n);
+            Check(presses >= 0, "a pad reaches the swap button", presses + " presses");
+            cash = S.money;
+            if (presses >= 0) yield return Press(GamepadButton.South);
+            else { Note("(the pad did not reach it: the pointer presses it instead)"); yield return ClickRow(swapName); }
+            yield return Frames(6);
+            Check(car.standAt == "" && other.standAt == "mechanic" && S.activeCar == car.id && !Town.TownReturn.Pending && S.money == cash,
+                  "pressed (pad A): A is home and the car driven, B stands at " + CarWhere.MechanicName + ", nothing charged",
+                  "A at '" + car.standAt + "', B at '" + other.standAt + "'");
+            Check(Get<string>("tab") == "garage" && CarWhere.WaitingAt(S, other) && CarWhere.AwayJob(S, other) == null,
+                  "MY CARS: B waits there with no job", Get<string>("tab"));
+            Check(HomeCalls.TowRefusal(S, other, "") == null, "and B can be fetched later (the tow home is offered; the cab there too)");
+            // The other page: standing at the counter with A on the page, having driven B in.
+            other.standAt = "";
+            car.standAt = "mechanic";
+            S.activeCar = other.id;
+            Town.TownReturn.Pending = true;
+            Town.TownReturn.VenueName = CarWhere.MechanicName;
+            Town.TownReturn.CarId = other.id;
+            SetField("garageCarId", car.id);
+            SetTab("service");
+            yield return Frames(5);
+            Check(Find(swapName) != null && Find("Btn_counter_collect") == null, "with A on the page: the same swap in place of READY TO COLLECT");
+            yield return ClickRow(swapName);
+            Check(car.standAt == "" && other.standAt == "mechanic" && S.activeCar == car.id, "clicked (pointer): swapped");
+            other.standAt = "";
+            Town.TownReturn.Clear();
+            HomeMenu.On = false;
+            SetTab("service");
+            yield return Frames(5);
+            Check(Find(swapName) == null && !TextOnScreen(t => t.StartsWith("PAID IN PERSON")), "LAB homemenu OFF: no swap, the old page");
+            HomeMenu.On = true;
+            yield return Frames(5);
+
+            // ---- the road to a hidden shop, from the shop's page ----
+            HomePcPlayCheck.Section("G4. menu-open: the MECHANIC page's road to a known hidden shop");
+            string ns = Relations.NightShiftId;
+            if (!Places.IsKnown(S, ns)) Places.Learn(S, ns, "check", quiet: true);
+            S.activeCar = car.id;
+            car.fuel = 80f;
+            SetField("garageCarId", car.id);
+            SetTab("service");
+            yield return Frames(5);
+            Check(TextOnScreen(t => t.Contains(Relations.NightShiftName + ": no sign - drive it there")) && Find("Btn_counter_drive_" + ns) != null,
+                  "at home: the page names THE NIGHT SHIFT by road, with DRIVE IT TO THE NIGHT SHIFT");
+            Check(Find("Btn_counter_drive_" + Relations.SprayId) == null, "UNIT 9 SPRAY, not known, has no row");
+            yield return ClickRow("Btn_counter_drive_" + ns);
+            Check(Get<string>("tab") == "drive" && Relations.DriveDest == ns && S.activeCar == car.id, "pressed: the DRIVE page, the destination set", Get<string>("tab") + " / " + Relations.DriveDest);
+            Relations.DriveDest = "";
+            Relations.On = false;
+            SetTab("service");
+            yield return Frames(5);
+            Check(Find("Btn_counter_drive_" + ns) == null, "LAB relations OFF: no such row");
             Relations.On = true;
             SetTab("main");
             yield return Frames(5);

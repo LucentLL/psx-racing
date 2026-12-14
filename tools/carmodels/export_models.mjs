@@ -266,10 +266,13 @@ const MODELS = [
   // art; closed 3,788 / raised 3,996 tris). No vertex tint any more: the
   // GLB's atlas is used as is. converted/roadster_na_popup_v05.
   // 2026-11-01: Miata_NA_Independent_v08 closed/raised, converted/roadster_na_popup_v08.
-  { key: 'roadster_na_popup', obj: `${here}/converted/roadster_na_popup_v08/roadster_na_popup_v08.obj`,
-    lampsUp: `${here}/converted/roadster_na_popup_v08/roadster_na_popup_v08_up.obj`,
-    tex: `${here}/converted/roadster_na_popup_v08`, skins: /^roadster_na_red_512x256$/,
-    gt4LengthM: 3.955, parts: ['Body', 'MirrorGlass_L', 'MirrorGlass_R'] },
+  // 2026-12-13 (cars-1213, owner: "please work in the new/updated car models"): Miata_NA_HD_v15 closed / raised (body 14,287 / 15,115 tris with
+  // the detachable mirrors; 2048x1024 HD set box-filtered to the 512 sheet; opaque lamp optics, no clear cover; daisy
+  // rims + 185 tyres are separate modules -> wheelsheet.py, textures/wheel.png), converted/roadster_na_popup_v15.
+  { key: 'roadster_na_popup', obj: `${here}/converted/roadster_na_popup_v15/roadster_na_popup_v15.obj`,
+    lampsUp: `${here}/converted/roadster_na_popup_v15/roadster_na_popup_v15_up.obj`,
+    tex: `${here}/converted/roadster_na_popup_v15`, skins: /^roadster_na_red_512x256$/,
+    gt4LengthM: 3.955 },
   // 2026-10-05, the owner's 1983 pop-up-lamp hatch (white over black, 3,992
   // tris either way, 512x256 with the underfloor on the right): the catalog's
   // one pop-up variant of that car; its fixed-lamp twin keeps its scored
@@ -305,9 +308,11 @@ const MODELS = [
   // sheet. GT4: Golf I GTI `76, 3705 mm, wb 2400.
   // 2026-10-10: Hatch_76_Release_v06 (3,098 tris, white), converted/hatch_76_v06.
   // 2026-11-01: Hatch_76_Release_v07 (body 9,026 tris), converted/hatch_76_v07.
-  { key: 'hatch_76',     obj: `${here}/converted/hatch_76_v07/hatch_76_v07.obj`,
-    tex: `${here}/converted/hatch_76_v07`, skins: /^hatch_76_512x256$/,
-    gt4LengthM: 3.705, parts: ['Body', 'MirrorGlass_L', 'MirrorGlass_R'] },
+  // 2026-12-13 (cars-1213, owner: "please work in the new/updated car models"): Hatch_76_HD_v08 (body + mirrors 10,776 tris, its first HD set;
+  // eight-slot cast rims + tyres are separate modules -> wheelsheet.py, textures/wheel.png), converted/hatch_76_v08.
+  { key: 'hatch_76',     obj: `${here}/converted/hatch_76_v08/hatch_76_v08.obj`,
+    tex: `${here}/converted/hatch_76_v08`, skins: /^hatch_76_512x256$/,
+    gt4LengthM: 3.705 },
 
   // The owner's Rally Coupe 98 (2026-10-07, v02 - v01 superseded): an
   // unbadged 1998 widebody turbo-4WD coupe, 3,787 tris with the wheels (Body +
@@ -338,8 +343,11 @@ const MODELS = [
   //     Evolution VI rows, 4350 mm, wb 2510. 4,000 tris.
   //   Fastback 96 = Cars/TypeX_Refined_v04_White, pop-ups down and up: the
   //     late-face S13 hatch, GT4's 240SX `96, 4520 mm, wb 2475. 3,972 tris.
-  { key: 'longnose_71', obj: `${here}/converted/longnose_71_v01/longnose_71_v01.obj`,
-    tex: `${here}/converted/longnose_71_v01`, skins: /^longnose_71_brown_512x256$/,
+  // 2026-12-13 (cars-1213, owner: "please work in the new/updated car models"): Fairlady_280Z_HD_v06 (301 light brown metallic; body + mirrors
+  // 11,212 tris, its first HD set; stock rim + tyre modules -> wheelsheet.py, textures/wheel.png) replaces the
+  // 10-10 first build on the same row, scaled as v01 was to the row's 4.305 m. converted/longnose_71_v06.
+  { key: 'longnose_71', obj: `${here}/converted/longnose_71_v06/longnose_71_v06.obj`,
+    tex: `${here}/converted/longnose_71_v06`, skins: /^longnose_71_brown_512x256$/,
     gt4LengthM: 4.305 },
   // 2026-11-11: EvoVI_HD_Textured_v17 (GSR, reference blue; 10,000 tris; HD
   // 2048x1024 PBR), converted/rally_sedan_99_v17, sheet box-filtered to
@@ -450,9 +458,13 @@ const MODELS = [
   { key: 'roadster_99', obj: `${here}/converted/roadster_99_v12/roadster_99_v12.obj`,
     tex: `${here}/converted/roadster_99_v12`, skins: /^roadster_99_red_512x256$/,
     gt4LengthM: 4.135, parts: ['Body', 'MirrorGlass_L', 'MirrorGlass_R'] },
-  { key: 'coupe_99', obj: `${ownerCars}/Coupe_99_Original/Revision_04/coupe_99.obj`,
-    tex: `${ownerCars}/Coupe_99_Original/Revision_04`, skins: /^coupe_512x256$/,
-    gt4LengthM: 4.520 },
+  // 2026-12-13 (cars-1213, owner: "please work in the new/updated car models"): Prelude_TypeS_v16 (carmine; non-wheel 19,180 tris: the 16,868
+  // main mesh, lamp reflectors / bulbs, exhausts; the two clear headlamp covers go to the covers by the material
+  // rule; stock rim + tyre modules -> wheelsheet.py, textures/wheel.png) replaces the 10-02 first build (2,528
+  // tris) under the same key and sheet name. converted/coupe_99_v16.
+  { key: 'coupe_99', obj: `${here}/converted/coupe_99_v16/coupe_99_v16.obj`,
+    tex: `${here}/converted/coupe_99_v16`, skins: /^coupe_512x256$/,
+    gt4LengthM: 4.520, dropMtl: /^Clear_headlamp/ },
 
   // Ripped PS1-era cars from the owner's Cars folder (2026-09-25: "add these
   // vehicles as traffic"), converted by convert_rip.py - aligned, sized to
@@ -480,9 +492,14 @@ const MODELS = [
   // the mirrors and the opaque ColoredLamp_Lenses; the clear Headlight_Lenses
   // is left off. v09 has no rear clear cover, so the lens test B (the
   // 2026-10-16 R32_LensTest_v04 body) is retired with the shell it matched.
-  { key: 'gtr_89', obj: `${here}/converted/gtr_89_v09/gtr_89_v09.obj`,
-    tex: `${here}/converted/gtr_89_v09`, skins: /^gtr_89_512x256$/, gt4LengthM: 4.545,
-    parts: ['Body', 'MirrorGlass_L', 'MirrorGlass_R', 'ColoredLamp_Lenses'] },
+  // 2026-12-13 (cars-1213, owner: "please work in the new/updated car models"): R32_KH2_HD_v17 (modular body 16,886 tris with the spoiler, the
+  // mirror assemblies and the opaque ColoredLamp_Lenses; the clear Headlight_Lenses go to the covers; its first HD
+  // set). The delivery has NO wheels ("production wheel library IDs are pending"): the game's own v09 R32 wheels
+  // are carried over onto the v17 mounts (2-3 mm apart, same 0.316 m radius) on textures/wheel.png = the v09 atlas
+  // (carry_wheels.py). converted/gtr_89_v17.
+  { key: 'gtr_89', obj: `${here}/converted/gtr_89_v17/gtr_89_v17.obj`,
+    tex: `${here}/converted/gtr_89_v17`, skins: /^gtr_89_512x256$/, gt4LengthM: 4.545,
+    parts: ['Body', 'Spoiler', 'Mirror_L', 'Mirror_R', 'MirrorGlass_L', 'MirrorGlass_R', 'ColoredLamp_Lenses'] },
   // 2026-11-01: Accord_Coupe_Independent_v09 (Nighthawk black), converted/coupe_03_v09;
   // the clear Headlight_Lens covers are left off.
   // 2026-11-30 (cars-1130): Accord_Coupe_HD_v18 (finished 11-28, Nighthawk Black Pearl,
@@ -504,16 +521,24 @@ const MODELS = [
   //  gt_hardtop_73    Kenmeri_Refinement_v03 (KPGC110), built to GT4's own 2610 mm
   //                   wheelbase and 1395/1375 mm tracks, so kept at its size.
   // Clear lens covers are left off on all three.
-  { key: 'fixed_roof_99', obj: `${here}/converted/fixed_roof_99_v04/fixed_roof_99_v04.obj`,
-    lampsUp: `${here}/converted/fixed_roof_99_v04/fixed_roof_99_v04_up.obj`,
-    tex: `${here}/converted/fixed_roof_99_v04`, skins: /^fixed_roof_99_green_512x256$/,
-    gt4LengthM: 4.566, parts: ['Body', 'MirrorGlass_L', 'MirrorGlass_R'] },
+  // 2026-12-13 (cars-1213, owner: "please work in the new/updated car models"): C5_DarkBowlingGreen_HD_v07 closed / raised (non-wheel 16,658
+  // tris; the two clear Lens_L/R covers go to the covers / covers_up; five-spoke 17 / 18 in rims + tyres are
+  // separate modules -> wheelsheet.py, textures/wheel.png; its first HD set), converted/fixed_roof_99_v07.
+  { key: 'fixed_roof_99', obj: `${here}/converted/fixed_roof_99_v07/fixed_roof_99_v07.obj`,
+    lampsUp: `${here}/converted/fixed_roof_99_v07/fixed_roof_99_v07_up.obj`,
+    tex: `${here}/converted/fixed_roof_99_v07`, skins: /^fixed_roof_99_green_512x256$/,
+    gt4LengthM: 4.566, parts: ['Body', 'HeadlightCarrier_L', 'HeadlightCarrier_R', 'MirrorGlass_L', 'MirrorGlass_R',
+                               'MirrorShell_L', 'MirrorShell_R', 'MirrorStem_L', 'MirrorStem_R'] },
   { key: 'pony_fastback_69', obj: `${here}/converted/pony_fastback_69_v04/pony_fastback_69_v04.obj`,
     tex: `${here}/converted/pony_fastback_69_v04`, skins: /^pony_fastback_69_blue_512x256$/,
     parts: ['Body', 'MirrorGlass_L', 'MirrorGlass_R'] },
-  { key: 'gt_hardtop_73', obj: `${here}/converted/gt_hardtop_73_v03/gt_hardtop_73_v03.obj`,
-    tex: `${here}/converted/gt_hardtop_73_v03`, skins: /^gt_hardtop_73_silver_512x256$/,
-    parts: ['Body', 'MirrorGlass_L', 'MirrorGlass_R'] },
+  // 2026-12-13 (cars-1213): Kenmeri_Silver_HD_v04 (landed 18:28 that day, complete: README, hashes, ZIP; non-wheel
+  // 15,596 tris; the clear Headlight_Lenses go to the covers; steel rims + tyres are separate modules ->
+  // wheelsheet.py, textures/wheel.png; its first HD set), kept at its delivered size as v03 was (wb 2.610).
+  // converted/gt_hardtop_73_v04.
+  { key: 'gt_hardtop_73', obj: `${here}/converted/gt_hardtop_73_v04/gt_hardtop_73_v04.obj`,
+    tex: `${here}/converted/gt_hardtop_73_v04`, skins: /^gt_hardtop_73_silver_512x256$/,
+    dropMtl: /^Headlight_clear/ },
   // 2026-10-18: R34_Bayside_Blue v05 (every R34 GT-R) and Charger_Independent
   // v01 (the Charger 440 R/T `70), via glb2obj.py. The R34's two clear covers
   // ride as its lens variant; the Charger's one cover object has no head/tail
@@ -527,16 +552,24 @@ const MODELS = [
   { key: 'gtr_99', obj: `${here}/converted/gtr_99_v15/gtr_99_v15.obj`,
     tex: `${here}/converted/gtr_99_v15`, skins: /^gtr_99_512x256$/, gt4LengthM: 4.600,
     parts: ['Body', 'Rear_Molded_Lenses', 'MirrorFootStalk_L', 'MirrorFootStalk_R', 'MirrorHousing_L', 'MirrorHousing_R', 'MirrorGlass_L', 'MirrorGlass_R'] },
-  { key: 'charger_70', obj: `${here}/converted/charger_70/charger_70.obj`,
-    tex: `${here}/converted/charger_70`, skins: /^charger_70_512x256$/, gt4LengthM: 5.283,
-    parts: ['Body', 'MirrorGlass_L'] },
+  // 2026-12-13 (cars-1213, owner: "please work in the new/updated car models"): Charger_BurntOrange_HD_v06 (a 1969 R/T, burnt orange; body
+  // 10,268 + the one door mirror 340 tris, no clear cover; pressed five-slot road wheels + redline tyres are
+  // separate modules -> wheelsheet.py, textures/wheel.png; its first HD set) replaces Charger_Independent_v01 under
+  // the same key (the catalog's one Charger row of the owner's, the 440 R/T `70). converted/charger_70_v06.
+  { key: 'charger_70', obj: `${here}/converted/charger_70_v06/charger_70_v06.obj`,
+    tex: `${here}/converted/charger_70_v06`, skins: /^charger_70_512x256$/, gt4LengthM: 5.283 },
   // 2026-10-26: the owner's fourth-generation turbo liftback
   // (Supra_MKIV_GlossBlack_v37: unbadged, gloss black, 10,000 tris; mirrors in
   // the Body), on the catalog's two `97 rows of that body. GT4: 4520 mm, wb
   // 2550. The four clear LensCover_* objects are left off.
-  { key: 'gt_liftback_97', obj: `${here}/converted/gt_liftback_97_v37/gt_liftback_97_v37.obj`,
-    tex: `${here}/converted/gt_liftback_97_v37`, skins: /^gt_liftback_97_512x256$/, gt4LengthM: 4.520,
-    parts: ['Body'] },
+  // 2026-12-13 (cars-1213, owner: "please work in the new/updated car models"): Supra_MKIV_GlossBlack_HD_v47 (10,000 body tris in 45 objects:
+  // seated lamps, carriers, handles, mirrors, the wing; the four flush clear LensCover_* shells go to the covers by
+  // the material rule; five-spoke 17 in rims + tyres are separate modules -> wheelsheet.py, textures/wheel.png; its
+  // first HD set), converted/gt_liftback_97_v47.
+  { key: 'gt_liftback_97', obj: `${here}/converted/gt_liftback_97_v47/gt_liftback_97_v47.obj`,
+    tex: `${here}/converted/gt_liftback_97_v47`, skins: /^gt_liftback_97_512x256$/, gt4LengthM: 4.520,
+    dropMtl: /flush_clear_optical_shells/,
+    pinHidden: [{ objects: /^Tail_/, from: 'RearLampCarrier_1' }, { objects: /^Head_/, from: 'LensSeal__Headlight_housing_1' }] },
   { key: 'sedan_98', obj: `${here}/converted/sedan_98/sedan_98.obj`,
     tex: `${here}/converted/sedan_98`, skins: /^sedan_98_512x256$/, gt4LengthM: 4.680 },
   { key: 'fullsize_taxi', obj: `${here}/converted/fullsize_taxi/fullsize_taxi.obj`,
@@ -729,6 +762,34 @@ for (const m of MODELS.concat(TEST_MODELS)) {
     for (const o of src.objects)
       if (m.uvPin.objects.includes(o.name)) for (const f of o.faces) for (const c of f) c.vt = pin;
     report.push(`${m.key.padEnd(14)} uvPin ${m.uvPin.objects.join('+')} -> (${(su / sn).toFixed(4)}, ${(sv / sn).toFixed(4)}) of ${m.uvPin.from}`);
+  }
+
+  // `pinHidden` (2026-12-13, cars-1213, the Supra v47's seated lamps): a lamp that is a closed solid behind a
+  // clear cover carries its lit texels on its hidden back plate too (a tail lamp's faces that look FORWARD, a
+  // head lamp's that look BACK, inside the body). The lamp map would light them and CarLampMapCheck counts them
+  // ("...on faces that look back"). Those faces keep their place and take ONE texel, the mean UV of the `from`
+  // object's corners (a dark housing). Nose at -Z, as every converted source is.
+  if (m.pinHidden) {
+    for (const rule of m.pinHidden) {
+      const from = src.objects.find(o => o.name === rule.from);
+      if (!from) throw new Error(`${m.key}: pinHidden from ${rule.from} missing`);
+      let su = 0, sv = 0, sn = 0;
+      for (const f of from.faces) for (const c of f) if (c.vt) { su += src.vt[c.vt - 1][0]; sv += src.vt[c.vt - 1][1]; sn++; }
+      src.vt.push([su / sn, sv / sn]);
+      const pin = src.vt.length;
+      let n = 0, objs = 0;
+      for (const o of src.objects) {
+        if (!rule.objects.test(o.name)) continue;
+        objs++;
+        for (const f of o.faces) {
+          let nz = 0, cz = 0;
+          for (const c of f) { if (c.vn) nz += src.vn[c.vn - 1][2]; cz += src.v[c.v - 1][2]; }
+          const rear = cz / f.length > 0;
+          if (rear ? nz <= 0 : nz >= 0) { for (const c of f) c.vt = pin; n++; }
+        }
+      }
+      report.push(`${m.key.padEnd(14)} pinHidden ${rule.objects}: ${n} hidden back faces of ${objs} lamp objects -> (${(su / sn).toFixed(4)}, ${(sv / sn).toFixed(4)}) of ${rule.from}`);
+    }
   }
 
   const bodyFaces = [];

@@ -83,7 +83,8 @@ namespace PSXRacing.LifeSim
         //     insurer's free call-outs, see HomeCalls). ADDED fields; the step
         //     puts every car at home.
         // v33 (2026-12-13): RELATIONS - relations (see Relations): the standing with each business, the delivery record. ADDED field; the step gives an old career an empty one.
-        public int saveVersion = 33;   // NEW careers are born at the current version: a fresh save stamped 10 would be "migrated" on its next load and have its twin indices shifted for a move that never happened to it
+        // v34 (2026-12-13): THE YARD'S HOLD - YardPart.heldUntil (see Junkyard.Hold). ADDED field; the step only stamps.
+        public int saveVersion = 34;   // NEW careers are born at the current version: a fresh save stamped 10 would be "migrated" on its next load and have its twin indices shifted for a move that never happened to it
 
         /// <summary>
         /// The save version of the BUILD that last wrote this career (R0a,
@@ -890,6 +891,9 @@ namespace PSXRacing.LifeSim
         /// how much of `add` you actually get, and the fault risk.</summary>
         public int grade = 60;
         public int expiresDay;
+        /// <summary>v34: the last day the yard holds this part for the player
+        /// (Junkyard.Hold); 0 = not held.</summary>
+        public int heldUntil;
 
         // ---- service part ----
         public string stat = "engine";   // engine / tires / hp / paint

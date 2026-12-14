@@ -259,6 +259,48 @@ namespace PSXRacing.EditorTools
                 }
                 if (into == null) lamps.Add(new List<Vector3> { c });
             }
+            // A HIGH-MOUNT STOP STRIP IS ONE LAMP (cars-1213, the Supra v47: a strip 28 cm wide under the wing,
+            // four long triangles whose centres stand 9-10 cm apart, so the 6 cm rule above read it as two side
+            // lamps and two centre lamps). Three or more clusters in one row - the same height (3 cm) and depth
+            // (5 cm), each no more than 15 cm from the next - that reaches across the car's axis and is centred
+            // on it (5 cm) are joined into one lamp before the count. A plain pair is never a row of three, so
+            // no pair of tail lamps is joined; a row that does not cross the axis (the Charger's panel) is left.
+            if (lamps.Count >= 3)
+            {
+                var means = new List<Vector3>();
+                foreach (var l in lamps) { Vector3 m = Vector3.zero; foreach (var q in l) m += q; means.Add(m / l.Count); }
+                var order = new List<int>();
+                for (int i = 0; i < lamps.Count; i++) order.Add(i);
+                order.Sort((i, j) => means[i].x.CompareTo(means[j].x));
+                var joinInto = new Dictionary<int, int>();   // cluster -> the row's first cluster
+                for (int s = 0; s < order.Count;)
+                {
+                    int e = s;
+                    while (e + 1 < order.Count)
+                    {
+                        Vector3 p0 = means[order[e]], p1 = means[order[e + 1]], f0 = means[order[s]];
+                        if (p1.x - p0.x > 0.15f || Mathf.Abs(p1.y - f0.y) > 0.03f || Mathf.Abs(p1.z - f0.z) > 0.05f) break;
+                        e++;
+                    }
+                    int n = e - s + 1;
+                    if (n >= 3)
+                    {
+                        float mx = 0f;
+                        for (int k = s; k <= e; k++) mx += means[order[k]].x;
+                        mx /= n;
+                        if (means[order[s]].x < 0f && means[order[e]].x > 0f && Mathf.Abs(mx) < 0.05f)
+                            for (int k = s + 1; k <= e; k++) joinInto[order[k]] = order[s];
+                    }
+                    s = e + 1;
+                }
+                if (joinInto.Count > 0)
+                {
+                    foreach (var kv in joinInto) lamps[kv.Value].AddRange(lamps[kv.Key]);
+                    var kept = new List<List<Vector3>>();
+                    for (int i = 0; i < lamps.Count; i++) if (!joinInto.ContainsKey(i)) kept.Add(lamps[i]);
+                    lamps = kept;
+                }
+            }
             // A lamp centred on the car's axis (within 5 cm) is the high-mount
             // third stop lamp (the FD's hatch strip, the R34's wing light): one
             // of it, not half of a pair.
