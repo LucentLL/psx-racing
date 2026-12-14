@@ -684,20 +684,10 @@ namespace PSXRacing.LifeSim
             // UP (the one thing paid on line) - and the address to read (never
             // to type).
             bool isEvent = p.kind == PlaceKind.Event;
-            float bw = Mathf.Min(170f, cw * 0.22f), cb = isEvent || p.HasPhone ? Mathf.Min(isEvent ? 300f : 250f, cw * (isEvent ? 0.36f : 0.32f)) : -8f;
+            // An event's SIGN UP is the page's own round button (LifeHomeScreen.EventLook.cs), not a bar button.
+            float bw = Mathf.Min(170f, cw * 0.22f), cb = !isEvent && p.HasPhone ? Mathf.Min(250f, cw * 0.32f) : -8f;
             PcButton(offBoard ? "< EVENTS" : "< MAP", x0, y, bw, 40f, toMap);
-            if (isEvent)
-            {
-                var entry = Events.ActiveEntry(S, p.ev);
-                string shut = entry == null ? Events.SignUpRefusal(S, p.ev) : null;
-                var cev = p.ev;
-                PcButton(entry != null ? "SIGNED UP" : shut == null ? "SIGN UP - " + MenuKit.Money(p.ev.fee) : "CAN'T SIGN UP",
-                        x0 + bw + 8f, y, cb, 40f,
-                        entry == null && shut == null ? (UnityEngine.Events.UnityAction)(() => EventSignUp(cev)) : null,
-                        20, new Color(1f, 0.93f, 0.45f, 1f))
-                    .gameObject.name = "Btn_SIGNUP " + p.ev.id;
-            }
-            else if (p.HasPhone)
+            if (!isEvent && p.HasPhone)
                 PcButton("CALL  " + p.phone, x0 + bw + 8f, y, cb, 40f, () => PcCall(p), 20, new Color(1f, 0.93f, 0.45f, 1f))
                     .gameObject.name = "Btn_CALL " + p.id;
             float lw = cw - bw - cb - 24f;
@@ -708,6 +698,14 @@ namespace PSXRacing.LifeSim
                 MenuKit.FitOneLine(PcText("lol://www." + p.site + ".lol/", 20, x0 + bw + cb + 24f, y - 5f, lw - 16f, 30f, PcInk), lw - 16f);
             }
             y -= 48f;
+
+            // THE EVENTS BOARD AND AN EVENT'S PAGE are dark graphic pages of their own
+            // (owner, 2026-12-13: "looks like a spreadsheet"): LifeHomeScreen.EventLook.cs.
+            if (isEvent || p.kind == PlaceKind.EventBoard)
+            {
+                BuildPcEventLook(p, x0, y, cw, top - (H - 12f), toMap, offBoard);
+                return;
+            }
 
             Color paper = Color.white, ink = PcInk, bannerBg = PcNavy, bannerInk = Color.white;
             switch (p.kind)
@@ -744,10 +742,8 @@ namespace PSXRacing.LifeSim
                 case PlaceKind.Mechanic: SiteMechanic(ref y, px, pw); break;
                 case PlaceKind.Paint: SitePaint(ref y, px, pw); break;
                 case PlaceKind.Club: SiteClub(ref y, px, pw, p.club); break;
-                case PlaceKind.Event: SiteEvent(ref y, px, pw, p.ev); break;
                 case PlaceKind.Tow: SiteTow(ref y, px, pw); break;
                 case PlaceKind.Taxi: SiteTaxi(ref y, px, pw); break;
-                case PlaceKind.EventBoard: SiteBoard(ref y, px, pw); break;
                 case PlaceKind.Insurer: SiteInsurer(ref y, px, pw); break;
                 default: PcPara("UNDER CONSTRUCTION. Come back later.", 20, px, ref y, pw, ink); break;
             }
@@ -927,112 +923,6 @@ namespace PSXRacing.LifeSim
                 y -= 28f;
                 PcTable(ref y, px, pw, new[] { "RANK", "DRIVER", "WON - LOST" }, new[] { 0.18f, 0.52f, 0.30f },
                     top, new Color(0.05f, 0.30f, 0.10f, 1f), "");
-            }
-        }
-
-        void SiteEvent(ref float y, float px, float pw, EventDef ev)
-        {
-            if (ev == null) return;
-            int n = Events.ShownEdition(S, ev);
-            var entry = Events.ActiveEntry(S, ev);
-            var facts = new List<string[]>
-            {
-                new[] { "KIND", ev.street ? "STREET - word of mouth" : "SANCTIONED" },
-                new[] { "CARS", Events.RuleWords(ev) },
-                new[] { "ENTRY", MenuKit.Money(ev.fee) },
-                new[] { "FIRST PRIZE", ev.prizes != null && ev.prizes.Length > 0 ? MenuKit.Money(ev.prizes[0]) : "-" },
-                new[] { "YOU", entry != null ? "SIGNED UP - it is in your calendar" : "NOT ENTERED - SIGN UP is at the top of this page" },
-            };
-            PcTable(ref y, px, pw, new[] { "THE EVENT", "" }, new[] { 0.24f, 0.76f }, facts, ev.color, "");
-            PcPara(ev.street ? "A street event: the night's traffic is on the road."
-                             : "A sanctioned event: marshals on the course, the road closed. NO TRAFFIC.", 20, px, ref y, pw, PcInk, bold: true);
-            string shutWhy = entry == null ? Events.SignUpRefusal(S, ev) : null;
-            if (shutWhy != null) PcPara("Sign-up is shut: " + shutWhy + ".", 20, px, ref y, pw, PcInk, bold: true);
-            if (entry == null && Events.NoEligibleCarLine(S, ev) != null)
-                PcPara("You have no car it takes today. You can still sign up, and bring one on race day.", 20, px, ref y, pw, PcInk);
-            var races = new List<string[]>();
-            for (int r = 0; r < ev.races.Length; r++)
-            {
-                int venue = Events.VenueOf(ev, r);
-                int hp = Events.FieldFor(ev, n, r).roughHp;
-                races.Add(new[] { Events.WhenLine(ev, n, r), venue >= 0 ? TrackCatalog.At(venue).name : "to be announced",
-                                  hp > 0 ? "~" + hp + " HP" : "-" });
-            }
-            MenuKit.FitOneLine(PcText("THE NEXT RUNNING", 20, px, y, pw, 26f, PcInk, bold: true), pw);
-            y -= 28f;
-            PcTable(ref y, px, pw, new[] { "WHEN", "WHERE", "FIELD" }, new[] { 0.33f, 0.54f, 0.13f }, races, ev.color, "");
-            PrizeTable(ref y, px, pw, ev);
-        }
-
-        /// <summary>What each race pays, places 1 to 6, and the bonus for winning them all.</summary>
-        void PrizeTable(ref float y, float px, float pw, EventDef ev)
-        {
-            if (ev.prizes == null || ev.prizes.Length == 0) return;
-            int n = Mathf.Min(6, ev.prizes.Length);
-            var head = new string[n];
-            var row = new string[n];
-            var frac = new float[n];
-            string[] ord = { "1ST", "2ND", "3RD", "4TH", "5TH", "6TH" };
-            for (int i = 0; i < n; i++) { head[i] = ord[i]; row[i] = MenuKit.Money(ev.prizes[i]); frac[i] = 1f / n; }
-            MenuKit.FitOneLine(PcText("PRIZES, EACH RACE" + (ev.bonus > 0 ? "   (win every race: +" + MenuKit.Money(ev.bonus) + ")" : ""),
-                20, px, y, pw, 26f, PcInk, bold: true), pw);
-            y -= 28f;
-            PcTable(ref y, px, pw, head, frac, new List<string[]> { row }, ev.color, "");
-        }
-
-        /// <summary>
-        /// THE EVENTS BOARD (owner, 2026-12-13: "on the computer, I'd like
-        /// Events to be posted. They can have entry fees, restrictions, and
-        /// since they are sanctioned, they have no traffic"). Every sanctioned
-        /// event, posted: when it next runs, the entry, the cars it takes, each
-        /// race's road and the field's rough power, the prizes for places 1 to
-        /// 6. An event's name is a link to its own page, and that page's CALL
-        /// TO SIGN UP goes to the phone. Street events are not here: they pass
-        /// by word of mouth, as before.
-        /// </summary>
-        void SiteBoard(ref float y, float px, float pw)
-        {
-            PcPara("SANCTIONED EVENTS: marshals on the course and the road closed. NO TRAFFIC. " +
-                   "Pick an event for its page and sign up there: the entry is paid on line and the races go into your calendar. You do not need the car to sign up - only on the day.",
-                   20, px, ref y, pw, PcInk);
-            foreach (var ev in Events.OfKind(false))
-            {
-                var cev = ev;
-                int n = Events.ShownEdition(S, ev);
-                bool signed = Events.ActiveEntry(S, ev) != null;
-                // The event's name: the link to its page.
-                var link = PcButton(ev.name + (signed ? "   - YOU ARE SIGNED UP" : ""), px, y, pw, 40f, () =>
-                {
-                    pcPlace = "event:" + cev.id;
-                    pcFromBoard = true;
-                    Rebuild();
-                }, 20, ev.color, Color.white);
-                link.gameObject.name = "Btn_board_" + ev.id;
-                y -= 42f;
-                var rows = new List<string[]>
-                {
-                    new[] { MenuKit.Money(ev.fee), Events.RuleWords(ev),
-                            ev.repNeed > 0 ? ev.repNeed + " OR MORE" : "OPEN TO ALL" },
-                };
-                PcTable(ref y, px, pw, new[] { "ENTRY", "CARS IT TAKES", "RACING REP" }, new[] { 0.22f, 0.50f, 0.28f }, rows,
-                    new Color(0.30f, 0.30f, 0.34f, 1f), "");
-                y += 12f;   // the two tables of one posting sit together
-                var races = new List<string[]>();
-                for (int r = 0; r < ev.races.Length; r++)
-                {
-                    int venue = Events.VenueOf(ev, r);
-                    int hp = Events.FieldFor(ev, n, r).roughHp;
-                    races.Add(new[] { Events.WhenLine(ev, n, r), venue >= 0 ? TrackCatalog.At(venue).name : "to be announced",
-                                      hp > 0 ? "~" + hp + " HP" : "-" });
-                }
-                PcTable(ref y, px, pw, new[] { "WHEN", "WHERE", "FIELD" }, new[] { 0.33f, 0.54f, 0.13f }, races,
-                    new Color(0.30f, 0.30f, 0.34f, 1f), "");
-                y += 12f;
-                var prize = new List<string[]> { new string[6] };
-                for (int i = 0; i < 6; i++) prize[0][i] = ev.prizes != null && i < ev.prizes.Length ? MenuKit.Money(ev.prizes[i]) : "-";
-                PcTable(ref y, px, pw, new[] { "1ST", "2ND", "3RD", "4TH", "5TH", "6TH" },
-                    new[] { 1f / 6f, 1f / 6f, 1f / 6f, 1f / 6f, 1f / 6f, 1f / 6f }, prize, new Color(0.30f, 0.30f, 0.34f, 1f), "");
-                y -= 8f;
             }
         }
 

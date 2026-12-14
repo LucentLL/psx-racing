@@ -186,12 +186,49 @@ namespace PSXRacing.LifeSim
             relationsShown = Relations.On;
             if (!Relations.On || Mathf.Approximately(Relations.Factor(S, placeId), 1f) || !Relations.HasStanding(Places.ById(placeId))) return;   // integrate1: a hidden shop at NEUTRAL still has its own price
             bool good = Relations.Factor(S, placeId) < 1f;
-            var t = MenuKit.Label(body, "YOUR STANDING HERE: " + Relations.LevelName(S, placeId) + " (" + Relations.LevelMark(S, placeId) + ")  ·  " +
-                    Relations.DealText(S, placeId), 15, new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
-                good ? MenuKit.Good : MenuKit.Bad, ColW, height: 24f);
+            // WRAPPED, not cut (owner's picture, PC113: the line ended in an ellipsis at 2000x1077):
+            // the standing on one line where it fits, on two where it does not.
+            var t = MenuKit.Para(body, "YOUR STANDING HERE: " + Relations.LevelName(S, placeId) + " (" + Relations.LevelMark(S, placeId) + ")  ·  " +
+                    Relations.DealText(S, placeId), 15, new Vector2(0.5f, 1f), new Vector2(ColL, y), out float used, TextAnchor.UpperLeft,
+                good ? MenuKit.Good : MenuKit.Bad, ColW);
             t.raycastTarget = false;
-            MenuKit.FitOneLine(t, ColW);
-            y -= 28f;
+            y -= Mathf.Max(28f, used + 4f);
+        }
+
+        /// <summary>
+        /// THE PAGE HEADER SAYS WHERE THE PLAYER IS (owner's picture, PC113: it
+        /// said AT HOME over a shop's counter). AT <PLACE> while they stand at
+        /// a counter, the yard or a lot - walked in from the forecourt
+        /// (Town.TownReturn) or set down by the cab (HomeCalls) - else AT HOME.
+        /// </summary>
+        string HeaderWhere()
+        {
+            if (Town.TownReturn.Pending)
+            {
+                var p = CarWhere.PlaceOfName(Town.TownReturn.VenueName);
+                string name = p != null ? p.name : (Town.TownReturn.VenueName ?? "").ToUpperInvariant();
+                int cut = name.IndexOf(" — ");
+                if (cut > 0) name = name.Substring(0, cut);   // a door's title carries a tag line after its name
+                if (name.Length > 0) return "AT " + name;
+            }
+            if (HomeCalls.ByTaxi(S))
+            {
+                var p = Places.ById(HomeCalls.TaxiPlaceId);
+                if (p != null) return "AT " + p.name;
+            }
+            return "AT HOME";
+        }
+
+        /// <summary>The header's title, made to fit beside the money: the size
+        /// comes down for a long place name, it is never cut.</summary>
+        void RefreshHeaderTitle()
+        {
+            if (headerTitle == null) return;
+            float room = Mathf.Max(320f, MenuKit.HalfWidth * 2f - 30f - 380f);
+            headerTitle.text = HeaderWhere();
+            headerTitle.fontSize = MenuKit.Head;
+            headerTitle.rectTransform.sizeDelta = new Vector2(room, headerTitle.rectTransform.sizeDelta.y);
+            while (headerTitle.fontSize > MenuKit.Small && headerTitle.preferredWidth > room) headerTitle.fontSize -= 2;
         }
 
         /// <summary>The debug row's two actions (OPTIONS, a debug career): the next

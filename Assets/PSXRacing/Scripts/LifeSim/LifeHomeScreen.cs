@@ -21,7 +21,7 @@ namespace PSXRacing.LifeSim
     {
         Canvas canvas;
         RectTransform body;
-        Text moneyText, dateText, healthText;
+        Text moneyText, dateText, healthText, headerTitle;
         string tab = "main";
         CarListing buyTarget;
 
@@ -1174,7 +1174,9 @@ namespace PSXRacing.LifeSim
             var header = MenuKit.Stretch(canvas.transform, "Header",
                 new Vector2(0f, 1f), new Vector2(1f, 1f), 0f, 0f, -HeaderH, 0f,
                 new Color(0.03f, 0.03f, 0.07f, 1f));
-            MenuKit.Label(header, "AT HOME", MenuKit.Head, new Vector2(0f, 0.5f),
+            // WHERE THE PLAYER IS: AT HOME, or AT <PLACE> while they stand at a counter,
+            // the yard or a lot (HeaderWhere; set on every refresh).
+            headerTitle = MenuKit.Label(header, "AT HOME", MenuKit.Head, new Vector2(0f, 0.5f),
                 new Vector2(30f, 20f), TextAnchor.MiddleLeft, MenuKit.Accent, 320f, bold: true);
             dateText = MenuKit.Label(header, "", MenuKit.Small, new Vector2(0f, 0.5f),
                 new Vector2(30f, -22f), TextAnchor.MiddleLeft, MenuKit.Dim, 620f);
@@ -1418,6 +1420,7 @@ namespace PSXRacing.LifeSim
             body = MenuKit.ScrollBody(bodyViewport);
 
             moneyText.text = MenuKit.Money(S.money);
+            RefreshHeaderTitle();
             // The day's headline at home and the air right now (the climate,
             // 2026-10-25): "RAIN 54F", or just the temperature on a clear day.
             string weather = Seasons.WeatherLabel(Seasons.WeatherFor(S.day));
