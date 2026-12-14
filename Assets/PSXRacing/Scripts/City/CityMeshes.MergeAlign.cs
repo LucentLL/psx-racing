@@ -556,9 +556,12 @@ namespace PSXRacing.City
                 if (mergeNoseNodes != null) return mergeNoseNodes;
                 var set = new HashSet<int>();
                 string v = System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_NOSENODES");
-                // 12-13 night: n3651 and n266, the two loop zones that are a taper from the nose with the angle in range
-                // (the outer line's corner at the nose 4.7 > under 2 deg and 4.3 > 0.9 deg; HANDOFF for what my check reads there)
-                if (string.IsNullOrWhiteSpace(v)) { foreach (int n in new int[] { 3651, 266 }) set.Add(n); }
+                // 12-13 night: NO node by default. Measured and ready at n3651 and n266 (the two loop zones that are a taper
+                // from the nose with the angle in range): the outer line's corner at the nose 4.7 > under 2 deg and 4.3 > 0.9
+                // deg, the line gate with no class up, rounds B and C the same, whole city run with exactly { 3651, 266 }.
+                // Held out by the round's tests: my Y check is not better at either (it reads a neighbouring road's edge at
+                // n3651 and is unchanged at n266), and n3651's dark lane still ends in a point at the nose. HANDOFF has it.
+                if (string.IsNullOrWhiteSpace(v)) { foreach (int n in new int[] { }) set.Add(n); }
                 else foreach (var q in v.Split(',', ' ', ';', '+')) if (int.TryParse(q.Trim(), out int n)) set.Add(n);
                 return mergeNoseNodes = set;
             }
