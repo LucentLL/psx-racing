@@ -355,7 +355,7 @@ namespace PSXRacing.EditorTools
             yield return new WaitForSecondsRealtime(0.6f);
             yield return Press(GamepadButton.South);
             yield return Frames(5);
-            Check(LifeHomeScreen.PcOnline && TextOnScreen(t => t.StartsWith("PLACES YOU KNOW")), "any button skips it: on line, the city map");
+            Check(LifeHomeScreen.PcOnline && (Get<string>("pcView") == "map" && Find("PcMap") != null), "any button skips it: on line, the city map");
             Check(OnScreen(Find("Btn_< BACK")) && OnScreen(Find("Btn_HOME")) && Find("Btn_MAP") != null && OnScreen(Find("Btn_X")),
                   "the window's bar: BACK, HOME, MAP, and X, on screen");
             Check(AllControlsOnScreen(out string offMap), "every control of the map window is on screen at rest", offMap);
@@ -525,13 +525,13 @@ namespace PSXRacing.EditorTools
             yield return Frames(5);
             ok = Click(Find("Btn_icon_map"), out hit);
             yield return Frames(5);
-            Check(ok && Get<string>("pcView") == "map" && TextOnScreen(t => t.StartsWith("PLACES YOU KNOW")),
+            Check(ok && Get<string>("pcView") == "map" && (Get<string>("pcView") == "map" && Find("PcMap") != null),
                   "the CITY MAP icon: the map at once (dialled in already this session)", hit);
             ok = Click(Find("Btn_PHONE"), out hit);
             yield return Frames(5);
             ok = Click(Find("Btn_COMPUTER"), out hit);
             yield return Frames(5);
-            Check(ok && Get<string>("tab") == "computer" && TextOnScreen(t => t.StartsWith("PLACES YOU KNOW")),
+            Check(ok && Get<string>("tab") == "computer" && (Get<string>("pcView") == "map" && Find("PcMap") != null),
                   "a click on the COMPUTER tab: the map at once (dialled in already this session)", hit);
             ok = Click(Find("PcMarker_junkyard"), out hit);
             yield return Frames(5);

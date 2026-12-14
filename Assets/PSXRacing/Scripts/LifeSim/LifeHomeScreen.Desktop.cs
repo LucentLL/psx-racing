@@ -406,15 +406,18 @@ namespace PSXRacing.LifeSim
 
             PcMapLegend(x0, ref y, cw);   // the standing's colours and marks (round RELATIONS)
             const float RowGap = 2f;
-            float RowH = 40f;
             float areaTop = y, areaH = Mathf.Max(120f, areaTop - (top - h + 10f));
             float colW = Relations.On ? 356f : 324f;
-            // A short window (a phone) gives the list two columns; a tall one keeps the map wide.
+            // The handheld layout (a phone, the owner's wide window): a design unit is a pixel and a half or more,
+            // so a lower row is still a finger's target, and the list's heading gives its line to one more row.
+            bool compact = MenuKit.DesignHeight < 700f;
+            float RowH = compact ? 32f : 40f, headH = compact ? 0f : 28f;
+            // A short, very wide window gives the list two columns; otherwise the map keeps the width.
             int maxCols = areaH < 300f && cw > 1000f ? 2 : 1;
             // A list one or two rows too long for its room takes a slightly lower row before it takes a second page.
-            int fit40 = Mathf.FloorToInt((areaH - 28f + RowGap) / (40f + RowGap)) * maxCols, fit36 = Mathf.FloorToInt((areaH - 28f + RowGap) / (36f + RowGap)) * maxCols;
-            if (known.Count > fit40 && known.Count <= fit36) RowH = 36f;
-            var g = PcFit(known.Count, maxCols * colW + (maxCols - 1) * 6f, areaH - 28f, colW, RowH, RowGap, maxCols, ref pcListPage);
+            int fit40 = Mathf.FloorToInt((areaH - headH + RowGap) / (40f + RowGap)) * maxCols, fit36 = Mathf.FloorToInt((areaH - headH + RowGap) / (36f + RowGap)) * maxCols;
+            if (!compact && known.Count > fit40 && known.Count <= fit36) RowH = 36f;
+            var g = PcFit(known.Count, maxCols * colW + (maxCols - 1) * 6f, areaH - headH, colW, RowH, RowGap, maxCols, ref pcListPage);
             float listW = g.cols * colW + (g.cols - 1) * 6f;
             float mapW = cw - listW - 10f;
 
@@ -474,8 +477,8 @@ namespace PSXRacing.LifeSim
 
             // ---- the same places, as a list a pad can walk: what fits, and MORE ----
             float lx = x0 + mapW + 10f, ly = areaTop;
-            MenuKit.FitOneLine(PcText(g.paged ? "PLACES YOU KNOW   " + (g.page + 1) + " / " + g.pages : "PLACES YOU KNOW", 20, lx, ly, listW, 26f, PcInk, bold: true), listW);
-            ly -= 28f;
+            if (headH > 0f) MenuKit.FitOneLine(PcText(g.paged ? "PLACES YOU KNOW   " + (g.page + 1) + " / " + g.pages : "PLACES YOU KNOW", 20, lx, ly, listW, 26f, PcInk, bold: true), listW);
+            ly -= headH;
             int first = g.page * g.perPage, shown = Mathf.Min(g.perPage, known.Count - first);
             int cells = shown + (g.paged ? 1 : 0);
             for (int k = 0; k < cells; k++)
@@ -486,7 +489,7 @@ namespace PSXRacing.LifeSim
                 float cx = lx + col * (colW + 6f), cy = ly - row * (RowH + RowGap);
                 if (g.paged && k == cells - 1)
                 {
-                    PcButton("MORE PLACES  >", cx, cy, colW, RowH, () => { pcListPage++; Rebuild(); }).gameObject.name = "Btn_places_more";
+                    PcButton("MORE PLACES   (" + (g.page + 1) + " / " + g.pages + ")", cx, cy, colW, RowH, () => { pcListPage++; Rebuild(); }).gameObject.name = "Btn_places_more";
                     break;
                 }
                 int i = first + k;
