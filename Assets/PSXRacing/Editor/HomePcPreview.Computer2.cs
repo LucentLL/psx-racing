@@ -158,17 +158,14 @@ namespace PSXRacing.EditorTools
             return bad;
         }
 
-        static void Strict(LifeHomeScreen screen, string where)
-        {
-            Overlaps(screen, where);
-            NoScroll(screen, where);
-        }
+        /// <summary>Overlaps and the no-scroll rule (Overlaps holds every picture to both).</summary>
+        static void Strict(LifeHomeScreen screen, string where) => Overlaps(screen, where);
 
+        /// <summary>The computer's own pages: those, and every text's contrast.</summary>
         static void StrictPc(LifeHomeScreen screen, string where)
         {
             Overlaps(screen, where);
-            NoScroll(screen, where);
-            Contrast(screen, where);
+            if (Contrast(screen, where) > 0) Fail(where + " a text under 4.5 to 1 (3 to 1 large) against its page");
         }
 
         /// <summary>A career with a lot in it: a car, stock everywhere, every club and both hidden shops known, a standing or two.</summary>
