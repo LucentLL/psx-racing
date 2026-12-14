@@ -230,8 +230,17 @@ namespace PSXRacing.EditorTools
             var dcanvas = dgo.GetComponentInChildren<Canvas>();
             if (dcanvas != null)
                 foreach (var size in Sizes)
-                    Shot("depart_hidden_" + size.name, size.w, size.h, dcanvas,
-                         (c, w, h) => CheckPanel(c, dcanvas.transform, w, h, "WHERE TO? with the hidden shop's row at " + size.name));
+                    Shot("depart_hidden_" + size.name, size.w, size.h, dcanvas, (c, w, h) =>
+                    {
+                        // The row this round changed: its buttons and the line under them (the rest of the screen is as it was).
+                        var rowText = row != null ? row.GetComponentInChildren<Text>() : null;
+                        var townText = TextWith(t => t == "IN TOWN");
+                        var blurb = TextWith(t => t.Contains("door with no sign"));
+                        if (rowText != null) CheckText(c, rowText, w, h, "WHERE TO? - the hidden shop button at " + size.name);
+                        if (townText != null) CheckText(c, townText, w, h, "WHERE TO? - IN TOWN beside it at " + size.name);
+                        if (blurb != null) CheckText(c, blurb, w, h, "WHERE TO? - the line under the row at " + size.name);
+                        else Check(false, "WHERE TO? - the line under the row is there at " + size.name);
+                    });
             Line("  (placed: the screen is built in the house scene the way the junction builds it; the row's press - the drive into town - is the check's own way in, with the destination set as the row sets it)");
             Object.Destroy(dgo);
             Relations.DriveDest = ns;
