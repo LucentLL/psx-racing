@@ -183,6 +183,10 @@ namespace PSXRacing.City
         /// forest-grown trees alone is bare trunks with the ground seen between them). They break away (Q15).</summary>
         public static bool WoodsSkirt = System.Environment.GetEnvironmentVariable("PSX_CITY_WOODS_SKIRT") != "0";
         const float WoodsSkirtDeepM = 3.5f, WoodsSkirtSpacingM = 2.6f;
+        /// <summary>The wall stands only where the canopy survey reads this much in the point's cell or in the
+        /// cell <see cref="WoodsEdgeOutM"/> farther out (PSX_CITY_WOODS_EDGE; 0: on every free cell).</summary>
+        public static float WoodsEdgeMin = EnvF("PSX_CITY_WOODS_EDGE", 0.30f);
+        const float WoodsEdgeOutM = 45f;
         static bool skirtNow;
         public const float WoodsCanopyMin = 0.5f;
         const float WoodsStepM = 6.5f, WoodsRowM = 5.5f, WoodsJitterM = 1.5f, WoodsSpacingM = 4.5f;
@@ -614,6 +618,15 @@ namespace PSXRacing.City
                             if (tt.trees.Count >= WoodsHardCap) { WallWhy[5]++; continue; }
                             int x = Mathf.FloorToInt((p.x - min.x) / SquareM), z = Mathf.FloorToInt((p.y - min.y) / SquareM);
                             int i = z * Squares + x;
+                            // THE SURVEY IS THE TARGET (owner 12-14: "Yes download tree map data"): a wall only where the canopy
+                            // survey has trees behind the verge - this cell or the one WoodsEdgeOutM farther from the road reads
+                            // WoodsEdgeMin (a 60 m cell at a freeway's edge is half pavement: the 27 m survey reads 0 % on I-485's
+                            // carriageway and 75 % forty metres out, this grid 4 % and 44 %). Open land keeps no wall.
+                            if (WoodsEdgeMin > 0f)
+                            {
+                                var q = p + nrm * (side * WoodsEdgeOutM);
+                                if (Mathf.Max(squareCanopy[i], CityCanopy.CellFraction(q.x, q.y)) < WoodsEdgeMin) { WallWhy[1]++; continue; }
+                            }
                             wallNow = true; wallRow = Mathf.Max(row, 0); skirtNow = skirt; spacingNow = skirt ? WoodsSkirtSpacingM : WoodsSpacingM;
                             // (the two front rows are grown trees; behind them a wood's young ones stand in the gaps)
                             bool ok = TryPlant(map, occ, tt, p, pc.edge, st, 1800 + side * 3 + row * 11, row < 2 ? 0f : 0.7f, distUp, -1f);

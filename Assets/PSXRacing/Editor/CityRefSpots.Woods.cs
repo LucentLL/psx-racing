@@ -113,8 +113,15 @@ namespace PSXRacing.EditorTools
                 foreach (var m in (string.IsNullOrEmpty(modesEnv) ? "0,1,2,3" : modesEnv).Split(',')) if (int.TryParse(m, out int mi) && mi >= 0 && mi < WdSettings.Length) modes.Add(mi);
                 bool noShots = System.Environment.GetEnvironmentVariable("PSX_WOODS_NOSHOTS") == "1";
                 bool noAudit = System.Environment.GetEnvironmentVariable("PSX_WOODS_NOAUDIT") == "1";
+                string auditOnly = System.Environment.GetEnvironmentVariable("PSX_WOODS_AUDIT");
                 var audits = new[] { new AuditSum(), new AuditSum(), new AuditSum(), new AuditSum() };
                 var totals = new double[4, 8];
+                // THE REAL CANOPY (owner 12-14: "Yes download tree map data"; the coordinator's download, never in the repo):
+                // USDA Forest Service NLCD 2021 Tree Canopy Cover on a lat / lon grid of about 27 m. PSX_WOODS_REAL = its folder.
+                // Credit: Tree canopy and land cover data: USDA Forest Service and U.S. Geological Survey (MRLC).
+                bool real = WdRealLoad(System.Environment.GetEnvironmentVariable("PSX_WOODS_REAL"), log);
+                // [mode, group: 0 freeways, 1 expressway and arterials, 2 neighbourhood streets, 3 all] x (blocks, game, real, diff, |diff|, within 15)
+                var realTot = new double[4, 4, 6];
 
                 foreach (var pl in WdPlaces)
                 {
@@ -192,6 +199,7 @@ namespace PSXRacing.EditorTools
                         // ---- the planting ----
                         int tiles = 0, atCap = 0, lined = 0, planted = CityMeshTrees.Placed + CityMeshTrees.Dropped, drawn = 0;
                         double wanted = 0, plantMs = 0, canopySum = 0; long free = 0, covered = 0, cells = 0;
+                        var realHere = new double[6];
                         var cover = new bool[RoadsideOccupancy.Res * RoadsideOccupancy.Res];
                         foreach (var st in stations) { st.n[0] = st.n[1] = 0; st.bands[0] = st.bands[1] = 0; st.first[0] = st.first[1] = 999f; }
                         foreach (long key in new List<long>(mt.FittedKeys))
@@ -254,7 +262,31 @@ namespace PSXRacing.EditorTools
                                 }
                             for (int z = 0; z < 16; z++)
                                 for (int x = 0; x < 16; x++) canopySum += CityCanopy.CellFraction(tmin.x + (x + 0.5f) * 16f, tmin.y + (z + 0.5f) * 16f) / 256.0;
+                            // the game's canopy against the real one, 32 m block by block (all ground, paved or not: the survey's share is of the cell)
+                            if (real)
+                                for (int bz = 0; bz < 8; bz++)
+                                    for (int bx = 0; bx < 8; bx++)
+                                    {
+                                        int cov = 0;
+                                        for (int cz = 0; cz < 16; cz++)
+                                            for (int cx = 0; cx < 16; cx++) if (cover[(bz * 16 + cz) * RoadsideOccupancy.Res + bx * 16 + cx]) cov++;
+                                        float rs = 0f; int rn = 0;
+                                        for (int a = -1; a <= 1; a++)
+                                            for (int b = -1; b <= 1; b++) { float v = WdReal(tmin.x + bx * 32f + 16f + a * 10f, tmin.y + bz * 32f + 16f + b * 10f); if (v >= 0f) { rs += v; rn++; } }
+                                        if (rn == 0) continue;
+                                        float gs = 100f * cov / 256f, rv = rs / rn, df = gs - rv;
+                                        int grp = pl.kind == 0 || pl.kind == 3 ? 0 : pl.kind == 1 ? 1 : 2;
+                                        foreach (int g in new[] { grp, 3 })
+                                        {
+                                            realTot[mode, g, 0]++; realTot[mode, g, 1] += gs; realTot[mode, g, 2] += rv; realTot[mode, g, 3] += df; realTot[mode, g, 4] += Mathf.Abs(df);
+                                            if (Mathf.Abs(df) <= 15f) realTot[mode, g, 5]++;
+                                        }
+                                        realHere[0]++; realHere[1] += gs; realHere[2] += rv; realHere[3] += df; realHere[4] += Mathf.Abs(df); if (Mathf.Abs(df) <= 15f) realHere[5]++;
+                                    }
                         }
+                        if (real && realHere[0] > 0)
+                            log.Append($"     REAL CANOPY (USFS 2021, 27 m): the game's crowns cover {realHere[1] / realHere[0]:0.0} % of the ring against the survey's {realHere[2] / realHere[0]:0.0} %; by 32 m block ({realHere[0]:0}): mean difference {realHere[3] / realHere[0]:+0.0;-0.0} points, mean abs {realHere[4] / realHere[0]:0.0}, within 15 points {100.0 * realHere[5] / realHere[0]:0.0} %\n");
+                        System.Array.Clear(realHere, 0, realHere.Length);
                         var ww = CityTrees.WallWhy;
                         int wallAll = 0; foreach (int v in ww) wallAll += v;
                         var wsb = new StringBuilder();
@@ -297,7 +329,7 @@ namespace PSXRacing.EditorTools
                             }
                         }
 
-                        if (!noAudit)
+                        if (!noAudit && (string.IsNullOrEmpty(auditOnly) || System.Array.IndexOf(auditOnly.Split(','), pl.id) >= 0))
                         {
                             int bad0 = audits[mode].bad, tr0 = audits[mode].trees, co0 = audits[mode].colliderOnly;
                             AuditRing(mt, map, world, audits[mode], log);
@@ -361,6 +393,18 @@ namespace PSXRacing.EditorTools
                 log.Append("\nTOTALS over the places built\n");
                 foreach (int mode in modes)
                     log.Append($"  {WdTags[mode]}: {totals[mode, 0]:0} tiles; asked {totals[mode, 1]:0}, planted {totals[mode, 2]:0} ({totals[mode, 2] / System.Math.Max(1, totals[mode, 0]):0} a tile), drawn {totals[mode, 3]:0}; free ground under a crown {100.0 * totals[mode, 5] / System.Math.Max(1, totals[mode, 4]):0.0} %; plant frame {totals[mode, 6] / System.Math.Max(1, totals[mode, 0]):0.0} ms a tile, tile and trees {totals[mode, 7] / System.Math.Max(1, totals[mode, 0]):0} ms a tile (editor)\n");
+                if (real)
+                {
+                    log.Append("\nTHE GAME'S CANOPY AGAINST THE REAL ONE (USDA Forest Service NLCD 2021 tree canopy, about 27 m), by 32 m block of the tiles built (a sample, not the whole city)\n");
+                    string[] gn = { "freeway places", "expressway and arterial places", "neighbourhood places", "ALL" };
+                    foreach (int mode in modes)
+                        for (int g = 0; g < 4; g++)
+                        {
+                            double n = realTot[mode, g, 0];
+                            if (n <= 0) continue;
+                            log.Append($"  {WdTags[mode]}, {gn[g]}: {n:0} blocks; game {realTot[mode, g, 1] / n:0.0} %, real {realTot[mode, g, 2] / n:0.0} %; mean difference {realTot[mode, g, 3] / n:+0.0;-0.0} points, mean abs {realTot[mode, g, 4] / n:0.0}, within 15 points {100.0 * realTot[mode, g, 5] / n:0.0} %\n");
+                        }
+                }
                 foreach (int mode in modes)
                 {
                     var audit = audits[mode];
@@ -382,6 +426,49 @@ namespace PSXRacing.EditorTools
         }
 
         static long WdKey(Vector2 p, float cell) => ((long)Mathf.FloorToInt(p.x / cell) << 32) ^ (uint)Mathf.FloorToInt(p.y / cell);
+
+        // ---- the real canopy grid (a tool's read of the coordinator's download; nothing of it ships) ----
+        static byte[] wdReal;
+        static int wdRealW, wdRealH;
+        static double wdWest, wdNorth, wdDLon, wdDLat;
+        const double WdLat0 = 35.18456015184093, WdLon0 = -80.81770185962013;
+
+        static bool WdRealLoad(string folder, StringBuilder log)
+        {
+            wdReal = null;
+            if (string.IsNullOrEmpty(folder)) return false;
+            try
+            {
+                string meta = File.ReadAllText(Path.Combine(folder, "canopy_meta.json"));
+                double Num(string key)
+                {
+                    var m = System.Text.RegularExpressions.Regex.Match(meta, "\"" + key + "\"\\s*:\\s*(-?[0-9.eE+-]+)");
+                    if (!m.Success) throw new System.Exception("canopy_meta.json has no " + key);
+                    return double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+                }
+                wdRealW = (int)Num("width"); wdRealH = (int)Num("height");
+                wdWest = Num("west_lon"); wdNorth = Num("north_lat"); wdDLon = Num("dlon_per_col"); wdDLat = Num("dlat_per_row");
+                var b = File.ReadAllBytes(Path.Combine(folder, "canopy_pct_2021.u8"));
+                if (b.Length != wdRealW * wdRealH) throw new System.Exception($"canopy_pct_2021.u8 holds {b.Length} bytes, the meta says {wdRealW} x {wdRealH}");
+                wdReal = b;
+                // the fit, on places with a name: Uptown's square, the airport's runways, a wood (Reedy Creek), and this round's I-485 carriageway and the wood 40 m east of it
+                var u = LL(35.2271, -80.8431); var a = LL(35.2140, -80.9470); var r = LL(35.2640, -80.7170); var f0 = LL(35.176285, -80.969269); var f1 = LL(35.176285, -80.96883);
+                log.Append($"real canopy grid {wdRealW} x {wdRealH} from {folder}; the fit: Uptown (Trade and Tryon) {WdReal(u.x, u.y):0} %, the airport between the runways {WdReal(a.x, a.y):0} %, Reedy Creek preserve {WdReal(r.x, r.y):0} %, " +
+                           $"I-485 west on the carriageway {WdReal(f0.x, f0.y):0} % and 40 m east of it {WdReal(f1.x, f1.y):0} % (the game's own 60 m grid there: {100f * CityCanopy.CellFraction(f0.x, f0.y):0} / {100f * CityCanopy.CellFraction(f1.x, f1.y):0} %)\n");
+                return true;
+            }
+            catch (System.Exception ex) { log.Append("real canopy grid NOT loaded: " + ex.Message + "\n"); wdReal = null; return false; }
+        }
+
+        /// <summary>The survey's canopy percent at a game point (the cell it is in), -1 off the grid.</summary>
+        static float WdReal(float x, float z)
+        {
+            if (wdReal == null) return -1f;
+            double lon = WdLon0 + x / (111320.0 * System.Math.Cos(WdLat0 * System.Math.PI / 180.0)), lat = WdLat0 + z / 111132.0;
+            int c = (int)System.Math.Floor((lon - wdWest) / wdDLon), r = (int)System.Math.Floor((lat - wdNorth) / wdDLat);
+            if (c < 0 || r < 0 || c >= wdRealW || r >= wdRealH) return -1f;
+            return wdReal[r * wdRealW + c];
+        }
 
         /// <summary>The edges a place's roadside is measured along.</summary>
         static List<int> WdEdges(CityMap map, WdPlace pl, CityMap.Edge snapped, Vector2 at, HashSet<int> route)
