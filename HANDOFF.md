@@ -1,3 +1,46 @@
+# ROUND COMPUTER 3 12-13 (agent home-pc; branch `computer3`; PUSHED, NOT merged into mountain-nm, NOT built): the owner's no-scroll rule on every house-menu page the sweep can open - failing page / size pairs 116 of 288 before (and 2 pages that threw), 0 of 288 after
+
+**The owner, 12-13, on PC113:** "player should never have to scroll down to see options off screen". Every control a player can press is on screen with the page at rest, at phone_wide, 16:9, 4:3 and 2000x1077. When they do not fit: a row at the screen's foot, a second screen, or a page of their own.
+
+## What is in (under the LAB row `homemenu` unless said; no save change)
+- **THE PAGER** (new `Scripts/LifeSim/LifeHomeScreen.Pager.cs`, called from `Rebuild` after the page is built): a page with more than one screen of content is CUT INTO SCREENS, and a row at its foot turns them: `<  PREVIOUS`, `PAGE 2 / 3`, `NEXT  >` (`Btn_pager_prev`, `Btn_pager_next`), in the same place on every such page. How it cuts: the page's rows are the bands of the scroll content that overlap in height (a button and its label; a stage and its figures); rows fill a screen top down; a heading and the short lines under it go over with the row they introduce; the rows of the other screens are switched off, so the pad's cursor and a finger meet only what is on screen. ONE ROW TOO MANY (a lone BACK, WRITE IT IN) takes the screen's foot instead of a second screen. A page that fits is exactly as it was. The computer's own windows are not touched by it. LAB OFF: the old scrolling pages.
+  - This is what now handles SERVICE, PARTS + TUNING, INSPECT, SPECS, the yard's counter, the dealer's lot, JOB, BILLS / HOMES, EAT, BOOK A RACE, MAIN > EVENTS, the SETUP pages, a seller's viewing, the mechanic's counter, the classifieds, the clubs list, the stored wheels - no row of any of them was rewritten.
+  - A stage (the showroom's car) leaves the foot free under the house menu (`HeroReserve` in `HeroRoom`), so the row under it is on the same screen.
+- **MY CARS** on one screen: the stage with OPEN THIS CAR / IN THIS CAR, and ONE row under it: TOOLBOX, FUEL TRUCK, ALL MY CARS (n), TAPE SHELF (n) (two rows of two on a 4:3 page). **REGROUPED:** the list of cars is now a page of its own behind ALL MY CARS (`garageList`; `<  MY CARS` or B goes back; it turns in screens: 8 cars = 2 screens on the owner's window). The stage's own previous / next still steps through the cars.
+- **THE CAR'S MENU**: what you can do with the car (IN THIS CAR / GET IN, SPECS, PARTS + TUNING, INSPECT, WASH, SELL) is under a smaller stage on the first screen; the condition bars and the notes are PAGE 2. (The two blocks of `BuildCarMenu` are the same code, called in the other order.)
+- **THE EVENTS BOARD** on the computer (`LifeHomeScreen.EventLook.cs`, layout only; a card is drawn exactly as before): the cards that fit above the status bar, and `MORE EVENTS  1 / n` on the heading's line (`Btn_board_more`; 4 cards a screen at 16:9 and 4:3, 2 on the two short windows). The status bar (and its back) is FIXED at the window's foot. **AN EVENT'S PAGE** is in its own box between the browser's bar and that status bar: SIGN UP at the box's top, the rounds scroll there, PAGE UP / PAGE DOWN on the bar. `EvCardGrid` takes an optional floor; MAIN > EVENTS passes none and is cut by the pager.
+- **THE PARTS SHELF and FIT A SPARE** (`SpareBlockList`): pages of whole blocks with PREVIOUS / PAGE n / NEXT under the list, in place of the box that scrolled (FIT and SELL are options). LAB OFF: the snapping box.
+- **NEW GAME** (not under the LAB row; the first screen of the game): on a short wide canvas the four health plan buttons were inside a scrolling band; the band now runs to the panel's foot, the plan row is narrower and NEXT stands bottom-right beside it. Other canvases: unchanged.
+- **INSPECT** on a short wide page (a phone, the owner's 2000x1077 window): the eight places to look stand BESIDE the car's diagram, on the first screen (they were under it, off screen; cut by the pager alone the first screen was the heading and nothing else). The line of words and FINISH INSPECTION follow on PAGE 2. 16:9 and 4:3: the page as it was, turned by the pager.
+- **A BUG FOUND BY THE SWEEP, fixed:** the mechanic's page threw (NullReference in `MechanicSpareRows`) when a spare on the shelf had no fitting plan for the car - the page did not open. One null guard.
+- The sweep: `Editor/HomePcPreview.Computer3.cs`, `HomePcPreview.CaptureNoScroll3` (72 pages x 4 sizes): round 2's 41 pages; the six SETUP pages, a seller's viewing, a call-out on the rivals' board and its road list; a career with 8 cars, 14 spares, 14 sets of wheels, every club and place known; the mechanic's and the paint shop's counters, a claim; NEW GAME's three pages. A page that throws is named and the sweep goes on.
+
+## The branch
+`computer3` was cut from mountain-nm f97ca8e5 and has **mountain-nm 8e984038 merged in** (menu-open2 and the car batch landed there during the round; the merge was clean, no conflict). MENU-OPEN's hold picker is in the redrawn phone, its counter rows are cut into screens like any others, and its play-check sections pass on the merged code.
+
+## Counter pages (for round MENU-OPEN)
+No counter builder and no option-building function was renamed or restructured. The counters' rows are as they were; the pager only decides which screen a row is on. `PhoneOptions`, `TowOptions`, `TaxiOptions`, `CounterPanel` untouched.
+
+## Tests (PSXPerf3, batch; play checks with `-psx-mute`, the muted line confirmed)
+- **The rule over every page the sweep opens** (`HomePcPreview.CaptureNoScroll3`, 72 pages x 4 sizes = 288 page / size pairs; the same sweep file run on the base and on this branch): BEFORE (the base, mountain-nm f97ca8e5) **116 failing pairs over 31 pages**, and 2 pages that THREW (the mechanic's page with spares on the shelf: 8 pairs not measured). AFTER **0 failing pairs, 0 threw** - at 6dc08140 (before the merge of mountain-nm), at 27dbeeed (merged) and at the head's code 4dc65a3e.
+- **Play checks at the head's code** (4dc65a3e = this round + mountain-nm 8e984038 merged in, so MENU-OPEN's sections run against the new pages): `HomePcPlayCheck` 202 of 202 ok, every section (A, B, C, D, E, F, MENU-OPEN's G1 / G2 / G4, and a new H: MY CARS on one screen, ALL MY CARS and B back, the car's menu, a page that turns with the pad); `RelationsPlayCheck` 150 of 150 ok, every section. Before the merge (6dc08140): 168 of 168 and 97 of 97. The checks turn a paged page as a player would (`TurnTo`, `TurnMore`, `TurnToText`); the board's check counts its links across MORE EVENTS.
+- **Self-test, like for like** (both runs from robocopied files with their own dates, so the builder files are not newer than the scenes): BASE (f97ca8e5) 5716 ok / 97 FAIL; AFTER (6dc08140) 5716 ok / 97 FAIL - **the same 97 FAIL lines**, compared line by line. The two night-window lines of round 2 ("CityFacadeTower lights its windows at night", "through its window mask") FAIL in the BASE too: they are the sandbox's (its window masks' GUIDs), not this work's. Other differences: three seeded lines, the file count 976 to 978, a line count 702 to 720.
+- NOT RUN: the self-test on the merged head (the merge brings car-batch assets that PSXPerf3 does not hold; its FAIL lines there would be the sandbox's); a built player; a phone; a real pad, mouse or touch screen; the other rounds' play checks; `CaptureComputer2` / `Capture` again (their pages are in the sweep; the contrast check was not re-run - no computer colour changed).
+
+## Pictures
+`C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\ui1\computer3\sheets\`: 42 sheets, OLD (the base, the page at rest) | NEW with a zoomed crop of the page's foot and a LOOK FOR line, at 2000x1077 and phone_wide: `sheet_01_mycars`, `02_all_my_cars_8`, `03_car_menu`, `04_service`, `05_parts_tuning`, `06_inspect`, `07_specs`, `08_yard_counter`, `09_dealer_lot`, `10_job`, `11_bills`, `12_eat`, `13_book_a_race`, `14_events_board`, `15_events_list`, `16_event_page`, `17_new_game`, `18_parts_shelf_14`, `19_part_fitting`, `20_viewing`, `21_mechanic_counter`. The raw pictures were deleted (disk).
+
+## What the build needs
+- Merge `computer3` (it already holds mountain-nm 8e984038). No scene, asset, shader or save change. New scripts with their .meta: `Scripts/LifeSim/LifeHomeScreen.Pager.cs`, `Editor/HomePcPreview.Computer3.cs`.
+- Under the LAB row `homemenu` (default as it stands); OFF gives the old scrolling pages. The two things outside the row: NEW GAME's plan row on a short canvas, and the null guard on the mechanic's page.
+
+## Open
+- NOT MEASURED, NOT CHANGED: the pause menu (in a race; its settings pages scroll), the inspection's focus view, a crash's fate pages, the montage, the tape shelf with a long list (two tapes in the sandbox), the town's on-foot prompts, the debug pages.
+- A paged page keeps its screen through a rebuild (a button pressed on screen 2 stays on screen 2); a new page starts at screen 1. LB / RB still turn the base tabs; there is no shoulder shortcut for PREVIOUS / NEXT.
+- On the two short windows the events board shows 2 cards a screen (5 screens for 10 events). Smaller cards would be a restyle; not done.
+- The car's menu: the condition bars are one press away (NEXT). If the owner wants them on the first screen, the stage has to go smaller still or sit beside them.
+- Other rounds' play checks that press a row by name on a long page (`EventsPlayCheck`, the shops' own) were NOT run; a row on a later screen is not found until the check turns the page (`TurnTo` / `TurnMore` / `TurnToText` in `HomePcPlayCheck` show how).
+
 # ROUND MENU-OPEN 12-13 (agent relations; branch `menu-open1` on mountain-nm 3a303cbd; PUSHED, NOT merged, NOT built; all four items PLAYED in the two play checks): the house menu's four open items - a HOLD on a junkyard part, COLLECT A CAR BY ARRIVING IN ANOTHER, the INSURER'S COVER on the pause menu's truck rows, DRIVING TO THE HIDDEN SHOPS; save v34
 
 **ON THE MERGED CODE (12-13 late; mountain-nm 0dcbc6f6 = RACE-FLOW 2 + COMPUTER 2 + this round; branch `menu-open2`, head's code c8e80da8, PUSHED):** both play checks, every section, in PSXPerf2 (batch, `-psx-mute`, the muted line confirmed in both): `HomePcPlayCheck` 195 ok / 0 FAIL - COMPUTER 2's sections and this round's on its phone (the hold: the rack, then the part; the tow and the cab; the insurer); `RelationsPlayCheck` 150 ok / 0 FAIL, sections A-F (the door in the town, the pause menu's covered fuel and tow rows, the counter through the door, the way back out). Self-test 5787 ok / 96 FAIL: the same 96 FAIL lines as this branch's last run (the baseline's 95 and the cars round's `gt_liftback_97` lamp line). The merge of LifeHomeScreen.HomePC.cs was checked line by line: of this round's 11 added lines, 9 are in the merged code as written (two of them in the new `BuildPhone`, LifeHomeScreen.Desktop.cs), the tray's 190 units are COMPUTER 2's own, and one comment went. ONE FIX (c8e80da8): the yard's hold picker now opens on the first page of the new phone's options (COMPUTER 2's phone pages its options; the picker kept the page index of the list before it). Not re-shot on the merged code: this round's preview pictures (they show the phone and the desktop as they were before COMPUTER 2).
@@ -574,7 +617,8 @@ As the 12-08 section below: the class (whole city Y1 >= 0.3 m at about half of 2
 ramp noses (486 in scope; the fillet now exists and has run at two nodes), the merge zone's cut at every gore point, `thru`'s
 neighbour effects (n618).
 
-## Pictures (`...\scratchpadound3\sheets_r5\`, editor chase view 3832x2054 and plan, OLD | NEW, zoom + LOOK FOR)
+## Pictures (`...\scratchpad
+ound3\sheets_r5\`, editor chase view 3832x2054 and plan, OLD | NEW, zoom + LOOK FOR)
 `A_spot_noon.jpg`, `A_spot_night.jpg` (his view: the camera of `Review\PC109_2026-12-09\PC109_gap_noon.jpg`, the crop on the
 yellow edge line he marked), `A_spot_plan.jpg`, `A_join_plan.jpg` (150 m before to 150 m past), `A_join_noon/night.jpg`,
 `A_us74_noon/night.jpg` (from US 74), `A_n266_*`, `A_n2958_*` (NO CHANGE, pixel-identical), `A_n2958_plan_WITH_THE_RULE_run4.jpg`
@@ -13056,7 +13100,8 @@ As the 12-08 section below: the class (whole city Y1 >= 0.3 m at about half of 2
 ramp noses (486 in scope; the fillet now exists and has run at two nodes), the merge zone's cut at every gore point, `thru`'s
 neighbour effects (n618).
 
-## Pictures (`...\scratchpadound3\sheets_r5\`, editor chase view 3832x2054 and plan, OLD | NEW, zoom + LOOK FOR)
+## Pictures (`...\scratchpad
+ound3\sheets_r5\`, editor chase view 3832x2054 and plan, OLD | NEW, zoom + LOOK FOR)
 `A_spot_noon.jpg`, `A_spot_night.jpg` (his view: the camera of `Review\PC109_2026-12-09\PC109_gap_noon.jpg`, the crop on the
 yellow edge line he marked), `A_spot_plan.jpg`, `A_join_plan.jpg` (150 m before to 150 m past), `A_join_noon/night.jpg`,
 `A_us74_noon/night.jpg` (from US 74), `A_n266_*`, `A_n2958_*` (NO CHANGE, pixel-identical), `A_n2958_plan_WITH_THE_RULE_run4.jpg`
