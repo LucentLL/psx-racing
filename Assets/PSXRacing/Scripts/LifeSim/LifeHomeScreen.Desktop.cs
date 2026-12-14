@@ -843,14 +843,14 @@ namespace PSXRacing.LifeSim
                 string line1 = (c + 1) + "   " + o.label, line2 = o.sub;
                 if (string.IsNullOrEmpty(line2) && EvTextW(line1, 20, true) > ow - 28f)
                 {
-                    // Break where the label breaks itself (a bracket, a dash, a question, a colon); failing
+                    // Break where the label breaks itself (a bracket, a dash, a question); failing
                     // that, at the last space the first line has room for.
                     int cut = -1;
-                    foreach (var sep in new[] { "  (", " (", " - ", "? ", ": " })
+                    foreach (var sep in new[] { "  (", " (", " - ", "? " })
                     {
                         int at = line1.LastIndexOf(sep, System.StringComparison.Ordinal);
                         if (at <= 4) continue;
-                        int end = sep == "? " || sep == ": " ? at + 1 : at;   // the mark stays on the first line
+                        int end = sep == "? " ? at + 1 : at;   // the mark stays on the first line
                         if (EvTextW(line1.Substring(0, end), 20, true) <= ow - 28f) { cut = end; break; }
                     }
                     if (cut < 0)
