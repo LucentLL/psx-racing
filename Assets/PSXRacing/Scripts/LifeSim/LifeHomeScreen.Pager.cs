@@ -345,7 +345,9 @@ namespace PSXRacing.LifeSim
             }
             // (Reading matter that runs under the fold is turned to as well: a pad has no other way to it.
             // A line whose box only dips a few units under the edge is not a second screen.)
-            if (lowestControl >= -(BodyH - 2f) && lowestAny >= -(BodyH + 12f)) { pagerPage = 0; return false; }
+            // (Round MENUS-1214: the view no longer scrolls, so what dips under the edge is cut by it. 12 units
+            // of a line's box was let through when the page could still be nudged; 4 is its empty margin only.)
+            if (lowestControl >= -(BodyH - 2f) && lowestAny >= -(BodyH + 4f)) { pagerPage = 0; return false; }
 
             // ---- fill the screens ----
             float H = BodyH - PagerFoot;

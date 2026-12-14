@@ -34,7 +34,10 @@ namespace PSXRacing.EditorTools
             ("phone_wide", 1998, 891),
             ("landscape_16x9", 1280, 720),
             ("tablet_4x3", 1024, 768),
-            ("owner_2000x1093", 2000, 1093),
+            // His 2000 x 1093 screenshots are the WINDOW, title bar and all: the game's own picture in them is
+            // 2000 x 1069, which is past 1.85 to 1 and so takes the large (handheld) column - five car rows
+            // a page, as his pictures show. 2000 x 1093 itself would lay out the small desktop column.
+            ("owner_2000x1069", 2000, 1069),
         };
 
         /// <summary>Set by CaptureFrame1214: the sweep of CaptureNoScroll3 then runs at these sizes with this probe as well.</summary>
