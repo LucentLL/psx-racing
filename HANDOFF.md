@@ -1,3 +1,150 @@
+# TREES-1214 ROUND 2 12-14 (agent trees-1214; branch `trees-1214` on top of round 1's a91c9b18; PUSHED, NOT merged, NOT built): the freeway wall judged from the driver's seat. LAB `WOODS ALONG THE FREEWAYS` level 1 is now THE EDGES. A build that takes this needs the FULL CITY RE-BAKE (Scripts/City changed again)
+
+**The owner on round 1's sheet, 12-14 about 10:35:** "The tree density is better, but still not nearly a "wall" like the real images.  Mostly next to highways". The coordinator's read: in his photo the wood is a solid green face from the grass to the crowns; in round 1 the crowns start 4 to 6 m up, bare trunks stand on mown lawn and sky shows between stems.
+
+**What round 2 plants (level 1, the default; `CityTrees` THE EDGE and `PlantEdge`, `CityMeshTrees.StandBackdrop`).** Behind a freeway's or a ramp's clear zone, where the canopy survey has trees (the 60 m cell at the edge or the one 45 m out reads 30 % or more), every 6.5 m of road:
+- **the brush:** a mountain laurel bush at the foot of every skirt and tall-row tree: the roadside understory's own card (`CityUnderstory`, the game's woodland-edge shrub, evergreen), 3 to 4 m across, in one mesh a tile;
+- **the skirt, two lines:** three young trees of 4 to 6 m in front, two of 7 to 9.5 m behind them, leaves to the ground (the kit's small beeches and willow bushes, uniform scale);
+- **one tall row** of open-grown and forest trees (as drawn in the I-485 ring: 16.8 / 20.4 / 23.6 m at the 10th / 50th / 90th percentile of 375 trees), pines by the land cover's forest class;
+- **two backdrop rows**, two trees a station, 16 to 23 m, drawn as their two crossed CARDS at every distance;
+- **and every tree DEEP in a wood** (its 16 m square and the eight round it read 60 % canopy or more, the land cover calls it forest, no road within 25 m) is drawn as its two cards as well. That is what pays for the skirt: in the I-485 west ring the models go 10,831 to 5,118, with 8,175 trees standing as cards (7,158 deep in the woods, 1,017 in the backdrop rows) and 1,900 bushes.
+A card tree is the same two cards the tile's own card mesh already holds for it, in one more mesh a tile (`TreesBackdrop`), at EVERY distance: it has one form, so it cannot change form. Nothing new was modelled and no texture was added.
+Medians, the ground between two carriageways within 150 m, gores, ramp feet at streets, and the lines from the lane to the tile's guide, exit and bridge signs stay clear. Off the freeways every tree that is not deep in a forest is planted and drawn as before.
+
+## 1. The driver's-seat measure (`CityRefSpots.RunWoods`: BAND at the pictured seat, DRIVE BAND every 200 m of a 2 km drive)
+The band where the wood stands: each side, over the wood's ground line (road edge + clear zone + 2 m; across the median, the far carriageway's own line), 30 to 150 m ahead, ground to 12 m, up to 984 samples a side looked up in the seat's frame (1920 x 1080, noon, summer). A sample is FOLIAGE when the frame differs there from the same frame rendered with no tree and the pixel is not bark-coloured; TRUNK when it is bark-coloured (brown, or a lit neutral grey); else SKY or GROUND / OTHER (lawn, road, barrier, building). **The split of tree pixels into foliage and trunk is by colour and was not checked against a hand-marked frame: brown-toned leaves on a card count as trunk, shaded bark can count as leaf.** Sky and ground are not affected by that.
+
+| foliage share of the band (final code, ba32338e) | OLD | round 1 | round 2 (level 1) |
+|---|---|---|---|
+| **I-485 west, the pictured seat, near side** | 68.9 % | 73.6 % | **91.4 %** |
+| I-485 west, the seat, far side (46 m off, across the median) | 63.9 % | 72.9 % | **82.9 %** |
+| I-485 west, the seat, both sides | 67.0 % | 73.3 % | **88.2 %** |
+| the rest of the band at that seat, near / far: trunk | 14.2 / 16.8 % | 19.1 / 17.6 % | 4.5 / 11.5 % |
+| sky | 4.3 / 0.8 % | 0.2 / 0.0 % | 0.0 / 0.0 % |
+| ground or other | 12.6 / 18.5 % | 7.1 / 9.5 % | 4.2 / 5.6 % |
+| **I-485 west driven 2 km, a seat every 200 m: the 17 side-seats where the survey has woods** | mean 67.2 %, lowest 51.8 % | mean 71.2 %, lowest 54.9 % | **mean 81.9 %, lowest 58.3 %; 4 of 17 at 90 % or more** |
+| the first 1,000 m of it, all 12 side-seats (before the interchange) | 71.8 % | 76.3 % | 87.0 %, lowest 82 % |
+| the three seats inside the interchange at 1,200 / 1,400 / 1,600 m, near side; far side | 58 53 52; 71 52 55 | 68 71 57; 70 55 56 | 70 81 61; 92 58 68 |
+| I-77 south of Uptown, the seat, far side (survey 31 %) | 51.1 % | 62.6 % | 68.5 % |
+| I-77, the seat, near side (survey 18 %: no wall is planted, and a ramp's gore) | 66.4 % | 66.2 % | 66.2 % |
+| I-77, the seat, both sides | 60.1 % | 64.7 % | 67.1 % |
+| I-77 driven | NOT MEASURED | (the tool lost the road at a node 200 m on) | |
+| I-85 north-east: no pictured seat; trees within 60 m per 100 m of road | 25.2 | 54.3 | 62.6 |
+| Uptown Loop (I-277) | 5.5 % | 5.5 % | 5.5 % NO CHANGE |
+| US 74 / Providence Road / Myers Park / subdivision | 19.2 / 35.1 / 43.5 / 62.9 % | the same (round 1 plants nothing there) | 19.2 / 35.1 / 43.5 / 62.9 % NO CHANGE |
+
+**Target 90 % on freeways where the survey has woods: NOT MET.** Reached: 91 % on the near side and 83 % on the far side at the pictured seat (88 % both); 82 % on average over the 2 km where the survey has woods; 87 % over the first kilometre; 58 to 70 % at three side-seats inside the interchange at 1.2 to 1.6 km, where the exit ramp's gore and the bridge's embankments stay grass by rule and the wall follows the ramp away from the lane. Sky through the wall at the seat: 0.0 % on both sides (OLD 4.3 %). What is left of the band at the seat is ground (4 to 6 %: lawn seen under and between the bushes) and "trunk" (4.5 % near; 11.5 % far, which at native zoom is olive-brown leaf on some backdrop cards with no stem in sight: the colour test cannot tell them apart). I-77 at its seat is not a wall: 67 %.
+
+## 2. Against his photo 1, plainly
+- **Closed from the grass up:** yes on the near side at the seat and mostly along the first kilometre. No sky through it; the lawn no longer runs in under the trees; the lowest 3 m is laurel and young beech.
+- **15 to 25 m tall:** yes (tall row 16.8 / 20.4 / 23.6 m; backdrop rows 16 to 23 m).
+- **Unbroken as far as the road runs:** no. It opens at every gore, ramp foot and bridge (rule), wherever the survey reads under 30 % (rule), and on the lines to guide signs.
+- **What still does not read like his photo:** (1) his wall is pine, one dark even-topped mass; the game's is broadleaf models of mixed greens with the kit's stand-in for pine, so the top line is ragged and the face mottled; (2) at eye level, behind the skirt, there is dark shade between stems rather than leaf: it reads as depth, not as a face; (3) one or two big tall-row trunks stand clear near the seat; (4) a backdrop card seen through a gap at 25 to 40 m shows its texture as coarse blocks (one patch in the zoomed crop); (5) in winter the broadleaf wall is thin brown crowns over evergreen brush: not closed.
+- **Can the owned models do it?** Partly. The closed foot came from the understory's laurel card and the small beeches, not from a tree model. A pine wall like photo 1 needs conifer models in the city kit (section 12, item 1).
+
+## 3. Cost (editor, PC profile, the old planting's forest against the new one over the same city, interleaved ABBA, 5 rounds of 32 frames; the machine was building PC119 the whole time; CPU and GPU not separated by a tool; the player's perf tour NOT RUN)
+| place | setting | 1920 x 1080 | 3832 x 2054 | drawn in view |
+|---|---|---|---|---|
+| I-485 west | round 1 (for reference) | 48.3 > 49.5 ms, +1.1 | 51.8 > 52.4 ms, +0.6 | 3,814 > 4,369 plants, 0.68 > 1.06 M tris |
+| I-485 west | **level 1 (round 2)** | 67.4 > 69.2 ms, **+1.7** (paired +1.2 +- 0.6) | 71.1 > 73.7 ms, **+2.6** (paired +2.5 +- 0.9) | 3,814 > 2,096 plants, 0.68 > 0.53 M tris, 155 > 161 draws |
+| Uptown Loop | level 1 | 110.9 > 111.3 ms, +0.4 (paired -0.4 +- 1.1) | 116.2 > 115.5 ms, -0.7 | 366 > 366 plants: NO CHANGE |
+| Providence Road | level 1 | 66.7 > 66.3 ms, -0.4 | 71.1 > 71.4 ms, +0.3 | 1,867 > 1,867 plants: NO CHANGE in view |
+| Providence Road | level 2 | 81.1 > 82.4 ms, +1.3 (paired +1.1 +- 2.2) | 86.3 > 85.4 ms, -0.9 | 1,867 > 1,870 plants |
+| Myers Park | level 1 | 102.1 > 103.2 ms, +1.1 (paired +3.4 +- 3.0, two outliers) | 104.3 > 106.4 ms, +2.1 (paired +1.0 +- 1.0) | 1,683 > 1,683 plants: NO CHANGE in view |
+| Myers Park | level 2 | 116.3 > 115.9 ms, -0.4 | 119.0 > 118.0 ms, -1.1 | 1,683 > 1,694 plants |
+
+- **I-485 west, level 1: +1.7 ms and +2.6 ms.** Against the A frame of the same pass that is 2.6 % and 3.6 %. The tool's frames get slower pass by pass in one run (the same OLD forest read 48 ms in the first pass and 67 ms in the third), so against the run's first OLD frame (48.3 / 51.8 ms) it is 3.6 % and 4.9 %. **Inside the 5 % bar, at its edge at 4K.** The models in view fall by 45 % and the triangles by 22 %; the added cost grows with the pixel count (+1.7 at 1080p, +2.6 at 4K), so it is the cards' and bushes' fill on the GPU, not CPU work.
+- What the cards buy (measured once, on a heavier skirt than the one kept): the same edge with the deep-wood trees left as models cost +2.9 ms at 1080p and +8.5 ms at 4K; with them as cards +2.3 and +4.0.
+- Two things tried and dropped by this measure: a second skirt line of 9 to 12 m trees, and bushes under the backdrop rows too, took the edge from +2.5 to +4.0 ms at 4K for 2 points of the far side's band (1 point of both sides).
+- Uptown Loop, Providence Road, Myers Park at level 1: the same plants in view, differences inside the run's noise.
+- GPU memory: the forest's buffers are 118 MB (664 plants a slot) against the old 86 MB (480): the same as round 1.
+- These cost runs were made one and two commits before the final code (I-485 west and the Uptown Loop at 9afa1cdc, Providence Road and Myers Park at 804f1294). The final code differs by which billboard a backdrop-row tree wears and by 38 fewer tall-row and backdrop trees near sign lines in the I-485 ring. NOT re-timed on the final code.
+
+## 4. Pop-in, looked at
+- **What was done:** I-485 west driven north 2 km in the editor, 41 frames 50 m apart with the nine-by-nine ring kept round the car (`woods/seq_r2_NN`), the plants drawn at each level tallied per frame (39 to 113 at full detail, 1,275 to 3,176 as impostors). I looked at the 12-frame sheet (every 200 m) and at the 16 consecutive frames from 1,000 to 1,750 m.
+- **What I saw:** no tree near the road present in one frame and missing in the next; no tree I could identify changing between a card and a model; the wall arriving from the horizon as one band.
+- **What that does not show:** stills 50 m apart cannot show a pop in motion; edit mode stands every tile at once and does not draw the far trees past the ring. **A step at the ring's edge (1 km) and the LOD hand-overs in motion: NOT JUDGED.** It needs a play run.
+- **By construction:** a backdrop or deep-wood tree has one form at every distance inside the ring (it never enters the LOD pool); the skirt and tall-row models use the same ladder as every other model tree (102 / 140 / 240 m, own impostor to 1,200 m), unchanged. New thing to look at in a build: at the ring's edge a deep-wood tree goes from the far-tree form to its card, where before it went to its model's impostor.
+
+## 5. Nothing hidden that must be seen (`WdSigns`: every sign face's line from the driver it is turned to, every signal head's line from 70 m, against every drawn tree's crown; trees whose low crown reaches a junction's sight triangle)
+| place | settings | guide, exit and bridge sign faces with a tree on the driver's line | billboards and pole signs | signal heads from 70 m | trees in a sight triangle |
+|---|---|---|---|---|---|
+| I-485 west | OLD / round 1 / level 1 | 7 / 7 / **6** of 13 | 3 / 3 / 3 of 23 | 0 / 0 / 0 of 12 | 0 / 0 / 0 |
+| **I-77** | OLD / round 1 / level 1 | 6 / 11 / **10** of 20 | 13 / 13 / 13 of 32 | 0 / 0 / 0 of 13 | 0 / 0 / 0 |
+| **I-85** | OLD / round 1 / level 1 | 4 / 5 / **5** of 31 | 4 / 4 / 3 of 13 | 1 / 1 / 1 of 17 | 0 / 0 / 0 |
+| Uptown Loop | OLD / round 1 / level 1 | 5 / 5 / 5 of 39 | 1 / 1 / 1 of 24 | 2 / 2 / 2 of 306 | 3 / 3 / 3 |
+| US 74 | OLD / level 1 / level 2 | 1 / 1 / 1 of 14 | 2 / 2 / 3 of 29 | 0 / 0 / 0 of 8 | 0 / 0 / 0 |
+| Providence Road | OLD / level 1 / level 2 | none | 3 / 3 / 3 of 13 | none | 0 / 0 / 0 |
+| Harris Boulevard | OLD / level 1 / level 2 | none | 2 / 2 / 2 of 17 | none | 0 / 0 / 0 |
+| Myers Park | OLD / level 1 / level 2 | none | 1 / 1 / 1 of 7 | 2 / 2 / 1 of 17 | 3 / 3 / 3 |
+| Dilworth | OLD / level 1 / level 2 | none | 18 / 18 / **21** of 144 | 1 / 1 / 1 of 48 | 2 / 2 / **5** |
+| subdivision | OLD / level 1 / level 2 | none | none | none | 0 / 0 / 0 |
+
+**"Nothing may rise": NOT MET at I-77 (6 > 10) and I-85 (4 > 5) at the default level; met at I-485 west (7 > 6), the Uptown Loop and every place off the freeways.** Round 1, which is in PC119, reads 11 and 5 at those two. An edge tree is kept 6 m (skirt) or 11 m (tall row, backdrop) off the line to each of its own tile's guide signs; that took one off at I-485 and did not help at I-77. NOT found out in this round: whether the I-77 faces are hidden by edge trees planted from the neighbouring tile (its signs are not known when a tile is planted) or by deep-wood trees now tested as cards (the test gives a card a wider low crown than the model it replaced). The test is strict (OLD itself reads 6 and 7 hidden) and I did not look at pictures of those signs. Level 2 adds 3 hidden pole signs and 3 sight-triangle trees at Dilworth and 1 billboard on US 74.
+**Trees through solids** (`CityFoliageAudit`): 0 at OLD, round 1 and level 1 on the 62 tiles of I-485 west and I-77 (at 9afa1cdc), 0 at OLD, level 1 and level 2 on 50 tiles of Providence Road and Myers Park (at 804f1294); trunks standing with no drawn tree 0. NOT re-run on the final commit. **Medians, gores, ramp feet:** grass in every frame looked at. **Cemeteries and schools:** not touched by level 1 (it plants only behind freeway and ramp verges).
+
+## 6. The other roads and the street rows (B): built, on level 2, NOT the default
+Level 2 (`EDGES ON EVERY ROAD`) plants the same edge (one skirt line, a tall row, backdrop rows) behind any road where the land cover has FOREST 14 m behind the clear zone and the canopy reads 50 % or more, and a row of grown trees every 13 m along class 0 to 3 streets whose cell reads 30 % or more. Measured at the same seats:
+| place | OLD band | level 1 | level 2 | level 2 planted in the ring |
+|---|---|---|---|---|
+| US 74 (class 4) | 19.2 % | 19.2 % NO CHANGE | 19.2 % NO CHANGE | street row 63; no forest edge (a noise wall, no forest behind it) |
+| Providence Road | 35.1 % | 35.1 % NO CHANGE | 36.6 % | street row 63 |
+| Myers Park (Radcliffe Ave) | 43.5 % | 43.5 % NO CHANGE | **38.1 % (right side 42 > 29 %)** | street row 678, 3 edge stations |
+| subdivision (Raintree Ln) | 62.9 % | 62.9 % NO CHANGE | 63.7 % | street row 138, skirt 38, tall 21 |
+| Dilworth, Harris Blvd | no seat pictured | | | street row 513 / 21 |
+
+**Level 2 is not the default and should not be yet:** at Myers Park the street row takes the tile's tree count from the big yard trees and the seat's band FALLS; at Dilworth three more pole signs and three more sight-triangle trees are hidden (section 5). The street row needs its own count and the sight triangles' rule before it ships. The Myers Park 210 m gap is not closed. Trees through solids at level 2: 0 (50 tiles).
+At level 1 these places differ from OLD only by trees deep in a forest becoming cards (subdivision ring 1,725, Providence 192, Myers Park 56, Dilworth 24): the seats' frames measure identical.
+
+## 7. Levels and the LAB row (F)
+`citywoods`, still named `WOODS ALONG THE FREEWAYS` (level 1 is freeways only): **0 OFF** (the old planting), **1 EDGES** (round 2; the default, `CityTrees.WoodsDefaultLevel = 1`, `WoodsRound2Default = true`), **2 EDGES ON EVERY ROAD** (section 6). A city bake; `PSX_CITY_WOODS=0|1|2`. Round 1's wall is still there as `PSX_CITY_WOODS_STYLE=1` (not a level). Other knobs: `PSX_CITY_WOODS_ROWS`, `_BACKROWS`, `_ALLROADS`, `_DEEPCARDS`, `_BRUSH`, `_EDGE`.
+**Why level 1 is the default:** from the seat it is the closer of the two rounds to his photo (88 % of the band against round 1's 73 % and OLD's 67 %, no sky through the wall); it costs +1.7 / +2.6 ms at I-485 west (inside the bar, at its edge at 4K); it changes nothing in view at the Uptown Loop, US 74, Providence Road, Myers Park or the subdivision; trees through solids stay 0. Against it: the 90 % target is not reached, and the hidden-sign count rises at I-77 and I-85 (as it does in round 1). If the sign count is read as a stop, `WoodsRound2Default = false` in `CityTrees.cs` puts round 1 back on level 1 and round 2's freeway edges on level 2 (one constant, a re-bake; the row's level-2 label would then be wrong).
+
+## 8. The land-cover class layer (shipped)
+`Assets/PSXRacing/Resources/charlotte_landclass.bytes`, 185,751 bytes: the forest class of each 60 m cell of the game's canopy lattice (0 none, 1 deciduous or woody wetland, 2 evergreen, 3 mixed; forest when 4 of the cell's 9 sample points are), derived from the USGS NLCD 2021 land cover the coordinator downloaded (the raw files are not in the repo). Over the lattice: none 68.3 %, deciduous 16.9 %, evergreen 5.3 %, mixed 9.4 %. Read at planting time only (`CityCanopy.ForestClass`); the MAIN edition parks it with the other `charlotte_*` files. It sets an edge's pine share (evergreen 75 %, mixed 40 %, deciduous 10 %), says where a wood is deep, and where forest stands behind a road that is not a freeway.
+**Credit line for the game's credits (also in `CityCanopy.cs`): Tree canopy and land cover data: USDA Forest Service and U.S. Geological Survey (MRLC).**
+
+## 9. Seasons and night (G)
+Pictured at the I-485 seat (sheet 1, bottom row); the band measure was not run in them. **Fall:** the broadleaf models and cards turn orange and red, the laurel brush and the pine stand-ins stay green; the wall reads closed. **Winter:** the broadleaf crowns are thin brown twig and leaf and the far side is a brown band; above the evergreen brush the wall is NOT closed and sky shows through the crowns (a real hardwood edge does the same; his photos are summer pine). **Night:** a dark mass against the game's dark sky, lit only where the road's lamps reach; nothing glows. No haze was added.
+
+## 10. Checks
+- **Typecheck** (`tools\typecheck.ps1` against the sandbox): OK on the last commit (076195a0).
+- **`CityAudit.RunTrees`, 635 tiles, the default level, on 076195a0:** 151,051 trees (OLD 143,835, round 1 147,068; most in a tile 756, OLD 415); **1 FAIL line, the old one** (trunks on reserved cells of the mask: 174; OLD and round 1 read 186); every other line ok, among them the motorway band (crowns 13.9 % against the 30 m map's 14.9 %; OLD 11.5 %), a tile plants the same trees every build, no tree doubled across a seam, none in a race run-off. Solid trunks within 25 m of a road 13,923 (OLD 11,964, round 1 13,169); break-away 9,381 (4,821; 6,822).
+  The run before it (ba32338e) had a SECOND FAIL line, mine: Q15, 34 young skirt trees made solid by a line I had added for the taller skirt. Removed in 076195a0 (the skirt breaks away, as Q15 says); the re-run is the result above.
+- **Self-test** (`LifeSimSelfTest.Run`, sandbox, batch, on ba32338e): FAILED (153), as before the round and after round 1: the same 153 FAIL lines (one of them lists the parked city files and now names `charlotte_landclass.bytes`: the MAIN edition parks it). ok lines 3,743 > 3,756. The LAB section prints nothing in this sandbox, as before.
+- **Foliage audit, sign lines:** section 5. **Line gate, barrier and bridge checks:** NOT re-run (they read `CityMeshes.Build` only; nothing of theirs changed since round 1's byte-identical result).
+- **No play-mode run and no exe run** were made: nothing could reach the speakers, PSXLab was not touched.
+
+## 11. Proof (scratch `ui1\trees1214\`; every sheet viewed)
+- `TREES1214_R2_1_I485.jpg`: the same seat OLD | ROUND 1 | ROUND 2 beside his two photos; zoomed crops of the near wall beside photo 1 and of the far side beside photo 2, each with its LOOK FOR line; fall, winter, night.
+- `TREES1214_R2_2_places.jpg`: I-77 (OLD | ROUND 1 | ROUND 2, with a zoom), US 74, Providence Road, Myers Park, the subdivision (OLD | level 1 | level 2, zooms where something changes); every no-change cell is labelled.
+- `TREES1214_R2_3_drive.jpg`: the 2 km drive on I-485, a frame every 200 m.
+- Logs: `r2_d2_log.txt` (final planting: band, drive band, signs, edge parts), `r2_f2_log.txt` (cost and foliage audit at the freeways), `r2_b2_log.txt` (the other places: band, cost, foliage audit, signs), `r2_*_band.csv`, `city_tree_audit_r2*.txt`.
+- The band table's freeway rows and the sign table's freeway rows are from ba32338e; the Uptown Loop rows from 9afa1cdc; the other places from 804f1294. The last commit (the skirt breaks away again) changes no tree's place or form.
+- Raw frames deleted: scratch `shots2\` (89 PNG) and `C:\Users\mcgee\PSXPerf\Screenshots\woods\*.png` (89 frames, 109 MB; the deletion that was blocked in round 1 went through this time). The tool's last log and CSV stay in that folder.
+- The owner's photos are read from `Reference_Photos\Charlotte\2026-12-14_I-485_tree_walls\` for the sheets only; nothing of them is in the repo or the game.
+
+## 12. NOT DONE
+1. **Real conifer models (A3).** The city tree kit has no conifer: its "pine" is the kit's stand-in form. The stage's fir and pine models are store-pack files bound to the mountain kit; putting them in the city kit is a kit-builder round with the light-match rule, not done. The class layer already gives the share.
+2. **Leaf-litter ground under the wood (A1).** No ground mesh was added: the verge's grass texture runs under the trees and shows where the brush leaves a gap.
+3. **The other road classes as a default (B)**: section 6.
+4. **The city-wide canopy measure and the game-against-real picture (H).** Also: the tool's game-canopy number counts model crowns only, so with deep-wood trees as cards it reads low (the subdivision ring 50.2 > 40.7 % for the same trees). Not fixed.
+5. **Sign lines across a tile's border**: an edge tree is kept off the lines to its OWN tile's signs only (the next tile's signs are not known when a tile is planted).
+6. The player: no exe was built or run. Cost, pop-in and the look are editor frames.
+
+## 13. Files
+`Scripts/City/CityTrees.cs` (the edge, parts in `Tree.stem` below zero: -1 skirt, -2 tall row, -3 deep-wood card, -4 backdrop row; no bake format change), `Scripts/City/CityCanopy.cs` (the class reader), `Resources/charlotte_landclass.bytes` (+ meta), `Scripts/CityMeshTrees.cs` (`StandBackdrop`: the card and brush meshes under each `Tile_x_z`; `PerSlot`), `Scripts/CityMeshTrees.Round3.cs` (the skirt's and tall row's model picks), `Scripts/City/CityUnderstory.cs` (one constant made public), `Scripts/Lab/LabSwitches.cs` (the row's text and values; SHARED file), `Editor/CityRefSpots.Woods.cs` (the tool), `Editor/CityRefSpots.MeshTrees.cs` (the trunk audit counts a card as a drawn tree).
+
+## Open, for the coordinator
+1. **The 90 % target is not reached** (88 % at the seat, 82 % along the 2 km). The next points are in the model set, not the planting: conifer models for the pine share (an even dark top line, leaf to the ground), and leaf at eye level behind the skirt. Is that kit round wanted?
+2. **Hidden guide signs rise at I-77 and I-85 by the count** (section 5). Look at I-77's guide signs in a build with the row at OFF and at EDGES; if they are hidden, the fix is the neighbouring tiles' sign lines in the planting.
+3. **Pop-in in motion and the ring's edge: NOT JUDGED** (section 4). It needs a play run on a build with the re-bake.
+4. **Cost is an editor A/B on a loaded machine**, not re-timed on the final code; the player's perf tour is NOT RUN. I-485 at 4K is at the bar's edge (+4.9 % against the run's first OLD frame).
+5. Level 2 (every road, street rows) fails at Myers Park and Dilworth (section 6); the Myers Park 210 m gap stays.
+6. I-77 along the road is not measured (the tool's drive stops at a node); I-85 has no pictured seat.
+7. Winter: the wall is not closed (section 9). Evergreen models would hold it.
+8. `LabSwitches.cs` is a shared file: the `citywoods` row's text and values changed again.
+
 # TREES-1214 12-14 (agent trees-1214; branch `trees-1214` off mountain-nm ef13b343; PUSHED, NOT merged, NOT built): the freeways' tree walls, LAB `WOODS ALONG THE FREEWAYS` default WALLS; the old planting measured against the real canopy survey. A build that takes this needs the FULL CITY RE-BAKE (Scripts/City changed)
 
 **The owner, 12-14, with two road-level photos of I-485's west side:** "One major thing I notice when driving around Charlotte map is the very low density of trees versus real images of the area". His photos: shoulder, a mown verge, then an unbroken wall of pine and hardwood several trees deep on both sides; the grass median has none. **Later the same day, on real tree data:** "Yes download tree map data and/or use road view references" (the coordinator downloaded it; section 0).
