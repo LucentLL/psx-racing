@@ -413,7 +413,7 @@ namespace PSXRacing.LifeSim
                     }) : null, 15, ok ? (Color?)null : MenuKit.BtnBgDisabled);
                 y -= 48f;
                 MenuKit.Para(body, "  " + Junkyard.GradeWord(p.grade).ToLowerInvariant() + ": " +
-                        plan.what.ToLowerInvariant() + (plan.ok ? "" : "   ·   " + plan.reason),
+                        (plan.what ?? "").ToLowerInvariant() + (plan.ok ? "" : "   ·   " + plan.reason),   // (a spare with no plan for this car has no "what": the page threw)
                     MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(ColL, y), out float h, TextAnchor.UpperLeft,
                     plan.ok ? MenuKit.Dim : MenuKit.Bad, ColW);
                 y -= h + 8f;

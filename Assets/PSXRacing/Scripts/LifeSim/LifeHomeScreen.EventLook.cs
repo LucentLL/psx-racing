@@ -292,6 +292,7 @@ namespace PSXRacing.LifeSim
         void EvBoard(float px, ref float y, float pw, float floor = float.NegativeInfinity)
         {
             // The header: what these are, and that they run with NO TRAFFIC.
+            float headTop = y;
             float hw = EvChipW("SANCTIONED EVENTS") + 26f;
             EvRound(body, "EvHead", px, y, hw, 36f, MenuKit.Active, 18f);
             EvLine("SANCTIONED EVENTS", 22, px + 14f, y, hw - 28f, 36f, EvInk, TextAnchor.MiddleCenter);
@@ -304,13 +305,13 @@ namespace PSXRacing.LifeSim
                 pcFromBoard = true;
                 evConfirmWithdraw = false;
                 Rebuild();
-            }, floor);
+            }, floor, float.IsNegativeInfinity(floor) ? float.NaN : headTop);
         }
 
         /// <summary>Events as a grid of cards: two across where the width allows,
         /// one on a narrow column; a row is as tall as its taller card.</summary>
         void EvCardGrid(List<EventDef> evs, float px, ref float y, float pw, string namePrefix, System.Action<string> open,
-                        float floor = float.NegativeInfinity)
+                        float floor = float.NegativeInfinity, float moreTop = float.NaN)
         {
             bool two = pw >= 800f;
             float gap = 14f, cw = two ? (pw - gap) * 0.5f : pw;
@@ -332,7 +333,8 @@ namespace PSXRacing.LifeSim
                 for (int i = 0; i < evs.Count; i += per) total += RowH(i) + 12f;
                 if (y - (total - 12f) < floor)
                 {
-                    float room = y - floor - (MoreH + 10f);
+                    // (MORE EVENTS stands on the heading's line when the caller has one: the cards keep the room.)
+                    float room = y - floor - (float.IsNaN(moreTop) ? MoreH + 10f : 0f);
                     var starts = new List<int> { 0 };
                     float used = 0f;
                     for (int i = 0; i < evs.Count; i += per)
@@ -359,12 +361,13 @@ namespace PSXRacing.LifeSim
             }
             if (pages > 1)
             {
-                float mw = Mathf.Min(360f, pw);
-                var more = EvButton(namePrefix + "more", px + pw - mw, floor + MoreH, mw, MoreH, 12f, MenuKit.Accent, () => { evCardPage++; Rebuild(); });
+                float mw = float.IsNaN(moreTop) ? Mathf.Min(360f, pw) : 300f;
+                float mh = float.IsNaN(moreTop) ? MoreH : 36f;
+                var more = EvButton(namePrefix + "more", px + pw - mw, float.IsNaN(moreTop) ? floor + MoreH : moreTop, mw, mh, 12f, MenuKit.Accent, () => { evCardPage++; Rebuild(); });
                 var ml = more.GetComponentInChildren<Text>();
                 if (ml != null) ml.gameObject.SetActive(false);
-                EvLine("MORE EVENTS   " + (evCardPage + 1) + " / " + pages, 22, -mw * 0.5f + 10f, 0f, mw - 20f, MoreH, EvInk, TextAnchor.MiddleCenter, true, more.transform);
-                y = floor;
+                EvLine("MORE EVENTS   " + (evCardPage + 1) + " / " + pages, 22, -mw * 0.5f + 10f, 0f, mw - 20f, mh, EvInk, TextAnchor.MiddleCenter, true, more.transform);
+                if (float.IsNaN(moreTop)) y = floor;
             }
         }
 

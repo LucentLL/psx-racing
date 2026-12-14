@@ -33,6 +33,7 @@ namespace PSXRacing.EditorTools
             fails = 0;
             noScrollFails.Clear();
             int pages = 0;
+            var threw = new List<string>();
             bool menuWas = HomeMenu.On, onlineWas = LifeHomeScreen.PcOnline, nightWas = LifeHomeScreen.PcNight;
             try
             {
@@ -42,8 +43,17 @@ namespace PSXRacing.EditorTools
                 void P(string label, string tab, (string, object)[] f = null, string calView = null, SetupPage? setup = null)
                 {
                     pages++;
-                    LifeHomePreview.Shoot(outDir, label, tab, sizes: Sizes, fields: f, calView: calView, setupPage: setup,
-                        probe: (sc, w) => NoScroll(sc, w));
+                    try
+                    {
+                        LifeHomePreview.Shoot(outDir, label, tab, sizes: Sizes, fields: f, calView: calView, setupPage: setup,
+                            probe: (sc, w) => NoScroll(sc, w));
+                    }
+                    catch (System.Exception ex)
+                    {
+                        // A page that throws is named and the sweep goes on (the base's mechanic page did, with spares on the shelf).
+                        threw.Add(label);
+                        Debug.LogError("[NoScroll] THREW " + label + ": " + (ex.InnerException != null ? ex.InnerException.Message : ex.Message));
+                    }
                 }
 
                 // ================= 1. a day-one career, one car (round 2's 41 pages) =================
@@ -214,7 +224,8 @@ namespace PSXRacing.EditorTools
             var bad = new HashSet<string>();
             foreach (var l in noScrollFails) bad.Add(l.Substring(0, l.IndexOf('/')));
             Debug.Log("[HomePcPreview] NO-SCROLL 3 DONE: " + pages + " pages x " + Sizes.Length + " sizes = " + (pages * Sizes.Length) +
-                      " pairs; FAILING PAIRS " + noScrollFails.Count + " over " + bad.Count + " pages");
+                      " pairs; FAILING PAIRS " + noScrollFails.Count + " over " + bad.Count + " pages; THREW " + threw.Count +
+                      (threw.Count > 0 ? " (" + string.Join(", ", threw.ToArray()) + ")" : ""));
             foreach (var l in noScrollFails) Debug.Log("[NoScroll] LIST " + l);
         }
     }
