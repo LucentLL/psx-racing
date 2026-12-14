@@ -522,7 +522,7 @@ namespace PSXRacing.LifeSim
             float x0 = left + 10f, cw = w - 20f;
             bool isEvent = p.kind == PlaceKind.Event;
             bool evLook = isEvent || p.kind == PlaceKind.EventBoard;
-            const float PageBtn = 124f;
+            const float PageBtn = 140f;
             float barY = y;
             float freeRight = PcToolbar(ref y, x0, cw, PcSiteBack, false, !isEvent && p.HasPhone ? p : null,
                 "lol://www." + p.site + ".lol/", evLook ? 0f : PageBtn * 2f + 12f);

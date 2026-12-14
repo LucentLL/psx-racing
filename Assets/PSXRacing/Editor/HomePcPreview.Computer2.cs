@@ -120,19 +120,28 @@ namespace PSXRacing.EditorTools
                 var r = ScreenRect(cam, t.rectTransform);
                 var area = VisibleArea(cam, t.transform);
                 if (r.xMax < area.xMin || r.xMin > area.xMax || r.yMax < area.yMin || r.yMin > area.yMax) continue;
-                // The box's four corners, a pixel in: the page behind the glyphs.
-                var samples = new List<float>();
-                Color bg = Color.black;
-                foreach (var pt in new[] { new Vector2(r.xMin + 4.5f, r.yMin + 4.5f), new Vector2(r.xMax - 4.5f, r.yMin + 4.5f),
-                                           new Vector2(r.xMin + 4.5f, r.yMax - 4.5f), new Vector2(r.xMax - 4.5f, r.yMax - 4.5f) })
-                {
-                    int x = Mathf.Clamp(Mathf.RoundToInt(pt.x), 0, tex.width - 1), y = Mathf.Clamp(Mathf.RoundToInt(pt.y), 0, tex.height - 1);
-                    if (x < area.xMin || x > area.xMax || y < area.yMin || y > area.yMax) continue;
-                    samples.Add(Lum(tex.GetPixel(x, y)));
-                }
-                if (samples.Count == 0) continue;
-                samples.Sort();
-                float bgL = samples[samples.Count / 2], inkL = Lum(t.color);
+                // The page behind the glyphs: a grid of points over the text's box, the glyphs' own
+                // pixels left out, and the commonest tone of the rest (a neighbour under one corner
+                // of the box, or the edge of a mask, is then outvoted).
+                float inkL = Lum(t.color);
+                var count = new Dictionary<int, int>();
+                var sum = new Dictionary<int, float>();
+                for (int gy = 0; gy < 5; gy++)
+                    for (int gx = 0; gx < 9; gx++)
+                    {
+                        int x = Mathf.RoundToInt(Mathf.Lerp(r.xMin + 3f, r.xMax - 3f, gx / 8f)), y = Mathf.RoundToInt(Mathf.Lerp(r.yMin + 3f, r.yMax - 3f, gy / 4f));
+                        if (x < area.xMin + 5f || x > area.xMax - 5f || y < area.yMin + 5f || y > area.yMax - 5f) continue;
+                        if (x < 0 || y < 0 || x >= tex.width || y >= tex.height) continue;
+                        float l = Lum(tex.GetPixel(x, y));
+                        if (Mathf.Abs(l - inkL) < 0.05f) continue;
+                        int k = Mathf.RoundToInt(l * 20f);
+                        count[k] = (count.TryGetValue(k, out int c0) ? c0 : 0) + 1;
+                        sum[k] = (sum.TryGetValue(k, out float s0) ? s0 : 0f) + l;
+                    }
+                if (count.Count == 0) continue;
+                int best = -1;
+                foreach (var kv in count) if (best < 0 || kv.Value > count[best]) best = kv.Key;
+                float bgL = sum[best] / count[best];
                 float ratio = (Mathf.Max(bgL, inkL) + 0.05f) / (Mathf.Min(bgL, inkL) + 0.05f);
                 bool large = t.fontSize >= 26 || (t.fontStyle == FontStyle.Bold && t.fontSize >= 20);
                 float need = large ? 3f : 4.5f;
