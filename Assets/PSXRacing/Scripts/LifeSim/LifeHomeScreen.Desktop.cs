@@ -603,23 +603,27 @@ namespace PSXRacing.LifeSim
         /// <summary>A page's text longer than its box: PAGE UP and PAGE DOWN on the bar, for a pad and for a finger.</summary>
         void PcPageButtons(RectTransform inner, float viewH, float freeRight, float barY, float PageBtn)
         {
-            float over = inner.sizeDelta.y - viewH;
-            if (over > 1f)
-            {
-                float stepN = Mathf.Clamp01(viewH * 0.8f / over);
-                pcPageScroll = Mathf.Clamp01(pcPageScroll);
-                inner.anchoredPosition = new Vector2(0f, pcPageScroll * over);
-                void Turn(float d)
-                {
-                    pcPageScroll = Mathf.Clamp01(pcPageScroll + d * stepN);
-                    if (inner != null) inner.anchoredPosition = new Vector2(0f, pcPageScroll * over);
-                }
-                PcButton("PAGE UP", freeRight + 6f, barY, PageBtn, 40f, () => Turn(-1f)).gameObject.name = "Btn_PAGE UP";
-                PcButton("PAGE DOWN", freeRight + 12f + PageBtn, barY, PageBtn, 40f, () => Turn(1f)).gameObject.name = "Btn_PAGE DOWN";
-            }
-            else pcPageScroll = 0f;
+            // Round MENUS-1214 (owner, 2026-12-14: "The information should cycle without move the viewing
+            // area"): the page's box does not scroll. Its rows are cut into screens of whole rows
+            // (CutRows, LifeHomeScreen.Pager.cs) and PAGE UP / PAGE DOWN on the bar turn them; so do the
+            // shoulders, the PAGE keys and the wheel. pcPageScroll holds the screen's number.
+            int page = Mathf.RoundToInt(pcPageScroll);
+            int pages = CutRows(inner, viewH, ref page);
+            pcPageScroll = page;
+            inner.sizeDelta = new Vector2(0f, viewH);
+            inner.anchoredPosition = Vector2.zero;
+            var sr = inner.parent != null ? inner.parent.GetComponent<ScrollRect>() : null;
+            if (sr != null) { sr.vertical = false; sr.enabled = false; }
+            if (pages < 2) return;
+            bool up = page > 0, down = page < pages - 1;
+            pagerTurnAct = d => { pcPageScroll = Mathf.RoundToInt(pcPageScroll) + d; Rebuild(); };
+            pagerHasPrev = up;
+            pagerHasNext = down;
+            PcButton("PAGE UP", freeRight + 6f, barY, PageBtn, 40f,
+                up ? (UnityEngine.Events.UnityAction)(() => PagerStep(-1)) : null).gameObject.name = "Btn_PAGE UP";
+            PcButton("PAGE DOWN", freeRight + 12f + PageBtn, barY, PageBtn, 40f,
+                down ? (UnityEngine.Events.UnityAction)(() => PagerStep(1)) : null).gameObject.name = "Btn_PAGE DOWN";
         }
-
         // ---------------- the advert, on one screen ----------------
 
         /// <summary>

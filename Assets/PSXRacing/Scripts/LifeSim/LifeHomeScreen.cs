@@ -1391,6 +1391,14 @@ namespace PSXRacing.LifeSim
             else DestroyImmediate(c.gameObject);
         }
 
+        /// <summary>The old page, on a rebuild: destroyed at the frame's end in the game (as before);
+        /// outright in the editor preview, where no frame ever ends - so a preview can turn a page
+        /// (round MENUS-1214's check walks every NEXT) without the old one staying under the new.</summary>
+        static void KillBody(GameObject g)
+        {
+            if (Application.isPlaying) Destroy(g); else DestroyImmediate(g);
+        }
+
         void Rebuild()
         {
             if (FateDue()) tab = "fate";   // R1c-A: the hospital, a write-off, the obituary come first
@@ -1411,13 +1419,13 @@ namespace PSXRacing.LifeSim
             // presses down again.
             CaptureNavCursor();
             HomePcReset();   // the computer's taskbar and its share of the body (LifeHomeScreen.HomePC.cs)
-            if (bodyViewport != null) Destroy(bodyViewport.gameObject);
+            if (bodyViewport != null) KillBody(bodyViewport.gameObject);
             // Fill everything below the tab bar. The old fixed 560-tall panel
             // anchored to the bottom overlapped the tabs on any canvas shorter
             // than 718 units — which a 2.24:1 phone is.
             bodyViewport = MenuKit.Stretch(canvas.transform, "Body",
                 new Vector2(0f, 0f), new Vector2(1f, 1f), 0f, 0f, 0f, -(HeaderH + TabH));
-            if (carSide != null) Destroy(carSide.gameObject);
+            if (carSide != null) KillBody(carSide.gameObject);
             carSide = null;
             sideInset = CarSidePage(tab) ? SideW : 0f;
             sideSkin = -1;
@@ -1453,6 +1461,7 @@ namespace PSXRacing.LifeSim
             if (tab != "inspectfocus" && tab != "wheels") inspectWheelsOff = false;
             if (tab != "wheels") wheelsFromInspect = false;
 
+            PagerReset();   // round MENUS-1214: the page about to be built says what its frame and its pager are
             switch (tab)
             {
                 case "main": BuildMain(); break;
@@ -1506,6 +1515,9 @@ namespace PSXRacing.LifeSim
             // Round COMPUTER 3: a page with more than one screen of controls is cut into screens (LifeHomeScreen.Pager.cs).
             bool paged = PageByScreen();
             MenuKit.FitScrollContent(body, BodyH - bodyBottomInset, bodyBottomInset > 0f || paged ? 0f : MenuKit.ScrollPad);
+            // Round MENUS-1214: a house page's view does not scroll at all - what did not fit one screen was cut
+            // into screens above, so there is nothing under the fold to scroll to (LifeHomeScreen.Pager.cs).
+            if (HomeMenu.On) LockScroll();
             MarkActiveTab();
             WireNavigation();
         }
@@ -1788,6 +1800,9 @@ namespace PSXRacing.LifeSim
                 if (kb.pageDownKey.wasPressedThisFrame) step = 1;
                 else if (kb.pageUpKey.wasPressedThisFrame) step = -1;
             }
+            // Round MENUS-1214: on a page with more than one screen the wheel turns the screen; so do these,
+            // on a page under the strip (on the strip's own pages they still walk the strip, as before).
+            if (PagerInput(System.Array.IndexOf(tabIds, tab) >= 0 ? 0 : step)) return;
             if (step != 0 && System.Array.IndexOf(tabIds, tab) >= 0)
             {
                 FlushSetup();
@@ -4787,27 +4802,38 @@ namespace PSXRacing.LifeSim
             else pool.Sort((a, b) => string.Compare(a.name, b.name,
                                                     System.StringComparison.OrdinalIgnoreCase));
 
-            int pages = Mathf.Max(1, Mathf.CeilToInt(pool.Count / (float)DebugCarsPerPage));
-            debugCarPage = Mathf.Clamp(debugCarPage, 0, pages - 1);
-
-            // --- controls, all ABOVE the list: they are the first things the pad
-            // walks onto, and burying paging under fourteen car rows would mean
-            // pressing down fourteen times to reach the next page.
+            // Round MENUS-1214 (owner, PC119: "23 pages of cars, but I can only view two of them"): the
+            // list's own PREV / NEXT sat over a list of fourteen rows that no screen held, so the screen's
+            // pager cut each list page in two and hid them. Now the rows of a page are what the room over
+            // the pager's foot holds, and the list turns with THE pager's row (ListPagerFoot): one list
+            // page is one screen. Over the list, and never moving: the title, SORT, BACK, the origins, the count.
+            bool house = HomeMenu.On;
             float ctlW = Mathf.Min(150f, (ColW - 24f) / 4f);
-            MenuKit.Button(body, "< PREV", new Vector2(0.5f, 1f),
-                new Vector2(MenuKit.ColLeft(ColL, ctlW), y), new Vector2(ctlW, 38f),
-                () => { debugCarPage--; Rebuild(); }, 14);
-            MenuKit.Button(body, "NEXT >", new Vector2(0.5f, 1f),
-                new Vector2(MenuKit.ColLeft(ColL + ctlW + 8f, ctlW), y), new Vector2(ctlW, 38f),
-                () => { debugCarPage++; Rebuild(); }, 14);
+            float sortX = ColL;
+            if (!house)
+            {
+                // (The old scrolling page, LAB row homemenu OFF: its own two buttons, fourteen rows.)
+                MenuKit.Button(body, "< PREV", new Vector2(0.5f, 1f),
+                    new Vector2(MenuKit.ColLeft(ColL, ctlW), y), new Vector2(ctlW, 38f),
+                    () => { debugCarPage--; Rebuild(); }, 14);
+                MenuKit.Button(body, "NEXT >", new Vector2(0.5f, 1f),
+                    new Vector2(MenuKit.ColLeft(ColL + ctlW + 8f, ctlW), y), new Vector2(ctlW, 38f),
+                    () => { debugCarPage++; Rebuild(); }, 14);
+                sortX = ColL + (ctlW + 8f) * 2f;
+            }
             MenuKit.Button(body, debugCarByHp ? "SORT: POWER" : "SORT: NAME", new Vector2(0.5f, 1f),
-                new Vector2(MenuKit.ColLeft(ColL + (ctlW + 8f) * 2f, ctlW + 40f), y),
+                new Vector2(MenuKit.ColLeft(sortX, ctlW + 40f), y),
                 new Vector2(ctlW + 40f, 38f),
                 () => { debugCarByHp = !debugCarByHp; debugCarPage = 0; Rebuild(); }, 14);
             MenuKit.Button(body, "BACK", new Vector2(0.5f, 1f),
                 new Vector2(MenuKit.ColRight(ColR, ctlW), y), new Vector2(ctlW, 38f),
                 () => { tab = "garage"; Rebuild(); }, 14);
             y -= 46f;
+
+            const float RowH = 36f, RowPitch = 42f;
+            int perPage = house ? ListRowsThatFit(y - 46f, RowPitch, RowPitch - RowH) : DebugCarsPerPage;
+            int pages = Mathf.Max(1, Mathf.CeilToInt(pool.Count / (float)perPage));
+            debugCarPage = Mathf.Clamp(debugCarPage, 0, pages - 1);
 
             float fW = Mathf.Min(120f, (ColW - 24f) / 4f);
             string[] origins = { "", "jpn", "usa", "eur" };
@@ -4822,13 +4848,15 @@ namespace PSXRacing.LifeSim
                     () => { debugCarOrigin = captured; debugCarPage = 0; Rebuild(); }, 14,
                     on ? new Color(0.42f, 0.34f, 0.10f, 1f) : (Color?)null);
             }
-            MenuKit.Label(body, pool.Count + " cars  ·  page " + (debugCarPage + 1) + "/" + pages,
+            int start = debugCarPage * perPage;
+            int end = Mathf.Min(pool.Count, start + perPage);
+            MenuKit.Label(body, house ? pool.Count + " cars  ·  " + (start + 1) + " to " + end
+                                      : pool.Count + " cars  ·  page " + (debugCarPage + 1) + "/" + pages,
                 15, new Vector2(0.5f, 1f), new Vector2(ColR, y - 8f), TextAnchor.MiddleRight,
                 MenuKit.Dim, ColW * 0.45f, height: 24f);
             y -= 46f;
+            FrameEndsAt(y + 2f);
 
-            int start = debugCarPage * DebugCarsPerPage;
-            int end = Mathf.Min(pool.Count, start + DebugCarsPerPage);
             for (int i = start; i < end; i++)
             {
                 var spec = pool[i];
@@ -4836,11 +4864,12 @@ namespace PSXRacing.LifeSim
                     Clip(spec.name, 40) + "   ·   " + CarSpec.ToHp(spec.hp) + " hp · " + spec.drv +
                     " · " + DriveSide.Label(spec.id) + " · " + spec.modelYear,
                     new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(ColL, ColW), y),
-                    new Vector2(ColW, 36f), () => GrantCar(spec), 14);
-                y -= 42f;
+                    new Vector2(ColW, RowH), () => GrantCar(spec), 14).gameObject.name = "Car_" + spec.id;
+                y -= RowPitch;
             }
+            if (house)
+                ListPagerFoot(debugCarPage, pages, pool.Count, end - start, d => { debugCarPage += d; Rebuild(); });
         }
-
         /// <summary>Put a catalog car in the garage for nothing and drive it.</summary>
         void GrantCar(CarSpec spec)
         {

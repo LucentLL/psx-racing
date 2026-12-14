@@ -515,9 +515,35 @@ namespace PSXRacing.EditorTools
             Check(n >= 0, "the pad reaches the ROOKIE CUP's link", n + " presses, on " + Sel());
             yield return Press(GamepadButton.South);
             yield return Frames(5);
-            Check(Get<string>("pcPlace") == "event:rookie" && Find("EvBanner") != null && Find("EvRoad_" + (rookie.races.Length - 1)) != null &&
-                  Find("EvPrize_6") != null && Find("PcTh") == null && TextOnScreen(t => t == MenuKit.Money(rookie.prizes[0])),
-                  "A: the event's page: the banner, a block per race (its road on a pill), six numbered prize tiles, no table", Get<string>("pcPlace"));
+            // Round MENUS-1214: the event's page no longer scrolls in its box; it is cut into screens of whole
+            // rows and PAGE DOWN / PAGE UP on the bar turn them. Its parts are looked for over its screens
+            // (pressed as a player would), and the page is left on its first screen again.
+            bool evBanner = Find("EvBanner") != null, evRoad = false, evPrize = false, evMoney = false, evTable = false;
+            int evScreens = 1;
+            for (int scr = 0; scr < 8; scr++)
+            {
+                evRoad |= Find("EvRoad_" + (rookie.races.Length - 1)) != null;
+                evPrize |= Find("EvPrize_6") != null;
+                evMoney |= TextOnScreen(t => t == MenuKit.Money(rookie.prizes[0]));
+                evTable |= Find("PcTh") != null;
+                var down = Find("Btn_PAGE DOWN");
+                var db = down != null ? down.GetComponent<Button>() : null;
+                if (db == null || !db.interactable) break;
+                Click(down, out _);
+                evScreens++;
+                yield return Frames(4);
+            }
+            for (int scr = 0; scr < 8; scr++)
+            {
+                var up = Find("Btn_PAGE UP");
+                var ub = up != null ? up.GetComponent<Button>() : null;
+                if (ub == null || !ub.interactable) break;
+                Click(up, out _);
+                yield return Frames(4);
+            }
+            Check(Get<string>("pcPlace") == "event:rookie" && evBanner && evRoad && evPrize && !evTable && evMoney,
+                  "A: the event's page: the banner, a block per race (its road on a pill), six numbered prize tiles, no table",
+                  Get<string>("pcPlace") + ", " + evScreens + " screen(s)");
             Check(Find("Btn_CALL event:rookie") == null, "no CALL on an event's page");
             n = -2;
             yield return PadTo("Btn_SIGNUP rookie", v => n = v);

@@ -45,8 +45,9 @@ namespace PSXRacing.EditorTools
                     pages++;
                     try
                     {
-                        LifeHomePreview.Shoot(outDir, label, tab, sizes: Sizes, fields: f, calView: calView, setupPage: setup,
-                            probe: (sc, w) => NoScroll(sc, w));
+                        // (Round MENUS-1214: HomePcPreview.Frame.cs runs this same sweep at its sizes, with its probe as well.)
+                        LifeHomePreview.Shoot(outDir, label, tab, sizes: sweepSizes ?? Sizes, fields: f, calView: calView, setupPage: setup,
+                            probe: (sc, w) => { NoScroll(sc, w); sweepProbe?.Invoke(sc, w); });
                     }
                     catch (System.Exception ex)
                     {
@@ -98,6 +99,14 @@ namespace PSXRacing.EditorTools
                 P("event", "events", F(("evView", "rookie")));
                 P("clubs", "club", F(("clubView", "")));
                 P("club", "club", F(("clubView", "japanese")));
+                // Round MENUS-1214: DEBUG's ADD ANY CAR, each origin and each sort (a list with its own pages), and MY CARS' list with DEBUG on.
+                foreach (string org in new[] { "", "jpn", "usa", "eur" })
+                    foreach (bool hp in new[] { true, false })
+                        P("debug_addcar_" + (org == "" ? "all" : org) + (hp ? "_power" : "_name"), "debugcars", F(("debugCarOrigin", org), ("debugCarByHp", hp)));
+                s.debugMode = true;
+                P("debug_mycars_list", "garage", F(("garageList", true)));
+                P("debug_options", "options");
+                s.debugMode = false;
                 HomeCalls.TaxiTo(s, "dealer", CarWhere.DealerName);
                 P("dealer_by_cab", "dealer", F(("phoneDoor", "dealer")));
                 P("yard_by_cab", "junkyard", F(("phoneDoor", "junkyard")));

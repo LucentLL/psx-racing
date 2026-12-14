@@ -38,6 +38,118 @@ namespace PSXRacing.LifeSim
         /// the same page keeps its screen through a rebuild (a button pressed on screen 2).</summary>
         string PagerKeyNow() => tab + "|" + evView + "|" + clubView + "|" + garageCarId + "|" + (garageList ? "L" : "") + "|" + calView;
 
+        // ---------------- round MENUS-1214: the frame holds still, nothing scrolls, one pager ----------------
+        // Owner, 2026-12-14 (PC119): "I'm still able to scroll down in many menus ... 23 pages of cars, but I
+        // can only view two of them ... The information should cycle without move the viewing area ... no menu
+        // header is scrolled off screen." So: (1) a house page's view cannot scroll at all (LockScroll: the
+        // content is the view's own height and the ScrollRect is off); (2) the page's own top rows - its
+        // title line, or what a page names with FrameEndsAt - stay in place on every screen of a cut page;
+        // (3) a list that pages itself (ADD ANY CAR, the parts shelf) takes its rows-per-page from the room
+        // over the pager's foot and draws THE pager's row (ListPagerFoot): the screen is not cut a second time;
+        // (4) the shoulders, PAGE UP / DOWN and the wheel turn the screen.
+
+        /// <summary>The page in hand pages a list of its own: the screen's pages are the list's.</summary>
+        bool listPager;
+        /// <summary>What PREVIOUS / NEXT do on this screen (null: one screen, nothing turns).</summary>
+        System.Action<int> pagerTurnAct;
+        bool pagerHasPrev, pagerHasNext;
+        float pagerWheelAt;
+        /// <summary>Rows whose bottom is at or above this height (a y below zero) are the page's frame.
+        /// 0 = not said: the title line, when the page's first row is one.</summary>
+        float pagerHeadBottom;
+
+        /// <summary>For the preview's count (HomePcPreview.Frame.cs): the controls a cut page built and
+        /// those of its frame; a paged list's rows in all and on this screen. -1 = not such a page.</summary>
+        internal static int PagerBuilt = -1, PagerHead = -1, PagerItems = -1, PagerItemsShown = -1;
+
+        void PagerReset()
+        {
+            listPager = false;
+            pagerTurnAct = null;
+            pagerHasPrev = pagerHasNext = false;
+            pagerHeadBottom = 0f;
+            PagerBuilt = PagerHead = PagerItems = PagerItemsShown = -1;
+        }
+
+        /// <summary>The rows built so far, down to y, are the page's frame: they stay on every screen.</summary>
+        void FrameEndsAt(float y) { pagerHeadBottom = Mathf.Min(-0.01f, y); }
+
+        /// <summary>How many rows a list may show from y (its first row's top) down to the pager's foot.
+        /// <paramref name="pitch"/> is a row and its gap, <paramref name="gap"/> the gap alone.</summary>
+        static int ListRowsThatFit(float y, float pitch, float gap) =>
+            Mathf.Max(1, Mathf.FloorToInt((BodyH - PagerFoot + y + gap) / pitch));
+
+        /// <summary>
+        /// The foot of a page whose list turns its own pages: the same row, in the same place, as a
+        /// cut page's. <paramref name="turn"/> gets -1 or +1 and rebuilds. With one page there is no row.
+        /// </summary>
+        void ListPagerFoot(int page, int pages, int items, int shown, System.Action<int> turn)
+        {
+            PagerItems = items;
+            PagerItemsShown = shown;
+            if (pages < 2) return;
+            listPager = true;
+            pagerTurnAct = turn;
+            pagerHasPrev = page > 0;
+            pagerHasNext = page < pages - 1;
+            PagerFootRow(page, pages);
+        }
+
+        /// <summary>PREVIOUS, where you are, NEXT: at the body's foot.</summary>
+        void PagerFootRow(int page, int pages)
+        {
+            float rowTop = -(BodyH - PagerRowH - 4f);
+            float bw = Mathf.Min(240f, (ColW - 190f) * 0.5f);
+            var prevBtn = MenuKit.Button(body, "<  PREVIOUS", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(ColL, bw), rowTop),
+                new Vector2(bw, PagerRowH), pagerHasPrev ? (UnityEngine.Events.UnityAction)(() => PagerStep(-1)) : null, 17,
+                pagerHasPrev ? GoBg : MenuKit.BtnBgDisabled);
+            prevBtn.gameObject.name = "Btn_pager_prev";
+            var nextBtn = MenuKit.Button(body, "NEXT  >", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(ColR - bw, bw), rowTop),
+                new Vector2(bw, PagerRowH), pagerHasNext ? (UnityEngine.Events.UnityAction)(() => PagerStep(1)) : null, 17,
+                pagerHasNext ? GoBg : MenuKit.BtnBgDisabled);
+            nextBtn.gameObject.name = "Btn_pager_next";
+            MenuKit.Label(body, "PAGE " + (page + 1) + " / " + pages, 20, new Vector2(0.5f, 1f),
+                new Vector2((ColL + ColR) * 0.5f, rowTop), TextAnchor.MiddleCenter, MenuKit.Accent, 180f, PagerRowH, bold: true)
+                .gameObject.name = "PagerWhere";
+        }
+
+        /// <summary>Turn the screen, if this page has more than one and there is one that way.
+        /// True when the page has a pager (the press is its own, whether or not it turned).</summary>
+        bool PagerStep(int d)
+        {
+            if (pagerTurnAct == null) return false;
+            if (d < 0 ? pagerHasPrev : pagerHasNext) pagerTurnAct(d < 0 ? -1 : 1);
+            return true;
+        }
+
+        /// <summary>The shoulders / PAGE UP / PAGE DOWN (<paramref name="step"/>) and the wheel on a page
+        /// with a pager: they turn the screen. True when the press was taken.</summary>
+        bool PagerInput(int step)
+        {
+            if (!HomeMenu.On || pagerTurnAct == null) return false;
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            if (step == 0 && mouse != null)
+            {
+                float wy = mouse.scroll.ReadValue().y;
+                if (Mathf.Abs(wy) > 0.01f && Time.unscaledTime - pagerWheelAt > 0.2f)
+                {
+                    step = wy < 0f ? 1 : -1;
+                    pagerWheelAt = Time.unscaledTime;
+                }
+            }
+            return step != 0 && PagerStep(step);
+        }
+
+        /// <summary>A house page's view does not scroll: the content is the view's height, the ScrollRect off.</summary>
+        void LockScroll()
+        {
+            if (body == null || bodyViewport == null) return;
+            body.sizeDelta = new Vector2(0f, BodyH - bodyBottomInset);
+            body.anchoredPosition = Vector2.zero;
+            var sr = bodyViewport.GetComponent<ScrollRect>();
+            if (sr != null) { sr.vertical = false; sr.enabled = false; }
+        }
+
         // ---------------- MY CARS: the row under the stage, and the list ----------------
 
         /// <summary>MY CARS is showing the list of every car (ALL MY CARS), not the stage.</summary>
@@ -96,6 +208,7 @@ namespace PSXRacing.LifeSim
             MenuKit.Button(body, "<  MY CARS", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(ColL, 240f), y), new Vector2(240f, 44f),
                 () => { garageList = false; Rebuild(); }, 17, GoBg).gameObject.name = "Btn_GARAGE_STAGE";
             y -= 54f;
+            FrameEndsAt(y - 30f);   // the way back and the list's heading line stay on every screen of the list
             BuildGarageSwitcher(ref y);
         }
 
@@ -109,6 +222,69 @@ namespace PSXRacing.LifeSim
         static float PagerTop(RectTransform rt) => rt.anchoredPosition.y + rt.sizeDelta.y * (1f - rt.pivot.y);
         static float PagerBottom(RectTransform rt) => rt.anchoredPosition.y - rt.sizeDelta.y * rt.pivot.y;
 
+        /// <summary>
+        /// A box inside a page (the computer's site page, an event's page): its content is cut into
+        /// screens of whole rows and one is shown, so the box never scrolls. Returns how many screens
+        /// there are; <paramref name="page"/> comes back inside them.
+        /// </summary>
+        static int CutRows(RectTransform content, float viewH, ref int page)
+        {
+            var items = new List<RectTransform>();
+            for (int i = 0; i < content.childCount; i++)
+            {
+                if (!(content.GetChild(i) is RectTransform rt) || !rt.gameObject.activeSelf) continue;
+                if (rt.anchorMin.y < 0.999f || rt.anchorMax.y < 0.999f) continue;
+                items.Add(rt);
+            }
+            items.Sort((a, b) => PagerTop(b).CompareTo(PagerTop(a)));
+            var bands = new List<PagerBand>();
+            float lowest = 0f;
+            foreach (var rt in items)
+            {
+                float top = PagerTop(rt), bottom = PagerBottom(rt);
+                lowest = Mathf.Min(lowest, bottom);
+                float need = Mathf.Max(10f, 0.4f * Mathf.Min(top - bottom, 60f));
+                if (bands.Count > 0 && top > bands[bands.Count - 1].bottom + need)
+                {
+                    var b = bands[bands.Count - 1];
+                    b.bottom = Mathf.Min(b.bottom, bottom);
+                    b.items.Add(rt);
+                    bands[bands.Count - 1] = b;
+                }
+                else bands.Add(new PagerBand { top = top, bottom = bottom, items = new List<RectTransform> { rt } });
+            }
+            if (lowest >= -(viewH + 2f) || bands.Count < 2) { page = 0; return 1; }
+
+            const float TopPad = 8f;
+            var pages = new List<List<int>>();
+            var first = new List<float>();
+            for (int i = 0; i < bands.Count; i++)
+            {
+                bool fits = pages.Count > 0 &&
+                            (pages.Count == 1 ? bands[i].bottom >= -viewH
+                                              : first[pages.Count - 1] - bands[i].bottom <= viewH - TopPad);
+                if (!fits)
+                {
+                    pages.Add(new List<int>());
+                    first.Add(pages.Count == 1 ? 0f : bands[i].top);
+                }
+                pages[pages.Count - 1].Add(i);
+            }
+            page = Mathf.Clamp(page, 0, pages.Count - 1);
+            for (int p = 0; p < pages.Count; p++)
+            {
+                float lift = p == 0 ? 0f : -TopPad - first[p];
+                foreach (int bi in pages[p])
+                    foreach (var rt in bands[bi].items)
+                    {
+                        if (p != page) { rt.gameObject.SetActive(false); continue; }
+                        if (lift != 0f) rt.anchoredPosition += new Vector2(0f, lift);
+                    }
+            }
+            PagerItems = bands.Count;
+            PagerItemsShown = pages[page].Count;
+            return pages.Count;
+        }
         void PagerTurn(int d)
         {
             pagerPage = Mathf.Clamp(pagerPage + d, 0, Mathf.Max(0, pagerPages - 1));
@@ -126,6 +302,8 @@ namespace PSXRacing.LifeSim
             if (!HomeMenu.On || body == null || tab == "computer" || tab == "popup" || bodyBottomInset > 0f) return false;
             string key = PagerKeyNow();
             if (key != pagerKey) { pagerKey = key; pagerPage = 0; }
+            // A list that turns its own pages (rows-per-page from this same room) is the screen's one pager.
+            if (listPager) { pagerPage = 0; return true; }
 
             // ---- the rows ----
             var items = new List<RectTransform>();
@@ -167,18 +345,29 @@ namespace PSXRacing.LifeSim
             }
             // (Reading matter that runs under the fold is turned to as well: a pad has no other way to it.
             // A line whose box only dips a few units under the edge is not a second screen.)
-            if (lowestControl >= -(BodyH - 2f) && lowestAny >= -(BodyH + 12f)) { pagerPage = 0; return false; }
+            // (Round MENUS-1214: the view no longer scrolls, so what dips under the edge is cut by it. 12 units
+            // of a line's box was let through when the page could still be nudged; 4 is its empty margin only.)
+            if (lowestControl >= -(BodyH - 2f) && lowestAny >= -(BodyH + 4f)) { pagerPage = 0; return false; }
 
             // ---- fill the screens ----
             float H = BodyH - PagerFoot;
             const float TopPad = 8f;
+            // ---- the page's frame (round MENUS-1214): its top rows stay where they are on every screen ----
+            int headN = 0;
+            if (pagerHeadBottom < 0f)
+                while (headN < bands.Count - 1 && bands[headN].bottom >= pagerHeadBottom - 0.5f) headN++;
+            else if (bands.Count > 1 && !bands[0].control && bands[0].top - bands[0].bottom <= 64f && bands[0].top > -40f)
+                headN = 1;
+            if (headN > 0 && bands[headN - 1].bottom < -0.45f * H) headN = 0;   // (a frame that would leave no room is not one)
+            float headBottom = headN > 0 ? bands[headN - 1].bottom : 0f;
+            float Hn = H + headBottom - TopPad;   // the room of a screen after the first, under the frame
             var pages = new List<List<int>>();
             var first = new List<float>();
-            for (int i = 0; i < bands.Count; i++)
+            for (int i = headN; i < bands.Count; i++)
             {
                 bool fits = pages.Count > 0 &&
                             (pages.Count == 1 ? bands[i].bottom >= -H
-                                              : first[pages.Count - 1] - bands[i].bottom <= H - TopPad);
+                                              : first[pages.Count - 1] - bands[i].bottom <= Hn);
                 if (!fits)
                 {
                     // A heading is not left behind as the last row of the screen before - nor the
@@ -192,7 +381,7 @@ namespace PSXRacing.LifeSim
                         {
                             int cand = prev[prev.Count - 1 - take];
                             if (bands[cand].control || bands[cand].top - bands[cand].bottom > 64f) break;
-                            if (bands[cand].top - bands[i].bottom > H - TopPad) break;
+                            if (bands[cand].top - bands[i].bottom > Hn) break;
                             take++;
                         }
                         if (take > 0)
@@ -228,10 +417,22 @@ namespace PSXRacing.LifeSim
             if (pagerPages < 2) { pagerPage = 0; return false; }
             pagerPage = Mathf.Clamp(pagerPage, 0, pagerPages - 1);
 
+            // (For the preview's count: every control the page built, and those of its frame.)
+            int builtC = 0, headC = 0;
+            for (int i = 0; i < bands.Count; i++)
+                foreach (var rt in bands[i].items)
+                {
+                    int n = rt.GetComponentsInChildren<Selectable>(false).Length;
+                    builtC += n;
+                    if (i < headN) headC += n;
+                }
+            PagerBuilt = builtC;
+            PagerHead = headC;
+
             // ---- show one screen ----
             for (int p = 0; p < pages.Count; p++)
             {
-                float lift = p == 0 ? 0f : -TopPad - first[p];
+                float lift = p == 0 ? 0f : headBottom - TopPad - first[p];
                 foreach (int bi in pages[p])
                     foreach (var rt in bands[bi].items)
                     {
@@ -241,20 +442,10 @@ namespace PSXRacing.LifeSim
             }
 
             // ---- the foot: PREVIOUS, where you are, NEXT ----
-            float rowTop = -(BodyH - PagerRowH - 4f);
-            float bw = Mathf.Min(240f, (ColW - 190f) * 0.5f);
-            bool hasPrev = pagerPage > 0, hasNext = pagerPage < pagerPages - 1;
-            var prevBtn = MenuKit.Button(body, "<  PREVIOUS", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(ColL, bw), rowTop),
-                new Vector2(bw, PagerRowH), hasPrev ? (UnityEngine.Events.UnityAction)(() => PagerTurn(-1)) : null, 17,
-                hasPrev ? GoBg : MenuKit.BtnBgDisabled);
-            prevBtn.gameObject.name = "Btn_pager_prev";
-            var nextBtn = MenuKit.Button(body, "NEXT  >", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(ColR - bw, bw), rowTop),
-                new Vector2(bw, PagerRowH), hasNext ? (UnityEngine.Events.UnityAction)(() => PagerTurn(1)) : null, 17,
-                hasNext ? GoBg : MenuKit.BtnBgDisabled);
-            nextBtn.gameObject.name = "Btn_pager_next";
-            MenuKit.Label(body, "PAGE " + (pagerPage + 1) + " / " + pagerPages, 20, new Vector2(0.5f, 1f),
-                new Vector2((ColL + ColR) * 0.5f, rowTop), TextAnchor.MiddleCenter, MenuKit.Accent, 180f, PagerRowH, bold: true)
-                .gameObject.name = "PagerWhere";
+            pagerTurnAct = PagerTurn;
+            pagerHasPrev = pagerPage > 0;
+            pagerHasNext = pagerPage < pagerPages - 1;
+            PagerFootRow(pagerPage, pagerPages);
             return true;
         }
     }

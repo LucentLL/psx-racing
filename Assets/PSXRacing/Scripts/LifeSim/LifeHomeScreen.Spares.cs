@@ -68,7 +68,10 @@ namespace PSXRacing.LifeSim
                 float vh = shown * step - gap;
                 var plain = MenuKit.Rect(body, "SpareList", new Vector2(0.5f, 1f), new Vector2(0f, 1f),
                     new Vector2(ColL, y), new Vector2(ColW, vh));
-                y -= vh + 6f;
+                // Round MENUS-1214: the pager's row stands at ONE height on every screen of the list - over
+                // the room kept for the page's last rows, not under wherever the words above the list ended
+                // (their height is measured, and the row moved with it when a page turned).
+                y = Mathf.Min(y - vh - 6f, -(BodyH - MenuKit.ScrollPad - reserve) + 46f);
                 float pw = Mathf.Min(220f, (ColW - 200f) * 0.5f);
                 bool hasPrev = sparePage > 0, hasNext = sparePage < pages - 1;
                 MenuKit.Button(body, "<  PREVIOUS", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(ColL, pw), y), new Vector2(pw, 42f),
@@ -78,8 +81,17 @@ namespace PSXRacing.LifeSim
                     hasNext ? (UnityEngine.Events.UnityAction)(() => { sparePage++; Rebuild(); }) : null, 17,
                     hasNext ? GoBg : MenuKit.BtnBgDisabled).gameObject.name = "Btn_pager_next";
                 MenuKit.Label(body, "PAGE " + (sparePage + 1) + " / " + pages, 20, new Vector2(0.5f, 1f),
-                    new Vector2((ColL + ColR) * 0.5f, y), TextAnchor.MiddleCenter, MenuKit.Accent, 180f, 42f, bold: true);
+                    new Vector2((ColL + ColR) * 0.5f, y), TextAnchor.MiddleCenter, MenuKit.Accent, 180f, 42f, bold: true)
+                    .gameObject.name = "PagerWhere";
                 y -= 46f;
+                // Round MENUS-1214: this row IS the page's pager (the screen is not cut a second time; the
+                // shoulders, PAGE UP / DOWN and the wheel turn it), and the preview counts its rows.
+                listPager = true;
+                pagerTurnAct = d => { sparePage += d; Rebuild(); };
+                pagerHasPrev = hasPrev;
+                pagerHasNext = hasNext;
+                PagerItems = count;
+                PagerItemsShown = spareShown;
                 return plain;
             }
             float viewH = shown * step - gap;
