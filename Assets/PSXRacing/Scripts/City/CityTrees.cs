@@ -155,7 +155,7 @@ namespace PSXRacing.City
         /// and in yards, 960 a tile). The default is <see cref="WoodsDefaultLevel"/>, set by the round's cost
         /// measure (HANDOFF, TREES-1214).</summary>
         public static int WoodsLevel { get; private set; }
-        public const int WoodsDefaultLevel = 0;
+        public const int WoodsDefaultLevel = 1;
         public static bool WoodsOn;
         public static int WoodsWallRows, WoodsMaxPerTile;
         public static float WoodsM2, WoodsYardM2;
@@ -186,7 +186,7 @@ namespace PSXRacing.City
         static bool skirtNow;
         public const float WoodsCanopyMin = 0.5f;
         const float WoodsStepM = 6.5f, WoodsRowM = 5.5f, WoodsJitterM = 1.5f, WoodsSpacingM = 4.5f;
-        const float WoodsMedianM = 70f, WoodsGoreM = 40f, WoodsRampEndM = 60f;
+        const float WoodsMedianM = 150f, WoodsGoreM = 40f, WoodsRampEndM = 60f;   // (150: a wide median or an interchange's infield between two carriageways stays grass too; 70 planted the Uptown Loop's)
         /// <summary>A road that is not a freeway or one of its ramps meets this node (a ramp's foot at a street).</summary>
         static bool NodeMeetsStreet(CityMap map, int node)
         {
@@ -609,6 +609,8 @@ namespace PSXRacing.City
                                 if (side < 0) shutL = shut; else shutR = shut;
                             }
                             if (shut == 1) { WallWhy[4]++; continue; }
+                            // (a phone's lower tier thins the wall as it thins every other tree; the desktop's density is 1)
+                            if (density < 1f && Hash01(pc.edge, st, 1900 + side * 3 + row * 11) > density) continue;
                             if (tt.trees.Count >= WoodsHardCap) { WallWhy[5]++; continue; }
                             int x = Mathf.FloorToInt((p.x - min.x) / SquareM), z = Mathf.FloorToInt((p.y - min.y) / SquareM);
                             int i = z * Squares + x;
