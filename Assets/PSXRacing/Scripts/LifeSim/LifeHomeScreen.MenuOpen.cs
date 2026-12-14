@@ -55,7 +55,7 @@ namespace PSXRacing.LifeSim
             o.Add(new PhoneOption(any ? "HOLD A PART FOR ME" : "HOLD A PART FOR ME - NOTHING IS RACKED",
                 any ? (UnityEngine.Events.UnityAction)(() =>
                 {
-                    phoneHoldShelf = HoldPickShelf;
+                    phoneHoldShelf = HoldPickShelf; phoneOptPage = 0;
                     PhoneSay("\"One part, until we close tomorrow. You pay when you come for it. Which rack?\"");
                 }) : null));
         }
@@ -71,7 +71,7 @@ namespace PSXRacing.LifeSim
                     int n = Junkyard.OnShelf(S, (Junkyard.Shelf)sh).Count;
                     int shc = sh;
                     o.Add(new PhoneOption(Junkyard.ShelfNames[sh] + " - " + n + (n == 1 ? " PART" : " PARTS"),
-                        n > 0 ? (UnityEngine.Events.UnityAction)(() => { phoneHoldShelf = shc; PhoneSay("\"Which one?\""); }) : null));
+                        n > 0 ? (UnityEngine.Events.UnityAction)(() => { phoneHoldShelf = shc; phoneOptPage = 0; PhoneSay("\"Which one?\""); }) : null));
                 }
             }
             else
@@ -84,15 +84,15 @@ namespace PSXRacing.LifeSim
                     {
                         string err = Junkyard.Hold(S, part);
                         LifeSimManager.Save();
-                        phoneHoldShelf = HoldNotPicking;
+                        phoneHoldShelf = HoldNotPicking; phoneOptPage = 0;
                         PhoneSay(err != null ? "\"No - " + err + ".\""
                             : "\"It has your name on it until we close on " + LifeRules.LogDate(part.heldUntil) + ". " +
                               YardPriceWords(part) + " at the counter, cash.\"");
                     }, Junkyard.GradeWord(part.grade).ToUpperInvariant() + "  ·  " + YardPriceWords(part).ToUpperInvariant()));
                 }
-                o.Add(new PhoneOption("ANOTHER RACK", () => { phoneHoldShelf = HoldPickShelf; PhoneSay("\"Which rack?\""); }));
+                o.Add(new PhoneOption("ANOTHER RACK", () => { phoneHoldShelf = HoldPickShelf; phoneOptPage = 0; PhoneSay("\"Which rack?\""); }));
             }
-            o.Add(new PhoneOption("NEVER MIND", () => { phoneHoldShelf = HoldNotPicking; PhoneSay(""); }));
+            o.Add(new PhoneOption("NEVER MIND", () => { phoneHoldShelf = HoldNotPicking; phoneOptPage = 0; PhoneSay(""); }));
             return o;
         }
 
