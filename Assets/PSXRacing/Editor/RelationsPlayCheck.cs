@@ -194,12 +194,26 @@ namespace PSXRacing.EditorTools
 
         IEnumerator Page(string tab, string view = null, string place = null)
         {
+            SetField("pcStart", false);
+            SetField("pcListPage", 0);
             if (view != null) SetField("pcView", view);
             if (place != null) SetField("pcPlace", place);
             SetField("phonePlace", "");
             SetField("tab", tab);
             typeof(LifeHomeScreen).GetMethod("Rebuild", Any).Invoke(screen, null);
             yield return Frames(4);
+        }
+
+        /// <summary>ROUND COMPUTER 2: the list beside the map shows what fits and turns with
+        /// MORE PLACES. Turn it to the page that has this place's row.</summary>
+        IEnumerator ListRow(string id)
+        {
+            for (int page = 0; page < 6 && Find("Btn_place_" + id) == null; page++)
+            {
+                SetField("pcListPage", page);
+                typeof(LifeHomeScreen).GetMethod("Rebuild", Any).Invoke(screen, null);
+                yield return Frames(4);
+            }
         }
 
         /// <summary>A pointer at the control's own place on screen: what the
@@ -484,6 +498,7 @@ namespace PSXRacing.EditorTools
                   "the hidden shop has its marker, in GOOD's colour");
             Check(Near(MarkerColor("junkyard"), Relations.LevelColors[1]) && RowMark("junkyard") == "-" && Pips("junkyard") == 1,
                   "the yard's marker is POOR's colour, with its mark: '-' in the list, one pip on the marker", MarkerColor("junkyard") + " " + RowMark("junkyard"));
+            yield return ListRow("taxi");
             Check(Near(MarkerColor("taxi"), Relations.LevelColors[3]) && RowMark("taxi") == "+" && Near(MarkerColor("dealer"), Relations.LevelColors[2]),
                   "the cab company's is GOOD's, '+'; the dealer's is still NEUTRAL's");
             Check(Find("PcMarker_" + Relations.SprayId) == null, "the other hidden shop is still off the map");
@@ -512,6 +527,20 @@ namespace PSXRacing.EditorTools
             yield return Page("phone");
             Check(Find("Btn_phone_" + Relations.NightShiftId) != null && Find("Btn_phone_" + Relations.SprayId) == null,
                   "the phone list has its number, and not the other's");
+
+            // ROUND COMPUTER 2: START > PLACES has it too, and a click goes straight to its page.
+            yield return Page("computer", "desktop");
+            SetField("pcStart", true);
+            SetField("pcStartSub", "places");
+            typeof(LifeHomeScreen).GetMethod("Rebuild", Any).Invoke(screen, null);
+            yield return Frames(4);
+            Check(Find("Btn_start_place_" + Relations.NightShiftId) != null && Find("Btn_start_place_" + Relations.SprayId) == null,
+                  "START > PLACES lists the hidden shop the player heard about, and not the other");
+            hitOk = Click(Find("Btn_start_place_" + Relations.NightShiftId), out hit);
+            yield return Frames(5);
+            Check(hitOk && (string)typeof(LifeHomeScreen).GetField("pcView", Any).GetValue(screen) == "site" &&
+                  (string)typeof(LifeHomeScreen).GetField("pcPlace", Any).GetValue(screen) == Relations.NightShiftId,
+                  "a click on it in the Start menu opens its page", hit);
 
             // ==== E. the switch ====
             Line("--- E. the LAB row OFF, under the map");

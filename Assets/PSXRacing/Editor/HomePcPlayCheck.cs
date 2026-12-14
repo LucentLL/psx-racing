@@ -240,6 +240,43 @@ namespace PSXRacing.EditorTools
             typeof(LifeHomeScreen).GetMethod("Rebuild", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(screen, null);
         }
 
+        // ---- the owner's rule, in the running game: a control is ON SCREEN, wholly, with the page at rest ----
+        static Rect PxRect(RectTransform rt)
+        {
+            var c = new Vector3[4];
+            rt.GetWorldCorners(c);
+            Vector2 a = RectTransformUtility.WorldToScreenPoint(null, c[0]), b = RectTransformUtility.WorldToScreenPoint(null, c[2]);
+            return Rect.MinMaxRect(Mathf.Min(a.x, b.x), Mathf.Min(a.y, b.y), Mathf.Max(a.x, b.x), Mathf.Max(a.y, b.y));
+        }
+
+        static bool OnScreen(GameObject go)
+        {
+            if (go == null || !go.activeInHierarchy) return false;
+            Canvas.ForceUpdateCanvases();
+            var r = PxRect((RectTransform)go.transform);
+            var area = new Rect(0f, 0f, Screen.width, Screen.height);
+            for (var p = go.transform.parent; p != null; p = p.parent)
+            {
+                if (p.GetComponent<RectMask2D>() == null) continue;
+                var m = PxRect((RectTransform)p);
+                area = Rect.MinMaxRect(Mathf.Max(area.xMin, m.xMin), Mathf.Max(area.yMin, m.yMin), Mathf.Min(area.xMax, m.xMax), Mathf.Min(area.yMax, m.yMax));
+            }
+            const float Tol = 2f;
+            return r.xMin >= area.xMin - Tol && r.xMax <= area.xMax + Tol && r.yMin >= area.yMin - Tol && r.yMax <= area.yMax + Tol;
+        }
+
+        /// <summary>Every button that can be pressed and every click target, on screen at once.</summary>
+        static bool AllControlsOnScreen(out string off)
+        {
+            var names = new List<string>();
+            foreach (var s in UnityEngine.Object.FindObjectsByType<Selectable>())
+                if (s != null && s.isActiveAndEnabled && s.IsInteractable() && !OnScreen(s.gameObject)) names.Add(s.gameObject.name);
+            foreach (var c in UnityEngine.Object.FindObjectsByType<PcClick>())
+                if (c != null && c.isActiveAndEnabled && !OnScreen(c.gameObject)) names.Add(c.gameObject.name);
+            off = names.Count == 0 ? "all on screen" : names.Count + " off screen: " + string.Join(", ", names.Take(5).ToArray());
+            return names.Count == 0;
+        }
+
         static bool Greyed(string name)
         {
             var go = Find(name);
@@ -270,13 +307,59 @@ namespace PSXRacing.EditorTools
             HomePcPlayCheck.Section("A. a pad: computer, dial-up, map, the junkyard's page, CALL; the events board, SIGN UP on the page, the calendar");
             for (int i = 0; i < 3; i++) yield return Press(GamepadButton.RightShoulder);
             Check(Get<string>("tab") == "computer", "RB three times: the COMPUTER tab", Get<string>("tab"));
-            Check(!LifeHomeScreen.PcOnline && TextOnScreen(t => t == "Connect To LOL"), "the dial-up is up: Connect To LOL");
-            Check(Find("PcTaskbar") != null && TextOnScreen(t => t == "Start"), "the desktop's taskbar is there, with Start");
+            // ROUND COMPUTER 2: the desktop first, with icons that each do something.
+            int icons = 0;
+            foreach (var id in new[] { "map", "events", "herald", "phonebook", "calendar", "lol" }) if (OnScreen(Find("Btn_icon_" + id))) icons++;
+            Check(Get<string>("pcView") == "desktop" && icons == 6 && !LifeHomeScreen.PcOnline,
+                  "the Windoors 98 desktop: six icons, all on screen, not dialled in yet", icons + " icons");
+            Check(Find("PcTaskbar") != null && TextOnScreen(t => t == "Start") && TextOnScreen(t => t == "Windoors 98"),
+                  "the taskbar with Start, and the desktop's name");
+            // START with a pad: Y opens it, down / A walks it, B closes a level.
+            yield return Press(GamepadButton.North);
+            yield return Frames(5);
+            Check(Get<bool>("pcStart") && OnScreen(Find("Btn_start_programs")) && OnScreen(Find("Btn_start_places")) &&
+                  OnScreen(Find("Btn_start_settings")) && OnScreen(Find("Btn_start_shutdown")) && Sel().StartsWith("Btn_start_"),
+                  "Y: the Start menu - PROGRAMS, PLACES, SETTINGS, SHUT DOWN, the cursor on it", Sel());
+            n = -2;
+            yield return PadTo("Btn_start_settings", v => n = v);
+            yield return Press(GamepadButton.South);
+            yield return Frames(5);
+            Check(n >= 0 && Get<string>("pcStartSub") == "settings" && Find("Btn_start_dark") != null, "A on SETTINGS: the theme", Get<string>("pcStartSub"));
+            n = -2;
+            yield return PadTo("Btn_start_dark", v => n = v);
+            yield return Press(GamepadButton.South);
+            yield return Frames(5);
+            var menu = Find("PcStartMenu");
+            float face = menu != null ? menu.GetComponent<Image>().color.r : 1f;
+            Check(n >= 0 && LifeHomeScreen.PcNight && face < 0.4f, "A on DARK THEME: dark windows", "face " + face.ToString("0.00"));
+            n = -2;
+            yield return PadTo("Btn_start_light", v => n = v);
+            yield return Press(GamepadButton.South);
+            yield return Frames(5);
+            menu = Find("PcStartMenu");
+            face = menu != null ? menu.GetComponent<Image>().color.r : 0f;
+            Check(n >= 0 && !LifeHomeScreen.PcNight && face > 0.6f, "A on LIGHT THEME: the grey 1990s look again", "face " + face.ToString("0.00"));
+            yield return Press(GamepadButton.East);
+            yield return Frames(5);
+            Check(Get<bool>("pcStart") && Get<string>("pcStartSub") == "", "B: back to START's first menu", Get<string>("pcStartSub"));
+            yield return Press(GamepadButton.East);
+            yield return Frames(5);
+            Check(!Get<bool>("pcStart") && Get<string>("tab") == "computer" && Get<string>("pcView") == "desktop", "B: the menu closes, the desktop");
+            // The map's icon: the first thing that needs the net, so the dial-up comes up now.
+            n = -2;
+            yield return PadTo("Btn_icon_map", v => n = v);
+            Check(n >= 0, "the pad reaches the CITY MAP icon", n + " presses, on " + Sel());
+            yield return Press(GamepadButton.South);
+            yield return Frames(5);
+            Check(!LifeHomeScreen.PcOnline && TextOnScreen(t => t == "Connect To LOL"), "A on CITY MAP: the dial-up, once a session: Connect To LOL");
             yield return new WaitForSecondsRealtime(0.6f);
             yield return Press(GamepadButton.South);
             yield return Frames(5);
-            Check(LifeHomeScreen.PcOnline && TextOnScreen(t => t == "PLACES YOU KNOW"), "any button skips it: on line, the city map");
-            int markers = UnityEngine.Object.FindObjectsByType<PcClick>().Length;
+            Check(LifeHomeScreen.PcOnline && (Get<string>("pcView") == "map" && Find("PcMap") != null), "any button skips it: on line, the city map");
+            Check(OnScreen(Find("Btn_< BACK")) && OnScreen(Find("Btn_HOME")) && Find("Btn_MAP") != null && OnScreen(Find("Btn_X")),
+                  "the window's bar: BACK, HOME, MAP, and X, on screen");
+            Check(AllControlsOnScreen(out string offMap), "every control of the map window is on screen at rest", offMap);
+            int markers = UnityEngine.Object.FindObjectsByType<PcClick>().Count(c => c.gameObject.name.StartsWith("PcMarker_"));   // (START is a click target too)
             int listed = Places.Listed(S).Count;
             Check(markers == listed && listed == 9, "one marker for each place on the map (v32: the insurer is the ninth)", markers + " markers, " + listed + " listed");
             Check(Find("PcMarker_" + Places.TestPlaceId) == null && FindStarts("PcMarker_club:") == null && FindStarts("PcMarker_event:") == null,
@@ -400,9 +483,55 @@ namespace PSXRacing.EditorTools
             ok = Click(Find("Btn_PHONE"), out hit);
             yield return Frames(5);
             Check(ok && Get<string>("tab") == "phone", "a click on the PHONE tab", hit);
+            // ROUND COMPUTER 2: the phone is a grid of tiles, every one on screen; a call's options likewise.
+            int tiles = 0, tilesOn = 0;
+            foreach (var pl in Places.Listed(S))
+            {
+                if (!pl.HasPhone) continue;
+                tiles++;
+                if (OnScreen(Find("Btn_phone_" + pl.id))) tilesOn++;
+            }
+            Check(tiles >= 8 && tilesOn == tiles && AllControlsOnScreen(out string offPhone),
+                  "the phone: every number is a tile on screen, nothing to scroll to", tilesOn + " of " + tiles);
+            ok = Click(Find("Btn_phone_tow"), out hit);
+            yield return Frames(5);
+            Check(ok && Get<string>("phonePlace") == "tow" && AllControlsOnScreen(out string offCall) && OnScreen(Find("Btn_0   HANG UP")),
+                  "a call (the tow truck): every option and HANG UP on screen at once", hit);
+            Click(Find("Btn_0   HANG UP"), out hit);
+            yield return Frames(5);
+            // START with a pointer: a click on the button, PLACES, a place's page, HOME, an icon.
             ok = Click(Find("Btn_COMPUTER"), out hit);
             yield return Frames(5);
-            Check(ok && Get<string>("tab") == "computer" && TextOnScreen(t => t == "PLACES YOU KNOW"),
+            ok = Click(Find("PcStart"), out hit);
+            yield return Frames(5);
+            Check(ok && Get<bool>("pcStart"), "a click on START: the menu opens (it did nothing before)", hit);
+            ok = Click(Find("Btn_start_places"), out hit);
+            yield return Frames(5);
+            Check(ok && Get<string>("pcStartSub") == "places" && AllControlsOnScreen(out string offPlaces),
+                  "PLACES: every place the player knows, all on screen", Places.Listed(S).Count + " places");
+            ok = Click(Find("Btn_start_place_junkyard"), out hit);
+            yield return Frames(5);
+            Check(ok && Get<string>("pcView") == "site" && Get<string>("pcPlace") == "junkyard" && !Get<bool>("pcStart"),
+                  "a place in the menu: straight to its page", hit);
+            Check(AllControlsOnScreen(out string offSite) && OnScreen(Find("Btn_< BACK")) && OnScreen(Find("Btn_HOME")) && OnScreen(Find("Btn_MAP")),
+                  "the page: BACK, HOME, MAP and CALL on screen, the page's text in its own box", offSite);
+            ok = Click(Find("Btn_HOME"), out hit);
+            yield return Frames(5);
+            Check(ok && Get<string>("pcView") == "desktop", "HOME: the desktop", Get<string>("pcView"));
+            ok = Click(Find("Btn_icon_phonebook"), out hit);
+            yield return Frames(5);
+            Check(ok && Get<string>("tab") == "phone", "the PHONE BOOK icon: the phone", Get<string>("tab"));
+            ok = Click(Find("Btn_COMPUTER"), out hit);
+            yield return Frames(5);
+            ok = Click(Find("Btn_icon_map"), out hit);
+            yield return Frames(5);
+            Check(ok && Get<string>("pcView") == "map" && (Get<string>("pcView") == "map" && Find("PcMap") != null),
+                  "the CITY MAP icon: the map at once (dialled in already this session)", hit);
+            ok = Click(Find("Btn_PHONE"), out hit);
+            yield return Frames(5);
+            ok = Click(Find("Btn_COMPUTER"), out hit);
+            yield return Frames(5);
+            Check(ok && Get<string>("tab") == "computer" && (Get<string>("pcView") == "map" && Find("PcMap") != null),
                   "a click on the COMPUTER tab: the map at once (dialled in already this session)", hit);
             ok = Click(Find("PcMarker_junkyard"), out hit);
             yield return Frames(5);
@@ -426,7 +555,7 @@ namespace PSXRacing.EditorTools
             Check(noCar != null, "a sanctioned event open to sign-up that no car in the garage meets", noCar != null ? noCar.name + " (" + Events.RuleWords(noCar) + ")" : "none");
             if (noCar != null)
             {
-                ok = Click(Find("Btn_< MAP"), out hit);
+                ok = Click(Find("Btn_MAP"), out hit);
                 yield return Frames(5);
                 ok = Click(Find("PcMarker_" + Places.BoardId), out hit);
                 yield return Frames(5);

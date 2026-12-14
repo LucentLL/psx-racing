@@ -37,8 +37,8 @@ namespace PSXRacing.LifeSim
     public partial class LifeHomeScreen
     {
         // ---- state ----
-        /// <summary>"map" or "site" (a place's web page).</summary>
-        string pcView = "map";
+        /// <summary>"desktop", "map" or "site" (a place's web page).</summary>
+        string pcView = "desktop";
         string pcPlace = "";
         /// <summary>The number dialled, or empty for the list of numbers.</summary>
         string phonePlace = "";
@@ -61,12 +61,34 @@ namespace PSXRacing.LifeSim
         UnityEngine.Events.UnityAction phoneZero;
 
         // ---- the 1990s desktop's colours: its own look, inside the computer only ----
-        static readonly Color PcDesk = new Color(0f, 0.50f, 0.50f, 1f);
-        static readonly Color PcFace = new Color(0.753f, 0.753f, 0.753f, 1f);
-        static readonly Color PcShade = new Color(0.50f, 0.50f, 0.50f, 1f);
+        // TWO THEMES (owner, 2026-12-13: "There should be light/dark mode for
+        // browser and desktop theme"): the grey 1990s LIGHT look and a DARK one
+        // (PcNight; START > SETTINGS; LifeHomeScreen.Desktop.cs). Every colour
+        // that follows the theme is a property; a colour that does not (a
+        // banner, a marker, a table's head) keeps its own ink.
+        static Color PcDesk => PcNight ? new Color(0.04f, 0.09f, 0.12f, 1f) : new Color(0f, 0.50f, 0.50f, 1f);
+        static Color PcFace => PcNight ? new Color(0.19f, 0.20f, 0.23f, 1f) : new Color(0.753f, 0.753f, 0.753f, 1f);
+        /// <summary>The bevel's mid tone, a rule, a greyed caption.</summary>
+        static Color PcShade => PcNight ? new Color(0.40f, 0.41f, 0.46f, 1f) : new Color(0.50f, 0.50f, 0.50f, 1f);
+        /// <summary>A fixed dark: a banner, a table's head, the light bevel's shadow.</summary>
         static readonly Color PcDark = new Color(0.05f, 0.05f, 0.05f, 1f);
-        static readonly Color PcNavy = new Color(0f, 0f, 0.50f, 1f);
-        static readonly Color PcInk = new Color(0.04f, 0.04f, 0.04f, 1f);
+        /// <summary>The title bar (white type on it in both themes).</summary>
+        static Color PcNavy => PcNight ? new Color(0.13f, 0.17f, 0.36f, 1f) : new Color(0f, 0f, 0.50f, 1f);
+        static Color PcInk => PcNight ? new Color(0.92f, 0.92f, 0.94f, 1f) : new Color(0.04f, 0.04f, 0.04f, 1f);
+        /// <summary>Quieter type that still passes for contrast on a face, a field or a page.</summary>
+        static Color PcDim => PcNight ? new Color(0.70f, 0.71f, 0.75f, 1f) : new Color(0.27f, 0.27f, 0.30f, 1f);
+        /// <summary>A sunken field, a table's row.</summary>
+        static Color PcField => PcNight ? new Color(0.10f, 0.11f, 0.13f, 1f) : Color.white;
+        static Color PcRowAlt => PcNight ? new Color(0.15f, 0.16f, 0.19f, 1f) : new Color(0.90f, 0.92f, 0.96f, 1f);
+        /// <summary>Type on a colour that stays bright in both themes (a marker, CALL, a lit box).</summary>
+        static readonly Color PcOnBright = new Color(0.04f, 0.04f, 0.04f, 1f);
+        /// <summary>A coloured word on a face (LOL).</summary>
+        static Color PcAccentInk => PcNight ? new Color(0.62f, 0.76f, 1f, 1f) : new Color(0f, 0f, 0.50f, 1f);
+        static Color PcHi => PcNight ? new Color(0.36f, 0.37f, 0.42f, 1f) : Color.white;
+        static Color PcLo => PcNight ? new Color(0.02f, 0.02f, 0.03f, 1f) : PcDark;
+        /// <summary>A web page's paper: its own light colour, or a dark tint of it.</summary>
+        static Color PcPaper(Color light) =>
+            PcNight ? new Color(light.r * 0.11f + 0.03f, light.g * 0.11f + 0.03f, light.b * 0.11f + 0.04f, 1f) : light;
         const float PcTaskH = 36f;
 
         // =================== shared plumbing ===================
@@ -75,7 +97,7 @@ namespace PSXRacing.LifeSim
         void HomePcReset()
         {
             if (pcTaskbar != null) KillNow(pcTaskbar);
-            pcTaskbar = null; pcFrame = null; pcPaper = null;
+            pcTaskbar = null; pcFrame = null; pcPaper = null; pcScroll = null;
             bodyBottomInset = 0f;
             phoneActs.Clear();
             phoneZero = null;
@@ -108,15 +130,16 @@ namespace PSXRacing.LifeSim
         bool HomePcBack()
         {
             if (tab == "popup") { ClosePopup(false); return true; }
-            if (tab == "computer" && pcView == "site")
+            // The Start menu: B closes a sub-menu, then the menu.
+            if (tab == "computer" && pcStart)
             {
-                // An event's page opened from the board backs out to the board.
-                var at = Places.ById(pcPlace);
-                if (pcFromBoard && at != null && at.onBoard) { pcFromBoard = false; pcPlace = Places.BoardId; }
-                else pcView = "map";
+                if (pcStartSub != "") { pcStartSub = ""; pcStartPage = 0; } else pcStart = false;
                 Rebuild();
                 return true;
             }
+            if (tab == "computer" && pcView == "site") { PcSiteBack(); return true; }
+            // A window closes to the desktop; from the desktop, B is the house menu's own way out.
+            if (tab == "computer" && pcView == "map") { pcView = "desktop"; Rebuild(); return true; }
             if (tab == "phone" && !string.IsNullOrEmpty(phonePlace))
             {
                 if (phoneFrom == "computer") PhoneBackToPage(); else PhoneHangUp();
@@ -149,7 +172,7 @@ namespace PSXRacing.LifeSim
             if (RelationsFlipped()) { Rebuild(); return true; }
             if (!HomeMenu.On) return false;
 
-            if (tab == "computer" && !PcOnline)
+            if (PcDialling)
             {
                 if (pcDialStart < 0f) pcDialStart = Time.unscaledTime;
                 float t = Time.unscaledTime - pcDialStart;
@@ -161,6 +184,17 @@ namespace PSXRacing.LifeSim
             }
 
             var kb = Keyboard.current;
+            // START, without a pointer: a pad's Y or START, the keyboard's TAB.
+            if (tab == "computer")
+            {
+                var pad = Gamepad.current;
+                if ((pad != null && (pad.buttonNorth.wasPressedThisFrame || pad.startButton.wasPressedThisFrame)) ||
+                    (kb != null && kb.tabKey.wasPressedThisFrame))
+                {
+                    PcToggleStart();
+                    return true;
+                }
+            }
             if (tab == "phone" && kb != null && !string.IsNullOrEmpty(phonePlace))
             {
                 for (int d = 0; d <= 9; d++)
@@ -291,7 +325,7 @@ namespace PSXRacing.LifeSim
         /// window or a button, sunken for a field.</summary>
         static void PcBevel(RectTransform rt, bool raised, float t = 2f)
         {
-            Color hi = raised ? Color.white : PcShade, lo = raised ? PcDark : Color.white;
+            Color hi = raised ? PcHi : PcNight ? PcLo : PcShade, lo = raised ? PcLo : PcHi;
             PcEdge(rt, "BevelT", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -t), Vector2.zero, hi);
             PcEdge(rt, "BevelL", new Vector2(0f, 0f), new Vector2(0f, 1f), Vector2.zero, new Vector2(t, 0f), hi);
             PcEdge(rt, "BevelB", new Vector2(0f, 0f), new Vector2(1f, 0f), Vector2.zero, new Vector2(0f, t), lo);
@@ -367,9 +401,10 @@ namespace PSXRacing.LifeSim
             PcBevel(pcFrame, true, 3f);
             PcRect(body, "PcTitleBar", left + 5f, top - 5f, w - 10f, 32f, PcNavy);
             PcDoor(body, left + 12f, top - 9f, 24f);
-            float tw = w - 10f - 40f - (close != null ? 40f : 8f);
+            float tw = w - 10f - 40f - (close != null ? 52f : 8f);
             MenuKit.FitOneLine(PcText(title, 20, left + 38f, top - 5f, tw, 32f, Color.white, bold: true), tw);
-            if (close != null) PcButton("X", left + w - 5f - 32f, top - 8f, 28f, 26f, close);
+            // The close box: back to the desktop. A finger's width, in the title bar's corner.
+            if (close != null) PcButton("X", left + w - 5f - 44f, top - 7f, 42f, 28f, close).gameObject.name = "Btn_X";
             return top - 5f - 32f - 6f;
         }
 
@@ -412,26 +447,55 @@ namespace PSXRacing.LifeSim
                 MenuKit.FitOneLine(t, cell.sizeDelta.x - pad - 6f);
                 return t;
             }
-            var start = Cell("PcStart", new Vector2(0f, 0.5f), 4f, 104f, true);
-            PcDoor(start, -104f * 0.5f + 8f, -3f, 22f);
+            // START works (owner, 2026-12-13: "Clicking Start Button does nothing"): a
+            // click or a tap opens the Start menu; a pad's Y / START and TAB do the
+            // same (TickHomePC). Sunken while the menu is open.
+            var start = Cell("PcStart", new Vector2(0f, 0.5f), 4f, 112f, !pcStart);
+            start.GetComponent<Image>().raycastTarget = true;
+            start.gameObject.AddComponent<PcClick>().act = PcToggleStart;
+            PcDoor(start, -112f * 0.5f + 8f, -3f, 22f);
             Word(start, "Start", 30f, true);
-            float trayW = 150f;
-            float taskW = Mathf.Min(420f, MenuKit.HalfWidth * 2f - 104f - trayW - 24f);
-            var run = Cell("PcTask", new Vector2(0f, 0.5f), 114f, taskW, false);
-            Word(run, task, 8f, true);
-            var tray = Cell("PcTray", new Vector2(1f, 0.5f), -4f, trayW, false);
-            Word(tray, (PcOnline ? "LOL  " : "") + LifeRules.SlotNames[Mathf.Clamp(S.slotIndex, 0, LifeRules.SlotCount - 1)], 8f, false);
+            string tray = (PcOnline ? "LOL  " : "") + LifeRules.SlotNames[Mathf.Clamp(S.slotIndex, 0, LifeRules.SlotCount - 1)];
+            float full = MenuKit.HalfWidth * 2f, trayW = 190f;
+            float taskW = Mathf.Min(360f, full - 122f - trayW - 24f);
+            if (!string.IsNullOrEmpty(task))
+            {
+                var run = Cell("PcTask", new Vector2(0f, 0.5f), 122f, taskW, false);
+                Word(run, task, 8f, true);
+            }
+            // What a pad or a keyboard presses for START and for back, where there is room to say it.
+            float hintL = 122f + taskW + 12f, hintW = full - hintL - trayW - 16f;
+            if (hintW > 300f)
+            {
+                var hint = MenuKit.Label(pcTaskbar, "START: Y / TAB      BACK: B / ESC", 20, new Vector2(0f, 0.5f), new Vector2(hintL, 0f),
+                    TextAnchor.MiddleLeft, PcDim, hintW, PcTaskH - 8f);
+                var hol = hint.GetComponent<Outline>();
+                if (hol != null) hol.enabled = false;
+                if (hint.preferredWidth > hintW) hint.gameObject.SetActive(false);
+            }
+            var trayCell = Cell("PcTray", new Vector2(1f, 0.5f), -4f, trayW, false);
+            Word(trayCell, tray, 8f, false);
         }
 
         // =================== COMPUTER ===================
 
+        /// <summary>
+        /// The desktop first; a program is a window over it (the map, a place's
+        /// page); START's menu over either. The dial-up comes up once a play
+        /// session, on the first thing that needs the net.
+        /// </summary>
         void BuildComputer()
         {
-            if (!PcOnline) { BuildPcDial(); return; }
+            if (pcStart) { BuildPcStart(); return; }
+            if (PcDialling) { BuildPcDial(); return; }
             var p = pcView == "site" ? Places.ById(pcPlace) : null;
             if (p != null && Places.IsKnown(S, p)) BuildPcSite(p);
-            else { pcView = "map"; BuildPcMap(); }
+            else if (pcView == "map" || pcView == "site") { pcView = "map"; BuildPcMap(); }
+            else { pcView = "desktop"; BuildPcDesktop(); }
         }
+
+        /// <summary>The page asked for needs the net, and this session has not dialled yet.</summary>
+        bool PcDialling => tab == "computer" && !PcOnline && !pcStart && (pcView == "map" || pcView == "site");
 
         void PcFinishDial()
         {
@@ -457,9 +521,9 @@ namespace PSXRacing.LifeSim
             float y = PcWindow("Connect To LOL", left, top, w, h, null);
             float x0 = left + 20f, cw = w - 40f;
 
-            PcText("LOL", 44, x0, y, 110f, 52f, PcNavy, bold: true);
+            PcText("LOL", 44, x0, y, 110f, 52f, PcAccentInk, bold: true);
             PcText("dial-up internet", 22, x0 + 116f, y + 2f, cw - 116f, 28f, PcInk, bold: true);
-            MenuKit.FitOneLine(PcText("Charlotte, N.C.  ·  28,800 bps", 20, x0 + 116f, y - 26f, cw - 116f, 24f, PcShade), cw - 116f);
+            MenuKit.FitOneLine(PcText("Charlotte, N.C.  ·  28,800 bps", 20, x0 + 116f, y - 26f, cw - 116f, 24f, PcDim), cw - 116f);
             y -= 62f;
 
             string[] steps = { "1  DIALLING", "2  HANDSHAKE", "3  ON LINE" };
@@ -467,9 +531,9 @@ namespace PSXRacing.LifeSim
             for (int i = 0; i < 3; i++)
             {
                 bool lit = pcDialStep >= i;
-                var box = PcRect(body, "PcStep" + i, x0 + i * (bw + gap), y, bw, bh, lit ? new Color(1f, 0.95f, 0.55f, 1f) : Color.white);
+                var box = PcRect(body, "PcStep" + i, x0 + i * (bw + gap), y, bw, bh, lit ? new Color(1f, 0.95f, 0.55f, 1f) : PcField);
                 PcBevel(box, false);
-                MenuKit.FitOneLine(PcText(steps[i], 20, x0 + i * (bw + gap) + 4f, y, bw - 8f, bh, lit ? PcInk : PcShade,
+                MenuKit.FitOneLine(PcText(steps[i], 20, x0 + i * (bw + gap) + 4f, y, bw - 8f, bh, lit ? PcOnBright : PcDim,
                     TextAnchor.MiddleCenter, lit), bw - 8f);
             }
             y -= bh + 12f;
@@ -487,6 +551,12 @@ namespace PSXRacing.LifeSim
         void OpenSite(Place p)
         {
             if (p == null) return;
+            // BACK from the page returns to where it was opened from: the map, or the desktop.
+            if (!(tab == "computer" && pcView == "site")) pcSiteFrom = tab == "computer" && pcView == "map" && !pcStart ? "map" : "desktop";
+            pcStart = false;
+            pcStartSub = "";
+            pcFromBoard = false;
+            pcPageScroll = 0f;
             pcView = "site";
             pcPlace = p.id;
             tab = "computer";
@@ -512,107 +582,6 @@ namespace PSXRacing.LifeSim
             }
         }
 
-        /// <summary>
-        /// The city map in the browser: the game's own picture of Charlotte's
-        /// roads (CityMapTiles: the whole-city map the race cards stand on),
-        /// one numbered marker per place the player knows, and the same places
-        /// as a numbered list beside it. A place nobody has named is simply not
-        /// there. The map is as wide as the window lets it be, so a wide screen
-        /// sees the middle band of the city; every place's spot is inside the
-        /// band the widest phone shows.
-        /// </summary>
-        void BuildPcMap()
-        {
-            PcDesktop("LOL Navigator");
-            var known = Places.Listed(S);
-            float H = BodyH - PcTaskH;
-            float left = ColL, w = ColW, top = -6f, h = H - 12f;
-            float y = PcWindow("LOL Navigator - Charlotte City Map", left, top, w, h, null);
-            float x0 = left + 10f, cw = w - 20f;
-
-            // The location line: something to read, nothing to type in.
-            var loc = PcRect(body, "PcLocation", x0, y, cw, 28f, Color.white);
-            PcBevel(loc, false);
-            MenuKit.FitOneLine(PcText("Location:  lol://maps/charlotte      " + known.Count + " places you know", 20,
-                x0 + 8f, y, cw - 16f, 28f, PcInk), cw - 16f);
-            y -= 34f;
-
-            PcMapLegend(x0, ref y, cw);   // the standing's colours and marks (round RELATIONS)
-            const float RowH = 40f, RowStep = 42f;   // a finger's row, as the game's own lists are
-            float areaTop = y, areaH = Mathf.Max(160f, areaTop - (top - h + 8f));
-            float listW = Mathf.Clamp(cw * 0.36f, Relations.On ? 356f : 324f, 380f);   // room for the standing's mark (round RELATIONS)
-            float mapW = cw - listW - 10f;
-
-            // ---- the map ----
-            var frame = PcRect(body, "PcMap", x0, areaTop, mapW, areaH, new Color(0.09f, 0.10f, 0.11f, 1f));
-            frame.gameObject.AddComponent<RectMask2D>();
-            float side = Mathf.Max(mapW, areaH);
-            var sqGo = new GameObject("PcMapSquare", typeof(RectTransform));
-            sqGo.transform.SetParent(frame, false);
-            var sq = (RectTransform)sqGo.transform;
-            sq.anchorMin = sq.anchorMax = sq.pivot = new Vector2(0.5f, 0.5f);
-            sq.anchoredPosition = Vector2.zero;
-            sq.sizeDelta = new Vector2(side, side);
-            if (CityMapTiles.Enabled)
-            {
-                float screenH = MenuKit.ScreenSizeOverride.y > 0f ? MenuKit.ScreenSizeOverride.y : Screen.height;
-                CityMapTiles.BeginCard();
-                CityMapTiles.Place(sq, CityMapTiles.CityCentre, CityMapTiles.CitySpan,
-                    side * screenH / Mathf.Max(1f, MenuKit.DesignHeight));
-            }
-            else
-            {
-                // A build without the baked map: the small picture of the city's roads.
-                var thumb = Resources.Load<Texture2D>("charlotte_thumb");
-                if (thumb != null)
-                {
-                    var tg = new GameObject("PcMapThumb", typeof(RectTransform));
-                    tg.transform.SetParent(sq, false);
-                    var ri = tg.AddComponent<RawImage>();
-                    ri.texture = thumb;
-                    ri.raycastTarget = false;
-                    ri.color = new Color(0.85f, 0.85f, 0.85f, 1f);
-                    ri.rectTransform.anchorMin = Vector2.zero; ri.rectTransform.anchorMax = Vector2.one;
-                    ri.rectTransform.offsetMin = ri.rectTransform.offsetMax = Vector2.zero;
-                }
-            }
-            // A marker is at most 5.5% of the map across: the spots are set 6% apart or more.
-            float Mark = Mathf.Clamp(side * 0.055f, 30f, 36f);
-            for (int i = 0; i < known.Count; i++)
-            {
-                var p = known[i];
-                var m = MenuKit.Rect(sq, "PcMarker_" + p.id, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                    new Vector2((p.at.x - 0.5f) * side, (p.at.y - 0.5f) * side), new Vector2(Mark, Mark), PcMarkerColor(p));
-                PcBevel(m, true);
-                // A finger's target, wider than the marker where its neighbours leave room.
-                float reach = Mathf.Max(0f, (Mathf.Min(48f, side * 0.06f) - Mark) * 0.5f);
-                m.GetComponent<Image>().raycastPadding = new Vector4(-reach, -reach, -reach, -reach);
-                var num = MenuKit.Label(m, (i + 1).ToString(), 20, new Vector2(0.5f, 0.5f), Vector2.zero,
-                    TextAnchor.MiddleCenter, PcInk, Mark, Mark, bold: true);
-                var ol = num.GetComponent<Outline>();
-                if (ol != null) ol.enabled = false;
-                var captured = p;
-                PcMarkerPips(m, p, Mark);
-                m.gameObject.AddComponent<PcClick>().act = () => OpenSite(captured);
-            }
-            PcBevel(frame, false);
-
-            // ---- the same places, as a list a pad can walk ----
-            float lx = x0 + mapW + 10f, ly = areaTop;
-            PcText("PLACES YOU KNOW", 20, lx, ly, listW, 26f, PcInk, bold: true);
-            ly -= 28f;
-            for (int i = 0; i < known.Count; i++)
-            {
-                var p = known[i];
-                var captured = p;
-                var b = PcButton(Relations.On ? "" : (i + 1) + "  " + p.name, lx, ly, listW, RowH, () => OpenSite(captured));
-                b.gameObject.name = "Btn_place_" + p.id;
-                PcPlaceRow(b, p, i + 1, listW, RowH);
-                ly -= RowStep;
-            }
-            PcWindowEnd(Mathf.Min(top - h, ly - 6f));
-        }
-
         // ---- a web page ----
 
         /// <summary>A 1990s table: a coloured head, striped rows, one line a cell.</summary>
@@ -631,13 +600,13 @@ namespace PSXRacing.LifeSim
             y -= RowH;
             if (rows.Count == 0)
             {
-                PcRect(body, "PcTr", x0, y, cw, RowH, Color.white);
-                MenuKit.FitOneLine(PcText(empty, 20, x0 + 6f, y, cw - 12f, RowH, PcShade), cw - 12f);
+                PcRect(body, "PcTr", x0, y, cw, RowH, PcField);
+                MenuKit.FitOneLine(PcText(empty, 20, x0 + 6f, y, cw - 12f, RowH, PcDim), cw - 12f);
                 y -= RowH;
             }
             for (int r = 0; r < rows.Count; r++)
             {
-                PcRect(body, "PcTr", x0, y, cw, RowH, r % 2 == 0 ? Color.white : new Color(0.90f, 0.92f, 0.96f, 1f));
+                PcRect(body, "PcTr", x0, y, cw, RowH, r % 2 == 0 ? PcField : PcRowAlt);
                 cx = x0;
                 for (int c = 0; c < head.Length && c < rows[r].Length; c++)
                 {
@@ -655,110 +624,9 @@ namespace PSXRacing.LifeSim
             phonePlace = p.id;
             phoneFrom = "computer";
             phoneSaid = "";
+            phoneOptPage = 0;
             tab = "phone";
             Rebuild();
-        }
-
-        /// <summary>
-        /// A place's web page: its name on a banner, what it has and what it
-        /// costs out of the game's own data, its number, CALL. Nothing on it
-        /// is bought or booked: CALL goes to the phone with this number
-        /// dialled, and the phone comes back here.
-        /// </summary>
-        void BuildPcSite(Place p)
-        {
-            PcDesktop(p.name);
-            float H = BodyH - PcTaskH;
-            float left = ColL, w = ColW, top = -6f;
-            // A posted event's page came off the board, and goes back to it.
-            bool offBoard = p.onBoard && pcFromBoard;
-            UnityEngine.Events.UnityAction toMap = () =>
-            {
-                if (offBoard) { pcFromBoard = false; pcPlace = Places.BoardId; } else pcView = "map";
-                Rebuild();
-            };
-            float y = PcWindow(p.name + " - LOL Navigator", left, top, w, H - 12f, toMap);
-            float x0 = left + 10f, cw = w - 20f;
-
-            // The bar: back to the map, then CALL - or, on an event's page, SIGN
-            // UP (the one thing paid on line) - and the address to read (never
-            // to type).
-            bool isEvent = p.kind == PlaceKind.Event;
-            // An event's SIGN UP is the page's own round button (LifeHomeScreen.EventLook.cs), not a bar button.
-            float bw = Mathf.Min(170f, cw * 0.22f), cb = !isEvent && p.HasPhone ? Mathf.Min(250f, cw * 0.32f) : -8f;
-            PcButton(offBoard ? "< EVENTS" : "< MAP", x0, y, bw, 40f, toMap);
-            if (!isEvent && p.HasPhone)
-                PcButton("CALL  " + p.phone, x0 + bw + 8f, y, cb, 40f, () => PcCall(p), 20, new Color(1f, 0.93f, 0.45f, 1f))
-                    .gameObject.name = "Btn_CALL " + p.id;
-            float lw = cw - bw - cb - 24f;
-            if (lw > 120f)
-            {
-                var loc = PcRect(body, "PcLocation", x0 + bw + cb + 16f, y - 5f, lw, 30f, Color.white);
-                PcBevel(loc, false);
-                MenuKit.FitOneLine(PcText("lol://www." + p.site + ".lol/", 20, x0 + bw + cb + 24f, y - 5f, lw - 16f, 30f, PcInk), lw - 16f);
-            }
-            y -= 48f;
-
-            // THE EVENTS BOARD AND AN EVENT'S PAGE are dark graphic pages of their own
-            // (owner, 2026-12-13: "looks like a spreadsheet"): LifeHomeScreen.EventLook.cs.
-            if (isEvent || p.kind == PlaceKind.EventBoard)
-            {
-                BuildPcEventLook(p, x0, y, cw, top - (H - 12f), toMap, offBoard);
-                return;
-            }
-
-            Color paper = Color.white, ink = PcInk, bannerBg = PcNavy, bannerInk = Color.white;
-            switch (p.kind)
-            {
-                case PlaceKind.Junkyard: paper = new Color(1f, 0.98f, 0.80f, 1f); bannerBg = PcDark; bannerInk = new Color(1f, 0.88f, 0.20f, 1f); break;
-                case PlaceKind.Paper: paper = new Color(0.96f, 0.94f, 0.88f, 1f); bannerBg = new Color(0.96f, 0.94f, 0.88f, 1f); bannerInk = PcInk; break;
-                case PlaceKind.Mechanic: paper = new Color(0.90f, 0.90f, 0.90f, 1f); bannerBg = new Color(0.55f, 0.08f, 0.06f, 1f); break;
-                case PlaceKind.Paint: paper = new Color(1f, 0.93f, 1f, 1f); bannerBg = new Color(0.45f, 0.10f, 0.55f, 1f); break;
-                case PlaceKind.Club: paper = new Color(0.92f, 1f, 0.92f, 1f); bannerBg = new Color(0.05f, 0.30f, 0.10f, 1f); bannerInk = new Color(1f, 0.95f, 0.50f, 1f); break;
-                case PlaceKind.Event: bannerBg = p.ev != null ? p.ev.color : PcNavy; break;
-                case PlaceKind.Hidden: paper = new Color(0.82f, 0.82f, 0.82f, 1f); bannerBg = PcDark; bannerInk = new Color(0.45f, 1f, 0.50f, 1f); break;
-                case PlaceKind.Tow: paper = new Color(0.95f, 0.93f, 0.86f, 1f); bannerBg = new Color(0.62f, 0.24f, 0.04f, 1f); break;
-                case PlaceKind.Taxi: paper = new Color(1f, 0.98f, 0.86f, 1f); bannerBg = new Color(1f, 0.84f, 0.10f, 1f); bannerInk = PcInk; break;
-                case PlaceKind.EventBoard: paper = new Color(0.94f, 0.96f, 1f, 1f); bannerBg = new Color(0.10f, 0.20f, 0.42f, 1f); bannerInk = new Color(1f, 0.90f, 0.35f, 1f); break;
-            }
-            bool hiddenShop = PcHiddenShopLook(p, ref paper, ref bannerBg, ref bannerInk);   // round RELATIONS
-            pcPaper = PcRect(body, "PcPaper", x0, y, cw, 100f, paper);
-            PcBevel(pcPaper, false);
-            float px = x0 + 14f, pw = cw - 28f;
-            y -= 12f;
-            PcRect(body, "PcBanner", px, y, pw, 54f, bannerBg);
-            MenuKit.FitOneLine(PcText(p.name, 32, px + 12f, y, pw - 24f, 54f, bannerInk, bold: true), pw - 24f);
-            y -= 62f;
-            PcPara(p.blurb, 20, px, ref y, pw, ink, bold: true);
-            y -= 4f;
-            PcStandingLine(p, ref y, px, pw);   // the player's standing with it, in words (round RELATIONS)
-
-            if (hiddenShop) SiteHiddenShop(p, ref y, px, pw);
-            else switch (p.kind)
-            {
-                case PlaceKind.Junkyard: SiteJunkyard(ref y, px, pw); break;
-                case PlaceKind.Dealer: SiteDealer(ref y, px, pw); break;
-                case PlaceKind.Paper: SitePaper(ref y, px, pw); break;
-                case PlaceKind.Mechanic: SiteMechanic(ref y, px, pw); break;
-                case PlaceKind.Paint: SitePaint(ref y, px, pw); break;
-                case PlaceKind.Club: SiteClub(ref y, px, pw, p.club); break;
-                case PlaceKind.Tow: SiteTow(ref y, px, pw); break;
-                case PlaceKind.Taxi: SiteTaxi(ref y, px, pw); break;
-                case PlaceKind.Insurer: SiteInsurer(ref y, px, pw); break;
-                default: PcPara("UNDER CONSTRUCTION. Come back later.", 20, px, ref y, pw, ink); break;
-            }
-
-            PcRect(body, "PcRule", px, y, pw, 2f, PcShade);
-            y -= 10f;
-            PcPara(isEvent ? "Sign up on this page: the entry is paid on line and every race goes into your calendar."
-                : p.kind == PlaceKind.EventBoard ? "Pick an event for its page. You sign up there; the entry is paid on line."
-                : "To ask, or to make an appointment: CALL " + p.phone + ". Nothing is sold on this page - you pay in person.", 20, px, ref y, pw, ink, bold: true);
-            MenuKit.FitOneLine(PcText("You are visitor no. " + (1200 + (S.day * 37 + p.site.Length * 211) % 8800).ToString("000000"),
-                20, px, y, pw, 26f, PcShade), pw);
-            y -= 34f;
-            PcButton(offBoard ? "BACK TO THE EVENTS BOARD" : "BACK TO THE MAP", px, y, Mathf.Min(pw, 340f), 42f, toMap);
-            y -= 42f;
-            PcWindowEnd(Mathf.Min(top - (H - 12f), y - 20f));
         }
 
         void SiteJunkyard(ref float y, float px, float pw)
@@ -1091,99 +959,6 @@ namespace PSXRacing.LifeSim
             public UnityEngine.Events.UnityAction act;
             /// <summary>sub: a second line under the label (a long car name gets a line to itself).</summary>
             public PhoneOption(string label, UnityEngine.Events.UnityAction act, string sub = null) { this.label = label; this.act = act; this.sub = sub; }
-        }
-
-        /// <summary>
-        /// The phone: the numbers the player knows, and behind each a short
-        /// list of numbered options in text (no voice). The game look, not the
-        /// desktop's: the phone is on the wall, not in the computer.
-        /// </summary>
-        void BuildPhone()
-        {
-            var p = Places.ById(phonePlace);
-            if (p != null && (!Places.IsKnown(S, p) || !p.HasPhone)) { p = null; phonePlace = ""; phoneFrom = ""; }
-            float y = -16f;
-            float w = Mathf.Min(ColW, 760f);
-            float x = MenuKit.ColLeft(ColL, w);
-
-            if (p == null)
-            {
-                PageHeader(ref y, "PHONE");
-                MenuKit.Label(body, "The numbers you know. Pick one to call.", MenuKit.Tiny,
-                    new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft, MenuKit.Dim, ColW, height: 24f);
-                y -= 34f;
-                foreach (var k in Places.Listed(S))
-                {
-                    if (!k.HasPhone) continue;   // an event is signed up for on its page
-                    var captured = k;
-                    var row = MenuKit.Button(body, "", new Vector2(0.5f, 1f), new Vector2(x, y), new Vector2(w, 44f),
-                        () => { phonePlace = captured.id; phoneFrom = ""; phoneSaid = ""; Rebuild(); }, 18);
-                    row.gameObject.name = "Btn_phone_" + k.id;
-                    MenuKit.FitOneLine(MenuKit.Label(row.transform, k.name, 20, new Vector2(0f, 0.5f), new Vector2(14f, 0f),
-                        TextAnchor.MiddleLeft, Color.white, w - 170f, 40f, bold: true), w - 170f);
-                    MenuKit.Label(row.transform, k.phone, 20, new Vector2(1f, 0.5f), new Vector2(-14f, 0f),
-                        TextAnchor.MiddleRight, MenuKit.Accent, 140f, 40f, bold: true);
-                    y -= 50f;
-                }
-                // DEBUG: the one hidden place of this round, so the unlock can be watched.
-                if (S.debugMode && !Places.IsKnown(S, Places.TestPlaceId))
-                {
-                    y -= 6f;
-                    MenuKit.Button(body, "DEBUG - HEAR ABOUT A HIDDEN PLACE", new Vector2(0.5f, 1f), new Vector2(x, y),
-                        new Vector2(w, 44f), () =>
-                        {
-                            Places.Learn(S, Places.TestPlaceId, "debug");
-                            LifeSimManager.Save();
-                            Rebuild();
-                        }, 18, new Color(0.26f, 0.14f, 0.34f, 1f));
-                    y -= 50f;
-                }
-                return;
-            }
-
-            PageHeader(ref y, "PHONE");
-            MenuKit.FitOneLine(MenuKit.Label(body, p.name, MenuKit.Body, new Vector2(0.5f, 1f), new Vector2(ColL, y),
-                TextAnchor.MiddleLeft, Color.white, ColW - 180f, 34f, bold: true), ColW - 180f);
-            MenuKit.Label(body, p.phone, MenuKit.Body, new Vector2(0.5f, 1f), new Vector2(ColR, y),
-                TextAnchor.MiddleRight, MenuKit.Accent, 170f, 34f, bold: true);
-            y -= 40f;
-            MenuKit.Para(body, string.IsNullOrEmpty(phoneSaid) ? PhoneGreeting(p) : phoneSaid, 20, new Vector2(0.5f, 1f),
-                new Vector2(ColL, y), out float saidH, TextAnchor.UpperLeft, MenuKit.Dim, ColW);
-            y -= saidH + 12f;
-
-            var opts = PhoneOptions(p);
-            for (int i = 0; i < opts.Count && i < 8; i++)
-            {
-                var o = opts[i];
-                bool twoLine = !string.IsNullOrEmpty(o.sub);
-                float oh = twoLine ? 62f : 46f;
-                var b = MenuKit.Button(body, twoLine ? "" : (i + 1) + "   " + o.label, new Vector2(0.5f, 1f), new Vector2(x, y),
-                    new Vector2(w, oh), o.act, 18, o.act != null ? (Color?)null : MenuKit.BtnBgDisabled);
-                b.gameObject.name = "Btn_phoneopt_" + (i + 1);
-                if (twoLine)
-                {
-                    // Two lines in one button: what the option does, and the long name it is about.
-                    MenuKit.FitOneLine(MenuKit.Label(b.transform, (i + 1) + "   " + o.label, 20, new Vector2(0.5f, 0.5f), new Vector2(0f, 13f),
-                        TextAnchor.MiddleCenter, Color.white, w - 24f, 26f, bold: true), w - 24f);
-                    MenuKit.FitOneLine(MenuKit.Label(b.transform, o.sub, MenuKit.Tiny, new Vector2(0.5f, 0.5f), new Vector2(0f, -14f),
-                        TextAnchor.MiddleCenter, MenuKit.Accent, w - 24f, 24f), w - 24f);
-                }
-                else MenuKit.FitOneLine(b.GetComponentInChildren<Text>(), w - 24f);
-                phoneActs.Add(o.act);
-                y -= oh + 6f;
-            }
-            if (phoneFrom == "computer")
-            {
-                MenuKit.Button(body, "9   BACK TO THE WEB PAGE", new Vector2(0.5f, 1f), new Vector2(x, y),
-                    new Vector2(w, 46f), PhoneBackToPage, 18, GoBg);
-                while (phoneActs.Count < 8) phoneActs.Add(null);
-                phoneActs.Add(PhoneBackToPage);
-                y -= 52f;
-            }
-            MenuKit.Button(body, "0   HANG UP", new Vector2(0.5f, 1f), new Vector2(x, y), new Vector2(w, 46f),
-                PhoneHangUp, 18);
-            phoneZero = PhoneHangUp;
-            y -= 52f;
         }
 
         static string PhoneGreeting(Place p)

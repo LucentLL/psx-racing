@@ -36,6 +36,10 @@ namespace PSXRacing.EditorTools
                 ?.GetValue(screen) as RectTransform;
             if (body == null) { Fail(where + " no body"); return; }
             if (NavScrollPreview.ReportControlOverlap(body.root, where) > 0) Fail(where + " a control or text over a control");
+            // THE OWNER'S RULE (2026-12-13, round COMPUTER 2): no control off screen with the page at rest.
+            // Every picture this tool takes is held to it (HomePcPreview.Computer2.cs); a page shot scrolled
+            // (its name ends _end) is the same page again and is not counted twice.
+            if (!where.Contains("_end/") && NoScroll(screen, where) > 0) Fail(where + " a control off screen at rest (the no-scroll rule)");
         }
 
         static void Shoot(string outDir, string label, string tab, (string, object)[] fields = null, float scrollTo = 1f) =>
