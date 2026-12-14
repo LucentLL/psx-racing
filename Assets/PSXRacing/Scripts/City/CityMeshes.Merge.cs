@@ -335,7 +335,7 @@ namespace PSXRacing.City
         /// and the tiles' see the same zones.</summary>
         static void BuildMergeZones(CityMap map, Trims t)
         {
-            Zones.Clear(); zoneCuts.Clear(); ZoneRejects.Clear(); ZoneRejectAt.Clear(); zonePairs.Clear();
+            Zones.Clear(); MergeNoseZones.Clear(); MergeNoseLeft.Clear(); MergeMirrorLog.Clear(); zoneCuts.Clear(); ZoneRejects.Clear(); ZoneRejectAt.Clear(); zonePairs.Clear();
             if (!MergeZonesOn) return;
             var splitNodes = new HashSet<int>();
             if (map.splt != null) foreach (var sp in map.splt) splitNodes.Add(sp.node);
@@ -453,6 +453,7 @@ namespace PSXRacing.City
             foreach (var z in cands) foreach (var k in z.pairs) zonePairs.Add(k);
             Zones.AddRange(cands);
             MergeCutHostsNow(map);   // (round A, PSX_CITY_MERGEFIX_CUT) the hosts whose nose step is cut
+            MergeAgesNow(map);       // (round A, 12-13 night) the ramps that take their host's pavement age
             // (ramp forks 12-06) the outer edge curves into the ramp at the nose instead of turning there
             NoseFillets(map, t);
             BuildMs = (float)sw.Elapsed.TotalMilliseconds;
@@ -733,8 +734,12 @@ namespace PSXRacing.City
         /// the node, and its cuts on the ramp.</summary>
         static void Apply(CityMap map, Trims t, MergeZone z)
         {
+            // (round A, 12-13, THE NOSE) one taper over the zone's whole length from N (the same end, the same host pieces)
+            bool one = MergeNoseAt(map, z);
+            if (one) { float end = z.xf - z.lt; z.lt = z.D - end; z.xf = z.D; }
             z.ls = Mathf.Clamp(20f * Mathf.Abs(z.wN - z.target), 0f, Mathf.Max(0f, z.D - Mathf.Max(z.xf, 0f)));
-            z.proto = new LineModel.Ease { aux = true, auxD = z.D, auxWN = z.wN, auxW = z.target, auxLs = z.ls, auxXF = z.xf, auxLt = z.lt, auxLineN = z.brLaneW };
+            z.proto = new LineModel.Ease { aux = true, auxD = z.D, auxWN = z.wN, auxW = z.target, auxLs = z.ls, auxXF = z.xf, auxLt = z.lt, auxLineN = z.brLaneW,
+                                           auxOne = one, auxTan = one ? Mathf.Tan(z.theta * Mathf.Deg2Rad) : 0f };
             float xLo = z.xf - z.lt;   // where the aux lane is gone (x)
             // the zone arm
             var near = new List<int>(8);
@@ -765,6 +770,20 @@ namespace PSXRacing.City
                     ez.side = (sbyte)(P.a == near[i] ? z.sideOther : -z.sideOther);
                     ez.auxZone = z.id;
                     LineModel.AddAux(P, ez); z.auxEdges.Add(P.index);
+                }
+            }
+            // (round A, 12-13 night) THE MIRROR TAPER: the trunk's own lane ease on the zone's side takes the aux taper's
+            // start and length, so the outer edge is one straight line (LineModel.MirrorOwnEase)
+            if (xLo < 0f && MergeMirrorAt(map, z))
+            {
+                var near2 = new List<int>(8);
+                var oc2 = MitredChain(map, t, map.edges[z.other], z.node, -xLo + 130f, near2);
+                if (oc2.edges.Count > 0)
+                {
+                    var P0 = oc2.edges[0];
+                    int n = LineModel.MirrorOwnEase(P0, P0.a == near2[0], P0.a == near2[0] ? z.sideOther : -z.sideOther, z.target, oc2.edges, Mathf.Min(0f, z.xf), z.lt, out float oldLen, out float dwOwn);
+                    MergeMirrorLog.Add(n > 0 ? $"n{z.node}: the trunk e{P0.index}'s own ease ({dwOwn:0.00} m over {oldLen:0} m from the node) now runs over {z.lt:0} m from {-Mathf.Min(0f, z.xf):0.0} m, as the aux taper ({z.target:0.00} m); {n} piece(s)"
+                                             : $"n{z.node}: the trunk e{P0.index} has no ease of its own on that side (nothing to mirror; left)");
                 }
             }
             foreach (var c in z.cuts)

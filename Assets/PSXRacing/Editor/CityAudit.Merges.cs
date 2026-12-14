@@ -127,7 +127,14 @@ namespace PSXRacing.EditorTools
 
         /// <summary>The drawn pavement contiguous with a point along its cross-line: lateral extents to the left (+)
         /// and right (-) of travel. False where nothing of the merge's pieces is drawn within 3.5 m of the point.</summary>
-        static readonly List<(float a, float b)> mgIv = new List<(float, float)>(64);
+        static readonly List<(float a, float b, bool own)> mgIv = new List<(float, float, bool)>(64);
+        /// <summary>(12-13 night) THE OUTER EDGE IS THE MERGE'S OWN RIBBONS' (the default; PSX_MERGES_EDGE=old: as before).
+        /// A gore's quads belong to no edge, so they were always taken with the run - right between the merge's two
+        /// legs, wrong on a leg's OUTER side, where the gore of the NEXT merge lies against it: the "outer pavement
+        /// edge" then hopped onto the neighbouring road's edge (n3651: I-77's, 3.4 m out, read as a 3.9 m step). Now a
+        /// gore still joins the merge's ribbons into one run, but the run's ends are its own ribbons' ends.</summary>
+        static bool mgEdgeOwn = true;
+        static bool mgTriOwn;
         static bool MgCover(Vector2 c, Vector2 tt, Vector2 nl, float y, HashSet<int> allowed, out float xR, out float xL)
         {
             xR = xL = float.NaN;
@@ -147,6 +154,7 @@ namespace PSXRacing.EditorTools
                         if (q.edge == -1 || q.edge == -3 || (q.edge >= 0 && !allowed.Contains(q.edge))) continue;
                         if (Mathf.Abs(q.y - y) > MgLevelM) continue;
                         if (!mgSeen.Add(id)) continue;
+                        mgTriOwn = q.edge >= 0;
                         MgTri(c, tt, nl, q.x0, q.z0, q.x1, q.z1, q.x2, q.z2);
                         if (q.x3 != q.x2 || q.z3 != q.z2) MgTri(c, tt, nl, q.x0, q.z0, q.x2, q.z2, q.x3, q.z3);
                     }
@@ -155,19 +163,32 @@ namespace PSXRacing.EditorTools
             mgIv.Sort((p, q) => p.a.CompareTo(q.a));
             // merge, then the run holding 0 (or the nearest within 3.5 m)
             float bestA = 0f, bestB = 0f, bestD = float.MaxValue; float ra = mgIv[0].a, rb = mgIv[0].b;
+            float oa = mgIv[0].own ? mgIv[0].a : float.NaN, ob = mgIv[0].own ? mgIv[0].b : float.NaN, bestOa = float.NaN, bestOb = float.NaN;
             void Close()
             {
                 float d = ra <= 0f && rb >= 0f ? 0f : Mathf.Min(Mathf.Abs(ra), Mathf.Abs(rb));
-                if (d < bestD) { bestD = d; bestA = ra; bestB = rb; }
+                if (d < bestD) { bestD = d; bestA = ra; bestB = rb; bestOa = oa; bestOb = ob; }
             }
             for (int i = 1; i < mgIv.Count; i++)
             {
-                if (mgIv[i].a <= rb + 0.06f) { if (mgIv[i].b > rb) rb = mgIv[i].b; continue; }
+                if (mgIv[i].a <= rb + 0.06f)
+                {
+                    if (mgIv[i].b > rb) rb = mgIv[i].b;
+                    if (mgIv[i].own) { if (float.IsNaN(oa) || mgIv[i].a < oa) oa = mgIv[i].a; if (float.IsNaN(ob) || mgIv[i].b > ob) ob = mgIv[i].b; }
+                    continue;
+                }
                 Close(); ra = mgIv[i].a; rb = mgIv[i].b;
+                oa = mgIv[i].own ? mgIv[i].a : float.NaN; ob = mgIv[i].own ? mgIv[i].b : float.NaN;
             }
             Close();
             if (bestD > 3.5f) return false;
             xR = bestA; xL = bestB;
+            if (mgEdgeOwn)
+            {
+                // the run's own ribbons' ends (a run of gore alone is not the merge's pavement)
+                if (float.IsNaN(bestOa) || float.IsNaN(bestOb)) { xR = xL = float.NaN; return false; }
+                xR = bestOa; xL = bestOb;
+            }
             return true;
         }
         static readonly HashSet<int> mgSeen = new HashSet<int>();
@@ -187,7 +208,7 @@ namespace PSXRacing.EditorTools
             }
             Cut(a0, b0, a1, b1); Cut(a1, b1, a2, b2); Cut(a2, b2, a0, b0);
             if (hi - lo < 1e-4f || hi < -MgRayM || lo > MgRayM) return;
-            mgIv.Add((Mathf.Max(lo, -MgRayM), Mathf.Min(hi, MgRayM)));
+            mgIv.Add((Mathf.Max(lo, -MgRayM), Mathf.Min(hi, MgRayM), mgTriOwn));
         }
 
         /// <summary>Per edge, per painted piece: is it part of a LINE - a chain of pieces running on into each other
@@ -507,6 +528,7 @@ namespace PSXRacing.EditorTools
                 places.Add(p);
             }
             int all = places.Count;
+            mgEdgeOwn = Environment.GetEnvironmentVariable("PSX_MERGES_EDGE") != "old";
             string only = Environment.GetEnvironmentVariable("PSX_MERGES_NODES"), box = Environment.GetEnvironmentVariable("PSX_MERGES_BOX"), part = partOverride ?? Environment.GetEnvironmentVariable("PSX_MERGES_PART");
             HashSet<int> dumpNodes = null;
             if (!string.IsNullOrWhiteSpace(only))
@@ -566,7 +588,45 @@ namespace PSXRacing.EditorTools
                 var zr = new StringBuilder();
                 foreach (var kv in CityMeshes.ZoneRejects) zr.Append(zr.Length > 0 ? "; " : "").Append(kv.Key).Append(' ').Append(kv.Value);
                 line($"  merge zones built {CityMeshes.Zones.Count}; branches turned away: {zr}");
+                // (12-13) every zone, for the neighbours' check: a re-lay at one node must not drop another node's zone
+                var zl = new StringBuilder();
+                foreach (var z in CityMeshes.Zones) zl.Append(z.node).Append(' ').Append(z.branch).Append(' ').Append(z.host).Append(' ').Append(z.style).Append(' ').Append(z.k).Append((char)10);
+                File.WriteAllText(Path.Combine(root, "city_sanity_merges_zones" + suffix + ".txt"), zl.ToString());
+                // (12-13, the nose round) PSX_MERGES_ZONEPROBE=1 with PSX_MERGES_NODES: each listed node's zones as the model
+                // has them (the nose, the widths, the taper) and the host's extents sampled through the zone
+                if (Environment.GetEnvironmentVariable("PSX_MERGES_ZONEPROBE") == "1" && !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PSX_MERGES_NODES")))
+                {
+                    var want = new HashSet<int>();
+                    foreach (var q in Environment.GetEnvironmentVariable("PSX_MERGES_NODES").Split(',', ' ', ';', '+')) if (int.TryParse(q.Trim(), out int wn)) want.Add(wn);
+                    var zp = new StringBuilder(); char NL = (char)10;
+                    foreach (var z in CityMeshes.Zones)
+                    {
+                        if (!want.Contains(z.node)) continue;
+                        zp.Append($"ZONE n{z.node} branch e{z.branch} host e{z.host} other e{z.other} {(z.merge ? "merge" : "split")} style {z.style} k {z.k} side {z.side}/{z.sideOther} theta {z.theta:0.0} D {z.D:0.0} wN {z.wN:0.00} target {z.target:0.00} ls {z.ls:0.0} xf {z.xf:0.0} lt {z.lt:0.0} ltRule {z.ltRule:0.0} lReq {z.lReq:0.0} need {z.need:0.0} avail {z.avail:0.0} clamp '{z.clamp}' brLaneW {z.brLaneW:0.00} fil {z.filTheta:0.0}deg R{z.filR:0.0} T{z.filT:0.0} D{z.filD:0.00} '{z.filSkip}' b2b {z.backToBack} mismatch {z.sideMismatch} v {z.vHost:0}/{z.vRamp:0} cut e{z.cutEdge}@{z.sCut:0.0} endHost e{z.endHost}@{z.endHostS:0.0}").Append(NL);
+                        float[] xs = { z.D + 4f, z.D + 0.5f, z.D - 0.5f, z.D - 2f, z.D - 6f, z.D - 12f, z.D * 0.5f, 2f, -2f, -10f, -30f, -60f, -100f };
+                        foreach (float x in xs)
+                        {
+                            if (!z.HostAt(map, x, out var H, out float sH, out int sideH)) { zp.Append($"  x {x:0.0}: no host").Append(NL); continue; }
+                            LineModel.ExtentsNoAux(H, sH, out float m0, out float p0); LineModel.Extents(H, sH, out float m1, out float p1);
+                            float no = sideH > 0 ? p0 : m0, with = sideH > 0 ? p1 : m1;
+                            zp.Append($"  x {x:0.0}: e{H.index}@{sH:0.0} side {sideH} lanes {H.lanes} extent no-aux {no:0.00} with {with:0.00} (aux {with - no:0.00}) AuxWidth {LineModel.AuxWidth(H, sH, sideH):0.00} line shift {LineModel.AuxLineShift(H, sH, sideH):0.00} other side {(sideH > 0 ? m1 : p1):0.00} shl {H.shl:0.00} shr {H.shr:0.00}");
+                            if (H.lmEase != null) foreach (var ez in H.lmEase) if (ez.aux && (ez.side > 0) == (sideH > 0)) zp.Append($" | aux zone {ez.auxZone} arm {ez.auxArm} D {ez.auxD:0.0} wN {ez.auxWN:0.00} W {ez.auxW:0.00} ls {ez.auxLs:0.0} xf {ez.auxXF:0.0} lt {ez.auxLt:0.0} = {LineModel.AuxAt(H, ez, sH):0.00}");
+                            zp.Append(NL);
+                        }
+                        var CE = map.edges[z.cutEdge];
+                        foreach (float ds in new[] { -6f, -2f, 0f, 2f, 6f })
+                        {
+                            float sc = Mathf.Clamp(z.sCut + ds, 0f, CE.length); LineModel.Extents(CE, sc, out float cm, out float cp);
+                            zp.Append($"  ramp e{CE.index}@{sc:0.0}: minus {cm:0.00} plus {cp:0.00} lanes {CE.lanes} shl {CE.shl:0.00} shr {CE.shr:0.00} innerSide {z.innerSide}").Append(NL);
+                        }
+                    }
+                    File.WriteAllText(Path.Combine(root, "city_sanity_merges_zoneprobe" + suffix + ".txt"), zp.ToString());
+                }
             }
+            line("  the mirror taper: " + (CityMeshes.MergeMirrorLog.Count == 0 ? "no zone" : string.Join("; ", CityMeshes.MergeMirrorLog)) + " (mode " + CityMeshes.MergeMirrorMode + ")");
+            line("  one pavement through a merge: " + (CityMeshes.MergeAgeLog.Count == 0 ? "no ramp" : string.Join("; ", CityMeshes.MergeAgeLog)));
+            line("  the outer pavement edge: " + (mgEdgeOwn ? "the merge's own ribbons' (12-13 night; PSX_MERGES_EDGE=old for the definition before: a gore's quads on a leg's outer side counted, so the edge could hop onto a neighbouring road's)" : "OLD DEFINITION (PSX_MERGES_EDGE=old): gore quads count on a leg's outer side too"));
+            line("  the nose: one taper at " + (CityMeshes.MergeNoseZones.Count == 0 ? "no zone" : "n" + string.Join(", n", new SortedSet<int>(CityMeshes.MergeNoseZones))) + " (mode " + CityMeshes.MergeNoseMode + ")" + (CityMeshes.MergeNoseLeft.Count > 0 ? "; " + string.Join("; ", CityMeshes.MergeNoseLeft) : ""));
             line("  the fix: " + LineModel.MergeReport() + (MergeFix.On && CityMeshes.MergeThroughNodes.Count > 0 ? "; through pair from the lane data at n" + string.Join(", n", CityMeshes.MergeThroughNodes) : ""));
             if (MergeFix.On && CityMeshes.MergeAlignBranches.Count > 0)
             {

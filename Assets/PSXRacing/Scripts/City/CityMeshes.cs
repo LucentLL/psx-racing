@@ -501,6 +501,12 @@ namespace PSXRacing.City
             // (road-surface round 2) the arms of a junction built as one surface take its main arm's age: one pavement
             var rf = rsFresh;
             if (rf != null && rf.TryGetValue(e.index, out bool jf)) fresh = jf;
+            // (round A, 12-13 night) ONE PAVEMENT THROUGH A MERGE: at the nodes of MergeAgeNodes the ramp takes its host's age
+            if (mergeAgeHost.Count > 0 && mergeAgeHost.TryGetValue(e.index, out var mh) && mh != e)
+            {
+                fresh = IsFresh(mh.hasAgeSeed ? mh.ageSeed : mh.pts[0]);
+                if (rf != null && rf.TryGetValue(mh.index, out bool hf)) fresh = hf;
+            }
             if (elevated && DecksOn) fresh = DeckStructureFresh(e, fresh);   // (road decks 12-05, rule 5) one structure, one surface
             return elevated ? (fresh ? Surface.ConcreteNew : Surface.ConcreteOld)
                             : (fresh ? Surface.AsphaltNew : Surface.AsphaltOld);

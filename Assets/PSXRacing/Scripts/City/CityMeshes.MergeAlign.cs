@@ -71,7 +71,7 @@ namespace PSXRacing.City
         /// tighter than the gate's minimum radius; the gore's closing V reads as a shifting edge line),
         /// "0" (no alignment: the through-road rule alone).</summary>
         public static string MergeAlignMode = MaModeOf(System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_ALIGN"));
-        static string MaModeOf(string v) { v = (v ?? "").Trim().ToLowerInvariant(); return v == "0" || v == "off" ? "0" : v == "all" ? "all" : v == "thru" ? "thru" : v == "lanes0" ? "lanes0" : "lanes"; }
+        static string MaModeOf(string v) { v = (v ?? "").Trim().ToLowerInvariant(); return v == "0" || v == "off" ? "0" : v == "all" ? "all" : v == "thru" ? "thru" : v == "lanes0" ? "lanes0" : "set"; }
         public static int MaRoundabouts, MaSmooth, MaThroughByLanes, MaFront, MaPointsAdded, MaStreets;
         /// <summary>PSX_CITY_MERGEFIX_STREETS=1: surface streets' merges and splits are laid too (default: freeways,
         /// expressway carriageways and ramps only).</summary>
@@ -453,13 +453,38 @@ namespace PSXRacing.City
         /// merged pavement between the lanes and square patches round it, and a new 2 m SURFACE patch at n639, the split
         /// the merged ramp feeds 280 m on. Both stay as the map's angles have them until worked on in their own right.</summary>
         static readonly HashSet<int> MergeHeldNodes = new HashSet<int> { 266, 2958 };
+        /// <summary>THE SET (12-13): the merge / split nodes the alignment acts at with PSX_CITY_MERGEFIX_ALIGN unset ("set"):
+        /// each was measured on its own tiles (the Merges check better, the line gate with no class up, rounds B and C's
+        /// checks no worse, its picture looked at) on the export <see cref="MergeHeldGraph"/>. At a node of the set: the
+        /// through road is the lane data's where it says, the trunk and the through leg are laid tangent (together or
+        /// not at all), the other leg turns in on one curve, the nose's cut and the rail-end rule apply.
+        /// PSX_CITY_MERGEFIX_NODES="a,b,c" replaces the set (a measuring run).</summary>
+        public static readonly HashSet<int> MergeSetNodes = MaSetOf(System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_NODES"));
+        static HashSet<int> MaSetOf(string v)
+        {
+            var set = new HashSet<int>();
+            if (string.IsNullOrWhiteSpace(v)) { foreach (int n in MergeSetDefault) set.Add(n); return set; }
+            foreach (var q in v.Split(',', ' ', ';', '+')) if (int.TryParse(q.Trim(), out int n)) set.Add(n);
+            return set;
+        }
+        // 2302: I-277 where US 74 joins it (PC110, 12-09). 12-13, of the 30 freeway-like merges and splits on the Uptown Loop tried:
+        // 2296 (the on-ramp e1415 onto I-277: met the freeway at 13 deg, now one 55 m curve to a nose 78 m out; its edge line's
+        // 34.8 deg point is gone). The other 28 are OUT, each with its measured reason (HANDOFF, round A 12-13): the turn has
+        // no room at the ramp's speed, a deck, a neighbour's zone dropped (2958), the check or the line gate worse, or the
+        // numbers better but the road still not smooth to the eye (3651: its ramp still pinches to a point).
+        // a property, not a field: MergeSetNodes above is filled in the type initializer, where a field declared after it is
+        // still null (12-13: the first run without PSX_CITY_MERGEFIX_NODES threw there)
+        // (12-13 late) + 267 and 4134, two style G noses on I-77 where the corner was the ramp's own angle: the ramp now
+        // arrives on one curve (5.6 and 10.8 deg > 1.7 deg at the nose; the corrected check's corner 4.6 > 0 and 10.5 > 0 deg,
+        // no step at either). The line gate gains a SHIFT row at n267 (the gore's lines closing) and two 0.8 deg rows 250 m on.
+        static int[] MergeSetDefault => new[] { 2302, 2296, 267, 4134 };
         const uint MergeHeldGraph = 0xb2aa3453u;
         static readonly bool MergeHeldOff = System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_ALL") == "1";
 
         public static CityMap.Edge MergeThroughLeg(CityMap map, int n)
         {
             if (!MergeFix.On || !MergeNode(map, n, out var trunk, out var legL, out var legR, out _)) return null;
-            if (!MergeHeldOff && map.graphHash == MergeHeldGraph && MergeHeldNodes.Contains(n)) return null;
+            if (!MergeHeldOff && map.graphHash == MergeHeldGraph && MergeHeldNodes.Contains(n) && !MergeSetNodes.Contains(n)) return null;
             if (legL.link != legR.link) return null;
             if (MaLanes(legL) + MaLanes(legR) != MaLanes(trunk)) return null;
             int end = trunk.a == n ? 0 : 1;
@@ -489,7 +514,132 @@ namespace PSXRacing.City
         /// on the export it was measured on (n2302, the owner's US 74 / I-277 join).</summary>
         public static readonly string MergeCutMode = MaCutOf(System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_CUT"));
         static string MaCutOf(string v) { v = (v ?? "").Trim().ToLowerInvariant(); return v == "0" || v == "off" ? "0" : v == "all" ? "all" : "nodes"; }
-        static readonly HashSet<int> MergeCutNodes = new HashSet<int> { 2302 };
+        /// <summary>(12-13 night) the nodes whose nose is cut: the alignment's set and, beside it, the nodes where the cut
+        /// alone was measured (the edge line no longer steps a lane sideways across the nose's 2 cm span).
+        /// PSX_CITY_MERGEFIX_CUTNODES="a,b" replaces those extra nodes (a measuring run). Made on first use, never in
+        /// the type initializer.</summary>
+        static HashSet<int> mergeCutNodes;
+        static HashSet<int> MergeCutNodes
+        {
+            get
+            {
+                if (mergeCutNodes != null) return mergeCutNodes;
+                var set = new HashSet<int>(MergeSetNodes);
+                string v = System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_CUTNODES");
+                // 12-13 night: NO extra node by default. Tried at 12 loop nodes with the nose rule: the line gate's rows on the
+                // loop fall 1423 > 1415 with no class up (a square ribbon end over the host gone at n618, n412, n2065, n10167;
+                // the edge line's 3.4 m in 4 m at n794; the other nose on n2861's host), round B's and C's checks the same,
+                // BUT the frames from the driver's seat are the same to the pixel at 7 of them: a lower count, not a fix
+                // he can see. Measured candidates: 794, 2861, 618, 412, 2065, 10167, 4134.
+                if (string.IsNullOrWhiteSpace(v)) { foreach (int n in new int[] { }) set.Add(n); }
+                else foreach (var q in v.Split(',', ' ', ';', '+')) if (int.TryParse(q.Trim(), out int n)) set.Add(n);
+                return mergeCutNodes = set;
+            }
+        }
+
+        // ----------------------------------------------------------------
+        //  THE NOSE (round A, 12-13 night). The owner: "wavy lines on merging highways". At a style T zone the ramp's
+        //  outer edge and edge line arrived at N at the ramp's own angle, turned parallel to the host AT N (a corner
+        //  of that angle), eased to a full lane, ran, and left on a second S-curve. Now, at the nodes of
+        //  MergeNoseNodes, they run from the ramp's own outer edge at N to nothing on ONE cubic over the zone's whole
+        //  length, with the ramp's direction at N and the host's at the end (LineModel.Ease.auxOne). The host's own
+        //  lanes and lines do not move; the zone's end and the host pieces that carry it are the same.
+        //  PSX_CITY_MERGEFIX_NOSE: "0" off; "all" every style T zone on the export (not proven: opt-in); unset: the
+        //  nodes of the set. PSX_CITY_MERGEFIX_NOSENODES="a,b" replaces the set (a measuring run).
+        // ----------------------------------------------------------------
+        static string mergeNoseMode; static HashSet<int> mergeNoseNodes;
+        public static readonly List<int> MergeNoseZones = new List<int>();
+        public static readonly List<string> MergeNoseLeft = new List<string>();
+        public static string MergeNoseMode { get { if (mergeNoseMode == null) { string v = (System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_NOSE") ?? "").Trim().ToLowerInvariant(); mergeNoseMode = v == "0" || v == "off" ? "0" : v == "all" ? "all" : "nodes"; } return mergeNoseMode; } }
+        /// <summary>The nodes whose style T zones take the one-taper nose (lazily made: nothing here is read in the type initializer).</summary>
+        public static HashSet<int> MergeNoseNodes
+        {
+            get
+            {
+                if (mergeNoseNodes != null) return mergeNoseNodes;
+                var set = new HashSet<int>();
+                string v = System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_NOSENODES");
+                // 12-13 night: n3651 and n266 (the two loop zones that are a taper from the nose with the angle in range): the
+                // outer line's corner at the nose 4.7 > under 2 deg and 4.3 > 0.9 deg, the line gate with no class up, rounds
+                // B and C the same. TURNED ON BY THE COORDINATOR (12-13 21:50) from the noon sheets, AGAINST the Y check as it
+                // then stood: it read worse at n3651 because its outer edge hopped onto I-77's pavement edge (HANDOFF).
+                if (string.IsNullOrWhiteSpace(v)) { foreach (int n in new int[] { 3651, 266 }) set.Add(n); }
+                else foreach (var q in v.Split(',', ' ', ';', '+')) if (int.TryParse(q.Trim(), out int n)) set.Add(n);
+                return mergeNoseNodes = set;
+            }
+        }
+        // ONE PAVEMENT THROUGH A MERGE (12-13 night). A ramp and its host can be of two ages (two tones of asphalt); the
+        // ramp's ribbon ends on the nose's cross-line, so its darker (or lighter) lane ended in a point at the nose.
+        // At the nodes of MergeAgeNodes the ramp's pieces up to and holding the nose take the host's age: the tone
+        // changes at the ramp's far node instead, square across it, like a pavement joint.
+        // PSX_CITY_MERGEFIX_AGENODES="a,b" replaces the set (a measuring run); "0" none.
+        static HashSet<int> mergeAgeNodes;
+        static readonly Dictionary<int, CityMap.Edge> mergeAgeHost = new Dictionary<int, CityMap.Edge>();
+        public static readonly List<string> MergeAgeLog = new List<string>();
+        public static HashSet<int> MergeAgeNodes
+        {
+            get
+            {
+                if (mergeAgeNodes != null) return mergeAgeNodes;
+                var set = new HashSet<int>();
+                string v = System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_AGENODES");
+                // 12-13 late: n3651 (the loop's ramp e5237 was a darker lane that ended in a point at the nose; it now has
+                // its host's tone to the merge, and the change of tone is at its far node n318)
+                if (string.IsNullOrWhiteSpace(v)) { foreach (int n in new int[] { 3651 }) set.Add(n); }
+                else foreach (var q in v.Split(',', ' ', ';', '+')) if (int.TryParse(q.Trim(), out int n)) set.Add(n);
+                return mergeAgeNodes = set;
+            }
+        }
+        /// <summary>After every zones build: the ramps that take their host's age.</summary>
+        static void MergeAgesNow(CityMap map)
+        {
+            mergeAgeHost.Clear(); MergeAgeLog.Clear();
+            if (!MergeFix.On || map.graphHash != MergeHeldGraph || MergeAgeNodes.Count == 0) return;
+            foreach (var z in Zones)
+            {
+                if (!MergeAgeNodes.Contains(z.node)) continue;
+                var H = map.edges[z.endHost];
+                foreach (var c in z.cuts) if (c.edge != H.index) mergeAgeHost[c.edge] = H;
+                MergeAgeLog.Add($"n{z.node}: the ramp e{z.cutEdge} takes the age of its host e{H.index}");
+            }
+        }
+
+        // THE MIRROR TAPER (12-13 night): PSX_CITY_MERGEFIX_MIRROR "0" off; "all" every style T zone whose taper runs past
+        // its node (not proven: opt-in); unset: the nodes of the set. PSX_CITY_MERGEFIX_MIRRORNODES="a,b" replaces the set.
+        static string mergeMirrorMode; static HashSet<int> mergeMirrorNodes;
+        public static readonly List<string> MergeMirrorLog = new List<string>();
+        public static string MergeMirrorMode { get { if (mergeMirrorMode == null) { string v = (System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_MIRROR") ?? "").Trim().ToLowerInvariant(); mergeMirrorMode = v == "0" || v == "off" ? "0" : v == "all" ? "all" : "nodes"; } return mergeMirrorMode; } }
+        public static HashSet<int> MergeMirrorNodes
+        {
+            get
+            {
+                if (mergeMirrorNodes != null) return mergeMirrorNodes;
+                var set = new HashSet<int>();
+                string v = System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_MIRRORNODES");
+                if (string.IsNullOrWhiteSpace(v)) { foreach (int n in new int[] { }) set.Add(n); }
+                else foreach (var q in v.Split(',', ' ', ';', '+')) if (int.TryParse(q.Trim(), out int n)) set.Add(n);
+                return mergeMirrorNodes = set;
+            }
+        }
+        static bool MergeMirrorAt(CityMap map, MergeZone z)
+        {
+            if (!MergeFix.On || z == null || z.style != 'T' || z.bay || z.backToBack || z.lt <= 1f || z.xf > 0.5f || map.graphHash != MergeHeldGraph) return false;
+            return MergeMirrorMode == "all" || (MergeMirrorMode == "nodes" && MergeMirrorNodes.Contains(z.node));
+        }
+        static bool MergeNoseAt(CityMap map, MergeZone z)
+        {
+            if (!MergeFix.On || z == null || z.style != 'T' || z.k != 1 || z.bay || z.backToBack || z.lt <= 1f || map.graphHash != MergeHeldGraph) return false;
+            if (MergeNoseMode == "0" || (MergeNoseMode == "nodes" && !MergeNoseNodes.Contains(z.node))) return false;
+            // only a zone that is a taper from its nose already (a full-width run, the owner's DOT length, stays as it is;
+            // a two-lane ramp's lanes do not taper away together), and only where the ramp's angle lets ONE curve of the
+            // standard length be tangent to it (tan x length / width between 1 and 3: flatter, the old S-curve is as
+            // good; steeper, the taper would be spent in its first metres: measured at n618, 29 deg)
+            if (z.xf < z.D - 0.5f) { if (MergeNoseMode == "nodes") MergeNoseLeft.Add($"n{z.node}: a full-width run of {z.D - z.xf:0} m from its nose (left)"); return false; }
+            float ratio = Mathf.Tan(z.theta * Mathf.Deg2Rad) * z.lt / Mathf.Max(0.1f, z.wN);
+            if (ratio < 1f || ratio > 3f) { if (MergeNoseMode == "nodes") MergeNoseLeft.Add($"n{z.node}: {z.theta:0.0} deg over {z.lt:0} m for {z.wN:0.00} m is {ratio:0.0} (1 to 3 wanted; left)"); return false; }
+            MergeNoseZones.Add(z.node);
+            return true;
+        }
         static readonly HashSet<int> mergeCutHosts = new HashSet<int>();
         /// <summary>The host edges that hold the nose of a zone at one of <see cref="MergeCutNodes"/> (after every zones build).</summary>
         static void MergeCutHostsNow(CityMap map)
@@ -662,7 +812,8 @@ namespace PSXRacing.City
                 // freeways, expressway carriageways and ramps only, unless PSX_CITY_MERGEFIX_STREETS=1: a street's curbs,
                 // walks, slip-lane islands and frontages hang on its line too (laid by the same rules, not yet pictured)
                 if (!MergeAlignStreets && !(FreewayLike(trunk) && FreewayLike(thru))) { MaStreets++; continue; }
-                if ((MergeAlignMode == "lanes" || MergeAlignMode == "lanes0") && !byLanes) { MaNotLanes++; continue; }
+                if (MergeAlignMode == "lanes0" && !byLanes) { MaNotLanes++; continue; }
+                if (MergeAlignMode == "set" && !(map.graphHash == MergeHeldGraph && MergeSetNodes.Contains(n))) { MaNotLanes++; continue; }
                 var tch = MaWalk(map, trunk, n, MaTrunkM + 10f, readOnly: true);
                 var tau = (tch.At(Mathf.Min(30f, tch.length), out _) - map.nodes[n]).normalized;
                 todo.Add((n, trunk, thru, branch, tau));
@@ -677,28 +828,28 @@ namespace PSXRacing.City
                 if (kink < MaKinkDeg) { MaSmooth++; continue; }
                 // the reach grows with the angle to take out: 25 m a degree, 40 m at least (a 1 deg point is not worth 150 m of road)
                 float reach = Mathf.Clamp(kink * 25f, 40f, MaReachM);
+                // (12-13) THE TRUNK AND ITS THROUGH LEG ARE LAID TOGETHER OR NOT AT ALL: a trunk turned onto its chord with
+                // the leg left where it was changes the node's angles, and the builder may then take the other leg through
+                var chT = MaWalk(map, trunk, n, MaTrunkM + 10f);
+                float dTk = Mathf.Min(MaTrunkM, MaRoom(chT));
+                var chL = MaWalk(map, thru, n, MaReachM + 10f);
+                float dLg = Mathf.Min(reach, MaRoom(chL));
+                float mvT = 0f, mvL = 0f; Vector2 pT1 = default, dT1 = default, pL1 = default, dL1 = default;
+                if (dTk >= MaMinM) { pT1 = chT.At(dTk, out dT1); mvT = MaLay(map, chT, 0f, dTk, node, tau, pT1, dT1, MaCapOf(trunk, 1.5f), touched, false); }
+                if (dLg >= MaMinM) { pL1 = chL.At(dLg, out dL1); mvL = MaLay(map, chL, 0f, dLg, node, -tau, pL1, dL1, MaCapOf(thru, MaCapM), touched, false); }
+                bool trunkOff = dTk < MaMinM ? Vector2.Angle(tau, OutDir(trunk, n)) > 0.5f : mvT < 0f;
+                bool legOff = dLg < MaMinM ? Vector2.Angle(-tau, OutDir(thru, n)) > 0.5f : mvL < 0f;
+                if (trunkOff || legOff)
                 {
-                    var ch = MaWalk(map, trunk, n, MaTrunkM + 10f);
-                    float d = Mathf.Min(MaTrunkM, MaRoom(ch));
-                    if (d >= MaMinM)
-                    {
-                        var p1 = ch.At(d, out var dir1);
-                        float mv = MaLay(map, ch, 0f, d, node, tau, p1, dir1, MaCapOf(trunk, 1.5f), touched);
-                        if (mv > 0f) MaTrunks++;
-                    }
+                    if (mvT == -2f || mvL == -2f) MaFront++; else if (dTk < MaMinM || dLg < MaMinM) MaShort++; else MaOverCap++;
+                    if (MergeAlignLog.Count < 400) MergeAlignLog.Add($"n{n}: trunk e{trunk.index} ({dTk:0} m, {(trunkOff ? "cannot" : "can")}) and through leg e{thru.index} ({dLg:0} m, {(legOff ? "cannot" : "can")}) are laid together or not at all (left)");
+                    continue;
                 }
+                if (mvT > 0f) { MaLay(map, chT, 0f, dTk, node, tau, pT1, dT1, MaCapOf(trunk, 1.5f), touched); MaTrunks++; }
+                if (mvL > 0f)
                 {
-                    var ch = MaWalk(map, thru, n, MaReachM + 10f);
-                    float d = Mathf.Min(reach, MaRoom(ch));
-                    if (d < MaMinM) { if (Vector2.Angle(-tau, OutDir(thru, n)) > 0.5f) { MaShort++; if (MergeAlignLog.Count < 400) MergeAlignLog.Add($"n{n}: through leg e{thru.index} has {d:0} m to lay again (left)"); } }
-                    else
-                    {
-                        var p1 = ch.At(d, out var dir1);
-                        float mv = MaLay(map, ch, 0f, d, node, -tau, p1, dir1, MaCapOf(thru, MaCapM), touched);
-                        if (mv > 0f) { MaThrough++; if (MergeAlignLog.Count < 400 && mv > 1f) MergeAlignLog.Add($"n{n}: through leg e{thru.index} laid tangent over {d:0} m, largest move {mv:0.00} m"); }
-                        else if (mv == -2f) MaFront++;
-                        else if (mv < 0f) { MaOverCap++; if (MergeAlignLog.Count < 400) MergeAlignLog.Add($"n{n}: through leg e{thru.index} would move over {MaCapM:0} m (left)"); }
-                    }
+                    MaLay(map, chL, 0f, dLg, node, -tau, pL1, dL1, MaCapOf(thru, MaCapM), touched); MaThrough++;
+                    if (MergeAlignLog.Count < 400) MergeAlignLog.Add($"n{n}: through leg e{thru.index} laid tangent over {dLg:0} m, largest move {mvL:0.00} m (trunk {mvT:0.00} m)");
                 }
             }
             // ---- the branches, beside the through legs as they now run ----
@@ -757,7 +908,10 @@ namespace PSXRacing.City
                 float run = Mathf.Clamp(MaNoseRunM * 8f / theta, 4f, MaNoseRunM);
                 float T = 0.5f * Mathf.Clamp(Mathf.Max(needB, 2.5f * LineModel.DesignRadiusM(mph) * theta * Mathf.Deg2Rad), 20f, MaReachM);
                 T = Mathf.Min(T, MaRoom(B) - dN);                              // room on the branch beyond X
-                float dIn = Mathf.Max(MaNoseKeepM, 2f * sep);                    // the nose stays this far from the node
+                // (12-13 late) ... and far enough for the outer shoulder to widen from the branch's to the host's after the nose
+                // at 20:1 (n4134: its 1.2 m had 20 m, and the outer edge read as a second curve, 0.65 m)
+                float shH = (left == hAway) ? thru.shl : thru.shr, shB = (left == bAway) ? branch.shl : branch.shr;
+                float dIn = Mathf.Max(Mathf.Max(MaNoseKeepM, 2f * sep), 20f * Mathf.Max(0f, shH - shB) + 1f);   // the nose stays this far from the node
                 if (dN - T - run < dIn) run = 4f;
                 if (dN - T - run < dIn) T = dN - run - dIn;
                 if (2f * T < 0.94f * needB || T < 4f) { MaShort++; if (MergeAlignLog.Count < 400) MergeAlignLog.Add($"n{n}: branch e{branch.index} meets e{thru.index} {dN:0} m out at {theta:0.0} deg: no room for the turn ({needB:0} m at its speed's minimum radius; left)"); continue; }
