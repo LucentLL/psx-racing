@@ -65,7 +65,6 @@ namespace PSXRacing.EditorTools
             var s = WdSettings[mode == 0 ? 1 : mode];
             CityTrees.WoodsWallRows = s.rows; CityTrees.WoodsM2 = s.m2; CityTrees.WoodsYardM2 = s.yard; CityTrees.WoodsMaxPerTile = s.cap; CityTrees.WoodsHardCap = s.hard;
         }
-        static (int rows, float m2, float yard, int cap, int hard) WdFull;
 
         class WdStationRec
         {
@@ -81,8 +80,7 @@ namespace PSXRacing.EditorTools
             var csv = new StringBuilder("place,mode,side,road_m,trees,trees_per_100m,rows_mean,rows_median,empty_share,longest_gap_m,first_tree_median_m\n");
             int code = 0, shots = 0;
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            bool keepOn = CityTrees.WoodsOn;
-            WdFull = (CityTrees.WoodsWallRows, CityTrees.WoodsM2, CityTrees.WoodsYardM2, CityTrees.WoodsMaxPerTile, CityTrees.WoodsHardCap);
+            int keepLevel = CityTrees.WoodsLevel;
             var oldPlants = new Dictionary<long, List<MeshForest.PoolPlant>>();
             try
             {
@@ -343,7 +341,7 @@ namespace PSXRacing.EditorTools
                                     foreach (string res in new[] { "1920x1080", "3832x2054" })
                                     {
                                         System.Environment.SetEnvironmentVariable("PSX_TM_RES", res);
-                                        log.Append(TreeMatchAudit.CostAB(cam, setMode, 3, $"{pl.id} A = the OLD planting, B = {tag}").Replace("packs' far sheets", "A (OLD)").Replace("tree match", "B (" + tag + ")"));
+                                        log.Append(TreeMatchAudit.CostAB(cam, setMode, int.TryParse(System.Environment.GetEnvironmentVariable("PSX_WOODS_ROUNDS"), out int wr) ? wr : 3, $"{pl.id} A = the OLD planting, B = {tag}").Replace("packs' far sheets", "A (OLD)").Replace("tree match", "B (" + tag + ")"));
                                     }
                                 }
                                 finally
@@ -375,8 +373,7 @@ namespace PSXRacing.EditorTools
             catch (System.Exception ex) { log.Append("CITY WOODS FAILED: " + ex + "\n"); Debug.LogException(ex); code = 1; }
             finally
             {
-                CityTrees.WoodsOn = keepOn;
-                CityTrees.WoodsWallRows = WdFull.rows; CityTrees.WoodsM2 = WdFull.m2; CityTrees.WoodsYardM2 = WdFull.yard; CityTrees.WoodsMaxPerTile = WdFull.cap; CityTrees.WoodsHardCap = WdFull.hard;
+                CityTrees.SetWoods(keepLevel);
                 File.WriteAllText(Path.Combine(dir, "woods_log.txt"), log.ToString());
                 File.WriteAllText(Path.Combine(dir, "woods_measures.csv"), csv.ToString());
                 Debug.Log("[CityWoods]\n" + log);

@@ -129,35 +129,55 @@ namespace PSXRacing.City
         //  half pavement and verge); and a tile stopped at MaxPerTile (400).
         //
         //  WITH THE WOODS ON:
-        //    * a freeway's wall is WoodsWallRows rows, a stem every
-        //      WoodsStepM, the rows WoodsRowM apart and staggered, on every
-        //      free cell of the mask behind the clear zone (unbuilt, unpaved,
-        //      not water, no sign, lamp, noise wall or deck) - whatever the
-        //      cell's canopy reads and over the square's count. Never on the
-        //      MEDIAN side (another carriageway within WoodsMedianM that way)
-        //      nor in a ramp's gore (a ramp within WoodsGoreM): those stay
-        //      grass;
-        //    * a square of woods (canopy WoodsCanopyMin or more) plants a
-        //      stem per WoodsM2 of canopy, WoodsSpacingM apart at least; any
-        //      other square (street and yard trees) one per WoodsYardM2;
-        //    * a tile holds WoodsMaxPerTile from the canopy, WoodsHardCap in
-        //      all (CityMeshTrees' slot is sized to it).
-        //  PSX_CITY_WOODS=0/1. Built into the city tiles: a city bake.
+        //    * a freeway's wall is a SKIRT of young trees (leaves to the
+        //      ground, two a station) and WoodsWallRows rows behind it, a
+        //      stem every WoodsStepM, the rows WoodsRowM apart and staggered,
+        //      on every free cell of the mask behind the clear zone (unbuilt,
+        //      unpaved, not water, no sign, lamp, noise wall or deck) -
+        //      whatever the cell's canopy reads and over the square's count.
+        //      Never on the MEDIAN side (another carriageway within
+        //      WoodsMedianM that way) nor in a ramp's gore (a ramp within
+        //      WoodsGoreM): those stay grass. A freeway's RAMP takes the
+        //      wall the same way on its side away from the freeway, but not
+        //      within WoodsRampEndM of a foot that meets a street;
+        //    * LEVEL 2 only: a square of woods (canopy WoodsCanopyMin or
+        //      more) plants a stem per WoodsM2 of canopy, WoodsSpacingM apart
+        //      at least; any other square (street and yard trees) one per
+        //      WoodsYardM2; a tile holds WoodsMaxPerTile from the canopy;
+        //    * a tile holds WoodsHardCap in all (CityMeshTrees' slot is sized
+        //      to it).
+        //  PSX_CITY_WOODS=0 / 1 / 2 (WoodsLevel). Built into the city tiles:
+        //  a city bake.
         // ------------------------------------------------------------------
-        /// <summary>DEFAULT set by the round's cost measure (see HANDOFF, TREES-1214).</summary>
-        public static bool WoodsOn = WoodsDefault();
-        static bool WoodsDefault()
+        /// <summary>THE LEVEL (PSX_CITY_WOODS): 0 the old planting; 1 THE WALLS (a skirt and two rows behind
+        /// every freeway's verge; every other tree as the old planting - a tile with no freeway is the old tile);
+        /// 2 THE WALLS AND THE WOODS (a skirt and four rows, a stem per 40 m2 of canopy in woods, 70 m2 on streets
+        /// and in yards, 960 a tile). The default is <see cref="WoodsDefaultLevel"/>, set by the round's cost
+        /// measure (HANDOFF, TREES-1214).</summary>
+        public static int WoodsLevel { get; private set; }
+        public const int WoodsDefaultLevel = 0;
+        public static bool WoodsOn;
+        public static int WoodsWallRows, WoodsMaxPerTile;
+        public static float WoodsM2, WoodsYardM2;
+        /// <summary>No tile plants more than this with the woods on (CityMeshTrees.PerSlot holds it).</summary>
+        public static int WoodsHardCap;
+        static CityTrees()
         {
             string s = System.Environment.GetEnvironmentVariable("PSX_CITY_WOODS");
-            return s == "1" || (s != "0" && WoodsDefaultOn);
+            SetWoods(s == "0" ? 0 : s == "1" ? 1 : s == "2" ? 2 : WoodsDefaultLevel);
         }
-        public const bool WoodsDefaultOn = false;
-        public static int WoodsWallRows = EnvI("PSX_CITY_WOODS_ROWS", 5);
-        public static float WoodsM2 = EnvF("PSX_CITY_WOODS_M2", 40f);
-        public static float WoodsYardM2 = EnvF("PSX_CITY_WOODS_YARD_M2", 70f);
-        public static int WoodsMaxPerTile = EnvI("PSX_CITY_WOODS_CAP", 960);
-        /// <summary>No tile plants more than this with the woods on (CityMeshTrees.PerSlot holds it).</summary>
-        public static int WoodsHardCap = EnvI("PSX_CITY_WOODS_HARDCAP", 1000);
+        /// <summary>Set the level (the game: once, from PSX_CITY_WOODS; tools flip it and build the tiles again).</summary>
+        public static void SetWoods(int level)
+        {
+            WoodsLevel = Mathf.Clamp(level, 0, 2);
+            WoodsOn = WoodsLevel > 0;
+            bool full = WoodsLevel == 2;
+            WoodsWallRows = EnvI("PSX_CITY_WOODS_ROWS", full ? 4 : 2);
+            WoodsM2 = EnvF("PSX_CITY_WOODS_M2", full ? 40f : CrownM2);
+            WoodsYardM2 = EnvF("PSX_CITY_WOODS_YARD_M2", full ? 70f : CrownM2);
+            WoodsMaxPerTile = EnvI("PSX_CITY_WOODS_CAP", full ? 960 : MaxPerTile);
+            WoodsHardCap = EnvI("PSX_CITY_WOODS_HARDCAP", full ? 1000 : 640);
+        }
         /// <summary>THE SKIRT: in front of the wall's first row a row of young trees, leaves to the ground, two a
         /// station (the owner's photos: the wood's edge is low and leafy, the tall stems stand behind it; a wall of
         /// forest-grown trees alone is bare trunks with the ground seen between them). They break away (Q15).</summary>
@@ -166,7 +186,13 @@ namespace PSXRacing.City
         static bool skirtNow;
         public const float WoodsCanopyMin = 0.5f;
         const float WoodsStepM = 6.5f, WoodsRowM = 5.5f, WoodsJitterM = 1.5f, WoodsSpacingM = 4.5f;
-        const float WoodsMedianM = 70f, WoodsGoreM = 40f;
+        const float WoodsMedianM = 70f, WoodsGoreM = 40f, WoodsRampEndM = 60f;
+        /// <summary>A road that is not a freeway or one of its ramps meets this node (a ramp's foot at a street).</summary>
+        static bool NodeMeetsStreet(CityMap map, int node)
+        {
+            foreach (int oi in map.nodeEdges[node]) if (map.edges[oi].cls < 5) return true;
+            return false;
+        }
         /// <summary>A tile's trees from the canopy at most (times the density).</summary>
         public static int TileCap => WoodsOn ? Mathf.Min(WoodsMaxPerTile, WoodsHardCap) : MaxPerTile;
         /// <summary>The ground a tree stands for in a square of this canopy, m2.</summary>
@@ -550,7 +576,9 @@ namespace PSXRacing.City
                 if ((++wallPieces & 7) == 0) { clock.Stop(); yield return 0; clock.Start(); }
                 if (pc.deck) continue;
                 var e = map.edges[pc.edge];
-                if (e.link || e.cls < 5) continue;
+                if (e.cls < 5) continue;
+                // (a freeway's RAMP takes the wall too, on the side that is not its gore; not within WoodsRampEndM of an end that meets a street: a driver at the ramp's foot sees the cross traffic)
+                bool rampA = e.link && NodeMeetsStreet(map, e.a), rampB = e.link && NodeMeetsStreet(map, e.b);
                 var d = pc.b - pc.a;
                 float L = d.magnitude;
                 if (L < 0.1f) continue;
@@ -560,6 +588,7 @@ namespace PSXRacing.City
                 int shutL = -1, shutR = -1;
                 for (float s = Mathf.Ceil(pc.sa / WoodsStepM) * WoodsStepM; s < pc.sb; s += WoodsStepM)
                 {
+                    if ((rampA && s < WoodsRampEndM) || (rampB && s > e.length - WoodsRampEndM)) continue;
                     int st = Mathf.RoundToInt(s / WoodsStepM);
                     var c = pc.a + d * (s - pc.sa);
                     for (int side = -1; side <= 1; side += 2)
