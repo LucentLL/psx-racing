@@ -376,7 +376,7 @@ namespace PSXRacing
             t.text = words;
             t.fontSize = LifeSim.MenuKit.Small;
             t.rectTransform.localScale = Vector3.one;
-            const float Room = 400f;
+            const float Room = 384f;   // 408 inside the button, less the play of a few units that a dynamic font has from one canvas scale to the next
             if (t.preferredWidth > Room) t.fontSize = LifeSim.MenuKit.MinLabelSize;
             if (t.preferredWidth > Room) t.rectTransform.localScale = new Vector3(Mathf.Max(0.8f, Room / t.preferredWidth), 1f, 1f);
         }
