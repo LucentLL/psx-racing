@@ -80,7 +80,7 @@ namespace PSXRacing.EditorTools
             {
                 if (t == null || !t.isActiveAndEnabled) continue;
                 string raw = t.text ?? "";
-                bool next = Letters(raw) == "NEXT";
+                bool next = Letters(raw) == "NEXT" || Letters(raw) == "PAGEDOWN";
                 bool more = raw.StartsWith("MORE") && raw.Contains(" / ");
                 if (next || more) seen.Add(t.transform.parent != null ? t.transform.parent : t.transform);
             }
@@ -93,7 +93,7 @@ namespace PSXRacing.EditorTools
             foreach (var b in All<Button>())
             {
                 if (b == null || !b.isActiveAndEnabled || !b.IsInteractable()) continue;
-                if (b.gameObject.name == "Btn_pager_next") return b;
+                if (b.gameObject.name == "Btn_pager_next" || b.gameObject.name == "Btn_PAGE DOWN") return b;
                 if (Letters(Caption(b)) == "NEXT") byCaption = b;
             }
             return byCaption;
@@ -142,6 +142,12 @@ namespace PSXRacing.EditorTools
                 }
                 if (top != null && top.GetComponentInChildren<Selectable>(false) == null && top.sizeDelta.y <= 64f && Caption(top).Length > 0)
                     d["title:" + Caption(top)] = ScreenRect(cam, top);
+                // The computer: a page in a box (PcPageView / EvPageView). Everything of the window but the
+                // box's content is frame: the title bar, the address, the bar and its buttons, the box itself.
+                if (GameObject.Find("PcPageView") != null || GameObject.Find("EvPageView") != null)
+                    for (int i = 0; i < body.childCount; i++)
+                        if (body.GetChild(i) is RectTransform rt && rt.gameObject.activeInHierarchy)
+                            d["pc:" + i + ":" + rt.gameObject.name] = ScreenRect(cam, rt);
             }
             if (captions != null)
                 foreach (var b in All<Button>())
@@ -232,12 +238,14 @@ namespace PSXRacing.EditorTools
                 var body = BodyOf(screen);
                 int n = 0;
                 var sig = new System.Text.StringBuilder();
+                // (What tells one screen from the next: every word on it. A screen of reading matter has no control of its own.)
+                if (body != null)
+                    foreach (var t in body.GetComponentsInChildren<Text>(false)) sig.Append(t.text).Append('\n');
                 if (body != null)
                     foreach (var s in body.GetComponentsInChildren<Selectable>(false))
                     {
                         string nm = s.gameObject.name;
                         string cap = Caption(s);
-                        sig.Append(nm).Append('|').Append(cap).Append('\n');
                         if (nm == "Btn_pager_prev" || nm == "Btn_pager_next") continue;
                         n++;
                         if (addCar && cap.Contains(" hp ")) { carRows++; cars.Add(nm.StartsWith("Car_") ? nm : cap); }
