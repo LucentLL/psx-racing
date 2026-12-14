@@ -1,3 +1,111 @@
+# TREES-1214 12-14 (agent trees-1214; branch `trees-1214` off mountain-nm ef13b343; PUSHED, NOT merged, NOT built): the freeways' tree walls, LAB `WOODS ALONG THE FREEWAYS` default WALLS; the old planting measured against the real canopy survey. A build that takes this needs the FULL CITY RE-BAKE (Scripts/City changed)
+
+**The owner, 12-14, with two road-level photos of I-485's west side:** "One major thing I notice when driving around Charlotte map is the very low density of trees versus real images of the area". His photos: shoulder, a mown verge, then an unbroken wall of pine and hardwood several trees deep on both sides; the grass median has none. **Later the same day, on real tree data:** "Yes download tree map data and/or use road view references" (the coordinator downloaded it; section 0).
+
+**What is in the branch.** `PSX_CITY_WOODS` = 0 OLD | **1 WALLS (the default)** | 2 WALLS + WOODS, read once into `CityTrees.WoodsLevel`. Built into the tiles.
+- **WALLS (1):** behind the clear zone of every grounded freeway carriageway (class 5; 9 m, unchanged) and of its ramps (4.5 m, unchanged): a SKIRT of young trees with leaves to the ground (two every 6.5 m, they break away) and two staggered rows of tall trees behind it (5.5 m apart, 25 % pine in the first row, 40 % behind), on free cells of the roadside mask (not built, paved, water, sign, lamp, noise wall or deck), over the square's count. **Only where the canopy survey has trees behind the verge** (section 0). NOT on the median side (another freeway carriageway within 150 m that way), not in a gore (a ramp within 40 m), not within 60 m of a ramp's foot at a street. Every other tree is planted exactly as before: a tile with no freeway is the old tile (OLD and NEW frames at US 74, Providence Rd, Myers Park and on the Uptown Loop are pixel-identical).
+- **WALLS + WOODS (2), not the default:** skirt + four rows; a stem per 40 m2 of canopy in woods (canopy 50 % or more, 4.5 m apart at least), per 70 m2 on streets and in yards (was 95 everywhere, 6 m apart); a tile holds 960 from the canopy, 1000 in all (was 400).
+
+## 0. The real tree data (downloaded by the coordinator, not by me; never in the repo)
+`C:\Users\mcgee\PSXWork\canopy_nlcd_2026-12-14\derived\`: USDA Forest Service NLCD 2021 tree canopy cover and USGS NLCD 2021 land cover, a lat / lon grid of 3680 x 3915 cells of about 27 m. **Credit line (for the game's credits): Tree canopy and land cover data: USDA Forest Service and U.S. Geological Survey (MRLC).**
+- **The fit, proved on named places** with the game's own lat / lon to metres conversion: Uptown at Trade and Tryon 14 % canopy, class 24 developed high (5 % over the 5 x 5 cells round it); the airport between the runways 0 %, class 22; Reedy Creek preserve 86 %, class 41 deciduous forest; Myers Park on Queens Rd W 34 % (44 % round it), class 21. **At this round's I-485 place the carriageway's cell reads 0 % (class 23) and the cell 40 m east of it 75 % (class 43 mixed forest).** I did NOT prove a water edge: my point for Lake Wylie read forest and I did not look further.
+- **It is the survey the game already plants from, one edition older and twice as fine.** The shipped grid (`charlotte_canopy.bytes`: the same Forest Service product for 2024, averaged to 60 m) against the 2021 download over the 349,062 game cells within 20 km of Uptown: real mean 39.3 %, shipped 39.4 %; **mean difference 0.0 points, mean absolute 8.6, 84.4 % of cells within 15 points.** The planting's count was already on the real target; the download does not change how many trees the city should hold.
+- **What it adds, and what I did with it:**
+  - **The wood's EDGE.** The game's 60 m cell smears it (I-485: 4 % on the carriageway and 44 % forty metres out, against the survey's 0 % and 75 %). **Used as the wall's rule:** a wall stands only where the point's cell, or the cell 45 m farther from the road, reads 30 % or more (`CityTrees.WoodsEdgeMin`, `PSX_CITY_WOODS_EDGE`). Open land keeps no wall. It reads the shipped 2024 grid, so **no new data file ships this round.**
+  - **The land-cover CLASS** (within 20 km: deciduous forest 10.8 % of cells, mixed 6.0 %, evergreen 3.4 %; developed open space 26.5 %, low 23.3 %, medium 14.5 %, high 7.2 %; water 2.0 %). **NOT USED: the species mix is still the game's own rule** (suburbs and woods 45 % pine; the wall 25 % in front, 40 % behind). By class the forest would be about 31 % pine, so the game's woods away from the walls are too piney. A class layer on the game's 60 m lattice is 2 bits a cell, 186 kB: not started (the file must join the Charlotte data lists the editions park; then a re-measure).
+- **A picture of the game's canopy beside the real one over the whole box: NOT MADE** (it needs every tile of the city planted; this round planted 267).
+- **Is 27 m too coarse for streets and yards:** yes for single trees. It says a block is 45 % canopy, not which side of the street the trees stand on. A 1 m canopy map (the county's) would put the street trees and the gaps where they are; from above that changes a lot, from a moving car little. Not fetched.
+
+## 1. The city as it is (OLD), measured from tiles built in the editor
+Tool `CityRefSpots.RunWoods` (new). Each place: the 5 x 5 tiles round a point (1.28 km), every tree counted AS DRAWN (the model the PC profile fits to it, FOREST DETAIL MEDIUM). "Per 100 m" = trees whose trunk is within 60 m of the pavement's edge, a side. "Rows" = how many 5 m depth bands of a 10 m length of roadside hold a tree (mean). "Empty" = share of the road's length with no tree at all within 60 m on that side. 267 tiles in all; **a sample, not the whole city.**
+
+| place | per 100 m | rows | empty | longest gap | first tree off the edge | free ground under a crown / shipped canopy grid of the ring |
+|---|---|---|---|---|---|---|
+| I-485 west (35.1763, -80.9693), outer side | 31.6 | 3.0 | 2.0 % | 20 m | 12.0 m | 62.1 % / 60.0 % |
+| I-485 west, median side | 0.3 | 0 | 97.5 % | 960 m | - | |
+| I-77 south (35.1606, -80.8907), outer | 28.0 | 2.6 | 2.6 % | 10 m | 13.3 m | 49.8 % / 32.9 % |
+| I-85 north-east (35.2893, -80.7706), outer | 25.2 | 2.4 | 9.0 % | 30 m | 13.1 m | 47.8 % / 38.0 % |
+| I-277, the Uptown Loop (35.2185, -80.8454), right / left | 3.5 / 4.4 | 0.3 / 0.4 | 70 % / 64 % | 140 / 120 m | 19.3 m | 15.4 % / 7.2 % |
+| US 74, East Independence Expressway (35.1989, -80.7714; class 4), outer | 5.5 | 0.5 | 64.6 % | 210 m | 27.2 m | 53.4 % / 38.9 % |
+| Providence Rd (35.1645, -80.8023), outer | 23.8 | 2.3 | 11.0 % | 20 m | 10.4 m | 56.1 % / 45.2 % |
+| W.T. Harris Blvd (35.2528, -80.7365), outer | 12.6 | 1.2 | 31.7 % | 70 m | 11.9 m | 51.8 % / 39.2 % |
+| Myers Park streets (35.1924, -80.8364), right / left | 19.5 / 20.5 | 1.9 / 2.0 | 22 % / 20 % | 210 / 30 m | 7.9 / 7.4 m | 46.7 % / 37.1 % |
+| Dilworth streets (35.2025, -80.8475), right / left | 14.7 / 14.9 | 1.4 / 1.4 | 35 % / 33 % | 140 / 90 m | 7.7 / 7.6 m | 41.3 % / 31.3 % |
+| a south Charlotte subdivision (35.0853, -80.7852), right / left | 25.8 / 28.6 | 2.4 / 2.8 | 10 % / 5 % | 20 / 20 m | 9.4 / 8.2 m | 55.4 % / 45.9 % |
+
+Over the 267 tiles: the canopy asked 68,875 trees, 66,316 were planted (248 a tile), 66,277 are drawn; **50.8 % of the unbuilt, unpaved, non-water ground is under a drawn crown.**
+
+## 2. Why it reads as sparse
+- **Not missing from the data.** Section 0: the game plants from the real survey, and its count is on it.
+- **Not planted and then left undrawn.** The model fit dropped 39 of 66,316 trees (0.06 %). Every tree is a model to 240 m and its own impostor to 1,200 m; the live ring is 1 km.
+- **Placed too thin for a view from the road, by three rules in `CityTrees`:**
+  1. **The count.** One tree per 95 m2 of canopy, 6 m apart at least. Seen from above that is right (section 3b). Seen from the road a closed wood is a trunk every 10 to 11 m, and the models wear their crowns high: single trees with sky and lawn between them.
+  2. **The freeway wall's own gate (the binding one at his photo's kind of place).** Two rows, taken OUT OF the square's count, row one only where the 60 m cell it stands in reads 20 %, row two 40 %; a cell at a freeway's edge is half pavement and verge. Of the wall's points: I-485 west 52.8 % refused by that gate, 22.0 % by the count, 12.8 % by the mask or spacing, **12.4 % planted**; I-77 54.4 / 15.1 / 22.7 / 7.7 %; I-85 74.8 / 10.4 / 8.5 / 6.2 %.
+  3. **The tile's cap of 400.** 23 of the 31 tiles at the I-485 place are at it (the canopy asks 414 a tile there on average); 48 of the 267 tiles.
+
+## 3. NEW (WALLS, the default) against OLD
+| place, side | per 100 m | rows | empty | longest gap | first tree |
+|---|---|---|---|---|---|
+| I-485 west, outer | 31.6 > **62.6** | 3.0 > 4.0 | 2.0 > 1.0 % | 20 > 20 m | 12.0 > 11.2 m |
+| I-485 west, median | 0.3 > 0.4 (6 > 8 trees in 2 km, about 39 m off) | 0 > 0 | 97.5 > 97.0 % | 960 > 960 m | - |
+| I-77, outer | 28.0 > **50.7** | 2.6 > 3.5 | 2.6 > 1.1 % | 10 > 10 m | 13.3 > 12.5 m |
+| I-85, outer | 25.2 > **54.3** | 2.4 > 3.6 | 9.0 > 6.0 % | 30 > 30 m | 13.1 > 11.2 m |
+| I-277 Uptown Loop | no change: the survey has almost no trees there (6.8 %); 9 wall trees in 30 tiles | | | | |
+| US 74, Providence, Harris, Myers Park, Dilworth, the subdivision | no change (no freeway in their tiles) | | | | |
+
+Of the wall's points at I-485 west now: 29.4 % planted, 4.8 % refused by the survey rule, 10.7 % by the mask or spacing, 55.0 % median side or gore. Trees planted at the four freeway places 25,942 > 29,140 (+12 %); over all 267 tiles 66,316 > 69,514; free ground under a crown 50.8 > 51.2 %.
+**WALLS + WOODS, measured before the ramp and survey rules:** I-485 99.0 per 100 m and 6.6 rows; I-85 80.1; Providence 23.8 > 39.9; Myers Park 20 > 34; the subdivision 27 > 54; free ground under a crown 50.8 > 66.6 % over the 267 tiles; 66,316 > 133,108 trees.
+
+## 3b. The game's canopy against the real one (the coordinator's added measure)
+The share of each 32 m block under a drawn crown against the 2021 survey's percent there, over the 267 tiles built (17,088 blocks). **City-wide: NOT DONE (it needs the whole city planted). "Per road class" here = by the kind of place the tiles were built round, not by the class of the road nearest each cell.**
+
+| tiles round | blocks | game OLD | game NEW | real | mean difference OLD / NEW | mean absolute | within 15 points OLD / NEW |
+|---|---|---|---|---|---|---|---|
+| the four freeway places | 7,488 | 34.2 % | 34.8 % | 34.2 % | +0.0 / +0.6 | 12.7 / 13.0 | 67.4 / 67.4 % |
+| US 74, Providence, Harris | 4,800 | 46.8 % | 46.8 % | 42.1 % | +4.7 / +4.7 | 16.1 | 56.3 % |
+| Myers Park, Dilworth, the subdivision | 4,800 | 36.5 % | 36.5 % | 38.2 % | -1.7 / -1.7 | 16.6 | 53.8 % |
+| ALL | 17,088 | 38.4 % | 38.7 % | 37.5 % | +0.9 / +1.1 | 14.7 / 14.9 | 60.5 / 60.5 % |
+
+Place by place (game OLD > NEW against real): I-485 56.2 > 57.1 / 57.3 %; I-277 7.0 / 6.8 %; I-77 36.3 > 36.9 / 33.8 %; I-85 36.9 > 38.1 / 39.0 %; US 74 44.2 / 38.5 %; Providence 50.3 / 45.5 %; Harris 46.0 / 42.3 %; Myers Park 36.6 / 38.4 %; Dilworth 22.6 / 31.6 %; the subdivision 50.2 / 44.5 %. **Read it as: on average the game's canopy is the real one to within a point; block by block four in ten are more than 15 points off.** My reading of why, not measured: the trees of a 60 m cell are scattered inside it, and a crown is counted in its own tile only. Dilworth is 9 points under: its real canopy stands over roofs and streets, where the game cannot plant.
+
+## 4. Cost and pop-in
+- **Frame, editor, PC profile, an interleaved A/B of two standing forests over the same tiles** (the old planting's trees in a twin pool against the new, ABBA, 5 rounds of 32 frames, render + read-back; `CityMeshTrees.TwinForestOf`, `TreeMatchAudit.CostAB`). **The machine was busy the whole time (the coordinator's PC118 build): the editor's frame was 40 to 75 ms. The game's own frame is about 8 ms. The player's perf tour was NOT RUN: it needs a baked build of each setting.**
+
+| place, the driver's eye | trees drawn | triangles | draw calls | frame 1920x1080 | frame 3832x2054 |
+|---|---|---|---|---|---|
+| I-485 west, OLD > WALLS, three runs (the first two before the survey rule: 4,367 trees) | 3,814 > 4,365 (+14 %) | 0.675 > 0.901 M | 155 > 155 | +0.64 +- 0.47, +1.34 +- 0.31, +0.69 +- 0.98 ms on 40.6 to 46.2 ms (+1.5 to +3.3 %) | +0.36 +- 0.48, +1.07 +- 0.30, +0.08 +- 0.99 ms on 45.4 to 49.0 ms (+0.2 to +2.3 %) |
+| Uptown Loop, OLD > WALLS | 366 > 366 | 0.067 > 0.067 M | 221 > 221 | -0.17 +- 0.88 ms on 69.0 ms (the same trees: this is the measure's noise) | -0.26 +- 0.71 ms on 75.2 ms |
+| I-485 west, OLD > MID (skirt + 3 rows, 60 / 95 m2, cap 640; 3 rounds, on every free cell) | 3,814 > 6,653 | 0.675 > 1.177 M | 155 > 158 | +2.11 +- 0.52 ms on 52.0 ms (+4.1 %) | +2.86 +- 0.44 ms on 57.1 ms (+5.0 %) |
+| I-485 west, OLD > WALLS + WOODS (3 rounds, on every free cell) | 3,814 > 9,486 (2.5 x) | 0.675 > 1.586 M | 155 > 158 | +3.23 +- 0.40 ms on 40.7 ms (+7.9 %) | +3.63 +- 0.65 ms on 45.9 ms (+7.9 %) |
+
+  CPU and GPU are not separated (one editor frame time). **Read it as: WALLS adds 0.1 to 1.3 ms to an editor frame of 40 to 49 ms at the densest new place, inside the 5 % bar by that measure, and nothing on the Uptown Loop; MID sits at the bar; WALLS + WOODS is over it.** Whether that is the same share of the game's 8 ms frame is NOT known.
+- **Memory:** the tree pool's slot grows from 480 to 664 plants a tile: GPU buffers 86 > 118 MB (WALLS + WOODS: 1,024 a tile, 183 MB).
+- **Tile build:** the tree frame's planting 22.4 > 24.0 ms a tile over the 267 tiles (I-77 11.1 > 16.9 ms, I-85 17.4 > 18.7 ms; a whole tile builds in 200 to 300 ms in the editor); tiles with no freeway unchanged. The model fit at run time 4 to 5 > 4 to 7 ms a freeway tile (sliced, 2.5 ms a frame).
+- **Pop-in:** the wall's trees are ordinary city trees: the same models, level hand-overs and own impostors to 1,200 m, the same cards past that. No new kind of far row was added. **NOT VERIFIED in play:** the ring's edge at 1 km. Past it `CityFar` draws its far trees at their old count (a tree per 32 m cell), so the wall arrives with its tile's fade-in; I did not look at that from a moving car.
+
+## 5. The LAB row
+`citywoods`, **WOODS ALONG THE FREEWAYS** (World, built into the tiles), shows OFF / WALLS / WALLS + WOODS. **Default WALLS:** its picture at his kind of place is right in kind (section 6) and its cost is inside the bar by the editor's measure. `PSX_CITY_WOODS=0` at the bake = the old trees. WALLS + WOODS stays off: 2.5 x the trees in view, +7.9 % of the editor's frame.
+
+## 6. Proof
+- **Sheets** (scratch `ui1\trees1214\`): `TREES1214_1_I485_old_new.jpg` (OLD | NEW from the same seat beside his two photos, a zoomed crop, LOOK FOR; WALLS + WOODS below) and `TREES1214_2_four_places.jpg` (I-77, the Uptown Loop, US 74, Myers Park, Providence Rd; the last four are no-change checks at WALLS and say so). Noon, summer, editor frames.
+- **What the pictures show, plainly.** I-485: OLD is single trees with sky and lawn between the trunks; NEW is a low leafy edge with tall stems behind it on both sides, the verge and median grass. **It is NOT his photo yet:** his wall is taller and solid to the ground; ours shows trunks, and the ground under the trees is the mown lawn texture. I-77 at a ramp: more trees, not a clear gain.
+- **Trees through solids** (the city foliage audit, every drawn tree's crown against roads to 4.6 m, decks, buildings, poles, wires, signals, colliders; the 117 tiles of the four freeway places): OLD 0 of 25,929 trees, NEW 0 of 29,127 (51 M crown points). Trunks standing with no drawn tree: 0 and 0.
+- **The line gate, round B's barrier check, round C's bridge check** on the 21 road tiles round the I-77 place (box -7280,-3300 to -6000,-2020), OLD and NEW: line gate 80 failing places each, the 181 rows byte-identical; barrier pieces (1,851) and M items identical (M3 1, M4 5); bridge check 13 cases on 18 runs, byte-identical. **All three read the tile meshes only (`CityMeshes.Build`); they never see a tree, so they cannot rise from this change.** (Run before the survey rule, which touches the same function only.)
+- **The old tree audit** (`CityAudit.RunTrees`, 635 tiles): OLD 143,835 trees, 1 FAIL line: 186 trees "on a reserved cell of the mask" (bits 128, lots; first at -1604, 652 in Myers Park; there before this round). WALLS (this code): 147,068 trees (4,187 in freeway walls against 591), the same one FAIL line with the same 186. Every other line ok in both: none outside its tile, the same trees on a second build, none in race run-off, no solid myrtle or snag; **canopy within 25 m of a motorway's centreline: crowns 11.5 % OLD, 15.0 % NEW, against 14.9 % in the survey's 30 m raster** (the audit's own truth table), so the walls put the freeways' edges on the real figure.
+- **Self-test** (`LifeSimSelfTest.Run` in PSXPerf, on this code at the default level, run twice: before the survey rule and on the pushed head): SELF-TEST FAILED (153), the same 153 FAIL lines as the sandbox's last run of 12-13 16:04 (most are scenes this sandbox never built); ok lines 3,685 > 3,743. The LAB section prints nothing in either run here, so the new row is NOT covered by it; its name (24 characters, upper case), look line and variable follow the rule that test states.
+
+## 7. Files, and what the build needs
+- `Scripts/City/CityTrees.cs` (THE WOODS block: the level, `SetWoods`, `WallSideShut`, `NodeMeetsStreet`, `WoodsEdgeMin`, the second wall loop in `BuildSteps`, `M2For` / `TileCap`, the skirt in `Plant`, `spacingNow` in `Take`, `WallWhy`), `Scripts/CityMeshTrees.cs` (`PerSlot` follows the hard cap; `TwinForestOf` for the cost tool), SHARED `Scripts/Lab/LabSwitches.cs` (one row), `Editor/CityRefSpots.Woods.cs` + `.meta` (the tool; `PSX_WOODS_REAL` = the download's folder), `Editor/CityAudit.Trees.cs` (one line: the cap it reads).
+- **A full city re-bake** (any Scripts/City edit moves the bake's fingerprint). No save change. No new asset or data file, no download by me. Phones thin the wall by their tree density (0.6) like every other tree; not measured on a phone.
+- The sandbox still holds this round's 40 frames in `C:\Users\mcgee\PSXPerf\Screenshots\woods\` (about 55 MB; I was not allowed to delete there).
+
+## Open
+1. The player's perf tour, OLD against WALLS, at I-485 west: NOT RUN. If it is over the bar, bake with `PSX_CITY_WOODS=0`.
+2. The ring's edge from a moving car (section 4): NOT LOOKED AT. If the wall is seen arriving, the far trees (`CityFar.BuildTreeChunk`) need the wall's rows as cards.
+3. Against his photo the wall still shows trunks and lawn. What would close it without new models: a leaf-litter ground strip under the wall, the skirt three deep, or the back rows as cards. Pines here are the poplar stand-ins.
+4. The land-cover class is not used for species (section 0); the game-against-real picture and the city-wide measure are not made.
+5. US 74 is class 4 in the map and takes no wall. Fall, winter and night not pictured. WALLS + WOODS not re-measured with the ramp and survey rules. The three gates were not re-run after the survey rule (a few lines in the wall loop; they read no tree).
+
 # PC116 12-13 22:40 and PC117 12-13 23:59 (coordinator): the owner's play report answered in the menus, his nine car models in; both shortcuts on PC117. PC118 (roads, full re-bake) started
 
 **PC116** = PC115 + COMPUTER 2 + MENU-OPEN + CARS-1213, source mountain-nm 8e984038, tiles reused, built 21:45; the build's car prep (scratch `ui1\cars1213\pc_cars_prep_1213.ps1`) imported 31 HD car sets and baked the nine new shells; build log 0 exceptions, 0 shader errors; smoke and LAB check clean. Save v34.

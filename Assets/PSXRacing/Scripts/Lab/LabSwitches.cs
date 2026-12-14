@@ -564,6 +564,14 @@ namespace PSXRacing
                 env = new[] { "PSX_CITY_NOISEWALLS" }, requires = "CityNoiseWalls.On",
                 builtValue = () => PSXRacing.City.CityNoiseWalls.On ? "ON" : "OFF",
             });
+            // trees-1214 (12-14): the woods behind the freeways' verges and on the wooded land (CityTrees.cs, THE WOODS)
+            Register(new LabRow
+            {
+                id = "citywoods", group = LabGroup.World, name = "WOODS ALONG THE FREEWAYS", when = LabWhen.BuiltIn,
+                look = "DEFAULT WALLS since trees-1214 (12-14). Built into the city tiles (PSX_CITY_WOODS=0 OLD, 1 WALLS, 2 WALLS + WOODS): behind a freeway's mown verge, and behind its ramps, a low leafy edge of young trees and rows of tall ones behind it, pines among the hardwoods, on every piece of ground that is not built, paved or water, on both sides; the median, the ground between two carriageways and the ramps' gores stay grass. WALLS: every other tree stays where it was. WALLS + WOODS: wooded land also plants a stem per 40 m2 of canopy (was 95), streets and yards one per 70 m2, and a tile may hold 960 trees (was 400). OLD: two thin rows, and only where the canopy map's 60 m cell at the road's edge read 20 % or more. A city bake.",
+                env = new[] { "PSX_CITY_WOODS" }, requires = "CityTrees.WoodsOn",
+                builtValue = () => PSXRacing.City.CityTrees.WoodsLevel == 2 ? "WALLS + WOODS" : PSXRacing.City.CityTrees.WoodsLevel == 1 ? "WALLS" : "OFF",
+            });
             // city rail (12-04): the mapped railroad track (CityRail.cs)
             Register(new LabRow
             {
