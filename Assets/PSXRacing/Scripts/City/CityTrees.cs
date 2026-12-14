@@ -149,10 +149,11 @@ namespace PSXRacing.City
         //  PSX_CITY_WOODS=0 / 1 / 2 (WoodsLevel). Built into the city tiles:
         //  a city bake.
         // ------------------------------------------------------------------
-        /// <summary>THE LEVEL (PSX_CITY_WOODS): 0 the old planting; 1 THE EDGES (round 2, below: a wood's edge behind
+        /// <summary>THE LEVEL (PSX_CITY_WOODS): 0 the old planting; 1 THE EDGES (rounds 2 and 3, below: a wood's edge behind
         /// every freeway's and ramp's verge, the trees deep in a wood as cards; every other tree as the old planting);
         /// 2 THE EDGES ON EVERY ROAD (the same edge where forest stands behind any road, and street rows). The default
-        /// is <see cref="WoodsDefaultLevel"/>, set by the round's measures (HANDOFF, TREES-1214 round 2). Round 1's wall
+        /// is <see cref="WoodsDefaultLevel"/>, set by the rounds' measures (HANDOFF, TREES-1214 rounds 2 and 3). Round 2's look
+        /// is PSX_CITY_WOODS_STYLE=2 (WoodsRound3Default). Round 1's wall
         /// (a skirt of two and two rows of models) is still PSX_CITY_WOODS_STYLE=1.</summary>
         public static int WoodsLevel { get; private set; }
         public const int WoodsDefaultLevel = 1;
@@ -189,12 +190,37 @@ namespace PSXRacing.City
         //  clear stem is above it; every reader asks stem > 0 or <= 0), so
         //  the tile file's format does not change.
         // ------------------------------------------------------------------
-        /// <summary>1 round 1's wall, 2 round 2's edge.</summary>
+        // ------------------------------------------------------------------
+        //  ROUND 3 (trees-1214, 2026-12-14; the coordinator on round 2's sheet:
+        //  the edge is closed from the grass up, but his wall is PINE - dark, one
+        //  colour, even-topped - ours mottled broadleaf with bright young trees
+        //  in the skirt, open in winter, and the hidden-sign count rose).
+        //  WoodsStyle 3 is round 2's planting with
+        //    * NOTHING HIDDEN: in a tile that holds an edge no tree at all stands
+        //      within reach of a guide, exit or bridge sign's line from its
+        //      driver - the tile's own signs' and the next tiles' (a face is read
+        //      from 150 m up the road: CitySigns.GuideSightLines); an edge's skirt
+        //      keeps 9 m off, its tall and backdrop trees 11 m, any other tree 12;
+        //    * THE WALL IS PINE: the edge's own rows take more than half pine by
+        //      the land cover's class (WoodsWallPine), the near backdrop row all
+        //      pine, the far one a pine and a low hardwood filler;
+        //    * THE EVEN TOP: tall row 20 to 22.5 m, pine backdrop 21.5 to 24 m;
+        //    * the skirt's models are the kit's dark evergreen saplings and the
+        //      edge stands on a forest floor (both CityMeshTrees: no bake data).
+        //  The same sign rule runs in WoodsStyle 2 (a fault, not a look).
+        // ------------------------------------------------------------------
+        /// <summary>1 round 1's wall, 2 round 2's edge, 3 round 3's (round 2's planting; the look: WoodsR3).</summary>
         public static int WoodsStyle;
         public static int WoodsBackRows;
         public static bool WoodsAllRoads, WoodsDeepCards;
         /// <summary>Round 2 is level 1 (the default level); round 1's wall is then gone from the levels.</summary>
         public const bool WoodsRound2Default = true;
+        /// <summary>Round 3's look is the default edge (set by the round's own checks; false: round 2's look stays).</summary>
+        public const bool WoodsRound3Default = true;
+        /// <summary>Round 3's look is on (the pines, the dark skirt, the even top, the forest floor).</summary>
+        public static bool WoodsR3 => WoodsOn && WoodsStyle >= 3;
+        /// <summary>An edge keeps off the sight lines of the NEXT tiles' guide signs too (round 3; tools switch it off to show round 2 as it shipped).</summary>
+        public static bool WoodsSignNeighbours = true;
         /// <summary>Level 1 plants the edges on every road and the street rows too (set by the round's cost measure).</summary>
         public const bool WoodsAllRoadsAtOne = false;
         /// <summary>A tree's part, carried in Tree.stem: the skirt, the tall row, a backdrop tree deep in a wood, a backdrop row behind an edge
@@ -205,7 +231,15 @@ namespace PSXRacing.City
         /// <summary>Model trees (not backdrop cards) a tile may hold with the woods on: what CityMeshTrees' slot holds.</summary>
         public const int WoodsModelCap = 640;
 
-        static float skirtH, tallK = 1f;
+        static float skirtH, tallK = 1f, fixH;
+        /// <summary>(round 3) The pine share of an edge's own rows by land cover: deciduous or none, mixed, evergreen (PSX_CITY_WOODS_WALLPINE="a,b,c").</summary>
+        public static readonly float[] WoodsWallPine = EnvF3("PSX_CITY_WOODS_WALLPINE", 0.55f, 0.75f, 0.90f);
+        /// <summary>(round 3) How an edge's tall-row PINE is drawn: 0 the kit's model through the forest's levels (round 2; THE DEFAULT: by
+        /// picture a card 20 m from the lane is coarse beside the models, and the owned pine's picture failed its light match), 1 a card at every
+        /// distance (one form; CityMeshTrees gives it the owned pine's picture when the kit has it). PSX_CITY_WOODS_PINEFORM.</summary>
+        public static int WoodsPineForm = EnvI("PSX_CITY_WOODS_PINEFORM", 0);
+        /// <summary>A tall-row pine drawn as a card (IsCard).</summary>
+        public const float StemPineRow = -5f;
         static int classNow;
         /// <summary>What the edges planted since a tool last cleared it: skirt, tall row, backdrop row, street row, deep trees made backdrop.</summary>
         public static readonly int[] EdgeCount = new int[5];
@@ -224,19 +258,20 @@ namespace PSXRacing.City
             WoodsOn = WoodsLevel > 0;
             bool r2 = WoodsLevel == 2 || (WoodsLevel == 1 && WoodsRound2Default);
             bool dense = WoodsLevel == 2 && WoodsRound2Default;
-            WoodsStyle = EnvI("PSX_CITY_WOODS_STYLE", r2 ? 2 : 1);
+            // (round 3 is round 2's edge with the look of THE DARK EVEN MASS below; PSX_CITY_WOODS_STYLE=2 is round 2's look, 1 round 1's wall)
+            WoodsStyle = EnvI("PSX_CITY_WOODS_STYLE", r2 ? (WoodsRound3Default ? 3 : 2) : 1);
             // (level 2 is level 1's edge on every road and the street rows: what the round measured as "r2all")
-            WoodsWallRows = EnvI("PSX_CITY_WOODS_ROWS", WoodsStyle == 2 ? 1 : 2);
-            WoodsBackRows = EnvI("PSX_CITY_WOODS_BACKROWS", WoodsStyle == 2 ? 2 : 0);
+            WoodsWallRows = EnvI("PSX_CITY_WOODS_ROWS", WoodsStyle >= 2 ? 1 : 2);
+            WoodsBackRows = EnvI("PSX_CITY_WOODS_BACKROWS", WoodsStyle >= 2 ? 2 : 0);
             // (the coordinator, 12-14 10:35: the freeway wall first; the other roads once it passes. Level 2 has them; level 1
             // only with WoodsAllRoadsAtOne. PSX_CITY_WOODS_ALLROADS=0 / 1 overrides.)
             string ar = System.Environment.GetEnvironmentVariable("PSX_CITY_WOODS_ALLROADS");
-            WoodsAllRoads = WoodsStyle == 2 && (ar == "1" || (ar != "0" && (dense || WoodsAllRoadsAtOne)));
-            WoodsDeepCards = WoodsStyle == 2 && System.Environment.GetEnvironmentVariable("PSX_CITY_WOODS_DEEPCARDS") != "0";
+            WoodsAllRoads = WoodsStyle >= 2 && (ar == "1" || (ar != "0" && (dense || WoodsAllRoadsAtOne)));
+            WoodsDeepCards = WoodsStyle >= 2 && System.Environment.GetEnvironmentVariable("PSX_CITY_WOODS_DEEPCARDS") != "0";
             WoodsM2 = EnvF("PSX_CITY_WOODS_M2", CrownM2);
             WoodsYardM2 = EnvF("PSX_CITY_WOODS_YARD_M2", CrownM2);
             WoodsMaxPerTile = EnvI("PSX_CITY_WOODS_CAP", MaxPerTile);
-            WoodsHardCap = EnvI("PSX_CITY_WOODS_HARDCAP", WoodsStyle == 2 ? 1600 : 640);
+            WoodsHardCap = EnvI("PSX_CITY_WOODS_HARDCAP", WoodsStyle >= 2 ? 1600 : 640);
         }
         /// <summary>THE SKIRT: in front of the wall's first row a row of young trees, leaves to the ground, two a
         /// station (the owner's photos: the wood's edge is low and leafy, the tall stems stand behind it; a wall of
@@ -266,6 +301,16 @@ namespace PSXRacing.City
         {
             var s = System.Environment.GetEnvironmentVariable(k);
             return s != null && float.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v) ? v : d;
+        }
+        static float[] EnvF3(string k, float a, float b, float c)
+        {
+            var r = new[] { a, b, c };
+            var s = System.Environment.GetEnvironmentVariable(k);
+            if (string.IsNullOrEmpty(s)) return r;
+            var p = s.Split(',');
+            for (int i = 0; i < 3 && i < p.Length; i++)
+                if (float.TryParse(p[i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v)) r[i] = v;
+            return r;
         }
         /// <summary>The spacing the next tree planted keeps (<see cref="Take"/>).</summary>
         static float spacingNow = MinSpacingM;
@@ -327,10 +372,12 @@ namespace PSXRacing.City
                 if (tt.trees.Count >= WoodsHardCap) { WallWhy[5]++; return false; }
                 // (nothing hidden that must be seen: no edge tree's crown on a guide sign's line from its driver - a skirt tree
                 // keeps WoodsSignClearM off it, a tall or backdrop tree, whose crown is 5 to 8 m out, WoodsSignClearTallM)
-                if (NearSignLine(p, part == StemSkirt ? WoodsSignClearM : WoodsSignClearTallM)) { WallWhy[3]++; return false; }
+                // (round 3: the skirt is 7 to 9 m young pine, wider than round 2's young beech: 9 m - I-85's ramp sign #5 stood a third covered)
+                if (NearSignLine(p, part == StemSkirt ? (WoodsR3 ? WoodsSignClearSkirt3M : WoodsSignClearM) : WoodsSignClearTallM)) { WallWhy[3]++; return false; }
                 wallNow = part != 0f; wallRow = row; skirtNow = part == StemSkirt; skirtH = h; tallK = tall; spacingNow = spacing;
+                fixH = part != StemSkirt && part != 0f ? h : 0f;
                 bool ok = TryPlant(map, occ, tt, p, pc.edge, st, 2800 + side * 3 + salt, 0f, distUp, -1f);
-                wallNow = false; wallRow = 0; skirtNow = false; skirtH = 0f; tallK = 1f; spacingNow = MinSpacingM;
+                wallNow = false; wallRow = 0; skirtNow = false; skirtH = 0f; tallK = 1f; fixH = 0f; spacingNow = MinSpacingM;
                 if (ok)
                 {
                     if (part != 0f) MarkLast(tt, part);
@@ -359,20 +406,40 @@ namespace PSXRacing.City
             // THE TALL ROWS: forest trees, models
             float offR = off0 + (kind == 0 ? 5.2f : 3.6f);
             int rows = kind == 0 ? WoodsWallRows : 1;
+            // (round 3) THE EVEN TOP: the tall row 20 to 22.5 m, the backdrop rows behind it 21.5 to 24 m (his wall's top is nearly level)
+            bool r3 = WoodsR3 && kind == 0;
             for (int r = 0; r < rows; r++)
-                if (edgeModels < WoodsEdgeModelCap && Try(offR + r * WoodsRowM + J(70 + r) * WoodsJitterM, (r & 1) * 0.5f - 0.25f + (J(80 + r) - 0.5f) * 0.4f, 70 + r, StemWallRow, 0f, 1f, r, WoodsSpacingM))
-                { edgeModels++; EdgeCount[1]++; }
+                if (edgeModels < WoodsEdgeModelCap && Try(offR + r * WoodsRowM + J(70 + r) * WoodsJitterM, (r & 1) * 0.5f - 0.25f + (J(80 + r) - 0.5f) * 0.4f, 70 + r, StemWallRow, r3 ? Mathf.Lerp(20f, 22.5f, J(75 + r)) : 0f, 1f, r, WoodsSpacingM))
+                {
+                    EdgeCount[1]++;
+                    // (round 3) a tall-row PINE is a card at every distance: one form, nothing to pop (CityMeshTrees draws it with
+                    // the owned pine's picture when the kit has it); a hardwood is a model, as before
+                    int last = tt.trees.Count - 1;
+                    if (r3 && WoodsPineForm == 1 && tt.trees[last].species == Species.Pine && tt.trees[last].stem == StemWallRow)
+                    { var pt = tt.trees[last]; pt.stem = StemPineRow; tt.trees[last] = pt; }
+                    else edgeModels++;
+                }
             // THE BACKDROP ROWS: cards at every distance, two a station, taller than the game's own cards
             int back = kind == 0 ? WoodsBackRows : Mathf.Min(WoodsBackRows, 2);
             float offB = offR + rows * WoodsRowM - 1f;
             for (int b = 0; b < back; b++)
                 for (int k = 0; k < 2; k++)
-                    if (Try(offB + b * 4.6f + J(90 + b * 2 + k) * 1.5f, (k + ((b & 1) * 0.5f)) / 2f - 0.5f + (J(110 + b * 2 + k) - 0.5f) * 0.3f, 90 + b * 2 + k, StemBackRow, 0f, 1.4f, 1 + b, 3.6f))
+                {
+                    // (round 3) THE TOP LINE IS PINE: the near backdrop row all pine, 21.5 to 24 m; the far row a pine and a
+                    // HARDWOOD FILLER of 15.5 to 18.5 m - a full round crown below the top line, which closes what the pines'
+                    // open crowns leave (by picture: with pines alone the sky showed through beside the seat; the hardwood
+                    // cards at the top line stood out bright and coarse over the tall row)
+                    bool filler = r3 && b == 1 && k == 0;
+                    forceSpecies = r3 ? (int)(filler ? Species.Hardwood : Species.Pine) : -1;
+                    float bh = !r3 ? 0f : filler ? Mathf.Lerp(15.5f, 18.5f, J(120 + b * 2 + k)) : Mathf.Lerp(21.5f, 24f, J(120 + b * 2 + k));
+                    if (Try(offB + b * 4.6f + J(90 + b * 2 + k) * 1.5f, (k + ((b & 1) * 0.5f)) / 2f - 0.5f + (J(110 + b * 2 + k) - 0.5f) * 0.3f, 90 + b * 2 + k, StemBackRow, bh, r3 ? 1f : 1.4f, 1 + b, 3.6f))
                         EdgeCount[2]++;
+                    forceSpecies = -1;
+                }
         }
         static readonly List<(Vector2 a, Vector2 b)> signLines = new List<(Vector2, Vector2)>(16);
         // (the lines are the TILE'S OWN signs': a sign read from the next tile is not known when this one is planted)
-        const float WoodsSignClearM = 6f, WoodsSignClearTallM = 11f;
+        const float WoodsSignClearM = 6f, WoodsSignClearSkirt3M = 9f, WoodsSignClearTallM = 11f, WoodsSignClearAllM = 12f;
         static bool NearSignLine(Vector2 p, float clear)
         {
             foreach (var (a, b) in signLines) if (RoadsideOccupancy.DistToSeg(p, a, b) < clear) return true;
@@ -638,6 +705,7 @@ namespace PSXRacing.City
             StepNow = "mask";
 
             // what the canopy asks for, square by square, and the tile's cap
+            signLines.Clear();   // (the edges' sign lines are this tile's own: none of the last tile's)
             float wanted = 0f;
             if (trees)
                 for (int z = 0; z < Squares; z++)
@@ -754,7 +822,7 @@ namespace PSXRacing.City
             }
             // THE WOODS (trees-1214): the wall several rows deep on every free cell behind the clear zone,
             // whatever the cell's canopy reads and over the square's count; the median side and the gores stay grass
-            else if (WoodsStyle == 2)
+            else if (WoodsStyle >= 2)
             {
                 // ROUND 2, THE EDGES: a freeway's wall, a wood's edge on any other road, a street row (PlantEdge)
                 // the lines the tile's guide, exit and bridge signs are read along (CitySigns.Face.viewer): the edges keep off them
@@ -763,6 +831,8 @@ namespace PSXRacing.City
                     foreach (var sf in tt.signs.faces)
                         if (sf.kind == CitySigns.Kind.Gantry || sf.kind == CitySigns.Kind.Guide || sf.kind == CitySigns.Kind.Bridge)
                             signLines.Add((new Vector2(sf.viewer.x, sf.viewer.z), new Vector2(sf.centre.x, sf.centre.z)));
+                // (round 3) and the lines of the signs that stand in the next tiles: a face is read from 150 m up the road
+                if (WoodsSignNeighbours && tt.signs != null) CitySigns.GuideSightLines(map, trims, min, min + Vector2.one * CityMeshes.TileSize, signLines);
                 int edgeModels = 0;
                 foreach (var pc in occ.pieces)
                 {
@@ -947,7 +1017,7 @@ namespace PSXRacing.City
             // CITY RAIL (12-04 follow-up): the trees planted as if no track were there; those standing on a drawn bed leave,
             // every other tree keeps its place, species and size; then the bed joins the mask for the understory
             if (CityRail.On) { CityRail.DropTrees(map, trims, buildings, tt.trees, tx, tz); CityRail.MarkOccupancy(map, trims, buildings, occ, tx, tz); }
-            if (WoodsOn && WoodsStyle == 2) CapModels(tt);
+            if (WoodsOn && WoodsStyle >= 2) CapModels(tt);
             clock.Stop(); yield return 0; clock.Start();
             BuildMesh(tt);
             StepNow = "mesh";
@@ -1150,6 +1220,11 @@ namespace PSXRacing.City
                              float canopy, float distUp, float nearRoad)
         {
             if (WoodsOn && tt.trees.Count >= WoodsHardCap) return false;   // (the woods: what a tile's slot holds)
+            // (round 3) NOTHING HIDDEN: in a tile that holds an edge, no tree at all on a guide sign's line from its driver. The
+            // edge changes which of the tile's other trees are planted, and one of those stood on a line the old planting
+            // had left clear (I-85's loop ramp chevrons, I-485's ground signs: CityRefSpots SIGN LOOK). An edge tree has
+            // its own distances (PlantEdge).
+            if (WoodsOn && WoodsStyle >= 2 && WoodsSignNeighbours && !wallNow && tt.lined > 0 && signLines.Count > 0 && NearSignLine(p, WoodsSignClearAllM)) { WallWhy[3]++; return false; }
             for (int attempt = 0; attempt < 2; attempt++)
             {
                 byte b = occ.At(p);
@@ -1193,7 +1268,7 @@ namespace PSXRacing.City
             // (round 2) a BACKDROP ROW tree wears a billboard whose leaves come low (the kit's low-reach table): a painted
             // bare trunk behind the wall is a trunk seen from the seat. One of the species' cells that paint leaves a
             // quarter of the card out by 15 % of its height, if it has any.
-            if (tallK != 1f && reachTable != null)
+            if ((tallK != 1f || fixH > 0f) && reachTable != null)
             {
                 int nLow = 0;
                 for (int c = 0; c < cells.Length; c++) if (LowReach(reachTable, cells[c], 0.15f) >= 0.25f) nLow++;
@@ -1212,6 +1287,8 @@ namespace PSXRacing.City
             if (young) h *= 0.55f + 0.2f * Hash01(gx, gz, 500 + k);
             // (round 2) a skirt tree's own height; a backdrop tree taller than the game's cards (the wall's back rows: 16 to 24 m)
             if (skirtNow && skirtH > 0f) h = skirtH;
+            // (round 3) THE EVEN TOP: a tall-row or backdrop tree of an edge stands as tall as the edge asks (his wall's top is nearly level)
+            else if (fixH > 0f) h = fixH;
             else if (!young && tallK != 1f) h *= Conifer(sp) ? 1f + (tallK - 1f) * 0.4f : tallK;
             float ground = CityMeshes.LatticeAt(map, p.x, p.y) - SinkM;
 
@@ -1268,14 +1345,25 @@ namespace PSXRacing.City
         }
 
         /// <summary>The species a spot calls for (the plan's WP-08 list).</summary>
+        /// <summary>(round 3) The species the next tree planted is, whatever its place says (an edge's backdrop rows); -1: none.</summary>
+        static int forceSpecies = -1;
         static Species SpeciesAt(CityMap map, RoadsideOccupancy occ, Vector2 p, float road, int edge, float distUp, float roll, bool wall)
         {
+            if (forceSpecies >= 0) return (Species)forceSpecies;
             // a freeway's tree wall: the broad hardwoods mostly (a pine's crown
             // is a third of one, and a wall of them is a picket fence)
             // (the woods: behind the front row the owner's photos' mix, pines among the hardwoods)
             // (round 2) the pine share the land cover's forest class gives: evergreen forest mostly pine, mixed four in ten,
             // deciduous one in ten; no forest class (developed land with trees): the wall's own mix
-            if (wall && WoodsOn && WoodsStyle == 2 && classNow != CityCanopy.ClassNone)
+            // (round 3) THE WALL IS PINE (his photo 1; a real hardwood edge opens in winter, a pine wall does not): the edge's own
+            // rows take a higher pine share than the wood behind them - evergreen forest nine in ten, mixed three in four,
+            // deciduous and unclassed ground with trees a little over half (WoodsWallPine; the land cover still orders them)
+            if (wall && WoodsR3)
+            {
+                float pine3 = classNow == CityCanopy.ClassEvergreen ? WoodsWallPine[2] : classNow == CityCanopy.ClassMixed ? WoodsWallPine[1] : WoodsWallPine[0];
+                return roll < 0.01f ? Species.Bare : roll < 0.01f + pine3 ? Species.Pine : Species.Hardwood;
+            }
+            if (wall && WoodsOn && WoodsStyle >= 2 && classNow != CityCanopy.ClassNone)
             {
                 float pine = classNow == CityCanopy.ClassEvergreen ? 0.75f : classNow == CityCanopy.ClassMixed ? 0.40f : 0.10f;
                 return roll < 0.02f ? Species.Bare : roll < 0.02f + pine ? Species.Pine : Species.Hardwood;

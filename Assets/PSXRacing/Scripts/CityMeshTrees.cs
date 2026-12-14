@@ -90,7 +90,7 @@ namespace PSXRacing.City
         /// <summary>Plants a slot holds (a tile plants at most CityTrees.MaxPerTile,
         /// plus its street trees).</summary>
         // (trees-1214: with the woods on a tile plants up to CityTrees.WoodsHardCap)
-        static int PerSlot => !CityTrees.WoodsOn ? 480 : CityTrees.WoodsStyle == 2 ? CityTrees.WoodsModelCap + 24 : Mathf.Max(480, CityTrees.WoodsHardCap + 24);
+        static int PerSlot => !CityTrees.WoodsOn ? 480 : CityTrees.WoodsStyle >= 2 ? CityTrees.WoodsModelCap + 24 : Mathf.Max(480, CityTrees.WoodsHardCap + 24);
 
         /// <summary>COST TOOLS (trees-1214): a second pooled forest filled with ANOTHER planting of the live tiles
         /// (the plants given by tile key, <paramref name="perSlot"/> a slot), sharing their card renderers - so an
@@ -593,11 +593,94 @@ namespace PSXRacing.City
         // skirt's trees stand 2.2 m apart, so the bushes close the wood's face from the grass up and hide the feet of
         // the trunks behind. Cards in one mesh a tile, like the backdrop: no model, nothing to pop.
         public const string BrushName = "TreesBrush";
-        sealed class Extra { public MeshRenderer mr; public Mesh mesh; public bool brush; public int count; }
+        // (trees-1214 round 3) THE WALL'S PINES: the pine cards of an edge's own rows (its tall row's pines and its backdrop
+        // rows' pines) in a mesh of their own, wearing the kit's card atlas with THE OWNED PINE in its pine cells
+        // (CityTreeKit.cardAtlasWall: the Mountain Environment pine's own picture, made by the kit build when the pack's
+        // files are staged). One form at every distance, like the backdrop. A kit without the pine: they stay in the
+        // backdrop's mesh with the city's own pine cells.
+        public const string PinesName = "TreesPines";
+        /// <summary>PSX_CITY_WOODS_PINECARDS=1: the wall's pine cards wear the owned pine's picture. DEFAULT OFF: it FAILED its light
+        /// match (CityRefSpots LIGHT MATCH, I-485 west, the cards against the broadleaf models beside them, at the gain that
+        /// matches their mean luma at noon: lit third / shaded third 75 / 54 against 111 / 21 - flat; saturation 0.89
+        /// against 0.48 and blue 12 against 41 - a vivid yellow-green; at dusk brighter than its neighbours (46 against 39),
+        /// at night darker (23 against 38)) and by picture reads as a row of pale bare boles under flat green tops.</summary>
+        public static bool PineCards = System.Environment.GetEnvironmentVariable("PSX_CITY_WOODS_PINECARDS") == "1";
+        /// <summary>The wall pine cards' albedo gain over the kit atlas (the round's light match; the tile cards' own is CardGain).</summary>
+        public static float PineCardGain = ReadF("PSX_CITY_PINE_CARDGAIN", 1.0f);
+        /// <summary>The wall pine cards' tint over the kit atlas (PSX_CITY_PINE_CARDTINT="r,g,b"): the owned pine's needles read yellow-green and
+        /// bright as a card beside the city's broadleaf models; set by the round's light match (CityRefSpots LIGHT MATCH).</summary>
+        public static Color PineCardTint = ReadRgb("PSX_CITY_PINE_CARDTINT", new Color(1f, 1f, 1f));
+        static Color ReadRgb(string k, Color d)
+        {
+            var s = System.Environment.GetEnvironmentVariable(k);
+            if (string.IsNullOrEmpty(s)) return d;
+            var p = s.Split(',');
+            if (p.Length == 3 && float.TryParse(p[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float r)
+                && float.TryParse(p[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float g)
+                && float.TryParse(p[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float b)) return new Color(r, g, b, 1f);
+            return d;
+        }
+        public static bool PineCardsSmooth = System.Environment.GetEnvironmentVariable("PSX_CITY_PINE_CARDSMOOTH") != "0";
+        Material[] wallMats;
+        /// <summary>Wall pine cards standing in the live tiles (tools).</summary>
+        public int PineCardTrees { get; private set; }
+        public bool WallAtlasOn => WallCardMat(CityTrees.DressNow()) != null;
+
+        Material WallCardMat(int dress)
+        {
+            if (!CityTrees.WoodsR3 || !PineCards || kit == null || kit.cardAtlasWall == null) return null;
+            var ck = CityKit.Get();
+            if (ck == null || ck.trees == null || ck.trees.Length == 0) return null;
+            dress = Mathf.Clamp(dress, 0, ck.trees.Length - 1);
+            if (dress >= kit.cardAtlasWall.Length || kit.cardAtlasWall[dress] == null) return null;
+            // (the city's own card material of the dress, not a tree-match copy of it)
+            var baseMat = cardWas != null && dress < cardWas.Length && cardWas[dress] != null ? cardWas[dress] : ck.trees[dress];
+            if (baseMat == null) return null;
+            if (wallMats == null || wallMats.Length != ck.trees.Length) wallMats = new Material[ck.trees.Length];
+            if (wallMats[dress] == null)
+            {
+                var m = new Material(baseMat) { name = baseMat.name + " (wall pines)", hideFlags = HideFlags.DontSave };
+                m.mainTexture = kit.cardAtlasWall[dress];
+                var c0 = baseMat.color;
+                m.color = new Color(c0.r * PineCardGain * PineCardTint.r, c0.g * PineCardGain * PineCardTint.g, c0.b * PineCardGain * PineCardTint.b, c0.a);
+                // (the kit's 128 px cell is read smooth, not as blocks: these cards stand 20 m from the lane)
+                if (PineCardsSmooth) kit.cardAtlasWall[dress].filterMode = FilterMode.Bilinear;
+                m.SetVector("_PSXCrownCard", new Vector4(CardLight.x, CardLight.y, 0f, 0f));
+                PSXTexDecode.Stamp(m);
+                wallMats[dress] = m;
+            }
+            return wallMats[dress];
+        }
+
+        // (trees-1214 round 3) THE FOREST FLOOR: under an edge's own trees the ground is the wood's floor, not the verge's lawn - a
+        // patch of the game's bark mulch (the median beds' ground, CityKit's MedianBed: mulch_dirt_6_city, world-planar 4 m a
+        // repeat as the beds lay it) darkened to leaf litter, under every skirt, tall-row and backdrop-row tree, laid on the
+        // ground's own lattice a few centimetres up. One mesh a tile; patches overlap (the same texel at the same place).
+        public const string FloorName = "TreesFloor";
+        public static bool FloorOn = System.Environment.GetEnvironmentVariable("PSX_CITY_WOODS_FLOOR") != "0";
+        public static Color FloorTint = ReadRgb("PSX_CITY_WOODS_FLOORTINT", new Color(0.40f, 0.38f, 0.31f));
+        const float FloorLiftM = 0.06f, FloorRepeatM = 4f;
+        Material floorMat;
+        public int FloorPatches { get; private set; }
+        Material FloorMat()
+        {
+            if (floorMat != null) return floorMat;
+            var ck = CityKit.Get();
+            var b = ck != null ? ck.MaterialFor(CityMeshes.Slot.MedianBed) : null;
+            if (b == null) return null;
+            floorMat = new Material(b) { name = b.name + " (wood floor)", hideFlags = HideFlags.DontSave };
+            var c0 = b.color;
+            floorMat.color = new Color(c0.r * FloorTint.r, c0.g * FloorTint.g, c0.b * FloorTint.b, c0.a);
+            return floorMat;
+        }
+
+        /// <summary>An extra mesh of a tile: 0 the backdrop cards, 1 the brush, 2 the wall's pine cards, 3 the forest floor.</summary>
+        sealed class Extra { public MeshRenderer mr; public Mesh mesh; public int kind; public int count; }
         readonly Dictionary<long, List<Extra>> extrasOf = new Dictionary<long, List<Extra>>();
         static readonly List<Vector3> bdV = new List<Vector3>(4096), bdN = new List<Vector3>(4096);
         static readonly List<Vector2> bdUv = new List<Vector2>(4096);
         static readonly List<int> bdT = new List<int>(6144);
+        static readonly List<CityTrees.Tree> bdPines = new List<CityTrees.Tree>(256), bdRest = new List<CityTrees.Tree>(1024);
         /// <summary>Backdrop trees and brush bushes standing in the live tiles (tools).</summary>
         public int BackdropTrees { get; private set; }
         public int BrushBushes { get; private set; }
@@ -608,14 +691,22 @@ namespace PSXRacing.City
             if (!extrasOf.TryGetValue(key, out var list)) return;
             foreach (var x in list)
             {
-                if (x.brush) BrushBushes -= x.count; else BackdropTrees -= x.count;
+                if (x.kind == 1) BrushBushes -= x.count; else if (x.kind == 2) PineCardTrees -= x.count; else if (x.kind == 3) FloorPatches -= x.count; else BackdropTrees -= x.count;
                 if (x.mesh != null) { if (Application.isPlaying) Destroy(x.mesh); else DestroyImmediate(x.mesh); }
                 if (x.mr != null) { if (Application.isPlaying) Destroy(x.mr.gameObject); else DestroyImmediate(x.mr.gameObject); }
             }
             extrasOf.Remove(key);
         }
 
-        void StandExtra(long key, Transform tile, int tx, int tz, string name, bool brush, int count)
+        Material ExtraMat(int kind, int dress)
+        {
+            if (kind == 1) return CityUnderstory.MaterialFor(dress);
+            if (kind == 3) return FloorMat();
+            if (kind == 2) { var w = WallCardMat(dress); if (w != null) return w; }
+            return CityTrees.MaterialFor(dress);
+        }
+
+        void StandExtra(long key, Transform tile, int tx, int tz, string name, int kind, int count)
         {
             var m = new Mesh { name = name, hideFlags = HideFlags.DontSave };
             if (bdV.Count > CityTrees.MaxU16Vertices) m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
@@ -627,15 +718,15 @@ namespace PSXRacing.City
             go.transform.position = new Vector3(tx * CityMeshes.TileSize, 0f, tz * CityMeshes.TileSize);
             go.AddComponent<MeshFilter>().sharedMesh = m;
             var mr = go.AddComponent<MeshRenderer>();
-            var mat = brush ? CityUnderstory.MaterialFor(CityTrees.DressNow()) : CityTrees.MaterialFor(CityTrees.DressNow());
+            var mat = ExtraMat(kind, CityTrees.DressNow());
             mr.sharedMaterial = mat;
             mr.enabled = mat != null;
             // (the tile's own card mesh casts these trees' sun shadows, as it does for every tree; the understory casts none)
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             mr.receiveShadows = false;
-            if (!extrasOf.TryGetValue(key, out var list)) extrasOf[key] = list = new List<Extra>(2);
-            list.Add(new Extra { mr = mr, mesh = m, brush = brush, count = count });
-            if (brush) BrushBushes += count; else BackdropTrees += count;
+            if (!extrasOf.TryGetValue(key, out var list)) extrasOf[key] = list = new List<Extra>(3);
+            list.Add(new Extra { mr = mr, mesh = m, kind = kind, count = count });
+            if (kind == 1) BrushBushes += count; else if (kind == 2) PineCardTrees += count; else if (kind == 3) FloorPatches += count; else BackdropTrees += count;
         }
 
         void StandBackdrop(long key, int tx, int tz, List<CityTrees.Tree> cards, List<CityTrees.Tree> models)
@@ -646,14 +737,61 @@ namespace PSXRacing.City
             if (tile == null) return;
             if (cards != null && cards.Count > 0)
             {
-                CityTrees.CardData(cards, tx, tz, bdV, bdN, bdUv, bdT);
-                StandExtra(key, tile, tx, tz, BackdropName, false, cards.Count);
+                // (round 3) the edge's own pine cards apart, when the kit holds the owned pine's picture for them
+                bdPines.Clear(); bdRest.Clear();
+                bool split = WallCardMat(CityTrees.DressNow()) != null;
+                foreach (var t in cards)
+                    if (split && t.species == CityTrees.Species.Pine && (t.stem == CityTrees.StemBackRow || t.stem == CityTrees.StemPineRow)) bdPines.Add(t);
+                    else bdRest.Add(t);
+                if (bdRest.Count > 0)
+                {
+                    CityTrees.CardData(bdRest, tx, tz, bdV, bdN, bdUv, bdT);
+                    StandExtra(key, tile, tx, tz, BackdropName, 0, bdRest.Count);
+                }
+                if (bdPines.Count > 0)
+                {
+                    CityTrees.CardData(bdPines, tx, tz, bdV, bdN, bdUv, bdT);
+                    StandExtra(key, tile, tx, tz, PinesName, 2, bdPines.Count);
+                }
+            }
+            // (round 3) THE FOREST FLOOR under the edge's own trees
+            if (CityTrees.WoodsR3 && FloorOn && world.Map != null && FloorMat() != null)
+            {
+                bdV.Clear(); bdN.Clear(); bdUv.Clear(); bdT.Clear();
+                var fo = new Vector3(tx * CityMeshes.TileSize, 0f, tz * CityMeshes.TileSize);
+                var fmap = world.Map;
+                int patches = 0;
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    var list = pass == 0 ? models : cards;
+                    if (list == null) continue;
+                    foreach (var t in list)
+                    {
+                        float half;
+                        if (t.stem == CityTrees.StemSkirt) half = 1.9f;
+                        else if (t.stem == CityTrees.StemWallRow || t.stem == CityTrees.StemPineRow || t.stem == CityTrees.StemBackRow) half = 4.2f;
+                        else continue;
+                        int v0 = bdV.Count;
+                        for (int c = 0; c < 4; c++)
+                        {
+                            float px = t.foot.x + ((c & 1) == 0 ? -half : half), pz = t.foot.z + ((c & 2) == 0 ? -half : half);
+                            bdV.Add(new Vector3(px - fo.x, CityMeshes.LatticeAt(fmap, px, pz) + FloorLiftM, pz - fo.z));
+                            bdN.Add(Vector3.up);
+                            bdUv.Add(new Vector2(px / FloorRepeatM, pz / FloorRepeatM));
+                        }
+                        bdT.Add(v0); bdT.Add(v0 + 2); bdT.Add(v0 + 1); bdT.Add(v0 + 1); bdT.Add(v0 + 2); bdT.Add(v0 + 3);
+                        patches++;
+                    }
+                }
+                if (patches > 0) StandExtra(key, tile, tx, tz, FloorName, 3, patches);
             }
             if (!BrushOn) return;
             bdV.Clear(); bdN.Clear(); bdUv.Clear(); bdT.Clear();
             var origin = new Vector3(tx * CityMeshes.TileSize, 0f, tz * CityMeshes.TileSize);
             int bushes = 0;
-            // (the skirt's, the tall row's and the edge's backdrop rows' trees: not the trees deep in a wood, which no road sees)
+            // (the skirt's and the tall row's trees - a tall-row pine is a card since round 3 - not the backdrop rows' nor the
+            // trees deep in a wood. MEASURED, I-485 west at 3832 x 2054: bushes under the backdrop rows too and a skirt line
+            // of 9 to 12 m trees took the edge from +2.7 to +4.0 ms of the editor's frame for 2 points of the far side's band)
             for (int pass = 0; pass < 2; pass++)
             {
                 var list = pass == 0 ? models : cards;
@@ -661,9 +799,7 @@ namespace PSXRacing.City
                 foreach (var t in list)
                 {
                     bool skirt = t.stem == CityTrees.StemSkirt;
-                    // (MEASURED, I-485 west at 3832 x 2054: bushes under the backdrop rows too and a skirt line of 9 to 12 m trees
-                    // took the edge from +2.7 to +4.0 ms of the editor's frame for 2 points of the far side's band: not kept)
-                    if (!skirt && t.stem != CityTrees.StemWallRow) continue;
+                    if (pass == 0 ? (!skirt && t.stem != CityTrees.StemWallRow) : t.stem != CityTrees.StemPineRow) continue;
                     float hsh = CityTrees.Hash01(Mathf.RoundToInt(t.foot.x * 4f), Mathf.RoundToInt(t.foot.z * 4f), 77);
                     var foot = t.foot - origin;
                     foot.y += CityTrees.SinkM;
@@ -671,15 +807,14 @@ namespace PSXRacing.City
                     bushes++;
                 }
             }
-            if (bushes > 0) StandExtra(key, tile, tx, tz, BrushName, true, bushes);
+            if (bushes > 0) StandExtra(key, tile, tx, tz, BrushName, 1, bushes);
         }
 
-        /// <summary>The backdrops and the brush kept in step: a dropped tile's meshes freed, the day's dress worn.</summary>
+        /// <summary>The backdrops, the pines and the brush kept in step: a dropped tile's meshes freed, the day's dress worn.</summary>
         void SyncBackdrops()
         {
             if (extrasOf.Count == 0) return;
-            var mat = CityTrees.MaterialFor(CityTrees.DressNow());
-            var umat = CityUnderstory.MaterialFor(CityTrees.DressNow());
+            int dress = CityTrees.DressNow();
             List<long> gone = null;
             foreach (var kv in extrasOf)
             {
@@ -687,7 +822,7 @@ namespace PSXRacing.City
                 foreach (var x in kv.Value)
                 {
                     if (x.mr == null) { dead = true; continue; }
-                    var want = x.brush ? umat : mat;
+                    var want = ExtraMat(x.kind, dress);
                     if (x.mr.sharedMaterial != want) { x.mr.sharedMaterial = want; x.mr.enabled = want != null; }
                 }
                 if (dead) (gone ??= new List<long>()).Add(kv.Key);

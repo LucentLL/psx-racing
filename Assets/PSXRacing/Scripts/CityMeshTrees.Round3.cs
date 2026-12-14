@@ -62,6 +62,8 @@ namespace PSXRacing.City
         /// damage from the road (2026-11-15 sheet, run 8); pines stay round 2's stand-in (a dark Meadow poplar)
         /// at the site's height until the form is clean.</summary>
         public static bool PineForms = System.Environment.GetEnvironmentVariable("PSX_CT_PINEFORM") == "1";
+        /// <summary>(trees-1214 round 3) The skirt of a freeway wood's edge is the kit's dark evergreen young trees (PSX_CITY_WOODS_SKIRTDARK=0: round 2's young beeches).</summary>
+        public static bool SkirtDark = System.Environment.GetEnvironmentVariable("PSX_CITY_WOODS_SKIRTDARK") != "0";
         public const float BreakawayUnderM = 8.5f;
         public static int Softened, DataTests;
 
@@ -84,7 +86,7 @@ namespace PSXRacing.City
 
         bool round3Ready;
         public bool Round3Ready => round3Ready;
-        int[] g3Street, g3Avenue, g3Pine, g3Myrtle, gSmall, gMedium, gLarge, gForest, gOak, gColumnar, gSnag, gShrub, gPineOld;
+        int[] g3Street, g3Avenue, g3Pine, g3Myrtle, gSmall, gMedium, gLarge, gForest, gOak, gColumnar, gSnag, gShrub, gPineOld, gEdgeDark, gPineReal;
         float[] maxR;
 
         /// <summary>Tools: each fitted tile's sites, one a plant (CtxOf).</summary>
@@ -114,6 +116,9 @@ namespace PSXRacing.City
             gSmall = byRole[(int)CityTreeKit.Role.Small]; gOak = byRole[(int)CityTreeKit.Role.Oak]; gColumnar = byRole[(int)CityTreeKit.Role.Columnar];
             gSnag = byRole[(int)CityTreeKit.Role.Snag]; gShrub = byRole[(int)CityTreeKit.Role.Shrub]; gPineOld = byRole[(int)CityTreeKit.Role.PineStandIn];
             gMedium = Named("beech_tree_01", "beech_tree_02", "02_Poplar", "01_Poplar");
+            // (trees-1214 round 3) the edges' dark evergreen saplings and the owned pine, when the kit was built with them
+            gEdgeDark = Named("beech_tree_00_A_edge", "beech_tree_00_B_edge", "beech_tree_00_C_edge", "beech_tree_00_D_edge");
+            gPineReal = Named("Forest_pine_08", "Forest_pine_09", "Forest_pine_07");
             gLarge = Named("03_Poplar_skan", "04_Poplar_skan", "05_Poplar_skan", "07_Poplar_skan", "beech_tree_03");
             gForest = Named("beech_tree_06", "beech_tree_07", "beech_tree_08", "beech_tree_03", "05_Poplar_skan", "07_Poplar_skan");
             round3Ready = g3Street.Length > 0 && g3Avenue.Length > 0 && gMedium.Length > 0 && gLarge.Length > 0 && gSmall.Length > 0;
@@ -357,6 +362,15 @@ namespace PSXRacing.City
             if (t.stem == CityTrees.StemSkirt)
             {
                 float hs = Mathf.Clamp(t.h * 0.9f, 3.2f, 12.5f);
+                // (round 3) ONE DARK MASS: the skirt is the kit's DARK EVERGREEN SAPLINGS (the small beeches in a dark leaf, in leaf
+                // all year: CTEdgeSaplings), leafy to the grass - not the bright yellow-green young beeches and willows. A kit
+                // without them: the dark pine stand-ins at a young tree's size. (Tried and dropped by picture: the willow bushes
+                // in front read brighter than the beeches; the stand-ins alone show bare feet over the laurel.)
+                if (CityTrees.WoodsR3 && SkirtDark)
+                {
+                    if (gEdgeDark != null && gEdgeDark.Length > 0) St(gEdgeDark, Mathf.Min(hs, 10f), 2.6f, 10f);
+                    else if (gPineOld != null && gPineOld.Length > 0) St(gPineOld, Mathf.Max(hs, 6.5f), 6f, 12.5f);
+                }
                 if (hs < 5.2f && r1 < 0.4f) St(gShrub, Mathf.Min(hs, 4.6f), 2.2f, 5f);
                 St(gSmall, Mathf.Min(hs, 10f), 2.6f, 10f);
                 St(gMedium, Mathf.Max(hs, 6f), 5f, 13f);
@@ -366,6 +380,8 @@ namespace PSXRacing.City
             // its tall row: an edge tree keeps its low branches in the light - the open-grown forms first, the forest's after
             if (t.stem == CityTrees.StemWallRow && sp != CityTrees.Species.Pine)
             {
+                // (round 3) THE EVEN TOP: 19.5 to 22.5 m beside the pine cards' 20 to 22.5 m
+                if (CityTrees.WoodsR3) { St(gLarge, L(19.5f, 22.5f), 12f, 25f); St(gForest, L(19.5f, 22.5f), 12f, 26f); }
                 St(gLarge, L(16f, 23f), 12f, 25f);
                 St(gForest, L(17f, 25f), 12f, 26f);
                 St(gMedium, L(9f, 13f), 5f, 14f);
@@ -381,6 +397,8 @@ namespace PSXRacing.City
             if (sp == CityTrees.Species.Pine)
             {
                 // loblolly and shortleaf: the tallest thing on a lot, the crown high
+                // (round 3) THE EVEN TOP: a wall's tall-row pine 19.5 to 22.5 m, like the hardwoods beside it
+                if (t.stem == CityTrees.StemWallRow && CityTrees.WoodsR3) St(gPineOld, L(19.5f, 22.5f), 12f, 28f);
                 St(PineForms && g3Pine.Length > 0 ? g3Pine : gPineOld, wild ? L(19f, 27f) : L(16f, 24f), 12f, 28f);
                 St(gMedium, L(8f, 12f), 5f, 13f);
                 St(gSmall, L(4.5f, 7f), 2.6f, 8f);

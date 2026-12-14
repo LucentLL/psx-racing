@@ -45,6 +45,9 @@ namespace PSXRacing
             /// limbed up (the lowest branch rings cut, the trunk drawn taller),
             /// as Uptown's grate trees are pruned clear of buses and awnings.</summary>
             Street,
+            /// <summary>(trees-1214 round 3) THE OWNED PINE (the Mountain Environment pack's, the stages' white pine): the city's
+            /// loblolly, in a kit built with the pack's files staged. Picked by name (CityMeshTrees.gPineReal), never by role.</summary>
+            Pine,
         }
 
         /// <summary>Per variant: the triangles of each mesh level (0-2) at
@@ -85,6 +88,9 @@ namespace PSXRacing
         /// draw (CityMeshTrees), so a tree's cards and its meshes are the same trees in the same
         /// leaf. Null entries: the retro atlas as before.</summary>
         public Texture2D[] cardAtlas;
+        /// <summary>(trees-1214 round 3) The card atlas with the OWNED PINE in its three pine cells, per dress (5); null in a kit
+        /// built without the pine's files. Worn by the pine cards of a freeway wood's edge (CityMeshTrees.StandBackdrop).</summary>
+        public Texture2D[] cardAtlasWall;
         /// <summary>The MEDIUM level distances (ForestDetailPrefs and PopFix scale
         /// them as the stages').</summary>
         public float lod0To = 65f, lod1To = 140f, meshRange = 240f, farRange = 1200f;

@@ -274,6 +274,10 @@ namespace PSXRacing.EditorTools
             // ---- ROUND 3: Charlotte's forms (round street trees, avenue oaks, pines, crape myrtles) ----
             var groups3 = new List<byte>();
             CTRound3(list, names, roles, groups3);
+            // ---- (trees-1214 round 3) THE OWNED PINE, when its files are staged: the city's loblolly ----
+            CTCityPines(list, names, roles, groups3);
+            // ---- (trees-1214 round 3) the woods' edges' dark evergreen saplings: the small beeches in a dark leaf ----
+            CTEdgeSaplings(list, names, roles, groups3);
             // ---- every level standing on the ground (the packs' coarser levels have no roots: PSX_CT5_FOOT=0 = as they were) ----
             CTFeet(list, names);
             // ---- TREE MATCH: every tree's far card made from its own LOW mesh, in each dress (PSX_TREE_MATCH=0: none) ----
@@ -294,6 +298,8 @@ namespace PSXRacing.EditorTools
             kit.group3 = groups3.ToArray();
             // TREE MATCH: the cards' atlas (tile cards, CityFar's far trees) cut from the kit's own trees, per dress
             kit.cardAtlas = TMCityCardAtlas();
+            // (trees-1214 round 3) the same atlas with the owned pine in its pine cells: the wall's pine cards (only when the kit holds the pine)
+            kit.cardAtlasWall = names.Contains(CityPineStems[0]) ? TMCityWallAtlas() : null;
             kit.lodTris = new int[list.Count * 3];
             for (int v = 0; v < list.Count; v++)
                 for (int l = 0; l < 3; l++) kit.lodTris[v * 3 + l] = list[v].lods[l] != null ? (int)Tris(list[v].lods[l]) : 0;
@@ -624,6 +630,101 @@ namespace PSXRacing.EditorTools
             AssetDatabase.ImportAsset(dst);
             if (AssetImporter.GetAtPath(dst) is TextureImporter ti) { ti.alphaIsTransparency = true; ti.SaveAndReimport(); }
             return dst;
+        }
+
+        // ------------------------------------------------------------------
+        //  THE CITY'S PINE (trees-1214 round 3, 2026-12-14; the owner's photo of
+        //  I-485's west side: the wall is PINE). The game owns one pine: the
+        //  Mountain Environment pack's Scots-type tree, the mountain stages'
+        //  white pine since PC89 (PSXRacingBuilder.Conifers). Here its three
+        //  grown forms join the city kit when the pack's files are staged
+        //  (tools/store-assets.ps1 -Only "Mountain Environment"; store files,
+        //  never committed - the kit is built in the sandbox like every other
+        //  tree of it). They pass through the same steps as the kit's trees
+        //  after the form rounds: feet, TREE MATCH (their own far card and the
+        //  card atlas's three pine cells, TMCellTrees), crown profiles. Without
+        //  the files the kit is what it was: the poplar stand-ins.
+        //  PSX_CITY_PINES=0: left out. PSX_CITY_PINE_TINT=r,g,b: the needles'
+        //  tint (the round's light match against the beeches beside them).
+        // ------------------------------------------------------------------
+        internal static readonly string[] CityPineStems = { "Forest_pine_08", "Forest_pine_09", "Forest_pine_07" };
+        static Color CityPineTint() => EnvColor("PSX_CITY_PINE_TINT", new Color(0.79f, 0.90f, 0.83f));
+
+        static void CTCityPines(List<MeshForest.Variant> list, List<string> names, List<CityTreeKit.Role> roles, List<byte> groups)
+        {
+            if (System.Environment.GetEnvironmentVariable("PSX_CITY_PINES") == "0") return;
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(PineDir + "/" + CityPineStems[0] + ".FBX") == null)
+            {
+                Log("City tree kit: no pine files in " + PineDir + " - the city's pine stays the poplar stand-in");
+                return;
+            }
+            var needles = NMLitMat("NM_City_Pine_Needles", PineDir, "T_Pine_atlas_01_BC", "T_Pine_atlas_01_N", null, true, CityPineTint());
+            NeedleShade(needles);
+            int added = 0;
+            foreach (var stem in CityPineStems)
+            {
+                if (list.Count >= 127) break;   // (the gpu cull's chunk masks hold 128 species)
+                string trunk = PineTrunkFor(stem);
+                var bark = NMLitMat("NM_" + trunk, PineDir, trunk + "_BC", trunk + "_N", null, false, PineBarkTint());
+                var v = LoadVariant(PineDir, stem, bark, ".FBX", 0);
+                if (v == null) continue;
+                // the needles' submesh by the FBX's own material name, as the stages' conifers read it
+                var asset = AssetDatabase.LoadAssetAtPath<GameObject>(PineDir + "/" + stem + ".FBX");
+                string[] slot = null;
+                foreach (var mf in asset.GetComponentsInChildren<MeshFilter>(true))
+                    if (mf.sharedMesh == v.lods[0])
+                    {
+                        var mr = mf.GetComponent<MeshRenderer>();
+                        if (mr != null) { var sm = mr.sharedMaterials; slot = new string[sm.Length]; for (int i = 0; i < sm.Length; i++) slot[i] = sm[i] != null ? sm[i].name : null; }
+                    }
+                int subs = v.mats.Length, leafByName = -1;
+                if (slot != null && slot.Length == subs)
+                    for (int s = 0; s < subs; s++) if (slot[s] != null && slot[s].ToLowerInvariant().Contains("leaves")) leafByName = s;
+                if (leafByName >= 0) for (int s = 0; s < subs; s++) v.leafSub[s] = s == leafByName;
+                for (int s = 0; s < subs; s++) if (!v.leafSub[s]) v.mats[s] = bark;
+                // EVERGREEN: the same needles in every dress
+                v.leafDress = new[] { needles, needles, needles, needles, needles };
+                list.Add(v); names.Add(stem); roles.Add(CityTreeKit.Role.Pine); groups.Add(0);
+                added++;
+                Log($"City tree kit: the owned pine {stem} {v.height:0.0} m, tris {Tris(v.lods[0])}/{Tris(v.lods[1])}/{Tris(v.lods[2])}");
+            }
+            if (added == 0) Log("City tree kit: the pine files did not load - the city's pine stays the poplar stand-in");
+        }
+
+        // ------------------------------------------------------------------
+        //  THE EDGE'S DARK SAPLINGS (trees-1214 round 3; the coordinator on round
+        //  2's sheet: "bright yellow-green young trees in the skirt"; his wall is
+        //  one dark colour and does not open in winter). The kit's four small
+        //  beeches a second time, wearing a DARK EVERGREEN leaf - the beech atlas
+        //  under a dark green tint, the same in every dress, as the pine stand-ins
+        //  are the poplars in a dark leaf: young evergreens (wax myrtle, holly,
+        //  young pine) at the foot of a wood, leafy to the grass. A tint the shader
+        //  already allows; no new model. Named "<small beech>_edge"; picked by
+        //  name for a freeway edge's skirt (CityMeshTrees.gEdgeDark).
+        //  PSX_CITY_EDGE_TINT=r,g,b.
+        // ------------------------------------------------------------------
+        static void CTEdgeSaplings(List<MeshForest.Variant> list, List<string> names, List<CityTreeKit.Role> roles, List<byte> groups)
+        {
+            if (System.Environment.GetEnvironmentVariable("PSX_CITY_EDGE_SAPLINGS") == "0") return;
+            var dark = NMLitMat("NM_beech_leaves_edge", NMTreeDir, "T_beech_atlas_BC", "T_beech_atlas_N", "T_beech_atlas_Maskmap", true,
+                                EnvColor("PSX_CITY_EDGE_TINT", new Color(0.40f, 0.52f, 0.42f)));
+            if (dark == null) return;
+            var lv = dark.GetVector("_LeafVivid"); lv.x = 0.85f; dark.SetVector("_LeafVivid", lv);
+            int n0 = list.Count, made = 0;
+            for (int i = 0; i < n0 && list.Count < 127; i++)
+            {
+                if (System.Array.IndexOf(NMSmallBeech, names[i]) < 0) continue;
+                var v = list[i];
+                var s = new MeshForest.Variant
+                {
+                    lods = (Mesh[])v.lods.Clone(), mats = (Material[])v.mats.Clone(), leafSub = (bool[])v.leafSub.Clone(),
+                    height = v.height, pre = v.pre, impostorPre = v.impostorPre, thin = v.thin,
+                    leafDress = new[] { dark, dark, dark, dark, dark },
+                };
+                list.Add(s); names.Add(names[i] + "_edge"); roles.Add(CityTreeKit.Role.Pine); groups.Add(0);
+                made++;
+            }
+            Log($"City tree kit: {made} dark evergreen saplings for the woods' edges (the small beeches in a dark leaf)");
         }
     }
 }

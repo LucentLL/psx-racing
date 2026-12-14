@@ -475,6 +475,20 @@ namespace PSXRacing.EditorTools
         /// where there were none. Dresses that look alike (winter and snow; spring and summer) share a file.</summary>
         internal static Texture2D[] TMCityCardAtlas() => TMCardAtlas("cityatlas_", TMCellTrees, null);
 
+        /// <summary>(trees-1214 round 3) THE WALL'S CARD ATLAS: the city's sixteen cells with the three pine cells cut from the
+        /// OWNED PINE's own match sheets (CTCityPines), for the pine cards of a freeway wood's edge alone
+        /// (CityMeshTrees.StandBackdrop). The city's own atlas, its tile cards and its far trees are not touched.</summary>
+        static readonly string[][] TMWallCellTrees = TMWallCells();
+        static string[][] TMWallCells()
+        {
+            var t = (string[][])TMCellTrees.Clone();
+            t[12] = new[] { "Forest_pine_08", "03_Poplar_skan_pine_r3_pine", "03_Poplar_skan_pine" };
+            t[13] = new[] { "Forest_pine_09", "05_Poplar_skan_pine_r3_pine", "05_Poplar_skan_pine" };
+            t[14] = new[] { "Forest_pine_07", "03_Poplar_skan_pine", "05_Poplar_skan_pine" };
+            return t;
+        }
+        internal static Texture2D[] TMCityWallAtlas() => TMCardAtlas("cityatlaswall_", TMWallCellTrees, null);
+
         /// <summary>A STAGE's card atlas per dress (5): the broadleaf cells cut from the stage kit's match sheets
         /// just made, the rest (conifers, the bare tree) as the dress's own atlas has them. Worn by the B chunks'
         /// cards and crowns (MeshForest.matchCardAtlas): what the mirrors show behind the car and the forest past
@@ -552,7 +566,7 @@ namespace PSXRacing.EditorTools
                         // the tree stood in its cell: its foot on the cell's foot, its top just under the cell's,
                         // its trunk on the cell's middle; a conifer's cell is drawn onto a card 0.62 as wide as
                         // it is tall (CityTrees.CardWidth), so its picture is that much wider here
-                        bool conifer = cellTrees == TMCellTrees && c >= 12 && c <= 14;
+                        bool conifer = (cellTrees == TMCellTrees || cellTrees == TMWallCellTrees) && c >= 12 && c <= 14;
                         float treeH = pl.yHi - Mathf.Max(0f, pl.yLo), treeW = 2f * pl.halfW;
                         float mPerPxY = treeH / (TMAtlasCell * 0.98f);
                         float mPerPxX = mPerPxY * (conifer ? 0.62f : 1f);
