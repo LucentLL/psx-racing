@@ -139,12 +139,8 @@ namespace PSXRacing.EditorTools
                 for (int i = 0; i < 14; i++)
                 {
                     var src = rack.Count > 0 ? rack[i % rack.Count] : null;
-                    var part = new YardPart
-                    {
-                        label = (src != null ? src.label : "USED PART") + " #" + (i + 1), stat = src != null ? src.stat : "hp",
-                        add = 20 + i, basePrice = 120 + i * 15, days = 1 + i % 3, grade = 60 + i * 2, donorHint = "off a clean one",
-                    };
-                    var sp2 = Spares.Shelve(s, part, first != null ? first.specId : "", "THE YARD'S RACK", 90 + i * 10);
+                    if (src == null) break;   // (the yard's own parts: a made-up one has no fitting plan)
+                    var sp2 = Spares.Shelve(s, src, first != null ? first.specId : "", "THE YARD'S RACK", 90 + i * 10);
                     if (sp2 != null && pickId == "") pickId = sp2.id;
                 }
                 LifeSimManager.Save();

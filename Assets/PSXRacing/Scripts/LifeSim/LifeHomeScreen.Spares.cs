@@ -52,6 +52,36 @@ namespace PSXRacing.LifeSim
             float step = blockH + gap;
             float avail = BodyH - MenuKit.ScrollPad - (-y) - reserve - 28f;
             int shown = BlockSnap.Fit(avail, step, gap, count);
+            // THE HOUSE MENU, round COMPUTER 3 (the owner's rule: no option below the fold, and a
+            // row's FIT / SELL are options): the list is PAGES of whole blocks, PREVIOUS / NEXT under
+            // it, not a box that scrolls. The callers draw blocks spareFirst .. spareFirst + spareShown.
+            spareFirst = 0;
+            spareShown = count;
+            if (spareKey != tab + "|" + sparePickId) { spareKey = tab + "|" + sparePickId; sparePage = 0; }
+            if (HomeMenu.On && shown < count)
+            {
+                shown = Mathf.Max(1, BlockSnap.Fit(avail - 24f, step, gap, count));
+                int pages = Mathf.CeilToInt(count / (float)shown);
+                sparePage = Mathf.Clamp(sparePage, 0, pages - 1);
+                spareFirst = sparePage * shown;
+                spareShown = Mathf.Min(shown, count - spareFirst);
+                float vh = shown * step - gap;
+                var plain = MenuKit.Rect(body, "SpareList", new Vector2(0.5f, 1f), new Vector2(0f, 1f),
+                    new Vector2(ColL, y), new Vector2(ColW, vh));
+                y -= vh + 6f;
+                float pw = Mathf.Min(220f, (ColW - 200f) * 0.5f);
+                bool hasPrev = sparePage > 0, hasNext = sparePage < pages - 1;
+                MenuKit.Button(body, "<  PREVIOUS", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(ColL, pw), y), new Vector2(pw, 42f),
+                    hasPrev ? (UnityEngine.Events.UnityAction)(() => { sparePage--; Rebuild(); }) : null, 17,
+                    hasPrev ? GoBg : MenuKit.BtnBgDisabled).gameObject.name = "Btn_pager_prev";
+                MenuKit.Button(body, "NEXT  >", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(ColR - pw, pw), y), new Vector2(pw, 42f),
+                    hasNext ? (UnityEngine.Events.UnityAction)(() => { sparePage++; Rebuild(); }) : null, 17,
+                    hasNext ? GoBg : MenuKit.BtnBgDisabled).gameObject.name = "Btn_pager_next";
+                MenuKit.Label(body, "PAGE " + (sparePage + 1) + " / " + pages, 20, new Vector2(0.5f, 1f),
+                    new Vector2((ColL + ColR) * 0.5f, y), TextAnchor.MiddleCenter, MenuKit.Accent, 180f, 42f, bold: true);
+                y -= 46f;
+                return plain;
+            }
             float viewH = shown * step - gap;
             var view = MenuKit.Rect(body, "SpareList", new Vector2(0.5f, 1f), new Vector2(0f, 1f),
                 new Vector2(ColL, y), new Vector2(ColW, viewH));
@@ -76,6 +106,10 @@ namespace PSXRacing.LifeSim
         }
 
         float ExitReserve => 52f + (Town.TownReturn.Pending ? 54f : 0f);
+
+        /// <summary>Round COMPUTER 3: which page of a block list, and the blocks it shows.</summary>
+        int sparePage, spareFirst, spareShown;
+        string spareKey = "";
 
         // =================== STORED PARTS ===================
         const float ShelfBlockH = 100f, ShelfGap = 6f;
@@ -108,7 +142,7 @@ namespace PSXRacing.LifeSim
                 return k != 0 ? k : b.grade.CompareTo(a.grade);
             });
             var content = SpareBlockList(ref y, list.Count, ShelfBlockH, ShelfGap, ExitReserve);
-            for (int i = 0; i < list.Count; i++) DrawShelfRow(content, list[i], -i * (ShelfBlockH + ShelfGap));
+            for (int k = 0; k < spareShown; k++) DrawShelfRow(content, list[spareFirst + k], -k * (ShelfBlockH + ShelfGap));
             ExitRow(ref y, "BACK TO MY CARS", () => { tab = "garage"; Rebuild(); });
         }
 
@@ -212,10 +246,11 @@ namespace PSXRacing.LifeSim
             var content = SpareBlockList(ref y, cars.Count, PickBlockH, PickGap, ExitReserve);
             float bw = Mathf.Min(240f, ColW * 0.30f);
             float left = -ColW * 0.5f, tw = ColW - bw - 44f;
-            for (int i = 0; i < cars.Count; i++)
+            for (int k = 0; k < spareShown; k++)   // (the block list's page: SpareBlockList)
             {
+                int i = spareFirst + k;
                 var car = cars[i];
-                float by = -i * (PickBlockH + PickGap);
+                float by = -k * (PickBlockH + PickGap);
                 var plan = Spares.Plan(S, car, p, false);
                 var fits = Spares.Plan(S, car, p, false, Spares.Use.Auto, null, gates: false);
                 var bg = MenuKit.Rect(content, "Pick_" + car.id, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),

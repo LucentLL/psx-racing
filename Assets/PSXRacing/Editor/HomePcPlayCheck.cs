@@ -213,8 +213,32 @@ namespace PSXRacing.EditorTools
 
         /// <summary>A row of a long list: brought into view the way a drag or
         /// the wheel would, then clicked where it stands.</summary>
+        /// <summary>ROUND COMPUTER 3: a page with more than one screen of controls is cut into
+        /// screens (PREVIOUS / NEXT at its foot). Turn to the screen that has this control, by
+        /// pressing those buttons as a player would.</summary>
+        IEnumerator TurnTo(string name)
+        {
+            for (int i = 0; i < 12 && Find(name) == null; i++)
+            {
+                var prev = Find("Btn_pager_prev");
+                var pb = prev != null ? prev.GetComponent<Button>() : null;
+                if (pb == null || !pb.interactable) break;
+                Click(prev, out _);
+                yield return Frames(4);
+            }
+            for (int i = 0; i < 12 && Find(name) == null; i++)
+            {
+                var next = Find("Btn_pager_next");
+                var nb = next != null ? next.GetComponent<Button>() : null;
+                if (nb == null || !nb.interactable) break;
+                Click(next, out _);
+                yield return Frames(4);
+            }
+        }
+
         IEnumerator ClickRow(string name)
         {
+            if (Find(name) == null) yield return TurnTo(name);
             var row = Find(name);
             Check(row != null, name + " is on the page");
             if (row == null) yield break;

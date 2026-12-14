@@ -156,8 +156,15 @@ namespace PSXRacing.LifeSim
 
             // ---- does every control fit on one screen? ----
             float lowestControl = 0f;
-            foreach (var b in bands) if (b.control) lowestControl = Mathf.Min(lowestControl, b.bottom);
-            if (lowestControl >= -(BodyH - 2f)) { pagerPage = 0; return false; }
+            float lowestAny = 0f;
+            foreach (var b in bands)
+            {
+                lowestAny = Mathf.Min(lowestAny, b.bottom);
+                if (b.control) lowestControl = Mathf.Min(lowestControl, b.bottom);
+            }
+            // (Reading matter that runs under the fold is turned to as well: a pad has no other way to it.
+            // A line whose box only dips a few units under the edge is not a second screen.)
+            if (lowestControl >= -(BodyH - 2f) && lowestAny >= -(BodyH + 12f)) { pagerPage = 0; return false; }
 
             // ---- fill the screens ----
             float H = BodyH - PagerFoot;
@@ -190,6 +197,20 @@ namespace PSXRacing.LifeSim
                     first.Add(pages.Count == 1 ? 0f : bands[i].top);
                 }
                 pages[pages.Count - 1].Add(i);
+            }
+            // ONE ROW TOO MANY (a lone BACK, WRITE IT IN, a last choice under the fold): it takes
+            // the foot of the screen, where the PREVIOUS / NEXT row would stand, and the page stays one screen.
+            if (pages.Count == 2 && pages[1].Count == 1)
+            {
+                var tail = bands[pages[1][0]];
+                float th = tail.top - tail.bottom;
+                if (tail.control && th <= PagerFoot - 4f)
+                {
+                    float lift = -(BodyH - th - 5f) - tail.top;
+                    foreach (var rt in tail.items) rt.anchoredPosition += new Vector2(0f, lift);
+                    pagerPage = 0;
+                    return true;
+                }
             }
             pagerPages = pages.Count;
             if (pagerPages < 2) { pagerPage = 0; return false; }
