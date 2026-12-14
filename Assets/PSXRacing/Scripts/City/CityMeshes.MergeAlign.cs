@@ -660,10 +660,12 @@ namespace PSXRacing.City
         // A ZONE ON A TWIN DECK (12-13/14): the zones pass rejects a merge whose host is one carriageway of a twin-deck union
         // ("on a twin deck"), and the entering lane then has no aux lane: the host's solid edge line and rumble strip run
         // between it and the through lanes and it ends against the deck's parapet (n2865, n2947 on the Uptown Loop). The
-        // nodes of the set keep their zone. Default n2865 and n2947 (taken on the look, 12-14; the Y check falls to 0 at
-        // both, round C's bridge check 82 -> 81 rows, round B's barrier check no new item; the line gate reads the host's
-        // edge line across each nose as a 47 deg corner, pictured clean). n2938 was tried and left out (one new barrier
-        // item, a 2 cm gap in the median Jersey). PSX_CITY_MERGEFIX_DECKZONES="a,b" replaces the set; "-1" none.
+        // nodes of the set keep their zone. DEFAULT NO NODE (12-14). Tried at n2865, n2947 and n2938: from the road each is
+        // the better merge by far (a dotted line and a taper where the lane was walled off) and the Y check falls to 0 at
+        // all three, but round C's bridge check reads the see-through openings under the two decks' approaches LARGER
+        // with the zone on (n2947: 2.5 -> 5.0 m and 1 -> 8 m; n2865: 4.5 -> 6.0 m), n2938 opens a 2 cm gap in the median
+        // Jersey, and the line gate reads the host's edge line across each nose as a 47 deg corner (clean in plan).
+        // PSX_CITY_MERGEFIX_DECKZONES="2865,2947" turns them on.
         static HashSet<int> mergeDeckZoneNodes;
         public static HashSet<int> MergeDeckZoneNodes
         {
@@ -672,7 +674,7 @@ namespace PSXRacing.City
                 if (mergeDeckZoneNodes != null) return mergeDeckZoneNodes;
                 var set = new HashSet<int>();
                 string v = System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_DECKZONES");
-                if (string.IsNullOrWhiteSpace(v)) { set.Add(2865); set.Add(2947); }
+                if (string.IsNullOrWhiteSpace(v)) { }
                 else foreach (var q in v.Split(',', ' ', ';', '+')) if (int.TryParse(q.Trim(), out int n)) set.Add(n);
                 return mergeDeckZoneNodes = set;
             }
