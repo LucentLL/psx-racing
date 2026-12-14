@@ -397,16 +397,6 @@ namespace PSXRacing.EditorTools
                                 shots += 3;
                                 Light(TimeOfDay.Noon, (int)Season.Summer);
                             }
-                            // THE POP LOOK (round 2): the same road driven in frames 25 m apart, 2 km (PSX_WOODS_EXTRAS has "seq")
-                            {
-                                bool seqHere = extras.Contains("seq") && mode == WdEnvI("PSX_WOODS_SEQMODE", 2) && pl.id == "i485w";
-                                bool driveHere = extras.Contains("drive") && pl.kind == 0 && e.cls >= 5;
-                                if (seqHere || driveHere)
-                                {
-                                    Light(TimeOfDay.Noon, (int)Season.Summer);
-                                    shots += WdSequence(cam, mt, world, map, e, s, eye - new Vector3(p0.x, 0f, p0.y) - Vector3.up * e.YAt(s), tag, log, pl.id, seqHere, driveHere, bandCsv);
-                                }
-                            }
                         }
                         // ---- THE COST, OLD AGAINST THIS SETTING: two standing forests over this city (the old planting's
                         // plants in a twin pool of the old slot size, this planting's in the live one), swapped ABBA ----
@@ -444,6 +434,15 @@ namespace PSXRacing.EditorTools
                                     MeshForest.MeshTreesOn = true;
                                 }
                             }
+                        }
+                        // THE DRIVE (rounds 2 and 3): the same road driven 2 km - frames 50 m apart ("seq"), the band every 200 m
+                        // ("drive"). LAST in a setting: it stands more tiles, which the cost and the audits above must not see.
+                        if (pl.shot && !noShots)
+                        {
+                            bool seqHere = extras.Contains("seq") && mode == WdEnvI("PSX_WOODS_SEQMODE", 2) && pl.id == "i485w";
+                            bool driveHere = extras.Contains("drive") && pl.kind == 0 && e.cls >= 5;
+                            if (seqHere || driveHere)
+                                shots += WdSequence(cam, mt, world, map, e, s, eye - new Vector3(p0.x, 0f, p0.y) - Vector3.up * e.YAt(s), tag, log, pl.id, seqHere, driveHere, bandCsv);
                         }
                     }
                     // (a crash later in the run loses nothing measured so far)
@@ -694,6 +693,7 @@ namespace PSXRacing.EditorTools
                     MeshForest.MeshTreesOn = true; mt.Forest.DrawNow(cam);
                     var A = Frame();
                     Hide(nm => nm == CityMeshTrees.PinesName);
+                    mt.Forest.DrawNow(cam);   // (the forest draws for one render: again, or this frame has no model)
                     var P = Frame();
                     MeshForest.MeshTreesOn = false; mt.Forest.CardsNow();
                     Hide(nm => nm == "Trees");

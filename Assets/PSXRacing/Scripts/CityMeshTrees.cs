@@ -599,13 +599,17 @@ namespace PSXRacing.City
         // files are staged). One form at every distance, like the backdrop. A kit without the pine: they stay in the
         // backdrop's mesh with the city's own pine cells.
         public const string PinesName = "TreesPines";
-        /// <summary>PSX_CITY_WOODS_PINECARDS=0: the wall's pine cards keep the city's own pine cells (no owned pine's picture).</summary>
-        public static bool PineCards = System.Environment.GetEnvironmentVariable("PSX_CITY_WOODS_PINECARDS") != "0";
+        /// <summary>PSX_CITY_WOODS_PINECARDS=1: the wall's pine cards wear the owned pine's picture. DEFAULT OFF: it FAILED its light
+        /// match (CityRefSpots LIGHT MATCH, I-485 west, the cards against the broadleaf models beside them, at the gain that
+        /// matches their mean luma at noon: lit third / shaded third 75 / 54 against 111 / 21 - flat; saturation 0.89
+        /// against 0.48 and blue 12 against 41 - a vivid yellow-green; at dusk brighter than its neighbours (46 against 39),
+        /// at night darker (23 against 38)) and by picture reads as a row of pale bare boles under flat green tops.</summary>
+        public static bool PineCards = System.Environment.GetEnvironmentVariable("PSX_CITY_WOODS_PINECARDS") == "1";
         /// <summary>The wall pine cards' albedo gain over the kit atlas (the round's light match; the tile cards' own is CardGain).</summary>
-        public static float PineCardGain = ReadF("PSX_CITY_PINE_CARDGAIN", 0.62f);
+        public static float PineCardGain = ReadF("PSX_CITY_PINE_CARDGAIN", 1.0f);
         /// <summary>The wall pine cards' tint over the kit atlas (PSX_CITY_PINE_CARDTINT="r,g,b"): the owned pine's needles read yellow-green and
         /// bright as a card beside the city's broadleaf models; set by the round's light match (CityRefSpots LIGHT MATCH).</summary>
-        public static Color PineCardTint = ReadRgb("PSX_CITY_PINE_CARDTINT", new Color(0.50f, 0.60f, 0.52f));
+        public static Color PineCardTint = ReadRgb("PSX_CITY_PINE_CARDTINT", new Color(1f, 1f, 1f));
         static Color ReadRgb(string k, Color d)
         {
             var s = System.Environment.GetEnvironmentVariable(k);
@@ -764,7 +768,7 @@ namespace PSXRacing.City
                     foreach (var t in list)
                     {
                         float half;
-                        if (t.stem == CityTrees.StemSkirt) half = 2.4f;
+                        if (t.stem == CityTrees.StemSkirt) half = 1.9f;
                         else if (t.stem == CityTrees.StemWallRow || t.stem == CityTrees.StemPineRow || t.stem == CityTrees.StemBackRow) half = 4.2f;
                         else continue;
                         int v0 = bdV.Count;

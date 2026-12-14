@@ -276,6 +276,8 @@ namespace PSXRacing.EditorTools
             CTRound3(list, names, roles, groups3);
             // ---- (trees-1214 round 3) THE OWNED PINE, when its files are staged: the city's loblolly ----
             CTCityPines(list, names, roles, groups3);
+            // ---- (trees-1214 round 3) the woods' edges' dark evergreen saplings: the small beeches in a dark leaf ----
+            CTEdgeSaplings(list, names, roles, groups3);
             // ---- every level standing on the ground (the packs' coarser levels have no roots: PSX_CT5_FOOT=0 = as they were) ----
             CTFeet(list, names);
             // ---- TREE MATCH: every tree's far card made from its own LOW mesh, in each dress (PSX_TREE_MATCH=0: none) ----
@@ -687,6 +689,42 @@ namespace PSXRacing.EditorTools
                 Log($"City tree kit: the owned pine {stem} {v.height:0.0} m, tris {Tris(v.lods[0])}/{Tris(v.lods[1])}/{Tris(v.lods[2])}");
             }
             if (added == 0) Log("City tree kit: the pine files did not load - the city's pine stays the poplar stand-in");
+        }
+
+        // ------------------------------------------------------------------
+        //  THE EDGE'S DARK SAPLINGS (trees-1214 round 3; the coordinator on round
+        //  2's sheet: "bright yellow-green young trees in the skirt"; his wall is
+        //  one dark colour and does not open in winter). The kit's four small
+        //  beeches a second time, wearing a DARK EVERGREEN leaf - the beech atlas
+        //  under a dark green tint, the same in every dress, as the pine stand-ins
+        //  are the poplars in a dark leaf: young evergreens (wax myrtle, holly,
+        //  young pine) at the foot of a wood, leafy to the grass. A tint the shader
+        //  already allows; no new model. Named "<small beech>_edge"; picked by
+        //  name for a freeway edge's skirt (CityMeshTrees.gEdgeDark).
+        //  PSX_CITY_EDGE_TINT=r,g,b.
+        // ------------------------------------------------------------------
+        static void CTEdgeSaplings(List<MeshForest.Variant> list, List<string> names, List<CityTreeKit.Role> roles, List<byte> groups)
+        {
+            if (System.Environment.GetEnvironmentVariable("PSX_CITY_EDGE_SAPLINGS") == "0") return;
+            var dark = NMLitMat("NM_beech_leaves_edge", NMTreeDir, "T_beech_atlas_BC", "T_beech_atlas_N", "T_beech_atlas_Maskmap", true,
+                                EnvColor("PSX_CITY_EDGE_TINT", new Color(0.40f, 0.52f, 0.42f)));
+            if (dark == null) return;
+            var lv = dark.GetVector("_LeafVivid"); lv.x = 0.85f; dark.SetVector("_LeafVivid", lv);
+            int n0 = list.Count, made = 0;
+            for (int i = 0; i < n0 && list.Count < 127; i++)
+            {
+                if (System.Array.IndexOf(NMSmallBeech, names[i]) < 0) continue;
+                var v = list[i];
+                var s = new MeshForest.Variant
+                {
+                    lods = (Mesh[])v.lods.Clone(), mats = (Material[])v.mats.Clone(), leafSub = (bool[])v.leafSub.Clone(),
+                    height = v.height, pre = v.pre, impostorPre = v.impostorPre, thin = v.thin,
+                    leafDress = new[] { dark, dark, dark, dark, dark },
+                };
+                list.Add(s); names.Add(names[i] + "_edge"); roles.Add(CityTreeKit.Role.Pine); groups.Add(0);
+                made++;
+            }
+            Log($"City tree kit: {made} dark evergreen saplings for the woods' edges (the small beeches in a dark leaf)");
         }
     }
 }
