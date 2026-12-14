@@ -1188,6 +1188,20 @@ namespace PSXRacing.City
             var sp = SpeciesAt(map, occ, p, road, edge, distUp, Hash01(gx, gz, 100 + k), wallNow);
             var cells = Cells[(int)sp];
             byte cell = cells[Mathf.Min(cells.Length - 1, (int)(Hash01(gx, gz, 200 + k) * cells.Length))];
+            // (round 2) a BACKDROP ROW tree wears a billboard whose leaves come low (the kit's low-reach table): a painted
+            // bare trunk behind the wall is a trunk seen from the seat. One of the species' cells that paint leaves a
+            // quarter of the card out by 15 % of its height, if it has any.
+            if (tallK != 1f && reachTable != null)
+            {
+                int nLow = 0;
+                for (int c = 0; c < cells.Length; c++) if (LowReach(reachTable, cells[c], 0.15f) >= 0.25f) nLow++;
+                if (nLow > 0)
+                {
+                    int want = Mathf.Min(nLow - 1, (int)(Hash01(gx, gz, 250 + k) * nLow));
+                    for (int c = 0; c < cells.Length; c++)
+                        if (LowReach(reachTable, cells[c], 0.15f) >= 0.25f && want-- == 0) { cell = cells[c]; break; }
+                }
+            }
             var hr = Heights[(int)sp];
             float h = Mathf.Lerp(hr.x, hr.y, Hash01(gx, gz, 300 + k));
             // an understory under a thick canopy: young trees in the gaps a
