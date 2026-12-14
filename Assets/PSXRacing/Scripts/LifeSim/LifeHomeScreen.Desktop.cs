@@ -734,8 +734,14 @@ namespace PSXRacing.LifeSim
                 foreach (var k in Places.Listed(S)) if (k.HasPhone) list.Add(k);
                 bool debugRow = S.debugMode && !Places.IsKnown(S, Places.TestPlaceId);
                 float top = -54f, areaH = top - foot - (debugRow ? 50f : 0f);
-                const float TileH = 66f, Gap = 8f;
+                // A tile is two lines; when the numbers would run to a second page it gives up its slack first.
+                float TileH = 66f, Gap = 8f;
                 var g = PcFit(list.Count, W, areaH, 344f, TileH, Gap, 4, ref phoneListPage);
+                if (g.paged)
+                {
+                    var tight = PcFit(list.Count, W, areaH, 344f, 58f, 6f, 4, ref phoneListPage);
+                    if (tight.pages < g.pages) { g = tight; TileH = 58f; Gap = 6f; }
+                }
                 int first = g.page * g.perPage, shown = Mathf.Min(g.perPage, list.Count - first);
                 int cells = shown + (g.paged ? 1 : 0);
                 for (int c = 0; c < cells; c++)
@@ -837,11 +843,20 @@ namespace PSXRacing.LifeSim
                 string line1 = (c + 1) + "   " + o.label, line2 = o.sub;
                 if (string.IsNullOrEmpty(line2) && EvTextW(line1, 20, true) > ow - 28f)
                 {
-                    // Break at the last space the first line has room for.
+                    // Break where the label breaks itself (a bracket, a dash, a question, a colon); failing
+                    // that, at the last space the first line has room for.
                     int cut = -1;
-                    for (int i = line1.Length - 1; i > 4; i--)
-                        if (line1[i] == ' ' && EvTextW(line1.Substring(0, i), 20, true) <= ow - 28f) { cut = i; break; }
-                    if (cut > 0) { line2 = line1.Substring(cut + 1).Trim(); line1 = line1.Substring(0, cut).TrimEnd(' ', '-', ','); }
+                    foreach (var sep in new[] { "  (", " (", " - ", "? ", ": " })
+                    {
+                        int at = line1.LastIndexOf(sep, System.StringComparison.Ordinal);
+                        if (at <= 4) continue;
+                        int end = sep == "? " || sep == ": " ? at + 1 : at;   // the mark stays on the first line
+                        if (EvTextW(line1.Substring(0, end), 20, true) <= ow - 28f) { cut = end; break; }
+                    }
+                    if (cut < 0)
+                        for (int i = line1.Length - 1; i > 4; i--)
+                            if (line1[i] == ' ' && EvTextW(line1.Substring(0, i), 20, true) <= ow - 28f) { cut = i; break; }
+                    if (cut > 0) { line2 = line1.Substring(cut).Trim(' ', '-'); line1 = line1.Substring(0, cut).TrimEnd(' ', '-', ','); }
                 }
                 bool twoLine = !string.IsNullOrEmpty(line2);
                 var b = MenuKit.Button(body, twoLine ? "" : line1, new Vector2(0.5f, 1f), pos, size, o.act, 18,
