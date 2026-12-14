@@ -40,23 +40,15 @@ I wrote that the 3 to 5.6 m jogs were "in the ramp's outer edge at its nose". A 
 
 **To turn the two held-out nodes on:** `CityMeshes.MergeAlign.cs`, `MergeNoseNodes`, `new int[] { }` -> `new int[] { 3651, 266 }` (or `PSX_CITY_MERGEFIX_NOSENODES=3651,266` at the bake). The numbers below headed "with the two nodes on" are from exactly that setting (commit 6b94a16c).
 **What my check reads at n3651, and why it rises:** its "outer pavement edge" is not the ramp's from the point where the ramp's pavement comes within reach of I-77's; it then follows I-77's edge. Before, that hop was at the nose (3.4 m); with the rule the ramp's own edge runs on smoothly for 66 m and the hop is where the two pavements really meet (4.4 m). The number goes up because the hop is bigger. Y2 0 -> 1 at n3651: the merged lane is over 5.5 m wide for the first 16 m past the nose now (40 m before); the check excused the old one as a taper and does not excuse the new one, and I did not trace why. I did not change the check.
-**The trial with the cut** (the nose rule at n3651 + n266 and the cut at n794, n2861, n618, n3651, n1525, n507, n4134, n267, n412, n10167, n2065, n366, against 19ccff32): line gate on the loop's 66 tiles 1423 -> 1415 rows (KINK 375 -> 373, SHIFT 162 -> 160, SURFACE 13 -> 9, every other class the same, no class up); round B's items the same 70 (M1 6, M2 11, M3 3, M4 40, M5 0, M5d 0), concrete pieces 15981 -> 15987 (the rail-end rule at the cut nodes); round C S1 82 
- 82 rows, 308 
- 308 m; all 834 merge zones kept; my check changed only at n3651, n4134 (10.5 -> 8.9 deg), n412 (9.9 -> 9.8), n2065 (4.8 -> 4.5). Frames from the seat at the cut nodes: not one pixel differs at n794, n2861, n412, n10167, n267, n366, n507; under 0.06 % at n618, n2065, n4134, n1525.
+**The trial with the cut** (the nose rule at n3651 + n266 and the cut at n794, n2861, n618, n3651, n1525, n507, n4134, n267, n412, n10167, n2065, n366, against 19ccff32): line gate on the loop's 66 tiles 1423 -> 1415 rows (KINK 375 -> 373, SHIFT 162 -> 160, SURFACE 13 -> 9, every other class the same, no class up); round B's items the same 70 (M1 6, M2 11, M3 3, M4 40, M5 0, M5d 0), concrete pieces 15981 -> 15987 (the rail-end rule at the cut nodes); round C S1 82 | 82 rows, 308 | 308 m; all 834 merge zones kept; my check changed only at n3651, n4134 (10.5 -> 8.9 deg), n412 (9.9 -> 9.8), n2065 (4.8 -> 4.5). Frames from the seat at the cut nodes: not one pixel differs at n794, n2861, n412, n10167, n267, n366, n507; under 0.06 % at n618, n2065, n4134, n1525.
 
 ## Whole city and the gate, OLD (code default 19ccff32) | NEW (code default b3f9390e)
-**The default (b3f9390e, nothing added):** the same city as 19ccff32; run from the default at 12 loop nodes after the last commit, every number as before (see below).
-**With the two nodes on (6b94a16c), whole city, 2526 places, OLD 
- NEW:** Y1 >= 0.3 / 1 / 1.8 m 1294 / 1170 / 1034 
- 1294 / 1170 / 1034; Y1k 2142 places, 8938 points 
- 2142 places, 8933 points; Y2 299 stretches at 264 places 
- 300 at 265; Y3 9 places, 134 m 
- 9 places, 134 m. Exactly one place differs: n3651 (edge 3.93 -> 5.80 m, corner 22.9 -> 35.3 deg, Y2 0 -> 1: the reading explained above). n266 and every other place the same.
+**The default (b3f9390e, nothing added):** the same city as 19ccff32; run from the default at 12 loop nodes after the last commit, every number as before.
+**With the two nodes on (6b94a16c), whole city, 2526 places, OLD | NEW:** Y1 >= 0.3 / 1 / 1.8 m 1294 / 1170 / 1034 | 1294 / 1170 / 1034; Y1k 2142 places, 8938 points | 2142 places, 8933 points; Y2 299 stretches at 264 places | 300 at 265; Y3 9 places, 134 m | 9 places, 134 m. Exactly one place differs: n3651 (edge 3.93 -> 5.80 m, corner 22.9 -> 35.3 deg, Y2 0 -> 1: the reading explained above). n266 and every other place the same.
 **With the two nodes on, the line gate:** the loop's 66 tiles 1423 -> 1423 rows, every class the same (one KINK of 1.2 deg gone, one of 0.8 deg new, both on I-77's right edge beside n3651); the 8 tiles round the two nodes 102 -> 102, every class the same.
 
 ## Pictures (JPG; raw PNGs deleted) `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\round3\a\sheets_v\`
-- `A_n3651L_noon.jpg`, `A_n3651L_night.jpg`: n3651 from the loop's own ramp, OLD 
- NEW with the zoomed crop and its LOOK FOR line (NEW = the rule at the two nodes, frames of commit 6b94a16c; HELD OUT).
+- `A_n3651L_noon.jpg`, `A_n3651L_night.jpg`: n3651 from the loop's own ramp, OLD | NEW with the zoomed crop and its LOOK FOR line (NEW = the rule at the two nodes, frames of commit 6b94a16c; HELD OUT).
 - `A_n266N_noon.jpg`, `A_n266N_night.jpg`: n266, the same.
 - `A_cut_n794_noon_no_change.jpg`: the nose cut TRIED at n794, NOT taken: a no-change check (not one pixel differs).
 - Scratch tools that made the numbers: `line_shape.py` (the outer line traced in the world frame from the check's dump), `gate_tiles.py`, `diff_boxes.py`, in the folder above `sheets_v`.
