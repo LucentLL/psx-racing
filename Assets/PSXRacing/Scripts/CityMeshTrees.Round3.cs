@@ -62,6 +62,8 @@ namespace PSXRacing.City
         /// damage from the road (2026-11-15 sheet, run 8); pines stay round 2's stand-in (a dark Meadow poplar)
         /// at the site's height until the form is clean.</summary>
         public static bool PineForms = System.Environment.GetEnvironmentVariable("PSX_CT_PINEFORM") == "1";
+        /// <summary>(trees-1214 round 3) The skirt of a freeway wood's edge is the kit's dark evergreen young trees (PSX_CITY_WOODS_SKIRTDARK=0: round 2's young beeches).</summary>
+        public static bool SkirtDark = System.Environment.GetEnvironmentVariable("PSX_CITY_WOODS_SKIRTDARK") != "0";
         public const float BreakawayUnderM = 8.5f;
         public static int Softened, DataTests;
 
@@ -357,6 +359,15 @@ namespace PSXRacing.City
             if (t.stem == CityTrees.StemSkirt)
             {
                 float hs = Mathf.Clamp(t.h * 0.9f, 3.2f, 12.5f);
+                // (round 3) ONE DARK MASS: the skirt is YOUNG PINE - the kit's dark evergreen crowns at a young tree's size (uniform
+                // scale) - not the bright yellow-green young beeches and willows; in leaf all year, so the wall's foot holds in winter
+                // (the front line: the willow bushes, grey-green and leafy to the grass; the line behind it: the dark young pines,
+                // whose bare feet the bushes and the laurel hide)
+                if (CityTrees.WoodsR3 && SkirtDark && gPineOld != null && gPineOld.Length > 0)
+                {
+                    if (hs < 7.4f) St(gShrub, Mathf.Clamp(hs * 0.8f, 3.2f, 4.6f), 2.6f, 5f);
+                    St(gPineOld, Mathf.Max(hs, 6.5f), 6f, 12.5f);
+                }
                 if (hs < 5.2f && r1 < 0.4f) St(gShrub, Mathf.Min(hs, 4.6f), 2.2f, 5f);
                 St(gSmall, Mathf.Min(hs, 10f), 2.6f, 10f);
                 St(gMedium, Mathf.Max(hs, 6f), 5f, 13f);
@@ -366,6 +377,8 @@ namespace PSXRacing.City
             // its tall row: an edge tree keeps its low branches in the light - the open-grown forms first, the forest's after
             if (t.stem == CityTrees.StemWallRow && sp != CityTrees.Species.Pine)
             {
+                // (round 3) THE EVEN TOP: 19.5 to 22.5 m beside the pine cards' 20 to 22.5 m
+                if (CityTrees.WoodsR3) { St(gLarge, L(19.5f, 22.5f), 12f, 25f); St(gForest, L(19.5f, 22.5f), 12f, 26f); }
                 St(gLarge, L(16f, 23f), 12f, 25f);
                 St(gForest, L(17f, 25f), 12f, 26f);
                 St(gMedium, L(9f, 13f), 5f, 14f);

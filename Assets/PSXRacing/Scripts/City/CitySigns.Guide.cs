@@ -296,6 +296,29 @@ namespace PSXRacing.City
         }
         static readonly List<int> siteScratch = new List<int>(64);
 
+        /// <summary>
+        /// (trees-1214 round 3) The lines every guide, exit and bridge sign near a tile is read along: from the driver
+        /// each face is turned to (<see cref="ViewAheadM"/> up the road, often in the NEXT tile) to the face. The trees of
+        /// a wood's edge keep off them (CityTrees.PlantEdge). Only right after this tile's own <see cref="Build"/> (the
+        /// pure signs within ReachGantryM of the tile are decided there and cached: nothing new is decided here).
+        /// </summary>
+        public static void GuideSightLines(CityMap map, CityMeshes.Trims trims, Vector2 min, Vector2 max, List<(Vector2 a, Vector2 b)> into)
+        {
+            if (map == null || mapNow != map || trimsNow != trims) return;
+            EnsureSites(map);
+            sightScratch.Clear();
+            SitesIn(min - Vector2.one * ReachGantryM, max + Vector2.one * ReachGantryM, sightScratch);
+            foreach (int si in sightScratch)
+            {
+                var pu = PureGuide(map, trims, si);
+                if (pu == null || !pu.placed) continue;
+                foreach (var f in pu.faces)
+                    if (f.kind == Kind.Gantry || f.kind == Kind.Guide || f.kind == Kind.Bridge)
+                        into.Add((new Vector2(f.viewer.x, f.viewer.z), new Vector2(f.centre.x, f.centre.z)));
+            }
+        }
+        static readonly List<int> sightScratch = new List<int>(64);
+
         static bool IsMainline(CityMap.Edge o) => !o.link && o.cls >= 5 && o.oneway && !o.tunnel && o.a != o.b;
 
         /// <summary>Back up a carriageway from arc s of e by dist, through each
