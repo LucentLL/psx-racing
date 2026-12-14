@@ -127,7 +127,14 @@ namespace PSXRacing.EditorTools
 
         /// <summary>The drawn pavement contiguous with a point along its cross-line: lateral extents to the left (+)
         /// and right (-) of travel. False where nothing of the merge's pieces is drawn within 3.5 m of the point.</summary>
-        static readonly List<(float a, float b)> mgIv = new List<(float, float)>(64);
+        static readonly List<(float a, float b, bool own)> mgIv = new List<(float, float, bool)>(64);
+        /// <summary>(12-13 night) THE OUTER EDGE IS THE MERGE'S OWN RIBBONS' (the default; PSX_MERGES_EDGE=old: as before).
+        /// A gore's quads belong to no edge, so they were always taken with the run - right between the merge's two
+        /// legs, wrong on a leg's OUTER side, where the gore of the NEXT merge lies against it: the "outer pavement
+        /// edge" then hopped onto the neighbouring road's edge (n3651: I-77's, 3.4 m out, read as a 3.9 m step). Now a
+        /// gore still joins the merge's ribbons into one run, but the run's ends are its own ribbons' ends.</summary>
+        static bool mgEdgeOwn = true;
+        static bool mgTriOwn;
         static bool MgCover(Vector2 c, Vector2 tt, Vector2 nl, float y, HashSet<int> allowed, out float xR, out float xL)
         {
             xR = xL = float.NaN;
@@ -147,6 +154,7 @@ namespace PSXRacing.EditorTools
                         if (q.edge == -1 || q.edge == -3 || (q.edge >= 0 && !allowed.Contains(q.edge))) continue;
                         if (Mathf.Abs(q.y - y) > MgLevelM) continue;
                         if (!mgSeen.Add(id)) continue;
+                        mgTriOwn = q.edge >= 0;
                         MgTri(c, tt, nl, q.x0, q.z0, q.x1, q.z1, q.x2, q.z2);
                         if (q.x3 != q.x2 || q.z3 != q.z2) MgTri(c, tt, nl, q.x0, q.z0, q.x2, q.z2, q.x3, q.z3);
                     }
@@ -155,19 +163,32 @@ namespace PSXRacing.EditorTools
             mgIv.Sort((p, q) => p.a.CompareTo(q.a));
             // merge, then the run holding 0 (or the nearest within 3.5 m)
             float bestA = 0f, bestB = 0f, bestD = float.MaxValue; float ra = mgIv[0].a, rb = mgIv[0].b;
+            float oa = mgIv[0].own ? mgIv[0].a : float.NaN, ob = mgIv[0].own ? mgIv[0].b : float.NaN, bestOa = float.NaN, bestOb = float.NaN;
             void Close()
             {
                 float d = ra <= 0f && rb >= 0f ? 0f : Mathf.Min(Mathf.Abs(ra), Mathf.Abs(rb));
-                if (d < bestD) { bestD = d; bestA = ra; bestB = rb; }
+                if (d < bestD) { bestD = d; bestA = ra; bestB = rb; bestOa = oa; bestOb = ob; }
             }
             for (int i = 1; i < mgIv.Count; i++)
             {
-                if (mgIv[i].a <= rb + 0.06f) { if (mgIv[i].b > rb) rb = mgIv[i].b; continue; }
+                if (mgIv[i].a <= rb + 0.06f)
+                {
+                    if (mgIv[i].b > rb) rb = mgIv[i].b;
+                    if (mgIv[i].own) { if (float.IsNaN(oa) || mgIv[i].a < oa) oa = mgIv[i].a; if (float.IsNaN(ob) || mgIv[i].b > ob) ob = mgIv[i].b; }
+                    continue;
+                }
                 Close(); ra = mgIv[i].a; rb = mgIv[i].b;
+                oa = mgIv[i].own ? mgIv[i].a : float.NaN; ob = mgIv[i].own ? mgIv[i].b : float.NaN;
             }
             Close();
             if (bestD > 3.5f) return false;
             xR = bestA; xL = bestB;
+            if (mgEdgeOwn)
+            {
+                // the run's own ribbons' ends (a run of gore alone is not the merge's pavement)
+                if (float.IsNaN(bestOa) || float.IsNaN(bestOb)) { xR = xL = float.NaN; return false; }
+                xR = bestOa; xL = bestOb;
+            }
             return true;
         }
         static readonly HashSet<int> mgSeen = new HashSet<int>();
@@ -187,7 +208,7 @@ namespace PSXRacing.EditorTools
             }
             Cut(a0, b0, a1, b1); Cut(a1, b1, a2, b2); Cut(a2, b2, a0, b0);
             if (hi - lo < 1e-4f || hi < -MgRayM || lo > MgRayM) return;
-            mgIv.Add((Mathf.Max(lo, -MgRayM), Mathf.Min(hi, MgRayM)));
+            mgIv.Add((Mathf.Max(lo, -MgRayM), Mathf.Min(hi, MgRayM), mgTriOwn));
         }
 
         /// <summary>Per edge, per painted piece: is it part of a LINE - a chain of pieces running on into each other
@@ -507,6 +528,7 @@ namespace PSXRacing.EditorTools
                 places.Add(p);
             }
             int all = places.Count;
+            mgEdgeOwn = Environment.GetEnvironmentVariable("PSX_MERGES_EDGE") != "old";
             string only = Environment.GetEnvironmentVariable("PSX_MERGES_NODES"), box = Environment.GetEnvironmentVariable("PSX_MERGES_BOX"), part = partOverride ?? Environment.GetEnvironmentVariable("PSX_MERGES_PART");
             HashSet<int> dumpNodes = null;
             if (!string.IsNullOrWhiteSpace(only))
@@ -601,6 +623,9 @@ namespace PSXRacing.EditorTools
                     File.WriteAllText(Path.Combine(root, "city_sanity_merges_zoneprobe" + suffix + ".txt"), zp.ToString());
                 }
             }
+            line("  the mirror taper: " + (CityMeshes.MergeMirrorLog.Count == 0 ? "no zone" : string.Join("; ", CityMeshes.MergeMirrorLog)) + " (mode " + CityMeshes.MergeMirrorMode + ")");
+            line("  one pavement through a merge: " + (CityMeshes.MergeAgeLog.Count == 0 ? "no ramp" : string.Join("; ", CityMeshes.MergeAgeLog)));
+            line("  the outer pavement edge: " + (mgEdgeOwn ? "the merge's own ribbons' (12-13 night; PSX_MERGES_EDGE=old for the definition before: a gore's quads on a leg's outer side counted, so the edge could hop onto a neighbouring road's)" : "OLD DEFINITION (PSX_MERGES_EDGE=old): gore quads count on a leg's outer side too"));
             line("  the nose: one taper at " + (CityMeshes.MergeNoseZones.Count == 0 ? "no zone" : "n" + string.Join(", n", new SortedSet<int>(CityMeshes.MergeNoseZones))) + " (mode " + CityMeshes.MergeNoseMode + ")" + (CityMeshes.MergeNoseLeft.Count > 0 ? "; " + string.Join("; ", CityMeshes.MergeNoseLeft) : ""));
             line("  the fix: " + LineModel.MergeReport() + (MergeFix.On && CityMeshes.MergeThroughNodes.Count > 0 ? "; through pair from the lane data at n" + string.Join(", n", CityMeshes.MergeThroughNodes) : ""));
             if (MergeFix.On && CityMeshes.MergeAlignBranches.Count > 0)

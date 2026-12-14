@@ -556,15 +556,70 @@ namespace PSXRacing.City
                 if (mergeNoseNodes != null) return mergeNoseNodes;
                 var set = new HashSet<int>();
                 string v = System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_NOSENODES");
-                // 12-13 night: NO node by default. Measured and ready at n3651 and n266 (the two loop zones that are a taper
-                // from the nose with the angle in range): the outer line's corner at the nose 4.7 > under 2 deg and 4.3 > 0.9
-                // deg, the line gate with no class up, rounds B and C the same, whole city run with exactly { 3651, 266 }.
-                // Held out by the round's tests: my Y check is not better at either (it reads a neighbouring road's edge at
-                // n3651 and is unchanged at n266), and n3651's dark lane still ends in a point at the nose. HANDOFF has it.
-                if (string.IsNullOrWhiteSpace(v)) { foreach (int n in new int[] { }) set.Add(n); }
+                // 12-13 night: n3651 and n266 (the two loop zones that are a taper from the nose with the angle in range): the
+                // outer line's corner at the nose 4.7 > under 2 deg and 4.3 > 0.9 deg, the line gate with no class up, rounds
+                // B and C the same. TURNED ON BY THE COORDINATOR (12-13 21:50) from the noon sheets, AGAINST the Y check as it
+                // then stood: it read worse at n3651 because its outer edge hopped onto I-77's pavement edge (HANDOFF).
+                if (string.IsNullOrWhiteSpace(v)) { foreach (int n in new int[] { 3651, 266 }) set.Add(n); }
                 else foreach (var q in v.Split(',', ' ', ';', '+')) if (int.TryParse(q.Trim(), out int n)) set.Add(n);
                 return mergeNoseNodes = set;
             }
+        }
+        // ONE PAVEMENT THROUGH A MERGE (12-13 night). A ramp and its host can be of two ages (two tones of asphalt); the
+        // ramp's ribbon ends on the nose's cross-line, so its darker (or lighter) lane ended in a point at the nose.
+        // At the nodes of MergeAgeNodes the ramp's pieces up to and holding the nose take the host's age: the tone
+        // changes at the ramp's far node instead, square across it, like a pavement joint.
+        // PSX_CITY_MERGEFIX_AGENODES="a,b" replaces the set (a measuring run); "0" none.
+        static HashSet<int> mergeAgeNodes;
+        static readonly Dictionary<int, CityMap.Edge> mergeAgeHost = new Dictionary<int, CityMap.Edge>();
+        public static readonly List<string> MergeAgeLog = new List<string>();
+        public static HashSet<int> MergeAgeNodes
+        {
+            get
+            {
+                if (mergeAgeNodes != null) return mergeAgeNodes;
+                var set = new HashSet<int>();
+                string v = System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_AGENODES");
+                if (string.IsNullOrWhiteSpace(v)) { foreach (int n in new int[] { }) set.Add(n); }
+                else foreach (var q in v.Split(',', ' ', ';', '+')) if (int.TryParse(q.Trim(), out int n)) set.Add(n);
+                return mergeAgeNodes = set;
+            }
+        }
+        /// <summary>After every zones build: the ramps that take their host's age.</summary>
+        static void MergeAgesNow(CityMap map)
+        {
+            mergeAgeHost.Clear(); MergeAgeLog.Clear();
+            if (!MergeFix.On || map.graphHash != MergeHeldGraph || MergeAgeNodes.Count == 0) return;
+            foreach (var z in Zones)
+            {
+                if (!MergeAgeNodes.Contains(z.node)) continue;
+                var H = map.edges[z.endHost];
+                foreach (var c in z.cuts) if (c.edge != H.index) mergeAgeHost[c.edge] = H;
+                MergeAgeLog.Add($"n{z.node}: the ramp e{z.cutEdge} takes the age of its host e{H.index}");
+            }
+        }
+
+        // THE MIRROR TAPER (12-13 night): PSX_CITY_MERGEFIX_MIRROR "0" off; "all" every style T zone whose taper runs past
+        // its node (not proven: opt-in); unset: the nodes of the set. PSX_CITY_MERGEFIX_MIRRORNODES="a,b" replaces the set.
+        static string mergeMirrorMode; static HashSet<int> mergeMirrorNodes;
+        public static readonly List<string> MergeMirrorLog = new List<string>();
+        public static string MergeMirrorMode { get { if (mergeMirrorMode == null) { string v = (System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_MIRROR") ?? "").Trim().ToLowerInvariant(); mergeMirrorMode = v == "0" || v == "off" ? "0" : v == "all" ? "all" : "nodes"; } return mergeMirrorMode; } }
+        public static HashSet<int> MergeMirrorNodes
+        {
+            get
+            {
+                if (mergeMirrorNodes != null) return mergeMirrorNodes;
+                var set = new HashSet<int>();
+                string v = System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_MIRRORNODES");
+                if (string.IsNullOrWhiteSpace(v)) { foreach (int n in new int[] { }) set.Add(n); }
+                else foreach (var q in v.Split(',', ' ', ';', '+')) if (int.TryParse(q.Trim(), out int n)) set.Add(n);
+                return mergeMirrorNodes = set;
+            }
+        }
+        static bool MergeMirrorAt(CityMap map, MergeZone z)
+        {
+            if (!MergeFix.On || z == null || z.style != 'T' || z.bay || z.backToBack || z.lt <= 1f || z.xf > 0.5f || map.graphHash != MergeHeldGraph) return false;
+            return MergeMirrorMode == "all" || (MergeMirrorMode == "nodes" && MergeMirrorNodes.Contains(z.node));
         }
         static bool MergeNoseAt(CityMap map, MergeZone z)
         {
