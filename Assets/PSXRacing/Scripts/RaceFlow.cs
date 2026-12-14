@@ -188,6 +188,7 @@ namespace PSXRacing
         {
             if (Active == this) Active = null;
             ShowHud();
+            ChaseOn(true);
             Unmute();
             RestoreTrees();
         }
@@ -291,7 +292,7 @@ namespace PSXRacing
         void Update()
         {
             if (Now == Phase.Loading) StepLoading();
-            else if (Now == Phase.Overview) StepOverview();
+            else if (Now == Phase.Overview) { StepOverview(); PlaceLens(false); }
         }
 
         void StepLoading()
@@ -369,6 +370,7 @@ namespace PSXRacing
             HideHud();
             gridCanvas = BuildGridCard(transform, GridTitle(), GridRows());
             var chase = FindAnyObjectByType<ChaseCamera>();
+            chaseRig = chase;
             cam = chase != null ? chase.GetComponent<Camera>() : Camera.main;
             Debug.Log("[RaceFlow] overview of the grid begins");
         }
@@ -383,6 +385,7 @@ namespace PSXRacing
             gridCanvas = null;
             DropCover();
             ShowHud();
+            ChaseOn(true);
             if (viewTaken && savedView != ChaseCamera.Current) ChaseCamera.PreviewView(savedView);
             viewTaken = false;
             Debug.Log($"[RaceFlow] done ({why}) at {OverviewEndedAt:0.0} s: the racing camera, the countdown");
@@ -528,6 +531,7 @@ namespace PSXRacing
             {
                 // the lens back to the racing camera, the HUD back, the countdown still held
                 probeHoldT = 0f;
+                ChaseOn(true);
                 RacingCameraAt = Time.realtimeSinceStartup - t0;
                 if (gridCanvas != null) { gridCanvas.enabled = false; Destroy(gridCanvas.gameObject); gridCanvas = null; }
                 ShowHud();
@@ -577,23 +581,48 @@ namespace PSXRacing
             }
         }
 
-        void LateUpdate()
+        /// <summary>
+        /// WHERE THE LENS IS PLACED (round 2). Round 1 placed it in LateUpdate after the chase rig - and after
+        /// the forest (MeshForest, order 1500, and the city's mesh trees) had already picked this frame's
+        /// trees, levels and cards FOR THE CHASE RIG'S POSE: the overview's first shot looks back down the
+        /// grid, outside that pose's cone, so everything behind the cars was drawn as cards from the wrong
+        /// eye, and changed to trees at the cut - "trees switched from low-res to higher LOD as race was
+        /// starting". Now the chase rig is switched off for the overview (as RaceReplay does for a replay)
+        /// and the lens is placed in Update: every LateUpdate of the frame reads the pose the frame is
+        /// drawn from. PSX_RACEFLOW2=0: as round 1.
+        /// </summary>
+        void PlaceLens(bool late)
         {
             if (Now != Phase.Overview || cam == null || !gridKnown) return;
-            if (probeHoldT >= 0f) return;                                  // (a measuring run) the racing camera's own
+            if (Round2 == late) return;                                    // round 2 places it in Update, round 1 in LateUpdate
+            if (probeHoldT >= 0f) { ChaseOn(true); return; }               // (a measuring run) the racing camera's own
             float at = Mathf.Clamp01(overviewT / OverviewSeconds);
             if (loadCanvas != null && Round2 && warmView < 3)
             {
-                if (warmView == 1) return;                                 // the racing camera: the chase rig's own pose
+                if (warmView == 1) { ChaseOn(true); return; }              // the racing camera: the chase rig's own pose
                 at = warmView == 0 ? CutAt + 0.001f : 0f;                  // behind the last car, then in front of the pole car
             }
             else if (Probing) at = 0f;                                     // (a measuring run) the lens stands still
+            if (Round2) ChaseOn(false);
             OverviewPose(at, front, rear, fwd, out Vector3 pos, out Vector3 look);
             // never under the road: the ground under the lens, from well above it
             if (Physics.Raycast(pos + Vector3.up * 1.5f, Vector3.down, out var hit, 6f, ~0, QueryTriggerInteraction.Ignore) &&
                 hit.collider != null && hit.collider.GetComponentInParent<CarController>() == null)
                 pos.y = Mathf.Max(pos.y, hit.point.y + 0.6f);
             cam.transform.SetPositionAndRotation(pos, Quaternion.LookRotation((look - pos).normalized, Vector3.up));
+        }
+
+        void LateUpdate() => PlaceLens(true);
+
+        ChaseCamera chaseRig;
+        bool chaseOff;
+        /// <summary>The chase rig, off while the overview's lens stands (it would put the camera back in its
+        /// LateUpdate) and back on for the racing camera; a rig something else switched off is left alone.</summary>
+        void ChaseOn(bool on)
+        {
+            if (chaseRig == null) return;
+            if (!on && chaseRig.enabled) { chaseRig.enabled = false; chaseOff = true; }
+            else if (on && chaseOff) { chaseRig.enabled = true; chaseOff = false; }
         }
 
         void HideHud()

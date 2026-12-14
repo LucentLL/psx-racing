@@ -20,6 +20,8 @@ namespace PSXRacing
     /// raceflow_probe.txt carries those, what was heard behind the screen, how many tiles' trees were
     /// still cards at the lift and when the last handed over, and how much of the wait the replay kept.
     /// </summary>
+    [DefaultExecutionOrder(10001)]   // its LateUpdate after RaceFlow's (10000): the frame is taken from the lens RaceFlow placed.
+                                     // The first editor run took it before - the chase rig's pose in the "overview" frames too.
     public sealed class RaceFlowProbe : MonoBehaviour
     {
         static readonly float[] Marks = { 0f, 0.5f, 1f, 2f, 4f };
