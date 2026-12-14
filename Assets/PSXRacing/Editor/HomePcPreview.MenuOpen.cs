@@ -143,5 +143,75 @@ namespace PSXRacing.EditorTools
                 RaceHandoff.ClearAll();
             }
         }
+        /// <summary>
+        /// The yard's page with the row whose second line used to run past the
+        /// row at 4:3 (a spare for the shelf that also carries a fault risk),
+        /// held for the player: 3 scroll positions x 4 sizes.
+        ///   menu: PSX Racing/Preview Yard Row -> Screenshots/menuopen_yard
+        /// </summary>
+        [MenuItem("PSX Racing/Preview Yard Row")]
+        public static void CaptureYardRow()
+        {
+            string root = Directory.GetParent(Application.dataPath).FullName;
+            string outDir = Path.Combine(root, "Screenshots", "menuopen_yard");
+            Directory.CreateDirectory(outDir);
+            foreach (var f in Directory.GetFiles(outDir, "*.png")) File.Delete(f);
+            fails = 0;
+            bool menuWas = HomeMenu.On, onlineWas = LifeHomeScreen.PcOnline, relWas = Relations.On;
+            try
+            {
+                HomeMenu.On = true;
+                Relations.On = true;
+                LifeHomeScreen.PcOnline = true;
+                LifeSimManager.DeleteSave();
+                LifeSimManager.StartNewGame("VINCE", 25, LifeRules.DefaultJobIndex);
+                var s = LifeSimManager.State;
+                CarSpec spec = null;
+                foreach (var c in CarCatalog.All)
+                    if (!c.IsRaceCar && !c.IsRallyCar && c.origin == "jpn" && CarSpec.ToHp(c.hp) <= 170 &&
+                        PSXRacing.OnFoot.CarShell.DefFor(c) != null) { spec = c; break; }
+                if (spec == null) { Fail("no car"); return; }
+                s.cars.Clear();
+                var car = CarMarket.MakeOwnedCar(s, spec, 92, 3000f, spec.price);
+                if (!s.cars.Contains(car)) s.cars.Add(car);
+                s.activeCar = car.id;
+                s.money = 9000;
+                Junkyard.RefreshStock(s);
+                Duty.lastNotice = null;
+                Places.lastHeard = null;
+                // The longest second line: a spare for the shelf with a fault risk.
+                YardPart longest = null;
+                int best = -1;
+                bool placed = false;
+                foreach (var p in s.junkyard)
+                {
+                    var q = Junkyard.GetQuote(s, car, spec, p);
+                    if (q.available) continue;
+                    int len = (q.blockedReason ?? "").Length + (p.donorHint ?? "").Length + (q.risk > 0 ? 40 : 0);
+                    if (len > best) { best = len; longest = p; }
+                }
+                if (longest == null) { Fail("no spare-only part on the racks"); return; }
+                for (int g = longest.grade; g > 5 && Junkyard.GetQuote(s, car, spec, longest).risk <= 0; g -= 10) { longest.grade = g; placed = true; }
+                var lq = Junkyard.GetQuote(s, car, spec, longest);
+                Debug.Log("[HomePcPreview] yard row: " + longest.label + " on shelf " + longest.shelf + ", risk " + lq.risk + "%, reason '" + lq.blockedReason +
+                          "', hint '" + longest.donorHint + "'" + (placed ? " (PLACED: its grade was lowered to " + longest.grade + " so it carries a risk)" : ""));
+                Junkyard.Hold(s, longest);
+                LifeSimManager.Save();
+                HomeCalls.TaxiToPlace(s, Places.ById("junkyard"), "junkyard");
+                Shoot(outDir, "yardrow_top", "junkyard");
+                Shoot(outDir, "yardrow_mid", "junkyard", scrollTo: 0.5f);
+                Shoot(outDir, "yardrow_end", "junkyard", scrollTo: 0f);
+                Debug.Log("[HomePcPreview] YARD ROW DONE fails " + fails);
+            }
+            finally
+            {
+                HomeMenu.On = menuWas;
+                Relations.On = relWas;
+                LifeHomeScreen.PcOnline = onlineWas;
+                MenuKit.ScreenSizeOverride = Vector2.zero;
+                Town.TownReturn.Clear();
+                HomeCalls.TaxiVisitOrd = -1;
+            }
+        }
     }
 }

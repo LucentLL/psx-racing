@@ -6253,8 +6253,19 @@ namespace PSXRacing.LifeSim
             bool usable = keepOnly ? S.money >= keepPrice && !Spares.Full(S)
                                    : S.money >= q.price;
             var captured = part;
+            // round MENU-OPEN: the row's second line, measured before the row is
+            // made. It ran past the row's right end at 4:3 for a spare that also
+            // carries a fault risk; a line that does not fit now wraps onto a
+            // second line and the row is that much taller. Never cut.
+            string riskWords = q.risk > 0 ? "  ·  " + q.risk + "% it brings something with it" : "";
+            string detail = (keepOnly ? "not for this car (" + (q.blockedReason ?? "no car") + ") - a spare for the shelf"
+                                      : (q.effect ?? part.label) + "  ·  " + q.days + "d to fit") + riskWords +
+                            "  ·  " + part.donorHint + "  ·  " + daysLeft + "d left";
+            float detailW = ColW - 28f;
+            bool detailWraps = EvTextW(detail, MenuKit.MinLabelSize, false) > detailW - 4f;
+            float rowH = detailWraps ? 84f : 56f;
             var row = MenuKit.Button(body, "", new Vector2(0.5f, 1f),
-                new Vector2(MenuKit.ColLeft(ColL, ColW), y), new Vector2(ColW, 56f),
+                new Vector2(MenuKit.ColLeft(ColL, ColW), y), new Vector2(ColW, rowH),
                 usable ? (UnityEngine.Events.UnityAction)(() =>
                 {
                     string err = keepOnly
@@ -6297,15 +6308,15 @@ namespace PSXRacing.LifeSim
                 Junkyard.IsHeld(S, part) && usable ? MenuKit.Good : usable ? MenuKit.Accent : MenuKit.Bad,
                 ColW * 0.36f, height: 26f).raycastTarget = false;
 
-            string risk = q.risk > 0 ? "  ·  " + q.risk + "% it brings something with it" : "";
-            MenuKit.Label(body,
-                (keepOnly ? "not for this car (" + (q.blockedReason ?? "no car") + ") - a spare for the shelf"
-                          : (q.effect ?? part.label) + "  ·  " + q.days + "d to fit") + risk +
-                "  ·  " + part.donorHint + "  ·  " + daysLeft + "d left",
-                13, new Vector2(0.5f, 1f), new Vector2(ColL + 14f, y - 34f),
-                TextAnchor.MiddleLeft, q.risk >= 20 ? MenuKit.Bad : MenuKit.Dim,
-                ColW - 28f, height: 22f).raycastTarget = false;
-            y -= 64f;
+            if (detailWraps)
+                MenuKit.Para(body, detail, 13, new Vector2(0.5f, 1f), new Vector2(ColL + 14f, y - 34f), out float _,
+                    TextAnchor.UpperLeft, q.risk >= 20 ? MenuKit.Bad : MenuKit.Dim, detailW).raycastTarget = false;
+            else
+                MenuKit.Label(body, detail,
+                    13, new Vector2(0.5f, 1f), new Vector2(ColL + 14f, y - 34f),
+                    TextAnchor.MiddleLeft, q.risk >= 20 ? MenuKit.Bad : MenuKit.Dim,
+                    detailW, height: 22f).raycastTarget = false;
+            y -= rowH + 8f;
         }
 
         // =================== the settings menu (2026-10-04) ===================

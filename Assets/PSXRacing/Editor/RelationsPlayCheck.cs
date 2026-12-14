@@ -532,6 +532,17 @@ namespace PSXRacing.EditorTools
             var lab = LabSwitches.Rows().Find(r => r.id == "relations");
             Check(lab != null && lab.Present && Relations.On, "the LAB row is there and NEW", lab != null ? lab.name : "none");
 
+            // An iteration aid (round MENU-OPEN): PSX_RELCHECK_F_ONLY=1 runs section F alone, the hidden shop made known by the check.
+            if (System.Environment.GetEnvironmentVariable("PSX_RELCHECK_F_ONLY") == "1")
+            {
+                Line("--- (F ONLY: sections A-E not run; PLACED: THE NIGHT SHIFT is made known by the check, not by a special delivery)");
+                Places.Learn(S, Relations.NightShiftId, "check", quiet: true);
+                Places.lastHeard = null;
+                yield return MenuOpenRoad();
+                LifeSimManager.Save();
+                Done();
+                yield break;
+            }
             // ==== A. day one: the map before any delivery ====
             Line("--- A. at home, day one: the map");
             yield return Page("computer", "map");
