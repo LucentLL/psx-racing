@@ -1,3 +1,16 @@
+# PC118 12-14 (coordinator): SHIPPED 10:26, shortcuts on Win64_PC118. Roads round A, all five passes. TREES round 1 merged after it (PC119 building)
+
+**PC118 = PC117 + roads round A passes 1 to 5** (source mountain-nm ef13b343; full city re-bake). Build log: 0 exceptions, 0 shader errors. 17 silent tours, the muted line counted 17 times. LAB CHECK OK (LakeLure pass 14, no change 65, fail 0; trade pass 13, no change 66, fail 0).
+- **On by default** (the roads round's own section below has the numbers): alignment at n2302, n2296, n267, n4134; the nose rule at n3651 and n266; one pavement at n3651; the mirror taper at n932; trunk smoothing at n318. Eight of the Uptown Loop's 30 merges fixed or improved.
+- **Held out:** the deck zones n2865 / n2947 (better from the road, but the bridge check reads larger openings under the approaches), n2938, n2861, n3301, n570, n2273, n3306, n618. n406 / n2938 need a ramp moved off the map's line: the owner's word first.
+- **Frame rate: no conclusion.** The two heaviest rival tours read 1 % low 16.5 / 17.0 fps (PC117: 7.6 / 13.7) with other Unity work on the machine in both runs.
+- **History:** the 01:07 attempt stopped at the bake's 15 GB free-disk floor (nothing shipped changed); 31 GB freed on the owner's word; the machine then slept, so the build ran 08:09 to 09:30 and the tests to 10:26.
+- **NOT DONE at this line:** PC117 | PC118 pictures of the merges in the built game (the loop sweep is running); a frame-rate A/B on a quiet machine.
+
+**After PC118: TREES round 1 merged (9cac78a0), PC119 building** (PC118 + `citywoods` WALLS as the default; full re-bake). The owner on round 1's sheet, 12-14: "The tree density is better, but still not nearly a "wall" like the real images.  Mostly next to highways". Round 2 (branch `trees-1214`, running) is judged from the driver's seat: a closed green face from the grass up, 15 to 25 m tall, the freeways first.
+
+**A trap for the next build (cost one launch):** PC119's first launch failed at the prep compile (`MergeMirrorZone` missing). Cause: PC118's failed 01:07 attempt had synced repo files into PSXLab; the 08:09 run's set-aside took them for Codex's files (written since the last build) and its restore step put them back afterwards, STALE, over five road code files. PC118's exe was built before that restore and is right. After any failed build attempt, compare PSXLab's tracked `.cs` files with the repo (`git ls-files` + `cmp`) before the next launch; a file whose content is a known repo blob is never Codex's.
+
 # TREES-1214 12-14 (agent trees-1214; branch `trees-1214` off mountain-nm ef13b343; PUSHED, NOT merged, NOT built): the freeways' tree walls, LAB `WOODS ALONG THE FREEWAYS` default WALLS; the old planting measured against the real canopy survey. A build that takes this needs the FULL CITY RE-BAKE (Scripts/City changed)
 
 **The owner, 12-14, with two road-level photos of I-485's west side:** "One major thing I notice when driving around Charlotte map is the very low density of trees versus real images of the area". His photos: shoulder, a mown verge, then an unbroken wall of pine and hardwood several trees deep on both sides; the grass median has none. **Later the same day, on real tree data:** "Yes download tree map data and/or use road view references" (the coordinator downloaded it; section 0).
