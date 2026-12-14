@@ -250,6 +250,8 @@ namespace PSXRacing.EditorTools
             bool mapOn = TownWorld.MapTarget(out Vector2 at);
             Check(world.dropMarkers[idx] != null && world.dropMarkers[idx].activeSelf && mapOn && Vector2.Distance(at, new Vector2(dt.position.x, dt.position.z)) < 1f,
                   "picked as the destination: its door carries the pin and the map points at it");
+            yield return Seconds(1f);
+            Line("  the signpost with it picked: " + (TownWorld.Cue ?? "(none)"));
             Relations.On = false;
             world.RefreshHiddenDoors();
             yield return Frames(3);

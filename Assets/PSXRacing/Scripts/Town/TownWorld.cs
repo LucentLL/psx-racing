@@ -356,6 +356,14 @@ namespace PSXRacing.Town
                 label = "NEXT ORDER — TONY'S";
                 near = "TONY'S — PARK UP, WALK IN, PICK UP";
             }
+            // A HIDDEN SHOP picked on the way out (round MENU-OPEN): the arrow points at its door.
+            else if (hiddenMark >= 0 && dropDoors != null && hiddenMark < dropDoors.Length && dropDoors[hiddenMark] != null &&
+                     Places.ById(Relations.DriveDest) != null)
+            {
+                anchor = dropDoors[hiddenMark];
+                label = Places.ById(Relations.DriveDest).name + " — THE MARKED DOOR";
+                near = Places.ById(Relations.DriveDest).name + " — PARK UP, WALK TO THE DOOR";
+            }
             // THE CAR MEET, on the nights there is one — and it is ahead of the
             // shift now, where it used to be last. The old order was right when
             // both were INTENTS: the player had pressed one button or the
