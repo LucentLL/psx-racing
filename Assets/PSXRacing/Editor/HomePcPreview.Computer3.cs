@@ -68,6 +68,22 @@ namespace PSXRacing.EditorTools
                 P("computer_desktop", "computer", F(("pcView", "desktop")));
                 P("computer_map", "computer", F(("pcView", "map")));
                 P("computer_site_junkyard", "computer", F(("pcView", "site"), ("pcPlace", "junkyard")));
+                // Round MENUS-1214 part B: the dealer's site. The same lot in every run (a seed that gives new cars and used).
+                for (int seed = 1214; seed < 1260; seed++)
+                {
+                    s.dealerLot.Clear();
+                    Random.InitState(seed);
+                    CarMarket.RefreshLot(s);
+                    int lotNew = 0;
+                    foreach (var dl in s.dealerLot) if (dl.isNew) lotNew++;
+                    if (lotNew >= 1 && lotNew <= 3 && s.dealerLot.Count == CarMarket.LotSlots) break;
+                }
+                LifeSimManager.Save();
+                DealerPics.On = false;
+                P("computer_dealer_table_switch_off", "computer", F(("pcView", "site"), ("pcPlace", "dealer")));
+                DealerPics.On = true;
+                P("computer_dealer_lineup", "computer", F(("pcView", "site"), ("pcPlace", "dealer")));
+                P("computer_dealer_car", "computer", F(("pcView", "site"), ("pcPlace", "dealer"), ("pcCarShow", 0)));
                 P("computer_events_board", "computer", F(("pcView", "site"), ("pcPlace", Places.BoardId)));
                 P("computer_event_page", "computer", F(("pcView", "site"), ("pcPlace", "event:rookie")));
                 P("popup_no_eligible_car", "computer", F(("pcView", "site"), ("pcPlace", "event:eucup"), ("popupPreviewEvent", "eucup")));

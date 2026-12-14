@@ -177,15 +177,21 @@ namespace PSXRacing.LifeSim
 
             // The name bar. What the place says of itself stands in it where there is room beside the name.
             PcRect(body, "PcBanner", px, y, pw, 54f, bannerBg);
-            var nameT = PcText(p.name, 32, px + 12f, y, pw - 24f, 54f, bannerInk, bold: true);
-            MenuKit.FitOneLine(nameT, pw - 24f);
-            float besideW = pw - 24f - nameT.preferredWidth - 28f;
-            Text blurbT = null;
+            // (Both in boxes of a fixed size: a box sized by measured words is a pixel or two different on a rebuild.)
+            float nameBoxW = Mathf.Floor((pw - 24f) * 0.42f), besideW = pw - 24f - nameBoxW - 20f;
+            var nameT = PcText(p.name, 32, px + 12f, y, nameBoxW, 54f, bannerInk, bold: true);
             bool blurbUnder = false;
-            if (!string.IsNullOrEmpty(p.blurb))
+            if (nameT.preferredWidth > nameBoxW - 12f)
             {
-                blurbT = PcText(p.blurb, 20, px + pw - 12f - Mathf.Max(besideW, 10f), y, Mathf.Max(besideW, 10f), 54f, bannerInk, TextAnchor.MiddleRight);
-                if (blurbT.preferredWidth > besideW) { KillNow(blurbT); blurbT = null; blurbUnder = true; }
+                // A long name takes the bar; the place's words go under it.
+                nameT.rectTransform.sizeDelta = new Vector2(pw - 24f, 54f);
+                MenuKit.FitOneLine(nameT, pw - 24f);
+                blurbUnder = !string.IsNullOrEmpty(p.blurb);
+            }
+            else if (!string.IsNullOrEmpty(p.blurb))
+            {
+                var blurbT = PcText(p.blurb, 20, px + pw - 12f - besideW, y, besideW, 54f, bannerInk, TextAnchor.MiddleRight);
+                if (blurbT.preferredWidth > besideW - 12f) { KillNow(blurbT); blurbUnder = true; }
             }
             y -= 62f;
 
@@ -216,10 +222,13 @@ namespace PSXRacing.LifeSim
             string head = "LINE UP  -  " + lot.Count + (lot.Count == 1 ? " car" : " cars") +
                           (lot.Count > 0 ? ":  " + nNew + " new,  " + (lot.Count - nNew) + " used" : "");
             string where = lot.Count == 0 ? "" : "CARS " + (first + 1) + " TO " + last + (pages > 1 ? "     PAGE " + (page + 1) + " / " + pages : "");
-            var whereT = PcText(where, 20, px + pw * 0.5f, headY, pw * 0.5f, 26f, PcDim, TextAnchor.MiddleRight);
+            float headW = Mathf.Floor(pw * 0.56f), whereBoxW = pw - headW - 10f;
+            var whereT = PcText(where, 20, px + pw - whereBoxW, headY, whereBoxW, 26f, PcDim, TextAnchor.MiddleRight);
             whereT.gameObject.name = "PagerWhere";
-            float whereW = where.Length > 0 ? whereT.preferredWidth + 16f : 0f;
-            MenuKit.FitOneLine(PcText(head, 20, px, headY, pw - whereW, 26f, PcInk, bold: true), pw - whereW);
+            LotFit(whereT, whereBoxW);
+            var headT = PcText(head, 20, px, headY, headW, 26f, PcInk, bold: true);
+            if (headT.preferredWidth > headW) headT.text = "LINE UP  -  " + lot.Count + (lot.Count == 1 ? " car" : " cars");
+            LotFit(headT, headW);
             if (lot.Count == 0)
                 LotText("None this week.", 20, px, y, pw, 26f, PcDim);
 
@@ -244,6 +253,12 @@ namespace PSXRacing.LifeSim
             int idx = index;
             var b = PcButton("", x, y, w, h, () => { pcCarShow = idx; if (viewer != null) viewer.ResetStudioAngle(); Rebuild(); }, 20, PcField);
             b.gameObject.name = "Lot_" + index + "_" + l.specId;
+            // A 1999 table's cell: one grey hairline all round (not a grey button's bevel).
+            foreach (string edge in new[] { "BevelT", "BevelL", "BevelB", "BevelR" })
+            {
+                var e = b.transform.Find(edge);
+                if (e != null) { var ei = e.GetComponent<Image>(); if (ei != null) ei.color = PcShade; }
+            }
             float L = -w * 0.5f;
             float picH = h - 8f, picW = Mathf.Round(picH * 1.6f);
             LotPicFill(LotPicture(b.transform, L + 4f, -4f, picW, picH), spec);
@@ -251,13 +266,14 @@ namespace PSXRacing.LifeSim
             float tx = L + picW + 14f, tw = w - picW - 22f;
             LotNameLines(l.displayName, out string model, out string grade);
             LotFit(LotText(model, 22, tx, -1f, tw, 24f, PcAccentInk, TextAnchor.MiddleLeft, true, b.transform), tw);
-            if (grade.Length > 0)
-                LotFit(LotText(grade, 20, tx, -22f, tw, 22f, PcInk, parent: b.transform), tw);
+            int year = spec != null && spec.modelYear > 0 ? spec.modelYear : Showroom.YearOf(l.displayName);
+            string line2 = grade + (year > 0 ? (grade.Length > 0 ? "    " : "") + year : "");
+            if (line2.Length > 0)
+                LotFit(LotText(line2, 20, tx, -22f, tw, 22f, PcInk, parent: b.transform), tw);
             var priceT = LotText(MenuKit.Money(Relations.Price(S, "dealer", l.price)), 22, tx, -41f, tw, 24f, PcInk,
                 TextAnchor.MiddleRight, true, b.transform);
             float tagW = tw - priceT.preferredWidth - 12f;
-            int year = spec != null && spec.modelYear > 0 ? spec.modelYear : Showroom.YearOf(l.displayName);
-            string tag = (year > 0 ? year + "   " : "") + (l.isNew ? "NEW" : "USED   " + l.odoMiles.ToString("N0") + " mi   cond " + l.cond);
+            string tag = l.isNew ? "NEW" : "USED  " + l.odoMiles.ToString("N0") + " mi  cond " + l.cond;
             LotFit(LotText(tag, 20, tx, -41f, tagW, 24f, l.isNew ? (PcNight ? LotNewInkNight : LotNewInk) : PcDim, parent: b.transform), tagW);
         }
 
@@ -315,8 +331,14 @@ namespace PSXRacing.LifeSim
             float room = y - floor;
             float leftW = Mathf.Floor(pw * 0.50f);
 
+            // Under the picture, where the money changes hands (the old page's foot): on every car's page, in one place.
+            const float NoteH = 24f;
+            var noteT = PcText("Nothing is sold on this page - you pay in person, on the lot.", 20, px, floor + NoteH, leftW, NoteH, PcDim);
+            LotFit(noteT, leftW);
+            float stageH = room - NoteH - 2f;
+
             // ---- the picture: the showroom's turntable in the page (drag to turn) ----
-            var stage = PcRect(body, "PcStage", px, y, leftW, room, new Color(0.03f, 0.03f, 0.05f, 1f));
+            var stage = PcRect(body, "PcStage", px, y, leftW, stageH, new Color(0.03f, 0.03f, 0.05f, 1f));
             CarModelDef def = null;
             if (spec != null && CarModelLibrary.LoadFor(spec) != null)
             {
@@ -333,14 +355,16 @@ namespace PSXRacing.LifeSim
                 }
             }
             if (def == null)
-                LotText("NO PICTURE", 20, px, y - room * 0.5f + 13f, leftW, 26f, new Color(0.7f, 0.7f, 0.7f, 1f), TextAnchor.MiddleCenter);
+                LotText("NO PICTURE", 20, px, y - stageH * 0.5f + 13f, leftW, 26f, new Color(0.7f, 0.7f, 0.7f, 1f), TextAnchor.MiddleCenter);
             else if (S.debugMode)
                 // DEBUG: which model of the game stands for this catalog car.
-                LotText("model: " + def.key, 20, px + 6f, y - room + 26f, leftW - 12f, 24f, new Color(0.75f, 0.75f, 0.78f, 1f));
+                LotText("model: " + def.key, 20, px + 6f, y - stageH + 26f, leftW - 12f, 24f, new Color(0.75f, 0.75f, 0.78f, 1f));
 
             // ---- beside it: the name, what it is, the price, the figures, three bars ----
             float rx = px + leftW + 14f, rw = pw - leftW - 14f;
-            float u = Mathf.Clamp(room / 9.2f, 22f, 30f);
+            // (Narrow columns: PAINT has a row of its own, and its name the row's width.)
+            bool paintRow = (rw - 6f) * 0.5f < 216f;
+            float u = Mathf.Clamp(room / (paintRow ? 10.2f : 9.2f), 22f, 30f);
             float ry = y;
             LotNameLines(l.displayName, out string model, out string grade);
             string count = "CAR " + (pcCarShow + 1) + " OF " + n;
@@ -375,10 +399,13 @@ namespace PSXRacing.LifeSim
                     new[] { "WEIGHT", spec.kg.ToString("N0") + " kg" },
                     new[] { "PAINT", paint },
                 };
+                if (paintRow) cells.Insert(3, new[] { "YEAR", year > 0 ? year.ToString() : "-" });
                 float cw2 = Mathf.Floor((rw - 6f) * 0.5f);
                 for (int i = 0; i < cells.Count; i++)
                 {
-                    float cx = rx + (i % 2) * (cw2 + 6f), cy = ry - (i / 2) * u;
+                    bool wide = paintRow && i == cells.Count - 1;
+                    float cx = rx + (wide ? 0 : i % 2) * (cw2 + 6f), cy = ry - (i / 2) * u;
+                    if (wide) cw2 = rw;
                     PcRect(body, "LotFact", cx, cy, cw2, u - 2f, (i / 2) % 2 == 0 ? PcRowAlt : PcField);
                     var kT = LotText(cells[i][0], 20, cx + 6f, cy, cw2 - 12f, u - 2f, PcDim);
                     float vw = cw2 - 12f - kT.preferredWidth - 8f;
@@ -392,7 +419,7 @@ namespace PSXRacing.LifeSim
                     }
                     LotFit(LotText(cells[i][1], 20, vx, cy, vw, u - 2f, PcInk, TextAnchor.MiddleRight, true), vw);
                 }
-                ry -= u * 2f + 6f;
+                ry -= u * (paintRow ? 3f : 2f) + 6f;
 
                 LotRanges();
                 float pwt = spec.kg > 0 ? CarSpec.ToHp(spec.hp) * 1000f / spec.kg : 0f;
@@ -409,7 +436,6 @@ namespace PSXRacing.LifeSim
             // Where the money changes hands (the old page's foot), while there is room for all of a line.
             foreach (string note in new[]
             {
-                "Nothing is sold on this page - you pay in person, on the lot.",
                 "Credit on file: " + S.creditScore + " (" + CarMarket.CreditTier(S.creditScore).name + "). Finance is arranged on the lot.",
             })
             {
