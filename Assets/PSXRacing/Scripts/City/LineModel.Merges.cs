@@ -14,6 +14,9 @@ namespace PSXRacing.City
         public static string MergeReport() => MergeFix.On ? mergeReport : "PSX_CITY_MERGEFIX off";
         static string mergeReport = "not run";
 
+        /// <summary>(round A, 12-13/14) the flattest ease over which an aux lane's edge line follows the pavement out to a wider
+        /// ramp's outer lane edge at a node of CityMeshes.MergeOpenNodes (n2861: 3.66 m over 43.7 m, 11.9 : 1).</summary>
+        public const float AuxOpenRatio = 10f;
         /// <summary>(round A, 12-13 night) THE MIRROR TAPER. Where the trunk hands lanes of its own over to a ramp (a
         /// two-lane exit, an EXIT ONLY lane), its own pavement on that side narrows toward the node on one ease while
         /// the merge zone's aux lane grows on another: two smoothsteps of different lengths and starts, whose sum - the

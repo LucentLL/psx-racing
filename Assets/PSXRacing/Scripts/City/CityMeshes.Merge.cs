@@ -335,7 +335,7 @@ namespace PSXRacing.City
         /// and the tiles' see the same zones.</summary>
         static void BuildMergeZones(CityMap map, Trims t)
         {
-            Zones.Clear(); MergeNoseZones.Clear(); MergeNoseLeft.Clear(); MergeMirrorLog.Clear(); zoneCuts.Clear(); ZoneRejects.Clear(); ZoneRejectAt.Clear(); zonePairs.Clear();
+            Zones.Clear(); MergeNoseZones.Clear(); MergeNoseLeft.Clear(); MergeMirrorLog.Clear(); mergeMirrorZones.Clear(); MergeOpenLog.Clear(); mergeOpenZones.Clear(); zoneCuts.Clear(); ZoneRejects.Clear(); ZoneRejectAt.Clear(); zonePairs.Clear();
             if (!MergeZonesOn) return;
             var splitNodes = new HashSet<int>();
             if (map.splt != null) foreach (var sp in map.splt) splitNodes.Add(sp.node);
@@ -591,7 +591,7 @@ namespace PSXRacing.City
             }
             if (!placed) { ZoneReject("no clean place for the nose"); return null; }
             for (int i = 0; i < host.edges.Count; i++)
-                if (host.PieceRange(host.edges[i], out float c0u, out _) && c0u < xN && InUnion(map, host.edges[i]))
+                if (host.PieceRange(host.edges[i], out float c0u, out _) && c0u < xN && InUnion(map, host.edges[i]) && !MergeDeckZoneAt(map, n))
                 { ZoneReject("on a twin deck"); return null; }
             // nor a ramp that is itself one carriageway of a twin-deck union
             for (int i = 0; i < br.edges.Count; i++)
@@ -739,7 +739,7 @@ namespace PSXRacing.City
             if (one) { float end = z.xf - z.lt; z.lt = z.D - end; z.xf = z.D; }
             z.ls = Mathf.Clamp(20f * Mathf.Abs(z.wN - z.target), 0f, Mathf.Max(0f, z.D - Mathf.Max(z.xf, 0f)));
             z.proto = new LineModel.Ease { aux = true, auxD = z.D, auxWN = z.wN, auxW = z.target, auxLs = z.ls, auxXF = z.xf, auxLt = z.lt, auxLineN = z.brLaneW,
-                                           auxOne = one, auxTan = one ? Mathf.Tan(z.theta * Mathf.Deg2Rad) : 0f };
+                                           auxOne = one, auxTan = one ? Mathf.Tan(z.theta * Mathf.Deg2Rad) : 0f, auxOpen = MergeOpenAt(map, z) };
             float xLo = z.xf - z.lt;   // where the aux lane is gone (x)
             // the zone arm
             var near = new List<int>(8);
@@ -782,6 +782,7 @@ namespace PSXRacing.City
                 {
                     var P0 = oc2.edges[0];
                     int n = LineModel.MirrorOwnEase(P0, P0.a == near2[0], P0.a == near2[0] ? z.sideOther : -z.sideOther, z.target, oc2.edges, Mathf.Min(0f, z.xf), z.lt, out float oldLen, out float dwOwn);
+                    if (n > 0) mergeMirrorZones.Add(z.id);
                     MergeMirrorLog.Add(n > 0 ? $"n{z.node}: the trunk e{P0.index}'s own ease ({dwOwn:0.00} m over {oldLen:0} m from the node) now runs over {z.lt:0} m from {-Mathf.Min(0f, z.xf):0.0} m, as the aux taper ({z.target:0.00} m); {n} piece(s)"
                                              : $"n{z.node}: the trunk e{P0.index} has no ease of its own on that side (nothing to mirror; left)");
                 }
