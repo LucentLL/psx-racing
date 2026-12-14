@@ -170,7 +170,9 @@ namespace PSXRacing.EditorTools
                 if (!b.TryGetValue(kv.Key, out var r)) return kv.Key + " GONE";
                 var o = kv.Value;
                 if (Mathf.Abs(o.xMin - r.xMin) > 0.75f || Mathf.Abs(o.xMax - r.xMax) > 0.75f ||
-                    Mathf.Abs(o.yMin - r.yMin) > 0.75f || Mathf.Abs(o.yMax - r.yMax) > 0.75f) return kv.Key + " MOVED";
+                    Mathf.Abs(o.yMin - r.yMin) > 0.75f || Mathf.Abs(o.yMax - r.yMax) > 0.75f)
+                    return kv.Key + " MOVED (px: left " + (r.xMin - o.xMin).ToString("0.#") + " right " + (r.xMax - o.xMax).ToString("0.#") +
+                           " bottom " + (r.yMin - o.yMin).ToString("0.#") + " top " + (r.yMax - o.yMax).ToString("0.#") + ")";
             }
             return null;
         }
