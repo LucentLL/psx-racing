@@ -89,7 +89,8 @@ namespace PSXRacing.City
 
         /// <summary>Plants a slot holds (a tile plants at most CityTrees.MaxPerTile,
         /// plus its street trees).</summary>
-        const int PerSlot = 480;
+        // (trees-1214: with the woods on a tile plants up to CityTrees.WoodsHardCap, 1000)
+        static int PerSlot => CityTrees.WoodsOn ? 1024 : 480;
         const int FirstSlots = 128;   // the baked city's 9 x 9 ring (PlatformProfile.CityRingBaked), its anchors and the tiles leaving
 
         CityTreeKit kit;

@@ -143,7 +143,7 @@ namespace PSXRacing.EditorTools
                 for (int k = 0; k < rejects.Length; k++) rejects[k] += tt.rejects[k];
                 perTile.Add(tt.trees.Count);
                 if (tt.trees.Count == 0) emptyTiles++;
-                float target = Mathf.Min(tt.wanted, CityTrees.MaxPerTile);
+                float target = Mathf.Min(tt.wanted, CityTrees.TileCap);
                 if (target >= 20f)
                     ratios.Add((tt.trees.Count / target, target, tt.trees.Count, $"tile {tx},{tz} ({why})"));
 

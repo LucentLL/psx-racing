@@ -111,6 +111,96 @@ namespace PSXRacing.City
         public const float OverhangClearM = 4.2f;
         public const int FoliageLayer = 10;
 
+        // ------------------------------------------------------------------
+        //  THE WOODS (trees-1214, 2026-12-14). The owner, with two road-level
+        //  photos of I-485's west side: "the very low density of trees versus
+        //  real images of the area". His photos: the shoulder, a mown verge,
+        //  then an unbroken wall of mixed pine and hardwood several trees
+        //  deep on both sides; the grass median has none.
+        //
+        //  MEASURED (CityRefSpots.RunWoods): the woods ARE in the canopy map
+        //  (39 % of the ground within 20 km of Uptown), and were PLACED TOO
+        //  THIN: one tree per CrownM2 (95 m2) of canopy - the count that
+        //  makes the map's cover seen from above - which stands a closed
+        //  wood's trunks 10 m apart (the map never reads over 88 %), where a
+        //  wood seen from the road is a stem every 4-6 m; a freeway's wall
+        //  was two rows taken OUT OF that count and only where the 60 m cell
+        //  the row stands in read 20 / 40 % (a cell at a freeway's edge is
+        //  half pavement and verge); and a tile stopped at MaxPerTile (400).
+        //
+        //  WITH THE WOODS ON:
+        //    * a freeway's wall is WoodsWallRows rows, a stem every
+        //      WoodsStepM, the rows WoodsRowM apart and staggered, on every
+        //      free cell of the mask behind the clear zone (unbuilt, unpaved,
+        //      not water, no sign, lamp, noise wall or deck) - whatever the
+        //      cell's canopy reads and over the square's count. Never on the
+        //      MEDIAN side (another carriageway within WoodsMedianM that way)
+        //      nor in a ramp's gore (a ramp within WoodsGoreM): those stay
+        //      grass;
+        //    * a square of woods (canopy WoodsCanopyMin or more) plants a
+        //      stem per WoodsM2 of canopy, WoodsSpacingM apart at least; any
+        //      other square (street and yard trees) one per WoodsYardM2;
+        //    * a tile holds WoodsMaxPerTile from the canopy, WoodsHardCap in
+        //      all (CityMeshTrees' slot is sized to it).
+        //  PSX_CITY_WOODS=0/1. Built into the city tiles: a city bake.
+        // ------------------------------------------------------------------
+        /// <summary>DEFAULT set by the round's cost measure (see HANDOFF, TREES-1214).</summary>
+        public static bool WoodsOn = WoodsDefault();
+        static bool WoodsDefault()
+        {
+            string s = System.Environment.GetEnvironmentVariable("PSX_CITY_WOODS");
+            return s == "1" || (s != "0" && WoodsDefaultOn);
+        }
+        public const bool WoodsDefaultOn = false;
+        public static int WoodsWallRows = EnvI("PSX_CITY_WOODS_ROWS", 5);
+        public static float WoodsM2 = EnvF("PSX_CITY_WOODS_M2", 40f);
+        public static float WoodsYardM2 = EnvF("PSX_CITY_WOODS_YARD_M2", 70f);
+        public static int WoodsMaxPerTile = EnvI("PSX_CITY_WOODS_CAP", 960);
+        /// <summary>No tile plants more than this with the woods on (CityMeshTrees.PerSlot holds it).</summary>
+        public const int WoodsHardCap = 1000;
+        public const float WoodsCanopyMin = 0.5f;
+        const float WoodsStepM = 6.5f, WoodsRowM = 5.5f, WoodsJitterM = 1.5f, WoodsSpacingM = 4.5f;
+        const float WoodsMedianM = 70f, WoodsGoreM = 40f;
+        /// <summary>A tile's trees from the canopy at most (times the density).</summary>
+        public static int TileCap => WoodsOn ? Mathf.Min(WoodsMaxPerTile, WoodsHardCap) : MaxPerTile;
+        /// <summary>The ground a tree stands for in a square of this canopy, m2.</summary>
+        static float M2For(float canopy) => !WoodsOn ? CrownM2 : canopy >= WoodsCanopyMin ? WoodsM2 : WoodsYardM2;
+        static int EnvI(string k, int d) { var s = System.Environment.GetEnvironmentVariable(k); return s != null && int.TryParse(s, out int v) ? v : d; }
+        static float EnvF(string k, float d)
+        {
+            var s = System.Environment.GetEnvironmentVariable(k);
+            return s != null && float.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v) ? v : d;
+        }
+        /// <summary>The spacing the next tree planted keeps (<see cref="Take"/>).</summary>
+        static float spacingNow = MinSpacingM;
+        /// <summary>The row of the freeway wall being planted (species: more pines behind the front).</summary>
+        static int wallRow;
+        /// <summary>What became of every freeway wall point inside its tile since a tool last cleared it:
+        /// 0 planted, 1 the cell's canopy under the row's least (OLD), 2 the square's count full (OLD),
+        /// 3 refused by the mask, spacing or the low leaves, 4 the median side or a ramp's gore (NEW), 5 the tile full.</summary>
+        public static readonly int[] WallWhy = new int[6];
+        public static readonly string[] WallWhyNames = { "planted", "canopy cell under the least", "square's count full", "mask / spacing / low leaves", "median side or gore", "tile full" };
+        static readonly HashSet<int> wallSegs = new HashSet<int>();
+
+        /// <summary>The side of a freeway piece is its MEDIAN (another freeway carriageway within
+        /// WoodsMedianM that way) or a ramp's GORE (a ramp within WoodsGoreM): it stays grass.</summary>
+        static bool WallSideShut(CityMap map, int ownEdge, Vector2 c, Vector2 outward)
+        {
+            var far = c + outward * WoodsMedianM;
+            wallSegs.Clear();
+            map.EdgeSegsInRect(Vector2.Min(c, far) - Vector2.one, Vector2.Max(c, far) + Vector2.one, wallSegs);
+            var gore = c + outward * WoodsGoreM;
+            foreach (int packed in wallSegs)
+            {
+                int ei = packed >> 12, si = packed & 0xFFF;
+                if (ei == ownEdge) continue;
+                var e = map.edges[ei];
+                if (e.tunnel || (!e.link && e.cls < 5) || si + 1 >= e.pts.Length) continue;
+                if (RoadsideOccupancy.SegSegDistance(c, e.link ? gore : far, e.pts[si], e.pts[si + 1]) < 0.05f) return true;
+            }
+            return false;
+        }
+
         public enum Species : byte { Oak, Hardwood, Pine, Myrtle, Sycamore, Bare }
         static readonly byte[][] Cells =
         {
@@ -339,7 +429,7 @@ namespace PSXRacing.City
                     {
                         float c = CityCanopy.CellFraction(min.x + (x + 0.5f) * SquareM, min.y + (z + 0.5f) * SquareM);
                         squareCanopy[z * Squares + x] = c;
-                        wanted += c * SquareM * SquareM / CrownM2 * density;
+                        wanted += c * SquareM * SquareM / M2For(c) * density;
                     }
             tt.wanted = wanted;
             trees &= wanted >= 0.5f;
@@ -350,7 +440,7 @@ namespace PSXRacing.City
             // the street dress: the trees this tile's walks stood grates for
             bool street = Enabled && CityMeshes.StreetDressOn && tm != null && tm.streetTrees.Count > 0;
             if (!trees && !signs && !furniture && !junctions && !under && !street) { tt.ms = (float)clock.Elapsed.TotalMilliseconds; yield break; }
-            float cap = MaxPerTile * density;
+            float cap = TileCap * density;
             float scale = wanted > cap ? cap / wanted : 1f;
 
             var kit = CityKit.Get();
@@ -397,7 +487,7 @@ namespace PSXRacing.City
                 for (int x = 0; x < Squares; x++)
                 {
                     int gx = tx * Squares + x, gz = tz * Squares + z;
-                    float want = squareCanopy[z * Squares + x] * SquareM * SquareM / CrownM2 * density * scale;
+                    float want = squareCanopy[z * Squares + x] * SquareM * SquareM / M2For(squareCanopy[z * Squares + x]) * density * scale;
                     int n = Mathf.FloorToInt(want);
                     if (Hash01(gx, gz, 1) < want - n) n++;
                     squareQuota[z * Squares + x] = n;
@@ -411,6 +501,7 @@ namespace PSXRacing.City
             // - so they decide where a wooded square's trees stand, never how
             // many.
             int wallPieces = 0;
+            if (!WoodsOn)
             foreach (var pc in occ.pieces)
             {
                 if ((++wallPieces & 7) == 0) { clock.Stop(); yield return 0; clock.Start(); }
@@ -435,11 +526,59 @@ namespace PSXRacing.City
                             int x = Mathf.FloorToInt((p.x - min.x) / SquareM), z = Mathf.FloorToInt((p.y - min.y) / SquareM);
                             int i = z * Squares + x;
                             float canopy = squareCanopy[i];
-                            if (canopy < (row == 0 ? LineCanopyMin : LineCanopyMin * 2f) || squarePlaced[i] >= squareQuota[i]) continue;
+                            if (canopy < (row == 0 ? LineCanopyMin : LineCanopyMin * 2f)) { WallWhy[1]++; continue; }
+                            if (squarePlaced[i] >= squareQuota[i]) { WallWhy[2]++; continue; }
                             wallNow = true;
                             bool ok = TryPlant(map, occ, tt, p, pc.edge, st, 800 + side * 3 + row, canopy, distUp, -1f);
                             wallNow = false;
                             if (ok) { squarePlaced[i]++; tt.lined++; }
+                            WallWhy[ok ? 0 : 3]++;
+                        }
+                }
+            }
+            // THE WOODS (trees-1214): the wall several rows deep on every free cell behind the clear zone,
+            // whatever the cell's canopy reads and over the square's count; the median side and the gores stay grass
+            else
+            foreach (var pc in occ.pieces)
+            {
+                if ((++wallPieces & 7) == 0) { clock.Stop(); yield return 0; clock.Start(); }
+                if (pc.deck) continue;
+                var e = map.edges[pc.edge];
+                if (e.link || e.cls < 5) continue;
+                var d = pc.b - pc.a;
+                float L = d.magnitude;
+                if (L < 0.1f) continue;
+                d /= L;
+                var nrm = new Vector2(-d.y, d.x);
+                // (a side is asked once a piece, at its middle, and only when a point of it falls in this tile)
+                int shutL = -1, shutR = -1;
+                for (float s = Mathf.Ceil(pc.sa / WoodsStepM) * WoodsStepM; s < pc.sb; s += WoodsStepM)
+                {
+                    int st = Mathf.RoundToInt(s / WoodsStepM);
+                    var c = pc.a + d * (s - pc.sa);
+                    for (int side = -1; side <= 1; side += 2)
+                        for (int row = 0; row < WoodsWallRows; row++)
+                        {
+                            float off = pc.hw + pc.clear + LineFirstM + row * WoodsRowM + Hash01(pc.edge, st, 1700 + side * 3 + row * 11) * WoodsJitterM;
+                            float along = ((row & 1) * 0.5f + (Hash01(pc.edge, st, 1750 + side * 3 + row * 11) - 0.5f) * 0.5f) * WoodsStepM;
+                            var p = c + nrm * (side * off) + d * along;
+                            if (p.x < min.x || p.y < min.y || p.x >= min.x + CityMeshes.TileSize || p.y >= min.y + CityMeshes.TileSize) continue;
+                            int shut = side < 0 ? shutL : shutR;
+                            if (shut < 0)
+                            {
+                                shut = WallSideShut(map, pc.edge, (pc.a + pc.b) * 0.5f, nrm * side) ? 1 : 0;
+                                if (side < 0) shutL = shut; else shutR = shut;
+                            }
+                            if (shut == 1) { WallWhy[4]++; continue; }
+                            if (tt.trees.Count >= WoodsHardCap) { WallWhy[5]++; continue; }
+                            int x = Mathf.FloorToInt((p.x - min.x) / SquareM), z = Mathf.FloorToInt((p.y - min.y) / SquareM);
+                            int i = z * Squares + x;
+                            wallNow = true; wallRow = row; spacingNow = WoodsSpacingM;
+                            // (the two front rows are grown trees; behind them a wood's young ones stand in the gaps)
+                            bool ok = TryPlant(map, occ, tt, p, pc.edge, st, 1800 + side * 3 + row * 11, row < 2 ? 0f : 0.7f, distUp, -1f);
+                            wallNow = false; wallRow = 0; spacingNow = MinSpacingM;
+                            if (ok) { squarePlaced[i]++; tt.lined++; }
+                            WallWhy[ok ? 0 : 3]++;
                         }
                 }
             }
@@ -460,11 +599,14 @@ namespace PSXRacing.City
                     int placed = 0;
                     var sq = min + new Vector2(x * SquareM, z * SquareM);
                     int tries = CityMeshes.Ground2On ? n * 24 + 24 : n * 6 + 6;   // (city-ground: the paving refuses points; the square tries on)
+                    // (the woods: a wood's stems stand closer than street and yard trees)
+                    spacingNow = WoodsOn && canopy >= WoodsCanopyMin ? WoodsSpacingM : MinSpacingM;
                     for (int k = 0; k < tries && placed < n; k++)
                     {
                         var p = sq + new Vector2(Hash01(gx, gz, 10 + 2 * k), Hash01(gx, gz, 11 + 2 * k)) * SquareM;
                         if (TryPlant(map, occ, tt, p, gx, gz, k, canopy, distUp, -1f)) placed++;
                     }
+                    spacingNow = MinSpacingM;
                     pool += n - placed;
                 }
             }
@@ -542,7 +684,7 @@ namespace PSXRacing.City
             var ll = CityMeshes.LotsInTile(map, tx, tz);
             if (ll == null) return;
             float size = CityMeshes.TileSize;
-            int cap = Mathf.RoundToInt(MaxPerTile * density);   // the tile's cap holds (the draw and the build budget)
+            int cap = Mathf.RoundToInt(TileCap * density);   // the tile's cap holds (the draw and the build budget)
             foreach (int li in ll)
             {
                 if (tt.trees.Count >= cap) return;
@@ -697,6 +839,7 @@ namespace PSXRacing.City
         static bool TryPlant(CityMap map, RoadsideOccupancy occ, TreeTile tt, Vector2 p, int gx, int gz, int k,
                              float canopy, float distUp, float nearRoad)
         {
+            if (WoodsOn && tt.trees.Count >= WoodsHardCap) return false;   // (the woods: what a tile's slot holds)
             for (int attempt = 0; attempt < 2; attempt++)
             {
                 byte b = occ.At(p);
@@ -802,6 +945,8 @@ namespace PSXRacing.City
         {
             // a freeway's tree wall: the broad hardwoods mostly (a pine's crown
             // is a third of one, and a wall of them is a picket fence)
+            // (the woods: behind the front row the owner's photos' mix, pines among the hardwoods)
+            if (wall && WoodsOn && wallRow > 0) return roll < 0.02f ? Species.Bare : roll < 0.40f ? Species.Pine : Species.Hardwood;
             if (wall) return roll < 0.02f ? Species.Bare : roll < 0.25f ? Species.Pine : Species.Hardwood;
             if (roll < 0.02f) return Species.Bare;
             if (occ.NearCreek(p, 40f) && roll < 0.55f) return Species.Sycamore;
@@ -965,7 +1110,8 @@ namespace PSXRacing.City
         static bool Taken(RoadsideOccupancy occ, Vector2 p) { int i = CellIndex(occ, p); return i < 0 || taken[i]; }
         static void Take(RoadsideOccupancy occ, Vector2 p)
         {
-            int r = Mathf.CeilToInt(MinSpacingM / RoadsideOccupancy.CellM);
+            float sp = spacingNow;   // (MinSpacingM but in a wood: trees-1214)
+            int r = Mathf.CeilToInt(sp / RoadsideOccupancy.CellM);
             int cx = Mathf.FloorToInt((p.x - occ.min.x) / RoadsideOccupancy.CellM);
             int cz = Mathf.FloorToInt((p.y - occ.min.y) / RoadsideOccupancy.CellM);
             for (int z = cz - r; z <= cz + r; z++)
@@ -973,7 +1119,7 @@ namespace PSXRacing.City
                 {
                     if (x < 0 || z < 0 || x >= RoadsideOccupancy.Res || z >= RoadsideOccupancy.Res) continue;
                     var c = new Vector2(occ.min.x + (x + 0.5f) * RoadsideOccupancy.CellM, occ.min.y + (z + 0.5f) * RoadsideOccupancy.CellM);
-                    if ((c - p).sqrMagnitude < MinSpacingM * MinSpacingM) taken[z * RoadsideOccupancy.Res + x] = true;
+                    if ((c - p).sqrMagnitude < sp * sp) taken[z * RoadsideOccupancy.Res + x] = true;
                 }
         }
 
