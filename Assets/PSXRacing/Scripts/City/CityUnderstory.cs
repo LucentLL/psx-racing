@@ -61,7 +61,7 @@ namespace PSXRacing.City
         };
         const int Fescue = 0, Switchgrass = 1, Inkberry = 2, Laurel = 3, Azalea = 4, Strip = 5;
         /// <summary>The cells the median dress plants (CityMeshes.MedianDress).</summary>
-        public const int CellFescue = Fescue, CellSwitchgrass = Switchgrass, CellInkberry = Inkberry, CellAzalea = Azalea;
+        public const int CellFescue = Fescue, CellSwitchgrass = Switchgrass, CellInkberry = Inkberry, CellAzalea = Azalea, CellLaurel = Laurel;
 
         /// <summary>One crossed pair of a cell's cards into the caller's
         /// lists, its foot given (tile space, on the surface it stands on):

@@ -675,6 +675,8 @@ namespace PSXRacing.EditorTools
                     world.Trunks.TableTrunksNear(c, CityMeshes.TileSize * 0.75f, near);
                     var feet = new HashSet<long>();
                     foreach (var p in plants) feet.Add(((long)Mathf.RoundToInt(p.pos.x * 20f) << 32) ^ (uint)Mathf.RoundToInt(p.pos.z * 20f));
+                    // (trees-1214 round 2) a backdrop tree is drawn too - as its card at every distance (CityMeshTrees.StandBackdrop)
+                    foreach (var bt in frame.trees) if (CityTrees.IsCard(bt)) feet.Add(((long)Mathf.RoundToInt(bt.foot.x * 20f) << 32) ^ (uint)Mathf.RoundToInt(bt.foot.z * 20f));
                     var trunkAt = new HashSet<long>();
                     foreach (var t in near)
                     {
