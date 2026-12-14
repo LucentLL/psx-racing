@@ -171,8 +171,13 @@ namespace PSXRacing.LifeSim
                 PcPara("The same chart of colours, the same night in the booth. Cash when the car is done.", 20, px, ref y, pw, PcInk);
             }
             // integrate1: no forecourt in the town - the car comes on the truck, the player by cab.
-            PcPara("NO FORECOURT, NO SIGN: you cannot drive in. Have the car towed here (HOOK & HAUL TOWING) and come by cab (NIGHT OWL CAB CO.); order and pay at the counter.",
-                20, px, ref y, pw, PcInk, bold: true);
+            // round MENU-OPEN: once known it is driven to - a door in town at the address its orders go to.
+            if (Relations.Drivable(S, p))
+                PcPara("NO SIGN ON THE DOOR: drive in (pick " + p.name + " at the end of your street; its door is marked in town), or have the car towed here (HOOK & HAUL TOWING) and come by cab (NIGHT OWL CAB CO.). Order and pay at the counter.",
+                    20, px, ref y, pw, PcInk, bold: true);
+            else
+                PcPara("NO FORECOURT, NO SIGN: you cannot drive in. Have the car towed here (HOOK & HAUL TOWING) and come by cab (NIGHT OWL CAB CO.); order and pay at the counter.",
+                    20, px, ref y, pw, PcInk, bold: true);
             return true;
         }
 

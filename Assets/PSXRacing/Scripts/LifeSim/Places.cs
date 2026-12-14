@@ -219,6 +219,73 @@ namespace PSXRacing.LifeSim
             return null;
         }
 
+        // =================== ROUND MENU-OPEN (2026-12-13): every number and rule ===================
+        //   - THE INSURER ON THE ROAD: the same cover as its phone line (FULL cover,
+        //     RoadsideFreePerMonth call-outs a calendar month for the household).
+        //   - THE SWAP at a counter: no fee; the car left behind stands there with no job.
+        //   - (The yard's hold: Junkyard.HoldDays / HoldLapsePoints.)
+
+        /// <summary>
+        /// THE INSURER ON THE ROAD (owner, 2026-12-13): the pause menu's CALL TOW
+        /// TRUCK and CALL FUEL TRUCK are on the policy when this car has FULL
+        /// cover and a call-out is left this month. House menu on only (LAB
+        /// homemenu OFF: the seat pays, as before).
+        /// </summary>
+        public static bool RoadCovered(LifeState s, OwnedCar car) =>
+            HomeMenu.On && s != null && car != null && RoadsideRefusal(s, car) == null;
+
+        /// <summary>"COVERED - 1 OF 2 LEFT": what the row says before it is pressed (the
+        /// count is the calendar month's; THIS MONTH does not fit the pause menu's
+        /// 420-unit row at the 20-unit floor, and the diary line says it).</summary>
+        public static string RoadCoverWords(LifeState s) =>
+            "COVERED - " + RoadsideLeft(s) + " OF " + RoadsideFreePerMonth + " LEFT";
+
+        /// <summary>The call-out is taken on the policy: one off the month's
+        /// count, nothing from the wallet, a line in the diary.</summary>
+        public static void UseRoadCover(LifeState s, string what)
+        {
+            if (s == null) return;
+            UseRoadside(s);
+            if (s.calendarLog != null)
+                s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": " + what + " - on the insurer (" +
+                                  RoadsideLeft(s) + " of " + RoadsideFreePerMonth + " call-outs left this month)");
+        }
+
+        /// <summary>
+        /// COLLECT A CAR BY ARRIVING IN ANOTHER ONE (owner, 2026-12-13): the
+        /// player drove <paramref name="driven"/> to the place where
+        /// <paramref name="waiting"/> stands ready. Why the swap cannot be made, or null.
+        /// </summary>
+        public static string SwapRefusal(LifeState s, OwnedCar waiting, OwnedCar driven, Place here)
+        {
+            if (s == null || waiting == null || driven == null || here == null || waiting == driven) return "no car";
+            if (!Town.TownReturn.Pending || Town.TownReturn.CarId != driven.id) return "you did not drive in";
+            if (!CarWhere.WaitingAt(s, waiting) || !CarWhere.CarAt(s, waiting, here)) return "nothing to collect";
+            if (CarWhere.StandPlace(s, driven) != null || CarWhere.AwayJob(s, driven) != null) return "the car you came in is booked in";
+            if (CrashFates.Undrivable(waiting)) return "it won't drive: call the tow truck";
+            return null;
+        }
+
+        /// <summary>
+        /// THE SWAP: the waiting car is driven home, the car the player came in
+        /// stays at this place with no job (fetched later by cab or tow). Nobody
+        /// drives two cars. The trip into town ends; it already cost its block.
+        /// </summary>
+        public static string SwapAndDriveHome(LifeState s, OwnedCar waiting, OwnedCar driven, Place here)
+        {
+            string no = SwapRefusal(s, waiting, driven, here);
+            if (no != null) return no;
+            driven.standAt = here.id;
+            waiting.standAt = "";
+            s.activeCar = waiting.id;
+            Town.TownReturn.Clear();
+            LifeRules.SpendActivitySlot(s, LifeRules.ActDrive);
+            if (s.calendarLog != null)
+                s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": drove " + driven.displayName + " to " +
+                                  here.name.ToLowerInvariant() + ", left it there and drove " + waiting.displayName + " home");
+            return null;
+        }
+
         // ---- at the counter ----
 
         /// <summary>Driven to a shop: leave the car there (no job) and take the

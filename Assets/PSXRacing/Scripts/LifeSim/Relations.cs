@@ -153,6 +153,19 @@ namespace PSXRacing.LifeSim
             return st;
         }
 
+        /// <summary>
+        /// A standing moved by something that is not a delivery (round
+        /// MENU-OPEN: a hold at the yard nobody came for). Clamped like any
+        /// other; nothing with the LAB row off or for a place with no standing.
+        /// </summary>
+        public static void Knock(LifeState s, string placeId, int points)
+        {
+            if (!On || s == null || points == 0 || !HasStanding(Places.ById(placeId))) return;
+            var st = Ensure(s, placeId);
+            st.points = Mathf.Clamp(st.points + points, -MaxPoints, MaxPoints);
+            st.lastDay = s.day;
+        }
+
         public static int Points(LifeState s, string id) => Find(s, id)?.points ?? 0;
 
         /// <summary>0..4, worst first; 2 is neutral.</summary>
@@ -312,6 +325,39 @@ namespace PSXRacing.LifeSim
         /// 1 = the last).</summary>
         public static float AddressShare(string placeId) =>
             placeId == "tow" ? 0.25f : placeId == "taxi" ? 0.60f : placeId == SprayId ? 0.85f : 1f;
+
+        // =================== DRIVING TO THE HIDDEN SHOPS (round MENU-OPEN, 2026-12-13) ===================
+        //
+        // Once known, a hidden shop is driven to: a row on the departure screen,
+        // and a door in the town at the address its deliveries already use (a
+        // run-time prompt on that neighbour's door; no scene change). The car
+        // stands there like on a forecourt and the door opens its counter.
+        // Needs the house menu (the counter is the house menu's).
+
+        /// <summary>The hidden shop picked on the departure screen ("" = none):
+        /// the town marks its door. Not saved.</summary>
+        public static string DriveDest = "";
+
+        /// <summary>Can the player drive to this place's door now?</summary>
+        public static bool Drivable(LifeState s, Place p) =>
+            On && HomeMenu.On && p != null && IsHiddenShop(p.id) && Places.IsKnown(s, p);
+
+        /// <summary>The known hidden shops, in the table's order.</summary>
+        public static List<Place> DrivableShops(LifeState s)
+        {
+            var list = new List<Place>();
+            if (!On || !HomeMenu.On || s == null) return list;
+            foreach (var p in Places.All) if (Drivable(s, p)) list.Add(p);
+            return list;
+        }
+
+        /// <summary>Which of the town's <paramref name="doors"/> neighbours'
+        /// doors is this place's address (the delivery job's own rule).</summary>
+        public static int DoorIndex(string placeId, int doors) =>
+            doors <= 0 ? -1 : Mathf.Clamp(Mathf.RoundToInt(AddressShare(placeId) * (doors - 1)), 0, doors - 1);
+
+        /// <summary>The counter page a hidden shop's door opens.</summary>
+        public static string DoorPage(Place p) => CarWhere.PageOf(p);
 
         /// <summary>The order's words at the counter: what kind it is, said
         /// FIRST (a special delivery names nobody: the address is all the player

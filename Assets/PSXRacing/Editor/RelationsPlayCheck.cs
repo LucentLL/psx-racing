@@ -192,6 +192,226 @@ namespace PSXRacing.EditorTools
 
         void SetField(string name, object v) => typeof(LifeHomeScreen).GetField(name, Any)?.SetValue(screen, v);
 
+        /// <summary>
+        /// F. ROUND MENU-OPEN (2026-12-13): THE NIGHT SHIFT (known since section
+        /// C) as a destination - the departure screen's row, the door in town at
+        /// its deliveries' address, the walker's prompt, its counter with the car
+        /// outside, the way back out - and the insurer's cover on the pause
+        /// menu's fuel and tow rows, pressed on a real drive.
+        /// </summary>
+        static string Hy(string s) => (s ?? "").Replace("\u2014", "-");
+
+        IEnumerator MenuOpenRoad()
+        {
+            Line("--- F1. menu-open: THE NIGHT SHIFT as a destination");
+            string ns = Relations.NightShiftId;
+            var night = Places.ById(ns);
+            HomeMenu.On = true;
+            Relations.On = true;
+            TownReturn.Clear();
+            HomeCalls.TaxiVisitOrd = -1;
+            var car = S.ActiveCar;
+            if (car == null || night == null || !Places.IsKnown(S, ns)) { Check(false, "a car, and THE NIGHT SHIFT known (section C)"); yield break; }
+            car.standAt = "";
+            car.fuel = 90f;
+            car.insCover = Insurance.Full;
+            S.roadsideMonth = 0;
+            S.roadsideUsed = 0;
+            S.money = Mathf.Max(S.money, 3000);
+            Relations.DriveDest = "";
+
+            var dgo = new GameObject("DepartCheck");
+            var depart = dgo.AddComponent<DepartScreen>();
+            typeof(DepartScreen).GetMethod("Build", Any).Invoke(depart, null);
+            yield return Frames(4);
+            var row = Find("Btn_depart_" + ns);
+            Check(row != null && row.GetComponent<Button>() != null && row.GetComponent<Button>().interactable && Find("Btn_depart_" + Relations.SprayId) == null,
+                  "the departure screen lists THE NIGHT SHIFT (known); UNIT 9 SPRAY (not known) is not on it");
+            var dcanvas = dgo.GetComponentInChildren<Canvas>();
+            if (dcanvas != null)
+                foreach (var size in Sizes)
+                    Shot("depart_hidden_" + size.name, size.w, size.h, dcanvas, (c, w, h) =>
+                    {
+                        // The row this round changed: its buttons and the line under them (the rest of the screen is as it was).
+                        var rowText = row != null ? row.GetComponentInChildren<Text>() : null;
+                        var townText = TextWith(t => t == "IN TOWN");
+                        var blurb = TextWith(t => t.Contains("door with no sign"));
+                        if (rowText != null) CheckText(c, rowText, w, h, "WHERE TO? - the hidden shop button at " + size.name);
+                        if (townText != null) CheckText(c, townText, w, h, "WHERE TO? - IN TOWN beside it at " + size.name);
+                        if (blurb != null) CheckText(c, blurb, w, h, "WHERE TO? - the line under the row at " + size.name);
+                        else Check(false, "WHERE TO? - the line under the row is there at " + size.name);
+                    });
+            Line("  (placed: the screen is built in the house scene the way the junction builds it; the row's press - the drive into town - is the check's own way in, with the destination set as the row sets it)");
+            Object.Destroy(dgo);
+            Relations.DriveDest = ns;
+            yield return HomeToTown();
+            if (world == null || world.player == null) yield break;
+
+            Line("--- F2. menu-open: the door at its address");
+            world.RefreshHiddenDoors();
+            yield return Frames(3);
+            var door = world.HiddenDoorOf(ns);
+            int idx = Relations.DoorIndex(ns, world.dropDoors.Length);
+            Transform dt = idx >= 0 ? world.dropDoors[idx] : null;
+            Check(door != null && dt != null && door.title == night.name && door.verb == "ENTER" && door.onUse != null && door.transform.parent == dt,
+                  "in town: a door prompt at THE NIGHT SHIFT's address (the door its deliveries go to, " + (idx + 1) + " of " + world.dropDoors.Length + ")",
+                  door != null ? door.title + " / " + door.action + " / " + door.verb : "no door");
+            Check(world.HiddenDoorOf(Relations.SprayId) == null, "UNIT 9 SPRAY, not known: no door, no prompt");
+            if (door == null || dt == null) yield break;
+            bool mapOn = TownWorld.MapTarget(out Vector2 at);
+            Check(world.dropMarkers[idx] != null && world.dropMarkers[idx].activeSelf && mapOn && Vector2.Distance(at, new Vector2(dt.position.x, dt.position.z)) < 1f,
+                  "picked as the destination: its door carries the pin and the map points at it");
+            yield return Seconds(1f);
+            Line("  the signpost with it picked: " + (TownWorld.Cue ?? "(none)"));
+            Relations.On = false;
+            world.RefreshHiddenDoors();
+            yield return Frames(3);
+            Check(world.HiddenDoorOf(ns) == null && !world.dropMarkers[idx].activeSelf && !TownWorld.MapTarget(out at), "LAB relations OFF: no door, no pin, no map target");
+            Relations.On = true;
+            world.RefreshHiddenDoors();
+            yield return Frames(3);
+            door = world.HiddenDoorOf(ns);
+            Check(door != null, "ON again: the door is back");
+            if (door == null) yield break;
+
+            Line("--- F3. menu-open: the insurer on the road - the pause menu's fuel row");
+            var setOpen = typeof(PauseMenu).GetMethod("SetOpen", Any);
+            System.Func<PauseMenu, string, Text> lab = (m, f) => typeof(PauseMenu).GetField(f, Any).GetValue(m) as Text;
+            var pm = Object.FindFirstObjectByType<PauseMenu>();
+            var tank = world.player.GetComponent<FuelTank>();
+            Check(pm != null && tank != null && setOpen != null, "a pause menu and a tank on this drive");
+            if (!Insurance.On) Line("  NOT RUN: insurance is off in this run");
+            else if (pm != null && tank != null && setOpen != null)
+            {
+                tank.percent = 40f;
+                car.fuel = 40f;
+                int cash = S.money;
+                setOpen.Invoke(pm, new object[] { true });
+                yield return Frames(3);
+                var fuel = lab(pm, "fuelLabel");
+                Check(fuel != null && fuel.text == "FUEL TRUCK: COVERED - 2 OF 2 LEFT", "full cover, both call-outs left: the fuel row says so before it is pressed",
+                      fuel != null ? fuel.text : "no fuel row");
+                if (fuel != null)
+                {
+                    foreach (var size in Sizes)
+                        Shot("pause_covered_" + size.name, size.w, size.h, fuel.canvas.rootCanvas, (c, w, h) => CheckText(c, fuel, w, h, "the covered fuel row at " + size.name));
+                    var fb = fuel.GetComponentInParent<Button>();
+                    bool ok = fb != null && Click(fb.gameObject, out string hit);
+                    if (!ok && fb != null) { fb.onClick.Invoke(); Line("  (the pointer did not land on the row; its own press was called)"); }
+                    yield return Frames(3);
+                    Check(S.money == cash && tank.percent >= 99.5f && HomeCalls.RoadsideLeft(S) == 1,
+                          "pressed: the tank is filled, nothing is charged, one call-out is off the month",
+                          MenuKit.Money(cash - S.money) + " charged, tank " + Mathf.RoundToInt(tank.percent) + "%, " + HomeCalls.RoadsideLeft(S) + " left");
+                    string last = S.calendarLog.Count > 0 ? S.calendarLog[S.calendarLog.Count - 1] : "";
+                    Check(last.Contains("fuel truck call-out - on the insurer"), "the diary says it was on the insurer", last);
+                    // None left this month: the price, as before. (A car on a loan is always FULL cover, so the count is what the check takes away.)
+                    int usedKeep = S.roadsideUsed;
+                    S.roadsideUsed = HomeCalls.RoadsideFreePerMonth;
+                    tank.percent = 40f;
+                    setOpen.Invoke(pm, new object[] { false });
+                    setOpen.Invoke(pm, new object[] { true });
+                    yield return Frames(3);
+                    int cost = LifeRules.CallOutRefuelCost(tank.percent, tank.Profile);
+                    // (A label draws the long dash as a hyphen: both sides are compared with hyphens.)
+                    Check(Hy(fuel.text) == Hy("CALL FUEL TRUCK — " + MenuKit.Money(cost)), "no call-out left this month: the row shows the price, as before", fuel.text);
+                    foreach (var size in Sizes)
+                        Shot("pause_price_" + size.name, size.w, size.h, fuel.canvas.rootCanvas, (c, w, h) => CheckText(c, fuel, w, h, "the priced fuel row at " + size.name));
+                    cash = S.money;
+                    int usedWas = S.roadsideUsed;
+                    if (fb != null) fb.onClick.Invoke();
+                    yield return Frames(3);
+                    Check(S.money == cash - cost && S.roadsideUsed == usedWas && tank.percent >= 99.5f, "pressed: charged the price, the month's count untouched",
+                          MenuKit.Money(cash - S.money));
+                    S.roadsideUsed = usedKeep;
+                    // The switch OFF with full cover: the seat pays.
+                    car.insCover = Insurance.Full;
+                    tank.percent = 40f;
+                    HomeMenu.On = false;
+                    setOpen.Invoke(pm, new object[] { false });
+                    setOpen.Invoke(pm, new object[] { true });
+                    yield return Frames(3);
+                    Check(Hy(fuel.text).StartsWith(Hy("CALL FUEL TRUCK — ")), "LAB homemenu OFF, full cover: the price, as before", fuel.text);
+                    HomeMenu.On = true;
+                }
+                setOpen.Invoke(pm, new object[] { false });
+                yield return Frames(3);
+            }
+
+            Line("--- F4. menu-open: the door, the counter, the way back out");
+            world.RefreshHiddenDoors();   // the switch was flipped under it above: the door as it stands now
+            yield return Frames(3);
+            door = world.HiddenDoorOf(ns);
+            if (door == null) { Check(false, "the door is there after the pause menu's checks"); yield break; }
+            var fm = ForecourtMode.Instance;
+            if (fm == null) { Check(false, "a forecourt to walk on"); yield break; }
+            Vector3 carWas;
+            fm.BeginAfoot(dt.position + dt.forward * 1.6f - Vector3.up * 0.9f, Quaternion.LookRotation(-dt.forward, Vector3.up));
+            Line("  (placed: the walker is stood at the door, as the delivery check stands him; the car is where the drive into town left it)");
+            yield return Seconds(0.8f);
+            var prompt = TextWith(t => t == night.name);
+            var promptLine = TextWith(t => t.Contains(door.action));
+            Check(prompt != null && promptLine != null, "on foot at the door: the prompt names THE NIGHT SHIFT and offers " + door.action + " on " + door.verb,
+                  (prompt != null ? prompt.text : "no title") + " / " + (promptLine != null ? promptLine.text : "no prompt line"));
+            if (prompt != null)
+                foreach (var size in Sizes)
+                    Shot("hidden_door_" + size.name, size.w, size.h, prompt.canvas.rootCanvas, (c, w, h) =>
+                    {
+                        CheckText(c, prompt, w, h, "the door's title at " + size.name);
+                        if (promptLine != null) CheckText(c, promptLine, w, h, "the door's prompt line at " + size.name);
+                    });
+            carWas = world.player.transform.position;   // where the door finds the car
+            door.onUse();
+            yield return WaitScene(0, 120f);
+            yield return Seconds(2.5f);
+            screen = Object.FindFirstObjectByType<LifeHomeScreen>();
+            string tabNow = screen != null ? typeof(LifeHomeScreen).GetField("tab", Any).GetValue(screen) as string : "";
+            Check(screen != null && tabNow == "service" && CarWhere.HerePlace(S) == night && CarWhere.CarAt(S, car, night) && Relations.DriveDest == "",
+                  "ENTER: THE NIGHT SHIFT's counter, the car standing outside", tabNow + " / " + (CarWhere.HerePlace(S) != null ? CarWhere.HerePlace(S).name : "nowhere"));
+            Check(TextWith(t => t.StartsWith("AT THE COUNTER - " + night.name)) != null && Find("Btn_counter_leave") != null,
+                  "the page says AT THE COUNTER - THE NIGHT SHIFT, with LEAVE IT HERE, CAB HOME (a forecourt's choices)");
+            Check(CarWhere.CounterRefusal(S, car, CarWhere.VenueMechanic) == null && HomeCalls.PricePlaceFor(car, CarWhere.VenueMechanic) == ns,
+                  "its rows take the money there, at its own price", CarWhere.CounterRefusal(S, car, CarWhere.VenueMechanic));
+            TownReturn.Go();
+            yield return WaitScene(TrackCatalog.TownSceneIndex, 150f);
+            yield return Seconds(3f);
+            world = Object.FindFirstObjectByType<TownWorld>();
+            float moved = world != null && world.player != null ? Vector3.Distance(world.player.transform.position, carWas) : -1f;
+            Check(moved >= 0f && moved < 8f, "back out of the door: the car stands where it was left", moved.ToString("0.0") + " m");
+            if (world == null || world.player == null) yield break;
+
+            Line("--- F5. menu-open: the insurer on the road - the tow");
+            if (!Insurance.On) { Line("  NOT RUN: insurance is off in this run"); yield break; }
+            car = S.ActiveCar;
+            car.insCover = Insurance.Full;
+            var temp = world.player.GetComponent<EngineTemp>();
+            if (temp != null) temp.Seize();
+            Line("  (placed: the engine is seized by the check, so the car needs a tow)");
+            yield return Frames(5);
+            if (!CareerDrive.NeedsTow(world.player)) { Line("  NOT RUN: the car does not need a tow here (strict " + CareerDrive.Strict + ")"); yield break; }
+            pm = Object.FindFirstObjectByType<PauseMenu>();
+            if (pm == null) { Check(false, "a pause menu"); yield break; }
+            int left = HomeCalls.RoadsideLeft(S);
+            setOpen.Invoke(pm, new object[] { true });
+            yield return Frames(3);
+            var exit = lab(pm, "exitLabel");
+            Check(exit != null && exit.text == "TOW TRUCK: COVERED - " + left + " OF " + HomeCalls.RoadsideFreePerMonth + " LEFT" && left > 0,
+                  "a car that needs a tow, covered: the row says so before it is pressed", exit != null ? exit.text : "no row");
+            if (exit == null) yield break;
+            foreach (var size in Sizes)
+                Shot("pause_tow_covered_" + size.name, size.w, size.h, exit.canvas.rootCanvas, (c, w, h) => CheckText(c, exit, w, h, "the covered tow row at " + size.name));
+            int cashT = S.money;
+            var eb = exit.GetComponentInParent<Button>();
+            if (eb != null) eb.onClick.Invoke();
+            yield return WaitScene(0, 120f);
+            yield return Seconds(2.5f);
+            bool towSaid = false;
+            for (int i = Mathf.Max(0, S.calendarLog.Count - 6); i < S.calendarLog.Count; i++) towSaid |= S.calendarLog[i].Contains("tow truck home - on the insurer");
+            Check(S.money == cashT && HomeCalls.RoadsideLeft(S) == left - 1 && towSaid,
+                  "pressed: towed home on the policy - nothing charged, the month's count down one, the diary says so",
+                  MenuKit.Money(cashT - S.money) + " charged, " + HomeCalls.RoadsideLeft(S) + " left");
+            screen = Object.FindFirstObjectByType<LifeHomeScreen>();
+        }
+
         IEnumerator Page(string tab, string view = null, string place = null)
         {
             SetField("pcStart", false);
@@ -339,6 +559,17 @@ namespace PSXRacing.EditorTools
             var lab = LabSwitches.Rows().Find(r => r.id == "relations");
             Check(lab != null && lab.Present && Relations.On, "the LAB row is there and NEW", lab != null ? lab.name : "none");
 
+            // An iteration aid (round MENU-OPEN): PSX_RELCHECK_F_ONLY=1 runs section F alone, the hidden shop made known by the check.
+            if (System.Environment.GetEnvironmentVariable("PSX_RELCHECK_F_ONLY") == "1")
+            {
+                Line("--- (F ONLY: sections A-E not run; PLACED: THE NIGHT SHIFT is made known by the check, not by a special delivery)");
+                Places.Learn(S, Relations.NightShiftId, "check", quiet: true);
+                Places.lastHeard = null;
+                yield return MenuOpenRoad();
+                LifeSimManager.Save();
+                Done();
+                yield break;
+            }
             // ==== A. day one: the map before any delivery ====
             Line("--- A. at home, day one: the map");
             yield return Page("computer", "map");
@@ -563,6 +794,7 @@ namespace PSXRacing.EditorTools
             yield return Frames(6);
             Check(Find("PcMarker_" + Relations.NightShiftId) != null && Near(MarkerColor("junkyard"), Relations.LevelColors[1]),
                   "ON again: as it was");
+            yield return MenuOpenRoad();   // round MENU-OPEN
             LifeSimManager.Save();
             Done();
         }

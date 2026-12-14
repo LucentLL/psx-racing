@@ -242,7 +242,7 @@ namespace PSXRacing.EditorTools
                 var old = JsonUtility.FromJson<LifeState>("{\"saveVersion\":31,\"day\":50,\"placesSeededAt\":31}");
                 old.relations = null;
                 LifeSimManager.Migrate(old);
-                Check(old.saveVersion == 33 && old.saveVersion == new LifeState().saveVersion, "a v31 save is stamped v33, the current version", old.saveVersion);
+                Check(old.saveVersion >= 33 && old.saveVersion == new LifeState().saveVersion, "a v31 save is stamped v33, the current version", old.saveVersion);
                 bool allNeutral = old.relations != null && old.relations.standing != null && old.relations.standing.Count == 0 && old.relations.drops == 0;
                 foreach (var b in Relations.Businesses(old)) if (Relations.Level(old, b.id) != 2) allNeutral = false;
                 Check(allNeutral && Relations.Businesses(old).Count == 6, "every place is neutral and nothing is on the record");
@@ -257,9 +257,9 @@ namespace PSXRacing.EditorTools
                 Check(JsonUtility.ToJson(worked) == before, "the step run again on a career with standings and both shops known changes nothing");
                 var v30 = JsonUtility.FromJson<LifeState>("{\"saveVersion\":30,\"day\":50}");
                 LifeSimManager.Migrate(v30);
-                Check(v30.saveVersion == 33 && v30.relations != null, "a v30 save comes through v31 and v33", v30.saveVersion);
+                Check(v30.saveVersion >= 33 && v30.relations != null, "a v30 save comes through v31 and v33", v30.saveVersion);
                 var born = LifeRules.SeedNewGame("RELBORN", 30, LifeRules.DefaultJobIndex);
-                Check(born.saveVersion == 33 && born.relations != null && born.relations.standing.Count == 0 && Relations.NextHidden(born) == Relations.NightShiftId,
+                Check(born.saveVersion >= 33 && born.relations != null && born.relations.standing.Count == 0 && Relations.NextHidden(born) == Relations.NightShiftId,
                       "a new career is born at v33: neutral everywhere, both shops hidden", born.saveVersion);
                 LifeSimManager.MigrateToRelations(null);
                 Check(true, "the step throws nothing on a null");
