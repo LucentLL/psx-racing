@@ -186,7 +186,9 @@ namespace PSXRacing
                 SetCarInputEnabled(car, false);
 
                 var engine = car.GetComponent<EngineAudio>();
-                if (engine != null) engine.PlayStartup(startDelay);
+                // (race-flow 2, 12-13) behind the loading screen nobody hears a starter: RaceFlow cranks the
+                // field when its screen lifts, on this same stagger (RaceFlow.StartEngines)
+                if (engine != null && !RaceFlow.WillStartEngines(rolling)) engine.PlayStartup(startDelay);
                 // Inside the countdown whatever the field: 0.3 s apart for
                 // four, closer for eight (the last cranked at 2.35 s of 3).
                 startDelay += Mathf.Min(0.3f, 1.8f / Mathf.Max(1, allCars.Count));

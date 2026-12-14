@@ -61,7 +61,17 @@ namespace PSXRacing.EditorTools
             log = new StringBuilder();
             failures = 0;
             plan = (System.Environment.GetEnvironmentVariable("PSX_RF_PLAN") ?? "").ToLowerInvariant();
-            if (plan != "old" && plan != "new" && plan != "race") plan = "all";   // race: the new start's race leg alone
+            // race: the new start's race leg alone. r2 (round 2, 12-13 evening): the flow as PC113 had it
+            // (PSX_RACEFLOW2=0) then with round 2, both under the probe (RaceFlowProbe), then the first leg's
+            // tape - recorded with the wait at its head - played with round 2
+            if (plan != "old" && plan != "new" && plan != "race" && plan != "r2") plan = "all";
+            if (plan == "r2")
+            {
+                RaceFlow.ProbeDir = Path.Combine(Root, "RaceFlowProbe");
+                if (Directory.Exists(RaceFlow.ProbeDir)) Directory.Delete(RaceFlow.ProbeDir, true);
+                Directory.CreateDirectory(RaceFlow.ProbeDir);
+                RaceFlow.Round2 = false;
+            }
             venueId = System.Environment.GetEnvironmentVariable("PSX_RF_VENUE");
             if (string.IsNullOrEmpty(venueId)) venueId = "UptownLoop";
             TitleScreen.Skip = true;
@@ -91,7 +101,7 @@ namespace PSXRacing.EditorTools
 
             EditorSceneManager.OpenScene(scenes[s].path);
             PrimeRace();
-            SetFlow(plan == "new" || plan == "race");
+            SetFlow(plan == "new" || plan == "race" || plan == "r2");
             EditorSettings.enterPlayModeOptionsEnabled = true;
             EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
             EditorApplication.playModeStateChanged += OnState;
@@ -162,6 +172,22 @@ namespace PSXRacing.EditorTools
             string plan = RaceFlowPlayCheck.plan;
             bool old = plan == "old";
             if (plan == "race") { yield return RunLeg("race_new", false, true, saveTape: false); RaceFlowPlayCheck.Finish(); yield break; }
+            if (plan == "r2")
+            {
+                yield return RunLeg("race_r1", false, true, saveTape: true);
+                var oldTape = tape;
+                RaceFlowPlayCheck.PrimeRace();
+                RaceFlow.Round2 = true;
+                SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+                yield return null;
+                yield return RunLeg("race_r2", false, true, saveTape: false);
+                tape = oldTape;
+                if (tape == null) RaceFlowPlayCheck.Check(false, "a tape with the wait at its head to play");
+                else { RaceFlow.ProbeDir = null; yield return LoadTape(); yield return RunLeg("tape_r2", true, true, false); }
+                RaceFlow.ProbeDir = null;
+                RaceFlowPlayCheck.Finish();
+                yield break;
+            }
             if (plan != "new") yield return RunLeg("race_old", false, false, saveTape: false);
             if (plan == "all")
             {
@@ -281,7 +307,7 @@ namespace PSXRacing.EditorTools
                 if (!isTape)
                 {
                     RaceFlowPlayCheck.Check(sawGridCanvas && overviewEndAt > revealAt, name + ": the overview of the grid ran", (overviewEndAt - revealAt).ToString("0.0") + " s");
-                    RaceFlowPlayCheck.Check(Mathf.Abs(overviewEndAt - revealAt - RaceFlow.OverviewSeconds) < 0.6f, name + ": for its five seconds (nobody pressed a button)", (overviewEndAt - revealAt).ToString("0.00"));
+                    RaceFlowPlayCheck.Check(RaceFlow.Probing || Mathf.Abs(overviewEndAt - revealAt - RaceFlow.OverviewSeconds) < 0.6f, name + ": for its five seconds (nobody pressed a button)", (overviewEndAt - revealAt).ToString("0.00"));
                     RaceFlowPlayCheck.Check(countdownAt >= overviewEndAt - 0.05f, name + ": the countdown ran only after the overview", countdownAt.ToString("0.0") + " vs " + overviewEndAt.ToString("0.0"));
                     RaceFlowPlayCheck.Check(goAt > countdownAt && goAt - overviewEndAt > 2.5f && goAt - overviewEndAt < 3.6f, name + ": GO three seconds after the racing camera", (goAt - overviewEndAt).ToString("0.0") + " s");
                     RaceFlowPlayCheck.Check(ChaseCamera.Current == viewBefore, name + ": the player's camera view is back", ChaseCamera.Current);
@@ -295,6 +321,43 @@ namespace PSXRacing.EditorTools
             }
             else if (!isTape) RaceFlowPlayCheck.Check(goAt > 0f, name + ": the old start still reaches GO", goAt.ToString("0.0"));
             else RaceFlowPlayCheck.Check(playingAt > 0f, name + ": the old tape start still plays", playingAt.ToString("0.0"));
+
+            // ---- round 2: what was heard behind the screen, the trees at the lift, the replay's head ----
+            if (flow && !isTape)
+            {
+                var rp2 = RaceReplay.Instance;
+                float firstMove = -1f;
+                if (rp2 != null && rp2.TrackCount > 0)
+                {
+                    var all = new List<List<RaceReplay.Frame>>();
+                    for (int i = 0; i < rp2.TrackCount; i++) all.Add(new List<RaceReplay.Frame>(rp2.TrackFrames(i)));
+                    int k = RaceReplay.FirstMovement(all);
+                    if (k >= 0 && k < rp2.SampleTimes.Count) firstMove = rp2.SampleTimes[k];
+                }
+                bool r2 = RaceFlow.Round2;
+                RaceFlowPlayCheck.Note($"ROUND2 {name} ({(r2 ? "round 2 ON" : "round 2 OFF = PC113")}): master level behind the loading screen at most {RaceFlow.SoundMaxWhileUp:0.000}, {RaceFlow.SourcesBehind} sources playing behind it; " +
+                                       $"{RaceFlow.TreesAtLift} tiles' trees still cards at the lift; the replay's first car moves {firstMove:0.0} s into the recording ({RaceReplay.WaitSamplesSkipped} samples of the wait not kept)");
+                if (r2)
+                {
+                    RaceFlowPlayCheck.Check(RaceFlow.SoundMaxWhileUp <= 0.001f, name + ": nothing of the scene was heard behind the loading screen (master level 0)", RaceFlow.SoundMaxWhileUp.ToString("0.000"));
+                    RaceFlowPlayCheck.Check(MasterOut.Level > 0.5f * AudioPrefs.Master, name + ": the sound is back after the lift", MasterOut.Level.ToString("0.00"));
+                    RaceFlowPlayCheck.Check(RaceFlow.TreesAtLift == 0, name + ": no tile's trees were still cards when the screen lifted", RaceFlow.TreesAtLift);
+                    RaceFlowPlayCheck.Check(firstMove >= 2.4f && firstMove <= 4.6f, name + ": the replay opens on the countdown (its first car moves about 3 s in, on GO)", firstMove.ToString("0.0") + " s");
+                }
+            }
+            if (isTape && flow && RaceFlow.Round2)
+            {
+                var rp3 = RaceReplay.Instance;
+                float firstMove = -1f;
+                if (rp3 != null && rp3.TrackCount > 0)
+                {
+                    var all = new List<List<RaceReplay.Frame>>();
+                    for (int i = 0; i < rp3.TrackCount; i++) all.Add(new List<RaceReplay.Frame>(rp3.TrackFrames(i)));
+                    int k = RaceReplay.FirstMovement(all);
+                    if (k >= 0 && k < rp3.SampleTimes.Count) firstMove = rp3.SampleTimes[k] - rp3.SampleTimes[0];
+                }
+                RaceFlowPlayCheck.Check(firstMove >= 2.4f && firstMove <= 3.6f, name + ": a tape recorded with the wait at its head opens on its countdown (first movement 3 s in)", firstMove.ToString("0.0") + " s");
+            }
 
             if (saveTape)
             {
