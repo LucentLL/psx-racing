@@ -90,7 +90,7 @@ namespace PSXRacing
         /// <summary>The mesh trees' fit and fills a frame while the loading screen is up (CityMeshTrees.SliceMs
         /// is 2.5 ms a frame in a race: a 220-tile course's cards were still handing over to trees a minute
         /// after the screen had lifted - the pop the owner saw).</summary>
-        public const float CoverTreeSliceMs = 30f;
+        public const float CoverTreeSliceMs = 50f;
         public const int CoverTreeFills = 64;
         /// <summary>Frames each view is held settled before the next, and the most one view waits (seconds).</summary>
         public const int WarmFrames = 4;
@@ -126,7 +126,8 @@ namespace PSXRacing
         bool tape;
         System.Func<bool> prevHold;
         float t0, lastMoveT, hardAt = -1f, overviewT, tapeWaitT = -1f;
-        int frames, okFrames, startPending, coverFrames;
+        int frames, okFrames, startPending, coverFrames, pendTrees, pendCourse;
+        float startWork;
         long lastSig = -1;
         /// <summary>The stall detector's reading of the two counts: it changes when either does (pure).</summary>
         public static long Progress(int hard, int soft) => (long)hard * 1000003L + soft;
@@ -219,8 +220,12 @@ namespace PSXRacing
         // ---- the mesh trees' fit, hurried while nobody is driving ----
         float treeSliceWas = -1f;
         int treeFillsWas = -1;
-        void HurryTrees()
+        /// <summary>ONLY ONCE EVERY TILE STANDS: a tree is fitted against the colliders standing round it (lamp
+        /// posts, sign posts, walls - no foliage through solids), a neighbour tile's among them, so while the
+        /// course is still being built the fit keeps its own slow pace, a long way behind the tiles.</summary>
+        void HurryTrees(bool worldStands)
         {
+            if (!worldStands) { RestoreTrees(); return; }
             if (!Round2 || City.CityMeshTrees.Instance == null) return;
             if (treeSliceWas < 0f) { treeSliceWas = City.CityMeshTrees.SliceMs; treeFillsWas = City.CityMeshTrees.FillsPerFrame; }
             // (0 is "a whole tile in its frame", another path: left alone)
@@ -260,6 +265,8 @@ namespace PSXRacing
             }
             // (round 2) the tiles whose cards have not handed over to their trees yet: fits queued, slots to fill
             int trees = Round2 ? WorldLoad.MeshTrees : 0;
+            pendTrees = trees;
+            pendCourse = WorldLoad.CourseLeft(w);
             if (trees > 0)
             {
                 hard += trees;
@@ -292,7 +299,7 @@ namespace PSXRacing
             frames++;
             float now = Time.realtimeSinceStartup;
             if (MasterOut.Level > SoundMaxWhileUp) SoundMaxWhileUp = MasterOut.Level;
-            HurryTrees();
+            HurryTrees(WorldLoad.Pending(City.CityWorld.Active) == 0 && (prevHold == null || !prevHold()));
             if (tapeWaitT >= 0f)
             {
                 // the tape is told to play: the screen stays until its first frame is on (or 2 s)
@@ -305,11 +312,15 @@ namespace PSXRacing
             }
             int pending = Pending(out int hard, out string line);
             if (pending > MaxPendingSeen) MaxPendingSeen = pending;
+            // (round 2) the bar's work: a tile to build counts one, a tile's trees to fit half - a tile built puts
+            // its trees on the list, so the plain sum stands still through a course
+            float work = (hard - pendTrees) + 0.5f * pendTrees;
+            if (startWork < work) startWork = work;
             if (startPending < hard) startPending = hard;
             // MOVED = either count changed. Never their sum: while a course builds the tile fades do not
             // tick, so every tile built takes one off the queue and puts one on the fades - the sum stood
             // still for the whole course and the first play check timed out at 60 s with 104 of 220 built.
-            long sig = Progress(hard, pending - hard);
+            long sig = Progress(hard, pending - hard) ^ ((long)pendTrees << 44) ^ ((long)pendCourse << 24);
             if (sig != lastSig) { lastSig = sig; lastMoveT = now; }
             okFrames = hard == 0 ? okFrames + 1 : 0;
             if (hard == 0 && okFrames >= LoadedFrames && hardAt < 0f) hardAt = now;
@@ -317,7 +328,7 @@ namespace PSXRacing
 
             // the bar: the share of the most ever waiting round the cars (the hard count) that is done; it
             // never runs back. The fades and far buildings after it are the line's "FAR BUILDINGS", bar full.
-            float frac = startPending > 0 ? 1f - hard / (float)startPending : 1f;
+            float frac = startWork > 0f ? 1f - work / startWork : 1f;
             shown = Mathf.Max(shown, Mathf.Clamp01(frac));
             if (fill != null) fill.rectTransform.anchorMax = new Vector2(Mathf.Max(0.004f, shown), 1f);
             if (status != null) status.text = line.Length > 0 ? line : "READY";
@@ -470,7 +481,7 @@ namespace PSXRacing
         /// </summary>
         void StepWarm()
         {
-            HurryTrees();
+            HurryTrees(WorldLoad.Pending(City.CityWorld.Active) == 0);
             if (MasterOut.Level > SoundMaxWhileUp) SoundMaxWhileUp = MasterOut.Level;
             if (Round2 && warmView < 3)
             {
