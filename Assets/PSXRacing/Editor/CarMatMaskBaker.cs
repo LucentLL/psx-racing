@@ -48,6 +48,9 @@ namespace PSXRacing.EditorTools
             "roadster_na_popup", "liftback_95", "roadster_99", "coupe_03", "gtr_99", "charger_70",
             "gt_hardtop_73", "rotary_coupe_87", "lux_coupe_97", "pony_coupe_67", "pony_coupe_96",
             "hatch_83_popup",   // cars-1206: the AE86 v20 brings its own mask (a delivered mask is trusted anyway)
+            // cars-1213: the eight 12-13 deliveries bring their own masks (hatch_76, gtr_89, gt_liftback_97 and
+            // fixed_roof_99 leave the failed-fallback list below; charger_70 and roadster_na_popup were here already)
+            "gt_liftback_97", "coupe_99", "fixed_roof_99", "hatch_76", "gtr_89", "longnose_71",
         };
 
         /// <summary>Current shells whose fallback FAILED review, and why (a delivered mask or a later rule takes them
@@ -56,13 +59,9 @@ namespace PSXRacing.EditorTools
         {
             { "viper_gts", "windscreen top band drawn trim (ORM path), old rule glass" },
             { "midship_coupe", "windscreen blotches drawn trim / paint, old rule glass" },
-            { "hatch_76", "lower front spoiler drawn glass" },
             { "rally_coupe_98", "rear quarter glass partly lost" },
             { "rally_sedan_99", "windscreen blotchy paint, side windows paint (old rule too)" },
             { "fastback_96", "quarter glass edges lost" },
-            { "gtr_89", "dark car: side and rear windows drawn paint" },
-            { "gt_liftback_97", "dark car: side windows drawn paint" },
-            { "fixed_roof_99", "dark car: rear quarter glass partly paint; black trim gloss paint" },
             { "pony_fastback_69", "black bonnet stripe and lower body drawn trim" },
             { "coupe_88", "dark lower two-tone paint drawn trim" },
             { "gt_liftback_88", "dark car: side windows drawn paint" },

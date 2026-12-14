@@ -217,6 +217,10 @@ namespace PSXRacing
             "fastback_96", "liftback_95", "roadster_99", "gtr_89", "coupe_03", "gtr_99", "charger_70",
             "gt_liftback_97", "fixed_roof_99", "pony_fastback_69", "gt_hardtop_73", "coupe_88", "rotary_coupe_87",
             "lux_coupe_97", "gt_liftback_88", "pony_coupe_67", "pony_coupe_96",
+            // cars-1213 (12-13): Prelude_TypeS_v16 replaces the Prelude first build under coupe_99 (19,180 tris, HD
+            // set), and Fairlady_280Z_HD_v06 the 240ZG first build under longnose_71 (11,212 tris, HD set): both are
+            // current models now, so their rows leave their placeholder / the kept list.
+            "coupe_99", "longnose_71",
         };
 
         /// <summary>
@@ -226,7 +230,7 @@ namespace PSXRacing
         /// can continue using the 240ZG. I will update it soon, but it is fine to use for now."
         /// When his updated model lands, move the key to RacerKeys.
         /// </summary>
-        public static readonly HashSet<string> KeptKeys = new HashSet<string> { "longnose_71" };
+        public static readonly HashSet<string> KeptKeys = new HashSet<string>();   // cars-1213: longnose_71's update landed (RacerKeys)
 
         /// <summary>A shell a catalog car may wear: one of the owner's current models, or a first build he
         /// keeps for now.</summary>
