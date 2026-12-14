@@ -181,18 +181,27 @@ namespace PSXRacing.LifeSim
                                               : first[pages.Count - 1] - bands[i].bottom <= H - TopPad);
                 if (!fits)
                 {
-                    // A heading is not left behind as the last row of the screen before.
+                    // A heading is not left behind as the last row of the screen before - nor the
+                    // line or two of words under it: every short row without a control at the screen's
+                    // end goes over with the row it introduces, while that still fits one screen.
                     if (pages.Count > 0)
                     {
                         var prev = pages[pages.Count - 1];
-                        int last = prev[prev.Count - 1];
-                        if (prev.Count > 1 && !bands[last].control && bands[last].top - bands[last].bottom <= 64f &&
-                            bands[last].top - bands[i].bottom <= H - TopPad)
+                        int take = 0;
+                        while (prev.Count - take > 1)
                         {
-                            prev.RemoveAt(prev.Count - 1);
-                            pages.Add(new List<int> { last });
-                            first.Add(bands[last].top);
-                            pages[pages.Count - 1].Add(i);
+                            int cand = prev[prev.Count - 1 - take];
+                            if (bands[cand].control || bands[cand].top - bands[cand].bottom > 64f) break;
+                            if (bands[cand].top - bands[i].bottom > H - TopPad) break;
+                            take++;
+                        }
+                        if (take > 0)
+                        {
+                            var moved = prev.GetRange(prev.Count - take, take);
+                            prev.RemoveRange(prev.Count - take, take);
+                            moved.Add(i);
+                            pages.Add(moved);
+                            first.Add(bands[moved[0]].top);
                             continue;
                         }
                     }

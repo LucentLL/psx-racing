@@ -159,6 +159,16 @@ namespace PSXRacing.EditorTools
                 P("long_mycars_list_8_cars", "garage", F(("garageList", true)));
                 P("long_car_menu", "carmenu", gc);
                 P("long_stored_parts_14", "parts");
+                // Fourteen sets of wheels on the rack (each car's own, as taking them off racks them).
+                foreach (var oc in s.cars)
+                {
+                    var osp = CarCatalog.Get(oc.specId);
+                    if (osp == null) continue;
+                    s.wheelRack.Add(WheelSets.Current(oc, osp));
+                    if (s.wheelRack.Count < 14) s.wheelRack.Add(WheelSets.Current(oc, osp));
+                }
+                LifeSimManager.Save();
+                P("long_stored_wheels_" + s.wheelRack.Count, "wheels");
                 if (pickId != "") P("long_part_fitting", "partfit", F(("sparePickId", pickId)));
                 P("long_clubs_all_known", "club", F(("clubView", "")));
                 P("long_phone_all_known", "phone");
