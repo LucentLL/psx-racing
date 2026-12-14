@@ -474,7 +474,10 @@ namespace PSXRacing.City
         // numbers better but the road still not smooth to the eye (3651: its ramp still pinches to a point).
         // a property, not a field: MergeSetNodes above is filled in the type initializer, where a field declared after it is
         // still null (12-13: the first run without PSX_CITY_MERGEFIX_NODES threw there)
-        static int[] MergeSetDefault => new[] { 2302, 2296 };
+        // (12-13 late) + 267 and 4134, two style G noses on I-77 where the corner was the ramp's own angle: the ramp now
+        // arrives on one curve (5.6 deg > 0.6 and 10.8 > 1.7 at the nose; the check's corner 4.6 > 0 and 10.5 > 2.3 deg).
+        // Taken on the look of the frames; at 4134 the outer edge swings 0.65 m after the nose (the shoulder widening).
+        static int[] MergeSetDefault => new[] { 2302, 2296, 267, 4134 };
         const uint MergeHeldGraph = 0xb2aa3453u;
         static readonly bool MergeHeldOff = System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_ALL") == "1";
 
@@ -580,7 +583,9 @@ namespace PSXRacing.City
                 if (mergeAgeNodes != null) return mergeAgeNodes;
                 var set = new HashSet<int>();
                 string v = System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_AGENODES");
-                if (string.IsNullOrWhiteSpace(v)) { foreach (int n in new int[] { }) set.Add(n); }
+                // 12-13 late: n3651 (the loop's ramp e5237 was a darker lane that ended in a point at the nose; it now has
+                // its host's tone to the merge, and the change of tone is at its far node n318)
+                if (string.IsNullOrWhiteSpace(v)) { foreach (int n in new int[] { 3651 }) set.Add(n); }
                 else foreach (var q in v.Split(',', ' ', ';', '+')) if (int.TryParse(q.Trim(), out int n)) set.Add(n);
                 return mergeAgeNodes = set;
             }
