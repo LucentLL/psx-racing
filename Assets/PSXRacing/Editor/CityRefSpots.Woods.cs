@@ -48,16 +48,24 @@ namespace PSXRacing.EditorTools
             new WdPlace { id = "subdivision", lat = 35.0950, lon = -80.8020, kind = 2, shot = false, what = "a south Charlotte subdivision: the streets within 500 m" },
         };
 
-        static readonly string[] WdTags = { "old", "new", "lite" };
+        static readonly string[] WdTags = { "old", "full", "mid", "wall" };
+        /// <summary>The settings swept: wall rows behind the skirt, m2 of canopy a stem in woods / elsewhere, the tile's cap from the canopy and in all.</summary>
+        static readonly (int rows, float m2, float yard, int cap, int hard)[] WdSettings =
+        {
+            (0, 95f, 95f, 400, 480),      // OLD (the switch off)
+            (4, 40f, 70f, 960, 1000),     // FULL
+            (3, 60f, 95f, 640, 800),      // MID
+            (2, 95f, 95f, 400, 640),      // WALL: the freeway walls alone; every other tree as OLD
+        };
         const float WdR = 500f, WdReach = 60f, WdBand = 5f, WdStation = 10f;
 
         static void WdSet(int mode)
         {
             CityTrees.WoodsOn = mode != 0;
-            if (mode == 2) { CityTrees.WoodsWallRows = 3; CityTrees.WoodsM2 = 60f; CityTrees.WoodsYardM2 = 95f; CityTrees.WoodsMaxPerTile = 640; }
-            else { CityTrees.WoodsWallRows = WdFull.rows; CityTrees.WoodsM2 = WdFull.m2; CityTrees.WoodsYardM2 = WdFull.yard; CityTrees.WoodsMaxPerTile = WdFull.cap; }
+            var s = WdSettings[mode == 0 ? 1 : mode];
+            CityTrees.WoodsWallRows = s.rows; CityTrees.WoodsM2 = s.m2; CityTrees.WoodsYardM2 = s.yard; CityTrees.WoodsMaxPerTile = s.cap; CityTrees.WoodsHardCap = s.hard;
         }
-        static (int rows, float m2, float yard, int cap) WdFull;
+        static (int rows, float m2, float yard, int cap, int hard) WdFull;
 
         class WdStationRec
         {
@@ -74,7 +82,8 @@ namespace PSXRacing.EditorTools
             int code = 0, shots = 0;
             var clock = System.Diagnostics.Stopwatch.StartNew();
             bool keepOn = CityTrees.WoodsOn;
-            WdFull = (CityTrees.WoodsWallRows, CityTrees.WoodsM2, CityTrees.WoodsYardM2, CityTrees.WoodsMaxPerTile);
+            WdFull = (CityTrees.WoodsWallRows, CityTrees.WoodsM2, CityTrees.WoodsYardM2, CityTrees.WoodsMaxPerTile, CityTrees.WoodsHardCap);
+            var oldPlants = new Dictionary<long, List<MeshForest.PoolPlant>>();
             try
             {
                 System.Environment.SetEnvironmentVariable("PSX_PC_CONTENT", "1");
@@ -96,16 +105,18 @@ namespace PSXRacing.EditorTools
                 if (mt == null) throw new System.Exception("CityMeshTrees did not start (kit / GPU)");
                 var kit = mt.Kit;
                 log.Append($"kit: {kit.variants.Length} species; LOD {mt.Forest.lod0To:0}/{mt.Forest.lod1To:0}/{mt.Forest.meshRange:0} m, impostors to {mt.Forest.farRange:0} m (FOREST DETAIL {ForestDetailPrefs.Label}); canopy map {CityCanopy.Year}, {CityCanopy.CellM:0} m cells\n");
-                log.Append($"NEW (full): wall rows {WdFull.rows}, a stem per {WdFull.m2:0} m2 of canopy in woods (canopy {CityTrees.WoodsCanopyMin:0.00}+), {WdFull.yard:0} m2 elsewhere, tile cap {WdFull.cap} (hard {CityTrees.WoodsHardCap}); NEW (lite): rows 3, 60 / 95 m2, cap 640; OLD: 2 rows out of the count, {CityTrees.CrownM2:0} m2, cap {CityTrees.MaxPerTile}\n");
+                log.Append($"OLD: 2 wall rows out of the count where the cell reads 20 / 40 %, a tree per {CityTrees.CrownM2:0} m2 of canopy, cap {CityTrees.MaxPerTile}\n");
+                for (int i = 1; i < WdSettings.Length; i++)
+                    log.Append($"{WdTags[i].ToUpperInvariant()}: a skirt of young trees + {WdSettings[i].rows} wall rows on every free cell, a stem per {WdSettings[i].m2:0} m2 of canopy in woods (canopy {CityTrees.WoodsCanopyMin:0.00}+), {WdSettings[i].yard:0} m2 elsewhere, tile cap {WdSettings[i].cap} from the canopy, {WdSettings[i].hard} in all\n");
 
                 string only = System.Environment.GetEnvironmentVariable("PSX_WOODS_ONLY");
                 string modesEnv = System.Environment.GetEnvironmentVariable("PSX_WOODS_MODES");
                 var modes = new List<int>();
-                foreach (var m in (string.IsNullOrEmpty(modesEnv) ? "0,1,2" : modesEnv).Split(',')) if (int.TryParse(m, out int mi) && mi >= 0 && mi <= 2) modes.Add(mi);
+                foreach (var m in (string.IsNullOrEmpty(modesEnv) ? "0,1,2,3" : modesEnv).Split(',')) if (int.TryParse(m, out int mi) && mi >= 0 && mi < WdSettings.Length) modes.Add(mi);
                 bool noShots = System.Environment.GetEnvironmentVariable("PSX_WOODS_NOSHOTS") == "1";
                 bool noAudit = System.Environment.GetEnvironmentVariable("PSX_WOODS_NOAUDIT") == "1";
-                var audits = new[] { new AuditSum(), new AuditSum(), new AuditSum() };
-                var totals = new double[3, 8];
+                var audits = new[] { new AuditSum(), new AuditSum(), new AuditSum(), new AuditSum() };
+                var totals = new double[4, 8];
 
                 foreach (var pl in WdPlaces)
                 {
@@ -311,6 +322,39 @@ namespace PSXRacing.EditorTools
                             shots++;
                             if (pl.cost) Cost(cam, mt, pl.id + " " + tag, eye, rot, log);
                         }
+                        // ---- THE COST, OLD AGAINST THIS SETTING: two standing forests over this city (the old planting's
+                        // plants in a twin pool of the old slot size, this planting's in the live one), swapped ABBA ----
+                        if (pl.cost && mode == 0)
+                        {
+                            oldPlants.Clear();
+                            foreach (long key in mt.FittedKeys) { var pls = mt.PlantsOf(key); if (pls != null) oldPlants[key] = new List<MeshForest.PoolPlant>(pls); }
+                        }
+                        else if (pl.cost && oldPlants.Count > 0)
+                        {
+                            var twin = mt.TwinForestOf(oldPlants, 480);
+                            if (twin != null)
+                            {
+                                var a = twin; var b = mt.Forest;
+                                System.Func<int, MeshForest> setMode = m => { a.gameObject.SetActive(m == 0); b.gameObject.SetActive(m == 1); return m == 0 ? a : b; };
+                                string keepRes = System.Environment.GetEnvironmentVariable("PSX_TM_RES");
+                                try
+                                {
+                                    cam.transform.SetPositionAndRotation(eye, rot);
+                                    foreach (string res in new[] { "1920x1080", "3832x2054" })
+                                    {
+                                        System.Environment.SetEnvironmentVariable("PSX_TM_RES", res);
+                                        log.Append(TreeMatchAudit.CostAB(cam, setMode, 3, $"{pl.id} A = the OLD planting, B = {tag}").Replace("packs' far sheets", "A (OLD)").Replace("tree match", "B (" + tag + ")"));
+                                    }
+                                }
+                                finally
+                                {
+                                    System.Environment.SetEnvironmentVariable("PSX_TM_RES", keepRes);
+                                    Object.DestroyImmediate(twin.gameObject);
+                                    b.gameObject.SetActive(true);
+                                    MeshForest.MeshTreesOn = true;
+                                }
+                            }
+                        }
                     }
                 }
                 WdSet(0);
@@ -332,7 +376,7 @@ namespace PSXRacing.EditorTools
             finally
             {
                 CityTrees.WoodsOn = keepOn;
-                CityTrees.WoodsWallRows = WdFull.rows; CityTrees.WoodsM2 = WdFull.m2; CityTrees.WoodsYardM2 = WdFull.yard; CityTrees.WoodsMaxPerTile = WdFull.cap;
+                CityTrees.WoodsWallRows = WdFull.rows; CityTrees.WoodsM2 = WdFull.m2; CityTrees.WoodsYardM2 = WdFull.yard; CityTrees.WoodsMaxPerTile = WdFull.cap; CityTrees.WoodsHardCap = WdFull.hard;
                 File.WriteAllText(Path.Combine(dir, "woods_log.txt"), log.ToString());
                 File.WriteAllText(Path.Combine(dir, "woods_measures.csv"), csv.ToString());
                 Debug.Log("[CityWoods]\n" + log);

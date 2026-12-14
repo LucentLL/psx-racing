@@ -157,7 +157,13 @@ namespace PSXRacing.City
         public static float WoodsYardM2 = EnvF("PSX_CITY_WOODS_YARD_M2", 70f);
         public static int WoodsMaxPerTile = EnvI("PSX_CITY_WOODS_CAP", 960);
         /// <summary>No tile plants more than this with the woods on (CityMeshTrees.PerSlot holds it).</summary>
-        public const int WoodsHardCap = 1000;
+        public static int WoodsHardCap = EnvI("PSX_CITY_WOODS_HARDCAP", 1000);
+        /// <summary>THE SKIRT: in front of the wall's first row a row of young trees, leaves to the ground, two a
+        /// station (the owner's photos: the wood's edge is low and leafy, the tall stems stand behind it; a wall of
+        /// forest-grown trees alone is bare trunks with the ground seen between them). They break away (Q15).</summary>
+        public static bool WoodsSkirt = System.Environment.GetEnvironmentVariable("PSX_CITY_WOODS_SKIRT") != "0";
+        const float WoodsSkirtDeepM = 3.5f, WoodsSkirtSpacingM = 2.6f;
+        static bool skirtNow;
         public const float WoodsCanopyMin = 0.5f;
         const float WoodsStepM = 6.5f, WoodsRowM = 5.5f, WoodsJitterM = 1.5f, WoodsSpacingM = 4.5f;
         const float WoodsMedianM = 70f, WoodsGoreM = 40f;
@@ -557,10 +563,14 @@ namespace PSXRacing.City
                     int st = Mathf.RoundToInt(s / WoodsStepM);
                     var c = pc.a + d * (s - pc.sa);
                     for (int side = -1; side <= 1; side += 2)
-                        for (int row = 0; row < WoodsWallRows; row++)
+                        // (rows -2 and -1 are the skirt's two young trees of this station; 0 and up the wall's rows behind them)
+                        for (int row = WoodsSkirt ? -2 : 0; row < WoodsWallRows; row++)
                         {
-                            float off = pc.hw + pc.clear + LineFirstM + row * WoodsRowM + Hash01(pc.edge, st, 1700 + side * 3 + row * 11) * WoodsJitterM;
-                            float along = ((row & 1) * 0.5f + (Hash01(pc.edge, st, 1750 + side * 3 + row * 11) - 0.5f) * 0.5f) * WoodsStepM;
+                            bool skirt = row < 0;
+                            float off = pc.hw + pc.clear + LineFirstM + (skirt ? Hash01(pc.edge, st, 1600 + side * 3 + row * 11) * 1.2f
+                                        : (WoodsSkirt ? WoodsSkirtDeepM : 0f) + row * WoodsRowM + Hash01(pc.edge, st, 1700 + side * 3 + row * 11) * WoodsJitterM);
+                            float along = skirt ? ((row + 2) * 0.5f + (Hash01(pc.edge, st, 1650 + side * 3 + row * 11) - 0.5f) * 0.3f) * WoodsStepM
+                                        : ((row & 1) * 0.5f + (Hash01(pc.edge, st, 1750 + side * 3 + row * 11) - 0.5f) * 0.5f) * WoodsStepM;
                             var p = c + nrm * (side * off) + d * along;
                             if (p.x < min.x || p.y < min.y || p.x >= min.x + CityMeshes.TileSize || p.y >= min.y + CityMeshes.TileSize) continue;
                             int shut = side < 0 ? shutL : shutR;
@@ -573,10 +583,10 @@ namespace PSXRacing.City
                             if (tt.trees.Count >= WoodsHardCap) { WallWhy[5]++; continue; }
                             int x = Mathf.FloorToInt((p.x - min.x) / SquareM), z = Mathf.FloorToInt((p.y - min.y) / SquareM);
                             int i = z * Squares + x;
-                            wallNow = true; wallRow = row; spacingNow = WoodsSpacingM;
+                            wallNow = true; wallRow = Mathf.Max(row, 0); skirtNow = skirt; spacingNow = skirt ? WoodsSkirtSpacingM : WoodsSpacingM;
                             // (the two front rows are grown trees; behind them a wood's young ones stand in the gaps)
                             bool ok = TryPlant(map, occ, tt, p, pc.edge, st, 1800 + side * 3 + row * 11, row < 2 ? 0f : 0.7f, distUp, -1f);
-                            wallNow = false; wallRow = 0; spacingNow = MinSpacingM;
+                            wallNow = false; wallRow = 0; skirtNow = false; spacingNow = MinSpacingM;
                             if (ok) { squarePlaced[i]++; tt.lined++; }
                             WallWhy[ok ? 0 : 3]++;
                         }
@@ -600,7 +610,8 @@ namespace PSXRacing.City
                     var sq = min + new Vector2(x * SquareM, z * SquareM);
                     int tries = CityMeshes.Ground2On ? n * 24 + 24 : n * 6 + 6;   // (city-ground: the paving refuses points; the square tries on)
                     // (the woods: a wood's stems stand closer than street and yard trees)
-                    spacingNow = WoodsOn && canopy >= WoodsCanopyMin ? WoodsSpacingM : MinSpacingM;
+                    // (only where the woods plant more than the old count: at the old count a tile with no freeway is the old tile)
+                    spacingNow = WoodsOn && WoodsM2 < CrownM2 - 0.5f && canopy >= WoodsCanopyMin ? WoodsSpacingM : MinSpacingM;
                     for (int k = 0; k < tries && placed < n; k++)
                     {
                         var p = sq + new Vector2(Hash01(gx, gz, 10 + 2 * k), Hash01(gx, gz, 11 + 2 * k)) * SquareM;
@@ -884,7 +895,7 @@ namespace PSXRacing.City
             float h = Mathf.Lerp(hr.x, hr.y, Hash01(gx, gz, 300 + k));
             // an understory under a thick canopy: young trees in the gaps a
             // driver's eye actually looks through
-            bool young = canopy >= 0.6f && sp != Species.Myrtle && Hash01(gx, gz, 400 + k) < 0.22f;
+            bool young = skirtNow || (canopy >= 0.6f && sp != Species.Myrtle && Hash01(gx, gz, 400 + k) < 0.22f);
             if (young) h *= 0.55f + 0.2f * Hash01(gx, gz, 500 + k);
             float ground = CityMeshes.LatticeAt(map, p.x, p.y) - SinkM;
 

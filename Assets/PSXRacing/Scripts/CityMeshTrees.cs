@@ -89,8 +89,40 @@ namespace PSXRacing.City
 
         /// <summary>Plants a slot holds (a tile plants at most CityTrees.MaxPerTile,
         /// plus its street trees).</summary>
-        // (trees-1214: with the woods on a tile plants up to CityTrees.WoodsHardCap, 1000)
-        static int PerSlot => CityTrees.WoodsOn ? 1024 : 480;
+        // (trees-1214: with the woods on a tile plants up to CityTrees.WoodsHardCap)
+        static int PerSlot => CityTrees.WoodsOn ? Mathf.Max(480, CityTrees.WoodsHardCap + 24) : 480;
+
+        /// <summary>COST TOOLS (trees-1214): a second pooled forest filled with ANOTHER planting of the live tiles
+        /// (the plants given by tile key, <paramref name="perSlot"/> a slot), sharing their card renderers - so an
+        /// edit-mode A/B swaps the old planting's forest and the new one's over the same city (SetActive), as
+        /// <see cref="TwinForest"/> does for two looks of one planting. The caller owns it and draws one at a time.</summary>
+        public MeshForest TwinForestOf(Dictionary<long, List<MeshForest.PoolPlant>> plantsByTile, int perSlot)
+        {
+            if (forest == null || kit == null || plantsByTile == null) return null;
+            float l0 = kit.lod0To, l1 = kit.lod1To, mr = kit.meshRange, fr = kit.farRange;
+            if (LodOverride.x > 0f) { l0 = LodOverride.x; l1 = LodOverride.y; mr = LodOverride.z; }
+            var twin = MeshForest.CreatePool(null, kit.variants, forest.PoolSlots, perSlot, l0, l1, mr, fr, CityTrees.DressNow, kit.cull,
+                                             LodFade ? LodFadeShare : -1f);
+            if (twin == null) return null;
+            twin.gameObject.name = "CityMeshForest (twin of another planting)";
+            foreach (var kv in plantsByTile)
+            {
+                var plants = kv.Value;
+                if (plants == null || plants.Count == 0) continue;
+                int tx = (int)(kv.Key >> 24), tz = (int)((kv.Key << 40) >> 40);
+                var tile = world.transform.Find("Tile_" + tx + "_" + tz);
+                if (tile == null) continue;
+                var cardT = tile.Find("Trees");
+                var cards = cardT != null ? cardT.GetComponents<Renderer>() : null;
+                var c = new Vector3((tx + 0.5f) * CityMeshes.TileSize, 0f, (tz + 0.5f) * CityMeshes.TileSize);
+                float lo = float.MaxValue, hi = float.MinValue;
+                foreach (var p in plants) { lo = Mathf.Min(lo, p.pos.y); hi = Mathf.Max(hi, p.pos.y + kit.variants[p.variant].height * p.scale); }
+                c.y = (lo + hi) * 0.5f;
+                float rad = Mathf.Sqrt(2f) * CityMeshes.TileSize * 0.5f + 20f + (hi - lo) * 0.5f;
+                if (twin.PoolFill(c, rad, cards, plants, out _) < 0) break;
+            }
+            return twin;
+        }
         const int FirstSlots = 128;   // the baked city's 9 x 9 ring (PlatformProfile.CityRingBaked), its anchors and the tiles leaving
 
         CityTreeKit kit;
