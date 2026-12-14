@@ -358,8 +358,6 @@ namespace PSXRacing.City
             {
                 float hs = Mathf.Clamp(t.h * 0.9f, 3.2f, 12.5f);
                 if (hs < 5.2f && r1 < 0.4f) St(gShrub, Mathf.Min(hs, 4.6f), 2.2f, 5f);
-                // (the taller line behind: the medium trees, whose crowns start low, before a young beech grown that tall)
-                if (hs >= 8.8f) St(gMedium, hs, 6f, 13f);
                 St(gSmall, Mathf.Min(hs, 10f), 2.6f, 10f);
                 St(gMedium, Mathf.Max(hs, 6f), 5f, 13f);
                 St(gShrub, 3f, 1.6f, 4.6f);

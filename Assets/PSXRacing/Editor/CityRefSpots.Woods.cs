@@ -433,6 +433,9 @@ namespace PSXRacing.EditorTools
                             }
                         }
                     }
+                    // (a crash later in the run loses nothing measured so far)
+                    File.WriteAllText(Path.Combine(dir, "woods_log.txt"), log.ToString() + "(RUN NOT FINISHED)\n");
+                    File.WriteAllText(Path.Combine(dir, "woods_band.csv"), bandCsv.ToString());
                 }
                 WdSet(0);
                 world.DropAll(); mt.Flush();
@@ -677,6 +680,7 @@ namespace PSXRacing.EditorTools
         {
             var e = e0; float s = s0; int n = 0;
             var lodP = new long[4]; var lodT = new long[4];
+            var tallyRt = new RenderTexture(640, 360, 24, RenderTextureFormat.ARGB32);
             var sb = new StringBuilder($"     DRIVE {tag} (frames woods/seq_{tag}_NN, 50 m apart; plants drawn HIGH / MID / LOW / FAR by frame):");
             for (int k = 0; k <= 40; k++)
             {
@@ -690,7 +694,10 @@ namespace PSXRacing.EditorTools
                 SunShadows.RenderFor(cam);
                 MeshForest.MeshTreesOn = true; mt.Forest.DrawNow(cam);
                 PSXScreenshotTool.ShotAs(cam, $"woods/seq_{tag}_{k:00}", eye, rot);
+                // (the tally's own render goes to a texture: a camera rendered with no target takes the batch editor down)
+                var keepT = cam.targetTexture; cam.targetTexture = tallyRt;
                 mt.Forest.DrawNow(cam, true); cam.Render();
+                cam.targetTexture = keepT;
                 System.Array.Clear(lodP, 0, 4); System.Array.Clear(lodT, 0, 4);
                 mt.Forest.DebugTally(lodP, lodT);
                 sb.Append($" {k * 50}m {lodP[0]}/{lodP[1]}/{lodP[2]}/{lodP[3]};");
@@ -713,6 +720,7 @@ namespace PSXRacing.EditorTools
                     e = next; s = 0f;
                 }
             }
+            Object.DestroyImmediate(tallyRt);
             log.Append(sb).Append($" ({n} frames)\n");
             return n;
         }

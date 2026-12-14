@@ -661,7 +661,9 @@ namespace PSXRacing.City
                 foreach (var t in list)
                 {
                     bool skirt = t.stem == CityTrees.StemSkirt;
-                    if (!skirt && t.stem != CityTrees.StemWallRow && t.stem != CityTrees.StemBackRow) continue;
+                    // (MEASURED, I-485 west at 3832 x 2054: bushes under the backdrop rows too and a skirt line of 9 to 12 m trees
+                    // took the edge from +2.7 to +4.0 ms of the editor's frame for 2 points of the far side's band: not kept)
+                    if (!skirt && t.stem != CityTrees.StemWallRow) continue;
                     float hsh = CityTrees.Hash01(Mathf.RoundToInt(t.foot.x * 4f), Mathf.RoundToInt(t.foot.z * 4f), 77);
                     var foot = t.foot - origin;
                     foot.y += CityTrees.SinkM;

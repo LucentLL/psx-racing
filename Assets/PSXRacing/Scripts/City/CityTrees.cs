@@ -149,11 +149,11 @@ namespace PSXRacing.City
         //  PSX_CITY_WOODS=0 / 1 / 2 (WoodsLevel). Built into the city tiles:
         //  a city bake.
         // ------------------------------------------------------------------
-        /// <summary>THE LEVEL (PSX_CITY_WOODS): 0 the old planting; 1 THE WALLS (a skirt and two rows behind
-        /// every freeway's verge; every other tree as the old planting - a tile with no freeway is the old tile);
-        /// 2 THE WALLS AND THE WOODS (a skirt and four rows, a stem per 40 m2 of canopy in woods, 70 m2 on streets
-        /// and in yards, 960 a tile). The default is <see cref="WoodsDefaultLevel"/>, set by the round's cost
-        /// measure (HANDOFF, TREES-1214).</summary>
+        /// <summary>THE LEVEL (PSX_CITY_WOODS): 0 the old planting; 1 THE EDGES (round 2, below: a wood's edge behind
+        /// every freeway's and ramp's verge, the trees deep in a wood as cards; every other tree as the old planting);
+        /// 2 THE EDGES ON EVERY ROAD (the same edge where forest stands behind any road, and street rows). The default
+        /// is <see cref="WoodsDefaultLevel"/>, set by the round's measures (HANDOFF, TREES-1214 round 2). Round 1's wall
+        /// (a skirt of two and two rows of models) is still PSX_CITY_WOODS_STYLE=1.</summary>
         public static int WoodsLevel { get; private set; }
         public const int WoodsDefaultLevel = 1;
         public static bool WoodsOn;
@@ -216,7 +216,7 @@ namespace PSXRacing.City
             SetWoods(s == "0" ? 0 : s == "1" ? 1 : s == "2" ? 2 : WoodsDefaultLevel);
         }
         /// <summary>Set the level (the game: once, from PSX_CITY_WOODS; tools flip it and build the tiles again).
-        /// 0 OLD. With <see cref="WoodsRound2Default"/>: 1 THE EDGES (round 2), 2 the edges and denser woods.
+        /// 0 OLD. With <see cref="WoodsRound2Default"/>: 1 THE EDGES (round 2), 2 the edges on every road and the street rows.
         /// Without it: 1 round 1's walls, 2 round 2's edges.</summary>
         public static void SetWoods(int level)
         {
@@ -225,16 +225,17 @@ namespace PSXRacing.City
             bool r2 = WoodsLevel == 2 || (WoodsLevel == 1 && WoodsRound2Default);
             bool dense = WoodsLevel == 2 && WoodsRound2Default;
             WoodsStyle = EnvI("PSX_CITY_WOODS_STYLE", r2 ? 2 : 1);
-            WoodsWallRows = EnvI("PSX_CITY_WOODS_ROWS", WoodsStyle == 2 ? (dense ? 2 : 1) : 2);
-            WoodsBackRows = EnvI("PSX_CITY_WOODS_BACKROWS", WoodsStyle == 2 ? (dense ? 3 : 2) : 0);
+            // (level 2 is level 1's edge on every road and the street rows: what the round measured as "r2all")
+            WoodsWallRows = EnvI("PSX_CITY_WOODS_ROWS", WoodsStyle == 2 ? 1 : 2);
+            WoodsBackRows = EnvI("PSX_CITY_WOODS_BACKROWS", WoodsStyle == 2 ? 2 : 0);
             // (the coordinator, 12-14 10:35: the freeway wall first; the other roads once it passes. Level 2 has them; level 1
             // only with WoodsAllRoadsAtOne. PSX_CITY_WOODS_ALLROADS=0 / 1 overrides.)
             string ar = System.Environment.GetEnvironmentVariable("PSX_CITY_WOODS_ALLROADS");
             WoodsAllRoads = WoodsStyle == 2 && (ar == "1" || (ar != "0" && (dense || WoodsAllRoadsAtOne)));
             WoodsDeepCards = WoodsStyle == 2 && System.Environment.GetEnvironmentVariable("PSX_CITY_WOODS_DEEPCARDS") != "0";
-            WoodsM2 = EnvF("PSX_CITY_WOODS_M2", dense ? 60f : CrownM2);
+            WoodsM2 = EnvF("PSX_CITY_WOODS_M2", CrownM2);
             WoodsYardM2 = EnvF("PSX_CITY_WOODS_YARD_M2", CrownM2);
-            WoodsMaxPerTile = EnvI("PSX_CITY_WOODS_CAP", dense ? 640 : MaxPerTile);
+            WoodsMaxPerTile = EnvI("PSX_CITY_WOODS_CAP", MaxPerTile);
             WoodsHardCap = EnvI("PSX_CITY_WOODS_HARDCAP", WoodsStyle == 2 ? 1600 : 640);
         }
         /// <summary>THE SKIRT: in front of the wall's first row a row of young trees, leaves to the ground, two a
@@ -352,7 +353,7 @@ namespace PSXRacing.City
                 { edgeModels++; EdgeCount[0]++; }
             if (kind == 0)
                 for (int k = 0; k < 2; k++)
-                    if (edgeModels < WoodsEdgeModelCap && Try(off0 + 2.4f + J(40 + k) * 0.8f, (k + 0.25f) / 2f - 0.5f + (J(50 + k) - 0.5f) * 0.15f, 40 + k, StemSkirt, Mathf.Lerp(10f, 13.5f, J(60 + k)), 1f, 0, 2.6f))
+                    if (edgeModels < WoodsEdgeModelCap && Try(off0 + 2.4f + J(40 + k) * 0.8f, (k + 0.25f) / 2f - 0.5f + (J(50 + k) - 0.5f) * 0.15f, 40 + k, StemSkirt, Mathf.Lerp(8f, 10.5f, J(60 + k)), 1f, 0, 2.4f))
                     { edgeModels++; EdgeCount[0]++; }
             // THE TALL ROWS: forest trees, models
             float offR = off0 + (kind == 0 ? 5.2f : 3.6f);
