@@ -523,6 +523,11 @@ namespace PSXRacing.City
                 if (mergeCutNodes != null) return mergeCutNodes;
                 var set = new HashSet<int>(MergeSetNodes);
                 string v = System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_CUTNODES");
+                // 12-13 night: NO extra node by default. Tried at 12 loop nodes with the nose rule: the line gate's rows on the
+                // loop fall 1423 > 1415 with no class up (a square ribbon end over the host gone at n618, n412, n2065, n10167;
+                // the edge line's 3.4 m in 4 m at n794; the other nose on n2861's host), round B's and C's checks the same,
+                // BUT the frames from the driver's seat are the same to the pixel at 7 of them: a lower count, not a fix
+                // he can see. Measured candidates: 794, 2861, 618, 412, 2065, 10167, 4134.
                 if (string.IsNullOrWhiteSpace(v)) { foreach (int n in new int[] { }) set.Add(n); }
                 else foreach (var q in v.Split(',', ' ', ';', '+')) if (int.TryParse(q.Trim(), out int n)) set.Add(n);
                 return mergeCutNodes = set;
@@ -551,7 +556,9 @@ namespace PSXRacing.City
                 if (mergeNoseNodes != null) return mergeNoseNodes;
                 var set = new HashSet<int>();
                 string v = System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_NOSENODES");
-                if (string.IsNullOrWhiteSpace(v)) { foreach (int n in new int[] { }) set.Add(n); }
+                // 12-13 night: n3651 and n266, the two loop zones that are a taper from the nose with the angle in range
+                // (the outer line's corner at the nose 4.7 > under 2 deg and 4.3 > 0.9 deg; HANDOFF for what my check reads there)
+                if (string.IsNullOrWhiteSpace(v)) { foreach (int n in new int[] { 3651, 266 }) set.Add(n); }
                 else foreach (var q in v.Split(',', ' ', ';', '+')) if (int.TryParse(q.Trim(), out int n)) set.Add(n);
                 return mergeNoseNodes = set;
             }
