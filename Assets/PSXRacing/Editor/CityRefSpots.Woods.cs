@@ -393,7 +393,15 @@ namespace PSXRacing.EditorTools
                                 Light(TimeOfDay.Noon, (int)Season.Summer);
                             }
                             // THE POP LOOK (round 2): the same road driven in frames 25 m apart, 2 km (PSX_WOODS_EXTRAS has "seq")
-                            if (extras.Contains("seq") && mode == WdEnvI("PSX_WOODS_SEQMODE", 2) && pl.id == "i485w") shots += WdSequence(cam, mt, world, map, e, s, eye - new Vector3(p0.x, 0f, p0.y) - Vector3.up * e.YAt(s), tag, log);
+                            {
+                                bool seqHere = extras.Contains("seq") && mode == WdEnvI("PSX_WOODS_SEQMODE", 2) && pl.id == "i485w";
+                                bool driveHere = extras.Contains("drive") && pl.kind == 0 && e.cls >= 5;
+                                if (seqHere || driveHere)
+                                {
+                                    Light(TimeOfDay.Noon, (int)Season.Summer);
+                                    shots += WdSequence(cam, mt, world, map, e, s, eye - new Vector3(p0.x, 0f, p0.y) - Vector3.up * e.YAt(s), tag, log, pl.id, seqHere, driveHere, bandCsv);
+                                }
+                            }
                         }
                         // ---- THE COST, OLD AGAINST THIS SETTING: two standing forests over this city (the old planting's
                         // plants in a twin pool of the old slot size, this planting's in the live one), swapped ABBA ----
@@ -490,9 +498,11 @@ namespace PSXRacing.EditorTools
         //  (bright and blue) or GROUND (lawn, road, a building, anything else).
         //  His photos are close to 100 % foliage there. Noon, summer.
         // ------------------------------------------------------------------
-        static void WdBandMeasure(Camera cam, CityMeshTrees mt, CityWorld world, CityMap map, CityMap.Edge e, float s, Vector3 eye, Vector3 fwd, Quaternion rot,
-                                  string place, string tag, StringBuilder log, StringBuilder csv)
+        /// <summary>Foliage share right and left (-1: off the frame) and the survey's mean canopy behind each line.</summary>
+        static (float fr, float fl, float cr, float cl) WdBandMeasure(Camera cam, CityMeshTrees mt, CityWorld world, CityMap map, CityMap.Edge e, float s, Vector3 eye, Vector3 fwd, Quaternion rot,
+                                  string place, string tag, StringBuilder log, StringBuilder csv, bool quiet = false)
         {
+            (float fr, float fl, float cr, float cl) res = (-1f, -1f, 0f, 0f);
             const int W = 1920, H = 1080;
             var rt = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32);
             var tex = new Texture2D(W, H, TextureFormat.RGBA32, false);
@@ -542,9 +552,13 @@ namespace PSXRacing.EditorTools
                 {
                     long nf = 0, nt = 0, ns = 0, ng = 0, n = 0;
                     float d = side == 0 ? dR : -dL;
+                    float can = 0f; int canN = 0;
                     for (float a = 30f; a <= 150f; a += 3f)
                     {
                         var g = eye + fwd * a + right * d;
+                        // (the survey's canopy 12 m into the wood behind this point of its line)
+                        var gc = g + right * (side == 0 ? 12f : -12f);
+                        can += CityCanopy.Fraction(gc.x, gc.z); canN++;
                         float gy = CityMeshes.LatticeAt(map, g.x, g.z);
                         for (float h = 0.5f; h <= 12f; h += 0.5f)
                         {
@@ -564,13 +578,16 @@ namespace PSXRacing.EditorTools
                             else ng++;
                         }
                     }
+                    if (side == 0) res.cr = canN > 0 ? can / canN : 0f; else res.cl = canN > 0 ? can / canN : 0f;
                     if (n == 0) { sb.Append($" {(side == 0 ? "RIGHT" : "LEFT")} off the frame;"); continue; }
+                    if (side == 0) res.fr = 100f * nf / n; else res.fl = 100f * nf / n;
                     sb.Append($" {(side == 0 ? "RIGHT" : "LEFT")} foliage {100.0 * nf / n:0.0} %, trunk {100.0 * nt / n:0.0} %, sky {100.0 * ns / n:0.0} %, ground or other {100.0 * ng / n:0.0} % ({n} samples);");
                     csv.Append($"{place},{tag},{(side == 0 ? "right" : "left")},{n},{(100.0 * nf / n).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)},{(100.0 * nt / n).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)},{(100.0 * ns / n).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)},{(100.0 * ng / n).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}\n");
                     tf += nf; tt += nt; ts += ns; tg += ng; tn += n;
                 }
                 if (tn > 0) sb.Append($" BOTH foliage {100.0 * tf / tn:0.0} %");
-                log.Append(sb).Append('\n');
+                sb.Append($" [survey canopy behind the line: right {res.cr * 100f:0} %, left {res.cl * 100f:0} %]");
+                if (!quiet) log.Append(sb).Append('\n');
             }
             finally
             {
@@ -580,6 +597,7 @@ namespace PSXRacing.EditorTools
                 mt.Forest.DrawNow(cam);
                 Object.DestroyImmediate(rt); Object.DestroyImmediate(tex);
             }
+            return res;
         }
 
         // ------------------------------------------------------------------
@@ -676,9 +694,12 @@ namespace PSXRacing.EditorTools
         //  (nine by nine tiles). An EDIT-MODE drive: tiles stand at once (no
         //  streaming fade) and CityFar's far trees past the ring are not drawn.
         // ------------------------------------------------------------------
-        static int WdSequence(Camera cam, CityMeshTrees mt, CityWorld world, CityMap map, CityMap.Edge e0, float s0, Vector3 seat, string tag, StringBuilder log)
+        static int WdSequence(Camera cam, CityMeshTrees mt, CityWorld world, CityMap map, CityMap.Edge e0, float s0, Vector3 seat, string tag, StringBuilder log,
+                              string place = "i485w", bool frames = true, bool band = false, StringBuilder csv = null)
         {
             var e = e0; float s = s0; int n = 0;
+            // THE BAND ALONG THE DRIVE: the driver's-seat measure every 200 m, each side, and the survey's canopy behind its line
+            var bandSb = new StringBuilder(); int bN = 0, bWood = 0, bWood90 = 0; double bSum = 0, bWoodSum = 0; float bWoodMin = 999f;
             var lodP = new long[4]; var lodT = new long[4];
             var tallyRt = new RenderTexture(640, 360, 24, RenderTextureFormat.ARGB32);
             var sb = new StringBuilder($"     DRIVE {tag} (frames woods/seq_{tag}_NN, 50 m apart; plants drawn HIGH / MID / LOW / FAR by frame):");
@@ -693,15 +714,31 @@ namespace PSXRacing.EditorTools
                 cam.transform.SetPositionAndRotation(eye, rot);
                 SunShadows.RenderFor(cam);
                 MeshForest.MeshTreesOn = true; mt.Forest.DrawNow(cam);
-                PSXScreenshotTool.ShotAs(cam, $"woods/seq_{tag}_{k:00}", eye, rot);
-                // (the tally's own render goes to a texture: a camera rendered with no target takes the batch editor down)
-                var keepT = cam.targetTexture; cam.targetTexture = tallyRt;
-                mt.Forest.DrawNow(cam, true); cam.Render();
-                cam.targetTexture = keepT;
-                System.Array.Clear(lodP, 0, 4); System.Array.Clear(lodT, 0, 4);
-                mt.Forest.DebugTally(lodP, lodT);
-                sb.Append($" {k * 50}m {lodP[0]}/{lodP[1]}/{lodP[2]}/{lodP[3]};");
-                n++;
+                if (frames)
+                {
+                    PSXScreenshotTool.ShotAs(cam, $"woods/seq_{tag}_{k:00}", eye, rot);
+                    // (the tally's own render goes to a texture: a camera rendered with no target takes the batch editor down)
+                    var keepT = cam.targetTexture; cam.targetTexture = tallyRt;
+                    mt.Forest.DrawNow(cam, true); cam.Render();
+                    cam.targetTexture = keepT;
+                    System.Array.Clear(lodP, 0, 4); System.Array.Clear(lodT, 0, 4);
+                    mt.Forest.DebugTally(lodP, lodT);
+                    sb.Append($" {k * 50}m {lodP[0]}/{lodP[1]}/{lodP[2]}/{lodP[3]};");
+                    n++;
+                }
+                if (band && k % 4 == 0)
+                {
+                    var rotB = Quaternion.LookRotation(Quaternion.AngleAxis(14f, Vector3.up) * fwd + Vector3.up * 0.04f);
+                    var m = WdBandMeasure(cam, mt, world, map, e, s, eye, fwd, rotB, place + "@" + (k * 50) + "m", tag, log, csv ?? new StringBuilder(), true);
+                    bandSb.Append($" {k * 50}m R {(m.fr < 0f ? "-" : m.fr.ToString("0"))} ({m.cr * 100f:0}) L {(m.fl < 0f ? "-" : m.fl.ToString("0"))} ({m.cl * 100f:0});");
+                    for (int sd = 0; sd < 2; sd++)
+                    {
+                        float fv = sd == 0 ? m.fr : m.fl, cv = sd == 0 ? m.cr : m.cl;
+                        if (fv < 0f) continue;
+                        bN++; bSum += fv;
+                        if (cv >= CityTrees.WoodsEdgeMin) { bWood++; bWoodSum += fv; bWoodMin = Mathf.Min(bWoodMin, fv); if (fv >= 90f) bWood90++; }
+                    }
+                }
                 // 50 m on: along this edge, then the freeway's next edge (the straightest one leaving its end)
                 float left = 50f;
                 while (left > 0f)
@@ -721,7 +758,10 @@ namespace PSXRacing.EditorTools
                 }
             }
             Object.DestroyImmediate(tallyRt);
-            log.Append(sb).Append($" ({n} frames)\n");
+            if (frames) log.Append(sb).Append($" ({n} frames)\n");
+            if (band)
+                log.Append($"     DRIVE BAND {place} {tag} (2 km, a seat every 200 m; foliage % of the band right R and left L, the survey's canopy % behind the line in brackets):{bandSb}\n")
+                   .Append($"     DRIVE BAND {place} {tag} SUM: all {bN} side-seats mean {(bN > 0 ? bSum / bN : 0):0.0} %; the {bWood} where the survey has woods ({CityTrees.WoodsEdgeMin * 100f:0} % or more): mean {(bWood > 0 ? bWoodSum / bWood : 0):0.0} %, lowest {(bWood > 0 ? bWoodMin : 0f):0.0} %, at 90 % or more {bWood90} of {bWood}\n");
             return n;
         }
 

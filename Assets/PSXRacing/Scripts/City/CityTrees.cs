@@ -325,8 +325,9 @@ namespace PSXRacing.City
                 if (p.x < min.x || p.y < min.y || p.x >= min.x + size || p.y >= min.y + size) return false;
                 if (density < 1f && Hash01(pc.edge, st, 2900 + side * 3 + salt) > density) return false;
                 if (tt.trees.Count >= WoodsHardCap) { WallWhy[5]++; return false; }
-                // (nothing hidden that must be seen: no edge tree within WoodsSignClearM of a guide sign's line from its driver)
-                if (NearSignLine(p)) { WallWhy[3]++; return false; }
+                // (nothing hidden that must be seen: no edge tree's crown on a guide sign's line from its driver - a skirt tree
+                // keeps WoodsSignClearM off it, a tall or backdrop tree, whose crown is 5 to 8 m out, WoodsSignClearTallM)
+                if (NearSignLine(p, part == StemSkirt ? WoodsSignClearM : WoodsSignClearTallM)) { WallWhy[3]++; return false; }
                 wallNow = part != 0f; wallRow = row; skirtNow = part == StemSkirt; skirtH = h; tallK = tall; spacingNow = spacing;
                 bool ok = TryPlant(map, occ, tt, p, pc.edge, st, 2800 + side * 3 + salt, 0f, distUp, -1f);
                 wallNow = false; wallRow = 0; skirtNow = false; skirtH = 0f; tallK = 1f; spacingNow = MinSpacingM;
@@ -370,10 +371,11 @@ namespace PSXRacing.City
                         EdgeCount[2]++;
         }
         static readonly List<(Vector2 a, Vector2 b)> signLines = new List<(Vector2, Vector2)>(16);
-        const float WoodsSignClearM = 6f;
-        static bool NearSignLine(Vector2 p)
+        // (the lines are the TILE'S OWN signs': a sign read from the next tile is not known when this one is planted)
+        const float WoodsSignClearM = 6f, WoodsSignClearTallM = 11f;
+        static bool NearSignLine(Vector2 p, float clear)
         {
-            foreach (var (a, b) in signLines) if (RoadsideOccupancy.DistToSeg(p, a, b) < WoodsSignClearM) return true;
+            foreach (var (a, b) in signLines) if (RoadsideOccupancy.DistToSeg(p, a, b) < clear) return true;
             return false;
         }
         /// <summary>The skirt and tall rows of the edges a tile may hold as models (a freeway through a tile with
