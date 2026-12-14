@@ -119,10 +119,11 @@ namespace PSXRacing.LifeSim
         }
 
         /// <summary>The wizard's job card: the plan picked at hire.</summary>
-        float WizardPlanRows(RectTransform list, float cy)
+        float WizardPlanRows(RectTransform list, float cy, float rowRoom = -1f)
         {
             if (!Insurance.HealthOn) return cy;
             float w = list.rect.width > 1f ? list.rect.width - 40f : MenuKit.HalfWidth * 2f - 120f;
+            if (rowRoom > 0f) w = Mathf.Min(w, rowRoom);   // (round COMPUTER 3: NEXT stands beside the row on a short canvas)
             MenuKit.Label(list, "HEALTH PLAN WITH THE JOB  (out of each paycheck)", MenuKit.Small, new Vector2(0f, 1f),
                 new Vector2(20f, cy), TextAnchor.MiddleLeft, MenuKit.Dim, w);
             cy -= 36f;

@@ -236,9 +236,46 @@ namespace PSXRacing.EditorTools
             }
         }
 
+        /// <summary>A list that turns with its own MORE button (the board's cards, the map's places,
+        /// the phone's numbers): press it until the control shows.</summary>
+        IEnumerator TurnMore(string name)
+        {
+            for (int i = 0; i < 10 && Find(name) == null; i++)
+            {
+                GameObject more = null;
+                foreach (var b in UnityEngine.Object.FindObjectsByType<Button>())
+                    if (b != null && b.isActiveAndEnabled && b.interactable && b.gameObject.name.EndsWith("more")) { more = b.gameObject; break; }
+                if (more == null) yield break;
+                Click(more, out _);
+                yield return Frames(5);
+            }
+        }
+
+        /// <summary>The same, for a button known by the words on it.</summary>
+        IEnumerator TurnToText(string prefix)
+        {
+            for (int i = 0; i < 12 && ButtonText(prefix) == null; i++)
+            {
+                var prev = Find("Btn_pager_prev");
+                var pb = prev != null ? prev.GetComponent<Button>() : null;
+                if (pb == null || !pb.interactable) break;
+                Click(prev, out _);
+                yield return Frames(4);
+            }
+            for (int i = 0; i < 12 && ButtonText(prefix) == null; i++)
+            {
+                var next = Find("Btn_pager_next");
+                var nb = next != null ? next.GetComponent<Button>() : null;
+                if (nb == null || !nb.interactable) break;
+                Click(next, out _);
+                yield return Frames(4);
+            }
+        }
+
         IEnumerator ClickRow(string name)
         {
             if (Find(name) == null) yield return TurnTo(name);
+            if (Find(name) == null) yield return TurnMore(name);
             var row = Find(name);
             Check(row != null, name + " is on the page");
             if (row == null) yield break;
@@ -434,10 +471,24 @@ namespace PSXRacing.EditorTools
             Check(n >= 0, "the pad reaches the EVENTS BOARD in the list", n + " presses, on " + Sel());
             yield return Press(GamepadButton.South);
             yield return Frames(5);
+            // ROUND COMPUTER 3: the board shows the cards that fit and MORE EVENTS turns it (no card under
+            // the fold). Every sanctioned event is a link on one of its screens; every control is on screen.
             int posted = Events.OfKind(false).Count, links = 0;
-            foreach (var ev in Events.OfKind(false)) if (Find("Btn_board_" + ev.id) != null) links++;
+            var seenLinks = new HashSet<string>();
+            bool boardOnScreen = AllControlsOnScreen(out string offBoardNow);
+            for (int turn = 0; turn < 8; turn++)
+            {
+                foreach (var ev in Events.OfKind(false)) if (Find("Btn_board_" + ev.id) != null) seenLinks.Add(ev.id);
+                var moreEvents = Find("Btn_board_more");
+                if (moreEvents == null || seenLinks.Count >= posted) break;
+                Click(moreEvents, out _);
+                yield return Frames(5);
+            }
+            links = seenLinks.Count;
             Check(Get<string>("pcPlace") == Places.BoardId && links == posted && posted > 0,
-                  "the board posts every sanctioned event, each a link", links + " of " + posted);
+                  "the board posts every sanctioned event, each a link (MORE EVENTS turns it)", links + " of " + posted);
+            Check(boardOnScreen, "the board: every card shown, MORE EVENTS and the status bar's back are on screen at rest", offBoardNow);
+            yield return TurnMore("Btn_board_rookie");
             Check(TextOnScreen(t => t.Contains("NO TRAFFIC")), "and says it plainly: sanctioned events run with NO TRAFFIC");
             // The board is cards now (owner, 2026-12-13: not a spreadsheet): a round badge, a bar of chips, a mark per race.
             {
@@ -771,6 +822,37 @@ namespace PSXRacing.EditorTools
             yield return Shops();
             yield return NightShift();
 
+            // ================= H. round COMPUTER 3: no option under the fold =================
+            HomePcPlayCheck.Section("H. the no-scroll rule in the running game: MY CARS on one screen, the car's menu, a page that turns in screens");
+            SetField("garageList", false);
+            SetTab("garage");
+            yield return Frames(5);
+            Check(AllControlsOnScreen(out string offGarage) && Find("Btn_TOOLBOX") != null && Find("Btn_ALL MY CARS") != null,
+                  "MY CARS: the stage and one row under it (TOOLBOX, the fuel truck, ALL MY CARS, the tapes), every control on screen", offGarage);
+            ok = Click(Find("Btn_ALL MY CARS"), out hit);
+            yield return Frames(5);
+            Check(ok && FindStarts("Btn_CAR_") != null && AllControlsOnScreen(out string offList), "ALL MY CARS: the list of cars, a page of its own, on screen", hit);
+            yield return Press(GamepadButton.East);
+            yield return Frames(5);
+            Check(Get<string>("tab") == "garage" && Find("Btn_ALL MY CARS") != null, "B: the stage again", Get<string>("tab"));
+            SetField("garageCarId", S.ActiveCar.id);
+            SetTab("carmenu");
+            yield return Frames(5);
+            Check(AllControlsOnScreen(out string offCar) && ButtonText("SPECS") != null && ButtonText("PARTS + TUNING") != null,
+                  "the car's menu: what you can do with it is under the stage, every control on screen", offCar);
+            SetTab("tune");
+            yield return Frames(5);
+            Check(Find("Btn_pager_next") != null && AllControlsOnScreen(out string offTune),
+                  "PARTS + TUNING is cut into screens: PREVIOUS / NEXT at its foot, every control on screen", offTune);
+            n = -2;
+            yield return PadTo("Btn_pager_next", v => n = v);
+            yield return Press(GamepadButton.South);
+            yield return Frames(5);
+            Check(n >= 0 && TextOnScreen(t => t.StartsWith("PAGE 2 /")) && AllControlsOnScreen(out string offTune2),
+                  "the pad reaches NEXT, and A turns to PAGE 2: all of it on screen", n + " presses, on " + Sel());
+            SetTab("main");
+            yield return Frames(5);
+
             // ================= D. the switch =================
             HomePcPlayCheck.Section("D. the LAB row OFF under the page: the old tabs");
             HomeMenu.On = false;
@@ -801,6 +883,7 @@ namespace PSXRacing.EditorTools
 
         IEnumerator ClickText(string prefix, Action<bool> done)
         {
+            if (ButtonText(prefix) == null) yield return TurnToText(prefix);
             var b = ButtonText(prefix);
             if (b == null) { Note("no button \"" + prefix + "\""); done(false); yield break; }
             var sr = b.GetComponentInParent<ScrollRect>();

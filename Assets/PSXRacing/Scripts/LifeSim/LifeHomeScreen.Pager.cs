@@ -142,8 +142,11 @@ namespace PSXRacing.LifeSim
             {
                 float top = PagerTop(rt), bottom = PagerBottom(rt);
                 bool control = rt.GetComponentInChildren<Selectable>(false) != null;
-                // (A label's box may dip a few units into the row under it: that is not one row.)
-                if (bands.Count > 0 && top > bands[bands.Count - 1].bottom + 10f)
+                // One row is what overlaps in height by a good part of itself. A label's box may dip into the
+                // row under it (rows of 30 units drawn in boxes of 40): that is not one row, and a column of
+                // such lines must not chain into a single block that no screen can hold.
+                float need = Mathf.Max(10f, 0.4f * Mathf.Min(top - bottom, 60f));
+                if (bands.Count > 0 && top > bands[bands.Count - 1].bottom + need)
                 {
                     var b = bands[bands.Count - 1];
                     b.bottom = Mathf.Min(b.bottom, bottom);

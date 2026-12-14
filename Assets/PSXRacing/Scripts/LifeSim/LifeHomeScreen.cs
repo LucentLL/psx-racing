@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
@@ -692,8 +692,14 @@ namespace PSXRacing.LifeSim
                 () => { if (wizNameField != null) wizNameField.text = LifeRules.DebugName; },
                 MenuKit.Tiny);
 
+            // ROUND COMPUTER 3 (the owner's rule: no option below the fold): on a short, wide canvas the
+            // card and its four plan buttons did not fit the band over NEXT and the buttons had to be
+            // scrolled to. There the band now runs to the panel's foot, the plan row is narrower, and
+            // NEXT stands bottom-right beside it: the buttons are on screen; only the plan's terms scroll.
+            bool wizTight = WizardScrollOn && LifeRules.Jobs.Length == 1 && MenuKit.DesignHeight - 360f < 292f;
+            const float WizNextW = 300f;
             var list = MenuKit.Stretch(root, "JobList",
-                Vector2.zero, Vector2.one, 40f, 40f, 100f, -212f);
+                Vector2.zero, Vector2.one, 40f, 40f, wizTight ? 24f : 100f, -212f);
 
             int n = LifeRules.Jobs.Length;
 
@@ -733,10 +739,10 @@ namespace PSXRacing.LifeSim
                 }
                 // R1c-B: the health plan is picked here, at hire.
                 cy -= 8f;
-                cy = WizardPlanRows(list, cy);
+                cy = WizardPlanRows(list, cy, wizTight ? MenuKit.HalfWidth * 2f - 160f - WizNextW - 40f : -1f);
                 // The band: the root less its 24-unit margins, the 212 above
                 // the list and the 100 kept under it for NEXT.
-                if (WizardScrollOn) MenuKit.FitScrollContent(list, MenuKit.DesignHeight - 360f, 8f);
+                if (WizardScrollOn) MenuKit.FitScrollContent(list, MenuKit.DesignHeight - 360f + (wizTight ? 76f : 0f), 8f);
                 list = cardList;
             }
             else
@@ -782,9 +788,10 @@ namespace PSXRacing.LifeSim
             // wide as their row: nothing else is ever drawn there, and DOWN
             // from any of the four plans lands on it.
             bool under = WizardScrollOn && n == 1;
-            float nextW = under ? Mathf.Min(4f * 150f + 3f * 8f, MenuKit.HalfWidth * 2f - 200f) : 380f;
-            MenuKit.Button(root, "NEXT: PICK A CAR", under ? new Vector2(0f, 0f) : new Vector2(1f, 0f),
-                under ? new Vector2(60f, 20f) : new Vector2(-40f, 20f),
+            bool nextLeft = under && !wizTight;   // (the tight canvas: bottom-right, beside the plan row)
+            float nextW = wizTight ? WizNextW : under ? Mathf.Min(4f * 150f + 3f * 8f, MenuKit.HalfWidth * 2f - 200f) : 380f;
+            MenuKit.Button(root, "NEXT: PICK A CAR", nextLeft ? new Vector2(0f, 0f) : new Vector2(1f, 0f),
+                nextLeft ? new Vector2(60f, 20f) : new Vector2(-40f, 20f),
                 new Vector2(nextW, 62f), () =>
                 {
                     // An empty name is not a valid save: Start() routes a state
