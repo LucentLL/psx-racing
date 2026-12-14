@@ -75,6 +75,39 @@ namespace PSXRacing
         /// <summary>The loading screen is up: CityWorld's own "LOADING COURSE" line stands down.</summary>
         public static bool Covering => Active != null && Active.loadCanvas != null;
 
+        // ---- ROUND 2 (owner, 2026-12-13 18:55, PC113: "Replay still shows cars sitting as city loads, instead of
+        // starting when the race countdown starts. I also hear cars starting while game is loading. There was still
+        // texture pop-in as trees switched from low-res to higher LOD as race was starting.") ----
+        /// <summary>The three fixes of round 2, together: PSX_RACEFLOW2=0 = the start as PC113 had it (the
+        /// built game's own OLD | NEW of this round, from one exe). Under the LAB row raceflow, never a row itself.</summary>
+        public static bool Round2 = Env("PSX_RACEFLOW2") != "0";
+        /// <summary>The replay keeps nothing from before the countdown (RaceReplay's recording, a tape's head).</summary>
+        public static bool TrimReplay => Enabled && Round2;
+        /// <summary>The flow will take this race: it cranks the engines itself when its screen lifts, so
+        /// RaceManager.Start does not (the same test Attach makes, asked before the field is staged).</summary>
+        public static bool WillStartEngines(bool rolling) =>
+            Round2 && Enabled && Active == null && !rolling && !RaceHandoff.TitleScreen && NewGameIntro.Instance == null && !NewGameIntro.Pending;
+        /// <summary>The mesh trees' fit and fills a frame while the loading screen is up (CityMeshTrees.SliceMs
+        /// is 2.5 ms a frame in a race: a 220-tile course's cards were still handing over to trees a minute
+        /// after the screen had lifted - the pop the owner saw).</summary>
+        public const float CoverTreeSliceMs = 50f;
+        public const int CoverTreeFills = 64;
+        /// <summary>Frames each view is held settled before the next, and the most one view waits (seconds).</summary>
+        public const int WarmFrames = 4;
+        public const float WarmViewSeconds = 3f;
+        /// <summary>A measuring run (PSX_RACEFLOW_PROBE=folder; RaceFlowProbe): the overview's lens stands still
+        /// and the countdown waits <see cref="ProbeHoldSeconds"/> on the racing camera, so frames a moment apart
+        /// can be compared. Never set in the game.</summary>
+        public static string ProbeDir = Env("PSX_RACEFLOW_PROBE");
+        public const float ProbeHoldSeconds = 4.6f;
+        public static bool Probing => !string.IsNullOrEmpty(ProbeDir);
+        /// <summary>The play check's and the probe's record of the last start.</summary>
+        public static float SoundMaxWhileUp { get; private set; }
+        public static int SourcesBehind { get; private set; }
+        public static int TreesAtLift { get; private set; }
+        public static float LiftAt { get; private set; } = -1f;
+        public static float RacingCameraAt { get; private set; } = -1f;
+
         /// <summary>No count moved for this long: the load is stuck. And the most the screen ever stands.</summary>
         public const float StallSeconds = 60f, MaxSeconds = 300f;
         /// <summary>The most the fades and the far buildings are waited for once the world round the cars is whole.</summary>
@@ -93,7 +126,8 @@ namespace PSXRacing
         bool tape;
         System.Func<bool> prevHold;
         float t0, lastMoveT, hardAt = -1f, overviewT, tapeWaitT = -1f;
-        int frames, okFrames, startPending, coverFrames;
+        int frames, okFrames, startPending, coverFrames, pendTrees, pendCourse;
+        float startWork;
         long lastSig = -1;
         /// <summary>The stall detector's reading of the two counts: it changes when either does (pure).</summary>
         public static long Progress(int hard, int soft) => (long)hard * 1000003L + soft;
@@ -112,7 +146,7 @@ namespace PSXRacing
         /// <summary>RaceManager.Start, last: the field is settled, the course is queued, a tape is on or not.</summary>
         public static void Attach(RaceManager race)
         {
-            if (race == null || !Enabled || Active != null) return;
+            if (race == null || !Enabled || Active != null) return;   // (WillStartEngines makes the same test)
             if (RaceHandoff.TitleScreen || NewGameIntro.Instance != null || NewGameIntro.Pending) return;
             if (race.RollingStart || race.State != RaceManager.RaceState.Countdown) return;
             var f = race.gameObject.AddComponent<RaceFlow>();
@@ -137,13 +171,74 @@ namespace PSXRacing
             foreach (var c in rm.allCars) if (c != null && c.gameObject.activeInHierarchy) field++;
             string sub = tape ? "TAPE" : RaceHandoff.Delivery ? "DELIVERY" : field > 1 ? field + " CARS" : "TIME ATTACK";
             loadCanvas = BuildLoadScreen(transform, title, sub, out fill, out status);
-            Debug.Log($"[RaceFlow] loading screen up: {title} ({sub}), holds chained: {(prevHold != null ? "yes" : "none")}");
+            SoundMaxWhileUp = 0f; SourcesBehind = 0; TreesAtLift = 0; LiftAt = RacingCameraAt = -1f;
+            if (Round2)
+            {
+                // NOTHING OF THE SCENE IS HEARD behind the loading screen: the one hand on the master (AudioFader)
+                // holds it at nothing until the lift; the starters are cranked then (StartEngines)
+                muted = true;
+                AudioFader.Mute(true);
+                MasterOut.Level = 0f;
+            }
+            if (Probing) gameObject.AddComponent<RaceFlowProbe>();
+            Debug.Log($"[RaceFlow] loading screen up: {title} ({sub}), holds chained: {(prevHold != null ? "yes" : "none")}, round 2 {(Round2 ? "on" : "OFF")}");
         }
 
         void OnDestroy()
         {
             if (Active == this) Active = null;
             ShowHud();
+            ChaseOn(true);
+            Unmute();
+            RestoreTrees();
+        }
+
+        bool muted;
+        void Unmute()
+        {
+            if (!muted) return;
+            muted = false;
+            if (Application.isPlaying) AudioFader.Mute(false);
+        }
+
+        /// <summary>The field's starters, as RaceManager.Start staggers them (0.25 s, then 0.3 s apart or
+        /// closer for a big field), from the moment the screen lifts: heard over the grid's overview.</summary>
+        int StartEngines()
+        {
+            if (!Round2 || tape || rm == null) return 0;
+            float delay = 0.25f;
+            int n = 0;
+            foreach (var car in rm.allCars)
+            {
+                if (car == null || !car.gameObject.activeInHierarchy) continue;
+                var engine = car.GetComponent<EngineAudio>();
+                if (engine != null) { engine.PlayStartup(delay); n++; }
+                delay += Mathf.Min(0.3f, 1.8f / Mathf.Max(1, rm.allCars.Count));
+            }
+            return n;
+        }
+
+        // ---- the mesh trees' fit, hurried while nobody is driving ----
+        float treeSliceWas = -1f;
+        int treeFillsWas = -1;
+        /// <summary>ONLY ONCE EVERY TILE STANDS: a tree is fitted against the colliders standing round it (lamp
+        /// posts, sign posts, walls - no foliage through solids), a neighbour tile's among them, so while the
+        /// course is still being built the fit keeps its own slow pace, a long way behind the tiles.</summary>
+        void HurryTrees(bool worldStands)
+        {
+            if (!worldStands) { RestoreTrees(); return; }
+            if (!Round2 || City.CityMeshTrees.Instance == null) return;
+            if (treeSliceWas < 0f) { treeSliceWas = City.CityMeshTrees.SliceMs; treeFillsWas = City.CityMeshTrees.FillsPerFrame; }
+            // (0 is "a whole tile in its frame", another path: left alone)
+            if (City.CityMeshTrees.SliceMs > 0f && City.CityMeshTrees.SliceMs < CoverTreeSliceMs) City.CityMeshTrees.SliceMs = CoverTreeSliceMs;
+            if (City.CityMeshTrees.FillsPerFrame < CoverTreeFills) City.CityMeshTrees.FillsPerFrame = CoverTreeFills;
+        }
+        void RestoreTrees()
+        {
+            if (treeSliceWas < 0f) return;
+            City.CityMeshTrees.SliceMs = treeSliceWas;
+            City.CityMeshTrees.FillsPerFrame = treeFillsWas;
+            treeSliceWas = -1f;
         }
 
         // =================== loading ===================
@@ -169,6 +264,15 @@ namespace PSXRacing
                     if (line.Length == 0) line = "ROADSIDE, TREES AND STATIONS   " + rest + " TO GO";
                 }
             }
+            // (round 2) the tiles whose cards have not handed over to their trees yet: fits queued, slots to fill
+            int trees = Round2 ? WorldLoad.MeshTrees : 0;
+            pendTrees = trees;
+            pendCourse = WorldLoad.CourseLeft(w);
+            if (trees > 0)
+            {
+                hard += trees;
+                if (line.Length == 0) line = "FITTING THE TREES   " + trees + " TILES TO GO";
+            }
             if (prevHold != null && prevHold())
             {
                 // CheckpointRace's fields (and the course, counted above)
@@ -188,13 +292,15 @@ namespace PSXRacing
         void Update()
         {
             if (Now == Phase.Loading) StepLoading();
-            else if (Now == Phase.Overview) StepOverview();
+            else if (Now == Phase.Overview) { StepOverview(); PlaceLens(false); }
         }
 
         void StepLoading()
         {
             frames++;
             float now = Time.realtimeSinceStartup;
+            if (MasterOut.Level > SoundMaxWhileUp) SoundMaxWhileUp = MasterOut.Level;
+            HurryTrees(WorldLoad.Pending(City.CityWorld.Active) == 0 && (prevHold == null || !prevHold()));
             if (tapeWaitT >= 0f)
             {
                 // the tape is told to play: the screen stays until its first frame is on (or 2 s)
@@ -207,11 +313,15 @@ namespace PSXRacing
             }
             int pending = Pending(out int hard, out string line);
             if (pending > MaxPendingSeen) MaxPendingSeen = pending;
+            // (round 2) the bar's work: a tile to build counts one, a tile's trees to fit half - a tile built puts
+            // its trees on the list, so the plain sum stands still through a course
+            float work = (hard - pendTrees) + 0.5f * pendTrees;
+            if (startWork < work) startWork = work;
             if (startPending < hard) startPending = hard;
             // MOVED = either count changed. Never their sum: while a course builds the tile fades do not
             // tick, so every tile built takes one off the queue and puts one on the fades - the sum stood
             // still for the whole course and the first play check timed out at 60 s with 104 of 220 built.
-            long sig = Progress(hard, pending - hard);
+            long sig = Progress(hard, pending - hard) ^ ((long)pendTrees << 44) ^ ((long)pendCourse << 24);
             if (sig != lastSig) { lastSig = sig; lastMoveT = now; }
             okFrames = hard == 0 ? okFrames + 1 : 0;
             if (hard == 0 && okFrames >= LoadedFrames && hardAt < 0f) hardAt = now;
@@ -219,7 +329,7 @@ namespace PSXRacing
 
             // the bar: the share of the most ever waiting round the cars (the hard count) that is done; it
             // never runs back. The fades and far buildings after it are the line's "FAR BUILDINGS", bar full.
-            float frac = startPending > 0 ? 1f - hard / (float)startPending : 1f;
+            float frac = startWork > 0f ? 1f - work / startWork : 1f;
             shown = Mathf.Max(shown, Mathf.Clamp01(frac));
             if (fill != null) fill.rectTransform.anchorMax = new Vector2(Mathf.Max(0.004f, shown), 1f);
             if (status != null) status.text = line.Length > 0 ? line : "READY";
@@ -254,9 +364,13 @@ namespace PSXRacing
             // THE CUT: the loading screen stays for the overview's first two frames, so the HUD is off and the
             // lens is on the grid (its LateUpdate) before anything of the scene is seen
             coverFrames = 2;
+            // ROUND 2: and before that the three views the start will show are each stood in and left to
+            // settle under the screen (StepWarm): behind the last car, the racing camera, in front of the pole car
+            warmView = 0; warmFrames = warmOk = 0; warmT = now;
             HideHud();
             gridCanvas = BuildGridCard(transform, GridTitle(), GridRows());
             var chase = FindAnyObjectByType<ChaseCamera>();
+            chaseRig = chase;
             cam = chase != null ? chase.GetComponent<Camera>() : Camera.main;
             Debug.Log("[RaceFlow] overview of the grid begins");
         }
@@ -271,6 +385,7 @@ namespace PSXRacing
             gridCanvas = null;
             DropCover();
             ShowHud();
+            ChaseOn(true);
             if (viewTaken && savedView != ChaseCamera.Current) ChaseCamera.PreviewView(savedView);
             viewTaken = false;
             Debug.Log($"[RaceFlow] done ({why}) at {OverviewEndedAt:0.0} s: the racing camera, the countdown");
@@ -344,6 +459,52 @@ namespace PSXRacing
             loadCanvas.enabled = false;
             Destroy(loadCanvas.gameObject);
             loadCanvas = null;
+            // THE LIFT: what was behind the screen (for the log, the play check and the probe), the sound
+            // back, the starters, the trees' own pace again
+            int playing = 0;
+            foreach (var a in FindObjectsByType<AudioSource>(FindObjectsInactive.Exclude)) if (a != null && a.isPlaying) playing++;
+            SourcesBehind = playing;
+            TreesAtLift = WorldLoad.MeshTrees;
+            LiftAt = Time.realtimeSinceStartup - t0;
+            Unmute();
+            int cranked = StartEngines();
+            RestoreTrees();
+            Debug.Log($"[RaceFlow] the screen lifts at {LiftAt:0.0} s. Sound: master level behind it at most {SoundMaxWhileUp:0.000}, {SourcesBehind} sources playing behind it, {cranked} starters cranked now. Trees: {TreesAtLift} tiles still cards");
+        }
+
+        int warmView, warmFrames, warmOk;
+        float warmT, probeHoldT = -1f;
+
+        /// <summary>
+        /// UNDER THE SCREEN, the views the start is about to show (round 2): the lens stands behind the last
+        /// car, then in the racing camera, then in front of the pole car (the one seen first), each until
+        /// nothing is left to build, fit, fade or arrive for <see cref="WarmFrames"/> frames running - the
+        /// far buildings are kept round the lens, the trees' levels and the tile fades are read from it -
+        /// or <see cref="WarmViewSeconds"/> at the most. Then the old two frames, and the screen lifts.
+        /// </summary>
+        void StepWarm()
+        {
+            HurryTrees(WorldLoad.Pending(City.CityWorld.Active) == 0);
+            if (MasterOut.Level > SoundMaxWhileUp) SoundMaxWhileUp = MasterOut.Level;
+            if (Round2 && warmView < 3)
+            {
+                float now = Time.realtimeSinceStartup;
+                var w = City.CityWorld.Active;
+                int left = WorldLoad.Pending(w) + WorldLoad.MeshTrees + WorldLoad.Fading + (WorldLoad.FarBusy(w) ? 1 : 0);
+                warmFrames++;
+                warmOk = left == 0 ? warmOk + 1 : 0;
+                if (status != null) status.text = left > 0 ? "SETTLING THE VIEW   " + left + " TO GO" : "READY";
+                bool late = now - warmT > WarmViewSeconds;
+                if ((warmFrames >= WarmFrames && warmOk >= WarmFrames) || late)
+                {
+                    if (late) Debug.LogWarning($"[RaceFlow] view {warmView + 1} of 3 did not settle in {WarmViewSeconds:0} s ({left} left): on to the next");
+                    warmView++; warmFrames = warmOk = 0; warmT = now;
+                }
+                if (warmView < 3) return;
+                Debug.Log($"[RaceFlow] the three views settled under the screen at {now - t0:0.0} s");
+            }
+            if (--coverFrames > 0) return;
+            DropCover();   // THE LIFT
         }
 
         void StepOverview()
@@ -355,10 +516,30 @@ namespace PSXRacing
                 savedView = ChaseCamera.Current;
                 if (savedView != ChaseCamera.View.Chase && savedView != ChaseCamera.View.Close) ChaseCamera.PreviewView(ChaseCamera.View.Chase);
             }
-            if (loadCanvas != null) { if (--coverFrames <= 0) DropCover(); return; }
+            if (loadCanvas != null) { StepWarm(); return; }
+            if (probeHoldT >= 0f)
+            {
+                // (a measuring run) the racing camera stands on the parked grid a few seconds before the countdown
+                probeHoldT += Time.unscaledDeltaTime;
+                if (probeHoldT >= ProbeHoldSeconds) Finish("overview ran, probe hold over");
+                return;
+            }
             if (!PauseMenu.IsOpen) overviewT += Time.unscaledDeltaTime;
-            if (overviewT >= OverviewSeconds) { Finish("overview ran"); return; }
-            if (overviewT >= SkipAfter && !PauseMenu.IsOpen && AnyPress()) Finish("overview skipped");
+            bool over = overviewT >= OverviewSeconds, skipped = !over && overviewT >= SkipAfter && !PauseMenu.IsOpen && AnyPress();
+            if (!over && !skipped) return;
+            if (Probing)
+            {
+                // the lens back to the racing camera, the HUD back, the countdown still held
+                probeHoldT = 0f;
+                ChaseOn(true);
+                RacingCameraAt = Time.realtimeSinceStartup - t0;
+                if (gridCanvas != null) { gridCanvas.enabled = false; Destroy(gridCanvas.gameObject); gridCanvas = null; }
+                ShowHud();
+                if (viewTaken && savedView != ChaseCamera.Current) ChaseCamera.PreviewView(savedView);
+                viewTaken = false;
+                return;
+            }
+            Finish(over ? "overview ran" : "overview skipped");
         }
 
         /// <summary>Any key, any pad button, a click or a tap, this frame.</summary>
@@ -400,15 +581,48 @@ namespace PSXRacing
             }
         }
 
-        void LateUpdate()
+        /// <summary>
+        /// WHERE THE LENS IS PLACED (round 2). Round 1 placed it in LateUpdate after the chase rig - and after
+        /// the forest (MeshForest, order 1500, and the city's mesh trees) had already picked this frame's
+        /// trees, levels and cards FOR THE CHASE RIG'S POSE: the overview's first shot looks back down the
+        /// grid, outside that pose's cone, so everything behind the cars was drawn as cards from the wrong
+        /// eye, and changed to trees at the cut - "trees switched from low-res to higher LOD as race was
+        /// starting". Now the chase rig is switched off for the overview (as RaceReplay does for a replay)
+        /// and the lens is placed in Update: every LateUpdate of the frame reads the pose the frame is
+        /// drawn from. PSX_RACEFLOW2=0: as round 1.
+        /// </summary>
+        void PlaceLens(bool late)
         {
             if (Now != Phase.Overview || cam == null || !gridKnown) return;
-            OverviewPose(Mathf.Clamp01(overviewT / OverviewSeconds), front, rear, fwd, out Vector3 pos, out Vector3 look);
+            if (Round2 == late) return;                                    // round 2 places it in Update, round 1 in LateUpdate
+            if (probeHoldT >= 0f) { ChaseOn(true); return; }               // (a measuring run) the racing camera's own
+            float at = Mathf.Clamp01(overviewT / OverviewSeconds);
+            if (loadCanvas != null && Round2 && warmView < 3)
+            {
+                if (warmView == 1) { ChaseOn(true); return; }              // the racing camera: the chase rig's own pose
+                at = warmView == 0 ? CutAt + 0.001f : 0f;                  // behind the last car, then in front of the pole car
+            }
+            else if (Probing) at = 0f;                                     // (a measuring run) the lens stands still
+            if (Round2) ChaseOn(false);
+            OverviewPose(at, front, rear, fwd, out Vector3 pos, out Vector3 look);
             // never under the road: the ground under the lens, from well above it
             if (Physics.Raycast(pos + Vector3.up * 1.5f, Vector3.down, out var hit, 6f, ~0, QueryTriggerInteraction.Ignore) &&
                 hit.collider != null && hit.collider.GetComponentInParent<CarController>() == null)
                 pos.y = Mathf.Max(pos.y, hit.point.y + 0.6f);
             cam.transform.SetPositionAndRotation(pos, Quaternion.LookRotation((look - pos).normalized, Vector3.up));
+        }
+
+        void LateUpdate() => PlaceLens(true);
+
+        ChaseCamera chaseRig;
+        bool chaseOff;
+        /// <summary>The chase rig, off while the overview's lens stands (it would put the camera back in its
+        /// LateUpdate) and back on for the racing camera; a rig something else switched off is left alone.</summary>
+        void ChaseOn(bool on)
+        {
+            if (chaseRig == null) return;
+            if (!on && chaseRig.enabled) { chaseRig.enabled = false; chaseOff = true; }
+            else if (on && chaseOff) { chaseRig.enabled = true; chaseOff = false; }
         }
 
         void HideHud()
@@ -509,6 +723,16 @@ namespace PSXRacing
             }
             /// <summary>Tile, tree-frame and proxy shares still fading in.</summary>
             public static int Fading => Count(ramps, null);
+            /// <summary>(round 2) Tiles whose trees are still cards: fits queued or under way, slots still to
+            /// fill (CityMeshTrees; 0 where the city draws cards only).</summary>
+            public static int MeshTrees
+            {
+                get
+                {
+                    var m = City.CityMeshTrees.Enabled ? City.CityMeshTrees.Instance : null;
+                    return m != null ? m.JobsPending + m.FillsPending : 0;
+                }
+            }
         }
 
         // =================== the two screens (also built by the preview tool, in edit mode) ===================

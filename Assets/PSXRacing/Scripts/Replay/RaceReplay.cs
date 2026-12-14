@@ -278,11 +278,62 @@ namespace PSXRacing
                 });
             }
             recording = tracks.Count > 0;
+            WaitSamplesSkipped = 0;
             recordT0 = -1f;
             stepCounter = 0;
             tailLeft = -1f;
             cargoTrack = null;
             trafficTrack = null;
+        }
+
+        /// <summary>Samples of this recording that were not kept because the countdown was held (the wait
+        /// for the world, the loading screen, the overview). 0 with the old start.</summary>
+        public static int WaitSamplesSkipped { get; private set; }
+        /// <summary>Seconds of the countdown before GO (RaceManager: 4 to 1), the lead a tape keeps.</summary>
+        public const float CountdownLead = 3f;
+
+        /// <summary>The first sample at which any car has left the place it stood at sample 0 by half a
+        /// metre over the ground (not in height: a car settles on its springs on the grid). Pure. -1:
+        /// nothing ever moves.</summary>
+        public static int FirstMovement(List<List<Frame>> frames)
+        {
+            if (frames == null || frames.Count == 0) return -1;
+            int n = int.MaxValue;
+            foreach (var f in frames) if (f != null && f.Count < n) n = f.Count;
+            if (n == int.MaxValue) return -1;
+            for (int k = 1; k < n; k++)
+                foreach (var f in frames)
+                    if (f != null && f.Count > 0)
+                    {
+                        float dx = f[k].pos.x - f[0].pos.x, dz = f[k].pos.z - f[0].pos.z;
+                        if (dx * dx + dz * dz > 0.25f) return k;
+                    }
+            return -1;
+        }
+
+        /// <summary>
+        /// A TAPE RECORDED BEFORE 12-13 carries the wait for the world at its head (cars parked on the
+        /// grid while the city loaded). It has no countdown marker (format 2), so the first frame worth
+        /// showing is found from the recording itself: the first movement of any car, less the
+        /// countdown's own <paramref name="lead"/> seconds - the countdown's first moment when the field
+        /// left on GO. Samples before it are dropped and the times re-based to 0 (in place; pure).
+        /// Nothing is cut when that would drop a second or less - a tape recorded since opens on the
+        /// countdown already. Returns the samples dropped.
+        /// </summary>
+        public static int TrimLead(List<float> t, List<List<Frame>> frames, float lead = CountdownLead)
+        {
+            if (t == null || frames == null || t.Count < 3) return 0;
+            int first = FirstMovement(frames);
+            if (first <= 0 || first >= t.Count) return 0;
+            float startAt = t[first] - Mathf.Max(0f, lead);
+            int cut = 0;
+            while (cut < first && t[cut] < startAt) cut++;
+            if (cut <= 0 || t[cut] - t[0] <= 1f) return 0;
+            float t0 = t[cut];
+            t.RemoveRange(0, cut);
+            for (int i = 0; i < t.Count; i++) t[i] -= t0;
+            foreach (var f in frames) if (f != null && f.Count >= cut) f.RemoveRange(0, cut);
+            return cut;
         }
 
         /// <summary>The car's catalog name, or the built-in car's.</summary>
@@ -305,12 +356,23 @@ namespace PSXRacing
             stepCounter++;
             if (stepCounter % Mathf.Max(1, Mathf.RoundToInt(1f / (SampleHz * Time.fixedDeltaTime))) != 0) return;
 
+            var rm = RaceManager.Instance;
+            // THE REPLAY STARTS AT THE COUNTDOWN (owner, 2026-12-13, PC113: "Replay still shows cars sitting
+            // as city loads, instead of starting when the race countdown starts"). Nothing is kept while the
+            // countdown is HELD - the world loading, the loading screen, the grid's overview: the first sample
+            // is the countdown's first moment, so the replay after the race and a tape saved from it open there.
+            if (recordT0 < 0f && RaceFlow.TrimReplay && rm != null && rm.State == RaceManager.RaceState.Countdown &&
+                RaceManager.HoldCountdown != null && RaceManager.HoldCountdown())
+            { WaitSamplesSkipped++; return; }
             float now = Time.fixedTime;
-            if (recordT0 < 0f) recordT0 = now;
+            if (recordT0 < 0f)
+            {
+                recordT0 = now;
+                if (WaitSamplesSkipped > 0) Debug.Log($"[Replay] recording from the countdown: {WaitSamplesSkipped} samples ({WaitSamplesSkipped / SampleHz:0.0} s) of the wait before it not kept");
+            }
             float t = now - recordT0;
             if (t > MaxSeconds) { recording = false; return; }
 
-            var rm = RaceManager.Instance;
             // Roll a few seconds past the flag, then stop: the replay should
             // end on the line, and the field parking behind it is nobody's
             // highlight.

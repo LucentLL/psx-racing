@@ -123,6 +123,8 @@ namespace PSXRacing.City
         }
         readonly List<Job> jobs = new List<Job>();
         public int JobsPending => jobs.Count;
+        /// <summary>(race-flow 2, 12-13) Tiles fitted whose slot is still to fill (their cards still drawn).</summary>
+        public int FillsPending => pending.Count;
 
         // ---- what the fitting did, since load (the tools print it) ----
         public static int Placed, Grown, Shrunk, Swapped, Dropped, DroppedSolid, Fitted;

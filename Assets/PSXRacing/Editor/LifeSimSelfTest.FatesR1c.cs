@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using PSXRacing;
@@ -28,6 +29,7 @@ namespace PSXRacing.EditorTools
                 Guard(nameof(TestFatesCareer), TestFatesCareer);
                 Guard(nameof(TestBenchRules), TestBenchRules);
                 Guard(nameof(TestRaceFlow), TestRaceFlow);
+                Guard(nameof(TestRaceFlow2), TestRaceFlow2);
                 Guard(nameof(TestBenchRulesLedger), TestBenchRulesLedger);
                 Guard(nameof(TestFailStaysRepair), TestFailStaysRepair);
                 Guard(nameof(TestWriteOff), TestWriteOff);
@@ -240,6 +242,61 @@ namespace PSXRacing.EditorTools
                 RaceHandoff.ClearAll();
                 DmgUseState(null);
             }
+        }
+
+        /// <summary>(2026-12-13 evening, round 2) The replay's head, the probe's picture difference, the switches.</summary>
+        static void TestRaceFlow2()
+        {
+            Line("race-flow round 2 (12-13) - the replay opens on the countdown, nothing heard or changing at the lift:");
+            Check(RaceFlow.Round2 || System.Environment.GetEnvironmentVariable("PSX_RACEFLOW2") == "0", "round 2 is on by default (PSX_RACEFLOW2=0 = the start as PC113 had it)");
+            Check(RaceFlow.Enabled || (!RaceFlow.TrimReplay && !RaceFlow.WillStartEngines(false)),
+                  "where the flow does not run (a tool's batch run, the row OLD) the recording, the starters and the tapes are as they were");
+            Check(RaceFlow.WorldLoad.MeshTrees == 0, "a scene with no city has no tree tiles waiting");
+            // a tape as PC113 recorded it: three cars parked for 12 s of loading and overview, GO at 15 s
+            List<List<RaceReplay.Frame>> Tape(int parked, int total, out List<float> t)
+            {
+                t = new List<float>();
+                var fr = new List<List<RaceReplay.Frame>>();
+                for (int c = 0; c < 3; c++) fr.Add(new List<RaceReplay.Frame>());
+                for (int k = 0; k < total; k++)
+                {
+                    t.Add(k / 30f);
+                    for (int c = 0; c < 3; c++)
+                    {
+                        float settle = k < 20 ? -0.03f * k : -0.6f;                      // down onto its springs: not movement
+                        float run = k > parked + c * 6 ? 0.4f * (k - parked - c * 6) : 0f;   // the cars leave one after the other
+                        fr[c].Add(new RaceReplay.Frame { pos = new Vector3(c * 3f, 10f + settle, run), rot = Quaternion.identity });
+                    }
+                }
+                return fr;
+            }
+            var old = Tape(450, 900, out var ot);
+            int first = RaceReplay.FirstMovement(old);
+            Check(first >= 451 && first <= 453, "the first movement is found over the ground, not in a car settling on its springs", first);
+            int cut = RaceReplay.TrimLead(ot, old);
+            int after = RaceReplay.FirstMovement(old);
+            Check(cut > 300 && Mathf.Abs(ot[0]) < 1e-4f && old[0].Count == ot.Count && old[2].Count == ot.Count &&
+                  after >= 0 && Mathf.Abs(ot[after] - RaceReplay.CountdownLead) < 0.1f,
+                  "a tape with 15 s of parked cars at its head opens 3 s before the first car moves: on its countdown",
+                  "cut " + cut + " samples, first movement now at " + (after >= 0 ? ot[after].ToString("0.00") : "-") + " s, " + ot.Count + " samples left");
+            var fresh = Tape(92, 600, out var ft);
+            Check(RaceReplay.TrimLead(ft, fresh) == 0 && ft.Count == 600, "a tape recorded since (the countdown, then GO) is not cut");
+            var rolling = Tape(0, 300, out var rt);
+            Check(RaceReplay.TrimLead(rt, rolling) == 0, "nor one that starts moving (a rolling start)");
+            var still = Tape(100000, 200, out var st);
+            Check(RaceReplay.FirstMovement(still) < 0 && RaceReplay.TrimLead(st, still) == 0, "nor one where nothing ever moves");
+            // the probe's measure
+            int w = 40, h = 20;
+            var a = new Color32[w * h]; var b = new Color32[w * h]; var mask = new bool[w * h];
+            for (int i = 0; i < a.Length; i++) a[i] = b[i] = new Color32(100, 100, 100, 255);
+            RaceFlowProbe.Diff(a, b, mask, w, h, out float bm, out float bp, out float am, out float ap);
+            bool same = bm == 0f && bp == 0f && am == 0f && ap == 0f;
+            for (int y = 8; y < 12; y++) for (int x = 0; x < 10; x++) b[y * w + x] = new Color32(200, 100, 100, 255);   // a tree changes in the band
+            RaceFlowProbe.Diff(a, b, mask, w, h, out bm, out bp, out am, out ap);
+            bool seen = bp > 10f && ap > 4f && ap < bp;
+            for (int y = 8; y < 12; y++) for (int x = 0; x < 10; x++) mask[y * w + x] = true;                           // ...behind a car's rectangle
+            RaceFlowProbe.Diff(a, b, mask, w, h, out bm, out bp, out am, out ap);
+            Check(same && seen && bp == 0f && ap == 0f, "the probe's picture difference: nothing for two equal frames, a change in the roadside band counted, a car's rectangle left out");
         }
 
         /// <summary>(2026-12-13) RaceFlow's pure parts: the overview's lens and the switch's defaults.
