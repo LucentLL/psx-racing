@@ -472,7 +472,9 @@ namespace PSXRacing.City
         // 34.8 deg point is gone). The other 28 are OUT, each with its measured reason (HANDOFF, round A 12-13): the turn has
         // no room at the ramp's speed, a deck, a neighbour's zone dropped (2958), the check or the line gate worse, or the
         // numbers better but the road still not smooth to the eye (3651: its ramp still pinches to a point).
-        static readonly int[] MergeSetDefault = { 2302, 2296 };
+        // a property, not a field: MergeSetNodes above is filled in the type initializer, where a field declared after it is
+        // still null (12-13: the first run without PSX_CITY_MERGEFIX_NODES threw there)
+        static int[] MergeSetDefault => new[] { 2302, 2296 };
         const uint MergeHeldGraph = 0xb2aa3453u;
         static readonly bool MergeHeldOff = System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_ALL") == "1";
 
