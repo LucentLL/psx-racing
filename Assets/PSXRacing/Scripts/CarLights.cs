@@ -1205,7 +1205,9 @@ namespace PSXRacing
         {
             if (holdFrame == Time.frameCount) return;
             Vector3 eye = cam.transform.position, fwd = cam.transform.forward;
-            float now = Time.unscaledTime;
+            // GAME time: a hand-over takes HoldFadeS of the race, at any frame rate and in a tool's stepped frames
+            // (and stands still in a pause)
+            float now = Time.time;
             // a cut (the eye jumped or turned as no driving could, or nothing was pushed for a while): no fades
             bool cut = !holdHave || holdFrame < Time.frameCount - 30 || (eye - holdEye).sqrMagnitude > 20f * 20f || Vector3.Dot(fwd, holdFwd) < 0.7071f;
             float dt = holdHave ? Mathf.Clamp(now - holdAt, 0f, 0.1f) : 0f;
@@ -1222,7 +1224,7 @@ namespace PSXRacing
                 if (dist >= HeadEndNow) continue;
                 float vf = StreetLights.ViewFactor(d, dist, HeadAimRadiusM, fwd);
                 float s = dist * (1f + (vf - 1f) * HeadViewPenalty / StreetLights.ViewPenalty);
-                s += HeadBirthM * (1f - Mathf.Clamp01((now - l.bornAt) / HeadBirthS));
+                s += HeadBirthM * (1f - Mathf.Clamp01((Time.unscaledTime - l.bornAt) / HeadBirthS));   // (bornAt is on the real clock, as ScoreCars reads it)
                 if (s >= HeadCapNow) continue;
                 int hk = HeldIndex(l);
                 if (l == own && (tr.position - eye).sqrMagnitude < HoldOwnNearM * HoldOwnNearM) s = -1e6f;
