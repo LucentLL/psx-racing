@@ -662,6 +662,8 @@ namespace PSXRacing.City
             Load();
             var min = new Vector2(tx * CityMeshes.TileSize, tz * CityMeshes.TileSize) - Vector2.one * 20f;
             var max = min + Vector2.one * (CityMeshes.TileSize + 40f);
+            if (FixOn && footprints.TryGetValue(FootKey(tx, tz), out var ftm))
+                foreach (var f in ftm.feet) o.MarkCapsule(f.a, f.b, f.r + 1.0f, RoadsideOccupancy.Other);   // (round 2) the slopes as this tile built them
             foreach (var w in ways)
             {
                 if (!w.Drawn || w.tunnel || w.bridge) continue;   // a bridge stands over the ground: nothing below moves
@@ -673,6 +675,12 @@ namespace PSXRacing.City
                     var a = w.p[i]; var b = w.p[i + 1];
                     if (Mathf.Max(a.x, b.x) < min.x || Mathf.Max(a.y, b.y) < min.y || Mathf.Min(a.x, b.x) > max.x || Mathf.Min(a.y, b.y) > max.y) continue;
                     float r = BedPiece(w, i) ? BedHalf + 1.5f + 1.0f : Gauge * 0.5f + 0.5f;
+                    if (FixOn && BedPiece(w, i))
+                    {
+                        // (round 2) the shoulders' reach by the map, so the understory keeps off the slopes too
+                        float bedTop = Mathf.Max(w.tor[i], w.tor[i + 1]) - TorOverBed, gLow = Mathf.Min(Mathf.Min(w.gl[i], w.gr[i]), Mathf.Min(w.gl[i + 1], w.gr[i + 1])) - 0.1f;
+                        r = Mathf.Max(r, BedHalf + Mathf.Clamp(bedTop - gLow, 0.05f, ShoulderMaxM) * SlopeRun + 1.0f);
+                    }
                     o.MarkCapsule(a, b, r, RoadsideOccupancy.Other);
                 }
             }
@@ -775,6 +783,80 @@ namespace PSXRacing.City
             return a == StDress || b == StDress || (w.past != null && (w.past[i] >= 0.3f || w.past[i + 1] >= 0.3f));
         }
 
+        // ---- (RAIL-1215 round 2) THE BED'S DRAWN FOOTPRINT: no foliage through the slopes ------------------------
+        /// <summary>One piece of bed as a tile built it: its centre line a-b and the four toes (left and right at each end),
+        /// r the farthest toe from the centre line.</summary>
+        public struct Foot { public Vector2 a, b, aL, bL, aR, bR; public float r; }
+        public class FootTile { public int tx, tz; public readonly List<Foot> feet = new List<Foot>(256); }
+        static readonly Dictionary<long, FootTile> footprints = new Dictionary<long, FootTile>();
+        static FootTile footNow;
+        static long FootKey(int tx, int tz) => ((long)tx << 32) ^ (uint)tz;
+        /// <summary>Tools: every tile whose track was built in this process, with its bed's footprint.</summary>
+        public static IEnumerable<FootTile> FootTiles => footprints.Values;
+        static void FootAdd(Vector2 a, Vector2 b, Vector2 aL, Vector2 bL, Vector2 aR, Vector2 bR)
+        {
+            if (footNow == null) return;
+            float r = Mathf.Max(Mathf.Max((aL - a).magnitude, (aR - a).magnitude), Mathf.Max((bL - b).magnitude, (bR - b).magnitude));
+            footNow.feet.Add(new Foot { a = a, b = b, aL = aL, bL = bL, aR = aR, bR = bR, r = r });
+        }
+        /// <summary>How far past the footprint a tree's foot is still taken out (its trunk and root flare).</summary>
+        public const float TreeSlopePadM = 0.6f;
+
+        static float SegDist2(Vector2 p, Vector2 a, Vector2 b)
+        {
+            Vector2 d = b - a; float L2 = d.sqrMagnitude;
+            float t = L2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(p - a, d) / L2) : 0f;
+            return (a + d * t - p).sqrMagnitude;
+        }
+        static bool InFoot(Vector2 p, in Foot f, float pad)
+        {
+            if (SegDist2(p, f.a, f.b) > (f.r + pad) * (f.r + pad)) return false;
+            // the quad aL - bL - bR - aR: inside it, or within pad of its outline
+            Vector2 q0 = f.aL, q1 = f.bL, q2 = f.bR, q3 = f.aR;
+            float c0 = (q1.x - q0.x) * (p.y - q0.y) - (q1.y - q0.y) * (p.x - q0.x);
+            float c1 = (q2.x - q1.x) * (p.y - q1.y) - (q2.y - q1.y) * (p.x - q1.x);
+            float c2 = (q3.x - q2.x) * (p.y - q2.y) - (q3.y - q2.y) * (p.x - q2.x);
+            float c3 = (q0.x - q3.x) * (p.y - q3.y) - (q0.y - q3.y) * (p.x - q3.x);
+            if ((c0 >= 0f && c1 >= 0f && c2 >= 0f && c3 >= 0f) || (c0 <= 0f && c1 <= 0f && c2 <= 0f && c3 <= 0f)) return true;
+            float p2 = pad * pad;
+            return SegDist2(p, q0, q1) < p2 || SegDist2(p, q1, q2) < p2 || SegDist2(p, q2, q3) < p2 || SegDist2(p, q3, q0) < p2;
+        }
+
+        /// <summary>(round 2, the owner's rule: no foliage through solids) A point on the bed's SLOPES: on the footprint of the bed and
+        /// its shoulders and end slopes as tile (tx, tz) built them, or, by the map alone, within the reach a shoulder needs to come
+        /// down from the bed's top to the line's ground beside it (the only rule for a tile whose track was not built in this
+        /// process, and the one that covers a slope reaching in from the next tile). Only with the fix: PC125's shoulders are PC125's.</summary>
+        public static bool OnSlope(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> bld, Vector2 p, int tx, int tz)
+        {
+            if (!FixOn) return false;
+            if (footprints.TryGetValue(FootKey(tx, tz), out var ft))
+                foreach (var f in ft.feet) if (InFoot(p, f, TreeSlopePadM)) return true;
+            Load();
+            foreach (var w in ways)
+            {
+                if (!w.Drawn || w.tunnel || w.isBridge) continue;
+                if (p.x < w.min.x - 22f || p.y < w.min.y - 22f || p.x > w.max.x + 22f || p.y > w.max.y + 22f) continue;
+                Solve(map, trims, bld, w);
+                if (w.isBridge) continue;
+                for (int i = 0; i < w.n; i++)
+                {
+                    if (!BedPiece(w, i)) continue;
+                    Vector2 a = w.p[i], d = w.p[i + 1] - a;
+                    float L2 = d.sqrMagnitude;
+                    float t = L2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(p - a, d) / L2) : 0f;
+                    var q = a + d * t;
+                    float d2 = (q - p).sqrMagnitude;
+                    if (d2 > 20f * 20f) continue;
+                    bool left = Vector2.Dot(p - q, w.nrm[i]) > 0f;
+                    float bed = Mathf.Lerp(w.tor[i], w.tor[i + 1], t) - TorOverBed;
+                    float g = Mathf.Lerp(left ? w.gl[i] : w.gr[i], left ? w.gl[i + 1] : w.gr[i + 1], t) - 0.1f;
+                    float r = BedHalf + Mathf.Clamp(bed - g, 0.05f, ShoulderMaxM) * SlopeRun + TreeSlopePadM;
+                    if (d2 < r * r) return true;
+                }
+            }
+            return false;
+        }
+
         /// <summary>The shoulders' usual reach past the bed's top (0.35-0.5 m of fill at 1 : 1.5) and half a metre.</summary>
         public const float TreeBedPadM = 1.2f;
 
@@ -782,7 +864,7 @@ namespace PSXRacing.City
         {
             if (!On || trees == null || trees.Count == 0) return 0;
             int n0 = trees.Count;
-            trees.RemoveAll(t => OnBed(map, trims, bld, new Vector2(t.foot.x, t.foot.z)));
+            trees.RemoveAll(t => { var p = new Vector2(t.foot.x, t.foot.z); return OnBed(map, trims, bld, p) || OnSlope(map, trims, bld, p, tx, tz); });
             int dropped = n0 - trees.Count;
             StatTreesDropped += dropped;
             return dropped;
@@ -850,6 +932,11 @@ namespace PSXRacing.City
             var clock = System.Diagnostics.Stopwatch.StartNew();
             org = tm.origin;
             tMin = min; tMax = max; fxWay = null; fxCache.Clear();
+            {
+                int ftx = Mathf.FloorToInt((min.x + 1f) / CityMeshes.TileSize), ftz = Mathf.FloorToInt((min.y + 1f) / CityMeshes.TileSize);
+                footNow = new FootTile { tx = ftx, tz = ftz };
+                footprints[FootKey(ftx, ftz)] = footNow;
+            }
             V.Clear(); UV.Clear(); C.Clear(); Tb.Clear(); T0.Clear(); T1.Clear(); T = T0;
             float metres = 0f; int ties = 0;
             foreach (var w in ways)
@@ -959,6 +1046,7 @@ namespace PSXRacing.City
                 return;
             }
             // the shoulders: 1 : SlopeRun down to the ground beside (and 0.1 m into it)
+            Vector2 footL0 = a, footL1 = b;
             for (int side = 0; side < 2; side++)
             {
                 float sgn = side == 0 ? 1f : -1f;
@@ -973,6 +1061,7 @@ namespace PSXRacing.City
                 Quad(P(aE, ya), P(bE, yb), P(bF, yb - hb), P(aF, ya - ha), face,
                      BU(w, i, BedHalf), BU(w, j, BedHalf), BU(w, j, rb + hb * 0.5f), BU(w, i, ra + ha * 0.5f));
                 Air(PToe, side, aF, ya - ha, w, i); Air(PToe, side, bF, yb - hb, w, j);
+                if (side == 0) { footL0 = aF; footL1 = bF; } else FootAdd(a, b, footL0, footL1, aF, bF);
                 Air(PEdge, side, aE, ya, w, i); Air(PEdge, side, bE, yb, w, j);
             }
         }
@@ -1180,7 +1269,22 @@ namespace PSXRacing.City
         static bool OnRoad(Vector2 p, float near)
         {
             float top = DrawnTopY(p, near + 0.6f, out float pv);
-            return !float.IsNaN(pv) && pv >= top - PavedTolM && pv > near - FlushReachM;
+            if (float.IsNaN(pv) || pv < top - PavedTolM || pv <= near - FlushReachM) return false;
+            // (round 2) a paved YARD or lot is drawn in a driving surface's slot too (the junction slab's): 33,000 stations of yard
+            // track stand on one. A LANE is pavement the MAP has a road at (its width and LaneMapM for a junction's corner, a bay)
+            if (rMap == null) return true;
+            Roads(rMap, p, out _, out float past, out _, out _, out _);
+            return past < LaneMapM;
+        }
+        public const float LaneMapM = 6f;
+        /// <summary>(round 2) THE BED NEVER COVERS A LANE: a bed corner that falls over a lane (a skew crossing's corner) dives under it.</summary>
+        static float LaneCap(Vector2 c, float y, ref bool capped)
+        {
+            if (!OnRoad(c, y)) return y;
+            DrawnTopY(c, y + 0.6f, out float pv);
+            if (float.IsNaN(pv) || pv - 0.03f >= y) return y;
+            capped = true;
+            return pv - 0.03f;
         }
         public delegate float DrawnTopFn(Vector2 p, float ceiling, out float pavedY);
         /// <summary>The tile hook's: the highest drawn surface under the ceiling, and the highest PAVED one (road, walk).</summary>
@@ -1196,9 +1300,28 @@ namespace PSXRacing.City
         {
             if (fxCache.TryGetValue(i, out var f)) return f;
             var p = w.p[i]; byte st = w.st[i];
-            if (!InTileP(p))
+            bool mapPav = st == StEmbed || (st == StCross && (w.past == null || w.past[i] < 0f));
+            if (NearTileLine(p, out var foot, out var alongLine))
             {
-                f.pav = (st == StCross || st == StEmbed) && (st == StEmbed || w.past == null || w.past[i] < 0f);
+                // (round 2) A STATION AT A TILE'S EDGE is drawn by two tiles, each its own piece. Both must give it the same height, and
+                // neither can read the other's drawn ground: so the MAP says whether it lies in pavement, and its lift is read ON the
+                // tiles' common line (the nearest point of that line and RailSeatM either way along it), where both tiles have the ground
+                f.pav = mapPav;
+                f.lift = 0f;
+                if (!f.pav)
+                {
+                    float bed = w.tor[i] - TorOverBed, gm = float.NaN;
+                    for (int k = -1; k <= 1; k++)
+                    {
+                        float g = DrawnSurfaceY(foot + alongLine * (k * RailSeatM), bed + LiftCeilM);
+                        if (!float.IsNaN(g) && (float.IsNaN(gm) || g > gm)) gm = g;
+                    }
+                    f.lift = float.IsNaN(gm) ? 0f : Mathf.Max(0f, gm + SeatM + EdgeSeatM + WayEps(w) - bed);   // a little more: the ground is read up to EdgeM from the rails
+                }
+            }
+            else if (!InTileP(p))
+            {
+                f.pav = mapPav;
                 f.lift = f.pav ? 0f : float.NaN;
             }
             else
@@ -1220,6 +1343,21 @@ namespace PSXRacing.City
             }
             fxCache[i] = f;
             return f;
+        }
+
+        /// <summary>(round 2) Within this of a tile grid line a station counts as a tile-edge station (half a station step and a little).</summary>
+        public const float EdgeM = 1.6f, EdgeSeatM = 0.05f;
+        /// <summary>The hook reads the drawn ground this far past its tile's edge AT the edge (CityMeshes.Rail.cs).</summary>
+        public const float EdgeReadM = 24f;
+        static bool NearTileLine(Vector2 p, out Vector2 foot, out Vector2 along)
+        {
+            float T = CityMeshes.TileSize;
+            float fx = p.x - Mathf.Round(p.x / T) * T, fz = p.y - Mathf.Round(p.y / T) * T;
+            foot = p; along = Vector2.up;
+            if (Mathf.Abs(fx) > EdgeM && Mathf.Abs(fz) > EdgeM) return false;
+            if (Mathf.Abs(fx) <= Mathf.Abs(fz)) { foot = new Vector2(p.x - fx, p.y); along = Vector2.up; }
+            else { foot = new Vector2(p.x, p.y - fz); along = Vector2.right; }
+            return true;
         }
 
         static Stn StnAt(Way w, int i, Fx f, float lift)
@@ -1332,13 +1470,16 @@ namespace PSXRacing.City
         {
             float ya = A.tor - TorOverBed, yb = B.tor - TorOverBed;
             float aHL = HalfW(A, 1f, ya), aHR = HalfW(A, -1f, ya), bHL = HalfW(B, 1f, yb), bHR = HalfW(B, -1f, yb);
+            bool capped = false;
+            float yaL = LaneCap(A.p + A.n * aHL, ya, ref capped), ybL = LaneCap(B.p + B.n * bHL, yb, ref capped), ybR = LaneCap(B.p - B.n * bHR, yb, ref capped), yaR = LaneCap(A.p - A.n * aHR, ya, ref capped);
             T = Tb;
-            Quad(P(A.p + A.n * aHL, ya), P(B.p + B.n * bHL, yb), P(B.p - B.n * bHR, yb), P(A.p - A.n * aHR, ya), Vector3.up,
+            Quad(P(A.p + A.n * aHL, yaL), P(B.p + B.n * bHL, ybL), P(B.p - B.n * bHR, ybR), P(A.p - A.n * aHR, yaR), Vector3.up,
                  BUs(A.s, aHL), BUs(B.s, bHL), BUs(B.s, -bHR), BUs(A.s, -aHR));
             T = T0;
             if (AirProbe != null)
                 for (int k = -1; k <= 1; k++) { if (!A.pav) Air(PSeat, k, A.p + A.n * (k * RailSeatM), ya, w, A.i); if (!B.pav) Air(PSeat, k, B.p + B.n * (k * RailSeatM), yb, w, B.i); }
             bool kerbs = A.median && B.median;
+            Vector2 ftAL = A.p, ftBL = B.p, ftAR = A.p, ftBR = B.p;
             for (int side = 0; side < 2; side++)
             {
                 float sg = side == 0 ? 1f : -1f, ha = side == 0 ? aHL : aHR, hb = side == 0 ? bHL : bHR;
@@ -1353,18 +1494,21 @@ namespace PSXRacing.City
                     Quad(P(aE, ya), P(bE, yb), P(bE, yb + KerbH), P(aE, ya + KerbH), -outw, R(UvPanel, A.u, 0f), R(UvPanel, B.u, 0f), R(UvPanel, B.u, 1f), R(UvPanel, A.u, 1f));
                     Quad(P(aE, ya + KerbH), P(bE, yb + KerbH), P(bo, yb + KerbH), P(ao, ya + KerbH), Vector3.up, R(UvPanel, A.u, 0f), R(UvPanel, B.u, 0f), R(UvPanel, B.u, 1f), R(UvPanel, A.u, 1f));
                     Quad(P(ao, ya + KerbH), P(bo, yb + KerbH), P(bo, fb), P(ao, fa), outw, R(UvPanel, A.u, 0f), R(UvPanel, B.u, 0f), R(UvPanel, B.u, 1f), R(UvPanel, A.u, 1f));
+                    if (side == 0) { ftAL = ao; ftBL = bo; } else { ftAR = ao; ftBR = bo; }
                     if (!A.pav) { Air(PKerb, side, ao, fa, w, A.i); Air(PEdge, side, aE, ya, w, A.i); }
                     if (!B.pav) { Air(PKerb, side, bo, fb, w, B.i); Air(PEdge, side, bE, yb, w, B.i); }
                     continue;
                 }
                 Toe(A, sg, ha, ya, out var aF, out float yaF); Toe(B, sg, hb, yb, out var bF, out float ybF);
                 T = Tb;
-                Quad(P(aE, ya), P(bE, yb), P(bF, ybF), P(aF, yaF), new Vector3(A.n.x * sg, 1f, A.n.y * sg),
+                Quad(P(aE, side == 0 ? yaL : yaR), P(bE, side == 0 ? ybL : ybR), P(bF, Mathf.Min(ybF, side == 0 ? ybL : ybR)), P(aF, Mathf.Min(yaF, side == 0 ? yaL : yaR)), new Vector3(A.n.x * sg, 1f, A.n.y * sg),
                      BUs(A.s, ha), BUs(B.s, hb), BUs(B.s, hb + Vector2.Distance(bE, bF) + (yb - ybF) * 0.5f), BUs(A.s, ha + Vector2.Distance(aE, aF) + (ya - yaF) * 0.5f));
                 T = T0;
+                if (side == 0) { ftAL = aF; ftBL = bF; } else { ftAR = aF; ftBR = bF; }
                 if (!A.pav) { Air(PToe, side, aF, yaF, w, A.i); Air(PEdge, side, aE, ya, w, A.i); }
                 if (!B.pav) { Air(PToe, side, bF, ybF, w, B.i); Air(PEdge, side, bE, yb, w, B.i); }
             }
+            FootAdd(A.p, B.p, ftAL, ftBL, ftAR, ftBR);
             // the ties
             int c = 0;
             int k0 = Mathf.CeilToInt(A.s / TieM), k1 = Mathf.CeilToInt(B.s / TieM) - 1;
@@ -1376,6 +1520,7 @@ namespace PSXRacing.City
                 var u = new Vector2(n.y, -n.x);
                 float y = Mathf.Lerp(ya, yb, t) + TieH;
                 float tl = Mathf.Min(TieL * 0.5f, Mathf.Lerp(aHL, bHL, t) - 0.05f), tr = Mathf.Min(TieL * 0.5f, Mathf.Lerp(aHR, bHR, t) - 0.05f);
+                if (capped && (OnRoad(p + n * tl, y) || OnRoad(p - n * tr, y) || OnRoad(p, y))) continue;   // no tie on a lane
                 float v0 = ((k * 7) % 5) * 0.2f;
                 Quad(P(p + n * tl - u * (TieW * 0.5f), y), P(p + n * tl + u * (TieW * 0.5f), y), P(p - n * tr + u * (TieW * 0.5f), y), P(p - n * tr - u * (TieW * 0.5f), y), Vector3.up,
                      R(UvTie, 0f, v0), R(UvTie, 0f, v0 + 0.2f), R(UvTie, 1f, v0 + 0.2f), R(UvTie, 1f, v0));
@@ -1422,6 +1567,7 @@ namespace PSXRacing.City
                 Quad(P(eR, y), P(fR, yR), P(tR, ytR), P(eR, y), new Vector3(along.x - S.n.x, 1f, along.y - S.n.y), BUs(S.s, -hr), BUs(S.s + r, -hr), BUs(S.s, -hr - r), BUs(S.s, -hr));
             }
             T = T0;
+            FootAdd(S.p, S.p + along * r, eL, fL, eR, fR);
             Air(PToe, 2, fL, yL, w, S.i); Air(PToe, 3, fR, yR, w, S.i);
         }
 

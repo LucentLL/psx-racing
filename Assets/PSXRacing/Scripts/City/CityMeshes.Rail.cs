@@ -106,6 +106,14 @@ namespace PSXRacing.City
         {
             pavedY = float.NaN;
             if (!railGroundGathered) RailGatherGround();
+            // (round 2) a point up to EdgeReadM past the tile's edge reads the ground AT the edge (2 cm inside): the drawn ground is one
+            // surface across tiles and a tile cannot read its neighbour's; so a toe or a tile-edge station just outside still stands on
+            // drawn ground, and two tiles reading a point ON their common line read the same
+            {
+                float lx = p.x - railTileMin.x, lz = p.y - railTileMin.y, far = CityRail.EdgeReadM;
+                if (lx < -far || lz < -far || lx > TileSize + far || lz > TileSize + far) return float.NaN;
+                p = new Vector2(railTileMin.x + Mathf.Clamp(lx, 0.02f, TileSize - 0.02f), railTileMin.y + Mathf.Clamp(lz, 0.02f, TileSize - 0.02f));
+            }
             int gx = Mathf.FloorToInt((p.x - railTileMin.x) / RailGroundCell), gz = Mathf.FloorToInt((p.y - railTileMin.y) / RailGroundCell);
             if (gx < 0 || gz < 0 || gx >= RailGroundCells || gz >= RailGroundCells) return float.NaN;
             float best = float.NaN;
