@@ -1911,15 +1911,17 @@ namespace PSXRacing.City
             EarthSide0(p, d, F, out r, out y, out hard);
             // ANOTHER TRACK BESIDE THIS ONE (a double track, a yard): the two formations meet half way between them; no slope of one
             // rises over the other's bed
-            float nd = NeighbourTrack(self, p, d, NeighbourReachM, out float torN);   // the same reach from both sides: each sees the other
+            // (the mean of the two levels at the half-way line, tried 10:12, left 3,317 toes in the air where only one side reached it:
+            // back to the slope cut off at the half-way line, as measured in the 09:55 census)
+            float nd = NeighbourTrack(self, p, d, r + FormHalf + 1f, out _);
             if (nd < float.MaxValue)
             {
                 float half = Mathf.Max(1f, nd * 0.5f);
                 if (half < r)
                 {
-                    // the two formations meet half way, at the mean of their two levels (each side lays its half of the join)
-                    r = half; hard = false;
-                    y = 0.5f * (F + torN - TorOverBed - BedRise);
+                    r = half;
+                    float room = Mathf.Max(0f, half - FormHalf) / EarthRun;
+                    y = Mathf.Clamp(y, F - room, F + room);
                 }
             }
         }
@@ -2138,7 +2140,7 @@ namespace PSXRacing.City
 
         /// <summary>How far out the formation's floor runs on a side: to the shoulder's foot against pavement, else 0.6 m short of the
         /// side's end (the slope's room), at most the formation's half width.</summary>
-        static float FloorHalf(bool hard, float r) => hard ? Mathf.Min(BedHalf + ShoulderRun, r) : Mathf.Min(FormHalf, Mathf.Max(0.4f, r - 0.6f));
+        static float FloorHalf(bool hard, float r) => Mathf.Min(hard ? BedHalf + ShoulderRun : FormHalf, r);
 
         static Vector3 W3(Vector2 plan, float y) => new Vector3(plan.x, y, plan.y);
 
