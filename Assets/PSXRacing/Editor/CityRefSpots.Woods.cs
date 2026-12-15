@@ -395,23 +395,24 @@ namespace PSXRacing.EditorTools
                                 var sweep = System.Environment.GetEnvironmentVariable("PSX_WOODS_LMSWEEP");
                                 if (!string.IsNullOrEmpty(sweep))
                                 {
-                                    float sat0 = CityMeshTrees.PineCardSat, gain0 = CityMeshTrees.PineCardGain; var tint0 = CityMeshTrees.PineCardTint; var light0 = CityMeshTrees.PineCardLight;
+                                    float sat0 = CityMeshTrees.PineCardSat, gain0 = CityMeshTrees.PineCardGain; var tint0 = CityMeshTrees.PineCardTint; var light0 = CityMeshTrees.PineCardLight; float depth0 = CityMeshTrees.PineCardDepth;
                                     int si = 0;
                                     foreach (var part in sweep.Split('/'))
                                     {
                                         var q = part.Split(',');
-                                        var f = new float[7];
-                                        bool ok = q.Length == 5 || q.Length == 7;
+                                        var f = new float[8];
+                                        bool ok = q.Length == 5 || q.Length == 7 || q.Length == 8;
+                                        f[7] = depth0;
                                         f[5] = light0.x; f[6] = light0.y;
                                         for (int k = 0; ok && k < q.Length; k++) ok = float.TryParse(q[k], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out f[k]);
                                         if (!ok) continue;
                                         si++;
-                                        CityMeshTrees.PineCardSat = f[0]; CityMeshTrees.PineCardGain = f[1]; CityMeshTrees.PineCardTint = new Color(f[2], f[3], f[4], 1f); CityMeshTrees.PineCardLight = new Vector2(f[5], f[6]);
+                                        CityMeshTrees.PineCardSat = f[0]; CityMeshTrees.PineCardGain = f[1]; CityMeshTrees.PineCardTint = new Color(f[2], f[3], f[4], 1f); CityMeshTrees.PineCardLight = new Vector2(f[5], f[6]); CityMeshTrees.PineCardDepth = f[7];
                                         mt.RetunePineCards();
-                                        log.Append($"     SWEEP {si}: saturation {f[0]:0.00}, gain {f[1]:0.00}, tint {f[2]:0.00} {f[3]:0.00} {f[4]:0.00}, night normal {f[5]:0.00} {f[6]:0.00}\n");
+                                        log.Append($"     SWEEP {si}: saturation {f[0]:0.00}, gain {f[1]:0.00}, tint {f[2]:0.00} {f[3]:0.00} {f[4]:0.00}, night normal {f[5]:0.00} {f[6]:0.00}, depth {f[7]:0.00}\n");
                                         WdLightMatch(cam, mt, world, map, e, s, eye, fwd, rot, pl.id, tag + "_s" + si, Light, log);
                                     }
-                                    CityMeshTrees.PineCardSat = sat0; CityMeshTrees.PineCardGain = gain0; CityMeshTrees.PineCardTint = tint0; CityMeshTrees.PineCardLight = light0;
+                                    CityMeshTrees.PineCardSat = sat0; CityMeshTrees.PineCardGain = gain0; CityMeshTrees.PineCardTint = tint0; CityMeshTrees.PineCardLight = light0; CityMeshTrees.PineCardDepth = depth0;
                                     mt.RetunePineCards();
                                 }
                             }
@@ -695,8 +696,12 @@ namespace PSXRacing.EditorTools
         static void WdIdSet(CityMeshTrees mt, bool on)
         {
             var kit = CityTreeKit.Get(); var ck = CityKit.Get();
-            var cls = new Dictionary<string, int>();   // 1 leaf, 2 bark, 3 card, 4 brush (the lower wins a shared name)
-            void Name(Material m, int c) { if (m != null && (!cls.TryGetValue(m.name, out int had) || c < had)) cls[m.name] = c; }
+            // 1 leaf, 2 bark, 3 card, 4 brush. A name asked for twice: BARK wins over leaf (a variant's leaf submesh holds its
+            // bark as a placeholder - the dress's leaf material is what is drawn there), a tree's part wins over a card.
+            var cls = new Dictionary<string, int>();
+            int Rank(int c) => c == 2 ? 0 : c == 1 ? 1 : c == 3 ? 2 : 3;
+            void Name(Material m, int c) { if (m != null && (!cls.TryGetValue(m.name, out int had) || Rank(c) < Rank(had))) cls[m.name] = c; }
+            if (mt != null && mt.Forest != null && mt.Forest.leafByDress != null) foreach (var m in mt.Forest.leafByDress) Name(m, 1);
             if (kit != null && kit.variants != null)
                 foreach (var v in kit.variants)
                 {
@@ -720,7 +725,8 @@ namespace PSXRacing.EditorTools
                 {
                     string n = m.name;
                     if (n.EndsWith("(wall pines)")) c = 5;
-                    else if (!cls.TryGetValue(n, out c)) { c = 0; foreach (var k in keys) if (n.StartsWith(k) && (c == 0 || cls[k] < c)) c = cls[k]; }
+                    // (a copy the game made - "<name>_fade", "<name> (tree match)": the LONGEST of the kit's names it begins with)
+                    else if (!cls.TryGetValue(n, out c)) { c = 0; int best = 0; foreach (var k in keys) if (k.Length > best && n.StartsWith(k)) { best = k.Length; c = cls[k]; } }
                 }
                 m.SetVector(WdIdColId, c == 1 ? new Vector4(0, 1, 0, 1) : c == 2 ? new Vector4(1, 0, 0, 1) : c == 3 ? new Vector4(0, 0, 1, 1) : c == 4 ? new Vector4(1, 0, 1, 1) : c == 5 ? new Vector4(1, 1, 0, 1) : Vector4.zero);
             }

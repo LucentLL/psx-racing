@@ -1063,6 +1063,12 @@ Shader "PSX/Lit"
                 float3 nL = (crown.w > 0.0 && card < 0.5) ? normalize(cN * 0.8 + nLeaf * 0.2) : cN;
                 float shell = (crown.w > 0.0 && card < 0.5) ? smoothstep(0.25, 1.0, r) : LEAF_CARD_CORE;
                 if (crown.w <= 0.0) shell = LEAF_CARD_CORE;
+                // (trees-1214 round 4) a tile card with its own crown box AND a depth (_PSXCrownBox.w > 0: the freeway wall's pine card,
+                // an open crown the eye sees INTO): the core term by where the pixel is across its crown - dark at the trunk, full at
+                // the rim - as a mesh's leaf takes it by its place in its crown (for a tile card _PSXCrownBox.y is the crown's half width as a
+                // share of the CELL's half width). Every other card has no depth (w 0) and is not touched.
+                if (crown.w <= 0.0 && cardUV.x >= 0.0 && _PSXCrownBox.y > 0.0 && _PSXCrownBox.w > 0.0)
+                    shell = lerp(LEAF_CARD_CORE, smoothstep(0.25, 1.0, length(float2(length(q0.xz) / max(_PSXCrownBox.y, 0.05), q0.y))), saturate(_PSXCrownBox.w));
                 float sd = saturate((dot(nL, L) + LEAF_WRAP) / (1.0 + LEAF_WRAP));
                 // THE CROWN'S OWN SHADE: the sun's path from the leaf out of the crown toward the sun (a spheroid of
                 // leaves): a leaf on the sun's side has none of it, one on the far side or deep inside the whole chord
