@@ -469,6 +469,50 @@ namespace PSXRacing.EditorTools
                     CityRail.FixOn = true; CityRail.Round2Look = false; RailGrades(map, trims, bld, log, LL, "NEW");
                     CityRail.FixOn = f0; CityRail.Round2Look = r0; CityRail.Unsolve(); CityRail.SolveAll(map, trims, bld);
                 }
+                // ---- (round 4) holes: PSX_RAIL_HOLES=1 counts them in every tile the air census builds; the phase 'holes' counts the
+                // tiles of the crossings in PSX_RAIL_PLACES alone, PC125 | round 2 | NEW, and (PSX_RAIL_HOLES_VARIANT=<place id>) that place
+                // again with one cut switched off at a time ----
+                holePlaces.Clear();
+                foreach (var item in (System.Environment.GetEnvironmentVariable("PSX_RAIL_PLACES") ?? "").Split(new[] { ';' }, System.StringSplitOptions.RemoveEmptyEntries))
+                { var f = item.Split(','); if (f.Length >= 3) holePlaces.Add((f[0], new Vector2(float.Parse(f[1], inv), float.Parse(f[2], inv)))); }
+                holesOn = System.Environment.GetEnvironmentVariable("PSX_RAIL_HOLES") == "1";
+                if (Has("holes"))
+                {
+                    bool f0 = CityRail.FixOn, g0 = CityRail.GradeOn;
+                    var tl = new HashSet<(int, int)>();
+                    foreach (var pl in holePlaces) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++)
+                        tl.Add((Mathf.FloorToInt((pl.at.x + dx * 15f) / CityMeshes.TileSize), Mathf.FloorToInt((pl.at.y + dz * 15f) / CityMeshes.TileSize)));
+                    void Run(string tag, IEnumerable<(int, int)> which)
+                    {
+                        CityRail.Unsolve(); CityRail.SolveAll(map, trims, bld);
+                        foreach (var (tx, tz) in which)
+                        {
+                            var tm = CityMeshes.Build(map, trims, bld, tx, tz);
+                            RailHolesTile(tm, tx, tz, tag);
+                            foreach (var m in new[] { tm.ground, tm.roads, tm.barriers, tm.kerbs, tm.banks, tm.buildings, tm.structure, tm.rail }) if (m != null) Object.DestroyImmediate(m);
+                        }
+                    }
+                    CityRail.On = true;
+                    CityRail.FixOn = false; CityRail.GradeOn = false; Run("PC125", tl);
+                    CityRail.FixOn = true; CityRail.GradeOn = false; Run("round2", tl);
+                    CityRail.FixOn = true; CityRail.GradeOn = true; Run("NEW", tl);
+                    string vid = System.Environment.GetEnvironmentVariable("PSX_RAIL_HOLES_VARIANT");
+                    var vp = holePlaces.FirstOrDefault(q => q.id == vid);
+                    if (!string.IsNullOrEmpty(vid) && vp.id == vid)
+                    {
+                        var keepPlaces = holePlaces.ToList(); holePlaces.Clear(); holePlaces.Add(vp);
+                        var one = new HashSet<(int, int)>();
+                        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) one.Add((Mathf.FloorToInt((vp.at.x + dx * 15f) / CityMeshes.TileSize), Mathf.FloorToInt((vp.at.y + dz * 15f) / CityMeshes.TileSize)));
+                        string[] names = { "ground", "paved ground", "walks", "median beds", "walk pavers", "banks" };
+                        for (int b = 0; b < 6; b++) { CityMeshes.RailCutMask = 0x3F & ~(1 << b); Run("no cut of " + names[b], one); }
+                        CityMeshes.RailCutMask = 0; Run("no cut at all", one);
+                        CityMeshes.RailCutMask = 0x3F; CityRail.EndFaceOn = false; Run("no end face", one);
+                        CityRail.EndFaceOn = true; CityRail.EarthOn = false; Run("no earth laid", one);
+                        CityRail.EarthOn = true;
+                        holePlaces.Clear(); holePlaces.AddRange(keepPlaces);
+                    }
+                    CityRail.FixOn = f0; CityRail.GradeOn = g0; CityRail.Unsolve(); CityRail.SolveAll(map, trims, bld);
+                }
                 // ---- (RAIL-1215) air: every drawn track part against the DRAWN surface under it ----
                 if (Has("air"))
                 {
@@ -785,6 +829,7 @@ namespace PSXRacing.EditorTools
             }
             catch (System.Exception ex) { log.AppendLine("FAILED " + ex); Debug.LogException(ex); code = 1; }
             finally { CityRail.On = keepOn; CityRail.FixOn = keepFix; CityRail.Round2Look = keepR2; CityRail.AirProbe = null; Object.DestroyImmediate(go); }
+            RailHolesReport(log, dir);
             File.WriteAllText(Path.Combine(dir, "rail_probe.txt"), log.ToString());
             Debug.Log("[CityRail]\n" + log);
             if (Application.isBatchMode) EditorApplication.Exit(code);
@@ -907,6 +952,190 @@ namespace PSXRacing.EditorTools
             Object.DestroyImmediate(tex); Object.DestroyImmediate(rt); Object.DestroyImmediate(camGO);
         }
 
+        // ---- (RAIL-1215 round 4) THE HOLE DETECTOR -------------------------------------------------------------
+        struct HoleTally { public long pts, holes, steps; }
+        static bool holesOn;
+        static readonly Dictionary<string, HoleTally> holeTotals = new Dictionary<string, HoleTally>();
+        static readonly Dictionary<string, Dictionary<string, HoleTally>> holeAt = new Dictionary<string, Dictionary<string, HoleTally>>();
+        static readonly List<(string id, Vector2 at)> holePlaces = new List<(string id, Vector2 at)>();
+        static readonly Dictionary<string, List<string>> holeLists = new Dictionary<string, List<string>>();
+        static byte[] hMark; static float[] hD2, hRef, hTop; static List<int>[] hGrid;
+        static readonly List<Vector3> hTv = new List<Vector3>(1 << 17); static readonly List<bool> hFlat = new List<bool>(1 << 15);
+
+        /// <summary>One built tile: rays straight down on a 0.5 m grid over every drawn track's corridor and 8 m each side (15 m round the
+        /// track within 15 m of a crossing, which takes in the road's edges there). HOLE: a ray that meets no surface of any of the
+        /// tile's meshes. OPEN STEP: two grid points 0.5 m apart whose top surfaces (not more than 3 m over the rail top: a deck
+        /// overhead is not one) differ by over 0.25 m with no face between them (a level line from one to the other at the middle
+        /// height meets no triangle): the sky shows under the upper surface's edge.</summary>
+        static void RailHolesTile(CityMeshes.TileMeshes tm, int tx, int tz, string tag)
+        {
+            const float G = 0.5f, Cell = 2f; float T = CityMeshes.TileSize; int NG = Mathf.RoundToInt(T / G), N = Mathf.CeilToInt(T / Cell);
+            var tmin = new Vector2(tx * T, tz * T);
+            if (hMark == null)
+            {
+                hMark = new byte[NG * NG]; hD2 = new float[NG * NG]; hRef = new float[NG * NG]; hTop = new float[NG * NG];
+                hGrid = new List<int>[N * N]; for (int i = 0; i < hGrid.Length; i++) hGrid[i] = new List<int>(8);
+            }
+            System.Array.Clear(hMark, 0, hMark.Length);
+            for (int i = 0; i < hD2.Length; i++) hD2[i] = float.MaxValue;
+            bool any = false;
+            foreach (var w in CityRail.Ways)
+            {
+                if (!w.Drawn || w.tunnel || !w.solved || w.p == null || w.tor == null || w.isBridge) continue;
+                if (w.max.x < tmin.x - 16f || w.min.x > tmin.x + T + 16f || w.max.y < tmin.y - 16f || w.min.y > tmin.y + T + 16f) continue;
+                for (int i = 0; i <= w.n; i++)
+                {
+                    if (w.st[i] == CityRail.StNone) continue;
+                    var p = w.p[i];
+                    if (p.x < tmin.x - 16f || p.x > tmin.x + T + 16f || p.y < tmin.y - 16f || p.y > tmin.y + T + 16f) continue;
+                    float r = 10.5f;
+                    for (int k = Mathf.Max(0, i - 5); k <= Mathf.Min(w.n, i + 5); k++) if (w.st[k] == CityRail.StCross) { r = 15f; break; }
+                    int x0 = Mathf.Max(0, Mathf.CeilToInt((p.x - r - tmin.x) / G - 0.5f)), x1 = Mathf.Min(NG - 1, Mathf.FloorToInt((p.x + r - tmin.x) / G - 0.5f));
+                    int z0 = Mathf.Max(0, Mathf.CeilToInt((p.y - r - tmin.y) / G - 0.5f)), z1 = Mathf.Min(NG - 1, Mathf.FloorToInt((p.y + r - tmin.y) / G - 0.5f));
+                    for (int gz = z0; gz <= z1; gz++)
+                        for (int gx = x0; gx <= x1; gx++)
+                        {
+                            float dx = tmin.x + (gx + 0.5f) * G - p.x, dz = tmin.y + (gz + 0.5f) * G - p.y, d2 = dx * dx + dz * dz;
+                            if (d2 > r * r) continue;
+                            int id = gz * NG + gx;
+                            hMark[id] = 1; any = true;
+                            if (d2 < hD2[id]) { hD2[id] = d2; hRef[id] = w.tor[i]; }
+                        }
+                }
+            }
+            if (!any) return;
+            hTv.Clear(); hFlat.Clear(); foreach (var l in hGrid) l.Clear();
+            foreach (var m in new[] { tm.ground, tm.roads, tm.kerbs, tm.banks, tm.structure, tm.rail, tm.buildings, tm.barriers })
+            {
+                if (m == null) continue;
+                var vs = m.vertices;
+                for (int sub = 0; sub < m.subMeshCount; sub++)
+                {
+                    var ts = m.GetTriangles(sub);
+                    for (int k = 0; k + 2 < ts.Length; k += 3)
+                    {
+                        Vector3 a = vs[ts[k]] + tm.origin, b = vs[ts[k + 1]] + tm.origin, c = vs[ts[k + 2]] + tm.origin;
+                        float xa = Mathf.Min(a.x, Mathf.Min(b.x, c.x)), xb = Mathf.Max(a.x, Mathf.Max(b.x, c.x)), za = Mathf.Min(a.z, Mathf.Min(b.z, c.z)), zb = Mathf.Max(a.z, Mathf.Max(b.z, c.z));
+                        if (xb < tmin.x || xa > tmin.x + T || zb < tmin.y || za > tmin.y + T) continue;
+                        int x0 = Mathf.Clamp(Mathf.FloorToInt((xa - tmin.x) / Cell), 0, N - 1), x1 = Mathf.Clamp(Mathf.FloorToInt((xb - tmin.x) / Cell), 0, N - 1);
+                        int z0 = Mathf.Clamp(Mathf.FloorToInt((za - tmin.y) / Cell), 0, N - 1), z1 = Mathf.Clamp(Mathf.FloorToInt((zb - tmin.y) / Cell), 0, N - 1);
+                        // only the cells the corridor's points lie in
+                        bool used = false;
+                        for (int gz = z0; gz <= z1 && !used; gz++) for (int gx = x0; gx <= x1 && !used; gx++)
+                        {
+                            int px0 = gx * 4, pz0 = gz * 4;
+                            for (int q = 0; q < 16 && !used; q++) { int pid = (pz0 + (q >> 2)) * NG + px0 + (q & 3); if (pid < hMark.Length && hMark[pid] != 0) used = true; }
+                        }
+                        if (!used) continue;
+                        int idx = hFlat.Count;
+                        float area = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z);
+                        hTv.Add(a); hTv.Add(b); hTv.Add(c); hFlat.Add(Mathf.Abs(area) >= 1e-4f);
+                        for (int gz = z0; gz <= z1; gz++) for (int gx = x0; gx <= x1; gx++) hGrid[gz * N + gx].Add(idx);
+                    }
+                }
+            }
+            if (!holeTotals.TryGetValue(tag, out var tot)) tot = default;
+            if (!holeAt.TryGetValue(tag, out var at)) holeAt[tag] = at = new Dictionary<string, HoleTally>();
+            if (!holeLists.TryGetValue(tag, out var list)) holeLists[tag] = list = new List<string>();
+            var inv = CultureInfo.InvariantCulture;
+            void Count(Vector2 q, int kind)
+            {
+                if (kind == 0) tot.pts++; else if (kind == 1) tot.holes++; else tot.steps++;
+                foreach (var pl in holePlaces)
+                {
+                    if ((pl.at - q).sqrMagnitude > 15f * 15f) continue;
+                    at.TryGetValue(pl.id, out var t);
+                    if (kind == 0) t.pts++; else if (kind == 1) t.holes++; else t.steps++;
+                    at[pl.id] = t;
+                }
+                if (kind != 0 && list.Count < 4000) list.Add(string.Format(inv, "{0}\t{1}\t{2:0.00}\t{3:0.00}", tag, kind == 1 ? "hole" : "step", q.x, q.y));
+            }
+            for (int gz = 0; gz < NG; gz++)
+                for (int gx = 0; gx < NG; gx++)
+                {
+                    int id = gz * NG + gx;
+                    if (hMark[id] == 0) continue;
+                    float px = tmin.x + (gx + 0.5f) * G, pz = tmin.y + (gz + 0.5f) * G;
+                    bool cov = false; float top = float.NaN, lim = hRef[id] + 3f;
+                    foreach (int idx in hGrid[(gz >> 2) * N + (gx >> 2)])
+                    {
+                        if (!hFlat[idx]) continue;
+                        Vector3 a = hTv[idx * 3], b = hTv[idx * 3 + 1], c = hTv[idx * 3 + 2];
+                        float d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+                        float l1 = ((b.z - c.z) * (px - c.x) + (c.x - b.x) * (pz - c.z)) / d;
+                        float l2 = ((c.z - a.z) * (px - c.x) + (a.x - c.x) * (pz - c.z)) / d;
+                        float l3 = 1f - l1 - l2;
+                        if (l1 < -1e-4f || l2 < -1e-4f || l3 < -1e-4f) continue;
+                        cov = true;
+                        float y = l1 * a.y + l2 * b.y + l3 * c.y;
+                        if (y <= lim && (float.IsNaN(top) || y > top)) top = y;
+                    }
+                    hTop[id] = top;
+                    Count(new Vector2(px, pz), 0);
+                    if (!cov) { Count(new Vector2(px, pz), 1); hMark[id] = 2; }
+                }
+            for (int gz = 0; gz < NG; gz++)
+                for (int gx = 0; gx < NG; gx++)
+                {
+                    int id = gz * NG + gx;
+                    if (hMark[id] != 1 || float.IsNaN(hTop[id])) continue;
+                    for (int dir = 0; dir < 2; dir++)
+                    {
+                        int nx = gx + (dir == 0 ? 1 : 0), nz = gz + (dir == 0 ? 0 : 1);
+                        if (nx >= NG || nz >= NG) continue;
+                        int jd = nz * NG + nx;
+                        if (hMark[jd] != 1 || float.IsNaN(hTop[jd]) || Mathf.Abs(hTop[jd] - hTop[id]) <= 0.25f) continue;
+                        float my = 0.5f * (hTop[id] + hTop[jd]);
+                        var o = new Vector3(tmin.x + (gx + 0.5f) * G, my, tmin.y + (gz + 0.5f) * G);
+                        var e = new Vector3(tmin.x + (nx + 0.5f) * G, my, tmin.y + (nz + 0.5f) * G);
+                        bool closed = false;
+                        for (int pass = 0; pass < 2 && !closed; pass++)
+                        {
+                            int cg = pass == 0 ? (gz >> 2) * N + (gx >> 2) : (nz >> 2) * N + (nx >> 2);
+                            if (pass == 1 && cg == (gz >> 2) * N + (gx >> 2)) break;
+                            foreach (int idx in hGrid[cg]) if (SegTri(o, e, hTv[idx * 3], hTv[idx * 3 + 1], hTv[idx * 3 + 2])) { closed = true; break; }
+                        }
+                        if (!closed) Count(new Vector2(0.5f * (o.x + e.x), 0.5f * (o.z + e.z)), 2);
+                    }
+                }
+            holeTotals[tag] = tot;
+        }
+
+        static bool SegTri(Vector3 o, Vector3 e, Vector3 a, Vector3 b, Vector3 c)
+        {
+            Vector3 d = e - o, e1 = b - a, e2 = c - a, h = Vector3.Cross(d, e2);
+            float det = Vector3.Dot(e1, h);
+            if (Mathf.Abs(det) < 1e-9f) return false;
+            float f = 1f / det; Vector3 s = o - a;
+            float u = f * Vector3.Dot(s, h);
+            if (u < -0.02f || u > 1.02f) return false;
+            Vector3 q = Vector3.Cross(s, e1);
+            float v = f * Vector3.Dot(d, q);
+            if (v < -0.02f || u + v > 1.04f) return false;
+            float t = f * Vector3.Dot(e2, q);
+            return t >= -0.02f && t <= 1.02f;
+        }
+
+        static void RailHolesReport(StringBuilder log, string dir)
+        {
+            if (holeTotals.Count == 0) return;
+            log.Append("HOLES (rays straight down on a 0.5 m grid over the corridor and 8 m each side, 15 m round the track at a crossing; a HOLE = no surface of any mesh under the ray; an OPEN STEP = two points 0.5 m apart, tops over 0.25 m apart, no face between):\n");
+            foreach (var kv in holeTotals) log.Append($"  {kv.Key,-10}: points {kv.Value.pts}, HOLES {kv.Value.holes}, OPEN STEPS {kv.Value.steps}\n");
+            if (holePlaces.Count > 0)
+            {
+                log.Append("  by crossing (within 15 m of it), holes / open steps:\n");
+                foreach (var pl in holePlaces)
+                {
+                    var sb = new StringBuilder($"    {pl.id}:");
+                    foreach (var kv in holeAt) { kv.Value.TryGetValue(pl.id, out var t); sb.Append($"  {kv.Key} {t.holes} / {t.steps} (of {t.pts})"); }
+                    log.Append(sb.Append('\n').ToString());
+                }
+            }
+            var all = new List<string> { "pass\tkind\tx\tz" };
+            foreach (var kv in holeLists) all.AddRange(kv.Value);
+            File.WriteAllLines(Path.Combine(dir, "rail_holes.tsv"), all);
+        }
+
         static string railAB;
         static readonly HashSet<int> railBldOld = new HashSet<int>();
         /// <summary>(RAIL-1215) A two-pass phase's switch: the track OFF | ON, or (PSX_RAIL_AB) the track on and
@@ -988,6 +1217,7 @@ namespace PSXRacing.EditorTools
                 CityMeshes.TileMeshes tm;
                 try { tm = CityMeshes.Build(map, trims, bld, tx, tz); } finally { CityRail.AirProbe = null; }
                 built++;
+                if (holesOn) RailHolesTile(tm, tx, tz, tag);
                 if (probe.Count > 0)
                 {
                     tv.Clear(); tk.Clear(); tslot.Clear(); foreach (var l in grid) l.Clear();

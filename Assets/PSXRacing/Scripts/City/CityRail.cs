@@ -51,8 +51,20 @@ namespace PSXRacing.City
         /// <summary>(RAIL-1215 round 3, the owner 12-15: "This is not how railroad tracks are built. They don't dramatically move up and
         /// down to meet a surface.") THE TRACK KEEPS ITS GRADE AND THE GROUND COMES TO IT. Tools only: PSX_RAIL_ROUND2=1 draws round 2's
         /// track (lifted onto the drawn ground, gravel slopes) for a round 2 | NEW picture. Not a player switch, not a LAB row.</summary>
-        public static bool Round2Look = System.Environment.GetEnvironmentVariable("PSX_RAIL_ROUND2") == "1";
-        public static bool Round3 => FixOn && !Round2Look;
+        public static bool Round2Look { get => !GradeOn; set => GradeOn = !value; }
+        /// <summary>(RAIL-1215 round 4) THE SWITCH of round 3's level line and earthwork: PSX_CITY_RAILGRADE (LAB row railgrade), in the bake
+        /// signature by its PSX_CITY_ prefix. OFF = round 2's look exactly (the track lifted onto the drawn ground). Unset = the
+        /// default below. PSX_CITY_RAILFIX=0 stays exactly PC125 whatever this says.</summary>
+        public const bool GradeDefault = false;
+        public static bool GradeOn = GradeEnv();
+        static bool GradeEnv()
+        {
+            string v = System.Environment.GetEnvironmentVariable("PSX_CITY_RAILGRADE");
+            return string.IsNullOrEmpty(v) ? GradeDefault : v != "0";
+        }
+        public static bool Round3 => FixOn && GradeOn;
+        /// <summary>Tools (the hole detector's experiment): the face at a cut's end, the earth itself.</summary>
+        public static bool EndFaceOn = true, EarthOn = true;
         /// <summary>Round 3's profile: the two smoothing lengths of the line's ground; the steepest grade and the greatest change of grade
         /// between two 3 m stations a crossing's vertical curve is laid out to (heavy rail 2 %, 0.2 % a station = a 1,500 m vertical
         /// curve; light rail 4 %, 0.5 % = 600 m); a light rail's top of rail over its street in a median.</summary>
@@ -2165,7 +2177,7 @@ namespace PSXRacing.City
             }
             T = T0;
             // the earth: the formation's floor, then a slope each side down to the ground (a fill) or up to it (a cut)
-            if (EarthQuad != null)
+            if (EarthQuad != null && EarthOn)
             {
                 float fAL = FloorHalf(ea.hardL, ea.rL), fAR = FloorHalf(ea.hardR, ea.rR), fBL = FloorHalf(eb.hardL, eb.rL), fBR = FloorHalf(eb.hardR, eb.rR);
                 EarthQuad(W3(A.p + A.n * fAL, FA), W3(B.p + B.n * fBL, FB), W3(B.p - B.n * fBR, FB), W3(A.p - A.n * fAR, FA));
@@ -2208,7 +2220,7 @@ namespace PSXRacing.City
         /// road's edge.</summary>
         static void EndFace(Stn S, Vector2 outward, Ext e, float F)
         {
-            if (EarthQuad == null || DrawnSurfaceY == null) return;
+            if (EarthQuad == null || DrawnSurfaceY == null || !EndFaceOn) return;
             const float back = 0.3f;
             Vector2 cL = S.p + S.n * e.rL, cR = S.p - S.n * e.rR;
             float Top(Vector2 q)

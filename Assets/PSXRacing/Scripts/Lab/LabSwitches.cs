@@ -598,10 +598,18 @@ namespace PSXRacing
             // RAIL-1215 (12-15, "railroad tracks floating in the air all over town")
             Register(new LabRow
             {
-                id = "railfix", group = LabGroup.World, name = "RAILROAD TRACK STANDS ON THE GROUND", when = LabWhen.BuiltIn,
+                id = "railfix", group = LabGroup.World, name = "TRACK STANDS ON THE GROUND", when = LabWhen.BuiltIn,
                 look = "DEFAULT ON. Built into the city tiles: the track always stands on something drawn. Crossing panels and bare rail heads lie only where the drawn road is under them; from the pavement's edge on the rails sit on ties on a ballast bed, the bed's shoulders run down into the ground drawn under them (an embankment where the ground falls away), a median bed's kerbs reach the ground, and where the track ends the bed slopes down to the ground. PSX_CITY_RAILFIX=0 = the track as PC125 drew it (bare rails in the air beside crossings, shoulders ending above the ground). A city bake.",
                 env = new[] { "PSX_CITY_RAILFIX" }, requires = "CityRail.FixOn",
                 builtValue = () => PSXRacing.City.CityRail.FixOn ? "ON" : "OFF",
+            });
+            // RAIL-1215 round 4 (12-15, the owner: "This is not how railroad tracks are built. They don't dramatically move up and down to meet a surface.")
+            Register(new LabRow
+            {
+                id = "railgrade", group = LabGroup.World, name = "TRACK KEEPS ITS OWN GRADE", when = LabWhen.BuiltIn,
+                look = "Built into the city tiles (PSX_CITY_RAILGRADE=1 ON, 0 OFF; see HANDOFF RAIL-1215 round 4 for the default and why). ON: the top of rail is one smooth line for each track (grades held to about 2 % heavy rail and 4 % light rail, long vertical curves), it passes through every level crossing at the road's own height, and the ground is cut down or filled up to the track: 0.35 m of ballast on a formation, earth slopes in the ground's own grass. Look beside a level crossing: the track must not climb or drop in the last metres before the road. OFF: the track as round 2 drew it (lifted onto the drawn ground, gravel slopes). Needs TRACK STANDS ON THE GROUND on. A city bake.",
+                env = new[] { "PSX_CITY_RAILGRADE" }, requires = "CityRail.GradeOn",
+                builtValue = () => PSXRacing.City.CityRail.GradeOn ? "ON" : "OFF",
             });
             // road decks (12-05): bridge walls, guardrail and the walls where two decks meet (CityMeshes.DeckRules.cs)
             Register(new LabRow

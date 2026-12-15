@@ -45,6 +45,8 @@ namespace PSXRacing.City
 
         // ---- (RAIL-1215 round 3) THE GROUND COMES TO THE TRACK ------------------------------------------------
         static CityMap railMap;
+        /// <summary>Tools (the hole detector's experiment): which of the six cuts run (bit 0 ground, 1 paved ground, 2 walks, 3 median beds, 4 walk pavers, 5 banks).</summary>
+        public static int RailCutMask = 0x3F;
         /// <summary>Totals since load (tools): ground triangles the track's corridors dropped or cut, earth quads laid.</summary>
         public static long RailCutTris, RailEarthQuads;
 
@@ -63,9 +65,9 @@ namespace PSXRacing.City
             long before = LaneClipDropped + LaneClipCut;
             lCeiling = false; lKeepSteep = true;
             try {
-            foreach (var s in new[] { Slot.Ground, Slot.Pavement, Slot.Sidewalk, Slot.MedianBed, Slot.WalkPaver }) ClipBucket(buckets[(int)s], "rail:" + s);
+            { var cs = new[] { Slot.Ground, Slot.Pavement, Slot.Sidewalk, Slot.MedianBed, Slot.WalkPaver }; for (int ci = 0; ci < cs.Length; ci++) if ((RailCutMask & (1 << ci)) != 0) ClipBucket(buckets[(int)cs[ci]], "rail:" + cs[ci]); }
             // (the kerb bucket is the faces UNDER the pavement's edge: they close the road's edge over the formation, and the lane clip drops a steep face whole, which opened the edge beside the corridor: left alone)
-            ClipBucket(bankBucket, "rail:banks");
+            if ((RailCutMask & 32) != 0) ClipBucket(bankBucket, "rail:banks");
             // a yard's or a lot's slab (drawn in the junction slab's driving-surface slots) standing over the formation, where the map has
             // no road near: cut too. A lane is never cut.
             lBands.Clear(); foreach (var l in lGrid.Values) l.Clear();
