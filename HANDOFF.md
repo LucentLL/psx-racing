@@ -443,6 +443,10 @@ round 2 has beds (not touched this round).
 **Not done.** Grades and joins not re-measured. In the air per crossing measured only on `32eedaca` (3 tiles: 4 flush rail
 heads in the air, worst 0.27 m; 5 under). Self-test and CityAudit not run. Trees, poles and the line gate not re-run.
 
+**MICRO-ROUND 6 (a7c674e5, both looks).** The rail is one section end to end (`CityRail.RailSection`: head 0.072 + two sides down 0.17); `FxFlush` no longer draws a flat head strip, the rail runs on through roads, slabs, islands and panels, its top 1.2 cm over the pavement as before. Panels, flangeway strips, ties, stone and `RailRoadKeepM` untouched.
+Rays at the 4 crossings within 60 m of x12 (tool: new `PSX_RAIL_RAYS_NEAR="x,z,r"`): same as PC125 and same numbers as round 5, switch ON and OFF. Nothing else measured.
+Picture (his eye, EDITOR): no blunt end, no strip; across the asphalt only the head's top shows, flush to the eye, so the rail still reads as a thin light line there.
+
 <!-- end of RAIL-1215 12-15 -->
 
 # COORDINATOR 12-15 04:55: PC125 SHIPPED (tests clean): Integra v20 + Hatch v12 are in the build and seen in the built game; PSXPerf2 restored
