@@ -934,6 +934,9 @@ namespace PSXRacing.City
                 if (lead[i] == null) continue;
                 float y = LeaderY(lead[i], leadI[i], w.p[i]);
                 if (float.IsNaN(y) || Mathf.Abs(y - own[i]) > GroupLevelM) continue;
+                // on a paved lot's slab the member keeps its own line: the slab's level (a yard's tracks share their slab, not a main
+                // line's grade beside it: in the first test the yard north of Uptown lost its beds, the rails lay in the slab)
+                if (SlabOn && CityMeshes.RailOnLotSlab(map, w.p[i])) continue;
                 tgt[i] = y; has[i] = true;
             }
             // a run is 30 m or more of one leader at the member's own level
@@ -2460,6 +2463,10 @@ namespace PSXRacing.City
             {
                 float fAL = ea.fL, fAR = ea.fR, fBL = eb.fL, fBR = eb.fR;
                 EarthQuad(W3(A.p + A.n * fAL, FA), W3(B.p + B.n * fBL, FB), W3(B.p - B.n * fBR, FB), W3(A.p - A.n * fAR, FA));
+                // under everything, from toe to toe (4 cm under the lowest of it): wherever a piece of the earth above should fail, earth shows,
+                // not the sky
+                float uA = Mathf.Min(FA, Mathf.Min(ea.yL, ea.yR)) - 0.04f, uB = Mathf.Min(FB, Mathf.Min(eb.yL, eb.yR)) - 0.04f;
+                EarthQuad(W3(A.p + A.n * ea.rL, uA), W3(B.p + B.n * eb.rL, uB), W3(B.p - B.n * eb.rR, uB), W3(A.p - A.n * ea.rR, uA));
                 for (int side = 0; side < 2; side++)
                 {
                     float sg = side == 0 ? 1f : -1f;
