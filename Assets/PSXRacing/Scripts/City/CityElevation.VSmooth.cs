@@ -1643,7 +1643,7 @@ namespace PSXRacing.City
                             // weighted in so that the stretch reads as PC125 does: the stations beside it keep part of PC125's step.
                             // Anything else (a run let go in open road, a bend under VsHumpK limits) keeps its whole correction on the
                             // best ease there is: a step the owner reported is not reopened for a bend the gate may not even read.
-                            bool nodeBound = room <= VsTaperGapM;
+                            bool nodeBound = VsNodeWeightOn && room <= VsTaperGapM;
                             float kBest = Mathf.Min(bestW < float.MaxValue ? bestK : float.MaxValue, kLeg);
                             if (nodeBound || kBest > VsHumpK * lim)
                             {
@@ -1842,6 +1842,11 @@ namespace PSXRacing.City
         const float VsThruMaxM = 120f, VsGateEps = 1e-5f, VsChainTurnCos = 0.82f;
         /// <summary>(round 3) The share of the gate's limit a plan may read where PC125 reads less (PSX_CITY_STEPFIX_SHARE, 0.75).</summary>
         public static readonly float VsGateShare = VsEnvF("PSX_CITY_STEPFIX_SHARE", 0.75f);
+        /// <summary>(round 3) Weight EVERY end a node stops the ease of (item 1c to the letter), not only a hump: OFF. Measured
+        /// on 12-15: 840 ends weighted, the seat census 148 stations at 66 branch ends -> 488 at 331, and 15 of the 339 ends of
+        /// the first pass lie within 40 m of one of the line gate's 99 new places (the bend at a junction's node lies under
+        /// the junction's fan, which the ribbon is trimmed back from). PSX_CITY_STEPFIX_NODEW=1: on.</summary>
+        public static readonly bool VsNodeWeightOn = System.Environment.GetEnvironmentVariable("PSX_CITY_STEPFIX_NODEW") == "1";
         static float VsEnvF(string name, float dflt)
         {
             string v = System.Environment.GetEnvironmentVariable(name);
@@ -1857,7 +1862,7 @@ namespace PSXRacing.City
         /// <summary>(round 3) A bend no ease avoids is traded for part of PC125's step only at a node that stops the ease, or when it
         /// would read over this many times the gate's limit of the edge's own speed (a hump; PSX_CITY_STEPFIX_HUMP, 3.3): a lesser bend in open road keeps its whole correction.
         /// Read offline on the gate's formula: a C1 ease of 0.31 m over 20.3 m is 2.29 %, of 0.42 m over 15.7 m 4.56 %; the limit at 35 mph is 0.9 %.</summary>
-        public static readonly float VsHumpK = VsEnvF("PSX_CITY_STEPFIX_HUMP", 3.3f);   // (the owner's slip lets go of the boulevard over 20 m: reads 2.3 %, kept; link e16110 over 16 m: 4.6 %, weighted; the limit at 35 mph is 0.9 %)
+        public static readonly float VsHumpK = VsEnvF("PSX_CITY_STEPFIX_HUMP", 6f);   // (the owner's slip lets go of the boulevard over 20 m: reads 2.3 %, kept; link e16110 over 16 m: 4.6 %, weighted; the limit at 35 mph is 0.9 %)
         static readonly float[] VsSeatTaperTryM = { 30f, 45f, 60f, 90f, 130f, 180f, 250f, 350f, 500f };
         static readonly float[] VsEndEaseTryM = { 40f, 50f, 60f, 70f, 80f, 90f, 110f, 130f, 160f, 200f, 250f };
         /// <summary>(round 3) Ends eased through a two-arm node; ends whose correction was weighted in from the node (no ease fits).</summary>
