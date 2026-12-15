@@ -1976,14 +1976,41 @@ namespace PSXRacing.City
                 else { if (k == 2) continue; head = k == 0 || k == 4; uv = head ? UvHeadLane : UvTie; }
                 Vector2 a0 = A.p + A.n * cut[k], a1 = A.p + A.n * cut[k + 1], b0 = B.p + B.n * cut[k], b1 = B.p + B.n * cut[k + 1];
                 float ya0 = FlushD(a0, A.tor), ya1 = FlushD(a1, A.tor), yb0 = FlushD(b0, B.tor), yb1 = FlushD(b1, B.tor);
-                float v1 = panels && !head && k != 2 && k != 4 ? Mathf.Clamp01((cut[k] - cut[k + 1]) / 2.6f) : 1f;
+                if (head)
+                {
+                    // (round 6) no flat strip for the head: the rail itself runs on through the pavement (RailSection below)
+                    if (AirProbe != null) { Air(PHead, k, a0, ya0 - FlushM, w, A.i); Air(PHead, k, b0, yb0 - FlushM, w, B.i); }
+                    continue;
+                }
+                float v1 = panels && k != 2 && k != 4 ? Mathf.Clamp01((cut[k] - cut[k + 1]) / 2.6f) : 1f;
                 Quad(P(a0, ya0), P(b0, yb0), P(b1, yb1), P(a1, ya1), Vector3.up, R(uv, A.u, 0f), R(uv, B.u, 0f), R(uv, B.u, v1), R(uv, A.u, v1));
                 if (AirProbe != null)
                 {
-                    if (head) { Air(PHead, k, a0, ya0 - FlushM, w, A.i); Air(PHead, k, b0, yb0 - FlushM, w, B.i); }
-                    else if (panels && k == 0) { Air(PPanel, 0, a0, ya0 - FlushM, w, A.i); Air(PPanel, 0, b0, yb0 - FlushM, w, B.i); }
+                    if (panels && k == 0) { Air(PPanel, 0, a0, ya0 - FlushM, w, A.i); Air(PPanel, 0, b0, yb0 - FlushM, w, B.i); }
                     else if (panels && k == cut.Length - 2) { Air(PPanel, 1, a1, ya1 - FlushM, w, A.i); Air(PPanel, 1, b1, yb1 - FlushM, w, B.i); }
                 }
+            }
+            RailSection(A, B, true);
+        }
+
+        /// <summary>(RAIL-1215 round 6, the owner: "why do the rails become paper thin? they should just maintain size and go through
+        /// the roads, islands, etc") THE RAIL IS ONE SECTION from end to end of its way: the head (<see cref="HeadW"/>) and its two
+        /// sides down <see cref="RailH"/>, on the rail-top line. The same piece on the stone and through every road, slab, island,
+        /// kerb, walk and crossing panel; no flat strip and no other rail geometry anywhere. Where a surface stands at the rail's top
+        /// the body is inside it and only the top shows; where the surface is lower more of the same rail shows. `flush`: the piece
+        /// lies on the drawn road, its top <see cref="FlushM"/> over the pavement at each edge (the top line the strip had).</summary>
+        static void RailSection(Stn A, Stn B, bool flush)
+        {
+            bool fa = flush || A.pav, fb = flush || B.pav;
+            for (int side = 0; side < 2; side++)
+            {
+                float sg = side == 0 ? 1f : -1f, cIn = Gauge * 0.5f, cOut = Gauge * 0.5f + HeadW;
+                Vector2 ai = A.p + A.n * (sg * cIn), ao = A.p + A.n * (sg * cOut), bi = B.p + B.n * (sg * cIn), bo = B.p + B.n * (sg * cOut);
+                float yai = fa ? FlushD(ai, A.tor) : A.tor, yao = fa ? FlushD(ao, A.tor) : A.tor, ybi = fb ? FlushD(bi, B.tor) : B.tor, ybo = fb ? FlushD(bo, B.tor) : B.tor;
+                Quad(P(ai, yai), P(bi, ybi), P(bo, ybo), P(ao, yao), Vector3.up, R(UvHead, 0f, 0f), R(UvHead, 1f, 0f), R(UvHead, 1f, 1f), R(UvHead, 0f, 1f));
+                var nIn = new Vector3(-A.n.x * sg, 0f, -A.n.y * sg);
+                Quad(P(ai, yai), P(bi, ybi), P(bi, ybi - RailH), P(ai, yai - RailH), nIn, R(UvHeadLane, 0f, 0f), R(UvHeadLane, 1f, 0f), R(UvHeadLane, 1f, 1f), R(UvHeadLane, 0f, 1f));
+                Quad(P(ao, yao), P(bo, ybo), P(bo, ybo - RailH), P(ao, yao - RailH), -nIn, R(UvHeadLane, 0f, 0f), R(UvHeadLane, 1f, 0f), R(UvHeadLane, 1f, 1f), R(UvHeadLane, 0f, 1f));
             }
         }
 
@@ -2076,17 +2103,8 @@ namespace PSXRacing.City
                      R(UvTie, 0f, v0), R(UvTie, 0f, v0 + 0.2f), R(UvTie, 1f, v0 + 0.2f), R(UvTie, 1f, v0));
                 c++;
             }
-            // the rails: the head and its two sides down to the tie; at the pavement's edge the head meets the flush head
-            for (int side = 0; side < 2; side++)
-            {
-                float sg = side == 0 ? 1f : -1f, cIn = Gauge * 0.5f, cOut = Gauge * 0.5f + HeadW;
-                Vector2 ai = A.p + A.n * (sg * cIn), ao = A.p + A.n * (sg * cOut), bi = B.p + B.n * (sg * cIn), bo = B.p + B.n * (sg * cOut);
-                float yai = A.pav ? FlushD(ai, A.tor) : A.tor, yao = A.pav ? FlushD(ao, A.tor) : A.tor, ybi = B.pav ? FlushD(bi, B.tor) : B.tor, ybo = B.pav ? FlushD(bo, B.tor) : B.tor;
-                Quad(P(ai, yai), P(bi, ybi), P(bo, ybo), P(ao, yao), Vector3.up, R(UvHead, 0f, 0f), R(UvHead, 1f, 0f), R(UvHead, 1f, 1f), R(UvHead, 0f, 1f));
-                var nIn = new Vector3(-A.n.x * sg, 0f, -A.n.y * sg);
-                Quad(P(ai, yai), P(bi, ybi), P(bi, ybi - RailH), P(ai, yai - RailH), nIn, R(UvHeadLane, 0f, 0f), R(UvHeadLane, 1f, 0f), R(UvHeadLane, 1f, 1f), R(UvHeadLane, 0f, 1f));
-                Quad(P(ao, yao), P(bo, ybo), P(bo, ybo - RailH), P(ao, yao - RailH), -nIn, R(UvHeadLane, 0f, 0f), R(UvHeadLane, 1f, 0f), R(UvHeadLane, 1f, 1f), R(UvHeadLane, 0f, 1f));
-            }
+            // the rails: the one section (RailSection), the same piece that runs on through the pavement
+            RailSection(A, B, false);
             return c;
         }
 
@@ -2559,16 +2577,7 @@ namespace PSXRacing.City
                      R(UvTie, 0f, v0), R(UvTie, 0f, v0 + 0.2f), R(UvTie, 1f, v0 + 0.2f), R(UvTie, 1f, v0));
                 c++;
             }
-            for (int side = 0; side < 2; side++)
-            {
-                float sg = side == 0 ? 1f : -1f, cIn = Gauge * 0.5f, cOut = Gauge * 0.5f + HeadW;
-                Vector2 ai = A.p + A.n * (sg * cIn), ao = A.p + A.n * (sg * cOut), bi = B.p + B.n * (sg * cIn), bo = B.p + B.n * (sg * cOut);
-                float yai = A.pav ? FlushD(ai, A.tor) : A.tor, yao = A.pav ? FlushD(ao, A.tor) : A.tor, ybi = B.pav ? FlushD(bi, B.tor) : B.tor, ybo = B.pav ? FlushD(bo, B.tor) : B.tor;
-                Quad(P(ai, yai), P(bi, ybi), P(bo, ybo), P(ao, yao), Vector3.up, R(UvHead, 0f, 0f), R(UvHead, 1f, 0f), R(UvHead, 1f, 1f), R(UvHead, 0f, 1f));
-                var nIn = new Vector3(-A.n.x * sg, 0f, -A.n.y * sg);
-                Quad(P(ai, yai), P(bi, ybi), P(bi, ybi - RailH), P(ai, yai - RailH), nIn, R(UvHeadLane, 0f, 0f), R(UvHeadLane, 1f, 0f), R(UvHeadLane, 1f, 1f), R(UvHeadLane, 0f, 1f));
-                Quad(P(ao, yao), P(bo, ybo), P(bo, ybo - RailH), P(ao, yao - RailH), -nIn, R(UvHeadLane, 0f, 0f), R(UvHeadLane, 1f, 0f), R(UvHeadLane, 1f, 1f), R(UvHeadLane, 0f, 1f));
-            }
+            RailSection(A, B, false);
             return c;
         }
 
