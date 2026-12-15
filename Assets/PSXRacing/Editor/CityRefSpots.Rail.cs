@@ -113,7 +113,7 @@ namespace PSXRacing.EditorTools
             bool Has(string p) => phases.Split(',').Contains(p);
             Directory.CreateDirectory(dir);
             var go = new GameObject("~cityRail");
-            bool keepOn = CityRail.On, keepFix = CityRail.FixOn;
+            bool keepOn = CityRail.On, keepFix = CityRail.FixOn, keepR2 = CityRail.Round2Look;
             // (RAIL-1215) PSX_RAIL_AB=fix: every two-pass phase compares PSX_CITY_RAILFIX off (OLD) with on (NEW), the track on
             // in both, instead of the track OFF | ON; =old / =new: that one pass alone (frames, top, air)
             railAB = System.Environment.GetEnvironmentVariable("PSX_RAIL_AB");
@@ -367,6 +367,13 @@ namespace PSXRacing.EditorTools
                     float s0 = Mathf.Clamp(s - back, 0f, e.length);
                     var p0 = e.PointAt(s0);
                     places.Add((f[0], "extra", at, new Vector3(p0.x, e.YAt(s0) + EyeM, p0.y), new Vector3(at.x, e.YAt(s) + (back < 12f ? 0.2f : 1.5f), at.y)));
+                    // (round 3) a SECTION: an elevation (orthographic, 25 m wide) from the road 30 m back, level, so the rail top's line either side of the road shows against the road's surface
+                    {
+                        float sS = Mathf.Clamp(s - Mathf.Sign(back) * 30f, 0f, e.length);
+                        var pS = e.PointAt(sS);
+                        float yS = e.YAt(s) + 0.3f;
+                        places.Add((f[0] + "s", "section", at, new Vector3(pS.x, yS, pS.y), new Vector3(at.x, yS, at.y)));
+                    }
                     // (round 2) and one from beside the track, past the pavement's edge, looking back at where the bed meets the road
                     {
                         CityRail.Way bw = null; int bi = -1; float bd = 60f * 60f;
@@ -413,12 +420,107 @@ namespace PSXRacing.EditorTools
                 string only = System.Environment.GetEnvironmentVariable("PSX_RAIL_ONLY");
                 if (!string.IsNullOrEmpty(only)) places = places.Where(p => only.Split(',').Contains(p.id)).ToList();
 
+                // (round 3) one FILL and one CUT away from any road: the heavy-rail stations whose formation stands most over / under the
+                // natural ground (within 2.5 m), no road within 30 m
+                if (!string.IsNullOrEmpty(only) && (only.Split(',').Contains("fill1") || only.Split(',').Contains("cut1")))
+                {
+                    CityRail.Way wf = null, wc = null; int fi = -1, ci = -1; float fBest = 0.6f, cBest = -0.6f;
+                    foreach (var w in CityRail.Ways)
+                    {
+                        if (w.kind != CityRail.KRail || !w.solved || w.isBridge || w.bridge || w.past == null || w.service != "-") continue;
+                        for (int i = 20; i <= w.n - 20; i += 2)
+                        {
+                            if (w.st[i] != CityRail.StDress || w.past[i] < 1e6f) continue;
+                            float dF = w.tor[i] - CityRail.TorOverBed - CityRail.BedRise - w.g[i];
+                            if ((dF > fBest && dF < 2.5f) || (dF < cBest && dF > -2.5f))
+                            {
+                                // not among buildings: none within 45 m
+                                bool built = false;
+                                for (int dz = -1; dz <= 1 && !built; dz++)
+                                    for (int dx = -1; dx <= 1 && !built; dx++)
+                                    {
+                                        var fl = map.FootprintsInTile(Mathf.FloorToInt(w.p[i].x / CityMeshes.TileSize) + dx, Mathf.FloorToInt(w.p[i].y / CityMeshes.TileSize) + dz);
+                                        if (fl == null) continue;
+                                        foreach (int fpi in fl) { var fp = map.footprints[fpi]; if (fp.pts != null && fp.pts.Length > 0 && (fp.pts[0] - w.p[i]).sqrMagnitude < 45f * 45f) { built = true; break; } }
+                                    }
+                                if (built) continue;
+                            }
+                            if (dF > fBest && dF < 2.5f) { fBest = dF; wf = w; fi = i; }
+                            if (dF < cBest && dF > -2.5f) { cBest = dF; wc = w; ci = i; }
+                        }
+                    }
+                    void AddSide(string id, CityRail.Way w, int i, float dF)
+                    {
+                        if (w == null) return;
+                        var along = new Vector2(w.nrm[i].y, -w.nrm[i].x);
+                        var ep = w.p[i] + w.nrm[i] * 11f - along * 20f;
+                        float gy = CityMeshes.SharedGroundAt(map, trims, bld, ep.x, ep.y);
+                        // (round 4) and an eye ON the track 18 m back (no tree stands on the bed or its earthwork)
+                        { var et = w.p[i] - along * 18f; places.Add((id + "t", "earthwork", w.p[i], new Vector3(et.x, w.tor[Mathf.Clamp(i - 6, 0, w.n)] + 2.6f, et.y), new Vector3(w.p[i].x + along.x * 8f, w.tor[i], w.p[i].y + along.y * 8f))); }
+                        places.Add((id, "earthwork", w.p[i], new Vector3(ep.x, Mathf.Max(gy, w.tor[i]) + 3.5f, ep.y), new Vector3(w.p[i].x, w.tor[i], w.p[i].y)));
+                        log.Append(string.Format(inv, "PLACE {0}: w{1} i{2} ({3:0.0}, {4:0.0}) {5}: the formation {6:+0.00;-0.00} m against the natural ground\n", id, w.id, i, w.p[i].x, w.p[i].y, LL(w.p[i]), dF));
+                    }
+                    AddSide("fill1", wf, fi, fBest); AddSide("cut1", wc, ci, cBest);
+                }
+                // ---- (round 3) grades: the rail top's own line, OLD | round 2 | NEW ----
+                if (Has("grades"))
+                {
+                    bool f0 = CityRail.FixOn, r0 = CityRail.Round2Look;
+                    CityRail.FixOn = false; CityRail.Round2Look = false; RailGrades(map, trims, bld, log, LL, "OLD (PC125)");
+                    CityRail.FixOn = true; CityRail.Round2Look = true; RailGrades(map, trims, bld, log, LL, "ROUND 2 (the solve's line; its mesh-time lift of up to 1 m is NOT in these numbers)");
+                    CityRail.FixOn = true; CityRail.Round2Look = false; RailGrades(map, trims, bld, log, LL, "NEW");
+                    CityRail.FixOn = f0; CityRail.Round2Look = r0; CityRail.Unsolve(); CityRail.SolveAll(map, trims, bld);
+                }
+                // ---- (round 4) holes: PSX_RAIL_HOLES=1 counts them in every tile the air census builds; the phase 'holes' counts the
+                // tiles of the crossings in PSX_RAIL_PLACES alone, PC125 | round 2 | NEW, and (PSX_RAIL_HOLES_VARIANT=<place id>) that place
+                // again with one cut switched off at a time ----
+                holePlaces.Clear();
+                foreach (var item in (System.Environment.GetEnvironmentVariable("PSX_RAIL_PLACES") ?? "").Split(new[] { ';' }, System.StringSplitOptions.RemoveEmptyEntries))
+                { var f = item.Split(','); if (f.Length >= 3) holePlaces.Add((f[0], new Vector2(float.Parse(f[1], inv), float.Parse(f[2], inv)))); }
+                holesOn = System.Environment.GetEnvironmentVariable("PSX_RAIL_HOLES") == "1";
+                if (Has("holes"))
+                {
+                    bool f0 = CityRail.FixOn, g0 = CityRail.GradeOn;
+                    var tl = new HashSet<(int, int)>();
+                    foreach (var pl in holePlaces) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++)
+                        tl.Add((Mathf.FloorToInt((pl.at.x + dx * 15f) / CityMeshes.TileSize), Mathf.FloorToInt((pl.at.y + dz * 15f) / CityMeshes.TileSize)));
+                    void Run(string tag, IEnumerable<(int, int)> which)
+                    {
+                        CityRail.Unsolve(); CityRail.SolveAll(map, trims, bld);
+                        foreach (var (tx, tz) in which)
+                        {
+                            var tm = CityMeshes.Build(map, trims, bld, tx, tz);
+                            RailHolesTile(tm, tx, tz, tag);
+                            foreach (var m in new[] { tm.ground, tm.roads, tm.barriers, tm.kerbs, tm.banks, tm.buildings, tm.structure, tm.rail }) if (m != null) Object.DestroyImmediate(m);
+                        }
+                    }
+                    CityRail.On = true;
+                    CityRail.FixOn = false; CityRail.GradeOn = false; Run("PC125", tl);
+                    CityRail.FixOn = true; CityRail.GradeOn = false; Run("round2", tl);
+                    CityRail.FixOn = true; CityRail.GradeOn = true; Run("NEW", tl);
+                    string vid = System.Environment.GetEnvironmentVariable("PSX_RAIL_HOLES_VARIANT");
+                    var vp = holePlaces.FirstOrDefault(q => q.id == vid);
+                    if (!string.IsNullOrEmpty(vid) && vp.id == vid)
+                    {
+                        var keepPlaces = holePlaces.ToList(); holePlaces.Clear(); holePlaces.Add(vp);
+                        var one = new HashSet<(int, int)>();
+                        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) one.Add((Mathf.FloorToInt((vp.at.x + dx * 15f) / CityMeshes.TileSize), Mathf.FloorToInt((vp.at.y + dz * 15f) / CityMeshes.TileSize)));
+                        string[] names = { "ground", "paved ground", "walks", "median beds", "walk pavers", "banks" };
+                        for (int b = 0; b < 6; b++) { CityMeshes.RailCutMask = 0x3F & ~(1 << b); Run("no cut of " + names[b], one); }
+                        CityMeshes.RailCutMask = 0; Run("no cut at all", one);
+                        CityMeshes.RailCutMask = 0x3F; CityRail.EndFaceOn = false; Run("no end face", one);
+                        CityRail.EndFaceOn = true; CityRail.EarthOn = false; Run("no earth laid", one);
+                        CityRail.EarthOn = true;
+                        holePlaces.Clear(); holePlaces.AddRange(keepPlaces);
+                    }
+                    CityRail.FixOn = f0; CityRail.GradeOn = g0; CityRail.Unsolve(); CityRail.SolveAll(map, trims, bld);
+                }
                 // ---- (RAIL-1215) air: every drawn track part against the DRAWN surface under it ----
                 if (Has("air"))
                 {
                     bool airNewOnly = System.Environment.GetEnvironmentVariable("PSX_RAIL_AIR_PASS") == "new";   // PSX_RAIL_AB=fix with the census of NEW alone
-                    if (railAB != "new" && !airNewOnly) { RailPass(0); RailAir(map, trims, bld, log, dir, LL, railAB != null ? "OLD" : "ON"); }
-                    if (railAB == "fix" || railAB == "new") { RailPass(1); RailAir(map, trims, bld, log, dir, LL, "NEW", places); }
+                    if (railAB != "new" && !airNewOnly) { RailPass(0); RailAir(map, trims, bld, log, dir, LL, railAB == "r2" ? "R2" : railAB != null ? "OLD" : "ON"); }
+                    if (railAB == "fix" || railAB == "new" || railAB == "r2") { RailPass(1); RailAir(map, trims, bld, log, dir, LL, "NEW", places); }
                     RailPass(1);
                 }
 
@@ -477,7 +579,7 @@ namespace PSXRacing.EditorTools
                         foreach (var t in lists[0])
                         {
                             var tq = new Vector2(t.foot.x, t.foot.z);
-                            bool bed = CityRail.OnBed(map, trims, bld, tq) || CityRail.OnSlope(map, trims, bld, tq, tx, tz);
+                            bool bed = CityRail.OnBed(map, trims, bld, tq) || CityRail.OnSlope(map, trims, bld, tq, tx, tz) || CityRail.OnTrack(tq);   // (round 3) or within the earthwork's reach by the map (the planter's own test)
                             bool there = onKeys.Contains(Key(t));
                             if (bed && !there) removedOnBed++;
                             else if (bed && there) keptOnBed++;
@@ -687,10 +789,10 @@ namespace PSXRacing.EditorTools
                         for (int pass = 0; pass < 2; pass++)
                         {
                             RailPass(pass);
-                            string tag = railAB != null ? (pass == 1 ? "NEW" : "OLD") : (pass == 1 ? "ON" : "OFF"); if (railAB == "old" && pass == 1) continue; if (railAB == "new" && pass == 0) continue; if (pass == 0 && System.Environment.GetEnvironmentVariable("PSX_RAIL_FRAMES_PASS") == "new") continue;
+                            string tag = railAB != null ? (pass == 1 ? "NEW" : railAB == "r2" ? "R2" : "OLD") : (pass == 1 ? "ON" : "OFF"); if (railAB == "old" && pass == 1) continue; if (railAB == "new" && pass == 0) continue; if (pass == 0 && System.Environment.GetEnvironmentVariable("PSX_RAIL_FRAMES_PASS") == "new") continue;
                             world.EnsureRing(pl.eye, 1);
                             world.EnsureRing(new Vector3(pl.at.x, 0f, pl.at.y), 1);
-                            if (Has("frames")) { Noon(); ShootW(dir, $"{pl.id}_drv_{tag}", pl.eye, Quaternion.LookRotation(pl.look - pl.eye), 0f, 1920, 1080); }
+                            if (Has("frames")) { Noon(); if (pl.kind == "section") ShootSection(dir, $"{pl.id}_drv_{tag}", pl.eye, Quaternion.LookRotation(pl.look - pl.eye)); else ShootW(dir, $"{pl.id}_drv_{tag}", pl.eye, Quaternion.LookRotation(pl.look - pl.eye), 0f, 1920, 1080); }
                             if (Has("near"))
                             {
                                 // a closer look: 40 % of the way in, 6 m up, at the place
@@ -728,10 +830,347 @@ namespace PSXRacing.EditorTools
                 log.Append("tiles built with track this run (last 60):\n  " + string.Join("\n  ", CityRail.TileLog.Skip(System.Math.Max(0, CityRail.TileLog.Count - 60))) + "\n");
             }
             catch (System.Exception ex) { log.AppendLine("FAILED " + ex); Debug.LogException(ex); code = 1; }
-            finally { CityRail.On = keepOn; CityRail.FixOn = keepFix; CityRail.AirProbe = null; Object.DestroyImmediate(go); }
+            finally { CityRail.On = keepOn; CityRail.FixOn = keepFix; CityRail.Round2Look = keepR2; CityRail.AirProbe = null; Object.DestroyImmediate(go); }
+            RailHolesReport(log, dir);
             File.WriteAllText(Path.Combine(dir, "rail_probe.txt"), log.ToString());
             Debug.Log("[CityRail]\n" + log);
             if (Application.isBatchMode) EditorApplication.Exit(code);
+        }
+
+        /// <summary>
+        /// (RAIL-1215 round 3) THE RAIL TOP'S OWN LINE, per kind of line, from the solve (every drawn piece, bridges too): the steepest
+        /// grade between two stations, the greatest change of grade from one 3 m piece to the next, the greatest change of rail-top
+        /// height within 9 m (three stations) outside a level crossing's pavement, and the step where two ways meet end to end.
+        /// Limits counted: grade 2 % heavy rail, 4 % light rail; change of grade 0.5 % a station (the coordinator's) and the tighter one
+        /// the curves are laid out to (0.2 % heavy, 0.5 % light); 0.10 m within 9 m of a pavement edge; 2 cm at a join. A streetcar in a
+        /// lane follows its street: listed, no limit.
+        /// </summary>
+        static void RailGrades(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> bld, StringBuilder log, System.Func<Vector2, string> LL, string tag)
+        {
+            var inv = CultureInfo.InvariantCulture;
+            CityRail.On = true; CityRail.Unsolve(); CityRail.SolveAll(map, trims, bld);
+            string[] kn = { "heavy rail", "light rail", "streetcar" };
+            float[] gLim = { 0.02f, 0.04f, 9f }, cLim2 = { 0.002f, 0.005f, 9f };
+            var gMax = new float[3]; var cMax = new float[3]; var eMax = new float[3]; var jMax = new float[3];
+            var nPc = new int[3]; var gOver = new int[3]; var cOver = new int[3]; var cOver2 = new int[3]; var nX = new int[3]; var eOver = new int[3]; var nJ = new int[3]; var jOver = new int[3];
+            var worstG = new List<(float g, CityRail.Way w, int i)>(); var worstE = new List<(float d, CityRail.Crossing c)>(); var worstJ = new List<(float d, CityRail.Way w, int end, CityRail.Way o, int io)>(); int jStruct = 0;
+            foreach (var w in CityRail.Ways)
+            {
+                if (!w.Drawn || !w.solved || w.tunnel || w.tor == null) continue;
+                int k = w.kind == CityRail.KRail ? 0 : w.kind == CityRail.KLight ? 1 : 2;
+                float gPrev = float.NaN;
+                for (int i = 0; i < w.n; i++)
+                {
+                    if (w.st[i] == CityRail.StNone || w.st[i + 1] == CityRail.StNone) { gPrev = float.NaN; continue; }
+                    float L = Vector2.Distance(w.p[i], w.p[i + 1]);
+                    if (L < 0.5f) { gPrev = float.NaN; continue; }
+                    float g = (w.tor[i + 1] - w.tor[i]) / L;
+                    nPc[k]++;
+                    if (Mathf.Abs(g) > gMax[k]) gMax[k] = Mathf.Abs(g);
+                    if (Mathf.Abs(g) > gLim[k]) { gOver[k]++; worstG.Add((Mathf.Abs(g), w, i)); }
+                    if (!float.IsNaN(gPrev))
+                    {
+                        float dg = Mathf.Abs(g - gPrev);
+                        if (dg > cMax[k]) cMax[k] = dg;
+                        if (dg > 0.005f) cOver[k]++;
+                        if (dg > cLim2[k]) cOver2[k]++;
+                    }
+                    gPrev = g;
+                }
+                foreach (var c in w.xings)
+                {
+                    if (c.kind != "AT-GRADE" || w.st[(c.i0 + c.i1) / 2] != CityRail.StCross) continue;
+                    float d = 0f;
+                    for (int q = 1; q <= 3; q++)
+                    {
+                        int a = c.i0 - q, b = c.i1 + q;
+                        if (a >= 0 && w.st[a] != CityRail.StNone) d = Mathf.Max(d, Mathf.Abs(w.tor[a] - w.tor[c.i0]));
+                        if (b <= w.n && w.st[b] != CityRail.StNone) d = Mathf.Max(d, Mathf.Abs(w.tor[b] - w.tor[c.i1]));
+                    }
+                    nX[k]++;
+                    if (d > eMax[k]) eMax[k] = d;
+                    if (d > 0.10f) { eOver[k]++; worstE.Add((d, c)); }
+                }
+                for (int end = 0; end < 2; end++)
+                {
+                    int ie = end == 0 ? 0 : w.n;
+                    if (w.st[ie] == CityRail.StNone) continue;
+                    Vector2 q = w.p[ie];
+                    foreach (var o in CityRail.Ways)
+                    {
+                        if (o == w || o.id < w.id || !o.Drawn || !o.solved || o.tunnel || o.tor == null) continue;
+                        if (q.x < o.min.x - 2f || q.y < o.min.y - 2f || q.x > o.max.x + 2f || q.y > o.max.y + 2f) continue;
+                        for (int oe = 0; oe < 2; oe++)
+                        {
+                            int io = oe == 0 ? 0 : o.n;
+                            if (o.st[io] == CityRail.StNone || (o.p[io] - q).sqrMagnitude > 2.25f) continue;
+                            float d = Mathf.Abs(o.tor[io] - w.tor[ie]);
+                            // (round 4) an end on a structure (a rail bridge's deck) is not a join of two tracks on the ground
+                            if (o.bridge || o.isBridge || w.bridge || w.isBridge) { if (d > 0.02f) jStruct++; continue; }
+                            nJ[k]++;
+                            if (d > jMax[k]) jMax[k] = d;
+                            if (d > 0.02f) { jOver[k]++; worstJ.Add((d, w, end, o, io)); }
+                        }
+                    }
+                }
+            }
+            log.Append($"RAIL TOP {tag}\n");
+            for (int k = 0; k < 3; k++)
+                log.Append(string.Format(inv, "  {0,-10}: {1} pieces | steepest grade {2:0.00} %, over {3:0} %: {4} | greatest change of grade a station {5:0.00} %, over 0.5 %: {6}, over {7:0.0} %: {8} | {9} level crossings: greatest change of rail top within 9 m of the pavement {10:0.00} m, over 0.10 m: {11} | {12} joins of two ways: greatest step {13:0.000} m, over 2 cm: {14}\n",
+                    kn[k], nPc[k], gMax[k] * 100f, gLim[k] > 1f ? 0f : gLim[k] * 100f, k == 2 ? 0 : gOver[k], cMax[k] * 100f, cOver[k], cLim2[k] > 1f ? 0f : cLim2[k] * 100f, k == 2 ? 0 : cOver2[k], nX[k], eMax[k], eOver[k], nJ[k], jMax[k], jOver[k]));
+            // (round 4) the ten worst WAYS, each with the two fixed points its worst piece lies between (a level crossing's road, a way's
+            // end: tied to another way, or free)
+            string Fixed(CityRail.Way w, int i, int dir, out int at, out float y)
+            {
+                for (int k = i; k >= 0 && k <= w.n; k += dir)
+                {
+                    if (w.st[k] == CityRail.StCross || w.st[k] == CityRail.StEmbed)
+                    {
+                        at = k; y = w.tor[k];
+                        var c = w.xings.FirstOrDefault(q => k >= q.i0 - 1 && k <= q.i1 + 1);
+                        return "crossing '" + (c != null ? c.road : "?") + "'";
+                    }
+                    if (w.st[k] == CityRail.StNone) { at = k; y = w.tor[Mathf.Clamp(k - dir, 0, w.n)]; return "a gap (a deck, a bridge, a fault)"; }
+                }
+                at = dir < 0 ? 0 : w.n; y = w.tor[at];
+                return "the way's " + (dir < 0 ? "start" : "end") + " (" + w.n + " stations long)";
+            }
+            foreach (var x in worstG.GroupBy(x => x.w).Select(gp => gp.OrderByDescending(q => q.g).First()).OrderByDescending(x => x.g).Take(tag == "NEW" ? 10 : 4))
+            {
+                string fa = Fixed(x.w, x.i, -1, out int ia, out float ya), fb = Fixed(x.w, x.i + 1, 1, out int ib, out float yb);
+                float dist = Mathf.Max(1f, (ib - ia) * (x.w.length / x.w.n));
+                log.Append(string.Format(inv, "    grade {0:0.0} % | {1} w{2} i{3} | {4:0.0}, {5:0.0} | {6} | between {7} (i{8}, {9:0.00}) and {10} (i{11}, {12:0.00}): {13:0} m apart, {14:+0.00;-0.00} m = {15:0.0} %\n", x.g * 100f, CityRail.KindName(x.w.kind), x.w.id, x.i, x.w.p[x.i].x, x.w.p[x.i].y, LL(x.w.p[x.i]), fa, ia, ya, fb, ib, yb, dist, yb - ya, Mathf.Abs(yb - ya) / dist * 100f));
+            }
+            foreach (var x in worstE.OrderByDescending(x => x.d).Take(8))
+                log.Append(string.Format(inv, "    crossing {0:0.00} m within 9 m | {1} w{2} | {3:0.0}, {4:0.0} | {5} '{6}'\n", x.d, CityRail.KindName(x.c.way.kind), x.c.way.id, x.c.at.x, x.c.at.y, LL(x.c.at), x.c.road));
+            log.Append($"    (joins where one end is on a rail bridge, not counted above: {jStruct} over 2 cm)\n");
+            string StName(byte s) => s == CityRail.StDress ? "bed" : s == CityRail.StCross ? "IN A CROSSING" : s == CityRail.StEmbed ? "in a street" : "not drawn";
+            foreach (var x in worstJ.OrderByDescending(x => x.d).Take(tag == "NEW" ? 16 : 6))
+            {
+                int ie = x.end == 0 ? 0 : x.w.n;
+                var q = x.w.p[ie];
+                int room = 0, stp = x.io == 0 ? 1 : -1; while (room < x.o.n && x.o.st[x.io + stp * (room + 1)] == CityRail.StDress) room++;
+                int roomW = 0, stw = x.end == 0 ? 1 : -1; while (roomW < x.w.n && x.w.st[ie + stw * (roomW + 1)] == CityRail.StDress) roomW++;
+                log.Append(string.Format(inv, "    join {0:0.000} m | {1} w{2} end {3} ({7}, rail top {8:0.00}, {9} stations of bed to its next fixed point) with w{10} end {11} ({12}, rail top {13:0.00}, {14} stations) | {4:0.0}, {5:0.0} | {6}\n", x.d, CityRail.KindName(x.w.kind), x.w.id, x.end, q.x, q.y, LL(q), StName(x.w.st[ie]), x.w.tor[ie], roomW, x.o.id, x.io == 0 ? 0 : 1, StName(x.o.st[x.io]), x.o.tor[x.io], room));
+            }
+        }
+
+        /// <summary>(round 3) A SECTION of a crossing: an elevation from the road, no perspective, 36 m wide and 3 m tall (heights drawn
+        /// 4 times larger than lengths), of the slab of world 18 to 44 m ahead (the eye stands 30 m before the rails): the rail top's
+        /// line either side of the road against the road's surface, without the street's furniture in front.</summary>
+        static void ShootSection(string dir, string name, Vector3 pos, Quaternion rot)
+        {
+            const int W = 1920, H = 1080;
+            var camGO = new GameObject("~railSection");
+            var cam = camGO.AddComponent<Camera>();
+            cam.transform.SetPositionAndRotation(pos, rot);
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.72f, 0.78f, 0.86f);
+            cam.orthographic = true;
+            cam.nearClipPlane = 18f; cam.farClipPlane = 44f;
+            cam.projectionMatrix = Matrix4x4.Ortho(-18f, 18f, -1.5f, 1.5f, 18f, 44f);
+            var rt = new RenderTexture(W, H, 24);
+            cam.targetTexture = rt;
+            // (round 4) only the ground, the roads, their kerbs and banks, and the track: the street's furniture, signs, signals, trees
+            // and buildings are hidden for this one picture
+            var hidden = new List<Renderer>();
+            var keep = new HashSet<string> { "Ground", "Roads", "Rail", "Kerbs", "Banks" };
+            foreach (var r in Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude))
+                if (r.enabled && !keep.Contains(r.gameObject.name)) { r.enabled = false; hidden.Add(r); }
+            cam.Render();
+            foreach (var r in hidden) if (r != null) r.enabled = true;
+            RenderTexture.active = rt;
+            var tex = new Texture2D(W, H, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, W, H), 0, 0);
+            tex.Apply();
+            RenderTexture.active = null;
+            cam.targetTexture = null;
+            File.WriteAllBytes(Path.Combine(dir, name + ".png"), tex.EncodeToPNG());
+            Object.DestroyImmediate(tex); Object.DestroyImmediate(rt); Object.DestroyImmediate(camGO);
+        }
+
+        // ---- (RAIL-1215 round 4) THE HOLE DETECTOR -------------------------------------------------------------
+        struct HoleTally { public long pts, holes, steps; }
+        static bool holesOn;
+        static readonly Dictionary<string, HoleTally> holeTotals = new Dictionary<string, HoleTally>();
+        static readonly Dictionary<string, Dictionary<string, HoleTally>> holeAt = new Dictionary<string, Dictionary<string, HoleTally>>();
+        static readonly List<(string id, Vector2 at)> holePlaces = new List<(string id, Vector2 at)>();
+        static readonly Dictionary<string, List<string>> holeLists = new Dictionary<string, List<string>>();
+        static byte[] hMark; static float[] hD2, hRef, hTop; static List<int>[] hGrid;
+        static readonly List<Vector3> hTv = new List<Vector3>(1 << 17); static readonly List<bool> hFlat = new List<bool>(1 << 15);
+
+        /// <summary>One built tile: rays straight down on a 0.5 m grid over every drawn track's corridor and 8 m each side (15 m round the
+        /// track within 15 m of a crossing, which takes in the road's edges there). HOLE: a ray that meets no surface of any of the
+        /// tile's meshes. OPEN STEP: two grid points 0.5 m apart whose top surfaces (not more than 3 m over the rail top: a deck
+        /// overhead is not one) differ by over 0.25 m with no face between them (a level line from one to the other at the middle
+        /// height meets no triangle): the sky shows under the upper surface's edge.</summary>
+        static void RailHolesTile(CityMeshes.TileMeshes tm, int tx, int tz, string tag)
+        {
+            const float G = 0.5f, Cell = 2f; float T = CityMeshes.TileSize; int NG = Mathf.RoundToInt(T / G), N = Mathf.CeilToInt(T / Cell);
+            var tmin = new Vector2(tx * T, tz * T);
+            if (hMark == null)
+            {
+                hMark = new byte[NG * NG]; hD2 = new float[NG * NG]; hRef = new float[NG * NG]; hTop = new float[NG * NG];
+                hGrid = new List<int>[N * N]; for (int i = 0; i < hGrid.Length; i++) hGrid[i] = new List<int>(8);
+            }
+            System.Array.Clear(hMark, 0, hMark.Length);
+            for (int i = 0; i < hD2.Length; i++) hD2[i] = float.MaxValue;
+            bool any = false;
+            foreach (var w in CityRail.Ways)
+            {
+                if (!w.Drawn || w.tunnel || !w.solved || w.p == null || w.tor == null || w.isBridge) continue;
+                if (w.max.x < tmin.x - 16f || w.min.x > tmin.x + T + 16f || w.max.y < tmin.y - 16f || w.min.y > tmin.y + T + 16f) continue;
+                for (int i = 0; i <= w.n; i++)
+                {
+                    if (w.st[i] == CityRail.StNone) continue;
+                    var p = w.p[i];
+                    if (p.x < tmin.x - 16f || p.x > tmin.x + T + 16f || p.y < tmin.y - 16f || p.y > tmin.y + T + 16f) continue;
+                    float r = 10.5f;
+                    for (int k = Mathf.Max(0, i - 5); k <= Mathf.Min(w.n, i + 5); k++) if (w.st[k] == CityRail.StCross) { r = 15f; break; }
+                    int x0 = Mathf.Max(0, Mathf.CeilToInt((p.x - r - tmin.x) / G - 0.5f)), x1 = Mathf.Min(NG - 1, Mathf.FloorToInt((p.x + r - tmin.x) / G - 0.5f));
+                    int z0 = Mathf.Max(0, Mathf.CeilToInt((p.y - r - tmin.y) / G - 0.5f)), z1 = Mathf.Min(NG - 1, Mathf.FloorToInt((p.y + r - tmin.y) / G - 0.5f));
+                    for (int gz = z0; gz <= z1; gz++)
+                        for (int gx = x0; gx <= x1; gx++)
+                        {
+                            float dx = tmin.x + (gx + 0.5f) * G - p.x, dz = tmin.y + (gz + 0.5f) * G - p.y, d2 = dx * dx + dz * dz;
+                            if (d2 > r * r) continue;
+                            int id = gz * NG + gx;
+                            hMark[id] = 1; any = true;
+                            if (d2 < hD2[id]) { hD2[id] = d2; hRef[id] = w.tor[i]; }
+                        }
+                }
+            }
+            if (!any) return;
+            hTv.Clear(); hFlat.Clear(); foreach (var l in hGrid) l.Clear();
+            foreach (var m in new[] { tm.ground, tm.roads, tm.kerbs, tm.banks, tm.structure, tm.rail, tm.buildings, tm.barriers })
+            {
+                if (m == null) continue;
+                var vs = m.vertices;
+                for (int sub = 0; sub < m.subMeshCount; sub++)
+                {
+                    var ts = m.GetTriangles(sub);
+                    for (int k = 0; k + 2 < ts.Length; k += 3)
+                    {
+                        Vector3 a = vs[ts[k]] + tm.origin, b = vs[ts[k + 1]] + tm.origin, c = vs[ts[k + 2]] + tm.origin;
+                        float xa = Mathf.Min(a.x, Mathf.Min(b.x, c.x)), xb = Mathf.Max(a.x, Mathf.Max(b.x, c.x)), za = Mathf.Min(a.z, Mathf.Min(b.z, c.z)), zb = Mathf.Max(a.z, Mathf.Max(b.z, c.z));
+                        if (xb < tmin.x || xa > tmin.x + T || zb < tmin.y || za > tmin.y + T) continue;
+                        int x0 = Mathf.Clamp(Mathf.FloorToInt((xa - tmin.x) / Cell), 0, N - 1), x1 = Mathf.Clamp(Mathf.FloorToInt((xb - tmin.x) / Cell), 0, N - 1);
+                        int z0 = Mathf.Clamp(Mathf.FloorToInt((za - tmin.y) / Cell), 0, N - 1), z1 = Mathf.Clamp(Mathf.FloorToInt((zb - tmin.y) / Cell), 0, N - 1);
+                        // only the cells the corridor's points lie in
+                        bool used = false;
+                        for (int gz = z0; gz <= z1 && !used; gz++) for (int gx = x0; gx <= x1 && !used; gx++)
+                        {
+                            int px0 = gx * 4, pz0 = gz * 4;
+                            for (int q = 0; q < 16 && !used; q++) { int pid = (pz0 + (q >> 2)) * NG + px0 + (q & 3); if (pid < hMark.Length && hMark[pid] != 0) used = true; }
+                        }
+                        if (!used) continue;
+                        int idx = hFlat.Count;
+                        float area = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z);
+                        hTv.Add(a); hTv.Add(b); hTv.Add(c); hFlat.Add(Mathf.Abs(area) >= 1e-4f);
+                        for (int gz = z0; gz <= z1; gz++) for (int gx = x0; gx <= x1; gx++) hGrid[gz * N + gx].Add(idx);
+                    }
+                }
+            }
+            if (!holeTotals.TryGetValue(tag, out var tot)) tot = default;
+            if (!holeAt.TryGetValue(tag, out var at)) holeAt[tag] = at = new Dictionary<string, HoleTally>();
+            if (!holeLists.TryGetValue(tag, out var list)) holeLists[tag] = list = new List<string>();
+            var inv = CultureInfo.InvariantCulture;
+            void Count(Vector2 q, int kind)
+            {
+                if (kind == 0) tot.pts++; else if (kind == 1) tot.holes++; else tot.steps++;
+                foreach (var pl in holePlaces)
+                {
+                    if ((pl.at - q).sqrMagnitude > 15f * 15f) continue;
+                    at.TryGetValue(pl.id, out var t);
+                    if (kind == 0) t.pts++; else if (kind == 1) t.holes++; else t.steps++;
+                    at[pl.id] = t;
+                }
+                if (kind != 0 && list.Count < 4000) list.Add(string.Format(inv, "{0}\t{1}\t{2:0.00}\t{3:0.00}", tag, kind == 1 ? "hole" : "step", q.x, q.y));
+            }
+            for (int gz = 0; gz < NG; gz++)
+                for (int gx = 0; gx < NG; gx++)
+                {
+                    int id = gz * NG + gx;
+                    if (hMark[id] == 0) continue;
+                    float px = tmin.x + (gx + 0.5f) * G, pz = tmin.y + (gz + 0.5f) * G;
+                    bool cov = false; float top = float.NaN, lim = hRef[id] + 3f;
+                    foreach (int idx in hGrid[(gz >> 2) * N + (gx >> 2)])
+                    {
+                        if (!hFlat[idx]) continue;
+                        Vector3 a = hTv[idx * 3], b = hTv[idx * 3 + 1], c = hTv[idx * 3 + 2];
+                        float d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+                        float l1 = ((b.z - c.z) * (px - c.x) + (c.x - b.x) * (pz - c.z)) / d;
+                        float l2 = ((c.z - a.z) * (px - c.x) + (a.x - c.x) * (pz - c.z)) / d;
+                        float l3 = 1f - l1 - l2;
+                        if (l1 < -1e-4f || l2 < -1e-4f || l3 < -1e-4f) continue;
+                        cov = true;
+                        float y = l1 * a.y + l2 * b.y + l3 * c.y;
+                        if (y <= lim && (float.IsNaN(top) || y > top)) top = y;
+                    }
+                    hTop[id] = top;
+                    Count(new Vector2(px, pz), 0);
+                    if (!cov) { Count(new Vector2(px, pz), 1); hMark[id] = 2; }
+                }
+            for (int gz = 0; gz < NG; gz++)
+                for (int gx = 0; gx < NG; gx++)
+                {
+                    int id = gz * NG + gx;
+                    if (hMark[id] != 1 || float.IsNaN(hTop[id])) continue;
+                    for (int dir = 0; dir < 2; dir++)
+                    {
+                        int nx = gx + (dir == 0 ? 1 : 0), nz = gz + (dir == 0 ? 0 : 1);
+                        if (nx >= NG || nz >= NG) continue;
+                        int jd = nz * NG + nx;
+                        if (hMark[jd] != 1 || float.IsNaN(hTop[jd]) || Mathf.Abs(hTop[jd] - hTop[id]) <= 0.25f) continue;
+                        float my = 0.5f * (hTop[id] + hTop[jd]);
+                        var o = new Vector3(tmin.x + (gx + 0.5f) * G, my, tmin.y + (gz + 0.5f) * G);
+                        var e = new Vector3(tmin.x + (nx + 0.5f) * G, my, tmin.y + (nz + 0.5f) * G);
+                        bool closed = false;
+                        for (int pass = 0; pass < 2 && !closed; pass++)
+                        {
+                            int cg = pass == 0 ? (gz >> 2) * N + (gx >> 2) : (nz >> 2) * N + (nx >> 2);
+                            if (pass == 1 && cg == (gz >> 2) * N + (gx >> 2)) break;
+                            foreach (int idx in hGrid[cg]) if (SegTri(o, e, hTv[idx * 3], hTv[idx * 3 + 1], hTv[idx * 3 + 2])) { closed = true; break; }
+                        }
+                        if (!closed) Count(new Vector2(0.5f * (o.x + e.x), 0.5f * (o.z + e.z)), 2);
+                    }
+                }
+            holeTotals[tag] = tot;
+        }
+
+        static bool SegTri(Vector3 o, Vector3 e, Vector3 a, Vector3 b, Vector3 c)
+        {
+            Vector3 d = e - o, e1 = b - a, e2 = c - a, h = Vector3.Cross(d, e2);
+            float det = Vector3.Dot(e1, h);
+            if (Mathf.Abs(det) < 1e-9f) return false;
+            float f = 1f / det; Vector3 s = o - a;
+            float u = f * Vector3.Dot(s, h);
+            if (u < -0.02f || u > 1.02f) return false;
+            Vector3 q = Vector3.Cross(s, e1);
+            float v = f * Vector3.Dot(d, q);
+            if (v < -0.02f || u + v > 1.04f) return false;
+            float t = f * Vector3.Dot(e2, q);
+            return t >= -0.02f && t <= 1.02f;
+        }
+
+        static void RailHolesReport(StringBuilder log, string dir)
+        {
+            if (holeTotals.Count == 0) return;
+            log.Append("HOLES (rays straight down on a 0.5 m grid over the corridor and 8 m each side, 15 m round the track at a crossing; a HOLE = no surface of any mesh under the ray; an OPEN STEP = two points 0.5 m apart, tops over 0.25 m apart, no face between):\n");
+            foreach (var kv in holeTotals) log.Append($"  {kv.Key,-10}: points {kv.Value.pts}, HOLES {kv.Value.holes}, OPEN STEPS {kv.Value.steps}\n");
+            if (holePlaces.Count > 0)
+            {
+                log.Append("  by crossing (within 15 m of it), holes / open steps:\n");
+                foreach (var pl in holePlaces)
+                {
+                    var sb = new StringBuilder($"    {pl.id}:");
+                    foreach (var kv in holeAt) { kv.Value.TryGetValue(pl.id, out var t); sb.Append($"  {kv.Key} {t.holes} / {t.steps} (of {t.pts})"); }
+                    log.Append(sb.Append('\n').ToString());
+                }
+            }
+            var all = new List<string> { "pass\tkind\tx\tz" };
+            foreach (var kv in holeLists) all.AddRange(kv.Value);
+            File.WriteAllLines(Path.Combine(dir, "rail_holes.tsv"), all);
         }
 
         static string railAB;
@@ -742,6 +1181,13 @@ namespace PSXRacing.EditorTools
         {
             if (railAB == null) { CityRail.On = pass == 1; return; }
             CityRail.On = true;
+            if (railAB == "r2")
+            {
+                // (round 3) round 2's look | NEW, the fix on in both
+                bool want2 = pass == 0;
+                if (!CityRail.FixOn || CityRail.Round2Look != want2) { CityRail.FixOn = true; CityRail.Round2Look = want2; CityRail.Unsolve(); }
+                return;
+            }
             if (CityRail.FixOn != (pass == 1)) { CityRail.FixOn = pass == 1; CityRail.Unsolve(); }
         }
 
@@ -791,6 +1237,8 @@ namespace PSXRacing.EditorTools
             var tv = new List<Vector3>(1 << 16); var tk = new List<byte>(1 << 14); var tslot = new List<short>(1 << 14);
             // (round 2) a bed whose top stands over a surface of the roads mesh: the slot of that surface and how far under the bed's top it lies
             var laneInfo = new Dictionary<(long, int), (short slot, float gap)>();
+            var underBy = new Dictionary<string, int>();
+            string[] partName0 = { "shoulder toe", "bed edge", "bare rail", "crossing panel", "flush rail head", "median kerb foot", "bed end", "bed top at the rails" };
             var probe = new List<CityRail.AirSample>(8192);
             var st = new Dictionary<(long, int), (float air, byte airPart, float under, byte underPart, float end, Vector2 p, CityRail.Way w, bool inSample, byte surf, float bench, bool lane)>();
             int built = 0, holes = 0, samples = 0, outside = 0;
@@ -806,6 +1254,7 @@ namespace PSXRacing.EditorTools
                 CityMeshes.TileMeshes tm;
                 try { tm = CityMeshes.Build(map, trims, bld, tx, tz); } finally { CityRail.AirProbe = null; }
                 built++;
+                if (holesOn) RailHolesTile(tm, tx, tz, tag);
                 if (probe.Count > 0)
                 {
                     tv.Clear(); tk.Clear(); tslot.Clear(); foreach (var l in grid) l.Clear();
@@ -876,6 +1325,7 @@ namespace PSXRacing.EditorTools
                         if (r.w == null) { r.w = s.w; r.p = s.w.p[s.i]; r.inSample = inS; }
                         if (air > r.air) { r.air = air; r.airPart = s.part; r.surf = topK; }
                         if (under > r.under) { r.under = under; r.underPart = s.part; }
+                        if (under > 0.05f) { string uk = surfName[topK] + (topSlot >= 0 ? " / " + (CityMeshes.RoadSlot(topSlot, out int upr, out int usf) ? "driving surface (profile " + upr + ", surface " + usf + ")" : ((CityMeshes.Slot)topSlot).ToString()) : "") + " over a " + partName0[s.part]; underBy.TryGetValue(uk, out int ubN); underBy[uk] = ubN + 1; }
                         if (end > r.end) r.end = end;
                         if (bench > r.bench) r.bench = bench;
                         if (laneHit) { r.lane = true; if (!laneInfo.TryGetValue(key, out var li) || gap < li.gap) laneInfo[key] = (topSlot, gap); }
@@ -923,6 +1373,8 @@ namespace PSXRacing.EditorTools
                         log.Append(string.Format(inv, "      end   {0,-58} {1,5} ends, highest {2:0.00} m\n", g.Key, g.Count(), g.Max(x => x.r.end)));
                 }
             }
+            log.Append($" {tag} UNDER, BY WHAT STANDS OVER THE PART (samples, not stations):\n");
+            foreach (var kv in underBy.OrderByDescending(kv => kv.Value).Take(12)) log.Append($"      {kv.Value,7} {kv.Key}\n");
             // (round 2) WHAT THE ROADS-MESH COLUMN IS: by slot, by the map's road there, and its longest runs
             {
                 string SlotName(short sl)

@@ -171,7 +171,7 @@ namespace PSXRacing.City
                     bool drop = false;
                     float minYs = Mathf.Min(a.y, Mathf.Min(b.y, c.y));   // (round C) a face wholly over the traffic is a structure's (LaneClipOver)
                     foreach (int bi in lCand) { var q = lBands[bi]; if (maxY > q.y - LaneClipBelowM && !LaneClipOver(minYs, q.y) && InBand(q, cen)) { drop = true; break; } }
-                    if (drop) { LaneClipDropped++; changed = true; continue; }
+                    if (drop && !lKeepSteep) { LaneClipDropped++; changed = true; continue; }
                     lNewT.Add(i0); lNewT.Add(i1); lNewT.Add(i2); continue;
                 }
                 // plan polygon subtraction
@@ -244,6 +244,10 @@ namespace PSXRacing.City
         public static bool BridgeFixGroundOn = System.Environment.GetEnvironmentVariable("PSX_CITY_BRIDGEFIX_GROUND") == "1";
         /// <summary>Does the bucket being clipped have the ceiling? (Set by LaneClip, bucket by bucket.)</summary>
         static bool lCeiling;
+        /// <summary>(RAIL-1215 round 3) Set by the track's corridor cut alone (CityMeshes.Rail.cs): a steep face is KEPT, not dropped whole by
+        /// its centre: a road's edge skirt or a kerb's face reaches past the corridor, and dropping it opened the road's edge beside the
+        /// track. The lane clip itself never sets it.</summary>
+        static bool lKeepSteep;
         static bool LaneClipOver(float lowest, float pavementY) => BridgeFixOn && lCeiling && lowest > pavementY + LaneClipOverM;
 
         static bool InBand(in LBand q, Vector2 p)
