@@ -1,5 +1,5 @@
 
-# RAIL-1215 12-15 07:19-08:22 (agent, branch `city-rail-1215` from mountain-nm 8c42f556; PUSHED, NOT merged, NOT built): "railroad tracks floating in the air all over town" | the track now stands on what is drawn | whole city IN THE AIR over 5 cm: 13,115 stations (39.3 km) -> 0 | switch PSX_CITY_RAILFIX default ON | the build needs a CITY RE-BAKE
+# RAIL-1215 12-15 07:19-08:22 (agent, branch `city-rail-1215` from mountain-nm 8c42f556; PUSHED, NOT merged, NOT built): "railroad tracks floating in the air all over town" | the track now stands on what is drawn | whole city IN THE AIR over 5 cm: 13,115 stations (39.3 km) -> 0 | switch PSX_CITY_RAILFIX default ON | ROUND 2 (08:26-09:00): yard beds back to full width, tile-edge steps 0, trees off the slopes | the build needs a CITY RE-BAKE
 
 **The owner, 12-15 07:13, PC125, CltC7 lap 2, 30 m before checkpoint 3:** "I see railroad tracks floating in the air all over town." His picture: `Reference_Photos\Owner_Reports\2026-12-15_PC125_floating_rails_broken_junctions\1_university_city_circuit_rails_above_the_grass_at_a_crossing.webp`. The place: the light rail's two tracks in the North Tryon median where they cross University Pointe Blvd / Shopping Center Drive, game 5690, 12320 (35.29542,-80.75515), ways w535348700 (stations 19-28) and w557523978 (391-400). His eye: about 5702, 12320.5, looking north-north-west (the tool's `owner1`).
 
@@ -119,6 +119,47 @@ OLD by kind (stations | m | worst): HEAVY own ground / embankment toe 3,834 | 11
 8. NOT VERIFIED: the built game (no bake, no exe), night, rain, the far city; the pre-existing gaps where a road runs within 3.15 m of the line (the dress is left out there by the 12-04 rule: unchanged, those ends now slope to the ground).
 
 **NEXT THREE STEPS:** (1) the coordinator's re-bake and a built-game look at his crossing from the hood camera; (2) OPEN 1; (3) OPEN 2 with whoever owns `CityMeshes.Build`'s order.
+
+## RAIL-1215 ROUND 2 (12-15 08:26-09:05, the coordinator's four follow-ups; same branch; edit mode only; `<scratch>` as above)
+
+**1. The UNVERIFIED column "bed top over a surface of the roads mesh": MET as to what it is; 12 stations NOT closed.**
+- OLD | NEW from the same tool version, whole city: **33,081 | 33,114** on round 1's code (72c0e7c0), **33,081 | 33,093** on round 2's.
+- WHAT IT IS: 32,968 of OLD's 33,081 stand on ONE slot, the junction slab's (profile 21, surface 1), lying a median 0.34 m under the bed's top; 30,112 have no road within 40 m. It is the PAVED RAIL YARD and lot slab the ground rounds draw in that driving-surface slot: the bed standing on its yard. The three longest runs are yard tracks: w102185297 i5-511 (1,519 m, the yard north of Uptown, middle -432.2, 6257.3), w169427557 i108-563 (1,367 m, -17213.6, 379.4), w102186913 i0-417 (1,253 m, -514.4, 6190.3). No lane. 13 stations (OLD) stand inside a map road's width: 8 over the East Charlotte Avenue TUNNEL, 5 at the Matheson Avenue BRIDGE; PC125's own.
+- A FAULT OF ROUND 1 FOUND BY THIS, AND FIXED: round 1 read that yard slab as a lane and NARROWED EVERY YARD BED to 1.9 m with shortened ties (99 km of track; not seen in round 1 because no yard was pictured). Round 2: a LANE is pavement the MAP has a road at (within its width and 6 m), so a yard slab is ground again: the full bed, as PC125. Sheets `sheets2\1_roadsmesh_run1..3_OLD_NEW.png` (PC125 | round 2) and `..._round1_round2.png`.
+- BED OVER A DRIVEN LANE WHERE OLD HAD NONE: round 1 had 33 such stations (a bed lifted onto a road surface under a dressed station; the bed's corner on the lane at a skew crossing). Round 2: the bed is never lifted where a lane lies under the centre or either rail's seat (it keeps PC125's height there), a crossing's flush part runs until both rails are clear of the lane, a bed corner over a lane dives under it, no tie on a lane. **33 -> 12.** The 12 left, NOT examined one by one: w102449950 i88-92 (100.1..110.8, 6779.6..6784.8; a slab with no map road within 6 m: lifted onto it as onto a yard), w378092281 i597-599 (17118.4..17124.4, 4202.4), w16558232 i136 (-15518.7, 22529.0), w1069486512 i0 (-10098.0, -7541.6), w169601583 i417 (-11084.3, 10241.2), streetcar w859630930 i464 (-1023.1, 3444.3). Whether any of these 12 is a driven lane is NOT VERIFIED.
+
+**2. Tile-edge steps: MET: 0.**
+- OLD | fix-v1 (round 1) | NEW: 0 of 2,913 | 42 of 2,923 over 2 cm, worst 0.193 m | **0 of 2,924, worst 0.000 m** (final code 2540bdd7, whole city).
+- First try (commit 9f938f69): both tiles read the drawn ground ON their common line: 31 of 2,924 left, worst 0.310 m. Why: the drawn ground is not cut at the tiles' line (a verge or a yard slab one tile draws runs on into the next), so the two tiles do not read the same there.
+- Final rule: a station within 1.6 m of a tile line is given what the MAP gives, the same in both tiles: in pavement or not (the crossing band and the map's pavement), and the line's own ground (the lattice and the roads' verge) for its lift. The lift a tile reads off its drawn ground fades to that over the last piece before the edge. Price: such a station can sit lower than the ground drawn there (counted under UNDER below). Also: the hook now reads the drawn ground AT the tile's edge for a point up to 24 m past it (a toe or a shoulder just outside still ends on drawn ground instead of the lattice).
+- Picture: `sheets2\2_tile_edge_worst_NEW.png` (round 1's worst place, NEW; taken one commit before the final edge rule).
+
+**3. Trees and bushes in the new slopes: MET (trees and the mask), with one limit.**
+- `CityRail.DropTrees` now also takes out a tree whose foot is on the bed's drawn footprint as the tile built it (the bed top, its shoulders, its end slopes; 0.6 m beyond: `CityRail.OnSlope`, the footprint kept per tile as the track is built), or, by the map alone, within the reach a shoulder needs from the bed's top down to the line's ground beside it. The understory mask (`MarkOccupancy`) covers the same. Trees are still planted as with the track off and only then taken out.
+- 40 track tiles (the twelve crossings' and the five worst fills' among them), tree by tree, fix off | on: trees 3,818 | 3,771; **47 taken out, all on the bed or its slopes; 0 changed anywhere else**; roadside objects 0 changed. `DropTrees` took out 184 | 231.
+- Buildings the bed's drawn footprint reaches (OSM footprints, whole city, list only): **50 | 52**. New: fp13282 h 12 m at (-211.6, 6177.7) 35.240150,-80.820030; fp55212 h 9 m at (4483.1, 8482.1) 35.260880,-80.768420.
+- LIMIT: the as-built footprint exists only in the process that built the tile's track (a bake, the tools, a live build). A tile whose meshes were LOADED from a bake and whose trees are then planted live gets the map's reach alone. A tree frame baked in the same process as its tile is as built. A slope reaching in from the NEXT tile is covered by the map's reach only.
+- Picture: `sheets2\3_trees_in_the_slope_round1_round2.png` (the conifer at -12204, 5330).
+
+**4. The twelve crossings up close: MET (looked at on two contact sheets, 640 x 360 a cell; frames 1920 x 1080 in `<scratch>\r3`, taken one commit before the final tile-edge rule, which changes only stations within 1.6 m of a tile line).** `sheets2\4_twelve_crossings_8m_NEW.png`, `sheets2\5_twelve_crossings_beside_NEW.png`. Nothing in the air at any of the twelve.
+- x01 Brookshire Blvd: right as far as it shows; the eye stands in the junction, the rails in the road are heads alone (a junction mouth) and hardly visible; beside: the bed ends at a concrete island. Wants a closer look.
+- x02 (-6713, -10956): right. Panels across the road, ties on the bed from the pavement's edge.
+- x03 (-14689, -5920): right.
+- x04 (-588, 17201): right; a skew crossing beside a wide walk.
+- x05 (17160, 4202): right.
+- x06 Rodney Street: right; the track beside the road lies on a paved lot (the bed on the slab).
+- x07 Tyvola Road: right.
+- x08 Back Creek Church Road: right at the near carriageway; the raised median between the carriageways (the 12-04 kerb list) is not clear at this size.
+- x09 North Tryon Street: right; heads alone in the mouth, the bed ends at the pavement with its end slope.
+- x10 Mount Holly Road: NOT QUITE RIGHT. Two skew tracks; in the final code the crossing's flush part (panels) runs on about 2 m over the verge at the skew corner, LYING on the grass (not in the air): the price of "the flush part runs until both rails are clear of the lane". The version one commit earlier (9f938f69: the bed from where the centre leaves the pavement, its corner diving under the lane) looked better here (`<scratch>\r2\x10b_drv_NEW.png` against `<scratch>\r3\x10b_drv_NEW.png`) and left 32 stations in item 1's column instead of 12. The coordinator's choice: in `CityRail.FxAt` and the bisect of `FxPiece`, `LaneUnder(...)` back to `OnRoad(...)` is that version.
+- x11 South Boulevard: right; the light rail lies in pavement here for a long stretch (panels), then its bed.
+- x12 University Pointe Blvd (his): right; the bed with ties starts at the pavement's edge.
+
+**Whole city after round 2** (final code, NEW): in the air over 5 cm **0**; open bed ends **0**; under the drawn surface over 5 cm heavy rail 58 stations (174 m, worst 2.48 m), light rail + streetcar 52 (156 m, worst 1.46 m); round 1 had 55 and 48. Of the 110: flush heads and panels under a kerb or island drawn after the track 89 (worst 0.15 m, as round 1); the bed's top under the ground at the rails 21 (round 1: 14): ground over 1 m above the profile, a lane under the rails (no lift there) or a tile-edge station (the map's lift). The roads-mesh column reads 33,093 (OLD 33,081)..
+
+**Not re-run in round 2:** rays, cost, line gate (round 1's stand for the track's shape; the cost has about 5 more lookups a dressed station and one map query a lane test: not measured). CityAudit, self-tests, play: not run.
+
+**Open after round 2:** the skew-corner choice at x10 (panels on the verge, or a bed corner at the lane's edge); the 12 stations of item 1; the kerbs and islands drawn across the rails after the hook (unchanged: for the merge); ground over 1 m above the profile (unchanged); a tile-edge station can sit under the drawn ground; the as-built tree rule's limit above; the worst-five sheets of round 1 not re-shot.
 
 <!-- end of RAIL-1215 12-15 -->
 
