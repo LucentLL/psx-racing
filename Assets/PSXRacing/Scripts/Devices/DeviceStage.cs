@@ -447,6 +447,38 @@ namespace PSXRacing.Devices
         //  measuring: where the picture is on the window
         // ------------------------------------------------------------------
 
+        /// <summary>The ray through a window pixel, by the camera's own field of view and shape (the same
+        /// in and out of play mode, and for a camera that draws into a texture of any size).</summary>
+        public Ray PixelRay(Vector2 px)
+        {
+            var r = cam.pixelRect;
+            float w = Mathf.Max(1f, r.width), h = Mathf.Max(1f, r.height);
+            float tanV = Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad), tanH = tanV * (w / h);
+            var d = new Vector3(((px.x - r.xMin) / w * 2f - 1f) * tanH, ((px.y - r.yMin) / h * 2f - 1f) * tanV, 1f);
+            return new Ray(cam.transform.position, cam.transform.rotation * d.normalized);
+        }
+
+        /// <summary>The window pixel a world point is drawn at (the inverse of <see cref="PixelRay"/>).</summary>
+        public Vector2 WorldToPixel(Vector3 world)
+        {
+            var r = cam.pixelRect;
+            float w = Mathf.Max(1f, r.width), h = Mathf.Max(1f, r.height);
+            float tanV = Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad), tanH = tanV * (w / h);
+            var v = Quaternion.Inverse(cam.transform.rotation) * (world - cam.transform.position);
+            float z = Mathf.Max(1e-4f, v.z);
+            return new Vector2(r.xMin + (v.x / z / tanH * 0.5f + 0.5f) * w, r.yMin + (v.y / z / tanV * 0.5f + 0.5f) * h);
+        }
+
+        /// <summary>The picture point under a window pixel. A ray that runs exactly along an edge between two of
+        /// the glass's triangles can slip between them (the mesh's centre line is such an edge): a miss is asked
+        /// again a third of a pixel away before it is believed.</summary>
+        bool UvUnder(Vector2 px, out Vector2 uv)
+        {
+            if (device.ScreenUV(PixelRay(px), out uv)) return true;
+            if (device.ScreenUV(PixelRay(px + new Vector2(0.31f, 0.17f)), out uv)) return true;
+            return device.ScreenUV(PixelRay(px + new Vector2(-0.23f, 0.29f)), out uv);
+        }
+
         /// <summary>The window pixel where a point of the picture is drawn (uv from the bottom left). False when the screen is not in view.</summary>
         public bool UvToScreen(Vector2 uv, out Vector2 px)
         {
@@ -457,22 +489,21 @@ namespace PSXRacing.Devices
             if (face.Count == 0) return false;
             var c = Vector3.zero;
             for (int i = 0; i < face.Count; i++) c += face[i];
-            Vector2 p = cam.WorldToScreenPoint(c / face.Count);
+            Vector2 p = WorldToPixel(c / face.Count);
             const float H = 2f;
             for (int it = 0; it < 24; it++)
             {
-                if (!device.ScreenUV(cam.ScreenPointToRay(p), out var u0)) return false;
+                if (!UvUnder(p, out var u0)) return false;
                 var err = uv - u0;
-                if (err.sqrMagnitude < 1e-9f) { px = p; return true; }
-                if (!device.ScreenUV(cam.ScreenPointToRay(p + new Vector2(H, 0f)), out var ux) ||
-                    !device.ScreenUV(cam.ScreenPointToRay(p + new Vector2(0f, H)), out var uy)) return false;
+                if (err.sqrMagnitude < 2.5e-8f) { px = p; return true; }
+                if (!UvUnder(p + new Vector2(H, 0f), out var ux) || !UvUnder(p + new Vector2(0f, H), out var uy)) return false;
                 Vector2 jx = (ux - u0) / H, jy = (uy - u0) / H;
                 float det = jx.x * jy.y - jy.x * jx.y;
                 if (Mathf.Abs(det) < 1e-12f) return false;
                 p += new Vector2((err.x * jy.y - jy.x * err.y) / det, (jx.x * err.y - err.x * jx.y) / det);
             }
             px = p;
-            return device.ScreenUV(cam.ScreenPointToRay(p), out var uf) && (uv - uf).sqrMagnitude < 1e-6f;
+            return UvUnder(p, out var uf) && (uv - uf).sqrMagnitude < 4e-6f;
         }
 
         /// <summary>

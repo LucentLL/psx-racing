@@ -35,6 +35,7 @@ namespace PSXRacing.EditorTools
             foreach (var t in Object.FindObjectsByType<Text>())
             {
                 if (t == null || !t.isActiveAndEnabled || string.IsNullOrWhiteSpace(t.text) || t.color.a < 0.05f) continue;
+                if (t.text.EndsWith("\u2026") || t.text.EndsWith("...")) Debug.Log("[Crt] ELLIPSIS " + where + " '" + t.text.Replace('\n', ' ') + "'");
                 if (t.fontSize < crtMinText) { crtMinText = t.fontSize; crtMinTextOf = where + " '" + (t.text.Length > 24 ? t.text.Substring(0, 24) : t.text).Replace('\n', ' ') + "'"; }
             }
             var targets = new List<RectTransform>();

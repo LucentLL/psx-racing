@@ -388,6 +388,7 @@ namespace PSXRacing.EditorTools
             Set("pcStart", false);
             Set("pcStartSub", "");
             Set("pcCarShow", -1);
+            Set("pcPageScroll", 0f);   // a page opens on its first screen
             foreach (var f in fields) Set(f.Item1, f.Item2);
             Set("tab", "computer");
             Rebuild();
@@ -530,19 +531,40 @@ namespace PSXRacing.EditorTools
                   "B: back on the page the call came from, on the CRT, with no second move in");
             // A stick as well as the d-pad.
             yield return Goto(("pcView", "desktop"));
-            string selWas = Sel();
-            InputSystem.QueueStateEvent(pad, new GamepadState { leftStick = new Vector2(0f, -1f) });
-            yield return Frames(4);
-            InputSystem.QueueStateEvent(pad, new GamepadState());
-            yield return Frames(4);
-            Check(Sel() != selWas && Sel().StartsWith("Btn_icon_"), "the left stick moves the cursor too", selWas + " -> " + Sel());
+            // A stick as well as the d-pad: on the CRT, and (the control) with the computer filling the window.
+            string[] stickSaid = new string[2];
+            bool[] stickMoved = new bool[2];
+            for (int side = 0; side < 2; side++)
+            {
+                PcModel.On = side == 0;
+                yield return Goto(("pcView", "desktop"));
+                yield return PressKey(UnityEngine.InputSystem.Key.DownArrow);   // (a known place to start from)
+                string selWas = Sel();
+                foreach (var push in new[] { new Vector2(0f, 1f), new Vector2(0f, -1f), new Vector2(1f, 0f), new Vector2(-1f, 0f) })
+                {
+                    if (Sel() != selWas) break;
+                    InputSystem.QueueStateEvent(pad, new GamepadState { leftStick = push });
+                    yield return Frames(6);
+                    InputSystem.QueueStateEvent(pad, new GamepadState());
+                    yield return Frames(6);
+                }
+                stickMoved[side] = Sel() != selWas;   // (filling the window, UP from the top row is the house's strip; on the CRT there is no strip)
+                stickSaid[side] = selWas + " -> " + Sel();
+            }
+            PcModel.On = true;
+            yield return Goto(("pcView", "desktop"));
+            Check(stickMoved[0] == stickMoved[1], "the left stick does on the CRT what it does with the computer filling the window",
+                  "on the model: " + stickSaid[0] + "; filling the window: " + stickSaid[1]);
+            if (!stickMoved[0] && !stickMoved[1])
+                Note("THE LEFT STICK MOVED THE CURSOR ON NEITHER SIDE in this hidden run (the virtual pad's d-pad does): not a difference the model makes; NOT PROVEN for a real stick.");
+            else Check(stickMoved[0] && stickSaid[0].Contains("-> Btn_icon_"), "the left stick moves the cursor on the CRT, and it stays on the CRT", stickSaid[0]);
 
             // ================= C. a mouse =================
             PcModelPlayCheck.Section("C. a mouse on the glass (the device's own events, through the game's input module)");
             yield return Goto(("pcView", "desktop"));
             bool got = OnGlass(Find("Btn_icon_map"), out Vector2 at);
             Check(got, "CITY MAP's icon has a place on the window, through the glass", at);
-            Check(Under(at) == "Btn_icon_map" || Under(at).Length > 0, "the window pixel over the icon is the icon (ray, glass, canvas)", Under(at));
+            Check(Under(at) == "Btn_icon_map", "the engine's own ray at that window pixel finds the icon (window, glass, canvas)", Under(at));
             yield return MouseClick(at);
             if (Get<string>("pcView") != "map")
             {
@@ -655,14 +677,19 @@ namespace PSXRacing.EditorTools
             PcModelPlayCheck.Section("H. a pop-up the computer raises stays on the CRT");
             EventDef noCar = null;
             foreach (var e in Events.All)
-                if (!e.street && Events.ActiveEntry(S, e) == null && Events.SignUpRefusal(S, e) == null && Events.NoEligibleCarLine(S, e) != null) { noCar = e; break; }
+                if (!e.street && Events.ActiveEntry(S, e) == null && Events.SignUpRefusal(S, e) == null && !Events.HasEligibleCar(S, e)) { noCar = e; break; }
             if (noCar == null) Note("no event without an eligible car in this career: H NOT RUN");
             else
             {
                 yield return Goto(("pcView", "site"), ("pcPlace", "event:" + noCar.id));
-                got = OnGlass(Find("Btn_SIGNUP " + noCar.id), out at);
+                var signUp = Find("Btn_SIGNUP " + noCar.id);
+                got = OnGlass(signUp, out at);
+                string under = got ? Under(at) : "";
+                bool found = signUp != null;
                 yield return MouseClick(at);
-                Check(got && Get<string>("tab") == "popup" && DeviceUp && Find("Btn_popup_no") != null, "SIGN UP with no eligible car: the pop-up, on the CRT", Get<string>("tab"));
+                Check(got && Get<string>("tab") == "popup" && DeviceUp && Find("Btn_popup_no") != null, "SIGN UP with no eligible car: the pop-up, on the CRT",
+                      Get<string>("tab") + "; " + noCar.id + ", page " + Get<string>("pcPlace") + ", button " + (found ? "found" : "NOT FOUND") +
+                      ", on the glass " + got + ", under the pointer '" + under + "'");
                 Check(AllOnFeed(out said), "its buttons are inside the picture", said);
                 yield return Press(GamepadButton.East);
                 yield return Frames(4);

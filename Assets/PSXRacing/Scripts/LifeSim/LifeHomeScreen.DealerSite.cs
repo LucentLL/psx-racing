@@ -255,6 +255,14 @@ namespace PSXRacing.LifeSim
             int rows = Mathf.Max(1, Mathf.FloorToInt((y - floor + LotCardGap) / (MinCard + LotCardGap)));
             float cardH = Mathf.Clamp(Mathf.Floor((y - floor + LotCardGap) / rows - LotCardGap), MinCard, MaxCard);
             int per = rows * 2;
+            // Round PCMODEL-1215: the CRT's box holds six rows a column, so a lot of eight stood 6 + 2. On the
+            // modelled PC a lot that fits one page is split evenly between the two columns (4 + 4).
+            int colRows = rows;
+            if (deviceLayout && lot.Count > 0 && lot.Count <= per)
+            {
+                colRows = Mathf.CeilToInt(lot.Count / 2f);
+                cardH = Mathf.Clamp(Mathf.Floor((y - floor + LotCardGap) / colRows - LotCardGap), MinCard, MaxCard);
+            }
             int pages = Mathf.Max(1, Mathf.CeilToInt(lot.Count / (float)per));
             int page = Mathf.RoundToInt(pcPageScroll);
             if (pcLotFocus >= 0) { page = pcLotFocus / per; pcLotFocus = -1; }
@@ -279,7 +287,7 @@ namespace PSXRacing.LifeSim
             for (int i = first; i < last; i++)
             {
                 // Down the left column, then down the right (as a printed line-up reads).
-                int k = i - first, col = k / rows, row = k % rows;
+                int k = i - first, col = k / colRows, row = k % colRows;
                 DealerCard(lot[i], i, px + col * (cardW + LotColGap), y - row * (cardH + LotCardGap), cardW, cardH);
             }
             PagerItems = lot.Count;

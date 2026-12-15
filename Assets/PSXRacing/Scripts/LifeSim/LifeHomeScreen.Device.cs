@@ -126,7 +126,19 @@ namespace PSXRacing.LifeSim
 
         bool DeviceEnter()
         {
-            if (!PcModel.LayoutOnly)
+            if (PcModel.LayoutOnly)
+            {
+                // (tools) The canvas at the scale the CRT gives it, BEFORE the page is built: a measured
+                // paragraph's height follows the canvas's scale, as it does in the game once connected.
+                var was = MenuKit.ScreenSizeOverride;
+                MenuKit.ScreenSizeOverride = new Vector2(RetroPcDevice.FeedW, RetroPcDevice.FeedH);
+                float scale = RetroPcDevice.FeedH / MenuKit.DesignHeight;
+                MenuKit.ScreenSizeOverride = was;
+                var cs = canvas.GetComponent<UnityEngine.UI.CanvasScaler>();
+                if (cs != null) { cs.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ConstantPixelSize; cs.scaleFactor = scale; }
+                canvas.scaleFactor = scale;
+            }
+            else
             {
                 if (deviceStage == null) deviceStage = DeviceStage.Build(transform, DeviceFor(tab));
                 if (deviceStage == null)

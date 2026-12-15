@@ -100,7 +100,7 @@ namespace PSXRacing.EditorTools
                 var want = new Vector2(0.25f, 0.75f);
                 bool there = stage.UvToScreen(want, out var px);
                 Vector2 uv = default;
-                bool back = there && stage.Device.ScreenUV(stage.Camera.ScreenPointToRay(px), out uv);
+                bool back = there && stage.Device.ScreenUV(stage.PixelRay(px), out uv);
                 Check(there && back && Vector2.Distance(uv, want) < 0.002f, "a point of the picture and its place on the window agree both ways", uv);
                 var corner = stage.BackButtonOnWindow();
                 Check(corner.width > 1f, "the corner button is built", corner);

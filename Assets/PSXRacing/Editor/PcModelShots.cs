@@ -180,6 +180,17 @@ namespace PSXRacing.EditorTools
                 Line("SIZE " + size.name + " " + size.w + "x" + size.h + " page " + page + ": THE PICTURE IS NOT IN VIEW");
                 return;
             }
+            // The engine's own ray against the stage's (the game's pointer uses the engine's): the angle between them at the picture's top.
+            if (page == "desktop" && stage.UvToScreen(new Vector2(0.5f, 1f), out var topPx))
+            {
+                var mine = stage.PixelRay(topPx);
+                var engine = stage.Camera.ScreenPointToRay(topPx);
+                bool hitE = stage.Device.ScreenUV(engine, out var uvE);
+                Line("RAYCHECK " + size.name + " " + size.w + "x" + size.h + " at " + topPx.x.ToString("0") + "," + topPx.y.ToString("0") + ": the engine's ray is " +
+                     Vector3.Angle(mine.direction, engine.direction).ToString("0.0000") + " degrees off the camera's own; through the engine's ray the picture point reads " +
+                     (hitE ? uvE.x.ToString("0.0000") + "," + uvE.y.ToString("0.0000") : "NOTHING (it misses the glass)") + " (wanted 0.5000,1.0000); camera pixel " +
+                     stage.Camera.pixelWidth + "x" + stage.Camera.pixelHeight + ", Screen " + Screen.width + "x" + Screen.height);
+            }
             var feed = stage.Device.FeedPixels;
             float unitsHigh = 720f, unitsWide = unitsHigh * feed.x / feed.y;
             var homeCanvas = GameObject.Find("HomeCanvas");
@@ -192,7 +203,7 @@ namespace PSXRacing.EditorTools
             float x0 = float.MaxValue, x1 = float.MinValue, y0 = float.MaxValue, y1 = float.MinValue;
             foreach (var p in pts)
             {
-                Vector3 sp = stage.Camera.WorldToScreenPoint(p);
+                Vector2 sp = stage.WorldToPixel(p);
                 x0 = Mathf.Min(x0, sp.x); x1 = Mathf.Max(x1, sp.x); y0 = Mathf.Min(y0, sp.y); y1 = Mathf.Max(y1, sp.y);
             }
             var back = stage.BackButtonOnWindow();
@@ -369,7 +380,7 @@ namespace PSXRacing.EditorTools
                 DealerPics.On = true;
                 HomePcPreview.PcModelCareer();
                 var size = ("cost_1920x1080", 1920, 1080);
-                var one = new Texture2D(1, 1, TextureFormat.RGB24, false);
+                var one = new Texture2D(1, 1, TextureFormat.RGB24, false) { hideFlags = HideFlags.HideAndDontSave };   // (a new scene unloads what nothing holds)
                 foreach (var pg in new[] { Pages[0], Pages[1], Pages[2] })
                 {
                     var olds = new List<double>();
