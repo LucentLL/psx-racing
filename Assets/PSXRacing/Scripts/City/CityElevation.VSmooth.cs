@@ -845,6 +845,7 @@ namespace PSXRacing.City
 
             // (STEPS-1215, PSX_CITY_STEPFIX) THE SEATS CLOSED: see CloseSeats.
             VsSeatRedrawn = 0;
+            TouchPlan(map);   // (round 2) plan only; the rule takes it with PSX_CITY_STEPFIX_TOUCH=1
             if (CityMeshes.StepFixOn) CloseSeats(map);
             if (VsSeatClosedEdges > 0) perRound.Append($"; {VsSeatClosedEdges} branch edges put back on the host they follow ({VsSeatClosedStations} stations, up to {VsSeatClosedMax * 100f:0.0} cm; {VsSeatHeld} stations held by a deck or structure, {VsSeatRefused} edges with a station over {VsSeatCloseMaxM * 100f:0} cm off left whole) (STEPFIX)");
 
@@ -899,7 +900,7 @@ namespace PSXRacing.City
                     bool hard = e.SeatedAt(i);
                     float off = SeatOffAt(map, e, i, hs[i], vsHostS[e.index][i], hard);
                     if (hard) VsSeatHard++;
-                    if (Mathf.Abs(off) > 0.03f) VsSeatOff.Add((e.index, i, hs[i], vsHostS[e.index][i], off, hard ? 2 : 0));
+                    if (Mathf.Abs(off) > 0.03f) VsSeatOff.Add((e.index, i, hs[i], vsHostS[e.index][i], off, (hard ? 2 : 0) | SeatWhy(map, e, i, hs[i], vsHostS[e.index][i], off)));
                 }
             }
             // the stations past a seat's end (never marked as seats: listed)
@@ -909,10 +910,95 @@ namespace PSXRacing.City
                     VsSeatStations++;
                     float off = SeatOffAt(map, map.edges[ei], st, h, hsAt, hard);
                     if (Mathf.Abs(off) > VsFollowMaxM) { VsFollowParted++; continue; }   // parted in height: not one surface
-                    if (Mathf.Abs(off) > 0.03f) VsSeatOff.Add((ei, st, h, hsAt, off, hard ? 3 : 1));
+                    if (Mathf.Abs(off) > 0.03f) VsSeatOff.Add((ei, st, h, hsAt, off, (hard ? 3 : 1) | SeatWhy(map, map.edges[ei], st, h, hsAt, off)));
                 }
             }
+            TouchCensus(map);
             vsHi = vsLo = null; vsHiC = vsLoC = null; vsHost = null; vsHostS = null;
+        }
+
+        // ---- (STEPS-1215 round 2) ROAD AGAINST ROAD WITH NO SEAT ------------------------------------------------------
+        /// <summary>
+        /// (STEPS-1215 round 2; the owner's "earthquake" class where no seat joins the two roads: signal n6837, a block of
+        /// road standing 0.5-0.7 m proud of the road beside it.) THE TOUCH PLAN: every station of a drawn ribbon (off its
+        /// junctions' fans, off structure, not already following a host) whose pavement touches or overlaps the pavement of
+        /// a GREATER road in plan (the plan the seats were found with: within VsTouchGapM between the two edges; the
+        /// greater = the higher class, a link half a class under its class, then the wider, then the lower index). Plan
+        /// only: what the two roads' heights do there is the census's (<see cref="VsTouchOff"/>) and the rule's.
+        /// THE RULE (PSX_CITY_STEPFIX_TOUCH=1, default OFF; under PSX_CITY_STEPFIX): such a station follows the greater road
+        /// like a station past a seat's end - put on its drawn surface when it is no more than VsTouchMaxM off it (the tile
+        /// build's own limit for one surface, CityMeshes' branch clip: 0.6 m), left when it is further (two levels).
+        /// </summary>
+        public static readonly bool VsTouchOn = System.Environment.GetEnvironmentVariable("PSX_CITY_STEPFIX_TOUCH") == "1";
+        const float VsTouchGapM = 0.05f, VsTouchMaxM = 0.6f, VsTouchSeparatedM = 1.5f;
+        static readonly List<(int edge, int st, int host, float hostS, float gap)> vsTouch = new List<(int, int, int, float, float)>(4096);
+        /// <summary>(round 2) The touch census of the last pass: every touching station more than 3 cm off the greater road
+        /// (edge, station, the greater road, its arc, the offset in m, band: 0 = one surface by the tile build's rule
+        /// (3 cm - 0.6 m), 1 = two levels (0.6 - 1.5 m: a wall or a bank between), metres of the follower it stands for);
+        /// and the counts: touching stations, those excused because the greater road is on structure there, those more than
+        /// 1.5 m apart (a grade separation), those the rule put back.</summary>
+        public static readonly List<(int edge, int st, int host, float hostS, float off, int band, float m)> VsTouchOff = new List<(int, int, int, float, float, int, float)>();
+        public static int VsTouchStations, VsTouchStructure, VsTouchSeparated;
+        static float TouchPrio(CityMap.Edge e) => (e.link ? e.cls - 0.5f : e.cls) * 100f + e.width;
+
+        static void TouchPlan(CityMap map)
+        {
+            vsTouch.Clear();
+            if (solveTrims == null) return;
+            var segs = new HashSet<int>(); var seen = new HashSet<int>();
+            foreach (var e in map.edges)
+            {
+                if (e == null || e.pts == null || e.stS == null || e.a == e.b || e.bridge || e.tunnel) continue;
+                int n = e.stS.Length;
+                float s0 = solveTrims.atA[e.index], s1 = e.length - solveTrims.atB[e.index];
+                float pe = TouchPrio(e);
+                var hs = vsHost[e.index];
+                for (int i = 1; i + 1 < n; i++)
+                {
+                    float s = e.stS[i];
+                    if (s < s0 || s > s1) continue;                                // inside a junction's fan: the fan's
+                    if (e.stElev != null && i < e.stElev.Length && e.stElev[i]) continue;
+                    if (hs != null && hs[i] >= 0) continue;                        // follows a host already
+                    var te = e.TangentAt(s);
+                    var p = e.PointAt(s) + new Vector2(-te.y, te.x) * solveTrims.CentreAt(e, s);
+                    float hwE = solveTrims.HalfWidthAt(e, s);
+                    segs.Clear(); seen.Clear();
+                    map.EdgeSegsInRect(p - Vector2.one * (hwE + 14f), p + Vector2.one * (hwE + 14f), segs);
+                    int best = -1; float bestGap = VsTouchGapM, bestS = 0f;
+                    foreach (int packed in segs)
+                    {
+                        int oi = packed >> 12;
+                        if (oi == e.index || !seen.Add(oi)) continue;
+                        var o = map.edges[oi];
+                        if (o == null || o.a == o.b || o.stS == null || o.pts == null) continue;
+                        float po = TouchPrio(o);
+                        if (po < pe || (po == pe && oi > e.index)) continue;       // the lesser road follows
+                        ProjectOn(o, p, out float so);
+                        if (so <= solveTrims.atA[oi] + 0.01f || so >= o.length - solveTrims.atB[oi] - 0.01f) continue;   // past o's drawn ribbon
+                        var to = o.TangentAt(so);
+                        var q = o.PointAt(so) + new Vector2(-to.y, to.x) * solveTrims.CentreAt(o, so);
+                        float gap = (p - q).magnitude - hwE - solveTrims.HalfWidthAt(o, so);
+                        if (gap < bestGap) { bestGap = gap; best = oi; bestS = so; }
+                    }
+                    if (best >= 0) vsTouch.Add((e.index, i, best, bestS, bestGap));
+                }
+            }
+        }
+
+        static void TouchCensus(CityMap map)
+        {
+            VsTouchOff.Clear(); VsTouchStations = vsTouch.Count; VsTouchStructure = VsTouchSeparated = 0;
+            foreach (var (ei, st, h, hsAt, gap) in vsTouch)
+            {
+                var e = map.edges[ei]; var H = map.edges[h];
+                if (H.bridge || H.tunnel || H.ElevatedAt(hsAt)) { VsTouchStructure++; continue; }
+                float off = e.YAt(e.stS[st]) - H.YAt(hsAt);
+                float a = Mathf.Abs(off);
+                if (a > VsTouchSeparatedM) { VsTouchSeparated++; continue; }
+                if (a <= 0.03f) continue;
+                float m = 0.5f * (e.stS[Mathf.Min(e.stS.Length - 1, st + 1)] - e.stS[Mathf.Max(0, st - 1)]);
+                VsTouchOff.Add((ei, st, h, hsAt, off, a > VsTouchMaxM ? 1 : 0, m));
+            }
         }
 
         /// <summary>(STEPS-1215) A following station's drawn change less its host's drawn change there (m; 0 = the two
@@ -949,7 +1035,8 @@ namespace PSXRacing.City
         /// </summary>
         static void CloseSeats(CityMap map)
         {
-            VsSeatClosedEdges = VsSeatClosedStations = VsSeatHeld = VsSeatRefused = 0; VsSeatClosedMax = 0f;
+            VsSeatClosedEdges = VsSeatClosedStations = VsSeatHeld = VsSeatRefused = VsSeatEaseOver = 0; VsSeatClosedMax = 0f;
+            VsSeatClosedList.Clear(); vsRefusedEdges.Clear();
             var fol = new Dictionary<int, List<(int st, int host, float hostS, bool hard, bool past)>>();
             void Add(int ei, int st, int h, float hsAt, bool hard, bool past)
             {
@@ -963,6 +1050,9 @@ namespace PSXRacing.City
                 for (int i = 0; i < hs.Length; i++) if (hs[i] >= 0) Add(e.index, i, hs[i], vsHostS[e.index][i], e.SeatedAt(i), false);
             }
             foreach (var (ei, st, h, hsAt, hard) in vsFollow) Add(ei, st, h, hsAt, hard, true);
+            // (round 2, PSX_CITY_STEPFIX_TOUCH) road against road with no seat: follows the greater road like a station past a seat's end
+            var touchSt = new HashSet<long>();
+            if (VsTouchOn) foreach (var (ei, st, h, hsAt, gap) in vsTouch) if (!map.edges[h].bridge && !map.edges[h].tunnel && !map.edges[h].ElevatedAt(hsAt)) { Add(ei, st, h, hsAt, true, true); touchSt.Add(((long)ei << 20) | (uint)st); }
             var keys = new List<int>(fol.Keys); keys.Sort();
             bool FollowsAtEnd(int ei, int node)
             {
@@ -971,7 +1061,7 @@ namespace PSXRacing.City
                 foreach (var q in l) if (q.st == want) return true;
                 return false;
             }
-            for (int pass = 0; pass < 2; pass++)
+            for (int pass = 0; pass < 3; pass++)   // hosts first; a ramp seated on a ramp, and once more (round 2: the census moved by a few stations with the second pass)
             {
                 var nodeC = new Dictionary<int, float>();
                 foreach (int ei in keys)
@@ -988,13 +1078,13 @@ namespace PSXRacing.City
                     bool refuse = false;
                     foreach (var (st, h, hsAt, hard, past) in fol[ei])
                         if (!past && Mathf.Abs(SeatOffAt(map, e, st, h, hsAt, hard)) > VsSeatCloseMaxM) { refuse = true; break; }
-                    if (refuse) { if (pass == 0) VsSeatRefused++; continue; }
+                    if (refuse) { if (pass == 0) VsSeatRefused++; vsRefusedEdges.Add(ei); continue; }
                     foreach (var (st, h, hsAt, hard, past) in fol[ei])
                     {
                         if (e.stElev != null && st < e.stElev.Length && e.stElev[st]) continue;   // on structure: the deck's
                         float off = SeatOffAt(map, e, st, h, hsAt, hard);
                         // past the seat's end and already VsFollowMaxM off: the two roads have parted in height (a ramp on its way up or down)
-                        if (past && Mathf.Abs(off) > VsFollowMaxM) continue;
+                        if (past && Mathf.Abs(off) > (touchSt.Contains(((long)ei << 20) | (uint)st) ? VsTouchMaxM : VsFollowMaxM)) continue;
                         byte hc = vsHiC[ei][st], lc = vsLoC[ei][st];
                         bool held = off < 0f ? (hc == VsCauseDeck || hc == VsCauseStructure) : (lc == VsCauseDeck || lc == VsCauseStructure);
                         if (held) { if (pass == 0 && Mathf.Abs(off) > VsSeatRedrawTolM) VsSeatHeld++; continue; }
@@ -1004,6 +1094,7 @@ namespace PSXRacing.City
                     }
                     if (worst <= VsSeatRedrawTolM) continue;
                     // the ends: a junction's node stays; a two-arm node between two following ends moves with them
+                    var endResid = new float[2];
                     for (int end = 0; end < 2; end++)
                     {
                         int i = end == 0 ? 0 : n - 1, node = end == 0 ? e.a : e.b;
@@ -1018,12 +1109,31 @@ namespace PSXRacing.City
                             if (nodeC.TryGetValue(node, out float nc)) c[i] = nc;
                             else { nodeC[node] = c[i]; map.nodeY[node] += c[i]; }
                         }
-                        else { c[i] = 0f; has[i] = true; }
+                        else { endResid[end] = has[i] ? -c[i] : 0f; c[i] = 0f; has[i] = true; }
+                    }
+                    var pin = new bool[n];   // (none: a station on structure stays out of the controls, as in round 1)
+                    // (round 2) a junction end that is itself off its host: the node keeps its height, and what its end station
+                    // lacks is given back along the run over VsSeatEaseMinM or more, not inside the first span (a 30 cm
+                    // correction 5 m from a node was a 9 % ramp)
+                    for (int end = 0; end < 2; end++)
+                    {
+                        float r0 = endResid[end];
+                        if (!VsSeatNodeSpread || Mathf.Abs(r0) <= 0.005f) continue;
+                        float s0 = end == 0 ? 0f : e.length;
+                        float Lr = Mathf.Min(0.5f * e.length, Mathf.Max(VsSeatEaseMinM, VsSeatEasePerM * Mathf.Abs(r0)));
+                        for (int i = 1; i + 1 < n; i++)
+                        {
+                            if (!has[i] || pin[i]) continue;
+                            float x = Mathf.Abs(e.stS[i] - s0) / Lr;
+                            if (x < 1f) c[i] += r0 * (1f - x * x * (3f - 2f * x));
+                        }
                     }
                     // the correction along the edge, between its controlled stations
                     var ci = new List<int>(n);
                     for (int i = 0; i < n; i++) if (has[i]) ci.Add(i);
-                    bool SeatSpan(int q) => q >= 0 && q + 1 < ci.Count && ci[q + 1] == ci[q] + 1 && hostSt[ci[q]] >= 0 && hostSt[ci[q + 1]] >= 0 && e.stS[ci[q + 1]] - e.stS[ci[q]] >= 1e-3f;
+                    int K = ci.Count;
+                    bool SeatSpan(int q) => q >= 0 && q + 1 < K && ci[q + 1] == ci[q] + 1 && hostSt[ci[q]] >= 0 && hostSt[ci[q + 1]] >= 0 && e.stS[ci[q + 1]] - e.stS[ci[q]] >= 1e-3f;
+                    bool RunSpan(int q) => q >= 0 && q + 1 < K && ci[q + 1] == ci[q] + 1;
                     // between two SEATED stations the branch IS its host's drawn surface (a correction run from station to
                     // station on a smoothstep bent the grade at every station: the line gate's grade-break class rose). Each end
                     // keeps what its control left of its own offset.
@@ -1044,43 +1154,112 @@ namespace PSXRacing.City
                         float xt = Mathf.Clamp01((s - sa) / (sb - sa));
                         return Mathf.Lerp(ya, yb, xt * xt * (3f - 2f * xt)) - e.YAt(s);
                     }
+                    // (round 2) THE CORRECTION IS C1: its grade at each control comes from the seated span beside it, else
+                    // through its neighbours of the run (not level at every station: that made a stair), else level
+                    var mt = new float[K];
+                    for (int q = 0; q < K; q++)
+                    {
+                        float sq = e.stS[ci[q]];
+                        if (SeatSpan(q - 1)) mt[q] = (SeatC(q - 1, sq) - SeatC(q - 1, sq - 0.5f)) / 0.5f;
+                        else if (SeatSpan(q)) mt[q] = (SeatC(q, sq + 0.5f) - SeatC(q, sq)) / 0.5f;
+                        else if (pin[ci[q]] || ci[q] == 0 || ci[q] == n - 1) mt[q] = 0f;
+                        else if (RunSpan(q - 1) && RunSpan(q)) mt[q] = (c[ci[q + 1]] - c[ci[q - 1]]) / Mathf.Max(0.5f, e.stS[ci[q + 1]] - e.stS[ci[q - 1]]);
+                        else if (RunSpan(q - 1)) mt[q] = (c[ci[q]] - c[ci[q - 1]]) / Mathf.Max(0.5f, sq - e.stS[ci[q - 1]]);
+                        else if (RunSpan(q)) mt[q] = (c[ci[q + 1]] - c[ci[q]]) / Mathf.Max(0.5f, e.stS[ci[q + 1]] - sq);
+                        mt[q] = Mathf.Clamp(mt[q], -0.02f, 0.02f);
+                    }
+                    float Herm(float ca, float m0, float cb, float m1, float L, float x)
+                    {
+                        x = Mathf.Clamp01(x);
+                        float x2 = x * x, x3 = x2 * x;
+                        return ca * (2f * x3 - 3f * x2 + 1f) + m0 * L * (x3 - 2f * x2 + x) + cb * (-2f * x3 + 3f * x2) + m1 * L * (x3 - x2);
+                    }
+                    var easeL = new float[K];
                     float CAt(float s)
                     {
-                        for (int q = 0; q + 1 < ci.Count; q++)
+                        for (int q = 0; q + 1 < K; q++)
                         {
                             int ia = ci[q], ib = ci[q + 1];
                             float sa = e.stS[ia], sb = e.stS[ib];
-                            if (s > sb && q + 2 < ci.Count) continue;
+                            if (s > sb && q + 2 < K) continue;
                             if (SeatSpan(q)) return SeatC(q, s);
                             float ca = c[ia], cb = c[ib], d = sb - sa;
                             if (d < 1e-3f) return cb;
-                            // the grade the correction arrives with from a seated span on either side: the ease starts at the
-                            // run's own grade (C1), not at a corner
-                            float ma = SeatSpan(q - 1) ? (SeatC(q - 1, sa) - SeatC(q - 1, sa - 0.5f)) / 0.5f : 0f;
-                            float mb = SeatSpan(q + 1) ? (SeatC(q + 1, sb + 0.5f) - SeatC(q + 1, sb)) / 0.5f : 0f;
-                            if (Mathf.Abs(ca - cb) < 1e-5f && Mathf.Abs(ma) < 1e-5f && Mathf.Abs(mb) < 1e-5f) return cb;
-                            float L, x, m0, m1;
-                            if (ib == ia + 1) { L = d; x = (s - sa) / L; m0 = ma; m1 = mb; }
-                            else
-                            {
-                                L = Mathf.Min(d, Mathf.Max(VsEndEaseMinM, Mathf.Abs(ca - cb) * 100f));
-                                if (Mathf.Abs(ca) >= Mathf.Abs(cb)) { if (s >= sa + L) return cb; x = (s - sa) / L; m0 = ma; m1 = 0f; }   // the ease lies against the larger change
-                                else { if (s <= sb - L) return ca; x = (s - (sb - L)) / L; m0 = 0f; m1 = mb; }
-                            }
-                            x = Mathf.Clamp01(x);
-                            float x2 = x * x, x3 = x2 * x;
-                            return ca * (2f * x3 - 3f * x2 + 1f) + m0 * L * (x3 - 2f * x2 + x) + cb * (-2f * x3 + 3f * x2) + m1 * L * (x3 - x2);
+                            float L = RunSpan(q) ? d : Mathf.Min(d, easeL[q]);
+                            // the grade a cubic starts or ends with carries it past its ends' values by 4/27 of grade x length:
+                            // no more than VsSeatOvershootM of that (a 2 % start over a 600 m span dug a ramp 1.9 m under itself)
+                            float mMax = VsSeatOvershootM * 6.75f / Mathf.Max(1f, Mathf.Min(L, d));
+                            float m0 = Mathf.Clamp(mt[q], -mMax, mMax), m1 = Mathf.Clamp(mt[q + 1], -mMax, mMax);
+                            if (L >= d - 1e-3f) return Herm(ca, m0, cb, m1, d, (s - sa) / d);
+                            // an ease shorter than its span lies against the larger change; the rest of the span holds the other end's
+                            if (Mathf.Abs(ca) >= Mathf.Abs(cb)) return s >= sa + L ? cb : Herm(ca, m0, cb, 0f, L, (s - sa) / L);
+                            return s <= sb - L ? ca : Herm(ca, 0f, cb, m1, L, (s - (sb - L)) / L);
                         }
                         return 0f;
                     }
+                    // (round 2) THE EASE'S LENGTH, BY THE LINE GATE'S OWN MEASURE. Round 1 eased a correction off over 12 m or
+                    // 1 % of grade per cm: on ramp e13684 that left 1.7 % of grade change inside 10 m against the gate's 0.9 % at
+                    // 35 mph (|2 g(10 m) - g(20 m)|, CityAudit.LineGate2 LgGradeBreaks). Each ease now takes the shortest of
+                    // VsSeatEaseTryM (never under VsSeatEasePerM a metre of change, never past its span) for which that measure,
+                    // read every metre on the corrected profile, is no more than on PC125's profile or half the limit of
+                    // the road's speed, whichever is the larger; when none does, the one that comes closest.
+                    float mph = e.speedKmh > 0 ? e.speedKmh / 1.609344f : e.link ? 35f : VsGateMph[Mathf.Clamp(e.cls, 0, 5)];
+                    float lim = Mathf.Clamp(mph <= 40f ? 1.2f - 0.02f * (mph - 20f) : mph <= 50f ? 0.8f - 0.02f * (mph - 40f) : 0.6f - 0.02f * (mph - 50f), 0.2f, 1.2f) * 0.01f;
+                    float BreakOver(float a0, float a1)
+                    {
+                        // the worst of (the measure on the corrected profile - the larger of PC125's there and half the limit)
+                        float worstK = -1f;
+                        for (float s = Mathf.Max(20f, a0); s <= Mathf.Min(e.length - 20f, a1); s += 1f)
+                        {
+                            float y0 = e.YAt(s), yp1 = e.YAt(s + 10f), ym1 = e.YAt(s - 10f), yp2 = e.YAt(s + 20f), ym2 = e.YAt(s - 20f);
+                            float kOld = Mathf.Abs(2f * ((yp1 - y0) / 10f - (y0 - ym1) / 10f) - ((yp2 - y0) / 20f - (y0 - ym2) / 20f));
+                            y0 += CAt(s); yp1 += CAt(s + 10f); ym1 += CAt(s - 10f); yp2 += CAt(s + 20f); ym2 += CAt(s - 20f);
+                            float kNew = Mathf.Abs(2f * ((yp1 - y0) / 10f - (y0 - ym1) / 10f) - ((yp2 - y0) / 20f - (y0 - ym2) / 20f));
+                            worstK = Mathf.Max(worstK, kNew - Mathf.Max(kOld, 0.5f * lim));
+                        }
+                        return worstK;
+                    }
+                    for (int q = 0; q + 1 < K; q++)
+                    {
+                        if (RunSpan(q)) continue;
+                        float sa = e.stS[ci[q]], sb = e.stS[ci[q + 1]], d = sb - sa;
+                        float dc = Mathf.Abs(c[ci[q]] - c[ci[q + 1]]);
+                        float floorL = Mathf.Max(VsSeatEaseMinM, VsSeatEasePerM * dc);
+                        // not over a structure any further than round 1's ease went (12 m, 1 % of grade per cm): the deck
+                        // keeps the height its clearances were fitted to
+                        bool atA0 = Mathf.Abs(c[ci[q]]) >= Mathf.Abs(c[ci[q + 1]]);
+                        float toDeck = float.MaxValue;
+                        if (e.stElev != null)
+                            for (int i = ci[q] + 1; i < ci[q + 1]; i++)
+                                if (i < e.stElev.Length && e.stElev[i]) toDeck = Mathf.Min(toDeck, atA0 ? e.stS[i] - sa : sb - e.stS[i]);
+                        if (toDeck < float.MaxValue) d = Mathf.Min(d, Mathf.Max(toDeck, Mathf.Max(VsEndEaseMinM, 100f * dc)));
+                        easeL[q] = Mathf.Min(d, floorL);
+                        if (dc < 1e-5f && Mathf.Abs(mt[q]) < 1e-5f && Mathf.Abs(mt[q + 1]) < 1e-5f) continue;
+                        if (easeL[q] >= d - 1e-3f) continue;   // the span is all it has
+                        bool atA = Mathf.Abs(c[ci[q]]) >= Mathf.Abs(c[ci[q + 1]]);
+                        float bestL = easeL[q], bestK = float.MaxValue;
+                        foreach (float tryL in VsSeatEaseTryM)
+                        {
+                            float L = Mathf.Min(d, Mathf.Max(tryL, floorL));
+                            easeL[q] = L;
+                            float kw = atA ? BreakOver(sa - 12f, sa + L + 12f) : BreakOver(sb - L - 12f, sb + 12f);
+                            if (kw < bestK - 1e-6f) { bestK = kw; bestL = L; }
+                            if (kw <= 0f || L >= d - 1e-3f) break;
+                        }
+                        easeL[q] = bestL;
+                        if (bestK > 0f && bestK < float.MaxValue) VsSeatEaseOver++;
+                    }
                     var ks = new List<float>((e.vS != null ? e.vS.Length : n) + 64);
                     ks.AddRange(e.vS ?? e.stS);
-                    for (int q = 0; q + 1 < ci.Count; q++)
+                    for (int q = 0; q + 1 < K; q++)
                     {
-                        float sa = e.stS[ci[q]], sb = e.stS[ci[q + 1]];
-                        if (!SeatSpan(q) && !SeatSpan(q - 1) && !SeatSpan(q + 1) && Mathf.Abs(c[ci[q]] - c[ci[q + 1]]) < 1e-5f) continue;
-                        int pieces = Mathf.Clamp(Mathf.CeilToInt(sb - sa), 2, 160);
-                        for (int k = 0; k <= pieces; k++) ks.Add(sa + (sb - sa) * k / pieces);
+                        float sa = e.stS[ci[q]], sb = e.stS[ci[q + 1]], d = sb - sa;
+                        if (!SeatSpan(q) && Mathf.Abs(c[ci[q]] - c[ci[q + 1]]) < 1e-5f && Mathf.Abs(mt[q]) < 1e-5f && Mathf.Abs(mt[q + 1]) < 1e-5f) continue;
+                        // a knot a metre where the correction changes: the whole of a run span, the ease of any other
+                        float k0 = sa, k1 = sb;
+                        if (!RunSpan(q) && easeL[q] < d - 1e-3f) { if (Mathf.Abs(c[ci[q]]) >= Mathf.Abs(c[ci[q + 1]])) k1 = sa + easeL[q]; else k0 = sb - easeL[q]; }
+                        int pieces = Mathf.Clamp(Mathf.CeilToInt(k1 - k0), 2, 400);
+                        for (int k = 0; k <= pieces; k++) ks.Add(k0 + (k1 - k0) * k / pieces);
                     }
                     ks.Sort();
                     var s2 = new List<float>(ks.Count);
@@ -1096,12 +1275,41 @@ namespace PSXRacing.City
                     for (int i = 0; i < s2.Count; i++) ys[i] = e.YAt(s2[i]) + CAt(s2[i]);
                     e.vS = s2.ToArray(); e.vY = ys;
                     VsSeatClosedEdges++; VsSeatClosedStations += moved; VsSeatClosedMax = Mathf.Max(VsSeatClosedMax, worst);
+                    if (!VsSeatClosedList.Contains(ei)) VsSeatClosedList.Add(ei);
                 }
             }
         }
         /// <summary>(STEPS-1215) What the last pass put back: branch edges, their stations, the largest offset (m), the
         /// stations left because a deck or a structure holds them, and those over <see cref="VsSeatCloseMaxM"/> off.</summary>
         public static int VsSeatClosedEdges, VsSeatClosedStations, VsSeatHeld, VsSeatRefused;
+        /// <summary>(STEPS-1215 round 2) Eases for which no tried length kept the line gate's grade-break measure within
+        /// PC125's own or half the limit (their span was too short): the closest was taken.</summary>
+        public static int VsSeatEaseOver;
+        /// <summary>(round 2) The edges the last pass corrected (the tiles a gate has to read again: tools\\city-steps.ps1 -Mode seats).</summary>
+        public static readonly List<int> VsSeatClosedList = new List<int>(2048);
+        static readonly HashSet<int> vsRefusedEdges = new HashSet<int>();
+        /// <summary>(round 2) Why a station is still off its host, as bits on <see cref="VsSeatOff"/>'s last field (beside 1 = past the
+        /// seat's end, 2 = the solve's seat): 4 its edge was left whole (a seat station over 0.6 m off: two levels), 8 on
+        /// structure (its own station or the host there), 16 held by a deck / structure bound on the side it would move to, 32 an
+        /// end station at a junction (the node keeps its height).</summary>
+        static int SeatWhy(CityMap map, CityMap.Edge e, int st, int host, float hostS, float off)
+        {
+            int w = 0;
+            if (vsRefusedEdges.Contains(e.index)) w |= 4;
+            if ((e.stElev != null && st < e.stElev.Length && e.stElev[st]) || e.bridge || map.edges[host].bridge || map.edges[host].ElevatedAt(hostS)) w |= 8;
+            byte hc = vsHiC[e.index][st], lc = vsLoC[e.index][st];
+            if (off < 0f ? (hc == VsCauseDeck || hc == VsCauseStructure) : (lc == VsCauseDeck || lc == VsCauseStructure)) w |= 16;
+            if (st == 0 || st == e.stS.Length - 1) w |= 32;
+            return w;
+        }
+        /// <summary>(round 2) An ease is at least this long (m) and this many metres a metre of change, where its span allows;
+        /// the lengths tried, shortest first; the line gate's speed by road class (CityAudit.LineGate ClassMph).</summary>
+        const float VsSeatEaseMinM = 40f, VsSeatEasePerM = 150f, VsSeatOvershootM = 0.03f;
+        /// <summary>(round 2) Give a junction end's own offset back along the run instead of inside the first span: OFF (it left the
+        /// seat stations beside such a node counted off their host: 158 -> 176 stations in the census).</summary>
+        const bool VsSeatNodeSpread = false;
+        static readonly float[] VsSeatEaseTryM = { 40f, 60f, 90f, 130f, 180f, 250f };
+        static readonly float[] VsGateMph = { 25f, 35f, 40f, 45f, 55f, 65f };
         public static float VsSeatClosedMax;
         /// <summary>(STEPS-1215) A following station further off its host's drawn change than this is not one surface with it: left.</summary>
         const float VsSeatCloseMaxM = 0.6f;
