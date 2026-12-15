@@ -285,6 +285,16 @@ namespace PSXRacing.EditorTools
             // The across-scale's yardstick, read here where the editor can
             // read the mesh (the pack's OBJs import unreadable).
             d.lowerBodyWidth = CarModelLibrary.MeasureLowerWidth(bodyMesh, bodyYaw, true);
+            // (cars-1214) A ROOF FIXTURE lifts the mesh's top, and with it the 55% line of "the lower body", into
+            // the door mirrors: the taxi, police and trooper liveries of the full-size sedan v11 measured 2.18-2.20 m
+            // across against the civilian's 1.996 m on the same body, and the to-spec fit drew them 9% narrower.
+            // For the shells that carry a fixture the line is taken under the roof MeasureCowl found beneath it.
+            if (RoofFixtureShells.Contains(model.key))
+            {
+                float under = CarModelLibrary.MeasureLowerWidth(bodyMesh, bodyYaw, true, d.roofY - bodyY);
+                log.Add($"{model.key,-13} roof fixture: lower body {d.lowerBodyWidth:0.000} m under the mesh's top, {under:0.000} m under the roof ({d.roofY:0.00} m): the roof's is used");
+                d.lowerBodyWidth = under;
+            }
 
             BakeSkins(d, texDir, model.key, shader);
             // After the skins: the lamps are found on the sheets.
@@ -421,6 +431,9 @@ namespace PSXRacing.EditorTools
         /// windscreen: every real cowl in the catalogue is 0.32 m or more
         /// under its roof.</summary>
         const float RoofFixture = 0.25f;
+        /// <summary>Shells that wear a fixture on the roof (cars-1214): their lower-body width is measured
+        /// under the roof, not under the fixture.</summary>
+        static readonly HashSet<string> RoofFixtureShells = new HashSet<string> { "fullsize_taxi", "fullsize_police", "fullsize_trooper" };
 
         /// <summary>
         /// The car's top surface along its length: for each slice, the highest

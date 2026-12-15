@@ -54,28 +54,28 @@ MonoBehaviour:
   - fullsize_01_512x256
   wheelMaterial: {fileID: 0}
   skinColors:
-  - {r: 0.364733, g: 0.3864491, b: 0.41293684, a: 1}
+  - {r: 0.52107364, g: 0.55807406, b: 0.58889395, a: 1}
   bodyYaw: 180
-  bodyYOffset: -0.023610402
+  bodyYOffset: -0.024079999
   bodyZOffset: 0
-  wheelbase: 2.886807
-  trackWidth: 1.622304
-  wheelRadius: 0.31368107
+  wheelbase: 2.97
+  trackWidth: 1.642
+  wheelRadius: 0.31992
   wheelMeshScale: 0.93
-  trackRear: 1.622304
-  tyreRadiusRear: 0.33729148
-  tyreWidthRear: 0.24592203
-  lowerBodyWidth: 1.942152
-  cowlZ: 0.794761
-  cowlY: 1.0063946
-  noseZ: 2.5617142
-  roofY: 1.4556915
-  headLamp: {x: 0.67436904, y: 0.66147023, z: 2.281036}
-  headLampNormal: {x: 0.40447617, y: 0.5022238, z: 0.76431036}
-  headLampSize: {x: 0.5, y: 0.28}
-  tailLamp: {x: 0.7683636, y: 0.8202877, z: -2.6259317}
-  tailLampNormal: {x: 0.19297375, y: -0.027835032, z: -0.98080903}
-  tailLampSize: {x: 0.26424763, y: 0.22437754}
+  trackRear: 1.642
+  tyreRadiusRear: 0.344
+  tyreWidthRear: 0.222
+  lowerBodyWidth: 1.9957
+  cowlZ: 0.84535944
+  cowlY: 1.0102844
+  noseZ: 2.545
+  roofY: 1.4978988
+  headLamp: {x: 0.651962, y: 0.70287204, z: 2.3585463}
+  headLampNormal: {x: 0.24915722, y: 0.26293743, z: 0.93208617}
+  headLampSize: {x: 0.37212878, y: 0.13043797}
+  tailLamp: {x: 0.76341546, y: 0.8267342, z: -2.5534625}
+  tailLampNormal: {x: 0.64177465, y: 0.31551605, z: -0.6989814}
+  tailLampSize: {x: 0.20902044, y: 0.19190237}
   lampsUpMesh: {fileID: 0}
   headLampUp: {x: 0, y: 0, z: 0}
   headLampUpNormal: {x: 0, y: 0, z: 1}
@@ -85,6 +85,20 @@ MonoBehaviour:
   lensTailMesh: {fileID: 0}
   lensHeadMaterial: {fileID: 0}
   lensTailMaterial: {fileID: 0}
-  colliderCenter: {x: 0, y: 0.8138596, z: -0.13078606}
-  colliderSize: {x: 1.9904765, y: 1.1915046, z: 5.142675}
-  blobSize: {x: 2.6539686, y: 5.7619505}
+  coverMesh: {fileID: 0}
+  coverUpMesh: {fileID: 0}
+  coverMaterial: {fileID: 0}
+  bodyOpenMesh: {fileID: 0}
+  openingParts: []
+  coverOpenMesh: {fileID: 0}
+  hasEngineMount: 0
+  engineMountPos: {x: 0, y: 0, z: 0}
+  engineMountRot: {x: 0, y: 0, z: 0, w: 1}
+  engineLayout: 0
+  engineClearBox: []
+  engineDownpipe: {x: 0, y: 0, z: 0}
+  engineDownpipeSide: 0
+  kitMounts: []
+  colliderCenter: {x: 0, y: 0.85892, z: -0.14749992}
+  colliderSize: {x: 2.01849, y: 1.1861999, z: 5.142675}
+  blobSize: {x: 2.6913202, y: 5.7619505}

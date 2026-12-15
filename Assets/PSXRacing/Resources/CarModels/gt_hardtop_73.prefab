@@ -54,7 +54,7 @@ MonoBehaviour:
   - gt_hardtop_73_silver_512x256
   wheelMaterial: {fileID: 2100000, guid: 4b4925becaeec6349a2a2b5c164602b6, type: 2}
   skinColors:
-  - {r: 0.49109256, g: 0.4879871, b: 0.49495357, a: 1}
+  - {r: 0.48853856, g: 0.48686427, b: 0.4945015, a: 1}
   bodyYaw: 180
   bodyYOffset: -0.022049997
   bodyZOffset: 0
@@ -65,17 +65,17 @@ MonoBehaviour:
   trackRear: 1.375
   tyreRadiusRear: 0.315
   tyreWidthRear: 0.17400002
-  lowerBodyWidth: 1.782898
-  cowlZ: 0.6837405
-  cowlY: 0.8828965
+  lowerBodyWidth: 1.794
+  cowlZ: 0.71188426
+  cowlY: 0.8819524
   noseZ: 2.105
-  roofY: 1.3008446
-  headLamp: {x: 0.5526984, y: 0.60314995, z: 1.9743769}
-  headLampNormal: {x: -0.8601563, y: -0.4033369, z: 0.31217048}
-  headLampSize: {x: 0.46355346, y: 0.28}
-  tailLamp: {x: 0.53888583, y: 0.6249937, z: -2.2930107}
-  tailLampNormal: {x: 0.029574582, y: 0.11523442, z: -0.992898}
-  tailLampSize: {x: 0.3633205, y: 0.16097406}
+  roofY: 1.3007735
+  headLamp: {x: 0.55614, y: 0.6031444, z: 1.9824057}
+  headLampNormal: {x: -0.83183134, y: -0.4479928, z: 0.3276569}
+  headLampSize: {x: 0.46644, y: 0.28}
+  tailLamp: {x: 0.5538229, y: 0.62570405, z: -2.2653744}
+  tailLampNormal: {x: 0.9818425, y: 0.14316432, z: -0.12445555}
+  tailLampSize: {x: 0.35350233, y: 0.14083633}
   lampsUpMesh: {fileID: 0}
   headLampUp: {x: 0, y: 0, z: 0}
   headLampUpNormal: {x: 0, y: 0, z: 1}
@@ -99,6 +99,6 @@ MonoBehaviour:
   engineDownpipe: {x: 0, y: 0, z: 0}
   engineDownpipeSide: 0
   kitMounts: []
-  colliderCenter: {x: 0, y: 0.73945, z: -0.14649999}
-  colliderSize: {x: 1.6313517, y: 1.0467, z: 4.300365}
-  blobSize: {x: 2.1751356, y: 4.8182106}
+  colliderCenter: {x: 0, y: 0.739443, z: -0.14649999}
+  colliderSize: {x: 1.64151, y: 1.0466874, z: 4.300365}
+  blobSize: {x: 2.1886802, y: 4.8182106}
