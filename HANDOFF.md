@@ -254,6 +254,82 @@ OLD by kind (stations | m | worst): HEAVY own ground / embankment toe 3,834 | 11
 
 **Open after round 2:** the skew-corner choice at x10 (panels on the verge, or a bed corner at the lane's edge); the 12 stations of item 1; the kerbs and islands drawn across the rails after the hook (unchanged: for the merge); ground over 1 m above the profile (unchanged); a tile-edge station can sit under the drawn ground; the as-built tree rule's limit above; the worst-five sheets of round 1 not re-shot.
 
+## RAIL-1215 ROUND 3 (12-15 09:08-11:05, the owner's rejection of round 2's look; on top of mountain-nm b527e51c; edit mode only; `<scratch>` as above)
+
+**The owner, on `sheets2\5_twelve_crossings_beside_NEW.png`:** "This is not how railroad tracks are built. They don't dramatically move up and down to meet a surface."
+
+**THE CAUSE.** Three passes made the TRACK follow the ground: PC125's "the bed never under the ground beside a crossing's eased approach" (the rail top jumped to verge + 0.32 m at the first station off the pavement: his ramp), PC125's clamp of the line to never more than 0.15 m under the lattice, and round 1's lift of the bed onto the drawn ground. That is the wrong way round: a railway keeps its grade and the earth is cut and filled to it.
+
+**STATE AT HAND-BACK: PARTLY DONE. The rail top is one smooth line and the crossings are passed level; the keep-checks are NOT all met (table below). `PSX_CITY_RAILFIX` is still the one switch (default ON = round 3; `0` = PC125). `PSX_RAIL_ROUND2=1` (tools only, no LAB row) draws round 2's look for the pictures. Whether round 3 or round 2 goes into a build is the coordinator's call.**
+
+**WHAT ROUND 3 DOES.**
+1. THE RAIL TOP IS ONE LINE, from the solve alone. Nothing at mesh time moves it: the lift, the "never under the ground" pass and the tile-edge lift do not run. Per way: the lattice ground along the way, read on 100 stations past each end along the ways that continue it; a light rail in a street median takes its street's level (rail top 5 cm over the lower carriageway); the crossings' road heights are put into that ground; lattice noise is smoothed off (15 m); THE GRADE'S LIMIT is kept by taking the mean of the highest line under the ground and the lowest line over it that keep half the limit (1 % heavy rail, 2 % light rail: cut and fill in balance); the corners are rounded (30 m). Each crossing is passed LEVEL at the road's height across its band and left by an S-curve long enough for the other half of the limit and for 0.2 % (heavy) / 0.5 % (light) of change of grade a station; two crossings closer than their two curves are joined by one curve. Two ways that meet end to end are brought to one height (and one grade where one runs straight on) by a cubic on the way with the higher id; an end that lies ON another way (a turnout) is tied to that way's height and grade where that way is the longer. A tie adds at most 3 % of grade: what is left stays as a step and is listed. The crossings are judged against PC125's own line, so they are the same crossings as PC125 (223 at grade).
+2. THE GROUND FITS THE TRACK. The bed is 0.35 m of ballast with short shoulders (0.53 m out) on a FORMATION 2.5 m either side of the centre. The tile's ground, paved ground, walks, median beds, walk pavers and banks are CUT out of the formation's corridor wherever they stand over the formation (the lane clip's own subtraction, `CityMeshes.LaneClip.cs`, given the track's bands), and EARTH is laid into the tile's ground bucket (the ground's own grass or paving, world-planar texture, the ground's collider): the formation's floor, a slope 1 : 1.5 up to the natural ground (a CUT, up to 4 m) or down to it (a FILL), an underlay from toe to toe, a face that closes the cut at a crossing's pavement edge and at the end of the dress, and a run-out at a fill's end. The earthwork then goes through the lane clip over each road's WHOLE pavement (shoulders too): none of it stands on a road. NOT cut: any driving-surface slot (a lane, a junction's slab, a yard's or a lot's slab), structures, the kerb bucket, and steep faces (a road's edge skirt, a kerb's face). Two tracks side by side: each corridor ends half way to the other.
+3. THE TRACK IS BUILT LAST in the tile, so the kerbs, corner pans, islands and lot kerbs drawn late are in the ground it cuts (round 1's open item 3).
+4. AT A CROSSING the panels lie as far as the lane lies under their whole width; from there the bed, level, 0.19 m under the road's surface, with the verge and walk cut down to it. A walk is no longer pavement for the rails (round 2 let the rails climb its kerb).
+5. Rails in pavement outside a crossing (pavement drawn 5 cm to 0.7 m over the bed's top at all three seats: a paved median, an apron, a yard's slab near the line's level): heads and flangeways in the pavement, no bed.
+6. Trees, understory and roadside objects keep off the earthwork too (cut and fill).
+
+**LIMITS (from practice; the census counts against them).** Grade: heavy rail 2 %, light rail 4 % (freight main lines are built to 1 to 2.2 %, light rail to 4 to 6 %). Change of grade between two 3 m stations: 0.2 % heavy (a vertical curve of 1,500 m radius), 0.5 % light (600 m); the coordinator's 0.5 % is counted too. Rail top within 9 m of a crossing's pavement edge: 0.10 m. A streetcar follows its street (not limited).
+
+**EDITS OUTSIDE THE THREE RAIL FILES (every hunk):**
+- `Scripts/City/CityMeshes.cs`, 2 hunks in `Build`'s step list: the old call `BuildRail(...)` runs only `if (!CityRail.Round3)`; a new line `if (CityRail.Round3) BuildRail(...)` after `FloorDrawnFlushPads(map, tm)`, just before the ground mesh is made.
+- `Scripts/City/CityMeshes.LaneClip.cs`, 2 hunks: a new `static bool lKeepSteep` (set only by the track's cut in `CityMeshes.Rail.cs`), and in `ClipList`'s steep-face branch `if (drop)` became `if (drop && !lKeepSteep)`. The lane clip itself never sets the flag: its own result is unchanged.
+- `CityMeshes.Rail.cs` CALLS `AddBand`, `ClipBucket`, `LaneClipOn`, `lBands`, `lGrid`, `lSegs`, `lEdges`, `lStations`, `ClipAt`, `ZoneCutOwner`, `LineModel.Extents`, `GroundBucket`, `GroundUV`, `PavedAt` (none edited). `CityElevation.VSmooth.cs` and `CityMeshes.StepFix.cs` untouched.
+
+**MEASURED (final code 8e3462f9 + this hand-off; whole city, 1,617 tiles, 205,221 stations, 614 km; job `<scratch>\r3k`). OLD | round 2 | NEW.**
+
+| what | OLD (PC125) | round 2 | NEW (round 3) | |
+|---|---|---|---|---|
+| heavy rail: steepest grade / pieces over 2 % | 97.86 % / 40,268 of 179,341 | the same solve (its mesh-time lift of up to 1 m came on top) | 8.11 % / 4,357 of 180,374 | better, NOT at the limit |
+| heavy: greatest change of grade a station / over 0.5 % / over 0.2 % | 89.49 % / 19,821 / 35,307 | same | 5.68 % / 288 / 1,441 | better, NOT at the limit |
+| heavy: rail top within 9 m of a pavement edge, greatest / crossings over 0.10 m | 0.68 m / 151 of 152 | same | 0.17 m / 2 of 152 | MET but 2 |
+| heavy: joins of two ways, greatest step / over 2 cm | 1.852 m / 176 of 310 | same | 6.457 m / 10 of 313 | NOT MET (10 listed) |
+| light rail: steepest / over 4 % | 80.88 % / 1,206 of 21,354 | same | 6.04 % / 241 of 21,446 | better, NOT at the limit |
+| light: change of grade, greatest / over 0.5 % | 65.65 % / 2,443 | same | 3.08 % / 163 | better |
+| light: within 9 m, greatest / over 0.10 m | 0.86 m / 70 of 71 | same | 0.12 m / 2 of 71 | MET but 2 |
+| light: joins, greatest / over 2 cm | 0.844 m / 85 of 161 | same | 0.300 m / 4 of 161 | NOT MET (4) |
+| streetcar | follows its street | same | same (unchanged) | |
+| IN THE AIR over 5 cm, heavy | 9,399 stations, worst 5.09 m | 0 | 71 stations (213 m), worst 1.96 m | NOT MET |
+| IN THE AIR, light + streetcar | 3,716 | 0 | 7 (20 m), worst 1.00 m | NOT MET |
+| open bed ends | 1,814 + 466 | 0 | 0 | MET |
+| UNDER the drawn surface over 5 cm, heavy | 520 | 58 | 6,547 stations (19.6 km), worst 2.5 m (the probe's reach) | NOT MET |
+| UNDER, light + streetcar | 906 | 52 | 489 (1.5 km) | NOT MET |
+| steps where two tiles meet | 0 of 2,913 | 0 of 2,924 | 0 of 2,936 | MET |
+| driven surface (rays, 223 at-grade crossings) | - | 223 same (round 1) | 206 same, 17 DIFFER from round 2 | NOT MET |
+| trees, 40 tiles | - | 3,718 | 3,652: 76 off the bed, the earthwork or its reach; 10 differ elsewhere (NOT examined) | NOT MET (10 unexplained) |
+| roadside objects, same tiles | - | - | pole 3, span 4, sign 1 off the track; 0 changed elsewhere | MET |
+| buildings the footprint reaches | 50 | 52 | 66 | worse |
+| crossings by kind | AT-GRADE 223, RAIL-OVER 57, ROAD-OVER 130, BRIDGE-FAULT 100, LOW-DECK 19, HEIGHT-FAULT 4 | same | same | MET |
+
+**WHAT IS NOT RIGHT (open, in the order I would take it):**
+1. SEE-THROUGH PATCHES AT THE ROAD'S EDGE beside the track at 7 of the 12 crossings (x01, x03, x05, x07, x08, x09, x12; specks at x02, x04, x06): the sky's colour shows in a wedge 1 to 2 m long where the cut ground meets the pavement. Cause NOT found. Ruled out by a run each: the kerb bucket (no longer cut), steep faces dropped whole (now kept), the open face at the corridor's end (now closed by an earth face). The owner will see these.
+2. THE BED UNDER THE DRAWN SURFACE at 7,036 stations (21 km). 4,306 of the 6,994 bed-top stations are on a paved YARD or LOT slab (a driving-surface slot): the line is laid to its own grade and the slab is not cut, so the track runs under the pavement there. Cutting the slab was tried (10:00) and withdrawn: it opened trenches through paved yards and a sky hole where a road's own slab lay beside the cut (picture `<scratch>\t3d\a1_drv_NEW.png`, -107, 6643). The slab's builder should grade the slab to the track's line (not in the rail files). The other 2,700: ground of this tile over the bed that the corridor cut left (not examined; picture `<scratch>\t3d\u1_drv_NEW.png`, -15161, -5757: one of two parallel tracks 1.5 m under the other's ground).
+3. PARALLEL TRACKS EACH HAVE THEIR OWN LINE. Two ways side by side differ in level by up to 1.5 m; each corridor is cut off half way to the other, which leaves a step between two formations (the 66 toes "in the air", the 39,188 + 6,923 "bench" stations). A double track should be one formation at one level: the solve should lay parallel ways together.
+4. RAYS: 17 of 223 crossings differ from round 2 (steps of 8 to 74 cm; list in `<scratch>\r3k\rail_probe.txt`, lines with DIFFERS: Old Pineville Road, West Boulevard, East 5th Street, Rodney Street, South Tryon Street, Brookshire Boulevard, North Trade Street, Huntersville-Concord Road, University Pointe Boulevard (35 cm, HIS crossing), Westinghouse Boulevard, North Tryon Street). Putting the earthwork through the lane clip over the whole pavement changed 2 of them; the cause of the rest is NOT found (suspected: earth where no clip band exists, in a junction's zone; not verified).
+5. YARDS AND LOTS LOOK: where the earth is laid in a paved lot it takes grass or paving by the map's answer at each quad's centre: green slopes in a paved lot at x07 and x09.
+6. THE GRADE: 4,357 heavy pieces (2.4 %) are still over 2 %. Places two fixed points force it: w212403340 (1602, 7042) 8.1 % (a 6-station way between two ties), w749812474 (17273, 16403) 7.6 %. Joins left as steps: w602438677 end 1 (-5445.1, 10069.2) 6.46 m; w311021629 and w311021630 end 0 (-14546.9, 5059.8) 2.12 m; w102449693 end 1 (-1058.9, 5259.3) 1.92 m; w101528564 end 1 (-14516.2, 4884.9) 0.45 m; w1003287508 end 1 (-232.4, 4476.9) 0.32 m; light rail w535259378 / w906700773 (-5505.0, -3917.6) 0.30 m. Crossings over 0.10 m within 9 m: Brookshire Boulevard 0.17 m, Old Dowd Road 0.13 m, New Bern Street 0.12 m, Periwinkle Hill Avenue 0.10 m.
+7. NOT RUN in round 3: the cost of the rail step (it now cuts the ground and clips its earth: expect more than round 2's 3.08 ms a tile; NOT measured), the line gate, CityAudit, the self-tests, the LAB check, any play or exe, night, rain. The bake signature changes with the code (every rail tile and its ground rebake).
+
+**PICTURES (`<scratch>\sheets3\`, round 2 | NEW from the same eye, a crop and LOOK FOR on each; EDITOR, noon; every one opened at full size):**
+- `1_x01_beside_R2_NEW.png` Brookshire Blvd: round 2 climbs onto the median island; NEW runs level through a ballast trench in the island; one see-through patch at the trench's left end.
+- `1_x02_beside_R2_NEW.png`: NEW level through; the walk and verge are cut down to it (paved and grass slopes); two specks at the pavement's edge by the signal.
+- `1_x03_beside_R2_NEW.png`: NEW level; a see-through wedge right of the track at the road's edge.
+- `1_x04_beside_R2_NEW.png`: NEW level through, the walk cut down to the track; the signal's mast stands in the cut's slope.
+- `1_x05_beside_R2_NEW.png`: NEW level; see-through patches both sides at the road's edge, and one on the far side.
+- `1_x06_beside_R2_NEW.png` Rodney St: round 2 has rails on a paved lot with no bed; NEW a bed in a cut through the lot; a speck by the signal.
+- `1_x07_beside_R2_NEW.png` Tyvola Rd: NEW level; green slopes in a paved lot; a small see-through wedge at the right.
+- `1_x08_beside_R2_NEW.png` Back Creek Church Rd: round 2's two humps of 0.6 m are gone, both tracks level across road and median; three see-through patches in the median's cuts.
+- `1_x09_beside_R2_NEW.png` N Tryon St: NEW level; green slope in a paved lot; see-through wedges at the right and the far left.
+- `1_x10_beside_R2_NEW.png` Mount Holly Rd: NEW level, panels on the lane only; no patch seen.
+- `1_x11_beside_R2_NEW.png` South Blvd (light rail): NEW level, the ground cut to the left track; no patch seen.
+- `1_x12_beside_R2_NEW.png` University Pointe Blvd (HIS): NEW level through; a grass mound at the road's left edge, a ballast strip along the pavement edge and one see-through patch at the right remain.
+- Sections (an elevation from the road, no perspective, heights about 7 x): `2_x05_section_R2_NEW.png`, `2_x02_section_R2_NEW.png`, `2_x10_section_R2_NEW.png` show it plainly (round 2: the track climbs either side of the road; NEW: one level line through). `2_x12_section_R2_NEW.png` (his) does NOT show a difference: street furniture and the two other tracks fill the slab; judge x12 on the beside sheet and on `4_owner_spot_R2_NEW.png` (his first eye: round 2 ramps up left of the crossing, NEW is level).
+- `3_fill_R2_NEW.png` (-9344, 4554, formation 2.5 m over the ground): NEW an earth embankment in grass under 0.35 m of ballast, trees off it. `3_cut_R2_NEW.png` (-15733, 12288, 2.5 m under): the eye stands inside a tree (a bad eye, my fault): what shows is round 2 riding at ground level and NEW lower with a grass slope behind; not a clean proof.
+- `4_yard_R2_NEW.png`: a no-change check; the yard north of Uptown reads the same.
+
+<!-- round 3 ends -->
+
 <!-- end of RAIL-1215 12-15 -->
 
 # COORDINATOR 12-15 04:55: PC125 SHIPPED (tests clean): Integra v20 + Hatch v12 are in the build and seen in the built game; PSXPerf2 restored
