@@ -395,7 +395,8 @@ namespace PSXRacing.EditorTools
                 // ---- (RAIL-1215) air: every drawn track part against the DRAWN surface under it ----
                 if (Has("air"))
                 {
-                    if (railAB != "new") { RailPass(0); RailAir(map, trims, bld, log, dir, LL, railAB != null ? "OLD" : "ON"); }
+                    bool airNewOnly = System.Environment.GetEnvironmentVariable("PSX_RAIL_AIR_PASS") == "new";   // PSX_RAIL_AB=fix with the census of NEW alone
+                    if (railAB != "new" && !airNewOnly) { RailPass(0); RailAir(map, trims, bld, log, dir, LL, railAB != null ? "OLD" : "ON"); }
                     if (railAB == "fix" || railAB == "new") { RailPass(1); RailAir(map, trims, bld, log, dir, LL, "NEW"); }
                     RailPass(1);
                 }
@@ -764,7 +765,7 @@ namespace PSXRacing.EditorTools
             var grid = new List<int>[N * N]; for (int i = 0; i < grid.Length; i++) grid[i] = new List<int>(16);
             var tv = new List<Vector3>(1 << 16); var tk = new List<byte>(1 << 14);
             var probe = new List<CityRail.AirSample>(8192);
-            var st = new Dictionary<(long, int), (float air, byte airPart, float under, byte underPart, float end, Vector2 p, CityRail.Way w, bool inSample, byte surf, float bench)>();
+            var st = new Dictionary<(long, int), (float air, byte airPart, float under, byte underPart, float end, Vector2 p, CityRail.Way w, bool inSample, byte surf, float bench, bool lane)>();
             int built = 0, holes = 0, samples = 0, outside = 0;
             // a station on a tile's edge is drawn by two tiles (each its own piece): the bed's top there as each drew it
             var seatIn = new Dictionary<(long, int), float>(); var seatOut = new Dictionary<(long, int), float>();
@@ -826,12 +827,12 @@ namespace PSXRacing.EditorTools
                         samples++;
                         if (float.IsNaN(top)) { holes++; continue; }
                         float gap = s.y - top;
-                        float air = 0f, under = 0f, end = 0f, bench = 0f;
+                        float air = 0f, under = 0f, end = 0f, bench = 0f; bool laneHit = false;
                         switch (s.part)
                         {
                             case CityRail.PToe: case CityRail.PKerb: air = gap; break;
                             case CityRail.PEdge: bench = -gap; break;
-                            case CityRail.PSeat: under = -gap; break;
+                            case CityRail.PSeat: under = -gap; if (topK == 1 && gap > 0.02f) laneHit = true; break;   // a bed whose top stands over a driving surface: a bed in a lane
                             case CityRail.PRail: air = gap; under = -gap - 0.04f; break;
                             case CityRail.PPanel: case CityRail.PHead: air = gap; under = -gap; break;
                             case CityRail.PEnd: end = gap; break;
@@ -843,6 +844,7 @@ namespace PSXRacing.EditorTools
                         if (under > r.under) { r.under = under; r.underPart = s.part; }
                         if (end > r.end) r.end = end;
                         if (bench > r.bench) r.bench = bench;
+                        if (laneHit) r.lane = true;
                         st[key] = r;
                     }
                 }
@@ -874,11 +876,11 @@ namespace PSXRacing.EditorTools
                 foreach (bool heavy in new[] { true, false })
                 {
                     var hs = set.Where(x => x.heavy == heavy).ToList();
-                    log.Append(string.Format(inv, "  {0}: IN THE AIR over 5 cm: {1} stations, {2:0} m, worst {3:0.00} m | UNDER the drawn surface over 5 cm: {4} stations, {5:0} m, worst {6:0.00} m | open bed ends over 5 cm high: {7} | a bed EDGE under a slope beside it (a bench; the rails clear): {8} stations\n",
+                    log.Append(string.Format(inv, "  {0}: IN THE AIR over 5 cm: {1} stations, {2:0} m, worst {3:0.00} m | UNDER the drawn surface over 5 cm: {4} stations, {5:0} m, worst {6:0.00} m | open bed ends over 5 cm high: {7} | a bed EDGE under a slope beside it (a bench; the rails clear): {8} stations | a BED OVER A DRIVING SURFACE: {9} stations\n",
                         heavy ? "HEAVY RAIL" : "LIGHT RAIL + STREETCAR",
                         hs.Count(x => x.r.air > 0.05f), hs.Where(x => x.r.air > 0.05f).Sum(x => x.step), hs.Count > 0 ? hs.Max(x => x.r.air) : 0f,
                         hs.Count(x => x.r.under > 0.05f), hs.Where(x => x.r.under > 0.05f).Sum(x => x.step), hs.Count > 0 ? hs.Max(x => x.r.under) : 0f,
-                        hs.Count(x => x.r.end > 0.05f), hs.Count(x => x.r.bench > 0.05f && x.r.under <= 0.05f)));
+                        hs.Count(x => x.r.end > 0.05f), hs.Count(x => x.r.bench > 0.05f && x.r.under <= 0.05f), hs.Count(x => x.r.lane)));
                     foreach (var g in hs.Where(x => x.r.air > 0.05f).GroupBy(x => Cls(x.r.w, x.key.Item2, x.r.airPart) + " / " + partName[x.r.airPart]).OrderByDescending(g => g.Count()))
                         log.Append(string.Format(inv, "      air   {0,-58} {1,5} stations {2,6:0} m, worst {3:0.00} m\n", g.Key, g.Count(), g.Sum(x => x.step), g.Max(x => x.r.air)));
                     foreach (var g in hs.Where(x => x.r.under > 0.05f).GroupBy(x => Cls(x.r.w, x.key.Item2, x.r.underPart) + " / " + partName[x.r.underPart]).OrderByDescending(g => g.Count()))
@@ -902,9 +904,9 @@ namespace PSXRacing.EditorTools
                     log.Append(string.Format(inv, "   {0:0.00} | {1} | {2} | {3} | w{4} i{5} | {6:0.0}, {7:0.0} | {8}\n", x.r.under, partName[x.r.underPart], Cls(x.r.w, x.key.Item2, x.r.underPart), CityRail.KindName(x.r.w.kind), x.key.Item1, x.key.Item2, x.r.p.x, x.r.p.y, LL(x.r.p)));
             using (var sw = new StreamWriter(Path.Combine(dir, $"rail_air_{tag}.tsv")))
             {
-                sw.WriteLine("way\tstation\tline\tx\tz\tlatlon\tair\tairPart\tairClass\tunder\tunderPart\tend\tsample");
-                foreach (var x in rows.Where(x => x.r.air > 0.05f || x.r.under > 0.05f || x.r.end > 0.05f).OrderByDescending(x => x.r.air))
-                    sw.WriteLine(string.Format(inv, "{0}\t{1}\t{2}\t{3:0.0}\t{4:0.0}\t{5}\t{6:0.000}\t{7}\t{8}\t{9:0.000}\t{10}\t{11:0.000}\t{12}", x.key.Item1, x.key.Item2, CityRail.KindName(x.r.w.kind), x.r.p.x, x.r.p.y, LL(x.r.p), x.r.air, partName[x.r.airPart], Cls(x.r.w, x.key.Item2, x.r.airPart), x.r.under, partName[x.r.underPart], x.r.end, x.r.inSample ? 1 : 0));
+                sw.WriteLine("way\tstation\tline\tx\tz\tlatlon\tair\tairPart\tairClass\tunder\tunderPart\tend\tsample\tbedInLane");
+                foreach (var x in rows.Where(x => x.r.air > 0.05f || x.r.under > 0.05f || x.r.end > 0.05f || x.r.lane).OrderByDescending(x => x.r.air))
+                    sw.WriteLine(string.Format(inv, "{0}\t{1}\t{2}\t{3:0.0}\t{4:0.0}\t{5}\t{6:0.000}\t{7}\t{8}\t{9:0.000}\t{10}\t{11:0.000}\t{12}\t{13}", x.key.Item1, x.key.Item2, CityRail.KindName(x.r.w.kind), x.r.p.x, x.r.p.y, LL(x.r.p), x.r.air, partName[x.r.airPart], Cls(x.r.w, x.key.Item2, x.r.airPart), x.r.under, partName[x.r.underPart], x.r.end, x.r.inSample ? 1 : 0, x.r.lane ? 1 : 0));
             }
         }
 

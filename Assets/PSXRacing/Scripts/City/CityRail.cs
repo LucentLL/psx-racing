@@ -863,7 +863,7 @@ namespace PSXRacing.City
                     if (mid.x < min.x || mid.x >= max.x || mid.y < min.y || mid.y >= max.y) continue;
                     byte sa = w.st[i], sb = w.st[i + 1];
                     if (sa == StNone || sb == StNone) continue;
-                    if (FixOn && !w.isBridge && DrawnSurfaceY != null && RoadSurfaceY != null)
+                    if (FixOn && !w.isBridge && DrawnSurfaceY != null && DrawnTopY != null)
                     {
                         // (RAIL-1215) THE TRACK STANDS ON WHAT IS DRAWN: flush where the drawn road is under it, a bed everywhere else
                         if (fxWay != w) { fxWay = w; fxCache.Clear(); }
@@ -1174,7 +1174,18 @@ namespace PSXRacing.City
         static readonly float[] CutHeads = { Gauge * 0.5f + HeadW, Gauge * 0.5f, Gauge * 0.5f - FlangeW, -(Gauge * 0.5f - FlangeW), -Gauge * 0.5f, -(Gauge * 0.5f + HeadW) };
 
         static bool InTileP(Vector2 p) => p.x >= tMin.x && p.x < tMax.x && p.y >= tMin.y && p.y < tMax.y;
-        static bool OnRoad(Vector2 p, float near) => !float.IsNaN(RoadSurfaceY(p, near));
+        /// <summary>The track lies IN pavement at p: the top drawn surface there (about the height `near`) is a driving surface or
+        /// a walk. Ground drawn more than PavedTolM over the pavement (a verge, a raised median, a fill over a road
+        /// below) is what the track stands ON instead.</summary>
+        static bool OnRoad(Vector2 p, float near)
+        {
+            float top = DrawnTopY(p, near + 0.6f, out float pv);
+            return !float.IsNaN(pv) && pv >= top - PavedTolM && pv > near - FlushReachM;
+        }
+        public delegate float DrawnTopFn(Vector2 p, float ceiling, out float pavedY);
+        /// <summary>The tile hook's: the highest drawn surface under the ceiling, and the highest PAVED one (road, walk).</summary>
+        public static DrawnTopFn DrawnTopY;
+        public const float PavedTolM = 0.10f;
         static float WayEps(Way w) { uint h = (uint)(w.id * 2654435761L); h ^= h >> 15; return (h % 5u) * 0.004f; }
         static Vector2 BUs(float s, float across) => new Vector2(s / BallastRepM, across / BallastRepM);
 
@@ -1192,7 +1203,9 @@ namespace PSXRacing.City
             }
             else
             {
-                f.pav = st == StEmbed || OnRoad(p, w.tor[i] - FlushM);   // a streetcar's lane is the map's; a crossing is where the drawn road is
+                // flush only where the MAP has the track in pavement (a crossing's band, a streetcar's lane) AND, for a crossing, the
+                // drawn pavement is really under it; a dressed station keeps its bed whatever is drawn below it (PC125's rule)
+                f.pav = st == StEmbed || (st == StCross && OnRoad(p, w.tor[i] - FlushM));
                 f.lift = 0f;
                 if (!f.pav)
                 {
@@ -1220,10 +1233,9 @@ namespace PSXRacing.City
         /// <summary>Flush on the drawn road; a vertex past its edge (a skew crossing's corner) lies on whatever is drawn there.</summary>
         static float FlushD(Vector2 p, float fallback)
         {
-            float y = RoadSurfaceY(p, fallback - FlushM);
-            if (!float.IsNaN(y)) return y + FlushM;
-            y = DrawnSurfaceY(p, fallback + 0.6f);
-            return !float.IsNaN(y) && y > fallback - 1.0f ? y + FlushM : fallback;
+            float top = DrawnTopY(p, fallback + 0.6f, out float pv);
+            if (!float.IsNaN(pv) && pv >= top - PavedTolM && pv > fallback - FlushReachM) return pv + FlushM;   // in the pavement (a walk too)
+            return !float.IsNaN(top) && top > fallback - 1.0f ? top + FlushM : fallback;                       // past its edge: on what is drawn there
         }
 
         /// <summary>The piece from station i to i+1 with the fix. Returns its ties.</summary>
