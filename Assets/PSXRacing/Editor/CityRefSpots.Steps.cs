@@ -352,6 +352,16 @@ namespace PSXRacing.EditorTools
             foreach (var (tx, tz) in tl) tls.Append(tx).Append(' ').Append(tz).Append('\n');
             File.WriteAllText(Path.Combine(dir, "seat_tiles_" + tag + ".txt"), tls.ToString());
             sb.AppendLine($"   corrected edges {CityElevation.VsSeatClosedList.Count} on {tl.Count} tiles (seat_tiles_{tag}.txt); eases no tried length kept inside the grade-break measure: {CityElevation.VsSeatEaseOver}; ends by the gate's measure {(CityElevation.VsEndFitOn ? "ON" : "OFF (PSX_CITY_STEPFIX_ENDS=0: as round 2)")}: {CityElevation.VsSeatThru} ends eased through a two-arm node, {CityElevation.VsSeatSpans} spans between two runs drawn again, {CityElevation.VsSeatPartedTaken} stations first read as parted taken with an end's ease, {CityElevation.VsSeatTapered} ends and spans weighted (no ease fits: part of PC125's step left)");
+            // (round 3) the solve's own forecast of the line gate's new grade breaks
+            CityElevation.NewBreakCensus(map);
+            var nb = new StringBuilder("edge\troad\ts\tx\tz\tlatlon\tk_new_pct\tk_pc125_pct\tlimit_pct\n");
+            foreach (var b in CityElevation.VsNewBreaks)
+            {
+                var ed = map.edges[b.edge]; var bp = ed.PointAt(b.s);
+                nb.Append(string.Format(StInv, "{0}\t{1}\t{2:0.0}\t{3:0.0}\t{4:0.0}\t{5}\t{6:0.000}\t{7:0.000}\t{8:0.000}\n", b.edge, ed.name, b.s, bp.x, bp.y, CityAudit.LatLon(bp.x, bp.y), b.kNew * 100f, b.kOrg * 100f, b.lim * 100f));
+            }
+            File.WriteAllText(Path.Combine(dir, "newbreaks_" + tag + ".tsv"), nb.ToString());
+            sb.AppendLine($"   the solve's own forecast of new grade breaks (its reading of the gate's measure over the limit where PC125's is not within 24 m, along the {CityElevation.VsChangedEdges} edges the fix changed): {CityElevation.VsNewBreaks.Count} (newbreaks_{tag}.tsv)");
         }
 
         /// <summary>

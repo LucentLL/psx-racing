@@ -1799,6 +1799,59 @@ namespace PSXRacing.City
         static readonly Dictionary<long, float> vsLeft = new Dictionary<long, float>();
         /// <summary>(round 3) PC125's drawn profile of every edge CloseSeats has changed (its knots, before the first change).</summary>
         static readonly Dictionary<int, (float[] s, float[] y)> vsOrigProfile = new Dictionary<int, (float[] s, float[] y)>();
+        /// <summary>(round 3) Where the drawn profile reads over the gate's limit and PC125's did not within 24 m, by the solve's own
+        /// reading of the gate's measure along each changed edge's chain (edge, arc, the measure now, PC125's worst near it, the
+        /// limit: fractions). A FORECAST of the line gate's new grade-break rows for the census tool (tools\city-steps.ps1 -Mode
+        /// seats), worked out on demand: not the gate, and no cost to a city load.</summary>
+        public static readonly List<(int edge, float s, float kNew, float kOrg, float lim)> VsNewBreaks = new List<(int, float, float, float, float)>();
+        public static int VsChangedEdges => vsOrigProfile.Count;
+        static float ChainYOf(CityMap map, CityMap.Edge x, float s, bool orig)
+        {
+            var cur = x;
+            for (int hop = 0; hop < 6; hop++)
+            {
+                if (s >= 0f && s <= cur.length) break;
+                int endX = s < 0f ? 0 : 1; float over = s < 0f ? -s : s - cur.length;
+                int nx = ChainNext(map, cur, endX, out int ne);
+                if (nx < 0)
+                {
+                    float sE = endX == 0 ? 0f : cur.length, sI = endX == 0 ? Mathf.Min(cur.length, 4f) : Mathf.Max(0f, cur.length - 4f);
+                    float yE = orig ? OrigY(cur, sE) : cur.YAt(sE), yI = orig ? OrigY(cur, sI) : cur.YAt(sI);
+                    return yE + (yE - yI) / Mathf.Max(0.5f, Mathf.Abs(sE - sI)) * over;
+                }
+                cur = map.edges[nx]; s = ne == 0 ? over : cur.length - over;
+            }
+            s = Mathf.Clamp(s, 0f, cur.length);
+            return orig ? OrigY(cur, s) : cur.YAt(s);
+        }
+        static float GateK(CityMap map, CityMap.Edge x, float s, bool orig)
+        {
+            float y0 = ChainYOf(map, x, s, orig), yp1 = ChainYOf(map, x, s + 10f, orig), ym1 = ChainYOf(map, x, s - 10f, orig), yp2 = ChainYOf(map, x, s + 20f, orig), ym2 = ChainYOf(map, x, s - 20f, orig);
+            return Mathf.Abs(2f * ((yp1 - y0) / 10f - (y0 - ym1) / 10f) - ((yp2 - y0) / 20f - (y0 - ym2) / 20f));
+        }
+        public static void NewBreakCensus(CityMap map)
+        {
+            VsNewBreaks.Clear();
+            foreach (var kv in vsOrigProfile)
+            {
+                var e = map.edges[kv.Key];
+                float mph = e.speedKmh > 0 ? e.speedKmh / 1.609344f : e.link ? 35f : VsGateMph[Mathf.Clamp(e.cls, 0, 5)];
+                float lim = Mathf.Clamp(mph <= 40f ? 1.2f - 0.02f * (mph - 20f) : mph <= 50f ? 0.8f - 0.02f * (mph - 40f) : 0.6f - 0.02f * (mph - 50f), 0.2f, 1.2f) * 0.01f;
+                int nl = Mathf.FloorToInt(e.length); float lastS = -100f;
+                for (int t = 0; t <= nl; t++)
+                {
+                    float kN = GateK(map, e, t, false);
+                    if (kN <= lim) continue;
+                    float kO = 0f;
+                    for (int d = -24; d <= 24 && kO <= lim; d += 2) kO = Mathf.Max(kO, GateK(map, e, t + d, true));
+                    if (kO > lim) continue;   // PC125 has its own break there
+                    bool peak = true;
+                    for (int d = -6; d <= 6 && peak; d++) if (d != 0 && GateK(map, e, t + d, false) > kN) peak = false;
+                    if (!peak || t - lastS < 12f) continue;
+                    lastS = t; VsNewBreaks.Add((e.index, t, kN, kO, lim));
+                }
+            }
+        }
         static void SaveOrig(CityMap.Edge e)
         {
             if (vsOrigProfile.ContainsKey(e.index)) return;
