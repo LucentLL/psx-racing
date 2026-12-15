@@ -371,7 +371,7 @@ namespace PSXRacing.EditorTools
                     {
                         float sS = Mathf.Clamp(s - Mathf.Sign(back) * 30f, 0f, e.length);
                         var pS = e.PointAt(sS);
-                        float yS = e.YAt(s) + 1.2f;
+                        float yS = e.YAt(s) + 0.3f;
                         places.Add((f[0] + "s", "section", at, new Vector3(pS.x, yS, pS.y), new Vector3(at.x, yS, at.y)));
                     }
                     // (round 2) and one from beside the track, past the pavement's edge, looking back at where the bed meets the road
@@ -880,7 +880,7 @@ namespace PSXRacing.EditorTools
             }
         }
 
-        /// <summary>(round 3) A SECTION of a crossing: an elevation from the road, no perspective, 36 m wide and 5 m tall (heights drawn
+        /// <summary>(round 3) A SECTION of a crossing: an elevation from the road, no perspective, 36 m wide and 3 m tall (heights drawn
         /// 4 times larger than lengths), of the slab of world 18 to 44 m ahead (the eye stands 30 m before the rails): the rail top's
         /// line either side of the road against the road's surface, without the street's furniture in front.</summary>
         static void ShootSection(string dir, string name, Vector3 pos, Quaternion rot)
@@ -893,7 +893,7 @@ namespace PSXRacing.EditorTools
             cam.backgroundColor = new Color(0.72f, 0.78f, 0.86f);
             cam.orthographic = true;
             cam.nearClipPlane = 18f; cam.farClipPlane = 44f;
-            cam.projectionMatrix = Matrix4x4.Ortho(-18f, 18f, -2.5f, 2.5f, 18f, 44f);
+            cam.projectionMatrix = Matrix4x4.Ortho(-18f, 18f, -1.5f, 1.5f, 18f, 44f);
             var rt = new RenderTexture(W, H, 24);
             cam.targetTexture = rt;
             cam.Render();
@@ -971,6 +971,8 @@ namespace PSXRacing.EditorTools
             var tv = new List<Vector3>(1 << 16); var tk = new List<byte>(1 << 14); var tslot = new List<short>(1 << 14);
             // (round 2) a bed whose top stands over a surface of the roads mesh: the slot of that surface and how far under the bed's top it lies
             var laneInfo = new Dictionary<(long, int), (short slot, float gap)>();
+            var underBy = new Dictionary<string, int>();
+            string[] partName0 = { "shoulder toe", "bed edge", "bare rail", "crossing panel", "flush rail head", "median kerb foot", "bed end", "bed top at the rails" };
             var probe = new List<CityRail.AirSample>(8192);
             var st = new Dictionary<(long, int), (float air, byte airPart, float under, byte underPart, float end, Vector2 p, CityRail.Way w, bool inSample, byte surf, float bench, bool lane)>();
             int built = 0, holes = 0, samples = 0, outside = 0;
@@ -1056,6 +1058,7 @@ namespace PSXRacing.EditorTools
                         if (r.w == null) { r.w = s.w; r.p = s.w.p[s.i]; r.inSample = inS; }
                         if (air > r.air) { r.air = air; r.airPart = s.part; r.surf = topK; }
                         if (under > r.under) { r.under = under; r.underPart = s.part; }
+                        if (under > 0.05f) { string uk = surfName[topK] + (topSlot >= 0 ? " / " + (CityMeshes.RoadSlot(topSlot, out int upr, out int usf) ? "driving surface (profile " + upr + ", surface " + usf + ")" : ((CityMeshes.Slot)topSlot).ToString()) : "") + " over a " + partName0[s.part]; underBy.TryGetValue(uk, out int ubN); underBy[uk] = ubN + 1; }
                         if (end > r.end) r.end = end;
                         if (bench > r.bench) r.bench = bench;
                         if (laneHit) { r.lane = true; if (!laneInfo.TryGetValue(key, out var li) || gap < li.gap) laneInfo[key] = (topSlot, gap); }
@@ -1103,6 +1106,8 @@ namespace PSXRacing.EditorTools
                         log.Append(string.Format(inv, "      end   {0,-58} {1,5} ends, highest {2:0.00} m\n", g.Key, g.Count(), g.Max(x => x.r.end)));
                 }
             }
+            log.Append($" {tag} UNDER, BY WHAT STANDS OVER THE PART (samples, not stations):\n");
+            foreach (var kv in underBy.OrderByDescending(kv => kv.Value).Take(12)) log.Append($"      {kv.Value,7} {kv.Key}\n");
             // (round 2) WHAT THE ROADS-MESH COLUMN IS: by slot, by the map's road there, and its longest runs
             {
                 string SlotName(short sl)

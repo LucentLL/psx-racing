@@ -62,8 +62,15 @@ namespace PSXRacing.City
             long before = LaneClipDropped + LaneClipCut;
             lCeiling = false;
             foreach (var s in new[] { Slot.Ground, Slot.Pavement, Slot.Sidewalk, Slot.MedianBed, Slot.WalkPaver }) ClipBucket(buckets[(int)s], "rail:" + s);
-            ClipBucket(kerbBucket, "rail:kerbs");
+            // (the kerb bucket is the faces UNDER the pavement's edge: they close the road's edge over the formation, and the lane clip drops a steep face whole, which opened the edge beside the corridor: left alone)
             ClipBucket(bankBucket, "rail:banks");
+            // a yard's or a lot's slab (drawn in the junction slab's driving-surface slots) standing over the formation, where the map has
+            // no road near: cut too. A lane is never cut.
+            lBands.Clear(); foreach (var l in lGrid.Values) l.Clear();
+            foreach (var b in bands) if (b.yard) AddBand(b.a, b.b, b.c, b.d, b.y + LaneClipBelowM, min, max);
+            if (lBands.Count > 0)
+                for (int si = 0; si < buckets.Length; si++)
+                    if (RoadSlot(si, out int prof, out _) && prof == JunctionProfile) ClipBucket(buckets[si], "rail:yard slab");
             RailCutTris += LaneClipDropped + LaneClipCut - before;
             lBands.Clear(); foreach (var l in lGrid.Values) l.Clear();
             railGroundGathered = false; railRoadGathered = false;

@@ -65,7 +65,7 @@ namespace PSXRacing.City
         /// still be crossed at grade (the track comes to it over a longer curve).</summary>
         public const float BaseGradeShare = 0.5f, FaultR3M = 1.5f;
         public const int BaseReachN = 100;
-        public struct Band { public Vector2 a, b, c, d; public float y; }
+        public struct Band { public Vector2 a, b, c, d; public float y; public bool yard; }   // yard: no road of the map near: a slab inside it is a yard's or a lot's
         /// <summary>The tile hook's (round 3): cut the tile's ground, walks, medians, kerbs and banks out of these plan quads wherever they
         /// stand over the quad's level; lay one quad of earth (world corners) into the tile's ground.</summary>
         public static System.Action<List<Band>> CutGround;
@@ -726,6 +726,9 @@ namespace PSXRacing.City
                     m0 = -sM - sW;
                 }
                 float len = Lb * L;
+                // never a ramp: what cannot be made up at 3 % of added grade stays as a step at the join (the census lists it)
+                delta = Mathf.Clamp(delta, -0.03f * len / 1.5f, 0.03f * len / 1.5f);
+                m0 = Mathf.Clamp(m0, -0.02f, 0.02f);
                 for (int k = 0; k < Lb; k++)
                 {
                     float t = k / (float)Lb;
@@ -1014,7 +1017,7 @@ namespace PSXRacing.City
             footNow.feet.Add(new Foot { a = a, b = b, aL = aL, bL = bL, aR = aR, bR = bR, r = r });
         }
         /// <summary>How far past the footprint a tree's foot is still taken out (its trunk and root flare).</summary>
-        public const float TreeSlopePadM = 0.6f;
+        public const float TreeSlopePadM = 1.2f;
 
         static float SegDist2(Vector2 p, Vector2 a, Vector2 b)
         {
@@ -1643,7 +1646,7 @@ namespace PSXRacing.City
         {
             float top = DrawnTopY(p, fallback + 0.6f, out float pv);
             if (!float.IsNaN(pv) && pv >= top - PavedTolM && pv > fallback - FlushReachM) return pv + FlushM;   // in the pavement (a walk too)
-            if (Round3) return fallback;   // (round 3) past the pavement's edge a flush part keeps the road's level: it does not climb onto a verge or drop into the cut
+            if (Round3 && !flushLie) return fallback;   // (round 3) past the pavement's edge a flush part keeps the road's level: it does not climb onto a verge or drop into the cut
             return !float.IsNaN(top) && top > fallback - 1.0f ? top + FlushM : fallback;                       // past its edge: on what is drawn there
         }
 
@@ -1852,6 +1855,8 @@ namespace PSXRacing.City
         static readonly List<Plan> plans = new List<Plan>(512);
         static readonly List<Ext> exts = new List<Ext>(1024);
         static readonly List<Band> bands = new List<Band>(512);
+        /// <summary>A streetcar's rails lie on whatever its street is drawn as (a deck, a slab the map has no road at): as round 2.</summary>
+        static bool flushLie;
         /// <summary>Planning a piece the NEXT tile lays (its middle stands outside this tile) whose corridor reaches in: its band alone.</summary>
         static bool planBandOnly;
         const float ShoulderRun = BedRise * SlopeRun;
@@ -1936,7 +1941,14 @@ namespace PSXRacing.City
             r = FormHalf; y = F; hard = false;
             float g = DrawnTopY(p + d * FormHalf, F + CutMaxM, out float pv);
             if (float.IsNaN(g)) return;
-            if (!float.IsNaN(pv) && pv >= g - PavedTolM) { hard = true; r = BedHalf + ShoulderRun; return; }
+            if (!float.IsNaN(pv) && pv >= g - PavedTolM)
+            {
+                // pavement at the formation's edge. A lane (the map has a road here), or a slab the bed stands ON: no earth, the shoulder
+                // stands on it. A yard's or a lot's slab standing OVER the formation is cut like the ground (the hook cuts it too)
+                bool lane = true;
+                if (rMap != null) { Roads(rMap, p + d * FormHalf, out _, out float pastQ, out _, out _, out _); lane = pastQ < LaneMapM; }
+                if (lane || pv <= F + 0.10f) { hard = true; r = BedHalf + ShoulderRun; return; }
+            }
             float x;
             if (g < F - 0.03f)
             {
@@ -1949,6 +1961,8 @@ namespace PSXRacing.City
                 }
                 for (int it = 0; it < 4 && x > 0.2f && OnRoad(p + d * (FormHalf + x), F - h); it++) x *= 0.5f;
                 r = FormHalf + x; y = F - h;
+                float gf = DrawnSurfaceY(p + d * r, F + 0.3f);   // the toe at the height of the ground under it, wherever the search ended
+                if (!float.IsNaN(gf)) y = Mathf.Min(F - 0.03f, gf);
             }
             else
             {
@@ -1988,7 +2002,7 @@ namespace PSXRacing.City
             // (at the pavement's edge 0.3 m back onto the road, so the kerb and verge along that edge go too; driving surfaces are never cut)
             Vector2 pa = A.p, pb = B.p;
             float inset = planBandOnly ? 0.4f : 0.1f;   // a piece the next tile lays: cut a little less than it fills, never more
-            bands.Add(new Band { a = pa + A.n * (ea.rL - inset), b = pb + B.n * (eb.rL - inset), c = pb - B.n * (eb.rR - inset), d = pa - A.n * (ea.rR - inset), y = Mathf.Min(FA, FB) + 0.02f });
+            bands.Add(new Band { a = pa + A.n * (ea.rL - inset), b = pb + B.n * (eb.rL - inset), c = pb - B.n * (eb.rR - inset), d = pa - A.n * (ea.rR - inset), y = Mathf.Min(FA, FB) + 0.02f, yard = A.past >= LaneMapM && B.past >= LaneMapM });
         }
 
         /// <summary>The piece from station i to i+1, planned. FLUSH (panels, heads) as far as the track's centre lies on the lane; the BED
@@ -1998,6 +2012,7 @@ namespace PSXRacing.City
         static void PlanPiece(Way w, int i)
         {
             int j = i + 1;
+            flushLie = w.kind == KTram;
             var fa = FxAt(w, i); var fb = FxAt(w, j);
             var A = StnAt(w, i, fa, 0f); var B = StnAt(w, j, fb, 0f);
             bool panels = w.kind != KTram && w.st[i] == StCross && w.st[j] == StCross && !w.mouth[i] && !w.mouth[j];
@@ -2048,6 +2063,7 @@ namespace PSXRacing.City
         static int EmitPlan(Plan pl)
         {
             var w = pl.w; var A = pl.A; var B = pl.B;
+            flushLie = w.kind == KTram;
             if (pl.flush) { FxFlush(w, A, B, pl.panels); return 0; }
             var ea = exts[pl.ext]; var eb = exts[pl.ext + 1];
             float ya = A.tor - TorOverBed, yb = B.tor - TorOverBed, FA = ya - BedRise, FB = yb - BedRise;
@@ -2069,7 +2085,7 @@ namespace PSXRacing.City
                 float fAL = Mathf.Min(ea.hardL ? sh : FormHalf, ea.rL), fAR = Mathf.Min(ea.hardR ? sh : FormHalf, ea.rR), fBL = Mathf.Min(eb.hardL ? sh : FormHalf, eb.rL), fBR = Mathf.Min(eb.hardR ? sh : FormHalf, eb.rR);
                 EarthQuad(W3(A.p + A.n * fAL, FA), W3(B.p + B.n * fBL, FB), W3(B.p - B.n * fBR, FB), W3(A.p - A.n * fAR, FA));
                 // under everything, from toe to toe: wherever the ground was cut out, nothing shows through
-                float uA = Mathf.Min(FA, Mathf.Min(ea.yL, ea.yR)) - 0.12f, uB = Mathf.Min(FB, Mathf.Min(eb.yL, eb.yR)) - 0.12f;
+                float uA = Mathf.Min(FA, Mathf.Min(ea.yL, ea.yR)) - 0.04f, uB = Mathf.Min(FB, Mathf.Min(eb.yL, eb.yR)) - 0.04f;
                 EarthQuad(W3(A.p + A.n * ea.rL, uA), W3(B.p + B.n * eb.rL, uB), W3(B.p - B.n * eb.rR, uB), W3(A.p - A.n * ea.rR, uA));
                 for (int side = 0; side < 2; side++)
                 {
@@ -2108,13 +2124,11 @@ namespace PSXRacing.City
                  BUs(S.s, BedHalf), BUs(S.s, -BedHalf), BUs(S.s + ShoulderRun, -BedHalf), BUs(S.s + ShoulderRun, BedHalf));
             T = T0;
             if (EarthQuad == null) return;
-            EarthSide0(S.p, along, F, out float r, out float ye, out bool hard);
-            if (hard) return;
-            float fl = e.hardL ? BedHalf + ShoulderRun : FormHalf, fr = e.hardR ? BedHalf + ShoulderRun : FormHalf, bench = ShoulderRun + 0.3f;
-            if (ye < F - 0.001f) { r += 0.3f; ye -= 0.3f / EarthRun; }
-            r = Mathf.Max(r, bench + 0.1f);
+            // the formation's bench under the ballast's end, where no lane lies (nothing of the earthwork is ever laid on a lane)
+            float fl = Mathf.Min(e.hardL ? BedHalf + ShoulderRun : FormHalf, e.rL), fr = Mathf.Min(e.hardR ? BedHalf + ShoulderRun : FormHalf, e.rR), bench = ShoulderRun + 0.3f;
+            Vector2 q0 = S.p + along * bench;
+            if (OnRoad(q0, F + 0.5f) || OnRoad(q0 + S.n * fl, F + 0.5f) || OnRoad(q0 - S.n * fr, F + 0.5f) || Paved(q0, F + 0.5f, out _)) return;
             EarthQuad(W3(S.p + S.n * fl, F), W3(S.p - S.n * fr, F), W3(S.p - S.n * fr + along * bench, F), W3(S.p + S.n * fl + along * bench, F));
-            EarthQuad(W3(S.p + S.n * fl + along * bench, F), W3(S.p - S.n * fr + along * bench, F), W3(S.p - S.n * fr + along * r, ye), W3(S.p + S.n * fl + along * r, ye));
         }
 
         /// <summary>The ties and the two rails of a dressed piece (as FxDressed lays them).</summary>
