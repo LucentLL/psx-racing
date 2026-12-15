@@ -239,9 +239,11 @@ namespace PSXRacing.Devices
         public void Enter(Canvas canvas, float designHeight, bool moveIn, string backLabel, Action back)
         {
             if (device == null || canvas == null) return;
+            // The scene's light is read BEFORE the stage's lamps are lit: with no sun named, the scene's
+            // "sun" is its brightest lamp, and once lit that would be the stage's own key.
+            Borrow();
             gameObject.SetActive(true);
             cam.enabled = true;
-            Borrow();
             Physics.SyncTransforms();
             onBack = back;
             BuildChrome(backLabel);
