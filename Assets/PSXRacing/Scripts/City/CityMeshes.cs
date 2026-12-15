@@ -2443,7 +2443,7 @@ namespace PSXRacing.City
             stepPhase = 5; stepItem = -1; stepPart = 0;
             BuildCulverts(map, trims, tm, min, max);
             tm.noiseWalls = CityNoiseWalls.BuildTile(map, trims, buildings, tm, min, max);   // (noise walls 12-01) CityNoiseWalls.cs
-            BuildRail(map, trims, buildings, tm, min, max);   // (city rail 12-04) CityRail.cs, after the roads: crossings read the drawn surface
+            if (!CityRail.Round3) BuildRail(map, trims, buildings, tm, min, max);   // (city rail 12-04) CityRail.cs, after the roads: crossings read the drawn surface (RAIL-1215 round 3 builds it last, below)
             Phase(5);
             yield return 0;
             stepPhase = 6; stepItem = -1; stepPart = 0;
@@ -2479,6 +2479,7 @@ namespace PSXRacing.City
             stepItem = 0;
             if (GroundFixOn) foreach (var _ in GroundUnderDropSteps(map, tm, tx, tz)) yield return 0;   // (city faults 12-07) no lattice drawn under a road, walk or building (CityMeshes.GroundFix.cs)
             FloorDrawnFlushPads(map, tm);   // (city faults B2) the strip centres' raised walks, after every pass that reads the ground (CityMeshes.FloorDrawn.cs)
+            if (CityRail.Round3) BuildRail(map, trims, buildings, tm, min, max);   // (RAIL-1215 round 3) the track LAST: it cuts the finished ground, kerbs, walks and islands to its formation and lays its earthwork into the ground, so every pass above has drawn what it draws
             tm.ground = MeshFrom("ground", new[] { Slot.Ground, Slot.Pavement, Slot.Sidewalk, Slot.MedianBed, Slot.WalkPaver }, out var gSlots, false);
             tm.groundSlots = gSlots;
             yield return 0;

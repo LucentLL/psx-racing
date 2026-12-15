@@ -32,13 +32,52 @@ namespace PSXRacing.City
             railTileMin = min;
             CityRail.RoadSurfaceY = RailRoadSurfaceY;
             CityRail.DrawnSurfaceY = RailDrawnSurfaceY; CityRail.DrawnTopY = RailDrawnTopY;
+            CityRail.CutGround = RailCutGround; CityRail.EarthQuad = RailEarthQuad; railMap = map;
             try { tm.rail = CityRail.BuildTile(map, trims, buildings, tm, min, max); }
             finally
             {
-                CityRail.RoadSurfaceY = null; CityRail.DrawnSurfaceY = null; CityRail.DrawnTopY = null;
+                CityRail.RoadSurfaceY = null; CityRail.DrawnSurfaceY = null; CityRail.DrawnTopY = null; CityRail.CutGround = null; CityRail.EarthQuad = null;
                 railRoadTris.Clear(); foreach (var l in railRoadGrid) l.Clear();
                 railGroundTris.Clear(); railGroundPaved.Clear(); foreach (var l in railGroundGrid) l.Clear();
             }
+        }
+
+        // ---- (RAIL-1215 round 3) THE GROUND COMES TO THE TRACK ------------------------------------------------
+        static CityMap railMap;
+        /// <summary>Totals since load (tools): ground triangles the track's corridors dropped or cut, earth quads laid.</summary>
+        public static long RailCutTris, RailEarthQuads;
+
+        /// <summary>The track's corridors (plan quads, each with its formation's level) cut out of the tile's ground, paved ground, walks,
+        /// median beds, walk pavers, kerbs and banks wherever they stand over that level: the lane clip's own subtraction
+        /// (CityMeshes.LaneClip.cs), with the track's bands in place of the lanes'. Driving surfaces and structures are not touched.
+        /// The reads after this see the cut ground.</summary>
+        static void RailCutGround(List<CityRail.Band> bands)
+        {
+            if (bands == null || bands.Count == 0) return;
+            lBands.Clear(); foreach (var l in lGrid.Values) l.Clear();
+            var min = railTileMin; var max = min + new Vector2(TileSize, TileSize);
+            // ClipList cuts what stands at or over (band level - LaneClipBelowM)
+            foreach (var b in bands) AddBand(b.a, b.b, b.c, b.d, b.y + LaneClipBelowM, min, max);
+            if (lBands.Count == 0) return;
+            long before = LaneClipDropped + LaneClipCut;
+            lCeiling = false;
+            foreach (var s in new[] { Slot.Ground, Slot.Pavement, Slot.Sidewalk, Slot.MedianBed, Slot.WalkPaver }) ClipBucket(buckets[(int)s], "rail:" + s);
+            ClipBucket(kerbBucket, "rail:kerbs");
+            ClipBucket(bankBucket, "rail:banks");
+            RailCutTris += LaneClipDropped + LaneClipCut - before;
+            lBands.Clear(); foreach (var l in lGrid.Values) l.Clear();
+            railGroundGathered = false; railRoadGathered = false;
+        }
+
+        /// <summary>One quad of the track's earthwork (world corners) laid into the tile's ground: its grass, or its paving where the
+        /// ground there is paved; the ground's world-planar texture, the ground's collider.</summary>
+        static void RailEarthQuad(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+        {
+            var cen = (a + b + c + d) * 0.25f;
+            bool paved = railMap != null && PavedAt(railMap, cen.x, cen.z);
+            var o = tileOrigin;
+            GroundBucket(paved).Up(a - o, b - o, c - o, d - o, GroundUV(paved, a.x, a.z), GroundUV(paved, b.x, b.z), GroundUV(paved, c.x, c.z), GroundUV(paved, d.x, d.z));
+            RailEarthQuads++;
         }
 
         // ---- (RAIL-1215) THE DRAWN GROUND: what the track stands on ------------------------------------------
@@ -69,7 +108,8 @@ namespace PSXRacing.City
                 bool ground = si == (int)Slot.Ground || si == (int)Slot.Pavement || si == (int)Slot.Sidewalk || si == (int)Slot.MedianBed || si == (int)Slot.WalkPaver;
                 bool road = RoadSlot(si, out _, out _);
                 if (!ground && !road) continue;
-                RailAddBucket(buckets[si], road || si == (int)Slot.Sidewalk || si == (int)Slot.WalkPaver);
+                // (round 3) a walk is not pavement the rails lie in: the track keeps the road's level through it and the walk is cut to the track
+                RailAddBucket(buckets[si], road || (!CityRail.Round3 && (si == (int)Slot.Sidewalk || si == (int)Slot.WalkPaver)));
             }
             RailAddBucket(kerbBucket, false);
         }

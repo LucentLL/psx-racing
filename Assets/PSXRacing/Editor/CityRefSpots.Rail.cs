@@ -113,7 +113,7 @@ namespace PSXRacing.EditorTools
             bool Has(string p) => phases.Split(',').Contains(p);
             Directory.CreateDirectory(dir);
             var go = new GameObject("~cityRail");
-            bool keepOn = CityRail.On, keepFix = CityRail.FixOn;
+            bool keepOn = CityRail.On, keepFix = CityRail.FixOn, keepR2 = CityRail.Round2Look;
             // (RAIL-1215) PSX_RAIL_AB=fix: every two-pass phase compares PSX_CITY_RAILFIX off (OLD) with on (NEW), the track on
             // in both, instead of the track OFF | ON; =old / =new: that one pass alone (frames, top, air)
             railAB = System.Environment.GetEnvironmentVariable("PSX_RAIL_AB");
@@ -367,6 +367,13 @@ namespace PSXRacing.EditorTools
                     float s0 = Mathf.Clamp(s - back, 0f, e.length);
                     var p0 = e.PointAt(s0);
                     places.Add((f[0], "extra", at, new Vector3(p0.x, e.YAt(s0) + EyeM, p0.y), new Vector3(at.x, e.YAt(s) + (back < 12f ? 0.2f : 1.5f), at.y)));
+                    // (round 3) a SECTION: an elevation (orthographic, 25 m wide) from the road 30 m back, level, so the rail top's line either side of the road shows against the road's surface
+                    {
+                        float sS = Mathf.Clamp(s - Mathf.Sign(back) * 30f, 0f, e.length);
+                        var pS = e.PointAt(sS);
+                        float yS = e.YAt(s) + 1.2f;
+                        places.Add((f[0] + "s", "section", at, new Vector3(pS.x, yS, pS.y), new Vector3(at.x, yS, at.y)));
+                    }
                     // (round 2) and one from beside the track, past the pavement's edge, looking back at where the bed meets the road
                     {
                         CityRail.Way bw = null; int bi = -1; float bd = 60f * 60f;
@@ -413,12 +420,61 @@ namespace PSXRacing.EditorTools
                 string only = System.Environment.GetEnvironmentVariable("PSX_RAIL_ONLY");
                 if (!string.IsNullOrEmpty(only)) places = places.Where(p => only.Split(',').Contains(p.id)).ToList();
 
+                // (round 3) one FILL and one CUT away from any road: the heavy-rail stations whose formation stands most over / under the
+                // natural ground (within 2.5 m), no road within 30 m
+                if (!string.IsNullOrEmpty(only) && (only.Split(',').Contains("fill1") || only.Split(',').Contains("cut1")))
+                {
+                    CityRail.Way wf = null, wc = null; int fi = -1, ci = -1; float fBest = 0.6f, cBest = -0.6f;
+                    foreach (var w in CityRail.Ways)
+                    {
+                        if (w.kind != CityRail.KRail || !w.solved || w.isBridge || w.bridge || w.past == null || w.service != "-") continue;
+                        for (int i = 20; i <= w.n - 20; i += 2)
+                        {
+                            if (w.st[i] != CityRail.StDress || w.past[i] < 1e6f) continue;
+                            float dF = w.tor[i] - CityRail.TorOverBed - CityRail.BedRise - w.g[i];
+                            if ((dF > fBest && dF < 2.5f) || (dF < cBest && dF > -2.5f))
+                            {
+                                // not among buildings: none within 45 m
+                                bool built = false;
+                                for (int dz = -1; dz <= 1 && !built; dz++)
+                                    for (int dx = -1; dx <= 1 && !built; dx++)
+                                    {
+                                        var fl = map.FootprintsInTile(Mathf.FloorToInt(w.p[i].x / CityMeshes.TileSize) + dx, Mathf.FloorToInt(w.p[i].y / CityMeshes.TileSize) + dz);
+                                        if (fl == null) continue;
+                                        foreach (int fpi in fl) { var fp = map.footprints[fpi]; if (fp.pts != null && fp.pts.Length > 0 && (fp.pts[0] - w.p[i]).sqrMagnitude < 45f * 45f) { built = true; break; } }
+                                    }
+                                if (built) continue;
+                            }
+                            if (dF > fBest && dF < 2.5f) { fBest = dF; wf = w; fi = i; }
+                            if (dF < cBest && dF > -2.5f) { cBest = dF; wc = w; ci = i; }
+                        }
+                    }
+                    void AddSide(string id, CityRail.Way w, int i, float dF)
+                    {
+                        if (w == null) return;
+                        var along = new Vector2(w.nrm[i].y, -w.nrm[i].x);
+                        var ep = w.p[i] + w.nrm[i] * 11f - along * 20f;
+                        float gy = CityMeshes.SharedGroundAt(map, trims, bld, ep.x, ep.y);
+                        places.Add((id, "earthwork", w.p[i], new Vector3(ep.x, Mathf.Max(gy, w.tor[i]) + 3.5f, ep.y), new Vector3(w.p[i].x, w.tor[i], w.p[i].y)));
+                        log.Append(string.Format(inv, "PLACE {0}: w{1} i{2} ({3:0.0}, {4:0.0}) {5}: the formation {6:+0.00;-0.00} m against the natural ground\n", id, w.id, i, w.p[i].x, w.p[i].y, LL(w.p[i]), dF));
+                    }
+                    AddSide("fill1", wf, fi, fBest); AddSide("cut1", wc, ci, cBest);
+                }
+                // ---- (round 3) grades: the rail top's own line, OLD | round 2 | NEW ----
+                if (Has("grades"))
+                {
+                    bool f0 = CityRail.FixOn, r0 = CityRail.Round2Look;
+                    CityRail.FixOn = false; CityRail.Round2Look = false; RailGrades(map, trims, bld, log, LL, "OLD (PC125)");
+                    CityRail.FixOn = true; CityRail.Round2Look = true; RailGrades(map, trims, bld, log, LL, "ROUND 2 (the solve's line; its mesh-time lift of up to 1 m is NOT in these numbers)");
+                    CityRail.FixOn = true; CityRail.Round2Look = false; RailGrades(map, trims, bld, log, LL, "NEW");
+                    CityRail.FixOn = f0; CityRail.Round2Look = r0; CityRail.Unsolve(); CityRail.SolveAll(map, trims, bld);
+                }
                 // ---- (RAIL-1215) air: every drawn track part against the DRAWN surface under it ----
                 if (Has("air"))
                 {
                     bool airNewOnly = System.Environment.GetEnvironmentVariable("PSX_RAIL_AIR_PASS") == "new";   // PSX_RAIL_AB=fix with the census of NEW alone
-                    if (railAB != "new" && !airNewOnly) { RailPass(0); RailAir(map, trims, bld, log, dir, LL, railAB != null ? "OLD" : "ON"); }
-                    if (railAB == "fix" || railAB == "new") { RailPass(1); RailAir(map, trims, bld, log, dir, LL, "NEW", places); }
+                    if (railAB != "new" && !airNewOnly) { RailPass(0); RailAir(map, trims, bld, log, dir, LL, railAB == "r2" ? "R2" : railAB != null ? "OLD" : "ON"); }
+                    if (railAB == "fix" || railAB == "new" || railAB == "r2") { RailPass(1); RailAir(map, trims, bld, log, dir, LL, "NEW", places); }
                     RailPass(1);
                 }
 
@@ -687,10 +743,10 @@ namespace PSXRacing.EditorTools
                         for (int pass = 0; pass < 2; pass++)
                         {
                             RailPass(pass);
-                            string tag = railAB != null ? (pass == 1 ? "NEW" : "OLD") : (pass == 1 ? "ON" : "OFF"); if (railAB == "old" && pass == 1) continue; if (railAB == "new" && pass == 0) continue; if (pass == 0 && System.Environment.GetEnvironmentVariable("PSX_RAIL_FRAMES_PASS") == "new") continue;
+                            string tag = railAB != null ? (pass == 1 ? "NEW" : railAB == "r2" ? "R2" : "OLD") : (pass == 1 ? "ON" : "OFF"); if (railAB == "old" && pass == 1) continue; if (railAB == "new" && pass == 0) continue; if (pass == 0 && System.Environment.GetEnvironmentVariable("PSX_RAIL_FRAMES_PASS") == "new") continue;
                             world.EnsureRing(pl.eye, 1);
                             world.EnsureRing(new Vector3(pl.at.x, 0f, pl.at.y), 1);
-                            if (Has("frames")) { Noon(); ShootW(dir, $"{pl.id}_drv_{tag}", pl.eye, Quaternion.LookRotation(pl.look - pl.eye), 0f, 1920, 1080); }
+                            if (Has("frames")) { Noon(); if (pl.kind == "section") ShootSection(dir, $"{pl.id}_drv_{tag}", pl.eye, Quaternion.LookRotation(pl.look - pl.eye)); else ShootW(dir, $"{pl.id}_drv_{tag}", pl.eye, Quaternion.LookRotation(pl.look - pl.eye), 0f, 1920, 1080); }
                             if (Has("near"))
                             {
                                 // a closer look: 40 % of the way in, 6 m up, at the place
@@ -728,10 +784,127 @@ namespace PSXRacing.EditorTools
                 log.Append("tiles built with track this run (last 60):\n  " + string.Join("\n  ", CityRail.TileLog.Skip(System.Math.Max(0, CityRail.TileLog.Count - 60))) + "\n");
             }
             catch (System.Exception ex) { log.AppendLine("FAILED " + ex); Debug.LogException(ex); code = 1; }
-            finally { CityRail.On = keepOn; CityRail.FixOn = keepFix; CityRail.AirProbe = null; Object.DestroyImmediate(go); }
+            finally { CityRail.On = keepOn; CityRail.FixOn = keepFix; CityRail.Round2Look = keepR2; CityRail.AirProbe = null; Object.DestroyImmediate(go); }
             File.WriteAllText(Path.Combine(dir, "rail_probe.txt"), log.ToString());
             Debug.Log("[CityRail]\n" + log);
             if (Application.isBatchMode) EditorApplication.Exit(code);
+        }
+
+        /// <summary>
+        /// (RAIL-1215 round 3) THE RAIL TOP'S OWN LINE, per kind of line, from the solve (every drawn piece, bridges too): the steepest
+        /// grade between two stations, the greatest change of grade from one 3 m piece to the next, the greatest change of rail-top
+        /// height within 9 m (three stations) outside a level crossing's pavement, and the step where two ways meet end to end.
+        /// Limits counted: grade 2 % heavy rail, 4 % light rail; change of grade 0.5 % a station (the coordinator's) and the tighter one
+        /// the curves are laid out to (0.2 % heavy, 0.5 % light); 0.10 m within 9 m of a pavement edge; 2 cm at a join. A streetcar in a
+        /// lane follows its street: listed, no limit.
+        /// </summary>
+        static void RailGrades(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> bld, StringBuilder log, System.Func<Vector2, string> LL, string tag)
+        {
+            var inv = CultureInfo.InvariantCulture;
+            CityRail.On = true; CityRail.Unsolve(); CityRail.SolveAll(map, trims, bld);
+            string[] kn = { "heavy rail", "light rail", "streetcar" };
+            float[] gLim = { 0.02f, 0.04f, 9f }, cLim2 = { 0.002f, 0.005f, 9f };
+            var gMax = new float[3]; var cMax = new float[3]; var eMax = new float[3]; var jMax = new float[3];
+            var nPc = new int[3]; var gOver = new int[3]; var cOver = new int[3]; var cOver2 = new int[3]; var nX = new int[3]; var eOver = new int[3]; var nJ = new int[3]; var jOver = new int[3];
+            var worstG = new List<(float g, CityRail.Way w, int i)>(); var worstE = new List<(float d, CityRail.Crossing c)>(); var worstJ = new List<(float d, CityRail.Way w, int end)>();
+            foreach (var w in CityRail.Ways)
+            {
+                if (!w.Drawn || !w.solved || w.tunnel || w.tor == null) continue;
+                int k = w.kind == CityRail.KRail ? 0 : w.kind == CityRail.KLight ? 1 : 2;
+                float gPrev = float.NaN;
+                for (int i = 0; i < w.n; i++)
+                {
+                    if (w.st[i] == CityRail.StNone || w.st[i + 1] == CityRail.StNone) { gPrev = float.NaN; continue; }
+                    float L = Vector2.Distance(w.p[i], w.p[i + 1]);
+                    if (L < 0.5f) { gPrev = float.NaN; continue; }
+                    float g = (w.tor[i + 1] - w.tor[i]) / L;
+                    nPc[k]++;
+                    if (Mathf.Abs(g) > gMax[k]) gMax[k] = Mathf.Abs(g);
+                    if (Mathf.Abs(g) > gLim[k]) { gOver[k]++; worstG.Add((Mathf.Abs(g), w, i)); }
+                    if (!float.IsNaN(gPrev))
+                    {
+                        float dg = Mathf.Abs(g - gPrev);
+                        if (dg > cMax[k]) cMax[k] = dg;
+                        if (dg > 0.005f) cOver[k]++;
+                        if (dg > cLim2[k]) cOver2[k]++;
+                    }
+                    gPrev = g;
+                }
+                foreach (var c in w.xings)
+                {
+                    if (c.kind != "AT-GRADE" || w.st[(c.i0 + c.i1) / 2] != CityRail.StCross) continue;
+                    float d = 0f;
+                    for (int q = 1; q <= 3; q++)
+                    {
+                        int a = c.i0 - q, b = c.i1 + q;
+                        if (a >= 0 && w.st[a] != CityRail.StNone) d = Mathf.Max(d, Mathf.Abs(w.tor[a] - w.tor[c.i0]));
+                        if (b <= w.n && w.st[b] != CityRail.StNone) d = Mathf.Max(d, Mathf.Abs(w.tor[b] - w.tor[c.i1]));
+                    }
+                    nX[k]++;
+                    if (d > eMax[k]) eMax[k] = d;
+                    if (d > 0.10f) { eOver[k]++; worstE.Add((d, c)); }
+                }
+                for (int end = 0; end < 2; end++)
+                {
+                    int ie = end == 0 ? 0 : w.n;
+                    if (w.st[ie] == CityRail.StNone) continue;
+                    Vector2 q = w.p[ie];
+                    foreach (var o in CityRail.Ways)
+                    {
+                        if (o == w || o.id < w.id || !o.Drawn || !o.solved || o.tunnel || o.tor == null) continue;
+                        if (q.x < o.min.x - 2f || q.y < o.min.y - 2f || q.x > o.max.x + 2f || q.y > o.max.y + 2f) continue;
+                        for (int oe = 0; oe < 2; oe++)
+                        {
+                            int io = oe == 0 ? 0 : o.n;
+                            if (o.st[io] == CityRail.StNone || (o.p[io] - q).sqrMagnitude > 2.25f) continue;
+                            float d = Mathf.Abs(o.tor[io] - w.tor[ie]);
+                            nJ[k]++;
+                            if (d > jMax[k]) jMax[k] = d;
+                            if (d > 0.02f) { jOver[k]++; worstJ.Add((d, w, end)); }
+                        }
+                    }
+                }
+            }
+            log.Append($"RAIL TOP {tag}\n");
+            for (int k = 0; k < 3; k++)
+                log.Append(string.Format(inv, "  {0,-10}: {1} pieces | steepest grade {2:0.00} %, over {3:0} %: {4} | greatest change of grade a station {5:0.00} %, over 0.5 %: {6}, over {7:0.0} %: {8} | {9} level crossings: greatest change of rail top within 9 m of the pavement {10:0.00} m, over 0.10 m: {11} | {12} joins of two ways: greatest step {13:0.000} m, over 2 cm: {14}\n",
+                    kn[k], nPc[k], gMax[k] * 100f, gLim[k] > 1f ? 0f : gLim[k] * 100f, k == 2 ? 0 : gOver[k], cMax[k] * 100f, cOver[k], cLim2[k] > 1f ? 0f : cLim2[k] * 100f, k == 2 ? 0 : cOver2[k], nX[k], eMax[k], eOver[k], nJ[k], jMax[k], jOver[k]));
+            foreach (var x in worstG.OrderByDescending(x => x.g).Take(8))
+                log.Append(string.Format(inv, "    grade {0:0.0} % | {1} w{2} i{3} | {4:0.0}, {5:0.0} | {6}\n", x.g * 100f, CityRail.KindName(x.w.kind), x.w.id, x.i, x.w.p[x.i].x, x.w.p[x.i].y, LL(x.w.p[x.i])));
+            foreach (var x in worstE.OrderByDescending(x => x.d).Take(8))
+                log.Append(string.Format(inv, "    crossing {0:0.00} m within 9 m | {1} w{2} | {3:0.0}, {4:0.0} | {5} '{6}'\n", x.d, CityRail.KindName(x.c.way.kind), x.c.way.id, x.c.at.x, x.c.at.y, LL(x.c.at), x.c.road));
+            foreach (var x in worstJ.OrderByDescending(x => x.d).Take(8))
+            {
+                var q = x.w.p[x.end == 0 ? 0 : x.w.n];
+                log.Append(string.Format(inv, "    join {0:0.000} m | {1} w{2} end {3} | {4:0.0}, {5:0.0} | {6}\n", x.d, CityRail.KindName(x.w.kind), x.w.id, x.end, q.x, q.y, LL(q)));
+            }
+        }
+
+        /// <summary>(round 3) A SECTION of a crossing: an elevation from the road, no perspective, 36 m wide and 5 m tall (heights drawn
+        /// 4 times larger than lengths), of the slab of world 18 to 44 m ahead (the eye stands 30 m before the rails): the rail top's
+        /// line either side of the road against the road's surface, without the street's furniture in front.</summary>
+        static void ShootSection(string dir, string name, Vector3 pos, Quaternion rot)
+        {
+            const int W = 1920, H = 1080;
+            var camGO = new GameObject("~railSection");
+            var cam = camGO.AddComponent<Camera>();
+            cam.transform.SetPositionAndRotation(pos, rot);
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.72f, 0.78f, 0.86f);
+            cam.orthographic = true;
+            cam.nearClipPlane = 18f; cam.farClipPlane = 44f;
+            cam.projectionMatrix = Matrix4x4.Ortho(-18f, 18f, -2.5f, 2.5f, 18f, 44f);
+            var rt = new RenderTexture(W, H, 24);
+            cam.targetTexture = rt;
+            cam.Render();
+            RenderTexture.active = rt;
+            var tex = new Texture2D(W, H, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, W, H), 0, 0);
+            tex.Apply();
+            RenderTexture.active = null;
+            cam.targetTexture = null;
+            File.WriteAllBytes(Path.Combine(dir, name + ".png"), tex.EncodeToPNG());
+            Object.DestroyImmediate(tex); Object.DestroyImmediate(rt); Object.DestroyImmediate(camGO);
         }
 
         static string railAB;
@@ -742,6 +915,13 @@ namespace PSXRacing.EditorTools
         {
             if (railAB == null) { CityRail.On = pass == 1; return; }
             CityRail.On = true;
+            if (railAB == "r2")
+            {
+                // (round 3) round 2's look | NEW, the fix on in both
+                bool want2 = pass == 0;
+                if (!CityRail.FixOn || CityRail.Round2Look != want2) { CityRail.FixOn = true; CityRail.Round2Look = want2; CityRail.Unsolve(); }
+                return;
+            }
             if (CityRail.FixOn != (pass == 1)) { CityRail.FixOn = pass == 1; CityRail.Unsolve(); }
         }
 
