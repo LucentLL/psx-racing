@@ -20,7 +20,7 @@ if ($Mode -eq "pair" -or $Mode -eq "one") {
     $n = $imgs.Count; $W = 960; $H = [int]($W * $imgs[0].Height / $imgs[0].Width)
     $c = if ($Crop) { $Crop.Split(',') | ForEach-Object { [int]$_ } } else { @(0, 0, $imgs[0].Width, $imgs[0].Height) }
     $CH = [int]($W * $c[3] / $c[2])
-    $top = 56; $band = 76
+    $top = 56; $band = if ($n -eq 1) { 170 } else { 76 }
     $bmp = New-Object System.Drawing.Bitmap(($W * $n), ($top + $H + 34 + $CH + $band))
     $g = [System.Drawing.Graphics]::FromImage($bmp); $g.Clear([System.Drawing.Color]::FromArgb(24, 24, 28))
     $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic

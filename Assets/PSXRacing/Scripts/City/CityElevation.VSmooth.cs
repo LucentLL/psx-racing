@@ -980,6 +980,8 @@ namespace PSXRacing.City
                     int n = e.stS.Length;
                     if (n < 2 || e.a == e.b) continue;
                     var c = new float[n]; var has = new bool[n];
+                    var hostSt = new int[n]; var offSt = new float[n];
+                    for (int i = 0; i < n; i++) hostSt[i] = -1;
                     float worst = 0f; int moved = 0;
                     // a station more than VsSeatCloseMaxM off is not one surface with its host (a ramp on its way up to a bridge,
                     // a seat found on the wrong road): the WHOLE edge is left as it is, for the census to list
@@ -997,6 +999,7 @@ namespace PSXRacing.City
                         bool held = off < 0f ? (hc == VsCauseDeck || hc == VsCauseStructure) : (lc == VsCauseDeck || lc == VsCauseStructure);
                         if (held) { if (pass == 0 && Mathf.Abs(off) > VsSeatRedrawTolM) VsSeatHeld++; continue; }
                         c[st] = -off; has[st] = true;
+                        if (hard) { hostSt[st] = h; offSt[st] = off; }
                         if (Mathf.Abs(off) > VsSeatRedrawTolM) { worst = Mathf.Max(worst, Mathf.Abs(off)); moved++; }
                     }
                     if (worst <= VsSeatRedrawTolM) continue;
@@ -1020,6 +1023,27 @@ namespace PSXRacing.City
                     // the correction along the edge, between its controlled stations
                     var ci = new List<int>(n);
                     for (int i = 0; i < n; i++) if (has[i]) ci.Add(i);
+                    bool SeatSpan(int q) => q >= 0 && q + 1 < ci.Count && ci[q + 1] == ci[q] + 1 && hostSt[ci[q]] >= 0 && hostSt[ci[q + 1]] >= 0 && e.stS[ci[q + 1]] - e.stS[ci[q]] >= 1e-3f;
+                    // between two SEATED stations the branch IS its host's drawn surface (a correction run from station to
+                    // station on a smoothstep bent the grade at every station: the line gate's grade-break class rose). Each end
+                    // keeps what its control left of its own offset.
+                    float SeatC(int q, float s)
+                    {
+                        int ia = ci[q], ib = ci[q + 1];
+                        float sa = e.stS[ia], sb = e.stS[ib];
+                        s = Mathf.Clamp(s, sa, sb);
+                        var P = e.PointAt(s);
+                        var Ha = map.edges[hostSt[ia]]; ProjectOn(Ha, P, out float hsa);
+                        float ra = c[ia] + offSt[ia], rb = c[ib] + offSt[ib];
+                        float ya = Ha.YAt(hsa) + ra, yb = ya;
+                        if (hostSt[ib] != hostSt[ia] || Mathf.Abs(rb - ra) > 1e-5f)
+                        {
+                            var Hb = map.edges[hostSt[ib]]; ProjectOn(Hb, P, out float hsb);
+                            yb = Hb.YAt(hsb) + rb;
+                        }
+                        float xt = Mathf.Clamp01((s - sa) / (sb - sa));
+                        return Mathf.Lerp(ya, yb, xt * xt * (3f - 2f * xt)) - e.YAt(s);
+                    }
                     float CAt(float s)
                     {
                         for (int q = 0; q + 1 < ci.Count; q++)
@@ -1027,17 +1051,25 @@ namespace PSXRacing.City
                             int ia = ci[q], ib = ci[q + 1];
                             float sa = e.stS[ia], sb = e.stS[ib];
                             if (s > sb && q + 2 < ci.Count) continue;
+                            if (SeatSpan(q)) return SeatC(q, s);
                             float ca = c[ia], cb = c[ib], d = sb - sa;
-                            if (d < 1e-3f || Mathf.Abs(ca - cb) < 1e-5f) return cb;
-                            float x;
-                            if (ib == ia + 1) x = (s - sa) / d;   // inside a run: over the whole span
+                            if (d < 1e-3f) return cb;
+                            // the grade the correction arrives with from a seated span on either side: the ease starts at the
+                            // run's own grade (C1), not at a corner
+                            float ma = SeatSpan(q - 1) ? (SeatC(q - 1, sa) - SeatC(q - 1, sa - 0.5f)) / 0.5f : 0f;
+                            float mb = SeatSpan(q + 1) ? (SeatC(q + 1, sb + 0.5f) - SeatC(q + 1, sb)) / 0.5f : 0f;
+                            if (Mathf.Abs(ca - cb) < 1e-5f && Mathf.Abs(ma) < 1e-5f && Mathf.Abs(mb) < 1e-5f) return cb;
+                            float L, x, m0, m1;
+                            if (ib == ia + 1) { L = d; x = (s - sa) / L; m0 = ma; m1 = mb; }
                             else
                             {
-                                float L = Mathf.Min(d, Mathf.Max(VsEndEaseMinM, Mathf.Abs(ca - cb) * 100f));
-                                x = Mathf.Abs(ca) >= Mathf.Abs(cb) ? (s - sa) / L : (s - (sb - L)) / L;   // the ease lies against the larger change
+                                L = Mathf.Min(d, Mathf.Max(VsEndEaseMinM, Mathf.Abs(ca - cb) * 100f));
+                                if (Mathf.Abs(ca) >= Mathf.Abs(cb)) { if (s >= sa + L) return cb; x = (s - sa) / L; m0 = ma; m1 = 0f; }   // the ease lies against the larger change
+                                else { if (s <= sb - L) return ca; x = (s - (sb - L)) / L; m0 = 0f; m1 = mb; }
                             }
                             x = Mathf.Clamp01(x);
-                            return ca + (cb - ca) * x * x * (3f - 2f * x);
+                            float x2 = x * x, x3 = x2 * x;
+                            return ca * (2f * x3 - 3f * x2 + 1f) + m0 * L * (x3 - 2f * x2 + x) + cb * (-2f * x3 + 3f * x2) + m1 * L * (x3 - x2);
                         }
                         return 0f;
                     }
@@ -1046,7 +1078,7 @@ namespace PSXRacing.City
                     for (int q = 0; q + 1 < ci.Count; q++)
                     {
                         float sa = e.stS[ci[q]], sb = e.stS[ci[q + 1]];
-                        if (Mathf.Abs(c[ci[q]] - c[ci[q + 1]]) < 1e-5f) continue;
+                        if (!SeatSpan(q) && !SeatSpan(q - 1) && !SeatSpan(q + 1) && Mathf.Abs(c[ci[q]] - c[ci[q + 1]]) < 1e-5f) continue;
                         int pieces = Mathf.Clamp(Mathf.CeilToInt(sb - sa), 2, 160);
                         for (int k = 0; k <= pieces; k++) ks.Add(sa + (sb - sa) * k / pieces);
                     }
