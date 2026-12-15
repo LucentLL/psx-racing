@@ -231,6 +231,8 @@ namespace PSXRacing.EditorTools
                 foreach (var ln in File.ReadLines(Path.Combine(bake, "manifest.txt"))) { if (ln.StartsWith("fingerprint=")) { fp = ln.Substring(12).Trim(); break; } }
                 if (fp != null) { CityTileCache.EditorFingerprint = () => fp; CityTileCache.Reset(); Line("bake " + bake + " taken as this editor's (stamp " + fp.Substring(0, 12) + ")"); }
             }
+            // PSX_FLK_GUARD=0: the fade table's guard off for this run (the OLD side of the long-jump test)
+            if (Env("PSX_FLK_GUARD", "1") == "0") CityTileFade.Guard = false;
             FlickerCheckRunner.OutDir = Env("PSX_FLK_OUT", Path.Combine(ProjectDir, "Flicker", mode));
             try { if (Directory.Exists(FlickerCheckRunner.OutDir)) Directory.Delete(FlickerCheckRunner.OutDir, true); } catch (System.Exception) { }
             Directory.CreateDirectory(FlickerCheckRunner.OutDir);
