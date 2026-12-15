@@ -1,3 +1,127 @@
+
+# RAIL-1215 12-15 07:19-08:22 (agent, branch `city-rail-1215` from mountain-nm 8c42f556; PUSHED, NOT merged, NOT built): "railroad tracks floating in the air all over town" | the track now stands on what is drawn | whole city IN THE AIR over 5 cm: 13,115 stations (39.3 km) -> 0 | switch PSX_CITY_RAILFIX default ON | the build needs a CITY RE-BAKE
+
+**The owner, 12-15 07:13, PC125, CltC7 lap 2, 30 m before checkpoint 3:** "I see railroad tracks floating in the air all over town." His picture: `Reference_Photos\Owner_Reports\2026-12-15_PC125_floating_rails_broken_junctions\1_university_city_circuit_rails_above_the_grass_at_a_crossing.webp`. The place: the light rail's two tracks in the North Tryon median where they cross University Pointe Blvd / Shopping Center Drive, game 5690, 12320 (35.29542,-80.75515), ways w535348700 (stations 19-28) and w557523978 (391-400). His eye: about 5702, 12320.5, looking north-north-west (the tool's `owner1`).
+
+**THE CAUSE (measured, not guessed).** The track was drawn from the line's own smoothed profile and the lattice ground, not from what the tile draws:
+1. Between a crossing's flush band and the first bed station the track was TWO BARE RAILS, a 3 m ramp up to the bed's height (0.45 m here, up to 1.2 m elsewhere) with no ties, no bed, nothing under them (`EmitRails(dress = false)`). At his place 0.67 to 0.73 m of air under them. This and (2) are his picture.
+2. The flush band (panels, heads) ran 1.5 m past the pavement and across the median between two carriageways AT THE ROAD'S HEIGHT, whatever the ground did there: panels 0.24 to 0.27 m over the grass at his place.
+3. All over town: a shoulder's toe went down to the lattice ground read 2.85 m beside the centre (and at most 4 m down), not to the ground drawn under the toe (a verge, a cross slope, a fill): the bed's side ended above the grass. The same for a median bed's kerb foot. This is most of the kilometres.
+4. Where the dress ends (a fault's gap, a way's end) the bed stood open.
+The ground mesh is not the cause: the track never read it.
+
+**THE FIX: `PSX_CITY_RAILFIX` (default ON; `=0` = the track exactly as PC125; LAB row `railfix`, World, BUILT IN; in the bake signature by its PSX_CITY_ prefix, as PSX_CITY_RAIL is).** With it every piece of track is drawn from the tile's DRAWN surfaces (the hook's `DrawnTopY`: the ground bucket with its verges and lots, yards, walks, median beds, the driving surfaces, kerb tops, as they stand when the track is built):
+- FLUSH (panels, or heads and flangeways alone in a junction mouth or a streetcar lane) only where the map has the track in pavement AND the top drawn surface under it is a road or a walk; the piece is split AT THE PAVEMENT'S EDGE (bisected on the drawn surface).
+- EVERYWHERE ELSE ties on a ballast bed. No bare rail off the pavement any more. The bed's top is lifted where the drawn ground at the rails stands over the line's profile (8 cm over it; ground more than 1 m over the profile is left and listed).
+- A shoulder's toe and a median kerb's foot end 0.1 m INSIDE the ground drawn under them (1 : 1.5, up to 12 m down: an embankment), never on a drawn lane or walk (the slope steepens, the bed narrows to 1.3 / 0.95 m on that side).
+- Where the dress ends with nothing after it, the bed slopes down to the ground (an end slope and two corners).
+- Nothing is taken out: the same stations are drawn (track drawn over the 48 cost tiles 14,245 m | 14,245 m). The solve is untouched (crossings by kind identical: AT-GRADE 223, RAIL-OVER 57, ROAD-OVER 48, LOW-DECK 101, BRIDGE-FAULT 100, HEIGHT-FAULT 4). Rail bridges (deck, piers, abutments) are drawn as before.
+- The trees' and roadside objects' rule (`OnBed`, tile-independent) counts the new bed pieces too (`BedPiece`).
+- ROADS FIRST: every height is read from the drawn road and ground at build time, so when STEPS-1215 moves a junction's pavement the track follows with no edit here.
+
+**WHOLE CITY, OLD | NEW** (tool: `CityRefSpots.RunRail`, phase `air`; all 1,617 tiles the drawn kinds of line run through, 204,194 stations = 611.3 km; every drawn part's underside against the highest drawn surface under it in the tile's FINAL ground, roads, kerbs, banks and structure meshes):
+
+| | OLD (PC125) | NEW |
+|---|---|---|
+| HEAVY RAIL in the air over 5 cm | 9,399 stations, 28,153 m, worst 5.09 m | **0** |
+| LIGHT RAIL + STREETCAR in the air over 5 cm | 3,716 stations, 11,108 m, worst 2.28 m | **0** |
+| THE PICTURED KIND: bare rails beside a crossing | 429 stations, 1,283 m (heavy 282, light 101, median 14, streetcar 32), worst 1.74 m | **0** (no bare rail is drawn off the pavement) |
+| THE PICTURED KIND: a crossing's flush band in the air off the pavement | 129 stations, 386 m (+ 107 streetcar heads), worst 0.55 m | **0** |
+| open bed ends over 5 cm high | 1,814 heavy + 466 light | **0** |
+| HEAVY RAIL under the drawn surface over 5 cm | 520 stations, 1,557 m, worst 2.39 m | 55 stations, 165 m, worst 2.48 m (flush parts under a kerb or island drawn later: 42, worst 0.15 m; ground over 1 m above the line's profile: 12; one at 0.07 m) |
+| LIGHT RAIL + STREETCAR under the drawn surface over 5 cm | 906 stations, 2,708 m, worst 2.18 m | 48 stations, 144 m, worst 1.46 m (streetcar heads 31 and crossing flush parts 16, worst 0.15 m; one streetcar station 1.46 m) |
+
+OLD by kind (stations | m | worst): HEAVY own ground / embankment toe 3,834 | 11,487 | 5.09; beside a road toe 3,709 | 11,108 | 1.92; crossing approach toe 697 | 2,088 | 1.42; rail bridge approach toe 658 | 1,970 | 3.72; crossing approach bare rail 282 | 845 | 1.19; end of dress toe 129 | 386 | 2.28; flush band panel 55 | 165 | 0.55; flush band head 35 | 105 | 0.40. LIGHT beside a road toe 1,639 | 4,910 | 1.52; light rail in a median kerb foot 834 | 2,496 | 1.18; own ground toe 300 | 895 | 1.30; crossing approach toe 269 | 806 | 0.64; bridge approach toe 181 | 541 | 0.36; streetcar toe 165 | 481 | 0.44; streetcar flush head 107 | 320 | 0.60; crossing approach bare rail 101 | 303 | 0.73; streetcar bare rail 32 | 93 | 1.74; end of dress toe 20 | 60 | 2.28; flush band head 20 | 60 | 0.49; flush band panel 19 | 56 | 0.27; median toe 15 | 45 | 1.25; median bare rail 14 | 42 | 0.69.
+
+**THE WORST 30 OF THE OLD CENSUS** (all shoulder toes: the bed's side ending over the ground; NEW: every one 0). Columns: m of air | part | the surface under it | kind | line | way station | game x, z | lat,lon
+
+    OLD WORST 30 IN THE AIR (m of air | part | over | class | line | way station | game x, z | lat,lon)
+    5.09 | shoulder toe | ground | own ground / embankment | rail | w311021630 i721 | -12479.5, 5441.2 | 35.233520,-80.954860
+    4.93 | shoulder toe | ground | own ground / embankment | rail | w311021630 i720 | -12482.4, 5441.6 | 35.233520,-80.954900
+    4.64 | shoulder toe | ground | own ground / embankment | rail | w311021630 i821 | -12204.1, 5330.0 | 35.232520,-80.951840
+    4.62 | shoulder toe | ground | own ground / embankment | rail | w323142776 i530 | -12212.5, 5330.4 | 35.232520,-80.951930
+    4.18 | shoulder toe | ground | own ground / embankment | rail | w311021630 i719 | -12485.4, 5442.0 | 35.233530,-80.954930
+    3.86 | shoulder toe | ground | own ground / embankment | rail | w323142776 i531 | -12210.0, 5328.7 | 35.232510,-80.951900
+    3.72 | shoulder toe | ground | rail bridge approach | rail | w16566453 i1670 | -17713.3, 5675.2 | 35.235630,-81.012390
+    3.56 | shoulder toe | ground | own ground / embankment | rail | w311021630 i820 | -12206.5, 5331.8 | 35.232540,-80.951870
+    3.51 | shoulder toe | ground | own ground / embankment | rail | w311021630 i718 | -12488.4, 5442.4 | 35.233530,-80.954960
+    3.11 | shoulder toe | ground | rail bridge approach | rail | w101528542 i997 | -17713.3, 5671.3 | 35.235590,-81.012400
+    3.09 | shoulder toe | ground | own ground / embankment | rail | w323142776 i526 | -12222.4, 5337.2 | 35.232590,-80.952040
+    3.01 | shoulder toe | ground | own ground / embankment | rail | w323142776 i527 | -12219.9, 5335.5 | 35.232570,-80.952010
+    2.94 | shoulder toe | ground | own ground / embankment | rail | w311021630 i815 | -12218.8, 5340.4 | 35.232610,-80.952000
+    2.89 | shoulder toe | ground | rail bridge approach | rail | w211910458 i4052 | 15339.6, 3814.3 | 35.218880,-80.649100
+    2.84 | shoulder toe | ground | rail bridge approach | rail | w48908286 i0 | 770.8, 10210.0 | 35.276430,-80.809230
+    2.81 | shoulder toe | ground | own ground / embankment | rail | w101528566 i549 | -13293.0, 5171.0 | 35.231090,-80.963810
+    2.79 | shoulder toe | ground | own ground / embankment | rail | w101528534 i437 | -13614.3, 5081.5 | 35.230280,-80.967340
+    2.77 | shoulder toe | ground | rail bridge approach | rail | w251657929 i0 | -8315.0, 1043.2 | 35.193950,-80.909100
+    2.69 | shoulder toe | ground | own ground / embankment | rail | w323142776 i429 | -12492.0, 5438.4 | 35.233490,-80.955010
+    2.60 | shoulder toe | ground | own ground / embankment | rail | w311021630 i757 | -12374.6, 5416.4 | 35.233300,-80.953710
+    2.54 | shoulder toe | ground | rail bridge approach | rail | w176265947 i2791 | 823.5, 10291.6 | 35.277160,-80.808650
+    2.54 | shoulder toe | ground | own ground / embankment | rail | w311021630 i766 | -12349.2, 5407.3 | 35.233220,-80.953440
+    2.48 | shoulder toe | ground | rail bridge approach | rail | w16566453 i1669 | -17716.3, 5675.0 | 35.235630,-81.012430
+    2.46 | shoulder toe | ground | own ground / embankment | rail | w535327928 i739 | 6724.8, 9325.0 | 35.268470,-80.743790
+    2.44 | shoulder toe | ground | own ground / embankment | rail | w311021630 i758 | -12371.7, 5415.5 | 35.233290,-80.953680
+    2.42 | shoulder toe | ground | own ground / embankment | rail | w535327928 i740 | 6727.0, 9327.0 | 35.268490,-80.743770
+    2.37 | shoulder toe | ground | own ground / embankment | rail | w311021630 i819 | -12209.0, 5333.5 | 35.232550,-80.951900
+    2.36 | shoulder toe | ground | own ground / embankment | rail | w101528534 i436 | -13617.2, 5080.9 | 35.230280,-80.967370
+    2.36 | shoulder toe | ground | rail bridge approach | rail | w930771090 i124 | -530.8, 4699.2 | 35.226840,-80.823540
+    2.34 | shoulder toe | ground | own ground / embankment | rail | w101528534 i942 | -12203.4, 5354.2 | 35.232740,-80.951840
+
+**THE WORST PLACES LEFT IN NEW** (under the drawn surface; nothing is left in the air):
+
+    NEW WORST 12 UNDER THE DRAWN SURFACE
+    2.48 | bed top at the rails | own ground / embankment | rail | w1391132647 i142 | 15459.4, 14758.3 | 35.317360,-80.647790
+    2.24 | bed top at the rails | own ground / embankment | rail | w101528566 i341 | -13897.9, 5028.0 | 35.229800,-80.970460
+    2.21 | bed top at the rails | own ground / embankment | rail | w101528566 i340 | -13900.9, 5027.7 | 35.229800,-80.970490
+    2.18 | bed top at the rails | own ground / embankment | rail | w102449820 i17 | -2031.5, 5839.8 | 35.237110,-80.840030
+    2.17 | bed top at the rails | own ground / embankment | rail | w101528566 i339 | -13903.9, 5027.4 | 35.229800,-80.970520
+    2.01 | bed top at the rails | own ground / embankment | rail | w370659279 i664 | -13394.6, 11520.3 | 35.288220,-80.964930
+    1.96 | bed top at the rails | own ground / embankment | rail | w370659279 i671 | -13377.5, 11508.2 | 35.288110,-80.964740
+    1.95 | bed top at the rails | own ground / embankment | rail | w370659279 i665 | -13392.2, 11518.6 | 35.288210,-80.964900
+    1.82 | bed top at the rails | own ground / embankment | rail | w1391132647 i143 | 15462.1, 14759.7 | 35.317370,-80.647760
+    1.46 | bed top at the rails | streetcar | tram | w859630932 i238 | -151.8, 3720.3 | 35.218040,-80.819370
+    1.18 | bed top at the rails | own ground / embankment | rail | w16719116 i157 | -12159.6, -7181.8 | 35.119930,-80.951350
+    1.09 | bed top at the rails | own ground / embankment | rail | w16719116 i156 | -12156.9, -7183.1 | 35.119920,-80.951320
+
+**WHAT IS LEFT OVER 5 CM IN NEW, WITH ITS REASON** (every station is in `<scratch>\final2\rail_air_NEW.tsv`; the tool's own lists are quoted below):
+- UNDER, flush heads and panels up to 0.15 m: a kerb, an island or a raised median the tile draws ACROSS the rails AFTER the track is built (corner pans, island solids, lot kerbs, the lane clip: `CityMeshes.Build` runs them after the rail hook), and the streetcar's lane where the road's own later pieces lie over it. These are the 12-04 list "27 at-grade crossings keep a raised kerb or median across the rails" (rays phase today: 27 of 223, unchanged). Not the track's to fix from the files this round may edit: see OPEN 2.
+- UNDER, "bed top at the rails" 1 to 2.5 m: the drawn ground stands more than 1 m over the line's profile (a fill or a cut the lattice has and the line's smoothed profile does not; one streetcar station under a deck's fill). The fix lifts the track up to 1 m only; higher would put a hump in the line. For the solve (the profile), not the mesh.
+- "A bed EDGE under a slope beside it" (a bench cut: the ground beside the line is higher than the bed's edge; the rails are clear) is counted apart and is not a fault of this kind.
+- STEPS WHERE TWO TILES MEET: 2,923 edge stations compared, **42 differ by over 2 cm, worst 0.193 m** (w370659279 i664, game -13394.6, 11520.3). A station on a tile's edge is drawn by two tiles; each lifts it by the ground IT drew, and a tile cannot read its neighbour's ground, so it takes the lift of the piece's other end. OLD has none (no lift). See OPEN 1.
+
+**GATES, OLD | NEW** (edit-mode batch jobs, `PSX_RAIL_AB=fix`: the track on in both passes, the fix off | on; trees, objects, cost, census, pictures and line gate on the final code d9cfcd91; the rays on 50c6a4ca + the ground grid, one step before it: they cannot differ, the track has no collider either way):
+- rays (down-rays every 0.1 m along every lane line 15 m each side of all 223 at-grade crossings): **223 same, 0 differ**; no rail collider. The driven surface is the road's. (48 of the 223 show a step over 2 cm or a hole, the same in both: the roads' own, as on 12-04.)
+- trees and roadside objects, object by object over 40 track tiles (the twelve crossings' tiles among them): trees 4,869 | 4,869, **0 removed, 0 changed**; poles, wire spans, signs, signal poles, street lamps: **0 removed, 0 changed**. Roadside objects are left out of the bed by the same rule as before (`OnTrack`).
+- cost over 48 track tiles, the rail step alone, each tile solved first: **1.08 ms (worst 3.07) | 3.08 ms (worst 8.28)** a tile; rail triangles 3,025 mean (worst 8,552) | 3,028 (worst 8,552); track drawn 14,245 m | 14,245 m. The extra 2 ms a tile is reading the drawn ground (one gather a tile, about 30 lookups a piece); it is paid at the bake (about 3 s over the 1,617 track tiles), never in the baked game. The solve of every way: 6 to 7 s, unchanged. Nothing new appears or vanishes with distance: the track is one mesh of its tile as before.
+- line gate: a box round University City with the owner's crossing in it (game 4900..6500, 11500..13100; 39 road tiles; `tools\city-linegate.ps1 -Box`), fix off | on: SHIFT 22 | 22, SJOG 23 | 23, KINK 26 | 26, WIDTH 6 | 6, CONT 24 | 24, SURFACE 3 | 3, JUNCTION 4 | 4, MEDIAN 2 | 2, STEP 31 | 31, BARRIER 5 | 5, BRIDGE 0 | 0, ALL 146 | 146: **every class equal, none up**. The other track tiles were not gated (the gate reads painted lines, pavement edges, kerbs and barriers; the track's mesh is in none of them and no road file changed).
+- NOT RUN: the whole-city line gate (25-60 min), CityAudit, the self-tests, any play mode or exe (edit mode only this round). Commands: `tools\city-linegate.ps1 -Sandbox <sandbox>`; `-executeMethod PSXRacing.EditorTools.CityAudit.Run`.
+
+**PICTURES** (EDITOR frames, noon; `<scratch>` = `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\roads1215\rail`):
+- `<scratch>\sheets\1_owner_spot_OLD_NEW.png`: his eye, OLD | NEW with the enlarged part and LOOK FOR.
+- `<scratch>\sheets\2_w1a_OLD_NEW.png`, `2_w1b_...`, `3_w2a_...`, `3_w2b_...`, `4_w3a_...`, `4_w3b_...`, `5_w4a_...`, `5_w4b_...`, `6_w5a_...`, `6_w5b_OLD_NEW.png`: the five worst places of the OLD census, each from both sides of the track (45 m beside it, 6 m up).
+- `<scratch>\sheets\7_twelve_crossings_NEW.png` (and `8_twelve_crossings_OLD.png`): twelve at-grade crossings over the city from the driver's seat 22 m before the rails.
+- Frames: `<scratch>\final2\*_drv_OLD.png | *_drv_NEW.png`.
+
+**TOOLS ADDED** (`Editor/CityRefSpots.Rail.cs`, `-executeMethod PSXRacing.EditorTools.CityRefSpots.RunRail`): phase `air` (the census above; `PSX_RAIL_AIR_SCOPE=sample` = the 135 tiles within 6 km of University City + an even 150; `PSX_RAIL_AIR_TILES=tx,tz;...`; `PSX_RAIL_AIR_PASS=new`; writes `rail_air_OLD.tsv` / `rail_air_NEW.tsv`); `PSX_RAIL_AB=fix|old|new` (every two-pass phase compares the fix off | on instead of the track off | on); `PSX_RAIL_EYES=id,eyeX,eyeZ,lookX,lookZ[,up];...` (a frame from any eye). The whole-city census takes 3 minutes a pass.
+
+**FILES:** `Scripts/City/CityRail.cs` (the switch, the Fx* emitters, `BedPiece`, the census's probe), `Scripts/City/CityMeshes.Rail.cs` (the hook hands over the drawn ground), `Editor/CityRefSpots.Rail.cs`, `Scripts/Lab/LabSwitches.cs` (row `railfix`), HANDOFF.md. No road, junction or elevation file is touched.
+
+**THE BUILD NEEDS:** a CITY RE-BAKE (every tile with track changes: 1,617 tiles; the tile cache format is unchanged). No new asset, no texture.
+
+**OPEN**
+1. Steps where two tiles meet (above): to close it, give a tile-edge station a lift both tiles can compute (the ground read along the line only up to the edge, or the rail built from a 3 m skirt of the neighbour's ground).
+2. Kerbs, islands and medians drawn across the rails after the track is built: either move the rail hook in `CityMeshes.Build` to just before the meshes are made (two lines in CityMeshes.cs, outside this round's files; then the flush parts lie on those too), or cut them in the road rebuild.
+3. The ground more than 1 m over the line's profile (13 heavy stations, 1 streetcar): a solve question.
+4. THE EMBANKMENTS ARE NOW AS BIG AS THE GROUND MAKES THEM: where the line's profile stands metres over the drawn ground (worst 2: 4.6 m, a fill between houses at -12204, 5330) the shoulder runs out up to 18 m and covers what stands there. The trees' rule (`OnBed`) takes out trees within 2.85 m of the centre line only, so a tree or a house can stand IN the new slope (seen at worst 2: one conifer, and the houses the OLD bed already ran through). Trees over 40 tiles: 0 changed. Wants either the trees' rule widened to the drawn slope or the profile lowered at such places (the solve).
+5. ONE COLUMN OF THE CENSUS IS NOT A RESULT: 'bed top over a surface of the ROADS mesh' (meant as 'a bed in a lane'; that mesh holds the driving surfaces and the concrete slot). It reads 33,114 stations on the final NEW run and read 1,484 one step earlier, when a dressed station over a paved top surface was drawn flush (that step was dropped: it put 23 stations of rail head 1.5 m in the air and 150 under the ground). On five tiles run both ways it reads the same OLD and NEW (24 | 24), so it is PC125's own state, not made by the fix; WHAT those surfaces are (a road under the bed, or concrete that is no road) was NOT looked at. If they are lanes, PC125's bed lies over about 99 km of road surface: worth one look before anything is built on that column.
+6. The pictures were LOOKED AT as follows: the owner sheet and worst 2 (side a) at full size; the twelve crossings as one contact sheet (each crossing 22 m away, small) and x10 at full size on the first version of the fix; the other worst sheets were made and not studied. No crossing was looked at from closer than 22 m.
+7. My job runner's priority step matched `PSXPerf` in the command line for its first three jobs, so it also set STEPS-1215's Unity on `PSXWork\PSXPerf2` (pids 20944, 6676) to BelowNormal between 07:43 and 07:47. Nothing was stopped. The filter is exact since.
+8. NOT VERIFIED: the built game (no bake, no exe), night, rain, the far city; the pre-existing gaps where a road runs within 3.15 m of the line (the dress is left out there by the 12-04 rule: unchanged, those ends now slope to the ground).
+
+**NEXT THREE STEPS:** (1) the coordinator's re-bake and a built-game look at his crossing from the hood camera; (2) OPEN 1; (3) OPEN 2 with whoever owns `CityMeshes.Build`'s order.
+
+<!-- end of RAIL-1215 12-15 -->
+
 # COORDINATOR 12-15 04:55: PC125 SHIPPED (tests clean): Integra v20 + Hatch v12 are in the build and seen in the built game; PSXPerf2 restored
 
 - **PC125** (source a49563c3 = PC124 + cars-1215 twice; city bake 46d807a99fc4 reused, no file under `Scripts/City` changed): type-check OK, 38 changed files copied, car prep `OK BakeImport: 36 HD car sets imported, the 14 cars-1213 / 1214 / 1215 shells baked, 3 min`, build 03:21 to 03:29, 0 exceptions, 0 shader errors (player 3,489 MB + 6,478 MB tiles). Tests on the exe 03:29 to 04:24: 17 silent tours, sound muted 17 of 17, 0 exceptions, 0 shader problems, LAB CHECK OK (Lake Lure pass 15 / no change 66 / fail 0; trade pass 11 / no change 70 / fail 0). Both shortcuts -> Win64_PC125 at 04:24 (read back). PC124 in the Recycle Bin at 04:25; PSXRelease holds Android_1112 + Win64_PC125.
