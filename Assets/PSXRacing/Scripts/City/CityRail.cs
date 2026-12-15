@@ -1925,6 +1925,11 @@ namespace PSXRacing.City
         }
 
         const float TrackCell = 8f, NeighbourReachM = 12f;
+        /// <summary>OFF (12-15 10:25): cutting a yard's or a lot's paved slab (a driving-surface slot) down to a formation standing under it
+        /// opened trenches through paved yards and, where a road's own slab lay within the slope's reach, a hole in that road (seen at
+        /// -107, 6643). No driving surface is cut: where the line runs under a slab the bed is under it (the census lists those). The
+        /// slab should be graded to the track by the code that draws it (open, see HANDOFF RAIL-1215 round 3).</summary>
+        public const bool YardCutOn = false;
         static readonly Dictionary<long, List<(Way w, int i)>> trackGrid = new Dictionary<long, List<(Way w, int i)>>();
         static long TrackKey(int cx, int cz) => ((long)cx << 32) ^ (uint)cz;
         /// <summary>Every drawn piece of track within 40 m of the tile, by 8 m cell (the tile being built).</summary>
@@ -1990,7 +1995,7 @@ namespace PSXRacing.City
                 // stands on it. A yard's or a lot's slab standing OVER the formation is cut like the ground (the hook cuts it too)
                 bool lane = true;
                 if (rMap != null) { Roads(rMap, p + d * FormHalf, out _, out float pastQ, out _, out _, out _); lane = pastQ < LaneMapM; }
-                if (lane || pv <= F + 0.10f) { hard = true; r = BedHalf + ShoulderRun; return; }
+                if (lane || pv <= F + 0.10f || !YardCutOn) { hard = true; r = BedHalf + ShoulderRun; return; }
             }
             float x;
             if (g < F - 0.03f)
@@ -2076,7 +2081,7 @@ namespace PSXRacing.City
             // a piece the next tile lays is cut here no wider than its ballast: that tile's own reading of the ground sets its slopes, and its
             // floor always covers this much
             float capW = planBandOnly ? BedHalf + ShoulderRun - 0.1f : float.MaxValue;
-            bands.Add(new Band { a = pa + A.n * Mathf.Min(ea.rL - inset, capW), b = pb + B.n * Mathf.Min(eb.rL - inset, capW), c = pb - B.n * Mathf.Min(eb.rR - inset, capW), d = pa - A.n * Mathf.Min(ea.rR - inset, capW), y = Mathf.Min(FA, FB) + 0.02f, yard = A.past >= LaneMapM && B.past >= LaneMapM });
+            bands.Add(new Band { a = pa + A.n * Mathf.Min(ea.rL - inset, capW), b = pb + B.n * Mathf.Min(eb.rL - inset, capW), c = pb - B.n * Mathf.Min(eb.rR - inset, capW), d = pa - A.n * Mathf.Min(ea.rR - inset, capW), y = Mathf.Min(FA, FB) + 0.02f, yard = YardCutOn && A.past >= LaneMapM && B.past >= LaneMapM });
         }
 
         /// <summary>The piece from station i to i+1, planned. FLUSH (panels, heads) as far as the track's centre lies on the lane; the BED
