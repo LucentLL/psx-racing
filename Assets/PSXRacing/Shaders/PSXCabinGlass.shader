@@ -591,8 +591,8 @@ Shader "PSX/CabinGlass"
                     }
                     if (park > 0.01)
                     {
-                        float4 f1 = Bead3(q, 0.0085 * bs, rainB * 0.92 * park, 5.9, 1.15);
-                        float4 f2 = Bead3(q, 0.0060 * bs, rainB * 0.85 * park, 2.3, 1.25);
+                        float4 f1 = Bead3(q, 0.0085 * bs, rainB * (rr ? kB : 1.0) * 0.92 * park, 5.9, 1.15);   // (rain-1214: the fine cover thins fastest)
+                        float4 f2 = Bead3(q, 0.0060 * bs, rainB * (rr ? kB : 1.0) * 0.85 * park, 2.3, 1.25);
                         f1.x *= 0.85; f2.x *= 0.75;
                         bB = BeadMax(bB, BeadMax(f1, f2));
                     }

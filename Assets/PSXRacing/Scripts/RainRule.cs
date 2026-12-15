@@ -49,7 +49,7 @@ namespace PSXRacing
         /// <summary>The share of a downpour's beads a pane holds once it has filled.</summary>
         public static float Beads(float rate) => Mathf.Lerp(0.22f, 1f, Smooth(0.40f, 1f, rate));
         /// <summary>The film between the beads and the covered parked screen's blobs: heavy rain only.</summary>
-        public static float Film(float rate) => Smooth(0.72f, 0.95f, rate);
+        public static float Film(float rate) => Smooth(0.82f, 0.97f, rate);
         /// <summary>Runs down a pane or a panel, and the streaks blown over the glass at speed.</summary>
         public static float Runs(float rate) => Smooth(0.45f, 0.90f, rate);
         /// <summary>The water a blade pushes ahead of it and drops at the end of its arc.</summary>

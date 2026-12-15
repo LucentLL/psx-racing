@@ -284,8 +284,8 @@ Shader "PSX/Lens"
                     q += 0.12 * sin(q.yx * float2(2.3, 2.9) + h1.zw * 6.2832);
                 }
                 float a = alive * saturate(t / DROP_FADE_IN) * (1.0 - end)
-                        * (1.0 - smoothstep(rr ? 0.45 : DROP_EDGE, 1.0, length(q)));
-                if (w2) a *= rr ? 0.62 : 0.85;
+                        * (1.0 - smoothstep(rr ? 0.60 : DROP_EDGE, 1.0, length(q)));
+                if (w2) a *= rr ? 0.78 : 0.85;
                 if (a > best.a)
                 {
                     best.a = a;
