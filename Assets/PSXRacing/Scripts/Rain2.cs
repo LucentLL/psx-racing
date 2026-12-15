@@ -205,6 +205,7 @@ namespace PSXRacing
             // x is the shaders' one gate: with no pools there is no film/pool
             // split either, and the rings ride the old picture's water
             PushGlass2();
+            RainRule.Push(RainNow);   // (rain-1214) the water on glass and cars by how hard it rains
             Shader.SetGlobalVector(R2Id, new Vector4(On && (PoolLevel > 0.001f || (layers > 0f && RainNow > 0.01f)) ? 1f : 0f,
                                                      RainNow, PoolLevel, layers));
         }

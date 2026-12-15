@@ -58,6 +58,12 @@ float4 _PSXCarDrops2Off;   // x 1: a99a8ef1's body rain; y 1: a99a8ef1's lens dr
 #define PSX_RAINLOOK_DECL
 float4 _PSXRainLookOff;    // (rainlook, RainLook.cs) 0 = the new look per switch: x runs, y wiper glow, z cabin, w road leaves
 #endif
+// (rain-1214, RainRule.cs; the owner, PC122's chase view: "I don't like the current effect for water moving across
+// the car. It looks very...fake.") x > 0 = the rule is on: RUNS ONLY ON PANELS NEAR VERTICAL (a door, a wing's side,
+// the tail panel), creeping down their fall line and a little back with speed, their number by the rain's
+// strength (z: next to none in light rain); nothing races back along the air over the bonnet, the roof or the
+// glass, and no bead creeps. A wash's running water (_PSXCarDrops.w > 0) runs down every panel as before.
+float4 _PSXRainRule;
 static float cd2Wipe;      // the rivulets' wipe at this pixel (CarDropsH -> CarBeadLens, same invocation)
 
 #define CD2_CELL_S   0.0070   // small beads: cell (m) ...
@@ -264,13 +270,21 @@ float CarDropsH(float3 p, float3 n, float3 down, float3 air, float up, float win
         float2 md = adir * smoothstep(0.15, 0.5, alen) * 1.6 + gdir * glen * 0.5;
         float ml = length(md);
         float wipeP, wipeM;
-        float hRP = CD2Rivulets(qm, gdir, _Time.y, rain * (0.10 + 0.75 * saturate(_PSXCarDrops.w)) * smoothstep(0.3, 0.7, glen), 4.1, fp, 1.0, wipeP);
+        // (rain-1214, _PSXRainRule above) the rule on: only panels near vertical run, by the rain's strength; the
+        // moving run goes down the panel and a little back at a creep, on its own fixed line
+        bool rr = _PSXRainRule.x > 0.001;
+        float washK = saturate(_PSXCarDrops.w);
+        float steepO = smoothstep(0.3, 0.7, glen);
+        float steepN = lerp(smoothstep(0.75, 0.95, glen), steepO, washK) * max(_PSXRainRule.z, washK);
+        float2 mdN = gdir * glen + adir * (alen * 0.8);
+        float2 dirM = rr ? mdN / max(length(mdN), 1e-4) : md / max(ml, 1e-4);
+        float hRP = CD2Rivulets(qm, gdir, _Time.y, rain * (0.10 + 0.75 * saturate(_PSXCarDrops.w)) * (rr ? steepN : steepO), 4.1, fp, 1.0, wipeP);
         // (spray-fix2: _PSXCarDrops.w > 0 = a wash's running water: streams down every panel's fall line)
-        float hRM = CD2Rivulets(qm, md / max(ml, 1e-4), blowT * 2.0, rain * 0.40 * smoothstep(0.05, 0.3, ml), 7.7, fp, 0.0, wipeM);
+        float hRM = CD2Rivulets(qm, dirM, rr ? _Time.y * 0.5 : blowT * 2.0, rr ? rain * 0.30 * steepN : rain * 0.40 * smoothstep(0.05, 0.3, ml), 7.7, fp, 0.0, wipeM);
+        float2 creep = rr ? float2(0.0, 0.0) : adir * (blowT * 0.004 * streakW);
         float hR = max(hRP * (1.0 - streakW), hRM * streakW);
         float wipe = max(wipeP * (1.0 - streakW), wipeM * streakW);
         cd2Wipe = wipe;
-        float2 creep = adir * (blowT * 0.004 * streakW);
         float hS = CD2Beads(qm, CD2_CELL_S, CD2_RS_MIN, CD2_RS_MAX, rain * lerp(0.60, 0.45, streakW), 1.7, fp, float2(0, 0));
         float hL = CD2Beads(qm, CD2_CELL_L, CD2_RL_MIN, CD2_RL_MAX, rain * lerp(0.30, 0.08, streakW), 9.3, fp, creep);
         float hB = max(hS, hL) * (1.0 - wipe);

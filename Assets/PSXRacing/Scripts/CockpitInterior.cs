@@ -544,6 +544,8 @@ namespace PSXRacing
         /// (Rain2.RainNow: 0.55 light .. 1 a downpour).</summary>
         public static void WiperTiming(float rain, out float stroke, out float period)
         {
+            // (rain-1214, RainRule) the wipers by the rain's three levels: intermittent, slow, fast
+            if (RainRule.On && Rain2.WiperMap) { RainRule.WiperTiming(RainRule.RateOf(rain), out stroke, out period); return; }
             if (Rain2.WiperMap)
             {
                 // (rainglass 11-22) every setting rests a moment at park, as a crank-driven wiper
@@ -561,6 +563,7 @@ namespace PSXRacing
         /// <summary>Seconds for a wiped pane to bead up again: the harder it
         /// rains and the faster the car, the sooner.</summary>
         public static float WiperFill(float rain, float wind) =>
+            RainRule.On ? RainRule.RefillSeconds(RainRule.RateOf(rain), wind) :   // (rain-1214) light rain refills slowly
             Mathf.Lerp(3.2f, 1.0f, Mathf.InverseLerp(0.55f, 1f, rain)) * (1f - 0.3f * wind);
 
         void TickWipers(float dt, float wind)

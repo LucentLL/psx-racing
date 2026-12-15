@@ -140,6 +140,14 @@ namespace PSXRacing
                 look = "Chase view in rain: water runs down the glass as thin soft trails, no sliding dark rectangles. Beads unchanged.",
                 env = new[] { "PSX_RAINLOOK_RUNS" }, members = new[] { "RainLook.SoftRuns" },
             });
+            // rain-1214 (12-14): the owner's PC122 rain faults (RainRule.cs)
+            Register(new LabRow
+            {
+                id = "rainrule", group = LabGroup.Rain, name = "RAIN: WATER BY STRENGTH", when = LabWhen.Now,
+                def = () => RainRule.Default,
+                look = "Cockpit: light rain leaves scattered small drops the wipers clear; the film and pushed water only in heavy rain. Chase: no drops or streaks sliding over the car; thin runs on doors only.",
+                env = new[] { "PSX_RAINRULE" }, members = new[] { "RainRule.On" },
+            });
             Register(new LabRow
             {
                 id = "wiperglow", group = LabGroup.Rain, name = "WIPER GLOW: TRUE COLOURS", when = LabWhen.Now, pcOnly = true,
