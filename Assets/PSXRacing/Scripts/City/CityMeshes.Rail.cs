@@ -28,11 +28,87 @@ namespace PSXRacing.City
         {
             tm.rail = null;
             if (!CityRail.On) return;
-            railRoadGathered = false;
+            railRoadGathered = false; railGroundGathered = false;
             railTileMin = min;
             CityRail.RoadSurfaceY = RailRoadSurfaceY;
+            CityRail.DrawnSurfaceY = RailDrawnSurfaceY;
             try { tm.rail = CityRail.BuildTile(map, trims, buildings, tm, min, max); }
-            finally { CityRail.RoadSurfaceY = null; railRoadTris.Clear(); foreach (var l in railRoadGrid) l.Clear(); }
+            finally
+            {
+                CityRail.RoadSurfaceY = null; CityRail.DrawnSurfaceY = null;
+                railRoadTris.Clear(); foreach (var l in railRoadGrid) l.Clear();
+                railGroundTris.Clear(); foreach (var l in railGroundGrid) l.Clear();
+            }
+        }
+
+        // ---- (RAIL-1215) THE DRAWN GROUND: what the track stands on ------------------------------------------
+        static readonly List<Vector3> railGroundTris = new List<Vector3>(16384);
+        static readonly List<int>[] railGroundGrid = NewRailGrid();
+        static bool railGroundGathered;
+
+        /// <summary>Everything of this tile a track could stand on, as the tile has drawn it when the track is built: the
+        /// ground bucket (the lattice, the verges beside the roads, the lots), the paved yards, the walks, the median beds,
+        /// the driving surfaces and the kerbs' tops. World plan, gridded, gathered once on the first ask.</summary>
+        static void RailGatherGround()
+        {
+            railGroundGathered = true;
+            railGroundTris.Clear();
+            foreach (var l in railGroundGrid) l.Clear();
+            for (int si = 0; si < buckets.Length; si++)
+            {
+                bool ground = si == (int)Slot.Ground || si == (int)Slot.Pavement || si == (int)Slot.Sidewalk || si == (int)Slot.MedianBed || si == (int)Slot.WalkPaver;
+                if (!ground && !RoadSlot(si, out _, out _)) continue;
+                RailAddBucket(buckets[si]);
+            }
+            RailAddBucket(kerbBucket);
+        }
+
+        static void RailAddBucket(Bucket bk)
+        {
+            for (int pass = 0; pass < 2; pass++)
+            {
+                var tl = pass == 0 ? bk.t : bk.tn;
+                if (tl == null) continue;
+                for (int k = 0; k + 2 < tl.Count; k += 3)
+                {
+                    Vector3 a = bk.v[tl[k]] + tileOrigin, b = bk.v[tl[k + 1]] + tileOrigin, c = bk.v[tl[k + 2]] + tileOrigin;
+                    float area = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z);
+                    if (Mathf.Abs(area) < 1e-4f) continue;   // a face, not a top
+                    int idx = railGroundTris.Count;
+                    railGroundTris.Add(a); railGroundTris.Add(b); railGroundTris.Add(c);
+                    int x0 = Mathf.Clamp(Mathf.FloorToInt((Mathf.Min(a.x, Mathf.Min(b.x, c.x)) - railTileMin.x) / RailCell), 0, RailCells - 1);
+                    int x1 = Mathf.Clamp(Mathf.FloorToInt((Mathf.Max(a.x, Mathf.Max(b.x, c.x)) - railTileMin.x) / RailCell), 0, RailCells - 1);
+                    int z0 = Mathf.Clamp(Mathf.FloorToInt((Mathf.Min(a.z, Mathf.Min(b.z, c.z)) - railTileMin.y) / RailCell), 0, RailCells - 1);
+                    int z1 = Mathf.Clamp(Mathf.FloorToInt((Mathf.Max(a.z, Mathf.Max(b.z, c.z)) - railTileMin.y) / RailCell), 0, RailCells - 1);
+                    for (int gz = z0; gz <= z1; gz++)
+                        for (int gx = x0; gx <= x1; gx++) railGroundGrid[gz * RailCells + gx].Add(idx);
+                }
+            }
+        }
+
+        /// <summary>The HIGHEST drawn surface of this tile over plan point p that does not stand above `ceiling` (so a deck
+        /// overhead is not the ground), or NaN: none here (outside this tile, a hole).</summary>
+        static float RailDrawnSurfaceY(Vector2 p, float ceiling)
+        {
+            if (!railGroundGathered) RailGatherGround();
+            int gx = Mathf.FloorToInt((p.x - railTileMin.x) / RailCell), gz = Mathf.FloorToInt((p.y - railTileMin.y) / RailCell);
+            if (gx < 0 || gz < 0 || gx >= RailCells || gz >= RailCells) return float.NaN;
+            float best = float.NaN;
+            foreach (int idx in railGroundGrid[gz * RailCells + gx])
+            {
+                Vector3 a = railGroundTris[idx], b = railGroundTris[idx + 1], c = railGroundTris[idx + 2];
+                float d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+                if (Mathf.Abs(d) < 1e-8f) continue;
+                float l1 = ((b.z - c.z) * (p.x - c.x) + (c.x - b.x) * (p.y - c.z)) / d;
+                float l2 = ((c.z - a.z) * (p.x - c.x) + (a.x - c.x) * (p.y - c.z)) / d;
+                float l3 = 1f - l1 - l2;
+                const float eps = -1e-4f;
+                if (l1 < eps || l2 < eps || l3 < eps) continue;
+                float y = l1 * a.y + l2 * b.y + l3 * c.y;
+                if (y > ceiling) continue;
+                if (float.IsNaN(best) || y > best) best = y;
+            }
+            return best;
         }
 
         /// <summary>This tile's driving surfaces, in world plan, gridded (gathered once, on the first ask).</summary>
