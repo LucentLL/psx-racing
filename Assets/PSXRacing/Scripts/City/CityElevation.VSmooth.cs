@@ -1053,13 +1053,14 @@ namespace PSXRacing.City
             // (round 2, PSX_CITY_STEPFIX_TOUCH) road against road with no seat: follows the greater road like a station past a seat's end
             var touchSt = new HashSet<long>();
             if (VsTouchOn) foreach (var (ei, st, h, hsAt, gap) in vsTouch) if (!map.edges[h].bridge && !map.edges[h].tunnel && !map.edges[h].ElevatedAt(hsAt)) { Add(ei, st, h, hsAt, true, true); touchSt.Add(((long)ei << 20) | (uint)st); }
-            // (round 2) ONE ROAD FOLLOWS, NOT BOTH. Where two roads each follow the other at some of their stations (the two
-            // halves of a divided road, each the other's soft seat; a ramp pair seated on each other) putting one right moved
-            // the other's target, and every pass moved both again: ten pairs of street halves never settled, and an I-277
-            // ramp (e8003) stood 0.85 m under its own stations after three passes. Of such a pair only the LESSER road
-            // follows (the touch plan's order: class, a link half a class under its class, width, then the higher index);
-            // the greater road's stations toward it are dropped (the census names them: SeatWhy bit 64).
+            // (round 2) ONE ROAD FOLLOWS, NOT BOTH - TRIED, OFF (VsSeatOneFollows). Where two roads each follow the other at
+            // some of their stations (the two halves of a divided road, each the other's soft seat) putting one right moves
+            // the other's target: ten such ends stay up to 0.136 m off after three passes. Letting only the LESSER road
+            // follow (the touch plan's order) and dropping the greater road's stations toward it measured WORSE on the
+            // whole-city seat census (148 stations at 66 branch ends -> 152 at 72; 16 ends of the greater roads left up to
+            // 0.217 m off), so it is off. The census names the dropped stations when it is on (SeatWhy bit 64).
             vsMutualDropped.Clear(); VsSeatMutual = 0;
+            if (VsSeatOneFollows)
             {
                 var hostsOf = new Dictionary<int, HashSet<int>>();
                 foreach (var kv in fol) { var hsSet = new HashSet<int>(); foreach (var q in kv.Value) hsSet.Add(q.host); hostsOf[kv.Key] = hsSet; }
@@ -1158,9 +1159,9 @@ namespace PSXRacing.City
                     var ci = new List<int>(n);
                     for (int i = 0; i < n; i++) if (has[i]) ci.Add(i);
                     int K = ci.Count;
-                    // (round 2) ...of ONE host: between two stations seated on two different roads each road's surface was read at
-                    // the other's end of the span, where its projection is clamped to its own end, and the blend dug an I-277 ramp
-                    // (e8003 s 189) 0.85 m under itself; such a span runs on the correction's own cubic
+                    // (round 2) ...of ONE host: between two stations seated on two different roads each road's surface would be read
+                    // at the other's end of the span, where its projection is clamped to its own end; such a span runs on the
+                    // correction's own cubic
                     bool SeatSpan(int q) => q >= 0 && q + 1 < K && ci[q + 1] == ci[q] + 1 && hostSt[ci[q]] >= 0 && hostSt[ci[q + 1]] == hostSt[ci[q]] && e.stS[ci[q + 1]] - e.stS[ci[q]] >= 1e-3f;
                     bool RunSpan(int q) => q >= 0 && q + 1 < K && ci[q + 1] == ci[q] + 1;
                     // between two SEATED stations the branch IS its host's drawn surface (a correction run from station to
@@ -1318,6 +1319,7 @@ namespace PSXRacing.City
         static readonly HashSet<long> vsMutualDropped = new HashSet<long>();
         /// <summary>(round 2) Roads that follow a road which follows them back, and were left to be the one followed.</summary>
         public static int VsSeatMutual;
+        static readonly bool VsSeatOneFollows = false;
         /// <summary>(round 2) Why a station is still off its host, as bits on <see cref="VsSeatOff"/>'s last field (beside 1 = past the
         /// seat's end, 2 = the solve's seat): 4 its edge was left whole (a seat station over 0.6 m off: two levels), 8 on
         /// structure (its own station or the host there), 16 held by a deck / structure bound on the side it would move to, 32 an
