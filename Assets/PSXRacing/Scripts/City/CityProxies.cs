@@ -181,6 +181,7 @@ namespace PSXRacing.City
             cp.back = new Mesh { name = "CityProxies B", hideFlags = HideFlags.DontSave };
             cp.front.MarkDynamic(); cp.back.MarkDynamic();
             CityTileFade.Ensure();
+            cp.fadeGen = CityTileFade.Generation;   // (FLICKER-1214) its world's stamp: CityWorld began the table before it made this
             Debug.Log($"[CityProxies] {cp.Footprints} footprints ({houses} houses) + {cp.Lots} lots in {cp.byChunk.Count} chunks of {ChunkM:0} m to {RadiusM:0} m; left out: {sky} the skyline draws, {models} model lots");
             return cp;
         }
@@ -515,8 +516,13 @@ namespace PSXRacing.City
             Rebuilds++;
         }
 
+        /// <summary>(FLICKER-1214) The stamp of the world this layer was made for (CityTileFade.Begin): a layer
+        /// whose world is no longer the latest writes nothing into the table or the globals.</summary>
+        int fadeGen;
+
         void SetChunkA(long key, bool on)
         {
+            if (CityTileFade.Guard && fadeGen != CityTileFade.Generation) return;
             int cx = (int)(key >> 24), cz = (int)((key << 40) >> 40);
             int per = Mathf.RoundToInt(ChunkM / CityMeshes.TileSize);
             for (int j = 0; j < per; j++)
@@ -535,6 +541,7 @@ namespace PSXRacing.City
             if (front != null) Kill(front);
             if (back != null) Kill(back);
             foreach (var set in mats) if (set != null) foreach (var m in set) if (m != null) Kill(m);
+            if (CityTileFade.Guard && fadeGen != CityTileFade.Generation) return;   // (a newer world's layer owns the globals now)
             CityTileFade.SetProxiesOn(false);
             Shader.SetGlobalFloat(ProxyFarId, 0f);
         }

@@ -77,6 +77,9 @@ namespace PSXRacing.EditorTools
             }
             Line($"FLICKER FIND: roads named *{road}*, nearest restaurant a STACK BURGER {km:0.00} km by the GPS route (+/- {tol:0} m); graph {map.graphHash:x8}; {map.footprints.Length} footprints, {lots} lots, {food.Count} restaurants; core (footprintBounds) x {map.footprintBounds.xMin:0}..{map.footprintBounds.xMax:0} z {map.footprintBounds.yMin:0}..{map.footprintBounds.yMax:0}");
             foreach (var kv in names) Line($"  road '{kv.Key}': {kv.Value / 1000f:0.0} km");
+            // CITY-WIDE: the buildings with two drawings (a shed's tile draws its own walls; its far proxy was the atlas's)
+            CityMeshes.ShedCensus(map, out int sheds, out int storeyed, out int outsideCore);
+            Line($"CITY-WIDE: {sheds} sheds draw their own walls in their tile (LOW-RISE CLASSES); {storeyed} of them carry a brick or mid style (the far proxy's atlas look is storeys and night windows), {sheds - storeyed} a curtain-wall style (the proxy's is the stone column); {outsideCore} stand outside the core (their tile's copy never steps out for the proxy). The far proxy wears the shed's own walls: {(CityMeshes.ProxyShedLook ? "YES (PSX_CITY_PROXYSHED on): 0 buildings with two drawings" : "NO (PSX_CITY_PROXYSHED=0): " + sheds + " buildings with two drawings")}");
             var gps = new MinimapGps();
             var spots = new List<(CityMap.Edge e, float s, Vector2 p, float total, Vector2 food)>();
             foreach (var e in roadEdges)
@@ -466,7 +469,8 @@ namespace PSXRacing.EditorTools
             float faceD = FlickerCheck.BoxDist(new Vector2(cam.transform.position.x, cam.transform.position.z), C, U, hu, hv);
             FlickerCheck.Line(string.Format(Inv, "--- {15}: parked at ({0:0.0},{1:0.0}) hdg {2:0} ({16:0} m out of the building's face, the road's far edge at {17:0} m); car {3}; eye {4}; box centre ({5:0.0},{6:0.0}) {7:0} x {8:0} x {9:0} m, tile {10},{11}, its face {12:0} m from the eye; far plane {13:0} m; proxies {14}",
                 P.x, P.y, hdg, car.transform.position.ToString("F1"), cam.transform.position.ToString("F1"), C.x, C.y, 2f * hu, 2f * hv, bh, btx, btz,
-                faceD, cam.farClipPlane, world.Proxies != null ? world.Proxies.Summary : "none", id, stand, lastRoad));
+                faceD, cam.farClipPlane, world.Proxies != null ? world.Proxies.Summary : "none", id, stand, lastRoad) +
+                "; HD tier " + (TextureHD.Want ? "on, " + TextureHD.Applied + " sets live" : "off") + "; live tiles " + world.LiveTiles);
             var csv = new StringBuilder("frame,t,rect,A_r,A_g,A_b,P_r,P_g,P_b,proxy_seen,dA,tf_r,tf_g,tf_b,tf_a,tile_live,rebuilds,shown_chunks,built_chunks,far,fog_near,fade_on,live_tiles_changed\n");
             int frames = Mathf.RoundToInt(secs * 30f), changes = 0, proxyFrames = 0, measured = 0;
             Vector3 prevA = Vector3.zero; bool have = false;
@@ -495,6 +499,24 @@ namespace PSXRacing.EditorTools
                     xmin = Mathf.Clamp01(xmin); xmax = Mathf.Clamp01(xmax); ymin = Mathf.Clamp01(ymin); ymax = Mathf.Clamp01(ymax);
                     vis = inFront >= 2 && xmax - xmin > 0.02f && ymax - ymin > 0.004f;
                     rect = Rect.MinMaxRect(xmin, ymin, xmax, ymax);
+                    // PSX_FLK_JITTER (metres): the eye moved that little each frame, as a chase camera behind an
+                    // idling car never stands exactly still (a hidden run's does: two coplanar drawings then tie
+                    // the same way every frame and the fight never shows)
+                    // PSX_FLK_STAGE=1 (STAGED): the box's tile tells the far-building layer it is not up on alternate
+                    // half seconds, so the far proxy stands with the tile's own copy as in his second screenshot
+                    if (Env("PSX_FLK_STAGE", "0") == "1")
+                    {
+                        CityTileFade.Set(btx, btz, CityTileFade.R, (ff / 15) % 2 == 0 ? 1f : 0f);
+                        world.RefreshSkyline(cam);
+                    }
+                    float jit = EnvF("PSX_FLK_JITTER", 0f);
+                    Vector3 camWas = cam.transform.position;
+                    if (jit > 0f)
+                    {
+                        var rnd = new System.Random(977 + ff * 31);
+                        cam.transform.position = camWas + new Vector3((float)(rnd.NextDouble() - 0.5), (float)(rnd.NextDouble() - 0.5), (float)(rnd.NextDouble() - 0.5)) * (2f * jit);
+                        world.RefreshSkyline(cam);
+                    }
                     Render(cam);            // warm-up (the speed blur's history)
                     Render(cam);
                     mA = Mean(rect);
@@ -508,6 +530,39 @@ namespace PSXRacing.EditorTools
                         CityProxies.Suppress = false; world.RefreshSkyline(cam);
                     }
                     else mP = mA;
+                    // PSX_FLK_DIAG=1, the first frame: the same view with every live tile's own buildings switched
+                    // off - whatever still stands on the box is the far building (proxy) drawn NEAR, under the
+                    // tile's copy or fighting it in depth
+                    if (ff == 0 && Env("PSX_FLK_DIAG", "0") == "1")
+                    {
+                        var off = new List<Renderer>();
+                        foreach (var r in world.GetComponentsInChildren<MeshRenderer>(false))
+                            if (r.enabled && r.gameObject.name == "Buildings" && r.transform.parent != null && r.transform.parent.name.StartsWith("Tile_")) { r.enabled = false; off.Add(r); }
+                        Render(cam);
+                        var mN = Mean(rect);
+                        SaveJpg("nobuildings_" + ff.ToString("0000"), 88);
+                        foreach (var r in off) r.enabled = true;
+                        CityProxies.Suppress = true; world.RefreshSkyline(cam);
+                        foreach (var r in off) r.enabled = false;
+                        Render(cam);
+                        var mNN = Mean(rect);
+                        foreach (var r in off) r.enabled = true;
+                        CityProxies.Suppress = false; world.RefreshSkyline(cam);
+                        FlickerCheck.Line(string.Format(Inv, "DIAG {0}: the box's colour as drawn {1}; far buildings off {2}; the tiles' own buildings off ({3} renderers) {4}; both off {5} => the far building is {6} here, under the tile's own copy",
+                            id, mA.ToString("F1"), mP.ToString("F1"), off.Count, mN.ToString("F1"), mNN.ToString("F1"), (mN - mNN).magnitude > 4f ? "DRAWN" : "NOT drawn"));
+                        // THE TWO DRAWINGS, one at a time (STAGED: the box's tile told the far-building layer it is not up):
+                        // the far proxy alone, then the proxy with the tile's own copy (his second screenshot's state)
+                        CityTileFade.Set(btx, btz, CityTileFade.R, 0f); CityTileFade.Tick(); world.RefreshSkyline(cam);
+                        foreach (var r in off) r.enabled = false;
+                        Render(cam); var mPA = Mean(rect); SaveJpg("proxyalone_" + ff.ToString("0000"), 90);
+                        foreach (var r in off) r.enabled = true;
+                        Render(cam); var mBoth = Mean(rect); SaveJpg("proxyandtile_" + ff.ToString("0000"), 90);
+                        CityTileFade.Set(btx, btz, CityTileFade.R, 1f); CityTileFade.Tick(); world.RefreshSkyline(cam);
+                        Render(cam); SaveJpg("tileonly_" + ff.ToString("0000"), 90);
+                        FlickerCheck.Line(string.Format(Inv, "DIAG {0} (staged): the box's colour with the far proxy ALONE {1}; the proxy AND the tile's copy {2}; the tile's copy alone {3}; proxy-with-tile against tile alone differs by {4:0.0} levels",
+                            id, mPA.ToString("F1"), mBoth.ToString("F1"), mA.ToString("F1"), Mathf.Max(Mathf.Abs(mBoth.x - mA.x), Mathf.Max(Mathf.Abs(mBoth.y - mA.y), Mathf.Abs(mBoth.z - mA.z)))));
+                    }
+                    if (jit > 0f) cam.transform.position = camWas;
                     done = true;
                 };
                 yield return null;
@@ -532,10 +587,39 @@ namespace PSXRacing.EditorTools
                    .Append(Shader.GetGlobalVector(FadeOnId).x.ToString("0", Inv)).Append(',').Append(vis ? 1 : 0).Append('\n');
             }
             Time.captureFramerate = 0;
+            if (Env("PSX_FLK_STAGE", "0") == "1") CityTileFade.Set(btx, btz, CityTileFade.R, 1f);
             try { File.WriteAllText(Path.Combine(OutDir, "state.csv"), csv.ToString()); } catch (System.Exception) { }
             FlickerCheck.Line(string.Format(Inv, "BUILDING {6}: {0} frames ({1:0.0} s at 30 a second), parked; LOOK CHANGES {2} (the box's mean colour moved {3:0} levels or more from the frame before); frames where the far building (proxy) is what shows on the box: {4} of {0}; changes at frames {5}",
                 measured, measured / 30f, changes, step, proxyFrames, changeAt.Count > 0 ? string.Join(" ", changeAt.GetRange(0, Mathf.Min(40, changeAt.Count))) : "-", id));
-            FlickerCheck.Line("proxies at the end: " + (world.Proxies != null ? world.Proxies.Summary : "none"));
+            FlickerCheck.Line("proxies at the end: " + (world.Proxies != null ? world.Proxies.Summary : "none") + "; the far proxy wears a shed's own walls: " + (CityMeshes.ProxyShedLook ? "yes" : "NO (PSX_CITY_PROXYSHED=0)") +
+                              "; live tiles the fade table calls DOWN: " + world.LiveTilesSaidDown());
+            // PSX_FLK_COST=1: this view drawn at the owner's size and waited for, 90 frames (one process, one side:
+            // the far layer's triangles are the cost that differs)
+            if (Env("PSX_FLK_COST", "0") == "1")
+            {
+                const int CW = 3832, CH = 2054;
+                var crt = new RenderTexture(CW, CH, 32, RenderTextureFormat.Default) { antiAliasing = 1, name = "FlickerCost" };
+                crt.Create();
+                var one = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+                var ms = new List<float>();
+                var sw = new System.Diagnostics.Stopwatch();
+                for (int k = 0; k < 110; k++)
+                {
+                    yield return null;
+                    cam = Camera.main;
+                    sw.Restart();
+                    var request = new RenderPipeline.StandardRequest { destination = crt };
+                    if (RenderPipeline.SupportsRenderRequest(cam, request)) RenderPipeline.SubmitRenderRequest(cam, request);
+                    var prev = RenderTexture.active; RenderTexture.active = crt;
+                    one.ReadPixels(new Rect(0, 0, 1, 1), 0, 0, false);
+                    RenderTexture.active = prev;
+                    sw.Stop();
+                    if (k >= 20) ms.Add((float)sw.Elapsed.TotalMilliseconds);
+                }
+                crt.Release(); Destroy(crt); Destroy(one);
+                ms.Sort();
+                FlickerCheck.Line(string.Format(Inv, "COST {0}: the main view {1}x{2} drawn and waited for, {3} frames: median {4:0.000} ms, p10 {5:0.000}, p90 {6:0.000}", id, CW, CH, ms.Count, ms[ms.Count / 2], ms[ms.Count / 10], ms[ms.Count * 9 / 10]));
+            }
         }
 
         IEnumerator Race()

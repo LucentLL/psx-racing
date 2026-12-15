@@ -27,6 +27,8 @@ namespace PSXRacing
         /// <summary>The table's cut score at the last push, and how many cars it took.</summary>
         public static float ProbeCut => carCut;
         public static int ProbeTaken => scoredCount;
+        /// <summary>The cost probe: the next push runs the hold again in this frame (no time passes: no weight moves).</summary>
+        public static void ProbeHoldAgain() { if (holdFrame == Time.frameCount) holdFrame = Time.frameCount - 1; }
 
         public LampProbe ProbeNow()
         {
@@ -43,6 +45,8 @@ namespace PSXRacing
             p.tail1 = tailLens[1] != null ? tailLens[1].transform.position : transform.position;
             for (int c = 0; c < scoredCount; c++)
                 if (scoredIdx[c] < sorted.Count && sorted[scoredIdx[c]] == this) { p.rank = c; p.score = scoredScore[c]; }
+            // (the held table: its slot, -1 none)
+            if (HoldBeams && Application.isPlaying && StreetLights.NoPop) p.rank = HeldIndex(this);
             return p;
         }
     }

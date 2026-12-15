@@ -199,6 +199,84 @@ namespace PSXRacing.EditorTools
             OutDir = rootOut;
             Time.captureFramerate = 0;
             try { File.WriteAllText(Path.Combine(OutDir, "lights.csv"), csv.ToString()); } catch (System.Exception) { }
+            if (Env("PSX_FLK_COST", "0") == "1") yield return BeamCost(rm);
+            if (Env("PSX_FLK_RETRY", "0") == "1") yield return RetryCheck();
+        }
+
+        /// <summary>The held beam table's cost in one process: the main view drawn at 3832 x 2054 and waited for,
+        /// in rotating blocks of NEW (CarLights.HoldBeams on), OLD and NEW again (the null A/A column).</summary>
+        IEnumerator BeamCost(RaceManager rm)
+        {
+            stage = "beam cost";
+            const int CW = 3832, CH = 2054, Settle = 12, Frames = 40;
+            int reps = Mathf.Max(2, Mathf.RoundToInt(EnvF("PSX_FLK_COSTREPS", 6f)));
+            var crt = new RenderTexture(CW, CH, 32, RenderTextureFormat.Default) { antiAliasing = 1, name = "FlickerCost" };
+            crt.Create();
+            var one = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+            string[] names = { "new", "old", "new2" };
+            bool[] vals = { true, false, true };
+            var ms = new List<float>[3]; var us = new List<float>[3];
+            for (int i = 0; i < 3; i++) { ms[i] = new List<float>(); us[i] = new List<float>(); }
+            bool was = CarLights.HoldBeams;
+            var sw = new System.Diagnostics.Stopwatch();
+            for (int r = 0; r < reps && rm.State != RaceManager.RaceState.Finished; r++)
+                for (int j = 0; j < 3; j++)
+                {
+                    int v = (j + r) % 3;
+                    CarLights.HoldBeams = vals[v];
+                    for (int k = 0; k < Settle; k++) yield return null;
+                    for (int k = 0; k < Frames; k++)
+                    {
+                        yield return null;
+                        var cam = Camera.main;
+                        if (cam == null) continue;
+                        sw.Restart();
+                        var request = new RenderPipeline.StandardRequest { destination = crt };
+                        if (RenderPipeline.SupportsRenderRequest(cam, request)) RenderPipeline.SubmitRenderRequest(cam, request);
+                        var prev = RenderTexture.active; RenderTexture.active = crt;
+                        one.ReadPixels(new Rect(0, 0, 1, 1), 0, 0, false);
+                        RenderTexture.active = prev;
+                        sw.Stop();
+                        ms[v].Add((float)sw.Elapsed.TotalMilliseconds);
+                    }
+                    // the table's own code, timed apart after the block (60 pushes, the hold made to run in each)
+                    sw.Restart();
+                    for (int q = 0; q < 60; q++) { CarLights.ProbeHoldAgain(); CarLights.PushGlobals(); }
+                    sw.Stop();
+                    us[v].Add((float)(sw.Elapsed.TotalMilliseconds * 1000.0 / 60.0));
+                }
+            CarLights.HoldBeams = was;
+            crt.Release(); Destroy(crt); Destroy(one);
+            float Med(List<float> l) { var a = l.ToArray(); System.Array.Sort(a); return a.Length == 0 ? 0f : a[a.Length / 2]; }
+            FlickerCheck.Line("BEAM TABLE COST (EDITOR, profile " + (PlatformProfile.PC ? "PC" : "not PC") + ", in the race): the main view " + CW + "x" + CH + " drawn and waited for, " + reps + " rotating blocks x " + Frames + " frames per variant");
+            for (int i = 0; i < 3; i++)
+                FlickerCheck.Line("  " + names[i].PadRight(5) + " render ms median " + Med(ms[i]).ToString("0.000", Inv) + " (" + ms[i].Count + " frames); the table's push " + Med(us[i]).ToString("0.0", Inv) + " us");
+            float a0 = Med(ms[0]), b0 = Med(ms[1]), c0 = Med(ms[2]);
+            FlickerCheck.Line("  NEW - OLD median " + (a0 - b0).ToString("+0.000;-0.000", Inv) + " ms (" + (b0 > 0f ? ((a0 - b0) / b0 * 100f).ToString("+0.0;-0.0", Inv) : "-") + " %); the null NEW - NEW2 " + (a0 - c0).ToString("+0.000;-0.000", Inv) + " ms; the push NEW - OLD " + (Med(us[0]) - Med(us[1])).ToString("+0.0;-0.0", Inv) + " us a frame");
+        }
+
+        /// <summary>The fade table after a RETRY (RaceManager's own: the scene loaded again): the live tiles the
+        /// table calls DOWN - the far copy of every building in them drawn over the tile's own.</summary>
+        IEnumerator RetryCheck()
+        {
+            stage = "retry check";
+            var w0 = City.CityWorld.Active; var rm0 = RaceManager.Instance;
+            var down = new List<Vector2Int>();
+            int n0 = w0 != null ? w0.LiveTilesSaidDown(down) : -1;
+            FlickerCheck.Line("RETRY CHECK, before: live tiles " + (w0 != null ? w0.LiveTiles : 0) + ", of them the fade table calls DOWN " + n0 + "; guard " + (City.CityTileFade.Guard ? "ON" : "off (PSX_CITY_FADEGUARD=0)"));
+            UnityEngine.SceneManagement.SceneManager.LoadScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene().buildIndex);
+            yield return null; yield return null;
+            float t0 = Time.realtimeSinceStartup;
+            while ((RaceManager.Instance == null || RaceManager.Instance == rm0 || City.CityWorld.Active == null || City.CityWorld.Active == w0) && Time.realtimeSinceStartup - t0 < 300f) yield return null;
+            for (int k = 0; k < 150; k++) yield return null;
+            var w1 = City.CityWorld.Active;
+            if (w1 == null) { FlickerCheck.Line("RETRY CHECK: no world after the retry"); yield break; }
+            down.Clear();
+            int n1 = w1.LiveTilesSaidDown(down);
+            var sb = new StringBuilder();
+            for (int i = 0; i < down.Count && i < 30; i++) sb.Append(' ').Append(down[i].x).Append(',').Append(down[i].y);
+            FlickerCheck.Line("RETRY CHECK, after RETRY (the race's scene loaded again): live tiles " + w1.LiveTiles + ", of them the fade table calls DOWN " + n1 + (n1 > 0 ? " [" + sb.ToString().Trim() + "]" : "") +
+                              " (in those the far copy of every building is drawn over the tile's own); writes refused: a stale world's " + City.CityTileFade.RefusedStale + ", another tile's entry " + City.CityTileFade.RefusedAlias);
         }
     }
 }

@@ -341,10 +341,42 @@ namespace PSXRacing.City
             new Vector3(1.30f, 1.26f, 1.18f), new Vector3(1.12f, 1.06f, 0.96f), new Vector3(0.98f, 0.98f, 0.98f), new Vector3(1.40f, 1.32f, 1.16f),
         };
 
+        /// <summary>THE SHED'S FAR COPY IS A SHED (round FLICKER-1214, 2026-12-14; the owner on PC122, parked beside
+        /// I-485 at night in rain: "This building texture is flickering." - a long warehouse a grey metal shed in one
+        /// screenshot and a three-storey brick block with lit office windows in the next). A shed's tile draws its
+        /// own walls here; its far proxy (CityMeshes.Proxies.cs) was left to the atlas - the stone column for a
+        /// curtain-wall pick, and for a brick or mid pick the brick column's storeys and night windows, with no
+        /// parapet: two drawings of one building, and wherever the two stood together (a tile coming up over its
+        /// proxy, the hand-over at the squeeze's start, a tie in depth) the building changed class. Now the
+        /// proxy draws the same walls - the body's bands, the coping and the parapet, in the tile's own
+        /// colours - and leaves the tile only the small parts (the high windows, the office corner, the docks,
+        /// their lamps), which fade in with it. PSX_CITY_PROXYSHED=0: as before.</summary>
+        public static bool ProxyShedLook = System.Environment.GetEnvironmentVariable("PSX_CITY_PROXYSHED") != "0";
+
+        /// <summary>The flicker check's count: the sheds whose walls a tile draws itself (LowRiseBegin's own
+        /// conditions on the footprint), and how many of them carry a brick or mid style (their far proxy was
+        /// the atlas's storeys and night windows) - each of them a building with two drawings before
+        /// <see cref="ProxyShedLook"/>.</summary>
+        public static void ShedCensus(CityMap map, out int sheds, out int storeyed, out int outsideCore)
+        {
+            sheds = storeyed = outsideCore = 0;
+            LowRiseApply(map);
+            if (lrOf == null) return;
+            foreach (var kv in lrOf)
+            {
+                if (kv.Value.cls != LcShed) continue;
+                var f = map.footprints[kv.Key];
+                if (f.hidden || f.roof != 0 || f.minH > 0.05f || f.pts == null || f.pts.Length < 3 || f.propKind != 0) continue;
+                sheds++;
+                if (f.style == 1 || f.style == 2) storeyed++;
+                if (!map.footprintBounds.Contains(f.centre)) outsideCore++;
+            }
+        }
+
         static bool LowRiseBegin(CityMap map, TileMeshes tm, int fi, CityMap.Footprint f, List<Vector2> poly, float floor, bool floating, int hero)
         {
             lrActive = false;
-            if (!LowRiseLookOn || skylineBuild || proxyBuild || floating || hero >= 0 || f.roof != 0 || poly.Count < 3) return false;
+            if (!LowRiseLookOn || (skylineBuild && !(proxyBuild && ProxyShedLook)) || floating || hero >= 0 || f.roof != 0 || poly.Count < 3) return false;
             if (!LrInfoOf(fi, out var info) || info.cls != LcShed) return false;
             lrHash = LrHash(f.centre, 31);
             lrFloor = floor;
@@ -441,6 +473,8 @@ namespace PSXRacing.City
                 Bucket.NoCollide = true;
                 GfMetal(lrTrimK);
                 GfBox(0f, len, 0f, 0.08f, coping, T + 0.06f, 1 | 16 | 32);
+                // (FLICKER-1214) the far proxy: the body and the coping only - the small parts are the tile's
+                if (proxyBuild) { Bucket.NoCollide = keepNc; return y1; }
                 // a few high windows on a metal wall (every ~11 m, dark)
                 if (lrMetal && wi != lrDock && T - F > 5.5f && len >= 12f)
                 {
