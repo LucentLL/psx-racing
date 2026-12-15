@@ -332,7 +332,7 @@ namespace PSXRacing.Devices
                 // The house menu's own sorting order: whatever draws over the house menu draws over this too.
                 chrome = MenuKit.Canvas(transform, "DeviceChrome", 10);
                 backButton = MenuKit.Button(chrome.transform, backLabel, new Vector2(0f, 1f), new Vector2(14f, -10f),
-                    new Vector2(168f, 46f), () => onBack?.Invoke(), MenuKit.MinLabelSize);
+                    new Vector2(150f, 44f), () => onBack?.Invoke(), MenuKit.MinLabelSize);
                 backButton.gameObject.name = "Btn_device_back";
                 // Not a pad stop: a pad's way back is B, and the cursor stays on the screen.
                 var nav = backButton.navigation;
