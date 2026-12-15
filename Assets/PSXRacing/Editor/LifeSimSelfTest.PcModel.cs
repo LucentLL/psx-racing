@@ -33,7 +33,7 @@ namespace PSXRacing.EditorTools
         static void TestPcModel()
         {
             Line("PCMODEL: the computer on the modelled PC (Resources/Devices/RetroPC, DeviceStage, LAB pcmodel)");
-            var prefab = Resources.Load<GameObject>(RetroPcDevice.ResourcePath);
+            var prefab = PSXTexDecode.LoadPrefab(RetroPcDevice.ResourcePath);
             Check(prefab != null, "the PC's prefab is in Resources (" + RetroPcDevice.ResourcePath + ")");
             if (prefab == null) return;
             var disp = prefab.GetComponent<RetroPcDisplay>();
@@ -109,7 +109,9 @@ namespace PSXRacing.EditorTools
                       canvas.GetComponent<CanvasScaler>().enabled && !stage.Device.Connected,
                       "left: the canvas is an overlay again with its scaler and raycaster on");
                 Check(RenderSettings.ambientMode == ambientWas && RenderSettings.sun == sunWas && RenderSettings.defaultReflectionMode == reflWas,
-                      "left: the scene's ambient, sun and reflection are what they were");
+                      "left: the scene's ambient, sun and reflection are what they were",
+                      "ambient " + ambientWas + " -> " + RenderSettings.ambientMode + ", sun " + (sunWas != null ? sunWas.name : "none") + " -> " +
+                      (RenderSettings.sun != null ? RenderSettings.sun.name : "none") + ", reflection " + reflWas + " -> " + RenderSettings.defaultReflectionMode);
             }
             finally
             {

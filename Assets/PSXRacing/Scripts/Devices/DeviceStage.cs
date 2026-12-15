@@ -305,9 +305,10 @@ namespace PSXRacing.Devices
             RenderSettings.ambientEquatorColor = ambientEquatorWas;
             RenderSettings.ambientGroundColor = ambientGroundWas;
             RenderSettings.sun = sunWas;
-            RenderSettings.defaultReflectionMode = reflectionModeWas;
+            // (the texture first: giving the scene a reflection texture can change the mode by itself)
             RenderSettings.customReflectionTexture = reflectionWas;
             RenderSettings.reflectionIntensity = reflectionIntensityWas;
+            RenderSettings.defaultReflectionMode = reflectionModeWas;
         }
 
         void OnDisable()

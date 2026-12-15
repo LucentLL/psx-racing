@@ -25,7 +25,8 @@ namespace PSXRacing.Devices
 
         public static RetroPcDevice Create(Transform parent)
         {
-            var prefab = Resources.Load<GameObject>(ResourcePath);
+            // (the game's one door out of Resources for a prefab: PSXTexDecode.LoadPrefab; the self-test holds Scripts to it)
+            var prefab = PSXTexDecode.LoadPrefab(ResourcePath);
             if (prefab == null) return null;
             var go = Object.Instantiate(prefab, parent, false);
             go.name = "RetroPC";

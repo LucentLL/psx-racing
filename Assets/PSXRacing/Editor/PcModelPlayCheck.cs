@@ -445,6 +445,9 @@ namespace PSXRacing.EditorTools
             var mainBefore = HouseRects();
             var ambientBefore = RenderSettings.ambientMode;
             var ambientSkyBefore = RenderSettings.ambientSkyColor;
+            var sunBefore = RenderSettings.sun;
+            var reflectionBefore = RenderSettings.defaultReflectionMode;
+            var reflectionTexBefore = RenderSettings.customReflectionTexture;
             int n = -2;
             string said;
 
@@ -643,7 +646,10 @@ namespace PSXRacing.EditorTools
             Check(Mathf.Abs(cv.scaleFactor - scaleBefore) < 0.001f, "the canvas's scale is what it was", scaleBefore.ToString("0.000") + " -> " + cv.scaleFactor.ToString("0.000"));
             string diff = RectsDiffer(mainBefore, HouseRects());
             Check(diff == null, "every graphic of MAIN stands where it stood before the computer was opened (" + mainBefore.Count + " rectangles)", diff);
-            Check(RenderSettings.ambientMode == ambientBefore && RenderSettings.ambientSkyColor == ambientSkyBefore, "the scene's ambient light is what it was");
+            Check(RenderSettings.ambientMode == ambientBefore && RenderSettings.ambientSkyColor == ambientSkyBefore && RenderSettings.sun == sunBefore &&
+                  RenderSettings.defaultReflectionMode == reflectionBefore && RenderSettings.customReflectionTexture == reflectionTexBefore,
+                  "the scene's ambient light, sun and reflection are what they were",
+                  "ambient " + ambientBefore + " -> " + RenderSettings.ambientMode + ", reflection " + reflectionBefore + " -> " + RenderSettings.defaultReflectionMode);
             // The shoulders still walk the strip from the CRT.
             yield return Goto(("pcView", "desktop"));
             yield return Press(GamepadButton.LeftShoulder);
