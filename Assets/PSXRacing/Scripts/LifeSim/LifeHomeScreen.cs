@@ -1288,8 +1288,9 @@ namespace PSXRacing.LifeSim
         /// finger-sized, because the whole canvas is magnified on exactly the
         /// devices where that matters.
         /// </summary>
-        static float HeaderH => MenuKit.DesignHeight * 0.133f;   // 96 at 720
-        static float TabH => MenuKit.DesignHeight * 0.086f;      // 62 at 720
+        // (round PCMODEL-1215: a page laid out for a device's screen has neither - LifeHomeScreen.Device.cs)
+        static float HeaderH => deviceLayout ? 0f : MenuKit.DesignHeight * 0.133f;   // 96 at 720
+        static float TabH => deviceLayout ? 0f : MenuKit.DesignHeight * 0.086f;      // 62 at 720
         /// <summary>Height of the scrolling viewport, computed rather than
         /// measured — reading the rect of a panel created this frame is the
         /// stale-rect trap that has broken this menu twice.</summary>
@@ -1403,6 +1404,15 @@ namespace PSXRacing.LifeSim
         {
             if (FateDue()) tab = "fate";   // R1c-A: the hospital, a write-off, the obituary come first
             PopupGate();   // v31: a waiting notice takes the page (LifeHomeScreen.HomePC.cs)
+            // Round PCMODEL-1215: the computer's pages are shown on the modelled PC's screen and laid out
+            // for it; every other page gets the window back (LifeHomeScreen.Device.cs).
+            bool onDevice = DeviceBegin();
+            try { RebuildPage(); }
+            finally { DeviceEnd(onDevice); }
+        }
+
+        void RebuildPage()
+        {
             // The world's date, for whichever scene loads next. Here rather
             // than at each launch site because there are five of those and
             // the season is not a property of a race.
@@ -1757,6 +1767,7 @@ namespace PSXRacing.LifeSim
         {
             TickToast();
             TickScreenWatch();
+            TickDevice();   // round PCMODEL-1215: LAB "pcmodel" flipped under the computer's page
             // The setup screen's steppers do not rebuild the page, so they have
             // no natural place to save from. Flush after a short quiet spell
             // instead — a save per keypress writes PlayerPrefs thirty times

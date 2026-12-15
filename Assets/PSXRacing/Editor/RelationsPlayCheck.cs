@@ -58,6 +58,7 @@ namespace PSXRacing.EditorTools
             foreach (var f in Directory.GetFiles(ShotDir, "*.png")) File.Delete(f);
 
             HomeMenu.On = true;
+            PcModel.On = false;   // (round PCMODEL-1215) the computer filling the window: this check's pointer speaks the window's pixels
             Relations.On = true;
             LifeHomeScreen.PcOnline = true;
             LifeSimManager.StartNewGame("Relations Check", 24, LifeRules.DefaultJobIndex);

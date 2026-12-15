@@ -956,6 +956,15 @@ namespace PSXRacing
                 look = "The dealer's web page: a line-up of cards with a picture of each car, and a page for one car. OLD: a text table.",
                 env = new[] { "PSX_DEALERPICS" }, members = new[] { "LifeSim.DealerPics.On" },
             });
+            // THE COMPUTER ON THE OWNER'S MODELLED PC (owner, 2026-12-15; round PCMODEL-1215). NEW off a handheld:
+            // measured on a phone-sized window the CRT's buttons are under a finger's width (LifeSim.PcModel.DefaultOn).
+            Register(new LabRow
+            {
+                id = "pcmodel", group = LabGroup.Tapes, name = "COMPUTER: ON THE MODEL", when = LabWhen.Now,
+                look = "At home, COMPUTER: the desktop PC on a desk, the computer live on its CRT. OLD: the computer fills the window.",
+                env = new[] { "PSX_PCMODEL" }, members = new[] { "LifeSim.PcModel.On" },
+                def = () => LifeSim.PcModel.DefaultOn,
+            });
             // DELIVERIES AND THE TOWN'S BUSINESSES (owner, 2026-12-13; round RELATIONS).
             Register(new LabRow
             {
