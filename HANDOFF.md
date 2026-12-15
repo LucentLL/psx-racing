@@ -393,6 +393,56 @@ OLD by kind (stations | m | worst): HEAVY own ground / embankment toe 3,834 | 11
 
 <!-- round 4 ends -->
 
+## RAIL-1215 ROUND 5 (lean)
+
+Switch `PSX_CITY_RAILGRADE` (LAB row `railgrade`) still DEFAULT OFF. Everything below is the ON state, edit mode, sandbox PSXPerf.
+Measured commit `5b9e00ad` (code: `32eedaca` + `5b9e00ad`).
+
+**The one change.** The earthwork aims at the STONE'S TOP (rail top - 0.20), not the formation's floor (rail top - 0.55).
+`CityRail.EarthSide0` classes each side of each station: ground over the stone's top = a cut to the stone's top over bed and
+shoulders, slope back up at 1:1.5; ground from 0 to 0.35 m under it = left alone (no cut, no earth; the bed is its low bank);
+lower = a fill as before. `Ext` carries the floor's level and the kind; the ground is cut only where a side is a cut and only
+above the stone's top (`PlanDress`); `EmitPlan` lays floor and slope per side. The face at a road's edge is laid in paved
+ground's material (`CityMeshes.Rail.cs`). The group special case in `EarthSide` is gone (two tracks meet half way).
+
+**The two one-liners.** (1) `JoinEnds`: a way that ENDS at the point is not a host (the cancelled ties at w602438677). IN, effect
+on the joins NOT MEASURED (the grades phase was not run this round). (2) `RailRoadKeepM` 0.3 -> 0: TRIED AND WITHDRAWN. With 0
+the rays found a 7.2 cm step on the road at the owner's crossing (5686.2, 12309.7; 222 same, 1 differs) and a tan flap lay on
+the asphalt over the edge line: the drawn pavement is wider than the map's half-width. Back at 0.3: 223 same.
+
+**Whole city, switch ON (round 4 -> round 5).**
+
+| | round 4 (8471b016) | round 5 (5b9e00ad) |
+|---|---|---|
+| rays at 223 crossings vs PC125 | 223 same | 223 same |
+| in the air, heavy | 751 (worst 3.19 m) | 482 (worst 6.29 m) |
+| in the air, light + streetcar | 118 (worst 0.54 m) | 81 (worst 0.48 m) |
+| - slope toes / flush rail heads | 722 (446 at 0.12 m) / 146 | 404 (20 at 0.12 m, 126 over 0.5 m) / 154 |
+| under the drawn surface, heavy / light | 7,147 / 577 | 7,165 / 570 |
+| holes (PC125 1,427) | 3,536 | 3,252 |
+| open steps (PC125 222,539; round 2 165,718) | 347,216 | 301,671 |
+| buildings reached (PC125 50; round 2 52) | 68 | 57 |
+| open bed ends / tile-edge steps | 0 / 0 | 0 / 0 of 2,934 |
+| rail step a tile | 27.00 ms (worst 43.72), 48 tiles, 10,759 m of track | 25.34 ms (worst 76.02), 48 tiles, 18,984 m of track |
+
+The 48 cost tiles are not the same 48 as round 4's (the tool picks them from the places given: 3 this round, 12 then), so the
+cost line is not a like-for-like comparison. NEW FAULT: 126 fill toes over 0.5 m in the air, worst 6.29 m at the parallel pair
+w987239503 / w987239504 (-9893, 9868); round 4's worst toe was 3.19 m. Cause not looked for; the group special case removed
+from `EarthSide` is the first suspect.
+
+**Three crossings, holes / open steps within 15 m (PC125 | round 2 | round 4 | round 5).**
+x12 (5689, 12321): 0/70 | 0/0 | 0/7 | 0/2. x01 Brookshire Blvd, island (-6138, 9802): 0/19 | 0/12 | 0/20 | 0/7.
+x05 plain two-lane (17160, 4202): 0/55 | 0/10 | 2/26 | 0/16.
+
+**What the pictures show.** x12 from his eye: the grass lip beside the bed is gone, the ground lies at the stone's level.
+The islands at x12 and x01 are still pits where the track passes: an island stands 0.35 m over the stone's top, so the
+principle lowers it by that much (round 4: 0.70 m); the walls are now paved colour, the floors still show grass.
+Ties and stone stop 0.3 m short of the pavement. No panels (not this round). THE YARD IS STILL REGRESSED: asphalt where
+round 2 has beds (not touched this round).
+
+**Not done.** Grades and joins not re-measured. In the air per crossing measured only on `32eedaca` (3 tiles: 4 flush rail
+heads in the air, worst 0.27 m; 5 under). Self-test and CityAudit not run. Trees, poles and the line gate not re-run.
+
 <!-- end of RAIL-1215 12-15 -->
 
 # COORDINATOR 12-15 04:55: PC125 SHIPPED (tests clean): Integra v20 + Hatch v12 are in the build and seen in the built game; PSXPerf2 restored
