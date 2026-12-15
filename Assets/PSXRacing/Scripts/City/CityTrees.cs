@@ -208,8 +208,13 @@ namespace PSXRacing.City
         //    * the skirt's models are the kit's dark evergreen saplings and the
         //      edge stands on a forest floor (both CityMeshTrees: no bake data).
         //  The same sign rule runs in WoodsStyle 2 (a fault, not a look).
+        //  ROUND 4 (WoodsStyle 4; NOT the default - WoodsRound4Default): round 3
+        //  with the land cover's share of the tall row's pines (evergreen forest
+        //  75 %, mixed 40 %, else 10 %) planted as cards that CityMeshTrees draws
+        //  with the owned pine's own lit picture. It stays off until that card's
+        //  light match holds at noon AND at night (CityMeshTrees, THE WALL'S PINES).
         // ------------------------------------------------------------------
-        /// <summary>1 round 1's wall, 2 round 2's edge, 3 round 3's (round 2's planting; the look: WoodsR3).</summary>
+        /// <summary>1 round 1's wall, 2 round 2's edge, 3 round 3's (round 2's planting; the look: WoodsR3), 4 round 4's (WoodsR4).</summary>
         public static int WoodsStyle;
         public static int WoodsBackRows;
         public static bool WoodsAllRoads, WoodsDeepCards;

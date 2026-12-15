@@ -609,18 +609,29 @@ namespace PSXRacing.City
         //     neighbours' shade under a low sun - the very terms the models' leaves take; at night the vertex light
         //     with the crown's normal, as the broadleaf cards beside it;
         //   * THE COLOUR is drawn to the neighbours' (PSX/Lit _LeafVivid.x, the shader's own saturation step; gain, tint).
-        // A kit without the pine, or with the match failed: they stay the city's own pine cards in the backdrop's mesh.
+        //   THE MATCH, MEASURED (CityRefSpots LIGHT MATCH: I-485 west, every tall-row pine a card, its needles against the
+        //   leaves of the models beside it 10 to 24 m up, 2026-12-14): the lit side and the shaded side are there now (lit
+        //   third : shaded third 6.8 against the models' 6.2 at noon) and the saturation is the models' (x1.1), but NO ONE
+        //   GAIN HOLDS NOON AND NIGHT: at gain 2.2 the lit / shaded thirds are x1.04 / x1.50 of the models' at noon, x1.32 /
+        //   x2.33 at dusk, x1.44 / x3.26 at night under the road's lamps; at 1.5 (the look kept) x0.69 / x0.82, x0.88 / x1.43,
+        //   x0.95 / x1.94. The night normal (_PSXCrownCard.xy) does not move it (three settings: the night luma 61.8, 65.1,
+        //   64.6); the cause was not found in the round - likely the road lamps' per-pixel light on a card's one face.
+        //   NOT WITHIN 15 % - so round 4 is not the default edge (CityTrees.WoodsRound4Default false; PSX_CITY_WOODS_STYLE=4).
+        // A kit without the pine: they stay the city's own pine cards in the backdrop's mesh.
         public const string PinesName = "TreesPines";
-        /// <summary>The wall's pine cards wear the owned pine's lit card (round 4). PSX_CITY_WOODS_PINECARDS=0 / 1; the default follows
-        /// the round's measured light match (HANDOFF, TREES-1214 round 4).</summary>
+        /// <summary>The wall's pine cards wear the owned pine's lit card (round 4; only in the round-4 edge, CityTrees.WoodsR4). PSX_CITY_WOODS_PINECARDS=0 / 1; see
+        /// THE MATCH, MEASURED above and HANDOFF, TREES-1214 round 4.</summary>
         public static bool PineCards = ReadOnOff("PSX_CITY_WOODS_PINECARDS", PineCardsDefault);
         public const bool PineCardsDefault = true;
         static bool ReadOnOff(string k, bool d) { var s = System.Environment.GetEnvironmentVariable(k); return s == "1" || (s != "0" && d); }
         /// <summary>The lit pine card's look: saturation (PSX/Lit _LeafVivid.x: 1 the sheet's own), gain over the sheet's albedo, tint
         /// (PSX_CITY_PINE_CARDSAT / _CARDGAIN / _CARDTINT="r,g,b"), set by the round's light match against the broadleaf models.</summary>
-        public static float PineCardSat = ReadF("PSX_CITY_PINE_CARDSAT", 0.62f);
-        public static float PineCardGain = ReadF("PSX_CITY_PINE_CARDGAIN", 1.1f);
+        public static float PineCardSat = ReadF("PSX_CITY_PINE_CARDSAT", 0.60f);
+        public static float PineCardGain = ReadF("PSX_CITY_PINE_CARDGAIN", 1.5f);
         public static Color PineCardTint = ReadRgb("PSX_CITY_PINE_CARDTINT", new Color(1f, 1f, 1f));
+        /// <summary>The pine card's night normal (PSX/Lit _PSXCrownCard.xy: a share toward the eye, and up; PSX_CITY_PINE_CARDLIGHT="x,y,0"); the city cards' own is CardLight.</summary>
+        public static Vector2 PineCardLight = PineCardLightEnv();
+        static Vector2 PineCardLightEnv() { var c = ReadRgb("PSX_CITY_PINE_CARDLIGHT", new Color(0.32f, 0.4f, 0f)); return new Vector2(c.r, c.g); }
         /// <summary>The pine's crown in its atlas cell: centre height, half width, half height as shares of the cell's height (PSX_CITY_PINE_CROWNBOX="cy,rx,ry"; read off the atlas: boles to 0.45, tops at 0.95).</summary>
         public static Color PineCardCrown = ReadRgb("PSX_CITY_PINE_CROWNBOX", new Color(0.68f, 0.30f, 0.24f));
         static Color ReadRgb(string k, Color d)
@@ -675,7 +686,8 @@ namespace PSXRacing.City
             m.color = new Color(c0.r * PineCardGain * PineCardTint.r, c0.g * PineCardGain * PineCardTint.g, c0.b * PineCardGain * PineCardTint.b, c0.a);
             // (the atlas holds the whole albedo where the match sheet holds half: brightness 1, not 2; the foliage light on)
             m.SetVector("_LeafVivid", new Vector4(PineCardSat, 1f, 1f, 0f));
-            m.SetVector("_PSXCrownCard", new Vector4(CardLight.x, CardLight.y, 0f, 0f));
+            // (x > 0 turns the tile card's crown light on; by night the vertex light and the lamps take this normal: a share toward the eye, and up)
+            m.SetVector("_PSXCrownCard", new Vector4(Mathf.Max(0.01f, PineCardLight.x), PineCardLight.y, 0f, 0f));
             // THE PINE'S CROWN in its cell (PSX/Lit PSXLeafLight's tile-card frame reads _PSXCrownBox: centre, half width, half
             // height as shares of the cell's height): the top half of the tree - a lit top, shaded lower boughs, a bole in its crown's shade
             m.SetVector("_PSXCrownBox", new Vector4(PineCardCrown.r, PineCardCrown.g, PineCardCrown.b, 0f));

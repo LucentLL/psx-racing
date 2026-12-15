@@ -395,22 +395,23 @@ namespace PSXRacing.EditorTools
                                 var sweep = System.Environment.GetEnvironmentVariable("PSX_WOODS_LMSWEEP");
                                 if (!string.IsNullOrEmpty(sweep))
                                 {
-                                    float sat0 = CityMeshTrees.PineCardSat, gain0 = CityMeshTrees.PineCardGain; var tint0 = CityMeshTrees.PineCardTint;
+                                    float sat0 = CityMeshTrees.PineCardSat, gain0 = CityMeshTrees.PineCardGain; var tint0 = CityMeshTrees.PineCardTint; var light0 = CityMeshTrees.PineCardLight;
                                     int si = 0;
                                     foreach (var part in sweep.Split('/'))
                                     {
                                         var q = part.Split(',');
-                                        var f = new float[5];
-                                        bool ok = q.Length == 5;
-                                        for (int k = 0; ok && k < 5; k++) ok = float.TryParse(q[k], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out f[k]);
+                                        var f = new float[7];
+                                        bool ok = q.Length == 5 || q.Length == 7;
+                                        f[5] = light0.x; f[6] = light0.y;
+                                        for (int k = 0; ok && k < q.Length; k++) ok = float.TryParse(q[k], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out f[k]);
                                         if (!ok) continue;
                                         si++;
-                                        CityMeshTrees.PineCardSat = f[0]; CityMeshTrees.PineCardGain = f[1]; CityMeshTrees.PineCardTint = new Color(f[2], f[3], f[4], 1f);
+                                        CityMeshTrees.PineCardSat = f[0]; CityMeshTrees.PineCardGain = f[1]; CityMeshTrees.PineCardTint = new Color(f[2], f[3], f[4], 1f); CityMeshTrees.PineCardLight = new Vector2(f[5], f[6]);
                                         mt.RetunePineCards();
-                                        log.Append($"     SWEEP {si}: saturation {f[0]:0.00}, gain {f[1]:0.00}, tint {f[2]:0.00} {f[3]:0.00} {f[4]:0.00}\n");
+                                        log.Append($"     SWEEP {si}: saturation {f[0]:0.00}, gain {f[1]:0.00}, tint {f[2]:0.00} {f[3]:0.00} {f[4]:0.00}, night normal {f[5]:0.00} {f[6]:0.00}\n");
                                         WdLightMatch(cam, mt, world, map, e, s, eye, fwd, rot, pl.id, tag + "_s" + si, Light, log);
                                     }
-                                    CityMeshTrees.PineCardSat = sat0; CityMeshTrees.PineCardGain = gain0; CityMeshTrees.PineCardTint = tint0;
+                                    CityMeshTrees.PineCardSat = sat0; CityMeshTrees.PineCardGain = gain0; CityMeshTrees.PineCardTint = tint0; CityMeshTrees.PineCardLight = light0;
                                     mt.RetunePineCards();
                                 }
                             }
@@ -751,6 +752,7 @@ namespace PSXRacing.EditorTools
                 float dR = Mathf.Max(eMinus, ePlus) + RoadsideOccupancy.ClearZoneOf(e) + 2f - lat0;
                 var names = new[] { "noon", "dusk", "night" };
                 var hours = new[] { TimeOfDay.Noon, TimeOfDay.Dusk, TimeOfDay.Night };
+                var barkPix = new HashSet<int>();
                 for (int ti = 0; ti < 3; ti++)
                 {
                     cam.targetTexture = keepTarget;
@@ -788,7 +790,9 @@ namespace PSXRacing.EditorTools
                                 var d = I[i];
                                 bool idOk = (d.r > 200 || d.r < 40) && (d.g > 200 || d.g < 40) && (d.b > 200 || d.b < 40);
                                 bool iR = idOk && d.r > 200, iG = idOk && d.g > 200, iB = idOk && d.b > 200;
-                                if (iR && iG && !iB) pine.Add(A[i]);
+                                // (the pine card's NEEDLES against the models' LEAVES: its bark - redder than green in the NOON frame, the same
+                                // pixels left out at dusk and at night, when the lamps redden everything - is not foliage; a model's bark has its own id)
+                                if (iR && iG && !iB) { if (ti == 0 && A[i].r > A[i].g) barkPix.Add(i); if (!barkPix.Contains(i)) pine.Add(A[i]); }
                                 else if (iG && !iR && !iB) leaf.Add(A[i]);
                                 else if (iB && !iR && !iG) card.Add(A[i]);
                             }
