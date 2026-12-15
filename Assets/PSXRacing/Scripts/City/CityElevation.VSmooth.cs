@@ -1035,7 +1035,7 @@ namespace PSXRacing.City
         /// </summary>
         static void CloseSeats(CityMap map)
         {
-            VsSeatClosedEdges = VsSeatClosedStations = VsSeatHeld = VsSeatRefused = VsSeatEaseOver = VsSeatThru = VsSeatTapered = VsSeatSpans = VsSeatPartedTaken = 0; VsSeatClosedMax = 0f;
+            VsSeatClosedEdges = VsSeatClosedStations = VsSeatHeld = VsSeatRefused = VsSeatEaseOver = VsSeatThru = VsSeatTapered = VsSeatSpans = VsSeatPartedTaken = VsSeatBetter = 0; VsSeatClosedMax = 0f;
             vsLeft.Clear(); vsOrigProfile.Clear();
             VsSeatClosedList.Clear(); vsRefusedEdges.Clear();
             var fol = new Dictionary<int, List<(int st, int host, float hostS, bool hard, bool past)>>();
@@ -1409,7 +1409,7 @@ namespace PSXRacing.City
                     // the chain through this edge, a sample a metre: index R + t is metre t of the edge, below and above it the
                     // road before its a end and past its b end
                     var yCur = new float[NT]; var yOrg = new float[NT]; var yNew = new float[NT]; var kRef = new float[NT];
-                    float limChain = lim;
+                    float limChain = lim, lastK = 0f;   // lastK: the measure itself at the metre EndBreak / SpanBreak found worst
                     float KOf(float[] a, int j) => Mathf.Abs(2f * ((a[j + 10] - a[j]) / 10f - (a[j] - a[j - 10]) / 10f) - ((a[j + 20] - a[j]) / 20f - (a[j] - a[j - 20]) / 20f));
                     // the height of the chain through edge x at arc s of it (under 0 and past its length: the road a line runs on into)
                     float ChainY(CityMap.Edge x, float s, bool orig)
@@ -1513,7 +1513,7 @@ namespace PSXRacing.City
                             yNew[j] = yCur[j] + add;
                         }
                         float w = -1f;
-                        for (int j = jLo; j <= jHi; j++) w = Mathf.Max(w, KOf(yNew, j) - kRef[j]);
+                        for (int j = jLo; j <= jHi; j++) { float kj = KOf(yNew, j); if (kj - kRef[j] > w) { w = kj - kRef[j]; lastK = kj; } }
                         return w;
                     }
                     // the same where a span between two runs lies
@@ -1528,7 +1528,7 @@ namespace PSXRacing.City
                             yNew[j] = yCur[j] + add;
                         }
                         float w = -1f;
-                        for (int j = jLo; j <= jHi; j++) w = Mathf.Max(w, KOf(yNew, j) - kRef[j]);
+                        for (int j = jLo; j <= jHi; j++) { float kj = KOf(yNew, j); if (kj - kRef[j] > w) { w = kj - kRef[j]; lastK = kj; } }
                         return w;
                     }
                     void RegridSpan(int q)
@@ -1542,15 +1542,20 @@ namespace PSXRacing.City
                         mt = new float[K]; mRaw = new float[K]; easeL = new float[K]; spanMode = new int[K]; spanL = new float[K]; spanTaper = new float[K]; taperSpans.Clear();
                     }
                     Build();
-                    int taperedEnds = 0, thruEnds = 0, overEnds = 0, planSpans = 0, taperedSpans = 0, partedTaken = 0;
+                    int taperedEnds = 0, thruEnds = 0, overEnds = 0, planSpans = 0, taperedSpans = 0, partedTaken = 0, betterEnds = 0;
                     if (VsEndFitOn && !structured && e.length >= 6f)
                     {
                         FillChain();
                         for (int end = 0; end < 2; end++)
                         {
                             if (endMode[end] != 0) continue;
-                            if (EndBreak(end) <= VsGateEps) continue;   // as rounds 1 and 2 drew it: no worse than PC125 by the gate's measure
-                            if (!hostRefDone) { HostRef(); hostRefDone = true; if (EndBreak(end) <= VsGateEps) continue; }
+                            // an end station that follows its host and is ON it already (the node stands on the road: the owner's
+                            // slip) has nothing to ease: on its host's surface from the node on, it is as smooth as its host
+                            if (endHad[end] && Mathf.Abs(endFull[end]) <= VsSeatRedrawTolM) continue;
+                            float wLeg = EndBreak(end);
+                            if (wLeg <= VsGateEps) continue;   // as rounds 1 and 2 drew it: no worse than PC125 by the gate's measure
+                            if (!hostRefDone) { HostRef(); hostRefDone = true; wLeg = EndBreak(end); if (wLeg <= VsGateEps) continue; }
+                            float kLeg = lastK;
                             endMode[end] = 2;
                             int iE = end == 0 ? 0 : n - 1, nodeE = end == 0 ? e.a : e.b;
                             if (endHad[end]) c[iE] = endFull[end]; else if (end == 0) gap0 = true; else gap1 = true;
@@ -1568,8 +1573,8 @@ namespace PSXRacing.City
                                     if (tm >= 3f) { thruE[end] = oi; thruEnd[end] = oe; tailMax[end] = tm; }
                                 }
                             }
-                            // (b) the stations between the run and the node this pass read as parted (within VsSeatCloseMaxM: one surface with
-                            // the road beside them): taken with the run if the end's ease then fits, and only then
+                            // (b) the stations between the run and the node this pass read as parted (within VsSeatCloseMaxM: one surface
+                            // with the road beside them): taken with the run if the end's ease then fits, and only then
                             var took = new List<int>(2);
                             if (!endHad[end] && K > 2)
                                 for (int st = ci[end == 0 ? 1 : K - 2] + (end == 0 ? -1 : 1); st > 0 && st < n - 1; st += end == 0 ? -1 : 1)
@@ -1577,7 +1582,7 @@ namespace PSXRacing.City
                                     if (!partHas[st] || has[st] || Mathf.Abs(partOffA[st]) > VsSeatCloseMaxM) break;
                                     took.Add(st);
                                 }
-                            float dn = 0f, cA = 0f, room = 0f, floorE = 0f;
+                            float dn = 0f, cA = 0f, room = 0f, floorE = 0f, bestW = float.MaxValue, bestL = 0f, bestK = 0f;
                             bool fit = false;
                             for (int attempt = took.Count > 0 ? 0 : 1; attempt < 2 && !fit; attempt++)
                             {
@@ -1601,7 +1606,9 @@ namespace PSXRacing.City
                                     {
                                         float Lt = Mathf.Min(room, Mathf.Max(tryL, floorE));
                                         gapL[end] = Lt; taperL[end] = 0f; tailUsed[end] = Mathf.Max(0f, Lt - dn);
-                                        if (EndBreak(end) <= VsGateEps) { fit = true; break; }
+                                        float wT = EndBreak(end);
+                                        if (wT <= VsGateEps) { fit = true; break; }
+                                        if (attempt == 1 && wT < bestW) { bestW = wT; bestL = Lt; bestK = lastK; }
                                         if (Lt >= room - 1e-3f) break;
                                     }
                                 if (fit && attempt == 0)
@@ -1610,9 +1617,16 @@ namespace PSXRacing.City
                                     foreach (int st in took) worst = Mathf.Max(worst, Mathf.Abs(partOffA[st]));
                                 }
                             }
-                            if (!fit)
+                            if (fit) { if (tailUsed[end] > 0.05f) thruEnds++; continue; }
+                            // (c) no ease fits. Where the NODE is what stops it (a junction's node keeps its height, or the edge
+                            // before a two-arm node has no room), or the bend would be a hump (over VsHumpK limits), the correction is
+                            // weighted in so that the stretch reads as PC125 does: the stations beside it keep part of PC125's step.
+                            // Anything else (a run let go in open road, a bend under VsHumpK limits) keeps its whole correction on the
+                            // best ease there is: a step the owner reported is not reopened for a bend the gate may not even read.
+                            bool nodeBound = room <= VsTaperGapM;
+                            float kBest = Mathf.Min(bestW < float.MaxValue ? bestK : float.MaxValue, kLeg);
+                            if (nodeBound || kBest > VsHumpK * limChain)
                             {
-                                // (c) no ease fits: the correction weighted in from the node (from the tail's end past a two-arm node)
                                 gapL[end] = 0f; p0[end] = Mathf.Min(room, VsTaperGapM); tailUsed[end] = Mathf.Max(0f, p0[end] - dn);
                                 foreach (float Lw in VsSeatTaperTryM)
                                 {
@@ -1620,43 +1634,52 @@ namespace PSXRacing.City
                                     taperL[end] = Lw;
                                     if (EndBreak(end) <= VsGateEps) { fit = true; break; }
                                 }
-                                if (fit) taperedEnds++;
-                                else
-                                {
-                                    // nothing this end can do makes the stretch read as PC125 does (the break is another's): as round 2 drew it
-                                    overEnds++; endMode[end] = 0; taperL[end] = 0f; tailUsed[end] = 0f; p0[end] = 0f; thruE[end] = -1;
-                                    if (endHad[end]) c[iE] = 0f; else if (end == 0) gap0 = false; else gap1 = false;
-                                    Build();
-                                }
+                                if (fit) { taperedEnds++; continue; }
+                                taperL[end] = 0f; p0[end] = 0f; tailUsed[end] = 0f;
                             }
-                            else if (tailUsed[end] > 0.05f) thruEnds++;
+                            overEnds++;
+                            if (bestW < wLeg - 1e-5f) { gapL[end] = bestL; taperL[end] = 0f; tailUsed[end] = Mathf.Max(0f, bestL - dn); if (tailUsed[end] > 0.05f) thruEnds++; betterEnds++; }
+                            else
+                            {
+                                // nothing this end can do reads better than round 2's: as round 2 drew it
+                                endMode[end] = 0; gapL[end] = 0f; tailUsed[end] = 0f; thruE[end] = -1;
+                                if (endHad[end]) c[iE] = 0f; else if (end == 0) gap0 = false; else gap1 = false;
+                                Build();
+                            }
                         }
                         // THE SPANS BETWEEN TWO RUNS (round 3). A link that follows one road, runs free for a few metres and follows
                         // another (e16110: 16 m between a road it stood 0.42 m over and the next) had the whole of both corrections
                         // eased inside those metres: 2 % of grade, 4 %, 0.3 % - the gate's second worst new break, 3.7 %. A span that
                         // reads worse than PC125 by the gate's measure is drawn again: each control eased to nothing on its own, C1,
-                        // over the shortest length that fits; and where none fits in the span, both runs are WEIGHTED off toward the
-                        // span's middle over the shortest length of VsSeatTaperTryM that fits (their nearest stations keep part of
-                        // PC125's step: SeatWhy bit 128).
+                        // over the shortest length that fits. Where none fits in the span: if the bend would be a hump (over
+                        // VsHumpK limits) both runs are WEIGHTED off toward the span's middle over the shortest length of
+                        // VsSeatTaperTryM that fits (their nearest stations keep part of PC125's step: SeatWhy bit 128); a lesser bend
+                        // keeps its corrections whole on the best ease there is (the owner's own slip is such a span: 20 m between
+                        // the boulevard it now lies level with and North Tryon Street).
                         for (int q = qLo; q <= qHi; q++)
                         {
                             if (RunSpan(q) || GapSpan(q)) continue;
                             float dS = e.stS[ci[q + 1]] - e.stS[ci[q]];
                             float cMax = Mathf.Max(Mathf.Abs(c[ci[q]]), Mathf.Abs(c[ci[q + 1]]));
                             if (dS < 1f || (cMax < 0.004f && Mathf.Abs(mRaw[q]) < 1e-4f && Mathf.Abs(mRaw[q + 1]) < 1e-4f)) continue;
-                            if (SpanBreak(q) <= VsGateEps) continue;
-                            if (!hostRefDone) { HostRef(); hostRefDone = true; if (SpanBreak(q) <= VsGateEps) continue; }
-                            spanMode[q] = 2; planSpans++;
-                            float floorS = Mathf.Max(VsSeatEaseMinM, VsSeatEasePerM * cMax);
+                            float wLegS = SpanBreak(q);
+                            if (wLegS <= VsGateEps) continue;
+                            if (!hostRefDone) { HostRef(); hostRefDone = true; wLegS = SpanBreak(q); if (wLegS <= VsGateEps) continue; }
+                            float kLegS = lastK;
+                            spanMode[q] = 2;
+                            float floorS = Mathf.Max(VsSeatEaseMinM, VsSeatEasePerM * cMax), bestWS = float.MaxValue, bestLS = 0f, bestKS = 0f;
                             bool fitS = false;
                             foreach (float tryL in VsEndEaseTryM)
                             {
                                 float Ls = Mathf.Min(dS, Mathf.Max(tryL, floorS));
                                 spanL[q] = Ls; RegridSpan(q);
-                                if (SpanBreak(q) <= VsGateEps) { fitS = true; break; }
+                                float wT = SpanBreak(q);
+                                if (wT <= VsGateEps) { fitS = true; break; }
+                                if (wT < bestWS) { bestWS = wT; bestLS = Ls; bestKS = lastK; }
                                 if (Ls >= dS - 1e-3f) break;
                             }
-                            if (!fitS)
+                            if (fitS) { planSpans++; continue; }
+                            if (Mathf.Min(bestKS, kLegS) > VsHumpK * limChain)
                             {
                                 spanL[q] = dS; RegridSpan(q); taperSpans.Add(q);
                                 float pS = Mathf.Min(0.5f * dS, VsTaperGapM);
@@ -1666,12 +1689,15 @@ namespace PSXRacing.City
                                     spanTaper[q] = Lw;
                                     if (SpanBreak(q) <= VsGateEps) { fitS = true; break; }
                                 }
-                                if (fitS) taperedSpans++;
-                                else { overEnds++; planSpans--; taperSpans.Remove(q); spanTaper[q] = 0f; spanL[q] = 0f; spanMode[q] = 0; RegridSpan(q); }   // as round 2 drew it
+                                if (fitS) { planSpans++; taperedSpans++; continue; }
+                                taperSpans.Remove(q); spanTaper[q] = 0f;
                             }
+                            overEnds++;
+                            if (bestWS < wLegS - 1e-5f) { spanL[q] = bestLS; RegridSpan(q); planSpans++; betterEnds++; }
+                            else { spanL[q] = 0f; spanMode[q] = 0; RegridSpan(q); }   // as round 2 drew it
                         }
                     }
-                    VsSeatEaseOver += overIn + overEnds; VsSeatTapered += taperedEnds + taperedSpans; VsSeatThru += thruEnds; VsSeatSpans += planSpans; VsSeatPartedTaken += partedTaken;
+                    VsSeatEaseOver += overIn + overEnds; VsSeatTapered += taperedEnds + taperedSpans; VsSeatThru += thruEnds; VsSeatSpans += planSpans; VsSeatPartedTaken += partedTaken; VsSeatBetter += betterEnds;
                     var ks = new List<float>((e.vS != null ? e.vS.Length : n) + 64);
                     ks.AddRange(e.vS ?? e.stS);
                     for (int q = 0; q + 1 < K; q++)
@@ -1791,10 +1817,13 @@ namespace PSXRacing.City
         const float VsEndOvershootShare = 0.6f, VsEndOvershootM = 0.15f;
         /// <summary>(round 3) A weighted run is let go of its road no further than this past its last control (m).</summary>
         const float VsTaperGapM = 60f;
+        /// <summary>(round 3) A bend no ease avoids is traded for part of PC125's step only at a node that stops the ease, or when it
+        /// would read over this many times the gate's limit (a hump): a lesser bend in open road keeps its whole correction.</summary>
+        const float VsHumpK = 2f;
         static readonly float[] VsSeatTaperTryM = { 30f, 45f, 60f, 90f, 130f, 180f, 250f, 350f, 500f };
         static readonly float[] VsEndEaseTryM = { 40f, 50f, 60f, 70f, 80f, 90f, 110f, 130f, 160f, 200f, 250f };
         /// <summary>(round 3) Ends eased through a two-arm node; ends whose correction was weighted in from the node (no ease fits).</summary>
-        public static int VsSeatThru, VsSeatTapered, VsSeatSpans, VsSeatPartedTaken;
+        public static int VsSeatThru, VsSeatTapered, VsSeatSpans, VsSeatPartedTaken, VsSeatBetter;
         /// <summary>(round 3) The following stations a weight left part of PC125's step on (edge &lt;&lt; 20 | station -> the weight).</summary>
         static readonly Dictionary<long, float> vsLeft = new Dictionary<long, float>();
         /// <summary>(round 3) PC125's drawn profile of every edge CloseSeats has changed (its knots, before the first change).</summary>
