@@ -686,6 +686,40 @@ namespace PSXRacing.City
                 }
                 for (; k <= K; k++) a[end == 0 ? K - k : K + n + k] = last;
             }
+            // (round 4) A YARD IS BUILT FLAT AND ITS TRACK LIES ON IT: where the way runs over a paved lot's slab for SlabRunN stations or
+            // more, the slab is a fixed level for the line, like a crossing: the slab's own height along the way (short noise off, the
+            // WHOLE grade limit and no more smoothing), entered and left over SlabEaseN stations
+            float[] slabLine = null; float[] slabW = null;
+            if (SlabOn && w.kind != KTram)
+            {
+                var on = new bool[n + 1]; bool anySlab = false;
+                for (int i = 0; i <= n; i++) on[i] = CityMeshes.RailOnLotSlab(map, w.p[i]);
+                if (pin != null) foreach (var q in pin) for (int i = q.i0; i <= q.i1; i++) on[i] = false;
+                for (int i = 0; i <= n;)
+                {
+                    if (!on[i]) { i++; continue; }
+                    int j = i; while (j + 1 <= n && on[j + 1]) j++;
+                    if (j - i + 1 < SlabRunN) for (int k = i; k <= j; k++) on[k] = false; else anySlab = true;
+                    i = j + 1;
+                }
+                if (anySlab)
+                {
+                    slabLine = Gauss(a, 6f);
+                    float g2 = (w.kind == KRail ? GradeHeavy : GradeLight) * (w.length / Mathf.Max(1, w.n));
+                    var up2 = (float[])slabLine.Clone(); var lo2 = (float[])slabLine.Clone();
+                    for (int i = 1; i < slabLine.Length; i++) { up2[i] = Mathf.Min(up2[i], up2[i - 1] + g2); lo2[i] = Mathf.Max(lo2[i], lo2[i - 1] - g2); }
+                    for (int i = slabLine.Length - 2; i >= 0; i--) { up2[i] = Mathf.Min(up2[i], up2[i + 1] + g2); lo2[i] = Mathf.Max(lo2[i], lo2[i + 1] - g2); }
+                    for (int i = 0; i < slabLine.Length; i++) slabLine[i] = 0.5f * (up2[i] + lo2[i]);
+                    slabW = new float[n + 1];
+                    for (int i = 0; i <= n; i++)
+                    {
+                        if (on[i]) { slabW[i] = 1f; continue; }
+                        int d = SlabEaseN + 1;
+                        for (int k = 1; k <= SlabEaseN; k++) if ((i - k >= 0 && on[i - k]) || (i + k <= n && on[i + k])) { d = k; break; }
+                        if (d <= SlabEaseN) { float t = d / (float)(SlabEaseN + 1); slabW[i] = 1f - t * t * (3f - 2f * t); }
+                    }
+                }
+            }
             // lattice noise off; then THE GRADE'S LIMIT: the mean of the highest line under the ground and the lowest line over it that
             // keep the limit (cut and fill in balance, no grade over it); then the corners rounded (a mean keeps the limit)
             a = Gauss(a, Smooth2M);
@@ -701,6 +735,7 @@ namespace PSXRacing.City
             a = Gauss(a, Smooth1M);
             var sm = new float[n + 1];
             System.Array.Copy(a, K, sm, 0, n + 1);
+            if (slabW != null) for (int i = 0; i <= n; i++) if (slabW[i] > 0f) sm[i] = Mathf.Lerp(sm[i], slabLine[K + i], slabW[i]);
             return sm;
         }
 
@@ -808,6 +843,13 @@ namespace PSXRacing.City
         /// leader of a run is the longest way beside it (the lower id of two equal): a strict order, the same in every tile. A member
         /// takes the leader's rail top at the nearest point of the leader's line; its own level crossings keep their roads' heights
         /// (the difference rides along and fades over 60 m); where it leaves the leader the difference fades into its own line.</summary>
+        /// <summary>(round 4, item 4) A paved lot's slab under the way for this many stations is a fixed level for the line; the ease in and out.</summary>
+        public const int SlabRunN = 10, SlabEaseN = 12;
+        public static bool SlabOn = true;
+        public static bool GroupOn = true;
+        /// <summary>A member follows its leader only where the leader's line lies within this of the member's own (two tracks at two levels,
+        /// one climbing to a bridge beside the other, are not one formation).</summary>
+        public const float GroupLevelM = 1.2f;
         public const float GroupM = 8f;
         public const int GroupRunN = 10;
         static Dictionary<long, List<(int wi, int i, Vector2 p)>> allGrid;
@@ -847,7 +889,7 @@ namespace PSXRacing.City
 
         static void GroupFollow(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> bld, Way w)
         {
-            if (w.kind == KTram || w.bridge || w.isBridge || w.tor == null) return;
+            if (!GroupOn || w.kind == KTram || w.bridge || w.isBridge || w.tor == null) return;
             EnsureAllGrid();
             int n = w.n;
             var lead = new Way[n + 1]; var leadI = new int[n + 1];
@@ -891,8 +933,17 @@ namespace PSXRacing.City
             {
                 if (lead[i] == null) continue;
                 float y = LeaderY(lead[i], leadI[i], w.p[i]);
-                if (float.IsNaN(y)) continue;
-                tgt[i] = y; has[i] = true; any = true;
+                if (float.IsNaN(y) || Mathf.Abs(y - own[i]) > GroupLevelM) continue;
+                tgt[i] = y; has[i] = true;
+            }
+            // a run is 30 m or more of one leader at the member's own level
+            any = false;
+            for (int i = 0; i <= n;)
+            {
+                if (!has[i]) { i++; continue; }
+                int j = i; while (j + 1 <= n && has[j + 1] && lead[j + 1] == lead[i]) j++;
+                if (j - i + 1 < GroupRunN) for (int k = i; k <= j; k++) has[k] = false; else any = true;
+                i = j + 1;
             }
             if (!any) return;
             // the member's own crossings keep their roads' heights
@@ -924,6 +975,7 @@ namespace PSXRacing.City
                 {
                     int k0 = i + dir;
                     if (k0 < 0 || k0 > n || has[k0]) continue;
+                    if (w.st[k0] != StDress) continue;
                     float D = w.tor[i] - own[i];
                     int Lb = Mathf.Max(20, Mathf.CeilToInt(1.5f * Mathf.Abs(D) / 0.01f / StepM));
                     for (int k = 1; k <= Lb; k++)
@@ -932,6 +984,25 @@ namespace PSXRacing.City
                         if (q < 0 || q > n || has[q] || w.st[q] != StDress) break;
                         w.tor[q] = own[q] + D * Fade(k / (float)(Lb + 1));
                     }
+                }
+            }
+            // no break is left in the line (two leaders one after the other, a fade cut short at a crossing): the change against the way's
+            // own line is smoothed over 9 m; a crossing keeps its road's height
+            {
+                var off = new float[n + 1];
+                for (int i = 0; i <= n; i++) off[i] = w.tor[i] - own[i];
+                off = Gauss(off, 9f);
+                // within 30 m of one of its own crossings the member keeps its own line (the road's height and the curve away from it):
+                // the change comes in over those 30 m
+                var near = new int[n + 1];
+                int dd = 1000;
+                for (int i = 0; i <= n; i++) { dd = (w.st[i] == StCross || w.st[i] == StEmbed || w.st[i] == StNone) ? 0 : dd + 1; near[i] = dd; }
+                dd = 1000;
+                for (int i = n; i >= 0; i--) { dd = (w.st[i] == StCross || w.st[i] == StEmbed || w.st[i] == StNone) ? 0 : dd + 1; near[i] = Mathf.Min(near[i], dd); }
+                for (int i = 0; i <= n; i++)
+                {
+                    float t = Mathf.Clamp01(near[i] / 10f);
+                    w.tor[i] = own[i] + off[i] * (t * t * (3f - 2f * t));
                 }
             }
         }
@@ -2169,7 +2240,7 @@ namespace PSXRacing.City
                     hard = true; r = BedHalf + ShoulderRun;
                     // (round 4) PAVEMENT STANDING OVER THE FORMATION at its edge (a road's edge beside the track, a slab): a steep face of
                     // earth up to it closes the side; without it the sky showed under the pavement's edge (the hole detector's open steps)
-                    float gs = DrawnSurfaceY(p + d * (r + 0.05f), F + CutMaxM);
+                    float gs = DrawnSurfaceY(p + d * r, F + CutMaxM);   // at the toe itself (5 cm on, a kerb's top was read: 231 toes 0.12 m in the air)
                     if (!float.IsNaN(gs) && gs > F + 0.05f) y = gs - FlushM;
                     return;
                 }

@@ -54,7 +54,26 @@ namespace PSXRacing.City
         static readonly Dictionary<long, List<int>> railKGrid = new Dictionary<long, List<int>>();
         static readonly List<int> railKCand = new List<int>(16);
         public const float RailRoadKeepM = 0.3f;
-        static Vector2 KCorner(in KQ q, int i) => i == 0 ? q.a : i == 1 ? q.b : i == 2 ? q.c : q.d;
+        static Vector2 KCorner(in KQ q, int i) => i == 0 ? q.a : i == 1 ? q.b : q.c;   // a triangle, anticlockwise
+
+        static void RailAddK(Vector2 a, Vector2 b, Vector2 c, float y, Vector2 min, Vector2 max, float M)
+        {
+            float area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
+            if (Mathf.Abs(area) < 1e-4f) return;
+            if (area < 0f) { var tmp = b; b = c; c = tmp; }
+            var q = new KQ { a = a, b = b, c = c, d = c, y = y };
+            q.x0 = Mathf.Min(a.x, Mathf.Min(b.x, c.x)); q.x1 = Mathf.Max(a.x, Mathf.Max(b.x, c.x));
+            q.z0 = Mathf.Min(a.y, Mathf.Min(b.y, c.y)); q.z1 = Mathf.Max(a.y, Mathf.Max(b.y, c.y));
+            if (q.x1 < min.x - M || q.x0 > max.x + M || q.z1 < min.y - M || q.z0 > max.y + M) return;
+            int idx = railK.Count; railK.Add(q);
+            for (int cx = Mathf.FloorToInt(q.x0 / LCell); cx <= Mathf.FloorToInt(q.x1 / LCell); cx++)
+                for (int cz = Mathf.FloorToInt(q.z0 / LCell); cz <= Mathf.FloorToInt(q.z1 / LCell); cz++)
+                {
+                    long key = LKey(cx, cz);
+                    if (!railKGrid.TryGetValue(key, out var l)) railKGrid[key] = l = new List<int>(8);
+                    l.Add(idx);
+                }
+        }
 
         static void RailBuildK(CityMap map, Trims trims, Vector2 min, Vector2 max)
         {
@@ -78,8 +97,10 @@ namespace PSXRacing.City
                     float s = lStations[i];
                     if (i > 0 && s - lStations[i - 1] < 0.05f) continue;
                     if (e.bridge || e.ElevatedAt(s)) { havePrev = false; continue; }
-                    LineModel.Extents(e, s, out float eM, out float eP);
-                    float hl = Mathf.Max(e.width * 0.5f, eP) + RailRoadKeepM, hr = Mathf.Max(e.width * 0.5f, eM) + RailRoadKeepM;
+                    // the road's own width (the map's: what the solve calls on the pavement, what the lane rays test) and RailRoadKeepM. Not the
+                    // drawn extents: with those a light rail in a street's median stood inside the plan and lost its bed (33 rail heads 0.54 m
+                    // in the air in the sample)
+                    float hl = e.width * 0.5f + RailRoadKeepM, hr = hl;
                     var t = e.TangentAt(Mathf.Max(0f, s - 0.01f)) + e.TangentAt(Mathf.Min(e.length, s + 0.01f));
                     t = t.sqrMagnitude > 1e-8f ? t.normalized : e.TangentAt(s);
                     var left = new Vector2(-t.y, t.x);
@@ -87,29 +108,8 @@ namespace PSXRacing.City
                     if (i == 0) p -= t * RailRoadKeepM; else if (i == lStations.Count - 1) p += t * RailRoadKeepM;
                     Vector2 L = p + left * hl, R = p - left * hr;
                     float y = e.YAt(s);
-                    if (havePrev)
-                    {
-                        Vector2 a = pL, b = L, c = R, d = pR;
-                        float area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y) + (c.x - a.x) * (d.y - a.y) - (d.x - a.x) * (c.y - a.y);
-                        if (Mathf.Abs(area) >= 1e-3f)
-                        {
-                            if (area < 0f) { var tmp = b; b = d; d = tmp; }
-                            var q = new KQ { a = a, b = b, c = c, d = d, y = 0.5f * (pY + y) };
-                            q.x0 = Mathf.Min(Mathf.Min(a.x, b.x), Mathf.Min(c.x, d.x)); q.x1 = Mathf.Max(Mathf.Max(a.x, b.x), Mathf.Max(c.x, d.x));
-                            q.z0 = Mathf.Min(Mathf.Min(a.y, b.y), Mathf.Min(c.y, d.y)); q.z1 = Mathf.Max(Mathf.Max(a.y, b.y), Mathf.Max(c.y, d.y));
-                            if (!(q.x1 < min.x - M || q.x0 > max.x + M || q.z1 < min.y - M || q.z0 > max.y + M))
-                            {
-                                int idx = railK.Count; railK.Add(q);
-                                for (int cx = Mathf.FloorToInt(q.x0 / LCell); cx <= Mathf.FloorToInt(q.x1 / LCell); cx++)
-                                    for (int cz = Mathf.FloorToInt(q.z0 / LCell); cz <= Mathf.FloorToInt(q.z1 / LCell); cz++)
-                                    {
-                                        long key = LKey(cx, cz);
-                                        if (!railKGrid.TryGetValue(key, out var l)) railKGrid[key] = l = new List<int>(8);
-                                        l.Add(idx);
-                                    }
-                            }
-                        }
-                    }
+                    // two triangles a quad (a quad between two close stations on a bend can cross itself: a triangle cannot)
+                    if (havePrev) { RailAddK(pL, L, R, 0.5f * (pY + y), min, max, M); RailAddK(pL, R, pR, 0.5f * (pY + y), min, max, M); }
                     pL = L; pR = R; pY = y; havePrev = true;
                 }
             }
@@ -124,7 +124,7 @@ namespace PSXRacing.City
                 var q = railK[idx];
                 if (p.x < q.x0 || p.x > q.x1 || p.y < q.z0 || p.y > q.z1) continue;
                 bool inside = true;
-                for (int j = 0; j < 4 && inside; j++) { var u = KCorner(q, j); var w = KCorner(q, (j + 1) & 3); inside = (w.x - u.x) * (p.y - u.y) - (w.y - u.y) * (p.x - u.x) >= 0f; }
+                for (int j = 0; j < 3 && inside; j++) { var u = KCorner(q, j); var w = KCorner(q, (j + 1) % 3); inside = (w.x - u.x) * (p.y - u.y) - (w.y - u.y) * (p.x - u.x) >= 0f; }
                 if (inside) return idx;
             }
             return -1;
@@ -163,11 +163,11 @@ namespace PSXRacing.City
                 foreach (var pc in pieces)
                 {
                     var rest = pc;
-                    for (int j = 0; j < 4 && rest.Count >= 3; j++)
+                    for (int j = 0; j < 3 && rest.Count >= 3; j++)
                     {
-                        var outPart = HalfPlane(rest, KCorner(q, j), KCorner(q, (j + 1) & 3), false);
+                        var outPart = HalfPlane(rest, KCorner(q, j), KCorner(q, (j + 1) % 3), false);
                         if (outPart.Count >= 3 && LcArea(outPart) > 1e-4f) next.Add(outPart);
-                        rest = HalfPlane(rest, KCorner(q, j), KCorner(q, (j + 1) & 3), true);
+                        rest = HalfPlane(rest, KCorner(q, j), KCorner(q, (j + 1) % 3), true);
                     }
                 }
                 pieces = next;
@@ -243,7 +243,7 @@ namespace PSXRacing.City
                             foreach (var tk in took)
                             {
                                 var part = tk;
-                                for (int j = 0; j < 4 && part.Count >= 3; j++) part = HalfPlane(part, KCorner(kq, j), KCorner(kq, (j + 1) & 3), true);
+                                for (int j = 0; j < 3 && part.Count >= 3; j++) part = HalfPlane(part, KCorner(kq, j), KCorner(kq, (j + 1) % 3), true);
                                 if (part.Count < 3 || LcArea(part) < 1e-4f) { nextTook.Add(tk); continue; }
                                 for (int m = 1; m + 1 < part.Count; m++)
                                 {
@@ -257,11 +257,11 @@ namespace PSXRacing.City
                                     keep.src.Add(i0);
                                 }
                                 var restK = tk;
-                                for (int j = 0; j < 4 && restK.Count >= 3; j++)
+                                for (int j = 0; j < 3 && restK.Count >= 3; j++)
                                 {
-                                    var outPart = HalfPlane(restK, KCorner(kq, j), KCorner(kq, (j + 1) & 3), false);
+                                    var outPart = HalfPlane(restK, KCorner(kq, j), KCorner(kq, (j + 1) % 3), false);
                                     if (outPart.Count >= 3 && LcArea(outPart) > 1e-4f) nextTook.Add(outPart);
-                                    restK = HalfPlane(restK, KCorner(kq, j), KCorner(kq, (j + 1) & 3), true);
+                                    restK = HalfPlane(restK, KCorner(kq, j), KCorner(kq, (j + 1) % 3), true);
                                 }
                             }
                             took = nextTook;
@@ -306,6 +306,9 @@ namespace PSXRacing.City
         }
 
         // ---- (RAIL-1215 round 3) THE GROUND COMES TO THE TRACK ------------------------------------------------
+        /// <summary>(round 4) Does a paved lot's slab (the map's lots: a yard, a car park) lie at p? The slab is the lattice ground there, drawn
+        /// as pavement; the track's solve lays its line on it (CityRail.SmoothBase).</summary>
+        public static bool RailOnLotSlab(CityMap map, Vector2 p) => LotsOn && map != null && map.lots != null && LotPavementAt(map, p) >= 0;
         static CityMap railMap;
         /// <summary>Tools (the hole detector's experiment): which of the six cuts run (bit 0 ground, 1 paved ground, 2 walks, 3 median beds, 4 walk pavers, 5 banks).</summary>
         public static int RailCutMask = 0x3F;

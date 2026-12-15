@@ -455,6 +455,8 @@ namespace PSXRacing.EditorTools
                         var along = new Vector2(w.nrm[i].y, -w.nrm[i].x);
                         var ep = w.p[i] + w.nrm[i] * 11f - along * 20f;
                         float gy = CityMeshes.SharedGroundAt(map, trims, bld, ep.x, ep.y);
+                        // (round 4) and an eye ON the track 18 m back (no tree stands on the bed or its earthwork)
+                        { var et = w.p[i] - along * 18f; places.Add((id + "t", "earthwork", w.p[i], new Vector3(et.x, w.tor[Mathf.Clamp(i - 6, 0, w.n)] + 2.6f, et.y), new Vector3(w.p[i].x + along.x * 8f, w.tor[i], w.p[i].y + along.y * 8f))); }
                         places.Add((id, "earthwork", w.p[i], new Vector3(ep.x, Mathf.Max(gy, w.tor[i]) + 3.5f, ep.y), new Vector3(w.p[i].x, w.tor[i], w.p[i].y)));
                         log.Append(string.Format(inv, "PLACE {0}: w{1} i{2} ({3:0.0}, {4:0.0}) {5}: the formation {6:+0.00;-0.00} m against the natural ground\n", id, w.id, i, w.p[i].x, w.p[i].y, LL(w.p[i]), dF));
                     }
@@ -851,7 +853,7 @@ namespace PSXRacing.EditorTools
             float[] gLim = { 0.02f, 0.04f, 9f }, cLim2 = { 0.002f, 0.005f, 9f };
             var gMax = new float[3]; var cMax = new float[3]; var eMax = new float[3]; var jMax = new float[3];
             var nPc = new int[3]; var gOver = new int[3]; var cOver = new int[3]; var cOver2 = new int[3]; var nX = new int[3]; var eOver = new int[3]; var nJ = new int[3]; var jOver = new int[3];
-            var worstG = new List<(float g, CityRail.Way w, int i)>(); var worstE = new List<(float d, CityRail.Crossing c)>(); var worstJ = new List<(float d, CityRail.Way w, int end)>();
+            var worstG = new List<(float g, CityRail.Way w, int i)>(); var worstE = new List<(float d, CityRail.Crossing c)>(); var worstJ = new List<(float d, CityRail.Way w, int end, CityRail.Way o, int io)>(); int jStruct = 0;
             foreach (var w in CityRail.Ways)
             {
                 if (!w.Drawn || !w.solved || w.tunnel || w.tor == null) continue;
@@ -903,9 +905,11 @@ namespace PSXRacing.EditorTools
                             int io = oe == 0 ? 0 : o.n;
                             if (o.st[io] == CityRail.StNone || (o.p[io] - q).sqrMagnitude > 2.25f) continue;
                             float d = Mathf.Abs(o.tor[io] - w.tor[ie]);
+                            // (round 4) an end on a structure (a rail bridge's deck) is not a join of two tracks on the ground
+                            if (o.bridge || o.isBridge || w.bridge || w.isBridge) { if (d > 0.02f) jStruct++; continue; }
                             nJ[k]++;
                             if (d > jMax[k]) jMax[k] = d;
-                            if (d > 0.02f) { jOver[k]++; worstJ.Add((d, w, end)); }
+                            if (d > 0.02f) { jOver[k]++; worstJ.Add((d, w, end, o, io)); }
                         }
                     }
                 }
@@ -914,14 +918,40 @@ namespace PSXRacing.EditorTools
             for (int k = 0; k < 3; k++)
                 log.Append(string.Format(inv, "  {0,-10}: {1} pieces | steepest grade {2:0.00} %, over {3:0} %: {4} | greatest change of grade a station {5:0.00} %, over 0.5 %: {6}, over {7:0.0} %: {8} | {9} level crossings: greatest change of rail top within 9 m of the pavement {10:0.00} m, over 0.10 m: {11} | {12} joins of two ways: greatest step {13:0.000} m, over 2 cm: {14}\n",
                     kn[k], nPc[k], gMax[k] * 100f, gLim[k] > 1f ? 0f : gLim[k] * 100f, k == 2 ? 0 : gOver[k], cMax[k] * 100f, cOver[k], cLim2[k] > 1f ? 0f : cLim2[k] * 100f, k == 2 ? 0 : cOver2[k], nX[k], eMax[k], eOver[k], nJ[k], jMax[k], jOver[k]));
-            foreach (var x in worstG.OrderByDescending(x => x.g).Take(8))
-                log.Append(string.Format(inv, "    grade {0:0.0} % | {1} w{2} i{3} | {4:0.0}, {5:0.0} | {6}\n", x.g * 100f, CityRail.KindName(x.w.kind), x.w.id, x.i, x.w.p[x.i].x, x.w.p[x.i].y, LL(x.w.p[x.i])));
+            // (round 4) the ten worst WAYS, each with the two fixed points its worst piece lies between (a level crossing's road, a way's
+            // end: tied to another way, or free)
+            string Fixed(CityRail.Way w, int i, int dir, out int at, out float y)
+            {
+                for (int k = i; k >= 0 && k <= w.n; k += dir)
+                {
+                    if (w.st[k] == CityRail.StCross || w.st[k] == CityRail.StEmbed)
+                    {
+                        at = k; y = w.tor[k];
+                        var c = w.xings.FirstOrDefault(q => k >= q.i0 - 1 && k <= q.i1 + 1);
+                        return "crossing '" + (c != null ? c.road : "?") + "'";
+                    }
+                    if (w.st[k] == CityRail.StNone) { at = k; y = w.tor[Mathf.Clamp(k - dir, 0, w.n)]; return "a gap (a deck, a bridge, a fault)"; }
+                }
+                at = dir < 0 ? 0 : w.n; y = w.tor[at];
+                return "the way's " + (dir < 0 ? "start" : "end") + " (" + w.n + " stations long)";
+            }
+            foreach (var x in worstG.GroupBy(x => x.w).Select(gp => gp.OrderByDescending(q => q.g).First()).OrderByDescending(x => x.g).Take(tag == "NEW" ? 10 : 4))
+            {
+                string fa = Fixed(x.w, x.i, -1, out int ia, out float ya), fb = Fixed(x.w, x.i + 1, 1, out int ib, out float yb);
+                float dist = Mathf.Max(1f, (ib - ia) * (x.w.length / x.w.n));
+                log.Append(string.Format(inv, "    grade {0:0.0} % | {1} w{2} i{3} | {4:0.0}, {5:0.0} | {6} | between {7} (i{8}, {9:0.00}) and {10} (i{11}, {12:0.00}): {13:0} m apart, {14:+0.00;-0.00} m = {15:0.0} %\n", x.g * 100f, CityRail.KindName(x.w.kind), x.w.id, x.i, x.w.p[x.i].x, x.w.p[x.i].y, LL(x.w.p[x.i]), fa, ia, ya, fb, ib, yb, dist, yb - ya, Mathf.Abs(yb - ya) / dist * 100f));
+            }
             foreach (var x in worstE.OrderByDescending(x => x.d).Take(8))
                 log.Append(string.Format(inv, "    crossing {0:0.00} m within 9 m | {1} w{2} | {3:0.0}, {4:0.0} | {5} '{6}'\n", x.d, CityRail.KindName(x.c.way.kind), x.c.way.id, x.c.at.x, x.c.at.y, LL(x.c.at), x.c.road));
-            foreach (var x in worstJ.OrderByDescending(x => x.d).Take(8))
+            log.Append($"    (joins where one end is on a rail bridge, not counted above: {jStruct} over 2 cm)\n");
+            string StName(byte s) => s == CityRail.StDress ? "bed" : s == CityRail.StCross ? "IN A CROSSING" : s == CityRail.StEmbed ? "in a street" : "not drawn";
+            foreach (var x in worstJ.OrderByDescending(x => x.d).Take(tag == "NEW" ? 16 : 6))
             {
-                var q = x.w.p[x.end == 0 ? 0 : x.w.n];
-                log.Append(string.Format(inv, "    join {0:0.000} m | {1} w{2} end {3} | {4:0.0}, {5:0.0} | {6}\n", x.d, CityRail.KindName(x.w.kind), x.w.id, x.end, q.x, q.y, LL(q)));
+                int ie = x.end == 0 ? 0 : x.w.n;
+                var q = x.w.p[ie];
+                int room = 0, stp = x.io == 0 ? 1 : -1; while (room < x.o.n && x.o.st[x.io + stp * (room + 1)] == CityRail.StDress) room++;
+                int roomW = 0, stw = x.end == 0 ? 1 : -1; while (roomW < x.w.n && x.w.st[ie + stw * (roomW + 1)] == CityRail.StDress) roomW++;
+                log.Append(string.Format(inv, "    join {0:0.000} m | {1} w{2} end {3} ({7}, rail top {8:0.00}, {9} stations of bed to its next fixed point) with w{10} end {11} ({12}, rail top {13:0.00}, {14} stations) | {4:0.0}, {5:0.0} | {6}\n", x.d, CityRail.KindName(x.w.kind), x.w.id, x.end, q.x, q.y, LL(q), StName(x.w.st[ie]), x.w.tor[ie], roomW, x.o.id, x.io == 0 ? 0 : 1, StName(x.o.st[x.io]), x.o.tor[x.io], room));
             }
         }
 
@@ -941,7 +971,14 @@ namespace PSXRacing.EditorTools
             cam.projectionMatrix = Matrix4x4.Ortho(-18f, 18f, -1.5f, 1.5f, 18f, 44f);
             var rt = new RenderTexture(W, H, 24);
             cam.targetTexture = rt;
+            // (round 4) only the ground, the roads, their kerbs and banks, and the track: the street's furniture, signs, signals, trees
+            // and buildings are hidden for this one picture
+            var hidden = new List<Renderer>();
+            var keep = new HashSet<string> { "Ground", "Roads", "Rail", "Kerbs", "Banks" };
+            foreach (var r in Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude))
+                if (r.enabled && !keep.Contains(r.gameObject.name)) { r.enabled = false; hidden.Add(r); }
             cam.Render();
+            foreach (var r in hidden) if (r != null) r.enabled = true;
             RenderTexture.active = rt;
             var tex = new Texture2D(W, H, TextureFormat.RGB24, false);
             tex.ReadPixels(new Rect(0, 0, W, H), 0, 0);
