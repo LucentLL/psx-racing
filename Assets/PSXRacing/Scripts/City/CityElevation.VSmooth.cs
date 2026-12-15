@@ -1342,25 +1342,29 @@ namespace PSXRacing.City
                     }
                     }
                     // ============================================================================================
-                    // (round 3, PSX_CITY_STEPFIX_ENDS) THE ENDS BY THE GATE'S MEASURE. Rounds 1 and 2 held an end that is not
-                    // carried on its node: whatever the station beside it was corrected by had to be taken up inside the
+                    // (round 3, PSX_CITY_STEPFIX_ENDS) THE ENDS AND THE SPANS BY THE GATE'S MEASURE. Rounds 1 and 2 held an end that is
+                    // not carried on its node: whatever the station beside it was corrected by had to be taken up inside the
                     // span between them. On the I-277 ramp e4616 that was 0.54 m in the 10 m past the two-arm node n6152
-                    // (10.9 % where PC125 had 5.4 %: a hump, the line gate's worst new grade break, 8.6 %), and city-wide
-                    // 99 new places of the gate's STEP class. Now each such end is first READ as the line gate reads it:
-                    // its own measure |2 g(10 m) - g(20 m)|, every metre along the chain a painted line runs on through the
-                    // node (ChainNext), on PC125's profile, on the profile as it stands and with the plan. An end whose plan
-                    // reads no worse than PC125 does within VsGateNearM, than it reads now, or than VsGateShare of the limit
-                    // of the road's speed, stays exactly as rounds 1 and 2 drew it. One that does not:
-                    //   (a) is eased THROUGH a two-arm node into the edge before it: the node moves with the ease and the
-                    //       other edge takes its tail (up to VsThruMaxM, never onto a station that follows a host or stands
-                    //       on structure), over the shortest length of VsSeatEaseTryM that fits;
-                    //   (c) and where no length fits (a junction's node keeps its height), the correction is WEIGHTED from
-                    //       nothing at the node to the whole of it over the shortest length of VsSeatTaperTryM that fits:
-                    //       the stations inside that length keep a part of PC125's step (the census lists them, SeatWhy bit
-                    //       128) and the driving line gets no bend it did not have;
-                    //   (b) follows: a station first read as parted and brought inside the limit by its neighbour is a
-                    //       control like any other in the next pass, so it is taken only as far as its end's ease fits.
-                    // An edge on structure keeps round 2's ends. PSX_CITY_STEPFIX_ENDS=0: every end as round 2.
+                    // (10.9 % where PC125 had 5.4 %: a hump, the line gate's worst new grade break, 8.6 %). Now each end and
+                    // each span between two runs is first READ as the line gate reads a grade break: its own measure
+                    // |2 g(10 m) - g(20 m)|, every metre along the chain a painted line runs on through the node (ChainNext),
+                    // only where the gate can read (20 m or more inside the drawn ribbon: FanDist), on PC125's profile, on
+                    // the profile as it stands and with the plan. A stretch whose plan reads no worse than PC125 does within
+                    // VsGateNearM, than it reads now, than its host reads there (HostRef) or than VsGateShare of the limit of
+                    // the road's speed stays EXACTLY as round 2 drew it. One that does not:
+                    //   (a) an END is eased THROUGH a two-arm node into the edge before it: the node moves with the ease and
+                    //       the other edge takes its tail (up to VsThruMaxM, never onto a station that follows a host or
+                    //       stands on structure), C1 at the control, over the shortest length of VsEndEaseTryM that fits;
+                    //   (b) a station between the run and the node that the FIRST pass read as parted (over 0.45 m off) is
+                    //       taken with the run only if the end's ease then fits; otherwise it is no control in any pass;
+                    //   (c) where no ease fits: a bend that would read over VsHumpK limits (a hump) is traded for part of
+                    //       PC125's step - the correction is WEIGHTED from nothing (at the node, or VsTaperGapM past the
+                    //       control) to the whole of it over the shortest length of VsSeatTaperTryM that fits (the census
+                    //       lists the stations: SeatWhy bit 128); a lesser bend keeps its whole correction on the best ease
+                    //       there is. Weighting EVERY end a node stops (item 1c to the letter) is behind
+                    //       PSX_CITY_STEPFIX_NODEW, OFF: it reopened 265 branch ends for 15 of the gate's 99 places.
+                    // A bridge or tunnel edge keeps round 2's ends, and so does an end or span whose plan could reach a deck.
+                    // PSX_CITY_STEPFIX_ENDS=0: every end and span as round 2 drew them.
                     // ============================================================================================
                     var gapL = new float[2]; var taperL = new float[2]; var tailUsed = new float[2]; var tailMax = new float[2];
                     var thruE = new int[] { -1, -1 }; var thruEnd = new int[2];
