@@ -101,6 +101,14 @@ namespace PSXRacing.LifeSim
         void PcSiteBack()
         {
             var at = Places.ById(pcPlace);
+            // (round MENUS-1214 part B) a dealer's car page goes back to the line-up, on the screen that holds the car
+            if (pcCarShow >= 0 && at != null && (at.kind == PlaceKind.Dealer || at.kind == PlaceKind.Paper) && DealerPics.On)
+            {
+                pcLotFocus = pcCarShow;
+                pcCarShow = -1;
+                Rebuild();
+                return;
+            }
             pcPageScroll = 0f;
             if (pcFromBoard && at != null && at.onBoard) { pcFromBoard = false; pcPlace = Places.BoardId; }
             else pcView = pcSiteFrom == "map" ? "map" : "desktop";
@@ -552,6 +560,14 @@ namespace PSXRacing.LifeSim
             bool hiddenShop = PcHiddenShopLook(p, ref paper, ref bannerBg, ref bannerInk);   // round RELATIONS
             paper = PcPaper(paper);   // the page's dark form keeps a tint of its own colour
 
+            // THE DEALER'S SITE (round MENUS-1214 part B): a line-up of cards with pictures and a page for
+            // one car at a time, neither of which scrolls (LifeHomeScreen.DealerSite.cs). LAB "dealerpics".
+            if ((p.kind == PlaceKind.Dealer || (p.kind == PlaceKind.Paper && pcCarShow >= 0 && pcCarShow < PaperLot().Count)) && DealerPics.On && !hiddenShop)
+            {
+                BuildPcDealer(p, x0, y, cw, top - h, freeRight, barY, PageBtn, paper, bannerBg, bannerInk);
+                return;
+            }
+
             // The page's box: from under the bar to the window's foot.
             float boxTop = y, boxH = boxTop - (top - h + 10f);
             var box = PcRect(body, "PcPaper", x0, boxTop, cw, boxH, paper);
@@ -614,14 +630,23 @@ namespace PSXRacing.LifeSim
             inner.anchoredPosition = Vector2.zero;
             var sr = inner.parent != null ? inner.parent.GetComponent<ScrollRect>() : null;
             if (sr != null) { sr.vertical = false; sr.enabled = false; }
+            PcPagerButtons(page, pages, freeRight, barY, PageBtn, "PAGE UP", "PAGE DOWN",
+                d => { pcPageScroll = Mathf.RoundToInt(pcPageScroll) + d; Rebuild(); });
+        }
+
+        /// <summary>The browser bar's two pager buttons, always in the same two places: the page's ONE
+        /// pager (a page's screens, a line-up's pages, a lot's cars). None when there is one screen.</summary>
+        void PcPagerButtons(int page, int pages, float freeRight, float barY, float PageBtn, string upLabel, string downLabel,
+                            System.Action<int> turn)
+        {
             if (pages < 2) return;
             bool up = page > 0, down = page < pages - 1;
-            pagerTurnAct = d => { pcPageScroll = Mathf.RoundToInt(pcPageScroll) + d; Rebuild(); };
+            pagerTurnAct = turn;
             pagerHasPrev = up;
             pagerHasNext = down;
-            PcButton("PAGE UP", freeRight + 6f, barY, PageBtn, 40f,
+            PcButton(upLabel, freeRight + 6f, barY, PageBtn, 40f,
                 up ? (UnityEngine.Events.UnityAction)(() => PagerStep(-1)) : null).gameObject.name = "Btn_PAGE UP";
-            PcButton("PAGE DOWN", freeRight + 12f + PageBtn, barY, PageBtn, 40f,
+            PcButton(downLabel, freeRight + 12f + PageBtn, barY, PageBtn, 40f,
                 down ? (UnityEngine.Events.UnityAction)(() => PagerStep(1)) : null).gameObject.name = "Btn_PAGE DOWN";
         }
         // ---------------- the advert, on one screen ----------------

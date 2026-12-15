@@ -882,6 +882,10 @@ namespace PSXRacing.EditorTools
             SetTab("main");
             yield return Frames(5);
 
+            // ================= I. round MENUS-1214 part B: the dealer's site with pictures =================
+            HomePcPlayCheck.Section("I. the dealer's site: a line-up of cards with pictures, a page for one car, NEXT CAR; nothing scrolls");
+            yield return DealerSite();
+
             // ================= D. the switch =================
             HomePcPlayCheck.Section("D. the LAB row OFF under the page: the old tabs");
             HomeMenu.On = false;
@@ -922,6 +926,130 @@ namespace PSXRacing.EditorTools
             yield return Frames(6);
             if (!ok) Note("\"" + prefix + "\": interactable " + b.interactable + ", hit " + hit);
             done(ok);
+        }
+
+        static int LotCards(out int withPicture)
+        {
+            int cards = 0;
+            withPicture = 0;
+            foreach (var b in UnityEngine.Object.FindObjectsByType<Button>())
+            {
+                if (b == null || !b.isActiveAndEnabled || !b.gameObject.name.StartsWith("Lot_")) continue;
+                cards++;
+                var raw = b.GetComponentInChildren<RawImage>();
+                if (raw != null && raw.texture != null && raw.color.a > 0.5f) withPicture++;
+            }
+            return cards;
+        }
+
+        /// <summary>
+        /// I. THE DEALER'S SITE (round MENUS-1214 part B): the line-up opens at once and its
+        /// pictures arrive one a frame; a pad opens a car's page; NEXT CAR walks the whole lot
+        /// on that page; B goes back to the line-up; the LAB row OFF is the text table.
+        /// </summary>
+        IEnumerator DealerSite()
+        {
+            LifeHomeScreen.PcOnline = true;
+            DealerPics.On = true;
+            CarPics.Clear();
+            if (S.dealerLot.Count == 0) CarMarket.RefreshLot(S);
+            SetField("pcView", "site");
+            SetField("pcPlace", "dealer");
+            SetField("pcCarShow", -1);
+            SetField("pcPageScroll", 0f);
+            float t0 = Time.realtimeSinceStartup;
+            SetTab("computer");
+            float openMs = (Time.realtimeSinceStartup - t0) * 1000f;
+            int cards = LotCards(out int pics);
+            Check(cards > 0 && pics == 0 && Find("PcDealerMark") != null && Find("PcTh") == null,
+                  "the dealer's page: a line-up of cards, built before any picture is drawn (no table)",
+                  cards + " cards, " + pics + " pictures yet; the page built in " + openMs.ToString("0") + " ms");
+            float worst = 0f;
+            int frames = 0;
+            while (frames < 90 && pics < cards)
+            {
+                float f0 = Time.realtimeSinceStartup;
+                yield return null;
+                worst = Mathf.Max(worst, (Time.realtimeSinceStartup - f0) * 1000f);
+                frames++;
+                cards = LotCards(out pics);
+            }
+            Check(pics == cards && cards > 0, "every card has its car's picture, one a frame",
+                  pics + " of " + cards + " in " + frames + " frames; slowest frame " + worst.ToString("0") + " ms; slowest picture " +
+                  CarPics.MaxMs.ToString("0.0") + " ms, all " + CarPics.Rendered + " in " + CarPics.TotalMs.ToString("0") + " ms");
+            Check(AllControlsOnScreen(out string offLine), "the line-up: every control on screen", offLine);
+            // A pad: DOWN from where the cursor stands until it is on a card (as a player would), and every
+            // card of the screen is reached from there over the pad's own links (up / down / left / right).
+            int n = 0;
+            string startSel = Sel();
+            for (int i = 0; i < 12 && !Sel().StartsWith("Lot_"); i++) { yield return Press(GamepadButton.DpadDown); n++; }
+            int linked = 0;
+            {
+                var es = EventSystem.current;
+                var from = es != null && es.currentSelectedGameObject != null ? es.currentSelectedGameObject.GetComponent<Selectable>() : null;
+                var seenSel = new HashSet<Selectable>();
+                var queue = new Queue<Selectable>();
+                if (from != null) { seenSel.Add(from); queue.Enqueue(from); }
+                while (queue.Count > 0 && seenSel.Count < 400)
+                {
+                    var cur = queue.Dequeue();
+                    foreach (var nx in new[] { cur.FindSelectableOnUp(), cur.FindSelectableOnDown(), cur.FindSelectableOnLeft(), cur.FindSelectableOnRight() })
+                        if (nx != null && nx.isActiveAndEnabled && seenSel.Add(nx)) queue.Enqueue(nx);
+                }
+                foreach (var one in seenSel) if (one.gameObject.name.StartsWith("Lot_")) linked++;
+            }
+            Check(Sel().StartsWith("Lot_") && linked == cards, "a pad: DOWN to the cards, and its links reach every card of the screen",
+                  linked + " of " + cards + " cards, from " + startSel + ", " + n + " presses, on " + Sel());
+            int opened = -1;
+            if (Sel().StartsWith("Lot_")) int.TryParse(Sel().Split('_')[1], out opened);
+            yield return Press(GamepadButton.South);
+            yield return Frames(5);
+            Check(opened >= 0 && Get<int>("pcCarShow") == opened && Find("ShowroomView") != null && FindStarts("LotCar_") != null,
+                  "A on a card opens that car's page: the car on the turntable", "card " + opened + ", pcCarShow " + Get<int>("pcCarShow"));
+            // (from the lot's first car, for the walk)
+            SetField("pcCarShow", 0);
+            SetTab("computer");
+            yield return Frames(3);
+            var seen = new HashSet<string>();
+            var carName = FindStarts("LotCar_");
+            if (carName != null) seen.Add(carName.name);
+            // A pad: the cursor to NEXT CAR, and A twice - it stays on the button while the car changes.
+            n = -2;
+            yield return PadTo("Btn_PAGE DOWN", v => n = v);
+            for (int k = 0; k < 2; k++)
+            {
+                yield return Press(GamepadButton.South);
+                yield return Frames(3);
+                carName = FindStarts("LotCar_");
+                if (carName != null) seen.Add(carName.name);
+            }
+            Check(n >= 0 && Get<int>("pcCarShow") == 2 && Sel() == "Btn_PAGE DOWN" && seen.Count == 3,
+                  "a pad: NEXT CAR, A twice - the third car, the cursor still on NEXT CAR", n + " presses, car " + (Get<int>("pcCarShow") + 1) + ", on " + Sel());
+            for (int i = 0; i < 24; i++)
+            {
+                var next = Find("Btn_PAGE DOWN");
+                var nb = next != null ? next.GetComponent<Button>() : null;
+                if (nb == null || !nb.interactable) break;
+                Click(next, out _);
+                yield return Frames(3);
+                carName = FindStarts("LotCar_");
+                if (carName != null) seen.Add(carName.name);
+            }
+            Check(seen.Count == S.dealerLot.Count && Get<string>("tab") == "computer" && Get<string>("pcView") == "site",
+                  "NEXT CAR walks the whole lot without leaving the page", seen.Count + " of " + S.dealerLot.Count + " cars");
+            Check(AllControlsOnScreen(out string offCar), "the car's page: every control on screen", offCar);
+            yield return Press(GamepadButton.East);
+            yield return Frames(5);
+            Check(Get<int>("pcCarShow") == -1 && FindStarts("Lot_") != null && Get<string>("pcView") == "site",
+                  "B: the line-up again", "pcCarShow " + Get<int>("pcCarShow") + ", " + Get<string>("pcView"));
+            DealerPics.On = false;
+            SetField("pcPageScroll", 0f);
+            SetTab("computer");
+            yield return Frames(3);
+            Check(FindStarts("Lot_") == null && Find("PcTh") != null, "the LAB row OFF: the text table", null);
+            DealerPics.On = true;
+            SetTab("main");
+            yield return Frames(5);
         }
 
         void SetField(string name, object v) =>

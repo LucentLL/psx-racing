@@ -926,6 +926,13 @@ namespace PSXRacing
                 look = "At home: MY CARS, INVENTORY, COMPUTER (city map, web pages) and PHONE. OLD: STORED WHEELS and NEWS tabs.",
                 env = new[] { "PSX_HOMEMENU" }, members = new[] { "LifeSim.HomeMenu.On" },
             });
+            // THE DEALER'S SITE WITH PICTURES (owner, 2026-12-14; round MENUS-1214 part B).
+            Register(new LabRow
+            {
+                id = "dealerpics", group = LabGroup.Tapes, name = "DEALER SITE: CAR PICTURES", when = LabWhen.Now,
+                look = "The dealer's web page: a line-up of cards with a picture of each car, and a page for one car. OLD: a text table.",
+                env = new[] { "PSX_DEALERPICS" }, members = new[] { "LifeSim.DealerPics.On" },
+            });
             // DELIVERIES AND THE TOWN'S BUSINESSES (owner, 2026-12-13; round RELATIONS).
             Register(new LabRow
             {

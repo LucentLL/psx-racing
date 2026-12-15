@@ -44,7 +44,7 @@ namespace PSXRacing.EditorTools
         static (string name, int w, int h)[] sweepSizes;
         static System.Action<LifeHomeScreen, string> sweepProbe;
 
-        struct FrameRow { public string label, size; public float range; public string rangeOf; public int pagers, screens; public string moved, reach; public bool reachBad; }
+        struct FrameRow { public string label, size; public float range; public string rangeOf; public int pagers, screens; public string moved, reach; public bool reachBad; public int clipped, ellipses, texts; public string clipFirst; }
         static readonly List<FrameRow> frameRows = new List<FrameRow>();
 
         static string Letters(string s)
@@ -83,7 +83,7 @@ namespace PSXRacing.EditorTools
             {
                 if (t == null || !t.isActiveAndEnabled) continue;
                 string raw = t.text ?? "";
-                bool next = Letters(raw) == "NEXT" || Letters(raw) == "PAGEDOWN";
+                bool next = Letters(raw) == "NEXT" || Letters(raw) == "PAGEDOWN" || Letters(raw) == "NEXTCAR";
                 bool more = raw.StartsWith("MORE") && raw.Contains(" / ");
                 if (next || more) seen.Add(t.transform.parent != null ? t.transform.parent : t.transform);
             }
@@ -151,6 +151,21 @@ namespace PSXRacing.EditorTools
                     for (int i = 0; i < body.childCount; i++)
                         if (body.GetChild(i) is RectTransform rt && rt.gameObject.activeInHierarchy)
                             d["pc:" + i + ":" + rt.gameObject.name] = ScreenRect(cam, rt);
+                // The dealer's site (part B) is drawn straight on the window: everything of it is frame
+                // but the page's content, whose objects are named Lot... (cards, a car's lines, its bars).
+                if (GameObject.Find("PcDealerMark") != null)
+                {
+                    var ord = new Dictionary<string, int>();
+                    for (int i = 0; i < body.childCount; i++)
+                    {
+                        if (!(body.GetChild(i) is RectTransform rt) || !rt.gameObject.activeInHierarchy) continue;
+                        string nm = rt.gameObject.name;
+                        if (nm.StartsWith("Lot")) continue;
+                        ord.TryGetValue(nm, out int k);
+                        ord[nm] = k + 1;
+                        d["pc:" + nm + ":" + k] = ScreenRect(cam, rt);
+                    }
+                }
             }
             if (captions != null)
                 foreach (var b in All<Button>())
@@ -182,6 +197,8 @@ namespace PSXRacing.EditorTools
             var rtex = cam.targetTexture;
             if (rtex == null) return;
             Canvas.ForceUpdateCanvases();
+            // (A showroom stage is drawn at its panel's pixel size: again, now that the page is laid out.)
+            foreach (var v in All<CarViewer>()) if (v != null && v.Studio) v.RenderNow();
             cam.Render();
             var prev = RenderTexture.active;
             RenderTexture.active = rtex;
@@ -192,6 +209,57 @@ namespace PSXRacing.EditorTools
             File.WriteAllBytes(path, tex.EncodeToPNG());
             Object.DestroyImmediate(tex);
         }
+
+        /// <summary>
+        /// THE CLIPPED-TEXT MEASURE (part B; the owner's rule: no text may clip). Every word on the
+        /// screen, by its drawn glyphs: (1) a glyph outside the screen or outside a mask over it;
+        /// (2) a text whose own box cut it (fewer characters drawn than it holds). Returns how many
+        /// texts fail; names the first. Also counts the lines cut on purpose with an ellipsis.
+        /// </summary>
+        static int ClippedTexts(Camera cam, out string first, out int ellipses, out int measured)
+        {
+            first = null; ellipses = 0; measured = 0;
+            int n = 0;
+            foreach (var t in All<Text>())
+            {
+                if (t == null || !t.isActiveAndEnabled || string.IsNullOrEmpty(t.text) || t.color.a < 0.02f) continue;
+                string s = t.text;
+                if (s.EndsWith("â€¦") || s.EndsWith("...")) { ellipses++; if (frameEllipsisLog) Debug.Log("[Frame] ELLIPSIS '" + s + "'"); }
+                var gen = t.cachedTextGenerator;
+                var verts = gen.verts;
+                if (verts == null || verts.Count == 0) continue;
+                measured++;
+                string why = null;
+                if (s.IndexOf('<') < 0 && gen.characterCountVisible < s.TrimEnd().Length) why = "cut by its own box";
+                else
+                {
+                    float ppu = Mathf.Max(0.01f, t.pixelsPerUnit);
+                    Vector2 lo = new Vector2(float.MaxValue, float.MaxValue), hi = new Vector2(float.MinValue, float.MinValue);
+                    for (int i = 0; i + 3 < verts.Count; i += 4)
+                    {
+                        // (a space's quad has no size: it is not ink)
+                        Vector2 a = verts[i].position, c = verts[i + 2].position;
+                        if (Mathf.Abs(a.x - c.x) < 0.01f || Mathf.Abs(a.y - c.y) < 0.01f) continue;
+                        lo = Vector2.Min(lo, Vector2.Min(a, c)); hi = Vector2.Max(hi, Vector2.Max(a, c));
+                    }
+                    if (lo.x > hi.x) continue;
+                    Vector2 p0 = cam.WorldToScreenPoint(t.transform.TransformPoint(lo / ppu));
+                    Vector2 p1 = cam.WorldToScreenPoint(t.transform.TransformPoint(hi / ppu));
+                    var r = Rect.MinMaxRect(Mathf.Min(p0.x, p1.x), Mathf.Min(p0.y, p1.y), Mathf.Max(p0.x, p1.x), Mathf.Max(p0.y, p1.y));
+                    var area = VisibleArea(cam, t.transform);
+                    const float Tol = 2f;
+                    if (r.xMin < area.xMin - Tol || r.xMax > area.xMax + Tol || r.yMin < area.yMin - Tol || r.yMax > area.yMax + Tol)
+                        why = "outside its view by " + Mathf.Max(Mathf.Max(area.xMin - r.xMin, r.xMax - area.xMax), Mathf.Max(area.yMin - r.yMin, r.yMax - area.yMax)).ToString("0.#") + " px";
+                }
+                if (why == null) continue;
+                n++;
+                if (first == null) first = "'" + (s.Length > 28 ? s.Substring(0, 28) : s).Replace('\n', ' ') + "' " + why;
+            }
+            return n;
+        }
+
+        /// <summary>Name every line cut with an ellipsis (on for the dealer's pages).</summary>
+        static bool frameEllipsisLog;
 
         static bool OriginIs(string origin, string filter)
         {
@@ -210,16 +278,21 @@ namespace PSXRacing.EditorTools
             bool owner = size.StartsWith("owner");
             string dir = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots", "noscroll3");
             bool addCar = label.StartsWith("debug_addcar_");
+            bool paperLot = label.StartsWith("computer_paper_");
+            bool dealer = (label.StartsWith("computer_dealer_") && GameObject.Find("PcDealerMark") != null) || paperLot;
             string[] captions = addCar ? new[] { "BACK", "ALL", "JPN", "USA", "EUR", "SORT*" } : null;
 
             Canvas.ForceUpdateCanvases();
+            frameEllipsisLog = dealer;
             var row = new FrameRow { label = label, size = size, rangeOf = "", reach = "n/a" };
             row.range = ScrollRange(out row.rangeOf);
             row.pagers = CountPagers();
             var frame0 = FrameRects(cam, screen, captions);
 
             // His screen: the first screen of the page; and the page scrolled to its end where it can scroll.
-            if (owner && (addCar || row.range > 0.5f || NextButton() != null))
+            // (The dealer's pages: the first screen at every size.)
+            if (dealer && !owner) FrameSnap(cam, Path.Combine(dir, "frame_" + label + "_" + size + "_p1.png"));
+            if (owner && (addCar || dealer || row.range > 0.5f || NextButton() != null))
             {
                 FrameSnap(cam, Path.Combine(dir, "frame_" + label + "_p1.png"));
                 if (row.range > 0.5f)
@@ -238,10 +311,29 @@ namespace PSXRacing.EditorTools
             int controlsSum = 0, itemsSum = 0, carRows = 0;
             var cars = new HashSet<string>();
             var sigs = new HashSet<string>();
+            var lotSeen = new HashSet<string>();
+            int lotCards = 0, lotPics = 0;
             void Count()
             {
                 var body = BodyOf(screen);
                 int n = 0;
+                // (every word on this screen, measured for clipping)
+                int clip = ClippedTexts(cam, out string clipFirst, out int ell, out int meas);
+                row.clipped += clip;
+                row.ellipses += ell;
+                row.texts += meas;
+                if (row.clipFirst == null) row.clipFirst = clipFirst;
+                if (dealer && body != null)
+                    foreach (var tr in body.GetComponentsInChildren<Transform>(false))
+                    {
+                        string nm = tr.gameObject.name;
+                        if (nm.StartsWith("Lot_") || nm.StartsWith("LotCar_")) { lotSeen.Add(nm); lotCards++; }
+                        else if (nm == "LotPic" || nm == "ShowroomView")
+                        {
+                            var raw = tr.GetComponent<RawImage>();
+                            if (raw != null && raw.texture != null && raw.color.a > 0.5f) lotPics++;
+                        }
+                    }
                 var sig = new System.Text.StringBuilder();
                 // (What tells one screen from the next: every word on it. A screen of reading matter has no control of its own.)
                 if (body != null)
@@ -253,7 +345,7 @@ namespace PSXRacing.EditorTools
                         string cap = Caption(s);
                         if (nm == "Btn_pager_prev" || nm == "Btn_pager_next") continue;
                         n++;
-                        if (addCar && cap.Contains(" hp ")) { carRows++; cars.Add(nm.StartsWith("Car_") ? nm : cap); }
+                        if (addCar && (nm.StartsWith("Car_") || cap.Contains(" hp "))) { carRows++; cars.Add(nm.StartsWith("Car_") ? nm : cap); }
                     }
                 controlsSum += n;
                 int shown = StaticInt("PagerItemsShown");
@@ -276,11 +368,19 @@ namespace PSXRacing.EditorTools
                 row.pagers = Mathf.Max(row.pagers, CountPagers());
                 if (row.moved == null) row.moved = FrameDiff(frame0, FrameRects(cam, screen, captions));
                 Count();
+                if (dealer && owner && turns <= 2) FrameSnap(cam, Path.Combine(dir, "frame_" + label + "_p" + (turns + 1) + ".png"));
                 if (sigs.Count == before) { controlsSum = int.MinValue; break; }   // the same screen again: a NEXT that leads nowhere
             }
             row.screens = turns + 1;
 
-            if (addCar)
+            if (dealer)
+            {
+                var st = LifeSimManager.State;
+                int want = st == null ? -1 : paperLot ? (st.newspaper != null ? st.newspaper.Count : 0) : st.dealerLot != null ? st.dealerLot.Count : -1;
+                row.reach = lotSeen.Count + "/" + want + " cars, " + lotPics + "/" + lotCards + " pictures";
+                row.reachBad = lotSeen.Count != want || lotPics != lotCards;
+            }
+            else if (addCar)
             {
                 string org = label.Contains("_jpn_") ? "jpn" : label.Contains("_usa_") ? "usa" : label.Contains("_eur_") ? "eur" : "";
                 int want = 0;
@@ -304,7 +404,8 @@ namespace PSXRacing.EditorTools
             frameRows.Add(row);
             Debug.Log("[Frame] ROW " + where + " screens=" + row.screens + " range=" + row.range.ToString("0.#") +
                       (row.range > 0.5f ? " of " + row.rangeOf : "") + " pagers=" + row.pagers +
-                      " frame=" + (row.moved ?? "same") + " reach=" + row.reach + (row.reachBad ? " SHORT" : ""));
+                      " frame=" + (row.moved ?? "same") + " reach=" + row.reach + (row.reachBad ? " SHORT" : "") +
+                      " clipped=" + row.clipped + (row.clipped > 0 ? " (" + row.clipFirst + ")" : "") + " ellipses=" + row.ellipses + " texts=" + row.texts);
         }
 
         public static void CaptureFrame1214()
@@ -315,7 +416,8 @@ namespace PSXRacing.EditorTools
             try { CaptureNoScroll3(); }
             finally { sweepSizes = null; sweepProbe = null; }
 
-            int scroll = 0, twoPagers = 0, moved = 0, reachBad = 0, turned = 0;
+            int scroll = 0, twoPagers = 0, moved = 0, reachBad = 0, turned = 0, clippedPairs = 0, clippedTexts = 0, ellipses = 0;
+            long texts = 0;
             var order = new List<string>();
             var by = new Dictionary<string, List<FrameRow>>();
             foreach (var r in frameRows)
@@ -325,6 +427,10 @@ namespace PSXRacing.EditorTools
                 if (r.moved != null) moved++;
                 if (r.reachBad) reachBad++;
                 if (r.screens > 1) turned++;
+                if (r.clipped > 0) clippedPairs++;
+                clippedTexts += r.clipped;
+                ellipses += r.ellipses;
+                texts += r.texts;
                 if (!by.TryGetValue(r.label, out var l)) { by[r.label] = l = new List<FrameRow>(); order.Add(r.label); }
                 l.Add(r);
             }
@@ -333,8 +439,12 @@ namespace PSXRacing.EditorTools
                 var l = by[label];
                 string ranges = "", screens = "", reach = "";
                 int pagers = 0; string mv = null; bool bad = false;
+                string clips = "", clipFirst = null; int ell = 0;
                 foreach (var r in l)
                 {
+                    clips += (clips.Length > 0 ? " " : "") + r.clipped;
+                    if (clipFirst == null && r.clipped > 0) clipFirst = r.size + ": " + r.clipFirst;
+                    ell += r.ellipses;
                     ranges += (ranges.Length > 0 ? " " : "") + r.range.ToString("0");
                     screens += (screens.Length > 0 ? " " : "") + r.screens;
                     pagers = Mathf.Max(pagers, r.pagers);
@@ -343,11 +453,13 @@ namespace PSXRacing.EditorTools
                     reach = r.reach;
                 }
                 Debug.Log("[Frame] TABLE " + label + " | range " + ranges + " | pagers " + pagers + " | screens " + screens +
-                          " | frame " + (mv ?? "same") + " | reach " + reach + (bad ? " SHORT" : ""));
+                          " | frame " + (mv ?? "same") + " | reach " + reach + (bad ? " SHORT" : "") +
+                          " | clipped " + clips + (clipFirst != null ? " (" + clipFirst + ")" : "") + " | ellipses " + ell);
             }
             Debug.Log("[Frame] SUMMARY pairs=" + frameRows.Count + " (pages " + order.Count + " x sizes " + FrameSizes.Length + ") SCROLL>0=" + scroll +
                       " TWO_PAGERS=" + twoPagers + " FRAME_MOVED=" + moved + " REACH_SHORT=" + reachBad + " pairs_with_more_than_one_screen=" + turned +
-                      " OFF_SCREEN_AT_REST=" + noScrollFails.Count);
+                      " OFF_SCREEN_AT_REST=" + noScrollFails.Count + " TEXT_CLIPPED_PAIRS=" + clippedPairs + " (texts " + clippedTexts + " of " + texts +
+                      " measured) ELLIPSES=" + ellipses);
         }
     }
 }

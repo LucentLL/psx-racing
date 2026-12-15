@@ -1462,6 +1462,7 @@ namespace PSXRacing.LifeSim
             if (tab != "wheels") wheelsFromInspect = false;
 
             PagerReset();   // round MENUS-1214: the page about to be built says what its frame and its pager are
+            DealerPicsStop();   // (part B) pictures a page was still waiting for stop with it
             switch (tab)
             {
                 case "main": BuildMain(); break;
@@ -1518,6 +1519,7 @@ namespace PSXRacing.LifeSim
             // Round MENUS-1214: a house page's view does not scroll at all - what did not fit one screen was cut
             // into screens above, so there is nothing under the fold to scroll to (LifeHomeScreen.Pager.cs).
             if (HomeMenu.On) LockScroll();
+            DealerPicsStart();   // (part B) the page's car pictures still to come, one a frame
             MarkActiveTab();
             WireNavigation();
         }
@@ -4831,7 +4833,12 @@ namespace PSXRacing.LifeSim
             y -= 46f;
 
             const float RowH = 36f, RowPitch = 42f;
-            int perPage = house ? ListRowsThatFit(y - 46f, RowPitch, RowPitch - RowH) : DebugCarsPerPage;
+            // Round MENUS-1214 part B: with the car pictures on (LAB "dealerpics"), the list is CARDS in two
+            // columns, each with the picture of the model that car is given (CarPics).
+            bool cards = house && DealerPics.On;
+            const float CardH = 72f, CardPitch = 76f, CardGap = 10f;
+            int cardRows = cards ? ListRowsThatFit(y - 46f, CardPitch, CardPitch - CardH) : 0;
+            int perPage = cards ? cardRows * 2 : house ? ListRowsThatFit(y - 46f, RowPitch, RowPitch - RowH) : DebugCarsPerPage;
             int pages = Mathf.Max(1, Mathf.CeilToInt(pool.Count / (float)perPage));
             debugCarPage = Mathf.Clamp(debugCarPage, 0, pages - 1);
 
@@ -4857,7 +4864,31 @@ namespace PSXRacing.LifeSim
             y -= 46f;
             FrameEndsAt(y + 2f);
 
-            for (int i = start; i < end; i++)
+            float cardW = Mathf.Floor((ColW - CardGap) * 0.5f);
+            for (int i = start; cards && i < end; i++)
+            {
+                // Down the left column, then down the right.
+                var spec = pool[i];
+                int k = i - start, col = k / cardRows, row = k % cardRows;
+                var b = MenuKit.Button(body, "", new Vector2(0.5f, 1f),
+                    new Vector2(MenuKit.ColLeft(ColL + col * (cardW + CardGap), cardW), y - row * CardPitch),
+                    new Vector2(cardW, CardH), () => GrantCar(spec), 14);
+                b.gameObject.name = "Car_" + spec.id;
+                float L = -cardW * 0.5f, picH = CardH - 8f, picW = Mathf.Round(picH * 1.6f);
+                LotPicFill(LotPicture(b.transform, L + 4f, -5f, picW, picH), spec);
+                float tx = L + picW + 14f, tw = cardW - picW - 22f;
+                // Three lines, as the dealer's cards: the maker and model, the grade, the figures (no name is cut).
+                LotNameLines(spec.name, out string cardModel, out string cardGrade);
+                LotFit(MenuKit.Label(b.transform, cardModel, 20, new Vector2(0.5f, 1f), new Vector2(tx, -2f),
+                    TextAnchor.MiddleLeft, Color.white, tw, 24f, bold: true), tw);
+                if (cardGrade.Length > 0)
+                    LotFit(MenuKit.Label(b.transform, cardGrade, 20, new Vector2(0.5f, 1f), new Vector2(tx, -24f),
+                        TextAnchor.MiddleLeft, Color.white, tw, 24f), tw);
+                var factT = MenuKit.Label(b.transform, DebugCarFacts(spec), 20, new Vector2(0.5f, 1f), new Vector2(tx, -46f),
+                    TextAnchor.MiddleLeft, MenuKit.Dim, tw, 24f);
+                LotFit(factT, tw);
+            }
+            for (int i = start; !cards && i < end; i++)
             {
                 var spec = pool[i];
                 MenuKit.Button(body,
@@ -4870,6 +4901,10 @@ namespace PSXRacing.LifeSim
             if (house)
                 ListPagerFoot(debugCarPage, pages, pool.Count, end - start, d => { debugCarPage += d; Rebuild(); });
         }
+        /// <summary>A debug card's line of figures: power, drivetrain, drive side, year, list price.</summary>
+        static string DebugCarFacts(CarSpec spec) =>
+            CarSpec.ToHp(spec.hp) + " hp · " + spec.drv + " · " + DriveSide.Label(spec.id) + " · " + spec.modelYear + " · " + MenuKit.Money(spec.price);
+
         /// <summary>Put a catalog car in the garage for nothing and drive it.</summary>
         void GrantCar(CarSpec spec)
         {
@@ -7227,8 +7262,13 @@ namespace PSXRacing.LifeSim
             if (car == null) return;
             float y = -20f;
             // Two lines rather than past the column on a narrow screen.
-            MenuKit.Para(body, "MECHANIC — " + car.displayName, 20, new Vector2(0.5f, 1f),
+            var headT = MenuKit.Para(body, "MECHANIC — " + car.displayName, 20, new Vector2(0.5f, 1f),
                 new Vector2(ColL, y - 8f), out float headH, TextAnchor.UpperLeft, MenuKit.Accent, ColW, bold: true);
+            // Round MENUS-1214 part B: the title is one line or two, and its box a whole number of lines tall.
+            // Its measured height was a unit different on a rebuild, so the title's box (the page's frame)
+            // and every row under it stood a unit lower after the first page turn.
+            headH = Mathf.Max(1, Mathf.RoundToInt((headH - 2f) / 24f)) * 24f + 2f;
+            headT.rectTransform.sizeDelta = new Vector2(headT.rectTransform.sizeDelta.x, headH);
             y -= headH + 16f;
 
             // A car standing at the dealership or in the spray booth cannot
