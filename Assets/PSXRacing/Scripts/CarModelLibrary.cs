@@ -283,7 +283,12 @@ namespace PSXRacing
 
         /// <summary>The lower-body width of a mesh turned by
         /// <paramref name="yaw"/>; the bounds when it may not be read.</summary>
-        public static float MeasureLowerWidth(Mesh mesh, float yaw, bool canRead)
+        public static float MeasureLowerWidth(Mesh mesh, float yaw, bool canRead) => MeasureLowerWidth(mesh, yaw, canRead, float.NaN);
+
+        /// <summary>The same, with the body's top given (<paramref name="topY"/>, mesh space; NaN = the mesh's
+        /// own top): the 55% line is taken under the ROOF where a fixture on it (a light bar, a taxi sign) would
+        /// lift the line into the door mirrors (cars-1214, the liveried full-size sedans).</summary>
+        public static float MeasureLowerWidth(Mesh mesh, float yaw, bool canRead, float topY)
         {
             float w;
             var rot = Quaternion.Euler(0f, yaw, 0f);
@@ -297,6 +302,7 @@ namespace PSXRacing
             {
                 float minY = float.MaxValue, maxY = float.MinValue;
                 foreach (var p in v) { minY = Mathf.Min(minY, p.y); maxY = Mathf.Max(maxY, p.y); }
+                if (!float.IsNaN(topY) && topY > minY && topY < maxY) maxY = topY;
                 float cut = minY + (maxY - minY) * 0.55f;
                 float lo = float.MaxValue, hi = float.MinValue;
                 foreach (var p in v)

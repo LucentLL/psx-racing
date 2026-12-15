@@ -99,6 +99,7 @@ namespace PSXRacing.EditorTools
                 if (legacy) check(stray == 0, $"{key}: B is 0 and A is 255 everywhere (R running, G brake)", stray);
                 else check(core > 0 && scatter > 0, $"{key}: the RGBA map has a projector core (B) and a lens scatter (A)", $"{core} core, {scatter} scatter texels");
                 check(lit.Count > 0, $"{key}: the map lights something", lit.Count);
+                mapSize = new Vector2(png.width, png.height);
                 Object.DestroyImmediate(png);
                 CheckCoverage(def, def.bodyMesh, key, lit, check);
                 if (!legacy) CheckHead(def, key, head, check);
@@ -219,16 +220,26 @@ namespace PSXRacing.EditorTools
                   $"{key}: body UVs inside 0..1 (the map clamps where the atlas repeats)", $"{uvMin}..{uvMax}");
             float len = maxZ - minZ;
             var hit = new HashSet<int>();
+            // (cars-1214) where on each hit triangle its lit texels stand, in the car's frame: see BigFace
+            var litSum = new Dictionary<int, Vector3>();
+            var litN = new Dictionary<int, int>();
             int unmapped = 0;
             foreach (var p in lit)
             {
                 bool any = false;
                 for (int t = 0; t < tris.Length; t += 3)
-                    if (InTri(p, uv[tris[t]], uv[tris[t + 1]], uv[tris[t + 2]])) { hit.Add(t); any = true; }
+                    if (InTri(p, uv[tris[t]], uv[tris[t + 1]], uv[tris[t + 2]], out Vector3 w))
+                    {
+                        hit.Add(t); any = true;
+                        Vector3 at = w.x * cv[tris[t]] + w.y * cv[tris[t + 1]] + w.z * cv[tris[t + 2]];
+                        litSum[t] = litSum.TryGetValue(t, out Vector3 s0) ? s0 + at : at;
+                        litN[t] = litN.TryGetValue(t, out int n0) ? n0 + 1 : 1;
+                    }
                 if (!any) unmapped++;
             }
             int front = 0, sideways = 0;
             var centres = new List<Vector3>();
+            var onBigFace = new HashSet<Vector3>();
             foreach (int t in hit)
             {
                 Vector3 a = cv[tris[t]], b = cv[tris[t + 1]], c = cv[tris[t + 2]];
@@ -239,6 +250,21 @@ namespace PSXRacing.EditorTools
                     : Vector3.Cross(b - a, c - a).normalized;
                 if (centre.z > minZ + 0.2f * len) front++;
                 if (n.z >= 0f) sideways++;
+                // A LAMP PAINTED ON A BIG, COARSELY MAPPED FACE STANDS WHERE ITS LIT TEXELS ARE (cars-1214, the
+                // full-size sedan v11: its high stop lamp is painted at the foot of the opaque rear glass, where
+                // four glass triangles 26 cm wide meet; the whole glass is a swatch 3.4 texels wide on the 512
+                // map, one texel = 15.3 cm of glass, and the triangles' centres stand 17 to 25 cm apart and up to
+                // 4 cm up the glass - so one lamp read as three, two left and one right). A hit triangle with an
+                // edge over BigFace, on which one texel spans more than the 6 cm that joins two lamp triangles,
+                // is placed at the mean of its own lit texels' points, not at its centre. Every face with a
+                // lamp drawn on it at a lamp's texel density stays where it was.
+                if (Mathf.Max((a - b).magnitude, Mathf.Max((b - c).magnitude, (c - a).magnitude)) > BigFace &&
+                    Mathf.Max(TexelSpan(a, b, uv[tris[t]], uv[tris[t + 1]]), Mathf.Max(TexelSpan(b, c, uv[tris[t + 1]], uv[tris[t + 2]]),
+                                                                                       TexelSpan(c, a, uv[tris[t + 2]], uv[tris[t]]))) > 0.06f)
+                {
+                    centre = litSum[t] / litN[t];
+                    onBigFace.Add(centre);
+                }
                 centres.Add(centre);
             }
             check(hit.Count > 0 && front == 0, $"{key}: every lit texel lands on the tail (rear fifth of the body)",
@@ -265,6 +291,9 @@ namespace PSXRacing.EditorTools
             // (5 cm), each no more than 15 cm from the next - that reaches across the car's axis and is centred
             // on it (5 cm) are joined into one lamp before the count. A plain pair is never a row of three, so
             // no pair of tail lamps is joined; a row that does not cross the axis (the Charger's panel) is left.
+            // (cars-1214) Next to a cluster on a big, coarsely mapped face (see above) the row may stand 20 cm from
+            // the next: one texel of the full-size sedan's glass is 15.3 cm of glass, so its stop lamp's three
+            // columns stand that far apart.
             if (lamps.Count >= 3)
             {
                 var means = new List<Vector3>();
@@ -272,6 +301,8 @@ namespace PSXRacing.EditorTools
                 var order = new List<int>();
                 for (int i = 0; i < lamps.Count; i++) order.Add(i);
                 order.Sort((i, j) => means[i].x.CompareTo(means[j].x));
+                var big = new List<bool>();
+                foreach (var l in lamps) big.Add(l.Exists(onBigFace.Contains));
                 var joinInto = new Dictionary<int, int>();   // cluster -> the row's first cluster
                 for (int s = 0; s < order.Count;)
                 {
@@ -279,7 +310,8 @@ namespace PSXRacing.EditorTools
                     while (e + 1 < order.Count)
                     {
                         Vector3 p0 = means[order[e]], p1 = means[order[e + 1]], f0 = means[order[s]];
-                        if (p1.x - p0.x > 0.15f || Mathf.Abs(p1.y - f0.y) > 0.03f || Mathf.Abs(p1.z - f0.z) > 0.05f) break;
+                        float gap = big[order[e]] || big[order[e + 1]] ? 0.20f : 0.15f;
+                        if (p1.x - p0.x > gap || Mathf.Abs(p1.y - f0.y) > 0.03f || Mathf.Abs(p1.z - f0.z) > 0.05f) break;
                         e++;
                     }
                     int n = e - s + 1;
@@ -322,13 +354,26 @@ namespace PSXRacing.EditorTools
                 check(lamps.Count > 0 && left == right && onAxis <= 1, $"{key}: the map's lamps come in pairs (plus at most one centre stop lamp)", got);
         }
 
-        static bool InTri(Vector2 p, Vector2 a, Vector2 b, Vector2 c)
+        /// <summary>A face "much bigger than a lamp triangle" (m, its longest edge): see CheckCoverage.</summary>
+        const float BigFace = 0.20f;
+        /// <summary>The lamp map's size in texels (set per model by Run).</summary>
+        static Vector2 mapSize = new Vector2(512f, 256f);
+        /// <summary>How much of an edge one map texel spans (m): the edge's length over its length in texels.</summary>
+        static float TexelSpan(Vector3 p, Vector3 q, Vector2 up, Vector2 uq)
+            => (q - p).magnitude / Mathf.Max(1e-4f, Vector2.Scale(uq - up, mapSize).magnitude);
+
+        static bool InTri(Vector2 p, Vector2 a, Vector2 b, Vector2 c) => InTri(p, a, b, c, out _);
+
+        /// <summary>The same, with the point's weights on a, b, c (cars-1214: where on the face it stands).</summary>
+        static bool InTri(Vector2 p, Vector2 a, Vector2 b, Vector2 c, out Vector3 w)
         {
+            w = default;
             float d = (b.y - c.y) * (a.x - c.x) + (c.x - b.x) * (a.y - c.y);
             if (Mathf.Abs(d) < 1e-12f) return false;
             float l1 = ((b.y - c.y) * (p.x - c.x) + (c.x - b.x) * (p.y - c.y)) / d;
             float l2 = ((c.y - a.y) * (p.x - c.x) + (a.x - c.x) * (p.y - c.y)) / d;
             float l3 = 1f - l1 - l2;
+            w = new Vector3(l1, l2, l3);
             return l1 >= -1e-5f && l2 >= -1e-5f && l3 >= -1e-5f;
         }
     }

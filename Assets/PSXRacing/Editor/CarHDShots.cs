@@ -70,7 +70,10 @@ namespace PSXRacing.EditorTools
                 // Hatch 76 v08, R32 v17 and the 280Z v06
                 "gt_liftback_97", "charger_70", "coupe_99", "roadster_na_popup", "fixed_roof_99", "hatch_76", "gtr_89", "longnose_71",
                 // and the '73 hardtop (Kenmeri HD v04, landed 12-13 18:28)
-                "gt_hardtop_73" };
+                "gt_hardtop_73",
+                // cars-1214 (12-14): the traffic full-size sedan family v11 brings its first HD sets (the three liveried
+                // keys are in the list above already; the civilian joins)
+                "crown_victoria" };
             foreach (var m in CarModelLibrary.Models)
                 if (File.Exists("Assets/PSXRacing/Art/Car/Models/" + m.key + "/" + m.key + "_covers.obj")) keys.Add(m.key);
             sb.AppendLine("baking: " + string.Join(" ", keys));

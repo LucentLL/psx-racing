@@ -310,8 +310,10 @@ const MODELS = [
   // 2026-11-01: Hatch_76_Release_v07 (body 9,026 tris), converted/hatch_76_v07.
   // 2026-12-13 (cars-1213, owner: "please work in the new/updated car models"): Hatch_76_HD_v08 (body + mirrors 10,776 tris, its first HD set;
   // eight-slot cast rims + tyres are separate modules -> wheelsheet.py, textures/wheel.png), converted/hatch_76_v08.
-  { key: 'hatch_76',     obj: `${here}/converted/hatch_76_v08/hatch_76_v08.obj`,
-    tex: `${here}/converted/hatch_76_v08`, skins: /^hatch_76_512x256$/,
+  // 2026-12-14 (cars-1214, owner: "can you at least add recently updated car models?"): Hatch_76_HD_v11 (body +
+  // mirrors 10,516 tris, the v10 shape with 6,446 fewer triangles; rim 708 + tyre 288 a corner), converted/hatch_76_v11.
+  { key: 'hatch_76',     obj: `${here}/converted/hatch_76_v11/hatch_76_v11.obj`,
+    tex: `${here}/converted/hatch_76_v11`, skins: /^hatch_76_512x256$/,
     gt4LengthM: 3.705 },
 
   // The owner's Rally Coupe 98 (2026-10-07, v02 - v01 superseded): an
@@ -462,8 +464,11 @@ const MODELS = [
   // main mesh, lamp reflectors / bulbs, exhausts; the two clear headlamp covers go to the covers by the material
   // rule; stock rim + tyre modules -> wheelsheet.py, textures/wheel.png) replaces the 10-02 first build (2,528
   // tris) under the same key and sheet name. converted/coupe_99_v16.
-  { key: 'coupe_99', obj: `${here}/converted/coupe_99_v16/coupe_99_v16.obj`,
-    tex: `${here}/converted/coupe_99_v16`, skins: /^coupe_512x256$/,
+  // 2026-12-14 (cars-1214): Prelude_TypeS_v19 (new mirror assemblies welded to the body, v18's cowl, vents and
+  // panel joints; non-wheel 14,998 tris, was 19,180; the standard exterior GLB, not the cockpit's split-mirror
+  // variant), converted/coupe_99_v19.
+  { key: 'coupe_99', obj: `${here}/converted/coupe_99_v19/coupe_99_v19.obj`,
+    tex: `${here}/converted/coupe_99_v19`, skins: /^coupe_512x256$/,
     gt4LengthM: 4.520, dropMtl: /^Clear_headlamp/ },
 
   // Ripped PS1-era cars from the owner's Cars folder (2026-09-25: "add these
@@ -474,8 +479,14 @@ const MODELS = [
   // crown_victoria is now the owner's own full-size sedan (2026-10-12,
   // Crown_Victoria_Independent_v06 Passenger_Silver), unbadged; the rip it
   // replaced stays in converted/crown_victoria. 5385 mm, the '98-'02 P71.
-  { key: 'crown_victoria', obj: `${here}/converted/fullsize_01/fullsize_01.obj`,
-    tex: `${here}/converted/fullsize_01`, skins: /^fullsize_01_512x256$/, gt4LengthM: 5.385 },
+  // 2026-12-14 (cars-1214): Crown_Victoria_Traffic_v11, the traffic family rebuilt (near car 9,450-9,930 tris with
+  // four 528-tri wheels ON the body atlas: no wheel sheet; no clear cover; opaque glass). Its TrafficImport GLBs are
+  // made for this exporter (Body + Wheel_FL/FR/RL/RR, named by the traffic key). ONE paint a key: the folder's
+  // sheet is the 4x4 box of the delivered 2048x1024 atlas under the game's old sheet name. converted/<key>_v11
+  // (fullsize_01 and the three 10-12 liveried folders removed). The delivery's _Far.glb meshes are NOT taken:
+  // the far level is wired for the pack's kit only (TrafficModels.Dress).
+  { key: 'crown_victoria', obj: `${here}/converted/crown_victoria_v11/crown_victoria_v11.obj`,
+    tex: `${here}/converted/crown_victoria_v11`, skins: /^fullsize_01_512x256$/, gt4LengthM: 5.385 },
   { key: 'camry_2001',     obj: `${here}/converted/camry_2001/camry_2001.obj`,
     tex: `${here}/converted/camry_2001`, skins: /^camry_2001_atlas_512$/ },
   { key: 'ford_transit',   obj: `${here}/converted/ford_transit/ford_transit.obj`,
@@ -536,8 +547,10 @@ const MODELS = [
   // 15,596 tris; the clear Headlight_Lenses go to the covers; steel rims + tyres are separate modules ->
   // wheelsheet.py, textures/wheel.png; its first HD set), kept at its delivered size as v03 was (wb 2.610).
   // converted/gt_hardtop_73_v04.
-  { key: 'gt_hardtop_73', obj: `${here}/converted/gt_hardtop_73_v04/gt_hardtop_73_v04.obj`,
-    tex: `${here}/converted/gt_hardtop_73_v04`, skins: /^gt_hardtop_73_silver_512x256$/,
+  // 2026-12-14 (cars-1214): Kenmeri_Silver_HD_v07 (the rear body repair: bumper corners, lamp seats, the crease
+  // under the rear glass; non-wheel 14,902 tris), converted/gt_hardtop_73_v07.
+  { key: 'gt_hardtop_73', obj: `${here}/converted/gt_hardtop_73_v07/gt_hardtop_73_v07.obj`,
+    tex: `${here}/converted/gt_hardtop_73_v07`, skins: /^gt_hardtop_73_silver_512x256$/,
     dropMtl: /^Headlight_clear/ },
   // 2026-10-18: R34_Bayside_Blue v05 (every R34 GT-R) and Charger_Independent
   // v01 (the Charger 440 R/T `70), via glb2obj.py. The R34's two clear covers
@@ -572,12 +585,13 @@ const MODELS = [
     pinHidden: [{ objects: /^Tail_/, from: 'RearLampCarrier_1' }, { objects: /^Head_/, from: 'LensSeal__Headlight_housing_1' }] },
   { key: 'sedan_98', obj: `${here}/converted/sedan_98/sedan_98.obj`,
     tex: `${here}/converted/sedan_98`, skins: /^sedan_98_512x256$/, gt4LengthM: 4.680 },
-  { key: 'fullsize_taxi', obj: `${here}/converted/fullsize_taxi/fullsize_taxi.obj`,
-    tex: `${here}/converted/fullsize_taxi`, skins: /^fullsize_taxi_512x256$/, gt4LengthM: 5.385 },
-  { key: 'fullsize_police', obj: `${here}/converted/fullsize_police/fullsize_police.obj`,
-    tex: `${here}/converted/fullsize_police`, skins: /^fullsize_police_512x256$/, gt4LengthM: 5.385 },
-  { key: 'fullsize_trooper', obj: `${here}/converted/fullsize_trooper/fullsize_trooper.obj`,
-    tex: `${here}/converted/fullsize_trooper`, skins: /^fullsize_trooper_512x256$/, gt4LengthM: 5.385 },
+  // 2026-12-14 (cars-1214): the three service liveries of Crown_Victoria_Traffic_v11 (see crown_victoria).
+  { key: 'fullsize_taxi', obj: `${here}/converted/fullsize_taxi_v11/fullsize_taxi_v11.obj`,
+    tex: `${here}/converted/fullsize_taxi_v11`, skins: /^fullsize_taxi_512x256$/, gt4LengthM: 5.385 },
+  { key: 'fullsize_police', obj: `${here}/converted/fullsize_police_v11/fullsize_police_v11.obj`,
+    tex: `${here}/converted/fullsize_police_v11`, skins: /^fullsize_police_512x256$/, gt4LengthM: 5.385 },
+  { key: 'fullsize_trooper', obj: `${here}/converted/fullsize_trooper_v11/fullsize_trooper_v11.obj`,
+    tex: `${here}/converted/fullsize_trooper_v11`, skins: /^fullsize_trooper_512x256$/, gt4LengthM: 5.385 },
 ];
 
 // THE SYNTHETIC 5A TEST CARS (carparts stage 2): box-built cars with every
