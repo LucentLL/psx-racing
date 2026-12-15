@@ -345,7 +345,7 @@ namespace PSXRacing.EditorTools
                         string cap = Caption(s);
                         if (nm == "Btn_pager_prev" || nm == "Btn_pager_next") continue;
                         n++;
-                        if (addCar && cap.Contains(" hp ")) { carRows++; cars.Add(nm.StartsWith("Car_") ? nm : cap); }
+                        if (addCar && (nm.StartsWith("Car_") || cap.Contains(" hp "))) { carRows++; cars.Add(nm.StartsWith("Car_") ? nm : cap); }
                     }
                 controlsSum += n;
                 int shown = StaticInt("PagerItemsShown");

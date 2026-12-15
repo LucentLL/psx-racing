@@ -4833,7 +4833,12 @@ namespace PSXRacing.LifeSim
             y -= 46f;
 
             const float RowH = 36f, RowPitch = 42f;
-            int perPage = house ? ListRowsThatFit(y - 46f, RowPitch, RowPitch - RowH) : DebugCarsPerPage;
+            // Round MENUS-1214 part B: with the car pictures on (LAB "dealerpics"), the list is CARDS in two
+            // columns, each with the picture of the model that car is given (CarPics).
+            bool cards = house && DealerPics.On;
+            const float CardH = 58f, CardPitch = 62f, CardGap = 10f;
+            int cardRows = cards ? ListRowsThatFit(y - 46f, CardPitch, CardPitch - CardH) : 0;
+            int perPage = cards ? cardRows * 2 : house ? ListRowsThatFit(y - 46f, RowPitch, RowPitch - RowH) : DebugCarsPerPage;
             int pages = Mathf.Max(1, Mathf.CeilToInt(pool.Count / (float)perPage));
             debugCarPage = Mathf.Clamp(debugCarPage, 0, pages - 1);
 
@@ -4859,7 +4864,28 @@ namespace PSXRacing.LifeSim
             y -= 46f;
             FrameEndsAt(y + 2f);
 
-            for (int i = start; i < end; i++)
+            float cardW = Mathf.Floor((ColW - CardGap) * 0.5f);
+            for (int i = start; cards && i < end; i++)
+            {
+                // Down the left column, then down the right.
+                var spec = pool[i];
+                int k = i - start, col = k / cardRows, row = k % cardRows;
+                var b = MenuKit.Button(body, "", new Vector2(0.5f, 1f),
+                    new Vector2(MenuKit.ColLeft(ColL + col * (cardW + CardGap), cardW), y - row * CardPitch),
+                    new Vector2(cardW, CardH), () => GrantCar(spec), 14);
+                b.gameObject.name = "Car_" + spec.id;
+                float L = -cardW * 0.5f, picH = CardH - 8f, picW = Mathf.Round(picH * 1.6f);
+                LotPicFill(LotPicture(b.transform, L + 4f, -5f, picW, picH), spec);
+                float tx = L + picW + 14f, tw = cardW - picW - 22f;
+                var nameT = MenuKit.Label(b.transform, spec.name, 20, new Vector2(0.5f, 1f), new Vector2(tx, -4f),
+                    TextAnchor.MiddleLeft, Color.white, tw, 26f, bold: true);
+                LotFit(nameT, tw);
+                var factT = MenuKit.Label(b.transform, CarSpec.ToHp(spec.hp) + " hp · " + spec.drv + " · " + DriveSide.Label(spec.id) +
+                    " · " + spec.modelYear + " · " + MenuKit.Money(spec.price), 20, new Vector2(0.5f, 1f), new Vector2(tx, -29f),
+                    TextAnchor.MiddleLeft, MenuKit.Dim, tw, 26f);
+                LotFit(factT, tw);
+            }
+            for (int i = start; !cards && i < end; i++)
             {
                 var spec = pool[i];
                 MenuKit.Button(body,
