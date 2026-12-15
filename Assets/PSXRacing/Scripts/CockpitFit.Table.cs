@@ -43,7 +43,7 @@ namespace PSXRacing
             new Row("hatch_83_popup", 0.0778f, 1.2908f, 0.7114f, 0.7992f),
             new Row("jdm_pickup", 0.1806f, 1.3249f, 0.6690f, 0.8418f),
             new Row("landrover", -0.0786f, 1.9005f, 0.7386f, 1.3957f),
-            new Row("liftback_95", 0.1242f, 1.2604f, 0.7133f, 0.7982f),
+            new Row("liftback_95", 0.0854f, 1.2696f, 0.7261f, 0.7639f),
             new Row("longnose_71", -0.1134f, 1.2123f, 0.6678f, 0.7845f),
             new Row("lux_coupe_97", 0.0015f, 1.2732f, 0.7719f, 0.7990f),
             new Row("mb_pagoda", 0.1621f, 1.2622f, 0.6798f, 0.8088f),
