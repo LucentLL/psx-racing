@@ -53,7 +53,7 @@ namespace PSXRacing.City
         static readonly List<KQ> railK = new List<KQ>(1024);
         static readonly Dictionary<long, List<int>> railKGrid = new Dictionary<long, List<int>>();
         static readonly List<int> railKCand = new List<int>(16);
-        public const float RailRoadKeepM = 0f;   // (round 5) ties and stone run to the road's own edge
+        public const float RailRoadKeepM = 0.3f;   // (round 5) 0 was tried (ties and stone to the map's own road edge) and withdrawn: the drawn pavement is wider than the map's half-width, the earth came 0.3 m onto it and the rays found a 7.2 cm step on the road at one crossing
         static Vector2 KCorner(in KQ q, int i) => i == 0 ? q.a : i == 1 ? q.b : q.c;   // a triangle, anticlockwise
 
         static void RailAddK(Vector2 a, Vector2 b, Vector2 c, float y, Vector2 min, Vector2 max, float M)
