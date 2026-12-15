@@ -832,7 +832,7 @@ namespace PSXRacing.EditorTools
                         {
                             case CityRail.PToe: case CityRail.PKerb: air = gap; break;
                             case CityRail.PEdge: bench = -gap; break;
-                            case CityRail.PSeat: under = -gap; if (topK == 1 && gap > 0.02f) laneHit = true; break;   // a bed whose top stands over a driving surface: a bed in a lane
+                            case CityRail.PSeat: under = -gap; if (topK == 1 && gap > 0.02f) laneHit = true; break;   // UNVERIFIED (RAIL-1215): meant as "a bed in a lane"; it read 1,484 and then 33,114 stations on two runs of nearly the same code and was not explained
                             case CityRail.PRail: air = gap; under = -gap - 0.04f; break;
                             case CityRail.PPanel: case CityRail.PHead: air = gap; under = -gap; break;
                             case CityRail.PEnd: end = gap; break;
@@ -876,7 +876,7 @@ namespace PSXRacing.EditorTools
                 foreach (bool heavy in new[] { true, false })
                 {
                     var hs = set.Where(x => x.heavy == heavy).ToList();
-                    log.Append(string.Format(inv, "  {0}: IN THE AIR over 5 cm: {1} stations, {2:0} m, worst {3:0.00} m | UNDER the drawn surface over 5 cm: {4} stations, {5:0} m, worst {6:0.00} m | open bed ends over 5 cm high: {7} | a bed EDGE under a slope beside it (a bench; the rails clear): {8} stations | a BED OVER A DRIVING SURFACE: {9} stations\n",
+                    log.Append(string.Format(inv, "  {0}: IN THE AIR over 5 cm: {1} stations, {2:0} m, worst {3:0.00} m | UNDER the drawn surface over 5 cm: {4} stations, {5:0} m, worst {6:0.00} m | open bed ends over 5 cm high: {7} | a bed EDGE under a slope beside it (a bench; the rails clear): {8} stations | (UNVERIFIED column, see HANDOFF RAIL-1215) bed top over a surface of the ROADS mesh: {9} stations\n",
                         heavy ? "HEAVY RAIL" : "LIGHT RAIL + STREETCAR",
                         hs.Count(x => x.r.air > 0.05f), hs.Where(x => x.r.air > 0.05f).Sum(x => x.step), hs.Count > 0 ? hs.Max(x => x.r.air) : 0f,
                         hs.Count(x => x.r.under > 0.05f), hs.Where(x => x.r.under > 0.05f).Sum(x => x.step), hs.Count > 0 ? hs.Max(x => x.r.under) : 0f,
