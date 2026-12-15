@@ -1162,6 +1162,107 @@ namespace PSXRacing
             if (scoredCount > carsMax) scoredCount = carsMax;
         }
 
+        // ---- THE TABLE HOLDS WHAT IT LIGHTS (round FLICKER-1214, 2026-12-14) ----
+        // The owner on PC122: "Lights flicker during races (mostly headlights of cars) it is very distracting."
+        // Measured (Editor/FlickerCheck, a night race with five rivals, the chase view): the camera's OWN car's
+        // beams stood at 0.17 to 1.00 of their light in this table and swung by a quarter or more 3 to 9 times a
+        // minute, every rival's with them. The cause is the ranking above: each of the four cars is weighted by
+        // how far inside the FIFTH car's score it is over a 90 m band, and in a race the whole field is inside
+        // that band, so every beam's per-pixel light (on the cars ahead, the rails, the trees, the signs and the
+        // paint that shines back) follows the spacing of the pack; only the road pool under it makes up the rest.
+        // Now the four slots are HELD: the car the camera follows always has one, whole; a car that holds a slot
+        // keeps it, whole, until a challenger's score is HoldMarginM better; a hand-over is the old car out and
+        // then the new one in, each over HoldFadeS, with the road pools carrying the light meanwhile (1 - weight,
+        // as before). Never more than the same four cars in the table. A camera cut is right on its first frame.
+        // PSX_BEAM_HOLD=0 (CarLights.HoldBeams): the ranking as it was.
+        public static bool HoldBeams = System.Environment.GetEnvironmentVariable("PSX_BEAM_HOLD") != "0";
+        public const float HoldMarginM = 30f, HoldFadeS = 0.6f, HoldOwnNearM = 30f;
+        static readonly CarLights[] heldCar = new CarLights[CarsCap];
+        static readonly float[] heldW = new float[CarsCap];
+        static readonly bool[] heldOut = new bool[CarsCap];
+        static int heldN, holdFrame = -1;
+        static float holdAt;
+        static Vector3 holdEye, holdFwd;
+        static bool holdHave;
+        static readonly List<CarLights> holdCand = new List<CarLights>();
+        static readonly List<float> holdScore = new List<float>();
+        /// <summary>The held cars and the hand-overs begun since load (tests, the flicker check).</summary>
+        public static int HeldCount => heldN;
+        public static int HoldHandOvers { get; private set; }
+
+        static int HeldIndex(CarLights l)
+        {
+            for (int k = 0; k < heldN; k++) if (heldCar[k] == l) return k;
+            return -1;
+        }
+
+        static void HeldRemove(int k)
+        {
+            for (int j = k; j + 1 < heldN; j++) { heldCar[j] = heldCar[j + 1]; heldW[j] = heldW[j + 1]; heldOut[j] = heldOut[j + 1]; }
+            heldN--;
+            heldCar[heldN] = null;
+        }
+
+        /// <summary>Once a frame, after <see cref="sorted"/> is filled: who holds the slots, and each one's share.</summary>
+        static void HoldUpdate(Camera cam, CarLights own)
+        {
+            if (holdFrame == Time.frameCount) return;
+            Vector3 eye = cam.transform.position, fwd = cam.transform.forward;
+            // GAME time: a hand-over takes HoldFadeS of the race, at any frame rate and in a tool's stepped frames
+            // (and stands still in a pause)
+            float now = Time.time;
+            // a cut (the eye jumped or turned as no driving could, or nothing was pushed for a while): no fades
+            bool cut = !holdHave || holdFrame < Time.frameCount - 30 || (eye - holdEye).sqrMagnitude > 20f * 20f || Vector3.Dot(fwd, holdFwd) < 0.7071f;
+            float dt = holdHave ? Mathf.Clamp(now - holdAt, 0f, 0.1f) : 0f;
+            holdFrame = Time.frameCount; holdAt = now; holdEye = eye; holdFwd = fwd; holdHave = true;
+            int carsMax = CarsMax;
+            // every lit car in reach with its score: the camera's own car first, a holder HoldMarginM to the good
+            holdCand.Clear(); holdScore.Clear();
+            for (int i = 0; i < sorted.Count; i++)
+            {
+                var l = sorted[i];
+                var tr = l.transform;
+                Vector3 d = tr.position + tr.forward * HeadAimM - eye;
+                float dist = d.magnitude;
+                if (dist >= HeadEndNow) continue;
+                float vf = StreetLights.ViewFactor(d, dist, HeadAimRadiusM, fwd);
+                float s = dist * (1f + (vf - 1f) * HeadViewPenalty / StreetLights.ViewPenalty);
+                s += HeadBirthM * (1f - Mathf.Clamp01((Time.unscaledTime - l.bornAt) / HeadBirthS));   // (bornAt is on the real clock, as ScoreCars reads it)
+                if (s >= HeadCapNow) continue;
+                int hk = HeldIndex(l);
+                if (l == own && (tr.position - eye).sqrMagnitude < HoldOwnNearM * HoldOwnNearM) s = -1e6f;
+                else if (hk >= 0 && !heldOut[hk]) s -= HoldMarginM;
+                // insertion by score (a field is a dozen cars)
+                int at = holdCand.Count;
+                holdCand.Add(l); holdScore.Add(s);
+                while (at > 0 && holdScore[at - 1] > s) { holdCand[at] = holdCand[at - 1]; holdScore[at] = holdScore[at - 1]; at--; }
+                holdCand[at] = l; holdScore[at] = s;
+            }
+            int want = Mathf.Min(carsMax, holdCand.Count);
+            // the holders: one still wanted stays (or comes back), one no longer wanted goes; a car that is gone
+            // (put out, destroyed, out of reach) gives its slot up at once - its light went with it
+            float step = cut ? 1f : dt / HoldFadeS;
+            for (int k = heldN - 1; k >= 0; k--)
+            {
+                var l = heldCar[k];
+                int ci = l != null ? holdCand.IndexOf(l) : -1;
+                if (ci < 0) { HeldRemove(k); continue; }
+                bool wanted = ci < want;
+                if (!wanted && !heldOut[k]) HoldHandOvers++;
+                heldOut[k] = !wanted;
+                heldW[k] = Mathf.Clamp01(heldW[k] + (wanted ? step : -step));
+                if (!wanted && heldW[k] <= 0f) HeldRemove(k);
+            }
+            // the free slots, to the best cars that hold none (in from nothing; whole at once on a cut)
+            for (int ci = 0; ci < want && heldN < carsMax; ci++)
+            {
+                if (HeldIndex(holdCand[ci]) >= 0) continue;
+                heldCar[heldN] = holdCand[ci]; heldW[heldN] = cut ? 1f : 0f; heldOut[heldN] = false;
+                heldN++;
+            }
+            while (heldN > carsMax) HeldRemove(heldN - 1);   // (the budget was turned down)
+        }
+
         // ---- the light-pop meter's hooks (Dev/LightPopMeter.cs) ----
         internal static bool MeterOn, MeterHold;
         /// <summary>Per car (instance id): the rank part of its weight as last pushed.</summary>
@@ -1210,7 +1311,15 @@ namespace PSXRacing
                 }
                 var cam = Camera.main;
                 bool noPop = StreetLights.NoPop && cam != null;
-                if (noPop) ScoreCars(cam.transform.position, cam.transform.forward);
+                var own = OwnCar(cam);   // (night-r1, retroreflect; FLICKER-1214: and the table's own car)
+                // FLICKER-1214: the table holds what it lights (HoldUpdate, below); the tools' edit-mode pushes and
+                // the pop meter's frame-before keep the pure ranking
+                bool hold = noPop && HoldBeams && Application.isPlaying;
+                if (noPop)
+                {
+                    ScoreCars(cam.transform.position, cam.transform.forward);
+                    if (hold && !(MeterHold && MeterPrev != null)) HoldUpdate(cam, own);
+                }
                 else if (cam != null)
                 {
                     Vector3 eye = cam.transform.position;
@@ -1228,18 +1337,21 @@ namespace PSXRacing
                 float glint = GlintIntensity / Mathf.Max(bi, 1e-4f);
                 if (MeterOn && !MeterHold) MeterRank.Clear();
                 bool meterB = MeterHold && MeterPrev != null;
-                int carsTaken = noPop && !meterB ? scoredCount : sorted.Count;
-                var own = OwnCar(cam);   // (night-r1, retroreflect)
+                bool held = hold && !meterB;
+                int carsTaken = held ? heldN : noPop && !meterB ? scoredCount : sorted.Count;
                 for (int c = 0; c < sorted.Count; c++) sorted[c].tableW = 0f;   // (NIGHT 3: the pools take the rest)
                 OccUpdate(cam);   // (NIGHT 4: what each car's lamps can see, CarLights.Occlusion.cs)
                 Vector3 eyeNow = cam != null ? cam.transform.position : Vector3.zero;
                 for (int c = 0; c < carsTaken; c++)
                 {
                     if (ToolPoolOnly) break;   // (the leak probe: every car through the pools)
-                    var l = noPop && !meterB ? sorted[scoredIdx[c]] : sorted[c];
+                    var l = held ? heldCar[c] : noPop && !meterB ? sorted[scoredIdx[c]] : sorted[c];
+                    // (a second push in one frame - a car switched off - finds the holders as the first left them)
+                    if (held && (l == null || !l.isActiveAndEnabled || !l.LitNow || l.beams[0] == null)) continue;
                     // NO LIGHT POPS: the car's rank weight times its own distance fade
-                    float rank = noPop && !meterB ? Mathf.Clamp01((carCut - scoredScore[c]) / HeadBandNow) : (n < LegacyLights ? 1f : 0f);
-                    float w = noPop && !meterB ? Mathf.Min(rank, scoredFade[c]) : rank;
+                    // (FLICKER-1214: a held car's weight is its slot's eased share, not its place in the ranking)
+                    float rank = held ? heldW[c] : noPop && !meterB ? Mathf.Clamp01((carCut - scoredScore[c]) / HeadBandNow) : (n < LegacyLights ? 1f : 0f);
+                    float w = held ? Mathf.Min(rank, HeadFade(l, eyeNow)) : noPop && !meterB ? Mathf.Min(rank, scoredFade[c]) : rank;
                     if (meterB)
                     {
                         // the meter's frame-before: the weights it had, faded for today's distance

@@ -548,6 +548,23 @@ namespace PSXRacing.City
         /// debug line and the preview's log.</summary>
         public int LiveTiles => live.Count;
 
+        /// <summary>(FLICKER-1214) This world's stamp in the tile fade table (CityTileFade.Begin).</summary>
+        int fadeGen;
+        /// <summary>(FLICKER-1214, the flicker check) Live tiles the fade table calls DOWN: the far copy of every
+        /// building in them is drawn on top of the tile's own. 0 when the table is right.</summary>
+        public int LiveTilesSaidDown(List<Vector2Int> into = null)
+        {
+            int n = 0;
+            foreach (var kv in live)
+            {
+                int tx = (int)(kv.Key >> 24), tz = (int)((kv.Key << 40) >> 40);
+                if (!CityTileFade.SaysDown(tx, tz)) continue;
+                n++;
+                into?.Add(new Vector2Int(tx, tz));
+            }
+            return n;
+        }
+
         void Awake()
         {
             // THE PC PROFILE: 9 x 9 tiles, a kilometre of built city each way
@@ -636,7 +653,8 @@ namespace PSXRacing.City
             Far = CityFar.Create(transform, Map, MatFor, Skyline != null ? Skyline.Outlines : null, buildings);
             // city-popin (2026-10-28): the tile fade table, and every building
             // the skyline does not draw as a far proxy out to ~2 km
-            CityTileFade.Ensure();
+            // (FLICKER-1214: a clean table and this world's stamp - CityTileFade.Begin says why)
+            fadeGen = CityTileFade.Begin();
             // (city perf round 1: with CityBuildings' lots - CityMeshes.LotProxies)
             Proxies = CityProxies.Create(transform, Map, nodeTrims, MatFor, Skyline != null ? Skyline.Outlines : null, buildings);
             // city perf round 1: every variant the city draws with, compiled behind the loading screen
@@ -1145,7 +1163,7 @@ namespace PSXRacing.City
                 if (stationQueue[i].key == key) stationQueue.RemoveAt(i);
             if (!live.TryGetValue(key, out var t)) return;
             live.Remove(key);
-            CityTileFade.TileDown((int)(key >> 24), (int)((key << 40) >> 40));
+            if (CityTileFade.Mine(fadeGen)) CityTileFade.TileDown((int)(key >> 24), (int)((key << 40) >> 40));   // (FLICKER-1214: never into a newer world's table)
             if (Skyline != null) Skyline.LiveVersion++;
             if (t.go != null) Kill(t.go);
             // runtime meshes are not garbage-collected with their GameObjects
@@ -1375,7 +1393,7 @@ namespace PSXRacing.City
             // of its own, unless a car is in the tile
             if (CityTileFade.On || Proxies != null) CityTileFade.MarkTile(tile.go, CityTileFade.ModeTreeFrame, null);
             bool carIn = player != null && TileKeyAt(new Vector2(player.position.x, player.position.z)) == key;
-            CityTileFade.TreesUp(tx, tz, !carIn);
+            if (CityTileFade.Mine(fadeGen)) CityTileFade.TreesUp(tx, tz, !carIn);
             var timing = new TileTiming
             {
                 tx = tx, tz = tz, treeFrame = true,
@@ -1452,7 +1470,7 @@ namespace PSXRacing.City
                 bool same = jobKey == key;
                 // city-build-hitches: another tile's job is given up, not finished
                 if (same || !NoForcedFinish) CompleteJob(); else AbandonJob();
-                if (same) { CityTileFade.TileUp(tx, tz, false); return true; }
+                if (same) { if (CityTileFade.Mine(fadeGen)) CityTileFade.TileUp(tx, tz, false); return true; }
             }
 
             if (treeSteps != null) RunTreeJob(double.MaxValue);   // city-build-hitches: its lattice is the builder's
@@ -1595,7 +1613,7 @@ namespace PSXRacing.City
             // tile built a slice a frame fades in; one built whole (under a car,
             // a tool's ring) stands at once
             if (CityTileFade.On || Proxies != null) CityTileFade.MarkTile(root, CityTileFade.ModeObject, "Buildings");
-            CityTileFade.TileUp(tx, tz, slices > 0);
+            if (CityTileFade.Mine(fadeGen)) CityTileFade.TileUp(tx, tz, slices > 0);
             live[key] = new Tile { go = root, meshes = meshes, colliders = colliders };
             if (Skyline != null) Skyline.LiveVersion++;   // its towers' live flags re-read
             // Its towers cast on the frame they appear, not at the next
