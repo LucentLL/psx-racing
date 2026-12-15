@@ -1036,7 +1036,7 @@ namespace PSXRacing.City
         static void CloseSeats(CityMap map)
         {
             VsSeatClosedEdges = VsSeatClosedStations = VsSeatHeld = VsSeatRefused = VsSeatEaseOver = VsSeatThru = VsSeatTapered = VsSeatSpans = VsSeatPartedTaken = VsSeatBetter = 0; VsSeatClosedMax = 0f;
-            vsLeft.Clear(); vsOrigProfile.Clear(); VsPlanLog.Clear();
+            vsLeft.Clear(); vsOrigProfile.Clear(); VsPlanLog.Clear(); vsPartedFirst.Clear(); vsPartedTaken.Clear();
             VsSeatClosedList.Clear(); vsRefusedEdges.Clear();
             var fol = new Dictionary<int, List<(int st, int host, float hostS, bool hard, bool past)>>();
             void Add(int ei, int st, int h, float hsAt, bool hard, bool past)
@@ -1114,7 +1114,13 @@ namespace PSXRacing.City
                         if (e.stElev != null && st < e.stElev.Length && e.stElev[st]) continue;   // on structure: the deck's
                         float off = SeatOffAt(map, e, st, h, hsAt, hard);
                         // past the seat's end and already VsFollowMaxM off: the two roads have parted in height (a ramp on its way up or down)
-                        if (past && Mathf.Abs(off) > (touchSt.Contains(((long)ei << 20) | (uint)st) ? VsTouchMaxM : VsFollowMaxM)) { partHas[st] = true; partOffA[st] = off; partHostA[st] = h; partHardA[st] = hard; continue; }
+                        long pk = ((long)ei << 20) | (uint)st;
+                        bool partedNow = past && Mathf.Abs(off) > (touchSt.Contains(pk) ? VsTouchMaxM : VsFollowMaxM);
+                        if (partedNow && pass == 0) vsPartedFirst.Add(pk);
+                        // (round 3, b) ...and a station the FIRST pass read as parted is no control in a later pass either, although its neighbour's
+                        // correction has brought it inside the limit (33 of PC125's 38 were taken that way in round 2, 0.54 m of them inside the
+                        // 10 m past n6152): it is taken only with an end's ease that fits (below)
+                        if (partedNow || (past && VsEndFitOn && vsPartedFirst.Contains(pk) && !vsPartedTaken.Contains(pk))) { partHas[st] = true; partOffA[st] = off; partHostA[st] = h; partHardA[st] = hard; continue; }
                         byte hc = vsHiC[ei][st], lc = vsLoC[ei][st];
                         bool held = off < 0f ? (hc == VsCauseDeck || hc == VsCauseStructure) : (lc == VsCauseDeck || lc == VsCauseStructure);
                         if (held) { if (pass == 0 && Mathf.Abs(off) > VsSeatRedrawTolM) VsSeatHeld++; continue; }
@@ -1419,6 +1425,7 @@ namespace PSXRacing.City
                     // the chain through this edge, a sample a metre: index R + t is metre t of the edge, below and above it the
                     // road before its a end and past its b end
                     var yCur = new float[NT]; var yOrg = new float[NT]; var yNew = new float[NT]; var kRef = new float[NT];
+                    int evLo = 20, evHi = int.MaxValue;   // (round 3) the chain's readable metres: 20 m inside the drawn ribbon's ends (FanDist)
                     float limChain = lim, lastK = 0f;   // lastK: the measure itself at the metre EndBreak / SpanBreak found worst
                     float KOf(float[] a, int j) => Mathf.Abs(2f * ((a[j + 10] - a[j]) / 10f - (a[j] - a[j - 10]) / 10f) - ((a[j + 20] - a[j]) / 20f - (a[j] - a[j - 20]) / 20f));
                     // the height of the chain through edge x at arc s of it (under 0 and past its length: the road a line runs on into)
@@ -1497,6 +1504,11 @@ namespace PSXRacing.City
                                 }
                             }
                         }
+                        {
+                            float f0 = FanDist(map, e, 0), f1 = FanDist(map, e, 1);
+                            evLo = f0 >= float.MaxValue ? 20 : Mathf.Max(20, Mathf.CeilToInt(R - f0) + 20);
+                            evHi = f1 >= float.MaxValue ? NT - 21 : Mathf.Min(NT - 21, Mathf.FloorToInt(R + e.length + f1) - 20);
+                        }
                         // what a metre may read: PC125's worst within VsGateNearM, what it reads now, the share of the limit
                         var kO = new float[NT];
                         for (int j = 20; j < NT - 20; j++) kO[j] = KOf(yOrg, j);
@@ -1515,7 +1527,8 @@ namespace PSXRacing.City
                         int jLo, jHi;
                         if (end == 0) { jLo = R - Mathf.CeilToInt(tailUsed[0]) - 30; jHi = R + Mathf.CeilToInt(inside); }
                         else { jLo = R + NL - Mathf.CeilToInt(inside); jHi = R + NL + Mathf.CeilToInt(tailUsed[1]) + 30; }
-                        jLo = Mathf.Max(20, jLo); jHi = Mathf.Min(NT - 21, jHi);
+                        jLo = Mathf.Max(Mathf.Max(20, evLo), jLo); jHi = Mathf.Min(Mathf.Min(NT - 21, evHi), jHi);
+                        if (jLo > jHi) return -1f;
                         for (int j = jLo - 20; j <= jHi + 20; j++)
                         {
                             int t = j - R;
@@ -1530,7 +1543,8 @@ namespace PSXRacing.City
                     float SpanBreak(int q)
                     {
                         float reach = VsGateNearM + Mathf.Max(0f, spanTaper[q] - Mathf.Min(0.5f * (e.stS[ci[q + 1]] - e.stS[ci[q]]), VsTaperGapM));
-                        int jLo = Mathf.Max(20, R + Mathf.FloorToInt(e.stS[ci[q]] - reach)), jHi = Mathf.Min(NT - 21, R + Mathf.CeilToInt(e.stS[ci[q + 1]] + reach));
+                        int jLo = Mathf.Max(Mathf.Max(20, evLo), R + Mathf.FloorToInt(e.stS[ci[q]] - reach)), jHi = Mathf.Min(Mathf.Min(NT - 21, evHi), R + Mathf.CeilToInt(e.stS[ci[q + 1]] + reach));
+                        if (jLo > jHi) return -1f;
                         for (int j = jLo - 20; j <= jHi + 20; j++)
                         {
                             int t = j - R;
@@ -1629,6 +1643,7 @@ namespace PSXRacing.City
                                 if (fit && attempt == 0)
                                 {
                                     partedTaken += took.Count; moved += took.Count;
+                                    foreach (int st in took) vsPartedTaken.Add(((long)ei << 20) | (uint)st);
                                     foreach (int st in took) worst = Mathf.Max(worst, Mathf.Abs(partOffA[st]));
                                 }
                             }
@@ -1872,6 +1887,28 @@ namespace PSXRacing.City
         public static readonly List<(int pass, int edge, string what, float s, float a, float b)> VsPlanLog = new List<(int, int, string, float, float, float)>(1024);
         /// <summary>(round 3) The following stations a weight left part of PC125's step on (edge &lt;&lt; 20 | station -> the weight).</summary>
         static readonly Dictionary<long, float> vsLeft = new Dictionary<long, float>();
+        /// <summary>(round 3) The stations past a seat's end the FIRST pass read as parted; those of them an end's ease that fits took.</summary>
+        static readonly HashSet<long> vsPartedFirst = new HashSet<long>(), vsPartedTaken = new HashSet<long>();
+        /// <summary>(round 3) How far past edge <paramref name="e"/>'s end (0 = a, 1 = b) the drawn ribbon runs on before a junction's
+        /// fan takes over (a node of three arms or more, a trimmed end) or the road ends: negative = this end is itself trimmed
+        /// back by that much. The line gate reads a grade break only 20 m or more inside a continuous pavement edge; a bend
+        /// under a fan is the fan's.</summary>
+        static float FanDist(CityMap map, CityMap.Edge e, int end)
+        {
+            var cur = e; int ce = end; float acc = 0f;
+            for (int hop = 0; hop < 8 && acc <= VsChainReachM; hop++)
+            {
+                int nd = ce == 0 ? cur.a : cur.b;
+                float tr = solveTrims != null ? (ce == 0 ? solveTrims.atA[cur.index] : solveTrims.atB[cur.index]) : 0f;
+                if (map.nodeEdges[nd].Count != 2 || tr > 0.5f) return acc - tr;
+                int nx = ChainNext(map, cur, ce, out int ne);
+                if (nx < 0) return acc;
+                var o = map.edges[nx];
+                if (solveTrims != null && (ne == 0 ? solveTrims.atA[nx] : solveTrims.atB[nx]) > 0.5f) return acc;
+                acc += o.length; cur = o; ce = 1 - ne;
+            }
+            return float.MaxValue;
+        }
         /// <summary>(round 3) PC125's drawn profile of every edge CloseSeats has changed (its knots, before the first change).</summary>
         static readonly Dictionary<int, (float[] s, float[] y)> vsOrigProfile = new Dictionary<int, (float[] s, float[] y)>();
         /// <summary>(round 3) Where the drawn profile reads over the gate's limit and PC125's did not within 24 m, by the solve's own
@@ -1913,7 +1950,9 @@ namespace PSXRacing.City
                 float mph = e.speedKmh > 0 ? e.speedKmh / 1.609344f : e.link ? 35f : VsGateMph[Mathf.Clamp(e.cls, 0, 5)];
                 float lim = Mathf.Clamp(mph <= 40f ? 1.2f - 0.02f * (mph - 20f) : mph <= 50f ? 0.8f - 0.02f * (mph - 40f) : 0.6f - 0.02f * (mph - 50f), 0.2f, 1.2f) * 0.01f;
                 int nl = Mathf.FloorToInt(e.length); float lastS = -100f;
-                for (int t = 0; t <= nl; t++)
+                float f0 = FanDist(map, e, 0), f1 = FanDist(map, e, 1);
+                int t0 = f0 >= float.MaxValue ? 0 : Mathf.Max(0, Mathf.CeilToInt(-f0) + 20), t1 = f1 >= float.MaxValue ? nl : Mathf.Min(nl, Mathf.FloorToInt(e.length + f1) - 20);
+                for (int t = t0; t <= t1; t++)
                 {
                     float kN = GateK(map, e, t, false);
                     if (kN <= lim) continue;
@@ -1987,6 +2026,7 @@ namespace PSXRacing.City
             if (st == 0 || st == e.stS.Length - 1) w |= 32;
             if (vsMutualDropped.Contains(((long)e.index << 20) | (uint)st)) w |= 64;
             if (vsLeft.ContainsKey(((long)e.index << 20) | (uint)st)) w |= 128;
+            if (vsPartedFirst.Contains(((long)e.index << 20) | (uint)st) && !vsPartedTaken.Contains(((long)e.index << 20) | (uint)st)) w |= 256;
             return w;
         }
         /// <summary>(round 2) An ease is at least this long (m) and this many metres a metre of change, where its span allows;

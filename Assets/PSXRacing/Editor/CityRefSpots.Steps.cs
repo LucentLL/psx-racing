@@ -318,7 +318,8 @@ namespace PSXRacing.EditorTools
                 : (w & 16) != 0 ? "3 held by a deck / structure bound"
                 : (w & 32) != 0 ? "4 junction end (the node keeps its height)"
                 : (w & 64) != 0 ? "4b the greater of two roads that follow each other (left; the lesser moves)"
-                : (w & 128) != 0 ? "4c still stepped, as PC125: no ease fits before a node that keeps its height"
+                : (w & 128) != 0 ? "4c still stepped, as PC125: weighted, the bend would be a hump"
+                : (w & 256) != 0 ? "4d parted when first read (over 0.45 m): left, its ease does not fit"
                 : (w & 1) != 0 ? "5 past the seat's end" : (w & 2) != 0 ? "6 other: a seat station" : "7 other: a soft street seat";
             var byWhy = new SortedDictionary<string, (int n, float worst)>();
             foreach (var p in places.Values) { string k = Why(p.why, p.worst); byWhy.TryGetValue(k, out var b); b.n++; b.worst = Mathf.Max(b.worst, Mathf.Abs(p.worst)); byWhy[k] = b; }
