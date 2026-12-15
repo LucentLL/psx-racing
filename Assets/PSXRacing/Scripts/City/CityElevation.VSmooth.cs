@@ -1645,7 +1645,7 @@ namespace PSXRacing.City
                             // best ease there is: a step the owner reported is not reopened for a bend the gate may not even read.
                             bool nodeBound = room <= VsTaperGapM;
                             float kBest = Mathf.Min(bestW < float.MaxValue ? bestK : float.MaxValue, kLeg);
-                            if (nodeBound || kBest > VsHumpK * limChain)
+                            if (nodeBound || kBest > VsHumpK * lim)
                             {
                                 gapL[end] = 0f; p0[end] = Mathf.Min(room, VsTaperGapM); tailUsed[end] = Mathf.Max(0f, p0[end] - dn);
                                 float runFree = end == 0 ? FirstElevAfter(sA0) - sA0 : sA1 - LastElevBefore(sA1);   // the run's length before a deck
@@ -1707,7 +1707,7 @@ namespace PSXRacing.City
                                 if (Ls >= dS - 1e-3f) break;
                             }
                             if (fitS) { planSpans++; VsPlanLog.Add((pass, ei, "span eased again, fits", e.stS[ci[q]], spanL[q], kLegS)); continue; }
-                            if (Mathf.Min(bestKS, kLegS) > VsHumpK * limChain)
+                            if (Mathf.Min(bestKS, kLegS) > VsHumpK * lim)
                             {
                                 spanL[q] = dS; RegridSpan(q); taperSpans.Add(q);
                                 float pS = Mathf.Min(0.5f * dS, VsTaperGapM);
@@ -1855,9 +1855,9 @@ namespace PSXRacing.City
         /// <summary>(round 3) A weighted run is let go of its road no further than this past its last control (m).</summary>
         const float VsTaperGapM = 60f;
         /// <summary>(round 3) A bend no ease avoids is traded for part of PC125's step only at a node that stops the ease, or when it
-        /// would read over this many times the gate's limit (a hump): a lesser bend in open road keeps its whole correction.
+        /// would read over this many times the gate's limit of the edge's own speed (a hump; PSX_CITY_STEPFIX_HUMP, 3.3): a lesser bend in open road keeps its whole correction.
         /// Read offline on the gate's formula: a C1 ease of 0.31 m over 20.3 m is 2.29 %, of 0.42 m over 15.7 m 4.56 %; the limit at 35 mph is 0.9 %.</summary>
-        public static readonly float VsHumpK = VsEnvF("PSX_CITY_STEPFIX_HUMP", 3f);   // (the owner's slip lets go of the boulevard over 20 m: reads 2.3 %, kept; link e16110 over 16 m: 4.6 %, weighted; the limit at 35 mph is 0.9 %)
+        public static readonly float VsHumpK = VsEnvF("PSX_CITY_STEPFIX_HUMP", 3.3f);   // (the owner's slip lets go of the boulevard over 20 m: reads 2.3 %, kept; link e16110 over 16 m: 4.6 %, weighted; the limit at 35 mph is 0.9 %)
         static readonly float[] VsSeatTaperTryM = { 30f, 45f, 60f, 90f, 130f, 180f, 250f, 350f, 500f };
         static readonly float[] VsEndEaseTryM = { 40f, 50f, 60f, 70f, 80f, 90f, 110f, 130f, 160f, 200f, 250f };
         /// <summary>(round 3) Ends eased through a two-arm node; ends whose correction was weighted in from the node (no ease fits).</summary>
