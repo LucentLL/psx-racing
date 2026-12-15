@@ -977,6 +977,37 @@ namespace PSXRacing.LifeSim
             }
         }
 
+        /// <summary>
+        /// HOW HARD THE BENCH'S RAIN FALLS (2026-12-14; the owner, from PC122: "Too much
+        /// water pools on windshield with wipers moving at low speed or light rain. That
+        /// should be reserved for heavy rain"). The windscreen's water now goes by the
+        /// rain's strength (<see cref="RainRule"/>), but a forced RAIN was always the
+        /// downpour, so the light rain's look could not be called up. RAIN (or STORM)
+        /// pressed again steps through these; the rate is the weather's precipRate, -1 =
+        /// the downpour as before.
+        /// </summary>
+        public static readonly (string name, float rate)[] RainLevels =
+        {
+            ("HEAVY", -1f), ("LIGHT", 0.45f), ("MEDIUM", 0.72f),
+        };
+
+        /// <summary>Which of <see cref="RainLevels"/> a forced rain falls at.</summary>
+        public static int RainLevelIndex
+        {
+            get
+            {
+                float r = RaceHandoff.RainRateOverride;
+                return r <= 0f || r > RainRule.MediumTop ? 0 : r < RainRule.LightTop ? 1 : 2;
+            }
+        }
+
+        /// <summary>The next of <see cref="RainLevels"/>: the RAIN button pressed again.</summary>
+        public static void CycleRain()
+        {
+            RaceHandoff.RainRateOverride = RainLevels[(RainLevelIndex + 1) % RainLevels.Length].rate;
+            Reapply();
+        }
+
         /// <summary>The road conditions, a <see cref="SurfaceKind"/> each.</summary>
         public static readonly string[] RoadNames = { "DRY", "DAMP", "WET", "SLUSH", "SNOW", "FROST", "ICE" };
 

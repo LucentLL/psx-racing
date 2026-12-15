@@ -139,7 +139,8 @@ namespace PSXRacing
                 if (Forced.HasValue) return SkyOverPrecip(Forced.Value);
                 int scene = SceneHandle();
                 int d = CurrentDay, h = TimeOfDay.Current, o = RaceHandoff.WeatherOverride;
-                int layers = RaceHandoff.SkyOverride * 16 + RaceHandoff.RoadOverride;
+                int layers = RaceHandoff.SkyOverride * 16 + RaceHandoff.RoadOverride
+                           + Mathf.RoundToInt(Mathf.Max(0f, RaceHandoff.RainRateOverride) * 100f) * 4096;
                 if (!nowValid || d != nowDay || h != nowHour || o != nowOverride || layers != nowLayers || scene != nowScene)
                 {
                     nowDay = d; nowHour = h; nowOverride = o; nowLayers = layers; nowScene = scene; nowValid = true;
@@ -236,7 +237,9 @@ namespace PSXRacing
                     w.road.water = w.bridge.water = 0.25f; w.groundWet = 0.5f;
                     break;
                 case Weather.Rain:
-                    w.sky = SkyKind.Overcast; w.precip = PrecipKind.Rain; w.precipRate = 1f;
+                    // pouring, unless the bench (or a tour's &rate=) asked for a lighter rain (12-14)
+                    w.sky = SkyKind.Overcast; w.precip = PrecipKind.Rain;
+                    w.precipRate = RaceHandoff.RainRateOverride > 0f ? Mathf.Clamp(RaceHandoff.RainRateOverride, 0.45f, 1f) : 1f;
                     w.road.water = w.bridge.water = 1f; w.groundWet = 1f;
                     break;
                 case Weather.Snow:

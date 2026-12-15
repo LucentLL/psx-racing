@@ -374,6 +374,7 @@ namespace PSXRacing
                 RaceHandoff.StartFuelPct = 100f;
                 RaceHandoff.TimeOfDayIndex = hour;
                 RaceHandoff.WeatherOverride = weather;
+                RaceHandoff.RainRateOverride = rainRate;
                 RaceHandoff.CalendarDay = day;
                 RaceHandoff.TrackIndex = venue;
                 RaceHandoff.TrafficLevel = TrafficLevels.None;

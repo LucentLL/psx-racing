@@ -66,6 +66,9 @@ namespace PSXRacing
 
         string routesArg, hourArg, weatherArg, tag, viewArg, shotsArg, abArg;
         float maxSecs = 150f, snapEvery;
+        /// <summary>&amp;rate=0.45: how hard a forced &amp;weather=Rain falls (the weather's precipRate; 0.45 light,
+        /// 0.72 medium, 1 or absent = the downpour a forced rain always was). 12-14, for RainRule's levels.</summary>
+        float rainRate = -1f;
         bool traffic = true;
 
         /// <summary>The tour's request: the page URL in a browser (?perftour=1&amp;...),
@@ -111,7 +114,9 @@ namespace PSXRacing
             t.routesArg = ShotLink.Query(url, "routes") ?? "uptown,tryon,trade,independence,i77s";
             t.hourArg = ShotLink.Query(url, "hour") ?? "";
             t.weatherArg = ShotLink.Query(url, "weather") ?? "";
-            t.tag = ShotLink.Query(url, "tag") ?? "run";
+            string rr = ShotLink.Query(url, "rate");
+            if (!string.IsNullOrEmpty(rr) && float.TryParse(rr, NumberStyles.Float, CultureInfo.InvariantCulture, out float rrv) && rrv > 0f) t.rainRate = rrv;
+            t.tag =ShotLink.Query(url, "tag") ?? "run";
             t.viewArg = ShotLink.Query(url, "view") ?? "";
             t.shotsArg = ShotLink.Query(url, "shots") ?? "";
             // &approach=...: the city-night round's approach curves (PerfTour.Approach.cs)
@@ -256,7 +261,7 @@ namespace PSXRacing
             while (Time.realtimeSinceStartup - t0 < 180f)
             {
                 if (hour >= 0 && RaceHandoff.FreeRoam) RaceHandoff.TimeOfDayIndex = hour;
-                if (weather >= 0 && RaceHandoff.FreeRoam) RaceHandoff.WeatherOverride = weather;
+                if (weather >= 0 && RaceHandoff.FreeRoam) { RaceHandoff.WeatherOverride = weather; RaceHandoff.RainRateOverride = rainRate; }
                 mode = CityMode.Instance;
                 if (mode != null && mode.player != null && mode.world != null && mode.world.Map != null && mode.Live) break;
                 yield return null;

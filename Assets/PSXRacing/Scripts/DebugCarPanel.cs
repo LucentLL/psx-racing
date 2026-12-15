@@ -912,8 +912,12 @@ namespace PSXRacing
                 int k = i - 1;
                 int col = i % cols;
                 if (i > 0 && col == 0) y -= CellH + Gap;
+                // RAIN and STORM carry how hard it falls, and step to the next strength when pressed
+                // again (12-14: the light rain's windscreen could not be called up - a forced rain poured).
+                bool rainKey = k >= 0 && DebugWorldOps.Weathers[k].weather == (int)Weather.Rain;
                 string caption = k < 0
                     ? "CALENDAR: " + DebugWorldOps.WeatherNames[(int)rolled]
+                    : rainKey ? DebugWorldOps.Weathers[k].name + ": " + DebugWorldOps.RainLevels[DebugWorldOps.RainLevelIndex].name
                     : DebugWorldOps.Weathers[k].name;
                 var b = Named(MenuKit.Button(content, Clip(caption, CapsFit(cellW - 16f)),
                     new Vector2(0.5f, 1f),
@@ -921,8 +925,12 @@ namespace PSXRacing
                     new Vector2(cellW, CellH), () =>
                     {
                         if (k < 0) DebugWorldOps.SetWeather(-1);
+                        else if (rainKey && k == forced) DebugWorldOps.CycleRain();
                         else DebugWorldOps.SetWeather(DebugWorldOps.Weathers[k].weather, DebugWorldOps.Weathers[k].sky);
+                        int lv = DebugWorldOps.RainLevelIndex;
                         note = k < 0 ? "the sky is the calendar's again"
+                             : rainKey ? DebugWorldOps.Weathers[k].name + ": " + DebugWorldOps.RainLevels[lv].name + " — press it again for " +
+                                         DebugWorldOps.RainLevels[(lv + 1) % DebugWorldOps.RainLevels.Length].name
                                      : DebugWorldOps.Weathers[k].name + " — " + DebugWorldOps.LayersLine();
                         Rebuild();
                     }, 20), "weather_" + i);

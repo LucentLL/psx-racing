@@ -77,6 +77,14 @@
         /// Rides with the request as <see cref="WeatherOverride"/> does.
         /// </summary>
         public static int SkyOverride = -1;
+        /// <summary>
+        /// How hard a FORCED rain falls, as the weather's precipRate (0.45 the
+        /// lightest calendar rain .. 1 a downpour), or -1 for the downpour a
+        /// forced RAIN always was (12-14: the windscreen's water goes by the
+        /// rain's strength, RainRule, and the bench could only pour). Rides
+        /// with the request as <see cref="WeatherOverride"/> does.
+        /// </summary>
+        public static float RainRateOverride = -1f;
         /// <summary>The bench's ROAD CONDITIONS, decoupled from the weather
         /// over them: a <see cref="SurfaceKind"/> laid on the open road and the
         /// bridge decks alike, or -1 for what the weather left there.</summary>
@@ -538,7 +546,7 @@
             // The first race venue, not index 0: that is Charlotte's free
             // roam since the fictional circuits went (v22).
             TimeOfDayIndex = TimeOfDay.Sunset; TrackIndex = TrackCatalog.FirstOffered(); IsPractice = false;
-            WeatherOverride = -1; SkyOverride = -1; RoadOverride = -1;
+            WeatherOverride = -1; SkyOverride = -1; RoadOverride = -1; RainRateOverride = -1f;
             TrafficLevel = -1;
             FreeRoam = false; FreeRoamPlace = null;
             FirstDrive = false;

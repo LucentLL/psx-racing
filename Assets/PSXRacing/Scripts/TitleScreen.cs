@@ -91,6 +91,7 @@ namespace PSXRacing
             RaceHandoff.TimeOfDayIndex = PickHour();
             RaceHandoff.WeatherOverride = (int)PickWeather(Seasons.Of(RaceHandoff.CalendarDay));
             RaceHandoff.SkyOverride = RaceHandoff.RoadOverride = -1;
+            RaceHandoff.RainRateOverride = -1f;
             SceneGate.Load(scene);
             return true;
         }
