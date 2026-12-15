@@ -1036,7 +1036,7 @@ namespace PSXRacing.City
         static void CloseSeats(CityMap map)
         {
             VsSeatClosedEdges = VsSeatClosedStations = VsSeatHeld = VsSeatRefused = VsSeatEaseOver = VsSeatThru = VsSeatTapered = VsSeatSpans = VsSeatPartedTaken = VsSeatBetter = 0; VsSeatClosedMax = 0f;
-            vsLeft.Clear(); vsOrigProfile.Clear();
+            vsLeft.Clear(); vsOrigProfile.Clear(); VsPlanLog.Clear();
             VsSeatClosedList.Clear(); vsRefusedEdges.Clear();
             var fol = new Dictionary<int, List<(int st, int host, float hostS, bool hard, bool past)>>();
             void Add(int ei, int st, int h, float hsAt, bool hard, bool past)
@@ -1543,6 +1543,7 @@ namespace PSXRacing.City
                     }
                     Build();
                     int taperedEnds = 0, thruEnds = 0, overEnds = 0, planSpans = 0, taperedSpans = 0, partedTaken = 0, betterEnds = 0;
+                    if (VsEndFitOn && structured && pass == 0) VsPlanLog.Add((pass, ei, "structure: round 2's ends kept", 0f, 0f, 0f));
                     if (VsEndFitOn && !structured && e.length >= 6f)
                     {
                         FillChain();
@@ -1617,7 +1618,12 @@ namespace PSXRacing.City
                                     foreach (int st in took) worst = Mathf.Max(worst, Mathf.Abs(partOffA[st]));
                                 }
                             }
-                            if (fit) { if (tailUsed[end] > 0.05f) thruEnds++; continue; }
+                            if (fit)
+                            {
+                                if (tailUsed[end] > 0.05f) thruEnds++;
+                                VsPlanLog.Add((pass, ei, tailUsed[end] > 0.05f ? "end eased through a two-arm node" : "end eased again, fits", end == 0 ? 0f : e.length, gapL[end], kLeg));
+                                continue;
+                            }
                             // (c) no ease fits. Where the NODE is what stops it (a junction's node keeps its height, or the edge
                             // before a two-arm node has no room), or the bend would be a hump (over VsHumpK limits), the correction is
                             // weighted in so that the stretch reads as PC125 does: the stations beside it keep part of PC125's step.
@@ -1634,15 +1640,20 @@ namespace PSXRacing.City
                                     taperL[end] = Lw;
                                     if (EndBreak(end) <= VsGateEps) { fit = true; break; }
                                 }
-                                if (fit) { taperedEnds++; continue; }
+                                if (fit) { taperedEnds++; VsPlanLog.Add((pass, ei, nodeBound ? "end weighted: the node stops the ease" : "end weighted: a hump", end == 0 ? 0f : e.length, taperL[end], kBest)); continue; }
                                 taperL[end] = 0f; p0[end] = 0f; tailUsed[end] = 0f;
                             }
                             overEnds++;
-                            if (bestW < wLeg - 1e-5f) { gapL[end] = bestL; taperL[end] = 0f; tailUsed[end] = Mathf.Max(0f, bestL - dn); if (tailUsed[end] > 0.05f) thruEnds++; betterEnds++; }
+                            if (bestW < wLeg - 1e-5f)
+                            {
+                                gapL[end] = bestL; taperL[end] = 0f; tailUsed[end] = Mathf.Max(0f, bestL - dn); if (tailUsed[end] > 0.05f) thruEnds++; betterEnds++;
+                                VsPlanLog.Add((pass, ei, "end on a better ease, still over PC125 (kept whole)", end == 0 ? 0f : e.length, bestL, bestK));
+                            }
                             else
                             {
                                 // nothing this end can do reads better than round 2's: as round 2 drew it
                                 endMode[end] = 0; gapL[end] = 0f; tailUsed[end] = 0f; thruE[end] = -1;
+                                VsPlanLog.Add((pass, ei, "end as round 2: nothing reads better", end == 0 ? 0f : e.length, 0f, kLeg));
                                 if (endHad[end]) c[iE] = 0f; else if (end == 0) gap0 = false; else gap1 = false;
                                 Build();
                             }
@@ -1678,7 +1689,7 @@ namespace PSXRacing.City
                                 if (wT < bestWS) { bestWS = wT; bestLS = Ls; bestKS = lastK; }
                                 if (Ls >= dS - 1e-3f) break;
                             }
-                            if (fitS) { planSpans++; continue; }
+                            if (fitS) { planSpans++; VsPlanLog.Add((pass, ei, "span eased again, fits", e.stS[ci[q]], spanL[q], kLegS)); continue; }
                             if (Mathf.Min(bestKS, kLegS) > VsHumpK * limChain)
                             {
                                 spanL[q] = dS; RegridSpan(q); taperSpans.Add(q);
@@ -1689,12 +1700,12 @@ namespace PSXRacing.City
                                     spanTaper[q] = Lw;
                                     if (SpanBreak(q) <= VsGateEps) { fitS = true; break; }
                                 }
-                                if (fitS) { planSpans++; taperedSpans++; continue; }
+                                if (fitS) { planSpans++; taperedSpans++; VsPlanLog.Add((pass, ei, "span weighted: a hump", e.stS[ci[q]], spanTaper[q], Mathf.Min(bestKS, kLegS))); continue; }
                                 taperSpans.Remove(q); spanTaper[q] = 0f;
                             }
                             overEnds++;
-                            if (bestWS < wLegS - 1e-5f) { spanL[q] = bestLS; RegridSpan(q); planSpans++; betterEnds++; }
-                            else { spanL[q] = 0f; spanMode[q] = 0; RegridSpan(q); }   // as round 2 drew it
+                            if (bestWS < wLegS - 1e-5f) { spanL[q] = bestLS; RegridSpan(q); planSpans++; betterEnds++; VsPlanLog.Add((pass, ei, "span on a better ease, still over PC125 (kept whole)", e.stS[ci[q]], bestLS, bestKS)); }
+                            else { spanL[q] = 0f; spanMode[q] = 0; RegridSpan(q); VsPlanLog.Add((pass, ei, "span as round 2: nothing reads better", e.stS[ci[q]], 0f, kLegS)); }
                         }
                     }
                     VsSeatEaseOver += overIn + overEnds; VsSeatTapered += taperedEnds + taperedSpans; VsSeatThru += thruEnds; VsSeatSpans += planSpans; VsSeatPartedTaken += partedTaken; VsSeatBetter += betterEnds;
@@ -1820,11 +1831,14 @@ namespace PSXRacing.City
         /// <summary>(round 3) A bend no ease avoids is traded for part of PC125's step only at a node that stops the ease, or when it
         /// would read over this many times the gate's limit (a hump): a lesser bend in open road keeps its whole correction.
         /// Read offline on the gate's formula: a C1 ease of 0.31 m over 20.3 m is 2.29 %, of 0.42 m over 15.7 m 4.56 %; the limit at 35 mph is 0.9 %.</summary>
-        const float VsHumpK = 3f;   // (the owner's slip lets go of the boulevard over 20 m: 2.3 limits-per-cent, kept; link e16110 over 16 m: 4.6, weighted)
+        const float VsHumpK = 3f;   // (the owner's slip lets go of the boulevard over 20 m: reads 2.3 %, kept; link e16110 over 16 m: 4.6 %, weighted; the limit at 35 mph is 0.9 %)
         static readonly float[] VsSeatTaperTryM = { 30f, 45f, 60f, 90f, 130f, 180f, 250f, 350f, 500f };
         static readonly float[] VsEndEaseTryM = { 40f, 50f, 60f, 70f, 80f, 90f, 110f, 130f, 160f, 200f, 250f };
         /// <summary>(round 3) Ends eased through a two-arm node; ends whose correction was weighted in from the node (no ease fits).</summary>
         public static int VsSeatThru, VsSeatTapered, VsSeatSpans, VsSeatPartedTaken, VsSeatBetter;
+        /// <summary>(round 3) What the ends' and spans' reading decided, for the census tool (pass, edge, what, the arc it is at, two
+        /// numbers: a length in m and the measure as a fraction). Only what is not "as round 2, fits".</summary>
+        public static readonly List<(int pass, int edge, string what, float s, float a, float b)> VsPlanLog = new List<(int, int, string, float, float, float)>(1024);
         /// <summary>(round 3) The following stations a weight left part of PC125's step on (edge &lt;&lt; 20 | station -> the weight).</summary>
         static readonly Dictionary<long, float> vsLeft = new Dictionary<long, float>();
         /// <summary>(round 3) PC125's drawn profile of every edge CloseSeats has changed (its knots, before the first change).</summary>

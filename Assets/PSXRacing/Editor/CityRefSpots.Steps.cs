@@ -352,6 +352,17 @@ namespace PSXRacing.EditorTools
             foreach (var (tx, tz) in tl) tls.Append(tx).Append(' ').Append(tz).Append('\n');
             File.WriteAllText(Path.Combine(dir, "seat_tiles_" + tag + ".txt"), tls.ToString());
             sb.AppendLine($"   corrected edges {CityElevation.VsSeatClosedList.Count} on {tl.Count} tiles (seat_tiles_{tag}.txt); eases no tried length kept inside the grade-break measure: {CityElevation.VsSeatEaseOver}; ends by the gate's measure {(CityElevation.VsEndFitOn ? "ON" : "OFF (PSX_CITY_STEPFIX_ENDS=0: as round 2)")}: {CityElevation.VsSeatThru} ends eased through a two-arm node, {CityElevation.VsSeatSpans} spans between two runs drawn again, {CityElevation.VsSeatPartedTaken} stations first read as parted taken with an end's ease, {CityElevation.VsSeatTapered} ends and spans weighted (no ease fits: part of PC125's step left), {CityElevation.VsSeatBetter} ends and spans on a better ease that still reads over PC125 (a bend under the hump limit in open road: the correction kept whole)");
+            // (round 3) what the ends' and spans' reading decided, place by place
+            var pl = new StringBuilder("pass\tedge\troad\twhat\ts\tx\tz\tlatlon\tlength_m\tmeasure_pct\n");
+            var plBy = new SortedDictionary<string, int>();
+            foreach (var q in CityElevation.VsPlanLog)
+            {
+                var ed = map.edges[q.edge]; var qp = ed.PointAt(Mathf.Clamp(q.s, 0f, ed.length));
+                pl.Append(string.Format(StInv, "{0}\t{1}\t{2}\t{3}\t{4:0.0}\t{5:0.0}\t{6:0.0}\t{7}\t{8:0.0}\t{9:0.000}\n", q.pass, q.edge, ed.name, q.what, q.s, qp.x, qp.y, CityAudit.LatLon(qp.x, qp.y), q.a, q.b * 100f));
+                plBy.TryGetValue(q.what, out int pn); plBy[q.what] = pn + 1;
+            }
+            File.WriteAllText(Path.Combine(dir, "planlog_" + tag + ".tsv"), pl.ToString());
+            foreach (var kv in plBy) sb.AppendLine($"      {kv.Value,5}  {kv.Key}");
             // (round 3) the solve's own forecast of the line gate's new grade breaks
             CityElevation.NewBreakCensus(map);
             var nb = new StringBuilder("edge\troad\ts\tx\tz\tlatlon\tk_new_pct\tk_pc125_pct\tlimit_pct\n");
