@@ -312,8 +312,13 @@ const MODELS = [
   // eight-slot cast rims + tyres are separate modules -> wheelsheet.py, textures/wheel.png), converted/hatch_76_v08.
   // 2026-12-14 (cars-1214, owner: "can you at least add recently updated car models?"): Hatch_76_HD_v11 (body +
   // mirrors 10,516 tris, the v10 shape with 6,446 fewer triangles; rim 708 + tyre 288 a corner), converted/hatch_76_v11.
-  { key: 'hatch_76',     obj: `${here}/converted/hatch_76_v11/hatch_76_v11.obj`,
-    tex: `${here}/converted/hatch_76_v11`, skins: /^hatch_76_512x256$/,
+  // 2026-12-15 (cars-1215 round 2): Hatch_76_HD_v12, a mesh-only repair of v11 (both rear shoulders, the lower hatch
+  // reveal, the arch-to-bumper returns; 148 vertices moved up to 14 mm, UVs of 309 triangles; the same 10,516 + 4 x
+  // 996 triangles, every texture byte-identical). Its AUTHORED NORMALS carry the fix (the false gap over each outer
+  // lamp was a 49 degree jump of split normals): this file writes the OBJ's vn through, and the OBJ imports with
+  // normals Imported and mesh compression off - do not change either. converted/hatch_76_v12.
+  { key: 'hatch_76',     obj: `${here}/converted/hatch_76_v12/hatch_76_v12.obj`,
+    tex: `${here}/converted/hatch_76_v12`, skins: /^hatch_76_512x256$/,
     gt4LengthM: 3.705 },
 
   // The owner's Rally Coupe 98 (2026-10-07, v02 - v01 superseded): an
