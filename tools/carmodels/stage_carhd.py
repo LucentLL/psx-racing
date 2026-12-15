@@ -51,6 +51,8 @@ Z = 'Fairlady_280Z_HD_v06/Textures/'
 KEN = 'Kenmeri_Silver_HD_v07/Textures/'   # cars-1214: v07 (was v04)
 # 2026-12-14 (cars-1214): the traffic full-size sedan family, its first HD sets (four keys, one atlas each).
 CV = 'Crown_Victoria_Traffic_v11/'
+# 2026-12-15 (cars-1215): Integra_HD_v20, the first HD set of liftback_95 (its body maps carry the stem 'coupe').
+ITR = 'Integra_HD_v20/'
 FC = 'FC_1987_Bronze_HD_v03/'
 SC = 'Soarer_1998_HD_v03/'
 MA70 = 'MA70_TurboA_HD_v03/'
@@ -90,6 +92,7 @@ SETS = [
     ('gtr_89', 'gtr_89_512x256', R32 + 'R32_KH2', 'surface@' + R32 + 'R32_KH2_surface_hd.png'),
     ('longnose_71', 'longnose_71_brown_512x256', Z + 'Fairlady_301', 'surface'),
     ('gt_hardtop_73', 'gt_hardtop_73_silver_512x256', KEN + 'Kenmeri', 'surface'),
+    ('liftback_95', 'liftback_95_512x256', ITR + 'coupe', 'orm@' + ITR + 'coupe_orm_hd.png'),
     ('crown_victoria', 'fullsize_01_512x256', CV + 'CV_Civilian', 'orm'),
     ('fullsize_taxi', 'fullsize_taxi_512x256', CV + 'CV_Taxi', 'orm'),
     ('fullsize_police', 'fullsize_police_512x256', CV + 'CV_Police', 'orm'),
@@ -124,6 +127,7 @@ LAMPMAPS = {
     'gtr_89': R32 + 'R32_KH2_lightmask_hd.png',
     'longnose_71': Z + 'Fairlady_LightMask_RGB.png',
     'gt_hardtop_73': KEN + 'Kenmeri_lightmask_hd.png',
+    'liftback_95': ITR + 'coupe_lightmask_hd.png',
     'crown_victoria': CV + 'CV_Civilian_lightmask_hd.png',
     'fullsize_taxi': CV + 'CV_Taxi_lightmask_hd.png',
     'fullsize_police': CV + 'CV_Police_lightmask_hd.png',
@@ -145,6 +149,7 @@ MATMASKS = {
     'gtr_89': R32 + 'R32_KH2_matmask_hd.png',
     'longnose_71': Z + 'Fairlady_matmask_hd.png',
     'gt_hardtop_73': KEN + 'Kenmeri_matmask_hd.png',
+    'liftback_95': ITR + 'coupe_matmask_hd.png',
     'crown_victoria': CV + 'CV_Civilian_matmask_hd.png',
     'fullsize_taxi': CV + 'CV_Taxi_matmask_hd.png',
     'fullsize_police': CV + 'CV_Police_matmask_hd.png',
