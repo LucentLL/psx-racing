@@ -310,7 +310,7 @@ namespace PSXRacing.EditorTools
             }
             int over5 = 0, over10 = 0, over20 = 0, hardP = 0, hardS = 0; foreach (var p in places.Values) { float a = Mathf.Abs(p.worst); if (a > 0.05f) over5++; if (a > 0.10f) over10++; if (a > 0.20f) over20++; if (p.hard) hardP++; }
             foreach (var q in off) if ((q.Item6 & 2) != 0) hardS++;
-            sb.AppendLine($"SEAT CENSUS {tag} (whole city, the drawn profile): {CityElevation.VsSeatStations} stations follow a host ({CityElevation.VsFollowers} of them past a seat's end, against the host's pavement); {CityElevation.VsSeatHard} are the solve's SEATS (a ramp inside its host's pavement: read against the host's drawn SURFACE), the rest soft street seats (read against the host's drawn CHANGE); MORE THAN 3 cm OFF THEIR HOST: {off.Count} stations at {places.Count} branch ends (over 5 cm: {over5}, over 10 cm: {over10}, over 20 cm: {over20}); of them at the solve's seats and past their ends: {hardS} stations at {hardP} branch ends; branch edges put back on their host by the fix: {CityElevation.VsSeatClosedEdges} ({CityElevation.VsSeatClosedStations} stations, up to {CityElevation.VsSeatClosedMax:0.000} m; {CityElevation.VsSeatHeld} stations held by a deck or structure, {CityElevation.VsSeatRefused} branch edges with a station over 0.6 m off left whole)");
+            sb.AppendLine($"SEAT CENSUS {tag} (whole city, the drawn profile): {CityElevation.VsSeatStations} stations follow a host ({CityElevation.VsFollowers} of them past a seat's end, against the host's pavement; {CityElevation.VsFollowParted} of those more than 0.45 m off = parted in height, not read); {CityElevation.VsSeatHard} are the solve's SEATS (a ramp inside its host's pavement: read against the host's drawn SURFACE), the rest soft street seats (read against the host's drawn CHANGE); MORE THAN 3 cm OFF THEIR HOST: {off.Count} stations at {places.Count} branch ends (over 5 cm: {over5}, over 10 cm: {over10}, over 20 cm: {over20}); of them at the solve's seats and past their ends: {hardS} stations at {hardP} branch ends; branch edges put back on their host by the fix: {CityElevation.VsSeatClosedEdges} ({CityElevation.VsSeatClosedStations} stations, up to {CityElevation.VsSeatClosedMax:0.000} m; {CityElevation.VsSeatHeld} stations held by a deck or structure, {CityElevation.VsSeatRefused} branch edges with a station over 0.6 m off left whole)");
             sb.AppendLine("   " + CityElevation.VSmoothReport);
             var byKind = new SortedDictionary<string, (int n, float worst)>();
             foreach (var p in places.Values) { string k = (nodes.deg[p.node] >= 3 ? nodes.kind[p.node] : "2-arm node") + (map.edges[p.edge].link ? ", ramp / link" : ", street branch"); byKind.TryGetValue(k, out var b); b.n++; b.worst = Mathf.Max(b.worst, Mathf.Abs(p.worst)); byKind[k] = b; }
@@ -581,11 +581,14 @@ namespace PSXRacing.EditorTools
                 var v = item.Split(',');
                 if (v.Length < 4) continue;
                 var sp = new StSpot { id = v[0].Trim(), edge = -1 };
-                if (v[1].Trim().StartsWith("p"))
+                if (v[1].Trim().StartsWith("p") || v[1].Trim().StartsWith("q"))
                 {
-                    // "id,pEDGE,x,z": the eye on that edge 22 m short of the point, looking at it along the edge
-                    int ei = int.Parse(v[1].Trim().Substring(1)); var e = map.edges[ei];
+                    // "id,pEDGE,x,z": the eye on that edge 22 m short of the point, looking at it along the edge ("id,q,x,z": the nearest road)
                     var at = new Vector2(float.Parse(v[2], StInv), float.Parse(v[3], StInv));
+                    int ei;
+                    if (v[1].Trim().StartsWith("q")) { if (!map.NearestRoadPoint(at, 80f, false, out ei, out _, out _)) continue; }
+                    else ei = int.Parse(v[1].Trim().Substring(1));
+                    var e = map.edges[ei];
                     float bs = 0f, bd = 1e9f;
                     for (int k = 0; k + 1 < e.pts.Length; k++)
                     {

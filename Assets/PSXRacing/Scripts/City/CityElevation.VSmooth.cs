@@ -887,7 +887,7 @@ namespace PSXRacing.City
             double tk = System.Diagnostics.Stopwatch.Frequency / 1000.0;
             VSmoothReport = $"drawn profile: {chains.Count} chains, {wins} vertical curves ({VsCapped.Count} short of their road's radius), {shifts} floors dug / crests lifted to make room, {anchorsSeat} seat + {anchorsNode} junction eases, {redrawn} chains redrawn in {rounds} rounds ({perRound}), order: {VsOrderUsed}, {edgesDrawn} edges drawn with {knots} knots, raised up to {maxRaise:0.00} m ({maxRaiseAt}) / lowered up to {maxLower:0.00} m ({maxLowerAt}), {endMismatch} edge ends off their node, {VSmoothMs:0} ms (points {tPts / tk:0}, curves {tCurves / tk:0}, knots {tKnots / tk:0})";
             // (STEPS-1215) the seat census: every station that follows a host, its drawn change against the host's
-            VsSeatOff.Clear(); VsSeatStations = 0; VsSeatHard = 0;
+            VsSeatOff.Clear(); VsSeatStations = 0; VsSeatHard = 0; VsFollowParted = 0;
             foreach (var e in map.edges)
             {
                 var hs = vsHost[e.index]; if (hs == null) continue;
@@ -908,6 +908,7 @@ namespace PSXRacing.City
                 {
                     VsSeatStations++;
                     float off = SeatOffAt(map, map.edges[ei], st, h, hsAt, hard);
+                    if (Mathf.Abs(off) > VsFollowMaxM) { VsFollowParted++; continue; }   // parted in height: not one surface
                     if (Mathf.Abs(off) > 0.03f) VsSeatOff.Add((ei, st, h, hsAt, off, hard ? 3 : 1));
                 }
             }
@@ -949,19 +950,19 @@ namespace PSXRacing.City
         static void CloseSeats(CityMap map)
         {
             VsSeatClosedEdges = VsSeatClosedStations = VsSeatHeld = VsSeatRefused = 0; VsSeatClosedMax = 0f;
-            var fol = new Dictionary<int, List<(int st, int host, float hostS, bool hard)>>();
-            void Add(int ei, int st, int h, float hsAt, bool hard)
+            var fol = new Dictionary<int, List<(int st, int host, float hostS, bool hard, bool past)>>();
+            void Add(int ei, int st, int h, float hsAt, bool hard, bool past)
             {
-                if (!fol.TryGetValue(ei, out var l)) fol[ei] = l = new List<(int, int, float, bool)>(8);
+                if (!fol.TryGetValue(ei, out var l)) fol[ei] = l = new List<(int, int, float, bool, bool)>(8);
                 foreach (var q in l) if (q.st == st) return;
-                l.Add((st, h, hsAt, hard));
+                l.Add((st, h, hsAt, hard, past));
             }
             foreach (var e in map.edges)
             {
                 var hs = vsHost[e.index]; if (hs == null) continue;
-                for (int i = 0; i < hs.Length; i++) if (hs[i] >= 0) Add(e.index, i, hs[i], vsHostS[e.index][i], e.SeatedAt(i));
+                for (int i = 0; i < hs.Length; i++) if (hs[i] >= 0) Add(e.index, i, hs[i], vsHostS[e.index][i], e.SeatedAt(i), false);
             }
-            foreach (var (ei, st, h, hsAt, hard) in vsFollow) Add(ei, st, h, hsAt, hard);
+            foreach (var (ei, st, h, hsAt, hard) in vsFollow) Add(ei, st, h, hsAt, hard, true);
             var keys = new List<int>(fol.Keys); keys.Sort();
             bool FollowsAtEnd(int ei, int node)
             {
@@ -983,13 +984,15 @@ namespace PSXRacing.City
                     // a station more than VsSeatCloseMaxM off is not one surface with its host (a ramp on its way up to a bridge,
                     // a seat found on the wrong road): the WHOLE edge is left as it is, for the census to list
                     bool refuse = false;
-                    foreach (var (st, h, hsAt, hard) in fol[ei])
-                        if (Mathf.Abs(SeatOffAt(map, e, st, h, hsAt, hard)) > VsSeatCloseMaxM) { refuse = true; break; }
+                    foreach (var (st, h, hsAt, hard, past) in fol[ei])
+                        if (!past && Mathf.Abs(SeatOffAt(map, e, st, h, hsAt, hard)) > VsSeatCloseMaxM) { refuse = true; break; }
                     if (refuse) { if (pass == 0) VsSeatRefused++; continue; }
-                    foreach (var (st, h, hsAt, hard) in fol[ei])
+                    foreach (var (st, h, hsAt, hard, past) in fol[ei])
                     {
                         if (e.stElev != null && st < e.stElev.Length && e.stElev[st]) continue;   // on structure: the deck's
                         float off = SeatOffAt(map, e, st, h, hsAt, hard);
+                        // past the seat's end and already VsFollowMaxM off: the two roads have parted in height (a ramp on its way up or down)
+                        if (past && Mathf.Abs(off) > VsFollowMaxM) continue;
                         byte hc = vsHiC[ei][st], lc = vsLoC[ei][st];
                         bool held = off < 0f ? (hc == VsCauseDeck || hc == VsCauseStructure) : (lc == VsCauseDeck || lc == VsCauseStructure);
                         if (held) { if (pass == 0 && Mathf.Abs(off) > VsSeatRedrawTolM) VsSeatHeld++; continue; }
@@ -1074,7 +1077,7 @@ namespace PSXRacing.City
         const float VsSeatRedrawTolM = 0.03f;
         /// <summary>(STEPS-1215) Past a seat's end the branch still follows its host's drawn change while less than this of
         /// verge lies between the two pavements (the paved gore): the change is eased off where they have parted.</summary>
-        const float VsFollowGapM = 1.5f, VsFollowReachM = 45f;
+        const float VsFollowGapM = 1.0f, VsFollowReachM = 45f, VsFollowMaxM = 0.45f;
         /// <summary>(STEPS-1215) The stations past a seat's end that still lie against the host's pavement (edge, station, host, host arc).</summary>
         static readonly List<(int edge, int st, int host, float hostS, bool hard)> vsFollow = new List<(int, int, int, float, bool)>(1024);
         static readonly HashSet<long> vsFollowSet = new HashSet<long>();
@@ -1082,7 +1085,7 @@ namespace PSXRacing.City
         /// change (edge, station, host, host arc, the offset in m, 1 = a station past the seat's end against the pavement),
         /// the chains drawn again, the stations past a seat's end found against the pavement.</summary>
         public static readonly List<(int edge, int st, int host, float hostS, float off, int follower)> VsSeatOff = new List<(int, int, int, float, float, int)>();
-        public static int VsSeatStations, VsSeatRedrawn, VsFollowers, VsSeatHard;
+        public static int VsSeatStations, VsSeatRedrawn, VsFollowers, VsSeatHard, VsFollowParted;
 
         /// <summary>How far a station may be shifted the other way to make a
         /// curve room: down for a dug sag (on open ground, as deep as the
