@@ -665,7 +665,8 @@ namespace PSXRacing.EditorTools
             {
                 if (list.Count >= 127) break;   // (the gpu cull's chunk masks hold 128 species)
                 string trunk = PineTrunkFor(stem);
-                var bark = NMLitMat("NM_" + trunk, PineDir, trunk + "_BC", trunk + "_N", null, false, PineBarkTint());
+                // (round 4: the city's own bark material, darker than the stages' pale pine bole - a loblolly's is dark grey-brown; PSX_CITY_PINE_BARK=r,g,b)
+                var bark = NMLitMat("NM_City_" + trunk, PineDir, trunk + "_BC", trunk + "_N", null, false, EnvColor("PSX_CITY_PINE_BARK", new Color(0.50f, 0.45f, 0.42f)));
                 var v = LoadVariant(PineDir, stem, bark, ".FBX", 0);
                 if (v == null) continue;
                 // the needles' submesh by the FBX's own material name, as the stages' conifers read it

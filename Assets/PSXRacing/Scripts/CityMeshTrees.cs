@@ -593,23 +593,36 @@ namespace PSXRacing.City
         // skirt's trees stand 2.2 m apart, so the bushes close the wood's face from the grass up and hide the feet of
         // the trunks behind. Cards in one mesh a tile, like the backdrop: no model, nothing to pop.
         public const string BrushName = "TreesBrush";
-        // (trees-1214 round 3) THE WALL'S PINES: the pine cards of an edge's own rows (its tall row's pines and its backdrop
-        // rows' pines) in a mesh of their own, wearing the kit's card atlas with THE OWNED PINE in its pine cells
-        // (CityTreeKit.cardAtlasWall: the Mountain Environment pine's own picture, made by the kit build when the pack's
-        // files are staged). One form at every distance, like the backdrop. A kit without the pine: they stay in the
-        // backdrop's mesh with the city's own pine cells.
+        // (trees-1214 rounds 3 and 4) THE WALL'S PINES: THE OWNED PINE'S OWN LIT CARD. Of an edge's tall-row pines the land
+        // cover's share (evergreen forest 75 %, mixed 40 %, deciduous or none 10 %: CityTrees.WoodsPineRow) are cards that
+        // wear the Mountain Environment pine's own picture (CityTreeKit.cardAtlasWall, cut by the kit build from the pine's
+        // match sheets at 256 px a cell), in a mesh of their own a tile. One form at every distance, like the backdrop.
+        //   Round 3's trial wore that picture on the city's card material - a board with one normal, no foliage light -
+        //   and FAILED its light match: flat (lit third / shaded third 75 / 54 against the models' 111 / 21), a vivid
+        //   yellow-green (saturation 0.89 against 0.48, blue 12 against 41). Round 4 lights it as the trees beside it:
+        //   * THE MATERIAL is a copy of the pine's own match card's (the kit's far card of that very tree, with PSX/Lit's
+        //     FOLIAGE LIGHT on: _LeafVivid.z), not the city's board material;
+        //   * THE LIGHT is the shader's own crown light for a city tile card (PSX/Lit PSXLeafLight, "A CITY TILE CARD":
+        //     _PSXCrownCard.x > 0 with no far-card views): by day and at dusk every PIXEL is put back on its crown by
+        //     the cell the card wears (across the cell = across the crown, up the cell = up the tree) and takes the
+        //     sun by the side of the crown it is on, the crown's own shade behind it, the sky by its height and the
+        //     neighbours' shade under a low sun - the very terms the models' leaves take; at night the vertex light
+        //     with the crown's normal, as the broadleaf cards beside it;
+        //   * THE COLOUR is drawn to the neighbours' (PSX/Lit _LeafVivid.x, the shader's own saturation step; gain, tint).
+        // A kit without the pine, or with the match failed: they stay the city's own pine cards in the backdrop's mesh.
         public const string PinesName = "TreesPines";
-        /// <summary>PSX_CITY_WOODS_PINECARDS=1: the wall's pine cards wear the owned pine's picture. DEFAULT OFF: it FAILED its light
-        /// match (CityRefSpots LIGHT MATCH, I-485 west, the cards against the broadleaf models beside them, at the gain that
-        /// matches their mean luma at noon: lit third / shaded third 75 / 54 against 111 / 21 - flat; saturation 0.89
-        /// against 0.48 and blue 12 against 41 - a vivid yellow-green; at dusk brighter than its neighbours (46 against 39),
-        /// at night darker (23 against 38)) and by picture reads as a row of pale bare boles under flat green tops.</summary>
-        public static bool PineCards = System.Environment.GetEnvironmentVariable("PSX_CITY_WOODS_PINECARDS") == "1";
-        /// <summary>The wall pine cards' albedo gain over the kit atlas (the round's light match; the tile cards' own is CardGain).</summary>
-        public static float PineCardGain = ReadF("PSX_CITY_PINE_CARDGAIN", 1.0f);
-        /// <summary>The wall pine cards' tint over the kit atlas (PSX_CITY_PINE_CARDTINT="r,g,b"): the owned pine's needles read yellow-green and
-        /// bright as a card beside the city's broadleaf models; set by the round's light match (CityRefSpots LIGHT MATCH).</summary>
+        /// <summary>The wall's pine cards wear the owned pine's lit card (round 4). PSX_CITY_WOODS_PINECARDS=0 / 1; the default follows
+        /// the round's measured light match (HANDOFF, TREES-1214 round 4).</summary>
+        public static bool PineCards = ReadOnOff("PSX_CITY_WOODS_PINECARDS", PineCardsDefault);
+        public const bool PineCardsDefault = true;
+        static bool ReadOnOff(string k, bool d) { var s = System.Environment.GetEnvironmentVariable(k); return s == "1" || (s != "0" && d); }
+        /// <summary>The lit pine card's look: saturation (PSX/Lit _LeafVivid.x: 1 the sheet's own), gain over the sheet's albedo, tint
+        /// (PSX_CITY_PINE_CARDSAT / _CARDGAIN / _CARDTINT="r,g,b"), set by the round's light match against the broadleaf models.</summary>
+        public static float PineCardSat = ReadF("PSX_CITY_PINE_CARDSAT", 0.62f);
+        public static float PineCardGain = ReadF("PSX_CITY_PINE_CARDGAIN", 1.1f);
         public static Color PineCardTint = ReadRgb("PSX_CITY_PINE_CARDTINT", new Color(1f, 1f, 1f));
+        /// <summary>The pine's crown in its atlas cell: centre height, half width, half height as shares of the cell's height (PSX_CITY_PINE_CROWNBOX="cy,rx,ry"; read off the atlas: boles to 0.45, tops at 0.95).</summary>
+        public static Color PineCardCrown = ReadRgb("PSX_CITY_PINE_CROWNBOX", new Color(0.68f, 0.30f, 0.24f));
         static Color ReadRgb(string k, Color d)
         {
             var s = System.Environment.GetEnvironmentVariable(k);
@@ -622,34 +635,57 @@ namespace PSXRacing.City
         }
         public static bool PineCardsSmooth = System.Environment.GetEnvironmentVariable("PSX_CITY_PINE_CARDSMOOTH") != "0";
         Material[] wallMats;
+        Color[] wallBase;
         /// <summary>Wall pine cards standing in the live tiles (tools).</summary>
         public int PineCardTrees { get; private set; }
         public bool WallAtlasOn => WallCardMat(CityTrees.DressNow()) != null;
 
         Material WallCardMat(int dress)
         {
-            if (!CityTrees.WoodsR3 || !PineCards || kit == null || kit.cardAtlasWall == null) return null;
-            var ck = CityKit.Get();
-            if (ck == null || ck.trees == null || ck.trees.Length == 0) return null;
-            dress = Mathf.Clamp(dress, 0, ck.trees.Length - 1);
+            if (!CityTrees.WoodsR4 || !PineCards || kit == null || kit.cardAtlasWall == null || gPineReal == null || gPineReal.Length == 0) return null;
+            dress = Mathf.Clamp(dress, 0, 4);
             if (dress >= kit.cardAtlasWall.Length || kit.cardAtlasWall[dress] == null) return null;
-            // (the city's own card material of the dress, not a tree-match copy of it)
-            var baseMat = cardWas != null && dress < cardWas.Length && cardWas[dress] != null ? cardWas[dress] : ck.trees[dress];
+            // (the pine's OWN far card's material: the kit made it to be lit as that tree's needles are)
+            var src = kit.variants[gPineReal[0]];
+            var baseMat = src != null && src.matchDress != null && dress < src.matchDress.Length ? src.matchDress[dress] : null;
             if (baseMat == null) return null;
-            if (wallMats == null || wallMats.Length != ck.trees.Length) wallMats = new Material[ck.trees.Length];
+            if (wallMats == null || wallMats.Length != 5) { wallMats = new Material[5]; wallBase = new Color[5]; }
             if (wallMats[dress] == null)
             {
                 var m = new Material(baseMat) { name = baseMat.name + " (wall pines)", hideFlags = HideFlags.DontSave };
                 m.mainTexture = kit.cardAtlasWall[dress];
-                var c0 = baseMat.color;
-                m.color = new Color(c0.r * PineCardGain * PineCardTint.r, c0.g * PineCardGain * PineCardTint.g, c0.b * PineCardGain * PineCardTint.b, c0.a);
-                // (the kit's 128 px cell is read smooth, not as blocks: these cards stand 20 m from the lane)
+                // (the 256 px cell read smooth: these cards stand 30 m from the lane)
                 if (PineCardsSmooth) kit.cardAtlasWall[dress].filterMode = FilterMode.Bilinear;
-                m.SetVector("_PSXCrownCard", new Vector4(CardLight.x, CardLight.y, 0f, 0f));
-                PSXTexDecode.Stamp(m);
+                wallBase[dress] = baseMat.color;
+                // a tile's merged card mesh, not the forest's instanced far card: no turning to the eye, no far fades, no
+                // per-instance crown frame - the crown's frame is the cell the card wears (_PSXCrownCard.x > 0, .z 0)
+                m.DisableKeyword("PSX_LODFADE");
+                m.SetVector("_PSXGrowFoot", Vector4.zero);
+                m.SetVector("_NeedleShade", Vector4.zero);
+                m.enableInstancing = false;
                 wallMats[dress] = m;
+                PineCardLook(dress);
             }
             return wallMats[dress];
+        }
+
+        void PineCardLook(int d)
+        {
+            var m = wallMats[d]; var c0 = wallBase[d];
+            m.color = new Color(c0.r * PineCardGain * PineCardTint.r, c0.g * PineCardGain * PineCardTint.g, c0.b * PineCardGain * PineCardTint.b, c0.a);
+            // (the atlas holds the whole albedo where the match sheet holds half: brightness 1, not 2; the foliage light on)
+            m.SetVector("_LeafVivid", new Vector4(PineCardSat, 1f, 1f, 0f));
+            m.SetVector("_PSXCrownCard", new Vector4(CardLight.x, CardLight.y, 0f, 0f));
+            // THE PINE'S CROWN in its cell (PSX/Lit PSXLeafLight's tile-card frame reads _PSXCrownBox: centre, half width, half
+            // height as shares of the cell's height): the top half of the tree - a lit top, shaded lower boughs, a bole in its crown's shade
+            m.SetVector("_PSXCrownBox", new Vector4(PineCardCrown.r, PineCardCrown.g, PineCardCrown.b, 0f));
+        }
+
+        /// <summary>The lit pine cards' look set again from PineCardSat / PineCardGain / PineCardTint (the tool's light-match sweep).</summary>
+        public void RetunePineCards()
+        {
+            if (wallMats == null) return;
+            for (int d = 0; d < wallMats.Length; d++) if (wallMats[d] != null) PineCardLook(d);
         }
 
         // (trees-1214 round 3) THE FOREST FLOOR: under an edge's own trees the ground is the wood's floor, not the verge's lawn - a
@@ -741,7 +777,9 @@ namespace PSXRacing.City
                 bdPines.Clear(); bdRest.Clear();
                 bool split = WallCardMat(CityTrees.DressNow()) != null;
                 foreach (var t in cards)
-                    if (split && t.species == CityTrees.Species.Pine && (t.stem == CityTrees.StemBackRow || t.stem == CityTrees.StemPineRow)) bdPines.Add(t);
+                    // (round 4) a tall-row pine card is one of the land cover's share already (CityTrees.PlantEdge); a backdrop pine only for the tool's trial (WoodsPineBack)
+                    if (split && t.species == CityTrees.Species.Pine && (t.stem == CityTrees.StemPineRow
+                        || (CityTrees.WoodsPineBack && t.stem == CityTrees.StemBackRow && CityTrees.WoodsPineShareHas(t.foot)))) bdPines.Add(t);
                     else bdRest.Add(t);
                 if (bdRest.Count > 0)
                 {

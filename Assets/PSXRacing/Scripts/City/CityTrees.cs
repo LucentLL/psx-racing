@@ -219,6 +219,11 @@ namespace PSXRacing.City
         public const bool WoodsRound3Default = true;
         /// <summary>Round 3's look is on (the pines, the dark skirt, the even top, the forest floor).</summary>
         public static bool WoodsR3 => WoodsOn && WoodsStyle >= 3;
+        /// <summary>(round 4) THE PINE: the owned pine's own lit card in an edge's backdrop (CityMeshTrees), the near backdrop row at the
+        /// pine's own height (25 to 28 m) so its crown tops the wall and its bole stands behind the tall row. The default edge only
+        /// if the round's light match passed (WoodsRound4Default); PSX_CITY_WOODS_STYLE=4 / 3.</summary>
+        public static bool WoodsR4 => WoodsOn && WoodsStyle >= 4;
+        public const bool WoodsRound4Default = false;
         /// <summary>An edge keeps off the sight lines of the NEXT tiles' guide signs too (round 3; tools switch it off to show round 2 as it shipped).</summary>
         public static bool WoodsSignNeighbours = true;
         /// <summary>Level 1 plants the edges on every road and the street rows too (set by the round's cost measure).</summary>
@@ -238,6 +243,24 @@ namespace PSXRacing.City
         /// picture a card 20 m from the lane is coarse beside the models, and the owned pine's picture failed its light match), 1 a card at every
         /// distance (one form; CityMeshTrees gives it the owned pine's picture when the kit has it). PSX_CITY_WOODS_PINEFORM.</summary>
         public static int WoodsPineForm = EnvI("PSX_CITY_WOODS_PINEFORM", 0);
+        /// <summary>(round 4) THE OWNED PINE'S LIT CARD IN THE TALL ROW: of an edge's tall-row pines, the land cover's share (evergreen
+        /// forest 75 %, mixed 40 %, deciduous or none 10 %) are cards wearing the owned pine's own picture (StemPineRow; CityMeshTrees
+        /// lights them as the trees beside them), the rest the kit's dark models as in round 3. The skirt's taller line and the laurel
+        /// stand in front of their boles. PSX_CITY_WOODS_PINEROW=0 / 1; PSX_CITY_WOODS_PINESHARE=0..1 one share everywhere (tools).</summary>
+        public static bool WoodsPineRow = EnvI("PSX_CITY_WOODS_PINEROW", 1) != 0;
+        public static float WoodsPineShareAll = EnvF("PSX_CITY_WOODS_PINESHARE", -1f);
+        /// <summary>(round 4, tools) the backdrop's near row at the owned pine's own height (25 to 28 m) and its pines the owned pine's
+        /// card by the same share: by picture nothing of it shows behind the tall row from the near lane. PSX_CITY_WOODS_PINEBACK=1; default off.</summary>
+        public static bool WoodsPineBack = EnvI("PSX_CITY_WOODS_PINEBACK", 0) != 0;
+        /// <summary>The share of an edge's pines at a place that wear the owned pine's card: by the land cover's forest class.</summary>
+        public static float WoodsPineShareAt(float x, float z)
+        {
+            if (WoodsPineShareAll >= 0f) return WoodsPineShareAll;
+            int c = CityCanopy.ForestClass(x, z);
+            return c == CityCanopy.ClassEvergreen ? 0.75f : c == CityCanopy.ClassMixed ? 0.40f : 0.10f;
+        }
+        /// <summary>Whether the pine card at a foot is one of that share (the same answer at planting and at drawing).</summary>
+        public static bool WoodsPineShareHas(Vector3 foot) => Hash01(Mathf.RoundToInt(foot.x * 4f), Mathf.RoundToInt(foot.z * 4f), 91) < WoodsPineShareAt(foot.x, foot.z);
         /// <summary>A tall-row pine drawn as a card (IsCard).</summary>
         public const float StemPineRow = -5f;
         static int classNow;
@@ -259,7 +282,7 @@ namespace PSXRacing.City
             bool r2 = WoodsLevel == 2 || (WoodsLevel == 1 && WoodsRound2Default);
             bool dense = WoodsLevel == 2 && WoodsRound2Default;
             // (round 3 is round 2's edge with the look of THE DARK EVEN MASS below; PSX_CITY_WOODS_STYLE=2 is round 2's look, 1 round 1's wall)
-            WoodsStyle = EnvI("PSX_CITY_WOODS_STYLE", r2 ? (WoodsRound3Default ? 3 : 2) : 1);
+            WoodsStyle = EnvI("PSX_CITY_WOODS_STYLE", r2 ? (WoodsRound4Default ? 4 : WoodsRound3Default ? 3 : 2) : 1);
             // (level 2 is level 1's edge on every road and the street rows: what the round measured as "r2all")
             WoodsWallRows = EnvI("PSX_CITY_WOODS_ROWS", WoodsStyle >= 2 ? 1 : 2);
             WoodsBackRows = EnvI("PSX_CITY_WOODS_BACKROWS", WoodsStyle >= 2 ? 2 : 0);
@@ -415,7 +438,9 @@ namespace PSXRacing.City
                     // (round 3) a tall-row PINE is a card at every distance: one form, nothing to pop (CityMeshTrees draws it with
                     // the owned pine's picture when the kit has it); a hardwood is a model, as before
                     int last = tt.trees.Count - 1;
-                    if (r3 && WoodsPineForm == 1 && tt.trees[last].species == Species.Pine && tt.trees[last].stem == StemWallRow)
+                    // (round 4: the land cover's share of them, the owned pine's lit card - WoodsPineRow; the rest stay the kit's dark models)
+                    if (r3 && tt.trees[last].species == Species.Pine && tt.trees[last].stem == StemWallRow
+                        && (WoodsPineForm == 1 || (WoodsR4 && WoodsPineRow && WoodsPineShareHas(tt.trees[last].foot))))
                     { var pt = tt.trees[last]; pt.stem = StemPineRow; tt.trees[last] = pt; }
                     else edgeModels++;
                 }
@@ -431,7 +456,8 @@ namespace PSXRacing.City
                     // cards at the top line stood out bright and coarse over the tall row)
                     bool filler = r3 && b == 1 && k == 0;
                     forceSpecies = r3 ? (int)(filler ? Species.Hardwood : Species.Pine) : -1;
-                    float bh = !r3 ? 0f : filler ? Mathf.Lerp(15.5f, 18.5f, J(120 + b * 2 + k)) : Mathf.Lerp(21.5f, 24f, J(120 + b * 2 + k));
+                    // (round 4: the near row's pines at the owned pine's own height - the crowns over the tall row, the boles behind it)
+                    float bh = !r3 ? 0f : filler ? Mathf.Lerp(15.5f, 18.5f, J(120 + b * 2 + k)) : WoodsR4 && WoodsPineBack && b == 0 ? Mathf.Lerp(25f, 28f, J(120 + b * 2 + k)) : Mathf.Lerp(21.5f, 24f, J(120 + b * 2 + k));
                     if (Try(offB + b * 4.6f + J(90 + b * 2 + k) * 1.5f, (k + ((b & 1) * 0.5f)) / 2f - 0.5f + (J(110 + b * 2 + k) - 0.5f) * 0.3f, 90 + b * 2 + k, StemBackRow, bh, r3 ? 1f : 1.4f, 1 + b, 3.6f))
                         EdgeCount[2]++;
                     forceSpecies = -1;

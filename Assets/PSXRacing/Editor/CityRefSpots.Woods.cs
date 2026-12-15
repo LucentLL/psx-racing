@@ -49,7 +49,7 @@ namespace PSXRacing.EditorTools
         };
 
         /// <summary>The settings compared: OLD, round 1's wall, round 2's edge on the freeways, round 2 on every road.</summary>
-        static readonly string[] WdTags = { "old", "r1", "r2", "r2all", "r2nodeep", "r3" };
+        static readonly string[] WdTags = { "old", "r1", "r2", "r2all", "r2nodeep", "r3", "r4" };
         const float WdR = 500f, WdReach = 60f, WdBand = 5f, WdStation = 10f;
 
         static void WdSet(int mode)
@@ -60,7 +60,7 @@ namespace PSXRacing.EditorTools
             CityTrees.WoodsM2 = CityTrees.CrownM2; CityTrees.WoodsYardM2 = CityTrees.CrownM2; CityTrees.WoodsMaxPerTile = CityTrees.MaxPerTile;
             if (mode == 1) { CityTrees.WoodsStyle = 1; CityTrees.WoodsWallRows = 2; CityTrees.WoodsBackRows = 0; CityTrees.WoodsAllRoads = false; CityTrees.WoodsDeepCards = false; CityTrees.WoodsHardCap = 640; return; }
             // (mode 5: round 3 - the look and the next tiles' sign lines; the round 2 modes are round 2 as it shipped)
-            CityTrees.WoodsStyle = mode == 5 ? 3 : 2; CityTrees.WoodsSignNeighbours = mode == 5 || System.Environment.GetEnvironmentVariable("PSX_WOODS_R2_SIGNFIX") == "1";
+            CityTrees.WoodsStyle = mode == 6 ? 4 : mode == 5 ? 3 : 2; CityTrees.WoodsSignNeighbours = mode >= 5 || System.Environment.GetEnvironmentVariable("PSX_WOODS_R2_SIGNFIX") == "1";
             CityTrees.WoodsWallRows = WdEnvI("PSX_WOODS_R2_ROWS", 1); CityTrees.WoodsBackRows = WdEnvI("PSX_WOODS_R2_BACK", 2);
             CityTrees.WoodsAllRoads = mode == 3; CityTrees.WoodsDeepCards = mode != 4 && System.Environment.GetEnvironmentVariable("PSX_WOODS_R2_DEEP") != "0"; CityTrees.WoodsHardCap = 1600;
         }
@@ -116,14 +116,14 @@ namespace PSXRacing.EditorTools
                 bool noShots = System.Environment.GetEnvironmentVariable("PSX_WOODS_NOSHOTS") == "1";
                 bool noAudit = System.Environment.GetEnvironmentVariable("PSX_WOODS_NOAUDIT") == "1";
                 string auditOnly = System.Environment.GetEnvironmentVariable("PSX_WOODS_AUDIT");
-                var audits = new[] { new AuditSum(), new AuditSum(), new AuditSum(), new AuditSum(), new AuditSum(), new AuditSum() };
-                var totals = new double[6, 8];
+                var audits = new[] { new AuditSum(), new AuditSum(), new AuditSum(), new AuditSum(), new AuditSum(), new AuditSum(), new AuditSum() };
+                var totals = new double[7, 8];
                 // THE REAL CANOPY (owner 12-14: "Yes download tree map data"; the coordinator's download, never in the repo):
                 // USDA Forest Service NLCD 2021 Tree Canopy Cover on a lat / lon grid of about 27 m. PSX_WOODS_REAL = its folder.
                 // Credit: Tree canopy and land cover data: USDA Forest Service and U.S. Geological Survey (MRLC).
                 bool real = WdRealLoad(System.Environment.GetEnvironmentVariable("PSX_WOODS_REAL"), log);
                 // [mode, group: 0 freeways, 1 expressway and arterials, 2 neighbourhood streets, 3 all] x (blocks, game, real, diff, |diff|, within 15)
-                var realTot = new double[6, 4, 6];
+                var realTot = new double[7, 4, 6];
 
                 foreach (var pl in WdPlaces)
                 {
@@ -387,7 +387,33 @@ namespace PSXRacing.EditorTools
                             if (extras.Contains("signlook")) { WdSignLook(cam, mt, world, kit, pl.id, tag, dir, log); cam.transform.SetPositionAndRotation(eye, rot); SunShadows.RenderFor(cam); MeshForest.MeshTreesOn = true; mt.Forest.DrawNow(cam); }
                             if (pl.cost && !extras.Contains("nocost")) Cost(cam, mt, pl.id + " " + tag, eye, rot, log);
                             // THE PINE'S LIGHT MATCH (round 3)
-                            if (extras.Contains("lightmatch") && mode == 5 && pl.kind == 0 && pl.cost) WdLightMatch(cam, mt, world, map, e, s, eye, fwd, rot, pl.id, tag, Light, log);
+                            if (extras.Contains("lightmatch") && mode == 6 && pl.kind == 0 && pl.cost)
+                            {
+                                WdLightMatch(cam, mt, world, map, e, s, eye, fwd, rot, pl.id, tag, Light, log);
+                                // (round 4) THE SWEEP: PSX_WOODS_LMSWEEP="sat,gain,r,g,b/sat,gain,r,g,b/..." - the lit pine card's
+                                // look set to each in turn and the match read again (the default look put back after)
+                                var sweep = System.Environment.GetEnvironmentVariable("PSX_WOODS_LMSWEEP");
+                                if (!string.IsNullOrEmpty(sweep))
+                                {
+                                    float sat0 = CityMeshTrees.PineCardSat, gain0 = CityMeshTrees.PineCardGain; var tint0 = CityMeshTrees.PineCardTint;
+                                    int si = 0;
+                                    foreach (var part in sweep.Split('/'))
+                                    {
+                                        var q = part.Split(',');
+                                        var f = new float[5];
+                                        bool ok = q.Length == 5;
+                                        for (int k = 0; ok && k < 5; k++) ok = float.TryParse(q[k], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out f[k]);
+                                        if (!ok) continue;
+                                        si++;
+                                        CityMeshTrees.PineCardSat = f[0]; CityMeshTrees.PineCardGain = f[1]; CityMeshTrees.PineCardTint = new Color(f[2], f[3], f[4], 1f);
+                                        mt.RetunePineCards();
+                                        log.Append($"     SWEEP {si}: saturation {f[0]:0.00}, gain {f[1]:0.00}, tint {f[2]:0.00} {f[3]:0.00} {f[4]:0.00}\n");
+                                        WdLightMatch(cam, mt, world, map, e, s, eye, fwd, rot, pl.id, tag + "_s" + si, Light, log);
+                                    }
+                                    CityMeshTrees.PineCardSat = sat0; CityMeshTrees.PineCardGain = gain0; CityMeshTrees.PineCardTint = tint0;
+                                    mt.RetunePineCards();
+                                }
+                            }
                             // fall, winter and night cells (the round 2 setting at a freeway place)
                             if (extras.Contains("seasons") && mode >= 2 && pl.kind == 0 && pl.cost)
                             {
@@ -519,10 +545,15 @@ namespace PSXRacing.EditorTools
                 Color32[] Frame() { cam.Render(); RenderTexture.active = rt; tex.ReadPixels(new Rect(0, 0, W, H), 0, 0); tex.Apply(); RenderTexture.active = null; return tex.GetPixels32(); }
                 MeshForest.MeshTreesOn = true; mt.Forest.DrawNow(cam);
                 var F = Frame();
-                MeshForest.MeshTreesOn = false; mt.Forest.CardsNow();
-                foreach (var r in world.GetComponentsInChildren<MeshRenderer>(true))
-                    if ((r.gameObject.name == "Trees" || r.gameObject.name == CityMeshTrees.BackdropName || r.gameObject.name == CityMeshTrees.PinesName || r.gameObject.name == CityMeshTrees.BrushName) && !r.forceRenderingOff) { r.forceRenderingOff = true; hidden.Add(r); }
+                // (round 4) THE ID PASS in place of the colour split: the same frame drawn with PSX/Lit's class colours
+                // (_PSXIdMask 4): a model's leaves green, its bark red, a tree card blue, the understory's and the brush's
+                // cards magenta, the lit pine card yellow, every other PSX/Lit surface black
+                WdIdSet(mt, true);
+                Shader.SetGlobalFloat("_PSXIdMask", 4f);
+                MeshForest.MeshTreesOn = true; mt.Forest.DrawNow(cam);
                 var B = Frame();
+                Shader.SetGlobalFloat("_PSXIdMask", 0f);
+                WdIdSet(mt, false);
 
                 var right = Vector3.Cross(Vector3.up, fwd);
                 var c0 = e.PointAt(s);
@@ -558,7 +589,7 @@ namespace PSXRacing.EditorTools
                 var marks = mark ? new List<(int x, int y, int k)>() : null;
                 for (int side = 0; side < 2; side++)
                 {
-                    long nf = 0, nt = 0, ns = 0, ng = 0, n = 0;
+                    long nf = 0, nt = 0, ns = 0, ng = 0, n = 0, nLeaf = 0, nCard = 0, nBrush = 0;
                     float d = side == 0 ? dR : -dL;
                     float can = 0f; int canN = 0;
                     for (float a = 30f; a <= 150f; a += 3f)
@@ -575,18 +606,20 @@ namespace PSXRacing.EditorTools
                             int i = (int)(v.y * H) * W + (int)(v.x * W);
                             Color32 f = F[i], b = B[i];
                             n++;
-                            int kind;
-                            if (Mathf.Abs(f.r - b.r) + Mathf.Abs(f.g - b.g) + Mathf.Abs(f.b - b.b) > 18)
+                            // (round 4) BY ID: 0 a model's leaves, 1 a model's bark (trunk and limbs), 4 a tree card, 5 a brush or
+                            // understory card, 6 the lit pine card; every other pixel is no tree: sky by its colour, else ground
+                            // (an id colour is pure: every channel full or empty - a dim blue dusk sky is not a tree card)
+                            bool idOk = (b.r > 200 || b.r < 40) && (b.g > 200 || b.g < 40) && (b.b > 200 || b.b < 40);
+                            bool iR = idOk && b.r > 200, iG = idOk && b.g > 200, iB = idOk && b.b > 200;
+                            int kind = iG && !iR && !iB ? 0 : iR && !iG && !iB ? 1 : iB && !iR && !iG ? 4 : iR && iB && !iG ? 5 : iR && iG && !iB ? 6 : -1;
+                            if (kind >= 0)
                             {
-                                // a TRUNK pixel is bark-coloured: brown (red over green) or a lit neutral grey; every other tree pixel is leaf
-                                int mx = Mathf.Max(f.r, Mathf.Max(f.g, f.b)), mn = Mathf.Min(f.r, Mathf.Min(f.g, f.b));
-                                bool bark = f.r > f.g * 1.03f || (mx - mn < 10 && f.r + f.g + f.b > 120);
-                                if (!bark) nf++; else nt++;
-                                kind = bark ? 1 : 0;
+                                if (kind == 1) nt++; else nf++;
+                                if (kind == 0) nLeaf++; else if (kind == 4 || kind == 6) nCard++; else if (kind == 5) nBrush++;
                                 float lum = 0.299f * f.r + 0.587f * f.g + 0.114f * f.b;
                                 cR += f.r; cG += f.g; cB += f.b; cL += lum; cL2 += lum * lum; cN++;
                             }
-                            else if (b.b >= b.g && b.b >= b.r * 0.95f && b.r + b.g + b.b > 300) { ns++; kind = 2; }
+                            else if (f.b >= f.g && f.b >= f.r * 0.95f && f.r + f.g + f.b > 300) { ns++; kind = 2; }
                             else { ng++; kind = 3; }
                             marks?.Add(((int)(v.x * W), (int)(v.y * H), kind));
                         }
@@ -594,7 +627,7 @@ namespace PSXRacing.EditorTools
                     if (side == 0) res.cr = canN > 0 ? can / canN : 0f; else res.cl = canN > 0 ? can / canN : 0f;
                     if (n == 0) { sb.Append($" {(side == 0 ? "RIGHT" : "LEFT")} off the frame;"); continue; }
                     if (side == 0) res.fr = 100f * nf / n; else res.fl = 100f * nf / n;
-                    sb.Append($" {(side == 0 ? "RIGHT" : "LEFT")} foliage {100.0 * nf / n:0.0} %, trunk {100.0 * nt / n:0.0} %, sky {100.0 * ns / n:0.0} %, ground or other {100.0 * ng / n:0.0} % ({n} samples);");
+                    sb.Append($" {(side == 0 ? "RIGHT" : "LEFT")} foliage {100.0 * nf / n:0.0} % (models' leaves {100.0 * nLeaf / n:0.0}, tree cards {100.0 * nCard / n:0.0}, brush {100.0 * nBrush / n:0.0}), trunk {100.0 * nt / n:0.0} %, sky {100.0 * ns / n:0.0} %, ground or other {100.0 * ng / n:0.0} % ({n} samples);");
                     csv.Append($"{place},{tag},{(side == 0 ? "right" : "left")},{n},{(100.0 * nf / n).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)},{(100.0 * nt / n).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)},{(100.0 * ns / n).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)},{(100.0 * ng / n).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}\n");
                     tf += nf; tt += nt; ts += ns; tg += ng; tn += n;
                 }
@@ -650,15 +683,56 @@ namespace PSXRacing.EditorTools
 
 
         // ------------------------------------------------------------------
-        //  THE PINE'S LIGHT MATCH (round 3): from the seat, the wall's pine cards
-        //  (the owned pine's picture) against the broadleaf MODELS beside them,
-        //  in one frame, at noon, at dusk and at night. Three frames each: all
-        //  the trees; the pine cards hidden; the pine cards and the models
-        //  hidden. A pixel of the wall above the skirt (10 to 22 m over the wood's
-        //  line, 30 to 150 m ahead, right side) is PINE where the first two
-        //  differ, BROADLEAF MODEL where the last two do. Of each: the mean
-        //  colour and luma, the lit third's and the shaded third's luma, the
-        //  mean saturation. The frame with all the trees is saved for the sheet.
+        //  THE ID PASS (round 4): PSX/Lit's class colour per material (_PSXIdCol,
+        //  drawn under _PSXIdMask 4). Green a model's leaves (every dress's leaf
+        //  material of the kit, its twigs in winter), red its bark, blue a tree
+        //  card (the city's card material, the kit's far cards), magenta the
+        //  understory's material (the brush wears it), yellow the lit pine card.
+        //  By the kit's own lists, and by name for the copies the game makes.
+        // ------------------------------------------------------------------
+        static readonly int WdIdColId = Shader.PropertyToID("_PSXIdCol");
+        static void WdIdSet(CityMeshTrees mt, bool on)
+        {
+            var kit = CityTreeKit.Get(); var ck = CityKit.Get();
+            var cls = new Dictionary<string, int>();   // 1 leaf, 2 bark, 3 card, 4 brush (the lower wins a shared name)
+            void Name(Material m, int c) { if (m != null && (!cls.TryGetValue(m.name, out int had) || c < had)) cls[m.name] = c; }
+            if (kit != null && kit.variants != null)
+                foreach (var v in kit.variants)
+                {
+                    if (v == null) continue;
+                    if (v.leafDress != null) foreach (var m in v.leafDress) Name(m, 1);
+                    if (v.mats != null) for (int s = 0; s < v.mats.Length; s++) Name(v.mats[s], v.leafSub != null && s < v.leafSub.Length && v.leafSub[s] ? 1 : 2);
+                    if (v.matchDress != null) foreach (var m in v.matchDress) Name(m, 3);
+                    if (v.impostorDress != null) foreach (var m in v.impostorDress) Name(m, 3);
+                }
+            if (ck != null)
+            {
+                if (ck.trees != null) foreach (var m in ck.trees) Name(m, 3);
+                if (ck.understory != null) foreach (var m in ck.understory) Name(m, 4);
+            }
+            var keys = new List<string>(cls.Keys);
+            foreach (var m in Resources.FindObjectsOfTypeAll<Material>())
+            {
+                if (m == null || m.shader == null || m.shader.name != "PSX/Lit") continue;   // (_PSXIdCol is a plain uniform: no HasProperty)
+                int c = 0;
+                if (on)
+                {
+                    string n = m.name;
+                    if (n.EndsWith("(wall pines)")) c = 5;
+                    else if (!cls.TryGetValue(n, out c)) { c = 0; foreach (var k in keys) if (n.StartsWith(k) && (c == 0 || cls[k] < c)) c = cls[k]; }
+                }
+                m.SetVector(WdIdColId, c == 1 ? new Vector4(0, 1, 0, 1) : c == 2 ? new Vector4(1, 0, 0, 1) : c == 3 ? new Vector4(0, 0, 1, 1) : c == 4 ? new Vector4(1, 0, 1, 1) : c == 5 ? new Vector4(1, 1, 0, 1) : Vector4.zero);
+            }
+        }
+
+        // ------------------------------------------------------------------
+        //  THE PINE'S LIGHT MATCH (rounds 3 and 4): from the seat, the wall's lit
+        //  pine cards against the leaves of the broadleaf MODELS beside them, in
+        //  one frame, at noon, at dusk and at night. Which pixel is which: the
+        //  id pass (yellow the pine card, green a model's leaves), over the right
+        //  half of the frame above the road. Of each: the mean colour, the luma's
+        //  mean, lit third and shaded third, the saturation, the blue; and each of
+        //  the pine's as a share of the models' (the gate: within 15 %).
         // ------------------------------------------------------------------
         static void WdLightMatch(Camera cam, CityMeshTrees mt, CityWorld world, CityMap map, CityMap.Edge e, float s, Vector3 eye, Vector3 fwd, Quaternion rot,
                                  string place, string tag, System.Action<int, int> light, StringBuilder log)
@@ -667,14 +741,14 @@ namespace PSXRacing.EditorTools
             var rt = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32);
             var tex = new Texture2D(W, H, TextureFormat.RGBA32, false);
             var keepTarget = cam.targetTexture;
-            var off = new List<Renderer>();
             try
             {
+                // the wood's line on the right of the seat (as the band works it out)
                 var right = Vector3.Cross(Vector3.up, fwd);
                 var c0 = e.PointAt(s);
                 float lat0 = Vector3.Dot(eye - new Vector3(c0.x, eye.y, c0.y), right);
                 LineModel.Extents(e, s, out float eMinus, out float ePlus);
-                float dR = Mathf.Max(eMinus, ePlus) + RoadsideOccupancy.ClearZoneOf(e) + 2f - lat0 + 6f;
+                float dR = Mathf.Max(eMinus, ePlus) + RoadsideOccupancy.ClearZoneOf(e) + 2f - lat0;
                 var names = new[] { "noon", "dusk", "night" };
                 var hours = new[] { TimeOfDay.Noon, TimeOfDay.Dusk, TimeOfDay.Night };
                 for (int ti = 0; ti < 3; ti++)
@@ -685,41 +759,43 @@ namespace PSXRacing.EditorTools
                     cam.targetTexture = rt;
                     cam.transform.SetPositionAndRotation(eye, rot);
                     Color32[] Frame() { cam.Render(); RenderTexture.active = rt; tex.ReadPixels(new Rect(0, 0, W, H), 0, 0); tex.Apply(); RenderTexture.active = null; return tex.GetPixels32(); }
-                    void Hide(System.Func<string, bool> which)
-                    {
-                        foreach (var r in world.GetComponentsInChildren<MeshRenderer>(true))
-                            if (which(r.gameObject.name) && !r.forceRenderingOff) { r.forceRenderingOff = true; off.Add(r); }
-                    }
                     MeshForest.MeshTreesOn = true; mt.Forest.DrawNow(cam);
                     var A = Frame();
-                    Hide(nm => nm == CityMeshTrees.PinesName);
-                    mt.Forest.DrawNow(cam);   // (the forest draws for one render: again, or this frame has no model)
-                    var P = Frame();
-                    MeshForest.MeshTreesOn = false; mt.Forest.CardsNow();
-                    Hide(nm => nm == "Trees");
-                    var M = Frame();
-                    foreach (var r in off) if (r != null) r.forceRenderingOff = false;
-                    off.Clear();
-                    MeshForest.MeshTreesOn = true; mt.Forest.DrawNow(cam);
+                    WdIdSet(mt, true);
+                    Shader.SetGlobalFloat("_PSXIdMask", 4f);
+                    mt.Forest.DrawNow(cam);
+                    var I = Frame();
+                    Shader.SetGlobalFloat("_PSXIdMask", 0f);
+                    WdIdSet(mt, false);
+                    mt.Forest.DrawNow(cam);
 
-                    var pine = new List<Color32>(); var leaf = new List<Color32>();
-                    for (float a = 30f; a <= 150f; a += 2f)
-                    {
-                        var g = eye + fwd * a + right * dR;
-                        float gy = CityMeshes.LatticeAt(map, g.x, g.z);
-                        for (float h = 10f; h <= 22f; h += 0.5f)
+                    var pine = new List<Color32>(); var leaf = new List<Color32>(); var card = new List<Color32>();
+                    // BESIDE THEM: the upper wall alone - 10 to 24 m over the wood's ground, on the tall row's line and the
+                    // backdrop rows' lines behind it, 30 to 150 m ahead on the right - where the pines' crowns and the
+                    // tall row's crowns stand in the same light (not the skirt and the lamp-lit foot of the wall)
+                    var seen = new HashSet<int>();
+                    for (float back = 2f; back <= 14f; back += 4f)
+                        for (float a = 30f; a <= 150f; a += 1.5f)
                         {
-                            var v = cam.WorldToViewportPoint(new Vector3(g.x, gy + h, g.z));
-                            if (v.z <= 0f || v.x < 0f || v.y < 0f || v.x >= 1f || v.y >= 1f) continue;
-                            int i = (int)(v.y * H) * W + (int)(v.x * W);
-                            Color32 x = A[i], y = P[i], z = M[i];
-                            if (Mathf.Abs(x.r - y.r) + Mathf.Abs(x.g - y.g) + Mathf.Abs(x.b - y.b) > 18) pine.Add(x);
-                            else if (Mathf.Abs(y.r - z.r) + Mathf.Abs(y.g - z.g) + Mathf.Abs(y.b - z.b) > 18) leaf.Add(x);
+                            var g = eye + fwd * a + right * (dR + back);
+                            float gy = CityMeshes.LatticeAt(map, g.x, g.z);
+                            for (float h = 10f; h <= 24f; h += 0.4f)
+                            {
+                                var v = cam.WorldToViewportPoint(new Vector3(g.x, gy + h, g.z));
+                                if (v.z <= 0f || v.x < 0f || v.y < 0f || v.x >= 1f || v.y >= 1f) continue;
+                                int i = (int)(v.y * H) * W + (int)(v.x * W);
+                                if (!seen.Add(i)) continue;
+                                var d = I[i];
+                                bool idOk = (d.r > 200 || d.r < 40) && (d.g > 200 || d.g < 40) && (d.b > 200 || d.b < 40);
+                                bool iR = idOk && d.r > 200, iG = idOk && d.g > 200, iB = idOk && d.b > 200;
+                                if (iR && iG && !iB) pine.Add(A[i]);
+                                else if (iG && !iR && !iB) leaf.Add(A[i]);
+                                else if (iB && !iR && !iG) card.Add(A[i]);
+                            }
                         }
-                    }
-                    string Stat(List<Color32> l)
+                    double[] Stat(List<Color32> l, out string text)
                     {
-                        if (l.Count < 20) return $"{l.Count} pixels (too few)";
+                        if (l.Count < 50) { text = $"{l.Count} pixels (too few)"; return null; }
                         double r = 0, g = 0, b = 0, sat = 0; var lum = new List<float>(l.Count);
                         foreach (var c in l)
                         {
@@ -732,20 +808,47 @@ namespace PSXRacing.EditorTools
                         int third = Mathf.Max(1, lum.Count / 3);
                         double lo = 0, hi = 0, all = 0;
                         for (int k = 0; k < lum.Count; k++) { all += lum[k]; if (k < third) lo += lum[k]; if (k >= lum.Count - third) hi += lum[k]; }
-                        return $"{l.Count} pixels, mean colour {r / l.Count:0} {g / l.Count:0} {b / l.Count:0}, luma {all / lum.Count:0.0} (lit third {hi / third:0.0}, shaded third {lo / third:0.0}), saturation {sat / l.Count:0.00}";
+                        var v = new[] { hi / third, lo / third, sat / l.Count, b / l.Count, all / lum.Count };
+                        text = $"{l.Count} pixels, mean colour {r / l.Count:0} {g / l.Count:0} {b / l.Count:0}, luma {v[4]:0.0} (lit third {v[0]:0.0}, shaded third {v[1]:0.0}), saturation {v[2]:0.00}, blue {v[3]:0.0}";
+                        return v;
                     }
-                    log.Append($"     LIGHT MATCH {place} {tag} {names[ti]}: PINE CARDS {Stat(pine)} | BROADLEAF MODELS {Stat(leaf)}\n");
+                    var sp = Stat(pine, out string tp); var sl = Stat(leaf, out string tl); var sc = Stat(card, out string tc);
+                    string gate = "";
+                    if (sp != null && sl != null)
+                    {
+                        var nm = new[] { "lit third", "shaded third", "saturation", "blue" };
+                        bool pass = true; var gs = new StringBuilder();
+                        for (int k = 0; k < 4; k++)
+                        {
+                            double ratio = sl[k] > 1e-6 ? sp[k] / sl[k] : 0;
+                            bool ok = ratio >= 0.85 && ratio <= 1.15;
+                            pass &= ok;
+                            gs.Append($" {nm[k]} x{ratio:0.00}{(ok ? "" : " OUT")};");
+                        }
+                        gate = $" | THE PINE'S AS A SHARE OF THE MODELS':{gs} {(pass ? "WITHIN 15 %" : "NOT WITHIN 15 %")}";
+                    }
+                    // (for the reading, not the gate) against the CITY'S OWN CARDS in the same rows - the same distance from the road's lamps
+                    string vsCards = "";
+                    if (sp != null && sc != null)
+                    {
+                        var nm2 = new[] { "lit third", "shaded third", "saturation", "blue" };
+                        var cs = new StringBuilder();
+                        for (int k = 0; k < 4; k++) cs.Append($" {nm2[k]} x{(sc[k] > 1e-6 ? sp[k] / sc[k] : 0):0.00};");
+                        vsCards = $" | THE PINE'S AS A SHARE OF THE CITY CARDS':{cs}";
+                    }
+                    log.Append($"     LIGHT MATCH {place} {tag} {names[ti]}: PINE CARDS {tp} | BROADLEAF MODELS' LEAVES {tl} | THE CITY'S OWN CARDS IN THE SAME ROWS {tc}{gate}{vsCards}\n");
                 }
             }
             finally
             {
-                foreach (var r in off) if (r != null) r.forceRenderingOff = false;
+                Shader.SetGlobalFloat("_PSXIdMask", 0f);
                 MeshForest.MeshTreesOn = true;
                 cam.targetTexture = keepTarget;
                 light(TimeOfDay.Noon, (int)Season.Summer);
                 Object.DestroyImmediate(rt); Object.DestroyImmediate(tex);
             }
         }
+
         // ------------------------------------------------------------------
         //  NOTHING HIDDEN THAT MUST BE SEEN (round 2, E): every sign face's line
         //  from the driver it was turned to (CitySigns.Face.viewer), and every

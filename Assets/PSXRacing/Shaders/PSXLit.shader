@@ -1034,7 +1034,10 @@ Shader "PSX/Lit"
                     float cu = frac(cardUV.x * 4.0) * 2.0 - 1.0, cv = frac(cardUV.y * 4.0);
                     float3 e = -vDir; e.y = 0.0; e = normalize(e + float3(1e-4, 0.0, 0.0));
                     float3 side = float3(-e.z, 0.0, e.x);
-                    q = side * cu + float3(0.0, (cv - LEAF_CY) / LEAF_RY, 0.0);
+                    // (trees-1214 round 4) a CONIFER's cell: its crown is the top of the tree, not its middle. A card material
+                    // with its own crown box (_PSXCrownBox: the freeway wall's pine card, CityMeshTrees.WallCardMat) is put on
+                    // that crown; every other tile card has none and stays on LEAF_CY / LEAF_RY (cy, ry above: the same crown as before).
+                    q = side * cu + float3(0.0, (cv - cy) / ry, 0.0);
                     q0 = q; isCard = 1.0;
                     q += e * sqrt(saturate(1.0 - dot(q, q)));
                     hN = cv;

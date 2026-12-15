@@ -126,6 +126,9 @@ namespace PSXRacing.EditorTools
                     if (!hasFar && (!everyTree || v.maxDist > 0f || v.height < 2.5f)) continue;
                     var pl = new TMPlan { v = v, key = kit + "_" + TMSafe(vi < names.Count && names[vi] != null ? names[vi] : (v.lods[0] != null ? v.lods[0].name : "v" + vi)) };
                     if (!TMFrame(v, out pl.halfW, out pl.yLo, out pl.yHi, out float reach, out pl.cw, out pl.ch)) continue;
+                    // (trees-1214 round 4) the city's owned pine: its sheets twice as fine - they are also the picture of the
+                    // wall's pine cards (TMCityWallAtlas), which stand 30 m from the lane, not 240
+                    if (kit == "city" && vi < names.Count && names[vi] != null && System.Array.IndexOf(CityPineStems, names[vi]) >= 0) { pl.cw *= 2; pl.ch *= 2; }
                     pl.t = v.pre.GetColumn(3);
                     // (a species with no leaf submesh - all of it follows the dress, or none of it - is whatever its submeshes wear)
                     bool anyLeafSub = false;
@@ -475,19 +478,22 @@ namespace PSXRacing.EditorTools
         /// where there were none. Dresses that look alike (winter and snow; spring and summer) share a file.</summary>
         internal static Texture2D[] TMCityCardAtlas() => TMCardAtlas("cityatlas_", TMCellTrees, null);
 
-        /// <summary>(trees-1214 round 3) THE WALL'S CARD ATLAS: the city's sixteen cells with the three pine cells cut from the
-        /// OWNED PINE's own match sheets (CTCityPines), for the pine cards of a freeway wood's edge alone
-        /// (CityMeshTrees.StandBackdrop). The city's own atlas, its tile cards and its far trees are not touched.</summary>
+        /// <summary>(trees-1214 rounds 3 and 4) THE WALL'S PINE ATLAS: the three pine cells of the city's sixteen, cut from the
+        /// OWNED PINE's own match sheets (CTCityPines) at <see cref="TMWallCell"/> px a cell - twice the city atlas's 128,
+        /// and the pine's sheets are drawn twice as fine for it (TreeMatchKit) - for the pine cards of a freeway wood's
+        /// edge alone (CityMeshTrees.StandBackdrop). The other thirteen cells are empty: one file for every dress (the
+        /// pine is evergreen). 1024 x 1024 RGBA. The city's own atlas, its tile cards and its far trees are not touched.</summary>
+        internal const int TMWallCell = 256;
         static readonly string[][] TMWallCellTrees = TMWallCells();
         static string[][] TMWallCells()
         {
-            var t = (string[][])TMCellTrees.Clone();
-            t[12] = new[] { "Forest_pine_08", "03_Poplar_skan_pine_r3_pine", "03_Poplar_skan_pine" };
-            t[13] = new[] { "Forest_pine_09", "05_Poplar_skan_pine_r3_pine", "05_Poplar_skan_pine" };
-            t[14] = new[] { "Forest_pine_07", "03_Poplar_skan_pine", "05_Poplar_skan_pine" };
+            var t = new string[16][];
+            t[12] = new[] { "Forest_pine_08" };
+            t[13] = new[] { "Forest_pine_09" };
+            t[14] = new[] { "Forest_pine_07" };
             return t;
         }
-        internal static Texture2D[] TMCityWallAtlas() => TMCardAtlas("cityatlaswall_", TMWallCellTrees, null);
+        internal static Texture2D[] TMCityWallAtlas() => TMCardAtlas("cityatlaswall_", TMWallCellTrees, null, TMWallCell);
 
         /// <summary>A STAGE's card atlas per dress (5): the broadleaf cells cut from the stage kit's match sheets
         /// just made, the rest (conifers, the bare tree) as the dress's own atlas has them. Worn by the B chunks'
@@ -503,7 +509,7 @@ namespace PSXRacing.EditorTools
             return Root + "/Art/BRP/Gen" + (dress == (int)Season.Fall ? "/TreeAtlas.png" : "/TreeAtlas_" + DressSuffix[dress] + ".png");
         }
 
-        static Texture2D[] TMCardAtlas(string stem, string[][] cellTrees, System.Func<int, string> baseOfDress)
+        static Texture2D[] TMCardAtlas(string stem, string[][] cellTrees, System.Func<int, string> baseOfDress, int cell = TMAtlasCell)
         {
             var outTex = new Texture2D[5];
             if (!TreeMatchBuildOn || tmPlanOf.Count == 0) return outTex;
@@ -521,7 +527,7 @@ namespace PSXRacing.EditorTools
                 }
                 if (!pathOf.TryGetValue(sig, out string path))
                 {
-                    int A = TMAtlasCell * 4;
+                    int A = cell * 4;
                     var px = new Color32[A * A];
                     // (a stage's: the dress's own atlas under it - the cells without a match keep their pictures)
                     if (basePath != null)
@@ -559,34 +565,34 @@ namespace PSXRacing.EditorTools
                         {
                             // (the cell cleared first: a stage's base picture must not show round the kit's tree)
                             int cc = c % 4, cr = c / 4;
-                            for (int y = 0; y < TMAtlasCell; y++)
-                                for (int x = 0; x < TMAtlasCell; x++)
-                                    px[(cr * TMAtlasCell + y) * A + cc * TMAtlasCell + x] = new Color32(0, 0, 0, 0);
+                            for (int y = 0; y < cell; y++)
+                                for (int x = 0; x < cell; x++)
+                                    px[(cr * cell + y) * A + cc * cell + x] = new Color32(0, 0, 0, 0);
                         }
                         // the tree stood in its cell: its foot on the cell's foot, its top just under the cell's,
                         // its trunk on the cell's middle; a conifer's cell is drawn onto a card 0.62 as wide as
                         // it is tall (CityTrees.CardWidth), so its picture is that much wider here
                         bool conifer = (cellTrees == TMCellTrees || cellTrees == TMWallCellTrees) && c >= 12 && c <= 14;
                         float treeH = pl.yHi - Mathf.Max(0f, pl.yLo), treeW = 2f * pl.halfW;
-                        float mPerPxY = treeH / (TMAtlasCell * 0.98f);
+                        float mPerPxY = treeH / (cell * 0.98f);
                         float mPerPxX = mPerPxY * (conifer ? 0.62f : 1f);
-                        if (treeW / mPerPxX > TMAtlasCell * 0.98f) { float k = treeW / mPerPxX / (TMAtlasCell * 0.98f); mPerPxX *= k; mPerPxY *= k; }
+                        if (treeW / mPerPxX > cell * 0.98f) { float k = treeW / mPerPxX / (cell * 0.98f); mPerPxX *= k; mPerPxY *= k; }
                         int col = c % 4, row = c / 4;
-                        for (int y = 0; y < TMAtlasCell; y++)
-                            for (int x = 0; x < TMAtlasCell; x++)
+                        for (int y = 0; y < cell; y++)
+                            for (int x = 0; x < cell; x++)
                             {
-                                float mx = (x + 0.5f - TMAtlasCell * 0.5f) * mPerPxX, my = (y + 0.5f) * mPerPxY + Mathf.Max(0f, pl.yLo);
+                                float mx = (x + 0.5f - cell * 0.5f) * mPerPxX, my = (y + 0.5f) * mPerPxY + Mathf.Max(0f, pl.yLo);
                                 float su = (mx + pl.halfW) / (2f * pl.halfW) * TMCellW, sv = (my - pl.yLo) / (pl.yHi - pl.yLo) * TMCellH;
                                 int sx = Mathf.FloorToInt(su), sy = Mathf.FloorToInt(sv);
                                 if (sx < 0 || sx >= TMCellW || sy < 0 || sy >= TMCellH) continue;
                                 var s0 = src[sy * (TMCellW * TMViews) + sx];   // (the first view)
                                 // (the sheet holds half the albedo: whole here, for a material that reads it as it is)
-                                px[(row * TMAtlasCell + y) * A + col * TMAtlasCell + x] =
+                                px[(row * cell + y) * A + col * cell + x] =
                                     new Color32((byte)Mathf.Min(255, s0.r * 2), (byte)Mathf.Min(255, s0.g * 2), (byte)Mathf.Min(255, s0.b * 2), s0.a > 128 ? (byte)255 : (byte)0);
                             }
                     }
                     if (cells == 0) { pathOf[sig] = null; continue; }
-                    TMDilate(px, A, A, TMAtlasCell);
+                    TMDilate(px, A, A, cell);
                     var tex = new Texture2D(A, A, TextureFormat.RGBA32, false);
                     tex.SetPixels32(px); tex.Apply();
                     path = TMDir + "/" + stem + pathOf.Count + ".png";
