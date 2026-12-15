@@ -433,6 +433,31 @@ namespace PSXRacing.EditorTools
             float hdg = Mathf.Repeat(Mathf.Atan2(fw.x, fw.y) * Mathf.Rad2Deg, 360f);
             float secs = EnvF("PSX_FLK_SECS", 5f), step = EnvF("PSX_FLK_STEP", 10f), warm = EnvF("PSX_FLK_WARM", 6f);
             int saveEvery = Mathf.Max(1, Mathf.RoundToInt(EnvF("PSX_FLK_SAVEEVERY", 1f)));
+            // PSX_FLK_ALIAS=1: he gets here by THE DEBUG MAP'S OWN TELEPORT from 32 tiles (8,192 m) east - the tile
+            // fade table's wrap. Not staged: CityMode.DebugTeleport, twice, and the game's own streaming.
+            if (Env("PSX_FLK_ALIAS", "0") == "1")
+            {
+                stage = "the long jump";
+                Time.captureFramerate = 0;
+                bool ok1 = mode.DebugTeleport(new Vector2(P.x + 32f * CityMeshes.TileSize, P.y), out string w1);
+                float a0 = Time.realtimeSinceStartup;
+                while (Time.realtimeSinceStartup - a0 < 120f)
+                {
+                    if (world.LiveTiles >= 60 && world.TreesPending == 0 && !world.TreeJobOpen && Time.realtimeSinceStartup - a0 > 10f) break;
+                    yield return null;
+                }
+                var from = car.transform.position; int liveFrom = world.LiveTiles;
+                bool ok2 = mode.DebugTeleport(P, out string w2);
+                for (int k = 0; k < 300; k++) yield return null;   // the old ring dropped, the new one streamed in
+                var down = new List<Vector2Int>();
+                int nd = world.LiveTilesSaidDown(down);
+                int jtx = Mathf.FloorToInt(C.x / CityMeshes.TileSize), jtz = Mathf.FloorToInt(C.y / CityMeshes.TileSize);
+                var sbd = new StringBuilder();
+                foreach (var t in down) sbd.Append(' ').Append(t.x).Append(',').Append(t.y);
+                FlickerCheck.Line(string.Format(Inv, "LONG JUMP {0} (the debug map's own teleport, twice): from {1} on {2} ({3} live tiles) 32 tiles west to {4} on {5}; live tiles now {6}, of them the fade table calls DOWN {7}{8}; the building's tile {9},{10} is {11}; guard {12}; drops of another tile's entry refused {13}",
+                    id, ok1 ? from.ToString("F0") : "(no road there)", w1, liveFrom, car.transform.position.ToString("F0"), ok2 ? w2 : "(no road)", world.LiveTiles, nd, nd > 0 ? " [" + sbd.ToString().Trim() + "]" : "",
+                    jtx, jtz, down.Contains(new Vector2Int(jtx, jtz)) ? "AMONG THEM: its far copy is drawn over its own" : "not among them", CityTileFade.Guard ? "ON" : "off (PSX_CITY_FADEGUARD=0)", CityTileFade.RefusedAlias));
+            }
             float gy = CityElevation.GroundY(map, P.x, P.y);
             var pos = new Vector3(P.x, gy + 0.45f, P.y);
             var rot = Quaternion.Euler(0f, hdg, 0f);

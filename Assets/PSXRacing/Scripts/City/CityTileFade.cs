@@ -53,17 +53,19 @@ namespace PSXRacing.City
         static int Index(int tx, int tz) => ((tz % N + N) % N) * N + ((tx % N + N) % N);
 
         // ---- ONE WORLD'S TABLE, ONE TILE AN ENTRY (round FLICKER-1214, 2026-12-14) ----
-        // The table is static and wrapped, and two things could leave an entry saying DOWN (r 0, g 1: "its far
-        // proxies draw it near") under a tile that is UP - the far copy of every building in it then drawn on top
-        // of the tile's own, the two tied in depth, for as long as the tile lives:
-        //   * a world built over another's (a race retried or started straight from the city: Unity wakes the new
-        //     scene before it destroys the old one, CityMode.Awake stands the grid's tiles up in that gap, and the
-        //     old CityWorld.OnDestroy then dropped ITS tiles - the same tiles - into the same table);
-        //   * a tile 32 tiles from a live one (the wrap) dropped after that one stood up (a jump of about 8.2 km:
-        //     the debug map's teleport, a rival's ring in a long race).
-        // Now a new world starts from a clean table and takes its GENERATION (Begin): a world that is not the
-        // latest writes nothing; and each entry remembers the tile it stands for: a drop of any other tile leaves
-        // it alone. PSX_CITY_FADEGUARD=0: as before.
+        // The table is static and wrapped: an entry is shared by every tile 32 tiles apart, and by every world
+        // the process ever makes. An entry that says DOWN (r 0, g 1: "its far proxies draw it near") under a tile
+        // that is UP has the far copy of every building in it drawn on top of the tile's own, the two tied in
+        // depth, for as long as the tile lives (the owner's flickering shed on I-485 is that state: his second
+        // screenshot holds the far copy and the tile's own office corner in one frame).
+        //   * THE WRAP: a tile dropped AFTER a tile 32 tiles from it stood up wrote DOWN into that tile's entry -
+        //     a jump of about 8.2 km (the debug map's teleport stands the new 3 x 3 up, and the next frame
+        //     drops the old ring over it; a rival's ring in a long race). Each entry now remembers the tile it
+        //     stands for, and a drop of any other tile leaves it alone.
+        //   * TWO WORLDS: a world that is not the latest writes nothing (Begin gives each its GENERATION and a
+        //     clean table). On a race RETRY the old world was measured to go before the new one began (no write
+        //     refused): this half is a guard, not a fault seen.
+        // PSX_CITY_FADEGUARD=0: as before.
         public static bool Guard = System.Environment.GetEnvironmentVariable("PSX_CITY_FADEGUARD") != "0";
         const long NoTile = long.MinValue;
         static long[] keyAt;
