@@ -771,6 +771,9 @@ namespace PSXRacing.City
                     {
                         if (o == w || !o.Drawn || o.tunnel || o.bridge || o.kind == KTram || o.pts == null) continue;
                         if (o.length < w.length || (o.length == w.length && o.id >= w.id)) continue;
+                        // (round 5) a way that ENDS here is the end-to-end rule's (the lower id keeps its line): not a host. The two rules
+                        // each waited for the other at w602438677 / w602454014 and no tie was laid (a 6.46 m step)
+                        if ((o.pts[0] - q).sqrMagnitude < 2.25f || (o.pts[o.pts.Length - 1] - q).sqrMagnitude < 2.25f) continue;
                         if (q.x < o.min.x - 2f || q.y < o.min.y - 2f || q.x > o.max.x + 2f || q.y > o.max.y + 2f) continue;
                         for (int k = 0; k + 1 < o.pts.Length; k++)
                         {
@@ -2124,7 +2127,7 @@ namespace PSXRacing.City
         // are cut out of the formation's corridor and an earth slope runs back up to the ground (a CUT); where it lies below, earth
         // runs down to it (a FILL). The earth is the tile's own ground (its grass or paving), with its collider.
         struct Plan { public Way w; public Stn A, B; public bool flush, panels, capA, capB, earthOnly; public Vector2 dir; public int ext; }
-        struct Ext { public float rL, yL, rR, yR, fL, fR; public bool hardL, hardR; }   // f: how far out the formation's floor runs on that side
+        struct Ext { public float rL, yL, rR, yR, fL, fR, lvL, lvR; public bool hardL, hardR; public byte kL, kR; }   // lv: the floor's level; k: 0 the ground is left alone, 1 a fill, 2 a cut to the stone's top;   // f: how far out the formation's floor runs on that side
         static readonly List<Plan> plans = new List<Plan>(512);
         static readonly List<Ext> exts = new List<Ext>(1024);
         static readonly List<Band> bands = new List<Band>(512);
@@ -2136,33 +2139,22 @@ namespace PSXRacing.City
 
         /// <summary>One side of the formation at a station: how far out the earth runs and its height there. hard: pavement (a walk, a
         /// yard's slab, a lane) lies at the formation's edge: no earth on it, the ballast's shoulder stands on it.</summary>
-        static void EarthSide(Way self, Vector2 p, Vector2 d, float F, out float r, out float y, out bool hard, out float f)
+        static void EarthSide(Way self, Vector2 p, Vector2 d, float F, out float r, out float y, out bool hard, out float f, out float lv, out byte kind)
         {
-            EarthSide0(p, d, F, out r, out y, out hard);
-            f = hard && y > F + 0.01f ? r - 0.3f : FloorHalf(hard, r);
-            // ANOTHER TRACK BESIDE THIS ONE. Within the group's reach (a double track, a yard: one formation, round 4) the two floors meet
-            // half way between them; where one stands a little higher its floor stops half a metre short and slopes down onto the
-            // other's. Farther off, each keeps its own slope, cut off only short of the other's formation.
-            float nd = NeighbourTrack(self, p, d, r + FormHalf + 1f, out float torN);
+            EarthSide0(p, d, F, out r, out y, out hard, out f, out lv, out kind);
+            if (kind == 0) return;
+            // another track beside this one: within the group's reach the two sides meet half way; farther off each keeps its own slope,
+            // cut off short of the other's formation
+            float nd = NeighbourTrack(self, p, d, r + FormHalf + 1f, out _);
             if (nd < float.MaxValue)
             {
-                float FN = torN - TorOverBed - BedRise;
-                bool group = nd < GroupM + 0.5f;
-                float lim = group ? Mathf.Max(1f, nd * 0.5f) : nd - FormHalf;
+                float lim = nd < GroupM + 0.5f ? Mathf.Max(1f, nd * 0.5f) : nd - FormHalf;
                 if (lim < r)
                 {
-                    r = lim; hard = false;
-                    if (group)
-                    {
-                        if (FN < F - 0.01f) { y = FN; f = Mathf.Max(0.4f, r - 0.5f); }   // the higher of the two: down onto the other's floor
-                        else { y = F; f = r; }
-                    }
-                    else
-                    {
-                        float room = Mathf.Max(0f, lim - FormHalf) / EarthRun;
-                        y = Mathf.Clamp(y, F - room, F + room);
-                        f = FloorHalf(false, r);
-                    }
+                    f = Mathf.Min(f, lim);
+                    float room = Mathf.Max(0f, lim - f) / EarthRun;
+                    y = Mathf.Clamp(y, lv - room, lv + room);
+                    r = lim;
                 }
             }
         }
@@ -2227,31 +2219,31 @@ namespace PSXRacing.City
             return best;
         }
 
-        static void EarthSide0(Vector2 p, Vector2 d, float F, out float r, out float y, out bool hard)
+        /// <summary>(RAIL-1215 round 5, the owner's photos of real crossings) THE EARTHWORK AIMS AT THE STONE'S TOP (rail top - 0.20), not at
+        /// the formation's floor (rail top - 0.55): nobody digs a trench beside a track. One side of one station:
+        /// kind 2, the ground stands over the stone's top: it is lowered to the stone's top over the bed and its shoulders (the floor,
+        ///   3 cm under the stone's top, out to the shoulder's foot) and runs back up to the natural ground on the slope;
+        /// kind 0, the ground lies between the stone's top and 0.35 m under it: left alone; the bed stands as its low bank of stone
+        ///   (r = the shoulder's foot, y = the ground there);
+        /// kind 1, the ground lies lower: a fill, as before (the formation's floor at F, a slope down to the ground).
+        /// Pavement at the bed's edge (hard): nothing is laid on it; where it stands over the stone's top, a face up to it.</summary>
+        static void EarthSide0(Vector2 p, Vector2 d, float F, out float r, out float y, out bool hard, out float f, out float lv, out byte kind)
         {
-            r = FormHalf; y = F; hard = false;
-            float g = DrawnTopY(p + d * FormHalf, F + CutMaxM, out float pv);
+            float S = F + BedRise, sh = BedHalf + ShoulderRun;
+            r = sh; y = F; hard = false; f = 0f; lv = F; kind = 0;
+            float g = DrawnTopY(p + d * (sh + 0.15f), S + CutMaxM, out float pv);
             if (float.IsNaN(g)) return;
+            y = Mathf.Min(g, S - 0.03f);
             if (!float.IsNaN(pv) && pv >= g - PavedTolM)
             {
-                // pavement at the formation's edge. A lane (the map has a road here), or a slab the bed stands ON: no earth, the shoulder
-                // stands on it. A yard's or a lot's slab standing OVER the formation is cut like the ground (the hook cuts it too)
-                bool lane = true;
-                if (rMap != null) { Roads(rMap, p + d * FormHalf, out _, out float pastQ, out _, out _, out _); lane = pastQ < LaneMapM; }
-                if (lane || pv <= F + 0.10f || !YardCutOn)
-                {
-                    hard = true; r = BedHalf + ShoulderRun;
-                    // (round 4) PAVEMENT STANDING OVER THE FORMATION at its edge (a road's edge beside the track, a slab): a steep face of
-                    // earth up to it closes the side; without it the sky showed under the pavement's edge (the hole detector's open steps)
-                    float gs = DrawnSurfaceY(p + d * r, F + CutMaxM);   // at the toe itself (5 cm on, a kerb's top was read: 231 toes 0.12 m in the air)
-                    if (!float.IsNaN(gs) && gs > F + 0.05f) y = gs - FlushM;
-                    return;
-                }
+                hard = true;
+                if (g > S + 0.03f) { kind = 2; f = sh - 0.3f; lv = S - 0.03f; y = g - FlushM; }
+                return;
             }
-            float x;
             if (g < F - 0.03f)
             {
-                float h = F - g; x = h * EarthRun;
+                kind = 1; f = FormHalf; lv = F;
+                float h = F - g, x = h * EarthRun;
                 for (int it = 0; it < 3; it++)
                 {
                     float gg = DrawnSurfaceY(p + d * (FormHalf + x), F + 0.3f);
@@ -2260,22 +2252,25 @@ namespace PSXRacing.City
                 }
                 for (int it = 0; it < 4 && x > 0.2f && OnRoad(p + d * (FormHalf + x), F - h); it++) x *= 0.5f;
                 r = FormHalf + x; y = F - h;
-                float gf = DrawnSurfaceY(p + d * r, F + 0.3f);   // the toe at the height of the ground under it, wherever the search ended
+                float gf = DrawnSurfaceY(p + d * r, F + 0.3f);
                 if (!float.IsNaN(gf)) y = Mathf.Min(F - 0.03f, gf);
+                return;
             }
-            else
+            float gc = DrawnSurfaceY(p + d * RailSeatM, S + CutMaxM);   // under the rail on this side
+            if (g > S + 0.03f || (!float.IsNaN(gc) && gc > S + 0.03f))
             {
-                float h = g - F; x = Mathf.Max(0.1f, h * EarthRun);
+                kind = 2; f = sh; lv = S - 0.03f;
+                float h = Mathf.Max(0.05f, g - S), x = Mathf.Max(0.1f, h * EarthRun);
                 for (int it = 0; it < 4; it++)
                 {
-                    float gg = DrawnSurfaceY(p + d * (FormHalf + x), F + CutMaxM);
+                    float gg = DrawnSurfaceY(p + d * (sh + x), S + CutMaxM);
                     if (float.IsNaN(gg)) break;
-                    h = Mathf.Clamp(gg - F, 0f, CutMaxM); x = Mathf.Max(0.1f, h * EarthRun);
+                    h = Mathf.Clamp(gg - S, 0f, CutMaxM); x = Mathf.Max(0.1f, h * EarthRun);
                 }
-                for (int it = 0; it < 4 && x > 0.2f && OnRoad(p + d * (FormHalf + x), F + h); it++) x *= 0.5f;
-                r = FormHalf + x;
-                float ge = DrawnSurfaceY(p + d * r, F + CutMaxM);
-                y = float.IsNaN(ge) ? F + h : Mathf.Max(F, ge);
+                for (int it = 0; it < 4 && x > 0.2f && OnRoad(p + d * (sh + x), S + h); it++) x *= 0.5f;
+                r = sh + x;
+                float ge = DrawnSurfaceY(p + d * r, S + CutMaxM);
+                y = float.IsNaN(ge) ? S + h : Mathf.Max(lv, ge);
             }
         }
 
@@ -2283,8 +2278,8 @@ namespace PSXRacing.City
         {
             float F = S.tor - TorOverBed - BedRise;
             Ext e;
-            EarthSide(planWay, S.p, S.n, F, out e.rL, out e.yL, out e.hardL, out e.fL);
-            EarthSide(planWay, S.p, -S.n, F, out e.rR, out e.yR, out e.hardR, out e.fR);
+            EarthSide(planWay, S.p, S.n, F, out e.rL, out e.yL, out e.hardL, out e.fL, out e.lvL, out e.kL);
+            EarthSide(planWay, S.p, -S.n, F, out e.rR, out e.yR, out e.hardR, out e.fR, out e.lvR, out e.kR);
             exts.Add(e);
             return exts.Count - 1;
         }
@@ -2334,7 +2329,8 @@ namespace PSXRacing.City
             // a piece the next tile lays is cut here no wider than its ballast: that tile's own reading of the ground sets its slopes, and its
             // floor always covers this much
             float capW = float.MaxValue;
-            bands.Add(new Band { a = pa + A.n * Mathf.Min(ea.rL - inset, capW), b = pb + B.n * Mathf.Min(eb.rL - inset, capW), c = pb - B.n * Mathf.Min(eb.rR - inset, capW), d = pa - A.n * Mathf.Min(ea.rR - inset, capW), y = Mathf.Min(FA, FB) + 0.02f, yard = YardCutOn && A.past >= LaneMapM && B.past >= LaneMapM });
+            // (round 5) only where a side is a cut, and only what stands over the stone's top
+            if (ea.kL == 2 || ea.kR == 2 || eb.kL == 2 || eb.kR == 2) bands.Add(new Band { a = pa + A.n * Mathf.Min(ea.rL - inset, capW), b = pb + B.n * Mathf.Min(eb.rL - inset, capW), c = pb - B.n * Mathf.Min(eb.rR - inset, capW), d = pa - A.n * Mathf.Min(ea.rR - inset, capW), y = Mathf.Min(FA, FB) + BedRise - 0.01f, yard = YardCutOn && A.past >= LaneMapM && B.past >= LaneMapM });
         }
 
         /// <summary>The piece from station i to i+1, planned. FLUSH (panels, heads) as far as the track's centre lies on the lane; the BED
@@ -2458,27 +2454,27 @@ namespace PSXRacing.City
                 }
                 T = T0;
             }
-            // the earth: the formation's floor, then a slope each side down to the ground (a fill) or up to it (a cut)
+            // the earth, side by side (round 5): nothing where the ground is left alone at both ends; else the floor from the centre out
+            // (a fill's at the formation, a cut's 3 cm under the stone's top) and the slope to the ground
             if (EarthQuad != null && EarthOn)
             {
-                float fAL = ea.fL, fAR = ea.fR, fBL = eb.fL, fBR = eb.fR;
-                EarthQuad(W3(A.p + A.n * fAL, FA), W3(B.p + B.n * fBL, FB), W3(B.p - B.n * fBR, FB), W3(A.p - A.n * fAR, FA));
-                // under everything, from toe to toe (4 cm under the lowest of it): wherever a piece of the earth above should fail, earth shows,
-                // not the sky
-                float uA = Mathf.Min(FA, Mathf.Min(ea.yL, ea.yR)) - 0.04f, uB = Mathf.Min(FB, Mathf.Min(eb.yL, eb.yR)) - 0.04f;
-                EarthQuad(W3(A.p + A.n * ea.rL, uA), W3(B.p + B.n * eb.rL, uB), W3(B.p - B.n * eb.rR, uB), W3(A.p - A.n * ea.rR, uA));
                 for (int side = 0; side < 2; side++)
                 {
                     float sg = side == 0 ? 1f : -1f;
+                    byte kA = side == 0 ? ea.kL : ea.kR, kB = side == 0 ? eb.kL : eb.kR;
+                    if (kA == 0 && kB == 0) continue;
                     bool hA = side == 0 ? ea.hardL : ea.hardR, hB = side == 0 ? eb.hardL : eb.hardR;
                     float rA = side == 0 ? ea.rL : ea.rR, yA = side == 0 ? ea.yL : ea.yR, rB = side == 0 ? eb.rL : eb.rR, yB = side == 0 ? eb.yL : eb.yR;
-                    if (hA && hB && yA <= FA + 0.01f && yB <= FB + 0.01f) continue;
-                    float fA = side == 0 ? ea.fL : ea.fR, fB = side == 0 ? eb.fL : eb.fR;
+                    float fA = side == 0 ? ea.fL : ea.fR, fB = side == 0 ? eb.fL : eb.fR, lvA = side == 0 ? ea.lvL : ea.lvR, lvB = side == 0 ? eb.lvL : eb.lvR;
+                    // an end where the ground is left alone: floor and toe close onto the shoulder's foot at the ground's own height
+                    if (kA == 0) { fA = rA = sh; lvA = yA; }
+                    if (kB == 0) { fB = rB = sh; lvB = yB; }
+                    EarthQuad(W3(A.p, lvA), W3(B.p, lvB), W3(B.p + B.n * (sg * fB), lvB), W3(A.p + A.n * (sg * fA), lvA));
                     if (rA <= fA + 0.01f && rB <= fB + 0.01f) continue;
                     // a fill's slope runs on 0.3 m under the ground it meets; a cut's ends at the ground's own height
-                    if (!hA && yA < FA - 0.001f) { rA += 0.3f; yA -= 0.3f / EarthRun; }
-                    if (!hB && yB < FB - 0.001f) { rB += 0.3f; yB -= 0.3f / EarthRun; }
-                    EarthQuad(W3(A.p + A.n * (sg * fA), FA), W3(B.p + B.n * (sg * fB), FB), W3(B.p + B.n * (sg * rB), yB), W3(A.p + A.n * (sg * rA), yA));
+                    if (kA == 1 && !hA && yA < lvA - 0.001f) { rA += 0.3f; yA -= 0.3f / EarthRun; }
+                    if (kB == 1 && !hB && yB < lvB - 0.001f) { rB += 0.3f; yB -= 0.3f / EarthRun; }
+                    EarthQuad(W3(A.p + A.n * (sg * fA), lvA), W3(B.p + B.n * (sg * fB), lvB), W3(B.p + B.n * (sg * rB), yB), W3(A.p + A.n * (sg * rA), yA));
                 }
             }
             if (pl.earthOnly) return 0;

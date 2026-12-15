@@ -53,7 +53,7 @@ namespace PSXRacing.City
         static readonly List<KQ> railK = new List<KQ>(1024);
         static readonly Dictionary<long, List<int>> railKGrid = new Dictionary<long, List<int>>();
         static readonly List<int> railKCand = new List<int>(16);
-        public const float RailRoadKeepM = 0.3f;
+        public const float RailRoadKeepM = 0f;   // (round 5) ties and stone run to the road's own edge
         static Vector2 KCorner(in KQ q, int i) => i == 0 ? q.a : i == 1 ? q.b : q.c;   // a triangle, anticlockwise
 
         static void RailAddK(Vector2 a, Vector2 b, Vector2 c, float y, Vector2 min, Vector2 max, float M)
@@ -426,7 +426,8 @@ namespace PSXRacing.City
                     Vector3 Pe = new Vector3(P.x - n.x * lean, 0f, P.z - n.y * lean), Qe = new Vector3(Q.x - n.x * lean, 0f, Q.z - n.y * lean);
                     Pe.y = a.y + gx * (Pe.x - a.x) + gz * (Pe.z - a.z); Qe.y = a.y + gx * (Qe.x - a.x) + gz * (Qe.z - a.z);
                     Vector3 Pk = new Vector3(P.x, sP > P.y ? sP - 0.012f : sP, P.z), Qk = new Vector3(Q.x, sQ > Q.y ? sQ - 0.012f : sQ, Q.z);
-                    bk.Up(Pe - o, Qe - o, Qk - o, Pk - o, GroundUV(paved, Pe.x, Pe.z), GroundUV(paved, Qe.x, Qe.z), GroundUV(paved, Qk.x, Qk.z), GroundUV(paved, Pk.x, Pk.z));
+                    // (round 5) the face at the road's edge in the paved ground's material, never grass
+                    railEarth[1].Up(Pe - o, Qe - o, Qk - o, Pk - o, GroundUV(true, Pe.x, Pe.z), GroundUV(true, Qe.x, Qe.z), GroundUV(true, Qk.x, Qk.z), GroundUV(true, Pk.x, Pk.z));
                     RailRoadFaces++;
                 }
             }
