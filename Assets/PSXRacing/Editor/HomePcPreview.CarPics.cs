@@ -45,6 +45,49 @@ namespace PSXRacing.EditorTools
             return m;
         }
 
+        /// <summary>The dealer's two pages and the paper's cards in the computer's DARK theme, at his size:
+        /// HomePcPreview.CaptureDealerDark -> Screenshots/dealerdark (the frame check's rows in the log).</summary>
+        public static void CaptureDealerDark()
+        {
+            string outDir = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots", "dealerdark");
+            Directory.CreateDirectory(outDir);
+            bool menuWas = HomeMenu.On, onlineWas = LifeHomeScreen.PcOnline, nightWas = LifeHomeScreen.PcNight, picsWas = DealerPics.On;
+            var owner = new[] { FrameSizes[FrameSizes.Length - 1] };
+            try
+            {
+                HomeMenu.On = true;
+                LifeHomeScreen.PcOnline = true;
+                LifeHomeScreen.PcNight = true;
+                DealerPics.On = true;
+                var s = Computer2Career(false);
+                for (int seed = 1214; seed < 1260; seed++)
+                {
+                    s.dealerLot.Clear();
+                    Random.InitState(seed);
+                    CarMarket.RefreshLot(s);
+                    int lotNew = 0;
+                    foreach (var dl in s.dealerLot) if (dl.isNew) lotNew++;
+                    if (lotNew >= 1 && lotNew <= 3 && s.dealerLot.Count == CarMarket.LotSlots) break;
+                }
+                LifeSimManager.Save();
+                frameRows.Clear();
+                foreach (var page in new[] { ("dark_dealer_lineup", "dealer", -1), ("dark_dealer_car", "dealer", 0), ("dark_paper_cards", "herald", -1) })
+                    LifeHomePreview.Shoot(outDir, page.Item1, "computer", sizes: owner,
+                        fields: F(("pcView", "site"), ("pcPlace", page.Item2), ("pcCarShow", page.Item3)),
+                        probe: (sc, w) => { NoScroll(sc, w); Contrast(sc, w); });
+                Debug.Log("[DealerDark] DONE: off screen " + noScrollFails.Count + ", contrast " + contrastFails.Count);
+                foreach (var l in contrastFails) Debug.Log("[DealerDark] CONTRAST " + l);
+            }
+            finally
+            {
+                HomeMenu.On = menuWas;
+                LifeHomeScreen.PcOnline = onlineWas;
+                LifeHomeScreen.PcNight = nightWas;
+                DealerPics.On = picsWas;
+                MenuKit.ScreenSizeOverride = Vector2.zero;
+            }
+        }
+
         public static void MeasureCarPics()
         {
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
