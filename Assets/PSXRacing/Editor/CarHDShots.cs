@@ -73,7 +73,9 @@ namespace PSXRacing.EditorTools
                 "gt_hardtop_73",
                 // cars-1214 (12-14): the traffic full-size sedan family v11 brings its first HD sets (the three liveried
                 // keys are in the list above already; the civilian joins)
-                "crown_victoria" };
+                "crown_victoria",
+                // cars-1215 (12-15): the Integra HD v20 brings liftback_95's first HD set
+                "liftback_95" };
             foreach (var m in CarModelLibrary.Models)
                 if (File.Exists("Assets/PSXRacing/Art/Car/Models/" + m.key + "/" + m.key + "_covers.obj")) keys.Add(m.key);
             sb.AppendLine("baking: " + string.Join(" ", keys));

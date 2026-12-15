@@ -445,11 +445,16 @@ const MODELS = [
   //   Coupe 99    = Honda PRELUDE (5th gen) `96-`98: 4520 mm, wb 2585
   //                 (Revision_04, FF underbody, 512x256).
   // 2026-10-18: Integra_Textured_v15 (glb2obj.py -> converted/liftback_95);
-  // its clear lamp covers ride as the lens variant, the body keeps the rest.
-  { key: 'liftback_95', obj: `${here}/converted/liftback_95/liftback_95.obj`,
-    tex: `${here}/converted/liftback_95`, skins: /^liftback_95_512x256$/,
-    gt4LengthM: 4.380, parts: ['Body', 'MirrorGlass_L', 'MirrorGlass_R'],
-    lens: `${here}/converted/liftback_95/liftback_95.obj` },
+  // its clear lamp covers rode as the lens variant, the body kept the rest.
+  // 2026-12-15 (cars-1215): Integra_HD_v20 (Assembled.glb: body 10,928 tris + two mirrors 868 + two clear headlamp
+  // covers 180 = 11,976, eight-spoke rims 648 + tyres 352 a corner at the WheelFitment.json sockets: wb 2.570,
+  // track 1.480 / 1.470, tyre radius 0.298; 4.380 x 1.695 x 1.320 m as delivered). The two clear covers go to the
+  // covers by the material rule; v20 has NO clear tail cover, so the lens variant (it needs a head and a tail
+  // cover) is gone: no shell carries one any more. 2048x1024 HD set box-filtered to the 512 sheet (hd2sheet.py);
+  // rims and tyres on a dedicated textures/wheel.png (wheelsheet.py). converted/liftback_95_v20.
+  { key: 'liftback_95', obj: `${here}/converted/liftback_95_v20/liftback_95_v20.obj`,
+    tex: `${here}/converted/liftback_95_v20`, skins: /^liftback_95_512x256$/,
+    gt4LengthM: 4.380, dropMtl: /^Clear_lens$/ },
   // 2026-10-10: roadster_99 v07 (3,636 tris), converted/roadster_99_v07, its
   // atlas renamed roadster_99_red_512x256.
   // 2026-11-01: S2000_Independent_Textured_v08, converted/roadster_99_v08; its

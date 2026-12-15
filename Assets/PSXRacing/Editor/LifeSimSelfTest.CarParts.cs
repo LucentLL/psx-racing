@@ -218,7 +218,11 @@ namespace PSXRacing.EditorTools
                     Check(refused && grantedOnA, "lens B (" + lensKey + "): refused while the body wears B (the same shell on A may open)", $"{refused} / {grantedOnA}");
                     Object.DestroyImmediate(ls.gameObject);
                 }
-                else Check(false, "a lens-variant shell to test the refusal on");
+                // cars-1215: liftback_95 was the last shell with a lens variant (the Integra v15's head AND tail covers).
+                // Its v20 has clear head covers only, which ride as covers (CarCovers) like every newer delivery's, so
+                // no shell carries a lens variant now and lens B has nothing to refuse. Said as its own line, so the
+                // day a shell brings a variant again this turns back into the refusal test above.
+                else Check(true, "no shell carries a lens variant: lens B has nothing to refuse (the refusal is tested when one does)");
                 CarPartsStandIn.KeyOverride = null;
                 CarPartsStandIn.Forget();
             }
