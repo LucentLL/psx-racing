@@ -1124,9 +1124,19 @@ namespace PSXRacing.City
                     }
                     if (worst <= VsSeatRedrawTolM) continue;
                     // the ends: a junction's node stays; a two-arm node between two following ends moves with them
-                    // (round 3) an end not carried is read by the gate's measure further down; an edge on structure keeps round 2's ends
+                    // (round 3) an end not carried is read by the gate's measure further down. A bridge or tunnel edge keeps round 2's ends; so
+                    // does any end or span with a station on structure where its plan could reach (the deck keeps its height)
                     bool structured = e.bridge || e.tunnel;
-                    if (!structured && e.stElev != null) for (int i = 0; i < e.stElev.Length; i++) if (e.stElev[i]) { structured = true; break; }
+                    float FirstElevAfter(float s0)
+                    {
+                        if (e.stElev != null) for (int i = 0; i < e.stElev.Length && i < n; i++) if (e.stElev[i] && e.stS[i] >= s0 - 1e-3f) return e.stS[i];
+                        return float.MaxValue;
+                    }
+                    float LastElevBefore(float s0)
+                    {
+                        if (e.stElev != null) for (int i = Mathf.Min(e.stElev.Length, n) - 1; i >= 0; i--) if (e.stElev[i] && e.stS[i] <= s0 + 1e-3f) return e.stS[i];
+                        return float.MinValue;
+                    }
                     var endMode = new int[2];   // 0 = held on its node inside the edge (rounds 1 and 2), 1 = carried with the other edge's end, 2 = round 3's plan
                     var endHad = new bool[2]; var endFull = new float[2];
                     var endResid = new float[2];
@@ -1553,6 +1563,10 @@ namespace PSXRacing.City
                             // an end station that follows its host and is ON it already (the node stands on the road: the owner's
                             // slip) has nothing to ease: on its host's surface from the node on, it is as smooth as its host
                             if (endHad[end] && Mathf.Abs(endFull[end]) <= VsSeatRedrawTolM) continue;
+                            {
+                                float sFirst = K > 2 ? e.stS[ci[end == 0 ? 1 : K - 2]] : (end == 0 ? e.length : 0f);
+                                if (end == 0 ? FirstElevAfter(0f) <= sFirst : LastElevBefore(e.length) >= sFirst) continue;   // a deck in the end's own stretch: as round 2
+                            }
                             float wLeg = EndBreak(end);
                             if (wLeg <= VsGateEps) continue;   // as rounds 1 and 2 drew it: no worse than PC125 by the gate's measure
                             if (!hostRefDone) { HostRef(); hostRefDone = true; wLeg = EndBreak(end); if (wLeg <= VsGateEps) continue; }
@@ -1634,9 +1648,11 @@ namespace PSXRacing.City
                             if (nodeBound || kBest > VsHumpK * limChain)
                             {
                                 gapL[end] = 0f; p0[end] = Mathf.Min(room, VsTaperGapM); tailUsed[end] = Mathf.Max(0f, p0[end] - dn);
+                                float runFree = end == 0 ? FirstElevAfter(sA0) - sA0 : sA1 - LastElevBefore(sA1);   // the run's length before a deck
                                 foreach (float Lw in VsSeatTaperTryM)
                                 {
                                     if (Lw <= p0[end] + 1f) continue;
+                                    if (Lw - p0[end] > runFree - 5f) break;   // the weight would reach a deck
                                     taperL[end] = Lw;
                                     if (EndBreak(end) <= VsGateEps) { fit = true; break; }
                                 }
@@ -1673,6 +1689,7 @@ namespace PSXRacing.City
                             float dS = e.stS[ci[q + 1]] - e.stS[ci[q]];
                             float cMax = Mathf.Max(Mathf.Abs(c[ci[q]]), Mathf.Abs(c[ci[q + 1]]));
                             if (dS < 1f || (cMax < 0.004f && Mathf.Abs(mRaw[q]) < 1e-4f && Mathf.Abs(mRaw[q + 1]) < 1e-4f)) continue;
+                            if (FirstElevAfter(e.stS[ci[q]]) <= e.stS[ci[q + 1]]) continue;   // a deck inside the span: as round 2 (its ease stops at the deck)
                             float wLegS = SpanBreak(q);
                             if (wLegS <= VsGateEps) continue;
                             if (!hostRefDone) { HostRef(); hostRefDone = true; wLegS = SpanBreak(q); if (wLegS <= VsGateEps) continue; }
@@ -1694,9 +1711,11 @@ namespace PSXRacing.City
                             {
                                 spanL[q] = dS; RegridSpan(q); taperSpans.Add(q);
                                 float pS = Mathf.Min(0.5f * dS, VsTaperGapM);
+                                float freeS = Mathf.Min(e.stS[ci[q]] - LastElevBefore(e.stS[ci[q]]), FirstElevAfter(e.stS[ci[q + 1]]) - e.stS[ci[q + 1]]);
                                 foreach (float Lw in VsSeatTaperTryM)
                                 {
                                     if (Lw <= pS + 1f) continue;
+                                    if (Lw - pS > freeS - 5f) break;   // the weight would reach a deck
                                     spanTaper[q] = Lw;
                                     if (SpanBreak(q) <= VsGateEps) { fitS = true; break; }
                                 }
