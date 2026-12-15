@@ -317,6 +317,7 @@ namespace PSXRacing.EditorTools
                 : (w & 8) != 0 ? "2 structure (the station or its host on a bridge / deck)"
                 : (w & 16) != 0 ? "3 held by a deck / structure bound"
                 : (w & 32) != 0 ? "4 junction end (the node keeps its height)"
+                : (w & 64) != 0 ? "4b the greater of two roads that follow each other (left; the lesser moves)"
                 : (w & 1) != 0 ? "5 past the seat's end" : (w & 2) != 0 ? "6 other: a seat station" : "7 other: a soft street seat";
             var byWhy = new SortedDictionary<string, (int n, float worst)>();
             foreach (var p in places.Values) { string k = Why(p.why, p.worst); byWhy.TryGetValue(k, out var b); b.n++; b.worst = Mathf.Max(b.worst, Mathf.Abs(p.worst)); byWhy[k] = b; }

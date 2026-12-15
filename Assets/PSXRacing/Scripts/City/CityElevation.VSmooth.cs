@@ -1053,6 +1053,32 @@ namespace PSXRacing.City
             // (round 2, PSX_CITY_STEPFIX_TOUCH) road against road with no seat: follows the greater road like a station past a seat's end
             var touchSt = new HashSet<long>();
             if (VsTouchOn) foreach (var (ei, st, h, hsAt, gap) in vsTouch) if (!map.edges[h].bridge && !map.edges[h].tunnel && !map.edges[h].ElevatedAt(hsAt)) { Add(ei, st, h, hsAt, true, true); touchSt.Add(((long)ei << 20) | (uint)st); }
+            // (round 2) ONE ROAD FOLLOWS, NOT BOTH. Where two roads each follow the other at some of their stations (the two
+            // halves of a divided road, each the other's soft seat; a ramp pair seated on each other) putting one right moved
+            // the other's target, and every pass moved both again: ten pairs of street halves never settled, and an I-277
+            // ramp (e8003) stood 0.85 m under its own stations after three passes. Of such a pair only the LESSER road
+            // follows (the touch plan's order: class, a link half a class under its class, width, then the higher index);
+            // the greater road's stations toward it are dropped (the census names them: SeatWhy bit 64).
+            vsMutualDropped.Clear(); VsSeatMutual = 0;
+            {
+                var hostsOf = new Dictionary<int, HashSet<int>>();
+                foreach (var kv in fol) { var hsSet = new HashSet<int>(); foreach (var q in kv.Value) hsSet.Add(q.host); hostsOf[kv.Key] = hsSet; }
+                foreach (var kv in fol)
+                {
+                    int A = kv.Key; float pA = TouchPrio(map.edges[A]);
+                    int before = kv.Value.Count;
+                    kv.Value.RemoveAll(q =>
+                    {
+                        int B = q.host;
+                        if (!hostsOf.TryGetValue(B, out var hb) || !hb.Contains(A)) return false;   // B does not follow A anywhere
+                        float pB = TouchPrio(map.edges[B]);
+                        bool aGreater = pA > pB || (pA == pB && A < B);
+                        if (aGreater) vsMutualDropped.Add(((long)A << 20) | (uint)q.st);
+                        return aGreater;
+                    });
+                    if (kv.Value.Count < before) VsSeatMutual++;
+                }
+            }
             var keys = new List<int>(fol.Keys); keys.Sort();
             bool FollowsAtEnd(int ei, int node)
             {
@@ -1289,10 +1315,13 @@ namespace PSXRacing.City
         /// <summary>(round 2) The edges the last pass corrected (the tiles a gate has to read again: tools\\city-steps.ps1 -Mode seats).</summary>
         public static readonly List<int> VsSeatClosedList = new List<int>(2048);
         static readonly HashSet<int> vsRefusedEdges = new HashSet<int>();
+        static readonly HashSet<long> vsMutualDropped = new HashSet<long>();
+        /// <summary>(round 2) Roads that follow a road which follows them back, and were left to be the one followed.</summary>
+        public static int VsSeatMutual;
         /// <summary>(round 2) Why a station is still off its host, as bits on <see cref="VsSeatOff"/>'s last field (beside 1 = past the
         /// seat's end, 2 = the solve's seat): 4 its edge was left whole (a seat station over 0.6 m off: two levels), 8 on
         /// structure (its own station or the host there), 16 held by a deck / structure bound on the side it would move to, 32 an
-        /// end station at a junction (the node keeps its height).</summary>
+        /// end station at a junction (the node keeps its height), 64 the greater of two roads that follow each other (the lesser moves).</summary>
         static int SeatWhy(CityMap map, CityMap.Edge e, int st, int host, float hostS, float off)
         {
             int w = 0;
@@ -1301,6 +1330,7 @@ namespace PSXRacing.City
             byte hc = vsHiC[e.index][st], lc = vsLoC[e.index][st];
             if (off < 0f ? (hc == VsCauseDeck || hc == VsCauseStructure) : (lc == VsCauseDeck || lc == VsCauseStructure)) w |= 16;
             if (st == 0 || st == e.stS.Length - 1) w |= 32;
+            if (vsMutualDropped.Contains(((long)e.index << 20) | (uint)st)) w |= 64;
             return w;
         }
         /// <summary>(round 2) An ease is at least this long (m) and this many metres a metre of change, where its span allows;
