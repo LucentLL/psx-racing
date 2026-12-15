@@ -33,7 +33,8 @@ namespace PSXRacing.City
             CityRail.RoadSurfaceY = RailRoadSurfaceY;
             CityRail.DrawnSurfaceY = RailDrawnSurfaceY; CityRail.DrawnTopY = RailDrawnTopY;
             CityRail.CutGround = RailCutGround; CityRail.EarthQuad = RailEarthQuad; railMap = map;
-            try { tm.rail = CityRail.BuildTile(map, trims, buildings, tm, min, max); }
+            railEarth[0].v.Clear(); railEarth[0].uv.Clear(); railEarth[0].t.Clear(); railEarth[1].v.Clear(); railEarth[1].uv.Clear(); railEarth[1].t.Clear();
+            try { tm.rail = CityRail.BuildTile(map, trims, buildings, tm, min, max); RailEarthIn(map, trims, min, max); }
             finally
             {
                 CityRail.RoadSurfaceY = null; CityRail.DrawnSurfaceY = null; CityRail.DrawnTopY = null; CityRail.CutGround = null; CityRail.EarthQuad = null;
@@ -60,7 +61,8 @@ namespace PSXRacing.City
             foreach (var b in bands) AddBand(b.a, b.b, b.c, b.d, b.y + LaneClipBelowM, min, max);
             if (lBands.Count == 0) return;
             long before = LaneClipDropped + LaneClipCut;
-            lCeiling = false;
+            lCeiling = false; lKeepSteep = true;
+            try {
             foreach (var s in new[] { Slot.Ground, Slot.Pavement, Slot.Sidewalk, Slot.MedianBed, Slot.WalkPaver }) ClipBucket(buckets[(int)s], "rail:" + s);
             // (the kerb bucket is the faces UNDER the pavement's edge: they close the road's edge over the formation, and the lane clip drops a steep face whole, which opened the edge beside the corridor: left alone)
             ClipBucket(bankBucket, "rail:banks");
@@ -71,6 +73,7 @@ namespace PSXRacing.City
             if (lBands.Count > 0)
                 for (int si = 0; si < buckets.Length; si++)
                     if (RoadSlot(si, out int prof, out _) && prof == JunctionProfile) ClipBucket(buckets[si], "rail:yard slab");
+            } finally { lKeepSteep = false; }
             RailCutTris += LaneClipDropped + LaneClipCut - before;
             lBands.Clear(); foreach (var l in lGrid.Values) l.Clear();
             railGroundGathered = false; railRoadGathered = false;
@@ -83,9 +86,76 @@ namespace PSXRacing.City
             var cen = (a + b + c + d) * 0.25f;
             bool paved = railMap != null && PavedAt(railMap, cen.x, cen.z);
             var o = tileOrigin;
-            GroundBucket(paved).Up(a - o, b - o, c - o, d - o, GroundUV(paved, a.x, a.z), GroundUV(paved, b.x, b.z), GroundUV(paved, c.x, c.z), GroundUV(paved, d.x, d.z));
+            railEarth[paved ? 1 : 0].Up(a - o, b - o, c - o, d - o, GroundUV(paved, a.x, a.z), GroundUV(paved, b.x, b.z), GroundUV(paved, c.x, c.z), GroundUV(paved, d.x, d.z));
             RailEarthQuads++;
         }
+
+        /// <summary>The tile's earthwork as laid (0 the ground's grass, 1 its paving), before it goes into the ground.</summary>
+        static readonly Bucket[] railEarth = { new Bucket(), new Bucket() };
+
+        /// <summary>NO EARTH ON A LANE: the earthwork goes through the lane clip (the same bands, the same subtraction as the ground went
+        /// through: whatever of it stands in a lane's plan at or over the lane's surface is cut off at the lane's edge), then into
+        /// the tile's ground.</summary>
+        static void RailEarthIn(CityMap map, Trims trims, Vector2 min, Vector2 max)
+        {
+            if (railEarth[0].v.Count == 0 && railEarth[1].v.Count == 0) return;
+            if (LaneClipOn)
+            {
+                lBands.Clear(); foreach (var l in lGrid.Values) l.Clear();
+                lSegs.Clear(); lEdges.Clear();
+                map.EdgeSegsInRect(min - Vector2.one * 12f, max + Vector2.one * 12f, lSegs);
+                foreach (int pk in lSegs) lEdges.Add(pk >> 12);
+                foreach (int ei in lEdges) RailPavementBands(map, trims, map.edges[ei], min, max);
+                if (lBands.Count > 0)
+                {
+                    long before = LaneClipDropped + LaneClipCut;
+                    lCeiling = false;
+                    ClipBucket(railEarth[0], "rail:earth"); ClipBucket(railEarth[1], "rail:earth paved");
+                    RailEarthLaneTris += LaneClipDropped + LaneClipCut - before;
+                }
+                lBands.Clear(); foreach (var l in lGrid.Values) l.Clear();
+            }
+            for (int k = 0; k < 2; k++)
+            {
+                var src = railEarth[k]; var dst = GroundBucket(k == 1);
+                int o = dst.v.Count;
+                dst.v.AddRange(src.v); dst.uv.AddRange(src.uv);
+                for (int i = 0; i < src.t.Count; i++) dst.t.Add(src.t[i] + o);
+                src.v.Clear(); src.uv.Clear(); src.t.Clear();
+            }
+        }
+        /// <summary>The lane clip's bands (LaneBands, CityMeshes.LaneClip.cs: the same stations, the same skips) over the WHOLE pavement, its
+        /// shoulders too: no earth on any part of a road's surface.</summary>
+        static void RailPavementBands(CityMap map, Trims trims, CityMap.Edge e, Vector2 min, Vector2 max)
+        {
+            if (e.a == e.b) return;
+            float s0 = trims.atA[e.index], s1 = e.length - trims.atB[e.index];
+            if (s1 - s0 < 1f) return;
+            lStations.Clear();
+            for (float s = s0; s < s1; s += LaneClipStepM) lStations.Add(s);
+            for (int k = 1; k + 1 < e.pts.Length; k++) if (e.s[k] > s0 + 0.05f && e.s[k] < s1 - 0.05f) lStations.Add(e.s[k]);
+            lStations.Add(s1);
+            lStations.Sort();
+            bool havePrev = false; Vector2 pL = default, pR = default; float pY = 0f;
+            for (int i = 0; i < lStations.Count; i++)
+            {
+                float s = lStations[i];
+                if (i > 0 && s - lStations[i - 1] < 0.05f) continue;
+                if (ClipAt(e, s) != null || ZoneCutOwner(e, s) != null) { havePrev = false; continue; }
+                LineModel.Extents(e, s, out float eM, out float eP);
+                if (eP + eM < 1f) { havePrev = false; continue; }
+                var t = e.TangentAt(Mathf.Max(0f, s - 0.01f)) + e.TangentAt(Mathf.Min(e.length, s + 0.01f));
+                t = t.sqrMagnitude > 1e-8f ? t.normalized : e.TangentAt(s);
+                var left = new Vector2(-t.y, t.x);
+                var p = e.PointAt(s);
+                Vector2 L = p + left * (eP + 0.05f), R = p - left * (eM + 0.05f);
+                float y = e.YAt(s);
+                if (havePrev) AddBand(pL, L, R, pR, Mathf.Min(pY, y), min, max);
+                pL = L; pR = R; pY = y; havePrev = true;
+            }
+        }
+        /// <summary>Total since load (tools): earthwork triangles the lane clip dropped or cut.</summary>
+        public static long RailEarthLaneTris;
 
         // ---- (RAIL-1215) THE DRAWN GROUND: what the track stands on ------------------------------------------
         static readonly List<Vector3> railGroundTris = new List<Vector3>(16384);

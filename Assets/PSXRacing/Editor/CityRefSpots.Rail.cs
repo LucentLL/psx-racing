@@ -533,7 +533,7 @@ namespace PSXRacing.EditorTools
                         foreach (var t in lists[0])
                         {
                             var tq = new Vector2(t.foot.x, t.foot.z);
-                            bool bed = CityRail.OnBed(map, trims, bld, tq) || CityRail.OnSlope(map, trims, bld, tq, tx, tz);
+                            bool bed = CityRail.OnBed(map, trims, bld, tq) || CityRail.OnSlope(map, trims, bld, tq, tx, tz) || CityRail.OnTrack(tq);   // (round 3) or within the earthwork's reach by the map (the planter's own test)
                             bool there = onKeys.Contains(Key(t));
                             if (bed && !there) removedOnBed++;
                             else if (bed && there) keptOnBed++;
