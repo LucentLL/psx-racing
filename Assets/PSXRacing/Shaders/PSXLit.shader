@@ -1034,7 +1034,10 @@ Shader "PSX/Lit"
                     float cu = frac(cardUV.x * 4.0) * 2.0 - 1.0, cv = frac(cardUV.y * 4.0);
                     float3 e = -vDir; e.y = 0.0; e = normalize(e + float3(1e-4, 0.0, 0.0));
                     float3 side = float3(-e.z, 0.0, e.x);
-                    q = side * cu + float3(0.0, (cv - LEAF_CY) / LEAF_RY, 0.0);
+                    // (trees-1214 round 4) a CONIFER's cell: its crown is the top of the tree, not its middle. A card material
+                    // with its own crown box (_PSXCrownBox: the freeway wall's pine card, CityMeshTrees.WallCardMat) is put on
+                    // that crown; every other tile card has none and stays on LEAF_CY / LEAF_RY (cy, ry above: the same crown as before).
+                    q = side * cu + float3(0.0, (cv - cy) / ry, 0.0);
                     q0 = q; isCard = 1.0;
                     q += e * sqrt(saturate(1.0 - dot(q, q)));
                     hN = cv;
@@ -1060,6 +1063,12 @@ Shader "PSX/Lit"
                 float3 nL = (crown.w > 0.0 && card < 0.5) ? normalize(cN * 0.8 + nLeaf * 0.2) : cN;
                 float shell = (crown.w > 0.0 && card < 0.5) ? smoothstep(0.25, 1.0, r) : LEAF_CARD_CORE;
                 if (crown.w <= 0.0) shell = LEAF_CARD_CORE;
+                // (trees-1214 round 4) a tile card with its own crown box AND a depth (_PSXCrownBox.w > 0: the freeway wall's pine card,
+                // an open crown the eye sees INTO): the core term by where the pixel is across its crown - dark at the trunk, full at
+                // the rim - as a mesh's leaf takes it by its place in its crown (for a tile card _PSXCrownBox.y is the crown's half width as a
+                // share of the CELL's half width). Every other card has no depth (w 0) and is not touched.
+                if (crown.w <= 0.0 && cardUV.x >= 0.0 && _PSXCrownBox.y > 0.0 && _PSXCrownBox.w > 0.0)
+                    shell = lerp(LEAF_CARD_CORE, smoothstep(0.25, 1.0, length(float2(length(q0.xz) / max(_PSXCrownBox.y, 0.05), q0.y))), saturate(_PSXCrownBox.w));
                 float sd = saturate((dot(nL, L) + LEAF_WRAP) / (1.0 + LEAF_WRAP));
                 // THE CROWN'S OWN SHADE: the sun's path from the leaf out of the crown toward the sun (a spheroid of
                 // leaves): a leaf on the sun's side has none of it, one on the far side or deep inside the whole chord
