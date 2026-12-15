@@ -132,8 +132,8 @@ namespace PSXRacing.Devices
             dr.shadowCastingMode = ShadowCastingMode.Off;
             dr.receiveShadows = true;
 
-            key = Lamp("StageKey", Quaternion.Euler(52f, 32f, 0f), new Color(1f, 0.955f, 0.89f), 1.55f, true);
-            fill = Lamp("StageFill", Quaternion.Euler(18f, -58f, 0f), new Color(0.72f, 0.80f, 1f), 0.38f, false);
+            key = Lamp("StageKey", Quaternion.Euler(52f, 32f, 0f), new Color(1f, 0.955f, 0.89f), 0.90f, true);
+            fill = Lamp("StageFill", Quaternion.Euler(18f, -58f, 0f), new Color(0.72f, 0.80f, 1f), 0.28f, false);
 
             var camGo = new GameObject("DeviceCamera");
             camGo.transform.SetParent(transform, false);
@@ -142,7 +142,7 @@ namespace PSXRacing.Devices
             cam.backgroundColor = Backdrop;
             cam.cullingMask = 1 << Layer;
             cam.nearClipPlane = 0.01f;
-            cam.farClipPlane = 8f;
+            cam.farClipPlane = 3f;
             cam.depth = 5f;
             cam.allowHDR = false;
             cam.useOcclusionCulling = false;
@@ -287,9 +287,9 @@ namespace PSXRacing.Devices
             reflectionWas = RenderSettings.customReflectionTexture;
             reflectionIntensityWas = RenderSettings.reflectionIntensity;
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.270f, 0.280f, 0.310f);
-            RenderSettings.ambientEquatorColor = new Color(0.150f, 0.152f, 0.170f);
-            RenderSettings.ambientGroundColor = new Color(0.070f, 0.058f, 0.048f);
+            RenderSettings.ambientSkyColor = new Color(0.220f, 0.228f, 0.255f);
+            RenderSettings.ambientEquatorColor = new Color(0.130f, 0.132f, 0.148f);
+            RenderSettings.ambientGroundColor = new Color(0.060f, 0.050f, 0.042f);
             RenderSettings.sun = key;
             RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
             RenderSettings.customReflectionTexture = studio;
