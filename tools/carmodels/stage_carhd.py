@@ -42,13 +42,15 @@ ACC = 'Accord_Coupe_HD_v18/'
 # 2026-12-13 (cars-1213): Supra v47, Charger v06, Prelude v16, Miata NA v15, C5 v07, Hatch 76 v08, R32 v17, 280Z v06.
 SUPRA = 'Supra_MKIV_GlossBlack_HD_v47/'
 CHG = 'Charger_BurntOrange_HD_v06/'
-PRE = 'Prelude_TypeS_v16/'
+PRE = 'Prelude_TypeS_v19/'   # cars-1214: v19 (was v16)
 MIATA = 'Miata_NA_HD_v15/'
 C5 = 'C5_DarkBowlingGreen_HD_v07/'
-H76 = 'Hatch_76_HD_v08/'
+H76 = 'Hatch_76_HD_v11/'   # cars-1214: v11 (was v08)
 R32 = 'R32_KH2_HD_v17/Textures/'
 Z = 'Fairlady_280Z_HD_v06/Textures/'
-KEN = 'Kenmeri_Silver_HD_v04/Textures/'   # the '73 hardtop, landed 12-13 18:28
+KEN = 'Kenmeri_Silver_HD_v07/Textures/'   # cars-1214: v07 (was v04)
+# 2026-12-14 (cars-1214): the traffic full-size sedan family, its first HD sets (four keys, one atlas each).
+CV = 'Crown_Victoria_Traffic_v11/'
 FC = 'FC_1987_Bronze_HD_v03/'
 SC = 'Soarer_1998_HD_v03/'
 MA70 = 'MA70_TurboA_HD_v03/'
@@ -88,6 +90,10 @@ SETS = [
     ('gtr_89', 'gtr_89_512x256', R32 + 'R32_KH2', 'surface@' + R32 + 'R32_KH2_surface_hd.png'),
     ('longnose_71', 'longnose_71_brown_512x256', Z + 'Fairlady_301', 'surface'),
     ('gt_hardtop_73', 'gt_hardtop_73_silver_512x256', KEN + 'Kenmeri', 'surface'),
+    ('crown_victoria', 'fullsize_01_512x256', CV + 'CV_Civilian', 'orm'),
+    ('fullsize_taxi', 'fullsize_taxi_512x256', CV + 'CV_Taxi', 'orm'),
+    ('fullsize_police', 'fullsize_police_512x256', CV + 'CV_Police', 'orm'),
+    ('fullsize_trooper', 'fullsize_trooper_512x256', CV + 'CV_Trooper', 'orm'),
 ]
 LAMPMAPS = {
     'rx7_fd_93': FD + 'FD_LightMask_RGB.png', 'rx7_fd_99': FD + 'FD_LightMask_RGB.png', 'rx7_fd_nowing': FD + 'FD_LightMask_RGB.png',
@@ -118,6 +124,10 @@ LAMPMAPS = {
     'gtr_89': R32 + 'R32_KH2_lightmask_hd.png',
     'longnose_71': Z + 'Fairlady_LightMask_RGB.png',
     'gt_hardtop_73': KEN + 'Kenmeri_lightmask_hd.png',
+    'crown_victoria': CV + 'CV_Civilian_lightmask_hd.png',
+    'fullsize_taxi': CV + 'CV_Taxi_lightmask_hd.png',
+    'fullsize_police': CV + 'CV_Police_lightmask_hd.png',
+    'fullsize_trooper': CV + 'CV_Trooper_lightmask_hd.png',
 }
 # cars-1206: the delivered material masks (RGBA glass / bright metal / bare trim / paint, in the sheet's layout),
 # staged as <body>_matmask_hd.png for CarMatMaskBaker (a delivered mask is trusted).
@@ -135,6 +145,10 @@ MATMASKS = {
     'gtr_89': R32 + 'R32_KH2_matmask_hd.png',
     'longnose_71': Z + 'Fairlady_matmask_hd.png',
     'gt_hardtop_73': KEN + 'Kenmeri_matmask_hd.png',
+    'crown_victoria': CV + 'CV_Civilian_matmask_hd.png',
+    'fullsize_taxi': CV + 'CV_Taxi_matmask_hd.png',
+    'fullsize_police': CV + 'CV_Police_matmask_hd.png',
+    'fullsize_trooper': CV + 'CV_Trooper_matmask_hd.png',
 }
 # STAGE_ONLY=body,body stages only those bodies (the older deliveries need not still be on disk).
 _only = [b for b in os.environ.get('STAGE_ONLY', '').split(',') if b]
