@@ -269,6 +269,8 @@ namespace PSXRacing.EditorTools
                 for (int i = 0; i < pages.Count; i++)
                     if (pages[i].label == "events_board") pages[i] = ("events_board", new (string, object)[] { ("pcView", "site"), ("pcPlace", Places.BoardId) });
                 Line("PCMODEL SHOTS " + System.DateTime.Now.ToString("yyyy-MM-dd HH:mm") + " (EDITOR, outside play mode)");
+                // (one build thrown away: a career's first open says its one-time notices on a toast, which would be on the first picture only)
+                try { var prime = BuildOld(Shapes[1], pages[0].fields, out var primeRt); Release(prime, primeRt); } catch (System.Exception) { }
                 foreach (var pg in pages)
                 {
                     foreach (var size in Shapes)
