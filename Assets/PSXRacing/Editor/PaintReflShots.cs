@@ -168,6 +168,10 @@ namespace PSXRacing.EditorTools
                     {
                         var main = m.GetTexture(MainTexId);
                         if (main == null) continue;
+                        // (cars-1215) a wheel material on a sheet of its own (textures/wheel.png) has UVs in THAT sheet:
+                        // the body's mask means nothing there (CarMatMask.Apply binds none to it), so it is not
+                        // repainted - the white rims of the '95 liftback came out red in the proof frames.
+                        if (main.name == "wheel") continue;
                         var t = ReadBack(main, out bool raw);
                         var px = t.GetPixels32();
                         int w = t.width, h = t.height;
