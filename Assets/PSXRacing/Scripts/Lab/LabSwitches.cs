@@ -595,6 +595,14 @@ namespace PSXRacing
                 env = new[] { "PSX_CITY_RAIL", "PSX_CITY_RAIL_LIGHT" }, requires = "CityRail.On",
                 builtValue = () => PSXRacing.City.CityRail.On ? "ON" : "OFF",
             });
+            // RAIL-1215 (12-15, "railroad tracks floating in the air all over town")
+            Register(new LabRow
+            {
+                id = "railfix", group = LabGroup.World, name = "RAILROAD TRACK STANDS ON THE GROUND", when = LabWhen.BuiltIn,
+                look = "DEFAULT ON. Built into the city tiles: the track always stands on something drawn. Crossing panels and bare rail heads lie only where the drawn road is under them; from the pavement's edge on the rails sit on ties on a ballast bed, the bed's shoulders run down into the ground drawn under them (an embankment where the ground falls away), a median bed's kerbs reach the ground, and where the track ends the bed slopes down to the ground. PSX_CITY_RAILFIX=0 = the track as PC125 drew it (bare rails in the air beside crossings, shoulders ending above the ground). A city bake.",
+                env = new[] { "PSX_CITY_RAILFIX" }, requires = "CityRail.FixOn",
+                builtValue = () => PSXRacing.City.CityRail.FixOn ? "ON" : "OFF",
+            });
             // road decks (12-05): bridge walls, guardrail and the walls where two decks meet (CityMeshes.DeckRules.cs)
             Register(new LabRow
             {
