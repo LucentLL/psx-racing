@@ -843,6 +843,11 @@ namespace PSXRacing.City
                 }
             if (endEased > 0) perRound.Append($"; {endEased} stale ends eased onto their nodes (up to {endEaseMax * 100f:0.0} cm)");
 
+            // (STEPS-1215, PSX_CITY_STEPFIX) THE SEATS CLOSED: see CloseSeats.
+            VsSeatRedrawn = 0;
+            if (CityMeshes.StepFixOn) CloseSeats(map);
+            if (VsSeatClosedEdges > 0) perRound.Append($"; {VsSeatClosedEdges} branch edges put back on the host they follow ({VsSeatClosedStations} stations, up to {VsSeatClosedMax * 100f:0.0} cm; {VsSeatHeld} stations held by a deck or structure, {VsSeatRefused} edges with a station over {VsSeatCloseMaxM * 100f:0} cm off left whole) (STEPFIX)");
+
             // the census of what was drawn
             int edgesDrawn = 0, knots = 0, wins = 0, endMismatch = 0;
             float maxRaise = 0f, maxLower = 0f; string maxRaiseAt = "", maxLowerAt = "";
@@ -881,8 +886,238 @@ namespace PSXRacing.City
             VSmoothMs = (float)clock.Elapsed.TotalMilliseconds;
             double tk = System.Diagnostics.Stopwatch.Frequency / 1000.0;
             VSmoothReport = $"drawn profile: {chains.Count} chains, {wins} vertical curves ({VsCapped.Count} short of their road's radius), {shifts} floors dug / crests lifted to make room, {anchorsSeat} seat + {anchorsNode} junction eases, {redrawn} chains redrawn in {rounds} rounds ({perRound}), order: {VsOrderUsed}, {edgesDrawn} edges drawn with {knots} knots, raised up to {maxRaise:0.00} m ({maxRaiseAt}) / lowered up to {maxLower:0.00} m ({maxLowerAt}), {endMismatch} edge ends off their node, {VSmoothMs:0} ms (points {tPts / tk:0}, curves {tCurves / tk:0}, knots {tKnots / tk:0})";
+            // (STEPS-1215) the seat census: every station that follows a host, its drawn change against the host's
+            VsSeatOff.Clear(); VsSeatStations = 0; VsSeatHard = 0; VsFollowParted = 0;
+            foreach (var e in map.edges)
+            {
+                var hs = vsHost[e.index]; if (hs == null) continue;
+                for (int i = 0; i < hs.Length; i++)
+                {
+                    if (hs[i] < 0) continue;
+                    bool fol = vsFollowSet.Contains(((long)e.index << 20) | (uint)i);
+                    VsSeatStations++;
+                    bool hard = e.SeatedAt(i);
+                    float off = SeatOffAt(map, e, i, hs[i], vsHostS[e.index][i], hard);
+                    if (hard) VsSeatHard++;
+                    if (Mathf.Abs(off) > 0.03f) VsSeatOff.Add((e.index, i, hs[i], vsHostS[e.index][i], off, hard ? 2 : 0));
+                }
+            }
+            // the stations past a seat's end (never marked as seats: listed)
+            {
+                foreach (var (ei, st, h, hsAt, hard) in vsFollow)
+                {
+                    VsSeatStations++;
+                    float off = SeatOffAt(map, map.edges[ei], st, h, hsAt, hard);
+                    if (Mathf.Abs(off) > VsFollowMaxM) { VsFollowParted++; continue; }   // parted in height: not one surface
+                    if (Mathf.Abs(off) > 0.03f) VsSeatOff.Add((ei, st, h, hsAt, off, hard ? 3 : 1));
+                }
+            }
             vsHi = vsLo = null; vsHiC = vsLoC = null; vsHost = null; vsHostS = null;
         }
+
+        /// <summary>(STEPS-1215) A following station's drawn change less its host's drawn change there (m; 0 = the two
+        /// surfaces moved together, as the solve seated them).</summary>
+        static float SeatOffAt(CityMap map, CityMap.Edge e, int st, int host, float hostS, bool hard)
+        {
+            var H = map.edges[host];
+            // a station the solve SEATED (a ramp inside its host's pavement) is the host's surface itself
+            if (hard) return e.YAt(e.stS[st]) - H.YAt(hostS);
+            float dB = e.YAt(e.stS[st]) - e.stY[st];
+            float dH = H.YAt(hostS) - H.StationYAt(hostS);
+            return dB - dH;
+        }
+        /// <summary>
+        /// (STEPS-1215, PSX_CITY_STEPFIX) THE SEATS CLOSED. The owner on PC125 (University City Boulevard's slip to North
+        /// Tryon Street): "Some intersections look like they were involved in an earthquake" - the slip lay 28-34 cm
+        /// UNDER the pavement of the road it leaves, over its first 45 m. The height solve had SEATED the slip on its
+        /// host (their stations agree to the millimetre). The drawn profile then moves a host with its vertical curves
+        /// and is meant to carry that change onto every seated branch - but a branch chain is drawn ONCE, after its
+        /// host's FIRST drawing; the redraw rounds draw a host again when its end junction has moved (here the
+        /// boulevard rose 30-42 cm with North Tryon's sag curve) and nothing draws the branch seated on it again. And
+        /// the change was eased off from the seat's LAST station, while for some metres more the two pavements still
+        /// touch (the paved gore).
+        /// Drawing those chains again moves their nodes and re-deals the city (tried: 1,219 chains, ends up to 1.16 m
+        /// off their nodes), so, like the stale ends, each branch is put right ON ITS OWN EDGE ONLY: at every station
+        /// that follows a host (the solve's seats, a street branch's soft seats, and the stations past a seat's end
+        /// that still lie against the host's pavement: <see cref="vsFollow"/>) the branch's drawn change is made the
+        /// host's drawn change there; between two following stations the correction runs on a smoothstep; past the
+        /// run it is eased to nothing over at least VsEndEaseMinM, 1 % of grade per cm; an end at a junction keeps
+        /// its node's height (a two-arm node between two following ends moves with them). Hosts first, twice (a ramp
+        /// seated on a ramp). Not touched: a branch within VsSeatRedrawTolM of its host (PC125's profile bit for
+        /// bit), a station a deck or a structure holds on that side, a station more than VsSeatCloseMaxM off (not one
+        /// surface with its host: listed by the census). No node with three arms or more moves; no other edge moves.
+        /// </summary>
+        static void CloseSeats(CityMap map)
+        {
+            VsSeatClosedEdges = VsSeatClosedStations = VsSeatHeld = VsSeatRefused = 0; VsSeatClosedMax = 0f;
+            var fol = new Dictionary<int, List<(int st, int host, float hostS, bool hard, bool past)>>();
+            void Add(int ei, int st, int h, float hsAt, bool hard, bool past)
+            {
+                if (!fol.TryGetValue(ei, out var l)) fol[ei] = l = new List<(int, int, float, bool, bool)>(8);
+                foreach (var q in l) if (q.st == st) return;
+                l.Add((st, h, hsAt, hard, past));
+            }
+            foreach (var e in map.edges)
+            {
+                var hs = vsHost[e.index]; if (hs == null) continue;
+                for (int i = 0; i < hs.Length; i++) if (hs[i] >= 0) Add(e.index, i, hs[i], vsHostS[e.index][i], e.SeatedAt(i), false);
+            }
+            foreach (var (ei, st, h, hsAt, hard) in vsFollow) Add(ei, st, h, hsAt, hard, true);
+            var keys = new List<int>(fol.Keys); keys.Sort();
+            bool FollowsAtEnd(int ei, int node)
+            {
+                if (!fol.TryGetValue(ei, out var l)) return false;
+                var e = map.edges[ei]; int want = e.a == node ? 0 : e.stS.Length - 1;
+                foreach (var q in l) if (q.st == want) return true;
+                return false;
+            }
+            for (int pass = 0; pass < 2; pass++)
+            {
+                var nodeC = new Dictionary<int, float>();
+                foreach (int ei in keys)
+                {
+                    var e = map.edges[ei];
+                    int n = e.stS.Length;
+                    if (n < 2 || e.a == e.b) continue;
+                    var c = new float[n]; var has = new bool[n];
+                    var hostSt = new int[n]; var offSt = new float[n];
+                    for (int i = 0; i < n; i++) hostSt[i] = -1;
+                    float worst = 0f; int moved = 0;
+                    // a station more than VsSeatCloseMaxM off is not one surface with its host (a ramp on its way up to a bridge,
+                    // a seat found on the wrong road): the WHOLE edge is left as it is, for the census to list
+                    bool refuse = false;
+                    foreach (var (st, h, hsAt, hard, past) in fol[ei])
+                        if (!past && Mathf.Abs(SeatOffAt(map, e, st, h, hsAt, hard)) > VsSeatCloseMaxM) { refuse = true; break; }
+                    if (refuse) { if (pass == 0) VsSeatRefused++; continue; }
+                    foreach (var (st, h, hsAt, hard, past) in fol[ei])
+                    {
+                        if (e.stElev != null && st < e.stElev.Length && e.stElev[st]) continue;   // on structure: the deck's
+                        float off = SeatOffAt(map, e, st, h, hsAt, hard);
+                        // past the seat's end and already VsFollowMaxM off: the two roads have parted in height (a ramp on its way up or down)
+                        if (past && Mathf.Abs(off) > VsFollowMaxM) continue;
+                        byte hc = vsHiC[ei][st], lc = vsLoC[ei][st];
+                        bool held = off < 0f ? (hc == VsCauseDeck || hc == VsCauseStructure) : (lc == VsCauseDeck || lc == VsCauseStructure);
+                        if (held) { if (pass == 0 && Mathf.Abs(off) > VsSeatRedrawTolM) VsSeatHeld++; continue; }
+                        c[st] = -off; has[st] = true;
+                        if (hard) { hostSt[st] = h; offSt[st] = off; }
+                        if (Mathf.Abs(off) > VsSeatRedrawTolM) { worst = Mathf.Max(worst, Mathf.Abs(off)); moved++; }
+                    }
+                    if (worst <= VsSeatRedrawTolM) continue;
+                    // the ends: a junction's node stays; a two-arm node between two following ends moves with them
+                    for (int end = 0; end < 2; end++)
+                    {
+                        int i = end == 0 ? 0 : n - 1, node = end == 0 ? e.a : e.b;
+                        bool carry = false;
+                        if (has[i] && map.nodeEdges[node].Count == 2)
+                        {
+                            int other = map.nodeEdges[node][0] == ei ? map.nodeEdges[node][1] : map.nodeEdges[node][0];
+                            carry = other != ei && FollowsAtEnd(other, node);
+                        }
+                        if (carry)
+                        {
+                            if (nodeC.TryGetValue(node, out float nc)) c[i] = nc;
+                            else { nodeC[node] = c[i]; map.nodeY[node] += c[i]; }
+                        }
+                        else { c[i] = 0f; has[i] = true; }
+                    }
+                    // the correction along the edge, between its controlled stations
+                    var ci = new List<int>(n);
+                    for (int i = 0; i < n; i++) if (has[i]) ci.Add(i);
+                    bool SeatSpan(int q) => q >= 0 && q + 1 < ci.Count && ci[q + 1] == ci[q] + 1 && hostSt[ci[q]] >= 0 && hostSt[ci[q + 1]] >= 0 && e.stS[ci[q + 1]] - e.stS[ci[q]] >= 1e-3f;
+                    // between two SEATED stations the branch IS its host's drawn surface (a correction run from station to
+                    // station on a smoothstep bent the grade at every station: the line gate's grade-break class rose). Each end
+                    // keeps what its control left of its own offset.
+                    float SeatC(int q, float s)
+                    {
+                        int ia = ci[q], ib = ci[q + 1];
+                        float sa = e.stS[ia], sb = e.stS[ib];
+                        s = Mathf.Clamp(s, sa, sb);
+                        var P = e.PointAt(s);
+                        var Ha = map.edges[hostSt[ia]]; ProjectOn(Ha, P, out float hsa);
+                        float ra = c[ia] + offSt[ia], rb = c[ib] + offSt[ib];
+                        float ya = Ha.YAt(hsa) + ra, yb = ya;
+                        if (hostSt[ib] != hostSt[ia] || Mathf.Abs(rb - ra) > 1e-5f)
+                        {
+                            var Hb = map.edges[hostSt[ib]]; ProjectOn(Hb, P, out float hsb);
+                            yb = Hb.YAt(hsb) + rb;
+                        }
+                        float xt = Mathf.Clamp01((s - sa) / (sb - sa));
+                        return Mathf.Lerp(ya, yb, xt * xt * (3f - 2f * xt)) - e.YAt(s);
+                    }
+                    float CAt(float s)
+                    {
+                        for (int q = 0; q + 1 < ci.Count; q++)
+                        {
+                            int ia = ci[q], ib = ci[q + 1];
+                            float sa = e.stS[ia], sb = e.stS[ib];
+                            if (s > sb && q + 2 < ci.Count) continue;
+                            if (SeatSpan(q)) return SeatC(q, s);
+                            float ca = c[ia], cb = c[ib], d = sb - sa;
+                            if (d < 1e-3f) return cb;
+                            // the grade the correction arrives with from a seated span on either side: the ease starts at the
+                            // run's own grade (C1), not at a corner
+                            float ma = SeatSpan(q - 1) ? (SeatC(q - 1, sa) - SeatC(q - 1, sa - 0.5f)) / 0.5f : 0f;
+                            float mb = SeatSpan(q + 1) ? (SeatC(q + 1, sb + 0.5f) - SeatC(q + 1, sb)) / 0.5f : 0f;
+                            if (Mathf.Abs(ca - cb) < 1e-5f && Mathf.Abs(ma) < 1e-5f && Mathf.Abs(mb) < 1e-5f) return cb;
+                            float L, x, m0, m1;
+                            if (ib == ia + 1) { L = d; x = (s - sa) / L; m0 = ma; m1 = mb; }
+                            else
+                            {
+                                L = Mathf.Min(d, Mathf.Max(VsEndEaseMinM, Mathf.Abs(ca - cb) * 100f));
+                                if (Mathf.Abs(ca) >= Mathf.Abs(cb)) { if (s >= sa + L) return cb; x = (s - sa) / L; m0 = ma; m1 = 0f; }   // the ease lies against the larger change
+                                else { if (s <= sb - L) return ca; x = (s - (sb - L)) / L; m0 = 0f; m1 = mb; }
+                            }
+                            x = Mathf.Clamp01(x);
+                            float x2 = x * x, x3 = x2 * x;
+                            return ca * (2f * x3 - 3f * x2 + 1f) + m0 * L * (x3 - 2f * x2 + x) + cb * (-2f * x3 + 3f * x2) + m1 * L * (x3 - x2);
+                        }
+                        return 0f;
+                    }
+                    var ks = new List<float>((e.vS != null ? e.vS.Length : n) + 64);
+                    ks.AddRange(e.vS ?? e.stS);
+                    for (int q = 0; q + 1 < ci.Count; q++)
+                    {
+                        float sa = e.stS[ci[q]], sb = e.stS[ci[q + 1]];
+                        if (!SeatSpan(q) && !SeatSpan(q - 1) && !SeatSpan(q + 1) && Mathf.Abs(c[ci[q]] - c[ci[q + 1]]) < 1e-5f) continue;
+                        int pieces = Mathf.Clamp(Mathf.CeilToInt(sb - sa), 2, 160);
+                        for (int k = 0; k <= pieces; k++) ks.Add(sa + (sb - sa) * k / pieces);
+                    }
+                    ks.Sort();
+                    var s2 = new List<float>(ks.Count);
+                    foreach (float s in ks)
+                    {
+                        float cl = Mathf.Clamp(s, 0f, e.length);
+                        if (s2.Count == 0 || cl - s2[s2.Count - 1] > 0.02f) s2.Add(cl);
+                        else if (cl >= e.length - 1e-4f) s2[s2.Count - 1] = cl;
+                    }
+                    if (s2.Count < 2) continue;
+                    s2[0] = 0f; s2[s2.Count - 1] = e.length;
+                    var ys = new float[s2.Count];
+                    for (int i = 0; i < s2.Count; i++) ys[i] = e.YAt(s2[i]) + CAt(s2[i]);
+                    e.vS = s2.ToArray(); e.vY = ys;
+                    VsSeatClosedEdges++; VsSeatClosedStations += moved; VsSeatClosedMax = Mathf.Max(VsSeatClosedMax, worst);
+                }
+            }
+        }
+        /// <summary>(STEPS-1215) What the last pass put back: branch edges, their stations, the largest offset (m), the
+        /// stations left because a deck or a structure holds them, and those over <see cref="VsSeatCloseMaxM"/> off.</summary>
+        public static int VsSeatClosedEdges, VsSeatClosedStations, VsSeatHeld, VsSeatRefused;
+        public static float VsSeatClosedMax;
+        /// <summary>(STEPS-1215) A following station further off its host's drawn change than this is not one surface with it: left.</summary>
+        const float VsSeatCloseMaxM = 0.6f;
+        /// <summary>(STEPS-1215) A branch is put back when a station of it stands further than this off its host's drawn change.</summary>
+        const float VsSeatRedrawTolM = 0.03f;
+        /// <summary>(STEPS-1215) Past a seat's end the branch still follows its host's drawn change while less than this of
+        /// verge lies between the two pavements (the paved gore): the change is eased off where they have parted.</summary>
+        const float VsFollowGapM = 1.0f, VsFollowReachM = 45f, VsFollowMaxM = 0.45f;
+        /// <summary>(STEPS-1215) The stations past a seat's end that still lie against the host's pavement (edge, station, host, host arc).</summary>
+        static readonly List<(int edge, int st, int host, float hostS, bool hard)> vsFollow = new List<(int, int, int, float, bool)>(1024);
+        static readonly HashSet<long> vsFollowSet = new HashSet<long>();
+        /// <summary>(STEPS-1215) The census of the last pass: following stations, those more than 3 cm off their host's drawn
+        /// change (edge, station, host, host arc, the offset in m, 1 = a station past the seat's end against the pavement),
+        /// the chains drawn again, the stations past a seat's end found against the pavement.</summary>
+        public static readonly List<(int edge, int st, int host, float hostS, float off, int follower)> VsSeatOff = new List<(int, int, int, float, float, int)>();
+        public static int VsSeatStations, VsSeatRedrawn, VsFollowers, VsSeatHard, VsFollowParted;
 
         /// <summary>How far a station may be shifted the other way to make a
         /// curve room: down for a dug sag (on open ground, as deep as the
@@ -1214,6 +1449,65 @@ namespace PSXRacing.City
                 if (ei < 0 || ei >= E || st < 0 || st >= map.edges[ei].stS.Length) continue;
                 int hh = HostByProjection(ei, st, out float hsp);
                 if (hh >= 0) Seat(ei, st, hh, hsp);
+            }
+            // (STEPS-1215, PSX_CITY_STEPFIX) PAST A SEAT'S END THE BRANCH STILL LIES AGAINST ITS HOST. A seat ends where the
+            // host's pavement stops covering the branch's ribbon; for some metres more the two pavements touch (the
+            // paved gore between them). The host's drawn change was eased off the branch from the seat's last station
+            // (over 40 m and more), so beside a host that a sag curve had lifted 30 cm the branch fell 5-15 cm under
+            // the pavement it still touches. The stations past a seat's end follow the host's change too while less
+            // than VsFollowGapM of verge lies between the two pavements (the plan the seats were found with), up to
+            // VsFollowReachM along the branch: the change is eased off where the roads have parted. With the switch
+            // off they are only listed (the census reads the same stations old and new).
+            vsFollow.Clear(); vsFollowSet.Clear(); VsFollowers = 0;
+            if (solveTrims != null)
+            {
+                var hostsAll = new Dictionary<int, List<int>>();
+                void CandAll(int ei, int h)
+                {
+                    if (h < 0 || ei < 0 || ei >= E || h == ei) return;
+                    if (!hostsAll.TryGetValue(ei, out var l)) hostsAll[ei] = l = new List<int>(2);
+                    if (!l.Contains(h)) l.Add(h);
+                }
+                foreach (var (ei, st, h, hs) in seated) CandAll(ei, h);
+                foreach (var (ei, st, h, hs) in streetSeats) CandAll(ei, h);
+                foreach (var kv in hostsAll)
+                {
+                    var e = map.edges[kv.Key];
+                    var hsArr = vsHost[kv.Key]; if (hsArr == null) continue;
+                    int n = e.stS.Length;
+                    var seatWas = new bool[n];
+                    for (int i = 0; i < n; i++) seatWas[i] = hsArr[i] >= 0;
+                    for (int i = 0; i < n; i++)
+                    {
+                        if (!seatWas[i]) continue;
+                        for (int dir = -1; dir <= 1; dir += 2)
+                        {
+                            int k = i + dir;
+                            if (k < 0 || k >= n || seatWas[k]) continue;   // station i ends a run on this side
+                            for (; k > 0 && k < n - 1 && !seatWas[k] && Mathf.Abs(e.stS[k] - e.stS[i]) <= VsFollowReachM; k += dir)
+                            {
+                                float s = e.stS[k];
+                                var te = e.TangentAt(s);
+                                var p = e.PointAt(s) + new Vector2(-te.y, te.x) * solveTrims.CentreAt(e, s);
+                                int best = -1; float bestGap = float.MaxValue, bestS = 0f;
+                                foreach (int h in kv.Value)
+                                {
+                                    var H = map.edges[h];
+                                    ProjectOn(H, p, out float hsAt);
+                                    if (hsAt <= 0.01f || hsAt >= H.length - 0.01f) continue;   // past the host's end: not beside it
+                                    var th = H.TangentAt(hsAt);
+                                    var q = H.PointAt(hsAt) + new Vector2(-th.y, th.x) * solveTrims.CentreAt(H, hsAt);
+                                    float gap = (p - q).magnitude - solveTrims.HalfWidthAt(e, s) - solveTrims.HalfWidthAt(H, hsAt);
+                                    // (the way lines too: a ribbon the line model draws off its way line - the smaller verge counts)
+                                    gap = Mathf.Min(gap, (e.PointAt(s) - H.PointAt(hsAt)).magnitude - solveTrims.HalfWidthAt(e, s) - solveTrims.HalfWidthAt(H, hsAt));
+                                    if (gap < bestGap) { bestGap = gap; best = h; bestS = hsAt; }
+                                }
+                                if (best < 0 || bestGap > VsFollowGapM) break;
+                                vsFollow.Add((kv.Key, k, best, bestS, e.SeatedAt(i))); VsFollowers++;
+                            }
+                        }
+                    }
+                }
             }
             foreach (var e in map.edges)
             {

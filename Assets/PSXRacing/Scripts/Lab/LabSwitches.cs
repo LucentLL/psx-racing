@@ -540,6 +540,13 @@ namespace PSXRacing
                 look = "DEFAULT OFF: its picture was worse. Built into the city tiles, under BARRIERS: ONE LINE: two steel guardrails that end up to 3 m apart are joined. Where both ends are turned-down terminals the joined rail dives to the ground and comes up again. PSX_CITY_BARFIX_BEAMS=1 = on. A city bake.",
                 env = new[] { "PSX_CITY_BARFIX_BEAMS" }, requires = "CityMeshes.BarBeamsOn",
             });
+            // STEPS-1215 (12-15, PC125 University City Circuit: "some intersections look like they were involved in an earthquake")
+            Register(new LabRow
+            {
+                id = "stepfix", group = LabGroup.World, name = "RAMPS LEVEL WITH THEIR ROAD", when = LabWhen.BuiltIn,
+                look = "DEFAULT ON. Built into the city tiles: a slip road, ramp or branch that leaves or joins a road is drawn at that road's height for as long as their pavements touch (OLD: some lay up to 40 cm under or over it - a sunk or raised wedge of pavement with a step along it at the junction). PSX_CITY_STEPFIX=0 = as PC125. A city bake.",
+                env = new[] { "PSX_CITY_STEPFIX" }, requires = "CityMeshes.StepFixOn",
+            });
             Register(new LabRow
             {
                 id = "baymarks", group = LabGroup.World, name = "TURN BAY MARKINGS", when = LabWhen.BuiltIn,
