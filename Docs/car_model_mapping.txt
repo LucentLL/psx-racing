@@ -10,12 +10,11 @@ PSX Racing — catalog car to body shell
   tyre diameter x section F/R, along/across stretch, camber F/R (top in) and any poke past
   the model's own wheel left after it. !CLAMP = a stretch hit its fence; !POKE = still out.
 
-CAMBER (162 cars)
+CAMBER (159 cars)
     Alpine A110 1600S `73 [flatsix_coupe]: F 3.6 R 0.0 deg
     Alpine A310 1600VE `73 [flatsix_coupe]: F 3.3 R 0.0 deg
     Nissan Fairlady Z 280Z-L 2seater (S130) `78 [pony_fastback_69]: F 0.5 R 0.0 deg
-    Volkswagen Golf I GTI `76 [hatch_76]: F 0.0 R 1.3 deg
-    Mazda 110S (L10A) `67 [gt_hardtop_73]: F 1.0 R 1.3 deg
+    Mazda 110S (L10A) `67 [gt_hardtop_73]: F 1.4 R 1.7 deg
     Nissan SILVIA Q's (S13) `88 [coupe_88]: F 0.9 R 0.8 deg
     Nissan SILVIA Q's (S13) `91 [coupe_88]: F 0.9 R 0.8 deg
     Honda ACCORD Coupe `88 [rally_coupe_98]: F 1.3 R 0.0 deg
@@ -23,7 +22,7 @@ CAMBER (162 cars)
     Nissan SILVIA K's (S13) `91 [coupe_88]: F 1.8 R 1.7 deg
     Lotus Europa Special `71 [flatsix_coupe]: F 2.2 R 0.0 deg
     Mazda MX-5 Miata (NA) `89 [roadster_na_popup]: F 1.1 R 0.9 deg
-    Renault 5 Turbo `80 [hatch_76]: F 0.0 R 2.7 deg
+    Renault 5 Turbo `80 [hatch_76]: F 0.0 R 0.7 deg
     Mazda MX-5 Miata J-Limited (NA, J) `91 [roadster_na_popup]: F 1.1 R 0.9 deg
     Audi quattro `82 [flatsix_coupe]: F 1.8 R 0.0 deg
     Mazda MX-5 Miata J-Limited II (NA, J) `93 [roadster_na_popup]: F 1.1 R 0.9 deg
@@ -33,21 +32,20 @@ CAMBER (162 cars)
     Nissan 240SX `94 [fastback_96]: F 0.7 R 0.7 deg
     Mazda MX-5 Miata SR-Limited (NA, J) `97 [roadster_na_popup]: F 1.1 R 0.9 deg
     Nissan SILVIA Spec S AERO (S15) `99 [rx7_fd_99]: F 0.8 R 0.4 deg
-    Opel Tigra 1.6i `99 [hatch_76]: F 1.1 R 3.7 deg
+    Opel Tigra 1.6i `99 [hatch_76]: F 0.0 R 1.8 deg
     Toyota CELICA GT-R (ST183, 4WS) `91 [rx7_fd_93]: F 0.9 R 0.0 deg
     Lotus Elan S1 `62 [flatsix_coupe]: F 1.6 R 0.0 deg
-    Nissan SKYLINE 2000GT-R (KPGC110) `73 [gt_hardtop_73]: F 3.5 R 3.5 deg
-    Peugeot 206 S16 `99 [hatch_76]: F 1.2 R 3.5 deg
+    Nissan SKYLINE 2000GT-R (KPGC110) `73 [gt_hardtop_73]: F 3.9 R 3.9 deg
+    Peugeot 206 S16 `99 [hatch_76]: F 0.0 R 1.5 deg
     SILEIGHTY `98 [rally_coupe_98]: F 1.2 R 0.0 deg
     BMW 2002 Turbo `73 [flatsix_coupe]: F 3.3 R 0.0 deg
     Chevrolet Camaro IROC-Z Concept `88 [viper_gts]: F 3.0 R 0.5 deg
     Subaru IMPREZA Sedan WRX STi (GC) `94 [rally_coupe_98]: F 1.2 R 0.0 deg
     Infiniti G20 `90 [rally_sedan_99]: F 0.6 R 0.0 deg
     Mazda MX-5 Miata 1.8 RS (NB, J) `98 [roadster_na_popup]: F 1.8 R 2.2 deg
-    Peugeot 205 Turbo 16 `85 [hatch_76]: F 0.0 R 2.5 deg
+    Peugeot 205 Turbo 16 `85 [hatch_76]: F 0.0 R 0.6 deg
     Mitsubishi ECLIPSE GT `95 [rx7_fd_93]: F 0.7 R 0.0 deg
-    Mazda 110S (L10B) `68 [gt_hardtop_73]: F 0.7 R 1.1 deg
-    Mercedes-Benz A 160 Avantgarde `98 [hatch_76]: F 1.8 R 2.2 deg
+    Mazda 110S (L10B) `68 [gt_hardtop_73]: F 1.1 R 1.5 deg
     Nissan Fairlady 2000 (SR311) `68 [roadster_na_popup]: F 1.0 R 0.0 deg
     Nissan SILVIA Spec R AERO (S15) `99 [rx7_fd_99]: F 0.8 R 0.4 deg
     Nissan SKYLINE GTS25 Type S (R32) `91 [gtr_89]: F 0.7 R 0.7 deg
@@ -108,12 +106,12 @@ CAMBER (162 cars)
     Nissan SKYLINE GT-R Vspec II (R32) `94 [gtr_89]: F 0.7 R 0.7 deg
     Toyota CELICA GT-FOUR Rally Car (ST205) `95 [rx7_fd_93]: F 2.0 R 2.0 deg
     Toyota COROLLA Rally Car `98 [civic_eg]: F 1.2 R 1.3 deg
-    Peugeot 206 Rally Car `99 [hatch_76]: F 1.9 R 3.7 deg
+    Peugeot 206 Rally Car `99 [hatch_76]: F 0.0 R 1.7 deg
     Mitsubishi STARION 4WD Rally Car `84 [gtr_89]: F 1.2 R 1.6 deg
-    Citroen Xsara Rally Car `99 [hatch_76]: F 3.0 R 4.6 deg
+    Citroen Xsara Rally Car `99 [hatch_76]: F 1.0 R 2.6 deg
     BMW M Coupe `98 [flatsix_coupe_87]: F 2.0 R 0.6 deg
     Hommell Berlinette R/S Coupe `99 [gt_liftback_97]: F 0.0 R 0.8 deg
-    Lancia DELTA HF Integrale Evoluzione `91 [hatch_76]: F 0.5 R 2.9 deg
+    Lancia DELTA HF Integrale Evoluzione `91 [hatch_76]: F 0.0 R 0.8 deg
     Mitsubishi 3000GT MR (J) `98 [gt_liftback_97]: F 1.8 R 1.2 deg
     Toyota SUPRA RZ `97 [gt_liftback_97]: F 0.9 R 0.6 deg
     Mitsubishi 3000GT VR-4 Turbo (J) `95 [gt_liftback_97]: F 1.4 R 0.8 deg
@@ -122,14 +120,14 @@ CAMBER (162 cars)
     Mitsubishi 3000GT VR-4 (J) `98 [gt_liftback_97]: F 1.8 R 1.2 deg
     Nissan SKYLINE GT-R Vspec N1 (R32) `93 [gtr_89]: F 0.7 R 0.7 deg
     Nissan STAGEA 260RS AutechVersion `98 [rally_sedan_99]: F 0.0 R 1.2 deg
-    Peugeot 205 Turbo 16 Rally Car `85 [hatch_76]: F 1.0 R 3.7 deg
-    Renault 5 Maxi Turbo Rally Car `85 [hatch_76]: F 0.0 R 3.8 deg
+    Peugeot 205 Turbo 16 Rally Car `85 [hatch_76]: F 0.0 R 1.7 deg
+    Renault 5 Maxi Turbo Rally Car `85 [hatch_76]: F 0.0 R 1.8 deg
     Alfa Romeo 155 2.5 V6 TI `93 [rally_sedan_99]: F 1.4 R 1.7 deg
     Mercedes-Benz 190 E 2.5 - 16 Evolution II `91 [flatsix_coupe_87]: F 6.2 R 0.0 deg
     Ford RS200 Rally Car `85 [flatsix_coupe]: F 4.6 R 0.0 deg
-    Peugeot 205 Turbo 16 Evolution 2 Rally Car `86 [hatch_76]: F 1.7 R 4.6 deg
+    Peugeot 205 Turbo 16 Evolution 2 Rally Car `86 [hatch_76]: F 0.0 R 2.8 deg
     Lancia STRATOS Rally Car `77 [flatsix_coupe]: F 4.1 R 2.9 deg
-    Lancia DELTA HF Integrale Rally Car `92 [hatch_76]: F 4.0 R 5.3 deg
+    Lancia DELTA HF Integrale Rally Car `92 [hatch_76]: F 2.0 R 3.3 deg
     Dodge VIPER GTS `99 [viper_gts]: F 1.1 R 1.3 deg
     Ford Escort Rally Car `98 [flatsix_coupe_87]: F 5.0 R 0.0 deg
     Mercedes-Benz SL 500 (R129) `98 [flatsix_coupe_87]: F 4.1 R 0.0 deg
@@ -149,7 +147,6 @@ CAMBER (162 cars)
     Mercedes-Benz SL 600 (R129) `98 [flatsix_coupe_87]: F 4.1 R 0.0 deg
     Mitsubishi FTO Super Touring Car `97 [rx7_fd_93]: F 4.1 R 3.8 deg
     RUF CTR "Yellow Bird" `87 [flatsix_coupe_87]: F 2.4 R 1.6 deg
-    Lancia Delta S4 Rally Car `85 [hatch_76]: F 0.0 R 1.6 deg
     Shelby Mustang G.T. 350R `65 [pony_fastback_69]: F 2.3 R 1.7 deg
     Suzuki ESCUDO Dirt Trial Car `98 [liftback_95]: F 0.0 R 0.9 deg
     AMG Mercedes 190 E 2.5 - 16 Evolution II Touring Car `92 [flatsix_coupe_87]: F 5.8 R 0.0 deg
@@ -157,7 +154,7 @@ CAMBER (162 cars)
     Shelby Cobra 427 `67 [roadster_na_popup]: F 2.1 R 5.6 deg
     RUF CTR2 `96 [flatsix_coupe_87]: F 2.3 R 0.9 deg
     Nissan PENNZOIL Nismo GT-R (JGTC) `99 [gtr_89]: F 1.8 R 1.6 deg
-    Toyota 2000GT `67 [gt_hardtop_73]: F 2.7 R 3.6 deg
+    Toyota 2000GT `67 [gt_hardtop_73]: F 3.1 R 4.0 deg
     Chaparral 2D Race Car `67 [pony_fastback_69]: F 4.4 R 0.0 deg
     Ford GT40 Race Car `69 [pony_fastback_69]: F 2.2 R 8.0 deg
     Peugeot 905 Race Car `92 [gt_liftback_88]: F 2.0 R 0.5 deg
@@ -173,8 +170,9 @@ CAMBER (162 cars)
     Honda ACCORD Coupe Type S `99 [coupe_03]: F 0.0 R 0.7 deg
     Chevrolet Corvette Z06 (C5) `99 [fixed_roof_99]: F 1.5 R 1.8 deg
     Pony Coupe GT `96 [pony_coupe_96]: F 1.2 R 0.0 deg
-STRETCH FENCED (1 cars)
+STRETCH FENCED (2 cars)
     Lotus Carlton `90 [flatsix_coupe_87]: along x1.200 (wants x1.205), across x1.105
+    Lancia Delta S4 Rally Car `85 [hatch_76]: along x1.030 (wants x1.030), across x1.200
 STILL POKING after the 8 deg cap (2 cars) - model edits
     Opel Calibra Touring Car `94 [flatsix_coupe_87]: F 18 mm R 0 mm out after F 8.0 R 6.8 deg
     Ford GT40 Race Car `69 [pony_fastback_69]: F 0 mm R 11 mm out after F 2.2 R 8.0 deg
@@ -487,39 +485,39 @@ STILL POKING after the 8 deg cap (2 cars) - model edits
         wb 2400/2400  track F 1355/1352 R 1345/1362  tyre 589x185 / 589x185  along x0.994 across x0.987  camber 0.0/0.0  poke -6/-16 mm
 
 === hatch_76  (Hatch 76, Europe 1976 Hatch)  — 16 cars
-    model: wheelbase 2370 mm, track 1363/1309 mm, tyre 559/559 mm, lower body 1584 mm, 1 liveries
+    model: wheelbase 2368 mm, track 1370/1316 mm, tyre 558/558 mm, lower body 1558 mm, 1 liveries
     ? 1965 ita FR   796kg  115hp Hatch    Alfa Romeo Giulia Sprint GTA 1600 `65
-        wb 2350/2350  track F 1324/1360 R 1274/1306  tyre 598x155 / 598x155  along x0.992 across x0.998  camber 0.0/0.0  poke -24/-22 mm
+        wb 2350/2350  track F 1324/1389 R 1274/1335  tyre 598x155 / 598x155  along x0.992 across x1.014  camber 0.0/0.0  poke -44/-42 mm
     = 1976 ger FF   878kg  110hp Hatch    Volkswagen Golf I GTI `76
-        wb 2400/2400  track F 1404/1403 R 1372/1348  tyre 575x175 / 575x175  along x1.013 across x1.029  camber 0.0/1.3  poke 2/0 mm
+        wb 2400/2400  track F 1404/1433 R 1372/1377  tyre 575x175 / 575x175  along x1.013 across x1.046  camber 0.0/0.0  poke -19/-7 mm
     ? 1980 fra MR  1038kg  162hp Hatch    Renault 5 Turbo `80
-        wb 2430/2430  track F 1345/1506 R 1470/1447  tyre 539x190 / 598x220  along x1.025 across x1.105  camber 0.0/2.7  poke -78/0 mm
+        wb 2430/2430  track F 1345/1539 R 1470/1479  tyre 539x190 / 598x220  along x1.026 across x1.123  camber 0.0/0.7  poke -100/0 mm
     ? 1985 ita 4WD 1047kg  456hp Hatch    Lancia Delta S4 Rally Car `85
-        wb 2440/2440  track F 1510/1618 R 1535/1554  tyre 636x255 / 636x255  along x1.030 across x1.187  camber 0.0/1.6  poke -26/0 mm
+        wb 2440/2440  track F 1510/1643 R 1535/1579  tyre 636x255 / 636x255  along x1.030 across x1.200  camber 0.0/0.0  poke -45/0 mm  !CLAMP
     ? 1985 fra 4WD 1266kg  202hp Hatch    Peugeot 205 Turbo 16 `85
-        wb 2540/2540  track F 1430/1463 R 1430/1406  tyre 612x210 / 612x210  along x1.072 across x1.074  camber 0.0/2.5  poke -2/0 mm
+        wb 2540/2540  track F 1430/1495 R 1430/1437  tyre 612x210 / 612x210  along x1.073 across x1.091  camber 0.0/0.6  poke -23/0 mm
     ? 1985 fra 4WD 1106kg  350hp Hatch    Peugeot 205 Turbo 16 Rally Car `85
-        wb 2540/2540  track F 1430/1441 R 1430/1384  tyre 612x210 / 612x210  along x1.072 across x1.057  camber 1.0/3.7  poke 0/0 mm
+        wb 2540/2540  track F 1430/1472 R 1430/1415  tyre 612x210 / 612x210  along x1.073 across x1.075  camber 0.0/1.7  poke -10/0 mm
     ? 1985 fra MR  1065kg  355hp Hatch    Renault 5 Maxi Turbo Rally Car `85
-        wb 2430/2430  track F 1345/1549 R 1475/1488  tyre 581x200 / 638x290  along x1.025 across x1.137  camber 0.0/3.8  poke -97/0 mm
+        wb 2430/2430  track F 1345/1583 R 1475/1521  tyre 581x200 / 638x290  along x1.026 across x1.156  camber 0.0/1.8  poke -120/0 mm
     ? 1986 fra 4WD 1071kg  456hp Hatch    Peugeot 205 Turbo 16 Evolution 2 Rally Car `86
-        wb 2540/2540  track F 1430/1463 R 1430/1406  tyre 631x250 / 640x260  along x1.072 across x1.074  camber 1.7/4.6  poke 0/0 mm
+        wb 2540/2540  track F 1430/1495 R 1430/1437  tyre 631x250 / 640x260  along x1.073 across x1.091  camber 0.0/2.8  poke -3/0 mm
     ? 1988 eur FR  1845kg  129hp Estate   Volvo 240 GLT Estate `88
-        wb 2640/2640  track F 1430/1471 R 1360/1414  tyre 615x195 / 615x195  along x1.114 across x1.080  camber 0.0/0.0  poke -14/-20 mm
+        wb 2640/2640  track F 1430/1503 R 1360/1445  tyre 615x195 / 615x195  along x1.115 across x1.098  camber 0.0/0.0  poke -36/-41 mm
     ? 1991 ita 4WD 1349kg  213hp Hatch    Lancia DELTA HF Integrale Evoluzione `91
-        wb 2480/2480  track F 1517/1523 R 1506/1464  tyre 586x205 / 586x205  along x1.046 across x1.118  camber 0.5/2.9  poke 0/0 mm
+        wb 2480/2480  track F 1517/1556 R 1506/1496  tyre 586x205 / 586x205  along x1.047 across x1.136  camber 0.0/0.8  poke -17/0 mm
     ? 1992 ita 4WD 1318kg  300hp Hatch    Lancia DELTA HF Integrale Rally Car `92
-        wb 2480/2480  track F 1536/1523 R 1506/1464  tyre 645x265 / 645x265  along x1.046 across x1.118  camber 4.0/5.3  poke 0/0 mm
+        wb 2480/2480  track F 1536/1556 R 1506/1496  tyre 645x265 / 645x265  along x1.047 across x1.136  camber 2.0/3.3  poke 0/0 mm
     ? 1998 ger FF  1154kg  102hp Hatch    Mercedes-Benz A 160 Avantgarde `98
-        wb 2423/2423  track F 1503/1479 R 1452/1421  tyre 576x195 / 576x195  along x1.022 across x1.086  camber 1.8/2.2  poke 0/0 mm
+        wb 2423/2423  track F 1503/1511 R 1452/1453  tyre 576x195 / 576x195  along x1.023 across x1.104  camber 0.0/0.0  poke -4/0 mm
     ? 1999 fra FF  1129kg  299hp Hatch    Citroen Xsara Rally Car `99
-        wb 2555/2555  track F 1647/1596 R 1621/1534  tyre 651x215 / 651x215  along x1.078 across x1.171  camber 3.0/4.6  poke 0/0 mm
+        wb 2555/2555  track F 1647/1631 R 1621/1568  tyre 651x215 / 651x215  along x1.079 across x1.191  camber 1.0/2.6  poke 0/0 mm
     ? 1999 ger FF  1068kg  106hp Hatch    Opel Tigra 1.6i `99
-        wb 2429/2429  track F 1387/1380 R 1388/1326  tyre 584x185 / 584x185  along x1.025 across x1.013  camber 1.1/3.7  poke 0/0 mm
+        wb 2429/2429  track F 1387/1410 R 1388/1355  tyre 584x185 / 584x185  along x1.026 across x1.030  camber 0.0/1.8  poke -10/0 mm
     ? 1999 fra 4WD 1447kg  304hp Hatch    Peugeot 206 Rally Car `99
-        wb 2468/2468  track F 1540/1523 R 1520/1464  tyre 651x215 / 651x215  along x1.041 across x1.118  camber 1.9/3.7  poke 0/0 mm
+        wb 2468/2468  track F 1540/1556 R 1520/1496  tyre 651x215 / 651x215  along x1.042 across x1.136  camber 0.0/1.7  poke 0/0 mm
     ? 1999 fra FF  1118kg  140hp Hatch    Peugeot 206 S16 `99
-        wb 2442/2442  track F 1437/1422 R 1428/1366  tyre 584x185 / 584x185  along x1.030 across x1.043  camber 1.2/3.5  poke 0/0 mm
+        wb 2442/2442  track F 1437/1452 R 1428/1396  tyre 584x185 / 584x185  along x1.031 across x1.061  camber 0.0/1.5  poke -8/0 mm
 
 === rally_coupe_98  (Rally Coupe 98, Japan 1998 Coupe)  — 14 cars
     model: wheelbase 2494 mm, track 1465/1485 mm, tyre 624/624 mm, lower body 1740 mm, 1 liveries
@@ -687,7 +685,7 @@ STILL POKING after the 8 deg cap (2 cars) - model edits
     (no catalog car — used as roadside scenery)
 
 === crown_victoria  (Full-size Sedan 01, America 2001 Saloon)  — 0 cars
-    model: wheelbase 2887 mm, track 1622/1622 mm, tyre 675/675 mm, lower body 1942 mm, 2 liveries
+    model: wheelbase 2970 mm, track 1642/1642 mm, tyre 688/688 mm, lower body 1996 mm, 1 liveries
     (no catalog car — used as roadside scenery)
 
 === camry_2001  (Toyota Camry (XV20), Japan 1997 Saloon)  — 0 cars
@@ -791,15 +789,15 @@ STILL POKING after the 8 deg cap (2 cars) - model edits
     (no catalog car — used as roadside scenery)
 
 === fullsize_taxi  (Full-size Taxi 01, America 2001 Saloon)  — 0 cars
-    model: wheelbase 2887 mm, track 1622/1622 mm, tyre 675/675 mm, lower body 1942 mm, 1 liveries
+    model: wheelbase 2970 mm, track 1642/1642 mm, tyre 688/688 mm, lower body 1996 mm, 1 liveries
     (no catalog car — used as roadside scenery)
 
 === fullsize_police  (Full-size Police 01, America 2001 Saloon)  — 0 cars
-    model: wheelbase 2887 mm, track 1622/1622 mm, tyre 675/675 mm, lower body 1942 mm, 1 liveries
+    model: wheelbase 2970 mm, track 1642/1642 mm, tyre 688/688 mm, lower body 1996 mm, 1 liveries
     (no catalog car — used as roadside scenery)
 
 === fullsize_trooper  (Full-size Trooper 01, America 2001 Saloon)  — 0 cars
-    model: wheelbase 2887 mm, track 1622/1622 mm, tyre 675/675 mm, lower body 1942 mm, 1 liveries
+    model: wheelbase 2970 mm, track 1642/1642 mm, tyre 688/688 mm, lower body 1996 mm, 1 liveries
     (no catalog car — used as roadside scenery)
 
 === gtr_99  (Twin-Turbo Coupe 99, Japan 1999 Sports)  — 5 cars
@@ -920,15 +918,15 @@ STILL POKING after the 8 deg cap (2 cars) - model edits
         wb 2320/2320  track F 1385/1348 R 1380/1374  tyre 629x195 / 629x195  along x0.844 across x0.905  camber 0.5/0.0  poke 0/-10 mm
 
 === gt_hardtop_73  (GT Hardtop 73, Japan 1973 GT)  — 4 cars
-    model: wheelbase 2610 mm, track 1395/1375 mm, tyre 630/630 mm, lower body 1783 mm, 1 liveries
+    model: wheelbase 2610 mm, track 1395/1375 mm, tyre 630/630 mm, lower body 1794 mm, 1 liveries
     ? 1967 jpn FR  1006kg  110hp GT       Mazda 110S (L10A) `67
-        wb 2200/2200  track F 1260/1248 R 1250/1230  tyre 620x165 / 620x165  along x0.843 across x0.895  camber 1.0/1.3  poke 0/0 mm
+        wb 2200/2200  track F 1260/1240 R 1250/1222  tyre 620x165 / 620x165  along x0.843 across x0.889  camber 1.4/1.7  poke 0/0 mm
     ? 1967 jpn FR  1159kg  150hp GT       Toyota 2000GT `67
-        wb 2330/2330  track F 1300/1252 R 1300/1234  tyre 596x165 / 596x165  along x0.893 across x0.897  camber 2.7/3.6  poke 0/0 mm
+        wb 2330/2330  track F 1300/1244 R 1300/1226  tyre 596x165 / 596x165  along x0.893 across x0.892  camber 3.1/4.0  poke 0/0 mm
     ? 1968 jpn FR  1027kg  128hp GT       Mazda 110S (L10B) `68
-        wb 2350/2350  track F 1260/1244 R 1250/1226  tyre 614x155 / 614x155  along x0.900 across x0.892  camber 0.7/1.1  poke 0/0 mm
+        wb 2350/2350  track F 1260/1236 R 1250/1219  tyre 614x155 / 614x155  along x0.900 across x0.886  camber 1.1/1.5  poke 0/0 mm
     = 1973 jpn FR  1185kg  160hp GT       Nissan SKYLINE 2000GT-R (KPGC110) `73
-        wb 2610/2610  track F 1395/1326 R 1375/1307  tyre 636x175 / 636x175  along x1.000 across x0.951  camber 3.5/3.5  poke 0/0 mm
+        wb 2610/2610  track F 1395/1318 R 1375/1299  tyre 636x175 / 636x175  along x1.000 across x0.945  camber 3.9/3.9  poke 0/0 mm
 
 === coupe_88  (Coupe 88 (S13), Japan 1988 Sports)  — 4 cars
     model: wheelbase 2459 mm, track 1458/1456 mm, tyre 598/598 mm, lower body 1718 mm, 1 liveries

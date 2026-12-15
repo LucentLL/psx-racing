@@ -181,7 +181,7 @@ PLACED BY SCORE (no direct twin) - placeholder until its own model exists (94 ro
   1967 usa  FR  Shelby Cobra 427 `67  :  mb_pagoda -> roadster_na_popup
   1967 jpn  FR  Toyota 2000GT `67  :  mb_pagoda -> gt_hardtop_73
 
-FIT FENCES (old mapping | new): !CLAMP 2 | 1   !POKE 6 | 2   rows with no exact ArchHubs row (they use the per-shell ArchCeilings field) 221 | 0
+FIT FENCES (old mapping | new): !CLAMP 2 | 2   !POKE 6 | 2   rows with no exact ArchHubs row (they use the per-shell ArchCeilings field) 221 | 0
 
 STREET FIELDS (LifeRules.FillOpponentFieldFor), 50 draws each at tiers 0 and 3; distinct rival cars [shell]:
   Honda CIVIC 1500 3door CX `79 ($5,500, was [euro_hatch] now [civic_eg]) tier 0: 23 cars on 10 shells, 0 empty draws
