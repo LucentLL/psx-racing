@@ -322,8 +322,9 @@ namespace PSXRacing.LifeSim
             var priceT = LotText(MenuKit.Money(LotPrice(l)), 22, tx, -41f, tw, 24f, PcInk,
                 TextAnchor.MiddleRight, true, b.transform);
             float tagW = tw - priceT.preferredWidth - 12f;
-            string tag = l.isNew ? "NEW" : (lotIsPaper ? "" : "USED  ") + l.odoMiles.ToString("N0") + " mi  cond " + l.cond;
-            LotFit(LotText(tag, 20, tx, -41f, tagW, 24f, l.isNew ? (PcNight ? LotNewInkNight : LotNewInk) : PcDim, parent: b.transform), tagW);
+            bool showNew = l.isNew && !lotIsPaper;   // (the paper prints every car's miles and condition, as its table did)
+            string tag = showNew ? "NEW" : (lotIsPaper ? "" : "USED  ") + l.odoMiles.ToString("N0") + " mi  cond " + l.cond;
+            LotFit(LotText(tag, 20, tx, -41f, tagW, 24f, showNew ? (PcNight ? LotNewInkNight : LotNewInk) : PcDim, parent: b.transform), tagW);
         }
 
         // ---------------- one car ----------------
@@ -432,17 +433,19 @@ namespace PSXRacing.LifeSim
             int price = LotPrice(l);
             var priceT = LotText(MenuKit.Money(price), 26, rx, ry, rw, u + 4f, PcInk, TextAnchor.MiddleRight, true);
             float tagW = rw - priceT.preferredWidth - 14f;
-            string tag = l.isNew ? "NEW   in the showroom"
+            bool showNew = l.isNew && !lotIsPaper;   // (the paper prints every car's miles and condition, as its table did)
+            string tag = showNew ? "NEW   in the showroom"
                        : (lotIsPaper ? "PRIVATE SALE   " : "USED   ") + l.odoMiles.ToString("N0") + " mi   condition " + l.cond;
             if (price != l.price) tag += "   (list " + MenuKit.Money(l.price) + ")";
-            LotFit(LotText(tag, 20, rx, ry, tagW, u + 4f, l.isNew ? (PcNight ? LotNewInkNight : LotNewInk) : PcDim), tagW);
+            LotFit(LotText(tag, 20, rx, ry, tagW, u + 4f, showNew ? (PcNight ? LotNewInkNight : LotNewInk) : PcDim), tagW);
             ry -= u + 8f;
 
             // The figures, out of the catalog: a 1999 table of two columns.
             if (spec != null)
             {
                 int skin = def != null ? Paint.FactorySkin(spec, def) : -1;
-                string paint = def != null ? (Showroom.PaintName(def, skin) ?? Paint.LabelOf(def, skin)) : "";
+                // (a colour's name where the model's sheet is named for one; a sheet named for its file is FACTORY)
+                string paint = def != null ? (Showroom.PaintName(def, skin) ?? "FACTORY") : "";
                 var cells = new List<string[]>
                 {
                     new[] { paintRow ? "DRIVE" : "DRIVETRAIN", spec.drv + "  " + DriveSide.Label(spec.id) },

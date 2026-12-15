@@ -4836,7 +4836,7 @@ namespace PSXRacing.LifeSim
             // Round MENUS-1214 part B: with the car pictures on (LAB "dealerpics"), the list is CARDS in two
             // columns, each with the picture of the model that car is given (CarPics).
             bool cards = house && DealerPics.On;
-            const float CardH = 58f, CardPitch = 62f, CardGap = 10f;
+            const float CardH = 72f, CardPitch = 76f, CardGap = 10f;
             int cardRows = cards ? ListRowsThatFit(y - 46f, CardPitch, CardPitch - CardH) : 0;
             int perPage = cards ? cardRows * 2 : house ? ListRowsThatFit(y - 46f, RowPitch, RowPitch - RowH) : DebugCarsPerPage;
             int pages = Mathf.Max(1, Mathf.CeilToInt(pool.Count / (float)perPage));
@@ -4877,12 +4877,15 @@ namespace PSXRacing.LifeSim
                 float L = -cardW * 0.5f, picH = CardH - 8f, picW = Mathf.Round(picH * 1.6f);
                 LotPicFill(LotPicture(b.transform, L + 4f, -5f, picW, picH), spec);
                 float tx = L + picW + 14f, tw = cardW - picW - 22f;
-                var nameT = MenuKit.Label(b.transform, spec.name, 20, new Vector2(0.5f, 1f), new Vector2(tx, -4f),
-                    TextAnchor.MiddleLeft, Color.white, tw, 26f, bold: true);
-                LotFit(nameT, tw);
-                var factT = MenuKit.Label(b.transform, CarSpec.ToHp(spec.hp) + " hp · " + spec.drv + " · " + DriveSide.Label(spec.id) +
-                    " · " + spec.modelYear + " · " + MenuKit.Money(spec.price), 20, new Vector2(0.5f, 1f), new Vector2(tx, -29f),
-                    TextAnchor.MiddleLeft, MenuKit.Dim, tw, 26f);
+                // Three lines, as the dealer's cards: the maker and model, the grade, the figures (no name is cut).
+                LotNameLines(spec.name, out string cardModel, out string cardGrade);
+                LotFit(MenuKit.Label(b.transform, cardModel, 20, new Vector2(0.5f, 1f), new Vector2(tx, -2f),
+                    TextAnchor.MiddleLeft, Color.white, tw, 24f, bold: true), tw);
+                if (cardGrade.Length > 0)
+                    LotFit(MenuKit.Label(b.transform, cardGrade, 20, new Vector2(0.5f, 1f), new Vector2(tx, -24f),
+                        TextAnchor.MiddleLeft, Color.white, tw, 24f), tw);
+                var factT = MenuKit.Label(b.transform, DebugCarFacts(spec), 20, new Vector2(0.5f, 1f), new Vector2(tx, -46f),
+                    TextAnchor.MiddleLeft, MenuKit.Dim, tw, 24f);
                 LotFit(factT, tw);
             }
             for (int i = start; !cards && i < end; i++)
@@ -4898,6 +4901,10 @@ namespace PSXRacing.LifeSim
             if (house)
                 ListPagerFoot(debugCarPage, pages, pool.Count, end - start, d => { debugCarPage += d; Rebuild(); });
         }
+        /// <summary>A debug card's line of figures: power, drivetrain, drive side, year, list price.</summary>
+        static string DebugCarFacts(CarSpec spec) =>
+            CarSpec.ToHp(spec.hp) + " hp · " + spec.drv + " · " + DriveSide.Label(spec.id) + " · " + spec.modelYear + " · " + MenuKit.Money(spec.price);
+
         /// <summary>Put a catalog car in the garage for nothing and drive it.</summary>
         void GrantCar(CarSpec spec)
         {
