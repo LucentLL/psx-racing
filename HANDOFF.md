@@ -70,6 +70,18 @@ Commits on top of f288f9f8: 871a08d8 (the ease, three passes, the touch plan / c
 
 The literal whole-city run, for whoever has the hour: `$env:PSX_SANDBOX='<sandbox>'; $env:PSX_BUILD_TARGET='StandaloneWindows64'; $env:PSX_CITY_CACHE='0'; tools\city-linegate.ps1 -Sandbox <sandbox> -Source <worktree> -Tag new`, and the same with `$env:PSX_CITY_STEPFIX='0'` and `-Tag old`; the report is `<sandbox>\city_linegate.txt` / `.csv`.
 
+**The edit-mode self-test** (`tools\sandbox-selftest.ps1`, PSX_SANDBOX and PSX_BUILD_TARGET=StandaloneWindows64 set, PSXPerf2 with the branch mirrored; FAIL-start / ok-start lines of `PSXRacing_selftest_log.txt`):
+
+| | FAIL-start lines | ok-start lines |
+|---|---|---|
+| PC125's code (the coordinator's run this morning) | 96 | 5,843 |
+| 9cee607d | 97 | 5,844 |
+| 5f3b97a0 (the row's name shortened) | **96** | **5,845** | |
+
+The one more FAIL was round 1's own LAB row: `row stepfix (BuiltIn): a plain upper-case name, a line to look at, its variables and statics` - its name RAMPS LEVEL WITH THEIR ROAD is 27 characters and the check allows 26 (f288f9f8 has this FAIL too). Renamed RAMPS LEVEL WITH THE ROAD (5f3b97a0) and run again: that line now reads ok. The two more ok lines than PC125 are the row's own two checks (the second: `built-in row stepfix cannot be flipped at run time`). **No more FAIL lines than PC125: MET at 5f3b97a0.** Which 96 lines PC125 fails was not compared line by line (no log of that run was at hand); the only FAIL line of this run that names anything of this round is the row's.
+
+**CityAudit's FAIL lines: NOT RUN** (the sandbox time left went to the probe of the worst new grade break and the self-test's second run). OLD | NEW, about 10 - 15 minutes each: `$env:PSX_BUILD_TARGET='StandaloneWindows64'; $env:PSX_CITY_CACHE='0'; & 'C:\Program Files\Unity\Hub\Editor\6000.5.5f1\Editor\Unity.exe' -quit -batchmode -projectPath <sandbox> -executeMethod PSXRacing.EditorTools.CityAudit.Run -logFile <sandbox>\cityaudit.log -accept-apiupdate`, then count the lines of `<sandbox>\city_audit.txt` that hold FAIL; OLD the same with `$env:PSX_CITY_STEPFIX='0'`.
+
 ### R2.3 What reads a road's height at run time (read in the code; no run)
 The fix lives in the drawn profile (`Edge.vS / vY`, read through `Edge.YAt`); the stations (`stS / stY`) keep the solve's values. Every consumer below was found by `grep` over `Assets/PSXRacing/Scripts` for `.YAt(`, `nodeY[`, `.stY`, `StationYAt(`, `MeasuredYAt(`, `.mY`, `.stSag`, `.SagAt(`, `.vS`, `.vY`.
 
