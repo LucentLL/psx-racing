@@ -2,6 +2,230 @@
 
 The owner, 12-15 07:13 on PC125 (University City Circuit, CltC7): "Some intersections look like they were involved in an earthquake." His picture (`Reference_Photos/Owner_Reports/2026-12-15_PC125_floating_rails_broken_junctions/2_...webp`) is the one-lane slip from University City Boulevard (westbound) to North Tryon Street (northbound), graph edge **e13224**, seen from about s 51 m looking BACK east along the slip toward where it leaves the boulevard (node n5555; game x 5570-5595, z 11808-11816; 35.29085, -80.75625). All work here is edit mode on PSXPerf2; nothing was built, baked or played.
 
+## ROUND 3 (12-15 10:37 on, same branch, commits on top of dcf00d21; edit mode only on PSXPerf2)
+Commits on top of dcf00d21: 6deb0ae0 .. 86d182d6 (the round's code, in steps; **86d182d6 is the last commit that changes ROAD code and every measurement of this round named NEW was made on it**: the census, the tile A/B line gate, the 17 extra tiles, the probes and frames, CityAudit, the self-test), bb269bec (a comment only), then the HANDOFF commit. Code touched: `Scripts/City/CityElevation.VSmooth.cs`, `Editor/CityRefSpots.Steps.cs`, `tools/city-steps-sheet.ps1` (a three-frame mode). New env switches, all inside `PSX_CITY_STEPFIX` (default ON): `PSX_CITY_STEPFIX_ENDS` (default ON, `0` = every end and span as round 2 drew it), `PSX_CITY_STEPFIX_NODEW` (default OFF), `PSX_CITY_STEPFIX_HUMP` (6), `PSX_CITY_STEPFIX_SHARE` (0.75). No LAB row was added; `PSX_CITY_STEPFIX_TOUCH` stays OFF with no LAB row.
+
+**The answers first.**
+- Does the tile A/B meet the gate? **No, not in full.** STEP 2,005 (PC125 2,022; round 2 2,088): met. No other class over PC125 but two: SURFACE 202 against 199 and CONT 1,949 against 1,948, not met, the same places as round 2 (R3.2). New STEP rows with no PC125 row within 25 m: **56** (round 2: 105; the target was 0): not met, every one listed in R3.2 with its size against the limit and its reason. Two of them are over 3 limits (e16110 3.7 %, e5230 3.4 %), both as round 2 left them.
+- Is the n6152 hump gone? **Yes.** The gate has no row within 60 m of the node (round 2: 8.6 % and 1.6 %; PC125: none). Past the node the ramp climbs 3.9 % in its first 10 m and 4.1 % in its first 20 m (PC125 5.5 % and 6.0 %; round 2 10.9 % and 7.6 %). Pictures `n6152_k1_OLD_R2_NEW.png`, `n6152_k2_OLD_R2_NEW.png`.
+- The owner's slip e13224 is level with the boulevard as round 1 left it (0.000 m at every station to s 46.4; `owner_R1_NEW_nochange.png`).
+- CityAudit OLD | NEW: run as far as the end of its tree audit in both (over 30 minutes each here; my wrapper allowed 25): FAIL lines 25 | 25, the same checks, none changed state; one roadside figure better (verge steps 87 | 85), one worse (faces 6 | 7: a 9 cm face on link e2865). Self-test: 96 FAIL-start / 5,845 ok-start (round 2 the same). R3.2.
+- The steps the fix closes: the seat census is 192 stations at 95 branch ends more than 3 cm off (round 2: 148 at 66; PC125: 2,484 at 1,263). The 30 branch ends of items 1b and 1c are listed in R3.6: 15 weighted because their bend would be a hump, 15 parted when first read and left because their ease does not fit.
+- THE BUILD NEEDS: a full city re-bake (`Scripts\City` changed), nothing else. Not merged, not built, not played: every check is an edit-mode batch job on PSXPerf2.
+- Sandbox note: at 10:47 I took the PSXPerf lock before the coordinator's message that it goes to RAIL-1215; I released it within the minute. Nothing was mirrored or run there.
+
+### R3.1 What changed: the ends and the spans between two runs, by the line gate's own measure
+Round 2 held an end that is not carried on its node, so whatever the station beside it was corrected by was taken up inside the span between them; and between two runs it eased both corrections inside whatever metres lay between. Both are now READ before they are drawn, as the line gate reads a grade break: |2 g(10 m) - g(20 m)| every metre along the chain a painted line runs on through the node (the other edge of a two-arm node; at a junction the arm that goes most nearly straight on, within 35 degrees), only where the gate can read (20 m or more inside the drawn ribbon, not under a junction's fan), on PC125's profile, on the profile as it stands and with the plan. A stretch whose plan reads no worse than PC125 does within 12 m, than it reads now, than its host reads there (a branch on its host's surface has its host's own breaks), or than 0.75 of the limit of the road's speed, **stays exactly as round 2 drew it**. One that does not:
+- (a) an END is eased THROUGH a two-arm node into the edge before it: the node moves with the ease and the other edge takes its tail (up to 120 m, never onto a station that follows a host or stands on structure), C1 at the control (the grade the correction has there goes on), over the shortest of 40 / 50 / 60 / 70 / 80 / 90 / 110 / 130 / 160 / 200 / 250 m that fits (never under 150 m a metre of change);
+- (b) a station between the run and the node that the FIRST pass read as parted (over 0.45 m off) is taken with the run only if the end's ease then fits; otherwise it is no control in any pass, also when its neighbour's correction has brought it inside the limit (round 2 took 33 of PC125's 38 that way). The census lists what is left: reason "4d";
+- (c) where no ease fits: a bend that would be a HUMP (over 6 limits of the road's speed: 5.4 % at 35 mph) is traded for part of PC125's step. The correction is WEIGHTED from nothing (at the node, or 60 m past the control at most) to the whole of it over the shortest of 30 / 45 / 60 / 90 / 130 / 180 / 250 / 350 / 500 m that fits; the stations inside that length keep part of PC125's step (the census lists them: reason "4c still stepped, as PC125"). A lesser bend keeps its whole correction on the best ease there is;
+- a SPAN between two runs is drawn again with each control eased to nothing on its own (C1), and weighted the same way when it would be a hump.
+- An edge on structure keeps round 2's ends, and so does an end or span whose plan could reach a deck. `PSX_CITY_STEPFIX_ENDS=0` = every end and span as round 2 drew them (checked on 86d182d6 at 13:17: 148 stations at 66 branch ends, 1,161 edges, 870,331 knots, lowered 0.85 m at e8003, and the list of branch ends still off is round 2's row for row).
+What the reading decided, over the three passes of the final code (the census tool prints it; `r3\m2\c\planlog_new.tsv` has every place): 98 ends and 20 spans eased again and fitting; 20 ends eased through a two-arm node and fitting (n6152 the first: 110 m, the node 0.70 m up; the tool's counter of ends whose ease goes through a node reads 41 over the three passes, the others carry one of the labels below); 10 stations first read as parted taken with an end's ease that fits; 2 ends and 44 spans weighted (a hump); 121 ends and 46 spans on a better ease that still reads over PC125 (kept whole, under the hump limit); 28 ends and 86 spans as round 2 because nothing reads better.
+
+**Item 1c to the letter was built, measured and turned OFF** (`PSX_CITY_STEPFIX_NODEW=1` brings it back). Weighting EVERY end that a node stops the ease of (commit 37240f56, census `r3\c1`): 840 ends weighted, the seat census 148 stations at 66 branch ends -> **488 at 331**, and only 15 of the 339 ends of its first pass lie within 40 m of one of the gate's 99 new places of round 2. The bend at a junction's node lies under the junction's fan (the ribbon is trimmed back from the node; the gate reads a grade break only 20 m or more inside a continuous pavement edge), so that weighting reopened 265 branch ends for almost nothing the gate reads. The final code reads only where the gate can (20 m inside the drawn ribbon), weights a bend only when it would be a hump (over 6 limits: 5.4 % at 35 mph), and keeps a lesser bend whole. Seen from the driver's eye in round 2's frames, the 3.7 % bend at e16110 does not show; the 8.6 % at n6152 does.
+
+**The solve's own reading is not the gate.** The census tool now prints the solve's forecast of new grade breaks (`NewBreakCensus`: its reading along each changed edge's chain). Checked against round 2's gate: of the gate's 99 new places 58 had a forecast row within 25 m; of the forecast's 166 rows 66 lay within 25 m of a gate place. The gate reads the middle of the BUILT ribbon along pavement-edge strands, which start and stop where a ribbon is clipped against its host; the solve reads its own centreline profile. That is why 56 rows are left and why "target 0" was not reachable from the profile alone in this round.
+
+### R3.2 The gates, OLD | round 2 | NEW
+**The line gate by class** (`tools\city-linegate.ps1`, StandaloneWindows64, the gate's own `PSX_LG_TILES` A/B on the same 1,856 tiles as round 2; PSXPerf2). OLD and round 2 are round 2's runs of this morning (OLD 10:03, round 2 09:53, the same sandbox); NEW is 86d182d6 at 12:09. That the sandbox still reads the same was checked: the seat census of today's code with `PSX_CITY_STEPFIX_ENDS=0` is round 2's to the digit (148 stations at 66 branch ends, 1,161 edges, 2,551 stations, 870,331 knots; at 11:50 on 37240f56 and again at 13:17 on 86d182d6). The OLD and round 2 gate runs were NOT repeated in round 3.
+
+| class | OLD (PC125) | round 2 (9cee607d) | NEW (86d182d6) | |
+|---|---|---|---|---|
+| SHIFT | 1,269 | 1,268 | 1,268 | |
+| SJOG | 1,191 | 1,188 | 1,188 | |
+| KINK | 1,340 | 1,331 | 1,329 | |
+| WIDTH | 365 | 364 | 364 | |
+| CONT | 1,948 | 1,949 | 1,949 | **+1 over OLD** |
+| SURFACE | 199 | 202 | 202 | **+3 over OLD** |
+| JUNCTION | 348 | 348 | 348 | |
+| MEDIAN | 38 | 37 | 37 | |
+| STEP | 2,022 | 2,088 | **2,005** | under OLD |
+| BARRIER | 645 | 642 | 638 | |
+| BRIDGE | 9 | 9 | 9 | |
+
+- **The tiles a new correction touches beyond the 1,856**: 17 (`r3\tiles_extra.txt`; an ease's tail on the edge before a two-arm node). OLD | NEW there, both run today: SHIFT 7 | 7, SJOG 3 | 3, KINK 3 | 3, WIDTH 2 | 2, CONT 30 | 30, SURFACE 4 | 4, STEP 5 | 5, the rest 0 | 0, and the same STEP rows. No tile of the 1,856 dropped out.
+- **STEP: MET** (2,005 <= 2,022). 82 of PC125's STEP rows have no NEW row within 25 m.
+- **SURFACE +3 and CONT +1: NOT MET, unchanged from round 2.** The three SURFACE rows are "two roads' pavement drawn over each other at one level" for 2 - 3 m: e12203 Steele Creek Road s 8.9, x -13920.3 z -2673.0 (35.160508,-80.970701); ramp e3954 s 10.4, x 6076.1 z 19677.6 (35.361625,-80.750917); ramp e10715 s 28.9, x 190.4 z -13527.2 (35.062838,-80.815607). They are NOT new faults: the gate makes a SURFACE row out of a sharp move of a line when a third of it lies under another road's ribbon within 0.6 m in height (`LgSharpReading`), and PC125 has the same sharp moves at the same three spots as SHIFT / SJOG rows (e3954 s 9.5 "lane-drop taper" 0.1 m away; e5087 s 37.1 "through lanes shift" 11 m away; e10715 s 29.8 "lane-add taper" 11 m away): the ramp's square ribbon end lay over its road in PC125 too, more than 0.6 m off it; now the two are level and the gate names the patch. SHIFT and SJOG fell by 1 and 3. **A plan clip of the ribbon end is not a small hunk** (a ribbon's ends come from `CityMeshes.ComputeTrims` / `JunctionTrims` / `SurfaceTrims` and the branch clip of the tile build, some 700 lines): not done. CONT: ramp e5087's edge line crosses Steele Creek Road's (the first SURFACE place); a lane line of e5024 Oakdale Road ends at a joint, x -8550.4 z 16400.9 (35.332140,-80.911679), not explained; one IBM Drive row gone.
+- **CityAudit, OLD | NEW: RUN, but only as far as the end of its tree audit (both stopped at the same line).** `CityAudit.Run`, default scope, PSXPerf2, NEW 12:21 - 12:51 and OLD (`PSX_CITY_STEPFIX=0`) 12:51 - 13:07. The audit takes over 30 minutes here (its sign audit builds some thousand tiles and had not ended after 14 minutes); my wrapper's budget was 25, so I stopped my own two jobs at the same check line ("the city kit's sign material wears the atlas...", the second line of the sign audit) and compared the logs (`r3\m2\audit\cityaudit_steps_old.log`, `cityaudit_steps_new.log`, `audit_old_new.txt`; `r3\auditcmp.js`). **Not run in either: the rest of the sign audit, the short-barrier census, the budget probe; no `city_audit.txt` was written.**
+  - Check lines in both: 145. **FAIL lines: OLD 25 | NEW 25, the same 25 checks; no check changed state.**
+  - Two FAIL lines changed their figure. "every grounded edge meets its verge within 0.05 m (roadside audit)": 87 of 77,119 points | **85** of 77,068. "no face stops the body box coming back onto a grounded edge (roadside audit)": 6 | **7**: the six of OLD are all there, the one more is a 9 cm face on the right edge of link e2865 at s 340 (x 2680.6, z 1978.6; about 35.20236, -80.78824), where its clip against East Independence Expressway begins (the audit's own row; not looked at in a frame).
+  - ok lines that moved: the overlap census "ribbon inside another ribbon at a height between 0.25 and 4.6 m" 388 m in 35 pairs | **212 m in 24 pairs** (ramp beside road 264 | 80 m; the owner's slip e13224 / University City Boulevard, 16 m at 0.34 m in OLD, is off the list); "route uptown path grade stays drivable" 10.0 % | 9.8 %; "no crest on a route sharper than R 400 m" sharpest R 940 | 919 m.
+  - Report lines (no ok / FAIL) worth a look: the merge zones' "SEAT: |ramp - host| height at N" in scope p50 0.009 / max 0.298 m | 0.009 / **0.096 m**; city-wide p50 0.007 / max 0.353 m | 0.006 / **max 0.463 m** (the zone is not named by the audit and was NOT found: open). Coverage, coplanar "gore / road" m2: T1 1,201 | 1,286, T2 727 | 723, T3 80.5 | 90.1 (a ramp level with its road now shares its gore's plane; pairs over 2 m2 T1 155 | 157).
+- **Self-test on the final code**: `tools\sandbox-selftest.ps1` on the mirrored 86d182d6 (bb269bec differs by a comment), 13:07 - 13:16: **96 FAIL-start lines / 5,845 ok-start lines** (round 2 at 5f3b97a0: 96 / 5,845; PC125: 96 / 5,843), "SELF-TEST FAILED (94)". 95 of the 96 FAIL lines are round 2's to the letter; the one that differs is "the release budget's set and the labels agree" (got 115 where round 2 got 114): a count of labelled assets in the sandbox, which another round used in between; nothing of this round touches it (not looked into further).
+- **New STEP rows with no PC125 row within 25 m: 56 (round 2: 105). Target 0: NOT MET.** All 56 are grade breaks. 49 of them round 2 had too; 7 have no round-2 row within 25 m (three of those, on I-485 where the limit is 0.2 %, sit 28 - 32 m from a PC125 or round-2 row of the same place). By size against the limit: 46 under 1.5x, 5 at 1.5 - 2x, 3 at 2 - 3x, 2 over 3x. By what the reading did on the row's own edge:
+  - 28 are bends the solve read and KEPT WHOLE (19 ends and 4 spans on a better ease that still reads over PC125, 5 spans as round 2): under the hump limit, in open road. Trading them for the step is `PSX_CITY_STEPFIX_HUMP` (6 -> 1); it was not done because the owner's own slip is such a span (its far end reads 2.9 % by the solve, the gate does not read it) and the solve cannot tell which of them the gate reads. The two worst are of this kind: **e16110** (16 m between two roads, 3.7 %) and **e5230** (24 m between two roads, 3.4 %).
+  - 19 are runs round 2 drew and the solve read as fitting (0.75 of the limit or PC125's own reading); the gate reads them at 1.0 to 1.4 times their limit. `PSX_CITY_STEPFIX_SHARE` (0.75 -> 0.5) is the lever; not measured.
+  - 7 have no corrected station of their own edge within 60 m (two on I-485 beside a corrected ramp, 0.50 % and 0.23 % against 0.2 %; five on streets at 1.0 to 1.5 times their limit): a neighbour's ease, or a PC125 row just over 25 m off; not looked at one by one.
+  - 1 span eased again and read as fitting (gate 1.3 %); 1 end eased through a two-arm node whose tail runs onto I-485 (e10063, 0.203 % against 0.2 %): an ease should not be carried onto a road with a stricter limit (not changed in this round).
+  All 56 (edge, road, s: game x, z (lat, lon), the gate's reading against its limit; the reason), also `r3\m2\step_gained_reasons.txt`:
+- e16110 (ramp) s 51.1: 11514.5, -6691.1 (35.124352,-80.691142) 3.745 % against 0.9 % at 35 mph (4.2x); span as round 2: nothing reads better, the solve read 2.5 %
+- e5230 (ramp) s 37.5: -3552.7, 18087 (35.347313,-80.856748) 3.424 % against 0.9 % at 35 mph (3.8x); span as round 2: nothing reads better, the solve read 3.3 %
+- e1846 I-485 s 428: 7901, -10626.3 (35.088941,-80.730858) 0.497 % against 0.2 % at 70 mph (2.5x) [not in round 2]; no corrected station of this edge within 60 m: a PC125 row 25 - 35 m off, or a neighbour's ease
+- e16387 (unnamed) s 88.8: 18050.1, -16953.8 (35.032005,-80.619308) 1.8 % against 0.8 % at 40 mph (2.3x); end on a better ease, still over PC125 (kept whole), 18.8 m, the solve read 2.5 %
+- e369 (ramp) s 460.9: -2541, 6972.9 (35.247304,-80.845629) 1.954 % against 0.9 % at 35 mph (2.2x); end on a better ease, still over PC125 (kept whole), 60 m, the solve read 2.1 %
+- e369 (ramp) s 474.7: -2538.1, 6986.6 (35.247428,-80.845597) 1.797 % against 0.9 % at 35 mph (2.0x); end on a better ease, still over PC125 (kept whole), 60 m, the solve read 2.1 %
+- e4137 (ramp) s 68.5: 10758.8, 24222.3 (35.402520,-80.699448) 1.423 % against 0.9 % at 35 mph (1.6x); span as round 2: nothing reads better, the solve read 1.1 %
+- e294 (ramp) s 31.9: 8657.1, 16399.3 (35.332126,-80.722548) 1.379 % against 0.9 % at 35 mph (1.5x); end on a better ease, still over PC125 (kept whole), 50 m, the solve read 1.4 %
+- e5859 Chestnut Lane s 11.2: 10865.9, -12693 (35.070344,-80.698271) 1.221 % against 0.8 % at 40 mph (1.5x); no corrected station of this edge within 60 m: a PC125 row 25 - 35 m off, or a neighbour's ease
+- e260 (ramp) s 764.2: -1963, -13301.6 (35.064868,-80.839276) 1.351 % against 0.9 % at 35 mph (1.5x); end on a better ease, still over PC125 (kept whole), 60 m, the solve read 0.9 %
+- e8100 (ramp) s 348.3: 7996.6, 18172.9 (35.348085,-80.729808) 1.32 % against 0.9 % at 35 mph (1.5x); span on a better ease, still over PC125 (kept whole), 50 m, the solve read 0.8 %
+- e360 (ramp) s 46.7: -2604.7, 9912.4 (35.273755,-80.846329) 1.319 % against 0.9 % at 35 mph (1.5x); span eased again, fits, 70 m, the solve read 1.8 %
+- e5153 (unnamed) s 33.4: -19098.5, -16761.2 (35.033738,-81.027616) 1.587 % against 1.103 % at 25 mph (1.4x); span on a better ease, still over PC125 (kept whole), 160 m, the solve read 1.5 %
+- e149 (ramp) s 101.5: -9987.2, -5114.7 (35.138536,-80.927471) 1.282 % against 0.9 % at 35 mph (1.4x); end on a better ease, still over PC125 (kept whole), 80 m, the solve read 1.2 %
+- e2786 Clanton Road s 28.7: -6871.9, 2160.3 (35.203999,-80.893230) 1.131 % against 0.8 % at 40 mph (1.4x); its own run on e2755 (PC125 NaN m) as round 2 drew it: the solve read it as fitting
+- e10463 Youngblood Road s 59.3: -17038.6, -10069.8 (35.093949,-81.004975) 0.968 % against 0.705 % at 45 mph (1.4x); its own run on e10462 (PC125 NaN m) as round 2 drew it: the solve read it as fitting (its forecast reads the row too)
+- e4833 Concord Parkway South s 52: 10877.3, 17671.1 (35.343570,-80.698145) 0.675 % against 0.494 % at 55 mph (1.4x); the run of e4835 on it (PC125 NaN m) as round 2 drew it: the solve read it as fitting
+- e2928 (ramp) s 121: 17070, 1598.3 (35.198942,-80.630080) 1.188 % against 0.9 % at 35 mph (1.3x); end on a better ease, still over PC125 (kept whole), 60 m, the solve read 1.0 %
+- e2904 (ramp) s 185.9: -7279.9, 6779.7 (35.245566,-80.897715) 1.157 % against 0.9 % at 35 mph (1.3x); end on a better ease, still over PC125 (kept whole), 60 m, the solve read 1.1 %
+- e11736 I-485 s 413.2: -2004.2, -13294.2 (35.064934,-80.839728) 0.253 % against 0.2 % at 70 mph (1.3x); the run of e260 on it (PC125 NaN m) as round 2 drew it: the solve read it as fitting
+- e3968 (ramp) s 41.1: 8461.6, -4160 (35.147127,-80.724696) 1.135 % against 0.9 % at 35 mph (1.3x); its own run on e7236 (PC125 NaN m) as round 2 drew it: the solve read it as fitting
+- e9985 I-485 s 99.6: 2202.2, 20504.5 (35.369066,-80.793495) 0.246 % against 0.2 % at 70 mph (1.2x) [not in round 2]; the run of e9815 on it (PC125 NaN m) as round 2 drew it: the solve read it as fitting
+- e326 (ramp) s 104.9: -2432.6, 9213 (35.267462,-80.844437) 1.097 % against 0.9 % at 35 mph (1.2x); end on a better ease, still over PC125 (kept whole), 60 m, the solve read 1.0 %
+- e12873 Eastway Drive s 54.9: 3396, 4048.2 (35.220987,-80.780374) 0.85 % against 0.7 % at 45 mph (1.2x); its own run on e12875 (PC125 NaN m) as round 2 drew it: the solve read it as fitting
+- e9061 Alexandriana Road s 6.3: -3421.3, 20244.5 (35.366726,-80.855304) 0.843 % against 0.705 % at 45 mph (1.2x); span as round 2: nothing reads better (on e5450 beside it), the solve read 5.4 %
+- e6043 North Davidson Street s 23.2: -1401.5, 4660.7 (35.226498,-80.833105) 1.297 % against 1.103 % at 25 mph (1.2x); its own run on e6369 (PC125 NaN m) as round 2 drew it: the solve read it as fitting
+- e19072 IBM Drive s 55.8: 3767.5, 13621.8 (35.307134,-80.776290) 1.058 % against 0.904 % at 35 mph (1.2x); its own run on e19073 (PC125 NaN m) as round 2 drew it: the solve read it as fitting (its forecast reads the row too)
+- e3655 I-485 s 178.8: 17036.1, 1647.4 (35.199384,-80.630452) 0.234 % against 0.2 % at 70 mph (1.2x) [not in round 2]; no corrected station of this edge within 60 m: a PC125 row 25 - 35 m off, or a neighbour's ease
+- e3281 Farm Pond Lane s 21.8: 7184.5, 1961.8 (35.202213,-80.738734) 1.046 % against 0.9 % at 35 mph (1.2x); end on a better ease, still over PC125 (kept whole), 9.2 m, the solve read 1.3 %
+- e21916 Hopedale Avenue s 362.3: -1386.5, 1355.5 (35.196758,-80.832940) 1.277 % against 1.1 % at 25 mph (1.2x); no corrected station of this edge within 60 m: a PC125 row 25 - 35 m off, or a neighbour's ease
+- e12675 Morris Field Drive s 18.3: -8654.7, 4225.8 (35.222585,-80.912825) 1.041 % against 0.9 % at 35 mph (1.2x); its own run on e6712 (PC125 NaN m) as round 2 drew it: the solve read it as fitting
+- e2555 (ramp) s 398.3: -13642.3, 7989.1 (35.256449,-80.967646) 1.041 % against 0.9 % at 35 mph (1.2x); its own run on e14791 (PC125 NaN m) as round 2 drew it: the solve read it as fitting (its forecast reads the row too)
+- e23446 (unnamed) s 22.7: -2776.1, 5821 (35.236939,-80.848212) 1.355 % against 1.2 % at 15 mph (1.1x); its own run on e23471 (PC125 NaN m) as round 2 drew it: the solve read it as fitting
+- e18510 South Boulevard s 55.9: -5311.6, -1303.8 (35.172828,-80.876081) 1.019 % against 0.904 % at 35 mph (1.1x); its own run on e16714 (PC125 NaN m) as round 2 drew it: the solve read it as fitting
+- e12140 Golf Links Drive s 39.2: 4324.6, -14464.1 (35.054407,-80.770167) 1.014 % against 0.9 % at 35 mph (1.1x); its own run on e12762 (PC125 NaN m) as round 2 drew it: the solve read it as fitting
+- e5161 East Woodlawn Road s 37: -2707.1, -1365.8 (35.172270,-80.847454) 1.018 % against 0.904 % at 35 mph (1.1x); span as round 2: nothing reads better (on e10194 beside it), the solve read 4.5 %
+- e348 (ramp) s 346.6: -3221.1, 6860.1 (35.246289,-80.853104) 1.011 % against 0.9 % at 35 mph (1.1x); end on a better ease, still over PC125 (kept whole), 250 m, the solve read 1.0 %
+- e306 (ramp) s 366.6: 567.6, -13416.6 (35.063833,-80.811462) 1.008 % against 0.9 % at 35 mph (1.1x); span on a better ease, still over PC125 (kept whole), 90 m, the solve read 1.2 %
+- e369 (ramp) s 414.8: -2557.4, 6929.3 (35.246912,-80.845809) 1.008 % against 0.9 % at 35 mph (1.1x) [not in round 2]; end on a better ease, still over PC125 (kept whole), 60 m, the solve read 2.1 %
+- e2892 (ramp) s 893.6: 10339.3, 13879.8 (35.309454,-80.704058) 1.006 % against 0.9 % at 35 mph (1.1x); end on a better ease, still over PC125 (kept whole), 200 m, the solve read 1.0 %
+- e7848 South Boulevard s 36.5: -5361.9, -4511.9 (35.143960,-80.876634) 0.894 % against 0.805 % at 40 mph (1.1x); its own run on e7851 (PC125 NaN m) as round 2 drew it: the solve read it as fitting
+- e369 (ramp) s 414.3: -2551.7, 6927.1 (35.246893,-80.845746) 0.99 % against 0.9 % at 35 mph (1.1x) [not in round 2]; end on a better ease, still over PC125 (kept whole), 60 m, the solve read 2.1 %
+- e2433 (ramp) s 46.3: -3944.8, 4801.1 (35.227762,-80.861058) 0.989 % against 0.9 % at 35 mph (1.1x); end on a better ease, still over PC125 (kept whole), 48.7 m, the solve read 1.0 %
+- e1084 (ramp) s 150.1: 14449, 7845.9 (35.255160,-80.658889) 0.987 % against 0.9 % at 35 mph (1.1x); end on a better ease, still over PC125 (kept whole), 80 m, the solve read 1.0 %
+- e10252 Wilkinson Boulevard s 6.1: -13203.7, 5994.6 (35.238501,-80.962824) 0.765 % against 0.7 % at 45 mph (1.1x); no corrected station of this edge within 60 m: a PC125 row 25 - 35 m off, or a neighbour's ease
+- e294 (ramp) s 72.9: 8693, 16416.6 (35.332282,-80.722154) 0.978 % against 0.9 % at 35 mph (1.1x) [not in round 2]; end on a better ease, still over PC125 (kept whole), 50 m, the solve read 1.4 %
+- e1496 (ramp) s 54.2: -2052.7, 3334.9 (35.214569,-80.840262) 0.975 % against 0.9 % at 35 mph (1.1x); end on a better ease, still over PC125 (kept whole) (on e10534 beside it), 74 m, the solve read 0.7 %
+- e347 (ramp) s 349.1: -6194.3, -521.8 (35.179865,-80.885783) 0.968 % against 0.9 % at 35 mph (1.1x) [not in round 2]; span on a better ease, still over PC125 (kept whole), 250 m, the solve read 0.9 %
+- e23444 (unnamed) s 23.2: -2807.6, 5942.6 (35.238033,-80.848559) 1.176 % against 1.1 % at 25 mph (1.1x); its own run on e23469 (PC125 NaN m) as round 2 drew it: the solve read it as fitting
+- e11402 (ramp) s 80.8: 919.8, 10370.7 (35.277879,-80.807590) 0.951 % against 0.9 % at 35 mph (1.1x); its own run on e6240 (PC125 NaN m) as round 2 drew it: the solve read it as fitting
+- e23598 Armory Drive s 5.3: -1021.8, 3889.6 (35.219560,-80.828931) 1.153 % against 1.1 % at 25 mph (1.0x); no corrected station of this edge within 60 m: a PC125 row 25 - 35 m off, or a neighbour's ease
+- e4463 (ramp) s 92.2: -15613.5, 6349.4 (35.241694,-80.989312) 0.929 % against 0.9 % at 35 mph (1.0x); end on a better ease, still over PC125 (kept whole), 98.7 m, the solve read 0.9 %
+- e196 (ramp) s 221.6: -1846, 3431.9 (35.215441,-80.837990) 0.922 % against 0.9 % at 35 mph (1.0x); its own run on e2351 (PC125 NaN m) as round 2 drew it: the solve read it as fitting
+- e10063 I-485 s 991.3: 5893.7, 19888.9 (35.363526,-80.752921) 0.203 % against 0.2 % at 70 mph (1.0x); end eased through a two-arm node (on e9979 beside it), 50 m, the solve read 2.1 %
+- e16382 Old Charlotte Highway s 216: 18066.8, -16942 (35.032111,-80.619125) 0.81 % against 0.8 % at 40 mph (1.0x); no corrected station of this edge within 60 m: a PC125 row 25 - 35 m off, or a neighbour's ease
+- e13457 West Sugar Creek Road s 53.5: 1874.8, 16889.7 (35.336538,-80.797093) 0.801 % against 0.8 % at 40 mph (1.0x); its own run on e13455 (PC125 NaN m) as round 2 drew it: the solve read it as fitting
+
+### R3.3 The seat census on the final code
+`tools\city-steps.ps1 -Mode seats`, whole city, 86d182d6 (`r3\m2\c\seatcensus_new.txt` / `.tsv`), stations / branch ends more than 3 cm off their host: PC125 2,484 / 1,263 | round 2 148 / 66 | **NEW 192 / 95** (over 5 / 10 / 20 cm: 59 / 31 / 14 branch ends; round 2: 37 / 17 / 6). 1,160 edges put back (2,578 stations, up to 0.579 m), 8 stations held, 2 edges left whole. It rose by 44 stations at 29 branch ends: what items 1b and 1c leave.
+
+| reason | branch ends | worst m |
+|---|---|---|
+| its edge left whole (a wall between) | 3 | 1.244 |
+| structure | 37 | 0.410 |
+| held by a deck / structure bound | 4 | 0.131 |
+| junction end (the node keeps its height) | 9 | 0.289 |
+| **4c still stepped, as PC125: weighted, the bend would be a hump** | **15** | **0.388** |
+| **4d parted when first read (over 0.45 m): left, its ease does not fit** | **15** | **0.405** |
+| past the seat's end | 1 | 0.097 |
+| soft street seat (the mutual halves) | 11 | 0.136 |
+
+Cost: the drawn-profile pass of the height solve, read today on PSXPerf2 with the owner's game running on the machine: 2.7 s (PC125) -> 4.3 - 4.6 s (round 2's path) -> 5.5 s (NEW); it runs once a city load or bake; profile knots 783,601 -> 870,331 -> 885,444. Mesh size and frame time were not measured (no play mode).
+
+### R3.4 The probes, OLD | round 2 | NEW
+`tools\city-steps.ps1 -Mode probe` (profile dumps and the step scan within 45 m of each spot; `r3\m2\probe\probe_new.txt`, `probe_old.txt`; round 2's numbers from `r2\kink`). Grades are read off the drawn profile.
+
+| place | | OLD (PC125) | round 2 | NEW |
+|---|---|---|---|---|
+| **n6152**, ramp e8503 -> e4616 (two-arm node), x -2383.5 z 6292.9 (35.241186,-80.843897) | grade in the first 10 m past the node | 5.5 % | 10.9 % | **3.9 %** |
+| | grade in the first 20 m past the node | 6.0 % | 7.6 % | **4.1 %** |
+| | the ramp's last 10 m before the node | 4.5 % | 4.5 % | 3.8 % (the steepest 10 m of its last 110 m: 6.3 %) |
+| | e4616 at s 10 against I-277 | -0.537 m | +0.011 m | 0.000 m |
+| | the node | 113.015 | 113.015 | 113.713 (+0.70 m) |
+| | step metres over 3 cm within 45 m (the two eyes) | 46.9 / 48.4 | 7.8 / 7.8 | 4.9 / 4.9 |
+| | the gate's grade-break rows within 60 m | none | 8.6 %, 1.6 % | **none** |
+| **e16110**, 16 m between two roads, x 11514.5 z -6691.1 (35.124352,-80.691142) | grade s 45 - 55 / 55 - 64 / 64 - 70 | 2.1 / 1.2 / 0.8 % | 3.4 / 4.0 / 2.0 % | 3.4 / 4.0 / 2.0 % (as round 2) |
+| | step metres within 45 m | 65.5 | 26.5 | 26.5 |
+| | the gate's row | none | 3.7 % | 3.7 % (kept whole: under the hump limit) |
+| **e5230**, 24 m between two roads, x -3552.7 z 18087.0 (35.347313,-80.856748) | grade s 28 - 36 / 36 - 44 / 44 - 52 / 53 - 59 | -3.6 / -4.5 / -4.5 / -3.0 % | not probed | -2.1 / -5.0 / -6.0 / -3.2 % |
+| | step metres within 45 m | 20.1 | not probed | 17.7 |
+| | the gate's row | none | 3.4 % | 3.4 % (as round 2: kept whole) |
+| **e369**, a ramp coming down 7 % onto a level road, x -2541 z 6973 (35.247304,-80.845629) | the ramp over e8494 at s 460 / 466 / 472 | +0.538 / +0.281 / +0.101 m | not probed | +0.173 / 0.000 / 0.000 m |
+| | grade s 452 - 460 / 460 - 466 / 466 - 472 | -4.7 / -3.4 / -2.5 % | not probed | -4.3 / -2.0 / +0.4 % |
+| | step metres within 45 m | 16.1 | not probed | 9.3 |
+| | the gate's rows | none | 3.2 % | 2.0 %, 1.8 %, 1.0 % (a better ease, still over) |
+| **e294**, a ramp leaving its road, x 8657 z 16399 (35.332126,-80.722548) | the ramp against e10596 at s 30 / 40 / 50 / 60 | -0.221 / -0.485 / -0.715 / -0.962 m | not probed | 0.000 / -0.153 / -0.423 / -0.785 m |
+| | grade s 20 - 30 / 30 - 40 / 40 - 50 / 50 - 60 | -4.3 / -5.4 / -5.4 / -5.6 % | not probed | -2.3 / -4.3 / -5.8 / -6.7 % |
+| | step metres within 45 m | 28.4 | not probed | 8.1 |
+| | the gate's rows | none | 2.6 % | 1.4 % (s 32), 1.0 % (s 73: the ease's end) |
+| **the owner's slip e13224**, x 5575 z 11813 (35.290853,-80.756423) | against the boulevard at s 9 / 19 / 28 / 37 / 46 | -0.28 .. -0.33 m | 0.000 at each (round 1 the same) | 0.000 at each |
+| | step metres / tilt metres within 45 m | 18.0 / 40.3 | 3.1 / 0 (round 1) | 3.1 / 0 |
+| **e8003** (round 2's largest move), x -1708 z 3467 | over I-277 at s 188 / 198 / 218 | +0.848 / +0.519 / +0.026 m | 0.000 / 0.000 / 0.000 | +0.542 / +0.208 / 0.000 m (4d: left) |
+| | step metres / tilt metres within 45 m | 20.4 / 12.4 | 0.3 / 0 | 12.4 / 16.2 |
+| **e290** (the second largest), x -2687 z 14082 | step metres / tilt metres within 45 m | 141 / 24.6 | 19.5 / 9.1 | 42.8 / 0 |
+| **e3218** (the worst left under 1c), x 7386.5 z 8157.2 (35.257961,-80.736513) | over The Plaza at s 19 / 29 / 30; under the next road at s 34 / 38 | +0.170 / +0.489 / +0.504; -0.200 / -0.154 m | level with both (census) | +0.131 / +0.409 / +0.388; -0.088 / -0.027 m |
+| | step metres / tilt metres within 45 m | 5.6 / 18.3 | not probed | 6.7 / 3.0 |
+
+### R3.5 Pictures (EDITOR frames, each opened at full size)
+In `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\roads1215\steps\r3\sheets\` (EDITOR frames; each sheet has the zoomed crop and a LOOK FOR label and was opened at full size; NEW frames are commit 86d182d6 in every sheet):
+- `n6152_k1_OLD_R2_NEW.png`: n6152 from the ramp eye, OLD | round 2 | NEW (OLD and round 2 frames: commit 9cee607d). Round 2's hump at the node (the pavement bulges, both edge lines bend) is gone; the ramp runs up to I-277 in one line. The NEW eye stands 0.73 m higher than the other two (same x, z and heading: the eye rides at a fixed height over the ramp, and the ramp under it is 112.55 where it was 111.82), which is why I-277's lanes show on the left.
+- `n6152_k2_OLD_R2_NEW.png`: the same place from the other end (9cee607d, 9cee607d, 86d182d6). OLD under I-277 with a step along it; round 2 level and dropping to the node; NEW level and falling evenly through the node.
+- `owner_R1_NEW_nochange.png`: the owner's slip from round 1's owner's eye, round 1 NEW (f288f9f8) | NEW. **A NO-CHANGE check, and the sheet says so**: level with the boulevard in both.
+- `move_m1_OLD_NEW.png`: e8003, OLD (frame of commit 3a943133 with `PSX_CITY_STEPFIX=0`) | NEW. NEW is nearer OLD than round 2 was: the stations first read as parted are left (item 1b).
+- `move_m2_OLD_NEW.png`: e290, OLD (3a943133, `PSX_CITY_STEPFIX=0`) | NEW: the ramp down on I-77 with the gore pavement flush beside its line, as in round 2.
+- `left_w1c_OLD_NEW.png`: the worst place left stepped under 1c, link e3218 at The Plaza, OLD | NEW (both 86d182d6). The face at the nose stands in both frames, smaller in NEW: STILL STEPPED, not a no-change (0.50 -> 0.39 m).
+- `e16110_k3_OLD_NEW.png`: the worst grade-break row left (3.7 %), OLD (9cee607d) | NEW: no change from round 2; the eye does not find a hump.
+
+### R3.6 Still stepped, as PC125 (items 1b and 1c)
+The 30 branch ends items 1b and 1c leave (edge at node, against which road: game x, z (lat, lon), metres left (+ = the branch stands over); why). From `r3\m2\c\seatcensus_new.tsv`:
+- e260 at n468, against e11736 (I-485): -1981.6, -13297.0 (35.064910,-80.839481) -0.405 m; parted when first read, its ease does not fit
+- e3218 at n4493, against e3213 (The Plaza): 7386.5, 8157.2 (35.257961,-80.736513) +0.388 m; weighted: the bend would be a hump
+- e8523 at n2070, against e2150 (I-277): -2425.4, 6402.8 (35.242174,-80.844358) -0.347 m; parted when first read, its ease does not fit
+- e13311 at n13146, against e16883 (West Mallard Creek Church Road): 5846.7, 16748.2 (35.335266,-80.753437) -0.316 m; parted when first read, its ease does not fit
+- e2926 at n3316, against e10151 (I-485): 16510.0, 2235.3 (35.204674,-80.636236) -0.290 m; parted when first read, its ease does not fit
+- e4289 at n5186, against e3750 (North Josh Birmingham Parkway): -11234.6, 5588.6 (35.234848,-80.941182) +0.280 m; weighted: the bend would be a hump
+- e159 at n272, against e11555 (I-485): -2463.5, -13245.1 (35.065377,-80.844777) +0.232 m; parted when first read, its ease does not fit
+- e8003 at n2420, against e1502 (I-277): -1714.2, 3459.3 (35.215688,-80.836541) +0.209 m; parted when first read, its ease does not fit
+- e382 at n696, against e1895 (I-77): -3871.6, 5093.7 (35.230395,-80.860254) -0.196 m; parted when first read, its ease does not fit
+- e14946 at n821, against e10927 (South Tryon Street): -9878.2, -4136.1 (35.147342,-80.926274) -0.194 m; weighted: the bend would be a hump
+- e3218 at n4486, against e3213 (The Plaza): 7376.0, 8156.0 (35.257950,-80.736629) +0.131 m; weighted: the bend would be a hump
+- e3959 at n5374, against e3882 (I-485): 6673.5, 19456.4 (35.359635,-80.744350) -0.130 m; parted when first read, its ease does not fit
+- e8100 at n9786, against e8116 (unnamed): 7990.4, 18164.7 (35.348012,-80.729876) +0.122 m; parted when first read, its ease does not fit
+- e4595 at n6136, against e13430 (Idaho Drive): -5036.1, 8229.6 (35.258612,-80.873053) -0.113 m; weighted: the bend would be a hump
+- e2927 at n4139, against e10511 (I-485): 16725.8, -4553.0 (35.143591,-80.633864) -0.105 m; parted when first read, its ease does not fit
+- e5157 at n6779, against e5159 (Grand Palisades Parkway): -19304.4, -9999.6 (35.094580,-81.029879) +0.097 m; weighted: the bend would be a hump
+- e5087 at n6693, against e12203 (Steele Creek Road): -13919.0, -2653.6 (35.160682,-80.970686) +0.092 m; parted when first read, its ease does not fit
+- e8473 at n772, against e426 (Shamrock Drive): 3774.8, 5828.2 (35.237004,-80.776211) +0.078 m; weighted: the bend would be a hump
+- e4075 at n5567, against e6256 (North Tryon Street): 5476.7, 11777.5 (35.290538,-80.757504) -0.074 m; weighted: the bend would be a hump
+- e20141 at n17156, against e20133 (East John Street): 9785.8, -8965.1 (35.103889,-80.710143) +0.069 m; weighted: the bend would be a hump
+- e5641 at n7339, against e8776 (West W T Harris Boulevard): -3112.6, 18270.0 (35.348959,-80.851911) +0.064 m; parted when first read, its ease does not fit
+- e5045 at n6652, against e18445 (Pleasant Road): -13254.0, -13664.2 (35.061605,-80.963377) +0.058 m; weighted: the bend would be a hump
+- e5641 at n7340, against e8776 (West W T Harris Boulevard): -3122.2, 18268.4 (35.348945,-80.852016) +0.057 m; parted when first read, its ease does not fit
+- e4471 at n6014, against e14459 (Scott Avenue): -2907.0, 1343.7 (35.196651,-80.849651) +0.055 m; weighted: the bend would be a hump
+- e3427 at n4772, against e3424 (West Arrowood Road): -8694.7, -4922.5 (35.140265,-80.913266) -0.045 m; weighted: the bend would be a hump
+- e9833 at n619, against e2036 (I-277): -3088.5, 4243.4 (35.222743,-80.851646) -0.039 m; parted when first read, its ease does not fit
+- e3427 at n4775, against e25120 (Arrowpoint Boulevard): -8693.8, -4937.7 (35.140129,-80.913255) +0.038 m; weighted: the bend would be a hump
+- e17354 at n15487, against e17891 (Prosperity Ridge Road): 3438.3, 20896.4 (35.372593,-80.779909) +0.036 m; weighted: the bend would be a hump
+- e3847 at n5322, against e12055 (Statesville Road): -1912.8, 13989.5 (35.310442,-80.838724) +0.032 m; weighted: the bend would be a hump
+- e12434 at n3080, against e7685 (South Main Street): -18861.6, 10729.9 (35.281111,-81.025012) +0.030 m; parted when first read, its ease does not fit
+
+The worst is pictured (`left_w1c_OLD_NEW.png`): link e3218 between The Plaza and the next road, whose pavements stand 0.87 m apart in height 4 m from each other; PC125 had it 0.50 m over The Plaza at s 30; round 2 put it level with both and so drew a 20 % ramp between them; the round weights it back to 0.39 m. e8003 (round 2's largest move) is of the 4d kind: its stations at s 188 and 198 were 0.85 and 0.52 m over I-277 on PC125, round 2 took them, their ease does not fit, and they are left at 0.54 and 0.21 m (`move_m1_OLD_NEW.png`).
+
+### R3.7 Open, and the next three steps
+Open after round 3:
+1. **56 grade-break rows with no PC125 row within 25 m** (R3.2), two of them over 3 limits (e16110, e5230: a link let go of one road 16 - 24 m before it meets the next, the two roads at different heights). 28 are bends the round keeps on purpose so that the step stays closed; the solve cannot tell which of them the gate reads (the owner's slip's far end is one the gate does not read).
+2. SURFACE +3 and CONT +1 over PC125 (three places where a ramp's square ribbon end lies over its road: a plan clip in the tile build).
+3. 30 branch ends left stepped by items 1b and 1c (R3.6), and the 59 of round 2 (structure 37, mutual halves 11, junction ends 9, past the end 1, plus the 3 walled ones).
+4. An ease is still carried through a two-arm node onto a road with a stricter limit (one row, e10063 on I-485, 0.203 % against 0.2 %).
+5. The literal whole-city line gate was not run (the tile A/B covers every tile a correction touches). CityAudit was compared only as far as the end of its tree audit; a whole run needs a budget of 45 minutes or more per side.
+6. From the audit: one more 9 cm face on the edge of link e2865 where its clip against East Independence Expressway begins (x 2680.6, z 1978.6), and the merge zones' city-wide "|ramp - host| height at N" max 0.463 m where PC125 reads 0.353 m (zone not found). Both not looked at in a frame.
+7. From round 2, unchanged: n6837 (the two halves of Idlewild Road 0.7 m apart at a median opening), the touch rule OFF with no LAB row, the fix lives in the drawn profile (the stations disagree), the lot classes.
+
+Next three steps:
+1. Teach the solve's reading WHERE the gate reads: a branch has a pavement edge of its own only where it lies outside its host's pavement (the plan overlap per station is already worked out for the followers); read 20 m inside such a stretch only. Then the hump limit can come down to 1 (item 1c in full) without reopening steps the gate never reads, the owner's slip first among them; measure with the tile A/B until the 56 are 0.
+2. Two small rules, each measured the same way: no ease through a two-arm node onto a road with a stricter limit; the share of the limit 0.75 -> 0.5 for the 19 rows the solve read as fitting.
+3. Road shape for what no ease can cure: two roads that stand at different heights a few metres apart with a link between (e3218: 0.87 m in 4 m; e16110; e5230; n6837's two halves) need the hosts brought together in the solve, then the link seated.
+
 ## ROUND 2 (12-15 08:46 on, same branch, commits on top of f288f9f8; edit mode only on PSXPerf2)
 Commits on top of f288f9f8: 871a08d8 (the ease, three passes, the touch plan / census / rule, the reasons), 5ddd592d (a seated span follows one host), 3a943133 (one-follows rule, tried), 9cee607d (that rule OFF; the last commit that changes ROAD code: every census, gate and frame of this round named 9cee607d or earlier is on it), 5f3b97a0 (the LAB row's name only; **the last commit that changes code**), then the HANDOFF commit (the commit that carries this text). Code touched: `Scripts/City/CityElevation.VSmooth.cs`, `Editor/CityRefSpots.Steps.cs`, `Scripts/Lab/LabSwitches.cs`. No new default: `PSX_CITY_STEPFIX` stays ON (0 = PC125); its LAB row `stepfix` is now named RAMPS LEVEL WITH THE ROAD (R2.2); new sub-switch `PSX_CITY_STEPFIX_TOUCH` (default OFF, no LAB row, R2.4).
 
