@@ -102,7 +102,7 @@ namespace PSXRacing.LifeSim
         {
             var at = Places.ById(pcPlace);
             // (round MENUS-1214 part B) a dealer's car page goes back to the line-up, on the screen that holds the car
-            if (pcCarShow >= 0 && at != null && at.kind == PlaceKind.Dealer && DealerPics.On)
+            if (pcCarShow >= 0 && at != null && (at.kind == PlaceKind.Dealer || at.kind == PlaceKind.Paper) && DealerPics.On)
             {
                 pcLotFocus = pcCarShow;
                 pcCarShow = -1;
@@ -562,7 +562,7 @@ namespace PSXRacing.LifeSim
 
             // THE DEALER'S SITE (round MENUS-1214 part B): a line-up of cards with pictures and a page for
             // one car at a time, neither of which scrolls (LifeHomeScreen.DealerSite.cs). LAB "dealerpics".
-            if (p.kind == PlaceKind.Dealer && DealerPics.On && !hiddenShop)
+            if ((p.kind == PlaceKind.Dealer || (p.kind == PlaceKind.Paper && pcCarShow >= 0 && pcCarShow < PaperLot().Count)) && DealerPics.On && !hiddenShop)
             {
                 BuildPcDealer(p, x0, y, cw, top - h, freeRight, barY, PageBtn, paper, bannerBg, bannerInk);
                 return;

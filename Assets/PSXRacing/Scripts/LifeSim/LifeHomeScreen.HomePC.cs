@@ -707,6 +707,9 @@ namespace PSXRacing.LifeSim
             if (S.newspaper != null)
                 foreach (var l in S.newspaper)
                     rows.Add(new[] { l.displayName, l.odoMiles.ToString("N0") + " mi", l.cond.ToString(), MenuKit.Money(l.price) });
+            // (round MENUS-1214 part B) the cars for sale as cards with their pictures, as on the dealer's site
+            if (DealerPics.On && rows.Count > 0) PaperCards(ref y, px, pw);
+            else
             PcTable(ref y, px, pw, new[] { "CAR", "MILES", "COND", "ASKING" }, new[] { 0.60f, 0.16f, 0.09f, 0.15f },
                 rows, new Color(0.25f, 0.25f, 0.25f, 1f), "No cars this week.");
 

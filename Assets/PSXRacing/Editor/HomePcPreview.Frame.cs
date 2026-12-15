@@ -224,7 +224,7 @@ namespace PSXRacing.EditorTools
             {
                 if (t == null || !t.isActiveAndEnabled || string.IsNullOrEmpty(t.text) || t.color.a < 0.02f) continue;
                 string s = t.text;
-                if (s.EndsWith("â€¦") || s.EndsWith("...")) ellipses++;
+                if (s.EndsWith("â€¦") || s.EndsWith("...")) { ellipses++; if (frameEllipsisLog) Debug.Log("[Frame] ELLIPSIS '" + s + "'"); }
                 var gen = t.cachedTextGenerator;
                 var verts = gen.verts;
                 if (verts == null || verts.Count == 0) continue;
@@ -258,6 +258,9 @@ namespace PSXRacing.EditorTools
             return n;
         }
 
+        /// <summary>Name every line cut with an ellipsis (on for the dealer's pages).</summary>
+        static bool frameEllipsisLog;
+
         static bool OriginIs(string origin, string filter)
         {
             if (string.IsNullOrEmpty(filter)) return true;
@@ -275,10 +278,12 @@ namespace PSXRacing.EditorTools
             bool owner = size.StartsWith("owner");
             string dir = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots", "noscroll3");
             bool addCar = label.StartsWith("debug_addcar_");
-            bool dealer = label.StartsWith("computer_dealer_") && GameObject.Find("PcDealerMark") != null;
+            bool paperLot = label.StartsWith("computer_paper_");
+            bool dealer = (label.StartsWith("computer_dealer_") && GameObject.Find("PcDealerMark") != null) || paperLot;
             string[] captions = addCar ? new[] { "BACK", "ALL", "JPN", "USA", "EUR", "SORT*" } : null;
 
             Canvas.ForceUpdateCanvases();
+            frameEllipsisLog = dealer;
             var row = new FrameRow { label = label, size = size, rangeOf = "", reach = "n/a" };
             row.range = ScrollRange(out row.rangeOf);
             row.pagers = CountPagers();
@@ -322,8 +327,7 @@ namespace PSXRacing.EditorTools
                     foreach (var tr in body.GetComponentsInChildren<Transform>(false))
                     {
                         string nm = tr.gameObject.name;
-                        if (nm.StartsWith("Lot_")) { lotSeen.Add(nm.Substring(nm.IndexOf('_', 4) + 1)); lotCards++; }
-                        else if (nm.StartsWith("LotCar_")) { lotSeen.Add(nm.Substring(7)); lotCards++; }
+                        if (nm.StartsWith("Lot_") || nm.StartsWith("LotCar_")) { lotSeen.Add(nm); lotCards++; }
                         else if (nm == "LotPic" || nm == "ShowroomView")
                         {
                             var raw = tr.GetComponent<RawImage>();
@@ -372,7 +376,7 @@ namespace PSXRacing.EditorTools
             if (dealer)
             {
                 var st = LifeSimManager.State;
-                int want = st != null && st.dealerLot != null ? st.dealerLot.Count : -1;
+                int want = st == null ? -1 : paperLot ? (st.newspaper != null ? st.newspaper.Count : 0) : st.dealerLot != null ? st.dealerLot.Count : -1;
                 row.reach = lotSeen.Count + "/" + want + " cars, " + lotPics + "/" + lotCards + " pictures";
                 row.reachBad = lotSeen.Count != want || lotPics != lotCards;
             }

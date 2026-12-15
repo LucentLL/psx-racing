@@ -978,16 +978,53 @@ namespace PSXRacing.EditorTools
                   pics + " of " + cards + " in " + frames + " frames; slowest frame " + worst.ToString("0") + " ms; slowest picture " +
                   CarPics.MaxMs.ToString("0.0") + " ms, all " + CarPics.Rendered + " in " + CarPics.TotalMs.ToString("0") + " ms");
             Check(AllControlsOnScreen(out string offLine), "the line-up: every control on screen", offLine);
-            var first = FindStarts("Lot_0_");
-            int n = -2;
-            if (first != null) yield return PadTo(first.name, v => n = v);
+            // A pad: DOWN from where the cursor stands until it is on a card (as a player would), and every
+            // card of the screen is reached from there over the pad's own links (up / down / left / right).
+            int n = 0;
+            string startSel = Sel();
+            for (int i = 0; i < 12 && !Sel().StartsWith("Lot_"); i++) { yield return Press(GamepadButton.DpadDown); n++; }
+            int linked = 0;
+            {
+                var es = EventSystem.current;
+                var from = es != null && es.currentSelectedGameObject != null ? es.currentSelectedGameObject.GetComponent<Selectable>() : null;
+                var seenSel = new HashSet<Selectable>();
+                var queue = new Queue<Selectable>();
+                if (from != null) { seenSel.Add(from); queue.Enqueue(from); }
+                while (queue.Count > 0 && seenSel.Count < 400)
+                {
+                    var cur = queue.Dequeue();
+                    foreach (var nx in new[] { cur.FindSelectableOnUp(), cur.FindSelectableOnDown(), cur.FindSelectableOnLeft(), cur.FindSelectableOnRight() })
+                        if (nx != null && nx.isActiveAndEnabled && seenSel.Add(nx)) queue.Enqueue(nx);
+                }
+                foreach (var one in seenSel) if (one.gameObject.name.StartsWith("Lot_")) linked++;
+            }
+            Check(Sel().StartsWith("Lot_") && linked == cards, "a pad: DOWN to the cards, and its links reach every card of the screen",
+                  linked + " of " + cards + " cards, from " + startSel + ", " + n + " presses, on " + Sel());
+            int opened = -1;
+            if (Sel().StartsWith("Lot_")) int.TryParse(Sel().Split('_')[1], out opened);
             yield return Press(GamepadButton.South);
             yield return Frames(5);
-            Check(n >= 0 && Get<int>("pcCarShow") == 0 && Find("ShowroomView") != null && FindStarts("LotCar_") != null,
-                  "the pad reaches a card, and A opens that car's page: the car on the turntable", n + " presses, pcCarShow " + Get<int>("pcCarShow"));
+            Check(opened >= 0 && Get<int>("pcCarShow") == opened && Find("ShowroomView") != null && FindStarts("LotCar_") != null,
+                  "A on a card opens that car's page: the car on the turntable", "card " + opened + ", pcCarShow " + Get<int>("pcCarShow"));
+            // (from the lot's first car, for the walk)
+            SetField("pcCarShow", 0);
+            SetTab("computer");
+            yield return Frames(3);
             var seen = new HashSet<string>();
             var carName = FindStarts("LotCar_");
             if (carName != null) seen.Add(carName.name);
+            // A pad: the cursor to NEXT CAR, and A twice - it stays on the button while the car changes.
+            n = -2;
+            yield return PadTo("Btn_PAGE DOWN", v => n = v);
+            for (int k = 0; k < 2; k++)
+            {
+                yield return Press(GamepadButton.South);
+                yield return Frames(3);
+                carName = FindStarts("LotCar_");
+                if (carName != null) seen.Add(carName.name);
+            }
+            Check(n >= 0 && Get<int>("pcCarShow") == 2 && Sel() == "Btn_PAGE DOWN" && seen.Count == 3,
+                  "a pad: NEXT CAR, A twice - the third car, the cursor still on NEXT CAR", n + " presses, car " + (Get<int>("pcCarShow") + 1) + ", on " + Sel());
             for (int i = 0; i < 24; i++)
             {
                 var next = Find("Btn_PAGE DOWN");
@@ -1006,6 +1043,7 @@ namespace PSXRacing.EditorTools
             Check(Get<int>("pcCarShow") == -1 && FindStarts("Lot_") != null && Get<string>("pcView") == "site",
                   "B: the line-up again", "pcCarShow " + Get<int>("pcCarShow") + ", " + Get<string>("pcView"));
             DealerPics.On = false;
+            SetField("pcPageScroll", 0f);
             SetTab("computer");
             yield return Frames(3);
             Check(FindStarts("Lot_") == null && Find("PcTh") != null, "the LAB row OFF: the text table", null);

@@ -1519,6 +1519,7 @@ namespace PSXRacing.LifeSim
             // Round MENUS-1214: a house page's view does not scroll at all - what did not fit one screen was cut
             // into screens above, so there is nothing under the fold to scroll to (LifeHomeScreen.Pager.cs).
             if (HomeMenu.On) LockScroll();
+            DealerPicsStart();   // (part B) the page's car pictures still to come, one a frame
             MarkActiveTab();
             WireNavigation();
         }
@@ -7228,8 +7229,13 @@ namespace PSXRacing.LifeSim
             if (car == null) return;
             float y = -20f;
             // Two lines rather than past the column on a narrow screen.
-            MenuKit.Para(body, "MECHANIC — " + car.displayName, 20, new Vector2(0.5f, 1f),
+            var headT = MenuKit.Para(body, "MECHANIC — " + car.displayName, 20, new Vector2(0.5f, 1f),
                 new Vector2(ColL, y - 8f), out float headH, TextAnchor.UpperLeft, MenuKit.Accent, ColW, bold: true);
+            // Round MENUS-1214 part B: the title is one line or two, and its box a whole number of lines tall.
+            // Its measured height was a unit different on a rebuild, so the title's box (the page's frame)
+            // and every row under it stood a unit lower after the first page turn.
+            headH = Mathf.Max(1, Mathf.RoundToInt((headH - 2f) / 24f)) * 24f + 2f;
+            headT.rectTransform.sizeDelta = new Vector2(headT.rectTransform.sizeDelta.x, headH);
             y -= headH + 16f;
 
             // A car standing at the dealership or in the spray booth cannot
