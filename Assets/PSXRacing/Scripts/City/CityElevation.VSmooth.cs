@@ -1132,7 +1132,10 @@ namespace PSXRacing.City
                     var ci = new List<int>(n);
                     for (int i = 0; i < n; i++) if (has[i]) ci.Add(i);
                     int K = ci.Count;
-                    bool SeatSpan(int q) => q >= 0 && q + 1 < K && ci[q + 1] == ci[q] + 1 && hostSt[ci[q]] >= 0 && hostSt[ci[q + 1]] >= 0 && e.stS[ci[q + 1]] - e.stS[ci[q]] >= 1e-3f;
+                    // (round 2) ...of ONE host: between two stations seated on two different roads each road's surface was read at
+                    // the other's end of the span, where its projection is clamped to its own end, and the blend dug an I-277 ramp
+                    // (e8003 s 189) 0.85 m under itself; such a span runs on the correction's own cubic
+                    bool SeatSpan(int q) => q >= 0 && q + 1 < K && ci[q + 1] == ci[q] + 1 && hostSt[ci[q]] >= 0 && hostSt[ci[q + 1]] == hostSt[ci[q]] && e.stS[ci[q + 1]] - e.stS[ci[q]] >= 1e-3f;
                     bool RunSpan(int q) => q >= 0 && q + 1 < K && ci[q + 1] == ci[q] + 1;
                     // between two SEATED stations the branch IS its host's drawn surface (a correction run from station to
                     // station on a smoothstep bent the grade at every station: the line gate's grade-break class rose). Each end
@@ -1145,14 +1148,12 @@ namespace PSXRacing.City
                         var P = e.PointAt(s);
                         var Ha = map.edges[hostSt[ia]]; ProjectOn(Ha, P, out float hsa);
                         float ra = c[ia] + offSt[ia], rb = c[ib] + offSt[ib];
-                        float ya = Ha.YAt(hsa) + ra, yb = ya;
-                        if (hostSt[ib] != hostSt[ia] || Mathf.Abs(rb - ra) > 1e-5f)
-                        {
-                            var Hb = map.edges[hostSt[ib]]; ProjectOn(Hb, P, out float hsb);
-                            yb = Hb.YAt(hsb) + rb;
-                        }
-                        float xt = Mathf.Clamp01((s - sa) / (sb - sa));
-                        return Mathf.Lerp(ya, yb, xt * xt * (3f - 2f * xt)) - e.YAt(s);
+                        float xt = Mathf.Clamp01((s - sa) / (sb - sa)); xt = xt * xt * (3f - 2f * xt);
+                        // a span that reaches past the host's own end (either of its stations projects onto the end): the host's
+                        // surface is not under the branch there - the two stations' corrections, blended, over the whole span
+                        ProjectOn(Ha, e.PointAt(sa), out float hA0); ProjectOn(Ha, e.PointAt(sb), out float hB0);
+                        if (hA0 <= 0.01f || hA0 >= Ha.length - 0.01f || hB0 <= 0.01f || hB0 >= Ha.length - 0.01f) return Mathf.Lerp(c[ia], c[ib], xt);
+                        return Ha.YAt(hsa) + Mathf.Lerp(ra, rb, xt) - e.YAt(s);
                     }
                     // (round 2) THE CORRECTION IS C1: its grade at each control comes from the seated span beside it, else
                     // through its neighbours of the run (not level at every station: that made a stair), else level
