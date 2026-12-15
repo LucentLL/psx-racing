@@ -1277,6 +1277,9 @@ namespace PSXRacing.City
             return past < LaneMapM;
         }
         public const float LaneMapM = 6f;
+        /// <summary>(round 2) A lane under the track here: under its centre or under either rail's seat (a skew crossing's pavement edge
+        /// leaves one rail before the other; the flush part runs until both are clear, so no bed lies on the lane's corner).</summary>
+        static bool LaneUnder(Vector2 p, Vector2 n, float near) => OnRoad(p, near) || OnRoad(p + n * RailSeatM, near) || OnRoad(p - n * RailSeatM, near);
         /// <summary>(round 2) THE BED NEVER COVERS A LANE: a bed corner that falls over a lane (a skew crossing's corner) dives under it.</summary>
         static float LaneCap(Vector2 c, float y, ref bool capped)
         {
@@ -1303,21 +1306,13 @@ namespace PSXRacing.City
             bool mapPav = st == StEmbed || (st == StCross && (w.past == null || w.past[i] < 0f));
             if (NearTileLine(p, out var foot, out var alongLine))
             {
-                // (round 2) A STATION AT A TILE'S EDGE is drawn by two tiles, each its own piece. Both must give it the same height, and
-                // neither can read the other's drawn ground: so the MAP says whether it lies in pavement, and its lift is read ON the
-                // tiles' common line (the nearest point of that line and RailSeatM either way along it), where both tiles have the ground
+                // (round 2) A STATION AT A TILE'S EDGE is drawn by two tiles, each its own piece, and a tile cannot read what its
+                // neighbour draws (nor is the drawn ground cut at the tiles' line: a verge or a yard slab one tile draws runs on into
+                // the next; reading it ON the line from both sides still left 31 stations apart). So both tiles give it what the MAP
+                // gives: in pavement or not, and the line's own ground (the lattice and the roads' verge) for its lift. The lift a
+                // tile reads off its drawn ground fades to this over the last piece before the edge.
                 f.pav = mapPav;
-                f.lift = 0f;
-                if (!f.pav)
-                {
-                    float bed = w.tor[i] - TorOverBed, gm = float.NaN;
-                    for (int k = -1; k <= 1; k++)
-                    {
-                        float g = DrawnSurfaceY(foot + alongLine * (k * RailSeatM), bed + LiftCeilM);
-                        if (!float.IsNaN(g) && (float.IsNaN(gm) || g > gm)) gm = g;
-                    }
-                    f.lift = float.IsNaN(gm) ? 0f : Mathf.Max(0f, gm + SeatM + EdgeSeatM + WayEps(w) - bed);   // a little more: the ground is read up to EdgeM from the rails
-                }
+                f.lift = f.pav ? 0f : Mathf.Max(0f, w.g[i] + SeatM + WayEps(w) - (w.tor[i] - TorOverBed));
             }
             else if (!InTileP(p))
             {
@@ -1328,7 +1323,7 @@ namespace PSXRacing.City
             {
                 // flush only where the MAP has the track in pavement (a crossing's band, a streetcar's lane) AND, for a crossing, the
                 // drawn pavement is really under it; a dressed station keeps its bed whatever is drawn below it (PC125's rule)
-                f.pav = st == StEmbed || (st == StCross && OnRoad(p, w.tor[i] - FlushM));
+                f.pav = st == StEmbed || (st == StCross && LaneUnder(p, w.nrm[i], w.tor[i] - FlushM));
                 f.lift = 0f;
                 if (!f.pav)
                 {
@@ -1338,7 +1333,8 @@ namespace PSXRacing.City
                         float g = DrawnSurfaceY(p + w.nrm[i] * (k * RailSeatM), bed + LiftCeilM);
                         if (!float.IsNaN(g) && (float.IsNaN(gm) || g > gm)) gm = g;
                     }
-                    f.lift = float.IsNaN(gm) ? float.NaN : Mathf.Max(0f, gm + SeatM + WayEps(w) - bed);
+                    // (round 2) THE BED IS NEVER LIFTED ONTO A LANE: with a lane under the rails here the bed keeps PC125's height
+                    f.lift = LaneUnder(p, w.nrm[i], bed) ? 0f : float.IsNaN(gm) ? float.NaN : Mathf.Max(0f, gm + SeatM + WayEps(w) - bed);
                 }
             }
             fxCache[i] = f;
@@ -1397,7 +1393,7 @@ namespace PSXRacing.City
                 {
                     float t = (lo + hi) * 0.5f;
                     var q = Vector2.Lerp(A.p, B.p, t);
-                    bool pv = InTileP(q) ? OnRoad(q, Mathf.Lerp(w.tor[i], w.tor[j], t) - FlushM) : (t < 0.5f ? A.pav : B.pav);
+                    bool pv = InTileP(q) ? LaneUnder(q, Vector2.Lerp(A.n, B.n, t).normalized, Mathf.Lerp(w.tor[i], w.tor[j], t) - FlushM) : (t < 0.5f ? A.pav : B.pav);
                     if (pv == A.pav) lo = t; else hi = t;
                 }
                 float tm = A.pav ? lo : hi;   // the last point of the piece still on the pavement
