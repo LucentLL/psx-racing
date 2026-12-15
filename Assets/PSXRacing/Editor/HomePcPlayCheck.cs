@@ -63,6 +63,9 @@ namespace PSXRacing.EditorTools
                 return;
             }
             HomeMenu.On = true;
+            // Round PCMODEL-1215: this check plays the computer filling the window (its pointer speaks the
+            // window's own pixels); the computer on the modelled PC has its own check, PcModelPlayCheck.
+            PcModel.On = false;
             LifeHomeScreen.PcOnline = false;
             LifeSimManager.StartNewGame("House Check", 24, LifeRules.DefaultJobIndex);
             var S = LifeSimManager.State;
