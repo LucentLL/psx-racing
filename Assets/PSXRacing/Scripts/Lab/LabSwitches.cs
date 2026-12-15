@@ -543,7 +543,7 @@ namespace PSXRacing
             // STEPS-1215 (12-15, PC125 University City Circuit: "some intersections look like they were involved in an earthquake")
             Register(new LabRow
             {
-                id = "stepfix", group = LabGroup.World, name = "RAMPS LEVEL WITH THEIR ROAD", when = LabWhen.BuiltIn,
+                id = "stepfix", group = LabGroup.World, name = "RAMPS LEVEL WITH THE ROAD", when = LabWhen.BuiltIn,
                 look = "DEFAULT ON. Built into the city tiles: a slip road, ramp or branch that leaves or joins a road is drawn at that road's height for as long as their pavements touch (OLD: some lay up to 40 cm under or over it - a sunk or raised wedge of pavement with a step along it at the junction). PSX_CITY_STEPFIX=0 = as PC125. A city bake.",
                 env = new[] { "PSX_CITY_STEPFIX" }, requires = "CityMeshes.StepFixOn",
             });
