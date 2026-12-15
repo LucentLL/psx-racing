@@ -1035,7 +1035,7 @@ namespace PSXRacing.City
         /// </summary>
         static void CloseSeats(CityMap map)
         {
-            VsSeatClosedEdges = VsSeatClosedStations = VsSeatHeld = VsSeatRefused = VsSeatEaseOver = VsSeatThru = VsSeatTapered = VsSeatSpans = 0; VsSeatClosedMax = 0f;
+            VsSeatClosedEdges = VsSeatClosedStations = VsSeatHeld = VsSeatRefused = VsSeatEaseOver = VsSeatThru = VsSeatTapered = VsSeatSpans = VsSeatPartedTaken = 0; VsSeatClosedMax = 0f;
             vsLeft.Clear(); vsOrigProfile.Clear();
             VsSeatClosedList.Clear(); vsRefusedEdges.Clear();
             var fol = new Dictionary<int, List<(int st, int host, float hostS, bool hard, bool past)>>();
@@ -1100,6 +1100,8 @@ namespace PSXRacing.City
                     var c = new float[n]; var has = new bool[n];
                     var hostSt = new int[n]; var offSt = new float[n];
                     for (int i = 0; i < n; i++) hostSt[i] = -1;
+                    // (round 3) the stations past a seat's end this pass reads as parted: one next to a run may be taken with its end's ease
+                    var partHas = new bool[n]; var partOffA = new float[n]; var partHostA = new int[n]; var partHardA = new bool[n];
                     float worst = 0f; int moved = 0;
                     // a station more than VsSeatCloseMaxM off is not one surface with its host (a ramp on its way up to a bridge,
                     // a seat found on the wrong road): the WHOLE edge is left as it is, for the census to list
@@ -1112,7 +1114,7 @@ namespace PSXRacing.City
                         if (e.stElev != null && st < e.stElev.Length && e.stElev[st]) continue;   // on structure: the deck's
                         float off = SeatOffAt(map, e, st, h, hsAt, hard);
                         // past the seat's end and already VsFollowMaxM off: the two roads have parted in height (a ramp on its way up or down)
-                        if (past && Mathf.Abs(off) > (touchSt.Contains(((long)ei << 20) | (uint)st) ? VsTouchMaxM : VsFollowMaxM)) continue;
+                        if (past && Mathf.Abs(off) > (touchSt.Contains(((long)ei << 20) | (uint)st) ? VsTouchMaxM : VsFollowMaxM)) { partHas[st] = true; partOffA[st] = off; partHostA[st] = h; partHardA[st] = hard; continue; }
                         byte hc = vsHiC[ei][st], lc = vsLoC[ei][st];
                         bool held = off < 0f ? (hc == VsCauseDeck || hc == VsCauseStructure) : (lc == VsCauseDeck || lc == VsCauseStructure);
                         if (held) { if (pass == 0 && Mathf.Abs(off) > VsSeatRedrawTolM) VsSeatHeld++; continue; }
@@ -1533,8 +1535,14 @@ namespace PSXRacing.City
                     {
                         for (int t = Mathf.Max(0, Mathf.FloorToInt(e.stS[ci[q]])); t <= Mathf.Min(NL, Mathf.CeilToInt(e.stS[ci[q + 1]])); t++) baseGrid[t] = BaseIn(Mathf.Min(t, e.length));
                     }
+                    void Recount()
+                    {
+                        ci.Clear(); for (int i = 0; i < n; i++) if (has[i]) ci.Add(i);
+                        K = ci.Count;
+                        mt = new float[K]; mRaw = new float[K]; easeL = new float[K]; spanMode = new int[K]; spanL = new float[K]; spanTaper = new float[K]; taperSpans.Clear();
+                    }
                     Build();
-                    int taperedEnds = 0, thruEnds = 0, overEnds = 0, planSpans = 0, taperedSpans = 0;
+                    int taperedEnds = 0, thruEnds = 0, overEnds = 0, planSpans = 0, taperedSpans = 0, partedTaken = 0;
                     if (VsEndFitOn && !structured && e.length >= 6f)
                     {
                         FillChain();
@@ -1546,7 +1554,6 @@ namespace PSXRacing.City
                             endMode[end] = 2;
                             int iE = end == 0 ? 0 : n - 1, nodeE = end == 0 ? e.a : e.b;
                             if (endHad[end]) c[iE] = endFull[end]; else if (end == 0) gap0 = true; else gap1 = true;
-                            Build();
                             // (a) through a two-arm node, into the edge before it
                             if (map.nodeEdges[nodeE].Count == 2)
                             {
@@ -1561,19 +1568,48 @@ namespace PSXRacing.City
                                     if (tm >= 3f) { thruE[end] = oi; thruEnd[end] = oe; tailMax[end] = tm; }
                                 }
                             }
-                            float dn = end == 0 ? sA0 : e.length - sA1;
-                            float cA = c[end == 0 ? iA0 : iA1];
-                            float room = dn + (thruE[end] >= 0 ? tailMax[end] : 0f);
-                            float floorE = Mathf.Max(VsSeatEaseMinM, VsSeatEasePerM * Mathf.Abs(cA));
-                            bool fit = false;
-                            if (room >= 1f && (thruE[end] >= 0 || !endHad[end]))
-                                foreach (float tryL in VsSeatEaseTryM)
+                            // (b) the stations between the run and the node this pass read as parted (within VsSeatCloseMaxM: one surface with
+                            // the road beside them): taken with the run if the end's ease then fits, and only then
+                            var took = new List<int>(2);
+                            if (!endHad[end] && K > 2)
+                                for (int st = ci[end == 0 ? 1 : K - 2] + (end == 0 ? -1 : 1); st > 0 && st < n - 1; st += end == 0 ? -1 : 1)
                                 {
-                                    float Lt = Mathf.Min(room, Mathf.Max(tryL, floorE));
-                                    gapL[end] = Lt; taperL[end] = 0f; tailUsed[end] = Mathf.Max(0f, Lt - dn);
-                                    if (EndBreak(end) <= VsGateEps) { fit = true; break; }
-                                    if (Lt >= room - 1e-3f) break;
+                                    if (!partHas[st] || has[st] || Mathf.Abs(partOffA[st]) > VsSeatCloseMaxM) break;
+                                    took.Add(st);
                                 }
+                            float dn = 0f, cA = 0f, room = 0f, floorE = 0f;
+                            bool fit = false;
+                            for (int attempt = took.Count > 0 ? 0 : 1; attempt < 2 && !fit; attempt++)
+                            {
+                                if (attempt == 0)
+                                {
+                                    foreach (int st in took) { has[st] = true; c[st] = -partOffA[st]; if (partHardA[st]) { hostSt[st] = partHostA[st]; offSt[st] = partOffA[st]; } }
+                                    Recount();
+                                }
+                                else if (took.Count > 0)
+                                {
+                                    foreach (int st in took) { has[st] = false; c[st] = 0f; hostSt[st] = -1; offSt[st] = 0f; }
+                                    Recount();
+                                }
+                                Build();
+                                dn = end == 0 ? sA0 : e.length - sA1;
+                                cA = c[end == 0 ? iA0 : iA1];
+                                room = dn + (thruE[end] >= 0 ? tailMax[end] : 0f);
+                                floorE = Mathf.Max(VsSeatEaseMinM, VsSeatEasePerM * Mathf.Abs(cA));
+                                if (room >= 1f && (thruE[end] >= 0 || !endHad[end]))
+                                    foreach (float tryL in VsEndEaseTryM)
+                                    {
+                                        float Lt = Mathf.Min(room, Mathf.Max(tryL, floorE));
+                                        gapL[end] = Lt; taperL[end] = 0f; tailUsed[end] = Mathf.Max(0f, Lt - dn);
+                                        if (EndBreak(end) <= VsGateEps) { fit = true; break; }
+                                        if (Lt >= room - 1e-3f) break;
+                                    }
+                                if (fit && attempt == 0)
+                                {
+                                    partedTaken += took.Count; moved += took.Count;
+                                    foreach (int st in took) worst = Mathf.Max(worst, Mathf.Abs(partOffA[st]));
+                                }
+                            }
                             if (!fit)
                             {
                                 // (c) no ease fits: the correction weighted in from the node (from the tail's end past a two-arm node)
@@ -1613,7 +1649,7 @@ namespace PSXRacing.City
                             spanMode[q] = 2; planSpans++;
                             float floorS = Mathf.Max(VsSeatEaseMinM, VsSeatEasePerM * cMax);
                             bool fitS = false;
-                            foreach (float tryL in VsSeatEaseTryM)
+                            foreach (float tryL in VsEndEaseTryM)
                             {
                                 float Ls = Mathf.Min(dS, Mathf.Max(tryL, floorS));
                                 spanL[q] = Ls; RegridSpan(q);
@@ -1635,7 +1671,7 @@ namespace PSXRacing.City
                             }
                         }
                     }
-                    VsSeatEaseOver += overIn + overEnds; VsSeatTapered += taperedEnds + taperedSpans; VsSeatThru += thruEnds; VsSeatSpans += planSpans;
+                    VsSeatEaseOver += overIn + overEnds; VsSeatTapered += taperedEnds + taperedSpans; VsSeatThru += thruEnds; VsSeatSpans += planSpans; VsSeatPartedTaken += partedTaken;
                     var ks = new List<float>((e.vS != null ? e.vS.Length : n) + 64);
                     ks.AddRange(e.vS ?? e.stS);
                     for (int q = 0; q + 1 < K; q++)
@@ -1756,8 +1792,9 @@ namespace PSXRacing.City
         /// <summary>(round 3) A weighted run is let go of its road no further than this past its last control (m).</summary>
         const float VsTaperGapM = 60f;
         static readonly float[] VsSeatTaperTryM = { 30f, 45f, 60f, 90f, 130f, 180f, 250f, 350f, 500f };
+        static readonly float[] VsEndEaseTryM = { 40f, 50f, 60f, 70f, 80f, 90f, 110f, 130f, 160f, 200f, 250f };
         /// <summary>(round 3) Ends eased through a two-arm node; ends whose correction was weighted in from the node (no ease fits).</summary>
-        public static int VsSeatThru, VsSeatTapered, VsSeatSpans;
+        public static int VsSeatThru, VsSeatTapered, VsSeatSpans, VsSeatPartedTaken;
         /// <summary>(round 3) The following stations a weight left part of PC125's step on (edge &lt;&lt; 20 | station -> the weight).</summary>
         static readonly Dictionary<long, float> vsLeft = new Dictionary<long, float>();
         /// <summary>(round 3) PC125's drawn profile of every edge CloseSeats has changed (its knots, before the first change).</summary>
