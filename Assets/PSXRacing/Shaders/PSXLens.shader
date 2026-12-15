@@ -93,6 +93,11 @@ Shader "PSX/Lens"
             // (Rain2.LensDrops, PSX_RAIN2_LENSDROPS; a global, 0 without rain 2)
             float4 _PSXRain2Glass2;
             float4 _PSXCarDrops2Off;   // (sprayfix) y 1: a99a8ef1's lens drop size
+            // (rain-1214, RainRule.cs; the owner, PC122: "I don't like the current effect for water moving across the
+            // car. It looks very...fake.") x > 0 = the rule is on: a lens drop STAYS WHERE IT LANDS - no slide outward,
+            // no tail (over a white car those were white pills sliding across the body) - soft-edged and rimless, as a
+            // drop a hand from the lens is out of focus, and fewer of them in lighter rain.
+            float4 _PSXRainRule;
             #define DROP2_R_FIX   0.6
             #define DROP2_R       0.62    // radius x this: small drops, as a lens a hand from the bumper gets
             #define DROP2_REFRACT 1.3     // a flat drop shows what is just round it, barely turned over
@@ -251,7 +256,8 @@ Shader "PSX/Lens"
                 float2 away = base - frameCentre;
                 away /= max(length(away), 1e-4);
                 bool w2 = _PSXRain2Glass2.w > 0.5;
-                float run = (w2 ? DROP2_SLIDE : DROP_SLIDE) * size * flow * t * t;
+                bool rr = _PSXRainRule.x > 0.001;
+                float run = rr ? 0.0 : (w2 ? DROP2_SLIDE : DROP_SLIDE) * size * flow * t * t;
                 float2 centre = base + away * run;
 
                 float2 q = (p - centre) / r;
@@ -278,8 +284,8 @@ Shader "PSX/Lens"
                     q += 0.12 * sin(q.yx * float2(2.3, 2.9) + h1.zw * 6.2832);
                 }
                 float a = alive * saturate(t / DROP_FADE_IN) * (1.0 - end)
-                        * (1.0 - smoothstep(DROP_EDGE, 1.0, length(q)));
-                if (w2) a *= 0.85;
+                        * (1.0 - smoothstep(rr ? 0.60 : DROP_EDGE, 1.0, length(q)));
+                if (w2) a *= rr ? 0.78 : 0.85;
                 if (a > best.a)
                 {
                     best.a = a;
@@ -301,7 +307,7 @@ Shader "PSX/Lens"
             {
                 float2 cell = floor(p / size);
                 LensCellDrop(cell, p, size, seed, frameCentre, density, flow, clock, best);
-                if (flow > 0.001)
+                if (flow > 0.001 && _PSXRainRule.x <= 0.001)   // (rain-1214: a drop that does not slide never leaves its cell)
                 {
                     LensCellDrop(cell + float2(up.x, 0.0), p, size, seed, frameCentre, density, flow, clock, best);
                     LensCellDrop(cell + float2(0.0, up.y), p, size, seed, frameCentre, density, flow, clock, best);
@@ -325,10 +331,11 @@ Shader "PSX/Lens"
                 float3 seen = LensTap(luv) + LensTap(luv + ox) + LensTap(luv - ox)
                             + LensTap(luv + oy) + LensTap(luv - oy);
                 seen *= 0.2 * DROP_GAIN;
-                seen *= 1.0 - (w2 ? DROP2_RIM : DROP_RIM) * smoothstep(DROP_RIM_FROM, 1.0, qd);
+                bool rr = _PSXRainRule.x > 0.001;
+                seen *= 1.0 - (rr ? 0.0 : w2 ? DROP2_RIM : DROP_RIM) * smoothstep(DROP_RIM_FROM, 1.0, qd);
                 float lum = dot(seen, float3(0.2126, 0.7152, 0.0722));
                 float2 h = d.q - DROP_HL;
-                seen += (w2 ? DROP2_HL_AMT : DROP_HL_AMT) * exp(-DROP_HL_SHARP * dot(h, h)) * (lum + 0.1);
+                seen += (rr ? 0.0 : w2 ? DROP2_HL_AMT : DROP_HL_AMT) * exp(-DROP_HL_SHARP * dot(h, h)) * (lum + 0.1);
                 return seen;
             }
 
@@ -398,7 +405,7 @@ Shader "PSX/Lens"
                     // blown outward onto this pixel came from.
                     float2 up = float2(p.x < frameCentre.x ? 1.0 : -1.0,
                                        p.y < frameCentre.y ? 1.0 : -1.0);
-                    float density = DROP_DENSITY * rain;
+                    float density = DROP_DENSITY * rain * (_PSXRainRule.x > 0.001 ? lerp(0.45, 1.0, saturate((_PSXRainRule.x - 0.22) / 0.78)) : 1.0);
                     LensDropLayer(p, DROP_CELL_A, float2(0.0, 0.0), up, frameCentre, density, flow, clock, best);
                     LensDropLayer(p, DROP_CELL_B, float2(113.0, 57.0), up, frameCentre, density, flow, clock, best);
                     if (best.a > 0.002)

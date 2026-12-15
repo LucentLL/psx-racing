@@ -141,7 +141,11 @@ Shader "PSX/CabinGlass"
             // RAINGLASS2 (2026-11-22, round 2): x the bank as his clip's (PSX_RAIN2_BANK2), y the parked
             // pane covered (PSX_RAIN2_COVER), z the wiped arcs clear at speed (PSX_RAIN2_CLEAR); 0 = fe3ce8a6
             float4 _PSXRain2Glass2;
-            #define R2G_BANK2_M  0.055     // the bank ahead of the rubber, metres deep (his tunnel clip: 40-80 px of a 4K frame)
+            // (rain-1214, RainRule.cs) THE WATER BY HOW HARD IT RAINS: x the share of a downpour's beads (0 = the
+            // look before: every rain a downpour's water), y the film and the covered screen's blobs, z runs and
+            // streaks, w the bank a blade pushes. Light rain: scattered small drops, no film, no bank.
+            float4 _PSXRainRule;
+            #define R2G_BANK2_M  0.055    // the bank ahead of the rubber, metres deep (his tunnel clip: 40-80 px of a 4K frame)
             #define R2G_DEPO_M   0.045     // the lump it drops beyond the arc's end, metres
             #define R2G_BANK_PX  15.0      // how far the bank's lip bends what is behind it, pixels of a 1080-line frame
             fixed4 _PSXSkyAmbient;
@@ -346,6 +350,9 @@ Shader "PSX/CabinGlass"
 
                 // The rain.
                 float rain = _CabinRain * _PaneRain * rainK;
+                // (rain-1214) the rule's four shares; all 1 with the rule off
+                bool rr = _PSXRainRule.x > 0.001;
+                float kB = rr ? _PSXRainRule.x : 1.0, kF = rr ? _PSXRainRule.y : 1.0, kR = rr ? _PSXRainRule.z : 1.0, kK = rr ? _PSXRainRule.w : 1.0;
                 float3 through = float3(0.0, 0.0, 0.0);     // (RAIN 2) the frame seen through the water, already toned
                 float blade = 0.0;
                 float2 q = i.uv * _Metres.xy;
@@ -467,7 +474,7 @@ Shader "PSX/CabinGlass"
                                         float dm2 = (p - s) * dirK / gradM;
                                         float carry = phk < 0.5 ? smoothstep(0.0, 0.25, s) : 0.35 + 0.40 * smoothstep(0.0, 0.6, 1.0 - s);
                                         float rag = 0.5 + 0.5 * sin(dot(q, float2(14.0, 19.0)) + 1.1 * sin(dot(q, float2(-27.0, 11.0)) + _CabinRun * 3.0));
-                                        float wB = R2G_BANK2_M * (0.45 + 0.55 * carry) * (0.78 + 0.40 * rag);
+                                        float wB = R2G_BANK2_M * (0.45 + 0.55 * carry) * (0.78 + 0.40 * rag) * lerp(0.35, 1.0, kK);   // (rain-1214) less rain, a thinner bank
                                         float x = dm2 / wB;
                                         float hb = inK * smoothstep(-0.004, 0.002, dm2) * sqrt(saturate(1.0 - x)) * (1.0 - smoothstep(0.96, 1.0, x))
                                                  * smoothstep(0.0, 0.08, s + (phk < 0.5 ? 0.0 : 0.2)) * (0.55 + 0.45 * carry);
@@ -524,7 +531,15 @@ Shader "PSX/CabinGlass"
                         }
                     }
                     fill = saturate(since / max(_CabinWipe2.x * (_PSXRain2Glass2.z > 0.5 ? 1.0 + 1.8 * _CabinWind : 1.0), 0.05));
-                    fill *= fill;
+                    // (rain-1214) drops land at a steady rate: what a wiped point holds grows in a straight line with
+                    // the time since the blade (it was squared, over a refill time of 1 to 3 s whatever the rain)
+                    if (!rr) fill *= fill;
+                    else
+                    {
+                        // and the water the blade moves is by how much there is to move
+                        ridge *= kK; bank *= kK; depo *= kK; depoFresh *= kK;
+                        smear *= lerp(0.30, 1.0, kK);
+                    }
                 }
 
                 // (RAINGLASS2) the lump's own slope, smooth (uniform flow: before any branch on it)
@@ -534,6 +549,10 @@ Shader "PSX/CabinGlass"
                     float wind = _CabinWind;
                     // (RAIN 2) what has landed since the blade passed
                     float rainW = rain * fill;
+                    // (rain-1214) the beads' share of that by the rain's strength, and their size (light rain's drops
+                    // are small)
+                    float rainB = rainW * kB;
+                    float szK = rr ? lerp(0.70, 1.0, saturate((kB - 0.22) / 0.78)) : 1.0;
                     // The windscreen's streaks bend outward from its middle.
                     float2 wdir = normalize(_Wind.xy + _Out.xy * (dot(q, _Out.xy) - _Wind.w) * _Wind.z * wind);
                     // (RAIN 2: a parked pane is COVERED - more of the two sizes'
@@ -556,31 +575,33 @@ Shader "PSX/CabinGlass"
                     // that run in bursts and stop (fe3ce8a6's parked frame was sparser than the one before)
                     float cov = _PSXRain2Glass2.y > 0.5 && b2 && _Wiper.w > 0.001 ? smoothstep(0.2, 0.9, park) : 0.0;
                     float irr = _PSXRain2Glass2.y > 0.5 && b2 ? 1.0 : 0.0;
+                    cov *= kF;   // (rain-1214) the covered screen's big blobs and bursting rivulets: heavy rain
                     float4 bB;
                     if (b2)
                     {
-                        bB = BeadMax(Bead4(q, 0.016 * bs, rainW * lerp(0.62, 0.25, wind) * dens * (1.0 + 0.35 * cov), 1.7, 1.0, _Down.xy, irr),
-                                     Bead4(q, 0.028 * bs, rainW * lerp(0.42, 0.15, wind) * dens * (1.0 + 0.45 * cov), 9.3, 1.05 + 0.15 * cov, _Down.xy, irr));
+                        bB = BeadMax(Bead4(q, 0.016 * bs, rainB * lerp(0.62, 0.25, wind) * dens * (1.0 + 0.35 * cov), 1.7, szK, _Down.xy, irr),
+                                     Bead4(q, 0.028 * bs, rainB * lerp(0.42, 0.15, wind) * dens * (1.0 + 0.45 * cov), 9.3, (1.05 + 0.15 * cov) * szK, _Down.xy, irr));
                         if (cov > 0.01)
                             bB = BeadMax(bB, Bead4(q, 0.046 * bs, rainW * 0.55 * cov, 3.9, 1.0, _Down.xy, 1.0));
                     }
                     else
                     {
-                        bB = BeadMax(Bead3(q, 0.016 * bs, rainW * lerp(0.55, 0.25, wind) * dens, 1.7, 1.0),
-                                     Bead3(q, 0.028 * bs, rainW * lerp(0.35, 0.15, wind) * dens, 9.3, 1.0));
+                        bB = BeadMax(Bead3(q, 0.016 * bs, rainB * lerp(0.55, 0.25, wind) * dens, 1.7, szK),
+                                     Bead3(q, 0.028 * bs, rainB * lerp(0.35, 0.15, wind) * dens, 9.3, szK));
                     }
                     if (park > 0.01)
                     {
-                        float4 f1 = Bead3(q, 0.0085 * bs, rainW * 0.92 * park, 5.9, 1.15);
-                        float4 f2 = Bead3(q, 0.0060 * bs, rainW * 0.85 * park, 2.3, 1.25);
+                        float4 f1 = Bead3(q, 0.0085 * bs, rainB * (rr ? kB : 1.0) * 0.92 * park, 5.9, 1.15);   // (rain-1214: the fine cover thins fastest)
+                        float4 f2 = Bead3(q, 0.0060 * bs, rainB * (rr ? kB : 1.0) * 0.85 * park, 2.3, 1.25);
                         f1.x *= 0.85; f2.x *= 0.75;
                         bB = BeadMax(bB, BeadMax(f1, f2));
                     }
                     float hB = bB.x;
                     // (RAIN 2, parked: more runners, their trails unbroken - the
                     // running sheets of his clip)
-                    float hR = Runners2(q, _Down.xy, 0.026, 0.30, _CabinRun, rainW * (0.45 * dens + 0.25 * park + 0.35 * cov), 4.1, 0.55 * park, cov > 0.01 ? 1.0 : 0.0) * (1.0 - wind);
-                    float hS = Runners(q, wdir, 0.020, 0.55, _CabinBlow, rainW * (b2 ? 0.95 : 0.75), 7.7, 0.85) * wind;
+                    // (rain-1214: x kR - light rain's drops are too small to run or to be blown into streaks)
+                    float hR = Runners2(q, _Down.xy, 0.026, 0.30, _CabinRun, rainW * (0.45 * dens + 0.25 * park + 0.35 * cov) * kR, 4.1, 0.55 * park, cov > 0.01 ? 1.0 : 0.0) * (1.0 - wind);
+                    float hS = Runners(q, wdir, 0.020, 0.55, _CabinBlow, rainW * (b2 ? 0.95 : 0.75) * kR, 7.7, 0.85) * wind;
                     float hgt = max(hB, max(hR, hS));
                     // (RAIN 2) the bank a blade leaves, ragged
                     // (a thin film packed with small beads, not a smooth line)
@@ -614,7 +635,7 @@ Shader "PSX/CabinGlass"
                         // (RAINGLASS2) a fresh lump runs off in more and heavier rivulets
                         float runK = bank2 ? 0.55 + 0.9 * depoFresh : 0.85;
                         hgt = max(hgt, edgeZone * Runners(q, rdir, bank2 ? 0.017 : 0.014, bank2 ? 0.24 : 0.18, wind > 0.3 ? _CabinBlow : _CabinRun * 2.0,
-                                                          rain * runK, 21.3, 0.7));
+                                                          rain * runK * kK, 21.3, 0.7));
                     }
                     bool beadTop = hB >= max(hR, hS) && hB > 0.0 && (!bank2 || (!inBank && hB >= hgt - 1e-4));
                     // WATER, not paint: a drop is clear in the middle (a
@@ -668,7 +689,13 @@ Shader "PSX/CabinGlass"
                         if (b2 && _PSXRain2Glass2.z > 0.5)
                             sheet = max(rainW * fill * R2G_SHEET * lerp(1.0, 0.5, wind) * (1.0 - swept * smoothstep(0.08, 0.40, wind)),
                                         0.45 * smear * rain) * (1.0 - cover);
-                        float2 wob = float2(sin(q.y * 95.0 + sin(q.x * 37.0 + _CabinRun * 9.0) * 1.7),
+                        // (rain-1214) THE FILM IS HEAVY RAIN'S: between the drops of a light or a steady rain the glass
+                        // is bare (the owner, PC122: "Too much water pools on windshield with wipers moving at low
+                        // speed or light rain. That should be reserved for heavy rain")
+                        if (rr)
+                            sheet = max(rainW * R2G_SHEET * lerp(1.0, 0.5, wind) * (1.0 - swept * smoothstep(0.08, 0.40, wind)) * kF,
+                                        0.45 * smear * rain) * (1.0 - cover);
+                        float2 wob =float2(sin(q.y * 95.0 + sin(q.x * 37.0 + _CabinRun * 9.0) * 1.7),
                                             sin(q.x * 80.0 + sin(q.y * 41.0 - _CabinRun * 12.0) * 1.9));
                         dpx += wob * (R2G_WOBBLE * px1080 * sheet);
                         // (RAINGLASS2) THE BANK AND THE LUMP ARE LENSES: pooled water centimetres across

@@ -89,7 +89,8 @@ namespace PSXRacing.EditorTools
 
                 // ---- the wipers
                 CockpitInterior.WiperTiming(0.6f, out float sL, out float pL);
-                CockpitInterior.WiperTiming(0.75f, out float sM, out float pM);
+                // (rain-1214) with the rain rule on, the levels are the weather's: medium = precipRate 0.60 .. 0.85
+                CockpitInterior.WiperTiming(RainRule.On ? 0.874f : 0.75f, out float sM, out float pM);
                 CockpitInterior.WiperTiming(1f, out float sH, out float pH);
                 Check(pL > pM && pM > pH && sL <= pL && sM <= pM && sH <= pH,
                       "the wipers: intermittent in light rain, continuous in steady rain, fast in a downpour",
@@ -109,7 +110,7 @@ namespace PSXRacing.EditorTools
                           "the stroke value s: 0 at park, 1 at the top, eased at both ends (slow off park and at the top)",
                           $"s(0) {s0:0.000} s(.02) {sNear0:0.000} s(.25) {sq:0.000} s(.48) {sNearTop:0.000} s(.5) {sMid:0.000} s(1) {sEnd:0.000}");
                     bool dwell = true;
-                    foreach (float r in new[] { 0.6f, 0.75f, 1f })
+                    foreach (float r in new[] { 0.6f, 0.75f, 0.874f, 1f })
                     {
                         CockpitInterior.WiperTiming(r, out float st, out float pe);
                         if (pe - st < 0.15f) dwell = false;
