@@ -973,6 +973,13 @@ namespace PSXRacing
                 env = new[] { "PSX_PCMODEL" }, members = new[] { "LifeSim.PcModel.On" },
                 def = () => LifeSim.PcModel.DefaultOn,
             });
+            // THE COMPUTER WHERE THINGS HAPPEN (owner, 2026-12-17, PC128 slides 4 and 6; round MENUS-1217).
+            Register(new LabRow
+            {
+                id = "pcsites", group = LabGroup.Tapes, name = "COMPUTER: RANKINGS + ICONS", when = LabWhen.Now,
+                look = "Desktop: pixel icons, a new logo, one home per job; the RANKINGS site with PRINT. OLD: tiles, RIVALS tab.",
+                env = new[] { "PSX_PCSITES" }, members = new[] { "LifeSim.PcSites.On" },
+            });
             // DELIVERIES AND THE TOWN'S BUSINESSES (owner, 2026-12-13; round RELATIONS).
             Register(new LabRow
             {

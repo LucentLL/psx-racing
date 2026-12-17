@@ -1218,7 +1218,7 @@ namespace PSXRacing.LifeSim
             // is on the computer and the wheel rack is in the inventory
             // (LifeHomeScreen.HomePC.cs).
             if (HomeMenu.On)
-                tabIds = S.blInvited ? new[] { "main", "garage", "inventory", "computer", "phone", "rivals" }
+                tabIds = S.blInvited && !PcSites.On ? new[] { "main", "garage", "inventory", "computer", "phone", "rivals" }
                                      : new[] { "main", "garage", "inventory", "computer", "phone" };
             homeMenuBuilt = HomeMenu.On;
 
@@ -1517,6 +1517,8 @@ namespace PSXRacing.LifeSim
                 case "montage": BuildMontage(); break;
                 // The house menu (2026-12-13): LifeHomeScreen.HomePC.cs
                 case "inventory": BuildInventory(); break;
+                case "prints": BuildPrints(); break;   // round MENUS-1217: LifeHomeScreen.Sites.cs
+                case "print": BuildPrintSheet(); break;
                 case "computer": BuildComputer(); break;
                 case "phone": BuildPhone(); break;
                 case "popup": BuildPopup(); break;
@@ -1709,6 +1711,8 @@ namespace PSXRacing.LifeSim
                 // The calendar is opened from MAIN rather than from the strip,
                 // so that is where BACK puts you down.
                 case "calendar": return "main";
+                case "prints": return "inventory";
+                case "print": return "prints";
                 // Picking a car to go out in. Backing out of it is deciding not
                 // to go, which puts you back in the house.
                 case "drive": return "main";

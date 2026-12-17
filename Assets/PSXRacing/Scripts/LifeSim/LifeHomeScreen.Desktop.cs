@@ -235,6 +235,7 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void BuildPcDesktop()
         {
+            if (PcSites.On) { BuildPcDesktopNew(); return; }
             PcDesktop(null);
             float H = BodyH - PcTaskH;
             // The wallpaper: a door and the desktop's name, at the right.
@@ -311,8 +312,11 @@ namespace PSXRacing.LifeSim
                     break;
                 default:
                     pcStartSub = "";
+                    // round MENUS-1217 (LAB pcsites): PROGRAMS repeated the desktop's icons and PLACES the map's own list: one home each.
+                    if (!PcSites.On) {
                     items.Add(new PcMenuItem("Btn_start_programs", "PROGRAMS   >", () => Sub("programs")));
                     items.Add(new PcMenuItem("Btn_start_places", "PLACES   >", () => Sub("places")));
+                    }
                     items.Add(new PcMenuItem("Btn_start_settings", "SETTINGS   >", () => Sub("settings")));
                     items.Add(new PcMenuItem("Btn_start_shutdown", "SHUT DOWN", () => { pcStart = false; tab = "main"; Rebuild(); }));
                     break;

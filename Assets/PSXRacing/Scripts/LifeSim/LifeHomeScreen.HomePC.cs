@@ -142,6 +142,7 @@ namespace PSXRacing.LifeSim
             if (tab == "computer" && pcView == "site") { PcSiteBack(); return true; }
             // A window closes to the desktop; from the desktop, B is the house menu's own way out.
             if (tab == "computer" && pcView == "map") { pcView = "desktop"; Rebuild(); return true; }
+            if (tab == "computer" && pcView == "ranks") { if (pcRankPage != "ladder") PcGoRanks("ladder"); else { pcView = "desktop"; Rebuild(); } return true; }
             if (tab == "phone" && !string.IsNullOrEmpty(phonePlace))
             {
                 if (TowStepBack()) return true;   // round MENUS-1217: a tow call goes back one step
@@ -163,6 +164,13 @@ namespace PSXRacing.LifeSim
                 if (tab == "news" || tab == "wheels" || tab == "inventory" || tab == "computer" || tab == "phone")
                     tab = "main";
                 Relayout();
+                return true;
+            }
+            if (pcSitesBuilt != PcSites.On)   // LAB "pcsites" flipped under the page (round MENUS-1217)
+            {
+                if (!PcSites.On && (pcView == "ranks" || tab == "prints" || tab == "print")) { pcView = "desktop"; if (tab != "computer") tab = "inventory"; }
+                Relayout();
+                pcSitesBuilt = PcSites.On;
                 return true;
             }
             if (!string.IsNullOrEmpty(Places.lastHeard) && statusText == null)
@@ -276,6 +284,7 @@ namespace PSXRacing.LifeSim
                 () => { wheelTargetId = S.activeCar; wheelsFromInspect = false; });
             Door("TOOLBOX (" + tools + " OF " + Toolbox.All.Length + " TOOLS)", "toolbox", () => garageCarId = S.activeCar);
             if (Tapes.Enabled) Door("TAPE SHELF", "tapes", null);
+            if (PcSites.On) Door("PRINTED PAGES (" + (S.prints != null ? S.prints.Count : 0) + ")", "prints", () => { printListPage = 0; printOpen = -1; });
 
             // What is there, at a glance: the first few of each, the rest behind the doors.
             y -= 6f;
@@ -496,12 +505,13 @@ namespace PSXRacing.LifeSim
             if (PcDialling) { BuildPcDial(); return; }
             var p = pcView == "site" ? Places.ById(pcPlace) : null;
             if (p != null && Places.IsKnown(S, p)) BuildPcSite(p);
+            else if (pcView == "ranks" && PcSites.On) BuildPcRanks();
             else if (pcView == "map" || pcView == "site") { pcView = "map"; BuildPcMap(); }
             else { pcView = "desktop"; BuildPcDesktop(); }
         }
 
         /// <summary>The page asked for needs the net, and this session has not dialled yet.</summary>
-        bool PcDialling => tab == "computer" && !PcOnline && !pcStart && (pcView == "map" || pcView == "site");
+        bool PcDialling => tab == "computer" && !PcOnline && !pcStart && (pcView == "map" || pcView == "site" || pcView == "ranks");
 
         void PcFinishDial()
         {
@@ -922,9 +932,10 @@ namespace PSXRacing.LifeSim
             UnityEngine.Events.UnityAction go = () =>
             {
                 bool ok = Events.SignUp(S, ev, out string line);
+                if (ok) PrintEventMaps(ev);   // round MENUS-1217: the track maps come off the printer
                 LifeSimManager.Save();
                 Rebuild();
-                Toast(ok ? line : line.ToUpperInvariant());
+                Toast(ok ? (PcSites.On ? line + " - TRACK MAPS PRINTED, IN YOUR INVENTORY" : line) : line.ToUpperInvariant());
             };
             string warn = Events.NoEligibleCarLine(S, ev);
             if (warn == null) { go(); return; }

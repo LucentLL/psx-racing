@@ -451,6 +451,9 @@ namespace PSXRacing.LifeSim
         public List<ClubScore> evClubScores = new List<ClubScore>();
         /// <summary>Event results for the EVENTS page, newest last (bounded).</summary>
         public List<string> evNews = new List<string>();
+        /// <summary>Printed pages (round MENUS-1217, LAB pcsites): a ranking or a track map, newest last, the last
+        /// <see cref="LifeHomeScreen.PrintsKept"/> kept. A LIST (JsonUtility).</summary>
+        public List<Printout> prints = new List<Printout>();
 
         // === The house menu (v31, see Places) ===
         /// <summary>Places the player was TOLD about (a club seen at the lot, a
