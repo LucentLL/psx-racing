@@ -90,7 +90,9 @@ namespace PSXRacing.EditorTools
             {
                 if (names.Contains(form)) continue;
                 string sp = form.Substring(0, form.IndexOf('_'));
-                var bark = OwnerTreeMat("CE_" + sp + "_Bark", EvergreenDir, sp + "_Bark", false, Color.white);
+                // (plants-1217) the mature and edge loblolly wear their own plate bark when Codex's delivery has it
+                string barkStem = (form == "LoblollyPine_Mature" || form == "LoblollyPine_Edge") && AssetDatabase.LoadAssetAtPath<Texture2D>(EvergreenDir + "/Textures/LoblollyPineMature_Bark_overhaul1_hd.png") != null ? "LoblollyPineMature_Bark" : sp + "_Bark";
+                var bark = OwnerTreeMat("CE_" + barkStem, EvergreenDir, barkStem, false, Color.white);
                 var leaf = OwnerTreeMat("CE_" + sp + "_Leaf", EvergreenDir, sp + (sp == "SouthernMagnolia" ? "_Evergreen" : "_Needles"), true, EvergreenTint(sp));
                 if (sp != "SouthernMagnolia") NeedleShade(leaf);
                 EvergreenVivid(leaf);
