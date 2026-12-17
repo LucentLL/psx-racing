@@ -692,7 +692,7 @@ namespace PSXRacing.City
                             continue;
                         }
                         pt.stations++;
-                        pt.poles.Add(d.pole);
+                        { var standing = d.pole; standing.foot.y += CityRail.CutAt(f); pt.poles.Add(standing); }   // (RAIL-1217) in the track's cut the pole's foot goes down to the earth there
                         pt.heads.Add(d.pole.lens);
                         pt.headMercury.Add(CityMeshes.MercuryStreet(e));
                         int next = SpanFrom(chain, k, out int why);

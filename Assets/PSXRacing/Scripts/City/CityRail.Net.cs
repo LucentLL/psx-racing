@@ -29,7 +29,7 @@ namespace PSXRacing.City
         public const float RoomM = 4.1f, FloorD = 0.75f;
         /// <summary>How far over the road the top of rail stands on a bridge.</summary>
         public const float OverM = RoomM + FloorD + TorOverBed;
-        public const float GapJoinM = 45f, ThruM = 16f, DeckGapM = 40f, XingLevelM = 9f, CutShareM = 0.4f, DeepM = 2.5f;
+        public const float GapJoinM = 45f, ThruM = 16f, DeckGapM = 40f, XingLevelM = 9f, CutShareM = 0.4f, DeepM = 1.8f, UnderM = 4.4f;
 
         static bool netSolved;
         static int baseWays;
@@ -402,7 +402,7 @@ namespace PSXRacing.City
         }
 
         // ---- 3. one solve of the heights -----------------------------------------------------------------------
-        static float[] nLo, nUp, nG, nGr, nY, nStep; static Way[] nW; static int[] nI, nExt; static bool[] nEq;
+        static float[] nLo, nUp, nG, nGr, nY, nStep; static Way[] nW; static int[] nI, nExt, nWi; static List<int>[] nLinkOf; static bool[] nEq;
         static readonly List<(int a, int b, float d)> nLink = new List<(int a, int b, float d)>();   // switches, ends and the track beside
 
         static void NetSolve(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> bld)
@@ -421,11 +421,16 @@ namespace PSXRacing.City
             }
             nLo = new float[total]; nUp = new float[total]; nG = new float[total]; nGr = new float[total]; nStep = new float[total]; nW = new Way[total]; nI = new int[total]; nExt = new int[total]; nEq = new bool[total];
             foreach (var w in ways) if (w.nb >= 0) for (int i = 0; i <= w.n; i++) { int v = w.nb + i; nW[v] = w; nI[v] = i; nStep[v] = w.length / w.n; nLo[v] = float.NegativeInfinity; nUp[v] = float.PositiveInfinity; nExt[v] = -1; }
+            nWi = new int[total]; for (int wi = 0; wi < ways.Length; wi++) if (ways[wi].nb >= 0) for (int i = 0; i <= ways[wi].n; i++) nWi[ways[wi].nb + i] = wi;
+            var clk = System.Diagnostics.Stopwatch.StartNew(); double t0 = 0; void Tick(string what) { double t = clk.Elapsed.TotalSeconds; NetLog.Add($"  {what}: {t - t0:0.0} s"); t0 = t; }
             NetLinks();
-            NetBounds(map, trims, bld);
-            NetHeights(total);
-            NetStates(map, trims);
-            nLo = nUp = nG = nGr = nY = nStep = null; nW = null; nI = nExt = null; nEq = null; nLink.Clear();
+            nLinkOf = new List<int>[ways.Length];
+            for (int li = 0; li < nLink.Count; li++) foreach (int v in new[] { nLink[li].a, nLink[li].b }) { int o = nWi[v]; (nLinkOf[o] ?? (nLinkOf[o] = new List<int>(8))).Add(li); }
+            Tick("links");
+            NetBounds(map, trims, bld); Tick("ground, roads and bounds");
+            NetHeights(total); Tick("heights");
+            NetStates(map, trims); Tick("states");
+            nLo = nUp = nG = nGr = nY = nStep = null; nW = null; nI = nExt = nWi = null; nLinkOf = null; nEq = null; nLink.Clear();
         }
 
         static void NetStations(Way w)
@@ -548,6 +553,13 @@ namespace PSXRacing.City
                     runs.Add(r); i = j + 1;
                 }
             }
+            // a spur's last 100 m may come down to its ground at 5 %: it does not end on a bank
+            foreach (var w in ways)
+            {
+                if (w.nb < 0 || w.kind == KTram) continue;
+                for (int e = 0; e < 2; e++)
+                    if (OpenEnd(w, e)) for (int k = 0; k <= w.n && k * nStep[w.nb] < 100f; k++) { int v = w.nb + (e == 0 ? k : w.n - k); nGr[v] = Mathf.Max(nGr[v], 0.05f); }
+            }
             // A BRIDGE IN THE MAP IS SHORTER THAN THE GAME'S ROAD: the road's pavement past the bridge's ends, and the other carriageway
             // a few metres on, are under the same bridge
             var links = new Dictionary<int, List<int>>();
@@ -619,7 +631,7 @@ namespace PSXRacing.City
                 var e = dE[v] >= 0 ? map.edges[dE[v]] : null;
                 if (w.bridge && e != null && w.layer > e.layer) { nLo[v] = Mathf.Max(nLo[v], dY[v] + OverM); over[v] = true; continue; }
                 if (nEq[v]) continue;
-                nUp[v] = Mathf.Min(nUp[v], Mathf.Max(dY[v] - DeckClearM, w.g[i] + BedRise + TorOverBed - DeepM));
+                nUp[v] = Mathf.Min(nUp[v], Mathf.Max(dY[v] - UnderM, w.g[i] + BedRise + TorOverBed - DeepM));
                 if (over[v]) nLo[v] = float.NegativeInfinity;
             }
             foreach (var w in ways)
@@ -656,26 +668,28 @@ namespace PSXRacing.City
             return false;
         }
 
-        /// <summary>Carries a bound out along the network at each place's grade: +1 the least line at or over y, -1 the greatest at or under it.</summary>
-        static void Envelope(float[] y, float sign, float share)
+        /// <summary>Carries a bound out along the network at each place's grade: +1 the least line at or over y, -1 the greatest at or under it.
+        /// Way by way: a way is gone over again only when one beside it or at its end has moved it.</summary>
+        static void Envelope(float[] y, bool up, float share)
         {
-            bool ch = true;
-            for (int it = 0; ch && it < 400; it++)
+            float sg = up ? 1f : -1f, hs = 0.5f * share;
+            var q = new Queue<int>(); var inQ = new bool[ways.Length];
+            for (int wi = 0; wi < ways.Length; wi++) if (ways[wi].nb >= 0) { q.Enqueue(wi); inQ[wi] = true; }
+            for (int guard = 0; q.Count > 0 && guard < 400000; guard++)
             {
-                ch = false;
-                void Rel(int u, int v, float d)
+                int wi = q.Dequeue(); inQ[wi] = false;
+                var w = ways[wi]; int a = w.nb, b = w.nb + w.n; float dh = w.length / w.n * hs;
+                for (int v = a + 1; v <= b; v++) { float k = y[v - 1] - sg * dh * (nGr[v - 1] + nGr[v]); if ((k - y[v]) * sg > 0f) y[v] = k; }
+                for (int v = b - 1; v >= a; v--) { float k = y[v + 1] - sg * dh * (nGr[v + 1] + nGr[v]); if ((k - y[v]) * sg > 0f) y[v] = k; }
+                var ll = nLinkOf[wi]; if (ll == null) continue;
+                foreach (int li in ll)
                 {
-                    float k = y[u] - sign * 0.5f * (nGr[u] + nGr[v]) * share * d;
-                    if (sign > 0f ? k > y[v] + 1e-4f : k < y[v] - 1e-4f) { y[v] = k; ch = true; }
+                    var (la, lb, d) = nLink[li]; int u = la, v = lb; if (u < a || u > b) { u = lb; v = la; }
+                    float k = y[u] - sg * hs * d * (nGr[u] + nGr[v]);
+                    if (!((k - y[v]) * sg > 1e-3f)) continue;
+                    y[v] = k;
+                    int o = nWi[v]; if (!inQ[o]) { inQ[o] = true; q.Enqueue(o); }
                 }
-                foreach (var w in ways)
-                {
-                    if (w.nb < 0) continue;
-                    float d = w.length / w.n;
-                    for (int i = 1; i <= w.n; i++) Rel(w.nb + i - 1, w.nb + i, d);
-                    for (int i = w.n - 1; i >= 0; i--) Rel(w.nb + i + 1, w.nb + i, d);
-                }
-                foreach (var (a, b, d) in nLink) { Rel(a, b, d); Rel(b, a, d); }
             }
         }
 
@@ -685,7 +699,7 @@ namespace PSXRacing.City
             float[] Lo = null, Up = null;
             for (int round = 0; ; round++)
             {
-                Lo = (float[])nLo.Clone(); Envelope(Lo, 1f, 1f); Up = (float[])nUp.Clone(); Envelope(Up, -1f, 1f);
+                Lo = (float[])nLo.Clone(); Envelope(Lo, true, 1f); Up = (float[])nUp.Clone(); Envelope(Up, false, 1f);
                 // two fixed places too close for the grade (a bridge beside a crossing): the grade between them is let up, there alone
                 int tight = 0;
                 for (int v = 0; v < T; v++) if (Lo[v] > Up[v] + 0.01f) { tight++; if (round < 7 && nGr[v] < 0.08f) nGr[v] = Mathf.Min(0.08f, nGr[v] * 1.35f); }
@@ -693,7 +707,7 @@ namespace PSXRacing.City
                 StatTight = tight;
                 if (tight == 0 || round >= 7) break;
             }
-            var hi = (float[])nG.Clone(); Envelope(hi, 1f, 0.8f); var lo = (float[])nG.Clone(); Envelope(lo, -1f, 0.8f);
+            var hi = (float[])nG.Clone(); Envelope(hi, true, 0.8f); var lo = (float[])nG.Clone(); Envelope(lo, false, 0.8f);
             nY = new float[T];
             float Hold(int v, float y)
             {
@@ -778,6 +792,30 @@ namespace PSXRacing.City
                 foreach (var c in w.xings) if (c.kind == "RAIL-OVER") { c.lineY = w.tor[(c.i0 + c.i1) / 2]; c.why = string.Format(CultureInfo.InvariantCulture, "room {0:0.0} m", c.lineY - TorOverBed - FloorD - c.roadY); }
             }
         }
+
+        /// <summary>How far the track's earthwork moves the natural ground at p, by the map alone (+ a bank's height over it, - a cut's depth).</summary>
+        public static float EarthShift(Vector2 p)
+        {
+            if (!On || !Round3 || rMap == null) return 0f;
+            Load(); if (!netSolved) NetSolve(rMap, rTrims, rBld);
+            float best = 0f, sh = BedHalf + BedRise * SlopeRun, g = float.NaN;
+            foreach (var w in ways)
+            {
+                if (!w.Drawn || w.st == null || p.x < w.min.x - 22f || p.y < w.min.y - 22f || p.x > w.max.x + 22f || p.y > w.max.y + 22f) continue;
+                for (int i = 0; i < w.n; i++)
+                {
+                    if ((w.p[i] - p).sqrMagnitude > 25f * 25f || !BedPiece(w, i) || DeckPiece(w, i)) continue;
+                    Vector2 a = w.p[i], d = w.p[i + 1] - a; float t = Mathf.Clamp01(Vector2.Dot(p - a, d) / Mathf.Max(1e-8f, d.sqrMagnitude)), L = (a + d * t - p).magnitude;
+                    if (float.IsNaN(g)) g = CityMeshes.SharedGroundAt(rMap, rTrims, rBld, p.x, p.y);
+                    float bed = Mathf.Lerp(w.tor[i], w.tor[i + 1], t) - TorOverBed;
+                    float cut = bed + Mathf.Max(0f, L - sh) / EarthRun - g, fill = bed - BedRise - Mathf.Max(0f, L - FormHalf) / EarthRun - g;
+                    if (cut < 0f && cut < best) best = cut; else if (fill > 0f && best >= 0f && fill > best) best = fill;
+                }
+            }
+            return best;
+        }
+        /// <summary>The depth (0 or less) a roadside object's foot goes down at p to stand in the track's cut.</summary>
+        public static float CutAt(Vector2 p) => Round3 ? Mathf.Min(0f, EarthShift(p)) : 0f;
 
         /// <summary>Does a drawn rail bridge carry on past this end of the way (no abutment there)?</summary>
         static bool BridgeRunsOn(Way w, int end)

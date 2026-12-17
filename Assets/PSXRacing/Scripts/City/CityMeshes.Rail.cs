@@ -31,7 +31,7 @@ namespace PSXRacing.City
             railRoadGathered = false; railGroundGathered = false;
             railTileMin = min;
             CityRail.RoadSurfaceY = RailRoadSurfaceY;
-            CityRail.DrawnSurfaceY = RailDrawnSurfaceY; CityRail.DrawnTopY = RailDrawnTopY;
+            CityRail.DrawnSurfaceY = RailDrawnSurfaceY; CityRail.DrawnTopY = RailDrawnTopY; CityRail.GroundTopY = RailGroundTopY;
             CityRail.CutGround = RailCutGround; CityRail.CutThrough = RailCutThrough; CityRail.EarthQuad = RailEarthQuad; railMap = map;
             CityRail.InRoadK = null; CityRail.OutOfRoad = null;
             if (CityRail.Round3) { RailBuildK(map, trims, min, max); CityRail.InRoadK = RailInK; CityRail.OutOfRoad = RailOutOfK; }
@@ -39,7 +39,7 @@ namespace PSXRacing.City
             try { tm.rail = CityRail.BuildTile(map, trims, buildings, tm, min, max); RailEarthIn(map, trims, min, max); }
             finally
             {
-                CityRail.RoadSurfaceY = null; CityRail.DrawnSurfaceY = null; CityRail.DrawnTopY = null; CityRail.CutGround = null; CityRail.CutThrough = null; CityRail.EarthQuad = null; CityRail.InRoadK = null; CityRail.OutOfRoad = null;
+                CityRail.RoadSurfaceY = null; CityRail.DrawnSurfaceY = null; CityRail.DrawnTopY = null; CityRail.GroundTopY = null; CityRail.CutGround = null; CityRail.CutThrough = null; CityRail.EarthQuad = null; CityRail.InRoadK = null; CityRail.OutOfRoad = null;
                 railRoadTris.Clear(); foreach (var l in railRoadGrid) l.Clear();
                 railGroundTris.Clear(); railGroundPaved.Clear(); foreach (var l in railGroundGrid) l.Clear();
             }
@@ -100,7 +100,10 @@ namespace PSXRacing.City
                     // the road's own width (the map's: what the solve calls on the pavement, what the lane rays test) and RailRoadKeepM. Not the
                     // drawn extents: with those a light rail in a street's median stood inside the plan and lost its bed (33 rail heads 0.54 m
                     // in the air in the sample)
-                    float hl = e.width * 0.5f + RailRoadKeepM, hr = hl;
+                    // (RAIL-1217) and no wider on a side than the pavement drawn there: where the lines sit off the map's line the track had no
+                    // bed for 4 m of grass beside the road
+                    LineModel.Extents(e, s, out float exM, out float exP);
+                    float hl = Mathf.Min(e.width * 0.5f, exP) + RailRoadKeepM, hr = Mathf.Min(e.width * 0.5f, exM) + RailRoadKeepM;
                     var t = e.TangentAt(Mathf.Max(0f, s - 0.01f)) + e.TangentAt(Mathf.Min(e.length, s + 0.01f));
                     t = t.sqrMagnitude > 1e-8f ? t.normalized : e.TangentAt(s);
                     var left = new Vector2(-t.y, t.x);
@@ -624,6 +627,8 @@ namespace PSXRacing.City
         static float RailDrawnSurfaceY(Vector2 p, float ceiling) => RailDrawnTopY(p, ceiling, out _);
 
         /// <summary>The same, and the highest PAVED surface (a driving surface, a walk) under the ceiling there (NaN none).</summary>
+        static float RailGroundTopY(Vector2 p, float ceiling) { railNoRoads = true; try { return RailDrawnTopY(p, ceiling, out _); } finally { railNoRoads = false; } }
+        static bool railNoRoads;
         static float RailDrawnTopY(Vector2 p, float ceiling, out float pavedY)
         {
             pavedY = float.NaN;
@@ -650,7 +655,7 @@ namespace PSXRacing.City
                 const float eps = -1e-4f;
                 if (l1 < eps || l2 < eps || l3 < eps) continue;
                 float y = l1 * a.y + l2 * b.y + l3 * c.y;
-                if (y > ceiling) continue;
+                if (y > ceiling || (railNoRoads && railGroundPaved[idx / 3])) continue;
                 if (float.IsNaN(best) || y > best) best = y;
                 if (railGroundPaved[idx / 3] && (float.IsNaN(pavedY) || y > pavedY)) pavedY = y;
             }

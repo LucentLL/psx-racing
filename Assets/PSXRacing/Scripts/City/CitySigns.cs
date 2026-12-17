@@ -1523,7 +1523,7 @@ namespace PSXRacing.City
                 bool offTrack = !(CityRail.On && CityRail.OnTrack(P));
                 if (!offTrack) CityRail.StatPoleSignsDropped++;
                 int posts = W >= 2.8f ? 2 : 1;
-                float gy = g - 0.3f;
+                float gy = g - 0.3f + CityRail.CutAt(P);
                 int first = st.faces.Count;
                 if (offTrack)
                 {
