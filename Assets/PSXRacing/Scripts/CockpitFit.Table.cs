@@ -50,7 +50,7 @@ namespace PSXRacing
             new Row("midship_coupe", 0.1706f, 1.1127f, 0.7330f, 0.7044f),
             new Row("mustang_67", 0.0438f, 1.3708f, 0.7234f, 0.8313f),
             new Row("nissan_180sx", 0.0607f, 1.2422f, 0.7681f, 0.7499f),
-            new Row("pony_coupe_67", 0.2201f, 1.2515f, 0.7844f, 0.7900f),
+            new Row("pony_coupe_67", 0.2173f, 1.2436f, 0.7626f, 0.7480f),
             new Row("pony_fastback_69", 0.1200f, 1.2573f, 0.7532f, 0.8074f),
             new Row("rally_coupe_98", -0.0662f, 1.2988f, 0.7013f, 0.7651f),
             new Row("rally_sedan_99", 0.0137f, 1.3626f, 0.7417f, 0.8077f),
