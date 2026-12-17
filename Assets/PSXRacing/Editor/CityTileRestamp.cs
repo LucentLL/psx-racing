@@ -168,6 +168,8 @@ namespace PSXRacing.EditorTools
                 return "REFUSED";
             }
             var bad = new List<string>();
+            var swap = new List<(Vector2Int t, string kind)>();
+            bool latticeOk = Environment.GetEnvironmentVariable("PSX_RESTAMP_LATTICE_OK") == "1" || Array.IndexOf(Environment.GetCommandLineArgs(), "-psxLatticeOk") >= 0;
             int raw = 0;
             foreach (var (t, kind) in tiles)
             {
@@ -175,15 +177,28 @@ namespace PSXRacing.EditorTools
                 if (!File.Exists(a) || !File.Exists(b)) { bad.Add($"{t.x},{t.y} ({kind}): file missing"); continue; }
                 var ba = File.ReadAllBytes(a); var bb = File.ReadAllBytes(b);
                 if (Same(ba, bb)) { raw++; continue; }
-                bad.Add($"{t.x},{t.y} ({kind}): {ba.Length} vs {bb.Length} bytes, first difference at byte {FirstDiff(ba, bb)}; {WhatDiffers(ba, bb)}");
+                // (round 2) a tile whose mesh body and tree frame are identical and whose lattice differs only by corners the
+                // other lacks (every shared height equal): the lattice's coverage depends on what the bake read before it
+                string lat = LatticeOnly(ba, bb, t.x, t.y);
+                if (lat != null && latticeOk) { swap.Add((t, kind)); continue; }
+                bad.Add($"{t.x},{t.y} ({kind}): {ba.Length} vs {bb.Length} bytes, first difference at byte {FirstDiff(ba, bb)}; {lat ?? WhatDiffers(ba, bb)}");
             }
-            sb.AppendLine($"COMPARE: {raw} of {tiles.Count} tiles identical byte for byte");
+            sb.AppendLine($"COMPARE: {raw} of {tiles.Count} tiles identical byte for byte" + (swap.Count > 0 ? $", {swap.Count} differ only in the lattice's coverage (-psxLatticeOk: the side bake's file replaces the finished one)" : ""));
             if (bad.Count > 0)
             {
                 sb.AppendLine($"REFUSED: {bad.Count} tile(s) differ; the finished manifest is untouched (fingerprint {Short(mf.fingerprint)}):");
                 foreach (var s in bad) sb.AppendLine("  " + s);
                 report = sb.ToString().TrimEnd();
                 return "REFUSED";
+            }
+            foreach (var (t, kind) in swap)
+            {
+                string a = CityTileCache.PathOf(fin, t.x, t.y), b = CityTileCache.PathOf(part, t.x, t.y);
+                File.Copy(b, a + ".tmp", true); File.Delete(a); File.Move(a + ".tmp", a);
+                long len = new FileInfo(a).Length;
+                int i = mf.tiles.FindIndex(q => q.tx == t.x && q.tz == t.y);
+                if (i >= 0) mf.tiles[i] = (t.x, t.y, len);
+                sb.AppendLine($"  replaced {t.x},{t.y} ({kind}) with the side bake's file (lattice coverage only)");
             }
             string old = mf.fingerprint;
             mf.fingerprint = mp.fingerprint;
@@ -207,6 +222,56 @@ namespace PSXRacing.EditorTools
             int n = Math.Min(a.Length, b.Length);
             for (int i = 0; i < n; i++) if (a[i] != b[i]) return i;
             return n;
+        }
+
+        /// <summary>Null unless the two files' mesh body and tree frame are identical and their lattices differ only in which
+        /// corners they hold (every shared corner's height equal); then a line saying so.</summary>
+        static string LatticeOnly(byte[] fa, byte[] fb, int tx, int tz)
+        {
+            try
+            {
+                var a = Inflate(fa); var b = Inflate(fb);
+                if (!Parts(a, tx, tz, out int la, out int ta) || !Parts(b, tx, tz, out int lb, out int tb)) return null;
+                if (la != lb) return null;
+                for (int i = 0; i < la; i++) if (a[i] != b[i]) return null;
+                int na = a.Length - ta, nb = b.Length - tb;
+                if (na != nb) return null;
+                for (int i = 0; i < na; i++) if (a[ta + i] != b[tb + i]) return null;
+                var da = Lattice(a, la); var db = Lattice(b, lb);
+                int onlyA = 0, onlyB = 0;
+                foreach (var kv in da) { if (!db.TryGetValue(kv.Key, out float v)) onlyA++; else if (v != kv.Value) return null; }
+                foreach (var k in db.Keys) if (!da.ContainsKey(k)) onlyB++;
+                return $"the lattice's coverage only (mesh body and tree frame identical, {da.Count} / {db.Count} corners, {onlyA} only in the finished, {onlyB} only in the new, every shared height equal)";
+            }
+            catch { return null; }
+        }
+
+        /// <summary>The inflated tile's lattice start (after the body) and tree frame start (its length int), from the end.</summary>
+        static bool Parts(byte[] s, int tx, int tz, out int latStart, out int treeStart)
+        {
+            latStart = treeStart = -1;
+            for (int i = s.Length - 12; i >= 4; i--)
+            {
+                if (BitConverter.ToInt32(s, i) != tx || BitConverter.ToInt32(s, i + 4) != tz) continue;
+                int L = s.Length - 4 - i;
+                if (BitConverter.ToInt32(s, i - 4) != L) continue;
+                treeStart = i - 4;
+                for (int nl = 0; ; nl++)
+                {
+                    int st = treeStart - 4 - 12 * nl;
+                    if (st < 0) return false;
+                    if (BitConverter.ToInt32(s, st) == nl) { latStart = st; return true; }
+                }
+            }
+            return false;
+        }
+
+        static Dictionary<long, float> Lattice(byte[] s, int st)
+        {
+            int n = BitConverter.ToInt32(s, st);
+            var d = new Dictionary<long, float>(n);
+            for (int k = 0; k < n; k++) d[BitConverter.ToInt64(s, st + 4 + 12 * k)] = BitConverter.ToSingle(s, st + 12 + 12 * k);
+            return d;
         }
 
         /// <summary>Where the tile differs once inflated (the report's help, never a pass).</summary>
