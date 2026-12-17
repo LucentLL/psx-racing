@@ -60,7 +60,7 @@ namespace PSXRacing.EditorTools
                     foreach (var r in cc.GetComponentsInChildren<Renderer>()) r.enabled = false;
                 cam.nearClipPlane = 0.05f; cam.farClipPlane = 3000f;
                 log.AppendLine($"scene {scenePath} spot {sp.position} yaw {sp.eulerAngles.y:0}");
-                foreach (var part in Env("WL_PARTS", "coat").Split(','))
+                foreach (var part in Env("WL_PARTS", "coat2").Split(','))
                 {
                     try
                     {
@@ -69,6 +69,7 @@ namespace PSXRacing.EditorTools
                         else if (part == "far") Far(sp);
                         else if (part == "spots") Spots();
                         else if (part == "coat") Coat();
+                        else if (part == "coat2") Coat2();
                         else if (part == "city") CityPart();
                     }
                     catch (System.Exception e) { log.AppendLine("EXCEPTION " + part + " " + e); Debug.LogException(e); }
@@ -428,6 +429,103 @@ namespace PSXRacing.EditorTools
             PaintReflShots.Restore();
             Object.DestroyImmediate(shell.gameObject);
             log.AppendLine("coat: done");
+        }
+
+        // ---- COAT 2 (paint-1217 r2): the bonnet OLD | R1 | NEW on mint, white, silver; rear quarters; the flank's loss ----
+        static readonly int CoatR1Id = Shader.PropertyToID("_PSXCoatR1");
+        static void Coat2()
+        {
+            var tp = Path0();
+            string key = Env("WL_CAR13", "coupe_03");
+            var def = CarModelLibrary.Load(key);
+            var spot = new GameObject("WL_COAT2").transform;
+            At(tp, 9650f, 1.8f, out var p0, out var f0);
+            spot.SetPositionAndRotation(p0, Quaternion.LookRotation(f0));
+            var shell = CarShell.Spawn(spot, def, 0, out _, solid: false);
+            PSXTexDecode.StampTree(shell.gameObject);
+            CarMatMask.Apply(def);
+            PaintReflShots.Remember(shell.GetComponentsInChildren<Renderer>(true));
+            var rends = shell.GetComponentsInChildren<Renderer>(true);
+            var cols = new (string n, Color c)[]
+            {
+                ("mint", new Color(0.57f, 0.68f, 0.61f)), ("white", new Color(0.86f, 0.86f, 0.84f)),
+                ("silver", new Color(0.66f, 0.67f, 0.69f)), ("red", new Color(0.72f, 0.06f, 0.05f)),
+            };
+            World(TimeOfDay.Noon, (int)Weather.Clear, -1, -1f, -1);
+            void Mode(int m) { WetLook.PaintAlways = m > 0; WetLook.Push(); Shader.SetGlobalFloat(CoatR1Id, m == 1 ? 1f : 0f); }
+            // 1. the bonnet from the hood lens
+            var hl = ChaseCamera.HoodFor(new Vector3(0f, 0.72f, 0.05f), new Vector3(1.72f, 1.0f, 4.1f), def);
+            foreach (var r in rends) if (CabinClip.Cuts(r)) CabinClip.Mark(r);
+            CabinClip.Open(shell, hl.cutZ, new Vector3(0f, 0.72f, 0.05f), new Vector3(1.72f, 1.0f, 4.1f));
+            var be = spot.TransformPoint(hl.pos);
+            cam.fieldOfView = ChaseCamera.FOVFor(ChaseCamera.View.Hood, 58f, 25f, 60f, 16f / 9f);
+            cam.transform.SetPositionAndRotation(be, spot.rotation * Quaternion.Euler(hl.pitch, 0f, 0f));
+            StreetLights.Push(be, cam.transform.forward);
+            CarReflections.CaptureNow(shell, cam);
+            CarDotsShots.W = 1280; CarDotsShots.H = 720;
+            foreach (var c in cols)
+            {
+                if (c.n == "red") continue;
+                PaintReflShots.Repaint(key, c.c); PaintGloss.WriteAll(shell, 1f);
+                foreach (var (m, tag) in new[] { (0, "OLD"), (1, "R1"), (2, "NEW") }) { Mode(m); Save(Shot(), $"coat2_hood_{c.n}_{tag}"); }
+            }
+            CabinClip.Close();
+            // 2. rear quarter close-ups, NEW, under the trees
+            var rq = spot.position - spot.forward * 4.0f - spot.right * 3.0f + Vector3.up * 1.3f;
+            cam.fieldOfView = 45f;
+            cam.transform.SetPositionAndRotation(rq, Quaternion.LookRotation(spot.position + Vector3.up * 0.6f - rq));
+            StreetLights.Push(rq, cam.transform.forward);
+            CarReflections.CaptureNow(shell, cam);
+            foreach (var c in cols)
+            {
+                if (c.n != "white" && c.n != "red") continue;
+                PaintReflShots.Repaint(key, c.c); PaintGloss.WriteAll(shell, 1f);
+                Mode(0); Save(Shot(), $"coat2_quarter_{c.n}_OLD");
+                Mode(2); Save(Shot(), $"coat2_quarter_{c.n}_NEW");
+            }
+            // 3. the flank seen square on, 5 m off: the coat's loss against the bare paint (every reflection off)
+            var se = spot.position - spot.right * 5f + Vector3.up * 0.75f;
+            cam.fieldOfView = 40f;
+            cam.transform.SetPositionAndRotation(se, Quaternion.LookRotation(spot.position + Vector3.up * 0.65f - se));
+            StreetLights.Push(se, cam.transform.forward);
+            CarReflections.CaptureNow(shell, cam);
+            CarDotsShots.W = 640; CarDotsShots.H = 360;
+            foreach (var c in cols)
+            {
+                PaintReflShots.Repaint(key, c.c); PaintGloss.WriteAll(shell, 1f);
+                foreach (var r in rends) r.enabled = false;
+                var bare = Shot();
+                foreach (var r in rends) r.enabled = true;
+                Shader.SetGlobalFloat(ProbeId, 1f); Mode(2); var off = Shot(); Shader.SetGlobalFloat(ProbeId, 0f);
+                var line = new StringBuilder($"FLANK {c.n} square on, mean of the car's pixels vs the bare paint:");
+                foreach (var (m, tag) in new[] { (0, "OLD"), (1, "R1"), (2, "NEW") })
+                {
+                    Mode(m); var t = Shot();
+                    line.Append($" {tag} {Ratio(bare, off, t):0.000}");
+                    if (m == 2) Save(t, $"coat2_flank_{c.n}_NEW"); else Object.DestroyImmediate(t);
+                }
+                log.AppendLine(line.ToString());
+                Object.DestroyImmediate(bare); Object.DestroyImmediate(off);
+            }
+            Mode(2);
+            PaintReflShots.Restore();
+            Object.DestroyImmediate(shell.gameObject);
+            log.AppendLine("coat2: done");
+        }
+
+        /// <summary>Mean luminance of the car's pixels in <paramref name="on"/> over the same in <paramref name="off"/>.</summary>
+        static float Ratio(Texture2D bare, Texture2D off, Texture2D on)
+        {
+            var b = bare.GetPixels32(); var o = off.GetPixels32(); var n = on.GetPixels32();
+            double so = 0, sn = 0;
+            for (int i = 0; i < b.Length; i++)
+            {
+                int d = Mathf.Abs(o[i].r - b[i].r) + Mathf.Abs(o[i].g - b[i].g) + Mathf.Abs(o[i].b - b[i].b);
+                if (d < 9) continue;
+                so += o[i].r * 0.2126 + o[i].g * 0.7152 + o[i].b * 0.0722;
+                sn += n[i].r * 0.2126 + n[i].g * 0.7152 + n[i].b * 0.0722;
+            }
+            return so > 0 ? (float)(sn / so) : 0f;
         }
         // ---- CITY: a manhole lid and a rail crossing from the driver's eye at 20 / 60 / 100 / 150 m ----------
         static void CityPart()

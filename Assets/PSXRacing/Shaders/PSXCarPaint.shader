@@ -589,6 +589,7 @@ Shader "PSX/CarPaint"
             float _CarMatMaskOn;
             float _PSXPaintRefl;
             float _PSXPaintProbe;
+            float _PSXCoatR1;      // (tools only) 1 = PAINT-1217 round 1 (gates kept, PR_GIVE 0.8), for the OLD | R1 | NEW sheet
             #define PR_PAINT_LOD       -1.0   // a clean coat's world: as sharp as the glass's (ENV_GLASS_LOD)...
             #define PR_PAINT_CONTRAST  2.2    // ...its darks as deep (GLASS_CONTRAST): black paint keeps the black car's look
             #define PR_METAL_K         0.75   // bright metal: a mirror of the world, no body colour...
@@ -602,7 +603,11 @@ Shader "PSX/CarPaint"
             // Lure 9650 m: R and G never moved). Now the coat gives up PR_GIVE of its share k of the paint, the
             // three channels alike, and the mirror is laid on top: lit * (1 - k * PR_GIVE) + refl. Not the full
             // k (that is the grey "dirty" look of 12-05): a door seen square on (k ~ 0.1) loses ~4 %.
-            #define PR_GIVE            0.8
+            #define PR_GIVE            0.6
+            #define PR_LIGHT_LO        0.06   // bare paint luminance where the gates start to fade (dark paint below: untouched)...
+            #define PR_LIGHT_HI        0.22   // ...and where they are gone
+            #define PR_LIGHT_CONTRAST  1.1    // a light coat's world keeps its own tones (contrast ~1)
+            #define PR_LIGHT_LOD       0.8    // and is read this many mips softer
 
             // The hour's sky, as TimeOfDay.ApplySky hands it to the sky
             // material: the _PSXSky* globals and the lookup itself live in
@@ -959,6 +964,14 @@ Shader "PSX/CarPaint"
                 float paintLod = lerp(lerp(ENV_PAINT_LOD + DULL_LOD, SHINE_LOD, shine), WET_COAT_LOD, wetC) + hdRoughLod;
                 // (paintrefl) a clean coat as sharp as a black car's was; metal sharp; trim soft
                 paintLod = lerp(paintLod, min(paintLod, PR_PAINT_LOD + hdRoughLod), pr * shine * mPaint);
+                // (paint-1217 r2) ONE CONTINUOUS MIRROR ON LIGHT PAINT: the coat's two brightness gates (darkW's
+                // contrast under the pivot, softW's bright-only early rise) cut a pale bonnet's mirror into hard brown
+                // islands at the tree outlines - stains. They fade out by how bright the BARE paint is (lightW: 0 on
+                // black and dark paint, which keep exactly their look; 1 from a mid paint up), and light paint reads
+                // the panorama a little softer (PR_LIGHT_LOD) so the trees stay one soft shape.
+                float lightW = coatAll * mPaint * (1.0 - glass) * (1.0 - step(0.5, _PSXCoatR1))
+                             * smoothstep(PR_LIGHT_LO, PR_LIGHT_HI, dot(lit, float3(0.2126, 0.7152, 0.0722)));
+                paintLod += PR_LIGHT_LOD * lightW;
                 paintLod = lerp(paintLod, PR_METAL_LOD, mMetal);
                 paintLod += PR_TRIM_LOD * mTrim;
                 float glassF0 = lerp(GLASS_F0, ENV_GLASS_F0, envOn), glassFMax = lerp(GLASS_FMAX, ENV_GLASS_FMAX, envOn);
@@ -1032,11 +1045,12 @@ Shader "PSX/CarPaint"
                         float3 envMean = PSXEnvIn(Renv, 5.0);
                         pivot = clamp(dot(envMean, float3(0.2126, 0.7152, 0.0722)) * 1.1, 0.05, CLEAR_PIVOT);
                     }
-                    float darkW = min(pow(max(lumE, 1e-4) / pivot, lerp(CLEAR_CONTRAST, PR_PAINT_CONTRAST, pr * mPaint) - 1.0), 1.0);
+                    float darkW = min(pow(max(lumE, 1e-4) / pivot, lerp(lerp(CLEAR_CONTRAST, PR_PAINT_CONTRAST, pr * mPaint), PR_LIGHT_CONTRAST, lightW) - 1.0), 1.0);
                     float3 envPaint = lerp(low, env * (hdrP * lerp(1.0, darkW, clearC)), upW);
                     // (wet-look-1217) "bright" is bright for this place too: the same pivot scales the soft rise's band
                     float brightK = pivot / CLEAR_PIVOT;
-                    softW = clearC * upW * smoothstep(CLEAR_BRIGHT_LO * brightK, CLEAR_BRIGHT_HI * brightK, lumE);
+                    // (paint-1217 r2) on light paint the same k for a dark and a bright texel at the same angle
+                    softW = clearC * upW * lerp(smoothstep(CLEAR_BRIGHT_LO * brightK, CLEAR_BRIGHT_HI * brightK, lumE), 1.0, lightW);
                     // (on the luminance, so a blue sky goes dark navy and a
                     // cloud or a gap in the canopy stays a bright streak)
                     float3 envGlass = env * (pow(saturate(lumE), GLASS_CONTRAST - 1.0) * GLASS_GAIN * hdr);
@@ -1114,7 +1128,8 @@ Shader "PSX/CarPaint"
                 // is brighter than the paint it covers it shows (the sky, a cloud, a sunlit wall, the horizon's
                 // step across a door - on a black car all of it); where it is darker the paint keeps its colour
                 // instead of going grey. Never under the bare paint, per channel.
-                float3 coatFloor = lit * (1.0 - k * PR_GIVE) + refl;
+                float give = _PSXCoatR1 > 0.5 ? 0.8 : PR_GIVE;
+                float3 coatFloor = lit * (1.0 - k * give) + refl;
                 col = lerp(col, coatAll > 0.5 ? coatFloor : max(col, lit), mPaint * (1.0 - glass));
                 col += hi;
 
@@ -1331,7 +1346,7 @@ Shader "PSX/CarPaint"
                     if (tl > PAINT_TOE)
                         ls *= (PAINT_TOE + (PAINT_MAX - PAINT_TOE) * (1.0 - exp(-(tl - PAINT_TOE) / (PAINT_MAX - PAINT_TOE)))) / tl;
                     // (paint-1217) the floor is the coat's trade on the rolled paint, the mirror on top as rolled
-                    float3 lsFloor = coatAll > 0.5 ? ls * (1.0 - k * PR_GIVE) + refl * shoulderS : ls;
+                    float3 lsFloor = coatAll > 0.5 ? ls * (1.0 - k * give) + refl * shoulderS : ls;
                     col = lerp(col, max(col, lsFloor), mPaint * (1.0 - glass));
                 }
                 // (carbeads) THE RIMS of the beads on light paint, on the picture (see THE RIM in the drop block)
