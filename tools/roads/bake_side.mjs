@@ -71,6 +71,10 @@ async function bake(pre) {
   for (let i = 0; i < mapJ.xyz.length; i += 3) map.push({ x: mapJ.xyz[i], z: mapJ.xyz[i + 2] });
   const bank = JSON.parse(readFileSync(join(ROOT, 'Assets', 'PSXRacing', 'Art', st.art, pre + '_bank.json'), 'utf8'));
   const osm = JSON.parse(readFileSync(join(cache, st.osm), 'utf8')), near = S.grid('near');
+  // Lake Lure's map file holds its public roads; its service roads are a file of their own (the same day, 2024-09-20)
+  if (st.osmService) { const have = new Set(osm.elements.map(e => e.id)); for (const e of JSON.parse(readFileSync(join(cache, st.osmService), 'utf8')).elements) if (e.type === 'way' && !have.has(e.id)) osm.elements.push(e); }
+  // the stage's world file lays the Chimney Rock Park road itself, over its own bridge
+  const worldF = join(ROOT, 'Assets', 'PSXRacing', 'Art', st.art, pre + '_world.json'), world = existsSync(worldF) ? JSON.parse(readFileSync(worldF, 'utf8')) : null;
   const ground = (x, z) => { const fx = (x - near.originX) / near.cell, fz = (z - near.originZ) / near.cell, c = Math.max(0, Math.min(near.cols - 2, Math.floor(fx))), r = Math.max(0, Math.min(near.rows - 2, Math.floor(fz))), u = fx - c, w = fz - r, D = near.data, k = r * near.cols + c;
     return ((D[k] * (1 - u) + D[k + 1] * u) * (1 - w) + (D[k + near.cols] * (1 - u) + D[k + near.cols + 1] * u) * w) * 0.1; };
   // a grid over the map line, so "how far is this from the route" is cheap
@@ -117,7 +121,7 @@ async function bake(pre) {
         }
         if (!best) break; cur = M; e = best.f;
       }
-      arms.push({ N, q, path, w: ways[0], L, joins, rank: KIND[ways[0].tags.highway].rank });
+      arms.push({ N, q, path, ways, w: ways[0], L, joins, rank: KIND[ways[0].tags.highway].rank });
     }
   }
   // ---------------------------------------------------------------- which of them, and what they are
@@ -128,6 +132,7 @@ async function bake(pre) {
     if (a.L < 22) { dropFor('shorter than 22 m'); continue; }
     if (cls === 'service' && !t.name && !a.joins && a.L < (drive ? 70 : 45)) { dropFor('small driveway'); continue; }
     if (cls === 'track' && a.L < 60) { dropFor('short track'); continue; }
+    if (world && world.parkRoad && cls === 'service' && Math.abs(a.q.s - world.parkRoad.mouthSt) < 12) { dropFor('the park road, laid by the world file'); continue; }
     const unpaved = /gravel|unpaved|dirt|ground|compacted|earth|grass|pebble|sand/.test(t.surface || ''), paved = /asphalt|paved|concrete|chipseal/.test(t.surface || '') && !unpaved;
     const pk = PARKWAY.test(t.name || '');
     let w = k.w; const wt = parseFloat(t.width); if (wt > 2.4 && wt < 14) w = wt; else if (pk && /secondary|trunk|primary|construction|tertiary/.test(cls)) w = 6.1; else if (t.oneway === 'yes' && !/link/.test(cls) && cls !== 'service') w = Math.min(w, 5.2); else if (drive) w = 3.4;
@@ -234,7 +239,11 @@ async function bake(pre) {
         if (hit) { cut = Math.max(0, i - 4); end = 'short of its bridge at ' + (o.name || o.cls); a.meet = null; break; } }
     }
     if (cut < 6 || cut < 9 && /beside the route/.test(end)) { dropFor(cut < 6 ? 'too short to lay' : 'goes under or over another stretch of the route'); continue; }
-    const L = line.slice(0, cut), Y = y.slice(0, cut);
+    // its own bridges: from the map's bridge ways on this path, as metres along the laid line (the deck a few metres past the banks)
+    const spans = []; for (let k = 0; k < Math.min(a.ways.length, a.path.length - 1); k++) if (a.ways[k].tags.bridge && a.ways[k].tags.bridge !== 'no') {
+      const A = nearest(line, false, a.path[k].x, a.path[k].z).s, B = nearest(line, false, a.path[k + 1].x, a.path[k + 1].z).s; if (spans.length && A - spans.at(-1)[1] < 6) spans.at(-1)[1] = Math.max(B, spans.at(-1)[1]); else spans.push([A, B]); }
+    const L = line.slice(0, cut), Y = y.slice(0, cut), bridges = spans.filter(v => v[0] < (cut - 1) * SP).flatMap(v => [+v[0].toFixed(1), +v[1].toFixed(1)]);
+    if (bridges.length) console.log(`   ${pre} ${j0.s.toFixed(0)} m ${a.name || a.cls}: bridge ${bridges.join('-')} of ${(cut - 1) * SP} m, road over the bare earth there ${bridges.map(v => offG[Math.min(M - 1, Math.round(v / SP))].toFixed(1)).join(', ')}, most ${Math.max(...offG.slice(Math.floor(bridges[0] / SP), Math.ceil(bridges[1] / SP) + 1)).toFixed(1)} m; raw ${raw.slice(Math.max(0, Math.floor(bridges[0] / SP) - 3), Math.ceil(bridges[1] / SP) + 4).map(v => (v - json.baseM).toFixed(1)).join(' ')}`);
     let g = 0; for (let i = 1; i < cut; i++) g = Math.max(g, Math.abs(Y[i] - Y[i - 1]) / SP);
     const p1 = L[Math.min(5, cut - 1)], side = Math.sign((p1.x - j0.x) * j0.tz - (p1.z - j0.z) * j0.tx) || 1, ang = Math.acos(Math.max(-1, Math.min(1, Math.abs(((p1.x - j0.x) * j0.tx + (p1.z - j0.z) * j0.tz) / Math.hypot(p1.x - j0.x, p1.z - j0.z))))) * 180 / Math.PI;
     // does the road run straight on where the race turns off it? Then it is the through road: no STOP on it, and the race's own arrow
