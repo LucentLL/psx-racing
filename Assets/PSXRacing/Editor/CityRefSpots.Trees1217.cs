@@ -24,7 +24,7 @@ namespace PSXRacing.EditorTools
             int code = 0;
             string only = System.Environment.GetEnvironmentVariable("PSX_T1217_ONLY") ?? "";
             string tag = System.Environment.GetEnvironmentVariable("PSX_T1217_TAG") ?? "";   // (pines-1217) a file prefix per run: one kit per run
-            int season = (int)Season.Summer;
+            int season = (int)Season.Summer; int hour = TimeOfDay.Noon;   // (codextrees-1217: the near row at noon and low sun)
             try
             {
                 System.Environment.SetEnvironmentVariable("PSX_PC_CONTENT", "1");
@@ -91,7 +91,7 @@ namespace PSXRacing.EditorTools
                     void Look()
                     {
                         RaceHandoff.CalendarDay = 0;
-                        TimeOfDay.Apply(TimeOfDay.Noon, sun);
+                        TimeOfDay.Apply(hour, sun);
                         var globals = Object.FindAnyObjectByType<PSXGlobals>();
                         if (globals != null) globals.Apply();
                         NightGlow.PreviewAll(false);
@@ -133,7 +133,7 @@ namespace PSXRacing.EditorTools
                         season = (int)Season.Summer;
                         if (!now) continue;
                         // (pines-1217) THE NEAR ROW: the nearest of each evergreen form to the eye, from 15 / 40 / 100 m, noon summer and fall
-                        foreach (var form in new[] { "LoblollyPine_Mature", "EasternRedCedar_Mature", "SouthernMagnolia_Mature", "SouthernMagnolia_Young_brush", "LoblollyPine_Mature_row" })
+                        foreach (var form in new[] { "EasternRedCedar_Mature", "LoblollyPine_Young", "SouthernMagnolia_Mature", "SouthernMagnolia_Young_brush", "EasternRedCedar_Young_brush", "LoblollyPine_Mature" })
                         {
                             int vi = System.Array.IndexOf(mt.Kit.names, form); if (vi < 0) { log.Append($"  near: no {form} in the kit\n"); continue; }
                             bool found = false; MeshForest.PoolPlant best = default; float bd = 1e9f;
@@ -145,21 +145,21 @@ namespace PSXRacing.EditorTools
                             if (!found) { log.Append($"  near: no {form} planted here\n"); continue; }
                             float h = best.scale * mt.Kit.variants[vi].height;
                             var away = eye - best.pos; away.y = 0f; away = away.sqrMagnitude > 1f ? away.normalized : -fwd;
-                            foreach (float dist in form.EndsWith("_brush") ? new[] { 8f, 15f } : form == "LoblollyPine_Mature" ? new[] { 15f, 40f, 100f } : new[] { 15f, 40f })
+                            foreach (float dist in form.EndsWith("_brush") ? new[] { 8f, 15f } : new[] { 15f, 40f, 100f })
                             {
                                 var e2 = best.pos + away * dist; e2.y = best.pos.y + 1.6f;
                                 if (Physics.Raycast(e2 + Vector3.up * 300f, Vector3.down, out var gh, 600f)) e2.y = Mathf.Max(e2.y, gh.point.y + 1.6f);   // (never under the ground)
                                 var tgt = best.pos + Vector3.up * Mathf.Min(h * 0.45f, dist * 0.6f);
                                 var r3 = Quaternion.LookRotation(tgt - e2);
-                                foreach (int sn in new[] { (int)Season.Summer, (int)Season.Fall })
+                                foreach (int sn in new[] { TimeOfDay.Noon, TimeOfDay.Sunset })
                                 {
-                                    season = sn; Look();
+                                    hour = sn; Look();
                                     cam.fieldOfView = 55f; cam.transform.SetPositionAndRotation(e2, r3);
                                     SunShadows.RenderFor(cam); mt.Forest.DrawNow(cam);
-                                    PSXScreenshotTool.ShotAs(cam, $"trees1217/{tag}{place}_near_{form}_{dist:0}m_{(sn == (int)Season.Fall ? "fall" : "summer")}", e2, r3);
+                                    PSXScreenshotTool.ShotAs(cam, $"trees1217/{tag}{place}_near_{form}_{dist:0}m_{(sn == TimeOfDay.Sunset ? "low" : "noon")}", e2, r3);
                                     cam.fieldOfView = fov;
                                 }
-                                season = (int)Season.Summer;
+                                hour = TimeOfDay.Noon;
                             }
                             log.Append($"  near {form}: {h:0.0} m at {Mathf.Sqrt(bd):0} m from the eye\n");
                         }
