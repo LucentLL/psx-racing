@@ -1,3 +1,13 @@
+# CODEXTREES-1217 12-17 (agent, branch `codextrees-1217` from mountain-nm 69fd817b + origin/align-1217; PUSHED, NOT merged): Codex's 11:11 evergreen revision judged species by species in the game's light
+
+Judged in the editor (EDITOR pictures): the model there now | Codex's, at 15, 40 and 100 m from the road, noon and low sun, summer. Stages were swapped in memory in the standing scenes (Mount Mitchell, Beech Gap; `Editor/CodexTreesShots.cs`, PSXPerf2). The city used the near row (`CityRefSpots.RunTrees1217`, PSXPerf, tags pk_ | cx_).
+- IN: **red spruce, Fraser fir** (`PSX_CONIFER_OWNER` default `spruce,fir`). They are narrow layered spires and use fewer triangles than the pack firs (6,262 vs 7,115-9,934; fir 6,430 vs 8,604).
+- OUT: **hemlock** (not clearly better where it stands at Beech Gap; edge skirt lopsided) and **white pine** (6,206 vs 4,218 triangles, +47 %; not seen clearly better). **Snags** not judged.
+- City: unchanged (`PSX_CITY_OWN_FORMS` default = the two magnolia forms). Codex's cedar reads as near-black columns at 15 and 40 m (+36 % triangles). His young loblolly is darker than the pack sapling (+63 % triangles). A darker magnolia tint (0.58,0.68,0.60) went near-black in shade, so the tint stays as it is. Triangles, pk | cx: Uptown 0.58 | 0.61 M, I-485 1.94 | 2.08 M.
+- NOTE: PSXPerf took Codex's 11:11 kit at 11:21. So PINES-1217's "PC129" column and its magnolia were already Codex's revision, and the merged city kit's magnolia is his revision.
+- Builds: the stage scenes need `tools\owner-trees.ps1 -Dest <sandbox>` after deleting the sandbox's old `Assets\MountainConifers` and `Assets\CharlotteEdgeEvergreens` (its /XO keeps older copies), then a scene rebuild. The city kit needs `PSXRacingBuilder.BuildCityTreeKit` with PSX_PC_CONTENT=1, plus the pack folders NMMountainEnv\Pines and NMMountain\Trees.
+- Not checked: snow dress, far cards (TREE MATCH) of the new spruce and fir after a real scene build, frame time.
+
 
 **Cause.** PC129 drew every city loblolly and red cedar with the owner's new models (`Assets/CharlotteEdgeEvergreens`); at noon they read as near-black lumpy columns with square tops, darker than the broadleaf trees and the PC128 stand-ins.
 **Fix** (`Editor/PSXRacingBuilder.OwnerTrees.cs`, `CTPackEvergreens`): the kit's entries keep their names, so `CityMeshTrees`, LAB `citycardtrees` and `ModelsForCardsBuilt` are unchanged; no city tile change and no re-bake.

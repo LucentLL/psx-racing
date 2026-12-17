@@ -240,7 +240,10 @@ namespace PSXRacing.EditorTools
         /// a list of hemlock, pine, spruce, fir, snags. DEFAULT NONE, by picture (12-17, the same sites, the pack's model | his round 2):
         /// his spruce, fir and hemlock read as lumpy columns, black low down, beside the pack's layered boughs, which the stages have worn
         /// since PC89; his white pine and snags were not seen well enough to judge.</summary>
-        const string ConiferOwnerDefault = "none";
+        // (codextrees-1217, by picture in the standing scenes, the pack's | Codex's 11:11 revision, 15/40/100 m, noon and low sun):
+        // red spruce and Fraser fir IN (narrow layered spires, fewer triangles than the pack firs); hemlock OUT (not clearly better where it
+        // stands, edge form lopsided); white pine OUT (+47 % triangles over Forest_pine_08, and not seen clearly better); snags not judged.
+        const string ConiferOwnerDefault = "spruce,fir";
         static bool OwnerConiferKey(string key)
         {
             string e = System.Environment.GetEnvironmentVariable("PSX_CONIFER_OWNER");
