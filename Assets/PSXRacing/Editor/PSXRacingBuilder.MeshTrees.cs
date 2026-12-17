@@ -879,10 +879,11 @@ namespace PSXRacing.EditorTools
                 }
             }
             // (verge-1217) Codex's saplings, rosebay, laurel and ferns in the understory's places (PSX_STAGE_PLANTS=0: as before)
-            if (StagePlantsOn) kit.codexUnder = StagePlants(kit, list, small, bushes, cover);
-            kit.cover = cover.ToArray();
+            // (12-17) the cliffs and fences first: Codex's plants then take only what the conifers' 18 places leave of the 128
             kit.cliffs = LoadCliffs(kit, list);
             kit.fences = LoadFences(list);
+            if (StagePlantsOn) kit.codexUnder = StagePlants(kit, list, small, bushes, cover);
+            kit.cover = cover.ToArray();
             kit.smallBeech = small.ToArray();
             kit.bushes = bushes.ToArray();
             // CONIFERS AS MODELS (PSX_CONIFER_MODELS; off: nothing added, every index as it was)
