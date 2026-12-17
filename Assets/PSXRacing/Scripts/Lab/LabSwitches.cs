@@ -587,6 +587,14 @@ namespace PSXRacing
                 env = new[] { "PSX_CITY_WOODS" }, requires = "CityTrees.WoodsOn",
                 builtValue = () => PSXRacing.City.CityTrees.WoodsLevel == 2 ? "EDGES ON EVERY ROAD" : PSXRacing.City.CityTrees.WoodsLevel == 1 ? "EDGES" : "OFF",
             });
+            // trees-1217 ("Why am I still seeing 2D tree cards in game on PC?"): CityMeshTrees.Models.cs
+            Register(new LabRow
+            {
+                id = "citycardtrees", group = LabGroup.World, name = "NO 2D TREES IN THE CITY", when = LabWhen.Now, pcOnly = true,
+                look = "NEW: the rows behind a wood's edge, the trees deep in a wood, and the brush and shrubs beside the road are 3D models, and every pine is the loblolly, with red cedar and magnolia along the edges. OLD: they are two crossed pictures each.",
+                env = new[] { "PSX_CITY_CARD_TREES" }, members = new[] { "CityMeshTrees.ModelsForCards" },
+                builtValue = () => PSXRacing.City.CityMeshTrees.ModelsForCardsBuilt ? null : "CARDS (BUILD)",
+            });
             // city rail (12-04): the mapped railroad track (CityRail.cs)
             Register(new LabRow
             {

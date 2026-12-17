@@ -769,6 +769,21 @@ namespace PSXRacing.EditorTools
                 float lx = p.x, lz = p.z, ly = p.y - 0.05f, ls = Mathf.Lerp(s0, s1, r2);
                 int lv = pool[(int)(r2 * 9973f) % pool.Length];
                 float keepY = ly;
+                // (trees-1217, slide 8) A TRUNK STANDS IN SOIL: a bush or a young tree on a ledge goes to the nearest
+                // ground that holds it, over the crest, and its fit moves it along the ground - never out over the road at
+                // the ledge's height (PSXRacingBuilder.SoilStand)
+                if (SoilRule && pool != kit.cover)
+                {
+                    if (!SoilSpot(0, ref lx, ref lz, 0.5f, 5f, UnderBaseAt, ls, out _, out float low, out _, true)) continue;
+                    ly = low - 0.06f;
+                    if (FitPlant(PlantClass.Ledge, kit, ref lx, ref lz, ref ly, ref ls, ref lv, SoilBaseAt, 0.4f,
+                                 new[] { new PlantSwap { pool = kit.cover, s0 = 0.8f, s1 = 1.6f } }, r2 * 360f) == PlantFit.Dropped) continue;
+                    inst.Add(new Vector4(lx, ly, lz, r2 * 360f));
+                    scaleVar.Add(new Vector2(ls, lv));
+                    ySum += p.y;
+                    added++;
+                    continue;
+                }
                 if (FitPlant(PlantClass.Ledge, kit, ref lx, ref lz, ref ly, ref ls, ref lv, (px, pz, ps) => keepY, 0.4f,
                              new[] { new PlantSwap { pool = kit.cover, s0 = 0.8f, s1 = 1.6f } }, r2 * 360f,
                              steps: LedgeSteps) == PlantFit.Dropped) continue;

@@ -202,7 +202,8 @@ namespace PSXRacing.EditorTools
             bool pines = AssetDatabase.LoadAssetAtPath<GameObject>(PineDir + "/Forest_pine_08.FBX") != null;
             if (!firs) Log("WARN: PSX_CONIFER_MODELS: " + FirDir + " has no firs (tools/store-assets.ps1 -Only \"Mountain Trees\") - hemlock, spruce, fir and the fir snag stay cards");
             if (!pines && want[1]) Log("WARN: PSX_CONIFER_MODELS: " + PineDir + " has no pines (tools/store-assets.ps1 -Only \"Mountain Environment\") - white pine stays cards");
-            if (!firs && !pines) return null;
+            bool own = OwnerConifer(0) || OwnerConifer(1) || OwnerConifer(2) || OwnerConifer(3);
+            if (!firs && !pines && !own) return null;
             var added = new List<MeshForest.Variant>();
             var names = new List<string>();
             var have = new Dictionary<string, int>();
@@ -264,6 +265,7 @@ namespace PSXRacing.EditorTools
             for (int s = 0; s < 4; s++)
             {
                 if (!want[s]) continue;
+                if (OwnerConifer(s)) { kit.conifer[s] = AddOwnerConifers(s, list, added, names); continue; }
                 if (FirForms[s] == null) { Log($"Conifers: {ConiferSpecies[s]} has no stand-in in the owned packs - stays cards"); continue; }
                 if (s == 1 ? !pines : !firs) continue;
                 var tint = ConiferTint(s);
@@ -285,7 +287,8 @@ namespace PSXRacing.EditorTools
             if (snags)
             {
                 int sv = -1, pv = -1;
-                if (firs)
+                if (OwnerSnags()) AddOwnerSnags(list, added, names, out pv, out sv);
+                else if (firs)
                 {
                     var dead = NMLitMat("NM_Fir_Needles_Snag", FirDir, "T_Fir_leaves_BC_T", "T_Fir_leaves_N", null, true, SnagNeedleTint);
                     var deadSnow = SnowNeedles("NM_Fir_SnowNeedles_Snag", FirDir, "T_Fir_leaves_BC_T", "T_Fir_leaves_N", SnagNeedleTint);
@@ -293,7 +296,7 @@ namespace PSXRacing.EditorTools
                     sv = Load("Snag", FirDir, SnagStem, dead, deadSnow);
                 }
                 // the tall pine snag (24.5 m) for the low (hemlock) snag, when the pines are staged and wanted
-                if (pines && want[1])
+                if (pv < 0 && pines && want[1])
                 {
                     var pdead = NMLitMat("NM_Fir_Needles_PineSnag", PineDir, "T_Pine_atlas_01_BC", "T_Pine_atlas_01_N", null, true, SnagNeedleTint);
                     pv = Load("PineSnag", PineDir, PineSnagStem, pdead, SnowNeedles("NM_Fir_SnowNeedles_PineSnag", PineDir, "T_Pine_atlas_01_BC", "T_Pine_atlas_01_N", SnagNeedleTint));
@@ -386,6 +389,7 @@ namespace PSXRacing.EditorTools
             if (vi < 0) return -1;
             // the species' real size wins over the card's game height: a model scaled by no more than 0.7-1.25
             scale = Mathf.Clamp(want / kit.variants[vi].height, 0.7f, 1.25f);
+            edge = f == 2 && OwnerConifer(s);   // (the owner's edge forms are open on the side away from local -X: turned to the road)
             return vi;
         }
 

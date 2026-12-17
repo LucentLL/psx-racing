@@ -1,0 +1,186 @@
+using System.Collections.Generic;
+using UnityEditor;
+using UnityEngine;
+
+namespace PSXRacing.EditorTools
+{
+    /// <summary>
+    /// THE OWNER'S OWN TREE MODELS (trees-1217; "Why am I still seeing 2D tree cards in game on PC? These should
+    /// all have been replaced with 3D models?"). Two kits of his (Codex, 2026-12-17), copied into the project by
+    /// tools/owner-trees.ps1 with their .meta files and their TextureCredits.txt (gitignored: 470 MB):
+    ///   Assets/CharlotteEdgeEvergreens   loblolly pine, eastern red cedar, southern magnolia (the city)
+    ///   Assets/MountainConifers          hemlock, white pine, red spruce, Fraser fir, two snags (the stages)
+    /// Both kits have one contract: three levels (about 6,400 / 2,600 / 1,300 triangles), bark in slot 0 and leaf in
+    /// slot 1, the origin at grade with half a metre of trunk below it, 4,096 leaf atlases (read here at 2,048:
+    /// 300 texels a metre, the size the pack beeches beside them have).
+    ///
+    /// THE CITY (<see cref="CTEvergreens"/>, <see cref="CTRows"/>): the eight forms join the city kit; and after
+    /// them the cheap copies that stand where the crossed cards stood ("_row": a tree whose nearest level is its
+    /// second one, for the rows behind a wood's edge and the trees deep in a wood) and the edge's brush ("_brush":
+    /// the young magnolia drawn low and wide, a broad-leaved evergreen shrub). CityMeshTrees picks them by name.
+    /// </summary>
+    public static partial class PSXRacingBuilder
+    {
+        internal const string EvergreenDir = "Assets/CharlotteEdgeEvergreens";
+        internal static readonly string[] EvergreenForms =
+        {
+            "LoblollyPine_Mature", "LoblollyPine_Edge", "LoblollyPine_Young",
+            "EasternRedCedar_Mature", "EasternRedCedar_Edge", "EasternRedCedar_Young",
+            "SouthernMagnolia_Mature", "SouthernMagnolia_Young",
+        };
+        const int OwnerTreeTexels = 2048;
+
+        static bool HasOwnerTree(string dir, string form) => AssetDatabase.LoadAssetAtPath<GameObject>(dir + "/Models/" + form + ".fbx") != null;
+
+        /// <summary>A material of one of the owner's tree kits, under the same rules as the pack trees' (NMLitMat).</summary>
+        static Material OwnerTreeMat(string name, string dir, string stem, bool leaves, Color tint)
+        {
+            foreach (var s in new[] { stem + "_overhaul1_hd", stem + "_overhaul1_hd_normal" })
+            {
+                string p = dir + "/Textures/" + s + ".png";
+                if (!(AssetImporter.GetAtPath(p) is TextureImporter imp) || imp.maxTextureSize <= OwnerTreeTexels) continue;
+                imp.maxTextureSize = OwnerTreeTexels;
+                foreach (var pf in new[] { "Standalone", "Android", "WebGL" })
+                {
+                    var ps = imp.GetPlatformTextureSettings(pf);
+                    if (ps.overridden && ps.maxTextureSize > OwnerTreeTexels) { ps.maxTextureSize = OwnerTreeTexels; imp.SetPlatformTextureSettings(ps); }
+                }
+                imp.SaveAndReimport();
+            }
+            return NMLitMat(name, dir + "/Textures", stem + "_overhaul1_hd", stem + "_overhaul1_hd_normal", null, leaves, tint);
+        }
+
+        /// <summary>One form of an owner's kit, stood on its ORIGIN (grade; LoadVariant stands a tree on its bark's low end,
+        /// which here is the half metre under the ground).</summary>
+        static MeshForest.Variant LoadOwnerTree(string dir, string form, Material bark, Material leaf)
+        {
+            var v = LoadVariant(dir + "/Models", form, bark, ".fbx");
+            if (v == null) return null;
+            var o = v.pre.MultiplyPoint3x4(Vector3.zero);
+            v.pre = Matrix4x4.Translate(-o) * v.pre;
+            v.height = Mathf.Max(0.3f, v.height - o.y);
+            v.leafDress = new[] { leaf, leaf, leaf, leaf, leaf };   // (evergreen: no fall recolour, no bare winter)
+            return v;
+        }
+
+        // ---- the city ------------------------------------------------------
+        /// <summary>The leaf tints that set the new trees beside the kit's dark evergreens (PSX_CITY_TINT_LOBLOLLY / _CEDAR / _MAGNOLIA=r,g,b).</summary>
+        static Color EvergreenTint(string sp) =>
+            sp == "LoblollyPine" ? EnvColor("PSX_CITY_TINT_LOBLOLLY", new Color(0.80f, 0.86f, 0.74f)) :
+            sp == "EasternRedCedar" ? EnvColor("PSX_CITY_TINT_CEDAR", new Color(0.74f, 0.80f, 0.70f)) :
+                                      EnvColor("PSX_CITY_TINT_MAGNOLIA", new Color(0.76f, 0.80f, 0.70f));
+
+        /// <summary>The owner's evergreens into the city kit. False when the files are not in the project (the kit is then as before).</summary>
+        static bool CTEvergreens(List<MeshForest.Variant> list, List<string> names, List<CityTreeKit.Role> roles, List<byte> groups)
+        {
+            if (System.Environment.GetEnvironmentVariable("PSX_CITY_EVERGREENS") == "0") return false;
+            if (!HasOwnerTree(EvergreenDir, EvergreenForms[0]))
+            {
+                Log("City tree kit: no " + EvergreenDir + " (tools/owner-trees.ps1) - no loblolly, cedar or magnolia models");
+                return false;
+            }
+            int n = 0;
+            foreach (var form in EvergreenForms)
+            {
+                string sp = form.Substring(0, form.IndexOf('_'));
+                var bark = OwnerTreeMat("CE_" + sp + "_Bark", EvergreenDir, sp + "_Bark", false, Color.white);
+                var leaf = OwnerTreeMat("CE_" + sp + "_Leaf", EvergreenDir, sp + (sp == "SouthernMagnolia" ? "_Evergreen" : "_Needles"), true, EvergreenTint(sp));
+                if (sp != "SouthernMagnolia") NeedleShade(leaf);
+                var v = LoadOwnerTree(EvergreenDir, form, bark, leaf);
+                if (v == null) continue;
+                list.Add(v); names.Add(form); roles.Add(CityTreeKit.Role.Pine); groups.Add(0); n++;
+            }
+            Log($"City tree kit: {n} of the owner's evergreen forms (loblolly, red cedar, magnolia)");
+            return n > 0;
+        }
+
+        /// <summary>The trees that take the crossed cards' places, after the far cards are made (they share them).</summary>
+        static void CTRows(List<MeshForest.Variant> list, List<string> names, List<CityTreeKit.Role> roles, List<byte> groups)
+        {
+            int rows = 0, brush = 0;
+            void Put(string from, string tag, System.Func<MeshForest.Variant, MeshForest.Variant> make, ref int n)
+            {
+                int i = names.IndexOf(from);
+                if (i < 0 || list.Count >= 127) { Log("WARN: city trees: no " + from + " for a " + tag); return; }
+                var c = make(list[i]);
+                list.Add(c); names.Add(from + tag); roles.Add(CityTreeKit.Role.Pine); groups.Add(0); n++;
+            }
+            MeshForest.Variant Copy(MeshForest.Variant v)
+            {
+                var c = new MeshForest.Variant();
+                foreach (var f in typeof(MeshForest.Variant).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)) f.SetValue(c, f.GetValue(v));
+                c.lods = (Mesh[])v.lods.Clone();
+                return c;
+            }
+            foreach (var s in new[] { "LoblollyPine_Mature", "LoblollyPine_Edge", "beech_tree_06", "beech_tree_07", "05_Poplar_skan" })
+                Put(s, "_row", v => { var c = Copy(v); c.lods[0] = v.lods[1]; c.lods[1] = c.lods[2] = v.lods[2]; return c; }, ref rows);
+            foreach (var s in new[] { "SouthernMagnolia_Young", "EasternRedCedar_Young" })
+                Put(s, "_brush", v =>
+                {
+                    var c = Copy(v);
+                    c.lods = new[] { v.lods[1], v.lods[2], v.lods[2], null };
+                    c.matchLod = null; c.matchDress = null; c.impostorDress = null;
+                    bool mag = v.height > 0f && c.leafDress[0] != null && c.leafDress[0].name.Contains("Magnolia");
+                    var k = mag ? new Vector3(1.45f, 0.80f, 1.45f) : new Vector3(1.25f, 0.85f, 1.25f);
+                    c.pre = Matrix4x4.Scale(k) * v.pre; c.height = v.height * k.y;
+                    c.maxDist = 190f; c.thin = 0.55f; c.shadows = false;
+                    return c;
+                }, ref brush);
+            Log($"City tree kit: {rows} row trees (their second level nearest) and {brush} brush shrubs in the crossed cards' places");
+        }
+
+        // ---- the stages ----------------------------------------------------
+        internal const string ConiferDir = "Assets/MountainConifers";
+        /// <summary>The species drawn with the owner's round-2 conifers (the rest keep the pack's): PSX_CONIFER_OWNER =
+        /// a list of hemlock, pine, spruce, fir, snags; "0": none. The default is what passed beside the beeches.</summary>
+        const string ConiferOwnerDefault = "hemlock,pine,spruce,fir,snags";
+        static bool OwnerConiferKey(string key)
+        {
+            string e = System.Environment.GetEnvironmentVariable("PSX_CONIFER_OWNER");
+            e = (string.IsNullOrEmpty(e) ? ConiferOwnerDefault : e).Trim().ToLowerInvariant();
+            return System.Array.IndexOf(e.Replace(" ", "").Split(','), key) >= 0;
+        }
+        static bool OwnerConifer(int s) => OwnerConiferKey(ConiferKeys[s]) && HasOwnerTree(ConiferDir, ConiferSpecies[s] + "_Mature");
+        static bool OwnerSnags() => OwnerConiferKey("snags") && HasOwnerTree(ConiferDir, "EasternHemlock_Snag");
+
+        /// <summary>The owner's needles beside the beeches' leaves (PSX_CONIFER_OWNTINT_HEMLOCK / _PINE / _SPRUCE / _FIR=r,g,b).</summary>
+        static Color OwnerConiferTint(int s) => EnvColor("PSX_CONIFER_OWNTINT_" + ConiferKeys[s].ToUpperInvariant(), new Color(0.95f, 0.95f, 0.86f));
+
+        static int AddOwnerConifer(string form, Material bark, Material leaf, Material snow, List<MeshForest.Variant> list, List<MeshForest.Variant> added, List<string> names)
+        {
+            if (list.Count >= 128) { Log("WARN: conifers: no room for " + form + " (128 species)"); return -1; }
+            var v = LoadOwnerTree(ConiferDir, form, bark, leaf);
+            if (v == null) return -1;
+            v.leafDress = new[] { leaf, leaf, leaf, leaf, snow };
+            v.conifer = true;
+            int vi = list.Count;
+            list.Add(v); added.Add(v); names.Add("Owner_" + form);
+            coniferLeafLow[vi] = LeafLowOf(v); coniferHeight[vi] = v.height;
+            Log($"Conifers: the owner's {form} {v.height:0.0} m, lowest needles {coniferLeafLow[vi]:0.0} m, tris {Tris(v.lods[0])}/{Tris(v.lods[1])}/{Tris(v.lods[2])}");
+            return vi;
+        }
+
+        /// <summary>[young, mature, edge] of one species from the owner's kit. The needles keep the NM_Fir_Needles_ material
+        /// names (the LAB row and the shots read the species off them).</summary>
+        static int[] AddOwnerConifers(int s, List<MeshForest.Variant> list, List<MeshForest.Variant> added, List<string> names)
+        {
+            string sp = ConiferSpecies[s];
+            var tint = OwnerConiferTint(s);
+            var bark = OwnerTreeMat("MC_" + sp + "_Bark", ConiferDir, sp + "_Bark", false, Color.white);
+            var leaf = OwnerTreeMat("NM_Fir_Needles_" + sp, ConiferDir, sp + "_Needles", true, tint);
+            var snow = SnowNeedles("NM_Fir_SnowNeedles_" + sp, ConiferDir + "/Textures", sp + "_Needles_overhaul1_hd", sp + "_Needles_overhaul1_hd_normal", tint);
+            NeedleShade(leaf); NeedleShade(snow);
+            var forms = new int[3];
+            for (int f = 0; f < 3; f++) forms[f] = AddOwnerConifer(sp + "_" + ConiferForms[f], bark, leaf, snow, list, added, names);
+            return forms;
+        }
+
+        static void AddOwnerSnags(List<MeshForest.Variant> list, List<MeshForest.Variant> added, List<string> names, out int low, out int high)
+        {
+            var dead = OwnerTreeMat("NM_Fir_Needles_Snag", ConiferDir, "Dead_Twigs", true, Color.white);
+            var snow = SnowNeedles("NM_Fir_SnowNeedles_Snag", ConiferDir + "/Textures", "Dead_Twigs_overhaul1_hd", "Dead_Twigs_overhaul1_hd_normal", Color.white);
+            low = AddOwnerConifer("EasternHemlock_Snag", OwnerTreeMat("MC_EasternHemlockSnag_Bark", ConiferDir, "EasternHemlockSnag_Bark", false, Color.white), dead, snow, list, added, names);
+            high = AddOwnerConifer("FraserFir_Snag", OwnerTreeMat("MC_FraserFirSnag_Bark", ConiferDir, "FraserFirSnag_Bark", false, Color.white), dead, snow, list, added, names);
+        }
+    }
+}

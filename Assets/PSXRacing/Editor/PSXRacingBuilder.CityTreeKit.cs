@@ -275,13 +275,17 @@ namespace PSXRacing.EditorTools
             var groups3 = new List<byte>();
             CTRound3(list, names, roles, groups3);
             // ---- (trees-1214 round 3) THE OWNED PINE, when its files are staged: the city's loblolly ----
-            CTCityPines(list, names, roles, groups3);
+            // (trees-1217: the owner's loblolly, cedar and magnolia when tools/owner-trees.ps1 put them in the project; then the pack pine stays out)
+            bool evergreens = CTEvergreens(list, names, roles, groups3);
+            if (!evergreens) CTCityPines(list, names, roles, groups3);
             // ---- (trees-1214 round 3) the woods' edges' dark evergreen saplings: the small beeches in a dark leaf ----
             CTEdgeSaplings(list, names, roles, groups3);
             // ---- every level standing on the ground (the packs' coarser levels have no roots: PSX_CT5_FOOT=0 = as they were) ----
             CTFeet(list, names);
             // ---- TREE MATCH: every tree's far card made from its own LOW mesh, in each dress (PSX_TREE_MATCH=0: none) ----
             TreeMatchKit(list, names, "city", null, true);
+            // ---- (trees-1217) the models in the crossed cards' places: row trees and brush, sharing the far cards just made ----
+            if (evergreens) CTRows(list, names, roles, groups3);
             // ---- the crowns ----
             var crown = new float[list.Count * CityTreeKit.Bands];
             var cbase = new float[list.Count];
