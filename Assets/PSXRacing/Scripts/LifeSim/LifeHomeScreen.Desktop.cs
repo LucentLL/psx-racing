@@ -235,6 +235,7 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void BuildPcDesktop()
         {
+            if (PcSites.On) { BuildPcDesktopNew(); return; }
             PcDesktop(null);
             float H = BodyH - PcTaskH;
             // The wallpaper: a door and the desktop's name, at the right.
@@ -311,8 +312,11 @@ namespace PSXRacing.LifeSim
                     break;
                 default:
                     pcStartSub = "";
+                    // round MENUS-1217 (LAB pcsites): PROGRAMS repeated the desktop's icons and PLACES the map's own list: one home each.
+                    if (!PcSites.On) {
                     items.Add(new PcMenuItem("Btn_start_programs", "PROGRAMS   >", () => Sub("programs")));
                     items.Add(new PcMenuItem("Btn_start_places", "PLACES   >", () => Sub("places")));
+                    }
                     items.Add(new PcMenuItem("Btn_start_settings", "SETTINGS   >", () => Sub("settings")));
                     items.Add(new PcMenuItem("Btn_start_shutdown", "SHUT DOWN", () => { pcStart = false; tab = "main"; Rebuild(); }));
                     break;
@@ -337,7 +341,7 @@ namespace PSXRacing.LifeSim
             PcBevel(panel, true, 3f);
             PcRect(body, "PcStartHead", left + 4f, top - 4f, w - 8f, HeadH - 6f, PcNavy);
             PcDoor(body, left + 12f, top - 8f, 26f);
-            MenuKit.FitOneLine(PcText("Windoors 98" + (title.Length > 0 ? "   -   " + title : ""), 20, left + 40f, top - 4f, w - 52f, HeadH - 6f,
+            MenuKit.FitOneLine(PcText("Windoors 98" + (title.Length > 0 ? "   -   " + title : ""), 20, left + (PcSites.On ? 46f : 40f), top - 4f, w - (PcSites.On ? 58f : 52f), HeadH - 6f,
                 Color.white, bold: true), w - 52f);
             float y0 = top - HeadH - Pad;
             for (int k = 0; k < cells; k++)
@@ -794,7 +798,7 @@ namespace PSXRacing.LifeSim
                     var k = list[first + c];
                     var captured = k;
                     var tile = MenuKit.Button(body, "", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(x, g.cellW), y),
-                        new Vector2(g.cellW, TileH), () => { phonePlace = captured.id; phoneFrom = ""; phoneSaid = ""; phoneOptPage = 0; Rebuild(); }, 18);
+                        new Vector2(g.cellW, TileH), () => { phonePlace = captured.id; phoneFrom = ""; towStep = 0; phoneSaid = ""; phoneOptPage = 0; Rebuild(); }, 18);
                     tile.gameObject.name = "Btn_phone_" + k.id;
                     // The mark: the place's colour on the map (its standing, or its kind).
                     var mark = MenuKit.Rect(tile.transform, "Mark", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(10f, 0f),
@@ -825,6 +829,8 @@ namespace PSXRacing.LifeSim
             MenuKit.Label(body, p.phone, MenuKit.Body, new Vector2(0.5f, 1f), new Vector2(L + W, -8f),
                 TextAnchor.MiddleRight, MenuKit.Accent, numW, 36f, bold: true);
             float yy = -48f;
+            // round MENUS-1217: a tow call's step writes its own line (WHICH CAR? / WHERE TO? / the summary) before it is drawn.
+            if (p.kind == PlaceKind.Tow || p.kind == PlaceKind.Insurer) PhoneOptions(p);
             MenuKit.Para(body, string.IsNullOrEmpty(phoneSaid) ? PhoneGreeting(p) : phoneSaid, 20, new Vector2(0.5f, 1f),
                 new Vector2(L, yy), out float saidH, TextAnchor.UpperLeft, MenuKit.Dim, W);
             yy -= saidH + 10f;
