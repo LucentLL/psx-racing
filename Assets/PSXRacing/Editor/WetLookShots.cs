@@ -60,13 +60,14 @@ namespace PSXRacing.EditorTools
                     foreach (var r in cc.GetComponentsInChildren<Renderer>()) r.enabled = false;
                 cam.nearClipPlane = 0.05f; cam.farClipPlane = 3000f;
                 log.AppendLine($"scene {scenePath} spot {sp.position} yaw {sp.eulerAngles.y:0}");
-                foreach (var part in Env("WL_PARTS", "damp").Split(','))
+                foreach (var part in Env("WL_PARTS", "spots").Split(','))
                 {
                     try
                     {
                         if (part == "paint") Paint(sp);
                         else if (part == "damp") Damp(sp);
                         else if (part == "far") Far(sp);
+                        else if (part == "spots") Spots();
                     }
                     catch (System.Exception e) { log.AppendLine("EXCEPTION " + part + " " + e); Debug.LogException(e); }
                 }
@@ -250,6 +251,82 @@ namespace PSXRacing.EditorTools
                 // no water at all: what the far glow is when the mirror is gone
                 if (g != null) { g.wetness = g.wetWater = g.wetDamp = 0f; g.Apply(); Save(Shot(), $"far_{tag}_NOWATER"); }
             }
+        }
+
+        // ---- SPOTS: his slide 13 and slide 16 places, by the HUD's km to go --------------------------------
+        static TrackPath Path0() => Object.FindFirstObjectByType<TrackPath>();
+
+        /// <summary>The station the HUD would call <paramref name="togoM"/> to go, its point on the right lane and its heading.</summary>
+        static bool At(TrackPath tp, float togoM, float laneOff, out Vector3 pos, out Vector3 fwd)
+        {
+            int fin = tp.finishIndex > 0 ? tp.finishIndex : tp.Count - 1;
+            int i = Mathf.Clamp(fin - Mathf.RoundToInt(togoM / tp.spacing), 0, tp.Count - 2);
+            fwd = (tp.waypoints[i + 1] - tp.waypoints[i]); fwd.y = 0f; fwd.Normalize();
+            var right = Vector3.Cross(Vector3.up, fwd);
+            pos = tp.waypoints[i] + right * laneOff;
+            if (Physics.Raycast(pos + Vector3.up * 6f, Vector3.down, out var hit, 30f)) pos = hit.point;
+            return true;
+        }
+
+        static void Spots()
+        {
+            var tp = Path0();
+            if (tp == null) { log.AppendLine("spots: no TrackPath"); return; }
+            log.AppendLine($"SPOTS path {tp.name}: {tp.Count} stations x {tp.spacing} m = {tp.TotalLength:0} m, finish {tp.finishIndex}, p2p {tp.pointToPoint}, reversed {tp.reversed}");
+            RaceHandoff.CalendarDay = DebugWorldOps.DayIn(Season.Summer);
+            CarDotsShots.W = 989 * 2 / 2; CarDotsShots.H = 874 * 2 / 2;
+            // slide 16 and its neighbours: a chase eye 6 m behind, 2 m up; the renderers on his pixel's ray
+            foreach (var km in Env("WL_KM16", "8.6,8.4,8.2,8.0,7.8,7.6").Split(','))
+            {
+                float togo = float.Parse(km, System.Globalization.CultureInfo.InvariantCulture) * 1000f;
+                At(tp, togo, 1.8f, out var pos, out var fwd);
+                World(TimeOfDay.Noon, (int)Weather.Clear, -1, -1f, -1);
+                var eye = pos - fwd * 6f + Vector3.up * 2.1f;
+                Look(eye, pos + fwd * 40f + Vector3.up * 1.2f, 60f);
+                Save(Shot(), $"s16_{km}km");
+                var ray = cam.ViewportPointToRay(new Vector3(490f / 989f, 1f - 332f / 874f, 0f));
+                var ray2 = cam.ViewportPointToRay(new Vector3(650f / 989f, 1f - 410f / 874f, 0f));
+                log.AppendLine($"  {km} km to go: eye {eye} heading {fwd}");
+                foreach (var (tag, r) in new[] { ("post", ray), ("strip", ray2) })
+                    foreach (var rd in Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+                    {
+                        if (!rd.enabled || !rd.gameObject.activeInHierarchy) continue;
+                        var b = rd.bounds;
+                        if (b.size.magnitude > 400f) continue;
+                        if (!b.IntersectRay(r, out float d) || d < 15f || d > 300f) continue;
+                        var m = rd.sharedMaterial;
+                        string tex = m != null && m.HasProperty("_MainTex") && m.GetTexture("_MainTex") != null ? m.GetTexture("_MainTex").name : "-";
+                        log.AppendLine($"    {tag} {d:0} m  {rd.name} [{rd.GetType().Name}] size {b.size} shader {(m != null ? m.shader.name : "-")} mat {(m != null ? m.name : "-")} tex {tex}");
+                    }
+            }
+            // slide 13: the bonnet at 9.65 km to go, clear summer afternoon
+            var def = CarModelLibrary.Load(Env("WL_CAR13", "coupe_03"));
+            At(tp, 9650f, 1.8f, out var p13, out var f13);
+            var spot = new GameObject("WL_13").transform;
+            spot.SetPositionAndRotation(p13, Quaternion.LookRotation(f13));
+            var shell = CarShell.Spawn(spot, def, 0, out _, solid: false);
+            PSXTexDecode.StampTree(shell.gameObject);
+            CarMatMask.Apply(def);
+            PaintReflShots.Remember(shell.GetComponentsInChildren<Renderer>(true));
+            PaintReflShots.Repaint(Env("WL_CAR13", "coupe_03"), new Color(0.025f, 0.025f, 0.028f));
+            PaintGloss.WriteAll(shell, 1f);
+            CarDotsShots.W = 1280; CarDotsShots.H = 685;
+            foreach (int h in new[] { TimeOfDay.Noon, TimeOfDay.Afternoon })
+            {
+                World(h, (int)Weather.Clear, -1, -1f, -1);
+                var be = p13 + Vector3.up * 1.32f - f13 * 0.35f;
+                Look(be, p13 + f13 * 35f + Vector3.up * 0.3f, 50f);
+                CarReflections.CaptureNow(shell, cam);
+                log.AppendLine($"  13 at {p13} {TimeOfDay.Label(h)}: envOn {Shader.GetGlobalFloat("_PSXEnvOn")} paintWorld {Shader.GetGlobalVector("_PSXPaintWorld")} exposure {Shader.GetGlobalFloat("_PSXExposure")}");
+                WetLook.PaintAlways = false; WetLook.Push(); Save(Shot(), $"s13_{h}_bonnet_OLD");
+                WetLook.PaintAlways = true; WetLook.Push(); Save(Shot(), $"s13_{h}_bonnet_NEW");
+                // what the game draws when the panorama is missing (reflections off / not yet drawn)
+                CarReflections.Off();
+                WetLook.PaintAlways = false; WetLook.Push(); Save(Shot(), $"s13_{h}_bonnet_NOPANO_OLD");
+                WetLook.PaintAlways = true; WetLook.Push(); Save(Shot(), $"s13_{h}_bonnet_NOPANO_NEW");
+            }
+            PaintReflShots.Restore();
+            Object.DestroyImmediate(shell.gameObject);
         }
     }
 }

@@ -145,8 +145,13 @@ namespace PSXRacing.EditorTools
             RaceHandoff.TimeOfDayIndex = TimeOfDay.Noon;
             DebugWorldOps.SetWeather((int)Weather.Rain, -1, 0.45f);
             Debug.Log("[BenchPreview] light rain forced: index " + DebugWorldOps.ForcedWeatherIndex + " road water " + Seasons.Now.road.water.ToString("0.00"));
-            Shoot(outDir, "world_lightrain", null, DebugCarPanel.Page.World,
-                  sizes: new[] { ("owner_2000x1077", 2000, 1077), ("phone_wide", 1998, 891), ("phone_portrait", 412, 892) });
+            for (int sub = 0; sub < 4; sub++)
+            {
+                DebugCarPanel.worldSub = sub;
+                Shoot(outDir, "world" + sub + "_lightrain", null, DebugCarPanel.Page.World,
+                      sizes: new[] { ("owner_2000x1077", 2000, 1077), ("phone_wide", 1998, 891) });
+            }
+            DebugCarPanel.worldSub = 0;
             RaceHandoff.ClearAll();
             MenuKit.ScreenSizeOverride = Vector2.zero;
         }
@@ -730,6 +735,13 @@ namespace PSXRacing.EditorTools
             {
                 var t = b.GetComponentInChildren<Text>();
                 if (t == null) continue;
+                // (wet-look-1217) a caption cut short with an ellipsis is a clip too, however well it fits
+                if (t.text != null && (t.text.EndsWith("…") || t.text.EndsWith("...")))
+                {
+                    bad++;
+                    if (first == null) first = b.name + " cut to \"" + t.text + "\"";
+                    continue;
+                }
                 float room = ((RectTransform)t.transform).rect.width;
                 if (room <= 1f || t.preferredWidth <= room + 0.5f) continue;
                 bad++;
