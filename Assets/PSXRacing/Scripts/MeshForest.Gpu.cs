@@ -192,6 +192,8 @@ namespace PSXRacing
         MaterialPropertyBlock[] cmdProps;
         int bucketCount, impCount;
         long gpuBytes;
+        /// <summary>The GPU path's buffers, bytes (tools).</summary>
+        public long GpuBytes => gpuBytes;
         Matrix4x4 gpuRoot;
         Vector3[] chunkWorld;
         float[] chunkRad;

@@ -22,6 +22,11 @@ foreach ($k in @(@("Charlotte_Edge_Evergreens", "CharlotteEdgeEvergreens"), @("M
     $dst = Join-Path $assets $k[1]
     $null = robocopy $src $dst /E /XO /XD Stands /R:2 /W:2 /NFL /NDL /NJH /NJS /NP
     if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE) copying $src -> $dst" }
+    # the 4,096 maps are read at 2,048 (PSXRacingBuilder.OwnerTrees.cs, OwnerTreeTexels): set here, so they import once
+    foreach ($m in Get-ChildItem -LiteralPath (Join-Path $dst "Textures") -Filter *.png.meta -File) {
+        $x = [IO.File]::ReadAllText($m.FullName)
+        if ($x.Contains("maxTextureSize: 4096")) { [IO.File]::WriteAllText($m.FullName, $x.Replace("maxTextureSize: 4096", "maxTextureSize: 2048")) }
+    }
     "$($k[1]): $(@(Get-ChildItem -LiteralPath (Join-Path $dst 'Models') -Filter *.fbx -File).Count) models, $(@(Get-ChildItem -LiteralPath (Join-Path $dst 'Textures') -Filter *.png -File).Count) textures"
 }
 exit 0
