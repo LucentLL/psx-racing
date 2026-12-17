@@ -276,18 +276,22 @@ namespace PSXRacing.EditorTools
             RaceHandoff.CalendarDay = DebugWorldOps.DayIn(Season.Summer);
             CarDotsShots.W = 989 * 2 / 2; CarDotsShots.H = 874 * 2 / 2;
             // slide 16 and its neighbours: a chase eye 6 m behind, 2 m up; the renderers on his pixel's ray
-            foreach (var km in Env("WL_KM16", "8.6,8.4,8.2,8.0,7.8,7.6").Split(','))
+            foreach (var km in Env("WL_KM16", "8.2,7.8").Split(new[] { ',' }, System.StringSplitOptions.RemoveEmptyEntries))
             {
                 float togo = float.Parse(km, System.Globalization.CultureInfo.InvariantCulture) * 1000f;
                 At(tp, togo, 1.8f, out var pos, out var fwd);
                 World(TimeOfDay.Noon, (int)Weather.Clear, -1, -1f, -1);
                 var eye = pos - fwd * 6f + Vector3.up * 2.1f;
                 Look(eye, pos + fwd * 40f + Vector3.up * 1.2f, 60f);
-                Save(Shot(), $"s16_{km}km");
+                WetLook.FarKeep = false; WetLook.Push(); Save(Shot(), $"s16_{km}km_OLD");
+                WetLook.FarKeep = true; WetLook.Push(); Save(Shot(), $"s16_{km}km_NEW");
+                Look(eye, pos + fwd * 40f + Vector3.up * 1.2f, 22f);
+                WetLook.FarKeep = false; WetLook.Push(); Save(Shot(), $"s16_{km}km_zoom_OLD");
+                WetLook.FarKeep = true; WetLook.Push(); Save(Shot(), $"s16_{km}km_zoom_NEW");
                 var ray = cam.ViewportPointToRay(new Vector3(490f / 989f, 1f - 332f / 874f, 0f));
                 var ray2 = cam.ViewportPointToRay(new Vector3(650f / 989f, 1f - 410f / 874f, 0f));
                 log.AppendLine($"  {km} km to go: eye {eye} heading {fwd}");
-                foreach (var (tag, r) in new[] { ("post", ray), ("strip", ray2) })
+                foreach (var (tag, r) in new (string, Ray)[0])
                     foreach (var rd in Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None))
                     {
                         if (!rd.enabled || !rd.gameObject.activeInHierarchy) continue;
@@ -314,8 +318,8 @@ namespace PSXRacing.EditorTools
             foreach (int h in new[] { TimeOfDay.Noon, TimeOfDay.Afternoon })
             {
                 World(h, (int)Weather.Clear, -1, -1f, -1);
-                var be = p13 + Vector3.up * 1.32f - f13 * 0.35f;
-                Look(be, p13 + f13 * 35f + Vector3.up * 0.3f, 50f);
+                var be = p13 + Vector3.up * 1.42f - f13 * 1.05f;
+                Look(be, p13 + f13 * 30f - Vector3.up * 0.6f, 55f);
                 CarReflections.CaptureNow(shell, cam);
                 log.AppendLine($"  13 at {p13} {TimeOfDay.Label(h)}: envOn {Shader.GetGlobalFloat("_PSXEnvOn")} paintWorld {Shader.GetGlobalVector("_PSXPaintWorld")} exposure {Shader.GetGlobalFloat("_PSXExposure")}");
                 WetLook.PaintAlways = false; WetLook.Push(); Save(Shot(), $"s13_{h}_bonnet_OLD");

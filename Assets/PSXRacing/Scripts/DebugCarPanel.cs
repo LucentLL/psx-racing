@@ -891,7 +891,7 @@ namespace PSXRacing
                     new Vector2(subW, 44f), () => { worldSub = sIdx; note = null; Rebuild(); }, 20), "world_sub_" + i);
                 MenuKit.MarkTab(sb, worldSub == i);
             }
-            y -= 44f + 16f;
+            y -= 44f + 8f;
 
             if (worldSub == 0)
             {

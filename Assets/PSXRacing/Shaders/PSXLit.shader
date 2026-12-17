@@ -1902,6 +1902,17 @@ Shader "PSX/Lit"
                     // lit as a face looking up: the sky's colour, dark anyway
                     v.normal = mul((float3x3)unity_WorldToObject, float3(0, 1, 0));
                     wireFade = saturate((wd - WIRE_FADE_NEAR) / WIRE_FADE_SPAN);
+                    // (wet-look-1217, FAR KEEPS ITS LIGHT; the owner's slide 16: "distant objects glow with the color
+                    // of the sky") a far wire was faded INTO THE FOG - the sky's horizon colour - while it stood one
+                    // pixel wide in front of dark trees or the road: a pale blue line on a pole, a pale strip across
+                    // the far road. Now it keeps its own dark colour and goes by its WIDTH instead, to nothing over
+                    // the same 100-180 m (no extra fog).
+                    if (_PSXWetLook.z > 0.5)
+                    {
+                        wc += across * (v.wire.x * hw * -wireFade);
+                        v.vertex = mul(unity_WorldToObject, float4(wc, 1.0));
+                        wireFade = 0.0;
+                    }
                 }
             #endif
                 // A CROWN MEMBER (the block above CROWN_MIN_PX), never pulled in.
