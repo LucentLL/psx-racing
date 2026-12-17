@@ -146,8 +146,10 @@ namespace PSXRacing.EditorTools
         // ---- the stages ----------------------------------------------------
         internal const string ConiferDir = "Assets/MountainConifers";
         /// <summary>The species drawn with the owner's round-2 conifers (the rest keep the pack's): PSX_CONIFER_OWNER =
-        /// a list of hemlock, pine, spruce, fir, snags; "0": none. The default is what passed beside the beeches.</summary>
-        const string ConiferOwnerDefault = "hemlock,pine,spruce,fir,snags";
+        /// a list of hemlock, pine, spruce, fir, snags. DEFAULT NONE, by picture (12-17, the same sites, the pack's model | his round 2):
+        /// his spruce, fir and hemlock read as lumpy columns, black low down, beside the pack's layered boughs, which the stages have worn
+        /// since PC89; his white pine and snags were not seen well enough to judge.</summary>
+        const string ConiferOwnerDefault = "none";
         static bool OwnerConiferKey(string key)
         {
             string e = System.Environment.GetEnvironmentVariable("PSX_CONIFER_OWNER");
