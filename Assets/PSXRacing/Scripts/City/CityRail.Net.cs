@@ -230,6 +230,8 @@ namespace PSXRacing.City
                     }
                 return (best, be);
             }
+            tramRaw = new SegGrid(); tramOf.Clear();
+            foreach (var w in tram) { var c = new Way { id = w.id, kind = KTram }; SetLine(c, new List<Vector2>(w.pts)); tramRaw.Add(c); tramOf[c] = w; }
             var done = new HashSet<Way>();
             tram.Sort((x, y) => x.length != y.length ? y.length.CompareTo(x.length) : x.id.CompareTo(y.id));
             var laid = new List<(Vector2 raw, Vector2 d)>();   // every laid sample's shift: a branch starts at its host's
@@ -253,6 +255,7 @@ namespace PSXRacing.City
             }
         }
 
+        static SegGrid tramRaw; static readonly Dictionary<Way, Way> tramOf = new Dictionary<Way, Way>();   // the streetcar's lines as the map has them
         static void LayChain(CityMap map, CityMeshes.Trims trims, List<(Way w, bool rev)> chain, List<(Vector2 raw, Vector2 d)> laid)
         {
             // samples about 2 m apart, each way's own first and last kept (two ways share the sample they meet at)
@@ -266,7 +269,7 @@ namespace PSXRacing.City
             }
             int N = q.Count;
             var cand = new List<LaneC>[N]; var segs2 = new HashSet<int>();
-            var back = new int[N][]; var score = new float[N][];
+            var back = new int[N][]; var score = new float[N][]; var beside = new List<(Way w, float s, float d)>(); var mine = new HashSet<Way>(); foreach (var (w, _) in chain) mine.Add(w);
             for (int i = 0; i < N; i++)
             {
                 var l = new List<LaneC>(8);
@@ -294,6 +297,9 @@ namespace PSXRacing.City
                     LanesAt(e, s, laneL);
                     float tA = trims.atA[kv.Key], tB = trims.atB[kv.Key];
                     bool firm = s >= tA && s <= e.length - tB;
+                    // both rails on the pavement as drawn there, whatever the rule's lane is (a road whose lines are shifted, a narrowing)
+                    LineModel.Extents(e, s, out float xM, out float xP); float inl = Mathf.Min(1.05f, 0.5f * (xM + xP));
+                    for (int k = 0; k < laneL.Count; k++) laneL[k] = Mathf.Clamp(laneL[k], -xM + inl, xP - inl);
                     for (int k = 0; k < laneL.Count; k++)
                     {
                         float off = Mathf.Abs(laneL[k] - lat);
@@ -301,7 +307,21 @@ namespace PSXRacing.City
                         l.Add(new LaneC { e = kv.Key, k = k, s = s, p = c0 + left * laneL[k], cost = 0.5f * Mathf.Min(off, 5f), firm = firm });
                     }
                 }
-                l.Add(new LaneC { e = -1, k = -1, p = p, cost = l.Count > 0 ? 2.4f : 0f, firm = l.Count == 0 });   // its own ground
+                // THE OTHER TRACK OF THE PAIR runs beside this one: this one's lane leaves the other a lane on its side (two tracks never share one)
+                tramRaw.Near(p, 7.5f, null, beside); Vector2 lft = new Vector2(-dir.y, dir.x);
+                foreach (var b in beside)
+                {
+                    if (b.d < 2.2f || mine.Contains(tramOf[b.w])) continue;
+                    var q2 = PointAt(b.w, b.s, out var bd2); if (Mathf.Abs(Vector2.Dot(bd2, dir)) < 0.94f) continue;
+                    float sd = Vector2.Dot(q2 - p, lft) > 0f ? 1f : -1f;
+                    for (int j = 0; j < l.Count; j++)
+                    {
+                        bool room = false; foreach (var o in l) if ((Vector2.Dot(o.p - l[j].p, lft)) * sd > 2.2f) { room = true; break; }
+                        if (!room) { var c = l[j]; c.cost += 2f; l[j] = c; }
+                    }
+                    break;
+                }
+                l.Add(new LaneC { e = -1, k = -1, p = p, cost = l.Count > 0 ? 3.2f : 0f, firm = l.Count == 0 });   // its own ground
                 cand[i] = l;
                 score[i] = new float[l.Count]; back[i] = new int[l.Count];
                 for (int j = 0; j < l.Count; j++)
@@ -329,6 +349,27 @@ namespace PSXRacing.City
             var pick = new int[N];
             for (int j = 1; j < score[N - 1].Length; j++) if (score[N - 1][j] < score[N - 1][pick[N - 1]]) pick[N - 1] = j;
             for (int i = N - 1; i > 0; i--) pick[i - 1] = back[i][pick[i]];
+            // where one road runs straight on into the next (a split, a median's opening) the lane is followed to 3 m of the node: only a
+            // turn uses the junction's whole width
+            for (int i = 0; i < N;)
+            {
+                int j = i; int ei = cand[i][pick[i]].e; while (j + 1 < N && cand[j + 1][pick[j + 1]].e == ei) j++;
+                if (ei >= 0)
+                {
+                    var e = map.edges[ei]; bool fwd = cand[j][pick[j]].s >= cand[i][pick[i]].s;
+                    for (int end = 0; end < 2; end++)
+                    {
+                        int k = end == 0 ? i - 1 : j + 1; if (k < 0 || k >= N) continue;
+                        int eo = cand[k][pick[k]].e; if (eo < 0) continue;
+                        var o = map.edges[eo]; bool atB = (end == 1) == fwd; int node = atB ? e.b : e.a;
+                        if (o.a != node && o.b != node) continue;
+                        Vector2 te = e.TangentAt(atB ? e.length : 0f) * (atB ? 1f : -1f), tn = o.TangentAt(o.a == node ? 0f : o.length) * (o.a == node ? 1f : -1f);
+                        if (Vector2.Dot(te, tn) < 0.82f) continue;
+                        for (int m = i; m <= j; m++) { var c = cand[m][pick[m]]; float dn = atB ? e.length - c.s : c.s; if (dn < e.length * 0.5f && dn >= 3f) { c.firm = true; cand[m][pick[m]] = c; } }
+                    }
+                }
+                i = j + 1;
+            }
             // the shift from the map's line to the lane where it is firm (outside the junctions); between two firm places it eases
             var D = new Vector2[N]; var firmAt = new bool[N];
             for (int i = 0; i < N; i++) { var c = cand[i][pick[i]]; if (c.firm) { firmAt[i] = true; D[i] = c.p - q[i]; } }

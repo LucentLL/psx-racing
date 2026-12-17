@@ -829,14 +829,17 @@ namespace PSXRacing.City
 
         static bool FindLeg(Vector2 c, Vector2 dir, float from, out Vector2 leg)
         {
+            bool onTrack = false; Vector2 first = c;
             for (float d = from + 1f; d <= LegReachM; d += 0.5f)
             {
                 leg = c + dir * d;
-                if (PureFree(leg, (byte)(BlockBits | RoadsideOccupancy.Sight | RoadsideOccupancy.Corner | RoadsideOccupancy.Other)))
-                    return true;
+                if (!PureFree(leg, (byte)(BlockBits | RoadsideOccupancy.Sight | RoadsideOccupancy.Corner | RoadsideOccupancy.Other))) continue;
+                // (RAIL-1217) not on the railroad's bed or in its bank: the leg stands past it (a gantry on Brookshire Freeway vanished)
+                if (!(CityRail.On && CityRail.Round3 && CityRail.OnTrack(leg))) return true;
+                if (!onTrack) { onTrack = true; first = leg; }
             }
-            leg = c;
-            return false;
+            leg = first;
+            return onTrack;
         }
 
         /// <summary>Does a disc or a capsule (the plan footprint of a

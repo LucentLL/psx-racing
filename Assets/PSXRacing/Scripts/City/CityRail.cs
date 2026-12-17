@@ -86,6 +86,8 @@ namespace PSXRacing.City
         /// tile); a plan polygon's parts outside it. Inside the roads' plan the track is rails alone: no bed, no tie, no earth, no cut.</summary>
         /// <summary>The tile hook's (RAIL-1217): the highest drawn GROUND under the ceiling (no driving surface: a bridge's deck over a cut is not it).</summary>
         public static System.Func<Vector2, float, float> GroundTopY;
+        /// <summary>The tile hook's (RAIL-1217): one quad of a rail bridge's floor into the tile's ground (its collider), over whatever road.</summary>
+        public static System.Action<Vector3, Vector3, Vector3, Vector3> DeckFloor;
         public static System.Func<Vector2, bool> InRoadK;
         public static System.Func<List<Vector3>, List<List<Vector3>>> OutOfRoad;
         static bool InK(Vector2 p) => InRoadK != null && InRoadK(p);
@@ -800,7 +802,7 @@ namespace PSXRacing.City
             if (!On || rMap == null) return false;
             Load();
             if (OnBed(rMap, rTrims, rBld, p)) return true;
-            if (Round3 && Mathf.Abs(EarthShift(p)) > 2f) return true;   // (RAIL-1217) nor deep in the track's cut or high bank; on a small slope it stays, its foot taken down to the cut (CutAt)
+            if (Round3 && EarthShift(p) > 2f) return true;   // (RAIL-1217) nor in a high bank; on a small slope or in a cut it stays, its foot taken down to the earth there (CutAt)
             float r = Gauge * 0.5f + HeadW + ObjectRailClearM;
             foreach (var w in ways)
             {
@@ -1179,6 +1181,8 @@ namespace PSXRacing.City
             float u0 = (i & 1) == 0 ? 0f : 1f, u1 = 1f - u0;
             float inner = DeckHalf - 0.25f, curbH = 0.35f, gd = Round3 ? FloorD : GirderD, fasc = 0.3f;
             if (Round3) { curbH = 0.9f; fasc = -curbH; }   // (RAIL-1217) a through girder: its two plate girders stand beside the track, the floor is thin
+            // (RAIL-1217) a floor a wheel finds: the bank beside it can be driven on, the deck must carry too
+            if (Round3 && DeckFloor != null) DeckFloor(W3(a + na * inner, ya - 0.02f), W3(b + nb * inner, yb - 0.02f), W3(b - nb * inner, yb - 0.02f), W3(a - na * inner, ya - 0.02f));
             // the ballast deck
             T = Tb;
             Quad(P(a + na * inner, ya), P(b + nb * inner, yb), P(b - nb * inner, yb), P(a - na * inner, ya), Vector3.up,
@@ -1697,8 +1701,17 @@ namespace PSXRacing.City
                 float sg = side == 0 ? 1f : -1f, cIn = Gauge * 0.5f, cOut = Gauge * 0.5f + HeadW;
                 Vector2 ai = A.p + A.n * (sg * cIn), ao = A.p + A.n * (sg * cOut), bi = B.p + B.n * (sg * cIn), bo = B.p + B.n * (sg * cOut);
                 float yai = fa ? FlushD(ai, A.tor) : A.tor, yao = fa ? FlushD(ao, A.tor) : A.tor, ybi = fb ? FlushD(bi, B.tor) : B.tor, ybo = fb ? FlushD(bo, B.tor) : B.tor;
-                var hd = Round3 && flushLie && fa && fb ? UvHeadLane : UvHead;   // (a streetcar's in its lane: worn dark steel, not as bright as lane paint)
-                Quad(P(ai, yai), P(bi, ybi), P(bo, ybo), P(ao, yao), Vector3.up, R(hd, 0f, 0f), R(hd, 1f, 0f), R(hd, 1f, 1f), R(hd, 0f, 1f));
+                if (Round3 && flushLie && fa && fb)
+                {
+                    // (RAIL-1217) a streetcar's rail in its lane: dark iron with the wheel's bright band down the middle of the head (all bright it read as lane paint, all dark as a tar line)
+                    Vector3 pai = P(ai, yai), pbi = P(bi, ybi), pbo = P(bo, ybo), pao = P(ao, yao);
+                    for (int k = 0; k < 3; k++)
+                    {
+                        float f0 = k == 0 ? 0f : k == 1 ? 0.28f : 0.72f, f1 = k == 0 ? 0.28f : k == 1 ? 0.72f : 1f; var hd = k == 1 ? UvHead : UvHeadLane;
+                        Quad(Vector3.Lerp(pai, pao, f0), Vector3.Lerp(pbi, pbo, f0), Vector3.Lerp(pbi, pbo, f1), Vector3.Lerp(pai, pao, f1), Vector3.up, R(hd, 0f, 0f), R(hd, 1f, 0f), R(hd, 1f, 1f), R(hd, 0f, 1f));
+                    }
+                }
+                else Quad(P(ai, yai), P(bi, ybi), P(bo, ybo), P(ao, yao), Vector3.up, R(UvHead, 0f, 0f), R(UvHead, 1f, 0f), R(UvHead, 1f, 1f), R(UvHead, 0f, 1f));
                 var nIn = new Vector3(-A.n.x * sg, 0f, -A.n.y * sg);
                 Quad(P(ai, yai), P(bi, ybi), P(bi, ybi - RailH), P(ai, yai - RailH), nIn, R(UvHeadLane, 0f, 0f), R(UvHeadLane, 1f, 0f), R(UvHeadLane, 1f, 1f), R(UvHeadLane, 0f, 1f));
                 Quad(P(ao, yao), P(bo, ybo), P(bo, ybo - RailH), P(ao, yao - RailH), -nIn, R(UvHeadLane, 0f, 0f), R(UvHeadLane, 1f, 0f), R(UvHeadLane, 1f, 1f), R(UvHeadLane, 0f, 1f));
@@ -1993,7 +2006,7 @@ namespace PSXRacing.City
                     if (float.IsNaN(gg)) break;
                     h = Mathf.Clamp(F - gg, 0.03f, ShoulderMaxM); x = h * EarthRun;
                 }
-                for (int it = 0; it < 4 && x > 0.2f && OnRoad(p + d * (FormHalf + x), F - h); it++) x *= 0.5f;
+                for (int it = 0; it < 4 && x > 0.2f && EarthOnRoad(p + d * (FormHalf + x), F - h); it++) x *= 0.5f;
                 r = FormHalf + x; y = F - h;
                 float gf = DrawnSurfaceY(p + d * r, F + 0.3f);
                 if (!float.IsNaN(gf)) y = Mathf.Min(F - 0.03f, gf);
@@ -2011,11 +2024,21 @@ namespace PSXRacing.City
                     if (float.IsNaN(gg)) break;
                     h = Mathf.Clamp(gg - S, 0f, CutDeepM); x = Mathf.Max(0.1f, h * EarthRun);
                 }
-                for (int it = 0; it < 4 && x > 0.2f && OnRoad(p + d * (sh + x), S + h); it++) x *= 0.5f;
+                for (int it = 0; it < 4 && x > 0.2f && EarthOnRoad(p + d * (sh + x), S + h); it++) x *= 0.5f;
                 r = sh + x;
                 float ge = CutTop(p + d * r, out _);
                 y = float.IsNaN(ge) ? S + h : Mathf.Max(lv, ge);
             }
+        }
+
+        /// <summary>(RAIL-1217) A slope's foot on a road that stands on the ground there. The map's roads first (the same in every tile: two tiles lay
+        /// one slope); a bridge's deck over the slope is not one (it made the slope a wall in one tile and not in the next: a gap).</summary>
+        static bool EarthOnRoad(Vector2 q, float near)
+        {
+            if (InK(q)) return true;
+            if (rMap == null || !OnRoad(q, near)) return false;
+            Roads(rMap, q, out _, out float past, out _, out float deck, out _);
+            return past < 1f && float.IsNaN(deck);
         }
 
         static int ExtAt(Stn S)

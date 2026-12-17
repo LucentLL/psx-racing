@@ -142,6 +142,11 @@ namespace PSXRacing.EditorTools
                     CityRail.TramProbe = false;
                     int over = 0, at0 = 0, under = 0; foreach (var c in CityRail.Crossings) { if (!CityRail.InCity(map, c.at)) continue; if (c.kind == "AT-GRADE") at0++; else if (c.kind == "RAIL-OVER") over++; else if (c.kind == "ROAD-OVER") under++; }
                     log.Append(string.Format(inv, "{0}: {1:0.0} km drawn ({2:0.0} km of it on rail bridges) | pieces left out {3} ({4:0} m) | ends with nothing after them {5}, {6} of them with a bumping post; cut ends within 40 m of a road {7} | ends in the air {8} | pieces steeper than 8 % {9} | crossings at grade {10}, over a road {11}, under a road {12}\n", tag, drawnM / 1000f, deckM / 1000f, left, leftM, ends, posts, openRoad, air, steep, at0, over, under));
+                    if (look == 1)
+                    {
+                        int low = 0; float lowest = 99f; foreach (var c in CityRail.Crossings) if (c.kind == "ROAD-OVER" && CityRail.InCity(map, c.at)) { float cl = c.roadY - c.way.tor[(c.i0 + c.i1) / 2]; if (cl < lowest) lowest = cl; if (cl < 4f) { low++; list.Append(string.Format(inv, "  low deck: {0:0.0} m over the rail ({1:0}, {2:0}) '{3}'\n", cl, c.at.x, c.at.y, c.road)); } }
+                        log.Append(string.Format(inv, "{0}: bridge decks of roads less than 4 m over the rail {1}, the lowest {2:0.0} m\n", tag, low, lowest));
+                    }
                     log.Append(string.Format(inv, "{0} STREETCAR: rails in a lane {1:0} m, NOT in a lane (on an island, a walk, a kerb, grass, or sunk) {2:0} m, on a bed of its own {3:0} m\n", tag, CityRail.TramLaneM, CityRail.TramOutM, CityRail.TramBedM));
                     foreach (var q in CityRail.TramOut) list.Append(string.Format(inv, "  tram out of lane w{0} ({1:0.0}, {2:0.0}) {3}\n", q.w.id, q.p.x, q.p.y, q.why));
                     File.WriteAllText(Path.Combine(dir, "rail17_" + tag + ".txt"), list.ToString());
