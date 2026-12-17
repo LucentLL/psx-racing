@@ -605,7 +605,9 @@ namespace PSXRacing.City
             float dm = (s0 + s1) * 0.5f, dw = Mathf.Min(1.8f, (s1 - s0) * 0.5f - 0.2f);
             if (dw > 0.5f) { GfBox(dm - dw, dm + dw, -recess + 0.02f, -recess + 0.10f, gy, Mathf.Min(gy + 2.5f, yH), 1 | 4 | 8 | 16); }
             gfDarkUv = false;
-            if (reach >= 0.9f)
+            if (reach >= 0.9f && KitProp(gfKind == GfHotel ? CityPropKit.CanopyGlass : CityPropKit.CanopyMetal, dm, 0f, cy + 0.30f, gfN, true, s1 - s0 + 0.6f))
+                GroundStats.canopies++;   // cars-props-1217: the kit's canopy (origin on the wall, top middle; it reaches out along +Z)
+            else if (reach >= 0.9f)
             {
                 GfMetal(gfKind == GfHotel ? new Vector3(0.45f, 0.42f, 0.40f) : new Vector3(0.50f, 0.52f, 0.55f));
                 GfBox(s0 - 0.3f, s1 + 0.3f, 0.0f, reach, cy, cy + 0.30f, 1 | 4 | 8 | 16 | 32);
@@ -636,7 +638,8 @@ namespace PSXRacing.City
             Bucket.NoCollide = RaceRunOff.Inside(gfMap, gfTrims, p);   // drawn only in a race route's run-off, as its posts are
             float y = Mathf.Min(gy, CityElevation.GroundY(gfMap, p.x, p.y)) - 0.1f;
             GfStone(new Vector3(1.60f, 1.58f, 1.52f));
-            GfBox(s - 0.45f, s + 0.45f, o - 0.45f, o + 0.45f, y, gy + 0.95f, 1 | 2 | 4 | 8 | 16);
+            if (!KitProp(CityPropKit.PlanterHotel, s, o, gy, gfN, Bucket.NoCollide))   // cars-props-1217: the kit's pot, else the box
+                GfBox(s - 0.45f, s + 0.45f, o - 0.45f, o + 0.45f, y, gy + 0.95f, 1 | 2 | 4 | 8 | 16);
             gfDarkUv = true; GfDark(DarkLeaf);
             GfBox(s - 0.36f, s + 0.36f, o - 0.36f, o + 0.36f, gy + 0.95f, gy + 1.55f, 1 | 2 | 4 | 8 | 16);
             gfDarkUv = false;
@@ -751,7 +754,12 @@ namespace PSXRacing.City
                 // the awning: a sloped sheet in the bay's colour, its valance and cheeks
                 int aw = (int)((hb >> 12) % 10u);
                 float reach = Mathf.Min(1.25f, gfOff - 1.6f);
-                if (aw < 6 && reach > 0.6f && yH - gy > 2.5f)
+                var awK = AwningCols[(hb >> 16) % (uint)AwningCols.Length];
+                if (aw < 6 && reach > 0.6f && yH - gy > 2.5f
+                    && KitProp(CityPropKit.AwningFor(e1 - s1 + 0.2f), (s1 + e1) * 0.5f, 0.03f, yH + 0.02f, gfN, true, e1 - s1 + 0.2f,
+                               new Color32((byte)Mathf.Clamp(awK.x * 128f, 0f, 255f), (byte)Mathf.Clamp(awK.y * 128f, 0f, 255f), (byte)Mathf.Clamp(awK.z * 128f, 0f, 255f), 255)))
+                { }   // cars-props-1217: the kit's awning, stretched to the bay and tinted
+                else if (aw < 6 && reach > 0.6f && yH - gy > 2.5f)
                 {
                     GfMetal(AwningCols[(hb >> 16) % (uint)AwningCols.Length]);
                     float ya = yH + 0.02f, yb = Mathf.Max(yH - 0.55f, gy + 2.25f), a0 = s1 - 0.1f, a1 = e1 + 0.1f;
