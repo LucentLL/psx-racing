@@ -1,3 +1,12 @@
+# PLANTS-1217 stage 2 12-17 (branch `plants-1217`; PUSHED, NOT merged): in the build: Piedmont lawn, thicket and bramble at the city wood's edge, crape myrtles. Tested only: the verge and the bank plants
+
+- **City lawn** (`PSXRacingBuilder.RoadsidePlants.cs` PiedmontGround, called from RegisterCitySeasonal; `PSX_CITY_PIEDMONT=0` = the old grass): the CityGround materials wear PiedmontSummer at a 2 m repeat (scale 12; winter PiedmontDormant). Material only, no tile change, but it needs a city scene/kit build. Tested in memory at I-485 (3 m, 30 m, 200 m along): calm olive lawn in place of the yellow-green noise, no visible repeat. Fall with Dormant read as a tan field, so the build keeps Summer in fall.
+- **City wood's edge** (city tree kit, `PSX_CITY_THICKET=0`): Codex's Thicket_B in the magnolia brush's places, Blackberry_B in the cedar brush's (a third), fall red a step down. Built and shot. Drawn: Uptown 0.58 > 0.62 M tris, 353 > 373 draws; I-485 1.94 > 2.01 M.
+- **Crape myrtles** (city tree kit, `PSX_CITY_MYRTLE=0`): Codex's under the willows' names (bloom Pink in summer, his fall map). The kit built, but no kit shot framed one (the nearest was 234 m off). Placed test: good.
+- **Not built:** the verge and fringe (no runtime or scene placement yet; the test lays it fringe, mown lawn, then tall verge, fescue and broomsedge at the back with a broken top). The mountain shrubs, saplings and ferns are not built either: they PASS with the matched leaf (summer: the foliage look's light, rosebay and laurel a step darker; fall: his maps, value 0.72, ferns half saturation; `PlantLeafMatFor`), but nothing plants them on the stages yet. Bank tiles: barely visible difference, so not used.
+- **No LAB rows:** everything built is baked into the kit or the materials (env switches only).
+- **Kit:** `tools\plants-kit.ps1 -Dest <project>` stages `Assets\RoadsidePlants` (gitignored), then the city tree kit (`PSXRacingBuilder.BuildCityTreeKit`, PSX_PC_CONTENT=1) and a city scene build for the lawn.
+
 # PLANTS-1217 stage 1 12-17 (agent, branch `plants-1217` from mountain-nm 8994735f; PUSHED, test only, nothing in the game yet): Codex's roadside plants judged in the game's light
 
 Editor shots, NOW | CODEX at the same eyes: I-485 west (right verge) and the Lake Lure bank at 5,660 m (left side). Plants were stood in the open scenes as plain objects, using his PSX/Lit settings (`Editor/PSXRacingBuilder.RoadsidePlants.cs`, `Editor/CityRefSpots.Plants1217.cs`).
