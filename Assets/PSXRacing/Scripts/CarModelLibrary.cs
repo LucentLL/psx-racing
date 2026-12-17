@@ -245,7 +245,7 @@ namespace PSXRacing
         /// `67, is out of everything a player can see or buy (<see cref="CarCatalog.All"/>), while
         /// <see cref="CarCatalog.Get"/> still finds it so a save that owns one loads. The shell's files stay.
         /// </summary>
-        public static readonly bool Camaro67Out = System.Environment.GetEnvironmentVariable("PSX_CAMARO67_OUT") != "0";
+        public static readonly bool Camaro67Out = System.Environment.GetEnvironmentVariable("PSX_CAMARO67_OUT") == "1";   // r2: LIFTED by default (Camaro67_SS350_HD_v04 is in); 1 = withdrawn again
         public static readonly HashSet<string> WithdrawnKeys = new HashSet<string> { "pony_coupe_67" };
         public static bool IsWithdrawn(string key) => Camaro67Out && key != null && WithdrawnKeys.Contains(key);
         /// <summary>Catalog rows taken out of play with their withdrawn shell (save loads still find them).</summary>

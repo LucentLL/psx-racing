@@ -57,7 +57,7 @@ ITR = 'Integra_HD_v23/'   # cars-props-1217 r2: v23 (was v20)
 FC = 'FC_1987_Bronze_HD_v03/'
 SC = 'Soarer_1998_HD_v03/'
 MA70 = 'MA70_TurboA_HD_v03/'
-CAM = 'Camaro67_SS350_HD_v02/'
+CAM = 'Camaro67_SS350_HD_v04/'   # cars-props-1217 r2: v04 (the v02 folder is gone)
 # body, game sheet, delivery stem, surface kind ('orm' RGB AO/rough/metal, 'ormA' RGBA AO/rough/metal/coat,
 # 'surface' RGBA coat/rough/metal/AO, 'ctr' RGB AO/rough/metal)
 SETS = [
@@ -78,7 +78,7 @@ SETS = [
     ('rotary_coupe_87', 'rotary_coupe_87_bronze_512x256', FC + 'FC_1987_Bronze', 'ormA'),
     ('lux_coupe_97', 'lux_coupe_97_garnet_512x256', SC + 'Soarer_Garnet', 'ormA'),
     ('gt_liftback_88', 'gt_liftback_88_black_512x256', MA70 + 'MA70_Black', 'ormA'),
-    ('pony_coupe_67', 'pony_coupe_67_blue_512x256', CAM + 'Camaro67_Blue', 'orm'),
+    ('pony_coupe_67', 'pony_coupe_67_blue_512x256', CAM + 'Camaro67', 'orm'),
     ('rally_coupe_98', 'rally_coupe_98_blue_512x256', IMP + 'impreza_22b_blue', 'surface'),
     ('pony_coupe_96', 'pony_coupe_96_blue_512x256', SN95 + 'SN95_AtlanticBlue', 'orm'),
     ('coupe_03', 'coupe_03_512x256', ACC + 'Accord_Nighthawk', 'surface'),
@@ -115,7 +115,7 @@ LAMPMAPS = {
     'rotary_coupe_87': FC + 'Lighting/FC_LightMask_RGB.png',
     'lux_coupe_97': SC + 'Lighting/Soarer_LightMask_RGB.png',
     'gt_liftback_88': MA70 + 'Lighting/MA70_LightMask_RGB.png',
-    'pony_coupe_67': CAM + 'Lighting/Camaro67_LightMask_RGBA.png',
+    'pony_coupe_67': CAM + 'Camaro67_lightmask_hd.png',
     'rally_coupe_98': IMP + 'Lighting/Impreza_LightMask_RGB.png',
     'pony_coupe_96': SN95 + 'Game/HD/pony_coupe_96_lightmask_hd.png',
     'coupe_03': ACC + 'Accord_LightMask_RGB.png',
@@ -152,6 +152,7 @@ MATMASKS = {
     'rally_sedan_99': EVO + 'evo_vi_matmask_hd.png',
     'roadster_99': S2K + 'S2000_AP1_matmask_hd.png',
     'pony_fastback_69': M69 + 'Mustang69_matmask_hd.png',
+    'pony_coupe_67': CAM + 'Camaro67_matmask_hd.png',
     'gtr_89': R32 + 'R32_KH2_matmask_hd.png',
     'longnose_71': Z + 'Fairlady_matmask_hd.png',
     'gt_hardtop_73': KEN + 'Kenmeri_matmask_hd.png',

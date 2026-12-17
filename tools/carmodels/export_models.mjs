@@ -426,9 +426,10 @@ const MODELS = [
   { key: 'gt_liftback_88', obj: `${here}/converted/gt_liftback_88_v03/gt_liftback_88_v03_up.obj`,
     tex: `${here}/converted/gt_liftback_88_v03`, skins: /^gt_liftback_88_black_512x256$/,
     gt4LengthM: 4.620, parts: ['Body', 'MirrorGlass_L', 'MirrorGlass_R'] },
-  { key: 'pony_coupe_67', obj: `${here}/converted/pony_coupe_67_v02/pony_coupe_67_v02.obj`,
-    tex: `${here}/converted/pony_coupe_67_v02`, skins: /^pony_coupe_67_blue_512x256$/,
-    parts: ['Body', 'MirrorGlass_L', 'MirrorGlass_R'] },
+  // 2026-12-17 (cars-props-1217 r2): Camaro67_SS350_HD_v04 (14,930 body + steel rims / tyres on textures/wheel.png); the
+  // 512 sheet's alpha (the material class) comes from its matmask: the delivered colour alpha is surface data.
+  { key: 'pony_coupe_67', obj: `${here}/converted/pony_coupe_67_v04/pony_coupe_67_v04.obj`,
+    tex: `${here}/converted/pony_coupe_67_v04`, skins: /^pony_coupe_67_blue_512x256$/ },
   // THE OWNER'S 2026-11-26/27 SN95 (cars-1127, "You can add/update the models
   // 11/26 and 11/27"): SN95_AtlanticBlue_HD_v10, an unbadged 1996 pony coupe
   // (9,992 tris, 2048x1024 HD PBR box-filtered to 512x256, 19-inch authored
