@@ -1,3 +1,42 @@
+# RAIL-1217 12-17 06:24-08:26 (agent, branch `rail-1217` from 12ca950f + mountain-nm 8320a502; PUSHED, NOT merged, NOT built): the owner's slides 20 to 26 (tracks that stop in a field, the streetcar "like a drunk driver", tracks "going up into the sky") | the level look `PSX_CITY_RAILGRADE` is now the DEFAULT | the build needs a CITY RE-BAKE
+
+**What was wrong.** Each way of the map was solved alone, and what did not fit was left out (StNone): 328 pieces, 14.2 km. The streetcar lay on the raw map line, not on the road as drawn.
+
+**What is new: `Scripts/City/CityRail.Net.cs`, every way solved at once as one network** (used when `CityRail.Round3`; `PSX_CITY_RAILGRADE=0` = PC128's look; the per-way profile code of rounds 3 to 5 is deleted: SmoothBase, JoinEnds, GroupFollow, EaseR3).
+1. `NetJoin`: open ends in line within 45 m are joined (9 gaps: six tracks at (-1330, 6010), others 5 to 7 m); a disused or removed way that links drawn track at two places is drawn between them (9, 3.9 km); the map's rail tunnels (under buildings and decks) are drawn.
+2. `NetLanes`: each streetcar chain picks lanes by a cheapest-path search over the line model's lanes (the ones traffic drives): one lane for a whole block, never the middle turn lane, two tracks side by side take two lanes, both rails on the drawn pavement; a change is a long ease through the junction. On a road bridge it rides the bridge.
+3. `NetHeights`: one height solve over the graph of 212,274 stations (along the ways, through switches, across to the track beside). At a level crossing the rail is at the road (flat 9 m each side); over a road under a mapped rail bridge it is at least 5.05 m over the road (4.1 m of room); under a road's deck 4.4 m under it; the grade limit (2 % heavy, 4 % light, 5 % in a spur's last 100 m) carries each of these back along the track as far as it needs. Only between two fixed places too close together does the grade go over (by steps, 8 % at most).
+4. States: bed, crossing, street lane, `StBridge`. Nothing is left out. A bridge of the map is widened to the game's road and its other carriageway.
+5. Drawing (`CityRail.cs`, `CityMeshes.Rail.cs`): through-girder rail bridges with a concrete wall from toe to toe at each bank (`EndWall`) and a floor with a collider; bumping posts at true ends; crossing panels run on through islands and the road's kerb strip (`RailCutThrough`, upright faces too), with a floor for wheels; deep cuts under road bridges read the ground without the decks and are closed at their lip; flush rails are laid a metre at a time.
+6. THE MISSING RAIL PIECES (slide 24): a road's piece belongs to the tile its middle stands in, so near a tile's edge the rail's tile saw only the ground under the next tile's asphalt and laid the rail under it. `FlushLine` now carries the street's height across.
+7. Outside the rail files: poles, lamps and signs on a small bank or in a cut stay and go down to the earth there (`CityRail.CutAt`: CityPoles, CitySigns, CitySigns.Guide, CityMeshes); a gantry's leg looks for a place clear of the ties (`FindLeg`).
+
+**WHOLE CITY, OLD (PC128) | NEW** (tool `CityRefSpots.RunRail17`, new; the OLD look's code is untouched; its streetcar rails show round 6's bright head, PC128's were dark)
+
+| | OLD | NEW |
+|---|---|---|
+| track drawn / of it on rail bridges | 596.8 / 5.5 km | 615.0 / 10.3 km |
+| pieces left out (gaps) | 328 (14,206 m) | 0 |
+| cut ends within 40 m of a road | 360 | 0 |
+| ends of track: all / with a bumping post | 714 / 0 | 305 / 302 (3 are streetcar ends in the street) |
+| pieces steeper than 8 % | 3,553 | 0 |
+| crossings: at grade / track over road / track under road | 223 / 57 / 48 | 232 / 150 / 149 |
+| streetcar rails NOT in a lane | 2,559 m | 387 m, of it about 280 m within 9 m of a tile line, where the counter cannot see the next tile's street; about 105 m true, nearly all switches between two lanes |
+| rays along the lane lines, track off against on | 223 same (earlier rounds) | 232 crossings: 220 same, 12 differ |
+| in the air over 5 cm (285 of 1,620 tiles) | 0 (round 2) | heavy 29 stations, worst 0.48 m; light 88, worst 1.03 m |
+| heavy rail steeper than 2 % / light steeper than 4 % | 40,268 (PC125) / not read | 4,556 of 182,185 (worst 7.4 %, two roads of unequal height at one crossing) / 672 of 23,294 (worst 5.3 %) |
+
+**The 12 crossings that differ:** at ten the lane line of the test runs over an island or a walk that the panels now cut through (a 0.18 to 0.23 m edge there; seen in frames at West Boulevard, East 5th, Old Pineville, North Tryon and his crossing; North Trade and Mount Holly by the numbers only). Two (Rodney Street) lie at a tile's edge, where the probe loads one tile and the rays run past it: not proved harmless.
+**Under something drawn** (same 285 tiles): 519 stations of bed, worst 2.5 m. The long ones lie under low road bridges (their girders); short ones under paved ground: not gone through one by one.
+
+**Ends on a bank: 22 stand 1.0 to 6.0 m over the natural ground**, on their own earth bank with a post (short stubs tied to a raised main line, e.g. (-2893, 5132) 4.6 m, or at the map's edge). Not in the air; not pretty from below.
+**Low decks:** 11 crossings have the road bridge 3.1 to 4.0 m over the rail, girders included less (The Plaza (2756, 6925) 3.1 m).
+**Pictures** (EDITOR, noon; every one opened): `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\issues1217\rail\sheets`.
+**Still wrong in them:** slide 25: a strip of grass about half a metre wide lies across the left track under the bridge, on the tile line z = 7168 (cutting 4 m past the tile's edge was tried and did not remove it: taken out again; cause not found; other tile lines in deep cuts not looked at). West 4th Street: a tree's grate stays in the walk where the tree under the bridge was taken out. At (-12200, 5350) houses of the map stand on and over the line (seen in a frame, no sheet). Slide 26: a paved patch in the cut's far slope under Beatties Ford Road (the map calls the ground there paved). Crossing panels are left out across a painted crosswalk, as before. The light rail's medians have no kerbs in this look.
+**Cost:** bake only (tiles, poles, signs and trees are baked): the network solve 9 to 13 s once per process; a player run that builds live (a generator switch set) pays it at its first tile.
+**NOT checked:** no play mode, no exe, no self-test, no CityAudit, no line gate; trees and buildings against the new banks not counted; rail bridges put a ground collider over a road (a probe cast from high above a road may meet it).
+**Next:** a look in the game at W Trade Street, Brookshire and University City; retaining walls where a high bank has no room beside a street; buildings the line runs through.
+
 # PCMODEL-1215 12-15 (agent round on branch `pc-model-1215` cut from mountain-nm b527e51c; PUSHED, NOT merged, NOT built): the house menu's COMPUTER is shown on the owner's modelled late-90s PC and used on its CRT. LAB row `pcmodel` "COMPUTER: ON THE MODEL", NEW by default on Windows, OLD by default on a handheld
 
 The owner, 12-15: "I generated a PC on Codex. I'd like to use the model as the interface for the Computer in-game. I plan to make a 90s mobile phone as well. The computer can be a prop in the House mode, but for now I'm focusing on a more menu centric game loop."
