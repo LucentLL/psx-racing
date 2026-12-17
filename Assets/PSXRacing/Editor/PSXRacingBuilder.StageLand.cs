@@ -1192,6 +1192,28 @@ namespace PSXRacing.EditorTools
             return top < 5f;
         }
 
+        /// <summary>
+        /// (STAGE-1217, owner slide 12-13, Lake Lure's Bat Cave: "walls of grass") A grass cut stood as the rock
+        /// cut's section - a 1.4 m VERTICAL plinth, then a 2:1 batter - wearing grass: a green wall. A real low cut
+        /// that wears grass is a sloped bank. In the grass zones (<see cref="LureGrassBank"/>'s stretches) every cut
+        /// is laid at <see cref="GrassBankBatter"/> (1H:1V, 45 degrees) from its toe, no plinth; the plan, the face
+        /// solve, the rock top, the plants and the drawn face all read it here. PSX_GRASSBANK2=0: the old section.
+        /// A scene-build switch (baked into the stage scene).
+        /// </summary>
+        internal static bool GrassBank2 = Environment.GetEnvironmentVariable("PSX_GRASSBANK2") != "0";
+        const float GrassBankBatter = 1f;
+        internal static bool CutGrassAt(int i)
+        {
+            if (!GrassBank2 || StagePrefix != "lure" || world == null || !WorldSwitch("PSX_LURE_GRASSBANK")) return false;
+            float m = i * Spacing;
+            return m <= 8100f || m >= 10400f;
+        }
+        static float CutPlinthAt(int i) => CutGrassAt(i) ? 0f : BankPlinth;
+        static float CutClimbAt(int i) => 1f / (CutGrassAt(i) ? GrassBankBatter : BankBatter);
+        /// <summary>Metres past the toe a cut's face reaches at height h over the waypoint plane.</summary>
+        static float CutFaceRun(int i, float h) =>
+            CutGrassAt(i) ? Mathf.Max(0f, h) * GrassBankBatter : Mathf.Max(0f, h - BankPlinth) * BankBatter;
+
         /// <summary>The theme's timber rail stretches (PSX_LURE_TIMBER=0: the theme's rail everywhere).</summary>
         internal static bool InTimberSpan(float m)
         {

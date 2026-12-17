@@ -2115,6 +2115,7 @@ namespace PSXRacing.EditorTools
             rsCutGraded = rsCutHold = rsCutFaced = null;
             rsRight = null; rsReason = null;
             rsWallRuns = null; rsBankRuns = null; rsBankTop = null;
+            fenceE = null;
         }
 
         // ------------------------------------------------------------------
@@ -2283,7 +2284,7 @@ namespace PSXRacing.EditorTools
         static float CutCrestE(int s, int st) =>
             rsCutGraded != null && rsCutGraded[s][st]
                 ? CutToeE + CutRiseDy(s, st) / RoadsideRules.BackSlope
-                : CutToeE + Mathf.Max(0f, rsFaceH[s][st] - BankPlinth) * BankBatter;
+                : CutToeE + CutFaceRun(st, rsFaceH[s][st]);
 
         /// <summary>The land an open section has to meet at e, tarmac-relative:
         /// the DEM along the station's right vector, no higher than the bench.
@@ -2422,7 +2423,7 @@ namespace PSXRacing.EditorTools
             float h = 0f;
             for (int it = 0; it < 6; it++)
             {
-                float probe = RoadWidth * 0.5f + CutToeE + Mathf.Max(0f, h - BankPlinth) * BankBatter + 1f;
+                float probe = RoadWidth * 0.5f + CutToeE + CutFaceRun(i, h) + 1f;
                 float px = pts[i].x + right.x * side * probe;
                 float pz = pts[i].z + right.z * side * probe;
                 h = Mathf.Clamp(StageDemY(px, pz) - (pts[i].y + BankEdge(i, side)), 0f, BankMaxH);
@@ -2602,6 +2603,7 @@ namespace PSXRacing.EditorTools
                 openM = cutM = 0f;
                 flaredOpen = flaredRock = 0;
                 wallsTooTight = squaredEnds = rockFlarePockets = cutGapsFilled = squaredNearLeg = flareFaced = 0;
+                railBendAdded = railGapAdded = railLeadAdded = 0;
                 catches.Clear();
 
                 for (int s = 0; s < 2; s++)
@@ -2679,7 +2681,8 @@ namespace PSXRacing.EditorTools
 
                     var want = new bool[n];
                     for (int i = 0; i < n; i++) want[i] = reason[i] != 0;
-                    LureMouthGaps(s, want, reason);   // a mapped side road through a mapped rail (Lake Lure: PSX_LURE_MOUTHGAP)
+                    if (RailRuns1217) RailRunRule(pts, side, want, reason, tube, tentBank);
+                    LureMouthGaps(s, want, reason);  // a mapped side road through a mapped rail (Lake Lure: PSX_LURE_MOUTHGAP)
                     // NO STONE IN ANOTHER STRETCH'S KERB BAND. On a hairpin's
                     // tight inside the wall line comes round toward the turn's
                     // centre, and the road coming round the other side of the
@@ -3050,6 +3053,7 @@ namespace PSXRacing.EditorTools
                 (stillCritical > 0
                     ? $", and {stillCritical} more on its last pass that this plan does NOT wall (raise StageWarrantPasses)."
                     : "."));
+            RoadsideCensus1217(pts);
         }
 
         /// <summary>
@@ -3373,8 +3377,8 @@ namespace PSXRacing.EditorTools
                     Vector2[] lastRing = null;
                     for (int it = 0; it < 2; it++)
                     {
-                        float crestE = CutToeE + Mathf.Max(0f, h - BankPlinth) * BankBatter;
-                        var ring = BankTopRing(pts, i, side, Mathf.Max(h, RoadLift), crestE, keep, false, false);
+                        float crestE = CutToeE + CutFaceRun(i, h);
+                        var ring = BankTopRing(pts, i, side, Mathf.Max(h, RoadLift), crestE, keep, false, false, climb: CutClimbAt(i));
                         lastRing = ring;
                         Vector2 far = ring[ring.Length - 1];
                         float y1 = Mathf.Min(ring[1].y, far.y + (far.x - ring[1].x) * RoadsideRules.TraversableSlope);
@@ -3422,10 +3426,10 @@ namespace PSXRacing.EditorTools
                         // the coarse grid read here before that solve (a top read
                         // 1.3 m over the road there lay 0.1-0.3 m over it built,
                         // Chimney Rock wp 710-712).
-                        float crestNow = CutToeE + Mathf.Max(0f, h - BankPlinth) * BankBatter;
+                        float crestNow = CutToeE + CutFaceRun(i, h);
                         ringOnField = true;
                         Vector2[] builtRing;
-                        try { builtRing = BankTopRing(pts, i, side, h, crestNow, rsRelease[s][i], false, faced: true); }
+                        try { builtRing = BankTopRing(pts, i, side, h, crestNow, rsRelease[s][i], false, climb: CutClimbAt(i), faced: true); }
                         finally { ringOnField = false; }
                         if (builtRing.Length > 1 && builtRing[builtRing.Length - 1].x >= behindE)
                             for (int q = 1; q < builtRing.Length; q++)
@@ -7380,13 +7384,13 @@ namespace PSXRacing.EditorTools
                 }
                 else
                 {
-                    float plinth = Mathf.Min(h, BankPlinth);
-                    float crestE = CutToeE + (h - plinth) * BankBatter;
+                    float plinth = Mathf.Min(h, CutPlinthAt(i));
+                    float crestE = CutToeE + CutFaceRun(i, h);
                     toe[k] = atToe; toe[k].y = Y(i) - 0.5f;
                     plinthTop[k] = atToe; plinthTop[k].y = Y(i) + plinth;
                     crest[k] = pts[i] + outw * (half + crestE);
                     crest[k].y = Y(i) + h;
-                    ring = BankTopRing(pts, i, side, h, crestE, rel[k], held[k], faced: true);
+                    ring = BankTopRing(pts, i, side, h, crestE, rel[k], held[k], climb: CutClimbAt(i), faced: true);
                 }
 
                 if (k > 0)
@@ -8223,7 +8227,11 @@ namespace PSXRacing.EditorTools
             float e = foot.d - RoadWidth * 0.5f, clear;
             switch (rsKind[s][st])
             {
-                case Roadside.Open: clear = rsCatchE[s][st]; break;
+                case Roadside.Open:
+                    clear = rsCatchE[s][st];
+                    // (PSX_FENCE2) a fence fronts open ground: the meadow strip behind it is clear
+                    if (Fence2 && fenceE != null && st < fenceE[s].Length && fenceE[s][st] > 0f) clear = Mathf.Max(clear, fenceE[s][st] + FenceMeadowM);
+                    break;
                 case Roadside.Walled:
                     clear = rsWallE[s][st] + StageWallFaceIn + StageWallDrawThick + StagePostGap + StagePostW;
                     // A buried terminal is graded open out to its catch.

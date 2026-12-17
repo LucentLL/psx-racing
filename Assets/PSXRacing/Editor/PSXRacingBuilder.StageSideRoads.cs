@@ -65,7 +65,8 @@ namespace PSXRacing.EditorTools
         /// <summary>From StageLoadDem, after the world file: this stage's side roads (none for a stage without the file).</summary>
         static void StageSideRoadsLoad()
         {
-            sideRoads = null; sideHash = null; sideMouth = null;
+            sideRoads = null; sideHash = null; sideMouth = null; sideGap = null;
+            StageMouths.Clear();
             if (!SideRoadsOn) return;
             string path = ProjectRootPath(StageArtDir + "/" + StagePrefix + "_side.json");
             if (!File.Exists(path)) return;
@@ -140,6 +141,14 @@ namespace PSXRacing.EditorTools
                     if (!sideMouth[s][i] && sideMouth[s][WrapIdx(i - 1, n)] && sideMouth[s][WrapIdx(i + 1, n)]) sideMouth[s][i] = true;
                     if (!sideGap[s][i] && sideGap[s][WrapIdx(i - 1, n)] && sideGap[s][WrapIdx(i + 1, n)]) sideGap[s][i] = true;
                     if (sideGap[s][i]) open++;
+                }
+            // the same openings for the rail run rule and the fences (PSXRacingBuilder.RailRuns: StageMouths)
+            for (int s = 0; s < 2; s++)
+                for (int i = 0; i < n; i++)
+                {
+                    if (!sideGap[s][i]) continue;
+                    int a = i; while (i + 1 < n && sideGap[s][i + 1]) i++;
+                    StageMouths.Add(((a + i) * 0.5f * Spacing, s == 0 ? -1f : 1f, (i - a) * Spacing));
                 }
             Log($"Stage side roads: {sideRoads.Count} roads meet the route ({named} named, {km:0.0} km), {open} station-sides of roadside left open for their mouths (PSX_SIDEROADS).");
         }
@@ -300,11 +309,18 @@ namespace PSXRacing.EditorTools
         /// <summary>From PlanStageRoadside: what the terrain asked for at a mouth is taken back.</summary>
         static void SideMouthStations(bool[][] cut, bool[][] critical, bool[][] water)
         {
-            if (sideMouth == null) return;
+            if (sideMouth == null)
+            {
+                // mouths named by another filler of StageMouths: the cut opens there too
+                if (StageMouths.Count > 0)
+                    for (int s = 0; s < 2; s++)
+                        for (int i = 0; i < cut[s].Length; i++) if (cut[s][i] && InMouth(i, s == 0 ? -1f : 1f)) cut[s][i] = false;
+                return;
+            }
             for (int s = 0; s < 2; s++)
                 for (int i = 0; i < sideMouth[s].Length; i++)
                 {
-                    if (sideMouth[s][i]) cut[s][i] = false;
+                    if (sideMouth[s][i] || InMouth(i, s == 0 ? -1f : 1f)) cut[s][i] = false;
                     if (sideGap[s][i]) { critical[s][i] = false; water[s][i] = false; }
                 }
         }
