@@ -38,21 +38,47 @@ namespace PSXRacing.EditorTools
             try
             {
                 foreach (var spec in Env("FL_SCAN", "").Split(';')) if (spec.Trim().Length > 0) Scan(spec.Trim().Split(':'));
-                string open = null; FarForestShots.Scene s = null;
-                foreach (var spec in Env("FL_SHOTS", "").Split(';'))
+                Shots(Env("FL_SHOTS", ""));
+                // FL_WATCH = minutes: more shots without a new editor. cmd.txt in FL_OUT: "ENV=value" lines (FL_SHOTS the
+                // list, FL_V_* variants, FL_PRE a file name prefix), "shader" = re-import PSX/Lit first, "quit" = end
+                var until = System.DateTime.Now.AddMinutes(F(Env("FL_WATCH", "0")));
+                string cmd = Path.Combine(outDir, "cmd.txt");
+                while (System.DateTime.Now < until)
                 {
-                    var p = spec.Trim().Split(':');
-                    if (p.Length < 8) continue;
-                    if (p[1] != open) { s = FarForestShots.Open(p[1]); open = p[1]; }
-                    if (s == null) continue;
-                    Shot(s, p);
-                    File.WriteAllText(Path.Combine(outDir, "log.txt"), log.ToString());
+                    if (!File.Exists(cmd)) { System.Threading.Thread.Sleep(500); continue; }
+                    System.Threading.Thread.Sleep(200);
+                    var lines = File.ReadAllLines(cmd); File.Delete(cmd);
+                    bool quit = false;
+                    System.Environment.SetEnvironmentVariable("FL_SHOTS", "");
+                    foreach (var l in lines)
+                    {
+                        if (l.Trim() == "quit") { quit = true; break; }
+                        if (l.Trim() == "shader") { UnityEditor.AssetDatabase.ImportAsset("Assets/PSXRacing/Shaders/PSXLit.shader", UnityEditor.ImportAssetOptions.ForceUpdate); continue; }
+                        int eq = l.IndexOf('='); if (eq > 0) System.Environment.SetEnvironmentVariable(l.Substring(0, eq).Trim(), l.Substring(eq + 1).Trim());
+                    }
+                    if (quit) break;
+                    Shots(Env("FL_SHOTS", ""));
+                    File.WriteAllText(Path.Combine(outDir, "done.txt"), System.DateTime.Now.ToString("HH:mm:ss"));
                 }
             }
             catch (System.Exception e) { log.AppendLine("THREW " + e); }
             finally
             {
                 FoliageLook.On = was; Seasons.Forced = null; SkyModePrefs.ToolSky = -1;
+                File.WriteAllText(Path.Combine(outDir, "log.txt"), log.ToString());
+            }
+        }
+
+        static string open; static FarForestShots.Scene scene;
+        static void Shots(string list)
+        {
+            foreach (var spec in list.Split(';'))
+            {
+                var p = spec.Trim().Split(':');
+                if (p.Length < 8) continue;
+                if (p[1] != open) { scene = FarForestShots.Open(p[1]); open = p[1]; if (scene != null) Ready(scene); }
+                if (scene == null) continue;
+                Shot(scene, p);
                 File.WriteAllText(Path.Combine(outDir, "log.txt"), log.ToString());
             }
         }
@@ -72,6 +98,27 @@ namespace PSXRacing.EditorTools
                 DynamicSky.PrimeClouds(eye);
             }
             Shader.SetGlobalVector("_PSXFallPhase", new Vector4(dress == "fall" ? 1f : 0f, phase, 0f, 0f));
+        }
+
+        /// <summary>The rivals off the grid, and where the poplars stand beside the road (slides 9 and 10 are of them).</summary>
+        static void Ready(FarForestShots.Scene s)
+        {
+            foreach (var c in Object.FindObjectsByType<CarController>(FindObjectsInactive.Exclude)) if (c.gameObject != s.player) c.gameObject.SetActive(false);
+            if (s.forest == null || Env("FL_POPLARS", "0") != "1") return;
+            var sb = new StringBuilder("  poplars by the road (metre, side, off):");
+            for (int i = 0; i < s.forest.inst.Length; i++)
+            {
+                var v = s.forest.variants[(int)s.forest.instScaleVar[i].y];
+                if (v == null || v.lods == null || v.lods[0] == null || !v.lods[0].name.ToLower().Contains("poplar")) continue;
+                var q = s.forest.transform.TransformPoint(s.forest.inst[i]);
+                float best = 1e9f; int at = 0;
+                for (int k = 0; k < s.path.Count; k++) { var d = s.path.GetPoint(k) - q; d.y = 0f; if (d.sqrMagnitude < best) { best = d.sqrMagnitude; at = k; } }
+                best = Mathf.Sqrt(best);
+                if (best > 16f) continue;
+                var tg = s.path.GetTangent(at); float side = Vector3.Dot(Vector3.Cross(Vector3.up, tg), q - s.path.GetPoint(at));
+                sb.Append($" {at * s.path.spacing:0}{(side > 0 ? "R" : "L")}{best:0}");
+            }
+            log.AppendLine(sb.ToString());
         }
 
         static void Scan(string[] p)
@@ -101,18 +148,28 @@ namespace PSXRacing.EditorTools
             foreach (var mode in p[7].Split('+'))
             {
                 FoliageLook.On = mode != "old";
-                if (mode != "old") foreach (var name in new[] { "Tune", "Needle" }) { }
+                // a variant: FL_V_<mode> = "Light=x,y,z,w|Tune=x,y,z,w|Needle=...|Green=..." (Green: this dress's)
+                var keep = (FoliageLook.Light, FoliageLook.Tune, FoliageLook.Needle);
+                int di = p[3] == "summer" ? 2 : p[3] == "spring" ? 1 : p[3] == "fall" ? 3 : 0;
+                var keepG = FoliageLook.Greens[di];
+                foreach (var kv in Env("FL_V_" + mode, "").Split('|'))
+                {
+                    var e = kv.Split('='); if (e.Length != 2) continue;
+                    var q = e[1].Split(','); var v = new Vector4(F(q[0]), F(q[1]), F(q[2]), F(q[3]));
+                    if (e[0] == "Light") FoliageLook.Light = v; else if (e[0] == "Tune") FoliageLook.Tune = v; else if (e[0] == "Needle") FoliageLook.Needle = v; else if (e[0] == "Green") FoliageLook.Greens[di] = v;
+                }
                 Cond(s, p[3], F(p[4]), p[5], p[6], eye);
                 var t = FarForestShots.Render(s, eye, rot, fov, shift);
-                File.WriteAllBytes(Path.Combine(outDir, $"{p[0]}_{mode}.png"), t.EncodeToPNG());
-                if (measure) Measure(s, eye, rot, fov, shift, t, mode, table);
+                File.WriteAllBytes(Path.Combine(outDir, Env("FL_PRE", "") + $"{p[0]}_{mode}.png"), t.EncodeToPNG());
+                if (measure && (mode == "old" || mode == "new")) Measure(s, eye, rot, fov, shift, t, mode, table);
                 Object.DestroyImmediate(t);
+                (FoliageLook.Light, FoliageLook.Tune, FoliageLook.Needle) = keep; FoliageLook.Greens[di] = keepG;
             }
             log.AppendLine($"shot {p[0]}: {p[1]} {p[2]} m, {p[3]} phase {p[4]}, {p[5]}, {p[6]}; far crowns {FarCrowns.Last}");
             if (measure)
             {
                 log.AppendLine("  leaf material @ level (near < 140 m, mid < 240, card)   OLD luma sat px | NEW luma sat px");
-                foreach (var kv in table) log.AppendLine(string.Format(Ci, "  {0,-52} {1,6:0.0} {2,5:0.00} {3,7:0} | {4,6:0.0} {5,5:0.00} {6,7:0}", kv.Key,
+                foreach (var kv in table) if (kv.Value[2] + kv.Value[5] > 600f) log.AppendLine(string.Format(Ci, "  {0,-52} {1,6:0.0} {2,5:0.00} {3,7:0} | {4,6:0.0} {5,5:0.00} {6,7:0}", kv.Key,
                     kv.Value[0] / Mathf.Max(kv.Value[2], 1), kv.Value[1] / Mathf.Max(kv.Value[2], 1), kv.Value[2], kv.Value[3] / Mathf.Max(kv.Value[5], 1), kv.Value[4] / Mathf.Max(kv.Value[5], 1), kv.Value[5]));
             }
         }
@@ -127,40 +184,46 @@ namespace PSXRacing.EditorTools
             var all = new List<Material>();
             foreach (Material c in dict.Values) if (c != null) all.Add(c);
             foreach (var r in Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude)) foreach (var m in r.sharedMaterials) if (m != null && m.HasProperty("_Horizon") && m.GetFloat("_Horizon") > 0.5f && !all.Contains(m)) all.Add(m);
+            // one pass a species (the leaves' edges are blended: an id in the colour itself would be read wrong): its near
+            // levels red, its third level green, its far card blue; a pixel counts where it is nothing else
+            var of = new List<string>(); var lv = new List<int>();
             foreach (var c in all)
             {
-                string n; float lv;
-                if (c.GetFloat("_Horizon") > 0.5f) { n = "FAR MOUNTAIN"; lv = 4f; }
-                else
+                string n = null; int l = 0;
+                if (c.GetFloat("_Horizon") > 0.5f) { n = "FAR MOUNTAIN"; l = 2; }
+                else if (c.GetVector("_LeafVivid").z > 0.5f)
                 {
-                    if (c.GetVector("_LeafVivid").z < 0.5f) { c.SetColor("_PSXIdCol", Color.black); continue; }
-                    n = c.name.Replace("_fade", "").Replace("TM_stage_", "").Replace("NM_", "");
-                    lv = c.GetVector("_PSXCrownCard").z > 0.5f ? 3f : c.GetVector("_PSXLodFade").x >= 120f ? 2f : 1f;
+                    n = c.name.Replace("_fade", "").Replace("TM_stage_", "").Replace("TM_stageconifer_", "").Replace("NM_", "").Replace("beech_leaves_", "");
+                    l = c.GetVector("_PSXCrownCard").z > 0.5f ? 2 : c.GetVector("_PSXLodFade").x >= 120f ? 1 : 0;
+                    if (l == 2) { int at = n.IndexOf("_LOD0_"); if (at > 0) n = n.Substring(at + 6); }
                 }
-                int k = names.IndexOf(n); if (k < 0) { k = names.Count; names.Add(n); }
-                c.SetColor("_PSXIdCol", new Color(Mathf.LinearToGammaSpace((k % 16 + 1) / 20f), Mathf.LinearToGammaSpace((k / 16 + 1) / 20f), Mathf.LinearToGammaSpace(lv / 8f), 1f));
+                of.Add(n); lv.Add(l);
+                if (n != null && !names.Contains(n)) names.Add(n);
             }
+            var px = shown.GetPixels32();
+            int o = mode == "old" ? 0 : 3;
+            string[] ln = { "near", "mid", "far" };
             Shader.SetGlobalFloat("_PSXIdMask", 4f);
             FarForestShots.RawRender = true;
-            var id = FarForestShots.Render(s, eye, rot, fov, shift);
+            foreach (var n in names)
+            {
+                for (int k = 0; k < all.Count; k++) all[k].SetVector("_PSXIdCol", of[k] == n ? new Vector4(lv[k] == 0 ? 1 : 0, lv[k] == 1 ? 1 : 0, lv[k] == 2 ? 1 : 0, 1f) : Vector4.zero);
+                var id = FarForestShots.Render(s, eye, rot, fov, shift);
+                var a = id.GetPixels32();
+                for (int i = 0; i < a.Length; i++)
+                {
+                    int l = a[i].r > 215 ? 0 : a[i].g > 215 ? 1 : a[i].b > 215 ? 2 : -1;
+                    if (l < 0 || a[i].r + a[i].g + a[i].b > 330) continue;
+                    string key = n + " @ " + ln[l];
+                    if (!table.TryGetValue(key, out var e)) table[key] = e = new float[6];
+                    var c = px[i];
+                    float mx = Mathf.Max(c.r, Mathf.Max(c.g, c.b)), mn = Mathf.Min(c.r, Mathf.Min(c.g, c.b));
+                    e[o] += 0.299f * c.r + 0.587f * c.g + 0.114f * c.b; e[o + 1] += mx > 0 ? (mx - mn) / mx : 0f; e[o + 2] += 1f;
+                }
+                Object.DestroyImmediate(id);
+            }
             FarForestShots.RawRender = false;
             Shader.SetGlobalFloat("_PSXIdMask", 0f);
-            var a = id.GetPixels(); var b = shown.GetPixels32(); int w = id.width;
-            int o = mode == "old" ? 0 : 3;
-            for (int i = w + 1; i < a.Length - w - 1; i++)
-            {
-                if (a[i] != a[i - 1] || a[i] != a[i + 1]) continue;
-                var q = a[i].linear;
-                int kx = Mathf.RoundToInt(q.r * 20f) - 1, ky = Mathf.RoundToInt(q.g * 20f) - 1, lv = Mathf.RoundToInt(q.b * 8f);
-                int k = ky * 16 + kx;
-                if (kx < 0 || ky < 0 || kx > 15 || k >= names.Count || lv < 1 || lv > 4) continue;
-                string key = names[k] + " @ " + (lv == 1 ? "near" : lv == 2 ? "mid" : lv == 3 ? "card" : "land");
-                if (!table.TryGetValue(key, out var e)) table[key] = e = new float[6];
-                var c = b[i];
-                float mx = Mathf.Max(c.r, Mathf.Max(c.g, c.b)), mn = Mathf.Min(c.r, Mathf.Min(c.g, c.b));
-                e[o] += 0.299f * c.r + 0.587f * c.g + 0.114f * c.b; e[o + 1] += mx > 0 ? (mx - mn) / mx : 0f; e[o + 2] += 1f;
-            }
-            Object.DestroyImmediate(id);
         }
     }
 }

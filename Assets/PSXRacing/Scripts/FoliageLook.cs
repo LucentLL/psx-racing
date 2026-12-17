@@ -26,7 +26,7 @@ namespace PSXRacing
     public static class FoliageLook
     {
         static readonly int FolId = Shader.PropertyToID("_PSXFol"), GreenId = Shader.PropertyToID("_PSXFolGreen"),
-            NeedleId = Shader.PropertyToID("_PSXFolNeedle"), TuneId = Shader.PropertyToID("_PSXFolTune"), PalId = Shader.PropertyToID("_PSXFolPal"),
+            NeedleId = Shader.PropertyToID("_PSXFolNeedle"), TuneId = Shader.PropertyToID("_PSXFolTune"), PalId = Shader.PropertyToID("_PSXFolPal"), LightId = Shader.PropertyToID("_PSXFolLight"),
             MeanId = Shader.PropertyToID("_LeafMean"), HueId = Shader.PropertyToID("_LeafHue");
 
         public static bool Default => true;
@@ -37,11 +37,13 @@ namespace PSXRacing
 
         /// <summary>x the luminance (linear albedo) of a burgundy crown, y of a gold one; z the far canopy's light to the
         /// cards' (it shows its lit tops only); w the air on the far crowns, 1 / m.</summary>
-        public static Vector4 Tune = EnvVec("PSX_FOL_TUNE", new Vector4(0.050f, 0.115f, 0.80f, 1f / 28000f));
+        public static Vector4 Tune = EnvVec("PSX_FOL_TUNE", new Vector4(0.052f, 0.102f, 0.75f, 1f / 45000f));
+        /// <summary>The crown light, shares of PSXLeafLight's own: x the shade's (sky and bounce), y the sun's, z the crown's density, w the sun a leaf in a leaf's shadow keeps.</summary>
+        public static Vector4 Light = EnvVec("PSX_FOL_LIGHT", new Vector4(4.0f, 1.1f, 0.6f, 0.15f));
         /// <summary>The broadleaf green per dress (linear rgb, its luminance): spring's fresh, summer's deep, fall's tired.</summary>
         public static readonly Vector4[] Greens =
         {
-            new Vector4(0.62f, 1.00f, 0.24f, 0.070f), new Vector4(0.66f, 1.00f, 0.20f, 0.088f), new Vector4(0.56f, 1.00f, 0.24f, 0.070f),
+            new Vector4(0.62f, 1.00f, 0.24f, 0.070f), new Vector4(0.72f, 1.00f, 0.17f, 0.084f), new Vector4(0.64f, 1.00f, 0.17f, 0.066f),
             new Vector4(0.74f, 1.00f, 0.22f, 0.074f), new Vector4(0.62f, 1.00f, 0.24f, 0.070f),
         };
         public static Vector4 Needle = EnvVec("PSX_FOL_NEEDLE", new Vector4(0.52f, 1.00f, 0.42f, 0.040f));
@@ -50,7 +52,7 @@ namespace PSXRacing
         static readonly Color[] Pal =
         {
             new Color(1.00f, 0.80f, 0.12f), new Color(1.00f, 0.62f, 0.07f), new Color(1.00f, 0.52f, 0.045f), new Color(1.00f, 0.30f, 0.19f),
-            new Color(1.00f, 0.80f, 0.12f), new Color(1.00f, 0.45f, 0.03f), new Color(1.00f, 0.62f, 0.07f), new Color(1.00f, 0.22f, 0.30f),
+            new Color(1.00f, 0.80f, 0.12f), new Color(1.00f, 0.45f, 0.03f), new Color(1.00f, 0.62f, 0.07f), new Color(1.00f, 0.52f, 0.045f),
         };
 
         static bool Env(string k, bool d) { var v = System.Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v != "0"; }
@@ -75,6 +77,7 @@ namespace PSXRacing
             Shader.SetGlobalVector(GreenId, EnvVec("PSX_FOL_GREEN" + d, Greens[d]));
             Shader.SetGlobalVector(NeedleId, Needle);
             Shader.SetGlobalVector(TuneId, Tune);
+            Shader.SetGlobalVector(LightId, Light);
             var p = new Vector4[8];
             for (int i = 0; i < 8; i++) p[i] = Pal[i].linear;
             Shader.SetGlobalVectorArray(PalId, p);

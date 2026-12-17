@@ -801,6 +801,7 @@ Shader "PSX/Lit"
             float4 _PSXFolNeedle;   // rgb the conifers' green (linear), w its luminance
             float4 _PSXFolTune;     // x luminance of a burgundy crown, y of a gold one, z the far canopy's light to the cards', w the air: 1 / m
             float4 _PSXFolPal[8];   // the fall's broadleaf hues as the near woods mix them (linear)
+            float4 _PSXFolLight;    // x the shade's light (sky and bounce) on a leaf, y the sun's, z the crown's own shade (its leaf density), as shares of PSXLeafLight's own, w the sun a leaf in a leaf's shadow keeps
             float4 _LeafMean, _LeafHue;
             float _HorizonShell;
             #define FOL_LW          float3(0.2126, 0.7152, 0.0722)
@@ -1154,8 +1155,13 @@ Shader "PSX/Lit"
                     q0 = q; isCard = 1.0;
                     q += e * sqrt(saturate(1.0 - dot(q, q)));
                 }
+                // (foliage-look) a small plant (a fern, a sapling, a grass tuft under 2.5 m) is no crown: no foot in its own
+                // shade, no neighbours' crowns round its top - the shadow map and the wood's shade are its light
+                float folSmall = _PSXFol.x > 0.5 && crown.w > 0.0 ? 1.0 - smoothstep(2.5, 6.0, crown.w) : 0.0;
+                hN = lerp(hN, 0.80, folSmall);
                 float r = length(q);
                 float3 cN = q / max(r, 1e-4);
+                if (folSmall > 0.0) cN = normalize(lerp(cN, normalize(nLeaf * 0.5 + float3(0.0, 0.75, 0.0)), folSmall));
                 // the mesh's own leaf normal a little (its cards' tilt), never on a far card (one normal there)
                 float3 nL = (crown.w > 0.0 && card < 0.5) ? normalize(cN * 0.8 + nLeaf * 0.2) : cN;
                 float shell = (crown.w > 0.0 && card < 0.5) ? smoothstep(0.25, 1.0, r) : LEAF_CARD_CORE;
@@ -1172,7 +1178,8 @@ Shader "PSX/Lit"
                 float qL = dot(q, L), qq = dot(q, q);
                 float disc = qL * qL - (qq - 1.0);
                 float path = qq <= 1.0 ? (-qL + sqrt(max(disc, 0.0))) : ((qL < 0.0 && disc > 0.0) ? 2.0 * sqrt(disc) : 0.0);
-                float selfP = exp(-LEAF_DENS * path);
+                float leafDens = _PSXFol.x > 0.5 ? LEAF_DENS * _PSXFolLight.z : LEAF_DENS;
+                float selfP = exp(-leafDens * path);
                 // (round 3) A FAR CARD'S PIXEL IS A COLUMN OF LEAVES, not only its front one: the mesh shows the eye
                 // leaves at every depth through its gaps (the round-2 approach: a card's front point alone gave the
                 // far forest 0.16 of the facing where its mesh had 0.39, the far wall 2.5 times darker). Its sun is the
@@ -1185,8 +1192,10 @@ Shader "PSX/Lit"
                     float disc0 = qL0 * qL0 - (qq0 - 1.0);
                     float path0 = qq0 <= 1.0 ? (-qL0 + sqrt(max(disc0, 0.0))) : ((qL0 < 0.0 && disc0 > 0.0) ? 2.0 * sqrt(disc0) : 0.0);
                     sd = lerp(sd, sd0, LEAF_CARD_MID);
-                    selfP = lerp(selfP, exp(-LEAF_DENS * path0), LEAF_CARD_MID);
+                    selfP = lerp(selfP, exp(-leafDens * path0), LEAF_CARD_MID);
                 }
+                // (foliage-look) a leaf in a leaf's shadow still has a share of the sun that comes between and through them
+                if (_PSXFol.x > 0.5) { mapVis = lerp(_PSXFolLight.w, 1.0, mapVis); selfP = lerp(selfP, 1.0, folSmall); shell = lerp(shell, 0.9, folSmall); }
                 float selfT = lerp(selfP, mapVis, mapW);
                 // the low sun: the lower crown in the neighbours' shade, the forest lit at its tops
                 float lowSun = 1.0 - smoothstep(0.08, 0.65, L.y);
@@ -1222,6 +1231,9 @@ Shader "PSX/Lit"
                 ambL *= lerp(LEAF_AMB_LO, LEAF_AMB_HI, hiSun);
                 bounce *= lerp(LEAF_AMB_LO, LEAF_AMB_HI, hiSun);
                 sunL *= lerp(LEAF_SUN_LO, LEAF_SUN_HI, hiSun);
+                // (foliage-look) the shade a wood really has by day: not a cave (his photographs: the shaded half of a crown
+                // a third to a half of the road, ours a tenth)
+                if (_PSXFol.x > 0.5) { ambL *= _PSXFolLight.x; bounce *= _PSXFolLight.x; sunL *= _PSXFolLight.y; }
                 gLeafDbg[0] = selfT; gLeafDbg[1] = sd; gLeafDbg[2] = skyK; gLeafDbg[3] = nbr * tree;
                 gLeafDbg[4] = thru; gLeafDbg[5] = saturate(r); gLeafDbg[6] = hN; gLeafDbg[7] = crown.w > 0.0 ? (card > 0.5 ? 0.5 : 1.0) : 0.0;
             }
@@ -3567,7 +3579,7 @@ Shader "PSX/Lit"
                 {
                     float bkW; PSXLeafMapVis(i.wpos, eyeDist, bkW);
                     float bkDay = saturate((1.0 - _PSXNight) * 8.0);
-                    ambIn *= lerp(1.0, LEAF_BARK_SKY, bkDay);
+                    ambIn *= lerp(1.0, _PSXFol.x > 0.5 ? 0.85 : LEAF_BARK_SKY, bkDay);
                     sunIn *= lerp(1.0, LEAF_BARK_SUN, (1.0 - bkW) * bkDay);
                 }
             #endif
