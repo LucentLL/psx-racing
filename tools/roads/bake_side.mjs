@@ -180,13 +180,14 @@ async function bake(pre) {
     }
     const end2 = a.joins ? (() => { const q2 = dR(a.joins); return nearest(wp, loop, q2.x, q2.z); })() : null;
     if (line.length < 6) { dropFor('too short to lay'); continue; }
-    const d0 = { x: j0.x - line[0].x, z: j0.z - line[0].z }, dE = end2 ? { x: end2.x - line.at(-1).x, z: end2.z - line.at(-1).z } : { x: 0, z: 0 }, Ltot = lenOf(line);
-    line = line.map((p, i) => { const s = i * SP, u = 1 - smooth01(s / 36), v = end2 ? 1 - smooth01((Ltot - s) / 36) : 0; return { x: p.x + d0.x * u + dE.x * v, z: p.z + d0.z * u + dE.z * v }; });
+    const d0 = { x: j0.x - line[0].x, z: j0.z - line[0].z }, onto = a.meet && a.meet.rec ? (() => { const o = a.meet.rec, l = o.y.map((_, i) => ({ x: o.xz[2 * i], z: o.xz[2 * i + 1] })); return nearest(l, false, line.at(-1).x, line.at(-1).z); })() : end2,
+      dE = onto ? { x: onto.x - line.at(-1).x, z: onto.z - line.at(-1).z } : { x: 0, z: 0 }, Ltot = lenOf(line);
+    line = line.map((p, i) => { const s = i * SP, u = 1 - smooth01(s / Math.min(36, onto ? Ltot * 0.6 : 36)), v = onto ? 1 - smooth01((Ltot - s) / Math.min(36, Ltot * 0.6)) : 0; return { x: p.x + d0.x * u + dE.x * v, z: p.z + d0.z * u + dE.z * v }; });
     // how far the race road's own pavement and shoulder reach: no shelf is read there
     const rd = line.map((p, i) => a.cont ? Math.max(i * SP, 0) : nearest(wp, loop, p.x, p.z).d), M = line.length;
     if (M >= 12) {
-      const al = alignLine(line, { loop: false, spacing: SP, sampleXZ, paved: a.w, mph: 22, mapTube: 2.2, skip: i => rd[i] < 16, hold: i => i < (a.cont ? 4 : 3) || (end2 && i > M - 4) ? 6 : rd[i] < 14 ? 1.2 : 0 });
-      const keep0 = line[0], keepE = line[M - 1]; line = al.wp; line[0] = keep0; if (end2) line[M - 1] = keepE;
+      const al = alignLine(line, { loop: false, spacing: SP, sampleXZ, paved: a.w, mph: 22, mapTube: 2.2, skip: i => rd[i] < 16, hold: i => i < (a.cont ? 4 : 3) || (onto && i > M - 4) ? 6 : rd[i] < 14 ? 1.2 : 0 });
+      const keep0 = line[0], keepE = line[M - 1]; line = al.wp; line[0] = keep0; if (onto) line[M - 1] = keepE;
     }
     // heights: the lidar on the bench, then as grades and curves, eased onto the race road at the mouth
     // the ground under the line itself (the middle of 2.5 m across): the line already lies on the shelf
@@ -201,7 +202,8 @@ async function bake(pre) {
     const offG = y.map((v, i) => v - (raw[i] - json.baseM));
     // where it ends
     let end = end2 ? 'comes back to the route' : 'its real end', cut = M;
-    if (a.meet) { end = 'meets ' + (a.meet.name || a.meet.cls); cut = Math.max(0, M - Math.round((a.meet.w / 2 - 0.6) / SP)); }
+    if (a.meet) { end = 'meets ' + (a.meet.name || a.meet.cls); const o = a.meet.rec, l = o.y.map((_, i) => ({ x: o.xz[2 * i], z: o.xz[2 * i + 1] }));
+      cut = M; while (cut > 6 && nearest(l, false, line[cut - 1].x, line[cut - 1].z).d < a.meet.w / 2 - 1.2 && nearest(l, false, line[cut - 2].x, line[cut - 2].z).d < a.meet.w / 2 - 0.4) cut--; }   // a metre or so over the other's edge
     else if (!end2) {
       // it must not run back into the route's own roadside, or under / over it
       for (let i = 8; i < M; i++) if (rd[i] < 13 && i * SP > 30 && rd[i] < rd[i - 1]) { let far = false; for (let k = 2; k < i; k++) if (rd[k] > 22) far = true; if (far) { cut = i - 3; end = 'before it comes back beside the route'; break; } }
