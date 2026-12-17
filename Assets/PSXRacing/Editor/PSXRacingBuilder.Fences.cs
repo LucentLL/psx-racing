@@ -81,7 +81,7 @@ namespace PSXRacing.EditorTools
             float side = s == 0 ? -1f : 1f;
             p = pts[i] + rsRight[i] * (side * (RoadWidth * 0.5f + e));
             p.y = StageLatticeY(p.x, p.z);
-            if (rsKind[s][i] != Roadside.Open || BridgeAt(i) >= 0.15f || StageKeepOut(p.x, p.z)) return false;
+            if (rsKind[s][i] != Roadside.Open || BridgeAt(i) >= 0.15f || StageKeepOut(p.x, p.z) || InMouth(i, side)) return false;
             Vector3 o = rsRight[i] * side;
             if (!Fence2)
                 return Mathf.Abs(StageLatticeY(p.x + o.x * 2f, p.z + o.z * 2f) - p.y) < 0.9f;

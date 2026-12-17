@@ -25,10 +25,29 @@ namespace PSXRacing.EditorTools
         /// <summary>Stations the last laying added by each step (log + census).</summary>
         internal static int railBendAdded, railGapAdded, railLeadAdded;
 
+        /// <summary>
+        /// THE MOUTH HOOK (for align-1217's side roads, overlooks, driveways): openings where something meets the
+        /// route - metres along the route (station * Spacing), side (-1 left, +1 right, 0 both) and width in
+        /// metres. Fill it before PlanStageRoadside (cleared by nobody here: the filler owns it per stage). The rail
+        /// run rule neither closes a gap nor extends a run across one and leaves its stations unrailed; no fence
+        /// stands in one.
+        /// </summary>
+        internal static readonly List<(float m, float side, float widthM)> StageMouths = new List<(float, float, float)>();
+        internal static bool InMouth(int i, float side)
+        {
+            float m = i * Spacing;
+            foreach (var mo in StageMouths)
+                if ((mo.side == 0f || Mathf.Sign(mo.side) == Mathf.Sign(side)) && Mathf.Abs(m - mo.m) <= mo.widthM * 0.5f + Spacing * 0.5f)
+                    return true;
+            return false;
+        }
+
         static void RailRunRule(List<Vector3> pts, float side, bool[] want, byte[] reason, bool[] tube, bool[] cutFace)
         {
             int n = want.Length;
-            bool Free(int j) => !tube[j] && !cutFace[j];
+            if (StageMouths.Count > 0)
+                for (int i = 0; i < n; i++) if (want[i] && InMouth(i, side)) { want[i] = false; reason[i] = 0; }
+            bool Free(int j) => !tube[j] && !cutFace[j] && !InMouth(j, side);
             // 1. the outside of a sharp bend over a fall
             float reachE = ShoulderEndE + RoadsideRules.WarrantReachM;
             for (int i = 0; i < n; i++)
