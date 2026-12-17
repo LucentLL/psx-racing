@@ -29,7 +29,7 @@ namespace PSXRacing.City
         public const float RoomM = 4.1f, FloorD = 0.75f;
         /// <summary>How far over the road the top of rail stands on a bridge.</summary>
         public const float OverM = RoomM + FloorD + TorOverBed;
-        public const float GapJoinM = 45f, ThruM = 16f, DeckGapM = 40f, XingLevelM = 9f, CutShareM = 0.4f, DeepM = 1.8f, UnderM = 4.4f;
+        public const float GapJoinM = 45f, ThruM = 16f, DeckGapM = 40f, XingLevelM = 9f, CutShareM = 0.9f, DeepM = 1.8f, UnderM = 4.4f;
 
         static bool netSolved;
         static int baseWays;
@@ -675,6 +675,12 @@ namespace PSXRacing.City
                 if (nEq[v]) continue;
                 nUp[v] = Mathf.Min(nUp[v], Mathf.Max(dY[v] - UnderM, w.g[i] + BedRise + TorOverBed - DeepM));
                 if (over[v]) nLo[v] = float.NegativeInfinity;
+            }
+            // A PAVED LOT IS NOT CUT (its slab is a driving surface): over one the stone's top stands clear of the slab, never under it
+            for (int v = 0; v < T; v++)
+            {
+                var w = nW[v]; if (w.kind == KTram || nEq[v] || over[v] || !float.IsNaN(dY[v])) continue;
+                if (CityMeshes.RailOnLotSlab(map, w.p[nI[v]])) nLo[v] = Mathf.Max(nLo[v], nG[v] - BedRise + 0.06f);
             }
             foreach (var w in ways)
             {

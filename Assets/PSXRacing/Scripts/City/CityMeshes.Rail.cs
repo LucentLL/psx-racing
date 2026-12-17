@@ -100,10 +100,9 @@ namespace PSXRacing.City
                     // the road's own width (the map's: what the solve calls on the pavement, what the lane rays test) and RailRoadKeepM. Not the
                     // drawn extents: with those a light rail in a street's median stood inside the plan and lost its bed (33 rail heads 0.54 m
                     // in the air in the sample)
-                    // (RAIL-1217) and no wider on a side than the pavement drawn there: where the lines sit off the map's line the track had no
-                    // bed for 4 m of grass beside the road
-                    LineModel.Extents(e, s, out float exM, out float exP);
-                    float hl = Mathf.Min(e.width * 0.5f, exP) + RailRoadKeepM, hr = Mathf.Min(e.width * 0.5f, exM) + RailRoadKeepM;
+                    // (RAIL-1217: narrowed to the drawn pavement the rays found earth up to 0.4 m high on eight roads: a branch's ribbon is drawn
+                    // narrower than the road that lies there. The crossing's panels run out to this width instead)
+                    float hl = e.width * 0.5f + RailRoadKeepM, hr = hl;
                     var t = e.TangentAt(Mathf.Max(0f, s - 0.01f)) + e.TangentAt(Mathf.Min(e.length, s + 0.01f));
                     t = t.sqrMagnitude > 1e-8f ? t.normalized : e.TangentAt(s);
                     var left = new Vector2(-t.y, t.x);

@@ -1590,7 +1590,7 @@ namespace PSXRacing.City
                     P1 = new Stn { p = Vector2.Lerp(A.p, B.p, t), n = Vector2.Lerp(A.n, B.n, t).normalized, s = Mathf.Lerp(A.s, B.s, t), u = Mathf.Lerp(A.u, B.u, t), gl = A.gl, gr = A.gr, past = A.past, pav = true, median = A.median, i = t < 0.5f ? A.i : B.i, tor = Mathf.Lerp(A.tor, B.tor, t) };
                 }
                 P1.tor = FlushLine(w, P1.s);
-                if (InTileP((P0.p + P1.p) * 0.5f)) { FlushPiece(w, P0, P1, panels); if (panels) PanelKerbs(P0, P1); }
+                if (InTileP((P0.p + P1.p) * 0.5f)) { FlushPiece(w, P0, P1, panels); if (panels) { PanelKerbs(P0, P1); PanelFloor(P0, P1); } }
                 P0 = P1;
             }
         }
@@ -1656,6 +1656,16 @@ namespace PSXRacing.City
                 if (float.IsNaN(pv)) why = "no pavement under a rail"; else if (top > pv + 0.04f) why = "something raised over the lane"; else if (pv + FlushM > y + 0.06f || pv < y - 0.12f) why = "off the road's level";
             }
             if (why == null) TramLaneM += L; else { TramOutM += L; if (TramOut.Count < 4000) TramOut.Add((w, c, why)); }
+        }
+
+        /// <summary>(RAIL-1217) What a wheel finds under the panels where no street is drawn (through an island, past the road's edge): a floor
+        /// 4 cm under them, so under the asphalt wherever there is asphalt.</summary>
+        static void PanelFloor(Stn A, Stn B)
+        {
+            if (DeckFloor == null) return;
+            const float h = TieL * 0.5f, dn = FlushM + 0.04f;
+            Vector2 al = A.p + A.n * h, ar = A.p - A.n * h, bl = B.p + B.n * h, br = B.p - B.n * h;
+            DeckFloor(W3(al, FlushD(al, A.tor) - dn), W3(bl, FlushD(bl, B.tor) - dn), W3(br, FlushD(br, B.tor) - dn), W3(ar, FlushD(ar, A.tor) - dn));
         }
 
         static void FlushPiece(Way w, Stn A, Stn B, bool panels)
@@ -1866,6 +1876,7 @@ namespace PSXRacing.City
                 for (int q = -2; q <= 2; q++)
                 {
                     float top = DrawnTopY(c + n * (q * 0.6f), y + 0.6f, out float pv);
+                    if (q == 0 && InTileP(c) && (float.IsNaN(pv) || pv < y - 0.15f) && !NearTileLine(c, out _, out _)) return true;   // no street under the rails: the panels are the crossing
                     if (!float.IsNaN(top) && top > y + 0.03f && (float.IsNaN(pv) || pv < top - 0.02f)) return true;
                 }
             }
@@ -2211,12 +2222,6 @@ namespace PSXRacing.City
             flushLie = w.kind == KTram;
             if (pl.flush)
             {
-                if (pl.panels && EarthQuad != null && EarthOn)
-                {
-                    // (RAIL-1217) the ground under the panels where the crossing runs through an island or past the road's edge: a wheel finds it
-                    const float h = TieL * 0.5f; float ya0 = A.tor - FlushM - 0.01f, yb0 = B.tor - FlushM - 0.01f;
-                    EarthQuad(W3(A.p + A.n * h, ya0), W3(B.p + B.n * h, yb0), W3(B.p - B.n * h, yb0), W3(A.p - A.n * h, ya0));
-                }
                 FxFlush(w, A, B, pl.panels); return 0;
             }
             var ea = exts[pl.ext]; var eb = exts[pl.ext + 1];
