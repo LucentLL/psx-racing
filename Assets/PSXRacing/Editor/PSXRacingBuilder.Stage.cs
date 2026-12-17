@@ -8495,6 +8495,12 @@ namespace PSXRacing.EditorTools
                         // for a smaller kind, which then has no card and no trunk
                         float tx = wx, tz = wz, tGround = ground;
                         bool treeStands = true;
+                        // (trees-1217) over a rock cut: the trunk off the crest, onto the soil behind it
+                        if (SoilRule && asMesh && !deckOver && OnRockTop(foot))
+                        {
+                            if (!SoilSpot(2, ref tx, ref tz, 0.7f, 3f, CanopyBaseAt, 1f, out float soilY, out _, out bool soilMoved)) continue;
+                            if (soilMoved) { ground = soilY; tGround = soilY; }
+                        }
                         if (asMesh)
                         {
                             int hsh = (int)(((uint)(Mathf.FloorToInt(wx * 7.31f) * 73856093) ^
@@ -8507,7 +8513,7 @@ namespace PSXRacing.EditorTools
                                 vi = kit.poplar;
                                 sc = Mathf.Clamp(h * MeshTreeHeightScale / kit.variants[vi].height, 0.85f, 1.25f);
                             }
-                            float sc0 = sc, ty = ground - 0.25f - SlopeSink(wx, wz, 0.8f * sc);
+                            float sc0 = sc, ty = ground - 0.25f - SlopeSink(tx, tz, 0.8f * sc);
                             // (a conifer is shortened or moved, never swapped for a beech sapling or a bush)
                             var fit = FitPlant(PlantClass.Canopy, kit, ref tx, ref tz, ref ty, ref sc, ref vi,
                                                CanopyBaseAt, 0.45f, coniferVi >= 0 ? new PlantSwap[0] : CanopySwaps(kit), yaw);
@@ -8670,6 +8676,7 @@ namespace PSXRacing.EditorTools
             root.AddComponent<TreeTrunks>().SetForest(trunks, trunkCells, ForestTrunkFrac, ForestBrushFrac);
             Log($"Rock tops: asked on a cut {rockTopAsk[0]}, faced {rockTopAsk[1]}, >=1.5 m {rockTopAsk[2]}, not graded {rockTopAsk[3]}, past the crest {rockTopAsk[4]}.");
             System.Array.Clear(rockTopAsk, 0, rockTopAsk.Length);
+            Log(SoilReport());
             int farImp = BuildStageFarForest(pts, parent, mat, crownMat, kit, mfChunks, mfInst, mfScaleVar, coniferCardsAB);
             if (kit != null && mfInst.Count > 0)
             {

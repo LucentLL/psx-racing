@@ -40,12 +40,6 @@ MonoBehaviour:
   - original: {fileID: 2800000, guid: 26856e161de3b904d9ad684a66e64c17, type: 3}
     enhanced: TexEnhanced/Buildings/Textures/Core_rooftiles
     id: Resolution_Aligned/Core_rooftiles
-  - original: {fileID: 2800000, guid: 43596b6573b86824fbeaa37655fe48d1, type: 3}
-    enhanced: TexEnhanced/Buildings/Textures/shops03
-    id: Usage_Continuation_03/shops03
-  - original: {fileID: 2800000, guid: 04f381da265cab14784dc97e3ef455d9, type: 3}
-    enhanced: TexEnhanced/Buildings/Textures/shops04
-    id: Usage_Continuation_03/shops04
   - original: {fileID: 2800000, guid: 900990c17bfd4164f921764b750aeb39, type: 3}
     enhanced: TexEnhanced/Buildings/Textures/Core_citybrick
     id: Resolution_Aligned/Core_citybrick

@@ -54,7 +54,7 @@ MonoBehaviour:
   - liftback_95_512x256
   wheelMaterial: {fileID: 2100000, guid: e4fdc234f5690c346b0cc1f32a45ac37, type: 2}
   skinColors:
-  - {r: 0.56706727, g: 0.5512943, b: 0.51544386, a: 1}
+  - {r: 0.56512314, g: 0.54938835, b: 0.51367855, a: 1}
   bodyYaw: 180
   bodyYOffset: -0.020842498
   bodyZOffset: 0

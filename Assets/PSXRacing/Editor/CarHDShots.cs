@@ -75,7 +75,9 @@ namespace PSXRacing.EditorTools
                 // keys are in the list above already; the civilian joins)
                 "crown_victoria",
                 // cars-1215 (12-15): the Integra HD v20 brings liftback_95's first HD set
-                "liftback_95" };
+                "liftback_95",
+                // cars-props-1217 r2: Mustang_HD_v09 brings pony_fastback_69's first HD set
+                "pony_fastback_69" };
             foreach (var m in CarModelLibrary.Models)
                 if (File.Exists("Assets/PSXRacing/Art/Car/Models/" + m.key + "/" + m.key + "_covers.obj")) keys.Add(m.key);
             sb.AppendLine("baking: " + string.Join(" ", keys));

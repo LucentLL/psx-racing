@@ -446,9 +446,9 @@ namespace PSXRacing.EditorTools
             new[] { "beech_tree_07_r3_av", "beech_tree_07" },                               // 9  willow oak
             new[] { "beech_tree_08_r3_av", "beech_tree_08" },                               // 10 willow oak
             new[] { "04_Poplar_skan_r3_av", "beech_tree_06" },                              // 11 willow oak
-            new[] { "03_Poplar_skan_pine_r3_pine", "03_Poplar_skan_pine" },                 // 12 pine
-            new[] { "05_Poplar_skan_pine_r3_pine", "05_Poplar_skan_pine" },                 // 13 pine
-            new[] { "03_Poplar_skan_pine", "05_Poplar_skan_pine" },                         // 14 pine
+            new[] { "LoblollyPine_Mature", "03_Poplar_skan_pine_r3_pine", "03_Poplar_skan_pine" },   // 12 pine
+            new[] { "LoblollyPine_Edge", "05_Poplar_skan_pine_r3_pine", "05_Poplar_skan_pine" },     // 13 pine
+            new[] { "LoblollyPine_Mature", "03_Poplar_skan_pine", "05_Poplar_skan_pine" },           // 14 pine
             new[] { "beech_tree_01_LOD0_snag", "beech_tree_01" },                           // 15 a dead or bare one
         };
         const int TMAtlasCell = 128;

@@ -68,3 +68,31 @@ namespace PSXRacing.EditorTools
         }
     }
 }
+
+// (foliage-look-1217) THE HORIZON'S LAND KEEPS ITS OWN MESHES in the Windows player: static batching would melt
+// each 4 km chunk into a combined mesh nobody can read back, and FarCrowns stands the far mountains' trees up from the
+// chunk's own mesh at load. The scene file is not touched; the chunks are few and large, batching them saved nothing.
+// The player's log line "[FarCrowns] N land chunks ..." says it worked (0 without a readable mesh).
+namespace PSXRacing.EditorTools
+{
+    class HorizonUnbatcher : UnityEditor.Build.IProcessSceneWithReport
+    {
+        public int callbackOrder => int.MinValue + 100;   // before the static batching
+        public void OnProcessScene(UnityEngine.SceneManagement.Scene scene, UnityEditor.Build.Reporting.BuildReport report)
+        {
+            if (report == null || !ForestGpuBuild.Windows(report.summary.platform)) return;
+            int layer = LayerMask.NameToLayer(StageCulling.HorizonLayerName), n = 0;
+            if (layer < 0) return;
+            foreach (var root in scene.GetRootGameObjects())
+                foreach (var r in root.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    if (r.gameObject.layer != layer) continue;
+                    var f = GameObjectUtility.GetStaticEditorFlags(r.gameObject);
+                    if ((f & StaticEditorFlags.BatchingStatic) == 0) continue;
+                    GameObjectUtility.SetStaticEditorFlags(r.gameObject, f & ~StaticEditorFlags.BatchingStatic);
+                    n++;
+                }
+            if (n > 0) Debug.Log("[HorizonUnbatcher] " + scene.name + ": " + n + " horizon chunks keep their own mesh in this build");
+        }
+    }
+}

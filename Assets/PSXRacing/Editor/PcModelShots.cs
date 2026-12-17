@@ -530,5 +530,23 @@ namespace PSXRacing.EditorTools
         }
 
         static bool noExit;
+
+        /// <summary>(round MENUS-1217 r2) The computer on the 3D stage at 2000 x 1077, dark and light theme:
+        /// stage_&lt;label&gt;.png in <paramref name="outDir"/>. The caller has the career and the switches set.</summary>
+        public static void Stage1217(string outDir, string label, (string, object)[] fields)
+        {
+            var size = ("win_2000x1077", 2000, 1077);
+            bool modelWas = PcModel.On, layoutWas = PcModel.LayoutOnly, stageWas = PcModel.EditStage;
+            try
+            {
+                var stage = BuildNew(size, fields, out var screen, out var rt);
+                if (stage == null) { Debug.Log("[M1217] NO STAGE " + label); return; }
+                stage.RenderNow();
+                SavePng(rt, System.IO.Path.Combine(outDir, "stage_" + label + ".png"));
+                Release(stage.Camera, rt);
+            }
+            catch (System.Exception e) { Debug.LogError("[M1217] STAGE THREW " + label + ": " + (e.InnerException ?? e)); }
+            finally { PcModel.On = modelWas; PcModel.LayoutOnly = layoutWas; PcModel.EditStage = stageWas; MenuKit.ScreenSizeOverride = Vector2.zero; }
+        }
     }
 }

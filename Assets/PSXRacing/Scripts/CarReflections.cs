@@ -322,9 +322,19 @@ namespace PSXRacing
             if (PerfClock.On) PerfClock.Add(PerfClock.Slot.CarReflect, pc);
         }
 
+        int loggedState = -1;
+
         void LateUpdateNow()
         {
             var ch = ReflectionPrefs.On ? FindChase() : null;
+            // (wet-look-1217) say in the player log when the paint's world panorama stops or starts, and why: the
+            // owner's slide 13 bonnet is exactly the paint with no panorama, and his log could not say so
+            int state = !ReflectionPrefs.On ? 0 : ch == null ? 1 : 2;
+            if (state != loggedState)
+            {
+                loggedState = state;
+                Debug.Log("[CarReflections] world panorama " + (state == 2 ? "ON" : state == 0 ? "OFF: REFLECTIONS is off" : "OFF: no chase camera with a car"));
+            }
             if (ch == null)
             {
                 if (drawn > 0 || pano != null) Release();

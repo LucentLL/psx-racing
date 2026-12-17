@@ -433,6 +433,9 @@ namespace PSXRacing
 
             byId = new Dictionary<string, CarSpec>();
             foreach (var c in all) { c.Decode(); byId[c.id] = c; }
+            // 12-17: a withdrawn row (its model is out of the game: CarModelLibrary.WithdrawnRows) leaves the
+            // list every dealer, rival, event and traffic pick reads; Get(id) still finds it for a save.
+            all.RemoveAll(c => CarModelLibrary.IsWithdrawnRow(c.id));
         }
 
         public static IReadOnlyList<CarSpec> All { get { Load(); return all; } }

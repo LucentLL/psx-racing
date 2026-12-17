@@ -192,6 +192,8 @@ namespace PSXRacing
         MaterialPropertyBlock[] cmdProps;
         int bucketCount, impCount;
         long gpuBytes;
+        /// <summary>The GPU path's buffers, bytes (tools).</summary>
+        public long GpuBytes => gpuBytes;
         Matrix4x4 gpuRoot;
         Vector3[] chunkWorld;
         float[] chunkRad;
@@ -449,6 +451,12 @@ namespace PSXRacing
                 System.Array.Clear(chunkMaskHi, 0, chunkMaskHi.Length);
             }
 
+            // (trees-1217) A STREAMED FOREST'S LISTS AS LONG AS THEY CAN GET, not the whole pool each: a tile plants at most
+            // 1,600 trees and 500 shrubs on its 6.5 hectares, so the three mesh levels (the view's frustum, 360 m at FOREST
+            // DETAIL's longest) hold under 16,384 plants of ALL species, and the far rings of one species under half the pool.
+            // (237 MB of buffers at 256 slots and 69 species before; the cull never writes past a list's end)
+            uint ListCap(int n0, int l) => !pooled ? (uint)n0 : (uint)Mathf.Min(n0, l < 3 ? 16384 : Mathf.Max(16384, n0 / 2));
+
             // the lists: one a species and level that has a mesh, one more a canopy species for the other cameras
             float[] levelFrom = { 0f, lod0To, lod1To, meshRange };
             var infos = new VarInfo[nv];
@@ -469,8 +477,8 @@ namespace PSXRacing
                     // it ends at 120 m, LOW begins at 140) never holds a plant: no list, no draw
                     if (l > 0 && reachM <= levelFrom[l]) continue;
                     bk[l] = buckets.Count;
-                    buckets.Add(new BucketInfo { start = visN, cap = (uint)countV[v] });
-                    visN += (uint)countV[v];
+                    buckets.Add(new BucketInfo { start = visN, cap = ListCap(countV[v], l) });
+                    visN += ListCap(countV[v], l);
                     var mesh = vr.lods[l];
                     int subs = l == 3 ? mesh.subMeshCount : Mathf.Min(mesh.subMeshCount, vr.mats.Length);
                     for (int s = 0; s < subs; s++)
@@ -480,8 +488,8 @@ namespace PSXRacing
                 if (countV[v] > 0 && Canopy(v))
                 {
                     mb = buckets.Count;
-                    buckets.Add(new BucketInfo { start = visN, cap = (uint)countV[v] });
-                    visN += (uint)countV[v];
+                    buckets.Add(new BucketInfo { start = visN, cap = ListCap(countV[v], 3) });
+                    visN += ListCap(countV[v], 3);
                     var mesh = vr.lods[3];
                     for (int s = 0; s < mesh.subMeshCount; s++)
                         mirrorCmds.Add(new Cmd { mesh = mesh, sub = s, variant = v, lod = 4, bucket = mb, indexCount = mesh.GetIndexCount(s) });

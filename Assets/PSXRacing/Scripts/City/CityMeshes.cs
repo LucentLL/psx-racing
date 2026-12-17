@@ -1011,6 +1011,9 @@ namespace PSXRacing.City
             /// <summary>The Uptown street dress: the street trees this tile's
             /// walks stood a grate for (CityMeshes.DressSpan); CityTrees plants them.</summary>
             public List<StreetTree> streetTrees = new List<StreetTree>();
+            /// <summary>The street props' sockets (cars-props-1217): every bench, bin, planter, statue, awning and
+            /// canopy the generator stood, tile-local; CityPropKit draws the ones its kit has a model for.</summary>
+            public List<CityPropKit.Placement> props = new List<CityPropKit.Placement>();
             /// <summary>A parking deck's dark parts (soffits, spandrel joints, fixtures,
             /// roof poles), tile-local quads as a, b, c, d, facing: drawn by the
             /// furniture mesh (CityPoles, CellBlack), which replaces the Lamps mesh.</summary>
@@ -2291,6 +2294,7 @@ namespace PSXRacing.City
             Dictionary<long, List<CityBuildings.B>> buildings, int tx, int tz)
         {
             if (activeJob != null) activeJob.Finish();
+            CityPropKit.Prime();   // cars-props-1217: which street props the kit draws (main thread, once)
             var tm = new TileMeshes { origin = new Vector3(tx * TileSize, 0f, tz * TileSize), tap = RecordTap ? new RoadTap() : null };
             var job = new TileJob(tx, tz, tm, TileSteps(map, trims, buildings, tx, tz, tm).GetEnumerator());
             activeJob = job;
@@ -5246,6 +5250,7 @@ namespace PSXRacing.City
             // CITY RAIL (12-04 last pass): a post that would stand on the track is placed as before (nothing else moves; its
             // foot stays on the trees' mask as a ghost) but not built
             if (CityRail.On && CityRail.OnTrack(footP)) { CityRail.GhostLamp(footP, tileOrigin); return 0; }
+            foot.y += CityRail.CutAt(footP);   // (RAIL-1217) in the track's cut the post goes down to the earth there
             tm.lamps.Add(new Lamp { foot = foot, head = head, height = height, kind = kind, breakaway = breakaway, mercury = MercuryStreet(e) });
             if (IsAcornKind(kind)) EmitAcorn(foot, head);
             else EmitLamp(foot, head, outw);

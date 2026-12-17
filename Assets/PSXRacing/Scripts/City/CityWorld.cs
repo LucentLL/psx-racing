@@ -606,6 +606,7 @@ namespace PSXRacing.City
         {
             if (inited) return;
             inited = true;
+            CityPropKit.Prime();   // cars-props-1217: the street-prop kit, before any tile is built
             Map = CityMap.Get();
             if (Map == null) { enabled = false; return; }
             if (cachedFor != Map)
@@ -1529,6 +1530,7 @@ namespace PSXRacing.City
 
             cookTicks = 0;
             var meshes = Attach(root, tm, MatFor);
+            CityPropKit.Attach(root, tm.props, SolidLayer);   // cars-props-1217: the kit's street props (none until a model lands)
             double tAttach = clock.Elapsed.TotalMilliseconds;
             float cookMs = (float)(cookTicks * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
             int props = 0;
@@ -2031,6 +2033,7 @@ namespace PSXRacing.City
         public static GameObject AttachFurniture(GameObject root, CityPoles.PoleTile pt, Material mat)
         {
             if (pt == null) return null;
+            CityPropKit.Attach(root, pt.props, SolidLayer);   // cars-props-1217: the kit's lamp posts (none until a model lands)
             GameObject g = null;
             if (pt.mesh != null)
             {

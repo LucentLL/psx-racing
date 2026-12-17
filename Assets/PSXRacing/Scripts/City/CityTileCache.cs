@@ -70,7 +70,7 @@ namespace PSXRacing.City
         /// re-bakes (this file is among the generator's sources anyway).
         /// The PC branch's 2 (the tile's tree frame after its lattice) and main's 2-4 (the median dress's
         /// plants, the Uptown street trees, the ground floors / furniture / twin-globe lamps) met at 5.</summary>
-        public const int Format = 7;   // 6 (noise walls 12-01): the thirteenth mesh, TileMeshes.noiseWalls; 7 (city rail 12-04): the fourteenth, TileMeshes.rail
+        public const int Format = 8;   // 8 (cars-props-1217): TileMeshes.props, the street-prop sockets; 6 (noise walls 12-01): the thirteenth mesh, TileMeshes.noiseWalls; 7 (city rail 12-04): the fourteenth, TileMeshes.rail
         public const string FolderName = "CityTiles";
         public const string ManifestName = "manifest.txt";
         /// <summary>The player's own fingerprint: Resources/citytiles_stamp.txt,
@@ -335,7 +335,7 @@ namespace PSXRacing.City
             "footprintsLeftOut", "vergeSpans", "goreNoses", "vergeMetres", "railMetres", "wbeams", "wbeamPosts",
             "guardrails", "structure", "mastHeads", "mastFeet", "railEndsWBeam", "railEndsSloped", "railEndsInside",
             "railEndsConnected", "railEndsKept", "railEndsShort", "tap", "houseBoxes", "houseSeats", "mastTips",
-            "culvertEnds", "medianJerseyM", "unionJerseyM", "cablePieces", "medianPlants", "streetTrees", "noiseWalls", "rail",
+            "culvertEnds", "medianJerseyM", "unionJerseyM", "cablePieces", "medianPlants", "streetTrees", "noiseWalls", "rail", "props",
         };
 
         // ---- write (the bake tool, main thread) -----------------------------
@@ -467,6 +467,8 @@ namespace PSXRacing.City
                 w.Write(c.groundY); w.Write(c.wallW); w.Write(c.wallH); w.Write(c.pipeD); w.Write(c.backfillM); w.Write(c.pastPave);
                 w.Write(c.edge); w.Write(c.headwall); w.Write(c.backfillMet);
             }
+            w.Write(tm.props.Count);   // format 8
+            foreach (var q in tm.props) { w.Write(q.kind); WriteV3(w, q.pos); w.Write(q.yaw); w.Write(q.length); w.Write(q.tint.r); w.Write(q.tint.g); w.Write(q.tint.b); w.Write(q.tint.a); w.Write(q.flags); }
         }
 
         static void WriteV3(BinaryWriter w, Vector3 v) { w.Write(v.x); w.Write(v.y); w.Write(v.z); }
@@ -769,6 +771,9 @@ namespace PSXRacing.City
                                 groundY = r.ReadSingle(), wallW = r.ReadSingle(), wallH = r.ReadSingle(), pipeD = r.ReadSingle(),
                                 backfillM = r.ReadSingle(), pastPave = r.ReadSingle(), edge = r.ReadInt32(), headwall = r.ReadBoolean(), backfillMet = r.ReadBoolean(),
                             });
+                        n = r.ReadInt32();   // format 8: the street-prop sockets
+                        for (int i = 0; i < n; i++)
+                            tm.props.Add(new CityPropKit.Placement { kind = r.ReadByte(), pos = ReadV3(r), yaw = r.ReadSingle(), length = r.ReadSingle(), tint = new Color32(r.ReadByte(), r.ReadByte(), r.ReadByte(), r.ReadByte()), flags = r.ReadByte() });
                         n = r.ReadInt32();
                         var lat = new Dictionary<long, float>(System.Math.Max(n, 16));
                         for (int i = 0; i < n; i++) { long k = r.ReadInt64(); lat[k] = r.ReadSingle(); }

@@ -1300,6 +1300,12 @@ namespace PSXRacing.EditorTools
                 float t = ((h >> 4) % 100u) * 0.01f;
                 float sc = bush ? Mathf.Lerp(1.4f, 2.3f, t) : Mathf.Lerp(0.8f, 1.4f, t);
                 float uy = gy - 0.1f - SlopeSink(ux, uz, 0.35f);
+                // (trees-1217) a trunk stands in soil: off a cut's crest and a bank's lip, to the nearest ground that holds it
+                if (SoilRule && !ob)
+                {
+                    if (!SoilSpot(1, ref ux, ref uz, 0.5f, 3f, UnderBaseAt, sc, out gy, out _, out bool soilMoved)) continue;
+                    if (soilMoved) uy = gy - 0.1f - SlopeSink(ux, uz, 0.35f);
+                }
                 // no plant through a deck, a wall or into the lanes (PlantClear)
                 var swaps = bush
                     ? new[] { new PlantSwap { pool = kit.cover, s0 = 1.0f, s1 = 2.0f } }

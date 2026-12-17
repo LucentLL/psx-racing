@@ -267,6 +267,33 @@ float3 PSXRoadCoverAlbedo(float3 albedo, float wetMask, float3 N, float3 wpos, f
     return albedo;
 }
 
+// DAMP IS EVEN (wet-look-1217, LAB row "dampeven"; the owner on PC128: "Damp roads are weirdly repetitive,
+// with large section of wet road, then dry, then wet"). The open road's water went through the 38 m drying
+// patches (PSXWetPatch) cut at the deck's amount: at a damp 0.45 a patch was all wet above 0.65 and bone dry
+// under 0.47 - stretches of tens of metres, wet, dry, wet. Damp asphalt is evenly darker; here the share is the
+// deck's amount everywhere, varied by three octaves of world noise (about 18 m, 6 m and 2 m, the middle one
+// turned) by at most DAMP_VAR of the amount's room either side, a little less on a surface steep enough to shed
+// (a crown's crossfall, a grade). A full deck (rain) stays full: the pools are RAIN 2's. The tyres' grip still
+// reads the old patches (RoadSurface.Patch). _PSXWetLook.x 1 = NEW (unset 0 = the old patches).
+#include "PSXWetLook.cginc"
+#define FARKEEP_NEAR    25.0   // (FAR KEEPS ITS LIGHT, PSX/Lit's wet branch) from here...
+#define FARKEEP_FAR     70.0   //   ...to here a film's Fresnel rise is held...
+#define FARKEEP_FRES    0.22   //   ...to at most this (Schlick at ~75 degrees: a road 4 m off from a 1.2 m eye)
+#define DAMP_VAR       0.70   // the field's swing, x water x (1 - water) x 2: +-0.15 at a damp 0.45
+#define DAMP_SHED       0.30   // how much drier a shedding face is (x the deck's room to dry)
+float PSXDampShare(float water, float3 N, float2 xz)
+{
+    float2 q = float2(xz.x * 0.8 - xz.y * 0.6, xz.x * 0.6 + xz.y * 0.8);
+    float f = PSXLitNoise(xz * 0.055 + 31.7) * 0.45 + PSXLitNoise(q * 0.17 + 7.3) * 0.35 + PSXLitNoise(xz * 0.53 + 91.1) * 0.20;
+    // the film shows from little water: a damp 0.45 reads as 0.67 of the wet road's darkening, evenly
+    float base = sqrt(saturate(water));
+    float room = base * (1.0 - base) * 2.0;
+    float slope = length(N.xz) / max(N.y, 0.2);
+    float s = base + (f - 0.5) * DAMP_VAR * room;
+    s -= DAMP_SHED * room * smoothstep(0.012, 0.06, slope);
+    return saturate(s);
+}
+
 float PSXWetAmount(float wetMat, float3 N, float3 wpos, float eyeDist)
 {
     float w = wetMat * saturate(N.y * WET_UP_GAIN - WET_UP_BIAS);
@@ -277,7 +304,8 @@ float PSXWetAmount(float wetMat, float3 N, float3 wpos, float eyeDist)
     {
         // wetMat is _Wet x _PSXWetness, and _PSXWetness is the larger of the
         // two below: rescale to THIS spot's share.
-        float g = max(_PSXWetDamp, PSXLocalShare(_PSXWetWater, PSXWetPatch(wpos.xz)));
+        float g = max(_PSXWetDamp, _PSXWetLook.x > 0.5 ? PSXDampShare(_PSXWetWater, N, wpos.xz)
+                                                        : PSXLocalShare(_PSXWetWater, PSXWetPatch(wpos.xz)));
         w *= g / max(_PSXWetness, 1e-4);
         open2 = 1.0 - PSXRoadCoverAt(N, wpos);
         w *= open2;
@@ -307,6 +335,24 @@ float PSXWetAmount(float wetMat, float3 N, float3 wpos, float eyeDist)
 float PSXWetFresnel(float3 N, float3 V)
 {
     return WET_F0 + (1.0 - WET_F0) * pow(1.0 - saturate(dot(N, V)), 5.0);
+}
+
+// FAR KEEPS ITS LIGHT (wet-look-1217, LAB row "farkeep"; the owner, PC128: "Why do certain distant objects glow
+// with the color of the sky when too far from player? ... railroad tracks and sewage manholes"). A film of water
+// seen ever flatter goes to a full mirror of the sky (Schlick), and far off every wet face - a rail head, a lid,
+// a damp patch - is seen at a few degrees: the sky's colour, brighter than the same face a few metres off. A thin
+// film on rough asphalt or iron does not mirror like a lake: past FARKEEP_NEAR its rise is held to FARKEEP_FRES;
+// a standing pool (RAIN 2's PSXR2Pool, set by PSXWetAmount's caller first) keeps the whole mirror. Both passes
+// (PSX/Lit's sky, PSXWetSSR's world) read this, so the trade stays exact.
+float PSXWetFresnelAt(float3 N, float3 V, float eyeDist)
+{
+    float fres = PSXWetFresnel(N, V);
+    if (_PSXWetLook.z > 0.5)
+    {
+        float farW = smoothstep(FARKEEP_NEAR, FARKEEP_FAR, eyeDist) * (1.0 - saturate(PSXR2Pool * 2.0));
+        fres = lerp(fres, min(fres, FARKEEP_FRES), farW);
+    }
+    return fres;
 }
 
 // The sky in the water: the hour's own sky through the paint's lookup,

@@ -178,7 +178,13 @@ namespace PSXRacing.City
                         Bucket.NoCollide = runOff;
                         if (runOff) FurnitureStats.drawnOnly++;
                         gfA = p; gfD = along; gfN = outw; gfLen = 1f;
-                        if (what == 1) { FurnBench(y); FurnBin(y, 1.55f); }
+                        // cars-props-1217: each a socket; the kit's model when it has one, else today's boxes
+                        if (what == 1)
+                        {
+                            if (KitProp(CityPropKit.Bench, 0f, 0f, y, gfN, runOff)) FurnitureStats.benches++; else FurnBench(y);
+                            if (KitProp(CityPropKit.Bin, 1.55f, 0f, y, gfN, runOff)) FurnitureStats.bins++; else FurnBin(y, 1.55f);
+                        }
+                        else if (KitProp(CityPropKit.PlanterSquare, 0f, 0f, y, gfN, runOff)) { FurnShrub(y); FurnitureStats.planters++; }
                         else FurnPlanter(y);
                     }
             }
@@ -199,6 +205,19 @@ namespace PSXRacing.City
                 if (OnPavement(map, trims, c, y, e.index, e.index)) return false;
             }
             return true;
+        }
+
+        /// <summary>cars-props-1217: record the prop at (s, o) of the current frame (gfA, gfD, gfN) with its
+        /// front along <paramref name="front"/>; true when the kit draws it (write no boxes).</summary>
+        static bool KitProp(byte kind, float s, float o, float y, Vector2 front, bool noCollide, float length = 0f, Color32 tint = default)
+            => CityPropKit.Socket(gfTm.props, kind, GP(s, o, y), front, length, tint, noCollide);
+
+        /// <summary>The shrub a kit planter holds (the boxes' leaf block, as today, until the shrubs come from a pack).</summary>
+        static void FurnShrub(float y)
+        {
+            gfDarkUv = true; GfDark(DarkLeaf);
+            GfBox(-0.50f, 0.50f, -0.50f, 0.50f, y + 0.49f, y + 1.00f, 1 | 2 | 4 | 8 | 16);
+            gfDarkUv = false;
         }
 
         /// <summary>A bench along the kerb: two black cast ends, a wooden seat and back (it faces the buildings).</summary>
@@ -303,6 +322,8 @@ namespace PSXRacing.City
                 bool runOff = RaceRunOff.Inside(map, trims, p);
                 Bucket.NoCollide = runOff;
                 gfA = p; gfN = -diag; gfD = new Vector2(-gfN.y, gfN.x); gfLen = 1f;
+                if (KitProp((byte)(CityPropKit.StatueA + q), 0f, 0f, y, gfN, runOff)) FurnitureStats.statues++;   // cars-props-1217
+                else {
                 // the pedestal: granite, stepped
                 gfDarkUv = false;
                 GfStone(new Vector3(0.78f, 0.74f, 0.72f));
@@ -314,6 +335,7 @@ namespace PSXRacing.City
                 GfBox(-0.62f, 0.62f, -0.30f, 0.30f, y + 4.3f, y + 5.0f, 1 | 2 | 4 | 8 | 16 | 32);
                 GfBox(-0.22f, 0.22f, -0.22f, 0.22f, y + 5.0f, y + 5.6f, 1 | 2 | 4 | 8 | 16);
                 FurnitureStats.statues++;
+                }
                 // three black bollards between it and the corner
                 GfDark(DarkBlack);
                 for (int k = -1; k <= 1; k++)

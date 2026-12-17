@@ -168,6 +168,25 @@ namespace PSXRacing
                 // the traffic's shared mist lives for the session: built again with the new look
                 apply = () => Rain2Traffic.Discard(),
             });
+            // wet-look-1217 (12-17): the owner's PC128 slides 11, 13, 16 (WetLook.cs)
+            Register(new LabRow
+            {
+                id = "dampeven", group = LabGroup.Rain, name = "DAMP ROAD EVEN", when = LabWhen.Now,
+                look = "Damp or light-rain road: evenly darker with soft 2-18 m variation, no long wet / dry / wet stretches.",
+                env = new[] { "PSX_DAMPEVEN" }, members = new[] { "WetLook.DampEven" }, apply = () => WetLook.Push(),
+            });
+            Register(new LabRow
+            {
+                id = "paintcoat", group = LabGroup.Cars, name = "PAINT KEEPS ITS COAT", when = LabWhen.Now,
+                look = "A clean car in forest shade, under cloud, at dusk: the bonnet still mirrors trees and sky gaps, never matte.",
+                env = new[] { "PSX_PAINTALWAYS" }, members = new[] { "WetLook.PaintAlways" }, apply = () => WetLook.Push(),
+            });
+            Register(new LabRow
+            {
+                id = "farkeep", group = LabGroup.Rain, name = "FAR WET KEEPS ITS LIGHT", when = LabWhen.Now,
+                look = "Damp road, dusk or night: rails, manhole lids and damp patches 60-150 m off stay their near brightness, no sky-blue glow.",
+                env = new[] { "PSX_FARKEEP" }, members = new[] { "WetLook.FarKeep" }, apply = () => WetLook.Push(),
+            });
             // ---- LIGHTS ---------------------------------------------------------
             Register(new LabRow
             {
@@ -331,6 +350,14 @@ namespace PSXRacing
                 id = "treecalm", group = LabGroup.World, name = "TREE COLOUR: CALMER BY DAY", when = LabWhen.Now,
                 look = "Leaves by day and at dusk a little less bright, the fall's reds, oranges and golds kept. Night unchanged.",
                 env = new[] { "PSX_RAINLOOK_CALM" }, members = new[] { "RainLook.TreeCalm" },
+            });
+            // foliage-look (12-17): the owner's slides 7, 9, 10, 14, 17 (FoliageLook.cs, PSX/Lit _PSXFol)
+            Register(new LabRow
+            {
+                id = "foliagelook", group = LabGroup.World, name = "TREES: ONE LIGHT, TO RIDGE", pcOnly = true, when = LabWhen.Now,
+                def = () => FoliageLook.Default,
+                look = "Mountain stages, spring to fall: every tree takes the same sun and shade (no neon tree beside a dull one), October colours muted gold, russet, burgundy and some green, the same near, far and on the mountains, and the far mountains stand full of trees to the skyline. OLD: each pack its own brightness, the mountains smooth.",
+                env = new[] { "PSX_FOLIAGELOOK" }, members = new[] { "FoliageLook.On" },
             });
             // leaflight (11-27): "The tree leaves are the same color top to bottom" (PSX/Lit PSXLeafLight)
             Register(new LabRow
@@ -587,6 +614,14 @@ namespace PSXRacing
                 env = new[] { "PSX_CITY_WOODS" }, requires = "CityTrees.WoodsOn",
                 builtValue = () => PSXRacing.City.CityTrees.WoodsLevel == 2 ? "EDGES ON EVERY ROAD" : PSXRacing.City.CityTrees.WoodsLevel == 1 ? "EDGES" : "OFF",
             });
+            // trees-1217 ("Why am I still seeing 2D tree cards in game on PC?"): CityMeshTrees.Models.cs
+            Register(new LabRow
+            {
+                id = "citycardtrees", group = LabGroup.World, name = "NO 2D TREES IN THE CITY", when = LabWhen.Now, pcOnly = true,
+                look = "NEW: the rows behind a wood's edge, the trees deep in a wood, and the brush and shrubs beside the road are 3D models, and every pine is the loblolly, with red cedar and magnolia along the edges. OLD: they are two crossed pictures each.",
+                env = new[] { "PSX_CITY_CARD_TREES" }, members = new[] { "CityMeshTrees.ModelsForCards" },
+                builtValue = () => PSXRacing.City.CityMeshTrees.ModelsForCardsBuilt ? null : "CARDS (BUILD)",
+            });
             // city rail (12-04): the mapped railroad track (CityRail.cs)
             Register(new LabRow
             {
@@ -607,7 +642,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "railgrade", group = LabGroup.World, name = "TRACK KEEPS ITS OWN GRADE", when = LabWhen.BuiltIn,
-                look = "Built into the city tiles (PSX_CITY_RAILGRADE=1 ON, 0 OFF; see HANDOFF RAIL-1215 round 4 for the default and why). ON: the top of rail is one smooth line for each track (grades held to about 2 % heavy rail and 4 % light rail, long vertical curves), it passes through every level crossing at the road's own height, and the ground is cut down or filled up to the track: 0.35 m of ballast on a formation, earth slopes in the ground's own grass. Look beside a level crossing: the track must not climb or drop in the last metres before the road. OFF: the track as round 2 drew it (lifted onto the drawn ground, gravel slopes). Needs TRACK STANDS ON THE GROUND on. A city bake.",
+                look = "ON by default since RAIL-1217 (PSX_CITY_RAILGRADE=0 = the track as PC128 drew it), built into the city tiles. ON: every track is one line from end to end: its grade is held (2 % heavy rail, 4 % light rail), the ground is cut or filled to it, it goes over a road on a rail bridge with its bank rising far enough back, under a road bridge in a cut, and through a level crossing and its islands on panels at the road's height. The streetcar lies in one lane of its street. Gaps in the map are closed; a track that truly ends has a bumping post. Look at West Trade Street, Brookshire Freeway under Beatties Ford Road, University City. Needs TRACK STANDS ON THE GROUND on. A city bake.",
                 env = new[] { "PSX_CITY_RAILGRADE" }, requires = "CityRail.GradeOn",
                 builtValue = () => PSXRacing.City.CityRail.GradeOn ? "ON" : "OFF",
             });
@@ -972,6 +1007,13 @@ namespace PSXRacing
                 look = "At home, COMPUTER: the desktop PC on a desk, the computer live on its CRT. OLD: the computer fills the window.",
                 env = new[] { "PSX_PCMODEL" }, members = new[] { "LifeSim.PcModel.On" },
                 def = () => LifeSim.PcModel.DefaultOn,
+            });
+            // THE COMPUTER WHERE THINGS HAPPEN (owner, 2026-12-17, PC128 slides 4 and 6; round MENUS-1217).
+            Register(new LabRow
+            {
+                id = "pcsites", group = LabGroup.Tapes, name = "COMPUTER: RANKINGS + ICONS", when = LabWhen.Now,
+                look = "Desktop: pixel icons, a new logo, one home per job; the RANKINGS site with PRINT. OLD: tiles, RIVALS tab.",
+                env = new[] { "PSX_PCSITES" }, members = new[] { "LifeSim.PcSites.On" },
             });
             // DELIVERIES AND THE TOWN'S BUSINESSES (owner, 2026-12-13; round RELATIONS).
             Register(new LabRow

@@ -54,28 +54,28 @@ MonoBehaviour:
   - gt_liftback_97_512x256
   wheelMaterial: {fileID: 2100000, guid: dfa6c8df5445f854cbe9aec43284d297, type: 2}
   skinColors:
-  - {r: 0.19212875, g: 0.17606016, b: 0.16882981, a: 1}
+  - {r: 0.22416522, g: 0.20084554, b: 0.1885374, a: 1}
   bodyYaw: 180
-  bodyYOffset: -0.03493582
-  bodyZOffset: 0.00000023841858
-  wheelbase: 2.5451136
-  trackWidth: 1.5070269
-  wheelRadius: 0.29973668
+  bodyYOffset: -0.03482561
+  bodyZOffset: 0
+  wheelbase: 2.537078
+  trackWidth: 1.50227
+  wheelRadius: 0.2987904
   wheelMeshScale: 0.93
-  trackRear: 1.51319
-  tyreRadiusRear: 0.31854
-  tyreWidthRear: 0.261676
-  lowerBodyWidth: 1.817454
-  cowlZ: 0.7473562
-  cowlY: 0.8460558
-  noseZ: 2.2304811
-  roofY: 1.2391582
-  headLamp: {x: 0.4678353, y: 0.58773845, z: 1.9264977}
-  headLampNormal: {x: -0.088072345, y: 0.038897123, z: 0.99535435}
-  headLampSize: {x: 0.27424264, y: 0.104623854}
-  tailLamp: {x: 0.4710405, y: 0.7761953, z: -2.102039}
-  tailLampNormal: {x: 0.33435792, y: 0.38201827, z: -0.86154914}
-  tailLampSize: {x: 0.26053563, y: 0.08757931}
+  trackRear: 1.508413
+  tyreRadiusRear: 0.3175345
+  tyreWidthRear: 0.260849
+  lowerBodyWidth: 1.808715
+  cowlZ: 0.754585
+  cowlY: 0.85842425
+  noseZ: 2.23771
+  roofY: 1.235444
+  headLamp: {x: 0.47595063, y: 0.58488077, z: 1.8529183}
+  headLampNormal: {x: -0.000007094074, y: 0.0006518666, z: 0.99999976}
+  headLampSize: {x: 0.28127334, y: 0.103541344}
+  tailLamp: {x: 0.46955365, y: 0.7737446, z: -2.095402}
+  tailLampNormal: {x: 0.33434764, y: 0.3820093, z: -0.861557}
+  tailLampSize: {x: 0.259808, y: 0.08739802}
   lampsUpMesh: {fileID: 0}
   headLampUp: {x: 0, y: 0, z: 0}
   headLampUpNormal: {x: 0, y: 0, z: 1}
@@ -99,6 +99,6 @@ MonoBehaviour:
   engineDownpipe: {x: 0, y: 0, z: 0}
   engineDownpipeSide: 0
   kitMounts: []
-  colliderCenter: {x: 0, y: 0.6976867, z: -0.029518843}
-  colliderSize: {x: 1.778674, y: 1.0121769, z: 4.3166}
-  blobSize: {x: 2.3715653, y: 4.8364}
+  colliderCenter: {x: 0, y: 0.69554687, z: -0.022289991}
+  colliderSize: {x: 1.7803686, y: 1.0089818, z: 4.3166}
+  blobSize: {x: 2.3738248, y: 4.8364}
