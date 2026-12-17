@@ -80,6 +80,7 @@ namespace PSXRacing.EditorTools
             var mode = System.Environment.GetEnvironmentVariable("PSX_CITY_EVERGREENS");
             if (mode == "0") return false;
             int n = mode == "own" ? 0 : CTPackEvergreens(list, names, roles, groups);
+            // (codextrees-1217) the owner's forms are added below only where no pack form stands (the per-form list CityOwnForms)
             if (!HasOwnerTree(EvergreenDir, EvergreenForms[0]))
             {
                 Log("City tree kit: no " + EvergreenDir + " (tools/owner-trees.ps1) - no owner's evergreen models");
@@ -99,6 +100,17 @@ namespace PSXRacing.EditorTools
             }
             Log($"City tree kit: {n} evergreen forms in all (mode {(mode == "own" ? "own" : "pack")})");
             return n > 0;
+        }
+
+        /// <summary>(codextrees-1217) THE CITY'S PER-FORM CHOICE: the forms drawn with the owner's (Codex's) models; every other loblolly and
+        /// cedar form is the bought pine or fir. PSX_CITY_OWN_FORMS = a comma list of the kit's form names ("all" = every one); the default
+        /// is CityOwnDefault, set by picture. The magnolia has no pack form: it is always the owner's.</summary>
+        internal const string CityOwnDefault = "SouthernMagnolia_Mature,SouthernMagnolia_Young";
+        static bool CityOwnForm(string form)
+        {
+            var e = System.Environment.GetEnvironmentVariable("PSX_CITY_OWN_FORMS");
+            e = string.IsNullOrEmpty(e) ? CityOwnDefault : e.Replace(" ", "");
+            return e == "all" || System.Array.IndexOf(e.Split(','), form) >= 0;
         }
 
         /// <summary>(pines-1217) THE BOUGHT PINES AND FIRS AS THE CITY'S LOBLOLLY AND RED CEDAR, under the owner's kit's names.
@@ -128,6 +140,7 @@ namespace PSXRacing.EditorTools
             {
                 bool pine = f.dir == PineDir;
                 if (pine ? !pines : !firs) continue;
+                if (CityOwnForm(f.name)) continue;   // (codextrees-1217) this form is the owner's
                 if (list.Count >= 127) break;   // (the gpu cull's chunk masks hold 128 species)
                 Material BarkOf(string stem) => pine
                     ? NMLitMat("NM_City_Lob_" + stem, PineDir, stem + "_BC", stem + "_N", null, false, EnvColor("PSX_CITY_LOB_BARK", new Color(0.74f, 0.64f, 0.58f)))
