@@ -30,7 +30,8 @@ namespace PSXRacing.EditorTools
             {
                 System.Environment.SetEnvironmentVariable("PSX_PC_CONTENT", "1");
                 if (PSXRacingBuilder.HasPsxLit()) PSXRacingBuilder.RepairPackNeedles();
-                foreach (var place in new[] { "i485", "lakelure" })
+                var places = (System.Environment.GetEnvironmentVariable("PSX_PLANTS_ONLY") ?? "i485,lakelure").Split(',');
+                foreach (var place in places)
                 {
                     bool city = place == "i485";
                     var def = city ? TrackCatalog.At(TrackCatalog.IndexOf("Charlotte")) : null;
@@ -40,7 +41,7 @@ namespace PSXRacing.EditorTools
                     TexturePrefs.Enhanced = true;
                     var sun = NightLookShots.FindSun();
                     var dressing = Object.FindAnyObjectByType<SeasonDress>();
-                    CityWorld world = null; CityMeshTrees mt = null; MeshForest forest = null;
+                    CityWorld world = null; CityMeshTrees mt = null; MeshForest forest = null; TrackPath path = null; int wp0 = 0;
                     Vector3 o, f, eye; float edgeLat;   // the road point, forward, the driver's eye, the pavement edge's lateral (right of o)
                     if (city)
                     {
@@ -57,8 +58,8 @@ namespace PSXRacing.EditorTools
                     }
                     else
                     {
-                        var path = Object.FindAnyObjectByType<TrackPath>(); forest = Object.FindAnyObjectByType<MeshForest>();
-                        int wp = Mathf.RoundToInt(5660f / path.spacing);
+                        path = Object.FindAnyObjectByType<TrackPath>(); forest = Object.FindAnyObjectByType<MeshForest>();
+                        int wp = wp0 = Mathf.RoundToInt(5660f / path.spacing);
                         o = path.GetPoint(wp); f = Vector3.ProjectOnPlane(path.GetPoint(wp + 2) - path.GetPoint(wp - 2), Vector3.up).normalized;
                         edgeLat = 3.6f;
                         eye = o + Vector3.up * 1.2f + Vector3.Cross(Vector3.up, f) * 1.8f;
@@ -83,8 +84,12 @@ namespace PSXRacing.EditorTools
                         var asset = AssetDatabase.LoadAssetAtPath<GameObject>(PSXRacingBuilder.PlantDir + "/Models/" + form + ".fbx");
                         if (asset == null) { log.Append("  no model " + form + "\n"); return; }
                         string group = form.Substring(0, form.IndexOf('_'));
-                        var p = o + f * along + right * side * (edgeLat + lat); p.y = Ground(p);
-                        var out1 = right * side;
+                        // (on a stage: along the road's own curve; nothing where the ground falls away - the lake, a drop)
+                        Vector3 bo = o, br = right;
+                        if (path != null) { float wf = wp0 + along / path.spacing; int wi = Mathf.FloorToInt(wf); bo = Vector3.Lerp(path.GetPoint(wi), path.GetPoint(wi + 1), wf - wi); br = Vector3.Cross(Vector3.up, Vector3.ProjectOnPlane(path.GetPoint(wi + 1) - path.GetPoint(wi), Vector3.up).normalized); }
+                        var p = bo + br * side * (edgeLat + lat); p.y = Ground(p);
+                        if (path != null && Mathf.Abs(p.y - bo.y) > 2.5f + 0.6f * lat) return;
+                        var out1 = br * side;
                         var go = (GameObject)Object.Instantiate(asset, p, Quaternion.AngleAxis(yawJitter, Vector3.up) * Quaternion.LookRotation(out1), rootGo.transform);
                         go.transform.localScale = Vector3.one * scale;
                         foreach (var r in go.GetComponentsInChildren<Renderer>(true))
@@ -127,13 +132,21 @@ namespace PSXRacing.EditorTools
                     if (!city) shots.Add(new PlantShot { name = "lane_left", eye = eye, rot = Quaternion.LookRotation(Quaternion.AngleAxis(-14f, Vector3.up) * f + Vector3.up * 0.02f), fov = 0f });
                     void Block(string name, float along, float lat, float h, params float[] dists)
                     {
-                        var c = o + f * along + right * (edgeLat + lat); c.y = Ground(c) + h;
+                        int bs = city ? 1 : -1;   // (the bank: the left side; the right is the lake)
+                        void Road(float a, out Vector3 bo, out Vector3 br)
+                        {
+                            bo = o + f * a; br = right;
+                            if (path != null) { float wf = wp0 + a / path.spacing; int wi = Mathf.FloorToInt(wf); bo = Vector3.Lerp(path.GetPoint(wi), path.GetPoint(wi + 1), wf - wi); br = Vector3.Cross(Vector3.up, Vector3.ProjectOnPlane(path.GetPoint(wi + 1) - path.GetPoint(wi), Vector3.up).normalized); }
+                        }
+                        Road(along, out var co, out var cr);
+                        var c = co + cr * bs * (edgeLat + lat); c.y = Ground(c) + h;
+                        float eyeLat = Vector3.Dot(eye - o, right);
                         foreach (float d in dists)
                         {
                             // the eye in the lane, d metres from the block (or above the verge for 3 m)
                             Vector3 e2;
-                            if (d <= 4f) { e2 = o + f * (along - d) + right * (edgeLat - 0.6f); e2.y = Ground(e2) + 1.2f; }
-                            else { float latDiff = edgeLat + lat - Vector3.Dot(eye - o, right); float back = Mathf.Sqrt(Mathf.Max(1f, d * d - latDiff * latDiff)); e2 = eye + f * (along - back); e2.y = Ground(e2 - Vector3.up * 1.15f) + 1.15f; }
+                            if (d <= 4f) { Road(along - d, out var ro, out var rr); e2 = ro + rr * bs * (edgeLat - 0.6f); e2.y = Ground(e2) + 1.2f; }
+                            else { float latDiff = Mathf.Abs(bs * (edgeLat + lat) - eyeLat); float back = Mathf.Sqrt(Mathf.Max(1f, d * d - latDiff * latDiff)); Road(along - back, out var ro, out var rr); e2 = ro + rr * eyeLat; e2.y = Ground(e2) + 1.15f; }
                             shots.Add(new PlantShot { name = $"{name}_{d:0}m", eye = e2, rot = Quaternion.LookRotation(c - e2), fov = 55f });
                         }
                     }
