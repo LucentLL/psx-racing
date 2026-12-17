@@ -66,7 +66,9 @@ namespace PSXRacing.LifeSim
         // (PcNight; START > SETTINGS; LifeHomeScreen.Desktop.cs). Every colour
         // that follows the theme is a property; a colour that does not (a
         // banner, a marker, a table's head) keeps its own ink.
-        static Color PcDesk => PcNight ? new Color(0.04f, 0.09f, 0.12f, 1f) : new Color(0f, 0.50f, 0.50f, 1f);
+        // round MENUS-1217 (LAB pcsites): the dark desktop a step lighter - on the CRT, behind its glass and scanlines, the old
+        // near-black read as a screen still warming up (slide 6).
+        static Color PcDesk => PcNight ? (PcSites.On ? new Color(0.10f, 0.19f, 0.26f, 1f) : new Color(0.04f, 0.09f, 0.12f, 1f)) : new Color(0f, 0.50f, 0.50f, 1f);
         static Color PcFace => PcNight ? new Color(0.19f, 0.20f, 0.23f, 1f) : new Color(0.753f, 0.753f, 0.753f, 1f);
         /// <summary>The bevel's mid tone, a rule, a greyed caption.</summary>
         static Color PcShade => PcNight ? new Color(0.40f, 0.41f, 0.46f, 1f) : new Color(0.50f, 0.50f, 0.50f, 1f);
