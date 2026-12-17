@@ -265,6 +265,91 @@ namespace PSXRacing.EditorTools
             return v;
         }
 
+        /// <summary>(verge-1217 round 3) THE PAVEMENT FRINGE: Codex's low fringe where the soil or grass meets the paved shoulder,
+        /// both sides, every 1.2 m: the first soil surface out from the tarmac's edge (the stage ground, a fill tail, a bank top),
+        /// never on the road, its edge strip, a kerb, a wall, a deck, a bridge, a side road's mouth (StageKeepOut), a walk or
+        /// round a rail post or any other solid; at most 0.45 m tall. PSX_STAGE_FRINGE=0: none.</summary>
+        internal static bool StageFringeOn => EnvOn("PSX_STAGE_FRINGE", true) && HasPlant("PavementFringe_A");
+        static readonly string[] StageFringeForms = { "PavementFringe_A", "PavementFringe_B", "PavementFringe_C", "PavementFringe_D" };
+        static bool FringeNotSoil(string n) => n.Contains("Wall") || n.Contains("Walk") || n.Contains("Deck") || n.Contains("Bridge") || n.Contains("Gutter") || n.Contains("Rail") || n.Contains("Pad") || n.Contains("Side") || n.Contains("Stair") || n.Contains("Lot") || n.Contains("Drive") || n.Contains("Tunnel") || n.Contains("Portal");
+        static readonly Dictionary<string, int> fringeNames = new Dictionary<string, int>();
+
+        static void StageFringe(MeshTreeKit kit, List<Vector3> pts, List<Vector4> inst, List<Vector2> sv, List<MeshForest.Chunk> chunks)
+        {
+            if (kit == null || kit.fringe == null || kit.fringe.Length == 0 || pts == null || pts.Count < 2) return;
+            Physics.SyncTransforms();
+            int mask = ~((1 << SolidLayer) | (1 << FoliageLayer));
+            var hits = new RaycastHit[16];
+            float half = RoadWidth * 0.5f;
+            int placed = 0, noSoil = 0, solid = 0, start = inst.Count; Vector3 sum = Vector3.zero; float along = 0f;
+            void Close()
+            {
+                if (inst.Count == start) return;
+                var c = sum / (inst.Count - start);
+                float r = 0f; for (int i = start; i < inst.Count; i++) r = Mathf.Max(r, Vector3.Distance(c, (Vector3)inst[i]));
+                chunks.Add(new MeshForest.Chunk { centre = c, radius = r + 5f, cards = new Renderer[0], start = start, count = inst.Count - start });
+                start = inst.Count; sum = Vector3.zero;
+            }
+            float next = 0f;
+            for (int i = 0; i + 1 < pts.Count; i++)
+            {
+                Vector3 a = pts[i], b = pts[i + 1];
+                float len = Vector3.Distance(a, b); if (len < 0.01f) continue;
+                var t = Vector3.ProjectOnPlane(b - a, Vector3.up).normalized; var nrm = Vector3.Cross(Vector3.up, t);
+                for (; next < along + len; next += 1.2f)
+                {
+                    var c = Vector3.Lerp(a, b, (next - along) / len);
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        uint h = (uint)Mathf.RoundToInt(next * 10f) * 2654435761u ^ (uint)(side + 2) * 40503u; h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15;
+                        if ((h & 7u) == 0) continue;   // (small gaps)
+                        if (!StageCorridor(c.x, c.z, half + 3f, out RoadFoot f0) || BridgeAt(f0.station) > 0f) continue;
+                        Vector3 foot = default; bool ok = false;
+                        // the stage's paved verge strip (KerbWidth) ends where the soil starts: the fringe stands there. A kerb or a
+                        // wall at the tarmac's edge or there (a town street, a walled run), a mouth or a planned wall / deck: none
+                        if (rsKind != null)
+                        {
+                            var kind = rsKind[SideIx(side)][WrapIdx(Mathf.RoundToInt(f0.station), stageWp.Count)];
+                            if (kind == Roadside.Walled || kind == Roadside.Deck || kind == Roadside.Tunnel) { noSoil++; continue; }
+                        }
+                        // (on a stage the verge strip's collider is KerbL / KerbR: a raised kerb is told by its step over the tarmac)
+                        float tarmacY = float.NaN;
+                        {
+                            var pt = c + nrm * (side * (half - 0.3f));
+                            int n = Physics.RaycastNonAlloc(pt + Vector3.up * 50f, Vector3.down, hits, 100f, mask, QueryTriggerInteraction.Ignore);
+                            float best = float.NegativeInfinity; for (int k = 0; k < n; k++) best = Mathf.Max(best, hits[k].point.y);
+                            if (!float.IsNegativeInfinity(best)) tarmacY = best;
+                        }
+                        foreach (float e in new[] { 0.3f, KerbWidth + 0.1f })
+                        {
+                            var p = c + nrm * (side * (half + e));
+                            if (StageKeepOut(p.x, p.z)) { ok = false; break; }
+                            int n = Physics.RaycastNonAlloc(p + Vector3.up * 50f, Vector3.down, hits, 100f, mask, QueryTriggerInteraction.Ignore);
+                            float best = float.NegativeInfinity; string name = null;
+                            for (int k = 0; k < n; k++) if (hits[k].point.y > best) { best = hits[k].point.y; name = hits[k].collider.gameObject.name; }
+                            if (name == null) { ok = false; break; }
+                            { string key = name.Length > 12 ? name.Substring(0, 12) : name; fringeNames[key] = fringeNames.TryGetValue(key, out int fc) ? fc + 1 : 1; }
+                            if (FringeNotSoil(name) || (e < 0.5f && !float.IsNaN(tarmacY) && best > tarmacY + 0.08f)) { ok = false; break; }
+                            foot = p; foot.y = best - 0.02f; ok = true;
+                        }                        if (!ok) { noSoil++; continue; }
+                        if (Physics.CheckBox(foot + Vector3.up * 0.5f, new Vector3(0.3f, 0.42f, 0.3f), Quaternion.LookRotation(t), 1 << SolidLayer, QueryTriggerInteraction.Ignore)) { solid++; continue; }
+                        int vi = kit.fringe[(int)((h >> 8) % (uint)kit.fringe.Length)];
+                        var v = kit.variants[vi];
+                        float sc = Mathf.Min(Mathf.Lerp(0.9f, 1.1f, ((h >> 16) & 255u) / 255f), 0.45f / Mathf.Max(0.05f, v.height));
+                        float yaw = Mathf.Atan2(nrm.x * side, nrm.z * side) * Mathf.Rad2Deg + (((h >> 24) & 15u) - 7.5f) * 2f;
+                        inst.Add(new Vector4(foot.x, foot.y, foot.z, yaw)); sv.Add(new Vector2(sc, vi));
+                        sum += foot; placed++;
+                    }
+                    if (inst.Count - start >= 256) Close();
+                }
+                along += len;
+            }
+            Close();
+            var fnSb = new System.Text.StringBuilder(); foreach (var kv in fringeNames) fnSb.Append(kv.Key).Append(" ").Append(kv.Value).Append(", "); fringeNames.Clear();
+            Log($"Stage plants (verge-1217) pavement fringe surfaces met: {fnSb}");
+            Log($"Stage plants (verge-1217) pavement fringe: {placed} plants, {noSoil} spots without soil at the edge (kerb, walk, wall, deck, mouth), {solid} beside a solid (rail post, wall)");
+        }
+
         static readonly string[] StageBramble = { "Blackberry_A", "Blackberry_B", "Blackberry_C" };
         static bool StagePlants(MeshTreeKit kit, List<MeshForest.Variant> list, List<int> small, List<int> bushes, List<int> cover)
         {
@@ -284,6 +369,7 @@ namespace PSXRacing.EditorTools
             if (sap.Count == 0 || shr.Count == 0) { Log("WARN: stage plants: the kit is incomplete - the pack's understory stays"); return false; }
             int c0 = cover.Count;
             foreach (var f in StageFerns) Add(f, fernL, 120f, 0.3f, false);
+            if (StageFringeOn) { var fr = new List<int>(); foreach (var f in StageFringeForms) Add(f, fr, 90f, 0.4f, false); kit.fringe = fr.ToArray(); }
             cover.AddRange(fernL);
             ferns = cover.Count - c0;
             small.Clear(); small.AddRange(sap);
