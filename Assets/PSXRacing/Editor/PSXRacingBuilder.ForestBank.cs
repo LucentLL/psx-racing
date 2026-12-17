@@ -190,9 +190,10 @@ namespace PSXRacing.EditorTools
                 Vector3 p = sp.p;
                 if (p.x < ox || p.x >= ox + size || p.z < oz || p.z >= oz + size) continue;
                 bool inRock = false;
-                foreach (var (c, r) in bankRockAt) if ((c.x - p.x) * (c.x - p.x) + (c.z - p.z) * (c.z - p.z) < (r + 0.35f) * (r + 0.35f)) { inRock = true; break; }
-                if (inRock || !RockClearOfSolids(p + Vector3.up * 0.3f, 0.95f, true)) continue;
-                if (StageCorridor(p.x, p.z, RoadWidth * 0.5f + 1.0f, out _)) continue;
+                float reach = sp.kind == 1 ? 1.5f : sp.kind == 2 ? 1.2f : sp.kind == 3 ? 0.5f : 0.4f;      // a leaf patch or a branch is metres long
+                foreach (var (c, r) in bankRockAt) if ((c.x - p.x) * (c.x - p.x) + (c.z - p.z) * (c.z - p.z) < (r + reach) * (r + reach)) { inRock = true; break; }
+                if (inRock || !RockClearOfSolids(p + Vector3.up * 0.3f, reach + 0.6f, true)) continue;
+                if (StageCorridor(p.x, p.z, RoadWidth * 0.5f + 1.3f + reach, out _)) continue;
                 var pool = sp.kind == 0 ? kit.cover : kit.debris[sp.kind - 1];
                 if (pool == null || pool.Length == 0) continue;
                 int hsh = Mathf.FloorToInt(sp.r * 65535f), vi = pool[hsh % pool.Length];

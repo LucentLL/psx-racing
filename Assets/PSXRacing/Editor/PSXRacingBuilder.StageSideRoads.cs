@@ -446,13 +446,13 @@ namespace PSXRacing.EditorTools
         }
 
         static Material sideFloor, sideRock, sideConcrete;
-        static int sideDbg; static float sideRockM; static int sideBridges, sideFeather;
+        static float sideRockM; static int sideBridges, sideFeather;
 
         /// <summary>The side of a side road at one point of its pavement's edge: (metres out, height) from the edge to where
         /// it meets what is there, then tucked under it.</summary>
         class SideSlope
         {
-            public Vector3 e0, o; public readonly List<Vector2> poly = new List<Vector2>(); public float drop, meet; public bool rock;
+            public Vector3 e0, o; public readonly List<Vector2> poly = new List<Vector2>(); public float drop, meet, road; public bool rock;       // road: metres past the race road's edge
             public Vector3 At(float m)
             {
                 int j = 1; while (j < poly.Count - 1 && m > poly[j].x) j++;
@@ -472,6 +472,7 @@ namespace PSXRacing.EditorTools
             var q = new SideSlope { e0 = e0, o = o };
             float Land(float m) => DrapeY(e0.x + o.x * m, e0.z + o.z * m);
             float d0 = StageCorridor(e0.x, e0.z, 40f, out RoadFoot f0) ? f0.d : 99f;
+            q.road = d0 - half;
             bool close = d0 - half < 8f && e0.y - Land(0.1f) < 0.8f;
             float stop = close ? half + 0.02f : half + (e0.y - Land(1.5f) < 1.7f ? 0.95f : Mathf.Max(0.95f, Mathf.Min(4.5f, (d0 - half) * 0.45f)));
             float s1 = close ? 1.6f : 0.7f, g1 = close ? 0.10f : 0.043f;
@@ -506,6 +507,14 @@ namespace PSXRacing.EditorTools
             q.meet = q.poly[q.poly.Count - 1].x;
             q.poly.Add(new Vector2(q.meet + 0.5f, Mathf.Min(q.poly[q.poly.Count - 1].y, Land(q.meet + 0.5f)) - 0.12f));
             return q;
+        }
+
+        static bool SideBridgeAt(SideRoad sr, Vector3 p)
+        {
+            var b = sr.r.bridges; if (b == null || b.Length == 0) return false;
+            int at = 0; float d = float.MaxValue;
+            for (int i = 0; i < sr.Count; i++) { float q = PlanDist(sr.c[i], p); if (q < d) { d = q; at = i; } }
+            return SideOnBridge(sr, at * SideStepM) > 0f;
         }
 
         /// <summary>A side road's own bridge: a concrete slab with parapets from bank to bank, its abutments and piers.</summary>
@@ -591,7 +600,7 @@ namespace PSXRacing.EditorTools
             ats.Add(lastAt);
             int prev = -1, firstRow = -1, lastRow = -1;
             var rowDm = new float[ats.Count];
-            var P = new Vector3[across + 1];
+            var P = new Vector3[across + 1]; var onRow = new bool[across + 1]; Vector3[] endP = null; bool[] endOn = null;
             var rim = new[] { new List<(Vector3 p, bool on)>(), new List<(Vector3 p, bool on)>() };   // the pavement's two edges, and whether each point still lies on the race road
             for (int q = 0; q < ats.Count; q++)
             {
@@ -623,7 +632,7 @@ namespace PSXRacing.EditorTools
                     else any = true;
                     p.y = SideSurfaceY(sr, p, at, lat);
                     if (fade > 0f) p.y = Mathf.Lerp(p.y, Mathf.Min(p.y, WorldGroundY(p.x, p.z) - 0.35f), Mathf.SmoothStep(0f, 1f, fade));
-                    P[k] = p;
+                    P[k] = p; onRow[k] = on;
                     if (k == 0) edge0 = on; if (k == across) edge1 = on;
                 }
                 if (!any) { if (firstRow >= 0 && near2) break; continue; }
@@ -635,9 +644,24 @@ namespace PSXRacing.EditorTools
                 if (prev >= 0) for (int k = 0; k < across; k++) top.Quad(prev + k, prev + k + 1, a0 + k, a0 + k + 1);
                 prev = a0;
                 bool off = fade >= 0.99f || SideOnBridge(sr, s) > 0.2f;       // no slope beside its hidden end, nor on its bridge
+                // the first row (and a joined road's last) is an edge of the pavement too, from where it leaves the race road
+                // out to its end: a skewed mouth's sharp corner
+                if (rim[0].Count == 0 && R.cont == 0)
+                {
+                    int l = System.Array.IndexOf(onRow, true), h = System.Array.LastIndexOf(onRow, true);
+                    if (l > 0) for (int k = l; k > 0; k--) rim[0].Add((P[k], onRow[k]));
+                    if (h >= 0) for (int k = h; k < across; k++) rim[1].Add((P[k], onRow[k]));
+                }
+                endP = (Vector3[])P.Clone(); endOn = (bool[])onRow.Clone();
                 rim[0].Add((P[0], edge0 || off)); rim[1].Add((P[across], edge1 || off));
             }
             if (firstRow < 0 || lastRow - firstRow < 4) return;
+            if (sr.joined && endP != null)
+            {
+                int l = System.Array.IndexOf(endOn, true), h = System.Array.LastIndexOf(endOn, true);
+                for (int k = 1; k <= l; k++) rim[0].Add((endP[k], endOn[k]));
+                if (h >= 0) for (int k = across - 1; k >= h; k--) rim[1].Add((endP[k], endOn[k]));
+            }
 
             // SHOULDER AND SLOPE, square off each edge of the pavement as it runs (round a corner its edge runs along the
             // race road, not along the side road): SideSlopeAt, the first two thirds of a metre in the verge's material, the
@@ -657,7 +681,7 @@ namespace PSXRacing.EditorTools
                         for (int q = 1; q < cut; q++)
                         {
                             Vector3 p = Vector3.Lerp(a.p, b.p, q / (float)cut);
-                            e.Add((p, SideOnBridge(sr, 0.5f * (ats[Mathf.Min(ats.Count - 1, firstRow + k)] + ats[Mathf.Min(ats.Count - 1, firstRow + k - 1)]) * SideStepM) > 0f || StageCorridor(p.x, p.z, half + 0.04f, out _)));
+                            e.Add((p, SideBridgeAt(sr, p) || StageCorridor(p.x, p.z, half + 0.04f, out _)));
                         }
                     }
                     e.Add(b);
@@ -675,11 +699,6 @@ namespace PSXRacing.EditorTools
                     if (t.sqrMagnitude < 1e-4f) continue;
                     t.Normalize();
                     sl[k] = SideSlopeAt(e[k].p, new Vector3(t.z, 0f, -t.x) * sg, half); kept = k;
-                    {
-                        var qp = sl[k].poly; float worst = 0f; for (int j = 1; j < qp.Count - 1; j++) worst = Mathf.Max(worst, (qp[j - 1].y - qp[j].y) / Mathf.Max(0.02f, qp[j].x - qp[j - 1].x));
-                        float dd = StageCorridor(e[k].p.x, e[k].p.z, 20f, out RoadFoot fd) ? fd.d - half : 99f;
-                        if (worst > 0.45f && dd < 4.5f && sl[k].drop < 1.6f && sideDbg < 60) { sideDbg++; Log($"SIDEDBG r{r} sd{sd} k{k} wp {fd.station:0.0} {(fd.side > 0 ? "R" : "L")} d {dd:0.00} drop {sl[k].drop:0.00} land0 {e[k].p.y - DrapeY(e[k].p.x + sl[k].o.x * 0.1f, e[k].p.z + sl[k].o.z * 0.1f):0.00} worst {worst:0.00} poly {string.Join(" ", qp.ConvertAll(z => $"({z.x:0.00},{z.y - e[k].p.y:0.00})"))}"); }
-                    }
                     if (sl[k].drop > high) high = sl[k].drop;
                     if (sl[k].drop > deepest) { deepest = sl[k].drop; deepAt = $"{R.st:0} m {(string.IsNullOrEmpty(sr.Name) ? R.cls : sr.Name)}"; }
                 }
@@ -697,7 +716,7 @@ namespace PSXRacing.EditorTools
                 {
                     if (sl[k] == null) { if (e[k].on) prevK = -1; continue; }
                     var q = sl[k];
-                    float m1 = Mathf.Min(0.7f, q.meet * 0.5f), amp = Mathf.Clamp01((q.drop - 0.9f) / 1.4f);
+                    float m1 = Mathf.Min(0.7f, q.meet * 0.5f), amp = Mathf.Clamp01((q.drop - 0.9f) / 1.4f) * Mathf.Clamp01((q.road - 3f) / 5f);      // even where a wheel can reach it
                     for (int j = 0; j < rowsN; j++)
                     {
                         float u = (j - 1) / (float)(rowsN - 3), m = j == 0 ? 0f : j == rowsN - 1 ? q.meet + 0.5f : Mathf.Lerp(m1, q.meet, u);
