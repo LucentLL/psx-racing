@@ -135,7 +135,7 @@ namespace PSXRacing.EditorTools
                 var v = LoadVariant(f.dir, f.stem, BarkOf(pine ? PineTrunkFor(f.stem) : "T_Fir_bark_01"), ".FBX", 0);
                 if (v == null) continue;
                 // COST: no heavier near than the owner's forms it replaces (about 6,400 triangles): a heavier first level is skipped
-                if (Tris(v.lods[0]) > EnvF("PSX_CITY_EVERGREEN_MAXTRIS", 7000f) && v.lods[1] != v.lods[0])
+                if (Tris(v.lods[0]) > EnvF(pine ? "PSX_CITY_EVERGREEN_MAXTRIS" : "PSX_CITY_CEDAR_MAXTRIS", pine ? 7000f : 3000f) && v.lods[1] != v.lods[0])   // (a cedar is dense: its second level near)
                 {
                     var v1 = LoadVariant(f.dir, f.stem, BarkOf(pine ? PineTrunkFor(f.stem) : "T_Fir_bark_01"), ".FBX", 1);
                     if (v1 != null) { Log($"City tree kit: {f.stem} level 0 skipped ({Tris(v.lods[0])} tris)"); v = v1; }
