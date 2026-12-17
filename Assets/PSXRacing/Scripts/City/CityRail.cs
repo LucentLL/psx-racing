@@ -1867,7 +1867,7 @@ namespace PSXRacing.City
         // are cut out of the formation's corridor and an earth slope runs back up to the ground (a CUT); where it lies below, earth
         // runs down to it (a FILL). The earth is the tile's own ground (its grass or paving), with its collider.
         struct Plan { public Way w; public Stn A, B; public bool flush, panels, capA, capB, wallA, wallB, earthOnly; public Vector2 dir; public int ext; }
-        struct Ext { public float rL, yL, rR, yR, fL, fR, lvL, lvR; public bool hardL, hardR; public byte kL, kR; }   // lv: the floor's level; k: 0 the ground is left alone, 1 a fill, 2 a cut to the stone's top;   // f: how far out the formation's floor runs on that side
+        struct Ext { public float rL, yL, rR, yR, fL, fR, lvL, lvR; public bool hardL, hardR, nbL, nbR; public byte kL, kR; }   // lv: the floor's level; k: 0 the ground is left alone, 1 a fill, 2 a cut to the stone's top;   // f: how far out the formation's floor runs on that side
         static readonly List<Plan> plans = new List<Plan>(512);
         static readonly List<Ext> exts = new List<Ext>(1024);
         static readonly List<Band> bands = new List<Band>(512);
@@ -1907,8 +1907,10 @@ namespace PSXRacing.City
 
         /// <summary>One side of the formation at a station: how far out the earth runs and its height there. hard: pavement (a walk, a
         /// yard's slab, a lane) lies at the formation's edge: no earth on it, the ballast's shoulder stands on it.</summary>
+        static bool sideMet;   // the side just worked out ends half way to the track beside it (its earth meets the other's there)
         static void EarthSide(Way self, Vector2 p, Vector2 d, float F, out float r, out float y, out bool hard, out float f, out float lv, out byte kind)
         {
+            sideMet = false;
             EarthSide0(p, d, F, out r, out y, out hard, out f, out lv, out kind);
             if (kind == 0) return;
             // another track beside this one: within the group's reach the two sides meet half way; farther off each keeps its own slope,
@@ -1917,6 +1919,7 @@ namespace PSXRacing.City
             if (nd < float.MaxValue)
             {
                 float lim = nd < GroupM + 0.5f ? Mathf.Max(1f, nd * 0.5f) : nd - FormHalf;
+                sideMet = lim < r;
                 if (lim < r && kind == 1 && nd < GroupM + 0.5f)
                 {
                     // (RAIL-1217) two banks meet half way at ONE height, whatever the two tracks' levels; beside a track that is on no bank this
@@ -2072,8 +2075,8 @@ namespace PSXRacing.City
         {
             float F = S.tor - TorOverBed - BedRise;
             Ext e;
-            EarthSide(planWay, S.p, S.n, F, out e.rL, out e.yL, out e.hardL, out e.fL, out e.lvL, out e.kL);
-            EarthSide(planWay, S.p, -S.n, F, out e.rR, out e.yR, out e.hardR, out e.fR, out e.lvR, out e.kR);
+            EarthSide(planWay, S.p, S.n, F, out e.rL, out e.yL, out e.hardL, out e.fL, out e.lvL, out e.kL); e.nbL = sideMet;
+            EarthSide(planWay, S.p, -S.n, F, out e.rR, out e.yR, out e.hardR, out e.fR, out e.lvR, out e.kR); e.nbR = sideMet;
             exts.Add(e);
             return exts.Count - 1;
         }
@@ -2279,7 +2282,7 @@ namespace PSXRacing.City
                     if (kA == 1 && !hA && yA < lvA - 0.001f) { rA += 0.3f; yA -= 0.3f / EarthRun; }
                     if (kB == 1 && !hB && yB < lvB - 0.001f) { rB += 0.3f; yB -= 0.3f / EarthRun; }
                     EarthQuad(W3(A.p + A.n * (sg * fA), lvA), W3(B.p + B.n * (sg * fB), lvB), W3(B.p + B.n * (sg * rB), yB), W3(A.p + A.n * (sg * rA), yA));
-                    if (kA != 2 && kB != 2) continue;
+                    if ((kA != 2 && kB != 2) || (side == 0 ? ea.nbL || eb.nbL : ea.nbR || eb.nbR)) continue;
                     // (RAIL-1217) the cut's lip where the ground there is not straight between the two stations (an abutment's slope, a wall's
                     // foot): a face from the slope's edge to the ground as it stands, so the sky never shows through
                     if (kA == 0) rA0 = sh; if (kB == 0) rB0 = sh;
