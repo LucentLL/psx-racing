@@ -1,3 +1,41 @@
+# JUNCTION-1217 12-17 08:28-10:26 (agent, branch `junction-1217` from mountain-nm 00cd52cb; PUSHED, NOT merged, NOT built): roads that meet stand at one height (`PSX_CITY_JLEVEL`, default ON) | the owner's "earthquake" junctions, second part | the build needs a CITY RE-BAKE
+
+**The cause.** Each road was solved alone and each ramp then put on its host one edge at a time. Where two HOSTS stood at two heights a few metres apart (halves of a divided road at a signal, a 16 m slip between two roads, a side street touching its main road beside the junction) whatever joined them was stepped, bent or walled.
+**The rule** (`Scripts/City/CityElevation.JunctionLevel.cs`, on the drawn profile, before `CloseSeats`): every place where two pavements must be one surface is a CONTACT (57,237 in the city); one smooth change of every road is solved that meets them all. A road is a beam: its change costs curvature (weighted by the line gate's limit at its speed, a freeway 20 times a ramp) and size, so it dies away over 40 to 60 m and the greater road moves least; a junction's node is one plane for all its arms. SEAT (ramps and branches), TOUCH (side street against main road, read in the middle of the overlap), HALF (halves of a divided road within 150 m of a join: 4.5 % cross fall at the opening, 1:6 bank at most further off, over 1.3 m = two levels, left), CROSS (the piece that joins two halves: 2 %). Decks, tunnels and clearances hold. A contact that would pull a kink over 2.5 limits gives way (146 did; `PSX_CITY_JLEVEL_PULL`). Solved directly (block Cholesky): **+2.7 s of map load** in the editor (the whole height solve is 36 to 43 s); no cost per frame.
+**Switches:** `PSX_CITY_JLEVEL=0` = PC129's heights (LAB row `jlevel` "ROADS MEET AT ONE HEIGHT", built in); `PSX_CITY_RAILHOUSES=0` = PC129's houses, banks and grates at the rails (no LAB row). Both are baked.
+
+| whole city | OLD (PC129) | NEW |
+|---|---|---|
+| contacts over 3 cm past what is allowed: seat / touch / half / cross | 131 / 275 / 3,425 / 48 | 3 / 59 / 61 / 0 |
+| the same over 10 cm | 44 / 80 / 1,500 / 32 | 1 / 2 / 5 / 0 |
+| touch census as STEPS-1215 reads it (centre lines), pairs over 3 cm | 396 (513 stations) | 243 (280) |
+| seat census, branch ends over 3 cm off | 95 (192 stations) | 48 (122), 37 of them on a deck |
+| buildings standing on a track | 1,069 (884 fill houses the game invents) | 90 (mostly the map's own buildings) |
+
+Roads moved by 5 mm or more at 69,600 stations (2,447 over 20 cm, the most 0.93 m at North College Street) on 2,581 tiles. The centre-line touch census reads a slope across the overlap as an offset: that is most of the 243.
+**Line gate** (2,854 tiles that changed; `gate\diff.txt`), OLD | NEW: SHIFT 1,764 | **1,765**, SJOG 1,824 | 1,824, KINK 1,835 | **1,841**, WIDTH 503 | 503, CONT 2,597 | 2,597, SURFACE 217 | 216, JUNCTION 460 | 460, MEDIAN 65 | 65, **STEP 2,807 | 2,741**, BARRIER 855 | 833, BRIDGE 11 | 11. **NOT MET for SHIFT (+1) and KINK (+6).** They are plan classes; the heights change where a branch is cut along the road it now lies level with, and the cut's line is read. Five of the 8 new KINK rows are within 10 % of their limit; the SHIFT is ramp e3954 s 9.5, the square ribbon end of STEPS-1215 R3.2. STEP: 177 old rows gone, 79 new (worst over 3 limits: a junction fan lip of 19 mm at e7017 (-5778, -7220), ramp e3396 (2254, 20540) 3.1 limits); grade breaks over 3 limits 266 | 207.
+**The 56 bends of STEPS-1215 R3.2:** 32 gone, 10 milder, 14 as before or a little worse (e13457 1.0 to 2.2 limits).
+
+| place | | what the sheet shows (`...\scratchpad\issues1217\junction\sheets`, EDITOR, every one opened) |
+|---|---|---|
+| Idlewild n6837 | FIXED | idle3, idle2: the concrete block at the signal gone. Still there: a grass slit 0.2 m wide beside the turn lane |
+| Morehead Ridge n19916 | FIXED | more: the wall standing in the road gone; 0.15 m left between the halves |
+| North College at E 13th (by rule) | FIXED | nc: a wall became a kerbed median. The gate reads one new island end in a lane there (e11001 s 0.8) |
+| The Plaza e3218 | FIXED | plaza2: the ledge at the gore gone |
+| I-485 e260 | FIXED | i485: grass over the gore gone, one pavement |
+| I-277 e8523, e16110, e5230 | FIXED / FIXED / PARTLY | i277, e16110, e5230: nothing to see from the seat; step metres 28 to 2; bend gone; 3.8 to 1.6 limits |
+| South Boulevard n5016 | FIXED | south2: the block in the crossing gone |
+| Todd Road n8859 | FIXED | todd: wall and guard rail became a kerbed median; a lamp post stands in it |
+| North Caswell n10656 | PARTLY | casw: no visible change; worst step between the roads 0.50 to 0.09 m, metres over 3 cm 24 to 32 (parking-lot slabs among them) |
+| Rail: paved stripe, houses, grate | FIXED | rail_s25, rail_h1, rail_gr |
+| Rail: "grass strip across the left track" | NOT A FAULT | it is a grass stem close to the camera: it crosses the tree trunks behind too; from 15 m nearer nothing is there, and a probe every 0.2 to 0.5 m along both tracks for 60 m finds nothing over the bed (one sliver of zero area) |
+
+**Rail against the new roads:** the rail net reads the new heights. 232 crossings: 222 the same with the track as without, 10 differ (RAIL-1217: 220 / 12, the same places); worst step 36 cm (41); no piece over 8 %; no gap; streetcar out of its lane 388 m (387).
+**Tools:** `tools\city-steps.ps1 -Mode seats` now prints the contact census and writes `contacts_*.tsv`, `level_tiles_*.txt`; `CityRefSpots.RunJunction17` (what lies over the rails, houses on a track, frames).
+**Not verified:** no play mode, no exe, no self-test, no CityAudit, no whole-city gate; buildings beside the roads that moved most were looked at only in the frames above.
+**Left:** Providence Road at I-485 (4362, -13886) 0.69 m between the halves (1.05 before; the contact gave way, the cause of the height not looked at), seats on decks (37 ends), the map's own buildings on a track (114 places), parking-lot slabs against roads (STEPS-1215 R2.6).
+**Next:** the lot slabs; the ribbon end of e3954; the grass slits between touching pavements.
+
 # WET-LOOK-1217 12-17 (branch `wet-look-1217` from mountain-nm 8320a502; PUSHED, NOT merged, NOT built): the owner's PC128 slides 11, 13, 16 - rain strengths, damp roads, matte paint, far sky glow
 
 Editor only (PSXPerf4, edit mode). Sheets in `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\issues1217\wet`.

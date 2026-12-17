@@ -426,6 +426,51 @@ namespace PSXRacing.EditorTools
             File.WriteAllText(Path.Combine(dir, "touchcensus_" + tag + ".tsv"), tsv.ToString());
         }
 
+        /// <summary>
+        /// (JUNCTION-1217) THE CONTACT CENSUS: every place where two pavements must be one surface (CityElevation.JlContacts), how
+        /// far it stands off beyond what is allowed, on the drawn profile as it is now; and the tiles where the rule moved a road.
+        /// With PSX_CITY_JLEVEL=0 the same contacts are listed and nothing is moved (the OLD column).
+        /// </summary>
+        static void StLevelCensus(CityMap map, StNodes nodes, StringBuilder sb, string dir, string tag)
+        {
+            sb.AppendLine("CONTACT CENSUS " + tag + ": " + CityElevation.JlReport);
+            var tsv = new StringBuilder("kind\tedge\thost\ts\ths\tx\tz\tlatlon\tbefore_m\tnow_m\tallowed_m\tover_m\tname\thost_name\n");
+            var all = new List<(CityElevation.JlContact c, float now, float over)>();
+            foreach (var c in CityElevation.JlContacts)
+            {
+                float now = CityElevation.JlOffNow(map, c);
+                all.Add((c, now, Mathf.Max(0f, Mathf.Abs(now) - c.allow)));
+            }
+            foreach (CityElevation.JlKind k in System.Enum.GetValues(typeof(CityElevation.JlKind)))
+            {
+                var l = all.Where(q => q.c.kind == k).ToList(); if (l.Count == 0) continue;
+                sb.AppendLine(string.Format(StInv, "   {0,-6} {1,6} contacts; beyond what is allowed by 3 cm: {2,5} (over 10 cm {3,4}, over 20 cm {4,4}), worst {5:0.000} m", k, l.Count, l.Count(q => q.over > 0.03f), l.Count(q => q.over > 0.1f), l.Count(q => q.over > 0.2f), l.Max(q => q.over)));
+                var seen = new HashSet<long>();
+                foreach (var q in l.OrderByDescending(q => q.over))
+                {
+                    if (q.over <= 0.03f) break;
+                    if (!seen.Add(((long)q.c.e << 24) ^ q.c.h)) continue;
+                    var e = map.edges[q.c.e]; var p = e.PointAt(q.c.s);
+                    tsv.Append(string.Format(StInv, "{0}\t{1}\t{2}\t{3:0.0}\t{4:0.0}\t{5:0.0}\t{6:0.0}\t{7}\t{8:0.000}\t{9:0.000}\t{10:0.000}\t{11:0.000}\t{12}\t{13}\n", k, q.c.e, q.c.h, q.c.s, q.c.hs, p.x, p.y, CityAudit.LatLon(p.x, p.y), q.c.off, q.now, q.c.allow, q.over, e.name, map.edges[q.c.h].name));
+                }
+            }
+            File.WriteAllText(Path.Combine(dir, "contacts_" + tag + ".tsv"), tsv.ToString());
+            var tl = new SortedSet<(int, int)>(); float TT = CityMeshes.TileSize; int[] by = new int[5];
+            foreach (var (ei, s, d) in CityElevation.JlMoved)
+            {
+                float a = Mathf.Abs(d); by[a < 0.02f ? 0 : a < 0.05f ? 1 : a < 0.1f ? 2 : a < 0.2f ? 3 : 4]++;
+                var p = map.edges[ei].PointAt(s);
+                for (int tz = Mathf.FloorToInt((p.y - 24f) / TT); tz <= Mathf.FloorToInt((p.y + 24f) / TT); tz++)
+                    for (int tx = Mathf.FloorToInt((p.x - 24f) / TT); tx <= Mathf.FloorToInt((p.x + 24f) / TT); tx++) tl.Add((tx, tz));
+            }
+            var tls = new StringBuilder(); foreach (var (tx, tz) in tl) tls.Append(tx).Append(' ').Append(tz).Append('\n');
+            File.WriteAllText(Path.Combine(dir, "level_tiles_" + tag + ".txt"), tls.ToString());
+            sb.AppendLine($"   stations moved by 5 mm - 2 cm {by[0]}, to 5 cm {by[1]}, to 10 cm {by[2]}, to 20 cm {by[3]}, more {by[4]}; on {tl.Count} tiles (level_tiles_{tag}.txt)");
+            var mv = new StringBuilder("edge\tlink\tcls\ts\tx\tz\td_m\tname\n");
+            foreach (var (ei, s, d) in CityElevation.JlMoved.OrderByDescending(q => Mathf.Abs(q.d)).Take(400)) { var e = map.edges[ei]; var p = e.PointAt(s); mv.Append(string.Format(StInv, "{0}\t{1}\t{2}\t{3:0.0}\t{4:0.0}\t{5:0.0}\t{6:0.000}\t{7}\n", ei, e.link ? 1 : 0, e.cls, s, p.x, p.y, d, e.name)); }
+            File.WriteAllText(Path.Combine(dir, "level_moved_" + tag + ".tsv"), mv.ToString());
+        }
+
         static bool stNoExit; static int stWorstCode;
         static void StExit(int code)
         {
@@ -461,6 +506,7 @@ namespace PSXRacing.EditorTools
                 var nd2 = new StNodes(map, trims);
                 StSeatCensus(map, nd2, sb, dir, tag);
                 StTouchCensus(map, nd2, sb, dir, tag);
+                StLevelCensus(map, nd2, sb, dir, tag);
                 sb.AppendLine("SEAT CENSUS OK");
             }
             catch (System.Exception ex) { sb.AppendLine("SEAT CENSUS FAILED: " + ex); Debug.LogException(ex); code = 1; }

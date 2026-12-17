@@ -487,6 +487,13 @@ namespace PSXRacing
                 look = "Built into the city tiles: a median is one run (no fragments or concrete slabs). A city bake.",
                 env = new[] { "PSX_CITY_MEDIANRUNS" }, requires = "CityMeshes.MedianRunsOn",
             });
+            // JUNCTION-1217: CityElevation.JunctionLevel.cs
+            Register(new LabRow
+            {
+                id = "jlevel", group = LabGroup.World, name = "ROADS MEET AT ONE HEIGHT", when = LabWhen.BuiltIn,
+                look = "Built into the city tiles: the two halves of a divided road at a median opening, a short slip between two roads and a side street beside its main road stand at one height. A city bake.",
+                env = new[] { "PSX_CITY_JLEVEL" }, requires = "CityElevation.JunctionLevelOn",
+            });
             // road-forks (12-05): the lines where roads merge and split, painted once by the zone
             Register(new LabRow
             {

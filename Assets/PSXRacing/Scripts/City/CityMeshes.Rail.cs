@@ -416,6 +416,7 @@ namespace PSXRacing.City
 
         /// <summary>One quad of the track's earthwork (world corners) laid into the tile's ground: its grass, or its paving where the
         /// ground there is paved; the ground's world-planar texture, the ground's collider.</summary>
+        const float RailPavedBankM = 1.2f;
         static void RailEarthQuad(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
         {
             RailEarthQuads++;
@@ -436,6 +437,9 @@ namespace PSXRacing.City
                     var top = a.y >= yHi ? a : b.y >= yHi ? b : c.y >= yHi ? c : d;
                     var outw = new Vector2(top.x - cen0.x, top.z - cen0.z);
                     if (outw.sqrMagnitude > 1e-4f) { outw = outw.normalized * 0.3f; railEarthPaved = PavedAt(railMap, top.x + outw.x, top.z + outw.y) ? 1 : 0; }
+                    // (JUNCTION-1217, slide 26) a high bank is planted, whatever the map calls the ground at its top: a stripe of paving ran
+                    // down the cut under Beatties Ford Road
+                    if (yHi - yLo > RailPavedBankM && CityRail.HousesClearOn) railEarthPaved = 0;
                 }
             }
             if (inTile && railKCand.Count == 0)
