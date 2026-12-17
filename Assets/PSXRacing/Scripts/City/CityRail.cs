@@ -839,6 +839,26 @@ namespace PSXRacing.City
         /// or within <see cref="ObjectRailClearM"/> of a drawn rail (crossings and streetcar rails too). The objects are placed
         /// as if there were no track (the mask does not know it), then the ones this says yes to are left out, so no other
         /// object moves. Uses the map the line was last solved with; false before any.</summary>
+        /// <summary>(JUNCTION-1217) The tile's pieces of track on a bed of their own (not in a crossing, a street or on a bridge), with the
+        /// railhead's height: what may run UNDER a road (CityMeshes.RailBuildK).</summary>
+        public static void BedTracks(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> bld, Vector2 min, Vector2 max, List<(Vector2 p, float tor)> into)
+        {
+            into.Clear(); Load();
+            foreach (var w in ways)
+            {
+                if (!w.Drawn || w.tunnel || w.kind == KTram) continue;
+                if (w.max.x < min.x - 40f || w.max.y < min.y - 40f || w.min.x > max.x + 40f || w.min.y > max.y + 40f) continue;
+                Solve(map, trims, bld, w);
+                if (w.st == null) continue;
+                for (int i = 0; i < w.n; i++)
+                {
+                    if (w.st[i] != StDress || w.st[i + 1] != StDress) continue;
+                    var m = (w.p[i] + w.p[i + 1]) * 0.5f;
+                    if (m.x < min.x - 40f || m.y < min.y - 40f || m.x > max.x + 40f || m.y > max.y + 40f) continue;
+                    into.Add((m, Mathf.Max(w.tor[i], w.tor[i + 1])));
+                }
+            }
+        }
         public static bool NoTreeAt(Vector2 p) => On && HousesClearOn && rMap != null && (OnBed(rMap, rTrims, rBld, p) || OnSlopeMap(rMap, rTrims, rBld, p));
         public static bool OnTrack(Vector2 p)
         {

@@ -33,11 +33,11 @@ namespace PSXRacing.EditorTools
                 var trims = world.NodeTrims; var bld = world.Buildings;
                 CityRail.SolveAll(map, trims, bld);
                 float T = CityMeshes.TileSize;
-                var built = new Dictionary<(int, int), CityMeshes.TileMeshes>();
+                var built = new Dictionary<(int, int), CityMeshes.TileMeshes>(); var railV = new Dictionary<(int, int), (Vector3[], int[])>();
                 CityMeshes.TileMeshes TileOf(int tx, int tz)
                 {
                     if (built.TryGetValue((tx, tz), out var tm)) return tm;
-                    if (built.Count > 24) { foreach (var q in built.Values) if (q != null) { Object.DestroyImmediate(q.roads); if (q.ground != null) Object.DestroyImmediate(q.ground); } built.Clear(); }
+                    if (built.Count > 24) { foreach (var q in built.Values) if (q != null) { Object.DestroyImmediate(q.roads); if (q.ground != null) Object.DestroyImmediate(q.ground); } built.Clear(); railV.Clear(); }
                     return built[(tx, tz)] = CityMeshes.Build(map, trims, bld, tx, tz);
                 }
                 if (phases.Contains("line"))
@@ -99,12 +99,94 @@ namespace PSXRacing.EditorTools
                             }
                             Sheet(tm.roads, tm.roadSlots, "roads"); Sheet(tm.ground, tm.groundSlots, "ground"); Sheet(tm.kerbs, null, "kerbs");
                         }
+                        // ... and where nothing of the track is drawn at all: 20 cm steps along each rail, the railhead within 8 cm of the line
+                        int gone = 0; float g0 = 9f, g1 = -9f;
+                        for (float s = -2.5f; s <= 2.501f; s += 0.2f)
+                            for (int l = -1; l <= 1; l += 2)
+                            {
+                                bool seen = false; var p0 = q.p + q.d * s + new Vector2(-q.d.y, q.d.x) * (l * (CityRail.Gauge * 0.5f + CityRail.HeadW * 0.5f));
+                                foreach (var (tx, tz) in new[] { (ax, az), (bx, bz) })
+                                {
+                                    var tm = TileOf(tx, tz); if (tm == null || tm.rail == null || seen) continue;
+                                    var v = railV.TryGetValue((tx, tz), out var rv) ? rv : railV[(tx, tz)] = (tm.rail.vertices, tm.rail.triangles);
+                                    var loc = new Vector2(p0.x - tm.origin.x, p0.y - tm.origin.z);
+                                    for (int k = 0; k + 2 < v.Item2.Length && !seen; k += 3)
+                                    {
+                                        Vector3 A = v.Item1[v.Item2[k]], B = v.Item1[v.Item2[k + 1]], C = v.Item1[v.Item2[k + 2]];
+                                        if (Mathf.Abs(A.x - loc.x) > 30f || Mathf.Abs(A.z - loc.y) > 30f || Mathf.Abs(A.y - q.w.tor[q.i]) > 0.6f) continue;
+                                        for (float jx = -0.03f; jx <= 0.031f && !seen; jx += 0.03f)
+                                        {
+                                            var pl = loc + new Vector2(-q.d.y, q.d.x) * jx;
+                                            float den = (B.z - C.z) * (A.x - C.x) + (C.x - B.x) * (A.z - C.z); if (Mathf.Abs(den) < 1e-7f) continue;
+                                            float w1 = ((B.z - C.z) * (pl.x - C.x) + (C.x - B.x) * (pl.y - C.z)) / den, w2 = ((C.z - A.z) * (pl.x - C.x) + (A.x - C.x) * (pl.y - C.z)) / den, w3 = 1f - w1 - w2;
+                                            if (w1 < -1e-3f || w2 < -1e-3f || w3 < -1e-3f) continue;
+                                            if (Mathf.Abs(w1 * A.y + w2 * B.y + w3 * C.y - q.w.tor[q.i]) < 0.12f) seen = true;
+                                        }
+                                    }
+                                }
+                                if (!seen) { gone++; g0 = Mathf.Min(g0, s); g1 = Mathf.Max(g1, s); }
+                            }
+                        if (gone > 0) found["rail:MISSING"] = (g0, g1, 0f, gone);
                         if (found.Count == 0) continue;
                         bad++;
                         log.AppendLine(string.Format(inv, "  w{0} i{1} ({2:0.0}, {3:0.0}) cut {4:0.0} m:", q.w.id, q.i, q.p.x, q.p.y, q.deep));
                         foreach (var kv in found) { log.AppendLine(string.Format(inv, "      {0}: along {1:0.0} .. {2:0.0} m of the line, up to {3:+0.00;-0.00} m over the railhead, {4} probes", kv.Key, kv.Value.lo, kv.Value.hi, kv.Value.y, kv.Value.n)); string nn = kv.Key.Substring(kv.Key.LastIndexOf(' ') + 1); names.TryGetValue(nn, out int c0); names[nn] = c0 + 1; }
                     }
                     log.AppendLine($"  looked at {done}; something over the track at {bad}: " + string.Join(", ", names.Select(k => k.Key + " " + k.Value)));
+                }
+                if (phases.Contains("along"))
+                {
+                    // every 25 cm of each track within r of a point (PSX_J17_ALONG = "x,z,r"): which sheets stand over the bed's top, and where
+                    // no ballast is drawn
+                    var af = (System.Environment.GetEnvironmentVariable("PSX_J17_ALONG") ?? "").Split(','); var ac = new Vector2(float.Parse(af[0], inv), float.Parse(af[1], inv)); float ar = float.Parse(af[2], inv);
+                    var tri = new List<(Vector3 a, Vector3 b, Vector3 c, string nm)>();
+                    for (int tz = Mathf.FloorToInt((ac.y - ar) / T); tz <= Mathf.FloorToInt((ac.y + ar) / T); tz++)
+                        for (int tx = Mathf.FloorToInt((ac.x - ar) / T); tx <= Mathf.FloorToInt((ac.x + ar) / T); tx++)
+                        {
+                            var tm = TileOf(tx, tz); if (tm == null) continue;
+                            void Take(Mesh m, CityMeshes.Slot[] slots, string nm)
+                            {
+                                if (m == null) return; var v = m.vertices;
+                                for (int sm = 0; sm < m.subMeshCount; sm++)
+                                {
+                                    var tr = m.GetTriangles(sm); string key = $"{tx} {tz} {nm}:{(slots != null && sm < slots.Length ? slots[sm].ToString() : sm.ToString())}";
+                                    for (int k = 0; k + 2 < tr.Length; k += 3)
+                                    {
+                                        Vector3 A = v[tr[k]] + tm.origin, B = v[tr[k + 1]] + tm.origin, C = v[tr[k + 2]] + tm.origin;
+                                        if (Mathf.Min(A.x, Mathf.Min(B.x, C.x)) > ac.x + ar || Mathf.Max(A.x, Mathf.Max(B.x, C.x)) < ac.x - ar || Mathf.Min(A.z, Mathf.Min(B.z, C.z)) > ac.y + ar || Mathf.Max(A.z, Mathf.Max(B.z, C.z)) < ac.y - ar) continue;
+                                        tri.Add((A, B, C, key));
+                                    }
+                                }
+                            }
+                            Take(tm.roads, tm.roadSlots, "roads"); Take(tm.ground, tm.groundSlots, "ground"); Take(tm.kerbs, null, "kerbs"); Take(tm.rail, null, "rail"); Take(tm.barriers, null, "barriers");
+                        }
+                    foreach (var w in CityRail.Ways)
+                    {
+                        if (!w.Drawn || w.tunnel || w.p == null || w.st == null) continue;
+                        for (int i = 0; i < w.n; i++)
+                        {
+                            if ((w.p[i] - ac).magnitude > ar) continue;
+                            for (float t = 0f; t < 1f; t += 0.1f)
+                            {
+                                var c = Vector2.Lerp(w.p[i], w.p[i + 1], t); float tor = Mathf.Lerp(w.tor[i], w.tor[i + 1], t); var say = new SortedSet<string>(); bool stone = false;
+                                foreach (float l in new[] { -0.9f, -0.35f, 0.35f, 0.9f })
+                                {
+                                    var p = c + w.nrm[i] * l;
+                                    foreach (var (A, B, C, nm) in tri)
+                                    {
+                                        if (p.x < Mathf.Min(A.x, Mathf.Min(B.x, C.x)) || p.x > Mathf.Max(A.x, Mathf.Max(B.x, C.x)) || p.y < Mathf.Min(A.z, Mathf.Min(B.z, C.z)) || p.y > Mathf.Max(A.z, Mathf.Max(B.z, C.z))) continue;
+                                        float den = (B.z - C.z) * (A.x - C.x) + (C.x - B.x) * (A.z - C.z); if (Mathf.Abs(den) < 1e-7f) continue;
+                                        float w1 = ((B.z - C.z) * (p.x - C.x) + (C.x - B.x) * (p.y - C.z)) / den, w2 = ((C.z - A.z) * (p.x - C.x) + (A.x - C.x) * (p.y - C.z)) / den, w3 = 1f - w1 - w2;
+                                        if (w1 < -1e-4f || w2 < -1e-4f || w3 < -1e-4f) continue;
+                                        float y = w1 * A.y + w2 * B.y + w3 * C.y - tor;
+                                        if (nm.Contains("rail:")) { if (Mathf.Abs(y + CityRail.TorOverBed) < 0.06f) stone = true; continue; }
+                                        if (y > -CityRail.TorOverBed + 0.01f && y < 3.5f) say.Add($"{nm} {y:+0.0;-0.0}");
+                                    }
+                                }
+                                if (say.Count > 0 || !stone) log.AppendLine(string.Format(inv, "  w{0} i{1}+{2:0.0} st{3}/{4} ({5:0.0}, {6:0.0}) tor {7:0.00}{8}: {9}", w.id, i, t, w.st[i], w.st[i + 1], c.x, c.y, tor, stone ? "" : " NO BALLAST", string.Join(", ", say)));
+                            }
+                        }
+                    }
                 }
                 if (phases.Contains("houses"))
                 {

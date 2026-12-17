@@ -849,6 +849,7 @@ namespace PSXRacing.City
             // (JUNCTION-1217, PSX_CITY_JLEVEL) first the roads that meet are brought to one height, then the links are seated
             if (CityMeshes.StepFixOn) LevelJunctions(map);
             if (CityMeshes.StepFixOn) CloseSeats(map);
+            foreach (var kv in jlOrig) vsOrigProfile[kv.Key] = kv.Value;   // (the census reads new grade breaks against the profile before both)
             if (VsSeatClosedEdges > 0) perRound.Append($"; {VsSeatClosedEdges} branch edges put back on the host they follow ({VsSeatClosedStations} stations, up to {VsSeatClosedMax * 100f:0.0} cm; {VsSeatHeld} stations held by a deck or structure, {VsSeatRefused} edges with a station over {VsSeatCloseMaxM * 100f:0} cm off left whole) (STEPFIX)");
 
             // the census of what was drawn

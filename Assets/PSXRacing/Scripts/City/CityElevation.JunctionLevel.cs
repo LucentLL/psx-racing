@@ -46,6 +46,11 @@ namespace PSXRacing.City
         const float JlCrossM = 60f, JlCrossFall = 0.02f, JlLinkFall = 0.06f, JlBankFall = 1f / 6f;
         const float JlOpenFall = 0.045f;    // the cross fall of a median opening, over the ground between the two pavements
         const double JlSpring = 0.05, JlPin = 4.0;
+        /// <summary>How hard a contact may pull, in the grade break it makes: at a point the curvature turns by F / EI a metre, which the
+        /// line gate (|2 g(10 m) - g(20 m)|) reads as 33 F / EI. Over this many limits of the softer road the contact gives way (a few
+        /// centimetres stay) instead of putting a kink in the road. PSX_CITY_JLEVEL_PULL.</summary>
+        static readonly double JlPull = VsEnvF("PSX_CITY_JLEVEL_PULL", 1.5f);
+        static double JlStiff(CityMap.Edge e) { double lim = JlLimit(e); return System.Math.Min(20.0, System.Math.Max(0.6, 0.81 / (lim * lim))); }
 
         public enum JlKind : byte { Seat, Touch, Half, Cross }
         public struct JlContact
@@ -76,6 +81,8 @@ namespace PSXRacing.City
 
         /// <summary>Soft seats read by height (one surface), and those that are the HALF rule's (SeatOffAt).</summary>
         static readonly HashSet<long> jlByHeight = new HashSet<long>(), jlFree = new HashSet<long>();
+        /// <summary>The editor's census only: each moved road's profile as it was.</summary>
+        static readonly Dictionary<int, (float[] s, float[] y)> jlOrig = new Dictionary<int, (float[] s, float[] y)>();
         static bool JlHalf(CityMap.Edge e) => e.oneway && !e.link && !e.bridge && !e.tunnel && e.a != e.b && e.stS != null && e.length >= 4f;
         static bool JlPair(CityMap.Edge e, CityMap.Edge o) => o != e && JlHalf(e) && JlHalf(o) && Mathf.Abs(o.cls - e.cls) <= 1
             && (string.IsNullOrEmpty(e.name) || string.IsNullOrEmpty(o.name) ? o.cls == e.cls : e.name == o.name);
@@ -264,7 +271,7 @@ namespace PSXRacing.City
         // ------------------------------------------------------------------ the solve
         static void LevelJunctions(CityMap map)
         {
-            JlContacts.Clear(); JlMoved.Clear(); JlReport = "";
+            JlContacts.Clear(); JlMoved.Clear(); JlReport = ""; jlOrig.Clear(); jlByHeight.Clear(); jlFree.Clear();
             if (solveTrims == null || (!JunctionLevelOn && !JlListAlways)) return;
             var clock = System.Diagnostics.Stopwatch.StartNew();
             JlFindContacts(map);
@@ -366,7 +373,7 @@ namespace PSXRacing.City
             foreach (int ei in active)
             {
                 var e = map.edges[ei]; int n = e.stS.Length;
-                float lim = JlLimit(e); double EI = System.Math.Min(20.0, System.Math.Max(0.6, 0.81 / (lim * lim)));
+                double EI = JlStiff(e);
                 double ks = 4.0 / (JlLambdaM * JlLambdaM * JlLambdaM * (double)JlLambdaM) * (e.link ? 0.7 : e.cls >= 5 ? 8.0 : e.cls == 4 ? 5.0 : e.cls == 3 ? 2.5 : e.cls == 2 ? 1.5 : 1.0);
                 for (int k = 0; k + 1 < n; k++)
                 {
@@ -407,8 +414,9 @@ namespace PSXRacing.City
                 EndNow(e, k, out double d0, out double g0); EndNow(e, k + 1, out double d1, out double g1);
                 return (1 - 3 * x2 + 2 * x3) * d0 + L * (x - 2 * x2 + x3) * g0 + (3 * x2 - 2 * x3) * d1 + L * (x3 - x2) * g1;
             }
-            int rounds = 0;
-            for (int round = 0; round < 6; round++)
+            int rounds = 0, gave = 0;
+            var give = new double[C]; for (int i = 0; i < C; i++) give[i] = 1.0;
+            for (int round = 0; round < 8; round++)
             {
                 rounds++;
                 R.Back();
@@ -418,13 +426,23 @@ namespace PSXRacing.City
                     var c = JlContacts[i]; var e = map.edges[c.e]; var h = map.edges[c.h];
                     R.Begin();
                     Terms(e, JlSpan(e, c.s), c.s, 1.0, false); Terms(h, JlSpan(h, c.hs), c.hs, -1.0, false);
-                    R.End(JlSpring * c.w, (on[i] == 2 ? 0f : on[i] * c.allow) - c.off);
+                    R.End(JlSpring * c.w * give[i], (on[i] == 2 ? 0f : on[i] * c.allow) - c.off);
                 }
                 foreach (var kv in hold) { var e = map.edges[(int)(kv.Key >> 20)]; int i = (int)(kv.Key & 0xFFFFF); R.Begin(); End(e, i, 1.0, 0.0); R.End(JlPin, kv.Value); }
                 R.Solve(X);
-                int changed = 0;
+                int changed = 0; gave = 0;
                 for (int i = 0; i < C; i++)
                 {
+                    if (on[i] != 0)
+                    {
+                        // the pull it makes now, against the most it may
+                        var c0 = JlContacts[i]; var e0 = map.edges[c0.e]; var h0 = map.edges[c0.h];
+                        double miss = System.Math.Abs(c0.off + At(e0, c0.s) - At(h0, c0.hs) - (on[i] == 2 ? 0f : on[i] * c0.allow));
+                        double most = JlPull * 0.01 / 33.0 * System.Math.Min(JlStiff(e0) * JlLimit(e0), JlStiff(h0) * JlLimit(h0));
+                        double g1 = System.Math.Min(1.0, most / System.Math.Max(1e-12, JlSpring * c0.w * miss));
+                        if (System.Math.Abs(g1 - give[i]) > 0.15 * give[i]) changed++;
+                        give[i] = g1; if (g1 < 0.5) gave++;
+                    }
                     if (on[i] == 2) continue;
                     var c = JlContacts[i]; double r = c.off + At(map.edges[c.e], c.s) - At(map.edges[c.h], c.hs);
                     sbyte want = on[i];
@@ -475,11 +493,12 @@ namespace PSXRacing.City
                 for (int i = 0; i < ks2.Count; i++) { float d = (float)At(e, ks2[i]); ys[i] = e.YAt(ks2[i]) + d; if (Mathf.Abs(d) > Mathf.Abs(big)) big = d; }
                 if (Mathf.Abs(big) < 0.001f) continue;
                 for (int i = 0; i < e.stS.Length; i++) { float d = (float)At(e, e.stS[i]); if (Mathf.Abs(d) >= 0.005f) JlMoved.Add((ei, e.stS[i], d)); }
+                if (JlListAlways) jlOrig[ei] = ((float[])src.Clone(), (float[])(e.vY ?? e.stY).Clone());
                 e.vS = ks2.ToArray(); e.vY = ys; edges++;
                 if (Mathf.Abs(big) > Mathf.Abs(worst)) { worst = big; worstAt = $"e{ei}"; }
             }
             for (int n = 0; n < N; n++) if (dof[n] >= 0) map.nodeY[n] += (float)X[dof[n]][0];
-            JlReport = $"junction levels (JUNCTION-1217): {C} contacts; {active.Count} roads of {E} in reach, {vars} stations, {edges} moved (most {worst:+0.000;-0.000} m, {worstAt}); {hold.Count} stations held by a deck; {rounds} rounds, {R.Fill} numbers; find {msFind} ms, order {msOrder} ms, solve {msSolve - msOrder} ms, draw {clock.ElapsedMilliseconds - msFind - msSolve} ms";
+            JlReport = $"junction levels (JUNCTION-1217): {C} contacts; {active.Count} roads of {E} in reach, {vars} stations, {edges} moved (most {worst:+0.000;-0.000} m, {worstAt}); {hold.Count} stations held by a deck; {gave} contacts gave way; {rounds} rounds, {R.Fill} numbers; find {msFind} ms, order {msOrder} ms, solve {msSolve - msOrder} ms, draw {clock.ElapsedMilliseconds - msFind - msSolve} ms";
         }
 
         static int JlSpan(CityMap.Edge e, float s)

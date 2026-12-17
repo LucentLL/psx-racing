@@ -34,7 +34,7 @@ namespace PSXRacing.City
             CityRail.DrawnSurfaceY = RailDrawnSurfaceY; CityRail.DrawnTopY = RailDrawnTopY; CityRail.GroundTopY = RailGroundTopY; CityRail.DeckFloor = RailDeckFloor;
             CityRail.CutGround = RailCutGround; CityRail.CutThrough = RailCutThrough; CityRail.EarthQuad = RailEarthQuad; railMap = map;
             CityRail.InRoadK = null; CityRail.OutOfRoad = null;
-            if (CityRail.Round3) { RailBuildK(map, trims, min, max); CityRail.InRoadK = RailInK; CityRail.OutOfRoad = RailOutOfK; }
+            if (CityRail.Round3) { if (CityRail.HousesClearOn) CityRail.BedTracks(map, trims, buildings, min, max, railBeds); else railBeds.Clear(); RailBuildK(map, trims, min, max); CityRail.InRoadK = RailInK; CityRail.OutOfRoad = RailOutOfK; }
             railEarth[0].v.Clear(); railEarth[0].uv.Clear(); railEarth[0].t.Clear(); railEarth[1].v.Clear(); railEarth[1].uv.Clear(); railEarth[1].t.Clear();
             try { tm.rail = CityRail.BuildTile(map, trims, buildings, tm, min, max); RailEarthIn(map, trims, min, max); }
             finally
@@ -75,6 +75,17 @@ namespace PSXRacing.City
                 }
         }
 
+        static readonly List<(Vector2 p, float tor)> railBeds = new List<(Vector2, float)>(1024);
+        static bool RailRunsUnder(Vector2 p, Vector2 t, float half, float y)
+        {
+            foreach (var (q, tor) in railBeds)
+            {
+                if (tor > y - 2.4f) continue;
+                var d = q - p; float al = d.x * t.x + d.y * t.y, ac = d.x * t.y - d.y * t.x;
+                if (Mathf.Abs(al) < 4.5f && Mathf.Abs(ac) < half + 2f) return true;
+            }
+            return false;
+        }
         static void RailBuildK(CityMap map, Trims trims, Vector2 min, Vector2 max)
         {
             railK.Clear(); foreach (var l in railKGrid.Values) l.Clear();
@@ -110,6 +121,10 @@ namespace PSXRacing.City
                     if (i == 0) p -= t * RailRoadKeepM; else if (i == lStations.Count - 1) p += t * RailRoadKeepM;
                     Vector2 L = p + left * hl, R = p - left * hr;
                     float y = e.YAt(s);
+                    // (JUNCTION-1217, slide 25: a strip of grass half a metre wide over the left track under Beatties Ford Road) a road that
+                    // passes well OVER a track is no road at the track's level, on its deck or on the last metres of its approach: there the
+                    // track keeps its bed, its ties and its cut
+                    if (RailRunsUnder(p, t, hl, y)) { havePrev = false; continue; }
                     // two triangles a quad (a quad between two close stations on a bend can cross itself: a triangle cannot)
                     if (havePrev) { RailAddK(pL, L, R, 0.5f * (pY + y), min, max, M); RailAddK(pL, R, pR, 0.5f * (pY + y), min, max, M); }
                     pL = L; pR = R; pY = y; havePrev = true;
