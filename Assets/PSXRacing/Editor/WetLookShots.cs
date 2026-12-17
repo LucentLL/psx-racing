@@ -5,8 +5,10 @@ using System.Text;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using PSXRacing.LifeSim;
+using PSXRacing.OnFoot;
 
-namespace PSXRacing
+namespace PSXRacing.EditorTools
 {
     /// <summary>
     /// WET-LOOK-1217's one look (batch: -executeMethod PSXRacing.WetLookShots.Run). Writes Screenshots/wetlook/.

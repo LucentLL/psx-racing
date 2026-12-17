@@ -181,6 +181,12 @@ namespace PSXRacing
                 look = "A clean car in forest shade, under cloud, at dusk: the bonnet still mirrors trees and sky gaps, never matte.",
                 env = new[] { "PSX_PAINTALWAYS" }, members = new[] { "WetLook.PaintAlways" }, apply = () => WetLook.Push(),
             });
+            Register(new LabRow
+            {
+                id = "farkeep", group = LabGroup.Rain, name = "FAR WET KEEPS ITS LIGHT", when = LabWhen.Now,
+                look = "Damp road, dusk or night: rails, manhole lids and damp patches 60-150 m off stay their near brightness, no sky-blue glow.",
+                env = new[] { "PSX_FARKEEP" }, members = new[] { "WetLook.FarKeep" }, apply = () => WetLook.Push(),
+            });
             // ---- LIGHTS ---------------------------------------------------------
             Register(new LabRow
             {

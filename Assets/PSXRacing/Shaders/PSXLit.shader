@@ -3736,7 +3736,7 @@ Shader "PSX/Lit"
                     float3 Nw = N;
                     if (_PSXRain2.x > 0.5) Nw = PSXRain2Normal(N);
                     float3 R = reflect(-V, Nw);
-                    float fres = PSXWetFresnel(N, V);
+                    float fres = PSXWetFresnelAt(N, V, eyeDist);   // (wet-look-1217: FAR KEEPS ITS LIGHT, PSXWet.cginc)
                     // The sky in the water is the sky (adapted, not exposed);
                     // the lamps' and beams' streaks are their light (exposed).
                     // On a PC with REFLECTIONS on, the "PSXWetSSR" pass below

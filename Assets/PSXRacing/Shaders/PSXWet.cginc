@@ -276,7 +276,10 @@ float3 PSXRoadCoverAlbedo(float3 albedo, float wetMask, float3 N, float3 wpos, f
 // (a crown's crossfall, a grade). A full deck (rain) stays full: the pools are RAIN 2's. The tyres' grip still
 // reads the old patches (RoadSurface.Patch). _PSXWetLook.x 1 = NEW (unset 0 = the old patches).
 #include "PSXWetLook.cginc"
-#define DAMP_VAR        0.70   // the field's swing, x water x (1 - water) x 2: +-0.17 at a damp 0.45
+#define FARKEEP_NEAR    25.0   // (FAR KEEPS ITS LIGHT, PSX/Lit's wet branch) from here...
+#define FARKEEP_FAR     70.0   //   ...to here a film's Fresnel rise is held...
+#define FARKEEP_FRES    0.22   //   ...to at most this (Schlick at ~75 degrees: a road 4 m off from a 1.2 m eye)
+#define DAMP_VAR       0.70   // the field's swing, x water x (1 - water) x 2: +-0.17 at a damp 0.45
 #define DAMP_SHED       0.30   // how much drier a shedding face is (x the deck's room to dry)
 float PSXDampShare(float water, float3 N, float2 xz)
 {
@@ -330,6 +333,24 @@ float PSXWetAmount(float wetMat, float3 N, float3 wpos, float eyeDist)
 float PSXWetFresnel(float3 N, float3 V)
 {
     return WET_F0 + (1.0 - WET_F0) * pow(1.0 - saturate(dot(N, V)), 5.0);
+}
+
+// FAR KEEPS ITS LIGHT (wet-look-1217, LAB row "farkeep"; the owner, PC128: "Why do certain distant objects glow
+// with the color of the sky when too far from player? ... railroad tracks and sewage manholes"). A film of water
+// seen ever flatter goes to a full mirror of the sky (Schlick), and far off every wet face - a rail head, a lid,
+// a damp patch - is seen at a few degrees: the sky's colour, brighter than the same face a few metres off. A thin
+// film on rough asphalt or iron does not mirror like a lake: past FARKEEP_NEAR its rise is held to FARKEEP_FRES;
+// a standing pool (RAIN 2's PSXR2Pool, set by PSXWetAmount's caller first) keeps the whole mirror. Both passes
+// (PSX/Lit's sky, PSXWetSSR's world) read this, so the trade stays exact.
+float PSXWetFresnelAt(float3 N, float3 V, float eyeDist)
+{
+    float fres = PSXWetFresnel(N, V);
+    if (_PSXWetLook.z > 0.5)
+    {
+        float farW = smoothstep(FARKEEP_NEAR, FARKEEP_FAR, eyeDist) * (1.0 - saturate(PSXR2Pool * 2.0));
+        fres = lerp(fres, min(fres, FARKEEP_FRES), farW);
+    }
+    return fres;
 }
 
 // The sky in the water: the hour's own sky through the paint's lookup,
