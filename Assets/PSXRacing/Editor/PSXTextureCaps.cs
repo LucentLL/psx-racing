@@ -63,6 +63,7 @@ namespace PSXRacing.EditorTools
         /// else keeps the PSX point filter.</summary>
         public static UnityEngine.FilterMode FilterFor(string assetPath) =>
             assetPath.EndsWith("/Art/City/Signs/CityGuide.png") || IsFarLand(assetPath) || assetPath.EndsWith("/Art/LakeLure/lure_signs2.png")
+            || IsStageRoad(assetPath)
                 ? UnityEngine.FilterMode.Trilinear : UnityEngine.FilterMode.Point;
 
         /// <summary>THE STAGE HORIZON (2026-11-09): the land a PC stage draws
@@ -71,8 +72,19 @@ namespace PSXRacing.EditorTools
         /// with mips, like the sky it stands against.</summary>
         public static bool IsFarLand(string assetPath) => assetPath.Contains("/Gen/FarLand_");
 
+        /// <summary>
+        /// (STAGE-1217, owner slide 2: "Roads with stretch marks") A STAGE ROAD's texture (city_road_track_*, the
+        /// Lake Lure pale one too): 40 texels a metre of aggregate grain, point-sampled and unmipped, aliased into
+        /// long curved streaks down every bend a few car lengths ahead (the city's streets wear the HD road base on
+        /// PC; the stage ribbon reads this sheet). Trilinear with mips, aniso 4: even asphalt to the distance.
+        /// PSX_STAGEROADMIPS=0: point and unmipped as before (an import setting: the stage scenes need no rebuild,
+        /// the textures re-import).
+        /// </summary>
+        public static bool IsStageRoad(string assetPath) =>
+            System.Environment.GetEnvironmentVariable("PSX_STAGEROADMIPS") != "0" && assetPath.Contains("/Art/City/city_road_track_");
+
         public static bool MipsFor(string assetPath) =>
-            IsFarLand(assetPath) ||
+            IsFarLand(assetPath) || IsStageRoad(assetPath) ||
             assetPath.Contains("/Art/City/Facade/city_facade_atlas") ||
             // the guide signs' letters: without mips a legend 200 m off sparkles
             assetPath.EndsWith("/Art/City/Signs/CityGuide.png") ||

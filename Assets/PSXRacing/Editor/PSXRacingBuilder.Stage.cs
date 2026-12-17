@@ -393,6 +393,7 @@ namespace PSXRacing.EditorTools
         {
             stageDemLoaded = false;
             demNear = demFar = demWide = null;
+            sideRoads = null; sideHash = null; sideMouth = null;
             demWideMeta = null;
             surfNear = null;
             beachOn = false;
@@ -472,6 +473,7 @@ namespace PSXRacing.EditorTools
             // The road's cross-section (PSXRacingBuilder.Bank): before any
             // height beside the road is asked for.
             LoadStageBank(stageWp);
+            StageSideRoadsLoad();   // the real roads that meet the route (PSXRacingBuilder.StageSideRoads.cs; none without a file)
             StageWorldLoad();   // the stage's world file (lake, river, town): its river carve and street bench (PSXRacingBuilder.StageRiver.cs)
             BeachPrepare();     // the Bogue Banks dunes and coast ground (PSXRacingBuilder.Beach.cs; off everywhere else)
 
@@ -766,7 +768,8 @@ namespace PSXRacing.EditorTools
         /// slope through a bridge span, where the deck carries the road and
         /// the mountainside is allowed to fall away underneath.
         /// </summary>
-        static float StageGroundHeightAt(float x, float z)
+        static float StageGroundHeightAt(float x, float z) => SideRoadGround(x, z, StageRaceGroundAt(x, z));   // + the side roads' own grading
+        static float StageRaceGroundAt(float x, float z)
         {
             float dem = StageDemY(x, z) + BeachDuneLift(x, z);   // + the Bogue foredune (0 elsewhere)
             // The roadside plan is what the field is graded to. PlanStageRoadside
@@ -1855,6 +1858,7 @@ namespace PSXRacing.EditorTools
             for (int i = 0; i < n; i++) right[i] = RightAt(pts, i);
             bool Tube(int i) => hasTunnels && tunnelIn != null && i < tunnelIn.Length && tunnelIn[i];
             var across = new List<float>();
+            SideRoadLatticeSamples(visit);   // and under every side road's pavement (PSXRacingBuilder.StageSideRoads.cs)
 
             // A route's END PADS (BuildStageEndPads): their core is a designed
             // surface like the tarmac, held the same margin over the lattice.
@@ -2111,6 +2115,7 @@ namespace PSXRacing.EditorTools
             rsCutGraded = rsCutHold = rsCutFaced = null;
             rsRight = null; rsReason = null;
             rsWallRuns = null; rsBankRuns = null; rsBankTop = null;
+            fenceE = null;
         }
 
         // ------------------------------------------------------------------
@@ -2279,7 +2284,7 @@ namespace PSXRacing.EditorTools
         static float CutCrestE(int s, int st) =>
             rsCutGraded != null && rsCutGraded[s][st]
                 ? CutToeE + CutRiseDy(s, st) / RoadsideRules.BackSlope
-                : CutToeE + Mathf.Max(0f, rsFaceH[s][st] - BankPlinth) * BankBatter;
+                : CutToeE + CutFaceRun(st, rsFaceH[s][st]);
 
         /// <summary>The land an open section has to meet at e, tarmac-relative:
         /// the DEM along the station's right vector, no higher than the bench.
@@ -2418,7 +2423,7 @@ namespace PSXRacing.EditorTools
             float h = 0f;
             for (int it = 0; it < 6; it++)
             {
-                float probe = RoadWidth * 0.5f + CutToeE + Mathf.Max(0f, h - BankPlinth) * BankBatter + 1f;
+                float probe = RoadWidth * 0.5f + CutToeE + CutFaceRun(i, h) + 1f;
                 float px = pts[i].x + right.x * side * probe;
                 float pz = pts[i].z + right.z * side * probe;
                 h = Mathf.Clamp(StageDemY(px, pz) - (pts[i].y + BankEdge(i, side)), 0f, BankMaxH);
@@ -2564,6 +2569,7 @@ namespace PSXRacing.EditorTools
                     waterBy[si][i] = WaterBeside(pts, i, sd);
                 }
             }
+            SideMouthStations(cutBy, demCriticalBy, waterBy);   // a side road's mouth: no face, no fall, no water (StageSideRoads.cs)
             // Rails the real road has (SurveyedRails), per side.
             var surveyedBy = SurveyedRails(n);
             // Stations the walk over the built section found critical that the
@@ -2597,6 +2603,7 @@ namespace PSXRacing.EditorTools
                 openM = cutM = 0f;
                 flaredOpen = flaredRock = 0;
                 wallsTooTight = squaredEnds = rockFlarePockets = cutGapsFilled = squaredNearLeg = flareFaced = 0;
+                railBendAdded = railGapAdded = railLeadAdded = 0;
                 catches.Clear();
 
                 for (int s = 0; s < 2; s++)
@@ -2674,7 +2681,8 @@ namespace PSXRacing.EditorTools
 
                     var want = new bool[n];
                     for (int i = 0; i < n; i++) want[i] = reason[i] != 0;
-                    LureMouthGaps(s, want, reason);   // a mapped side road through a mapped rail (Lake Lure: PSX_LURE_MOUTHGAP)
+                    if (RailRuns1217) RailRunRule(pts, side, want, reason, tube, tentBank);
+                    LureMouthGaps(s, want, reason);  // a mapped side road through a mapped rail (Lake Lure: PSX_LURE_MOUTHGAP)
                     // NO STONE IN ANOTHER STRETCH'S KERB BAND. On a hairpin's
                     // tight inside the wall line comes round toward the turn's
                     // centre, and the road coming round the other side of the
@@ -2682,6 +2690,7 @@ namespace PSXRacing.EditorTools
                     // would stand in that road's kerb band is left unwalled
                     // (tightCut), and the run it ends ends square there.
                     var tightCut = new bool[n];
+                    SideMouthRails(s, want, reason);   // no rail across a side road's mouth (StageSideRoads.cs)
                     for (int i = 0; i < n; i++)
                     {
                         if (!want[i] || deck[i] || (!Loop && (i < 3 || i > n - 4))) continue;
@@ -3044,6 +3053,7 @@ namespace PSXRacing.EditorTools
                 (stillCritical > 0
                     ? $", and {stillCritical} more on its last pass that this plan does NOT wall (raise StageWarrantPasses)."
                     : "."));
+            RoadsideCensus1217(pts);
         }
 
         /// <summary>
@@ -3088,7 +3098,7 @@ namespace PSXRacing.EditorTools
                 }
                 for (int i = 0; i < n; i++)
                 {
-                    if (built[s][i] || (near != null && !near[i]) || GradedKind(s, i) != Roadside.Open) continue;
+                    if (built[s][i] || SideMouthAt(s, i) || (near != null && !near[i]) || GradedKind(s, i) != Roadside.Open) continue;
                     if (!BuiltSectionCritical(pts, i, side, ys, vertexY)) continue;
                     built[s][i] = true;
                     found++;
@@ -3367,8 +3377,8 @@ namespace PSXRacing.EditorTools
                     Vector2[] lastRing = null;
                     for (int it = 0; it < 2; it++)
                     {
-                        float crestE = CutToeE + Mathf.Max(0f, h - BankPlinth) * BankBatter;
-                        var ring = BankTopRing(pts, i, side, Mathf.Max(h, RoadLift), crestE, keep, false, false);
+                        float crestE = CutToeE + CutFaceRun(i, h);
+                        var ring = BankTopRing(pts, i, side, Mathf.Max(h, RoadLift), crestE, keep, false, false, climb: CutClimbAt(i));
                         lastRing = ring;
                         Vector2 far = ring[ring.Length - 1];
                         float y1 = Mathf.Min(ring[1].y, far.y + (far.x - ring[1].x) * RoadsideRules.TraversableSlope);
@@ -3416,10 +3426,10 @@ namespace PSXRacing.EditorTools
                         // the coarse grid read here before that solve (a top read
                         // 1.3 m over the road there lay 0.1-0.3 m over it built,
                         // Chimney Rock wp 710-712).
-                        float crestNow = CutToeE + Mathf.Max(0f, h - BankPlinth) * BankBatter;
+                        float crestNow = CutToeE + CutFaceRun(i, h);
                         ringOnField = true;
                         Vector2[] builtRing;
-                        try { builtRing = BankTopRing(pts, i, side, h, crestNow, rsRelease[s][i], false, faced: true); }
+                        try { builtRing = BankTopRing(pts, i, side, h, crestNow, rsRelease[s][i], false, climb: CutClimbAt(i), faced: true); }
                         finally { ringOnField = false; }
                         if (builtRing.Length > 1 && builtRing[builtRing.Length - 1].x >= behindE)
                             for (int q = 1; q < builtRing.Length; q++)
@@ -3898,6 +3908,7 @@ namespace PSXRacing.EditorTools
             int rowsMet = 0;
             for (int end = 0; end < 2; end++)
             {
+                if (SideRoadGoesOn(end)) continue;   // the real road goes on there (PSXRacingBuilder.StageSideRoads.cs)
                 EndPadFrame(pts, end, out Vector3 o, out Vector3 fwd, out Vector3 rt, out float y0, out float g);
                 var verts = new List<Vector3>();
                 var uvs = new List<Vector2>();
@@ -7035,6 +7046,7 @@ namespace PSXRacing.EditorTools
         {
             rockLedges.Clear();
             rockLedgeKind.Clear();
+            ForestBankReset();
             reliefChords = reliefTris = 0;
             cliffPlaces.Clear();
             cliffsPlaced = 0;
@@ -7076,7 +7088,9 @@ namespace PSXRacing.EditorTools
                 banked += run.stations.Length;
             }
             // PC: boulders and outcrops on the steep forest slopes by the road
-            if (PCContent) PlaceBoulders(pts, root.transform);
+            if (PCContent) { PlaceBoulders(pts, root.transform); PlaceBankRocks(root.transform); }
+            if (forestBanks > 0)
+                Log($"Forest banks (PSX_FORESTBANK): {forestBanks} low cuts, {forestBankM:0} m, as the forest floor running down ({forestBankTris} tris), {bankSpots.Count} places for grass, fern, litter and stones, {bankRocks} rocks.");
             Log($"Stage cut banks: {runs} runs closing {banked * Spacing:0} m of uphill shoulder, " +
                 "each with a solid rock top over its released hillside; " +
                 $"{wallSolidCount - solids0} rock-face solid(s), {wallSolidM - solidM0:0} m of collider face.");
@@ -7373,13 +7387,13 @@ namespace PSXRacing.EditorTools
                 }
                 else
                 {
-                    float plinth = Mathf.Min(h, BankPlinth);
-                    float crestE = CutToeE + (h - plinth) * BankBatter;
+                    float plinth = Mathf.Min(h, CutPlinthAt(i));
+                    float crestE = CutToeE + CutFaceRun(i, h);
                     toe[k] = atToe; toe[k].y = Y(i) - 0.5f;
                     plinthTop[k] = atToe; plinthTop[k].y = Y(i) + plinth;
                     crest[k] = pts[i] + outw * (half + crestE);
                     crest[k].y = Y(i) + h;
-                    ring = BankTopRing(pts, i, side, h, crestE, rel[k], held[k], faced: true);
+                    ring = BankTopRing(pts, i, side, h, crestE, rel[k], held[k], climb: CutClimbAt(i), faced: true);
                 }
 
                 if (k > 0)
@@ -7603,6 +7617,13 @@ namespace PSXRacing.EditorTools
                     og.isStatic = true;
                 }
                 oldSolids.SetActive(false);
+            }
+
+            // PC: a low cut in the woods is the forest floor running down (PSXRacingBuilder.ForestBank)
+            if (grassy && ForestBankOn)
+            {
+                BuildForestBank(pts, parent, no, side, st, hh, toe, plinthTop, crest, outwAt, facedAt, tVerts, M, topMat);
+                return;
             }
 
             // PC: the Meadow pack's cliffs along the faced stations (PSXRacingBuilder.Cliffs)
@@ -8216,7 +8237,11 @@ namespace PSXRacing.EditorTools
             float e = foot.d - RoadWidth * 0.5f, clear;
             switch (rsKind[s][st])
             {
-                case Roadside.Open: clear = rsCatchE[s][st]; break;
+                case Roadside.Open:
+                    clear = rsCatchE[s][st];
+                    // (PSX_FENCE2) a fence fronts open ground: the meadow strip behind it is clear
+                    if (Fence2 && fenceE != null && st < fenceE[s].Length && fenceE[s][st] > 0f) clear = Mathf.Max(clear, fenceE[s][st] + FenceMeadowM);
+                    break;
                 case Roadside.Walled:
                     clear = rsWallE[s][st] + StageWallFaceIn + StageWallDrawThick + StagePostGap + StagePostW;
                     // A buried terminal is graded open out to its catch.
@@ -8312,8 +8337,9 @@ namespace PSXRacing.EditorTools
             var mfChunks = new List<MeshForest.Chunk>();
             var mfInst = new List<Vector4>();
             var mfScaleVar = new List<Vector2>();
-            int meshTrees = 0, understory = 0, extraCanopy = 0, coverN = 0, debrisN = 0, ledgeN = 0, cliffN = 0, fenceN = 0;
-            int coniferModels = 0;
+            int meshTrees = 0, understory = 0, extraCanopy = 0, coverN = 0, bankPlantN = 0, debrisN = 0, ledgeN = 0, cliffN = 0, fenceN = 0;
+            int coniferModels = 0, cardTrees = 0;
+            bool conifersAsModels = kit != null && kit.conifer != null && System.Array.Exists(kit.conifer, f => f != null);
             var coniferBySpecies = new Dictionary<int, int>();
             var coniferCardsAB = new List<Renderer>();
             ResetPlantFit();
@@ -8474,7 +8500,8 @@ namespace PSXRacing.EditorTools
                             if (edgeForm && foot.s0 >= 0 && foot.s1 < stageWp.Count)
                                 yaw = EdgeYawToward(wx, wz, Vector3.Lerp(stageWp[foot.s0], stageWp[foot.s1], foot.t), yaw);
                         }
-                        bool asMesh = kit != null && (!sp.conifer || coniferVi >= 0);   // the bare late-fall species too: a winter beech is bare
+                        // (ALIGN-1217: no tree card in the near band on PC - a conifer its own model cannot stand for is a broadleaf model)
+                        bool asMesh = kit != null && (!sp.conifer || coniferVi >= 0 || conifersAsModels);   // the bare late-fall species too: a winter beech is bare
                         // THE TREE'S SITE once the solids rule has had it (PlantClear):
                         // moved out from the road, shortened, or - a mesh tree - swapped
                         // for a smaller kind, which then has no card and no trunk
@@ -8564,6 +8591,7 @@ namespace PSXRacing.EditorTools
                             var cfit = FitCard(ref tx, ref tz, ref tGround, ref h, sp.conifer ? 0.62f : 1f, sp.conifer ? 0.10f : 0.28f, yaw,
                                                (px, pz) => CardGroundAt(px, pz, deckOver));
                             if (cfit == PlantFit.Dropped) continue;
+                            cardTrees++;
                         }
                         var basePos = new Vector3(tx - ox, tGround - 0.25f, tz - oz);
                         // (conifer models: the same card again in the A/B chunk - MeshForest.ConiferCardsAB draws the
@@ -8607,6 +8635,7 @@ namespace PSXRacing.EditorTools
 
                 if (kit != null) AddGroundCover(kit, ox, oz, NearChunk, mfInst, mfScaleVar, ref coverN, ref ySum);
                 if (kit != null) AddDebris(kit, ox, oz, NearChunk, mfInst, mfScaleVar, mfTilt, ref debrisN, ref ySum);
+                if (kit != null) AddBankPlants(kit, ox, oz, NearChunk, mfInst, mfScaleVar, mfTilt, ref bankPlantN, ref ySum);
                 if (kit != null) AddLedgePlants(kit, ox, oz, NearChunk, mfInst, mfScaleVar, ref ledgeN, ref ySum);
                 if (kit != null) AddCliffs(ox, oz, NearChunk, mfInst, mfScaleVar, ref cliffN, ref ySum);
                 if (kit != null) AddFences(ox, oz, NearChunk, mfInst, mfScaleVar, ref fenceN, ref ySum);
@@ -8707,7 +8736,7 @@ namespace PSXRacing.EditorTools
             Log(PlantFitLine());
             Log($"Stage forest: {planted} trees in {chunks} chunks " +
                 $"({underDeck} under bridge decks, {cliffSkip} sites left bare as cliff), " +
-                $"{trunks.Count} trunks in the table; {reseatedOnFill} site(s) stood on a fill tail over the land.");
+                $"{trunks.Count} trunks in the table; {reseatedOnFill} site(s) stood on a fill tail over the land; {cardTrees} of the trees are crossed cards (PC: must be 0).");
         }
 
         // ---- THE FAR FOREST (owner, 2026-11-02, playing the PC build:

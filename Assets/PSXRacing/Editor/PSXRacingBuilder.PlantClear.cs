@@ -246,10 +246,10 @@ namespace PSXRacing.EditorTools
                             float eB = sign * u - roadHalf, yB = y - (wpY + BankEdge(st, sign));
                             // (a plant on the rock top is rooted in it too: its sunk
                             // foot must not show below the crest either)
-                            bool inRock = eB > CutFaceE(Mathf.Clamp(yB, 0f, faceH)) + 0.05f;
+                            bool inRock = eB > CutFaceE(Mathf.Clamp(yB, 0f, faceH), st) + 0.05f;
                             if (!inRock) continue;
                             float b0 = y0 - (wpY + BankEdge(st, sign));
-                            if (b0 < faceH - 0.05f && eLo < CutFaceE(Mathf.Clamp(b0, 0f, faceH)) + 0.02f) return 4;
+                            if (b0 < faceH - 0.05f && eLo < CutFaceE(Mathf.Clamp(b0, 0f, faceH), st) + 0.02f) return 4;
                         }
                     }
                 }
@@ -260,7 +260,7 @@ namespace PSXRacing.EditorTools
         /// <summary>A faced cut's face at <paramref name="yy"/> over the waypoint
         /// plane, in metres past the tarmac edge: the vertical plinth, then the
         /// batter.</summary>
-        static float CutFaceE(float yy) => CutToeE + Mathf.Max(0f, yy - BankPlinth) * BankBatter;
+        static float CutFaceE(float yy, int st) => CutToeE + CutFaceRun(st, yy);
 
         /// <summary>A smaller kind to try in place of a plant, and its scales.</summary>
         struct PlantSwap { public int[] pool; public float s0, s1; }

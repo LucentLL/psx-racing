@@ -878,6 +878,7 @@ namespace PSXRacing.EditorTools
             BuildBridges(waypoints, pathGO.transform);
             BuildStartLine(waypoints, pathGO.transform);
             if (def.stage) BuildStageWorld(waypoints, pathGO.transform);   // lake, river, town from <pre>_world.json (StageRiver.cs / StageTown.cs)
+            if (def.stage) BuildStageSideRoads(waypoints, pathGO.transform);   // the real roads that meet the route, from <pre>_side.json (StageSideRoads.cs)
             if (def.stage) BuildLandmarkRocks(waypoints, pathGO.transform);   // the Linn Cove granite from <pre>_rocks.json (LandmarkRocks.cs), before the forest
             if (def.stage && theme.stageForest) BuildStageForest(waypoints, pathGO.transform);
             else BuildScenery(waypoints, pathGO.transform);
@@ -2009,12 +2010,43 @@ namespace PSXRacing.EditorTools
                 Log($"WARN: {name} has {bad}/{m.vertexCount} zero-length normals — " +
                     "opposite-winding duplicate triangles cancel in RecalculateNormals.");
             m.RecalculateBounds();
+            if (LabBundleOn) return LabBundleAdd(m, name);
             string p = GenDir + "/" + name + ".asset";
             var existing = AssetDatabase.LoadAssetAtPath<Mesh>(p);
             if (existing != null) AssetDatabase.DeleteAsset(p);
             AssetDatabase.CreateAsset(m, p);
             return m;
         }
+
+        /// <summary>
+        /// LAB BUILDS ONLY (PSX_LAB_BUNDLE=1, default off): the meshes of a stage go into a few binary assets
+        /// (Generated/LAB_(id)_(part).asset) instead of a file of its own. A stage is 2-6 thousand mesh files, and on a slow disk
+        /// each one costs the editor about a second (an import, a .meta, a journal write): 40 minutes of a stage build was
+        /// that. The scene, its looks and its colliders are the same; the old scene's own files are left alone. Never set
+        /// it for the shipping scene pass (the player would load a whole stage's meshes to show one).
+        /// </summary>
+        internal static bool LabBundleOn = Environment.GetEnvironmentVariable("PSX_LAB_BUNDLE") == "1";
+        static LabMeshBundle labBundleMain; static string labBundleFor; static int labBundleN;
+        const int LabBundlePart = 400;                       // meshes a file
+        static Mesh LabBundleAdd(Mesh m, string name)
+        {
+            m.name = name;
+            string venue = track != null ? track.id : "shared";
+            if (labBundleFor != venue || labBundleMain == null) { labBundleFor = venue; labBundleN = 0; }
+            if (labBundleN % LabBundlePart == 0)
+            {
+                string path = GenDir + "/LAB_" + venue + "_" + labBundleN / LabBundlePart + ".asset";
+                AssetDatabase.DeleteAsset(path);
+                labBundleMain = ScriptableObject.CreateInstance<LabMeshBundle>();
+                labBundleMain.venue = venue; labBundleMain.part = labBundleN / LabBundlePart;
+                AssetDatabase.CreateAsset(labBundleMain, path);
+            }
+            labBundleN++;
+            AssetDatabase.AddObjectToAsset(m, labBundleMain);
+            return m;
+        }
+        /// <summary>A new build of the same venue starts a new bundle.</summary>
+        internal static void LabBundleReset() { labBundleMain = null; labBundleFor = null; }
 
         /// <summary>Is metre <paramref name="m"/> of this venue's lap on the
         /// Blue Ridge Parkway: the whole venue (Theme.parkway) or one of a
@@ -2179,7 +2211,7 @@ namespace PSXRacing.EditorTools
             // How long since this venue was resurfaced: the city's own hash on
             // the first waypoint, so a circuit and the streets outside it are
             // aged by the same rule and the answer is the same on every build.
-            bool fresh = pts.Count > 0 && CityMeshes.IsFresh(new Vector2(pts[0].x, pts[0].z));
+            bool fresh = pts.Count > 0 && StageFresh(pts);
             var tarmacSurf = fresh ? CityMeshes.Surface.AsphaltNew : CityMeshes.Surface.AsphaltOld;
             var deckSurf = fresh ? CityMeshes.Surface.ConcreteNew : CityMeshes.Surface.ConcreteOld;
 

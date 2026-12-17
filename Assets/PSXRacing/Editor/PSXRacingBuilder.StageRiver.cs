@@ -72,6 +72,10 @@ namespace PSXRacing.EditorTools
             if (!File.Exists(path)) return;
             world = JsonUtility.FromJson<WorldData>(File.ReadAllText(path));
             worldPath = path;
+            // (ALIGN-1217) a side road laid whole from <pre>_side.json has its mouth there: only the drives too small for
+            // that file keep this one's short mouths
+            if (sideRoads != null && world.stage == StagePrefix && world.roads != null)
+                world.roads = Array.FindAll(world.roads, r => !sideRoads.Exists(q => Mathf.Abs(q.r.st - r.st) < 10f && q.r.side == -r.side || q.joined && Mathf.Abs(q.r.st2 - r.st) < 10f && q.r.side2 == -r.side));
             int carved = 0;
             if (WorldSwitch("PSX_LURE_WATER") && world.carve != null && world.carve.idx != null && demNear != null)
                 for (int k = 0; k < world.carve.idx.Length; k++)
@@ -155,6 +159,7 @@ namespace PSXRacing.EditorTools
         // ------------------------------------------------------------ keep-out
         internal static bool StageKeepOut(float x, float z)
         {
+            if (SideRoadKeepOut(x, z)) return true;   // a road that meets the route (PSXRacingBuilder.StageSideRoads)
             if (LandmarkKeepOut(x, z)) return true;   // a Linn Cove block (PSXRacingBuilder.LandmarkRocks)
             if (T3KeepOut(x, z)) return true;         // (tunnel2) a portal's stone, its hill's rock ledges and boulders
             if (worldKeep == null) return false;
