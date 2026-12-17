@@ -159,7 +159,11 @@ async function bake(pre) {
   for (const p of pts) { try { await lidar.prepare([p]); ok.push(p); } catch { miss++; } }
   const sampleXZ = (x, z) => { const ll = proj.toLL(x, z); try { const h = lidar.sample(ll.lat, ll.lon); if (Number.isFinite(h)) return h; } catch { } return ground(x, z) + json.baseM; };
   const roads = [];
+  const taken = new Map();                                  // map nodes of the roads already laid (the bigger ones first)
   for (const a of kept) {
+    // two side roads that meet each other: the smaller one ends on the bigger one's edge (a ramp that becomes the road it leads to)
+    a.meet = null;
+    for (let k = 1; k < a.path.length; k++) { const o = taken.get(a.path[k].k); if (o) { a.path = a.path.slice(0, k + 1); a.joins = null; a.meet = o; break; } }
     let line = resample(a.path.map(p => ({ x: p.x, z: p.z })), SP);
     if (a.joins && lenOf(line) % SP > 1) line.push({ x: a.joins.x, z: a.joins.z });
     if (line.length < 6) { dropFor('too short to lay'); continue; }
@@ -195,7 +199,8 @@ async function bake(pre) {
     y = y.map((v, i) => v + c0 * (1 - smooth01((i * SP - 4) / 30)) + (end2 ? cE * (1 - smooth01(((M - 1 - i) * SP - 4) / 30)) : 0));
     // where it ends
     let end = end2 ? 'comes back to the route' : 'its real end', cut = M;
-    if (!end2) {
+    if (a.meet) { end = 'meets ' + (a.meet.name || a.meet.cls); cut = Math.max(0, M - Math.round((a.meet.w / 2 - 0.6) / SP)); }
+    else if (!end2) {
       // it must not run back into the route's own roadside, or under / over it
       for (let i = 8; i < M; i++) if (rd[i] < 13 && i * SP > 30 && rd[i] < rd[i - 1]) { let far = false; for (let k = 2; k < i; k++) if (rd[k] > 22) far = true; if (far) { cut = i - 3; end = 'before it comes back beside the route'; break; } }
       // out of sight from the race road: the trees stand outside 9 m of either road's middle
@@ -216,7 +221,15 @@ async function bake(pre) {
       for (let i = Math.floor(MIN_M / SP), run = 0; i < cap; i++) { run = sees(i) ? 0 : run + 1; if (run >= 6) { hid = i; break; } }
       if (hid > 0) { cut = hid + 1; end = 'out of sight'; } else if (cut > cap) { cut = cap; end = '320 m on'; }
     }
-    if (cut < 6) { dropFor('too short to lay'); continue; }
+    // one that crosses another with no junction in the map is a bridge over it: the smaller one stops short of it (no bridge is built)
+    for (const o of roads) {
+      if (cut < 6 || a.meet && o === a.meet.rec) continue; const m2 = o.y.length;
+      for (let i = 3; i + 1 < cut; i++) { const A = line[i], B2 = line[i + 1]; let hit = false;
+        for (let k = 0; k + 1 < m2 && !hit; k++) { const cx = o.xz[2 * k], cz = o.xz[2 * k + 1], ex = o.xz[2 * k + 2], ez = o.xz[2 * k + 3], D = (B2.x - A.x) * (ez - cz) - (B2.z - A.z) * (ex - cx); if (!D) continue;
+          const u = ((cx - A.x) * (ez - cz) - (cz - A.z) * (ex - cx)) / D, v = ((cx - A.x) * (B2.z - A.z) - (cz - A.z) * (B2.x - A.x)) / D; if (u >= 0 && u <= 1 && v >= 0 && v <= 1) hit = true; }
+        if (hit) { cut = Math.max(0, i - 4); end = 'short of its bridge at ' + (o.name || o.cls); a.meet = null; break; } }
+    }
+    if (cut < 6 || cut < 9 && /beside the route/.test(end)) { dropFor(cut < 6 ? 'too short to lay' : 'goes under or over another stretch of the route'); continue; }
     const L = line.slice(0, cut), Y = y.slice(0, cut);
     let g = 0; for (let i = 1; i < cut; i++) g = Math.max(g, Math.abs(Y[i] - Y[i - 1]) / SP);
     const p1 = L[Math.min(5, cut - 1)], side = Math.sign((p1.x - j0.x) * j0.tz - (p1.z - j0.z) * j0.tx) || 1, ang = Math.acos(Math.max(-1, Math.min(1, Math.abs(((p1.x - j0.x) * j0.tx + (p1.z - j0.z) * j0.tz) / Math.hypot(p1.x - j0.x, p1.z - j0.z))))) * 180 / Math.PI;
@@ -226,9 +239,11 @@ async function bake(pre) {
     const turnCos = inD.x * outD.x + inD.z * outD.z, through = turnCos < 0.87 && Math.max(aD.x * inD.x + aD.z * inD.z, -(aD.x * outD.x + aD.z * outD.z)) > 0.9 && a.rank >= 5 && !/_link$/.test(a.cls) ? 1 : 0;
     const merge = a.oneway === 'yes' || /_link$/.test(a.cls) && ang < 35;
     const pe = end2 ? L[cut - 6] : null, side2 = end2 ? Math.sign((pe.x - end2.x) * end2.tz - (pe.z - end2.z) * end2.tx) || 1 : 0;
-    roads.push({ st: +j0.s.toFixed(1), side, angle: Math.round(ang), cls: a.cls, name: a.name, ref: a.ref, w: +(+a.paveW).toFixed(1), gravel: a.gravel, centre: a.centre, edge: a.edge,
+    const rec = { st: +j0.s.toFixed(1), side, angle: Math.round(ang), cls: a.cls, name: a.name, ref: a.ref, w: +(+a.paveW).toFixed(1), gravel: a.gravel, centre: a.centre, edge: a.edge,
       stop: a.cont || through || merge || (a.rank >= 7 && ang < 45) ? 0 : 1, through: a.cont ? 0 : through, oneway: a.oneway === 'yes' ? (wayLeaves(a) ? 1 : -1) : 0, st2: end2 ? +end2.s.toFixed(1) : -1, side2, cont: a.cont || 0, lenM: +((cut - 1) * SP).toFixed(0), maxGrade: +(g * 100).toFixed(1), tie: +c0.toFixed(2), end,
-      xz: L.flatMap(p => [+p.x.toFixed(2), +p.z.toFixed(2)]), y: Y.map(v => +v.toFixed(2)) });
+      meet: a.meet ? 1 : 0, xz: L.flatMap(p => [+p.x.toFixed(2), +p.z.toFixed(2)]), y: Y.map(v => +v.toFixed(2)) };
+    roads.push(rec);
+    let sN = 0; a.path.forEach((p, k) => { if (k) sN += Math.hypot(p.x - a.path[k - 1].x, p.z - a.path[k - 1].z); if (k && sN <= (cut - 1) * SP && !taken.has(p.k)) taken.set(p.k, { name: a.name || a.ref, cls: a.cls, w: a.paveW, rec }); });
   }
   function wayLeaves(a) { const g = a.wayRef.geometry, i0 = g.findIndex(p => p.lat.toFixed(7) + ',' + p.lon.toFixed(7) === a.N.k), k1 = a.path[1].k, i1 = g.findIndex(p => p.lat.toFixed(7) + ',' + p.lon.toFixed(7) === k1); return i1 > i0; }
   roads.sort((p, q) => p.st - q.st);

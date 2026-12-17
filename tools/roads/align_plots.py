@@ -9,6 +9,8 @@ d, pre, out = sys.argv[1:4]
 opt = lambda n, v: sys.argv[sys.argv.index(n) + 1] if n in sys.argv else v
 J = json.load(open(os.path.join(d, pre + '_lines.json')))
 size = float(opt('--size', '200')); SP = 4
+import glob
+sf = glob.glob(os.path.join(here, '..', '..', 'Assets', 'PSXRacing', 'Art', '*', pre + '_side.json')); SIDE = json.load(open(sf[0]))['roads'] if sf else []
 X = lambda k: np.array([[p['x'], p['z']] for p in J[k]])
 M, O, N = X('map'), X('old'), X('neu'); n = len(N)
 if '--at' in sys.argv: at = [int(round(float(v) / SP)) for v in opt('--at', '').split(',')]
@@ -32,6 +34,9 @@ for q, i in enumerate(at):
         for s in range(i - 120, i + 120):
             if not J['loop'] and (s < 0 or s + 1 >= len(A)): continue
             dr.line([P(A[s % len(A)]), P(A[(s + 1) % len(A)])], fill=col, width=w)
+    for q2 in SIDE:
+        l = [P((q2['xz'][t], q2['xz'][t + 1])) for t in range(0, len(q2['xz']), 2)]
+        if any(0 < x < px and 0 < y < px for x, y in l): dr.line(l, fill=(255, 170, 60) if q2['gravel'] else (70, 170, 255), width=3)
     line(M, (255, 255, 255), 2); line(O, (230, 40, 40), 3); line(N, (30, 200, 60), 3)
     for s in range(i - 120, i + 120, 5):
         if not J['loop'] and not 0 <= s < n: continue

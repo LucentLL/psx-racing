@@ -44,7 +44,9 @@ namespace PSXRacing.EditorTools
                     if (Env("PSX_ALIGN_BUILD") != "0")
                     {
                         typeof(PSXRacingBuilder).GetMethod("ConfigureTextureImporters", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)?.Invoke(null, null);
+                        PSXRacingBuilder.LabBundleReset();
                         path = PSXRacingBuilder.BuildOneForLab(def);
+                        UnityEditor.AssetDatabase.SaveAssets();
                         string blog = Path.Combine(root, "PSXRacing_lab_build_log.txt");
                         if (File.Exists(blog))
                         {

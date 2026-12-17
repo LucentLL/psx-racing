@@ -29,7 +29,7 @@ namespace PSXRacing.EditorTools
         class SideRoadRec
         {
             public float st; public int side; public float angle; public string cls, name, @ref; public float w;
-            public int gravel, centre, edge, stop, oneway, through, cont; public float st2; public int side2; public float lenM;
+            public int gravel, centre, edge, stop, oneway, through, cont, meet; public float st2; public int side2; public float lenM;
             public float[] xz, y;
         }
         [Serializable] class SideRoadFile { public int version; public string stage; public float baseM; public SideRoadRec[] roads; }
@@ -37,7 +37,7 @@ namespace PSXRacing.EditorTools
         /// <summary>One side road ready to build: its own line every SideStepM, outward from the race road.</summary>
         class SideRoad
         {
-            public SideRoadRec r; public Vector3[] c, n; public float len, corner; public bool joined;
+            public SideRoadRec r; public Vector3[] c, n; public float len, corner; public bool joined, solid;   // solid: it ends on a pavement (the route's, another side road's), not among the trees
             public int Count => c.Length;
             public bool Public => r.cls != "service" && r.cls != "track";
             public string Name => !string.IsNullOrEmpty(r.name) ? r.name : r.@ref;
@@ -87,7 +87,7 @@ namespace PSXRacing.EditorTools
                     }
                 }
                 c.Add(p[m - 1]);
-                var sr = new SideRoad { r = r, c = c.ToArray(), joined = r.st2 >= 0f };
+                var sr = new SideRoad { r = r, c = c.ToArray(), joined = r.st2 >= 0f, solid = r.st2 >= 0f || r.meet == 1 };
                 sr.n = new Vector3[sr.Count];
                 for (int i = 0; i < sr.Count; i++)
                 {
@@ -197,7 +197,7 @@ namespace PSXRacing.EditorTools
             float e = Mathf.Abs(lat) - sr.r.w * 0.5f;
             float w = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(SideGradeM, SideGradeEndM, e));
             if (w <= 0f) return g;
-            if (!sr.joined) w *= 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(sr.len - SideEndM - 8f, sr.len - 4f, at * SideStepM));
+            if (!sr.solid) w *= 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(sr.len - SideEndM - 8f, sr.len - 4f, at * SideStepM));
             if (sr.r.cont == 0 && StageCorridor(x, z, CorridorR + 8f, out RoadFoot f))
             {
                 if (BridgeAt(f.station) > 0.01f || (hasTunnels && InTunnelZone(x, z))) return g;
@@ -235,7 +235,7 @@ namespace PSXRacing.EditorTools
             float half = RoadWidth * 0.5f;
             foreach (var sr in sideRoads)
             {
-                int last = sr.joined ? sr.Count - 1 : sr.Count - 1 - Mathf.RoundToInt(SideEndM * 0.6f / SideStepM);
+                int last = sr.solid ? sr.Count - 1 : sr.Count - 1 - Mathf.RoundToInt(SideEndM * 0.6f / SideStepM);
                 for (int i = 0; i <= last; i++)
                 {
                     float hw = SideHalf(sr, i) + 0.8f;
@@ -284,7 +284,7 @@ namespace PSXRacing.EditorTools
         {
             if (sideHash == null || !SideNear(x, z, 14f, out SideRoad sr, out float at, out float lat, out _)) return false;
             float s = at * SideStepM;
-            if (!sr.joined && s > sr.len - SideEndM * 0.55f) return false;
+            if (!sr.solid && s > sr.len - SideEndM * 0.55f) return false;
             float mouth = sr.joined ? Mathf.Min(s, sr.len - s) : s;
             return Mathf.Abs(lat) < sr.r.w * 0.5f + (mouth < RoadWidth * 0.5f + 14f ? 5f : 2.6f);
         }
@@ -346,7 +346,7 @@ namespace PSXRacing.EditorTools
                 float at = q * 0.5f, s = at * SideStepM;
                 Vector3 c = Centre(q), nn = Norm(q);
                 float hw = (SideHalf(sr, Mathf.Min(sr.Count - 1, q / 2)) + SideHalf(sr, Mathf.Min(sr.Count - 1, (q + 1) / 2))) * 0.5f;
-                float fade = sr.joined ? 0f : Mathf.Clamp01((s - (sr.len - SideEndM)) / (SideEndM - 2f));
+                float fade = sr.solid ? 0f : Mathf.Clamp01((s - (sr.len - SideEndM)) / (SideEndM - 2f));
                 hw *= Mathf.Lerp(1f, 0.45f, fade);
                 bool near1 = s < mouthM && R.cont == 0, near2 = sr.joined && sr.len - s < mouthM, any = false;
                 // the row's points: never back over the lanes, always on the mouth's own side
@@ -431,7 +431,7 @@ namespace PSXRacing.EditorTools
             // the stop line stands where the corners have mostly closed, 1.6 m or more from the race road's edge
             int stopRow = firstRow;
             while (R.cont == 0 && stopRow < lastRow && rowDm[stopRow] < Mathf.Clamp(sr.corner * 0.45f, 1.6f, 3.5f)) stopRow++;
-            int paintTo = sr.joined ? lastRow - (stopRow - firstRow) : lastRow - Mathf.RoundToInt(SideEndM + 1f);
+            int paintTo = sr.joined ? lastRow - (stopRow - firstRow) : R.meet == 1 ? lastRow - 5 : lastRow - Mathf.RoundToInt(SideEndM + 1f);
             if (R.gravel == 0 && R.centre == 1)
             {
                 int from = R.cont != 0 ? firstRow : R.through == 1 ? firstRow + 3 : stopRow + 1;
