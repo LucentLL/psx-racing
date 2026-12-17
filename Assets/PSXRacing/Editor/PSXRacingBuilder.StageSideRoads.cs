@@ -822,6 +822,8 @@ namespace PSXRacing.EditorTools
                 for (int k = 0, kept = -9; k < e.Count; k++)
                 {
                     if (e[k].on) continue;
+                    // over the race road's own paved strip the pavement lies a finger's breadth up: no strip of soil along it
+                    if (StageCorridor(e[k].p.x, e[k].p.z, half + 0.95f, out _) && e[k].p.y - DrapeY(e[k].p.x, e[k].p.z) < 0.05f) { e[k] = (e[k].p, true); continue; }
                     // a point every half metre is close enough for the tightest corner; the ends of a stretch always
                     if (kept >= 0 && k + 1 < e.Count && !e[k + 1].on && !e[k - 1].on && PlanDist(e[kept].p, e[k].p) < 0.42f) continue;
                     int ia = k, ib = k;                                                       // the edge's own direction over about a metre

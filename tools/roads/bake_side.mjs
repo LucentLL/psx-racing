@@ -194,6 +194,13 @@ async function bake(pre) {
       const al = alignLine(line, { loop: false, spacing: SP, sampleXZ, paved: a.w, mph: 22, mapTube: 2.2, skip: i => rd[i] < 16, hold: i => i < (a.cont ? 4 : 3) || (onto && i > M - 4) ? 6 : rd[i] < 14 ? 1.2 : 0 });
       const keep0 = line[0], keepE = line[M - 1]; line = al.wp; line[0] = keep0; if (onto) line[M - 1] = keepE;
     }
+    // the road going on past the route's end leaves on the route's own heading and bends away from it as a curve, not a corner
+    if (a.cont && M > 14) {
+      const at2 = a.cont === 2, E = wp[at2 ? n - 1 : 0], I = wp[at2 ? n - 2 : 1], hl = Math.hypot(E.x - I.x, E.z - I.z), K = 10, Q = line[K], R2 = line[K + 2], P2 = line[K - 2], ql = Math.hypot(R2.x - P2.x, R2.z - P2.z), D = Math.hypot(Q.x - E.x, Q.z - E.z) * 0.36;
+      const b1 = { x: E.x + (E.x - I.x) / hl * D, z: E.z + (E.z - I.z) / hl * D }, b2 = { x: Q.x - (R2.x - P2.x) / ql * D, z: Q.z - (R2.z - P2.z) / ql * D }, bez = [];
+      for (let k = 0; k < 80; k++) { const t = k / 80, u = 1 - t; bez.push({ x: u * u * u * E.x + 3 * u * u * t * b1.x + 3 * u * t * t * b2.x + t * t * t * Q.x, z: u * u * u * E.z + 3 * u * u * t * b1.z + 3 * u * t * t * b2.z + t * t * t * Q.z }); }
+      const r2 = resample([...bez, ...line.slice(K)], SP); line = line.map((p, i) => r2[Math.min(i, r2.length - 1)]).filter((p, i, l) => !i || p !== l[i - 1]); while (line.length < M) { const A = line.at(-1), B = line.at(-2); line.push({ x: 2 * A.x - B.x, z: 2 * A.z - B.z }); }
+    }
     // a building of the stage's world file the map's line runs against: the road goes round it, half a metre clear
     if (world && world.buildings) {
       const push = line.map(() => [0, 0]);
