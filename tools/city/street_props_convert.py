@@ -33,5 +33,5 @@ for f in sorted(os.listdir(src)):
         if o.type != 'MESH' or not any(o.name.endswith(s) for s in ('_LOD0', '_LOD1', '_LOD2')):
             bpy.data.objects.remove(o, do_unlink=True)
     bpy.ops.wm.obj_export(filepath=os.path.join(out, name + '.obj'), export_materials=True, export_selected_objects=False,
-                          forward_axis='NEGATIVE_Z', up_axis='Y', export_triangulated_mesh=True, path_mode='STRIP')
+                          forward_axis='NEGATIVE_Z', up_axis='Y', export_triangulated_mesh=True, path_mode='STRIP', export_object_groups=True)
     print('PROP %s: %d boxes, objects %s' % (name, len(boxes), [o.name for o in bpy.context.scene.objects]))

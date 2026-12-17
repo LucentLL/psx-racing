@@ -128,7 +128,7 @@ namespace PSXRacing.EditorTools
             foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
             {
                 string nm = mf.gameObject.name;
-                int li = nm.EndsWith("_LOD0") ? 0 : nm.EndsWith("_LOD1") ? 1 : nm.EndsWith("_LOD2") ? 2 : -1;
+                int li = nm.Contains("_LOD0") ? 0 : nm.Contains("_LOD1") ? 1 : nm.Contains("_LOD2") ? 2 : -1;
                 if (li < 0 || mf.sharedMesh == null) continue;
                 var child = new GameObject(name + "_LOD" + li);
                 child.transform.SetParent(root.transform, false);
@@ -137,11 +137,16 @@ namespace PSXRacing.EditorTools
                 child.AddComponent<MeshFilter>().sharedMesh = mf.sharedMesh;
                 var mr = child.AddComponent<MeshRenderer>();
                 var list = new List<Material>();
-                if (slots.TryGetValue(nm, out var sl)) foreach (var s in sl) list.Add(MatFor(s));
+                if (SlotsOf(slots, nm, out var sl)) foreach (var s in sl) list.Add(MatFor(s));
                 while (list.Count < mf.sharedMesh.subMeshCount) list.Add(MatFor(name + "_Finish"));
                 mr.sharedMaterials = list.ToArray();
                 mr.enabled = li == 0;
                 if (li == 0) tris0 = mf.sharedMesh.triangles.Length / 3;
+            }
+            if (tris0 == 0)
+            {
+                var names = new List<string>(); foreach (var t in go.GetComponentsInChildren<Transform>(true)) names.Add(t.name);
+                throw new System.Exception("no _LOD0 mesh in " + model + " (children: " + string.Join(", ", names) + ")");
             }
             var bj = JsonUtility.FromJson<BoxesJ>(File.ReadAllText(Path.Combine(src, name + ".boxes.json")));
             int nb = 0;
@@ -163,6 +168,13 @@ namespace PSXRacing.EditorTools
             return $"{name}: LOD0 {tris0} tris, {mats.Count} materials [{string.Join(", ", mats.Keys)}], {nb} collision boxes";
         }
 
+        static bool SlotsOf(Dictionary<string, List<string>> slots, string nm, out List<string> sl)
+        {
+            if (slots.TryGetValue(nm, out sl)) return true;
+            foreach (var kv in slots) if (nm.Contains(kv.Key) || kv.Key.Contains(nm)) { sl = kv.Value; return true; }
+            return false;
+        }
+
         /// <summary>Per OBJ object, its usemtl names in first-use order (the importer's submesh order).</summary>
         static Dictionary<string, List<string>> ObjSlots(string path)
         {
@@ -170,7 +182,7 @@ namespace PSXRacing.EditorTools
             List<string> cur = null;
             foreach (var line in File.ReadLines(path))
             {
-                if (line.StartsWith("o ")) { cur = new List<string>(); d[line.Substring(2).Trim()] = cur; }
+                if (line.StartsWith("o ") || line.StartsWith("g ")) { string key = line.Substring(2).Trim(); if (d.TryGetValue(key, out cur)) continue; cur = new List<string>(); d[key] = cur; }
                 else if (line.StartsWith("usemtl ") && cur != null) { string s = line.Substring(7).Trim(); if (!cur.Contains(s)) cur.Add(s); }
             }
             return d;
