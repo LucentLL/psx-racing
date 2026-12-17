@@ -51,12 +51,12 @@ namespace PSXRacing.EditorTools
                     Vector3 eye, fwd; Quaternion rot;
                     if (place == "uptown")
                     {
-                        // (the race puts its grid on the route at run time, not where the scene's car stands: eighth of eight, four rows back)
+                        // (his picture's map reads 9.13 km left of the loop's 9.19: he had rolled 61 m past the line, in the left lane)
                         CityMap.Route route = null;
                         foreach (var r in map.routes) if (r.id != null && r.id.IndexOf("Uptown", System.StringComparison.OrdinalIgnoreCase) >= 0) route = r;
                         if (route == null) throw new System.Exception("no Uptown route");
                         float total = 0f; foreach (int ei in route.edges) total += map.edges[ei].length;
-                        float at = Mathf.Repeat(route.startM * (route.lengthM > 1f ? total / route.lengthM : 1f) - 40f, total);
+                        float at = Mathf.Repeat(route.startM * (route.lengthM > 1f ? total / route.lengthM : 1f) + 61f, total);
                         Vector3 pos = Vector3.zero; fwd = Vector3.forward; float hw = 5f;
                         for (int k = 0; k < route.edges.Length; k++)
                         {
