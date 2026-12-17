@@ -1,3 +1,39 @@
+# COORDINATOR 12-17: PC126 to PC130 (what shipped, what each holds, how PC130 was built)
+
+| Build | Source | State | What is new |
+|---|---|---|---|
+| PC126 | 12-15 | replaced | rails on one grade, junction pavement steps |
+| PC127 | 12-15 | replaced | the computer drawn on the owner's PC model |
+| PC128 | 8320a502 | replaced 12-17 | rails one size through roads and islands; the owner's 26-slide report was played on it |
+| PC129 | b2c133ab | built and tested, NOT shipped; kept at `D:\Claude Code\builds\Win64_PC129` | seven rounds of 12-17. Held back: his city evergreens read near black, rain woods pale mint, the pale bonnet still matte, 9 to 12 % slower than PC128 at his settings |
+| PC130 | da2618dc | **SHIPPED 12-17 15:33**, both desktop shortcuts | everything below |
+
+PC130 = PC129 + junction-1217 (roads that meet stand at one height; buildings off the tracks), align-1217 + stage-1217 (nine mountain roads on the lidar
+pavement, 224 real side roads, banks, rail and fence rules), pines-1217 (bought pines and firs as the city's loblolly and cedar), codextrees-1217 (his revised
+red spruce and Fraser fir on the stages), paint-1217 (a light car's coat mirrors trees and sky), props-1217 (15 of his 17 street props; the two signal heads
+need a generator change), `reflbudget` (a set reflection rate yields to slow frames) and the leaf light under a grey midday sky.
+
+Measured in the built game at the owner's saved settings (CAR REFLECT and all mirrors 60 FPS), PC128 | PC130 run in turn, median frame, every frame waited for:
+C7 49.1 | 36.8 ms; Little Switzerland 41.9 | 39.7 ms. Six tours clean, sound watch peak 0, LAB CHECK OK, shader errors 0.
+
+How it was built (scripts: coordinator scratch `pc130\`): city bake alone first (6,064 s), then twelve scenes in ONE StageLab run with `PSX_LAB_BUNDLE=1`
+(22 min instead of about 4.5 h; the built game loads and draws them normally, so the bundle mode is fit for shipping), the city tree kit, the stage maps, the
+props and their 80 tiles (`CityPropRebake` List, Bake, Merge: 5 min), the player (5 min 19 s).
+
+Four AI cars raced each of the seven reshaped roads not driven before (150 s each): 28 cars, none stuck, 76 to 141 km/h; unplanned crashes: Beech Gap wp 275 (trunks),
+Gillespie Gap wp 155 (rock).
+
+Lessons
+- A test run reads the owner's saved settings. Never compare two builds' frame times across days: run both in turn (`pc130\finish130b.ps1`, the race block).
+- The player wrapper's limit is 210 min now (PC129 was called failed 9 s before it finished).
+- Every new asset or shader is committed WITH its .meta (PSXPropEmit.shader had none; the guid audit stopped PC130).
+- Look for new deliveries in `Charlotte_Models`, `Roadside_Plants` and the tree folders too, not only `Cars` and `Props`.
+- The shipped Lake Lure scene had no conifer models from 12-07 to PC128. Check: `grep -c 'conifer: 1' Scenes/<stage>.unity`.
+- A car held on its brake takes reverse: the perf tour's parked pictures were 15 to 95 m off their spots until 99c6b85b.
+
+Open: side-road lips (12 places over 12 cm), NC 226A wp 1949 L unguarded, Blowing Rock's bare earth face at 8.05 km, planters with box shrubs, signal heads,
+grass slits between touching lanes, Providence Road at I-485 (0.69 m), the Codex spruce's bare lower branches near the road. NEXT: plants-1217 (PC131).
+
 # PROPS-1217 (branch `props-1217` from mountain-nm 3b211d6c; PUSHED, NOT merged): the owner's 17 street props into the kit. NOTHING under Scripts/City changed
 
 - IN (15): SM_BenchUptown_A, SM_LitterBin_A, SM_PlanterSquare_A, SM_PlanterHotel_A, SM_LampTwinGlobe_A, SM_LampAcorn_A, SM_StatueSquare_A..D, SM_Awning_300/450/600, SM_EntranceCanopyMetal_A, SM_EntranceCanopyGlass_A. OUT (2): SM_SignalHead3_A, SM_SignalHeadPed_A (the generator has no socket for the heads yet: a Scripts/City change, after PC130's bake). Bollards, patio rails and hedge troughs stay boxes (ours to model).
