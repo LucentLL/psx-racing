@@ -70,18 +70,24 @@ namespace PSXRacing.EditorTools
             sp == "EasternRedCedar" ? EnvColor("PSX_CITY_TINT_CEDAR", new Color(0.70f, 0.72f, 0.68f)) :
                                       EnvColor("PSX_CITY_TINT_MAGNOLIA", new Color(0.74f, 0.76f, 0.70f));
 
-        /// <summary>The owner's evergreens into the city kit. False when the files are not in the project (the kit is then as before).</summary>
+        /// <summary>The city's evergreens into the city kit, under the owner's kit's names (CityMeshTrees picks them by name).
+        /// (pines-1217) DEFAULT: the loblolly and the red cedar are the bought pines and firs the mountain stages wear
+        /// (<see cref="CTPackEvergreens"/>; the owner's read as near-black lumpy columns in PC129), the magnolia the owner's.
+        /// PSX_CITY_EVERGREENS=own: all eight of the owner's forms (PC129); =0: none (the pack pine stand-ins, PC128).
+        /// False when neither set of files is in the project (the kit is then as before).</summary>
         static bool CTEvergreens(List<MeshForest.Variant> list, List<string> names, List<CityTreeKit.Role> roles, List<byte> groups)
         {
-            if (System.Environment.GetEnvironmentVariable("PSX_CITY_EVERGREENS") == "0") return false;
+            var mode = System.Environment.GetEnvironmentVariable("PSX_CITY_EVERGREENS");
+            if (mode == "0") return false;
+            int n = mode == "own" ? 0 : CTPackEvergreens(list, names, roles, groups);
             if (!HasOwnerTree(EvergreenDir, EvergreenForms[0]))
             {
-                Log("City tree kit: no " + EvergreenDir + " (tools/owner-trees.ps1) - no loblolly, cedar or magnolia models");
-                return false;
+                Log("City tree kit: no " + EvergreenDir + " (tools/owner-trees.ps1) - no owner's evergreen models");
+                return n > 0;
             }
-            int n = 0;
             foreach (var form in EvergreenForms)
             {
+                if (names.Contains(form)) continue;
                 string sp = form.Substring(0, form.IndexOf('_'));
                 var bark = OwnerTreeMat("CE_" + sp + "_Bark", EvergreenDir, sp + "_Bark", false, Color.white);
                 var leaf = OwnerTreeMat("CE_" + sp + "_Leaf", EvergreenDir, sp + (sp == "SouthernMagnolia" ? "_Evergreen" : "_Needles"), true, EvergreenTint(sp));
@@ -91,8 +97,70 @@ namespace PSXRacing.EditorTools
                 if (v == null) continue;
                 list.Add(v); names.Add(form); roles.Add(CityTreeKit.Role.Pine); groups.Add(0); n++;
             }
-            Log($"City tree kit: {n} of the owner's evergreen forms (loblolly, red cedar, magnolia)");
+            Log($"City tree kit: {n} evergreen forms in all (mode {(mode == "own" ? "own" : "pack")})");
             return n > 0;
+        }
+
+        /// <summary>(pines-1217) THE BOUGHT PINES AND FIRS AS THE CITY'S LOBLOLLY AND RED CEDAR, under the owner's kit's names.
+        /// A loblolly: a tall bare red-brown bole, a high open rounded crown -> the Scots-type pack pines the stages' white pine
+        /// wears (08 mature, 07 edge, the 00_C sapling young); bark the pack's own orange-brown sheets, a little dulled. A red
+        /// cedar: a dense narrow dark cone -> the pack's Fraser fir forms (03 medium mature and edge, 02 small young), needles a
+        /// duller olive. Needles at the city pine's light match (PSX_CITY_PINE_TINT) and the stages' own shade (NeedleShade).
+        /// Env: PSX_CITY_LOB_BARK, PSX_CITY_CEDAR_TINT = r,g,b. Returns the forms added (0 = files not staged).</summary>
+        static int CTPackEvergreens(List<MeshForest.Variant> list, List<string> names, List<CityTreeKit.Role> roles, List<byte> groups)
+        {
+            bool pines = AssetDatabase.LoadAssetAtPath<GameObject>(PineDir + "/Forest_pine_08.FBX") != null;
+            bool firs = AssetDatabase.LoadAssetAtPath<GameObject>(FirDir + "/Fir_03_Medium.FBX") != null;
+            if (!pines) { Log("City tree kit: no " + PineDir + " - the owner's loblolly"); }
+            if (!firs) { Log("City tree kit: no " + FirDir + " - the owner's red cedar"); }
+            var pineNeedles = NMLitMat("NM_City_Lob_Needles", PineDir, "T_Pine_atlas_01_BC", "T_Pine_atlas_01_N", null, true, CityPineTint());
+            NeedleShade(pineNeedles); EvergreenVivid(pineNeedles);
+            var cedarNeedles = NMLitMat("NM_City_Cedar_Needles", FirDir, "T_Fir_leaves_BC_T", "T_Fir_leaves_N", null, true,
+                                        EnvColor("PSX_CITY_CEDAR_TINT", new Color(0.84f, 0.90f, 0.74f)));
+            NeedleShade(cedarNeedles); EvergreenVivid(cedarNeedles);
+            var forms = new (string name, string dir, string stem)[]
+            {
+                ("LoblollyPine_Mature", PineDir, "Forest_pine_08"), ("LoblollyPine_Edge", PineDir, "Forest_pine_07"), ("LoblollyPine_Young", PineDir, "Forest_pine_tree_00_C"),
+                ("EasternRedCedar_Mature", FirDir, "Fir_03_Medium"), ("EasternRedCedar_Edge", FirDir, "Fir_03_Medium"), ("EasternRedCedar_Young", FirDir, "Fir_02_Small"),
+            };
+            int n = 0;
+            foreach (var f in forms)
+            {
+                bool pine = f.dir == PineDir;
+                if (pine ? !pines : !firs) continue;
+                if (list.Count >= 127) break;   // (the gpu cull's chunk masks hold 128 species)
+                Material BarkOf(string stem) => pine
+                    ? NMLitMat("NM_City_Lob_" + stem, PineDir, stem + "_BC", stem + "_N", null, false, EnvColor("PSX_CITY_LOB_BARK", new Color(0.74f, 0.64f, 0.58f)))
+                    : NMLitMat("NM_City_Cedar_" + stem, FirDir, stem + "_BC", stem + "_N", null, false, new Color(0.80f, 0.70f, 0.64f));
+                var v = LoadVariant(f.dir, f.stem, BarkOf(pine ? PineTrunkFor(f.stem) : "T_Fir_bark_01"), ".FBX", 0);
+                if (v == null) continue;
+                // COST: no heavier near than the owner's forms it replaces (about 6,400 triangles): a heavier first level is skipped
+                if (Tris(v.lods[0]) > EnvF(pine ? "PSX_CITY_EVERGREEN_MAXTRIS" : "PSX_CITY_CEDAR_MAXTRIS", pine ? 7000f : 3000f) && v.lods[1] != v.lods[0])   // (a cedar is dense: its second level near)
+                {
+                    var v1 = LoadVariant(f.dir, f.stem, BarkOf(pine ? PineTrunkFor(f.stem) : "T_Fir_bark_01"), ".FBX", 1);
+                    if (v1 != null) { Log($"City tree kit: {f.stem} level 0 skipped ({Tris(v.lods[0])} tris)"); v = v1; }
+                }
+                // the needles' submesh and each bark submesh by the FBX's own material names, as the stages' conifers read them
+                var asset = AssetDatabase.LoadAssetAtPath<GameObject>(f.dir + "/" + f.stem + ".FBX");
+                string[] slot = null;
+                foreach (var mf in asset.GetComponentsInChildren<MeshFilter>(true))
+                    if (mf.sharedMesh == v.lods[0])
+                    {
+                        var mr = mf.GetComponent<MeshRenderer>();
+                        if (mr != null) { var sm = mr.sharedMaterials; slot = new string[sm.Length]; for (int i = 0; i < sm.Length; i++) slot[i] = sm[i] != null ? sm[i].name : null; }
+                    }
+                int subs = v.mats.Length, leafByName = -1;
+                if (slot != null && slot.Length == subs)
+                    for (int s = 0; s < subs; s++) if (slot[s] != null && slot[s].ToLowerInvariant().Contains("leaves")) leafByName = s;
+                if (leafByName >= 0) for (int s = 0; s < subs; s++) v.leafSub[s] = s == leafByName;
+                for (int s = 0; s < subs; s++)
+                    if (!v.leafSub[s]) v.mats[s] = BarkOf(pine ? PineTrunkFor(f.stem) : FirBarkFor(slot != null && s < slot.Length ? slot[s] : null));
+                var nd = pine ? pineNeedles : cedarNeedles;
+                v.leafDress = new[] { nd, nd, nd, nd, nd };   // evergreen: the same needles in every dress
+                list.Add(v); names.Add(f.name); roles.Add(CityTreeKit.Role.Pine); groups.Add(0); n++;
+                Log($"City tree kit: {f.name} = the pack's {f.stem} {v.height:0.0} m, tris {Tris(v.lods[0])}/{Tris(v.lods[1])}/{Tris(v.lods[2])}");
+            }
+            return n;
         }
 
         /// <summary>The saturation of the dark evergreens beside them (the pine stand-ins' 0.85), not the beeches' 1.3: by picture at
@@ -123,7 +191,9 @@ namespace PSXRacing.EditorTools
                 Put(s, "_brush", v =>
                 {
                     var c = Copy(v);
-                    c.lods = new[] { v.lods[1], v.lods[2], v.lods[2], null };
+                    // (pines-1217) a pack fir's brush wears its lowest level (Fir_02's second, 1,871 tris, put Uptown's start over PC129's 0.61 M)
+                    bool packFir = c.leafDress[0] != null && c.leafDress[0].name.StartsWith("NM_City_Cedar");
+                    c.lods = new[] { packFir ? v.lods[2] : v.lods[1], v.lods[2], v.lods[2], null };
                     c.matchLod = null; c.matchDress = null; c.impostorDress = null;
                     bool mag = v.height > 0f && c.leafDress[0] != null && c.leafDress[0].name.Contains("Magnolia");
                     var k = mag ? new Vector3(1.45f, 0.80f, 1.45f) : new Vector3(1.25f, 0.85f, 1.25f);
@@ -136,6 +206,14 @@ namespace PSXRacing.EditorTools
             {
                 int bi = names.IndexOf(sp + "_Young_brush");
                 if (bi < 0) continue;
+                if (list[bi].leafDress[0] == null || !list[bi].leafDress[0].name.StartsWith("CE_"))
+                {
+                    // (pines-1217) a pack fir's brush: its own needles, lighter, as the owner's brush is lighter than its tree
+                    var pb = NMLitMat("NM_City_Cedar_Brush", FirDir, "T_Fir_leaves_BC_T", "T_Fir_leaves_N", null, true, EnvColor("PSX_CITY_TINT_BRUSH_PACK", new Color(1.02f, 1.08f, 0.88f)));
+                    EvergreenVivid(pb);
+                    list[bi].leafDress = new[] { pb, pb, pb, pb, pb };
+                    continue;
+                }
                 var bl = OwnerTreeMat("CE_" + sp + "_Brush", EvergreenDir, sp + (sp == "SouthernMagnolia" ? "_Evergreen" : "_Needles"), true, EnvColor("PSX_CITY_TINT_BRUSH", new Color(1.30f, 1.28f, 1.12f)));
                 EvergreenVivid(bl);
                 list[bi].leafDress = new[] { bl, bl, bl, bl, bl };

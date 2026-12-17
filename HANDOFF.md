@@ -1,3 +1,18 @@
+# PINES-1217 12-17 (agent, branch `pines-1217` from mountain-nm 19810e32; PUSHED, NOT merged, NOT built): the city's pines are the bought pines again, as models, under the owner's kit's names
+
+**Cause.** PC129 drew every city loblolly and red cedar with the owner's new models (`Assets/CharlotteEdgeEvergreens`); at noon they read as near-black lumpy columns with square tops, darker than the broadleaf trees and the PC128 stand-ins.
+**Fix** (`Editor/PSXRacingBuilder.OwnerTrees.cs`, `CTPackEvergreens`): the kit's entries keep their names, so `CityMeshTrees`, LAB `citycardtrees` and `ModelsForCardsBuilt` are unchanged; no city tile change and no re-bake.
+- `LoblollyPine_Mature` = pack `Forest_pine_08` (28 m, 4,218/2,201/1,092 tris); `_Edge` = `Forest_pine_07`; `_Young` = `Forest_pine_tree_00_C`. Bark = the pack's own trunk sheets x(0.74,0.64,0.58), red-brown; needles = the PC128 city pine's tint (0.79,0.90,0.83), NeedleShade, saturation 0.85.
+- `EasternRedCedar_Mature/_Edge` = pack `Fir_03_Medium`, `_Young` = `Fir_02_Small`, each from its second level (a cedar is dense). The needles are olive (0.84,0.90,0.74). Its `_brush` uses the lowest level, lighter (1.02,1.08,0.88).
+- `SouthernMagnolia_*` and its `_brush` stay the owner's models. The near shots did not frame them clearly (other trees in front), so they are not judged worse; that is not a full pass.
+- `_row` forms are made from the pack pines' second level, as before.
+- `PSX_CITY_EVERGREENS=own` = PC129's eight owner forms; `=0` = PC128 (poplar stand-ins and cards). Env only (baked into the kit): `PSX_CITY_LOB_BARK`, `PSX_CITY_CEDAR_TINT`, `PSX_CITY_CEDAR_MAXTRIS`, `PSX_CITY_EVERGREEN_MAXTRIS`, `PSX_CITY_TINT_BRUSH_PACK`.
+**Triangles** (editor, same rig, PC129 measured here | NEW): Uptown Loop start 0.62 | 0.58 M; I-485 west 2.13 | 1.94 M. No cards are left at either place (0 trees, 0 bushes).
+**Sheets** (EDITOR, noon, summer and fall): `<scratch>\issues1217\pines\sheets\pines1217_places.jpg` (cards PC128 | PC129 | NEW, Uptown + I-485), `pines1217_near_i485_1..3.jpg`, `pines1217_near_uptown_1..3.jpg` (PC129 | NEW).
+**Still wrong:** pines seen against a bright sky are still dark silhouettes, less black than PC129's. The shaded wood face at I-485 right is still dark. The 100 m near shot stands inside a wood. The C7 shop-sign spot and an Uptown street were not shot.
+**Build needs:** pack files `Assets/StoreAssets/NMMountainEnv/Pines` and `NMMountain/Trees` (gitignored, from PSXLab), then rebuild the kit with `-executeMethod PSXRacing.EditorTools.PSXRacingBuilder.BuildCityTreeKit`, `PSX_PC_CONTENT=1`. The owner's kit (`tools\owner-trees.ps1 -Dest <sandbox>`) is needed only for the magnolia and for `=own`.
+**Not checked:** frame time (editor numbers are noisy: Uptown +26 ms vs cards, as in PC129), dusk, night, winter and snow, the game exe, and the LAB row's flip in play.
+
 # JUNCTION-1217 12-17 08:28-10:26 (agent, branch `junction-1217` from mountain-nm 00cd52cb; PUSHED, NOT merged, NOT built): roads that meet stand at one height (`PSX_CITY_JLEVEL`, default ON) | the owner's "earthquake" junctions, second part | the build needs a CITY RE-BAKE
 
 **The cause.** Each road was solved alone and each ramp then put on its host one edge at a time. Where two HOSTS stood at two heights a few metres apart (halves of a divided road at a signal, a 16 m slip between two roads, a side street touching its main road beside the junction) whatever joined them was stepped, bent or walled.
