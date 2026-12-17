@@ -808,7 +808,7 @@ Shader "PSX/Lit"
             #define FOL_SHELL_TOP   22.0    // the tallest far crown (m over the land)
             #define FOL_RISE_FROM   1250.0  // the far crowns stand up over this stretch, behind the tree cards
             #define FOL_RISE_TO     1950.0
-            #define FOL_CARD        0.80    // a far card's light to its mesh's (measured: FoliageLookShots' table)
+            #define FOL_CARD        0.76    // a far card's light to its mesh's (measured: FoliageLookShots' table)
             #define FOL_PX          3.5     // a far crown spans at least this many pixels (bigger groups farther out)
 
             /// A fall hue as a mid to late October leaf in the NC mountains has it: the packs' neon orange, scarlet and
@@ -1238,7 +1238,10 @@ Shader "PSX/Lit"
                 // shows its lit shell only, its mesh the leaves behind it too: FOL_CARD brings it to its mesh
                 if (_PSXFol.x > 0.5)
                 {
-                    float folSky = _PSXFolLight.x * (crown.w > 0.0 ? lerp(0.30, 1.0, smoothstep(2.0, 11.0, crown.w)) : 1.0) * lerp(1.0, FOL_CARD, isCard);
+                    // the shade of a SUNLIT wood is filled by its own sunlit leaves; under a grey or a dusk sky there is only
+                    // that sky, and a crown is never the brightest thing under it
+                    float folSunny = smoothstep(0.6, 3.0, dot(_PSXLightColor.rgb, FOL_LW) / max(dot(_PSXSkyAmbient.rgb, FOL_LW), 1e-3));
+                    float folSky = _PSXFolLight.x * lerp(0.42, 1.0, folSunny) * (crown.w > 0.0 ? lerp(0.30, 1.0, smoothstep(2.0, 11.0, crown.w)) : 1.0) * lerp(1.0, FOL_CARD, isCard);
                     ambL *= folSky; bounce *= folSky; sunL *= _PSXFolLight.y * lerp(1.0, FOL_CARD, isCard);
                 }
                 gLeafDbg[0] = selfT; gLeafDbg[1] = sd; gLeafDbg[2] = skyK; gLeafDbg[3] = nbr * tree;
@@ -2861,7 +2864,7 @@ Shader "PSX/Lit"
                 {
                     float fD = length(i.wpos - _WorldSpaceCameraPos);
                     bool fShell = _HorizonShell > 0.5;
-                    float fHf = fShell ? 1.0 : smoothstep(500.0, 1300.0, fD);
+                    float fHf = fShell ? 1.0 : smoothstep(1000.0, 1700.0, fD);   // (nearer, the pattern lay on the bare bank between the trees as stripes)
                     float3 fNg = normalize(i.wnrm);
                     // rock on the steepest facets only, broken by crowns
                     float fRk = smoothstep(0.62, 0.48, fNg.y) * 0.6;
@@ -2874,8 +2877,10 @@ Shader "PSX/Lit"
                         float fC0 = 9.0 * exp2(fLi);
                         float fH = fShell ? i.tileUV.x : -1.0;
                         float4 fRes = float4(0.0, 0.0, 0.0, 0.0), fFoot = float4(0.0, 1.0, 0.0, fC0);
-                        PSXFolCrownAt(i.wpos.xz, fC0, fH, 1.0 - smoothstep(0.55, 1.0, fLf), fRes, fFoot);
-                        [branch] if (fLf > 0.0) PSXFolCrownAt(i.wpos.xz, fC0 * 2.0, fH, smoothstep(0.0, 0.6, fLf), fRes, fFoot);
+                        // (a crown half risen is a small crown: at full width its low shells lay on a bank as stripes)
+                        float fGrow = fShell ? lerp(0.25, 1.0, saturate(i.tileUV.y / max(i.tileUV.x, 0.1))) : 1.0;
+                        PSXFolCrownAt(i.wpos.xz, fC0, fH, fGrow * (1.0 - smoothstep(0.55, 1.0, fLf)), fRes, fFoot);
+                        [branch] if (fLf > 0.0) PSXFolCrownAt(i.wpos.xz, fC0 * 2.0, fH, fGrow * smoothstep(0.0, 0.6, fLf), fRes, fFoot);
                         if (fShell) clip(min(fRes.w - 1e-4, frac(fRes.z * 7.77 + 0.2) - fRk * 1.3));
                         // the share of this land pixel the shells stand over: what shows between them is the shade under the crowns
                         float fUnder = fShell || _PSXFol.z <= 0.0 ? 0.0 : smoothstep(FOL_RISE_FROM, FOL_RISE_TO, fD) * (1.0 - smoothstep(_PSXFol.z * 0.75, _PSXFol.z, fD));
@@ -2894,9 +2899,14 @@ Shader "PSX/Lit"
                         // a group of crowns is nearer the stand's mean than one crown is
                         float3 fMean = lerp(PSXFolLeaf(_PSXFolPal[2].rgb, 1.0, 0.5, 0.7, 0.5), fNeedle, fShare * 0.8);
                         fCol = lerp(fMean, fCol, pow(9.0 / fFoot.w, 0.45) * 0.9);
+                        // ON THE LAND ITSELF the crowns are a plan laid over it: true on a gentle slope under standing shells, a
+                        // stretched smear on a steep bank - there and in front of the shells only the stand's mean
+                        float fPlan = fShell ? 1.0 : smoothstep(0.78, 0.93, fNg.y) * smoothstep(FOL_RISE_FROM, FOL_RISE_TO, fD);
+                        fCol = lerp(fMean, fCol, fPlan);
+                        fN = normalize(lerp(float3(0.0, 1.0, 0.0), fN, fPlan));
                         fCol *= 0.86 + 0.28 * fS;
                         // no crown over this land pixel: the shade between crowns
-                        float fOn = saturate(fRes.w * 4.0);
+                        float fOn = lerp(0.6, saturate(fRes.w * 4.0), fPlan);
                         // THE LIGHT: the near trees' own, for a leaf at this place of a crown 18 m tall
                         float fTop = fFoot.y;
                         float4 fCrown = float4(i.wpos.x - fN.x * fTop * LEAF_RX, i.wpos.y, i.wpos.z - fN.z * fTop * LEAF_RX, fTop);

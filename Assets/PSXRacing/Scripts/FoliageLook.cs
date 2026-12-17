@@ -20,7 +20,7 @@ namespace PSXRacing
     ///   * MOUNTAINS WITH TREES: the land past the cards is the same crowns in the same mix under the same light, and they
     ///     stand up off it (<see cref="FarCrowns"/>: the land's mesh in four lifted shells), so a ridge has a treeline.
     /// Night: the trees are the old picture bit for bit; the far mountains keep their treeline, unlit.
-    /// Winter and snow dresses: the old picture, bit for bit.
+    /// Winter and snow dresses, the city and the coast: the old picture, bit for bit.
     /// PSX_FOLIAGELOOK=0 = OLD. PSX_FOL_TUNE / PSX_FOL_GREEN&lt;dress&gt; / PSX_FOL_NEEDLE = "x,y,z,w": tools.
     /// </summary>
     public static class FoliageLook
@@ -32,8 +32,18 @@ namespace PSXRacing
         public static bool Default => true;
         static bool on = Env("PSX_FOLIAGELOOK", Default);
         public static bool On { get => on; set { if (on == value) return; on = value; FarCrowns.Sync(); } }
+        /// <summary>A mountain stage is loaded (a scene with a horizon). The city and the coast keep the old look: their
+        /// trees' cards have not been judged under this one.</summary>
+        public static bool Stage { get; private set; }
+        /// <summary>SeasonDress put a dress on this scene (or left with it: <paramref name="gone"/>).</summary>
+        public static void Dressed(bool gone = false)
+        {
+            var sc = gone ? null : Object.FindAnyObjectByType<StageCulling>(FindObjectsInactive.Include);
+            Stage = sc != null && sc.horizonFarClip > 0f;
+            Push();
+        }
         /// <summary>On, in a dress with leaves on the trees (spring, summer, fall): winter and snow are the old picture.</summary>
-        public static bool Active => on && (SeasonDress.AppliedDress < 0 || SeasonDress.AppliedDress == (int)Season.Spring || SeasonDress.AppliedDress == (int)Season.Summer || SeasonDress.AppliedDress == (int)Season.Fall);
+        public static bool Active => on && Stage && (SeasonDress.AppliedDress < 0 || SeasonDress.AppliedDress == (int)Season.Spring || SeasonDress.AppliedDress == (int)Season.Summer || SeasonDress.AppliedDress == (int)Season.Fall);
 
         /// <summary>x the luminance (linear albedo) of a burgundy crown, y of a gold one; z the far canopy's light to the
         /// cards' (it shows its lit tops only); w the air on the far crowns, 1 / m.</summary>
@@ -46,7 +56,7 @@ namespace PSXRacing
             new Vector4(0.62f, 1.00f, 0.24f, 0.070f), new Vector4(0.72f, 1.00f, 0.17f, 0.084f), new Vector4(0.64f, 1.00f, 0.17f, 0.066f),
             new Vector4(0.74f, 1.00f, 0.22f, 0.074f), new Vector4(0.62f, 1.00f, 0.24f, 0.070f),
         };
-        public static Vector4 Needle = EnvVec("PSX_FOL_NEEDLE", new Vector4(0.52f, 1.00f, 0.42f, 0.040f));
+        public static Vector4 Needle = EnvVec("PSX_FOL_NEEDLE", new Vector4(0.52f, 1.00f, 0.42f, 0.035f));
         /// <summary>The far mountains' broadleaves in fall, as the near woods mix them (the kit's eight beech and oak
         /// crowns: two reds, two oranges, the golds and ambers; PSXRacingBuilder.MeshTrees Fall2*).</summary>
         static readonly Color[] Pal =
@@ -176,10 +186,10 @@ namespace PSXRacing
                 foreach (var m in meshes) Kill(m);
                 foreach (var m in copies.Values) Kill(m);
                 meshes.Clear(); copies.Clear();
-                if (FoliageLook.On && PlatformProfile.PC) Build();
+                if (FoliageLook.Active && PlatformProfile.PC) Build();
             }
             int dress = SeasonDress.AppliedDress;
-            bool show = FoliageLook.On && LookChoices.FarCanopy && dress >= 1 && dress <= 3;
+            bool show = FoliageLook.Active && LookChoices.FarCanopy && dress >= 1 && dress <= 3;
             foreach (var p in pairs)
             {
                 p.shell.enabled = show;

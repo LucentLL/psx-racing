@@ -335,9 +335,9 @@ namespace PSXRacing
             // foliage-look (12-17): the owner's slides 7, 9, 10, 14, 17 (FoliageLook.cs, PSX/Lit _PSXFol)
             Register(new LabRow
             {
-                id = "foliagelook", group = LabGroup.World, name = "TREES: ONE LIGHT, TO RIDGE", when = LabWhen.Now,
+                id = "foliagelook", group = LabGroup.World, name = "TREES: ONE LIGHT, TO RIDGE", pcOnly = true, when = LabWhen.Now,
                 def = () => FoliageLook.Default,
-                look = "Every tree takes the same sun and shade (no neon tree beside a dull one), October colours muted gold, russet, burgundy and some green, the same near, far and on the mountains, and the far mountains stand full of trees to the skyline. OLD: each pack its own brightness, the mountains smooth.",
+                look = "Mountain stages, spring to fall: every tree takes the same sun and shade (no neon tree beside a dull one), October colours muted gold, russet, burgundy and some green, the same near, far and on the mountains, and the far mountains stand full of trees to the skyline. OLD: each pack its own brightness, the mountains smooth.",
                 env = new[] { "PSX_FOLIAGELOOK" }, members = new[] { "FoliageLook.On" },
             });
             // leaflight (11-27): "The tree leaves are the same color top to bottom" (PSX/Lit PSXLeafLight)
