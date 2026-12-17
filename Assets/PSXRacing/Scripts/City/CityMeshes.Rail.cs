@@ -31,15 +31,15 @@ namespace PSXRacing.City
             railRoadGathered = false; railGroundGathered = false;
             railTileMin = min;
             CityRail.RoadSurfaceY = RailRoadSurfaceY;
-            CityRail.DrawnSurfaceY = RailDrawnSurfaceY; CityRail.DrawnTopY = RailDrawnTopY;
-            CityRail.CutGround = RailCutGround; CityRail.EarthQuad = RailEarthQuad; railMap = map;
+            CityRail.DrawnSurfaceY = RailDrawnSurfaceY; CityRail.DrawnTopY = RailDrawnTopY; CityRail.GroundTopY = RailGroundTopY; CityRail.DeckFloor = RailDeckFloor;
+            CityRail.CutGround = RailCutGround; CityRail.CutThrough = RailCutThrough; CityRail.EarthQuad = RailEarthQuad; railMap = map;
             CityRail.InRoadK = null; CityRail.OutOfRoad = null;
             if (CityRail.Round3) { RailBuildK(map, trims, min, max); CityRail.InRoadK = RailInK; CityRail.OutOfRoad = RailOutOfK; }
             railEarth[0].v.Clear(); railEarth[0].uv.Clear(); railEarth[0].t.Clear(); railEarth[1].v.Clear(); railEarth[1].uv.Clear(); railEarth[1].t.Clear();
             try { tm.rail = CityRail.BuildTile(map, trims, buildings, tm, min, max); RailEarthIn(map, trims, min, max); }
             finally
             {
-                CityRail.RoadSurfaceY = null; CityRail.DrawnSurfaceY = null; CityRail.DrawnTopY = null; CityRail.CutGround = null; CityRail.EarthQuad = null; CityRail.InRoadK = null; CityRail.OutOfRoad = null;
+                CityRail.RoadSurfaceY = null; CityRail.DrawnSurfaceY = null; CityRail.DrawnTopY = null; CityRail.GroundTopY = null; CityRail.DeckFloor = null; CityRail.CutGround = null; CityRail.CutThrough = null; CityRail.EarthQuad = null; CityRail.InRoadK = null; CityRail.OutOfRoad = null;
                 railRoadTris.Clear(); foreach (var l in railRoadGrid) l.Clear();
                 railGroundTris.Clear(); railGroundPaved.Clear(); foreach (var l in railGroundGrid) l.Clear();
             }
@@ -53,7 +53,7 @@ namespace PSXRacing.City
         static readonly List<KQ> railK = new List<KQ>(1024);
         static readonly Dictionary<long, List<int>> railKGrid = new Dictionary<long, List<int>>();
         static readonly List<int> railKCand = new List<int>(16);
-        public const float RailRoadKeepM = 0.3f;
+        public const float RailRoadKeepM = 0.3f;   // (round 5) 0 was tried (ties and stone to the map's own road edge) and withdrawn: the drawn pavement is wider than the map's half-width, the earth came 0.3 m onto it and the rays found a 7.2 cm step on the road at one crossing
         static Vector2 KCorner(in KQ q, int i) => i == 0 ? q.a : i == 1 ? q.b : q.c;   // a triangle, anticlockwise
 
         static void RailAddK(Vector2 a, Vector2 b, Vector2 c, float y, Vector2 min, Vector2 max, float M)
@@ -100,6 +100,8 @@ namespace PSXRacing.City
                     // the road's own width (the map's: what the solve calls on the pavement, what the lane rays test) and RailRoadKeepM. Not the
                     // drawn extents: with those a light rail in a street's median stood inside the plan and lost its bed (33 rail heads 0.54 m
                     // in the air in the sample)
+                    // (RAIL-1217: narrowed to the drawn pavement the rays found earth up to 0.4 m high on eight roads: a branch's ribbon is drawn
+                    // narrower than the road that lies there. The crossing's panels run out to this width instead)
                     float hl = e.width * 0.5f + RailRoadKeepM, hr = hl;
                     var t = e.TangentAt(Mathf.Max(0f, s - 0.01f)) + e.TangentAt(Mathf.Min(e.length, s + 0.01f));
                     t = t.sqrMagnitude > 1e-8f ? t.normalized : e.TangentAt(s);
@@ -346,6 +348,72 @@ namespace PSXRacing.City
             railGroundGathered = false; railRoadGathered = false;
         }
 
+        /// <summary>(RAIL-1217, the owner: rails "should just maintain size and go through the roads, islands, etc") THE CROSSING'S PANELS GO THROUGH
+        /// WHAT STANDS OVER THEM: every raised surface and every kerb face of the tile inside a panel's plan, standing over the rails, is
+        /// cut out of it along the panel's edges (upright faces too), the strip along the road's edge with it. The panels close the plan.
+        /// Driving surfaces are never touched.</summary>
+        static void RailCutThrough(List<CityRail.Band> bands)
+        {
+            var keep = new List<int>(); var o = tileOrigin;
+            var cs = new[] { buckets[(int)Slot.Ground], buckets[(int)Slot.Pavement], buckets[(int)Slot.Sidewalk], buckets[(int)Slot.MedianBed], buckets[(int)Slot.WalkPaver], kerbBucket, bankBucket };
+            foreach (var bk in cs)
+            {
+                if (bk == null || bk.v.Count == 0) continue;
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    var tl = pass == 0 ? bk.t : bk.tn; if (tl == null) continue;
+                    foreach (var b in bands)
+                    {
+                        var c4 = new[] { b.a, b.b, b.c, b.d }; float ar = 0f;
+                        for (int k = 0; k < 4; k++) ar += c4[k].x * c4[(k + 1) & 3].y - c4[(k + 1) & 3].x * c4[k].y;
+                        if (Mathf.Abs(ar) < 0.02f) continue;
+                        if (ar < 0f) { var t = c4[1]; c4[1] = c4[3]; c4[3] = t; }
+                        float x0 = Mathf.Min(Mathf.Min(c4[0].x, c4[1].x), Mathf.Min(c4[2].x, c4[3].x)) - o.x, x1 = Mathf.Max(Mathf.Max(c4[0].x, c4[1].x), Mathf.Max(c4[2].x, c4[3].x)) - o.x;
+                        float z0 = Mathf.Min(Mathf.Min(c4[0].y, c4[1].y), Mathf.Min(c4[2].y, c4[3].y)) - o.z, z1 = Mathf.Max(Mathf.Max(c4[0].y, c4[1].y), Mathf.Max(c4[2].y, c4[3].y)) - o.z;
+                        for (int k = 0; k < 4; k++) c4[k] -= new Vector2(o.x, o.z);
+                        keep.Clear(); bool changed = false; int nT = tl.Count;
+                        for (int k = 0; k + 2 < nT; k += 3)
+                        {
+                            int i0 = tl[k], i1 = tl[k + 1], i2 = tl[k + 2]; Vector3 A = bk.v[i0], B = bk.v[i1], C = bk.v[i2];
+                            bool far = Mathf.Max(A.x, Mathf.Max(B.x, C.x)) < x0 || Mathf.Min(A.x, Mathf.Min(B.x, C.x)) > x1 || Mathf.Max(A.z, Mathf.Max(B.z, C.z)) < z0 || Mathf.Min(A.z, Mathf.Min(B.z, C.z)) > z1 || Mathf.Max(A.y, Mathf.Max(B.y, C.y)) < b.y || Mathf.Min(A.y, Mathf.Min(B.y, C.y)) > b.y + 1.2f;
+                            if (!far)
+                            {
+                                var ins = new List<Vector3>(3) { A, B, C };
+                                for (int j = 0; j < 4 && ins.Count >= 3; j++) ins = HalfPlane(ins, c4[j], c4[(j + 1) & 3], true);
+                                float yIn = float.MinValue; foreach (var v in ins) yIn = Mathf.Max(yIn, v.y);
+                                far = ins.Count < 3 || RailArea3(ins) < 1e-4f || yIn < b.y;
+                            }
+                            if (far) { keep.Add(i0); keep.Add(i1); keep.Add(i2); continue; }
+                            changed = true; RailThruCut++;
+                            var rest = new List<Vector3>(3) { A, B, C };
+                            Vector3 e0 = B - A, e1 = C - A; float d00 = Vector3.Dot(e0, e0), d01 = Vector3.Dot(e0, e1), d11 = Vector3.Dot(e1, e1), den = Mathf.Max(1e-12f, d00 * d11 - d01 * d01);
+                            for (int j = 0; j < 4 && rest.Count >= 3; j++)
+                            {
+                                var outP = HalfPlane(rest, c4[j], c4[(j + 1) & 3], false);
+                                if (outP.Count >= 3 && RailArea3(outP) > 1e-4f)
+                                {
+                                    int b0 = bk.v.Count;
+                                    foreach (var v in outP)
+                                    {
+                                        var r = v - A; float d20 = Vector3.Dot(r, e0), d21 = Vector3.Dot(r, e1), w1 = (d11 * d20 - d01 * d21) / den, w2 = (d00 * d21 - d01 * d20) / den;
+                                        bk.v.Add(v); bk.uv.Add(bk.uv[i0] * (1f - w1 - w2) + bk.uv[i1] * w1 + bk.uv[i2] * w2);
+                                        if (bk.col != null) bk.col.Add(bk.col[i0]); if (bk.fac != null) bk.fac.Add(bk.fac[i0]);
+                                    }
+                                    for (int m = 1; m + 1 < outP.Count; m++) { keep.Add(b0); keep.Add(b0 + m); keep.Add(b0 + m + 1); }
+                                }
+                                rest = HalfPlane(rest, c4[j], c4[(j + 1) & 3], true);
+                            }
+                        }
+                        if (changed) { tl.Clear(); tl.AddRange(keep); }
+                    }
+                }
+            }
+            railGroundGathered = false; railRoadGathered = false;
+        }
+        static float RailArea3(List<Vector3> p) { var s = Vector3.zero; for (int m = 1; m + 1 < p.Count; m++) s += Vector3.Cross(p[m] - p[0], p[m + 1] - p[0]); return 0.5f * s.magnitude; }
+        /// <summary>Total since load (tools): triangles cut for a crossing's panels.</summary>
+        public static long RailThruCut;
+
         /// <summary>One quad of the track's earthwork (world corners) laid into the tile's ground: its grass, or its paving where the
         /// ground there is paved; the ground's world-planar texture, the ground's collider.</summary>
         static void RailEarthQuad(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
@@ -426,10 +494,16 @@ namespace PSXRacing.City
                     Vector3 Pe = new Vector3(P.x - n.x * lean, 0f, P.z - n.y * lean), Qe = new Vector3(Q.x - n.x * lean, 0f, Q.z - n.y * lean);
                     Pe.y = a.y + gx * (Pe.x - a.x) + gz * (Pe.z - a.z); Qe.y = a.y + gx * (Qe.x - a.x) + gz * (Qe.z - a.z);
                     Vector3 Pk = new Vector3(P.x, sP > P.y ? sP - 0.012f : sP, P.z), Qk = new Vector3(Q.x, sQ > Q.y ? sQ - 0.012f : sQ, Q.z);
-                    bk.Up(Pe - o, Qe - o, Qk - o, Pk - o, GroundUV(paved, Pe.x, Pe.z), GroundUV(paved, Qe.x, Qe.z), GroundUV(paved, Qk.x, Qk.z), GroundUV(paved, Pk.x, Pk.z));
+                    // (round 5) the face at the road's edge in the paved ground's material, never grass
+                    railEarth[1].Up(Pe - o, Qe - o, Qk - o, Pk - o, GroundUV(true, Pe.x, Pe.z), GroundUV(true, Qe.x, Qe.z), GroundUV(true, Qk.x, Qk.z), GroundUV(true, Pk.x, Pk.z));
                     RailRoadFaces++;
                 }
             }
+        }
+        static void RailDeckFloor(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+        {
+            var o = tileOrigin;
+            railEarth[1].Up(a - o, b - o, c - o, d - o, GroundUV(true, a.x, a.z), GroundUV(true, b.x, b.z), GroundUV(true, c.x, c.z), GroundUV(true, d.x, d.z));
         }
         static int railEarthPaved = -1;
         /// <summary>Total since load (tools): faces laid between the earth and a road's edge.</summary>
@@ -557,6 +631,8 @@ namespace PSXRacing.City
         static float RailDrawnSurfaceY(Vector2 p, float ceiling) => RailDrawnTopY(p, ceiling, out _);
 
         /// <summary>The same, and the highest PAVED surface (a driving surface, a walk) under the ceiling there (NaN none).</summary>
+        static float RailGroundTopY(Vector2 p, float ceiling) { railNoRoads = true; try { return RailDrawnTopY(p, ceiling, out _); } finally { railNoRoads = false; } }
+        static bool railNoRoads;
         static float RailDrawnTopY(Vector2 p, float ceiling, out float pavedY)
         {
             pavedY = float.NaN;
@@ -583,7 +659,7 @@ namespace PSXRacing.City
                 const float eps = -1e-4f;
                 if (l1 < eps || l2 < eps || l3 < eps) continue;
                 float y = l1 * a.y + l2 * b.y + l3 * c.y;
-                if (y > ceiling) continue;
+                if (y > ceiling || (railNoRoads && railGroundPaved[idx / 3])) continue;
                 if (float.IsNaN(best) || y > best) best = y;
                 if (railGroundPaved[idx / 3] && (float.IsNaN(pavedY) || y > pavedY)) pavedY = y;
             }

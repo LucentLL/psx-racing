@@ -401,7 +401,7 @@ namespace PSXRacing.City
                 foreach (var m in pu.marks) occ.MarkCapsule(m.a, m.b, m.r, m.bit);
                 // CITY RAIL (12-04 last pass): a gantry or billboard with a foot on the track is left out after it was
                 // decided and marked (nothing else moves)
-                if (mine && pu.placed && CityRail.On && pu.feet.Exists(CityRail.OnTrack)) { CityRail.StatSignsDropped++; continue; }
+                if (mine && pu.placed && CityRail.On && pu.feet.Exists(CityRail.OnTies)) { CityRail.StatSignsDropped++; continue; }
                 if (mine) { Emit(st, pu); st.boardWireSteps += pu.wireSteps; }
                 else st.foreign++;
             }
@@ -829,14 +829,17 @@ namespace PSXRacing.City
 
         static bool FindLeg(Vector2 c, Vector2 dir, float from, out Vector2 leg)
         {
+            float wide = -1f; Vector2 first = c;
             for (float d = from + 1f; d <= LegReachM; d += 0.5f)
             {
                 leg = c + dir * d;
-                if (PureFree(leg, (byte)(BlockBits | RoadsideOccupancy.Sight | RoadsideOccupancy.Corner | RoadsideOccupancy.Other)))
-                    return true;
+                if (!PureFree(leg, (byte)(BlockBits | RoadsideOccupancy.Sight | RoadsideOccupancy.Corner | RoadsideOccupancy.Other))) continue;
+                // (RAIL-1217) not on the railroad's bed or in its bank: the leg stands past it (a gantry on Brookshire Freeway vanished)
+                if (!(CityRail.On && CityRail.Round3 && CityRail.OnTrack(leg))) return true;
+                float gap = CityRail.TrackGap(leg); if (gap > wide + 0.1f) { wide = gap; first = leg; }   // no room past it: the widest gap beside it
             }
-            leg = c;
-            return false;
+            leg = first;
+            return wide >= 0f;
         }
 
         /// <summary>Does a disc or a capsule (the plan footprint of a
@@ -1523,7 +1526,7 @@ namespace PSXRacing.City
                 bool offTrack = !(CityRail.On && CityRail.OnTrack(P));
                 if (!offTrack) CityRail.StatPoleSignsDropped++;
                 int posts = W >= 2.8f ? 2 : 1;
-                float gy = g - 0.3f;
+                float gy = g - 0.3f + CityRail.CutAt(P);
                 int first = st.faces.Count;
                 if (offTrack)
                 {

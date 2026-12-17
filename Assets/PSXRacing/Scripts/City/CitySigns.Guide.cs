@@ -806,7 +806,7 @@ namespace PSXRacing.City
             var feet = span ? new[] { legA, legB } : new[] { armFromRight ? legB : legA };
             foreach (var leg in feet)
             {
-                float gy = deck ? e.YAt(s) - 0.6f : SharedGround(map, leg.x, leg.y);
+                float gy = deck ? e.YAt(s) - 0.6f : SharedGround(map, leg.x, leg.y) + CityRail.CutAt(leg);
                 EndFrame(V3(leg, gy), trussTop + 0.25f, n3, r3, TrussD, deck);
                 float top = trussTop + 0.25f;
                 if (S2Legs || deck)

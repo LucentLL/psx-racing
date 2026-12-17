@@ -5250,6 +5250,7 @@ namespace PSXRacing.City
             // CITY RAIL (12-04 last pass): a post that would stand on the track is placed as before (nothing else moves; its
             // foot stays on the trees' mask as a ghost) but not built
             if (CityRail.On && CityRail.OnTrack(footP)) { CityRail.GhostLamp(footP, tileOrigin); return 0; }
+            foot.y += CityRail.CutAt(footP);   // (RAIL-1217) in the track's cut the post goes down to the earth there
             tm.lamps.Add(new Lamp { foot = foot, head = head, height = height, kind = kind, breakaway = breakaway, mercury = MercuryStreet(e) });
             if (IsAcornKind(kind)) EmitAcorn(foot, head);
             else EmitLamp(foot, head, outw);

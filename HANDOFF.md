@@ -125,6 +125,45 @@ The owner, 12-17: "Why am I still seeing 2D tree cards in game on PC? These shou
 - **Cost:** nothing changes until a model lands (zero placements drawn). With models: one RenderMeshInstanced per kind x level x tint per tile; not measured at Tryon.
 - **The build needs:** this branch's code (Scripts/City changed -> a CITY RE-BAKE, format 8), the Viper HD files in the stage, no new scene.
 - **Sandbox note:** PSXPerf4 is shared; my first job mirrored whole Scripts/Editor and overwrote wet-look-1217's changed files there; I copied their 16 changed files back from `wt\rainlook` and my runner now copies only this branch's changed files.
+# RAIL-1217 12-17 06:24-08:26 (agent, branch `rail-1217` from 12ca950f + mountain-nm 8320a502; PUSHED, NOT merged, NOT built): the owner's slides 20 to 26 (tracks that stop in a field, the streetcar "like a drunk driver", tracks "going up into the sky") | the level look `PSX_CITY_RAILGRADE` is now the DEFAULT | the build needs a CITY RE-BAKE
+
+**What was wrong.** Each way of the map was solved alone, and what did not fit was left out (StNone): 328 pieces, 14.2 km. The streetcar lay on the raw map line, not on the road as drawn.
+
+**What is new: `Scripts/City/CityRail.Net.cs`, every way solved at once as one network** (used when `CityRail.Round3`; `PSX_CITY_RAILGRADE=0` = PC128's look; the per-way profile code of rounds 3 to 5 is deleted: SmoothBase, JoinEnds, GroupFollow, EaseR3).
+1. `NetJoin`: open ends in line within 45 m are joined (9 gaps: six tracks at (-1330, 6010), others 5 to 7 m); a disused or removed way that links drawn track at two places is drawn between them (9, 3.9 km); the map's rail tunnels (under buildings and decks) are drawn.
+2. `NetLanes`: each streetcar chain picks lanes by a cheapest-path search over the line model's lanes (the ones traffic drives): one lane for a whole block, never the middle turn lane, two tracks side by side take two lanes, both rails on the drawn pavement; a change is a long ease through the junction. On a road bridge it rides the bridge.
+3. `NetHeights`: one height solve over the graph of 212,274 stations (along the ways, through switches, across to the track beside). At a level crossing the rail is at the road (flat 9 m each side); over a road under a mapped rail bridge it is at least 5.05 m over the road (4.1 m of room); under a road's deck 4.4 m under it; the grade limit (2 % heavy, 4 % light, 5 % in a spur's last 100 m) carries each of these back along the track as far as it needs. Only between two fixed places too close together does the grade go over (by steps, 8 % at most).
+4. States: bed, crossing, street lane, `StBridge`. Nothing is left out. A bridge of the map is widened to the game's road and its other carriageway.
+5. Drawing (`CityRail.cs`, `CityMeshes.Rail.cs`): through-girder rail bridges with a concrete wall from toe to toe at each bank (`EndWall`) and a floor with a collider; bumping posts at true ends; crossing panels run on through islands and the road's kerb strip (`RailCutThrough`, upright faces too), with a floor for wheels; deep cuts under road bridges read the ground without the decks and are closed at their lip; flush rails are laid a metre at a time.
+6. THE MISSING RAIL PIECES (slide 24): a road's piece belongs to the tile its middle stands in, so near a tile's edge the rail's tile saw only the ground under the next tile's asphalt and laid the rail under it. `FlushLine` now carries the street's height across.
+7. Outside the rail files: poles, lamps and signs on a small bank or in a cut stay and go down to the earth there (`CityRail.CutAt`: CityPoles, CitySigns, CitySigns.Guide, CityMeshes); a gantry's leg looks for a place clear of the ties (`FindLeg`).
+
+**WHOLE CITY, OLD (PC128) | NEW** (tool `CityRefSpots.RunRail17`, new; the OLD look's code is untouched; its streetcar rails show round 6's bright head, PC128's were dark)
+
+| | OLD | NEW |
+|---|---|---|
+| track drawn / of it on rail bridges | 596.8 / 5.5 km | 615.0 / 10.3 km |
+| pieces left out (gaps) | 328 (14,206 m) | 0 |
+| cut ends within 40 m of a road | 360 | 0 |
+| ends of track: all / with a bumping post | 714 / 0 | 305 / 302 (3 are streetcar ends in the street) |
+| pieces steeper than 8 % | 3,553 | 0 |
+| crossings: at grade / track over road / track under road | 223 / 57 / 48 | 232 / 150 / 149 |
+| streetcar rails NOT in a lane | 2,559 m | 387 m, of it about 280 m within 9 m of a tile line, where the counter cannot see the next tile's street; about 105 m true, nearly all switches between two lanes |
+| rays along the lane lines, track off against on | 223 same (earlier rounds) | 232 crossings: 220 same, 12 differ |
+| in the air over 5 cm (285 of 1,620 tiles) | 0 (round 2) | heavy 29 stations, worst 0.48 m; light 88, worst 1.03 m |
+| heavy rail steeper than 2 % / light steeper than 4 % | 40,268 (PC125) / not read | 4,556 of 182,185 (worst 7.4 %, two roads of unequal height at one crossing) / 672 of 23,294 (worst 5.3 %) |
+
+**The 12 crossings that differ:** at ten the lane line of the test runs over an island or a walk that the panels now cut through (a 0.18 to 0.23 m edge there; seen in frames at West Boulevard, East 5th, Old Pineville, North Tryon and his crossing; North Trade and Mount Holly by the numbers only). Two (Rodney Street) lie at a tile's edge, where the probe loads one tile and the rays run past it: not proved harmless.
+**Under something drawn** (same 285 tiles): 519 stations of bed, worst 2.5 m. The long ones lie under low road bridges (their girders); short ones under paved ground: not gone through one by one.
+
+**Ends on a bank: 22 stand 1.0 to 6.0 m over the natural ground**, on their own earth bank with a post (short stubs tied to a raised main line, e.g. (-2893, 5132) 4.6 m, or at the map's edge). Not in the air; not pretty from below.
+**Low decks:** 11 crossings have the road bridge 3.1 to 4.0 m over the rail, girders included less (The Plaza (2756, 6925) 3.1 m).
+**Pictures** (EDITOR, noon; every one opened): `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\issues1217\rail\sheets`.
+**Still wrong in them:** slide 25: a strip of grass about half a metre wide lies across the left track under the bridge, on the tile line z = 7168 (cutting 4 m past the tile's edge was tried and did not remove it: taken out again; cause not found; other tile lines in deep cuts not looked at). West 4th Street: a tree's grate stays in the walk where the tree under the bridge was taken out. At (-12200, 5350) houses of the map stand on and over the line (seen in a frame, no sheet). Slide 26: a paved patch in the cut's far slope under Beatties Ford Road (the map calls the ground there paved). Crossing panels are left out across a painted crosswalk, as before. The light rail's medians have no kerbs in this look.
+**Cost:** bake only (tiles, poles, signs and trees are baked): the network solve 9 to 13 s once per process; a player run that builds live (a generator switch set) pays it at its first tile.
+**NOT checked:** no play mode, no exe, no self-test, no CityAudit, no line gate; trees and buildings against the new banks not counted; rail bridges put a ground collider over a road (a probe cast from high above a road may meet it).
+**Next:** a look in the game at W Trade Street, Brookshire and University City; retaining walls where a high bank has no room beside a street; buildings the line runs through.
+
 # PCMODEL-1215 12-15 (agent round on branch `pc-model-1215` cut from mountain-nm b527e51c; PUSHED, NOT merged, NOT built): the house menu's COMPUTER is shown on the owner's modelled late-90s PC and used on its CRT. LAB row `pcmodel` "COMPUTER: ON THE MODEL", NEW by default on Windows, OLD by default on a handheld
 
 The owner, 12-15: "I generated a PC on Codex. I'd like to use the model as the interface for the Computer in-game. I plan to make a 90s mobile phone as well. The computer can be a prop in the House mode, but for now I'm focusing on a more menu centric game loop."
@@ -1113,6 +1152,60 @@ OLD by kind (stations | m | worst): HEAVY own ground / embankment toe 3,834 | 11
 **NEXT, in order:** the cancelled ties (one line); `RailRoadKeepM` 0; the join's tuck; the asphalt ground of yards cut or pinned; the depth of the cut beside a crossing (verge at tie level); the remaining sky patches; the cost.
 
 <!-- round 4 ends -->
+
+## RAIL-1215 ROUND 5 (lean)
+
+Switch `PSX_CITY_RAILGRADE` (LAB row `railgrade`) still DEFAULT OFF. Everything below is the ON state, edit mode, sandbox PSXPerf.
+Measured commit `5b9e00ad` (code: `32eedaca` + `5b9e00ad`).
+
+**The one change.** The earthwork aims at the STONE'S TOP (rail top - 0.20), not the formation's floor (rail top - 0.55).
+`CityRail.EarthSide0` classes each side of each station: ground over the stone's top = a cut to the stone's top over bed and
+shoulders, slope back up at 1:1.5; ground from 0 to 0.35 m under it = left alone (no cut, no earth; the bed is its low bank);
+lower = a fill as before. `Ext` carries the floor's level and the kind; the ground is cut only where a side is a cut and only
+above the stone's top (`PlanDress`); `EmitPlan` lays floor and slope per side. The face at a road's edge is laid in paved
+ground's material (`CityMeshes.Rail.cs`). The group special case in `EarthSide` is gone (two tracks meet half way).
+
+**The two one-liners.** (1) `JoinEnds`: a way that ENDS at the point is not a host (the cancelled ties at w602438677). IN, effect
+on the joins NOT MEASURED (the grades phase was not run this round). (2) `RailRoadKeepM` 0.3 -> 0: TRIED AND WITHDRAWN. With 0
+the rays found a 7.2 cm step on the road at the owner's crossing (5686.2, 12309.7; 222 same, 1 differs) and a tan flap lay on
+the asphalt over the edge line: the drawn pavement is wider than the map's half-width. Back at 0.3: 223 same.
+
+**Whole city, switch ON (round 4 -> round 5).**
+
+| | round 4 (8471b016) | round 5 (5b9e00ad) |
+|---|---|---|
+| rays at 223 crossings vs PC125 | 223 same | 223 same |
+| in the air, heavy | 751 (worst 3.19 m) | 482 (worst 6.29 m) |
+| in the air, light + streetcar | 118 (worst 0.54 m) | 81 (worst 0.48 m) |
+| - slope toes / flush rail heads | 722 (446 at 0.12 m) / 146 | 404 (20 at 0.12 m, 126 over 0.5 m) / 154 |
+| under the drawn surface, heavy / light | 7,147 / 577 | 7,165 / 570 |
+| holes (PC125 1,427) | 3,536 | 3,252 |
+| open steps (PC125 222,539; round 2 165,718) | 347,216 | 301,671 |
+| buildings reached (PC125 50; round 2 52) | 68 | 57 |
+| open bed ends / tile-edge steps | 0 / 0 | 0 / 0 of 2,934 |
+| rail step a tile | 27.00 ms (worst 43.72), 48 tiles, 10,759 m of track | 25.34 ms (worst 76.02), 48 tiles, 18,984 m of track |
+
+The 48 cost tiles are not the same 48 as round 4's (the tool picks them from the places given: 3 this round, 12 then), so the
+cost line is not a like-for-like comparison. NEW FAULT: 126 fill toes over 0.5 m in the air, worst 6.29 m at the parallel pair
+w987239503 / w987239504 (-9893, 9868); round 4's worst toe was 3.19 m. Cause not looked for; the group special case removed
+from `EarthSide` is the first suspect.
+
+**Three crossings, holes / open steps within 15 m (PC125 | round 2 | round 4 | round 5).**
+x12 (5689, 12321): 0/70 | 0/0 | 0/7 | 0/2. x01 Brookshire Blvd, island (-6138, 9802): 0/19 | 0/12 | 0/20 | 0/7.
+x05 plain two-lane (17160, 4202): 0/55 | 0/10 | 2/26 | 0/16.
+
+**What the pictures show.** x12 from his eye: the grass lip beside the bed is gone, the ground lies at the stone's level.
+The islands at x12 and x01 are still pits where the track passes: an island stands 0.35 m over the stone's top, so the
+principle lowers it by that much (round 4: 0.70 m); the walls are now paved colour, the floors still show grass.
+Ties and stone stop 0.3 m short of the pavement. No panels (not this round). THE YARD IS STILL REGRESSED: asphalt where
+round 2 has beds (not touched this round).
+
+**Not done.** Grades and joins not re-measured. In the air per crossing measured only on `32eedaca` (3 tiles: 4 flush rail
+heads in the air, worst 0.27 m; 5 under). Self-test and CityAudit not run. Trees, poles and the line gate not re-run.
+
+**MICRO-ROUND 6 (a7c674e5, both looks).** The rail is one section end to end (`CityRail.RailSection`: head 0.072 + two sides down 0.17); `FxFlush` no longer draws a flat head strip, the rail runs on through roads, slabs, islands and panels, its top 1.2 cm over the pavement as before. Panels, flangeway strips, ties, stone and `RailRoadKeepM` untouched.
+Rays at the 4 crossings within 60 m of x12 (tool: new `PSX_RAIL_RAYS_NEAR="x,z,r"`): same as PC125 and same numbers as round 5, switch ON and OFF. Nothing else measured.
+Picture (his eye, EDITOR): no blunt end, no strip; across the asphalt only the head's top shows, flush to the eye, so the rail still reads as a thin light line there.
 
 <!-- end of RAIL-1215 12-15 -->
 

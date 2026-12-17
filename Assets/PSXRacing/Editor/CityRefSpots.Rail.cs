@@ -135,6 +135,7 @@ namespace PSXRacing.EditorTools
                 var clockC = System.Diagnostics.Stopwatch.StartNew();
                 log.Append(CityRail.Census(map, trims, bld));
                 log.Append($"  (solve of every way: {clockC.Elapsed.TotalSeconds:0.0} s)\n");
+                log.Append("NETWORK:\n  " + string.Join("\n  ", CityRail.NetLog) + "\n");
                 const float LAT0 = 35.18456015184093f, LON0 = -80.81770185962013f;
                 float mLon = 111320f * Mathf.Cos(LAT0 * Mathf.Deg2Rad);
                 string LL(Vector2 p) => string.Format(inv, "{0:0.000000},{1:0.000000}", LAT0 + p.y / 111132f, LON0 + p.x / mLon);
@@ -705,10 +706,16 @@ namespace PSXRacing.EditorTools
                 {
                     CityRail.On = true;
                     log.Append("RAYS at every at-grade crossing (lane lines 15 m each side, 0.1 m): largest step cm, walls, holes, rail collider\n");
+                    // (round 6) PSX_RAIL_RAYS_NEAR="x,z,r": only the crossings within r metres of the point (a box check)
+                    var raysNear = (System.Environment.GetEnvironmentVariable("PSX_RAIL_RAYS_NEAR") ?? "").Split(',');
+                    bool raysBox = raysNear.Length == 3;
+                    var raysInv = System.Globalization.CultureInfo.InvariantCulture;
+                    Vector2 raysAt = raysBox ? new Vector2(float.Parse(raysNear[0], raysInv), float.Parse(raysNear[1], raysInv)) : Vector2.zero;
+                    float raysR = raysBox ? float.Parse(raysNear[2], raysInv) : 0f;
                     int nX = 0, bad = 0, kerbX = 0;
                     var kerbList = new StringBuilder();
                     float worst = 0f;
-                    foreach (var c in xs.Where(c => c.kind == "AT-GRADE" && c.edge >= 0))
+                    foreach (var c in xs.Where(c => c.kind == "AT-GRADE" && c.edge >= 0 && (!raysBox || (c.at - raysAt).magnitude <= raysR)))
                     {
                         var e = map.edges[c.edge];
                         if (!map.NearestRoadPoint(c.at, 30f, false, out int ei, out float s, out _) || ei != c.edge) { s = 0f; ei = c.edge; }
