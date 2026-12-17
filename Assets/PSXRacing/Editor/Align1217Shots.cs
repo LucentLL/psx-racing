@@ -161,16 +161,18 @@ namespace PSXRacing.EditorTools
             }
             if (rsWallRuns != null)
             {
-                float best = float.MaxValue; int bi = -1; float bs = 0f;
+                // the five straightest holes of 20-50 m between two runs on one side (a side road may now stand in one)
+                var holes = new List<(float sc, int mid, float side)>();
                 foreach (var a in rsWallRuns)
                     foreach (var b in rsWallRuns)
                     {
                         if (a.side != b.side || a.from == b.from) continue;
                         int gap = b.from - (a.from + a.len); if (gap < 5 || gap > 12) continue;
                         int mid = a.from + a.len + gap / 2; if (mid < 60 || mid > n - 40) continue;
-                        float sc = Bend(mid) + Bend(WrapIdx(mid - 6, n)); if (sc < best) { best = sc; bi = mid; bs = a.side; }
+                        holes.Add((Bend(mid) + Bend(WrapIdx(mid - 6, n)), mid, a.side));
                     }
-                if (bi >= 0) o.Add($"rail {bi} {(int)bs} 34");
+                holes.Sort((x, y) => x.sc.CompareTo(y.sc));
+                for (int k = 0; k < Mathf.Min(5, holes.Count); k++) o.Add($"rail{k + 1} {holes[k].mid} {(int)holes[k].side} 34");
             }
             float far = 0f; int fi = -1; float fs = 0f;
             foreach (var f in fencePlaces)

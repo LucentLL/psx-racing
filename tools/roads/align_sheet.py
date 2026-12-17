@@ -9,7 +9,7 @@ R = {}
 for l in open(rep, encoding='utf8'):
     m = re.match(r'(\w+)\s+(old|new)\s+([\d.]+) km\s+reversals\s+(\d+)\s+FALSE\s+(\d+).*?quick corners\s+(\d+)\s+curv\. change\s+(\d+)/km.*?middle p95 ([\d.]+) max ([\d.]+)', l)
     if m: R[m[1], m[2]] = m.groups()[2:]
-f = ImageFont.truetype('arialbd.ttf', 30)
+f = ImageFont.truetype('arialbd.ttf', 27)
 for p in pres:
     a, b = os.path.join(out, f'_o_{p}.png'), os.path.join(out, f'_w_{p}.png')
     subprocess.run([sys.executable, os.path.join(here, 'align_overview.py'), p, a], check=True); subprocess.run([sys.executable, os.path.join(here, 'align_plots.py'), L, p, b, '--size', '180'], check=True)

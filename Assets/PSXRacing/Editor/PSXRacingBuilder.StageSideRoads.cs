@@ -379,7 +379,7 @@ namespace PSXRacing.EditorTools
                 SideRoadBuild(r, root.transform, shoulderM, asphalt, gravel, edge, paint, uox, uoz, tile, ref tris, ref bars, ref deepest, ref deepAt);
             int signs = BuildSideSigns(pts, root.transform, RoadWidth * 0.5f);
             Log($"Stage side roads built: {sideRoads.Count} roads, {tris} triangles, {bars} stop lines, {signs} signs" +
-                (deepest > 0.05f ? $"; the hillside falls faster than the side slope at {deepAt}: a {deepest:0.0} m face at its foot" : "") + ".");
+                (deepest > 0.05f ? $"; the steepest side slope stands {deepest:0.0} m ({deepAt}, above the race road or a hillside that falls faster)" : "") + ".");
         }
 
         static void SideRoadBuild(int r, Transform root, float shoulderM, Material asphalt, Material gravel, Material edge, Material paint,
@@ -473,10 +473,19 @@ namespace PSXRacing.EditorTools
                     Vector3 o = new Vector3(t.z, 0f, -t.x) * sg, e0 = e[k].p, sh = e0 + o * 0.7f, toe;
                     sh.y = e0.y - 0.03f;
                     toe = sh + o * 0.3f; toe.y = sh.y - 0.25f;
+                    // toward the race road it ends where that road's own roadside begins, however far down that is
+                    // (a driveway climbing along the hill above it: 12 m up, 17 m away)
+                    float d0 = StageCorridor(e0.x, e0.z, 40f, out RoadFoot f0) ? f0.d : 99f, stop = half + Mathf.Max(0.95f, Mathf.Min(4.5f, (d0 - half) * 0.45f));
                     for (float m = 0.25f; m <= 14f; m += 0.25f)
                     {
                         Vector3 p = sh + o * m;
                         p.y = sh.y - (m <= 4f ? m * 0.25f : m <= 6f ? 1f + (m - 4f) * 0.5f : 2f + (m - 6f) * 1.1f);
+                        if (d0 < 40f && StageCorridor(p.x, p.z, half + 5f, out RoadFoot fp) && fp.d < stop && fp.d < d0)
+                        {
+                            toe.y = Mathf.Min(toe.y, DrapeY(toe.x, toe.z) - 0.12f);
+                            if (sh.y - toe.y > deepest) { deepest = sh.y - toe.y; deepAt = $"{R.st:0} m {(string.IsNullOrEmpty(sr.Name) ? R.cls : sr.Name)}"; }
+                            break;
+                        }
                         float land = DrapeY(p.x, p.z);
                         toe = p; toe.y = p.y - 0.12f;
                         if (p.y <= land + 0.01f) break;
