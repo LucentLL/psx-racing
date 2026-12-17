@@ -516,8 +516,10 @@ namespace PSXRacing.EditorTools
             float tile = Mathf.Max(theme.groundTile, 0.01f);
             TrackLaneLadder(RoadWidth, false, out _, out float shoulderM, out _);
             int tris = 0, bars = 0; float deepest = 0f; string deepAt = "";
+            SideRoadsOverRoadside();
             for (int r = 0; r < sideRoads.Count; r++)
                 SideRoadBuild(r, root.transform, shoulderM, asphalt, gravel, edge, paint, uox, uoz, tile, ref tris, ref bars, ref deepest, ref deepAt);
+            Log(SideRoadsBuried());
             int signs = BuildSideSigns(pts, root.transform, RoadWidth * 0.5f);
             // the minimap's thin lines (HudMinimap.DrawRace): each road's own middle, a point every 16 m or so
             var tp = parent.GetComponentInParent<TrackPath>();
@@ -536,6 +538,72 @@ namespace PSXRacing.EditorTools
             Log($"Stage side roads built: {sideRoads.Count} roads, {tris} triangles, {bars} stop lines, {signs} signs" +
                 (deepest > 0.05f ? $"; the highest side slope stands {deepest:0.0} m ({deepAt})" : "") +
                 $"; {sideFeather} edge points feathered onto the race road's roadside, {sideRockM:0} m of slope too steep for soil as rock, {sideBridges} bridges.");
+        }
+
+        /// <summary>
+        /// A road that drops away beside the race road (NC 226A, Wrenlock Drive) ran UNDER the race road's own shoulder and
+        /// foreslope, which were built first: its pavement showed in pieces through the soil. Every row is held a hand over
+        /// what already lies there, the grades either side of that no steeper than 20 %; where the foreslope has run out it
+        /// comes down to its own height again.
+        /// </summary>
+        static void SideRoadsOverRoadside()
+        {
+            const float G = 0.20f; float half = RoadWidth * 0.5f; int raised = 0; float most = 0f; string at = "";
+            foreach (var sr in sideRoads)
+            {
+                if (sr.r.cont != 0) continue;
+                int n = sr.Count; var y = new float[n]; var need = new float[n]; var free = new bool[n]; bool any = false;
+                for (int i = 0; i < n; i++)
+                {
+                    y[i] = need[i] = sr.c[i].y;
+                    float dm = StageCorridor(sr.c[i].x, sr.c[i].z, half + 30f, out RoadFoot f) ? f.d - half : 30f;
+                    free[i] = dm > 1.2f && SideOnBridge(sr, i * SideStepM) <= 0f && (sr.solid || i * SideStepM < sr.len - SideEndM);
+                    if (!free[i] || dm > 26f) continue;
+                    float hw = sr.r.w * 0.5f + 0.2f;
+                    for (float u = -1f; u <= 1.01f; u += 0.25f)
+                    {
+                        Vector3 p = sr.c[i] + sr.n[i] * (u * hw); float over = float.NegativeInfinity;
+                        foreach (var h in Physics.RaycastAll(new Vector3(p.x, y[i] + 4.5f, p.z), Vector3.down, 8f, ~0, QueryTriggerInteraction.Ignore))
+                        {
+                            string nm = h.collider.name;                 // soil only: a rail or a rock is no reason to climb
+                            if (nm.StartsWith("RoadEdge") || nm.StartsWith("Ground") || nm.StartsWith("Fill") || nm.StartsWith("BankTop")) over = Mathf.Max(over, h.point.y);
+                        }
+                        need[i] = Mathf.Max(need[i], over - RoadLift + 0.05f + 0.015f * Mathf.Abs(u) * hw);
+                    }
+                    if (need[i] > y[i] + 0.01f) any = true;
+                }
+                if (!any) continue;
+                // the lowest profile over all of it with no grade change over G
+                var v = new float[n];
+                for (int i = 0; i < n; i++) { v[i] = need[i]; for (int j = 0; j < n; j++) if (need[j] > y[j] + 0.01f) v[i] = Mathf.Max(v[i], need[j] - G * Mathf.Abs(i - j) * SideStepM); if (!free[i]) v[i] = y[i]; }
+                for (int pass = 0; pass < 6; pass++)
+                    for (int i = 1; i + 1 < n; i++) if (free[i]) v[i] = Mathf.Max(need[i], (v[i - 1] + 2f * v[i] + v[i + 1]) * 0.25f);
+                float up = 0f; for (int i = 0; i < n; i++) { up = Mathf.Max(up, v[i] - y[i]); sr.c[i].y = v[i]; }
+                if (up > 0.03f) { raised++; if (up > most) { most = up; at = $"{sr.r.st:0} m {(string.IsNullOrEmpty(sr.Name) ? sr.r.cls : sr.Name)}"; } }
+            }
+            Log($"Stage side roads over the race road's roadside: {raised} held over its shoulder and foreslope, at most {most:0.0} m up ({at}).");
+        }
+
+        /// <summary>After the build: how much side-road pavement something lies over (a ray down on every second row's middle
+        /// and both wheel tracks).</summary>
+        static string SideRoadsBuried()
+        {
+            Physics.SyncTransforms();
+            int asked = 0, under = 0; float worst = 0f; string where = "", what = "";
+            foreach (var sr in sideRoads)
+                for (int i = 0; i < sr.Count; i += 2)
+                {
+                    float s = i * SideStepM; if (SideOnBridge(sr, s) > 0f || (!sr.solid && s > sr.len - SideEndM - 2f)) continue;
+                    if (StageCorridor(sr.c[i].x, sr.c[i].z, RoadWidth * 0.5f + 1.2f, out _)) continue;
+                    foreach (float u in new[] { -0.3f, 0f, 0.3f })
+                    {
+                        Vector3 p = sr.c[i] + sr.n[i] * (u * sr.r.w); float y = SideSurfaceY(sr, p, i, u * sr.r.w); asked++;
+                        if (!Physics.Raycast(new Vector3(p.x, y + 4.5f, p.z), Vector3.down, out var h, 6f, ~0, QueryTriggerInteraction.Ignore)) continue;
+                        if (h.point.y < y + 0.04f || h.collider.name.StartsWith("SideRoad") && !h.collider.name.EndsWith("_Edge")) continue;
+                        under++; if (h.point.y - y > worst) { worst = h.point.y - y; what = h.collider.name; where = $"{sr.r.st:0} m {(string.IsNullOrEmpty(sr.Name) ? sr.r.cls : sr.Name)}, {s:0} m in"; }
+                    }
+                }
+            return $"Stage side roads buried: {under} of {asked} pavement points lie under something" + (under > 0 ? $" (worst {worst:0.00} m, {what}, {where})" : "") + ".";
         }
 
         static Material sideFloor, sideRock, sideConcrete;
