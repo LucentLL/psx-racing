@@ -275,7 +275,7 @@ float3 PSXRoadCoverAlbedo(float3 albedo, float wetMask, float3 N, float3 wpos, f
 // turned) by at most DAMP_VAR of the amount's room either side, a little less on a surface steep enough to shed
 // (a crown's crossfall, a grade). A full deck (rain) stays full: the pools are RAIN 2's. The tyres' grip still
 // reads the old patches (RoadSurface.Patch). _PSXWetLook.x 1 = NEW (unset 0 = the old patches).
-float4 _PSXWetLook;
+#include "PSXWetLook.cginc"
 #define DAMP_VAR        0.70   // the field's swing, x water x (1 - water) x 2: +-0.17 at a damp 0.45
 #define DAMP_SHED       0.30   // how much drier a shedding face is (x the deck's room to dry)
 float PSXDampShare(float water, float3 N, float2 xz)

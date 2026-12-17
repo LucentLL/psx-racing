@@ -175,6 +175,12 @@ namespace PSXRacing
                 look = "Damp or light-rain road: evenly darker with soft 2-18 m variation, no long wet / dry / wet stretches.",
                 env = new[] { "PSX_DAMPEVEN" }, members = new[] { "WetLook.DampEven" }, apply = () => WetLook.Push(),
             });
+            Register(new LabRow
+            {
+                id = "paintcoat", group = LabGroup.Cars, name = "PAINT KEEPS ITS COAT", when = LabWhen.Now,
+                look = "A clean car in forest shade, under cloud, at dusk: the bonnet still mirrors trees and sky gaps, never matte.",
+                env = new[] { "PSX_PAINTALWAYS" }, members = new[] { "WetLook.PaintAlways" }, apply = () => WetLook.Push(),
+            });
             // ---- LIGHTS ---------------------------------------------------------
             Register(new LabRow
             {

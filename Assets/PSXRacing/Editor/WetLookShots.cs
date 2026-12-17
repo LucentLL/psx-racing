@@ -1,0 +1,246 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+namespace PSXRacing
+{
+    /// <summary>
+    /// WET-LOOK-1217's one look (batch: -executeMethod PSXRacing.WetLookShots.Run). Writes Screenshots/wetlook/.
+    ///  PAINT: on a stage (WL_SCENE, default LakeLure) a dark HD shell and a light older one, from the bonnet,
+    ///   every hour x CLEAR / OVERCAST / RAIN, OLD | NEW (WetLook.PaintAlways): the coat's reflection strength =
+    ///   the mean lift of the car's pixels over the same frame with every reflection off (_PSXPaintProbe), in 0-255.
+    ///  DAMP: the road DAMP from the bonnet and from 40 m up, OLD | NEW (WetLook.DampEven), and LIGHT RAIN.
+    ///  FAR: the road ahead at noon and at dusk on a damp road, OLD | NEW (WetLook.FarKeep), and with no water at all.
+    /// </summary>
+    public static class WetLookShots
+    {
+        static readonly StringBuilder log = new StringBuilder();
+        static string Env(string k, string d) { var v = System.Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v; }
+        static readonly int ProbeId = Shader.PropertyToID("_PSXPaintProbe");
+        static string outDir;
+        static Camera cam; static PSXCameraOutput output; static Light sun; static PSXGlobals g;
+
+        public static void Run()
+        {
+            log.Clear();
+            outDir = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Screenshots", "wetlook");
+            Directory.CreateDirectory(outDir);
+            System.Environment.SetEnvironmentVariable("PSX_PROFILE", "PC");
+            int keepW = CarDotsShots.W, keepH = CarDotsShots.H;
+            var t0 = System.DateTime.Now;
+            try
+            {
+                string scenePath = "Assets/PSXRacing/Scenes/" + Env("WL_SCENE", "LakeLure") + ".unity";
+                EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
+                foreach (var c in Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None)) c.enabled = false;
+                output = Object.FindFirstObjectByType<PSXCameraOutput>();
+                cam = output != null ? output.GetComponent<Camera>() : Camera.main;
+                sun = Object.FindObjectsByType<Light>(FindObjectsSortMode.None).FirstOrDefault(l => l.type == LightType.Directional);
+                g = Object.FindFirstObjectByType<PSXGlobals>();
+                Rain2.PushGlass2(); TireSpray.PushCarDrops2(); RainLook.Push();
+                var player = Object.FindFirstObjectByType<CarController>();
+                var sp = new GameObject("WL_Spot").transform;
+                sp.SetPositionAndRotation(player.transform.position, Quaternion.Euler(0f, player.transform.eulerAngles.y, 0f));
+                sp.position += sp.forward * float.Parse(Env("WL_AHEAD", "0"), System.Globalization.CultureInfo.InvariantCulture);
+                if (Physics.Raycast(sp.position + Vector3.up * 5f, Vector3.down, out var hit, 50f)) sp.position = hit.point;
+                foreach (var cc in Object.FindObjectsByType<CarController>(FindObjectsSortMode.None))
+                    foreach (var r in cc.GetComponentsInChildren<Renderer>()) r.enabled = false;
+                cam.nearClipPlane = 0.05f; cam.farClipPlane = 3000f;
+                log.AppendLine($"scene {scenePath} spot {sp.position} yaw {sp.eulerAngles.y:0}");
+                foreach (var part in Env("WL_PARTS", "paint,damp,far").Split(','))
+                {
+                    try
+                    {
+                        if (part == "paint") Paint(sp);
+                        else if (part == "damp") Damp(sp);
+                        else if (part == "far") Far(sp);
+                    }
+                    catch (System.Exception e) { log.AppendLine("EXCEPTION " + part + " " + e); Debug.LogException(e); }
+                }
+            }
+            finally
+            {
+                CarDotsShots.W = keepW; CarDotsShots.H = keepH;
+                Shader.SetGlobalFloat(ProbeId, 0f);
+                WetLook.DampEven = WetLook.PaintAlways = WetLook.FarKeep = true; WetLook.Push();
+                RaceHandoff.ClearAll();
+                log.AppendLine($"WETLOOK DONE in {(System.DateTime.Now - t0).TotalSeconds:0} s");
+                File.WriteAllText(Path.Combine(outDir, "wetlook.txt"), log.ToString());
+            }
+        }
+
+        // ---- the world state -----------------------------------------------------------------------------
+        static void World(int hour, int weather, int sky, float rate, int road)
+        {
+            RaceHandoff.TimeOfDayIndex = hour;
+            RaceHandoff.WeatherOverride = weather; RaceHandoff.SkyOverride = sky;
+            RaceHandoff.RainRateOverride = rate; RaceHandoff.RoadOverride = road;
+            Seasons.Invalidate();
+            if (sun != null) { TimeOfDay.Apply(hour, sun); Seasons.Invalidate(); TimeOfDay.Apply(hour, sun); }
+            WetLook.Push();
+            if (g != null) g.Apply();
+            bool rain = weather == (int)Weather.Rain;
+            Shader.SetGlobalFloat(PaintGloss.CarWetId, rain ? 1f : 0f);
+            Shader.SetGlobalVector(PaintGloss.CarDropsId, new Vector4(rain ? 1f : 0f, 0f, 0f, 0f));
+            if (rain) WeatherFx.Preview(Weather.Rain, cam, 2.5f); else WeatherFx.PreviewClear();
+        }
+
+        static void Look(Vector3 eye, Vector3 at, float fov)
+        {
+            cam.fieldOfView = fov;
+            cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(at - eye));
+            StreetLights.Push(eye, cam.transform.forward);
+        }
+
+        static Texture2D Shot() => CarDotsShots.Render(cam, output, true);
+
+        static void Save(Texture2D t, string name)
+        {
+            File.WriteAllBytes(Path.Combine(outDir, name + ".png"), t.EncodeToPNG());
+            Object.DestroyImmediate(t);
+        }
+
+        // ---- PAINT -----------------------------------------------------------------------------------------
+        static readonly (string name, int w, int sky, float rate)[] Skies =
+        {
+            ("clear", (int)Weather.Clear, -1, -1f),
+            ("overcast", (int)Weather.Clear, (int)SkyKind.Overcast, -1f),
+            ("rain", (int)Weather.Rain, -1, -1f),
+        };
+
+        static void Paint(Transform sp)
+        {
+            var cars = CarDotsShots.ParseCars(Env("WL_CARS", "coupe_03:0,rally_sedan_99:0"));
+            string[] colours = Env("WL_COLOURS", "black,white").Split(',');
+            int ci = 0;
+            foreach (var (key, skin) in cars)
+            {
+                string colour = colours[Mathf.Min(ci++, colours.Length - 1)];
+                var def = CarModelLibrary.Load(key);
+                if (def == null || skin >= def.SkinCount) { log.AppendLine($"paint: {key}:{skin} missing"); continue; }
+                var shell = CarShell.Spawn(sp, def, skin, out _, solid: false);
+                PSXTexDecode.StampTree(shell.gameObject);
+                CarMatMask.Apply(def);
+                PaintReflShots.Remember(shell.GetComponentsInChildren<Renderer>(true));
+                PaintReflShots.Repaint(key, colour == "black" ? new Color(0.025f, 0.025f, 0.028f) : new Color(0.86f, 0.86f, 0.84f));
+                PaintGloss.WriteAll(shell, 1f);
+                var rends = shell.GetComponentsInChildren<Renderer>(true);
+                Vector3 c = sp.position, f = sp.forward, up = Vector3.up;
+                // the bonnet eye (slide 13): over the windscreen's foot, looking down the road
+                var bonnetEye = c + up * 1.25f + f * 0.2f;
+                var bonnetAt = c + f * 30f + up * 0.6f;
+                // a 3/4 eye, the way the chase view shows the flank and the roof
+                var qEye = c + f * 4.6f - sp.right * 3.6f + up * 1.55f;
+                var qAt = c + f * 0.3f + up * 0.55f;
+                CarDotsShots.W = 480; CarDotsShots.H = 270;
+                log.AppendLine($"PAINT {key}:{skin} {colour} (mask {(rends.Any(r => r.sharedMaterial != null && r.sharedMaterial.HasProperty(CarMatMask.OnId) && r.sharedMaterial.GetFloat(CarMatMask.OnId) > 0.5f))}) - coat lift on the car's pixels, 0-255, OLD / NEW; bonnet | 3/4");
+                foreach (var s in Skies)
+                {
+                    var line = new StringBuilder($"  {s.name,-9}");
+                    for (int h = 0; h < TimeOfDay.Count; h++)
+                    {
+                        World(h, s.w, s.sky, s.rate, -1);
+                        line.Append($" {TimeOfDay.Label(h)}");
+                        foreach (var (eye, at, fov) in new[] { (bonnetEye, bonnetAt, 55f), (qEye, qAt, 40f) })
+                        {
+                            Look(eye, at, fov);
+                            CarReflections.CaptureNow(shell, cam);
+                            foreach (var r in rends) r.enabled = false;
+                            var bare = Shot();
+                            foreach (var r in rends) r.enabled = true;
+                            Shader.SetGlobalFloat(ProbeId, 1f);
+                            var off = Shot();
+                            Shader.SetGlobalFloat(ProbeId, 0f);
+                            WetLook.PaintAlways = false; WetLook.Push();
+                            var old = Shot();
+                            WetLook.PaintAlways = true; WetLook.Push();
+                            var nu = Shot();
+                            line.Append($" {Lift(bare, off, old):0.0}/{Lift(bare, off, nu):0.0}");
+                            foreach (var t in new[] { bare, off, old, nu }) Object.DestroyImmediate(t);
+                        }
+                        line.Append(" |");
+                    }
+                    log.AppendLine(line.ToString());
+                }
+                // the frames: his slide 13 (clear afternoon, the bonnet) and an overcast dusk, OLD | NEW at 1280
+                CarDotsShots.W = 1280; CarDotsShots.H = 720;
+                foreach (var (tag, h, s) in new[] { ("afternoon_clear", TimeOfDay.Afternoon, Skies[0]), ("dusk_overcast", TimeOfDay.Dusk, Skies[1]) })
+                {
+                    World(h, s.w, s.sky, s.rate, -1);
+                    foreach (var (vn, eye, at, fov) in new[] { ("bonnet", bonnetEye, bonnetAt, 55f), ("quarter", qEye, qAt, 40f) })
+                    {
+                        Look(eye, at, fov);
+                        CarReflections.CaptureNow(shell, cam);
+                        WetLook.PaintAlways = false; WetLook.Push(); Save(Shot(), $"paint_{key}_{colour}_{tag}_{vn}_OLD");
+                        WetLook.PaintAlways = true; WetLook.Push(); Save(Shot(), $"paint_{key}_{colour}_{tag}_{vn}_NEW");
+                    }
+                }
+                PaintReflShots.Restore();
+                CarReflections.Off();
+                Object.DestroyImmediate(shell.gameObject);
+            }
+        }
+
+        /// <summary>The coat's mean lift over the bare paint, on the car's pixels (those the car changes).</summary>
+        static float Lift(Texture2D bare, Texture2D off, Texture2D on)
+        {
+            var b = bare.GetPixels32(); var o = off.GetPixels32(); var n = on.GetPixels32();
+            double sum = 0; int count = 0;
+            for (int i = 0; i < b.Length; i++)
+            {
+                int d = Mathf.Abs(o[i].r - b[i].r) + Mathf.Abs(o[i].g - b[i].g) + Mathf.Abs(o[i].b - b[i].b);
+                if (d < 9) continue;
+                count++;
+                sum += (n[i].r + n[i].g + n[i].b - o[i].r - o[i].g - o[i].b) / 3.0;
+            }
+            return count > 0 ? (float)(sum / count) : 0f;
+        }
+
+        // ---- DAMP ------------------------------------------------------------------------------------------
+        static void Damp(Transform sp)
+        {
+            CarDotsShots.W = 1280; CarDotsShots.H = 720;
+            Vector3 c = sp.position, f = sp.forward, up = Vector3.up;
+            var views = new[]
+            {
+                ("bonnet", c + up * 1.2f, c + f * 60f + up * 0.2f, 55f),
+                ("above", c - f * 10f + up * 40f, c + f * 90f, 50f),
+            };
+            foreach (var (tag, w, rate, road) in new[]
+            {
+                ("damp_road", (int)Weather.Clear, -1f, (int)SurfaceKind.Damp),
+                ("light_rain", (int)Weather.Rain, 0.45f, -1),
+            })
+            {
+                World(TimeOfDay.Afternoon, w, -1, rate, road);
+                log.AppendLine($"DAMP {tag}: road water {Seasons.Now.road.water:0.00} precip {Seasons.Now.precipRate:0.00} ({RainRule.Level(Seasons.Now.precipRate)})");
+                foreach (var (vn, eye, at, fov) in views)
+                {
+                    Look(eye, at, fov);
+                    WetLook.DampEven = false; WetLook.Push(); Save(Shot(), $"{tag}_{vn}_OLD");
+                    WetLook.DampEven = true; WetLook.Push(); Save(Shot(), $"{tag}_{vn}_NEW");
+                }
+            }
+        }
+
+        // ---- FAR -------------------------------------------------------------------------------------------
+        static void Far(Transform sp)
+        {
+            CarDotsShots.W = 1280; CarDotsShots.H = 720;
+            Vector3 c = sp.position, f = sp.forward, up = Vector3.up;
+            Look(c + up * 1.2f + f * 0.5f, c + f * 120f + up * 1.0f, 45f);
+            foreach (var (tag, h, road) in new[] { ("noon_dry", TimeOfDay.Noon, -1), ("noon_damp", TimeOfDay.Noon, (int)SurfaceKind.Damp), ("dusk_dry", TimeOfDay.Dusk, -1) })
+            {
+                World(h, (int)Weather.Clear, -1, -1f, road);
+                WetLook.FarKeep = false; WetLook.Push(); Save(Shot(), $"far_{tag}_OLD");
+                WetLook.FarKeep = true; WetLook.Push(); Save(Shot(), $"far_{tag}_NEW");
+                // no water at all: what the far glow is when the mirror is gone
+                if (g != null) { g.wetness = g.wetWater = g.wetDamp = 0f; g.Apply(); Save(Shot(), $"far_{tag}_NOWATER"); }
+            }
+        }
+    }
+}

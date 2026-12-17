@@ -135,6 +135,22 @@ namespace PSXRacing.EditorTools
             Debug.Log("[BenchPreview] done");
         }
 
+        /// <summary>(wet-look-1217) the WORLD page alone with LIGHT RAIN chosen, at his window and a phone held
+        /// both ways: every weather a button, the reach / overflow / clip lines as in Capture.
+        /// Writes Screenshots/wetlook/.</summary>
+        public static void CaptureWorld()
+        {
+            string outDir = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots", "wetlook");
+            Directory.CreateDirectory(outDir);
+            RaceHandoff.TimeOfDayIndex = TimeOfDay.Noon;
+            DebugWorldOps.SetWeather((int)Weather.Rain, -1, 0.45f);
+            Debug.Log("[BenchPreview] light rain forced: index " + DebugWorldOps.ForcedWeatherIndex + " road water " + Seasons.Now.road.water.ToString("0.00"));
+            Shoot(outDir, "world_lightrain", null, DebugCarPanel.Page.World,
+                  sizes: new[] { ("owner_2000x1077", 2000, 1077), ("phone_wide", 1998, 891), ("phone_portrait", 412, 892) });
+            RaceHandoff.ClearAll();
+            MenuKit.ScreenSizeOverride = Vector2.zero;
+        }
+
         /// <summary>The four sizes the owner judges a page at (rules of 12-13):
         /// his own window, a wide phone, 16:9 and 4:3.</summary>
         static readonly (string name, int w, int h)[] OwnerSizes =

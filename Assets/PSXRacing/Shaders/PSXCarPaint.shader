@@ -604,6 +604,7 @@ Shader "PSX/CarPaint"
             // and after this file's LAND_* #defines, which it keeps: its own
             // are #ifndef-guarded defaults.
             #include "PSXSkyReflect.cginc"
+            #include "PSXWetLook.cginc"     // (wet-look-1217) _PSXWetLook.y: the coat at every hour and in shade
             #include "PSXCarDrops.cginc"
             #include "PSXCarBeads.cginc"    // (carbeads 12-07) the paint's beads: sky-facing panels, sparks, every distance
             #include "PSXCarDamage.cginc"   // R1a part 2a: the hit on the body (DamageLook)
@@ -932,9 +933,12 @@ Shader "PSX/CarPaint"
                 // (shine and wetC: read above, with the lamps)
                 // the clean coat is the CLEAR coat (the header block): by day, and
                 // since the night-paint pass at dusk and night too (CLEAR_NIGHT)
-                float dayC = lerp(CLEAR_NIGHT, 1.0, saturate(_PSXPaintWorld.x)) * envOn;
-                coatF0 = max(coatF0, lerp(SHINE_F0, CLEAR_F0, dayC) * envOn);
-                coatFMax = max(coatFMax, lerp(SHINE_FMAX, CLEAR_FMAX, dayC) * envOn);
+                // (wet-look-1217, PAINT KEEPS ITS COAT) the coat is the finish's, not the probe's: with no world
+                // panorama drawn (its first frames, reflections OFF) it mirrors the sky lookup instead of going matte
+                float coatAll = step(0.5, _PSXWetLook.y);
+                float dayC = lerp(CLEAR_NIGHT, 1.0, saturate(_PSXPaintWorld.x)) * max(envOn, coatAll);
+                coatF0 = max(coatF0, lerp(SHINE_F0, CLEAR_F0, dayC) * max(envOn, coatAll));
+                coatFMax = max(coatFMax, lerp(SHINE_FMAX, CLEAR_FMAX, dayC) * max(envOn, coatAll));
                 float dullK = lerp(DULL_COAT, 1.0, shine);
                 // (a film of water is never less of a mirror than the clean coat under it)
                 coatF0 = lerp(coatF0 * dullK, max(WET_COAT_F0, coatF0), wetC);
@@ -998,9 +1002,22 @@ Shader "PSX/CarPaint"
                     float3 lowWorld = lerp(lumE.xxx, env, PAINT_LOW_SAT) * (PAINT_LOW_WORLD * lowShade);
                     float3 low = lerp(lowWorld, env, smoothstep(LOW_GLOW_LO, LOW_GLOW_HI, em));
                     // the clear coat's darks (CLEAR_CONTRAST): only under the pivot
-                    float darkW = min(pow(max(lumE, 1e-4) / CLEAR_PIVOT, lerp(CLEAR_CONTRAST, PR_PAINT_CONTRAST, pr * mPaint) - 1.0), 1.0);
+                    // (wet-look-1217, PAINT KEEPS ITS COAT) the darks are pushed down under a pivot that follows
+                    // the world round the car: a fixed 0.35 put a whole forest, an overcast or a dusk panorama under
+                    // it and crushed the coat's world to nothing - a black car went matte in the shade. Now the pivot
+                    // is the panorama's own mean brightness about this ray (its top mips), so in the trees the trunks
+                    // stay dark and the gaps bright, and in the open nothing changes (the mean is over 0.35 there).
+                    float pivot = CLEAR_PIVOT;
+                    if (coatAll > 0.5)
+                    {
+                        float3 envMean = PSXEnvIn(Renv, 5.0);
+                        pivot = clamp(dot(envMean, float3(0.2126, 0.7152, 0.0722)) * 1.1, 0.05, CLEAR_PIVOT);
+                    }
+                    float darkW = min(pow(max(lumE, 1e-4) / pivot, lerp(CLEAR_CONTRAST, PR_PAINT_CONTRAST, pr * mPaint) - 1.0), 1.0);
                     float3 envPaint = lerp(low, env * (hdrP * lerp(1.0, darkW, clearC)), upW);
-                    softW = clearC * upW * smoothstep(CLEAR_BRIGHT_LO, CLEAR_BRIGHT_HI, lumE);
+                    // (wet-look-1217) "bright" is bright for this place too: the same pivot scales the soft rise's band
+                    float brightK = pivot / CLEAR_PIVOT;
+                    softW = clearC * upW * smoothstep(CLEAR_BRIGHT_LO * brightK, CLEAR_BRIGHT_HI * brightK, lumE);
                     // (on the luminance, so a blue sky goes dark navy and a
                     // cloud or a gap in the canopy stays a bright streak)
                     float3 envGlass = env * (pow(saturate(lumE), GLASS_CONTRAST - 1.0) * GLASS_GAIN * hdr);
