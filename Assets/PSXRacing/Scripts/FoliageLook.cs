@@ -1,0 +1,260 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace PSXRacing
+{
+    /// <summary>
+    /// FOLIAGE LOOK (foliage-look-1217; LAB row "foliagelook", World, live). The owner, 12-17, an hour on the mountain
+    /// stages: "Tree leaves colors are unbelievable (strangely bright and strangely dull)", "How is all of tree 1 darker
+    /// than tree 3, while tree 2 is extremely bright", "Why does distant mountain look completely barren of trees?",
+    /// "Trees are completely different color from lighting up close, in distance, and then non-existent on distant areas
+    /// like mountains".
+    ///
+    /// ONE switch over four things, all in PSX/Lit under _PSXFol (see the block there):
+    ///   * ONE ALBEDO RULE: every leaf sheet's own brightness is taken out (its leaf texels' mean, measured here once a
+    ///     sheet: <see cref="Stamp"/>) and its species' hue put at the one luminance of its kind (<see cref="Tune"/>,
+    ///     <see cref="Greens"/>): two trees in one light differ in hue, not in exposure;
+    ///   * ONE LIGHT: the crown light (PSXLeafLight, the row "leaflight") on every leaf, near model and far card;
+    ///   * OCTOBER, NOT NEON: the fall hues muted to old gold, russet and burgundy, each crown turning from its top and
+    ///     outside in, some trees still green (the calendar's phase moves the share);
+    ///   * MOUNTAINS WITH TREES: the land past the cards is the same crowns in the same mix under the same light, and they
+    ///     stand up off it (<see cref="FarCrowns"/>: the land's mesh in four lifted shells), so a ridge has a treeline.
+    /// Night: the light is the old one bit for bit; the leaves' colour is the new one (it is their own colour).
+    /// Winter and snow dresses: the old picture, bit for bit.
+    /// PSX_FOLIAGELOOK=0 = OLD. PSX_FOL_TUNE / PSX_FOL_GREEN&lt;dress&gt; / PSX_FOL_NEEDLE = "x,y,z,w": tools.
+    /// </summary>
+    public static class FoliageLook
+    {
+        static readonly int FolId = Shader.PropertyToID("_PSXFol"), GreenId = Shader.PropertyToID("_PSXFolGreen"),
+            NeedleId = Shader.PropertyToID("_PSXFolNeedle"), TuneId = Shader.PropertyToID("_PSXFolTune"), PalId = Shader.PropertyToID("_PSXFolPal"),
+            MeanId = Shader.PropertyToID("_LeafMean"), HueId = Shader.PropertyToID("_LeafHue");
+
+        public static bool Default => true;
+        static bool on = Env("PSX_FOLIAGELOOK", Default);
+        public static bool On { get => on; set { if (on == value) return; on = value; FarCrowns.Sync(); } }
+        /// <summary>On, in a dress with leaves on the trees (spring, summer, fall): winter and snow are the old picture.</summary>
+        public static bool Active => on && (SeasonDress.AppliedDress < 0 || SeasonDress.AppliedDress == (int)Season.Spring || SeasonDress.AppliedDress == (int)Season.Summer || SeasonDress.AppliedDress == (int)Season.Fall);
+
+        /// <summary>x the luminance (linear albedo) of a burgundy crown, y of a gold one; z the far canopy's light to the
+        /// cards' (it shows its lit tops only); w the air on the far crowns, 1 / m.</summary>
+        public static Vector4 Tune = EnvVec("PSX_FOL_TUNE", new Vector4(0.050f, 0.115f, 0.80f, 1f / 28000f));
+        /// <summary>The broadleaf green per dress (linear rgb, its luminance): spring's fresh, summer's deep, fall's tired.</summary>
+        public static readonly Vector4[] Greens =
+        {
+            new Vector4(0.62f, 1.00f, 0.24f, 0.070f), new Vector4(0.66f, 1.00f, 0.20f, 0.088f), new Vector4(0.56f, 1.00f, 0.24f, 0.070f),
+            new Vector4(0.74f, 1.00f, 0.22f, 0.074f), new Vector4(0.62f, 1.00f, 0.24f, 0.070f),
+        };
+        public static Vector4 Needle = EnvVec("PSX_FOL_NEEDLE", new Vector4(0.52f, 1.00f, 0.42f, 0.040f));
+        /// <summary>The far mountains' broadleaves in fall, as the near woods mix them (the kit's eight beech and oak
+        /// crowns: two reds, two oranges, the golds and ambers; PSXRacingBuilder.MeshTrees Fall2*).</summary>
+        static readonly Color[] Pal =
+        {
+            new Color(1.00f, 0.80f, 0.12f), new Color(1.00f, 0.62f, 0.07f), new Color(1.00f, 0.52f, 0.045f), new Color(1.00f, 0.30f, 0.19f),
+            new Color(1.00f, 0.80f, 0.12f), new Color(1.00f, 0.45f, 0.03f), new Color(1.00f, 0.62f, 0.07f), new Color(1.00f, 0.22f, 0.30f),
+        };
+
+        static bool Env(string k, bool d) { var v = System.Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v != "0"; }
+        static Vector4 EnvVec(string k, Vector4 d)
+        {
+            var v = System.Environment.GetEnvironmentVariable(k);
+            if (string.IsNullOrEmpty(v)) return d;
+            var p = v.Split(',');
+            for (int i = 0; i < 4 && i < p.Length; i++)
+                if (float.TryParse(p[i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float f)) d[i] = f;
+            return d;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+#if UNITY_EDITOR
+        [UnityEditor.InitializeOnLoadMethod]
+#endif
+        public static void Push()
+        {
+            int d = Mathf.Clamp(SeasonDress.AppliedDress < 0 ? (int)Season.Summer : SeasonDress.AppliedDress, 0, 4);
+            Shader.SetGlobalVector(FolId, new Vector4(Active ? 1f : 0f, d, on && FarCrowns.Standing ? FarCrowns.ReachM : 0f, 0f));
+            Shader.SetGlobalVector(GreenId, EnvVec("PSX_FOL_GREEN" + d, Greens[d]));
+            Shader.SetGlobalVector(NeedleId, Needle);
+            Shader.SetGlobalVector(TuneId, Tune);
+            var p = new Vector4[8];
+            for (int i = 0; i < 8; i++) p[i] = Pal[i].linear;
+            Shader.SetGlobalVectorArray(PalId, p);
+            RainLook.Push();     // (the crown light on every leaf)
+            FarForest2.Push();   // (the cards' uneven far edge)
+        }
+
+        // ---- the sheets' own brightness --------------------------------------------------------------------------
+
+        static readonly Dictionary<Texture, Vector4> meanOf = new Dictionary<Texture, Vector4>();
+
+        /// <summary>Stamp a draw copy of a foliage material (MeshForest.Faded): its sheet's leaf mean, its kind, its
+        /// species' fall hue (<paramref name="leaf"/>: the material its model's leaves wear in this dress - a far card's
+        /// own sheet holds the hue already baked in, at the old brightness).</summary>
+        public static void Stamp(Material c, Material leaf)
+        {
+            if (c == null || !c.HasProperty(MeanId) || !c.HasProperty("_LeafVivid") || c.GetVector("_LeafVivid").z < 0.5f) return;
+            var tex = c.mainTexture;
+            if (tex == null) return;
+            var m = MeanOf(tex);
+            if (m.w <= 0f) return;
+            var tint = c.color.linear;
+            float lum = 0.2126f * m.x * tint.r + 0.7152f * m.y * tint.g + 0.0722f * m.z * tint.b;
+            if (leaf == null) leaf = c;
+            bool needle = c.HasProperty("_NeedleShade") && c.GetVector("_NeedleShade").x > 0f;
+            bool turns = leaf.HasProperty("_LeafFall") && leaf.GetVector("_LeafFall").x > 0.5f;
+            // (a leaf with no fall colour of its own in the fall dress is one that stays green: PSX/Lit, _LeafHue.w 0)
+            c.SetVector(MeanId, new Vector4(lum, needle ? 1f : 0f, 0f, 1f));
+            var hue = leaf.HasProperty("_LeafTarget") ? leaf.GetColor("_LeafTarget").linear : Color.white;
+            c.SetVector(HueId, new Vector4(hue.r, hue.g, hue.b, turns ? 1f : 0f));
+        }
+
+        /// <summary>The mean (linear) of a sheet's LEAF texels: opaque, and coloured as a leaf is (its twigs, bark and
+        /// trunk are grey: PSX/Lit's own test, the same numbers). w 0 = not measured.</summary>
+        static Vector4 MeanOf(Texture tex)
+        {
+            if (meanOf.TryGetValue(tex, out var m)) return m;
+            m = Vector4.zero;
+            if (SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
+            {
+                const int N = 128;
+                var rt = RenderTexture.GetTemporary(N, N, 0, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear);
+                var prev = RenderTexture.active;
+                Graphics.Blit(tex, rt);
+                RenderTexture.active = rt;
+                var t = new Texture2D(N, N, TextureFormat.RGBAFloat, false, true);
+                t.ReadPixels(new Rect(0, 0, N, N), 0, 0);
+                RenderTexture.active = prev;
+                RenderTexture.ReleaseTemporary(rt);
+                int raw = PSXTexDecode.FlagFor(tex);
+                double r = 0, g = 0, b = 0, w = 0, r1 = 0, g1 = 0, b1 = 0, w1 = 0;
+                foreach (var q in t.GetPixels())
+                {
+                    if (q.a < 0.4f) continue;
+                    var c = raw > 0 ? q.linear : q;
+                    float mx = Mathf.Max(c.r, Mathf.Max(c.g, c.b)), sat = (mx - Mathf.Min(c.r, Mathf.Min(c.g, c.b))) / Mathf.Max(mx, 1e-3f);
+                    float k = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.26f, 0.42f, sat));
+                    r += c.r * k; g += c.g * k; b += c.b * k; w += k;
+                    r1 += c.r; g1 += c.g; b1 += c.b; w1 += 1;
+                }
+                if (w > w1 * 0.1) m = new Vector4((float)(r / w), (float)(g / w), (float)(b / w), 1f);
+                else if (w1 > 0) m = new Vector4((float)(r1 / w1), (float)(g1 / w1), (float)(b1 / w1), 1f);
+                if (Application.isPlaying) Object.Destroy(t); else Object.DestroyImmediate(t);
+            }
+            meanOf[tex] = m;
+            return m;
+        }
+    }
+
+    /// <summary>
+    /// THE FAR CROWNS (foliage-look-1217). The mountains past the tree cards (2.2 km) were the land's own 60 m mesh with
+    /// crowns painted on it: a smooth dome against the sky. Here the same mesh is drawn again in four shells lifted 8 to
+    /// 21 m over the land, each cut by PSX/Lit to the crowns that stand that high (_HorizonShell): crowns in front of
+    /// crowns on a slope, a broken treeline on a ridge. One renderer a land chunk, built from the stage's own horizon
+    /// chunks when its dress goes on (no scene build), PC only, no shadow. They rise with distance behind the cards
+    /// (1.25 to 1.95 km: no pop) and sink away before <see cref="ReachM"/>, where a crown is under two pixels tall.
+    /// </summary>
+    public static class FarCrowns
+    {
+        public const float ReachM = 12000f;
+        static readonly float[] Heights = { 8.5f, 13f, 17f, 20.5f };   // m over the land (PSX/Lit FOL_SHELL_TOP 22)
+        static readonly List<(MeshRenderer land, MeshRenderer shell)> pairs = new List<(MeshRenderer, MeshRenderer)>();
+        static readonly Dictionary<Material, Material> copies = new Dictionary<Material, Material>();
+        static readonly List<Mesh> meshes = new List<Mesh>();
+
+        public static bool Standing { get { foreach (var p in pairs) if (p.shell != null) return true; return false; } }
+        public static string Last = "none";
+
+        /// <summary>The scene's dress went on, or the row was flipped: stand the shells up (once a scene), and put on each
+        /// the land's material of the day.</summary>
+        public static void Sync()
+        {
+            pairs.RemoveAll(p => p.land == null || p.shell == null);
+            if (pairs.Count == 0)
+            {
+                foreach (var m in meshes) Kill(m);
+                foreach (var m in copies.Values) Kill(m);
+                meshes.Clear(); copies.Clear();
+                if (FoliageLook.On && PlatformProfile.PC) Build();
+            }
+            int dress = SeasonDress.AppliedDress;
+            bool show = FoliageLook.On && LookChoices.FarCanopy && dress >= 1 && dress <= 3;
+            foreach (var p in pairs)
+            {
+                p.shell.enabled = show;
+                var src = p.land.sharedMaterial;
+                if (!show || src == null) continue;
+                if (!copies.TryGetValue(src, out var c) || c == null)
+                {
+                    c = new Material(src) { name = src.name + " (far crowns)", hideFlags = HideFlags.DontSave };
+                    c.SetFloat("_HorizonShell", 1f);
+                    copies[src] = c;
+                }
+                p.shell.sharedMaterial = c;
+            }
+            FoliageLook.Push();
+        }
+
+        static void Kill(Object o) { if (o == null) return; if (Application.isPlaying) Object.Destroy(o); else Object.DestroyImmediate(o); }
+
+        static void Build()
+        {
+            int layer = LayerMask.NameToLayer(StageCulling.HorizonLayerName);
+            if (layer < 0) return;
+            var t0 = Time.realtimeSinceStartup;
+            // the route's box: no shell on land that is past the reach from everywhere on it
+            Bounds route = default; bool have = false;
+            foreach (var tp in Object.FindObjectsByType<TrackPath>(FindObjectsInactive.Include))
+                for (int i = 0; i < tp.Count; i += 8) { if (!have) { route = new Bounds(tp.GetPoint(i), Vector3.zero); have = true; } else route.Encapsulate(tp.GetPoint(i)); }
+            if (!have) return;
+            int verts = 0, skipped = 0;
+            foreach (var r in Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude))
+            {
+                if (r.gameObject.layer != layer || !r.enabled) continue;
+                var m = r.sharedMaterial;
+                if (m == null || !m.HasProperty("_HorizonShell") || m.GetFloat("_HorizonCrowns") < 0.5f || m.GetFloat("_HorizonFringe") > 0.5f) continue;
+                var b = r.bounds;
+                float dx = Mathf.Max(0f, Mathf.Max(b.min.x - route.max.x, route.min.x - b.max.x)), dz = Mathf.Max(0f, Mathf.Max(b.min.z - route.max.z, route.min.z - b.max.z));
+                if (dx * dx + dz * dz > ReachM * ReachM) continue;
+                var mf = r.GetComponent<MeshFilter>();
+                var src = mf != null ? mf.sharedMesh : null;
+                if (src == null || r.isPartOfStaticBatch || !src.isReadable) { skipped++; continue; }
+                var mesh = Shells(src);
+                if (mesh == null) continue;
+                meshes.Add(mesh);
+                var go = new GameObject(r.name + "_FarCrowns") { layer = layer, hideFlags = HideFlags.DontSave };
+                go.transform.SetParent(r.transform, false);
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var s = go.AddComponent<MeshRenderer>();
+                s.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                s.receiveShadows = false;
+                s.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+                s.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+                pairs.Add((r, s));
+                verts += mesh.vertexCount;
+            }
+            Last = $"{pairs.Count} land chunks, {verts} vertices in {Heights.Length} shells, {skipped} chunks without a readable mesh, {(Time.realtimeSinceStartup - t0) * 1000f:0} ms";
+            if (pairs.Count > 0 || skipped > 0) Debug.Log("[FarCrowns] " + Last);
+        }
+
+        static Mesh Shells(Mesh src)
+        {
+            var v = src.vertices; var n = src.normals; var t = src.triangles;
+            if (v.Length == 0 || t.Length == 0 || n.Length != v.Length) return null;
+            int K = Heights.Length;
+            var vs = new Vector3[v.Length * K]; var ns = new Vector3[v.Length * K]; var cs = new Color32[v.Length * K]; var ts = new int[t.Length * K];
+            for (int k = 0; k < K; k++)
+            {
+                // the tallest first: what stands in front is drawn first
+                var c = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(Heights[K - 1 - k] / 22f * 255f));
+                System.Array.Copy(v, 0, vs, k * v.Length, v.Length);
+                System.Array.Copy(n, 0, ns, k * v.Length, v.Length);
+                for (int i = 0; i < v.Length; i++) cs[k * v.Length + i] = c;
+                for (int i = 0; i < t.Length; i++) ts[k * t.Length + i] = t[i] + k * v.Length;
+            }
+            var m = new Mesh { name = src.name + "_FarCrowns", hideFlags = HideFlags.DontSave, indexFormat = vs.Length > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16 };
+            m.vertices = vs; m.normals = ns; m.colors32 = cs; m.triangles = ts;
+            var b = src.bounds; b.Encapsulate(b.max + Vector3.up * 22f); m.bounds = b;
+            m.UploadMeshData(Application.isPlaying);
+            return m;
+        }
+    }
+}

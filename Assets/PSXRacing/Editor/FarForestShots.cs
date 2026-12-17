@@ -35,15 +35,15 @@ namespace PSXRacing.EditorTools
     public static class FarForestShots
     {
         static readonly CultureInfo Ci = CultureInfo.InvariantCulture;
-        static readonly StringBuilder log = new StringBuilder();
-        static string outDir;
-        static int H = 2054;
-        static float Aspect = 3832f / 2054f;
+        internal static readonly StringBuilder log = new StringBuilder();
+        internal static string outDir;
+        internal static int H = 2054;
+        internal static float Aspect = 3832f / 2054f;
 
         static string Env(string k, string d) { var v = System.Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v; }
         static float F(string s) => float.Parse(s, Ci);
 
-        class Scene
+        internal class Scene
         {
             public string id; public Camera cam; public GameObject player; public TrackPath path; public Light sun;
             public PSXGlobals globals; public SeasonDress dressing; public MeshForest forest; public StageCulling sc;
@@ -151,7 +151,7 @@ namespace PSXRacing.EditorTools
             return null;
         }
 
-        static Scene Open(string id)
+        internal static Scene Open(string id)
         {
             var def = Def(id);
             if (def == null || !PSXScreenshotTool.Open(def, out var cam, out var player)) { log.AppendLine("no scene " + id); return null; }
@@ -187,7 +187,7 @@ namespace PSXRacing.EditorTools
 
         static void Mode(string mode) { FarForest2.On = mode != "old"; }
 
-        static void Condition(Scene s, string dress, string hourName, Vector3 eye)
+        internal static void Condition(Scene s, string dress, string hourName, Vector3 eye)
         {
             int d = dress == "winter" ? (int)Season.Winter : dress == "summer" ? (int)Season.Summer : dress == "spring" ? (int)Season.Spring : (int)Season.Fall;
             RaceHandoff.CalendarDay = dress == "winter" ? 340 : dress == "summer" ? 190 : dress == "spring" ? 110 : 290;
@@ -212,7 +212,7 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>The car in its lane at route metre m, and the game's chase pose behind it.</summary>
-        static void Pose(Scene s, float m, out Vector3 eye, out Quaternion rot, out float vfov, out float shift)
+        internal static void Pose(Scene s, float m, out Vector3 eye, out Quaternion rot, out float vfov, out float shift)
         {
             int i = Mathf.Clamp(Mathf.RoundToInt(m / s.path.spacing), 2, s.path.Count - 3);
             Vector3 p = s.path.GetPoint(i), fwd = s.path.GetTangent(i); fwd.y = 0f; fwd.Normalize();
@@ -240,7 +240,8 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>Render the pose at H lines into a readable texture (the caller destroys it).</summary>
-        static Texture2D Render(Scene s, Vector3 eye, Quaternion rot, float vfov, float shift)
+        internal static bool RawRender;   // (FoliageLookShots' id pass: the buffer as drawn, no dither or grade)
+        internal static Texture2D Render(Scene s, Vector3 eye, Quaternion rot, float vfov, float shift)
         {
             s.cam.transform.SetPositionAndRotation(eye, rot);
             if (s.sc != null) s.sc.Configure(s.cam);
@@ -256,7 +257,7 @@ namespace PSXRacing.EditorTools
             var req = new RenderPipeline.StandardRequest { destination = rt };
             if (!RenderPipeline.SupportsRenderRequest(s.cam, req)) { log.AppendLine("render request unsupported"); rt.Release(); Object.DestroyImmediate(rt); return null; }
             RenderPipeline.SubmitRenderRequest(s.cam, req);
-            var shown = PSXScreenshotTool.Dithered(rt);
+            var shown = RawRender ? rt : PSXScreenshotTool.Dithered(rt);
             var prev = RenderTexture.active;
             RenderTexture.active = shown;
             var tex = new Texture2D(w, H, TextureFormat.RGB24, false);

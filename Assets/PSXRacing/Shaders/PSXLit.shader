@@ -160,6 +160,11 @@ Shader "PSX/Lit"
         // w > 0: the leaf texel RECOLOURED toward this colour by its own
         // luminance (a green-only scan's autumn: the tulip poplar's yellow)
         [HideInInspector] _LeafTarget ("Leaf target", Color) = (1,1,1,1)
+        // (foliage-look 12-17, Scripts/FoliageLook.cs stamps MeshForest's draw copies) x the mean luminance of the
+        // sheet's LEAF texels, y the kind (0 a broadleaf, 1 a conifer), w 1 = stamped
+        [HideInInspector] _LeafMean ("Leaf mean", Vector) = (0,0,0,0)
+        // (foliage-look) rgb the species' leaf colour this dress (linear), w 1 = a leaf that turns in fall
+        [HideInInspector] _LeafHue ("Leaf hue", Vector) = (0,0,0,0)
         // a > 0 (PSX_LODFADE, the canopy in fall): that share of the trees,
         // each by its own number, turns to this colour at the texel's own
         // luminance - the tulip tree's clear yellow on the broad crowns
@@ -294,6 +299,9 @@ Shader "PSX/Lit"
         // crown fringe cards. 0 = off (every material that never set it).
         [HideInInspector] _HorizonCrowns ("Far canopy", Float) = 0
         [HideInInspector] _HorizonFringe ("Ridge fringe card", Float) = 0
+        // (foliage-look 12-17) 1 = the far mountains' crown shells (Scripts/FarCrowns.cs): the land's own mesh, lifted
+        // by the vertex colour's alpha x FOL_SHELL_TOP, cut to the crowns that stand that high
+        [HideInInspector] _HorizonShell ("Far crown shells", Float) = 0
         [HideInInspector] _CanopyP0 ("Canopy 0", Color) = (0.2, 0.2, 0.1, 1)
         [HideInInspector] _CanopyP1 ("Canopy 1", Color) = (0.2, 0.2, 0.1, 1)
         [HideInInspector] _CanopyP2 ("Canopy 2", Color) = (0.2, 0.2, 0.1, 1)
@@ -775,6 +783,95 @@ Shader "PSX/Lit"
                 float3 b = t < 1.0 ? _CanopyP1.rgb : t < 2.0 ? _CanopyP2.rgb : t < 3.0 ? _CanopyP3.rgb : _CanopyP4.rgb;
                 return lerp(a, b, frac(min(t, 3.999)));
             }
+            // ==== FOLIAGE LOOK (foliage-look-1217; LAB "foliagelook", Scripts/FoliageLook.cs). The owner, 12-17, six slides
+            // of mountain stages: "Tree leaves colors are unbelievable (strangely bright and strangely dull)", "How is all
+            // of tree 1 darker than tree 3, while tree 2 is extremely bright", "Why does distant mountain look completely
+            // barren of trees?", "Trees are completely different color from lighting up close, in distance, and then
+            // non-existent on distant areas like mountains". THREE CAUSES, one answer each:
+            //   * every pack's leaf sheet kept its own brightness, under gains of its own (x1.6 vivid, x1.3 fall, x1.25
+            //     gold) - here a leaf's albedo is its species' HUE at the one luminance its kind has (_LeafMean: the
+            //     sheet's own mean taken out), so two trees in one light differ in hue, never in exposure;
+            //   * the fall leaves had their own extra light (FALL2_THRU_*) and the rest had not - here every leaf takes
+            //     PSXLeafLight, near model, far card and far mountain alike;
+            //   * the mountains past the cards were paint on smooth land - here they are the same crowns, in the same
+            //     colours, under the same light, standing up off the land (the shells) so a ridge has a treeline.
+            // GLOBALS; _PSXFol.x 0 = everything as it was. ====
+            float4 _PSXFol;         // x 1 = on, y the dress (0 winter 1 spring 2 summer 3 fall 4 snow), z the shells' reach (m, 0 = none), w the fall's far share of stands
+            float4 _PSXFolGreen;    // rgb the dress's broadleaf green (linear), w its luminance
+            float4 _PSXFolNeedle;   // rgb the conifers' green (linear), w its luminance
+            float4 _PSXFolTune;     // x luminance of a burgundy crown, y of a gold one, z the far canopy's light to the cards', w the air: 1 / m
+            float4 _PSXFolPal[8];   // the fall's broadleaf hues as the near woods mix them (linear)
+            float4 _LeafMean, _LeafHue;
+            float _HorizonShell;
+            #define FOL_LW          float3(0.2126, 0.7152, 0.0722)
+            #define FOL_SHELL_TOP   22.0    // the tallest far crown (m over the land)
+            #define FOL_RISE_FROM   1250.0  // the far crowns stand up over this stretch, behind the tree cards
+            #define FOL_RISE_TO     1950.0
+            #define FOL_PX          3.5     // a far crown spans at least this many pixels (bigger groups farther out)
+
+            /// A fall hue as a mid to late October leaf in the NC mountains has it: the packs' neon orange, scarlet and
+            /// lemon brought to russet, burgundy and old gold, each at the luminance of its kind.
+            float3 PSXFolFall(float3 hue)
+            {
+                float3 t = hue / max(max(hue.r, hue.g), 1e-3);
+                float y = saturate((t.g / max(t.r, 1e-3) - 0.05) / 0.50);   // 0 a red .. 1 a gold
+                float g = lerp(0.15, 0.60, pow(y, 0.85)), b = lerp(0.115, 0.095, y);
+                float3 c = float3(1.0, g, b);
+                return c * (lerp(_PSXFolTune.x, _PSXFolTune.y, y) / dot(c, FOL_LW));
+            }
+            /// The dress's broadleaf green, each tree a little yellower or bluer than the next (rnd its own number).
+            float3 PSXFolGreen(float rnd)
+            {
+                float v = frac(rnd * 13.7 + 0.61) - 0.5;
+                float3 c = _PSXFolGreen.rgb * (1.0 + v * float3(0.34, 0.0, -0.20));
+                return c * (_PSXFolGreen.w / max(dot(c, FOL_LW), 1e-3));
+            }
+            /// How far a leaf has turned, 0 green .. 1 its fall colour: the calendar's phase, the tree's own number, and
+            /// its place - the top and the outside of a crown turn first, branch by branch.
+            float PSXFolTurn(float rnd, float up, float n)
+            {
+                float pk = saturate(_PSXFallPhase.y * 2.0);
+                float t = lerp(-0.45, 0.62, pk) + frac(rnd * 5.31 + 0.17) * 1.05 - 0.15 + (up - 0.5) * 0.55 + (n - 0.5) * 0.75;
+                return smoothstep(0.05, 0.60, t);
+            }
+            /// A leaf's colour this dress: hue its species' (linear), turns 1 = it turns in fall.
+            float3 PSXFolLeaf(float3 hue, float turns, float rnd, float up, float n)
+            {
+                float3 green = PSXFolGreen(rnd);
+                if (_PSXFol.y < 2.5 || turns < 0.5) return green;
+                float3 f = PSXFolFall(hue);
+                float v = frac(rnd * 13.7 + 0.61) - 0.5;
+                f *= 1.0 + v * float3(0.10, 0.22, 0.0) + (n - 0.5) * float3(0.05, 0.30, 0.0);
+                // between green and gold a leaf is yellow-green, never grey: mixed in light, then the lerp's own way
+                float3 c = lerp(green, f, PSXFolTurn(rnd, up, n));
+                // late fall: brown and thin
+                float late = saturate(_PSXFallPhase.y * 2.0 - 1.0);
+                return lerp(c, float3(0.105, 0.052, 0.022), late * 0.75);
+            }
+
+            /// The far crowns at a height h (m over the land) of one size (cell, m), shrunk by grow (0..1: a size coming in or
+            /// going out): the best crown found so far in res (xy the offset in radii, z its number, w how far inside it the
+            /// point is) and foot (xz). h < 0: seen on the land itself, the whole dome.
+            void PSXFolCrownAt(float2 w, float cell, float h, float grow, inout float4 res, inout float4 foot)
+            {
+                if (grow <= 0.02) return;
+                float2 g = w / cell, gi = floor(g), gf = g - gi;
+                [unroll] for (int cj = -1; cj <= 1; cj++)
+                [unroll] for (int ci = -1; ci <= 1; ci++)
+                {
+                    float2 o = float2(ci, cj);
+                    float2 hs = PSXCanopyHash2(gi + o + cell * 3.7);
+                    float2 c = o + 0.14 + 0.72 * hs;
+                    float id = frac(hs.x * 31.7 + hs.y * 17.3);
+                    float r = (0.52 + 0.26 * frac(hs.x * 13.17 + hs.y * 7.31)) * grow;
+                    float2 d = (gf - c) / r;
+                    float top = FOL_SHELL_TOP * (0.58 + 0.40 * id), mid = top * 0.55;
+                    float v = h < 0.0 ? 0.0 : saturate((h - mid) / (top - mid));
+                    float inn = 1.0 - v * v - dot(d, d);
+                    if (inn > res.w) { res = float4(d, id, inn); foot = float4(c.x + gi.x, top, c.y + gi.y, cell); }
+                }
+            }
+
             /// The graded colour (luminance kept apart from chroma, then a warmth tilt).
             float3 PSXFF2GradeCol(float3 c)
             {
@@ -1127,6 +1224,13 @@ Shader "PSX/Lit"
                 sunL *= lerp(LEAF_SUN_LO, LEAF_SUN_HI, hiSun);
                 gLeafDbg[0] = selfT; gLeafDbg[1] = sd; gLeafDbg[2] = skyK; gLeafDbg[3] = nbr * tree;
                 gLeafDbg[4] = thru; gLeafDbg[5] = saturate(r); gLeafDbg[6] = hN; gLeafDbg[7] = crown.w > 0.0 ? (card > 0.5 ? 0.5 : 1.0) : 0.0;
+            }
+            /// (foliage-look) a far crown's leaf under that same light: no shadow map out there, a mesh leaf's path.
+            void PSXFolFarLight(float3 p, float3 n, float4 crown, float rnd, out float3 sunL, out float3 ambL, out float bounce)
+            {
+                PSXLeafLight(p, n, crown, 0.0, rnd, 1.0, 0.0, float2(-1.0, -1.0), sunL, ambL, bounce);
+                float lv = lerp(0.88, 1.08, rnd);
+                sunL *= lv; ambL *= lv;
             }
 
             // THE WET ROAD (the NIGHT PASS in the header): its numbers, the
@@ -1812,6 +1916,17 @@ Shader "PSX/Lit"
             {
                 v2f o;
                 UNITY_SETUP_INSTANCE_ID(v);
+                // (foliage-look) A FAR CROWN SHELL: the land's mesh lifted to its height, rising with distance behind the
+                // tree cards; nearer than that, and past the shells' reach, it is folded away (no pixels)
+                float folLift = 0.0;
+                if (_HorizonShell > 0.5)
+                {
+                    float folD = length(mul(unity_ObjectToWorld, v.vertex).xyz - _WorldSpaceCameraPos);
+                    float folR = smoothstep(FOL_RISE_FROM, FOL_RISE_TO, folD) * (1.0 - smoothstep(_PSXFol.z * 0.75, _PSXFol.z, folD));
+                    folLift = v.color.a * FOL_SHELL_TOP * folR;
+                    v.vertex.y += folLift;
+                    if (_PSXFol.x < 0.5 || folR < 0.03) v.vertex.xyz = float3(0.0, 0.0, 0.0);
+                }
             #ifdef PSX_LODFADE
                 {
                     float3 it = float3(unity_ObjectToWorld._m03, unity_ObjectToWorld._m13, unity_ObjectToWorld._m23);
@@ -2205,6 +2320,7 @@ Shader "PSX/Lit"
                 // object by its origin (the tile root's corner; a prop at its
                 // lot), a proxy or skyline copy by its building's tile (UV2)
                 o.tileUV = float3(0.0, 0.0, 1.0);
+                if (_HorizonShell > 0.5) o.tileUV.xy = float2(v.color.a * FOL_SHELL_TOP, folLift);
                 if (_TileFade > 0.5)
                 {
                     float2 tl = floor(float2(unity_ObjectToWorld._m03, unity_ObjectToWorld._m23) / 256.0 + 1e-5);
@@ -2720,7 +2836,70 @@ Shader "PSX/Lit"
                 // over a mountainside.
                 // THE FAR CANOPY's light on this pixel (1 = none; applied with the sun below)
                 float cnSun = 1.0, cnAO = 1.0;
-                if (_Horizon > 0.5)
+                // (foliage-look) the far crowns' own light (PSXLeafLight, with the near trees'), folK of it
+                float3 folSun = 0.0, folAmb = 0.0; float folK = 0.0;
+                if (_Horizon > 0.5 && _HorizonCrowns > 0.5 && _PSXFol.x > 0.5 && _PSXFol.y > 0.5 && _PSXFol.y < 3.5 && _PSXFarCanopyOff < 0.5 && _HorizonFringe < 0.5)
+                {
+                    float fD = length(i.wpos - _WorldSpaceCameraPos);
+                    bool fShell = _HorizonShell > 0.5;
+                    float fHf = fShell ? 1.0 : smoothstep(500.0, 1300.0, fD);
+                    float3 fNg = normalize(i.wnrm);
+                    // rock on the steepest facets only, broken by crowns
+                    float fRk = smoothstep(0.62, 0.48, fNg.y) * 0.6;
+                    if (fHf > 0.0)
+                    {
+                        // a pixel's size here, and the crowns' size that spans FOL_PX of them: two neighbouring sizes, the
+                        // small one shrinking as the big one grows in, so nothing changes at once
+                        float fPx = fD * 2.0 / max(abs(UNITY_MATRIX_P[1][1]) * _ScreenParams.y, 1.0);
+                        float fL = max(log2(max(fPx * FOL_PX / 9.0, 1e-3)), 0.0), fLi = floor(fL), fLf = fL - fLi;
+                        float fC0 = 9.0 * exp2(fLi);
+                        float fH = fShell ? i.tileUV.x : -1.0;
+                        float4 fRes = float4(0.0, 0.0, 0.0, 0.0), fFoot = float4(0.0, 1.0, 0.0, fC0);
+                        PSXFolCrownAt(i.wpos.xz, fC0, fH, 1.0 - smoothstep(0.55, 1.0, fLf), fRes, fFoot);
+                        [branch] if (fLf > 0.0) PSXFolCrownAt(i.wpos.xz, fC0 * 2.0, fH, smoothstep(0.0, 0.6, fLf), fRes, fFoot);
+                        if (fShell) clip(min(fRes.w - 1e-4, frac(fRes.z * 7.77 + 0.2) - fRk * 1.3));
+                        // the share of this land pixel the shells stand over: what shows between them is the shade under the crowns
+                        float fUnder = fShell || _PSXFol.z <= 0.0 ? 0.0 : smoothstep(FOL_RISE_FROM, FOL_RISE_TO, fD) * (1.0 - smoothstep(_PSXFol.z * 0.75, _PSXFol.z, fD));
+                        float fRnd = fRes.z;
+                        // STANDS: the mix drifts over a hundred metres or so (coves of hemlock, a slope of oak)
+                        float fS = PSXRockNoise(i.wpos.xz / 110.0) * 0.6 + PSXRockNoise(i.wpos.xz / 340.0 + 3.7) * 0.4;
+                        float fShare = saturate(lerp(_CanopySpruce.z, _CanopySpruce.w, smoothstep(_CanopySpruce.x, _CanopySpruce.y, i.wpos.y)) * (0.45 + 1.1 * PSXRockNoise(i.wpos.xz / 150.0 + 11.3)));
+                        float fPick = frac(fRnd * 0.62 + fS * 0.95 + 0.13);
+                        float3 fHue = _PSXFolPal[(int)min(fPick * 8.0, 7.0)].rgb;
+                        // the crown's point: its dome's normal, up its height
+                        float fUp = sqrt(saturate(1.0 - dot(fRes.xy, fRes.xy)));
+                        float3 fN = normalize(float3(fRes.x, max(fUp, 0.05), fRes.y));
+                        float3 fCol = PSXFolLeaf(fHue, 1.0, frac(fRnd * 3.17 + 0.21), 0.55 + 0.4 * fUp, PSXRockNoise(i.wpos.xz / (fFoot.w * 0.45)));
+                        float3 fNeedle = _PSXFolNeedle.rgb * (_PSXFolNeedle.w / max(dot(_PSXFolNeedle.rgb, FOL_LW), 1e-3));
+                        if (frac(fRnd * 7.13 + 0.37) < fShare) fCol = fNeedle;
+                        // a group of crowns is nearer the stand's mean than one crown is
+                        float3 fMean = lerp(PSXFolLeaf(_PSXFolPal[2].rgb, 1.0, 0.5, 0.7, 0.5), fNeedle, fShare * 0.8);
+                        fCol = lerp(fMean, fCol, pow(9.0 / fFoot.w, 0.45) * 0.9);
+                        fCol *= 0.86 + 0.28 * fS;
+                        // no crown over this land pixel: the shade between crowns
+                        float fOn = saturate(fRes.w * 4.0);
+                        // THE LIGHT: the near trees' own, for a leaf at this place of a crown 18 m tall
+                        float fTop = fFoot.y;
+                        float4 fCrown = float4(i.wpos.x - fN.x * fTop * LEAF_RX, i.wpos.y, i.wpos.z - fN.z * fTop * LEAF_RX, fTop);
+                        float3 fP = fCrown.xyz + float3(fN.x * LEAF_RX, LEAF_CY + fN.y * LEAF_RY, fN.z * LEAF_RX) * fTop;
+                        float fB;
+                        PSXFolFarLight(fP, fN, fCrown, fRnd, folSun, folAmb, fB);
+                        float fLum = max(dot(fCol, FOL_LW), 0.02);
+                        folAmb += min(fCol / fLum, 2.2) * fB;
+                        // the slope itself: a hillside turned from the sun has less of it, its crowns in each other's shade
+                        float3 fLd = normalize(_PSXLightDir.xyz);
+                        float fSlope = clamp((dot(fNg, fLd) + 0.12) / (max(fLd.y, 0.0) + 0.12), 0.18, 1.45);
+                        folSun *= fSlope * _PSXFolTune.z; folAmb *= _PSXFolTune.z;
+                        float fDark = lerp(1.0, lerp(0.30, 1.0, fOn), 1.0 - 0.35 * saturate(log2(fFoot.w / 9.0)));
+                        fDark *= lerp(1.0, 0.45, fUnder);
+                        folSun *= fDark; folAmb *= lerp(0.5, 1.0, fDark);
+                        // a cliff: bare grey rock under the land's own light
+                        fCol = lerp(fCol, float3(0.13, 0.125, 0.115), fShell ? 0.0 : fRk);
+                        tex.rgb = lerp(tex.rgb, fCol, fHf);
+                        folK = fHf;
+                    }
+                }
+                else if (_Horizon > 0.5)
                 {
                     float cnHd = length(i.wpos - _WorldSpaceCameraPos);
                     // A ridge's crown fringe (BuildHorizonFringe): only with the far
@@ -2875,7 +3054,37 @@ Shader "PSX/Lit"
                 }
                 // LEAF VIVID (the mountain forest, owner 2026-11-08: "the tree
                 // leave colors still seems dull and lifeless")
-                if (_LeafVivid.x != 1.0 || _LeafVivid.y != 1.0)
+                // (foliage-look) THE LEAF'S ALBEDO, one rule for every pack: what is leaf on the sheet (its twigs and bark,
+                // grey, stay) takes its species' hue this dress at the luminance of its kind; the sheet gives only the
+                // texel's own light and dark about its mean.
+                bool folLeaf = _PSXFol.x > 0.5 && _LeafVivid.z > 0.5 && _LeafMean.w > 0.5 && _PSXFol.y > 0.5 && _PSXFol.y < 3.5;
+                if (folLeaf)
+                {
+                    float flL = dot(tex.rgb, FOL_LW), flMx = max(tex.r, max(tex.g, tex.b));
+                    float flSat = (flMx - min(tex.r, min(tex.g, tex.b))) / max(flMx, 1e-3);
+                    float flLeaf = _LeafMean.y > 0.5 && _LeafMean.y < 1.5 ? 1.0 : smoothstep(0.26, 0.42, flSat);
+                    float flRel = pow(clamp(flL / max(_LeafMean.x, 1e-3), 0.12, 3.2), 0.80);
+                    float flRnd = 0.5, flUp = 0.6;
+                #ifdef PSX_LODFADE
+                    flRnd = i.lodD.y;
+                    if (i.crownF.w > 0.0) flUp = saturate((i.wpos.y - i.crownF.y) / i.crownF.w);
+                #endif
+                    float2 flQ = float2(i.wpos.x + i.wpos.z * 0.73, i.wpos.y * 1.3 + i.wpos.z * 0.31);
+                    float flN = PSXFF2Noise(flQ / 2.3) * 0.65 + PSXFF2Noise(flQ / 0.8 + 7.7) * 0.35;
+                    float3 flHue = _LeafHue.rgb;
+                #ifdef PSX_LODFADE
+                    // the tulip trees among the broad crowns (their own share, as built): old gold
+                    if (_LeafTulip.a > 0.01 && frac(flRnd * 7.31 + 0.27) < _LeafTulip.a) flHue = _LeafTulip.rgb;
+                #endif
+                    float3 flC;
+                    if (_LeafMean.y > 0.5 && _LeafMean.y < 1.5) flC = _PSXFolNeedle.rgb * (_PSXFolNeedle.w / max(dot(_PSXFolNeedle.rgb, FOL_LW), 1e-3)) * (0.9 + 0.2 * flRnd);
+                    else if (_LeafHue.w < 0.5 && _PSXFol.y > 2.5) flC = PSXFolGreen(flRnd) * 0.80;   // (rhododendron, laurel: green all year)
+                    else flC = PSXFolLeaf(flHue, _LeafHue.w, flRnd, flUp, flN);
+                    // (twigs and bark on the sheet: a fair grey-brown at the sheet's own light and dark)
+                    float3 flBark = tex.rgb * clamp(0.055 / max(flL, 1e-3), 0.5, 1.6);
+                    tex.rgb = lerp(flBark, flC * flRel, flLeaf);
+                }
+                else if (_LeafVivid.x != 1.0 || _LeafVivid.y != 1.0)
                 {
                     float lum = dot(tex.rgb, float3(0.2126, 0.7152, 0.0722));
                     tex.rgb = max(lerp(lum.xxx, tex.rgb, _LeafVivid.x), 0.0) * _LeafVivid.y;
@@ -2937,7 +3146,8 @@ Shader "PSX/Lit"
                 // (_LeafVivid.z): fences, signs, poles and bark are not touched.
                 // (leaflight round 2) with TREES: SUN AND SHADE on, this row is inert: the leaf light decides, and the
                 // colour gains' lift by day is taken out here by its own LEAF_ALBEDO_CUT (night: x1, the same picture)
-                if (_LeafVivid.z > 0.5 && _PSXLookOff2.w < 0.5)
+                if (folLeaf) { }
+                else if (_LeafVivid.z > 0.5 && _PSXLookOff2.w < 0.5)
                     tex.rgb *= 1.0 - LEAF_ALBEDO_CUT * saturate((1.0 - _PSXNight) * 8.0);
                 else if (_LeafVivid.z > 0.5 && _PSXLookOff2.y < 0.5)
                 {
@@ -3353,7 +3563,7 @@ Shader "PSX/Lit"
                 // (leaflight round 2) A TRUNK UNDER ITS CROWN: a forest tree's bark (the same draw's frame, not a leaf)
                 // sees the sky round its crown and its neighbours' (LEAF_BARK_SKY), and past the leaf shadow map's
                 // reach the sun as the forest's mean through the leaves (near the eye the map already patterns it)
-                if (_LeafVivid.z < 0.5 && i.crownF.w > 0.0 && _PSXBareDress < 0.5 && _PSXLookOff2.w < 0.5 && _PSXSunModel > 0.5 && _PSXNight < 0.999)
+                if (_LeafVivid.z < 0.5 && _Horizon < 0.5 && i.crownF.w > 0.0 && _PSXBareDress < 0.5 && _PSXLookOff2.w < 0.5 && _PSXSunModel > 0.5 && _PSXNight < 0.999)
                 {
                     float bkW; PSXLeafMapVis(i.wpos, eyeDist, bkW);
                     float bkDay = saturate((1.0 - _PSXNight) * 8.0);
@@ -3384,6 +3594,13 @@ Shader "PSX/Lit"
                 // the far canopy's domes and gaps (1 everywhere else)
                 sunIn *= cnSun;
                 ambIn *= cnAO;
+                // (foliage-look) the far crowns under the near trees' light, by day; at night the land's own
+                if (folK > 0.0 && _PSXSunModel > 0.5)
+                {
+                    float fkD = folK * saturate((1.0 - _PSXNight) * 8.0);
+                    sunIn = lerp(sunIn, folSun, fkD);
+                    ambIn = lerp(ambIn, folAmb, fkD);
+                }
                 float3 sunAmb = ambIn * (skyKeep * PSXCarAmbientKeep(carVis, ambIn, sunIn, N)) + sunIn * sunVis;
                 // (bridgeshade) shade keeps the lit surface's hue: scaled, not re-coloured
                 sunAmb = PSXShadeKeepHue(sunAmb, ambIn * skyOwn + sunIn * sunOwn);
@@ -3705,6 +3922,13 @@ Shader "PSX/Lit"
                 float adapt = PSXAdaptGain();
                 float3 fogCol = PSXFogTone(PSXFogTowardSun(_PSXFogColor.rgb * i.ring, V));
                 float3 col = lerp(PSXTone(lit), fogCol, i.fog);
+                // (foliage-look) A LITTLE AIR on the far crowns only: a tenth of the sky's own colour at 5 km (no haze band:
+                // it starts where the cards end and never whitens a ridge)
+                if (folK > 0.0 && _PSXFolTune.w > 0.0)
+                {
+                    float aK = folK * (1.0 - exp(-max(eyeDist - 1800.0, 0.0) * _PSXFolTune.w)) * saturate((1.0 - _PSXNight) * 8.0);
+                    col = lerp(col, PSXFogTone(_PSXFogColor.rgb * i.ring), min(aK, 0.35) * (1.0 - i.fog));
+                }
                 // THE BLUE DISTANCE v2 (_PSXAerial; off unless LookChoices.AerialDepth)
                 if (_PSXAerial.w > 0.5)
                 {
