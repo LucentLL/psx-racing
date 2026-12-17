@@ -35,6 +35,77 @@ namespace PSXRacing.EditorTools
             return plantMats[key] = m;
         }
 
+        /// <summary>(plants-1217 round 2) The leaf a plant wears in the game. <paramref name="matched"/> false = Codex's own setting
+        /// (<see cref="PlantLeafMat"/>), except the bramble's fall red a step down. Matched: in SUMMER the game's own leaf light, as
+        /// every leaf on the stages (NMLitMat's _LeafVivid and the foliage look's luminance and hue, FoliageLook.Stamp; rosebay and
+        /// laurel a step darker, towards the needles' value); in FALL his own maps with the value brought down to the wood's (ferns:
+        /// pale straw, saturation halved). PSX_PLANT_FALLVALUE = the fall value (default 0.72).</summary>
+        internal static Material PlantLeafMatFor(string group, string season, bool matched)
+        {
+            bool fall = season == "Fall";
+            if (group == "CrapeMyrtle" && season == "Summer") season = "Pink";   // (crape myrtles in bloom in summer)
+            if (!matched)
+            {
+                if (group != "Blackberry" || !fall) return PlantLeafMat(group, season);
+                return Variant(group, season, "BrambleDown", m => { m.SetVector("_LeafVivid", new Vector4(0.75f, 0.80f, 1f, 0f)); });
+            }
+            if (!fall)
+            {
+                var src = PlantLeafMat(group, season);
+                if (src == null) return null;
+                return Variant(group, season, "Matched", m =>
+                {
+                    m.SetVector("_LeafVivid", new Vector4(LeafSaturation, LeafBrightness, 1f, 0f));
+                    if (group == "Rosebay" || group == "MountainLaurel") m.color = new Color(0.78f, 0.80f, 0.74f);
+                    FoliageLook.Stamp(m, m);
+                });
+            }
+            float v = EnvF("PSX_PLANT_FALLVALUE", 0.72f);
+            bool fern = group.EndsWith("Fern");
+            return Variant(group, season, "MatchedFall", m =>
+            {
+                m.SetVector("_LeafVivid", new Vector4(fern ? 0.5f : (group == "Blackberry" ? 0.75f : 1.0f), fern ? v * 1.1f : v, 1f, 0f));
+            });
+        }
+
+        static Material Variant(string group, string season, string tag, System.Action<Material> set)
+        {
+            string key = group + "|" + season + "|" + tag;
+            if (plantMats.TryGetValue(key, out var got) && got != null) return got;
+            var src = PlantLeafMat(group, season);
+            if (src == null) return null;
+            var m = new Material(src) { name = src.name + "_" + tag };
+            set(m);
+            return plantMats[key] = m;
+        }
+
+        /// <summary>(plants-1217) CODEX'S PIEDMONT TILE ON THE CITY'S GRASS: the CityGround materials (the fall dress and its
+        /// winter / spring / summer copies; the snow turf stays) wear PiedmontSummer (PiedmontDormant in winter) at a 2 m repeat
+        /// (the ground's UVs run 24 m a unit: scale 12), white, with its own normal. A material change only: no tile changes.
+        /// PSX_CITY_PIEDMONT=0 = the old grass. Needs the kit staged (tools/plants-kit.ps1).</summary>
+        internal static bool CityPiedmontDefault => true;
+        static void PiedmontGround()
+        {
+            var e = System.Environment.GetEnvironmentVariable("PSX_CITY_PIEDMONT");
+            bool on = string.IsNullOrEmpty(e) ? CityPiedmontDefault : e != "0";
+            string tex = PlantDir + "/Textures/";
+            var sum = AssetDatabase.LoadAssetAtPath<Texture2D>(tex + "PiedmontSummer_overhaul1_hd.png");
+            var dor = AssetDatabase.LoadAssetAtPath<Texture2D>(tex + "PiedmontDormant_overhaul1_hd.png");
+            if (!on || sum == null) { if (on) Log("City ground: no " + tex + "PiedmontSummer (tools/plants-kit.ps1) - the old grass"); return; }
+            int n = 0;
+            foreach (var d in new[] { "", "_Winter", "_Spring", "_Summer" })
+            {
+                var m = AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/CityGround" + d + ".mat");
+                if (m == null) continue;
+                bool dormant = d == "_Winter" && dor != null;
+                m.mainTexture = dormant ? dor : sum; m.mainTextureScale = new Vector2(12f, 12f); m.color = Color.white;
+                var nt = AssetDatabase.LoadAssetAtPath<Texture2D>(tex + (dormant ? "PiedmontDormant" : "PiedmontSummer") + "_overhaul1_hd_normal.png");
+                if (nt != null && m.HasProperty("_HDNormal")) SetHDNormal(m, tex + (dormant ? "PiedmontDormant" : "PiedmontSummer") + "_overhaul1_hd_normal.png");
+                EditorUtility.SetDirty(m); n++;
+            }
+            Log($"City ground: Codex's Piedmont tile on {n} grass materials (2 m repeat)");
+        }
+
         /// <summary>The stems' wood (StemWood, or StemMyrtle for the crape myrtle) with its roughness and AO where PSX/Lit reads them.</summary>
         internal static Material PlantWoodMat(string group)
         {
