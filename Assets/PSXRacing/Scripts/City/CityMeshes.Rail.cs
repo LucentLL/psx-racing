@@ -358,6 +358,7 @@ namespace PSXRacing.City
                 for (int si = 0; si < buckets.Length; si++)
                     if (RoadSlot(si, out int prof, out _) && prof == JunctionProfile) ClipBucket(buckets[si], "rail:yard slab");
             } finally { lKeepSteep = false; }
+            if (CityRail.HousesClearOn) RailCutSteep(bands);
             RailCutTris += LaneClipDropped + LaneClipCut - before;
             lBands.Clear(); foreach (var l in lGrid.Values) l.Clear();
             railGroundGathered = false; railRoadGathered = false;
@@ -369,14 +370,53 @@ namespace PSXRacing.City
         /// Driving surfaces are never touched.</summary>
         static void RailCutThrough(List<CityRail.Band> bands)
         {
-            var keep = new List<int>(); var o = tileOrigin;
             var cs = new[] { buckets[(int)Slot.Ground], buckets[(int)Slot.Pavement], buckets[(int)Slot.Sidewalk], buckets[(int)Slot.MedianBed], buckets[(int)Slot.WalkPaver], kerbBucket, bankBucket };
             foreach (var bk in cs)
+            {
+                if (bk == null || bk.v.Count == 0) continue;
+                RailCutList(bk, bk.t, bands); RailCutList(bk, bk.tn, bands);
+            }
+            railGroundGathered = false; railRoadGathered = false;
+        }
+        /// <summary>(JUNCTION-1217, slide 25: "a strip of grass half a metre wide across the left track") THE GROUND'S STEEP FACES. The corridor's
+        /// cut (the lane clip's) keeps a steep triangle whole, for the faces under a road's edge; the land has steep triangles of its
+        /// own (a step in the ground beside an abutment: 15 cm wide in plan, metres long), and one of them stayed standing across the
+        /// track. Those that are no road's are cut along the corridor's edges like everything else.</summary>
+        static void RailCutSteep(List<CityRail.Band> bands)
+        {
+            var steep = new List<int>(); var flat = new List<int>(); var o = tileOrigin;
+            foreach (var bk in new[] { buckets[(int)Slot.Ground], buckets[(int)Slot.Pavement], bankBucket })
             {
                 if (bk == null || bk.v.Count == 0) continue;
                 for (int pass = 0; pass < 2; pass++)
                 {
                     var tl = pass == 0 ? bk.t : bk.tn; if (tl == null) continue;
+                    steep.Clear(); flat.Clear();
+                    for (int k = 0; k + 2 < tl.Count; k += 3)
+                    {
+                        Vector3 a = bk.v[tl[k]], b = bk.v[tl[k + 1]], c = bk.v[tl[k + 2]];
+                        float ax = 0.5f * ((b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z)), a3 = 0.5f * Vector3.Cross(b - a, c - a).magnitude;
+                        bool st = Mathf.Abs(ax) < 0.25f * a3;
+                        if (st)
+                        {
+                            RailKCands(Mathf.Min(a.x, Mathf.Min(b.x, c.x)) + o.x - 0.5f, Mathf.Min(a.z, Mathf.Min(b.z, c.z)) + o.z - 0.5f, Mathf.Max(a.x, Mathf.Max(b.x, c.x)) + o.x + 0.5f, Mathf.Max(a.z, Mathf.Max(b.z, c.z)) + o.z + 0.5f);
+                            st = railKCand.Count == 0;
+                        }
+                        (st ? steep : flat).AddRange(new[] { tl[k], tl[k + 1], tl[k + 2] });
+                    }
+                    if (steep.Count == 0) continue;
+                    long n0 = RailThruCut; RailCutList(bk, steep, bands);
+                    if (RailThruCut == n0) continue;
+                    tl.Clear(); tl.AddRange(flat); tl.AddRange(steep);
+                }
+            }
+        }
+        static void RailCutList(Bucket bk, List<int> tl, List<CityRail.Band> bands)
+        {
+            if (tl == null) return;
+            var keep = new List<int>(); var o = tileOrigin;
+            {
+                {
                     foreach (var b in bands)
                     {
                         var c4 = new[] { b.a, b.b, b.c, b.d }; float ar = 0f;
@@ -423,7 +463,6 @@ namespace PSXRacing.City
                     }
                 }
             }
-            railGroundGathered = false; railRoadGathered = false;
         }
         static float RailArea3(List<Vector3> p) { var s = Vector3.zero; for (int m = 1; m + 1 < p.Count; m++) s += Vector3.Cross(p[m] - p[0], p[m + 1] - p[0]); return 0.5f * s.magnitude; }
         /// <summary>Total since load (tools): triangles cut for a crossing's panels.</summary>

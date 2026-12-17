@@ -180,7 +180,7 @@ namespace PSXRacing.EditorTools
                                         if (w1 < -1e-4f || w2 < -1e-4f || w3 < -1e-4f) continue;
                                         float y = w1 * A.y + w2 * B.y + w3 * C.y - tor;
                                         if (nm.Contains("rail:")) { if (Mathf.Abs(y + CityRail.TorOverBed) < 0.06f) stone = true; continue; }
-                                        if (y > -CityRail.TorOverBed + 0.01f && y < 3.5f) say.Add($"{nm} {y:+0.0;-0.0}");
+                                        if (y > -CityRail.TorOverBed + 0.01f && y < 3.5f) say.Add(string.Format(inv, "{0} {1:+0.0;-0.0} [{2:0.0},{3:0.00},{4:0.0} {5:0.0},{6:0.00},{7:0.0} {8:0.0},{9:0.00},{10:0.0}]", nm, y, A.x, A.y, A.z, B.x, B.y, B.z, C.x, C.y, C.z));
                                     }
                                 }
                                 if (say.Count > 0 || !stone) log.AppendLine(string.Format(inv, "  w{0} i{1}+{2:0.0} st{3}/{4} ({5:0.0}, {6:0.0}) tor {7:0.00}{8}: {9}", w.id, i, t, w.st[i], w.st[i + 1], c.x, c.y, tor, stone ? "" : " NO BALLAST", string.Join(", ", say)));

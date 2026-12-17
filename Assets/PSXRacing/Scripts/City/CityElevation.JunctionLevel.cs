@@ -49,7 +49,7 @@ namespace PSXRacing.City
         /// <summary>How hard a contact may pull, in the grade break it makes: at a point the curvature turns by F / EI a metre, which the
         /// line gate (|2 g(10 m) - g(20 m)|) reads as 33 F / EI. Over this many limits of the softer road the contact gives way (a few
         /// centimetres stay) instead of putting a kink in the road. PSX_CITY_JLEVEL_PULL.</summary>
-        static readonly double JlPull = VsEnvF("PSX_CITY_JLEVEL_PULL", 1.5f);
+        static readonly double JlPull = VsEnvF("PSX_CITY_JLEVEL_PULL", 2.5f);
         static double JlStiff(CityMap.Edge e) { double lim = JlLimit(e); return System.Math.Min(20.0, System.Math.Max(0.6, 0.81 / (lim * lim))); }
 
         public enum JlKind : byte { Seat, Touch, Half, Cross }
