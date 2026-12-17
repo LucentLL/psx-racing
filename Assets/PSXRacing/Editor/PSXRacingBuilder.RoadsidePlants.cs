@@ -23,6 +23,7 @@ namespace PSXRacing.EditorTools
             if (plantMats.TryGetValue(key, out var got) && got != null) return got;
             string tex = PlantDir + "/Textures";
             string bc = group + "_Leaves_" + season + "_overhaul1_hd", n = group + "_Leaves_overhaul1_hd_normal";
+            if (FindTex(tex, bc) == null && FindTex(tex, group + "_Evergreen_" + season + "_overhaul1_hd") != null) { bc = group + "_Evergreen_" + season + "_overhaul1_hd"; n = group + "_Evergreen_overhaul1_hd_normal"; }   // (verge-1217: the azalea's Bloom)
             if (FindTex(tex, bc) == null) { bc = group + "_Evergreen_Green_overhaul1_hd"; n = group + "_Evergreen_overhaul1_hd_normal"; }
             if (FindTex(tex, bc) == null) { Log("WARN: plants: no leaf map for " + group + " " + season); return null; }
             var m = NMLitMat("RP_" + group + "_" + season, tex, bc, n, null, true, Color.white);
@@ -245,6 +246,23 @@ namespace PSXRacing.EditorTools
                 sv[i] = new Vector2(sc, vi);
             }
             Log($"Stage plants (verge-1217) near the paved edge: {shrunk} ground-cover plants brought down to the height allowed (0.5 m within 2.5 m, 1 m within 4.5 m), {hidden} woody plants hidden there, {clamped} scales clamped (his at most 1.15, ferns 0.7 m)");
+        }
+
+        /// <summary>(verge-1217 round 3) THE CITY'S SINGLE SHRUBS (lawns, medians, beds): Codex's evergreens, green all year, the
+        /// azalea in bloom in spring (CityMeshTrees.AddBrush picks: clipped boxwood in a median bed, wax myrtle where the place
+        /// is 2 m or more, else boxwood / azalea). The thicket and bramble stay at the wood's edge only.</summary>
+        internal static readonly string[] CityShrubForms = { "Boxwood_A", "Boxwood_B", "Boxwood_Clipped", "Azalea_A", "Azalea_B", "WaxMyrtle_A", "WaxMyrtle_B" };
+        internal static bool CityShrubsOn => EnvOn("PSX_CITY_SHRUBS", true) && HasPlant("Boxwood_A") && HasPlant("Azalea_A") && HasPlant("WaxMyrtle_A");
+        internal static MeshForest.Variant CityShrub(string form)
+        {
+            bool azalea = form.StartsWith("Azalea");
+            var v = PlantVariant(form, azalea ? new[] { "Green", "Bloom", "Green", "Green", "Green" } : new[] { "Green", "Green", "Green", "Green", "Green" },
+                                 (g, s) => PlantLeafMatFor(g, s, false));
+            if (v == null) return null;
+            v.maxDist = 190f; v.thin = 0.55f; v.shadows = false;
+            v.matchLod = null; v.matchDress = null; v.impostorDress = null;
+            if (v.lods.Length > 3) v.lods[3] = null;
+            return v;
         }
 
         static readonly string[] StageBramble = { "Blackberry_A", "Blackberry_B", "Blackberry_C" };

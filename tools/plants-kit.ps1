@@ -13,8 +13,8 @@ $ErrorActionPreference = "Stop"
 $kit = Join-Path $Art "Roadside_Plants\Unity\RoadsidePlants"
 if (-not (Test-Path -LiteralPath (Join-Path $kit "Models"))) { Write-Warning "plants kit: no delivery at $kit"; exit 0 }
 $dst = Join-Path $Dest "Assets\RoadsidePlants"
-$groups = "PavementFringe|TallVerge|Fescue|Broomsedge|Thicket|Blackberry|CrapeMyrtle|RedMaple|Sourwood|FloweringDogwood|ChristmasFern|HayScentedFern|Rosebay|MountainLaurel|StemWood|StemMyrtle|PiedmontSummer|PiedmontDormant|BankSummer|BankFall|ShadeLitter"
-$shrub = "Thicket|Blackberry|CrapeMyrtle|RedMaple|Sourwood|FloweringDogwood|Rosebay|MountainLaurel|StemWood|StemMyrtle"
+$groups = "PavementFringe|TallVerge|Fescue|Broomsedge|Thicket|Blackberry|CrapeMyrtle|RedMaple|Sourwood|FloweringDogwood|ChristmasFern|HayScentedFern|Rosebay|MountainLaurel|StemWood|StemMyrtle|PiedmontSummer|PiedmontDormant|BankSummer|BankFall|ShadeLitter|Boxwood|Azalea|WaxMyrtle"
+$shrub = "Thicket|Blackberry|CrapeMyrtle|RedMaple|Sourwood|FloweringDogwood|Rosebay|MountainLaurel|StemWood|StemMyrtle|Boxwood|Azalea|WaxMyrtle"
 New-Item -ItemType Directory -Force (Join-Path $dst "Textures") | Out-Null
 $null = robocopy (Join-Path $kit "Models") (Join-Path $dst "Models") /E /XO /R:2 /W:2 /NFL /NDL /NJH /NJS /NP
 foreach ($f in @("Models.meta", "Textures.meta", "TextureCredits.txt", "TextureCredits.txt.meta")) { Copy-Item (Join-Path $kit $f) $dst -Force }
