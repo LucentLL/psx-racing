@@ -510,7 +510,7 @@ namespace PSXRacing.LifeSim
 
         /// <summary>A car's short name: make, model, year - the brackets (chassis codes, trims) left out, and
         /// words before the year dropped until it is 24 letters or fewer (never fewer than two words).</summary>
-        static string ShortCar(string name)
+        public static string ShortCar(string name)
         {
             if (string.IsNullOrEmpty(name)) return "";
             var sb = new System.Text.StringBuilder();

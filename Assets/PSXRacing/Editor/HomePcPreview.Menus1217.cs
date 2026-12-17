@@ -63,6 +63,10 @@ namespace PSXRacing.EditorTools
                                     foreach (var t in Object.FindObjectsByType<UnityEngine.UI.Text>())
                                         if (t != null && t.isActiveAndEnabled && t.text != null && (t.text.EndsWith("\u2026") || t.text.EndsWith("...")))
                                         { cutFails++; Debug.Log("[M1217] CUT " + w + " '" + t.text + "'"); }
+                                    // The probes turn the page; the picture shows it as it opens, on its first screen.
+                                    const System.Reflection.BindingFlags NP = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+                                    typeof(LifeHomeScreen).GetField("pcPageScroll", NP).SetValue(sc, 0f);
+                                    typeof(LifeHomeScreen).GetMethod("Rebuild", NP, null, System.Type.EmptyTypes, null).Invoke(sc, null);
                                 });
                         }
                         catch (System.Exception ex)
@@ -97,9 +101,9 @@ namespace PSXRacing.EditorTools
                 var rank = new Printout { kind = "rank", title = "THE BLACKLIST  -  WEEK OF " + LifeRules.DateLabel(LifeRules.WeekStart(s.day)).ToUpperInvariant(), day = s.day };
                 var board = Blacklist.Board(s);
                 for (int i = 0; i < board.Count; i++)
-                    rank.lines.Add("#" + (i + 1) + "  " + (board[i].IsPlayer ? s.playerName + " (YOU)" : board[i].alias) + "  -  " +
-                                   (board[i].IsPlayer ? (s.ActiveCar != null ? s.ActiveCar.displayName : "no car") : Blacklist.CarName(Blacklist.ByAlias(board[i].alias))) +
-                                   "|" + board[i].wins + "W " + board[i].losses + "L");
+                    rank.lines.Add("#" + (i + 1) + "  " + (board[i].IsPlayer ? s.playerName + " (YOU)" : board[i].alias) + "|" +
+                                   LifeHomeScreen.ShortCar(board[i].IsPlayer ? (s.ActiveCar != null ? s.ActiveCar.displayName : "no car") : Blacklist.CarName(Blacklist.ByAlias(board[i].alias))) +
+                                   "|" + board[i].wins + "W " + board[i].losses + "L");   // the lines PRINT PAGE writes (RankLines)
                 s.prints.Add(rank);
                 foreach (var ev in Events.All)
                 {
