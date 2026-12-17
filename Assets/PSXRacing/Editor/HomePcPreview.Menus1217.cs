@@ -108,7 +108,8 @@ namespace PSXRacing.EditorTools
                 foreach (var ev in Events.All)
                 {
                     int vi = Events.VenueOf(ev, 0);
-                    if (vi < 0 || !TrackCatalog.At(vi).city) continue;
+                    // r2: a race with a checkpoint file, so the printed map shows its numbered rings (the file is loaded here, in the editor)
+                    if (vi < 0 || !TrackCatalog.At(vi).IsCityRace || !PSXRacing.CheckpointFile.Has(TrackCatalog.At(vi).cityRoute)) continue;
                     s.prints.Add(new Printout { kind = "map", title = ev.name + "  -  RACE 1 OF " + ev.races.Length, day = s.day, ev = ev.id, edition = 0, race = 0 });
                     break;
                 }
