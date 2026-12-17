@@ -56,7 +56,8 @@ namespace PSXRacing.EditorTools
         {
             int n = want.Length;
             if (StageMouths.Count > 0)
-                for (int i = 0; i < n; i++) if (want[i] && InMouth(i, side)) { want[i] = false; reason[i] = 0; }
+                // (align-1217: a deck's parapet, its approach rail and a tunnel mouth's stay: 1, 4, 5)
+                for (int i = 0; i < n; i++) if (want[i] && reason[i] != 1 && reason[i] != 4 && reason[i] != 5 && InMouth(i, side)) { want[i] = false; reason[i] = 0; }
             // (nor across a side road of Lake Lure's world file: what its own mouth rule left open stays open)
             bool Free(int j) => !tube[j] && !cutFace[j] && !InMouth(j, side) && !InWorldMouth(j, side);
             // 1. the outside of a sharp bend over a fall
