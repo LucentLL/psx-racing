@@ -509,6 +509,9 @@ namespace PSXRacing.EditorTools
             public int[] smallBeech, bushes, cover;
             /// <summary>(verge-1217) the understory pools are Codex's plants at their own size (StagePlants).</summary>
             public bool codexUnder;
+            /// <summary>(verge-1217 round 2) his rosebay and laurel (clumps only) and his ferns among the ground cover.</summary>
+            public int[] codexEvergreen = new int[0];
+            public HashSet<int> codexFern = new HashSet<int>();
             public int poplar = -1;
             public List<CliffInfo> cliffs;
             public List<FenceInfo> fences;
@@ -876,7 +879,7 @@ namespace PSXRacing.EditorTools
                 }
             }
             // (verge-1217) Codex's saplings, rosebay, laurel and ferns in the understory's places (PSX_STAGE_PLANTS=0: as before)
-            if (StagePlantsOn) kit.codexUnder = StagePlants(list, small, bushes, cover);
+            if (StagePlantsOn) kit.codexUnder = StagePlants(kit, list, small, bushes, cover);
             kit.cover = cover.ToArray();
             kit.cliffs = LoadCliffs(kit, list);
             kit.fences = LoadFences(list);
@@ -1183,6 +1186,7 @@ namespace PSXRacing.EditorTools
                     // no plant through a deck, a wall or into the lanes (PlantClear)
                     if (FitPlant(PlantClass.Cover, kit, ref x, ref z, ref cy, ref sc, ref vi, CoverBaseAt, 0.4f,
                                  new[] { new PlantSwap { pool = kit.cover, s0 = 0.7f, s1 = 1.3f } }, h % 360u) == PlantFit.Dropped) continue;
+                    if (kit.codexUnder && !CodexPlantFits(kit, x, z, ob, ref sc, vi)) continue;
                     inst.Add(new Vector4(x, cy, z, (h % 360u)));
                     scaleVar.Add(new Vector2(sc, vi));
                     ySum += gy;
@@ -1301,6 +1305,8 @@ namespace PSXRacing.EditorTools
                 float gy = ob ? StageLatticeY(ux, uz) : Mathf.Max(Mathf.Max(StageLatticeY(ux, uz), StageBankTopY(f2)), StageFillY(ux, uz));
                 bool bush = kit.bushes.Length > 0 && (kit.smallBeech.Length == 0 || (h & 0x10000u) != 0);
                 int[] pool = bush ? kit.bushes : kit.smallBeech;
+                // (verge-1217 round 2) his rosebay and laurel only in low-frequency clumps (about 3-7 plants), a little more on north-facing ground
+                if (kit.codexUnder && bush && kit.codexEvergreen.Length > 0 && StageEvergreenAt(ux, uz)) pool = kit.codexEvergreen;
                 int vi = pool[(int)((h >> 20) % (uint)pool.Length)];
                 float t = ((h >> 4) % 100u) * 0.01f;
                 float sc = kit.codexUnder ? Mathf.Lerp(0.85f, 1.15f, t) : bush ? Mathf.Lerp(1.4f, 2.3f, t) : Mathf.Lerp(0.8f, 1.4f, t);   // (verge-1217: his plants at their own size)
@@ -1317,6 +1323,7 @@ namespace PSXRacing.EditorTools
                     : new[] { new PlantSwap { pool = kit.bushes, s0 = 1.0f, s1 = 2.0f }, new PlantSwap { pool = kit.cover, s0 = 1.0f, s1 = 2.0f } };
                 if (FitPlant(bush ? PlantClass.Bush : PlantClass.SmallBeech, kit, ref ux, ref uz, ref uy, ref sc, ref vi, UnderBaseAt, 0.4f,
                              swaps, h % 360u) == PlantFit.Dropped) continue;
+                if (kit.codexUnder && !CodexPlantFits(kit, ux, uz, ob, ref sc, vi)) continue;
                 inst.Add(new Vector4(ux, uy, uz, (h % 360u)));
                 scaleVar.Add(new Vector2(sc, vi));
                 added++;

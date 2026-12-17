@@ -183,10 +183,75 @@ namespace PSXRacing.EditorTools
         static readonly string[] StageSaplings = { "RedMaple_A", "RedMaple_B", "Sourwood_A", "Sourwood_B", "FloweringDogwood_A", "FloweringDogwood_B" };
         static readonly string[] StageShrubs = { "Rosebay_A", "Rosebay_B", "Rosebay_C", "Rosebay_D", "MountainLaurel_A", "MountainLaurel_B", "MountainLaurel_C" };
         static readonly string[] StageFerns = { "ChristmasFern_A", "ChristmasFern_B", "ChristmasFern_C", "HayScentedFern_A", "HayScentedFern_B", "HayScentedFern_C" };
-        static bool StagePlants(List<MeshForest.Variant> list, List<int> small, List<int> bushes, List<int> cover)
+        /// <summary>(verge-1217 round 2) Where a bush's place takes rosebay / laurel: low-frequency noise (blobs of about 8 m: a
+        /// clump of 3-7 plants), a lower bar on north-facing ground (it falls to +z). About 30 % of the bushes' places.</summary>
+        internal static int StageEvergreenN, StageBushN, StageClearDropped, StageFernClamped;
+        static bool StageEvergreenAt(float x, float z)
+        {
+            StageBushN++;
+            float n = Mathf.PerlinNoise(x / 14f + 311.3f, z / 14f + 97.1f);
+            bool north = StageLatticeY(x, z + 2f) < StageLatticeY(x, z - 2f) - 0.4f;
+            bool yes = n > (north ? 0.56f : 0.62f);
+            if (yes) StageEvergreenN++;
+            return yes;
+        }
+
+        /// <summary>(verge-1217 round 2, the coordinator) Near the paved edge: nothing over 1 m within 4.5 m of it, nothing over
+        /// 0.5 m within 2.5 m; his plants never scaled above 1.15, his ferns at their modelled size (at most 0.7 m). The large
+        /// leaf at Blowing Rock's lane edge was one of his ferns in the ground cover's places: AddGroundCover scales the pack's
+        /// small cover 1.5-2.6x and lets it stand 0.9 m off the edge, so a 0.7 m fern stood up to 1.8 m tall there.</summary>
+        static bool CodexPlantFits(MeshTreeKit kit, float x, float z, bool overBore, ref float sc, int vi)
+        {
+            var v = kit.variants != null && vi >= 0 && vi < kit.variants.Length ? kit.variants[vi] : null;
+            if (v == null) return true;
+            bool codex = kit.codexFern.Contains(vi) || System.Array.IndexOf(kit.bushes, vi) >= 0 || System.Array.IndexOf(kit.smallBeech, vi) >= 0 || System.Array.IndexOf(kit.codexEvergreen, vi) >= 0;
+            if (codex && sc > 1.15f) sc = 1.15f;
+            if (kit.codexFern.Contains(vi) && v.height * sc > 0.7f) { sc = 0.7f / Mathf.Max(0.1f, v.height); StageFernClamped++; }
+            if (overBore || !StageCorridor(x, z, 60f, out RoadFoot f)) return true;
+            float edge = f.d - RoadWidth * 0.5f, hgt = v.height * sc;
+            if ((edge < 2.5f && hgt > 0.5f) || (edge < 4.5f && hgt > 1.0f)) { StageClearDropped++; return false; }
+            return true;
+        }
+
+        /// <summary>(verge-1217 round 2) The same limits over EVERY plant of the stage forest that is his or ground cover, whatever
+        /// placed it (a canopy tree's swap to a sapling at 1.4-2.3x, a ledge plant, a bank's cover): his never above 1.15, his ferns at
+        /// most 0.7 m; near the paved edge cover is brought down to the height allowed there, a woody plant that does not fit is
+        /// hidden (scale ~0: the instance and its index stay, nothing draws). Trees, rocks and litter are left alone.</summary>
+        static void StageNearEdgeLimits(MeshTreeKit kit, List<Vector4> inst, List<Vector2> sv)
+        {
+            if (kit == null || !kit.codexUnder) return;
+            var cover = new HashSet<int>(kit.cover); var woody = new HashSet<int>(kit.bushes); woody.UnionWith(kit.smallBeech); woody.UnionWith(kit.codexEvergreen);
+            int shrunk = 0, hidden = 0, clamped = 0;
+            for (int i = 0; i < inst.Count; i++)
+            {
+                int vi = (int)sv[i].y; float sc = sv[i].x;
+                bool isCover = cover.Contains(vi), isWoody = woody.Contains(vi);
+                if (!isCover && !isWoody) continue;
+                var v = kit.variants[vi];
+                bool codex = isWoody || kit.codexFern.Contains(vi);
+                if (codex && sc > 1.15f) { sc = 1.15f; clamped++; }
+                if (kit.codexFern.Contains(vi) && v.height * sc > 0.7f) { sc = 0.7f / Mathf.Max(0.1f, v.height); clamped++; }
+                float x = inst[i].x, z = inst[i].z;
+                if (StageCorridor(x, z, 60f, out RoadFoot f) && !T3OverBore(f, x, z))
+                {
+                    float edge = f.d - RoadWidth * 0.5f;
+                    float limit = edge < 2.5f ? 0.5f : edge < 4.5f ? 1.0f : float.MaxValue;
+                    if (v.height * sc > limit)
+                    {
+                        if (isCover) { sc = limit / Mathf.Max(0.05f, v.height); shrunk++; }
+                        else { sc = 0.0001f; hidden++; }
+                    }
+                }
+                sv[i] = new Vector2(sc, vi);
+            }
+            Log($"Stage plants (verge-1217) near the paved edge: {shrunk} ground-cover plants brought down to the height allowed (0.5 m within 2.5 m, 1 m within 4.5 m), {hidden} woody plants hidden there, {clamped} scales clamped (his at most 1.15, ferns 0.7 m)");
+        }
+
+        static readonly string[] StageBramble = { "Blackberry_A", "Blackberry_B", "Blackberry_C" };
+        static bool StagePlants(MeshTreeKit kit, List<MeshForest.Variant> list, List<int> small, List<int> bushes, List<int> cover)
         {
             var seasons = new[] { "Winter", "Summer", "Summer", "Fall", "Winter" };
-            var sap = new List<int>(); var shr = new List<int>(); int ferns = 0;
+            var sap = new List<int>(); var shr = new List<int>(); var bra = new List<int>(); var fernL = new List<int>(); int ferns = 0;
             void Add(string form, List<int> into, float maxD, float thin, bool shadows)
             {
                 var v = PlantVariant(form, seasons, (g, s) => PlantLeafMatFor(g, s, true));
@@ -197,13 +262,19 @@ namespace PSXRacing.EditorTools
             }
             foreach (var f in StageSaplings) Add(f, sap, 220f, 0.45f, true);
             foreach (var f in StageShrubs) Add(f, shr, 220f, 0.45f, true);
+            foreach (var f in StageBramble) Add(f, bra, 220f, 0.45f, false);
             if (sap.Count == 0 || shr.Count == 0) { Log("WARN: stage plants: the kit is incomplete - the pack's understory stays"); return false; }
             int c0 = cover.Count;
-            foreach (var f in StageFerns) Add(f, cover, 120f, 0.3f, false);
+            foreach (var f in StageFerns) Add(f, fernL, 120f, 0.3f, false);
+            cover.AddRange(fernL);
             ferns = cover.Count - c0;
             small.Clear(); small.AddRange(sap);
-            bushes.Clear(); bushes.AddRange(shr);
-            Log($"Stage plants: {sap.Count} saplings in the seedlings' places, {shr.Count} rosebay / laurel in the bushes' (the maple and cherry bushes out), {ferns} ferns among the ground cover");
+            // (verge-1217 round 2, the coordinator: the fall wood turned evergreen) the bushes' places are mostly his saplings and
+            // bramble in fall colour; rosebay and laurel only in low-frequency clumps (AddUnderstory, StageEvergreenShare)
+            bushes.Clear(); bushes.AddRange(sap); bushes.AddRange(bra);
+            kit.codexEvergreen = shr.ToArray();
+            kit.codexFern = new HashSet<int>(fernL);
+            Log($"Stage plants: {sap.Count} saplings in the seedlings' places, {sap.Count + bra.Count} saplings and bramble in the bushes' places with {shr.Count} rosebay / laurel in clumps (the maple and cherry bushes out), {ferns} ferns among the ground cover");
             return true;
         }
 

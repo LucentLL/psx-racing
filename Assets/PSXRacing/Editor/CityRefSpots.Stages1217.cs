@@ -59,6 +59,27 @@ namespace PSXRacing.EditorTools
                     var eye = o + Vector3.up * 1.2f + right * 1.8f;
                     if (player != null) player.transform.position = eye - f * 30f + Vector3.down * 300f;
                     log.Append($"{id} at {at:0} m (wp {wp}): eye ({eye.x:0.0}, {eye.y:0.0}, {eye.z:0.0}); {forests.Length} mesh forests\n");
+                    // (round 2) every plant over 0.5 m within 25 m ahead and 6 m of the paved edge: what it is, how tall, how far off the edge
+                    float halfW = def.roadWidth * 0.5f;
+                    foreach (var mf in forests)
+                    {
+                        if (mf.inst == null || mf.instScaleVar == null) continue;
+                        var tr = mf.transform;
+                        for (int i = 0; i < mf.inst.Length; i++)
+                        {
+                            var w = tr.TransformPoint(new Vector3(mf.inst[i].x, mf.inst[i].y, mf.inst[i].z));
+                            var rel = w - o; float along = Vector3.Dot(rel, f);
+                            if (along < -2f || along > 25f) continue;
+                            float lat = Mathf.Abs(Vector3.Dot(rel, right)) - halfW;
+                            if (lat > 6f) continue;
+                            int vi = (int)mf.instScaleVar[i].y; float sc = mf.instScaleVar[i].x;
+                            if (vi < 0 || vi >= mf.variants.Length) continue;
+                            var v = mf.variants[vi]; float hgt = v.height * sc;
+                            if (hgt < 0.5f) continue;
+                            string nm = v.lods != null && v.lods[0] != null ? v.lods[0].name : "?";
+                            log.Append($"  near the lane: {nm} {hgt:0.00} m (scale {sc:0.00}) {lat:0.0} m off the paved edge, {along:0} m ahead\n");
+                        }
+                    }
                     foreach (bool fall in new[] { false, true })
                         foreach (var (nm, yawDeg, fov) in new[] { ("lane", 0f, 0f), ("right", 24f, 30f), ("left", -24f, 30f) })
                         {
