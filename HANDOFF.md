@@ -1,3 +1,10 @@
+# CARS-PROPS-1217 ROUND 3: tyres drawn as rubber
+
+- Cause: a wheel on its own sheet (textures/wheel.png) carries no material mask, so PSX/CarPaint classed the whole wheel by the sheet rule: everything not 'glass' got the paint clear coat, and the matte flag (alpha 0.5) only removed glass. Five wheel sheets also flagged the tyre reflective (wheelsheet.py judged the tyre by its glTF factors, which are 1.0 when an ORM texture is used).
+- Fix (by rule): PSXCarPaint - on an unmasked sheet a matte-flagged texel is unpainted trim (no coat, no glass, no metal); wheelsheet.py - the tyre texture is always matte; tyre band re-flagged in coupe_99, pony_coupe_67, pony_fastback_69, roadster_99, roadster_na_popup (Art + converted).
+- Sheet: <scratch>\issues1217\carsprops\sheets\cp1217_wheels_r3.jpg (OLD | round 2 | NEW, day and night): all nine tyres near black and dull, rims keep their metal sheen. The S2000 AP1 rims still read mid grey, not the delivery's bright silver.
+- Build: pc_cars_prep_1217.ps1 unchanged (wheel sheets are not HD files).
+
 # CARS-PROPS-1217 ROUND 2 (same branch): the owner's newest finished car deliveries IN (baked, tables re-probed, not built)
 
 - IN (shell: was -> now): viper_gts v14 -> Viper_GTS_HD_v19; liftback_95 Integra_HD_v20 -> v23; rally_sedan_99 EvoVI v17 -> EvoVI_HD_Textured_v21 (first wheel sheet + mask); roadster_99 S2000_Independent_v12 -> S2000_HD_v17 (covers by AP1_ClearCover); pony_fastback_69 Mustang_WinterBlue_v04 -> Mustang_HD_v09 (its FIRST HD set; CarHDShots.BakeImport lists it); gt_liftback_97 Supra v47 -> v49; civic_eg EG v30 -> v31 (Game folder verbatim, converted/hatch_93_v31); hatch_76 v12 -> v13; pony_coupe_67 Camaro67 HD v02 -> Camaro67_SS350_HD_v04 (finished 07:15): the morning's withdrawal is LIFTED by default (PSX_CAMARO67_OUT=1 withdraws it again). Camaro's delivered colour alpha is surface data, so its 512 sheet's alpha (material class) is set from its matmask (paint / glass / bright = 255, else 128).
