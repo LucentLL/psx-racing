@@ -151,6 +151,7 @@ namespace PSXRacing.EditorTools
             Guard(nameof(TestShops), () => { HomeMenu.On = true; try { TestShops(); } finally { HomeMenu.On = false; } });   // the shops (v32): LifeSimSelfTest.Shops.cs
             Guard(nameof(TestRelations), () => { HomeMenu.On = true; try { TestRelations(); } finally { HomeMenu.On = false; } });   // round RELATIONS: LifeSimSelfTest.Relations.cs
             Guard(nameof(TestMenuOpen), () => { HomeMenu.On = true; try { TestMenuOpen(); } finally { HomeMenu.On = false; } });   // round MENU-OPEN: LifeSimSelfTest.MenuOpen.cs
+            Guard(nameof(TestPcModel), TestPcModel);   // round PCMODEL-1215, the computer on the modelled PC: LifeSimSelfTest.PcModel.cs
             Guard(nameof(TestCamcorder), TestCamcorder);   // the camcorder: LifeSimSelfTest.Camcorder.cs
             Guard(nameof(TestCamcorderHands), TestCamcorderHands);   // replayfx: LifeSimSelfTest.ReplayFx.cs
             Guard(nameof(TestRain2), TestRain2);   // rain 2: LifeSimSelfTest.Rain2.cs

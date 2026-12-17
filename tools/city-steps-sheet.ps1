@@ -2,10 +2,12 @@
 #   -Mode pair    -Old a.png -New b.png -Out sheet.png -Title "..." -LookFor "..." -Crop "x,y,w,h" (source pixels)
 #                 OLD | NEW side by side, the crop box drawn on both, the zoomed crops under them, the LOOK FOR band.
 #   -Mode contact -Dir folder -Filter "sv_c7_*_new.png" -Out sheet.png -Title "..." [-Cols 4] [-Captions file.tsv (file<TAB>caption)]
+#   -Mode triple  -Old a.png -Mid b.png -New c.png -MidLabel "..." (three frames: OLD | the round before | NEW)
 #   -Mode one     -Old a.png -Out sheet.png -Title "..." -LookFor "..." -Crop "x,y,w,h"   (a single frame and its crop)
 param([string]$Mode = "pair", [string]$Old = "", [string]$New = "", [string]$Out = "", [string]$Title = "", [string]$LookFor = "",
       [string]$Crop = "", [string]$Dir = "", [string]$Filter = "*.png", [int]$Cols = 4, [string]$Captions = "",
-      [string]$OldLabel = "OLD  (PSX_CITY_STEPFIX=0 = as PC125)  EDITOR", [string]$NewLabel = "NEW  (PSX_CITY_STEPFIX on)  EDITOR")
+      [string]$OldLabel = "OLD  (PSX_CITY_STEPFIX=0 = as PC125)  EDITOR", [string]$NewLabel = "NEW  (PSX_CITY_STEPFIX on)  EDITOR",
+      [string]$Mid = "", [string]$MidLabel = "THE ROUND BEFORE  EDITOR")
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing
 $fontB = New-Object System.Drawing.Font("Segoe UI", 20, [System.Drawing.FontStyle]::Bold)
@@ -14,9 +16,10 @@ $small = New-Object System.Drawing.Font("Segoe UI", 11)
 $white = [System.Drawing.Brushes]::White; $black = [System.Drawing.Brushes]::Black
 $red = New-Object System.Drawing.Pen([System.Drawing.Color]::Red, 4)
 function Load([string]$p) { $b = [System.IO.File]::ReadAllBytes($p); $ms = New-Object System.IO.MemoryStream(,$b); return [System.Drawing.Image]::FromStream($ms) }
-if ($Mode -eq "pair" -or $Mode -eq "one") {
+if ($Mode -eq "pair" -or $Mode -eq "one" -or $Mode -eq "triple") {
     $imgs = @(Load $Old); $labels = @($OldLabel)
-    if ($Mode -eq "pair") { $imgs += (Load $New); $labels += $NewLabel } else { $labels = @($OldLabel) }
+    if ($Mode -eq "triple") { $imgs += (Load $Mid); $labels += $MidLabel }
+    if ($Mode -ne "one") { $imgs += (Load $New); $labels += $NewLabel }
     $n = $imgs.Count; $W = 960; $H = [int]($W * $imgs[0].Height / $imgs[0].Width)
     $c = if ($Crop) { $Crop.Split(',') | ForEach-Object { [int]$_ } } else { @(0, 0, $imgs[0].Width, $imgs[0].Height) }
     $CH = [int]($W * $c[3] / $c[2])

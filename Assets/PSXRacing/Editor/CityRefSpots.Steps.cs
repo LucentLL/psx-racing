@@ -295,7 +295,7 @@ namespace PSXRacing.EditorTools
         static void StSeatCensus(CityMap map, StNodes nodes, StringBuilder sb, string dir, string tag)
         {
             var off = CityElevation.VsSeatOff;
-            var places = new Dictionary<long, (int edge, int node, float worst, Vector2 at, int n, float len, int host, bool follower, bool hard)>();
+            var places = new Dictionary<long, (int edge, int node, float worst, Vector2 at, int n, float len, int host, bool follower, bool hard, int why)>();
             foreach (var (ei, st, h, hsAt, d, fol) in off)
             {
                 var e = map.edges[ei];
@@ -305,18 +305,31 @@ namespace PSXRacing.EditorTools
                 places.TryGetValue(key, out var p);
                 if (p.n == 0) { p.edge = ei; p.node = node; p.host = h; p.follower = true; }
                 p.n++; if ((fol & 1) == 0) p.follower = false; if ((fol & 2) != 0) p.hard = true;
-                if (Mathf.Abs(d) > Mathf.Abs(p.worst)) { p.worst = d; p.at = e.PointAt(s); p.host = h; }
+                if (Mathf.Abs(d) > Mathf.Abs(p.worst)) { p.worst = d; p.at = e.PointAt(s); p.host = h; p.why = fol; }
                 places[key] = p;
             }
             int over5 = 0, over10 = 0, over20 = 0, hardP = 0, hardS = 0; foreach (var p in places.Values) { float a = Mathf.Abs(p.worst); if (a > 0.05f) over5++; if (a > 0.10f) over10++; if (a > 0.20f) over20++; if (p.hard) hardP++; }
             foreach (var q in off) if ((q.Item6 & 2) != 0) hardS++;
             sb.AppendLine($"SEAT CENSUS {tag} (whole city, the drawn profile): {CityElevation.VsSeatStations} stations follow a host ({CityElevation.VsFollowers} of them past a seat's end, against the host's pavement; {CityElevation.VsFollowParted} of those more than 0.45 m off = parted in height, not read); {CityElevation.VsSeatHard} are the solve's SEATS (a ramp inside its host's pavement: read against the host's drawn SURFACE), the rest soft street seats (read against the host's drawn CHANGE); MORE THAN 3 cm OFF THEIR HOST: {off.Count} stations at {places.Count} branch ends (over 5 cm: {over5}, over 10 cm: {over10}, over 20 cm: {over20}); of them at the solve's seats and past their ends: {hardS} stations at {hardP} branch ends; branch edges put back on their host by the fix: {CityElevation.VsSeatClosedEdges} ({CityElevation.VsSeatClosedStations} stations, up to {CityElevation.VsSeatClosedMax:0.000} m; {CityElevation.VsSeatHeld} stations held by a deck or structure, {CityElevation.VsSeatRefused} branch edges with a station over 0.6 m off left whole)");
             sb.AppendLine("   " + CityElevation.VSmoothReport);
+            // (round 2) why each branch end is still off (the reason of its worst station; the first that applies)
+            string Why(int w, float worst) => (w & 4) != 0 ? "1 two levels: its edge left whole (a seat station over 0.6 m off; a wall between)"
+                : (w & 8) != 0 ? "2 structure (the station or its host on a bridge / deck)"
+                : (w & 16) != 0 ? "3 held by a deck / structure bound"
+                : (w & 32) != 0 ? "4 junction end (the node keeps its height)"
+                : (w & 64) != 0 ? "4b the greater of two roads that follow each other (left; the lesser moves)"
+                : (w & 128) != 0 ? "4c still stepped, as PC125: weighted, the bend would be a hump"
+                : (w & 256) != 0 ? "4d parted when first read (over 0.45 m): left, its ease does not fit"
+                : (w & 1) != 0 ? "5 past the seat's end" : (w & 2) != 0 ? "6 other: a seat station" : "7 other: a soft street seat";
+            var byWhy = new SortedDictionary<string, (int n, float worst)>();
+            foreach (var p in places.Values) { string k = Why(p.why, p.worst); byWhy.TryGetValue(k, out var b); b.n++; b.worst = Mathf.Max(b.worst, Mathf.Abs(p.worst)); byWhy[k] = b; }
+            sb.AppendLine("   BY REASON (branch ends still off, the worst in m):");
+            foreach (var kv in byWhy) sb.AppendLine($"      {kv.Key,-78} {kv.Value.n,5} {kv.Value.worst,7:0.000}");
             var byKind = new SortedDictionary<string, (int n, float worst)>();
             foreach (var p in places.Values) { string k = (nodes.deg[p.node] >= 3 ? nodes.kind[p.node] : "2-arm node") + (map.edges[p.edge].link ? ", ramp / link" : ", street branch"); byKind.TryGetValue(k, out var b); b.n++; b.worst = Mathf.Max(b.worst, Mathf.Abs(p.worst)); byKind[k] = b; }
             sb.AppendLine("   BY JUNCTION KIND (branch ends off, the worst in m):");
             foreach (var kv in byKind) sb.AppendLine($"      {kv.Key,-48} {kv.Value.n,5} {kv.Value.worst,7:0.000}");
-            var tsv = new StringBuilder("rank\tedge\tnode\tkind\thost\tx\tz\tlatlon\toff_m\tstations\tfollower_only\tbranch\thost_name\thard_seat\n");
+            var tsv = new StringBuilder("rank\tedge\tnode\tkind\thost\tx\tz\tlatlon\toff_m\tstations\tfollower_only\tbranch\thost_name\thard_seat\treason\n");
             sb.AppendLine("   WORST 30 (branch edge, its node, game x z, lat lon, the branch's drawn surface against its host's in m: - = the branch lies UNDER the pavement it runs in):");
             int rank = 0;
             foreach (var p in places.Values.OrderByDescending(q => Mathf.Abs(q.worst)))
@@ -324,10 +337,93 @@ namespace PSXRacing.EditorTools
                 rank++;
                 string kd = nodes.deg[p.node] >= 3 ? nodes.kind[p.node] : "2-arm node";
                 string ll = CityAudit.LatLon(p.at.x, p.at.y);
-                tsv.Append(string.Format(StInv, "{0}\t{1}\t{2}\t{3}\t{4}\t{5:0.0}\t{6:0.0}\t{7}\t{8:0.000}\t{9}\t{10}\t{11}\t{12}\t{13}\n", rank, p.edge, p.node, kd, p.host, p.at.x, p.at.y, ll, p.worst, p.n, p.follower ? 1 : 0, map.edges[p.edge].name, map.edges[p.host].name, p.hard ? 1 : 0));
+                tsv.Append(string.Format(StInv, "{0}\t{1}\t{2}\t{3}\t{4}\t{5:0.0}\t{6:0.0}\t{7}\t{8:0.000}\t{9}\t{10}\t{11}\t{12}\t{13}\t{14}\n", rank, p.edge, p.node, kd, p.host, p.at.x, p.at.y, ll, p.worst, p.n, p.follower ? 1 : 0, map.edges[p.edge].name, map.edges[p.host].name, p.hard ? 1 : 0, Why(p.why, p.worst)));
                 if (rank <= 30) sb.AppendLine(string.Format(StInv, "   {0,2}. e{1} at n{2} [{3}] x {4:0.0} z {5:0.0} ({6}) {7:+0.000;-0.000} m over {8} stations{9}; '{10}' on host e{11} '{12}'", rank, p.edge, p.node, kd, p.at.x, p.at.y, ll, p.worst, p.n, (p.hard ? " SEAT" : " soft") + (p.follower ? " (past the seat's end only)" : ""), map.edges[p.edge].name, p.host, map.edges[p.host].name));
             }
             File.WriteAllText(Path.Combine(dir, "seatcensus_" + tag + ".tsv"), tsv.ToString());
+            // (round 2) the tiles that hold a corrected edge (48 m round each of its points): the line gate's PSX_LG_TILES for an
+            // OLD | NEW of exactly what the fix can have changed
+            var tl = new SortedSet<(int, int)>();
+            float TT = CityMeshes.TileSize;
+            foreach (int ei in CityElevation.VsSeatClosedList)
+                foreach (var p in map.edges[ei].pts)
+                    for (int tz = Mathf.FloorToInt((p.y - 48f) / TT); tz <= Mathf.FloorToInt((p.y + 48f) / TT); tz++)
+                        for (int tx = Mathf.FloorToInt((p.x - 48f) / TT); tx <= Mathf.FloorToInt((p.x + 48f) / TT); tx++) tl.Add((tx, tz));
+            var tls = new StringBuilder();
+            foreach (var (tx, tz) in tl) tls.Append(tx).Append(' ').Append(tz).Append('\n');
+            File.WriteAllText(Path.Combine(dir, "seat_tiles_" + tag + ".txt"), tls.ToString());
+            sb.AppendLine($"   corrected edges {CityElevation.VsSeatClosedList.Count} on {tl.Count} tiles (seat_tiles_{tag}.txt); eases no tried length kept inside the grade-break measure: {CityElevation.VsSeatEaseOver}; ends by the gate's measure {(CityElevation.VsEndFitOn ? "ON" : "OFF (PSX_CITY_STEPFIX_ENDS=0: as round 2)")}: {CityElevation.VsSeatThru} ends eased through a two-arm node, {CityElevation.VsSeatSpans} spans between two runs drawn again, {CityElevation.VsSeatPartedTaken} stations first read as parted taken with an end's ease, {CityElevation.VsSeatTapered} ends and spans weighted (no ease fits: part of PC125's step left), {CityElevation.VsSeatBetter} ends and spans on a better ease that still reads over PC125 (a bend under the hump limit in open road: the correction kept whole)");
+            // (round 3) what the ends' and spans' reading decided, place by place
+            var pl = new StringBuilder("pass\tedge\troad\twhat\ts\tx\tz\tlatlon\tlength_m\tmeasure_pct\n");
+            var plBy = new SortedDictionary<string, int>();
+            foreach (var q in CityElevation.VsPlanLog)
+            {
+                var ed = map.edges[q.edge]; var qp = ed.PointAt(Mathf.Clamp(q.s, 0f, ed.length));
+                pl.Append(string.Format(StInv, "{0}\t{1}\t{2}\t{3}\t{4:0.0}\t{5:0.0}\t{6:0.0}\t{7}\t{8:0.0}\t{9:0.000}\n", q.pass, q.edge, ed.name, q.what, q.s, qp.x, qp.y, CityAudit.LatLon(qp.x, qp.y), q.a, q.b * 100f));
+                plBy.TryGetValue(q.what, out int pn); plBy[q.what] = pn + 1;
+            }
+            File.WriteAllText(Path.Combine(dir, "planlog_" + tag + ".tsv"), pl.ToString());
+            foreach (var kv in plBy) sb.AppendLine($"      {kv.Value,5}  {kv.Key}");
+            // (round 3) the solve's own forecast of the line gate's new grade breaks
+            CityElevation.NewBreakCensus(map);
+            var nb = new StringBuilder("edge\troad\ts\tx\tz\tlatlon\tk_new_pct\tk_pc125_pct\tlimit_pct\n");
+            foreach (var b in CityElevation.VsNewBreaks)
+            {
+                var ed = map.edges[b.edge]; var bp = ed.PointAt(b.s);
+                nb.Append(string.Format(StInv, "{0}\t{1}\t{2:0.0}\t{3:0.0}\t{4:0.0}\t{5}\t{6:0.000}\t{7:0.000}\t{8:0.000}\n", b.edge, ed.name, b.s, bp.x, bp.y, CityAudit.LatLon(bp.x, bp.y), b.kNew * 100f, b.kOrg * 100f, b.lim * 100f));
+            }
+            File.WriteAllText(Path.Combine(dir, "newbreaks_" + tag + ".tsv"), nb.ToString());
+            sb.AppendLine($"   the solve's own forecast of new grade breaks (its reading of the gate's measure over the limit where PC125's is not within 24 m, along the {CityElevation.VsChangedEdges} edges the fix changed): {CityElevation.VsNewBreaks.Count} (newbreaks_{tag}.tsv)");
+        }
+
+        /// <summary>
+        /// (round 2) THE TOUCH CENSUS, whole city, plan + drawn profile, no tile built (CityElevation.VsTouchOff): every pair of
+        /// road ribbons whose pavements touch or overlap in plan with no seat between them, the lesser road's stations more
+        /// than 3 cm off the greater road's drawn surface. Excused by rule and counted apart: the greater road on structure
+        /// there (a bridge, a tunnel, a deck), more than 1.5 m apart (a grade separation). Listed apart: 0.6 - 1.5 m (two
+        /// levels by the tile build's own 0.6 m rule: a wall or a bank stands between). Lots are not roads: none here.
+        /// </summary>
+        static void StTouchCensus(CityMap map, StNodes nodes, StringBuilder sb, string dir, string tag)
+        {
+            var off = CityElevation.VsTouchOff;
+            string Kind(CityMap.Edge e, CityMap.Edge h) => e.oneway && h.oneway && !e.link && !h.link && !string.IsNullOrEmpty(e.name) && e.name == h.name ? "two halves of one divided road"
+                : e.link ? "ramp / link beside a road" : h.link ? "road beside a ramp / link" : "street beside a road";
+            var places = new Dictionary<long, (int e, int h, float worst, Vector2 at, float m, int n, int band)>();
+            foreach (var (ei, st, h, hsAt, d, band, m) in off)
+            {
+                long key = ((long)ei << 24) ^ (uint)h;
+                places.TryGetValue(key, out var p);
+                if (p.n == 0) { p.e = ei; p.h = h; p.band = band; }
+                p.n++; p.m += m; if (band < p.band) p.band = band;
+                if (Mathf.Abs(d) > Mathf.Abs(p.worst)) { p.worst = d; p.at = map.edges[ei].PointAt(map.edges[ei].stS[st]); }
+                places[key] = p;
+            }
+            var byKind = new SortedDictionary<string, (int n, float m, float worst, int n2, float m2)>();
+            int one = 0, two = 0; float mOne = 0f, mTwo = 0f;
+            foreach (var p in places.Values)
+            {
+                string k = Kind(map.edges[p.e], map.edges[p.h]);
+                byKind.TryGetValue(k, out var b);
+                if (p.band == 0) { b.n++; b.m += p.m; b.worst = Mathf.Max(b.worst, Mathf.Min(Mathf.Abs(p.worst), 0.6f)); one++; mOne += p.m; }
+                else { b.n2++; b.m2 += p.m; two++; mTwo += p.m; }
+                byKind[k] = b;
+            }
+            sb.AppendLine($"TOUCH CENSUS {tag} (whole city; road against road, no seat; PSX_CITY_STEPFIX_TOUCH {(CityElevation.VsTouchOn ? "ON" : "off")}): {CityElevation.VsTouchStations} stations of a lesser road touch a greater road's pavement in plan; excused: {CityElevation.VsTouchStructure} with the greater road on structure, {CityElevation.VsTouchSeparated} more than 1.5 m apart; MORE THAN 3 cm APART: {off.Count} stations in {places.Count} pairs: ONE SURFACE BY THE TILE BUILD'S RULE (3 cm - 0.6 m) {one} pairs, {mOne:0} m; two levels (0.6 - 1.5 m) {two} pairs, {mTwo:0} m");
+            sb.AppendLine("   BY KIND (pairs 3 cm - 0.6 m, metres, worst m | pairs 0.6 - 1.5 m, metres):");
+            foreach (var kv in byKind) sb.AppendLine($"      {kv.Key,-34} {kv.Value.n,5} {kv.Value.m,8:0} {kv.Value.worst,7:0.000} | {kv.Value.n2,5} {kv.Value.m2,8:0}");
+            var tsv = new StringBuilder("rank\tedge\tgreater\tnode\tnode_kind\tkind\tx\tz\tlatlon\toff_m\tmetres\tstations\tband\tname\tgreater_name\n");
+            sb.AppendLine("   WORST 30 of the one-surface band (lesser edge / greater edge, nearest junction, game x z, lat lon, m apart: - = the lesser road lies under, metres of it):");
+            int rank = 0;
+            foreach (var p in places.Values.OrderBy(q => q.band).ThenByDescending(q => Mathf.Abs(q.worst)))
+            {
+                rank++;
+                int nd = nodes.Nearest(p.at.x, p.at.y, 120f);
+                string k = Kind(map.edges[p.e], map.edges[p.h]);
+                string ll = CityAudit.LatLon(p.at.x, p.at.y);
+                tsv.Append(string.Format(StInv, "{0}\t{1}\t{2}\t{3}\t{4}\t{5}\t{6:0.0}\t{7:0.0}\t{8}\t{9:0.000}\t{10:0.0}\t{11}\t{12}\t{13}\t{14}\n", rank, p.e, p.h, nd, nd >= 0 ? nodes.kind[nd] : "", k, p.at.x, p.at.y, ll, p.worst, p.m, p.n, p.band, map.edges[p.e].name, map.edges[p.h].name));
+                if (rank <= 30 && p.band == 0) sb.AppendLine(string.Format(StInv, "   {0,2}. e{1} / e{2} at n{3} [{4}] x {5:0.0} z {6:0.0} ({7}) {8:+0.000;-0.000} m, {9:0} m; '{10}' against '{11}'; {12}", rank, p.e, p.h, nd, nd >= 0 ? nodes.kind[nd] : "-", p.at.x, p.at.y, ll, p.worst, p.m, map.edges[p.e].name, map.edges[p.h].name, k));
+            }
+            File.WriteAllText(Path.Combine(dir, "touchcensus_" + tag + ".tsv"), tsv.ToString());
         }
 
         static bool stNoExit; static int stWorstCode;
@@ -362,7 +458,9 @@ namespace PSXRacing.EditorTools
                 var map = CityMap.Get();
                 if (map == null) throw new System.Exception("no city data");
                 var trims = CityMeshes.NodeTrims(map);
-                StSeatCensus(map, new StNodes(map, trims), sb, dir, tag);
+                var nd2 = new StNodes(map, trims);
+                StSeatCensus(map, nd2, sb, dir, tag);
+                StTouchCensus(map, nd2, sb, dir, tag);
                 sb.AppendLine("SEAT CENSUS OK");
             }
             catch (System.Exception ex) { sb.AppendLine("SEAT CENSUS FAILED: " + ex); Debug.LogException(ex); code = 1; }
@@ -640,7 +738,7 @@ namespace PSXRacing.EditorTools
                 var trims = CityMeshes.NodeTrims(map);
                 var buildings = CityBuildings.Precompute(map);
                 var nodes = new StNodes(map, trims);
-                { var ss = new StringBuilder(); StSeatCensus(map, nodes, ss, dir, tag); sb.Append(ss); }
+                { var ss = new StringBuilder(); StSeatCensus(map, nodes, ss, dir, tag); StTouchCensus(map, nodes, ss, dir, tag); sb.Append(ss); }
                 float T = CityMeshes.TileSize;
                 CityWorld world = null;
                 if (shots)
