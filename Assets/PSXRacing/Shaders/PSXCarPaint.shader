@@ -602,7 +602,7 @@ Shader "PSX/CarPaint"
             // Lure 9650 m: R and G never moved). Now the coat gives up PR_GIVE of its share k of the paint, the
             // three channels alike, and the mirror is laid on top: lit * (1 - k * PR_GIVE) + refl. Not the full
             // k (that is the grey "dirty" look of 12-05): a door seen square on (k ~ 0.1) loses ~4 %.
-            #define PR_GIVE            0.45
+            #define PR_GIVE            0.8
 
             // The hour's sky, as TimeOfDay.ApplySky hands it to the sky
             // material: the _PSXSky* globals and the lookup itself live in
