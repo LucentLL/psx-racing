@@ -66,9 +66,9 @@ namespace PSXRacing.EditorTools
         // ---- the city ------------------------------------------------------
         /// <summary>The leaf tints that set the new trees beside the kit's dark evergreens (PSX_CITY_TINT_LOBLOLLY / _CEDAR / _MAGNOLIA=r,g,b).</summary>
         static Color EvergreenTint(string sp) =>
-            sp == "LoblollyPine" ? EnvColor("PSX_CITY_TINT_LOBLOLLY", new Color(0.80f, 0.86f, 0.74f)) :
-            sp == "EasternRedCedar" ? EnvColor("PSX_CITY_TINT_CEDAR", new Color(0.74f, 0.80f, 0.70f)) :
-                                      EnvColor("PSX_CITY_TINT_MAGNOLIA", new Color(0.76f, 0.80f, 0.70f));
+            sp == "LoblollyPine" ? EnvColor("PSX_CITY_TINT_LOBLOLLY", new Color(0.70f, 0.72f, 0.66f)) :
+            sp == "EasternRedCedar" ? EnvColor("PSX_CITY_TINT_CEDAR", new Color(0.70f, 0.72f, 0.68f)) :
+                                      EnvColor("PSX_CITY_TINT_MAGNOLIA", new Color(0.74f, 0.76f, 0.70f));
 
         /// <summary>The owner's evergreens into the city kit. False when the files are not in the project (the kit is then as before).</summary>
         static bool CTEvergreens(List<MeshForest.Variant> list, List<string> names, List<CityTreeKit.Role> roles, List<byte> groups)
@@ -86,6 +86,7 @@ namespace PSXRacing.EditorTools
                 var bark = OwnerTreeMat("CE_" + sp + "_Bark", EvergreenDir, sp + "_Bark", false, Color.white);
                 var leaf = OwnerTreeMat("CE_" + sp + "_Leaf", EvergreenDir, sp + (sp == "SouthernMagnolia" ? "_Evergreen" : "_Needles"), true, EvergreenTint(sp));
                 if (sp != "SouthernMagnolia") NeedleShade(leaf);
+                EvergreenVivid(leaf);
                 var v = LoadOwnerTree(EvergreenDir, form, bark, leaf);
                 if (v == null) continue;
                 list.Add(v); names.Add(form); roles.Add(CityTreeKit.Role.Pine); groups.Add(0); n++;
@@ -93,6 +94,10 @@ namespace PSXRacing.EditorTools
             Log($"City tree kit: {n} of the owner's evergreen forms (loblolly, red cedar, magnolia)");
             return n > 0;
         }
+
+        /// <summary>The saturation of the dark evergreens beside them (the pine stand-ins' 0.85), not the beeches' 1.3: by picture at
+        /// I-485 the sunlit pines stood out a vivid green over the wood (trees-1217).</summary>
+        static void EvergreenVivid(Material m) { var lv = m.GetVector("_LeafVivid"); lv.x = EnvF("PSX_CITY_EVERGREEN_SAT", 0.85f); m.SetVector("_LeafVivid", lv); EditorUtility.SetDirty(m); }
 
         /// <summary>The trees that take the crossed cards' places, after the far cards are made (they share them).</summary>
         static void CTRows(List<MeshForest.Variant> list, List<string> names, List<CityTreeKit.Role> roles, List<byte> groups)
@@ -126,6 +131,15 @@ namespace PSXRacing.EditorTools
                     c.maxDist = 190f; c.thin = 0.55f; c.shadows = false;
                     return c;
                 }, ref brush);
+            // the brush stands in the wood's own shade at the driver's feet: a lighter leaf than the trees' (the laurel it replaces was a board lit flat)
+            foreach (var sp in new[] { "SouthernMagnolia", "EasternRedCedar" })
+            {
+                int bi = names.IndexOf(sp + "_Young_brush");
+                if (bi < 0) continue;
+                var bl = OwnerTreeMat("CE_" + sp + "_Brush", EvergreenDir, sp + (sp == "SouthernMagnolia" ? "_Evergreen" : "_Needles"), true, EnvColor("PSX_CITY_TINT_BRUSH", new Color(1.30f, 1.28f, 1.12f)));
+                EvergreenVivid(bl);
+                list[bi].leafDress = new[] { bl, bl, bl, bl, bl };
+            }
             Log($"City tree kit: {rows} row trees (their second level nearest) and {brush} brush shrubs in the crossed cards' places");
         }
 

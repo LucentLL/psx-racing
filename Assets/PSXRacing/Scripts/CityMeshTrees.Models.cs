@@ -105,6 +105,7 @@ namespace PSXRacing.City
         static readonly List<Vector3> usV = new List<Vector3>(4096);
         static readonly List<Vector2> usUv = new List<Vector2>(4096);
         /// <summary>The understory meshes whose shrubs this component took out, and what their triangles were.</summary>
+        const float ShrubFromM = 0.75f;
         sealed class ShrubRec { public int[] tris; public readonly List<Vector4> shrubs = new List<Vector4>(); }   // (foot in the mesh's space, height)
         readonly Dictionary<Mesh, ShrubRec> shrubsOut = new Dictionary<Mesh, ShrubRec>();
 
@@ -139,7 +140,7 @@ namespace PSXRacing.City
                 void Plants(ShrubRec r)
                 {
                     foreach (var q in r.shrubs)
-                        Put(o + (Vector3)q, Mathf.Clamp(q.w * 0.92f, 0.7f, 3.2f), CityTrees.Hash01(Mathf.RoundToInt((o.x + q.x) * 4f), Mathf.RoundToInt((o.z + q.z) * 4f), 79));
+                        Put(o + (Vector3)q, Mathf.Min(q.w * 0.92f, 3.2f), CityTrees.Hash01(Mathf.RoundToInt((o.x + q.x) * 4f), Mathf.RoundToInt((o.z + q.z) * 4f), 79));
                 }
                 // (a tile dropped and stood up again, or fitted again, wears the same mesh: its shrubs are out already)
                 if (shrubsOut.TryGetValue(m, out var had)) { Plants(had); continue; }
@@ -151,11 +152,12 @@ namespace PSXRacing.City
                 for (int q = 0; q < usV.Count; q += 4)
                 {
                     var uv = (usUv[q] + usUv[q + 2]) * 0.5f;
-                    bool shrub = uv.y > 0.5f ? uv.x > 0.5f : uv.x < 0.25f;
+                    float h = usV[q + 1].y - usV[q].y;
+                    // (a weed at a kerb wears a shrub's cell at a hand's height: it stays the card it is)
+                    bool shrub = h >= ShrubFromM && (uv.y > 0.5f ? uv.x > 0.5f : uv.x < 0.25f);
                     if (!shrub) { keepT.Add(q); keepT.Add(q + 1); keepT.Add(q + 2); keepT.Add(q); keepT.Add(q + 2); keepT.Add(q + 3); continue; }
                     var foot = (usV[q] + usV[q + 3]) * 0.5f;
                     if (q >= 4 && ((usV[q - 4] + usV[q - 1]) * 0.5f - foot).sqrMagnitude < 1e-4f) continue;   // (its second card)
-                    float h = usV[q + 1].y - usV[q].y;
                     rec.shrubs.Add(new Vector4(foot.x, foot.y, foot.z, h));
                 }
                 if (rec.shrubs.Count == 0) continue;

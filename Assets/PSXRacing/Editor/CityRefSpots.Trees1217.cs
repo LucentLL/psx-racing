@@ -51,9 +51,26 @@ namespace PSXRacing.EditorTools
                     Vector3 eye, fwd; Quaternion rot;
                     if (place == "uptown")
                     {
-                        var t = player.transform;
-                        fwd = Vector3.ProjectOnPlane(t.forward, Vector3.up).normalized;
-                        eye = t.position - fwd * 5.4f + Vector3.up * 1.75f;
+                        // (the race puts its grid on the route at run time, not where the scene's car stands: eighth of eight, four rows back)
+                        CityMap.Route route = null;
+                        foreach (var r in map.routes) if (r.id != null && r.id.IndexOf("Uptown", System.StringComparison.OrdinalIgnoreCase) >= 0) route = r;
+                        if (route == null) throw new System.Exception("no Uptown route");
+                        float total = 0f; foreach (int ei in route.edges) total += map.edges[ei].length;
+                        float at = Mathf.Repeat(route.startM * (route.lengthM > 1f ? total / route.lengthM : 1f) - 40f, total);
+                        Vector3 pos = Vector3.zero; fwd = Vector3.forward; float hw = 5f;
+                        for (int k = 0; k < route.edges.Length; k++)
+                        {
+                            var re = map.edges[route.edges[k]];
+                            if (at > re.length) { at -= re.length; continue; }
+                            bool fw = route.dirs[k] >= 0; float es = fw ? at : re.length - at;
+                            var q = re.PointAt(es); var tg = re.TangentAt(es) * (fw ? 1f : -1f);
+                            pos = new Vector3(q.x, re.YAt(es), q.y); fwd = new Vector3(tg.x, 0f, tg.y).normalized; hw = re.width * 0.5f;
+                            log.Append($"uptown route '{route.id}' start {route.startM:0} m of {route.lengthM:0}: '{re.name}' cls {re.cls} w {re.width:0.0}\n");
+                            break;
+                        }
+                        pos -= Vector3.Cross(Vector3.up, fwd) * Mathf.Max(0f, hw - 3.4f);
+                        if (player != null) player.transform.SetPositionAndRotation(pos + Vector3.up * 0.45f, Quaternion.LookRotation(fwd));
+                        eye = pos - fwd * 5.4f + Vector3.up * 2.1f;
                         rot = Quaternion.LookRotation(fwd + Vector3.down * 0.02f);
                     }
                     else

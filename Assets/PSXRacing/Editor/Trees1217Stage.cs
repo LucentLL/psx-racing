@@ -160,6 +160,28 @@ namespace PSXRacing.EditorTools
                 SunShadows.RenderFor(cam);
                 MeshForest.MeshTreesOn = true; forest.DrawNow(cam);
             }
+            // SCOUT: the red bushes in the air on the right of the road, each from a chase car's eye (which one is slide 8?)
+            if (System.Environment.GetEnvironmentVariable("PSX_T1217_SCOUT") == "1")
+            {
+                int k = 0, lastWp = -99;
+                air.Sort((a, b) => a.wp.CompareTo(b.wp));
+                foreach (var a in air)
+                {
+                    float km = a.wp * path.spacing / 1000f;
+                    if (!a.right || !a.what.Contains("maple_bush") || a.gap > 5f || km < 0.5f || a.wp - lastWp < 4 || k >= 40) continue;
+                    lastWp = a.wp; k++;
+                    int w0 = Mathf.Max(0, a.wp - Mathf.RoundToInt(9f / path.spacing));
+                    var s0 = path.GetPoint(w0); var s1 = path.GetPoint(Mathf.Min(n - 1, w0 + Mathf.Max(1, Mathf.RoundToInt(8f / path.spacing))));
+                    var f0 = Vector3.ProjectOnPlane(s1 - s0, Vector3.up).normalized;
+                    var ey = s0 + Vector3.up * 1.9f + Vector3.Cross(Vector3.up, f0) * 1.6f;
+                    var rr = Quaternion.LookRotation(Quaternion.AngleAxis(12f, Vector3.up) * f0 + Vector3.up * 0.05f);
+                    if (player != null) player.transform.position = s0 - f0 * 60f;
+                    Look(ey, rr, (int)Season.Fall);
+                    PSXScreenshotTool.ShotAs(cam, $"trees1217/scout/{def.id}_{k:00}_wp{a.wp}", ey, rr);
+                    log.Append($"  scout {k}: {a.what} {a.gap:0.0} m in the air at {km:0.00} km\n");
+                }
+                return;
+            }
             foreach (var e in eyes)
             {
                 var p0 = path.GetPoint(e.wp); var p1 = path.GetPoint(Mathf.Min(n - 1, e.wp + Mathf.Max(1, Mathf.RoundToInt(8f / path.spacing))));
