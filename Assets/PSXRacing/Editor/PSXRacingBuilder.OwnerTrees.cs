@@ -191,7 +191,9 @@ namespace PSXRacing.EditorTools
                 Put(s, "_brush", v =>
                 {
                     var c = Copy(v);
-                    c.lods = new[] { v.lods[1], v.lods[2], v.lods[2], null };
+                    // (pines-1217) a pack fir's brush wears its lowest level (Fir_02's second, 1,871 tris, put Uptown's start over PC129's 0.61 M)
+                    bool packFir = c.leafDress[0] != null && c.leafDress[0].name.StartsWith("NM_City_Cedar");
+                    c.lods = new[] { packFir ? v.lods[2] : v.lods[1], v.lods[2], v.lods[2], null };
                     c.matchLod = null; c.matchDress = null; c.impostorDress = null;
                     bool mag = v.height > 0f && c.leafDress[0] != null && c.leafDress[0].name.Contains("Magnolia");
                     var k = mag ? new Vector3(1.45f, 0.80f, 1.45f) : new Vector3(1.25f, 0.85f, 1.25f);

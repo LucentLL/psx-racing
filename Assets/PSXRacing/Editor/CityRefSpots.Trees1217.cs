@@ -148,6 +148,7 @@ namespace PSXRacing.EditorTools
                             foreach (float dist in form.EndsWith("_brush") ? new[] { 8f, 15f } : form == "LoblollyPine_Mature" ? new[] { 15f, 40f, 100f } : new[] { 15f, 40f })
                             {
                                 var e2 = best.pos + away * dist; e2.y = best.pos.y + 1.6f;
+                                if (Physics.Raycast(e2 + Vector3.up * 300f, Vector3.down, out var gh, 600f)) e2.y = Mathf.Max(e2.y, gh.point.y + 1.6f);   // (never under the ground)
                                 var tgt = best.pos + Vector3.up * Mathf.Min(h * 0.45f, dist * 0.6f);
                                 var r3 = Quaternion.LookRotation(tgt - e2);
                                 foreach (int sn in new[] { (int)Season.Summer, (int)Season.Fall })
