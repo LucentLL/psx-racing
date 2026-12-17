@@ -842,6 +842,10 @@ Shader "PSX/CarPaint"
                         mMetal = mClass.g; mTrim = mClass.b; mPaint = mClass.a;
                     }
                     else mPaint = 1.0 - glass;
+                    // cars-props-1217 r3: a texel flagged MATTE (alpha one half: the tyre band of a wheel sheet, which
+                    // carries no mask) is rubber or bare plastic - unpainted trim, never coated paint, never glass.
+                    // (A masked shell's matte texels are already its B class.)
+                    if (_CarMatMaskOn < 0.5) { mPaint *= 1.0 - matte; mTrim = max(mTrim, matte); }
                 }
                 float dull = _Dull;
 

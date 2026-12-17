@@ -94,7 +94,9 @@ for m in textured:
     t = mats[m]['tex']
     u0, v0, du, dv = regions[t]
     x0, y0 = int(u0 * 512), int((1 - v0 - dv) * 256)
-    a = 128 if (mats[m]['rough'] > 0.6 and mats[m]['metal'] < 0.1) else 255
+    # cars-props-1217 r3: the TYRE's texture is rubber whatever its factors say (a delivery with an ORM texture
+    # carries factors of 1.0, which read as metal): matte. Other textured materials by their factors.
+    a = 128 if (t in tyre_tex or (mats[m]['rough'] > 0.6 and mats[m]['metal'] < 0.1)) else 255
     sheet[y0:y0 + int(dv * 256), x0:x0 + int(du * 512), 3] = a
 for m in flat:
     if mats[m]['rough'] > 0.6 and mats[m]['metal'] < 0.1:
