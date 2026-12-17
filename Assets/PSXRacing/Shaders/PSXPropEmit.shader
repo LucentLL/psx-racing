@@ -1,0 +1,59 @@
+// props-1217: a street prop's lit part (the material slots named EMIT_*: the lamp globes, a canopy's soffit
+// lights). By day the frosted glass is its own colour under the sky's ambient; after dark CityPropKit's drawer
+// sets _EmissionColor (warm, by the sun's light gone) and the glass glows. Opaque, instanced as the kit draws it.
+Shader "PSX/PropEmit"
+{
+    Properties
+    {
+        _MainTex ("Colour", 2D) = "white" {}
+        _Color ("Tint", Color) = (1,1,1,1)
+        _EmissionColor ("Emission (set at night by CityPropKit)", Color) = (0,0,0,0)
+    }
+    SubShader
+    {
+        Tags { "RenderType"="Opaque" "Queue"="Geometry" }
+        Pass
+        {
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile_instancing
+            #include "UnityCG.cginc"
+
+            sampler2D _MainTex;
+            float4 _MainTex_ST;
+            fixed4 _Color;
+            float4 _EmissionColor;
+            float4 _PSXAmbient, _PSXSkyAmbient;
+            fixed4 _PSXFogColor;
+            float _PSXFogNear, _PSXFogFar;
+
+            struct appdata { float4 vertex : POSITION; float2 uv : TEXCOORD0; float3 normal : NORMAL; UNITY_VERTEX_INPUT_INSTANCE_ID };
+            struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float3 n : TEXCOORD1; float dist : TEXCOORD2; };
+
+            v2f vert(appdata v)
+            {
+                UNITY_SETUP_INSTANCE_ID(v);
+                v2f o;
+                o.pos = UnityObjectToClipPos(v.vertex);
+                o.uv = TRANSFORM_TEX(v.uv, _MainTex);
+                o.n = UnityObjectToWorldNormal(v.normal);
+                o.dist = length(_WorldSpaceCameraPos - mul(unity_ObjectToWorld, v.vertex).xyz);
+                return o;
+            }
+
+            fixed4 frag(v2f i) : SV_Target
+            {
+                fixed4 tex = tex2D(_MainTex, i.uv) * _Color;
+                float up = saturate(i.n.y * 0.5 + 0.5);
+                float3 amb = lerp(_PSXAmbient.rgb, _PSXSkyAmbient.rgb, up);
+                if (dot(amb, amb) < 1e-6) amb = float3(0.75, 0.75, 0.75);   // no PSX globals (an editor preview)
+                float3 col = tex.rgb * amb + _EmissionColor.rgb * (0.35 + 0.65 * dot(tex.rgb, float3(0.3, 0.59, 0.11)));
+                float f = _PSXFogFar > _PSXFogNear ? saturate((i.dist - _PSXFogNear) / (_PSXFogFar - _PSXFogNear)) : 0.0;
+                col = lerp(col, _PSXFogColor.rgb, f * (1.0 - saturate(dot(_EmissionColor.rgb, float3(1, 1, 1)))));
+                return fixed4(col, 1);
+            }
+            ENDCG
+        }
+    }
+}

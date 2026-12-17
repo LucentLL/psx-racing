@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
 using UnityEngine;
@@ -6,67 +7,195 @@ using PSXRacing.City;
 namespace PSXRacing.EditorTools
 {
     /// <summary>
-    /// cars-props-1217: a delivered street prop into the kit (CityPropKit). For every socket name
-    /// (CityPropKit.Names) whose <c>&lt;name&gt;.fbx</c> is in the delivery folder (the owner's
-    /// <c>Charlotte_Models\Street_Props\</c>, or PSX_PROPS_SRC), its FBX and the PNGs beside it whose names start
-    /// with the prop's name are copied to <c>Assets/PSXRacing/Art/CityProps/&lt;name&gt;/</c>, imported (metres,
-    /// axis conversion baked, materials kept), and saved as <c>Resources/CityProps/&lt;name&gt;.prefab</c>, which the
-    /// game's kit loads. A GLB-only delivery: export it to FBX in Blender first (File &gt; Export &gt; FBX, Apply
-    /// Transform on). Then the city needs a re-bake (the boxes of that kind leave the baked tiles); the lamp posts
-    /// do not (they are built at run time).
-    /// Menu: PSX Racing &gt; City &gt; Import street props. Batch:
-    /// <c>-executeMethod PSXRacing.EditorTools.CityPropKitImport.ImportAll</c>.
+    /// The owner's street props into the kit (CityPropKit; props-1217). The delivery (Charlotte_Models\Street_Props:
+    /// one GLB per socket name, levels &lt;name&gt;_LOD0/1/2, the _COL node's extras.boxes, one HD texture set each) is first
+    /// converted outside Unity by <c>tools/street-props.ps1</c> (Blender: tools/city/street_props_convert.py) into a
+    /// staging folder: &lt;name&gt;.obj (the three levels, glTF frame), &lt;name&gt;.boxes.json, and Textures\ (the PNGs).
+    /// This importer, for every socket name found there:
+    ///   - copies the OBJ and its textures to Assets/PSXRacing/Art/CityProps/&lt;name&gt;/ (gitignored: the owner's art),
+    ///     colour sRGB, the data maps linear (the normal as a normal map), clamp, mips;
+    ///   - makes one material per slot, the names kept: EMIT_* on PSX/PropEmit (lit by the kit after dark, never by
+    ///     day), Glass_Laminated on PSX/LitTransparent, every other slot (Canvas_Tint, Ped_Blank, the finishes) on
+    ///     PSX/Lit, the shader the city's props use, with the colour map multiplied by the delivered AO (PSX/Lit reads
+    ///     no AO, normal, roughness or metal map for a mesh of its own: those maps are imported, not yet read);
+    ///   - saves Resources/CityProps/&lt;name&gt;.prefab: children &lt;name&gt;_LOD0/1/2 (LOD0's renderer alone on; the kit picks
+    ///     the level by distance) and &lt;name&gt;_COL with one BoxCollider per delivered box (X mirrored with the mesh: the
+    ///     OBJ importer turns glTF's right-handed frame into Unity's by negating X).
+    /// Then the city tiles holding a placement of an imported kind need the partial rebuild (CityPropRebake).
+    /// Menu: PSX Racing &gt; City &gt; Import street props. Batch: -executeMethod PSXRacing.EditorTools.CityPropKitImport.ImportAll
+    /// (PSX_PROPS_SRC = the staging folder; default C:\Users\mcgee\PSXWork\streetprops_fbx). Writes Screenshots/cityprops_import.txt.
     /// </summary>
     public static class CityPropKitImport
     {
-        const string DefaultSrc = @"C:\Users\mcgee\OneDrive\Documents\Game Development\PSX Assets\PSX Racing\Charlotte_Models\Street_Props";
+        const string DefaultSrc = @"C:\Users\mcgee\PSXWork\streetprops_fbx";
         const string ArtDir = "Assets/PSXRacing/Art/CityProps";
         const string PrefabDir = "Assets/PSXRacing/Resources/CityProps";
+
+        [System.Serializable] class BoxJ { public float[] c; public float[] s; }
+        [System.Serializable] class BoxesJ { public BoxJ[] boxes; }
+
+        /// <summary>The kinds the generator does not stand yet (the signal heads need a generator change): not imported.</summary>
+        static readonly HashSet<string> NotYet = new HashSet<string> { "SM_SignalHead3_A", "SM_SignalHeadPed_A" };
 
         [MenuItem("PSX Racing/City/Import street props")]
         public static void ImportAll()
         {
             string src = System.Environment.GetEnvironmentVariable("PSX_PROPS_SRC");
             if (string.IsNullOrEmpty(src)) src = DefaultSrc;
-            if (!Directory.Exists(src)) { Debug.LogWarning("[CityPropKit] no delivery folder: " + src); return; }
+            var log = new System.Text.StringBuilder();
+            if (!Directory.Exists(src)) { Debug.LogWarning("[CityPropKit] no staging folder: " + src); return; }
             Directory.CreateDirectory(PrefabDir);
-            int n = 0;
+            int n = 0, fail = 0;
             foreach (var name in CityPropKit.Names)
             {
-                var hits = Directory.GetFiles(src, name + ".fbx", SearchOption.AllDirectories);
-                string fbx = hits.Length > 0 ? hits[0] : null;
-                if (fbx == null) continue;
-                string dir = ArtDir + "/" + name;
-                Directory.CreateDirectory(dir);
-                File.Copy(fbx, dir + "/" + name + ".fbx", true);
-                foreach (var png in Directory.GetFiles(Path.GetDirectoryName(fbx), name + "*.png"))
-                    File.Copy(png, dir + "/" + Path.GetFileName(png), true);
-                AssetDatabase.Refresh();
-                string asset = dir + "/" + name + ".fbx";
-                if (AssetImporter.GetAtPath(asset) is ModelImporter mi)
-                {
-                    mi.globalScale = 1f; mi.useFileScale = true; mi.bakeAxisConversion = true;
-                    mi.importCameras = false; mi.importLights = false; mi.importAnimation = false;
-                    mi.materialImportMode = ModelImporterMaterialImportMode.ImportStandard;
-                    mi.SaveAndReimport();
-                }
-                var model = AssetDatabase.LoadAssetAtPath<GameObject>(asset);
-                if (model == null) { Debug.LogWarning("[CityPropKit] could not import " + asset); continue; }
-                var go = (GameObject)PrefabUtility.InstantiatePrefab(model);
-                int lods = 0, cols = 0;
-                foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
-                {
-                    if (mf.name.Contains("_LOD")) lods++;
-                    if (mf.name.Contains("_COL")) { cols++; var r = mf.GetComponent<MeshRenderer>(); if (r != null) r.enabled = false; }
-                }
-                PrefabUtility.UnpackPrefabInstance(go, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
-                PrefabUtility.SaveAsPrefabAsset(go, PrefabDir + "/" + name + ".prefab");
-                Object.DestroyImmediate(go);
-                Debug.Log($"[CityPropKit] {name}: {lods} levels, {cols} collision boxes -> {PrefabDir}/{name}.prefab");
-                n++;
+                if (NotYet.Contains(name)) { log.AppendLine(name + ": NOT imported (no generator socket yet)"); continue; }
+                if (!File.Exists(Path.Combine(src, name + ".obj"))) { log.AppendLine(name + ": not delivered"); continue; }
+                try { log.AppendLine(ImportOne(src, name)); n++; }
+                catch (System.Exception e) { log.AppendLine(name + ": FAILED " + e.Message); fail++; Debug.LogException(e); }
             }
             AssetDatabase.SaveAssets();
-            Debug.Log($"[CityPropKit] imported {n} street prop(s) from {src}. The city needs a re-bake for them to replace the boxes.");
+            log.AppendLine($"{(fail == 0 ? "OK" : "FAILED")}  imported {n} street prop(s) from {src}, {fail} failed");
+            string root = Path.GetDirectoryName(Application.dataPath);
+            Directory.CreateDirectory(Path.Combine(root, "Screenshots"));
+            File.WriteAllText(Path.Combine(root, "Screenshots", "cityprops_import.txt"), log.ToString());
+            Debug.Log("[CityPropKit] " + log);
+        }
+
+        static string ImportOne(string src, string name)
+        {
+            string dir = ArtDir + "/" + name;
+            Directory.CreateDirectory(dir);
+            File.Copy(Path.Combine(src, name + ".obj"), dir + "/" + name + ".obj", true);
+            if (File.Exists(Path.Combine(src, name + ".mtl"))) File.Copy(Path.Combine(src, name + ".mtl"), dir + "/" + name + ".mtl", true);
+            string tex = Path.Combine(src, "Textures");
+            if (Directory.Exists(tex))
+                foreach (var png in Directory.GetFiles(tex, name + "_overhaul1_hd*.png"))
+                    File.Copy(png, dir + "/" + Path.GetFileName(png), true);
+            AssetDatabase.Refresh();
+
+            foreach (var png in Directory.GetFiles(dir, "*.png"))
+            {
+                var ti = AssetImporter.GetAtPath(png.Replace('\\', '/')) as TextureImporter;
+                if (ti == null) continue;
+                ti.sRGBTexture = png.EndsWith("_hd.png") || png.EndsWith("_lit.png");
+                ti.textureType = png.EndsWith("_normal.png") ? TextureImporterType.NormalMap : TextureImporterType.Default;
+                ti.wrapMode = TextureWrapMode.Clamp;
+                ti.mipmapEnabled = true;
+                ti.filterMode = FilterMode.Trilinear;
+                ti.maxTextureSize = 2048;
+                ti.SaveAndReimport();
+            }
+            string colPath = dir + "/" + name + "_overhaul1_hd.png", aoPath = dir + "/" + name + "_overhaul1_hd_ao.png";
+            string litPath = dir + "/" + name + "_lit.png";
+            BakeColourAO(colPath, aoPath, litPath);
+            var rawCol = AssetDatabase.LoadAssetAtPath<Texture2D>(colPath);
+            var colTex = AssetDatabase.LoadAssetAtPath<Texture2D>(litPath) ?? rawCol;
+
+            string model = dir + "/" + name + ".obj";
+            if (AssetImporter.GetAtPath(model) is ModelImporter mi)
+            {
+                mi.globalScale = 1f; mi.useFileScale = true; mi.importCameras = false; mi.importLights = false;
+                mi.importAnimation = false; mi.meshCompression = ModelImporterMeshCompression.Off;
+                mi.importNormals = ModelImporterNormals.Import; mi.isReadable = false;
+                mi.materialImportMode = ModelImporterMaterialImportMode.None;
+                mi.SaveAndReimport();
+            }
+            var slots = ObjSlots(model);
+            var go = AssetDatabase.LoadAssetAtPath<GameObject>(model);
+            if (go == null) throw new System.Exception("no model " + model);
+
+            var mats = new Dictionary<string, Material>();
+            Material MatFor(string slot)
+            {
+                if (mats.TryGetValue(slot, out var m)) return m;
+                string path = dir + "/" + slot + ".mat";
+                bool emit = slot.StartsWith("EMIT_"), glass = slot.StartsWith("Glass");
+                var sh = Shader.Find(emit ? "PSX/PropEmit" : glass ? "PSX/LitTransparent" : "PSX/Lit");
+                if (sh == null) throw new System.Exception("no shader for " + slot);
+                m = AssetDatabase.LoadAssetAtPath<Material>(path);
+                if (m == null) { m = new Material(sh); AssetDatabase.CreateAsset(m, path); }
+                m.shader = sh;
+                m.mainTexture = emit || glass ? rawCol : colTex;
+                if (m.HasProperty("_Color")) m.SetColor("_Color", glass ? new Color(1f, 1f, 1f, 0.45f) : Color.white);
+                m.enableInstancing = true;
+                EditorUtility.SetDirty(m);
+                mats[slot] = m;
+                return m;
+            }
+
+            var root = new GameObject(name);
+            int tris0 = 0;
+            foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
+            {
+                string nm = mf.gameObject.name;
+                int li = nm.EndsWith("_LOD0") ? 0 : nm.EndsWith("_LOD1") ? 1 : nm.EndsWith("_LOD2") ? 2 : -1;
+                if (li < 0 || mf.sharedMesh == null) continue;
+                var child = new GameObject(name + "_LOD" + li);
+                child.transform.SetParent(root.transform, false);
+                child.transform.localPosition = mf.transform.localPosition;
+                child.transform.localRotation = mf.transform.localRotation;
+                child.AddComponent<MeshFilter>().sharedMesh = mf.sharedMesh;
+                var mr = child.AddComponent<MeshRenderer>();
+                var list = new List<Material>();
+                if (slots.TryGetValue(nm, out var sl)) foreach (var s in sl) list.Add(MatFor(s));
+                while (list.Count < mf.sharedMesh.subMeshCount) list.Add(MatFor(name + "_Finish"));
+                mr.sharedMaterials = list.ToArray();
+                mr.enabled = li == 0;
+                if (li == 0) tris0 = mf.sharedMesh.triangles.Length / 3;
+            }
+            var bj = JsonUtility.FromJson<BoxesJ>(File.ReadAllText(Path.Combine(src, name + ".boxes.json")));
+            int nb = 0;
+            if (bj != null && bj.boxes != null && bj.boxes.Length > 0)
+            {
+                var col = new GameObject(name + "_COL");
+                col.transform.SetParent(root.transform, false);
+                foreach (var b in bj.boxes)
+                {
+                    if (b.c == null || b.s == null || b.c.Length < 3 || b.s.Length < 3) continue;
+                    var bc = col.AddComponent<BoxCollider>();
+                    bc.center = new Vector3(-b.c[0], b.c[1], b.c[2]);
+                    bc.size = new Vector3(b.s[0], b.s[1], b.s[2]);
+                    nb++;
+                }
+            }
+            PrefabUtility.SaveAsPrefabAsset(root, PrefabDir + "/" + name + ".prefab");
+            Object.DestroyImmediate(root);
+            return $"{name}: LOD0 {tris0} tris, {mats.Count} materials [{string.Join(", ", mats.Keys)}], {nb} collision boxes";
+        }
+
+        /// <summary>Per OBJ object, its usemtl names in first-use order (the importer's submesh order).</summary>
+        static Dictionary<string, List<string>> ObjSlots(string path)
+        {
+            var d = new Dictionary<string, List<string>>();
+            List<string> cur = null;
+            foreach (var line in File.ReadLines(path))
+            {
+                if (line.StartsWith("o ")) { cur = new List<string>(); d[line.Substring(2).Trim()] = cur; }
+                else if (line.StartsWith("usemtl ") && cur != null) { string s = line.Substring(7).Trim(); if (!cur.Contains(s)) cur.Add(s); }
+            }
+            return d;
+        }
+
+        static void BakeColourAO(string colPath, string aoPath, string outPath)
+        {
+            if (!File.Exists(colPath) || !File.Exists(aoPath)) return;
+            var c = new Texture2D(2, 2, TextureFormat.RGBA32, false, false); c.LoadImage(File.ReadAllBytes(colPath));
+            var a = new Texture2D(2, 2, TextureFormat.RGBA32, false, true); a.LoadImage(File.ReadAllBytes(aoPath));
+            if (a.width != c.width || a.height != c.height) return;
+            var cp = c.GetPixels32(); var ap = a.GetPixels32();
+            for (int i = 0; i < cp.Length; i++)
+            {
+                float k = ap[i].r / 255f;
+                cp[i].r = (byte)(cp[i].r * k); cp[i].g = (byte)(cp[i].g * k); cp[i].b = (byte)(cp[i].b * k);
+            }
+            c.SetPixels32(cp);
+            File.WriteAllBytes(outPath, c.EncodeToPNG());
+            AssetDatabase.ImportAsset(outPath);
+            if (AssetImporter.GetAtPath(outPath) is TextureImporter ti)
+            {
+                ti.sRGBTexture = true; ti.wrapMode = TextureWrapMode.Clamp; ti.mipmapEnabled = true; ti.filterMode = FilterMode.Trilinear;
+                ti.maxTextureSize = 2048; ti.SaveAndReimport();
+            }
         }
     }
 }
