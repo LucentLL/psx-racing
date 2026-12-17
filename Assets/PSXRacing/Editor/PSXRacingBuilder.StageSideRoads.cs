@@ -351,7 +351,7 @@ namespace PSXRacing.EditorTools
             // the race road's own blacktop and paint: its grain without the lines, its yellow and its white
             string road = EnsureTrackRoadTex(RoadWidth, false, fresh ? CityMeshes.Surface.AsphaltNew : CityMeshes.Surface.AsphaltOld, true);
             var asphalt = MakeMat(MeshPrefix + "SideAsphalt", SidePlainTex(road, out sideYellowU, out sideWhiteU), affine: 0f, wet: WetAsphalt);
-            var gravel = MakeMat(MeshPrefix + "SideGravel", Root + "/Art/City/Pack/dirt_pt_7_city.png", affine: 0f);
+            var gravel = MakeMat(MeshPrefix + "SideGravel", StageGravelTexPath, affine: 0f);
             var edge = MakeMat(MeshPrefix + "RoadEdge", theme.ground, affine: 0f, tint: theme.groundTint ?? Color.white);
             NMGroundRetexture(edge, verge: true);
             var paint = MakeMat(MeshPrefix + "SidePaint", road, affine: 0f, wet: WetAsphalt);
@@ -372,7 +372,8 @@ namespace PSXRacing.EditorTools
             var sr = sideRoads[r]; var R = sr.r;
             string id = "SideRoad_" + r.ToString("00");
             float half = RoadWidth * 0.5f;
-            float ov = StageEdgeLinesAt(R.st) ? Mathf.Max(shoulderM, 0.1f) + 0.24f : 0.12f;       // over the race road's edge line
+            // over the race road's edge line; a gravel road stops at the tarmac and the line runs on past it
+            float ov = R.gravel == 1 ? 0f : StageEdgeLinesAt(R.st) ? Mathf.Max(shoulderM, 0.1f) + 0.24f : 0.12f;
             var top = new SideBuf(); var skirt = new SideBuf(); var lines = new SideBuf();
             const int across = 6;
             float mouthM = half * 3.5f + sr.corner + 6f;
@@ -431,7 +432,7 @@ namespace PSXRacing.EditorTools
                 lastRow = q;
                 rowDm[q] = R.cont != 0 ? 30f : DmAt(at);
                 int a0 = top.v.Count;
-                for (int k = 0; k <= across; k++) top.Add(P[k], P[k].x / SidePlainW, P[k].z / TrackRoadVTile);
+                for (int k = 0; k <= across; k++) top.Add(P[k], P[k].x / (R.gravel == 1 ? 2.4f : SidePlainW), P[k].z / (R.gravel == 1 ? 2.4f : TrackRoadVTile));
                 if (prev >= 0) for (int k = 0; k < across; k++) top.Quad(prev + k, prev + k + 1, a0 + k, a0 + k + 1);
                 prev = a0;
                 rim[0].Add((P[0], edge0 || fade >= 0.99f)); rim[1].Add((P[across], edge1 || fade >= 0.99f));
