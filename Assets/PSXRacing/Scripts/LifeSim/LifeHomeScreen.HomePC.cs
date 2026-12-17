@@ -378,7 +378,8 @@ namespace PSXRacing.LifeSim
             var t = b.GetComponentInChildren<Text>();
             if (t != null)
             {
-                t.color = act != null ? (ink ?? PcInk) : PcShade;
+                // (round MENUS-1217 r2, LAB pcsites) a greyed button's words stay readable on its face
+                t.color = act != null ? (ink ?? PcInk) : PcSites.On ? (PcNight ? new Color(0.62f, 0.63f, 0.67f, 1f) : new Color(0.34f, 0.34f, 0.36f, 1f)) : PcShade;
                 var ol = t.GetComponent<Outline>();
                 if (ol != null) ol.enabled = false;
                 if (w >= 60f) MenuKit.FitOneLine(t, w - 16f);
@@ -393,6 +394,7 @@ namespace PSXRacing.LifeSim
         /// panels and a knob.</summary>
         static void PcDoor(Transform parent, float left, float top, float h)
         {
+            if (PcSites.On) { PixLogo16(parent, left, top, h); return; }   // round MENUS-1217 r2: the new logo, 16 x 16
             float w = Mathf.Round(h * 0.64f);
             PcRect(parent, "DoorFrame", left, top, w, h, new Color(0.16f, 0.09f, 0.03f, 1f));
             PcRect(parent, "DoorLeaf", left + 2f, top - 2f, w - 4f, h - 2f, new Color(0.84f, 0.53f, 0.16f, 1f));
@@ -1186,6 +1188,21 @@ namespace PSXRacing.LifeSim
             return null;
         }
 
+        /// <summary>A car's name on the tow call: with its year when another car of the player's has the same name.</summary>
+        string TowName(OwnedCar car)
+        {
+            string n = ShortCarName(car);
+            foreach (var c in S.cars)
+                if (c != car && ShortCarName(c) == n)
+                {
+                    var spec = CarCatalog.Get(car.specId);
+                    int tick = spec != null && spec.name != null ? spec.name.LastIndexOf('`') : -1;
+                    if (tick >= 0 && tick + 3 <= spec.name.Length) return n + " '" + spec.name.Substring(tick + 1, 2);
+                    break;
+                }
+            return n;
+        }
+
         void TowOptions(List<PhoneOption> o, bool insured)
         {
             var cars = S.cars;
@@ -1206,7 +1223,7 @@ namespace PSXRacing.LifeSim
                     var car = c;
                     string where = CarWhere.Away(S, car) ? CarWhere.WhereName(S, car).ToUpperInvariant() : "AT HOME";
                     string wrong = TowTrouble(car);
-                    o.Add(new PhoneOption(ShortCarName(car).ToUpperInvariant(),
+                    o.Add(new PhoneOption(TowName(car).ToUpperInvariant(),
                         () => { towCarId = car.id; towDest = null; towStep = 1; phoneSaid = ""; phoneOptPage = 0; Rebuild(); },
                         where + "  -  " + (wrong != null ? wrong.ToUpperInvariant() : "NOTHING WRONG, FUEL " + Mathf.RoundToInt(car.fuel) + "%")));
                 }
@@ -1217,7 +1234,7 @@ namespace PSXRacing.LifeSim
                 return;
             }
 
-            string carName = ShortCarName(tc).ToUpperInvariant();
+            string carName = TowName(tc);
             string cover = insured ? HomeCalls.RoadsideRefusal(S, tc) : null;
             string towPrice = insured ? "ON THE POLICY" : MenuKit.Money(HomeCalls.TowFee);
 
@@ -1225,9 +1242,9 @@ namespace PSXRacing.LifeSim
             if (towStep == 1)
             {
                 if (string.IsNullOrEmpty(phoneSaid))
-                    phoneSaid = "\"The " + ShortCarName(tc) + ", " + (CarWhere.Away(S, tc) ? CarWhere.WhereName(S, tc) : "at your house") + ". Where to?\"" +
-                                (insured ? "   " + (cover == null ? "COVERED: " + HomeCalls.RoadsideLeft(S) + " OF " + HomeCalls.RoadsideFreePerMonth + " CALL-OUTS LEFT THIS MONTH."
-                                                                    : "NOT COVERED: " + cover.ToUpperInvariant() + ".") : "");
+                    phoneSaid = "\"The " + TowName(tc) + ", " + (CarWhere.Away(S, tc) ? CarWhere.WhereName(S, tc) : "at your house") + ". Where to?\"" +
+                                (insured ? "   " + (cover == null ? "Covered: " + HomeCalls.RoadsideLeft(S) + " of " + HomeCalls.RoadsideFreePerMonth + " call-outs left this month."
+                                                                    : "Not covered: " + cover + ".") : "");
                 foreach (var d in TowDests(tc))
                 {
                     string dest = d;
@@ -1253,8 +1270,8 @@ namespace PSXRacing.LifeSim
             {
                 int cost = LifeRules.CallOutRefuelCost(tc);
                 string price = insured ? "ON THE POLICY" : MenuKit.Money(cost);
-                phoneSaid = "FUEL BROUGHT TO THE " + carName + " AT " + from.ToUpperInvariant() + ", TANK FILLED.  " +
-                            (insured ? "ON YOUR POLICY." : "YOU PAY THE DRIVER " + price + " WHEN HE COMES.");
+                phoneSaid = "\"Fuel brought to the " + carName + " at " + from + ", tank filled. " +
+                            (insured ? "It's on your policy.\"" : "You pay the driver " + price + " when the truck comes.\"");
                 o.Add(new PhoneOption("SEND THE TRUCK, " + price, () =>
                 {
                     string err = insured ? HomeCalls.BringFuelInsured(S, tc) : HomeCalls.BringFuel(S, tc);
@@ -1269,8 +1286,8 @@ namespace PSXRacing.LifeSim
             {
                 string dest = towDest ?? "";
                 string noTow = HomeCalls.TowRefusal(S, tc, dest, insured);
-                phoneSaid = "THE " + carName + " FROM " + from.ToUpperInvariant() + " TO " + DestName(dest).ToUpperInvariant() + ".  " +
-                            (insured ? "ON YOUR POLICY." : "YOU PAY THE DRIVER " + towPrice + " WHEN HE COMES.");
+                phoneSaid = "\"The " + carName + " from " + from + " to " + (string.IsNullOrEmpty(dest) ? "your house" : DestName(dest)) + ". " +
+                            (insured ? "It's on your policy.\"" : "You pay the driver " + towPrice + " when the truck comes.\"");
                 o.Add(new PhoneOption(noTow == null ? "SEND THE TRUCK, " + towPrice : "SEND THE TRUCK - " + noTow.ToUpperInvariant(),
                     noTow == null ? (UnityEngine.Events.UnityAction)(() =>
                     {

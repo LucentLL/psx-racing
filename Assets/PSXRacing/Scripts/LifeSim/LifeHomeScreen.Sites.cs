@@ -61,7 +61,7 @@ namespace PSXRacing.LifeSim
         static Texture2D PixArt(string id)
         {
             if (pixCache.TryGetValue(id, out var have) && have != null) return have;
-            const int N = 48;
+            int N = id == "logo16" ? 16 : 48;
             var px = new Color32[N * N];   // row 0 = the TOP; flipped on upload
             Color32 C(int r, int g, int b) => new Color32((byte)r, (byte)g, (byte)b, 255);
             void Set(int x, int y, Color32 c) { if (x >= 0 && y >= 0 && x < N && y < N) px[y * N + x] = c; }
@@ -137,6 +137,13 @@ namespace PSXRacing.LifeSim
                     Box(13, 13, 20, 20, C(150, 220, 240));                     // its window
                     Disc(20, 27, 1.6f, C(255, 236, 120));                      // the knob
                     break;
+                case "logo16":   // the same open door at 16 x 16: title bars, START, the Start menu
+                    Box(2, 1, 13, 2, C(60, 40, 110)); Box(2, 1, 3, 12, C(60, 40, 110)); Box(12, 1, 13, 12, C(60, 40, 110));
+                    Box(4, 3, 11, 12, C(255, 214, 92)); Box(4, 9, 11, 12, C(255, 168, 60));
+                    for (int x = 1; x <= 14; x++) Set(x, 13, C(255, 226, 130));
+                    for (int x = 4; x <= 7; x++) { int y0 = 3 - (x - 4) / 2, y1 = 12 + (x - 4) / 2; for (int y = y0; y <= y1; y++) Set(x, y, C(32, 138, 130)); }
+                    Set(5, 5, C(150, 220, 240)); Set(6, 5, C(150, 220, 240)); Set(7, 8, C(255, 236, 120));
+                    break;
                 case "print":   // the printer's sheet (INVENTORY rows)
                     Box(10, 4, 38, 44, paper);
                     for (int r = 0; r < 8; r++) Box(14, 9 + r * 4, r % 3 == 2 ? 26 : 34, 9 + r * 4, grey);
@@ -181,6 +188,15 @@ namespace PSXRacing.LifeSim
             float upp = UnitsPerPixel();
             int k = Mathf.Max(1, Mathf.RoundToInt(wantUnits / (48f * upp)));
             return 48f * k * upp;
+        }
+
+        /// <summary>The 16 x 16 logo at the whole multiple of a screen pixel nearest <paramref name="h"/> units (PcDoor).</summary>
+        static void PixLogo16(Transform parent, float left, float top, float h)
+        {
+            float upp = UnitsPerPixel();
+            float size = 16f * Mathf.Max(1, Mathf.RoundToInt(h / (16f * upp))) * upp;
+            var ri = PixImage(parent, "logo16", left, top - (h - size) * 0.5f, size);
+            ri.gameObject.name = "PcLogo16";
         }
 
         static RawImage PixImage(Transform parent, string id, float left, float top, float size)
@@ -241,7 +257,7 @@ namespace PSXRacing.LifeSim
                 var edge = b.transform.Find("Edge");
                 if (edge != null) edge.gameObject.SetActive(false);
                 PixImage(b.transform, pr.id, -icon * 0.5f, 0f, icon);
-                MenuKit.FitOneLine(PcText(pr.label, 20, -CellW * 0.5f + 2f, -icon - 4f, CellW - 4f, 30f, Color.white,
+                FitNoCut(PcText(pr.label, 20, -CellW * 0.5f + 2f, -icon - 4f, CellW - 4f, 30f, Color.white,
                     TextAnchor.MiddleCenter, false, b.transform), CellW - 4f);
             }
         }
@@ -324,18 +340,18 @@ namespace PSXRacing.LifeSim
                 if (st == null || st.board == null || st.board.Count == 0)
                 {
                     // Not joined yet: the club's members and what they drive (the club's own roster), no records to show.
-                    L.Add("MEMBERS AND THEIR CARS - THE BOARD'S RECORDS ARE POSTED TO MEMBERS ONLY");
+                    L.Add("MEMBERS AND THEIR CARS (RECORDS ARE FOR MEMBERS ONLY)");
                     foreach (var a in Clubs.Roster(c))
                     {
                         var spec = Clubs.MemberCar(c, a);
-                        L.Add(a + "  -  " + (spec != null ? Clip(spec.name, 30) : "") + "|MEMBER");
+                        L.Add(a + "|" + (spec != null ? ShortCar(spec.name) : "") + "|MEMBER");
                     }
                     return L;
                 }
                 for (int i = 0; i < st.board.Count; i++)
                 {
                     var e = st.board[i];
-                    L.Add("#" + (i + 1) + "  " + (e.IsPlayer ? Clip(S.playerName, 14) + " (YOU)" : e.alias) + "|" + e.wins + "W " + e.losses + "L");
+                    L.Add("#" + (i + 1) + "  " + (e.IsPlayer ? S.playerName + " (YOU)" : e.alias) + "||" + e.wins + "W " + e.losses + "L");
                 }
                 return L;
             }
@@ -346,10 +362,10 @@ namespace PSXRacing.LifeSim
                 var res = ResultsOfKind(k);
                 int wins = 0, pods = 0, best = 99, money = 0;
                 foreach (var r in res) { if (r.place == 1) wins++; if (r.place >= 1 && r.place <= 3) pods++; if (r.place > 0) best = Mathf.Min(best, r.place); money += r.prize; }
-                L.Add("YOUR " + KindWord(k) + " RECORD:  " + res.Count + " STARTS  -  " + wins + " WINS  -  " + pods + " PODIUMS  -  BEST " +
-                      (best < 99 ? PlaceWord(best) : "NONE") + "  -  " + MenuKit.Money(money) + " WON");
+                L.Add("YOU: " + res.Count + " STARTS, " + wins + " WINS, " + pods + " PODIUMS, BEST " +
+                      (best < 99 ? PlaceWord(best) : "NONE") + ", " + MenuKit.Money(money) + " WON");
                 if (res.Count == 0) L.Add("No " + KindWord(k).ToLowerInvariant() + " results yet. Sign up on the EVENTS BOARD.");
-                foreach (var r in res) L.Add(r.when.ToUpperInvariant() + "  " + r.ev + "  -  " + r.venue + "|" + PlaceWord(r.place) + (r.prize > 0 ? "  " + MenuKit.Money(r.prize) : ""));
+                foreach (var r in res) L.Add(r.when.ToUpperInvariant().Replace(" 199X", "") + "  " + r.ev + "|" + r.venue + "|" + PlaceWord(r.place) + (r.prize > 0 ? "  " + MenuKit.Money(r.prize) : ""));
                 return L;
             }
             title = "THE BLACKLIST";
@@ -358,7 +374,7 @@ namespace PSXRacing.LifeSim
             {
                 var e = board[rank - 1];
                 string car = e.IsPlayer ? (S.ActiveCar != null ? S.ActiveCar.displayName : "no car") : Blacklist.CarName(Blacklist.ByAlias(e.alias));
-                L.Add("#" + rank + "  " + (e.IsPlayer ? Clip(S.playerName, 14) + " (YOU)" : e.alias) + "  -  " + Clip(car, 30) + "|" + e.wins + "W " + e.losses + "L");
+                L.Add("#" + rank + "  " + (e.IsPlayer ? S.playerName + " (YOU)" : e.alias) + "|" + ShortCar(car) + "|" + e.wins + "W " + e.losses + "L");
             }
             return L;
         }
@@ -389,8 +405,10 @@ namespace PSXRacing.LifeSim
                 {
                     string pg = it.Key;
                     bool on = pcRankPage == pg;
-                    PcButton(it.Value, x, y, bw, bh, on ? null : (UnityEngine.Events.UnityAction)(() => PcGoRanks(pg)), 18,
-                        on ? new Color(1f, 0.86f, 0.30f, 1f) : (Color?)null, on ? PcOnBright : (Color?)null).gameObject.name = "Btn_rank_" + pg;
+                    var nb = PcButton(it.Value, x, y, bw, bh, on ? null : (UnityEngine.Events.UnityAction)(() => PcGoRanks(pg)), 18,
+                        on ? new Color(1f, 0.86f, 0.30f, 1f) : (Color?)null, on ? PcOnBright : (Color?)null);
+                    nb.gameObject.name = "Btn_rank_" + pg;
+                    if (on) PcChosen(nb);
                     x += bw + gap;
                 }
             }
@@ -405,8 +423,11 @@ namespace PSXRacing.LifeSim
             // The page: a 1990s fan site, black with yellow, cut into screens (PAGE UP / PAGE DOWN).
             var paper = new Color(0.03f, 0.03f, 0.06f, 1f);
             Color head = new Color(1f, 0.90f, 0.25f, 1f), ink = new Color(0.88f, 0.92f, 1f, 1f), dim = new Color(0.55f, 0.85f, 0.55f, 1f);
-            float boxTop = y, boxH = boxTop - (top - h + 10f);
+            // The site's foot line is part of the frame, under the list's box: it never makes a screen of its own.
+            float boxTop = y, boxH = boxTop - (top - h + 10f) - 30f;
             var box = PcRect(body, "PcPaper", x0, boxTop, cw, boxH, paper);
+            FitNoCut(PcText("Results sent in by the members. Best viewed at 800 x 600.   You are visitor no. " +
+                (4100 + S.day * 13).ToString("000000"), 18, x0 + 4f, boxTop - boxH - 2f, cw - 8f, 26f, PcDim), cw - 8f);
             var view = MenuKit.Stretch(box, "PcPageView", Vector2.zero, Vector2.one, 3f, 3f, 3f, -3f);
             var outer = body;
             var inner = MenuKit.ScrollBody(view);
@@ -414,7 +435,7 @@ namespace PSXRacing.LifeSim
             body = inner;
             float px = x0 + 14f, pw = cw - 28f, cy = -8f;
             var lines = RankLines(pcRankPage, out string title);
-            MenuKit.FitOneLine(PcText(title + "   -   " + WeekLine(), 26, px, cy, pw, 36f, head, bold: true), pw);
+            FitNoCut(PcText(title + "   -   " + WeekLine(), 26, px, cy, pw, 36f, head, bold: true), pw);
             cy -= 40f;
 
             bool ladder = pcRankPage == "ladder";
@@ -426,11 +447,11 @@ namespace PSXRacing.LifeSim
                 string note = !S.blInvited ? "You are not on the list. Somebody has to ask you first."
                     : live ? "YOUR SERIES WITH " + ch.alias + " IS ON. The legs are raced from the house: RIVALS on MAIN."
                     : above == null ? "The whole board is yours." : Blacklist.ChallengeRefusal(S) ?? ("Next up: " + above.alias + ". CHALLENGE is on the row.");
-                MenuKit.FitOneLine(PcText(note, 20, px, cy, pw, 28f, dim), pw);
+                FitNoCut(PcText(note, 20, px, cy, pw, 28f, dim), pw);
                 cy -= 32f;
             }
             int first = ladder ? 0 : 1;
-            if (!ladder && lines.Count > 0) { PcPara(lines[0], 20, px, ref cy, pw, dim, true); }
+            if (!ladder && lines.Count > 0) { FitNoCut(PcText(lines[0], 20, px, cy, pw, 28f, dim, bold: true), pw); cy -= 32f; }
             var board = ladder ? Blacklist.Board(S) : null;
             const float RowH = 34f;
             for (int i = first; i < lines.Count; i++)
@@ -451,21 +472,63 @@ namespace PSXRacing.LifeSim
                         Toast("BEST OF " + Blacklist.SeriesRaces + " vs " + alias + " — " + Blacklist.ChallengeDays + " DAYS");
                     }), 18, new Color(1f, 0.84f, 0.30f, 1f), PcOnBright).gameObject.name = "Btn_rank_challenge";
                 }
-                float recW = 220f, nameW = pw - recW - btnW - 12f;
-                MenuKit.FitOneLine(PcText(parts[0], 20, px, cy, nameW, RowH, you ? head : ink, bold: you), nameW);
-                if (parts.Length > 1) PcText(parts[1], 20, px + nameW + 4f, cy, recW, RowH, you ? head : ink, TextAnchor.MiddleRight);
+                // Three columns (who | car or road | record), every word whole: a column too narrow takes a smaller type.
+                Color rowInk = you ? head : ink;
+                if (parts.Length >= 3)
+                {
+                    float recW = 150f, colA = pcRankPage.StartsWith("type:") ? pw * 0.30f : pw * 0.27f;
+                    float colB = pw - colA - recW - btnW - 16f;
+                    FitNoCut(PcText(parts[0], 20, px, cy, colA - 6f, RowH, rowInk, bold: you), colA - 6f);
+                    FitNoCut(PcText(parts[1], 20, px + colA, cy, colB, RowH, rowInk, bold: you), colB);
+                    FitNoCut(PcText(parts[2], 20, px + colA + colB + 6f, cy, recW, RowH, rowInk, TextAnchor.MiddleRight), recW);
+                }
+                else
+                {
+                    float recW = 220f, nameW = pw - recW - btnW - 12f;
+                    FitNoCut(PcText(parts[0], 20, px, cy, nameW, RowH, rowInk, bold: you), nameW);
+                    if (parts.Length > 1) FitNoCut(PcText(parts[1], 20, px + nameW + 4f, cy, recW, RowH, rowInk, TextAnchor.MiddleRight), recW);
+                }
                 cy -= RowH;
             }
-            cy -= 8f;
-            MenuKit.FitOneLine(PcText("Results sent in by the members. Best viewed at 800 x 600.   You are visitor no. " +
-                (4100 + S.day * 13).ToString("000000"), 18, px, cy, pw, 26f, new Color(0.6f, 0.6f, 0.7f, 1f)), pw);
-            cy -= 30f;
             body = outer;
             float viewH = boxH - 6f;
             MenuKit.FitScrollContent(inner, viewH, 8f);
             PcBevel(box, false);
             box.GetComponent<Image>().raycastTarget = false;
             PcPageButtons(inner, viewH, freeRight, barY, PageBtn);
+        }
+
+        /// <summary>No word is ever cut (owner's rule): a line too long for its room takes a smaller type,
+        /// down to 17; it is never ended with an ellipsis. True when it fits.</summary>
+        static bool FitNoCut(Text t, float w)
+        {
+            if (t == null) return true;
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            while (t.preferredWidth > w && t.fontSize > 17) t.fontSize--;
+            return t.preferredWidth <= w;
+        }
+
+        /// <summary>A car's short name: make, model, year - the brackets (chassis codes, trims) left out, and
+        /// words before the year dropped until it is 24 letters or fewer (never fewer than two words).</summary>
+        static string ShortCar(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return "";
+            var sb = new System.Text.StringBuilder();
+            int depth = 0;
+            foreach (char ch in name) { if (ch == '(') depth++; else if (ch == ')') depth = Mathf.Max(0, depth - 1); else if (depth == 0) sb.Append(ch); }
+            var words = new List<string>(sb.ToString().Split(new[] { ' ' }, System.StringSplitOptions.RemoveEmptyEntries));
+            string year = words.Count > 0 && (words[words.Count - 1].StartsWith("`") || words[words.Count - 1].StartsWith("'")) ? words[words.Count - 1] : null;
+            if (year != null) words.RemoveAt(words.Count - 1);
+            while (words.Count > 2 && string.Join(" ", words.ToArray()).Length + (year != null ? year.Length + 1 : 0) > 24) words.RemoveAt(words.Count - 1);
+            return string.Join(" ", words.ToArray()) + (year != null ? " " + year : "");
+        }
+
+        /// <summary>A chosen tab or button: dark words on its face, pressed in (a sunken bevel over the raised one).</summary>
+        void PcChosen(Button b)
+        {
+            var t = b.GetComponentInChildren<Text>();
+            if (t != null) t.color = PcOnBright;
+            PcBevel((RectTransform)b.transform, false, 3f);
         }
 
         // =================== the printer ===================
@@ -523,7 +586,7 @@ namespace PSXRacing.LifeSim
                 var b = MenuKit.Button(body, (p.kind == "map" ? "TRACK MAP:  " : "RANKING:  ") + p.title + "   (" + LifeRules.DateLabel(p.day) + ")",
                     new Vector2(0.5f, 1f), new Vector2(x, y), new Vector2(w, RowH), () => { printOpen = idx; invDoor = "print"; tab = "print"; Rebuild(); }, 18);
                 b.gameObject.name = "Btn_print_" + idx;
-                MenuKit.FitOneLine(b.GetComponentInChildren<Text>(), w - 20f);
+                FitNoCut(b.GetComponentInChildren<Text>(), w - 20f);
                 y -= RowH + Gap;
             }
             float bw = Mathf.Min(260f, (ColW - 20f) / 3f);
@@ -556,45 +619,57 @@ namespace PSXRacing.LifeSim
                 var t = MenuKit.Label(sheet, s, size, new Vector2(0f, 1f), new Vector2(a == TextAnchor.MiddleRight ? lx + tw : lx, ty), a, c, tw, th, bold);
                 var ol = t.GetComponent<Outline>();
                 if (ol != null) ol.enabled = false;
-                MenuKit.FitOneLine(t, tw);
+                FitNoCut(t, tw);
                 return t;
             }
             float m = 24f, cy = -16f;
-            T(p.title, 26, m, cy, w - 2f * m, 34f, ink, bold: true);
-            cy -= 36f;
-            T((p.kind == "map" ? "PRINTED " : "QUEEN CITY STREET LIST  -  PRINTED ") + LifeRules.DateLabel(p.day).ToUpperInvariant(), 18, m, cy, w - 2f * m, 24f, soft);
-            cy -= 30f;
             if (p.kind == "map")
             {
                 var ev = Events.ById(p.ev);
                 int vi = ev != null ? Events.VenueOf(ev, p.race) : -1;
-                if (ev == null || vi < 0) T("This race's road is not in this build.", 20, m, cy, w - 2f * m, 28f, ink);
+                float size = Mathf.Min(h - 32f, w * 0.55f);
+                float fx = m + size + 24f, fw = w - fx - m, fy = cy;
+                T(p.title, 24, fx, fy, fw, 34f, ink, bold: true); fy -= 36f;
+                T("Printed " + LifeRules.DateLabel(p.day), 18, fx, fy, fw, 24f, soft); fy -= 36f;
+                if (ev == null || vi < 0) T("This race's road is not in this build.", 20, fx, fy, fw, 28f, ink);
                 else
                 {
                     var def = TrackCatalog.At(vi);
-                    float size = Mathf.Min(h + cy - 16f, w * 0.52f);
-                    RouteMap.Build(sheet, def, new Vector2(0f, 1f), new Vector2(m, cy), size);
-                    float fx = m + size + 20f, fw = w - fx - m, fy = cy;
-                    void Fact(string k, string v) { T(k, 18, fx, fy, 170f, 30f, soft); T(v, 20, fx + 172f, fy, fw - 172f, 30f, ink, bold: true); fy -= 36f; }
+                    int cpCount = PaperMap.Build(sheet, def, m, cy, size);
+                    void Fact(string k, string v) { T(k, 18, fx, fy, fw, 24f, soft); fy -= 24f; T(v, 22, fx, fy, fw, 30f, ink, bold: true); fy -= 38f; }
                     Fact("ROUTE", def.name.ToUpperInvariant() + "  -  " + RouteGeo.KindOf(def));
                     float km = def.LengthM / 1000f;
                     Fact("LENGTH", km > 0f ? (km * 0.621371f).ToString("0.0") + " MI  (" + km.ToString("0.0") + " KM)" + (def.loop && def.laps > 1 ? ", " + def.laps + " LAPS" : "") : "NOT MEASURED");
-                    string cps = PSXRacing.CheckpointFile.CardFacts(def);
-                    Fact("CHECKPOINTS", string.IsNullOrEmpty(cps) ? "NONE - FOLLOW THE ROUTE" : cps.Replace("·", "").Trim());
-                    Fact("START / FINISH", def.loop ? "THE WHITE MARK, BOTH" : "WHITE MARK START, RED MARK FINISH");
+                    Fact("CHECKPOINTS", cpCount > 0 ? cpCount + ", NUMBERED ON THE MAP - ANY ROUTE BETWEEN THEM" : "NONE - FOLLOW THE ROUTE");
+                    Fact("START / FINISH", def.loop ? "THE BLACK SQUARE, BOTH" : "BLACK SQUARE START, CHEQUERED FINISH");
                     Fact("DATE", Events.WhenLine(ev, p.edition, p.race).ToUpperInvariant());
-                    Fact("ENTRY", MenuKit.Money(ev.fee) + " (PAID)" + (ev.street ? "  -  STREET, TRAFFIC ON" : "  -  SANCTIONED, ROADS CLOSED"));
+                    Fact("ENTRY", MenuKit.Money(ev.fee) + " (PAID)" + (ev.street ? ", STREET, TRAFFIC ON" : ", SANCTIONED, ROADS CLOSED"));
                 }
             }
             else
             {
+                T(p.title, 26, m, cy, w - 2f * m, 34f, ink, bold: true);
+                cy -= 36f;
+                T("Queen City Street List, printed " + LifeRules.DateLabel(p.day), 18, m, cy, w - 2f * m, 24f, soft);
+                cy -= 30f;
                 float rowH = Mathf.Clamp((h + cy - 16f) / Mathf.Max(1, p.lines.Count), 18f, 30f);
                 int size = rowH >= 28f ? 20 : 17;
+                float inner = w - 2f * m, colA = inner * 0.32f, recW = 170f, colB = inner - colA - recW - 12f;
                 foreach (var line in p.lines)
                 {
                     var parts = line.Split('|');
-                    T(parts[0], size, m, cy, w - 2f * m - 200f, rowH, ink, bold: parts[0].Contains("(YOU)"));
-                    if (parts.Length > 1) T(parts[1], size, w - m - 200f, cy, 200f, rowH, ink, TextAnchor.MiddleRight);
+                    bool you = parts[0].Contains("(YOU)");
+                    if (parts.Length >= 3)
+                    {
+                        T(parts[0], size, m, cy, colA - 6f, rowH, ink, bold: you);
+                        T(parts[1], size, m + colA, cy, colB, rowH, ink, bold: you);
+                        T(parts[2], size, m + colA + colB + 12f, cy, recW, rowH, ink, TextAnchor.MiddleRight);
+                    }
+                    else
+                    {
+                        T(parts[0], size, m, cy, inner - recW - 12f, rowH, ink, bold: you);
+                        if (parts.Length > 1) T(parts[1], size, w - m - recW, cy, recW, rowH, ink, TextAnchor.MiddleRight);
+                    }
                     cy -= rowH;
                     if (cy < -h + 16f) break;
                 }
@@ -602,6 +677,157 @@ namespace PSXRacing.LifeSim
             float bw = Mathf.Min(300f, ColW * 0.3f);
             MenuKit.Button(body, "BACK TO PRINTED PAGES", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(ColL, bw), foot + footH), new Vector2(bw, footH),
                 () => { printOpen = -1; invDoor = "prints"; tab = "prints"; Rebuild(); }, 18);
+        }
+    }
+
+    /// <summary>
+    /// THE PRINTED TRACK MAP (round MENUS-1217 r2): paper, not a screen - black and grey lines on white.
+    /// The streets in grey (the venue's baked street picture), the route as a heavy black line, the start a
+    /// black square, the finish a chequered one (both read without colour, with their words), the
+    /// checkpoints in numbered rings from the route's checkpoint file, and the street a checkpoint stands on
+    /// beside its ring where the words have room.
+    /// </summary>
+    public class PaperMap : MaskableGraphic
+    {
+        List<Vector2> route = new List<Vector2>();
+        readonly List<Vector2> rings = new List<Vector2>();
+        Vector2 start, finish;
+        bool loop;
+        float size;
+
+        static readonly Color Ink = new Color(0.06f, 0.06f, 0.07f, 1f), Paper = new Color(0.97f, 0.96f, 0.92f, 1f);
+
+        /// <summary>Draw the map, <paramref name="sz"/> units square, its top left at (left, top) of the sheet.
+        /// Returns how many checkpoints it numbered.</summary>
+        public static int Build(RectTransform sheet, TrackCatalog.TrackDef def, float left, float top, float sz)
+        {
+            var frame = MenuKit.Rect(sheet, "PaperMap", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(left, top), new Vector2(sz, sz), Ink);
+            frame.GetComponent<Image>().raycastTarget = false;
+            var ground = MenuKit.Stretch(frame, "Ground", Vector2.zero, Vector2.one, 2f, 2f, 2f, -2f, Color.white);
+            ground.gameObject.AddComponent<RectMask2D>();
+            if (def == null || !Edition.Ships(def)) return 0;
+            var pts = TrackCatalog.Sample(def, TrackCatalog.Spacing);
+            if (pts == null || pts.Count < 2) return 0;
+            RouteGeo.Frame(def, pts, out var centre, out float span);
+            float s = sz - 4f;
+            Vector2 L(float x, float z) => new Vector2((x - centre.x) / span * s, (z - centre.y) / span * s);
+
+            // the streets, grey
+            string key = RouteGeo.StreetKey(def);
+            var streets = key != null ? Resources.Load<Texture2D>("RouteMaps/" + key) : null;
+            if (streets != null)
+            {
+                var go = new GameObject("Streets", typeof(RectTransform));
+                go.transform.SetParent(ground, false);
+                var img = go.AddComponent<RawImage>();
+                img.texture = streets;
+                img.color = new Color(0.62f, 0.62f, 0.64f, 1f);
+                img.raycastTarget = false;
+                img.rectTransform.anchorMin = Vector2.zero; img.rectTransform.anchorMax = Vector2.one;
+                img.rectTransform.offsetMin = img.rectTransform.offsetMax = Vector2.zero;
+            }
+
+            var gGo = new GameObject("Route", typeof(RectTransform));
+            gGo.transform.SetParent(ground, false);
+            var g = gGo.AddComponent<PaperMap>();
+            g.raycastTarget = false;
+            g.color = Ink;
+            g.rectTransform.anchorMin = g.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            g.rectTransform.sizeDelta = new Vector2(s, s);
+            g.size = s;
+            foreach (var p in pts) g.route.Add(L(p.x, p.z));
+            var ends = RouteGeo.EndsOf(def, pts);
+            g.loop = ends.finish < 0;
+            g.start = g.route[Mathf.Clamp(ends.start, 0, g.route.Count - 1)];
+            g.finish = g.loop ? g.start : g.route[Mathf.Clamp(ends.finish, 0, g.route.Count - 1)];
+
+            // the checkpoints, from the route's own file
+            int n = 0;
+            var labels = new List<Rect>();
+            Text Word(string t, Vector2 at, int fs, bool bold, TextAnchor a, float w)
+            {
+                var lab = MenuKit.Label(g.rectTransform, t, fs, new Vector2(0.5f, 0.5f), at, a, Ink, w, 24f, bold);
+                var ol = lab.GetComponent<Outline>();
+                if (ol != null) ol.enabled = false;
+                return lab;
+            }
+            bool Free(Rect r) { foreach (var o in labels) if (o.Overlaps(r)) return false; labels.Add(r); return true; }
+            Word(g.loop ? "START / FINISH" : "START", g.start + new Vector2(0f, 22f), 18, true, TextAnchor.MiddleCenter, 200f);
+            labels.Add(new Rect(g.start.x - 80f, g.start.y + 10f, 160f, 24f));
+            if (!g.loop) { Word("FINISH", g.finish + new Vector2(0f, -22f), 18, true, TextAnchor.MiddleCenter, 120f); labels.Add(new Rect(g.finish.x - 50f, g.finish.y - 34f, 100f, 24f)); }
+            if (def.IsCityRace && !string.IsNullOrEmpty(def.cityRoute))
+            {
+                var ch = PSXRacing.CheckpointFile.ChainFor(PSXRacing.CheckpointFile.Load(def.cityRoute), def.Reversed);
+                if (ch != null && ch.cps != null)
+                {
+                    n = ch.loop != 0 ? ch.cps.Length : ch.cps.Length - 1;
+                    for (int i = 0; i < n; i++)
+                    {
+                        var c = ch.cps[i];
+                        var at = L(c.x, c.z);
+                        g.rings.Add(at);
+                        Word((i + 1).ToString(), at, 17, true, TextAnchor.MiddleCenter, 30f);
+                        labels.Add(new Rect(at.x - 12f, at.y - 12f, 24f, 24f));
+                    }
+                    for (int i = 0; i < n; i++)
+                    {
+                        var c = ch.cps[i];
+                        if (string.IsNullOrEmpty(c.name)) continue;
+                        var at = g.rings[i];
+                        float tw = c.name.Length * 9.5f + 8f;
+                        var r = new Rect(at.x + 14f, at.y - 11f, tw, 22f);
+                        if (r.xMax > s * 0.5f || r.yMin < -s * 0.5f || r.yMax > s * 0.5f || !Free(r)) continue;
+                        Word(c.name.ToUpperInvariant(), new Vector2(at.x + 14f, at.y), 17, false, TextAnchor.MiddleLeft, tw);
+                    }
+                }
+            }
+            MenuKit.Label(ground, "N", 18, new Vector2(1f, 1f), new Vector2(-10f, -6f), TextAnchor.MiddleRight, Ink, 30f, height: 26f, bold: true)
+                .rectTransform.pivot = new Vector2(1f, 1f);
+            return n;
+        }
+
+        void Line(VertexHelper vh, Vector2 a, Vector2 b, float w, Color c)
+        {
+            var d = b - a;
+            if (d.sqrMagnitude < 1e-4f) return;
+            var nrm = new Vector2(-d.y, d.x).normalized * (w * 0.5f);
+            int i = vh.currentVertCount;
+            vh.AddVert(a - nrm, c, Vector2.zero); vh.AddVert(a + nrm, c, Vector2.zero);
+            vh.AddVert(b + nrm, c, Vector2.zero); vh.AddVert(b - nrm, c, Vector2.zero);
+            vh.AddTriangle(i, i + 1, i + 2); vh.AddTriangle(i, i + 2, i + 3);
+        }
+
+        void Box(VertexHelper vh, Vector2 c, float half, Color col) => Line(vh, c - new Vector2(half, 0f), c + new Vector2(half, 0f), half * 2f, col);
+
+        void Ring(VertexHelper vh, Vector2 c, float r, float w, Color col, bool fill)
+        {
+            const int K = 20;
+            for (int k = 0; k < K; k++)
+            {
+                float a0 = k * Mathf.PI * 2f / K, a1 = (k + 1) * Mathf.PI * 2f / K;
+                var p0 = c + new Vector2(Mathf.Cos(a0), Mathf.Sin(a0)) * r;
+                var p1 = c + new Vector2(Mathf.Cos(a1), Mathf.Sin(a1)) * r;
+                if (fill) { int i = vh.currentVertCount; vh.AddVert(c, col, Vector2.zero); vh.AddVert(p0, col, Vector2.zero); vh.AddVert(p1, col, Vector2.zero); vh.AddTriangle(i, i + 1, i + 2); }
+                else Line(vh, p0, p1, w, col);
+            }
+        }
+
+        protected override void OnPopulateMesh(VertexHelper vh)
+        {
+            vh.Clear();
+            if (route == null || route.Count < 2) return;
+            float k = size / 400f;
+            for (int i = 0; i + 1 < route.Count; i++) Line(vh, route[i], route[i + 1], 6f * k + 2f, Paper);   // a white halo over the streets
+            for (int i = 0; i + 1 < route.Count; i++) Line(vh, route[i], route[i + 1], 3.2f * k + 1f, Ink);
+            if (loop) Line(vh, route[route.Count - 1], route[0], 3.2f * k + 1f, Ink);
+            foreach (var r in rings) { Ring(vh, r, 12f, 0f, Paper, true); Ring(vh, r, 12f, 2.5f, Ink, false); }
+            Box(vh, start, 9f, Ink);
+            if (!loop)
+            {
+                Box(vh, finish, 10f, Ink);
+                for (int a = 0; a < 2; a++) for (int b = 0; b < 2; b++)
+                    if ((a + b) % 2 == 0) Box(vh, finish + new Vector2((a - 0.5f) * 9f, (b - 0.5f) * 9f), 4.2f, Paper);
+            }
         }
     }
 }

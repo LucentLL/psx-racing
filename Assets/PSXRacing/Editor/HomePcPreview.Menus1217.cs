@@ -18,6 +18,8 @@ namespace PSXRacing.EditorTools
     {
         static readonly (string name, int w, int h)[] Win2000 = { ("win_2000x1077", 2000, 1077) };
 
+        static int cutFails;
+
         public static void CaptureMenus1217()
         {
             string root = Directory.GetParent(Application.dataPath).FullName;
@@ -32,6 +34,7 @@ namespace PSXRacing.EditorTools
             crtMinText = crtMinTarget = float.MaxValue;
             crtMinTextOf = crtMinTargetOf = "";
             int pages = 0;
+            cutFails = 0;
             var threw = new List<string>();
             bool menuWas = HomeMenu.On, onlineWas = LifeHomeScreen.PcOnline, nightWas = LifeHomeScreen.PcNight, sitesWas = PcSites.On;
             bool modelWas = PcModel.On, layoutWas = PcModel.LayoutOnly, stageWas = PcModel.EditStage;
@@ -51,8 +54,16 @@ namespace PSXRacing.EditorTools
                         string lab = label + (crt ? "_crt" : "");
                         try
                         {
-                            LifeHomePreview.Shoot(outDir, lab, tab, sizes: crt ? CrtSizes : Win2000, fields: f,
-                                probe: (sc, w) => { Overlaps(sc, w); FrameProbe(sc, w); CrtProbe(sc, w); });
+                            LifeHomePreview.Shoot(outDir, lab, tab, scrollTo: 0f, sizes: crt ? CrtSizes : Win2000, fields: f,
+                                probe: (sc, w) =>
+                                {
+                                    Overlaps(sc, w); FrameProbe(sc, w); CrtProbe(sc, w);
+                                    // r2: no word may be cut - an ellipsis on a NEW page is a failure
+                                    if (w.StartsWith("old_")) return;
+                                    foreach (var t in Object.FindObjectsByType<UnityEngine.UI.Text>())
+                                        if (t != null && t.isActiveAndEnabled && t.text != null && (t.text.EndsWith("\u2026") || t.text.EndsWith("...")))
+                                        { cutFails++; Debug.Log("[M1217] CUT " + w + " '" + t.text + "'"); }
+                                });
                         }
                         catch (System.Exception ex)
                         {
@@ -124,6 +135,14 @@ namespace PSXRacing.EditorTools
                 Shot("new_tow_2_where_to", "phone", F(("phonePlace", "tow"), ("towStep", 1), ("towCarId", car), ("phoneSaid", "")), false);
                 Shot("new_tow_3_send", "phone", F(("phonePlace", "tow"), ("towStep", 2), ("towCarId", car), ("towDest", "#fuel"), ("phoneSaid", "")), false);
                 Shot("new_insurer_1_which_car", "phone", F(("phonePlace", "insurer"), ("towStep", 0), ("phoneSaid", "")), false);
+                // The 3D CRT (slide 6 was taken there): the dark theme and the light, the desktop and the site.
+                PcModel.EditStage = true;
+                LifeHomeScreen.PcNight = true;
+                PcModelShots.Stage1217(outDir, "dark_desktop", F(("pcView", "desktop")));
+                PcModelShots.Stage1217(outDir, "dark_ranks", F(("pcView", "ranks"), ("pcPageScroll", 0f), ("pcRankPage", "ladder")));
+                LifeHomeScreen.PcNight = false;
+                PcModelShots.Stage1217(outDir, "light_desktop", F(("pcView", "desktop")));
+                PcModel.EditStage = false;
             }
             finally
             {
@@ -152,7 +171,7 @@ namespace PSXRacing.EditorTools
             }
             Debug.Log("[M1217] SUMMARY pages=" + pages + " measured=" + frameRows.Count + " SCROLL>0=" + scroll + " TWO_PAGERS=" + twoPagers +
                       " FRAME_MOVED=" + moved + " REACH_SHORT=" + reachBad + " OFF_SCREEN_AT_REST=" + noScrollFails.Count + " TEXT_CLIPPED=" + clipped +
-                      " ELLIPSES=" + ellipses + " OVERLAP_OR_RULE_FAILS=" + fails + " THREW=" + threw.Count + (threw.Count > 0 ? " (" + string.Join(", ", threw.ToArray()) + ")" : ""));
+                      " ELLIPSES=" + ellipses + " CUT_WORDS=" + cutFails + " OVERLAP_OR_RULE_FAILS=" + fails + " THREW=" + threw.Count + (threw.Count > 0 ? " (" + string.Join(", ", threw.ToArray()) + ")" : ""));
             Debug.Log("[M1217] MIN text " + crtMinText.ToString("0.#") + " units (" + crtMinTextOf + "); target " + crtMinTarget.ToString("0.#") + " units (" + crtMinTargetOf + ")");
             foreach (var l in noScrollFails) Debug.Log("[M1217] OFF_SCREEN " + l);
             Debug.Log("[M1217] END");
