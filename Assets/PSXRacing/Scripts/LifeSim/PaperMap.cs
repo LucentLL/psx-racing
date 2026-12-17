@@ -86,17 +86,18 @@ namespace PSXRacing.LifeSim
                 foreach (var q in g.route) if (big.Contains(q)) return false;
                 return true;
             }
-            bool Inside(Rect r) => r.xMin > -s * 0.5f + 4f && r.xMax < s * 0.5f - 4f && r.yMin > -s * 0.5f + 4f && r.yMax < s * 0.5f - 34f;
+            bool Inside(Rect r) => r.xMin > -s * 0.5f + 4f && r.xMax < s * 0.5f - 4f && r.yMin > -s * 0.5f + 4f && r.yMax < s * 0.5f - 4f;
             bool Place(string t, Vector2 mark, float gapR, int fs, bool bold)
             {
                 float tw = t.Length * (fs * 0.62f) + 12f, th = 24f;
                 var away = mark - mid; if (away.sqrMagnitude < 1f) away = Vector2.up;
                 float a0 = Mathf.Atan2(away.y, away.x);
-                for (int k = 0; k < 8; k++)
+                for (int k = 0; k < 24; k++)
                 {
-                    float a = a0 + (k % 2 == 0 ? 1 : -1) * ((k + 1) / 2) * Mathf.PI / 4f;
+                    float a = a0 + ((k % 8) % 2 == 0 ? 1 : -1) * (((k % 8) + 1) / 2) * Mathf.PI / 4f;
+                    float reach = 1f + (k / 8) * 0.9f;   // three rings of tries, each further out
                     var d = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
-                    var c = mark + new Vector2(d.x * (gapR + tw * 0.5f), d.y * (gapR + th * 0.5f));
+                    var c = mark + new Vector2(d.x * (gapR + tw * 0.5f), d.y * (gapR + th * 0.5f)) * reach;
                     var r = new Rect(c.x - tw * 0.5f, c.y - th * 0.5f, tw, th);
                     if (!Inside(r) || !ClearOfRoute(r)) continue;
                     bool hit = false;
@@ -105,7 +106,7 @@ namespace PSXRacing.LifeSim
                     labels.Add(r);
                     var bg = MenuKit.Rect(g.rectTransform, "LabelGround", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), c, new Vector2(tw, th), Color.white);
                     bg.GetComponent<Image>().raycastTarget = false;
-                    Word(t, c + new Vector2(0f, th * 0.5f), fs, bold, TextAnchor.MiddleCenter, tw);
+                    Word(t, c, fs, bold, TextAnchor.MiddleCenter, tw);
                     return true;
                 }
                 return false;
@@ -124,7 +125,7 @@ namespace PSXRacing.LifeSim
                     {
                         var at = L(gates[i].x, gates[i].z);
                         g.rings.Add(at);
-                        Word((i + 1).ToString(), at + new Vector2(0f, 12f), 17, true, TextAnchor.MiddleCenter, 30f);
+                        Word((i + 1).ToString(), at, 17, true, TextAnchor.MiddleCenter, 30f);
                         labels.Add(new Rect(at.x - 13f, at.y - 13f, 26f, 26f));
                     }
                 }
@@ -132,14 +133,23 @@ namespace PSXRacing.LifeSim
             Place(g.loop ? "START / FINISH" : "START", g.start, 14f, 18, true);
             if (!g.loop) Place("FINISH", g.finish, 15f, 18, true);
             if (gates != null)
+            {
+                // a street is named once, at the first gate on it that has room
+                string named = null;
                 for (int i = 0; i < n; i++)
-                    if (!string.IsNullOrEmpty(gates[i].name)) Place(gates[i].name.ToUpperInvariant(), g.rings[i], 14f, 17, false);
+                {
+                    string nm = gates[i].name;
+                    if (string.IsNullOrEmpty(nm) || nm == named) continue;
+                    if (Place(nm.ToUpperInvariant(), g.rings[i], 14f, 17, false)) named = nm;
+                }
+            }
             // the north mark: an arrow and a clean N (no outline: the menu's black outline made it a blot)
-            var north = MenuKit.Label(ground, "N", 20, new Vector2(1f, 1f), new Vector2(-12f, -30f), TextAnchor.MiddleCenter, Ink, 24f, height: 24f, bold: true);
+            // beside the map's frame, outside it (r3: in a corner it sat on the route's end)
+            var north = MenuKit.Label(frame, "N", 20, new Vector2(1f, 1f), new Vector2(14f, -30f), TextAnchor.MiddleCenter, Ink, 24f, height: 24f, bold: true);
             north.rectTransform.pivot = new Vector2(1f, 1f);
             var nol = north.GetComponent<Outline>();
             if (nol != null) nol.enabled = false;
-            var arrow = MenuKit.Rect(ground, "NorthArrow", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-22f, -8f), new Vector2(4f, 22f), Ink);
+            var arrow = MenuKit.Rect(frame, "NorthArrow", new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(14f, -4f), new Vector2(4f, 22f), Ink);
             arrow.GetComponent<Image>().raycastTarget = false;
             return n;
         }

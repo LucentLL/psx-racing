@@ -628,7 +628,7 @@ namespace PSXRacing.LifeSim
                 var ev = Events.ById(p.ev);
                 int vi = ev != null ? Events.VenueOf(ev, p.race) : -1;
                 float size = Mathf.Min(h - 32f, w * 0.55f);
-                float fx = m + size + 24f, fw = w - fx - m, fy = cy;
+                float fx = m + size + 40f, fw = w - fx - m, fy = cy;
                 T(p.title, 24, fx, fy, fw, 34f, ink, bold: true); fy -= 36f;
                 T("Printed " + LifeRules.DateLabel(p.day), 18, fx, fy, fw, 24f, soft); fy -= 36f;
                 if (ev == null || vi < 0) T("This race's road is not in this build.", 20, fx, fy, fw, 28f, ink);
@@ -640,7 +640,7 @@ namespace PSXRacing.LifeSim
                     Fact("ROUTE", def.name.ToUpperInvariant() + "  -  " + RouteGeo.KindOf(def));
                     float km = def.LengthM / 1000f;
                     Fact("LENGTH", km > 0f ? (km * 0.621371f).ToString("0.0") + " MI  (" + km.ToString("0.0") + " KM)" + (def.loop && def.laps > 1 ? ", " + def.laps + " LAPS" : "") : "NOT MEASURED");
-                    Fact("CHECKPOINTS", cpCount > 0 ? cpCount + ", NUMBERED ON THE MAP - ANY ROUTE BETWEEN THEM" : "NONE - FOLLOW THE ROUTE");
+                    Fact("CHECKPOINTS", cpCount > 0 ? cpCount + ", NUMBERED - ANY ROUTE BETWEEN" : "NONE - FOLLOW THE ROUTE");
                     Fact("START / FINISH", def.loop ? "THE BLACK SQUARE, BOTH" : "BLACK SQUARE START, CHEQUERED FINISH");
                     Fact("DATE", Events.WhenLine(ev, p.edition, p.race).ToUpperInvariant());
                     Fact("ENTRY", MenuKit.Money(ev.fee) + " (PAID)" + (ev.street ? ", STREET, TRAFFIC ON" : ", SANCTIONED, ROADS CLOSED"));
