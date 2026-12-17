@@ -58,6 +58,8 @@ namespace PSXRacing.EditorTools
         /// within 3 m of it (no rail, no fall or water warrant). Between the two a rail the fall asks for stands between
         /// the roads, as it does on the real ones.</summary>
         static bool[][] sideMouth, sideGap;
+        /// <summary>Where the pavement really lies across the line a rail stands on.</summary>
+        static bool[][] sideCross;
 
         static bool SideRoadsOn => Environment.GetEnvironmentVariable("PSX_SIDEROADS") != "0";
         static long SideKey(int cx, int cz) => ((long)cx << 32) ^ (uint)cz;
@@ -117,6 +119,7 @@ namespace PSXRacing.EditorTools
             // the stations each mouth needs open: every one whose roadside (12 m out) the pavement and its corners cross
             int n = stageWp.Count, open = 0, named = 0; float half = RoadWidth * 0.5f, km = 0f;
             sideMouth = new[] { new bool[n], new bool[n] }; sideGap = new[] { new bool[n], new bool[n] };
+            sideCross = new[] { new bool[n], new bool[n] };
             foreach (var sr in sideRoads)
             {
                 km += sr.len / 1000f;
@@ -132,6 +135,7 @@ namespace PSXRacing.EditorTools
                         int s = SideIx(ft.side);
                         sideMouth[s][ft.s0] = true; sideMouth[s][ft.s1] = true;
                         if (ft.d < half + 3f) { sideGap[s][ft.s0] = true; sideGap[s][ft.s1] = true; }
+                        if (ft.d < half + 1.8f + 1.6f * 0.5f) { sideCross[s][ft.s0] = true; sideCross[s][ft.s1] = true; }
                     }
                 }
             }
@@ -332,6 +336,23 @@ namespace PSXRacing.EditorTools
             if (sideGap == null) return;
             for (int i = 0; i < want.Length; i++)
                 if (want[i] && sideGap[s][i] && reason[i] != 1 && reason[i] != 4 && reason[i] != 5) { want[i] = false; reason[i] = 0; }
+            // an approach rail that now ends at a mouth still needs its flared end past the bridge's last station
+            int n = want.Length;
+            for (int i = 0; i < n; i++)
+            {
+                if (reason[i] != 4) continue;
+                for (int dir = -1; dir <= 1; dir += 2)
+                    for (int o = 1; o <= RoadsideRules.EndFlareStations; o++)
+                    {
+                        int j = i + dir * o;
+                        if (!Loop && (j < 0 || j >= n)) break;
+                        j = WrapIdx(j, n);
+                        if (want[j]) continue;
+                        if (!sideGap[s][j] || sideCross[s][j] || (hasTunnels && tunnelIn[j])) break;
+                        want[j] = true; reason[j] = 9;
+                    }
+            }
+            for (int i = 0; i < n; i++) if (reason[i] == 9) reason[i] = 4;
         }
 
         /// <summary>Asked by StageKeepOut: nothing grows on a side road, its shoulders, or in the corners a driver looks
