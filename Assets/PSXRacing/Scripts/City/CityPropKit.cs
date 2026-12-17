@@ -130,6 +130,9 @@ namespace PSXRacing.City
         /// <summary>The kit has a model for this kind: the generator writes no boxes for it. Thread-safe after Prime.</summary>
         public static bool Has(byte kind) => On && primed && kits != null && kind < kits.Length && kits[kind] != null;
 
+        /// <summary>VERGE-1217: an ornamental lamp post the kit draws (Attach): the street's own post must not stand there too.</summary>
+        public static bool DrawsLamp(in Placement q) => (q.kind == LampTwin || q.kind == LampAcorn) && (q.flags & Boxed) == 0 && kits != null && kits[q.kind] != null;
+
         /// <summary>The awning model nearest this span (3.0 / 4.5 / 6.0 m); the kit stretches it to the span.</summary>
         public static byte AwningFor(float len) => len < 3.75f ? Awning300 : len < 5.25f ? Awning450 : Awning600;
 

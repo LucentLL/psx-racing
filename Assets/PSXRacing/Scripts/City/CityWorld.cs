@@ -1322,7 +1322,7 @@ namespace PSXRacing.City
             // posts drawn with them), the poles solid
             var pt = tt.poles;
             if (pt != null) livePoles[key] = pt;
-            if (pt != null && (pt.mesh != null || pt.poles.Count > 0))
+            if (pt != null && (pt.mesh != null || pt.poles.Count > 0 || pt.props.Count > 0))   // VERGE-1217: a tile whose only furniture is the kit's lamps
             {
                 AttachFurniture(tile.go, pt, CityPoles.Material());
                 if (pt.mesh != null)
@@ -2035,8 +2035,10 @@ namespace PSXRacing.City
             if (pt == null) return null;
             CityPropKit.Attach(root, pt.props, SolidLayer);   // cars-props-1217: the kit's lamp posts (none until a model lands)
             GameObject g = null;
+            bool lampsGone = false;
             if (pt.mesh != null)
             {
+                lampsGone = mat != null;
                 g = Child(root, "Furniture", 0);
                 g.AddComponent<MeshFilter>().sharedMesh = pt.mesh;
                 var mr = g.AddComponent<MeshRenderer>();
@@ -2057,6 +2059,13 @@ namespace PSXRacing.City
                     }
                 }
             }
+            // VERGE-1217: where no furniture mesh draws (a street whose only
+            // lamps are ornamental posts the kit took) or it draws with no
+            // material, the old Lamps mesh stayed whole and its box-headed
+            // posts stood round his models. The posts the kit draws come out of
+            // it; whatever else it carries (a culvert pipe's dark inside, a
+            // deck's dark parts) stays, and an emptied mesh goes.
+            if (!lampsGone && KitLampStrip) StripKitLamps(root, pt.props);
             if (pt.poles.Count > 0)
             {
                 var c = Child(root, CityPoles.PostName, SolidLayer);
@@ -2070,6 +2079,70 @@ namespace PSXRacing.City
                 }
             }
             return g;
+        }
+
+        /// <summary>VERGE-1217: how far round a kit lamp's foot the old post's
+        /// boxes reach (a twin-globe's crossarm is 0.95 m globe to globe, its
+        /// globes 0.36 m wide: 0.66 m), and how high.</summary>
+        const float KitLampReachM = 0.8f, KitLampTallM = 9f;
+        /// <summary>PSX_CITY_KITLAMP_STRIP=0: the old posts stay round the kit's lamps (the A/B of the fix; tiles stood after the flip).</summary>
+        public static bool KitLampStrip = System.Environment.GetEnvironmentVariable("PSX_CITY_KITLAMP_STRIP") != "0";
+        /// <summary>Triangles the last <see cref="StripKitLamps"/> took out (the sandbox proof reads it).</summary>
+        public static int KitLampTrisStripped;
+
+        /// <summary>
+        /// VERGE-1217: take out of the tile's old "Lamps" mesh every triangle of a
+        /// street post the prop kit draws in its place (its centre within
+        /// <see cref="KitLampReachM"/> of the kit lamp's foot, up to
+        /// <see cref="KitLampTallM"/> above it). Nothing else in that mesh
+        /// moves; a mesh left empty is destroyed with its object. Run time only:
+        /// no baked byte changes.
+        /// </summary>
+        public static void StripKitLamps(GameObject root, List<CityPropKit.Placement> props)
+        {
+            KitLampTrisStripped = 0;
+            if (props == null || props.Count == 0) return;
+            var lamps = root.transform.Find("Lamps");
+            if (lamps == null) return;
+            var mf = lamps.GetComponent<MeshFilter>();
+            var mesh = mf != null ? mf.sharedMesh : null;
+            if (mesh == null || !mesh.isReadable) return;
+            List<Vector3> feet = null;
+            foreach (var q in props) if (CityPropKit.DrawsLamp(q)) (feet ??= new List<Vector3>()).Add(q.pos);
+            if (feet == null) return;
+            // the mesh's frame is the tile's (the Lamps object stands at the root's origin)
+            var vs = mesh.vertices;
+            float r2 = KitLampReachM * KitLampReachM;
+            int kept = 0, cut = 0;
+            var subs = new List<int>[mesh.subMeshCount];
+            for (int s = 0; s < mesh.subMeshCount; s++)
+            {
+                var tris = mesh.GetTriangles(s);
+                var keep = new List<int>(tris.Length);
+                for (int i = 0; i + 2 < tris.Length; i += 3)
+                {
+                    var c = (vs[tris[i]] + vs[tris[i + 1]] + vs[tris[i + 2]]) / 3f;
+                    bool post = false;
+                    foreach (var f in feet)
+                    {
+                        float dx = c.x - f.x, dz = c.z - f.z;
+                        if (dx * dx + dz * dz <= r2 && c.y >= f.y - 0.5f && c.y <= f.y + KitLampTallM) { post = true; break; }
+                    }
+                    if (post) { cut++; continue; }
+                    keep.Add(tris[i]); keep.Add(tris[i + 1]); keep.Add(tris[i + 2]);
+                }
+                subs[s] = keep;
+                kept += keep.Count / 3;
+            }
+            KitLampTrisStripped = cut;
+            if (cut == 0) return;
+            if (kept == 0)
+            {
+                Kill(mesh);
+                Kill(lamps.gameObject);
+                return;
+            }
+            for (int s = 0; s < subs.Length; s++) mesh.SetTriangles(subs[s], s, true);
         }
 
         /// <summary>How hard a street lamp lights the road, against a
