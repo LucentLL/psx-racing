@@ -945,6 +945,14 @@ namespace PSXRacing
                 var fg = m.GetVector("_PSXFarGrow");
                 if (fg.z > 1f) c.SetVector("_PSXFarGrow", new Vector4(fg.x, fg.y, FarGrowZ, fg.w));
             }
+            // (foliage-look 12-17) its sheet's own brightness, its kind and its fall hue (the model's leaf of this dress)
+            if (variant >= 0 && variants != null && variant < variants.Length && matsNow != null && variant < matsNow.Length)
+            {
+                Material lf = null;
+                var vr1 = variants[variant]; var mn = matsNow[variant];
+                if (mn != null && vr1.leafSub != null) for (int s = 0; s < mn.Length && s < vr1.leafSub.Length; s++) if (vr1.leafSub[s] && mn[s] != null) { lf = mn[s]; break; }
+                FoliageLook.Stamp(c, lod >= 3 ? lf : m);
+            }
             c.SetVector("_PSXLodFade", f);
             c.SetVector("_PSXLodThin", new Vector4(thin, 0f, 0f, 0f));
             c.EnableKeyword("PSX_LODFADE");

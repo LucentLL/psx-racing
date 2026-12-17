@@ -14,6 +14,40 @@ Switches: `dampeven`, `farkeep` (RAIN tab), `paintcoat` (CARS tab), all NOW rows
 Build needs: nothing baked (scripts + shaders). Tools: `PSXRacing.EditorTools.WetLookShots.All` (WL_PARTS paint,damp,far), `DebugBenchPreview.CaptureWorld`.
 Next: his eye on the three rows in a build; Charlotte rails / lids at 60-150 m; the arcade / city front ends' weather as button rows; tyres onto the even damp field if he wants grip to follow it.
 
+# FOLIAGE-LOOK-1217 12-17 (branch `foliage-look-1217` from mountain-nm 8320a502; PUSHED, NOT merged, NOT built): one light and one colour rule for every leaf, October hues, and mountains that stand full of trees. LAB row `foliagelook` "TREES: ONE LIGHT, TO RIDGE", default NEW (mountain stages, PC, spring to fall)
+
+The owner, 12-17 (slides 7, 9, 10, 14, 17): "Tree leaves colors are unbelievable (strangely bright and strangely dull)"; "How is all of tree 1 darker than tree 3, while tree 2 is extremely bright"; "Why does distant mountain look completely barren of trees?"; "Trees are completely different color from lighting up close, in distance, and then non-existent on distant areas like mountains".
+
+## Causes
+1. **Neon beside dull:** every pack's leaf sheet kept its own brightness under gains of its own (vivid x1.6, fall x1.3, gold x1.25), and the fall leaves alone had extra light passed through the canopy (`FALL2_THRU_*`). In early fall a share of the crowns is "still green" - drawn at the gold's gain: the lime trees of slides 7 and 9. Conifers had none of it (luma 15 beside 110).
+2. **Flat crowns:** the crown light of 11-27 (`PSXLeafLight`, row `leaflight`) was the answer and was OFF because its shade was nearly black. It is the base here, its shade filled.
+3. **Bare mountains:** past the tree cards (2.2 km) the land was paint on a smooth 60 m mesh, in a palette of its own. `farforest2` changed the paint only (no treeline: left OFF on 12-06).
+
+## What it is (all live; no scene build, no new assets)
+- `Scripts/FoliageLook.cs`: the switch, the constants (`Tune`, `Light`, `Greens`, `Needle`), and `Stamp`: each sheet's own leaf mean measured once at load (128 x 128 read-back) and put on MeshForest's draw copies (`_LeafMean`, `_LeafHue`).
+- `PSXLit.shader`, under `_PSXFol.x`: a leaf = its species' hue at the one luminance of its kind (green 0.066, burgundy 0.055 to gold 0.100, needles 0.035), twigs and bark on the sheet left grey; `PSXFolFall` mutes the packs' hues to russet, burgundy and old gold; `PSXFolTurn` turns a crown from its top and outside in, tree by tree, by the calendar's phase; the crown light's shade filled while the sun is out (x17; x5 under grey or dusk sky), undergrowth less of it, a far card x0.60.
+- `FarCrowns` (same file): the horizon chunks' own meshes drawn again in four shells lifted 8.5 / 13 / 17 / 20.5 m, cut by the shader to crowns (9 m, then 18, 36 ... as a pixel grows: never under 3.5 px), same hues, same `PSXLeafLight`, slope shade, a little air (6 % at 5 km). They come up out of the land whole, tops first, from 1.4 to 1.9 km (behind the cards, which still end at 2.2) and sink from 9 to 12 km; none on land under a level water. One renderer a chunk: Chimney Rock 84 (665,000 vertices), Lake Lure 169 (905,000), 150 to 250 ms at load on a busy machine.
+- `Editor/ForestGpuBuild.cs` `HorizonUnbatcher`: the Windows build leaves the horizon chunks out of static batching (else the shells have no mesh to read). **CHECK IN THE BUILT GAME: the log line `[FarCrowns] N land chunks, ... 0 chunks without a readable mesh`.** If it says skipped, the mountains are painted crowns without the treeline.
+- Unchanged: winter and snow dresses, the city, the coast, the phone (`FoliageLook.Active`). Night: the trees' code path is the old one.
+
+## Shared shader hunks (PSXLit.shader)
+Properties `_LeafMean`, `_LeafHue`, `_HorizonShell`; the FOLIAGE LOOK function block (and its `FOL_*` constants) before `PSXFF2GradeCol`; the vertex lift at the top of `vert` and one `tileUV` line; in `PSXLeafLight` four additions behind `_PSXFol.x`; `PSXFolFarLight` after it; in `frag` the branch before `else if (_Horizon > 0.5)`, the `folLeaf` block before LEAF VIVID, the far light after `ambIn *= cnAO`, the air before THE BLUE DISTANCE, `_Horizon < 0.5` on the bark line. Nothing of the wet road, car paint or sky.
+
+## Round 2 (the coordinator: near trees too dark against the far ones, olive)
+A roadside wood is mostly seen from its shaded side, where the crown light gave no sun at all. Now the sun reaches round a crown (`Wrap` 1.0), the near shadow map patterns a crown instead of setting its level (`Shade.x` 0.30), the sun side is lowered (`Light.y` 0.60), far cards too (`Card` 0.60), and a sunlit wood's shade is warm, not sky blue (`Shade.y`: gold no longer turns olive). Painted beech, mean luma near | 140-240 m | far card: slide 7 round 1 60 | 80 | 82, now 76 | 89 | 79; slide 17 61 | - | 89, now 76 | - | 85; summer beech 58 | 65 | 78, now 67 | 72 | 71. Sheets `round2_slide07 / 14 / 17.jpg`. After those pictures the grey-sky share went 0.42 to 0.30, so the shade under cloud and at dusk stays round 1's x5 (noon is not touched: there the share is 1). Overcast and dusk were NOT drawn again.
+
+## Numbers (round 1; EDITOR, 1440 lines, noon; mean luma of a species' pixels, OLD | NEW)
+Chimney Rock, fall, the start line (slide 7), near trees: painted beech (gold, amber) 110 | 60, gold 85 | 57, scarlet 65 | 54, orange 68 | 58, flame 59 | 57, poplar 63 | 57, hemlock 16 | 39 (spread of the broadleaves 59-110 | 54-60). Third level and far card beside it: painted 80 and 82 NEW (111 and 85 OLD), flame 78 and 79 (74 and 55).
+Lake Lure, summer (slide 14), near: beech 38 | 58, poplar 45 | 64, cherry 21 | 63; beech far card 40 | 78; far mountain 101 | 97 over tree cards 44 | 83.
+Lake Lure, fall (slide 17): far shore 74, saturation 0.92 | 89, 0.76; mountain 94, 0.63 | 96, 0.60.
+
+## Open
+- Not seen in the built game: frame rate, the shells after the build's batching, motion (shimmer of the far crowns while driving). Editor timing did not resolve a cost: whole frames of about 160 ms, OLD | NEW 163.3 | 165.6 and 154.7 | 152.8 ms. NEXT: a stage perf tour with the row OLD | NEW (far crowns in view: Lake Lure 5660 m).
+- His poplars take the same light and colour now; their columnar SHAPE is the model's (trees-1217).
+- The pixelated evergreens and the hedge by the Lake Lure sidewalk (slide 17, left) are not mesh-forest trees and keep their own look; the far shore's bare orange leaf floor too.
+- The city's trees are not under this rule yet (the row does nothing there); `leaflight` is still their option.
+- Tool: `Editor/FoliageLookShots.cs` (`FL_SHOTS`, `FL_MEASURE`, `FL_PERF`, `FL_WATCH`). Sheets: `<session>\scratchpad\issues1217\foliage\sheets\`.
+
 # PCMODEL-1215 12-15 (agent round on branch `pc-model-1215` cut from mountain-nm b527e51c; PUSHED, NOT merged, NOT built): the house menu's COMPUTER is shown on the owner's modelled late-90s PC and used on its CRT. LAB row `pcmodel` "COMPUTER: ON THE MODEL", NEW by default on Windows, OLD by default on a handheld
 
 The owner, 12-15: "I generated a PC on Codex. I'd like to use the model as the interface for the Computer in-game. I plan to make a 90s mobile phone as well. The computer can be a prop in the House mode, but for now I'm focusing on a more menu centric game loop."

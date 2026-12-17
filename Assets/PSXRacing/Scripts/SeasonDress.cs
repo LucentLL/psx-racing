@@ -66,7 +66,7 @@ namespace PSXRacing
         }
 
         // (trees 12-01) a scene without a wardrobe after a snowy one must not keep the snow term on
-        void OnDestroy() => Shader.SetGlobalFloat("_PSXSnowCover", 0f);
+        void OnDestroy() { Shader.SetGlobalFloat("_PSXSnowCover", 0f); if (current == this) FoliageLook.Dressed(true); }
 
         void Register()
         {
@@ -104,6 +104,7 @@ namespace PSXRacing
             FarForest2.PushDress(AppliedDress);   // (lure-far 12-06) the far canopy's grade for this dress
             // FALL 2: early / peak / late fall on the leaves that carry _LeafFall (x 0: the peak as built)
             Shader.SetGlobalVector("_PSXFallPhase", new Vector4(Seasons.Fall2Live && AppliedDress == (int)Season.Fall ? 1f : 0f, Seasons.FallPhase(RaceHandoff.CalendarDay), 0f, 0f));
+            FoliageLook.Dressed();   // (foliage-look 12-17)
             if (entries == null || entries.Length == 0) return;
             var renderers = FindObjectsByType<Renderer>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             int swapped = 0;
@@ -122,6 +123,7 @@ namespace PSXRacing
             }
             if (swapped > 0)
                 Debug.Log("[SeasonDress] " + Seasons.DressNames[AppliedDress] + " on " + swapped + " renderers.");
+            FarCrowns.Sync();   // (foliage-look 12-17) the far mountains' crowns, in this dress
         }
 
         /// <summary>(trees 12-01, the LAB row "snowcover", live) SNOW ON TREES AND ROCKS: in the snow dress, PSX/Lit puts
