@@ -279,15 +279,17 @@ float3 PSXRoadCoverAlbedo(float3 albedo, float wetMask, float3 N, float3 wpos, f
 #define FARKEEP_NEAR    25.0   // (FAR KEEPS ITS LIGHT, PSX/Lit's wet branch) from here...
 #define FARKEEP_FAR     70.0   //   ...to here a film's Fresnel rise is held...
 #define FARKEEP_FRES    0.22   //   ...to at most this (Schlick at ~75 degrees: a road 4 m off from a 1.2 m eye)
-#define DAMP_VAR       0.70   // the field's swing, x water x (1 - water) x 2: +-0.17 at a damp 0.45
+#define DAMP_VAR       0.70   // the field's swing, x water x (1 - water) x 2: +-0.15 at a damp 0.45
 #define DAMP_SHED       0.30   // how much drier a shedding face is (x the deck's room to dry)
 float PSXDampShare(float water, float3 N, float2 xz)
 {
     float2 q = float2(xz.x * 0.8 - xz.y * 0.6, xz.x * 0.6 + xz.y * 0.8);
     float f = PSXLitNoise(xz * 0.055 + 31.7) * 0.45 + PSXLitNoise(q * 0.17 + 7.3) * 0.35 + PSXLitNoise(xz * 0.53 + 91.1) * 0.20;
-    float room = water * (1.0 - water) * 2.0;
+    // the film shows from little water: a damp 0.45 reads as 0.67 of the wet road's darkening, evenly
+    float base = sqrt(saturate(water));
+    float room = base * (1.0 - base) * 2.0;
     float slope = length(N.xz) / max(N.y, 0.2);
-    float s = water + (f - 0.5) * DAMP_VAR * room;
+    float s = base + (f - 0.5) * DAMP_VAR * room;
     s -= DAMP_SHED * room * smoothstep(0.012, 0.06, slope);
     return saturate(s);
 }

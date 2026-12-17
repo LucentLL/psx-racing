@@ -26,6 +26,13 @@ namespace PSXRacing.EditorTools
         static string outDir;
         static Camera cam; static PSXCameraOutput output; static Light sun; static PSXGlobals g;
 
+        /// <summary>The weather page first (DebugBenchPreview.CaptureWorld), then the frames.</summary>
+        public static void All()
+        {
+            try { DebugBenchPreview.CaptureWorld(); } catch (System.Exception e) { Debug.LogException(e); }
+            Run();
+        }
+
         public static void Run()
         {
             log.Clear();
@@ -53,7 +60,7 @@ namespace PSXRacing.EditorTools
                     foreach (var r in cc.GetComponentsInChildren<Renderer>()) r.enabled = false;
                 cam.nearClipPlane = 0.05f; cam.farClipPlane = 3000f;
                 log.AppendLine($"scene {scenePath} spot {sp.position} yaw {sp.eulerAngles.y:0}");
-                foreach (var part in Env("WL_PARTS", "paint,damp,far").Split(','))
+                foreach (var part in Env("WL_PARTS", "damp").Split(','))
                 {
                     try
                     {
@@ -210,7 +217,7 @@ namespace PSXRacing.EditorTools
             var views = new[]
             {
                 ("bonnet", c + up * 1.2f, c + f * 60f + up * 0.2f, 55f),
-                ("above", c - f * 10f + up * 40f, c + f * 90f, 50f),
+                ("above", c - f * 4f + up * 22f, c + f * 22f, 60f),
             };
             foreach (var (tag, w, rate, road) in new[]
             {

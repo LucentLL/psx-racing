@@ -910,7 +910,7 @@ namespace PSXRacing
             // (wet-look-1217) every rain strength its own button, the chosen one lit; ten cells, so the row
             // takes a fifth column where the page is wide enough for "PARTLY CLOUDY" uncut (two rows at
             // 2000 px as before), else the page's own columns.
-            int wCols = Mathf.Max(cols, GridCols(196f, 5));
+            int wCols = Mathf.Max(cols, GridCols(170f, 5));
             float wCellW = (ColW - Gap * (wCols - 1)) / wCols;
             for (int i = 0; i <= DebugWorldOps.Weathers.Length; i++)
             {
