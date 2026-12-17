@@ -986,6 +986,14 @@ Shader "PSX/CarPaint"
                     float3 env = PSXEnvIn(Renv, max(lerp(paintLod, ENV_GLASS_LOD, glass), envPix));
                     float em = max(env.r, max(env.g, env.b));
                     upW = smoothstep(PAINT_UP_LO, PAINT_UP_HI, R.y);
+                    // (wet-look-1217 r3, PAINT KEEPS ITS COAT: the bonnet view) the world between the horizon and
+                    // R.y 0.25 was read as "ground", grey and dimmed (PAINT_LOW_WORLD) - and a bonnet seen from its
+                    // own lens a hand over the cowl mirrors exactly that band: the tree line and the bright gap of
+                    // the road ahead. The bonnet came out flat dark grey with one faint blue smudge where a ray
+                    // reached the sky (slides 2, 12, 13), while the roof and boot in the chase view (rays well up)
+                    // mirrored the trees. A clean or wet coat now mirrors the world down to the horizon; only below
+                    // it does the ground's grey take over.
+                    if (coatAll > 0.5) upW = lerp(upW, smoothstep(-0.10, 0.02, R.y), clearC * (1.0 - glass));
                     float hdrRise = ENV_HDR * smoothstep(ENV_HDR_LO, 1.0, em) * upW;
                     float hdr = 1.0 + hdrRise;
                     float hdrP = 1.0 + hdrRise * lerp(1.0, CLEAR_HDR, clearC);   // (the paint's: CLEAR_HDR)

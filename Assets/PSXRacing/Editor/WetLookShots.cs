@@ -60,7 +60,7 @@ namespace PSXRacing.EditorTools
                     foreach (var r in cc.GetComponentsInChildren<Renderer>()) r.enabled = false;
                 cam.nearClipPlane = 0.05f; cam.farClipPlane = 3000f;
                 log.AppendLine($"scene {scenePath} spot {sp.position} yaw {sp.eulerAngles.y:0}");
-                foreach (var part in Env("WL_PARTS", "spots").Split(','))
+                foreach (var part in Env("WL_PARTS", "spots,city").Split(','))
                 {
                     try
                     {
@@ -68,6 +68,7 @@ namespace PSXRacing.EditorTools
                         else if (part == "damp") Damp(sp);
                         else if (part == "far") Far(sp);
                         else if (part == "spots") Spots();
+                        else if (part == "city") CityPart();
                     }
                     catch (System.Exception e) { log.AppendLine("EXCEPTION " + part + " " + e); Debug.LogException(e); }
                 }
@@ -276,7 +277,7 @@ namespace PSXRacing.EditorTools
             RaceHandoff.CalendarDay = DebugWorldOps.DayIn(Season.Summer);
             CarDotsShots.W = 989 * 2 / 2; CarDotsShots.H = 874 * 2 / 2;
             // slide 16 and its neighbours: a chase eye 6 m behind, 2 m up; the renderers on his pixel's ray
-            foreach (var km in Env("WL_KM16", "8.2,7.8").Split(new[] { ',' }, System.StringSplitOptions.RemoveEmptyEntries))
+            foreach (var km in Env("WL_KM16", "").Split(new[] { ',' }, System.StringSplitOptions.RemoveEmptyEntries))
             {
                 float togo = float.Parse(km, System.Globalization.CultureInfo.InvariantCulture) * 1000f;
                 At(tp, togo, 1.8f, out var pos, out var fwd);
@@ -315,22 +316,166 @@ namespace PSXRacing.EditorTools
             PaintReflShots.Repaint(Env("WL_CAR13", "coupe_03"), new Color(0.025f, 0.025f, 0.028f));
             PaintGloss.WriteAll(shell, 1f);
             CarDotsShots.W = 1280; CarDotsShots.H = 685;
-            foreach (int h in new[] { TimeOfDay.Noon, TimeOfDay.Afternoon })
+            foreach (var (where, togo13) in new[] { ("forest", 9650f), ("open", float.Parse(Env("WL_OPEN_KM", "11.6"), System.Globalization.CultureInfo.InvariantCulture) * 1000f) })
+            foreach (int h in new[] { TimeOfDay.Noon })
             {
                 World(h, (int)Weather.Clear, -1, -1f, -1);
-                var be = p13 + Vector3.up * 1.42f - f13 * 1.05f;
-                Look(be, p13 + f13 * 30f - Vector3.up * 0.6f, 55f);
+                At(tp, togo13, 1.8f, out p13, out f13);
+                spot.SetPositionAndRotation(p13, Quaternion.LookRotation(f13));
+                shell.SetPositionAndRotation(p13, Quaternion.LookRotation(f13));
+                // THE GAME'S HOOD LENS (ChaseCamera.HoodFor, the box the game falls back to): its place and pitch
+                var hl = ChaseCamera.HoodFor(new Vector3(0f, 0.72f, 0.05f), new Vector3(1.72f, 1.0f, 4.1f), def);
+                var be = spot.TransformPoint(hl.pos);
+                cam.fieldOfView = ChaseCamera.FOVFor(ChaseCamera.View.Hood, 58f, 25f, 60f, 1280f / 685f);
+                cam.transform.SetPositionAndRotation(be, spot.rotation * Quaternion.Euler(hl.pitch, 0f, 0f));
+                StreetLights.Push(be, cam.transform.forward);
+                log.AppendLine($"  hood lens local {hl.pos} pitch {hl.pitch:0.0} fov {cam.fieldOfView:0.0} cut {hl.cut}");
+                if (hl.cut)
+                {
+                    foreach (var r in shell.GetComponentsInChildren<Renderer>(true)) if (CabinClip.Cuts(r)) CabinClip.Mark(r);
+                    CabinClip.Open(shell, hl.cutZ, new Vector3(0f, 0.72f, 0.05f), new Vector3(1.72f, 1.0f, 4.1f));
+                }
                 CarReflections.CaptureNow(shell, cam);
                 log.AppendLine($"  13 at {p13} {TimeOfDay.Label(h)}: envOn {Shader.GetGlobalFloat("_PSXEnvOn")} paintWorld {Shader.GetGlobalVector("_PSXPaintWorld")} exposure {Shader.GetGlobalFloat("_PSXExposure")}");
-                WetLook.PaintAlways = false; WetLook.Push(); Save(Shot(), $"s13_{h}_bonnet_OLD");
-                WetLook.PaintAlways = true; WetLook.Push(); Save(Shot(), $"s13_{h}_bonnet_NEW");
+                WetLook.PaintAlways = false; WetLook.Push(); Save(Shot(), $"s13_{where}_bonnet_OLD");
+                WetLook.PaintAlways = true; WetLook.Push(); Save(Shot(), $"s13_{where}_bonnet_NEW");
                 // what the game draws when the panorama is missing (reflections off / not yet drawn)
                 CarReflections.Off();
-                WetLook.PaintAlways = false; WetLook.Push(); Save(Shot(), $"s13_{h}_bonnet_NOPANO_OLD");
-                WetLook.PaintAlways = true; WetLook.Push(); Save(Shot(), $"s13_{h}_bonnet_NOPANO_NEW");
+                WetLook.PaintAlways = false; WetLook.Push(); Save(Shot(), $"s13_{where}_bonnet_NOPANO_OLD");
+                WetLook.PaintAlways = true; WetLook.Push(); Save(Shot(), $"s13_{where}_bonnet_NOPANO_NEW");
             }
+            CabinClip.Close();
             PaintReflShots.Restore();
             Object.DestroyImmediate(shell.gameObject);
+        }
+
+        // ---- CITY: a manhole lid and a rail crossing from the driver's eye at 20 / 60 / 100 / 150 m ----------
+        static void CityPart()
+        {
+            bool cacheWas = PSXRacing.City.CityTileCache.Enabled;
+            try
+            {
+                PSXRacing.City.CityTileCache.Enabled = false;
+                var def = TrackCatalog.At(TrackCatalog.IndexOf("Charlotte"));
+                if (!PSXScreenshotTool.Open(def, out var ccam, out var player)) { log.AppendLine("city: Charlotte did not open"); return; }
+                cam = ccam; output = Object.FindFirstObjectByType<PSXCameraOutput>();
+                sun = NightLookShots.FindSun(); g = Object.FindAnyObjectByType<PSXGlobals>();
+                var world = Object.FindAnyObjectByType<PSXRacing.City.CityWorld>();
+                var map = PSXRacing.City.CityMap.Get();
+                foreach (var cc in Object.FindObjectsByType<CarController>(FindObjectsSortMode.None))
+                    foreach (var r in cc.GetComponentsInChildren<Renderer>()) r.enabled = false;
+                cam.nearClipPlane = 0.05f; cam.farClipPlane = 3000f;
+                // N Graham St (the integ shots' edge 20287): a lid ahead of the eye
+                var eg = map.edges[20287];
+                Vector2 p0 = eg.PointAt(eg.length * 0.5f);
+                PSXRacing.City.CityMeshes.RecordHardware = true; PSXRacing.City.CityMeshes.LidsBuilt.Clear();
+                world.DropAll(); world.EnsureRing(new Vector3(p0.x, eg.YAt(eg.length * 0.5f), p0.y), 2); Physics.SyncTransforms();
+                PSXRacing.City.CityMeshes.RecordHardware = false;
+                var targets = new List<(string name, Vector3 at, Vector3 fwd)>();
+                float bd = 1e9f; Vector3 lid = Vector3.zero, lidF = Vector3.forward;
+                foreach (var (c, rad) in PSXRacing.City.CityMeshes.LidsBuilt)
+                {
+                    if (rad < 0.25f) continue;   // a manhole, not a valve lid
+                    float d = Vector2.Distance(new Vector2(c.x, c.z), p0);
+                    if (d < bd) { bd = d; lid = c; }
+                }
+                if (bd < 1e8f)
+                {
+                    // the lid's road: the nearest edge's tangent there
+                    float best = 1e9f;
+                    foreach (var e in map.edges)
+                    {
+                        if (e.length < 30f) continue;
+                        for (float s0 = 0f; s0 <= e.length; s0 += 5f)
+                        {
+                            var q = e.PointAt(s0); float d = Vector2.Distance(q, new Vector2(lid.x, lid.z));
+                            if (d < best) { best = d; var t = e.TangentAt(s0); lidF = new Vector3(t.x, 0f, t.y).normalized; }
+                        }
+                    }
+                    targets.Add(("lid", lid, lidF));
+                }
+                else log.AppendLine("city: no manhole lid near N Graham St");
+                // an at-grade rail crossing: the first one solved
+                world.DropAll();
+                PSXRacing.City.CityRail.Crossing xing = null;
+                foreach (var x in PSXRacing.City.CityRail.Crossings) if (x.kind == "AT-GRADE" && x.edge >= 0) { xing = x; break; }
+                if (xing == null)
+                {
+                    // build round the city's rail till one is solved
+                    foreach (var w in PSXRacing.City.CityRail.Ways)
+                    {
+                        if (w == null) continue;
+                        var tw = w.GetType().GetField("pts")?.GetValue(w) as Vector2[];
+                        if (tw == null || tw.Length == 0) continue;
+                        world.EnsureRing(new Vector3(tw[tw.Length / 2].x, 0f, tw[tw.Length / 2].y), 1);
+                        foreach (var x in PSXRacing.City.CityRail.Crossings) if (x.kind == "AT-GRADE" && x.edge >= 0) { xing = x; break; }
+                        if (xing != null) break;
+                    }
+                }
+                if (xing != null)
+                {
+                    var e = map.edges[xing.edge];
+                    float best = 1e9f, sb = 0f;
+                    for (float s0 = 0f; s0 <= e.length; s0 += 1f) { float d = Vector2.Distance(e.PointAt(s0), xing.at); if (d < best) { best = d; sb = s0; } }
+                    var t = e.TangentAt(sb);
+                    targets.Add(("rail", new Vector3(xing.at.x, xing.roadY, xing.at.y), new Vector3(t.x, 0f, t.y).normalized));
+                    log.AppendLine($"city: rail crossing on {xing.road} at {xing.at}");
+                }
+                else log.AppendLine("city: no at-grade rail crossing found");
+                CarDotsShots.W = 1280; CarDotsShots.H = 720;
+                foreach (var (name, at, f0) in targets)
+                {
+                    world.DropAll(); world.EnsureRing(at, 2); Physics.SyncTransforms();
+                    var at2 = at; if (Physics.Raycast(at + Vector3.up * 5f, Vector3.down, out var hit, 20f)) at2.y = hit.point.y;
+                    foreach (int h in new[] { TimeOfDay.Noon, TimeOfDay.Afternoon })
+                    {
+                        World(h, (int)Weather.Clear, -1, -1f, (int)SurfaceKind.Dry);
+                        if (g != null) { g.wetness = g.wetWater = g.wetDamp = 0f; g.Apply(); }
+                        foreach (float d in new[] { 20f, 60f, 100f, 150f })
+                        {
+                            foreach (float sgn in new[] { 1f, -1f })   // whichever way the road is clear
+                            {
+                                var f = f0 * sgn;
+                                var right = Vector3.Cross(Vector3.up, f);
+                                var eye = at2 - f * d + right * 1.6f + Vector3.up * 1.15f;
+                                if (Physics.Raycast(eye + Vector3.up * 30f, Vector3.down, out var eh, 60f)) eye.y = eh.point.y + 1.15f;
+                                cam.fieldOfView = 50f;
+                                cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(at2 + Vector3.up * 0.1f - eye));
+                                StreetLights.Push(eye, cam.transform.forward);
+                                foreach (bool nu in new[] { false, true })
+                                {
+                                    WetLook.FarKeep = nu; WetLook.Push();
+                                    var t2 = Shot();
+                                    var sp2 = cam.WorldToScreenPoint(at2 + Vector3.up * 0.02f);
+                                    float sx = sp2.x * t2.width / cam.pixelWidth, sy = sp2.y * t2.height / cam.pixelHeight;
+                                    float inner = Lum(t2, sx, sy, 0, 2), ring = Lum(t2, sx, sy, 8, 14);
+                                    log.AppendLine($"  {name} {TimeOfDay.Label(h)} {d:0} m dir {sgn:+0;-0} {(nu ? "NEW" : "OLD")}: object {inner:0.0} road round it {ring:0.0} ratio {(ring > 0 ? inner / ring : 0):0.00} (px {sx:0},{sy:0})");
+                                    if (sgn > 0) Save(t2, $"city_{name}_{h}_{d:0}m_{(nu ? "NEW" : "OLD")}"); else Object.DestroyImmediate(t2);
+                                }
+                            }
+                        }
+                    }
+                }
+                world.DropAll();
+            }
+            finally { PSXRacing.City.CityTileCache.Enabled = cacheWas; }
+        }
+
+        /// <summary>Mean luminance (0-255) of the pixels between radius r0 and r1 (square) round (x, y).</summary>
+        static float Lum(Texture2D t, float x, float y, int r0, int r1)
+        {
+            double sum = 0; int n = 0;
+            int cx = Mathf.RoundToInt(x), cy = Mathf.RoundToInt(y);
+            for (int j = -r1; j <= r1; j++)
+                for (int i = -r1; i <= r1; i++)
+                {
+                    if (Mathf.Max(Mathf.Abs(i), Mathf.Abs(j)) < r0) continue;
+                    int px = cx + i, py = cy + j;
+                    if (px < 0 || py < 0 || px >= t.width || py >= t.height) continue;
+                    var c = t.GetPixel(px, py);
+                    sum += (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) * 255.0; n++;
+                }
+            return n > 0 ? (float)(sum / n) : 0f;
         }
     }
 }
