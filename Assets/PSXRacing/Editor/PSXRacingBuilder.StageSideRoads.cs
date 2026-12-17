@@ -399,6 +399,7 @@ namespace PSXRacing.EditorTools
             {
                 float at = ats[q], s = at * SideStepM;
                 Vector3 c = Centre(at), nn = Norm(at);
+                if (R.cont != 0 && q == 0) c += new Vector3(nn.z, 0f, -nn.x) * 0.3f;     // lapped over the race road's last ring: no slit between them
                 float hwL = SideHalfAt(sr, at, -1f), hwR = SideHalfAt(sr, at, 1f);
                 float fade = sr.solid ? 0f : Mathf.Clamp01((s - (sr.len - SideEndM)) / (SideEndM - 2f));
                 hwL *= Mathf.Lerp(1f, 0.45f, fade); hwR *= Mathf.Lerp(1f, 0.45f, fade);
