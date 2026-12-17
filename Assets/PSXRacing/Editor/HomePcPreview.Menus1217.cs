@@ -105,14 +105,20 @@ namespace PSXRacing.EditorTools
                                    LifeHomeScreen.ShortCar(board[i].IsPlayer ? (s.ActiveCar != null ? s.ActiveCar.displayName : "no car") : Blacklist.CarName(Blacklist.ByAlias(board[i].alias))) +
                                    "|" + board[i].wins + "W " + board[i].losses + "L");   // the lines PRINT PAGE writes (RankLines)
                 s.prints.Add(rank);
+                // r3: the TRYON STREET SPRINT's map (a race with numbered gates), so the gates, the ends and the street names are proven
+                bool printed = false;
                 foreach (var ev in Events.All)
                 {
-                    int vi = Events.VenueOf(ev, 0);
-                    // r2: a race with a checkpoint file, so the printed map shows its numbered rings (the file is loaded here, in the editor)
-                    if (vi < 0 || !TrackCatalog.At(vi).IsCityRace || !PSXRacing.CheckpointFile.Has(TrackCatalog.At(vi).cityRoute)) continue;
-                    s.prints.Add(new Printout { kind = "map", title = ev.name + "  -  RACE 1 OF " + ev.races.Length, day = s.day, ev = ev.id, edition = 0, race = 0 });
-                    break;
+                    for (int r = 0; r < ev.races.Length && !printed; r++)
+                    {
+                        int vi = Events.VenueOf(ev, r);
+                        if (vi < 0 || TrackCatalog.At(vi).id != "TryonSprint") continue;
+                        s.prints.Add(new Printout { kind = "map", title = ev.name + "  -  RACE " + (r + 1) + " OF " + ev.races.Length, day = s.day, ev = ev.id, edition = 0, race = r });
+                        printed = true;
+                    }
+                    if (printed) break;
                 }
+                Debug.Log("[M1217] TRYON MAP " + (printed ? "printed" : "NOT FOUND (no event races TryonSprint in this build)"));
                 LifeSimManager.Save();
 
                 // ---- OLD (PC128) ----

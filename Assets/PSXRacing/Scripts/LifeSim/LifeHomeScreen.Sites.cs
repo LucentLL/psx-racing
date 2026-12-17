@@ -194,7 +194,7 @@ namespace PSXRacing.LifeSim
         static void PixLogo16(Transform parent, float left, float top, float h)
         {
             float upp = UnitsPerPixel();
-            float size = 16f * Mathf.Max(1, Mathf.RoundToInt(h / (16f * upp))) * upp;
+            float size = 16f * Mathf.Max(1, Mathf.FloorToInt(h / (16f * upp))) * upp;   // never larger than its room (r3: the words after it keep a gap)
             var ri = PixImage(parent, "logo16", left, top - (h - size) * 0.5f, size);
             ri.gameObject.name = "PcLogo16";
         }

@@ -418,7 +418,7 @@ namespace PSXRacing.LifeSim
             PcRect(body, "PcTitleBar", left + 5f, top - 5f, w - 10f, 32f, PcNavy);
             PcDoor(body, left + 12f, top - 9f, 24f);
             float tw = w - 10f - 40f - (close != null ? 52f : 8f);
-            MenuKit.FitOneLine(PcText(title, 20, left + 38f, top - 5f, tw, 32f, Color.white, bold: true), tw);
+            MenuKit.FitOneLine(PcText(title, 20, left + (PcSites.On ? 44f : 38f), top - 5f, tw - (PcSites.On ? 6f : 0f), 32f, Color.white, bold: true), tw);
             // The close box: back to the desktop. A finger's width, in the title bar's corner.
             if (close != null) PcButton("X", left + w - 5f - 44f, top - 7f, 42f, 28f, close).gameObject.name = "Btn_X";
             return top - 5f - 32f - 6f;
@@ -470,7 +470,7 @@ namespace PSXRacing.LifeSim
             start.GetComponent<Image>().raycastTarget = true;
             start.gameObject.AddComponent<PcClick>().act = PcToggleStart;
             PcDoor(start, -112f * 0.5f + 8f, -3f, 22f);
-            Word(start, "Start", 30f, true);
+            Word(start, "Start", PcSites.On ? 38f : 30f, true);   // r3: a gap after the logo
             string tray = (PcOnline ? "LOL  " : "") + LifeRules.SlotNames[Mathf.Clamp(S.slotIndex, 0, LifeRules.SlotCount - 1)];
             float full = MenuKit.HalfWidth * 2f, trayW = 190f;
             // Round PCMODEL-1215: on the modelled PC the house's header is not on the CRT, so the tray

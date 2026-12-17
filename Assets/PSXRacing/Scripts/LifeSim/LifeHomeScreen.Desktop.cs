@@ -341,7 +341,7 @@ namespace PSXRacing.LifeSim
             PcBevel(panel, true, 3f);
             PcRect(body, "PcStartHead", left + 4f, top - 4f, w - 8f, HeadH - 6f, PcNavy);
             PcDoor(body, left + 12f, top - 8f, 26f);
-            MenuKit.FitOneLine(PcText("Windoors 98" + (title.Length > 0 ? "   -   " + title : ""), 20, left + 40f, top - 4f, w - 52f, HeadH - 6f,
+            MenuKit.FitOneLine(PcText("Windoors 98" + (title.Length > 0 ? "   -   " + title : ""), 20, left + (PcSites.On ? 46f : 40f), top - 4f, w - (PcSites.On ? 58f : 52f), HeadH - 6f,
                 Color.white, bold: true), w - 52f);
             float y0 = top - HeadH - Pad;
             for (int k = 0; k < cells; k++)

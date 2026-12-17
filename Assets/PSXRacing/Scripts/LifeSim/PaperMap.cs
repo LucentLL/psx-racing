@@ -75,38 +75,72 @@ namespace PSXRacing.LifeSim
                 if (ol != null) ol.enabled = false;
                 return lab;
             }
-            bool Free(Rect r) { foreach (var o in labels) if (o.Overlaps(r)) return false; labels.Add(r); return true; }
-            Word(g.loop ? "START / FINISH" : "START", g.start + new Vector2(0f, 22f), 18, true, TextAnchor.MiddleCenter, 200f);
-            labels.Add(new Rect(g.start.x - 80f, g.start.y + 10f, 160f, 24f));
-            if (!g.loop) { Word("FINISH", g.finish + new Vector2(0f, -22f), 18, true, TextAnchor.MiddleCenter, 120f); labels.Add(new Rect(g.finish.x - 50f, g.finish.y - 34f, 100f, 24f)); }
+            // r3: words never sit on the route: each label tries eight sides of its mark and takes the first
+            // whose box is clear of the route, the rings and the other words, inside the map; a white ground behind it.
+            Vector2 mid = Vector2.zero;
+            foreach (var q in g.route) mid += q;
+            mid /= g.route.Count;
+            bool ClearOfRoute(Rect r)
+            {
+                var big = new Rect(r.x - 4f, r.y - 4f, r.width + 8f, r.height + 8f);
+                foreach (var q in g.route) if (big.Contains(q)) return false;
+                return true;
+            }
+            bool Inside(Rect r) => r.xMin > -s * 0.5f + 4f && r.xMax < s * 0.5f - 4f && r.yMin > -s * 0.5f + 4f && r.yMax < s * 0.5f - 34f;
+            bool Place(string t, Vector2 mark, float gapR, int fs, bool bold)
+            {
+                float tw = t.Length * (fs * 0.62f) + 12f, th = 24f;
+                var away = mark - mid; if (away.sqrMagnitude < 1f) away = Vector2.up;
+                float a0 = Mathf.Atan2(away.y, away.x);
+                for (int k = 0; k < 8; k++)
+                {
+                    float a = a0 + (k % 2 == 0 ? 1 : -1) * ((k + 1) / 2) * Mathf.PI / 4f;
+                    var d = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                    var c = mark + new Vector2(d.x * (gapR + tw * 0.5f), d.y * (gapR + th * 0.5f));
+                    var r = new Rect(c.x - tw * 0.5f, c.y - th * 0.5f, tw, th);
+                    if (!Inside(r) || !ClearOfRoute(r)) continue;
+                    bool hit = false;
+                    foreach (var o in labels) if (o.Overlaps(r)) { hit = true; break; }
+                    if (hit) continue;
+                    labels.Add(r);
+                    var bg = MenuKit.Rect(g.rectTransform, "LabelGround", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), c, new Vector2(tw, th), Color.white);
+                    bg.GetComponent<Image>().raycastTarget = false;
+                    Word(t, c + new Vector2(0f, th * 0.5f), fs, bold, TextAnchor.MiddleCenter, tw);
+                    return true;
+                }
+                return false;
+            }
+            labels.Add(new Rect(g.start.x - 11f, g.start.y - 11f, 22f, 22f));
+            if (!g.loop) labels.Add(new Rect(g.finish.x - 12f, g.finish.y - 12f, 24f, 24f));
+            PSXRacing.CheckpointFile.Gate[] gates = null;
             if (def.IsCityRace && !string.IsNullOrEmpty(def.cityRoute))
             {
                 var ch = PSXRacing.CheckpointFile.ChainFor(PSXRacing.CheckpointFile.Load(def.cityRoute), def.Reversed);
                 if (ch != null && ch.cps != null)
                 {
                     n = ch.loop != 0 ? ch.cps.Length : ch.cps.Length - 1;
+                    gates = ch.cps;
                     for (int i = 0; i < n; i++)
                     {
-                        var c = ch.cps[i];
-                        var at = L(c.x, c.z);
+                        var at = L(gates[i].x, gates[i].z);
                         g.rings.Add(at);
-                        Word((i + 1).ToString(), at, 17, true, TextAnchor.MiddleCenter, 30f);
-                        labels.Add(new Rect(at.x - 12f, at.y - 12f, 24f, 24f));
-                    }
-                    for (int i = 0; i < n; i++)
-                    {
-                        var c = ch.cps[i];
-                        if (string.IsNullOrEmpty(c.name)) continue;
-                        var at = g.rings[i];
-                        float tw = c.name.Length * 9.5f + 8f;
-                        var r = new Rect(at.x + 14f, at.y - 11f, tw, 22f);
-                        if (r.xMax > s * 0.5f || r.yMin < -s * 0.5f || r.yMax > s * 0.5f || !Free(r)) continue;
-                        Word(c.name.ToUpperInvariant(), new Vector2(at.x + 14f, at.y), 17, false, TextAnchor.MiddleLeft, tw);
+                        Word((i + 1).ToString(), at + new Vector2(0f, 12f), 17, true, TextAnchor.MiddleCenter, 30f);
+                        labels.Add(new Rect(at.x - 13f, at.y - 13f, 26f, 26f));
                     }
                 }
             }
-            MenuKit.Label(ground, "N", 18, new Vector2(1f, 1f), new Vector2(-10f, -6f), TextAnchor.MiddleRight, Ink, 30f, height: 26f, bold: true)
-                .rectTransform.pivot = new Vector2(1f, 1f);
+            Place(g.loop ? "START / FINISH" : "START", g.start, 14f, 18, true);
+            if (!g.loop) Place("FINISH", g.finish, 15f, 18, true);
+            if (gates != null)
+                for (int i = 0; i < n; i++)
+                    if (!string.IsNullOrEmpty(gates[i].name)) Place(gates[i].name.ToUpperInvariant(), g.rings[i], 14f, 17, false);
+            // the north mark: an arrow and a clean N (no outline: the menu's black outline made it a blot)
+            var north = MenuKit.Label(ground, "N", 20, new Vector2(1f, 1f), new Vector2(-12f, -30f), TextAnchor.MiddleCenter, Ink, 24f, height: 24f, bold: true);
+            north.rectTransform.pivot = new Vector2(1f, 1f);
+            var nol = north.GetComponent<Outline>();
+            if (nol != null) nol.enabled = false;
+            var arrow = MenuKit.Rect(ground, "NorthArrow", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-22f, -8f), new Vector2(4f, 22f), Ink);
+            arrow.GetComponent<Image>().raycastTarget = false;
             return n;
         }
 
