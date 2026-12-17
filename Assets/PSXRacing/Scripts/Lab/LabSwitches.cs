@@ -183,6 +183,12 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                id = "reflbudget", group = LabGroup.Cars, name = "REFLECTIONS: FRAME FIRST", when = LabWhen.Now,
+                look = "CAR REFLECT at 10 to 60 FPS: the game runs faster in the city; the world in the paint updates a little less often when frames are slow. No change at AUTO or FULL.",
+                env = new[] { "PSX_REFLBUDGET" }, members = new[] { "ViewRatePrefs.FrameFirst" },
+            });
+            Register(new LabRow
+            {
                 id = "farkeep", group = LabGroup.Rain, name = "FAR WET KEEPS ITS LIGHT", when = LabWhen.Now,
                 look = "Damp road, dusk or night: rails, manhole lids and damp patches 60-150 m off stay their near brightness, no sky-blue glow.",
                 env = new[] { "PSX_FARKEEP" }, members = new[] { "WetLook.FarKeep" }, apply = () => WetLook.Push(),

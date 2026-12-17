@@ -93,6 +93,18 @@ namespace PSXRacing
             return dueNow[i];
         }
 
+        /// <summary>THE FRAME COMES FIRST (12-17; LAB "reflbudget"): at a set rate the panorama drew all six faces a
+        /// frame as soon as the game ran slower than the rate - 25 of 63 ms a frame in the city at 60 FPS, which kept it
+        /// slow. Now a slow frame draws two faces, a middling one three, a fast one six. The panorama is still shown only
+        /// whole (CarReflections), so a slow frame means a newer picture less often, never a patchwork. FULL is as it was.</summary>
+        public static bool FrameFirst = System.Environment.GetEnvironmentVariable("PSX_REFLBUDGET") != "0";
+        static float frameS = 1f / 60f;
+        static int FacesAfforded()
+        {
+            frameS = Mathf.Lerp(frameS, Mathf.Min(Time.unscaledDeltaTime, 0.1f), 0.1f);
+            return frameS > 1f / 50f ? 2 : frameS > 1f / 75f ? 3 : 6;
+        }
+
         /// <summary>Faces of the six-face panorama to draw this frame at a set
         /// rate (FULL: all six, a new panorama every frame).</summary>
         public static int ProbeFaces()
@@ -105,7 +117,7 @@ namespace PSXRacing
                 tickedAt[i] = f;
                 acc[i] = Mathf.Min(acc[i] + Time.unscaledDeltaTime * r * 6f, 12f);
             }
-            int n = Mathf.Min(6, Mathf.FloorToInt(acc[i]));
+            int n = Mathf.Min(FrameFirst ? FacesAfforded() : 6, Mathf.FloorToInt(acc[i]));
             acc[i] -= n;
             return n;
         }
