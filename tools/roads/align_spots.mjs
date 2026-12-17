@@ -23,11 +23,11 @@ for (const pre of (which ? which.split(',') : Object.keys(STAGES).filter(p => p 
   for (const r of use) {
     const i = Math.round(r.st / 4), nm = (r.name || r.ref).replace(/[^A-Za-z0-9]/g, '').slice(0, 14), P = k => ({ x: r.xz[2 * k], y: r.y[k], z: r.xz[2 * k + 1] }), c = at(i), e = P(Math.min(5, r.y.length - 1)), far = P(Math.min(9, r.y.length - 1));
     // from the race road, 34 m before, turned a little toward the mouth
-    const a = at(i - 8), b = at(i + 2); eyes.push({ name: `j_${nm}`, mode: 'world', fov: 58, eye: [a.x, a.y + 1.5, a.z], look: [(b.x + e.x) / 2, (b.y + e.y) / 2 + 0.9, (b.z + e.z) / 2] });
+    const a = at(i - 8), b = at(i + 2); eyes.push({ name: `j_${nm}`, mode: 'world', fov: 58, eye: [a.x + 0.37, a.y + 1.5, a.z + 0.21], look: [(b.x + e.x) / 2, (b.y + e.y) / 2 + 0.9, (b.z + e.z) / 2] });
     // from above, over the race road's far side
     const dx = c.x - far.x, dz = c.z - far.z, D = Math.hypot(dx, dz) || 1; eyes.push({ name: `up_${nm}`, mode: 'world', fov: 58, eye: [c.x + dx / D * 20, c.y + 21, c.z + dz / D * 20], look: [e.x, e.y, e.z] });
     // from the side road, 26 m in, coming up to the race road
-    const g = P(Math.min(7, r.y.length - 1)); eyes.push({ name: `in_${nm}`, mode: 'world', fov: 58, eye: [g.x, g.y + 1.5, g.z], look: [c.x, c.y + 1, c.z] });
+    const g = P(Math.min(7, r.y.length - 1)); eyes.push({ name: `in_${nm}`, mode: 'world', fov: 58, eye: [g.x + 0.37, g.y + 1.5, g.z + 0.21], look: [c.x, c.y + 1, c.z] });
   }
   venues.push({ id: st.id, eyes });
   console.log(st.id, eyes.map(e => e.name).join(' '));

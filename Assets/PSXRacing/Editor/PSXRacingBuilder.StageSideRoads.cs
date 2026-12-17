@@ -141,15 +141,17 @@ namespace PSXRacing.EditorTools
         static float PlanDist(Vector3 a, Vector3 b) => Mathf.Sqrt((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z));
 
         /// <summary>Half the pavement at row i, its corners at the race road included.</summary>
-        static float SideHalf(SideRoad sr, int i)
+        static float SideHalf(SideRoad sr, int i) => SideHalfAt(sr, i);
+        static float SideHalfAt(SideRoad sr, float at)
         {
+            int i = Mathf.Clamp(Mathf.FloorToInt(at), 0, sr.Count - 2); Vector3 c = Vector3.Lerp(sr.c[i], sr.c[i + 1], at - i);
             float half = RoadWidth * 0.5f, hw = sr.r.w * 0.5f, R = sr.corner;
-            if (sr.r.cont != 0) return Mathf.Lerp(half, hw, i * SideStepM / 20f);
-            if (!StageCorridor(sr.c[i].x, sr.c[i].z, half + R + 2f, out RoadFoot f)) return hw;
+            if (sr.r.cont != 0) return Mathf.Lerp(half, hw, at * SideStepM / 20f);
+            if (!StageCorridor(c.x, c.z, half + R + 2f, out RoadFoot f)) return hw;
             float dm = f.d - half;
             if (dm >= R) return hw;
             // a road that only runs alongside there has no corner: the corner belongs to its own mouth
-            float along = i * SideStepM, fromMouth = sr.joined ? Mathf.Min(along, (sr.Count - 1 - i) * SideStepM) : along;
+            float along = at * SideStepM, fromMouth = sr.joined ? Mathf.Min(along, (sr.Count - 1 - at) * SideStepM) : along;
             if (fromMouth > half / Mathf.Max(0.3f, Mathf.Sin(Mathf.Max(18f, sr.r.angle) * Mathf.Deg2Rad)) + R * 1.6f) return hw;
             if (dm <= 0f) return hw + R;
             return hw + R - Mathf.Sqrt(Mathf.Max(0f, R * R - (R - dm) * (R - dm)));
@@ -226,7 +228,10 @@ namespace PSXRacing.EditorTools
             float dm = f.d - half, road = f.roadY + RoadLift + 0.012f;
             if (dm <= 0f) return road + BankAcrossAt(f.s0, f.s1, f.t, f.side * f.d);
             float edge = BankEdgeAt(f.s0, f.s1, f.t, f.side), slope = Mathf.Clamp(edge / half, -0.05f, 0.05f);
-            return Mathf.Lerp(road + edge + slope * Mathf.Min(dm, 4f), own, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.3f, 4f, dm)));
+            // a corner reaches metres along the race road, whose own grade is not the side road's: out there it stays on
+            // the race road's surface carried on, and only the side road's own width takes the side road's height
+            float w = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.3f, 4f, dm)) * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, 3f, Mathf.Abs(lat) - sr.r.w * 0.5f)));
+            return Mathf.Lerp(road + edge + slope * Mathf.Min(dm, 4f), own, w);
         }
 
         /// <summary>From ForEachStageLatticeSample: the near lattice stays under every side road's pavement and shoulder.</summary>
@@ -335,25 +340,37 @@ namespace PSXRacing.EditorTools
             float ov = StageEdgeLinesAt(R.st) ? Mathf.Max(shoulderM, 0.1f) + 0.24f : 0.12f;       // over the race road's edge line
             var top = new SideBuf(); var skirt = new SideBuf(); var yel = new SideBuf(); var whi = new SideBuf();
             const int across = 6;
-            int prev = -1, prevSk = -1, rows = sr.Count * 2 - 1;                                  // a row a metre
-            var rowDm = new float[rows];
-            int firstRow = -1, lastRow = -1;
             float mouthM = half * 3.5f + sr.corner + 6f;
-            Vector3 Centre(int q) => (q & 1) == 0 ? sr.c[q / 2] : (sr.c[q / 2] + sr.c[q / 2 + 1]) * 0.5f;
-            Vector3 Norm(int q) => (q & 1) == 0 ? sr.n[q / 2] : (sr.n[q / 2] + sr.n[q / 2 + 1]).normalized;
-            var P = new Vector3[across + 1];
-            for (int q = 0; q < rows; q++)
+            float lastAt = sr.Count - 1;
+            Vector3 Centre(float at) { int i = Mathf.Clamp(Mathf.FloorToInt(at), 0, sr.Count - 2); return Vector3.Lerp(sr.c[i], sr.c[i + 1], at - i); }
+            Vector3 Norm(float at) { int i = Mathf.Clamp(Mathf.FloorToInt(at), 0, sr.Count - 2); return Vector3.Lerp(sr.n[i], sr.n[i + 1], at - i).normalized; }
+            float DmAt(float at) { Vector3 c = Centre(at); return StageCorridor(c.x, c.z, half + 30f, out RoadFoot f) ? f.d - half : 30f; }
+            // rows: a quarter metre apart where the corners open, a metre through the mouth, two beyond it
+            var ats = new List<float>();
+            for (float at = 0f; at < lastAt - 1e-3f;)
             {
-                float at = q * 0.5f, s = at * SideStepM;
-                Vector3 c = Centre(q), nn = Norm(q);
-                float hw = (SideHalf(sr, Mathf.Min(sr.Count - 1, q / 2)) + SideHalf(sr, Mathf.Min(sr.Count - 1, (q + 1) / 2))) * 0.5f;
+                ats.Add(at);
+                float s = at * SideStepM, dm = R.cont != 0 ? 30f : DmAt(at);
+                bool mouth = s < mouthM || (sr.joined && sr.len - s < mouthM), tail = !sr.solid && s > sr.len - SideEndM - 2f;
+                at += (mouth && dm < 1.6f ? 0.25f : mouth && dm < sr.corner + 1f ? 0.5f : mouth || tail ? 1f : 2f) / SideStepM;
+            }
+            ats.Add(lastAt);
+            int prev = -1, firstRow = -1, lastRow = -1;
+            var rowDm = new float[ats.Count];
+            var P = new Vector3[across + 1];
+            var rim = new[] { new List<(Vector3 p, bool on)>(), new List<(Vector3 p, bool on)>() };   // the pavement's two edges, and whether each point still lies on the race road
+            for (int q = 0; q < ats.Count; q++)
+            {
+                float at = ats[q], s = at * SideStepM;
+                Vector3 c = Centre(at), nn = Norm(at);
+                float hw = SideHalfAt(sr, at);
                 float fade = sr.solid ? 0f : Mathf.Clamp01((s - (sr.len - SideEndM)) / (SideEndM - 2f));
                 hw *= Mathf.Lerp(1f, 0.45f, fade);
-                bool near1 = s < mouthM && R.cont == 0, near2 = sr.joined && sr.len - s < mouthM, any = false;
+                bool near1 = s < mouthM && R.cont == 0, near2 = sr.joined && sr.len - s < mouthM, any = false, edge0 = false, edge1 = false;
                 // the row's points: never back over the lanes, always on the mouth's own side
                 for (int k = 0; k <= across; k++)
                 {
-                    float lat = (-1f + 2f * k / across) * hw;
+                    float lat = (-1f + 2f * k / across) * hw; bool on = false;
                     Vector3 p = c + nn * lat;
                     if ((near1 || near2) && StageCorridor(p.x, p.z, half + 1f, out RoadFoot f))
                     {
@@ -362,69 +379,77 @@ namespace PSXRacing.EditorTools
                         {
                             Vector3 fp = Vector3.Lerp(stageWp[f.s0], stageWp[f.s1], f.t), rt = Vector3.Lerp(stageRight[f.s0], stageRight[f.s1], f.t).normalized;
                             p = new Vector3(fp.x, 0f, fp.z) + rt * (want * (half - ov));
+                            on = true;
                         }
-                        else any = true;
+                        else { any = true; on = f.d < half; }
                     }
                     else any = true;
                     p.y = SideSurfaceY(sr, p, at, lat);
                     if (fade > 0f) p.y = Mathf.Lerp(p.y, Mathf.Min(p.y, WorldGroundY(p.x, p.z) - 0.35f), Mathf.SmoothStep(0f, 1f, fade));
                     P[k] = p;
+                    if (k == 0) edge0 = on; if (k == across) edge1 = on;
                 }
                 if (!any) { if (firstRow >= 0 && near2) break; continue; }
                 if (firstRow < 0) firstRow = q;
                 lastRow = q;
-                rowDm[q] = StageCorridor(c.x, c.z, half + 30f, out RoadFoot fc) ? fc.d - half : 30f;
+                rowDm[q] = R.cont != 0 ? 30f : DmAt(at);
                 int a0 = top.v.Count;
                 for (int k = 0; k <= across; k++) top.Add(P[k], P[k].x / 6f, P[k].z / 6f);
                 if (prev >= 0) for (int k = 0; k < across; k++) top.Quad(prev + k, prev + k + 1, a0 + k, a0 + k + 1);
                 prev = a0;
-                // shoulder and the slope down to the land, both sides: edge, shoulder, toe
-                int s0 = skirt.v.Count;
-                for (int sd = 0; sd < 2; sd++)
-                {
-                    Vector3 e0 = P[sd == 0 ? 0 : across], o = nn * (sd == 0 ? -1f : 1f), sh = e0 + o * 0.7f, toe;
-                    sh.y = e0.y - 0.04f;
-                    bool onRoad = (near1 || near2) && StageCorridor(sh.x, sh.z, half + 1.2f, out RoadFoot fs) && fs.d < half + 0.95f;
-                    if (onRoad || fade >= 0.99f)
-                    {
-                        sh = e0 + o * 0.05f; sh.y = e0.y - 0.05f;
-                        toe = sh + o * 0.05f; toe.y = sh.y - 0.1f;
-                    }
-                    else
-                    {
-                        toe = sh + o * 0.3f; toe.y = sh.y - 0.3f;
-                        for (float m = 0.25f; m <= 14f; m += 0.25f)
-                        {
-                            Vector3 p = sh + o * m;
-                            p.y = sh.y - (m <= 4f ? m / 3f : 4f / 3f + (m - 4f) / 1.6f);
-                            float land = DrapeY(p.x, p.z);
-                            toe = p; toe.y = p.y - 0.12f;
-                            if (p.y <= land + 0.01f) break;
-                            if (m > 13.5f && p.y - land > deepest) { deepest = p.y - land; deepAt = $"{R.st:0} m {(string.IsNullOrEmpty(sr.Name) ? R.cls : sr.Name)} at {s:0} m"; }
-                        }
-                    }
-                    skirt.Add(e0, (e0.x - uox) / tile, (e0.z - uoz) / tile);
-                    skirt.Add(sh, (sh.x - uox) / tile, (sh.z - uoz) / tile);
-                    skirt.Add(toe, (toe.x - uox) / tile, (toe.z - uoz) / tile);
-                }
-                if (prevSk >= 0)
-                {
-                    skirt.Quad(prevSk + 1, prevSk, s0 + 1, s0); skirt.Quad(prevSk + 2, prevSk + 1, s0 + 2, s0 + 1);       // left: outward is left
-                    skirt.Quad(prevSk + 3, prevSk + 4, s0 + 3, s0 + 4); skirt.Quad(prevSk + 4, prevSk + 5, s0 + 4, s0 + 5);
-                }
-                prevSk = s0;
+                rim[0].Add((P[0], edge0 || fade >= 0.99f)); rim[1].Add((P[across], edge1 || fade >= 0.99f));
             }
             if (firstRow < 0 || lastRow - firstRow < 4) return;
 
+            // SHOULDER AND SLOPE, square off each edge of the pavement as it runs (round a corner its edge runs along the
+            // race road, not along the side road): 0.7 m at 4 %, 1V:4H for 4 m, then 1V:2H to the land
+            for (int sd = 0; sd < 2; sd++)
+            {
+                var e = rim[sd]; float sg = sd == 0 ? -1f : 1f; int p0 = -1;
+                for (int k = 0; k < e.Count; k++)
+                {
+                    if (e[k].on) { p0 = -1; continue; }
+                    int ia = k, ib = k;                                                       // the edge's own direction over about a metre
+                    while (ia > 0 && PlanDist(e[ia].p, e[k].p) < 0.6f) ia--;
+                    while (ib < e.Count - 1 && PlanDist(e[ib].p, e[k].p) < 0.6f) ib++;
+                    Vector3 t = e[ib].p - e[ia].p; t.y = 0f;
+                    if (t.sqrMagnitude < 1e-4f) continue;
+                    t.Normalize();
+                    Vector3 o = new Vector3(t.z, 0f, -t.x) * sg, e0 = e[k].p, sh = e0 + o * 0.7f, toe;
+                    sh.y = e0.y - 0.03f;
+                    toe = sh + o * 0.3f; toe.y = sh.y - 0.25f;
+                    for (float m = 0.25f; m <= 14f; m += 0.25f)
+                    {
+                        Vector3 p = sh + o * m;
+                        p.y = sh.y - (m <= 4f ? m * 0.25f : 1f + (m - 4f) * 0.5f);
+                        float land = DrapeY(p.x, p.z);
+                        toe = p; toe.y = p.y - 0.12f;
+                        if (p.y <= land + 0.01f) break;
+                        if (m > 13.5f && p.y - land > deepest) { deepest = p.y - land; deepAt = $"{R.st:0} m {(string.IsNullOrEmpty(sr.Name) ? R.cls : sr.Name)}"; }
+                    }
+                    int s0 = skirt.Add(e0, (e0.x - uox) / tile, (e0.z - uoz) / tile);
+                    skirt.Add(sh, (sh.x - uox) / tile, (sh.z - uoz) / tile);
+                    skirt.Add(toe, (toe.x - uox) / tile, (toe.z - uoz) / tile);
+                    if (p0 >= 0)
+                    {
+                        if (sd == 0) { skirt.Quad(p0 + 1, p0, s0 + 1, s0); skirt.Quad(p0 + 2, p0 + 1, s0 + 2, s0 + 1); }
+                        else { skirt.Quad(p0, p0 + 1, s0, s0 + 1); skirt.Quad(p0 + 1, p0 + 2, s0 + 1, s0 + 2); }
+                    }
+                    p0 = s0;
+                }
+            }
+
             // ---------------------------------------------------- paint
-            void Strip(SideBuf b, float lat, float wide, int from, int to)
+            void Strip(SideBuf b, float lat, float wide, int from, int to, bool dash = false)
             {
                 int p0 = -1;
                 for (int q = Mathf.Max(from, firstRow); q <= Mathf.Min(to, lastRow); q++)
                 {
-                    Vector3 c = Centre(q), nn = Norm(q), l = c + nn * (lat - wide * 0.5f), rr = c + nn * (lat + wide * 0.5f);
-                    l.y = SideSurfaceY(sr, l, q * 0.5f, lat) + 0.012f; rr.y = SideSurfaceY(sr, rr, q * 0.5f, lat) + 0.012f;
-                    int a = b.Add(l, 0f, q); b.Add(rr, 0.1f, q);
+                    float at = ats[q];
+                    if (dash && Mathf.Repeat(at * SideStepM, 12.2f) > 3.05f) { p0 = -1; continue; }
+                    Vector3 c = Centre(at), nn = Norm(at), l = c + nn * (lat - wide * 0.5f), rr = c + nn * (lat + wide * 0.5f);
+                    l.y = SideSurfaceY(sr, l, at, lat) + 0.012f; rr.y = SideSurfaceY(sr, rr, at, lat) + 0.012f;
+                    int a = b.Add(l, 0f, at * SideStepM); b.Add(rr, 0.1f, at * SideStepM);
                     if (p0 >= 0) b.Quad(p0, p0 + 1, a, a + 1);
                     p0 = a;
                 }
@@ -432,23 +457,34 @@ namespace PSXRacing.EditorTools
             // the stop line stands where the corners have mostly closed, 1.6 m or more from the race road's edge
             int stopRow = firstRow;
             while (R.cont == 0 && stopRow < lastRow && rowDm[stopRow] < Mathf.Clamp(sr.corner * 0.45f, 1.6f, 3.5f)) stopRow++;
-            int paintTo = sr.joined ? lastRow - (stopRow - firstRow) : R.meet == 1 ? lastRow - 5 : lastRow - Mathf.RoundToInt(SideEndM + 1f);
+            int paintTo = lastRow;
+            float paintEnd = sr.joined ? ats[stopRow] * SideStepM : R.meet == 1 ? 5f : SideEndM + 1f;
+            while (paintTo > stopRow && sr.len - ats[paintTo] * SideStepM < paintEnd) paintTo--;
+            int lineRow = stopRow;                              // where the corners have closed: edge and lane lines start
+            while (lineRow < paintTo && R.cont == 0 && rowDm[lineRow] < sr.corner * 0.8f) lineRow++;
             if (R.gravel == 0 && R.centre == 1)
             {
-                int from = R.cont != 0 ? firstRow : R.through == 1 ? firstRow + 3 : stopRow + 1;
+                int from = R.cont != 0 ? firstRow : R.through == 1 ? lineRow : stopRow + 1;
                 Strip(yel, -0.10f, 0.10f, from, paintTo); Strip(yel, 0.10f, 0.10f, from, paintTo);
             }
             // past a route's end the road keeps the race road's own paint
             if (R.cont != 0 ? StageEdgeLinesAt(R.cont == 2 ? (stageWp.Count - 2) * Spacing : 0f) : R.gravel == 0 && R.edge == 1)
             {
-                int from = R.cont != 0 ? firstRow : stopRow + Mathf.CeilToInt(sr.corner * 0.55f);
-                Strip(whi, -(R.w * 0.5f - 0.22f), 0.10f, from, paintTo); Strip(whi, R.w * 0.5f - 0.22f, 0.10f, from, paintTo);
+                int from = R.cont != 0 ? firstRow : lineRow;
+                // one-way (a ramp, one side of a divided highway): yellow on its left, white on its right
+                bool ow = R.oneway != 0; float yl = R.oneway > 0 ? -1f : 1f;
+                Strip(ow && yl < 0f ? yel : whi, -(R.w * 0.5f - 0.22f), 0.10f, from, paintTo); Strip(ow && yl > 0f ? yel : whi, R.w * 0.5f - 0.22f, 0.10f, from, paintTo);
             }
+            // lanes: a one-way road of two or more, a two-way one of four
+            int lanes = Mathf.RoundToInt(R.w / 3.4f);
+            if (R.gravel == 0 && lanes >= 2 && (R.oneway != 0 || lanes >= 4))
+                for (int l = 1; l < lanes; l++)
+                    if (R.oneway != 0 || l * 2 != lanes) Strip(whi, -R.w * 0.5f + R.w * l / lanes, 0.10f, lineRow, paintTo, true);
             if (R.stop == 1 && R.gravel == 0 && sr.Public && R.w > 4.5f)
             {
                 // a driver coming in keeps right: his lane is the LEFT half looking out
-                Vector3 c = Centre(stopRow), nn = Norm(stopRow), fw = new Vector3(-nn.z, 0f, nn.x);
-                float at = stopRow * 0.5f;
+                float at = ats[stopRow];
+                Vector3 c = Centre(at), nn = Norm(at), fw = new Vector3(-nn.z, 0f, nn.x);
                 for (int k = 0; k < 6; k++)
                 {
                     float l0 = Mathf.Lerp(-(R.w * 0.5f - 0.25f), -0.15f, k / 6f), l1 = Mathf.Lerp(-(R.w * 0.5f - 0.25f), -0.15f, (k + 1) / 6f);

@@ -55,7 +55,7 @@ namespace PSXRacing.EditorTools
                         }
                         Say($"built {DateTime.Now:HH:mm:ss}");
                     }
-                    if (v != null) Frames(def, v, "NEW", Say);
+                    if (v != null) Frames(def, v, Env("PSX_ALIGN_TAG") == "" ? "NEW" : Env("PSX_ALIGN_TAG"), Say);
                     if (Env("PSX_ALIGN_AUDIT") == "0") continue;
                     Say(LifeSimSelfTest.LabRoadside(def, path));
                     Say(TrackObstacleAudit.AuditForLab(def, path));
@@ -94,8 +94,13 @@ namespace PSXRacing.EditorTools
                 cam.fieldOfView = e.fov > 1f ? e.fov : 55f;
                 var rot = Quaternion.LookRotation(look - at);
                 cam.transform.SetPositionAndRotation(at, rot);
-                if (mf != null) mf.DrawNow(cam);
+                // the views from above are of the junction itself: without the forest
+                bool bare = e.name.StartsWith("up_");
+                var forest = bare ? GameObject.Find("Track/Forest") : null;
+                if (forest != null) forest.SetActive(false);
+                if (mf != null && !bare) mf.DrawNow(cam);
                 PSXScreenshotTool.Shot(cam, "al_" + def.id + "_" + e.name + "_" + tag, at, rot);
+                if (forest != null) forest.SetActive(true);
                 n++;
             }
             cam.fieldOfView = keep;
