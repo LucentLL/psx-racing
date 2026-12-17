@@ -19,6 +19,7 @@ namespace PSXRacing.EditorTools
         static string[] Stages => (System.Environment.GetEnvironmentVariable("PSX_T1217_STAGES") ?? "ChimneyRock,BeechGap,MtMitchell,LakeLure").Split(',');
 
         public static void RunOld() => Exit(Pass("old", false));
+        public static void Swap() => Exit(Pass("swap", false));
         public static void BuildAndShoot() => Exit(Pass("new", System.Environment.GetEnvironmentVariable("PSX_T1217_NOBUILD") != "1"));
         static void Exit(int code) { if (Application.isBatchMode) EditorApplication.Exit(code); }
 
@@ -65,6 +66,7 @@ namespace PSXRacing.EditorTools
             var dress = Object.FindAnyObjectByType<SeasonDress>();
             var sun = NightLookShots.FindSun();
             if (forest == null || path == null) { log.Append(def.id + ": no forest or path\n"); return; }
+            if (tag == "swap") { int k = 0; foreach (var v in forest.variants) if (v != null && PSXRacingBuilder.SwapConifer(v)) k++; log.Append($"{def.id}: {k} conifer forms swapped to the owner's\n"); }
             Physics.SyncTransforms();
             int n = path.Count;
 
@@ -204,7 +206,7 @@ namespace PSXRacing.EditorTools
                 if (player != null) player.transform.position = p0 - fwd * 60f;
                 foreach (int season in e.name == "conifers" ? new[] { (int)Season.Summer, (int)Season.Winter } : new[] { (int)Season.Fall })
                 {
-                    foreach (bool models in tag == "new" && e.name == "conifers" ? new[] { true, false } : new[] { true })
+                    foreach (bool models in tag != "old" && e.name == "conifers" ? new[] { true, false } : new[] { true })
                     {
                         MeshForest.ConiferModelsLive = models;
                         Look(eye, rot, season);

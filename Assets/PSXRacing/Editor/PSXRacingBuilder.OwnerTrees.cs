@@ -174,15 +174,37 @@ namespace PSXRacing.EditorTools
             return vi;
         }
 
-        /// <summary>[young, mature, edge] of one species from the owner's kit. The needles keep the NM_Fir_Needles_ material
-        /// names (the LAB row and the shots read the species off them).</summary>
+        /// <summary>TOOLS (Trees1217Stage): a standing scene's pack conifer turned into the owner's, in memory, at its own sites.</summary>
+        internal static bool SwapConifer(MeshForest.Variant v)
+        {
+            var lm = v.leafDress != null && v.leafDress.Length > 2 ? v.leafDress[2] : null;
+            if (!v.conifer || lm == null || !lm.name.StartsWith("NM_Fir_Needles_")) return false;
+            string sp = lm.name.Substring(15), mesh = v.lods[0] != null ? v.lods[0].name.ToLowerInvariant() : "";
+            bool snag = sp.EndsWith("Snag");
+            if (!snag && System.Array.IndexOf(ConiferSpecies, sp) < 0) return false;
+            string form = snag ? (sp == "PineSnag" ? "EasternHemlock_Snag" : "FraserFir_Snag")
+                : sp + "_" + (mesh.Contains("plant") || mesh.Contains("small") || mesh.Contains("pine_tree_00") ? "Young" : mesh.Contains("standalone") || mesh.Contains("pine_07") ? "Edge" : "Mature");
+            string bs = snag ? form.Replace("_Snag", "Snag") + "_Bark" : sp + "_Bark";
+            var leaf = OwnerTreeMat("NM_Fir_Needles_" + sp + "_Own", ConiferDir, snag ? "Dead_Twigs" : sp + "_Needles", true, snag ? Color.white : OwnerConiferTint(System.Array.IndexOf(ConiferSpecies, sp)));
+            if (!snag) NeedleShade(leaf);
+            var o = LoadOwnerTree(ConiferDir, form, OwnerTreeMat("MC_" + bs, ConiferDir, bs, false, Color.white), leaf);
+            if (o == null) return false;
+            float k = Mathf.Clamp(v.height / o.height, 0.75f, 1.3f);
+            v.lods[0] = o.lods[0]; v.lods[1] = o.lods[1]; v.lods[2] = o.lods[2];
+            v.mats = o.mats; v.leafSub = o.leafSub; v.leafDress = o.leafDress;
+            v.pre = Matrix4x4.Scale(new Vector3(k, k, k)) * o.pre; v.height = o.height * k;
+            return true;
+        }
+
+        /// <summary>[young, mature, edge] of one species from the owner's kit. The needles' materials are NM_Fir_Needles_&lt;species&gt;_Own
+        /// (the LAB row reads the species off the name; the pack's own materials stay as they are, so a stage not built again keeps its look).</summary>
         static int[] AddOwnerConifers(int s, List<MeshForest.Variant> list, List<MeshForest.Variant> added, List<string> names)
         {
             string sp = ConiferSpecies[s];
             var tint = OwnerConiferTint(s);
             var bark = OwnerTreeMat("MC_" + sp + "_Bark", ConiferDir, sp + "_Bark", false, Color.white);
-            var leaf = OwnerTreeMat("NM_Fir_Needles_" + sp, ConiferDir, sp + "_Needles", true, tint);
-            var snow = SnowNeedles("NM_Fir_SnowNeedles_" + sp, ConiferDir + "/Textures", sp + "_Needles_overhaul1_hd", sp + "_Needles_overhaul1_hd_normal", tint);
+            var leaf = OwnerTreeMat("NM_Fir_Needles_" + sp + "_Own", ConiferDir, sp + "_Needles", true, tint);
+            var snow = SnowNeedles("NM_Fir_SnowNeedles_" + sp + "_Own", ConiferDir + "/Textures", sp + "_Needles_overhaul1_hd", sp + "_Needles_overhaul1_hd_normal", tint);
             NeedleShade(leaf); NeedleShade(snow);
             var forms = new int[3];
             for (int f = 0; f < 3; f++) forms[f] = AddOwnerConifer(sp + "_" + ConiferForms[f], bark, leaf, snow, list, added, names);
@@ -191,8 +213,8 @@ namespace PSXRacing.EditorTools
 
         static void AddOwnerSnags(List<MeshForest.Variant> list, List<MeshForest.Variant> added, List<string> names, out int low, out int high)
         {
-            var dead = OwnerTreeMat("NM_Fir_Needles_Snag", ConiferDir, "Dead_Twigs", true, Color.white);
-            var snow = SnowNeedles("NM_Fir_SnowNeedles_Snag", ConiferDir + "/Textures", "Dead_Twigs_overhaul1_hd", "Dead_Twigs_overhaul1_hd_normal", Color.white);
+            var dead = OwnerTreeMat("NM_Fir_Needles_Snag_Own", ConiferDir, "Dead_Twigs", true, Color.white);
+            var snow = SnowNeedles("NM_Fir_SnowNeedles_Snag_Own", ConiferDir + "/Textures", "Dead_Twigs_overhaul1_hd", "Dead_Twigs_overhaul1_hd_normal", Color.white);
             low = AddOwnerConifer("EasternHemlock_Snag", OwnerTreeMat("MC_EasternHemlockSnag_Bark", ConiferDir, "EasternHemlockSnag_Bark", false, Color.white), dead, snow, list, added, names);
             high = AddOwnerConifer("FraserFir_Snag", OwnerTreeMat("MC_FraserFirSnag_Bark", ConiferDir, "FraserFirSnag_Bark", false, Color.white), dead, snow, list, added, names);
         }
