@@ -207,7 +207,8 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>The built surface of a side road at a point (row position at, lateral lat): the race road's own surface
-        /// where it lies over its edge, carried on past the edge, then eased onto the side road's own grade.</summary>
+        /// where it lies over its edge, carried on past the edge, then the side road's own grade (which
+        /// bake_side.mjs starts at that edge, so the ease here is only across a skewed row).</summary>
         static float SideSurfaceY(SideRoad sr, Vector3 p, float at, float lat)
         {
             int i = Mathf.Clamp(Mathf.FloorToInt(at), 0, sr.Count - 2);
@@ -225,7 +226,7 @@ namespace PSXRacing.EditorTools
             float dm = f.d - half, road = f.roadY + RoadLift + 0.012f;
             if (dm <= 0f) return road + BankAcrossAt(f.s0, f.s1, f.t, f.side * f.d);
             float edge = BankEdgeAt(f.s0, f.s1, f.t, f.side), slope = Mathf.Clamp(edge / half, -0.05f, 0.05f);
-            return Mathf.Lerp(road + edge + slope * Mathf.Min(dm, 4f), own, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.9f, 9f, dm)));
+            return Mathf.Lerp(road + edge + slope * Mathf.Min(dm, 4f), own, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.3f, 4f, dm)));
         }
 
         /// <summary>From ForEachStageLatticeSample: the near lattice stays under every side road's pavement and shoulder.</summary>

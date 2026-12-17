@@ -69,6 +69,7 @@ async function bake(pre) {
   const st = STAGES[pre], S = loadStage(ROOT, pre), { json, loop, wp, n } = S, proj = makeProjection(json.lat0, json.lon0);
   const mapJ = JSON.parse(readFileSync(join(HERE, 'srtm_bakes', pre + '_srtm', pre + '_stage.json'), 'utf8')), map = [];
   for (let i = 0; i < mapJ.xyz.length; i += 3) map.push({ x: mapJ.xyz[i], z: mapJ.xyz[i + 2] });
+  const bank = JSON.parse(readFileSync(join(ROOT, 'Assets', 'PSXRacing', 'Art', st.art, pre + '_bank.json'), 'utf8'));
   const osm = JSON.parse(readFileSync(join(cache, st.osm), 'utf8')), near = S.grid('near');
   const ground = (x, z) => { const fx = (x - near.originX) / near.cell, fz = (z - near.originZ) / near.cell, c = Math.max(0, Math.min(near.cols - 2, Math.floor(fx))), r = Math.max(0, Math.min(near.rows - 2, Math.floor(fz))), u = fx - c, w = fz - r, D = near.data, k = r * near.cols + c;
     return ((D[k] * (1 - u) + D[k + 1] * u) * (1 - w) + (D[k + near.cols] * (1 - u) + D[k + near.cols + 1] * u) * w) * 0.1; };
@@ -195,8 +196,8 @@ async function bake(pre) {
     for (let i = 2; i < M - 2; i++) { const v = []; for (let o = -8; o <= 8; o++) if (i + o >= 0 && i + o < M) v.push(raw[i + o]); v.sort((q, r) => q - r); if (raw[i] < v[v.length >> 1] - 2.5) { let k = i; while (k < M - 1 && raw[k] < raw[i - 1] - 0.6) k++; if (k - i <= 10) for (let m = i; m < k; m++) raw[m] = raw[i - 1] + (raw[k] - raw[i - 1]) * (m - i + 1) / (k - i + 1); } }
     let y = Array.from(gaussSmooth(fitProfile(raw, { spacing: SP, gamma: 8, delta: 5 }), 1.2), v => v - json.baseM);
     const yAt = q => { const i = q.i, k = (i + 1) % n; return (S.h[i] + (S.h[k] - S.h[i]) * q.t) - json.baseM; };
-    const c0 = yAt(j0) - y[0], cE = end2 ? yAt(end2) - y[M - 1] : 0;
-    y = y.map((v, i) => v + c0 * (1 - smooth01((i * SP - 4) / 30)) + (end2 ? cE * (1 - smooth01(((M - 1 - i) * SP - 4) / 30)) : 0));
+    const c0 = yAt(j0) - y[0];
+    if (!a.cont) y = sideProfile(a, line, y, rd, end2); else { const e0 = yAt(j0) - y[0]; y = y.map((v, i) => v + e0 * (1 - smooth01((i * SP - 4) / 60))); }
     // where it ends
     let end = end2 ? 'comes back to the route' : 'its real end', cut = M;
     if (a.meet) { end = 'meets ' + (a.meet.name || a.meet.cls); cut = Math.max(0, M - Math.round((a.meet.w / 2 - 0.6) / SP)); }
@@ -245,6 +246,43 @@ async function bake(pre) {
     roads.push(rec);
     let sN = 0; a.path.forEach((p, k) => { if (k) sN += Math.hypot(p.x - a.path[k - 1].x, p.z - a.path[k - 1].z); if (k && sN <= (cut - 1) * SP && !taken.has(p.k)) taken.set(p.k, { name: a.name || a.ref, cls: a.cls, w: a.paveW, rec }); });
   }
+  /// A profile a car can take: from the race road's own edge (its height there, its cross slope carried on), no steeper
+  /// than the road really is or than its class (15 % a public road, 18 % a drive, 20 % a track), every change of grade over
+  /// 15 m or so. Where the ground beside the race road is a bank or a ditch the road is cut or filled through it.
+  function sideProfile(a, line, y, rd, end2) {
+    const yAt = q => { const i = q.i, k = (i + 1) % n; return (S.h[i] + (S.h[k] - S.h[i]) * q.t) - json.baseM; };
+    const M = line.length, half = st.paved / 2, N2 = (M - 1) * SP + 1, at = (v, t) => { const i = Math.min(M - 2, Math.floor(t / SP)), f = t / SP - i; return v[i] + (v[i + 1] - v[i]) * f; };
+    const T = new Float64Array(N2); for (let k = 0; k < N2; k++) T[k] = at(y, k);
+    const gr = []; for (let k = 30; k + 12 < N2; k += 4) gr.push(Math.abs(T[k + 12] - T[k]) / 12); gr.sort((p, q) => p - q);
+    const G = Math.min(0.22, Math.max(a.cls === 'track' ? 0.2 : a.cls === 'service' ? 0.18 : 0.15, (gr[Math.floor(gr.length * 0.85)] || 0) * 1.05));
+    // beside the race road: its own edge carried on at its cross slope (at most 5 %), let go of between 1 m and 9 m out
+    const lx = line.map(q => q.x), lz = line.map(q => q.z), dm = new Float64Array(N2).fill(99), near = new Float64Array(N2);
+    for (let k = 0; k < N2; k++) {
+      if (at(rd, k) > half + 12) continue;
+      const px = at(lx, k), pz = at(lz, k), q = nearest(wp, loop, px, pz), i1 = (q.i + 1) % n, sd = ((px - q.x) * q.tz - (pz - q.z) * q.tx) >= 0 ? bank.right : bank.left, e = (sd[q.i] + (sd[i1] - sd[q.i]) * q.t) / 1000 * half;
+      dm[k] = q.d - half; near[k] = yAt(q) + (dm[k] <= 0 ? e * q.d / half : e + Math.max(-0.05, Math.min(0.05, e / half)) * Math.min(dm[k], 4));
+    }
+    const pins = [], pin = (k, dir, flat) => { const b = Math.max(0, Math.min(N2 - 1, k - 3 * dir)); pins.push({ k, dir, y: T[k], g: flat ? 0 : Math.max(-G, Math.min(G, (T[k] - T[b]) / Math.max(1, Math.abs(k - b)))) }); };
+    let k0 = 0; while (k0 < N2 - 1 && dm[k0] < 1) k0++;
+    let k1 = N2 - 1; if (end2) while (k1 > k0 + 6 && dm[k1] < 1) k1--;
+    for (let k = 0; k < N2; k++) if (dm[k] < 9) T[k] = near[k] + (T[k] - near[k]) * smooth01((dm[k] - 1) / 8);
+    pin(k0, 1); if (end2) pin(k1, -1);
+    else if (a.meet && a.meet.rec) { const o = a.meet.rec, E = line[M - 1]; let b = { d: Infinity }; for (let i = 0; i < o.y.length; i++) { const d = Math.hypot(o.xz[2 * i] - E.x, o.xz[2 * i + 1] - E.z); if (d < b.d) b = { d, y: o.y[i] }; } T[N2 - 1] = b.y; pin(N2 - 1, -1, true); }
+    const beyond = (p, k) => (k - p.k) * p.dir <= 0;
+    for (let k = 0; k < N2; k++) for (const p of pins) { const d = (k - p.k) * p.dir; if (d <= 0) continue;
+      // it leaves the race road's edge on the edge's own fall and bends away from that no faster than a car can take (2.5 % a metre)
+      const C = 0.025, dG = G / C, room = d < dG ? C * d * d / 2 : C * dG * dG / 2 + G * (d - dG), on = p.y + p.g * Math.min(d, dG); T[k] = Math.max(on - room, Math.min(on + room, T[k])); }
+    const U = Float64Array.from(T), V = Float64Array.from(T);                     // the nearest profile no steeper than G, from both sides
+    for (let k = 1; k < N2; k++) { U[k] = Math.max(U[k], U[k - 1] - G); V[k] = Math.min(V[k], V[k - 1] + G); }
+    for (let k = N2 - 2; k >= 0; k--) { U[k] = Math.max(U[k], U[k + 1] - G); V[k] = Math.min(V[k], V[k + 1] + G); }
+    let F = T.map((_, k) => (U[k] + V[k]) / 2);
+    const W = 15, sg = 5, w = []; for (let o = -W; o <= W; o++) w.push(Math.exp(-o * o / (2 * sg * sg)));
+    const ext = k => { if (k >= 0 && k < N2) return F[k]; if (k < 0) return F[0] + (F[0] - F[Math.min(N2 - 1, 8)]) / 8 * -k; return F[N2 - 1] + (F[N2 - 1] - F[Math.max(0, N2 - 9)]) / 8 * (k - N2 + 1); };
+    F = F.map((_, k) => { let v = 0, c = 0; for (let o = -W; o <= W; o++) { v += w[o + W] * ext(k + o); c += w[o + W]; } return v / c; });
+    for (const p of pins) { const miss = p.y - F[p.k]; for (let k = 0; k < N2; k++) if (!beyond(p, k)) F[k] += miss * (1 - smooth01(Math.abs(k - p.k) / 24)); for (let k = 0; k < N2; k++) if (beyond(p, k)) F[k] = T[k]; }
+    return Array.from({ length: M }, (_, i) => F[i * SP]);
+  }
+  function dirCos(line, t, q) { const i = Math.min(line.length - 2, Math.floor(t / SP)), dx = line[i + 1].x - line[i].x, dz = line[i + 1].z - line[i].z; return (dx * q.tx + dz * q.tz) / (Math.hypot(dx, dz) || 1); }
   function wayLeaves(a) { const g = a.wayRef.geometry, i0 = g.findIndex(p => p.lat.toFixed(7) + ',' + p.lon.toFixed(7) === a.N.k), k1 = a.path[1].k, i1 = g.findIndex(p => p.lat.toFixed(7) + ',' + p.lon.toFixed(7) === k1); return i1 > i0; }
   roads.sort((p, q) => p.st - q.st);
   const out = { version: 1, stage: pre, source: 'OpenStreetMap contributors (ODbL), the stage\'s own map file; heights U.S. Geological Survey 3DEP', baseM: json.baseM, roads };
