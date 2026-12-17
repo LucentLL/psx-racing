@@ -45,7 +45,28 @@ namespace PSXRacing.City
             gRowPine = named(new[] { "LoblollyPine_Mature_row", "LoblollyPine_Edge_row", "LoblollyPine_Mature_row" });
             gRowHard = named(new[] { "beech_tree_06_row", "beech_tree_07_row", "05_Poplar_skan_row" });
             gBrush = named(new[] { "SouthernMagnolia_Young_brush", "SouthernMagnolia_Young_brush", "EasternRedCedar_Young_brush" });
+            gVerge = named(new[] { "RP_TallVerge_A", "RP_TallVerge_B", "RP_TallVerge_C", "RP_TallVerge_D" });
+            gFescue = named(new[] { "RP_Fescue_A", "RP_Fescue_B", "RP_Fescue_C" });
+            gBroom = named(new[] { "RP_Broomsedge_A", "RP_Broomsedge_B", "RP_Broomsedge_C" });
         }
+
+        // ---- (verge-1217) REAL GRASS: Codex's tall verge, fescue and broomsedge at the understory's grass cards' feet ----
+        int[] gVerge, gFescue, gBroom;
+        static bool vergeWanted = System.Environment.GetEnvironmentVariable("PSX_CITY_REALVERGE") != "0";
+        /// <summary>LAB row "realverge": the baked understory's verge strips (cell 5) as his tall verge, its fescue and
+        /// switchgrass clumps (cells 0, 1) as his fescue and broomsedge, at the same feet; the kit thins them out from 48 m
+        /// and they are gone by 120 m (MeshForest.Variant thin / maxDist). Live: every standing tile is fitted again.</summary>
+        public static bool RealVerge
+        {
+            get => vergeWanted;
+            set { if (vergeWanted == value) return; vergeWanted = value; if (Instance != null) Instance.RefitAll(); }
+        }
+        /// <summary>The kit holds his grass (PSXRacingBuilder.CityVergeOn when the kit was built).</summary>
+        public static bool RealVergeBuilt { get { var k = CityTreeKit.Get(); return k != null && k.names != null && System.Array.IndexOf(k.names, "RP_TallVerge_A") >= 0; } }
+        bool VergeOn => vergeWanted && gVerge != null && gVerge.Length > 0 && gFescue != null && gFescue.Length > 0 && gBroom != null && gBroom.Length > 0;
+        public int VergePlants { get; private set; }
+        /// <summary>His tall verge's height share (the brief: 0.75 to 1.2), and the share of strips left out (small gaps).</summary>
+        const float VergeLowS = 0.75f, VergeHighS = 1.2f, VergeGap = 0.1f;
 
         /// <summary>The new trees' plan for a tree they change; false: the plan goes on as before.</summary>
         bool PlanModels(in CityTrees.Tree t, in Site s, float r2, bool wild)
@@ -106,7 +127,12 @@ namespace PSXRacing.City
         static readonly List<Vector2> usUv = new List<Vector2>(4096);
         /// <summary>The understory meshes whose shrubs this component took out, and what their triangles were.</summary>
         const float ShrubFromM = 0.75f;
-        sealed class ShrubRec { public int[] tris; public readonly List<Vector4> shrubs = new List<Vector4>(); }   // (foot in the mesh's space, height)
+        sealed class ShrubRec
+        {
+            public int[] tris; public readonly List<Vector4> shrubs = new List<Vector4>();   // (foot in the mesh's space, height)
+            /// <summary>(verge-1217) the grass cards taken out: foot + height, the strip's run (x, z) and kind (0 strip, 1 fescue, 2 switchgrass).</summary>
+            public readonly List<(Vector4 foot, Vector2 run, byte kind)> grass = new List<(Vector4, Vector2, byte)>();
+        }
         readonly Dictionary<Mesh, ShrubRec> shrubsOut = new Dictionary<Mesh, ShrubRec>();
 
         void AddBrush(Job job)
@@ -137,10 +163,34 @@ namespace PSXRacing.City
                 var m = mf != null ? mf.sharedMesh : null;
                 if (m == null || !m.isReadable || m.subMeshCount != 1) continue;
                 var o = c.position;
+                bool grassHere = child == "Understory" && VergeOn;
                 void Plants(ShrubRec r)
                 {
                     foreach (var q in r.shrubs)
                         Put(o + (Vector3)q, Mathf.Min(q.w * 0.92f, 3.2f), CityTrees.Hash01(Mathf.RoundToInt((o.x + q.x) * 4f), Mathf.RoundToInt((o.z + q.z) * 4f), 79));
+                    foreach (var (q, run, kind) in r.grass)
+                    {
+                        int gx = Mathf.RoundToInt((o.x + q.x) * 4f), gz = Mathf.RoundToInt((o.z + q.z) * 4f);
+                        float h1 = CityTrees.Hash01(gx, gz, 81), h2 = CityTrees.Hash01(gx, gz, 82), h3 = CityTrees.Hash01(gx, gz, 83);
+                        int v; float yaw, s;
+                        if (kind == 0)
+                        {
+                            if (h3 < VergeGap) continue;   // (small gaps in the band)
+                            v = gVerge[Mathf.Min(gVerge.Length - 1, (int)(h1 * gVerge.Length))];
+                            // the model's +Z off the road as the strip faced it (its run along the road), flipped half the time
+                            yaw = Mathf.Atan2(-run.y, run.x) * Mathf.Rad2Deg + (h2 < 0.5f ? 0f : 180f);
+                            s = Mathf.Lerp(VergeLowS, VergeHighS, h3);
+                        }
+                        else
+                        {
+                            var g = kind == 1 ? gFescue : gBroom;
+                            v = g[Mathf.Min(g.Length - 1, (int)(h1 * g.Length))];
+                            yaw = h2 * 360f;
+                            s = Mathf.Lerp(0.8f, 1.15f, h3);
+                        }
+                        job.plants.Add(new MeshForest.PoolPlant { pos = o + (Vector3)q, yaw = yaw, scale = s, variant = v });
+                        VergePlants++;
+                    }
                 }
                 // (a tile dropped and stood up again, or fitted again, wears the same mesh: its shrubs are out already)
                 if (shrubsOut.TryGetValue(m, out var had)) { Plants(had); continue; }
@@ -155,12 +205,25 @@ namespace PSXRacing.City
                     float h = usV[q + 1].y - usV[q].y;
                     // (a weed at a kerb wears a shrub's cell at a hand's height: it stays the card it is)
                     bool shrub = h >= ShrubFromM && (uv.y > 0.5f ? uv.x > 0.5f : uv.x < 0.25f);
+                    // (verge-1217) the grass cards: the verge strip (cell 5, one card) and the fescue / switchgrass clumps (cells 0, 1, crossed)
+                    if (!shrub && grassHere)
+                    {
+                        bool strip = uv.y < 0.5f && uv.x > 0.25f && uv.x < 0.75f, clump = uv.y > 0.5f && uv.x < 0.5f;
+                        if (strip || clump)
+                        {
+                            var gf = (usV[q] + usV[q + 3]) * 0.5f;
+                            if (clump && q >= 4 && ((usV[q - 4] + usV[q - 1]) * 0.5f - gf).sqrMagnitude < 1e-4f) continue;   // (its second card)
+                            var run = usV[q + 3] - usV[q];
+                            rec.grass.Add((new Vector4(gf.x, gf.y, gf.z, h), new Vector2(run.x, run.z).normalized, (byte)(strip ? 0 : uv.x < 0.25f ? 1 : 2)));
+                            continue;
+                        }
+                    }
                     if (!shrub) { keepT.Add(q); keepT.Add(q + 1); keepT.Add(q + 2); keepT.Add(q); keepT.Add(q + 2); keepT.Add(q + 3); continue; }
                     var foot = (usV[q] + usV[q + 3]) * 0.5f;
                     if (q >= 4 && ((usV[q - 4] + usV[q - 1]) * 0.5f - foot).sqrMagnitude < 1e-4f) continue;   // (its second card)
                     rec.shrubs.Add(new Vector4(foot.x, foot.y, foot.z, h));
                 }
-                if (rec.shrubs.Count == 0) continue;
+                if (rec.shrubs.Count == 0 && rec.grass.Count == 0) continue;
                 rec.tris = m.triangles;
                 if (shrubsOut.Count > 512) foreach (var k in new List<Mesh>(shrubsOut.Keys)) if (k == null) shrubsOut.Remove(k);
                 shrubsOut[m] = rec;

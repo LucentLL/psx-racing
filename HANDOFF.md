@@ -1,3 +1,43 @@
+# VERGE-1217 round 2 12-17 (`plants-1217`, PUSHED): the mountain mix, and tile -13,22
+- **Mountain mix** (c0928966): the bushes' places take his saplings and bramble; rosebay and laurel go only in noise clumps (blobs of about 8 m, more on north-facing ground). Share: 22 % at Blowing Rock, 23 % at Lake Lure. Creek sides are not used: the data was not at hand.
+- **Near the paved edge:** nothing over 1 m within 4.5 m, nothing over 0.5 m within 2.5 m. His plants stay at or below 1.15 scale and his ferns at or below 0.7 m. This runs in AddUnderstory, AddGroundCover and `StageNearEdgeLimits`, which passes over every Codex plant and ground-cover plant of the stage forest. Ground cover is shrunk in place; a woody plant that does not fit is hidden at scale ~0, so instance indices stay put.
+- **Editor check over 25 m of lane at both eyes:** 102 plants over the limits before, 0 after.
+- **The large leaf:** HayScentedFern_B, 1.78 m tall (scale 2.41), 2.5 m off the edge. AddGroundCover scales cover 1.5-2.6x and allows it from 0.9 m off the edge. FitPlant's swaps also scaled saplings up to 1.73.
+- **Sheet:** `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\issues1217\plants\sheets\verge_stages2.jpg`. STILL WRONG: his saplings read olive-green in fall rather than red/orange. Lake Lure barely changes. A hidden woody plant that had a trunk collider is not checked.
+- **Pavement fringe: NOT done** (no time).
+- **Tile -13,22:** it is one of the 80 tiles of the props rebake. Its mesh body and its tree frame are byte-identical to the new bake. Only the lattice differs: the new bake has 11 extra corners (1,720 vs 1,731), and every shared height is equal. This is harmless drift from what the bake read before that tile. Replacing that one file is right.
+  - `CityTileRestamp.Run ... -psxLatticeOk` (or `PSX_RESTAMP_LATTICE_OK=1`) accepts exactly that case and copies the side bake's file over the finished one. Proven on a copy of PSXLab's manifest plus the 45 tiles: OK, 44 identical, -13,22 replaced, fingerprint moved.
+# VERGE-1217 12-17 (branch `plants-1217`, PUSHED, NOT merged, NOT built): the owner's lamps freed, REAL GRASS, the stages' red weeds out
+
+1. **Lamps inside the old posts: FIXED** (0d19398b, pushed alone). Cause: `CityWorld.AttachFurniture` killed the old Lamps mesh only where a furniture mesh drew; a street whose only lamps the kit took had none. Now the kit's posts are cut out of the Lamps mesh (`StripKitLamps`, 0.8 m round each kit lamp's foot; culvert / deck dark parts stay). Run time only. Editor, Uptown ring: kit lamps with an old post at their foot 1,872 -> 0. `PSX_CITY_KITLAMP_STRIP=0` = old. Sheet `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\issues1217\plants\sheets\verge_lamps.jpg`.
+   - **Restamp** (`Editor/CityTileRestamp`, Pick + Run): PROVEN both ways in PSXPerf. OK: 45 tiles (7 kinds; only 3 deck tiles exist) baked with the pre-fix code, restamped with the new: 45/45 identical, fingerprint moved. REFUSED: against PSXLab's PC130 bytes, 44/45 identical, tile -13,22 named (the pre-fix code bakes it the same as the new: drift between this branch and PC130's bake, not the fix); without the prop kit, 9 tiles named.
+2. **Lawn fair test: Piedmont OFF** (5cf52518). PC130 draws grass_7_city through ENHANCED (texhd has NO grass set). At 3 and 30 m Piedmont reads as flat olive felt: not clearly better. `CityPiedmontDefault` false, `PSX_CITY_PIEDMONT=1` = on. Tiers: Piedmont is in no tier manifest, so no tier would swap it. Sheet `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\issues1217\plants\sheets\verge_lawn.jpg`.
+3. **REAL GRASS: DONE, default NEW** (LAB `realverge`, live; 5cf52518). Strips (cell 5) -> tall verge, clumps (0/1) -> fescue / broomsedge, through the city tree kit (10 `RP_` forms), thin from 48 m, gone by 120 m. I-485: +4,634 plants in the ring, +260 drawn, +0.05 M tris, +20 draws, about +1 ms (editor 1920x1080, interleaved; not measured at 3832x2054). Sheet `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\issues1217\plants\sheets\verge_grass.jpg`. STILL WRONG: the band is darker and lower (0.5-0.8 m) than the cards were; in fall it stays green (his fall map); no ring seen.
+4. **Stages: DONE, needs scene builds** (d1259277; `PSX_STAGE_PLANTS=0` = old). Seedlings -> his saplings, maple / cherry bushes -> rosebay / laurel, ferns join the ground cover; PlantsMatch leaf. Counts unchanged (BR understory 112,903 both). NOT done: the shaded/wet split (rosebay / laurel go everywhere the bushes went), tall verge at the back of grassy shoulders. Sheet `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\issues1217\plants\sheets\verge_stages.jpg`. STILL WRONG: Lake Lure 5,660 m barely changes; fall understory now mostly evergreen green; one large leaf close to the lane edge in Blowing Rock right.
+5. **Pavement fringe: NOT done.**
+
+PSXLab, in order (Unity batch, BelowNormal, `-buildTarget StandaloneWindows64`, `PSX_PC_CONTENT=1`):
+1. `tools\plants-kit.ps1 -Dest C:\Users\mcgee\PSXLab` (1 min).
+2. City tree kit: `-executeMethod PSXRacing.EditorTools.PSXRacingBuilder.BuildCityTreeKit` (log must show "10 grass forms").
+3. Restamp, after merging: `-executeMethod PSXRacing.EditorTools.CityTileRestamp.Run -psxTileDir C:\Users\mcgee\PSXLab\CityTiles -psxPartDir C:\Users\mcgee\PSXLab\CityTiles_restamp` (about 4 min: Pick 75 s, bake 80 s). Report `PSXRacing_restamp.txt`: OK = fresh; REFUSED = a full city bake (6,064 s).
+4. Stage scenes with `PSX_LAB_BUNDLE=1` (about 1.5-2 min each here): every mountain stage. The city scene needs no rebuild (Piedmont stays off).
+# PLANTS-1217 stage 2 12-17 (branch `plants-1217`; PUSHED, NOT merged): in the build: Piedmont lawn, thicket and bramble at the city wood's edge, crape myrtles. Tested only: the verge and the bank plants
+
+- **City lawn** (`PSXRacingBuilder.RoadsidePlants.cs` PiedmontGround, called from RegisterCitySeasonal; `PSX_CITY_PIEDMONT=0` = the old grass): the CityGround materials wear PiedmontSummer at a 2 m repeat (scale 12; winter PiedmontDormant). Material only, no tile change, but it needs a city scene/kit build. Tested in memory at I-485 (3 m, 30 m, 200 m along): calm olive lawn in place of the yellow-green noise, no visible repeat. Fall with Dormant read as a tan field, so the build keeps Summer in fall.
+- **City wood's edge** (city tree kit, `PSX_CITY_THICKET=0`): Codex's Thicket_B in the magnolia brush's places, Blackberry_B in the cedar brush's (a third), fall red a step down. Built and shot. Drawn: Uptown 0.58 > 0.62 M tris, 353 > 373 draws; I-485 1.94 > 2.01 M.
+- **Crape myrtles** (city tree kit, `PSX_CITY_MYRTLE=0`): Codex's under the willows' names (bloom Pink in summer, his fall map). The kit built, but no kit shot framed one (the nearest was 234 m off). Placed test: good.
+- **Not built:** the verge and fringe (no runtime or scene placement yet; the test lays it fringe, mown lawn, then tall verge, fescue and broomsedge at the back with a broken top). The mountain shrubs, saplings and ferns are not built either: they PASS with the matched leaf (summer: the foliage look's light, rosebay and laurel a step darker; fall: his maps, value 0.72, ferns half saturation; `PlantLeafMatFor`), but nothing plants them on the stages yet. Bank tiles: barely visible difference, so not used.
+- **No LAB rows:** everything built is baked into the kit or the materials (env switches only).
+- **Kit:** `tools\plants-kit.ps1 -Dest <project>` stages `Assets\RoadsidePlants` (gitignored), then the city tree kit (`PSXRacingBuilder.BuildCityTreeKit`, PSX_PC_CONTENT=1) and a city scene build for the lawn.
+
+# PLANTS-1217 stage 1 12-17 (agent, branch `plants-1217` from mountain-nm 8994735f; PUSHED, test only, nothing in the game yet): Codex's roadside plants judged in the game's light
+
+Editor shots, NOW | CODEX at the same eyes: I-485 west (right verge) and the Lake Lure bank at 5,660 m (left side). Plants were stood in the open scenes as plain objects, using his PSX/Lit settings (`Editor/PSXRacingBuilder.RoadsidePlants.cs`, `Editor/CityRefSpots.Plants1217.cs`).
+- IN: pavement fringe, tall verge, fescue, broomsedge, blackberry, thicket (city), crape myrtle.
+- OUT: rosebay and laurel (blue-green, evenly bright, plastic), the ferns (summer: mint mounds; fall: orange-yellow lumps), and the saplings (summer lime mounds; fall good). The revised loblolly mature and edge are OUT too: flat dark needle plates, darker than the bought pines.
+- Not judged: the magnolia (no visible change), the hemlock edge (no stage with hemlocks in PSXPerf), the ground tiles, the flowers, galax, boxwood, azalea, wax myrtle and kudzu.
+- Sheets: `<scratch>\issues1217\plants\sheets\` decide_i485.jpg, decide_lakelure.jpg, city_groups.jpg, stage_groups.jpg, evergreens_i485.jpg.
+- PSXPerf now holds `Assets\RoadsidePlants` (62 maps, 1,024 px low plants / 2,048 px shrubs) and Codex's revised evergreen kit.
 # COORDINATOR 12-17: PC126 to PC130 (what shipped, what each holds, how PC130 was built)
 
 | Build | Source | State | What is new |
@@ -3251,7 +3291,8 @@ As the 12-08 section below: the class (whole city Y1 >= 0.3 m at about half of 2
 ramp noses (486 in scope; the fillet now exists and has run at two nodes), the merge zone's cut at every gore point, `thru`'s
 neighbour effects (n618).
 
-## Pictures (`...\scratchpadound3\sheets_r5\`, editor chase view 3832x2054 and plan, OLD | NEW, zoom + LOOK FOR)
+## Pictures (`...\scratchpad
+ound3\sheets_r5\`, editor chase view 3832x2054 and plan, OLD | NEW, zoom + LOOK FOR)
 `A_spot_noon.jpg`, `A_spot_night.jpg` (his view: the camera of `Review\PC109_2026-12-09\PC109_gap_noon.jpg`, the crop on the
 yellow edge line he marked), `A_spot_plan.jpg`, `A_join_plan.jpg` (150 m before to 150 m past), `A_join_noon/night.jpg`,
 `A_us74_noon/night.jpg` (from US 74), `A_n266_*`, `A_n2958_*` (NO CHANGE, pixel-identical), `A_n2958_plan_WITH_THE_RULE_run4.jpg`
@@ -15733,7 +15774,8 @@ As the 12-08 section below: the class (whole city Y1 >= 0.3 m at about half of 2
 ramp noses (486 in scope; the fillet now exists and has run at two nodes), the merge zone's cut at every gore point, `thru`'s
 neighbour effects (n618).
 
-## Pictures (`...\scratchpadound3\sheets_r5\`, editor chase view 3832x2054 and plan, OLD | NEW, zoom + LOOK FOR)
+## Pictures (`...\scratchpad
+ound3\sheets_r5\`, editor chase view 3832x2054 and plan, OLD | NEW, zoom + LOOK FOR)
 `A_spot_noon.jpg`, `A_spot_night.jpg` (his view: the camera of `Review\PC109_2026-12-09\PC109_gap_noon.jpg`, the crop on the
 yellow edge line he marked), `A_spot_plan.jpg`, `A_join_plan.jpg` (150 m before to 150 m past), `A_join_noon/night.jpg`,
 `A_us74_noon/night.jpg` (from US 74), `A_n266_*`, `A_n2958_*` (NO CHANGE, pixel-identical), `A_n2958_plan_WITH_THE_RULE_run4.jpg`

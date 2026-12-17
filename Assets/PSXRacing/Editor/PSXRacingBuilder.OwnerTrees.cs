@@ -90,7 +90,9 @@ namespace PSXRacing.EditorTools
             {
                 if (names.Contains(form)) continue;
                 string sp = form.Substring(0, form.IndexOf('_'));
-                var bark = OwnerTreeMat("CE_" + sp + "_Bark", EvergreenDir, sp + "_Bark", false, Color.white);
+                // (plants-1217) the mature and edge loblolly wear their own plate bark when Codex's delivery has it
+                string barkStem = (form == "LoblollyPine_Mature" || form == "LoblollyPine_Edge") && AssetDatabase.LoadAssetAtPath<Texture2D>(EvergreenDir + "/Textures/LoblollyPineMature_Bark_overhaul1_hd.png") != null ? "LoblollyPineMature_Bark" : sp + "_Bark";
+                var bark = OwnerTreeMat("CE_" + barkStem, EvergreenDir, barkStem, false, Color.white);
                 var leaf = OwnerTreeMat("CE_" + sp + "_Leaf", EvergreenDir, sp + (sp == "SouthernMagnolia" ? "_Evergreen" : "_Needles"), true, EvergreenTint(sp));
                 if (sp != "SouthernMagnolia") NeedleShade(leaf);
                 EvergreenVivid(leaf);
@@ -231,7 +233,24 @@ namespace PSXRacing.EditorTools
                 EvergreenVivid(bl);
                 list[bi].leafDress = new[] { bl, bl, bl, bl, bl };
             }
-            Log($"City tree kit: {rows} row trees (their second level nearest) and {brush} brush shrubs in the crossed cards' places");
+            // (plants-1217) Codex's thicket and bramble in the brush's places (PSX_CITY_THICKET=0: the owner's magnolia and cedar brush)
+            if (CityThicketOn)
+                foreach (var (bn, bramble) in new[] { ("SouthernMagnolia_Young_brush", false), ("EasternRedCedar_Young_brush", true) })
+                {
+                    int bi = names.IndexOf(bn); if (bi < 0) continue;
+                    var nv = CityBrush(bramble); if (nv != null) list[bi] = nv;
+                }
+            // (verge-1217) Codex's grass for the understory's grass cards (CityMeshTrees.RealVerge), by name only (group 9)
+            int verge = 0;
+            if (CityVergeOn)
+                foreach (var form in CityVergeForms)
+                {
+                    if (list.Count >= 127) { Log("WARN: city tree kit full: no " + form); break; }
+                    var v = CityVerge(form); if (v == null) continue;
+                    list.Add(v); names.Add("RP_" + form); roles.Add(CityTreeKit.Role.Shrub); groups.Add(CityVergeGroup); verge++;
+                    Log($"City tree kit: RP_{form} {v.height:0.00} m, tris {Tris(v.lods[0])}/{(v.lods[1] != null ? Tris(v.lods[1]) : 0)}/{(v.lods[2] != null ? Tris(v.lods[2]) : 0)}");
+                }
+            Log($"City tree kit: {rows} row trees (their second level nearest) and {brush} brush shrubs in the crossed cards' places; {verge} grass forms (REAL GRASS)");
         }
 
         // ---- the stages ----------------------------------------------------

@@ -96,6 +96,9 @@ tools/city/tracks/out/
 # (trees-1217) the owner's Charlotte evergreens (tools/owner-trees.ps1 copies both kits in)
 /Assets/CharlotteEdgeEvergreens/
 /Assets/CharlotteEdgeEvergreens.meta
+# Codex's roadside plant kit (tools/plants-kit.ps1): gitignored like the tree kits
+/Assets/RoadsidePlants/
+/Assets/RoadsidePlants.meta
 
 # props-1217: the owner's street props (staged by tools/street-props.ps1, imported by CityPropKitImport)
 /Assets/PSXRacing/Art/CityProps/

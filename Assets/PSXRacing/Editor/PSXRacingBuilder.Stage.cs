@@ -8692,6 +8692,7 @@ namespace PSXRacing.EditorTools
             System.Array.Clear(rockTopAsk, 0, rockTopAsk.Length);
             Log(SoilReport());
             int farImp = BuildStageFarForest(pts, parent, mat, crownMat, kit, mfChunks, mfInst, mfScaleVar, coniferCardsAB);
+            StageNearEdgeLimits(kit, mfInst, mfScaleVar);   // (verge-1217 round 2)
             if (kit != null && mfInst.Count > 0)
             {
                 var mfc = root.AddComponent<MeshForest>();
@@ -8723,6 +8724,7 @@ namespace PSXRacing.EditorTools
                 }
                 Log($"Stage forest, MESH: {understory} understory plants, {extraCanopy} extra canopy beeches (with trunks), " +
                     $"{coverN} ground-cover plants to {CoverBand:0} m, {debrisN} litter/branches/stones/logs/stumps, {cliffN} cliff meshes on the cuts, {fenceN} fence spans, {ledgeN} plants on {rockLedges.Count} rock ledges ({reliefChords} relief chords, {reliefTris} tris), {farImp} far-slope beeches as impostors to {mfc.farRange:0} m.");
+                Log($"Stage plants (verge-1217): rosebay / laurel in {StageEvergreenN} of {StageBushN} bushes' places ({100f * StageEvergreenN / Mathf.Max(1, StageBushN):0} %), {StageClearDropped} plants left out near the paved edge, {StageFernClamped} ferns brought to 0.7 m"); StageEvergreenN = StageBushN = StageClearDropped = StageFernClamped = 0;
                 Log($"Stage forest, MESH trees: {meshTrees} broadleaf trees as NatureManufacture beeches in " +
                     $"{mfChunks.Count} chunks ({kit.variants.Length} variants, LOD {mfc.lod0To}/{mfc.lod1To}/{mfc.meshRange} m).");
             }

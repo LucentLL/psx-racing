@@ -226,10 +226,15 @@ namespace PSXRacing.EditorTools
                 foreach (var m in new[] { w, wFall, wBare }) m.SetColor("_LeafTulip", GreenSpread);
                 for (int i = 1; i <= 4; i++)
                 {
-                    var v = LoadVariant(CTWillowDir, "grey_willow_0" + i, w);
+                    // (plants-1217) Codex's crape myrtles in the willows' places, under the willows' names (PSX_CITY_MYRTLE=0: the willows)
+                    bool myrtle = CityMyrtleOn;
+                    var v = myrtle ? CityMyrtle(i) : LoadVariant(CTWillowDir, "grey_willow_0" + i, w);
                     if (v == null) continue;
-                    for (int s = 0; s < v.leafSub.Length; s++) v.leafSub[s] = true;
-                    v.leafDress = new[] { wBare, w, w, wFall, wBare };
+                    if (!myrtle)
+                    {
+                        for (int s = 0; s < v.leafSub.Length; s++) v.leafSub[s] = true;
+                        v.leafDress = new[] { wBare, w, w, wFall, wBare };
+                    }
                     v.thin = 0.45f;
                     Add(v, "grey_willow_0" + i, CityTreeKit.Role.Shrub);
                 }
