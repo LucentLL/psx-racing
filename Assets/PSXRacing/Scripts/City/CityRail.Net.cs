@@ -292,7 +292,7 @@ namespace PSXRacing.City
                 foreach (var kv in bestOf)
                 {
                     var e = map.edges[kv.Key]; float s = kv.Value.s;
-                    if (kv.Value.d2 > (e.HalfMax + 5f) * (e.HalfMax + 5f)) continue;
+                    if (kv.Value.d2 > (e.HalfMax + 8f) * (e.HalfMax + 8f)) continue;
                     var left = LeftOf(e, s); var c0 = e.PointAt(s); float lat = Vector2.Dot(p - c0, left);
                     LanesAt(e, s, laneL);
                     float tA = trims.atA[kv.Key], tB = trims.atB[kv.Key];
@@ -303,7 +303,8 @@ namespace PSXRacing.City
                     for (int k = 0; k < laneL.Count; k++)
                     {
                         float off = Mathf.Abs(laneL[k] - lat);
-                        if (off > 6f) continue;
+                        if (off > 8.5f) continue;
+                        if (!e.oneway && (e.turnLane || e.lsCentre == 2) && laneL.Count > 2 && (laneL.Count & 1) == 1 && k == laneL.Count / 2) continue;   // never down the middle turn lane
                         l.Add(new LaneC { e = kv.Key, k = k, s = s, p = c0 + left * laneL[k], cost = 0.5f * Mathf.Min(off, 5f), firm = firm });
                     }
                 }
@@ -338,7 +339,7 @@ namespace PSXRacing.City
                             var ea = map.edges[A.e]; var eb = map.edges[B.e];
                             bool meet = ea.a == eb.a || ea.a == eb.b || ea.b == eb.a || ea.b == eb.b;
                             float side = Mathf.Abs((B.p.x - A.p.x) * dir.y - (B.p.y - A.p.y) * dir.x);
-                            tr = (meet ? 0.5f : 5f) + 2f * side;
+                            tr = (meet ? 0.5f : 5f) + 4f * side;
                         }
                         float sc = score[i - 1][m] + tr;
                         if (sc < best) { best = sc; bj = m; }
@@ -855,6 +856,23 @@ namespace PSXRacing.City
             }
             return best;
         }
+        /// <summary>How far p stands from the nearest drawn track's centre line on the ground (99: none within 12 m).</summary>
+        public static float TrackGap(Vector2 p)
+        {
+            if (!On || rMap == null) return 99f;
+            Load(); if (Round3 && !netSolved) NetSolve(rMap, rTrims, rBld);
+            float best = 12f * 12f; bool any = false;
+            foreach (var w in ways)
+            {
+                if (!w.Drawn || w.st == null || p.x < w.min.x - 12f || p.y < w.min.y - 12f || p.x > w.max.x + 12f || p.y > w.max.y + 12f) continue;
+                for (int i = 0; i < w.n; i++) { if (w.st[i] == StNone || w.st[i + 1] == StNone || DeckPiece(w, i)) continue; float d2 = SegDist2(p, w.p[i], w.p[i + 1]); if (d2 < best) { best = d2; any = true; } }
+            }
+            return any ? Mathf.Sqrt(best) : 99f;
+        }
+        /// <summary>A gantry's leg clears the ties by this from the track's centre, or it is not built there.</summary>
+        public const float LegGapM = 2.0f;
+        public static bool OnTies(Vector2 p) => Round3 ? TrackGap(p) < LegGapM : OnTrack(p);
+
         /// <summary>The depth (0 or less) a roadside object's foot goes down at p to stand in the track's cut.</summary>
         public static float CutAt(Vector2 p) => Round3 ? Mathf.Min(0f, EarthShift(p)) : 0f;
 
