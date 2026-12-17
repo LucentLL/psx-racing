@@ -460,8 +460,8 @@ namespace PSXRacing.City
                         long key = ((long)ei << 20) | (uint)i; if (hold.ContainsKey(key)) continue;
                         float cur = e.YAt(e.stS[i]) - e.stY[i];
                         byte hc = vsHiC[ei][i], lc = vsLoC[ei][i];
-                        float up = hc == VsCauseDeck || hc == VsCauseStructure ? Mathf.Max(0f, vsHi[ei][i] - cur) : 0.7f;
-                        float dn = lc == VsCauseDeck || lc == VsCauseStructure ? Mathf.Min(0f, vsLo[ei][i] - cur) : -0.7f;
+                        float up = hc == VsCauseDeck || hc == VsCauseStructure ? Mathf.Max(0f, vsHi[ei][i] - cur) : 99f;
+                        float dn = lc == VsCauseDeck || lc == VsCauseStructure ? Mathf.Min(0f, vsLo[ei][i] - cur) : -99f;
                         if (d > up + 0.004) { hold[key] = up; changed++; } else if (d < dn - 0.004) { hold[key] = dn; changed++; }
                     }
                 }
@@ -478,14 +478,17 @@ namespace PSXRacing.City
                 var src = e.vS ?? e.stS;
                 ks2.Clear();
                 float big = 0f;
-                // D's own curvature sets the step: no more than half of VsKnotTheta of it from one chord to the next
+                // D's own curvature sets the step: a knot is added only where one chord to the next would turn by more than the drawn
+                // profile's own rule allows (VsKnotTheta; a third of it on the fast roads). No knot more than that: each one is another
+                // section of the ribbon, and the plan is read where the sections stand
+                float theta = e.cls >= 4 && !e.link ? VsKnotTheta / 3f : VsKnotTheta;
                 for (int i = 0; i + 1 < src.Length; i++)
                 {
                     float a = src[i], b = src[i + 1]; ks2.Add(a);
                     float len = b - a; if (len < 3f) continue;
                     double m = At(e, 0.5f * (a + b)), l = At(e, a + 0.02f * len), r2 = At(e, b - 0.02f * len), hh = 0.48 * len;
                     double turn = System.Math.Abs(l - 2 * m + r2) / (hh * hh) * len;
-                    int pc = Mathf.Clamp(Mathf.CeilToInt((float)(turn * 1.5 / (0.5 * VsKnotTheta))), 1, Mathf.Max(1, Mathf.FloorToInt(len / 1.5f)));
+                    int pc = Mathf.Clamp(Mathf.CeilToInt((float)(turn * 1.2 / theta)), 1, Mathf.Max(1, Mathf.FloorToInt(len / 1.5f)));
                     for (int q = 1; q < pc; q++) ks2.Add(a + len * q / pc);
                 }
                 ks2.Add(src[src.Length - 1]);
