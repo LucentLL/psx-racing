@@ -395,6 +395,7 @@ namespace PSXRacing
             Shader.SetGlobalFloat("_PSXWetPatchOn", wetPatchOn > 0.5f ? 1f : 0f);
             Shader.SetGlobalFloat("_PSXWetWater", Mathf.Clamp01(wetWater));
             Shader.SetGlobalFloat("_PSXWetDamp", Mathf.Clamp01(wetDamp));
+            WetLook.Push();   // (wet-look-1217) the damp road, the paint's coat, the far metal
             Shader.SetGlobalFloat("_PSXRoadSnow", Mathf.Clamp01(roadSnow));
             Shader.SetGlobalFloat("_PSXRoadSlush", Mathf.Clamp01(roadSlush));
             Shader.SetGlobalFloat("_PSXRoadSnowFresh", Mathf.Clamp01(roadSnowFresh));

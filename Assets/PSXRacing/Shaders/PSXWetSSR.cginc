@@ -390,7 +390,7 @@ fixed4 fragSSR(v2f_ssr i) : SV_Target
     // (RAIN 2: the first pass's pools and rings, found the same way)
     if (_PSXRain2.x > 0.5) PSXRain2At(_Wet * _PSXWetness, i.wpos, N, eyeDist, i.uv);
     float w = PSXWetAmount(_Wet * _PSXWetness, N, i.wpos, eyeDist) * PSXWetGloss(i.wpos);
-    float k =PSXWetFresnel(N, V) * w * (1.0 - i.fog) * _PSXSSRParams.x;
+    float k =PSXWetFresnelAt(N, V, eyeDist) * w * (1.0 - i.fog) * _PSXSSRParams.x;
     if (k < SSR_MIN_K) discard;
 
     // 3 - what the mirrored ray meets

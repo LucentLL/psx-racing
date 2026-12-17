@@ -168,6 +168,25 @@ namespace PSXRacing
                 // the traffic's shared mist lives for the session: built again with the new look
                 apply = () => Rain2Traffic.Discard(),
             });
+            // wet-look-1217 (12-17): the owner's PC128 slides 11, 13, 16 (WetLook.cs)
+            Register(new LabRow
+            {
+                id = "dampeven", group = LabGroup.Rain, name = "DAMP ROAD EVEN", when = LabWhen.Now,
+                look = "Damp or light-rain road: evenly darker with soft 2-18 m variation, no long wet / dry / wet stretches.",
+                env = new[] { "PSX_DAMPEVEN" }, members = new[] { "WetLook.DampEven" }, apply = () => WetLook.Push(),
+            });
+            Register(new LabRow
+            {
+                id = "paintcoat", group = LabGroup.Cars, name = "PAINT KEEPS ITS COAT", when = LabWhen.Now,
+                look = "A clean car in forest shade, under cloud, at dusk: the bonnet still mirrors trees and sky gaps, never matte.",
+                env = new[] { "PSX_PAINTALWAYS" }, members = new[] { "WetLook.PaintAlways" }, apply = () => WetLook.Push(),
+            });
+            Register(new LabRow
+            {
+                id = "farkeep", group = LabGroup.Rain, name = "FAR WET KEEPS ITS LIGHT", when = LabWhen.Now,
+                look = "Damp road, dusk or night: rails, manhole lids and damp patches 60-150 m off stay their near brightness, no sky-blue glow.",
+                env = new[] { "PSX_FARKEEP" }, members = new[] { "WetLook.FarKeep" }, apply = () => WetLook.Push(),
+            });
             // ---- LIGHTS ---------------------------------------------------------
             Register(new LabRow
             {
