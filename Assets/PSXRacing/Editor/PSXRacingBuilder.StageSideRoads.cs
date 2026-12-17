@@ -140,6 +140,9 @@ namespace PSXRacing.EditorTools
                     {
                         Vector3 p = sr.c[i] + sr.n[i] * (u * hw);
                         if (!StageCorridor(p.x, p.z, half + 12f, out RoadFoot ft) || ft.d < half - 0.5f) continue;
+                        // a skewed mouth's first rows reach right across the race road: the far side is not its mouth
+                        if (StationSep(ft.s0, Mathf.RoundToInt(sr.r.st / Spacing), n) < 14 ? ft.side != sr.r.side
+                            : sr.joined && StationSep(ft.s0, Mathf.RoundToInt(sr.r.st2 / Spacing), n) < 14 && ft.side != sr.r.side2) continue;
                         int s = SideIx(ft.side);
                         sideMouth[s][ft.s0] = true; sideMouth[s][ft.s1] = true;
                         if (ft.d < half + 3f) { sideGap[s][ft.s0] = true; sideGap[s][ft.s1] = true; }
@@ -470,9 +473,9 @@ namespace PSXRacing.EditorTools
             float Land(float m) => DrapeY(e0.x + o.x * m, e0.z + o.z * m);
             float d0 = StageCorridor(e0.x, e0.z, 40f, out RoadFoot f0) ? f0.d : 99f;
             bool close = d0 - half < 8f && e0.y - Land(0.1f) < 0.8f;
-            float stop = close ? half + 0.02f : half + Mathf.Max(0.95f, Mathf.Min(4.5f, (d0 - half) * 0.45f));
+            float stop = close ? half + 0.02f : half + (e0.y - Land(1.5f) < 1.7f ? 0.95f : Mathf.Max(0.95f, Mathf.Min(4.5f, (d0 - half) * 0.45f)));
             float s1 = close ? 1.6f : 0.7f, g1 = close ? 0.10f : 0.043f;
-            float Y(float m) => e0.y - (m <= s1 ? m * g1 : s1 * g1 + (m <= s1 + 4f ? (m - s1) * 0.25f : m <= s1 + 6f ? 1f + (m - s1 - 4f) * 0.5f : 2f + (m - s1 - 6f) * 0.9f));
+            float Y(float m) => e0.y - (m <= s1 ? m * g1 : s1 * g1 + (m <= s1 + 4f ? (m - s1) * 0.25f : m <= s1 + 6f ? 1f + (m - s1 - 4f) * 0.42f : 1.84f + (m - s1 - 6f) * 0.9f));
             q.poly.Add(new Vector2(0f, e0.y));
             float end = 0f; bool met = false;
             for (float m = 0.125f; m <= 16.01f; m += m < 3f ? 0.125f : 0.25f)
@@ -496,7 +499,8 @@ namespace PSXRacing.EditorTools
                 q.drop = H; q.rock = H > 1.2f && D / Mathf.Max(0.1f, run) > 1.08f;
                 q.poly.Add(new Vector2(sh, e0.y - sh * 0.043f));
                 // a rounded top, a straight middle, an eased foot; rock: a soil lip, then the face
-                var us = q.rock ? new[] { (0.14f, 0.07f), (0.22f, 0.20f), (0.80f, 0.93f), (1f, 1f) } : new[] { (0.12f, 0.06f), (0.28f, 0.24f), (0.72f, 0.78f), (0.88f, 0.94f), (1f, 1f) };
+                var us = q.rock ? new[] { (0.14f, 0.07f), (0.22f, 0.20f), (0.80f, 0.93f), (1f, 1f) } : H < 1.7f ? new[] { (0.10f, 0.07f), (0.90f, 0.95f), (1f, 1f) }
+                       : new[] { (0.12f, 0.06f), (0.28f, 0.24f), (0.72f, 0.78f), (0.88f, 0.94f), (1f, 1f) };
                 foreach (var (u, d) in us) q.poly.Add(new Vector2(sh + run * u, e0.y - sh * 0.043f - D * d));
             }
             q.meet = q.poly[q.poly.Count - 1].x;
@@ -641,7 +645,23 @@ namespace PSXRacing.EditorTools
             var floor = new SideBuf(); var rock = new SideBuf();
             for (int sd = 0; sd < 2; sd++)
             {
-                var e = rim[sd]; float sg = sd == 0 ? -1f : 1f;
+                // between a row that still reaches back onto the race road and the next the pavement's corner is one straight
+                // edge, metres long at a skewed mouth: points along it, or that corner has no slope and stands as a lip
+                var e = new List<(Vector3 p, bool on)>(); float sg = sd == 0 ? -1f : 1f;
+                for (int k = 0; k < rim[sd].Count; k++)
+                {
+                    var b = rim[sd][k];
+                    if (k > 0 && rim[sd][k - 1].on != b.on && R.cont == 0)
+                    {
+                        var a = rim[sd][k - 1]; int cut = Mathf.Min(24, Mathf.CeilToInt(PlanDist(a.p, b.p) / 0.4f));
+                        for (int q = 1; q < cut; q++)
+                        {
+                            Vector3 p = Vector3.Lerp(a.p, b.p, q / (float)cut);
+                            e.Add((p, SideOnBridge(sr, 0.5f * (ats[Mathf.Min(ats.Count - 1, firstRow + k)] + ats[Mathf.Min(ats.Count - 1, firstRow + k - 1)]) * SideStepM) > 0f || StageCorridor(p.x, p.z, half + 0.04f, out _)));
+                        }
+                    }
+                    e.Add(b);
+                }
                 var sl = new SideSlope[e.Count]; float high = 0f;
                 for (int k = 0, kept = -9; k < e.Count; k++)
                 {

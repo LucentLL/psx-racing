@@ -8338,7 +8338,8 @@ namespace PSXRacing.EditorTools
             var mfInst = new List<Vector4>();
             var mfScaleVar = new List<Vector2>();
             int meshTrees = 0, understory = 0, extraCanopy = 0, coverN = 0, bankPlantN = 0, debrisN = 0, ledgeN = 0, cliffN = 0, fenceN = 0;
-            int coniferModels = 0;
+            int coniferModels = 0, cardTrees = 0;
+            bool conifersAsModels = kit != null && kit.conifer != null && System.Array.Exists(kit.conifer, f => f != null);
             var coniferBySpecies = new Dictionary<int, int>();
             var coniferCardsAB = new List<Renderer>();
             ResetPlantFit();
@@ -8499,7 +8500,8 @@ namespace PSXRacing.EditorTools
                             if (edgeForm && foot.s0 >= 0 && foot.s1 < stageWp.Count)
                                 yaw = EdgeYawToward(wx, wz, Vector3.Lerp(stageWp[foot.s0], stageWp[foot.s1], foot.t), yaw);
                         }
-                        bool asMesh = kit != null && (!sp.conifer || coniferVi >= 0);   // the bare late-fall species too: a winter beech is bare
+                        // (ALIGN-1217: no tree card in the near band on PC - a conifer its own model cannot stand for is a broadleaf model)
+                        bool asMesh = kit != null && (!sp.conifer || coniferVi >= 0 || conifersAsModels);   // the bare late-fall species too: a winter beech is bare
                         // THE TREE'S SITE once the solids rule has had it (PlantClear):
                         // moved out from the road, shortened, or - a mesh tree - swapped
                         // for a smaller kind, which then has no card and no trunk
@@ -8589,6 +8591,7 @@ namespace PSXRacing.EditorTools
                             var cfit = FitCard(ref tx, ref tz, ref tGround, ref h, sp.conifer ? 0.62f : 1f, sp.conifer ? 0.10f : 0.28f, yaw,
                                                (px, pz) => CardGroundAt(px, pz, deckOver));
                             if (cfit == PlantFit.Dropped) continue;
+                            cardTrees++;
                         }
                         var basePos = new Vector3(tx - ox, tGround - 0.25f, tz - oz);
                         // (conifer models: the same card again in the A/B chunk - MeshForest.ConiferCardsAB draws the
@@ -8733,7 +8736,7 @@ namespace PSXRacing.EditorTools
             Log(PlantFitLine());
             Log($"Stage forest: {planted} trees in {chunks} chunks " +
                 $"({underDeck} under bridge decks, {cliffSkip} sites left bare as cliff), " +
-                $"{trunks.Count} trunks in the table; {reseatedOnFill} site(s) stood on a fill tail over the land.");
+                $"{trunks.Count} trunks in the table; {reseatedOnFill} site(s) stood on a fill tail over the land; {cardTrees} of the trees are crossed cards (PC: must be 0).");
         }
 
         // ---- THE FAR FOREST (owner, 2026-11-02, playing the PC build:

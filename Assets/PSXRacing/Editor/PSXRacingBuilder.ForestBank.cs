@@ -158,7 +158,7 @@ namespace PSXRacing.EditorTools
         /// patches, ferns and leaves between them, a branch or a stone here and there.</summary>
         static void SlopeSpots(List<Vector3> v, int rows, int c0, int cols, int useRows, float alongM, float wideM, int seed)
         {
-            int want = Mathf.FloorToInt(alongM * wideM * 1.5f + RHash(seed, 7, 619));
+            int want = Mathf.FloorToInt(alongM * wideM * 2.0f + RHash(seed, 7, 619));
             for (int q = 0; q < want; q++)
             {
                 float a = RHash(seed, q, 621) * cols * 0.999f, b = Mathf.Lerp(0.35f, useRows - 1.01f, RHash(q, seed, 623));
@@ -183,13 +183,15 @@ namespace PSXRacing.EditorTools
         static void AddBankPlants(MeshTreeKit kit, float ox, float oz, float size, List<Vector4> inst, List<Vector2> scaleVar,
                                   Dictionary<int, Vector2> tilts, ref int added, ref float ySum)
         {
+            if (bankRockAt.Count == 0 && bankSpots.Count > 0)
+                foreach (var c in cliffPlaces) if (c.solid != null) bankRockAt.Add((c.pos, c.r));       // every stone that is solid as itself
             foreach (var sp in bankSpots)
             {
                 Vector3 p = sp.p;
                 if (p.x < ox || p.x >= ox + size || p.z < oz || p.z >= oz + size) continue;
                 bool inRock = false;
                 foreach (var (c, r) in bankRockAt) if ((c.x - p.x) * (c.x - p.x) + (c.z - p.z) * (c.z - p.z) < (r + 0.35f) * (r + 0.35f)) { inRock = true; break; }
-                if (inRock || !RockClearOfSolids(p + Vector3.up * 0.3f, 0.7f, true)) continue;
+                if (inRock || !RockClearOfSolids(p + Vector3.up * 0.3f, 0.95f, true)) continue;
                 if (StageCorridor(p.x, p.z, RoadWidth * 0.5f + 1.0f, out _)) continue;
                 var pool = sp.kind == 0 ? kit.cover : kit.debris[sp.kind - 1];
                 if (pool == null || pool.Length == 0) continue;
@@ -229,7 +231,7 @@ namespace PSXRacing.EditorTools
                 if (StageKeepOut(p.x, p.z) || !RockClearOfSolids(p + Vector3.up * (vr.height * sc * 0.5f), rad, true)) continue;
                 bool crowded = false; foreach (var q in boulderSpots) if ((q - p).sqrMagnitude < 12f) crowded = true;
                 if (crowded) continue;
-                boulderSpots.Add(p); bankRockAt.Add((p, rad));
+                boulderSpots.Add(p);
                 var go = new GameObject("Boulder"); float yaw = r2 * 360f;
                 cliffPlaces.Add(new CliffPlace { pos = p, yaw = yaw, scale = sc, v = vi, r = rad, solid = go, lift = vr.height * sc * 0.5f });
                 go.transform.SetParent(holder.transform, false);
