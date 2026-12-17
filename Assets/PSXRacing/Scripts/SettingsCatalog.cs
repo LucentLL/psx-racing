@@ -316,7 +316,7 @@ namespace PSXRacing
 
             // ---- VISUALS ----------------------------------------------------
             Step(SettingsTab.Visuals, "PICTURE", () => PSXQuality.Name,
-                 "HD: your screen's lines (up to 1440). SHARP: 480. RETRO: a PlayStation.",
+                 "HD: your screen's lines (up to 1440). SHARP: 480. RETRO: a 1999 console.",
                  () => PSXQuality.Cycle(1));
             // The PC tier's picture only (the perf round, 2026-11-16): GRAPHICS sets the rows that trade
             // picture for frame rate together (GraphicsPresetPrefs); RENDER SCALE and AMBIENT SHADE are its

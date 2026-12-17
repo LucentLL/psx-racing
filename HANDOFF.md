@@ -81,6 +81,21 @@ The owner, 12-17: "Why am I still seeing 2D tree cards in game on PC? These shou
 - PSXPerf2 now holds Chimney Rock with the owner's conifers and the new city kit.
 - Tools: `tools\trees1217.ps1 -Job city|old|stages|swap|species`.
 
+# BRANDS-1217 12-17 (agent round on branch `brands-1217` cut from mountain-nm 8320a502; PUSHED, NOT merged, NOT built): no real brands on the pizzeria pack's shop signs and tin wall; the unused New York storefront photos removed
+
+1. Branch `brands-1217`. Commits: repaint (1b38820d), removals (f2c73e6a), settings string + this note.
+2. Items:
+   - PZ-02 tin wall (Decorative_Sign.png, both pizzeria folders): FIXED. 15 tins with the cigarette name, bar-and-shield logos, cola bottles/discs, HOLLYWOOD and route shields are now invented enamel tins in the same cells (GARAGE, OPEN LATE, ICE COLD MILK SHAKES, FRESH PIES DAILY, EAT, HOT COFFEE, SERVICE STATION, OPEN 7 DAYS, DRIVE-IN CAR HOP, HAMBURGERS, BARBECUE, SWEET TEA, HOT DOGS, PIE 10c, CHEESE BURGERS). The clean pack tins stay. The licence plates stay (state names, no marks).
+   - FA-01..07, PS-01..12, PS-14 facades: FIXED. Every fascia/awning/blade/poster/phone repainted with generic trade words; SLICE HOUSE front says SLICE HOUSE. The memorial mural (real faces) on building_05 is a POST NO BILLS plywood panel. PS-13 (building_22) has no name and was left.
+     Cause: the pack's facades are NY street photos. They are TRACKED in the repo (not outside it, as the brief assumed) and the build mirrors Assets/, so tools/brands/repaint_signs.py rewrites the tracked PNGs, always starting from the pack pictures at 8320a502 read back from git. Words live in tools/brands/sign_patches.py; edit and re-run (2 s).
+   - Shops_01..31, Burger/Building.jpg: REMOVED. Only refs were Buildings.fbx (fallback theme path, no catalog track uses it; fbx kept) and TextureTierMap/Manifest, which held Shops_03/04 + Enhanced shops03/04 and so shipped two photos via Resources: those entries and files removed too.
+   - Sweep: SettingsCatalog "RETRO: a PlayStation." -> "a 1999 console." NOT fixed (listed): car names with real makers and sponsors (rg2_cars.json/car_facts.json, e.g. PENNZOIL Nismo GT-R, CALSONIC Skyline); cola trade dress on Sodas2L.png, Bottle.png, Can_Soda.png (red wave can, blue can), Soda_fountain.png small logo; flour bag print; Art/Buildings/Textures/building_*.jpg not inspected.
+   Sheets (EDITOR, flat textures): C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\issues1217\brands\FACADES_OLD_NEW.jpg and FACADES_OLD_NEW_tins.jpg.
+3. No switch: baked into textures. Cost nil (same sizes).
+4. Build needs: nothing beyond a normal build (textures reimport).
+5. Unverified: no in-editor view of a Charlotte street or the Slice House inside (not run this round). Repainted fascias read as signs at full size; edits show as smoother fascia patches where big logos were (CHECKS CASHED, HARDWARE) and the price cards on building_22_01 are cleaner than the blurry photo.
+6. Next: owner's own sign words in sign_patches.py; decide car names; cola trade dress on soda props.
+
 # PCMODEL-1215 12-15 (agent round on branch `pc-model-1215` cut from mountain-nm b527e51c; PUSHED, NOT merged, NOT built): the house menu's COMPUTER is shown on the owner's modelled late-90s PC and used on its CRT. LAB row `pcmodel` "COMPUTER: ON THE MODEL", NEW by default on Windows, OLD by default on a handheld
 
 The owner, 12-15: "I generated a PC on Codex. I'd like to use the model as the interface for the Computer in-game. I plan to make a 90s mobile phone as well. The computer can be a prop in the House mode, but for now I'm focusing on a more menu centric game loop."
