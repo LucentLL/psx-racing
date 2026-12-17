@@ -635,6 +635,14 @@ namespace PSXRacing
                 env = new[] { "PSX_CITY_CARD_TREES" }, members = new[] { "CityMeshTrees.ModelsForCards" },
                 builtValue = () => PSXRacing.City.CityMeshTrees.ModelsForCardsBuilt ? null : "CARDS (BUILD)",
             });
+            // verge-1217: Codex's grass at the understory's grass cards' feet (CityMeshTrees.Models.cs, RealVerge)
+            Register(new LabRow
+            {
+                id = "realverge", group = LabGroup.World, name = "REAL GRASS", when = LabWhen.Now, pcOnly = true,
+                look = "NEW: the tall grass along the freeways and ramps (the verge bands and the fescue and switchgrass clumps) is Codex's 3D tall verge, fescue and broomsedge, thinning out from about 50 m and gone by 120 m. OLD: flat grass pictures at every distance.",
+                env = new[] { "PSX_CITY_REALVERGE" }, members = new[] { "CityMeshTrees.RealVerge" },
+                builtValue = () => PSXRacing.City.CityMeshTrees.RealVergeBuilt ? null : "CARDS (BUILD)",
+            });
             // city rail (12-04): the mapped railroad track (CityRail.cs)
             Register(new LabRow
             {

@@ -89,7 +89,9 @@ namespace PSXRacing.EditorTools
         /// winter / spring / summer copies; the snow turf stays) wear PiedmontSummer (PiedmontDormant in winter) at a 2 m repeat
         /// (the ground's UVs run 24 m a unit: scale 12), white, with its own normal. A material change only: no tile changes.
         /// PSX_CITY_PIEDMONT=0 = the old grass. Needs the kit staged (tools/plants-kit.ps1).</summary>
-        internal static bool CityPiedmontDefault => true;
+        // (verge-1217, the fair test: PC130's lawn is grass_7_city through the ENHANCED tier - the texhd bundle has no grass set -
+        // and beside it at 3 and 30 m Piedmont reads as one flat olive felt, not clearly better: OFF by default; PSX_CITY_PIEDMONT=1 = on)
+        internal static bool CityPiedmontDefault => false;
         static void PiedmontGround()
         {
             var e = System.Environment.GetEnvironmentVariable("PSX_CITY_PIEDMONT");
@@ -149,6 +151,60 @@ namespace PSXRacing.EditorTools
             if (v == null) return null;
             v.maxDist = 190f; v.thin = 0.55f; v.shadows = false;
             return v;
+        }
+
+        /// <summary>(verge-1217) REAL GRASS: Codex's tall verge, fescue and broomsedge in the city tree kit, named "RP_" + form,
+        /// group <see cref="CityVergeGroup"/> (picked by name only: CityMeshTrees.RealVerge puts them at the understory's grass
+        /// cards' feet). His own leaf (it passed by picture as he set it), thinned from 48 m, gone by 120 m, no shadows.
+        /// PSX_CITY_VERGE=0 = the kit without them.</summary>
+        internal static bool CityVergeOn => EnvOn("PSX_CITY_VERGE", true) && HasPlant("TallVerge_A") && HasPlant("Fescue_A") && HasPlant("Broomsedge_A");
+        internal const byte CityVergeGroup = 9;
+        internal static readonly string[] CityVergeForms =
+        {
+            "TallVerge_A", "TallVerge_B", "TallVerge_C", "TallVerge_D", "Fescue_A", "Fescue_B", "Fescue_C", "Broomsedge_A", "Broomsedge_B", "Broomsedge_C",
+        };
+        internal static MeshForest.Variant CityVerge(string form)
+        {
+            var v = PlantVariant(form, new[] { "Winter", "Summer", "Summer", "Fall", "Winter" }, (g, s) => PlantLeafMatFor(g, s, false));
+            if (v == null) return null;
+            v.maxDist = 120f; v.thin = 0.4f; v.shadows = false;
+            v.matchLod = null; v.matchDress = null; v.impostorDress = null;
+            if (v.lods.Length > 3) v.lods[3] = null;
+            return v;
+        }
+
+        /// <summary>(verge-1217) THE STAGES' UNDERSTORY: the owner's "red weeds" (PC128 slide 8; PC130 at Blowing Rock in October)
+        /// were the understory's tinted beech seedlings and the meadow pack's maple bushes, large flat leaves in one scarlet in fall.
+        /// Their places (PSXRacingBuilder.AddUnderstory: same feet, same count, every rule kept) now take Codex's red maple, sourwood
+        /// and dogwood saplings (the seedlings' pool) and his rosebay and mountain laurel (the bushes' pool), and his Christmas and
+        /// hay-scented ferns join the ground cover's pool, all in our own leaf light (PlantLeafMatFor matched, "PlantsMatch").
+        /// PSX_STAGE_PLANTS=0 = the pack's seedlings and bushes as before.</summary>
+        internal static bool StagePlantsOn => EnvOn("PSX_STAGE_PLANTS", true) && HasPlant("RedMaple_A") && HasPlant("Rosebay_A") && HasPlant("MountainLaurel_A") && HasPlant("ChristmasFern_A");
+        static readonly string[] StageSaplings = { "RedMaple_A", "RedMaple_B", "Sourwood_A", "Sourwood_B", "FloweringDogwood_A", "FloweringDogwood_B" };
+        static readonly string[] StageShrubs = { "Rosebay_A", "Rosebay_B", "Rosebay_C", "Rosebay_D", "MountainLaurel_A", "MountainLaurel_B", "MountainLaurel_C" };
+        static readonly string[] StageFerns = { "ChristmasFern_A", "ChristmasFern_B", "ChristmasFern_C", "HayScentedFern_A", "HayScentedFern_B", "HayScentedFern_C" };
+        static bool StagePlants(List<MeshForest.Variant> list, List<int> small, List<int> bushes, List<int> cover)
+        {
+            var seasons = new[] { "Winter", "Summer", "Summer", "Fall", "Winter" };
+            var sap = new List<int>(); var shr = new List<int>(); int ferns = 0;
+            void Add(string form, List<int> into, float maxD, float thin, bool shadows)
+            {
+                var v = PlantVariant(form, seasons, (g, s) => PlantLeafMatFor(g, s, true));
+                if (v == null) { Log("WARN: stage plants: no " + form); return; }
+                v.maxDist = maxD; v.thin = thin; v.shadows = shadows;
+                into.Add(list.Count); list.Add(v);
+                Log($"Stage plants: {form} {v.height:0.0} m, tris {Tris(v.lods[0])}");
+            }
+            foreach (var f in StageSaplings) Add(f, sap, 220f, 0.45f, true);
+            foreach (var f in StageShrubs) Add(f, shr, 220f, 0.45f, true);
+            if (sap.Count == 0 || shr.Count == 0) { Log("WARN: stage plants: the kit is incomplete - the pack's understory stays"); return false; }
+            int c0 = cover.Count;
+            foreach (var f in StageFerns) Add(f, cover, 120f, 0.3f, false);
+            ferns = cover.Count - c0;
+            small.Clear(); small.AddRange(sap);
+            bushes.Clear(); bushes.AddRange(shr);
+            Log($"Stage plants: {sap.Count} saplings in the seedlings' places, {shr.Count} rosebay / laurel in the bushes' (the maple and cherry bushes out), {ferns} ferns among the ground cover");
+            return true;
         }
 
         /// <summary>The stems' wood (StemWood, or StemMyrtle for the crape myrtle) with its roughness and AO where PSX/Lit reads them.</summary>

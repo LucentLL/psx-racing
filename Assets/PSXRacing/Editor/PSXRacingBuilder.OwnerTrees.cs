@@ -240,7 +240,17 @@ namespace PSXRacing.EditorTools
                     int bi = names.IndexOf(bn); if (bi < 0) continue;
                     var nv = CityBrush(bramble); if (nv != null) list[bi] = nv;
                 }
-            Log($"City tree kit: {rows} row trees (their second level nearest) and {brush} brush shrubs in the crossed cards' places");
+            // (verge-1217) Codex's grass for the understory's grass cards (CityMeshTrees.RealVerge), by name only (group 9)
+            int verge = 0;
+            if (CityVergeOn)
+                foreach (var form in CityVergeForms)
+                {
+                    if (list.Count >= 127) { Log("WARN: city tree kit full: no " + form); break; }
+                    var v = CityVerge(form); if (v == null) continue;
+                    list.Add(v); names.Add("RP_" + form); roles.Add(CityTreeKit.Role.Shrub); groups.Add(CityVergeGroup); verge++;
+                    Log($"City tree kit: RP_{form} {v.height:0.00} m, tris {Tris(v.lods[0])}/{(v.lods[1] != null ? Tris(v.lods[1]) : 0)}/{(v.lods[2] != null ? Tris(v.lods[2]) : 0)}");
+                }
+            Log($"City tree kit: {rows} row trees (their second level nearest) and {brush} brush shrubs in the crossed cards' places; {verge} grass forms (REAL GRASS)");
         }
 
         // ---- the stages ----------------------------------------------------
