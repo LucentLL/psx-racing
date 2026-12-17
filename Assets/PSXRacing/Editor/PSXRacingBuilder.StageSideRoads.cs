@@ -818,12 +818,15 @@ namespace PSXRacing.EditorTools
                     }
                     e.Add(b);
                 }
+                // over the race road's own paved strip the pavement lies a finger's breadth up: no strip of soil along it (the
+                // last point before the strip ends keeps its slope: the ditch may fall away right there)
+                var strip = new bool[e.Count];
+                for (int k = 0; k < e.Count; k++) strip[k] = e[k].on || StageCorridor(e[k].p.x, e[k].p.z, half + 0.95f, out _) && e[k].p.y - DrapeY(e[k].p.x, e[k].p.z) < 0.05f;
+                for (int k = 0; k < e.Count; k++) if (strip[k] && !e[k].on && (k == 0 || strip[k - 1]) && (k == e.Count - 1 || strip[k + 1])) e[k] = (e[k].p, true);
                 var sl = new SideSlope[e.Count]; float high = 0f;
                 for (int k = 0, kept = -9; k < e.Count; k++)
                 {
                     if (e[k].on) continue;
-                    // over the race road's own paved strip the pavement lies a finger's breadth up: no strip of soil along it
-                    if (StageCorridor(e[k].p.x, e[k].p.z, half + 0.95f, out _) && e[k].p.y - DrapeY(e[k].p.x, e[k].p.z) < 0.05f) { e[k] = (e[k].p, true); continue; }
                     // a point every half metre is close enough for the tightest corner; the ends of a stretch always
                     if (kept >= 0 && k + 1 < e.Count && !e[k + 1].on && !e[k - 1].on && PlanDist(e[kept].p, e[k].p) < 0.42f) continue;
                     int ia = k, ib = k;                                                       // the edge's own direction over about a metre
