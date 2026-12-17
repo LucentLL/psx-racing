@@ -1,3 +1,12 @@
+# PLANTS-1217 stage 1 12-17 (agent, branch `plants-1217` from mountain-nm 8994735f; PUSHED, test only, nothing in the game yet): Codex's roadside plants judged in the game's light
+
+Editor shots, NOW | CODEX at the same eyes: I-485 west (right verge) and the Lake Lure bank at 5,660 m (left side). Plants were stood in the open scenes as plain objects, using his PSX/Lit settings (`Editor/PSXRacingBuilder.RoadsidePlants.cs`, `Editor/CityRefSpots.Plants1217.cs`).
+- IN: pavement fringe, tall verge, fescue, broomsedge, blackberry, thicket (city), crape myrtle.
+- OUT: rosebay and laurel (blue-green, evenly bright, plastic), the ferns (summer: mint mounds; fall: orange-yellow lumps), and the saplings (summer lime mounds; fall good). The revised loblolly mature and edge are OUT too: flat dark needle plates, darker than the bought pines.
+- Not judged: the magnolia (no visible change), the hemlock edge (no stage with hemlocks in PSXPerf), the ground tiles, the flowers, galax, boxwood, azalea, wax myrtle and kudzu.
+- Sheets: `<scratch>\issues1217\plants\sheets\` decide_i485.jpg, decide_lakelure.jpg, city_groups.jpg, stage_groups.jpg, evergreens_i485.jpg.
+- PSXPerf now holds `Assets\RoadsidePlants` (62 maps, 1,024 px low plants / 2,048 px shrubs) and Codex's revised evergreen kit.
+
 # PROPS-1217 (branch `props-1217` from mountain-nm 3b211d6c; PUSHED, NOT merged): the owner's 17 street props into the kit. NOTHING under Scripts/City changed
 
 - IN (15): SM_BenchUptown_A, SM_LitterBin_A, SM_PlanterSquare_A, SM_PlanterHotel_A, SM_LampTwinGlobe_A, SM_LampAcorn_A, SM_StatueSquare_A..D, SM_Awning_300/450/600, SM_EntranceCanopyMetal_A, SM_EntranceCanopyGlass_A. OUT (2): SM_SignalHead3_A, SM_SignalHeadPed_A (the generator has no socket for the heads yet: a Scripts/City change, after PC130's bake). Bollards, patio rails and hedge troughs stay boxes (ours to model).
