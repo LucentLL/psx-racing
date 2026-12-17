@@ -133,7 +133,7 @@ namespace PSXRacing.EditorTools
                         season = (int)Season.Summer;
                         if (!now) continue;
                         // (pines-1217) THE NEAR ROW: the nearest of each evergreen form to the eye, from 15 / 40 / 100 m, noon summer and fall
-                        foreach (var form in new[] { "EasternRedCedar_Mature", "LoblollyPine_Young", "SouthernMagnolia_Mature", "SouthernMagnolia_Young_brush", "EasternRedCedar_Young_brush", "LoblollyPine_Mature" })
+                        foreach (var form in new[] { "EasternRedCedar_Mature", "LoblollyPine_Young", "SouthernMagnolia_Mature", "SouthernMagnolia_Young_brush", "EasternRedCedar_Young_brush", "LoblollyPine_Mature", "grey_willow_02" })
                         {
                             int vi = System.Array.IndexOf(mt.Kit.names, form); if (vi < 0) { log.Append($"  near: no {form} in the kit\n"); continue; }
                             bool found = false; MeshForest.PoolPlant best = default; float bd = 1e9f;

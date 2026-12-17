@@ -233,6 +233,13 @@ namespace PSXRacing.EditorTools
                 EvergreenVivid(bl);
                 list[bi].leafDress = new[] { bl, bl, bl, bl, bl };
             }
+            // (plants-1217) Codex's thicket and bramble in the brush's places (PSX_CITY_THICKET=0: the owner's magnolia and cedar brush)
+            if (CityThicketOn)
+                foreach (var (bn, bramble) in new[] { ("SouthernMagnolia_Young_brush", false), ("EasternRedCedar_Young_brush", true) })
+                {
+                    int bi = names.IndexOf(bn); if (bi < 0) continue;
+                    var nv = CityBrush(bramble); if (nv != null) list[bi] = nv;
+                }
             Log($"City tree kit: {rows} row trees (their second level nearest) and {brush} brush shrubs in the crossed cards' places");
         }
 

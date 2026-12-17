@@ -74,8 +74,14 @@ namespace PSXRacing.EditorTools
             if (plantMats.TryGetValue(key, out var got) && got != null) return got;
             var src = PlantLeafMat(group, season);
             if (src == null) return null;
-            var m = new Material(src) { name = src.name + "_" + tag };
+            // an asset (the city tree kit keeps references to it): made once, then copied over from its source each time
+            string path = MatDir + "/" + src.name + "_" + tag + ".mat";
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m == null) { m = new Material(src); AssetDatabase.CreateAsset(m, path); }
+            else m.CopyPropertiesFromMaterial(src);
+            m.shader = src.shader;
             set(m);
+            EditorUtility.SetDirty(m);
             return plantMats[key] = m;
         }
 
@@ -104,6 +110,45 @@ namespace PSXRacing.EditorTools
                 EditorUtility.SetDirty(m); n++;
             }
             Log($"City ground: Codex's Piedmont tile on {n} grass materials (2 m repeat)");
+        }
+
+        /// <summary>The kit is staged (tools/plants-kit.ps1).</summary>
+        internal static bool HasPlant(string form) => AssetDatabase.LoadAssetAtPath<GameObject>(PlantDir + "/Models/" + form + ".fbx") != null;
+        static bool EnvOn(string key, bool dflt) { var e = System.Environment.GetEnvironmentVariable(key); return string.IsNullOrEmpty(e) ? dflt : e != "0"; }
+
+        /// <summary>One of Codex's plants as a mesh-forest variant: his three levels, wood in slot 0 and leaf in slot 1, his own
+        /// season maps per dress [winter, spring, summer, fall, snow] (the game's leaf recolouring is off on them: _LeafMean.w 0,
+        /// no _LeafFall).</summary>
+        internal static MeshForest.Variant PlantVariant(string form, string[] seasons, System.Func<string, string, Material> leafFor = null)
+        {
+            string group = form.Substring(0, form.IndexOf('_'));
+            var v = LoadVariant(PlantDir + "/Models", form, PlantWoodMat(group), ".fbx");
+            if (v == null) return null;
+            if (v.mats.Length >= 2) for (int s = 0; s < v.mats.Length; s++) v.leafSub[s] = s == 1;
+            else for (int s = 0; s < v.mats.Length; s++) v.leafSub[s] = true;
+            v.leafDress = new Material[seasons.Length];
+            for (int d = 0; d < seasons.Length; d++) v.leafDress[d] = leafFor != null ? leafFor(group, seasons[d]) : PlantLeafMat(group, seasons[d]);
+            return v;
+        }
+
+        /// <summary>(plants-1217) CRAPE MYRTLES: Codex's in the places of the tinted grey willows (kit role Shrub; the willows'
+        /// names are kept, so round 3's vase forms and the far cards follow), in bloom in summer, red-orange in fall.
+        /// PSX_CITY_MYRTLE=0 = the willows.</summary>
+        internal static bool CityMyrtleOn => EnvOn("PSX_CITY_MYRTLE", true) && HasPlant("CrapeMyrtle_A");
+        internal static MeshForest.Variant CityMyrtle(int i) =>
+            PlantVariant("CrapeMyrtle_" + "ABCA"[(i - 1) & 3], new[] { "Winter", "Summer", "Pink", "Fall", "Winter" });
+
+        /// <summary>(plants-1217) THE WOOD'S EDGE: Codex's thicket in the places of the magnolia brush, his bramble in the cedar
+        /// brush's (a third of the brush), drawn low to 190 m as the brush was; the bramble's fall red a step down.
+        /// PSX_CITY_THICKET=0 = the owner's magnolia and cedar brush.</summary>
+        internal static bool CityThicketOn => EnvOn("PSX_CITY_THICKET", true) && HasPlant("Thicket_A") && HasPlant("Blackberry_A");
+        internal static MeshForest.Variant CityBrush(bool bramble)
+        {
+            var v = PlantVariant(bramble ? "Blackberry_B" : "Thicket_B", new[] { "Winter", "Summer", "Summer", "Fall", "Winter" },
+                                 (g, s) => PlantLeafMatFor(g, s, false));
+            if (v == null) return null;
+            v.maxDist = 190f; v.thin = 0.55f; v.shadows = false;
+            return v;
         }
 
         /// <summary>The stems' wood (StemWood, or StemMyrtle for the crape myrtle) with its roughness and AO where PSX/Lit reads them.</summary>
