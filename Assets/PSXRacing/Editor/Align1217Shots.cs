@@ -126,12 +126,58 @@ namespace PSXRacing.EditorTools
                 var forest = bare ? GameObject.Find("Track/Forest") : null;
                 if (forest != null) forest.SetActive(false);
                 if (mf != null && !bare) mf.DrawNow(cam);
+                if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("PSX_ALIGN_TREES")) && e.name.StartsWith("rail")) say(TreesInView(cam, mf, e.name, at, rot));
                 PSXScreenshotTool.Shot(cam, "al_" + def.id + "_" + e.name + "_" + tag, at, rot);
                 if (forest != null) forest.SetActive(true);
                 n++;
             }
             cam.fieldOfView = keep;
             say($"{tag} {n} frames of {def.id} {DateTime.Now:HH:mm:ss}");
+        }
+
+        /// <summary>What trees a frame holds near the eye (PSX_ALIGN_TREES): the crossed cards that are always drawn, the cards
+        /// that stand in for models MeshForest draws (hidden in the game while it does), and the models by kind.</summary>
+        static string TreesInView(Camera cam, MeshForest mf, string name, Vector3 at, Quaternion rot)
+        {
+            const float Reach = 130f;
+            var sb = new StringBuilder($"TREES IN VIEW {name}: eye {at.x:0.00} {at.y:0.00} {at.z:0.00}, facing {rot.eulerAngles.x:0.0} {rot.eulerAngles.y:0.0}, fov {cam.fieldOfView:0}, within {Reach:0} m\n");
+            bool In(Vector3 p, out Vector3 v) { v = cam.WorldToViewportPoint(p); return v.z > 1f && v.z < Reach && v.x > -0.3f && v.x < 1.3f && v.y > -0.5f && v.y < 2.2f; }
+            var forest = GameObject.Find("Track/Forest");
+            if (forest != null)
+                foreach (var mr in forest.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    var m = mr.GetComponent<MeshFilter>()?.sharedMesh; string nm = mr.name;
+                    if (m == null || nm.StartsWith("ForestCrowns") || nm.StartsWith("Crowns")) continue;
+                    var vs = m.vertices; var ls = new List<string>(); int count = 0;
+                    if (vs.Length > 400000 || (mr.bounds.ClosestPoint(at) - at).magnitude > Reach) continue;
+                    for (int i = 0; i + 7 < vs.Length; i += 8)
+                    {
+                        Vector3 c = Vector3.zero; float lo = float.MaxValue, hi = float.MinValue;
+                        for (int k = 0; k < 8; k++) { var w = mr.transform.TransformPoint(vs[i + k]); c += w / 8f; lo = Mathf.Min(lo, w.y); hi = Mathf.Max(hi, w.y); }
+                        if (!In(c, out var v)) continue;
+                        count++; if (v.z < 60f) ls.Add($"({c.x:0.0},{lo:0.0},{c.z:0.0}) {hi - lo:0.0} m tall, {v.z:0} m off, frame {v.x:0.00},{v.y:0.00}");
+                    }
+                    if (count > 0) sb.AppendLine($"  cards {nm} {(mr.enabled && mr.gameObject.activeInHierarchy ? "ENABLED" : "off")}: {count}" + (ls.Count > 0 && !nm.Contains("B_") ? "; " + string.Join("; ", ls) : ""));
+                }
+            if (mf != null && mf.inst != null)
+            {
+                var by = new SortedDictionary<string, int>(); var near = new List<(float z, string s)>();
+                for (int i = 0; i < mf.inst.Length; i++)
+                {
+                    var q = mf.inst[i]; int vi = (int)mf.instScaleVar[i].y; var va = mf.variants[vi]; float h = va.height * mf.instScaleVar[i].x;
+                    if (h < 3f) continue;
+                    Vector3 p = mf.transform.TransformPoint(new Vector3(q.x, q.y, q.z));
+                    if ((p - at).sqrMagnitude > Reach * Reach || !In(p + Vector3.up * h * 0.4f, out var v)) continue;
+                    string needles = va.conifer && va.leafDress != null && va.leafDress.Length > 1 && va.leafDress[1] != null ? " " + va.leafDress[1].name : "";
+                    string kind = (va.lods[0] != null ? va.lods[0].name : "?") + needles;
+                    by.TryGetValue(kind, out int c0); by[kind] = c0 + 1;
+                    if (va.conifer || v.z < 45f) near.Add((v.z, $"{kind} {h:0.0} m at ({p.x:0.0},{p.y:0.0},{p.z:0.0}), {v.z:0} m off, frame {v.x:0.00},{v.y:0.00}"));
+                }
+                foreach (var kv in by) sb.AppendLine($"  model {kv.Key}: {kv.Value}");
+                near.Sort((a, b) => a.z.CompareTo(b.z));
+                foreach (var t in near.GetRange(0, Mathf.Min(60, near.Count))) sb.AppendLine("    " + t.s);
+            }
+            return sb.ToString();
         }
 
         static int Wrap(TrackPath tp, int i) => tp.pointToPoint ? Mathf.Clamp(i, 0, tp.Count - 1) : ((i % tp.Count) + tp.Count) % tp.Count;

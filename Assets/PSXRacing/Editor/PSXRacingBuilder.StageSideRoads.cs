@@ -358,8 +358,8 @@ namespace PSXRacing.EditorTools
             float edge = BankEdgeAt(f.s0, f.s1, f.t, f.side), slope = Mathf.Clamp(edge / half, -0.05f, 0.05f);
             // a corner reaches metres along the race road, whose own grade is not the side road's: out there it stays on
             // the race road's surface carried on, and only the side road's own width takes the side road's height
-            float w = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.3f, 4f, dm)) * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, 3f, Mathf.Abs(lat) - sr.r.w * 0.5f)));
-            return Mathf.Lerp(road + slope * Mathf.Min(dm, 4f), own, w);
+            float w = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.95f, 4.5f, dm)) * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, 3f, Mathf.Abs(lat) - sr.r.w * 0.5f)));
+            return Mathf.Lerp(road + slope * Mathf.Clamp(dm - 0.95f, 0f, 3f), own, w);      // the race road's paved strip runs level for its first 0.95 m
         }
 
         /// <summary>From ForEachStageLatticeSample: the near lattice stays under every side road's pavement and shoulder.</summary>
@@ -567,7 +567,8 @@ namespace PSXRacing.EditorTools
                     // the race road's own cut stands there: the slope comes down behind its crest, never over its face
                     int cs = SideIx(fp.side), ci = fp.t < 0.5f ? fp.s0 : fp.s1;
                     bool cut = rsKind != null && rsKind[cs][ci] == Roadside.Cut && rsCutFaced != null && rsCutFaced[cs][ci] && rsFaceH[cs][ci] > 0.7f;
-                    if (fp.d < (cut ? Mathf.Min(d0 - 0.6f, half + CutCrestE(cs, ci) + 0.5f) : stop)) break;
+                    float crest = cut ? half + CutCrestE(cs, ci) + 0.5f : 0f;
+                    if (fp.d < (d0 > crest + 2.5f && cut ? crest : stop)) break;
                 }
                 end = m;
                 if (Y(m) <= Land(m) + 0.006f) { met = true; break; }
@@ -740,6 +741,19 @@ namespace PSXRacing.EditorTools
                             if (StageCorridor(q2.x, q2.z, half + 34f, out RoadFoot fm) && (fm.side != want || fm.d < half)) lIn = m; else lOut = m;
                         }
                         Vector3 pe = c + nn * lIn; pe.y = SideSurfaceY(sr, pe, at, lIn) + 0.004f; P[kin] = pe;
+                        // and one where the race road's paved strip ends, a metre out
+                        int kout = onRow[k] ? k + 1 : k, beyond = onRow[k] ? k + 2 : k - 1;
+                        float l2 = Mathf.Lerp(-hwL, hwR, kout / (float)across);
+                        if (beyond >= 0 && beyond <= across && !onRow[beyond] && StageCorridor(P[kout].x, P[kout].z, half + 34f, out RoadFoot f2) && f2.d > half + 1.15f)
+                        {
+                            float lo2 = lIn, hi2 = l2;
+                            for (int it = 0; it < 8; it++)
+                            {
+                                float m = (lo2 + hi2) * 0.5f; Vector3 q2 = c + nn * m;
+                                if (StageCorridor(q2.x, q2.z, half + 34f, out RoadFoot fm) && fm.d < half + 1f) lo2 = m; else hi2 = m;
+                            }
+                            Vector3 po = c + nn * lo2; po.y = SideSurfaceY(sr, po, at, lo2) + 0.004f; P[kout] = po;
+                        }
                         k++;
                     }
                 if (firstRow < 0) firstRow = q;
