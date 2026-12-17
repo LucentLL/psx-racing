@@ -117,6 +117,13 @@ namespace PSXRacing.EditorTools
                     sr.n[i] = new Vector3(t.z, 0f, -t.x);                                   // right of the way out
                     if (i > 0) sr.len += PlanDist(sr.c[i], sr.c[i - 1]);
                 }
+                // the road going on past the route's end starts square with the route's own last ring, whatever way it then
+                // bends: no wedge open between the two
+                if (r.cont != 0 && stageRight != null && sr.Count > 4)
+                {
+                    Vector3 own = r.cont == 2 ? stageRight[stageRight.Length - 1] : -stageRight[0]; own.y = 0f; own.Normalize();
+                    sr.n[0] = own; sr.n[1] = Vector3.Lerp(own, sr.n[1], 0.35f).normalized; sr.n[2] = Vector3.Lerp(own, sr.n[2], 0.75f).normalized;
+                }
                 bool wide = r.cls == "trunk" || r.cls == "primary" || r.cls == "secondary" || r.cls == "tertiary";
                 float corner = r.cls == "track" ? 3f : r.cls == "service" ? (r.w < 4f ? 4f : 5.5f) : wide ? 9f : 7f;
                 sr.corner = corner * Mathf.Clamp(r.angle / 70f, 0.35f, 1f);
@@ -660,7 +667,7 @@ namespace PSXRacing.EditorTools
             string id = "SideRoad_" + r.ToString("00");
             float half = RoadWidth * 0.5f;
             // over the race road's edge line; a gravel road stops at the tarmac and the line runs on past it
-            float ov = R.gravel == 1 ? 0f : StageEdgeLinesAt(R.st) ? Mathf.Max(shoulderM, 0.1f) + 0.24f : 0.12f;
+            float ov = R.gravel == 1 ? 0f : StageEdgeLinesAt(R.st) ? Mathf.Max(shoulderM, 0.1f) + 0.36f : 0.14f;
             var top = new SideBuf(); var skirt = new SideBuf(); var lines = new SideBuf();
             const int across = 6;
             float mouthM = half * 3.5f + sr.corner + 6f;
@@ -718,6 +725,23 @@ namespace PSXRacing.EditorTools
                     if (k == 0) edge0 = on; if (k == across) edge1 = on;
                 }
                 if (!any) { if (firstRow >= 0 && near2) break; continue; }
+                // a point of the row on the race road's very edge: across it the surface breaks (a bank, then a shoulder that
+                // falls), and one straight span over the break let the edge line show through
+                if (R.cont == 0)
+                    for (int k = 0; k < across; k++)
+                    {
+                        if (onRow[k] == onRow[k + 1]) continue;
+                        int kin = onRow[k] ? k : k + 1, more = onRow[k] ? k - 1 : k + 2;
+                        if (more < 0 || more > across || !onRow[more]) continue;
+                        float lIn = Mathf.Lerp(-hwL, hwR, kin / (float)across), lOut = Mathf.Lerp(-hwL, hwR, (onRow[k] ? k + 1 : k) / (float)across), want = near1 ? R.side : R.side2;
+                        for (int it = 0; it < 8; it++)
+                        {
+                            float m = (lIn + lOut) * 0.5f; Vector3 q2 = c + nn * m;
+                            if (StageCorridor(q2.x, q2.z, half + 34f, out RoadFoot fm) && (fm.side != want || fm.d < half)) lIn = m; else lOut = m;
+                        }
+                        Vector3 pe = c + nn * lIn; pe.y = SideSurfaceY(sr, pe, at, lIn) + 0.004f; P[kin] = pe;
+                        k++;
+                    }
                 if (firstRow < 0) firstRow = q;
                 lastRow = q;
                 rowDm[q] = R.cont != 0 ? 30f : DmAt(at);
