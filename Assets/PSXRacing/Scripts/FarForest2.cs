@@ -129,12 +129,10 @@ namespace PSXRacing
 
         public static void Push()
         {
-            // (foliage-look 12-17: the new mountains take this round's uneven card edge, not its canopy)
-            bool fol = FoliageLook.Active && !on;
-            Shader.SetGlobalFloat(OnId, on || fol ? 1f : 0f);
+            Shader.SetGlobalFloat(OnId, on ? 1f : 0f);
             Shader.SetGlobalVector(TexId, Tex);
-            Shader.SetGlobalVector(CardId, fol ? new Vector4(120f, Card.y, Card.z, Card.w) : Card);
-            Shader.SetGlobalVector(EdgeId, fol ? new Vector4(220f, Edge.y, Edge.z, Edge.w) : Edge);
+            Shader.SetGlobalVector(CardId, Card);
+            Shader.SetGlobalVector(EdgeId, Edge);
             PushDress(SeasonDress.AppliedDress);
         }
     }

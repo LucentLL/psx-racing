@@ -806,8 +806,8 @@ Shader "PSX/Lit"
             float _HorizonShell;
             #define FOL_LW          float3(0.2126, 0.7152, 0.0722)
             #define FOL_SHELL_TOP   22.0    // the tallest far crown (m over the land)
-            #define FOL_RISE_FROM   1250.0  // the far crowns stand up over this stretch, behind the tree cards
-            #define FOL_RISE_TO     1950.0
+            #define FOL_RISE_FROM   1400.0  // the far crowns stand up over this stretch, behind the tree cards
+            #define FOL_RISE_TO     1900.0
             #define FOL_CARD        0.76    // a far card's light to its mesh's (measured: FoliageLookShots' table)
             #define FOL_PX          3.5     // a far crown spans at least this many pixels (bigger groups farther out)
 
@@ -1945,9 +1945,11 @@ Shader "PSX/Lit"
                 {
                     float folD = length(mul(unity_ObjectToWorld, v.vertex).xyz - _WorldSpaceCameraPos);
                     float folR = smoothstep(FOL_RISE_FROM, FOL_RISE_TO, folD) * (1.0 - smoothstep(_PSXFol.z * 0.75, _PSXFol.z, folD));
-                    folLift = v.color.a * FOL_SHELL_TOP * folR;
+                    // (the crowns come UP OUT OF the land whole, tops first: squeezed flat they floated over a bare bank as
+                    // flecks, at full width they lay on it as stripes; color.r 0 = land under a lake, where none stand)
+                    folLift = v.color.a * FOL_SHELL_TOP - (1.0 - folR * v.color.r) * (FOL_SHELL_TOP + 2.0);
                     v.vertex.y += folLift;
-                    if (_PSXFol.x < 0.5 || folR < 0.03) v.vertex.xyz = float3(0.0, 0.0, 0.0);
+                    if (_PSXFol.x < 0.5 || folR < 0.01) v.vertex.xyz = float3(0.0, 0.0, 0.0);
                 }
             #ifdef PSX_LODFADE
                 {
@@ -2342,7 +2344,7 @@ Shader "PSX/Lit"
                 // object by its origin (the tile root's corner; a prop at its
                 // lot), a proxy or skyline copy by its building's tile (UV2)
                 o.tileUV = float3(0.0, 0.0, 1.0);
-                if (_HorizonShell > 0.5) o.tileUV.xy = float2(v.color.a * FOL_SHELL_TOP, folLift);
+                if (_HorizonShell > 0.5) o.tileUV.x = v.color.a * FOL_SHELL_TOP;
                 if (_TileFade > 0.5)
                 {
                     float2 tl = floor(float2(unity_ObjectToWorld._m03, unity_ObjectToWorld._m23) / 256.0 + 1e-5);
@@ -2877,10 +2879,8 @@ Shader "PSX/Lit"
                         float fC0 = 9.0 * exp2(fLi);
                         float fH = fShell ? i.tileUV.x : -1.0;
                         float4 fRes = float4(0.0, 0.0, 0.0, 0.0), fFoot = float4(0.0, 1.0, 0.0, fC0);
-                        // (a crown half risen is a small crown: at full width its low shells lay on a bank as stripes)
-                        float fGrow = fShell ? lerp(0.25, 1.0, saturate(i.tileUV.y / max(i.tileUV.x, 0.1))) : 1.0;
-                        PSXFolCrownAt(i.wpos.xz, fC0, fH, fGrow * (1.0 - smoothstep(0.55, 1.0, fLf)), fRes, fFoot);
-                        [branch] if (fLf > 0.0) PSXFolCrownAt(i.wpos.xz, fC0 * 2.0, fH, fGrow * smoothstep(0.0, 0.6, fLf), fRes, fFoot);
+                        PSXFolCrownAt(i.wpos.xz, fC0, fH, 1.0 - smoothstep(0.55, 1.0, fLf), fRes, fFoot);
+                        [branch] if (fLf > 0.0) PSXFolCrownAt(i.wpos.xz, fC0 * 2.0, fH, smoothstep(0.0, 0.6, fLf), fRes, fFoot);
                         if (fShell) clip(min(fRes.w - 1e-4, frac(fRes.z * 7.77 + 0.2) - fRk * 1.3));
                         // the share of this land pixel the shells stand over: what shows between them is the shade under the crowns
                         float fUnder = fShell || _PSXFol.z <= 0.0 ? 0.0 : smoothstep(FOL_RISE_FROM, FOL_RISE_TO, fD) * (1.0 - smoothstep(_PSXFol.z * 0.75, _PSXFol.z, fD));

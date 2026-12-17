@@ -92,7 +92,6 @@ namespace PSXRacing
             for (int i = 0; i < 8; i++) p[i] = Pal[i].linear;
             Shader.SetGlobalVectorArray(PalId, p);
             RainLook.Push();     // (the crown light on every leaf)
-            FarForest2.Push();   // (the cards' uneven far edge)
         }
 
         // ---- the sheets' own brightness --------------------------------------------------------------------------
@@ -163,7 +162,7 @@ namespace PSXRacing
     /// 21 m over the land, each cut by PSX/Lit to the crowns that stand that high (_HorizonShell): crowns in front of
     /// crowns on a slope, a broken treeline on a ridge. One renderer a land chunk, built from the stage's own horizon
     /// chunks when its dress goes on (no scene build), PC only, no shadow. They rise with distance behind the cards
-    /// (1.25 to 1.95 km: no pop) and sink away before <see cref="ReachM"/>, where a crown is under two pixels tall.
+    /// (1.4 to 1.9 km, out of the land: no pop) and sink away before <see cref="ReachM"/>, where a crown is under two pixels tall.
     /// </summary>
     public static class FarCrowns
     {
@@ -218,6 +217,10 @@ namespace PSXRacing
             foreach (var tp in Object.FindObjectsByType<TrackPath>(FindObjectsInactive.Include))
                 for (int i = 0; i < tp.Count; i += 8) { if (!have) { route = new Bounds(tp.GetPoint(i), Vector3.zero); have = true; } else route.Encapsulate(tp.GetPoint(i)); }
             if (!have) return;
+            // the lakes: level water; the land under it carries no crowns (they would stand out of the water)
+            lakes.Clear();
+            foreach (var r in Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude))
+                if (r.enabled && r.sharedMaterial != null && r.sharedMaterial.shader != null && r.sharedMaterial.shader.name.Contains("Water") && r.bounds.size.y < 3f && r.bounds.size.x * r.bounds.size.z > 2500f) lakes.Add(r.bounds);
             int verts = 0, skipped = 0;
             foreach (var r in Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude))
             {
@@ -230,7 +233,7 @@ namespace PSXRacing
                 var mf = r.GetComponent<MeshFilter>();
                 var src = mf != null ? mf.sharedMesh : null;
                 if (src == null || r.isPartOfStaticBatch || !src.isReadable) { skipped++; continue; }
-                var mesh = Shells(src);
+                var mesh = Shells(src, r.transform);
                 if (mesh == null) continue;
                 meshes.Add(mesh);
                 var go = new GameObject(r.name + "_FarCrowns") { layer = layer, hideFlags = HideFlags.DontSave };
@@ -244,23 +247,33 @@ namespace PSXRacing
                 pairs.Add((r, s));
                 verts += mesh.vertexCount;
             }
-            Last = $"{pairs.Count} land chunks, {verts} vertices in {Heights.Length} shells, {skipped} chunks without a readable mesh, {(Time.realtimeSinceStartup - t0) * 1000f:0} ms";
+            Last = $"{pairs.Count} land chunks, {verts} vertices in {Heights.Length} shells, {skipped} chunks without a readable mesh, {lakes.Count} level waters, {(Time.realtimeSinceStartup - t0) * 1000f:0} ms";
             if (pairs.Count > 0 || skipped > 0) Debug.Log("[FarCrowns] " + Last);
         }
 
-        static Mesh Shells(Mesh src)
+        static readonly List<Bounds> lakes = new List<Bounds>();
+        static bool UnderWater(Vector3 w)
+        {
+            foreach (var b in lakes)
+                if (w.y < b.max.y + 0.3f && w.x > b.min.x - 30f && w.x < b.max.x + 30f && w.z > b.min.z - 30f && w.z < b.max.z + 30f) return true;
+            return false;
+        }
+
+        static Mesh Shells(Mesh src, Transform at)
         {
             var v = src.vertices; var n = src.normals; var t = src.triangles;
             if (v.Length == 0 || t.Length == 0 || n.Length != v.Length) return null;
             int K = Heights.Length;
             var vs = new Vector3[v.Length * K]; var ns = new Vector3[v.Length * K]; var cs = new Color32[v.Length * K]; var ts = new int[t.Length * K];
+            bool[] wet = null;
+            if (lakes.Count > 0) { wet = new bool[v.Length]; for (int i = 0; i < v.Length; i++) wet[i] = UnderWater(at.TransformPoint(v[i])); }
             for (int k = 0; k < K; k++)
             {
                 // the tallest first: what stands in front is drawn first
                 var c = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(Heights[K - 1 - k] / 22f * 255f));
                 System.Array.Copy(v, 0, vs, k * v.Length, v.Length);
                 System.Array.Copy(n, 0, ns, k * v.Length, v.Length);
-                for (int i = 0; i < v.Length; i++) cs[k * v.Length + i] = c;
+                for (int i = 0; i < v.Length; i++) cs[k * v.Length + i] = wet != null && wet[i] ? new Color32(0, 255, 255, c.a) : c;
                 for (int i = 0; i < t.Length; i++) ts[k * t.Length + i] = t[i] + k * v.Length;
             }
             var m = new Mesh { name = src.name + "_FarCrowns", hideFlags = HideFlags.DontSave, indexFormat = vs.Length > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16 };
