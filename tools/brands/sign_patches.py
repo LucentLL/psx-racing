@@ -157,7 +157,7 @@ FACADES = {
             L((436, 698, 587, 722), 'SALON', 'GILSANUB.TTF', BLACK)]),
         dict(rect=(602, 642, 832, 711), lines=[
             L((612, 656, 822, 700), 'BURGERS', 'COOPBL.TTF', RED)]),
-        dict(rect=(684, 628, 768, 644), bg=(236, 190, 60), thr=60),
+        dict(rect=(662, 609, 768, 689), bg=(236, 190, 60), thr=60, ellipse=True),
         dict(rect=(602, 712, 832, 732), lines=[
             L((610, 715, 824, 729), 'FRIES  -  SHAKES  -  HOT DOGS', 'arialbd.ttf', WHITE)]),
     ],
@@ -204,6 +204,9 @@ FACADES = {
     ],
     # PS-09
     'building_14.png': [
+        # the round tattoo-shop logo had its own lettering round a spade
+        dict(rect=(168, 660, 259, 755), bg=(30, 30, 32), thr=60, disc=(226, 222, 208), rim=(40, 40, 44), lines=[
+            L((180, 697, 247, 718), 'TATTOO', 'BRLNSB.TTF', BLACK)]),
         dict(rect=(471, 671, 779, 728), lines=[
             L((490, 674, 760, 708), 'Hair Studio', 'BRUSHSCI.TTF', BLACK, h=1.0),
             L((520, 711, 730, 725), 'CUTS  -  COLOR  -  STYLE', 'georgia.ttf', BLACK)]),
@@ -221,8 +224,8 @@ FACADES = {
     'building_20.png': [
         dict(rect=(196, 578, 780, 636), lines=[
             L((215, 583, 761, 632), 'BEER  *  WINE  *  ICE', 'impact.ttf', RED)]),
-        dict(rect=(236, 566, 266, 580), bg=(225, 222, 214), thr=50),
-        dict(rect=(236, 634, 266, 646), thr=50),
+        dict(rect=(236, 560, 268, 582), clone=(-32, 0)),
+        dict(rect=(236, 630, 268, 650), clone=(-32, 0)),
         dict(rect=(312, 708, 410, 886), solid=(186, 40, 46), lines=[
             L((322, 760, 400, 790), 'COLD', 'impact.ttf', WHITE),
             L((322, 800, 400, 830), 'BEER', 'impact.ttf', WHITE)]),
@@ -278,4 +281,45 @@ TINS = [
     ((139, 416, 195, 494), (40, 40, 44), (236, 196, 70), ['HOT', 'DOGS'], ['impact.ttf'] * 2),
     ((204, 416, 245, 492), (214, 70, 50), (244, 230, 196), ['PIE', '10c'], ['COOPBL.TTF'] * 2),
     ((365, 412, 471, 493), (60, 120, 130), (244, 226, 170), ['CHEESE', 'BURGERS'], ['COOPBL.TTF'] * 2),
+]
+
+
+# Props whose labels imitated real soft-drink or flour marks (BRANDS-1217 round 2).
+_LS = 'Assets/PSXRacing/Art/LifeSim/'
+BROWN = (92, 48, 26)
+PROPS = [
+    ([_LS + 'Pizzeria/Textures/Can_Soda.png', _LS + 'PizzeriaScene/Textures/Can_Soda.png'], 'cola_cans'),
+    ([_LS + 'Groceries/Sodas2L.png'], [
+        dict(rect=(0, 70, 63, 141), solid=(206, 164, 58), lines=[
+            L((4, 92, 59, 118), 'COLA', 'COOPBL.TTF', BROWN, wear=0.1)]),
+        dict(rect=(66, 70, 127, 126), solid=(236, 236, 214), lines=[
+            L((69, 84, 124, 96), 'LEMON', 'arialbd.ttf', GREEN, wear=0.1),
+            L((69, 100, 124, 112), 'LIME', 'arialbd.ttf', GREEN, wear=0.1)]),
+        dict(rect=(130, 105, 190, 212), thr=60, lines=[
+            L((133, 140, 187, 156), 'GINGER', 'arialbd.ttf', GREEN, wear=0.1),
+            L((133, 162, 187, 178), 'ALE', 'arialbd.ttf', GREEN, wear=0.1)]),
+        dict(rect=(194, 90, 254, 150), thr=50, lines=[
+            L((197, 110, 251, 130), 'SODA', 'arialbd.ttf', WHITE, wear=0.1)]),
+    ]),
+    ([_LS + 'House/Textures/Bottle.png'], [
+        dict(rect=r, solid=(222, 206, 160), lines=[
+            L((r[0] + 3, r[1] + 6, r[2] - 3, r[1] + 17), 'ROOT', 'ROCKEB.TTF', BROWN, wear=0.1),
+            L((r[0] + 3, r[1] + 19, r[2] - 3, r[3] - 5), 'BEER', 'ROCKEB.TTF', BROWN, wear=0.1)])
+        for r in [(2, 127, 59, 157), (64, 127, 121, 157), (125, 127, 157, 157), (161, 127, 194, 157)]
+    ]),
+    ([_LS + 'Burger/Textures/Soda_fountain.png'], [
+        dict(rect=(137, 474, 167, 511), solid=BROWN, lines=[
+            L((139, 486, 165, 498), 'COLA', 'arialbd.ttf', CREAM, wear=0.1)]),
+        dict(rect=(66, 476, 94, 510), thr=50, lines=[
+            L((68, 482, 92, 492), 'LEMON', 'arialbd.ttf', GREEN, wear=0.1),
+            L((68, 495, 92, 505), 'LIME', 'arialbd.ttf', GREEN, wear=0.1)]),
+    ]),
+    ([_LS + 'Pizzeria/Textures/Flour.png', _LS + 'PizzeriaScene/Textures/Flour.png'], [
+        dict(rect=(136, 66, 191, 98), thr=45, lines=[
+            L((140, 80, 187, 94), 'BAKERS', 'arialbd.ttf', BLUE, wear=0.1)]),
+        dict(rect=(134, 128, 192, 198), thr=45, lines=[
+            L((138, 140, 188, 160), 'FLOUR', 'ROCKEB.TTF', BLUE, wear=0.1),
+            L((138, 166, 188, 175), 'ALL PURPOSE', 'arialbd.ttf', RED, wear=0.1),
+            L((138, 182, 188, 190), '25 LB', 'arialbd.ttf', BLUE, wear=0.1)]),
+    ]),
 ]

@@ -34,7 +34,7 @@ from scipy import ndimage
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.normpath(os.path.join(HERE, '..', '..'))
 sys.path.insert(0, HERE)
-from sign_patches import DECO, FACADES, PACK_COMMIT, TINS  # noqa: E402
+from sign_patches import DECO, FACADES, PACK_COMMIT, PROPS, TINS  # noqa: E402
 
 TEX_DIRS = ['Assets/PSXRacing/Art/LifeSim/Pizzeria/Textures',
             'Assets/PSXRacing/Art/LifeSim/PizzeriaScene/Textures']
@@ -42,10 +42,10 @@ FONT_DIR = os.path.join(os.environ.get('WINDIR', r'C:\Windows'), 'Fonts')
 SS = 4  # text supersampling
 
 
-def load_original(name, src):
+def load_original(name, src, dirs=None):
     if src:
         return Image.open(os.path.join(src, name)).convert('RGBA')
-    for d in reversed(TEX_DIRS):  # PizzeriaScene holds every facade
+    for d in (dirs or list(reversed(TEX_DIRS))):  # PizzeriaScene holds every facade
         try:
             blob = subprocess.check_output(
                 ['git', '-c', 'safe.directory=*', '-C', REPO, 'show', f'{PACK_COMMIT}:{d}/{name}'],
@@ -80,6 +80,10 @@ def fill_holes(img, known):
 
 def clear_sign(rgb, rect, p, rng):
     x0, y0, x1, y1 = rect
+    if 'clone' in p:  # copy a clean neighbouring patch (frame + wall) over a scar
+        dx, dy = p['clone']
+        rgb[y0:y1, x0:x1] = rgb[y0 + dy:y1 + dy, x0 + dx:x1 + dx]
+        return None
     reg = rgb[y0:y1, x0:x1].copy()
     if 'solid' in p:
         base = np.ones_like(reg) * np.array(p['solid'], np.float32)[None, None]
@@ -104,6 +108,20 @@ def clear_sign(rgb, rect, p, rng):
         resid = (reg - ndimage.gaussian_filter(reg, (1.5, 1.5, 0)))[known]
         grain_sd = float(np.clip(resid.std() if resid.size > 50 else 3.0, 1.5, 7.0))
     bg = bg + rng.normal(0, grain_sd, bg.shape[:2])[..., None]
+    if p.get('ellipse') or 'disc' in p:
+        h, w = y1 - y0, x1 - x0
+        yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+        rr = np.sqrt(((xx + 0.5 - w / 2) / (w / 2)) ** 2 + ((yy + 0.5 - h / 2) / (h / 2)) ** 2)
+    if p.get('ellipse'):  # only inside the oval (an arched sign top)
+        m = np.clip((1 - rr) * min(w, h) / 2, 0, 1)[..., None]
+        bg = reg * (1 - m) + bg * m
+    if 'disc' in p:  # a new round sign on the cleared wall: face + rim
+        r_px = rr * min(w, h) / 2
+        R = min(w, h) / 2 - 1
+        face = np.clip(R - 3 - r_px, 0, 1)[..., None]
+        rim = np.clip(R - r_px, 0, 1)[..., None] * (1 - face)
+        bg = bg * (1 - face - rim) + np.array(p['disc'], np.float32) * face + np.array(p.get('rim', (30, 30, 30)), np.float32) * rim
+        bg = bg + rng.normal(0, 3, bg.shape[:2])[..., None] * face
     rgb[y0:y1, x0:x1] = bg
     return bg
 
@@ -235,6 +253,28 @@ def make_tins(img, seed):
     return Image.fromarray(rgba.round().astype(np.uint8), 'RGBA')
 
 
+def cola_cans(img):
+    """Can_Soda.png: the red cans with a white wave imitate a real cola's dress.
+    Red becomes root-beer brown and the wave (white with red above and below
+    it) becomes a plain gold band, so no can reads as the real one."""
+    a = np.asarray(img, np.float32).copy()
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    red = (r > 110) & (r > g * 2.6) & (r > b * 2.2)
+    white = (np.minimum(np.minimum(r, g), b) > 175) & (np.max(a[..., :3], -1) - np.min(a[..., :3], -1) < 40)
+    k = 7
+    up = ndimage.maximum_filter(red, footprint=np.r_[np.ones(k), np.zeros(k + 1)][:, None].astype(bool))
+    dn = ndimage.maximum_filter(red, footprint=np.r_[np.zeros(k + 1), np.ones(k)][:, None].astype(bool))
+    wave = white & up & dn
+    # the anti-aliased red rim round each red island goes brown too
+    red = red | (ndimage.binary_dilation(red, iterations=2) & (r > 80) & (r > g * 1.4) & (r > b * 1.4))
+    lum = (r * 0.5 + g * 0.3 + b * 0.2)[..., None] / 140.0
+    brown = np.array([92, 48, 26], np.float32) * np.clip(lum, 0.55, 1.4)
+    gold = np.array([214, 168, 64], np.float32) * np.clip(a[..., :3].mean(-1, keepdims=True) / 235.0, 0.6, 1.1)
+    a[..., :3] = np.where(red[..., None], brown, a[..., :3])
+    a[..., :3] = np.where(wave[..., None], gold, a[..., :3])
+    return Image.fromarray(np.clip(a, 0, 255).round().astype(np.uint8), 'RGBA'), int(red.sum()), int(wave.sum())
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--src', help='folder with the untouched pack pictures (default: git at PACK_COMMIT)')
@@ -269,6 +309,30 @@ def main():
             sh.paste(old.convert('RGB').resize((1024, 1024), Image.NEAREST), (0, 0))
             sh.paste(new.convert('RGB').resize((1024, 1024), Image.NEAREST), (1054, 0))
             sh.save(os.path.splitext(a.sheet)[0] + '_tins.jpg', quality=92)
+    if not a.only or 'props' in a.only:
+        prop_pairs = []
+        for paths, spec in PROPS:
+            name = os.path.basename(paths[0])
+            old = load_original(name, a.src, [os.path.dirname(p) for p in paths])
+            if spec == 'cola_cans':
+                new, nr, nw = cola_cans(old)
+                print('recoloured', name, nr, 'red px,', nw, 'wave px')
+            else:
+                new = repaint(old, spec, 1300 + len(prop_pairs))
+                print('relabelled', name, len(spec), 'labels')
+            if not a.dry:
+                for p in paths:
+                    new.save(os.path.join(REPO, p), optimize=True)
+            prop_pairs.append((name, old, new))
+        if a.sheet:
+            T = 512
+            sh = Image.new('RGB', (T * 2 + 20, (T + 20) * len(prop_pairs)), (24, 24, 24))
+            for i, (name, old, new) in enumerate(prop_pairs):
+                y = i * (T + 20)
+                ImageDraw.Draw(sh).text((4, y + 4), name + '   OLD | NEW', fill=(255, 230, 0))
+                sh.paste(old.convert('RGB').resize((T, T), Image.NEAREST), (0, y + 20))
+                sh.paste(new.convert('RGB').resize((T, T), Image.NEAREST), (T + 20, y + 20))
+            sh.save(os.path.splitext(a.sheet)[0] + '_props.jpg', quality=90)
     if a.sheet and pairs:
         rows = []
         for name, old, new, spec in pairs:
