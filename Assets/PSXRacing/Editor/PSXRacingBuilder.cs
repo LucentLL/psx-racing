@@ -2211,7 +2211,7 @@ namespace PSXRacing.EditorTools
             // How long since this venue was resurfaced: the city's own hash on
             // the first waypoint, so a circuit and the streets outside it are
             // aged by the same rule and the answer is the same on every build.
-            bool fresh = pts.Count > 0 && CityMeshes.IsFresh(new Vector2(pts[0].x, pts[0].z));
+            bool fresh = pts.Count > 0 && StageFresh(pts);
             var tarmacSurf = fresh ? CityMeshes.Surface.AsphaltNew : CityMeshes.Surface.AsphaltOld;
             var deckSurf = fresh ? CityMeshes.Surface.ConcreteNew : CityMeshes.Surface.ConcreteOld;
 

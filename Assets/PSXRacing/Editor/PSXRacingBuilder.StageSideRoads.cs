@@ -54,7 +54,10 @@ namespace PSXRacing.EditorTools
         const float SideHashCell = 12f;
         static List<SideRoad> sideRoads;
         static Dictionary<long, List<(int r, int i)>> sideHash;
-        static bool[][] sideMouth;
+        /// <summary>Per side and station: a side road's pavement lies within 12 m of the tarmac's edge there (no cut face);
+        /// within 3 m of it (no rail, no fall or water warrant). Between the two a rail the fall asks for stands between
+        /// the roads, as it does on the real ones.</summary>
+        static bool[][] sideMouth, sideGap;
 
         static bool SideRoadsOn => Environment.GetEnvironmentVariable("PSX_SIDEROADS") != "0";
         static long SideKey(int cx, int cz) => ((long)cx << 32) ^ (uint)cz;
@@ -112,7 +115,7 @@ namespace PSXRacing.EditorTools
 
             // the stations each mouth needs open: every one whose roadside (12 m out) the pavement and its corners cross
             int n = stageWp.Count, open = 0, named = 0; float half = RoadWidth * 0.5f, km = 0f;
-            sideMouth = new[] { new bool[n], new bool[n] };
+            sideMouth = new[] { new bool[n], new bool[n] }; sideGap = new[] { new bool[n], new bool[n] };
             foreach (var sr in sideRoads)
             {
                 km += sr.len / 1000f;
@@ -127,6 +130,7 @@ namespace PSXRacing.EditorTools
                         if (!StageCorridor(p.x, p.z, half + 12f, out RoadFoot ft) || ft.d < half - 0.5f) continue;
                         int s = SideIx(ft.side);
                         sideMouth[s][ft.s0] = true; sideMouth[s][ft.s1] = true;
+                        if (ft.d < half + 3f) { sideGap[s][ft.s0] = true; sideGap[s][ft.s1] = true; }
                     }
                 }
             }
@@ -134,10 +138,24 @@ namespace PSXRacing.EditorTools
                 for (int i = 0; i < n; i++)      // one station between two open ones is no roadside of its own
                 {
                     if (!sideMouth[s][i] && sideMouth[s][WrapIdx(i - 1, n)] && sideMouth[s][WrapIdx(i + 1, n)]) sideMouth[s][i] = true;
-                    if (sideMouth[s][i]) open++;
+                    if (!sideGap[s][i] && sideGap[s][WrapIdx(i - 1, n)] && sideGap[s][WrapIdx(i + 1, n)]) sideGap[s][i] = true;
+                    if (sideGap[s][i]) open++;
                 }
             Log($"Stage side roads: {sideRoads.Count} roads meet the route ({named} named, {km:0.0} km), {open} station-sides of roadside left open for their mouths (PSX_SIDEROADS).");
         }
+
+        /// <summary>How old a venue's blacktop is comes out of a hash of its first waypoint (CityMeshes.IsFresh), so a line
+        /// laid a hand's breadth over would have repaved the mountain. The stages laid again (align.mjs) keep the first
+        /// waypoint they were aged by.</summary>
+        static readonly Dictionary<string, Vector2> StageAgeSeeds = new Dictionary<string, Vector2>
+        {
+            { "BlowingRock", new Vector2(1276.75f, 372.07f) }, { "LittleSwitzerland", new Vector2(1894.49f, 251.53f) },
+            { "SwissNC226A", new Vector2(-238.75f, 2009.98f) }, { "GillespieGap", new Vector2(265.95f, -3022.23f) },
+            { "MtMitchell", new Vector2(-343.66f, -3020.67f) }, { "BeechGap", new Vector2(114.16f, 3500.68f) },
+            { "ChimneyRock", new Vector2(-378.36f, 730.27f) }, { "BlueRidge", new Vector2(2472.6f, 884.29f) },
+        };
+        static bool StageFresh(List<Vector3> pts) =>
+            CityMeshes.IsFresh(track != null && StageAgeSeeds.TryGetValue(track.id, out Vector2 seed) ? seed : new Vector2(pts[0].x, pts[0].z));
 
         static float PlanDist(Vector3 a, Vector3 b) => Mathf.Sqrt((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z));
 
@@ -269,8 +287,8 @@ namespace PSXRacing.EditorTools
             }
         }
 
-        /// <summary>Is this station's side a side road's mouth (no face, no rail, no fall warrant there)?</summary>
-        internal static bool SideMouthAt(int s, int i) => sideMouth != null && i >= 0 && i < sideMouth[s].Length && sideMouth[s][i];
+        /// <summary>Is this station's side a side road's mouth (no rail, no fall warrant there)?</summary>
+        internal static bool SideMouthAt(int s, int i) => sideGap != null && i >= 0 && i < sideGap[s].Length && sideGap[s][i];
 
         /// <summary>Does the road itself go on past this end of the route (no end pad there)?</summary>
         static bool SideRoadGoesOn(int end)
@@ -285,16 +303,19 @@ namespace PSXRacing.EditorTools
             if (sideMouth == null) return;
             for (int s = 0; s < 2; s++)
                 for (int i = 0; i < sideMouth[s].Length; i++)
-                    if (sideMouth[s][i]) { cut[s][i] = false; critical[s][i] = false; water[s][i] = false; }
+                {
+                    if (sideMouth[s][i]) cut[s][i] = false;
+                    if (sideGap[s][i]) { critical[s][i] = false; water[s][i] = false; }
+                }
         }
 
         /// <summary>From the plan's laying: no rail across a mouth, whatever asked for it (a deck keeps its
         /// parapet, its approach rail and a tunnel mouth's: no side road joins within 20 m of either).</summary>
         static void SideMouthRails(int s, bool[] want, byte[] reason)
         {
-            if (sideMouth == null) return;
+            if (sideGap == null) return;
             for (int i = 0; i < want.Length; i++)
-                if (want[i] && sideMouth[s][i] && reason[i] != 1 && reason[i] != 4 && reason[i] != 5) { want[i] = false; reason[i] = 0; }
+                if (want[i] && sideGap[s][i] && reason[i] != 1 && reason[i] != 4 && reason[i] != 5) { want[i] = false; reason[i] = 0; }
         }
 
         /// <summary>Asked by StageKeepOut: nothing grows on a side road, its shoulders, or in the corners a driver looks
@@ -326,7 +347,7 @@ namespace PSXRacing.EditorTools
             Physics.SyncTransforms();
             var root = new GameObject("SideRoads");
             root.transform.SetParent(parent, false);
-            bool fresh = pts.Count > 0 && CityMeshes.IsFresh(new Vector2(pts[0].x, pts[0].z));
+            bool fresh = pts.Count > 0 && StageFresh(pts);
             // the race road's own blacktop and paint: its grain without the lines, its yellow and its white
             string road = EnsureTrackRoadTex(RoadWidth, false, fresh ? CityMeshes.Surface.AsphaltNew : CityMeshes.Surface.AsphaltOld, true);
             var asphalt = MakeMat(MeshPrefix + "SideAsphalt", SidePlainTex(road, out sideYellowU, out sideWhiteU), affine: 0f, wet: WetAsphalt);
