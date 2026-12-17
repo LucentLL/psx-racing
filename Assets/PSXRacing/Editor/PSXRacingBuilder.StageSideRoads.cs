@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using UnityEditor;
 using UnityEngine;
 using PSXRacing.City;
 
@@ -287,12 +288,13 @@ namespace PSXRacing.EditorTools
                     if (sideMouth[s][i]) { cut[s][i] = false; critical[s][i] = false; water[s][i] = false; }
         }
 
-        /// <summary>From the plan's laying: no rail across a mouth, whatever asked for it (a deck keeps its parapet).</summary>
+        /// <summary>From the plan's laying: no rail across a mouth, whatever asked for it (a deck keeps its
+        /// parapet, its approach rail and a tunnel mouth's: no side road joins within 20 m of either).</summary>
         static void SideMouthRails(int s, bool[] want, byte[] reason)
         {
             if (sideMouth == null) return;
             for (int i = 0; i < want.Length; i++)
-                if (want[i] && sideMouth[s][i] && reason[i] != 1) { want[i] = false; reason[i] = 0; }
+                if (want[i] && sideMouth[s][i] && reason[i] != 1 && reason[i] != 4 && reason[i] != 5) { want[i] = false; reason[i] = 0; }
         }
 
         /// <summary>Asked by StageKeepOut: nothing grows on a side road, its shoulders, or in the corners a driver looks
@@ -325,31 +327,32 @@ namespace PSXRacing.EditorTools
             var root = new GameObject("SideRoads");
             root.transform.SetParent(parent, false);
             bool fresh = pts.Count > 0 && CityMeshes.IsFresh(new Vector2(pts[0].x, pts[0].z));
-            var asphalt = MakeMat(MeshPrefix + "SideAsphalt", Root + "/Art/City/city_road_junction_asphalt_" + (fresh ? "new" : "old") + ".png", affine: 0f, wet: WetAsphalt);
+            // the race road's own blacktop and paint: its grain without the lines, its yellow and its white
+            string road = EnsureTrackRoadTex(RoadWidth, false, fresh ? CityMeshes.Surface.AsphaltNew : CityMeshes.Surface.AsphaltOld, true);
+            var asphalt = MakeMat(MeshPrefix + "SideAsphalt", SidePlainTex(road, out sideYellowU, out sideWhiteU), affine: 0f, wet: WetAsphalt);
             var gravel = MakeMat(MeshPrefix + "SideGravel", Root + "/Art/City/Pack/dirt_pt_7_city.png", affine: 0f);
             var edge = MakeMat(MeshPrefix + "RoadEdge", theme.ground, affine: 0f, tint: theme.groundTint ?? Color.white);
             NMGroundRetexture(edge, verge: true);
-            var yellow = MakeMat(MeshPrefix + "SideYellow", Root + "/Art/Buildings/Textures/ConcreteBare.png", tint: new Color(1.10f, 0.78f, 0.16f));
-            var white = MakeMat(MeshPrefix + "SideWhite", Root + "/Art/Buildings/Textures/ConcreteBare.png", tint: new Color(1.1f, 1.1f, 1.08f));
+            var paint = MakeMat(MeshPrefix + "SidePaint", road, affine: 0f, wet: WetAsphalt);
             GroundUvOrigin(pts, out float uox, out float uoz);
             float tile = Mathf.Max(theme.groundTile, 0.01f);
             TrackLaneLadder(RoadWidth, false, out _, out float shoulderM, out _);
             int tris = 0, bars = 0; float deepest = 0f; string deepAt = "";
             for (int r = 0; r < sideRoads.Count; r++)
-                SideRoadBuild(r, root.transform, shoulderM, asphalt, gravel, edge, yellow, white, uox, uoz, tile, ref tris, ref bars, ref deepest, ref deepAt);
+                SideRoadBuild(r, root.transform, shoulderM, asphalt, gravel, edge, paint, uox, uoz, tile, ref tris, ref bars, ref deepest, ref deepAt);
             int signs = BuildSideSigns(pts, root.transform, RoadWidth * 0.5f);
             Log($"Stage side roads built: {sideRoads.Count} roads, {tris} triangles, {bars} stop lines, {signs} signs" +
                 (deepest > 0.05f ? $"; the hillside falls faster than the side slope at {deepAt}: a {deepest:0.0} m face at its foot" : "") + ".");
         }
 
-        static void SideRoadBuild(int r, Transform root, float shoulderM, Material asphalt, Material gravel, Material edge, Material yellow, Material white,
+        static void SideRoadBuild(int r, Transform root, float shoulderM, Material asphalt, Material gravel, Material edge, Material paint,
                                   float uox, float uoz, float tile, ref int tris, ref int bars, ref float deepest, ref string deepAt)
         {
             var sr = sideRoads[r]; var R = sr.r;
             string id = "SideRoad_" + r.ToString("00");
             float half = RoadWidth * 0.5f;
             float ov = StageEdgeLinesAt(R.st) ? Mathf.Max(shoulderM, 0.1f) + 0.24f : 0.12f;       // over the race road's edge line
-            var top = new SideBuf(); var skirt = new SideBuf(); var yel = new SideBuf(); var whi = new SideBuf();
+            var top = new SideBuf(); var skirt = new SideBuf(); var lines = new SideBuf();
             const int across = 6;
             float mouthM = half * 3.5f + sr.corner + 6f;
             float lastAt = sr.Count - 1;
@@ -407,7 +410,7 @@ namespace PSXRacing.EditorTools
                 lastRow = q;
                 rowDm[q] = R.cont != 0 ? 30f : DmAt(at);
                 int a0 = top.v.Count;
-                for (int k = 0; k <= across; k++) top.Add(P[k], P[k].x / 6f, P[k].z / 6f);
+                for (int k = 0; k <= across; k++) top.Add(P[k], P[k].x / SidePlainW, P[k].z / TrackRoadVTile);
                 if (prev >= 0) for (int k = 0; k < across; k++) top.Quad(prev + k, prev + k + 1, a0 + k, a0 + k + 1);
                 prev = a0;
                 rim[0].Add((P[0], edge0 || fade >= 0.99f)); rim[1].Add((P[across], edge1 || fade >= 0.99f));
@@ -454,8 +457,9 @@ namespace PSXRacing.EditorTools
             }
 
             // ---------------------------------------------------- paint
-            void Strip(SideBuf b, float lat, float wide, int from, int to, bool dash = false)
+            void Strip(float u, float lat, float wide, int from, int to, bool dash = false)
             {
+                var b = lines;
                 int p0 = -1;
                 for (int q = Mathf.Max(from, firstRow); q <= Mathf.Min(to, lastRow); q++)
                 {
@@ -463,7 +467,7 @@ namespace PSXRacing.EditorTools
                     if (dash && Mathf.Repeat(at * SideStepM, 12.2f) > 3.05f) { p0 = -1; continue; }
                     Vector3 c = Centre(at), nn = Norm(at), l = c + nn * (lat - wide * 0.5f), rr = c + nn * (lat + wide * 0.5f);
                     l.y = SideSurfaceY(sr, l, at, lat) + 0.012f; rr.y = SideSurfaceY(sr, rr, at, lat) + 0.012f;
-                    int a = b.Add(l, 0f, at * SideStepM); b.Add(rr, 0.1f, at * SideStepM);
+                    int a = b.Add(l, u - 0.002f, at * SideStepM / TrackRoadVTile); b.Add(rr, u + 0.002f, at * SideStepM / TrackRoadVTile);
                     if (p0 >= 0) b.Quad(p0, p0 + 1, a, a + 1);
                     p0 = a;
                 }
@@ -479,7 +483,7 @@ namespace PSXRacing.EditorTools
             if (R.gravel == 0 && R.centre == 1)
             {
                 int from = R.cont != 0 ? firstRow : R.through == 1 ? lineRow : stopRow + 1;
-                Strip(yel, -0.10f, 0.10f, from, paintTo); Strip(yel, 0.10f, 0.10f, from, paintTo);
+                Strip(sideYellowU, -0.10f, 0.10f, from, paintTo); Strip(sideYellowU, 0.10f, 0.10f, from, paintTo);
             }
             // past a route's end the road keeps the race road's own paint
             if (R.cont != 0 ? StageEdgeLinesAt(R.cont == 2 ? (stageWp.Count - 2) * Spacing : 0f) : R.gravel == 0 && R.edge == 1)
@@ -487,13 +491,13 @@ namespace PSXRacing.EditorTools
                 int from = R.cont != 0 ? firstRow : lineRow;
                 // one-way (a ramp, one side of a divided highway): yellow on its left, white on its right
                 bool ow = R.oneway != 0; float yl = R.oneway > 0 ? -1f : 1f;
-                Strip(ow && yl < 0f ? yel : whi, -(R.w * 0.5f - 0.22f), 0.10f, from, paintTo); Strip(ow && yl > 0f ? yel : whi, R.w * 0.5f - 0.22f, 0.10f, from, paintTo);
+                Strip(ow && yl < 0f ? sideYellowU : sideWhiteU, -(R.w * 0.5f - 0.22f), 0.10f, from, paintTo); Strip(ow && yl > 0f ? sideYellowU : sideWhiteU, R.w * 0.5f - 0.22f, 0.10f, from, paintTo);
             }
             // lanes: a one-way road of two or more, a two-way one of four
             int lanes = Mathf.RoundToInt(R.w / 3.4f);
             if (R.gravel == 0 && lanes >= 2 && (R.oneway != 0 || lanes >= 4))
                 for (int l = 1; l < lanes; l++)
-                    if (R.oneway != 0 || l * 2 != lanes) Strip(whi, -R.w * 0.5f + R.w * l / lanes, 0.10f, lineRow, paintTo, true);
+                    if (R.oneway != 0 || l * 2 != lanes) Strip(sideWhiteU, -R.w * 0.5f + R.w * l / lanes, 0.10f, lineRow, paintTo, true);
             if (R.stop == 1 && R.gravel == 0 && sr.Public && R.w > 4.5f)
             {
                 // a driver coming in keeps right: his lane is the LEFT half looking out
@@ -505,21 +509,69 @@ namespace PSXRacing.EditorTools
                     Vector3 a = c + nn * l0, b = c + nn * l1, d = a + fw * 0.45f, e = b + fw * 0.45f;
                     a.y = SideSurfaceY(sr, a, at, l0) + 0.012f; b.y = SideSurfaceY(sr, b, at, l1) + 0.012f;
                     d.y = SideSurfaceY(sr, d, at + 0.22f, l0) + 0.012f; e.y = SideSurfaceY(sr, e, at + 0.22f, l1) + 0.012f;
-                    int v0 = whi.Add(a, 0f, 0f); whi.Add(b, 0.2f, 0f); whi.Add(d, 0f, 0.2f); whi.Add(e, 0.2f, 0.2f);
-                    whi.Quad(v0, v0 + 1, v0 + 2, v0 + 3);
+                    float u0 = sideWhiteU - 0.002f, u1 = sideWhiteU + 0.002f;
+                    int v0 = lines.Add(a, u0, k * 0.1f); lines.Add(b, u1, k * 0.1f); lines.Add(d, u0, k * 0.1f + 0.04f); lines.Add(e, u1, k * 0.1f + 0.04f);
+                    lines.Quad(v0, v0 + 1, v0 + 2, v0 + 3);
                 }
                 bars++;
             }
 
             // ---------------------------------------------------- objects
-            var go = SideGO(root, id, R.gravel == 1 ? 0 : RoadLayer, (top, R.gravel == 1 ? gravel : asphalt), (yel, yellow), (whi, white));
+            var go = SideGO(root, id, R.gravel == 1 ? 0 : RoadLayer, (top, R.gravel == 1 ? gravel : asphalt), (lines, paint));
             var mc = go.AddComponent<MeshCollider>();
             mc.sharedMesh = SideMesh(id + "Coll", top);
             if (R.gravel == 1) mc.sharedMaterial = SlidePhys();
             var sk = SideGO(root, id + "_Edge", 0, (skirt, edge));
             var sc = sk.AddComponent<MeshCollider>();
             sc.sharedMesh = sk.GetComponent<MeshFilter>().sharedMesh; sc.sharedMaterial = SlidePhys();
-            tris += (top.t.Count + yel.t.Count + whi.t.Count + skirt.t.Count) / 3;
+            tris += (top.t.Count + lines.t.Count + skirt.t.Count) / 3;
+        }
+
+        /// <summary>The width, in metres, one repeat of the plain blacktop covers.</summary>
+        const float SidePlainW = 3.2f;
+        static float sideYellowU, sideWhiteU;
+
+        /// <summary>The race road's surface without its paint: a 1.6 m strip of the lane out of its own texture, laid beside
+        /// its mirror image, so it repeats without a seam across (and along, as the road's own does). Written by the scene
+        /// build next to the texture it comes from (city_road_track_side_*), with that one's import settings. Also where that
+        /// texture's yellow and white lines lie across it.</summary>
+        static string SidePlainTex(string roadTex, out float yellowU, out float whiteU)
+        {
+            yellowU = 0.48f; whiteU = 0.02f;
+            var src = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            if (!src.LoadImage(File.ReadAllBytes(ProjectRootPath(roadTex)))) { UnityEngine.Object.DestroyImmediate(src); return roadTex; }
+            int w = src.width, h = src.height; var px = src.GetPixels32();
+            UnityEngine.Object.DestroyImmediate(src);
+            int y0 = -1, y1 = -1, w0 = -1, w1 = -1;
+            for (int x = 0; x < w / 2; x++)
+            {
+                var c = px[(h / 3) * w + x];
+                if (c.r > 140 && c.g > 110 && c.b < 110) { if (y0 < 0) y0 = x; if (y0 >= 0 && x - y0 < w / 40) y1 = x; }
+                else if (c.r > 160 && c.b > 140) { if (w0 < 0) w0 = x; if (x - w0 < w / 40) w1 = x; }
+            }
+            if (y0 >= 0) yellowU = (y0 + y1 + 1) * 0.5f / w;
+            if (w0 >= 0) whiteU = (w0 + w1 + 1) * 0.5f / w;
+            int strip = Mathf.RoundToInt(w * SidePlainW * 0.5f / RoadWidth), from = Mathf.RoundToInt(w * 0.14f), n = Mathf.ClosestPowerOfTwo(strip);
+            var o = new Color32[2 * n * h];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    var c = px[y * w + from + x * strip / n]; c.a = 255;
+                    o[y * 2 * n + x] = c; o[y * 2 * n + 2 * n - 1 - x] = c;
+                }
+            var tex = new Texture2D(2 * n, h, TextureFormat.RGBA32, false); tex.SetPixels32(o); tex.Apply();
+            byte[] png = tex.EncodeToPNG(); UnityEngine.Object.DestroyImmediate(tex);
+            string outPath = roadTex.Replace("/city_road_track_", "/city_road_track_side_"), dst = ProjectRootPath(outPath);
+            if (!File.Exists(dst) || !System.Linq.Enumerable.SequenceEqual(File.ReadAllBytes(dst), png)) File.WriteAllBytes(dst, png);
+            AssetDatabase.ImportAsset(outPath, ImportAssetOptions.ForceUpdate);
+            var si = AssetImporter.GetAtPath(roadTex) as TextureImporter; var di = AssetImporter.GetAtPath(outPath) as TextureImporter;
+            if (si != null && di != null)
+            {
+                var ts = new TextureImporterSettings(); si.ReadTextureSettings(ts); di.SetTextureSettings(ts);
+                di.wrapMode = TextureWrapMode.Repeat; di.maxTextureSize = si.maxTextureSize; di.textureCompression = si.textureCompression;
+                di.SaveAndReimport();
+            }
+            return outPath;
         }
 
         static Mesh SideMesh(string name, SideBuf b)
