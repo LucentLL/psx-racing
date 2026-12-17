@@ -12,8 +12,8 @@ namespace PSXRacing.EditorTools
     /// (-Only "Mountain Trees") stages the eight FBX files, the needle atlas (+ normal, + snow) and barks 01 / 02 / 07
     /// into the gitignored Assets/StoreAssets/NMMountain/Trees.
     ///
-    /// THE SWITCH (OFF by default; a scene build): PSX_CONIFER_MODELS = a comma list of the species to draw as
-    /// models - hemlock, pine, spruce, fir, snags - or "all". Unset, empty or "0": every conifer stays crossed cards
+    /// THE SWITCH (a scene build; since trees-1217 unset = all of them): PSX_CONIFER_MODELS = a comma list of the species to draw as
+    /// models - hemlock, pine, spruce, fir, snags - or "all". Empty or "0": every conifer stays crossed cards
     /// exactly as before (the kit is not even loaded). White pine: the Mountain Environment pine (Scots-pine type,
     /// Assets/StoreAssets/NMMountainEnv/Pines, -Only "Mountain Environment"); each species needs only its own pack
     /// staged. The ridge pines (pitch, Table Mountain, Virginia) have no species slot yet. The LAB row "conifers" says what the build has.
@@ -159,12 +159,14 @@ namespace PSXRacing.EditorTools
             return m;
         }
 
+        const string ConiferModelsDefault = "hemlock,pine,spruce,fir,snags";
         /// <summary>The switch as the builder reads it: which species (0..3) and the snags.</summary>
         internal static bool[] ConiferModelsWanted(out bool snags)
         {
             snags = false;
             var want = new bool[4];
-            string env = (System.Environment.GetEnvironmentVariable("PSX_CONIFER_MODELS") ?? "").Trim().ToLowerInvariant();
+            // (trees-1217: ON unless the switch says otherwise - a scene pass that forgot it planted crossed cards)
+            string env = (System.Environment.GetEnvironmentVariable("PSX_CONIFER_MODELS") ?? ConiferModelsDefault).Trim().ToLowerInvariant();
             if (env.Length == 0 || env == "0" || env == "off") return want;
             foreach (var part in env.Split(','))
             {
