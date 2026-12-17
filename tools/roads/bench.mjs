@@ -88,7 +88,7 @@ export function fillLinear(a, loop = false) {
 /// always ON the shelf, so a shelf that begins further off is another road, a
 /// driveway or the next leg of a hairpin), maxOffM (how far its middle may
 /// be), skip(i) -> true on a bridge or in a tunnel (no ground to read).
-export function findBench(rib, { maxCross = 0.12, minWidthM = 4.5, maxWidthM = 18, reachM = 3, maxOffM = 10, skip = () => false } = {}) {
+export function findBench(rib, { maxCross = 0.12, minWidthM = 4.5, maxWidthM = 18, reachM = 3, maxOffM = 10, skip = () => false, atLine = false } = {}) {
   const { n, K, K0, stepM, H, loop } = rib;
   const off = new Float64Array(n).fill(NaN), width = new Float64Array(n).fill(NaN), conf = new Uint8Array(n);
   const b = Math.round(1 / stepM);                       // slope over +-1 m
@@ -128,6 +128,7 @@ export function findBench(rib, { maxCross = 0.12, minWidthM = 4.5, maxWidthM = 1
   fillLinear(offF0);
   for (let i = 0; i < n; i++) if (!Number.isFinite(offF0[i])) offF0[i] = 0;
   const offF = gaussSmooth(offF0, 2, loop);
+  if (atLine) offF.fill(0);                              // (align.mjs) the line lies on the pavement already: the height is read under it
   // the road height: the median of the ground within 1.5 m of the shelf's middle
   const hRoad = new Float64Array(n).fill(NaN);
   for (let i = 0; i < n; i++) {

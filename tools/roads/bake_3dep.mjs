@@ -1,6 +1,6 @@
 // bake_3dep.mjs - re-bake a mountain stage from USGS 3DEP lidar ground.
 //
-//   node tools/roads/bake_3dep.mjs <prefix> [--check] [--offline] [--keep-line] [--plan-smooth <m> [--refits]] [--hold-ends <m>] [--out <dir>]
+//   node tools/roads/bake_3dep.mjs <prefix> [--check] [--offline] [--keep-line] [--align | --plan-smooth <m> [--refits]] [--hold-ends <m>] [--out <dir>]
 //
 // The stages were baked from OpenStreetMap lines and "SRTM" heights
 // (fetch_road.mjs / fetch_loop.mjs / tools/brp). This reads that bake and
@@ -64,6 +64,7 @@ import { makeProjection, arcPositions, splineResample, tightestPlan, profileStat
 import { open3dep, dem13, dem1m, STAGES, loadStage, PROJECT_1M } from './lib3dep.mjs';
 import { ribbon, findBench, gaussSmooth } from './bench.mjs';
 import { planSmooth, localRefits, refitsFor, STAGE_MPH } from './plan_smooth.mjs';
+import { alignLine, alignSetup, fitProfile, ALIGN_VERSION, HOLD_START_M } from './align.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..');
@@ -140,8 +141,12 @@ const moves = [];
 let wp = S.wp.map(p => ({ x: p.x, z: p.z }));
 // --check bakes the way the files on disk were baked: a stage baked with --keep-line says so in its meta.
 const metaPath = join(outArt, `${pre}_dem_meta.json`);
+// --align (2026-12-17, ALIGN-1217; every real-road stage but Lake Lure): the line laid again as a road is, straights,
+// arcs and transitions on the lidar shelf (tools/roads/align.mjs), in place of --plan-smooth / --refits; the profile as
+// grades and vertical curves. Same waypoints, same indices. Recorded in the meta (alignVersion) and honoured by --check.
+const ALIGN = flag('--align') || (CHECK && existsSync(metaPath) && JSON.parse(readFileSync(metaPath, 'utf8')).source?.alignVersion > 0);
 const bakedKeepLine = CHECK && existsSync(metaPath) && /^as mapped/.test(JSON.parse(readFileSync(metaPath, 'utf8')).source?.line || '');
-const KEEP_LINE = flag('--keep-line') || loop || bakedKeepLine;
+const KEEP_LINE = flag('--keep-line') || loop || bakedKeepLine || ALIGN;
 // --hold-ends <m>: no stretch is moved if it, or its 24 m fade, comes within <m> of the start or finish line. The grid
 // and the flag then stand on the road exactly as they did. (NC 226 to Gillespie Gap: a 16 m stretch moved 2.2 m, 36 m
 // before the flag on the bend at the gap, left an S in the approach and finish-play-check stopped passing.) Recorded in
@@ -215,7 +220,16 @@ if (PLAN_SMOOTH > 0) {
     (refitsDone.length ? `, ${refitsDone.length} local refit(s) at an S the lidar shelf does not carry (--refits: ${refitsDone.map(r => `${r.fromM}-${r.toM} m moved ${r.moveM.toFixed(2)} m, tapers ${r.taperM} m`).join('; ')})` : '');
   console.log(`  line: ${planNote}`);
 }
-const IN_PLACE = PLAN_SMOOTH > 0;      // same waypoints, same indices: places along the stage need no remapping
+if (ALIGN) {
+  if (PLAN_SMOOTH > 0) throw new Error('--align lays the line itself: not with --plan-smooth');
+  const set = alignSetup(json, S.wp, SP, HOLD_START_M[pre] || 0);
+  const al = alignLine(S.wp, { loop, spacing: SP, sampleXZ, paved: st.paved, mph: STAGE_MPH[pre] ?? 35, ...set });
+  wp = al.wp;
+  let mv = 0, at = 0; wp.forEach((p, i) => { const d = Math.hypot(p.x - S.wp[i].x, p.z - S.wp[i].z); if (d > mv) { mv = d; at = i; } });
+  planNote = `laid as straights, arcs and transitions on the pavement the lidar shows (--align, tools/roads/align.mjs v${ALIGN_VERSION}; largest move off the map ${mv.toFixed(2)} m at ${at * SP} m)`;
+  console.log(`  line: ${planNote}`);
+}
+const IN_PLACE = PLAN_SMOOTH > 0 || ALIGN;      // same waypoints, same indices: places along the stage need no remapping
 const N = wp.length;
 const t0 = tightestPlan(S.wp, 12, { loop }), t1 = tightestPlan(wp, 12, { loop });
 const len0 = arcPositions(S.wp).at(-1), len1 = arcPositions(wp).at(-1);
@@ -246,11 +260,12 @@ if (moved) await lidar.prepare(corridorOf(wp));
 const osm1 = moved ? osmSpans(wp) : osm0;
 const skip1 = i => inSpans(bridges1, i * SP, 12, lapOf(wp)) || inSpans(tunnels1, i * SP, 12, lapOf(wp)) || inSpans(osm1, i * SP, 10, lapOf(wp));
 const rib1 = moved ? ribbon(wp, loop, sampleXZ) : rib0;
-const b1 = moved ? findBench(rib1, { skip: skip1 }) : b0;
+const b1 = moved ? findBench(rib1, { skip: skip1, atLine: ALIGN }) : b0;
 const VERT_R = 230;
-let sigma = 8, heights, stats;
+let sigma = ALIGN ? 4 : 8, heights, stats;
+const hFit = ALIGN ? fitProfile(b1.hRoad, { loop, spacing: SP }) : b1.hRoad;
 for (; sigma <= 60; sigma += 2) {
-  heights = gaussSmooth(b1.hRoad, sigma / SP, loop);
+  heights = gaussSmooth(hFit, sigma / SP, loop);
   stats = profileStats(Array.from(heights), SP, { circular: loop });
   // the self-test's own window: on a route with ends, the first and last three stations are not measured
   let minR = Infinity;
@@ -298,7 +313,8 @@ console.log(`  far grid:  ${gridDiff(farBuf, meta.far, 'far')}`);
 
 // ------------------------------------------------------------- write
 const xyz = [];
-for (let i = 0; i < N; i++) xyz.push(+wp[i].x.toFixed(2), +(heights[i] - baseM).toFixed(2), +wp[i].z.toFixed(2));
+const DP = ALIGN ? 3 : 2;                                // a centimetre of rounding every 4 m reads as steering on a laid line
+for (let i = 0; i < N; i++) xyz.push(+wp[i].x.toFixed(DP), +(heights[i] - baseM).toFixed(DP), +wp[i].z.toFixed(DP));
 const stage = {};
 for (const [k, v] of Object.entries(json)) {
   if (k === 'xyz') continue;
@@ -325,6 +341,7 @@ const metaOut = {
     wide: meta.wide ? 'unchanged: SRTM 1 arc-second, tools/roads/bake_wide.mjs' : undefined,
     line: moved && !IN_PLACE ? `${moves.filter(m => m.moved).length} stretch(es) moved onto the lidar bench (${moves.filter(m => m.moved).reduce((s, m) => s + m.lengthM, 0)} m of road)` : 'as mapped' + (KEEP_LINE && !loop ? ' (--keep-line)' : '') + (planNote ? '; ' + planNote : ''),
     ...(HOLD_ENDS > 0 ? { holdEndsM: HOLD_ENDS } : {}),
+    ...(ALIGN ? { alignVersion: ALIGN_VERSION } : {}),
     ...(PLAN_SMOOTH > 0 ? { planSmoothM: PLAN_SMOOTH, refits: refitsDone } : {}),
     before: `tools/roads/srtm_bakes/${pre}_srtm/ (the SRTM bake this replaced)`,
     files1m: tilesOf('1m_'), files13: tilesOf('13_'),

@@ -120,7 +120,7 @@ namespace PSXRacing.EditorTools
                 // on this side's banked edge (PSXRacingBuilder.Bank)
                 float edgeY = pts[i].y + BankEdge(i, Vector3.Dot(outw, RightAt(pts, i)) >= 0f ? 1f : -1f);
                 toe.y = edgeY;
-                Vector3 top = crest != null ? crest[k] : toe + Vector3.up * h + outw * (h * BankBatter);
+                Vector3 top = crest != null ? crest[k] : toe + Vector3.up * h + outw * (h * (CutGrassAt(i) ? GrassBankBatter : BankBatter));
                 float r1 = RHash(k, seed, 201), r2 = RHash(seed, k, 203), r3 = RHash(k + 7, seed, 207);
 
                 // OVER THE CREST: bushes and young trees whose crowns hang over the edge
