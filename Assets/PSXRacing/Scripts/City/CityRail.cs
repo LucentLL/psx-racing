@@ -2275,7 +2275,8 @@ namespace PSXRacing.City
                         Vector2 q0 = Vector2.Lerp(ea0, eb0, t0), q1 = Vector2.Lerp(ea0, eb0, t1);
                         float g0 = LipY(q0, y0), g1 = LipY(q1, y1);
                         if (Mathf.Abs(g0 - y0) < 0.08f && Mathf.Abs(g1 - y1) < 0.08f) continue;
-                        EarthQuad(W3(q0, y0), W3(q1, y1), W3(q1 + dn * 0.1f, g1), W3(q0 + dn * 0.1f, g0));
+                        float ln = Mathf.Clamp(0.6f * Mathf.Max(Mathf.Abs(g0 - y0), Mathf.Abs(g1 - y1)), 0.1f, 2.5f);   // leaning back under the ground: an upright face smears its texture
+                        EarthQuad(W3(q0, y0), W3(q1, y1), W3(q1 + dn * ln, g1), W3(q0 + dn * ln, g0));
                     }
                 }
             }
