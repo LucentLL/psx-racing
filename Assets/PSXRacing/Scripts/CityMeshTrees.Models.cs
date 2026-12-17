@@ -48,10 +48,20 @@ namespace PSXRacing.City
             gVerge = named(new[] { "RP_TallVerge_A", "RP_TallVerge_B", "RP_TallVerge_C", "RP_TallVerge_D" });
             gFescue = named(new[] { "RP_Fescue_A", "RP_Fescue_B", "RP_Fescue_C" });
             gBroom = named(new[] { "RP_Broomsedge_A", "RP_Broomsedge_B", "RP_Broomsedge_C" });
+            gShrubLow = named(new[] { "RP_Boxwood_A", "RP_Boxwood_B", "RP_Azalea_A", "RP_Azalea_B", "RP_Boxwood_A", "RP_Azalea_B" });
+            gShrubClip = named(new[] { "RP_Boxwood_Clipped" });
+            gShrubTall = named(new[] { "RP_WaxMyrtle_A", "RP_WaxMyrtle_B" });
         }
 
         // ---- (verge-1217) REAL GRASS: Codex's tall verge, fescue and broomsedge at the understory's grass cards' feet ----
         int[] gVerge, gFescue, gBroom;
+        /// <summary>(verge-1217 round 3) the single shrubs of lawns, medians and beds: Codex's boxwood and azalea, clipped boxwood in a
+        /// median bed, wax myrtle where the place is 2 m or more. Without them in the kit: the brush (thicket / bramble) as before.</summary>
+        int[] gShrubLow, gShrubClip, gShrubTall;
+        static bool shrubsWanted = System.Environment.GetEnvironmentVariable("PSX_CITY_SHRUBS") != "0";
+        /// <summary>PSX_CITY_SHRUBS=0: the single shrubs as the brush (thicket / bramble), as PC131. Live: the tiles are fitted again.</summary>
+        public static bool EvergreenShrubs { get => shrubsWanted; set { if (shrubsWanted == value) return; shrubsWanted = value; if (Instance != null) Instance.RefitAll(); } }
+        bool CityShrubs => shrubsWanted && gShrubLow != null && gShrubLow.Length > 0 && gShrubTall != null && gShrubTall.Length > 0;
         static bool vergeWanted = System.Environment.GetEnvironmentVariable("PSX_CITY_REALVERGE") != "0";
         /// <summary>LAB row "realverge": the baked understory's verge strips (cell 5) as his tall verge, its fescue and
         /// switchgrass clumps (cells 0, 1) as his fescue and broomsedge, at the same feet; the kit thins them out from 48 m
@@ -167,7 +177,17 @@ namespace PSXRacing.City
                 void Plants(ShrubRec r)
                 {
                     foreach (var q in r.shrubs)
-                        Put(o + (Vector3)q, Mathf.Min(q.w * 0.92f, 3.2f), CityTrees.Hash01(Mathf.RoundToInt((o.x + q.x) * 4f), Mathf.RoundToInt((o.z + q.z) * 4f), 79));
+                    {
+                        float hsh = CityTrees.Hash01(Mathf.RoundToInt((o.x + q.x) * 4f), Mathf.RoundToInt((o.z + q.z) * 4f), 79);
+                        float want = Mathf.Min(q.w * 0.92f, 3.2f);
+                        if (!CityShrubs) { Put(o + (Vector3)q, want, hsh); continue; }
+                        // (verge-1217 round 3) a single shrub is an evergreen, never the wood's-edge thicket or bramble
+                        var g = want >= 2f ? gShrubTall : child == "MedianPlants" && gShrubClip != null && gShrubClip.Length > 0 && hsh < 0.7f ? gShrubClip : gShrubLow;
+                        int v = g[Mathf.Min(g.Length - 1, (int)(hsh * g.Length))];
+                        float s = Mathf.Clamp(want / Mathf.Max(0.3f, kit.variants[v].height), 0.75f, 1.25f);
+                        job.plants.Add(new MeshForest.PoolPlant { pos = o + (Vector3)q, yaw = hsh * 3600f % 360f, scale = s, variant = v });
+                        BrushBushes++;
+                    }
                     foreach (var (q, run, kind) in r.grass)
                     {
                         int gx = Mathf.RoundToInt((o.x + q.x) * 4f), gz = Mathf.RoundToInt((o.z + q.z) * 4f);
