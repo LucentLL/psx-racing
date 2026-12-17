@@ -1581,6 +1581,13 @@ namespace PSXRacing.City
             // (RAIL-1217) a metre at a time, each read off the drawn road: over a 3 m chord the asphalt stood over the rail at a
             // slab's edge or a crest (a piece of rail missing). Each tile lays what lies in its own square
             int m = Mathf.Max(1, Mathf.CeilToInt(Vector2.Distance(A.p, B.p) / 1f)); var P0 = A; P0.tor = FlushLine(w, A.s);
+            if (panels && DeckFloor != null && InTileP((A.p + B.p) * 0.5f))
+            {
+                // an underlay 0.42 m down, 0.7 m past the panels' ends and 0.4 m past their sides: on a skew road the corner between the panels'
+                // square end and the stone's slanted edge was open to the sky
+                Vector2 al = (B.p - A.p).normalized * 0.7f; float hu = TieL * 0.5f + 0.4f, yu = Mathf.Min(A.tor, B.tor) - 0.42f;
+                DeckFloor(W3(A.p - al + A.n * hu, yu), W3(B.p + al + B.n * hu, yu), W3(B.p + al - B.n * hu, yu), W3(A.p - al - A.n * hu, yu));
+            }
             for (int k = 1; k <= m; k++)
             {
                 var P1 = B;
@@ -1906,11 +1913,20 @@ namespace PSXRacing.City
             if (kind == 0) return;
             // another track beside this one: within the group's reach the two sides meet half way; farther off each keeps its own slope,
             // cut off short of the other's formation
-            float nd = NeighbourTrack(self, p, d, r + FormHalf + 1f, out _);
+            float nd = NeighbourTrack(self, p, d, r + FormHalf + 1f, out float tor2);
             if (nd < float.MaxValue)
             {
                 float lim = nd < GroupM + 0.5f ? Mathf.Max(1f, nd * 0.5f) : nd - FormHalf;
-                if (lim < r)
+                if (lim < r && kind == 1 && nd < GroupM + 0.5f)
+                {
+                    // (RAIL-1217) two banks meet half way at ONE height, whatever the two tracks' levels; beside a track that is on no bank this
+                    // one comes down to the ground there (a toe stood up to 1.8 m over it)
+                    float F2 = tor2 - TorOverBed - BedRise, gm = DrawnSurfaceY(p + d * lim, F + 0.3f);
+                    y = !float.IsNaN(gm) && F2 <= gm + 0.05f ? Mathf.Min(F, gm) : 0.5f * (F + F2);
+                    f = Mathf.Min(Mathf.Min(f, lim), Mathf.Max(BedHalf + 0.1f, lim - Mathf.Abs(F - y) * EarthRun));
+                    r = lim;
+                }
+                else if (lim < r)
                 {
                     f = Mathf.Min(f, lim);
                     float room = Mathf.Max(0f, lim - f) / EarthRun;
