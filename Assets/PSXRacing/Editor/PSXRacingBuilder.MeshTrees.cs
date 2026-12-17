@@ -507,6 +507,8 @@ namespace PSXRacing.EditorTools
             public MeshForest.Variant[] variants;
             public int treeCount;          // variants[0 .. treeCount) are canopy trees
             public int[] smallBeech, bushes, cover;
+            /// <summary>(verge-1217) the understory pools are Codex's plants at their own size (StagePlants).</summary>
+            public bool codexUnder;
             public int poplar = -1;
             public List<CliffInfo> cliffs;
             public List<FenceInfo> fences;
@@ -873,6 +875,9 @@ namespace PSXRacing.EditorTools
                     bushes.Add(list.Count); list.Add(v);
                 }
             }
+            // (verge-1217) Codex's saplings, rosebay, laurel and ferns in the understory's places (PSX_STAGE_PLANTS=0: as before)
+            if (StagePlantsOn) kit.codexUnder = StagePlants(list, small, bushes, cover);
+            kit.cover = cover.ToArray();
             kit.cliffs = LoadCliffs(kit, list);
             kit.fences = LoadFences(list);
             kit.smallBeech = small.ToArray();
@@ -1298,7 +1303,7 @@ namespace PSXRacing.EditorTools
                 int[] pool = bush ? kit.bushes : kit.smallBeech;
                 int vi = pool[(int)((h >> 20) % (uint)pool.Length)];
                 float t = ((h >> 4) % 100u) * 0.01f;
-                float sc = bush ? Mathf.Lerp(1.4f, 2.3f, t) : Mathf.Lerp(0.8f, 1.4f, t);
+                float sc = kit.codexUnder ? Mathf.Lerp(0.85f, 1.15f, t) : bush ? Mathf.Lerp(1.4f, 2.3f, t) : Mathf.Lerp(0.8f, 1.4f, t);   // (verge-1217: his plants at their own size)
                 float uy = gy - 0.1f - SlopeSink(ux, uz, 0.35f);
                 // (trees-1217) a trunk stands in soil: off a cut's crest and a bank's lip, to the nearest ground that holds it
                 if (SoilRule && !ob)
