@@ -41,11 +41,18 @@ namespace PSXRacing.EditorTools
         {
             public SideRoadRec r; public Vector3[] c, n; public float len, corner; public bool joined, solid;   // solid: it ends on a pavement (the route's, another side road's), not among the trees
             public int Count => c.Length;
+            public readonly Corner[] corners = new Corner[4];      // [its start / its far end on the route][left / right of the way out]
             public bool Public => r.cls != "service" && r.cls != "track";
             public string Name => !string.IsNullOrEmpty(r.name) ? r.name : r.@ref;
         }
 
+        /// <summary>One corner of a mouth: the circle that touches the side road's edge and the race road's.</summary>
+        class Corner { public bool ok; public float s; public Vector3 q, foot, toMouth; }
+
         const float SideStepM = 2f;
+        /// <summary>The middle and the right-hand normal at a fractional row, carried straight on past either end.</summary>
+        static Vector3 SideC(SideRoad sr, float at) { int i = Mathf.Clamp(Mathf.FloorToInt(at), 0, sr.Count - 2); return Vector3.LerpUnclamped(sr.c[i], sr.c[i + 1], at - i); }
+        static Vector3 SideN(SideRoad sr, float at) { int i = Mathf.Clamp(Mathf.FloorToInt(at), 0, sr.Count - 2); return Vector3.Lerp(sr.n[i], sr.n[i + 1], at - i).normalized; }
         /// <summary>How far inside one of its own bridges a side road is at s metres along (0: on the ground).</summary>
         static float SideOnBridge(SideRoad sr, float s)
         {
@@ -133,16 +140,15 @@ namespace PSXRacing.EditorTools
                 km += sr.len / 1000f;
                 if (!string.IsNullOrEmpty(sr.Name)) named++;
                 if (sr.r.cont != 0) continue;                      // the road going on past the route's end takes no roadside
-                for (int i = 0; i < sr.Count; i++)
+                for (int i = SideRow0(sr); i <= SideRow1(sr); i++)
                 {
-                    float hw = SideHalf(sr, i) + 1.6f;
-                    for (float u = -1f; u <= 1.01f; u += 0.5f)
+                    float hl = SideHalfAt(sr, i, -1f) + 1.6f, hr = SideHalfAt(sr, i, 1f) + 1.6f;
+                    for (float u = 0f; u <= 1.01f; u += 0.125f)
                     {
-                        Vector3 p = sr.c[i] + sr.n[i] * (u * hw);
+                        Vector3 p = SideC(sr, i) + SideN(sr, i) * Mathf.Lerp(-hl, hr, u);
                         if (!StageCorridor(p.x, p.z, half + 12f, out RoadFoot ft) || ft.d < half - 0.5f) continue;
                         // a skewed mouth's first rows reach right across the race road: the far side is not its mouth
-                        if (StationSep(ft.s0, Mathf.RoundToInt(sr.r.st / Spacing), n) < 14 ? ft.side != sr.r.side
-                            : sr.joined && StationSep(ft.s0, Mathf.RoundToInt(sr.r.st2 / Spacing), n) < 14 && ft.side != sr.r.side2) continue;
+                        if (SideFarSide(sr, ft)) continue;
                         int s = SideIx(ft.side);
                         sideMouth[s][ft.s0] = true; sideMouth[s][ft.s1] = true;
                         if (ft.d < half + 3f) { sideGap[s][ft.s0] = true; sideGap[s][ft.s1] = true; }
@@ -192,25 +198,84 @@ namespace PSXRacing.EditorTools
         /// edge, found point by point, so a skewed mouth on a bend closes on the race road at both corners.</summary>
         static float SideHalfAt(SideRoad sr, float at, float sg)
         {
-            int i = Mathf.Clamp(Mathf.FloorToInt(at), 0, sr.Count - 2);
-            Vector3 c = Vector3.Lerp(sr.c[i], sr.c[i + 1], at - i), n = Vector3.Lerp(sr.n[i], sr.n[i + 1], at - i).normalized * sg;
             float half = RoadWidth * 0.5f, hw = sr.r.w * 0.5f, R = sr.corner;
             if (sr.r.cont != 0) return Mathf.Lerp(half, hw, at * SideStepM / 20f);
-            if (!StageCorridor(c.x, c.z, half + hw + 2f * R + 2f, out RoadFoot f)) return hw;
-            // a road that only runs alongside there has no corner: the corner belongs to its own mouth
-            float along = at * SideStepM, fromMouth = sr.joined ? Mathf.Min(along, (sr.Count - 1 - at) * SideStepM) : along;
-            if (fromMouth > (half + hw) / Mathf.Max(0.3f, Mathf.Sin(Mathf.Max(18f, sr.r.angle) * Mathf.Deg2Rad)) + R * 2f) return hw;
-            float reach = 0f;
-            for (float l = 0.25f; l <= R + 1e-3f; l += 0.25f)
+            float along = at * SideStepM; int end = sr.joined && along > sr.len * 0.5f ? 1 : 0, want = end == 0 ? sr.r.side : sr.r.side2;
+            var k = SideCorner(sr, end, sg);
+            if (!k.ok || (end == 0 ? along : sr.len - along) >= k.s) return hw;
+            Vector3 c = SideC(sr, at), n = SideN(sr, at) * sg;
+            // out along the row as long as it is pavement: on the race road, or between the two roads' edges and the circle
+            int In(float l)                                       // 0 no, 1 beside the race road, 2 on it or past it
             {
                 Vector3 p = c + n * (hw + l);
-                if (!StageCorridor(p.x, p.z, half + R + 1f, out f)) break;
-                float dm = Mathf.Max(0f, f.d - half);
-                if (dm >= R || l > R - Mathf.Sqrt(Mathf.Max(0f, R * R - (R - dm) * (R - dm)))) break;
-                reach = l;
+                if (!StageCorridor(p.x, p.z, half + R * 2f + 4f, out RoadFoot g)) return 0;
+                if (g.side != want || g.d <= half) return 2;
+                float dx = p.x - k.q.x, dz = p.z - k.q.z;
+                return dx * dx + dz * dz < R * R || (p.x - k.foot.x) * k.toMouth.x + (p.z - k.foot.z) * k.toMouth.z < 0f ? 0 : 1;
             }
-            return hw + reach;
+            int was = In(0f); if (was == 0) return hw;
+            bool beside = was == 1; float reach = 0f;
+            for (float l = 0.25f; l < half * 2f + R * 3f; l += 0.25f)
+            {
+                int now = In(l);
+                if (now == 0) { if (!beside) break; for (float d = 0.125f; d > 0.006f; d *= 0.5f) if (In(reach + d) != 0) reach += d; break; }
+                reach = l;
+                if (now == 1) beside = true; else if (beside) { reach = l + 0.7f; break; }          // back onto the race road, over its edge line
+            }
+            return hw + (beside ? reach : 0.5f);
         }
+
+        /// <summary>The corner's circle: its middle stands the corner's radius outside the race road's edge and outside the
+        /// side road's. None where the two run side by side for too long to have one.</summary>
+        static Corner SideCorner(SideRoad sr, int end, float sg)
+        {
+            int key = end * 2 + (sg < 0f ? 0 : 1);
+            if (sr.corners[key] != null) return sr.corners[key];
+            var k = sr.corners[key] = new Corner();
+            float half = RoadWidth * 0.5f, hw = sr.r.w * 0.5f, R = sr.corner; int want = end == 0 ? sr.r.side : sr.r.side2, st = Mathf.RoundToInt((end == 0 ? sr.r.st : sr.r.st2) / Spacing);
+            float Out(float s, out RoadFoot g, out Vector3 q)     // metres q stands outside the race road's edge (below 0: on it, past it)
+            {
+                float at = end == 0 ? s / SideStepM : sr.Count - 1 - s / SideStepM;
+                q = SideC(sr, at) + SideN(sr, at) * (sg * (hw + R));
+                if (!StageCorridor(q.x, q.z, half + R * 2f + 12f, out g) || StationSep(g.s0, st, stageWp.Count) > 12) return -1f;
+                return g.side == want ? g.d - half : -g.d;
+            }
+            float far = Mathf.Min(sr.len * (sr.joined ? 0.5f : 0.8f), (half + hw + R * 2f) / Mathf.Sin(Mathf.Max(14f, sr.r.angle) * Mathf.Deg2Rad) + R * 2f), last = -(half + hw + R * 2f);
+            for (float s = last; s <= far; s += 0.5f)
+            {
+                if (Out(s, out _, out _) < R) { last = s; continue; }
+                float lo = last, hi = s;
+                for (int it = 0; it < 6; it++) { float m = (lo + hi) * 0.5f; if (Out(m, out _, out _) < R) lo = m; else hi = m; }
+                Out(hi, out RoadFoot g, out k.q);
+                Vector3 w0 = stageWp[g.s0], w1 = stageWp[g.s1], mid = Vector3.Lerp(w0, w1, g.t), t = w1 - w0; t.y = 0f; t.Normalize();
+                Vector3 o = k.q - mid; o.y = 0f; o.Normalize();
+                k.foot = mid + o * half; k.s = hi;
+                Vector3 m0 = sr.c[end == 0 ? 0 : sr.Count - 1];
+                k.toMouth = Vector3.Dot(m0 - k.foot, t) >= 0f ? t : -t; k.ok = true;
+                break;
+            }
+            return k;
+        }
+
+        /// <summary>How many metres before its own first point (end 0) or past its last (1) the mouth's corners reach back
+        /// along the race road: the sharp side of a skewed mouth.</summary>
+        static float SideBack(SideRoad sr, int end)
+        {
+            if (sr.r.cont != 0 || (end == 1 && !sr.joined)) return 0f;
+            Vector3 m = sr.c[end == 0 ? 0 : sr.Count - 1], nn = SideN(sr, end == 0 ? 0f : sr.Count - 1f), dir = new Vector3(-nn.z, 0f, nn.x) * (end == 0 ? 1f : -1f);
+            float back = 0f;
+            foreach (float sg in new[] { -1f, 1f }) { var k = SideCorner(sr, end, sg); if (k.ok) back = Mathf.Max(back, -((k.foot.x - m.x) * dir.x + (k.foot.z - m.z) * dir.z)); }
+            return Mathf.Min(back, 24f);
+        }
+        /// <summary>Is this the race road's far side, across from the mouth whose rows reach over it?</summary>
+        static bool SideFarSide(SideRoad sr, in RoadFoot f)
+        {
+            int n = stageWp.Count;
+            if (StationSep(f.s0, Mathf.RoundToInt(sr.r.st / Spacing), n) < 14) return f.side != sr.r.side;
+            return sr.joined && StationSep(f.s0, Mathf.RoundToInt(sr.r.st2 / Spacing), n) < 14 && f.side != sr.r.side2;
+        }
+        static int SideRow0(SideRoad sr) => -Mathf.CeilToInt(SideBack(sr, 0) / SideStepM);
+        static int SideRow1(SideRoad sr) => sr.Count - 1 + Mathf.CeilToInt(SideBack(sr, 1) / SideStepM);
 
         /// <summary>The nearest side road to a point, within reach of its middle: its row position, lateral (+ right of the
         /// way out) and height.</summary>
@@ -298,16 +363,16 @@ namespace PSXRacing.EditorTools
             foreach (var sr in sideRoads)
             {
                 int last = sr.solid ? sr.Count - 1 : sr.Count - 1 - Mathf.RoundToInt(SideEndM * 0.6f / SideStepM);
-                for (int i = 0; i <= last; i++)
+                for (int i = SideRow0(sr); i <= (sr.joined ? SideRow1(sr) : last); i++)
                 {
                     if (SideOnBridge(sr, i * SideStepM) > 0.5f) continue;
-                    float hw = SideHalf(sr, i) + 0.8f;
-                    int k = Mathf.CeilToInt(hw * 2f / 1.2f);
+                    float hl = SideHalfAt(sr, i, -1f) + 0.8f, hr = SideHalfAt(sr, i, 1f) + 0.8f;
+                    int k = Mathf.CeilToInt((hl + hr) / 1.2f);
                     for (int q = 0; q <= k; q++)
                     {
-                        float lat = -hw + 2f * hw * q / k;
-                        Vector3 p = sr.c[i] + sr.n[i] * lat;
-                        if (sr.r.cont == 0 && StageCorridor(p.x, p.z, half + 2f, out RoadFoot f) && f.d < half) continue;
+                        float lat = Mathf.Lerp(-hl, hr, q / (float)k);
+                        Vector3 p = SideC(sr, i) + SideN(sr, i) * lat;
+                        if (sr.r.cont == 0 && StageCorridor(p.x, p.z, half + 12f, out RoadFoot f) && (f.d < half || SideFarSide(sr, f))) continue;
                         visit(p.x, p.z, SideSurfaceY(sr, p, i, lat) - SideHoldM);
                     }
                 }
@@ -373,8 +438,17 @@ namespace PSXRacing.EditorTools
         /// across at its mouth.</summary>
         static bool SideRoadKeepOut(float x, float z)
         {
-            if (sideHash == null || !SideNear(x, z, 14f, out SideRoad sr, out float at, out float lat, out _)) return false;
+            if (sideHash == null || !SideNear(x, z, 26f, out SideRoad sr, out float at, out float lat, out _)) return false;
             float s = at * SideStepM;
+            // the pavement of its corners, out along the race road
+            if (sr.r.cont == 0 && Mathf.Abs(lat) < 26f && (s < 26f || sr.joined && sr.len - s < 26f))
+            {
+                int end = s < 26f ? 0 : 1; Vector3 m = sr.c[end == 0 ? 0 : sr.Count - 1], p = new Vector3(x, 0f, z);
+                var k = SideCorner(sr, end, lat >= 0f ? 1f : -1f);
+                if (k.ok && (x - k.foot.x) * k.toMouth.x + (z - k.foot.z) * k.toMouth.z > -0.6f && PlanDist(p, k.q) > sr.corner - 0.7f
+                    && PlanDist(p, k.q) < sr.corner * 2.2f + 2f && PlanDist(p, m) < PlanDist(k.foot, m) + 0.6f && StageCorridor(x, z, RoadWidth * 0.5f + sr.corner, out _)) return true;
+            }
+            if (Mathf.Abs(lat) > 14f) return false;
             if (!sr.solid && s > sr.len - SideEndM * 0.55f) return false;
             float mouth = sr.joined ? Mathf.Min(s, sr.len - s) : s;
             return Mathf.Abs(lat) < sr.r.w * 0.5f + (mouth < RoadWidth * 0.5f + 14f ? 5f : 2.6f);
@@ -481,7 +555,13 @@ namespace PSXRacing.EditorTools
             float end = 0f; bool met = false;
             for (float m = 0.125f; m <= 16.01f; m += m < 3f ? 0.125f : 0.25f)
             {
-                if (d0 < 40f && StageCorridor(e0.x + o.x * m, e0.z + o.z * m, half + 5f, out RoadFoot fp) && fp.d < stop && fp.d < d0) break;
+                if (d0 < 40f && StageCorridor(e0.x + o.x * m, e0.z + o.z * m, half + 14f, out RoadFoot fp) && fp.d < d0)
+                {
+                    // the race road's own cut stands there: the slope comes down behind its crest, never over its face
+                    int cs = SideIx(fp.side), ci = fp.t < 0.5f ? fp.s0 : fp.s1;
+                    bool cut = rsKind != null && rsKind[cs][ci] == Roadside.Cut && rsCutFaced != null && rsCutFaced[cs][ci] && rsFaceH[cs][ci] > 0.7f;
+                    if (fp.d < (cut ? Mathf.Min(d0 - 0.6f, half + CutCrestE(cs, ci) + 0.5f) : stop)) break;
+                }
                 end = m;
                 if (Y(m) <= Land(m) + 0.006f) { met = true; break; }
             }
@@ -585,11 +665,12 @@ namespace PSXRacing.EditorTools
             const int across = 6;
             float mouthM = half * 3.5f + sr.corner + 6f;
             float lastAt = sr.Count - 1;
-            Vector3 Centre(float at) { int i = Mathf.Clamp(Mathf.FloorToInt(at), 0, sr.Count - 2); return Vector3.Lerp(sr.c[i], sr.c[i + 1], at - i); }
-            Vector3 Norm(float at) { int i = Mathf.Clamp(Mathf.FloorToInt(at), 0, sr.Count - 2); return Vector3.Lerp(sr.n[i], sr.n[i + 1], at - i).normalized; }
-            float DmAt(float at) { Vector3 c = Centre(at); return StageCorridor(c.x, c.z, half + 30f, out RoadFoot f) ? f.d - half : 30f; }
+            Vector3 Centre(float at) => SideC(sr, at);
+            Vector3 Norm(float at) => SideN(sr, at);
+            float DmAt(float at) { if (at < 0f || at > lastAt) return -1f; Vector3 c = Centre(at); return StageCorridor(c.x, c.z, half + 30f, out RoadFoot f) ? f.d - half : 30f; }
             // rows: a quarter metre apart where the corners open, a metre through the mouth, two beyond it
             var ats = new List<float>();
+            for (float b0 = -Mathf.Ceil(SideBack(sr, 0) / 0.5f) * 0.5f; b0 < -0.01f; b0 += 0.5f) ats.Add(b0 / SideStepM);
             for (float at = 0f; at < lastAt - 1e-3f;)
             {
                 ats.Add(at);
@@ -598,6 +679,7 @@ namespace PSXRacing.EditorTools
                 at += (mouth && dm < 1.6f ? 0.25f : mouth && dm < sr.corner + 1f ? 0.5f : mouth || tail ? 1f : 2f) / SideStepM;
             }
             ats.Add(lastAt);
+            for (float b1 = 0.5f; b1 < SideBack(sr, 1) + 0.5f; b1 += 0.5f) ats.Add(lastAt + b1 / SideStepM);
             int prev = -1, firstRow = -1, lastRow = -1;
             var rowDm = new float[ats.Count];
             var P = new Vector3[across + 1]; var onRow = new bool[across + 1]; Vector3[] endP = null; bool[] endOn = null;
@@ -617,7 +699,7 @@ namespace PSXRacing.EditorTools
                     float lat = Mathf.Lerp(-hwL, hwR, k / (float)across); bool on = false;
                     Vector3 p = c + nn * lat;
                     // (a skewed row reaches right across the race road: what lands past its far side comes back too)
-                    if ((near1 || near2) && StageCorridor(p.x, p.z, half + 16f, out RoadFoot f)
+                    if ((near1 || near2) && StageCorridor(p.x, p.z, half + 34f, out RoadFoot f)
                         && StationSep(f.s0, Mathf.RoundToInt((near1 ? R.st : R.st2) / Spacing), stageWp.Count) < 14)
                     {
                         float want = near1 ? R.side : R.side2;
@@ -721,6 +803,7 @@ namespace PSXRacing.EditorTools
                     {
                         float u = (j - 1) / (float)(rowsN - 3), m = j == 0 ? 0f : j == rowsN - 1 ? q.meet + 0.5f : Mathf.Lerp(m1, q.meet, u);
                         Vector3 p = q.At(m);
+                        if (j == 0) p -= q.o * 0.05f + Vector3.up * 0.006f;                  // a finger under the pavement's edge: no slit along it
                         if (j > 1 && j < rowsN - 2 && amp > 0f)
                         {
                             float nz = isRock[k] ? (RNoise(p.x * 0.45f + p.z * 0.31f, p.y * 0.55f, 641) - 0.35f) * 0.9f + (RNoise(p.x * 1.4f - p.z * 1.1f, p.y * 1.7f, 643) - 0.5f) * 0.35f : SlopeNoise(p);
