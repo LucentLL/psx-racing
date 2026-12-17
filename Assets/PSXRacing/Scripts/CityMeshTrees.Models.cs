@@ -105,7 +105,8 @@ namespace PSXRacing.City
         static readonly List<Vector3> usV = new List<Vector3>(4096);
         static readonly List<Vector2> usUv = new List<Vector2>(4096);
         /// <summary>The understory meshes whose shrubs this component took out, and what their triangles were.</summary>
-        readonly Dictionary<Mesh, int[]> shrubsOut = new Dictionary<Mesh, int[]>();
+        sealed class ShrubRec { public int[] tris; public readonly List<Vector4> shrubs = new List<Vector4>(); }   // (foot in the mesh's space, height)
+        readonly Dictionary<Mesh, ShrubRec> shrubsOut = new Dictionary<Mesh, ShrubRec>();
 
         void AddBrush(Job job)
         {
@@ -134,12 +135,19 @@ namespace PSXRacing.City
                 var mf = c != null ? c.GetComponent<MeshFilter>() : null;
                 var m = mf != null ? mf.sharedMesh : null;
                 if (m == null || !m.isReadable || m.subMeshCount != 1) continue;
+                var o = c.position;
+                void Plants(ShrubRec r)
+                {
+                    foreach (var q in r.shrubs)
+                        Put(o + (Vector3)q, Mathf.Clamp(q.w * 0.92f, 0.7f, 3.2f), CityTrees.Hash01(Mathf.RoundToInt((o.x + q.x) * 4f), Mathf.RoundToInt((o.z + q.z) * 4f), 79));
+                }
+                // (a tile dropped and stood up again, or fitted again, wears the same mesh: its shrubs are out already)
+                if (shrubsOut.TryGetValue(m, out var had)) { Plants(had); continue; }
                 m.GetVertices(usV); m.GetUVs(0, usUv);
                 if (usUv.Count != usV.Count || (usV.Count & 3) != 0) continue;
                 // (a card is four vertices: foot, top, top, foot; a shrub is two crossed cards of one foot: cells 2, 3, 4 of the atlas)
                 var keepT = new List<int>(usV.Count * 3 / 2);
-                var o = c.position;
-                int n0 = job.plants.Count;
+                var rec = new ShrubRec();
                 for (int q = 0; q < usV.Count; q += 4)
                 {
                     var uv = (usUv[q] + usUv[q + 2]) * 0.5f;
@@ -148,18 +156,21 @@ namespace PSXRacing.City
                     var foot = (usV[q] + usV[q + 3]) * 0.5f;
                     if (q >= 4 && ((usV[q - 4] + usV[q - 1]) * 0.5f - foot).sqrMagnitude < 1e-4f) continue;   // (its second card)
                     float h = usV[q + 1].y - usV[q].y;
-                    Put(o + foot, Mathf.Clamp(h * 0.92f, 0.7f, 3.2f), CityTrees.Hash01(Mathf.RoundToInt((o.x + foot.x) * 4f), Mathf.RoundToInt((o.z + foot.z) * 4f), 79));
+                    rec.shrubs.Add(new Vector4(foot.x, foot.y, foot.z, h));
                 }
-                if (job.plants.Count == n0) continue;
-                if (!shrubsOut.ContainsKey(m)) shrubsOut[m] = m.triangles;
+                if (rec.shrubs.Count == 0) continue;
+                rec.tris = m.triangles;
+                if (shrubsOut.Count > 512) foreach (var k in new List<Mesh>(shrubsOut.Keys)) if (k == null) shrubsOut.Remove(k);
+                shrubsOut[m] = rec;
                 m.SetTriangles(keepT, 0, false);
+                Plants(rec);
             }
         }
 
         /// <summary>The shrubs' cards back in their meshes (the switch turned off, or this component gone).</summary>
         void ShrubCardsBack()
         {
-            foreach (var kv in shrubsOut) if (kv.Key != null) kv.Key.SetTriangles(kv.Value, 0, false);
+            foreach (var kv in shrubsOut) if (kv.Key != null) kv.Key.SetTriangles(kv.Value.tris, 0, false);
             shrubsOut.Clear();
         }
 
