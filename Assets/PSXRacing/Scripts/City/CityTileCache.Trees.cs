@@ -49,7 +49,7 @@ namespace PSXRacing.City
             (typeof(CityUnderstory.UnderTile),
                 new[] { "mesh", "strips", "clumps", "shrubs" }, new string[0]),
             (typeof(CityPoles.PoleTile),
-                new[] { "tx", "tz", "poles", "heads", "headMercury", "mesh", "stations", "refused", "lampsDrawn", "wires", "refusedWhy", "spanLong", "spanRoad", "spanGround", "spanBlocked" },
+                new[] { "tx", "tz", "poles", "heads", "headMercury", "props", "mesh", "stations", "refused", "lampsDrawn", "wires", "refusedWhy", "spanLong", "spanRoad", "spanGround", "spanBlocked" },
                 new[] { "spans", "ms" }),
             (typeof(CityPoles.Pole),
                 new[] { "chain", "k", "edge", "s", "foot", "top", "outward", "along", "lens", "levels", "roadY" }, new string[0]),
@@ -168,6 +168,8 @@ namespace PSXRacing.City
             WriteMesh(w, pt.mesh);
             foreach (int v in new[] { pt.stations, pt.refused, pt.lampsDrawn, pt.wires, pt.spanLong, pt.spanRoad, pt.spanGround, pt.spanBlocked }) w.Write(v);
             w.Write(pt.refusedWhy.Length); foreach (int v in pt.refusedWhy) w.Write(v);
+            w.Write(pt.props.Count);   // the street-prop kit's lamp posts (as TileMeshes.props in CityTileCache.cs)
+            foreach (var q in pt.props) { w.Write(q.kind); WriteV3(w, q.pos); w.Write(q.yaw); w.Write(q.length); w.Write(q.tint.r); w.Write(q.tint.g); w.Write(q.tint.b); w.Write(q.tint.a); w.Write(q.flags); }
         }
 
         static void WritePole(BinaryWriter w, CityPoles.Pole p)
@@ -293,6 +295,9 @@ namespace PSXRacing.City
                     pt.spanLong = br.ReadInt32(); pt.spanRoad = br.ReadInt32(); pt.spanGround = br.ReadInt32(); pt.spanBlocked = br.ReadInt32();
                     n = br.ReadInt32();
                     for (int i = 0; i < n; i++) { int v = br.ReadInt32(); if (i < pt.refusedWhy.Length) pt.refusedWhy[i] = v; }
+                    n = br.ReadInt32();
+                    for (int i = 0; i < n; i++)
+                        pt.props.Add(new CityPropKit.Placement { kind = br.ReadByte(), pos = ReadV3(br), yaw = br.ReadSingle(), length = br.ReadSingle(), tint = new Color32(br.ReadByte(), br.ReadByte(), br.ReadByte(), br.ReadByte()), flags = br.ReadByte() });
                     tt.poles = pt;
                 }
 
