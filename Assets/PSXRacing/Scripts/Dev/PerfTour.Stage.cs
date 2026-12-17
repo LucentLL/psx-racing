@@ -468,6 +468,7 @@ namespace PSXRacing
                 // the race AI at the wheel, from the asked metre
                 var input = car.GetComponent<PlayerCarInput>();
                 if (input != null) { input.inputEnabled = false; input.enabled = false; }
+                car.allowReverse = false;   // (12-17, PC130's looks: a parked car's held brake took reverse and backed it 15 to 95 m off its spot)
                 int i0 = Mathf.Clamp(Mathf.RoundToInt(fromM / Mathf.Max(0.5f, path.spacing)), 2, path.Count - 40);
                 if (fromM > 1f)
                 {
