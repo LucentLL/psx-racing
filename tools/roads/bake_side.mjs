@@ -198,6 +198,7 @@ async function bake(pre) {
     const yAt = q => { const i = q.i, k = (i + 1) % n; return (S.h[i] + (S.h[k] - S.h[i]) * q.t) - json.baseM; };
     const c0 = yAt(j0) - y[0];
     if (!a.cont) y = sideProfile(a, line, y, rd, end2); else { const e0 = yAt(j0) - y[0]; y = y.map((v, i) => v + e0 * (1 - smooth01((i * SP - 4) / 60))); }
+    const offG = y.map((v, i) => v - (raw[i] - json.baseM));
     // where it ends
     let end = end2 ? 'comes back to the route' : 'its real end', cut = M;
     if (a.meet) { end = 'meets ' + (a.meet.name || a.meet.cls); cut = Math.max(0, M - Math.round((a.meet.w / 2 - 0.6) / SP)); }
@@ -240,8 +241,9 @@ async function bake(pre) {
     const turnCos = inD.x * outD.x + inD.z * outD.z, through = turnCos < 0.87 && Math.max(aD.x * inD.x + aD.z * inD.z, -(aD.x * outD.x + aD.z * outD.z)) > 0.9 && a.rank >= 5 && !/_link$/.test(a.cls) ? 1 : 0;
     const merge = a.oneway === 'yes' || /_link$/.test(a.cls) && ang < 35;
     const pe = end2 ? L[cut - 6] : null, side2 = end2 ? Math.sign((pe.x - end2.x) * end2.tz - (pe.z - end2.z) * end2.tx) || 1 : 0;
+    let dig = 0; for (let i = 3; i < cut; i++) if (Math.abs(offG[i]) > Math.abs(dig)) dig = offG[i];
     const rec = { st: +j0.s.toFixed(1), side, angle: Math.round(ang), cls: a.cls, name: a.name, ref: a.ref, w: +(+a.paveW).toFixed(1), gravel: a.gravel, centre: a.centre, edge: a.edge,
-      stop: a.cont || through || merge || (a.rank >= 7 && ang < 45) ? 0 : 1, through: a.cont ? 0 : through, oneway: a.oneway === 'yes' ? (wayLeaves(a) ? 1 : -1) : 0, st2: end2 ? +end2.s.toFixed(1) : -1, side2, cont: a.cont || 0, lenM: +((cut - 1) * SP).toFixed(0), maxGrade: +(g * 100).toFixed(1), tie: +c0.toFixed(2), end,
+      stop: a.cont || through || merge || (a.rank >= 7 && ang < 45) ? 0 : 1, through: a.cont ? 0 : through, oneway: a.oneway === 'yes' ? (wayLeaves(a) ? 1 : -1) : 0, st2: end2 ? +end2.s.toFixed(1) : -1, side2, cont: a.cont || 0, lenM: +((cut - 1) * SP).toFixed(0), maxGrade: +(g * 100).toFixed(1), tie: +c0.toFixed(2), dig: +dig.toFixed(1), end,
       meet: a.meet ? 1 : 0, xz: L.flatMap(p => [+p.x.toFixed(2), +p.z.toFixed(2)]), y: Y.map(v => +v.toFixed(2)) };
     roads.push(rec);
     let sN = 0; a.path.forEach((p, k) => { if (k) sN += Math.hypot(p.x - a.path[k - 1].x, p.z - a.path[k - 1].z); if (k && sN <= (cut - 1) * SP && !taken.has(p.k)) taken.set(p.k, { name: a.name || a.ref, cls: a.cls, w: a.paveW, rec }); });
@@ -289,6 +291,6 @@ async function bake(pre) {
   const path = join(ROOT, 'Assets', 'PSXRacing', 'Art', st.art, pre + '_side.json'); writeFileSync(path, JSON.stringify(out));
   const pub = roads.filter(r => r.name || r.ref).length, km = roads.reduce((s, r) => s + r.lenM, 0) / 1000;
   console.log(`${pre}: ${arms.length} arms at the route in the map, ${roads.length} roads laid (${pub} with a name, ${roads.filter(r => r.st2 >= 0).length} come back to the route, ${roads.filter(r => r.gravel).length} gravel), ${km.toFixed(1)} km; left out ${JSON.stringify(drop)}; ${miss} probe points outside the lidar cache`);
-  if (LIST) for (const r of roads) console.log(`   ${String(r.st).padStart(7)} ${r.side > 0 ? 'R' : 'L'} ${String(r.angle).padStart(3)} deg ${r.cls.padEnd(14)} w ${r.w} ${r.gravel ? 'gravel' : 'paved '} ${String(r.lenM).padStart(4)} m, grade ${String(r.maxGrade).padStart(4)} %, tie ${r.tie}  ${r.name || r.ref || '-'}${r.st2 >= 0 ? ' -> ' + r.st2 : ''} (${r.end})`);
+  if (LIST) for (const r of roads) console.log(`   ${String(r.st).padStart(7)} ${r.side > 0 ? 'R' : 'L'} ${String(r.angle).padStart(3)} deg ${r.cls.padEnd(14)} w ${r.w} ${r.gravel ? 'gravel' : 'paved '} ${String(r.lenM).padStart(4)} m, grade ${String(r.maxGrade).padStart(4)} %, tie ${r.tie} dig ${r.dig}  ${r.name || r.ref || '-'}${r.st2 >= 0 ? ' -> ' + r.st2 : ''} (${r.end})`);
 }
 for (const pre of args[0] === 'all' ? Object.keys(STAGES).filter(p => p !== 'lure') : args[0].split(',')) await bake(pre);

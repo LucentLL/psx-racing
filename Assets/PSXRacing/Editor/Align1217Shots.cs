@@ -56,6 +56,11 @@ namespace PSXRacing.EditorTools
                         Say($"built {DateTime.Now:HH:mm:ss}");
                     }
                     if (v != null) Frames(def, v, Env("PSX_ALIGN_TAG") == "" ? "NEW" : Env("PSX_ALIGN_TAG"), Say);
+                    // cross-sections at waypoints (StageLab's own): PSX_ALIGN_WP=BlowingRock:604L;1999R
+                    foreach (var grp in Env("PSX_ALIGN_WP").Split(','))
+                        if (grp.StartsWith(id + ":"))
+                            foreach (var w in grp.Substring(id.Length + 1).Split(';'))
+                                Say((string)typeof(StageLab).GetMethod("Section", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static).Invoke(null, new object[] { path, w }));
                     if (Env("PSX_ALIGN_AUDIT") == "0") continue;
                     Say(LifeSimSelfTest.LabRoadside(def, path));
                     Say(TrackObstacleAudit.AuditForLab(def, path));
