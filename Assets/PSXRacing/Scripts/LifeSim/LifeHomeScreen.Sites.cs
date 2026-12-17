@@ -321,7 +321,17 @@ namespace PSXRacing.LifeSim
                 int crank = Events.StandingRank(S, c);
                 L.Add("CARS: " + c.rule + "   -   CLUB POINTS RANK #" + crank + " OF " + Clubs.All.Length +
                       (Clubs.IsMember(S, c) ? "   -   YOU ARE A MEMBER" : ""));
-                if (st == null || st.board == null || st.board.Count == 0) { L.Add("The club has not posted a board yet."); return L; }
+                if (st == null || st.board == null || st.board.Count == 0)
+                {
+                    // Not joined yet: the club's members and what they drive (the club's own roster), no records to show.
+                    L.Add("MEMBERS AND THEIR CARS - THE BOARD'S RECORDS ARE POSTED TO MEMBERS ONLY");
+                    foreach (var a in Clubs.Roster(c))
+                    {
+                        var spec = Clubs.MemberCar(c, a);
+                        L.Add(a + "  -  " + (spec != null ? Clip(spec.name, 30) : "") + "|MEMBER");
+                    }
+                    return L;
+                }
                 for (int i = 0; i < st.board.Count; i++)
                 {
                     var e = st.board[i];
@@ -537,7 +547,7 @@ namespace PSXRacing.LifeSim
             var p = list[printOpen];
             float foot = -(BodyH - MenuKit.ScrollPad - 2f), footH = 48f;
             float top = -6f, h = top - (foot + footH + 10f);
-            float w = Mathf.Min(ColW, h * 1.42f), x = ColL + (ColW - w) * 0.5f;
+            float w = ColW, x = ColL;
             var sheet = MenuKit.Rect(body, "PrintSheet", new Vector2(0.5f, 1f), new Vector2(0f, 1f), new Vector2(x, top), new Vector2(w, h), new Color(0.97f, 0.96f, 0.92f, 1f));
             sheet.GetComponent<Image>().raycastTarget = false;
             Color ink = new Color(0.08f, 0.08f, 0.10f, 1f), soft = new Color(0.35f, 0.35f, 0.38f, 1f);
@@ -565,12 +575,12 @@ namespace PSXRacing.LifeSim
                     float size = Mathf.Min(h + cy - 16f, w * 0.52f);
                     RouteMap.Build(sheet, def, new Vector2(0f, 1f), new Vector2(m, cy), size);
                     float fx = m + size + 20f, fw = w - fx - m, fy = cy;
-                    void Fact(string k, string v) { T(k, 18, fx, fy, fw, 22f, soft); fy -= 22f; T(v, 22, fx, fy, fw, 30f, ink, bold: true); fy -= 36f; }
+                    void Fact(string k, string v) { T(k, 18, fx, fy, 170f, 30f, soft); T(v, 20, fx + 172f, fy, fw - 172f, 30f, ink, bold: true); fy -= 36f; }
                     Fact("ROUTE", def.name.ToUpperInvariant() + "  -  " + RouteGeo.KindOf(def));
                     float km = def.LengthM / 1000f;
                     Fact("LENGTH", km > 0f ? (km * 0.621371f).ToString("0.0") + " MI  (" + km.ToString("0.0") + " KM)" + (def.loop ? ", " + def.laps + " LAPS" : "") : "NOT MEASURED");
                     string cps = PSXRacing.CheckpointFile.CardFacts(def);
-                    Fact("CHECKPOINTS", string.IsNullOrEmpty(cps) ? "NONE - THE ROAD IS THE ROUTE" : cps.Replace("·", "").Trim());
+                    Fact("CHECKPOINTS", string.IsNullOrEmpty(cps) ? "NONE - FOLLOW THE ROUTE" : cps.Replace("·", "").Trim());
                     Fact("START / FINISH", def.loop ? "THE WHITE MARK, BOTH" : "WHITE MARK START, RED MARK FINISH");
                     Fact("DATE", Events.WhenLine(ev, p.edition, p.race).ToUpperInvariant());
                     Fact("ENTRY", MenuKit.Money(ev.fee) + " (PAID)" + (ev.street ? "  -  STREET, TRAFFIC ON" : "  -  SANCTIONED, ROADS CLOSED"));

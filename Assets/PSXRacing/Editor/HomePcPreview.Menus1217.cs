@@ -108,10 +108,10 @@ namespace PSXRacing.EditorTools
                 PcSites.On = true;
                 Shot("new_desktop", "computer", F(("pcView", "desktop")), true);
                 Shot("new_start", "computer", F(("pcView", "desktop"), ("pcStart", true)), true);
-                Shot("new_ranks_ladder", "computer", F(("pcView", "ranks"), ("pcRankPage", "ladder")), true);
-                Shot("new_ranks_club", "computer", F(("pcView", "ranks"), ("pcRankPage", "club:japanese")), true);
-                Shot("new_ranks_type", "computer", F(("pcView", "ranks"), ("pcRankPage", "type:mountain")), true);
-                Shot("new_ranks_city", "computer", F(("pcView", "ranks"), ("pcRankPage", "type:city")), true);
+                Shot("new_ranks_ladder", "computer", F(("pcView", "ranks"), ("pcPageScroll", 0f), ("pcRankPage", "ladder")), true);
+                Shot("new_ranks_club", "computer", F(("pcView", "ranks"), ("pcPageScroll", 0f), ("pcRankPage", "club:japanese")), true);
+                Shot("new_ranks_type", "computer", F(("pcView", "ranks"), ("pcPageScroll", 0f), ("pcRankPage", "type:mountain")), true);
+                Shot("new_ranks_city", "computer", F(("pcView", "ranks"), ("pcPageScroll", 0f), ("pcRankPage", "type:city")), true);
                 LifeHomeScreen.PcNight = true;
                 Shot("new_dark_desktop", "computer", F(("pcView", "desktop")), true);
                 LifeHomeScreen.PcNight = false;
