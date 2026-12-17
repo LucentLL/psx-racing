@@ -104,7 +104,7 @@ namespace PSXRacing.EditorTools
                     }
                     string[] fr = { "PavementFringe_A", "PavementFringe_B", "PavementFringe_C", "PavementFringe_D" };
                     string[] tv = { "TallVerge_A", "TallVerge_B", "TallVerge_C", "TallVerge_D" };
-                    foreach (int side in city ? new[] { 1 } : new[] { 1, -1 })
+                    foreach (int side in city ? new[] { 1 } : new[] { -1 })   // (Lake Lure: the bank only; the right is the guard rail and the lake, where the ground rays found the rail)
                     {
                         int k = 0;
                         for (float a = -12f; a < 120f; a += 1.2f, k++) Put(fr[k % 4], a, 0.05f, side);
