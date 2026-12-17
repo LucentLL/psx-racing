@@ -32,6 +32,7 @@ namespace PSXRacing.EditorTools
                 {
                     var here = new List<string>(); foreach (var s in want) if (pending.Contains(s)) here.Add(s);
                     if (here.Count == 0) continue;
+                    var only = System.Environment.GetEnvironmentVariable("PSX_CX_STAGES"); if (!string.IsNullOrEmpty(only) && System.Array.IndexOf(only.Split(','), stage) < 0) continue;
                     TrackCatalog.TrackDef def = null; foreach (var d in TrackCatalog.Scened) if (d.id == stage) def = d;
                     if (def == null || !PSXScreenshotTool.Open(def, out var cam, out var player)) { log.Append(stage + ": did not open\n"); continue; }
                     var forest = Object.FindAnyObjectByType<MeshForest>(); var path = Object.FindAnyObjectByType<TrackPath>(); var dress = Object.FindAnyObjectByType<SeasonDress>(); var sun = NightLookShots.FindSun();
@@ -58,7 +59,7 @@ namespace PSXRacing.EditorTools
                             }
                         }
                         int at = 20; for (int w = 0; w < n; w++) if (score[w] > score[at]) at = w;
-                        if (score[at] < 1f) { log.Append($"{stage} {sp}: none near the road\n"); continue; }
+                        if (score[at] < 4f) { log.Append($"{stage} {sp}: too few near the road ({score[at]:0})\n"); continue; }
                         pending.Remove(sp);
                         var aim = first[at] / score[at];
                         log.Append($"{stage} {sp}: {score[at]:0} within 34 m of wp {at}, aim ({aim.x:0}, {aim.y:0}, {aim.z:0})\n");
