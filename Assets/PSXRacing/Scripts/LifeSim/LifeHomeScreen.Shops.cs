@@ -105,6 +105,7 @@ namespace PSXRacing.LifeSim
                         towCarId = car.id;
                         towDest = CarWhere.DefaultPlaceId(venue);
                         phonePlace = "tow";
+                        towStep = 2;   // round MENUS-1217: the car and the place are chosen here, so the call opens on its summary
                         phoneFrom = "";
                         phoneSaid = "";
                         tab = "phone";

@@ -144,6 +144,7 @@ namespace PSXRacing.LifeSim
             if (tab == "computer" && pcView == "map") { pcView = "desktop"; Rebuild(); return true; }
             if (tab == "phone" && !string.IsNullOrEmpty(phonePlace))
             {
+                if (TowStepBack()) return true;   // round MENUS-1217: a tow call goes back one step
                 if (phoneFrom == "computer") PhoneBackToPage(); else PhoneHangUp();
                 return true;
             }
@@ -629,6 +630,7 @@ namespace PSXRacing.LifeSim
         void PcCall(Place p)
         {
             phonePlace = p.id;
+            towStep = 0;
             phoneFrom = "computer";
             phoneSaid = "";
             phoneOptPage = 0;
@@ -933,6 +935,8 @@ namespace PSXRacing.LifeSim
 
         void PhoneHangUp()
         {
+            towStep = 0;
+            towDest = null;
             phoneHoldShelf = HoldNotPicking;
             phonePlace = "";
             phoneFrom = "";
@@ -1142,81 +1146,130 @@ namespace PSXRacing.LifeSim
 
         static string DestName(string id) => string.IsNullOrEmpty(id) ? "HOME" : (Places.ById(id)?.name ?? id);
 
+        /// <summary>Which step of the tow call is on the phone (round MENUS-1217, owner 12-17: "Very unintuitive
+        /// way to call tow truck. 1 cycles through cars ..., 3 cycles through tow locations, 4 sends driver"):
+        /// 0 WHICH CAR? (every car, one row each, where it is and what is wrong), 1 WHAT / WHERE TO? (each place
+        /// with its price, and fuel brought), 2 the summary and SEND THE TRUCK. BACK goes one step. Page state.</summary>
+        int towStep;
+
+        /// <summary>A tow call one step back (BACK / B). True when there was a step to go back to.</summary>
+        bool TowStepBack()
+        {
+            var p = Places.ById(phonePlace);
+            if (tab != "phone" || p == null || (p.kind != PlaceKind.Tow && p.kind != PlaceKind.Insurer) || towStep <= 0) return false;
+            towStep--;
+            phoneSaid = "";
+            phoneOptPage = 0;
+            Rebuild();
+            return true;
+        }
+
+        /// <summary>What is wrong with a car, in the words of a tow call; null = nothing a truck is for.</summary>
+        string TowTrouble(OwnedCar car)
+        {
+            if (CrashFates.Undrivable(car)) return "WON'T DRIVE";
+            if (CarWhere.Away(S, car)) return CarWhere.BlockedReason(S, car);
+            if (car.fuel < 10f) return "TANK NEARLY EMPTY (" + Mathf.RoundToInt(car.fuel) + "%)";
+            return null;
+        }
+
         void TowOptions(List<PhoneOption> o, bool insured)
         {
             var cars = S.cars;
-            var tc = S.FindCar(towCarId) ?? S.ActiveCar ?? (cars.Count > 0 ? cars[0] : null);
-            if (tc == null) { o.Add(new PhoneOption("NO CAR ON FILE", null)); return; }
-            towCarId = tc.id;
-            bool away = CarWhere.Away(S, tc), dead = CrashFates.Undrivable(tc);
-            string state = away ? CarWhere.BlockedReason(S, tc)
-                : dead ? "WON'T DRIVE" : "AT HOME, FUEL " + Mathf.RoundToInt(tc.fuel) + "%";
-            o.Add(new PhoneOption("CAR: " + ShortCarName(tc).ToUpperInvariant() + " - " + state + (cars.Count > 1 ? "  (NEXT CAR)" : ""),
-                cars.Count > 1 ? (UnityEngine.Events.UnityAction)(() =>
-                {
-                    int i = cars.IndexOf(tc);
-                    towCarId = cars[(i + 1) % cars.Count].id;
-                    Rebuild();
-                }) : null));
+            if (cars == null || cars.Count == 0) { o.Add(new PhoneOption("NO CAR ON FILE", null)); return; }
+            var tc = S.FindCar(towCarId);
+            if (tc == null) towStep = 0;
+            string Back(string to) => "BACK - " + to;
 
-            if (insured)
+            // ---- 1. WHICH CAR? One row each: the car, where it is, what is wrong. Cars in trouble first. ----
+            if (towStep <= 0)
             {
-                // THE INSURER'S LINE (v32): the same truck, on the policy.
-                string cover = HomeCalls.RoadsideRefusal(S, tc);
-                o.Add(new PhoneOption(cover == null
-                        ? "COVERED: FULL COVER, " + HomeCalls.RoadsideLeft(S) + " OF " + HomeCalls.RoadsideFreePerMonth + " CALL-OUTS LEFT THIS MONTH"
-                        : "NOT COVERED: " + cover.ToUpperInvariant(),
-                    () => PhoneSay(cover == null
-                        ? "\"Your " + ShortCarName(tc) + " has full cover: a tow or fuel brought, free, " + HomeCalls.RoadsideFreePerMonth +
-                          " times a month. " + HomeCalls.RoadsideLeft(S) + " left this month.\""
-                        : "\"I'm sorry, you're not covered for that: " + cover + ". The towing company will come for the fee: " +
-                          HomeCalls.TowName + ", " + (Places.ById("tow")?.phone ?? "") + ".\"")));
+                towStep = 0;
+                if (string.IsNullOrEmpty(phoneSaid)) phoneSaid = "\"" + (insured ? HomeCalls.InsurerName + ", roadside claims" : HomeCalls.TowName) + ". Which car?\"";
+                var order = new List<OwnedCar>(cars);
+                order.Sort((a, b) => (TowTrouble(a) == null ? 1 : 0).CompareTo(TowTrouble(b) == null ? 1 : 0));
+                foreach (var c in order)
+                {
+                    var car = c;
+                    string where = CarWhere.Away(S, car) ? CarWhere.WhereName(S, car).ToUpperInvariant() : "AT HOME";
+                    string wrong = TowTrouble(car);
+                    o.Add(new PhoneOption(ShortCarName(car).ToUpperInvariant(),
+                        () => { towCarId = car.id; towDest = null; towStep = 1; phoneSaid = ""; phoneOptPage = 0; Rebuild(); },
+                        where + "  -  " + (wrong != null ? wrong.ToUpperInvariant() : "NOTHING WRONG, FUEL " + Mathf.RoundToInt(car.fuel) + "%")));
+                }
+                if (!insured)
+                    o.Add(new PhoneOption("ON YOUR INSURANCE? RING " + HomeCalls.InsurerName, () =>
+                        PhoneSay("\"If your policy covers roadside help, call them first: " + HomeCalls.InsurerName + ", " +
+                                 (Places.ById("insurer")?.phone ?? "") + ". Otherwise you pay the driver.\"")));
+                return;
             }
 
-            string noFuel = !insured ? HomeCalls.FuelRefusal(S, tc)
-                : CarWhere.Away(S, tc) ? "the car is at a shop"
-                : tc.fuel >= 99.5f ? "the tank is full"
-                : HomeCalls.RoadsideRefusal(S, tc);
-            string fuelPrice = insured ? "ON THE POLICY" : MenuKit.Money(LifeRules.CallOutRefuelCost(tc));
-            o.Add(new PhoneOption(noFuel == null ? "BRING FUEL - " + fuelPrice + ", TANK FILLED"
-                                                 : "BRING FUEL - " + noFuel.ToUpperInvariant(),
-                noFuel == null ? (UnityEngine.Events.UnityAction)(() =>
+            string carName = ShortCarName(tc).ToUpperInvariant();
+            string cover = insured ? HomeCalls.RoadsideRefusal(S, tc) : null;
+            string towPrice = insured ? "ON THE POLICY" : MenuKit.Money(HomeCalls.TowFee);
+
+            // ---- 2. WHERE TO? Each place with its price; fuel brought where the car stands at home. ----
+            if (towStep == 1)
+            {
+                if (string.IsNullOrEmpty(phoneSaid))
+                    phoneSaid = "\"The " + ShortCarName(tc) + ", " + (CarWhere.Away(S, tc) ? CarWhere.WhereName(S, tc) : "at your house") + ". Where to?\"" +
+                                (insured ? "   " + (cover == null ? "COVERED: " + HomeCalls.RoadsideLeft(S) + " OF " + HomeCalls.RoadsideFreePerMonth + " CALL-OUTS LEFT THIS MONTH."
+                                                                    : "NOT COVERED: " + cover.ToUpperInvariant() + ".") : "");
+                foreach (var d in TowDests(tc))
                 {
-                    int cost = LifeRules.CallOutRefuelCost(tc);
+                    string dest = d;
+                    string no = HomeCalls.TowRefusal(S, tc, dest, insured);
+                    o.Add(new PhoneOption("TOW TO " + DestName(dest).ToUpperInvariant() + "  -  " + (no == null ? towPrice : no.ToUpperInvariant()),
+                        no == null ? (UnityEngine.Events.UnityAction)(() => { towDest = dest; towStep = 2; phoneSaid = ""; phoneOptPage = 0; Rebuild(); }) : null));
+                }
+                string noFuel = !insured ? HomeCalls.FuelRefusal(S, tc)
+                    : CarWhere.Away(S, tc) ? "the car is at a shop"
+                    : tc.fuel >= 99.5f ? "the tank is full"
+                    : cover;
+                string fuelPrice = insured ? "ON THE POLICY" : MenuKit.Money(LifeRules.CallOutRefuelCost(tc));
+                o.Add(new PhoneOption("BRING FUEL, TANK FILLED  -  " + (noFuel == null ? fuelPrice : noFuel.ToUpperInvariant()),
+                    noFuel == null ? (UnityEngine.Events.UnityAction)(() => { towDest = "#fuel"; towStep = 2; phoneSaid = ""; phoneOptPage = 0; Rebuild(); }) : null));
+                o.Add(new PhoneOption(Back("WHICH CAR?"), () => TowStepBack()));
+                return;
+            }
+
+            // ---- 3. The summary and SEND THE TRUCK. ----
+            bool fuelRun = towDest == "#fuel";
+            string from = CarWhere.Away(S, tc) ? CarWhere.WhereName(S, tc) : "your house";
+            if (fuelRun)
+            {
+                int cost = LifeRules.CallOutRefuelCost(tc);
+                string price = insured ? "ON THE POLICY" : MenuKit.Money(cost);
+                phoneSaid = "FUEL BROUGHT TO THE " + carName + " AT " + from.ToUpperInvariant() + ", TANK FILLED.  " +
+                            (insured ? "ON YOUR POLICY." : "YOU PAY THE DRIVER " + price + " WHEN HE COMES.");
+                o.Add(new PhoneOption("SEND THE TRUCK, " + price, () =>
+                {
                     string err = insured ? HomeCalls.BringFuelInsured(S, tc) : HomeCalls.BringFuel(S, tc);
                     LifeSimManager.Save();
+                    towDest = null; towStep = 0; phoneSaid = "";
                     Rebuild();
                     Toast(err != null ? err.ToUpperInvariant()
                         : insured ? "TANK FILLED - ON THE INSURER" : "TANK FILLED - " + MenuKit.Money(cost) + " PAID TO THE DRIVER");
-                }) : null));
-
-            // THE TOW, BOTH WAYS (v32): to a service place, or home from one.
-            var dests = TowDests(tc);
-            if (towDest == null || !dests.Contains(towDest)) towDest = dests.Count > 0 ? dests[0] : "";
-            o.Add(new PhoneOption("TAKE IT TO: " + DestName(towDest) + (dests.Count > 1 ? "  (NEXT PLACE)" : ""),
-                dests.Count > 1 ? (UnityEngine.Events.UnityAction)(() =>
-                {
-                    int i = dests.IndexOf(towDest);
-                    towDest = dests[(i + 1) % dests.Count];
-                    Rebuild();
-                }) : null));
-            string noTow = HomeCalls.TowRefusal(S, tc, towDest, insured);
-            string towPrice = insured ? "ON THE POLICY" : MenuKit.Money(HomeCalls.TowFee) + " TO THE DRIVER";
-            o.Add(new PhoneOption(noTow == null ? "SEND THE TRUCK - " + towPrice : "SEND THE TRUCK - " + noTow.ToUpperInvariant(),
-                noTow == null ? (UnityEngine.Events.UnityAction)(() =>
-                {
-                    string dest = towDest;
-                    string err = HomeCalls.Tow(S, tc, dest, insured);
-                    LifeSimManager.Save();
-                    towDest = null;
-                    Rebuild();
-                    Toast(err != null ? err.ToUpperInvariant()
-                        : ShortCarName(tc).ToUpperInvariant() + " TOWED TO " + DestName(dest) + (insured ? " - ON THE INSURER" : " - " + towPrice));
-                }) : null));
-            if (!insured)
-                o.Add(new PhoneOption("ON YOUR INSURANCE? RING " + HomeCalls.InsurerName, () =>
-                    PhoneSay("\"If your policy covers roadside help, call them first: " + HomeCalls.InsurerName + ", " +
-                             (Places.ById("insurer")?.phone ?? "") + ". Otherwise you pay the driver.\"")));
+                }));
+            }
+            else
+            {
+                string dest = towDest ?? "";
+                string noTow = HomeCalls.TowRefusal(S, tc, dest, insured);
+                phoneSaid = "THE " + carName + " FROM " + from.ToUpperInvariant() + " TO " + DestName(dest).ToUpperInvariant() + ".  " +
+                            (insured ? "ON YOUR POLICY." : "YOU PAY THE DRIVER " + towPrice + " WHEN HE COMES.");
+                o.Add(new PhoneOption(noTow == null ? "SEND THE TRUCK, " + towPrice : "SEND THE TRUCK - " + noTow.ToUpperInvariant(),
+                    noTow == null ? (UnityEngine.Events.UnityAction)(() =>
+                    {
+                        string err = HomeCalls.Tow(S, tc, dest, insured);
+                        LifeSimManager.Save();
+                        towDest = null; towStep = 0; phoneSaid = "";
+                        Rebuild();
+                        Toast(err != null ? err.ToUpperInvariant()
+                            : ShortCarName(tc).ToUpperInvariant() + " TOWED TO " + DestName(dest) + (insured ? " - ON THE INSURER" : " - " + towPrice + " TO THE DRIVER"));
+                    }) : null));
+            }
+            o.Add(new PhoneOption(Back("WHERE TO?"), () => TowStepBack()));
         }
 
         /// <summary>

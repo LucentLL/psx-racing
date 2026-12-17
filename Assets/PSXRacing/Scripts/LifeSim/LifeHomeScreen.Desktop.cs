@@ -794,7 +794,7 @@ namespace PSXRacing.LifeSim
                     var k = list[first + c];
                     var captured = k;
                     var tile = MenuKit.Button(body, "", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(x, g.cellW), y),
-                        new Vector2(g.cellW, TileH), () => { phonePlace = captured.id; phoneFrom = ""; phoneSaid = ""; phoneOptPage = 0; Rebuild(); }, 18);
+                        new Vector2(g.cellW, TileH), () => { phonePlace = captured.id; phoneFrom = ""; towStep = 0; phoneSaid = ""; phoneOptPage = 0; Rebuild(); }, 18);
                     tile.gameObject.name = "Btn_phone_" + k.id;
                     // The mark: the place's colour on the map (its standing, or its kind).
                     var mark = MenuKit.Rect(tile.transform, "Mark", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(10f, 0f),
@@ -825,6 +825,8 @@ namespace PSXRacing.LifeSim
             MenuKit.Label(body, p.phone, MenuKit.Body, new Vector2(0.5f, 1f), new Vector2(L + W, -8f),
                 TextAnchor.MiddleRight, MenuKit.Accent, numW, 36f, bold: true);
             float yy = -48f;
+            // round MENUS-1217: a tow call's step writes its own line (WHICH CAR? / WHERE TO? / the summary) before it is drawn.
+            if (p.kind == PlaceKind.Tow || p.kind == PlaceKind.Insurer) PhoneOptions(p);
             MenuKit.Para(body, string.IsNullOrEmpty(phoneSaid) ? PhoneGreeting(p) : phoneSaid, 20, new Vector2(0.5f, 1f),
                 new Vector2(L, yy), out float saidH, TextAnchor.UpperLeft, MenuKit.Dim, W);
             yy -= saidH + 10f;
