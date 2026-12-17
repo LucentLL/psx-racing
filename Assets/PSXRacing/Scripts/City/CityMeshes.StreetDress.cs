@@ -268,6 +268,8 @@ namespace PSXRacing.City
                 // no crown up through a skybridge's floor or a road deck, no trunk on a junction's fan
                 if (UnderSkybridge(map, footW, TreeBridgeClearM) || NearDeck(map, trims, footW, TreeBridgeClearM)) { DressStats.bridge++; continue; }
                 if (InFanDisc(map, trims, footW, 0.3f)) { DressStats.fan++; continue; }
+                // (JUNCTION-1217) the tree on a track's bed or bank is left out (CityRail.DropTrees): no grate without its tree
+                if (CityRail.NoTreeAt(footW)) { DressStats.bridge++; continue; }
                 if (dTree > TreeOutM + 0.01f) DressStats.movedOut++;
                 // clear of every wall, of a driveway or a lot's apron a car turns over, and of any
                 // other road's pavement or junction fan (the trunk and the grate's two ends)

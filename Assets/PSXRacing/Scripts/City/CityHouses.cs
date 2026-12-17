@@ -333,6 +333,8 @@ namespace PSXRacing.City
             if (!map.FootprintClear(c, r)) return true;
             // city fuel r1: a filling station's lot, driveway or aisle
             if (CityStations.Near(map, c, r)) return true;
+            // (JUNCTION-1217) a railway: its bed, and the ground beside it
+            if (CityRail.NearLine(c, r + 3.5f)) return true;
             if (map.lots == null || map.lots.Length == 0) return false;
             for (int k = 0; k < 5; k++)
             {

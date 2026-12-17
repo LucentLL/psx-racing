@@ -273,6 +273,48 @@ namespace PSXRacing.City
             platforms = pl.ToArray();
         }
 
+        /// <summary>(JUNCTION-1217, the owner's slides 20 - 26: houses standing on the line) Does a track of the map (heavy or light rail, not
+        /// a streetcar, not a tunnel) run within r of p? The houses the game invents ask it and stand elsewhere (CityHouses.OnRealSite).
+        /// The map's own lines, read once into 64 m cells: no road, no ground, no solve. PSX_CITY_RAILHOUSES=0: as PC129.</summary>
+        public static bool NearLine(Vector2 p, float r)
+        {
+            if (!On || !HousesClearOn) return false;
+            Load();
+            if (lineOf != ways)
+            {
+                lineCells.Clear(); lineOf = ways;
+                for (int wi = 0; wi < ways.Length; wi++)
+                {
+                    var w = ways[wi];
+                    if (!w.Drawn || w.mapTunnel || w.kind == KTram || w.raw == null) continue;
+                    for (int i = 0; i + 1 < w.raw.Length; i++)
+                    {
+                        Vector2 lo = Vector2.Min(w.raw[i], w.raw[i + 1]), hi = Vector2.Max(w.raw[i], w.raw[i + 1]);
+                        for (int z = Mathf.FloorToInt(lo.y / 64f); z <= Mathf.FloorToInt(hi.y / 64f); z++)
+                            for (int x = Mathf.FloorToInt(lo.x / 64f); x <= Mathf.FloorToInt(hi.x / 64f); x++)
+                            {
+                                long k = ((long)x << 32) ^ (uint)z;
+                                if (!lineCells.TryGetValue(k, out var l)) lineCells[k] = l = new List<(int, int)>(4);
+                                l.Add((wi, i));
+                            }
+                    }
+                }
+            }
+            for (int z = Mathf.FloorToInt((p.y - r) / 64f); z <= Mathf.FloorToInt((p.y + r) / 64f); z++)
+                for (int x = Mathf.FloorToInt((p.x - r) / 64f); x <= Mathf.FloorToInt((p.x + r) / 64f); x++)
+                {
+                    if (!lineCells.TryGetValue(((long)x << 32) ^ (uint)z, out var l)) continue;
+                    foreach (var (wi, i) in l)
+                    {
+                        Vector2 a = ways[wi].raw[i], d = ways[wi].raw[i + 1] - a; float L2 = d.sqrMagnitude;
+                        if ((a + d * (L2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(p - a, d) / L2) : 0f) - p).sqrMagnitude < r * r) return true;
+                    }
+                }
+            return false;
+        }
+        public static readonly bool HousesClearOn = System.Environment.GetEnvironmentVariable("PSX_CITY_RAILHOUSES") != "0";
+        static Way[] lineOf; static readonly Dictionary<long, List<(int, int)>> lineCells = new Dictionary<long, List<(int, int)>>();
+
         public static void Reset() { ways = null; baseWays = 0; netSolved = false; nodes = null; platforms = null; Crossings.Clear(); allGrid = null; }
 
         static Vector2 PointAt(Way w, float s, out Vector2 dir)
@@ -797,6 +839,7 @@ namespace PSXRacing.City
         /// or within <see cref="ObjectRailClearM"/> of a drawn rail (crossings and streetcar rails too). The objects are placed
         /// as if there were no track (the mask does not know it), then the ones this says yes to are left out, so no other
         /// object moves. Uses the map the line was last solved with; false before any.</summary>
+        public static bool NoTreeAt(Vector2 p) => On && HousesClearOn && rMap != null && (OnBed(rMap, rTrims, rBld, p) || OnSlopeMap(rMap, rTrims, rBld, p));
         public static bool OnTrack(Vector2 p)
         {
             if (!On || rMap == null) return false;

@@ -1010,6 +1010,13 @@ namespace PSXRacing.City
             var H = map.edges[host];
             // a station the solve SEATED (a ramp inside its host's pavement) is the host's surface itself
             if (hard) return e.YAt(e.stS[st]) - H.YAt(hostS);
+            // (JUNCTION-1217) a soft seat the junction levels read as one surface, and one that is the two halves of a road
+            if (JunctionLevelOn && jlByHeight.Count + jlFree.Count > 0)
+            {
+                long jk = ((long)e.index << 20) | (uint)st;
+                if (jlFree.Contains(jk)) return 0f;
+                if (jlByHeight.Contains(jk)) return e.YAt(e.stS[st]) - H.YAt(hostS);
+            }
             float dB = e.YAt(e.stS[st]) - e.stY[st];
             float dH = H.YAt(hostS) - H.StationYAt(hostS);
             return dB - dH;
