@@ -144,26 +144,26 @@ namespace PSXRacing.EditorTools
             FarForestShots.Pose(s, F(p[2]), out var eye, out var rot, out var fov, out var shift);
             if (p.Length > 8 && p[8].Length > 0) rot = Quaternion.Euler(0f, F(p[8]), 0f) * rot;
             bool measure = System.Array.IndexOf(Env("FL_MEASURE", "").Split(','), p[0]) >= 0;
-            var table = new SortedDictionary<string, float[]>();
+            var table = new SortedDictionary<string, Dictionary<string, float[]>>();
             foreach (var mode in p[7].Split('+'))
             {
                 FoliageLook.On = mode != "old";
                 // a variant: FL_V_<mode> = "Light=x,y,z,w|Tune=x,y,z,w|Needle=...|Green=..." (Green: this dress's)
-                var keep = (FoliageLook.Light, FoliageLook.Tune, FoliageLook.Needle);
+                var keep = (FoliageLook.Light, FoliageLook.Tune, FoliageLook.Needle, FoliageLook.Shade, FoliageLook.Card, FoliageLook.Wrap);
                 int di = p[3] == "summer" ? 2 : p[3] == "spring" ? 1 : p[3] == "fall" ? 3 : 0;
                 var keepG = FoliageLook.Greens[di];
                 foreach (var kv in Env("FL_V_" + mode, "").Split('|'))
                 {
                     var e = kv.Split('='); if (e.Length != 2) continue;
                     var q = e[1].Split(','); var v = new Vector4(F(q[0]), F(q[1]), F(q[2]), F(q[3]));
-                    if (e[0] == "Light") FoliageLook.Light = v; else if (e[0] == "Tune") FoliageLook.Tune = v; else if (e[0] == "Needle") FoliageLook.Needle = v; else if (e[0] == "Green") FoliageLook.Greens[di] = v;
+                    if (e[0] == "Light") FoliageLook.Light = v; else if (e[0] == "Tune") FoliageLook.Tune = v; else if (e[0] == "Needle") FoliageLook.Needle = v; else if (e[0] == "Green") FoliageLook.Greens[di] = v; else if (e[0] == "Shade") FoliageLook.Shade = v; else if (e[0] == "Card") FoliageLook.Card = v.x; else if (e[0] == "Wrap") FoliageLook.Wrap = v.x;
                 }
                 Cond(s, p[3], F(p[4]), p[5], p[6], eye);
                 var t = FarForestShots.Render(s, eye, rot, fov, shift);
                 File.WriteAllBytes(Path.Combine(outDir, Env("FL_PRE", "") + $"{p[0]}_{mode}.png"), t.EncodeToPNG());
-                if (measure && (mode == "old" || mode == "new")) Measure(s, eye, rot, fov, shift, t, mode, table);
+                if (measure) Measure(s, eye, rot, fov, shift, t, mode, table);
                 Object.DestroyImmediate(t);
-                (FoliageLook.Light, FoliageLook.Tune, FoliageLook.Needle) = keep; FoliageLook.Greens[di] = keepG;
+                (FoliageLook.Light, FoliageLook.Tune, FoliageLook.Needle, FoliageLook.Shade, FoliageLook.Card, FoliageLook.Wrap) = keep; FoliageLook.Greens[di] = keepG;
             }
             // FL_PERF = names of shots timed: the same pose drawn OLD, NEW and NEW without the far crowns in turn, the
             // buffer read back each time (the GPU has finished), medians of 24
@@ -188,15 +188,24 @@ namespace PSXRacing.EditorTools
             log.AppendLine($"shot {p[0]}: {p[1]} {p[2]} m, {p[3]} phase {p[4]}, {p[5]}, {p[6]}; far crowns {FarCrowns.Last}");
             if (measure)
             {
-                log.AppendLine("  leaf material @ level (near < 140 m, mid < 240, card)   OLD luma sat px | NEW luma sat px");
-                foreach (var kv in table) if (kv.Value[2] + kv.Value[5] > 600f) log.AppendLine(string.Format(Ci, "  {0,-52} {1,6:0.0} {2,5:0.00} {3,7:0} | {4,6:0.0} {5,5:0.00} {6,7:0}", kv.Key,
-                    kv.Value[0] / Mathf.Max(kv.Value[2], 1), kv.Value[1] / Mathf.Max(kv.Value[2], 1), kv.Value[2], kv.Value[3] / Mathf.Max(kv.Value[5], 1), kv.Value[4] / Mathf.Max(kv.Value[5], 1), kv.Value[5]));
+                log.AppendLine("  leaf material @ level (near < 140 m, mid < 240, far card): per look luma mean / its sunlit quarter's floor (p75) / saturation");
+                foreach (var kv in table)
+                {
+                    var l = new StringBuilder("  " + kv.Key.PadRight(62)); float n = 0f;
+                    foreach (var mode in p[7].Split('+'))
+                        if (kv.Value.TryGetValue(mode, out var e))
+                        {
+                            float c = 0f; int q = 0; for (; q < 255; q++) { c += e[3 + q]; if (c >= e[2] * 0.75f) break; }
+                            l.Append(string.Format(Ci, " {0} {1:0}/{2}/{3:0.00}", mode, e[0] / e[2], q, e[1] / e[2])); n = Mathf.Max(n, e[2]);
+                        }
+                    if (n > 600f) log.AppendLine(l + "  px " + n);
+                }
             }
         }
 
         /// <summary>The frame's leaf pixels by species and level: the id pass (PSX/Lit _PSXIdMask 4) with every forest
         /// draw copy numbered.</summary>
-        static void Measure(FarForestShots.Scene s, Vector3 eye, Quaternion rot, float fov, float shift, Texture2D shown, string mode, SortedDictionary<string, float[]> table)
+        static void Measure(FarForestShots.Scene s, Vector3 eye, Quaternion rot, float fov, float shift, Texture2D shown, string mode, SortedDictionary<string, Dictionary<string, float[]>> table)
         {
             var names = new List<string>();
             var dict = typeof(MeshForest).GetField("faded", BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(s.forest) as System.Collections.IDictionary;
@@ -223,7 +232,6 @@ namespace PSXRacing.EditorTools
                 if (n != null && !names.Contains(n)) names.Add(n);
             }
             var px = shown.GetPixels32();
-            int o = mode == "old" ? 0 : 3;
             string[] ln = { "near", "mid", "far" };
             Shader.SetGlobalFloat("_PSXIdMask", 4f);
             FarForestShots.RawRender = true;
@@ -237,10 +245,12 @@ namespace PSXRacing.EditorTools
                     int l = a[i].r > 215 ? 0 : a[i].g > 215 ? 1 : a[i].b > 215 ? 2 : -1;
                     if (l < 0 || a[i].r + a[i].g + a[i].b > 330) continue;
                     string key = n + " @ " + ln[l];
-                    if (!table.TryGetValue(key, out var e)) table[key] = e = new float[6];
+                    if (!table.TryGetValue(key, out var per)) table[key] = per = new Dictionary<string, float[]>();
+                    if (!per.TryGetValue(mode, out var e)) per[mode] = e = new float[259];   // sum, saturation, count, the histogram
                     var c = px[i];
                     float mx = Mathf.Max(c.r, Mathf.Max(c.g, c.b)), mn = Mathf.Min(c.r, Mathf.Min(c.g, c.b));
-                    e[o] += 0.299f * c.r + 0.587f * c.g + 0.114f * c.b; e[o + 1] += mx > 0 ? (mx - mn) / mx : 0f; e[o + 2] += 1f;
+                    float lu = 0.299f * c.r + 0.587f * c.g + 0.114f * c.b;
+                    e[0] += lu; e[1] += mx > 0 ? (mx - mn) / mx : 0f; e[2] += 1f; e[3 + Mathf.Clamp((int)lu, 0, 255)] += 1f;
                 }
                 Object.DestroyImmediate(id);
             }

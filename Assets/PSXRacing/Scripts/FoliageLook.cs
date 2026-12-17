@@ -26,7 +26,7 @@ namespace PSXRacing
     public static class FoliageLook
     {
         static readonly int FolId = Shader.PropertyToID("_PSXFol"), GreenId = Shader.PropertyToID("_PSXFolGreen"),
-            NeedleId = Shader.PropertyToID("_PSXFolNeedle"), TuneId = Shader.PropertyToID("_PSXFolTune"), PalId = Shader.PropertyToID("_PSXFolPal"), LightId = Shader.PropertyToID("_PSXFolLight"),
+            NeedleId = Shader.PropertyToID("_PSXFolNeedle"), TuneId = Shader.PropertyToID("_PSXFolTune"), PalId = Shader.PropertyToID("_PSXFolPal"), LightId = Shader.PropertyToID("_PSXFolLight"), ShadeId = Shader.PropertyToID("_PSXFolShade"), WrapId = Shader.PropertyToID("_PSXFolWrap"),
             MeanId = Shader.PropertyToID("_LeafMean"), HueId = Shader.PropertyToID("_LeafHue");
 
         public static bool Default => true;
@@ -49,7 +49,14 @@ namespace PSXRacing
         /// cards' (it shows its lit tops only); w the air on the far crowns, 1 / m.</summary>
         public static Vector4 Tune = EnvVec("PSX_FOL_TUNE", new Vector4(0.055f, 0.100f, 0.75f, 1f / 45000f));
         /// <summary>The crown light, shares of PSXLeafLight's own: x the shade's (sky and bounce), y the sun's, z the crown's density, w the sun a leaf in a leaf's shadow keeps.</summary>
-        public static Vector4 Light = EnvVec("PSX_FOL_LIGHT", new Vector4(12f, 1.05f, 0.5f, 0.35f));
+        public static Vector4 Light = EnvVec("PSX_FOL_LIGHT", new Vector4(17f, 0.60f, 0.4f, 0.5f));
+        /// <summary>(round 2) x the near shadow map's say over the crown's own shade, y the warmth of a sunlit wood's shade,
+        /// z a gold leaf's green share (its hue), w how far the crowns have turned at the peak.</summary>
+        public static Vector4 Shade = EnvVec("PSX_FOL_SHADE", new Vector4(0.30f, 0.50f, 0.55f, 0.75f));
+        /// <summary>(round 2) How far the sun reaches round a crown: 0 a solid ball, 1 the far side still has a little.</summary>
+        public static float Wrap = EnvVec("PSX_FOL_WRAP", new Vector4(1.00f, 0f, 0f, 0f)).x;
+        /// <summary>A far card's light to its mesh's.</summary>
+        public static float Card = EnvVec("PSX_FOL_CARD", new Vector4(0.60f, 0f, 0f, 0f)).x;
         /// <summary>The broadleaf green per dress (linear rgb, its luminance): spring's fresh, summer's deep, fall's tired.</summary>
         public static readonly Vector4[] Greens =
         {
@@ -83,11 +90,13 @@ namespace PSXRacing
         public static void Push()
         {
             int d = Mathf.Clamp(SeasonDress.AppliedDress < 0 ? (int)Season.Summer : SeasonDress.AppliedDress, 0, 4);
-            Shader.SetGlobalVector(FolId, new Vector4(Active ? 1f : 0f, d, on && FarCrowns.Standing ? FarCrowns.ReachM : 0f, 0f));
+            Shader.SetGlobalVector(FolId, new Vector4(Active ? 1f : 0f, d, on && FarCrowns.Standing ? FarCrowns.ReachM : 0f, Card));
             Shader.SetGlobalVector(GreenId, EnvVec("PSX_FOL_GREEN" + d, Greens[d]));
             Shader.SetGlobalVector(NeedleId, Needle);
             Shader.SetGlobalVector(TuneId, Tune);
             Shader.SetGlobalVector(LightId, Light);
+            Shader.SetGlobalVector(ShadeId, Shade);
+            Shader.SetGlobalFloat(WrapId, Wrap);
             var p = new Vector4[8];
             for (int i = 0; i < 8; i++) p[i] = Pal[i].linear;
             Shader.SetGlobalVectorArray(PalId, p);
