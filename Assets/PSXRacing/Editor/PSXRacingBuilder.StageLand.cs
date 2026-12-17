@@ -1189,7 +1189,7 @@ namespace PSXRacing.EditorTools
             int s = SideIx(side);
             float top = 0f;
             foreach (int i in run) if (rsFaceH != null && i >= 0 && i < rsFaceH[s].Length) top = Mathf.Max(top, rsFaceH[s][i]);
-            return top < 5f;
+            return top < (ForestBankOn ? 9f : 5f);      // (PSX_FORESTBANK) a forest slope with rocks in it up to 9 m, not a slab of rock laid back at 45 degrees
         }
 
         /// <summary>

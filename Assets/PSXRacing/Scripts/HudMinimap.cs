@@ -646,6 +646,20 @@ namespace PSXRacing
                     if ((new Vector2(a.x, a.z) - centreW).sqrMagnitude > reach2) continue;
                     FadedLine(vh, Local(a), Local(b), 2.2f * pxu, ColTrack, 0f);
                 }
+                // the real roads that meet a mountain stage, thin (ALIGN-1217: the scene build hands them over with the path)
+                var sp2 = path.sideRoadPts; var runs = path.sideRoadRuns;
+                if (sp2 != null && runs != null)
+                {
+                    int at = 0; float cull = (reach + 20f) * (reach + 20f);
+                    foreach (int m in runs)
+                    {
+                        for (int i = at; i + 1 < at + m && i + 1 < sp2.Length; i++)
+                            if (((sp2[i] + sp2[i + 1]) * 0.5f - centreW).sqrMagnitude <= cull)
+                                FadedLine(vh, Local(sp2[i]), Local(sp2[i + 1]), 1.25f * pxu, ColTrack, 0f);
+                        at += m;
+                        if (vh.currentVertCount > MaxVerts) break;
+                    }
+                }
             }
 
             // the route: from the car to the finish (a lap race: round the

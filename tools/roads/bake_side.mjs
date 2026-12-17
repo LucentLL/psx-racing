@@ -194,10 +194,29 @@ async function bake(pre) {
       const al = alignLine(line, { loop: false, spacing: SP, sampleXZ, paved: a.w, mph: 22, mapTube: 2.2, skip: i => rd[i] < 16, hold: i => i < (a.cont ? 4 : 3) || (onto && i > M - 4) ? 6 : rd[i] < 14 ? 1.2 : 0 });
       const keep0 = line[0], keepE = line[M - 1]; line = al.wp; line[0] = keep0; if (onto) line[M - 1] = keepE;
     }
+    // a building of the stage's world file the map's line runs against: the road goes round it, half a metre clear
+    if (world && world.buildings) {
+      const push = line.map(() => [0, 0]);
+      for (const b of world.buildings) for (let i = 4; i < M - 1; i++) {
+        const P = line[i], m = b.xz.length / 2; if (Math.hypot(b.xz[0] - P.x, b.xz[1] - P.z) > 60) continue;
+        let d = Infinity, qx = 0, qz = 0, inn = false;
+        for (let k = 0, j = m - 1; k < m; j = k++) { const ax = b.xz[2 * j], az = b.xz[2 * j + 1], ex = b.xz[2 * k] - ax, ez = b.xz[2 * k + 1] - az, t = Math.max(0, Math.min(1, ((P.x - ax) * ex + (P.z - az) * ez) / (ex * ex + ez * ez || 1))), x = ax + ex * t, z = az + ez * t, D = Math.hypot(x - P.x, z - P.z); if (D < d) { d = D; qx = x; qz = z; }
+          if ((az + ez > P.z) !== (az > P.z) && P.x < ex * (P.z - az) / (ez || 1e-9) + ax) inn = !inn; }
+        const need = a.paveW / 2 + 0.5 - (inn ? -d : d); if (need <= 0 || d < 1e-3) continue;
+        const sg = inn ? 1 : -1, ux = (qx - P.x) / d * sg, uz = (qz - P.z) / d * sg; if (Math.hypot(...push[i]) < need) push[i] = [ux * need, uz * need];
+      }
+      if (push.some(p => p[0] || p[1])) { let top = 0; line = line.map((p, i) => { let x = 0, z = 0; if (i > 2) for (let o = -8; o <= 8; o++) { const q = push[i + o]; if (!q) continue; const w = Math.exp(-o * o / 18); if (Math.hypot(q[0], q[1]) * w > Math.hypot(x, z)) { x = q[0] * w; z = q[1] * w; } } top = Math.max(top, Math.hypot(x, z)); return { x: p.x + x, z: p.z + z }; }); console.log(`   ${pre} ${j0.s.toFixed(0)} m ${a.name || a.cls}: ${top.toFixed(1)} m over, round a building`); }
+    }
     // heights: the lidar on the bench, then as grades and curves, eased onto the race road at the mouth
     // the ground under the line itself (the middle of 2.5 m across): the line already lies on the shelf
     const { tx, tz } = tangents(line, false);
     const raw = line.map((p, i) => { const v = []; for (let o = -1.25; o <= 1.26; o += 0.5) v.push(sampleXZ(p.x - tz[i] * o, p.z + tx[i] * o)); v.sort((q, r) => q - r); return (v[2] + v[3]) / 2; });
+    // its own bridges: from the map's bridge ways on this path, as metres along the laid line (a deck at least 13 m out from the
+    // race road's middle): the road runs straight from bank to bank over what the bare earth shows there
+    const bare = raw.slice(), spans = [];
+    for (let k = 0; k < Math.min(a.ways.length, a.path.length - 1); k++) if (a.ways[k].tags.bridge && a.ways[k].tags.bridge !== 'no') {
+      const A = nearest(line, false, a.path[k].x, a.path[k].z).s, B = nearest(line, false, a.path[k + 1].x, a.path[k + 1].z).s; if (spans.length && A - spans.at(-1)[1] < 6) spans.at(-1)[1] = Math.max(B, spans.at(-1)[1]); else spans.push([A, B]); }
+    for (const v of spans) { v[0] = Math.max(13, v[0] - 1); v[1] += 1; const i0 = Math.max(0, Math.floor(v[0] / SP)), i1 = Math.min(M - 1, Math.ceil(v[1] / SP)), lo = raw[Math.max(0, i0 - 1)], hi = raw[Math.min(M - 1, i1 + 1)]; for (let i = i0; i <= i1; i++) raw[i] = lo + (hi - lo) * (i - i0 + 1) / (i1 - i0 + 2); }
     // a creek under a bridge the bare earth does not have: straight across (over 1.2 m under the middle of 60 m round it)
     for (let i = 2; i < M - 2; i++) { const v = []; for (let o = -8; o <= 8; o++) if (i + o >= 0 && i + o < M) v.push(raw[i + o]); v.sort((q, r) => q - r); if (raw[i] < v[v.length >> 1] - 2.5) { let k = i; while (k < M - 1 && raw[k] < raw[i - 1] - 0.6) k++; if (k - i <= 10) for (let m = i; m < k; m++) raw[m] = raw[i - 1] + (raw[k] - raw[i - 1]) * (m - i + 1) / (k - i + 1); } }
     let y = Array.from(gaussSmooth(fitProfile(raw, { spacing: SP, gamma: 8, delta: 5 }), 1.2), v => v - json.baseM);
@@ -239,11 +258,10 @@ async function bake(pre) {
         if (hit) { cut = Math.max(0, i - 4); end = 'short of its bridge at ' + (o.name || o.cls); a.meet = null; break; } }
     }
     if (cut < 6 || cut < 9 && /beside the route/.test(end)) { dropFor(cut < 6 ? 'too short to lay' : 'goes under or over another stretch of the route'); continue; }
-    // its own bridges: from the map's bridge ways on this path, as metres along the laid line (the deck a few metres past the banks)
-    const spans = []; for (let k = 0; k < Math.min(a.ways.length, a.path.length - 1); k++) if (a.ways[k].tags.bridge && a.ways[k].tags.bridge !== 'no') {
-      const A = nearest(line, false, a.path[k].x, a.path[k].z).s, B = nearest(line, false, a.path[k + 1].x, a.path[k + 1].z).s; if (spans.length && A - spans.at(-1)[1] < 6) spans.at(-1)[1] = Math.max(B, spans.at(-1)[1]); else spans.push([A, B]); }
-    const L = line.slice(0, cut), Y = y.slice(0, cut), bridges = spans.filter(v => v[0] < (cut - 1) * SP).flatMap(v => [+v[0].toFixed(1), +v[1].toFixed(1)]);
-    if (bridges.length) console.log(`   ${pre} ${j0.s.toFixed(0)} m ${a.name || a.cls}: bridge ${bridges.join('-')} of ${(cut - 1) * SP} m, road over the bare earth there ${bridges.map(v => offG[Math.min(M - 1, Math.round(v / SP))].toFixed(1)).join(', ')}, most ${Math.max(...offG.slice(Math.floor(bridges[0] / SP), Math.ceil(bridges[1] / SP) + 1)).toFixed(1)} m; raw ${raw.slice(Math.max(0, Math.floor(bridges[0] / SP) - 3), Math.ceil(bridges[1] / SP) + 4).map(v => (v - json.baseM).toFixed(1)).join(' ')}`);
+    const L = line.slice(0, cut), Y = y.slice(0, cut), bridges = [];
+    for (const v of spans) { const i0 = Math.ceil(v[0] / SP), i1 = Math.min(cut - 1, Math.floor(v[1] / SP)); let deep = 0; for (let i = i0; i <= i1; i++) deep = Math.max(deep, y[i] + json.baseM - bare[i]);
+      if (deep >= 1.5 && v[1] - v[0] >= 8 && v[1] < (cut - 1) * SP - 4) bridges.push(+v[0].toFixed(1), +v[1].toFixed(1)); }
+    if (bridges.length) console.log(`   ${pre} ${j0.s.toFixed(0)} m ${a.name || a.cls}: bridge ${bridges.join('-')} of ${(cut - 1) * SP} m`);
     let g = 0; for (let i = 1; i < cut; i++) g = Math.max(g, Math.abs(Y[i] - Y[i - 1]) / SP);
     const p1 = L[Math.min(5, cut - 1)], side = Math.sign((p1.x - j0.x) * j0.tz - (p1.z - j0.z) * j0.tx) || 1, ang = Math.acos(Math.max(-1, Math.min(1, Math.abs(((p1.x - j0.x) * j0.tx + (p1.z - j0.z) * j0.tz) / Math.hypot(p1.x - j0.x, p1.z - j0.z))))) * 180 / Math.PI;
     // does the road run straight on where the race turns off it? Then it is the through road: no STOP on it, and the race's own arrow
@@ -255,7 +273,7 @@ async function bake(pre) {
     let dig = 0; for (let i = 3; i < cut; i++) if (Math.abs(offG[i]) > Math.abs(dig)) dig = offG[i];
     const rec = { st: +j0.s.toFixed(1), side, angle: Math.round(ang), cls: a.cls, name: a.name, ref: a.ref, w: +(+a.paveW).toFixed(1), gravel: a.gravel, centre: a.centre, edge: a.edge,
       stop: a.cont || through || merge || (a.rank >= 7 && ang < 45) ? 0 : 1, through: a.cont ? 0 : through, oneway: a.oneway === 'yes' ? (wayLeaves(a) ? 1 : -1) : 0, st2: end2 ? +end2.s.toFixed(1) : -1, side2, cont: a.cont || 0, lenM: +((cut - 1) * SP).toFixed(0), maxGrade: +(g * 100).toFixed(1), tie: +c0.toFixed(2), dig: +dig.toFixed(1), end,
-      meet: a.meet ? 1 : 0, xz: L.flatMap(p => [+p.x.toFixed(2), +p.z.toFixed(2)]), y: Y.map(v => +v.toFixed(2)) };
+      meet: a.meet ? 1 : 0, bridges, xz: L.flatMap(p => [+p.x.toFixed(2), +p.z.toFixed(2)]), y: Y.map(v => +v.toFixed(2)) };
     roads.push(rec);
     let sN = 0; a.path.forEach((p, k) => { if (k) sN += Math.hypot(p.x - a.path[k - 1].x, p.z - a.path[k - 1].z); if (k && sN <= (cut - 1) * SP && !taken.has(p.k)) taken.set(p.k, { name: a.name || a.ref, cls: a.cls, w: a.paveW, rec }); });
   }

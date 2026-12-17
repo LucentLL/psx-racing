@@ -23,6 +23,10 @@ namespace PSXRacing
         /// the path is turned round: the left of travel becomes the right.
         /// </summary>
         public float[] bankL, bankR;
+        /// <summary>The real roads that meet a mountain stage, in plan, for the minimap: every road's points one after another
+        /// and how many each takes (PSXRacingBuilder.StageSideRoads; empty elsewhere).</summary>
+        public Vector2[] sideRoadPts;
+        public int[] sideRoadRuns;
 
         /// <summary>A straight strip: the waypoint list has ENDS. Every index
         /// walk clamps instead of wrapping, or an AI that reaches the shutdown

@@ -7046,6 +7046,7 @@ namespace PSXRacing.EditorTools
         {
             rockLedges.Clear();
             rockLedgeKind.Clear();
+            ForestBankReset();
             reliefChords = reliefTris = 0;
             cliffPlaces.Clear();
             cliffsPlaced = 0;
@@ -7087,7 +7088,9 @@ namespace PSXRacing.EditorTools
                 banked += run.stations.Length;
             }
             // PC: boulders and outcrops on the steep forest slopes by the road
-            if (PCContent) PlaceBoulders(pts, root.transform);
+            if (PCContent) { PlaceBoulders(pts, root.transform); PlaceBankRocks(root.transform); }
+            if (forestBanks > 0)
+                Log($"Forest banks (PSX_FORESTBANK): {forestBanks} low cuts, {forestBankM:0} m, as the forest floor running down ({forestBankTris} tris), {bankSpots.Count} places for grass, fern, litter and stones, {bankRocks} rocks.");
             Log($"Stage cut banks: {runs} runs closing {banked * Spacing:0} m of uphill shoulder, " +
                 "each with a solid rock top over its released hillside; " +
                 $"{wallSolidCount - solids0} rock-face solid(s), {wallSolidM - solidM0:0} m of collider face.");
@@ -7614,6 +7617,13 @@ namespace PSXRacing.EditorTools
                     og.isStatic = true;
                 }
                 oldSolids.SetActive(false);
+            }
+
+            // PC: a low cut in the woods is the forest floor running down (PSXRacingBuilder.ForestBank)
+            if (grassy && ForestBankOn)
+            {
+                BuildForestBank(pts, parent, no, side, st, hh, toe, plinthTop, crest, outwAt, facedAt, tVerts, M, topMat);
+                return;
             }
 
             // PC: the Meadow pack's cliffs along the faced stations (PSXRacingBuilder.Cliffs)
@@ -8327,7 +8337,7 @@ namespace PSXRacing.EditorTools
             var mfChunks = new List<MeshForest.Chunk>();
             var mfInst = new List<Vector4>();
             var mfScaleVar = new List<Vector2>();
-            int meshTrees = 0, understory = 0, extraCanopy = 0, coverN = 0, debrisN = 0, ledgeN = 0, cliffN = 0, fenceN = 0;
+            int meshTrees = 0, understory = 0, extraCanopy = 0, coverN = 0, bankPlantN = 0, debrisN = 0, ledgeN = 0, cliffN = 0, fenceN = 0;
             int coniferModels = 0;
             var coniferBySpecies = new Dictionary<int, int>();
             var coniferCardsAB = new List<Renderer>();
@@ -8622,6 +8632,7 @@ namespace PSXRacing.EditorTools
 
                 if (kit != null) AddGroundCover(kit, ox, oz, NearChunk, mfInst, mfScaleVar, ref coverN, ref ySum);
                 if (kit != null) AddDebris(kit, ox, oz, NearChunk, mfInst, mfScaleVar, mfTilt, ref debrisN, ref ySum);
+                if (kit != null) AddBankPlants(kit, ox, oz, NearChunk, mfInst, mfScaleVar, mfTilt, ref bankPlantN, ref ySum);
                 if (kit != null) AddLedgePlants(kit, ox, oz, NearChunk, mfInst, mfScaleVar, ref ledgeN, ref ySum);
                 if (kit != null) AddCliffs(ox, oz, NearChunk, mfInst, mfScaleVar, ref cliffN, ref ySum);
                 if (kit != null) AddFences(ox, oz, NearChunk, mfInst, mfScaleVar, ref fenceN, ref ySum);

@@ -72,6 +72,10 @@ namespace PSXRacing.EditorTools
             if (!File.Exists(path)) return;
             world = JsonUtility.FromJson<WorldData>(File.ReadAllText(path));
             worldPath = path;
+            // (ALIGN-1217) a side road laid whole from <pre>_side.json has its mouth there: only the drives too small for
+            // that file keep this one's short mouths
+            if (sideRoads != null && world.stage == StagePrefix && world.roads != null)
+                world.roads = Array.FindAll(world.roads, r => !sideRoads.Exists(q => Mathf.Abs(q.r.st - r.st) < 10f && q.r.side == -r.side || q.joined && Mathf.Abs(q.r.st2 - r.st) < 10f && q.r.side2 == -r.side));
             int carved = 0;
             if (WorldSwitch("PSX_LURE_WATER") && world.carve != null && world.carve.idx != null && demNear != null)
                 for (int k = 0; k < world.carve.idx.Length; k++)

@@ -31,6 +31,7 @@ namespace PSXRacing.EditorTools
         {
             public float st; public int side; public float angle; public string cls, name, @ref; public float w;
             public int gravel, centre, edge, stop, oneway, through, cont, meet; public float st2; public int side2; public float lenM;
+            public float[] bridges;                            // pairs of metres along it: from bank to bank
             public float[] xz, y;
         }
         [Serializable] class SideRoadFile { public int version; public string stage; public float baseM; public SideRoadRec[] roads; }
@@ -45,6 +46,13 @@ namespace PSXRacing.EditorTools
         }
 
         const float SideStepM = 2f;
+        /// <summary>How far inside one of its own bridges a side road is at s metres along (0: on the ground).</summary>
+        static float SideOnBridge(SideRoad sr, float s)
+        {
+            var b = sr.r.bridges; float best = 0f;
+            if (b != null) for (int k = 0; k + 1 < b.Length; k += 2) best = Mathf.Max(best, Mathf.Min(s - b[k], b[k + 1] - s));
+            return best;
+        }
         /// <summary>Grading beside a side road: full to SideGradeM past its edge, gone by SideGradeEndM.</summary>
         const float SideGradeM = 3f, SideGradeEndM = 15f;
         /// <summary>How far the graded land stays under the pavement, and the lattice at least.</summary>
@@ -166,6 +174,7 @@ namespace PSXRacing.EditorTools
             { "SwissNC226A", new Vector2(-238.75f, 2009.98f) }, { "GillespieGap", new Vector2(265.95f, -3022.23f) },
             { "MtMitchell", new Vector2(-343.66f, -3020.67f) }, { "BeechGap", new Vector2(114.16f, 3500.68f) },
             { "ChimneyRock", new Vector2(-378.36f, 730.27f) }, { "BlueRidge", new Vector2(2472.6f, 884.29f) },
+            { "LakeLure", new Vector2(2999.06f, -1861.52f) },
         };
         static bool StageFresh(List<Vector3> pts) =>
             CityMeshes.IsFresh(track != null && StageAgeSeeds.TryGetValue(track.id, out Vector2 seed) ? seed : new Vector2(pts[0].x, pts[0].z));
@@ -243,6 +252,7 @@ namespace PSXRacing.EditorTools
             float w = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(SideGradeM, SideGradeEndM, e));
             if (w <= 0f) return g;
             if (!sr.solid) w *= 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(sr.len - SideEndM - 8f, sr.len - 4f, at * SideStepM));
+            w *= 1f - Mathf.SmoothStep(0f, 1f, SideOnBridge(sr, at * SideStepM) / 4f);      // the river bed stays the river's
             if (sr.r.cont == 0 && StageCorridor(x, z, CorridorR + 8f, out RoadFoot f))
             {
                 if (BridgeAt(f.station) > 0.01f || (hasTunnels && InTunnelZone(x, z))) return g;
@@ -287,6 +297,7 @@ namespace PSXRacing.EditorTools
                 int last = sr.solid ? sr.Count - 1 : sr.Count - 1 - Mathf.RoundToInt(SideEndM * 0.6f / SideStepM);
                 for (int i = 0; i <= last; i++)
                 {
+                    if (SideOnBridge(sr, i * SideStepM) > 0.5f) continue;
                     float hw = SideHalf(sr, i) + 0.8f;
                     int k = Mathf.CeilToInt(hw * 2f / 1.2f);
                     for (int q = 0; q <= k; q++)
@@ -373,6 +384,14 @@ namespace PSXRacing.EditorTools
             public readonly List<Vector2> uv = new List<Vector2>();
             public readonly List<int> t = new List<int>();
             public int Add(Vector3 p, float u, float w) { v.Add(p); uv.Add(new Vector2(u, w)); return v.Count - 1; }
+            Dictionary<Vector3, int> at;
+            /// <summary>The vertex at this point, shared (a slope's light runs on over its quads).</summary>
+            public int Share(Vector3 p, float u, float w)
+            {
+                at = at ?? new Dictionary<Vector3, int>();
+                if (!at.TryGetValue(p, out int i)) at[p] = i = Add(p, u, w);
+                return i;
+            }
             /// <summary>a-b on one row, c-d on the next (b and d to the right): wound up.</summary>
             public void Quad(int a, int b, int c, int d) { t.Add(a); t.Add(c); t.Add(b); t.Add(b); t.Add(c); t.Add(d); }
         }
@@ -386,12 +405,17 @@ namespace PSXRacing.EditorTools
             root.transform.SetParent(parent, false);
             bool fresh = pts.Count > 0 && StageFresh(pts);
             // the race road's own blacktop and paint: its grain without the lines, its yellow and its white
-            string road = EnsureTrackRoadTex(RoadWidth, false, fresh ? CityMeshes.Surface.AsphaltNew : CityMeshes.Surface.AsphaltOld, true);
+            string road = LurePaleRoad(EnsureTrackRoadTex(RoadWidth, false, fresh ? CityMeshes.Surface.AsphaltNew : CityMeshes.Surface.AsphaltOld, true));
             var asphalt = MakeMat(MeshPrefix + "SideAsphalt", SidePlainTex(road, out sideYellowU, out sideWhiteU), affine: 0f, wet: WetAsphalt);
             var gravel = MakeMat(MeshPrefix + "SideGravel", StageGravelTexPath, affine: 0f);
             var edge = MakeMat(MeshPrefix + "RoadEdge", theme.ground, affine: 0f, tint: theme.groundTint ?? Color.white);
             NMGroundRetexture(edge, verge: true);
             var paint = MakeMat(MeshPrefix + "SidePaint", road, affine: 0f, wet: WetAsphalt);
+            // the hillside's own floor and the cuts' own rock, as the ground and the banks made them (loaded, not made again)
+            sideFloor = AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/" + MeshPrefix + "Ground.mat"); if (sideFloor == null) sideFloor = edge;
+            sideRock = AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/" + MeshPrefix + "Bank.mat"); if (sideRock == null) sideRock = edge;
+            sideConcrete = MakeMat("StageSideConcrete", Root + "/Art/Buildings/Textures/ConcreteBare.png", affine: 0f, tint: new Color(0.80f, 0.79f, 0.76f));
+            sideRockM = 0f; sideBridges = 0; sideFeather = 0;
             GroundUvOrigin(pts, out float uox, out float uoz);
             float tile = Mathf.Max(theme.groundTile, 0.01f);
             TrackLaneLadder(RoadWidth, false, out _, out float shoulderM, out _);
@@ -399,8 +423,141 @@ namespace PSXRacing.EditorTools
             for (int r = 0; r < sideRoads.Count; r++)
                 SideRoadBuild(r, root.transform, shoulderM, asphalt, gravel, edge, paint, uox, uoz, tile, ref tris, ref bars, ref deepest, ref deepAt);
             int signs = BuildSideSigns(pts, root.transform, RoadWidth * 0.5f);
+            // the minimap's thin lines (HudMinimap.DrawRace): each road's own middle, a point every 16 m or so
+            var tp = parent.GetComponentInParent<TrackPath>();
+            if (tp != null)
+            {
+                var mp = new List<Vector2>(); var mr = new List<int>();
+                foreach (var sr in sideRoads)
+                {
+                    int c0 = mp.Count;
+                    for (int i = 0; i < sr.Count; i++) if (i == sr.Count - 1 || i % 8 == 0 && i < sr.Count - 4) mp.Add(new Vector2(sr.c[i].x, sr.c[i].z));
+                    mr.Add(mp.Count - c0);
+                }
+                tp.sideRoadPts = mp.ToArray(); tp.sideRoadRuns = mr.ToArray();
+                EditorUtility.SetDirty(tp);
+            }
             Log($"Stage side roads built: {sideRoads.Count} roads, {tris} triangles, {bars} stop lines, {signs} signs" +
-                (deepest > 0.05f ? $"; the steepest side slope stands {deepest:0.0} m ({deepAt}, above the race road or a hillside that falls faster)" : "") + ".");
+                (deepest > 0.05f ? $"; the highest side slope stands {deepest:0.0} m ({deepAt})" : "") +
+                $"; {sideFeather} edge points feathered onto the race road's roadside, {sideRockM:0} m of slope too steep for soil as rock, {sideBridges} bridges.");
+        }
+
+        static Material sideFloor, sideRock, sideConcrete;
+        static int sideDbg; static float sideRockM; static int sideBridges, sideFeather;
+
+        /// <summary>The side of a side road at one point of its pavement's edge: (metres out, height) from the edge to where
+        /// it meets what is there, then tucked under it.</summary>
+        class SideSlope
+        {
+            public Vector3 e0, o; public readonly List<Vector2> poly = new List<Vector2>(); public float drop, meet; public bool rock;
+            public Vector3 At(float m)
+            {
+                int j = 1; while (j < poly.Count - 1 && m > poly[j].x) j++;
+                float t = Mathf.InverseLerp(poly[j - 1].x, poly[j].x, m);
+                return new Vector3(e0.x + o.x * m, Mathf.Lerp(poly[j - 1].y, poly[j].y, t), e0.z + o.z * m);
+            }
+        }
+
+        /// <summary>
+        /// Out from the pavement's edge: a shoulder, 1 in 4, then steeper, to the land. Beside the race road, where its own
+        /// shoulder already lies a hand's breadth under the edge, 1 in 10 from the edge down onto it: no lip to run over.
+        /// Where the race road's roadside begins first (a drive climbing along the hill above it) or the hillside falls
+        /// faster, one slope from the shoulder to there: soil up to 45 degrees, a rock face where it is steeper.
+        /// </summary>
+        static SideSlope SideSlopeAt(Vector3 e0, Vector3 o, float half)
+        {
+            var q = new SideSlope { e0 = e0, o = o };
+            float Land(float m) => DrapeY(e0.x + o.x * m, e0.z + o.z * m);
+            float d0 = StageCorridor(e0.x, e0.z, 40f, out RoadFoot f0) ? f0.d : 99f;
+            bool close = d0 - half < 8f && e0.y - Land(0.1f) < 0.8f;
+            float stop = close ? half + 0.02f : half + Mathf.Max(0.95f, Mathf.Min(4.5f, (d0 - half) * 0.45f));
+            float s1 = close ? 1.6f : 0.7f, g1 = close ? 0.10f : 0.043f;
+            float Y(float m) => e0.y - (m <= s1 ? m * g1 : s1 * g1 + (m <= s1 + 4f ? (m - s1) * 0.25f : m <= s1 + 6f ? 1f + (m - s1 - 4f) * 0.5f : 2f + (m - s1 - 6f) * 0.9f));
+            q.poly.Add(new Vector2(0f, e0.y));
+            float end = 0f; bool met = false;
+            for (float m = 0.125f; m <= 16.01f; m += m < 3f ? 0.125f : 0.25f)
+            {
+                if (d0 < 40f && StageCorridor(e0.x + o.x * m, e0.z + o.z * m, half + 5f, out RoadFoot fp) && fp.d < stop && fp.d < d0) break;
+                end = m;
+                if (Y(m) <= Land(m) + 0.006f) { met = true; break; }
+            }
+            if (end <= 0f) { end = 0.125f; met = true; }
+            float land = Land(end);
+            if (met)
+            {
+                if (close) sideFeather++;
+                for (float m = s1; m < end - 0.05f; m += 2f) q.poly.Add(new Vector2(m, Y(m)));
+                q.poly.Add(new Vector2(end, Mathf.Min(Y(end), land + 0.006f)));
+                q.drop = e0.y - land;
+            }
+            else
+            {
+                float H = e0.y - land, sh = Mathf.Min(0.7f, end * 0.3f), run = end - sh, D = H - sh * 0.043f;
+                q.drop = H; q.rock = H > 1.2f && D / Mathf.Max(0.1f, run) > 1.08f;
+                q.poly.Add(new Vector2(sh, e0.y - sh * 0.043f));
+                // a rounded top, a straight middle, an eased foot; rock: a soil lip, then the face
+                var us = q.rock ? new[] { (0.14f, 0.07f), (0.22f, 0.20f), (0.80f, 0.93f), (1f, 1f) } : new[] { (0.12f, 0.06f), (0.28f, 0.24f), (0.72f, 0.78f), (0.88f, 0.94f), (1f, 1f) };
+                foreach (var (u, d) in us) q.poly.Add(new Vector2(sh + run * u, e0.y - sh * 0.043f - D * d));
+            }
+            q.meet = q.poly[q.poly.Count - 1].x;
+            q.poly.Add(new Vector2(q.meet + 0.5f, Mathf.Min(q.poly[q.poly.Count - 1].y, Land(q.meet + 0.5f)) - 0.12f));
+            return q;
+        }
+
+        /// <summary>A side road's own bridge: a concrete slab with parapets from bank to bank, its abutments and piers.</summary>
+        static void SideBridgeBuild(SideRoad sr, string id, float b0, float b1, Transform root)
+        {
+            var v = new List<Vector3>(); var uv = new List<Vector2>(); var t = new List<int>();
+            void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, float u0, float u1, float w, Vector3 face)
+            { int i = v.Count; v.Add(a); v.Add(b); v.Add(c); v.Add(d); uv.Add(new Vector2(u0, 0f)); uv.Add(new Vector2(u0, w)); uv.Add(new Vector2(u1, w)); uv.Add(new Vector2(u1, 0f)); QuadFacingSkipFlat(v, t, i, i + 1, i + 2, i + 3, face); }
+            void Box(Vector3 c, Vector3 ax, Vector3 az, float hx, float hz, float y0, float y1)
+            {
+                if (y1 - y0 < 0.1f) return;
+                foreach (var (n, w, hn, hw) in new[] { (ax, az, hx, hz), (-ax, az, hx, hz), (az, ax, hz, hx), (-az, ax, hz, hx) })
+                {
+                    Vector3 m = c + n * hn, l = m - w * hw, r = m + w * hw;
+                    Quad(new Vector3(l.x, y0, l.z), new Vector3(l.x, y1, l.z), new Vector3(r.x, y1, r.z), new Vector3(r.x, y0, r.z), 0f, hw * 2f / 3f, (y1 - y0) / 3f, n);
+                }
+                Vector3 q = ax * hx, e = az * hz;
+                Quad(new Vector3(c.x - q.x - e.x, y1, c.z - q.z - e.z), new Vector3(c.x - q.x + e.x, y1, c.z - q.z + e.z), new Vector3(c.x + q.x + e.x, y1, c.z + q.z + e.z), new Vector3(c.x + q.x - e.x, y1, c.z + q.z - e.z), 0f, hx * 2f / 3f, hz * 2f / 3f, Vector3.up);
+            }
+            float hwR = sr.r.w * 0.5f; int nn = Mathf.Max(2, Mathf.CeilToInt((b1 - b0) / 2f));
+            (Vector3 c, Vector3 n) P(float s) { float at = Mathf.Clamp(s / SideStepM, 0f, sr.Count - 1.001f); int i = Mathf.FloorToInt(at); return (Vector3.Lerp(sr.c[i], sr.c[i + 1], at - i) + Vector3.up * RoadLift, Vector3.Lerp(sr.n[i], sr.n[i + 1], at - i).normalized); }
+            for (int k = 0; k < nn; k++)
+            {
+                float s0 = Mathf.Lerp(b0, b1, k / (float)nn), s1 = Mathf.Lerp(b0, b1, (k + 1) / (float)nn);
+                var (c0, n0) = P(s0); var (c1, n1) = P(s1); float u0 = s0 / 3f, u1 = s1 / 3f;
+                foreach (float sg in new[] { -1f, 1f })
+                {
+                    Vector3 A(Vector3 c, Vector3 n, float w, float y) => c + n * (sg * w) + Vector3.up * y;
+                    Vector3 ow = n0 * sg; float w0 = hwR - 0.02f, w1 = hwR + 0.30f;
+                    Quad(A(c0, n0, w0, -0.06f), A(c0, n0, w0, 0.78f), A(c1, n1, w0, 0.78f), A(c1, n1, w0, -0.06f), u0, u1, 0.28f, -ow);
+                    Quad(A(c0, n0, w0, 0.78f), A(c0, n0, w1, 0.78f), A(c1, n1, w1, 0.78f), A(c1, n1, w0, 0.78f), u0, u1, 0.11f, Vector3.up);
+                    Quad(A(c0, n0, w1, 0.78f), A(c0, n0, w1, -0.75f), A(c1, n1, w1, -0.75f), A(c1, n1, w1, 0.78f), u0, u1, 0.51f, ow);
+                }
+                Quad(c0 - n0 * (hwR + 0.3f) + Vector3.down * 0.75f, c0 + n0 * (hwR + 0.3f) + Vector3.down * 0.75f, c1 + n1 * (hwR + 0.3f) + Vector3.down * 0.75f, c1 - n1 * (hwR + 0.3f) + Vector3.down * 0.75f, u0, u1, hwR * 0.7f, Vector3.down);
+            }
+            foreach (float s in new[] { b0, b1 })
+            {
+                var (c, n) = P(s); Vector3 f = new Vector3(-n.z, 0f, n.x);
+                float lo = Mathf.Min(WorldGroundY(c.x, c.z), Mathf.Min(WorldGroundY(c.x + n.x * hwR, c.z + n.z * hwR), WorldGroundY(c.x - n.x * hwR, c.z - n.z * hwR))) - 1.5f;
+                Box(c, n, f, hwR + 0.28f, 0.45f, lo, c.y - 0.05f);
+                foreach (float sg in new[] { -1f, 1f }) Box(c + n * (sg * (hwR + 1.5f)), n, f, 1.25f, 0.30f, lo, c.y - 0.55f);
+            }
+            int piers = Mathf.FloorToInt((b1 - b0) / 17f);
+            for (int k = 1; k <= piers; k++)
+            {
+                var (c, n) = P(Mathf.Lerp(b0, b1, k / (piers + 1f))); Vector3 f = new Vector3(-n.z, 0f, n.x);
+                Box(c, n, f, hwR * 0.82f, 0.40f, WorldGroundY(c.x, c.z) - 1.5f, c.y - 0.7f);
+            }
+            var m2 = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            m2.SetVertices(v); m2.SetUVs(0, uv); m2.SetTriangles(t, 0); m2.RecalculateNormals(); m2.RecalculateBounds();
+            string nm = "SideRoadBridge" + id + "_" + Mathf.RoundToInt(b0);
+            SaveMesh(m2, nm);
+            var go = new GameObject(nm); go.transform.SetParent(root, false); go.layer = SolidLayer;
+            go.AddComponent<MeshFilter>().sharedMesh = m2; go.AddComponent<MeshRenderer>().sharedMaterial = sideConcrete;
+            var mc = go.AddComponent<MeshCollider>(); mc.sharedMesh = m2; mc.sharedMaterial = GetOrCreatePhysMat("WallPhys", 0.05f, 0.05f);
+            go.isStatic = true; sideBridges++;
         }
 
         static void SideRoadBuild(int r, Transform root, float shoulderM, Material asphalt, Material gravel, Material edge, Material paint,
@@ -473,57 +630,85 @@ namespace PSXRacing.EditorTools
                 for (int k = 0; k <= across; k++) top.Add(P[k], P[k].x / (R.gravel == 1 ? 2.4f : SidePlainW), P[k].z / (R.gravel == 1 ? 2.4f : TrackRoadVTile));
                 if (prev >= 0) for (int k = 0; k < across; k++) top.Quad(prev + k, prev + k + 1, a0 + k, a0 + k + 1);
                 prev = a0;
-                rim[0].Add((P[0], edge0 || fade >= 0.99f)); rim[1].Add((P[across], edge1 || fade >= 0.99f));
+                bool off = fade >= 0.99f || SideOnBridge(sr, s) > 0.2f;       // no slope beside its hidden end, nor on its bridge
+                rim[0].Add((P[0], edge0 || off)); rim[1].Add((P[across], edge1 || off));
             }
             if (firstRow < 0 || lastRow - firstRow < 4) return;
 
             // SHOULDER AND SLOPE, square off each edge of the pavement as it runs (round a corner its edge runs along the
-            // race road, not along the side road): 0.7 m at 4 %, 1V:4H for 4 m, then steeper to the land
+            // race road, not along the side road): SideSlopeAt, the first two thirds of a metre in the verge's material, the
+            // rest in the hillside's own floor, or its rock where it is too steep for soil
+            var floor = new SideBuf(); var rock = new SideBuf();
             for (int sd = 0; sd < 2; sd++)
             {
-                var e = rim[sd]; float sg = sd == 0 ? -1f : 1f; int p0 = -1;
-                for (int k = 0; k < e.Count; k++)
+                var e = rim[sd]; float sg = sd == 0 ? -1f : 1f;
+                var sl = new SideSlope[e.Count]; float high = 0f;
+                for (int k = 0, kept = -9; k < e.Count; k++)
                 {
-                    if (e[k].on) { p0 = -1; continue; }
+                    if (e[k].on) continue;
+                    // a point every half metre is close enough for the tightest corner; the ends of a stretch always
+                    if (kept >= 0 && k + 1 < e.Count && !e[k + 1].on && !e[k - 1].on && PlanDist(e[kept].p, e[k].p) < 0.42f) continue;
                     int ia = k, ib = k;                                                       // the edge's own direction over about a metre
                     while (ia > 0 && PlanDist(e[ia].p, e[k].p) < 0.6f) ia--;
                     while (ib < e.Count - 1 && PlanDist(e[ib].p, e[k].p) < 0.6f) ib++;
                     Vector3 t = e[ib].p - e[ia].p; t.y = 0f;
                     if (t.sqrMagnitude < 1e-4f) continue;
                     t.Normalize();
-                    Vector3 o = new Vector3(t.z, 0f, -t.x) * sg, e0 = e[k].p, sh = e0 + o * 0.7f, toe;
-                    sh.y = e0.y - 0.03f;
-                    toe = sh + o * 0.3f; toe.y = sh.y - 0.25f;
-                    // toward the race road it ends where that road's own roadside begins, however far down that is
-                    // (a driveway climbing along the hill above it: 12 m up, 17 m away)
-                    float d0 = StageCorridor(e0.x, e0.z, 40f, out RoadFoot f0) ? f0.d : 99f, stop = half + Mathf.Max(0.95f, Mathf.Min(4.5f, (d0 - half) * 0.45f));
-                    for (float m = 0.25f; m <= 14f; m += 0.25f)
+                    sl[k] = SideSlopeAt(e[k].p, new Vector3(t.z, 0f, -t.x) * sg, half); kept = k;
                     {
-                        Vector3 p = sh + o * m;
-                        p.y = sh.y - (m <= 4f ? m * 0.25f : m <= 6f ? 1f + (m - 4f) * 0.5f : 2f + (m - 6f) * 1.1f);
-                        if (d0 < 40f && StageCorridor(p.x, p.z, half + 5f, out RoadFoot fp) && fp.d < stop && fp.d < d0)
+                        var qp = sl[k].poly; float worst = 0f; for (int j = 1; j < qp.Count - 1; j++) worst = Mathf.Max(worst, (qp[j - 1].y - qp[j].y) / Mathf.Max(0.02f, qp[j].x - qp[j - 1].x));
+                        float dd = StageCorridor(e[k].p.x, e[k].p.z, 20f, out RoadFoot fd) ? fd.d - half : 99f;
+                        if (worst > 0.45f && dd < 4.5f && sl[k].drop < 1.6f && sideDbg < 60) { sideDbg++; Log($"SIDEDBG r{r} sd{sd} k{k} wp {fd.station:0.0} {(fd.side > 0 ? "R" : "L")} d {dd:0.00} drop {sl[k].drop:0.00} land0 {e[k].p.y - DrapeY(e[k].p.x + sl[k].o.x * 0.1f, e[k].p.z + sl[k].o.z * 0.1f):0.00} worst {worst:0.00} poly {string.Join(" ", qp.ConvertAll(z => $"({z.x:0.00},{z.y - e[k].p.y:0.00})"))}"); }
+                    }
+                    if (sl[k].drop > high) high = sl[k].drop;
+                    if (sl[k].drop > deepest) { deepest = sl[k].drop; deepAt = $"{R.st:0} m {(string.IsNullOrEmpty(sr.Name) ? R.cls : sr.Name)}"; }
+                }
+                // rock for a stretch or not at all: the majority of the points within three each way
+                var isRock = new bool[e.Count];
+                for (int k = 0; k < e.Count; k++)
+                {
+                    int yes = 0, all = 0;
+                    for (int o = -3; o <= 3; o++) if (k + o >= 0 && k + o < e.Count && sl[k + o] != null) { all++; if (sl[k + o].rock) yes++; }
+                    isRock[k] = sl[k] != null && yes * 2 > all;
+                }
+                int rowsN = high > 2.2f ? 10 : 5;
+                var grid = new List<Vector3>(); int prevK = -1;
+                for (int k = 0; k < e.Count; k++)
+                {
+                    if (sl[k] == null) { if (e[k].on) prevK = -1; continue; }
+                    var q = sl[k];
+                    float m1 = Mathf.Min(0.7f, q.meet * 0.5f), amp = Mathf.Clamp01((q.drop - 0.9f) / 1.4f);
+                    for (int j = 0; j < rowsN; j++)
+                    {
+                        float u = (j - 1) / (float)(rowsN - 3), m = j == 0 ? 0f : j == rowsN - 1 ? q.meet + 0.5f : Mathf.Lerp(m1, q.meet, u);
+                        Vector3 p = q.At(m);
+                        if (j > 1 && j < rowsN - 2 && amp > 0f)
                         {
-                            toe.y = Mathf.Min(toe.y, DrapeY(toe.x, toe.z) - 0.12f);
-                            if (sh.y - toe.y > deepest) { deepest = sh.y - toe.y; deepAt = $"{R.st:0} m {(string.IsNullOrEmpty(sr.Name) ? R.cls : sr.Name)}"; }
-                            break;
+                            float nz = isRock[k] ? (RNoise(p.x * 0.45f + p.z * 0.31f, p.y * 0.55f, 641) - 0.35f) * 0.9f + (RNoise(p.x * 1.4f - p.z * 1.1f, p.y * 1.7f, 643) - 0.5f) * 0.35f : SlopeNoise(p);
+                            p += (isRock[k] ? q.o * 0.8f + Vector3.up * 0.2f : q.o * 0.3f + Vector3.up * 0.8f) * (nz * amp * Mathf.Min(1f, 4f * u * (1f - u) + 0.15f));
                         }
-                        float land = DrapeY(p.x, p.z);
-                        toe = p; toe.y = p.y - 0.12f;
-                        if (p.y <= land + 0.01f) break;
-                        if (m > 13.9f) toe.y = land - 0.12f;                                // a hillside that outruns it: down to it there
-                        if (m > 13.9f && p.y - land > deepest) { deepest = p.y - land; deepAt = $"{R.st:0} m {(string.IsNullOrEmpty(sr.Name) ? R.cls : sr.Name)}"; }
+                        grid.Add(p);
                     }
-                    int s0 = skirt.Add(e0, (e0.x - uox) / tile, (e0.z - uoz) / tile);
-                    skirt.Add(sh, (sh.x - uox) / tile, (sh.z - uoz) / tile);
-                    skirt.Add(toe, (toe.x - uox) / tile, (toe.z - uoz) / tile);
-                    if (p0 >= 0)
+                    int c = grid.Count / rowsN - 1;
+                    if (prevK >= 0)
                     {
-                        if (sd == 0) { skirt.Quad(p0 + 1, p0, s0 + 1, s0); skirt.Quad(p0 + 2, p0 + 1, s0 + 2, s0 + 1); }
-                        else { skirt.Quad(p0, p0 + 1, s0, s0 + 1); skirt.Quad(p0 + 1, p0 + 2, s0 + 1, s0 + 2); }
+                        float along = PlanDist(e[prevK].p, e[k].p);
+                        bool rk = isRock[k] && isRock[prevK];
+                        if (rk) sideRockM += along;
+                        for (int j = 0; j + 1 < rowsN; j++)
+                        {
+                            var b = j == 0 ? skirt : rk && j >= 2 ? rock : floor;
+                            Vector3 a0 = grid[(c - 1) * rowsN + j], a1 = grid[(c - 1) * rowsN + j + 1], b0 = grid[c * rowsN + j], b1 = grid[c * rowsN + j + 1];
+                            int S(Vector3 p) => b.Share(p, (p.x - uox) / tile, (p.z - uoz) / tile);
+                            if (sd == 0) b.Quad(S(a1), S(a0), S(b1), S(b0)); else b.Quad(S(a0), S(a1), S(b0), S(b1));
+                        }
+                        if (!rk && Mathf.Min(q.drop, sl[prevK].drop) > 1.1f)
+                            SlopeSpots(grid, rowsN, c - 1, 1, rowsN - 1, along, Vector3.Distance(q.At(m1), q.At(q.meet)), r * 4001 + k * 2 + sd);
                     }
-                    p0 = s0;
+                    prevK = k;
                 }
             }
+            if (R.bridges != null) for (int k = 0; k + 1 < R.bridges.Length; k += 2) SideBridgeBuild(sr, id, R.bridges[k], R.bridges[k + 1], root);
 
             // ---------------------------------------------------- paint
             void Strip(float u, float lat, float wide, int from, int to, bool dash = false)
@@ -590,10 +775,11 @@ namespace PSXRacing.EditorTools
             var mc = go.AddComponent<MeshCollider>();
             mc.sharedMesh = SideMesh(id + "Coll", top);
             if (R.gravel == 1) mc.sharedMaterial = SlidePhys();
-            var sk = SideGO(root, id + "_Edge", 0, (skirt, edge));
+            var sk = SideGO(root, id + "_Edge", 0, (skirt, edge), (floor, sideFloor), (rock, sideRock));
+            SmoothSeams(sk.GetComponent<MeshFilter>().sharedMesh);
             var sc = sk.AddComponent<MeshCollider>();
             sc.sharedMesh = sk.GetComponent<MeshFilter>().sharedMesh; sc.sharedMaterial = SlidePhys();
-            tris += (top.t.Count + lines.t.Count + skirt.t.Count) / 3;
+            tris += (top.t.Count + lines.t.Count + skirt.t.Count + floor.t.Count + rock.t.Count) / 3;
         }
 
         /// <summary>The width, in metres, one repeat of the plain blacktop covers.</summary>
@@ -641,6 +827,15 @@ namespace PSXRacing.EditorTools
                 di.SaveAndReimport();
             }
             return outPath;
+        }
+
+        /// <summary>One light over the parts of a slope: vertices at one point share the mean of their normals.</summary>
+        static void SmoothSeams(Mesh m)
+        {
+            var v = m.vertices; var n = m.normals; var sum = new Dictionary<Vector3, Vector3>();
+            for (int i = 0; i < v.Length; i++) { sum.TryGetValue(v[i], out var q); sum[v[i]] = q + n[i]; }
+            for (int i = 0; i < v.Length; i++) { var q = sum[v[i]]; if (q.sqrMagnitude > 1e-6f) n[i] = q.normalized; }
+            m.normals = n; EditorUtility.SetDirty(m);
         }
 
         static Mesh SideMesh(string name, SideBuf b)
