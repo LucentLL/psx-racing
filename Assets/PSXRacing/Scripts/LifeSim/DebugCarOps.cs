@@ -954,15 +954,20 @@ namespace PSXRacing.LifeSim
         /// brings) - the four old skies plus the climate's broken and grey dry
         /// days and a storm. The road is its own row (<see cref="RoadNames"/>).
         /// </summary>
-        public static readonly (string name, int weather, int sky)[] Weathers =
+        /// (wet-look-1217, the owner on PC128: "Heavy Rain is only option for rain, even though Light rain was
+        /// added for windshields". Every strength is its own button now; nothing steps when pressed again.
+        /// rate = the weather's precipRate as <see cref="RaceHandoff.RainRateOverride"/>, -1 = the downpour.)
+        public static readonly (string name, int weather, int sky, float rate)[] Weathers =
         {
-            ("CLEAR", (int)Weather.Clear, -1),   // the bench's CLEAR is a clear sky (and the front ends' pick matches it)
-            ("PARTLY CLOUDY", (int)Weather.Clear, (int)SkyKind.PartlyCloudy),
-            ("OVERCAST", (int)Weather.Clear, (int)SkyKind.Overcast),
-            ("FOG", (int)Weather.Fog, -1),
-            ("RAIN", (int)Weather.Rain, -1),
-            ("STORM", (int)Weather.Rain, (int)SkyKind.Storm),
-            ("SNOW", (int)Weather.Snow, -1),
+            ("CLEAR", (int)Weather.Clear, -1, -1f),   // the bench's CLEAR is a clear sky (and the front ends' pick matches it)
+            ("PARTLY CLOUDY", (int)Weather.Clear, (int)SkyKind.PartlyCloudy, -1f),
+            ("OVERCAST", (int)Weather.Clear, (int)SkyKind.Overcast, -1f),
+            ("FOG", (int)Weather.Fog, -1, -1f),
+            ("LIGHT RAIN", (int)Weather.Rain, -1, 0.45f),
+            ("RAIN", (int)Weather.Rain, -1, 0.72f),
+            ("HEAVY RAIN", (int)Weather.Rain, -1, -1f),
+            ("STORM", (int)Weather.Rain, (int)SkyKind.Storm, -1f),
+            ("SNOW", (int)Weather.Snow, -1, -1f),
         };
 
         /// <summary>Which of <see cref="Weathers"/> is in force, or -1 when
@@ -972,10 +977,20 @@ namespace PSXRacing.LifeSim
             get
             {
                 for (int i = 0; i < Weathers.Length; i++)
-                    if (Weathers[i].weather == RaceHandoff.WeatherOverride && Weathers[i].sky == RaceHandoff.SkyOverride) return i;
+                    if (Weathers[i].weather == RaceHandoff.WeatherOverride && Weathers[i].sky == RaceHandoff.SkyOverride &&
+                        (Weathers[i].weather != (int)Weather.Rain || RainLevelOf(Weathers[i].rate) == RainLevelIndex)) return i;
                 return -1;
             }
         }
+
+        /// <summary>A forced weather with its rain strength (-1 = the downpour; ignored unless it rains).</summary>
+        public static void SetWeather(int weather, int sky, float rate)
+        {
+            RaceHandoff.RainRateOverride = weather == (int)Weather.Rain ? rate : -1f;
+            SetWeather(weather, sky);
+        }
+
+        static int RainLevelOf(float r) => r <= 0f || r > RainRule.MediumTop ? 0 : r < RainRule.LightTop ? 1 : 2;
 
         /// <summary>
         /// HOW HARD THE BENCH'S RAIN FALLS (2026-12-14; the owner, from PC122: "Too much
@@ -994,18 +1009,7 @@ namespace PSXRacing.LifeSim
         /// <summary>Which of <see cref="RainLevels"/> a forced rain falls at.</summary>
         public static int RainLevelIndex
         {
-            get
-            {
-                float r = RaceHandoff.RainRateOverride;
-                return r <= 0f || r > RainRule.MediumTop ? 0 : r < RainRule.LightTop ? 1 : 2;
-            }
-        }
-
-        /// <summary>The next of <see cref="RainLevels"/>: the RAIN button pressed again.</summary>
-        public static void CycleRain()
-        {
-            RaceHandoff.RainRateOverride = RainLevels[(RainLevelIndex + 1) % RainLevels.Length].rate;
-            Reapply();
+            get { return RainLevelOf(RaceHandoff.RainRateOverride); }
         }
 
         /// <summary>The road conditions, a <see cref="SurfaceKind"/> each.</summary>

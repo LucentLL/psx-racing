@@ -168,6 +168,13 @@ namespace PSXRacing
                 // the traffic's shared mist lives for the session: built again with the new look
                 apply = () => Rain2Traffic.Discard(),
             });
+            // wet-look-1217 (12-17): the owner's PC128 slides 11, 13, 16 (WetLook.cs)
+            Register(new LabRow
+            {
+                id = "dampeven", group = LabGroup.Rain, name = "DAMP ROAD EVEN", when = LabWhen.Now,
+                look = "Damp or light-rain road: evenly darker with soft 2-18 m variation, no long wet / dry / wet stretches.",
+                env = new[] { "PSX_DAMPEVEN" }, members = new[] { "WetLook.DampEven" }, apply = () => WetLook.Push(),
+            });
             // ---- LIGHTS ---------------------------------------------------------
             Register(new LabRow
             {

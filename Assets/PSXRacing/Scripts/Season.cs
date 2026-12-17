@@ -240,7 +240,10 @@ namespace PSXRacing
                     // pouring, unless the bench (or a tour's &rate=) asked for a lighter rain (12-14)
                     w.sky = SkyKind.Overcast; w.precip = PrecipKind.Rain;
                     w.precipRate = RaceHandoff.RainRateOverride > 0f ? Mathf.Clamp(RaceHandoff.RainRateOverride, 0.45f, 1f) : 1f;
-                    w.road.water = w.bridge.water = 1f; w.groundWet = 1f;
+                    // (wet-look-1217) the road holds what the strength puts on it: a light rain leaves a damp
+                    // road (DeckOf's damp, 0.45), a steady one a wet road short of standing water, a downpour all
+                    w.road.water = w.bridge.water = w.precipRate < RainRule.LightTop ? 0.45f : w.precipRate <= RainRule.MediumTop ? 0.8f : 1f;
+                    w.groundWet = Mathf.Lerp(0.6f, 1f, Mathf.InverseLerp(0.45f, 1f, w.precipRate));
                     break;
                 case Weather.Snow:
                     w.sky = SkyKind.Overcast; w.precip = PrecipKind.Snow; w.precipRate = 0.8f;
