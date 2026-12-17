@@ -60,7 +60,7 @@ namespace PSXRacing.EditorTools
                     foreach (var r in cc.GetComponentsInChildren<Renderer>()) r.enabled = false;
                 cam.nearClipPlane = 0.05f; cam.farClipPlane = 3000f;
                 log.AppendLine($"scene {scenePath} spot {sp.position} yaw {sp.eulerAngles.y:0}");
-                foreach (var part in Env("WL_PARTS", "spots,city").Split(','))
+                foreach (var part in Env("WL_PARTS", "coat").Split(','))
                 {
                     try
                     {
@@ -68,6 +68,7 @@ namespace PSXRacing.EditorTools
                         else if (part == "damp") Damp(sp);
                         else if (part == "far") Far(sp);
                         else if (part == "spots") Spots();
+                        else if (part == "coat") Coat();
                         else if (part == "city") CityPart();
                     }
                     catch (System.Exception e) { log.AppendLine("EXCEPTION " + part + " " + e); Debug.LogException(e); }
@@ -349,6 +350,85 @@ namespace PSXRacing.EditorTools
             Object.DestroyImmediate(shell.gameObject);
         }
 
+
+        // ---- COAT (paint-1217): the coat's trade, OLD | NEW (WetLook.PaintAlways), the hood at 9650 m and the chase
+        // view on four colours at noon in the open, under the trees, at dusk and in rain ----------------------------
+        static void Coat()
+        {
+            var tp = Path0();
+            if (tp == null) { log.AppendLine("coat: no TrackPath"); return; }
+            string key = Env("WL_CAR13", "coupe_03");
+            var def = CarModelLibrary.Load(key);
+            var spot = new GameObject("WL_COAT").transform;
+            At(tp, 9650f, 1.8f, out var p0, out var f0);
+            spot.SetPositionAndRotation(p0, Quaternion.LookRotation(f0));
+            var shell = CarShell.Spawn(spot, def, 0, out _, solid: false);
+            PSXTexDecode.StampTree(shell.gameObject);
+            CarMatMask.Apply(def);
+            PaintReflShots.Remember(shell.GetComponentsInChildren<Renderer>(true));
+            var colours = new (string n, Color c)[]
+            {
+                ("mint", new Color(0.57f, 0.68f, 0.61f)), ("white", new Color(0.86f, 0.86f, 0.84f)),
+                ("red", new Color(0.72f, 0.06f, 0.05f)), ("black", new Color(0.025f, 0.025f, 0.028f)),
+            };
+            var conds = new (string n, float togo, int hour, int w)[]
+            {
+                ("open_noon", 11600f, TimeOfDay.Noon, (int)Weather.Clear),
+                ("trees_noon", 9650f, TimeOfDay.Noon, (int)Weather.Clear),
+                ("trees_dusk", 9650f, TimeOfDay.Dusk, (int)Weather.Clear),
+                ("open_rain", 11600f, TimeOfDay.Noon, (int)Weather.Rain),
+            };
+            CarDotsShots.W = 640; CarDotsShots.H = 360;
+            void Place(float togo)
+            {
+                At(tp, togo, 1.8f, out var p, out var f);
+                spot.SetPositionAndRotation(p, Quaternion.LookRotation(f));
+                shell.SetPositionAndRotation(p, Quaternion.LookRotation(f));
+            }
+            void Pair(string name)
+            {
+                CarReflections.CaptureNow(shell, cam);
+                WetLook.PaintAlways = false; WetLook.Push(); Save(Shot(), name + "_OLD");
+                WetLook.PaintAlways = true; WetLook.Push(); Save(Shot(), name + "_NEW");
+            }
+            // the hood at his place, mint (PC129's pale car), noon
+            PaintReflShots.Repaint(key, colours[0].c);
+            PaintGloss.WriteAll(shell, 1f);
+            Place(9650f);
+            World(TimeOfDay.Noon, (int)Weather.Clear, -1, -1f, -1);
+            var hl = ChaseCamera.HoodFor(new Vector3(0f, 0.72f, 0.05f), new Vector3(1.72f, 1.0f, 4.1f), def);
+            if (hl.cut)
+            {
+                foreach (var r in shell.GetComponentsInChildren<Renderer>(true)) if (CabinClip.Cuts(r)) CabinClip.Mark(r);
+                CabinClip.Open(shell, hl.cutZ, new Vector3(0f, 0.72f, 0.05f), new Vector3(1.72f, 1.0f, 4.1f));
+            }
+            var be = spot.TransformPoint(hl.pos);
+            cam.fieldOfView = ChaseCamera.FOVFor(ChaseCamera.View.Hood, 58f, 25f, 60f, 16f / 9f);
+            cam.transform.SetPositionAndRotation(be, spot.rotation * Quaternion.Euler(hl.pitch, 0f, 0f));
+            StreetLights.Push(be, cam.transform.forward);
+            CarDotsShots.W = 1280; CarDotsShots.H = 720;
+            Pair("coat_hood_mint");
+            CabinClip.Close();
+            CarDotsShots.W = 640; CarDotsShots.H = 360;
+            foreach (var cd in conds)
+            {
+                Place(cd.togo);
+                World(cd.hour, cd.w, -1, -1f, -1);
+                var eye = spot.position - spot.forward * 6.2f + Vector3.up * 2.1f + spot.right * 0.6f;
+                cam.fieldOfView = 55f;
+                cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(spot.position + Vector3.up * 0.7f + spot.forward * 2f - eye));
+                StreetLights.Push(eye, cam.transform.forward);
+                foreach (var col in colours)
+                {
+                    PaintReflShots.Repaint(key, col.c);
+                    PaintGloss.WriteAll(shell, 1f);
+                    Pair($"coat_{cd.n}_{col.n}");
+                }
+            }
+            PaintReflShots.Restore();
+            Object.DestroyImmediate(shell.gameObject);
+            log.AppendLine("coat: done");
+        }
         // ---- CITY: a manhole lid and a rail crossing from the driver's eye at 20 / 60 / 100 / 150 m ----------
         static void CityPart()
         {

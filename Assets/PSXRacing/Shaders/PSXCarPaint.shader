@@ -596,6 +596,13 @@ Shader "PSX/CarPaint"
             #define PR_TRIM_K          0.12   // unpainted trim and tyres keep this share of a coat's mirror...
             #define PR_TRIM_SPEC       0.25   // ...and of its glints...
             #define PR_TRIM_LOD        2.5    // ...a soft one
+            // (paint-1217, LAB paintcoat) THE COAT TRADES, IT DOES NOT FLOOR. "Never under the bare paint, per
+            // channel" (12-05) kept a pale car's paint wherever the paint outshone what it mirrored: on a mint
+            // bonnet in daylight the dark trees vanished and the sky showed in BLUE ALONE (PC129, hood view, Lake
+            // Lure 9650 m: R and G never moved). Now the coat gives up PR_GIVE of its share k of the paint, the
+            // three channels alike, and the mirror is laid on top: lit * (1 - k * PR_GIVE) + refl. Not the full
+            // k (that is the grey "dirty" look of 12-05): a door seen square on (k ~ 0.1) loses ~4 %.
+            #define PR_GIVE            0.45
 
             // The hour's sky, as TimeOfDay.ApplySky hands it to the sky
             // material: the _PSXSky* globals and the lookup itself live in
@@ -1107,7 +1114,8 @@ Shader "PSX/CarPaint"
                 // is brighter than the paint it covers it shows (the sky, a cloud, a sunlit wall, the horizon's
                 // step across a door - on a black car all of it); where it is darker the paint keeps its colour
                 // instead of going grey. Never under the bare paint, per channel.
-                col = lerp(col, max(col, lit), mPaint * (1.0 - glass));
+                float3 coatFloor = lit * (1.0 - k * PR_GIVE) + refl;
+                col = lerp(col, coatAll > 0.5 ? coatFloor : max(col, lit), mPaint * (1.0 - glass));
                 col += hi;
 
                 // THE RAIN AND SNOW ON THE BODY (PSXCarDrops.cginc). Water is
@@ -1305,11 +1313,13 @@ Shader "PSX/CarPaint"
                 // keeps the roll-off it was signed off with, fed the hour's
                 // exposure like everything else.
                 float top = max(col.r, max(col.g, col.b));
+                float shoulderS = 1.0;
                 if (top > PAINT_TOE)
                 {
                     float span = PAINT_MAX - PAINT_TOE;
                     float rolled = PAINT_TOE + span * (1.0 - exp(-(top - PAINT_TOE) / span));
-                    col *= rolled / top;
+                    shoulderS = rolled / top;
+                    col *= shoulderS;
                 }
                 // (paintrefl) the shoulder keeps the hue by scaling all three channels by the brightest one's
                 // roll-off, so a reflection that lifts one channel would pull the others under the bare paint:
@@ -1320,7 +1330,9 @@ Shader "PSX/CarPaint"
                     float3 ls = lit;
                     if (tl > PAINT_TOE)
                         ls *= (PAINT_TOE + (PAINT_MAX - PAINT_TOE) * (1.0 - exp(-(tl - PAINT_TOE) / (PAINT_MAX - PAINT_TOE)))) / tl;
-                    col = lerp(col, max(col, ls), mPaint * (1.0 - glass));
+                    // (paint-1217) the floor is the coat's trade on the rolled paint, the mirror on top as rolled
+                    float3 lsFloor = coatAll > 0.5 ? ls * (1.0 - k * PR_GIVE) + refl * shoulderS : ls;
+                    col = lerp(col, max(col, lsFloor), mPaint * (1.0 - glass));
                 }
                 // (carbeads) THE RIMS of the beads on light paint, on the picture (see THE RIM in the drop block)
                 col *= 1.0 - cbRim;
