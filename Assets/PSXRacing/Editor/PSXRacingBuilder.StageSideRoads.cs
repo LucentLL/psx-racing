@@ -47,7 +47,7 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>One corner of a mouth: the circle that touches the side road's edge and the race road's.</summary>
-        class Corner { public bool ok; public float s; public Vector3 q, foot, toMouth; }
+        class Corner { public bool ok; public float s, R; public Vector3 q, foot, toMouth; }
 
         const float SideStepM = 2f;
         /// <summary>The middle and the right-hand normal at a fractional row, carried straight on past either end.</summary>
@@ -205,10 +205,10 @@ namespace PSXRacing.EditorTools
         /// edge, found point by point, so a skewed mouth on a bend closes on the race road at both corners.</summary>
         static float SideHalfAt(SideRoad sr, float at, float sg)
         {
-            float half = RoadWidth * 0.5f, hw = sr.r.w * 0.5f, R = sr.corner;
+            float half = RoadWidth * 0.5f, hw = sr.r.w * 0.5f;
             if (sr.r.cont != 0) return Mathf.Lerp(half, hw, at * SideStepM / 20f);
             float along = at * SideStepM; int end = sr.joined && along > sr.len * 0.5f ? 1 : 0, want = end == 0 ? sr.r.side : sr.r.side2;
-            var k = SideCorner(sr, end, sg);
+            var k = SideCorner(sr, end, sg); float R = k.R;
             if (!k.ok || (end == 0 ? along : sr.len - along) >= k.s) return hw;
             Vector3 c = SideC(sr, at), n = SideN(sr, at) * sg;
             // out along the row as long as it is pavement: on the race road, or between the two roads' edges and the circle
@@ -247,19 +247,31 @@ namespace PSXRacing.EditorTools
                 if (!StageCorridor(q.x, q.z, half + R * 2f + 12f, out g) || StationSep(g.s0, st, stageWp.Count) > 12) return -1f;
                 return g.side == want ? g.d - half : -g.d;
             }
-            float far = Mathf.Min(sr.len * (sr.joined ? 0.5f : 0.8f), (half + hw + R * 2f) / Mathf.Sin(Mathf.Max(14f, sr.r.angle) * Mathf.Deg2Rad) + R * 2f), last = -(half + hw + R * 2f);
-            for (float s = last; s <= far; s += 0.5f)
+            bool sized = false;
+            while (true)
             {
-                if (Out(s, out _, out _) < R) { last = s; continue; }
-                float lo = last, hi = s;
-                for (int it = 0; it < 6; it++) { float m = (lo + hi) * 0.5f; if (Out(m, out _, out _) < R) lo = m; else hi = m; }
-                Out(hi, out RoadFoot g, out k.q);
-                Vector3 w0 = stageWp[g.s0], w1 = stageWp[g.s1], mid = Vector3.Lerp(w0, w1, g.t), t = w1 - w0; t.y = 0f; t.Normalize();
-                Vector3 o = k.q - mid; o.y = 0f; o.Normalize();
-                k.foot = mid + o * half; k.s = hi;
-                Vector3 m0 = sr.c[end == 0 ? 0 : sr.Count - 1];
-                k.toMouth = Vector3.Dot(m0 - k.foot, t) >= 0f ? t : -t; k.ok = true;
-                break;
+                k.ok = false; k.R = R;
+                float far = Mathf.Min(sr.len * (sr.joined ? 0.5f : 0.8f), (half + hw + R * 2f) / Mathf.Sin(Mathf.Max(14f, sr.r.angle) * Mathf.Deg2Rad) + R * 2f), last = -(half + hw + R * 2f);
+                for (float s = last; s <= far; s += 0.5f)
+                {
+                    if (Out(s, out _, out _) < R) { last = s; continue; }
+                    float lo = last, hi = s;
+                    for (int it = 0; it < 6; it++) { float m = (lo + hi) * 0.5f; if (Out(m, out _, out _) < R) lo = m; else hi = m; }
+                    Out(hi, out RoadFoot g, out k.q);
+                    Vector3 w0 = stageWp[g.s0], w1 = stageWp[g.s1], mid = Vector3.Lerp(w0, w1, g.t), t = w1 - w0; t.y = 0f; t.Normalize();
+                    Vector3 o = k.q - mid; o.y = 0f; o.Normalize();
+                    k.foot = mid + o * half; k.s = hi;
+                    Vector3 m0 = sr.c[end == 0 ? 0 : sr.Count - 1];
+                    k.toMouth = Vector3.Dot(m0 - k.foot, t) >= 0f ? t : -t; k.ok = true;
+                    break;
+                }
+                // the radius by the corner's own angle, once it is known: a sharp one (two roads side by side, one climbing) is
+                // a small nose, not a sheet of blacktop laid up the slope between them
+                if (sized || !k.ok) break;
+                sized = true;
+                Vector3 nn = SideN(sr, end == 0 ? k.s / SideStepM : sr.Count - 1 - k.s / SideStepM), dir = new Vector3(-nn.z, 0f, nn.x) * (end == 0 ? 1f : -1f);
+                float R90 = sr.corner / Mathf.Clamp(sr.r.angle / 70f, 0.35f, 1f);
+                R = Mathf.Max(0.8f, R90 * Mathf.Clamp(Mathf.Pow(Vector3.Angle(-k.toMouth, dir) / 80f, 1.5f), 0.1f, 1.15f));
             }
             return k;
         }
@@ -452,8 +464,8 @@ namespace PSXRacing.EditorTools
             {
                 int end = s < 26f ? 0 : 1; Vector3 m = sr.c[end == 0 ? 0 : sr.Count - 1], p = new Vector3(x, 0f, z);
                 var k = SideCorner(sr, end, lat >= 0f ? 1f : -1f);
-                if (k.ok && (x - k.foot.x) * k.toMouth.x + (z - k.foot.z) * k.toMouth.z > -0.6f && PlanDist(p, k.q) > sr.corner - 0.7f
-                    && PlanDist(p, k.q) < sr.corner * 2.2f + 2f && PlanDist(p, m) < PlanDist(k.foot, m) + 0.6f && StageCorridor(x, z, RoadWidth * 0.5f + sr.corner, out _)) return true;
+                if (k.ok && (x - k.foot.x) * k.toMouth.x + (z - k.foot.z) * k.toMouth.z > -0.6f && PlanDist(p, k.q) > k.R - 0.7f
+                    && PlanDist(p, k.q) < k.R * 2.2f + 2f && PlanDist(p, m) < PlanDist(k.foot, m) + 0.6f && StageCorridor(x, z, RoadWidth * 0.5f + k.R, out _)) return true;
             }
             if (Mathf.Abs(lat) > 14f) return false;
             if (!sr.solid && s > sr.len - SideEndM * 0.55f) return false;

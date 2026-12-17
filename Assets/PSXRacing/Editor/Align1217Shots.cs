@@ -88,6 +88,8 @@ namespace PSXRacing.EditorTools
             if (sun != null) TimeOfDay.Apply(noon, sun);
             var tp = UnityEngine.Object.FindFirstObjectByType<TrackPath>();
             var mf = UnityEngine.Object.FindFirstObjectByType<MeshForest>();
+            // (PSX_ALIGN_H: the picture's height in pixels; unset = the game's own internal one)
+            if (int.TryParse(Environment.GetEnvironmentVariable("PSX_ALIGN_H"), out int ph) && ph > 0) PSXScreenshotTool.HeightOverride = ph;
             float keep = cam.fieldOfView; int n = 0;
             var eyes = new List<Eye>(v.eyes);
             string auto = Path.Combine(Path.GetDirectoryName(Application.dataPath), "PSXRacing_autospots_" + def.id + ".txt");
