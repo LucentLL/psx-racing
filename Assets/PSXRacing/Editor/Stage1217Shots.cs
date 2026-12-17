@@ -11,6 +11,7 @@ namespace PSXRacing.EditorTools
     /// OLD and NEW with frames from the road at the places the plan names (grass cut at Bat Cave, a closed rail gap,
     /// a fence the new rule moves, the tightest bend). Writes PSXRacing_census1217.txt and
     /// Screenshots\psx_s1217_(tag)_(OLD|NEW).png. Needs PSX_PC_CONTENT=1.
+    /// PSX_1217_IDS=a,b limits the census; PSX_1217_BUILD=shoot builds nothing and shoots the scene already there as NEW.
     ///   -executeMethod PSXRacing.EditorTools.Stage1217Shots.Run
     /// </summary>
     public static class Stage1217Shots
@@ -36,6 +37,8 @@ namespace PSXRacing.EditorTools
                     foreach (var def in TrackCatalog.Scened)
                     {
                         if (!def.stage) continue;
+                        string only = System.Environment.GetEnvironmentVariable("PSX_1217_IDS");
+                        if (!string.IsNullOrEmpty(only) && System.Array.IndexOf(only.Split(new[] { (char)44 }), def.id) < 0) continue;
                         foreach (bool on in new[] { false, true })
                         {
                             Flags(on);
@@ -56,14 +59,16 @@ namespace PSXRacing.EditorTools
                 {
                     TrackCatalog.TrackDef sd = null;
                     foreach (var d in TrackCatalog.Scened) if (d.id == shotId) sd = d;
-                    foreach (bool on in new[] { false, true })
+                    string bmode = System.Environment.GetEnvironmentVariable("PSX_1217_BUILD") ?? "";
+                    bool shootOnly = bmode == "shoot";
+                    foreach (bool on in shootOnly ? new[] { true } : new[] { false, true })
                     {
                         Flags(on);
                         string mode = on ? "NEW" : "OLD";
                         typeof(PSXRacingBuilder).GetMethod("ConfigureTextureImporters",
                             System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)?.Invoke(null, null);
                         PSXRacingBuilder.spots1217.Clear();
-                        PSXRacingBuilder.BuildOneForLab(sd);
+                        if (!shootOnly) PSXRacingBuilder.BuildOneForLab(sd);
                         // the eyes this build's own plan names, for the kinds the census did not find
                         foreach (var kv in PSXRacingBuilder.spots1217) if (!spots.ContainsKey(kv.Key)) spots[kv.Key] = kv.Value;
                         if (!PSXScreenshotTool.Open(sd, out var cam, out _)) { sb.AppendLine("no scene " + shotId); break; }
