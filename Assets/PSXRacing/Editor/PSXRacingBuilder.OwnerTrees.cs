@@ -262,7 +262,9 @@ namespace PSXRacing.EditorTools
         // (codextrees-1217, by picture in the standing scenes, the pack's | Codex's 11:11 revision, 15/40/100 m, noon and low sun):
         // red spruce and Fraser fir IN (narrow layered spires, fewer triangles than the pack firs); hemlock OUT (not clearly better where it
         // stands, edge form lopsided); white pine OUT (+47 % triangles over Forest_pine_08, and not seen clearly better); snags not judged.
-        const string ConiferOwnerDefault = "spruce,fir";
+        // (12-17 18:15, the owner on PC130 at Mount Mitchell: "What is wrong with these trees ... They look awful." His edge forms are bare
+        // on the road side by our own November brief - a ladder of naked limbs, the needles behind it. NONE again until an all-round edge form lands.)
+        const string ConiferOwnerDefault = "none";
         static bool OwnerConiferKey(string key)
         {
             string e = System.Environment.GetEnvironmentVariable("PSX_CONIFER_OWNER");
