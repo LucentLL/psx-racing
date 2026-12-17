@@ -54,6 +54,7 @@ namespace PSXRacing.EditorTools
                 if (!ok) continue;
                 byte why = reason[WrapIdx(from - 1, n)];
                 for (int k = 0; k < gap; k++) { int j = WrapIdx(from + k, n); want[j] = true; reason[j] = why; railGapAdded++; }
+                if (gap >= 5) Spot1217("rail", pts, WrapIdx(from + gap / 2, n), side, 14);
             }
             // 3. lead-in and run-out to the minimum length
             int minSt = Mathf.CeilToInt(RailRunMinM / Spacing) + 1;      // 9 stations = 32 m of rail
@@ -80,6 +81,29 @@ namespace PSXRacing.EditorTools
                     }
                 }
             }
+        }
+
+        /// <summary>Eyes for Stage1217Shots: the first place of each kind the last plan found (tag -> eye, look).</summary>
+        internal static readonly Dictionary<string, (Vector3 eye, Vector3 look, int st)> spots1217 = new Dictionary<string, (Vector3, Vector3, int)>();
+        static void Spot1217(string tag, List<Vector3> pts, int st, float side, int back)
+        {
+            if (spots1217.ContainsKey(tag)) return;
+            int n = pts.Count, j = Loop ? WrapIdx(st - back, n) : Mathf.Max(0, st - back);
+            Vector3 eye = pts[j] + rsRight[j] * (side * 1.7f) + Vector3.up * (RoadLift + 1.3f);
+            Vector3 look = pts[st] + rsRight[st] * (side * (RoadWidth * 0.5f + 2.5f)) + Vector3.up * (RoadLift + 0.9f);
+            spots1217[tag] = (eye, look, st);
+        }
+        /// <summary>The tightest bend of the last plan (the stretch-mark eye: down the road into it).</summary>
+        static void BendSpot1217(List<Vector3> pts)
+        {
+            if (pts == null || rsRight == null || spots1217.ContainsKey("bend")) return;
+            int best = -1; float br = float.MaxValue;
+            for (int i = 12; i < pts.Count - 12; i++)
+                for (int s = -1; s <= 1; s += 2)
+                    if (TightInside(pts, i, s, out float r) && r < br) { br = r; best = i; }
+            if (best < 0) return;
+            Vector3 eye = pts[best - 6] + Vector3.up * (RoadLift + 1.2f);
+            spots1217["bend"] = (eye, pts[best + 1] + Vector3.up * RoadLift, best);
         }
 
         /// <summary>STAGE-1217 census line of a laid plan (PlanStageRoadside's end; StageLab.Plan prints it):
@@ -120,6 +144,7 @@ namespace PSXRacing.EditorTools
                             grassFacedM += Spacing;
                             float deg = CutPlinthAt(i) > 0f ? 90f : Mathf.Atan2(1f, GrassBankBatter) * Mathf.Rad2Deg;
                             if (deg > 50f) grassSteepM += Spacing;
+                            if (i * Spacing >= 10400f && rsFaceH[s][i] > 1.2f) Spot1217("grass", pts, i, side, 6);
                         }
                     }
                 }
@@ -129,12 +154,13 @@ namespace PSXRacing.EditorTools
                 {
                     if (!FenceStationOk(pts, s, i, rsCatchE[s][i] + FenceOutM, out var p)) continue;
                     fenceOkM += Spacing;
-                    if (FenceBadAt(pts, s, i, p)) fenceBadM += Spacing;
+                    if (FenceBadAt(pts, s, i, p)) { fenceBadM += Spacing; if (TightInside(pts, i, s == 0 ? -1f : 1f, out _)) Spot1217("fence", pts, i, s == 0 ? -1f : 1f, 8); }
                 }
             Log($"CENSUS1217 {track?.id}: rails {rsWallRuns.Count} runs, {shortRuns} under {RailRunMinM:0} m, {shortGaps} gaps under {RailGapCloseM:0} m " +
                 $"(PSX_RAILRUNS {(RailRuns1217 ? "on" : "off")}: +{railBendAdded} bend-outside, +{railGapAdded} gap, +{railLeadAdded} lead/run-out stations); " +
                 $"grass cut faces {grassFacedM:0} m, {grassSteepM:0} m steeper than 50 deg (PSX_GRASSBANK2 {(GrassBank2 ? "on" : "off")}); " +
                 $"fence-eligible roadside {fenceOkM:0} m, {fenceBadM:0} m of it on a slope / bank / bend inside / beside a rail (PSX_FENCE2 {(Fence2 ? "on" : "off")}).");
+            BendSpot1217(pts);
         }
     }
 }
