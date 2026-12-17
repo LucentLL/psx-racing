@@ -1,6 +1,6 @@
 # TREES-1217: the round's jobs on a shared sandbox - the lock taken for one job only, the code mirrored before each.
 #   tools\trees1217.ps1 -Job old|city|stages [-Stages ChimneyRock,BeechGap] [-NoBuild] [-Only uptown] [-NoKit]
-param([ValidateSet("old", "city", "stages", "swap")][string]$Job = "city", [string]$Stages = "ChimneyRock,BeechGap,MtMitchell,LakeLure",
+param([ValidateSet("old", "city", "stages", "swap", "species")][string]$Job = "city", [string]$Stages = "ChimneyRock,BeechGap,MtMitchell,LakeLure",
       [switch]$NoBuild, [switch]$NoKit, [string]$Only = "", [int]$MaxMinutes = 60, [string]$Owner = "", [string]$ScenesFrom = "")
 $ErrorActionPreference = "Stop"
 $proj = if ($env:PSX_SANDBOX) { $env:PSX_SANDBOX } else { "C:\Users\mcgee\PSXWork\PSXPerf2" }
@@ -22,7 +22,7 @@ try {
     foreach ($d in @("NMMountain", "NMMountainEnv")) {
         if (-not (Test-Path "$proj\Assets\StoreAssets\$d")) { robocopy "C:\Users\mcgee\PSXLab\Assets\StoreAssets\$d" "$proj\Assets\StoreAssets\$d" /E /NFL /NDL /NJH /NJS /NP | Out-Null; Copy-Item "C:\Users\mcgee\PSXLab\Assets\StoreAssets\$d.meta" "$proj\Assets\StoreAssets\" -ErrorAction SilentlyContinue }
     }
-    $method = @{ old = "Trees1217Stage.RunOld"; swap = "Trees1217Stage.Swap"; city = "CityRefSpots.RunTrees1217"; stages = "Trees1217Stage.BuildAndShoot" }[$Job]
+    $method = @{ old = "Trees1217Stage.RunOld"; swap = "Trees1217Stage.Swap"; species = "Trees1217Stage.Species"; city = "CityRefSpots.RunTrees1217"; stages = "Trees1217Stage.BuildAndShoot" }[$Job]
     $env:PSX_T1217_STAGES = $Stages; $env:PSX_T1217_ONLY = $Only
     $env:PSX_T1217_NOBUILD = $(if ($NoBuild) { "1" } else { "0" }); $env:PSX_T1217_KIT = $(if ($NoKit) { "0" } else { "1" })
     if ($Job -eq "stages") { $env:PSX_CONIFER_MODELS = "hemlock,pine,spruce,fir,snags"; if ($Owner) { $env:PSX_CONIFER_OWNER = $Owner } }

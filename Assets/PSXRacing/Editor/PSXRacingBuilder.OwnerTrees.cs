@@ -158,7 +158,24 @@ namespace PSXRacing.EditorTools
         static bool OwnerSnags() => OwnerConiferKey("snags") && HasOwnerTree(ConiferDir, "EasternHemlock_Snag");
 
         /// <summary>The owner's needles beside the beeches' leaves (PSX_CONIFER_OWNTINT_HEMLOCK / _PINE / _SPRUCE / _FIR=r,g,b).</summary>
-        static Color OwnerConiferTint(int s) => EnvColor("PSX_CONIFER_OWNTINT_" + ConiferKeys[s].ToUpperInvariant(), new Color(0.95f, 0.95f, 0.86f));
+        static Color OwnerConiferTint(int s) => EnvColor("PSX_CONIFER_OWNTINT_" + ConiferKeys[s].ToUpperInvariant(),
+            s == 0 ? new Color(0.72f, 0.76f, 0.70f) : s == 1 ? new Color(0.80f, 0.86f, 0.80f) : s == 2 ? new Color(0.58f, 0.70f, 0.68f) : new Color(0.72f, 0.78f, 0.72f));
+
+        internal static bool HasPsxLit() { if (psxLit == null) psxLit = Shader.Find("PSX/Lit"); return psxLit != null; }
+        /// <summary>The pack conifers' needle materials as the pack's builder writes them (tools: a scene not built again, whose
+        /// materials an earlier run of this round overwrote in the sandbox).</summary>
+        internal static void RepairPackNeedles()
+        {
+            for (int s = 0; s < 4; s++)
+            {
+                string sd = SpeciesDir(s), bc = s == 1 ? "T_Pine_atlas_01_BC" : "T_Fir_leaves_BC_T", n = s == 1 ? "T_Pine_atlas_01_N" : "T_Fir_leaves_N";
+                NeedleShade(NMLitMat("NM_Fir_Needles_" + ConiferSpecies[s], sd, bc, n, null, true, ConiferTint(s)));
+                NeedleShade(SnowNeedles("NM_Fir_SnowNeedles_" + ConiferSpecies[s], sd, bc, n, ConiferTint(s)));
+            }
+            NeedleShade(NMLitMat("NM_Fir_Needles_Snag", FirDir, "T_Fir_leaves_BC_T", "T_Fir_leaves_N", null, true, SnagNeedleTint));
+            NeedleShade(SnowNeedles("NM_Fir_SnowNeedles_Snag", FirDir, "T_Fir_leaves_BC_T", "T_Fir_leaves_N", SnagNeedleTint));
+            AssetDatabase.SaveAssets();
+        }
 
         static int AddOwnerConifer(string form, Material bark, Material leaf, Material snow, List<MeshForest.Variant> list, List<MeshForest.Variant> added, List<string> names)
         {
@@ -186,7 +203,7 @@ namespace PSXRacing.EditorTools
                 : sp + "_" + (mesh.Contains("plant") || mesh.Contains("small") || mesh.Contains("pine_tree_00") ? "Young" : mesh.Contains("standalone") || mesh.Contains("pine_07") ? "Edge" : "Mature");
             string bs = snag ? form.Replace("_Snag", "Snag") + "_Bark" : sp + "_Bark";
             var leaf = OwnerTreeMat("NM_Fir_Needles_" + sp + "_Own", ConiferDir, snag ? "Dead_Twigs" : sp + "_Needles", true, snag ? Color.white : OwnerConiferTint(System.Array.IndexOf(ConiferSpecies, sp)));
-            if (!snag) NeedleShade(leaf);
+            if (!snag) { NeedleShade(leaf); EvergreenVivid(leaf); }
             var o = LoadOwnerTree(ConiferDir, form, OwnerTreeMat("MC_" + bs, ConiferDir, bs, false, Color.white), leaf);
             if (o == null) return false;
             float k = Mathf.Clamp(v.height / o.height, 0.75f, 1.3f);
@@ -205,7 +222,7 @@ namespace PSXRacing.EditorTools
             var bark = OwnerTreeMat("MC_" + sp + "_Bark", ConiferDir, sp + "_Bark", false, Color.white);
             var leaf = OwnerTreeMat("NM_Fir_Needles_" + sp + "_Own", ConiferDir, sp + "_Needles", true, tint);
             var snow = SnowNeedles("NM_Fir_SnowNeedles_" + sp + "_Own", ConiferDir + "/Textures", sp + "_Needles_overhaul1_hd", sp + "_Needles_overhaul1_hd_normal", tint);
-            NeedleShade(leaf); NeedleShade(snow);
+            NeedleShade(leaf); NeedleShade(snow); EvergreenVivid(leaf); EvergreenVivid(snow);
             var forms = new int[3];
             for (int f = 0; f < 3; f++) forms[f] = AddOwnerConifer(sp + "_" + ConiferForms[f], bark, leaf, snow, list, added, names);
             return forms;

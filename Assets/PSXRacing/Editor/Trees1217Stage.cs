@@ -20,6 +20,62 @@ namespace PSXRacing.EditorTools
 
         public static void RunOld() => Exit(Pass("old", false));
         public static void Swap() => Exit(Pass("swap", false));
+        /// <summary>White pine and hemlock at their own sites, pack | owner's, beside the beeches, and the high stage's spruce and fir.</summary>
+        public static void Species()
+        {
+            Directory.CreateDirectory(Dir);
+            var log = new StringBuilder("TREES-1217 SPECIES " + System.DateTime.Now.ToString("yyyy-MM-dd HH:mm") + "\n"); int code = 0;
+            try
+            {
+                if (PSXRacingBuilder.HasPsxLit()) PSXRacingBuilder.RepairPackNeedles();
+                foreach (var (stage, sp) in new[] { ("BeechGap", "EasternWhitePine"), ("BeechGap", "EasternHemlock"), ("MtMitchell", "RedSpruce"), ("MtMitchell", "FraserFir") })
+                {
+                    TrackCatalog.TrackDef def = null; foreach (var d in TrackCatalog.Scened) if (d.id == stage) def = d;
+                    if (!PSXScreenshotTool.Open(def, out var cam, out var player)) continue;
+                    var forest = Object.FindAnyObjectByType<MeshForest>(); var path = Object.FindAnyObjectByType<TrackPath>(); var dress = Object.FindAnyObjectByType<SeasonDress>(); var sun = NightLookShots.FindSun();
+                    var output = Object.FindAnyObjectByType<PSXCameraOutput>(); if (output != null) output.height = 1080;
+                    int n = path.Count; var score = new float[n]; var first = new Vector3[n];
+                    for (int i = 0; i < forest.inst.Length; i++)
+                    {
+                        var vr = forest.variants[(int)forest.instScaleVar[i].y];
+                        if (vr == null || !vr.conifer || vr.leafDress == null || vr.leafDress[2] == null || vr.leafDress[2].name != "NM_Fir_Needles_" + sp || vr.height * forest.instScaleVar[i].x < 12f) continue;
+                        Vector3 p = forest.inst[i];
+                        for (int w = 20; w < n - 40; w += 3)
+                        {
+                            var q = path.GetPoint(w); float dx = p.x - q.x, dz = p.z - q.z; float d2 = dx * dx + dz * dz;
+                            if (d2 < 81f || d2 > 34f * 34f) continue;
+                            var f = path.GetPoint(w + 2) - q; float along = (dx * f.x + dz * f.z) / Mathf.Max(0.1f, new Vector2(f.x, f.z).magnitude);
+                            if (along < 8f) continue;
+                            score[w] += 1f; first[w] += p;
+                        }
+                    }
+                    int at = 20; for (int w = 0; w < n; w++) if (score[w] > score[at]) at = w;
+                    if (score[at] < 1f) { log.Append(sp + ": none near the road\n"); continue; }
+                    var aim = first[at] / score[at]; var p0 = path.GetPoint(at);
+                    var eye = p0 + Vector3.up * 1.7f; var rot = Quaternion.LookRotation(Vector3.ProjectOnPlane(aim - p0, Vector3.up).normalized + Vector3.up * 0.16f);
+                    if (player != null) player.transform.position = p0 - Vector3.ProjectOnPlane(aim - p0, Vector3.up).normalized * 60f;
+                    log.Append($"{stage} {sp}: {score[at]:0} within 34 m ahead of wp {at}\n");
+                    foreach (string mode in new[] { "pack", "own" })
+                    {
+                        if (mode == "own")
+                        {
+                            foreach (var v in forest.variants) if (v != null) PSXRacingBuilder.SwapConifer(v);
+                            // (the forest's GPU lists hold the meshes of the variants: the component starts again)
+                            var go = forest.gameObject; var copy = Object.Instantiate(go, go.transform.parent); Object.DestroyImmediate(go); forest = copy.GetComponent<MeshForest>();
+                        }
+                        RaceHandoff.CalendarDay = 0; TimeOfDay.Apply(TimeOfDay.Noon, sun);
+                        var globals = Object.FindAnyObjectByType<PSXGlobals>(); if (globals != null) globals.Apply();
+                        if (dress != null) dress.Apply((int)Season.Summer);
+                        cam.transform.SetPositionAndRotation(eye, rot); SunShadows.RenderFor(cam);
+                        MeshForest.MeshTreesOn = true; forest.DrawNow(cam);
+                        PSXScreenshotTool.ShotAs(cam, $"trees1217/species_{sp}_{mode}", eye, rot);
+                    }
+                }
+            }
+            catch (System.Exception e) { log.Append("EXCEPTION " + e + "\n"); code = 1; }
+            File.WriteAllText(Path.Combine(Dir, "species_log.txt"), log.ToString()); Debug.Log(log.ToString());
+            Exit(code);
+        }
         public static void BuildAndShoot() => Exit(Pass("new", System.Environment.GetEnvironmentVariable("PSX_T1217_NOBUILD") != "1"));
         static void Exit(int code) { if (Application.isBatchMode) EditorApplication.Exit(code); }
 
