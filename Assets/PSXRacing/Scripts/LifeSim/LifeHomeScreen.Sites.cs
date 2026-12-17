@@ -636,7 +636,7 @@ namespace PSXRacing.LifeSim
                 {
                     var def = TrackCatalog.At(vi);
                     int cpCount = PaperMap.Build(sheet, def, m, cy, size);
-                    void Fact(string k, string v) { T(k, 18, fx, fy, fw, 24f, soft); fy -= 24f; T(v, 22, fx, fy, fw, 30f, ink, bold: true); fy -= 38f; }
+                    void Fact(string k, string v) { T(k, 18, fx, fy, 190f, 32f, soft); T(v, 22, fx + 194f, fy, fw - 194f, 32f, ink, bold: true); fy -= 42f; }
                     Fact("ROUTE", def.name.ToUpperInvariant() + "  -  " + RouteGeo.KindOf(def));
                     float km = def.LengthM / 1000f;
                     Fact("LENGTH", km > 0f ? (km * 0.621371f).ToString("0.0") + " MI  (" + km.ToString("0.0") + " KM)" + (def.loop && def.laps > 1 ? ", " + def.laps + " LAPS" : "") : "NOT MEASURED");
