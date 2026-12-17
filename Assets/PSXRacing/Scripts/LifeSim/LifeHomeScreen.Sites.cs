@@ -578,7 +578,7 @@ namespace PSXRacing.LifeSim
                     void Fact(string k, string v) { T(k, 18, fx, fy, 170f, 30f, soft); T(v, 20, fx + 172f, fy, fw - 172f, 30f, ink, bold: true); fy -= 36f; }
                     Fact("ROUTE", def.name.ToUpperInvariant() + "  -  " + RouteGeo.KindOf(def));
                     float km = def.LengthM / 1000f;
-                    Fact("LENGTH", km > 0f ? (km * 0.621371f).ToString("0.0") + " MI  (" + km.ToString("0.0") + " KM)" + (def.loop ? ", " + def.laps + " LAPS" : "") : "NOT MEASURED");
+                    Fact("LENGTH", km > 0f ? (km * 0.621371f).ToString("0.0") + " MI  (" + km.ToString("0.0") + " KM)" + (def.loop && def.laps > 1 ? ", " + def.laps + " LAPS" : "") : "NOT MEASURED");
                     string cps = PSXRacing.CheckpointFile.CardFacts(def);
                     Fact("CHECKPOINTS", string.IsNullOrEmpty(cps) ? "NONE - FOLLOW THE ROUTE" : cps.Replace("·", "").Trim());
                     Fact("START / FINISH", def.loop ? "THE WHITE MARK, BOTH" : "WHITE MARK START, RED MARK FINISH");
