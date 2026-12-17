@@ -58,42 +58,101 @@ namespace PSXRacing.EditorTools
         struct FencePlace { public Vector3 pos; public float yaw, scale; public int v; }
         static readonly List<FencePlace> fencePlaces = new List<FencePlace>();
 
+        /// <summary>
+        /// (STAGE-1217, owner slide 1: "Fences in wrong locations" - a split rail on the inside of a wooded bend,
+        /// sloping down a bank through the trees.) A post-and-rail fence fronts a meadow, a pasture, an overlook or
+        /// a village: ground nearly flat across (<see cref="FenceCrossGrade"/> over <see cref="FenceCrossM"/> both
+        /// ways) and level with the road edge (<see cref="FenceRoadDyM"/>), never on the inside of a bend tighter
+        /// than StageTightBendR, never within two stations of a wall or rail, at one steady offset per run. And it
+        /// fronts open ground: no tree or shrub stands within <see cref="FenceMeadowM"/> behind it
+        /// (<see cref="OnGradedRoadside"/>). Where a fence no longer stands the roadside is what it is everywhere
+        /// else: the graded verge and the woods. PSX_FENCE2=0: the old test (open roadside, no 0.9 m fall in 2 m).
+        /// A scene-build switch.
+        /// </summary>
+        internal static bool Fence2 = System.Environment.GetEnvironmentVariable("PSX_FENCE2") != "0";
+        const float FenceCrossM = 3f, FenceCrossGrade = 0.12f, FenceRoadDyM = 0.8f, FenceOffsetDriftM = 0.75f,
+                    FenceAlongGrade = 0.12f, FenceMeadowM = 5f;
+        /// <summary>Per side and station: the e of the fence laid there, 0 = none (OnGradedRoadside).</summary>
+        static float[][] fenceE;
+
+        /// <summary>Whether a fence may stand at station i on side s at e past the tarmac edge (p: its foot).</summary>
+        static bool FenceStationOk(List<Vector3> pts, int s, int i, float e, out Vector3 p)
+        {
+            float side = s == 0 ? -1f : 1f;
+            p = pts[i] + rsRight[i] * (side * (RoadWidth * 0.5f + e));
+            p.y = StageLatticeY(p.x, p.z);
+            if (rsKind[s][i] != Roadside.Open || BridgeAt(i) >= 0.15f || StageKeepOut(p.x, p.z)) return false;
+            Vector3 o = rsRight[i] * side;
+            if (!Fence2)
+                return Mathf.Abs(StageLatticeY(p.x + o.x * 2f, p.z + o.z * 2f) - p.y) < 0.9f;
+            return !FenceBadAt(pts, s, i, p);
+        }
+
+        /// <summary>The census's and the new rule's test: a fence foot on a slope, down a bank, inside a bend or
+        /// beside a rail.</summary>
+        static bool FenceBadAt(List<Vector3> pts, int s, int i, Vector3 p)
+        {
+            float side = s == 0 ? -1f : 1f;
+            int n = pts.Count;
+            Vector3 o = rsRight[i] * side;
+            float yOut = StageLatticeY(p.x + o.x * FenceCrossM, p.z + o.z * FenceCrossM);
+            float yIn = StageLatticeY(p.x - o.x * FenceCrossM, p.z - o.z * FenceCrossM);
+            if (Mathf.Abs(yOut - p.y) > FenceCrossGrade * FenceCrossM || Mathf.Abs(yIn - p.y) > FenceCrossGrade * FenceCrossM) return true;
+            if (Mathf.Abs(p.y - EdgeRoadY(pts, i, side)) > FenceRoadDyM) return true;
+            if (TightInside(pts, i, side, out _)) return true;
+            for (int o2 = -2; o2 <= 2; o2++)
+            {
+                int j = i + o2;
+                if (!Loop && (j < 0 || j >= n)) continue;
+                if (rsKind[s][WrapIdx(j, n)] != Roadside.Open) return true;
+            }
+            return false;
+        }
+
         /// <summary>The stage's fence runs (once per stage, before the forest's chunks).</summary>
         static int PlanFences(MeshTreeKit kit, List<Vector3> pts)
         {
             fencePlaces.Clear();
+            fenceE = null;
             if (kit == null || kit.fences == null || kit.fences.Count == 0 || rsKind == null || rsRight == null) return 0;
             int n = pts.Count, runs = 0;
-            float half = RoadWidth * 0.5f;
+            fenceE = new[] { new float[n], new float[n] };
             for (int s = 0; s < 2; s++)
             {
                 float side = s == 0 ? -1f : 1f;
                 var run = new List<Vector3>();
+                var runSt = new List<int>();
+                float runE = 0f;
                 for (int i = 0; i <= n; i++)
                 {
-                    bool ok = i < n && rsKind[s][i] == Roadside.Open && BridgeAt(i) < 0.15f;
                     Vector3 p = Vector3.zero;
+                    float e = i < n ? rsCatchE[s][i] + FenceOutM : 0f;
+                    // (Fence2) a steady offset: a run keeps the e it started at, and ends where the catch wanders
+                    bool keep = !Fence2 || run.Count == 0 || Mathf.Abs(e - runE) <= FenceOffsetDriftM;
+                    bool ok = i < n && keep && FenceStationOk(pts, s, i, Fence2 && run.Count > 0 ? runE : e, out p);
                     if (ok)
                     {
-                        float e = rsCatchE[s][i] + FenceOutM;
-                        p = pts[i] + rsRight[i] * (side * (half + e));
-                        p.y = StageLatticeY(p.x, p.z);
-                        // not on a steep fall (the fence would hang in the air)
-                        float g = Mathf.Abs(StageLatticeY(p.x + rsRight[i].x * side * 2f, p.z + rsRight[i].z * side * 2f) - p.y);
-                        ok = g < 0.9f && !StageKeepOut(p.x, p.z);
+                        if (run.Count == 0) runE = e;
+                        if (Fence2 && run.Count > 0 && Mathf.Abs(p.y - run[run.Count - 1].y) > FenceAlongGrade * Spacing * 1.5f) ok = false;
                     }
-                    if (ok) { run.Add(p); continue; }
+                    if (ok) { run.Add(p); runSt.Add(i); continue; }
                     if (run.Count > 1)
                     {
                         float len = 0f;
                         for (int q = 1; q < run.Count; q++) len += Vector3.Distance(run[q - 1], run[q]);
-                        if (len >= FenceRunMinM && RHash(runs, s, 331) < FenceShare) LayFence(kit, run, runs * 2 + s);
+                        if (len >= FenceRunMinM && RHash(runs, s, 331) < FenceShare)
+                        {
+                            LayFence(kit, run, runs * 2 + s);
+                            foreach (int st in runSt) fenceE[s][st] = runE;
+                        }
                         runs++;
                     }
-                    run.Clear();
+                    run.Clear(); runSt.Clear();
+                    // this station may start the next run
+                    if (i < n && !keep && FenceStationOk(pts, s, i, e, out p)) { run.Add(p); runSt.Add(i); runE = e; }
                 }
             }
-            Log($"Fences: {fencePlaces.Count} spans in the stage's open roadside runs.");
+            Log($"Fences: {fencePlaces.Count} spans in the stage's open roadside runs{(Fence2 ? " (PSX_FENCE2: flat frontage only, steady offset, a meadow strip behind)" : "")}.");
             if (fencePlaces.Count > 0) fenceShotAt = fencePlaces[fencePlaces.Count / 2].pos;
             return fencePlaces.Count;
         }
