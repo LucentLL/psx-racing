@@ -135,6 +135,7 @@ namespace PSXRacing.EditorTools
                 var clockC = System.Diagnostics.Stopwatch.StartNew();
                 log.Append(CityRail.Census(map, trims, bld));
                 log.Append($"  (solve of every way: {clockC.Elapsed.TotalSeconds:0.0} s)\n");
+                log.Append("NETWORK:\n  " + string.Join("\n  ", CityRail.NetLog) + "\n");
                 const float LAT0 = 35.18456015184093f, LON0 = -80.81770185962013f;
                 float mLon = 111320f * Mathf.Cos(LAT0 * Mathf.Deg2Rad);
                 string LL(Vector2 p) => string.Format(inv, "{0:0.000000},{1:0.000000}", LAT0 + p.y / 111132f, LON0 + p.x / mLon);
