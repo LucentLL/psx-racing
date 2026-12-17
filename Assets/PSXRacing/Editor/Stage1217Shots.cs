@@ -61,9 +61,15 @@ namespace PSXRacing.EditorTools
                     foreach (var d in TrackCatalog.Scened) if (d.id == shotId) sd = d;
                     string bmode = System.Environment.GetEnvironmentVariable("PSX_1217_BUILD") ?? "";
                     bool shootOnly = bmode == "shoot";
-                    foreach (bool on in shootOnly ? new[] { true } : new[] { false, true })
+                    // shoot-only: PSX_1217_LABEL=OLD shoots the scene there as OLD (road import old), then, with
+                    // PSX_1217_ROADAB=1, the bend again with the stage road texture re-imported NEW
+                    bool shootOld = shootOnly && System.Environment.GetEnvironmentVariable("PSX_1217_LABEL") == "OLD";
+                    var passes = shootOnly ? new[] { !shootOld } : new[] { false, true };
+                    if (shootOld && System.Environment.GetEnvironmentVariable("PSX_1217_ROADAB") == "1") passes = new[] { false, true };
+                    foreach (bool on in passes)
                     {
                         Flags(on);
+                        if (shootOld && on) { foreach (var k in new List<string>(spots.Keys)) if (k != "bend") spots.Remove(k); }
                         string mode = on ? "NEW" : "OLD";
                         typeof(PSXRacingBuilder).GetMethod("ConfigureTextureImporters",
                             System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)?.Invoke(null, null);
