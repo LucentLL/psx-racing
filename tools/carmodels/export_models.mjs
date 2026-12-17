@@ -187,10 +187,15 @@ const MODELS = [
   // 2026-11-11 afternoon: Viper_GTS_HoodSightline_v14 (cowl-side inlets and
   // centre intake rebuilt, 9,999 tris; bounds, wheels, lenses unchanged),
   // converted/viper_v14 (from the red GLB, as v13).
-  { key: 'viper_gts',    obj: `${here}/converted/viper_v14/viper_v14.obj`,
-    tex: `${here}/converted/viper_v14`, skins: /^coupe_96_(blue_white|red)_512x256$/,
-    gt4LengthM: 4.488, parts: ['Body', 'MirrorGlass_L', 'MirrorGlass_R', 'Headlight_Lens_L', 'Headlight_Lens_R'],
-    dropMtl: /^Clear_headlight_cover$/ },
+  // 2026-12-17 (cars-props-1217): Viper_GTS_HD_v19 (Assembled.glb, the red car; BlueStripe.glb is the same
+  // geometry and UVs): body 14,970 tris with mirrors and the two clear headlamp covers (recessed openings,
+  // 47 matched edges a side), three-spoke rims + tyres a corner at the WheelFitment.json sockets (wb 2.466,
+  // track 1.510 / 1.535, the 17 x 10 / 17 x 13 fit). The covers go to the covers by the material rule; rims
+  // and tyres on textures/wheel.png (wheelsheet.py, after rim_/tire_ were renamed Rim_/Tire_); both 2048x1024
+  // colour maps box-filtered to the 512 skins (hd2sheet.py). converted/viper_v19.
+  { key: 'viper_gts',    obj: `${here}/converted/viper_v19/viper_v19.obj`,
+    tex: `${here}/converted/viper_v19`, skins: /^coupe_96_(blue_white|red)_512x256$/,
+    gt4LengthM: 4.488, dropMtl: /^Clear_lens$/ },
 
   // The owner's FlatSix Coupe (2026-09-26, "add FlatSixCoupe for all Porsche
   // 911's and/or RUF or the Yellowbird one"): an unbranded rear-engined coupe

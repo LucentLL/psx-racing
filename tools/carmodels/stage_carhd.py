@@ -22,7 +22,7 @@ LAMPS = os.path.join(repo, 'Assets', 'PSXRacing', 'Resources', 'CarLights')
 # 2026-11-16 (cars-1116): FD Textured_27, NSX v31, Type X v13 and the five new
 # shells (S13 Silvia v03, FC v03, Soarer v03, MA70 v03, Camaro v02).
 FD = 'FD_Shared_Independent_v01/Textured_27/'
-VIP = 'Viper_GTS_HoodSightline_v14/'
+VIP = 'Viper_GTS_HD_v19/'   # cars-props-1217: v19 (was HoodSightline_v14); red = stem 'viper', one normal + surface for both
 CTRB = 'CTR_Blue_HD_Spoilerless_v06/Maps/'
 CTRY = 'CTR_Yellowbird_HD_v02/Maps/'
 EVO = 'EvoVI_HD_Textured_v17/'
@@ -63,8 +63,8 @@ SETS = [
     ('rx7_fd_93', 'fd_shared_512x256', FD + 'fd_1993_down', 'orm'),
     ('rx7_fd_99', 'fd_shared_512x256', FD + 'fd_1999_down', 'orm'),
     ('rx7_fd_nowing', 'fd_shared_512x256', FD + 'fd_none_down', 'orm'),
-    ('viper_gts', 'coupe_96_blue_white_512x256', VIP + 'viper_blue_white', 'surface'),
-    ('viper_gts', 'coupe_96_red_512x256', VIP + 'viper_red', 'surface'),
+    ('viper_gts', 'coupe_96_blue_white_512x256', VIP + 'viper_blue_white', 'surface@' + VIP + 'viper_overhaul1_hd_surface.png'),
+    ('viper_gts', 'coupe_96_red_512x256', VIP + 'viper', 'surface'),
     ('flatsix_coupe', 'flatsix_coupe_blue_512x256', CTRB + 'ctr_blue', 'ctr'),
     ('flatsix_coupe_87', 'flatsix_coupe_87_yellow_512x256', CTRY + 'ctr_yellowbird', 'ctr'),
     ('rally_sedan_99', 'rally_sedan_99_blue_512x256', EVO + 'evo_vi', 'surface'),
@@ -100,7 +100,7 @@ SETS = [
 ]
 LAMPMAPS = {
     'rx7_fd_93': FD + 'FD_LightMask_RGB.png', 'rx7_fd_99': FD + 'FD_LightMask_RGB.png', 'rx7_fd_nowing': FD + 'FD_LightMask_RGB.png',
-    'viper_gts': VIP + 'Viper_LightMask_RGB.png',
+    'viper_gts': VIP + 'viper_lightmask_hd.png',
     'flatsix_coupe': CTRB + 'ctr_blue_overhaul1_hd_lights_rgb.png',
     'flatsix_coupe_87': CTRY + 'ctr_yellowbird_overhaul1_hd_lights_rgb.png',
     'rally_sedan_99': EVO + 'Lighting/EvoVI_LightMask_RGB.png',
@@ -150,6 +150,7 @@ MATMASKS = {
     'longnose_71': Z + 'Fairlady_matmask_hd.png',
     'gt_hardtop_73': KEN + 'Kenmeri_matmask_hd.png',
     'liftback_95': ITR + 'coupe_matmask_hd.png',
+    'viper_gts': VIP + 'viper_matmask_hd.png',
     'crown_victoria': CV + 'CV_Civilian_matmask_hd.png',
     'fullsize_taxi': CV + 'CV_Taxi_matmask_hd.png',
     'fullsize_police': CV + 'CV_Police_matmask_hd.png',
@@ -161,6 +162,9 @@ if _only:
     SETS = [t for t in SETS if t[0] in _only]
     LAMPMAPS = {k: v for k, v in LAMPMAPS.items() if k in _only}
     MATMASKS = {k: v for k, v in MATMASKS.items() if k in _only}
+
+# cars-props-1217: a livery delivered as a colour map only shares the body's one normal map.
+SHARED_NORMAL = {'viper_gts': VIP + 'viper_overhaul1_hd_normal.png'}
 
 def load(p, mode=None):
     im = Image.open(p)
@@ -182,7 +186,9 @@ for body, sheet, stem, kind in SETS:
     game = load(os.path.join(MODELS, body, 'textures', sheet + '.png'), 'RGBA').astype(np.float64)
     d = np.abs(box4(col)[..., :3] - game[..., :3])
     shutil.copyfile(src + '_overhaul1_hd.png', os.path.join(stage, key + '_hd.png'))
-    shutil.copyfile(src + '_overhaul1_hd_normal.png', os.path.join(stage, key + '_hd_normal.png'))
+    nrm = src + '_overhaul1_hd_normal.png'
+    if not os.path.exists(nrm) and body in SHARED_NORMAL: nrm = os.path.join(cars, SHARED_NORMAL[body])   # cars-props-1217
+    shutil.copyfile(nrm, os.path.join(stage, key + '_hd_normal.png'))
     H, W = col.shape[:2]
     packed = None
     if '@' in kind: kind, packed = kind.split('@', 1); packed = os.path.join(cars, packed)   # cars-1213
