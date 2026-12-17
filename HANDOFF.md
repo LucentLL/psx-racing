@@ -1,4 +1,3 @@
-# PINES-1217 12-17 (agent, branch `pines-1217` from mountain-nm 19810e32; PUSHED, NOT merged, NOT built): the city's pines are the bought pines again, as models, under the owner's kit's names
 
 **Cause.** PC129 drew every city loblolly and red cedar with the owner's new models (`Assets/CharlotteEdgeEvergreens`); at noon they read as near-black lumpy columns with square tops, darker than the broadleaf trees and the PC128 stand-ins.
 **Fix** (`Editor/PSXRacingBuilder.OwnerTrees.cs`, `CTPackEvergreens`): the kit's entries keep their names, so `CityMeshTrees`, LAB `citycardtrees` and `ModelsForCardsBuilt` are unchanged; no city tile change and no re-bake.
