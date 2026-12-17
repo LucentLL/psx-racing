@@ -560,7 +560,7 @@ namespace PSXRacing.EditorTools
         /// Where the race road's roadside begins first (a drive climbing along the hill above it) or the hillside falls
         /// faster, one slope from the shoulder to there: soil up to 45 degrees, a rock face where it is steeper.
         /// </summary>
-        static SideSlope SideSlopeAt(Vector3 e0, Vector3 o, float half)
+        static SideSlope SideSlopeAt(Vector3 e0, Vector3 o, float half, int self, int row)
         {
             var q = new SideSlope { e0 = e0, o = o };
             float Land(float m) => DrapeY(e0.x + o.x * m, e0.z + o.z * m);
@@ -582,6 +582,8 @@ namespace PSXRacing.EditorTools
                     float crest = cut ? half + CutCrestE(cs, ci) + 0.5f : 0f;
                     if (fp.d < (d0 > crest + 2.5f && cut ? crest : stop)) break;
                 }
+                // another side road, or this one's own other leg, lies there: the slope ends at its edge, never over it
+                if (m > 0.3f && SidePavedAt(e0.x + o.x * m, e0.z + o.z * m, self, row)) break;
                 end = m;
                 if (Y(m) <= Land(m) + 0.006f) { met = true; break; }
             }
@@ -607,6 +609,28 @@ namespace PSXRacing.EditorTools
             q.meet = q.poly[q.poly.Count - 1].x;
             q.poly.Add(new Vector2(q.meet + 0.5f, Mathf.Min(q.poly[q.poly.Count - 1].y, Land(q.meet + 0.5f)) - 0.12f));
             return q;
+        }
+
+        /// <summary>Does a side road's pavement (and a hand's breadth) lie here - any but this one's own stretch within 14 m of
+        /// the row asked from?</summary>
+        static bool SidePavedAt(float x, float z, int self, int row)
+        {
+            int cx = Mathf.FloorToInt(x / SideHashCell), cz = Mathf.FloorToInt(z / SideHashCell);
+            for (int oz = -1; oz <= 1; oz++)
+                for (int ox = -1; ox <= 1; ox++)
+                {
+                    if (!sideHash.TryGetValue(SideKey(cx + ox, cz + oz), out var l)) continue;
+                    foreach (var (r, i) in l)
+                    {
+                        if (r == self && Mathf.Abs(i - row) * SideStepM < 14f) continue;
+                        var sr = sideRoads[r];
+                        if (!sr.solid && i * SideStepM > sr.len - SideEndM * 0.6f) continue;
+                        Vector3 d = new Vector3(x - sr.c[i].x, 0f, z - sr.c[i].z);
+                        float lat = d.x * sr.n[i].x + d.z * sr.n[i].z, al2 = d.sqrMagnitude - lat * lat;
+                        if (al2 < SideStepM * SideStepM * 0.36f && Mathf.Abs(lat) < sr.r.w * 0.5f + 0.35f) return true;
+                    }
+                }
+            return false;
         }
 
         static bool SideBridgeAt(SideRoad sr, Vector3 p)
@@ -835,7 +859,9 @@ namespace PSXRacing.EditorTools
                     Vector3 t = e[ib].p - e[ia].p; t.y = 0f;
                     if (t.sqrMagnitude < 1e-4f) continue;
                     t.Normalize();
-                    sl[k] = SideSlopeAt(e[k].p, new Vector3(t.z, 0f, -t.x) * sg, half); kept = k;
+                    int row = 0; float rowD = float.MaxValue;
+                    for (int i = 0; i < sr.Count; i++) { float q = PlanDist(sr.c[i], e[k].p); if (q < rowD) { rowD = q; row = i; } }
+                    sl[k] = SideSlopeAt(e[k].p, new Vector3(t.z, 0f, -t.x) * sg, half, r, row); kept = k;
                     if (sl[k].drop > high) high = sl[k].drop;
                     if (sl[k].drop > deepest) { deepest = sl[k].drop; deepAt = $"{R.st:0} m {(string.IsNullOrEmpty(sr.Name) ? R.cls : sr.Name)}"; }
                 }
