@@ -184,6 +184,19 @@ namespace PSXRacing.EditorTools
             }
             foreach (var e in eyes)
             {
+                // "chaseN <wp>": the scout's eye at the plant at that waypoint (slide 8's places, OLD = the scout's frame)
+                if (e.name.StartsWith("chase"))
+                {
+                    int w0 = Mathf.Max(0, e.wp - Mathf.RoundToInt(9f / path.spacing));
+                    var s0 = path.GetPoint(w0); var s1 = path.GetPoint(Mathf.Min(n - 1, w0 + Mathf.Max(1, Mathf.RoundToInt(8f / path.spacing))));
+                    var f0 = Vector3.ProjectOnPlane(s1 - s0, Vector3.up).normalized;
+                    var ey = s0 + Vector3.up * 1.9f + Vector3.Cross(Vector3.up, f0) * 1.6f;
+                    var rr = Quaternion.LookRotation(Quaternion.AngleAxis(12f, Vector3.up) * f0 + Vector3.up * 0.05f);
+                    if (player != null) player.transform.position = s0 - f0 * 60f;
+                    Look(ey, rr, (int)Season.Fall);
+                    PSXScreenshotTool.ShotAs(cam, $"trees1217/stage_{def.id}_{e.name}_wp{e.wp}_{tag}", ey, rr);
+                    continue;
+                }
                 var p0 = path.GetPoint(e.wp); var p1 = path.GetPoint(Mathf.Min(n - 1, e.wp + Mathf.Max(1, Mathf.RoundToInt(8f / path.spacing))));
                 var fwd = Vector3.ProjectOnPlane(p1 - p0, Vector3.up).normalized;
                 var eye = p0 + Vector3.up * 1.7f + Vector3.Cross(Vector3.up, fwd) * 1.6f;
