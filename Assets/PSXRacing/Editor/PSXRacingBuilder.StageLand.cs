@@ -556,6 +556,9 @@ namespace PSXRacing.EditorTools
         }
 
         // ------------------------------------------------------------ lawns
+        /// <summary>(verge-1217 round 3) PSX_LAWN_FINE=0: the lawn draped at its 3 m cells' corners only, as before.</summary>
+        static bool LawnFine => Environment.GetEnvironmentVariable("PSX_LAWN_FINE") != "0";
+        const int LawnSub = 3; const float LawnStep = WorldKeepCell / LawnSub;
         static void BuildWorldLawns(Transform parent)
         {
             if (worldKeep == null) return;
@@ -579,6 +582,14 @@ namespace PSXRacing.EditorTools
                 return y;
             }
             const float Tile = 240f;
+            // (verge-1217 round 3) the fine drape's heights, on a 1 m grid
+            var fineY = new Dictionary<long, float>();
+            float FineY(float x, float z)
+            {
+                long key = ((long)Mathf.RoundToInt(x * 4f) << 32) ^ (uint)Mathf.RoundToInt(z * 4f);
+                if (!fineY.TryGetValue(key, out float y)) fineY[key] = y = DrapeY(x, z);
+                return y;
+            }
             var bufs = new Dictionary<long, TownBuf>();
             int grass = 0, sand = 0, steep = 0;
             var lawn = new byte[worldKeep.Length];
@@ -640,6 +651,31 @@ namespace PSXRacing.EditorTools
                     Vector2 ua = new Vector2(x0 / 4f, z0 / 4f), ub = new Vector2(x0 / 4f, z1 / 4f), uc = new Vector2(x1 / 4f, z1 / 4f), ud = new Vector2(x1 / 4f, z0 / 4f);
                     bool nN = !Lawn(c, r + 1), nS = !Lawn(c, r - 1), nE = !Lawn(c + 1, r), nW = !Lawn(c - 1, r);
                     int open = (nN ? 1 : 0) + (nS ? 1 : 0) + (nE ? 1 : 0) + (nW ? 1 : 0);
+                    bool diag = open == 2 && ((nN && nE) || (nN && nW) || (nS && nE) || (nS && nW));
+                    if (LawnFine && !diag)
+                    {
+                        // (verge-1217 round 3) THE LAWN FOLLOWS ITS GROUND: a 3 m cell draped at its four corners cut through a
+                        // convex bank between them (Lake Lure's hillside at 5.6 km: the bank's grass and the lawn in jagged
+                        // flat polygons). Now 1 m pieces, each lifted by what the ground at its centre stands over them
+                        for (int sj = 0; sj < LawnSub; sj++)
+                            for (int si = 0; si < LawnSub; si++)
+                            {
+                                float sx0 = x0 + si * LawnStep, sz0 = z0 + sj * LawnStep, sx1 = sx0 + LawnStep, sz1 = sz0 + LawnStep;
+                                float q00 = FineY(sx0, sz0), q10 = FineY(sx1, sz0), q11 = FineY(sx1, sz1), q01 = FineY(sx0, sz1);
+                                float mid = DrapeY((sx0 + sx1) * 0.5f, (sz0 + sz1) * 0.5f), avg = (q00 + q10 + q11 + q01) * 0.25f;
+                                float up = lift + Mathf.Max(0f, mid - avg);
+                                buf.Quad(k, new Vector3(sx0, q00 + up, sz0), new Vector3(sx1, q10 + up, sz0), new Vector3(sx1, q11 + up, sz1), new Vector3(sx0, q01 + up, sz1),
+                                         new Vector2(sx0 / 4f, sz0 / 4f), new Vector2(sx1 / 4f, sz0 / 4f), new Vector2(sx1 / 4f, sz1 / 4f), new Vector2(sx0 / 4f, sz1 / 4f));
+                            }
+                        if (isSand) sand++; else grass++;
+                        continue;
+                    }
+                    if (LawnFine)
+                    {
+                        // a diagonal edge cell: its corners lifted by what the ground at its centre stands over them
+                        float mid = DrapeY(x, z), up = Mathf.Max(0f, mid - (y00 + y10 + y11 + y01) * 0.25f);
+                        a.y += up; b2.y += up; cc.y += up; d.y += up;
+                    }
                     // triangles counter-clockwise seen from above (facing up)
                     if (open == 2 && nN && nE) buf.Tri(k, a, d, b2, ua, ud, ub);          // keep the south-west half
                     else if (open == 2 && nN && nW) buf.Tri(k, a, d, cc, ua, ud, uc);     // south-east
