@@ -234,7 +234,23 @@ namespace PSXRacing
 
         /// <summary>A shell a catalog car may wear: one of the owner's current models, or a first build he
         /// keeps for now.</summary>
-        public static bool OwnerShell(string key) => key != null && (RacerKeys.Contains(key) || KeptKeys.Contains(key));
+        public static bool OwnerShell(string key) => key != null && !IsWithdrawn(key) && (RacerKeys.Contains(key) || KeptKeys.Contains(key));
+
+        /// <summary>
+        /// PSX_CAMARO67_OUT (default on; "0" = as before). The owner, 2026-12-17 (PC128, slide 18, the '67
+        /// pony coupe in a menu): "This is an outdated model and should not be in the game". His art workspace
+        /// holds no newer model of it (Camaro67_SS350_HD_v03 is textures only), so the shell is WITHDRAWN until
+        /// he has it modelled again: no row wears it (its twin rows - the Camaros, the Buicks, the 117 and the
+        /// TA22 - are placed by score on another current model) and its own catalog row, Chevrolet Camaro SS 350
+        /// `67, is out of everything a player can see or buy (<see cref="CarCatalog.All"/>), while
+        /// <see cref="CarCatalog.Get"/> still finds it so a save that owns one loads. The shell's files stay.
+        /// </summary>
+        public static readonly bool Camaro67Out = System.Environment.GetEnvironmentVariable("PSX_CAMARO67_OUT") == "1";   // r2: LIFTED by default (Camaro67_SS350_HD_v04 is in); 1 = withdrawn again
+        public static readonly HashSet<string> WithdrawnKeys = new HashSet<string> { "pony_coupe_67" };
+        public static bool IsWithdrawn(string key) => Camaro67Out && key != null && WithdrawnKeys.Contains(key);
+        /// <summary>Catalog rows taken out of play with their withdrawn shell (save loads still find them).</summary>
+        public static readonly HashSet<string> WithdrawnRows = new HashSet<string> { "chevrolet_camaro_ss_350__67" };
+        public static bool IsWithdrawnRow(string id) => Camaro67Out && id != null && WithdrawnRows.Contains(id);
 
         /// <summary>This catalog row's shell, under the live switches, is one the owner allows
         /// (<see cref="OwnerShell"/>). With PSX_CARS_OWN on (the default) that is every row.</summary>
@@ -939,7 +955,7 @@ namespace PSXRacing
             int year = car != null ? car.modelYear : 0;
             if (key == Default) return year >= 1999 ? "rx7_fd_99" : "rx7_fd_93";
             if (key == "supra_a80") return year > 0 && year < 1993 ? "gt_liftback_88" : "gt_liftback_97";
-            if (key != null && OwnTwin.TryGetValue(key, out var twin)) return twin;
+            if (key != null && OwnTwin.TryGetValue(key, out var twin) && !IsWithdrawn(twin)) return twin;
             return Placed(car);
         }
 
@@ -948,7 +964,8 @@ namespace PSXRacing
         public static bool IsPlaced(CarSpec car)
         {
             string k = OldKeyFor(car);
-            return !OwnerShell(k) && k != Default && k != "supra_a80" && !OwnTwin.ContainsKey(k);
+            return !OwnerShell(k) && k != Default && k != "supra_a80"
+                && !(OwnTwin.TryGetValue(k, out var tw) && !IsWithdrawn(tw));
         }
 
         static Dictionary<string, string> placed;
@@ -968,7 +985,7 @@ namespace PSXRacing
         static List<string> Ranked(CarSpec car)
         {
             var list = new List<Model>();
-            foreach (var m in Models) if (RacerKeys.Contains(m.key)) list.Add(m);
+            foreach (var m in Models) if (RacerKeys.Contains(m.key) && !IsWithdrawn(m.key)) list.Add(m);
             var score = new Dictionary<string, float>();
             foreach (var m in list) score[m.key] = Score(car, m);
             list.Sort((a, b) =>

@@ -100,5 +100,5 @@ MonoBehaviour:
   engineDownpipeSide: 0
   kitMounts: []
   colliderCenter: {x: 0, y: 0.7348867, z: 0.062588036}
-  colliderSize: {x: 1.7261034, y: 1.0656954, z: 3.88685}
-  blobSize: {x: 2.3014712, y: 4.3549004}
+  colliderSize: {x: 1.7290123, y: 1.0656954, z: 3.88685}
+  blobSize: {x: 2.3053496, y: 4.3549004}

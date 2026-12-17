@@ -22,12 +22,13 @@ LAMPS = os.path.join(repo, 'Assets', 'PSXRacing', 'Resources', 'CarLights')
 # 2026-11-16 (cars-1116): FD Textured_27, NSX v31, Type X v13 and the five new
 # shells (S13 Silvia v03, FC v03, Soarer v03, MA70 v03, Camaro v02).
 FD = 'FD_Shared_Independent_v01/Textured_27/'
-VIP = 'Viper_GTS_HoodSightline_v14/'
+VIP = 'Viper_GTS_HD_v19/'   # cars-props-1217: v19 (was HoodSightline_v14); red = stem 'viper', one normal + surface for both
 CTRB = 'CTR_Blue_HD_Spoilerless_v06/Maps/'
 CTRY = 'CTR_Yellowbird_HD_v02/Maps/'
-EVO = 'EvoVI_HD_Textured_v17/'
-EG = 'EG_Independent_Textured_v30/'   # cars-1206: v30 (was v21)
-S2K = 'S2000_Independent_Textured_v12/'
+EVO = 'EvoVI_HD_Textured_v21/'   # cars-props-1217 r2: v21 (was v17)
+EG = 'EG_Independent_Textured_v31/'   # cars-props-1217 r2: v31 (the v30 folder is gone)
+S2K = 'S2000_HD_v17/'   # cars-props-1217 r2: the AP1 HD v17 (was Independent v12)
+M69 = 'Mustang_HD_v09/'   # cars-props-1217 r2: the first HD set of pony_fastback_69
 NSX = 'NSX_Yellow_HD_v31/'
 TYPEX = 'TypeX_White_HD_v13/'
 # 2026-11-27 (cars-1127): S13 v07, Impreza 22B v12 (first HD set for rally_coupe_98), SN95 v10 (new).
@@ -40,43 +41,44 @@ AE86 = 'AE86_HD_v20/Textures/'
 # 2026-11-30 (cars-1130): the Accord coupe HD v18, the first HD set for coupe_03 (update in place).
 ACC = 'Accord_Coupe_HD_v18/'
 # 2026-12-13 (cars-1213): Supra v47, Charger v06, Prelude v16, Miata NA v15, C5 v07, Hatch 76 v08, R32 v17, 280Z v06.
-SUPRA = 'Supra_MKIV_GlossBlack_HD_v47/'
+SUPRA = 'Supra_MKIV_GlossBlack_HD_v49/'   # cars-props-1217 r2: v49 (was v47)
 CHG = 'Charger_BurntOrange_HD_v06/'
 PRE = 'Prelude_TypeS_v19/'   # cars-1214: v19 (was v16)
 MIATA = 'Miata_NA_HD_v15/'
 C5 = 'C5_DarkBowlingGreen_HD_v07/'
-H76 = 'Hatch_76_HD_v12/'   # cars-1215 round 2: v12 (a mesh-only repair of v11; every map byte-identical)
+H76 = 'Hatch_76_HD_v13/'   # cars-props-1217 r2: v13 (was v12)   # cars-1215 round 2: v12 (a mesh-only repair of v11; every map byte-identical)
 R32 = 'R32_KH2_HD_v17/Textures/'
 Z = 'Fairlady_280Z_HD_v06/Textures/'
 KEN = 'Kenmeri_Silver_HD_v07/Textures/'   # cars-1214: v07 (was v04)
 # 2026-12-14 (cars-1214): the traffic full-size sedan family, its first HD sets (four keys, one atlas each).
 CV = 'Crown_Victoria_Traffic_v11/'
 # 2026-12-15 (cars-1215): Integra_HD_v20, the first HD set of liftback_95 (its body maps carry the stem 'coupe').
-ITR = 'Integra_HD_v20/'
+ITR = 'Integra_HD_v23/'   # cars-props-1217 r2: v23 (was v20)
 FC = 'FC_1987_Bronze_HD_v03/'
 SC = 'Soarer_1998_HD_v03/'
 MA70 = 'MA70_TurboA_HD_v03/'
-CAM = 'Camaro67_SS350_HD_v02/'
+CAM = 'Camaro67_SS350_HD_v04/'   # cars-props-1217 r2: v04 (the v02 folder is gone)
 # body, game sheet, delivery stem, surface kind ('orm' RGB AO/rough/metal, 'ormA' RGBA AO/rough/metal/coat,
 # 'surface' RGBA coat/rough/metal/AO, 'ctr' RGB AO/rough/metal)
 SETS = [
     ('rx7_fd_93', 'fd_shared_512x256', FD + 'fd_1993_down', 'orm'),
     ('rx7_fd_99', 'fd_shared_512x256', FD + 'fd_1999_down', 'orm'),
     ('rx7_fd_nowing', 'fd_shared_512x256', FD + 'fd_none_down', 'orm'),
-    ('viper_gts', 'coupe_96_blue_white_512x256', VIP + 'viper_blue_white', 'surface'),
-    ('viper_gts', 'coupe_96_red_512x256', VIP + 'viper_red', 'surface'),
+    ('viper_gts', 'coupe_96_blue_white_512x256', VIP + 'viper_blue_white', 'surface@' + VIP + 'viper_overhaul1_hd_surface.png'),
+    ('viper_gts', 'coupe_96_red_512x256', VIP + 'viper', 'surface'),
     ('flatsix_coupe', 'flatsix_coupe_blue_512x256', CTRB + 'ctr_blue', 'ctr'),
     ('flatsix_coupe_87', 'flatsix_coupe_87_yellow_512x256', CTRY + 'ctr_yellowbird', 'ctr'),
     ('rally_sedan_99', 'rally_sedan_99_blue_512x256', EVO + 'evo_vi', 'surface'),
     ('civic_eg', 'hatch_93_red_512x256', EG + 'eg_red', 'surface'),
-    ('roadster_99', 'roadster_99_red_512x256', S2K + 's2000_red', 'surface'),
+    ('roadster_99', 'roadster_99_red_512x256', S2K + 'S2000_AP1', 'orm'),
+    ('pony_fastback_69', 'pony_fastback_69_blue_512x256', M69 + 'Mustang69', 'orm'),
     ('midship_coupe', 'midship_coupe_yellow_512x256', NSX + 'nsx_yellow', 'orm'),
     ('fastback_96', 'fastback_96_white_512x256', TYPEX + 'TypeX_White', 'orm'),
     ('coupe_88', 'coupe_88_green_512x256', S13 + 'Silvia_S13', 'ormA'),
     ('rotary_coupe_87', 'rotary_coupe_87_bronze_512x256', FC + 'FC_1987_Bronze', 'ormA'),
     ('lux_coupe_97', 'lux_coupe_97_garnet_512x256', SC + 'Soarer_Garnet', 'ormA'),
     ('gt_liftback_88', 'gt_liftback_88_black_512x256', MA70 + 'MA70_Black', 'ormA'),
-    ('pony_coupe_67', 'pony_coupe_67_blue_512x256', CAM + 'Camaro67_Blue', 'orm'),
+    ('pony_coupe_67', 'pony_coupe_67_blue_512x256', CAM + 'Camaro67', 'orm'),
     ('rally_coupe_98', 'rally_coupe_98_blue_512x256', IMP + 'impreza_22b_blue', 'surface'),
     ('pony_coupe_96', 'pony_coupe_96_blue_512x256', SN95 + 'SN95_AtlanticBlue', 'orm'),
     ('coupe_03', 'coupe_03_512x256', ACC + 'Accord_Nighthawk', 'surface'),
@@ -100,19 +102,20 @@ SETS = [
 ]
 LAMPMAPS = {
     'rx7_fd_93': FD + 'FD_LightMask_RGB.png', 'rx7_fd_99': FD + 'FD_LightMask_RGB.png', 'rx7_fd_nowing': FD + 'FD_LightMask_RGB.png',
-    'viper_gts': VIP + 'Viper_LightMask_RGB.png',
+    'viper_gts': VIP + 'viper_lightmask_hd.png',
     'flatsix_coupe': CTRB + 'ctr_blue_overhaul1_hd_lights_rgb.png',
     'flatsix_coupe_87': CTRY + 'ctr_yellowbird_overhaul1_hd_lights_rgb.png',
-    'rally_sedan_99': EVO + 'Lighting/EvoVI_LightMask_RGB.png',
+    'rally_sedan_99': EVO + 'evo_vi_lightmask_hd.png',
     'civic_eg': EG + 'Civic_LightMask_RGB.png',
-    'roadster_99': S2K + 'Lighting/S2000_LightMask_RGB.png',
+    'roadster_99': S2K + 'S2000_AP1_lightmask_hd.png',
+    'pony_fastback_69': M69 + 'Mustang69_lightmask_hd.png',
     'midship_coupe': NSX + 'NSX_LightMask_RGB.png',
     'fastback_96': TYPEX + 'Lighting/TypeX_LightMask_RGBA.png',
     'coupe_88': S13 + 'Lighting/Silvia_S13_LightMask_RGBA.png',
     'rotary_coupe_87': FC + 'Lighting/FC_LightMask_RGB.png',
     'lux_coupe_97': SC + 'Lighting/Soarer_LightMask_RGB.png',
     'gt_liftback_88': MA70 + 'Lighting/MA70_LightMask_RGB.png',
-    'pony_coupe_67': CAM + 'Lighting/Camaro67_LightMask_RGBA.png',
+    'pony_coupe_67': CAM + 'Camaro67_lightmask_hd.png',
     'rally_coupe_98': IMP + 'Lighting/Impreza_LightMask_RGB.png',
     'pony_coupe_96': SN95 + 'Game/HD/pony_coupe_96_lightmask_hd.png',
     'coupe_03': ACC + 'Accord_LightMask_RGB.png',
@@ -146,10 +149,15 @@ MATMASKS = {
     'roadster_na_popup': MIATA + 'Miata_NA_matmask_hd.png',
     'fixed_roof_99': C5 + 'C5_matmask_hd.png',
     'hatch_76': H76 + 'Hatch76_matmask_hd.png',
+    'rally_sedan_99': EVO + 'evo_vi_matmask_hd.png',
+    'roadster_99': S2K + 'S2000_AP1_matmask_hd.png',
+    'pony_fastback_69': M69 + 'Mustang69_matmask_hd.png',
+    'pony_coupe_67': CAM + 'Camaro67_matmask_hd.png',
     'gtr_89': R32 + 'R32_KH2_matmask_hd.png',
     'longnose_71': Z + 'Fairlady_matmask_hd.png',
     'gt_hardtop_73': KEN + 'Kenmeri_matmask_hd.png',
     'liftback_95': ITR + 'coupe_matmask_hd.png',
+    'viper_gts': VIP + 'viper_matmask_hd.png',
     'crown_victoria': CV + 'CV_Civilian_matmask_hd.png',
     'fullsize_taxi': CV + 'CV_Taxi_matmask_hd.png',
     'fullsize_police': CV + 'CV_Police_matmask_hd.png',
@@ -161,6 +169,9 @@ if _only:
     SETS = [t for t in SETS if t[0] in _only]
     LAMPMAPS = {k: v for k, v in LAMPMAPS.items() if k in _only}
     MATMASKS = {k: v for k, v in MATMASKS.items() if k in _only}
+
+# cars-props-1217: a livery delivered as a colour map only shares the body's one normal map.
+SHARED_NORMAL = {'viper_gts': VIP + 'viper_overhaul1_hd_normal.png'}
 
 def load(p, mode=None):
     im = Image.open(p)
@@ -182,7 +193,9 @@ for body, sheet, stem, kind in SETS:
     game = load(os.path.join(MODELS, body, 'textures', sheet + '.png'), 'RGBA').astype(np.float64)
     d = np.abs(box4(col)[..., :3] - game[..., :3])
     shutil.copyfile(src + '_overhaul1_hd.png', os.path.join(stage, key + '_hd.png'))
-    shutil.copyfile(src + '_overhaul1_hd_normal.png', os.path.join(stage, key + '_hd_normal.png'))
+    nrm = src + '_overhaul1_hd_normal.png'
+    if not os.path.exists(nrm) and body in SHARED_NORMAL: nrm = os.path.join(cars, SHARED_NORMAL[body])   # cars-props-1217
+    shutil.copyfile(nrm, os.path.join(stage, key + '_hd_normal.png'))
     H, W = col.shape[:2]
     packed = None
     if '@' in kind: kind, packed = kind.split('@', 1); packed = os.path.join(cars, packed)   # cars-1213

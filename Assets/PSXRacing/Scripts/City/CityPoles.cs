@@ -175,6 +175,8 @@ namespace PSXRacing.City
             public readonly List<Vector3> heads = new List<Vector3>();
             /// <summary>Per head: its street's mercury-vapour heads (CityMeshes.MercuryStreet).</summary>
             public readonly List<bool> headMercury = new List<bool>();
+            /// <summary>cars-props-1217: the ornamental posts the street-prop kit draws (tile-local).</summary>
+            public readonly List<CityPropKit.Placement> props = new List<CityPropKit.Placement>();
             /// <summary>Poles, wires, heads and the tile's street lamps: one mesh, one material.</summary>
             public Mesh mesh;
             /// <summary>Stations whose foot would be in this tile, and those no pole stood at.</summary>
@@ -720,7 +722,7 @@ namespace PSXRacing.City
                     // (CityMeshes.Decks): a street post here stood floor to
                     // ceiling in the aisle under every one (the black pole)
                     if (l.kind == CityMeshes.LampDeck) continue;
-                    EmitLamp(tm.origin + l.foot, tm.origin + l.head, l.kind); pt.lampsDrawn++;
+                    if (!LampSocket(pt, l)) EmitLamp(tm.origin + l.foot, tm.origin + l.head, l.kind); pt.lampsDrawn++;
                 }
             // a deck's dark parts: the Lamps mesh that also carries them is
             // destroyed once this furniture draws (CityWorld.AttachFurniture)
@@ -1196,6 +1198,19 @@ namespace PSXRacing.City
         const float AcornPostW = 0.14f, AcornBaseW = 0.34f, AcornBaseH = 0.6f, AcornGlobeW = 0.36f, AcornGlobeH = 0.46f;
         /// <summary>The twin-globe post's crossarm, globe centre to globe centre.</summary>
         const float TwinArmM = 0.95f;
+
+        /// <summary>cars-props-1217: an ornamental post (twin globe, acorn) the kit has a model for goes to the kit, its
+        /// crossarm along the kerb (the model's X), not drawn here. Its collider and light stay the lamp's own (NoCollide).</summary>
+        static bool LampSocket(PoleTile pt, CityMeshes.Lamp l)
+        {
+            byte k = l.kind == CityMeshes.LampTwin ? CityPropKit.LampTwin : l.kind == CityMeshes.LampAcorn ? CityPropKit.LampAcorn : (byte)255;
+            if (k == 255 || !CityPropKit.Has(k)) return false;
+            var al = Vector2.right;
+            var o = new Vector3(pt.tx * CityMeshes.TileSize, 0f, pt.tz * CityMeshes.TileSize);
+            var fw = new Vector2(o.x + l.foot.x, o.z + l.foot.z);
+            if (mapNow != null && mapNow.NearestRoadPoint(fw, 25f, true, out int ei, out float s, out _)) al = mapNow.edges[ei].TangentAt(s);
+            return CityPropKit.Socket(pt.props, k, l.foot, new Vector2(-al.y, al.x), 0f, default, true);
+        }
 
         /// <summary>One of the tile's street lamps, world foot and lens.</summary>
         static void EmitLamp(Vector3 foot, Vector3 head, byte kind)
