@@ -1,0 +1,241 @@
+// bake_side.mjs - the real roads that meet a mountain stage (ALIGN-1217).
+//
+//   node tools/roads/bake_side.mjs <prefix>|all [--list]
+//
+// The owner, 2026-12-17: "Im also confused how they can be based on real roads, but they are loops with no roads
+// connecting to them." The stages were baked as the race route alone. This reads the map file the stage came from (the
+// cached Overpass answer: every highway in the box, nothing new is fetched), finds every road that meets the route, and
+// writes one file the stage builder lays as real roads (Editor/PSXRacingBuilder.StageSideRoads.cs):
+//
+//   Art/<stage>/<pre>_side.json   { version, stage, baseM, roads: [ {
+//       st        metres along the route where it meets it          side    +1 right, -1 left of the route's direction
+//       cls, name, ref, w (paved width, m), gravel, centre (a centre line), edge (white edge lines), stop
+//       xz, y     its own centre line outward from the route's, every 4 m, y above baseM
+//       st2, side2  where it comes back to the route (a ramp pair, an overlook loop); -1 when it does not
+//       end       why it ends where it does } ] }
+//
+// Found by shared map nodes (the same latitude and longitude), so a road that passes over or under is not one of them.
+// Its line is laid like the stage's own (align.mjs, on the lidar shelf), its heights are the lidar's, eased onto the race
+// road over the first 30 m. It runs on until a driver on the race road cannot see its end: round a bend behind the trees,
+// over a crest, or 320 m.
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { makeProjection } from './lib.mjs';
+import { open3dep, dem1m, dem13, STAGES, loadStage } from './lib3dep.mjs';
+import { tangents, gaussSmooth } from './bench.mjs';
+import { alignLine, fitProfile } from './align.mjs';
+
+const HERE = dirname(fileURLToPath(import.meta.url)), ROOT = join(HERE, '..', '..');
+const args = process.argv.slice(2), LIST = args.includes('--list');
+const cache = process.env.PSX_ROADS_CACHE || join(HERE, 'cache');
+const SP = 4, MAX_M = 320, MIN_M = 130, NODE_TOL = 8, EDGE_TOL = 4.5;
+const store = open3dep({ offline: true }); store.saveLedger = () => {};
+const lidar = dem1m(store, 0), dem10 = dem13(store, 0);
+
+/// What a road of each class is: paved width (m), gravel when the map does not say, lines, rank.
+const KIND = {
+  trunk: { w: 7.3, centre: 1, edge: 1, rank: 8 }, primary: { w: 7.0, centre: 1, edge: 1, rank: 7 }, secondary: { w: 6.7, centre: 1, edge: 1, rank: 6 },
+  tertiary: { w: 6.1, centre: 1, edge: 0, rank: 5 }, trunk_link: { w: 5.2, rank: 5 }, primary_link: { w: 5.2, rank: 5 }, secondary_link: { w: 5.0, rank: 4 }, tertiary_link: { w: 5.0, rank: 4 },
+  unclassified: { w: 5.5, centre: 0, rank: 3 }, residential: { w: 5.2, rank: 3 }, living_street: { w: 5.0, rank: 2 }, service: { w: 4.2, rank: 1 }, track: { w: 3.2, gravel: 1, rank: 0 },
+  construction: { w: 6.1, centre: 1, rank: 5 },       // the Parkway's Helene closures: the road is there (fetch_loop prices it as road)
+};
+const PARKWAY = /blue ridge parkway/i;
+
+function nearest(line, loop, x, z, i0 = 0, i1 = line.length) {
+  let best = { d: Infinity, s: 0, i: 0 };
+  const n = line.length;
+  for (let i = i0; i < i1; i++) {
+    const k = i + 1 < n ? i + 1 : loop ? 0 : -1; if (k < 0) continue;
+    const ax = line[i].x, az = line[i].z, ex = line[k].x - ax, ez = line[k].z - az, L2 = ex * ex + ez * ez || 1e-9;
+    const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / L2)), qx = ax + ex * t - x, qz = az + ez * t - z, d = Math.hypot(qx, qz);
+    if (d < best.d) { const L = Math.sqrt(L2); best = { d, s: (i + t) * SP, i, t, x: ax + ex * t, z: az + ez * t, tx: ex / L, tz: ez / L }; }
+  }
+  return best;
+}
+const resample = (pts, step) => {
+  const out = [{ ...pts[0] }]; let need = step, acc = 0;
+  for (let i = 1; i < pts.length; i++) {
+    let a = pts[i - 1]; const b = pts[i]; let L = Math.hypot(b.x - a.x, b.z - a.z);
+    while (acc + L >= need) { const t = (need - acc) / L; a = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t }; out.push(a); L = Math.hypot(b.x - a.x, b.z - a.z); acc = need; need += step; }
+    acc += L;
+  }
+  return out;
+};
+const lenOf = p => { let s = 0; for (let i = 1; i < p.length; i++) s += Math.hypot(p[i].x - p[i - 1].x, p[i].z - p[i - 1].z); return s; };
+const smooth01 = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+
+async function bake(pre) {
+  const st = STAGES[pre], S = loadStage(ROOT, pre), { json, loop, wp, n } = S, proj = makeProjection(json.lat0, json.lon0);
+  const mapJ = JSON.parse(readFileSync(join(HERE, 'srtm_bakes', pre + '_srtm', pre + '_stage.json'), 'utf8')), map = [];
+  for (let i = 0; i < mapJ.xyz.length; i += 3) map.push({ x: mapJ.xyz[i], z: mapJ.xyz[i + 2] });
+  const osm = JSON.parse(readFileSync(join(cache, st.osm), 'utf8')), near = S.grid('near');
+  const ground = (x, z) => { const fx = (x - near.originX) / near.cell, fz = (z - near.originZ) / near.cell, c = Math.max(0, Math.min(near.cols - 2, Math.floor(fx))), r = Math.max(0, Math.min(near.rows - 2, Math.floor(fz))), u = fx - c, w = fz - r, D = near.data, k = r * near.cols + c;
+    return ((D[k] * (1 - u) + D[k + 1] * u) * (1 - w) + (D[k + near.cols] * (1 - u) + D[k + near.cols + 1] * u) * w) * 0.1; };
+  // a grid over the map line, so "how far is this from the route" is cheap
+  const cell = 24, hash = new Map(); map.forEach((p, i) => { const k = Math.floor(p.x / cell) + ',' + Math.floor(p.z / cell); (hash.get(k) || hash.set(k, []).get(k)).push(i); });
+  const toMap = (x, z) => { let b = { d: Infinity }; const cx = Math.floor(x / cell), cz = Math.floor(z / cell);
+    for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) for (const i of hash.get((cx + a) + ',' + (cz + c)) || []) { const q = nearest(map, loop, x, z, i, i + 1); if (q.d < b.d) b = q; } return b; };
+
+  // ---------------------------------------------------------------- the graph
+  const nodes = new Map(), edges = [];
+  const nid = g => { const k = g.lat.toFixed(7) + ',' + g.lon.toFixed(7); let q = nodes.get(k); if (!q) { const p = proj.toXZ(g.lat, g.lon); nodes.set(k, q = { k, x: p.x, z: p.z, e: [] }); } return q; };
+  const box = { x0: near.originX, z0: near.originZ, x1: near.originX + near.cols * near.cell, z1: near.originZ + near.rows * near.cell };
+  for (const w of osm.elements) {
+    if (w.type !== 'way' || !w.geometry || !w.tags || !KIND[w.tags.highway]) continue;
+    if (/^(private|no)$/.test(w.tags.access || '') && w.tags.highway === 'track') continue;
+    for (let i = 0; i + 1 < w.geometry.length; i++) {
+      const a = nid(w.geometry[i]), b = nid(w.geometry[i + 1]); if (a === b) continue;
+      if (Math.max(a.x, b.x) < box.x0 || Math.min(a.x, b.x) > box.x1 || Math.max(a.z, b.z) < box.z0 || Math.min(a.z, b.z) > box.z1) continue;
+      const e = { a, b, w, L: Math.hypot(b.x - a.x, b.z - a.z), route: false }; edges.push(e); a.e.push(e); b.e.push(e);
+    }
+  }
+  const onRoute = new Map(), dR = q => { if (!onRoute.has(q.k)) onRoute.set(q.k, toMap(q.x, q.z)); return onRoute.get(q.k); };
+  for (const e of edges) {
+    const m = Math.max(2, Math.ceil(e.L / 4)); let near4 = 0, near8 = 0, par = 0;
+    for (let k = 0; k <= m; k++) { const x = e.a.x + (e.b.x - e.a.x) * k / m, z = e.a.z + (e.b.z - e.a.z) * k / m, q = toMap(x, z); if (q.d < EDGE_TOL) near4++; if (q.d < NODE_TOL) near8++; if (q.d < NODE_TOL && Math.abs(((e.b.x - e.a.x) * q.tx + (e.b.z - e.a.z) * q.tz) / e.L) > 0.82) par++; }
+    e.route = near4 / (m + 1) >= 0.8 && par / (m + 1) >= 0.7 || near8 === m + 1 && par === m + 1;
+  }
+  // ---------------------------------------------------------------- the arms
+  const arms = [], usedFirst = new Set();
+  for (const N of nodes.values()) {
+    const q = dR(N); if (!(q.d < NODE_TOL) || !N.e.some(e => e.route)) continue;
+    for (const e0 of N.e) {
+      if (e0.route || usedFirst.has(e0)) continue;
+      const path = [N], ways = []; let cur = N, e = e0, L = 0, joins = null; const seen = new Set([N]);
+      while (true) {
+        const M = e.a === cur ? e.b : e.a; ways.push(e.w); path.push(M); L += e.L; usedFirst.add(e0);
+        if (seen.has(M)) break; seen.add(M);
+        if (M.e.some(f => f.route) && dR(M).d < NODE_TOL) { joins = M; usedFirst.add(e); break; }
+        if (L > 420) break;
+        const dx = M.x - cur.x, dz = M.z - cur.z, D = Math.hypot(dx, dz) || 1; let best = null;
+        for (const f of M.e) {
+          if (f === e || f.route) continue; const O = f.a === M ? f.b : f.a, ux = O.x - M.x, uz = O.z - M.z, U = Math.hypot(ux, uz) || 1;
+          const c = (dx * ux + dz * uz) / D / U; let score = c + (f.w.id === e.w.id ? 0.8 : 0) + (f.w.tags.name && f.w.tags.name === e.w.tags.name ? 0.4 : 0) + 0.05 * KIND[f.w.tags.highway].rank;
+          if (c > (f.w.id === e.w.id ? -0.5 : 0.35) && (!best || score > best.score)) best = { f, score };
+        }
+        if (!best) break; cur = M; e = best.f;
+      }
+      arms.push({ N, q, path, w: ways[0], L, joins, rank: KIND[ways[0].tags.highway].rank });
+    }
+  }
+  // ---------------------------------------------------------------- which of them, and what they are
+  const pickOut = []; const drop = {}; const dropFor = why => { drop[why] = (drop[why] || 0) + 1; };
+  for (const a of arms) {
+    const t = a.w.tags, cls = t.highway, k = KIND[cls];
+    const drive = cls === 'service' && /driveway|parking_aisle|drive-through|alley/.test(t.service || '');
+    if (a.L < 22) { dropFor('shorter than 22 m'); continue; }
+    if (cls === 'service' && !t.name && !a.joins && a.L < (drive ? 70 : 45)) { dropFor('small driveway'); continue; }
+    if (cls === 'track' && a.L < 60) { dropFor('short track'); continue; }
+    const unpaved = /gravel|unpaved|dirt|ground|compacted|earth|grass|pebble|sand/.test(t.surface || ''), paved = /asphalt|paved|concrete|chipseal/.test(t.surface || '') && !unpaved;
+    const pk = PARKWAY.test(t.name || '');
+    let w = k.w; const wt = parseFloat(t.width); if (wt > 2.4 && wt < 14) w = wt; else if (pk && /secondary|trunk|primary|construction|tertiary/.test(cls)) w = 6.1; else if (t.oneway === 'yes' && !/link/.test(cls) && cls !== 'service') w = Math.min(w, 5.2); else if (drive) w = 3.4;
+    const lanes = parseInt(t.lanes); if (lanes >= 3 && !(wt > 0)) w = lanes * 3.4;
+    pickOut.push({ ...a, wayRef: a.w, cls, paveW: w, w, gravel: unpaved || (!paved && (k.gravel || drive && a.L > 120)) ? 1 : 0, centre: !(unpaved) && (pk && !/link|service/.test(cls) || k.centre) && t.oneway !== 'yes' ? 1 : 0, edge: !pk && k.edge ? 1 : 0, name: t.name || '', ref: t.ref || '', oneway: t.oneway || '', pk });
+  }
+  // two mouths within 14 m of each other on the same side: the bigger road keeps the place
+  pickOut.sort((a, b) => b.rank - a.rank || b.L - a.L);
+  const kept = [];
+  for (const a of pickOut) {
+    const m = a.path[Math.min(a.path.length - 1, 1)], sg = Math.sign((m.x - a.q.x) * a.q.tz - (m.z - a.q.z) * a.q.tx) || 1; a.side = sg;
+    const lap = n * SP, gap = (p, q) => { const d = Math.abs(p - q); return loop ? Math.min(d, lap - d) : d; };
+    if (!loop && (a.q.s < 30 || a.q.s > (n - 1) * SP - 30)) {
+      // a route with ends: the road itself goes on past them - the arm straight ahead of the end, of a real road's class
+      const atEnd = a.q.s >= 30, E = map[atEnd ? n - 1 : 0], I = map[atEnd ? n - 6 : 5], hx = E.x - I.x, hz = E.z - I.z, hL = Math.hypot(hx, hz) || 1, pk = resample(a.path, 4), far = pk[Math.min(pk.length - 1, 8)];
+      const c = ((far.x - E.x) * hx + (far.z - E.z) * hz) / hL / (Math.hypot(far.x - E.x, far.z - E.z) || 1);
+      if (c > 0.6 && a.L > 60 && !a.joins && !kept.some(b => b.cont === (atEnd ? 2 : 1))) { a.cont = atEnd ? 2 : 1; a.side = 1; kept.push(a); } else dropFor('at the route\'s own end');
+      continue;
+    }
+    if (kept.some(b => b.side === sg && gap(b.q.s, a.q.s) < 8 + (b.w + a.w) / 2)) { dropFor('in a bigger mouth'); continue; }
+    const inSpan = (json.bridges || []).concat(json.tunnels || []); let on = false; for (let k = 0; k + 1 < inSpan.length; k += 2) if (a.q.s > inSpan[k] - 20 && a.q.s < inSpan[k + 1] + 20) on = true;
+    if (on) { dropFor('on a bridge or in a tunnel'); continue; }
+    kept.push(a);
+  }
+  // ---------------------------------------------------------------- lines, heights, ends
+  const pts = []; for (const a of kept) for (const p of a.path) for (const dx of [-45, 0, 45]) for (const dz of [-45, 0, 45]) pts.push(proj.toLL(p.x + dx, p.z + dz));
+  for (const a of kept) for (const p of resample(a.path, 40)) for (const dx of [-45, 0, 45]) for (const dz of [-45, 0, 45]) pts.push(proj.toLL(p.x + dx, p.z + dz));
+  // a lidar tile outside the cache reads as the 12 m grid; nothing is fetched
+  let miss = 0; const ok = [];
+  for (const p of pts) { try { await lidar.prepare([p]); ok.push(p); } catch { miss++; } }
+  const sampleXZ = (x, z) => { const ll = proj.toLL(x, z); try { const h = lidar.sample(ll.lat, ll.lon); if (Number.isFinite(h)) return h; } catch { } return ground(x, z) + json.baseM; };
+  const roads = [];
+  for (const a of kept) {
+    let line = resample(a.path.map(p => ({ x: p.x, z: p.z })), SP);
+    if (a.joins && lenOf(line) % SP > 1) line.push({ x: a.joins.x, z: a.joins.z });
+    if (line.length < 6) { dropFor('too short to lay'); continue; }
+    // from the map's junction to the route's own line
+    const j0 = nearest(wp, loop, a.q.x, a.q.z, ...(() => { const c = a.q.i; return loop ? [0, n] : [Math.max(0, c - 12), Math.min(n, c + 12)]; })());
+    if (a.cont) {
+      // from the route's own last point, on its own heading
+      const E = wp[a.cont === 2 ? n - 1 : 0], I = wp[a.cont === 2 ? n - 3 : 2], hl = Math.hypot(E.x - I.x, E.z - I.z), hx = (E.x - I.x) / hl, hz = (E.z - I.z) / hl;
+      let k = 0; while (k < line.length - 6 && (line[k].x - E.x) * hx + (line[k].z - E.z) * hz < 10) k++;
+      line = resample([{ x: E.x, z: E.z }, { x: E.x + hx * 4, z: E.z + hz * 4 }, ...line.slice(k)], SP);
+      Object.assign(j0, { x: E.x, z: E.z, i: a.cont === 2 ? n - 2 : 0, t: a.cont === 2 ? 1 : 0, s: a.cont === 2 ? (n - 1) * SP : 0, tx: hx, tz: hz });
+      a.paveW = st.paved;
+    }
+    const end2 = a.joins ? (() => { const q2 = dR(a.joins); return nearest(wp, loop, q2.x, q2.z); })() : null;
+    if (line.length < 6) { dropFor('too short to lay'); continue; }
+    const d0 = { x: j0.x - line[0].x, z: j0.z - line[0].z }, dE = end2 ? { x: end2.x - line.at(-1).x, z: end2.z - line.at(-1).z } : { x: 0, z: 0 }, Ltot = lenOf(line);
+    line = line.map((p, i) => { const s = i * SP, u = 1 - smooth01(s / 36), v = end2 ? 1 - smooth01((Ltot - s) / 36) : 0; return { x: p.x + d0.x * u + dE.x * v, z: p.z + d0.z * u + dE.z * v }; });
+    // how far the race road's own pavement and shoulder reach: no shelf is read there
+    const rd = line.map((p, i) => a.cont ? Math.max(i * SP, 0) : nearest(wp, loop, p.x, p.z).d), M = line.length;
+    if (M >= 12) {
+      const al = alignLine(line, { loop: false, spacing: SP, sampleXZ, paved: a.w, mph: 22, mapTube: 2.2, skip: i => rd[i] < 16, hold: i => i < (a.cont ? 4 : 3) || (end2 && i > M - 4) ? 6 : rd[i] < 14 ? 1.2 : 0 });
+      const keep0 = line[0], keepE = line[M - 1]; line = al.wp; line[0] = keep0; if (end2) line[M - 1] = keepE;
+    }
+    // heights: the lidar on the bench, then as grades and curves, eased onto the race road at the mouth
+    // the ground under the line itself (the middle of 2.5 m across): the line already lies on the shelf
+    const { tx, tz } = tangents(line, false);
+    const raw = line.map((p, i) => { const v = []; for (let o = -1.25; o <= 1.26; o += 0.5) v.push(sampleXZ(p.x - tz[i] * o, p.z + tx[i] * o)); v.sort((q, r) => q - r); return (v[2] + v[3]) / 2; });
+    // a creek under a bridge the bare earth does not have: straight across (over 1.2 m under the middle of 60 m round it)
+    for (let i = 2; i < M - 2; i++) { const v = []; for (let o = -8; o <= 8; o++) if (i + o >= 0 && i + o < M) v.push(raw[i + o]); v.sort((q, r) => q - r); if (raw[i] < v[v.length >> 1] - 2.5) { let k = i; while (k < M - 1 && raw[k] < raw[i - 1] - 0.6) k++; if (k - i <= 10) for (let m = i; m < k; m++) raw[m] = raw[i - 1] + (raw[k] - raw[i - 1]) * (m - i + 1) / (k - i + 1); } }
+    let y = Array.from(gaussSmooth(fitProfile(raw, { spacing: SP, gamma: 8, delta: 5 }), 1.2), v => v - json.baseM);
+    const yAt = q => { const i = q.i, k = (i + 1) % n; return (S.h[i] + (S.h[k] - S.h[i]) * q.t) - json.baseM; };
+    const c0 = yAt(j0) - y[0], cE = end2 ? yAt(end2) - y[M - 1] : 0;
+    y = y.map((v, i) => v + c0 * (1 - smooth01((i * SP - 4) / 30)) + (end2 ? cE * (1 - smooth01(((M - 1 - i) * SP - 4) / 30)) : 0));
+    // where it ends
+    let end = end2 ? 'comes back to the route' : 'its real end', cut = M;
+    if (!end2) {
+      // it must not run back into the route's own roadside, or under / over it
+      for (let i = 8; i < M; i++) if (rd[i] < 13 && i * SP > 30 && rd[i] < rd[i - 1]) { let far = false; for (let k = 2; k < i; k++) if (rd[k] > 22) far = true; if (far) { cut = i - 3; end = 'before it comes back beside the route'; break; } }
+      // out of sight from the race road: the trees stand outside 9 m of either road's middle
+      const eyes = []; for (let o = -26; o <= 26; o += 2) { const i = j0.i + o; if (loop || (i >= 0 && i < n)) { const k = ((i % n) + n) % n; eyes.push({ x: wp[k].x, y: S.h[k] - json.baseM + 1.4, z: wp[k].z }); } }
+      const sees = i => eyes.some(E => {
+        const P = line[i], dx = P.x - E.x, dz = P.z - E.z, D = Math.hypot(dx, dz), m = Math.ceil(D / 4); let leaves = 0;
+        for (let k = 1; k < m; k++) {
+          const t = k / m, x = E.x + dx * t, z = E.z + dz * t, Y = E.y + (y[i] + 0.4 - E.y) * t;
+          if (ground(x, z) > Y + 0.6) return false;
+          let dm = Infinity; for (let o = -32; o <= 32; o += 1) { const q = j0.i + o; if (!loop && (q < 0 || q >= n)) continue; const w = wp[((q % n) + n) % n]; dm = Math.min(dm, Math.hypot(w.x - x, w.z - z)); }
+          if (dm < 10) continue;
+          let ds = Infinity; for (const w of line) ds = Math.min(ds, Math.hypot(w.x - x, w.z - z));
+          if (ds > a.w / 2 + 6) { leaves += 4; if (leaves >= 14) return false; }
+        }
+        return true;
+      });
+      const cap = Math.min(cut, Math.floor(MAX_M / SP) + 1); let hid = -1;
+      for (let i = Math.floor(MIN_M / SP), run = 0; i < cap; i++) { run = sees(i) ? 0 : run + 1; if (run >= 6) { hid = i; break; } }
+      if (hid > 0) { cut = hid + 1; end = 'out of sight'; } else if (cut > cap) { cut = cap; end = '320 m on'; }
+    }
+    if (cut < 6) { dropFor('too short to lay'); continue; }
+    const L = line.slice(0, cut), Y = y.slice(0, cut);
+    let g = 0; for (let i = 1; i < cut; i++) g = Math.max(g, Math.abs(Y[i] - Y[i - 1]) / SP);
+    const p1 = L[Math.min(5, cut - 1)], side = Math.sign((p1.x - j0.x) * j0.tz - (p1.z - j0.z) * j0.tx) || 1, ang = Math.acos(Math.max(-1, Math.min(1, Math.abs(((p1.x - j0.x) * j0.tx + (p1.z - j0.z) * j0.tz) / Math.hypot(p1.x - j0.x, p1.z - j0.z))))) * 180 / Math.PI;
+    // does the road run straight on where the race turns off it? Then it is the through road: no STOP on it, and the race's own arrow
+    const wrapN = i => loop ? ((i % n) + n) % n : Math.max(0, Math.min(n - 1, i)), dirOf = (a, b) => { const P = wp[wrapN(a)], Q = wp[wrapN(b)], l = Math.hypot(Q.x - P.x, Q.z - P.z) || 1; return { x: (Q.x - P.x) / l, z: (Q.z - P.z) / l }; };
+    const inD = dirOf(j0.i - 11, j0.i - 4), outD = dirOf(j0.i + 4, j0.i + 11), k0 = Math.min(3, cut - 2), k1 = Math.min(10, cut - 1), aL = Math.hypot(L[k1].x - L[k0].x, L[k1].z - L[k0].z) || 1, aD = { x: (L[k1].x - L[k0].x) / aL, z: (L[k1].z - L[k0].z) / aL };
+    const turnCos = inD.x * outD.x + inD.z * outD.z, through = turnCos < 0.87 && Math.max(aD.x * inD.x + aD.z * inD.z, -(aD.x * outD.x + aD.z * outD.z)) > 0.9 && a.rank >= 5 && !/_link$/.test(a.cls) ? 1 : 0;
+    const merge = a.oneway === 'yes' || /_link$/.test(a.cls) && ang < 35;
+    const pe = end2 ? L[cut - 6] : null, side2 = end2 ? Math.sign((pe.x - end2.x) * end2.tz - (pe.z - end2.z) * end2.tx) || 1 : 0;
+    roads.push({ st: +j0.s.toFixed(1), side, angle: Math.round(ang), cls: a.cls, name: a.name, ref: a.ref, w: +(+a.paveW).toFixed(1), gravel: a.gravel, centre: a.centre, edge: a.edge,
+      stop: a.cont || through || merge || (a.rank >= 7 && ang < 45) ? 0 : 1, through: a.cont ? 0 : through, oneway: a.oneway === 'yes' ? (wayLeaves(a) ? 1 : -1) : 0, st2: end2 ? +end2.s.toFixed(1) : -1, side2, cont: a.cont || 0, lenM: +((cut - 1) * SP).toFixed(0), maxGrade: +(g * 100).toFixed(1), tie: +c0.toFixed(2), end,
+      xz: L.flatMap(p => [+p.x.toFixed(2), +p.z.toFixed(2)]), y: Y.map(v => +v.toFixed(2)) });
+  }
+  function wayLeaves(a) { const g = a.wayRef.geometry, i0 = g.findIndex(p => p.lat.toFixed(7) + ',' + p.lon.toFixed(7) === a.N.k), k1 = a.path[1].k, i1 = g.findIndex(p => p.lat.toFixed(7) + ',' + p.lon.toFixed(7) === k1); return i1 > i0; }
+  roads.sort((p, q) => p.st - q.st);
+  const out = { version: 1, stage: pre, source: 'OpenStreetMap contributors (ODbL), the stage\'s own map file; heights U.S. Geological Survey 3DEP', baseM: json.baseM, roads };
+  const path = join(ROOT, 'Assets', 'PSXRacing', 'Art', st.art, pre + '_side.json'); writeFileSync(path, JSON.stringify(out));
+  const pub = roads.filter(r => r.name || r.ref).length, km = roads.reduce((s, r) => s + r.lenM, 0) / 1000;
+  console.log(`${pre}: ${arms.length} arms at the route in the map, ${roads.length} roads laid (${pub} with a name, ${roads.filter(r => r.st2 >= 0).length} come back to the route, ${roads.filter(r => r.gravel).length} gravel), ${km.toFixed(1)} km; left out ${JSON.stringify(drop)}; ${miss} probe points outside the lidar cache`);
+  if (LIST) for (const r of roads) console.log(`   ${String(r.st).padStart(7)} ${r.side > 0 ? 'R' : 'L'} ${String(r.angle).padStart(3)} deg ${r.cls.padEnd(14)} w ${r.w} ${r.gravel ? 'gravel' : 'paved '} ${String(r.lenM).padStart(4)} m, grade ${String(r.maxGrade).padStart(4)} %, tie ${r.tie}  ${r.name || r.ref || '-'}${r.st2 >= 0 ? ' -> ' + r.st2 : ''} (${r.end})`);
+}
+for (const pre of args[0] === 'all' ? Object.keys(STAGES).filter(p => p !== 'lure') : args[0].split(',')) await bake(pre);

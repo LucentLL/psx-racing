@@ -393,6 +393,7 @@ namespace PSXRacing.EditorTools
         {
             stageDemLoaded = false;
             demNear = demFar = demWide = null;
+            sideRoads = null; sideHash = null; sideMouth = null;
             demWideMeta = null;
             surfNear = null;
             beachOn = false;
@@ -472,6 +473,7 @@ namespace PSXRacing.EditorTools
             // The road's cross-section (PSXRacingBuilder.Bank): before any
             // height beside the road is asked for.
             LoadStageBank(stageWp);
+            StageSideRoadsLoad();   // the real roads that meet the route (PSXRacingBuilder.StageSideRoads.cs; none without a file)
             StageWorldLoad();   // the stage's world file (lake, river, town): its river carve and street bench (PSXRacingBuilder.StageRiver.cs)
             BeachPrepare();     // the Bogue Banks dunes and coast ground (PSXRacingBuilder.Beach.cs; off everywhere else)
 
@@ -766,7 +768,8 @@ namespace PSXRacing.EditorTools
         /// slope through a bridge span, where the deck carries the road and
         /// the mountainside is allowed to fall away underneath.
         /// </summary>
-        static float StageGroundHeightAt(float x, float z)
+        static float StageGroundHeightAt(float x, float z) => SideRoadGround(x, z, StageRaceGroundAt(x, z));   // + the side roads' own grading
+        static float StageRaceGroundAt(float x, float z)
         {
             float dem = StageDemY(x, z) + BeachDuneLift(x, z);   // + the Bogue foredune (0 elsewhere)
             // The roadside plan is what the field is graded to. PlanStageRoadside
@@ -1855,6 +1858,7 @@ namespace PSXRacing.EditorTools
             for (int i = 0; i < n; i++) right[i] = RightAt(pts, i);
             bool Tube(int i) => hasTunnels && tunnelIn != null && i < tunnelIn.Length && tunnelIn[i];
             var across = new List<float>();
+            SideRoadLatticeSamples(visit);   // and under every side road's pavement (PSXRacingBuilder.StageSideRoads.cs)
 
             // A route's END PADS (BuildStageEndPads): their core is a designed
             // surface like the tarmac, held the same margin over the lattice.
@@ -2564,6 +2568,7 @@ namespace PSXRacing.EditorTools
                     waterBy[si][i] = WaterBeside(pts, i, sd);
                 }
             }
+            SideMouthStations(cutBy, demCriticalBy, waterBy);   // a side road's mouth: no face, no fall, no water (StageSideRoads.cs)
             // Rails the real road has (SurveyedRails), per side.
             var surveyedBy = SurveyedRails(n);
             // Stations the walk over the built section found critical that the
@@ -2682,6 +2687,7 @@ namespace PSXRacing.EditorTools
                     // would stand in that road's kerb band is left unwalled
                     // (tightCut), and the run it ends ends square there.
                     var tightCut = new bool[n];
+                    SideMouthRails(s, want, reason);   // no rail across a side road's mouth (StageSideRoads.cs)
                     for (int i = 0; i < n; i++)
                     {
                         if (!want[i] || deck[i] || (!Loop && (i < 3 || i > n - 4))) continue;
@@ -3088,7 +3094,7 @@ namespace PSXRacing.EditorTools
                 }
                 for (int i = 0; i < n; i++)
                 {
-                    if (built[s][i] || (near != null && !near[i]) || GradedKind(s, i) != Roadside.Open) continue;
+                    if (built[s][i] || SideMouthAt(s, i) || (near != null && !near[i]) || GradedKind(s, i) != Roadside.Open) continue;
                     if (!BuiltSectionCritical(pts, i, side, ys, vertexY)) continue;
                     built[s][i] = true;
                     found++;
@@ -3898,6 +3904,7 @@ namespace PSXRacing.EditorTools
             int rowsMet = 0;
             for (int end = 0; end < 2; end++)
             {
+                if (SideRoadGoesOn(end)) continue;   // the real road goes on there (PSXRacingBuilder.StageSideRoads.cs)
                 EndPadFrame(pts, end, out Vector3 o, out Vector3 fwd, out Vector3 rt, out float y0, out float g);
                 var verts = new List<Vector3>();
                 var uvs = new List<Vector2>();

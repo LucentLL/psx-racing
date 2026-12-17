@@ -155,6 +155,7 @@ namespace PSXRacing.EditorTools
         // ------------------------------------------------------------ keep-out
         internal static bool StageKeepOut(float x, float z)
         {
+            if (SideRoadKeepOut(x, z)) return true;   // a road that meets the route (PSXRacingBuilder.StageSideRoads)
             if (LandmarkKeepOut(x, z)) return true;   // a Linn Cove block (PSXRacingBuilder.LandmarkRocks)
             if (T3KeepOut(x, z)) return true;         // (tunnel2) a portal's stone, its hill's rock ledges and boulders
             if (worldKeep == null) return false;

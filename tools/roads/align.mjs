@@ -12,8 +12,8 @@
 //   * is made of straight pieces      (gamma x the sum of |change of slope of curvature|: ramps, not steps)
 //   * never turns back for nothing    (delta x the sum of |curvature|: a bend's own total is fixed by its angle, so this
 //                                      charges only the turn the other way, and leaves a true tangent between bends)
-// while its pavement stays on the road shelf in the 1 m lidar ground (both shelf edges, bench.mjs's 12 % rule) and the
-// line stays close to the shelf's middle and, more loosely, to the map. Where there is no shelf to read (a town, a
+// while its pavement stays on the pavement the 1 m lidar ground shows (shelf() below: smooth across, whatever its bank)
+// and the line stays close to its middle and, more loosely, to the map. Where none can be read (a junction, a town, a
 // meadow, a bridge, a tunnel) the map line holds it, inside the map's own digitising noise.
 //
 // Every waypoint keeps its index: start, finish, bridges, crossings, sprint cuts stay on the same stretch of road.
@@ -84,24 +84,44 @@ export function offsetTo(wp, line, loop, reach = 12) {
   return out;
 }
 
-/// Both edges of the road shelf beside every station of `wp` (bench.mjs's rule: ground flatter than 12 % over +-1 m in a
-/// run at least 4.5 m wide that begins within reachM of the line), as offsets left +. NaN where there is none.
-export function shelf(wp, loop, sampleXZ, { skip = () => false, reachM = 3.5, maxW = 18 } = {}) {
-  const rib = ribbon(wp, loop, sampleXZ), { n, K, K0, stepM, H } = rib;
-  const a = new Float64Array(n).fill(NaN), z = new Float64Array(n).fill(NaN), b = Math.round(1 / stepM);
+/// The pavement beside every station of `wp`, as the offsets (left +) of its right and left edge; NaN where there is none.
+/// NOT the level shelf (bench.mjs: ground flatter than 12 %): these roads bank 8-13 % in their bends, so there the shelf
+/// rule drops the pavement and takes the level shoulder beside it, 2-5 m off (Blowing Rock 5,084 m). What a pavement is
+/// in the 1 m ground is SMOOTH ACROSS: over its width the section is one plane, or two meeting at a crown, to a couple of
+/// centimetres, whatever its bank. So a window of the paved width slides across the section, the crown model is fitted at
+/// every quarter metre, and the offsets where it fits are the places the road's middle can be.
+export function shelf(wp, loop, sampleXZ, { skip = () => false, paved = 6.4, reachM = 5 } = {}) {
+  const rib = ribbon(wp, loop, sampleXZ, { halfM: 12, stepM: 0.25 }), { n, K, K0, stepM, H } = rib;
+  const a = new Float64Array(n).fill(NaN), z = new Float64Array(n).fill(NaN), p = Math.max(2.2, paved / 2 - 0.25);
+  const m = Math.floor(p / stepM), ts = []; for (let k = -m; k <= m; k += 2) ts.push(k);
+  // an orthonormal basis of [1, right half, left half]: what is left of a section after it is how far from a road it is
+  const cols = [ts.map(() => 1), ts.map(k => Math.min(0, k * stepM)), ts.map(k => Math.max(0, k * stepM))], Q = [];
+  for (const c of cols) { const v = c.slice(); for (const q of Q) { let d = 0; for (let i = 0; i < v.length; i++) d += v[i] * q[i]; for (let i = 0; i < v.length; i++) v[i] -= d * q[i]; } const L = Math.hypot(...v); Q.push(v.map(x => x / L)); }
+  const R = Math.round(reachM / stepM), W = 2 * R + 1, E = new Float64Array(n * W).fill(NaN);
   for (let i = 0; i < n; i++) {
     if (skip(i)) continue;
-    const row = i * K; let best = null, k0 = -1;
-    for (let k = b; k <= K - b; k++) {
-      const low = k < K - b && Math.abs(H[row + k + b] - H[row + k - b]) / (2 * b * stepM) < 0.12;
-      if (low && k0 < 0) k0 = k;
-      if (!low && k0 >= 0) {
-        const p = (k0 - K0) * stepM, q = (k - 1 - K0) * stepM, w = q - p;
-        if (w >= 4.5) { const d = p <= 0 && q >= 0 ? 0 : Math.min(Math.abs(p), Math.abs(q)); if (!best || d < best.d) best = { p, q, w, d }; }
-        k0 = -1;
-      }
+    for (let o = -R; o <= R; o++) {
+      const c = i * K + K0 + o; let s2 = 0, q0 = 0, q1 = 0, q2 = 0, mean = 0;
+      for (const k of ts) mean += H[c + k]; mean /= ts.length;
+      for (let j = 0; j < ts.length; j++) { const h = H[c + ts[j]] - mean; s2 += h * h; q0 += h * Q[0][j]; q1 += h * Q[1][j]; q2 += h * Q[2][j]; }
+      const sl = (H[c + m] - H[c]) / (m * stepM), sr = (H[c] - H[c - m]) / (m * stepM);
+      if (!Number.isFinite(s2) || Math.abs(sl) > 0.18 || Math.abs(sr) > 0.18 || sl - sr > 0.09 || sr - sl > 0.13) continue;   // too steep, a gutter, a ridge
+      E[i * W + o + R] = Math.sqrt(Math.max(0, s2 - q0 * q0 - q1 * q1 - q2 * q2) / Math.max(1, ts.length - 3));
     }
-    if (best && best.d <= reachM && best.w <= maxW && Math.abs(best.p + best.q) / 2 <= 10) { a[i] = best.p - 0.5; z[i] = best.q + 0.5; }
+  }
+  for (let i = 0; i < n; i++) {
+    if (skip(i)) continue;
+    // this section with its two neighbours: a car's width of one lidar speck is not a road
+    const e = new Float64Array(W); let best = -1, bv = Infinity;
+    for (let o = 0; o < W; o++) {
+      let s = 0, c = 0; for (let d = -1; d <= 1; d++) { const j = loop ? wrap(i + d, n) : i + d; if (j < 0 || j >= n) continue; s += E[j * W + o]; c++; }
+      e[o] = s / c; const v = e[o] + 0.0012 * Math.abs(o - R) * stepM; if (v < bv) { bv = v; best = o; }
+    }
+    if (best < 0 || !(e[best] < 0.03)) continue;
+    const lim = Math.max(0.02, e[best] * 1.5 + 0.006); let lo = best, hi = best;
+    while (lo > 0 && e[lo - 1] <= lim) lo--; while (hi < W - 1 && e[hi + 1] <= lim) hi++;
+    if ((hi - lo) * stepM > 5 || lo === 0 || hi === W - 1) continue;                       // open level ground: a town, a meadow
+    a[i] = (lo - R) * stepM - paved / 2; z[i] = (hi - R) * stepM + paved / 2;
   }
   // an edge that jumps away from its neighbours is a driveway, a pull-off or a ditch: dropped (median of +-4 stations)
   for (const e of [a, z]) {
@@ -111,7 +131,7 @@ export function shelf(wp, loop, sampleXZ, { skip = () => false, reachM = 3.5, ma
       const v = [];
       for (let o = -4; o <= 4; o++) { const j = loop ? wrap(i + o, n) : i + o; if (j >= 0 && j < n && Number.isFinite(keep[j])) v.push(keep[j]); }
       v.sort((p, q) => p - q);
-      if (v.length < 4 || Math.abs(keep[i] - v[v.length >> 1]) > 1.5) e[i] = NaN;
+      if (v.length < 4 || Math.abs(keep[i] - v[v.length >> 1]) > 1.25) e[i] = NaN;
     }
   }
   return { a, z };
@@ -120,16 +140,16 @@ export function shelf(wp, loop, sampleXZ, { skip = () => false, reachM = 3.5, ma
 /// The line. opts: alpha, gamma (above), wMid / wMap (pull to the shelf's middle / the map, per m^2), wEdge (pavement off
 /// the shelf), mapTube (how far from the map the line may go where there is no shelf, and beyond which the map pulls hard
 /// everywhere), hold(i) -> extra pull to the map (a junction turn, the closing seam of two roads side by side).
-export function alignLine(map, { loop = false, spacing = 4, sampleXZ, paved = 6.4, skip = () => false, hold = () => 0, mph = 35, alpha = 300, gamma = 1200, delta = 300,
-  wMid = 0.55, wMap = 0.12, wMapAlone = 0.9, wEdge = 10, mapTube = 2.6, outer = 8, inner = 14, log = () => {} } = {}) {
+export function alignLine(map, { loop = false, spacing = 4, sampleXZ, paved = 6.4, skip = () => false, hold = () => 0, mph = 35, alpha = 300, gamma = 1200, delta = 500,
+  wMid = 2.5, wMap = 0.12, wMapAlone = 0.9, wEdge = 10, mapTube = 2.6, outer = 8, inner = 14, log = () => {} } = {}) {
   const n = map.length, sc = Math.max(0.4, Math.min(1.3, (mph / 35) ** 2));   // a 25 mph park road may turn quicker than a 45 mph highway
-  alpha *= sc; gamma *= sc;
+  alpha *= sc; gamma *= sc; delta *= sc;
   let wp = map.map(p => ({ x: p.x, z: p.z }));
   const M = loop ? Math.min(150, n) : 0, N = n + 2 * M, B = 4;
   let last = 0, sh = null;
   for (let it = 0; it < outer; it++) {
     const { tx, tz } = tangents(wp, loop);
-    sh = shelf(wp, loop, sampleXZ, { skip });
+    sh = shelf(wp, loop, sampleXZ, { skip, paved });
     const om = offsetTo(wp, map, loop), k0 = curvature(wp, loop);
     const h = new Float64Array(n);
     for (let i = 0; i < n; i++) {
@@ -237,7 +257,7 @@ const gauss = (pts, sigma, loop) => {
 /// The real road, independent of `wp`'s own shape: the shelf's middle as POINTS (an offset smoothed along the line would
 /// keep the line's own wiggles), smoothed over 10 m; between shelf readings the map's points at a low weight.
 export function realLine(wp, map, loop, sampleXZ, { skip = () => false, sigmaM = 10, spacing = 4, paved = 6.4 } = {}) {
-  const n = wp.length, { tx, tz } = tangents(wp, loop), sh = shelf(wp, loop, sampleXZ, { skip, reachM: 5 }), om = offsetTo(wp, map, loop);
+  const n = wp.length, { tx, tz } = tangents(wp, loop), sh = shelf(wp, loop, sampleXZ, { skip, paved }), om = offsetTo(wp, map, loop);
   const conf = new Uint8Array(n);
   const pts = wp.map((p, i) => {
     const both = Number.isFinite(sh.a[i]) && Number.isFinite(sh.z[i]);

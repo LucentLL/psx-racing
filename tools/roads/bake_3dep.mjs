@@ -226,7 +226,7 @@ if (ALIGN) {
   const al = alignLine(S.wp, { loop, spacing: SP, sampleXZ, paved: st.paved, mph: STAGE_MPH[pre] ?? 35, ...set });
   wp = al.wp;
   let mv = 0, at = 0; wp.forEach((p, i) => { const d = Math.hypot(p.x - S.wp[i].x, p.z - S.wp[i].z); if (d > mv) { mv = d; at = i; } });
-  planNote = `laid as straights, arcs and transitions on the lidar shelf (--align, tools/roads/align.mjs v${ALIGN_VERSION}; largest move off the map ${mv.toFixed(2)} m at ${at * SP} m)`;
+  planNote = `laid as straights, arcs and transitions on the pavement the lidar shows (--align, tools/roads/align.mjs v${ALIGN_VERSION}; largest move off the map ${mv.toFixed(2)} m at ${at * SP} m)`;
   console.log(`  line: ${planNote}`);
 }
 const IN_PLACE = PLAN_SMOOTH > 0 || ALIGN;      // same waypoints, same indices: places along the stage need no remapping
@@ -260,7 +260,7 @@ if (moved) await lidar.prepare(corridorOf(wp));
 const osm1 = moved ? osmSpans(wp) : osm0;
 const skip1 = i => inSpans(bridges1, i * SP, 12, lapOf(wp)) || inSpans(tunnels1, i * SP, 12, lapOf(wp)) || inSpans(osm1, i * SP, 10, lapOf(wp));
 const rib1 = moved ? ribbon(wp, loop, sampleXZ) : rib0;
-const b1 = moved ? findBench(rib1, { skip: skip1 }) : b0;
+const b1 = moved ? findBench(rib1, { skip: skip1, atLine: ALIGN }) : b0;
 const VERT_R = 230;
 let sigma = ALIGN ? 4 : 8, heights, stats;
 const hFit = ALIGN ? fitProfile(b1.hRoad, { loop, spacing: SP }) : b1.hRoad;

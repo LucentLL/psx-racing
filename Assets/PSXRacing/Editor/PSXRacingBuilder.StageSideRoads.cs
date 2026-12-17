@@ -1,0 +1,615 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+using PSXRacing.City;
+
+namespace PSXRacing.EditorTools
+{
+    /// <summary>
+    /// THE ROADS THAT MEET A MOUNTAIN STAGE (ALIGN-1217; owner 2026-12-17: "Im also confused how they can be based on
+    /// real roads, but they are loops with no roads connecting to them. I'd like this to be fixed").
+    ///
+    /// Art/&lt;stage&gt;/&lt;pre&gt;_side.json (tools/roads/bake_side.mjs) holds every public road, ramp, overlook loop and
+    /// larger driveway of the stage's own map file that meets the route: its line, width, surface and lidar heights. Here:
+    ///   * the LAND is graded to each of them (SideRoadGround, read by StageGroundHeightAt; SideRoadLatticeSamples holds
+    ///     the 12 m lattice under their pavement, as PrepareStageLattice does for the race road);
+    ///   * the ROADSIDE PLAN leaves their mouths open: no cut face, no guardrail, no fall warrant (SideMouthStations);
+    ///   * the PAVEMENT is laid from the race road's own edge, corners flared, over its edge line and verge strip, with
+    ///     shoulders down to the land, a centre line or edge lines where the real road has them, a stop line;
+    ///   * STOP signs and street-name blades where public roads meet, and the large arrow (MUTCD W1-6) on the outside of
+    ///     a corner where the race leaves the road that runs straight on;
+    ///   * nothing is planted on them (SideRoadKeepOut, asked by StageKeepOut).
+    /// Each one runs on until it is out of sight, then narrows into the ground among the trees. No barricades.
+    /// Build-time switch: PSX_SIDEROADS=0 reads no file (the bare loops, as PC128).
+    /// </summary>
+    public static partial class PSXRacingBuilder
+    {
+        [Serializable]
+        class SideRoadRec
+        {
+            public float st; public int side; public float angle; public string cls, name, @ref; public float w;
+            public int gravel, centre, edge, stop, oneway, through, cont; public float st2; public int side2; public float lenM;
+            public float[] xz, y;
+        }
+        [Serializable] class SideRoadFile { public int version; public string stage; public float baseM; public SideRoadRec[] roads; }
+
+        /// <summary>One side road ready to build: its own line every SideStepM, outward from the race road.</summary>
+        class SideRoad
+        {
+            public SideRoadRec r; public Vector3[] c, n; public float len, corner; public bool joined;
+            public int Count => c.Length;
+            public bool Public => r.cls != "service" && r.cls != "track";
+            public string Name => !string.IsNullOrEmpty(r.name) ? r.name : r.@ref;
+        }
+
+        const float SideStepM = 2f;
+        /// <summary>Grading beside a side road: full to SideGradeM past its edge, gone by SideGradeEndM.</summary>
+        const float SideGradeM = 3f, SideGradeEndM = 15f;
+        /// <summary>How far the graded land stays under the pavement, and the lattice at least.</summary>
+        const float SideLandUnderM = 0.32f, SideHoldM = 0.10f;
+        /// <summary>The hidden end: the last metres narrow and go under the ground.</summary>
+        const float SideEndM = 14f;
+        const float SideHashCell = 12f;
+        static List<SideRoad> sideRoads;
+        static Dictionary<long, List<(int r, int i)>> sideHash;
+        static bool[][] sideMouth;
+
+        static bool SideRoadsOn => Environment.GetEnvironmentVariable("PSX_SIDEROADS") != "0";
+        static long SideKey(int cx, int cz) => ((long)cx << 32) ^ (uint)cz;
+
+        /// <summary>From StageLoadDem, after the world file: this stage's side roads (none for a stage without the file).</summary>
+        static void StageSideRoadsLoad()
+        {
+            sideRoads = null; sideHash = null; sideMouth = null;
+            if (!SideRoadsOn) return;
+            string path = ProjectRootPath(StageArtDir + "/" + StagePrefix + "_side.json");
+            if (!File.Exists(path)) return;
+            var f = JsonUtility.FromJson<SideRoadFile>(File.ReadAllText(path));
+            if (f.roads == null || f.roads.Length == 0) return;
+            var list = new List<SideRoad>();
+            var hash = new Dictionary<long, List<(int, int)>>();
+            foreach (var r in f.roads)
+            {
+                int m = r.xz.Length / 2;
+                if (m < 4) continue;
+                var p = new Vector3[m];
+                for (int i = 0; i < m; i++) p[i] = new Vector3(r.xz[2 * i], r.y[i], r.xz[2 * i + 1]);
+                var c = new List<Vector3>();
+                for (int i = 0; i + 1 < m; i++)
+                {
+                    Vector3 a = p[Mathf.Max(0, i - 1)], b = p[i], d = p[i + 1], e = p[Mathf.Min(m - 1, i + 2)];
+                    int k = Mathf.Max(1, Mathf.RoundToInt(PlanDist(b, d) / SideStepM));
+                    for (int q = 0; q < k; q++)
+                    {
+                        float t = q / (float)k, t2 = t * t, t3 = t2 * t;
+                        c.Add(0.5f * (2f * b + (d - a) * t + (2f * a - 5f * b + 4f * d - e) * t2 + (3f * b - a - 3f * d + e) * t3));
+                    }
+                }
+                c.Add(p[m - 1]);
+                var sr = new SideRoad { r = r, c = c.ToArray(), joined = r.st2 >= 0f };
+                sr.n = new Vector3[sr.Count];
+                for (int i = 0; i < sr.Count; i++)
+                {
+                    Vector3 t = sr.c[Mathf.Min(sr.Count - 1, i + 1)] - sr.c[Mathf.Max(0, i - 1)]; t.y = 0f; t.Normalize();
+                    sr.n[i] = new Vector3(t.z, 0f, -t.x);                                   // right of the way out
+                    if (i > 0) sr.len += PlanDist(sr.c[i], sr.c[i - 1]);
+                }
+                bool wide = r.cls == "trunk" || r.cls == "primary" || r.cls == "secondary" || r.cls == "tertiary";
+                float corner = r.cls == "track" ? 3f : r.cls == "service" ? (r.w < 4f ? 4f : 5.5f) : wide ? 9f : 7f;
+                sr.corner = corner * Mathf.Clamp(r.angle / 70f, 0.35f, 1f);
+                int ri = list.Count;
+                list.Add(sr);
+                for (int i = 0; i < sr.Count; i++)
+                {
+                    long k = SideKey(Mathf.FloorToInt(sr.c[i].x / SideHashCell), Mathf.FloorToInt(sr.c[i].z / SideHashCell));
+                    if (!hash.TryGetValue(k, out var l)) hash[k] = l = new List<(int, int)>();
+                    l.Add((ri, i));
+                }
+            }
+            sideRoads = list; sideHash = hash;
+
+            // the stations each mouth needs open: every one whose roadside (12 m out) the pavement and its corners cross
+            int n = stageWp.Count, open = 0, named = 0; float half = RoadWidth * 0.5f, km = 0f;
+            sideMouth = new[] { new bool[n], new bool[n] };
+            foreach (var sr in sideRoads)
+            {
+                km += sr.len / 1000f;
+                if (!string.IsNullOrEmpty(sr.Name)) named++;
+                if (sr.r.cont != 0) continue;                      // the road going on past the route's end takes no roadside
+                for (int i = 0; i < sr.Count; i++)
+                {
+                    float hw = SideHalf(sr, i) + 1.6f;
+                    for (float u = -1f; u <= 1.01f; u += 0.5f)
+                    {
+                        Vector3 p = sr.c[i] + sr.n[i] * (u * hw);
+                        if (!StageCorridor(p.x, p.z, half + 12f, out RoadFoot ft) || ft.d < half - 0.5f) continue;
+                        int s = SideIx(ft.side);
+                        sideMouth[s][ft.s0] = true; sideMouth[s][ft.s1] = true;
+                    }
+                }
+            }
+            for (int s = 0; s < 2; s++)
+                for (int i = 0; i < n; i++)      // one station between two open ones is no roadside of its own
+                {
+                    if (!sideMouth[s][i] && sideMouth[s][WrapIdx(i - 1, n)] && sideMouth[s][WrapIdx(i + 1, n)]) sideMouth[s][i] = true;
+                    if (sideMouth[s][i]) open++;
+                }
+            Log($"Stage side roads: {sideRoads.Count} roads meet the route ({named} named, {km:0.0} km), {open} station-sides of roadside left open for their mouths (PSX_SIDEROADS).");
+        }
+
+        static float PlanDist(Vector3 a, Vector3 b) => Mathf.Sqrt((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z));
+
+        /// <summary>Half the pavement at row i, its corners at the race road included.</summary>
+        static float SideHalf(SideRoad sr, int i)
+        {
+            float half = RoadWidth * 0.5f, hw = sr.r.w * 0.5f, R = sr.corner;
+            if (sr.r.cont != 0) return Mathf.Lerp(half, hw, i * SideStepM / 20f);
+            if (!StageCorridor(sr.c[i].x, sr.c[i].z, half + R + 2f, out RoadFoot f)) return hw;
+            float dm = f.d - half;
+            if (dm >= R) return hw;
+            // a road that only runs alongside there has no corner: the corner belongs to its own mouth
+            float along = i * SideStepM, fromMouth = sr.joined ? Mathf.Min(along, (sr.Count - 1 - i) * SideStepM) : along;
+            if (fromMouth > half / Mathf.Max(0.3f, Mathf.Sin(Mathf.Max(18f, sr.r.angle) * Mathf.Deg2Rad)) + R * 1.6f) return hw;
+            if (dm <= 0f) return hw + R;
+            return hw + R - Mathf.Sqrt(Mathf.Max(0f, R * R - (R - dm) * (R - dm)));
+        }
+
+        /// <summary>The nearest side road to a point, within reach of its middle: its row position, lateral (+ right of the
+        /// way out) and height.</summary>
+        static bool SideNear(float x, float z, float reach, out SideRoad sr, out float at, out float lat, out float y)
+        {
+            sr = null; at = lat = y = 0f;
+            if (sideHash == null) return false;
+            int cells = Mathf.CeilToInt(reach / SideHashCell), cx = Mathf.FloorToInt(x / SideHashCell), cz = Mathf.FloorToInt(z / SideHashCell);
+            float best = reach * reach; int br = -1, bi = -1;
+            for (int oz = -cells; oz <= cells; oz++)
+                for (int ox = -cells; ox <= cells; ox++)
+                {
+                    if (!sideHash.TryGetValue(SideKey(cx + ox, cz + oz), out var l)) continue;
+                    foreach (var (r, i) in l)
+                    {
+                        var p = sideRoads[r].c[i];
+                        float d2 = (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z);
+                        if (d2 < best) { best = d2; br = r; bi = i; }
+                    }
+                }
+            if (br < 0) return false;
+            sr = sideRoads[br];
+            float bd = float.MaxValue;
+            for (int i = Mathf.Max(0, bi - 1); i < Mathf.Min(sr.Count - 1, bi + 1); i++)
+            {
+                Vector3 a = sr.c[i], b = sr.c[i + 1];
+                float ex = b.x - a.x, ez = b.z - a.z, L2 = Mathf.Max(1e-6f, ex * ex + ez * ez);
+                float t = Mathf.Clamp01(((x - a.x) * ex + (z - a.z) * ez) / L2), qx = x - a.x - ex * t, qz = z - a.z - ez * t, d2 = qx * qx + qz * qz;
+                if (d2 >= bd) continue;
+                bd = d2; at = i + t; y = Mathf.Lerp(a.y, b.y, t);
+                lat = (qx * ez - qz * ex) >= 0f ? Mathf.Sqrt(d2) : -Mathf.Sqrt(d2);
+            }
+            return bd < float.MaxValue;
+        }
+
+        /// <summary>From StageGroundHeightAt: the land beside a side road is graded to it (both ways: its cut and its
+        /// fill), outside the race road's own shoulder and not over its hidden end.</summary>
+        static float SideRoadGround(float x, float z, float g)
+        {
+            if (sideHash == null || !SideNear(x, z, SideGradeEndM + 8f, out SideRoad sr, out float at, out float lat, out float y)) return g;
+            float e = Mathf.Abs(lat) - sr.r.w * 0.5f;
+            float w = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(SideGradeM, SideGradeEndM, e));
+            if (w <= 0f) return g;
+            if (!sr.joined) w *= 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(sr.len - SideEndM - 8f, sr.len - 4f, at * SideStepM));
+            if (sr.r.cont == 0 && StageCorridor(x, z, CorridorR + 8f, out RoadFoot f))
+            {
+                if (BridgeAt(f.station) > 0.01f || (hasTunnels && InTunnelZone(x, z))) return g;
+                w *= Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(2.5f, 10f, f.d - RoadWidth * 0.5f));
+            }
+            return Mathf.Lerp(g, y + RoadLift - SideLandUnderM, w);
+        }
+
+        /// <summary>The built surface of a side road at a point (row position at, lateral lat): the race road's own surface
+        /// where it lies over its edge, carried on past the edge, then eased onto the side road's own grade.</summary>
+        static float SideSurfaceY(SideRoad sr, Vector3 p, float at, float lat)
+        {
+            int i = Mathf.Clamp(Mathf.FloorToInt(at), 0, sr.Count - 2);
+            float t = Mathf.Clamp01(at - i);
+            float own = Mathf.Lerp(sr.c[i].y, sr.c[i + 1].y, t) + RoadLift + 0.012f - 0.015f * Mathf.Min(Mathf.Abs(lat), sr.r.w * 0.5f);
+            float half = RoadWidth * 0.5f;
+            if (sr.r.cont != 0)
+            {
+                // the route's own last cross-section, carried on and eased onto the road's own over 16 m
+                int end = sr.r.cont == 2 ? stageWp.Count - 1 : 0;
+                float on = stageWp[end].y + RoadLift + 0.004f + BankAcross(end, sr.r.cont == 2 ? lat : -lat) + (sr.c[i].y + (sr.c[i + 1].y - sr.c[i].y) * t - sr.c[0].y);
+                return Mathf.Lerp(on, own, Mathf.SmoothStep(0f, 1f, at * SideStepM / 16f));
+            }
+            if (!StageCorridor(p.x, p.z, half + 12f, out RoadFoot f)) return own;
+            float dm = f.d - half, road = f.roadY + RoadLift + 0.012f;
+            if (dm <= 0f) return road + BankAcrossAt(f.s0, f.s1, f.t, f.side * f.d);
+            float edge = BankEdgeAt(f.s0, f.s1, f.t, f.side), slope = Mathf.Clamp(edge / half, -0.05f, 0.05f);
+            return Mathf.Lerp(road + edge + slope * Mathf.Min(dm, 4f), own, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.9f, 9f, dm)));
+        }
+
+        /// <summary>From ForEachStageLatticeSample: the near lattice stays under every side road's pavement and shoulder.</summary>
+        static void SideRoadLatticeSamples(Action<float, float, float> visit)
+        {
+            if (sideRoads == null) return;
+            float half = RoadWidth * 0.5f;
+            foreach (var sr in sideRoads)
+            {
+                int last = sr.joined ? sr.Count - 1 : sr.Count - 1 - Mathf.RoundToInt(SideEndM * 0.6f / SideStepM);
+                for (int i = 0; i <= last; i++)
+                {
+                    float hw = SideHalf(sr, i) + 0.8f;
+                    int k = Mathf.CeilToInt(hw * 2f / 1.2f);
+                    for (int q = 0; q <= k; q++)
+                    {
+                        float lat = -hw + 2f * hw * q / k;
+                        Vector3 p = sr.c[i] + sr.n[i] * lat;
+                        if (sr.r.cont == 0 && StageCorridor(p.x, p.z, half + 2f, out RoadFoot f) && f.d < half) continue;
+                        visit(p.x, p.z, SideSurfaceY(sr, p, i, lat) - SideHoldM);
+                    }
+                }
+            }
+        }
+
+        /// <summary>Is this station's side a side road's mouth (no face, no rail, no fall warrant there)?</summary>
+        internal static bool SideMouthAt(int s, int i) => sideMouth != null && i >= 0 && i < sideMouth[s].Length && sideMouth[s][i];
+
+        /// <summary>Does the road itself go on past this end of the route (no end pad there)?</summary>
+        static bool SideRoadGoesOn(int end)
+        {
+            if (sideRoads != null) foreach (var sr in sideRoads) if (sr.r.cont == end + 1) return true;
+            return false;
+        }
+
+        /// <summary>From PlanStageRoadside: what the terrain asked for at a mouth is taken back.</summary>
+        static void SideMouthStations(bool[][] cut, bool[][] critical, bool[][] water)
+        {
+            if (sideMouth == null) return;
+            for (int s = 0; s < 2; s++)
+                for (int i = 0; i < sideMouth[s].Length; i++)
+                    if (sideMouth[s][i]) { cut[s][i] = false; critical[s][i] = false; water[s][i] = false; }
+        }
+
+        /// <summary>From the plan's laying: no rail across a mouth, whatever asked for it (a deck keeps its parapet).</summary>
+        static void SideMouthRails(int s, bool[] want, byte[] reason)
+        {
+            if (sideMouth == null) return;
+            for (int i = 0; i < want.Length; i++)
+                if (want[i] && sideMouth[s][i] && reason[i] != 1) { want[i] = false; reason[i] = 0; }
+        }
+
+        /// <summary>Asked by StageKeepOut: nothing grows on a side road, its shoulders, or in the corners a driver looks
+        /// across at its mouth.</summary>
+        static bool SideRoadKeepOut(float x, float z)
+        {
+            if (sideHash == null || !SideNear(x, z, 14f, out SideRoad sr, out float at, out float lat, out _)) return false;
+            float s = at * SideStepM;
+            if (!sr.joined && s > sr.len - SideEndM * 0.55f) return false;
+            float mouth = sr.joined ? Mathf.Min(s, sr.len - s) : s;
+            return Mathf.Abs(lat) < sr.r.w * 0.5f + (mouth < RoadWidth * 0.5f + 14f ? 5f : 2.6f);
+        }
+
+        // ------------------------------------------------------------------ build
+        class SideBuf
+        {
+            public readonly List<Vector3> v = new List<Vector3>();
+            public readonly List<Vector2> uv = new List<Vector2>();
+            public readonly List<int> t = new List<int>();
+            public int Add(Vector3 p, float u, float w) { v.Add(p); uv.Add(new Vector2(u, w)); return v.Count - 1; }
+            /// <summary>a-b on one row, c-d on the next (b and d to the right): wound up.</summary>
+            public void Quad(int a, int b, int c, int d) { t.Add(a); t.Add(c); t.Add(b); t.Add(b); t.Add(c); t.Add(d); }
+        }
+
+        /// <summary>After the ground and the race road, before the forest.</summary>
+        static void BuildStageSideRoads(List<Vector3> pts, Transform parent)
+        {
+            if (sideRoads == null) return;
+            Physics.SyncTransforms();
+            var root = new GameObject("SideRoads");
+            root.transform.SetParent(parent, false);
+            bool fresh = pts.Count > 0 && CityMeshes.IsFresh(new Vector2(pts[0].x, pts[0].z));
+            var asphalt = MakeMat(MeshPrefix + "SideAsphalt", Root + "/Art/City/city_road_junction_asphalt_" + (fresh ? "new" : "old") + ".png", affine: 0f, wet: WetAsphalt);
+            var gravel = MakeMat(MeshPrefix + "SideGravel", Root + "/Art/City/Pack/dirt_pt_7_city.png", affine: 0f);
+            var edge = MakeMat(MeshPrefix + "RoadEdge", theme.ground, affine: 0f, tint: theme.groundTint ?? Color.white);
+            NMGroundRetexture(edge, verge: true);
+            var yellow = MakeMat(MeshPrefix + "SideYellow", Root + "/Art/Buildings/Textures/ConcreteBare.png", tint: new Color(1.10f, 0.78f, 0.16f));
+            var white = MakeMat(MeshPrefix + "SideWhite", Root + "/Art/Buildings/Textures/ConcreteBare.png", tint: new Color(1.1f, 1.1f, 1.08f));
+            GroundUvOrigin(pts, out float uox, out float uoz);
+            float tile = Mathf.Max(theme.groundTile, 0.01f);
+            TrackLaneLadder(RoadWidth, false, out _, out float shoulderM, out _);
+            int tris = 0, bars = 0; float deepest = 0f; string deepAt = "";
+            for (int r = 0; r < sideRoads.Count; r++)
+                SideRoadBuild(r, root.transform, shoulderM, asphalt, gravel, edge, yellow, white, uox, uoz, tile, ref tris, ref bars, ref deepest, ref deepAt);
+            int signs = BuildSideSigns(pts, root.transform, RoadWidth * 0.5f);
+            Log($"Stage side roads built: {sideRoads.Count} roads, {tris} triangles, {bars} stop lines, {signs} signs" +
+                (deepest > 0.05f ? $"; a side slope still {deepest:0.0} m over the land at its foot ({deepAt})" : "") + ".");
+        }
+
+        static void SideRoadBuild(int r, Transform root, float shoulderM, Material asphalt, Material gravel, Material edge, Material yellow, Material white,
+                                  float uox, float uoz, float tile, ref int tris, ref int bars, ref float deepest, ref string deepAt)
+        {
+            var sr = sideRoads[r]; var R = sr.r;
+            string id = "SideRoad_" + r.ToString("00");
+            float half = RoadWidth * 0.5f;
+            float ov = StageEdgeLinesAt(R.st) ? Mathf.Max(shoulderM, 0.1f) + 0.24f : 0.12f;       // over the race road's edge line
+            var top = new SideBuf(); var skirt = new SideBuf(); var yel = new SideBuf(); var whi = new SideBuf();
+            const int across = 6;
+            int prev = -1, prevSk = -1, rows = sr.Count * 2 - 1;                                  // a row a metre
+            var rowDm = new float[rows];
+            int firstRow = -1, lastRow = -1;
+            float mouthM = half * 3.5f + sr.corner + 6f;
+            Vector3 Centre(int q) => (q & 1) == 0 ? sr.c[q / 2] : (sr.c[q / 2] + sr.c[q / 2 + 1]) * 0.5f;
+            Vector3 Norm(int q) => (q & 1) == 0 ? sr.n[q / 2] : (sr.n[q / 2] + sr.n[q / 2 + 1]).normalized;
+            var P = new Vector3[across + 1];
+            for (int q = 0; q < rows; q++)
+            {
+                float at = q * 0.5f, s = at * SideStepM;
+                Vector3 c = Centre(q), nn = Norm(q);
+                float hw = (SideHalf(sr, Mathf.Min(sr.Count - 1, q / 2)) + SideHalf(sr, Mathf.Min(sr.Count - 1, (q + 1) / 2))) * 0.5f;
+                float fade = sr.joined ? 0f : Mathf.Clamp01((s - (sr.len - SideEndM)) / (SideEndM - 2f));
+                hw *= Mathf.Lerp(1f, 0.45f, fade);
+                bool near1 = s < mouthM && R.cont == 0, near2 = sr.joined && sr.len - s < mouthM, any = false;
+                // the row's points: never back over the lanes, always on the mouth's own side
+                for (int k = 0; k <= across; k++)
+                {
+                    float lat = (-1f + 2f * k / across) * hw;
+                    Vector3 p = c + nn * lat;
+                    if ((near1 || near2) && StageCorridor(p.x, p.z, half + 1f, out RoadFoot f))
+                    {
+                        float want = near1 ? R.side : R.side2;
+                        if (f.d < half - ov || f.side != want)
+                        {
+                            Vector3 fp = Vector3.Lerp(stageWp[f.s0], stageWp[f.s1], f.t), rt = Vector3.Lerp(stageRight[f.s0], stageRight[f.s1], f.t).normalized;
+                            p = new Vector3(fp.x, 0f, fp.z) + rt * (want * (half - ov));
+                        }
+                        else any = true;
+                    }
+                    else any = true;
+                    p.y = SideSurfaceY(sr, p, at, lat);
+                    if (fade > 0f) p.y = Mathf.Lerp(p.y, Mathf.Min(p.y, WorldGroundY(p.x, p.z) - 0.35f), Mathf.SmoothStep(0f, 1f, fade));
+                    P[k] = p;
+                }
+                if (!any) { if (firstRow >= 0 && near2) break; continue; }
+                if (firstRow < 0) firstRow = q;
+                lastRow = q;
+                rowDm[q] = StageCorridor(c.x, c.z, half + 30f, out RoadFoot fc) ? fc.d - half : 30f;
+                int a0 = top.v.Count;
+                for (int k = 0; k <= across; k++) top.Add(P[k], P[k].x / 6f, P[k].z / 6f);
+                if (prev >= 0) for (int k = 0; k < across; k++) top.Quad(prev + k, prev + k + 1, a0 + k, a0 + k + 1);
+                prev = a0;
+                // shoulder and the slope down to the land, both sides: edge, shoulder, toe
+                int s0 = skirt.v.Count;
+                for (int sd = 0; sd < 2; sd++)
+                {
+                    Vector3 e0 = P[sd == 0 ? 0 : across], o = nn * (sd == 0 ? -1f : 1f), sh = e0 + o * 0.7f, toe;
+                    sh.y = e0.y - 0.04f;
+                    bool onRoad = (near1 || near2) && StageCorridor(sh.x, sh.z, half + 1.2f, out RoadFoot fs) && fs.d < half + 0.95f;
+                    if (onRoad || fade >= 0.99f)
+                    {
+                        sh = e0 + o * 0.05f; sh.y = e0.y - 0.05f;
+                        toe = sh + o * 0.05f; toe.y = sh.y - 0.1f;
+                    }
+                    else
+                    {
+                        toe = sh + o * 0.3f; toe.y = sh.y - 0.3f;
+                        for (float m = 0.25f; m <= 14f; m += 0.25f)
+                        {
+                            Vector3 p = sh + o * m;
+                            p.y = sh.y - (m <= 4f ? m / 3f : 4f / 3f + (m - 4f) / 1.6f);
+                            float land = DrapeY(p.x, p.z);
+                            toe = p; toe.y = p.y - 0.12f;
+                            if (p.y <= land + 0.01f) break;
+                            if (m > 13.5f && p.y - land > deepest) { deepest = p.y - land; deepAt = $"{R.st:0} m {(string.IsNullOrEmpty(sr.Name) ? R.cls : sr.Name)} at {s:0} m"; }
+                        }
+                    }
+                    skirt.Add(e0, (e0.x - uox) / tile, (e0.z - uoz) / tile);
+                    skirt.Add(sh, (sh.x - uox) / tile, (sh.z - uoz) / tile);
+                    skirt.Add(toe, (toe.x - uox) / tile, (toe.z - uoz) / tile);
+                }
+                if (prevSk >= 0)
+                {
+                    skirt.Quad(prevSk + 1, prevSk, s0 + 1, s0); skirt.Quad(prevSk + 2, prevSk + 1, s0 + 2, s0 + 1);       // left: outward is left
+                    skirt.Quad(prevSk + 3, prevSk + 4, s0 + 3, s0 + 4); skirt.Quad(prevSk + 4, prevSk + 5, s0 + 4, s0 + 5);
+                }
+                prevSk = s0;
+            }
+            if (firstRow < 0 || lastRow - firstRow < 4) return;
+
+            // ---------------------------------------------------- paint
+            void Strip(SideBuf b, float lat, float wide, int from, int to)
+            {
+                int p0 = -1;
+                for (int q = Mathf.Max(from, firstRow); q <= Mathf.Min(to, lastRow); q++)
+                {
+                    Vector3 c = Centre(q), nn = Norm(q), l = c + nn * (lat - wide * 0.5f), rr = c + nn * (lat + wide * 0.5f);
+                    l.y = SideSurfaceY(sr, l, q * 0.5f, lat) + 0.012f; rr.y = SideSurfaceY(sr, rr, q * 0.5f, lat) + 0.012f;
+                    int a = b.Add(l, 0f, q); b.Add(rr, 0.1f, q);
+                    if (p0 >= 0) b.Quad(p0, p0 + 1, a, a + 1);
+                    p0 = a;
+                }
+            }
+            // the stop line stands where the corners have mostly closed, 1.6 m or more from the race road's edge
+            int stopRow = firstRow;
+            while (R.cont == 0 && stopRow < lastRow && rowDm[stopRow] < Mathf.Clamp(sr.corner * 0.45f, 1.6f, 3.5f)) stopRow++;
+            int paintTo = sr.joined ? lastRow - (stopRow - firstRow) : lastRow - Mathf.RoundToInt(SideEndM + 1f);
+            if (R.gravel == 0 && R.centre == 1)
+            {
+                int from = R.cont != 0 ? firstRow : R.through == 1 ? firstRow + 3 : stopRow + 1;
+                Strip(yel, -0.10f, 0.10f, from, paintTo); Strip(yel, 0.10f, 0.10f, from, paintTo);
+            }
+            // past a route's end the road keeps the race road's own paint
+            if (R.cont != 0 ? StageEdgeLinesAt(R.cont == 2 ? (stageWp.Count - 2) * Spacing : 0f) : R.gravel == 0 && R.edge == 1)
+            {
+                int from = R.cont != 0 ? firstRow : stopRow + Mathf.CeilToInt(sr.corner * 0.55f);
+                Strip(whi, -(R.w * 0.5f - 0.22f), 0.10f, from, paintTo); Strip(whi, R.w * 0.5f - 0.22f, 0.10f, from, paintTo);
+            }
+            if (R.stop == 1 && R.gravel == 0 && sr.Public && R.w > 4.5f)
+            {
+                // a driver coming in keeps right: his lane is the LEFT half looking out
+                Vector3 c = Centre(stopRow), nn = Norm(stopRow), fw = new Vector3(-nn.z, 0f, nn.x);
+                float at = stopRow * 0.5f;
+                for (int k = 0; k < 6; k++)
+                {
+                    float l0 = Mathf.Lerp(-(R.w * 0.5f - 0.25f), -0.15f, k / 6f), l1 = Mathf.Lerp(-(R.w * 0.5f - 0.25f), -0.15f, (k + 1) / 6f);
+                    Vector3 a = c + nn * l0, b = c + nn * l1, d = a + fw * 0.45f, e = b + fw * 0.45f;
+                    a.y = SideSurfaceY(sr, a, at, l0) + 0.012f; b.y = SideSurfaceY(sr, b, at, l1) + 0.012f;
+                    d.y = SideSurfaceY(sr, d, at + 0.22f, l0) + 0.012f; e.y = SideSurfaceY(sr, e, at + 0.22f, l1) + 0.012f;
+                    int v0 = whi.Add(a, 0f, 0f); whi.Add(b, 0.2f, 0f); whi.Add(d, 0f, 0.2f); whi.Add(e, 0.2f, 0.2f);
+                    whi.Quad(v0, v0 + 1, v0 + 2, v0 + 3);
+                }
+                bars++;
+            }
+
+            // ---------------------------------------------------- objects
+            var go = SideGO(root, id, R.gravel == 1 ? 0 : RoadLayer, (top, R.gravel == 1 ? gravel : asphalt), (yel, yellow), (whi, white));
+            var mc = go.AddComponent<MeshCollider>();
+            mc.sharedMesh = SideMesh(id + "Coll", top);
+            if (R.gravel == 1) mc.sharedMaterial = SlidePhys();
+            var sk = SideGO(root, id + "_Edge", 0, (skirt, edge));
+            var sc = sk.AddComponent<MeshCollider>();
+            sc.sharedMesh = sk.GetComponent<MeshFilter>().sharedMesh; sc.sharedMaterial = SlidePhys();
+            tris += (top.t.Count + yel.t.Count + whi.t.Count + skirt.t.Count) / 3;
+        }
+
+        static Mesh SideMesh(string name, SideBuf b)
+        {
+            var m = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            m.SetVertices(b.v); m.SetUVs(0, b.uv); m.SetTriangles(b.t, 0);
+            m.RecalculateNormals(); m.RecalculateBounds();
+            SaveMesh(m, name);
+            return m;
+        }
+
+        static GameObject SideGO(Transform parent, string name, int layer, params (SideBuf b, Material m)[] parts)
+        {
+            var v = new List<Vector3>(); var uv = new List<Vector2>(); var subs = new List<List<int>>(); var mats = new List<Material>();
+            foreach (var (b, m) in parts)
+            {
+                if (b.t.Count == 0) continue;
+                int o = v.Count;
+                v.AddRange(b.v); uv.AddRange(b.uv);
+                var t = new List<int>(b.t.Count);
+                foreach (int i in b.t) t.Add(i + o);
+                subs.Add(t); mats.Add(m);
+            }
+            var mesh = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            mesh.SetVertices(v); mesh.SetUVs(0, uv); mesh.subMeshCount = subs.Count;
+            for (int k = 0; k < subs.Count; k++) mesh.SetTriangles(subs[k], k);
+            mesh.RecalculateNormals(); mesh.RecalculateBounds();
+            SaveMesh(mesh, name);
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.layer = layer;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterials = mats.ToArray();
+            go.isStatic = true;
+            return go;
+        }
+
+        // ------------------------------------------------------------------ signs
+        const string SideSignPng = Root + "/Art/StageSigns/side_signs.png", SideSignJson = Root + "/Art/StageSigns/side_signs.json";
+        [Serializable] class SideSignSheet { public string[] names; public float[] uv; public float[] aspect; }
+
+        /// <summary>STOP signs, street-name blades and the race's own corner arrows, one mesh. The faces are drawn by
+        /// tools/roads/side_signs.py from the names in every stage's side-road file.</summary>
+        static int BuildSideSigns(List<Vector3> pts, Transform parent, float half)
+        {
+            string jp = ProjectRootPath(SideSignJson);
+            if (!File.Exists(jp)) return 0;
+            var sheet = JsonUtility.FromJson<SideSignSheet>(File.ReadAllText(jp));
+            var uv = new Dictionary<string, (Rect r, float a)>();
+            for (int i = 0; i < sheet.names.Length; i++)
+                uv[sheet.names[i]] = (new Rect(sheet.uv[4 * i], sheet.uv[4 * i + 1], sheet.uv[4 * i + 2], sheet.uv[4 * i + 3]), sheet.aspect[i]);
+            var face = new SideBuf(); var metal = new SideBuf();
+            int count = 0;
+            void Face(string key, Vector3 at, Vector3 facing, float h, bool back)
+            {
+                if (!uv.TryGetValue(key, out var q)) return;
+                facing.y = 0f; facing.Normalize();
+                float w = h * q.a;
+                Vector3 right = Vector3.Cross(Vector3.up, facing), up = Vector3.up * h;
+                // seen from the front, the viewer's left is the sign's own right
+                Vector3 L = at + right * (w * 0.5f) + facing * 0.02f, Rr = at - right * (w * 0.5f) + facing * 0.02f;
+                int a = face.Add(L, q.r.xMin, q.r.yMin); face.Add(Rr, q.r.xMax, q.r.yMin); face.Add(L + up, q.r.xMin, q.r.yMax); face.Add(Rr + up, q.r.xMax, q.r.yMax);
+                face.t.AddRange(new[] { a, a + 2, a + 1, a + 1, a + 2, a + 3 });
+                if (!back) return;
+                Vector3 bk = facing * -0.03f;
+                int b = metal.Add(L + bk, 0f, 0f); metal.Add(Rr + bk, 1f, 0f); metal.Add(L + up + bk, 0f, 1f); metal.Add(Rr + up + bk, 1f, 1f);
+                metal.t.AddRange(new[] { b, b + 1, b + 2, b + 1, b + 3, b + 2 });
+            }
+            void Post(Vector3 foot, float h)
+            {
+                Vector3 x = Vector3.right * 0.035f, z = Vector3.forward * 0.035f, lo = Vector3.up * -0.4f, hi = Vector3.up * h;
+                var c = new[] { -x - z, x - z, x + z, -x + z };
+                for (int k = 0; k < 4; k++)
+                {
+                    Vector3 c0 = foot + c[k], c1 = foot + c[(k + 1) % 4];
+                    int a = metal.Add(c0 + lo, 0f, 0f); metal.Add(c1 + lo, 0.1f, 0f); metal.Add(c0 + hi, 0f, h); metal.Add(c1 + hi, 0.1f, h);
+                    metal.t.AddRange(new[] { a, a + 2, a + 1, a + 1, a + 2, a + 3 });
+                }
+            }
+            foreach (var sr in sideRoads)
+            {
+                var R = sr.r; string nm = sr.Name;
+                for (int end = 0; end < (R.cont != 0 ? 0 : sr.joined ? 2 : 1); end++)
+                {
+                    // the post: on the right of a driver coming in, 2.4 m or more from the race road's edge
+                    int q = end == 0 ? 0 : sr.Count - 1, step = end == 0 ? 1 : -1;
+                    Vector3 foot = Vector3.zero, outw = Vector3.zero; bool ok = false;
+                    for (int tries = 0; tries < 24 && !ok; tries++, q += step)
+                    {
+                        if (q < 0 || q >= sr.Count) break;
+                        outw = new Vector3(-sr.n[q].z, 0f, sr.n[q].x) * step;                       // the way out from the race road
+                        foot = sr.c[q] - new Vector3(outw.z, 0f, -outw.x) * (SideHalf(sr, q) + 0.9f);
+                        ok = !StageCorridor(foot.x, foot.z, half + 2.4f, out _)
+                             && (!SideNear(foot.x, foot.z, 12f, out var on, out _, out float lat, out _) || Mathf.Abs(lat) > on.r.w * 0.5f + 0.5f);
+                    }
+                    if (!ok) continue;
+                    bool stop = R.stop == 1 && sr.Public && R.through == 0;
+                    if (!stop && (string.IsNullOrEmpty(nm) || !sr.Public)) continue;
+                    foot.y = DrapeY(foot.x, foot.z);
+                    Post(foot, stop ? 3.05f : 2.5f);
+                    if (stop)
+                    {
+                        Face("#stop", foot + Vector3.up * 2.1f, outw, 0.76f, false);
+                        Face("#stopback", foot + Vector3.up * 2.1f, -outw, 0.76f, false);
+                        count++;
+                    }
+                    if (string.IsNullOrEmpty(nm)) continue;
+                    Vector3 side = new Vector3(outw.z, 0f, -outw.x), at = foot + Vector3.up * (stop ? 2.9f : 2.3f);
+                    Face(nm, at, side, 0.23f, false); Face(nm, at, -side, 0.23f, false);
+                    count++;
+                }
+                // THE WAY THE RACE GOES: the road runs straight on where the race turns off it - the large arrow on the
+                // outside of the corner, one for each way round
+                if (R.through != 1) continue;
+                for (int dir = -1; dir <= 1; dir += 2)
+                {
+                    int n = pts.Count, i0 = Mathf.RoundToInt(R.st / Spacing);
+                    Vector3 inn = pts[WrapIdx(i0 - dir * 3, n)] - pts[WrapIdx(i0 - dir * 10, n)], outg = pts[WrapIdx(i0 + dir * 10, n)] - pts[WrapIdx(i0 + dir * 3, n)];
+                    inn.y = outg.y = 0f; inn.Normalize(); outg.Normalize();
+                    float turn = inn.z * outg.x - inn.x * outg.z;                              // + to the right
+                    if (Mathf.Abs(turn) < 0.4f) continue;
+                    for (int o = 0; o <= 8; o++)
+                    {
+                        int i = WrapIdx(i0 + dir * o, n);
+                        Vector3 rt = RightAt(pts, i) * dir, foot = pts[i] - rt * (Mathf.Sign(turn) * (half + 3.0f));
+                        if (SideRoadKeepOut(foot.x, foot.z) || StageCorridor(foot.x, foot.z, half + 1.5f, out RoadFoot _)
+                            || StageRowWalled(SideIx(-Mathf.Sign(turn) * dir), i)) continue;
+                        foot.y = DrapeY(foot.x, foot.z);
+                        Vector3 ac = Vector3.Cross(Vector3.up, inn) * 0.45f;
+                        Post(foot + ac, 2.1f); Post(foot - ac, 2.1f);
+                        Face(turn > 0f ? "#arrowR" : "#arrowL", foot + Vector3.up * 1.5f, -inn, 0.61f, true);
+                        count++;
+                        break;
+                    }
+                }
+            }
+            if (face.t.Count == 0) return 0;
+            var fm = MakeMat("StageSideSigns", SideSignPng, cutoff: 0.5f);
+            var mm = MakeMat("StageSidePosts", Root + "/Art/Buildings/Textures/ConcreteBare.png", tint: new Color(0.62f, 0.64f, 0.66f));
+            SideGO(parent, "SideSigns", 0, (face, fm), (metal, mm));
+            return count;
+        }
+    }
+}

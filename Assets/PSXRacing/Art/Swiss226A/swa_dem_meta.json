@@ -28,7 +28,7 @@
     "near": "USGS 3DEP 1/3 arc-second DEM, full resolution (about 9 m), bilinear on the 12 m lattice",
     "far": "USGS 3DEP 1/3 arc-second DEM, 4x overview (about 37 m), bilinear on the 60 m lattice",
     "wide": "unchanged: SRTM 1 arc-second, tools/roads/bake_wide.mjs",
-    "line": "as mapped (--keep-line); laid as straights, arcs and transitions on the lidar shelf (--align, tools/roads/align.mjs v1; largest move off the map 3.95 m at 11160 m)",
+    "line": "as mapped (--keep-line); laid as straights, arcs and transitions on the pavement the lidar shows (--align, tools/roads/align.mjs v1; largest move off the map 3.94 m at 7124 m)",
     "alignVersion": 1,
     "before": "tools/roads/srtm_bakes/swa_srtm/ (the SRTM bake this replaced)",
     "files1m": [
