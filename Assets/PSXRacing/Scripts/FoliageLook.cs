@@ -19,7 +19,7 @@ namespace PSXRacing
     ///     outside in, some trees still green (the calendar's phase moves the share);
     ///   * MOUNTAINS WITH TREES: the land past the cards is the same crowns in the same mix under the same light, and they
     ///     stand up off it (<see cref="FarCrowns"/>: the land's mesh in four lifted shells), so a ridge has a treeline.
-    /// Night: the light is the old one bit for bit; the leaves' colour is the new one (it is their own colour).
+    /// Night: the trees are the old picture bit for bit; the far mountains keep their treeline, unlit.
     /// Winter and snow dresses: the old picture, bit for bit.
     /// PSX_FOLIAGELOOK=0 = OLD. PSX_FOL_TUNE / PSX_FOL_GREEN&lt;dress&gt; / PSX_FOL_NEEDLE = "x,y,z,w": tools.
     /// </summary>
@@ -37,9 +37,9 @@ namespace PSXRacing
 
         /// <summary>x the luminance (linear albedo) of a burgundy crown, y of a gold one; z the far canopy's light to the
         /// cards' (it shows its lit tops only); w the air on the far crowns, 1 / m.</summary>
-        public static Vector4 Tune = EnvVec("PSX_FOL_TUNE", new Vector4(0.052f, 0.102f, 0.75f, 1f / 45000f));
+        public static Vector4 Tune = EnvVec("PSX_FOL_TUNE", new Vector4(0.055f, 0.100f, 0.75f, 1f / 45000f));
         /// <summary>The crown light, shares of PSXLeafLight's own: x the shade's (sky and bounce), y the sun's, z the crown's density, w the sun a leaf in a leaf's shadow keeps.</summary>
-        public static Vector4 Light = EnvVec("PSX_FOL_LIGHT", new Vector4(4.0f, 1.1f, 0.6f, 0.15f));
+        public static Vector4 Light = EnvVec("PSX_FOL_LIGHT", new Vector4(12f, 1.05f, 0.5f, 0.35f));
         /// <summary>The broadleaf green per dress (linear rgb, its luminance): spring's fresh, summer's deep, fall's tired.</summary>
         public static readonly Vector4[] Greens =
         {

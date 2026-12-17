@@ -808,6 +808,7 @@ Shader "PSX/Lit"
             #define FOL_SHELL_TOP   22.0    // the tallest far crown (m over the land)
             #define FOL_RISE_FROM   1250.0  // the far crowns stand up over this stretch, behind the tree cards
             #define FOL_RISE_TO     1950.0
+            #define FOL_CARD        0.80    // a far card's light to its mesh's (measured: FoliageLookShots' table)
             #define FOL_PX          3.5     // a far crown spans at least this many pixels (bigger groups farther out)
 
             /// A fall hue as a mid to late October leaf in the NC mountains has it: the packs' neon orange, scarlet and
@@ -816,7 +817,7 @@ Shader "PSX/Lit"
             {
                 float3 t = hue / max(max(hue.r, hue.g), 1e-3);
                 float y = saturate((t.g / max(t.r, 1e-3) - 0.05) / 0.50);   // 0 a red .. 1 a gold
-                float g = lerp(0.15, 0.60, pow(y, 0.85)), b = lerp(0.115, 0.095, y);
+                float g = lerp(0.135, 0.60, pow(y, 0.85)), b = lerp(0.070, 0.062, y);
                 float3 c = float3(1.0, g, b);
                 return c * (lerp(_PSXFolTune.x, _PSXFolTune.y, y) / dot(c, FOL_LW));
             }
@@ -1233,7 +1234,13 @@ Shader "PSX/Lit"
                 sunL *= lerp(LEAF_SUN_LO, LEAF_SUN_HI, hiSun);
                 // (foliage-look) the shade a wood really has by day: not a cave (his photographs: the shaded half of a crown
                 // a third to a half of the road, ours a tenth)
-                if (_PSXFol.x > 0.5) { ambL *= _PSXFolLight.x; bounce *= _PSXFolLight.x; sunL *= _PSXFolLight.y; }
+                // what stands under the canopy (a fern to a 9 m sapling) sees less of the sky than a crown does; a far card
+                // shows its lit shell only, its mesh the leaves behind it too: FOL_CARD brings it to its mesh
+                if (_PSXFol.x > 0.5)
+                {
+                    float folSky = _PSXFolLight.x * (crown.w > 0.0 ? lerp(0.30, 1.0, smoothstep(2.0, 11.0, crown.w)) : 1.0) * lerp(1.0, FOL_CARD, isCard);
+                    ambL *= folSky; bounce *= folSky; sunL *= _PSXFolLight.y * lerp(1.0, FOL_CARD, isCard);
+                }
                 gLeafDbg[0] = selfT; gLeafDbg[1] = sd; gLeafDbg[2] = skyK; gLeafDbg[3] = nbr * tree;
                 gLeafDbg[4] = thru; gLeafDbg[5] = saturate(r); gLeafDbg[6] = hN; gLeafDbg[7] = crown.w > 0.0 ? (card > 0.5 ? 0.5 : 1.0) : 0.0;
             }
@@ -2902,8 +2909,8 @@ Shader "PSX/Lit"
                         float3 fLd = normalize(_PSXLightDir.xyz);
                         float fSlope = clamp((dot(fNg, fLd) + 0.12) / (max(fLd.y, 0.0) + 0.12), 0.18, 1.45);
                         folSun *= fSlope * _PSXFolTune.z; folAmb *= _PSXFolTune.z;
-                        float fDark = lerp(1.0, lerp(0.30, 1.0, fOn), 1.0 - 0.35 * saturate(log2(fFoot.w / 9.0)));
-                        fDark *= lerp(1.0, 0.45, fUnder);
+                        float fDark = lerp(1.0, lerp(0.42, 1.0, fOn), 1.0 - 0.35 * saturate(log2(fFoot.w / 9.0)));
+                        fDark *= lerp(1.0, 0.52, fUnder);
                         folSun *= fDark; folAmb *= lerp(0.5, 1.0, fDark);
                         // a cliff: bare grey rock under the land's own light
                         fCol = lerp(fCol, float3(0.13, 0.125, 0.115), fShell ? 0.0 : fRk);
@@ -3069,7 +3076,7 @@ Shader "PSX/Lit"
                 // (foliage-look) THE LEAF'S ALBEDO, one rule for every pack: what is leaf on the sheet (its twigs and bark,
                 // grey, stay) takes its species' hue this dress at the luminance of its kind; the sheet gives only the
                 // texel's own light and dark about its mean.
-                bool folLeaf = _PSXFol.x > 0.5 && _LeafVivid.z > 0.5 && _LeafMean.w > 0.5 && _PSXFol.y > 0.5 && _PSXFol.y < 3.5;
+                bool folLeaf = _PSXFol.x > 0.5 && _LeafVivid.z > 0.5 && _LeafMean.w > 0.5 && _PSXFol.y > 0.5 && _PSXFol.y < 3.5 && _PSXNight < 0.999;   // (at night the old picture, bit for bit)
                 if (folLeaf)
                 {
                     float flL = dot(tex.rgb, FOL_LW), flMx = max(tex.r, max(tex.g, tex.b));

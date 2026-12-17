@@ -165,6 +165,26 @@ namespace PSXRacing.EditorTools
                 Object.DestroyImmediate(t);
                 (FoliageLook.Light, FoliageLook.Tune, FoliageLook.Needle) = keep; FoliageLook.Greens[di] = keepG;
             }
+            // FL_PERF = names of shots timed: the same pose drawn OLD, NEW and NEW without the far crowns in turn, the
+            // buffer read back each time (the GPU has finished), medians of 24
+            if (System.Array.IndexOf(Env("FL_PERF", "").Split(','), p[0]) >= 0)
+            {
+                var ms = new[] { new List<double>(), new List<double>(), new List<double>() };
+                var shells = new List<MeshRenderer>();
+                for (int k = 0; k < 25; k++)
+                    for (int w = 0; w < 3; w++)
+                    {
+                        FoliageLook.On = w > 0;
+                        Cond(s, p[3], F(p[4]), p[5], p[6], eye);
+                        if (shells.Count == 0 && w > 0) foreach (var r in Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Include)) if (r.name.EndsWith("_FarCrowns")) shells.Add(r);
+                        foreach (var r in shells) if (r != null) r.enabled = w == 1;
+                        var sw = System.Diagnostics.Stopwatch.StartNew();
+                        Object.DestroyImmediate(FarForestShots.Render(s, eye, rot, fov, shift));
+                        if (k > 0) ms[w].Add(sw.Elapsed.TotalMilliseconds);
+                    }
+                foreach (var l in ms) l.Sort();
+                log.AppendLine(string.Format(Ci, "  time of a whole {0}-line frame, read back (ms, median): OLD {1:0.0}, NEW {2:0.0}, NEW without the far crowns {3:0.0}", FarForestShots.H, ms[0][12], ms[1][12], ms[2][12]));
+            }
             log.AppendLine($"shot {p[0]}: {p[1]} {p[2]} m, {p[3]} phase {p[4]}, {p[5]}, {p[6]}; far crowns {FarCrowns.Last}");
             if (measure)
             {
@@ -183,6 +203,8 @@ namespace PSXRacing.EditorTools
             if (dict == null) { log.AppendLine("no faded copies"); return; }
             var all = new List<Material>();
             foreach (Material c in dict.Values) if (c != null) all.Add(c);
+            // (and the depth pre-pass's twins of them, which are what is drawn)
+            foreach (var c in Resources.FindObjectsOfTypeAll<Material>()) if (c != null && c.HasProperty("_LeafVivid") && c.name.Contains("_fade") && !all.Contains(c)) all.Add(c);
             foreach (var r in Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude)) foreach (var m in r.sharedMaterials) if (m != null && m.HasProperty("_Horizon") && m.GetFloat("_Horizon") > 0.5f && !all.Contains(m)) all.Add(m);
             // one pass a species (the leaves' edges are blended: an id in the colour itself would be read wrong): its near
             // levels red, its third level green, its far card blue; a pixel counts where it is nothing else
@@ -193,7 +215,7 @@ namespace PSXRacing.EditorTools
                 if (c.GetFloat("_Horizon") > 0.5f) { n = "FAR MOUNTAIN"; l = 2; }
                 else if (c.GetVector("_LeafVivid").z > 0.5f)
                 {
-                    n = c.name.Replace("_fade", "").Replace("TM_stage_", "").Replace("TM_stageconifer_", "").Replace("NM_", "").Replace("beech_leaves_", "");
+                    n = System.Text.RegularExpressions.Regex.Replace(c.name, "_fade.*", "").Replace("TM_stage_", "").Replace("TM_stageconifer_", "").Replace("NM_", "").Replace("beech_leaves_", "");
                     l = c.GetVector("_PSXCrownCard").z > 0.5f ? 2 : c.GetVector("_PSXLodFade").x >= 120f ? 1 : 0;
                     if (l == 2) { int at = n.IndexOf("_LOD0_"); if (at > 0) n = n.Substring(at + 6); }
                 }
