@@ -99,9 +99,9 @@ const MODELS = [
   // Fit_checks.json hashes as checked in a game sandbox; their mirror housings
   // stand 9.9 mm wider than eg_1993_red.glb's); the clear headlamp covers come
   // from the GLB through this export (the Game folder has none).
-  { key: 'civic_eg',     obj: `${here}/converted/hatch_93_v30/hatch_93_v30.obj`,
-    game: `${here}/converted/hatch_93_v30/game`,
-    tex: `${here}/converted/hatch_93_v30`, skins: /^hatch_93_red_512x256$/,
+  { key: 'civic_eg',     obj: `${here}/converted/hatch_93_v31/hatch_93_v31.obj`,
+    game: `${here}/converted/hatch_93_v31/game`,
+    tex: `${here}/converted/hatch_93_v31`, skins: /^hatch_93_red_512x256$/,
     gt4LengthM: 4.070, parts: ['Body', 'MirrorExterior_L', 'MirrorExterior_R', 'MirrorGlass_L', 'MirrorGlass_R', 'Taillight_Lenses'] },
   // The owner's S13 hatch (the 180SX that America sold as the 240SX) — GT4's
   // "Nissan 240SX `96": 4520 mm, 2475 mm wheelbase. The S14 is its own row.
@@ -322,8 +322,9 @@ const MODELS = [
   // 996 triangles, every texture byte-identical). Its AUTHORED NORMALS carry the fix (the false gap over each outer
   // lamp was a 49 degree jump of split normals): this file writes the OBJ's vn through, and the OBJ imports with
   // normals Imported and mesh compression off - do not change either. converted/hatch_76_v12.
-  { key: 'hatch_76',     obj: `${here}/converted/hatch_76_v12/hatch_76_v12.obj`,
-    tex: `${here}/converted/hatch_76_v12`, skins: /^hatch_76_512x256$/,
+  // 2026-12-17 (cars-props-1217 round 2): the owner's newest finished delivery (glb2obj -> wheelsheet -> hd2sheet; see HANDOFF).
+  { key: 'hatch_76',     obj: `${here}/converted/hatch_76_v13/hatch_76_v13.obj`,
+    tex: `${here}/converted/hatch_76_v13`, skins: /^hatch_76_512x256$/,
     gt4LengthM: 3.705 },
 
   // The owner's Rally Coupe 98 (2026-10-07, v02 - v01 superseded): an
@@ -365,9 +366,11 @@ const MODELS = [
   // 2048x1024 PBR), converted/rally_sedan_99_v17, sheet box-filtered to
   // rally_sedan_99_blue_512x256 (see civic_eg). The clear Headlight_Cover_L/R
   // are left off; the mirror inserts stay.
-  { key: 'rally_sedan_99', obj: `${here}/converted/rally_sedan_99_v17/rally_sedan_99_v17.obj`,
-    tex: `${here}/converted/rally_sedan_99_v17`, skins: /^rally_sedan_99_blue_512x256$/,
-    gt4LengthM: 4.350, parts: ['Body', 'MirrorGlass_L', 'MirrorGlass_R'] },
+  // 2026-12-17 (cars-props-1217 round 2): the owner's newest finished delivery (glb2obj -> wheelsheet -> hd2sheet; see HANDOFF).
+  // EvoVI_HD_Textured_v21: its two clear headlamp covers go to the covers; GSR rims + tyres on textures/wheel.png.
+  { key: 'rally_sedan_99', obj: `${here}/converted/rally_sedan_99_v21/rally_sedan_99_v21.obj`,
+    tex: `${here}/converted/rally_sedan_99_v21`, skins: /^rally_sedan_99_blue_512x256$/,
+    gt4LengthM: 4.350, dropMtl: /fitted_clear_optical_covers/ },
   // 2026-11-01: TypeX_Refined_v08_White headlights down/up, converted/fastback_96_v08;
   // the clear sealed-beam Lens_L/R faces are left off.
 // 2026-11-16: TypeX_White_HD_v13 (11-15: both 10,000-tri poses on the v12
@@ -462,8 +465,9 @@ const MODELS = [
   // covers by the material rule; v20 has NO clear tail cover, so the lens variant (it needs a head and a tail
   // cover) is gone: no shell carries one any more. 2048x1024 HD set box-filtered to the 512 sheet (hd2sheet.py);
   // rims and tyres on a dedicated textures/wheel.png (wheelsheet.py). converted/liftback_95_v20.
-  { key: 'liftback_95', obj: `${here}/converted/liftback_95_v20/liftback_95_v20.obj`,
-    tex: `${here}/converted/liftback_95_v20`, skins: /^liftback_95_512x256$/,
+  // 2026-12-17 (cars-props-1217 round 2): the owner's newest finished delivery (glb2obj -> wheelsheet -> hd2sheet; see HANDOFF).
+  { key: 'liftback_95', obj: `${here}/converted/liftback_95_v23/liftback_95_v23.obj`,
+    tex: `${here}/converted/liftback_95_v23`, skins: /^liftback_95_512x256$/,
     gt4LengthM: 4.380, dropMtl: /^Clear_lens$/ },
   // 2026-10-10: roadster_99 v07 (3,636 tris), converted/roadster_99_v07, its
   // atlas renamed roadster_99_red_512x256.
@@ -472,9 +476,11 @@ const MODELS = [
   // 2026-11-11: S2000_Independent_Textured_v12 (9,997 tris; HD 2048x1024 PBR),
   // converted/roadster_99_v12, sheet box-filtered to 512x256 (see civic_eg);
   // its clear Headlight_Lenses / Taillight_Lenses covers are left off.
-  { key: 'roadster_99', obj: `${here}/converted/roadster_99_v12/roadster_99_v12.obj`,
-    tex: `${here}/converted/roadster_99_v12`, skins: /^roadster_99_red_512x256$/,
-    gt4LengthM: 4.135, parts: ['Body', 'MirrorGlass_L', 'MirrorGlass_R'] },
+  // 2026-12-17 (cars-props-1217 round 2): the owner's newest finished delivery (glb2obj -> wheelsheet -> hd2sheet; see HANDOFF).
+  // S2000_HD_v17 (AP1): head and tail clear covers (AP1_ClearCover) go to the covers; rims + tyres on textures/wheel.png.
+  { key: 'roadster_99', obj: `${here}/converted/roadster_99_v17/roadster_99_v17.obj`,
+    tex: `${here}/converted/roadster_99_v17`, skins: /^roadster_99_red_512x256$/,
+    gt4LengthM: 4.135, dropMtl: /^AP1_ClearCover$/ },
   // 2026-12-13 (cars-1213, owner: "please work in the new/updated car models"): Prelude_TypeS_v16 (carmine; non-wheel 19,180 tris: the 16,868
   // main mesh, lamp reflectors / bulbs, exhausts; the two clear headlamp covers go to the covers by the material
   // rule; stock rim + tyre modules -> wheelsheet.py, textures/wheel.png) replaces the 10-02 first build (2,528
@@ -555,9 +561,10 @@ const MODELS = [
     tex: `${here}/converted/fixed_roof_99_v07`, skins: /^fixed_roof_99_green_512x256$/,
     gt4LengthM: 4.566, parts: ['Body', 'HeadlightCarrier_L', 'HeadlightCarrier_R', 'MirrorGlass_L', 'MirrorGlass_R',
                                'MirrorShell_L', 'MirrorShell_R', 'MirrorStem_L', 'MirrorStem_R'] },
-  { key: 'pony_fastback_69', obj: `${here}/converted/pony_fastback_69_v04/pony_fastback_69_v04.obj`,
-    tex: `${here}/converted/pony_fastback_69_v04`, skins: /^pony_fastback_69_blue_512x256$/,
-    parts: ['Body', 'MirrorGlass_L', 'MirrorGlass_R'] },
+  // 2026-12-17 (cars-props-1217 round 2): the owner's newest finished delivery (glb2obj -> wheelsheet -> hd2sheet; see HANDOFF).
+  // Mustang_HD_v09: steel rims + tyres on textures/wheel.png; its first HD set.
+  { key: 'pony_fastback_69', obj: `${here}/converted/pony_fastback_69_v09/pony_fastback_69_v09.obj`,
+    tex: `${here}/converted/pony_fastback_69_v09`, skins: /^pony_fastback_69_blue_512x256$/ },
   // 2026-12-13 (cars-1213): Kenmeri_Silver_HD_v04 (landed 18:28 that day, complete: README, hashes, ZIP; non-wheel
   // 15,596 tris; the clear Headlight_Lenses go to the covers; steel rims + tyres are separate modules ->
   // wheelsheet.py, textures/wheel.png; its first HD set), kept at its delivered size as v03 was (wb 2.610).
@@ -594,8 +601,9 @@ const MODELS = [
   // seated lamps, carriers, handles, mirrors, the wing; the four flush clear LensCover_* shells go to the covers by
   // the material rule; five-spoke 17 in rims + tyres are separate modules -> wheelsheet.py, textures/wheel.png; its
   // first HD set), converted/gt_liftback_97_v47.
-  { key: 'gt_liftback_97', obj: `${here}/converted/gt_liftback_97_v47/gt_liftback_97_v47.obj`,
-    tex: `${here}/converted/gt_liftback_97_v47`, skins: /^gt_liftback_97_512x256$/, gt4LengthM: 4.520,
+  // 2026-12-17 (cars-props-1217 round 2): the owner's newest finished delivery (glb2obj -> wheelsheet -> hd2sheet; see HANDOFF).
+  { key: 'gt_liftback_97', obj: `${here}/converted/gt_liftback_97_v49/gt_liftback_97_v49.obj`,
+    tex: `${here}/converted/gt_liftback_97_v49`, skins: /^gt_liftback_97_512x256$/, gt4LengthM: 4.520,
     dropMtl: /flush_clear_optical_shells/,
     pinHidden: [{ objects: /^Tail_/, from: 'RearLampCarrier_1' }, { objects: /^Head_/, from: 'LensSeal__Headlight_housing_1' }] },
   { key: 'sedan_98', obj: `${here}/converted/sedan_98/sedan_98.obj`,
