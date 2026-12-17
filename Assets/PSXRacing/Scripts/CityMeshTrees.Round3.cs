@@ -121,6 +121,7 @@ namespace PSXRacing.City
             gPineReal = Named("Forest_pine_08", "Forest_pine_09", "Forest_pine_07");
             gLarge = Named("03_Poplar_skan", "04_Poplar_skan", "05_Poplar_skan", "07_Poplar_skan", "beech_tree_03");
             gForest = Named("beech_tree_06", "beech_tree_07", "beech_tree_08", "beech_tree_03", "05_Poplar_skan", "07_Poplar_skan");
+            SetupModels(Named);
             round3Ready = g3Street.Length > 0 && g3Avenue.Length > 0 && gMedium.Length > 0 && gLarge.Length > 0 && gSmall.Length > 0;
             // (the canopy map read now - while the city loads - not at the first tree fitted: a baked city has not asked for it yet)
             if (round3Ready && !CityCanopy.Loaded) Debug.Log("[CityMeshTrees] no canopy map: sites take 0.4");
@@ -357,6 +358,8 @@ namespace PSXRacing.City
                 St(gShrub, 3.0f, 1.2f, 4.2f);
                 return;
             }
+            // (trees-1217) the owner's loblolly, cedar and magnolia, and the models in the crossed cards' places
+            if (PlanModels(t, s, r2, s.ctx == Ctx.Woodland || s.ctx == Ctx.Open || t.stem == CityTrees.StemWallRow)) return;
             // (trees-1214 round 2) THE EDGE OF A WOOD. Its skirt: leaves to the ground - the young beeches and the willow
             // bushes, as tall as the planting asked (a low line in front, a taller one behind it; uniform scale)
             if (t.stem == CityTrees.StemSkirt)

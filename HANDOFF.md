@@ -47,6 +47,39 @@ Lake Lure, fall (slide 17): far shore 74, saturation 0.92 | 89, 0.76; mountain 9
 - The pixelated evergreens and the hedge by the Lake Lure sidewalk (slide 17, left) are not mesh-forest trees and keep their own look; the far shore's bare orange leaf floor too.
 - The city's trees are not under this rule yet (the row does nothing there); `leaflight` is still their option.
 - Tool: `Editor/FoliageLookShots.cs` (`FL_SHOTS`, `FL_MEASURE`, `FL_PERF`, `FL_WATCH`). Sheets: `<session>\scratchpad\issues1217\foliage\sheets\`.
+# TREES-1217 12-17 (agent trees-1217; branch `trees-1217` off mountain-nm 8320a502; PUSHED, NOT merged, NOT built): no crossed tree cards beside the city's roads (LAB `citycardtrees`, default NEW), a trunk's foot in soil on the stages (slide 8), the owner's conifer kit behind a switch
+
+The owner, 12-17: "Why am I still seeing 2D tree cards in game on PC? These should all have been replaced with 3D models?" and slide 8: "I've never seen red weeds, or whatever this is, and it's floating in the air". All checks are EDITOR, edit mode, PSXPerf2. No play mode, no player.
+
+## 1. City: FIXED at his spot (the picture's own place: 9.13 km left on his map = 61 m past the line)
+- Cause: `CityTrees.IsCard` trees (the two rows behind a freeway edge, trees deep in a wood, trees past a tile's 640) and the brush at their feet were cards at every distance, in the retro atlas.
+- `Scripts/CityMeshTrees.Models.cs`: they are plants of the same GPU forest. Row and deep trees wear "_row" forms (nearest level = the model's second, about 2,500 triangles); brush and the understory's and medians' shrubs of 0.75 m and up wear "_brush" forms (young magnolia / cedar, drawn to 190 m). Every pine is the loblolly; skirts mix loblolly, cedar, magnolia and the dark saplings. Baked tiles untouched. Grass, and weeds under 0.75 m, stay cards. Past 240 m a tree is its own far card, as before. A tile's old cards still show until its trees are fitted.
+- A tile past 664 plants takes a second pool slot. Pool lists are capped at what they can hold (`MeshForest.Gpu` ListCap): 128 slots 118 MB (his log, 69 species) -> 52 MB (88 species). The game now starts at 256 slots (no growth mid-drive); that size was NOT measured (237 MB before).
+- Cards left in the 52 live tiles: his spot 169 trees + 272 bushes -> 0; I-485 west 11,236 + 2,109 -> 0.
+- Triangles drawn: his spot 0.27 -> 0.61 M; I-485 west 0.73 -> 2.09 M. FRAME TIME NOT SETTLED (up to seven jobs on the machine): his spot OLD 61-74 ms, NEW 81-86; I-485 OLD 41-44, NEW 44-48 in run 1, run 2's NEW reading (159 ms) is not usable. It points to a real cost: perf-tour the LAB row before shipping. First saving to try: `_brush` at its lowest level everywhere.
+- Still wrong in the pictures: the loblolly's crown is heavy and lumpy, some tops end square; a real one is more open.
+
+## 2. Slide 8: FIXED on Chimney Rock, by rule for every stage
+- Cause: `PlaceCliffs` put "bushes and young trees" 0.35 m IN FRONT of a cut's crest, and the ledge fit then moved one up to 1.2 m toward the road at the same height. Nothing asked what was under the foot.
+- `Editor/PSXRacingBuilder.SoilStand.cs` (PSX_SOILSTAND=0 = off): ledge bushes and saplings, the understory, and the canopy over a rock cut need ground that falls away under 50 degrees half a metre round the foot (0.7 m for canopy); else they step out from the road to the first place that holds them (5 m; 3 m for the last two), else are not planted.
+- Trunks within 16 m of the road with the foot 0.35 m or more in the air: Chimney Rock 520 -> 42 (bushes 397 -> 8, young beeches 99 -> 10, canopy 24 -> 24: no ground collider found under most of those, at 3.7-4.3 km; not looked at). Not planted for want of soil: understory 1,078 of 37,113, canopy over cuts 154 of 1,156, ledges 0 of 1,310.
+- The scenes of PC128 have the same fault: Beech Gap 2,294, Mount Mitchell 1,428, Lake Lure 1,151. Not rebuilt here.
+- The bush's trunk is red because the maple bush is one material, all of it recoloured as leaf (`NM_maple_bush_fall2`): for the foliage round.
+
+## 3. Stage conifers: the pack's models STAY (by picture); the owner's kit is OFF
+- The brief said the stages plant crossed cards. They do not: the pack's firs and pines have been models since PC89, near and far (Lake Lure plants none).
+- The same sites, pack | the owner's round 2: his red spruce, Fraser fir and hemlock read worse (lumpy columns, black low down); they do beat the crossed cards. White pine: two trees in shade, NOT JUDGED. Snags NOT JUDGED. Judged by swapping the models in memory in the standing Mount Mitchell and Beech Gap scenes. PSX_CONIFER_OWNER=hemlock,pine,spruce,fir,snags turns them on (a scene build).
+- PSX_CONIFER_MODELS unset now means all species as models (it meant cards).
+
+## 4. What a build needs
+1. `tools\owner-trees.ps1 -Dest <sandbox>` (both kits, 433 MB, gitignored, with TextureCredits.txt). 2. The city kit: `PSXRacingBuilder.BuildCityTreeKit` with PSX_PC_CONTENT=1. 3. Every mountain stage scene rebuilt for slide 8 (Chimney Rock took 21 min). No city re-bake.
+- Licences: the Charlotte maps are CC BY 2.0 / 4.0 (credit must ship with the game); the mountain maps include CC BY-SA 4.0 (share-alike: his decision before they ship).
+
+## 5. Not verified
+- Chimney Rock was built with the owner's conifers ON; the new default (pack conifers + the soil rule) compiles but was not built. Mount Mitchell's rebuild was stopped when C: fell to 14.7 GB; Beech Gap and Lake Lure were not started.
+- Pop-in, fit time on a drive, dusk, night, rain, winter and snow with the new city trees; the LAB page itself (the flip was run through its property); the LAB self-test.
+- PSXPerf2 now holds Chimney Rock with the owner's conifers and the new city kit.
+- Tools: `tools\trees1217.ps1 -Job city|old|stages|swap|species`.
 
 # PCMODEL-1215 12-15 (agent round on branch `pc-model-1215` cut from mountain-nm b527e51c; PUSHED, NOT merged, NOT built): the house menu's COMPUTER is shown on the owner's modelled late-90s PC and used on its CRT. LAB row `pcmodel` "COMPUTER: ON THE MODEL", NEW by default on Windows, OLD by default on a handheld
 

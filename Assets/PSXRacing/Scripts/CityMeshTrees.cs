@@ -119,7 +119,7 @@ namespace PSXRacing.City
                 foreach (var p in plants) { lo = Mathf.Min(lo, p.pos.y); hi = Mathf.Max(hi, p.pos.y + kit.variants[p.variant].height * p.scale); }
                 c.y = (lo + hi) * 0.5f;
                 float rad = Mathf.Sqrt(2f) * CityMeshes.TileSize * 0.5f + 20f + (hi - lo) * 0.5f;
-                if (twin.PoolFill(c, rad, cards, plants, out _) < 0) break;
+                if (FillTile(twin, c, rad, cards, plants, null) < 0) break;
             }
             return twin;
         }
@@ -244,7 +244,7 @@ namespace PSXRacing.City
             byRole = new int[nr][];
             for (int r = 0; r < nr; r++) byRole[r] = lists[r].ToArray();
             Setup3();
-            MakeForest(FirstSlots);
+            MakeForest(NewTrees ? FirstSlots * 2 : FirstSlots);   // (trees-1217: the cards' trees are plants too - grown at once, not in the middle of a drive)
             MatchCards(true);
             string tp = System.Environment.GetEnvironmentVariable("PSX_CT_TRACE");
             if (string.IsNullOrEmpty(tp) && PerfTour.Active)
@@ -264,14 +264,14 @@ namespace PSXRacing.City
             if (forest != null)
             {
                 // the old forest's slots given back first: each tile's cards stand up again
-                foreach (var kv in slotOf) forest.PoolRelease(kv.Value);
+                foreach (long k in new List<long>(slotOf.Keys)) ReleaseTile(k);
                 if (Application.isPlaying) Destroy(forest.gameObject); else DestroyImmediate(forest.gameObject);
             }
             float l0 = kit.lod0To, l1 = kit.lod1To, mr = kit.meshRange, fr = kit.farRange;
             if (LodOverride.x > 0f) { l0 = LodOverride.x; l1 = LodOverride.y; mr = LodOverride.z; }
             forest = MeshForest.CreatePool(null, kit.variants, slots, PerSlot, l0, l1, mr, fr, CityTrees.DressNow, kit.cull,
                                            LodFade ? LodFadeShare : -1f);
-            slotOf.Clear();
+            slotOf.Clear(); moreSlots.Clear();
             if (forest == null) { Debug.LogWarning("[CityMeshTrees] no GPU forest: the city keeps its card trees."); return; }
             foreach (var k in plantsOf.Keys) if (!pending.Contains(k)) pending.Add(k);
         }
@@ -279,6 +279,7 @@ namespace PSXRacing.City
         void OnDestroy()
         {
             MatchCards(false);
+            ShrubCardsBack();
             if (forest != null) { if (Application.isPlaying) Destroy(forest.gameObject); else DestroyImmediate(forest.gameObject); }
             if (Instance == this) Instance = null;
             WriteTrace();
@@ -492,11 +493,12 @@ namespace PSXRacing.City
                 if (budgetMs < float.MaxValue && clock.Elapsed.TotalMilliseconds > budgetMs * 0.6f && job.next > 0) break;
                 var t = job.src[job.next++];
                 // (trees-1214 round 2) a BACKDROP tree is its card at every distance: never a model, never in the pool
-                if (CityTrees.IsCard(t)) { (job.cards ??= new List<CityTrees.Tree>()).Add(t); if (t.solid) job.solids++; continue; }
+                // (trees-1217: only without the row models - NewTrees; a tree deep in a wood takes the short fit)
+                if (CityTrees.IsCard(t) && !NewTrees) { (job.cards ??= new List<CityTrees.Tree>()).Add(t); if (t.solid) job.solids++; continue; }
                 if (t.street) StreetIn++;
                 var tc = System.Diagnostics.Stopwatch.StartNew();
                 tests = 0;
-                bool ok = TryTree(map, job.tt, t, out var p);
+                bool ok = t.stem == CityTrees.StemCard && t.road >= RoadsideOccupancy.NearReachM - 0.01f ? TryDeep(job.tt, t, out var p) : TryTree(map, job.tt, t, out p);
                 double tms = tc.Elapsed.TotalMilliseconds;
                 if (tms > TreeMsMax) TreeMsMax = tms;
                 if (tests > TestsMax) TestsMax = tests;
@@ -565,6 +567,7 @@ namespace PSXRacing.City
             // (the backdrop trees after the models: a tile's plants and its first trees stay index for index)
             if (job.cards != null) tt.trees.AddRange(job.cards);
             StandBackdrop(job.key, tt.tx, tt.tz, job.cards, job.keep);
+            if (NewTrees) AddBrush(job);
             int oldSolids = tt.solids;
             tt.solids = job.solids;
             if (stood && (job.changed || oldSolids != job.solids) && world.Trunks != null && TileAlive(job.key))
@@ -842,7 +845,7 @@ namespace PSXRacing.City
                 }
                 if (patches > 0) StandExtra(key, tile, tx, tz, FloorName, 3, patches);
             }
-            if (!BrushOn) return;
+            if (!BrushOn || NewTrees) return;   // (NewTrees: the brush is shrub models, AddBrush)
             bdV.Clear(); bdN.Clear(); bdUv.Clear(); bdT.Clear();
             var origin = new Vector3(tx * CityMeshes.TileSize, 0f, tz * CityMeshes.TileSize);
             int bushes = 0;
@@ -896,7 +899,7 @@ namespace PSXRacing.City
             foreach (var kv in slotOf)
                 if (!tileOf.TryGetValue(kv.Key, out var tr) || tr == null) (gone ??= new List<long>()).Add(kv.Key);
             if (gone != null)
-                foreach (var k in gone) { forest.PoolRelease(slotOf[k]); slotOf.Remove(k); plantsOf.Remove(k); ctxOf.Remove(k); frames.Remove(k); tileOf.Remove(k); }
+                foreach (var k in gone) { ReleaseTile(k); plantsOf.Remove(k); ctxOf.Remove(k); frames.Remove(k); tileOf.Remove(k); }
             int fills = 0;
             for (int i = pending.Count - 1; i >= 0; i--)
             {
@@ -910,13 +913,14 @@ namespace PSXRacing.City
                 var cards = cardT != null ? cardT.GetComponents<Renderer>() : null;
                 if (plants.Count == 0) { pending.RemoveAt(i); continue; }
                 tileOf[key] = tile;   // (the slot is given back when the tile is destroyed)
-                if (slotOf.TryGetValue(key, out int old)) { forest.PoolRelease(old); slotOf.Remove(key); }
+                ReleaseTile(key);
                 var c = new Vector3((tx + 0.5f) * CityMeshes.TileSize, 0f, (tz + 0.5f) * CityMeshes.TileSize);
                 float lo = float.MaxValue, hi = float.MinValue;
                 foreach (var p in plants) { lo = Mathf.Min(lo, p.pos.y); hi = Mathf.Max(hi, p.pos.y + kit.variants[p.variant].height * p.scale); }
                 c.y = (lo + hi) * 0.5f;
                 float rad = Mathf.Sqrt(2f) * CityMeshes.TileSize * 0.5f + 20f + (hi - lo) * 0.5f;
-                int slot = forest.PoolFill(c, rad, cards, plants, out int kept);
+                var more = new List<int>();
+                int slot = FillTile(forest, c, rad, cards, plants, more);
                 if (slot < 0)
                 {
                     // full: twice the slots, every live tile again (spread over the frames to come)
@@ -930,6 +934,7 @@ namespace PSXRacing.City
                 }
                 fills++; frameFills++;
                 slotOf[key] = slot;
+                if (more.Count > 0) moreSlots[key] = more;
                 pending.RemoveAt(i);
             }
         }
@@ -970,7 +975,7 @@ namespace PSXRacing.City
                 foreach (var p in plants) { lo = Mathf.Min(lo, p.pos.y); hi = Mathf.Max(hi, p.pos.y + kit.variants[p.variant].height * p.scale); }
                 c.y = (lo + hi) * 0.5f;
                 float rad = Mathf.Sqrt(2f) * CityMeshes.TileSize * 0.5f + 20f + (hi - lo) * 0.5f;
-                if (twin.PoolFill(c, rad, cards, plants, out _) < 0) break;
+                if (FillTile(twin, c, rad, cards, plants, null) < 0) break;
             }
             return twin;
         }

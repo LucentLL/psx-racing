@@ -90,7 +90,7 @@ namespace PSXRacing
         /// <summary>Put a tile's plants in a free slot: -1 when the pool is full
         /// (the caller grows it) or not ready. Plants past the slot's size are
         /// left out (counted in the return of <paramref name="kept"/>).</summary>
-        public int PoolFill(Vector3 centre, float radius, Renderer[] cards, System.Collections.Generic.List<PoolPlant> plants, out int kept)
+        public int PoolFill(Vector3 centre, float radius, Renderer[] cards, System.Collections.Generic.List<PoolPlant> plants, out int kept, int from = 0)
         {
             kept = 0;
             if (!PoolReady) return -1;
@@ -98,7 +98,7 @@ namespace PSXRacing
             for (int s = 0; s < poolUsed.Length; s++) if (!poolUsed[s]) { slot = s; break; }
             if (slot < 0) return -1;
             int n = inst.Length, at = slot * poolPer;
-            kept = Mathf.Min(plants.Count, poolPer);
+            kept = Mathf.Clamp(plants.Count - from, 0, poolPer);   // (trees-1217: a tile past one slot fills the next from where this one ended)
             var rows = new NativeArray<Vector4>(poolPer * 3, Allocator.Temp, NativeArrayOptions.ClearMemory);
             var irows = new NativeArray<Vector4>(poolPer * 3, Allocator.Temp, NativeArrayOptions.ClearMemory);
             var meta = new NativeArray<MetaInfo>(poolPer, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
@@ -113,7 +113,7 @@ namespace PSXRacing
                     meta[k] = new MetaInfo { packed = (uint)chunks.Length << 10, imp = (uint)(n + i) };
                     continue;
                 }
-                var p = plants[k];
+                var p = plants[from + k];
                 int v = Mathf.Clamp(p.variant, 0, variants.Length - 1);
                 inst[i] = new Vector4(p.pos.x, p.pos.y, p.pos.z, p.yaw);
                 instScaleVar[i] = new Vector2(p.scale, v);

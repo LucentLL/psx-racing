@@ -93,3 +93,6 @@ tools/city/tracks/out/
 # The owner's mountain conifer models (tools/mountain-conifers.ps1 copies them in; his art, public repo)
 /Assets/MountainConifers/
 /Assets/MountainConifers.meta
+# (trees-1217) the owner's Charlotte evergreens (tools/owner-trees.ps1 copies both kits in)
+/Assets/CharlotteEdgeEvergreens/
+/Assets/CharlotteEdgeEvergreens.meta
