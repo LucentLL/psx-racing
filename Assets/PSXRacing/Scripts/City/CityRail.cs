@@ -1586,7 +1586,8 @@ namespace PSXRacing.City
                 // an underlay 0.42 m down, 0.7 m past the panels' ends and 0.4 m past their sides: on a skew road the corner between the panels'
                 // square end and the stone's slanted edge was open to the sky
                 Vector2 al = (B.p - A.p).normalized * 0.7f; float hu = TieL * 0.5f + 0.4f, yu = Mathf.Min(A.tor, B.tor) - 0.42f;
-                DeckFloor(W3(A.p - al + A.n * hu, yu), W3(B.p + al + B.n * hu, yu), W3(B.p + al - B.n * hu, yu), W3(A.p - al - A.n * hu, yu));
+                if (InTileP(A.p - al + A.n * hu) && InTileP(B.p + al + B.n * hu) && InTileP(B.p + al - B.n * hu) && InTileP(A.p - al - A.n * hu))
+                    DeckFloor(W3(A.p - al + A.n * hu, yu), W3(B.p + al + B.n * hu, yu), W3(B.p + al - B.n * hu, yu), W3(A.p - al - A.n * hu, yu));
             }
             for (int k = 1; k <= m; k++)
             {
@@ -2273,6 +2274,9 @@ namespace PSXRacing.City
                     float rA = side == 0 ? ea.rL : ea.rR, yA = side == 0 ? ea.yL : ea.yR, rB = side == 0 ? eb.rL : eb.rR, yB = side == 0 ? eb.yL : eb.yR;
                     float fA = side == 0 ? ea.fL : ea.fR, fB = side == 0 ? eb.fL : eb.fR, lvA = side == 0 ? ea.lvL : ea.lvR, lvB = side == 0 ? eb.lvL : eb.lvR;
                     float rA0 = rA, yA0 = yA, rB0 = rB, yB0 = yB;
+                    // (RAIL-1217) two banks meet half way: each runs 12 cm on under the other, so no hairline is open between them
+                    if (kA == 1 && (side == 0 ? ea.nbL : ea.nbR)) { if (fA > rA - 0.01f) fA += 0.12f; rA += 0.12f; }
+                    if (kB == 1 && (side == 0 ? eb.nbL : eb.nbR)) { if (fB > rB - 0.01f) fB += 0.12f; rB += 0.12f; }
                     // an end where the ground is left alone: floor and toe close onto the shoulder's foot at the ground's own height
                     if (kA == 0) { fA = rA = sh; lvA = yA; }
                     if (kB == 0) { fB = rB = sh; lvB = yB; }
