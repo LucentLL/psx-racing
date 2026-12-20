@@ -220,7 +220,7 @@ namespace PSXRacing.EditorTools
 
         /// <summary>The scene's SpeedBlur, wired the builder's way if a stale
         /// bake has none (and said so).</summary>
-        static SpeedBlur Wire(Camera cam, GameObject player, string tag)
+        internal static SpeedBlur Wire(Camera cam, GameObject player, string tag)
         {
             var blur = cam.GetComponent<SpeedBlur>();
             if (blur != null) return blur;
@@ -667,7 +667,7 @@ namespace PSXRacing.EditorTools
         /// <summary>The woken canvases' whole trees onto the HUD camera's
         /// layer — AFTER the cabin and the cluster have built themselves, or
         /// what they just made is on the Default layer and drawn by nobody.</summary>
-        static void OntoHudLayer()
+        internal static void OntoHudLayer()
         {
             foreach (var c in Wake)
                 if (c != null)
@@ -960,9 +960,9 @@ namespace PSXRacing.EditorTools
         /// <summary>Canvases besides the HUD that ride the HUD camera for a
         /// shot (the cockpit's cabin and cluster in the owner's pictures) and
         /// have to be woken like it. Empty for every measured frame.</summary>
-        static readonly System.Collections.Generic.List<Canvas> Wake = new System.Collections.Generic.List<Canvas>();
+        internal static readonly System.Collections.Generic.List<Canvas> Wake = new System.Collections.Generic.List<Canvas>();
 
-        static Color32[] Render(Camera cam, SpeedBlur blur, int w, int h, float speedMps, Vector2 focus,
+        internal static Color32[] Render(Camera cam, SpeedBlur blur, int w, int h, float speedMps, Vector2 focus,
                                 string name, string outDir, bool write, SpeedBlurMode mode = SpeedBlurMode.Zoom)
         {
             var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32) { filterMode = FilterMode.Point };

@@ -1502,8 +1502,8 @@ namespace PSXRacing.LifeSim
                 case "junkyard": BuildJunkyard(); break;
                 case "buy": BuildBuyDetail(); break;
                 case "debugcars": BuildDebugCars(); break;
-                case "inspect": BuildInspect(); break;
-                case "inspectfocus": BuildInspectFocus(); break;
+                case "inspect": if (Workbench.On) BuildBench(); else BuildInspect(); break;   // INSPECT-1220: one screen
+                case "inspectfocus": if (Workbench.On) BuildBench(); else BuildInspectFocus(); break;
                 case "toolbox": BuildToolbox(); break;
                 case "eat": BuildEat(); break;
                 case "bills": BuildBills(); break;
@@ -5642,6 +5642,8 @@ namespace PSXRacing.LifeSim
                                                      FaultCatalog.Venue.Mechanic,
                                                      FaultCatalog.Venue.Dealer })
             {
+                // INSPECT-1220: doing it yourself is the bench's skill check, not a queue.
+                if (v == FaultCatalog.Venue.Diy && BenchDiyButton(car, f, x, y, btnW)) { x += btnStep; continue; }
                 var q = FaultCatalog.GetQuote(S, car, f, v);
                 string name = v == FaultCatalog.Venue.Diy ? "DIY"
                             : v == FaultCatalog.Venue.Mechanic ? "MECH" : "DLR";

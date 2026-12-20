@@ -158,6 +158,17 @@ namespace PSXRacing
                          .Replace(".", "\"");
         }
 
+        /// <summary>VIEW-1220 (owner, PC133 slide 6: "Fuel % is still on screen ... Road, mode, gps location and
+        /// menu button do not need to be visible on HUD either"): the driver's seat carries only what a driver
+        /// needs - position, lap or checkpoint, time, the map. No fuel text and bar (the cabin's fuel needle
+        /// reads it), no road name, no FREE ROAM label, no signpost line, no MENU button off a touch screen
+        /// (ESC / START open the menu). PSX_COCKPIT_CLEANHUD=0 / LAB OLD: as PC133.</summary>
+        public static bool CleanCockpitHud = System.Environment.GetEnvironmentVariable("PSX_COCKPIT_CLEANHUD") != "0";
+
+        /// <summary>The clean driver's-seat HUD applies now: the switch, and the cockpit view.</summary>
+        public static bool CockpitClean => CleanCockpitHud && ChaseCamera.Current == ChaseCamera.View.Cockpit &&
+                                           !RaceReplay.Playing && !OnFoot.ForecourtMode.OnFoot;
+
         static void Set(Text field, string value)
         {
             // The HUD labels baked into the race scenes are plain Text, not
@@ -188,12 +199,15 @@ namespace PSXRacing
             // town, and a street called CHARLOTTE two hundred miles from
             // Charlotte was in the first screenshot the owner sent back.
             string street = city.CurrentStreet;
-            Set(lapText, string.IsNullOrEmpty(street) ? city.VenueName : street);
+            // VIEW-1220: from the driver's seat no road name, no mode label and no signpost line (the map
+            // keeps the way); the OSM attribution keeps its seven seconds.
+            bool clean = CockpitClean;
+            Set(lapText, clean ? "" : string.IsNullOrEmpty(street) ? city.VenueName : street);
 
             int centis = Mathf.FloorToInt(city.SessionSeconds * 100f);
             if (centis != lastTimeCentis) { lastTimeCentis = centis; Set(timeText, FormatTime(city.SessionSeconds)); }
 
-            Set(posText, "FREE ROAM");
+            Set(posText, clean ? "" : "FREE ROAM");
             // The attribution has its seven seconds, then the slot becomes the
             // signpost. Ten restaurants over 2,574 km of road behind a 500 m
             // fog wall are findable only by accident otherwise — the question
@@ -205,7 +219,7 @@ namespace PSXRacing
             string food = FoodCue();
             Set(lastLapText, city.SessionSeconds < AttributionSeconds && world != null && world.Map != null
                 ? OsmAttribution
-                : Town.TownWorld.Cue ?? food);
+                : clean ? "" : Town.TownWorld.Cue ?? food);
 
             UpdateFuel(ownsActionButton: false);
             UpdateTemp();
@@ -1164,7 +1178,9 @@ namespace PSXRacing
             // sub-gauge. Re-decided every frame, because the view can change
             // under it; the replay and on-foot blanks set fuelBarShown back to
             // -1 so this puts back whatever the rule says, not what they found.
-            bool bar = !(cluster != null && cluster.CarriesFuel);
+            // VIEW-1220: the cockpit's own cluster carries a fuel needle too (owner, PC133: "Fuel % is still
+            // on screen, when it should not be since it is on gauge cluster").
+            bool bar = !(cluster != null && cluster.CarriesFuel) && !(CockpitClean && CockpitInterior.GaugesShowing);
             if ((bar ? 1 : 0) != fuelBarShown)
             {
                 fuelBarShown = bar ? 1 : 0;
