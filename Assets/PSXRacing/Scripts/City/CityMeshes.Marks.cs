@@ -1415,7 +1415,7 @@ namespace PSXRacing.City
         {
             float t = lR - lL > 1e-4f ? Mathf.Clamp01((lat - lL) / (lR - lL)) : 0.5f;
             if (c.zoneEnd) return Vector3.Lerp(c.L, c.R, t);
-            var q = c.P + c.right * lat + (c.s <= aS ? -along : along);
+            var q = c.P + c.right * lat + OpAlong(c.s <= aS, along);
             float y = Mathf.Lerp(c.L.y, c.R.y, t);
             return new Vector3(q.x - tileOrigin.x, y, q.y - tileOrigin.z);
         }
@@ -1762,6 +1762,7 @@ namespace PSXRacing.City
             if (!hit)
             {
                 Vector3 a = P(0f, cA, out float ua), b = P(1f, cB, out float ub), c = P(1f, nB, out float uc), d = P(0f, nA, out float ud);
+                if (opPlain != null) { OpPlainQuad(a, b, c, d); return 1; }   // (ROADS-1220) plain pavement: the one surface
                 bk.Quad(a, b, c, d, new Vector2(ua, v0), new Vector2(ub, v1), new Vector2(uc, v1), new Vector2(ud, v0));
                 return 1;
             }

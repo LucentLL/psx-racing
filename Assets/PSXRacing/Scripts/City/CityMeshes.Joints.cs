@@ -55,7 +55,7 @@ namespace PSXRacing.City
             {
                 float t = lR - lL > 1e-4f ? Mathf.Clamp01((lat - lL) / (lR - lL)) : 0.5f;
                 if (c.zoneEnd) return Vector3.Lerp(c.L, c.R, t);
-                var q = c.P + c.right * lat + (c.s <= aS ? -along : along);
+                var q = c.P + c.right * lat + OpAlong(c.s <= aS, along);
                 float y = Mathf.Lerp(c.L.y, c.R.y, t);
                 return new Vector3(q.x - tileOrigin.x, y, q.y - tileOrigin.z);
             }

@@ -2467,6 +2467,7 @@ namespace PSXRacing.City
             // phase of it, the perf probe 2026-10-25: this step was the
             // build's longest, 20-210 ms)
             ConcreteRunRulesNow();   // the concrete gate's run rules (CityMeshes.Concrete.cs), before the ground closes against what stands
+            if (OnePaveOn) { OnePaveWeld(); yield return 0; }   // (ROADS-1220) the driving sheets as ONE surface: shared vertices on every seam (CityMeshes.OnePave.cs)
             foreach (var _ in CloseOpenGround(map, trims, tm)) yield return 0;
             RsMaskOn = rsHere.Count > 0;   // (road-surface stage 1) the late road pieces too (corner pans, island solids)
             RsPaintMaskOn = true;
@@ -2492,6 +2493,7 @@ namespace PSXRacing.City
             stepPart = 0;
             yield return 0;
             stepItem = 1;
+            if (OnePaveOn) OnePaveGrain();   // (ROADS-1220) the plain asphalt's texels square (CityMeshes.OnePave.cs)
             tm.roads = MeshFrom("roads", RoadAndStructureSlots, out var roadSlots, false);
             tm.roadSlots = roadSlots;
             if (tm.tap != null) tm.tap.slotBase = tapSlotBase;
@@ -4294,6 +4296,10 @@ namespace PSXRacing.City
             bool full = Full(A, eMA, ePA, latLA, latRA, thA) && Full(B, eMB, ePB, latLB, latRB, thB) && bendOk
                         // a relay (roads pass L4) moves the lines off the texture's columns
                         && !LineModel.Relayed(e, A.s) && !LineModel.Relayed(e, B.s);
+            // (ROADS-1220, PSX_CITY_ONEPAVE) ONE SURFACE: an asphalt span's plain pavement is drawn from the plain slab's slot on
+            // the world plane (the fans', the gores'); its lines are strips of their own from the profile's paint columns
+            bool op = opPlain != null;
+            if (op) full = false;
             // THE EDGE'S OWN LINES (roads pass L2): its line set on its
             // profile; the texture's own layout when they are the same
             var lay = LineModel.LayoutOf(e);
@@ -4307,6 +4313,7 @@ namespace PSXRacing.City
                 // (a crossing of a divided road's median) is part of the
                 // intersection: plain pavement, no centre or edge line
                 float g0 = (tex.bandLo + 0.25f) / tw, g1 = (tex.bandHi + 0.75f) / tw;
+                if (op) OpPlainQuad(A.L, B.L, B.R, A.R); else
                 bk.Quad(A.L, B.L, B.R, A.R, new Vector2(g1, v0), new Vector2(g1, v1), new Vector2(g0, v1), new Vector2(g0, v0));
                 RibbonQuads++;
                 return 0;
@@ -4362,6 +4369,7 @@ namespace PSXRacing.City
             {
                 // nothing of its own to paint: the shoulder's paint-free texels
                 float g0 = 0.25f / tw, g1 = (tex.x0[0] - 0.25f) / tw;
+                if (op) OpPlainQuad(A.L, B.L, B.R, A.R); else
                 bk.Quad(A.L, B.L, B.R, A.R, new Vector2(g1, v0), new Vector2(g1, v1), new Vector2(g0, v1), new Vector2(g0, v0));
                 RibbonQuads++;
                 return 0;
@@ -4371,6 +4379,7 @@ namespace PSXRacing.City
                 // an UNMARKED street (owner Q1): one quad of plain pavement,
                 // the texture's widest paint-free texels
                 float g0 = (tex.bandLo + 0.25f) / tw, g1 = (tex.bandHi + 0.75f) / tw;
+                if (op) OpPlainQuad(A.L, B.L, B.R, A.R); else
                 bk.Quad(A.L, B.L, B.R, A.R, new Vector2(g1, v0), new Vector2(g1, v1), new Vector2(g0, v1), new Vector2(g0, v0));
                 RibbonQuads++;
                 return 0;
@@ -4429,6 +4438,9 @@ namespace PSXRacing.City
                     else
                     {
                         if (runOpen) { strips += IdentStrip(bk, A, B, latLA, latRA, latLB, latRB, runA, runB, cA, cB, fullPl, lay.W, v0, v1); runOpen = false; }
+                        if (op) { opStripPlain = true; Strip(bk, A, B, latLA, latRA, latLB, latRB, cA, cB, nA, nB, 0f, 0f, v0, v1); opStripPlain = false; strips++; }
+                        else
+                        {
                         float uL, uR;
                         if (lay.isDefault) GapOf(lay, kn, prevK, out uL, out uR);
                         else { uL = (tex.bandHi + 0.75f) / tw; uR = (tex.bandLo + 0.25f) / tw; }
@@ -4450,6 +4462,7 @@ namespace PSXRacing.City
                         }
                         else Strip(bk, A, B, latLA, latRA, latLB, latRB, cA, cB, nA, nB, uL, uR, v0, v1);
                         strips++;
+                        }
                     }
                 }
                 if (edge) break;
@@ -4464,7 +4477,7 @@ namespace PSXRacing.City
                 {
                     if (runOpen) { strips += IdentStrip(bk, A, B, latLA, latRA, latLB, latRB, runA, runB, lA - PH, lB - PH, fullPl, lay.W, v0, v1); runOpen = false; }
                     float uHi = (lay.srcM[kn] + PH) / lay.W, uLo = (lay.srcM[kn] - PH) / lay.W;
-                    if (lay.synth[kn])
+                    if (lay.synth[kn] || (op && (lay.kind[kn] == LineModel.KYellowDash || lay.kind[kn] == LineModel.KWhiteDash)))
                     {
                         // a broken line its texture has no broken column for:
                         // the solid column's paint in 10 ft dashes, pavement between
@@ -4510,7 +4523,7 @@ namespace PSXRacing.City
             // (round D, CityMeshes.Joints.cs) the dashes and gaps cut this column into quads whose corners only lie ON the
             // one-quad strips beside it (T-junctions: a dotted hairline of whatever is behind, from each dash's end): the
             // column reaches 2 mm under its two neighbours, as every column span already does along the road
-            if (JointStripsOn) { aL -= ColumnOverlapM; bL -= ColumnOverlapM; aR += ColumnOverlapM; bR += ColumnOverlapM; }
+            if (JointStripsOn && !OnePaveOn) { aL -= ColumnOverlapM; bL -= ColumnOverlapM; aR += ColumnOverlapM; bR += ColumnOverlapM; }   // (ROADS-1220: the weld shares the vertices instead)
             var along = B.P - A.P;
             along = along.sqrMagnitude > 1e-8f ? along.normalized * ColumnOverlapM : Vector2.zero;
             float aS = A.s;
@@ -4520,7 +4533,7 @@ namespace PSXRacing.City
                 // roads pass L5: a ramp's end section lies on its HOST's
                 // cross-line, not its own - its columns end on that line
                 if (c.zoneEnd) return Vector3.Lerp(c.L, c.R, t);
-                var q = c.P + c.right * lat + (c.s <= aS ? -along : along);
+                var q = c.P + c.right * lat + OpAlong(c.s <= aS, along);
                 float y = Mathf.Lerp(c.L.y, c.R.y, t);
                 return new Vector3(q.x - tileOrigin.x, y, q.y - tileOrigin.z);
             }
@@ -4546,6 +4559,7 @@ namespace PSXRacing.City
                 float vm = 0.5f * (va + vb);
                 bool dash = vm - Mathf.Floor(vm) < 0.25f;
                 float uL = dash ? uLineL : uPaveL, uR = dash ? uLineR : uPaveR;
+                if (!dash && opPlain != null) OpPlainQuad(Vector3.Lerp(qAL, qBL, ta), Vector3.Lerp(qAL, qBL, tb), Vector3.Lerp(qAR, qBR, tb), Vector3.Lerp(qAR, qBR, ta)); else
                 bk.Quad(Vector3.Lerp(qAL, qBL, ta), Vector3.Lerp(qAL, qBL, tb), Vector3.Lerp(qAR, qBR, tb), Vector3.Lerp(qAR, qBR, ta),
                     new Vector2(uL, va), new Vector2(uL, vb), new Vector2(uR, vb), new Vector2(uR, va));
                 quads++;
@@ -4591,10 +4605,11 @@ namespace PSXRacing.City
                 // roads pass L5: a ramp's end section lies on its HOST's
                 // cross-line, not its own - its columns end on that line
                 if (c.zoneEnd) return Vector3.Lerp(c.L, c.R, t);
-                var q = c.P + c.right * lat + (c.s <= aS ? -along : along);
+                var q = c.P + c.right * lat + OpAlong(c.s <= aS, along);
                 float y = Mathf.Lerp(c.L.y, c.R.y, t);
                 return new Vector3(q.x - tileOrigin.x, y, q.y - tileOrigin.z);
             }
+            if (opStripPlain) { OpPlainQuad(At(A, lLA, lRA, aL), At(B, lLB, lRB, bL), At(B, lLB, lRB, bR), At(A, lLA, lRA, aR)); return; }   // (ROADS-1220) plain pavement: the one surface
             bk.Quad(At(A, lLA, lRA, aL), At(B, lLB, lRB, bL), At(B, lLB, lRB, bR), At(A, lLA, lRA, aR),
                 new Vector2(uL, v0), new Vector2(uL, v1), new Vector2(uR, v1), new Vector2(uR, v0));
         }
@@ -4763,7 +4778,16 @@ namespace PSXRacing.City
                     // chain distance, not edge s (WP-11): the dash phase runs on through joints
                     float v0 = (e.vOff + e.vDir * A.s) / RoadVTile, v1 = (e.vOff + e.vDir * B.s) / RoadVTile;
                     int firstV = bk.Count;
+                    if (OnePaveOn)
+                    {
+                        // (ROADS-1220) plain asphalt in the plain slab's slot of the span's own surface; a 2 mm lap only onto a span another tile draws
+                        RoadSlot((int)RoadSlot(e, surfConc), out _, out int opSurf);
+                        opPlain = surfConc ? null : buckets[(int)SlotOf(JunctionProfile, (Surface)opSurf)];
+                        opLapA = i >= 2 && (spanFlags[i - 1].skip || !OpMine(e, sections[i - 2].s, sections[i - 1].s, min, max));
+                        opLapB = i + 1 < n && (spanFlags[i + 1].skip || !OpMine(e, sections[i].s, sections[i + 1].s, min, max));
+                    }
                     int strips = EmitRibbon(bk, tm, e, A, B, v0, v1);
+                    opPlain = null; opLapA = opLapB = true;
                     if (tm.tap != null)
                         tm.tap.spans.Add(new RoadTap.Span { slot = (int)RoadSlot(e, surfConc), bucketV = firstV, edge = e.index, sA = A.s, sB = B.s,
                                                              flagsA = TapFlags(A), flagsB = TapFlags(B), strips = strips });

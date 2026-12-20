@@ -5,6 +5,7 @@
 #   py tools\city\fault_census_report.py --sample <fc_places_all.tsv> <out.tsv> [seed]
 #                                                                    the fixed sample of 24 places (seeded, by kind)
 # A place HAS a class when its measure reaches the limit below (the measures themselves are in the tsv).
+# Class i (ghost line) is in runs of the tool from 2026-12-20 17:00 on; an older run's rows count 0 there.
 import sys, os, glob, random
 
 CLASSES = [
@@ -19,6 +20,7 @@ CLASSES = [
     ("f2 grain",         lambda r: r["f2_grain_m"] >= 0.5,                             lambda r: r["f2_grain_m"], "m"),
     ("g raised in road", lambda r: r["g_raised_m2"] >= 0.02,                           lambda r: r["g_raised_m2"], "m2"),
     ("h seam",           lambda r: r["h_seam_m"] >= 0.25,                              lambda r: r["h_seam_m"], "m"),
+    ("i ghost line",     lambda r: r.get("i_bleed_m", 0.0) >= 0.25,                    lambda r: r.get("i_bleed_m", 0.0), "m"),
 ]
 KINDS = ["T", "crossing", "branch", "merge", "split", "ramp nose", "lane drop", "joint", "tile border"]
 NUM = ["x", "z", "r", "score", "a_gap_m", "b_over_m2", "b_step_m", "c1_stack_m", "c2_wy", "c3_close", "d_ends", "e1_cycle", "e2_cut",
@@ -38,6 +40,10 @@ def load(d, tag):
                 r = dict(zip(head, q + [""]))
                 for k in NUM:
                     r[k] = float(r[k])
+                if r.get("i_bleed_m", "") != "":
+                    r["i_bleed_m"] = float(r["i_bleed_m"])
+                else:
+                    r.pop("i_bleed_m", None)
                 rows[r["id"]] = r
     return rows, files
 

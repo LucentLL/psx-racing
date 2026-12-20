@@ -45,6 +45,9 @@ namespace PSXRacing.EditorTools
     ///   g  RAISED     a walk, kerb top, bed or island slab 4-60 cm over a driving sheet, 15 cm or more inside it (m2)
     ///   h  SEAM       an open pavement edge with pavement level with it (1 cm) past it and no sheet lapping under it:
     ///                 two sheets that meet without shared vertices, tile borders included (metres, halved)
+    ///   i  GHOST LINE a cell of plain pavement whose texel blend (bilinear, the full-size texture) is 12 % paint or more
+    ///                 and that lies more than 10 cm from any painted cell: pavement drawn from the texels beside a
+    ///                 paint column (cells x 5 cm: a sampled length, about a quarter of the line's own)
     ///
     ///   -executeMethod PSXRacing.EditorTools.CityRefSpots.RunFaultCensus
     ///     PSX_FC_DIR (out), PSX_FC_TAG (OLD / NEW), PSX_FC_PART=k/n (stripes of four tile rows, stripe % n == k; unset:
@@ -69,22 +72,23 @@ namespace PSXRacing.EditorTools
             public Vector3[] rv; public Vector2[] ruv; public int[] rt; public ushort[] rslot;   // lying pavement triangles
             public Vector3[] gv; public int[] gt;                                              // lying raised triangles
         }
-        struct FcTri { public Vector3 a, b, c; public Vector2 ua, ub, uc; public int slot; public byte surf; public float ang, scl; public bool frame; public FcTex tex; }
+        struct FcTri { public Vector3 a, b, c; public Vector2 ua, ub, uc; public int slot; public byte surf; public float ang, scl; public bool frame, narrow; public FcTex tex; }
         sealed class FcTex { public int w = 1, h = 1; public byte[] cls = new byte[1]; public int white, yellow; }
         public sealed class FcRes
         {
-            public float gapM, overM2, stepM, c1M, f1M, f2M, raisedM2, seamM; public int c2, c3, d, e1, e2, e3, tris, comps;
+            public float gapM, overM2, stepM, c1M, f1M, f2M, raisedM2, seamM, bleedM; public int c2, c3, d, e1, e2, e3, tris, comps;
             public StringBuilder at = new StringBuilder();
             public float Score => Mathf.Min(gapM / 0.25f, 6f) + Mathf.Min(overM2 / 0.5f, 6f) + Mathf.Min(stepM / 0.5f, 6f) + Mathf.Min(c1M / 0.5f, 6f) + Mathf.Min(c2 * 2f, 6f)
                 + Mathf.Min(c3 * 2f, 6f) + Mathf.Min(d * 1.5f, 6f) + Mathf.Min((e1 + e2 + e3) * 1.5f, 6f) + Mathf.Min(f1M / 2f, 4f) + Mathf.Min(raisedM2 / 0.25f, 6f) + Mathf.Min(seamM / 2f, 4f);
         }
 
         const float FcCell = 0.05f; const int FcNMax = 1204;
-        static float[] fcTop, fcRaised; static int[] fcTriAt, fcComp, fcStack; static byte[] fcLay, fcPaint, fcPaintLow;
+        static float[] fcTop, fcRaised; static int[] fcTriAt, fcComp, fcStack; static byte[] fcLay, fcPaint, fcPaintLow, fcBleed;
         static readonly List<FcTri> fcTris = new List<FcTri>(8192);
         static readonly Dictionary<int, FcTex> fcTex = new Dictionary<int, FcTex>();
         static readonly Dictionary<long, int> fcVid = new Dictionary<long, int>(16384), fcEdge = new Dictionary<long, int>(32768);
         static readonly List<Vector3> fcVpos = new List<Vector3>(16384); static readonly List<int> fcVnext = new List<int>(16384);
+        static StringBuilder fcDump; static Vector2 fcDumpAt; static float fcDumpR;
         static string FcEnv(string k) { var v = Environment.GetEnvironmentVariable(k); return string.IsNullOrWhiteSpace(v) ? null : v; }
 
         // ------------------------------------------------------------------ the places
@@ -296,9 +300,9 @@ namespace PSXRacing.EditorTools
             if (fcTop == null)
             {
                 int m = FcNMax * FcNMax;
-                fcTop = new float[m]; fcRaised = new float[m]; fcTriAt = new int[m]; fcComp = new int[m]; fcStack = new int[m]; fcLay = new byte[m]; fcPaint = new byte[m]; fcPaintLow = new byte[m];
+                fcTop = new float[m]; fcRaised = new float[m]; fcTriAt = new int[m]; fcComp = new int[m]; fcStack = new int[m]; fcLay = new byte[m]; fcPaint = new byte[m]; fcPaintLow = new byte[m]; fcBleed = new byte[m];
             }
-            Array.Clear(fcLay, 0, NN); Array.Clear(fcPaint, 0, NN); Array.Clear(fcPaintLow, 0, NN); Array.Clear(fcComp, 0, NN);
+            Array.Clear(fcLay, 0, NN); Array.Clear(fcBleed, 0, NN); Array.Clear(fcPaint, 0, NN); Array.Clear(fcPaintLow, 0, NN); Array.Clear(fcComp, 0, NN);
             for (int i = 0; i < NN; i++) fcRaised[i] = float.NaN;
             fcTris.Clear();
             float T = CityMeshes.TileSize;
@@ -315,6 +319,12 @@ namespace PSXRacing.EditorTools
                     if (Mathf.Abs(A.y - pl.y) > 4f) continue;
                     int slot = tl.rslot[q]; CityMeshes.RoadSlot(slot, out _, out int surf);
                     var ft = new FcTri { a = A, b = B, c = C, ua = tl.ruv[tl.rt[t]], ub = tl.ruv[tl.rt[t + 1]], uc = tl.ruv[tl.rt[t + 2]], slot = slot, surf = (byte)surf, tex = FcTexOf(slot) };
+                    {
+                        // a strip under 25 cm wide (a painted line's own column) is not judged for grain
+                        float e0 = (new Vector2(B.x - A.x, B.z - A.z)).magnitude, e1 = (new Vector2(C.x - B.x, C.z - B.z)).magnitude, e2 = (new Vector2(A.x - C.x, A.z - C.z)).magnitude;
+                        float ar = Mathf.Abs((B.x - A.x) * (C.z - A.z) - (C.x - A.x) * (B.z - A.z));
+                        ft.narrow = ar / Mathf.Max(1e-4f, Mathf.Max(e0, Mathf.Max(e1, e2))) < 0.25f;
+                    }
                     float du1 = ft.ub.x - ft.ua.x, dv1 = ft.ub.y - ft.ua.y, du2 = ft.uc.x - ft.ua.x, dv2 = ft.uc.y - ft.ua.y, det = du1 * dv2 - du2 * dv1;
                     if (Mathf.Abs(det) > 1e-9f)
                     {
@@ -333,6 +343,17 @@ namespace PSXRacing.EditorTools
                 }
             }
             res.tris = fcTris.Count;
+            if (fcDump != null && (pl.p - fcDumpAt).magnitude < pl.r)
+            {
+                var dq = fcDumpAt - pl.p;
+                foreach (var t in fcTris)
+                {
+                    var cen = new Vector2((t.a.x + t.b.x + t.c.x) / 3f, (t.a.z + t.b.z + t.c.z) / 3f);
+                    if ((cen - dq).magnitude > fcDumpR) continue;
+                    fcDump.Append(string.Format(inv, "{0}\tslot {1}\tsurf {2}\t({3:0.000},{4:0.000},{5:0.000})\t({6:0.000},{7:0.000},{8:0.000})\t({9:0.000},{10:0.000},{11:0.000})\tuv ({12:0.0000},{13:0.0000}) ({14:0.0000},{15:0.0000}) ({16:0.0000},{17:0.0000})\n", pl.id, t.slot, t.surf,
+                        t.a.x + pl.p.x, t.a.y, t.a.z + pl.p.y, t.b.x + pl.p.x, t.b.y, t.b.z + pl.p.y, t.c.x + pl.p.x, t.c.y, t.c.z + pl.p.y, t.ua.x, t.ua.y, t.ub.x, t.ub.y, t.uc.x, t.uc.y));
+                }
+            }
             if (fcTris.Count == 0) return res;
             for (int k = 0; k < fcTris.Count; k++)
             {
@@ -343,16 +364,24 @@ namespace PSXRacing.EditorTools
                     float u = wa * t.ua.x + wb * t.ub.x + wc * t.uc.x, v = wa * t.ua.y + wb * t.ub.y + wc * t.uc.y;
                     u -= Mathf.Floor(u); v -= Mathf.Floor(v);
                     byte pcl = t.tex.cls[Mathf.Min(t.tex.h - 1, (int)(v * t.tex.h)) * t.tex.w + Mathf.Min(t.tex.w - 1, (int)(u * t.tex.w))];
-                    if (fcLay[idx] == 0) { fcLay[idx] = 1; fcTop[idx] = y; fcTriAt[idx] = kk; fcPaint[idx] = pcl; }
+                    byte bl = 0;
+                    if (pcl == 0 && t.tex.w > 1)
+                    {
+                        float tu = u * t.tex.w - 0.5f, tv = v * t.tex.h - 0.5f; int x0 = Mathf.FloorToInt(tu), y0 = Mathf.FloorToInt(tv); float fx = tu - x0, fy = tv - y0; float pw = 0f;
+                        for (int dy = 0; dy <= 1; dy++) for (int dx = 0; dx <= 1; dx++)
+                            if (t.tex.cls[((y0 + dy) % t.tex.h + t.tex.h) % t.tex.h * t.tex.w + ((x0 + dx) % t.tex.w + t.tex.w) % t.tex.w] != 0) pw += (dx == 0 ? 1f - fx : fx) * (dy == 0 ? 1f - fy : fy);
+                        if (pw >= 0.12f) bl = 1;
+                    }
+                    if (fcLay[idx] == 0) { fcLay[idx] = 1; fcTop[idx] = y; fcTriAt[idx] = kk; fcPaint[idx] = pcl; fcBleed[idx] = bl; }
                     else
                     {
                         float dy = y - fcTop[idx];
                         if (Mathf.Abs(dy) < 0.05f)
                         {
                             fcLay[idx] = 2;
-                            if (dy > 0f) { fcPaintLow[idx] = fcPaint[idx]; fcTop[idx] = y; fcTriAt[idx] = kk; fcPaint[idx] = pcl; } else fcPaintLow[idx] = pcl;
+                            if (dy > 0f) { fcPaintLow[idx] = fcPaint[idx]; fcTop[idx] = y; fcTriAt[idx] = kk; fcPaint[idx] = pcl; fcBleed[idx] = bl; } else fcPaintLow[idx] = pcl;
                         }
-                        else if (dy > 0f) { fcLay[idx] = 1; fcTop[idx] = y; fcTriAt[idx] = kk; fcPaint[idx] = pcl; }
+                        else if (dy > 0f) { fcLay[idx] = 1; fcTop[idx] = y; fcTriAt[idx] = kk; fcPaint[idx] = pcl; fcBleed[idx] = bl; }
                     }
                 });
             }
@@ -363,7 +392,7 @@ namespace PSXRacing.EditorTools
             void Where(string cls, float x, float z) { if (res.at.Length < 200) res.at.Append(cls).Append(':').Append((pl.p.x + x).ToString("0.0", inv)).Append(',').Append((pl.p.y + z).ToString("0.0", inv)).Append(' '); }
 
             // ---- b overlap, c1 stacked paint, g raised, f surface ----
-            int over = 0, c1 = 0, raised = 0, f2 = 0; bool wOver = false, wC1 = false, wG = false, wF2 = false;
+            int over = 0, c1 = 0, raised = 0, f2 = 0, bleed = 0; bool wOver = false, wC1 = false, wG = false, wF2 = false, wI = false;
             var f1pts = new List<Vector2>();
             for (int j = 1; j < N - 1; j++) for (int i = 1; i < N - 1; i++)
             {
@@ -372,6 +401,12 @@ namespace PSXRacing.EditorTools
                 {
                     over++; if (!wOver) { wOver = true; Where("b", Cx(i), Cz(j)); }
                     if (fcPaint[idx] != fcPaintLow[idx]) { c1++; if (!wC1) { wC1 = true; Where("c1", Cx(i), Cz(j)); } }
+                }
+                if (fcBleed[idx] != 0 && fcPaint[idx] == 0 && i >= 2 && j >= 2 && i < N - 2 && j < N - 2)
+                {
+                    bool nearPaint = false;
+                    for (int dj = -2; dj <= 2 && !nearPaint; dj++) for (int di = -2; di <= 2; di++) if (fcPaint[idx + dj * N + di] != 0) { nearPaint = true; break; }
+                    if (!nearPaint) { bleed++; if (!wI) { wI = true; Where("i", Cx(i), Cz(j)); } }
                 }
                 float rz = fcRaised[idx];
                 if (!float.IsNaN(rz) && rz - fcTop[idx] >= 0.04f && rz - fcTop[idx] <= 0.6f && i >= 3 && j >= 3 && i < N - 3 && j < N - 3
@@ -383,7 +418,7 @@ namespace PSXRacing.EditorTools
                     int ka = fcTriAt[idx], kb = fcTriAt[id2]; if (ka == kb) continue;
                     var ta = fcTris[ka]; var tb = fcTris[kb];
                     if (ta.surf != tb.surf) f1pts.Add(new Vector2(Cx(i) + (nb == 0 ? c * 0.5f : 0f), Cz(j) + (nb == 1 ? c * 0.5f : 0f)));
-                    if (fcPaint[idx] == 0 && fcPaint[id2] == 0 && ta.frame && tb.frame && ta.slot != tb.slot)
+                    if (fcPaint[idx] == 0 && fcPaint[id2] == 0 && ta.frame && tb.frame && ta.slot != tb.slot && !ta.narrow && !tb.narrow)
                     {
                         float da = Mathf.Abs(ta.ang - tb.ang); if (da > Mathf.PI * 0.5f) da = Mathf.PI - da;
                         float rs = ta.scl > tb.scl ? ta.scl / tb.scl : tb.scl / ta.scl;
@@ -391,7 +426,7 @@ namespace PSXRacing.EditorTools
                     }
                 }
             }
-            res.overM2 = over * c * c; res.c1M = c1 * c * c / 0.12f; res.raisedM2 = raised * c * c; res.f2M = f2 * c;
+            res.overM2 = over * c * c; res.c1M = c1 * c * c / 0.12f; res.raisedM2 = raised * c * c; res.f2M = f2 * c; res.bleedM = bleed * c;
             // f1: a change of asphalt age / concrete off a line square to an arm, or across the through road inside a junction
             if (f1pts.Count > 0)
             {
@@ -667,7 +702,7 @@ namespace PSXRacing.EditorTools
         }
 
         // ------------------------------------------------------------------ the run
-        static readonly string FcHeader = "id\tkind\tnode\tx\tz\tr\tscore\ta_gap_m\tb_over_m2\tb_step_m\tc1_stack_m\tc2_wy\tc3_close\td_ends\te1_cycle\te2_cut\te3_double\tf1_surf_m\tf2_grain_m\tg_raised_m2\th_seam_m\ttris\tpieces\twhere\n";
+        static readonly string FcHeader = "id\tkind\tnode\tx\tz\tr\tscore\ta_gap_m\tb_over_m2\tb_step_m\tc1_stack_m\tc2_wy\tc3_close\td_ends\te1_cycle\te2_cut\te3_double\tf1_surf_m\tf2_grain_m\tg_raised_m2\th_seam_m\ti_bleed_m\ttris\tpieces\twhere\n";
 
         public static void RunFaultCensus()
         {
@@ -701,6 +736,8 @@ namespace PSXRacing.EditorTools
                     var ids = new HashSet<string>(File.ReadAllLines(only).Select(l => l.Split('\t', ' ', ',')[0].Trim()).Where(s => s.Length > 0));
                     places.RemoveAll(p => !ids.Contains(p.id));
                 }
+                string dumpAt = FcEnv("PSX_FC_DUMP");
+                if (dumpAt != null) { var q = dumpAt.Split(','); fcDumpAt = new Vector2(float.Parse(q[0], inv), float.Parse(q[1], inv)); fcDumpR = float.Parse(q[2], inv); fcDump = new StringBuilder(); }
                 string near = FcEnv("PSX_FC_NEAR");
                 if (near != null)
                 {
@@ -745,8 +782,8 @@ namespace PSXRacing.EditorTools
                     try { sw.Restart(); r = FcAnalyze(map, pl, TileAt); }
                     catch (Exception ex) { log.AppendLine($"  {pl.id}: FAILED {ex.GetType().Name} {ex.Message}"); r = new FcRes(); }
                     judgeMs += sw.Elapsed.TotalMilliseconds;
-                    tsv.Append(string.Format(inv, "{0}\t{1}\t{2}\t{3:0.0}\t{4:0.0}\t{5:0.0}\t{6:0.00}\t{7:0.00}\t{8:0.000}\t{9:0.00}\t{10:0.00}\t{11}\t{12}\t{13}\t{14}\t{15}\t{16}\t{17:0.00}\t{18:0.00}\t{19:0.000}\t{20:0.00}\t{21}\t{22}\t{23}\n",
-                        pl.id, pl.kind, pl.node, pl.p.x, pl.p.y, pl.r, r.Score, r.gapM, r.overM2, r.stepM, r.c1M, r.c2, r.c3, r.d, r.e1, r.e2, r.e3, r.f1M, r.f2M, r.raisedM2, r.seamM, r.tris, r.comps, r.at.ToString().Trim()));
+                    tsv.Append(string.Format(inv, "{0}\t{1}\t{2}\t{3:0.0}\t{4:0.0}\t{5:0.0}\t{6:0.00}\t{7:0.00}\t{8:0.000}\t{9:0.00}\t{10:0.00}\t{11}\t{12}\t{13}\t{14}\t{15}\t{16}\t{17:0.00}\t{18:0.00}\t{19:0.000}\t{20:0.00}\t{24:0.00}\t{21}\t{22}\t{23}\n",
+                        pl.id, pl.kind, pl.node, pl.p.x, pl.p.y, pl.r, r.Score, r.gapM, r.overM2, r.stepM, r.c1M, r.c2, r.c3, r.d, r.e1, r.e2, r.e3, r.f1M, r.f2M, r.raisedM2, r.seamM, r.tris, r.comps, r.at.ToString().Trim(), r.bleedM));
                     if (++done % 500 == 0)
                     {
                         Debug.Log($"[FC] {done} of {places.Count} places, {built} tiles, {clock.Elapsed.TotalSeconds:0} s");
@@ -756,6 +793,8 @@ namespace PSXRacing.EditorTools
                 File.WriteAllText(Path.Combine(dir, "fc_" + tag + sfx + ".tsv"), tsv.ToString());
                 log.AppendLine(string.Format(inv, "  {0} places judged, {1} tiles built ({2:0} s building, {3:0} s judging; whole pass judged {4:0.0} ms a place), total {5:0} s", done, built, buildMs / 1000.0, (judgeMs - buildMs) / 1000.0, done > 0 ? (judgeMs - buildMs) / done : 0.0, clock.Elapsed.TotalSeconds));
                 foreach (var kv in fcTex.OrderBy(k => k.Key)) if (kv.Value.white + kv.Value.yellow > 0 || kv.Value.w > 1) log.AppendLine($"  slot {kv.Key}: texture {kv.Value.w}x{kv.Value.h}, {kv.Value.white} white and {kv.Value.yellow} yellow texels");
+                log.AppendLine(string.Format(inv, "  the seam weld (PSX_CITY_ONEPAVE): {0} tiles, {1} vertices moved onto another, {2} triangles split, {3} vertices added, {4:0.0} ms a tile", CityMeshes.OpTiles, CityMeshes.OpTotalSnapped, CityMeshes.OpTotalSplits, CityMeshes.OpTotalNewVerts, CityMeshes.OpTiles > 0 ? CityMeshes.OpTotalMs / CityMeshes.OpTiles : 0.0));
+                if (fcDump != null) File.WriteAllText(Path.Combine(dir, "fc_dump_" + tag + sfx + ".txt"), fcDump.ToString());
                 log.AppendLine("FC OK");
             }
             catch (Exception ex) { log.AppendLine("FC FAILED " + ex); Debug.LogException(ex); code = 1; }

@@ -6,6 +6,20 @@ namespace PSXRacing.City
     /// <summary>
     /// ROADS-1220, stage 1 of the junction overhaul: ONE PAVEMENT (PSX_CITY_ONEPAVE=1; baked into the tiles; default OFF
     /// until the fault census, Editor/CityRefSpots.FaultCensus.cs, says otherwise).
+    ///
+    /// THE SEAM WELD. Every driving sheet of a tile (ribbon columns, junction fans and fills, gores, decks, lots in the
+    /// fans' slot) is laid by its own emitter with its own vertices; where two of them meet, one side's edge usually runs
+    /// past vertices only the other side has (a ribbon's end row of paint columns against a fan's mouth chord; a dash's
+    /// ends against the plain column beside it; a span's end against a longer span). Those T-vertices are the hairlines:
+    /// the two edges are not the same line to the rasteriser. After every emitter has run and before the closing pass,
+    /// the sheets are taken as ONE surface:
+    ///   1. vertices within 0.5 mm in plan and 5 mm in height become one position (the first laid);
+    ///   2. every edge only one triangle uses is walked: a vertex of another open edge lying on it (3 mm in plan, 6 mm in
+    ///      height, not at its ends) splits its triangle there, the new vertex AT that position, its UV the edge's own;
+    ///   3. again until nothing splits (a triangle takes one edge a pass), three passes at most.
+    /// No sheet is moved more than the tolerance, no texture mapping changes, no height changes; the collider is the same
+    /// surface in more triangles. What it cannot close: two sheets that lap or stand apart by more than 3 mm, and a seam
+    /// on a tile border (the other tile's vertices are not in this build).
     /// </summary>
     public static partial class CityMeshes
     {
@@ -14,6 +28,223 @@ namespace PSXRacing.City
         public static void OnePaveReset()
         {
             JunctionSurfaces.Reset(); surfFrom = null; surfTrims = null; rsFresh = null;
+        }
+
+
+        // ------------------------------------------------------------------
+        //  ONE SURFACE (the same switch). Asphalt was drawn from each road's own profile texture: 256 texels across that
+        //  road's width and 64 along 12.19 m, so a grain 4.7 cm wide and 19 cm long lying along THAT road, with the paint
+        //  columns in the same texture (a pavement strip's edge sampled the paint texel beside it: the hairline beside and
+        //  between dashes), and junction fans from a third texture on the world plane at 19 cm a texel. Every join of two
+        //  roads, of a road and a fan, of a strip and a full-width quad showed as a change of grain. With the switch on an
+        //  asphalt span's plain pavement goes into the plain slab's slot of its own surface (new / old asphalt) on the
+        //  world plane, as the fans, gores and lots already are; only the painted lines stay strips of the profile's
+        //  texture; and that slot's UVs are scaled so its texels are 4.7 cm square (OpGrainScale: 3.05 m a repeat; the
+        //  texture is white noise, no joint to repeat). Concrete (decks, structure) keeps its own mapping: its joints run
+        //  across each road.
+        // ------------------------------------------------------------------
+        /// <summary>The plain slab's bucket the span under way lays its pavement in (null: the old way, the profile's own texels).</summary>
+        static Bucket opPlain;
+        static bool opStripPlain, opLapA = true, opLapB = true;
+        public const float OpGrainScale = 4f;
+        /// <summary>A column span's 2 mm reach past its section (ColumnOverlapM): with the switch on only at an end whose next
+        /// span is another tile's (no weld across a tile border); inside a tile the spans end ON the section and the weld
+        /// gives the two rows one set of vertices.</summary>
+        static Vector2 OpAlong(bool atA, Vector2 along) =>
+            !OnePaveOn ? (atA ? -along : along) : atA ? (opLapA ? -along : Vector2.zero) : (opLapB ? along : Vector2.zero);
+        static bool OpMine(CityMap.Edge e, float s0, float s1, Vector2 min, Vector2 max)
+        {
+            var mid = e.PointAt((s0 + s1) * 0.5f);
+            return mid.x >= min.x && mid.x < max.x && mid.y >= min.y && mid.y < max.y;
+        }
+        /// <summary>A quad of plain pavement on the world plane (the fans' mapping: 12 m a repeat before OnePaveGrain).</summary>
+        static void OpPlainQuad(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+        {
+            Vector2 U(Vector3 p) => new Vector2((p.x + tileOrigin.x) / 12f, (p.z + tileOrigin.z) / 12f);
+            opPlain.Quad(a, b, c, d, U(a), U(b), U(c), U(d));
+        }
+        /// <summary>Before the roads mesh is made: the asphalt slab slots' texels square at the ribbons' old across-road size.</summary>
+        static void OnePaveGrain()
+        {
+            for (int sf = (int)Surface.AsphaltNew; sf <= (int)Surface.AsphaltOld; sf++)
+            {
+                var bk = buckets[(int)SlotOf(JunctionProfile, (Surface)sf)];
+                for (int i = 0; i < bk.uv.Count; i++) bk.uv[i] *= OpGrainScale;
+            }
+        }
+
+        const float OpSameM = 0.0005f, OpSameYM = 0.005f, OpOnEdgeM = 0.003f, OpOnEdgeYM = 0.006f, OpGridM = 0.5f;
+        /// <summary>The last tile's weld: vertices moved onto another, triangles split, vertices added, passes, ms; and since the editor started.</summary>
+        public static int OpSnapped, OpSplitTris, OpNewVerts, OpPasses; public static double OpMs;
+        public static long OpTotalSplits, OpTotalNewVerts, OpTotalSnapped; public static double OpTotalMs; public static int OpTiles;
+
+        static readonly List<Bucket> opSheets = new List<Bucket>(96);
+        static readonly Dictionary<long, int> opCell = new Dictionary<long, int>(1 << 15);
+        static readonly List<Vector3> opPos = new List<Vector3>(1 << 15);
+        static readonly List<int> opNext = new List<int>(1 << 15);
+        static readonly Dictionary<long, long> opEdge = new Dictionary<long, long>(1 << 16);
+        static readonly Dictionary<long, List<int>> opGrid = new Dictionary<long, List<int>>(1 << 12);
+        static readonly Stack<List<int>> opPool = new Stack<List<int>>();
+        static readonly List<(float t, int id)> opCuts = new List<(float, int)>(16);
+        static readonly HashSet<long> opDone = new HashSet<long>();
+        static int[] opId = new int[1 << 15]; static int[] opStamp = new int[1 << 15]; static int opStampNow;
+        static bool[] opInGrid = new bool[1 << 15];
+
+        static int OpCanon(Vector3 p)
+        {
+            double fx = p.x / 0.001, fz = p.z / 0.001;
+            int cx0 = (int)System.Math.Floor(fx - 0.5), cz0 = (int)System.Math.Floor(fz - 0.5);
+            for (int dx = 0; dx <= 1; dx++)
+                for (int dz = 0; dz <= 1; dz++)
+                {
+                    long key = ((long)(cx0 + dx + (1 << 20)) << 22) | (uint)(cz0 + dz + (1 << 20));
+                    if (!opCell.TryGetValue(key, out int id)) continue;
+                    for (; id >= 0; id = opNext[id])
+                    {
+                        var q = opPos[id];
+                        if (Mathf.Abs(q.x - p.x) <= OpSameM && Mathf.Abs(q.z - p.z) <= OpSameM && Mathf.Abs(q.y - p.y) <= OpSameYM) return id;
+                    }
+                }
+            long k0 = ((long)((int)System.Math.Floor(fx) + (1 << 20)) << 22) | (uint)((int)System.Math.Floor(fz) + (1 << 20));
+            int nid = opPos.Count; opPos.Add(p); opNext.Add(opCell.TryGetValue(k0, out int old) ? old : -1); opCell[k0] = nid;
+            return nid;
+        }
+
+        /// <summary>The tile's driving sheets welded into one surface (see the class summary). Before the closing pass.</summary>
+        static void OnePaveWeld()
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            OpSnapped = OpSplitTris = OpNewVerts = OpPasses = 0;
+            opSheets.Clear();
+            for (int s = 0; s < (int)Slot.COUNT; s++) if (RoadSlot(s, out _, out _) && buckets[s].t.Count > 0) opSheets.Add(buckets[s]);
+            if (opSheets.Count > 0)
+                for (int pass = 0; pass < 3; pass++) { OpPasses++; if (OnePaveWeldPass(pass == 0) == 0) break; }
+            OpMs = sw.Elapsed.TotalMilliseconds;
+            OpTotalSplits += OpSplitTris; OpTotalNewVerts += OpNewVerts; OpTotalSnapped += OpSnapped; OpTotalMs += OpMs; OpTiles++;
+        }
+
+        static int OnePaveWeldPass(bool snap)
+        {
+            opCell.Clear(); opPos.Clear(); opNext.Clear(); opEdge.Clear(); opDone.Clear();
+            foreach (var l in opGrid.Values) { l.Clear(); opPool.Push(l); }
+            opGrid.Clear();
+            int total = 0; foreach (var b in opSheets) total += b.v.Count;
+            if (opId.Length < total) opId = new int[total + total / 2];
+            // 1. one position for vertices that are one point
+            int off = 0;
+            for (int bi = 0; bi < opSheets.Count; bi++)
+            {
+                var bk = opSheets[bi];
+                for (int i = 0; i < bk.v.Count; i++) opId[off + i] = -1;
+                for (int i = 0; i + 2 < bk.t.Count; i += 3)
+                {
+                    Vector3 a = bk.v[bk.t[i]], b = bk.v[bk.t[i + 1]], c = bk.v[bk.t[i + 2]];
+                    var n = Vector3.Cross(b - a, c - a);
+                    if (n.y * n.y < 0.25f * n.sqrMagnitude) continue;   // a lying sheet only
+                    for (int k = 0; k < 3; k++)
+                    {
+                        int vi = bk.t[i + k]; if (opId[off + vi] >= 0) continue;
+                        int id = OpCanon(bk.v[vi]); opId[off + vi] = id;
+                        if (snap && bk.v[vi] != opPos[id]) { bk.v[vi] = opPos[id]; OpSnapped++; }
+                    }
+                }
+                off += bk.v.Count;
+            }
+            // 2. the edges one triangle uses
+            off = 0;
+            for (int bi = 0; bi < opSheets.Count; bi++)
+            {
+                var bk = opSheets[bi];
+                for (int i = 0; i + 2 < bk.t.Count; i += 3)
+                {
+                    int ia = opId[off + bk.t[i]], ib = opId[off + bk.t[i + 1]], ic = opId[off + bk.t[i + 2]];
+                    if (ia < 0 || ib < 0 || ic < 0 || ia == ib || ib == ic || ia == ic) continue;
+                    for (int e = 0; e < 3; e++)
+                    {
+                        int u = e == 0 ? ia : e == 1 ? ib : ic, v = e == 0 ? ib : e == 1 ? ic : ia;
+                        long key = ((long)Mathf.Min(u, v) << 32) | (uint)Mathf.Max(u, v);
+                        opEdge[key] = opEdge.ContainsKey(key) ? -1L : ((long)bi << 40) | ((long)i << 2) | (uint)e;
+                    }
+                }
+                off += bk.v.Count;
+            }
+            int np = opPos.Count;
+            if (opStamp.Length < np) { opStamp = new int[np + np / 2]; opInGrid = new bool[np + np / 2]; opStampNow = 0; }
+            else System.Array.Clear(opInGrid, 0, np);
+            // the open edges' end vertices, by half-metre cell
+            foreach (var kv in opEdge)
+            {
+                if (kv.Value < 0) continue;
+                for (int end = 0; end < 2; end++)
+                {
+                    int id = end == 0 ? (int)(kv.Key >> 32) : (int)(kv.Key & 0xffffffff);
+                    if (opInGrid[id]) continue;
+                    opInGrid[id] = true;
+                    var p = opPos[id];
+                    long gk = ((long)(Mathf.FloorToInt(p.x / OpGridM) + (1 << 20)) << 22) | (uint)(Mathf.FloorToInt(p.z / OpGridM) + (1 << 20));
+                    if (!opGrid.TryGetValue(gk, out var l)) opGrid[gk] = l = opPool.Count > 0 ? opPool.Pop() : new List<int>(8);
+                    l.Add(id);
+                }
+            }
+            // 3. an open edge that runs past another open edge's vertex is split there
+            int splits = 0;
+            foreach (var kv in opEdge)
+            {
+                if (kv.Value < 0) continue;
+                int bi = (int)(kv.Value >> 40), ti = (int)((kv.Value >> 2) & 0x3fffffffffL), e = (int)(kv.Value & 3);
+                long triKey = ((long)bi << 40) | (uint)ti;
+                if (opDone.Contains(triKey)) continue;
+                var bk = opSheets[bi];
+                int i0 = bk.t[ti + e], i1 = bk.t[ti + (e + 1) % 3], i2 = bk.t[ti + (e + 2) % 3];
+                Vector3 A = bk.v[i0], B = bk.v[i1];
+                float dx = B.x - A.x, dz = B.z - A.z, len2 = dx * dx + dz * dz; if (len2 < 0.004f * 0.004f) continue;
+                float len = Mathf.Sqrt(len2);
+                int idA = (int)(kv.Key >> 32), idB = (int)(kv.Key & 0xffffffff);
+                opCuts.Clear();
+                if (++opStampNow > 2000000000) { System.Array.Clear(opStamp, 0, opStamp.Length); opStampNow = 1; }
+                int steps = Mathf.Max(1, Mathf.CeilToInt(len / OpGridM));
+                for (int s = 0; s <= steps; s++)
+                {
+                    float f = (float)s / steps; float px = A.x + dx * f, pz = A.z + dz * f;
+                    int gx = Mathf.FloorToInt(px / OpGridM), gz = Mathf.FloorToInt(pz / OpGridM);
+                    for (int ox = -1; ox <= 1; ox++)
+                        for (int oz = -1; oz <= 1; oz++)
+                        {
+                            long gk = ((long)(gx + ox + (1 << 20)) << 22) | (uint)(gz + oz + (1 << 20));
+                            if (!opGrid.TryGetValue(gk, out var l)) continue;
+                            for (int q = 0; q < l.Count; q++)
+                            {
+                                int id = l[q]; if (id == idA || id == idB || opStamp[id] == opStampNow) continue;
+                                opStamp[id] = opStampNow;
+                                var P = opPos[id];
+                                float t = ((P.x - A.x) * dx + (P.z - A.z) * dz) / len2;
+                                if (t * len < 0.002f || (1f - t) * len < 0.002f) continue;
+                                float ex = A.x + dx * t - P.x, ez = A.z + dz * t - P.z;
+                                if (ex * ex + ez * ez > OpOnEdgeM * OpOnEdgeM) continue;
+                                if (Mathf.Abs(A.y + (B.y - A.y) * t - P.y) > OpOnEdgeYM) continue;
+                                opCuts.Add((t, id));
+                            }
+                        }
+                }
+                if (opCuts.Count == 0) continue;
+                opCuts.Sort((p, q) => p.t.CompareTo(q.t));
+                opDone.Add(triKey);
+                Vector2 uA = bk.uv[i0], uB = bk.uv[i1];
+                int prev = i0;
+                for (int c = 0; c < opCuts.Count; c++)
+                {
+                    int ni = bk.v.Count; float t = opCuts[c].t;
+                    bk.v.Add(opPos[opCuts[c].id]); bk.uv.Add(Vector2.LerpUnclamped(uA, uB, t));
+                    if (bk.col != null) bk.col.Add(bk.col[i0]);
+                    if (bk.fac != null) bk.fac.Add(Vector4.LerpUnclamped(bk.fac[i0], bk.fac[i1], t));
+                    if (c == 0) { bk.t[ti + e] = i0; bk.t[ti + (e + 1) % 3] = ni; bk.t[ti + (e + 2) % 3] = i2; }
+                    else { bk.t.Add(prev); bk.t.Add(ni); bk.t.Add(i2); }
+                    prev = ni; OpNewVerts++;
+                }
+                bk.t.Add(prev); bk.t.Add(i1); bk.t.Add(i2);
+                splits++; OpSplitTris++;
+            }
+            return splits;
         }
     }
 }
