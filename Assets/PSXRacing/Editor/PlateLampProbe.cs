@@ -226,8 +226,8 @@ namespace PSXRacing.EditorTools
 
         static readonly string[] EyeCars =
         {
-            "rx7_fd_93", "hatch_83_popup", "roadster_na_popup", "midship_coupe", "rotary_coupe_87", "fastback_96",
-            "fixed_roof_99", "nissan_180sx", "civic_eg", "fullsize_taxi", "gtr_99", "crown_victoria",
+            "rx7_fd_93", "midship_coupe", "roadster_na_popup", "fixed_roof_99", "hatch_83_popup", "civic_eg",
+            "fullsize_taxi",
         };
 
         /// <summary>The player's car on the Lake Lure road as the game builds it (CarBody), each shell in turn: the
@@ -237,6 +237,9 @@ namespace PSXRacing.EditorTools
         {
             string outDir = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots", "cars1219");
             Directory.CreateDirectory(outDir);
+            // the PC build draws the HD car tier (its mipped lamp maps); the editor only with PSX_CAR_HD=1
+            System.Environment.SetEnvironmentVariable("PSX_CAR_HD", "1");
+            CarLights.ForgetLampMaps();
             var def = System.Array.Find(TrackCatalog.All, d => d.id == "LakeLure");
             if (def == null || !PSXScreenshotTool.Open(def, out var cam, out var player)) { Debug.LogError("[CARS1219] LakeLure did not open"); return; }
             foreach (var cv in Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None)) cv.enabled = false;
@@ -263,6 +266,8 @@ namespace PSXRacing.EditorTools
                     body.Apply(cdef, 0);
                     PSXTexDecode.StampTree(player);
                     CarMatMask.Apply(cdef);
+                    { var lm = CarLights.LampMapFor(cdef.key); var bm = body.bodyFilter != null ? body.bodyFilter.GetComponent<Renderer>()?.sharedMaterial : null;
+                      log.AppendLine($"  {key}: lamp map {(lm != null ? lm.width + "x" + lm.height + " mips " + lm.mipmapCount : "none")} HD {(bm != null ? CarHD.Diag(bm) : "-")}"); }
                     foreach (var (hour, view, brake, tag) in new[]
                     {
                         (TimeOfDay.Dusk, ChaseCamera.View.Hood, true, "hood_dusk_brake"),
@@ -278,6 +283,7 @@ namespace PSXRacing.EditorTools
                             bool chase = view == ChaseCamera.View.Chase;
                             PlateLamps.On = !chase || nu;
                             StreetLights.AimedTailLamps = chase || nu;
+                            CarLights.LampMapMip0 = chase || nu;
                             lights.PreviewBuild(true, brake);
                             Vector3 eye; Quaternion look; float fov, shift = 0f;
                             if (chase)
@@ -324,6 +330,7 @@ namespace PSXRacing.EditorTools
             {
                 PlateLamps.On = keepPlate;
                 StreetLights.AimedTailLamps = true;
+                CarLights.LampMapMip0 = true;
                 CarDotsShots.W = kw; CarDotsShots.H = kh;
                 cam.ResetProjectionMatrix();
             }

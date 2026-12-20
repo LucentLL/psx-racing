@@ -1332,8 +1332,15 @@ namespace PSXRacing
         /// grid; the fifth car back is a pair of lens sprites and no beam,
         /// which nobody has ever seen from the driver's seat.
         /// </summary>
+        /// <summary>CARS-1219 (slide 2): the lamp control map read at mip 0 only (PSXLampMap.cginc PSX_LAMPMAP) - the HD
+        /// tier's mipped map bled the tail lamps' red onto the pop-up pods beside them on the atlas. LAB "lampmapmip0";
+        /// PSX_LAMPMAP_MIP0=0 = as PC132.</summary>
+        public static bool LampMapMip0 = System.Environment.GetEnvironmentVariable("PSX_LAMPMAP_MIP0") != "0";
+        static readonly int LampMip0Id = Shader.PropertyToID("_PSXLampMip0");
+
         public static void PushGlobals()
         {
+            Shader.SetGlobalFloat(LampMip0Id, LampMapMip0 ? 1f : 0f);
             int n = 0;
             ownSlotA = ownSlotB = -1;
             if (lightsOn)

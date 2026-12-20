@@ -1358,7 +1358,7 @@ Shader "PSX/CarPaint"
                 // both inputs are 0 and its pixels are the paint's, bit for bit.
                 if (_RunningLights > 0.001 || _Brake > 0.001)
                 {
-                    float4 lampM = tex2D(_LightMask, i.uvw.xy / i.uvw.z);
+                    float4 lampM = PSX_LAMPMAP(_LightMask, i.uvw.xy / i.uvw.z);
                     // A lens variant's body keeps what its covers do not take.
                     float layer = saturate(_LensLayer);
                     float3 lampE = PSXLampRear(lampM.rg, tex.rgb, _RunningLights, _Brake) * (1.0 - LENS_REAR_SHARE * layer);

@@ -51,6 +51,15 @@
 #define LENS_HEAD_SHARE      0.25   // of the scatter, onto a headlamp cover
 #define LENS_REAR_SHARE      0.20   // of the rear emission, onto a tail cover
 
+// THE MAP IS READ AT ITS OWN TEXELS (CARS-1219, owner 12-19 slide 2: "brake lights on headlights", the raised pop-up
+// pods glowing red in the hood view). The map is a mask of lamp ROLES in the body atlas. The HD tier's map (CarHD, PC) is
+// mipped and trilinear: at a grazing angle, or far off, the GPU reads a smaller mip in which a tail lamp's red texels
+// have bled across the atlas onto the islands beside them - the FD's and the midship coupe's pods lie 5-6 texels (of
+// 512) from the tail-lamp texels - so the pods lit as brake lamps. With _PSXLampMip0 (LAB "lampmapmip0", CarLights
+// pushes it) the map is read at mip 0 only: a texel lights only where the artist painted a lamp.
+float _PSXLampMip0;
+#define PSX_LAMPMAP(tex, uv) (_PSXLampMip0 > 0.5 ? tex2Dlod(tex, float4((uv), 0.0, 0.0)) : tex2D(tex, (uv)))
+
 /// The rear lamps (running/brake) at one texel, before any lens split.
 /// DAYTIME BRAKING (owner, 2026-11-01: "Braking during day should use running
 /// light texture, because brake light texture is too bright during day"):
