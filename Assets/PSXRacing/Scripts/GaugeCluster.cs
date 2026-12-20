@@ -800,7 +800,7 @@ namespace PSXRacing
             }
             else
             {
-                size = r * 0.30f;
+                size = r * 0.32f;   // his boxes; the largest that clears both rims (CheckLampsClear, Life1219Shots)
                 float x0 = tachPos.x + r * 1.40f, cy = tachPos.y;
                 at[(int)WarningLamps.Lamp.Temp] = new Vector2(x0 - r * 0.42f, cy + r * 0.84f);
                 at[(int)WarningLamps.Lamp.Oil] = new Vector2(x0, cy + r * 0.84f);
