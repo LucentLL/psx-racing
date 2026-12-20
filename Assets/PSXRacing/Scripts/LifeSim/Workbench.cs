@@ -289,7 +289,7 @@ namespace PSXRacing.LifeSim
             else if (DamageHomes.DealerOnly(f.id)) e.stall = "Dealer parts only";
             else if (sub != null && !Inspection.Reachable(sub, acc)) e.stall = Refusal(sub, acc);
             else if (k + StallGap < e.stepNeed)
-                e.stall = "This step needs " + Inspection.Name(c) + " " + (e.stepNeed - StallGap) + " to try";
+                e.stall = "Needs " + Inspection.Name(c) + " " + (e.stepNeed - StallGap) + " to try";
             else if ((job == null || !job.partInHand) && s.money < e.partCost)
                 e.stall = "No part: it costs " + MenuKit.Money(e.partCost);
 

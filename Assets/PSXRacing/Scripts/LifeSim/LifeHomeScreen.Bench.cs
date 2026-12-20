@@ -239,7 +239,10 @@ namespace PSXRacing.LifeSim
                 var job = r.est.repair ? Workbench.JobFor(car, r.est.fault.id) : null;
                 if (job != null)
                 {
-                    BenchButton("CONTINUE REPAIR", x, btnY, bw, btnH, () => BenchRepair(car), new Color(0.16f, 0.30f, 0.34f, 1f));
+                    // The next step's odds first: nothing is spent from here.
+                    BenchButton("NEXT STEP >", x, btnY, bw, btnH, () =>
+                    { benchRoll = null; benchFaultId = job.faultId; focusAfterRebuild = "CONTINUE REPAIR"; Rebuild(); },
+                        new Color(0.16f, 0.30f, 0.34f, 1f));
                     BenchButton("STOP HERE", x + bw + 10f, btnY, bw, btnH, () =>
                     {
                         benchRoll = null; benchFaultId = job.faultId;
@@ -352,7 +355,7 @@ namespace PSXRacing.LifeSim
             // A repair: the next step's odds.
             var est = Workbench.ForRepair(S, car, fix);
             var j = est.job;
-            BLine(Fit(skillWords + ", step " + est.stepNo + "/" + est.steps + " needs " + est.stepNeed), x, w, ref y);
+            BLine(Fit(Inspection.Name(inspectComp) + " " + Mathf.FloorToInt(k) + " " + Workbench.SkillWord(k) + ", step " + est.stepNo + "/" + est.steps + " needs " + est.stepNeed), x, w, ref y);
             bool inHand = j != null && j.partInHand;
             BLine(Fit("Part " + MenuKit.Money(est.partCost) + (inHand ? ": on the bench" : ": bought at the start") +
                       (est.sub != null && est.sub.underside ? ", car " + (acc.raise == Toolbox.Raise.Ground ? "down" : "up") : "")),
@@ -395,7 +398,7 @@ namespace PSXRacing.LifeSim
             var r = Workbench.DoRepairStep(S, car, f);
             benchRoll = r;
             LifeSimManager.Save();
-            focusAfterRebuild = Workbench.JobFor(car, f.id) != null ? "CONTINUE REPAIR" : "OK";
+            focusAfterRebuild = Workbench.JobFor(car, f.id) != null ? "NEXT STEP >" : "OK";
             Rebuild();
         }
 
