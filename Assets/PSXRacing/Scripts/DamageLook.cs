@@ -75,6 +75,10 @@ namespace PSXRacing
             /// RL, RR: 1/3, 2/3, 1) and its seed.</summary>
             public Vector4 rash, rashSeed;
             public bool frontGlass, rearGlass;
+            /// <summary>DAMAGE-1219 (DamageSides): the side the roof and glass were struck on
+            /// (-1 left, 1 right, 0 both or square from above; the roof dent leans to it).</summary>
+            public float roofSide;
+            public bool roofAny;
             public bool Any => zones != Vector4.zero || roof > 0f || lampOut != 0 || panes != Vector4.zero;
         }
         public Look Now;
@@ -175,9 +179,9 @@ namespace PSXRacing
                 if (z == DamageModel.ZFront) { if (a >= k.zones.x) k.biasF = side; k.zones.x = Mathf.Max(k.zones.x, a); }
                 else if (z == DamageModel.ZRear) { if (a >= k.zones.y) k.biasR = side; k.zones.y = Mathf.Max(k.zones.y, a); }
                 else if (z == DamageModel.ZSide) { if (side <= 0) k.zones.z = Mathf.Max(k.zones.z, a); if (side >= 0) k.zones.w = Mathf.Max(k.zones.w, a); }
-                else if (z == DamageModel.ZRoof) k.roof = Mathf.Max(k.roof, a);
+                else if (z == DamageModel.ZRoof) { k.roof = Mathf.Max(k.roof, a); RoofSide(ref k, side); }
             }
-            else if (id == DamageModel.GlassId) k.roof = Mathf.Max(k.roof, a);
+            else if (id == DamageModel.GlassId) { k.roof = Mathf.Max(k.roof, a); RoofSide(ref k, side); }
             else if (id == DamageModel.LampId)
             {
                 int bit = (zone == DamageModel.ZRear ? 4 : 1) << (side > 0 ? 1 : 0);
@@ -185,6 +189,14 @@ namespace PSXRacing
             }
             else if (id == DamageModel.RadiatorId) k.radStage = Mathf.Max(k.radStage, stage);
             else if (id == SrsBag.Id) k.bags = Mathf.Max(k.bags, Mathf.Max(1, Mathf.RoundToInt(mag)));
+        }
+
+        /// <summary>DAMAGE-1219: the roof dent leans to the side it was struck on; both sides (or square) = level.</summary>
+        static void RoofSide(ref Look k, int side)
+        {
+            if (!DamageSides.On) return;
+            if (!k.roofAny) { k.roofAny = true; k.roofSide = side; }
+            else if (k.roofSide != side) k.roofSide = 0f;
         }
 
         /// <summary>The look of a set of rows: the car's own, then this drive's.</summary>
@@ -256,7 +268,7 @@ namespace PSXRacing
         static bool Same(Look a, Look b) =>
             a.zones == b.zones && a.roof == b.roof && a.biasF == b.biasF && a.biasR == b.biasR && a.lampOut == b.lampOut &&
             a.panes == b.panes && a.hitW == b.hitW && a.hitX == b.hitX && a.hitL == b.hitL && a.hitT == b.hitT &&
-            a.rash == b.rash && a.rashSeed == b.rashSeed;
+            a.rash == b.rash && a.rashSeed == b.rashSeed && a.roofSide == b.roofSide;
 
         // ================= the body and the lenses (PSX/CarPaint) =================
         public static readonly int OnId = Shader.PropertyToID("_PSXDmgOn"), AId = Shader.PropertyToID("_PSXDmgA"),
@@ -343,7 +355,7 @@ namespace PSXRacing
             block.SetVector(FId, new Vector4(f.x, f.y, f.z, 1f / half.z));
             block.SetVector(RId, new Vector4(rt.x, rt.y, rt.z, 1f / half.x));
             block.SetVector(UId, new Vector4(up.x, up.y, up.z, 1f / half.y));
-            block.SetVector(CId, new Vector4(cB.x, cB.y, cB.z, 0f));
+            block.SetVector(CId, new Vector4(cB.x, cB.y, cB.z, now.roofSide));   // w: DAMAGE-1219 the roof's struck side
             int lo = now.lampOut;
             block.SetVector(LampOutId, new Vector4(lo & 1, (lo >> 1) & 1, (lo >> 2) & 1, (lo >> 3) & 1));
             DamageGlass.Write(block, now, on, half, cabin == default ? DamageGlass.Cabin(null, 1f, half) : cabin);   // round 2: the panes

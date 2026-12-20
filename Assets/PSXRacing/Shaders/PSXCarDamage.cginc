@@ -71,6 +71,8 @@ float4 DmgZones(float3 c, out float roof)
     float left = smoothstep(0.45, 0.85, -c.x) * doors;
     float right = smoothstep(0.45, 0.85, c.x) * doors;
     roof = smoothstep(0.22, 0.48, c.y) * _PSXDmgB.x;
+    // DAMAGE-1219 (_PSXDmgC.w, DamageLook.Look.roofSide): a roof edge struck on one side dents that side
+    if (abs(_PSXDmgC.w) > 0.5) roof *= saturate(1.3 - abs(c.x - _PSXDmgC.w) * 0.85);
     return float4(nose * _PSXDmgA.x, tail * _PSXDmgA.y, left * _PSXDmgA.z, right * _PSXDmgA.w) * low;
 }
 
