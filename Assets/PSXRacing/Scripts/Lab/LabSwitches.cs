@@ -1090,6 +1090,13 @@ namespace PSXRacing
                 look = "At home: MY CARS, INVENTORY, COMPUTER (city map, web pages) and PHONE. OLD: STORED WHEELS and NEWS tabs.",
                 env = new[] { "PSX_HOMEMENU" }, members = new[] { "LifeSim.HomeMenu.On" },
             });
+            // INSPECT-1220 (owner 12-20, slides 7-10): one inspection screen, skill rolls shown openly; live (read at every page build)
+            Register(new LabRow
+            {
+                id = "inspectbench", group = LabGroup.Tapes, name = "INSPECT: ONE SCREEN + ODDS", when = LabWhen.Now,
+                look = "INSPECT a car: the car stays on screen with the 8 systems beside it; a part shows skill, chance, time and risk, then the roll. OLD: two pages and a pager.",
+                env = new[] { "PSX_INSPECT_BENCH" }, members = new[] { "LifeSim.Workbench.On" },
+            });
             // THE DEALER'S SITE WITH PICTURES (owner, 2026-12-14; round MENUS-1214 part B).
             Register(new LabRow
             {

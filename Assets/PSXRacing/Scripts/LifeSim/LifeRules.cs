@@ -2144,6 +2144,17 @@ namespace PSXRacing.LifeSim
             }
         }
 
+        /// <summary>INSPECT-1220: a fault repair the player finished on the bench
+        /// (Workbench) - the same three things a finished DIY job in pendingParts does.</summary>
+        public static void FinishFaultRepair(LifeState s, OwnedCar car, CarFault f)
+        {
+            if (s == null || car == null || f == null) return;
+            AddToStat(car, f.stat, f.add);
+            car.faults.RemoveAll(x => x.id == f.id);
+            if (f.id == "cooling_fail") CoolingModel.RenewNamedParts(car);
+            s.calendarLog.Add(LogDate(s.day) + ": " + f.label + " repaired on the bench");
+        }
+
         /// <summary>
         /// Resolve every job whose BLOCK has come. Called from the Rollover
         /// pipeline and from every other place the clock moves (a spent block,

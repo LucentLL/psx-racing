@@ -303,6 +303,10 @@ namespace PSXRacing.LifeSim
 
         // === Skills ===
         public float mechSkill;
+        /// <summary>INSPECT-1220: mechanical skill per system, Inspection.Order's
+        /// order (engine .. body). ADDED: an old save reads back empty and every
+        /// system starts at <see cref="mechSkill"/> (Workbench.Skill).</summary>
+        public List<float> sysSkill = new List<float>();
 
         /// <summary>Tool ids the player has bought (see Toolbox). Starter tools
         /// are NOT listed — they are owned by definition, so an old save with no
@@ -624,6 +628,12 @@ namespace PSXRacing.LifeSim
         public List<string> inspectedSubs = new List<string>();
         /// <summary>Day the free look at the garage floor was taken.</summary>
         public int floorCheckedDay = -1;
+        /// <summary>INSPECT-1220 (Workbench): minutes of work left in the block the
+        /// bench has bought. ADDED, 0 in an old save = the next piece of work buys a block.</summary>
+        public int benchLeft;
+        /// <summary>INSPECT-1220: repairs the player has under way on this car, step by
+        /// step (Workbench). ADDED, empty in an old save.</summary>
+        public List<BenchJob> benchJobs = new List<BenchJob>();
         /// <summary>Day a mechanic or dealer last inspected this car. Paid
         /// inspections used to reveal faults without leaving any mark on the
         /// car, which meant the save had no record that anyone had ever looked
