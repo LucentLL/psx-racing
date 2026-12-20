@@ -4625,7 +4625,7 @@ namespace PSXRacing.City
             // (ROADS-1220, PSX_CITY_ONEPAVE) PAINT FROM THE LANES, first rule: a two-way side road clipped onto its host has no
             // lane of its own yet while its pavement lies against the host's; its lines begin at the first section clear of
             // it, square to itself (they ran into the host's edge line and ended in a sliver along the slanting clip)
-            if (OnePaveOn && c.clippedIn && !e.oneway && !e.link) { into.Clear(); OpBranchNoLines++; return; }
+            if (OnePaveOn && OpBranchOn && c.clippedIn && !e.oneway && !e.link) { into.Clear(); OpBranchNoLines++; return; }
             if (RoadSurfaceOn) JunctionMeasures.DropKerbEdgeLines(e, c.s, lay, into);   // (road-surface round 2) the measure's edge kind
             // (cityinteg 11-11) a curbed side paints no edge line (Curbs2.cs CurbNoEdgeLines)
             if (noEdge != 0)
@@ -4789,7 +4789,7 @@ namespace PSXRacing.City
                         // THE SURFACE RULE AT A BRANCH: while its pavement lies against its host's (its inner edge moved onto the
                         // host's: the clip), it wears the host's surface; its own begins at the first section clear of it, on a
                         // line square to itself (it changed age along the slanting clip line)
-                        if (!surfConc && (A.clippedIn || B.clippedIn))
+                        if (OpBranchOn && !surfConc && (A.clippedIn || B.clippedIn))
                         {
                             int hb = (A.s + B.s) * 0.5f < e.length * 0.5f ? (trims.branchA != null ? trims.branchA[ei] : -1) : (trims.branchB != null ? trims.branchB[ei] : -1);
                             if (hb >= 0 && hb < map.edges.Length) { opSurf = (int)SurfaceOf(map.edges[hb], false); OpBranchSpans++; }
@@ -4800,7 +4800,7 @@ namespace PSXRacing.City
                     }
                     int strips = EmitRibbon(bk, tm, e, A, B, v0, v1);
                     opPlain = null; opLapA = opLapB = true;
-                    if (tm.tap != null)
+                    if (tm.tap != null && !(OnePaveOn && !surfConc))   // (ROADS-1220) a one-surface span's strips lie in two buckets: the tap's row of quads does not describe it (the line gate does not read these spans yet)
                         tm.tap.spans.Add(new RoadTap.Span { slot = (int)RoadSlot(e, surfConc), bucketV = firstV, edge = e.index, sA = A.s, sB = B.s,
                                                              flagsA = TapFlags(A), flagsB = TapFlags(B), strips = strips });
 

@@ -49,6 +49,11 @@ namespace PSXRacing.City
         public const float OpGrainScale = 4f;
         /// <summary>Spans of a clipped branch laid in their host's surface since the editor started.</summary>
         public static int OpBranchSpans, OpBranchNoLines;
+        /// <summary>PSX_CITY_ONEPAVE_BRANCH=1 (default OFF, NOT part of the first cut): two rules for a branch clipped onto its
+        /// host - it wears the host's surface while it lies against it, and a two-way one paints no line there. Tried on
+        /// 12-20 and taken out of the default: at a roundabout the host's dark asphalt then reaches out along every arm
+        /// in a wedge, and a long shallow branch loses its lines for 30 m. They need the junction's outline (stage 2).</summary>
+        public static bool OpBranchOn = System.Environment.GetEnvironmentVariable("PSX_CITY_ONEPAVE_BRANCH") == "1";
         /// <summary>A column span's 2 mm reach past its section (ColumnOverlapM): with the switch on only at an end whose next
         /// span is another tile's (no weld across a tile border); inside a tile the spans end ON the section and the weld
         /// gives the two rows one set of vertices.</summary>
