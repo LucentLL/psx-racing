@@ -74,8 +74,23 @@ namespace PSXRacing.EditorTools
             worldPath = path;
             // (ALIGN-1217) a side road laid whole from <pre>_side.json has its mouth there: only the drives too small for
             // that file keep this one's short mouths
+            if (world.stage == StagePrefix && world.roads != null && WorldSwitch("PSX_WORLDROADS_ONLINE")) WorldRoadsOnLine();
             if (sideRoads != null && world.stage == StagePrefix && world.roads != null)
-                world.roads = Array.FindAll(world.roads, r => !sideRoads.Exists(q => Mathf.Abs(q.r.st - r.st) < 10f && q.r.side == -r.side || q.joined && Mathf.Abs(q.r.st2 - r.st) < 10f && q.r.side2 == -r.side));
+            {
+                int before = world.roads.Length;
+                // (stage-1219) the same road is the same PLACE: a world road whose mouth lies within 8 m of a side road's own
+                // first or last point is that road, whatever side its old bake wrote (PSX_WORLDROADS_ONLINE=0: as before)
+                bool Same(WorldRoad r, SideRoad q)
+                {
+                    if (!WorldSwitch("PSX_WORLDROADS_ONLINE") || r.xz == null || r.xz.Length < 2 || q.r.xz == null || q.r.xz.Length < 2) return false;
+                    int L = q.r.xz.Length;
+                    float d0 = new Vector2(q.r.xz[0] - r.xz[0], q.r.xz[1] - r.xz[1]).magnitude;
+                    float d1 = new Vector2(q.r.xz[L - 2] - r.xz[0], q.r.xz[L - 1] - r.xz[1]).magnitude;
+                    return d0 < 8f || (q.joined && d1 < 8f);
+                }
+                world.roads = Array.FindAll(world.roads, r => !sideRoads.Exists(q => Same(r, q) || Mathf.Abs(q.r.st - r.st) < 10f && q.r.side == -r.side || q.joined && Mathf.Abs(q.r.st2 - r.st) < 10f && q.r.side2 == -r.side));
+                Log($"Stage world roads (stage-1219): {before - world.roads.Length} of {before} are side roads laid whole from the side file, {world.roads.Length} short drives keep their own mouths.");
+            }
             int carved = 0;
             if (WorldSwitch("PSX_LURE_WATER") && world.carve != null && world.carve.idx != null && demNear != null)
                 for (int k = 0; k < world.carve.idx.Length; k++)
@@ -91,6 +106,54 @@ namespace PSXRacing.EditorTools
             Log($"Stage world street bench: {benched} near cells lowered to the road beside downtown Lake Lure and Chimney Rock's Main Street.");
             Log($"Stage world: {Path.GetFileName(path)} - {(world.buildings?.Length ?? 0)} buildings, {(world.roads?.Length ?? 0)} side roads, " +
                 $"lake at {world.lakeLevelM:0.0} m, river {(world.river?.y?.Length ?? 0)} stations; {carved} near cells carved under the river.");
+        }
+
+        /// <summary>
+        /// (STAGE-1219, the owner's slide 3: "stretched asphalt, and short/angular guard rails that were supposed to be fixed
+        /// already") A WORLD ROAD'S SIDE AND STATION FROM ITS OWN LINE. The world file's roads carry the side and the metre of
+        /// the route they meet as its bake wrote them; for many Lake Lure roads that side is not the one their own line lies
+        /// on (the build log counts them). The dedupe against the side file matched by that side, so each such road was laid
+        /// TWICE (its whole road from the side file and the world file's stub, at another scale of asphalt, over it), its rail
+        /// gap (LureMouthGaps, InWorldMouth) opened on the far side of the road where nothing meets it - a short piece of rail
+        /// left between two gaps - and its mouth's ground bench and pole keep-out on that far side. Here: the first point of
+        /// its line more than a road's half width out from the race road tells the side, its foot the metre.
+        /// PSX_WORLDROADS_ONLINE=0: as the file says.
+        /// </summary>
+        static void WorldRoadsOnLine()
+        {
+            float half = RoadWidth * 0.5f; int sides = 0, moved = 0; float most = 0f;
+            foreach (var r in world.roads)
+            {
+                if (r.xz == null || r.xz.Length < 4) continue;
+                for (int i = 0; i + 1 < r.xz.Length; i += 2)
+                {
+                    if (!StageCorridor(r.xz[i], r.xz[i + 1], half + 25f, out RoadFoot f)) break;
+                    if (f.d < half + 1.5f) continue;
+                    int bake = f.side > 0f ? -1 : 1;              // the bake's +1 is LEFT
+                    if (bake != r.side) { r.side = bake; sides++; }
+                    // the metre where it meets: the foot of its first point (on the race road's edge or inside it)
+                    if (StageCorridor(r.xz[0], r.xz[1], half + 25f, out RoadFoot f0))
+                    {
+                        float st = (f0.s0 + (f0.s1 == f0.s0 + 1 ? f0.t : 0f)) * Spacing;
+                        if (Mathf.Abs(st - r.st) > 2f) { moved++; most = Mathf.Max(most, Mathf.Abs(st - r.st)); r.st = st; }
+                    }
+                    break;
+                }
+            }
+            int sideOff = 0;
+            if (sideRoads != null)
+                foreach (var q in sideRoads)
+                {
+                    var xz = q.r.xz; if (xz == null || q.r.cont != 0) continue;
+                    for (int i = 0; i + 1 < xz.Length; i += 2)
+                    {
+                        if (!StageCorridor(xz[i], xz[i + 1], half + 25f, out RoadFoot f)) break;
+                        if (f.d < half + 1.5f) continue;
+                        if ((f.side > 0f ? 1 : -1) != q.r.side) sideOff++;
+                        break;
+                    }
+                }
+            Log($"Stage world roads on the line (stage-1219): the side file's own sides disagree with their line on {sideOff} of {sideRoads?.Count ?? 0} roads; {sides} of {world.roads.Length} world-file sides taken from their own line (the file had the other side), {moved} stations moved by more than 2 m (at most {most:0.0} m) (PSX_WORLDROADS_ONLINE).");
         }
 
         /// <summary>The stretches that are a STREET, not a mountain road: downtown

@@ -804,6 +804,7 @@ Shader "PSX/Lit"
             float4 _PSXFolLight;    // x the shade's light (sky and bounce) on a leaf, y the sun's, z the crown's own shade (its leaf density), as shares of PSXLeafLight's own, w the sun a leaf in a leaf's shadow keeps
             float4 _PSXFolShade;    // x the near shadow map's say over the crown's own shade, y the warmth of a sunlit wood's shade, z a gold leaf's green share, w how far the crowns have turned at the peak
             float _PSXFolWrap;      // how far the sun reaches round a crown (its leaves are no solid ball: flecks of it come through to the side turned away)
+            float _PSXShellFoldOld; // (stage-1219, LAB row "shellfold") 1 = OLD: a shell vertex nearer than the rise or past the reach went to its chunk's origin
             float4 _LeafMean, _LeafHue;
             float _HorizonShell;
             #define FOL_LW          float3(0.2126, 0.7152, 0.0722)
@@ -1961,7 +1962,12 @@ Shader "PSX/Lit"
                     // flecks, at full width they lay on it as stripes; color.r 0 = land under a lake, where none stand)
                     folLift = v.color.a * FOL_SHELL_TOP - (1.0 - folR * v.color.r) * (FOL_SHELL_TOP + 2.0);
                     v.vertex.y += folLift;
-                    if (_PSXFol.x < 0.5 || folR < 0.01) v.vertex.xyz = float3(0.0, 0.0, 0.0);
+                    // (stage-1219, the owner's slide 3 at Bat Cave and slide 1's far streaks) a vertex folded alone went to the
+                    // chunk's ORIGIN while the others of its triangle stood: a triangle across the rise (1.4 km) or the reach
+                    // was drawn from 0,0,0 of its chunk - a huge flat dark sheet from under the land up to the crowns. Folded
+                    // now where it stands, sunk under its land by the lift above (folR 0: 1.5-15.5 m down): a triangle across
+                    // the line stays under the land. The whole mesh still goes to one point when the look is off.
+                    if (_PSXFol.x < 0.5 || (folR < 0.01 && _PSXShellFoldOld > 0.5)) v.vertex.xyz = float3(0.0, 0.0, 0.0);
                 }
             #ifdef PSX_LODFADE
                 {
