@@ -373,6 +373,10 @@ void PSXWheelRash(inout float3 albedo, float3 bpos, float3 bnrm, float2 uv, floa
             float2 d3 = e * 0.045;
             float t3 = step(0.25, GlsIsGlass(PSX_CAR_TAP(uv + uvx * dot(ix, d3) + uvy * dot(iy, d3), uvx, uvy)));
             lip = max(lip, t3 * lerp(0.55, 0.9, amt));
+            // ...and by the wheel's own shape, whatever the sheet's layout: a wheel whose rim and tyre
+            // sit apart in its UVs found no rubber beside the rim (the owner's Supra: tyres scuffed, rims
+            // clean). The rim's outer ring - past half the tyre's radius - is the lip a kerb or a wall meets.
+            lip = max(lip, smoothstep(R * 0.46, R * 0.54, rho) * lerp(0.6, 0.95, amt));
             float3 col = lerp(albedo, float3(0.93, 0.93, 0.91), smoothstep(0.45, 0.70, streak));
             col = lerp(col, float3(0.20, 0.20, 0.19), (1.0 - smoothstep(0.28, 0.50, streak)) * 0.9);
             albedo = lerp(albedo, col, lip * cover);
