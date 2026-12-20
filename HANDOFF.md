@@ -1,4 +1,28 @@
-# BLACK-1220 12-20 (`black-1220`, PUSHED, not merged, not built): the black sheets over Lake Lure (slide 1 of 12-20, slide 3 of 12-19)
+# BLACK-1220 round 2 12-20: the general rule (StaticBatchGuard) and the twelve-stage census
+- **What the census found (play mode, all twelve stage scenes; Lake Lure is PC133's own scene, copied from PSXLab):** a 16-bit mesh
+  never joins a batch over 65,535 vertices. Unity splits those at 64k (the largest is 63,968 at Gillespie Gap). The ONE batch over
+  65,535 anywhere is Lake Lure's `Combined Mesh (root: scene) 62`: 120,798 vertices, with UInt16 indices, holding ONE renderer, the town
+  `Furniture`. Its own mesh is 32-bit (over 65,535 vertices). Unity put that one mesh into a batch with 16-bit indices, so the indices wrap.
+- **Rule:** `Editor/StaticBatchGuard.cs` (IProcessSceneWithReport) runs on every scene the player build takes and on every scene loaded
+  in play mode. A renderer whose mesh is over 65,535 vertices keeps every static flag except BatchingStatic. It was alone in its batch,
+  so the draw count does not change. One place, no scene rebuild. `PSX_BATCHGUARD=0` = old. The stage/circuit builder logs
+  `STATIC BATCH CHECK: PASS/FAIL ...` before saving each scene (FAIL when the guard is off and such a mesh is flagged static).
+  Chosen over 32-bit for every static mesh (no help: the fault mesh was already 32-bit) and over BatchingStatic off for every merged mesh
+  (that would break up 18-62 working batches a stage).
+- **Since when:** town meshes have been static since a29fefae (11-16, Lake Lure first cut). The furniture grew past 65,535 vertices with the
+  round poles and lanterns of lure-town round 2 (f42c6543, 12-06), made the default in PC104 (58eeec32, shipped 12-07). So most likely
+  every build since PC104 has shown it. That is inferred from the code; no old exe was run.
+- **Census, play mode, OLD | NEW (batches over 65,535):** LakeLure 1 | 0; ChimneyRock, BlueRidge, MtMitchell, BeechGap, BlowingRock,
+  LittleSwitzerland, SwissNC226A, GillespieGap, EmeraldIsle, LangstonBridge, AtlanticBeachBridge 0 | 0 (largest batch 63,999).
+  A 16-bit builder mesh in a batch over 65,535: 0 everywhere, OLD and NEW. In play the guard keeps 8 Lake Lure renderers out of
+  batching (Furniture, Town2B_18/19/28, Lawn_0/2/16/17, 87-141k v). Only Furniture had been batched. Draws at 1628 m (editor):
+  SetPass 256 -> 252, draw calls 368 -> 364 (the same within noise).
+  Census:  / . Sheet: 
+  (PC133's own scene in play: OLD band from the pole top, NEW gone). STILL WRONG in it: dusk light, not noon; the side road draws
+  MAGENTA in my sandbox (PC133's scene with my sandbox's materials; check it is not in PSXLab); a different random car.
+- **PC134 needs:** no scene rebuild for this fault (the guard acts on the player build). Rebuilding LakeLure/ChimneyRock for round 1's
+  TownEmit change is optional. The sandboxes' other ten scenes are from 12-17; the census used those, not PC133's copies.
+
 - **Reproduced in OLD from his eyes, in the editor in PLAY MODE only** (`Black1220Play`, silent): 784, 816, 840, 1628 and 2204 m of the FULL
   stage (his "10.84 km" is the distance still to go). 1628 m matches his 12-19 picture: the band starts at a pole top. Edit-mode frames
   (`Black1220Shots`; 81 chase frames from 0.4 to 2 km, also with StaticBatchingUtility and under D3D12) never show it. That is why
