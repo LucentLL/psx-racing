@@ -1699,6 +1699,7 @@ namespace PSXRacing.City
                 bool dash = ph < DWDash / DWPeriod;
                 float uL = dash ? uLineL : uPaveL, uR = dash ? uLineR : uPaveR;
                 float va = Mathf.Lerp(v0, v1, ta), vb = Mathf.Lerp(v0, v1, tb);
+                if (!dash && opPlain != null) OpPlainQuad(Vector3.Lerp(qAL, qBL, ta), Vector3.Lerp(qAL, qBL, tb), Vector3.Lerp(qAR, qBR, tb), Vector3.Lerp(qAR, qBR, ta)); else   // (ROADS-1220) the one surface
                 bk.Quad(Vector3.Lerp(qAL, qBL, ta), Vector3.Lerp(qAL, qBL, tb), Vector3.Lerp(qAR, qBR, tb), Vector3.Lerp(qAR, qBR, ta),
                     new Vector2(uL, va), new Vector2(uL, vb), new Vector2(uR, vb), new Vector2(uR, va));
                 quads++;
@@ -1828,6 +1829,7 @@ namespace PSXRacing.City
                     if (na - ca > 1e-3f || nb - cb > 1e-3f)
                     {
                         Vector3 a = P(ta, ca, out float ua), b = P(tb, cb, out float ub), c = P(tb, nb, out float uc), d = P(ta, na, out float ud);
+                        if (opPlain != null) OpPlainQuad(a, b, c, d); else   // (ROADS-1220) the one surface
                         bk.Quad(a, b, c, d, new Vector2(ua, va), new Vector2(ub, vb), new Vector2(uc, vb), new Vector2(ud, va));
                         quads++;
                     }
