@@ -807,8 +807,8 @@ namespace PSXRacing
                 at[(int)WarningLamps.Lamp.Battery] = new Vector2(x0 + r * 0.42f, cy + r * 0.84f);
                 at[(int)WarningLamps.Lamp.CheckEngine] = new Vector2(x0, cy + r * 0.36f);
                 at[(int)WarningLamps.Lamp.Brake] = new Vector2(x0, cy - r * 0.08f);
-                at[(int)WarningLamps.Lamp.Abs] = new Vector2(x0 - r * 0.45f, cy - r * 0.82f);
-                at[(int)WarningLamps.Lamp.Fuel] = new Vector2(x0 + r * 0.45f, cy - r * 0.82f);
+                at[(int)WarningLamps.Lamp.Abs] = new Vector2(x0 - r * 0.50f, cy - r * 0.84f);
+                at[(int)WarningLamps.Lamp.Fuel] = new Vector2(x0 + r * 0.50f, cy - r * 0.84f);
             }
             lamps = new WarningLamps.Row(transform, anchor, at, size, hideUnlit: touch);
         }
