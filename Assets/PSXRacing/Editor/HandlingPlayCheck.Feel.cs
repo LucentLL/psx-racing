@@ -64,6 +64,23 @@ namespace PSXRacing.EditorTools
             Object.Destroy(tex);
         }
         string wTag;
+        /// <summary>A front three-quarter view of the car (outside front corner), for the arch gaps.</summary>
+        void WSnapQuarter(string tag)
+        {
+            string dir = System.Environment.GetEnvironmentVariable("PSX_W_SNAP");
+            if (string.IsNullOrEmpty(dir) || car == null) return;
+            var go = new GameObject("W quarter cam");
+            var c = go.AddComponent<Camera>();
+            c.fieldOfView = 40f; c.nearClipPlane = 0.1f; c.farClipPlane = 3000f;
+            Vector3 at = car.transform.TransformPoint(new Vector3(0f, 0.55f, 0.3f));
+            go.transform.position = car.transform.TransformPoint(new Vector3(-4.2f, 1.1f, 5.6f));
+            go.transform.LookAt(at, Vector3.up);
+            System.IO.Directory.CreateDirectory(dir);
+            var tex = CarDotsShots.Render(c, null, false);
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, tag + ".png"), tex.EncodeToPNG());
+            Object.Destroy(tex);
+            Object.Destroy(go);
+        }
         readonly System.Collections.Generic.List<GameObject> posts = new System.Collections.Generic.List<GameObject>();
         /// <summary>Upright posts beside this lane (a vertical to read the lean against).</summary>
         void WPosts(float z0)
@@ -162,15 +179,24 @@ namespace PSXRacing.EditorTools
                 for (float t = 0f; t < 1.0f; t += step) { throttle = HoldThrottle(v80); yield return new WaitForFixedUpdate(); }
                 float st = 0.05f, sumG = 0f, sumPhys = 0f, sumShell = 0f, sumLean = 0f, sumLift = 0f; int nAvg = 0;
                 aud = 0; tot = 0; p0 = Puffs();
-                float maxUseC = 0f;
-                for (float t = 0f; t < 5f; t += step)
+                float maxUseC = 0f, held = 0f, camTilt = 0f, camShell = 0f; int nCam = 0;
+                bool cockpit = gWant > 0.6f;
+                for (float t = 0f; t < 6.5f; t += step)
                 {
                     st = Mathf.Clamp(st + (gWant - LatG()) * 0.25f * step, 0f, 1f);
                     steer = st; throttle = HoldThrottle(v80);
                     yield return new WaitForFixedUpdate();
                     tot++; if (Audible()) aud++;
                     if (gWant < 0.6f && Mathf.Abs(t - 4.5f) < step * 0.5f) WSnap(wTag + "_bend");
-                    if (t > 3.5f)
+                    if (cockpit && Mathf.Abs(t - 4.4f) < step * 0.5f) WSnapQuarter(wTag + "_quarter");
+                    if (cockpit && Mathf.Abs(t - 5.0f) < step * 0.5f) ChaseCamera.SetView(ChaseCamera.View.Cockpit);
+                    if (cockpit && t > 5.6f && cam != null)
+                    {
+                        camTilt += Mathf.Asin(Mathf.Clamp(cam.transform.right.y, -1f, 1f)) * Mathf.Rad2Deg; camShell += ShellRollDeg(); nCam++;
+                        if (Mathf.Abs(t - 6.2f) < step * 0.5f) WSnap(wTag + "_cockpit");
+                    }
+                    if (lean != null) held = Mathf.Max(held, lean.HubHeldM);
+                    if (t > 3.5f && t < 5.0f)
                     {
                         sumG += LatG(); sumPhys += PhysRollDeg(); sumShell += ShellRollDeg(); nAvg++;
                         sumLean += lean != null ? lean.LeanRollDeg : 0f;
@@ -185,7 +211,10 @@ namespace PSXRacing.EditorTools
                           " deg (" + (Mathf.Abs(sumPhys) / nAvg / Mathf.Max(0.05f, gAt)).ToString("0.0") + " deg/g), lean layer " + (sumLean / nAvg).ToString("+0.00;-0.00") +
                           ", DRAWN body " + (sumShell / nAvg).ToString("+0.00;-0.00") + " deg (" + (Mathf.Abs(sumShell) / nAvg / Mathf.Max(0.05f, gAt)).ToString("0.0") +
                           " deg/g), shell lifted " + (sumLift / nAvg * 100f).ToString("0.0") + " cm; tyre use " + (maxUseC * 100f).ToString("0") +
-                          "%; squeal " + (100f * aud / Mathf.Max(1, tot)).ToString("0") + "% of the time, smoke " + (Puffs() - p0) + " puffs\n");
+                          "%; squeal " + (100f * aud / Mathf.Max(1, tot)).ToString("0") + "% of the time, smoke " + (Puffs() - p0) + " puffs; drawn hub held under an arch max " +
+                          (held * 100f).ToString("0.0") + " cm" +
+                          (nCam > 0 ? "; COCKPIT horizon tilt " + (camTilt / nCam).ToString("+0.00;-0.00") + " deg against the body's " + (camShell / nCam).ToString("+0.00;-0.00") : "") + "\n");
+                if (cockpit) ChaseCamera.SetView(ChaseCamera.View.Chase);
             }
 
             // ---- 1b. a keyboard lane change at 100 km/h (full key 0.35 s each way, as test P) ----
@@ -195,7 +224,8 @@ namespace PSXRacing.EditorTools
                 drive = true; steer = 0f;
                 for (float t = 0f; t < 1.5f; t += step) { throttle = HoldThrottle(v100); yield return new WaitForFixedUpdate(); }
                 aud = 0; tot = 0; p0 = Puffs();
-                float pk = 0f, pkUse = 0f, pkSlide = 0f;
+                float pk = 0f, pkUse = 0f, pkSlide = 0f, pkCam = 0f;
+                ChaseCamera.SetView(ChaseCamera.View.Cockpit);
                 for (float t = 0f; t < 4f; t += step)
                 {
                     steer = t < 0.35f ? 1f : t < 0.7f ? -1f : 0f;
@@ -203,8 +233,11 @@ namespace PSXRacing.EditorTools
                     yield return new WaitForFixedUpdate();
                     tot++; if (Audible()) aud++;
                     pk = Mathf.Max(pk, Mathf.Abs(ShellRollDeg())); pkUse = Mathf.Max(pkUse, MaxUse()); pkSlide = Mathf.Max(pkSlide, MaxSlide());
+                    if (cam != null && t > 0.1f) pkCam = Mathf.Max(pkCam, Mathf.Abs(Mathf.Asin(Mathf.Clamp(cam.transform.right.y, -1f, 1f)) * Mathf.Rad2Deg));
                 }
-                sb.Append(who + ": W keyboard lane change 100 km/h: drawn roll peak " + pk.ToString("0.00") + " deg, tyre use peak " + (pkUse * 100f).ToString("0") +
+                ChaseCamera.SetView(ChaseCamera.View.Chase);
+                sb.Append(who + ": W keyboard lane change 100 km/h: drawn roll peak " + pk.ToString("0.00") + " deg, COCKPIT horizon tilt peak " + pkCam.ToString("0.00") +
+                          " deg, tyre use peak " + (pkUse * 100f).ToString("0") +
                           "%, slide peak " + pkSlide.ToString("0.0") + " m/s; squeal " + (100f * aud / Mathf.Max(1, tot)).ToString("0") +
                           "% of the time, smoke " + (Puffs() - p0) + " puffs\n");
             }
