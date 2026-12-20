@@ -365,14 +365,6 @@ namespace PSXRacing
                 look = "Mountain stages, spring to fall: every tree takes the same sun and shade (no neon tree beside a dull one), October colours muted gold, russet, burgundy and some green, the same near, far and on the mountains, and the far mountains stand full of trees to the skyline. OLD: each pack its own brightness, the mountains smooth.",
                 env = new[] { "PSX_FOLIAGELOOK" }, members = new[] { "FoliageLook.On" },
             });
-            // stage-1219 (12-19, slide 3): the far crown shells' fold (FarShellFold.cs, PSX/Lit _PSXShellFoldOld)
-            Register(new LabRow
-            {
-                id = "shellfold", group = LabGroup.World, name = "NO BLACK SHEET FROM HILLS", pcOnly = true, when = LabWhen.Now,
-                def = () => FarShellFold.Default,
-                look = "Mountain stages, spring to fall: no huge flat dark triangle beside the road (Bat Cave) or streaks down the far mountains where the far trees begin. OLD: a far-tree shell folded to its chunk's corner drew a sheet from under the land.",
-                env = new[] { "PSX_SHELLFOLD" }, members = new[] { "FarShellFold.On" },
-            });
             // leaflight (11-27): "The tree leaves are the same color top to bottom" (PSX/Lit PSXLeafLight)
             Register(new LabRow
             {
