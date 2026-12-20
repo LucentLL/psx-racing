@@ -500,6 +500,13 @@ namespace PSXRacing
                 look = "Built into the city tiles: the two halves of a divided road at a median opening, a short slip between two roads and a side street beside its main road stand at one height. A city bake.",
                 env = new[] { "PSX_CITY_JLEVEL" }, requires = "CityElevation.JunctionLevelOn",
             });
+            // JUNCTION-1219: two pavements side by side change asphalt / concrete on one line (CityMeshes.SurfaceJoin.cs)
+            Register(new LabRow
+            {
+                id = "surfjoin", group = LabGroup.World, name = "SPLITS: ONE CONCRETE LINE", when = LabWhen.BuiltIn,
+                look = "Built into the city tiles: where two roads part or join before a bridge, the asphalt ends and the concrete begins on one straight line across both, and across the strip between them. A city bake.",
+                env = new[] { "PSX_CITY_SURFJOIN" }, requires = "CityMeshes.SurfaceJoinOn",
+            });
             // road-forks (12-05): the lines where roads merge and split, painted once by the zone
             Register(new LabRow
             {

@@ -3299,6 +3299,7 @@ namespace PSXRacing.City
             bool prevOk = false, havePrev = false;
             Vector3 prevIn = default, prevOut = default;
             float prevArc = 0f;
+            CityMap.Edge prevH = null; float prevSM = 0f;   // (JUNCTION-1219) the last sample's host piece and its arc there
             int quads = 0;
             float attachedTo = -1f;
             var brOn = new Dictionary<int, (float s0, float s1, int inner)>();    // branch edge -> s range attached
@@ -3399,17 +3400,45 @@ namespace PSXRacing.City
                     goreQuads.Add((prevOut + tm.origin, vOut + tm.origin, vIn + tm.origin, pIn + tm.origin));
                     if (mid.x >= min.x && mid.x < max.x && mid.y >= min.y && mid.y < max.y)
                     {
-                        bool elev = H.ElevatedAt(smp.sM);
-                        var bk = buckets[(int)SlotOf(JunctionProfile, SurfaceOf(H, elev))];
+                        bool elev = SurfaceJoinOn ? SurfaceConcreteAt(map, H, smp.sM) : H.ElevatedAt(smp.sM);
                         float v0 = prevArc / 12f, v1 = smp.hostArc / 12f;
-                        if (tm.tap != null)
-                            tm.tap.gores.Add(new RoadTap.Span { slot = (int)SlotOf(JunctionProfile, SurfaceOf(H, elev)), bucketV = bk.Count, edge = H.index, sA = prevArc, sB = smp.hostArc });
-                        bk.Up(prevOut, vOut, vIn, pIn,
-                              new Vector2(0f, v0), new Vector2(0f, v1), new Vector2(1f, v1), new Vector2(1f, v0));
-                        quads++;
+                        // (JUNCTION-1219) ON STRUCTURE THE STRIP WEARS ITS HOST'S CONCRETE: the host road's own slab, each
+                        // corner at the host's chain distance there, so the deck's joints run straight on across the
+                        // strip. It wore the junction slab squeezed to its width, its joints slanted dashes between the roads.
+                        // (V at a corner = the host's V at this sample + the corner's distance along the host from it: one
+                        // frame for the whole quad, so no corner is clamped to a piece's end and nothing is squeezed)
+                        float hv0 = (H.vOff + H.vDir * smp.sM) / RoadVTile, hvK = H.vDir / RoadVTile; var tHv = H.TangentAt(smp.sM); var oHv = smp.outer; var orgHv = tm.origin;
+                        float Hv(Vector3 p) => hv0 + hvK * ((p.x + orgHv.x - oHv.x) * tHv.x + (p.z + orgHv.z - oHv.y) * tHv.y);
+                        var layH = LineModel.LayoutOf(H); var texH = layH.tex ?? layH;
+                        float gU = 0.5f * (texH.bandLo + texH.bandHi + 1f) / texH.texW;   // a paint-free column of the host's texture
+                        void GoreQuad(bool conc, Vector3 a, Vector3 b, Vector3 c, Vector3 d, float la, float lb, float arcA, float arcB)
+                        {
+                            bool own = conc && SurfaceJoinOn;
+                            int slot = own ? (int)RoadSlot(H, true) : (int)SlotOf(JunctionProfile, SurfaceOf(H, conc));
+                            var gb = buckets[slot];
+                            if (tm.tap != null)
+                                tm.tap.gores.Add(new RoadTap.Span { slot = slot, bucketV = gb.Count, edge = H.index, sA = arcA, sB = arcB });
+                            if (own) gb.Up(a, b, c, d, new Vector2(gU, Hv(a)), new Vector2(gU, Hv(b)), new Vector2(gU, Hv(c)), new Vector2(gU, Hv(d)));
+                            else gb.Up(a, b, c, d, new Vector2(0f, la), new Vector2(0f, lb), new Vector2(1f, lb), new Vector2(1f, la));
+                            quads++;
+                        }
+                        // ...and it changes surface ON its host's line, not at its own six-metre sample: a quad the line
+                        // crosses is laid as two
+                        float sCut = SurfaceJoinOn && prevH == H ? SjChangeBetween(map, H, prevSM, smp.sM) : float.NaN;
+                        if (!float.IsNaN(sCut))
+                        {
+                            float tc = Mathf.Clamp01((sCut - prevSM) / (smp.sM - prevSM)); float vc = Mathf.Lerp(v0, v1, tc);
+                            var cOut = Vector3.Lerp(prevOut, vOut, tc); var cIn = Vector3.Lerp(pIn, vIn, tc);
+                            float arcC = Mathf.Lerp(prevArc, smp.hostArc, tc);
+                            bool elev0 = SurfaceConcreteAt(map, H, 0.5f * (prevSM + sCut));
+                            GoreQuad(elev0, prevOut, cOut, cIn, pIn, v0, vc, prevArc, arcC);
+                            GoreQuad(!elev0, cOut, vOut, vIn, cIn, vc, v1, arcC, smp.hostArc);
+                        }
+                        else GoreQuad(elev, prevOut, vOut, vIn, pIn, v0, v1, prevArc, smp.hostArc);
                     }
                 }
                 prevOk = ok; prevIn = vIn; prevOut = vOut; prevArc = smp.hostArc; havePrev = !inCut;
+                prevH = inCut ? null : H; prevSM = smp.sM;   // (JUNCTION-1219)
                 if (inCut && cutBy == zoneHere)
                 {
                     // the gore opens AT the nose: its first quad starts from the
@@ -4021,6 +4050,7 @@ namespace PSXRacing.City
             // ends) and enough sections between that the eased edge is
             // faceted within 2 cm (plan A2, I5)
             LineModel.TaperSamples(e, sMin, sMax, sampleS);
+            SjSamples(map, e, sMin, sMax, sampleS);   // (JUNCTION-1219) one pavement, one change line: a section on the line
             // A clipped branch's inner edge is the host's edge: it has to
             // bend wherever the host bends, or a 10 m straight across a
             // kink in the mainline leaves a sliver of nothing between them.
@@ -4720,13 +4750,15 @@ namespace PSXRacing.City
                     // Per SPAN, not per edge: a road that climbs onto a
                     // viaduct halfway along is asphalt up to the abutment and
                     // concrete over the water.
-                    var bk = buckets[(int)RoadSlot(e, f.elev)];
+                    // (JUNCTION-1219) ...or concrete carried to the line of the pavement beside it (CityMeshes.SurfaceJoin.cs)
+                    bool surfConc = f.elev || SjExtraAt(map, e, 0.5f * (A.s + B.s));
+                    var bk = buckets[(int)RoadSlot(e, surfConc)];
                     // chain distance, not edge s (WP-11): the dash phase runs on through joints
                     float v0 = (e.vOff + e.vDir * A.s) / RoadVTile, v1 = (e.vOff + e.vDir * B.s) / RoadVTile;
                     int firstV = bk.Count;
                     int strips = EmitRibbon(bk, tm, e, A, B, v0, v1);
                     if (tm.tap != null)
-                        tm.tap.spans.Add(new RoadTap.Span { slot = (int)RoadSlot(e, f.elev), bucketV = firstV, edge = e.index, sA = A.s, sB = B.s,
+                        tm.tap.spans.Add(new RoadTap.Span { slot = (int)RoadSlot(e, surfConc), bucketV = firstV, edge = e.index, sA = A.s, sB = B.s,
                                                              flagsA = TapFlags(A), flagsB = TapFlags(B), strips = strips });
 
                     if (f.elev)
