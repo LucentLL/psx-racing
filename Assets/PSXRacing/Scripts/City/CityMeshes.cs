@@ -4299,6 +4299,7 @@ namespace PSXRacing.City
             // (ROADS-1220, PSX_CITY_ONEPAVE) ONE SURFACE: an asphalt span's plain pavement is drawn from the plain slab's slot on
             // the world plane (the fans', the gores'); its lines are strips of their own from the profile's paint columns
             bool op = opPlain != null;
+            bool opWasFull = op && full;   // the old way drew this span as ONE quad with every line of its texture
             if (op) full = false;
             // THE EDGE'S OWN LINES (roads pass L2): its line set on its
             // profile; the texture's own layout when they are the same
@@ -4404,6 +4405,19 @@ namespace PSXRacing.City
                 // (and the 2 cm are drawn by the plain path below, whose widening strip takes plain pavement: the marked
                 //  path gave it the shoulder's rumble texels, which are the specks)
                 if (Mathf.Abs(latLB - latLA) > 0.5f || Mathf.Abs(latRB - latRA) > 0.5f) marks = false;
+            }
+            // (ROADS-1220) a span the old way drew as one full-width quad keeps EVERY line of its texture at the texture's own
+            // place (u = (plus - lat) / W), as that quad showed them: the strips took the line model's answer at each section
+            // instead and a line ended a span short of a joint (the census, 12-20 18:00: 87 new line ends in 5,000 places)
+            if (opWasFull && lay.isDefault && !marks)
+            {
+                spanLines.Clear();
+                for (int k = lay.m.Length - 1; k >= 0; k--)
+                {
+                    byte kq = lay.kind[k];
+                    if ((kq == LineModel.KEdgeP && (noEdge & 1) != 0) || (kq == LineModel.KEdgeM && (noEdge & 2) != 0)) continue;
+                    spanLines.Add((k, latRA - lay.m[k], latRB - lay.m[k]));
+                }
             }
             float PH = lay.half;
             if (marks) return EmitMarked(bk, e, A, B, v0, v1, lay, tex, latLA, latRA, latLB, latRB);
