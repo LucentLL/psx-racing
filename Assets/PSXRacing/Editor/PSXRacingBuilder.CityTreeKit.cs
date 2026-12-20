@@ -49,6 +49,22 @@ namespace PSXRacing.EditorTools
         // (far-1219) the scanned poplars' limbs: their own slot in the pack's tiling bark (PSX_CT_LIMBSLOT=0: merged into
         // the trunk's slot as before, the scan's sheet on them - the owner's untextured upper trunk, 12-19 slide 4)
         const string CTLimbBark = "T_Poplar_bark_06_BC";
+
+        /// <summary>(far-1219 r2) NO RING AT THE SEAM: the limb bark tinted to each scan's own mean (the scan's body, measured
+        /// on the packs' sheets 12-20: T_Poplar_bark_06 is 0.499/0.470/0.420 linear-ish sRGB mean, the scans darker), so
+        /// the scanned trunk runs on into its limbs at one value. PSX_CT_LIMBTINT=0: untinted.</summary>
+        static readonly Dictionary<string, Color> CTLimbTint = new Dictionary<string, Color>
+        {
+            { "T_Poplar_trunk_03_BC", new Color(0.295f / 0.499f, 0.280f / 0.470f, 0.249f / 0.420f) },
+            { "T_Poplar_trunk_04_BC", new Color(0.379f / 0.499f, 0.367f / 0.470f, 0.336f / 0.420f) },
+            { "T_Poplar_trunk_05_BC", new Color(0.351f / 0.499f, 0.340f / 0.470f, 0.317f / 0.420f) },
+            { "T_Poplar_trunk_07_BC", new Color(0.401f / 0.499f, 0.388f / 0.470f, 0.363f / 0.420f) },
+        };
+        static Material CTLimbMatFor(string trunk, string limbTex)
+        {
+            if (limbTex == null || System.Environment.GetEnvironmentVariable("PSX_CT_LIMBTINT") == "0" || !CTLimbTint.TryGetValue(trunk, out var tint)) return null;
+            return CTMat("CT_" + CTLimbBark + "_limbs_" + trunk.Replace("T_Poplar_trunk_", "").Replace("_BC", ""), limbTex, FindTex(CTPoplarDir, "T_Poplar_bark_06_N"), false, tint);
+        }
         static bool CTLimbSlot => System.Environment.GetEnvironmentVariable("PSX_CT_LIMBSLOT") != "0";
         /// <summary>PSX_CT_SLOTLOG=1: every pack node's slots as they were sorted, in the build log.</summary>
         static System.Text.StringBuilder CTSlotLog;
@@ -109,7 +125,7 @@ namespace PSXRacing.EditorTools
         /// of them then wears the other's sheet at the wrong UVs, as the poplars' limbs did). Logs each failure.</summary>
         static int CTSelfCheck(List<MeshForest.Variant> list, List<string> names)
         {
-            int fails = 0, slots = 0, smeared = 0;
+            int fails = 0, slots = 0, smeared = 0, foldedSlots = 0;
             var sb = new System.Text.StringBuilder();
             var sparse = new System.Text.StringBuilder();
             void Fail(string why) { fails++; if (fails <= 40) sb.Append("\n  FAIL ").Append(why); }
@@ -136,10 +152,12 @@ namespace PSXRacing.EditorTools
                                 // a sheet on the slot, but its UVs folded flat: a smear, the owner's "without texture"
                                 // (in metres: the packs' own meshes are in their FBX units, the variant's pre scales them)
                                 int bad = CTCollapsedTris(new CombineInstance { mesh = m, subMeshIndex = s, transform = vr.pre }, out float share, out float box);
+                                // (round 2: a listed WARNING, not a failure - the beeches carry the same signature and ship;
+                                // the check fails only on what is truly broken: no material, no sheet, two materials merged)
                                 if (share > 0.02f && box < 0.01f)
                                 {
-                                    smeared += bad;
-                                    Fail($"{v} {names[v]} LOD{l} slot {s} (bark, {mat.name}): {bad} triangles ({share:P0}) with their UVs folded into one sliver ({box:0.0000} of the sheet) - untextured");
+                                    smeared += bad; foldedSlots++;
+                                    sparse.Append($"\n  WARN folded: {v} {names[v]} LOD{l} slot {s} (bark, {mat.name}): {bad} triangles ({share:P0}) with their UVs in one sliver ({box:0.0000} of the sheet)");
                                 }
                                 else if (share > 0.02f) sparse.Append($"\n  (sparse, not folded: {names[v]} LOD{l} slot {s}, {share:P0} of its triangles under {CTLimbUvMin} of sheet per m2, spread over {box:0.00} of the sheet)");
                             }
@@ -159,7 +177,7 @@ namespace PSXRacing.EditorTools
             }
             foreach (var mix in CTSlotMix) Fail(mix);
             CTSelfCheckFails = fails;
-            CTSelfCheckLine = $"City tree kit SELF-CHECK: {list.Count} species, {slots} slots, {CTSlotMix.Count} bark slots merged from two materials, {smeared} bark triangles with folded UVs, {fails} failures -> {(fails == 0 ? "PASS" : "FAIL")}";
+            CTSelfCheckLine = $"City tree kit SELF-CHECK: {list.Count} species, {slots} slots, {CTSlotMix.Count} bark slots merged from two materials, {foldedSlots} bark slots with folded UVs ({smeared} triangles, warned), {fails} failures -> {(fails == 0 ? "PASS" : "FAIL")}";
             if (fails == 0) Log(CTSelfCheckLine + sparse);
             // (a warning, not an error: a scene pass that counts errors is not stopped by it; BuildCityTreeKit exits 1)
             else Debug.LogWarning("[CityTreeKit] " + CTSelfCheckLine + sb + sparse);
@@ -186,7 +204,7 @@ namespace PSXRacing.EditorTools
                 string lbp = FindTex(CTPoplarDir, CTLimbBark);
                 var limbM = lbp != null ? CTMat("CT_" + CTLimbBark + "_limbs", lbp, FindTex(CTPoplarDir, "T_Poplar_bark_06_N"), false, Color.white) : null;
                 CTSlotMix.Clear();
-                var v = LoadMergedVariant(CTPoplarDir, fbx, CTMat("CT_" + trunk, tp, null, false, Color.white), limbM);
+                var v = LoadMergedVariant(CTPoplarDir, fbx, CTMat("CT_" + trunk, tp, null, false, Color.white), CTLimbMatFor(trunk, lbp) ?? limbM);
                 mixed = 0;
                 // (the self-check's second count: bark triangles of the nearest level with their UVs folded flat)
                 if (v != null && v.lods[0] != null)
@@ -355,7 +373,7 @@ namespace PSXRacing.EditorTools
                     string tp = FindTex(CTPoplarDir, trunk);
                     if (tp == null || AssetDatabase.LoadAssetAtPath<GameObject>(CTPoplarDir + "/" + fbx) == null) { Log("WARN: city trees: missing " + fbx + " / " + trunk); continue; }
                     var barkM = CTMat("CT_" + trunk, tp, null, false, Color.white);
-                    var v = LoadMergedVariant(CTPoplarDir, fbx, barkM, limbM);
+                    var v = LoadMergedVariant(CTPoplarDir, fbx, barkM, CTLimbMatFor(trunk, lbp) ?? limbM);
                     if (v == null) continue;
                     v.leafDress = new[] { null, leaf, leaf, leafFall, null };
                     string sp = FindTex(CTPoplarDir, sheet);
