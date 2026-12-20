@@ -46,6 +46,93 @@ namespace PSXRacing.EditorTools
             ("07_Poplar_skan.FBX", "T_Poplar_trunk_07_BC", "T_Poplar_07_Cross_A_T"),
         };
 
+        // (far-1219) the scanned poplars' limbs: their own slot in the pack's tiling bark (PSX_CT_LIMBSLOT=0: merged into
+        // the trunk's slot as before, the scan's sheet on them - the owner's untextured upper trunk, 12-19 slide 4)
+        const string CTLimbBark = "T_Poplar_bark_06_BC";
+        static bool CTLimbSlot => System.Environment.GetEnvironmentVariable("PSX_CT_LIMBSLOT") != "0";
+        /// <summary>PSX_CT_SLOTLOG=1: every pack node's slots as they were sorted, in the build log.</summary>
+        static System.Text.StringBuilder CTSlotLog;
+        static readonly List<string> CTSlotMix = new List<string>();
+        /// <summary>The kit's last self-check: its failures (0 = passed), and its line.</summary>
+        internal static int CTSelfCheckFails; internal static string CTSelfCheckLine = "not run";
+
+        static Texture CTTexOf(Material m) => m == null ? null : m.HasProperty("_MainTex") ? m.GetTexture("_MainTex") : m.mainTexture;
+
+        /// <summary>(far-1219) THE KIT'S SELF-CHECK: every level's every slot wears a material with a sheet - a bark slot
+        /// its own, a leaf slot its own or each dress's - and no bark slot was merged from two of a pack's materials (one
+        /// of them then wears the other's sheet at the wrong UVs, as the poplars' limbs did). Logs each failure.</summary>
+        static int CTSelfCheck(List<MeshForest.Variant> list, List<string> names)
+        {
+            int fails = 0, slots = 0;
+            var sb = new System.Text.StringBuilder();
+            void Fail(string why) { fails++; if (fails <= 40) sb.Append("\n  FAIL ").Append(why); }
+            for (int v = 0; v < list.Count; v++)
+            {
+                var vr = list[v];
+                if (vr == null || vr.lods == null) { Fail($"{v} {names[v]}: no levels"); continue; }
+                for (int l = 0; l < 3 && l < vr.lods.Length; l++)
+                {
+                    var m = vr.lods[l];
+                    if (m == null) { Fail($"{v} {names[v]} LOD{l}: no mesh"); continue; }
+                    for (int s = 0; s < m.subMeshCount; s++)
+                    {
+                        if (m.GetIndexCount(s) == 0) continue;
+                        slots++;
+                        bool leaf = vr.leafSub != null && s < vr.leafSub.Length && vr.leafSub[s];
+                        var mat = vr.mats != null && s < vr.mats.Length ? vr.mats[s] : null;
+                        if (!leaf)
+                        {
+                            if (mat == null) Fail($"{v} {names[v]} LOD{l} slot {s} (bark): no material");
+                            else if (CTTexOf(mat) == null) Fail($"{v} {names[v]} LOD{l} slot {s} (bark): {mat.name} has no texture");
+                            continue;
+                        }
+                        bool any = CTTexOf(mat) != null;
+                        if (vr.leafDress != null)
+                            foreach (var d in vr.leafDress)
+                            {
+                                if (d == null) continue;
+                                if (CTTexOf(d) == null) Fail($"{v} {names[v]} LOD{l} slot {s} (leaves): dress {d.name} has no texture");
+                                else any = true;
+                            }
+                        if (!any) Fail($"{v} {names[v]} LOD{l} slot {s} (leaves): no textured material");
+                    }
+                }
+            }
+            foreach (var mix in CTSlotMix) Fail(mix);
+            CTSelfCheckFails = fails;
+            CTSelfCheckLine = $"City tree kit SELF-CHECK: {list.Count} species, {slots} slots, {CTSlotMix.Count} bark slots merged from two materials, {fails} failures -> {(fails == 0 ? "PASS" : "FAIL")}";
+            if (fails == 0) Log(CTSelfCheckLine);
+            else Debug.LogError("[CityTreeKit] " + CTSelfCheckLine + sb);
+            return fails;
+        }
+
+        /// <summary>(far-1219, FarSheetsShots) one Meadow poplar as the kit merges it, limbs in their own slot or not; and
+        /// the bark slots it merged from two materials (the self-check's count). Leaves: the summer dress.</summary>
+        internal static MeshForest.Variant CTPoplarForShots(string fbx, bool limbSlot, out int mixed, out Material summerLeaf)
+        {
+            mixed = 0; summerLeaf = null;
+            string was = System.Environment.GetEnvironmentVariable("PSX_CT_LIMBSLOT");
+            System.Environment.SetEnvironmentVariable("PSX_CT_LIMBSLOT", limbSlot ? "1" : "0");
+            try
+            {
+                if (psxLit == null) psxLit = Shader.Find("PSX/Lit");
+                string trunk = null;
+                foreach (var p in CTPoplars) if (p.fbx == fbx) trunk = p.trunk;
+                string tp = trunk != null ? FindTex(CTPoplarDir, trunk) : null;
+                string pl = FindTex(CTPoplarDir, "T_Poplar_leaves_BC");
+                if (tp == null || pl == null) return null;
+                summerLeaf = CTMat("CT_poplar_leaves", pl, FindTex(CTPoplarDir, "T_Poplar_leaves_N"), true, Color.white);
+                summerLeaf.SetColor("_LeafTulip", GreenSpread);
+                string lbp = FindTex(CTPoplarDir, CTLimbBark);
+                var limbM = lbp != null ? CTMat("CT_" + CTLimbBark + "_limbs", lbp, FindTex(CTPoplarDir, "T_Poplar_bark_06_N"), false, Color.white) : null;
+                CTSlotMix.Clear();
+                var v = LoadMergedVariant(CTPoplarDir, fbx, CTMat("CT_" + trunk, tp, null, false, Color.white), limbM);
+                mixed = CTSlotMix.Count;
+                return v;
+            }
+            finally { System.Environment.SetEnvironmentVariable("PSX_CT_LIMBSLOT", was); }
+        }
+
         /// <summary>Batch entry: the kit now (PSX_PC_CONTENT=1), exit 0 when written.</summary>
         public static void BuildCityTreeKit()
         {
@@ -54,6 +141,7 @@ namespace PSXRacing.EditorTools
             {
                 var kit = EnsureCityTreeKit(true);
                 if (kit == null) { Debug.LogError("[CityTreeKit] not written (PSX_PC_CONTENT=1? store files?)"); code = 1; }
+                else if (CTSelfCheckFails > 0) code = 1;
             }
             catch (System.Exception e) { Debug.LogException(e); code = 1; }
             if (Application.isBatchMode) EditorApplication.Exit(code);
@@ -77,6 +165,8 @@ namespace PSXRacing.EditorTools
             EnsureFolders();
             if (!AssetDatabase.IsValidFolder(Root + "/Resources")) AssetDatabase.CreateFolder(Root, "Resources");
 
+            CTSlotMix.Clear();
+            CTSlotLog = System.Environment.GetEnvironmentVariable("PSX_CT_SLOTLOG") == "1" ? new System.Text.StringBuilder() : null;
             var list = new List<MeshForest.Variant>();
             var names = new List<string>();
             var roles = new List<CityTreeKit.Role>();
@@ -168,12 +258,15 @@ namespace PSXRacing.EditorTools
                 var pineLv = pine.GetVector("_LeafVivid"); pineLv.x = 0.85f; pine.SetVector("_LeafVivid", pineLv);
                 pine.SetColor("_LeafTulip", GreenSpread);
                 int k = 0;
+                // (far-1219) the limbs' own bark: the pack's tiling poplar bark (M_branch_poplar's sheet)
+                string lbp = FindTex(CTPoplarDir, CTLimbBark);
+                var limbM = lbp != null ? CTMat("CT_" + CTLimbBark + "_limbs", lbp, FindTex(CTPoplarDir, "T_Poplar_bark_06_N"), false, Color.white) : null;
                 foreach (var (fbx, trunk, sheet) in CTPoplars)
                 {
                     string tp = FindTex(CTPoplarDir, trunk);
                     if (tp == null || AssetDatabase.LoadAssetAtPath<GameObject>(CTPoplarDir + "/" + fbx) == null) { Log("WARN: city trees: missing " + fbx + " / " + trunk); continue; }
                     var barkM = CTMat("CT_" + trunk, tp, null, false, Color.white);
-                    var v = LoadMergedVariant(CTPoplarDir, fbx, barkM);
+                    var v = LoadMergedVariant(CTPoplarDir, fbx, barkM, limbM);
                     if (v == null) continue;
                     v.leafDress = new[] { null, leaf, leaf, leafFall, null };
                     string sp = FindTex(CTPoplarDir, sheet);
@@ -291,6 +384,9 @@ namespace PSXRacing.EditorTools
             TreeMatchKit(list, names, "city", null, true);
             // ---- (trees-1217) the models in the crossed cards' places: row trees and brush, sharing the far cards just made ----
             if (evergreens) CTRows(list, names, roles, groups3);
+            // ---- (far-1219) the self-check: no slot without its sheet ----
+            if (CTSlotLog != null) Log("City trees: pack slots:" + CTSlotLog);
+            CTSelfCheck(list, names);
             // ---- the crowns ----
             var crown = new float[list.Count * CityTreeKit.Bands];
             var cbase = new float[list.Count];
@@ -353,7 +449,7 @@ namespace PSXRacing.EditorTools
         /// nodes per LOD; merged here into one mesh a level of [bark, leaves],
         /// with the nodes' transforms, saved under Generated. The trunk's foot
         /// at the origin, as LoadVariant stands its trees.</summary>
-        static MeshForest.Variant LoadMergedVariant(string dir, string file, Material bark)
+        static MeshForest.Variant LoadMergedVariant(string dir, string file, Material bark, Material branchBark = null)
         {
             var asset = AssetDatabase.LoadAssetAtPath<GameObject>(dir + "/" + file);
             if (asset == null) { Log("WARN: city trees: missing " + file); return null; }
@@ -366,8 +462,15 @@ namespace PSXRacing.EditorTools
                 const int NL = 5;
                 var barkCi = new List<CombineInstance>[NL];
                 var leafCi = new List<CombineInstance>[NL];
-                for (int l = 0; l < NL; l++) { barkCi[l] = new List<CombineInstance>(); leafCi[l] = new List<CombineInstance>(); }
+                // (far-1219, the owner's 12-19 slide 4: "upper trees strangely built and without texture") the scanned
+                // poplars' trunk node is TWO slots: M_trunk_poplar (the scan, T_Poplar_trunk_0N) and M_branch_poplar (the
+                // limbs, the tiling T_Poplar_bark_06). Merged into the trunk's slot, the limbs read the scan's sheet at
+                // their tiling UVs: a smooth pale stem from the scan's top up. The limbs now keep a slot of their own.
+                var branchCi = new List<CombineInstance>[NL];
+                for (int l = 0; l < NL; l++) { barkCi[l] = new List<CombineInstance>(); leafCi[l] = new List<CombineInstance>(); branchCi[l] = new List<CombineInstance>(); }
                 bool ladder = System.Environment.GetEnvironmentVariable("PSX_CT_R2KIT") != "0";
+                bool splitLimbs = CTLimbSlot && branchBark != null;
+                var slotOf = new Dictionary<(Mesh, int), string>();
                 foreach (var mf in inst.GetComponentsInChildren<MeshFilter>())
                 {
                     string n = mf.name;
@@ -375,9 +478,20 @@ namespace PSXRacing.EditorTools
                     if (li < 0 || !int.TryParse(n.Substring(li + 4), out int lod) || lod >= (ladder ? NL : 3) || mf.sharedMesh == null) continue;
                     bool leaf = n.IndexOf("leaves", System.StringComparison.OrdinalIgnoreCase) >= 0;
                     var m = root.worldToLocalMatrix * mf.transform.localToWorldMatrix;
+                    var mr = mf.GetComponent<MeshRenderer>();
+                    var slots = mr != null ? mr.sharedMaterials : null;
                     for (int s = 0; s < mf.sharedMesh.subMeshCount; s++)
-                        (leaf ? leafCi : barkCi)[lod].Add(new CombineInstance { mesh = mf.sharedMesh, subMeshIndex = s, transform = m });
+                    {
+                        string slot = slots != null && s < slots.Length && slots[s] != null ? slots[s].name : "";
+                        bool limb = !leaf && splitLimbs && slot.IndexOf("branch", System.StringComparison.OrdinalIgnoreCase) >= 0;
+                        CTSlotLog?.Append($" {n}[{s}]={slot}{(leaf ? " leaf" : limb ? " limb" : " trunk")}");
+                        slotOf[(mf.sharedMesh, s)] = slot;
+                        (leaf ? leafCi : limb ? branchCi : barkCi)[lod].Add(new CombineInstance { mesh = mf.sharedMesh, subMeshIndex = s, transform = m });
+                    }
                 }
+                bool limbs = false;
+                for (int l = 0; l < NL; l++) limbs |= branchCi[l].Count > 0;
+                int P = limbs ? 3 : 2;   // parts: [trunk, (limbs), leaves]
                 string stem = file.Substring(0, file.LastIndexOf('.'));
                 var v = new MeshForest.Variant();
                 var all = new Mesh[NL];
@@ -386,9 +500,18 @@ namespace PSXRacing.EditorTools
                     if (barkCi[l].Count == 0 || leafCi[l].Count == 0) { all[l] = null; continue; }
                     // merged by hand (CombineMeshes cannot read the packs' Read/Write-off meshes)
                     var pv = new List<Vector3>(); var pn = new List<Vector3>(); var pu = new List<Vector2>();
-                    var idx = new[] { new List<int>(), new List<int>() };
-                    for (int part = 0; part < 2; part++)
-                        foreach (var ci in part == 0 ? barkCi[l] : leafCi[l])
+                    var idx = new List<int>[P];
+                    for (int part = 0; part < P; part++) idx[part] = new List<int>();
+                    for (int part = 0; part < P; part++)
+                    {
+                        // the self-check's record: a bark slot drawn from two of the pack's materials wears one sheet wrongly
+                        if (part < P - 1)
+                        {
+                            var from = new HashSet<string>();
+                            foreach (var ci in part == 0 ? barkCi[l] : branchCi[l]) if (slotOf.TryGetValue((ci.mesh, ci.subMeshIndex), out var sn) && sn.Length > 0) from.Add(sn);
+                            if (from.Count > 1) CTSlotMix.Add($"{file} LOD{l} bark slot {part} drawn from {string.Join(" + ", from)}");
+                        }
+                        foreach (var ci in part == 0 ? barkCi[l] : part == P - 1 ? leafCi[l] : branchCi[l])
                         {
                             if (!TreeKit.Read(ci.mesh, ci.subMeshIndex, out var vv, out var tt)) continue;
                             var nrm = ReadNormals(ci.mesh); var uv = ReadUV(ci.mesh);
@@ -406,11 +529,12 @@ namespace PSXRacing.EditorTools
                                 idx[part].Add(ni);
                             }
                         }
+                    }
                     var c = new Mesh { name = "CT_" + stem + "_LOD" + l };
                     c.indexFormat = pv.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16;
                     c.SetVertices(pv); c.SetNormals(pn); c.SetUVs(0, pu);
-                    c.subMeshCount = 2;
-                    c.SetTriangles(idx[0], 0, false); c.SetTriangles(idx[1], 1, false);
+                    c.subMeshCount = P;
+                    for (int part = 0; part < P; part++) c.SetTriangles(idx[part], part, false);
                     c.RecalculateBounds();
                     all[l] = c;
                 }
@@ -440,8 +564,8 @@ namespace PSXRacing.EditorTools
                     Log($"City trees: {stem} pack levels {tl} tris -> ladder {v.lods[0]?.name}/{v.lods[1]?.name}/{v.lods[2]?.name}");
                 }
                 if (v.lods[0] == null) { Log("WARN: city trees: " + file + " has no LOD0 trunk + leaves"); return null; }
-                v.mats = new[] { bark, bark };
-                v.leafSub = new[] { false, true };
+                v.mats = limbs ? new[] { bark, branchBark, bark } : new[] { bark, bark };
+                v.leafSub = limbs ? new[] { false, false, true } : new[] { false, true };
                 // the trunk's foot (the bark's lowest band, its 2nd percentile) at the origin
                 var pre = Matrix4x4.identity;
                 Vector3 p0 = v.lods[0].bounds.center;

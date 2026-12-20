@@ -1891,7 +1891,8 @@ Shader "PSX/Lit"
             #endif
                 // CITY POP-IN: a proxy's / skyline copy's building tile (+512 in
                 // x: a tile the proxies do not wholly draw); (0, 0) on other meshes
-                float2 uv2 : TEXCOORD2;
+                // (far-1219) a far crown shell's: xyz its land chunk's centre (mesh space), w its radius in m (< 0: OLD)
+                float4 uv2 : TEXCOORD2;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -1961,7 +1962,17 @@ Shader "PSX/Lit"
                     // flecks, at full width they lay on it as stripes; color.r 0 = land under a lake, where none stand)
                     folLift = v.color.a * FOL_SHELL_TOP - (1.0 - folR * v.color.r) * (FOL_SHELL_TOP + 2.0);
                     v.vertex.y += folLift;
-                    if (_PSXFol.x < 0.5 || folR < 0.01) v.vertex.xyz = float3(0.0, 0.0, 0.0);
+                    // (far-1219) folded WHOLE: a vertex folded alone dragged its triangles from the mountains to the mesh's
+                    // origin (the owner's slide 1, sheets across the far ridges). The chunk goes only when all of it is
+                    // nearer than the rise or past the reach; a vertex short of them sinks under the land (folLift < 0).
+                    bool folGone;
+                    if (v.uv2.w > 0.0)
+                    {
+                        float folC = length(mul(unity_ObjectToWorld, float4(v.uv2.xyz, 1.0)).xyz - _WorldSpaceCameraPos);
+                        folGone = folC + v.uv2.w < FOL_RISE_FROM || folC - v.uv2.w > _PSXFol.z;
+                    }
+                    else folGone = folR < 0.01;
+                    if (_PSXFol.x < 0.5 || folGone) v.vertex.xyz = float3(0.0, 0.0, 0.0);
                 }
             #ifdef PSX_LODFADE
                 {
@@ -2375,7 +2386,7 @@ Shader "PSX/Lit"
                     if ((_TileFade > 1.5 && _TileFade < 2.5) || _TileFade > 4.5)
                     {
                         cov = v.uv2.x > 256.0 ? 0.0 : 1.0;
-                        tl = v.uv2 - float2(512.0 * (1.0 - cov), 0.0);
+                        tl = v.uv2.xy - float2(512.0 * (1.0 - cov), 0.0);
                     }
                     o.tileUV = float3((tl + 0.5) / 32.0, cov);
                 }
