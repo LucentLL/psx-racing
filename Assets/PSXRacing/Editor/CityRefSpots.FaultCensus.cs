@@ -33,9 +33,11 @@ namespace PSXRacing.EditorTools
     ///   c  PAINT/PAINT  c1 a painted sheet over or under another sheet with other paint there (metres of line);
     ///                 c2 a white mark touching a yellow one; c3 two line pieces closer than 12 cm side by side over
     ///                 0.5 m that are not both yellow
-    ///   d  LINE END   a line piece (under 0.26 m wide) that ends inside the disc with pavement of its own sheet going on
-    ///                 and nothing there: no pavement edge within 1 m, no other paint within 0.45 m, no change of sheet
-    ///                 ahead or beside (a mouth), not a dash of a broken line with its next dash in line
+    ///   d  LINE END   a line piece (under 0.26 m wide) that ends inside the disc, OUTSIDE the junction area (the map's own
+    ///                 ribbon trims + 2 m; 3 m round a joint's node), with nothing there: no pavement edge within 1 m, no
+    ///                 other paint within 0.45 m, not a dash of a broken line with its next dash in line. (The first
+    ///                 version of 12-20 16:30 took a change of sheet ahead or beside as a mouth: that reads the builder,
+    ///                 not the road, and is gone; rows of that version are not comparable in d.)
     ///   e  DASHES     e1 the cycle from one dash to the next is not 12.19 / 3.66 / 2.44 / 1.83 m (8 %); e2 a dash cut
     ///                 short in open pavement; e3 two line pieces side by side (within 3 degrees, 8-60 cm apart, 0.5 m
     ///                 together) that are not both yellow
@@ -88,7 +90,7 @@ namespace PSXRacing.EditorTools
         static readonly Dictionary<int, FcTex> fcTex = new Dictionary<int, FcTex>();
         static readonly Dictionary<long, int> fcVid = new Dictionary<long, int>(16384), fcEdge = new Dictionary<long, int>(32768);
         static readonly List<Vector3> fcVpos = new List<Vector3>(16384); static readonly List<int> fcVnext = new List<int>(16384);
-        static StringBuilder fcDump; static Vector2 fcDumpAt; static float fcDumpR;
+        static StringBuilder fcDump; static Vector2 fcDumpAt; static float fcDumpR; static CityMeshes.Trims fcTrims;
         static string FcEnv(string k) { var v = Environment.GetEnvironmentVariable(k); return string.IsNullOrWhiteSpace(v) ? null : v; }
 
         // ------------------------------------------------------------------ the places
@@ -518,6 +520,14 @@ namespace PSXRacing.EditorTools
                 pline[k] = L >= 0.5f && W <= 0.26f && L / W >= 2.5f;
             }
             bool Paved(int i, int j) => In(i, j) && fcLay[j * N + i] != 0;
+            // THE JUNCTION AREA, from the map alone (never from which sheet lies where: the builder may change): out to the
+            // longest ribbon trim of the place's arms plus 2 m; at a joint of two roads, 3 m round the node; none at a tile border
+            float fcMouthR = 0f;
+            if (pl.node >= 0)
+            {
+                fcMouthR = 3f;
+                if (pl.arms.Count >= 3 && fcTrims != null) foreach (var a in pl.arms) fcMouthR = Mathf.Max(fcMouthR, (a.fromA ? fcTrims.atA[a.edge] : fcTrims.atB[a.edge]) + 2f);
+            }
             // d line ends, e dashes
             for (int k = 0; k < K; k++)
             {
@@ -529,7 +539,7 @@ namespace PSXRacing.EditorTools
                     if (E.magnitude > (h2 - 14) * c) continue;   // goes on past the disc
                     var nrm = new Vector2(-ax.y, ax.x);
                     int ei = Ci(E.x - ax.x * 0.12f), ej = Cj(E.y - ax.y * 0.12f); if (!Paved(ei, ej)) continue;
-                    int slot0 = fcTris[fcTriAt[ej * N + ei]].slot; bool reason = false;
+                    bool reason = E.magnitude <= fcMouthR;   // inside the junction area (the map's own trims): a mouth, a stop line's place
                     // other paint within 0.45 m
                     int ci0 = Ci(E.x), cj0 = Cj(E.y);
                     for (int dj = -9; dj <= 9 && !reason; dj++) for (int di = -9; di <= 9; di++)
@@ -548,18 +558,8 @@ namespace PSXRacing.EditorTools
                             int id2 = j * N + i;
                             if (fcLay[id2] == 0) reason = true;
                             else if (!float.IsNaN(fcRaised[id2]) && fcRaised[id2] - fcTop[id2] > 0.04f) reason = true;
-                            else if (lt == 0 && fcTris[fcTriAt[id2]].slot != slot0) reason = true;
                         }
                     }
-                    // a mouth beside: another sheet's pavement within 6 m on either side, no kerb between
-                    for (int side = -1; side <= 1 && !reason; side += 2)
-                        for (float d = 0.5f; d <= 6f; d += 0.25f)
-                        {
-                            var P = E + ax * 0.5f + nrm * (side * d); int i = Ci(P.x), j = Cj(P.y);
-                            if (!Paved(i, j)) break;
-                            int id2 = j * N + i; if (!float.IsNaN(fcRaised[id2]) && fcRaised[id2] - fcTop[id2] > 0.04f) break;
-                            if (fcTris[fcTriAt[id2]].slot != slot0) { reason = true; break; }
-                        }
                     // a broken line: its next dash in line within 13 m
                     float gap = 0f; int nextK = -1; bool ranOut = false;
                     if (!reason || dash)
@@ -716,6 +716,7 @@ namespace PSXRacing.EditorTools
                 var map = CityMap.Get(); PSXRacingBuilder.EnsureCityTextures();
                 var world = go.AddComponent<CityWorld>(); world.EnsureRing(Vector3.zero, 0); world.DropAll();
                 var trims = world.NodeTrims; var noBld = new Dictionary<long, List<CityBuildings.B>>();
+                fcTrims = trims;
                 var places = FcPlaces(map); float T = CityMeshes.TileSize;
                 log.AppendLine($"FAULT CENSUS {DateTime.Now:yyyy-MM-dd HH:mm} tag {tag}{sfx}; PSX_CITY_ONEPAVE {(CityMeshes.OnePaveOn ? "ON" : "OFF")}; graph {map.graphHash:x8}; {places.Count} places: " + string.Join(", ", places.GroupBy(p => p.kind).OrderByDescending(g => g.Count()).Select(g => g.Count() + " " + g.Key)));
                 if (FcEnv("PSX_FC_LIST") != null)
