@@ -918,6 +918,9 @@ namespace PSXRacing.EditorTools
 
             AttachSeasonDress();
 
+            // (black-1220) every circuit and stage scene: a mesh over 65,535 vertices must never reach a static batch
+            Log(PSXRacing.EditorTools.StaticBatchGuard.Check(scene));
+
             string scenePath = ScenePathFor(def);
             EditorSceneManager.SaveScene(scene, scenePath);
             Log("Scene saved: " + scenePath);
