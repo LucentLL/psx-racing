@@ -51,8 +51,20 @@ namespace PSXRacing.EditorTools
                         }
                         Say($"built {DateTime.Now:HH:mm:ss}");
                     }
+                    if (Env("PSX_1219_SHOTPC") == "1")
+                    {
+                        // the pictures as the owner's PC draws them (the far crown shells stand only on the PC profile); the
+                        // build above ran without it
+                        Environment.SetEnvironmentVariable("PSX_PROFILE", "PC");
+                        typeof(PlatformProfile).GetField("pc", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)?.SetValue(null, -1);
+                    }
                     if (Env("PSX_1219_FRAMES") != "0") Frames(def, tag, Say);
                     if (Env("PSX_1219_FOLD") == "1") Fold(id, Say);
+                    if (Env("PSX_1219_SHOTPC") == "1")
+                    {
+                        Environment.SetEnvironmentVariable("PSX_PROFILE", null);
+                        typeof(PlatformProfile).GetField("pc", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)?.SetValue(null, -1);
+                    }
                 }
             }
             catch (Exception e) { Say("THREW " + e); }
@@ -66,8 +78,7 @@ namespace PSXRacing.EditorTools
             if (sc == null) { say("no scene " + def.id); return; }
             var cam = sc.cam;
             FarForestShots.Condition(sc, Environment.GetEnvironmentVariable("PSX_1219_DRESS") ?? "fall", "noon", sc.path.GetPoint(0));
-            FoliageLook.Dressed(); FoliageLook.On = true; FarCrowns.Sync();
-            say("far crowns " + FarCrowns.Last);
+            StandCrowns(sc, say);
             var tp = sc.path;
             var mf = UnityEngine.Object.FindFirstObjectByType<MeshForest>();
             if (int.TryParse(Environment.GetEnvironmentVariable("PSX_1219_H"), out int ph) && ph > 0) PSXScreenshotTool.HeightOverride = ph;
@@ -94,7 +105,7 @@ namespace PSXRacing.EditorTools
                 Vector3 rb = Vector3.Cross(Vector3.up, Fwd(b)), ra = Vector3.Cross(Vector3.up, Fwd(a));
                 Vector3 eye = tp.GetPoint(b) + rb * (tp.roadWidth * 0.25f) + Vector3.up * 1.45f;
                 Snap(name + "_drive", eye, m + Vector3.up * 3.5f);
-                if (tag == "NEW") { FarShellFold.On = false; Snap(name + "_drive_foldOLD", eye, m + Vector3.up * 3.5f); FarShellFold.On = true; }
+                if (tag.StartsWith("NEW")) { FarShellFold.On = false; Snap(name + "_drive_foldOLD", eye, m + Vector3.up * 3.5f); FarShellFold.On = true; }
                 Vector3 eye2 = tp.GetPoint(a) - ra * (tp.roadWidth * 0.25f) + Vector3.up * 1.45f;
                 Snap(name + "_back", eye2, m + Vector3.up * 3.5f);
                 Snap(name + "_up", m - Fwd(k) * 35f + Vector3.up * 30f, m);
@@ -128,18 +139,21 @@ namespace PSXRacing.EditorTools
             int h0 = FarForestShots.H; FarForestShots.H = 720;
             FarForestShots.Pose(s, 100f, out var e0, out _, out _, out _);
             FarForestShots.Condition(s, "fall", "noon", e0);
-            FoliageLook.Dressed(); FoliageLook.On = true; FarCrowns.Sync();
-            say("fold: far crowns " + FarCrowns.Last);
+            StandCrowns(s, say);
             var lands = new List<(Vector3 o, Vector3[] w, int[] t)>();
+            // the land chunks FarCrowns lifts (its own choice: the Horizon layer, a crowned material, no fringe card)
+            int hz = LayerMask.NameToLayer(StageCulling.HorizonLayerName);
             foreach (var r in UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude))
             {
-                if (!r.name.EndsWith("_FarCrowns") || r.transform.parent == null) continue;
-                var land = r.transform.parent.GetComponent<MeshFilter>()?.sharedMesh;
+                var mt = r.sharedMaterial;
+                if (r.gameObject.layer != hz || mt == null || !mt.HasProperty("_HorizonShell") || mt.GetFloat("_HorizonCrowns") < 0.5f || mt.GetFloat("_HorizonFringe") > 0.5f) continue;
+                var land = r.GetComponent<MeshFilter>()?.sharedMesh;
                 if (land == null || !land.isReadable) continue;
                 var v = land.vertices; var w = new Vector3[v.Length];
-                for (int i = 0; i < v.Length; i++) w[i] = r.transform.parent.TransformPoint(v[i]);
-                lands.Add((r.transform.parent.position, w, land.triangles));
+                for (int i = 0; i < v.Length; i++) w[i] = r.transform.TransformPoint(v[i]);
+                lands.Add((r.transform.position, w, land.triangles));
             }
+            say($"fold: {lands.Count} crowned land chunks");
             const float Rise = 1400f;
             var score = new List<(int n, float m)>();
             float len = s.path.Count * s.path.spacing;
@@ -149,7 +163,7 @@ namespace PSXRacing.EditorTools
                 Vector3 fwd = rot * Vector3.forward; int n = 0;
                 foreach (var (o, w, t) in lands)
                 {
-                    if ((o - eye).magnitude > 600f || Vector3.Dot(o - eye, fwd) < 0f) continue;
+                    if ((o - eye).magnitude > 1500f || Vector3.Dot(o - eye, fwd) < 0f) continue;
                     for (int i = 0; i + 2 < t.Length; i += 3)
                     {
                         int near = 0;
@@ -161,7 +175,7 @@ namespace PSXRacing.EditorTools
             }
             int withAny = 0; foreach (var q in score) if (q.n > 0) withAny++;
             score.Sort((a, b) => b.n.CompareTo(a.n));
-            say($"fold: {score.Count} chase eyes every 40 m; {withAny} see a chunk origin within 600 m ahead with OLD slivers from it; worst: " +
+            say($"fold: {score.Count} chase eyes every 40 m; {withAny} see a chunk origin within 1500 m ahead with OLD slivers from it; worst: " +
                 string.Join(", ", score.GetRange(0, Mathf.Min(6, score.Count)).ConvertAll(q => $"{q.m:0} m ({q.n})")));
             var ms = new List<float>();
             for (int k = 0; k < Mathf.Min(3, score.Count); k++) if (score[k].n > 0) ms.Add(score[k].m);
@@ -181,6 +195,16 @@ namespace PSXRacing.EditorTools
                 say($"fold: frames at {m:0} m");
             }
             FarShellFold.On = true; FarForestShots.H = h0;
+        }
+
+        /// <summary>The far crown shells stood up as the game does on a mountain stage in a leafy dress (FoliageLook on, the
+        /// row flipped so FarCrowns builds), and what decided it.</summary>
+        static void StandCrowns(FarForestShots.Scene s, Action<string> say)
+        {
+            FoliageLook.Dressed();
+            FoliageLook.On = false; FoliageLook.On = true; FarCrowns.Sync();
+            say($"far crowns {FarCrowns.Last}; look on {FoliageLook.On}, stage {FoliageLook.Stage}, active {FoliageLook.Active}, dress {SeasonDress.AppliedDress}, " +
+                $"pc {PlatformProfile.PC}, horizon far {(s.sc != null ? s.sc.horizonFarClip : -1f):0}, far canopy {LookChoices.FarCanopy}, shells standing {FarCrowns.Standing}");
         }
 
         /// <summary>Every long triangle near a place, on a mesh that is not ground, road or water.</summary>

@@ -1127,8 +1127,37 @@ namespace PSXRacing.EditorTools
             // ---- wooden utility poles with their wires: every 45 m, on the side away from the water
             var poleAt = new List<Vector3>(); var poleSide = new List<float>();
             float sideNow = 1f; Vector3 prev = Vector3.zero; bool havePrev = false;
+            // (stage-1219, the owner's slide 3: "power lines extending into road") A SPAN NEVER OVER THE PAVEMENT ALONG
+            // IT. On the inside of a bend a 45 m chord between two poles 6 m off the edge cut across the lanes (its sag 8 m on
+            // a 30 m bend): a line strung over the road lengthwise, not across it. The span is shortened in 5 m steps (to
+            // 20 m) until the chord stays a metre and a half clear of the tarmac; PSX_POLESPAN=0: every 45 m as before.
+            bool spanRule = WorldSwitch("PSX_POLESPAN");
+            int spansOver = 0, spansShort = 0; float prevM = -1e9f;
+            bool ChordOver(Vector3 a, Vector3 b)
+            {
+                for (int k = 1; k < 8; k++)
+                {
+                    var q = Vector3.Lerp(a, b, k / 8f);
+                    if (StageCorridor(q.x, q.z, halfW + 1.5f, out _)) return true;
+                }
+                return false;
+            }
             for (float m = 20f; m < pts.Count * Spacing - 20f; m += 45f)
             {
+                if (spanRule && havePrev && m - prevM > 20f)
+                {
+                    // the furthest pole place along this side whose span from the last one is clear of the pavement
+                    float best = m;
+                    for (float mm = m; mm >= prevM + 20f; mm -= 5f)
+                    {
+                        int j = StationAt(mm);
+                        Vector3 q = pts[j] + RightAt(pts, j) * sideNow * (halfW + 6.0f) + (pts[Mathf.Min(pts.Count - 1, j + 1)] - pts[j]).normalized * 2f;
+                        if (!ChordOver(prev, q)) { best = mm; break; }
+                        best = mm - 5f;
+                    }
+                    if (best < prevM + 20f) best = m;          // no clear span: as it was (counted below)
+                    if (best < m) { spansShort++; m = best; }
+                }
                 int i = StationAt(m);
                 if (BridgeAt(m) > 0f) { havePrev = false; continue; }
                 // the side whose ground stands higher (away from the lake and the river)
@@ -1152,14 +1181,16 @@ namespace PSXRacing.EditorTools
                 Solid("Pole_" + poles, p - Vector3.up * 0.5f, 0.15f, 11.5f);
                 if (havePrev)
                 {
+                    if (ChordOver(prev, p)) spansOver++;
                     foreach (var (off, hgt, sag) in new[] { (-1.0f, 10.55f, 0.7f), (0f, 10.55f, 0.7f), (1.0f, 10.55f, 0.7f), (0f, 7.4f, 0.5f), (0f, 6.8f, 0.45f) })
                     {
                         if (wires2) Town2Wire(prev + rt * off + Vector3.up * hgt, p + rt * off + Vector3.up * hgt, sag, 0.0125f);
                         else Wire(buf, prev + rt * off + Vector3.up * hgt, p + rt * off + Vector3.up * hgt, sag);
                     }
                 }
-                prev = p; havePrev = true; poleAt.Add(p); poleSide.Add(sideNow); poles++;
+                prev = p; havePrev = true; poleAt.Add(p); poleSide.Add(sideNow); poles++; prevM = m;
             }
+            Log($"Stage world furniture (stage-1219): {spansOver} pole spans whose wires run over the pavement along the road, {spansShort} spans shortened to keep them off it (PSX_POLESPAN {(spanRule ? "on" : "off")}).");
             // ---- lantern street lamps: Chimney Rock's Main Street and downtown Lake Lure, both sides every 32 m
             foreach (var (from, to) in new[] { (5150f, 5950f), (6950f, 7980f) })
                 foreach (float side in new[] { -1f, 1f })

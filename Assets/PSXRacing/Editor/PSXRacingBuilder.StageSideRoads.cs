@@ -864,7 +864,16 @@ namespace PSXRacing.EditorTools
                 lastRow = q;
                 rowDm[q] = R.cont != 0 ? 30f : DmAt(at);
                 int a0 = top.v.Count;
-                for (int k = 0; k <= across; k++) top.Add(P[k], P[k].x / (R.gravel == 1 ? 2.4f : SidePlainW), P[k].z / (R.gravel == 1 ? 2.4f : TrackRoadVTile));
+                // (stage-1219, the owner's slide 3: "stretched asphalt") the blacktop laid ALONG the side road, as the race
+                // road's is: across it in U, along it in V. Mapped on the map's x and z, its grain ran east-west on every road,
+                // across the lanes of one running north-south (PSX_SIDEUV=0: as before).
+                Vector3 alongT = Vector3.Cross(nn, Vector3.up);
+                for (int k = 0; k <= across; k++)
+                {
+                    float uw = R.gravel == 1 ? 2.4f : SidePlainW, vl = R.gravel == 1 ? 2.4f : TrackRoadVTile;
+                    if (SideUvAlong) { Vector3 dd = P[k] - c; dd.y = 0f; top.Add(P[k], Vector3.Dot(dd, nn) / uw, (s + Vector3.Dot(dd, alongT)) / vl); }
+                    else top.Add(P[k], P[k].x / uw, P[k].z / vl);
+                }
                 if (prev >= 0) for (int k = 0; k < across; k++) top.Quad(prev + k, prev + k + 1, a0 + k, a0 + k + 1);
                 prev = a0;
                 bool off = fade >= 0.99f || SideOnBridge(sr, s) > 0.2f;       // no slope beside its hidden end, nor on its bridge
@@ -1055,6 +1064,8 @@ namespace PSXRacing.EditorTools
 
         /// <summary>The width, in metres, one repeat of the plain blacktop covers.</summary>
         const float SidePlainW = 3.2f;
+        /// <summary>(stage-1219) The side roads' blacktop along each road, not on the map's axes. PSX_SIDEUV=0: as before.</summary>
+        static bool SideUvAlong => Environment.GetEnvironmentVariable("PSX_SIDEUV") != "0";
         static float sideYellowU, sideWhiteU;
 
         /// <summary>The race road's surface without its paint: a 1.6 m strip of the lane out of its own texture, laid beside
