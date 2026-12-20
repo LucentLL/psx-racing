@@ -1,3 +1,29 @@
+# FAR-1219 12-19 (`far-1219`, PUSHED, NOT merged, NOT built): slide 1 far-ridge sheets, slide 4 untextured poplar limbs
+- **Slide 1 (strange sheets across the far mountains): FIXED at his title eye.** Cause: the far crown shells (`FoliageLook.cs`
+  FarCrowns, 12-17) copied the horizon chunks whole, their 250 m skirts too (`PSXRacingBuilder.Horizon` hangs a wall under every
+  open chunk edge); lifted and cut by the crown pattern, a skirt stood as a flat grey wall with vertical streaks over the ridge.
+  Now the shells leave out the skirt triangles (10,368 at Blue Ridge and Mt Mitchell), and PSX/Lit folds a shell chunk away only
+  WHOLE (each vertex carries its chunk's centre and radius in UV2): the old per-vertex fold could drag a triangle across the
+  rise/reach edge to the mesh origin. LAB row `farcrownwhole` "FAR RIDGES: NO SHEETS" (World, PC, live, default NEW; env
+  `PSX_FARCROWN_WHOLE=0` = OLD). `foliagelook` itself untouched. Cost: fewer shell triangles; one length() per shell vertex.
+  Sheet (editor, his PC132 eye from Player.log): `...\scratchpad\issues1219\far\sheet_slide01_far_sheets.jpg`.
+  Still: the far ridges read flat and misty from there (the treeline is subtle); not checked at night or in fall.
+  A race eye (Mt Mitchell 6800 m chase) shows no far ridge, so "during races" was not pictured.
+- **Slide 4 (upper tree smooth, pale, untextured): FIXED in the kit build.** Cause: the Meadow scanned poplars (03/04/05/07,
+  sources of the city's poplar, pine-stand-in and street-tree forms) carry, in the levels the kit uses, the upper trunk and every
+  limb with their UVs folded into a sliver at the scan sheet's top edge (05 LOD2: u 0.54-0.62, v 0.98-1.00): its smeared padding.
+  1,227 / 1,764 / 1,055 / 902 such triangles in 05 / 04 / 03 / 07. `LoadMergedVariant` now moves bark triangles with under
+  1e-3 of sheet per m2 into a third LIMBS slot in the pack's tiling bark (T_Poplar_bark_06), projected by the face's axis;
+  `PSX_CT_LIMBSLOT=0` = OLD (baked into the kit: env switch only). The renderers carry no materials, so the slot names
+  (M_branch_poplar) could not be used.
+  **Self-check** `CTSelfCheck` (runs in every kit build, `BuildCityTreeKit` exits 1 on a failure): every slot of LOD0-2 has a
+  material with a sheet (each leaf dress too), no bark slot merged from two pack materials, no bark slot with over 2 % of its
+  triangles' UVs folded flat. Result on the new kit: see the line below. Sheet: `...\far\sheet_slide04_poplar_limbs.jpg`
+  (editor, the merged tree stood on Blue Ridge, not in Charlotte). Still: a hard colour ring where the dark scan meets the
+  pale limb bark, and a stretched patch at the fork.
+- **The build needs:** the city tree kit rebuilt (PC scene pass with PSX_PC_CONTENT=1, ~22 min) for slide 4; slide 1 needs
+  no rebuild (shells are made at load). PSX/Lit changed (re-import). Tool: `FarSheetsShots.Run` (FS_SHOTS / FS_TREES / FS_PROBE / FS_KIT).
+- **Not checked:** Charlotte itself from his slide-4 eye (city scene not opened); the kit's other species by eye.
 # VERGE-1217 round 2 12-17 (`plants-1217`, PUSHED): the mountain mix, and tile -13,22
 - **Mountain mix** (c0928966): the bushes' places take his saplings and bramble; rosebay and laurel go only in noise clumps (blobs of about 8 m, more on north-facing ground). Share: 22 % at Blowing Rock, 23 % at Lake Lure. Creek sides are not used: the data was not at hand.
 - **Near the paved edge:** nothing over 1 m within 4.5 m, nothing over 0.5 m within 2.5 m. His plants stay at or below 1.15 scale and his ferns at or below 0.7 m. This runs in AddUnderstory, AddGroundCover and `StageNearEdgeLimits`, which passes over every Codex plant and ground-cover plant of the stage forest. Ground cover is shrunk in place; a woody plant that does not fit is hidden at scale ~0, so instance indices stay put.

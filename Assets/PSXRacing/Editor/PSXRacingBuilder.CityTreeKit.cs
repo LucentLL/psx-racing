@@ -120,7 +120,8 @@ namespace PSXRacing.EditorTools
                             else
                             {
                                 // a sheet on the slot, but its UVs folded flat: a smear, the owner's "without texture"
-                                int bad = CTCollapsedTris(new CombineInstance { mesh = m, subMeshIndex = s, transform = Matrix4x4.identity }, out float share);
+                                // (in metres: the packs' own meshes are in their FBX units, the variant's pre scales them)
+                                int bad = CTCollapsedTris(new CombineInstance { mesh = m, subMeshIndex = s, transform = vr.pre }, out float share);
                                 smeared += bad;
                                 if (share > 0.02f) Fail($"{v} {names[v]} LOD{l} slot {s} (bark, {mat.name}): {bad} triangles ({share:P0}) with their UVs folded flat - untextured");
                             }
@@ -176,6 +177,16 @@ namespace PSXRacing.EditorTools
                 return v;
             }
             finally { System.Environment.SetEnvironmentVariable("PSX_CT_LIMBSLOT", was); }
+        }
+
+        /// <summary>The self-check on the kit as it stands in the project (no build).</summary>
+        internal static string CTSelfCheckStanding()
+        {
+            var kit = AssetDatabase.LoadAssetAtPath<CityTreeKit>(CityTreeKitPath);
+            if (kit == null || kit.variants == null) return "no city tree kit in the project";
+            CTSlotMix.Clear();
+            CTSelfCheck(new List<MeshForest.Variant>(kit.variants), new List<string>(kit.names));
+            return CTSelfCheckLine;
         }
 
         /// <summary>Batch entry: the kit now (PSX_PC_CONTENT=1), exit 0 when written.</summary>
