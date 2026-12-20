@@ -1280,6 +1280,8 @@ namespace PSXRacing
         {
             var t = Temp;
             if (t == null || t.Seized || !t.Overheating) return null;
+            // 2026-12-19 (slide 11): warnings are dash lamps, not text - the TEMP lamp says it (WarningLamps)
+            if (WarningLamps.On) return null;
             // R0b: the shout without the effect number (it read the derate out
             // as "POWER CUT x%"); the car's own loss of pull says how much.
             return "ENGINE OVERHEATING\nEASE OFF OR IT WILL LET GO";
@@ -1303,7 +1305,8 @@ namespace PSXRacing
         void UpdateTemp()
         {
             var t = Temp;
-            bool hot = t != null && !hideGauges && (t.RunningHot || t.Seized);
+            // the "! TEMP 112C" line is the TEMP lamp now (owner, 2026-12-19, slide 11; WarningLamps)
+            bool hot = t != null && !hideGauges && (t.RunningHot || t.Seized) && !WarningLamps.On;
             if (!hot)
             {
                 if (tempText != null && tempText.gameObject.activeSelf)

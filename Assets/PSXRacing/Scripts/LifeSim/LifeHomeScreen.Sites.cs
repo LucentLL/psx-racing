@@ -251,8 +251,20 @@ namespace PSXRacing.LifeSim
                 var pr = progs[i];
                 int col = i / rows, row = i % rows;
                 float left = ColL + 8f + col * (CellW + Gap), top = -12f - row * (cellH + Gap);
+                // THE PAD CURSOR SHOWS (owner, 2026-12-19, slide 12: "No way to toggle through apps with a
+                // controller"). The cursor did move over these icons, but on a clear tile: MenuKit's gold selected
+                // tint multiplies the tile's colour, and nothing times an alpha of 0 is still nothing. The tile is
+                // the 1998 desktop's selection navy now, held at zero by the NORMAL tint and shown whole by the
+                // SELECTED one - the icon under the cursor sits on a navy block, as a selected icon did.
                 var b = MenuKit.Button(body, "", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(left, CellW), top),
-                    new Vector2(CellW, cellH), () => pr.run(), 20, new Color(1f, 1f, 1f, 0f));
+                    new Vector2(CellW, cellH), () => pr.run(), 20, PcNavy);
+                var ic = b.colors;
+                ic.normalColor = new Color(1f, 1f, 1f, 0f);
+                ic.highlightedColor = new Color(1f, 1f, 1f, 0.45f);
+                ic.selectedColor = new Color(1f, 1f, 1f, 1f);
+                ic.pressedColor = new Color(1.2f, 1.2f, 1.2f, 1f);
+                ic.disabledColor = new Color(1f, 1f, 1f, 0f);
+                b.colors = ic;
                 b.gameObject.name = "Btn_icon_" + pr.id;
                 var edge = b.transform.Find("Edge");
                 if (edge != null) edge.gameObject.SetActive(false);

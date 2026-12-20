@@ -1479,6 +1479,34 @@ namespace PSXRacing.LifeSim
             if (s.saveVersion < 32) MigrateToShops(s);
             if (s.saveVersion < 33) MigrateToRelations(s);
             if (s.saveVersion < 34) MigrateToYardHold(s);
+            RepairPreCareerMisses(s);
+        }
+
+        /// <summary>
+        /// A career seeded before the 2026-12-19 fix (slide 9) owed its shifts "since day 1", so one born on 1 June
+        /// (<see cref="LifeRules.NewGameDay"/>) was warned and laid off for 25 and 26 May before it began. Such a
+        /// career is recognisable: both duty clocks still 0 and nothing it lived through dated before 1 June (its
+        /// diary of days starts there or later). Its clocks move to 1 June's first block, every duty record from
+        /// before it goes, and a lay-off those records alone caused is taken back. Idempotent: once a clock is set
+        /// it never runs again. A day-1 career (the tools) is left alone.
+        /// </summary>
+        public static void RepairPreCareerMisses(LifeState s)
+        {
+            if (s == null || s.dutyFrom != 0 || s.jobFrom != 0) return;
+            int start = LifeRules.NewGameDay;
+            if (s.day < start) return;
+            if (s.dayLog != null)
+                foreach (var d in s.dayLog) if (d != null && d.day < start) return;   // it lived before 1 June
+            s.dutyFrom = s.jobFrom = Duty.Ord(start, 0);
+            int removed = s.dutyLog != null ? s.dutyLog.RemoveAll(r => r == null || r.day < start) : 0;
+            if (removed == 0) return;
+            if (s.laidOff && WorkSchedule.MissesInWindow(s, s.day) < WorkSchedule.LayoffMisses)
+            {
+                s.laidOff = false;
+                s.callBackOffered = false;
+                s.calendarLog.Add(LifeRules.LogDate(s.day) + ": tony's took the lay-off back - the shifts it was for " +
+                                  "were before you moved in");
+            }
         }
 
         /// <summary>

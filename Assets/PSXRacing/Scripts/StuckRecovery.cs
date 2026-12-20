@@ -254,6 +254,7 @@ namespace PSXRacing
             // about the car during a countdown or a pause as much as while
             // live, and the fall test needs to know how long ago it last was.
             if (car != null) TrackRoadContact(Time.deltaTime);
+            EnsureFreeRoamFloor();
 
             // Off the road for good: recover NOW, with no warning banner and
             // no grace period. The grace exists so a player who was about to
@@ -414,6 +415,13 @@ namespace PSXRacing
                 return;
             }
 
+            // Free roam (slide 5): said, never done. The player's own reset is named; the car stays where it is.
+            if (FreeRoamKeepsCar && FreeRoam)
+            {
+                Prompt = (rolled ? "ON ITS ROOF" : "STUCK") + " — " + ResetControlName();
+                return;
+            }
+
             float untilReset = limit + warningSeconds - stuckTimer;
             if (untilReset <= 0f)
             {
@@ -473,9 +481,59 @@ namespace PSXRacing
         {
             float y = transform.position.y;
             if (y < floorY || y < seaY - SeaDepthM) return true;
+            // FREE ROAM (owner, 2026-12-19, slide 5): only a car that is truly LOST - under the world's floor, in the
+            // sea, or falling with nothing at all beneath it. Wherever it can stand, it stays: the grass down the bank
+            // from Beatties Ford Road to the railway is somewhere to drive, not "fallen below the road".
+            if (FreeRoamKeepsCar && FreeRoam) return NothingBelow();
             // A car with nobody in it is parked, not fallen: the same rule as
             // the watchdog below, for the same reason.
             return !OnFoot.ForecourtMode.OnFoot && FellBelowTheRoad(y);
+        }
+
+        // ---- free roam: the car is the player's (owner, 2026-12-19, slide 5) --------------------------------------
+        /// <summary>LAB "freeroamkeeps": in free roam nothing moves the car but the player's own reset, except a car
+        /// that is truly lost (under the floor, in the sea, falling through a hole in the world). OLD: the race rules
+        /// (fell below the road = an instant warp; stuck = a counted-down auto-reset).</summary>
+        public static bool FreeRoamKeepsCar = System.Environment.GetEnvironmentVariable("PSX_FREEROAM_KEEPS") != "0";
+
+        /// <summary>Free roam: Charlotte or the town with no race running.</summary>
+        static bool FreeRoam => RaceManager.Instance == null;
+
+        /// <summary>Seconds falling with no ground under the car before it is lost.</summary>
+        const float NothingBelowSeconds = 2f;
+        float nothingBelowFor, nothingPoll;
+        bool nothingBelow;
+
+        /// <summary>Falling, airborne, and a probe 400 m straight down meets nothing: a hole in the world.</summary>
+        bool NothingBelow()
+        {
+            bool airborne = true;
+            var wheels = car.wheelContacts;
+            for (int i = 0; i < wheels.Length; i++) if (wheels[i].grounded) { airborne = false; break; }
+            bool falling = car.Body != null && car.Body.linearVelocity.y < -4f;
+            if (!airborne || !falling) { nothingBelowFor = 0f; nothingBelow = false; return false; }
+            nothingPoll -= Time.deltaTime;
+            if (nothingPoll <= 0f)
+            {
+                nothingPoll = 0.25f;
+                nothingBelow = !Physics.Raycast(transform.position + Vector3.up, Vector3.down, 400f,
+                                                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            }
+            nothingBelowFor = nothingBelow ? nothingBelowFor + Time.deltaTime : 0f;
+            return nothingBelowFor >= NothingBelowSeconds;
+        }
+
+        /// <summary>Free roam's floor: 60 m under the lowest street of the city's graph (the race's rule, from the
+        /// map rather than a route). Asked until the world has its map.</summary>
+        void EnsureFreeRoamFloor()
+        {
+            if (!float.IsNegativeInfinity(floorY) || !FreeRoam) return;
+            var city = City.CityMode.Instance;
+            var map = city != null && city.world != null ? city.world.Map : null;
+            if (map == null || map.nodeY == null || map.nodeY.Length == 0) return;
+            float lowest = float.MaxValue;
+            foreach (float ny in map.nodeY) if (ny < lowest) lowest = ny;
+            floorY = lowest - 60f;
         }
 
         /// <summary>

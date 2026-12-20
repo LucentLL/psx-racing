@@ -511,7 +511,7 @@ namespace PSXRacing
             // The unit is part of the token in its own right, not just via
             // speedMax: two scales can round to the same number and the CAP
             // under the needle would still be wrong.
-            int units = SpeedUnits.Changed * 2 + (SpeedUnits.Mph ? 1 : 0);
+            int units = SpeedUnits.Changed * 4 + (SpeedUnits.Mph ? 1 : 0) + (WarningLamps.On ? 2 : 0);
 
             // The smoked HUD faces add NOTHING to this token, and that has to
             // stay true: their alpha, halos and outlines are constants, and
@@ -534,6 +534,8 @@ namespace PSXRacing
             if (speedo != null) { speedo.Destroy(); speedo = null; }
             if (cockpitRoot != null) { KillTree(cockpitRoot); cockpitRoot = null; }
             if (panelRoot != null) { KillTree(panelRoot); panelRoot = null; }
+            // RawImages on shared icon textures: the GameObjects go, the icons stay (KillTree is for sprites)
+            if (lamps != null) { Kill(lamps.root); lamps = null; }
             gearText = null; speedText = null;
             // Cleared before the layout runs, not after: only one branch below
             // puts anything in that corner, and a stale number left over from
@@ -698,6 +700,7 @@ namespace PSXRacing
                 // Inboard of the tach on its right, i.e. between the two dials.
                 MakeGearPanel(font, radius, margin, tachAnchor, tachPos);
             }
+            MakeHudLamps(radius, margin, touch, tachAnchor, tachPos, speedoPos);
             RightCornerTop = speedoPos.y + radius;
 
             // For the chase camera's lane (see TachCircle). Only on a touch
@@ -770,6 +773,54 @@ namespace PSXRacing
                              new Vector2(0f, h * (1f - GearHeadFrac) * 0.5f));
             AddLegibilityOutline(gearText);
             gearText.text = "1";
+        }
+
+        /// <summary>The dash warning lamps (<see cref="WarningLamps"/>), or null.</summary>
+        WarningLamps.Row lamps;
+
+        /// <summary>
+        /// THE WARNING LAMPS in the windows the owner drew (2026-12-19, slide 11): three across the top of the gap
+        /// between the dials (TEMP, OIL, BATTERY), two down its middle over the gear box (CHECK ENGINE, BRAKE), and
+        /// one either side of the gear box at the bottom (ABS by the revs, FUEL by the speedometer and its fuel
+        /// gauge). Every window clears both dials' rims and the gear box. On a touch screen the dials stand either
+        /// side of the road and the gap is the road, so the lamps stand in a row over the rev counter and only a lit
+        /// one shows.
+        /// </summary>
+        void MakeHudLamps(int radius, int margin, bool touch, Vector2 anchor, Vector2 tachPos, Vector2 speedoPos)
+        {
+            if (!WarningLamps.On) return;
+            float r = radius;
+            var at = new Vector2[WarningLamps.Count];
+            float size;
+            if (touch)
+            {
+                size = r * 0.26f;
+                float y = tachPos.y + r * 1.20f;
+                for (int i = 0; i < at.Length; i++) at[i] = new Vector2(tachPos.x + (i - 3) * r * 0.30f, y);
+            }
+            else
+            {
+                size = r * 0.32f;   // his boxes; the largest that clears both rims (CheckLampsClear, Life1219Shots)
+                float x0 = tachPos.x + r * 1.40f, cy = tachPos.y;
+                at[(int)WarningLamps.Lamp.Temp] = new Vector2(x0 - r * 0.42f, cy + r * 0.84f);
+                at[(int)WarningLamps.Lamp.Oil] = new Vector2(x0, cy + r * 0.84f);
+                at[(int)WarningLamps.Lamp.Battery] = new Vector2(x0 + r * 0.42f, cy + r * 0.84f);
+                at[(int)WarningLamps.Lamp.CheckEngine] = new Vector2(x0, cy + r * 0.36f);
+                at[(int)WarningLamps.Lamp.Brake] = new Vector2(x0, cy - r * 0.08f);
+                at[(int)WarningLamps.Lamp.Abs] = new Vector2(x0 - r * 0.50f, cy - r * 0.84f);
+                at[(int)WarningLamps.Lamp.Fuel] = new Vector2(x0 + r * 0.50f, cy - r * 0.84f);
+            }
+            lamps = new WarningLamps.Row(transform, anchor, at, size, hideUnlit: touch);
+        }
+
+        /// <summary>The 2D binnacle's lamps: a row along the top of its one dial.</summary>
+        void MakeBinnacleLamps(int radius, Vector2 anchor, float tachCx, float groupCy)
+        {
+            if (!WarningLamps.On) return;
+            float r = radius;
+            var at = new Vector2[WarningLamps.Count];
+            for (int i = 0; i < at.Length; i++) at[i] = new Vector2(tachCx + (i - 3) * r * 0.30f, groupCy + r * 1.18f);
+            lamps = new WarningLamps.Row(transform, anchor, at, r * 0.26f, hideUnlit: false);
         }
 
         // ------------------------------------------------------------------
@@ -915,6 +966,7 @@ namespace PSXRacing
                              LcdInk, new Vector2(0.5f, 0f),
                              new Vector2(0f, gearH * (1f - GearHeadFrac) * 0.5f));
             gearText.text = "1";
+            MakeBinnacleLamps(radius, anchor, tachCx, groupCy);
         }
 
         /// <summary>
@@ -1258,6 +1310,9 @@ namespace PSXRacing
             }
             if (speedo != null)
                 speedo.SetSub(hideGauges || Tank == null ? 0f : Tank.percent * 0.01f);
+
+            // a dead cluster (the loom fault) darkens its lamps with its needles
+            if (lamps != null) lamps.Set(hideGauges ? 0 : WarningLamps.Mask(car, Temp, Tank));
 
             int gear = Mathf.Clamp(car.currentGear + 1, 0, GearNames.Length - 1);
             string g = hideGauges ? "-" : GearNames[gear];
