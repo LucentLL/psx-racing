@@ -229,7 +229,11 @@ namespace PSXRacing.LifeSim
             // R1a part 2 (PSX_FAULT_CRUSH): one nose (tail) panel row whichever side
             // took it - a harder hit raises its stage; a door per side
             if (r.id == DamageModel.PanelId)
+            {
+                // DAMAGE-1219 (DamageSides): a corner's wing is that corner's row
+                if (DamageSides.On && r.zone == DamageModel.ZCorner) return f.zone1 == r.zone && f.corner1 == r.corner + 1;
                 return f.zone1 == r.zone && ((DamageRules.CrushOn && r.zone != DamageModel.ZSide) || f.hitSide == r.side);
+            }
             if (r.id == DamageModel.BarId) return f.zone1 == r.zone;
             return true;   // (a wheel's rash: one id per wheel)
         }
@@ -265,8 +269,15 @@ namespace PSXRacing.LifeSim
                     var have = car.faults.Find(f => SameRow(f, row));
                     if (have != null)
                     {
+                        // DAMAGE-1219 (DamageSides): a nose (tail) struck on its other side as well shows across the end
+                        if (DamageSides.On && row.id == DamageModel.PanelId && (row.zone == DamageModel.ZFront || row.zone == DamageModel.ZRear) &&
+                            have.hitSide != 0 && row.side != have.hitSide)
+                            have.hitSide = 0;
                         if (row.stage <= StageOf(have)) continue;
+                        bool wholeEnd = DamageSides.On && row.id == DamageModel.PanelId && have.hitSide == 0 && have.zone1 == row.zone &&
+                                        (row.zone == DamageModel.ZFront || row.zone == DamageModel.ZRear);
                         Stamp(FaultCause.StampImpact(have, day, odo, row.zone, row.side, r.dv), row, r, kind);
+                        if (wholeEnd) have.hitSide = 0;
                         continue;
                     }
                     var nf = FaultCatalog.MakeById(row.id, family);

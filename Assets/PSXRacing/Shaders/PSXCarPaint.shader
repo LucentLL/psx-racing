@@ -668,6 +668,7 @@ Shader "PSX/CarPaint"
                 v2f o;
                 v.vertex.xyz = PSXArchFlare(v.vertex.xyz);   // borrowed shell, bigger tyre (ArchFlare.cs)
                 v.vertex.xyz = PSXCarDamageVert(v.vertex.xyz);   // R1a part 2a: a dent pushes the skin in
+                v.vertex.xyz = PSXWheelBend(v.vertex.xyz);       // DAMAGE-1219: a gouged wheel is bent
                 float4 clipPos = UnityObjectToClipPos(v.vertex);
                 // round 3, the hole's depth pass: the same pixel, further along its sightline
                 if (_PSXHoleMode > 1.5)
@@ -1473,6 +1474,7 @@ Shader "PSX/CarPaint"
                 v2f o;
                 v.vertex.xyz = PSXArchFlare(v.vertex.xyz);
                 v.vertex.xyz = PSXCarDamageVert(v.vertex.xyz);
+                v.vertex.xyz = PSXWheelBend(v.vertex.xyz);
                 o.wpos = mul(unity_ObjectToWorld, v.vertex).xyz;
                 // the pass above's position and snap, operation for operation: the same pixels
                 // (a snap worked out from a pulled vertex can round to the next cell, a line of misses)

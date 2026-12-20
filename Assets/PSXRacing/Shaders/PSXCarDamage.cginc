@@ -24,6 +24,10 @@ float _PSXGlsOn;   // damage round 2 (PSXCarGlass.cginc): 1 = the panes and the 
 // folds stay in the reflections and the light (the normal, the vertex dents), the scrapes stay.
 float _PSXDmgLines;
 float4 _PSXDmgA, _PSXDmgB, _PSXDmgF, _PSXDmgR, _PSXDmgU, _PSXDmgC, _PSXLampOut;
+// a wheel's rash (WheelScuff.cs; PSXCarGlass.cginc PSXWheelRash draws it): x amount, y where (rad), z radius (m), w seed
+float4 _PSXWheelRash;
+// DAMAGE-1219 global (DamageSides.PushGlobal): the rim's rash reads and a gouged wheel is bent; 0 = before
+float _PSXDmgSides;
 
 float DmgHash(float3 p)
 {
@@ -67,6 +71,8 @@ float4 DmgZones(float3 c, out float roof)
     float left = smoothstep(0.45, 0.85, -c.x) * doors;
     float right = smoothstep(0.45, 0.85, c.x) * doors;
     roof = smoothstep(0.22, 0.48, c.y) * _PSXDmgB.x;
+    // DAMAGE-1219 (_PSXDmgC.w, DamageLook.Look.roofSide): a roof edge struck on one side dents that side
+    if (abs(_PSXDmgC.w) > 0.5) roof *= saturate(1.3 - abs(c.x - _PSXDmgC.w) * 0.85);
     return float4(nose * _PSXDmgA.x, tail * _PSXDmgA.y, left * _PSXDmgA.z, right * _PSXDmgA.w) * low;
 }
 
@@ -92,6 +98,25 @@ float3 PSXCarDamageVert(float3 v)
     float3 toC = _PSXDmgC.xyz - bpos;
     bpos += toC * (push / max(length(toC), 0.05));
     return bpos / axisL;
+}
+
+// DAMAGE-1219: A GOUGED WHEEL IS BENT (stage 3, "a new wheel"): over the struck arc the rim's lip and the
+// tyre's shoulder are pushed in toward the hub by up to 2.5 cm, a flat in the wheel's round. Wheel object
+// space: the axle is x, the hub at the origin. Object space in, object space out.
+float3 PSXWheelBend(float3 v)
+{
+    if (_PSXDmgSides < 0.5 || _PSXWheelRash.x < 0.84) return v;
+    float3 axisL = max(DmgAxes(), 1e-5);
+    float3 b = v * axisL;
+    float R = max(_PSXWheelRash.z, 0.1);
+    float rho = length(b.yz);
+    if (rho < R * 0.5) return v;
+    float ang = atan2(b.z, b.y);
+    float da = abs(atan2(sin(ang - _PSXWheelRash.y), cos(ang - _PSXWheelRash.y)));
+    float arc = 1.0 - smoothstep(0.25, 0.75, da);
+    float push = 0.025 * arc * smoothstep(R * 0.5, R * 0.8, rho);
+    b.yz *= 1.0 - push / rho;
+    return b / axisL;
 }
 
 // THE PIXEL: scrapes to the primer, a dented or crumpled panel's waves in its reflections and

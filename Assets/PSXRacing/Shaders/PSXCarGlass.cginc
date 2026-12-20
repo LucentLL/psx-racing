@@ -33,7 +33,7 @@
 
 #include "PSXGlassBreak.cginc"
 
-float4 _PSXGlsS, _PSXGlsW, _PSXGlsX, _PSXGlsL, _PSXGlsT, _PSXGlsF, _PSXWheelRash;
+float4 _PSXGlsS, _PSXGlsW, _PSXGlsX, _PSXGlsL, _PSXGlsT, _PSXGlsF;   // (_PSXWheelRash, _PSXDmgSides: PSXCarDamage.cginc)
 // DAMAGE ROUND 3 (DamageCabin.cs, DamageGlass.cs; owner 11-17: "If shown, the cockpit model should be used"):
 //   _PSXGlsDark  global, 1 = a hole shows a DARK cabin here (the lining, the floor, the far glass; no seat
 //                boxes) and the cockpit model is drawn into it by DamageCabin within reach; 0 = round 2's boxes
@@ -346,6 +346,8 @@ void PSXWheelRash(inout float3 albedo, float3 bpos, float3 bnrm, float2 uv, floa
     float arc = 1.0 - smoothstep(arcHalf * 0.75, arcHalf, da + (GlsN1(ang * 9.0 + seed * 5.0) - 0.5) * 0.25);
     if (arc < 0.01) return;
     float isTyre = step(0.25, GlsIsGlass(albedo));
+    // DAMAGE-1219: a dark grey or black rim is not rubber - inside 62% of the tyre's radius it is the wheel
+    if (_PSXDmgSides > 0.5) isTyre *= step(R * 0.62, rho);
     // streaks that run ROUND the wheel (long along the turn, thin across it), and where round the arc it bit
     float a01 = ang / 6.2831853 + 0.5;
     float streak = GlsN2P(float2(a01 * 32.0, rho * 420.0 + seed * 31.0), 32.0) * 0.65
@@ -365,12 +367,31 @@ void PSXWheelRash(inout float3 albedo, float3 bpos, float3 bnrm, float2 uv, floa
         float t1 = step(0.25, GlsIsGlass(PSX_CAR_TAP(uv + uvx * dot(ix, d1) + uvy * dot(iy, d1), uvx, uvy)));
         float t2 = step(0.25, GlsIsGlass(PSX_CAR_TAP(uv + uvx * dot(ix, d2) + uvy * dot(iy, d2), uvx, uvy)));
         float lip = max(t1, t2 * lerp(0.6, 0.9, amt));
+        if (_PSXDmgSides > 0.5)
+        {
+            // DAMAGE-1219 (owner, slide 13: "tires get scuffed, but not the wheels/rims"): the lip's band
+            // reaches 4.5 cm in from the rubber, and the gouges are DARK grooves - bright metal alone
+            // vanished on a silver or white rim
+            float2 d3 = e * 0.045;
+            float t3 = step(0.25, GlsIsGlass(PSX_CAR_TAP(uv + uvx * dot(ix, d3) + uvy * dot(iy, d3), uvx, uvy)));
+            lip = max(lip, t3 * lerp(0.55, 0.9, amt)) * smoothstep(R * 0.38, R * 0.46, rho);   // never the hub (a dark rim reads as rubber)
+            // ...and by the wheel's own shape, whatever the sheet's layout: a wheel whose rim and tyre
+            // sit apart in its UVs found no rubber beside the rim (the owner's Supra: tyres scuffed, rims
+            // clean). The rim's outer ring - past half the tyre's radius - is the lip a kerb or a wall meets.
+            lip = max(lip, smoothstep(R * 0.46, R * 0.54, rho) * lerp(0.6, 0.95, amt));
+            float3 col = lerp(albedo, float3(0.93, 0.93, 0.91), smoothstep(0.45, 0.70, streak));
+            col = lerp(col, float3(0.20, 0.20, 0.19), (1.0 - smoothstep(0.28, 0.50, streak)) * 0.9);
+            albedo = lerp(albedo, col, lip * cover);
+            return;
+        }
         // scraped to bright metal, the gouges dark between
         float3 metal = lerp(albedo * 0.5, float3(0.93, 0.93, 0.91), smoothstep(0.34, 0.56, streak));
         albedo = lerp(albedo, metal, lip * cover * 0.95);
     }
     else
     {
+        // DAMAGE-1219: a kiss of the rim's lip leaves the tyre; its sidewall only from a heavy strike
+        if (_PSXDmgSides > 0.5 && amt < 0.5) return;
         // the sidewall: rubbed dull and pale in a band on its shoulder
         float wall = smoothstep(R * 0.72, R * 0.80, rho) * (1.0 - smoothstep(R * 0.93, R * 0.99, rho));
         float rub = smoothstep(0.40, 0.66, streak) * cover * wall;

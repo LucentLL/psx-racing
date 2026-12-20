@@ -392,6 +392,12 @@ namespace PSXRacing
                     if (inc.kind != KBottom) Scuff(o, d);
                     int cs = inc.corner >= 0 ? (inc.corner % 2 == 0 ? -1 : 1) : (s != 0 ? s : 1);
                     if (d[DAlign] < 0.25f) Align(o, cs, 1);                                     // toe 0.02-0.08 deg
+                    // DAMAGE-1219 (DamageSides): the wing over that wheel and the wheel's rim show it
+                    bool shows = DamageSides.On && inc.kind == KHit && inc.corner >= 0 && inc.corner < 4;
+                    if (shows && WheelScuff.On) AddRow(o, WheelScuff.IdFor(inc.corner), Mathf.Clamp(b, 1, 3),
+                                                       WheelScuff.ValuePct[Mathf.Clamp(b, 1, 3)], ZCorner, cs, inc.corner);
+                    if (shows && b >= 2 && d[DCover] < 0.80f)
+                        AddRow(o, PanelId, b >= 3 ? 3 : 2, Mathf.Lerp(b >= 3 ? 6f : 3f, b >= 3 ? 8f : 5f, d[DMag]), ZCorner, cs, inc.corner);
                     if (b < 2) return;
                     if (d[DAlign] < 0.40f) Align(o, cs, 2);                                     // tie rod bent
                     if (b < 3) return;
@@ -417,12 +423,14 @@ namespace PSXRacing
                     // (a hit, not a roll) reads one band softer: under 3 m/s a scuff, never a crushed roof
                     int g = inc.kind == KHit && GlassRuleOn ? Mathf.Min(b - 1, 2) : b;
                     if (g < 1) return;
-                    if (d[DGlass] < 0.30f) AddRow(o, GlassId, 1, 3f, z, 0, -1);               // glass cracked
+                    // DAMAGE-1219 (DamageSides): the glass breaks on the side it was struck (a roll: 0, all round)
+                    int gs = DamageSides.On && inc.kind == KHit ? s : 0;
+                    if (d[DGlass] < 0.30f) AddRow(o, GlassId, 1, 3f, z, gs, -1);              // glass cracked
                     if (g < 2) return;
-                    AddRow(o, GlassId, 2, 15f, z, 0, -1);                                      // roof dented, windshield
+                    AddRow(o, GlassId, 2, 15f, z, gs, -1);                                     // roof dented, windshield
                     Body(o, 5f, 15f, d);
                     if (g < 3) return;
-                    AddRow(o, GlassId, 3, 40f, z, 0, -1);                                      // roof crushed (FAIL: part 2)
+                    AddRow(o, GlassId, 3, 40f, z, gs, -1);                                     // roof crushed (FAIL: part 2)
                     Body(o, 25f, 40f, d);
                     return;
                 }
@@ -794,6 +802,7 @@ namespace PSXRacing
             {
                 var o = incidents[i];
                 if (o.kind != kind || o.zone != zone || o.corner != corner) continue;
+                if (DamageSides.On && o.side * side < 0) continue;   // DAMAGE-1219: the other flank is its own hit
                 if (now - o.tLast > DamageModel.MergeSeconds || (o.pos - at).magnitude > DamageModel.MergeMetres) continue;
                 o.pos = at;
                 o.narrow |= narrow;

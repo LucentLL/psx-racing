@@ -778,6 +778,14 @@ namespace PSXRacing
                 look = "Cockpit view in a right-hand-drive car: knob icons, fan numbers, A/C and the radio read as on a LHD car, not mirrored.",
                 env = new[] { "PSX_CABPRINT" }, members = new[] { "CockpitModel.PrintsReadRight" }, apply = CockpitModel.PushPrints,
             });
+            // DAMAGE-1219 (owner, slide 13): the damage shows where the car was struck
+            Register(new LabRow
+            {
+                id = "dmgsides", group = LabGroup.Cars, name = "DAMAGE WHERE IT WAS HIT", when = LabWhen.Now,
+                look = "Hit a wing or a wheel: that wing dents and that rim scrapes. Glass breaks on the side struck.",
+                env = new[] { "PSX_DMG_SIDES" }, members = new[] { "DamageSides.On" },
+                apply = DamageSides.PushGlobal,
+            });
             // replayfx (2026-11-26): the paint's keep only where the paint is SEEN; nothing else changes
             Register(new LabRow
             {
