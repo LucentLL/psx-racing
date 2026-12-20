@@ -75,7 +75,12 @@ namespace PSXRacing
             }
             if (!On || stage <= 0) return;
             float seed = Seed(hit, 0);
-            if (id == DamageModel.GlassId || (id == DamageModel.PanelId && zone == DamageModel.ZRoof)) { Roof(ref k, stage, dv, seed); return; }
+            if (id == DamageModel.GlassId || (id == DamageModel.PanelId && zone == DamageModel.ZRoof))
+            {
+                if (DamageSides.On && side != 0) RoofSide(ref k, stage, dv, seed, side);   // DAMAGE-1219: on the struck side
+                else Roof(ref k, stage, dv, seed);
+                return;
+            }
             if (id != DamageModel.PanelId) return;
             int z = zone;
             if (zone == DamageModel.ZCorner && corner >= 0) { z = corner < 2 ? DamageModel.ZFront : DamageModel.ZRear; side = corner % 2 == 0 ? -1 : 1; }
@@ -111,6 +116,22 @@ namespace PSXRacing
             Pane(ref k, 2, st, new Vector4(sx, 0.62f, seed, 0f));                       // struck near the roof rail
             Pane(ref k, 3, st, new Vector4(-sx, 0.62f, Frac(seed + 0.5f), 0f));
             Pane(ref k, 1, st, new Vector4(Mathf.Lerp(-0.4f, 0.4f, Frac(seed * 5.7f)), 0.6f, Frac(seed + 0.25f), 0f));
+        }
+
+        /// <summary>DAMAGE-1219: a roof edge or a pillar struck on one side - the windscreen
+        /// breaks from that side's upper corner, that side's glass crazes (stage 2) or shatters
+        /// (3); the far side's glass and the rear glass only when the roof is crushed (3).</summary>
+        static void RoofSide(ref DamageLook.Look k, int stage, float dv, float seed, int side)
+        {
+            float x = side * Mathf.Lerp(0.45f, 0.6f, seed);
+            Pane(ref k, 0, stage >= 2 ? Web : dv > 0f && dv < ChipBelowMps ? Chip : Crack,
+                 new Vector4(x, Mathf.Lerp(0.6f, 0.8f, Frac(seed * 7.3f)), seed, side > 0 ? -1f : 1f));
+            if (stage < 2) return;
+            float st = stage >= 3 ? Shattered : Crazed;
+            Pane(ref k, side < 0 ? 2 : 3, st, new Vector4(Mathf.Lerp(-0.5f, 0.5f, Frac(seed * 3.1f)), 0.62f, seed, 0f));
+            if (stage < 3) return;
+            Pane(ref k, side < 0 ? 3 : 2, Crazed, new Vector4(Mathf.Lerp(-0.3f, 0.3f, Frac(seed * 2.3f)), 0.62f, Frac(seed + 0.5f), 0f));
+            Pane(ref k, 1, Crazed, new Vector4(side * 0.4f, 0.6f, Frac(seed + 0.25f), 0f));
         }
 
         /// <summary>After every row: a bar pushed back (stage 2+) behind a
@@ -190,6 +211,7 @@ namespace PSXRacing
             Shader.SetGlobalFloat(LinesId, NoWavyOn ? 0f : 1f);
             // round 3: a thin dark strip in a pane is trim, not glass (PSXCarGlass.cginc _PSXGlsThin)
             Shader.SetGlobalFloat(ThinId, ThinTrimOn ? 1f : 0f);
+            DamageSides.PushGlobal();   // DAMAGE-1219: the rim's rash (PSXCarGlass.cginc PSXWheelRash)
             if (!glass) return;
             float belt = cabin.x, seatZ = cabin.y, roof = cabin.z, gh = Mathf.Max(0.2f, roof - belt - 0.05f);
             b.SetVector(SId, now.panes);
