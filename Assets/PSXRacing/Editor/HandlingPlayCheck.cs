@@ -134,7 +134,7 @@ namespace PSXRacing.EditorTools
 
     // Late, so LateUpdate reads the chase lens AFTER it moved this frame.
     [DefaultExecutionOrder(10000)]
-    public class HandlingPlayCheckRunner : MonoBehaviour
+    public partial class HandlingPlayCheckRunner : MonoBehaviour
     {
         const float Mph = 0.44704f;
         CarController car;
@@ -340,6 +340,8 @@ namespace PSXRacing.EditorTools
                     yield return TestP(ps.name + (exp == "" || exp == "base" ? "" : " [" + exp + "]"));
                 }
             }
+            // W (FEEL-1220): only when asked by name.
+            if (!string.IsNullOrEmpty(Only) && Only.ToUpperInvariant().Contains("W")) yield return TestW(Pick, applier);
             // Last: it reloads the scene.
             if (Want("S")) yield return TestS();
             Done();

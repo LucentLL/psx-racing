@@ -989,6 +989,13 @@ namespace PSXRacing
             /// <summary>m/s of rubber scrubbing over the surface. Zero while the
             /// tyre is inside its grip envelope.</summary>
             public float slide;
+            /// <summary>FEEL-1220: the fore-and-aft part of <see cref="slide"/>
+            /// (wheelspin, a locked or braked-over wheel), m/s. The rest is
+            /// the sideways slide.</summary>
+            public float longSlide;
+            /// <summary>FEEL-1220: |force| / friction circle, 0..1: how much of
+            /// its grip this tyre is using.</summary>
+            public float use;
             /// <summary>Vertical load, N. A wheel light on its springs marks
             /// and smokes less than one the weight has transferred onto.</summary>
             public float load;
@@ -1454,6 +1461,8 @@ namespace PSXRacing
 
         bool tuneBaselineCaptured;
         float stockBrakeDemandG, stockCorneringStiffness, stockGripBonus;
+        /// <summary>The grip bonus before tyre upgrades (0 until captured).</summary>
+        public float StockGripBonus => stockGripBonus > 0f ? stockGripBonus : gripBonus;
         /// <summary>How much the POWER stage scaled the torque curve by. Held so
         /// DeriveDrag can take it back out — see the note there.</summary>
         float powerScale = 1f;
@@ -3222,7 +3231,7 @@ namespace PSXRacing
                 // hit.normal in particular, which nothing downstream can
                 // reconstruct without casting the same ray a second time.
                 wheelContacts[i].grounded = wheelGrounded[i];
-                if (!wheelGrounded[i]) { wheelContacts[i].slide = 0f; wheelContacts[i].load = 0f; }
+                if (!wheelGrounded[i]) { wheelContacts[i].slide = 0f; wheelContacts[i].load = 0f; wheelContacts[i].use = 0f; wheelContacts[i].longSlide = 0f; }
 
                 if (wheelGrounded[i])
                 {
@@ -4136,6 +4145,7 @@ namespace PSXRacing
                 if (spinAgainst) longSlide = Mathf.Max(longSlide, rollSpeed);
                 float latSlide = Mathf.Max(0f, Mathf.Abs(vLat) - rollSpeed * SlipPeakTan);
                 wheelContacts[i].slide = Mathf.Sqrt(latSlide * latSlide + longSlide * longSlide);
+                wheelContacts[i].longSlide = longSlide;
                 wheelContacts[i].forward = wheelForward;
 
                 float fLat = TireCurve(slip, C);
@@ -4181,6 +4191,7 @@ namespace PSXRacing
                         fLong = -fSlide * vLong / vPlane;
                         fLat = -fSlide * vLat / vPlane;
                         wheelContacts[i].slide = vPlane;
+                        wheelContacts[i].longSlide = vPlane;
                     }
                 }
                 // EXCEPT WHEN PARKED, where that fade is the bug: a stationary
@@ -4200,6 +4211,8 @@ namespace PSXRacing
                 wheelContacts[i].latForce = fLat;
                 wheelContacts[i].slipAngle = slip;
                 wheelContacts[i].gripCircle = circle;
+                // FEEL-1220: the share of this tyre's friction circle in use (read by the squeal; no force changes).
+                wheelContacts[i].use = circle > 1f ? Mathf.Sqrt(fLong * fLong + fLat * fLat) / circle : 0f;
                 Body.AddForceAtPosition(wheelForward * fLong + wheelRight * fLat, contact);
             }
 

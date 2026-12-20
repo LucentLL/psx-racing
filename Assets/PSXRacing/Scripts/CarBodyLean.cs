@@ -81,7 +81,127 @@ namespace PSXRacing
             -Mathf.Clamp(longG, -PitchMaxG, PitchMaxG) * PitchDegPerG * RenderMotion;
 
         float roll, pitch;
+        float rollV, pitchV;
+        bool hitPending;
+        double lastFixedTime = -1.0;
         float longG, latG;
+
+        // ---- FEEL-1220: WEIGHT YOU CAN SEE (owner 12-20) --------------------
+        // "Cars look very stiff when switching lanes, crashing, etc. Weight
+        // transfer only seems noticeable during acceleration and braking."
+        // OLD: a flat 1.3 deg/g on every car (saloon and race car alike), fed
+        // through a 0.20 s g filter, a 0.30 s settle and a 25 deg/s slew - three
+        // lags in a row that flattened a 2.5 s lane change to a fraction of its
+        // lean and never swung back - and every jolt over 4 g (any hit) thrown
+        // away, so a struck body did not move at all.
+        // NEW, by rule from each car's OWN chassis (the numbers the physics
+        // already runs): the drawn body rolls RollGain x the car's static roll
+        // gradient m g h / K_roll (springs and bars, its tracks, its CG height)
+        // and pitches RollGain x its pitch gradient m g h / K_pitch; the shell
+        // is a sprung mass at the car's own roll / pitch frequency
+        // sqrt(K / I) with its dampers' ratio, so it swings through a lane
+        // change and settles with the overshoot its dampers allow; a hit's
+        // velocity change kicks that sprung mass. The physics never sees any
+        // of it: lap times and balance cannot move. RollGain 1.8 puts the
+        // 1990s bands where the brief has them (soft saloon 5-7 deg/g, sports
+        // coupe 3-4, race car 1-2) from each car's own physics gradient.
+        /// <summary>LAB row "bodyweight" (live). Off = the old flat lean.</summary>
+        public static bool Weight = System.Environment.GetEnvironmentVariable("PSX_BODYWEIGHT") != "0";
+        /// <summary>The drawn body's total lean over the physics' own (both axes).</summary>
+        public const float RollGain = 1.8f;
+        /// <summary>g filter (NEW): only the per-tick jitter of a differenced
+        /// velocity; the sprung body below does the rest.</summary>
+        const float WeightGTau = 0.05f;
+        /// <summary>Most g the target leans for (the tyres make about 1.3).</summary>
+        const float WeightMaxG = 1.4f;
+        /// <summary>The largest lean, in g of the car's own gradient: a hit
+        /// rocks the body further than a corner, never past this.</summary>
+        const float WeightClampG = 1.8f;
+        /// <summary>Largest velocity change one hit sample may kick with, m/s.</summary>
+        const float HitDvMax = 3f;
+
+        /// <summary>This car's numbers, from its own chassis (see above).</summary>
+        public struct Sprung { public float rollDegPerG, pitchDegPerG, rollHz, pitchHz, zeta, hM; }
+
+        public static Sprung SprungOf(CarController c)
+        {
+            var s = new Sprung();
+            if (c == null) return s;
+            float m = Mathf.Max(300f, c.massKg);
+            float wdF = Mathf.Clamp(c.weightDistFront, 0.3f, 0.7f);
+            float tF = 1.46f, tR = 1.46f;
+            if (c.wheelHubs != null && c.wheelHubs.Length >= 4 && c.wheelHubs[0] != null && c.wheelHubs[1] != null &&
+                c.wheelHubs[2] != null && c.wheelHubs[3] != null)
+            {
+                tF = Mathf.Clamp(Mathf.Abs(c.wheelHubs[0].localPosition.x - c.wheelHubs[1].localPosition.x), 1.0f, 2.2f);
+                tR = Mathf.Clamp(Mathf.Abs(c.wheelHubs[2].localPosition.x - c.wheelHubs[3].localPosition.x), 1.0f, 2.2f);
+            }
+            float a = c.wheelbase * (1f - wdF), b = c.wheelbase * wdF;
+            float r = c.wheelRadius > 0.1f ? c.wheelRadius : 0.31f;
+            float h = Mathf.Clamp(c.cgHeight - (CarController.StockHubRest - r), 0.2f, 0.9f);
+            float kRoll = tF * tF * (c.springRateFront * 0.5f + c.antiRollFront) +
+                          tR * tR * (c.springRateRear * 0.5f + c.antiRollRear);
+            float kPitch = 2f * (c.springRateFront * a * a + c.springRateRear * b * b);
+            kRoll = Mathf.Max(kRoll, 1000f); kPitch = Mathf.Max(kPitch, 1000f);
+            s.hM = h;
+            s.rollDegPerG = m * 9.81f * h / kRoll * Mathf.Rad2Deg;
+            s.pitchDegPerG = m * 9.81f * h / kPitch * Mathf.Rad2Deg;
+            Vector3 it = c.Body != null ? c.Body.inertiaTensor : new Vector3(m * 0.4f, m, m * 0.4f);
+            s.rollHz = Mathf.Sqrt(kRoll / Mathf.Max(50f, it.z + m * h * h)) / (2f * Mathf.PI);
+            s.pitchHz = Mathf.Sqrt(kPitch / Mathf.Max(50f, it.x + m * h * h)) / (2f * Mathf.PI);
+            float zF = c.damperFront / (2f * Mathf.Sqrt(Mathf.Max(1f, c.springRateFront * m * wdF * 0.5f)));
+            float zR = c.damperRear / (2f * Mathf.Sqrt(Mathf.Max(1f, c.springRateRear * m * (1f - wdF) * 0.5f)));
+            s.zeta = Mathf.Clamp(0.5f * (zF + zR), 0.2f, 0.9f);
+            return s;
+        }
+
+        /// <summary>The render lean's own angles this frame (deg), for checks.</summary>
+        public float LeanRollDeg => roll;
+        public float LeanPitchDeg => pitch;
+
+        void OnCollisionEnter(Collision c) { hitPending = true; }
+        void OnCollisionStay(Collision c) { hitPending = true; }
+
+        /// <summary>The shell as a sprung mass on the car's own springs: x'' =
+        /// w^2 (target - x) - 2 zeta w x', the target the EXCESS of the drawn
+        /// lean over the physics' (RollGain - 1 of the car's gradient), a hit a
+        /// kick of the roll rate the impulse gives the sprung mass (the rigid
+        /// body, hit near its CG, barely rolls).</summary>
+        void SprungBody(float dt, bool grounded, float hitLatDv, float hitLongDv)
+        {
+            var s = SprungOf(car);
+            float wr = 2f * Mathf.PI * Mathf.Clamp(s.rollHz, 0.6f, 4f);
+            float wp = 2f * Mathf.PI * Mathf.Clamp(s.pitchHz, 0.6f, 4f);
+            float gR = s.rollDegPerG * RollGain, gP = s.pitchDegPerG * RollGain;
+            float exR = gR - s.rollDegPerG, exP = gP - s.pitchDegPerG;
+            // OUT OF THE TURN. latG here is accel . right, POSITIVE IN A RIGHT
+            // TURN (RollDegFor's "positive = turning left" was never true: v x
+            // yawRate before it was positive turning right too), so the old
+            // -latG rolled the shell INTO every turn - by 1.3 deg/g against the
+            // physics' own 1.6-2.4 deg/g outward, cancelling half of the roll
+            // the springs made (measured 12-20, W: the Taurus at 0.5 g, physics
+            // 1.20 deg, drawn 0.47). A positive z turn lifts the right sill, so
+            // a right turn (load on the LEFT) wants +latG. Pitch was right.
+            float wantRoll = grounded ? Mathf.Clamp(latG, -WeightMaxG, WeightMaxG) * exR : 0f;
+            float wantPitch = grounded ? -Mathf.Clamp(longG, -WeightMaxG, WeightMaxG) * exP : 0f;
+            // w^2 x (m g h / K) x dv / g = m h dv / I: the roll rate an impulse
+            // through the CG gives a sprung body about its roll axis.
+            if (hitLatDv != 0f) rollV += wr * wr * s.rollDegPerG * hitLatDv / 9.81f;
+            if (hitLongDv != 0f) pitchV += -wp * wp * s.pitchDegPerG * hitLongDv / 9.81f;
+            float capR = gR * WeightClampG, capP = gP * WeightClampG;
+            int n = Mathf.Clamp(Mathf.CeilToInt(dt * 240f), 1, 16);
+            float h = dt / n;
+            for (int k = 0; k < n; k++)
+            {
+                rollV += (wr * wr * (wantRoll - roll) - 2f * s.zeta * wr * rollV) * h;
+                pitchV += (wp * wp * (wantPitch - pitch) - 2f * s.zeta * wp * pitchV) * h;
+                roll += rollV * h;
+                pitch += pitchV * h;
+                // The body's travel ends: a bump stop, not a wall of rubber.
+                if (Mathf.Abs(roll) > capR) { roll = Mathf.Sign(roll) * capR; if (rollV * roll > 0f) rollV *= -0.3f; }
+                if (Mathf.Abs(pitch) > capP) { pitch = Mathf.Sign(pitch) * capP; if (pitchV * pitch > 0f) pitchV *= -0.3f; }
+            }
+        }
         float prevForward;
         Vector3 prevVel;
         bool havePrev;
@@ -138,6 +258,21 @@ namespace PSXRacing
             // then throw away as a collision. Slower than 60 Hz the frame IS
             // the interval and dt is right. Max of the two is correct in both.
             float aDt = Mathf.Max(dt, Time.fixedDeltaTime);
+            // FEEL-1220: ...but a frame with NO physics step reads a difference
+            // of zero, and the filter averaged those in: at 120 fps over 60 Hz
+            // physics every g read HALF (measured 12-20: the lean sat at half
+            // its gradient in a steady bend). NEW reads only on frames that
+            // stepped, over the time the physics actually advanced, and holds
+            // the last reading between them.
+            if (Weight && Application.isPlaying)
+            {
+                double ft = Time.fixedTimeAsDouble;
+                if (havePrev && ft == lastFixedTime) { SprungBody(dt, car.anyWheelGrounded, 0f, 0f); PoseShell(); return; }
+                float stepT = (float)(ft - lastFixedTime);
+                lastFixedTime = ft;
+                if (stepT > 0f && stepT < 0.25f) aDt = stepT;
+                else havePrev = false;
+            }
             Vector3 accel = havePrev ? (vel - prevVel) / aDt : Vector3.zero;
             prevVel = vel;
             float rawLatG = Vector3.Dot(accel, transform.right) / 9.81f;
@@ -152,25 +287,47 @@ namespace PSXRacing
             // beats a lean that is wrong. The longitudinal channel gets the
             // same treatment; it always had this exposure through prevForward
             // and simply never had the check.
-            if (havePrev && Mathf.Abs(rawLatG) > DiscontinuityG) rawLatG = latG;
             float rawLongG = havePrev ? (fwdV - prevForward) / aDt / 9.81f : 0f;
+            // FEEL-1220: a jolt while the car is touching something is a HIT,
+            // not a teleport: its velocity change kicks the sprung body below.
+            float hitLatDv = 0f, hitLongDv = 0f;
+            if (Weight && hitPending && havePrev)
+            {
+                if (Mathf.Abs(rawLatG) > DiscontinuityG) hitLatDv = Mathf.Clamp(rawLatG * 9.81f * aDt, -HitDvMax, HitDvMax);
+                if (Mathf.Abs(rawLongG) > DiscontinuityG) hitLongDv = Mathf.Clamp(rawLongG * 9.81f * aDt, -HitDvMax, HitDvMax);
+            }
+            hitPending = false;
+            if (havePrev && Mathf.Abs(rawLatG) > DiscontinuityG) rawLatG = latG;
             if (havePrev && Mathf.Abs(rawLongG) > DiscontinuityG) rawLongG = longG;
             prevForward = fwdV;
             havePrev = true;
-            latG = Mathf.Lerp(latG, rawLatG, 1f - Mathf.Exp(-dt / LatGTau));
-            longG = Mathf.Lerp(longG, rawLongG, 1f - Mathf.Exp(-dt / LongGTau));
+            float gDt = Weight && Application.isPlaying ? aDt : dt;
+            latG = Mathf.Lerp(latG, rawLatG, 1f - Mathf.Exp(-gDt / (Weight ? WeightGTau : LatGTau)));
+            longG = Mathf.Lerp(longG, rawLongG, 1f - Mathf.Exp(-gDt / (Weight ? WeightGTau : LongGTau)));
 
             // Airborne there is nothing to lean against; let it settle flat.
             bool grounded = car.anyWheelGrounded;
-            float wantRoll = grounded ? RollDegFor(latG) : 0f;
-            float wantPitch = grounded ? PitchDegFor(longG) : 0f;
-            // Settle onto the target, then bound the rate — the slew alone is a
-            // ramp that hits the cap and stops.
-            float nextRoll = Mathf.Lerp(roll, wantRoll, 1f - Mathf.Exp(-dt / RollTau));
-            float nextPitch = Mathf.Lerp(pitch, wantPitch, 1f - Mathf.Exp(-dt / PitchTau));
-            roll = Mathf.MoveTowards(roll, nextRoll, RollRateDegPerSec * dt);
-            pitch = Mathf.MoveTowards(pitch, nextPitch, PitchRateDegPerSec * dt);
+            if (Weight)
+            {
+                SprungBody(dt, grounded, hitLatDv, hitLongDv);
+            }
+            else
+            {
+                float wantRoll = grounded ? RollDegFor(latG) : 0f;
+                float wantPitch = grounded ? PitchDegFor(longG) : 0f;
+                // Settle onto the target, then bound the rate — the slew alone is a
+                // ramp that hits the cap and stops.
+                float nextRoll = Mathf.Lerp(roll, wantRoll, 1f - Mathf.Exp(-dt / RollTau));
+                float nextPitch = Mathf.Lerp(pitch, wantPitch, 1f - Mathf.Exp(-dt / PitchTau));
+                roll = Mathf.MoveTowards(roll, nextRoll, RollRateDegPerSec * dt);
+                pitch = Mathf.MoveTowards(pitch, nextPitch, PitchRateDegPerSec * dt);
+                rollV = pitchV = 0f;
+            }
+            PoseShell();
+        }
 
+        void PoseShell()
+        {
             // Lean in CAR space, then the model's own yaw underneath it, so the
             // shell rolls about the car's nose-to-tail line whichever way the
             // pack happened to export it facing.
@@ -195,6 +352,19 @@ namespace PSXRacing
         // little less at the corner that is full. Anything past
         // SeatRideMax (a kerb stepping a wheel up 15 cm in one tick) is held
         // by keeping the drawn hub under its arch instead.
+
+        /// <summary>FEEL-1220: how far the seat may lift the shell to keep a
+        /// cornering roll before it tilts the shell back instead (m).</summary>
+        const float SeatLiftForRoll = 0.025f;
+
+        /// <summary>The lift every arch needs with the roll slope scaled by s.</summary>
+        float NeedLift(float s, float bx, float bz, float cx, float cz)
+        {
+            float a = 0f;
+            for (int i = 0; i < 4; i++)
+                if (seatHas[i]) a = Mathf.Max(a, seatNeed[i] - s * bx * (seatArm[i].x - cx) - bz * (seatArm[i].z - cz));
+            return a;
+        }
 
         /// <summary>Paint-to-tyre gap the seat keeps (m).</summary>
         const float SeatMargin = 0.002f;
@@ -279,6 +449,26 @@ namespace PSXRacing
                     sxx += dx * dx; szz += dz * dz; sxd += dx * d; szd += dz * d;
                 }
                 float bx = sxx > 1e-6f ? sxd / sxx : 0f, bz = szz > 1e-6f ? szd / szz : 0f;
+                // FEEL-1220: with the body's weight on, a tyre that reaches its
+                // arch in a corner LIFTS the shell (up to SeatLiftForRoll) before
+                // the seat tilts it back level - the counter-tilt took the roll
+                // straight back out. Only past that lift does it tilt, as little
+                // as keeps the lift there (measured 12-20: a pure lift was 5 cm
+                // on the Taurus at 0.8 g; the shells' arches are tighter than a
+                // real car's). Side to side the shells are symmetric, so at rest
+                // bx is ~0 and nothing about a parked car changes.
+                if (Weight)
+                {
+                    float lo = 0f, hi = 1f;
+                    if (NeedLift(0f, bx, bz, cx, cz) > SeatLiftForRoll)
+                        for (int it = 0; it < 10; it++)
+                        {
+                            float mid = 0.5f * (lo + hi);
+                            if (NeedLift(mid, bx, bz, cx, cz) > SeatLiftForRoll) lo = mid; else hi = mid;
+                        }
+                    else hi = 0f;
+                    bx *= hi;
+                }
                 float a = mean, top = 0f;
                 for (int i = 0; i < 4; i++)
                     if (seatHas[i])
