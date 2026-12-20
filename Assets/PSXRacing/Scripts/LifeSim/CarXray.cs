@@ -267,21 +267,35 @@ namespace PSXRacing.LifeSim
                 pen.Box(ex, (gb0 + gb1) * 0.5f, W * 0.17f, Mathf.Abs(gb1 - gb0), transC);
                 DrawDrivenAxle(pen, F, halfTrack, diffS, driveC);
             }
-            else if (layout == "MR")
+            // CARS-1219 (owner 12-19, slide 14): a 4WD car with its engine amidships or behind (205 Turbo 16, Delta S4,
+            // RS200, the Escudo hill-climb car, CTR2) is drawn as its MR / RR layout plus a prop shaft to a driven front axle.
+            else if (layout == "MR" || layout == "RR" || (layout == "4WD" && spec != null && spec.EnginePos != "F"))
             {
-                float ex = R + wb * 0.30f + dims.x * 0.1f;
-                DrawEngine(pen, ex, 0f, shape, dims, engineC, transverse: false);
-                DrawGearbox(pen, ex - dims.x * 0.5f, R - L * 0.02f, W, transC);
-                DrawDrivenAxle(pen, R, halfTrack, diffS, driveC);
-            }
-            else if (layout == "RR")
-            {
-                // Engine hung behind the rear axle, gearbox reaching forward
-                // past it — the 911 silhouette.
-                float ex = R - dims.x * 0.32f - L * 0.035f;
-                DrawGearbox(pen, ex + dims.x * 0.35f, R + L * 0.12f, W, transC);
-                DrawDrivenAxle(pen, R, halfTrack, diffS, driveC);
-                DrawEngine(pen, ex, 0f, shape, dims, engineC, transverse: false);
+                bool rr = layout == "RR" || (layout == "4WD" && spec.EnginePos == "R");
+                float ex, gbFront;
+                if (!rr)
+                {
+                    ex = R + wb * 0.30f + dims.x * 0.1f;
+                    DrawEngine(pen, ex, 0f, shape, dims, engineC, transverse: false);
+                    DrawGearbox(pen, ex - dims.x * 0.5f, R - L * 0.02f, W, transC);
+                    gbFront = ex + dims.x * 0.5f;
+                    DrawDrivenAxle(pen, R, halfTrack, diffS, driveC);
+                }
+                else
+                {
+                    // Engine hung behind the rear axle, gearbox reaching forward
+                    // past it — the 911 silhouette.
+                    ex = R - dims.x * 0.32f - L * 0.035f;
+                    gbFront = R + L * 0.12f;
+                    DrawGearbox(pen, ex + dims.x * 0.35f, gbFront, W, transC);
+                    DrawDrivenAxle(pen, R, halfTrack, diffS, driveC);
+                    DrawEngine(pen, ex, 0f, shape, dims, engineC, transverse: false);
+                }
+                if (layout == "4WD")
+                {
+                    pen.Line(gbFront, 0f, F - diffS * 0.5f, 0f, L * 0.011f, driveC);
+                    DrawDrivenAxle(pen, F, halfTrack, diffS, driveC);
+                }
             }
             else
             {

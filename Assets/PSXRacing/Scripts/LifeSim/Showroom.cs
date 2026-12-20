@@ -54,6 +54,7 @@ namespace PSXRacing.LifeSim
             public string makeYear;            // MAKE  ·  1998
             public string paint;               // the livery's colour name, or null
             public string drv;                 // FF FR MR RR 4WD
+            public string eng;                 // F M R: where the engine sits (CarSpec.EnginePos; CARS-1219)
             public int year, hp, kg;           // hp in horsepower; 0 = not known
             public string priceLabel = "PRICE";
             public string price;               // "$22,000" / "$68/mo x 48"
@@ -140,6 +141,7 @@ namespace PSXRacing.LifeSim
             {
                 model = ModelOf(name),
                 drv = spec != null ? spec.drv : null,
+                eng = spec != null ? spec.EnginePos : null,
                 year = spec != null ? spec.modelYear : 0,
                 hp = spec != null ? CarSpec.ToHp(spec.hp) : 0,
                 kg = spec != null ? spec.kg : 0,
@@ -440,7 +442,7 @@ namespace PSXRacing.LifeSim
             var anchor = new Vector2(0.5f, 1f);
             const float BoxW = 52f, BoxH = 90f;
             float top = y - 2f;
-            bool drawn = DrivetrainDiagram(parent, card.drv, x, top, BoxW, BoxH);
+            bool drawn = DrivetrainDiagram(parent, card.drv, card.eng, x, top, BoxW, BoxH);
             float tx = drawn ? x + BoxW + 16f : x, tw = x + w - tx;
             float ly = top;
             void Line(string text, bool bold, string shorter = null)
@@ -454,15 +456,18 @@ namespace PSXRacing.LifeSim
                 if (l.preferredWidth > tw - 16f) MenuKit.FitOneLine(l, tw - 16f);
                 ly -= 23f;
             }
-            if (!string.IsNullOrEmpty(card.drv)) Line(card.drv + "  ·  " + DrvWords(card.drv), true, card.drv);
+            if (!string.IsNullOrEmpty(card.drv)) Line(card.drv + "  ·  " + DrvWords(card.drv, card.eng), true, card.drv);
             if (card.year > 0) Line(card.year.ToString(), false);
             if (card.hp > 0) Line(card.hp + " hp", false);
             if (card.kg > 0) Line(card.kg.ToString("N0") + " kg", false);
             y = Mathf.Min(drawn ? top - BoxH : top, ly) - 8f;
         }
 
-        public static string DrvWords(string drv)
+        public static string DrvWords(string drv, string eng = null)
         {
+            // CARS-1219: a 4WD car with its engine amidships or behind says so
+            if (drv == "4WD" && eng == "M") return "MID-ENGINE 4WD";
+            if (drv == "4WD" && eng == "R") return "REAR-ENGINE 4WD";
             switch (drv)
             {
                 case "FF": return "FRONT DRIVE";
@@ -479,8 +484,11 @@ namespace PSXRacing.LifeSim
         /// driven ones lit), the driven axles and shafts, and the engine where
         /// it sits. Drawn from plain rects in the menu's own colours.
         /// </summary>
-        static bool DrivetrainDiagram(RectTransform parent, string drv, float x, float top, float w, float h)
+        static bool DrivetrainDiagram(RectTransform parent, string drv, string eng, float x, float top, float w, float h)
         {
+            // CARS-1219 (owner 12-19, slide 14): the engine where the car's own row puts it, for 4WD too
+            // (a CTR2 drew its flat six over the front axle). eng: F / M / R (CarSpec.EnginePos).
+            if (eng != "F" && eng != "M" && eng != "R") eng = drv == "MR" ? "M" : drv == "RR" ? "R" : "F";
             if (drv != "FF" && drv != "FR" && drv != "MR" && drv != "RR" && drv != "4WD") return false;
             var box = MenuKit.Rect(parent, "Drivetrain_" + drv, new Vector2(0.5f, 1f), new Vector2(0f, 1f),
                 new Vector2(x, top), new Vector2(w, h), new Color(0f, 0f, 0f, 0.35f));
@@ -510,7 +518,7 @@ namespace PSXRacing.LifeSim
                 R(w - 4f, wy, 9f, 18f, on ? lit : idle);
             }
             // the engine, and the shaft from it to a driven axle it is not on
-            float ey = drv == "MR" ? h * 0.62f : drv == "RR" ? h * 0.86f : h * 0.30f;
+            float ey = eng == "M" ? h * 0.62f : eng == "R" ? h * 0.86f : h * 0.30f;
             if (drv == "FR") R(w * 0.5f, (ey + ry) * 0.5f, 3f, ry - ey, lit);
             if (drv == "4WD") R(w * 0.5f, (fy + ry) * 0.5f, 3f, ry - fy, lit);
             R(w * 0.5f, ey, w * 0.42f, h * 0.17f, new Color(0.88f, 0.88f, 0.90f));

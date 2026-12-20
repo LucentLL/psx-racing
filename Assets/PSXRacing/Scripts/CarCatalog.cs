@@ -18,6 +18,14 @@ namespace PSXRacing
     public class CarSpec
     {
         public string id, name, drv, color, origin;
+        /// <summary>CARS-1219 (owner 12-19, slide 14: "cars that don't have front engines should have their powertrain
+        /// icons corrected"): where the engine sits, "F" front / "M" mid / "R" rear. RG2's drive code says it for FR, FF,
+        /// MR and RR but not for 4WD, which it drew as a front engine; the catalogue row carries it for every 4WD car whose
+        /// engine is not in front (a 205 Turbo 16, a Delta S4, an RS200, the Escudo hill-climb car, a CTR2). Empty = the
+        /// drive code's own (<see cref="EnginePos"/>).</summary>
+        public string eng;
+        /// <summary>"F", "M" or "R": the row's <see cref="eng"/>, else what the drive code says (MR mid, RR rear, else front).</summary>
+        public string EnginePos => eng == "F" || eng == "M" || eng == "R" ? eng : drv == "MR" ? "M" : drv == "RR" ? "R" : "F";
         public int price, hp, kg, gears, modelYear, redline, idleRPM, peakTorqueNm;
         /// <summary>The real car's width and front/rear track, mm, from GT4
         /// (tools/bake_dims.py). The shell is scaled across to the width
