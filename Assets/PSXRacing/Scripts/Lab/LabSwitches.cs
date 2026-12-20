@@ -863,7 +863,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "platelamps", group = LabGroup.Cars, name = "PLATE LAMPS", when = LabWhen.Now,
-                look = "At night every car's rear plate is lit by a small warm lamp, on with its tail lamps.",
+                look = "Every car wears a rear plate with characters, lit by a small warm lamp at night. Off: the plate sits wrong on some cars.",
                 env = new[] { "PSX_PLATELAMPS" }, members = new[] { "PlateLamps.On" },
             });
             // carparts (stage 1): live - switched off, every part on every car shuts at once

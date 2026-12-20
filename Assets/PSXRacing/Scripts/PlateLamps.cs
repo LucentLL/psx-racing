@@ -11,11 +11,11 @@ namespace PSXRacing
     ///
     /// Where: <see cref="Table"/> (PlateLamps.Table.cs), measured on every shell by PlateLampProbe.Measure - the flat
     /// upright panel on the centre line nearest under the tail-lamp line. A shell not in it: a hand under the tail lamps.
-    /// LAB row "platelamps" (PSX_PLATELAMPS=0 = none, as PC132).
+    /// LAB row "platelamps" (default OFF since PC133; PSX_PLATELAMPS=1 or the LAB row turns it on).
     /// </summary>
     public static partial class PlateLamps
     {
-        public static bool On = System.Environment.GetEnvironmentVariable("PSX_PLATELAMPS") != "0";
+        public static bool On = System.Environment.GetEnvironmentVariable("PSX_PLATELAMPS") == "1";   // OFF until every shell's plate place is checked (PC133: the sedan showed two plates)
 
         /// <summary>A US plate is 12 x 6 in; the lit patch is the plate and a finger of panel round it.</summary>
         public static readonly Vector2 Size = new Vector2(0.34f, 0.17f);
