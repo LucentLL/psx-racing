@@ -789,6 +789,13 @@ namespace PSXRacing
                 look = "Brake lamps stay lit through light braking instead of flickering every frame or two.",
                 env = new[] { "PSX_BRAKELAMPHOLD" }, members = new[] { "CarLights.BrakeLampHold" },
             });
+            // CARS-1219 (owner 12-19, slide 10): read every frame by CarLights, so live
+            Register(new LabRow
+            {
+                id = "platelamps", group = LabGroup.Cars, name = "PLATE LAMPS", when = LabWhen.Now,
+                look = "At night every car's rear plate is lit by a small warm lamp, on with its tail lamps.",
+                env = new[] { "PSX_PLATELAMPS" }, members = new[] { "PlateLamps.On" },
+            });
             // carparts (stage 1): live - switched off, every part on every car shuts at once
             Register(new LabRow
             {

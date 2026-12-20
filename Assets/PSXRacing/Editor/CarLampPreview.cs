@@ -109,6 +109,18 @@ namespace PSXRacing.EditorTools
                 // panel shows as a sliver off the silhouette.
                 Shot(cam, m.key + "_c_sidefront", new Vector3(3.2f, hy + 0.1f, nose - 0.2f), new Vector3(0f, hy, nose - 0.2f));
                 Shot(cam, m.key + "_d_siderear", new Vector3(3.2f, ty + 0.1f, tail + 0.2f), new Vector3(0f, ty, tail + 0.2f));
+                // CARS-1219: the hood eye (slide 2, the pods' backs with the brakes on) and the chase eye (slide 10, the plate)
+                if (System.Environment.GetEnvironmentVariable("PSX_LAMP_EYES") == "1")
+                {
+                    float fov = cam.fieldOfView;
+                    cam.fieldOfView = 60f;
+                    Shot(cam, m.key + "_e_hood", new Vector3(0f, hy + 0.42f, nose - 1.9f), new Vector3(0f, hy + 0.05f, nose + 8f));
+                    Shot(cam, m.key + "_f_chase", new Vector3(0f, ty + 0.95f, tail - 5.2f), new Vector3(0f, ty, tail + 1.5f));
+                    lights.PreviewBuild(lit: true, brake: false);
+                    Shot(cam, m.key + "_g_chase_run", new Vector3(0f, ty + 0.95f, tail - 5.2f), new Vector3(0f, ty, tail + 1.5f));
+                    lights.PreviewBuild(lit: true, brake: true);
+                    cam.fieldOfView = fov;
+                }
                 Object.DestroyImmediate(go);
             }
             Debug.Log("[LampPreview]\n" + string.Join("\n", log));
