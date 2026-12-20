@@ -841,6 +841,63 @@ namespace PSXRacing.City
         /// object moves. Uses the map the line was last solved with; false before any.</summary>
         /// <summary>(JUNCTION-1217) A street tree at p would stand on a track's bed or bank and is left out: no grate is laid for it.</summary>
         public static bool NoTreeAt(Vector2 p) => On && HousesClearOn && rMap != null && (OnBed(rMap, rTrims, rBld, p) || OnSlopeMap(rMap, rTrims, rBld, p));
+
+        // ---- (RAIL-1219, the owner's slides 6 and 8 of PC132) ------------------------------------------------------
+        /// <summary>PSX_CITY_RAIL19=0: PC132's look (a road bridge's piers placed as if there were no track; a crossing's hardware at every
+        /// track of a group, its crossbuck's words mirrored; the road's kerb across the rails). Baked into the tiles: no LAB row.</summary>
+        public static bool Fix19 = System.Environment.GetEnvironmentVariable("PSX_CITY_RAIL19") != "0";
+        /// <summary>A road bridge's pier keeps out of the track's clearance box: 9 ft (2.75 m) either side of the centre line; a pier cap
+        /// reaches over a track only with this much room over the rail (the room the height solve gives a deck's girders).</summary>
+        public const float PierBoxM = 2.75f, CapRoomM = 4.1f;
+        /// <summary>Tools: pier places the clearance box refused since load.</summary>
+        public static int StatPierBox;
+
+        /// <summary>The plan distance from a rectangle (centre c, unit axes ax and ay, half extents hx and hy) to the centre line of the
+        /// nearest drawn track whose rail lies under <paramref name="underY"/> (a road deck's pier asks for the tracks below the deck); 99
+        /// where none is near. <paramref name="tor"/>: that track's rail height.</summary>
+        public static float TrackToRect(Vector2 c, Vector2 ax, Vector2 ay, float hx, float hy, float underY, out float tor)
+        {
+            tor = float.NaN;
+            if (!On || rMap == null) return 99f;
+            Load(); if (Round3 && !netSolved) NetSolve(rMap, rTrims, rBld);
+            float reach = hx + hy + 12f, best = 99f;
+            foreach (var w in ways)
+            {
+                if (!w.Drawn || w.tunnel) continue;
+                if (c.x < w.min.x - reach || c.y < w.min.y - reach || c.x > w.max.x + reach || c.y > w.max.y + reach) continue;
+                if (!Round3) Solve(rMap, rTrims, rBld, w);
+                if (w.st == null || w.p == null) continue;
+                for (int i = 0; i < w.n; i++)
+                {
+                    if (w.st[i] == StNone || w.st[i + 1] == StNone || Mathf.Min(w.tor[i], w.tor[i + 1]) > underY) continue;
+                    if ((w.p[i] - c).sqrMagnitude > (reach + 4f) * (reach + 4f)) continue;
+                    float d = SegRect(w.p[i] - c, w.p[i + 1] - c, ax, ay, hx, hy);
+                    if (d < best) { best = d; tor = Mathf.Max(w.tor[i], w.tor[i + 1]); }
+                }
+            }
+            return best;
+        }
+
+        /// <summary>Plan distance between a segment (relative to a rectangle's centre) and the rectangle; 0 where they meet.</summary>
+        static float SegRect(Vector2 a, Vector2 b, Vector2 ax, Vector2 ay, float hx, float hy)
+        {
+            Vector2 p = new Vector2(Vector2.Dot(a, ax), Vector2.Dot(a, ay)), q = new Vector2(Vector2.Dot(b, ax), Vector2.Dot(b, ay));
+            // the segment clipped to the rectangle (Liang-Barsky): any part inside = 0
+            float t0 = 0f, t1 = 1f; Vector2 d = q - p; bool hit = true;
+            for (int k = 0; k < 4 && hit; k++)
+            {
+                float pk = k == 0 ? -d.x : k == 1 ? d.x : k == 2 ? -d.y : d.y, qk = k == 0 ? p.x + hx : k == 1 ? hx - p.x : k == 2 ? p.y + hy : hy - p.y;
+                if (Mathf.Abs(pk) < 1e-9f) { if (qk < 0f) hit = false; continue; }
+                float r = qk / pk;
+                if (pk < 0f) { if (r > t1) hit = false; else if (r > t0) t0 = r; } else { if (r < t0) hit = false; else if (r < t1) t1 = r; }
+            }
+            if (hit) return 0f;
+            float PtRect(Vector2 v) { float dx = Mathf.Max(0f, Mathf.Abs(v.x) - hx), dy = Mathf.Max(0f, Mathf.Abs(v.y) - hy); return dx * dx + dy * dy; }
+            float best = Mathf.Min(PtRect(p), PtRect(q));
+            for (int k = 0; k < 4; k++) best = Mathf.Min(best, SegDist2(new Vector2((k & 1) == 0 ? -hx : hx, (k & 2) == 0 ? -hy : hy), p, q));
+            return Mathf.Sqrt(best);
+        }
+
         public static bool OnTrack(Vector2 p)
         {
             if (!On || rMap == null) return false;
@@ -1057,7 +1114,7 @@ namespace PSXRacing.City
             Load();
             if (ways.Length == 0) return null;
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            org = tm.origin;
+            org = tm.origin; tileTm = tm;
             tMin = min; tMax = max; fxWay = null; fxCache.Clear();
             {
                 int ftx = Mathf.FloorToInt((min.x + 1f) / CityMeshes.TileSize), ftz = Mathf.FloorToInt((min.y + 1f) / CityMeshes.TileSize);
@@ -2225,13 +2282,43 @@ namespace PSXRacing.City
                 float t = Edge(true, true); var M = Cut(t);
                 if (t > 0.02f) PlanFlush(w, A, M, panels);
                 PlanDress(w, M, B, dir, false, capB);
+                KerbBand(w, M, dir);
             }
             else
             {
                 float t = Edge(true, false); var M = Cut(t);
                 PlanDress(w, A, M, dir, capA, false);
                 if (t < 0.98f) PlanFlush(w, M, B, panels);
+                KerbBand(w, M, -dir);
             }
+        }
+
+        /// <summary>Tools: the last tile's panel and kerb bands near a point.</summary>
+        public static string ThruBandsNear(Vector2 c, float r)
+        {
+            var sb = new System.Text.StringBuilder(); var inv = CultureInfo.InvariantCulture;
+            foreach (var b in thruBands)
+                if (((b.a + b.b + b.c + b.d) * 0.25f - c).sqrMagnitude < r * r)
+                    sb.Append(string.Format(inv, "  band{0} over {1:0.00}: ({2:0.0}, {3:0.0}) ({4:0.0}, {5:0.0}) ({6:0.0}, {7:0.0}) ({8:0.0}, {9:0.0})\n", b.yard ? " KERB" : "", b.y, b.a.x, b.a.y, b.b.x, b.b.y, b.c.x, b.c.y, b.d.x, b.d.y));
+            return sb.ToString();
+        }
+
+        /// <summary>(RAIL-1219, slide 8: "curbs go over tracks") How far each way from the pavement's edge the kerb is cut out of the track.</summary>
+        public const float KerbBackM = 3f, KerbOutM = 6f;
+        /// <summary>Tools: kerb bands planned since load.</summary>
+        public static int StatKerbBands;
+        /// <summary>THE ROAD'S KERB DOES NOT CROSS THE RAILS. The panels' cut (thruBands) ran between two stations on the pavement only, and the
+        /// bed's corridor leaves the kerb bucket alone (it holds the faces that close the road's edge), so the kerb along the road's edge
+        /// stood across the track where the pavement ends. Here: a band over the ballast's top from <see cref="KerbBackM"/> inside
+        /// the pavement's edge M to <see cref="KerbOutM"/> past it (a kerb on a skew crosses the track on a slant); in it whatever stands
+        /// over the road's level (the kerb, a walk's edge, an island's nose) is cut out. Driving surfaces are never touched.</summary>
+        static void KerbBand(Way w, Stn M, Vector2 outw)
+        {
+            if (!Fix19 || w.kind == KTram) return;   // (also for a piece the next tile lays: this tile's kerb is cut for it)
+            float h = BedHalf;   // the ballast's top: a kerb that runs beside the track (a median's, 2 m and more from its centre) is left alone
+            Vector2 a = M.p - outw * KerbBackM, b = M.p + outw * KerbOutM;
+            thruBands.Add(new Band { a = a + M.n * h, b = b + M.n * h, c = b - M.n * h, d = a - M.n * h, y = M.tor - FlushM + 0.02f, yard = true });   // yard: counted as a kerb band (tools)
+            StatKerbBands++;
         }
 
         /// <summary>How far out the formation's floor runs on a side: to the shoulder's foot against pavement, else 0.6 m short of the
@@ -2553,17 +2640,24 @@ namespace PSXRacing.City
             var trackDir = new Vector2(w.nrm[mi].y, -w.nrm[mi].x);
             float sin = Mathf.Max(0.35f, Mathf.Abs(tg.x * trackDir.y - tg.y * trackDir.x));
             float half = Gauge * 0.5f + HeadW;
+            // (RAIL-1219) on a skew a thing beside the road stands nearer the track or farther from it than the centre line does: how far
+            // back along the road a point r to the driver's right must be to stand D from the nearest rail
+            float kS = trackDir.x * tg.y - trackDir.y * tg.x >= 0f ? sin : -sin, mS = -(tg.x * trackDir.x + tg.y * trackDir.y);
+            float Back(float D, float r) => Fix19 ? (D + half) / sin + r * mS / kS : (D + half) / sin;
             for (int dir = -1; dir <= 1; dir += 2)
             {
                 // dir +1: traffic arriving along +tangent (from s < sX); -1: from s > sX
                 if (e.oneway && dir < 0) continue;
-                float sStop = sX - dir * (half + StopFromRailM) / sin;
-                float sMast = sX - dir * (half + MastFromRailM) / sin;
+                // (RAIL-1219, slide 8) tracks under 100 ft apart are ONE crossing: its stop line, marking, mast and gate stand before the
+                // approach's first track only (PC132 stood a full set at every track, the second set between the rails)
+                if (Fix19 && !FirstTrack(e, c, sX, dir)) continue;
+                // the approach lanes: the right half of a two-way road, all of a one-way
+                float l0 = e.oneway ? -e.width * 0.5f : 0f, l1 = e.width * 0.5f;   // across, + right
+                float sStop = sX - dir * (Fix19 ? Mathf.Max(Back(StopFromRail19M, l0 + 0.3f), Back(StopFromRail19M, l1 - 0.3f)) : Back(StopFromRailM, 0f));
+                float sMast = sX - dir * Back(MastFromRailM, e.width * 0.5f + (Fix19 ? MastOut19M : MastOutM));
                 if (sStop < 0f || sStop > e.length) continue;
                 var fwd = e.TangentAt(sStop) * dir;                 // the driver's heading
                 var right = new Vector2(fwd.y, -fwd.x);
-                // the approach lanes: the right half of a two-way road, all of a one-way
-                float l0 = e.oneway ? -e.width * 0.5f : 0f, l1 = e.width * 0.5f;   // across, + right
                 var cS = e.PointAt(sStop);
                 // the stop line (24 in), across the approach lanes
                 if (InTile(cS + right * ((l0 + l1) * 0.5f), min, max) && !InMouth(map, trims, c.edge, sStop, MouthClearM))   // the junction's own bar is the stop line
@@ -2583,12 +2677,66 @@ namespace PSXRacing.City
                 }
                 // the mast on the right, past the pavement
                 if (sMast < 0f || sMast > e.length) continue;
-                var cM = e.PointAt(sMast) + right * (e.width * 0.5f + MastOutM);
+                if (Fix19) { fwd = e.TangentAt(sMast) * dir; right = new Vector2(fwd.y, -fwd.x); }
+                var cM = e.PointAt(sMast) + right * (e.width * 0.5f + (Fix19 ? MastOut19M : MastOutM));
                 if (!InTile(cM, min, max)) continue;
                 float gy = CityMeshes.SharedGroundAt(map, trims, bld, cM.x, cM.y);
                 float ry = e.YAt(sMast);
-                Mast(cM, Mathf.Max(gy, ry - 0.3f), fwd, right, Mathf.Clamp(e.oneway ? e.width - 0.5f : e.width * 0.5f - 0.3f, 2.5f, 9f));
+                float armL = Mathf.Clamp(e.oneway ? e.width - 0.5f : e.width * 0.5f - 0.3f, 2.5f, 9f);
+                if (Fix19) Mast19(cM, Mathf.Max(gy, ry - 0.3f), fwd, right, armL + MastOut19M - 0.4f); else Mast(cM, Mathf.Max(gy, ry - 0.3f), fwd, right, armL);
             }
+        }
+
+        /// <summary>(RAIL-1219) The stop line: 8 ft before the gate, which stands 12 ft from the nearest rail (MUTCD 8B.28, Fig. 8C-1): 20 ft
+        /// (6.1 m). The mast's centre: 4 ft 1 in (1.25 m) past the kerb's face or the pavement's edge. Tracks closer than this along the
+        /// road are one crossing (100 ft).</summary>
+        public const float StopFromRail19M = 6.1f, MastOut19M = 1.25f, OneCrossingM = 30f;
+        /// <summary>Tools: approaches that stood their own hardware though another track of the same crossing lay before them (PC132), left
+        /// out since load.</summary>
+        public static int StatSetsMerged;
+
+        static float ArcOf(CityMap.Edge e, Vector2 at)
+        {
+            float best = float.MaxValue, sX = 0f;
+            for (int i = 0; i + 1 < e.pts.Length; i++)
+            {
+                Vector2 a = e.pts[i], d = e.pts[i + 1] - a;
+                float L2 = d.sqrMagnitude;
+                float t = L2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(at - a, d) / L2) : 0f;
+                float dd = (a + d * t - at).sqrMagnitude;
+                if (dd < best) { best = dd; sX = e.s[i] + (e.s[i + 1] - e.s[i]) * t; }
+            }
+            return sX;
+        }
+
+        /// <summary>Tools: the level crossings' tracks in the city, and the sets of hardware (one approach's stop line, marking, mast and
+        /// gate) PC132 stood and this round stands. Solved first.</summary>
+        public static void HardwareCensus(CityMap map, out int tracks, out int setsOld, out int setsNew)
+        {
+            tracks = setsOld = setsNew = 0;
+            foreach (var c in Crossings)
+            {
+                if (c.kind != "AT-GRADE" || c.edge < 0 || c.way == null || c.way.st == null || c.way.st[(c.i0 + c.i1) / 2] != StCross || !InCity(map, c.at)) continue;
+                var e = map.edges[c.edge]; float sX = ArcOf(e, c.at); tracks++;
+                for (int dir = -1; dir <= 1; dir += 2)
+                {
+                    if (e.oneway && dir < 0) continue;
+                    setsOld++; if (FirstTrack(e, c, sX, dir)) setsNew++;
+                }
+            }
+        }
+
+        /// <summary>Is this track the first one traffic arriving in direction <paramref name="dir"/> meets at its crossing: no other level
+        /// crossing of the same road within <see cref="OneCrossingM"/> before it? (Two ways that cross at one place: the lower id.)</summary>
+        static bool FirstTrack(CityMap.Edge e, Crossing c, float sX, int dir)
+        {
+            foreach (var o in Crossings)
+            {
+                if (o == c || o.edge != c.edge || o.kind != "AT-GRADE" || o.way == null || o.way.st == null || o.way.st[(o.i0 + o.i1) / 2] != StCross) continue;
+                float back = (sX - ArcOf(e, o.at)) * dir;
+                if ((back > 0.5f && back < OneCrossingM) || (Mathf.Abs(back) <= 0.5f && o.way.id < c.way.id)) { StatSetsMerged++; return false; }
+            }
+            return true;
         }
 
         /// <summary>A white paint quad on the road: across a..b (right +), along f0..f1 (forward +) from centre c.</summary>
@@ -2690,6 +2838,71 @@ namespace PSXRacing.City
             Box3(mech, right * 0.18f, Vector3.up * 0.35f, fwd * 0.22f, UvBlack);
             var arm = mech - right * 0.22f + Vector3.up * (0.2f + armL * 0.5f);
             Board(arm, Vector3.up * (armL * 0.5f), right * 0.05f, face, UvGate, UvGate);
+        }
+
+        /// <summary>The tile being built (its prop sockets).</summary>
+        static CityMeshes.TileMeshes tileTm;
+
+        /// <summary>One blade of a crossbuck, facing <paramref name="face"/>: its reader sees <paramref name="rgt"/> to the right; the legend
+        /// runs up to the right (slope +1) or down to the right (-1) with the letters' tops toward the sky.</summary>
+        static void Blade(Vector3 c, Vector3 face, Vector3 rgt, float halfL, float halfH, float slope, Rect uv)
+        {
+            Vector3 read = (rgt + Vector3.up * slope).normalized, top = (Vector3.up - rgt * slope).normalized;
+            Quad(c - read * halfL - top * halfH, c + read * halfL - top * halfH, c + read * halfL + top * halfH, c - read * halfL + top * halfH, face,
+                 R(uv, 0f, 0f), R(uv, 1f, 0f), R(uv, 1f, 1f), R(uv, 0f, 1f));
+        }
+
+        /// <summary>A flasher's round background (an octagon, 24 in across) with its lens, facing <paramref name="face"/>.</summary>
+        static void Disc(Vector3 c, Vector3 face, Vector3 rgt, float r)
+        {
+            const float k = 0.4142f;
+            Vector3 X = rgt * r, Y = Vector3.up * r;
+            Vector2 U(float x, float y) => R(UvFlasher, 0.5f + 0.5f * x, 0.5f + 0.5f * y);
+            Quad(c - X - Y * k, c + X - Y * k, c + X + Y * k, c - X + Y * k, face, U(-1f, -k), U(1f, -k), U(1f, k), U(-1f, k));
+            Quad(c - X + Y * k, c + X + Y * k, c + X * k + Y, c - X * k + Y, face, U(-1f, k), U(1f, k), U(k, 1f), U(-k, 1f));
+            Quad(c - X * k - Y, c + X * k - Y, c + X - Y * k, c - X - Y * k, face, U(-k, -1f), U(k, -1f), U(1f, -k), U(-1f, -k));
+        }
+
+        /// <summary>(RAIL-1219, slide 8: "railroad crossing signs wrong and upside down") The gate assembly of one approach, on the
+        /// driver's right: the kit's model where it has one (CityPropKit.RxrGate, its front toward the driver), else drawn here: a 5 in
+        /// galvanized mast on its base, the crossbuck at 13 ft READ UPRIGHT FROM BOTH SIDES (PC132 laid each board's legend with its top
+        /// toward the ground, so the words stood mirrored), two pairs of 12 in flashers on round backgrounds back to back at 8 ft, the
+        /// bell on top, the gate mechanism at 4 ft on the road side and its arm raised.</summary>
+        static void Mast19(Vector2 foot, float y0, Vector2 fwd2, Vector2 right2, float armL)
+        {
+            var b = P(foot, y0);
+            if (tileTm != null && CityPropKit.Socket(tileTm.props, CityPropKit.RxrGate, b, -fwd2, 0f, White, false)) return;
+            var fwd = new Vector3(fwd2.x, 0f, fwd2.y); var right = new Vector3(right2.x, 0f, right2.y);
+            var face = -fwd;   // toward the driver
+            // the base and the mast
+            Box3(b + Vector3.up * 0.25f, right * 0.2f, Vector3.up * 0.25f, fwd * 0.2f, UvGalv);
+            Box3(b + Vector3.up * 2.3f, right * 0.065f, Vector3.up * 2.5f, fwd * 0.065f, UvGalv);
+            // the bell
+            Box3(b + Vector3.up * 4.92f, right * 0.13f, Vector3.up * 0.12f, fwd * 0.13f, UvGalv);
+            // the crossbuck (48 x 9 in blades at right angles): RAILROAD falls to the reader's right, CROSSING rises, on both faces
+            // (two crossbucks back to back, one each side of the mast)
+            var cb = b + Vector3.up * 4.0f;
+            Blade(cb + face * 0.085f, face, right, 0.61f, 0.115f, -1f, UvBoardRail);
+            Blade(cb + face * 0.1f, face, right, 0.61f, 0.115f, 1f, UvBoardCross);
+            Blade(cb - face * 0.085f, -face, -right, 0.61f, 0.115f, -1f, UvBoardRail);
+            Blade(cb - face * 0.1f, -face, -right, 0.61f, 0.115f, 1f, UvBoardCross);
+            // the crossarm and the flashers, a pair facing each way
+            var ca = b + Vector3.up * 2.45f;
+            Box3(ca, right * 0.42f, Vector3.up * 0.04f, fwd * 0.04f, UvBlack);
+            for (int k = -1; k <= 1; k += 2)
+            {
+                var lc = ca + right * (0.38f * k);
+                Box3(lc, right * 0.13f, Vector3.up * 0.13f, fwd * 0.11f, UvBlack);          // the lamp's housing
+                Disc(lc + face * 0.12f, face, right, 0.305f);
+                Disc(lc - face * 0.12f, -face, -right, 0.305f);
+            }
+            // the gate mechanism on the road side, its counterweights behind, and the arm raised (5 degrees off upright, over the road)
+            var mech = b + Vector3.up * 1.2f - right * 0.3f;
+            Box3(mech, right * 0.2f, Vector3.up * 0.3f, fwd * 0.2f, UvGalv);
+            Box3(mech + right * 0.75f + Vector3.up * 0.02f, right * 0.42f, Vector3.up * 0.11f, fwd * 0.26f, UvBlack);
+            var up5 = (Vector3.up - right * 0.087f).normalized;
+            var arm = mech - fwd * 0.24f + up5 * (armL * 0.5f);
+            Board(arm, up5 * (armL * 0.5f), Vector3.Cross(up5, face).normalized * 0.05f, face, UvGate, UvGate);
         }
 
         /// <summary>A streetcar's rails in the lane from station i to i+1: the two heads and their flangeways, flush on the drawn road.</summary>

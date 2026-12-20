@@ -303,6 +303,18 @@ namespace PSXRacing.City
         /// on for a pier's first search only.</summary>
         static bool pierStrict;
 
+        /// <summary>(RAIL-1219) A whole support: the least column a hammerhead / a bent shows over the ground, and the least air under a
+        /// cap's corners. A place without it is passed over (the pier moves along the deck, or the span is longer).</summary>
+        const float PierShowM = 2.0f, PierShowBentM = 1.2f, PierCapAirM = 0.6f;
+        /// <summary>Tools: pier places refused since load because the cap would lie in the earth.</summary>
+        public static int PierBuried19;
+        /// <summary>The ground at a plan point as the tile DRAWS it: the ground mesh's triangle (the map's own reading stands metres over
+        /// it beside a road in a cut), and a track's bank over it.</summary>
+        static float PierGroundHigh(CityMap map, Vector2 p)
+            => LatticeY(map, p.x, p.y) + Mathf.Max(0f, CityRail.EarthShift(p));
+        /// <summary>Tools (RAIL-1219): while set, every round column a tile stands (world x, z, radius, top).</summary>
+        public static List<Vector4> PierColumnLog;
+
         static bool TryBridgePier(CityMap map, Trims trims, CityMap.Edge e, TileMeshes tm, float sAt)
         {
             var gp = PlanOf(map, e);
@@ -357,10 +369,29 @@ namespace PSXRacing.City
                         float top = Mathf.Lerp(Seat(lat0), Seat(lat1), Mathf.InverseLerp(lat0, lat1, cl)) - rootD;
                         float gy = Mathf.Min(CityElevation.GroundY(map, cp.x, cp.y), LatticeY(map, cp.x, cp.y));
                         if (top - gy < (bent ? 0.6f : 1.0f)) { ok = false; break; }
+                        // (RAIL-1219, slide 6: "half a support remains") the column was measured to the LOWER of the two readings of the
+                        // ground and needed 1 m of it: where the land climbs to the abutment, or a track's cut or bank is beside it, a cap stood on a
+                        // stub. A WHOLE support: this much column over the drawn ground at its foot
+                        if (CityRail.Fix19 && top - PierGroundHigh(map, cp) < (bent ? PierShowBentM : PierShowM)) { PierBuried19++; ok = false; break; }
                         if (PierBlocked(map, e, cp, tan, radius, e.YAt(s) - dk)) { ok = false; break; }
                     }
                     if (!ok) continue;
                     var capMid = World(Across(L, R, 0.5f * (lat0 + lat1)));
+                    if (CityRail.Fix19)
+                    {
+                        // ...and the cap's four corners in the air (the land rises across the deck too)
+                        for (int k = 0; k < 4 && ok; k++)
+                        {
+                            float lt = k < 2 ? lat0 : lat1;
+                            var q = World(Across(L, R, lt)) + tan * ((k & 1) == 0 ? -0.5f * CapAlongM : 0.5f * CapAlongM);
+                            if (Seat(lt) - tipD - PierGroundHigh(map, q) < PierCapAirM) ok = false;
+                        }
+                        if (!ok) { PierBuried19++; continue; }
+                        // a cap does not reach into a track's clearance box under the room a train needs: the pier moves along the deck
+                        // (no slim stub in its place)
+                        if (CityRail.TrackToRect(capMid, right, tan, 0.5f * capW, 0.5f * CapAlongM, e.YAt(s) - dk - 1.2f, out float torC) < CityRail.PierBoxM
+                            && minSeat - rootD < torC + CityRail.CapRoomM) { CityRail.StatPierBox++; continue; }
+                    }
                     if (!slim && CapBlocked(map, e, capMid, right, tan, 0.5f * capW, 0.5f * CapAlongM, minSeat - rootD))
                     {
                         if (!haveSlim) { haveSlim = true; slimS = s; }
@@ -390,6 +421,7 @@ namespace PSXRacing.City
                         var cp = World(cpl);
                         float top = Mathf.Lerp(s0, s1, Mathf.InverseLerp(lat0, lat1, cl)) - rootD;
                         float gy = Mathf.Min(CityElevation.GroundY(map, cp.x, cp.y), LatticeY(map, cp.x, cp.y));
+                        if (CityRail.Fix19) gy += CityRail.CutAt(cp);   // beside a track in a cut the column goes down to the earth there
                         EmitRoundColumn(tm, new Vector3(cpl.x, gy - 0.6f, cpl.z), top + 0.05f, radius);
                         if (pierLog != null) RecordPier(e, sAt, s, cp, gy - 0.6f, top, radius, tan);   // AuditView's record (audits only)
                     }
@@ -496,6 +528,7 @@ namespace PSXRacing.City
         {
             float h = topY - foot.y;
             if (h < 0.3f) return;
+            if (PierColumnLog != null) PierColumnLog.Add(new Vector4(foot.x + tm.origin.x, foot.z + tm.origin.z, r, topY));   // tools (RAIL-1219): every column stood
             var bk = structBucket;
             float circ = 2f * Mathf.PI * r;
             for (int k = 0; k < ColumnSides; k++)
