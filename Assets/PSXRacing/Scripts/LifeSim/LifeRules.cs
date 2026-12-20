@@ -3189,6 +3189,13 @@ namespace PSXRacing.LifeSim
                 // says so, so the v31 step never hands it the old paper's list.
                 placesSeededAt = 31,
             };
+            // OWED FROM THE FIRST BLOCK OF THE CAREER, never before it (owner, 2026-12-19, slide 9: "The game starts
+            // on Tue Jun 1st and you're immediately laid off before you can work"). Both clocks were left at 0, which
+            // meant "owed since day 1": a career born on 1 June was judged on the week before it existed - Duty.Settle
+            // looks back seven days - and the shifts of Tue 25 and Wed 26 May were missed, a warning and a lay-off
+            // before the player had a turn. The first shift owed is the first one on the roster from here: today's
+            // afternoon on a shift day.
+            s.dutyFrom = s.jobFrom = Duty.Ord(s.day, s.slotIndex);
             s.creditScore = StartingCredit(s.age, s.money, job.name);
             // Same switch the in-career button uses, so the two entry points
             // cannot drift into granting different things.

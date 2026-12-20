@@ -187,6 +187,25 @@ namespace PSXRacing
                 look = "CAR REFLECT at 10 to 60 FPS: the game runs faster in the city; the world in the paint updates a little less often when frames are slow. No change at AUTO or FULL.",
                 env = new[] { "PSX_REFLBUDGET" }, members = new[] { "ViewRatePrefs.FrameFirst" },
             });
+            // round LIFE-1219 (owner's slides 5, 11 and 7 of 2026-12-19)
+            Register(new LabRow
+            {
+                id = "freeroamkeeps", group = LabGroup.Cars, name = "FREE ROAM: NO WARP", when = LabWhen.Now,
+                look = "Free roam: drive down a bank off the street (Beatties Ford Road to the railway) or get stuck - the car stays; only your reset moves it. OLD: warped back to the road.",
+                env = new[] { "PSX_FREEROAM_KEEPS" }, members = new[] { "StuckRecovery.FreeRoamKeepsCar" },
+            });
+            Register(new LabRow
+            {
+                id = "dashlamps", group = LabGroup.Cars, name = "WARNING LAMPS, NOT TEXT", when = LabWhen.Now,
+                look = "Lamps between the dials (and on the cockpit's rev counter): temp, oil, battery, brake, fuel, check engine, ABS. OLD: the red '! TEMP' line.",
+                env = new[] { "PSX_DASHLAMPS" }, members = new[] { "WarningLamps.On" },
+            });
+            Register(new LabRow
+            {
+                id = "pizzacamfoot", group = LabGroup.Cars, name = "PIZZA CAM OFF ON FOOT", when = LabWhen.Now,
+                look = "Walk a pizza to a door: no pizza cam picture while you are out of the car.",
+                env = new[] { "PSX_PIZZACAM_FOOT" }, members = new[] { "PizzaCam.PizzaCamOffFoot" },
+            });
             Register(new LabRow
             {
                 id = "farkeep", group = LabGroup.Rain, name = "FAR WET KEEPS ITS LIGHT", when = LabWhen.Now,
@@ -758,6 +777,21 @@ namespace PSXRacing
                 look = "A car's paint in shade, indoors and in the menus: no dark speckle.",
                 env = new[] { "PSX_CARDOTS" }, members = new[] { "CarDots.On" },
                 apply = RemarkCarPaint,
+            });
+            // cockpit-1219 (owner PC132 slide 15): an RHD cabin's knob icons and radio read right
+            Register(new LabRow
+            {
+                id = "cabprint", group = LabGroup.Cars, name = "RHD COCKPIT: PRINTS READ", when = LabWhen.Now,
+                look = "Cockpit view in a right-hand-drive car: knob icons, fan numbers, A/C and the radio read as on a LHD car, not mirrored.",
+                env = new[] { "PSX_CABPRINT" }, members = new[] { "CockpitModel.PrintsReadRight" }, apply = CockpitModel.PushPrints,
+            });
+            // DAMAGE-1219 (owner, slide 13): the damage shows where the car was struck
+            Register(new LabRow
+            {
+                id = "dmgsides", group = LabGroup.Cars, name = "DAMAGE WHERE IT WAS HIT", when = LabWhen.Now,
+                look = "Hit a wing or a wheel: that wing dents and that rim scrapes. Glass breaks on the side struck.",
+                env = new[] { "PSX_DMG_SIDES" }, members = new[] { "DamageSides.On" },
+                apply = DamageSides.PushGlobal,
             });
             // replayfx (2026-11-26): the paint's keep only where the paint is SEEN; nothing else changes
             Register(new LabRow

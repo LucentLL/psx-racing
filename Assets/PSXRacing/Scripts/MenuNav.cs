@@ -157,9 +157,16 @@ namespace PSXRacing
             return Mathf.Abs(rt.rect.height * rt.lossyScale.y);
         }
 
+        /// <summary>One canvas unit in world units. The floors and slacks below were written as world units on
+        /// overlay canvases, where a world unit is about a pixel; on the computer's CRT (the house menu's canvas fed
+        /// to the modelled PC, PcModel) the whole canvas is a world unit or two high, so a "4" put every desktop
+        /// icon on one line - DOWN went nowhere and the pad could not walk the icons (owner, 2026-12-19, slide 12).
+        /// Measured in the canvas's own units they mean the same on every canvas.</summary>
+        static float Unit(Selectable s) => Mathf.Max(1e-6f, Mathf.Abs(((RectTransform)s.transform).lossyScale.y));
+
         static bool SameLine(Selectable a, Selectable b)
         {
-            float tol = Mathf.Max(4f, Mathf.Min(WorldHeight(a), WorldHeight(b)) * 0.5f);
+            float tol = Mathf.Max(4f * Unit(a), Mathf.Min(WorldHeight(a), WorldHeight(b)) * 0.5f);
             return Mathf.Abs(CentreY(a) - CentreY(b)) <= tol;
         }
 
@@ -245,7 +252,8 @@ namespace PSXRacing
             {
                 var s = all[i];
                 if (s == null || s == from || !(s.transform is RectTransform)) continue;
-                if (dir < 0 ? MaxX(s) > fMin + 1f : MinX(s) < fMax - 1f) continue;
+                float slack = Unit(from);   // one canvas unit (see Unit)
+                if (dir < 0 ? MaxX(s) > fMin + slack : MinX(s) < fMax - slack) continue;
                 float dy = Mathf.Abs(CentreY(s) - fy);
                 if (dy > Mathf.Max(WorldHeight(s), WorldHeight(from)) * 4f) continue;
                 float score = Mathf.Abs(CentreX(s) - fx) + dy * 3f;

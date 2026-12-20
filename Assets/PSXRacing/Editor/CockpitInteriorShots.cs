@@ -115,6 +115,73 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>
+        /// (cockpit-1219, owner's PC132 slide 15) The dash from the driver's eye, LHD and RHD, and a close
+        /// look at the knobs and the radio each side: cockpit1219_&lt;PSX_SHOT_TAG&gt;_{lhd,rhd}_{eye,knobs}.png.
+        /// </summary>
+        public static void CaptureSides()
+        {
+            var def = TrackCatalog.At(TrackCatalog.CheckVenue);
+            string only = System.Environment.GetEnvironmentVariable("PSX_SHOT_VENUE");
+            if (!string.IsNullOrEmpty(only))
+                foreach (var d in TrackCatalog.All) if (d.id == only) { def = d; break; }
+            string tag = System.Environment.GetEnvironmentVariable("PSX_SHOT_TAG");
+            if (string.IsNullOrEmpty(tag)) tag = "new";
+            if (!PSXScreenshotTool.Open(def, out var cam, out var player)) return;
+            var t = player.transform;
+            var car = player.GetComponent<CarController>();
+            var box = player.GetComponent<BoxCollider>();
+            var body = player.GetComponent<CarBody>();
+            Vector3 c = box != null ? box.center : new Vector3(0f, 0.72f, 0.05f);
+            Vector3 s = box != null ? box.size : new Vector3(1.72f, 1.0f, 4.1f);
+            ChaseCamera.PreviewView(ChaseCamera.View.Cockpit);
+            var cv = Object.FindFirstObjectByType<CockpitView>();
+            var globals = Object.FindFirstObjectByType<PSXGlobals>();
+            if (globals != null && globals.sun != null) { TimeOfDay.Apply(TimeOfDay.Noon, globals.sun); globals.Apply(); }
+            CockpitInterior ci = null;
+            foreach (bool rhd in new[] { false, true })
+            {
+                DriveSide.Override = rhd;
+                PSXScreenshotTool.HeightOverride = 1080;
+                PSXScreenshotTool.AspectOverride = 16f / 9f;
+                if (car != null) { car.currentRPM = 2400f; car.speedKmh = 50f; }
+                if (cv != null) cv.PreviewShow(true);
+                if (ci == null) ci = player.GetComponentInChildren<CockpitInterior>(true);
+                if (ci == null) { Debug.LogError("[Cockpit1219] no CockpitInterior on the player"); break; }
+                ci.Refit();
+                ci.Show(true, true);
+                ci.HideShell(true);
+                ci.SetSteer(0f, car != null ? car.maxSteerLowSpeedDeg : 34f);
+                ci.Tick(0f, null);
+                foreach (var gc in Object.FindObjectsByType<GaugeCluster>(FindObjectsSortMode.None)) gc.Build();
+                Canvas.ForceUpdateCanvases();
+                Vector3 eye = ChaseCamera.MountOffset(ChaseCamera.View.Cockpit, c, s, body != null ? body.Def : null,
+                                                      body != null ? body.LengthScale : 1f, body != null ? body.BodyLift : 0f, rhd);
+                Vector3 pos = t.TransformPoint(eye);
+                string side = rhd ? "rhd" : "lhd";
+                // the driver's eye, pitched a little down so the centre stack is in the frame
+                var rot = t.rotation * Quaternion.Euler(ChaseCamera.MountPitch(ChaseCamera.View.Cockpit) + 12f, rhd ? -14f : 14f, 0f);
+                cam.fieldOfView = ChaseCamera.FOVFor(ChaseCamera.View.Cockpit, 58f, 0f, 1f, 16f / 9f);
+                cam.nearClipPlane = CockpitInterior.NearClipFor(ci.Current.scale, 0f);
+                PSXScreenshotTool.ShotAs(cam, $"cockpit1219_{tag}_{side}_eye", pos, rot);
+                // the knobs and the radio from the same eye (plate centre, model frame, mirrored with the model);
+                // the wheel and hands hidden: the left arm crosses the stack from an RHD seat
+                ci.Show(true, false);
+                Vector3 aim = ci.Model.TransformPoint(new Vector3(-0.10f, 0.47f, 0.46f));
+                rot = Quaternion.LookRotation(aim - pos, t.up);
+                cam.fieldOfView = 17f;
+                PSXScreenshotTool.ShotAs(cam, $"cockpit1219_{tag}_{side}_knobs", pos, rot);
+                Debug.Log($"[Cockpit1219] {tag} {side}: cabin {(ci.RHD ? "RHD" : "LHD")} model scale {ci.Model.lossyScale} prints {CockpitModel.PrintsReadRight} " +
+                          $"labels turned {CockpitModel.LabelsTurnedCount} cabin mesh {ci.Model.GetComponentInChildren<MeshFilter>().sharedMesh.name}");
+            }
+            DriveSide.Override = null;
+            PSXScreenshotTool.HeightOverride = 0;
+            PSXScreenshotTool.AspectOverride = 0f;
+            if (ci != null) ci.HideShell(false);
+            if (cv != null) cv.PreviewShow(false);
+            Debug.Log("[Cockpit1219] shots of " + def.id + " written");
+        }
+
+        /// <summary>
         /// The debug DRIVE SIDE pick, photographed (2026-10-16): the player's
         /// car specced as an EG Civic SiR-II (sold both ways; the catalog
         /// drives it from the right), shot once on its catalog side and once

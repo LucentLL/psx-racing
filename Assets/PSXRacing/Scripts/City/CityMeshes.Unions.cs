@@ -2146,6 +2146,8 @@ namespace PSXRacing.City
                         float gy = CityElevation.GroundY(map, cm.x, cm.y);
                         if (BridgeDetailOn) gy = Mathf.Min(gy, LatticeY(map, cm.x, cm.y));
                         if (topY - gy < (BridgeDetailOn ? 1.0f : 2.2f)) continue;
+                        if (BridgeDetailOn && CityRail.Fix19 && topY - PierGroundHigh(map, cm) < PierShowBentM) { PierBuried19++; continue; }   // (RAIL-1219) a whole column, as a deck's own bent
+                        if (BridgeDetailOn && CityRail.Fix19) gy += CityRail.CutAt(cm);
                         var cc = new Vector3(cm.x - org.x, 0f, cm.y - org.z);
                         if (BridgeDetailOn)
                         {

@@ -1572,6 +1572,9 @@ namespace PSXRacing.LifeSim
         void WireNavigation()
         {
             var rows = MenuNav.Collect(body);
+            // The computer's START, which stands on the taskbar outside the body (slide 12, 2026-12-19): a pad
+            // reaches it like an icon, at the bottom left where it is.
+            if (pcStartBtn != null && pcStartBtn.isActiveAndEnabled) rows.Add(pcStartBtn);
             // Creation order first, so the page is navigable on the frame it
             // appears; the watchdog swaps in a graph built from the resolved
             // rects one frame later, which is the only way a row of three

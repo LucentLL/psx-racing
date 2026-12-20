@@ -54,6 +54,8 @@ namespace PSXRacing.LifeSim
         int pcDialStep;
         const float PcDialStepSeconds = 1.3f;
         RectTransform pcTaskbar, pcFrame, pcPaper;
+        /// <summary>The taskbar's START as a pad stop (slide 12), or null when no taskbar is up.</summary>
+        Button pcStartBtn;
         /// <summary>How much of the body's foot the page gave away (the taskbar).</summary>
         float bodyBottomInset;
         bool homeMenuBuilt;
@@ -99,7 +101,7 @@ namespace PSXRacing.LifeSim
         void HomePcReset()
         {
             if (pcTaskbar != null) KillNow(pcTaskbar);
-            pcTaskbar = null; pcFrame = null; pcPaper = null; pcScroll = null;
+            pcTaskbar = null; pcFrame = null; pcPaper = null; pcScroll = null; pcStartBtn = null;
             bodyBottomInset = 0f;
             phoneActs.Clear();
             phoneZero = null;
@@ -467,8 +469,20 @@ namespace PSXRacing.LifeSim
             // click or a tap opens the Start menu; a pad's Y / START and TAB do the
             // same (TickHomePC). Sunken while the menu is open.
             var start = Cell("PcStart", new Vector2(0f, 0.5f), 4f, 112f, !pcStart);
-            start.GetComponent<Image>().raycastTarget = true;
-            start.gameObject.AddComponent<PcClick>().act = PcToggleStart;
+            var startImg = start.GetComponent<Image>();
+            startImg.raycastTarget = true;
+            // A PAD STOP TOO (owner, 2026-12-19, slide 12: "No way to toggle through apps with a controller"): the
+            // cursor reaches START like any icon, down from the last one (WireNavigation adds it to the page's rows).
+            // A Button rather than PcClick, so a click, a tap and a pad's A are one handler.
+            pcStartBtn = start.gameObject.AddComponent<Button>();
+            pcStartBtn.targetGraphic = startImg;
+            var sc = pcStartBtn.colors;
+            sc.normalColor = Color.white;
+            sc.highlightedColor = new Color(1.12f, 1.12f, 1.18f);
+            sc.pressedColor = new Color(0.85f, 0.85f, 0.85f);
+            sc.selectedColor = new Color(1.60f, 1.30f, 0.60f);   // the menus' gold pad cursor (MenuKit.Button)
+            pcStartBtn.colors = sc;
+            pcStartBtn.onClick.AddListener(PcToggleStart);
             PcDoor(start, -112f * 0.5f + 8f, -3f, 22f);
             Word(start, "Start", PcSites.On ? 38f : 30f, true);   // r3: a gap after the logo
             string tray = (PcOnline ? "LOL  " : "") + LifeRules.SlotNames[Mathf.Clamp(S.slotIndex, 0, LifeRules.SlotCount - 1)];

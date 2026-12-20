@@ -464,8 +464,9 @@ namespace PSXRacing.EditorTools
 
             // JsonUtility: memberships are a list of plain objects, never a null.
             var fresh = LifeRules.SeedNewGame("TESTER", 25, LifeRules.DefaultJobIndex);
-            Check(fresh.saveVersion == CurrentSaveVersion && fresh.clubs != null && fresh.clubs.Count == 0 && fresh.dutyFrom == 0,
-                  "a new career is born at v23, owing from day 1");
+            Check(fresh.saveVersion == CurrentSaveVersion && fresh.clubs != null && fresh.clubs.Count == 0 &&
+                  fresh.dutyFrom == Duty.Ord(fresh.day, fresh.slotIndex) && fresh.jobFrom == fresh.dutyFrom,
+                  "a new career is born at v23, owing from its own first block (2026-12-19: never before it began)");
             fresh.clubs.Add(new ClubStanding { id = "euro", member = true, from = 20,
                 board = new System.Collections.Generic.List<RankEntry> { new RankEntry { alias = Blacklist.PlayerKey } } });
             fresh.clubs.Add(new ClubStanding { id = "elite", invited = true });

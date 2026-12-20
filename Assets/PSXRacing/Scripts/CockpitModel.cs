@@ -196,6 +196,8 @@ namespace PSXRacing
             public Vector3 planePoint, planeNormal;
             /// <summary>A glass part's vertices (model space), for framing.</summary>
             public Vector3[] points;
+            /// <summary>(cockpit-1219) The cabin for an RHD car: its modelled white labels turned back (LabelsTurned); null for other parts.</summary>
+            public Mesh rhdMesh;
         }
 
         /// <summary>The plane that best fits `pos` (Ernerfeldt's
@@ -463,6 +465,7 @@ namespace PSXRacing
                     mesh.colors32 = col;
                     mesh.subMeshCount = ns;
                     var mats = new string[ns];
+                    var subs = new int[ns][];
                     for (int s = 0; s < ns; s++)
                     {
                         mats[s] = Str(r);
@@ -470,6 +473,7 @@ namespace PSXRacing
                         var idx = new int[ni];
                         if (nv > 65535) for (int i = 0; i < ni; i++) idx[i] = (int)r.ReadUInt32();
                         else for (int i = 0; i < ni; i++) idx[i] = r.ReadUInt16();
+                        subs[s] = idx;
                         mesh.SetTriangles(idx, s, false);
                     }
                     mesh.RecalculateBounds();
@@ -478,10 +482,138 @@ namespace PSXRacing
                     // Kept readable in the editor, where the shot tool measures it.
                     mesh.UploadMeshData(!Application.isEditor);
                     var part = new Part { name = name, mesh = mesh, mats = mats };
+                    if (name == "cabin") part.rhdMesh = LabelsTurned(mesh.name + "_RHD", pos, nrm, uv, col, mats, subs);
                     if (name.StartsWith("glass_")) { FitPlane(pos, out part.planePoint, out part.planeNormal); part.points = pos; }
                     into[name] = part;
                 }
             }
+        }
+
+        /// <summary>The cabin mesh for this drive side: the RHD one has its modelled labels turned back
+        /// (LAB cabprint NEW), else the shared LHD mesh. Null while the model is not <see cref="Ready"/>.</summary>
+        public static Mesh CabinMesh(bool rhd)
+        {
+            var p = Parts;
+            if (p == null || !p.TryGetValue("cabin", out var cab)) return null;
+            return rhd && PrintsReadRight && cab.rhdMesh != null ? cab.rhdMesh : cab.mesh;
+        }
+
+        /// <summary>Labels counted by the last <see cref="LabelsTurned"/> (the shot tool logs it).</summary>
+        public static int LabelsTurnedCount;
+
+        /// <summary>
+        /// (cockpit-1219) The cabin's MODELLED white labels - "A/C", the radio's preset digits 1-6, the
+        /// fan and recirculation marks, the door switch marks - are solid geometry (flat material, vertex
+        /// colour white), so under the RHD -1 x scale they read backwards and no texture can turn them.
+        /// This copy reflects each label about its own centre across x (normals too, triangle order
+        /// reversed to keep the faces outward): drawn mirrored, it reads as on the LHD car and stays on
+        /// its button. A label = the white triangles joined by shared vertices, then every such piece
+        /// within 4 mm of another (the "A", "/" and "C" of one label). A piece sharing a vertex with
+        /// other trim is left alone. Null when the cabin has no such labels.
+        /// </summary>
+        static Mesh LabelsTurned(string meshName, Vector3[] pos, Vector3[] nrm, Vector2[] uv, Color32[] col, string[] mats, int[][] subs)
+        {
+            LabelsTurnedCount = 0;
+            int solid = System.Array.IndexOf(mats, "solid");
+            if (solid < 0) return null;
+            int nv = pos.Length;
+            bool White(int v) => col[v].r > 150 && col[v].g > 150 && col[v].b > 150;
+            var tri = subs[solid];
+            var isLabelTri = new bool[tri.Length / 3];
+            var usedElsewhere = new bool[nv];
+            for (int s = 0; s < subs.Length; s++)
+                for (int t = 0; t < subs[s].Length; t += 3)
+                {
+                    bool white = s == solid && White(subs[s][t]) && White(subs[s][t + 1]) && White(subs[s][t + 2]);
+                    if (white) isLabelTri[t / 3] = true;
+                    else for (int k = 0; k < 3; k++) usedElsewhere[subs[s][t + k]] = true;
+                }
+            // pieces: union-find over the label triangles' vertices
+            var parent = new int[nv];
+            for (int i = 0; i < nv; i++) parent[i] = i;
+            int Find(int x) { while (parent[x] != x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; }
+            for (int t = 0; t < isLabelTri.Length; t++)
+                if (isLabelTri[t]) { int a = Find(tri[t * 3]); parent[Find(tri[t * 3 + 1])] = a; parent[Find(tri[t * 3 + 2])] = a; }
+            var pieces = new Dictionary<int, Bounds>();
+            var blocked = new HashSet<int>();
+            for (int t = 0; t < isLabelTri.Length; t++)
+            {
+                if (!isLabelTri[t]) continue;
+                for (int k = 0; k < 3; k++)
+                {
+                    int v = tri[t * 3 + k], root = Find(v);
+                    if (usedElsewhere[v]) blocked.Add(root);
+                    if (pieces.TryGetValue(root, out var b)) { b.Encapsulate(pos[v]); pieces[root] = b; }
+                    else pieces[root] = new Bounds(pos[v], Vector3.zero);
+                }
+            }
+            foreach (var root in blocked) pieces.Remove(root);
+            if (pieces.Count == 0) return null;
+            // labels: pieces within 4 mm of each other
+            var keys = new List<int>(pieces.Keys);
+            var group = new int[keys.Count];
+            for (int i = 0; i < group.Length; i++) group[i] = i;
+            int G(int x) { while (group[x] != x) x = group[x]; return x; }
+            for (int i = 0; i < keys.Count; i++)
+                for (int j = i + 1; j < keys.Count; j++)
+                {
+                    Bounds a = pieces[keys[i]], b = pieces[keys[j]];
+                    Vector3 gap = Vector3.Max(Vector3.zero, Vector3.Max(a.min - b.max, b.min - a.max));
+                    if (gap.magnitude < 0.004f) group[G(j)] = G(i);
+                }
+            var labelBox = new Dictionary<int, Bounds>();
+            var labelOf = new Dictionary<int, int>();   // piece root -> label
+            for (int i = 0; i < keys.Count; i++)
+            {
+                int g = G(i);
+                labelOf[keys[i]] = g;
+                if (labelBox.TryGetValue(g, out var b)) { b.Encapsulate(pieces[keys[i]]); labelBox[g] = b; }
+                else labelBox[g] = pieces[keys[i]];
+            }
+            LabelsTurnedCount = labelBox.Count;
+            // Each label lies on its own (often tilted) face: it is reflected across the plane through its
+            // centre whose normal is the face's horizontal (model x laid into the face), so every letter
+            // stays on the face - a plain x reflection sank the "A" of "A/C" into its sloping button.
+            var faceN = new Dictionary<int, Vector3>();
+            for (int t = 0; t < isLabelTri.Length; t++)
+                if (isLabelTri[t] && labelOf.TryGetValue(Find(tri[t * 3]), out int lb))
+                {
+                    faceN.TryGetValue(lb, out var acc);
+                    faceN[lb] = acc + nrm[tri[t * 3]] + nrm[tri[t * 3 + 1]] + nrm[tri[t * 3 + 2]];
+                }
+            var p2 = (Vector3[])pos.Clone();
+            var n2 = (Vector3[])nrm.Clone();
+            var done = new bool[nv];
+            var tri2 = (int[])tri.Clone();
+            for (int t = 0; t < isLabelTri.Length; t++)
+            {
+                if (!isLabelTri[t] || !labelOf.TryGetValue(Find(tri[t * 3]), out int label)) continue;
+                Vector3 c = labelBox[label].center, fn = faceN[label].normalized;
+                Vector3 h = Vector3.right - Vector3.Dot(Vector3.right, fn) * fn;
+                h = h.sqrMagnitude > 1e-6f ? h.normalized : Vector3.right;
+                for (int k = 0; k < 3; k++)
+                {
+                    int v = tri[t * 3 + k];
+                    if (done[v]) continue;
+                    done[v] = true;
+                    p2[v] = pos[v] - 2f * Vector3.Dot(pos[v] - c, h) * h;
+                    n2[v] = nrm[v] - 2f * Vector3.Dot(nrm[v], h) * h;
+                }
+                tri2[t * 3 + 1] = tri[t * 3 + 2];
+                tri2[t * 3 + 2] = tri[t * 3 + 1];
+            }
+            var mesh = new Mesh { name = meshName, hideFlags = HideFlags.DontSave };
+            if (nv > 65535) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            mesh.vertices = p2;
+            mesh.normals = n2;
+            mesh.uv = uv;
+            mesh.colors32 = col;
+            mesh.subMeshCount = subs.Length;
+            for (int s = 0; s < subs.Length; s++) mesh.SetTriangles(s == solid ? tri2 : subs[s], s, false);
+            mesh.RecalculateBounds();
+            mesh.RecalculateTangents();
+            mesh.UploadMeshData(!Application.isEditor);
+            return mesh;
         }
 
         // ------------------------------------------------------------------
@@ -489,6 +621,37 @@ namespace PSXRacing
         // ------------------------------------------------------------------
 
         static Dictionary<string, Material> mats;
+
+        /// <summary>
+        /// (cockpit-1219, owner's PC132 slide 15: "knob icons and radio channel are all inverted") An RHD
+        /// cabin is the LHD one under a -1 x scale, so every print on the atlas read backwards: the mode
+        /// knob's icons, the temperature ring (blue and red swapped), the fan numbers, the recirculation button and
+        /// the radio's "FM 1 87.5 MHz". PSX/Cabin turns each print back on a mirrored draw
+        /// (unity_WorldTransformParams.w &lt; 0), each about its OWN centre, so the print stays on its
+        /// knob or panel and reads as on the LHD car, as the delivery's FD24_fascia_RHD.png draws them.
+        /// Atlas pixels, lower-left origin (convert_v29.py's placements; the plate's elements measured
+        /// on v08_atlas.png): centre x, y and half width, height; a negative half width is an ellipse
+        /// (the knob discs, listed first: they win where a box overlaps them).
+        /// </summary>
+        public static readonly Vector4[] PrintBoxes =
+        {
+            new Vector4(227f, 362.5f, -41f, 23.5f),   // mode knob disc and its five icons
+            new Vector4(347f, 340.5f, -43f, 24.5f),   // temperature knob disc, red to blue ring
+            // the fan numbers 4 3 2 1 OFF ring the small fan knob: each turned in its place
+            new Vector4(256.5f, 342.5f, 3f, 3f), new Vector4(269.5f, 344.5f, 3f, 3f), new Vector4(282.5f, 342f, 3f, 3.5f),
+            new Vector4(291f, 335.5f, 2.5f, 3f), new Vector4(291f, 328.5f, 5.5f, 3f),
+            new Vector4(54f, 294f, 34f, 11f),         // recirculation button print (Climate_Fascia_Print_LHD)
+            new Vector4(721f, 463f, 155f, 30f),       // radio LCD (Radio_LCD_Replace)
+        };
+        public const float AtlasPx = 1024f;
+        /// <summary>LAB `cabprint`: NEW = the prints read right in an RHD cabin; OLD = mirrored as before.</summary>
+        public static bool PrintsReadRight = System.Environment.GetEnvironmentVariable("PSX_CABPRINT") != "0";
+
+        /// <summary>Writes <see cref="PrintsReadRight"/> to the built trim material (the LAB row's apply).</summary>
+        public static void PushPrints()
+        {
+            if (mats != null && mats.TryGetValue("trim", out var m) && m != null) m.SetFloat("_CabPrintFlip", PrintsReadRight ? 1f : 0f);
+        }
 
         /// <summary>The shared material for a game material key, or null
         /// (also while the model is not <see cref="Ready"/>).</summary>
@@ -527,6 +690,11 @@ namespace PSXRacing
             var trim = Make("trim", 1f);
             trim.SetTexture("_AtlasTex", Asset<Texture2D>(AtlasName));
             trim.SetFloat("_Rough", 0.83f);
+            var boxes = new Vector4[PrintBoxes.Length];
+            for (int i = 0; i < boxes.Length; i++) boxes[i] = PrintBoxes[i] / AtlasPx;
+            trim.SetVectorArray("_CabPrint", boxes);
+            trim.SetFloat("_CabPrintN", boxes.Length);
+            trim.SetFloat("_CabPrintFlip", PrintsReadRight ? 1f : 0f);
             var skin = Make("skin", 1f);
             skin.SetTexture("_AtlasTex", Asset<Texture2D>(SkinName));
             skin.SetFloat("_Rough", 0.6f);

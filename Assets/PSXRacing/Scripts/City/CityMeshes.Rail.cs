@@ -36,13 +36,50 @@ namespace PSXRacing.City
             CityRail.InRoadK = null; CityRail.OutOfRoad = null;
             if (CityRail.Round3) { RailBuildK(map, trims, min, max); CityRail.InRoadK = RailInK; CityRail.OutOfRoad = RailOutOfK; }
             railEarth[0].v.Clear(); railEarth[0].uv.Clear(); railEarth[0].t.Clear(); railEarth[1].v.Clear(); railEarth[1].uv.Clear(); railEarth[1].t.Clear();
-            try { tm.rail = CityRail.BuildTile(map, trims, buildings, tm, min, max); RailEarthIn(map, trims, min, max); }
+            RailDebugDump("BEFORE THE TRACK");
+            try { tm.rail = CityRail.BuildTile(map, trims, buildings, tm, min, max); RailEarthIn(map, trims, min, max); RailDebugDump("AFTER THE TRACK"); }
             finally
             {
                 CityRail.RoadSurfaceY = null; CityRail.DrawnSurfaceY = null; CityRail.DrawnTopY = null; CityRail.GroundTopY = null; CityRail.DeckFloor = null; CityRail.CutGround = null; CityRail.CutThrough = null; CityRail.EarthQuad = null; CityRail.InRoadK = null; CityRail.OutOfRoad = null;
                 railRoadTris.Clear(); foreach (var l in railRoadGrid) l.Clear();
                 railGroundTris.Clear(); railGroundPaved.Clear(); foreach (var l in railGroundGrid) l.Clear();
             }
+        }
+
+        /// <summary>Tools (RAIL-1219): a line of plan points (x0, z0, dirX, dirZ, t0, t1, step); the tile that holds its start lists,
+        /// before and after the track is built, what every bucket draws over each point (bucket: height), into the log.</summary>
+        public static float[] RailDebugLine; public static System.Text.StringBuilder RailDebugLog;
+        static void RailDebugDump(string when)
+        {
+            var L = RailDebugLine; if (L == null || L.Length < 7 || RailDebugLog == null) return;
+            if (L[0] < railTileMin.x || L[0] >= railTileMin.x + TileSize || L[1] < railTileMin.y || L[1] >= railTileMin.y + TileSize) return;
+            var inv = System.Globalization.CultureInfo.InvariantCulture; var o = tileOrigin;
+            RailDebugLog.Append(when + "\n");
+            for (float t = L[4]; t <= L[5] + 1e-3f; t += L[6])
+            {
+                float px = L[0] + L[2] * t - o.x, pz = L[1] + L[3] * t - o.z;
+                RailDebugLog.Append(string.Format(inv, "  t {0:0.00}:", t));
+                void One(Bucket bk, string name)
+                {
+                    if (bk == null) return;
+                    for (int pass = 0; pass < 2; pass++)
+                    {
+                        var tl = pass == 0 ? bk.t : bk.tn; if (tl == null) continue;
+                        for (int k = 0; k + 2 < tl.Count; k += 3)
+                        {
+                            Vector3 A = bk.v[tl[k]], B = bk.v[tl[k + 1]], C = bk.v[tl[k + 2]];
+                            float d = (B.z - C.z) * (A.x - C.x) + (C.x - B.x) * (A.z - C.z); if (Mathf.Abs(d) < 1e-7f) continue;
+                            float u = ((B.z - C.z) * (px - C.x) + (C.x - B.x) * (pz - C.z)) / d, v = ((C.z - A.z) * (px - C.x) + (A.x - C.x) * (pz - C.z)) / d;
+                            if (u < 0f || v < 0f || u + v > 1f) continue;
+                            RailDebugLog.Append(string.Format(inv, " {0} {1:0.00}", name, u * A.y + v * B.y + (1f - u - v) * C.y));
+                        }
+                    }
+                }
+                for (int si = 0; si < buckets.Length; si++) One(buckets[si], si == (int)Slot.Sidewalk ? "WALK" : si == (int)Slot.Ground ? "ground" : si == (int)Slot.Pavement ? "paved" : si == (int)Slot.Concrete ? "CONCRETE" : "s" + si);
+                One(kerbBucket, "KERB"); One(bankBucket, "bank"); One(structBucket, "STRUCT");
+                RailDebugLog.Append("\n");
+            }
+            if (when.StartsWith("AFTER")) RailDebugLog.Append(CityRail.ThruBandsNear(new Vector2(L[0], L[1]), 14f));
         }
 
         // ---- (RAIL-1215 round 4) THE ROAD IS UNTOUCHED: the roads' plan ----------------------------------------
@@ -355,7 +392,11 @@ namespace PSXRacing.City
         static void RailCutThrough(List<CityRail.Band> bands)
         {
             var keep = new List<int>(); var o = tileOrigin;
-            var cs = new[] { buckets[(int)Slot.Ground], buckets[(int)Slot.Pavement], buckets[(int)Slot.Sidewalk], buckets[(int)Slot.MedianBed], buckets[(int)Slot.WalkPaver], kerbBucket, bankBucket };
+            // (RAIL-1219, slide 8: "curbs go over tracks") THE STREET'S KERB IS ON THE STRUCTURE MESH (CityMeshes.Walks draws its face and top
+            // there): it was in none of the buckets cut here, so it stood 0.15 m over the rails through the panels and across the bed's
+            // first metre. Now it is cut with the rest (inside a band, standing over the rails, at most 1.2 m over them: a deck's girders
+            // overhead are far above that)
+            var cs = new[] { buckets[(int)Slot.Ground], buckets[(int)Slot.Pavement], buckets[(int)Slot.Sidewalk], buckets[(int)Slot.MedianBed], buckets[(int)Slot.WalkPaver], kerbBucket, bankBucket, CityRail.Fix19 ? structBucket : null };
             foreach (var bk in cs)
             {
                 if (bk == null || bk.v.Count == 0) continue;
@@ -384,7 +425,7 @@ namespace PSXRacing.City
                                 far = ins.Count < 3 || RailArea3(ins) < 1e-4f || yIn < b.y;
                             }
                             if (far) { keep.Add(i0); keep.Add(i1); keep.Add(i2); continue; }
-                            changed = true; RailThruCut++;
+                            changed = true; RailThruCut++; if (b.yard) RailKerbCut++;
                             var rest = new List<Vector3>(3) { A, B, C };
                             Vector3 e0 = B - A, e1 = C - A; float d00 = Vector3.Dot(e0, e0), d01 = Vector3.Dot(e0, e1), d11 = Vector3.Dot(e1, e1), den = Mathf.Max(1e-12f, d00 * d11 - d01 * d01);
                             for (int j = 0; j < 4 && rest.Count >= 3; j++)
@@ -411,8 +452,9 @@ namespace PSXRacing.City
             railGroundGathered = false; railRoadGathered = false;
         }
         static float RailArea3(List<Vector3> p) { var s = Vector3.zero; for (int m = 1; m + 1 < p.Count; m++) s += Vector3.Cross(p[m] - p[0], p[m + 1] - p[0]); return 0.5f * s.magnitude; }
-        /// <summary>Total since load (tools): triangles cut for a crossing's panels.</summary>
-        public static long RailThruCut;
+        /// <summary>Total since load (tools): triangles cut for a crossing's panels; of them (RAIL-1219) for the kerb bands at the
+        /// pavement's edge.</summary>
+        public static long RailThruCut, RailKerbCut;
 
         /// <summary>One quad of the track's earthwork (world corners) laid into the tile's ground: its grass, or its paving where the
         /// ground there is paved; the ground's world-planar texture, the ground's collider.</summary>

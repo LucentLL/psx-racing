@@ -144,4 +144,32 @@ namespace PSXRacing
             return p.z > 0f ? DamageModel.ZFront : DamageModel.ZRear;
         }
     }
+
+    /// <summary>
+    /// DAMAGE-1219 (owner, PC132 slide 13: "Damage is very poor, doesn't make sense in context,
+    /// often I hit one side of car and another side shows damage. It looks like tires get scuffed,
+    /// but not the wheels/rims"). The damage shows where the car was struck:
+    ///   * a hit at a wheel (a CORNER: the wing, the arch, the wheel) dents that wing and scrapes
+    ///     that wheel's rim; before, a corner hit wrote only a scuff and an alignment row, so the
+    ///     body showed nothing where it was struck and older damage elsewhere read as this hit's;
+    ///   * the roof and glass row keeps the struck side: a pillar or roof edge struck on the right
+    ///     breaks the right glass and the windscreen on the right; before, every roof row crazed
+    ///     BOTH side windows and the rear glass and put the windscreen's break at random;
+    ///   * a hit on one flank never joins an open incident on the other flank (a spin from one
+    ///     wall into another was banked as the first side only);
+    ///   * banked rows: a corner's panel row is that corner's (one corner's row took every other
+    ///     corner's hit before); a nose or tail struck on both sides shows across the whole end;
+    ///   * the rim shows its rash (a wider lip, dark gouges that read on a light rim); the tyre's
+    ///     sidewall only from a heavy strike (stage 2+), not from a kiss of the rim's lip.
+    /// LAB row "dmgsides" (PSX_DMG_SIDES=0 = before).
+    /// </summary>
+    public static class DamageSides
+    {
+        public static bool On = System.Environment.GetEnvironmentVariable("PSX_DMG_SIDES") != "0";
+
+        static readonly int OnId = Shader.PropertyToID("_PSXDmgSides");
+
+        /// <summary>The wheel shader's half (PSXCarGlass.cginc PSXWheelRash).</summary>
+        public static void PushGlobal() => Shader.SetGlobalFloat(OnId, On ? 1f : 0f);
+    }
 }
