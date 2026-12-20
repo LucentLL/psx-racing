@@ -837,6 +837,27 @@ namespace PSXRacing
                 look = "Brake lamps stay lit through light braking instead of flickering every frame or two.",
                 env = new[] { "PSX_BRAKELAMPHOLD" }, members = new[] { "CarLights.BrakeLampHold" },
             });
+            // CARS-1219 (owner 12-19, slide 2): pushed every frame, so live
+            Register(new LabRow
+            {
+                id = "lampmapmip0", group = LabGroup.Cars, name = "NO BRAKE GLOW ON POP-UPS", when = LabWhen.Now,
+                look = "Hood view, lights on, braking: the raised pop-up lamps stay their paint; only the tail lamps glow red.",
+                env = new[] { "PSX_LAMPMAP_MIP0" }, members = new[] { "CarLights.LampMapMip0" },
+            });
+            // CARS-1219 (owner 12-19, slide 2): read at every table push, so live
+            Register(new LabRow
+            {
+                id = "taillampaim", group = LabGroup.Cars, name = "TAIL LAMPS LIGHT BEHIND", when = LabWhen.Now,
+                look = "Hood view, lights on, braking: the raised pop-up lamps and the bonnet no longer glow red from the car's own tail lamps.",
+                env = new[] { "PSX_TAILLAMP_AIM" }, members = new[] { "StreetLights.AimedTailLamps" },
+            });
+            // CARS-1219 (owner 12-19, slide 10): read every frame by CarLights, so live
+            Register(new LabRow
+            {
+                id = "platelamps", group = LabGroup.Cars, name = "PLATE LAMPS", when = LabWhen.Now,
+                look = "At night every car's rear plate is lit by a small warm lamp, on with its tail lamps.",
+                env = new[] { "PSX_PLATELAMPS" }, members = new[] { "PlateLamps.On" },
+            });
             // carparts (stage 1): live - switched off, every part on every car shuts at once
             Register(new LabRow
             {

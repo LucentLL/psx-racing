@@ -215,6 +215,7 @@ namespace PSXRacing
             public bool allDay;      // (parkwaytunnel) a street-kind lamp lit at every hour (the tunnels' wall lamps)
             public float ground;     // the ground under the head (the lamp cone's foot), once known
             public bool groundKnown;
+            public float aim01;      // (CARS-1219) a point lamp's heading / 360, or -1: lights every way
             public bool used;
             public int gen;
         }
@@ -269,6 +270,7 @@ namespace PSXRacing
             e.on = true;
             e.field = false; e.mercury = false; e.allDay = false;
             e.groundKnown = false;
+            e.aim01 = -1f;
             Registered++;
             // (city-build-hitches: a lamp is not on the field until MarkField says so)
             if (!FieldCull) fieldVersion++;
@@ -288,6 +290,23 @@ namespace PSXRacing
             e.intensity = intensity;
             e.on = on;
         }
+
+        /// <summary>CARS-1219 (owner 12-19, slide 2: "brake lights on headlights", the raised pop-up pods red in the
+        /// hood view). A point lamp that shines one way - a car's tail lamps, out of the back of the car - lights only
+        /// the half of the world its lenses face: the table carries the aim's heading in the colour's kind slot
+        /// (w = 2 + heading / 360; PSXLamps.cginc AIMED POINT). Before, the tail lamp's 4.5 m pool reached forward over
+        /// its own car's roof to the pods, the bonnet and its mirror image in the paint. NaN or zero = every way.
+        /// <see cref="AimedTailLamps"/> off = as PC132.</summary>
+        public static void SetAim(int handle, Vector3 dirWorld)
+        {
+            if (!Valid(handle, out int slot)) return;
+            dirWorld.y = 0f;
+            entries[slot].aim01 = dirWorld.sqrMagnitude < 1e-6f ? -1f
+                : Mathf.Repeat(Mathf.Atan2(dirWorld.x, dirWorld.z) * Mathf.Rad2Deg / 360f, 1f);
+        }
+
+        /// <summary>LAB "taillampaim", default OFF until it is seen to cure slide 2 in the game (PSX_TAILLAMP_AIM=1 = on).</summary>
+        public static bool AimedTailLamps = System.Environment.GetEnvironmentVariable("PSX_TAILLAMP_AIM") == "1";
 
         /// <summary>(parkwaytunnel) A street-kind lamp lit at every hour, not on the
         /// hour's switch: a tunnel's wall lamps burn by day (owner 2026-11-23).
@@ -810,7 +829,8 @@ namespace PSXRacing
             }
             if (Night3 && e.field && e.kind == Kind.Street && FieldActive && Shader.GetGlobalFloat(WetnessId) < N3GlintWetMin) return;
             gPos[n] = new Vector4(e.pos.x, e.pos.y, e.pos.z, e.radius);
-            gColor[n] = new Vector4(e.linear.x * k, e.linear.y * k, e.linear.z * k, (float)e.kind);
+            gColor[n] = new Vector4(e.linear.x * k, e.linear.y * k, e.linear.z * k,
+                e.kind == Kind.Point && AimedTailLamps && e.aim01 >= 0f ? 2f + Mathf.Min(e.aim01, 0.999f) : (float)e.kind);
             n++;
         }
 

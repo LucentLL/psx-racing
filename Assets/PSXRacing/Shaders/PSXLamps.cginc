@@ -102,6 +102,19 @@
 #define POINT_NEAR_M    0.9
 #define POINT_NEAR_RAMP 0.8
 
+// AIMED POINT (CARS-1219, owner 12-19 slide 2: "brake lights on headlights"). The near cut above is distance alone,
+// and a tail lamp's 4.5 m pool still reached FORWARD over its own car: the raised pop-up pods' backs, the bonnet and
+// its mirror image in the paint glowed red in the hood view, brighter under braking. A car's tail lamp shines out of
+// the back of the car, so its entry carries its heading (colour w = 2 + heading / 360, StreetLights.SetAim) and lights
+// the half of the world behind it: full straight back, about a third beside it, none ahead. w 0 / 1 are as before.
+inline float PSXLampAim(float w, float3 l)
+{
+    if (w < 1.5) return 1.0;
+    float a = (w - 2.0) * 6.2831853;
+    float3 dir = float3(sin(a), 0.0, cos(a));
+    return saturate(dot(-l, dir) * 1.6 + 0.35);
+}
+
 // THE LAMP FIELD (the city-night pass, 2026-10-05; StreetLights.Field.cs
 // says why). A lit city street's lamps are not in the table above: every one
 // within 250 m of the eye is splatted top-down into one camera-centred
@@ -344,6 +357,7 @@ void PSXLampsCore(float3 wpos, float3 N, float3 V, float power, float specOn, fl
         att *= att;
         // Not its own car (see POINT_NEAR_M); street lamps are never that close.
         float nearCut = lerp(saturate((d - POINT_NEAR_M) / POINT_NEAR_RAMP), 1.0, street);
+        nearCut *= PSXLampAim(C.w, l);   // (AIMED POINT) a tail lamp lights only behind its car
         att *= nearCut;
         // Aimed down: full under the head, a quarter level with it, none
         // above it. A point lamp lights every way.

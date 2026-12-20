@@ -57,7 +57,7 @@ namespace PSXRacing.EditorTools
         /// read as lamp - CarLampPreview paints them onto the atlas.</summary>
         public static List<(Vector2 uv, int dir, bool lamp)> DiagMarks;
 
-        struct Tri { public Vector3 a, b, c, n; public Vector2 ua, ub, uc; public float area; }
+        internal struct Tri { public Vector3 a, b, c, n; public Vector2 ua, ub, uc; public float area; }
 
         class Sheet { public Color32[] px; public int w, h; }
 
@@ -412,7 +412,7 @@ namespace PSXRacing.EditorTools
         /// <summary>As above for any mesh in the body's frame (the lamps-up
         /// body), leaving out every triangle whose three corners are all in
         /// <paramref name="skip"/> (mesh space, Quant).</summary>
-        static List<Tri> RigTris(CarModelDef d, Mesh mesh, HashSet<Vector3Int> skip)
+        internal static List<Tri> RigTris(CarModelDef d, Mesh mesh, HashSet<Vector3Int> skip)
         {
             var list = new List<Tri>();
             if (mesh == null) return list;
@@ -454,7 +454,7 @@ namespace PSXRacing.EditorTools
             return list;
         }
 
-        static bool Raycast(List<Tri> tris, Vector3 o, Vector3 dir, out Vector3 hit, out Vector3 n)
+        internal static bool Raycast(List<Tri> tris, Vector3 o, Vector3 dir, out Vector3 hit, out Vector3 n)
         {
             hit = n = Vector3.zero;
             float best = float.MaxValue;

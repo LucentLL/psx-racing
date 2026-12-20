@@ -323,6 +323,41 @@ namespace PSXRacing
         MeshRenderer[] headLens = new MeshRenderer[2];
         MeshRenderer[] tailLens = new MeshRenderer[2];
         MeshRenderer[] beams = new MeshRenderer[2];
+        /// <summary>CARS-1219: the plate lamp's wash over the rear plate (PlateLamps).</summary>
+        MeshRenderer plateLens;
+        bool plateShown;
+        bool PlateWanted => PlateLamps.On && LitNow && enabled && plateLens != null;
+        void UpdatePlate()
+        {
+            bool want = PlateWanted;
+            if (plateLens != null && plateLens.enabled != want) plateLens.enabled = want;
+            plateShown = want;
+        }
+        static Material plateMat;
+        static Material PlateMat
+        {
+            get
+            {
+                if (plateMat != null) return plateMat;
+                plateMat = MakeMat("PSX/Glow", "PlateLamp", PlateLamps.Warm, PlateLamps.Strength, false);
+                if (plateMat != null) plateMat.mainTexture = PlateLamps.WashTex;
+                return plateMat;
+            }
+        }
+        /// <summary>The plate lamp on the measured plate (PlateLamps' table), else a hand under the tail lamps' line on
+        /// the centre of the tail.</summary>
+        void PlacePlate(CarModelDef def, Bounds b)
+        {
+            if (plateLens == null) return;
+            Vector3 p, n;
+            if (def == null || !PlateLamps.For(def.key, out p, out n))
+            {
+                float y = def != null && def.LampsMeasured ? def.tailLamp.y - 0.08f : b.min.y + b.size.y * 0.40f;
+                p = new Vector3(0f, y, b.min.z); n = Vector3.back;
+            }
+            Place(plateLens.transform, p + n * 0.008f, Quaternion.LookRotation(n, Vector3.up),
+                  new Vector3(PlateLamps.Size.x, PlateLamps.Size.y, 1f));
+        }
         Transform lampRoot;
         CarBody body;
         Mesh fittedMesh;
@@ -702,6 +737,8 @@ namespace PSXRacing
                 tailLamp = StreetLights.Add(this, tailLampPos, TailLampRadius, TailLampColour,
                                             intensity, StreetLights.Kind.Point);
             StreetLights.Set(tailLamp, tailLampPos, intensity, lit);
+            // (CARS-1219) out of the back of the car only: never its own pods, bonnet or paint ahead of it
+            StreetLights.SetAim(tailLamp, a.forward);
         }
 
         void Start()
@@ -755,6 +792,7 @@ namespace PSXRacing
             // after every LateUpdate, so this is where it will be drawn).
             UpdateTailLamp();
             UpdateOwnSpill();
+            if (plateShown != PlateWanted) UpdatePlate();   // the LAB row, live
             UpdateGloss();
             UpdateWind(Time.deltaTime);
 
@@ -829,6 +867,8 @@ namespace PSXRacing
             // preview car is pruned as null by the next SetAll/PushGlobals.
             if (!Application.isPlaying && !all.Contains(this)) all.Add(this);
             Build();
+            // a tool that re-dressed the car (CarBody.Apply) between pictures: the lamps follow the new shell
+            if (ShellChanged()) Fit();
             lightsOn = lit;
             lightsDecided = true;
             braking = brake;
@@ -853,6 +893,7 @@ namespace PSXRacing
                 if (beams[i] != null) beams[i].enabled = LitNow && !HeadOut(i);
                 if (tailLens[i] != null) tailLens[i].enabled = TailSpriteOn && !TailOut(i);
             }
+            UpdatePlate();
             PopUps();
             // The running lamps on the body switch with the hour too. (The
             // brake keeps its ease: no dt here, so it is pushed as it stands.)
@@ -874,6 +915,8 @@ namespace PSXRacing
                 tailLens[i] = MakeQuad("Taillight" + i, lampRoot, TailDimMat);
                 beams[i] = MakeMesh("Beam" + i, lampRoot, ConeMesh, BeamMat);
             }
+            plateLens = MakeQuad("PlateLamp", lampRoot, PlateMat);
+            plateLens.enabled = false;
             Fit();
         }
 
@@ -994,6 +1037,7 @@ namespace PSXRacing
                     Place(beams[i].transform, hp - Vector3.forward * 0.05f,
                           Quaternion.Euler(BeamDipDeg, side * BeamToeDeg, 0f), Vector3.one);
                 }
+                PlacePlate(def, b);
                 PopUps();
                 return;
             }
@@ -1024,6 +1068,7 @@ namespace PSXRacing
                       Quaternion.Euler(BeamDipDeg, side * BeamToeDeg, 0f),
                       Vector3.one);
             }
+            PlacePlate(def, b);
             PopUps();
         }
 
@@ -1287,8 +1332,15 @@ namespace PSXRacing
         /// grid; the fifth car back is a pair of lens sprites and no beam,
         /// which nobody has ever seen from the driver's seat.
         /// </summary>
+        /// <summary>CARS-1219 (slide 2): the lamp control map read at mip 0 only (PSXLampMap.cginc PSX_LAMPMAP) - the HD
+        /// tier's mipped map can bleed the tail lamps' red onto the pop-up pods beside them on the atlas. LAB "lampmapmip0",
+        /// default OFF until it is seen to cure slide 2 in the game (the editor did not show the glow); PSX_LAMPMAP_MIP0=1 = on.</summary>
+        public static bool LampMapMip0 = System.Environment.GetEnvironmentVariable("PSX_LAMPMAP_MIP0") == "1";
+        static readonly int LampMip0Id = Shader.PropertyToID("_PSXLampMip0");
+
         public static void PushGlobals()
         {
+            Shader.SetGlobalFloat(LampMip0Id, LampMapMip0 ? 1f : 0f);
             int n = 0;
             ownSlotA = ownSlotB = -1;
             if (lightsOn)

@@ -246,7 +246,7 @@ Shader "PSX/CarLens"
                 // CarLights has lit something on this cover.
                 if (_RunningLights > 0.001 || _Brake > 0.001)
                 {
-                    float4 m = tex2D(_LightMask, uv);
+                    float4 m = PSX_LAMPMAP(_LightMask, uv);
                     float3 e = PSXLampRear(m.rg, art, _RunningLights, _Brake) * LENS_REAR_SHARE;
                     if (_HeadLights > 0.001)
                         e += PSXLampScatter(m.a, art, _HeadLights) * LENS_HEAD_SHARE;
