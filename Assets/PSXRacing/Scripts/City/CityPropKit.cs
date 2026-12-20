@@ -44,10 +44,14 @@ namespace PSXRacing.City
             "SM_Awning_300", "SM_Awning_450", "SM_Awning_600",
             "SM_EntranceCanopyMetal_A", "SM_EntranceCanopyGlass_A",
             "SM_SignalHead3_A", "SM_SignalHeadPed_A",
+            // (RAIL-1219) a level crossing's hardware (Railroad_Crossing_Parts_Model_Brief_2026-12-19.md). CityRail stands the gate
+            // assembly today (one per approach, its front toward the driver); the others have their names and numbers kept for them.
+            "SM_RxrGateMast_A", "SM_RxrSignalMast_A", "SM_RxrCrossbuckPost_A", "SM_RxrCantilever_A", "SM_RxrRelayCabinet_A", "SM_RxrGateMastDown_A",
         };
         public const byte Bench = 0, Bin = 1, PlanterSquare = 2, PlanterHotel = 3, LampTwin = 4, LampAcorn = 5,
                           StatueA = 6, Awning300 = 10, Awning450 = 11, Awning600 = 12, CanopyMetal = 13, CanopyGlass = 14,
-                          SignalHead3 = 15, SignalHeadPed = 16;
+                          SignalHead3 = 15, SignalHeadPed = 16,
+                          RxrGate = 17, RxrSignalMast = 18, RxrCrossbuckPost = 19, RxrCantilever = 20, RxrCabinet = 21, RxrGateDown = 22;
         /// <summary>Placement flags: drawn only (a race run-off: no collider); the boxes were written (no model then).</summary>
         public const byte NoCollide = 1, Boxed = 2;
 

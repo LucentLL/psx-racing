@@ -10872,6 +10872,9 @@ namespace PSXRacing.City
                 LineModel.Extents(o, at, out float exM, out float exP);
                 if (dist <= Mathf.Max(o.HalfMax, Mathf.Max(exM, exP)) + (BridgeDetailOn ? PierClearFor(o, at, p) : PierClearM)) return true;
             }
+            // (RAIL-1219, the owner's slide 6) nor in the clearance box of a track passing below the deck: the piers were placed as if
+            // there were no track (a column on the ballast, the track's bank against a cap)
+            if (CityRail.Fix19 && CityRail.TrackToRect(p, right, tan, hw, 0.7f, deckY - 1.2f, out _) < CityRail.PierBoxM) { CityRail.StatPierBox++; return true; }
             // nor in a junction's paved area below the deck (leftover item 3: a
             // crossing's cluster paves the ground between the roads under I-85)
             float rr = hw + PierClearM;

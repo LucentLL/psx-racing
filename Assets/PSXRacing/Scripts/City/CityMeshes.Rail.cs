@@ -384,7 +384,7 @@ namespace PSXRacing.City
                                 far = ins.Count < 3 || RailArea3(ins) < 1e-4f || yIn < b.y;
                             }
                             if (far) { keep.Add(i0); keep.Add(i1); keep.Add(i2); continue; }
-                            changed = true; RailThruCut++;
+                            changed = true; RailThruCut++; if (b.yard) RailKerbCut++;
                             var rest = new List<Vector3>(3) { A, B, C };
                             Vector3 e0 = B - A, e1 = C - A; float d00 = Vector3.Dot(e0, e0), d01 = Vector3.Dot(e0, e1), d11 = Vector3.Dot(e1, e1), den = Mathf.Max(1e-12f, d00 * d11 - d01 * d01);
                             for (int j = 0; j < 4 && rest.Count >= 3; j++)
@@ -411,8 +411,9 @@ namespace PSXRacing.City
             railGroundGathered = false; railRoadGathered = false;
         }
         static float RailArea3(List<Vector3> p) { var s = Vector3.zero; for (int m = 1; m + 1 < p.Count; m++) s += Vector3.Cross(p[m] - p[0], p[m + 1] - p[0]); return 0.5f * s.magnitude; }
-        /// <summary>Total since load (tools): triangles cut for a crossing's panels.</summary>
-        public static long RailThruCut;
+        /// <summary>Total since load (tools): triangles cut for a crossing's panels; of them (RAIL-1219) for the kerb bands at the
+        /// pavement's edge.</summary>
+        public static long RailThruCut, RailKerbCut;
 
         /// <summary>One quad of the track's earthwork (world corners) laid into the tile's ground: its grass, or its paving where the
         /// ground there is paved; the ground's world-planar texture, the ground's collider.</summary>
