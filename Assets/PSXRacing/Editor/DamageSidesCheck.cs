@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 using PSXRacing;
 using PSXRacing.LifeSim;
@@ -27,8 +28,8 @@ namespace PSXRacing.EditorTools
     /// </summary>
     public class DamageSidesRunner : MonoBehaviour
     {
-        static readonly string[] Dir = { "F", "FR", "R", "RR", "B", "RL", "L", "FL" };
-        static readonly string[] DirWord = { "nose", "front-right", "right side", "rear-right", "tail", "rear-left", "left side", "front-left" };
+        internal static readonly string[] Dir = { "F", "FR", "R", "RR", "B", "RL", "L", "FL" };
+        internal static readonly string[] DirWord = { "nose", "front-right", "right side", "rear-right", "tail", "rear-left", "left side", "front-left" };
         static readonly string[][] CarNames =
         {
             new[] { "Supra RZ", "Supra" },
@@ -238,7 +239,7 @@ namespace PSXRacing.EditorTools
 
         /// <summary>The paint's own masks (PSXCarDamage.cginc DmgZones) under the belt at eight points
         /// round the body, the panes, the rims: what shows, and whether it is near the blow / on the far half.</summary>
-        static void Where(DamageLook.Look k, int from, out List<string> shows, out bool near, out bool far)
+        internal static void Where(DamageLook.Look k, int from, out List<string> shows, out bool near, out bool far)
         {
             shows = new List<string>();
             near = far = false;
@@ -310,6 +311,173 @@ namespace PSXRacing.EditorTools
                 cam.transform.SetPositionAndRotation(p0, q0);
                 cam.fieldOfView = fov0;
                 RenderTexture.ReleaseTemporary(rt);
+            }
+        }
+    }
+
+    /// <summary>
+    /// DAMAGE-1219's EDIT-MODE proof (the owner was playing PC132 tonight: no play mode beside his
+    /// game). Per car (the '9x Supra of his slide, an EG Civic, an FD RX-7) and per blow, OLD
+    /// (DamageSides off) and NEW: the contact patch a car-sized block makes, on the body box in the
+    /// car's own frame, with the push on the car, goes through the game's own path - DamageModel.Classify
+    /// (zone, side, corner), Band at 6 m/s, Resolve with every die at 0.1, DamageBank.Record +
+    /// ApplyIncident onto a career car (its rows banked as a drive's exit banks them) - and the car is
+    /// shown on the CAR MENU's turntable (CarViewer -> DamageView: the view of his slide) from the
+    /// struck side and from the far side. Blows: the eight directions (the diagonals on the corner's
+    /// tip), the four wings at the wheels from the side, a roof edge on each side from above.
+    /// WHERE IT SHOWS is read from the look the view draws (DamageLook.Read on the banked rows).
+    /// Report PSXRacing_dmgsides_edit.txt, pictures Screenshots/dmgsides/.
+    /// </summary>
+    public static class DamageSidesShots
+    {
+        struct Blow { public string id, word; public int from; public Vector3 p, n; }
+
+        public static void Capture()
+        {
+            var log = new StringBuilder();
+            string root = Directory.GetParent(Application.dataPath).FullName;
+            string outDir = Path.Combine(root, "Screenshots", "dmgsides");
+            if (Directory.Exists(outDir)) Directory.Delete(outDir, true);
+            Directory.CreateDirectory(outDir);
+            int fails = 0, failsOld = 0;
+            bool keep = DamageSides.On;
+            try
+            {
+                LifeSimManager.UseScratchSave("dmgsides");
+                UnityEngine.Random.InitState(1999);
+                LifeSimManager.StartNewGame("SIDES", 25, LifeRules.DefaultJobIndex);
+                var st = LifeSimManager.State;
+                LifeRules.SeedFallbackCar(st);
+                log.AppendLine("DAMAGE-1219 EDIT-MODE: contact patch -> Classify -> Band (6 m/s) -> Resolve (dice 0.1) -> bank -> CAR MENU turntable");
+                log.AppendLine("columns: car | from | switch | rows banked | WHERE IT SHOWS | verdict");
+                string[][] names = { new[] { "Supra RZ", "Supra" }, new[] { "Civic SiR", "Civic" }, new[] { "RX-7 Type R", "RX-7" } };
+                int hit = 91000;
+                foreach (var nm in names)
+                {
+                    CarSpec spec = null;
+                    foreach (var n in nm) { spec = CarCatalog.All.FirstOrDefault(c => c.name != null && c.name.Contains(n)); if (spec != null) break; }
+                    if (spec == null) { log.AppendLine("no car " + nm[0]); continue; }
+                    var car = CarMarket.MakeOwnedCar(st, spec, 92, 88000f, spec.price);
+                    car.id = "dmgsides_" + spec.id;
+                    st.activeCar = car.id;
+                    var def = CarModelLibrary.LoadFor(spec);
+                    if (def == null) { log.AppendLine("no model for " + spec.name); continue; }
+                    var sh = DamageModel.Shell.FromDef(def);
+                    string tag = Tag(spec.name);
+                    log.AppendLine();
+                    log.AppendLine("== " + spec.name + " (" + spec.id + "), model " + def.key + ", box half " + sh.half.ToString("0.00"));
+                    foreach (var b in Blows(sh))
+                        foreach (bool on in new[] { false, true })
+                        {
+                            DamageSides.On = on;
+                            DamageSides.PushGlobal();
+                            car.faults.Clear();
+                            if (car.history != null) car.history.Clear();
+                            car.carHP = car.paint = 92f;
+                            bool up = true;
+                            DamageModel.Classify(sh, b.p, b.n, up, out int zone, out int side, out int corner, b.p.y, b.n.y);
+                            var inc = new Incident { hitId = ++hit, kind = DamageModel.KHit, zone = zone, side = side, corner = corner, dv = 6f, what = "block" };
+                            var d = new float[DamageModel.Dice]; for (int i = 0; i < d.Length; i++) d[i] = 0.1f;
+                            inc.draws = d;
+                            inc.band = DamageModel.Band(zone, inc.dv, CrashStopGap.Bumper.Plastic, false, false, false);
+                            DamageModel.Resolve(inc, CrashStopGap.Bumper.Plastic);
+                            DamageBank.ApplyIncident(st, car, DamageBank.Record(inc));
+                            var look = DamageLook.Read(car.faults, null);
+                            List<string> shows;
+                            bool near, far;
+                            DamageSidesRunner.Where(look, b.from, out shows, out near, out far);
+                            bool ok = near && !far;
+                            if (!ok) { if (on) fails++; else failsOld++; }
+                            string where = DamageModel.ZoneName(zone) + (corner >= 0 ? " " + DamageModel.CornerNames[corner] : side < 0 ? " L" : side > 0 ? " R" : "") + " b" + inc.band;
+                            log.AppendLine("  " + tag + " | from " + b.word + " | " + (on ? "NEW" : "OLD") + " | " + where + " [" +
+                                           string.Join(",", car.faults.Select(f => f.id + " s" + f.stage + (f.hitSide < 0 ? " L" : f.hitSide > 0 ? " R" : "") + (f.corner1 > 0 ? " c" + (f.corner1 - 1) : ""))) +
+                                           "] | shows: " + (shows.Count > 0 ? string.Join(", ", shows) : "nothing") + " | " +
+                                           (ok ? "ok" : (!near ? "NOTHING WHERE STRUCK" : "") + (far ? " SHOWS ON THE FAR SIDE" : "")));
+                            Shoot(car, spec, outDir, tag + "_" + b.id + "_" + (on ? "new" : "old"), b.from, log);
+                        }
+                }
+            }
+            catch (System.Exception e) { log.AppendLine("THREW " + e); fails++; Debug.LogError("[DmgSides] " + e); }
+            finally
+            {
+                DamageSides.On = keep;
+                DamageSides.PushGlobal();
+                log.AppendLine(fails == 0 ? "DAMAGE SIDES (edit): ALL HOLD (new)." : fails + " FAILURE(S) (new).");
+                log.AppendLine("before (DamageSides off): " + failsOld + " blow(s) that fail.");
+                File.WriteAllText(Path.Combine(root, "PSXRacing_dmgsides_edit.txt"), log.ToString());
+                Debug.Log(log.ToString());
+            }
+        }
+
+        static string Tag(string name)
+        {
+            var sb = new StringBuilder();
+            foreach (char c in name.ToLowerInvariant()) if (char.IsLetterOrDigit(c)) sb.Append(c);
+            return sb.Length > 14 ? sb.ToString(0, 14) : sb.ToString();
+        }
+
+        /// <summary>The blows: a patch on the body box (box frame, from its centre) and the push on the car.</summary>
+        static List<Blow> Blows(DamageModel.Shell sh)
+        {
+            var list = new List<Blow>();
+            Vector3 h = sh.half;
+            float y = Mathf.Min(sh.beltY - 0.1f, 0.0f);    // a car's body height: under the belt
+            for (int k = 0; k < 8; k++)
+            {
+                float a = k * 45f * Mathf.Deg2Rad;
+                Vector3 dir = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a));
+                Vector3 p = k % 2 == 0 ? new Vector3(dir.x * h.x, y, dir.z * h.z)
+                                       : new Vector3(Mathf.Sign(dir.x) * h.x * 0.95f, y, Mathf.Sign(dir.z) * h.z * 0.95f);
+                list.Add(new Blow { id = DamageSidesRunner.Dir[k], word = DamageSidesRunner.DirWord[k], from = k, p = p, n = -dir });
+            }
+            string[] wn = { "front-left wing (at the wheel)", "front-right wing (at the wheel)", "rear-left wing (at the wheel)", "rear-right wing (at the wheel)" };
+            int[] wf = { 7, 1, 5, 3 };
+            for (int i = 0; i < 4; i++)
+            {
+                float sx = i % 2 == 0 ? -1f : 1f;
+                var hub = sh.hubs[i];
+                list.Add(new Blow { id = "W" + DamageModel.CornerNames[i].Replace(" ", ""), word = wn[i], from = wf[i],
+                                    p = new Vector3(sx * h.x, hub.y + 0.05f, hub.z), n = new Vector3(-sx, 0f, 0f) });
+            }
+            list.Add(new Blow { id = "TL", word = "roof edge left, from above", from = 6, p = new Vector3(-h.x * 0.8f, h.y, -0.1f), n = Vector3.down });
+            list.Add(new Blow { id = "TR", word = "roof edge right, from above", from = 2, p = new Vector3(h.x * 0.8f, h.y, -0.1f), n = Vector3.down });
+            return list;
+        }
+
+        /// <summary>The CAR MENU's turntable (CarViewer, DamageView dresses it), from the struck side and the far side.</summary>
+        static void Shoot(OwnedCar car, CarSpec spec, string outDir, string name, int from, StringBuilder log)
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var host = new GameObject("DS_Viewer");
+            var viewer = host.AddComponent<CarViewer>();
+            viewer.width = 640;
+            viewer.height = 400;
+            viewer.ShowOwned(car, spec);
+            viewer.SetVisible(true);
+            viewer.RenderNow();
+            var cam = host.GetComponentInChildren<Camera>(true);
+            if (cam == null || viewer.BodyRenderer == null) { log.AppendLine("  no rig camera"); return; }
+            var rig = viewer.BodyRenderer.transform.parent;
+            var def = viewer.Shown;
+            var fit = CarModelLibrary.Fit(def, spec);
+            Vector3 c = rig.TransformPoint(viewer.ShownSlide + fit.P(def.colliderCenter));
+            float a = from * 45f * Mathf.Deg2Rad;
+            Vector3 dW = rig.TransformDirection(new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)));
+            foreach (var side in new[] { "near", "far" })
+            {
+                Vector3 eye = c + (side == "near" ? dW : -dW) * 5.4f + Vector3.up * 2.6f;
+                cam.fieldOfView = 42f;
+                cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(c + Vector3.up * 0.1f - eye, Vector3.up));
+                viewer.RenderNow();
+                var rt = viewer.Picture;
+                var prev = RenderTexture.active;
+                RenderTexture.active = rt;
+                var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
+                tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
+                tex.Apply();
+                RenderTexture.active = prev;
+                File.WriteAllBytes(Path.Combine(outDir, name + "_" + side + ".png"), tex.EncodeToPNG());
+                Object.DestroyImmediate(tex);
             }
         }
     }
