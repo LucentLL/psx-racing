@@ -118,10 +118,9 @@ namespace PSXRacing.EditorTools
                 int b = a;
                 while (b + 1 < n && ok[b + 1] && Mathf.Abs(hz[b + 1] - hz[b]) < 0.007f) b++;
                 float len = (b - a + 1) * Step;
-                // (round 2) a plate stands upright or leans back a little; a face turned to the ground (the FD's
-                // lower bumper lip, normal y -0.38) is not where a plate goes
-                float ny = 0f; for (int k = a; k <= b; k++) ny += hn[k].y; ny /= (b - a + 1);
-                if (len >= 0.10f && ny > -0.22f)
+                // (round 2) checked: the FD's plate recess IS the lower bumper face that leans to the ground (its dark
+                // recess shows there by day), so a face turned down is kept
+                if (len >= 0.10f)
                 {
                     float mid = lo + (a + b) * 0.5f * Step;
                     float target = tailY - 0.06f;
