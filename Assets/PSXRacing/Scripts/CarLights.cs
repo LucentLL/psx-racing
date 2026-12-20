@@ -327,12 +327,21 @@ namespace PSXRacing
         MeshRenderer plateLens;
         bool plateShown;
         bool PlateWanted => PlateLamps.On && LitNow && enabled && plateLens != null;
+        /// <summary>(round 2) The plate itself, by day and night: PlateLamps.On and the car shown.</summary>
+        MeshRenderer plateFace;
+        bool faceShown;
+        bool FaceWanted => PlateLamps.On && enabled && plateFace != null;
         void UpdatePlate()
         {
             bool want = PlateWanted;
             if (plateLens != null && plateLens.enabled != want) plateLens.enabled = want;
             plateShown = want;
+            bool face = FaceWanted;
+            if (plateFace != null && plateFace.enabled != face) plateFace.enabled = face;
+            faceShown = face;
         }
+        /// <summary>A number stable for this car: its shell and the object (a car keeps it while it lives).</summary>
+        string PlateNumber => PlateLamps.NumberFor((Def != null ? Def.key.GetHashCode() : 0) * 31 + gameObject.name.GetHashCode() ^ transform.GetSiblingIndex());
         static Material plateMat;
         static Material PlateMat
         {
@@ -355,8 +364,19 @@ namespace PSXRacing
                 float y = def != null && def.LampsMeasured ? def.tailLamp.y - 0.08f : b.min.y + b.size.y * 0.40f;
                 p = new Vector3(0f, y, b.min.z); n = Vector3.back;
             }
-            Place(plateLens.transform, p + n * 0.008f, Quaternion.LookRotation(n, Vector3.up),
-                  new Vector3(PlateLamps.Size.x, PlateLamps.Size.y, 1f));
+            // the plate face flush on the panel (front face toward the eye behind, its text the right way round);
+            // the lamp's light a hair in front of it, its centre dropped so the spill reaches the bumper under it
+            if (plateFace != null)
+            {
+                var fm = PlateLamps.FaceMat(PlateNumber);
+                if (fm != null) plateFace.sharedMaterial = fm;
+                Place(plateFace.transform, p + n * 0.004f, Quaternion.LookRotation(-n, Vector3.up),
+                      new Vector3(PlateLamps.PlateSize.x, PlateLamps.PlateSize.y, 1f));
+            }
+            Vector3 down = Vector3.Cross(n, Vector3.Cross(Vector3.up, n)).normalized;   // along the panel, downward
+            if (down.y > 0f) down = -down;
+            Place(plateLens.transform, p + n * 0.009f + down * PlateLamps.WashDrop, Quaternion.LookRotation(-n, Vector3.up),
+                  new Vector3(PlateLamps.WashSize.x, PlateLamps.WashSize.y, 1f));
         }
         Transform lampRoot;
         CarBody body;
@@ -792,7 +812,7 @@ namespace PSXRacing
             // after every LateUpdate, so this is where it will be drawn).
             UpdateTailLamp();
             UpdateOwnSpill();
-            if (plateShown != PlateWanted) UpdatePlate();   // the LAB row, live
+            if (plateShown != PlateWanted || faceShown != FaceWanted) UpdatePlate();   // the LAB row, live
             UpdateGloss();
             UpdateWind(Time.deltaTime);
 
@@ -915,6 +935,8 @@ namespace PSXRacing
                 tailLens[i] = MakeQuad("Taillight" + i, lampRoot, TailDimMat);
                 beams[i] = MakeMesh("Beam" + i, lampRoot, ConeMesh, BeamMat);
             }
+            plateFace = MakeQuad("PlateFace", lampRoot, null);
+            plateFace.enabled = false;
             plateLens = MakeQuad("PlateLamp", lampRoot, PlateMat);
             plateLens.enabled = false;
             Fit();
