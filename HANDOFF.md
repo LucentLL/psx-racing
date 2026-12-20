@@ -1,3 +1,24 @@
+# BLACK-1220 12-20 (`black-1220`, PUSHED, not merged, not built): the black sheets over Lake Lure (slide 1 of 12-20, slide 3 of 12-19)
+- **Reproduced in OLD from his eyes, in the editor in PLAY MODE only** (`Black1220Play`, silent): 784, 816, 840, 1628 and 2204 m of the FULL
+  stage (his "10.84 km" is the distance still to go). 1628 m matches his 12-19 picture: the band starts at a pole top. Edit-mode frames
+  (`Black1220Shots`; 81 chase frames from 0.4 to 2 km, also with StaticBatchingUtility and under D3D12) never show it. That is why
+  the earlier rounds could not reproduce it.
+- **What draws it:** play-mode bisection over 1,106 renderers at 1628 m: `Track/World/Furniture` (TownEmit: the Town2 poles, pins,
+  lanterns and signs). In play it is drawn from `Combined Mesh (root: scene) 63`, a STATIC BATCH of 120,798 vertices. Its triangles are
+  drawn to wrong vertices there, which gives flat dark sheets from pole tops. The source mesh is fine. Not proved: Unity's exact fault
+  (SaveMesh stores the furniture with 16-bit indices, and the batch is over 65,535 vertices).
+- **Fix:** `TownEmit` leaves `BatchingStatic` off (each town mesh is already one merged mesh a material; every other static flag is kept).
+  Switch `PSX_TOWN_NOBATCH=0` = old (baked into the scene: env only, no LAB row). Cost: none measurable (the same draws).
+- **Census (play mode, Lake Lure):** OLD at least 1 combined batch over 65,535 vertices, holding Furniture. NEW: 41 batches, 0 over 65,535,
+  sheets 0 at the five places. Only Lake Lure (61 town objects) and Chimney Rock (13) carry TownEmit meshes. The city makes no static batches
+  (built at runtime), so the city cannot have this fault. The other ten stages were NOT played (no census run there).
+- Sheets: `C:\Users\mcgee\AppData\Local\Temp\claude\be91fcb74e64226b\40ca151a-c5be-4aaa-9ea2-b8dd0e7c98a9\scratchpad\issues1220\black\sheet_black_1628.jpg`,
+  `...\black\sheet_black_816.jpg` (his picture | EDITOR OLD play | EDITOR NEW play, zooms). STILL WRONG in them: the NEW frames are not
+  like for like. The sandbox rebuild drew the forest as blocky, pixelated crowns, with a different car and a darker grade. My change
+  cannot cause that (it touches static flags only), but it is unexplained. The PSXLab build should be checked by eye.
+- **Build needs:** rebuild the LakeLure and ChimneyRock scenes with `PSX_LAB_BUNDLE=1` (no `conifers: no room` in my LakeLure build log). No city bake.
+- Next: one exe drive of 0.6-2.4 km Lake Lure after the rebuild; a play-mode batch census of the other stage scenes (batches over 65,535).
+
 # Coordinator, 2026-12-20: PC131 to PC133
 
 - **PC131** (source ab5daa87, shipped 12-17 18:09): plants-1217 (Codex's roadside plants in the city and on the stages), street lamps of the prop kit shown (old posts stripped).
