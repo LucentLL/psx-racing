@@ -4,8 +4,8 @@ using UnityEngine;
 namespace PSXRacing.City
 {
     /// <summary>
-    /// ROADS-1220, stage 1 of the junction overhaul: ONE PAVEMENT (PSX_CITY_ONEPAVE=1; baked into the tiles; default OFF
-    /// until the fault census, Editor/CityRefSpots.FaultCensus.cs, says otherwise).
+    /// ROADS-1220, stage 1 of the junction overhaul: ONE PAVEMENT (baked into the tiles; default ON since 12-20 19:00,
+    /// PSX_CITY_ONEPAVE=0 = the roads of PC133, mesh for mesh; the fault census, Editor/CityRefSpots.FaultCensus.cs, is its proof).
     ///
     /// THE SEAM WELD. Every driving sheet of a tile (ribbon columns, junction fans and fills, gores, decks, lots in the
     /// fans' slot) is laid by its own emitter with its own vertices; where two of them meet, one side's edge usually runs
@@ -23,7 +23,7 @@ namespace PSXRacing.City
     /// </summary>
     public static partial class CityMeshes
     {
-        public static bool OnePaveOn = System.Environment.GetEnvironmentVariable("PSX_CITY_ONEPAVE") == "1";
+        public static bool OnePaveOn = System.Environment.GetEnvironmentVariable("PSX_CITY_ONEPAVE") != "0";
         /// <summary>After flipping <see cref="OnePaveOn"/> in an editor tool: forget what was solved with the other value.</summary>
         public static void OnePaveReset()
         {
