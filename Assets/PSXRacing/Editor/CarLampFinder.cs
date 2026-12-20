@@ -59,7 +59,7 @@ namespace PSXRacing.EditorTools
 
         internal struct Tri { public Vector3 a, b, c, n; public Vector2 ua, ub, uc; public float area; }
 
-        class Sheet { public Color32[] px; public int w, h; }
+        internal class Sheet { public Color32[] px; public int w, h; }
 
 
         public static void Find(CarModelDef d, out Lamp head, out Lamp tail, List<string> log = null)
@@ -379,14 +379,14 @@ namespace PSXRacing.EditorTools
             return c.r > 0.3f && c.r > 1.7f * c.g && c.r > 1.7f * c.b;
         }
 
-        static Color Texel(Sheet s, Vector2 uv)
+        internal static Color Texel(Sheet s, Vector2 uv)
         {
             int x = Mathf.Clamp(Mathf.FloorToInt(Mathf.Repeat(uv.x, 1f) * s.w), 0, s.w - 1);
             int y = Mathf.Clamp(Mathf.FloorToInt(Mathf.Repeat(uv.y, 1f) * s.h), 0, s.h - 1);
             return s.px[y * s.w + x];
         }
 
-        static List<Sheet> LoadSheets(CarModelDef d)
+        internal static List<Sheet> LoadSheets(CarModelDef d)
         {
             var list = new List<Sheet>();
             if (d.skinMaterials == null) return list;
