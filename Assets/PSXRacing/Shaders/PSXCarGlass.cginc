@@ -33,8 +33,7 @@
 
 #include "PSXGlassBreak.cginc"
 
-float4 _PSXGlsS, _PSXGlsW, _PSXGlsX, _PSXGlsL, _PSXGlsT, _PSXGlsF, _PSXWheelRash;
-float _PSXDmgSides;   // DAMAGE-1219 global (DamageSides.PushGlobal): the rim's rash reads; 0 = before
+float4 _PSXGlsS, _PSXGlsW, _PSXGlsX, _PSXGlsL, _PSXGlsT, _PSXGlsF;   // (_PSXWheelRash, _PSXDmgSides: PSXCarDamage.cginc)
 // DAMAGE ROUND 3 (DamageCabin.cs, DamageGlass.cs; owner 11-17: "If shown, the cockpit model should be used"):
 //   _PSXGlsDark  global, 1 = a hole shows a DARK cabin here (the lining, the floor, the far glass; no seat
 //                boxes) and the cockpit model is drawn into it by DamageCabin within reach; 0 = round 2's boxes
