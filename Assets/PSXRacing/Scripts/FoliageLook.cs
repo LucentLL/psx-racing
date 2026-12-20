@@ -184,6 +184,26 @@ namespace PSXRacing
         public static bool Standing { get { foreach (var p in pairs) if (p.shell != null) return true; return false; } }
         public static string Last = "none";
 
+        /// <summary>(far-1219, LAB row "farcrownwhole") NEW: a chunk's shells fold away whole, and carry no skirts (no
+        /// sheets pulled across the far mountains, no striped walls on a chunk's edge). OLD: each vertex folded by its own
+        /// distance. PSX_FARCROWN_WHOLE=0 = OLD.</summary>
+        public static bool WholeDefault => true;
+        static bool whole = System.Environment.GetEnvironmentVariable("PSX_FARCROWN_WHOLE") != "0";
+        public static bool Whole
+        {
+            get => whole;
+            set
+            {
+                if (whole == value) return;
+                whole = value;
+                // the shells are built anew in the new rule
+                foreach (var p in pairs) if (p.shell != null) Kill(p.shell.gameObject);
+                pairs.Clear();
+                Sync();
+            }
+        }
+        static int skirts;
+
         /// <summary>The scene's dress went on, or the row was flipped: stand the shells up (once a scene), and put on each
         /// the land's material of the day.</summary>
         public static void Sync()
@@ -231,9 +251,10 @@ namespace PSXRacing
             foreach (var r in Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude))
                 if (r.enabled && r.sharedMaterial != null && r.sharedMaterial.shader != null && r.sharedMaterial.shader.name.Contains("Water") && r.bounds.size.y < 3f && r.bounds.size.x * r.bounds.size.z > 2500f) lakes.Add(r.bounds);
             int verts = 0, skipped = 0;
+            skirts = 0;
             foreach (var r in Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude))
             {
-                if (r.gameObject.layer != layer || !r.enabled) continue;
+                if (r.gameObject.layer != layer || !r.enabled || r.name.EndsWith("_FarCrowns")) continue;
                 var m = r.sharedMaterial;
                 if (m == null || !m.HasProperty("_HorizonShell") || m.GetFloat("_HorizonCrowns") < 0.5f || m.GetFloat("_HorizonFringe") > 0.5f) continue;
                 var b = r.bounds;
@@ -256,7 +277,7 @@ namespace PSXRacing
                 pairs.Add((r, s));
                 verts += mesh.vertexCount;
             }
-            Last = $"{pairs.Count} land chunks, {verts} vertices in {Heights.Length} shells, {skipped} chunks without a readable mesh, {lakes.Count} level waters, {(Time.realtimeSinceStartup - t0) * 1000f:0} ms";
+            Last = $"{pairs.Count} land chunks, {verts} vertices in {Heights.Length} shells ({(Whole ? "folded whole, " + skirts + " skirt triangles left out" : "OLD: folded by the vertex")}), {skipped} chunks without a readable mesh, {lakes.Count} level waters, {(Time.realtimeSinceStartup - t0) * 1000f:0} ms";
             if (pairs.Count > 0 || skipped > 0) Debug.Log("[FarCrowns] " + Last);
         }
 
@@ -273,7 +294,32 @@ namespace PSXRacing
             var v = src.vertices; var n = src.normals; var t = src.triangles;
             if (v.Length == 0 || t.Length == 0 || n.Length != v.Length) return null;
             int K = Heights.Length;
+            // (far-1219) the horizon chunks' 250 m skirts (PSXRacingBuilder.Horizon: walls hung under a chunk's open edge) are
+            // no land: lifted, a skirt stood as a wall over the edge with the crowns' pattern drawn down it in stripes
+            if (Whole)
+            {
+                var keep = new List<int>(t.Length);
+                for (int i = 0; i + 2 < t.Length; i += 3)
+                {
+                    var fn = Vector3.Cross(v[t[i + 1]] - v[t[i]], v[t[i + 2]] - v[t[i]]);
+                    float len = fn.magnitude;
+                    if (len < 1e-6f || Mathf.Abs(fn.y) / len < 0.17f) { skirts++; continue; }
+                    keep.Add(t[i]); keep.Add(t[i + 1]); keep.Add(t[i + 2]);
+                }
+                if (keep.Count == 0) return null;
+                t = keep.ToArray();
+            }
+            // (far-1219) THE CHUNK FOLDS WHOLE: PSX/Lit folded each vertex out of the way (to the mesh's origin) by its own
+            // distance, so a triangle across the shells' near or far edge was pulled from the mountains to the origin - the
+            // owner's "strange artifacts stretching across mountains" (slide 1). Each vertex now carries its chunk's centre
+            // (mesh space) and radius (m): the shader folds the chunk only when all of it is past an edge. w < 0 = OLD.
+            var lb = src.bounds;
+            var sc = at.lossyScale;
+            float rad = lb.extents.magnitude * Mathf.Max(Mathf.Abs(sc.x), Mathf.Max(Mathf.Abs(sc.y), Mathf.Abs(sc.z))) + 2f * 22f;
+            var chunk = new Vector4(lb.center.x, lb.center.y, lb.center.z, Whole ? rad : -1f);
             var vs = new Vector3[v.Length * K]; var ns = new Vector3[v.Length * K]; var cs = new Color32[v.Length * K]; var ts = new int[t.Length * K];
+            var us = new Vector4[v.Length * K];
+            for (int i = 0; i < us.Length; i++) us[i] = chunk;
             bool[] wet = null;
             if (lakes.Count > 0) { wet = new bool[v.Length]; for (int i = 0; i < v.Length; i++) wet[i] = UnderWater(at.TransformPoint(v[i])); }
             for (int k = 0; k < K; k++)
@@ -286,7 +332,7 @@ namespace PSXRacing
                 for (int i = 0; i < t.Length; i++) ts[k * t.Length + i] = t[i] + k * v.Length;
             }
             var m = new Mesh { name = src.name + "_FarCrowns", hideFlags = HideFlags.DontSave, indexFormat = vs.Length > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16 };
-            m.vertices = vs; m.normals = ns; m.colors32 = cs; m.triangles = ts;
+            m.vertices = vs; m.normals = ns; m.colors32 = cs; m.SetUVs(2, us); m.triangles = ts;
             var b = src.bounds; b.Encapsulate(b.max + Vector3.up * 22f); m.bounds = b;
             m.UploadMeshData(Application.isPlaying);
             return m;

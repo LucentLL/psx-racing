@@ -139,6 +139,39 @@ Merge: plants-1217's pavement fringe is in; `StageConiferRoom` and mountain-nm's
 - **Slide 2 (brake glow on the pop-up pods): NOT FIXED. I could not reproduce it.** The lamp maps are clean: across both bodies and both covers of every pop-up shell, on the Classic and the HD maps, no rear-lamp texel sits in the front half. Editor hood eye on Lake Lure: fixed_roof_99 (his green car's pods), FD, NA, midship, with the HD tier, lights on, brakes on, dusk and night. No red anywhere. In his picture the blobs float in the AIR just behind the pods, with halos, like the PSX/Glow lens points, so the next suspect is that path (LightLook's lens point, `PSXGlow.shader`, for a lens behind or beside the hood camera). Two possible fixes are on the branch as live LAB rows, both **default OFF**, so he can try them in the intro tonight: `taillampaim` (TAIL LAMPS LIGHT BEHIND: a car's tail-lamp pool lights only behind it; PSXLamps.cginc AIMED POINT) and `lampmapmip0` (NO BRAKE GLOW ON POP-UPS: the lamp map read at mip 0, so the HD map's mips cannot bleed tail red onto the pods, which sit 5-6 texels from it on the FD and midship atlases). Sheet `...\cars\sheets\slide02_popup_brake_glow.png` (his slide | editor, no glow).
 - **The build needs:** scripts + shaders only (CarLights, StreetLights, PlateLamps*, CarCatalog, Showroom, CarXray, LabSwitches, PSXLamps/PSXCarBeads/PSXLampMap.cginc, PSXCarPaint/PSXCarLens.shader) and `Resources/rg2_cars.json`. No city bake, no scene or kit rebuild.
 - **Not checked:** no play mode and no game exe; the plate lamp on traffic in motion; the cockpit and bumper views for slide 2; whether the two candidate rows cure slide 2 (only the game can say).
+# FAR-1219 12-19 (`far-1219`, PUSHED, NOT merged, NOT built): slide 1 far-ridge sheets, slide 4 untextured poplar limbs
+- **Slide 1 (strange sheets across the far mountains): FIXED at his title eye.** Cause: the far crown shells (`FoliageLook.cs`
+  FarCrowns, 12-17) copied the horizon chunks whole, their 250 m skirts too (`PSXRacingBuilder.Horizon` hangs a wall under every
+  open chunk edge); lifted and cut by the crown pattern, a skirt stood as a flat grey wall with vertical streaks over the ridge.
+  Now the shells leave out the skirt triangles (10,368 at Blue Ridge and Mt Mitchell), and PSX/Lit folds a shell chunk away only
+  WHOLE (each vertex carries its chunk's centre and radius in UV2): the old per-vertex fold could drag a triangle across the
+  rise/reach edge to the mesh origin (a CPU count found 0 such triangles from his eye: the sheets he saw were the skirts). LAB row `farcrownwhole` "FAR RIDGES: NO SHEETS" (World, PC, live, default NEW; env
+  `PSX_FARCROWN_WHOLE=0` = OLD). `foliagelook` itself untouched. Cost: fewer shell triangles; one length() per shell vertex.
+  Sheet (editor, his PC132 eye from Player.log): `...\scratchpad\issues1219\far\sheet_slide01_far_sheets.jpg`.
+  Still: the far ridges read flat and misty from there (the treeline is subtle); not checked at night or in fall.
+  A race eye (Mt Mitchell 6800 m chase) shows no far ridge, so "during races" was not pictured.
+- **Slide 4 (upper tree smooth, pale, untextured): FIXED in the kit build.** Cause: the Meadow scanned poplars (03/04/05/07,
+  sources of the city's poplar, pine-stand-in and street-tree forms) carry, in the levels the kit uses, the upper trunk and every
+  limb with their UVs folded into a sliver at the scan sheet's top edge (05 LOD2: u 0.54-0.62, v 0.98-1.00): its smeared padding.
+  1,227 / 1,764 / 1,055 / 902 such triangles in 05 / 04 / 03 / 07. `LoadMergedVariant` now moves bark triangles with under
+  1e-3 of sheet per m2 into a third LIMBS slot in the pack's tiling bark (T_Poplar_bark_06), projected by the face's axis;
+  `PSX_CT_LIMBSLOT=0` = OLD (baked into the kit: env switch only). The renderers carry no materials, so the slot names
+  (M_branch_poplar) could not be used.
+  **Self-check** `CTSelfCheck` (runs in every kit build as a WARNING line; `BuildCityTreeKit` exits 1 on a failure): every slot
+  of LOD0-2 has a material with a sheet (each leaf dress too), no bark slot merged from two pack materials, and no bark slot
+  with over 2 % of its triangles under 1e-3 of sheet per m2 all inside one UV sliver (< 0.01 of the sheet).
+  Results: the six poplars merged OLD -> FAIL (6 slots, 4,895 triangles); NEW -> PASS. The whole kit (88 species) -> still
+  FAIL, 64 slots: the NMForest BEECHES (beech_tree_02/03/06/07 and every street, r3, snag and row form made from them) show the
+  same signature (50-80 % of the bark folded into 0.0003-0.002 of the sheet) - NOT fixed here, see next. One residue:
+  07_Poplar_skan_street_high LOD2, 6 triangles (3 %). Sheet: `...\far\sheet_slide04_poplar_limbs.jpg` (editor, the merged
+  tree stood on Blue Ridge, not in Charlotte). Still: a hard colour ring where the dark scan meets the pale limb bark, and
+  a stretched patch at the fork.
+- **Next:** the beeches load through `LoadVariant` (`PSXRacingBuilder.MeshTrees.cs`, shared with the stages' kit) as the pack's
+  own meshes; the same limb split there needs copies of their meshes and a stage + city kit rebuild. Look at a beech's upper
+  limbs by eye first (beech bark is smooth grey, so the smear may read as bark).
+- **The build needs:** the city tree kit rebuilt (PC scene pass with PSX_PC_CONTENT=1, ~22 min) for slide 4; slide 1 needs
+  no rebuild (shells are made at load). PSX/Lit changed (re-import). Tool: `FarSheetsShots.Run` (FS_SHOTS / FS_TREES / FS_PROBE / FS_KIT).
+- **Not checked:** Charlotte itself from his slide-4 eye (city scene not opened); the kit's other species by eye.
 # VERGE-1217 round 2 12-17 (`plants-1217`, PUSHED): the mountain mix, and tile -13,22
 - **Mountain mix** (c0928966): the bushes' places take his saplings and bramble; rosebay and laurel go only in noise clumps (blobs of about 8 m, more on north-facing ground). Share: 22 % at Blowing Rock, 23 % at Lake Lure. Creek sides are not used: the data was not at hand.
 - **Near the paved edge:** nothing over 1 m within 4.5 m, nothing over 0.5 m within 2.5 m. His plants stay at or below 1.15 scale and his ferns at or below 0.7 m. This runs in AddUnderstory, AddGroundCover and `StageNearEdgeLimits`, which passes over every Codex plant and ground-cover plant of the stage forest. Ground cover is shrunk in place; a woody plant that does not fit is hidden at scale ~0, so instance indices stay put.

@@ -948,6 +948,13 @@ namespace PSXRacing.EditorTools
                     v.leafSub[s] = subs > 1 && s == leaf;
                     v.mats[s] = barkMat;
                 }
+                // (far-1219) the city kit's self-check: bark slots that were two of the pack's materials, now wearing one sheet
+                {
+                    var mr0 = lod0.GetComponent<MeshRenderer>();
+                    var from = new HashSet<string>();
+                    if (mr0 != null) { var sm = mr0.sharedMaterials; for (int s = 0; s < subs && s < sm.Length; s++) if (!v.leafSub[s] && sm[s] != null) from.Add(sm[s].name); }
+                    if (from.Count > 1) CTSlotMix.Add($"{name}{ext} bark slots drawn from {string.Join(" + ", from)} wear one sheet");
+                }
                 var bb = v.lods[0].bounds;
                 float minY = float.MaxValue, maxY = float.MinValue;
                 for (int c = 0; c < 8; c++)

@@ -46,6 +46,182 @@ namespace PSXRacing.EditorTools
             ("07_Poplar_skan.FBX", "T_Poplar_trunk_07_BC", "T_Poplar_07_Cross_A_T"),
         };
 
+        // (far-1219) the scanned poplars' limbs: their own slot in the pack's tiling bark (PSX_CT_LIMBSLOT=0: merged into
+        // the trunk's slot as before, the scan's sheet on them - the owner's untextured upper trunk, 12-19 slide 4)
+        const string CTLimbBark = "T_Poplar_bark_06_BC";
+        static bool CTLimbSlot => System.Environment.GetEnvironmentVariable("PSX_CT_LIMBSLOT") != "0";
+        /// <summary>PSX_CT_SLOTLOG=1: every pack node's slots as they were sorted, in the build log.</summary>
+        static System.Text.StringBuilder CTSlotLog;
+        static readonly List<string> CTSlotMix = new List<string>();
+        /// <summary>The kit's last self-check: its failures (0 = passed), and its line.</summary>
+        internal static int CTSelfCheckFails; internal static string CTSelfCheckLine = "not run";
+
+        /// <summary>A bark triangle with less sheet than this per square metre wears a smear, not bark (the scanned
+        /// poplars' folded limbs: ~3e-5; their scanned trunk ~0.06, the LOD0 limbs ~0.015).</summary>
+        const float CTLimbUvMin = 1e-3f;
+
+        /// <summary>Which of a part's triangles have their UVs folded flat (see CTLimbUvMin), in the merged space.</summary>
+        static bool[] CTCollapsedMask(CombineInstance ci, Vector3[] vv, int[] tt, Vector2[] uv)
+        {
+            var mask = new bool[tt.Length / 3];
+            if (uv == null) return mask;
+            for (int q = 0; q + 2 < tt.Length; q += 3)
+            {
+                int i0 = tt[q], i1 = tt[q + 1], i2 = tt[q + 2];
+                if (i0 >= uv.Length || i1 >= uv.Length || i2 >= uv.Length) continue;
+                Vector3 a = ci.transform.MultiplyPoint3x4(vv[i0]), b = ci.transform.MultiplyPoint3x4(vv[i1]), c = ci.transform.MultiplyPoint3x4(vv[i2]);
+                float area = Vector3.Cross(b - a, c - a).magnitude * 0.5f;
+                if (area < 1e-4f) continue;
+                Vector2 e1 = uv[i1] - uv[i0], e2 = uv[i2] - uv[i0];
+                float uvArea = Mathf.Abs(e1.x * e2.y - e1.y * e2.x) * 0.5f;
+                mask[q / 3] = uvArea / area < CTLimbUvMin;
+            }
+            return mask;
+        }
+
+        static int CTCollapsedTris(CombineInstance ci, out float share) => CTCollapsedTris(ci, out share, out _);
+
+        /// <summary>... and <paramref name="box"/>, the area of the UV box those triangles fall in: the poplars' fault put
+        /// all of them in one sliver of the sheet (0.0016); a slot whose thin parts are merely mapped sparsely spreads them.</summary>
+        static int CTCollapsedTris(CombineInstance ci, out float share, out float box)
+        {
+            share = 0f; box = 0f;
+            if (!TreeKit.Read(ci.mesh, ci.subMeshIndex, out var vv, out var tt)) return 0;
+            var uv = ReadUV(ci.mesh);
+            var mask = CTCollapsedMask(ci, vv, tt, uv);
+            int n = 0;
+            Vector2 lo = new Vector2(float.MaxValue, float.MaxValue), hi = new Vector2(float.MinValue, float.MinValue);
+            for (int q = 0; q < mask.Length; q++)
+            {
+                if (!mask[q]) continue;
+                n++;
+                for (int k = 0; k < 3; k++) { var u = uv[tt[q * 3 + k]]; lo = Vector2.Min(lo, u); hi = Vector2.Max(hi, u); }
+            }
+            share = mask.Length > 0 ? (float)n / mask.Length : 0f;
+            if (n > 0) box = (hi.x - lo.x) * (hi.y - lo.y);
+            return n;
+        }
+
+        static Texture CTTexOf(Material m) => m == null ? null : m.HasProperty("_MainTex") ? m.GetTexture("_MainTex") : m.mainTexture;
+
+        /// <summary>(far-1219) THE KIT'S SELF-CHECK: every level's every slot wears a material with a sheet - a bark slot
+        /// its own, a leaf slot its own or each dress's - and no bark slot was merged from two of a pack's materials (one
+        /// of them then wears the other's sheet at the wrong UVs, as the poplars' limbs did). Logs each failure.</summary>
+        static int CTSelfCheck(List<MeshForest.Variant> list, List<string> names)
+        {
+            int fails = 0, slots = 0, smeared = 0;
+            var sb = new System.Text.StringBuilder();
+            var sparse = new System.Text.StringBuilder();
+            void Fail(string why) { fails++; if (fails <= 40) sb.Append("\n  FAIL ").Append(why); }
+            for (int v = 0; v < list.Count; v++)
+            {
+                var vr = list[v];
+                if (vr == null || vr.lods == null) { Fail($"{v} {names[v]}: no levels"); continue; }
+                for (int l = 0; l < 3 && l < vr.lods.Length; l++)
+                {
+                    var m = vr.lods[l];
+                    if (m == null) { Fail($"{v} {names[v]} LOD{l}: no mesh"); continue; }
+                    for (int s = 0; s < m.subMeshCount; s++)
+                    {
+                        if (m.GetIndexCount(s) == 0) continue;
+                        slots++;
+                        bool leaf = vr.leafSub != null && s < vr.leafSub.Length && vr.leafSub[s];
+                        var mat = vr.mats != null && s < vr.mats.Length ? vr.mats[s] : null;
+                        if (!leaf)
+                        {
+                            if (mat == null) Fail($"{v} {names[v]} LOD{l} slot {s} (bark): no material");
+                            else if (CTTexOf(mat) == null) Fail($"{v} {names[v]} LOD{l} slot {s} (bark): {mat.name} has no texture");
+                            else
+                            {
+                                // a sheet on the slot, but its UVs folded flat: a smear, the owner's "without texture"
+                                // (in metres: the packs' own meshes are in their FBX units, the variant's pre scales them)
+                                int bad = CTCollapsedTris(new CombineInstance { mesh = m, subMeshIndex = s, transform = vr.pre }, out float share, out float box);
+                                if (share > 0.02f && box < 0.01f)
+                                {
+                                    smeared += bad;
+                                    Fail($"{v} {names[v]} LOD{l} slot {s} (bark, {mat.name}): {bad} triangles ({share:P0}) with their UVs folded into one sliver ({box:0.0000} of the sheet) - untextured");
+                                }
+                                else if (share > 0.02f) sparse.Append($"\n  (sparse, not folded: {names[v]} LOD{l} slot {s}, {share:P0} of its triangles under {CTLimbUvMin} of sheet per m2, spread over {box:0.00} of the sheet)");
+                            }
+                            continue;
+                        }
+                        bool any = CTTexOf(mat) != null;
+                        if (vr.leafDress != null)
+                            foreach (var d in vr.leafDress)
+                            {
+                                if (d == null) continue;
+                                if (CTTexOf(d) == null) Fail($"{v} {names[v]} LOD{l} slot {s} (leaves): dress {d.name} has no texture");
+                                else any = true;
+                            }
+                        if (!any) Fail($"{v} {names[v]} LOD{l} slot {s} (leaves): no textured material");
+                    }
+                }
+            }
+            foreach (var mix in CTSlotMix) Fail(mix);
+            CTSelfCheckFails = fails;
+            CTSelfCheckLine = $"City tree kit SELF-CHECK: {list.Count} species, {slots} slots, {CTSlotMix.Count} bark slots merged from two materials, {smeared} bark triangles with folded UVs, {fails} failures -> {(fails == 0 ? "PASS" : "FAIL")}";
+            if (fails == 0) Log(CTSelfCheckLine + sparse);
+            // (a warning, not an error: a scene pass that counts errors is not stopped by it; BuildCityTreeKit exits 1)
+            else Debug.LogWarning("[CityTreeKit] " + CTSelfCheckLine + sb + sparse);
+            return fails;
+        }
+
+        /// <summary>(far-1219, FarSheetsShots) one Meadow poplar as the kit merges it, limbs in their own slot or not; and
+        /// the bark slots it merged from two materials (the self-check's count). Leaves: the summer dress.</summary>
+        internal static MeshForest.Variant CTPoplarForShots(string fbx, bool limbSlot, out int mixed, out Material summerLeaf)
+        {
+            mixed = 0; summerLeaf = null;
+            string was = System.Environment.GetEnvironmentVariable("PSX_CT_LIMBSLOT");
+            System.Environment.SetEnvironmentVariable("PSX_CT_LIMBSLOT", limbSlot ? "1" : "0");
+            try
+            {
+                if (psxLit == null) psxLit = Shader.Find("PSX/Lit");
+                string trunk = null;
+                foreach (var p in CTPoplars) if (p.fbx == fbx) trunk = p.trunk;
+                string tp = trunk != null ? FindTex(CTPoplarDir, trunk) : null;
+                string pl = FindTex(CTPoplarDir, "T_Poplar_leaves_BC");
+                if (tp == null || pl == null) return null;
+                summerLeaf = CTMat("CT_poplar_leaves", pl, FindTex(CTPoplarDir, "T_Poplar_leaves_N"), true, Color.white);
+                summerLeaf.SetColor("_LeafTulip", GreenSpread);
+                string lbp = FindTex(CTPoplarDir, CTLimbBark);
+                var limbM = lbp != null ? CTMat("CT_" + CTLimbBark + "_limbs", lbp, FindTex(CTPoplarDir, "T_Poplar_bark_06_N"), false, Color.white) : null;
+                CTSlotMix.Clear();
+                var v = LoadMergedVariant(CTPoplarDir, fbx, CTMat("CT_" + trunk, tp, null, false, Color.white), limbM);
+                mixed = 0;
+                // (the self-check's second count: bark triangles of the nearest level with their UVs folded flat)
+                if (v != null && v.lods[0] != null)
+                    for (int s = 0; s < v.lods[0].subMeshCount; s++)
+                        if (!(s < v.leafSub.Length && v.leafSub[s]))
+                            mixed += CTCollapsedTris(new CombineInstance { mesh = v.lods[0], subMeshIndex = s, transform = Matrix4x4.identity }, out _);
+                return v;
+            }
+            finally { System.Environment.SetEnvironmentVariable("PSX_CT_LIMBSLOT", was); }
+        }
+
+        /// <summary>The self-check on the scanned poplars merged OLD (limbs in the trunk's slot) or NEW.</summary>
+        internal static string CTSelfCheckPoplars(bool limbSlot)
+        {
+            var list = new List<MeshForest.Variant>(); var names = new List<string>();
+            foreach (var p in CTPoplars)
+            {
+                var v = CTPoplarForShots(p.fbx, limbSlot, out _, out _);
+                if (v != null) { list.Add(v); names.Add(p.fbx); }
+            }
+            CTSlotMix.Clear();
+            CTSelfCheck(list, names);
+            return CTSelfCheckLine;
+        }
+
+        /// <summary>The self-check on the kit as it stands in the project (no build).</summary>
+        internal static string CTSelfCheckStanding()
+        {
+            var kit = AssetDatabase.LoadAssetAtPath<CityTreeKit>(CityTreeKitPath);
+            if (kit == null || kit.variants == null) return "no city tree kit in the project";
+            CTSlotMix.Clear();
+            CTSelfCheck(new List<MeshForest.Variant>(kit.variants), new List<string>(kit.names));
+            return CTSelfCheckLine;
+        }
+
         /// <summary>Batch entry: the kit now (PSX_PC_CONTENT=1), exit 0 when written.</summary>
         public static void BuildCityTreeKit()
         {
@@ -54,6 +230,7 @@ namespace PSXRacing.EditorTools
             {
                 var kit = EnsureCityTreeKit(true);
                 if (kit == null) { Debug.LogError("[CityTreeKit] not written (PSX_PC_CONTENT=1? store files?)"); code = 1; }
+                else if (CTSelfCheckFails > 0) code = 1;
             }
             catch (System.Exception e) { Debug.LogException(e); code = 1; }
             if (Application.isBatchMode) EditorApplication.Exit(code);
@@ -77,6 +254,8 @@ namespace PSXRacing.EditorTools
             EnsureFolders();
             if (!AssetDatabase.IsValidFolder(Root + "/Resources")) AssetDatabase.CreateFolder(Root, "Resources");
 
+            CTSlotMix.Clear();
+            CTSlotLog = System.Environment.GetEnvironmentVariable("PSX_CT_SLOTLOG") == "1" ? new System.Text.StringBuilder() : null;
             var list = new List<MeshForest.Variant>();
             var names = new List<string>();
             var roles = new List<CityTreeKit.Role>();
@@ -168,12 +347,15 @@ namespace PSXRacing.EditorTools
                 var pineLv = pine.GetVector("_LeafVivid"); pineLv.x = 0.85f; pine.SetVector("_LeafVivid", pineLv);
                 pine.SetColor("_LeafTulip", GreenSpread);
                 int k = 0;
+                // (far-1219) the limbs' own bark: the pack's tiling poplar bark (M_branch_poplar's sheet)
+                string lbp = FindTex(CTPoplarDir, CTLimbBark);
+                var limbM = lbp != null ? CTMat("CT_" + CTLimbBark + "_limbs", lbp, FindTex(CTPoplarDir, "T_Poplar_bark_06_N"), false, Color.white) : null;
                 foreach (var (fbx, trunk, sheet) in CTPoplars)
                 {
                     string tp = FindTex(CTPoplarDir, trunk);
                     if (tp == null || AssetDatabase.LoadAssetAtPath<GameObject>(CTPoplarDir + "/" + fbx) == null) { Log("WARN: city trees: missing " + fbx + " / " + trunk); continue; }
                     var barkM = CTMat("CT_" + trunk, tp, null, false, Color.white);
-                    var v = LoadMergedVariant(CTPoplarDir, fbx, barkM);
+                    var v = LoadMergedVariant(CTPoplarDir, fbx, barkM, limbM);
                     if (v == null) continue;
                     v.leafDress = new[] { null, leaf, leaf, leafFall, null };
                     string sp = FindTex(CTPoplarDir, sheet);
@@ -291,6 +473,9 @@ namespace PSXRacing.EditorTools
             TreeMatchKit(list, names, "city", null, true);
             // ---- (trees-1217) the models in the crossed cards' places: row trees and brush, sharing the far cards just made ----
             if (evergreens) CTRows(list, names, roles, groups3);
+            // ---- (far-1219) the self-check: no slot without its sheet ----
+            if (CTSlotLog != null) Log("City trees: pack slots:" + CTSlotLog);
+            CTSelfCheck(list, names);
             // ---- the crowns ----
             var crown = new float[list.Count * CityTreeKit.Bands];
             var cbase = new float[list.Count];
@@ -353,7 +538,7 @@ namespace PSXRacing.EditorTools
         /// nodes per LOD; merged here into one mesh a level of [bark, leaves],
         /// with the nodes' transforms, saved under Generated. The trunk's foot
         /// at the origin, as LoadVariant stands its trees.</summary>
-        static MeshForest.Variant LoadMergedVariant(string dir, string file, Material bark)
+        static MeshForest.Variant LoadMergedVariant(string dir, string file, Material bark, Material branchBark = null)
         {
             var asset = AssetDatabase.LoadAssetAtPath<GameObject>(dir + "/" + file);
             if (asset == null) { Log("WARN: city trees: missing " + file); return null; }
@@ -366,8 +551,15 @@ namespace PSXRacing.EditorTools
                 const int NL = 5;
                 var barkCi = new List<CombineInstance>[NL];
                 var leafCi = new List<CombineInstance>[NL];
-                for (int l = 0; l < NL; l++) { barkCi[l] = new List<CombineInstance>(); leafCi[l] = new List<CombineInstance>(); }
+                // (far-1219, the owner's 12-19 slide 4: "upper trees strangely built and without texture") a LIMBS slot
+                // in the pack's tiling bark (T_Poplar_bark_06): a node slot whose material is named for branches goes there
+                // (the pack names M_branch_poplar; its renderers here carry none), and so do the bark triangles whose UVs
+                // are folded flat (below).
+                var branchCi = new List<CombineInstance>[NL];
+                for (int l = 0; l < NL; l++) { barkCi[l] = new List<CombineInstance>(); leafCi[l] = new List<CombineInstance>(); branchCi[l] = new List<CombineInstance>(); }
                 bool ladder = System.Environment.GetEnvironmentVariable("PSX_CT_R2KIT") != "0";
+                bool splitLimbs = CTLimbSlot && branchBark != null;
+                var slotOf = new Dictionary<(Mesh, int), string>();
                 foreach (var mf in inst.GetComponentsInChildren<MeshFilter>())
                 {
                     string n = mf.name;
@@ -375,9 +567,31 @@ namespace PSXRacing.EditorTools
                     if (li < 0 || !int.TryParse(n.Substring(li + 4), out int lod) || lod >= (ladder ? NL : 3) || mf.sharedMesh == null) continue;
                     bool leaf = n.IndexOf("leaves", System.StringComparison.OrdinalIgnoreCase) >= 0;
                     var m = root.worldToLocalMatrix * mf.transform.localToWorldMatrix;
+                    var mr = mf.GetComponent<MeshRenderer>();
+                    var slots = mr != null ? mr.sharedMaterials : null;
                     for (int s = 0; s < mf.sharedMesh.subMeshCount; s++)
-                        (leaf ? leafCi : barkCi)[lod].Add(new CombineInstance { mesh = mf.sharedMesh, subMeshIndex = s, transform = m });
+                    {
+                        string slot = slots != null && s < slots.Length && slots[s] != null ? slots[s].name : "";
+                        bool limb = !leaf && splitLimbs && slot.IndexOf("branch", System.StringComparison.OrdinalIgnoreCase) >= 0;
+                        CTSlotLog?.Append($" {n}[{s}]={slot}{(leaf ? " leaf" : limb ? " limb" : " trunk")}");
+                        slotOf[(mf.sharedMesh, s)] = slot;
+                        (leaf ? leafCi : limb ? branchCi : barkCi)[lod].Add(new CombineInstance { mesh = mf.sharedMesh, subMeshIndex = s, transform = m });
+                    }
                 }
+                // (far-1219, what the probe found) the renderers carry no materials, so the slot names above are empty: the
+                // fault is in the UVs. The scanned poplars' coarse levels (LOD2-4 - the kit's nearest level for 04 and 05)
+                // fold the UVs of everything above the scan - the upper trunk and every limb - into a sliver at the
+                // sheet's top edge (05 LOD2: u 0.54-0.62, v 0.98-1.00), its smeared padding: smooth, pale, untextured.
+                // Such triangles (UV area per m2 under CTLimbUvMin) go to the limbs' slot, in the pack's tiling bark
+                // projected by the face's own axis.
+                bool limbs = false;
+                for (int l = 0; l < NL; l++)
+                {
+                    limbs |= branchCi[l].Count > 0;
+                    if (splitLimbs && !limbs)
+                        foreach (var ci in barkCi[l]) if (CTCollapsedTris(ci, out _) > 0) { limbs = true; break; }
+                }
+                int P = limbs ? 3 : 2;   // parts: [trunk, (limbs), leaves]
                 string stem = file.Substring(0, file.LastIndexOf('.'));
                 var v = new MeshForest.Variant();
                 var all = new Mesh[NL];
@@ -386,31 +600,64 @@ namespace PSXRacing.EditorTools
                     if (barkCi[l].Count == 0 || leafCi[l].Count == 0) { all[l] = null; continue; }
                     // merged by hand (CombineMeshes cannot read the packs' Read/Write-off meshes)
                     var pv = new List<Vector3>(); var pn = new List<Vector3>(); var pu = new List<Vector2>();
-                    var idx = new[] { new List<int>(), new List<int>() };
-                    for (int part = 0; part < 2; part++)
-                        foreach (var ci in part == 0 ? barkCi[l] : leafCi[l])
+                    var idx = new List<int>[P];
+                    for (int part = 0; part < P; part++) idx[part] = new List<int>();
+                    for (int part = 0; part < P; part++)
+                    {
+                        // the self-check's record: a bark slot drawn from two of the pack's materials wears one sheet wrongly
+                        if (part < P - 1)
+                        {
+                            var from = new HashSet<string>();
+                            foreach (var ci in part == 0 ? barkCi[l] : branchCi[l]) if (slotOf.TryGetValue((ci.mesh, ci.subMeshIndex), out var sn) && sn.Length > 0) from.Add(sn);
+                            if (from.Count > 1) CTSlotMix.Add($"{file} LOD{l} bark slot {part} drawn from {string.Join(" + ", from)}");
+                        }
+                        foreach (var ci in part == 0 ? barkCi[l] : part == P - 1 ? leafCi[l] : branchCi[l])
                         {
                             if (!TreeKit.Read(ci.mesh, ci.subMeshIndex, out var vv, out var tt)) continue;
                             var nrm = ReadNormals(ci.mesh); var uv = ReadUV(ci.mesh);
                             var nm = ci.transform.inverse.transpose;
                             var remap = new Dictionary<int, int>();
-                            foreach (int ti in tt)
+                            bool[] gone = part == 0 && limbs ? CTCollapsedMask(ci, vv, tt, uv) : null;
+                            for (int q = 0; q + 2 < tt.Length; q += 3)
                             {
-                                if (!remap.TryGetValue(ti, out int ni))
+                                if (gone != null && gone[q / 3])
                                 {
-                                    ni = pv.Count; remap[ti] = ni;
-                                    pv.Add(ci.transform.MultiplyPoint3x4(vv[ti]));
-                                    pn.Add(nrm != null && ti < nrm.Length ? nm.MultiplyVector(nrm[ti]).normalized : Vector3.up);
-                                    pu.Add(uv != null && ti < uv.Length ? uv[ti] : Vector2.zero);
+                                    // a limb triangle: its own corners, the tiling bark by the face's axis (0.6 m across, 2.4 m up the sheet)
+                                    Vector3 a = ci.transform.MultiplyPoint3x4(vv[tt[q]]), b = ci.transform.MultiplyPoint3x4(vv[tt[q + 1]]), cc = ci.transform.MultiplyPoint3x4(vv[tt[q + 2]]);
+                                    var fn = Vector3.Cross(b - a, cc - a).normalized;
+                                    for (int k = 0; k < 3; k++)
+                                    {
+                                        int ti = tt[q + k];
+                                        var p = k == 0 ? a : k == 1 ? b : cc;
+                                        Vector2 g = Mathf.Abs(fn.y) > 0.7f ? new Vector2(p.x / 0.6f, p.z / 2.4f)
+                                                  : Mathf.Abs(fn.x) > Mathf.Abs(fn.z) ? new Vector2(p.z / 0.6f, p.y / 2.4f) : new Vector2(p.x / 0.6f, p.y / 2.4f);
+                                        idx[1].Add(pv.Count);
+                                        pv.Add(p);
+                                        pn.Add(nrm != null && ti < nrm.Length ? nm.MultiplyVector(nrm[ti]).normalized : fn);
+                                        pu.Add(g);
+                                    }
+                                    continue;
                                 }
-                                idx[part].Add(ni);
+                                for (int k = 0; k < 3; k++)
+                                {
+                                    int ti = tt[q + k];
+                                    if (!remap.TryGetValue(ti, out int ni))
+                                    {
+                                        ni = pv.Count; remap[ti] = ni;
+                                        pv.Add(ci.transform.MultiplyPoint3x4(vv[ti]));
+                                        pn.Add(nrm != null && ti < nrm.Length ? nm.MultiplyVector(nrm[ti]).normalized : Vector3.up);
+                                        pu.Add(uv != null && ti < uv.Length ? uv[ti] : Vector2.zero);
+                                    }
+                                    idx[part].Add(ni);
+                                }
                             }
                         }
+                    }
                     var c = new Mesh { name = "CT_" + stem + "_LOD" + l };
                     c.indexFormat = pv.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16;
                     c.SetVertices(pv); c.SetNormals(pn); c.SetUVs(0, pu);
-                    c.subMeshCount = 2;
-                    c.SetTriangles(idx[0], 0, false); c.SetTriangles(idx[1], 1, false);
+                    c.subMeshCount = P;
+                    for (int part = 0; part < P; part++) c.SetTriangles(idx[part], part, false);
                     c.RecalculateBounds();
                     all[l] = c;
                 }
@@ -440,8 +687,8 @@ namespace PSXRacing.EditorTools
                     Log($"City trees: {stem} pack levels {tl} tris -> ladder {v.lods[0]?.name}/{v.lods[1]?.name}/{v.lods[2]?.name}");
                 }
                 if (v.lods[0] == null) { Log("WARN: city trees: " + file + " has no LOD0 trunk + leaves"); return null; }
-                v.mats = new[] { bark, bark };
-                v.leafSub = new[] { false, true };
+                v.mats = limbs ? new[] { bark, branchBark, bark } : new[] { bark, bark };
+                v.leafSub = limbs ? new[] { false, false, true } : new[] { false, true };
                 // the trunk's foot (the bark's lowest band, its 2nd percentile) at the origin
                 var pre = Matrix4x4.identity;
                 Vector3 p0 = v.lods[0].bounds.center;

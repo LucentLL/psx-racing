@@ -384,6 +384,14 @@ namespace PSXRacing
                 look = "Mountain stages, spring to fall: every tree takes the same sun and shade (no neon tree beside a dull one), October colours muted gold, russet, burgundy and some green, the same near, far and on the mountains, and the far mountains stand full of trees to the skyline. OLD: each pack its own brightness, the mountains smooth.",
                 env = new[] { "PSX_FOLIAGELOOK" }, members = new[] { "FoliageLook.On" },
             });
+            // far-1219 (12-19 slide 1): "Strange artifacts stretching across mountains in the distance" (FoliageLook.cs FarCrowns, PSX/Lit)
+            Register(new LabRow
+            {
+                id = "farcrownwhole", group = LabGroup.World, name = "FAR RIDGES: NO SHEETS", pcOnly = true, when = LabWhen.Now,
+                def = () => FarCrowns.WholeDefault,
+                look = "Mountain stages and the title: the far ridges' treeline stands clean; no flat grey sheets with streaks stretched across the distant mountains, no striped walls on the land's edge. OLD: the sheets.",
+                env = new[] { "PSX_FARCROWN_WHOLE" }, members = new[] { "FarCrowns.Whole" },
+            });
             // leaflight (11-27): "The tree leaves are the same color top to bottom" (PSX/Lit PSXLeafLight)
             Register(new LabRow
             {
