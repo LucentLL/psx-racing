@@ -45,6 +45,12 @@ namespace PSXRacing
         /// edges over the glass and the mirrors, one lean to the next.
         /// PSX_FAULT_LOOKREST=0: the frame as the shell leans at the push.</summary>
         public static bool RestOn = Env("PSX_FAULT_LOOKREST");
+        /// <summary>VIEW-1220 (owner, PC133: "when watching replays, cars start the replay with the damage that
+        /// the car finished the race with"): the replay of this drive shows the car as it was at the replay's
+        /// moment - each dent, pane, lamp, rim and bag from the instant it was struck (Incident.t0), the rows the
+        /// car came out with from the start. PSX_REPLAY_DAMAGE=0 / LAB OLD: the finished car throughout.</summary>
+        public static bool ReplayInTime = Env("PSX_REPLAY_DAMAGE");
+        bool wasInReplay;
 
         /// <summary>Steam: a weeping core from this hot, a holed one from this.</summary>
         public const float WeepSteamC = 98f, HoleSteamC = 85f;
@@ -137,14 +143,7 @@ namespace PSXRacing
             if (!LampsOn) look.Now.lampOut = 0;
             if (!BodyOn) { look.Now.zones = Vector4.zero; look.Now.roof = 0f; look.Now.panes = Vector4.zero; }
             if (!SrsOn) look.Now.bags = 0;
-            if (look.Now.bags == 0 && look.bagsPlaced > 0)
-            {
-                foreach (var t in look.car.GetComponentsInChildren<Transform>(true))
-                    if (t != null && t.name.StartsWith("SRS_")) DestroyNow(t.gameObject);
-                look.bagsPlaced = 0;
-                var ci = look.car.GetComponentInChildren<CockpitInterior>(true);
-                if (ci != null) ci.CollectRenderers();
-            }
+            if (look.Now.bags == 0 && look.bagsPlaced > 0) look.TakeBagsBack();
             if ((DamageGlass.On ? DamageGlass.Level(look.Now.panes.x) == 0 : look.Now.roof <= 0f) && look.crack != null)
             {
                 DestroyNow(look.crack);
@@ -160,6 +159,16 @@ namespace PSXRacing
             look.Push();
             look.nextRead = Time.time + 0.2f;
             look.nextPush = Time.time + 2f;
+        }
+
+        /// <summary>The bags off the wheel and the dash (the bench's repair; a replay before they fired).</summary>
+        void TakeBagsBack()
+        {
+            foreach (var t in car.GetComponentsInChildren<Transform>(true))
+                if (t != null && t.name.StartsWith("SRS_")) DestroyNow(t.gameObject);
+            bagsPlaced = 0;
+            var ci = car.GetComponentInChildren<CockpitInterior>(true);
+            if (ci != null) ci.CollectRenderers();
         }
 
         static void DestroyNow(Object o)
@@ -200,7 +209,11 @@ namespace PSXRacing
         }
 
         /// <summary>The look of a set of rows: the car's own, then this drive's.</summary>
-        public static Look Read(List<CarFault> rows, DamageLedger L)
+        public static Look Read(List<CarFault> rows, DamageLedger L) => Read(rows, L, float.PositiveInfinity);
+
+        /// <summary>VIEW-1220: the look as it stood at game time <paramref name="upTo"/> - the car's own rows
+        /// (it came out with them) and this drive's incidents struck by then (Incident.t0).</summary>
+        public static Look Read(List<CarFault> rows, DamageLedger L, float upTo)
         {
             var k = new Look();
             bool barF = false, barR = false, barF2 = false, barR2 = false;
@@ -219,6 +232,8 @@ namespace PSXRacing
                 }
             if (L != null)
                 foreach (var inc in L.incidents)
+                {
+                    if (inc.t0 > upTo) continue;
                     foreach (var r in inc.outcome.rows)
                     {
                         if (r.id == DamageModel.BarId)
@@ -230,6 +245,7 @@ namespace PSXRacing
                         Fold(ref k, r.id, r.stage, r.zone, r.side, r.corner, r.mag);
                         DamageGlass.Fold(ref k, r.id, r.stage, r.zone, r.side, r.corner, inc.dv, inc.hitId);
                     }
+                }
             DamageGlass.Bars(ref k, barF2, barR2);   // round 2: a bar pushed back took the glass further
             // a crushed bar is hidden: it only lets a cover that already shows sit deeper
             if (barF && k.zones.x > 0f) k.zones.x = Mathf.Min(1f, k.zones.x + 0.12f);
@@ -241,10 +257,17 @@ namespace PSXRacing
         {
             if (car == null) return;
             float now = Time.time;
-            if (now >= nextRead)
+            // VIEW-1220: while the replay of this drive plays, the car shows what it had at the replay's moment,
+            // read every frame (the replay seeks, rewinds and pauses; a 0.2 s cadence on the scaled clock would lag
+            // or stall), and what no longer stands (a bag, the windscreen's break) is taken back.
+            float upTo = float.PositiveInfinity;
+            bool inReplay = ReplayInTime && RaceReplay.DriveClock(out upTo);
+            if (!inReplay) upTo = float.PositiveInfinity;
+            if (inReplay != wasInReplay) { wasInReplay = inReplay; nextRead = 0f; }
+            if (inReplay || now >= nextRead)
             {
                 nextRead = now + 0.2f;
-                Now = Read(carried, ledger);
+                Now = Read(carried, ledger, upTo);
                 if (!LampsOn) Now.lampOut = 0;
                 if (!BodyOn) { Now.zones = Vector4.zero; Now.roof = 0f; Now.panes = Vector4.zero; }
                 if (!SrsOn) Now.bags = 0;
@@ -252,6 +275,7 @@ namespace PSXRacing
                 bool changed = !pushedOnce || !Same(Now, pushed);
                 if (changed || now >= nextPush) { Push(); nextPush = now + 2f; }
                 if (Now.bags > 0 && bagsPlaced == 0) PlaceBags();
+                else if (inReplay && Now.bags == 0 && bagsPlaced > 0) TakeBagsBack();
                 if (BodyOn && DamageGlass.On)
                 {
                     // round 2: the windscreen's own break, where it was struck

@@ -592,6 +592,9 @@ namespace PSXRacing
             Add<CarController>(); Add<AIDriver>(); Add<PlayerCarInput>(); Add<StuckRecovery>();
             Add<CollisionResponder>(); Add<FuelTank>(); Add<EngineTemp>(); Add<CarBodyLean>();
             Add<AIRoutePlanner>();   // a checkpoint race's per-car plan
+            // VIEW-1220: the kerb reader feeds the ledger from its own FixedUpdate; a replayed car on a kerb
+            // must not bank new rash (it read the parked CarController's last wheel contacts).
+            if (DamageLook.ReplayInTime) Add<WheelScuff>();
             return list.ToArray();
         }
 
@@ -1197,6 +1200,19 @@ namespace PSXRacing
         /// sample, so a trace taken on the same steps can be lined up with
         /// the replay clock; and the clock of sample k.</summary>
         public float RecordStartFixedTime => recordT0;
+
+        /// <summary>VIEW-1220 (owner, PC133: "cars start the replay with the damage that the car finished the
+        /// race with"): the game clock the replay's picture stands at, on the clock the damage ledger stamps
+        /// its incidents with (Time.time in the physics step = Time.fixedTime, the recorder's own). False with
+        /// no replay of THIS drive playing: none, or a tape (its drive's ledger is not in the scene).</summary>
+        public static bool DriveClock(out float gameTime)
+        {
+            gameTime = 0f;
+            var r = Instance;
+            if (r == null || !r.playing || TapePlayback.Active || r.recordT0 < 0f) return false;
+            gameTime = r.recordT0 + r.replayTime;
+            return true;
+        }
         public float SampleClock(int k) => times[Mathf.Clamp(k, 0, times.Count - 1)];
         /// <summary>How many samples of a load were recorded (0 = none), and
         /// the recorder sample index the first of them was taken on.</summary>

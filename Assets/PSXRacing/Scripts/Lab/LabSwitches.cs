@@ -202,6 +202,24 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                id = "cockpitblur", group = LabGroup.Cars, name = "COCKPIT SPEED BLUR", when = LabWhen.Now,
+                look = "Cockpit view past 60 mph: the road and verge through the glass smear like the other views; dash, wheel and hands sharp. OLD: no blur through the glass.",
+                env = new[] { "PSX_COCKPIT_BLUR" }, members = new[] { "SpeedBlur.CockpitThroughGlass" },
+            });
+            Register(new LabRow
+            {
+                id = "cockpithud", group = LabGroup.Cars, name = "COCKPIT: CLEAN HUD", when = LabWhen.Now,
+                look = "Cockpit view: no FUEL %, road name, FREE ROAM, destination line or MENU button (touch keeps MENU). Race position, lap and time stay. OLD: all shown.",
+                env = new[] { "PSX_COCKPIT_CLEANHUD" }, members = new[] { "RaceHUD.CleanCockpitHud" },
+            });
+            Register(new LabRow
+            {
+                id = "replaydamage", group = LabGroup.Tapes, name = "REPLAY: DAMAGE IN TIME", when = LabWhen.Now,
+                look = "Crash in a race, watch the replay: the car starts as it came out and each dent, pane and lamp appears at the moment of the hit. OLD: the finished damage from the first second.",
+                env = new[] { "PSX_REPLAY_DAMAGE" }, members = new[] { "DamageLook.ReplayInTime" },
+            });
+            Register(new LabRow
+            {
                 id = "pizzacamfoot", group = LabGroup.Cars, name = "PIZZA CAM OFF ON FOOT", when = LabWhen.Now,
                 look = "Walk a pizza to a door: no pizza cam picture while you are out of the car.",
                 env = new[] { "PSX_PIZZACAM_FOOT" }, members = new[] { "PizzaCam.PizzaCamOffFoot" },

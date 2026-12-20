@@ -164,18 +164,34 @@ Shader "PSX/SpeedBlur"
             // and the lens stands that close to it.
             #define MASK_PULL_M 0.003
             #define MASK_PULL_K 0.002
-            float4 MaskVert (float4 positionOS : POSITION) : SV_POSITION
+
+            // VIEW-1220 (owner, PC133: "Cockpit view still lacks sense of speed ... no motion blur like
+            // other views"): the mask takes the cockpit's CUT too (PSXCabinClip: the player's shell is not
+            // drawn inside its own cabin). Uncut, the shell's roof, pillars and painted-on windscreen stood
+            // between the lens and the road in the mask - with ZOOM's two-sided mask they covered the whole
+            // windscreen, and nothing through the glass smeared. The cabin itself (not marked as the shell)
+            // stays in the mask: dash, wheel, hands and pillars sharp. _PSXMaskCabinCut 0 = as before.
+            #include "PSXCabinClip.cginc"
+            float _PSXMaskCabinCut;
+
+            struct MaskV { float4 pos : SV_POSITION; float3 wpos : TEXCOORD0; };
+
+            MaskV MaskVert (float4 positionOS : POSITION)
             {
+                MaskV o;
                 float4x4 m = GetObjectToWorldMatrix();
                 float3 rel = mul((float3x3)m, positionOS.xyz) + (m._m03_m13_m23 - _WorldSpaceCameraPos);
+                o.wpos = rel + _WorldSpaceCameraPos;
                 float3 v = mul((float3x3)UNITY_MATRIX_V, rel);
                 float d = max(length(v), 1e-4);
                 v *= max(d - (MASK_PULL_M + MASK_PULL_K * d), 0.5 * d) / d;
-                return mul(UNITY_MATRIX_P, float4(v, 1.0));
+                o.pos = mul(UNITY_MATRIX_P, float4(v, 1.0));
+                return o;
             }
 
-            half4 MaskFrag () : SV_Target
+            half4 MaskFrag (MaskV i) : SV_Target
             {
+                if (_PSXMaskCabinCut > 0.5) PSXCabinClip(i.wpos);
                 return half4(0, 0, 0, 1);
             }
             ENDHLSL
