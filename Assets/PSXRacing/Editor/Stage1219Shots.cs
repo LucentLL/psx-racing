@@ -105,7 +105,6 @@ namespace PSXRacing.EditorTools
                 Vector3 rb = Vector3.Cross(Vector3.up, Fwd(b)), ra = Vector3.Cross(Vector3.up, Fwd(a));
                 Vector3 eye = tp.GetPoint(b) + rb * (tp.roadWidth * 0.25f) + Vector3.up * 1.45f;
                 Snap(name + "_drive", eye, m + Vector3.up * 3.5f);
-                if (tag.StartsWith("NEW")) { FarShellFold.On = false; Snap(name + "_drive_foldOLD", eye, m + Vector3.up * 3.5f); FarShellFold.On = true; }
                 Vector3 eye2 = tp.GetPoint(a) - ra * (tp.roadWidth * 0.25f) + Vector3.up * 1.45f;
                 Snap(name + "_back", eye2, m + Vector3.up * 3.5f);
                 Snap(name + "_up", m - Fwd(k) * 35f + Vector3.up * 30f, m);
@@ -185,16 +184,13 @@ namespace PSXRacing.EditorTools
             foreach (float m in ms)
             {
                 FarForestShots.Pose(s, m, out var eye, out var rot, out var fov, out var shift);
-                foreach (bool on in new[] { false, true })
-                {
-                    FarShellFold.On = on;
-                    var tx = FarForestShots.Render(s, eye, rot, fov, shift);
-                    File.WriteAllBytes(Path.Combine(dir, $"psx_s19_{id}_fold{m:00000}_{(on ? "NEW" : "OLD")}.png"), tx.EncodeToPNG());
-                    UnityEngine.Object.DestroyImmediate(tx);
-                }
+                // (the fold itself is far-1219's fix, 10c20644: this branch draws the shells as PC132 does)
+                var tx = FarForestShots.Render(s, eye, rot, fov, shift);
+                File.WriteAllBytes(Path.Combine(dir, $"psx_s19_{id}_fold{m:00000}_PC132.png"), tx.EncodeToPNG());
+                UnityEngine.Object.DestroyImmediate(tx);
                 say($"fold: frames at {m:0} m");
             }
-            FarShellFold.On = true; FarForestShots.H = h0;
+            FarForestShots.H = h0;
         }
 
         /// <summary>The far crown shells stood up as the game does on a mountain stage in a leafy dress (FoliageLook on, the
