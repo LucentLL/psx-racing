@@ -881,7 +881,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "platelamps", group = LabGroup.Cars, name = "PLATE LAMPS", when = LabWhen.Now,
-                look = "Every car wears a rear plate with characters, lit by a small warm lamp at night. Off: the plate sits wrong on some cars.",
+                look = "Every car wears one rear plate where its plate goes (NC style, his own text on his car), lit at night by two small bulbs. Off: no plates.",
                 env = new[] { "PSX_PLATELAMPS" }, members = new[] { "PlateLamps.On" },
             });
             // FEEL-1220 (owner 12-20, slide 11): read every frame by TireAudio / TireSmoke / CarBodyLean, so live
