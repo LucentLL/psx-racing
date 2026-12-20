@@ -1,3 +1,58 @@
+# JUNCTION-1219 round 2 12-19 23:24-23:52 (same branch `junction-1219`, origin/mountain-nm with rail-1219 merged in; PUSHED, NOT merged, NOT built): the PAINT at a split of two roads that are not ramps (`PSX_CITY_FORKGORE`), and the concrete line straight across (`PSX_CITY_SURFJOIN_SKEW`) | the build needs the CITY RE-BAKE
+
+**What was there.** At n3583 the through road (Albemarle Road, e2370, the left two lanes) is the host and East Independence (e3521) the branch, drawn clipped against the host's right edge. No ramp, so no merge zone and no gore rule: the host's right edge line was dotted over the mouth and then ONE solid line to the nose, and the branch's yellow left edge line began alone where its pavement cleared the host's.
+**The rule** (`Scripts/City/CityMeshes.ForkGore.cs`, called from `EnsureMarks` after the nose marks): a node with one one-way road in and two out, neither a ramp, no zone, nothing stopping. Both roads are followed as chains through their nodes, metre by metre. T = where the branch's inner edge line crosses the host's edge line (the lanes begin to part); P = where the two pavements part (the nose).
+- node to T: the host's line is the wide dotted line of a route split (MUTCD 3B.04);
+- T to P: the host's edge line and the branch's inner edge line are two solid white channelizing lines, the branch's painted on the host's ribbon while it lies on the host's pavement and on its own after; chevrons between them, points toward the traffic, every 6 m where the gore is 0.8 m wide or more;
+- from P: each road's own edge line (white on the left road's right, yellow on the right road's left), so the yellow line now starts at the nose where the white line ends.
+Paint only, cut into the ribbons (asphalt and concrete alike); no pavement, lane or height moves. A gore under 5 m is not painted.
+**The concrete line.** The second road's section on the joined line now lies ALONG the first road's line (`SjSkewNormal`, read by `RightAt`), and the line crosses to it exactly on that line. Round 1's line bent 4 degrees, stepped 0.3 m, and had crept about 2 m before the leading road's own structure start (the two roads' projections answered each other over four passes): gone. Census now 30 pairs at 25 places, all joined; 30 roads take 153 m of concrete.
+
+| splits of two one-way roads, neither a ramp (whole city) | |
+|---|---|
+| found | 175 |
+| PAINTED (a gore of 5 m or more) | **2**: n3583 East Independence / Albemarle Road (28 m, 3 chevrons), n5179 Josh Birmingham Parkway (5.9 m, no chevron) |
+| left: the roads part at once (under 8 m side by side) | 122 |
+| left: not 1 m apart within 60 m / the pavements do not part within 300 m | 20 / 12 |
+| left: a road with no edge line on that side / a signal or stop / a merge zone paints it | 12 / 4 / 3 |
+
+**Switches:** `PSX_CITY_FORKGORE=0` = the old paint (LAB row `forkgore` "SPLITS: PAINTED GORE", built in); `PSX_CITY_SURFJOIN_SKEW=0` = round 1's line (env only). Both baked, both in the tile fingerprint.
+**Sheets** (EDITOR, noon, OLD | ROUND 1 | NEW, every one opened; `...\scratchpad\issues1219\junction\sheets2\`): `r2_slide16_eye.png` (his eye), `r2_slide16_back.png`, `r2_slide16_high.png`, `r2_slide16_plan.png`; `r2_city_josh.png`, `r2_city_josh_eye.png` (n5179); `r2_city_freedom.png` (n3632, a split the rule leaves: no change); `r2_city_i485_deck.png`.
+**Still wrong.** n3583: a small jog and tick where the right white line passes from the left road's ribbon to the right road's own, just before the concrete; the chevrons lie only on the left road's shoulder part of the gore (the right road's 0.9 m shoulder and the strip beyond the nose carry none); the two roads' concrete joints are still out of step. n5179: the gore is a short V that reads as a stub.
+**I-485 (2057, 20482): NOT from this rule, NOT fixed.** The lone yellow dash and the striped wedges are unchanged in all three columns. That split is a ramp (its merge zone paints it). The dash sits where the ramp's first span begins; I did not find which rule lays it or the wedges in the median.
+**Not done:** merges of two non-ramp roads (the mirror case); the 32 splits that never part within the reach (not looked at: they may be lanes drawn as two roads).
+**Build needs:** the full CITY RE-BAKE (one bake with round 1 and rail-1219). No scene, kit or asset.
+**Not checked:** no play mode, no exe, no line gate, no CityAudit, no self-test; night, rain, winter; the LAB rows in a game; frame time (paint adds a few dozen triangles at two places).
+
+# JUNCTION-1219 12-19 22:21-23:35 (agent, branch `junction-1219` from mountain-nm 0131d67d; OLD in the pictures = that code with the rule off; PUSHED, NOT merged, NOT built): two roads that part or join change asphalt / concrete on ONE line (`PSX_CITY_SURFJOIN`, default ON) | the owner's slide 16 | the build needs a CITY RE-BAKE
+
+**The place.** Slide 16 is the race INDEPENDENCE - WENDOVER RAMPS (`h6`, 9 gates; his log: Player-prev.log of 12-19 18:17), 250 m before checkpoint 7: East Independence eastbound just past node 3583 (3971, 1763), where the four lanes (e3521) and the two lanes of Albemarle Road (e2370) part, 90 m before their two bridges (e2301, e2310) over the street below. His eye stood at about (4035, 1737), on the white line between the two roads.
+**The fault.** A road is asphalt on the ground and concrete on structure, decided per road at its own stations. The two roads lie side by side as one pavement for 110 m and each reaches its bridge at its own station: e3521 turned to concrete at s 89, e2370 at s 111, 22.2 m out of step, and the paved strip between them changed at a third place (its own six-metre sample). That is his pale patch with the stepped edge. The yellow line in it is e3521's left edge line, which starts where the two pavements part.
+**The rule** (`Scripts/City/CityMeshes.SurfaceJoin.cs`, hooks in `CityMeshes.cs`): where two one-way pavements run the same way as ONE SURFACE (they touch, lap, or have only the paved gore strip between them: gap 4.5 m at most; heights within 0.6 m; within 20 degrees) the surface changes on one line across both: the line of the road that reaches structure first (or leaves it last). The other road wears concrete from that line to its own structure (60 m at most, `PSX_CITY_SURFJOIN_REACH`). The ribbon gets a section on the line. The strip between is cut on its host's line, and on structure it now wears its host's deck concrete with the joints in line (it wore the junction slab squeezed to the strip's width: slanted dashes). Surface only: no height, rail, parapet, deck or painted line moves. Solved once per loaded map, 38 ms, no cost per frame; while the map is still loading the rule is off (the line model reads sections then).
+**Switch:** `PSX_CITY_SURFJOIN=0` = PC132's surfaces. Baked into the tiles; LAB row `surfjoin` "SPLITS: ONE CONCRETE LINE" (built in, as `jlevel`). It is in the tile fingerprint (prefix PSX_CITY_).
+
+| whole city (`CityRefSpots.RunJunction19`, census) | OLD (PC132) | NEW |
+|---|---|---|
+| two pavements that are one surface, the line out of step 0.75 m or more | 32 pairs at 25 places | 0 |
+| ... 3 m or more | 17 pairs at 16 places | 0 |
+| ... 10 m or more | 3 (the owner's 22.2 m is the worst; I-485 16.9 m and 14.2 m) | 0 |
+| roads that take concrete to a neighbour's line | - | 35 roads, 158 m |
+
+Not counted: two-way roads, and the two directions of one freeway (a barrier stands between them).
+
+**Sheets** (EDITOR, noon, every one opened at full size; `...\scratchpad\issues1219\junction\sheets\`):
+- `slide16_eye.png` (his eye: OLD shows his stepped patch, NEW one straight line), `slide16_eye_back.png` (25 m further back: the change is hardly visible from there), `slide16_near.png` (between the roads where the yellow line starts), `slide16_high.png` and `slide16_far_end.png` (18 m up: both ends of the bridges; the dark notch at the far end is gone), `slide16_plan.png` (from above).
+- `city_i485_ramp.png` (8998, 16126) and `city_i485_deck.png` (2057, 20482): the same rule at the two next-worst places.
+
+**Still wrong in them.**
+- The yellow line still starts on the concrete, 3.3 m right of the white line, with no painted V behind it. From the node to there the right road's left lane has no line of its own; the left road's solid white edge line is the only divider. That is the line model at a split of two roads that are not ramps (no zone): not touched this round.
+- The line bends about 4 degrees where the two roads meet (each road is cut square to itself) and steps up to 0.3 m there.
+- The two roads' concrete joints are out of step with each other (each road counts its own distance). The strip between them now carries its host road's joints straight across (seen from above).
+- At I-485 (2057, 20482) a short yellow dash stands alone on the deck where the ramp begins, and striped wedges lie in the median: both are in OLD too, not touched.
+
+**Build needs:** a full CITY RE-BAKE (Scripts/City changed; the strip's change touches every gore on structure, so no short list of tiles). No scene rebuild, no kit, no new asset. RAIL-1219 needs the same bake: one bake serves both.
+**Not checked:** no play mode, no exe, no line gate, no CityAudit, no self-test; night, rain and winter looks; only 3 of the 25 places were looked at; the frame-time cost was not measured (the change adds a handful of triangles at 25 places).
+**Next:** the painted V and the lane lines at a split of two non-ramp roads (this place: n3583); one phase for the concrete joints of two roads that are one deck.
 # COCKPIT-1219 12-19 (`cockpit-1219`, PUSHED): slide 15, the v29 cockpit, and RHD prints that read
 - **Slide 15 "new cockpit hasn't been imported": FIXED.** The game still had Codex's v26 cabin (v27 and v28 were never taken). v29's PC128 set is now in: `CockpitSrc/v08_geo.bytes`, `Resources/Cockpit/v08_layout.json`, both `wiper_phase_*.bytes`. The game's textures and hands are kept, as its README says. The build makes `cockpit.bundle` from CockpitSrc as before. Codex's prebuilt bundle and CabinShadows.patch were not taken.
 - **"Knob icons and radio channel are all inverted": FIXED.** Cause: an RHD cabin is the LHD model under a -1 x scale, so every print and modelled letter is mirrored. Two kinds:

@@ -688,6 +688,8 @@ namespace PSXRacing.City
         float footMaxReach;
 
         static CityMap loaded;
+        /// <summary>(JUNCTION-1219) The map once it is wholly loaded and solved; null while the first load is still running.</summary>
+        public static CityMap Loaded => loaded;
         /// <summary>The parsed map, loaded once per process. Synchronous
         /// Resources.Load of a TextAsset's bytes — the one loading path this
         /// project trusts on WebGL.</summary>
