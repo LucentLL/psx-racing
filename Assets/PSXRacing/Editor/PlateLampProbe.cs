@@ -329,8 +329,8 @@ namespace PSXRacing.EditorTools
             finally
             {
                 PlateLamps.On = keepPlate;
-                StreetLights.AimedTailLamps = true;
-                CarLights.LampMapMip0 = true;
+                StreetLights.AimedTailLamps = System.Environment.GetEnvironmentVariable("PSX_TAILLAMP_AIM") == "1";
+                CarLights.LampMapMip0 = System.Environment.GetEnvironmentVariable("PSX_LAMPMAP_MIP0") == "1";
                 CarDotsShots.W = kw; CarDotsShots.H = kh;
                 cam.ResetProjectionMatrix();
             }

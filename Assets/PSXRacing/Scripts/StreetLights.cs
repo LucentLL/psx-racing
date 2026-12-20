@@ -305,8 +305,8 @@ namespace PSXRacing
                 : Mathf.Repeat(Mathf.Atan2(dirWorld.x, dirWorld.z) * Mathf.Rad2Deg / 360f, 1f);
         }
 
-        /// <summary>LAB "taillampaim" (PSX_TAILLAMP_AIM=0 = the tail lamp lights every way, as PC132).</summary>
-        public static bool AimedTailLamps = System.Environment.GetEnvironmentVariable("PSX_TAILLAMP_AIM") != "0";
+        /// <summary>LAB "taillampaim", default OFF until it is seen to cure slide 2 in the game (PSX_TAILLAMP_AIM=1 = on).</summary>
+        public static bool AimedTailLamps = System.Environment.GetEnvironmentVariable("PSX_TAILLAMP_AIM") == "1";
 
         /// <summary>(parkwaytunnel) A street-kind lamp lit at every hour, not on the
         /// hour's switch: a tunnel's wall lamps burn by day (owner 2026-11-23).
