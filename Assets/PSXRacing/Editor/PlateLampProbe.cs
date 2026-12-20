@@ -118,6 +118,8 @@ namespace PSXRacing.EditorTools
                 int b = a;
                 while (b + 1 < n && ok[b + 1] && Mathf.Abs(hz[b + 1] - hz[b]) < 0.007f) b++;
                 float len = (b - a + 1) * Step;
+                // (round 2) checked: the FD's plate recess IS the lower bumper face that leans to the ground (its dark
+                // recess shows there by day), so a face turned down is kept
                 if (len >= 0.10f)
                 {
                     float mid = lo + (a + b) * 0.5f * Step;
@@ -344,6 +346,113 @@ namespace PSXRacing.EditorTools
             Garage();
             Eyes();
             // the lamp bench (CarLampPreview with PSX_LAMP_EYES=1) is left out: the eyes on the road say more
+        }
+
+        /// <summary>Round 2 (coordinator 12-19): the plate and its lamp, chase eye, night and noon, plate lamps OFF and
+        /// ON: civic_eg and rx7_fd_93 on the player's path (CarBody), fullsize_taxi and sedan_98 on the TRAFFIC path
+        /// (CarShell + CarLights.shellDef, as TrafficSystem builds one). Measures first, so the table's new rule is used.
+        /// Screenshots/cars1219/r2_*.</summary>
+        public static void Round2()
+        {
+            Measure();
+            string outDir = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots", "cars1219");
+            Directory.CreateDirectory(outDir);
+            System.Environment.SetEnvironmentVariable("PSX_CAR_HD", "1");
+            CarLights.ForgetLampMaps();
+            var def = System.Array.Find(TrackCatalog.All, d => d.id == "LakeLure");
+            if (def == null || !PSXScreenshotTool.Open(def, out var cam, out var player)) { Debug.LogError("[CARS1219] LakeLure did not open"); return; }
+            foreach (var cv in Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None)) cv.enabled = false;
+            foreach (var cv in Object.FindObjectsByType<CockpitView>(FindObjectsSortMode.None)) cv.PreviewShow(false);
+            foreach (var cc in Object.FindObjectsByType<CarController>(FindObjectsSortMode.None))
+                if (cc.gameObject != player) cc.gameObject.SetActive(false);
+            var output = cam.GetComponent<PSXCameraOutput>();
+            var sun = GameObject.Find("Sun")?.GetComponent<Light>();
+            var globals = Object.FindFirstObjectByType<PSXGlobals>();
+            var body = player.GetComponentInChildren<CarBody>(true);
+            var lights = player.GetComponent<CarLights>();
+            var car = player.transform;
+            const int W = 1600, H = 860;
+            int kw = CarDotsShots.W, kh = CarDotsShots.H;
+            CarDotsShots.W = W; CarDotsShots.H = H;
+            bool keepPlate = PlateLamps.On;
+            var log = new StringBuilder("[CARS1219] round 2\n");
+            void Shoot(Transform target, GameObject frameOf, string stem)
+            {
+                var frame = ChaseCamera.FrameOf(frameOf);
+                ChaseCamera.SteadyPose(ChaseCamera.View.Chase, W / (float)H, 0f, ChaseCamera.DefaultSpeedFullMps, target, frame,
+                                       ChaseCamera.LiveDials(), out var eye, out var look, out var fov, out var shift);
+                cam.transform.SetPositionAndRotation(eye, look);
+                cam.fieldOfView = fov;
+                cam.ResetProjectionMatrix();
+                cam.aspect = W / (float)H;
+                if (Mathf.Abs(shift) > 1e-5f) cam.projectionMatrix = ChaseCamera.ShiftedProjection(fov, W / (float)H, cam.nearClipPlane, cam.farClipPlane, shift);
+                if (globals != null) globals.Apply();
+                CarLights.PushGlobals();
+                SunShadows.RenderFor(cam);
+                var tex = CarDotsShots.Render(cam, output, true);
+                File.WriteAllBytes(Path.Combine(outDir, stem + ".png"), tex.EncodeToPNG());
+                Object.DestroyImmediate(tex);
+            }
+            try
+            {
+                foreach (var (hour, tag) in new[] { (TimeOfDay.Night, "night"), (TimeOfDay.Noon, "day") })
+                {
+                    TimeOfDay.Apply(hour, sun);
+                    NightGlow.PreviewAll(TimeOfDay.At(hour).lightsOn);
+                    if (globals != null) globals.Apply();
+                    bool lit = TimeOfDay.At(hour).lightsOn;
+                    foreach (var key in new[] { "civic_eg", "rx7_fd_93" })
+                    {
+                        var cdef = CarModelLibrary.Load(key);
+                        if (cdef == null || body == null || lights == null) continue;
+                        body.Apply(cdef, 0);
+                        PSXTexDecode.StampTree(player);
+                        CarMatMask.Apply(cdef);
+                        foreach (bool on in new[] { false, true })
+                        {
+                            PlateLamps.On = on;
+                            lights.PreviewBuild(lit, false);
+                            Shoot(car, player, $"r2_{key}_{tag}_{(on ? "NEW" : "OLD")}");
+                        }
+                        foreach (var mr in player.GetComponentsInChildren<MeshRenderer>(true))
+                            if (mr.name == "PlateLamp" || mr.name == "PlateFace")
+                                log.AppendLine($"  {key} {tag} {mr.name} at {car.InverseTransformPoint(mr.transform.position)} on {mr.enabled} mat {(mr.sharedMaterial != null ? mr.sharedMaterial.name : "-")}");
+                    }
+                    // the traffic path, where the player's car stood
+                    Vector3 at = car.position; Quaternion rot = car.rotation;
+                    car.position = at + Vector3.down * 300f;   // out of the picture (still active: its frame is read)
+                    foreach (var key in new[] { "fullsize_taxi", "sedan_98" })
+                    {
+                        var tdef = CarModelLibrary.Load(key);
+                        if (tdef == null) continue;
+                        var go = new GameObject("Traffic_" + key);
+                        go.transform.SetPositionAndRotation(at, rot);
+                        OnFoot.CarShell.Spawn(go.transform, tdef, 0, out _, solid: false);
+                        var tl = go.AddComponent<CarLights>();
+                        tl.shellDef = tdef;
+                        tl.shellZ = -tdef.colliderCenter.z;
+                        foreach (bool on in new[] { false, true })
+                        {
+                            PlateLamps.On = on;
+                            tl.PreviewBuild(lit, false);
+                            Shoot(go.transform, player, $"r2_traffic_{key}_{tag}_{(on ? "NEW" : "OLD")}");
+                        }
+                        foreach (var mr in go.GetComponentsInChildren<MeshRenderer>(true))
+                            if (mr.name == "PlateLamp" || mr.name == "PlateFace")
+                                log.AppendLine($"  traffic {key} {tag} {mr.name} at {go.transform.InverseTransformPoint(mr.transform.position)} on {mr.enabled}");
+                        Object.DestroyImmediate(go);
+                    }
+                    car.SetPositionAndRotation(at, rot);
+                }
+            }
+            catch (System.Exception e) { log.AppendLine("threw " + e); }
+            finally
+            {
+                PlateLamps.On = keepPlate;
+                CarDotsShots.W = kw; CarDotsShots.H = kh;
+                cam.ResetProjectionMatrix();
+            }
+            Debug.Log(log.ToString());
         }
 
         /// <summary>Everything in one editor job: probe, measure (in memory for the shots), pictures.</summary>
