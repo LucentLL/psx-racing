@@ -793,7 +793,7 @@ namespace PSXRacing.EditorTools
                 File.WriteAllText(Path.Combine(dir, "fc_" + tag + sfx + ".tsv"), tsv.ToString());
                 log.AppendLine(string.Format(inv, "  {0} places judged, {1} tiles built ({2:0} s building, {3:0} s judging; whole pass judged {4:0.0} ms a place), total {5:0} s", done, built, buildMs / 1000.0, (judgeMs - buildMs) / 1000.0, done > 0 ? (judgeMs - buildMs) / done : 0.0, clock.Elapsed.TotalSeconds));
                 foreach (var kv in fcTex.OrderBy(k => k.Key)) if (kv.Value.white + kv.Value.yellow > 0 || kv.Value.w > 1) log.AppendLine($"  slot {kv.Key}: texture {kv.Value.w}x{kv.Value.h}, {kv.Value.white} white and {kv.Value.yellow} yellow texels");
-                log.AppendLine(string.Format(inv, "  the seam weld (PSX_CITY_ONEPAVE): {0} tiles, {1} vertices moved onto another, {2} triangles split, {3} vertices added, {4:0.0} ms a tile", CityMeshes.OpTiles, CityMeshes.OpTotalSnapped, CityMeshes.OpTotalSplits, CityMeshes.OpTotalNewVerts, CityMeshes.OpTiles > 0 ? CityMeshes.OpTotalMs / CityMeshes.OpTiles : 0.0));
+                log.AppendLine(string.Format(inv, "  the seam weld (PSX_CITY_ONEPAVE): {0} tiles, {1} vertices moved onto another, {2} triangles split, {3} vertices added, {4:0.0} ms a tile", CityMeshes.OpTiles, CityMeshes.OpTotalSnapped, CityMeshes.OpTotalSplits, CityMeshes.OpTotalNewVerts, CityMeshes.OpTiles > 0 ? CityMeshes.OpTotalMs / CityMeshes.OpTiles : 0.0) + string.Format(inv, "; clipped-branch spans in their host's surface {0}, sections of a clipped two-way branch left unpainted {1}", CityMeshes.OpBranchSpans, CityMeshes.OpBranchNoLines));
                 if (fcDump != null) File.WriteAllText(Path.Combine(dir, "fc_dump_" + tag + sfx + ".txt"), fcDump.ToString());
                 log.AppendLine("FC OK");
             }
@@ -822,19 +822,21 @@ namespace PSXRacing.EditorTools
                 var nightIds = new HashSet<string>((FcEnv("PSX_FC_NIGHT") ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries));
                 bool ab = FcEnv("PSX_FC_AB") != null;
                 var states = ab ? new[] { true, false } : new[] { was };
+                // every noon frame of both states first, the night frames after (the night's lamps and globals stay set)
+                for (int pass = 0; pass < 2; pass++)
+                {
+                if (pass == 1 && nightIds.Count == 0) break;
                 foreach (bool on in states)
                 {
                     if (ab) { CityMeshes.OnePaveOn = on; CityMeshes.OnePaveReset(); }
                     string st = ab ? (on ? "_new" : "_old") : "";
-                    for (int pass = 0; pass < 2; pass++)
                     {
-                        if (pass == 1)
+                        if (pass == 1 && sunGo == null)
                         {
-                            if (nightIds.Count == 0) break;
                             sunGo = new GameObject("~fcSun"); var sun = sunGo.AddComponent<Light>(); sun.type = LightType.Directional;
                             var globals = sunGo.AddComponent<PSXGlobals>(); globals.sun = sun; TimeOfDay.Apply(TimeOfDay.Night, sun); globals.Apply(); nightSky = globals.fogColor;
                         }
-                        else Noon();
+                        else if (pass == 0) Noon();
                         foreach (var pl in want)
                         {
                             if (pass == 1 && !nightIds.Contains(pl.id)) continue;
@@ -855,8 +857,9 @@ namespace PSXRacing.EditorTools
                             world.DropAll();
                             if (on == states[0] && pass == 0) log.AppendLine(string.Format(inv, "{0}\t{1}\t{2:0.0}\t{3:0.0}\t{4:0.0}\teye {5:0.0},{6:0.00},{7:0.0}\t{8}", pl.id, pl.kind, pl.p.x, pl.p.y, pl.r, eye.x, eye.y, eye.z, e.name));
                         }
-                        if (pass == 1) { nightSky = null; UnityEngine.Object.DestroyImmediate(sunGo); sunGo = null; }
                     }
+                }
+                if (pass == 1) { NightGlow.PreviewAll(false); nightSky = null; UnityEngine.Object.DestroyImmediate(sunGo); sunGo = null; }
                 }
                 log.AppendLine("FCSHOTS OK");
             }

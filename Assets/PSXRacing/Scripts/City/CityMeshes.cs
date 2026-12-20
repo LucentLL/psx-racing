@@ -4622,6 +4622,10 @@ namespace PSXRacing.City
         {
             LineModel.LinesAt(e, c.s, into);
             if (IsJcl(e)) { into.Clear(); return; }   // Five Points round 4: no lines inside a junction complex
+            // (ROADS-1220, PSX_CITY_ONEPAVE) PAINT FROM THE LANES, first rule: a two-way side road clipped onto its host has no
+            // lane of its own yet while its pavement lies against the host's; its lines begin at the first section clear of
+            // it, square to itself (they ran into the host's edge line and ended in a sliver along the slanting clip)
+            if (OnePaveOn && c.clippedIn && !e.oneway && !e.link) { into.Clear(); OpBranchNoLines++; return; }
             if (RoadSurfaceOn) JunctionMeasures.DropKerbEdgeLines(e, c.s, lay, into);   // (road-surface round 2) the measure's edge kind
             // (cityinteg 11-11) a curbed side paints no edge line (Curbs2.cs CurbNoEdgeLines)
             if (noEdge != 0)
@@ -4782,6 +4786,14 @@ namespace PSXRacing.City
                     {
                         // (ROADS-1220) plain asphalt in the plain slab's slot of the span's own surface; a 2 mm lap only onto a span another tile draws
                         RoadSlot((int)RoadSlot(e, surfConc), out _, out int opSurf);
+                        // THE SURFACE RULE AT A BRANCH: while its pavement lies against its host's (its inner edge moved onto the
+                        // host's: the clip), it wears the host's surface; its own begins at the first section clear of it, on a
+                        // line square to itself (it changed age along the slanting clip line)
+                        if (!surfConc && (A.clippedIn || B.clippedIn))
+                        {
+                            int hb = (A.s + B.s) * 0.5f < e.length * 0.5f ? (trims.branchA != null ? trims.branchA[ei] : -1) : (trims.branchB != null ? trims.branchB[ei] : -1);
+                            if (hb >= 0 && hb < map.edges.Length) { opSurf = (int)SurfaceOf(map.edges[hb], false); OpBranchSpans++; }
+                        }
                         opPlain = surfConc ? null : buckets[(int)SlotOf(JunctionProfile, (Surface)opSurf)];
                         opLapA = i >= 2 && (spanFlags[i - 1].skip || !OpMine(e, sections[i - 2].s, sections[i - 1].s, min, max));
                         opLapB = i + 1 < n && (spanFlags[i + 1].skip || !OpMine(e, sections[i].s, sections[i + 1].s, min, max));

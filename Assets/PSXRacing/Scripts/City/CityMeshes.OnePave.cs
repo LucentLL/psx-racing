@@ -47,6 +47,8 @@ namespace PSXRacing.City
         static Bucket opPlain;
         static bool opStripPlain, opLapA = true, opLapB = true;
         public const float OpGrainScale = 4f;
+        /// <summary>Spans of a clipped branch laid in their host's surface since the editor started.</summary>
+        public static int OpBranchSpans, OpBranchNoLines;
         /// <summary>A column span's 2 mm reach past its section (ColumnOverlapM): with the switch on only at an end whose next
         /// span is another tile's (no weld across a tile border); inside a tile the spans end ON the section and the weld
         /// gives the two rows one set of vertices.</summary>
