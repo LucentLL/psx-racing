@@ -17,7 +17,7 @@
   A 16-bit builder mesh in a batch over 65,535: 0 everywhere, OLD and NEW. In play the guard keeps 8 Lake Lure renderers out of
   batching (Furniture, Town2B_18/19/28, Lawn_0/2/16/17, 87-141k v). Only Furniture had been batched. Draws at 1628 m (editor):
   SetPass 256 -> 252, draw calls 368 -> 364 (the same within noise).
-  Census:  / . Sheet: 
+  Census: `...\scratchpad\issues1220\black\census_OLD.txt` / `census_NEW.txt`. Sheet: `...\black\sheet_guard_1628.jpg`
   (PC133's own scene in play: OLD band from the pole top, NEW gone). STILL WRONG in it: dusk light, not noon; the side road draws
   MAGENTA in my sandbox (PC133's scene with my sandbox's materials; check it is not in PSXLab); a different random car.
 - **PC134 needs:** no scene rebuild for this fault (the guard acts on the player build). Rebuilding LakeLure/ChimneyRock for round 1's
