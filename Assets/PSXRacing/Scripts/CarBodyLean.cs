@@ -173,12 +173,19 @@ namespace PSXRacing
             float wp = 2f * Mathf.PI * Mathf.Clamp(s.pitchHz, 0.6f, 4f);
             float gR = s.rollDegPerG * RollGain, gP = s.pitchDegPerG * RollGain;
             float exR = gR - s.rollDegPerG, exP = gP - s.pitchDegPerG;
-            // Same signs as RollDegFor / PitchDegFor.
-            float wantRoll = grounded ? -Mathf.Clamp(latG, -WeightMaxG, WeightMaxG) * exR : 0f;
+            // OUT OF THE TURN. latG here is accel . right, POSITIVE IN A RIGHT
+            // TURN (RollDegFor's "positive = turning left" was never true: v x
+            // yawRate before it was positive turning right too), so the old
+            // -latG rolled the shell INTO every turn - by 1.3 deg/g against the
+            // physics' own 1.6-2.4 deg/g outward, cancelling half of the roll
+            // the springs made (measured 12-20, W: the Taurus at 0.5 g, physics
+            // 1.20 deg, drawn 0.47). A positive z turn lifts the right sill, so
+            // a right turn (load on the LEFT) wants +latG. Pitch was right.
+            float wantRoll = grounded ? Mathf.Clamp(latG, -WeightMaxG, WeightMaxG) * exR : 0f;
             float wantPitch = grounded ? -Mathf.Clamp(longG, -WeightMaxG, WeightMaxG) * exP : 0f;
             // w^2 x (m g h / K) x dv / g = m h dv / I: the roll rate an impulse
             // through the CG gives a sprung body about its roll axis.
-            if (hitLatDv != 0f) rollV += -wr * wr * s.rollDegPerG * hitLatDv / 9.81f;
+            if (hitLatDv != 0f) rollV += wr * wr * s.rollDegPerG * hitLatDv / 9.81f;
             if (hitLongDv != 0f) pitchV += -wp * wp * s.pitchDegPerG * hitLongDv / 9.81f;
             float capR = gR * WeightClampG, capP = gP * WeightClampG;
             int n = Mathf.Clamp(Mathf.CeilToInt(dt * 240f), 1, 16);
@@ -408,6 +415,11 @@ namespace PSXRacing
                     sxx += dx * dx; szz += dz * dz; sxd += dx * d; szd += dz * d;
                 }
                 float bx = sxx > 1e-6f ? sxd / sxx : 0f, bz = szz > 1e-6f ? szd / szz : 0f;
+                // FEEL-1220: with the body's weight on, a tyre that reaches its
+                // arch in a corner LIFTS the shell rather than tilting it back
+                // level - the counter-tilt took the roll straight back out. (Side
+                // to side the shells are symmetric, so at rest bx is ~0 anyway.)
+                if (Weight) bx = 0f;
                 float a = mean, top = 0f;
                 for (int i = 0; i < 4; i++)
                     if (seatHas[i])

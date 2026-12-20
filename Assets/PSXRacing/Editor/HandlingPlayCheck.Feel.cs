@@ -50,6 +50,31 @@ namespace PSXRacing.EditorTools
         bool Audible() => wAudio != null && wAudio.Level > AudibleLevel;
         int Puffs() => wSmoke != null ? wSmoke.Emitted : 0;
 
+        /// <summary>PSX_W_SNAP=dir: the chase camera's picture, as the
+        /// camera draws it (EDITOR), to dir/tag.png.</summary>
+        void WSnap(string tag)
+        {
+            string dir = System.Environment.GetEnvironmentVariable("PSX_W_SNAP");
+            if (string.IsNullOrEmpty(dir) || cam == null) return;
+            var c = cam.GetComponent<Camera>();
+            if (c == null) return;
+            System.IO.Directory.CreateDirectory(dir);
+            var tex = CarDotsShots.Render(c, null, false);
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, tag + ".png"), tex.EncodeToPNG());
+            Object.Destroy(tex);
+        }
+        string wTag;
+        readonly System.Collections.Generic.List<GameObject> posts = new System.Collections.Generic.List<GameObject>();
+        /// <summary>Upright posts beside this lane (a vertical to read the lean against).</summary>
+        void WPosts(float z0)
+        {
+            for (int k = 0; k < posts.Count; k++)
+            {
+                posts[k].SetActive(true);
+                posts[k].transform.position = new Vector3(xLane + (k % 2 == 0 ? -6f : 6f), surfaceY + 0.6f, z0 + (k / 2) * 8f);
+            }
+        }
+
         static void SetFeel(bool on)
         {
             TireAudio.AtLimit = on;
@@ -63,6 +88,26 @@ namespace PSXRacing.EditorTools
             var names = !string.IsNullOrEmpty(env) ? env.Split('|')
                 : new[] { "Taurus SHO", "RX-7 Type R (FD, J) `91", "PENNZOIL" };
             float lane = -1300f;
+            if (!string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("PSX_W_SNAP")))
+            {
+                // Something to see the lean against: a drawn ground on the strip
+                // (no collider - the strip's own box carries the car).
+                var ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
+                ground.name = "W ground";
+                CarDotsShots.W = 1600; CarDotsShots.H = 860;
+                Object.Destroy(ground.GetComponent<Collider>());
+                ground.transform.position = new Vector3(0f, surfaceY + 0.01f, -8000f);
+                ground.transform.localScale = new Vector3(300f, 1f, 1500f);
+                for (int k = -40; k <= 40; k++)
+                {
+                    var post = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    Object.Destroy(post.GetComponent<Collider>());
+                    post.transform.localScale = new Vector3(0.15f, 1.2f, 0.15f);
+                    post.name = "W post";
+                    post.SetActive(false);
+                    posts.Add(post);
+                }
+            }
             foreach (var name in names)
             {
                 var spec = pick(name);
@@ -95,6 +140,7 @@ namespace PSXRacing.EditorTools
                 {
                     SetFeel(on);
                     xLane = lane + (on ? 150f : 0f);
+                    wTag = spec.id + (on ? "_NEW" : "_OLD");
                     yield return WRun(spec.name + (on ? " NEW" : " OLD"));
                 }
             }
@@ -104,31 +150,68 @@ namespace PSXRacing.EditorTools
         IEnumerator WRun(string who)
         {
             var sb = new StringBuilder();
-            // ---- 1. a steady 0.5 g bend at 80 km/h ----
+            // ---- 1. a steady bend at 80 km/h: 0.5 g, then a brisk 0.8 g ----
             float v80 = 80f / 3.6f;
-            yield return Place(-14000f, 0f, v80);
-            drive = true; steer = 0f;
-            for (float t = 0f; t < 1.0f; t += step) { throttle = HoldThrottle(v80); yield return new WaitForFixedUpdate(); }
-            float st = 0.05f, sumG = 0f, sumPhys = 0f, sumShell = 0f; int nAvg = 0, aud = 0, tot = 0;
-            int p0 = Puffs();
-            float maxUseC = 0f;
-            for (float t = 0f; t < 5f; t += step)
+            float steer05 = 0.1f;
+            int aud, tot, p0;
+            var lean = car.GetComponent<CarBodyLean>();
+            foreach (float gWant in new[] { 0.5f, 0.8f })
             {
-                st = Mathf.Clamp(st + (0.5f - LatG()) * 0.25f * step, 0f, 1f);
-                steer = st; throttle = HoldThrottle(v80);
-                yield return new WaitForFixedUpdate();
-                tot++; if (Audible()) aud++;
-                if (t > 3.5f) { sumG += LatG(); sumPhys += Mathf.Abs(PhysRollDeg()); sumShell += Mathf.Abs(ShellRollDeg()); nAvg++; maxUseC = Mathf.Max(maxUseC, MaxUse()); }
+                yield return Place(gWant < 0.6f ? -14000f : -13000f, 0f, v80);
+                drive = true; steer = 0f;
+                for (float t = 0f; t < 1.0f; t += step) { throttle = HoldThrottle(v80); yield return new WaitForFixedUpdate(); }
+                float st = 0.05f, sumG = 0f, sumPhys = 0f, sumShell = 0f, sumLean = 0f, sumLift = 0f; int nAvg = 0;
+                aud = 0; tot = 0; p0 = Puffs();
+                float maxUseC = 0f;
+                for (float t = 0f; t < 5f; t += step)
+                {
+                    st = Mathf.Clamp(st + (gWant - LatG()) * 0.25f * step, 0f, 1f);
+                    steer = st; throttle = HoldThrottle(v80);
+                    yield return new WaitForFixedUpdate();
+                    tot++; if (Audible()) aud++;
+                    if (gWant < 0.6f && Mathf.Abs(t - 4.5f) < step * 0.5f) WSnap(wTag + "_bend");
+                    if (t > 3.5f)
+                    {
+                        sumG += LatG(); sumPhys += PhysRollDeg(); sumShell += ShellRollDeg(); nAvg++;
+                        sumLean += lean != null ? lean.LeanRollDeg : 0f;
+                        sumLift += wBody != null && wBody.bodyRoot != null ? wBody.bodyRoot.localPosition.y - wBody.SeatPosition.y : 0f;
+                        maxUseC = Mathf.Max(maxUseC, MaxUse());
+                    }
+                }
+                nAvg = Mathf.Max(1, nAvg);
+                float gAt = sumG / nAvg;
+                if (gWant < 0.6f) steer05 = st;
+                sb.Append(who + ": W bend 80 km/h (right) at " + gAt.ToString("0.00") + " g: physics roll " + (sumPhys / nAvg).ToString("+0.00;-0.00") +
+                          " deg (" + (Mathf.Abs(sumPhys) / nAvg / Mathf.Max(0.05f, gAt)).ToString("0.0") + " deg/g), lean layer " + (sumLean / nAvg).ToString("+0.00;-0.00") +
+                          ", DRAWN body " + (sumShell / nAvg).ToString("+0.00;-0.00") + " deg (" + (Mathf.Abs(sumShell) / nAvg / Mathf.Max(0.05f, gAt)).ToString("0.0") +
+                          " deg/g), shell lifted " + (sumLift / nAvg * 100f).ToString("0.0") + " cm; tyre use " + (maxUseC * 100f).ToString("0") +
+                          "%; squeal " + (100f * aud / Mathf.Max(1, tot)).ToString("0") + "% of the time, smoke " + (Puffs() - p0) + " puffs\n");
             }
-            float g05 = sumG / Mathf.Max(1, nAvg);
-            float steer05 = st;
-            sb.Append(who + ": W bend 80 km/h at " + g05.ToString("0.00") + " g: physics roll " + (sumPhys / nAvg).ToString("0.00") +
-                      " deg (" + (sumPhys / nAvg / Mathf.Max(0.05f, g05)).ToString("0.0") + " deg/g), DRAWN body " + (sumShell / nAvg).ToString("0.00") +
-                      " deg (" + (sumShell / nAvg / Mathf.Max(0.05f, g05)).ToString("0.0") + " deg/g); tyre use " + (maxUseC * 100f).ToString("0") +
-                      "%; squeal " + (100f * aud / Mathf.Max(1, tot)).ToString("0") + "% of the time, smoke " + (Puffs() - p0) + " puffs\n");
+
+            // ---- 1b. a keyboard lane change at 100 km/h (full key 0.35 s each way, as test P) ----
+            {
+                float v100 = 100f / 3.6f;
+                yield return Place(-11000f, 0f, v100);
+                drive = true; steer = 0f;
+                for (float t = 0f; t < 1.5f; t += step) { throttle = HoldThrottle(v100); yield return new WaitForFixedUpdate(); }
+                aud = 0; tot = 0; p0 = Puffs();
+                float pk = 0f, pkUse = 0f, pkSlide = 0f;
+                for (float t = 0f; t < 4f; t += step)
+                {
+                    steer = t < 0.35f ? 1f : t < 0.7f ? -1f : 0f;
+                    throttle = 0.35f;
+                    yield return new WaitForFixedUpdate();
+                    tot++; if (Audible()) aud++;
+                    pk = Mathf.Max(pk, Mathf.Abs(ShellRollDeg())); pkUse = Mathf.Max(pkUse, MaxUse()); pkSlide = Mathf.Max(pkSlide, MaxSlide());
+                }
+                sb.Append(who + ": W keyboard lane change 100 km/h: drawn roll peak " + pk.ToString("0.00") + " deg, tyre use peak " + (pkUse * 100f).ToString("0") +
+                          "%, slide peak " + pkSlide.ToString("0.0") + " m/s; squeal " + (100f * aud / Mathf.Max(1, tot)).ToString("0") +
+                          "% of the time, smoke " + (Puffs() - p0) + " puffs\n");
+            }
 
             // ---- 2. a lane change at 80 km/h (3.5 m in 2.5 s, about 0.35 g) ----
             yield return Place(-12000f, 0f, v80);
+            WPosts(-11990f);
             drive = true; steer = 0f;
             for (float t = 0f; t < 1.5f; t += step) { throttle = HoldThrottle(v80); yield return new WaitForFixedUpdate(); }
             float amp = steer05 * 0.7f, pkShell = 0f, pkPhys = 0f, pkG = 0f, over = 0f, settle = 0f;
@@ -145,6 +228,8 @@ namespace PSXRacing.EditorTools
                 if (t < 2.5f) { pkShell = Mathf.Max(pkShell, Mathf.Abs(sr)); pkPhys = Mathf.Max(pkPhys, Mathf.Abs(PhysRollDeg())); pkG = Mathf.Max(pkG, LatG()); }
                 else { over = Mathf.Max(over, Mathf.Abs(sr)); if (Mathf.Abs(sr) > 0.3f) settle = t - 2.5f; }
                 if (t >= nextT) { trace.Append(" " + sr.ToString("+0.0;-0.0")); nextT += 0.25f; }
+                if (Mathf.Abs(t - 0.75f) < step * 0.5f) WSnap(wTag + "_lane1");
+                if (Mathf.Abs(t - 2.0f) < step * 0.5f) WSnap(wTag + "_lane2");
             }
             sb.Append(who + ": W lane change 80 km/h peak " + pkG.ToString("0.00") + " g: physics roll " + pkPhys.ToString("0.00") +
                       " deg, DRAWN body " + pkShell.ToString("0.00") + " deg; after the wheel is straight it swings to " + over.ToString("0.00") +
@@ -209,7 +294,7 @@ namespace PSXRacing.EditorTools
             // ---- 6. a glancing hit: 14 m/s at 10 deg into a wall ----
             var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
             wall.name = "W wall";
-            Object.Destroy(wall.GetComponent<MeshRenderer>());
+            if (posts.Count == 0) Object.Destroy(wall.GetComponent<MeshRenderer>());
             wall.transform.position = new Vector3(xLane + 4.5f, surfaceY + 0.8f, -4000f + 60f);
             wall.transform.localScale = new Vector3(0.6f, 1.6f, 120f);
             yield return Place(-4000f, 10f, 14f);
@@ -226,6 +311,7 @@ namespace PSXRacing.EditorTools
                     pkS = Mathf.Max(pkS, sr); pkP = Mathf.Max(pkP, Mathf.Abs(PhysRollDeg()));
                     pkPitchH = Mathf.Max(pkPitchH, Mathf.Abs(ShellPitchDeg()));
                     if (sr > 0.5f) setl = t - hitT;
+                    if (Mathf.Abs(t - hitT - 0.2f) < step * 0.5f) WSnap(wTag + "_hit");
                 }
             }
             Object.Destroy(wall);
