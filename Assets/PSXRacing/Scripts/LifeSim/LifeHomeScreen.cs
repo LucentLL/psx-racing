@@ -3804,7 +3804,6 @@ namespace PSXRacing.LifeSim
                     () => OpenBench(benchCar), 14, new Color(0.26f, 0.14f, 0.34f, 1f));
             }
             ty -= 26f;
-            PlateLine(car, tx, tw, ref ty);   // PLATES-1220: the plate and CHANGE PLATE
             if (car.engineBlown)
             {
                 MenuKit.Label(body, "ENGINE", 14, new Vector2(0.5f, 1f), new Vector2(tx, ty),
@@ -3829,6 +3828,7 @@ namespace PSXRacing.LifeSim
             float gBtnW = Mathf.Min(300f, (ColW - 20f) / 3f);
             float gMid = ColL + gBtnW + 10f;
             float gRight = gMid + gBtnW + 10f;
+            float plateRowY = y;   // PLATES-1220: the plate beside the two rows of actions
             MenuKit.Button(body, away ? "NOT HERE  ·  " + CarWhere.Label(place)
                                  : driving ? "IN THIS CAR" : "GET IN  ·  switch",
                 new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(ColL, gBtnW), y),
@@ -3898,6 +3898,7 @@ namespace PSXRacing.LifeSim
                 MenuKit.Button(body, "SELL / LIST AD", new Vector2(0.5f, 1f),
                     new Vector2(MenuKit.ColLeft(gRight, gBtnW), y), new Vector2(gBtnW, 44f),
                     () => { tab = "market"; Rebuild(); }, 16);
+            PlateDoor(car, gRight + gBtnW + 10f, plateRowY, ref y);
             y -= 56f;
             }
             // THE HOUSE MENU (round COMPUTER 3): what you can DO with the car is on the first screen, under

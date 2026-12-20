@@ -303,8 +303,18 @@ namespace PSXRacing
                 new[] { new Vector2(266, 41), new Vector2(294, 46) }, new[] { new Vector2(270, 55), new Vector2(294, 52) },
                 new[] { new Vector2(294, 41), new Vector2(295, 57) },
             };
+            // climbing away to the left (its nose, the elevator, is on the left): reads as flight, not as a flat frame
+            {
+                float ang = 9f * Mathf.Deg2Rad, ca = Mathf.Cos(ang), sa = Mathf.Sin(ang);
+                for (int li = 0; li < pl.Count; li++)
+                    for (int pi = 0; pi < pl[li].Length; pi++)
+                    {
+                        var q = pl[li][pi] - new Vector2(186f, 50f);
+                        pl[li][pi] = new Vector2(186f + q.x * ca - q.y * sa, 46f + q.x * sa + q.y * ca);
+                    }
+                pl.Add(new[] { new Vector2(184f, 50f), new Vector2(188f, 49.5f) });   // the man on the wing
+            }
             StrokeLines(plane, W, H, pl, 1.6f);
-            StrokeLines(plane, W, H, new List<Vector2[]> { new[] { new Vector2(186, 56), new Vector2(190, 56) } }, 2.6f);   // the man on the wing
             // dune grass along the bottom: low dunes, tufts of blades
             for (int y = 0; y < H; y++)
                 for (int x = 0; x < W; x++)
@@ -387,7 +397,7 @@ namespace PSXRacing
             for (int i = 0; i < stk.Length; i++) if (stk[i] > 0f) { int y = i / W, x = i % W; int j = (H - 1 - y) * W + x; px[j] = Color.Lerp(px[j], new Color(0.06f, 0.06f, 0.07f), stk[i]); }
             // the characters: condensed, 2.6 in tall, stamped up from the face
             var ink = new float[W * H];
-            const float ux = 6.2f, uy = 9.2f, r = 5.6f, gap = 6f;
+            const float ux = 6.6f, uy = 9.4f, r = 4.4f, gap = 7f;
             string s = number.Length > 0 ? number : " ";
             float cwid = Text(ink, W, H, s, 0, 0, ux, uy, r, gap, false);
             float k = cwid > W - 40 ? (W - 40) / cwid : 1f;

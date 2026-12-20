@@ -17,21 +17,34 @@ namespace PSXRacing.LifeSim
         RawImage plateDraftImg;
         Text plateDraftText;
 
-        /// <summary>The car page's plate line: the plate's text and the way to change it.</summary>
-        void PlateLine(OwnedCar car, float x, float w, ref float y)
+        /// <summary>The car page's plate: beside the two rows of actions (the first screen), the plate's picture and
+        /// PLATE ABC-1234, which opens CHANGE PLATE; on a page too narrow for that, a third row under them.</summary>
+        void PlateDoor(OwnedCar car, float x, float rowY, ref float y)
         {
             if (car == null) return;
             string plate = PlateLamps.PlateOf(car);
-            float bw = Mathf.Min(220f, w * 0.5f);
-            MenuKit.Label(body, "PLATE  " + plate, 14, new Vector2(0.5f, 1f), new Vector2(x, y),
-                TextAnchor.MiddleLeft, MenuKit.Accent, w - bw - 8f, height: 26f, bold: true).raycastTarget = false;
+            float w = ColR - x;
+            bool beside = w >= 150f;
+            float bx = beside ? x : ColL, bw = beside ? w : Mathf.Min(300f, (ColW - 20f) / 3f), by = beside ? rowY : y - 52f;
             var captured = car;
-            var b = MenuKit.Button(body, "CHANGE PLATE", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColRight(x + w, bw), y),
-                new Vector2(bw, 26f), () => { garageCarId = captured.id; plateDraft = null; tab = "plate"; Rebuild(); }, 14,
+            var b = MenuKit.Button(body, "PLATE  " + plate, new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(bx, bw), by),
+                new Vector2(bw, 44f), () => { garageCarId = captured.id; plateDraft = null; tab = "plate"; Rebuild(); }, 16,
                 new Color(0.16f, 0.22f, 0.40f, 1f));
             b.gameObject.name = "Btn_CHANGE_PLATE";
             MenuKit.FitOneLine(b.GetComponentInChildren<Text>(), bw - 12f);
-            y -= 30f;
+            // the plate itself, as the car wears it
+            float ph = 44f, pw = ph * 2f;
+            float px = beside ? bx + (bw - pw) * 0.5f : bx + bw + 10f, py = beside ? by - 52f : by;
+            var go = new GameObject("PlatePicture");
+            go.transform.SetParent(body, false);
+            var ri = go.AddComponent<RawImage>();
+            ri.texture = PlateLamps.FaceTex(plate);
+            ri.raycastTarget = false;
+            var rt = ri.rectTransform;
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 1f);
+            rt.anchoredPosition = new Vector2(MenuKit.ColLeft(px, pw), py);
+            rt.sizeDelta = new Vector2(pw, ph);
+            if (!beside) y -= 52f;
         }
 
         void BuildPlate()
