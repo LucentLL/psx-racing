@@ -72,6 +72,8 @@ namespace PSXRacing
         static readonly int LensParamsId = Shader.PropertyToID("_PSXLens");
         static readonly int LensAspectId = Shader.PropertyToID("_PSXLensAspect");
         static readonly int MaskCullId = Shader.PropertyToID("_PSXMaskCull");
+        /// <summary>VIEW-1220: the mask takes the cockpit's cut (SpeedBlur.CockpitThroughGlass).</summary>
+        static readonly int MaskCabinCutId = Shader.PropertyToID("_PSXMaskCabinCut");
         static readonly int MotionReprojId = Shader.PropertyToID("_PSXMotionReproj");
         static readonly int MotionRotId = Shader.PropertyToID("_PSXMotionRot");
         static readonly int MotionProjId = Shader.PropertyToID("_PSXMotionProj");
@@ -288,6 +290,7 @@ namespace PSXRacing
             material.SetVector(FocusId, SpeedBlur.ActiveFocus);
             // The zoom's mask is drawn as it always was, both faces.
             material.SetFloat(MaskCullId, (float)CullMode.Off);
+            material.SetFloat(MaskCabinCutId, SpeedBlur.CockpitThroughGlass ? 1f : 0f);
             pass.material = material;
             pass.motion = false;
             // ...and of the player's car alone, as it always was.
@@ -347,6 +350,7 @@ namespace PSXRacing
             material.SetVector(MotionMiscId, new Vector4(taps, MotionBlurFx.DebugVelocity ? 1f : 0f,
                                                          MotionBlurFx.TapSpacingPx, MotionBlurFx.MinTaps));
             material.SetFloat(MaskCullId, (float)CullMode.Back);
+            material.SetFloat(MaskCabinCutId, SpeedBlur.CockpitThroughGlass ? 1f : 0f);
             pass.material = material;
             pass.motion = true;
             // EVERY car is masked in this mode (2026-10-16): a camera blur
