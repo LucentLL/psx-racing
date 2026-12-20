@@ -79,13 +79,26 @@ namespace PSXRacing.EditorTools
             return mask;
         }
 
-        static int CTCollapsedTris(CombineInstance ci, out float share)
+        static int CTCollapsedTris(CombineInstance ci, out float share) => CTCollapsedTris(ci, out share, out _);
+
+        /// <summary>... and <paramref name="box"/>, the area of the UV box those triangles fall in: the poplars' fault put
+        /// all of them in one sliver of the sheet (0.0016); a slot whose thin parts are merely mapped sparsely spreads them.</summary>
+        static int CTCollapsedTris(CombineInstance ci, out float share, out float box)
         {
-            share = 0f;
+            share = 0f; box = 0f;
             if (!TreeKit.Read(ci.mesh, ci.subMeshIndex, out var vv, out var tt)) return 0;
-            var mask = CTCollapsedMask(ci, vv, tt, ReadUV(ci.mesh));
-            int n = 0; foreach (bool b in mask) if (b) n++;
+            var uv = ReadUV(ci.mesh);
+            var mask = CTCollapsedMask(ci, vv, tt, uv);
+            int n = 0;
+            Vector2 lo = new Vector2(float.MaxValue, float.MaxValue), hi = new Vector2(float.MinValue, float.MinValue);
+            for (int q = 0; q < mask.Length; q++)
+            {
+                if (!mask[q]) continue;
+                n++;
+                for (int k = 0; k < 3; k++) { var u = uv[tt[q * 3 + k]]; lo = Vector2.Min(lo, u); hi = Vector2.Max(hi, u); }
+            }
             share = mask.Length > 0 ? (float)n / mask.Length : 0f;
+            if (n > 0) box = (hi.x - lo.x) * (hi.y - lo.y);
             return n;
         }
 
@@ -98,6 +111,7 @@ namespace PSXRacing.EditorTools
         {
             int fails = 0, slots = 0, smeared = 0;
             var sb = new System.Text.StringBuilder();
+            var sparse = new System.Text.StringBuilder();
             void Fail(string why) { fails++; if (fails <= 40) sb.Append("\n  FAIL ").Append(why); }
             for (int v = 0; v < list.Count; v++)
             {
@@ -121,9 +135,13 @@ namespace PSXRacing.EditorTools
                             {
                                 // a sheet on the slot, but its UVs folded flat: a smear, the owner's "without texture"
                                 // (in metres: the packs' own meshes are in their FBX units, the variant's pre scales them)
-                                int bad = CTCollapsedTris(new CombineInstance { mesh = m, subMeshIndex = s, transform = vr.pre }, out float share);
-                                smeared += bad;
-                                if (share > 0.02f) Fail($"{v} {names[v]} LOD{l} slot {s} (bark, {mat.name}): {bad} triangles ({share:P0}) with their UVs folded flat - untextured");
+                                int bad = CTCollapsedTris(new CombineInstance { mesh = m, subMeshIndex = s, transform = vr.pre }, out float share, out float box);
+                                if (share > 0.02f && box < 0.01f)
+                                {
+                                    smeared += bad;
+                                    Fail($"{v} {names[v]} LOD{l} slot {s} (bark, {mat.name}): {bad} triangles ({share:P0}) with their UVs folded into one sliver ({box:0.0000} of the sheet) - untextured");
+                                }
+                                else if (share > 0.02f) sparse.Append($"\n  (sparse, not folded: {names[v]} LOD{l} slot {s}, {share:P0} of its triangles under {CTLimbUvMin} of sheet per m2, spread over {box:0.00} of the sheet)");
                             }
                             continue;
                         }
@@ -142,8 +160,8 @@ namespace PSXRacing.EditorTools
             foreach (var mix in CTSlotMix) Fail(mix);
             CTSelfCheckFails = fails;
             CTSelfCheckLine = $"City tree kit SELF-CHECK: {list.Count} species, {slots} slots, {CTSlotMix.Count} bark slots merged from two materials, {smeared} bark triangles with folded UVs, {fails} failures -> {(fails == 0 ? "PASS" : "FAIL")}";
-            if (fails == 0) Log(CTSelfCheckLine);
-            else Debug.LogError("[CityTreeKit] " + CTSelfCheckLine + sb);
+            if (fails == 0) Log(CTSelfCheckLine + sparse);
+            else Debug.LogError("[CityTreeKit] " + CTSelfCheckLine + sb + sparse);
             return fails;
         }
 
@@ -177,6 +195,20 @@ namespace PSXRacing.EditorTools
                 return v;
             }
             finally { System.Environment.SetEnvironmentVariable("PSX_CT_LIMBSLOT", was); }
+        }
+
+        /// <summary>The self-check on the scanned poplars merged OLD (limbs in the trunk's slot) or NEW.</summary>
+        internal static string CTSelfCheckPoplars(bool limbSlot)
+        {
+            var list = new List<MeshForest.Variant>(); var names = new List<string>();
+            foreach (var p in CTPoplars)
+            {
+                var v = CTPoplarForShots(p.fbx, limbSlot, out _, out _);
+                if (v != null) { list.Add(v); names.Add(p.fbx); }
+            }
+            CTSlotMix.Clear();
+            CTSelfCheck(list, names);
+            return CTSelfCheckLine;
         }
 
         /// <summary>The self-check on the kit as it stands in the project (no build).</summary>

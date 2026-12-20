@@ -57,7 +57,12 @@ namespace PSXRacing.EditorTools
                     if (s != null) Trees(s, F(tr[1]), tr[2].Split(','));
                     Flush();
                 }
-                if (Env("FS_CHECK", "0") == "1") log.AppendLine("standing kit: " + PSXRacingBuilder.CTSelfCheckStanding());
+                if (Env("FS_CHECK", "0") == "1")
+                {
+                    log.AppendLine("standing kit: " + PSXRacingBuilder.CTSelfCheckStanding());
+                    log.AppendLine("the six Meadow poplars merged OLD: " + PSXRacingBuilder.CTSelfCheckPoplars(false));
+                    log.AppendLine("the six Meadow poplars merged NEW: " + PSXRacingBuilder.CTSelfCheckPoplars(true));
+                }
                 if (Env("FS_KIT", "0") == "1")
                 {
                     var t0 = System.DateTime.Now;
