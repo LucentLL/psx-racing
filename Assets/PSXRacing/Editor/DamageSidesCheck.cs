@@ -491,4 +491,15 @@ namespace PSXRacing.EditorTools
             }
         }
     }
+
+    /// <summary>DAMAGE-1219: the damage, damage-round-3 and LAB self-tests in one batch job.</summary>
+    public static class DamageSidesSelfTests
+    {
+        public static void Run()
+        {
+            LifeSimSelfTest.RunDamage();
+            LifeSimSelfTest.RunDamage3();
+            LifeSimSelfTest.RunLab();
+        }
+    }
 }
