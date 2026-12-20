@@ -1,3 +1,32 @@
+# JUNCTION-1219 12-19 22:21-23:35 (agent, branch `junction-1219` from mountain-nm 0131d67d = PC132; PUSHED, NOT merged, NOT built): two roads that part or join change asphalt / concrete on ONE line (`PSX_CITY_SURFJOIN`, default ON) | the owner's slide 16 | the build needs a CITY RE-BAKE
+
+**The place.** Slide 16 is the race INDEPENDENCE - WENDOVER RAMPS (`h6`, 9 gates; his log: Player-prev.log of 12-19 18:17), 250 m before checkpoint 7: East Independence eastbound just past node 3583 (3971, 1763), where the four lanes (e3521) and the two lanes of Albemarle Road (e2370) part, 90 m before their two bridges (e2301, e2310) over the street below. His eye stood at about (4035, 1737), on the white line between the two roads.
+**The fault.** A road is asphalt on the ground and concrete on structure, decided per road at its own stations. The two roads lie side by side as one pavement for 110 m and each reaches its bridge at its own station: e3521 turned to concrete at s 89, e2370 at s 111, 22.2 m out of step, and the paved strip between them changed at a third place (its own six-metre sample). That is his pale patch with the stepped edge. The yellow line in it is e3521's left edge line, which starts where the two pavements part.
+**The rule** (`Scripts/City/CityMeshes.SurfaceJoin.cs`, hooks in `CityMeshes.cs`): where two one-way pavements run the same way as ONE SURFACE (they touch, lap, or have only the paved gore strip between them: gap 4.5 m at most; heights within 0.6 m; within 20 degrees) the surface changes on one line across both: the line of the road that reaches structure first (or leaves it last). The other road wears concrete from that line to its own structure (60 m at most, `PSX_CITY_SURFJOIN_REACH`). The ribbon gets a section on the line. The strip between is cut on its host's line, and on structure it now wears its host's deck concrete with the joints in line (it wore the junction slab squeezed to the strip's width: slanted dashes). Surface only: no height, rail, parapet, deck or painted line moves. Solved once per loaded map, 38 ms, no cost per frame; while the map is still loading the rule is off (the line model reads sections then).
+**Switch:** `PSX_CITY_SURFJOIN=0` = PC132's surfaces. Baked into the tiles; LAB row `surfjoin` "SPLITS: ONE CONCRETE LINE" (built in, as `jlevel`). It is in the tile fingerprint (prefix PSX_CITY_).
+
+| whole city (`CityRefSpots.RunJunction19`, census) | OLD (PC132) | NEW |
+|---|---|---|
+| two pavements that are one surface, the line out of step 0.75 m or more | 32 pairs at 25 places | 0 |
+| ... 3 m or more | 17 pairs at 16 places | 0 |
+| ... 10 m or more | 3 (the owner's 22.2 m is the worst; I-485 16.9 m and 14.2 m) | 0 |
+| roads that take concrete to a neighbour's line | - | 35 roads, 158 m |
+
+Not counted: two-way roads, and the two directions of one freeway (a barrier stands between them).
+
+**Sheets** (EDITOR, noon, every one opened at full size; `...\scratchpad\issues1219\junction\sheets\`):
+- `slide16_eye.png` (his eye: OLD shows his stepped patch, NEW one straight line), `slide16_eye_back.png` (25 m further back: the change is hardly visible from there), `slide16_near.png` (between the roads where the yellow line starts), `slide16_high.png` and `slide16_far_end.png` (18 m up: both ends of the bridges; the dark notch at the far end is gone), `slide16_plan.png` (from above).
+- `city_i485_ramp.png` (8998, 16126) and `city_i485_deck.png` (2057, 20482): the same rule at the two next-worst places.
+
+**Still wrong in them.**
+- The yellow line still starts on the concrete, 3.3 m right of the white line, with no painted V behind it. From the node to there the right road's left lane has no line of its own; the left road's solid white edge line is the only divider. That is the line model at a split of two roads that are not ramps (no zone): not touched this round.
+- The line bends about 4 degrees where the two roads meet (each road is cut square to itself) and steps up to 0.3 m there.
+- The two roads' concrete joints are out of step with each other (each road counts its own distance). The strip between them now carries its host road's joints straight across (seen from above).
+- At I-485 (2057, 20482) a short yellow dash stands alone on the deck where the ramp begins, and striped wedges lie in the median: both are in OLD too, not touched.
+
+**Build needs:** a full CITY RE-BAKE (Scripts/City changed; the strip's change touches every gore on structure, so no short list of tiles). No scene rebuild, no kit, no new asset. RAIL-1219 needs the same bake: one bake serves both.
+**Not checked:** no play mode, no exe, no line gate, no CityAudit, no self-test; night, rain and winter looks; only 3 of the 25 places were looked at; the frame-time cost was not measured (the change adds a handful of triangles at 25 places).
+**Next:** the painted V and the lane lines at a split of two non-ramp roads (this place: n3583); one phase for the concrete joints of two roads that are one deck.
 # VERGE-1217 round 2 12-17 (`plants-1217`, PUSHED): the mountain mix, and tile -13,22
 - **Mountain mix** (c0928966): the bushes' places take his saplings and bramble; rosebay and laurel go only in noise clumps (blobs of about 8 m, more on north-facing ground). Share: 22 % at Blowing Rock, 23 % at Lake Lure. Creek sides are not used: the data was not at hand.
 - **Near the paved edge:** nothing over 1 m within 4.5 m, nothing over 0.5 m within 2.5 m. His plants stay at or below 1.15 scale and his ferns at or below 0.7 m. This runs in AddUnderstory, AddGroundCover and `StageNearEdgeLimits`, which passes over every Codex plant and ground-cover plant of the stage forest. Ground cover is shrunk in place; a woody plant that does not fit is hidden at scale ~0, so instance indices stay put.

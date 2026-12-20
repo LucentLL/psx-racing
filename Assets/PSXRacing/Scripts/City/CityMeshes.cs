@@ -3410,7 +3410,12 @@ namespace PSXRacing.City
                         float hv0 = (H.vOff + H.vDir * smp.sM) / RoadVTile, hvK = H.vDir / RoadVTile; var tHv = H.TangentAt(smp.sM); var oHv = smp.outer; var orgHv = tm.origin;
                         float Hv(Vector3 p) => hv0 + hvK * ((p.x + orgHv.x - oHv.x) * tHv.x + (p.z + orgHv.z - oHv.y) * tHv.y);
                         var layH = LineModel.LayoutOf(H); var texH = layH.tex ?? layH;
-                        float gU = 0.5f * (texH.bandLo + texH.bandHi + 1f) / texH.texW;   // a paint-free column of the host's texture
+                        // U: across the host texture's widest paint-free run at its own scale (metres off the host's edge),
+                        // held at the run's end on a strip wider than it. One column for every corner drew each texel
+                        // row as a bar across the strip.
+                        float gU0 = texH.bandLo + 0.25f, gUSpan = texH.bandHi - texH.bandLo + 0.5f, gUk = texH.W > 0.1f ? texH.texW / texH.W : 0f;
+                        var nHv = new Vector2(-tHv.y, tHv.x); float sgnHv = Vector2.Dot(smp.inner - smp.outer, nHv) >= 0f ? 1f : -1f;
+                        float Gu(Vector3 p) => (gU0 + Mathf.Clamp(sgnHv * ((p.x + orgHv.x - oHv.x) * nHv.x + (p.z + orgHv.z - oHv.y) * nHv.y) * gUk, 0f, gUSpan)) / texH.texW;
                         void GoreQuad(bool conc, Vector3 a, Vector3 b, Vector3 c, Vector3 d, float la, float lb, float arcA, float arcB)
                         {
                             bool own = conc && SurfaceJoinOn;
@@ -3418,7 +3423,7 @@ namespace PSXRacing.City
                             var gb = buckets[slot];
                             if (tm.tap != null)
                                 tm.tap.gores.Add(new RoadTap.Span { slot = slot, bucketV = gb.Count, edge = H.index, sA = arcA, sB = arcB });
-                            if (own) gb.Up(a, b, c, d, new Vector2(gU, Hv(a)), new Vector2(gU, Hv(b)), new Vector2(gU, Hv(c)), new Vector2(gU, Hv(d)));
+                            if (own) gb.Up(a, b, c, d, new Vector2(Gu(a), Hv(a)), new Vector2(Gu(b), Hv(b)), new Vector2(Gu(c), Hv(c)), new Vector2(Gu(d), Hv(d)));
                             else gb.Up(a, b, c, d, new Vector2(0f, la), new Vector2(0f, lb), new Vector2(1f, lb), new Vector2(1f, la));
                             quads++;
                         }
