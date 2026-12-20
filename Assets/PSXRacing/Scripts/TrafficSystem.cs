@@ -344,8 +344,15 @@ namespace PSXRacing
         /// drawn angle follows the one the yaw asks for (1/s).</summary>
         const float MaxSteerDeg = 32f, SteerFollow = 8f;
 
+        /// <summary>FEEL-1220: a traffic body's roll, deg per g (soft saloon band 5-7).</summary>
+        public const float TrafficRollDegPerG = 5.5f;
+        /// <summary>FEEL-1220: peak |drawn roll| of any traffic car since load (for checks).</summary>
+        public static float PeakTrafficRoll;
+
         class Car
         {
+            /// <summary>FEEL-1220 round 2: the drawn body's lean (deg) and the smoothed lateral g it follows.</summary>
+            public float leanRoll, leanG;
             public GameObject go;
             public Rigidbody rb;
             public Transform[] wheels;
@@ -1484,11 +1491,25 @@ namespace PSXRacing
             Vector3 head = fwd * Mathf.Max(c.speed, 0.5f) + right * c.latVel;
             var rot = Quaternion.LookRotation(head, Vector3.up);
             var laneRot = Quaternion.LookRotation(fwd, Vector3.up);
-            if (c.shell != null)
-                c.shell.localRotation = Quaternion.Euler(0f, Mathf.DeltaAngle(laneRot.eulerAngles.y, rot.eulerAngles.y), 0f) * c.shellRest;
             // The front wheels: the angle that makes this yaw rate at this
             // speed (tan = wheelbase x yaw rate / speed), eased.
             float yaw = rot.eulerAngles.y;
+            // FEEL-1220 round 2: traffic is not a CarController, so it had no
+            // lean at all. Its body now rolls out of a turn on an everyday
+            // saloon's gradient (TrafficRollDegPerG, the 1990s band's middle),
+            // from speed x yaw rate, eased over a body's settle (0.3 s).
+            float rollWant = 0f;
+            if (CarBodyLean.Weight && c.haveYaw && !teleport && c.speed > 0.5f)
+            {
+                float r = Mathf.DeltaAngle(c.yawWas, yaw) * Mathf.Deg2Rad / Time.fixedDeltaTime;
+                c.leanG = Mathf.Lerp(c.leanG, Mathf.Clamp(c.speed * r / 9.81f, -0.6f, 0.6f), 1f - Mathf.Exp(-Time.fixedDeltaTime / 0.15f));
+                rollWant = c.leanG * TrafficRollDegPerG;
+            }
+            c.leanRoll = Mathf.Lerp(c.leanRoll, rollWant, 1f - Mathf.Exp(-Time.fixedDeltaTime / 0.3f));
+            PeakTrafficRoll = Mathf.Max(PeakTrafficRoll, Mathf.Abs(c.leanRoll));
+            if (c.shell != null)
+                c.shell.localRotation = Quaternion.Euler(0f, Mathf.DeltaAngle(laneRot.eulerAngles.y, rot.eulerAngles.y), 0f) *
+                                        Quaternion.Euler(0f, 0f, c.leanRoll) * c.shellRest;
             if (c.haveYaw && !teleport && c.speed > 0.5f)
             {
                 float rate = Mathf.DeltaAngle(c.yawWas, yaw) * Mathf.Deg2Rad / Time.fixedDeltaTime;

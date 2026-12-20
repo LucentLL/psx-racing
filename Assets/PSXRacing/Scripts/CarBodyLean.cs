@@ -182,25 +182,61 @@ namespace PSXRacing
             // the springs made (measured 12-20, W: the Taurus at 0.5 g, physics
             // 1.20 deg, drawn 0.47). A positive z turn lifts the right sill, so
             // a right turn (load on the LEFT) wants +latG. Pitch was right.
-            float wantRoll = grounded ? Mathf.Clamp(latG, -WeightMaxG, WeightMaxG) * exR : 0f;
-            float wantPitch = grounded ? -Mathf.Clamp(longG, -WeightMaxG, WeightMaxG) * exP : 0f;
+            // ROUND 2: the DRAWN total is RollGain x the car's gradient. The
+            // physics' own roll measured 0.75-0.8 of its static gradient (tyre
+            // compliance, the bars' force cap), so "add 0.8 x" fell short of
+            // the bands; the lean now makes up the difference to the target
+            // from the physics roll the car actually has (against the road,
+            // smoothed so a kerb's jolt still shows).
+            float physNow = PhysRollToRoad();
+            physRollSm = Mathf.Lerp(physRollSm, physNow, 1f - Mathf.Exp(-dt / 0.25f));
+            float wantRoll = grounded ? Mathf.Clamp(latG, -WeightMaxG, WeightMaxG) * gR - physRollSm : 0f;
+            wantRoll = Mathf.Clamp(wantRoll, -exR * 2.5f, exR * 2.5f);
             // w^2 x (m g h / K) x dv / g = m h dv / I: the roll rate an impulse
             // through the CG gives a sprung body about its roll axis.
             if (hitLatDv != 0f) rollV += wr * wr * s.rollDegPerG * hitLatDv / 9.81f;
-            if (hitLongDv != 0f) pitchV += -wp * wp * s.pitchDegPerG * hitLongDv / 9.81f;
-            float capR = gR * WeightClampG, capP = gP * WeightClampG;
+            float capR = gR * WeightClampG;
             int n = Mathf.Clamp(Mathf.CeilToInt(dt * 240f), 1, 16);
             float h = dt / n;
             for (int k = 0; k < n; k++)
             {
                 rollV += (wr * wr * (wantRoll - roll) - 2f * s.zeta * wr * rollV) * h;
-                pitchV += (wp * wp * (wantPitch - pitch) - 2f * s.zeta * wp * pitchV) * h;
                 roll += rollV * h;
-                pitch += pitchV * h;
                 // The body's travel ends: a bump stop, not a wall of rubber.
                 if (Mathf.Abs(roll) > capR) { roll = Mathf.Sign(roll) * capR; if (rollV * roll > 0f) rollV *= -0.3f; }
-                if (Mathf.Abs(pitch) > capP) { pitch = Mathf.Sign(pitch) * capP; if (pitchV * pitch > 0f) pitchV *= -0.3f; }
             }
+        }
+
+        float physRollSm;
+        /// <summary>This frame: how far a drawn hub was held below the physics'
+        /// (a tyre the seat could not clear by lifting, m), and the seat's lift.</summary>
+        public float HubHeldM { get; private set; }
+        public float SeatLiftM { get; private set; }
+        /// <summary>The rigid body's roll against the road under it (deg, + = right side up).</summary>
+        float PhysRollToRoad()
+        {
+            Vector3 n = Vector3.zero;
+            var wc = car.wheelContacts;
+            for (int i = 0; i < wc.Length; i++) if (wc[i].grounded) n += wc[i].normal;
+            if (n.sqrMagnitude < 1e-4f) n = Vector3.up;
+            return Mathf.Asin(Mathf.Clamp(Vector3.Dot(car.transform.right, n.normalized), -1f, 1f)) * Mathf.Rad2Deg;
+        }
+
+        // ROUND 2: PITCH STAYS AS IT WAS (the owner likes the dive and squat):
+        // the old 1.2 deg/g lean through its old filters, read every frame
+        // exactly as before, whatever the roll does.
+        float oldLongG, oldPrevFwd; bool oldHave;
+        void OldPitch(float dt, float fwdV, bool grounded)
+        {
+            float aDt = Mathf.Max(dt, Time.fixedDeltaTime);
+            float raw = oldHave ? (fwdV - oldPrevFwd) / aDt / 9.81f : 0f;
+            if (oldHave && Mathf.Abs(raw) > DiscontinuityG) raw = oldLongG;
+            oldPrevFwd = fwdV; oldHave = true;
+            oldLongG = Mathf.Lerp(oldLongG, raw, 1f - Mathf.Exp(-dt / LongGTau));
+            float want = grounded ? PitchDegFor(oldLongG) : 0f;
+            float next = Mathf.Lerp(pitch, want, 1f - Mathf.Exp(-dt / PitchTau));
+            pitch = Mathf.MoveTowards(pitch, next, PitchRateDegPerSec * dt);
+            pitchV = 0f;
         }
         float prevForward;
         Vector3 prevVel;
@@ -264,6 +300,7 @@ namespace PSXRacing
             // its gradient in a steady bend). NEW reads only on frames that
             // stepped, over the time the physics actually advanced, and holds
             // the last reading between them.
+            if (Weight) OldPitch(dt, fwdV, car.anyWheelGrounded);
             if (Weight && Application.isPlaying)
             {
                 double ft = Time.fixedTimeAsDouble;
@@ -459,12 +496,15 @@ namespace PSXRacing
                 // bx is ~0 and nothing about a parked car changes.
                 if (Weight)
                 {
+                    // ROUND 2: the lift may go as far as the seat's own limit
+                    // (SeatRideMax): the body rises off its unloaded side as it
+                    // rolls, the loaded arch kept just clear of its tyre.
                     float lo = 0f, hi = 1f;
-                    if (NeedLift(0f, bx, bz, cx, cz) > SeatLiftForRoll)
+                    if (NeedLift(0f, bx, bz, cx, cz) > SeatRideMax)
                         for (int it = 0; it < 10; it++)
                         {
                             float mid = 0.5f * (lo + hi);
-                            if (NeedLift(mid, bx, bz, cx, cz) > SeatLiftForRoll) lo = mid; else hi = mid;
+                            if (NeedLift(mid, bx, bz, cx, cz) > SeatRideMax) lo = mid; else hi = mid;
                         }
                     else hi = 0f;
                     bx *= hi;
@@ -486,6 +526,7 @@ namespace PSXRacing
             bodyRoot.localRotation = turn * yaw;
 
             // Each drawn hub under its own arch, as the shell now stands.
+            float held = 0f;
             for (int i = 0; i < 4; i++)
             {
                 if (!seatHas[i]) continue;
@@ -495,8 +536,11 @@ namespace PSXRacing
                 var t = car.wheelHubs[i];
                 Vector3 lp = t.localPosition;
                 lp.y = Mathf.Min(car.PhysicsHubY(i), limit);
+                held = Mathf.Max(held, car.PhysicsHubY(i) - lp.y);
                 t.localPosition = lp;
             }
+            HubHeldM = held;
+            SeatLiftM = lift;
             return true;
         }
     }
