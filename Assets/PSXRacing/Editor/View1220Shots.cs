@@ -29,7 +29,7 @@ namespace PSXRacing.EditorTools
             var t = player.transform;
             OnStraight(t);
             bool blurWas = SpeedBlur.CockpitThroughGlass, hudWas = RaceHUD.CleanCockpitHud, dmgWas = DamageLook.ReplayInTime;
-            try { Damage(cam, player, outDir); }
+            if (System.Environment.GetEnvironmentVariable("PSX_V1220_SKIPDMG") != "1") try { Damage(cam, player, outDir); }
             catch (System.Exception e) { Debug.LogError("[View1220] damage FAILED " + e); }
             try { Cockpit(cam, player, outDir); }
             catch (System.Exception e) { Debug.LogError("[View1220] cockpit FAILED " + e); }
@@ -125,10 +125,11 @@ namespace PSXRacing.EditorTools
             if (hud != null && hud.tank == null) hud.tank = player.GetComponent<FuelTank>();
             var updateCity = typeof(RaceHUD).GetMethod("UpdateCity", Any);
 
-            foreach (var (hourName, hour) in new[] { ("noon", TimeOfDay.Noon), ("night", TimeOfDay.Night) })
+            foreach (var (hourName, hour) in new[] { ("noon", TimeOfDay.Noon), ("dusk", TimeOfDay.Dusk) })
             {
                 if (globals != null && globals.sun != null) { TimeOfDay.Apply(hour, globals.sun); globals.Apply(); }
-                PSXScreenshotTool.SetNightGlow(hour == TimeOfDay.Night);
+                PSXScreenshotTool.SetNightGlow(hour != TimeOfDay.Noon);
+                foreach (var lights in Object.FindObjectsByType<CarLights>(FindObjectsInactive.Exclude)) lights.PreviewBuild(hour != TimeOfDay.Noon);
                 foreach (var (tag, on) in new[] { ("old", false), ("new", true) })
                 {
                     SpeedBlur.CockpitThroughGlass = on;
