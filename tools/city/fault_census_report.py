@@ -120,6 +120,14 @@ def main():
         changed = [k for k in common if abs(a[k]["score"] - b[k]["score"]) > 0.05]
         better = sum(1 for k in changed if b[k]["score"] < a[k]["score"])
         out.append("places whose score moved: %d (%d better, %d worse in %s)" % (len(changed), better, len(changed) - better, tag2))
+        ta = sum(a[k]["tris"] for k in common)
+        tb = sum(b[k]["tris"] for k in common)
+        out.append("driving-surface triangles inside the places' discs: %s %d, %s %d (%+.1f%%)" % (tag, ta, tag2, tb, 100.0 * (tb - ta) / max(1, ta)))
+        for kd in KINDS:
+            ka = sum(a[k]["tris"] for k in common if a[k]["kind"] == kd)
+            kb = sum(b[k]["tris"] for k in common if a[k]["kind"] == kd)
+            if ka > 0:
+                out.append("  %-12s %9d -> %9d (%+.1f%%)" % (kd, ka, kb, 100.0 * (kb - ka) / ka))
         out.append("")
         out.append("the 15 that got worse most:")
         for k in sorted(changed, key=lambda k: a[k]["score"] - b[k]["score"])[:15]:

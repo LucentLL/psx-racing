@@ -419,7 +419,7 @@ namespace PSXRacing.EditorTools
                     int id2 = nb == 0 ? idx + 1 : idx + N; if (fcLay[id2] == 0) continue;
                     int ka = fcTriAt[idx], kb = fcTriAt[id2]; if (ka == kb) continue;
                     var ta = fcTris[ka]; var tb = fcTris[kb];
-                    if (ta.surf != tb.surf) f1pts.Add(new Vector2(Cx(i) + (nb == 0 ? c * 0.5f : 0f), Cz(j) + (nb == 1 ? c * 0.5f : 0f)));
+                    if (ta.surf != tb.surf && !ta.narrow && !tb.narrow) f1pts.Add(new Vector2(Cx(i) + (nb == 0 ? c * 0.5f : 0f), Cz(j) + (nb == 1 ? c * 0.5f : 0f)));
                     if (fcPaint[idx] == 0 && fcPaint[id2] == 0 && ta.frame && tb.frame && ta.slot != tb.slot && !ta.narrow && !tb.narrow)
                     {
                         float da = Mathf.Abs(ta.ang - tb.ang); if (da > Mathf.PI * 0.5f) da = Mathf.PI - da;
