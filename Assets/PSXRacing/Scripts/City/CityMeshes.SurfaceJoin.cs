@@ -25,6 +25,10 @@ namespace PSXRacing.City
     public static partial class CityMeshes
     {
         public static bool SurfaceJoinOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SURFJOIN") != "0";
+        /// <summary>(round 2) The joined line runs straight across both roads (PSX_CITY_SURFJOIN_SKEW=0: each road cut square to itself, round 1).</summary>
+        public static bool SurfJoinSkewOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SURFJOIN_SKEW") != "0";
+        /// <summary>Tools: solve again (after a switch of this rule was flipped in the process).</summary>
+        public static void SurfJoinReset() { lock (sjLock) { sjMap = null; sjExtra = null; } }
         /// <summary>The furthest a road's concrete is carried back to its neighbour's line (m).</summary>
         public static float SurfJoinReachM = float.TryParse(System.Environment.GetEnvironmentVariable("PSX_CITY_SURFJOIN_REACH"), NumberStyles.Float, CultureInfo.InvariantCulture, out float sjr) ? sjr : 60f;
         /// <summary>Lines closer than this are one line already (m).</summary>
@@ -44,6 +48,21 @@ namespace PSXRacing.City
         static CityMap sjMap;
         static Dictionary<int, List<Vector2>> sjExtra;                 // edge -> extra concrete ranges (x = s0, y = s1), merged
         static readonly object sjLock = new object();
+        /// <summary>(round 2) edge -> the sections that lie along a neighbour's line: s, and the section's left normal there.</summary>
+        static Dictionary<int, List<(float s, Vector2 left)>> sjSkew = new Dictionary<int, List<(float, Vector2)>>();
+
+        /// <summary>(round 2) The section of e at s is the join of two roads' change lines: its left normal is the leading
+        /// road's, so the line runs straight across both (it bent by the angle between the roads and stepped up to 0.3 m).</summary>
+        static bool SjSkewNormal(CityMap map, CityMap.Edge e, float s, out Vector2 left)
+        {
+            left = default;
+            if (!SurfaceJoinOn || !SurfJoinSkewOn || map == null || map != CityMap.Loaded) return false;
+            if (e.index < 0 || e.index >= map.edges.Length || map.edges[e.index] != e) return false;
+            SjRanges(map);
+            if (!sjSkew.TryGetValue(e.index, out var l)) return false;
+            foreach (var (si, n) in l) if (Mathf.Abs(si - s) < 0.02f) { left = n; return true; }
+            return false;
+        }
 
         /// <summary>The edge's spans on structure, merged (x = s0, y = s1).</summary>
         static void SjStructure(CityMap.Edge e, List<Vector2> into)
@@ -111,11 +130,20 @@ namespace PSXRacing.City
             var segs = new HashSet<int>(); var seen = new HashSet<int>();
             var path = new List<(int edge, float s0, float s1)>(4);
             var pairKey = new HashSet<long>();
+            var skew = new Dictionary<int, List<(float s, Vector2 left)>>();
+            bool SkewAt(int edge, float s, out Vector2 n)
+            {
+                n = default;
+                if (!skew.TryGetValue(edge, out var l)) return false;
+                foreach (var (si, ni) in l) if (Mathf.Abs(si - s) < 0.02f) { n = ni; return true; }
+                return false;
+            }
 
             for (int pass = 1; pass <= 4 && dirty.Count > 0; pass++)
             {
                 var todo = new List<int>(dirty); todo.Sort(); dirty.Clear();
                 var add = new List<(int edge, float s0, float s1)>();
+                var addSkew = new List<(int edge, float s, Vector2 left)>();
                 foreach (int ai in todo)
                 {
                     var A = map.edges[ai];
@@ -160,6 +188,14 @@ namespace PSXRacing.City
                                 float m = d < 1e-3f ? 0f : Mathf.Clamp(0.5f * (extA + (d - extB)), 0f, d);
                                 var J = d < 1e-3f ? pA : pA + v * (m / d);
                                 CityElevation.ProjectOn(B, J, out float sB);
+                                // (round 2) ...ON A's line: where B's centre line crosses the line through pA along A's section
+                                var nAeff = SkewAt(ai, sA, out var nSk) ? nSk : rA; var tAeff = new Vector2(nAeff.y, -nAeff.x);
+                                for (int it = 0; it < 5 && SurfJoinSkewOn; it++)
+                                {
+                                    float fq = Vector2.Dot(B.PointAt(sB) - pA, tAeff), dq = Vector2.Dot(B.TangentAt(sB), tAeff);
+                                    if (Mathf.Abs(dq) < 0.5f) break;
+                                    sB = Mathf.Clamp(sB - fq / dq, 0f, B.length);
+                                }
                                 if (Conc(B, sB + dirA * 0.06f) || Conc(B, sB)) continue;                   // B wears concrete there already
                                 // B's own structure, on along the concrete's side
                                 path.Clear();
@@ -195,9 +231,20 @@ namespace PSXRacing.City
                                 long key = ((long)Mathf.Min(ai, bi) << 34) ^ ((long)Mathf.Max(ai, bi) << 8) ^ (dirA > 0 ? 1L : 2L);
                                 if (pairKey.Add(key))
                                     SurfJoinPairs.Add(new SurfJoinPair { a = ai, b = bi, sA = sA, sB = sB, stepM = gone, gapM = gap, at = J, joined = join, pass = pass });
-                                if (join) add.AddRange(path);
+                                if (join)
+                                {
+                                    add.AddRange(path);
+                                    var tBs = B.TangentAt(sB); var lB = new Vector2(-tBs.y, tBs.x);
+                                    if (SurfJoinSkewOn && sB > 0.3f && sB < B.length - 0.3f) addSkew.Add((bi, sB, Vector2.Dot(nAeff, lB) >= 0f ? nAeff : -nAeff));
+                                }
                             }
                         }
+                }
+                foreach (var (edge, s, left) in addSkew)
+                {
+                    if (!skew.TryGetValue(edge, out var ls)) skew[edge] = ls = new List<(float, Vector2)>(2);
+                    bool have = false; foreach (var q in ls) if (Mathf.Abs(q.s - s) < 0.02f) { have = true; break; }
+                    if (!have) ls.Add((s, left));
                 }
                 foreach (var (edge, s0, s1) in add)
                 {
@@ -211,6 +258,7 @@ namespace PSXRacing.City
                     if (now > was + 0.05f) dirty.Add(edge);
                 }
             }
+            sjSkew = skew;
             SjEdges = extra.Count;
             foreach (var kv in extra)
             {

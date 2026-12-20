@@ -130,6 +130,7 @@ namespace PSXRacing.City
             PocketMarks(map, t);
             MeasureMarks(map, t);   // (road-surface round 2) a measured edge's fitted and picked paint
             NoseMarks(map, t);
+            ForkGoreMarks(map, t);   // (JUNCTION-1219 round 2) the painted gore at a split of two roads that are not ramps
             float t2 = (float)sw.Elapsed.TotalMilliseconds;
             YieldMarks(map, t);
             // round J (J3): a split junction's inner road is inside the box - no arrow, no lane-use line on it

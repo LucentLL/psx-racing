@@ -4219,6 +4219,8 @@ namespace PSXRacing.City
             widen = 1f;
             // the medians pass round 2: a refuge carriageway is cut square to its island's axis
             if (LineModel.SectionNormal(e, s, out var nL)) return nL;
+            // (JUNCTION-1219 round 2) one pavement, one change line: the section on that line lies ALONG the line
+            if (SjSkewNormal(map, e, s, out var nJ)) return nJ;
             Vector2 tan;
             int seg = e.SegmentAt(s, out float t);
             bool atVertexA = seg > 0 && t < 1e-3f;

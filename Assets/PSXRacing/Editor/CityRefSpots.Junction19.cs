@@ -67,6 +67,11 @@ namespace PSXRacing.EditorTools
                         log.AppendLine(string.Format(inv, "  e{0} s {1:0} | e{2} s {3:0}: {4:0.0} m out of step, gap {5:0.0} m, at ({6:0}, {7:0}) {8}{9}", p.a, p.sA, p.b, p.sB, p.stepM, p.gapM, p.at.x, p.at.y, map.edges[p.a].name, p.joined ? "" : "  LEFT (beyond the reach)"));
                     foreach (var p in pairs.Where(q => (q.at - new Vector2(4040f, 1735f)).sqrMagnitude < 150f * 150f))
                         log.AppendLine(string.Format(inv, "  THE OWNER'S PLACE: e{0} s {1:0.0} | e{2} s {3:0.0}: {4:0.0} m out of step, gap {5:0.0} m, at ({6:0.0}, {7:0.0}), pass {8}, joined {9}", p.a, p.sA, p.b, p.sB, p.stepM, p.gapM, p.at.x, p.at.y, p.pass, p.joined));
+                    // (round 2) the painted gores at splits of two non-ramp roads
+                    CityMeshes.EnsureMarks(map, trims);
+                    log.AppendLine($"FORK GORES (splits of two one-way roads, neither a ramp): {CityMeshes.FgSplits} splits found, {CityMeshes.FgPainted} painted ({CityMeshes.FgGoreM:0} m of gore, {CityMeshes.FgChevrons} chevrons); left: " + string.Join("; ", CityMeshes.FgLeft.Select(kv => kv.Value + " " + kv.Key)));
+                    File.WriteAllLines(Path.Combine(dir, "j19_forkgores_" + tag + ".tsv"), CityMeshes.FgLog);
+                    foreach (var s in CityMeshes.FgLog.Where(q => q.StartsWith("n3583"))) log.AppendLine("  " + s);
                     foreach (int ei in new[] { 3521, 2370, 13593 })
                     {
                         var e = map.edges[ei]; var sb = new StringBuilder($"  e{ei} stations:");
@@ -77,9 +82,12 @@ namespace PSXRacing.EditorTools
                 if (phases.Contains("frames"))
                 {
                     Noon();
-                    foreach (bool on in new[] { true, false })
+                    bool forkOn = CityMeshes.ForkGoreOn, skewOn = CityMeshes.SurfJoinSkewOn;
+                    foreach (int state in new[] { 2, 1, 0 })   // NEW, round 1 (one concrete line, the old paint), OLD
                     {
-                        CityMeshes.SurfaceJoinOn = on;
+                        bool on = state > 0;
+                        CityMeshes.SurfaceJoinOn = on; CityMeshes.ForkGoreOn = state == 2 && forkOn; CityMeshes.SurfJoinSkewOn = state == 2 && skewOn;
+                        CityMeshes.SurfJoinReset(); CityMeshes.ResetMarks();
                         foreach (var item in (System.Environment.GetEnvironmentVariable("PSX_J19_EYES") ?? "").Split(new[] { ';' }, System.StringSplitOptions.RemoveEmptyEntries))
                         {
                             var f = item.Split(','); var ep = new Vector2(float.Parse(f[1], inv), float.Parse(f[2], inv)); var lp = new Vector2(float.Parse(f[3], inv), float.Parse(f[4], inv));
@@ -87,12 +95,12 @@ namespace PSXRacing.EditorTools
                             float Gy(Vector2 q) => map.NearestRoadPoint(q, 12f, false, out int ei, out float s, out float dd) && dd < map.edges[ei].width * 0.5f + 0.5f ? map.edges[ei].YAt(s) : CityMeshes.SharedGroundAt(map, trims, bld, q.x, q.y);
                             var eye = new Vector3(ep.x, Gy(ep) + up, ep.y); var lk = new Vector3(lp.x, Gy(lp) + lu, lp.y);
                             world.EnsureRing(eye, 1);
-                            ShootW(dir, f[0] + (on ? "_new" : "_old"), eye, Quaternion.LookRotation(lk - eye), ortho, 1920, 1080);
+                            ShootW(dir, f[0] + (state == 2 ? "_new" : state == 1 ? "_r1" : "_old"), eye, Quaternion.LookRotation(lk - eye), ortho, 1920, 1080);
                             world.DropAll();
-                            if (on) log.AppendLine(string.Format(inv, "  frame {0}: eye ({1:0.0}, {2:0.00}, {3:0.0})", f[0], eye.x, eye.y, eye.z));
+                            if (state == 2) log.AppendLine(string.Format(inv, "  frame {0}: eye ({1:0.0}, {2:0.00}, {3:0.0})", f[0], eye.x, eye.y, eye.z));
                         }
                     }
-                    CityMeshes.SurfaceJoinOn = ruleOn;
+                    CityMeshes.SurfaceJoinOn = ruleOn; CityMeshes.ForkGoreOn = forkOn; CityMeshes.SurfJoinSkewOn = skewOn; CityMeshes.SurfJoinReset(); CityMeshes.ResetMarks();
                 }
                 log.AppendLine("J19 OK");
             }
