@@ -156,6 +156,7 @@ namespace PSXRacing.EditorTools
             var rows = new StringBuilder();
             var log = new StringBuilder("[PlateLampProbe] plates:\n");
             int okN = 0, all = 0;
+            PlateLamps.Measured = new Dictionary<string, Vector4>();
             foreach (var m in CarModelLibrary.Models)
             {
                 var def = CarModelLibrary.Load(m.key);
@@ -163,6 +164,7 @@ namespace PSXRacing.EditorTools
                 all++;
                 if (!PlateOf(def, out var p, out var nn, out string how)) { log.AppendLine($"  {def.key,-24} -- {how}"); continue; }
                 okN++;
+                PlateLamps.Measured[def.key] = new Vector4(p.y, p.z, nn.y, nn.z);
                 log.AppendLine($"  {def.key,-24} y {p.y:0.00} z {p.z:0.00} n {nn.y:0.00},{nn.z:0.00}  tail lamp y {def.tailLamp.y:0.00}  {how}");
                 rows.AppendLine(string.Format(inv, "            {{ \"{0}\", new Vector4({1:0.000}f, {2:0.000}f, {3:0.000}f, {4:0.000}f) }},",
                     def.key, p.y, p.z, nn.y, nn.z));
@@ -318,6 +320,13 @@ namespace PSXRacing.EditorTools
             System.Environment.SetEnvironmentVariable("PSX_LAMP_EYES", "1");
             System.Environment.SetEnvironmentVariable("PSX_LAMP_NIGHT", "1");
             CarLampPreview.Capture();
+        }
+
+        /// <summary>Everything in one editor job: probe, measure (in memory for the shots), pictures.</summary>
+        public static void All()
+        {
+            try { Run(); } catch (System.Exception e) { Debug.LogError("[CARS1219] run threw " + e); }
+            Shots();
         }
 
         /// <summary>One job: the pop-up probe, then the plates.</summary>

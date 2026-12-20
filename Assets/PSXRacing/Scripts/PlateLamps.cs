@@ -25,9 +25,14 @@ namespace PSXRacing
 
         /// <summary>The plate's centre and outward normal in the car's frame, from the table; false if the shell was
         /// not measured.</summary>
+        /// <summary>TOOLS: a fresh measurement (PlateLampProbe.Measure) read before the compiled table, so one editor
+        /// job can measure and shoot.</summary>
+        public static System.Collections.Generic.Dictionary<string, Vector4> Measured;
+
         public static bool For(string key, out Vector3 pos, out Vector3 normal)
         {
-            if (!string.IsNullOrEmpty(key) && Table.TryGetValue(key, out var v))
+            Vector4 v = default;
+            if (!string.IsNullOrEmpty(key) && ((Measured != null && Measured.TryGetValue(key, out v)) || Table.TryGetValue(key, out v)))
             {
                 pos = new Vector3(0f, v.x, v.y);
                 normal = new Vector3(0f, v.z, v.w).normalized;
