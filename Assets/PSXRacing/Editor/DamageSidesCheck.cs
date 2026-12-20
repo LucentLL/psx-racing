@@ -47,6 +47,7 @@ namespace PSXRacing.EditorTools
         readonly StringBuilder rep = new StringBuilder();
         int fails, failsOld;
         string shotDir;
+        static Camera shotCam;
 
         static float[] Low() { var d = new float[DamageModel.Dice]; for (int i = 0; i < d.Length; i++) d[i] = 0.1f; return d; }
 
@@ -81,7 +82,11 @@ namespace PSXRacing.EditorTools
 
         IEnumerator Body()
         {
-            for (int i = 0; i < 25; i++) yield return null;
+            for (int i = 0; i < 5; i++) yield return null;
+            // the play frames draw nothing (a stage at BelowNormal beside other jobs ran ~0.3 fps): the shots render on demand
+            shotCam = Camera.main;
+            foreach (var cam in Camera.allCameras) cam.enabled = false;
+            Debug.Log("[DmgSides] started, camera " + (shotCam != null ? shotCam.name : "NONE"));
             shotDir = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Screenshots", "dmgsides");
             Directory.CreateDirectory(shotDir);
             applier = DebugCarOps.LiveApplier();
@@ -120,7 +125,9 @@ namespace PSXRacing.EditorTools
                 s.activeCar = owned.id;
                 RaceHandoff.CarId = owned.id;
                 applier.SwapCar();
-                for (int f = 0; f < 10; f++) yield return null;
+                for (int f = 0; f < 4; f++) yield return null;
+                if (shotCam == null) shotCam = Camera.main;
+                foreach (var cam in Camera.allCameras) cam.enabled = false;
                 car = RaceManager.Instance != null ? RaceManager.Instance.playerCar : car;
                 resp = car.GetComponent<CollisionResponder>();
                 rb = car.GetComponent<Rigidbody>();
@@ -202,7 +209,7 @@ namespace PSXRacing.EditorTools
             rb.angularVelocity = Vector3.zero;
             still = true;
             L.Flush();
-            for (int i = 0; i < 20; i++) yield return null;   // DamageLook reads every 0.2 s
+            for (int i = 0; i < 3; i++) yield return null;   // DamageLook reads every 0.2 s (a slow frame is 0.2 s and more)
 
             var look = DamageLook.Read(null, L);
             string incs = string.Join(" ; ", L.incidents.Where(i => i.outcome.Any || i.kind == DamageModel.KWheel).Select(Show));
@@ -211,6 +218,7 @@ namespace PSXRacing.EditorTools
             Where(look, k, out shows, out near, out far);
             bool ok = near && !far;
             if (!ok) { if (on) fails++; else failsOld++; }
+            Debug.Log("[DmgSides] " + tag + " " + Dir[k] + " " + (on ? "new" : "old") + " " + (ok ? "ok" : "FAIL"));
             rep.AppendLine("  " + tag + " | from " + DirWord[k] + " | " + (on ? "NEW" : "OLD") + " | " + (incs.Length > 0 ? incs : "(none)") +
                            " | shows: " + (shows.Count > 0 ? string.Join(", ", shows) : "nothing") +
                            " | " + (ok ? "ok" : (!near ? "NOTHING WHERE STRUCK" : "") + (far ? " SHOWS ON THE FAR SIDE" : "")));
@@ -273,7 +281,7 @@ namespace PSXRacing.EditorTools
 
         static void Shoot(Vector3 eye, Vector3 look, string path)
         {
-            var cam = Camera.main;
+            var cam = shotCam;
             if (cam == null) return;
             var rt = RenderTexture.GetTemporary(640, 400, 24);
             var was = cam.targetTexture;
