@@ -83,6 +83,7 @@ namespace PSXRacing
         float roll, pitch;
         float rollV, pitchV;
         bool hitPending;
+        double lastFixedTime = -1.0;
         float longG, latG;
 
         // ---- FEEL-1220: WEIGHT YOU CAN SEE (owner 12-20) --------------------
@@ -257,6 +258,21 @@ namespace PSXRacing
             // then throw away as a collision. Slower than 60 Hz the frame IS
             // the interval and dt is right. Max of the two is correct in both.
             float aDt = Mathf.Max(dt, Time.fixedDeltaTime);
+            // FEEL-1220: ...but a frame with NO physics step reads a difference
+            // of zero, and the filter averaged those in: at 120 fps over 60 Hz
+            // physics every g read HALF (measured 12-20: the lean sat at half
+            // its gradient in a steady bend). NEW reads only on frames that
+            // stepped, over the time the physics actually advanced, and holds
+            // the last reading between them.
+            if (Weight && Application.isPlaying)
+            {
+                double ft = Time.fixedTimeAsDouble;
+                if (havePrev && ft == lastFixedTime) { SprungBody(dt, car.anyWheelGrounded, 0f, 0f); PoseShell(); return; }
+                float stepT = (float)(ft - lastFixedTime);
+                lastFixedTime = ft;
+                if (stepT > 0f && stepT < 0.25f) aDt = stepT;
+                else havePrev = false;
+            }
             Vector3 accel = havePrev ? (vel - prevVel) / aDt : Vector3.zero;
             prevVel = vel;
             float rawLatG = Vector3.Dot(accel, transform.right) / 9.81f;
@@ -285,8 +301,9 @@ namespace PSXRacing
             if (havePrev && Mathf.Abs(rawLongG) > DiscontinuityG) rawLongG = longG;
             prevForward = fwdV;
             havePrev = true;
-            latG = Mathf.Lerp(latG, rawLatG, 1f - Mathf.Exp(-dt / (Weight ? WeightGTau : LatGTau)));
-            longG = Mathf.Lerp(longG, rawLongG, 1f - Mathf.Exp(-dt / (Weight ? WeightGTau : LongGTau)));
+            float gDt = Weight && Application.isPlaying ? aDt : dt;
+            latG = Mathf.Lerp(latG, rawLatG, 1f - Mathf.Exp(-gDt / (Weight ? WeightGTau : LatGTau)));
+            longG = Mathf.Lerp(longG, rawLongG, 1f - Mathf.Exp(-gDt / (Weight ? WeightGTau : LongGTau)));
 
             // Airborne there is nothing to lean against; let it settle flat.
             bool grounded = car.anyWheelGrounded;
@@ -306,7 +323,11 @@ namespace PSXRacing
                 pitch = Mathf.MoveTowards(pitch, nextPitch, PitchRateDegPerSec * dt);
                 rollV = pitchV = 0f;
             }
+            PoseShell();
+        }
 
+        void PoseShell()
+        {
             // Lean in CAR space, then the model's own yaw underneath it, so the
             // shell rolls about the car's nose-to-tail line whichever way the
             // pack happened to export it facing.
@@ -331,6 +352,19 @@ namespace PSXRacing
         // little less at the corner that is full. Anything past
         // SeatRideMax (a kerb stepping a wheel up 15 cm in one tick) is held
         // by keeping the drawn hub under its arch instead.
+
+        /// <summary>FEEL-1220: how far the seat may lift the shell to keep a
+        /// cornering roll before it tilts the shell back instead (m).</summary>
+        const float SeatLiftForRoll = 0.025f;
+
+        /// <summary>The lift every arch needs with the roll slope scaled by s.</summary>
+        float NeedLift(float s, float bx, float bz, float cx, float cz)
+        {
+            float a = 0f;
+            for (int i = 0; i < 4; i++)
+                if (seatHas[i]) a = Mathf.Max(a, seatNeed[i] - s * bx * (seatArm[i].x - cx) - bz * (seatArm[i].z - cz));
+            return a;
+        }
 
         /// <summary>Paint-to-tyre gap the seat keeps (m).</summary>
         const float SeatMargin = 0.002f;
@@ -416,10 +450,25 @@ namespace PSXRacing
                 }
                 float bx = sxx > 1e-6f ? sxd / sxx : 0f, bz = szz > 1e-6f ? szd / szz : 0f;
                 // FEEL-1220: with the body's weight on, a tyre that reaches its
-                // arch in a corner LIFTS the shell rather than tilting it back
-                // level - the counter-tilt took the roll straight back out. (Side
-                // to side the shells are symmetric, so at rest bx is ~0 anyway.)
-                if (Weight) bx = 0f;
+                // arch in a corner LIFTS the shell (up to SeatLiftForRoll) before
+                // the seat tilts it back level - the counter-tilt took the roll
+                // straight back out. Only past that lift does it tilt, as little
+                // as keeps the lift there (measured 12-20: a pure lift was 5 cm
+                // on the Taurus at 0.8 g; the shells' arches are tighter than a
+                // real car's). Side to side the shells are symmetric, so at rest
+                // bx is ~0 and nothing about a parked car changes.
+                if (Weight)
+                {
+                    float lo = 0f, hi = 1f;
+                    if (NeedLift(0f, bx, bz, cx, cz) > SeatLiftForRoll)
+                        for (int it = 0; it < 10; it++)
+                        {
+                            float mid = 0.5f * (lo + hi);
+                            if (NeedLift(mid, bx, bz, cx, cz) > SeatLiftForRoll) lo = mid; else hi = mid;
+                        }
+                    else hi = 0f;
+                    bx *= hi;
+                }
                 float a = mean, top = 0f;
                 for (int i = 0; i < 4; i++)
                     if (seatHas[i])
