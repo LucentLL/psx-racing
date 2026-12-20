@@ -147,12 +147,12 @@ Shader "PSX/Cabin"
             // material by CockpitModel.PrintBoxes: centre and half size in UV, a negative half width an
             // ellipse. On a mirrored draw each print is turned about its own centre, so it reads right
             // and stays on its knob.
-            float4 _CabPrint[8];
+            float4 _CabPrint[12];
             float _CabPrintN;
             float _CabPrintFlip;
             float2 CabPrintUV(float2 uv)
             {
-                [unroll] for (int k = 0; k < 8; k++)
+                [unroll] for (int k = 0; k < 12; k++)
                 {
                     if (k < (int)_CabPrintN)
                     {

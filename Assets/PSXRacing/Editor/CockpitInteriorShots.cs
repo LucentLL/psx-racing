@@ -141,6 +141,7 @@ namespace PSXRacing.EditorTools
             foreach (bool rhd in new[] { false, true })
             {
                 DriveSide.Override = rhd;
+                PSXScreenshotTool.HeightOverride = 1080;
                 PSXScreenshotTool.AspectOverride = 16f / 9f;
                 if (car != null) { car.currentRPM = 2400f; car.speedKmh = 50f; }
                 if (cv != null) cv.PreviewShow(true);
@@ -162,14 +163,18 @@ namespace PSXRacing.EditorTools
                 cam.fieldOfView = ChaseCamera.FOVFor(ChaseCamera.View.Cockpit, 58f, 0f, 1f, 16f / 9f);
                 cam.nearClipPlane = CockpitInterior.NearClipFor(ci.Current.scale, 0f);
                 PSXScreenshotTool.ShotAs(cam, $"cockpit1219_{tag}_{side}_eye", pos, rot);
-                // the knobs and the radio from the same eye (plate centre, model frame, mirrored with the model)
+                // the knobs and the radio from the same eye (plate centre, model frame, mirrored with the model);
+                // the wheel and hands hidden: the left arm crosses the stack from an RHD seat
+                ci.Show(true, false);
                 Vector3 aim = ci.Model.TransformPoint(new Vector3(-0.10f, 0.47f, 0.46f));
                 rot = Quaternion.LookRotation(aim - pos, t.up);
                 cam.fieldOfView = 17f;
                 PSXScreenshotTool.ShotAs(cam, $"cockpit1219_{tag}_{side}_knobs", pos, rot);
-                Debug.Log($"[Cockpit1219] {tag} {side}: cabin {(ci.RHD ? "RHD" : "LHD")} model scale {ci.Model.lossyScale} prints {CockpitModel.PrintsReadRight}");
+                Debug.Log($"[Cockpit1219] {tag} {side}: cabin {(ci.RHD ? "RHD" : "LHD")} model scale {ci.Model.lossyScale} prints {CockpitModel.PrintsReadRight} " +
+                          $"labels turned {CockpitModel.LabelsTurnedCount} cabin mesh {ci.Model.GetComponentInChildren<MeshFilter>().sharedMesh.name}");
             }
             DriveSide.Override = null;
+            PSXScreenshotTool.HeightOverride = 0;
             PSXScreenshotTool.AspectOverride = 0f;
             if (ci != null) ci.HideShell(false);
             if (cv != null) cv.PreviewShow(false);
