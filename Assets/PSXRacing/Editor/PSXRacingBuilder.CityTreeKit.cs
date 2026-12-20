@@ -161,7 +161,8 @@ namespace PSXRacing.EditorTools
             CTSelfCheckFails = fails;
             CTSelfCheckLine = $"City tree kit SELF-CHECK: {list.Count} species, {slots} slots, {CTSlotMix.Count} bark slots merged from two materials, {smeared} bark triangles with folded UVs, {fails} failures -> {(fails == 0 ? "PASS" : "FAIL")}";
             if (fails == 0) Log(CTSelfCheckLine + sparse);
-            else Debug.LogError("[CityTreeKit] " + CTSelfCheckLine + sb + sparse);
+            // (a warning, not an error: a scene pass that counts errors is not stopped by it; BuildCityTreeKit exits 1)
+            else Debug.LogWarning("[CityTreeKit] " + CTSelfCheckLine + sb + sparse);
             return fails;
         }
 

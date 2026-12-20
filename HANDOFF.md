@@ -4,7 +4,7 @@
   open chunk edge); lifted and cut by the crown pattern, a skirt stood as a flat grey wall with vertical streaks over the ridge.
   Now the shells leave out the skirt triangles (10,368 at Blue Ridge and Mt Mitchell), and PSX/Lit folds a shell chunk away only
   WHOLE (each vertex carries its chunk's centre and radius in UV2): the old per-vertex fold could drag a triangle across the
-  rise/reach edge to the mesh origin. LAB row `farcrownwhole` "FAR RIDGES: NO SHEETS" (World, PC, live, default NEW; env
+  rise/reach edge to the mesh origin (a CPU count found 0 such triangles from his eye: the sheets he saw were the skirts). LAB row `farcrownwhole` "FAR RIDGES: NO SHEETS" (World, PC, live, default NEW; env
   `PSX_FARCROWN_WHOLE=0` = OLD). `foliagelook` itself untouched. Cost: fewer shell triangles; one length() per shell vertex.
   Sheet (editor, his PC132 eye from Player.log): `...\scratchpad\issues1219\far\sheet_slide01_far_sheets.jpg`.
   Still: the far ridges read flat and misty from there (the treeline is subtle); not checked at night or in fall.
@@ -16,11 +16,18 @@
   1e-3 of sheet per m2 into a third LIMBS slot in the pack's tiling bark (T_Poplar_bark_06), projected by the face's axis;
   `PSX_CT_LIMBSLOT=0` = OLD (baked into the kit: env switch only). The renderers carry no materials, so the slot names
   (M_branch_poplar) could not be used.
-  **Self-check** `CTSelfCheck` (runs in every kit build, `BuildCityTreeKit` exits 1 on a failure): every slot of LOD0-2 has a
-  material with a sheet (each leaf dress too), no bark slot merged from two pack materials, no bark slot with over 2 % of its
-  triangles' UVs folded flat. Result on the new kit: see the line below. Sheet: `...\far\sheet_slide04_poplar_limbs.jpg`
-  (editor, the merged tree stood on Blue Ridge, not in Charlotte). Still: a hard colour ring where the dark scan meets the
-  pale limb bark, and a stretched patch at the fork.
+  **Self-check** `CTSelfCheck` (runs in every kit build as a WARNING line; `BuildCityTreeKit` exits 1 on a failure): every slot
+  of LOD0-2 has a material with a sheet (each leaf dress too), no bark slot merged from two pack materials, and no bark slot
+  with over 2 % of its triangles under 1e-3 of sheet per m2 all inside one UV sliver (< 0.01 of the sheet).
+  Results: the six poplars merged OLD -> FAIL (6 slots, 4,895 triangles); NEW -> PASS. The whole kit (88 species) -> still
+  FAIL, 64 slots: the NMForest BEECHES (beech_tree_02/03/06/07 and every street, r3, snag and row form made from them) show the
+  same signature (50-80 % of the bark folded into 0.0003-0.002 of the sheet) - NOT fixed here, see next. One residue:
+  07_Poplar_skan_street_high LOD2, 6 triangles (3 %). Sheet: `...\far\sheet_slide04_poplar_limbs.jpg` (editor, the merged
+  tree stood on Blue Ridge, not in Charlotte). Still: a hard colour ring where the dark scan meets the pale limb bark, and
+  a stretched patch at the fork.
+- **Next:** the beeches load through `LoadVariant` (`PSXRacingBuilder.MeshTrees.cs`, shared with the stages' kit) as the pack's
+  own meshes; the same limb split there needs copies of their meshes and a stage + city kit rebuild. Look at a beech's upper
+  limbs by eye first (beech bark is smooth grey, so the smear may read as bark).
 - **The build needs:** the city tree kit rebuilt (PC scene pass with PSX_PC_CONTENT=1, ~22 min) for slide 4; slide 1 needs
   no rebuild (shells are made at load). PSX/Lit changed (re-import). Tool: `FarSheetsShots.Run` (FS_SHOTS / FS_TREES / FS_PROBE / FS_KIT).
 - **Not checked:** Charlotte itself from his slide-4 eye (city scene not opened); the kit's other species by eye.
