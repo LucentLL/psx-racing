@@ -308,10 +308,12 @@ namespace PSXRacing.City
         const float PierShowM = 2.0f, PierShowBentM = 1.2f, PierCapAirM = 0.6f;
         /// <summary>Tools: pier places refused since load because the cap would lie in the earth.</summary>
         public static int PierBuried19;
-        /// <summary>The highest reading of the ground at a plan point as the tile draws it: the map's ground, the ground mesh's triangle,
-        /// and a track's bank over them.</summary>
+        /// <summary>The ground at a plan point as the tile DRAWS it: the ground mesh's triangle (the map's own reading stands metres over
+        /// it beside a road in a cut), and a track's bank over it.</summary>
         static float PierGroundHigh(CityMap map, Vector2 p)
-            => Mathf.Max(CityElevation.GroundY(map, p.x, p.y), LatticeY(map, p.x, p.y)) + Mathf.Max(0f, CityRail.EarthShift(p));
+            => LatticeY(map, p.x, p.y) + Mathf.Max(0f, CityRail.EarthShift(p));
+        /// <summary>Tools (RAIL-1219): while set, every round column a tile stands (world x, z, radius, top).</summary>
+        public static List<Vector4> PierColumnLog;
 
         static bool TryBridgePier(CityMap map, Trims trims, CityMap.Edge e, TileMeshes tm, float sAt)
         {
@@ -368,8 +370,8 @@ namespace PSXRacing.City
                         float gy = Mathf.Min(CityElevation.GroundY(map, cp.x, cp.y), LatticeY(map, cp.x, cp.y));
                         if (top - gy < (bent ? 0.6f : 1.0f)) { ok = false; break; }
                         // (RAIL-1219, slide 6: "half a support remains") the column was measured to the LOWER of the two readings of the
-                        // ground at its centre only: where the land climbs to the abutment, or a track's bank stands there, the cap lay half in
-                        // the earth. A WHOLE support: this much column over the highest ground at its foot
+                        // ground and needed 1 m of it: where the land climbs to the abutment, or a track's cut or bank is beside it, a cap stood on a
+                        // stub. A WHOLE support: this much column over the drawn ground at its foot
                         if (CityRail.Fix19 && top - PierGroundHigh(map, cp) < (bent ? PierShowBentM : PierShowM)) { PierBuried19++; ok = false; break; }
                         if (PierBlocked(map, e, cp, tan, radius, e.YAt(s) - dk)) { ok = false; break; }
                     }
@@ -526,6 +528,7 @@ namespace PSXRacing.City
         {
             float h = topY - foot.y;
             if (h < 0.3f) return;
+            if (PierColumnLog != null) PierColumnLog.Add(new Vector4(foot.x + tm.origin.x, foot.z + tm.origin.z, r, topY));   // tools (RAIL-1219): every column stood
             var bk = structBucket;
             float circ = 2f * Mathf.PI * r;
             for (int k = 0; k < ColumnSides; k++)

@@ -2293,19 +2293,29 @@ namespace PSXRacing.City
             }
         }
 
+        /// <summary>Tools: the last tile's panel and kerb bands near a point.</summary>
+        public static string ThruBandsNear(Vector2 c, float r)
+        {
+            var sb = new System.Text.StringBuilder(); var inv = CultureInfo.InvariantCulture;
+            foreach (var b in thruBands)
+                if (((b.a + b.b + b.c + b.d) * 0.25f - c).sqrMagnitude < r * r)
+                    sb.Append(string.Format(inv, "  band{0} over {1:0.00}: ({2:0.0}, {3:0.0}) ({4:0.0}, {5:0.0}) ({6:0.0}, {7:0.0}) ({8:0.0}, {9:0.0})\n", b.yard ? " KERB" : "", b.y, b.a.x, b.a.y, b.b.x, b.b.y, b.c.x, b.c.y, b.d.x, b.d.y));
+            return sb.ToString();
+        }
+
         /// <summary>(RAIL-1219, slide 8: "curbs go over tracks") How far each way from the pavement's edge the kerb is cut out of the track.</summary>
         public const float KerbBackM = 3f, KerbOutM = 6f;
         /// <summary>Tools: kerb bands planned since load.</summary>
         public static int StatKerbBands;
         /// <summary>THE ROAD'S KERB DOES NOT CROSS THE RAILS. The panels' cut (thruBands) ran between two stations on the pavement only, and the
         /// bed's corridor leaves the kerb bucket alone (it holds the faces that close the road's edge), so the kerb along the road's edge
-        /// stood across the track where the pavement ends. Here: a band over the ballast's whole width from <see cref="KerbBackM"/> inside
+        /// stood across the track where the pavement ends. Here: a band over the ballast's top from <see cref="KerbBackM"/> inside
         /// the pavement's edge M to <see cref="KerbOutM"/> past it (a kerb on a skew crosses the track on a slant); in it whatever stands
         /// over the road's level (the kerb, a walk's edge, an island's nose) is cut out. Driving surfaces are never touched.</summary>
         static void KerbBand(Way w, Stn M, Vector2 outw)
         {
             if (!Fix19 || w.kind == KTram) return;   // (also for a piece the next tile lays: this tile's kerb is cut for it)
-            float h = BedHalf + ShoulderRun;
+            float h = BedHalf;   // the ballast's top: a kerb that runs beside the track (a median's, 2 m and more from its centre) is left alone
             Vector2 a = M.p - outw * KerbBackM, b = M.p + outw * KerbOutM;
             thruBands.Add(new Band { a = a + M.n * h, b = b + M.n * h, c = b - M.n * h, d = a - M.n * h, y = M.tor - FlushM + 0.02f, yard = true });   // yard: counted as a kerb band (tools)
             StatKerbBands++;
