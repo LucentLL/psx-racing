@@ -273,13 +273,30 @@ namespace PSXRacing.EditorTools
                         TimeOfDay.Apply(hour, sun);
                         NightGlow.PreviewAll(true);
                         if (globals != null) globals.Apply();
-                        foreach (bool plate in view == ChaseCamera.View.Chase ? new[] { false, true } : new[] { true })
+                        foreach (bool nu in new[] { false, true })
                         {
-                            PlateLamps.On = plate;
+                            bool chase = view == ChaseCamera.View.Chase;
+                            PlateLamps.On = !chase || nu;
+                            StreetLights.AimedTailLamps = chase || nu;
                             lights.PreviewBuild(true, brake);
-                            var frame = ChaseCamera.FrameOf(player);
-                            ChaseCamera.SteadyPose(view, W / (float)H, 0f, ChaseCamera.DefaultSpeedFullMps, car, frame,
-                                                   ChaseCamera.LiveDials(), out var eye, out var look, out var fov, out var shift);
+                            Vector3 eye; Quaternion look; float fov, shift = 0f;
+                            if (chase)
+                            {
+                                var frame = ChaseCamera.FrameOf(player);
+                                ChaseCamera.SteadyPose(view, W / (float)H, 0f, ChaseCamera.DefaultSpeedFullMps, car, frame,
+                                                       ChaseCamera.LiveDials(), out eye, out look, out fov, out shift);
+                            }
+                            else
+                            {
+                                var box = player.GetComponent<BoxCollider>();
+                                var hood = ChaseCamera.HoodFor(box != null ? box.center : new Vector3(0f, 0.72f, 0.05f),
+                                                               box != null ? box.size : new Vector3(1.72f, 1f, 4.1f), cdef, body.LengthScale, body.BodyLift);
+                                eye = car.TransformPoint(hood.pos);
+                                look = car.rotation * Quaternion.Euler(hood.pitch, 0f, 0f);
+                                fov = ChaseCamera.ViewFOV(ChaseCamera.View.Hood, 58f);
+                                if (hood.cut) CabinClip.Open(car, hood.cutZ, box.center, box.size);
+                            }
+                            bool plate = nu;
                             cam.transform.SetPositionAndRotation(eye, look);
                             cam.fieldOfView = fov;
                             cam.ResetProjectionMatrix();
@@ -289,7 +306,8 @@ namespace PSXRacing.EditorTools
                             CarLights.PushGlobals();
                             SunShadows.RenderFor(cam);
                             var tex = CarDotsShots.Render(cam, output, true);
-                            string stem = $"eye_{key}_{tag}" + (view == ChaseCamera.View.Chase ? (plate ? "_NEW" : "_OLD") : "");
+                            CabinClip.Close();
+                            string stem = $"eye_{key}_{tag}" + (plate ? "_NEW" : "_OLD");
                             File.WriteAllBytes(Path.Combine(outDir, stem + ".png"), tex.EncodeToPNG());
                             Object.DestroyImmediate(tex);
                             log.AppendLine($"  {stem}: eye {car.InverseTransformPoint(eye)}");
@@ -305,21 +323,20 @@ namespace PSXRacing.EditorTools
             finally
             {
                 PlateLamps.On = keepPlate;
+                StreetLights.AimedTailLamps = true;
                 CarDotsShots.W = kw; CarDotsShots.H = kh;
                 cam.ResetProjectionMatrix();
             }
             Debug.Log(log.ToString());
         }
 
-        /// <summary>The picture job: the garage (slide 14), then the eyes on the road (slides 2 and 10), then every
-        /// shell's lamps on the bench with the hood and chase eyes at night (CarLampPreview, PSX_LAMP_EYES=1).</summary>
+        /// <summary>The picture job: the garage (slide 14), then the eyes on the road (slides 2 and 10).
+        /// The lamp bench (CarLampPreview, PSX_LAMP_EYES=1) has the same two eyes for every shell.</summary>
         public static void Shots()
         {
             Garage();
             Eyes();
-            System.Environment.SetEnvironmentVariable("PSX_LAMP_EYES", "1");
-            System.Environment.SetEnvironmentVariable("PSX_LAMP_NIGHT", "1");
-            CarLampPreview.Capture();
+            // the lamp bench (CarLampPreview with PSX_LAMP_EYES=1) is left out: the eyes on the road say more
         }
 
         /// <summary>Everything in one editor job: probe, measure (in memory for the shots), pictures.</summary>

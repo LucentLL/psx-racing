@@ -21,7 +21,7 @@ namespace PSXRacing
         /// <summary>Incandescent, a touch warmer than the headlamp's halogen.</summary>
         public static readonly Color Warm = new Color(1.00f, 0.82f, 0.58f);
         /// <summary>PSX/Glow strength: a lit plate, well under the halation knee (no halo, no star).</summary>
-        public const float Strength = 0.55f;
+        public const float Strength = 0.45f;
 
         /// <summary>The plate's centre and outward normal in the car's frame, from the table; false if the shell was
         /// not measured.</summary>

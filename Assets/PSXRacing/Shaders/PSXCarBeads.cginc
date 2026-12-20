@@ -111,7 +111,7 @@ void CBLamps(float3 wpos, out float3 dirL, out float3 colL)
         float reach = 1.0 - saturate(d / (radius * LAMP_SPEC_REACH));
         reach *= reach;
         float coneS = lerp(1.0, saturate(l.y * 1.5 + 0.35), street);
-        float nearCut = lerp(saturate((d - POINT_NEAR_M) / POINT_NEAR_RAMP), 1.0, street);
+        float nearCut = lerp(saturate((d - POINT_NEAR_M) / POINT_NEAR_RAMP), 1.0, street) * PSXLampAim(C.w, l);
         float3 c = C.rgb * (reach * coneS * nearCut);
         float w = dot(c, float3(0.30, 0.59, 0.11));
         acc += l * (w * w);

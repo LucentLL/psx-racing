@@ -789,6 +789,13 @@ namespace PSXRacing
                 look = "Brake lamps stay lit through light braking instead of flickering every frame or two.",
                 env = new[] { "PSX_BRAKELAMPHOLD" }, members = new[] { "CarLights.BrakeLampHold" },
             });
+            // CARS-1219 (owner 12-19, slide 2): read at every table push, so live
+            Register(new LabRow
+            {
+                id = "taillampaim", group = LabGroup.Cars, name = "TAIL LAMPS LIGHT BEHIND", when = LabWhen.Now,
+                look = "Hood view, lights on, braking: the raised pop-up lamps and the bonnet no longer glow red from the car's own tail lamps.",
+                env = new[] { "PSX_TAILLAMP_AIM" }, members = new[] { "StreetLights.AimedTailLamps" },
+            });
             // CARS-1219 (owner 12-19, slide 10): read every frame by CarLights, so live
             Register(new LabRow
             {

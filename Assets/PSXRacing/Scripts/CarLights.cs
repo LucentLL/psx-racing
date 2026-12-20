@@ -737,6 +737,8 @@ namespace PSXRacing
                 tailLamp = StreetLights.Add(this, tailLampPos, TailLampRadius, TailLampColour,
                                             intensity, StreetLights.Kind.Point);
             StreetLights.Set(tailLamp, tailLampPos, intensity, lit);
+            // (CARS-1219) out of the back of the car only: never its own pods, bonnet or paint ahead of it
+            StreetLights.SetAim(tailLamp, a.forward);
         }
 
         void Start()
@@ -865,6 +867,8 @@ namespace PSXRacing
             // preview car is pruned as null by the next SetAll/PushGlobals.
             if (!Application.isPlaying && !all.Contains(this)) all.Add(this);
             Build();
+            // a tool that re-dressed the car (CarBody.Apply) between pictures: the lamps follow the new shell
+            if (ShellChanged()) Fit();
             lightsOn = lit;
             lightsDecided = true;
             braking = brake;
