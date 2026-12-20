@@ -27,19 +27,24 @@ namespace PSXRacing
         /// <summary>The plate's centre and outward normal in the car's frame, from the table; false if the shell was
         /// not measured.</summary>
         /// <summary>TOOLS: a fresh measurement (PlateLampProbe.Measure) read before the compiled table, so one editor
-        /// job can measure and shoot.</summary>
-        public static System.Collections.Generic.Dictionary<string, Vector4> Measured;
+        /// job can measure and shoot. B: x, width, height.</summary>
+        public static Dictionary<string, Vector4> Measured, MeasuredB;
 
-        public static bool For(string key, out Vector3 pos, out Vector3 normal)
+        /// <summary>The plate's centre, outward normal and size in the car's frame (round 3: over the shell's own plate
+        /// art or in its recess where it has one, else on the flat panel under the lamps); false if not measured.</summary>
+        public static bool For(string key, out Vector3 pos, out Vector3 normal, out Vector2 size)
         {
-            Vector4 v = default;
-            if (!string.IsNullOrEmpty(key) && ((Measured != null && Measured.TryGetValue(key, out v)) || Table.TryGetValue(key, out v)))
+            Vector4 v = default, w = default;
+            bool got = !string.IsNullOrEmpty(key) && ((Measured != null && Measured.TryGetValue(key, out v)) || Table.TryGetValue(key, out v));
+            if (got)
             {
-                pos = new Vector3(0f, v.x, v.y);
+                bool gotB = (MeasuredB != null && MeasuredB.TryGetValue(key, out w)) || Table.TryGetValue(key + "#b", out w);
+                pos = new Vector3(gotB ? w.x : 0f, v.x, v.y);
                 normal = new Vector3(0f, v.z, v.w).normalized;
+                size = gotB && w.y > 0.05f ? new Vector2(w.y, w.z) : PlateSize;
                 return true;
             }
-            pos = Vector3.zero; normal = Vector3.back;
+            pos = Vector3.zero; normal = Vector3.back; size = PlateSize;
             return false;
         }
 

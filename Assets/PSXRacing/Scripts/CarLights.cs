@@ -358,8 +358,8 @@ namespace PSXRacing
         void PlacePlate(CarModelDef def, Bounds b)
         {
             if (plateLens == null) return;
-            Vector3 p, n;
-            if (def == null || !PlateLamps.For(def.key, out p, out n))
+            Vector3 p, n; Vector2 size = PlateLamps.PlateSize;
+            if (def == null || !PlateLamps.For(def.key, out p, out n, out size))
             {
                 float y = def != null && def.LampsMeasured ? def.tailLamp.y - 0.08f : b.min.y + b.size.y * 0.40f;
                 p = new Vector3(0f, y, b.min.z); n = Vector3.back;
@@ -371,12 +371,13 @@ namespace PSXRacing
                 var fm = PlateLamps.FaceMat(PlateNumber);
                 if (fm != null) plateFace.sharedMaterial = fm;
                 Place(plateFace.transform, p + n * 0.004f, Quaternion.LookRotation(-n, Vector3.up),
-                      new Vector3(PlateLamps.PlateSize.x, PlateLamps.PlateSize.y, 1f));
+                      new Vector3(size.x, size.y, 1f));
             }
             Vector3 down = Vector3.Cross(n, Vector3.Cross(Vector3.up, n)).normalized;   // along the panel, downward
             if (down.y > 0f) down = -down;
-            Place(plateLens.transform, p + n * 0.009f + down * PlateLamps.WashDrop, Quaternion.LookRotation(-n, Vector3.up),
-                  new Vector3(PlateLamps.WashSize.x, PlateLamps.WashSize.y, 1f));
+            float k = size.x / PlateLamps.PlateSize.x;
+            Place(plateLens.transform, p + n * 0.009f + down * PlateLamps.WashDrop * k, Quaternion.LookRotation(-n, Vector3.up),
+                  new Vector3(PlateLamps.WashSize.x * k, PlateLamps.WashSize.y * size.y / PlateLamps.PlateSize.y, 1f));
         }
         Transform lampRoot;
         CarBody body;

@@ -152,6 +152,126 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>Measure every shell's plate and write the table CarLights reads (PlateLamps.Table.cs).</summary>
+        /// <summary>(round 3) The plate the shell's own ART shows, or its empty recess: rays from behind over the tail
+        /// (every 1.2 cm, x within 0.45 m of the centre line), each hit's texel on the shell's first sheet. A plate is a
+        /// connected patch of pale, unsaturated texels clearly lighter than the tail around it, of plate size and
+        /// proportion, near the centre line; a recess the same in dark texels. Car frame; false when neither.</summary>
+        static bool ArtPlateOf(CarModelDef def, out Vector3 pos, out Vector3 nrm, out Vector2 size, out string how)
+        {
+            pos = nrm = Vector3.zero; size = Vector2.zero; how = "";
+            var all = CarLampFinder.RigTris(def, def.bodyMesh, null);
+            var sheets = CarLampFinder.LoadSheets(def);
+            if (all.Count == 0 || sheets.Count == 0) { how = "no mesh/sheet"; return false; }
+            float minZ = float.MaxValue; foreach (var t in all) minZ = Mathf.Min(minZ, Mathf.Min(t.a.z, Mathf.Min(t.b.z, t.c.z)));
+            var tris = new List<CarLampFinder.Tri>();
+            foreach (var t in all)
+            {
+                Vector3 c = (t.a + t.b + t.c) / 3f;
+                if (c.z < minZ + 0.7f && Mathf.Abs(c.x) < 0.7f) tris.Add(t);
+            }
+            const float St = 0.012f, X0 = -0.45f, Y0 = 0.12f;
+            int nx = Mathf.RoundToInt(0.9f / St) + 1, ny = Mathf.RoundToInt(1.25f / St) + 1;
+            var hz = new float[nx, ny]; var hn = new Vector3[nx, ny]; var lum = new float[nx, ny]; var sat = new float[nx, ny]; var col = new Color[nx, ny];
+            var ok = new bool[nx, ny];
+            var lums = new List<float>();
+            for (int i = 0; i < nx; i++)
+                for (int j = 0; j < ny; j++)
+                {
+                    var o = new Vector3(X0 + i * St, Y0 + j * St, minZ - 5f);
+                    if (!RayUV(tris, o, Vector3.forward, out var hit, out var n, out var uv)) continue;
+                    if (n.z > -0.45f || hit.z > minZ + 0.6f) continue;
+                    var c = CarLampFinder.Texel(sheets[0], uv);
+                    float hi = Mathf.Max(c.r, Mathf.Max(c.g, c.b)), lo = Mathf.Min(c.r, Mathf.Min(c.g, c.b));
+                    ok[i, j] = true; hz[i, j] = hit.z; hn[i, j] = n; col[i, j] = c;
+                    lum[i, j] = 0.30f * c.r + 0.59f * c.g + 0.11f * c.b; sat[i, j] = hi > 0.02f ? (hi - lo) / hi : 0f;
+                    lums.Add(lum[i, j]);
+                }
+            if (lums.Count < 50) { how = "tail not hit"; return false; }
+            lums.Sort();
+            float med = lums[lums.Count / 2];
+            // the body's own colour: the median of every tail texel, per channel
+            var rs = new List<float>(); var gs = new List<float>(); var bs = new List<float>();
+            for (int i = 0; i < nx; i++) for (int j = 0; j < ny; j++) if (ok[i, j]) { rs.Add(col[i, j].r); gs.Add(col[i, j].g); bs.Add(col[i, j].b); }
+            rs.Sort(); gs.Sort(); bs.Sort();
+            var bodyC = new Color(rs[rs.Count / 2], gs[gs.Count / 2], bs[bs.Count / 2]);
+            float tailY = def.tailLampSize.x > 0f ? def.tailLamp.y : 0.75f;
+            float Dist(Color x, Color y) => Mathf.Max(Mathf.Abs(x.r - y.r), Mathf.Max(Mathf.Abs(x.g - y.g), Mathf.Abs(x.b - y.b)));
+            // (round 3) colour regions: a patch of one colour of plate size and proportion near the centre line, not the
+            // body's colour. A pale unsaturated one (or a yellow / orange plate) is the shell's PLATE ART; any other
+            // (dark, grey, a body-coloured frame's inside) its RECESS. Art wins; then the patch most unlike the body.
+            var seen = new bool[nx, ny];
+            float bestScore = 0f; bool bestArt = false; int bi0 = 0, bi1 = 0, bj0 = 0, bj1 = 0; float bestZ = 0f; Vector3 bestN = Vector3.zero; Color bestC = default;
+            for (int i = 0; i < nx; i++)
+                for (int j = 0; j < ny; j++)
+                {
+                    if (seen[i, j] || !ok[i, j]) continue;
+                    var seed = col[i, j];
+                    var stack = new Stack<(int, int)>(); stack.Push((i, j)); seen[i, j] = true;
+                    int i0 = i, i1 = i, j0 = j, j1 = j, cnt = 0; float zMin = float.MaxValue; Vector3 ns = Vector3.zero;
+                    float cr = 0f, cg = 0f, cb = 0f;
+                    while (stack.Count > 0)
+                    {
+                        var (a2, b2) = stack.Pop(); cnt++; zMin = Mathf.Min(zMin, hz[a2, b2]); ns += hn[a2, b2];
+                        cr += col[a2, b2].r; cg += col[a2, b2].g; cb += col[a2, b2].b;
+                        i0 = Mathf.Min(i0, a2); i1 = Mathf.Max(i1, a2); j0 = Mathf.Min(j0, b2); j1 = Mathf.Max(j1, b2);
+                        foreach (var (da, db) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+                        {
+                            int u = a2 + da, v = b2 + db;
+                            if (u < 0 || v < 0 || u >= nx || v >= ny || seen[u, v] || !ok[u, v] || Dist(col[u, v], seed) > 0.075f) continue;
+                            seen[u, v] = true; stack.Push((u, v));
+                        }
+                    }
+                    var mc = new Color(cr / cnt, cg / cnt, cb / cnt);
+                    float w = (i1 - i0 + 1) * St, h = (j1 - j0 + 1) * St, cxm = X0 + (i0 + i1) * 0.5f * St, cym = Y0 + (j0 + j1) * 0.5f * St;
+                    float fill = cnt / (float)((i1 - i0 + 1) * (j1 - j0 + 1)), asp = w / h;
+                    if (w < 0.17f || w > 0.62f || h < 0.07f || h > 0.27f || asp < 1.3f || asp > 4.2f || Mathf.Abs(cxm) > 0.22f || fill < 0.6f) continue;
+                    if (cym > tailY + 0.10f || i0 == 0 || i1 == nx - 1) continue;
+                    float diff = Dist(mc, bodyC);
+                    if (diff < 0.08f) continue;
+                    float hi = Mathf.Max(mc.r, Mathf.Max(mc.g, mc.b)), lo = Mathf.Min(mc.r, Mathf.Min(mc.g, mc.b));
+                    float sat2 = hi > 0.02f ? (hi - lo) / hi : 0f, l = 0.30f * mc.r + 0.59f * mc.g + 0.11f * mc.b;
+                    bool art = (l > 0.50f && sat2 < 0.25f) || (mc.r > 0.5f && mc.g > 0.38f && mc.b < 0.30f && sat2 > 0.4f);
+                    if (w > 0.48f && art) continue;                       // a plate is never that wide
+                    if (!art && Mathf.Abs(cxm) > 0.12f) continue;         // a recess sits on the centre line
+                    float score = (art ? 10f : 0f) + diff + fill * 0.2f;
+                    if (score > bestScore) { bestScore = score; bestArt = art; bi0 = i0; bi1 = i1; bj0 = j0; bj1 = j1; bestZ = zMin; bestN = ns / cnt; bestC = mc; }
+                }
+            if (bestScore <= 0f) { how = $"no plate art or recess (body {bodyC.r:0.00},{bodyC.g:0.00},{bodyC.b:0.00})"; return false; }
+            {
+                float cy = Y0 + (bj0 + bj1) * 0.5f * St, cx = X0 + (bi0 + bi1) * 0.5f * St;
+                nrm = bestN; nrm.x = 0f; nrm.Normalize();
+                pos = new Vector3(cx, cy, bestZ);
+                size = new Vector2((bi1 - bi0 + 1) * St, (bj1 - bj0 + 1) * St);
+                if (!bestArt) size = new Vector2(Mathf.Min(size.x * 0.92f, PlateLamps.PlateSize.x), Mathf.Min(size.y * 0.90f, PlateLamps.PlateSize.y));
+                else size += new Vector2(0.014f, 0.014f);   // cover the art's edge texels
+                how = (bestArt ? "PLATE ART " : "RECESS ") + $"{size.x:0.00}x{size.y:0.00} at x {cx:0.00} colour {bestC.r:0.00},{bestC.g:0.00},{bestC.b:0.00}";
+                return true;
+            }
+        }
+
+        static bool RayUV(List<CarLampFinder.Tri> tris, Vector3 o, Vector3 dir, out Vector3 hit, out Vector3 n, out Vector2 uv)
+        {
+            hit = n = Vector3.zero; uv = Vector2.zero;
+            float best = float.MaxValue;
+            foreach (var t in tris)
+            {
+                Vector3 e1 = t.b - t.a, e2 = t.c - t.a;
+                Vector3 p = Vector3.Cross(dir, e2);
+                float det = Vector3.Dot(e1, p);
+                if (Mathf.Abs(det) < 1e-9f) continue;
+                float inv = 1f / det;
+                Vector3 s0 = o - t.a;
+                float u = Vector3.Dot(s0, p) * inv;
+                if (u < 0f || u > 1f) continue;
+                Vector3 q = Vector3.Cross(s0, e1);
+                float v = Vector3.Dot(dir, q) * inv;
+                if (v < 0f || u + v > 1f) continue;
+                float d = Vector3.Dot(e2, q) * inv;
+                if (d > 0f && d < best) { best = d; hit = o + dir * d; n = t.n; uv = t.ua * (1f - u - v) + t.ub * u + t.uc * v; }
+            }
+            return best < float.MaxValue;
+        }
+
         public static void Measure()
         {
             var inv = System.Globalization.CultureInfo.InvariantCulture;
@@ -159,17 +279,28 @@ namespace PSXRacing.EditorTools
             var log = new StringBuilder("[PlateLampProbe] plates:\n");
             int okN = 0, all = 0;
             PlateLamps.Measured = new Dictionary<string, Vector4>();
+            PlateLamps.MeasuredB = new Dictionary<string, Vector4>();
             foreach (var m in CarModelLibrary.Models)
             {
                 var def = CarModelLibrary.Load(m.key);
                 if (def == null || def.bodyMesh == null) continue;
                 all++;
-                if (!PlateOf(def, out var p, out var nn, out string how)) { log.AppendLine($"  {def.key,-24} -- {how}"); continue; }
+                Vector3 p, nn; Vector2 sz; string how;
+                if (!ArtPlateOf(def, out p, out nn, out sz, out how))
+                {
+                    string why = how;
+                    if (!PlateOf(def, out p, out nn, out how)) { log.AppendLine($"  {def.key,-24} -- {why}; {how}"); continue; }
+                    sz = PlateLamps.PlateSize;
+                    how = "FLAT PANEL rule (" + why + "): " + how;
+                }
                 okN++;
                 PlateLamps.Measured[def.key] = new Vector4(p.y, p.z, nn.y, nn.z);
+                PlateLamps.MeasuredB[def.key] = new Vector4(p.x, sz.x, sz.y, 0f);
                 log.AppendLine($"  {def.key,-24} y {p.y:0.00} z {p.z:0.00} n {nn.y:0.00},{nn.z:0.00}  tail lamp y {def.tailLamp.y:0.00}  {how}");
                 rows.AppendLine(string.Format(inv, "            {{ \"{0}\", new Vector4({1:0.000}f, {2:0.000}f, {3:0.000}f, {4:0.000}f) }},",
                     def.key, p.y, p.z, nn.y, nn.z));
+                rows.AppendLine(string.Format(inv, "            {{ \"{0}#b\", new Vector4({1:0.000}f, {2:0.000}f, {3:0.000}f, 0f) }},",
+                    def.key, p.x, sz.x, sz.y));
             }
             log.AppendLine($"  measured {okN} of {all}");
             var src = new StringBuilder();
@@ -181,7 +312,8 @@ namespace PSXRacing.EditorTools
             src.AppendLine("{");
             src.AppendLine("    public static partial class PlateLamps");
             src.AppendLine("    {");
-            src.AppendLine("        /// <summary>Per shell: the plate's centre on the tail (car frame, x 0): y, z, and the panel's normal y, z.</summary>");
+            src.AppendLine("        /// <summary>Per shell: the plate's centre on the tail (car frame): y, z, the panel's normal y, z; and under");
+            src.AppendLine("        /// \"key#b\": x, width, height (the shell's own plate art or recess where it has one).</summary>");
             src.AppendLine("        static readonly Dictionary<string, Vector4> Table = new Dictionary<string, Vector4>");
             src.AppendLine("        {");
             src.Append(rows);
@@ -453,6 +585,102 @@ namespace PSXRacing.EditorTools
                 cam.ResetProjectionMatrix();
             }
             Debug.Log(log.ToString());
+        }
+
+        /// <summary>Round 3 proof: every shell from behind on the bench, by day (and 12 by night), plate lamps ON,
+        /// built as traffic builds one (CarShell + CarLights.shellDef), the same eye for each. Measures first.
+        /// Screenshots/cars1219/sheet/&lt;key&gt;_day.png / _night.png; the tour's car alone as tourcar_*.png.</summary>
+        public static void PlateSheet()
+        {
+            Measure();
+            string outDir = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots", "cars1219", "sheet");
+            Directory.CreateDirectory(outDir);
+            foreach (var f in Directory.GetFiles(outDir, "*.png")) File.Delete(f);
+            UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene, UnityEditor.SceneManagement.NewSceneMode.Single);
+            var sun = new GameObject("Sun").AddComponent<Light>();
+            sun.type = LightType.Directional;
+            sun.intensity = 1.0f;
+            sun.transform.rotation = Quaternion.Euler(45f, 150f, 0f);   // from behind-left, onto the tails
+            RenderSettings.fog = false;
+            var globals = sun.gameObject.AddComponent<PSXGlobals>();
+            globals.sun = sun;
+            globals.fogNear = 400f; globals.fogFar = 900f;
+            var floorShader = Shader.Find("PSX/Lit");
+            if (floorShader != null)
+            {
+                var floor = GameObject.CreatePrimitive(PrimitiveType.Plane);
+                floor.transform.localScale = new Vector3(4f, 1f, 4f);
+                floor.GetComponent<MeshRenderer>().sharedMaterial = new Material(floorShader) { color = new Color(0.36f, 0.36f, 0.37f) };
+            }
+            var cam = new GameObject("PlateCam").AddComponent<Camera>();
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.55f, 0.62f, 0.72f);
+            cam.fieldOfView = 28f; cam.nearClipPlane = 0.05f; cam.farClipPlane = 100f;
+            bool keep = PlateLamps.On;
+            PlateLamps.On = true;
+            var log = new StringBuilder("[CARS1219] plate sheet\n");
+            string tourKey = null;
+            try { var ts = CarCatalog.Get(PerfTour.TourCarId); tourKey = ts != null ? CarModelLibrary.KeyFor(ts) : null; } catch { }
+            log.AppendLine("  perf tour car " + PerfTour.TourCarId + " -> shell " + (tourKey ?? "?"));
+            int nightLeft = 12, idx = 0;
+            foreach (var m in CarModelLibrary.Models)
+            {
+                var def = CarModelLibrary.Load(m.key);
+                if (def == null || def.bodyMesh == null) continue;
+                idx++;
+                var go = new GameObject("Shell_" + m.key);
+                OnFoot.CarShell.Spawn(go.transform, def, 0, out _, solid: false);
+                var lights = go.AddComponent<CarLights>();
+                lights.shellDef = def;
+                lights.shellZ = -def.colliderCenter.z;
+                float zc = -def.colliderCenter.z;
+                float tail = def.tailLamp.z + zc, ty = 0.62f;
+                bool nightToo = (idx % 5 == 1 && nightLeft > 0) || m.key == tourKey;
+                if (idx % 5 == 1 && nightLeft > 0) nightLeft--;
+                foreach (bool night in new[] { false, true })
+                {
+                    if (night && !nightToo) continue;
+                    globals.ambient = night ? new Color(0.012f, 0.013f, 0.020f) : new Color(0.42f, 0.42f, 0.46f);
+                    sun.intensity = night ? 0.02f : 1.0f;
+                    Shader.SetGlobalFloat("_PSXNight", night ? 1f : 0f);
+                    globals.SendMessage("Apply", SendMessageOptions.DontRequireReceiver);
+                    lights.PreviewBuild(lit: night, brake: false);
+                    Shot(cam, Path.Combine(outDir, m.key + (night ? "_night" : "_day") + ".png"),
+                         new Vector3(0f, 1.25f, tail - 4.2f), new Vector3(0f, ty, tail), 480, 360);
+                    if (m.key == tourKey)
+                        Shot(cam, Path.Combine(outDir, "tourcar_" + m.key + (night ? "_night" : "_day") + ".png"),
+                             new Vector3(0.6f, 1.1f, tail - 2.6f), new Vector3(0f, ty - 0.05f, tail), 960, 720);
+                }
+                foreach (var mr in go.GetComponentsInChildren<MeshRenderer>(true))
+                    if (mr.name == "PlateFace")
+                        log.AppendLine($"  {m.key,-22} face at {go.transform.InverseTransformPoint(mr.transform.position)} size {mr.transform.localScale.x:0.00}x{mr.transform.localScale.y:0.00}");
+                Object.DestroyImmediate(go);
+            }
+            PlateLamps.On = keep;
+            Debug.Log(log.ToString());
+        }
+
+        static void Shot(Camera cam, string path, Vector3 pos, Vector3 lookAt, int w, int h)
+        {
+            cam.transform.SetPositionAndRotation(pos, Quaternion.LookRotation(lookAt - pos));
+            var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32);
+            rt.Create();
+            var request = new UnityEngine.Rendering.RenderPipeline.StandardRequest();
+            if (UnityEngine.Rendering.RenderPipeline.SupportsRenderRequest(cam, request))
+            {
+                request.destination = rt;
+                UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(cam, request);
+                var prev = RenderTexture.active;
+                RenderTexture.active = rt;
+                var tex = new Texture2D(w, h, TextureFormat.RGB24, false);
+                tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+                tex.Apply();
+                RenderTexture.active = prev;
+                File.WriteAllBytes(path, tex.EncodeToPNG());
+                Object.DestroyImmediate(tex);
+            }
+            rt.Release();
+            Object.DestroyImmediate(rt);
         }
 
         /// <summary>Everything in one editor job: probe, measure (in memory for the shots), pictures.</summary>
