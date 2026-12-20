@@ -346,6 +346,8 @@ void PSXWheelRash(inout float3 albedo, float3 bpos, float3 bnrm, float2 uv, floa
     float arc = 1.0 - smoothstep(arcHalf * 0.75, arcHalf, da + (GlsN1(ang * 9.0 + seed * 5.0) - 0.5) * 0.25);
     if (arc < 0.01) return;
     float isTyre = step(0.25, GlsIsGlass(albedo));
+    // DAMAGE-1219: a dark grey or black rim is not rubber - inside 62% of the tyre's radius it is the wheel
+    if (_PSXDmgSides > 0.5) isTyre *= step(R * 0.62, rho);
     // streaks that run ROUND the wheel (long along the turn, thin across it), and where round the arc it bit
     float a01 = ang / 6.2831853 + 0.5;
     float streak = GlsN2P(float2(a01 * 32.0, rho * 420.0 + seed * 31.0), 32.0) * 0.65
@@ -372,7 +374,7 @@ void PSXWheelRash(inout float3 albedo, float3 bpos, float3 bnrm, float2 uv, floa
             // vanished on a silver or white rim
             float2 d3 = e * 0.045;
             float t3 = step(0.25, GlsIsGlass(PSX_CAR_TAP(uv + uvx * dot(ix, d3) + uvy * dot(iy, d3), uvx, uvy)));
-            lip = max(lip, t3 * lerp(0.55, 0.9, amt));
+            lip = max(lip, t3 * lerp(0.55, 0.9, amt)) * smoothstep(R * 0.38, R * 0.46, rho);   // never the hub (a dark rim reads as rubber)
             // ...and by the wheel's own shape, whatever the sheet's layout: a wheel whose rim and tyre
             // sit apart in its UVs found no rubber beside the rim (the owner's Supra: tyres scuffed, rims
             // clean). The rim's outer ring - past half the tyre's radius - is the lip a kerb or a wall meets.
