@@ -140,6 +140,13 @@ namespace PSXRacing.EditorTools
             for (int k = 0; k < keys.Count; k++) mats[k] = TownMat(keys[k]);
             go.AddComponent<MeshRenderer>().sharedMaterials = mats;
             go.isStatic = true;
+            // (black-1220, the owner's black sheets over Lake Lure, 12-19 and 12-20) NEVER STATIC-BATCHED. A town mesh is
+            // already one merged mesh a material; the player folded "Furniture" (poles, lanterns, signs) into a combined
+            // batch of 120,798 vertices, and there some of its triangles were drawn to the wrong vertices: flat dark
+            // sheets from a pole's top across the road (play-mode isolation, 1628 m). Kept static for everything else
+            // (occlusion, navigation, contributes-GI); PSX_TOWN_NOBATCH=0 = batched as before.
+            if (WorldSwitch("PSX_TOWN_NOBATCH"))
+                GameObjectUtility.SetStaticEditorFlags(go, GameObjectUtility.GetStaticEditorFlags(go) & ~StaticEditorFlags.BatchingStatic);
             if (collide) { var mc = go.AddComponent<MeshCollider>(); mc.sharedMesh = mesh; }
             return go;
         }
