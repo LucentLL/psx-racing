@@ -181,6 +181,47 @@ namespace PSXRacing
             c.TextAt("x1000r/min", 0.5f, 0.66f, 0.032f, 0.007f, Ink);
             c.Rect(Lcd.x, Lcd.y, Lcd.z + 0.012f, Lcd.w + 0.012f, new Color32(40, 42, 44, 255));
             c.Rect(Lcd.x, Lcd.y, Lcd.z, Lcd.w, LcdPane);
+            PaintLamps(c);
+        }
+
+        // ------------------------------------------------------------------
+        //  The warning lamps on the tach face (owner, 2026-12-19, slide 11:
+        //  "Cockpit view, they should be on gauge cluster")
+        // ------------------------------------------------------------------
+        /// <summary>The lamps painted into the tach face now (-1: none yet).</summary>
+        int lampMask = -1;
+        /// <summary>Where each lamp's window is on the tach face, UV: one either side of the gear LCD, five in a
+        /// row under it, all in the empty bottom of the face between the 0 and the last numeral.</summary>
+        static readonly Vector2[] LampAt =
+        {
+            new Vector2(0.345f, 0.27f), new Vector2(0.35f, 0.165f), new Vector2(0.425f, 0.165f),
+            new Vector2(0.50f, 0.165f), new Vector2(0.655f, 0.27f), new Vector2(0.575f, 0.165f), new Vector2(0.65f, 0.165f),
+        };
+        const float LampS = 0.068f;
+
+        void PaintLamps(Paint c)
+        {
+            if (!WarningLamps.On || lampMask <= 0) return;
+            for (int i = 0; i < WarningLamps.Count; i++)
+            {
+                var l = (WarningLamps.Lamp)i;
+                if (!WarningLamps.LitIn(lampMask, l)) continue;
+                WarningLamps.Draw(c, l, LampAt[i].x, LampAt[i].y, LampS, WarningLamps.Lit32(l));
+            }
+        }
+
+        /// <summary>Light the lamps: repaint the tach face only, and only when the set changed.</summary>
+        void UpdateLamps(CarController car, FuelTank tank, EngineTemp temp, bool dead)
+        {
+            int m = WarningLamps.On && !dead ? WarningLamps.Mask(car, temp, tank) : 0;
+            if (m == lampMask) return;
+            lampMask = m;
+            var d = Get("tach");
+            if (d == null || d.face == null || tachMax <= 0f) return;
+            var px = new Color32[BigPx * BigPx];
+            PaintTach(px, BigPx);
+            d.face.SetPixels32(px);
+            d.face.Apply(true, false);
         }
 
         void PaintSpeed(Color32[] px, int n)
@@ -274,6 +315,7 @@ namespace PSXRacing
                 nv.x = deg * Mathf.Deg2Rad;
                 d.mat.SetVector("_Needle", nv);
             }
+            UpdateLamps(car, tank, temp, dead);
             var tach = Get("tach");
             if (tach != null)
             {
@@ -286,7 +328,8 @@ namespace PSXRacing
         //  The painter: anti-aliased strokes on a square canvas, UV units
         // ------------------------------------------------------------------
 
-        struct Paint
+        /// <summary>Public for <see cref="WarningLamps"/>, which paints its symbols with it.</summary>
+        public struct Paint
         {
             readonly Color32[] px;
             readonly int n;
@@ -407,7 +450,7 @@ namespace PSXRacing
                 Line(new Vector2(cx + s * 0.32f, cy + s * 0.3f), new Vector2(cx + s * 0.22f, cy + s * 0.4f), w * 0.8f, c);
             }
 
-            void Disc2(float cx, float cy, float r, Color32 c)
+            public void Disc2(float cx, float cy, float r, Color32 c)
             {
                 float pxw = 1f / n;
                 for (int j = Mathf.FloorToInt((cy - r) * n) - 1; j <= Mathf.CeilToInt((cy + r) * n); j++)
@@ -447,6 +490,10 @@ namespace PSXRacing
             ['i'] = new[] { new[] { .5f, 0f, .5f, .62f }, new[] { .5f, .86f, .5f, .9f } },
             ['x'] = new[] { new[] { 0f, 0f, 1f, .65f }, new[] { 0f, .65f, 1f, 0f } },
             ['/'] = new[] { new[] { 0f, 0f, 1f, 1f } },
+            // for the ABS lamp (WarningLamps)
+            ['A'] = new[] { new[] { 0f, 0f, .5f, 1f, 1f, 0f }, new[] { .2f, .4f, .8f, .4f } },
+            ['B'] = new[] { new[] { 0f, 0f, 0f, 1f, .75f, 1f, .95f, .85f, .95f, .65f, .75f, .5f, 0f, .5f }, new[] { .75f, .5f, 1f, .35f, 1f, .15f, .8f, 0f, 0f, 0f } },
+            ['S'] = new[] { new[] { 1f, .85f, .85f, 1f, .15f, 1f, 0f, .85f, 0f, .62f, .15f, .5f, .85f, .5f, 1f, .38f, 1f, .15f, .85f, 0f, .15f, 0f, 0f, .15f } },
         };
     }
 }

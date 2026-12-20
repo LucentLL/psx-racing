@@ -288,6 +288,9 @@ namespace PSXRacing
             return canvasRT != null && canvasRT.rect.height > 32f ? canvasRT.rect.height : 720f;
         }
 
+        /// <summary>LAB "pizzacamfoot": the pizza cam stands down while the player is out of the car (NEW).</summary>
+        public static bool PizzaCamOffFoot = System.Environment.GetEnvironmentVariable("PSX_PIZZACAM_FOOT") != "0";
+
         void LateUpdate()
         {
             // COCKPIT VIEW: the pizzas are on the passenger seat beside the
@@ -295,7 +298,10 @@ namespace PSXRacing
             // pizza cam"), so the panel goes and so does its camera - a whole
             // second render a frame for a picture nobody is shown. Every
             // other view keeps it exactly as it was.
-            bool down = CockpitInterior.CargoInView;
+            // OUT OF THE CAR, TOO (owner, 2026-12-19, slide 7: "Pizza cam is redundant when carrying the pizza (or
+            // outside of car)"): on foot the box is in the player's hands, in front of the camera, or the player has
+            // walked away from the car it is in - either way the picture of the seat is a second view of nothing.
+            bool down = CockpitInterior.CargoInView || (PizzaCamOffFoot && OnFoot.ForecourtMode.OnFoot);
             if (down != standDown)
             {
                 standDown = down;
