@@ -166,7 +166,8 @@ namespace PSXRacing
         public static bool CleanCockpitHud = System.Environment.GetEnvironmentVariable("PSX_COCKPIT_CLEANHUD") != "0";
 
         /// <summary>The clean driver's-seat HUD applies now: the switch, and the cockpit view.</summary>
-        public static bool CockpitClean => CleanCockpitHud && ChaseCamera.Current == ChaseCamera.View.Cockpit;
+        public static bool CockpitClean => CleanCockpitHud && ChaseCamera.Current == ChaseCamera.View.Cockpit &&
+                                           !RaceReplay.Playing && !OnFoot.ForecourtMode.OnFoot;
 
         static void Set(Text field, string value)
         {
