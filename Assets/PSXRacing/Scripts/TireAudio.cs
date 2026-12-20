@@ -47,6 +47,35 @@ namespace PSXRacing
 
         public float GripUse { get; private set; }
 
+        // ---- FEEL-1220 (owner 12-20: "Tire screech sound and tire smoke are too common") ----
+        // OLD squealed off GripUse, which counted v x yawRate against 9 m/s^2 and the
+        // FRONT slip angle against 8 deg: a 0.66 g bend (about half of what the tyres
+        // hold) and the first 100 ms of every turn-in (front slip in the steered frame
+        // IS the wheel angle) were already "at the limit". NEW listens to the tyres
+        // themselves: each wheel's force over its own friction circle
+        // (WheelContact.use). Silent below the onset, building to the scrub voice at
+        // the circle; past the tyre's peak (a real slide) the slide branch takes it as
+        // before. Street tyres start at 85% of their grip, slicks (a race car's own
+        // suspension class, or the track-compound upgrade) at 92%.
+        /// <summary>LAB row "tyresqueal" (live): the squeal from each tyre's own
+        /// friction circle. Off = the old GripUse squeal.</summary>
+        public static bool AtLimit = System.Environment.GetEnvironmentVariable("PSX_TYRESQUEAL") != "0";
+        public const float OnsetStreet = 0.85f, OnsetSlick = 0.92f;
+        /// <summary>The voice this frame before the player's volume (for checks).</summary>
+        public float Level { get; private set; }
+        /// <summary>The smoothed tyre use the squeal reads (NEW).</summary>
+        public float TyreUse { get; private set; }
+
+        /// <summary>Where this car's tyres start to squeal, as a share of their grip.</summary>
+        public static float OnsetFor(CarController c)
+        {
+            if (c == null) return OnsetStreet;
+            float slick = c.activeSpec != null && c.activeSpec.raceSusp > 0 ? 1f : 0f;
+            float stock = Mathf.Max(0.5f, c.StockGripBonus);
+            slick = Mathf.Max(slick, Mathf.Clamp01((c.gripBonus / stock - 1f) / (CarTune.BuiltGripMult - 1f)));
+            return Mathf.Lerp(OnsetStreet, OnsetSlick, slick);
+        }
+
         AudioSource src;
         Rigidbody body;
         float gain;
@@ -121,7 +150,11 @@ namespace PSXRacing
             float slip = Mathf.Max(Mathf.Abs(car.rearSlipAngle), Mathf.Abs(car.frontSlipAngle));
             bool grounded = car.anyWheelGrounded;
 
-            if (!grounded)
+            if (AtLimit)
+            {
+                TargetAtLimit(dt, speed, grounded, out target, out pitchTarget);
+            }
+            else if (!grounded)
             {
                 target = 0f;
             }
@@ -157,7 +190,7 @@ namespace PSXRacing
             // a slip ANGLE, so the branches above never heard them - the
             // owner's "no tire screech during full braking". Same 1.1 m/s the
             // skid marks start at, full voice by 5.
-            if (grounded && speed > minSpeed)
+            if (!AtLimit && grounded && speed > minSpeed)
             {
                 float scrub = 0f;
                 var wc = car.wheelContacts;
@@ -172,7 +205,7 @@ namespace PSXRacing
 
             // Wheelspin rides on top of whatever branch won: a lit-up rear axle
             // is audible even in a straight line.
-            if (grounded && car.wheelSpin > WheelspinGate && car.throttleInput > BurnoutGasThresh)
+            if (!AtLimit && grounded && car.wheelSpin > WheelspinGate && car.throttleInput > BurnoutGasThresh)
             {
                 float w = Mathf.Clamp01((car.wheelSpin - WheelspinGate) / (1f - WheelspinGate));
                 target = Mathf.Max(target, ScrubMaxVol + 0.2f * w);
@@ -182,10 +215,63 @@ namespace PSXRacing
             // A wet road hisses rather than screams: the road under THIS car's
             // tyres (CarController.wetT, per wheel from RoadSurface).
             target *= Mathf.Lerp(1f, Seasons.WetScreechKeep, car.wetT);
+            Level = target;
             gain = Smooth(gain, target * masterVolume * AudioPrefs.Effects, GainTau, dt);
             pitch = Smooth(pitch, pitchTarget, 0.05f, dt);
             src.volume = gain;
             src.pitch = pitch;
+        }
+
+        /// <summary>FEEL-1220: the voice from the tyres' own friction circles.
+        /// Squeal = the worst tyre's use from its onset to the circle; a slide
+        /// (rubber moving over the road, past the tyre's peak) or a spinning
+        /// wheel steps up from there exactly as before.</summary>
+        void TargetAtLimit(float dt, float speed, bool grounded, out float target, out float pitchTarget)
+        {
+            target = 0f; pitchTarget = 1f;
+            var wc = car.wheelContacts;
+            float use = 0f, scrub = 0f, spin = 0f;
+            if (grounded)
+                for (int w = 0; w < wc.Length; w++)
+                {
+                    if (!wc[w].grounded) continue;
+                    use = Mathf.Max(use, wc[w].use);
+                    scrub = Mathf.Max(scrub, wc[w].slide);
+                    spin = Mathf.Max(spin, wc[w].longSlide);
+                }
+            float k = Mathf.Min(1f, dt / Mathf.Max(smoothTau, 1e-4f));
+            TyreUse += ((speed > minSpeed ? use : 0f) - TyreUse) * k;
+            if (!grounded || speed <= minSpeed) return;
+
+            float onset = OnsetFor(car);
+            float q = Mathf.Clamp01((TyreUse - onset) / (1f - onset));
+            q = q * q * (3f - 2f * q);
+            target = ScrubMaxVol * q;
+            pitchTarget = 0.88f + 0.16f * q;
+
+            // A drift: the REAR axle past its peak (the front's slip angle is
+            // the wheel angle for a moment after every turn-in).
+            float rearSlip = Mathf.Abs(car.rearSlipAngle);
+            float rearSlide = Mathf.Max(wc.Length > 2 ? wc[2].slide : 0f, wc.Length > 3 ? wc[3].slide : 0f);
+            if (rearSlip > DriftSlipGate && rearSlide > 0f)
+            {
+                float d = Mathf.Clamp01((rearSlip - DriftSlipGate) / 0.45f);
+                target = Mathf.Max(target, Mathf.Lerp(ScrubMaxVol, DriftMaxVol, d));
+                pitchTarget = Mathf.Max(pitchTarget, 0.92f + 0.28f * d);
+            }
+            if (scrub > SlideScreechStart)
+            {
+                float u = Mathf.Clamp01((scrub - SlideScreechStart) / (SlideScreechFull - SlideScreechStart));
+                target = Mathf.Max(target, Mathf.Lerp(ScrubMaxVol, DriftMaxVol, u));
+                pitchTarget = Mathf.Max(pitchTarget, 0.95f + 0.2f * u);
+            }
+            // Wheelspin: a driven tyre really turning faster than the road.
+            if (spin > SlideScreechStart && car.throttleInput > 0.3f)
+            {
+                float w = Mathf.Clamp01((spin - SlideScreechStart) / (SlideScreechFull - SlideScreechStart));
+                target = Mathf.Max(target, ScrubMaxVol + 0.2f * w);
+                pitchTarget = Mathf.Max(pitchTarget, 1.05f + 0.2f * w);
+            }
         }
 
         /// <summary>

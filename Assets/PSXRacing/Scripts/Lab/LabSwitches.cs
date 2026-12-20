@@ -866,6 +866,25 @@ namespace PSXRacing
                 look = "Every car wears a rear plate with characters, lit by a small warm lamp at night. Off: the plate sits wrong on some cars.",
                 env = new[] { "PSX_PLATELAMPS" }, members = new[] { "PlateLamps.On" },
             });
+            // FEEL-1220 (owner 12-20, slide 11): read every frame by TireAudio / TireSmoke / CarBodyLean, so live
+            Register(new LabRow
+            {
+                id = "tyresqueal", group = LabGroup.Cars, name = "TYRE SQUEAL AT THE LIMIT", when = LabWhen.Now,
+                look = "Tyres are quiet in ordinary corners and lane changes; the squeal builds from 85% of the tyres' grip (slicks 92%).",
+                env = new[] { "PSX_TYRESQUEAL" }, members = new[] { "TireAudio.AtLimit" },
+            });
+            Register(new LabRow
+            {
+                id = "tyresmoke", group = LabGroup.Cars, name = "TYRE SMOKE HELD SLIDES", when = LabWhen.Now,
+                look = "Smoke from a locked or spinning wheel, or a slide held for a moment; a caught twitch throws no cloud.",
+                env = new[] { "PSX_TYRESMOKE" }, members = new[] { "TireSmoke.Held" },
+            });
+            Register(new LabRow
+            {
+                id = "bodyweight", group = LabGroup.Cars, name = "BODY WEIGHT TRANSFER", when = LabWhen.Now,
+                look = "Bodies roll and settle by their own springs: saloons lean, race cars barely; a hit rocks the body.",
+                env = new[] { "PSX_BODYWEIGHT" }, members = new[] { "CarBodyLean.Weight" },
+            });
             // carparts (stage 1): live - switched off, every part on every car shuts at once
             Register(new LabRow
             {
