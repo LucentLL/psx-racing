@@ -22,7 +22,7 @@ namespace PSXRacing.EditorTools
         static void L(string s) { log.AppendLine(s); Debug.Log("[Plates1220] " + s); File.WriteAllText(Path.Combine(Root, "PSXRacing_plates1220.txt"), log.ToString()); }
 
         /// <summary>One job: the 58-shell sheet (PlateLampProbe.PlateSheet), then the menus.</summary>
-        public static void Final() { try { PlateLampProbe.PlateSheet(); } catch (System.Exception e) { Debug.LogError("[Plates1220] sheet threw " + e); } Capture(); }
+        public static void Final() { try { PlateLampProbe.PlateSheet(); } catch (System.Exception e) { Debug.LogError("[Plates1220] sheet threw " + e); } try { PlateNightShots.Run(); } catch (System.Exception e) { Debug.LogError("[Plates1220] night threw " + e); } Capture(); }
 
         public static void Capture()
         {

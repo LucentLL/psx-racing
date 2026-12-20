@@ -297,6 +297,7 @@ namespace PSXRacing.EditorTools
             { "flatsix_coupe", 0.27f },
             { "flatsix_coupe_87", 0.27f },
             { "classic_van", 0.68f },
+            { "mustang_67", 0.40f },   // a 67 fastback: the cap in the lamp panel, the plate under the bumper (as pony_fastback_69)
         };
 
         /// <summary>(PLATES-1220) Shells whose own plate ART the colour rule cannot see (a European plate on a speckled or
@@ -304,9 +305,10 @@ namespace PSXRacing.EditorTools
         /// and a black holder its size covers it (US-market cars wore a US plate on an adapter there).</summary>
         static readonly Dictionary<string, Vector4> HandArt = new Dictionary<string, Vector4>
         {
-            { "ford_transit", new Vector4(-0.36f, 0.73f, 0.46f, 0.15f) },
-            { "volvo_estate", new Vector4(0.00f, 0.73f, 0.52f, 0.15f) },
+            { "ford_transit", new Vector4(-0.35f, 0.73f, 0.50f, 0.15f) },
+            { "volvo_estate", new Vector4(0.00f, 0.74f, 0.53f, 0.17f) },
             { "audi_saloon", new Vector4(0.00f, 0.66f, 0.44f, 0.16f) },
+            { "euro_hatch", new Vector4(0.00f, 0.39f, 0.60f, 0.15f) },   // its pale European plate on the lower bumper (round 3 put ours above it)
         };
 
         /// <summary>The panel at height y on the centre line: the hit and the normal of the face there.</summary>
@@ -693,6 +695,7 @@ namespace PSXRacing.EditorTools
             // PLATES-1220: the face artwork itself, and a few cars from a chase camera at 6 and 10 m by night
             File.WriteAllBytes(Path.Combine(outDir, "face_ABC-1234.png"), PlateLamps.FaceTex("ABC-1234").EncodeToPNG());
             File.WriteAllBytes(Path.Combine(outDir, "face_PSX 99.png"), PlateLamps.FaceTex("PSX 99").EncodeToPNG());
+            { var sw = System.Diagnostics.Stopwatch.StartNew(); for (int t = 0; t < 10; t++) PlateLamps.FaceTex("QQQ-000" + t); Debug.Log($"[PLATES1220] FaceTex: {sw.Elapsed.TotalMilliseconds / 10.0:0.0} ms a new face (editor, mean of 10)"); }
             var chase = new HashSet<string> { "skyline_r32", "civic_eg", "crown_victoria", "rx7_fd", "gt_liftback_97", "volvo_estate", "ford_transit", "flatsix_coupe" };
             foreach (var m in CarModelLibrary.Models)
             {

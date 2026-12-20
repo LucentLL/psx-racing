@@ -17,11 +17,11 @@ namespace PSXRacing
     /// under and round the plate, never over it.
     ///
     /// Where: <see cref="Table"/> (PlateLamps.Table.cs), measured on every shell by PlateLampProbe.Measure.
-    /// LAB row "platelamps"; PSX_PLATELAMPS=1/0 forces it.
+    /// LAB row "platelamps" (default ON since PLATES-1220); PSX_PLATELAMPS=0 = none.
     /// </summary>
     public static partial class PlateLamps
     {
-        public static bool On = System.Environment.GetEnvironmentVariable("PSX_PLATELAMPS") == "1";   // OFF until every shell's plate place is checked (PC133: the sedan showed two plates)
+        public static bool On = System.Environment.GetEnvironmentVariable("PSX_PLATELAMPS") != "0";   // PLATES-1220: ON - all 58 shells checked by day and night (PSX_PLATELAMPS=0 = none)
 
         /// <summary>A US plate is 12 x 6 in; the lit patch is the plate and a finger of panel round it.</summary>
         public static readonly Vector2 Size = new Vector2(0.34f, 0.17f);
@@ -119,11 +119,19 @@ namespace PSXRacing
 
         // numbers on cars that exist now: a rival or traffic car never shows one another car shows
         static readonly Dictionary<string, int> live = new Dictionary<string, int>();
-        /// <summary>A random issued number no live car wears (rivals and traffic), and hold it.</summary>
+        /// <summary>A random issued number no live car wears (rivals and traffic), and hold it. Drawn from a pool of
+        /// 64 numbers so a traffic spawn reuses a face already drawn (a new face costs a few ms of CPU once).</summary>
         public static string Fresh(int seed)
         {
-            string n = NumberFor(seed);
-            for (int k = 1; k < 64 && live.ContainsKey(n); k++) n = NumberFor(seed + k * 7919);
+            const int Pool = 64;
+            int s0 = (int)((uint)seed % Pool);
+            string n = null;
+            for (int k = 0; k < Pool; k++)
+            {
+                string c = NumberFor((s0 + k) % Pool * 7919 + 1999);
+                if (!live.ContainsKey(c)) { n = c; break; }
+            }
+            if (n == null) n = NumberFor(seed);
             Hold(n);
             return n;
         }
@@ -252,6 +260,34 @@ namespace PSXRacing
                 }
         }
 
+        // (PLATES-1220) each character is drawn once per size into a stamp and then stamped: a new face costs a few
+        // copies, not a distance field per pixel (26 ms a face in the editor before)
+        static readonly Dictionary<string, (int w, int h, float[] a)> stamps = new Dictionary<string, (int, int, float[])>();
+        static (int w, int h, float[] a) Stamp(char ch, float ux, float uy, float r)
+        {
+            string key = ch + "|" + ux.ToString("0.###") + "|" + uy.ToString("0.###") + "|" + r.ToString("0.###");
+            if (stamps.TryGetValue(key, out var st)) return st;
+            var g = GlyphOf(ch);
+            float k = ch == '-' ? 0.8f : 1f;
+            int w = Mathf.CeilToInt(k * 4f * ux + 2f * r) + 3, h = Mathf.CeilToInt(8f * uy + 2f * r) + 3;
+            var a = new float[w * h];
+            if (g != null)
+            {
+                var lines = new List<Vector2[]>();
+                foreach (var l in g)
+                {
+                    var p = new Vector2[l.Length];
+                    for (int i = 0; i < l.Length; i++) p[i] = new Vector2(1f + r + (l[i].x - (ch == '-' ? 0.4f : 0f)) * ux * k, 1f + r + l[i].y * uy);
+                    lines.Add(p);
+                }
+                StrokeLines(a, w, h, lines, r);
+            }
+            st = (w, h, a);
+            if (stamps.Count > 400) stamps.Clear();
+            stamps[key] = st;
+            return st;
+        }
+
         /// <summary>One line of text in the stroke font; returns its width. ux / uy: px per grid unit, r: half stroke.</summary>
         static float Text(float[] cov, int W, int H, string s, float x, float y, float ux, float uy, float r, float gap, bool draw = true)
         {
@@ -259,19 +295,23 @@ namespace PSXRacing
             foreach (char ch in s)
             {
                 if (ch == ' ') { cx += (4f * ux + 2f * r) * 0.6f + gap; continue; }
-                var g = GlyphOf(ch);
                 float cw = (ch == '-' ? 0.8f : 1f) * (4f * ux) + 2f * r;
-                if (g != null && draw)
+                if (draw && GlyphOf(ch) != null)
                 {
-                    float k = ch == '-' ? 0.8f : 1f;
-                    var lines = new List<Vector2[]>();
-                    foreach (var l in g)
+                    var st = Stamp(ch, ux, uy, r);
+                    int ox = Mathf.RoundToInt(cx) - 1, oy = Mathf.RoundToInt(y) - 1;
+                    for (int j = 0; j < st.h; j++)
                     {
-                        var a = new Vector2[l.Length];
-                        for (int i = 0; i < l.Length; i++) a[i] = new Vector2(cx + r + (l[i].x - (ch == '-' ? 0.4f : 0f)) * ux * k, y + r + l[i].y * uy);
-                        lines.Add(a);
+                        int yy = oy + j;
+                        if (yy < 0 || yy >= H) continue;
+                        for (int i = 0; i < st.w; i++)
+                        {
+                            int xx = ox + i;
+                            if (xx < 0 || xx >= W) continue;
+                            float c = st.a[j * st.w + i];
+                            if (c > cov[yy * W + xx]) cov[yy * W + xx] = c;
+                        }
                     }
-                    StrokeLines(cov, W, H, lines, r);
                 }
                 cx += cw + gap;
             }
