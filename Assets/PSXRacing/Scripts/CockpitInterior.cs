@@ -350,6 +350,7 @@ namespace PSXRacing
         CarController car;
         Camera driver;
         Transform model, wheelRoot, wheelPivot, wheel, cargoRoot;
+        MeshFilter cabinFilter;
         Renderer[] rends;
         Renderer[] gaugeRends = new Renderer[4];
         string[] gaugeKeys = new string[4];
@@ -699,7 +700,8 @@ namespace PSXRacing
             var lay = L;
             model = new GameObject("Model").transform;
             model.SetParent(transform, false);
-            Place(parts, "cabin", model);
+            var cabinR = Place(parts, "cabin", model);
+            cabinFilter = cabinR != null ? cabinR.GetComponent<MeshFilter>() : null;
             var mr = Place(parts, "mirror", model);
             var gaugeShader = Shader.Find("PSX/CabinGauge");
             if (mr != null && gaugeShader != null)
@@ -879,6 +881,13 @@ namespace PSXRacing
             if (refl != null) refl.Collect(rends);
         }
 
+        void SyncCabinMesh(bool rhd)
+        {
+            if (cabinFilter == null) return;
+            var cm = CockpitModel.CabinMesh(rhd);
+            if (cm != null && cabinFilter.sharedMesh != cm) cabinFilter.sharedMesh = cm;
+        }
+
         /// <summary>Re-measure when the body or the car's drive side changed.</summary>
         public void Refit()
         {
@@ -894,6 +903,7 @@ namespace PSXRacing
             if (fitted && def == fitDef && c == fitC && s == fitS && ls == fitLs && lift == fitLift && rhd == fitRhd)
             {
                 if (gauges != null) gauges.Refresh(car);
+                SyncCabinMesh(rhd);   // the LAB row cabprint flips live
                 return;
             }
             fitted = true; fitDef = def; fitC = c; fitS = s; fitLs = ls; fitLift = lift; fitRhd = rhd;
@@ -918,6 +928,8 @@ namespace PSXRacing
             float sxAcross = f.scale * f.widthFit;
             model.localScale = new Vector3(f.rhd ? -sxAcross : sxAcross, f.ScaleY, f.scale);
             model.localPosition = -Vector3.Scale(model.localScale, lay.eye);
+            // (cockpit-1219) an RHD cabin draws its modelled labels turned back (CockpitModel.CabinMesh)
+            SyncCabinMesh(f.rhd);
             // The wheel ROUND on every car (WheelFrame), the arms gripping it
             // where it is drawn (CockpitArms.WheelWarp).
             WheelFrame(f, out var wPos, out var wScale, out var warp);
