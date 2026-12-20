@@ -143,6 +143,28 @@ Shader "PSX/Cabin"
 
             float3 FromSRGB(float3 c) { return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878); }
 
+            // (cockpit-1219) The atlas's prints (knob icons, fan numbers, A/C, radio LCD), set on the trim
+            // material by CockpitModel.PrintBoxes: centre and half size in UV, a negative half width an
+            // ellipse. On a mirrored draw each print is turned about its own centre, so it reads right
+            // and stays on its knob.
+            float4 _CabPrint[8];
+            float _CabPrintN;
+            float _CabPrintFlip;
+            float2 CabPrintUV(float2 uv)
+            {
+                [unroll] for (int k = 0; k < 8; k++)
+                {
+                    if (k < (int)_CabPrintN)
+                    {
+                        float4 b = _CabPrint[k];
+                        float2 d = (uv - b.xy) / max(abs(b.zw), 1e-5);
+                        bool inside = b.z < 0.0 ? dot(d, d) <= 1.0 : (abs(d.x) <= 1.0 && abs(d.y) <= 1.0);
+                        if (inside) return float2(2.0 * b.x - uv.x, uv.y);
+                    }
+                }
+                return uv;
+            }
+
             fixed4 frag(v2f i) : SV_Target
             {
                 float3 Ng = normalize(i.wnrm);
@@ -168,7 +190,10 @@ Shader "PSX/Cabin"
                 }
                 else if (_Mode < 1.5)
                 {
-                    base = tex2D(_AtlasTex, i.uv).rgb;
+                    // An RHD cabin is drawn under a -1 x scale: its prints are turned back (CabPrintUV).
+                    // The mip comes from the unflipped UV, so a print's edge draws no seam.
+                    float2 auv = (_CabPrintFlip > 0.5 && unity_WorldTransformParams.w < 0.0) ? CabPrintUV(i.uv) : i.uv;
+                    base = tex2Dgrad(_AtlasTex, auv, ddx(i.uv), ddy(i.uv)).rgb;
                     rough = _Rough;
                 }
                 else

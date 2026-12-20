@@ -752,6 +752,13 @@ namespace PSXRacing
                 env = new[] { "PSX_CARDOTS" }, members = new[] { "CarDots.On" },
                 apply = RemarkCarPaint,
             });
+            // cockpit-1219 (owner PC132 slide 15): an RHD cabin's knob icons and radio read right
+            Register(new LabRow
+            {
+                id = "cabprint", group = LabGroup.Cars, name = "RHD COCKPIT: PRINTS READ", when = LabWhen.Now,
+                look = "Cockpit view in a right-hand-drive car: knob icons, fan numbers, A/C and the radio read as on a LHD car, not mirrored.",
+                env = new[] { "PSX_CABPRINT" }, members = new[] { "CockpitModel.PrintsReadRight" }, apply = CockpitModel.PushPrints,
+            });
             // replayfx (2026-11-26): the paint's keep only where the paint is SEEN; nothing else changes
             Register(new LabRow
             {

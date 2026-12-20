@@ -490,6 +490,35 @@ namespace PSXRacing
 
         static Dictionary<string, Material> mats;
 
+        /// <summary>
+        /// (cockpit-1219, owner's PC132 slide 15: "knob icons and radio channel are all inverted") An RHD
+        /// cabin is the LHD one under a -1 x scale, so every print on the atlas read backwards: the mode
+        /// knob's icons, the temperature ring (blue and red swapped), the fan numbers, the A/C button and
+        /// the radio's "FM 1 87.5 MHz". PSX/Cabin turns each print back on a mirrored draw
+        /// (unity_WorldTransformParams.w &lt; 0), each about its OWN centre, so the print stays on its
+        /// knob or panel and reads as on the LHD car, as the delivery's FD24_fascia_RHD.png draws them.
+        /// Atlas pixels, lower-left origin (convert_v29.py's placements; the plate's elements measured
+        /// on v08_atlas.png): centre x, y and half width, height; a negative half width is an ellipse
+        /// (the knob discs, listed first: they win where a box overlaps them).
+        /// </summary>
+        public static readonly Vector4[] PrintBoxes =
+        {
+            new Vector4(227f, 362.5f, -41f, 23.5f),   // mode knob disc and its five icons
+            new Vector4(347f, 340.5f, -43f, 24.5f),   // temperature knob disc, red to blue ring
+            new Vector4(275f, 336.5f, 21f, 10.5f),    // fan numbers 4 3 2 1 OFF
+            new Vector4(54f, 294f, 34f, 11f),         // A/C button print (Climate_Fascia_Print_LHD)
+            new Vector4(721f, 463f, 155f, 30f),       // radio LCD (Radio_LCD_Replace)
+        };
+        public const float AtlasPx = 1024f;
+        /// <summary>LAB `cabprint`: NEW = the prints read right in an RHD cabin; OLD = mirrored as before.</summary>
+        public static bool PrintsReadRight = System.Environment.GetEnvironmentVariable("PSX_CABPRINT") != "0";
+
+        /// <summary>Writes <see cref="PrintsReadRight"/> to the built trim material (the LAB row's apply).</summary>
+        public static void PushPrints()
+        {
+            if (mats != null && mats.TryGetValue("trim", out var m) && m != null) m.SetFloat("_CabPrintFlip", PrintsReadRight ? 1f : 0f);
+        }
+
         /// <summary>The shared material for a game material key, or null
         /// (also while the model is not <see cref="Ready"/>).</summary>
         public static Material Mat(string key)
@@ -527,6 +556,11 @@ namespace PSXRacing
             var trim = Make("trim", 1f);
             trim.SetTexture("_AtlasTex", Asset<Texture2D>(AtlasName));
             trim.SetFloat("_Rough", 0.83f);
+            var boxes = new Vector4[PrintBoxes.Length];
+            for (int i = 0; i < boxes.Length; i++) boxes[i] = PrintBoxes[i] / AtlasPx;
+            trim.SetVectorArray("_CabPrint", boxes);
+            trim.SetFloat("_CabPrintN", boxes.Length);
+            trim.SetFloat("_CabPrintFlip", PrintsReadRight ? 1f : 0f);
             var skin = Make("skin", 1f);
             skin.SetTexture("_AtlasTex", Asset<Texture2D>(SkinName));
             skin.SetFloat("_Rough", 0.6f);
