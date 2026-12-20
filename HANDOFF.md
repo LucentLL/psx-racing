@@ -1,3 +1,29 @@
+# JUNCTION-1219 round 2 12-19 23:24-23:52 (same branch `junction-1219`, origin/mountain-nm with rail-1219 merged in; PUSHED, NOT merged, NOT built): the PAINT at a split of two roads that are not ramps (`PSX_CITY_FORKGORE`), and the concrete line straight across (`PSX_CITY_SURFJOIN_SKEW`) | the build needs the CITY RE-BAKE
+
+**What was there.** At n3583 the through road (Albemarle Road, e2370, the left two lanes) is the host and East Independence (e3521) the branch, drawn clipped against the host's right edge. No ramp, so no merge zone and no gore rule: the host's right edge line was dotted over the mouth and then ONE solid line to the nose, and the branch's yellow left edge line began alone where its pavement cleared the host's.
+**The rule** (`Scripts/City/CityMeshes.ForkGore.cs`, called from `EnsureMarks` after the nose marks): a node with one one-way road in and two out, neither a ramp, no zone, nothing stopping. Both roads are followed as chains through their nodes, metre by metre. T = where the branch's inner edge line crosses the host's edge line (the lanes begin to part); P = where the two pavements part (the nose).
+- node to T: the host's line is the wide dotted line of a route split (MUTCD 3B.04);
+- T to P: the host's edge line and the branch's inner edge line are two solid white channelizing lines, the branch's painted on the host's ribbon while it lies on the host's pavement and on its own after; chevrons between them, points toward the traffic, every 6 m where the gore is 0.8 m wide or more;
+- from P: each road's own edge line (white on the left road's right, yellow on the right road's left), so the yellow line now starts at the nose where the white line ends.
+Paint only, cut into the ribbons (asphalt and concrete alike); no pavement, lane or height moves. A gore under 5 m is not painted.
+**The concrete line.** The second road's section on the joined line now lies ALONG the first road's line (`SjSkewNormal`, read by `RightAt`), and the line crosses to it exactly on that line. Round 1's line bent 4 degrees, stepped 0.3 m, and had crept about 2 m before the leading road's own structure start (the two roads' projections answered each other over four passes): gone. Census now 30 pairs at 25 places, all joined; 30 roads take 153 m of concrete.
+
+| splits of two one-way roads, neither a ramp (whole city) | |
+|---|---|
+| found | 175 |
+| PAINTED (a gore of 5 m or more) | **2**: n3583 East Independence / Albemarle Road (28 m, 3 chevrons), n5179 Josh Birmingham Parkway (5.9 m, no chevron) |
+| left: the roads part at once (under 8 m side by side) | 122 |
+| left: not 1 m apart within 60 m / the pavements do not part within 300 m | 20 / 12 |
+| left: a road with no edge line on that side / a signal or stop / a merge zone paints it | 12 / 4 / 3 |
+
+**Switches:** `PSX_CITY_FORKGORE=0` = the old paint (LAB row `forkgore` "SPLITS: PAINTED GORE", built in); `PSX_CITY_SURFJOIN_SKEW=0` = round 1's line (env only). Both baked, both in the tile fingerprint.
+**Sheets** (EDITOR, noon, OLD | ROUND 1 | NEW, every one opened; `...\scratchpad\issues1219\junction\sheets2\`): `r2_slide16_eye.png` (his eye), `r2_slide16_back.png`, `r2_slide16_high.png`, `r2_slide16_plan.png`; `r2_city_josh.png`, `r2_city_josh_eye.png` (n5179); `r2_city_freedom.png` (n3632, a split the rule leaves: no change); `r2_city_i485_deck.png`.
+**Still wrong.** n3583: a small jog and tick where the right white line passes from the left road's ribbon to the right road's own, just before the concrete; the chevrons lie only on the left road's shoulder part of the gore (the right road's 0.9 m shoulder and the strip beyond the nose carry none); the two roads' concrete joints are still out of step. n5179: the gore is a short V that reads as a stub.
+**I-485 (2057, 20482): NOT from this rule, NOT fixed.** The lone yellow dash and the striped wedges are unchanged in all three columns. That split is a ramp (its merge zone paints it). The dash sits where the ramp's first span begins; I did not find which rule lays it or the wedges in the median.
+**Not done:** merges of two non-ramp roads (the mirror case); the 32 splits that never part within the reach (not looked at: they may be lanes drawn as two roads).
+**Build needs:** the full CITY RE-BAKE (one bake with round 1 and rail-1219). No scene, kit or asset.
+**Not checked:** no play mode, no exe, no line gate, no CityAudit, no self-test; night, rain, winter; the LAB rows in a game; frame time (paint adds a few dozen triangles at two places).
+
 # JUNCTION-1219 12-19 22:21-23:35 (agent, branch `junction-1219` from mountain-nm 0131d67d; OLD in the pictures = that code with the rule off; PUSHED, NOT merged, NOT built): two roads that part or join change asphalt / concrete on ONE line (`PSX_CITY_SURFJOIN`, default ON) | the owner's slide 16 | the build needs a CITY RE-BAKE
 
 **The place.** Slide 16 is the race INDEPENDENCE - WENDOVER RAMPS (`h6`, 9 gates; his log: Player-prev.log of 12-19 18:17), 250 m before checkpoint 7: East Independence eastbound just past node 3583 (3971, 1763), where the four lanes (e3521) and the two lanes of Albemarle Road (e2370) part, 90 m before their two bridges (e2301, e2310) over the street below. His eye stood at about (4035, 1737), on the white line between the two roads.
