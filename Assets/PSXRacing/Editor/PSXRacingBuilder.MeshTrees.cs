@@ -512,6 +512,8 @@ namespace PSXRacing.EditorTools
             /// <summary>(verge-1217 round 2) his rosebay and laurel (clumps only) and his ferns among the ground cover.</summary>
             public int[] codexEvergreen = new int[0];
             public HashSet<int> codexFern = new HashSet<int>();
+            /// <summary>(verge-1217 round 3) his pavement fringe (StageFringe).</summary>
+            public int[] fringe = new int[0];
             public int poplar = -1;
             public List<CliffInfo> cliffs;
             public List<FenceInfo> fences;
