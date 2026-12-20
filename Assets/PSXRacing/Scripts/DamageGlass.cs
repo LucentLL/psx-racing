@@ -82,6 +82,7 @@ namespace PSXRacing
                 return;
             }
             if (id != DamageModel.PanelId) return;
+            if (DamageSides.On && zone == DamageModel.ZCorner) return;   // DAMAGE-1219: a wing struck at its wheel breaks no glass
             int z = zone;
             if (zone == DamageModel.ZCorner && corner >= 0) { z = corner < 2 ? DamageModel.ZFront : DamageModel.ZRear; side = corner % 2 == 0 ? -1 : 1; }
             if (z == DamageModel.ZFront && stage >= 3)

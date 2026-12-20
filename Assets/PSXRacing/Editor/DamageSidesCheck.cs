@@ -32,8 +32,8 @@ namespace PSXRacing.EditorTools
         internal static readonly string[] DirWord = { "nose", "front-right", "right side", "rear-right", "tail", "rear-left", "left side", "front-left" };
         static readonly string[][] CarNames =
         {
-            new[] { "Supra RZ", "Supra" },
-            new[] { "Civic SiR", "Civic" },
+            new[] { "SUPRA RZ `97", "SUPRA RZ" },
+            new[] { "CIVIC SiR-II (EG) `91", "CIVIC SiR" },
             new[] { "RX-7 Type R", "RX-7" },
         };
 
@@ -350,7 +350,7 @@ namespace PSXRacing.EditorTools
                 LifeRules.SeedFallbackCar(st);
                 log.AppendLine("DAMAGE-1219 EDIT-MODE: contact patch -> Classify -> Band (6 m/s) -> Resolve (dice 0.1) -> bank -> CAR MENU turntable");
                 log.AppendLine("columns: car | from | switch | rows banked | WHERE IT SHOWS | verdict");
-                string[][] names = { new[] { "Supra RZ", "Supra" }, new[] { "Civic SiR", "Civic" }, new[] { "RX-7 Type R", "RX-7" } };
+                string[][] names = { new[] { "SUPRA RZ `97", "SUPRA RZ" }, new[] { "CIVIC SiR-II (EG) `91", "CIVIC SiR" }, new[] { "RX-7 Type R", "RX-7" } };
                 int hit = 91000;
                 foreach (var nm in names)
                 {
@@ -393,7 +393,7 @@ namespace PSXRacing.EditorTools
                                            string.Join(",", car.faults.Select(f => f.id + " s" + f.stage + (f.hitSide < 0 ? " L" : f.hitSide > 0 ? " R" : "") + (f.corner1 > 0 ? " c" + (f.corner1 - 1) : ""))) +
                                            "] | shows: " + (shows.Count > 0 ? string.Join(", ", shows) : "nothing") + " | " +
                                            (ok ? "ok" : (!near ? "NOTHING WHERE STRUCK" : "") + (far ? " SHOWS ON THE FAR SIDE" : "")));
-                            Shoot(car, spec, outDir, tag + "_" + b.id + "_" + (on ? "new" : "old"), b.from, log);
+                            Shoot(car, spec, outDir, tag + "_" + b.id + "_" + (on ? "new" : "old"), b.from, log, b.id.StartsWith("W") ? System.Array.IndexOf(DamageModel.CornerNames, b.id.Substring(1)) : -1);
                         }
                 }
             }
@@ -445,7 +445,7 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>The CAR MENU's turntable (CarViewer, DamageView dresses it), from the struck side and the far side.</summary>
-        static void Shoot(OwnedCar car, CarSpec spec, string outDir, string name, int from, StringBuilder log)
+        static void Shoot(OwnedCar car, CarSpec spec, string outDir, string name, int from, StringBuilder log, int wheel = -1)
         {
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             var host = new GameObject("DS_Viewer");
@@ -463,11 +463,21 @@ namespace PSXRacing.EditorTools
             Vector3 c = rig.TransformPoint(viewer.ShownSlide + fit.P(def.colliderCenter));
             float a = from * 45f * Mathf.Deg2Rad;
             Vector3 dW = rig.TransformDirection(new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)));
-            foreach (var side in new[] { "near", "far" })
+            foreach (var side in wheel >= 0 ? new[] { "near", "far", "wheel" } : new[] { "near", "far" })
             {
                 Vector3 eye = c + (side == "near" ? dW : -dW) * 5.4f + Vector3.up * 2.6f;
+                Vector3 at = c + Vector3.up * 0.1f;
                 cam.fieldOfView = 42f;
-                cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(c + Vector3.up * 0.1f - eye, Vector3.up));
+                if (side == "wheel")
+                {
+                    Vector3 hub = rig.TransformPoint(viewer.ShownSlide + fit.Hub(wheel));
+                    Vector3 outW = rig.TransformDirection(new Vector3(wheel % 2 == 0 ? -1f : 1f, 0f, 0f));
+                    Vector3 fwdW = rig.TransformDirection(new Vector3(0f, 0f, wheel < 2 ? 1f : -1f));
+                    eye = hub + outW * 1.5f + fwdW * 0.5f + Vector3.up * 0.25f;
+                    at = hub;
+                    cam.fieldOfView = 32f;
+                }
+                cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(at - eye, Vector3.up));
                 viewer.RenderNow();
                 var rt = viewer.Picture;
                 var prev = RenderTexture.active;
