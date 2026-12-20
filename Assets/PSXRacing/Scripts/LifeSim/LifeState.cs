@@ -558,6 +558,9 @@ namespace PSXRacing.LifeSim
         public string wheelKey = "";
         /// <summary>Its wheels are on the rack, so it cannot be driven.</summary>
         public bool noWheels;
+        /// <summary>PLATES-1220: its licence plate text (A-Z, 0-9, space, dash; 1 to 8), the player's own or issued
+        /// on first look (PlateLamps.PlateOf). ADDED field: old saves get an issued number.</summary>
+        public string plate = "";
         /// <summary>How the engine came to let go, one line per step (from
         /// <see cref="EngineTemp.Story"/>), for the garage page.</summary>
         public string engineStory;

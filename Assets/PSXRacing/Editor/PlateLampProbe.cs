@@ -157,8 +157,14 @@ namespace PSXRacing.EditorTools
         /// connected patch of pale, unsaturated texels clearly lighter than the tail around it, of plate size and
         /// proportion, near the centre line; a recess the same in dark texels. Car frame; false when neither.</summary>
         static bool ArtPlateOf(CarModelDef def, out Vector3 pos, out Vector3 nrm, out Vector2 size, out string how)
+            => ArtPlateOf(def, out pos, out nrm, out size, out _, out how);
+
+        /// <summary>(PLATES-1220) ... and the holder: where the shell's own plate ART is bigger than a US plate (a
+        /// European or Japanese plate drawn on the shell), the code plate is a US plate centred on it and a black
+        /// plastic holder the art's size covers the art. Plate art may sit off the centre line (the van's on its left door).</summary>
+        static bool ArtPlateOf(CarModelDef def, out Vector3 pos, out Vector3 nrm, out Vector2 size, out Vector2 holder, out string how)
         {
-            pos = nrm = Vector3.zero; size = Vector2.zero; how = "";
+            pos = nrm = Vector3.zero; size = Vector2.zero; holder = Vector2.zero; how = "";
             var all = CarLampFinder.RigTris(def, def.bodyMesh, null);
             var sheets = CarLampFinder.LoadSheets(def);
             if (all.Count == 0 || sheets.Count == 0) { how = "no mesh/sheet"; return false; }
@@ -169,8 +175,8 @@ namespace PSXRacing.EditorTools
                 Vector3 c = (t.a + t.b + t.c) / 3f;
                 if (c.z < minZ + 0.7f && Mathf.Abs(c.x) < 0.7f) tris.Add(t);
             }
-            const float St = 0.012f, X0 = -0.45f, Y0 = 0.12f;
-            int nx = Mathf.RoundToInt(0.9f / St) + 1, ny = Mathf.RoundToInt(1.25f / St) + 1;
+            const float St = 0.012f, X0 = -0.70f, Y0 = 0.12f;
+            int nx = Mathf.RoundToInt(1.4f / St) + 1, ny = Mathf.RoundToInt(1.25f / St) + 1;
             var hz = new float[nx, ny]; var hn = new Vector3[nx, ny]; var lum = new float[nx, ny]; var sat = new float[nx, ny]; var col = new Color[nx, ny];
             var ok = new bool[nx, ny];
             var lums = new List<float>();
@@ -224,14 +230,15 @@ namespace PSXRacing.EditorTools
                     var mc = new Color(cr / cnt, cg / cnt, cb / cnt);
                     float w = (i1 - i0 + 1) * St, h = (j1 - j0 + 1) * St, cxm = X0 + (i0 + i1) * 0.5f * St, cym = Y0 + (j0 + j1) * 0.5f * St;
                     float fill = cnt / (float)((i1 - i0 + 1) * (j1 - j0 + 1)), asp = w / h;
-                    if (w < 0.17f || w > 0.62f || h < 0.07f || h > 0.27f || asp < 1.3f || asp > 4.2f || Mathf.Abs(cxm) > 0.22f || fill < 0.6f) continue;
+                    if (w < 0.17f || w > 0.62f || h < 0.07f || h > 0.27f || asp < 1.3f || asp > 4.2f || Mathf.Abs(cxm) > 0.50f || fill < 0.6f) continue;
                     if (cym > tailY + 0.10f || i0 == 0 || i1 == nx - 1) continue;
                     float diff = Dist(mc, bodyC);
                     if (diff < 0.08f) continue;
                     float hi = Mathf.Max(mc.r, Mathf.Max(mc.g, mc.b)), lo = Mathf.Min(mc.r, Mathf.Min(mc.g, mc.b));
                     float sat2 = hi > 0.02f ? (hi - lo) / hi : 0f, l = 0.30f * mc.r + 0.59f * mc.g + 0.11f * mc.b;
                     bool art = (l > 0.50f && sat2 < 0.25f) || (mc.r > 0.5f && mc.g > 0.38f && mc.b < 0.30f && sat2 > 0.4f);
-                    if (w > 0.48f && art) continue;                       // a plate is never that wide
+                    if (!art && Mathf.Abs(cxm) > 0.22f) continue;         // only plate ART may sit off the centre (PLATES-1220)
+                    if (art && (w < 0.22f || h < 0.09f)) continue;         // a lamp's amber or a badge is not a plate
                     if (!art && Mathf.Abs(cxm) > 0.12f) continue;         // a recess sits on the centre line
                     float score = (art ? 10f : 0f) + diff + fill * 0.2f;
                     if (score > bestScore) { bestScore = score; bestArt = art; bi0 = i0; bi1 = i1; bj0 = j0; bj1 = j1; bestZ = zMin; bestN = ns / cnt; bestC = mc; }
@@ -243,7 +250,14 @@ namespace PSXRacing.EditorTools
                 pos = new Vector3(cx, cy, bestZ);
                 size = new Vector2((bi1 - bi0 + 1) * St, (bj1 - bj0 + 1) * St);
                 if (!bestArt) size = new Vector2(Mathf.Min(size.x * 0.92f, PlateLamps.PlateSize.x), Mathf.Min(size.y * 0.90f, PlateLamps.PlateSize.y));
-                else size += new Vector2(0.014f, 0.014f);   // cover the art's edge texels
+                else
+                {
+                    // (PLATES-1220) always a US plate; a holder covers art bigger than one (edge texels too)
+                    var art = size + new Vector2(0.02f, 0.02f);
+                    if (art.x > PlateLamps.PlateSize.x + 0.012f || art.y > PlateLamps.PlateSize.y + 0.012f)
+                        holder = new Vector2(Mathf.Max(art.x, PlateLamps.PlateSize.x + 0.02f), Mathf.Max(art.y, PlateLamps.PlateSize.y + 0.02f));
+                    size = art.x < PlateLamps.PlateSize.x && art.y < PlateLamps.PlateSize.y ? art : PlateLamps.PlateSize;
+                }
                 how = (bestArt ? "PLATE ART " : "RECESS ") + $"{size.x:0.00}x{size.y:0.00} at x {cx:0.00} colour {bestC.r:0.00},{bestC.g:0.00},{bestC.b:0.00}";
                 return true;
             }
@@ -272,6 +286,36 @@ namespace PSXRacing.EditorTools
             return best < float.MaxValue;
         }
 
+        /// <summary>(PLATES-1220) Shells whose plate the art and recess rules cannot find, placed where the real car
+        /// carries it (height of the plate's centre in the car frame, on the centre line): the 97 liftback (Supra) in
+        /// the wide black recess of its bumper, the 911-shape coupes on the bumper under the lamp bar (not on the bar),
+        /// the bus on its engine lid at the lamps' height (not on the door glass line).</summary>
+        static readonly Dictionary<string, float> HandY = new Dictionary<string, float>
+        {
+            { "gt_liftback_97", 0.52f },
+            { "flatsix_coupe", 0.27f },
+            { "flatsix_coupe_87", 0.27f },
+            { "classic_van", 0.68f },
+        };
+
+        /// <summary>The panel at height y on the centre line: the hit and the normal of the face there.</summary>
+        static bool HandPlate(CarModelDef def, float y, out Vector3 pos, out Vector3 nrm, out string how)
+        {
+            pos = nrm = Vector3.zero; how = "";
+            var tris = CarLampFinder.RigTris(def, def.bodyMesh, null);
+            if (tris.Count == 0 || !CarLampFinder.Raycast(tris, new Vector3(0f, y, -10f), Vector3.forward, out var hit, out var n)) { how = "HAND: no hit"; return false; }
+            // the plate's top and bottom edges must touch the panel too: the frontmost of the three
+            float zMin = hit.z;
+            foreach (float dy in new[] { -0.07f, 0.07f })
+                if (CarLampFinder.Raycast(tris, new Vector3(0f, y + dy, -10f), Vector3.forward, out var h2, out _)) zMin = Mathf.Min(zMin, h2.z);
+            nrm = n; nrm.x = 0f;
+            if (nrm.sqrMagnitude < 1e-4f || nrm.z > -0.5f) nrm = Vector3.back;
+            nrm.Normalize();
+            pos = new Vector3(0f, y, zMin);
+            how = $"HAND (the real car's place) y {y:0.00}";
+            return true;
+        }
+
         public static void Measure()
         {
             var inv = System.Globalization.CultureInfo.InvariantCulture;
@@ -280,13 +324,16 @@ namespace PSXRacing.EditorTools
             int okN = 0, all = 0;
             PlateLamps.Measured = new Dictionary<string, Vector4>();
             PlateLamps.MeasuredB = new Dictionary<string, Vector4>();
+            PlateLamps.MeasuredH = new Dictionary<string, Vector4>();
             foreach (var m in CarModelLibrary.Models)
             {
                 var def = CarModelLibrary.Load(m.key);
                 if (def == null || def.bodyMesh == null) continue;
                 all++;
-                Vector3 p, nn; Vector2 sz; string how;
-                if (!ArtPlateOf(def, out p, out nn, out sz, out how))
+                Vector3 p, nn; Vector2 sz, hold = Vector2.zero; string how;
+                if (HandY.TryGetValue(def.key, out float handY) && HandPlate(def, handY, out p, out nn, out how))
+                    sz = PlateLamps.PlateSize;
+                else if (!ArtPlateOf(def, out p, out nn, out sz, out hold, out how))
                 {
                     string why = how;
                     if (!PlateOf(def, out p, out nn, out how)) { log.AppendLine($"  {def.key,-24} -- {why}; {how}"); continue; }
@@ -296,11 +343,14 @@ namespace PSXRacing.EditorTools
                 okN++;
                 PlateLamps.Measured[def.key] = new Vector4(p.y, p.z, nn.y, nn.z);
                 PlateLamps.MeasuredB[def.key] = new Vector4(p.x, sz.x, sz.y, 0f);
+                if (hold.x > 0f) PlateLamps.MeasuredH[def.key] = new Vector4(hold.x, hold.y, 0f, 0f);
                 log.AppendLine($"  {def.key,-24} y {p.y:0.00} z {p.z:0.00} n {nn.y:0.00},{nn.z:0.00}  tail lamp y {def.tailLamp.y:0.00}  {how}");
                 rows.AppendLine(string.Format(inv, "            {{ \"{0}\", new Vector4({1:0.000}f, {2:0.000}f, {3:0.000}f, {4:0.000}f) }},",
                     def.key, p.y, p.z, nn.y, nn.z));
                 rows.AppendLine(string.Format(inv, "            {{ \"{0}#b\", new Vector4({1:0.000}f, {2:0.000}f, {3:0.000}f, 0f) }},",
                     def.key, p.x, sz.x, sz.y));
+                if (hold.x > 0f)
+                    rows.AppendLine(string.Format(inv, "            {{ \"{0}#h\", new Vector4({1:0.000}f, {2:0.000}f, 0f, 0f) }},", def.key, hold.x, hold.y));
             }
             log.AppendLine($"  measured {okN} of {all}");
             var src = new StringBuilder();
@@ -593,7 +643,7 @@ namespace PSXRacing.EditorTools
         public static void PlateSheet()
         {
             Measure();
-            string outDir = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots", "cars1219", "sheet");
+            string outDir = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots", "plates1220", "sheet");
             Directory.CreateDirectory(outDir);
             foreach (var f in Directory.GetFiles(outDir, "*.png")) File.Delete(f);
             UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene, UnityEditor.SceneManagement.NewSceneMode.Single);
@@ -622,7 +672,11 @@ namespace PSXRacing.EditorTools
             string tourKey = null;
             try { var ts = CarCatalog.Get(PerfTour.TourCarId); tourKey = ts != null ? CarModelLibrary.KeyFor(ts) : null; } catch { }
             log.AppendLine("  perf tour car " + PerfTour.TourCarId + " -> shell " + (tourKey ?? "?"));
-            int nightLeft = 12, idx = 0;
+            int idx = 0;
+            // PLATES-1220: the face artwork itself, and a few cars from a chase camera at 6 and 10 m by night
+            File.WriteAllBytes(Path.Combine(outDir, "face_ABC-1234.png"), PlateLamps.FaceTex("ABC-1234").EncodeToPNG());
+            File.WriteAllBytes(Path.Combine(outDir, "face_PSX 99.png"), PlateLamps.FaceTex("PSX 99").EncodeToPNG());
+            var chase = new HashSet<string> { "skyline_r32", "civic_eg", "crown_victoria", "rx7_fd", "gt_liftback_97", "volvo_estate", "ford_transit", "flatsix_coupe" };
             foreach (var m in CarModelLibrary.Models)
             {
                 var def = CarModelLibrary.Load(m.key);
@@ -635,8 +689,7 @@ namespace PSXRacing.EditorTools
                 lights.shellZ = -def.colliderCenter.z;
                 float zc = -def.colliderCenter.z;
                 float tail = def.tailLamp.z + zc, ty = 0.62f;
-                bool nightToo = (idx % 5 == 1 && nightLeft > 0) || m.key == tourKey;
-                if (idx % 5 == 1 && nightLeft > 0) nightLeft--;
+                bool nightToo = true;
                 foreach (bool night in new[] { false, true })
                 {
                     if (night && !nightToo) continue;
@@ -647,6 +700,14 @@ namespace PSXRacing.EditorTools
                     lights.PreviewBuild(lit: night, brake: false);
                     Shot(cam, Path.Combine(outDir, m.key + (night ? "_night" : "_day") + ".png"),
                          new Vector3(0f, 1.25f, tail - 4.2f), new Vector3(0f, ty, tail), 480, 360);
+                    if (chase.Contains(m.key))
+                        foreach (float dist in new[] { 6f, 10f })
+                        {
+                            cam.fieldOfView = 45f;
+                            Shot(cam, Path.Combine(outDir, "chase_" + m.key + "_" + dist.ToString("0") + "m" + (night ? "_night" : "_day") + ".png"),
+                                 new Vector3(0f, 1.55f, tail - dist), new Vector3(0f, 0.75f, tail + 2f), 1280, 720);
+                            cam.fieldOfView = 28f;
+                        }
                     if (m.key == tourKey)
                         Shot(cam, Path.Combine(outDir, "tourcar_" + m.key + (night ? "_night" : "_day") + ".png"),
                              new Vector3(0.6f, 1.1f, tail - 2.6f), new Vector3(0f, ty - 0.05f, tail), 960, 720);

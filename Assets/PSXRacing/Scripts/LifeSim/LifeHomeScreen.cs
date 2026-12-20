@@ -1505,6 +1505,7 @@ namespace PSXRacing.LifeSim
                 case "inspect": BuildInspect(); break;
                 case "inspectfocus": BuildInspectFocus(); break;
                 case "toolbox": BuildToolbox(); break;
+                case "plate": BuildPlate(); break;   // PLATES-1220: LifeHomeScreen.Plate.cs
                 case "eat": BuildEat(); break;
                 case "bills": BuildBills(); break;
                 case "jobs": BuildJobs(); break;
@@ -1750,6 +1751,7 @@ namespace PSXRacing.LifeSim
                 case "specs":
                 case "inspect":
                 case "toolbox": return "garage";
+                case "plate": return "carmenu";
                 case "carmenu":
                 case "debugcars": return "garage";
                 // The parts shelf is a door at the MY CARS base (v24).
@@ -3802,6 +3804,7 @@ namespace PSXRacing.LifeSim
                     () => OpenBench(benchCar), 14, new Color(0.26f, 0.14f, 0.34f, 1f));
             }
             ty -= 26f;
+            PlateLine(car, tx, tw, ref ty);   // PLATES-1220: the plate and CHANGE PLATE
             if (car.engineBlown)
             {
                 MenuKit.Label(body, "ENGINE", 14, new Vector2(0.5f, 1f), new Vector2(tx, ty),
