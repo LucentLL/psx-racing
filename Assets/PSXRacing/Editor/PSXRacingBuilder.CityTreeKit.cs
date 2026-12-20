@@ -60,6 +60,91 @@ namespace PSXRacing.EditorTools
             { "T_Poplar_trunk_05_BC", new Color(0.351f / 0.499f, 0.340f / 0.470f, 0.317f / 0.420f) },
             { "T_Poplar_trunk_07_BC", new Color(0.401f / 0.499f, 0.388f / 0.470f, 0.363f / 0.420f) },
         };
+        /// <summary>(far-1219 r2) THE OWNER'S SLIDE-4 TREE was beech_tree_06_r3_av (an avenue form of the Forest pack's beech
+        /// 06, 32 m from where Beatties Ford Road meets the Brookshire Freeway): the beeches' upper trunk and limbs carry the
+        /// poplars' fault, their UVs folded into a sliver of the scan sheet. Their limbs go to the pack's tiling beech bark
+        /// (T_beech_bark_01), tinted to each scan's mean (measured 12-20). PSX_CT_BEECHLIMBS=0: as before.</summary>
+        static readonly Dictionary<string, Color> CTBeechLimbTint = new Dictionary<string, Color>
+        {
+            { "T_beech_trunk_02", new Color(0.403f / 0.425f, 0.394f / 0.426f, 0.377f / 0.403f) },
+            { "T_beech_trunk_03", new Color(0.332f / 0.425f, 0.317f / 0.426f, 0.286f / 0.403f) },
+            { "T_beech_trunk_06", new Color(0.275f / 0.425f, 0.270f / 0.426f, 0.248f / 0.403f) },
+            { "T_beech_trunk_07", new Color(0.262f / 0.425f, 0.260f / 0.426f, 0.236f / 0.403f) },
+        };
+
+        /// <summary>A pack tree's levels copied with every bark triangle whose UVs are folded flat (CTLimbUvMin) moved into a
+        /// new LIMBS slot (last but the leaves keep their place), its UVs projected by the face's axis (0.6 m x 2.4 m of the
+        /// sheet). The copies are saved under Generated; the variant's mats and leafSub grow by the slot.</summary>
+        static bool CTSplitFolded(MeshForest.Variant v, Material limb, string stem)
+        {
+            if (v == null || limb == null || v.lods[0] == null) return false;
+            var done = new Dictionary<Mesh, Mesh>();
+            int subs = v.lods[0].subMeshCount, moved = 0;
+            for (int l = 0; l < 3; l++)
+            {
+                var src = v.lods[l];
+                if (src == null) continue;
+                if (done.TryGetValue(src, out var have)) { v.lods[l] = have; continue; }
+                if (src.subMeshCount != subs) { done[src] = src; continue; }
+                var pv = new List<Vector3>(); var pn = new List<Vector3>(); var pu = new List<Vector2>();
+                var idx = new List<int>[subs + 1];
+                for (int s = 0; s <= subs; s++) idx[s] = new List<int>();
+                var nrm = ReadNormals(src); var uv = ReadUV(src);
+                var col = src.isReadable && src.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Color) ? src.colors : null; var pc = new List<Color>();
+                var remap = new Dictionary<int, int>();
+                for (int s = 0; s < subs; s++)
+                {
+                    if (!TreeKit.Read(src, s, out var vv, out var tt)) continue;
+                    bool leaf = v.leafSub != null && s < v.leafSub.Length && v.leafSub[s];
+                    var gone = leaf ? null : CTCollapsedMask(new CombineInstance { mesh = src, subMeshIndex = s, transform = v.pre }, vv, tt, uv);
+                    for (int q = 0; q + 2 < tt.Length; q += 3)
+                    {
+                        if (gone != null && gone[q / 3])
+                        {
+                            moved++;
+                            Vector3 a = v.pre.MultiplyPoint3x4(vv[tt[q]]), b = v.pre.MultiplyPoint3x4(vv[tt[q + 1]]), c = v.pre.MultiplyPoint3x4(vv[tt[q + 2]]);
+                            var fn = Vector3.Cross(b - a, c - a).normalized;
+                            for (int k = 0; k < 3; k++)
+                            {
+                                int ti = tt[q + k]; var p = k == 0 ? a : k == 1 ? b : c;
+                                idx[subs].Add(pv.Count);
+                                pv.Add(vv[ti]); pc.Add(col != null && ti < col.Length ? col[ti] : Color.white);
+                                pn.Add(nrm != null && ti < nrm.Length ? nrm[ti] : Vector3.up);
+                                pu.Add(Mathf.Abs(fn.y) > 0.7f ? new Vector2(p.x / 0.6f, p.z / 2.4f)
+                                     : Mathf.Abs(fn.x) > Mathf.Abs(fn.z) ? new Vector2(p.z / 0.6f, p.y / 2.4f) : new Vector2(p.x / 0.6f, p.y / 2.4f));
+                            }
+                            continue;
+                        }
+                        for (int k = 0; k < 3; k++)
+                        {
+                            int ti = tt[q + k];
+                            if (!remap.TryGetValue(ti, out int ni))
+                            {
+                                ni = pv.Count; remap[ti] = ni;
+                                pv.Add(vv[ti]); pc.Add(col != null && ti < col.Length ? col[ti] : Color.white); pn.Add(nrm != null && ti < nrm.Length ? nrm[ti] : Vector3.up); pu.Add(uv != null && ti < uv.Length ? uv[ti] : Vector2.zero);
+                            }
+                            idx[s].Add(ni);
+                        }
+                    }
+                }
+                var m = new Mesh { name = "CTB_" + stem + "_LOD" + l };
+                m.indexFormat = pv.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16;
+                m.SetVertices(pv); m.SetNormals(pn); m.SetUVs(0, pu); if (col != null) m.SetColors(pc);
+                m.subMeshCount = subs + 1;
+                for (int s = 0; s <= subs; s++) m.SetTriangles(idx[s], s, false);
+                m.RecalculateBounds();
+                m = WorldKit.SaveMesh(m, m.name);
+                done[src] = m; v.lods[l] = m;
+            }
+            if (moved == 0) return false;
+            var mats = new Material[subs + 1]; var ls = new bool[subs + 1];
+            for (int s = 0; s < subs; s++) { mats[s] = v.mats[s]; ls[s] = v.leafSub[s]; }
+            mats[subs] = limb; ls[subs] = false;
+            v.mats = mats; v.leafSub = ls;
+            Log($"City trees: {stem}: {moved} bark triangles with folded UVs moved to its limbs' slot ({limb.name})");
+            return true;
+        }
+
         static Material CTLimbMatFor(string trunk, string limbTex)
         {
             if (limbTex == null || System.Environment.GetEnvironmentVariable("PSX_CT_LIMBTINT") == "0" || !CTLimbTint.TryGetValue(trunk, out var tint)) return null;
@@ -302,6 +387,9 @@ namespace PSXRacing.EditorTools
             {
                 var v = LoadVariant(NMTreeDir, tree, NMLitMat("NM_" + bark, NMTreeDir, bark + "_BC", bark + "_N", bark + "_MaskMap", false, Color.white));
                 if (v == null) continue;
+                // (far-1219 r2) the folded limbs in the pack's own tiling beech bark, at the scan's value
+                if (System.Environment.GetEnvironmentVariable("PSX_CT_BEECHLIMBS") != "0" && CTBeechLimbTint.TryGetValue(bark, out var bt))
+                    CTSplitFolded(v, NMLitMat("NM_T_beech_bark_01_limbs_" + bark.Replace("T_beech_trunk_", ""), NMTreeDir, "T_beech_bark_01_BC", "T_beech_bark_01_N", "T_beech_bark_01_MaskMap", false, bt), tree);
                 int t = fi++ % fall.Length;
                 v.leafDress = new[] { bare, green, green, fall[t], bare };
                 AddImpostor(v, tree, FallTints[t], t == 3);
