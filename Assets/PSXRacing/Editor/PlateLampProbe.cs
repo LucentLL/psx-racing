@@ -265,8 +265,8 @@ namespace PSXRacing.EditorTools
                     CarMatMask.Apply(cdef);
                     foreach (var (hour, view, brake, tag) in new[]
                     {
-                        (TimeOfDay.Afternoon, ChaseCamera.View.Hood, true, "hood_brake"),
-                        (TimeOfDay.Afternoon, ChaseCamera.View.Hood, false, "hood_run"),
+                        (TimeOfDay.Dusk, ChaseCamera.View.Hood, true, "hood_dusk_brake"),
+                        (TimeOfDay.Night, ChaseCamera.View.Hood, true, "hood_night_brake"),
                         (TimeOfDay.Night, ChaseCamera.View.Chase, false, "chase_night"),
                     })
                     {
@@ -310,7 +310,7 @@ namespace PSXRacing.EditorTools
                             string stem = $"eye_{key}_{tag}" + (plate ? "_NEW" : "_OLD");
                             File.WriteAllBytes(Path.Combine(outDir, stem + ".png"), tex.EncodeToPNG());
                             Object.DestroyImmediate(tex);
-                            log.AppendLine($"  {stem}: eye {car.InverseTransformPoint(eye)}");
+                            log.AppendLine($"  {stem}: eye {car.InverseTransformPoint(eye)} lamps {Shader.GetGlobalFloat("_PSXLampCount"):0} points {Shader.GetGlobalFloat("_PSXLampPoints"):0}");
                         }
                     }
                     // what the lamps are, in the car's frame, for the record
