@@ -1,0 +1,87 @@
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using UnityEditor;
+using UnityEngine;
+using PSXRacing.City;
+
+namespace PSXRacing.EditorTools
+{
+    /// <summary>
+    /// SMALL BUILDINGS 2 (2026-12-21): one batch job per switch state - the city kit, the
+    /// tile cost on 3x3 rings at the house streets (triangles a tile, build ms, warm pass),
+    /// then the house frames (CityRefSpots.RunHouseMix, which exits).
+    ///   -executeMethod PSXRacing.EditorTools.SmallBldg2Job.Run   (PSX_BLDG_TAG names the state)
+    /// Writes &lt;project&gt;/Screenshots/bldg/sb2_cost_&lt;tag&gt;.txt.
+    /// </summary>
+    public static class SmallBldg2Job
+    {
+        static Vector2 LL(double lat, double lon) =>
+            new Vector2((float)((lon + 80.81770185962013) * 111320.0 * System.Math.Cos(35.18456 * System.Math.PI / 180.0)),
+                        (float)((lat - 35.18456015184093) * 111132.0));
+
+        public static void Run()
+        {
+            var I = CultureInfo.InvariantCulture;
+            string tag = System.Environment.GetEnvironmentVariable("PSX_BLDG_TAG") ?? "x";
+            string dir = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots", "bldg");
+            Directory.CreateDirectory(dir);
+            var sb = new StringBuilder($"SMALLBLDG2 COST {System.DateTime.Now:yyyy-MM-dd HH:mm} tag {tag} switch {CityMeshes.SmallBldg2On}\n");
+            try
+            {
+                if (!PSXRacingBuilder.HouseMixKitBuild()) sb.AppendLine("kit build FAILED (housemix_kit_log.txt)");
+                var kit = CityKit.Get();
+                sb.AppendLine($"kit slots {(kit != null && kit.slots != null ? kit.slots.Length : -1)} (code {(int)CityMeshes.Slot.COUNT}); HouseDetail mat {(kit != null && kit.slots.Length > (int)CityMeshes.Slot.HouseDetail && kit.slots[(int)CityMeshes.Slot.HouseDetail] != null)}");
+                var map = CityMap.Get();
+                CityMeshes.HouseMixPrime(map);
+                var trims = CityMeshes.NodeTrims(map);
+                var proc = CityBuildings.Precompute(map);
+                var meshFields = typeof(CityMeshes.TileMeshes).GetFields().Where(f => f.FieldType == typeof(Mesh)).ToArray();
+                var rings = new (string, Vector2)[]
+                {
+                    ("dilworth", LL(35.2050, -80.8530)), ("millvillage", LL(35.2470, -80.8010)),
+                    ("ranch", LL(35.2300, -80.7850)), ("newer", LL(35.0800, -80.8100)),
+                };
+                { var w = CityMeshes.Build(map, trims, proc, Mathf.FloorToInt(map.uptown.x / CityMeshes.TileSize), Mathf.FloorToInt(map.uptown.y / CityMeshes.TileSize)); Kill(w, meshFields); }
+                foreach (var (name, c) in rings)
+                {
+                    int cx = Mathf.FloorToInt(c.x / CityMeshes.TileSize), cz = Mathf.FloorToInt(c.y / CityMeshes.TileSize);
+                    double ms = 0, msMax = 0; long all = 0, bld = 0, bldV = 0; int subs = 0;
+                    for (int pass = 0; pass < 2; pass++)
+                    {
+                        ms = 0; msMax = 0; all = 0; bld = 0; bldV = 0; subs = 0;
+                        for (int dz = -1; dz <= 1; dz++)
+                            for (int dx = -1; dx <= 1; dx++)
+                            {
+                                var t0 = System.Diagnostics.Stopwatch.StartNew();
+                                var tm = CityMeshes.Build(map, trims, proc, cx + dx, cz + dz);
+                                double e = t0.Elapsed.TotalMilliseconds; ms += e; if (e > msMax) msMax = e;
+                                foreach (var f in meshFields)
+                                {
+                                    var m = f.GetValue(tm) as Mesh; if (m == null) continue;
+                                    long t = 0; for (int s = 0; s < m.subMeshCount; s++) t += (long)m.GetIndexCount(s) / 3;
+                                    all += t;
+                                    if (f.Name == "buildings") { bld += t; bldV += m.vertexCount; subs += m.subMeshCount; }
+                                }
+                                Kill(tm, meshFields);
+                            }
+                    }
+                    sb.AppendLine(string.Format(I, "RING {0} tile {1},{2}: build {3:0} ms a tile (max {4:0}); triangles a tile {5:0}; buildings mesh {6:0} tris {7:0} verts {8:0.0} submeshes a tile",
+                        name, cx, cz, ms / 9, msMax, all / 9.0, bld / 9.0, bldV / 9.0, subs / 9.0));
+                }
+                sb.AppendLine($"windows {CityMeshes.Sb2Windows} doors {CityMeshes.Sb2Doors} gutters {CityMeshes.Sb2Gutters} corner walls {CityMeshes.Sb2CornerCount} (all builds of this process)");
+            }
+            catch (System.Exception ex) { sb.AppendLine("COST FAILED " + ex); }
+            File.WriteAllText(Path.Combine(dir, $"sb2_cost_{tag}.txt"), sb.ToString());
+            Debug.Log("[SmallBldg2]\n" + sb);
+            System.Environment.SetEnvironmentVariable("PSX_HM_KIT", "0");
+            CityRefSpots.RunHouseMix();
+        }
+
+        static void Kill(CityMeshes.TileMeshes tm, System.Reflection.FieldInfo[] fields)
+        {
+            foreach (var f in fields) { var m = f.GetValue(tm) as Mesh; if (m != null) Object.DestroyImmediate(m); }
+        }
+    }
+}
