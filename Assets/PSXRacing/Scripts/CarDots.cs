@@ -73,14 +73,19 @@ namespace PSXRacing
         /// (eyes 12-21, LAB "cabindots") THE CABIN TOO. The owner's cockpit picture of 12-19 (slide 15) has static on the
         /// mirrors' glass, the sun visor, the arms and the door: the same occlusion grain, on surfaces nearer the lens than the
         /// occlusion's own radius. PSX/Cabin and PSX/CabinGauge (the mirrors, the dials) carry a "PSXCarSeen" pass of their own;
-        /// this global opens it. Works with <see cref="Seen"/> (the marking by what is on screen), which ships.
-        /// PSX_CABINDOTS=0 = the grain.
+        /// that pass is switched per material (<see cref="CabinMark"/>), so with the row OLD it is not even drawn. Works with
+        /// <see cref="Seen"/> (the marking by what is on screen), which ships. PSX_CABINDOTS=1 / 0; OLD until seen in the game.
         /// </summary>
-        public static bool Cabin { get => cabin; set { cabin = value; PushCabin(); } }
-        static bool cabin = System.Environment.GetEnvironmentVariable("PSX_CABINDOTS") != "0";
-        static readonly int CabinKeepId = Shader.PropertyToID("_PSXCabinKeep");
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-        static void PushCabin() => Shader.SetGlobalFloat(CabinKeepId, cabin ? 1f : 0f);
+        public static bool Cabin { get => cabin; set { if (cabin == value) return; cabin = value; foreach (var m in Resources.FindObjectsOfTypeAll<Material>()) CabinMark(m); } }
+        static bool cabin = System.Environment.GetEnvironmentVariable("PSX_CABINDOTS") == "1";
+        /// <summary>One cabin material's marking pass, on or off as the row stands (asked by whoever makes one: CockpitModel,
+        /// CockpitGauges, CockpitInterior's rear-view, DoorMirrors; and all of them again on a flip).</summary>
+        public static void CabinMark(Material m)
+        {
+            if (m == null || m.shader == null) return;
+            string n = m.shader.name;
+            if (n == "PSX/Cabin" || n == "PSX/CabinGauge") m.SetShaderPassEnabled("PSXCarSeen", cabin);
+        }
 
         static readonly int RefId = Shader.PropertyToID("_PSXStRef");
         static readonly int WriteId = Shader.PropertyToID("_PSXStWrite");

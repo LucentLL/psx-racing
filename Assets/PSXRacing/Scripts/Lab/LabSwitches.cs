@@ -895,6 +895,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "cabindots", group = LabGroup.Cars, name = "COCKPIT: NO STATIC", when = LabWhen.Now, pcOnly = true,
+                def = () => false,
                 look = "Cockpit view by day: the mirrors' glass, the sun visor, the arms and the doors are clean. OLD: black and grey dots boil on them.",
                 env = new[] { "PSX_CABINDOTS" }, members = new[] { "CarDots.Cabin" },
             });

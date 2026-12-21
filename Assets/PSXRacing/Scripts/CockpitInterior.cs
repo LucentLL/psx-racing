@@ -708,6 +708,7 @@ namespace PSXRacing
             {
                 mirrorMat = new Material(gaugeShader) { name = "Cockpit_Mirror", hideFlags = HideFlags.HideAndDontSave };
                 mirrorMat.SetFloat("_Mode", 1f);
+                CarDots.CabinMark(mirrorMat);
                 mr.sharedMaterial = mirrorMat;
             }
             for (int i = 0; i < 4; i++)

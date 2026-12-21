@@ -202,7 +202,7 @@ Shader "PSX/CabinGauge"
         // some other part of the cabin, and what eight of them say changes from pixel to pixel and from frame to frame. The cars' paint was
         // taken out of it on 11-23 (CarDots); the cabin, the arms and the mirrors' glass never were. As PSX/CarPaint's own pass of this
         // name: after every opaque, no colour, against the finished depth, bit 32 where this surface is the one on screen; CarDots hands
-        // those pixels back as they were drawn. _PSXCabinKeep 0 (a global) folds the pass away.
+        // those pixels back as they were drawn. Switched per material (CarDots.CabinMark): off, it is not drawn.
         Pass
         {
             Name "PSXCarSeen"
@@ -225,13 +225,8 @@ Shader "PSX/CabinGauge"
             #include "UnityCG.cginc"
             #include "PSXCameraRel.cginc"
 
-            float _PSXCabinKeep;
-
             // the first pass's position, operation for operation: the same pixels
-            float4 vert(float4 vertex : POSITION) : SV_POSITION
-            {
-                return _PSXCabinKeep > 0.5 ? PSXObjectToClipRel(vertex) : float4(0.0, 0.0, -2.0, 1.0);
-            }
+            float4 vert(float4 vertex : POSITION) : SV_POSITION { return PSXObjectToClipRel(vertex); }
 
             fixed4 frag() : SV_Target { return 0; }
             ENDCG

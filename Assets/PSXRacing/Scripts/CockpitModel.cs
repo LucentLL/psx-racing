@@ -676,6 +676,7 @@ namespace PSXRacing
             {
                 var m = new Material(sh) { name = "Cockpit_" + key, hideFlags = HideFlags.HideAndDontSave };
                 m.SetFloat("_Mode", mode);
+                CarDots.CabinMark(m);
                 mats[key] = m;
                 return m;
             }

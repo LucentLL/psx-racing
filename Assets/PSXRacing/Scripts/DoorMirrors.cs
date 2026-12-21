@@ -174,6 +174,7 @@ namespace PSXRacing
                 go.AddComponent<MeshFilter>().sharedMesh = s.mesh;
                 s.rend = go.AddComponent<MeshRenderer>();
                 s.mat = new Material(shader) { name = "DoorMirror_" + go.name, hideFlags = HideFlags.HideAndDontSave };
+                CarDots.CabinMark(s.mat);
                 s.mat.SetFloat("_Mode", 1f);
                 s.mat.SetFloat("_FlipU", 0f);
                 // RAIN 2: the glass's size, for its beads (PSX/CabinGauge; the
