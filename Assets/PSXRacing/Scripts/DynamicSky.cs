@@ -71,7 +71,7 @@ namespace PSXRacing
             if (MoonSky.On && night)
             {
                 var m = MoonSky.Last;
-                Shader.SetGlobalVector("_PSXMoonDir", new Vector4(m.moonDir.x, m.moonDir.y, m.moonDir.z, m.altDeg > 0.0 ? 1f : 0f));
+                Shader.SetGlobalVector("_PSXMoonDir", new Vector4(m.shownDir.x, m.shownDir.y, m.shownDir.z, m.altDeg > 0.0 ? 1f : 0f));
             }
             int w = Mathf.Clamp((int)weather, 0, CoverByWeather.Length - 1);
             var now = Seasons.Now;

@@ -28,6 +28,15 @@ namespace PSXRacing
     /// bearing when it is up and is a little brighter at full moon, darker at new moon - within the dark
     /// night's targets (NightDark, CarLights' beam ratios), not over them.
     ///
+    /// WHAT THE DRIVER SEES (2026-12-21, second round). Three things are the game's, not the almanac's, because
+    /// a moon nobody can see from the driver's seat is no moon: (1) the NIGHT hour stands for its whole block
+    /// (22:00 to 04:00), and the moon is taken at the moment in it, nearest the 23:15 clock, when it is up
+    /// (<see cref="NightClock"/>); (2) its HEIGHT is drawn lower than it is (<see cref="ShownAlt"/>: true near the
+    /// horizon, a winter full moon 74 degrees up is shown at 19) - the order is kept, high in winter and low in
+    /// summer, and it stays inside the windscreen; the old night's light stood at 16 degrees; (3) its SIZE is
+    /// bigger than life and changes more than life (<see cref="ShownRadiusDeg"/>), biggest low over the horizon,
+    /// as people remember it.
+    ///
     /// Switch: <see cref="On"/> (LAB "MOON: REAL PHASES", OLD by default until judged in the game; PSX_MOON2=1 on,
     /// anything else the old moon exactly).
     /// Tools: PSX_MOON_DATE=yyyy-MM-dd or yyyy-MM-ddTHH:mm (local time) forces the date (and clock).
@@ -37,11 +46,25 @@ namespace PSXRacing
         /// <summary>The LAB row's static: true = the real moon, false = the old one exactly.</summary>
         public static bool On = System.Environment.GetEnvironmentVariable("PSX_MOON2") == "1";
 
-        /// <summary>The disc's angular radius at the moon's mean distance, degrees. The real moon is 0.26
-        /// degrees; at 480 lines that is 4 pixels across and no detail survives, so the game's moon is drawn
-        /// larger - as the old one was (0.73 degrees) and as a PS1 sun is - and the real moon's size CHANGE
-        /// rides on top of it.</summary>
-        public const float BaseRadiusDeg = 0.95f;
+        /// <summary>The disc's angular radius high in the sky at the moon's mean distance, degrees. The real moon
+        /// is 0.26 degrees: 9 pixels across on a 1080-line screen, no face to be seen. The disc painted into the
+        /// old night photograph was 2.8 degrees in radius, the computed sky's 0.73. At 1.4 it is about 48 pixels
+        /// across at 1080 lines and 21 at 480: its seas read.</summary>
+        public static float BaseRadiusDeg = 1.4f;
+
+        /// <summary>The radius it is drawn at: the distance's change doubled (x0.87 to x1.18 instead of 0.93 to
+        /// 1.09, which no eye would notice), and up to 30 % bigger low over the horizon - the moon as people see
+        /// it, not as a camera does.</summary>
+        public static float ShownRadiusDeg(State s)
+        {
+            float dist = 1f + (s.sizeScale - 1f) * 2f;
+            float high = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((float)s.altDeg / 35f));
+            return BaseRadiusDeg * dist * Mathf.Lerp(1.30f, 1f, high);
+        }
+
+        /// <summary>The height it is drawn at for its real height (degrees), from dusk to dawn: the real one at
+        /// the horizon, never over 20. By day it keeps its real height (<see cref="Prepare"/>).</summary>
+        public static float ShownAlt(float altDeg) => altDeg <= 0f ? altDeg : 20f * (1f - Mathf.Exp(-altDeg / 20f));
 
         /// <summary>Editor / day 0 (no LifeSim): the night of 21 October 1999, three days before the full
         /// moon - a bright waxing gibbous high in the south at 23:15, in the fall the scenes were baked for.</summary>
@@ -60,6 +83,10 @@ namespace PSXRacing
             public float sizeScale;    // apparent size / mean
             public float brightness;   // light relative to a full moon (the opposition law)
             public Vector3 moonDir, sunDir, moonNorth;
+            /// <summary>The same three as DRAWN: turned together down the moon's own bearing to the height it is
+            /// shown at, so its phase and the tilt of its face stay the real ones.</summary>
+            public Vector3 shownDir, shownSun, shownNorth;
+            public float shownAltDeg;
             public Color tint;         // the colour the air leaves it (display, max channel 1)
             public float airDim;       // how much of its light the air lets through (0..1, for the disc)
         }
@@ -75,13 +102,18 @@ namespace PSXRacing
 
         // ---- the date and the place ------------------------------------------------------------
 
-        /// <summary>The game's local date and clock time for an hour index.</summary>
-        public static System.DateTime LocalNow(int hour)
+        /// <summary>The game's local date and clock time for an hour index; <paramref name="exact"/> when a tool
+        /// named the minute.</summary>
+        public static System.DateTime LocalNow(int hour, out bool exact)
         {
+            exact = false;
             string env = System.Environment.GetEnvironmentVariable("PSX_MOON_DATE");
             if (!string.IsNullOrEmpty(env) && System.DateTime.TryParse(env, System.Globalization.CultureInfo.InvariantCulture,
                     System.Globalization.DateTimeStyles.None, out var forced))
-                return env.Contains("T") || env.Contains(" ") ? forced : forced.Date.AddHours(TimeOfDay.ClockHours(hour));
+            {
+                exact = env.Contains("T") || env.Contains(" ");
+                return exact ? forced : forced.Date.AddHours(TimeOfDay.ClockHours(hour));
+            }
             int day = Seasons.CurrentDay;
             var date = day <= 0 ? DefaultDate : LifeRules.DateOf(day).Date;
             return date.AddHours(TimeOfDay.ClockHours(hour));
@@ -237,11 +269,45 @@ namespace PSXRacing
         {
             Seasons.VenueNow(out var region, out _);
             PlaceOf(region, out double lat, out double lon);
-            var local = LocalNow(hour);
+            var local = LocalNow(hour, out bool exact);
+            if (hour == TimeOfDay.Night && !exact) local = NightClock(local, lat, lon);
             var s = Compute(ToUtc(local), lat, lon);
             s.local = local;
+            bool day = hour == TimeOfDay.Morning || hour == TimeOfDay.Noon || hour == TimeOfDay.Afternoon;
+            Show(ref s, day ? (float)s.altDeg : ShownAlt((float)s.altDeg));
             Last = s;
             return s;
+        }
+
+        /// <summary>Turn the moon, its north and the sun that lights it to the height it is drawn at.</summary>
+        static void Show(ref State s, float shownAlt)
+        {
+            s.shownAltDeg = shownAlt;
+            s.shownDir = Dir(shownAlt, s.azDeg);
+            var turn = Quaternion.FromToRotation(s.moonDir, s.shownDir);
+            s.shownSun = turn * s.sunDir;
+            s.shownNorth = turn * s.moonNorth;
+        }
+
+        /// <summary>
+        /// THE NIGHT'S MOMENT. NIGHT is one hour of the game's table and stands for the block 22:00 to 04:00. At
+        /// 23:15 sharp the real moon is under the horizon more than half the nights of the year, and a last
+        /// quarter is never seen at all. So the moon is taken at the moment in the block, nearest 23:15, when it
+        /// stands at least 7 degrees up: a half moon setting at 22:45, a waning crescent rising at 03:00. A night
+        /// with no such moment (four days before a new moon to six after it) is a moonless night.
+        /// </summary>
+        public static System.DateTime NightClock(System.DateTime at, double lat, double lon)
+        {
+            for (int step = 0; step <= 19; step++)
+                for (int sign = 1; sign >= -1; sign -= 2)
+                {
+                    if (step == 0 && sign < 0) continue;
+                    var t = at.AddMinutes(step * 15 * sign);
+                    double fromTen = (t - at.Date.AddHours(22)).TotalHours;
+                    if (fromTen < 0.0 || fromTen > 6.0) continue;
+                    if (Compute(ToUtc(t), lat, lon).altDeg >= 7.0) return t;
+                }
+            return at;
         }
 
         /// <summary>The moon for the scene's hour, its globals pushed. Called by TimeOfDay.ApplySky (both
@@ -265,21 +331,21 @@ namespace PSXRacing
             else if (!dynamicSky)
                 veil = now.sky == SkyKind.Clear ? 1f : now.sky == SkyKind.PartlyCloudy ? 0.75f : 0f;
             float up = Mathf.Clamp01((float)(s.altDeg + 1.0));
-            float radius = BaseRadiusDeg * s.sizeScale * Mathf.Deg2Rad;
+            float radius = ShownRadiusDeg(s) * Mathf.Deg2Rad;
             // earthshine: the earth's lit share seen from the moon, strongest at a thin crescent
             float earthshine = 0.028f * (float)(1.0 - s.illum) * (float)(1.0 - s.illum);
             Shader.SetGlobalVector(Moon2Id, new Vector4(1f, Mathf.Cos(radius), earthshine, radius));
-            Shader.SetGlobalVector(MoonPosId, new Vector4(s.moonDir.x, s.moonDir.y, s.moonDir.z, up));
-            Shader.SetGlobalVector(MoonSunId, new Vector4(s.sunDir.x, s.sunDir.y, s.sunDir.z, (float)s.illum));
-            Shader.SetGlobalVector(MoonNorthId, new Vector4(s.moonNorth.x, s.moonNorth.y, s.moonNorth.z, s.brightness));
+            Shader.SetGlobalVector(MoonPosId, new Vector4(s.shownDir.x, s.shownDir.y, s.shownDir.z, up));
+            Shader.SetGlobalVector(MoonSunId, new Vector4(s.shownSun.x, s.shownSun.y, s.shownSun.z, (float)s.illum));
+            Shader.SetGlobalVector(MoonNorthId, new Vector4(s.shownNorth.x, s.shownNorth.y, s.shownNorth.z, s.brightness));
             float k = gain * veil * s.airDim;
             Shader.SetGlobalVector(MoonColId, new Vector4(s.tint.r * k, s.tint.g * k, s.tint.b * k, name == "NIGHT" ? 1f : 0f));
         }
 
         /// <summary>
         /// THE NIGHT'S LIGHT FROM THE MOON (TimeOfDay.Apply, the NIGHT hour only). The hour's one light comes
-        /// from the moon's bearing while it is up (its height held to 12-70 degrees: lower would lay
-        /// shadows across a whole valley from a light too dim to see by), and its strength follows the phase:
+        /// from where the moon is SHOWN while it is up (its height held to 13-22 degrees: the signed-off night's
+        /// light stood at 16, and a light's height is most of what it puts on a road), and its strength follows the phase:
         /// x0.6 with the moon down or new, about x1 at a half moon (the light every night had before), up to
         /// x1.45 at full - the real ratio is a hundred to one, the dark night's look would not survive a
         /// tenth of it, so this is the hint of it the owner asked for ("a little brighter at full moon").
@@ -294,7 +360,7 @@ namespace PSXRacing
             float mul = Mathf.Lerp(0.60f, 1.45f, lit * up);
             if (sun != null && up > 0.01f)
             {
-                float alt = Mathf.Clamp((float)s.altDeg, 12f, 70f);
+                float alt = Mathf.Clamp(s.shownAltDeg, 13f, 22f);
                 Vector3 to = Dir(alt, s.azDeg);
                 Vector3 old = -sun.transform.forward;
                 Vector3 want = Vector3.Slerp(old, to, up).normalized;
@@ -309,6 +375,7 @@ namespace PSXRacing
         public static string Describe(State s) =>
             s.local.ToString("yyyy-MM-dd HH:mm") + "  alt " + s.altDeg.ToString("0.0") + "  az " + s.azDeg.ToString("0") +
             "  lit " + (s.illum * 100.0).ToString("0") + "% " + (s.waxing ? "waxing" : "waning") + "  age " + s.ageDays.ToString("0.0") +
-            "d  size x" + s.sizeScale.ToString("0.000") + "  sun alt " + s.sunAltDeg.ToString("0.0");
+            "d  size x" + s.sizeScale.ToString("0.000") + "  sun alt " + s.sunAltDeg.ToString("0.0") +
+            "  SHOWN alt " + s.shownAltDeg.ToString("0.0") + " radius " + ShownRadiusDeg(s).ToString("0.00");
     }
 }

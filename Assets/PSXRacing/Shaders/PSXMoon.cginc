@@ -18,17 +18,44 @@ sampler2D _PSXMoonTex;
 
 #define MOON_GAIN      1.25    // map albedo (highlands ~0.6 linear) to display: highlands ~0.75 linear (sRGB ~0.88) at full
 #define MOON_RELIEF    0.05    // height slope's share of the terminator's light
-#define MOON_LOD       2.0     // the map's mip: 128 px across, about the disc's size on a 1080-line screen
 #define MOON_TEXEL     (4.0 / 512.0)
+#define MOON_LUM       float3(0.2126, 0.7152, 0.0722)
 
-/// The moon's glow in the air round it (night only, by its phase brightness): for the computed sky,
-/// inside its scattering, in the place of the old aureole.
+/// The angle one pixel of this camera covers at the middle of its frame, radians.
+float PSXMoonPixel()
+{
+    return 2.0 / max(1.0, _ScreenParams.y * abs(UNITY_MATRIX_P._m11));
+}
+
+/// The moon's glow in the air round it (night only, by its phase brightness): inside the computed sky's
+/// scattering in the place of the old aureole, and over the photograph (whose own went out with its disc).
 float3 PSXMoonGlow(float3 dir)
 {
     if (_PSXMoon2.x < 0.5 || _PSXMoonPos.w <= 0.001) return float3(0, 0, 0);
     float a = acos(clamp(dot(dir, normalize(_PSXMoonPos.xyz)), -1.0, 1.0));
     float k = _PSXMoonCol.a * _PSXMoonNorth.w * _PSXMoonPos.w;
     return _PSXMoonCol.rgb * (exp(-14.0 * a) * 0.10 + exp(-2.5 * a) * 0.025) * k;
+}
+
+/// How much brighter the photograph's cloud is near the moon: it is lit from behind. 0 by day.
+float PSXMoonlitCloud(float3 dir)
+{
+    if (_PSXMoonPos.w <= 0.001) return 0.0;
+    float a = acos(clamp(dot(dir, normalize(_PSXMoonPos.xyz)), -1.0, 1.0));
+    return 1.5 * exp(-6.0 * a) * sqrt(saturate(_PSXMoonNorth.w)) * _PSXMoonCol.a * _PSXMoonPos.w;
+}
+
+/// The share of the disc the PHOTOGRAPH's cloud lets through in direction dir. The picture has no depth, so
+/// cloud is told from sky by the row: what is brighter or darker than the same row a little to each side is
+/// a cloud's edge or streak, and it lies over the moon, not under it. Only the disc's own pixels pay for it.
+float PSXMoonBehind(sampler2D pano, float2 uv, float3 dir)
+{
+    if (_PSXMoonPos.w <= 0.001 || dot(dir, normalize(_PSXMoonPos.xyz)) < _PSXMoon2.y - 0.0004) return 1.0;
+    float l = dot(tex2Dlod(pano, float4(uv, 0, 0)).rgb, MOON_LUM);
+    float m = dot((tex2Dlod(pano, float4(uv.x - 0.030, uv.y, 0, 2)).rgb + tex2Dlod(pano, float4(uv.x - 0.014, uv.y, 0, 2)).rgb +
+                   tex2Dlod(pano, float4(uv.x + 0.014, uv.y, 0, 2)).rgb + tex2Dlod(pano, float4(uv.x + 0.030, uv.y, 0, 2)).rgb) * 0.25, MOON_LUM);
+    float c = saturate((abs(l / max(m, 1e-4) - 1.0) - 0.04) * 3.0);
+    return 1.0 - 0.75 * c;
 }
 
 /// The disc in direction dir, in the display's range, and how much of the sky behind it it covers
@@ -39,7 +66,7 @@ float3 PSXMoonDisc(float3 dir, out float cover)
     if (_PSXMoon2.x < 0.5 || _PSXMoonPos.w <= 0.001) return float3(0, 0, 0);
     float3 md = normalize(_PSXMoonPos.xyz);
     float c = dot(dir, md);
-    // a pixel's margin past the rim for the soft edge (the radius is ~1 degree: cos within 2e-4)
+    // a pixel's margin past the rim for the soft edge (the radius is 1.2 to 2.2 degrees: cos within 2e-4)
     if (c < _PSXMoon2.y - 0.0002) return float3(0, 0, 0);
     float3 north = normalize(_PSXMoonNorth.xyz);
     float3 right = normalize(cross(north, md));       // Unity: right = cross(up, forward)
@@ -47,24 +74,27 @@ float3 PSXMoonDisc(float3 dir, out float cover)
     float3 off = dir - md * c;
     float2 p = float2(dot(off, right), dot(off, north)) / sr;
     float r = length(p);
-    // no screen derivatives inside this branch (the sky's other pixels skipped it): a fixed soft rim and
-    // an explicit mip (the disc is 15-60 pixels across: the 512 map at mip 2-3)
-    float edge = saturate((1.0 - r) / 0.05);
+    // no screen derivatives inside this branch (the sky's other pixels skipped it): the pixel's own angle
+    // gives the soft rim (a pixel and a half) and the map's mip (half a level sharp)
+    float px = PSXMoonPixel() / sr;                    // one pixel in disc radii
+    float edge = saturate((1.0 - r) / clamp(1.5 * px, 0.02, 0.2));
     if (edge <= 0.0) return float3(0, 0, 0);
+    float lod = clamp(log2(max(px * 256.0, 1e-3)) - 0.5, 0.0, 5.0);
     float z = sqrt(saturate(1.0 - r * r));
     float3 n = p.x * right + p.y * north - z * md;     // the sphere's normal, facing us
     float3 sun = normalize(_PSXMoonSun.xyz);
     float mu0 = dot(n, sun);
     float2 uv = p * 0.5 + 0.5;
-    float4 m = tex2Dlod(_PSXMoonTex, float4(uv, 0, MOON_LOD));
+    float4 m = tex2Dlod(_PSXMoonTex, float4(uv, 0, lod));
     // relief: the height's slope along the sun's way across the disc, only near the terminator
     float2 sd = float2(dot(sun, right), dot(sun, north));
     float sl = length(sd);
     if (sl > 1e-3)
     {
         sd /= sl;
-        float dh = (tex2Dlod(_PSXMoonTex, float4(uv + sd * MOON_TEXEL, 0, MOON_LOD)).a -
-                    tex2Dlod(_PSXMoonTex, float4(uv - sd * MOON_TEXEL, 0, MOON_LOD)).a) / (2.0 * MOON_TEXEL);
+        float rl = max(lod, 1.0), st = MOON_TEXEL * exp2(max(rl - 2.0, 0.0));
+        float dh = (tex2Dlod(_PSXMoonTex, float4(uv + sd * st, 0, rl)).a -
+                    tex2Dlod(_PSXMoonTex, float4(uv - sd * st, 0, rl)).a) / (2.0 * st);
         mu0 += dh * MOON_RELIEF * saturate(1.0 - abs(mu0) * 4.0);
     }
     float ls = mu0 > 0.0 ? 2.0 * mu0 / (mu0 + z + 1e-4) : 0.0;

@@ -1727,6 +1727,9 @@ namespace PSXRacing
                     float e = p.skyTexElevation * Mathf.Deg2Rad;
                     toSun = flat.normalized * Mathf.Cos(e) + Vector3.up * Mathf.Sin(e);
                 }
+                // at NIGHT the light source in the sky is the moon the game draws (MoonSky): the picture's
+                // glow round a light keys on this place
+                if (MoonSky.On && lastSkyIndex == Night && MoonSky.Last.altDeg > 0.0) toSun = MoonSky.Last.shownDir;
                 SunSeen = toSun.normalized;
                 if (skyInstance.HasProperty("_SunSeen"))
                     skyInstance.SetVector("_SunSeen", new Vector4(SunSeen.x, SunSeen.y, SunSeen.z, 1f));

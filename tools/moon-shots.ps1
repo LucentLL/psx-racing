@@ -12,6 +12,7 @@ foreach ($d in @("Assets\PSXRacing\Scripts", "Assets\PSXRacing\Editor", "Assets\
     robocopy "$src\$d" "$proj\$d" /MIR /NFL /NDL /NJH /NJS /NP /R:1 /W:1 | Out-Null
 }
 robocopy "$src\Assets\PSXRacing\Resources\Sky" "$proj\Assets\PSXRacing\Resources\Sky" /E /NFL /NDL /NJH /NJS /NP /R:1 /W:1 | Out-Null
+New-Item -ItemType Directory -Force "$proj\Screenshots" | Out-Null
 Remove-Item "$proj\Screenshots\moon_*" -ErrorAction SilentlyContinue
 $env:PSX_MOON_VENUES = $Venues
 $env:PSX_MOON_SKY = $Sky
