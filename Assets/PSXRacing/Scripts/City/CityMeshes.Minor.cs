@@ -972,6 +972,21 @@ namespace PSXRacing.City
                     foreach (var p in o) { bk.v.Add(p); bk.uv.Add(WeldUV(tm, wp, p)); }
                     for (int k = 1; k + 1 < o.Count; k++) { bk.t.Add(v0); bk.t.Add(v0 + k + 1); bk.t.Add(v0 + k); }
                 }
+                else if (wp.st != null)
+                {
+                    // (a paint strip: no centre vertex - a triangle across a dash end smears the dash; a fan from a corner whose
+                    // two edges took no inserted point, degenerate triangles left out)
+                    int m = o.Count, start = 0;
+                    for (int k = 0; k < m; k++) { bool orig(int q) => src.Contains(o[(q + m) % m]); if (orig(k) && orig(k - 1) && orig(k + 1)) { start = k; break; } }
+                    foreach (var p in o) { bk.v.Add(p); bk.uv.Add(WeldUV(tm, wp, p)); }
+                    for (int k = 1; k + 1 < m; k++)
+                    {
+                        int a = (start + k) % m, b2 = (start + k + 1) % m;
+                        var pa = o[start]; var pb = o[a]; var pc = o[b2];
+                        if (Mathf.Abs((pb.x - pa.x) * (pc.z - pa.z) - (pb.z - pa.z) * (pc.x - pa.x)) < 1e-7f) continue;
+                        bk.t.Add(v0 + start); bk.t.Add(v0 + b2); bk.t.Add(v0 + a);
+                    }
+                }
                 else
                 {
                     var cen = Vector3.zero; foreach (var p in src) cen += p; cen /= src.Count;
