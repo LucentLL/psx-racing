@@ -264,7 +264,7 @@ namespace PSXRacing.EditorTools
                             }
             }
             catch (Exception ex) { log.AppendLine("LF4 FAILED " + ex); Debug.LogException(ex); }
-            finally { CityMeshes.ProvHook = null; fcRows = null; CityAudit.LgOldJoin = false; Lf4State(on0 ? "NEW" : "OLD"); }
+            finally { CityMeshes.ProvHook = null; fcRows = null; CityAudit.LgOldJoin = false; bool f4 = Environment.GetEnvironmentVariable("PSX_CITY_LINEFIX4") == "1"; Lf4State(on0 ? (f4 ? "NEW4" : "NEW") : "OLD"); }
             log.AppendLine($"done {sw.Elapsed.TotalSeconds:0} s"); File.WriteAllText(Path.Combine(dir, "lf4.txt"), log.ToString());
             if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(0);
         }
@@ -272,6 +272,8 @@ namespace PSXRacing.EditorTools
 
         static void Lf4State(string st)
         {
+            // OLD: PSX_CITY_LINEFIX off (PC135); P136 / NEW: on as in tonight's PC136; NEW4: with PSX_CITY_LINEFIX4
+            CityMeshes.lineFix4Env = st == "NEW4";
             CityMeshes.LineFixOn = st != "OLD"; CityMeshes.lineFixLapsEnv = st != "LAPS"; CityMeshes.lineFixEndsEnv = st != "NOENDS"; CityMeshes.lineFixEdgeEnv = st != "NOEDGE";
             CityMeshes.OnePaveReset();
         }

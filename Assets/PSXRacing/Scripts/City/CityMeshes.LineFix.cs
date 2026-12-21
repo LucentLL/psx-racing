@@ -327,7 +327,9 @@ namespace PSXRacing.City
                 var p = map.nodes[FanKey(trims, node)];
                 return p.x >= min.x && p.x < max.x && p.y >= min.y && p.y < max.y;
             }
-            if (!(Mine(i - 1) || Mine(i + 1) || (i == 1 && FanHere(e.a)) || (i == n - 1 && FanHere(e.b)))) return;
+            // two edges meeting at a joint on or near the border: the other edge's end row lies on this one's
+            bool NodeNear(int node) { if (node < 0) return false; var p = map.nodes[node]; return p.x >= min.x - 8f && p.x < max.x + 8f && p.y >= min.y - 8f && p.y < max.y + 8f; }
+            if (!(Mine(i - 1) || Mine(i + 1) || (i == 1 && (NodeNear(e.a) || FanHere(e.a))) || (i == n - 1 && (NodeNear(e.b) || FanHere(e.b))))) return;
             var A = sections[i - 1]; var B = sections[i];
             lfGhostBucket.Clear(); lfSpan = i;
             EmitRibbon(lfGhostBucket, tm, e, A, B, (e.vOff + e.vDir * A.s) / RoadVTile, (e.vOff + e.vDir * B.s) / RoadVTile);
