@@ -299,6 +299,42 @@ namespace PSXRacing.City
         /// <summary>Pavement strips given the widest band since the editor started (tools).</summary>
         public static long LineFixWide;
 
+        // ------------------------------------------------------------------
+        //  LINEFIX-4 (12-21, fleet 5.6): PSX_CITY_LINEFIX4, with LINEFIX only.
+        // ------------------------------------------------------------------
+        public static bool lineFix4Env = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEFIX4") == "1";
+        public static bool LineFix4On => LineFixOn && lineFix4Env;
+        /// <summary>9. THE SEAM ON A TILE BORDER. A tile is welded alone: where a road's painted strips end on the border and the
+        /// next tile goes on with other strips (a dash that starts there, a taper, one plain quad), each tile's row had vertices
+        /// the other had not - the hairline the weld closes everywhere else. Each tile now also sets out the ONE span the next
+        /// tile draws against its own last one (and the last span of an arm whose junction slab is this tile's): not drawn, only
+        /// its vertices, and the weld splits its own rows at them. Both tiles do the same, so both rows are the same row.</summary>
+        static readonly List<Vector3> lfGhost = new List<Vector3>(256);
+        static readonly Bucket lfGhostBucket = new Bucket();
+        /// <summary>Spans of a neighbouring tile set out for their vertices since the editor started (tools).</summary>
+        public static long LineFixGhosts;
+        static void LfGhostSpan(CityMap map, Trims trims, TileMeshes tm, CityMap.Edge e, int i, int n, Vector2 min, Vector2 max)
+        {
+            bool Mine(int j)
+            {
+                if (j < 1 || j >= n || spanFlags[j].skip) return false;
+                var m = e.PointAt((sections[j - 1].s + sections[j].s) * 0.5f);
+                return m.x >= min.x && m.x < max.x && m.y >= min.y && m.y < max.y;
+            }
+            bool FanHere(int node)
+            {
+                if (node < 0 || !trims.patch[node]) return false;
+                var p = map.nodes[FanKey(trims, node)];
+                return p.x >= min.x && p.x < max.x && p.y >= min.y && p.y < max.y;
+            }
+            if (!(Mine(i - 1) || Mine(i + 1) || (i == 1 && FanHere(e.a)) || (i == n - 1 && FanHere(e.b)))) return;
+            var A = sections[i - 1]; var B = sections[i];
+            lfGhostBucket.Clear(); lfSpan = i;
+            EmitRibbon(lfGhostBucket, tm, e, A, B, (e.vOff + e.vDir * A.s) / RoadVTile, (e.vOff + e.vDir * B.s) / RoadVTile);
+            lfSpan = -1;
+            lfGhost.AddRange(lfGhostBucket.v); LineFixGhosts++;
+        }
+
         /// <summary>The seed an edge's surface age is hashed from.</summary>
         static Vector2 AgeSeedOf(CityMap.Edge e)
         {

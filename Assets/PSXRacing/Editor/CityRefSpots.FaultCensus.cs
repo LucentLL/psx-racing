@@ -942,8 +942,11 @@ namespace PSXRacing.EditorTools
                 // (LINEFIX-1221) PSX_FC_HD=1: the PC picture (the HD sets imported as the PC build does, the road base and its paint
                 // mask on the city's road materials), stamped after every ring is built
                 bool hd = FcEnv("PSX_FC_HD") == "1";
+                // (LINEFIX-4; PC LOOK) the PC tier: HD road sets, the PC profile and content, 1920x1080 (PSX_FC_SIZE=1280x720: the old size)
+                int shW = 1280, shH = 720; { var sz = (FcEnv("PSX_FC_SIZE") ?? (hd ? "1920x1080" : "1280x720")).Split('x'); shW = int.Parse(sz[0], inv); shH = int.Parse(sz[1], inv); }
                 if (hd)
                 {
+                    Environment.SetEnvironmentVariable("PSX_PROFILE", "PC"); Environment.SetEnvironmentVariable("PSX_PC_CONTENT", "1");
                     Environment.SetEnvironmentVariable("PSX_HD", "1"); TexturePrefs.Enhanced = true;
                     string herr = TextureHDTool.Import(out int hsets); TextureHD.ResetMap();
                     log.AppendLine("HD import: " + (herr ?? hsets + " sets"));
@@ -977,7 +980,7 @@ namespace PSXRacing.EditorTools
                         {
                             if (pass >= 1 && !nightIds.Contains(pl.id)) continue;
                             // the eye: on the widest arm (the through road first), 22 m before the place, in the lane that drives to it
-                            if (pl.arms.Count == 0) { if (pass == 0) { world.EnsureRing(new Vector3(pl.p.x, 0f, pl.p.y), 1); Shoot(dir, pl.id + st + "_top", new Vector3(pl.p.x, pl.y + 150f, pl.p.y), Quaternion.Euler(90f, 0f, 0f), pl.r, 1280, 720); if (map.NearestRoadPoint(pl.p, 30f, false, out int pe, out float ps, out _)) { var ee = map.edges[pe]; float es = ps > 20f ? ps - 20f : Mathf.Min(ee.length, ps + 20f); var ep2 = ee.PointAt(es); var eye2 = new Vector3(ep2.x, ee.YAt(es) + 1.15f, ep2.y); var look2 = new Vector3(pl.p.x, ee.YAt(ps) + 0.1f, pl.p.y); Shoot(dir, pl.id + st + "_eye", eye2, Quaternion.LookRotation(look2 - eye2), 0f, 1280, 720); } world.DropAll(); } continue; }   // (ROADS-1C) and a driver's eye 20 m back along the road
+                            if (pl.arms.Count == 0) { if (pass == 0) { world.EnsureRing(new Vector3(pl.p.x, 0f, pl.p.y), 1); Shoot(dir, pl.id + st + "_top", new Vector3(pl.p.x, pl.y + 150f, pl.p.y), Quaternion.Euler(90f, 0f, 0f), pl.r, shW, shH); if (map.NearestRoadPoint(pl.p, 30f, false, out int pe, out float ps, out _)) { var ee = map.edges[pe]; float es = ps > 20f ? ps - 20f : Mathf.Min(ee.length, ps + 20f); var ep2 = ee.PointAt(es); var eye2 = new Vector3(ep2.x, ee.YAt(es) + 1.15f, ep2.y); var look2 = new Vector3(pl.p.x, ee.YAt(ps) + 0.1f, pl.p.y); Shoot(dir, pl.id + st + "_eye", eye2, Quaternion.LookRotation(look2 - eye2), 0f, shW, shH); } world.DropAll(); } continue; }   // (ROADS-1C) and a driver's eye 20 m back along the road
                             FcArm arm = null; foreach (var a in pl.arms) if (arm == null || (a.through && !arm.through) || (a.through == arm.through && a.half > arm.half + 0.01f)) arm = a;
                             var e = map.edges[arm.edge]; float sAt, back;
                             if (pl.node >= 0) { back = Mathf.Min(22f, e.length - 1f); sAt = arm.fromA ? back : e.length - back; }
@@ -990,8 +993,8 @@ namespace PSXRacing.EditorTools
                             if (hd) log.AppendLine("  HD stamped " + PSXTexDecode.StampAll() + " materials, HD live " + TextureHD.Applied);
                             if (pass >= 1) { NightGlow.PreviewAll(true); sunGo.GetComponent<PSXGlobals>().Apply(); }
                             string stem = pl.id + st + (pass == 1 ? "_night" : pass == 2 ? "_rain" : "");
-                            Shoot(dir, stem + "_eye", eye, Quaternion.LookRotation(look - eye), 0f, 1280, 720);
-                            if (pass == 0) Shoot(dir, stem + "_top", new Vector3(pl.p.x, pl.y + 150f, pl.p.y), Quaternion.Euler(90f, 0f, 0f), pl.r * 1.05f, 1280, 720);
+                            Shoot(dir, stem + "_eye", eye, Quaternion.LookRotation(look - eye), 0f, shW, shH);
+                            if (pass == 0) Shoot(dir, stem + "_top", new Vector3(pl.p.x, pl.y + 150f, pl.p.y), Quaternion.Euler(90f, 0f, 0f), pl.r * 1.05f, shW, shH);
                             world.DropAll();
                             if (on == states[0] && pass == 0) log.AppendLine(string.Format(inv, "{0}\t{1}\t{2:0.0}\t{3:0.0}\t{4:0.0}\teye {5:0.0},{6:0.00},{7:0.0}\t{8}", pl.id, pl.kind, pl.p.x, pl.p.y, pl.r, eye.x, eye.y, eye.z, e.name));
                         }
