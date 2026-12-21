@@ -1807,7 +1807,7 @@ namespace PSXRacing.City
                 meshes.Add(tm.water);
                 // (water-1221) the same water physics as the stages: the tile's water as a surface grid (2 m cells; the
                 // creeks are 3-8 m wide), from the mesh it draws (kept readable)
-                if (WaterBodies.PhysicsOn && Application.isPlaying && tm.water.isReadable)
+                if (Application.isPlaying && tm.water.isReadable)   // (always: under 1 ms a tile, and the LAB row can switch live)
                     g.AddComponent<WaterSurface>().Build(tm.water, g.transform.localToWorldMatrix, 2f);
             }
             if (tm.banks != null)

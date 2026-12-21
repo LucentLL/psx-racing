@@ -23,7 +23,7 @@ namespace PSXRacing
     public static class WaterBodies
     {
         /// <summary>LAB "waterphys": the shared water physics on (default) or the old rules.</summary>
-        public static bool PhysicsOn = System.Environment.GetEnvironmentVariable("PSX_WATERPHYS") != "0";
+        public static bool PhysicsOn = System.Environment.GetEnvironmentVariable("PSX_WATERPHYS") == "1";   // default OLD until a play-mode drive passes
 
         const float Rho = 1000f;          // kg/m3
         const float TyreWidthM = 0.21f;
@@ -112,7 +112,14 @@ namespace PSXRacing
             Vector3 flow3 = new Vector3(flow.x, 0f, flow.y);
             float dragTotal = 0f, liftTotal = 0f, maxWheel = 0f;
             float weight = body.mass * Physics.gravity.magnitude;
-            // THE TYRES: each wheel's wetted height
+            // HORIZONTAL DRAG, gathered first and applied once, under ONE ceiling (water-1221 round 2; the coordinator:
+            // "26 g on entering the lake is a crash, not water"): the water alone never decelerates the car by more than
+            // MaxDragG, and that ceiling itself ramps in with how deep the car sits - no step at the surface, a puddle
+            // can only ever take a fraction of a g.
+            Vector3 dragF = Vector3.zero; float dragMag = 0f;
+            int nPts = 0;
+            // THE TYRES: each wheel's wetted height. Applied on the car's own centre line at that axle (not at the
+            // wheel), so one wheel in a ford slows the car without yanking it round (no spin, no snatch at the wheel).
             for (int i = 0; i < 4; i++)
             {
                 var hub = car.wheelHubs != null && i < car.wheelHubs.Length ? car.wheelHubs[i] : null;
@@ -130,10 +137,9 @@ namespace PSXRacing
                 if (sp > 0.01f)
                 {
                     float f = 0.5f * Rho * TyreCd * TyreWidthM * wet * sp * sp;
-                    // never more than stops the wheel's share of the car within this step (no reversal, no explosion)
-                    f = Mathf.Min(f, body.mass * 0.25f * sp / Mathf.Max(dt, 1e-3f));
-                    body.AddForceAtPosition(-rel / sp * f, bottom + t.up * (wet * 0.5f));
-                    dragTotal += f;
+                    Vector3 onAxis = c + Vector3.Project(bottom + t.up * (wet * 0.5f) - c, t.forward) - t.up * 0.2f;
+                    ptF[nPts] = -rel / sp * f; ptAt[nPts] = onAxis; nPts++;
+                    dragF += -rel / sp * f; dragMag += f;
                 }
             }
             // THE BODY: over the sills
@@ -151,14 +157,29 @@ namespace PSXRacing
                     float along = Mathf.Abs(Vector3.Dot(dir, Vector3.ProjectOnPlane(t.forward, Vector3.up).normalized));
                     float width = Mathf.Lerp(BodyLengthM, BodyWidthM, along);
                     float f = 0.5f * Rho * BodyCd * width * h * sp * sp;
-                    f = Mathf.Min(f, body.mass * sp / Mathf.Max(dt, 1e-3f) * 0.5f);
-                    body.AddForceAtPosition(-dir * f, floor + Vector3.up * (h * 0.5f));
-                    dragTotal += f;
+                    ptF[nPts] = -dir * f; ptAt[nPts] = c - t.up * 0.2f; nPts++;   // through the centre: no pitch-over, no spin
+                    dragF += -dir * f; dragMag += f;
                 }
+            }
+            if (nPts > 0)
+            {
+                // the ceiling: MaxDragG at full depth (the body half under), ramping from FordDragG with a wheel just wet;
+                // and never more than brings the car to the water's own speed in this step (no reversal)
+                float sub = Mathf.Clamp01(Mathf.Max(bodyWet / 0.6f, maxWheel / 0.62f * 0.5f));
+                float ceilN = body.mass * Physics.gravity.magnitude * Mathf.Lerp(FordDragG, MaxDragG, sub);
+                Vector3 relC = vel - flow3; relC.y = 0f;
+                ceilN = Mathf.Min(ceilN, body.mass * relC.magnitude / Mathf.Max(dt, 1e-3f) * 0.5f);
+                float k = dragMag > ceilN ? ceilN / dragMag : 1f;
+                for (int p = 0; p < nPts; p++) body.AddForceAtPosition(ptF[p] * k, ptAt[p]);
+                dragTotal = dragMag * k;
+            }
+            if (bodyWet > 0.005f)
+            {
+                float h = Mathf.Min(bodyWet, 1.3f);
                 // vertical: the water damps the bob, and the floor pan's volume lifts
                 float lift = Mathf.Min(Rho * Physics.gravity.magnitude * BodyLengthM * BodyWidthM * h * FloatShare, weight * MaxLift);
                 float vy = vel.y;
-                float damp = -Mathf.Sign(vy) * Mathf.Min(0.5f * Rho * 1.2f * BodyLengthM * BodyWidthM * vy * vy, body.mass * Mathf.Abs(vy) / Mathf.Max(dt, 1e-3f) * 0.5f);
+                float damp = -Mathf.Sign(vy) * Mathf.Min(Mathf.Min(0.5f * Rho * 1.2f * BodyLengthM * BodyWidthM * vy * vy, body.mass * Mathf.Abs(vy) / Mathf.Max(dt, 1e-3f) * 0.5f), weight * MaxDragG);   // a splash-down is a jolt, not a crash
                 // lift at the four corners by their own depth: a nose-in car is lifted at the nose (it rights itself)
                 float sum = 0f; var share = cornerShare; var at = cornerAt;
                 for (int k = 0; k < 4; k++)
@@ -234,6 +255,9 @@ namespace PSXRacing
         static byte Depth(float d) => (byte)Mathf.RoundToInt(Mathf.Clamp01(0.5f + d / 24f) * 255f);
 
         static readonly float[] cornerShare = new float[4];
+        static readonly Vector3[] ptF = new Vector3[5], ptAt = new Vector3[5];
+        /// <summary>The water's drag ceiling: a just-wet wheel (a ford) and a car half under (round 2: 2-3 g at most).</summary>
+        const float FordDragG = 0.35f, MaxDragG = 2.5f;
         static readonly Vector3[] cornerAt = new Vector3[4];
 
         static void Forget(Object car) { if (last.Count > 0) last.Remove(car); }

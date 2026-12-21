@@ -193,7 +193,7 @@ namespace PSXRacing
             {
                 id = "waterphys", group = LabGroup.World, name = "WATER: ONE PHYSICS", when = LabWhen.Now,
                 look = "Drive into Lake Lure, the Rocky Broad, a Charlotte creek or pond, or the Bogue sea: the tyres wade and drag, deep water lifts and slows the car, running water pushes it downstream; IN THE WATER everywhere. OLD: only the coast's sea counted.",
-                env = new[] { "PSX_WATERPHYS" }, members = new[] { "WaterBodies.PhysicsOn" },
+                env = new[] { "PSX_WATERPHYS" }, members = new[] { "WaterBodies.PhysicsOn" }, def = () => false,
             });
             Register(new LabRow
             {

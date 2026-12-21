@@ -95,6 +95,7 @@ sampler2D _CameraOpaqueTexture;        // URP's copy of the frame after the sky 
 // River 2 (water-1221): the white-water streaks' size (x long, y across; z, w a finer second reading), m, the
 // share of the field's range a full rapid whitens, and that field's low and high (two readings mixed)
 #define HD_R2_STREAK_M     float4(30.0, 3.0, 12.0, 1.4)
+#define HD_R2_LACE_M       float2(5.0, 0.45)   // the foam lines inside a patch: m down the flow, across
 #define HD_R2_COVER        0.55
 #define HD_R2_N            float2(0.35, 0.95)   // (the two readings' mix: 25 % under 0.35, 1 % over 0.91)
 #define HD_REFRACT_M       0.35     // how far the ripples bend the bed (screen share x metres)
@@ -481,7 +482,12 @@ fixed4 fragHD(v2f_hd i) : SV_Target
         float n2 = tex2D(_RippleTex, float2((fq.x - t * flowSpd * 0.8) / HD_R2_STREAK_M.z, fq.y / HD_R2_STREAK_M.w + 0.37)).a;
         float n = n1 * 0.6 + n2 * 0.4;
         float thr = lerp(HD_R2_N.y, HD_R2_N.x, white * HD_R2_COVER);   // none whiter than the field's top at no white water
-        float m = smoothstep(thr - 0.05, thr + 0.05, n);
+        // the patch's edge as soft as the field changes across a pixel (no hard-edged blocks at chase distance)
+        float aa = max(0.05, fwidth(n) * 1.5);
+        float m = smoothstep(thr - aa, thr + aa, n);
+        // inside a patch, foam LINES: the lace read fine across the flow and long down it, carried with it
+        float lace = tex2D(_RippleTex, float2((fq.x - t * flowSpd * 1.1) / HD_R2_LACE_M.x, fq.y / HD_R2_LACE_M.y + 0.13)).b;
+        m *= lerp(smoothstep(0.35, 0.75, lace), 0.6, saturate((length(_WorldSpaceCameraPos - i.wpos) - 25.0) / 60.0));
         white = saturate(m * (0.5 + 0.5 * white));
     }
 

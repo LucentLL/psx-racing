@@ -38,6 +38,7 @@ namespace PSXRacing.EditorTools
         static void W1221Phys()
         {
             var keepMode = Physics.simulationMode;
+            bool keepOn = WaterBodies.PhysicsOn; WaterBodies.PhysicsOn = true;
             Physics.simulationMode = SimulationMode.Script;
             var made = new List<Object>();
             try
@@ -52,7 +53,7 @@ namespace PSXRacing.EditorTools
             finally
             {
                 foreach (var o in made) if (o != null) Object.DestroyImmediate(o);
-                Physics.simulationMode = keepMode;
+                Physics.simulationMode = keepMode; WaterBodies.PhysicsOn = keepOn;
                 W1221Flush();
             }
         }
@@ -124,6 +125,27 @@ namespace PSXRacing.EditorTools
                       $"drift across {car.transform.position.x - 5000f:0.0} m, peak water drag {peakDrag / 1000f:0.0} kN ({peakDrag / (rb.mass * 9.81f):0.00} g), peak lift {peakLift / 1000f:0.0} kN ({peakLift / (rb.mass * 9.81f):0.00} of its weight), fastest {maxSpeed:0.0} m/s");
             foreach (var s in marks) W1221Note("      " + s);
             if (ws != null) WaterBodies.Remove(ws);
+        }
+
+        /// <summary>Frame cost OLD vs NEW at the camera's current pose: the whole render at 1080 lines, alternating,
+        /// drained each time (the GPU's work inside the clock), 30 each, medians.</summary>
+        static void W1221Time(Camera cam, string name, System.Action setOld, System.Action setNew)
+        {
+            var rt = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32) { filterMode = FilterMode.Point };
+            rt.Create();
+            var one = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+            var a = new List<double>(); var b = new List<double>();
+            var sw = new System.Diagnostics.Stopwatch();
+            for (int i = 0; i < 70; i++)
+            {
+                bool nu = (i & 1) == 1;
+                if (nu) setNew(); else setOld();
+                sw.Restart(); Submit(cam, rt); Drain(rt, one); sw.Stop();
+                if (i >= 10) (nu ? b : a).Add(sw.Elapsed.TotalMilliseconds);
+            }
+            setOld();
+            W1221Note($"  COST {name}: OLD {Median(a):0.00} ms, NEW {Median(b):0.00} ms per 1920x1080 render (median of {a.Count}; the shared GPU's noise is a few tenths)");
+            Object.DestroyImmediate(one); rt.Release(); Object.DestroyImmediate(rt);
         }
 
         // ------------------------------------------------------------------ Lake Lure
@@ -208,6 +230,13 @@ namespace PSXRacing.EditorTools
                         ShootDrive(cam, q, hour, false, true, chase, car, globals, sun, path, def);
                     }
                 WaterLook.ForceClassic = false; WaterLook.River2 = WaterLook.River2Default;
+                PlaceCar(car, p.road, p.fwd);
+                ChaseCamera.SteadyPose(ChaseCamera.View.Chase, 16f / 9f, 0f, ChaseCamera.DefaultSpeedFullMps, car.transform, ChaseCamera.FrameOf(car), default, out Vector3 ce, out Quaternion cl, out float cf, out float cs);
+                cam.transform.SetPositionAndRotation(ce, cl); cam.fieldOfView = cf; cam.aspect = 16f / 9f; cam.ResetProjectionMatrix();
+                WaterLook.ForceCamera = cam; WaterLook.ForceTier = 2;
+                W1221Time(cam, p.name + " chase, river2", () => WaterLook.River2 = false, () => WaterLook.River2 = true);
+                W1221Time(cam, p.name + " chase, classic vs HD+river2 (the tier a phone never gets)", () => WaterLook.ForceClassic = true, () => { WaterLook.ForceClassic = false; WaterLook.River2 = true; });
+                WaterLook.ForceClassic = false; WaterLook.River2 = WaterLook.River2Default;
             }
             foreach (var s in surfs) WaterBodies.Remove(s);
             W1221Flush();
@@ -284,6 +313,14 @@ namespace PSXRacing.EditorTools
                         }
                         W1221Note($"  {s.name} {hour}: {s.what}");
                     }
+                if (shots.Count > 0)
+                {
+                    SetHour("NOON", false, sun, globals);
+                    var s0 = shots[0];
+                    cam.transform.SetPositionAndRotation(s0.eye, Quaternion.LookRotation(s0.dir) * Quaternion.Euler(-s0.pitch, 0f, 0f));
+                    WaterLook.ForceCamera = cam; WaterLook.ForceTier = 2;
+                    W1221Time(cam, id + " " + s0.name + ", seahd", () => { WaterLook.SeaOn = false; WaterLook.Refresh(false); }, () => { WaterLook.SeaOn = true; WaterLook.Refresh(false); });
+                }
                 WaterLook.SeaOn = WaterLook.SeaDefault; WaterLook.Refresh(false);
                 foreach (var s in surfs) WaterBodies.Remove(s);
             }
@@ -310,7 +347,7 @@ namespace PSXRacing.EditorTools
             SetHour("NOON", false, sun, globals);
             var poses = new List<Drive>();
             if (wylie != null)
-                foreach (bool onBridge in new[] { false, true })
+                foreach (bool onBridge in new[] { true })
                 {
                     var cands = LanesBy(map, wylie, onBridge, 4);
                     Drive best = default; float bestSc = -1f;
@@ -327,13 +364,15 @@ namespace PSXRacing.EditorTools
                     best.name = onBridge ? "c_wylie_bridge" : "c_wylie_lane";
                     poses.Add(best);
                 }
-            CityMap.Water creek = null;
-            foreach (var w in map.waters)
-                if (!w.lake && !w.ravine && (w.name ?? "").Contains("Sugar Creek") && (creek == null || w.pts.Length > creek.pts.Length)) creek = w;
-            if (creek != null)
-                foreach (bool onBridge in new[] { true, false })
+            // a road bridge over a mapped stream (round 2: by data): the first of these with water in view
+            foreach (var want in new[] { "Little Sugar Creek", "Briar Creek", "Irwin Creek", "Sugar Creek", "Catawba River" })
+            {
+                bool got = false;
+                foreach (var w in map.waters)
                 {
-                    var cands = LanesBy(map, creek, onBridge, 4);
+                    if (w.lake || w.ravine || (w.name ?? "") != want) continue;
+                    var cands = LanesBy(map, w, true, 6);
+                    if (cands.Count == 0) cands = LanesBy(map, w, false, 4);
                     Drive best = default; float bestSc = -1f;
                     foreach (var c0 in cands)
                     {
@@ -344,11 +383,16 @@ namespace PSXRacing.EditorTools
                         float score = sh + 0.5f * csh;
                         if (score > bestSc) { bestSc = score; best = c; best.what += $"; water in view: driver {sh * 100f:0}%, chase {csh * 100f:0}%"; }
                     }
-                    if (bestSc <= 0.002f) continue;
-                    best.name = onBridge ? "c_creek_bridge" : "c_creek_lane";
+                    W1221Note($"  stream '{want}': {cands.Count} candidate lanes, best water share {bestSc * 100f:0.0}%");
+                    if (bestSc <= 0.004f) continue;
+                    best.name = "c_stream";
                     poses.Add(best);
+                    got = true;
                     break;
-                }            foreach (var p in poses)
+                }
+                if (got) break;
+            }
+            foreach (var p in poses)
             {
                 world.DropAll();
                 world.EnsureRing(p.road + p.fwd * 60f, 2);
@@ -395,6 +439,15 @@ namespace PSXRacing.EditorTools
                 {
                     var q = p; q.name = p.name + "_hdr2";
                     ShootDrive(cam, q, hour, false, true, hour == "NOON", car, globals, sun, path, def);
+                }
+                {
+                    SetHour("NOON", false, sun, globals);
+                    PlaceCar(car, p.road, p.fwd);
+                    ChaseCamera.SteadyPose(ChaseCamera.View.Chase, 16f / 9f, 0f, ChaseCamera.DefaultSpeedFullMps, car.transform, ChaseCamera.FrameOf(car), default, out Vector3 ce, out Quaternion cl, out float cf, out float cs);
+                    cam.transform.SetPositionAndRotation(ce, cl); cam.fieldOfView = cf; cam.aspect = 16f / 9f; cam.ResetProjectionMatrix();
+                    WaterLook.ForceCamera = cam; WaterLook.ForceTier = 2;
+                    W1221Time(cam, p.name + " chase, classic vs HD + cityflow (the ring of tiles loaded)", () => WaterLook.ForceClassic = true, () => WaterLook.ForceClassic = false);
+                    WaterLook.ForceClassic = false;
                 }
                 foreach (var s in surfs) WaterBodies.Remove(s);
             }
