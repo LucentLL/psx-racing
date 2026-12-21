@@ -136,7 +136,7 @@ namespace PSXRacing.City
         /// <summary>Tools (the bisection): bits that switch parts of the rule off: 1 the verge shoulder, 2 the rural sides, 4 the curb alone, 8 the surveyed width, 16 the square ends.</summary>
         public static int SurveyDbg;
         /// <summary>Today's walk is kept within this of a junction (a node of 3 or more arms): the fans and crosswalks meet it there.</summary>
-        public static float SurveyJunctionKeepM = 15f;
+        public static float SurveyJunctionKeepM = 30f;   // (INTEG-1221) 30: past the junction's trim to where its crosswalks lie
         static bool SurveyNearJunction(CityMap map, CityMap.Edge e, float s)
         {
             // (round 5) at a signalised junction (the map's nodeControl 4) - its crosswalks land on these walks, and the
