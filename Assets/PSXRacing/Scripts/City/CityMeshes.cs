@@ -1131,7 +1131,7 @@ namespace PSXRacing.City
                 /// <summary>(ROADS-1B, PSX_CITY_ONEPAVE) the span's plain pavement: pQuads four-vertex quads from pV in slot pslot
                 /// (the plain slab's, world-plane UVs, no paint); pslot -1 (and 0 quads) on a span drawn the old way. Then
                 /// strips = the painted line quads in <see cref="slot"/> only, and they are NOT a row from the L edge to the R edge.</summary>
-                public int pslot, pV, pQuads;
+                public int pslot, pV, pQuads; public bool opFull;   // opFull: (ROADS-1C) PC133 drew it as ONE full-width quad (OpFullColumns cut it at its paint columns)
                 public bool OnePave => pslot >= 0 && pQuads > 0;
                 /// <summary>Quad k of the span (0 .. Quads-1) as its first vertex's index in tm.roads: the line quads, then the
                 /// plain ones. bLine / bPlain = the slots' first vertex (RoadTap.slotBase).</summary>
@@ -4329,7 +4329,6 @@ namespace PSXRacing.City
             // the world plane (the fans', the gores'); its lines are strips of their own from the profile's paint columns
             bool op = opPlain != null;
             bool opWasFull = op && full;   // the old way drew this span as ONE quad with every line of its texture
-            if (op) full = false;
             // THE EDGE'S OWN LINES (roads pass L2): its line set on its
             // profile; the texture's own layout when they are the same
             var lay = LineModel.LayoutOf(e);
@@ -4337,6 +4336,12 @@ namespace PSXRacing.City
             float tw = tex.texW;
             // roads pass L6: a span carrying lane-use paint is drawn as columns
             bool marks = lay.m.Length > 0 && tex.m.Length > 0 && SpanMarks(e, A.s, B.s);
+            // (ROADS-1C) PAINT INVARIANCE: a span PC133 drew as ONE full-width quad (or by the curbed-side branch) keeps that
+            // path, so its paint is that quad's own texels at that quad's own place; only its paint-free columns become the one
+            // surface (OpFullColumns, opStripPlain). Every other span: the strips (their line strips are PC133's own).
+            bool opKeepFull = op && full && !marks && !IsJcl(e);
+            if (op && !opKeepFull) full = false;
+            opTexNow = tex; if (op) OpRumbleOf(bk); else opRumbleNow = false;
             if (IsJcl(e) && !A.collapsed && !B.collapsed)
             {
                 // Five Points round 4: a short link inside a junction complex
@@ -4369,22 +4374,23 @@ namespace PSXRacing.City
                     if (kEm >= 0)
                     {
                         float lin = Mathf.Clamp(pl - lay.m[kEm] + PHe + 0.002f, Mathf.Max(latLA, latLB), Mathf.Min(latRA, latRB));
-                        Strip(bk, A, B, latLA, latRA, latLB, latRB, latLA, latLB, lin, lin, uPL, uPR, v0, v1); qn++;
+                        opStripPlain = op; Strip(bk, A, B, latLA, latRA, latLB, latRB, latLA, latLB, lin, lin, uPL, uPR, v0, v1); opStripPlain = false; qn++;   // (ROADS-1C: paint-free: the one surface)
                         xA = xB = lin;
                     }
                     if (kEp >= 0)
                     {
                         float lin = Mathf.Clamp(pl - lay.m[kEp] - PHe - 0.002f, Mathf.Max(xA, xB), Mathf.Min(latRA, latRB));
-                        Strip(bk, A, B, latLA, latRA, latLB, latRB, lin, lin, latRA, latRB, uPL, uPR, v0, v1); qn++;
+                        opStripPlain = op; Strip(bk, A, B, latLA, latRA, latLB, latRB, lin, lin, latRA, latRB, uPL, uPR, v0, v1); opStripPlain = false; qn++;
                         yA = yB = lin;
                     }
-                    qn += IdentStrip(bk, A, B, latLA, latRA, latLB, latRB, xA, xB, yA, yB, pl, lay.W, v0, v1);
+                    opTexNow = tex; qn += IdentStrip(bk, A, B, latLA, latRA, latLB, latRB, xA, xB, yA, yB, pl, lay.W, v0, v1);
                     RibbonColumnSpans++; RibbonStrips += qn;
                     return qn;
                 }
             }
             if (full && lay.isDefault && !marks)
             {
+                if (op) { OpFullColumns(bk, A, B, tex, v0, v1); RibbonQuads++; return 0; }   // (ROADS-1C) the same quad, cut at its paint columns
                 // U = 0 on the left of travel (the R vertex), so a one-way
                 // carriageway's narrow inside shoulder and wide outside
                 // shoulder land where the painter put them. The winding
@@ -4481,7 +4487,7 @@ namespace PSXRacing.City
                     else
                     {
                         if (runOpen) { strips += IdentStrip(bk, A, B, latLA, latRA, latLB, latRB, runA, runB, cA, cB, fullPl, lay.W, v0, v1); runOpen = false; }
-                        if (op) { opStripPlain = true; Strip(bk, A, B, latLA, latRA, latLB, latRB, cA, cB, nA, nB, 0f, 0f, v0, v1); opStripPlain = false; strips++; }
+                        if (op && !(opRumbleNow && (prevK < 0 || edge))) { opStripPlain = true; Strip(bk, A, B, latLA, latRA, latLB, latRB, cA, cB, nA, nB, 0f, 0f, v0, v1); opStripPlain = false; strips++; }   // (ROADS-1C: a freeway shoulder keeps its texture: the rumble strip)
                         else
                         {
                         float uL, uR;
@@ -4526,7 +4532,7 @@ namespace PSXRacing.City
                         // the solid column's paint in 10 ft dashes, pavement between
                         float pL = (tex.bandHi + 0.75f) / tw, pR = (tex.bandLo + 0.25f) / tw;
                         TrueBand(tex.W, pL, pR, 2f * PH, 0, out pL, out pR);   // (round D) the pavement between the dashes at its own scale
-                        strips += StripDashed(bk, A, B, latLA, latRA, latLB, latRB, lA - PH, lB - PH, lA + PH, lB + PH, uHi, uLo, pL, pR, v0, v1);
+                        strips += StripDashed(bk, A, B, latLA, latRA, latLB, latRB, lA - PH, lB - PH, lA + PH, lB + PH, uHi, uLo, pL, pR, v0, v1, lay.synth[kn]);   // (ROADS-1C: a texture dash column PC133 drew as one strip had no side reach)
                     }
                     else { Strip(bk, A, B, latLA, latRA, latLB, latRB, lA - PH, lB - PH, lA + PH, lB + PH, uHi, uLo, v0, v1); strips++; }
                 }
@@ -4543,6 +4549,7 @@ namespace PSXRacing.City
                               float fromA, float fromB, float toA, float toB, float plus, float W, float v0, float v1)
         {
             if (!(toA - fromA > 1e-3f || toB - fromB > 1e-3f)) return 0;
+            if (opPlain != null && opTexNow != null) return OpIdentRegion(bk, A, B, lLA, lRA, lLB, lRB, fromA, fromB, toA, toB, plus, W, v0, v1);   // (ROADS-1C)
             Strip(bk, A, B, lLA, lRA, lLB, lRB, fromA, fromB, toA, toB, (plus - fromA) / W, (plus - toA) / W, v0, v1);
             return 1;
         }
@@ -4561,26 +4568,31 @@ namespace PSXRacing.City
         /// of each 40 ft repeat (V), as the painter's broken lines are, and the
         /// pavement band between. Returns the quads drawn.</summary>
         static int StripDashed(Bucket bk, in Section A, in Section B, float lLA, float lRA, float lLB, float lRB,
-                               float aL, float bL, float aR, float bR, float uLineL, float uLineR, float uPaveL, float uPaveR, float v0, float v1)
+                               float aL, float bL, float aR, float bR, float uLineL, float uLineR, float uPaveL, float uPaveR, float v0, float v1, bool lapSides = true)
         {
             // (round D, CityMeshes.Joints.cs) the dashes and gaps cut this column into quads whose corners only lie ON the
             // one-quad strips beside it (T-junctions: a dotted hairline of whatever is behind, from each dash's end): the
             // column reaches 2 mm under its two neighbours, as every column span already does along the road
-            if (JointStripsOn && !OnePaveOn) { aL -= ColumnOverlapM; bL -= ColumnOverlapM; aR += ColumnOverlapM; bR += ColumnOverlapM; }   // (ROADS-1220: the weld shares the vertices instead)
+            // (ROADS-1C) the DASHES keep PC133's corners exactly (2 mm under the neighbours, 2 mm past the sections): the paint is
+            // the old ribbon's own; only the gaps between them (plain pavement, the one surface) end on the sections
+            float pLA = aL, pLB = bL, pRA = aR, pRB = bR;
+            if (JointStripsOn && lapSides) { pLA -= ColumnOverlapM; pLB -= ColumnOverlapM; pRA += ColumnOverlapM; pRB += ColumnOverlapM; }
+            if (!OnePaveOn) { aL = pLA; bL = pLB; aR = pRA; bR = pRB; }
             var along = B.P - A.P;
             along = along.sqrMagnitude > 1e-8f ? along.normalized * ColumnOverlapM : Vector2.zero;
             float aS = A.s;
-            Vector3 At(in Section c, float lL, float lR, float lat)
+            Vector3 At(in Section c, float lL, float lR, float lat, bool paint)
             {
                 float t = lR - lL > 1e-4f ? Mathf.Clamp01((lat - lL) / (lR - lL)) : 0.5f;
                 // roads pass L5: a ramp's end section lies on its HOST's
                 // cross-line, not its own - its columns end on that line
                 if (c.zoneEnd) return Vector3.Lerp(c.L, c.R, t);
-                var q = c.P + c.right * lat + OpAlong(c.s <= aS, along);
+                var q = c.P + c.right * lat + (paint ? (c.s <= aS ? -along : along) : OpAlong(c.s <= aS, along));
                 float y = Mathf.Lerp(c.L.y, c.R.y, t);
                 return new Vector3(q.x - tileOrigin.x, y, q.y - tileOrigin.z);
             }
-            Vector3 qAL = At(A, lLA, lRA, aL), qBL = At(B, lLB, lRB, bL), qBR = At(B, lLB, lRB, bR), qAR = At(A, lLA, lRA, aR);
+            Vector3 qAL = At(A, lLA, lRA, aL, false), qBL = At(B, lLB, lRB, bL, false), qBR = At(B, lLB, lRB, bR, false), qAR = At(A, lLA, lRA, aR, false);
+            Vector3 dAL = At(A, lLA, lRA, pLA, true), dBL = At(B, lLB, lRB, pLB, true), dBR = At(B, lLB, lRB, pRB, true), dAR = At(A, lLA, lRA, pRA, true);
             // the phase breaks between v0 and v1 (either way along)
             float vLo = Mathf.Min(v0, v1), vHi = Mathf.Max(v0, v1);
             breaks.Clear(); breaks.Add(0f);
@@ -4603,6 +4615,8 @@ namespace PSXRacing.City
                 bool dash = vm - Mathf.Floor(vm) < 0.25f;
                 float uL = dash ? uLineL : uPaveL, uR = dash ? uLineR : uPaveR;
                 if (!dash && opPlain != null) OpPlainQuad(Vector3.Lerp(qAL, qBL, ta), Vector3.Lerp(qAL, qBL, tb), Vector3.Lerp(qAR, qBR, tb), Vector3.Lerp(qAR, qBR, ta)); else
+                if (dash) bk.Quad(Vector3.Lerp(dAL, dBL, ta), Vector3.Lerp(dAL, dBL, tb), Vector3.Lerp(dAR, dBR, tb), Vector3.Lerp(dAR, dBR, ta),
+                    new Vector2(uL, va), new Vector2(uL, vb), new Vector2(uR, vb), new Vector2(uR, va)); else
                 bk.Quad(Vector3.Lerp(qAL, qBL, ta), Vector3.Lerp(qAL, qBL, tb), Vector3.Lerp(qAR, qBR, tb), Vector3.Lerp(qAR, qBR, ta),
                     new Vector2(uL, va), new Vector2(uL, vb), new Vector2(uR, vb), new Vector2(uR, va));
                 quads++;
@@ -4648,7 +4662,7 @@ namespace PSXRacing.City
                 // roads pass L5: a ramp's end section lies on its HOST's
                 // cross-line, not its own - its columns end on that line
                 if (c.zoneEnd) return Vector3.Lerp(c.L, c.R, t);
-                var q = c.P + c.right * lat + OpAlong(c.s <= aS, along);
+                var q = c.P + c.right * lat + (opStripPlain ? OpAlong(c.s <= aS, along) : (c.s <= aS ? -along : along));   // (ROADS-1C) a painted strip keeps PC133's 2 mm reach: the paint is the old ribbon's own
                 float y = Mathf.Lerp(c.L.y, c.R.y, t);
                 return new Vector3(q.x - tileOrigin.x, y, q.y - tileOrigin.z);
             }
@@ -4841,7 +4855,7 @@ namespace PSXRacing.City
                         opLapA = i >= 2 && (spanFlags[i - 1].skip || !OpMine(e, sections[i - 2].s, sections[i - 1].s, min, max));
                         opLapB = i + 1 < n && (spanFlags[i + 1].skip || !OpMine(e, sections[i].s, sections[i + 1].s, min, max));
                     }
-                    var opBk = opPlain; int opFirstV = opBk != null ? opBk.Count : 0;
+                    var opBk = opPlain; int opFirstV = opBk != null ? opBk.Count : 0; opFullLast = false;
                     int strips = EmitRibbon(bk, tm, e, A, B, v0, v1);
                     opPlain = null; opLapA = opLapB = true;
                     if (tm.tap != null)
@@ -4855,7 +4869,7 @@ namespace PSXRacing.City
                         {
                             sp.strips = (bk.Count - firstV) / 4;
                             sp.pslot = System.Array.IndexOf(buckets, opBk);
-                            sp.pV = opFirstV; sp.pQuads = (opBk.Count - opFirstV) / 4;
+                            sp.pV = opFirstV; sp.pQuads = (opBk.Count - opFirstV) / 4; sp.opFull = opFullLast; opFullLast = false;
                         }
                         tm.tap.spans.Add(sp);
                     }

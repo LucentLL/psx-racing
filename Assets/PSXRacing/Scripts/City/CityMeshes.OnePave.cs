@@ -23,7 +23,7 @@ namespace PSXRacing.City
     /// </summary>
     public static partial class CityMeshes
     {
-        public static bool OnePaveOn = System.Environment.GetEnvironmentVariable("PSX_CITY_ONEPAVE") != "0";
+        public static bool OnePaveOn = System.Environment.GetEnvironmentVariable("PSX_CITY_ONEPAVE") == "1";   // default OFF since 2026-12-20 23:40: ROADS-1C verdict "safe to bake: NO" (paint kept exactly = seams back, +87 % triangles)
         /// <summary>After flipping <see cref="OnePaveOn"/> in an editor tool: forget what was solved with the other value.</summary>
         public static void OnePaveReset()
         {
@@ -101,6 +101,122 @@ namespace PSXRacing.City
             Vector2 U(Vector3 p) => new Vector2((p.x + tileOrigin.x) / 12f, (p.z + tileOrigin.z) / 12f);
             opPlain.Quad(a, b, c, d, U(a), U(b), U(c), U(d));
         }
+        // ------------------------------------------------------------------
+        //  (ROADS-1C) PAINT INVARIANCE. The switch changes the plain asphalt and NOTHING painted: where PC133 drew a span as
+        //  one full-width quad (OpFullColumns) or a run of the texture at its own U (OpIdentRegion), the same quad / strip is
+        //  cut at the texture's paint columns: each column is drawn as PC133 drew it (the same corners on the quad's edges, the
+        //  same U, V and texels, a broken line's dashes on the texture's own rows), the paint-free columns between go to the
+        //  plain slab (the one surface). The census tool RunPaintInvariance compares the two at 1 cm.
+        // ------------------------------------------------------------------
+        static LineModel.Layout opTexNow;
+        /// <summary>(ROADS-1C) The span under way's profile has a freeway's milled shoulder rumble strips in its texture (the
+        /// texture builder: Motorway, shoulder 0.8 m or more): its two bands in U, kept as texture columns (they are not plain
+        /// pavement; the one surface had dropped them: I-277's shoulders lost their rumble strips).</summary>
+        static bool opRumbleNow; static float opRu0, opRu1, opRu2, opRu3;
+        static void OpRumbleOf(Bucket bk)
+        {
+            opRumbleNow = false;
+            int slot = System.Array.IndexOf(buckets, bk);
+            if (!BridgeDetailOn || slot < 0 || !RoadSlot(slot, out int prof, out _) || prof < 0 || prof >= RoadProfiles.Count) return;
+            var pr = RoadProfiles.All[prof]; if (pr.kind != RoadProfiles.Kind.Motorway || pr.shl < 0.8f) return;
+            float t = pr.Width; opRumbleNow = true;
+            opRu0 = (pr.shl - 0.55f) / t; opRu1 = (pr.shl - 0.15f) / t; opRu2 = (t - pr.shr + 0.15f) / t; opRu3 = (t - pr.shr + 0.55f) / t;
+        }
+        static readonly List<(float lo, float hi, bool dash)> opCols = new List<(float, float, bool)>(16);
+
+        /// <summary>The texture's paint columns in U (lo, hi), low U first; dash = a broken line's column.</summary>
+        static void OpColumns(LineModel.Layout tex)
+        {
+            opCols.Clear(); float tw = tex.texW;
+            for (int j = 0; j < tex.m.Length; j++)
+                opCols.Add((tex.x0[j] / tw, (tex.x1[j] + 1) / tw, tex.kind[j] == LineModel.KWhiteDash || tex.kind[j] == LineModel.KYellowDash));
+            if (opRumbleNow) { opCols.Add((opRu0, opRu1, false)); opCols.Add((opRu2, opRu3, false)); }
+            opCols.Sort((a, b) => a.lo.CompareTo(b.lo));
+        }
+
+        /// <summary>The broken line's pieces between v0 and v1: paint on the first quarter of each repeat (the texture's rows).</summary>
+        static void OpDashBreaks(float v0, float v1)
+        {
+            float vLo = Mathf.Min(v0, v1), vHi = Mathf.Max(v0, v1);
+            breaks.Clear(); breaks.Add(0f);
+            if (vHi - vLo > 1e-5f)
+                for (float k = Mathf.Floor(vLo); k <= vHi; k += 1f)
+                    for (int q = 0; q < 2; q++)
+                    {
+                        float vb = k + (q == 0 ? 0f : 0.25f);
+                        if (vb > vLo + 1e-5f && vb < vHi - 1e-5f) breaks.Add((vb - v0) / (v1 - v0));
+                    }
+            breaks.Add(1f); breaks.Sort();
+        }
+
+        /// <summary>PC133's full-width quad (A.L, B.L, B.R, A.R; U 1 at L, 0 at R) cut at its paint columns.</summary>
+        static bool opFullLast;
+        static int OpFullColumns(Bucket bk, in Section A, in Section B, LineModel.Layout tex, float v0, float v1)
+        {
+            opFullLast = true;
+            OpColumns(tex);
+            Vector3 AL = A.L, AR = A.R, BL = B.L, BR = B.R;
+            Vector3 QA(float u) => Vector3.Lerp(AR, AL, u);
+            Vector3 QB(float u) => Vector3.Lerp(BR, BL, u);
+            int quads = 0; float uPrev = 0f;
+            void Plain(float u0, float u1) { if (u1 - u0 > 1e-6f) { OpPlainQuad(QA(u1), QB(u1), QB(u0), QA(u0)); quads++; } }
+            foreach (var c in opCols)
+            {
+                float lo = Mathf.Max(c.lo, uPrev), hi = Mathf.Min(c.hi, 1f); if (hi <= lo) continue;
+                Plain(uPrev, lo);
+                if (!c.dash) { bk.Quad(QA(hi), QB(hi), QB(lo), QA(lo), new Vector2(hi, v0), new Vector2(hi, v1), new Vector2(lo, v1), new Vector2(lo, v0)); quads++; }
+                else
+                {
+                    OpDashBreaks(v0, v1);
+                    for (int i = 0; i + 1 < breaks.Count; i++)
+                    {
+                        float ta = breaks[i], tb = breaks[i + 1]; if (tb - ta < 1e-5f) continue;
+                        float va = Mathf.Lerp(v0, v1, ta), vb = Mathf.Lerp(v0, v1, tb), vm = 0.5f * (va + vb);
+                        Vector3 a = Vector3.Lerp(QA(hi), QB(hi), ta), b = Vector3.Lerp(QA(hi), QB(hi), tb), cc = Vector3.Lerp(QA(lo), QB(lo), tb), d = Vector3.Lerp(QA(lo), QB(lo), ta);
+                        if (vm - Mathf.Floor(vm) < 0.25f) bk.Quad(a, b, cc, d, new Vector2(hi, va), new Vector2(hi, vb), new Vector2(lo, vb), new Vector2(lo, va));
+                        else OpPlainQuad(a, b, cc, d);
+                        quads++;
+                    }
+                }
+                uPrev = hi;
+            }
+            Plain(uPrev, 1f);
+            return quads;
+        }
+
+        /// <summary>PC133's identity strip (from..to, U = (plus - lat) / W, a strip of Strip's own corners) cut at the paint columns.</summary>
+        static int OpIdentRegion(Bucket bk, in Section A, in Section B, float lLA, float lRA, float lLB, float lRB,
+                                 float fromA, float fromB, float toA, float toB, float plus, float W, float v0, float v1)
+        {
+            OpColumns(opTexNow);
+            // boundaries in lat (a column [lo, hi] in U is [plus - hi W, plus - lo W] in lat)
+            var bs = new List<(float lat, int col)>(opCols.Count * 2 + 2);
+            float lo0 = Mathf.Min(fromA, fromB), hi0 = Mathf.Max(toA, toB);
+            bs.Add((lo0, -1)); bs.Add((hi0, -1));
+            for (int j = 0; j < opCols.Count; j++)
+            {
+                float a = plus - opCols[j].hi * W, b = plus - opCols[j].lo * W;
+                if (a > lo0 && a < hi0) bs.Add((a, -1));
+                if (b > lo0 && b < hi0) bs.Add((b, -1));
+            }
+            bs.Sort((x, y) => x.lat.CompareTo(y.lat));
+            int n = 0;
+            for (int k = 0; k + 1 < bs.Count; k++)
+            {
+                float l0 = bs[k].lat, l1 = bs[k + 1].lat; if (l1 - l0 < 1e-5f) continue;
+                float aL = Mathf.Clamp(l0, fromA, toA), aR = Mathf.Clamp(l1, fromA, toA), bL = Mathf.Clamp(l0, fromB, toB), bR = Mathf.Clamp(l1, fromB, toB);
+                if (aR - aL < 1e-5f && bR - bL < 1e-5f) continue;
+                float um = (plus - 0.5f * (l0 + l1)) / W; int col = -1;
+                for (int j = 0; j < opCols.Count; j++) if (um > opCols[j].lo && um < opCols[j].hi) { col = j; break; }
+                float uL = (plus - aL) / W, uR = (plus - aR) / W;
+                if (col < 0) { opStripPlain = true; Strip(bk, A, B, lLA, lRA, lLB, lRB, aL, bL, aR, bR, uL, uR, v0, v1); opStripPlain = false; }
+                else if (!opCols[col].dash) Strip(bk, A, B, lLA, lRA, lLB, lRB, aL, bL, aR, bR, uL, uR, v0, v1);
+                else StripDashed(bk, A, B, lLA, lRA, lLB, lRB, aL, bL, aR, bR, uL, uR, uL, uR, v0, v1, false);
+                n++;
+            }
+            return n;
+        }
+
         /// <summary>Before the roads mesh is made: the asphalt slab slots' texels square at the ribbons' old across-road size.</summary>
         static void OnePaveGrain()
         {
