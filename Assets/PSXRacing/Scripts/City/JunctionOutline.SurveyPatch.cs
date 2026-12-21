@@ -317,7 +317,15 @@ namespace PSXRacing.City
             for (int i = 0; i < na; i++) if (shared[i] && shared[(i + 1) % na]) { why = "three arms share one pavement inside the disc"; return null; }
             // (PATCH-2) a divided road's two one-way carriageways are not a fork sharing its pavement: their median and lanes are the
             // map's (n1555, n8338, n11932, n762 grew game pavement the survey lacks): the node stays on the old builder
-            for (int i = 0; i < na; i++) if (shared[i] && map.edges[arms[i].id].oneway && map.edges[arms[(i + 1) % na].id].oneway) { why = "a divided road's two carriageways share the pavement inside the disc"; return null; }
+            for (int i = 0; i < na; i++)
+            {
+                if (!shared[i]) continue;
+                var ea = map.edges[arms[i].id]; var eb = map.edges[arms[(i + 1) % na].id];
+                // one carriageway into the node and one out of it, side by side: the two halves of a divided road (a split or a
+                // merge of one-ways, both the same way, is a fork and stays)
+                bool divided = ea.oneway && eb.oneway && ((ea.b == n) != (eb.b == n));
+                if (divided) { why = "a divided road's two carriageways share the pavement inside the disc"; return null; }
+            }
             for (int i = 0; i < na; i++) System.Array.Clear(clr[i], 0, clr[i].Length);
             var rowK = new int[na]; var nbL = new int[na]; var nbR = new int[na];
             var info = new System.Text.StringBuilder();
