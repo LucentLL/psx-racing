@@ -1010,7 +1010,7 @@ namespace PSXRacing.EditorTools
             }
             File.WriteAllText(Path.Combine(dir, "fcshots_" + tag + ".txt"), log.ToString());
             Debug.Log("[FCSHOTS]\n" + log);
-            if (Application.isBatchMode) EditorApplication.Exit(code);
+            if (Application.isBatchMode && !fcNoExit) EditorApplication.Exit(code);
         }
     }
 }

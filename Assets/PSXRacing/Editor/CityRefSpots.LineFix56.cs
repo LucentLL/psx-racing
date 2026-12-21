@@ -249,6 +249,8 @@ namespace PSXRacing.EditorTools
                     File.WriteAllText(Path.Combine(dir, "fc_rows_" + st + ".tsv"), fcRows.ToString()); fcRows = null; emTiles.Clear();
                     log.AppendLine($"census {st}: {sw.Elapsed.TotalSeconds:0} s"); File.WriteAllText(Path.Combine(dir, "lf4.txt"), log.ToString());
                 }
+                // the pictures before the gates (they appear while the rest runs); the HD materials they stamp never reach a census
+                if (!string.IsNullOrEmpty(FcEnv("PSX_FC_SAMPLE"))) { fcNoExit = true; try { RunFaultShots(); } finally { fcNoExit = false; } log.AppendLine($"pictures: {sw.Elapsed.TotalSeconds:0} s"); }
                 if (FcEnv("PSX_LF4_GATE") == "1")
                     foreach (var bx in new[] { ("std", "-2700,3100,-2200,3600"), ("north", "-3400,17600,-2600,18300") })
                         foreach (var st in (FcEnv("PSX_LF4_GATESTATES") ?? "OLD,NEW").Split(','))
@@ -264,9 +266,9 @@ namespace PSXRacing.EditorTools
             catch (Exception ex) { log.AppendLine("LF4 FAILED " + ex); Debug.LogException(ex); }
             finally { CityMeshes.ProvHook = null; fcRows = null; CityAudit.LgOldJoin = false; Lf4State(on0 ? "NEW" : "OLD"); }
             log.AppendLine($"done {sw.Elapsed.TotalSeconds:0} s"); File.WriteAllText(Path.Combine(dir, "lf4.txt"), log.ToString());
-            if (!string.IsNullOrEmpty(FcEnv("PSX_FC_SAMPLE"))) RunFaultShots();
-            else if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(0);
+            if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(0);
         }
+        static bool fcNoExit;
 
         static void Lf4State(string st)
         {
