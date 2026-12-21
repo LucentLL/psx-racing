@@ -540,9 +540,9 @@ namespace PSXRacing.EditorTools
                     if (fullLen)
                     {
                         float lAL = LgLat(e, sp.sA, alx, alz), lAR = LgLat(e, sp.sA, arx, arz), lBL = LgLat(e, sp.sB, blx, blz), lBR = LgLat(e, sp.sB, brx, brz);
-                        if (atA && lAL < span.latAL) { span.latAL = lAL; span.alx = alx; span.alz = alz; span.yAL = o.y + AL.y; }
-                        if (atB && lBL < span.latBL) { span.latBL = lBL; span.blx = blx; span.blz = blz; span.yBL = o.y + BL.y; }
-                        if (atA && lAR > span.latAR) { span.latAR = lAR; span.arx = arx; span.arz = arz; span.yAR = o.y + AR.y; }
+                        if (lAL < span.latAL) { span.latAL = lAL; span.alx = alx; span.alz = alz; span.yAL = o.y + AL.y; }
+                        if (lBL < span.latBL) { span.latBL = lBL; span.blx = blx; span.blz = blz; span.yBL = o.y + BL.y; }
+                        if (lAR > span.latAR) { span.latAR = lAR; span.arx = arx; span.arz = arz; span.yAR = o.y + AR.y; }
                         if (lBR > span.latBR) { span.latBR = lBR; span.brx = brx; span.brz = brz; span.yBR = o.y + BR.y; }
                         any = true;
                     }
