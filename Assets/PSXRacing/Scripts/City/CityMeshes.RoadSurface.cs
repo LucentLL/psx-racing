@@ -162,7 +162,7 @@ namespace PSXRacing.City
                 // own surface begins on its row, a joint square across it; one age map across neighbouring junctions)
                 if (!b.Solved || b.mainEdge < 0 || b.rule) continue;
                 var me = map.edges[b.mainEdge];
-                bool mf = IsFresh(me.hasAgeSeed ? me.ageSeed : me.pts[0]);
+                bool mf = IsFresh(AgeSeedOf(me));
                 fr ??= new Dictionary<int, bool>();
                 foreach (int ei in b.rowOf.Keys) fr[ei] = mf;
                 foreach (int ei in b.inside) fr[ei] = mf;

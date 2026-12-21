@@ -115,8 +115,11 @@ namespace PSXRacing
                 for (int i = 0; i < mats.Length; i++)
                 {
                     var m = mats[i];
-                    if (m == null || !known.TryGetValue(m, out var e)) continue;
-                    var want = VariantOf(e, AppliedDress);
+                    if (m == null) continue;
+                    // (snow 12-21) an HD snow twin stands for its turf material: re-dress from that
+                    var src = SnowHD.Original(m);
+                    var want = known.TryGetValue(src, out var e) ? VariantOf(e, AppliedDress) ?? src : src;
+                    want = SnowHD.For(want, AppliedDress);
                     if (want != null && want != m) { mats[i] = want; changed = true; }
                 }
                 if (changed) { r.sharedMaterials = mats; swapped++; }
@@ -183,8 +186,15 @@ namespace PSXRacing
         /// is not seasonal, or when no dress has been applied yet.</summary>
         public static Material Substitute(Material m)
         {
-            if (m == null || AppliedDress < 0 || !known.TryGetValue(m, out var e)) return m;
-            return VariantOf(e, AppliedDress) ?? m;
+            if (m == null || AppliedDress < 0) return m;
+            var v = known.TryGetValue(m, out var e) ? VariantOf(e, AppliedDress) ?? m : m;
+            return SnowHD.For(v, AppliedDress);   // (snow 12-21) the pack's snow on the turf, LAB "snowhd"
+        }
+
+        /// <summary>(snow 12-21) put the applied dress on again (a live LAB row changed what it means).</summary>
+        public static void Redress()
+        {
+            if (current != null && AppliedDress >= 0) current.Apply(AppliedDress);
         }
     }
 }

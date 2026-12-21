@@ -282,7 +282,7 @@ namespace PSXRacing.City
                 if (SurveyLanesOn) f &= ~SurveyKeepEdge(e);   // (LANES-2) a surveyed parking / bike lane keeps its edge line
                 c = (sbyte)(f + 1);
             }
-            return c - 1;
+            return LfNoEdge(map, e, c - 1);   // (LINEFIX-1221) a road the walk plan builds with no curb keeps its edge lines
         }
 
         /// <summary>A corner's class at a node: rolled only where every walk street there is.</summary>

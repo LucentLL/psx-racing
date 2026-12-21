@@ -19,6 +19,8 @@ namespace PSXRacing.EditorTools
     /// </summary>
     public static class TruthTileIdentity
     {
+        /// <summary>DOT-3: a combined run keeps the editor open after this phase.</summary>
+        public static bool NoExit;
         public static void Run()
         {
             int code = 0; var inv = CultureInfo.InvariantCulture; var sb = new StringBuilder();
@@ -58,7 +60,7 @@ namespace PSXRacing.EditorTools
             catch (Exception ex) { sb.AppendLine("# FAILED " + ex); code = 1; }
             finally { UnityEngine.Object.DestroyImmediate(go); }
             File.WriteAllText(outPath, sb.ToString());
-            if (Application.isBatchMode) EditorApplication.Exit(code);
+            if (Application.isBatchMode && !NoExit) EditorApplication.Exit(code);
         }
 
         static string PathOf(Transform t, Transform root)
