@@ -16,7 +16,7 @@ namespace PSXRacing
     /// </summary>
     public static class SnowWindrow
     {
-        public const float WidthM = 0.9f, HeightM = 0.30f, OffEdgeM = 0.10f;
+        public const float WidthM = 0.9f, HeightM = 0.24f, OffEdgeM = 0.10f;   // (round 5: 30 -> 24 cm; at the driver's side it read as a kerb)
         static GameObject root;
 
         public static void Sync(int dress, Material snow)
@@ -54,7 +54,7 @@ namespace PSXRacing
             // (round 4) THE ROAD FACE: the plough throws grit and the traffic spray greys what faces the road - a second
             // material on the face (submesh 1), the crest and back slope clean
             var dirty = new Material(mat) { name = "SnowWindrowRoadFace", hideFlags = HideFlags.DontSave };
-            dirty.color = new Color(snow.color.r * 0.70f, snow.color.g * 0.68f, snow.color.b * 0.65f, 1f);
+            dirty.color = new Color(snow.color.r * 0.86f, snow.color.g * 0.85f, snow.color.b * 0.83f, 1f);   // (round 5: 0.70 read as concrete)
             mats2 = new[] { mat, dirty };
             int n = path.Count, P = Profile.Length;
             float half = path.roadWidth * 0.5f;
@@ -79,7 +79,11 @@ namespace PSXRacing
                     float gIn = Ground(edge + r * OffEdgeM, edge.y), gOut = Ground(edge + r * (OffEdgeM + WidthM), edge.y);
                     if (Mathf.Abs(gIn - edge.y) > 0.45f || Mathf.Abs(gOut - gIn) > 0.6f) ok = false;
                     // the plough's pile varies along: 70-120 % height, by a smooth noise
-                    float k = 0.7f + 0.5f * Mathf.PerlinNoise(i * 0.21f + s * 37f, 0.5f);
+                    // (round 5) and more: 40-130 % in two octaves, and the pile wanders in and out by up to 25 cm, so it
+                    // never reads as a cast kerb
+                    float k = 0.4f + 0.6f * Mathf.PerlinNoise(i * 0.21f + s * 37f, 0.5f) + 0.3f * Mathf.PerlinNoise(i * 0.83f + s * 11f, 2.5f);
+                    float wob = (Mathf.PerlinNoise(i * 0.13f + s * 5f, 7.7f) - 0.5f) * 0.5f;
+                    edge += r * Mathf.Max(0f, wob);
                     if (!ok) { prevOk = -1; continue; }
                     int ring = verts.Count;
                     for (int j = 0; j < P; j++)
