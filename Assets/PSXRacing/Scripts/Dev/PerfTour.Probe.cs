@@ -187,8 +187,8 @@ namespace PSXRacing
 
         // what a block's frames record
         const int PM_FRAME = 0, PM_CALL = 1, PM_WAIT = 2, PM_LATE = 3, PM_REFL = 4, PM_TRIS = 5, PM_SETPASS = 6, PM_UPD = 7, PM_FIX = 8, PM_SHADOW = 9,
-                  PM_GPU = 10, PM_RT = 11, PM_REND = 12, PM_N = 13;
-        static readonly string[] PmNames = { "frame", "viewcall", "gpuwait", "late", "carrefl", "trisM", "setpass", "upd", "fixed", "shadowcpu", "gpuFT", "renderthreadFT", "rendersubmit" };
+                  PM_GPU = 10, PM_RT = 11, PM_REND = 12, PM_SRP = 13, PM_STD = 14, PM_N = 15;
+        static readonly string[] PmNames = { "frame", "viewcall", "gpuwait", "late", "carrefl", "trisM", "setpass", "upd", "fixed", "shadowcpu", "gpuFT", "renderthreadFT", "rendersubmit", "srpdraws", "stddraws" };
         readonly FrameTiming[] probeFt = new FrameTiming[1];
 
         /// <summary>The default variants: every feature of the frame once.</summary>
@@ -471,7 +471,7 @@ namespace PSXRacing
 
         struct ProfilerRecorderPair
         {
-            public Unity.Profiling.ProfilerRecorder tris, setPass;
+            public Unity.Profiling.ProfilerRecorder tris, setPass, srp, std;   // (srpbatch-1221: draws through the SRP batcher, and draws paid in full)
         }
 
         int capResets;
@@ -493,6 +493,8 @@ namespace PSXRacing
             into[PM_REFL].Add((float)PerfClock.Slots[(int)PerfClock.Slot.CarReflect]);
             into[PM_TRIS].Add(probeCounters.tris.Valid ? probeCounters.tris.LastValue / 1e6f : 0f);
             into[PM_SETPASS].Add(probeCounters.setPass.Valid ? probeCounters.setPass.LastValue : 0f);
+            into[PM_SRP].Add(probeCounters.srp.Valid ? probeCounters.srp.LastValue : 0f);
+            into[PM_STD].Add(probeCounters.std.Valid ? probeCounters.std.LastValue : 0f);
             into[PM_UPD].Add(Sys(iUpd));
             float fix = 0f; foreach (int k in iFix) fix += Sys(k);
             into[PM_FIX].Add(fix);
@@ -683,6 +685,8 @@ namespace PSXRacing
             Alloc();
             probeCounters.tris = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, "Triangles Count");
             probeCounters.setPass = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, "SetPass Calls Count");
+            probeCounters.srp = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, "SRP Batcher Draw Calls Count");
+            probeCounters.std = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, "Standard Draw Calls Count");
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = -1;
             // warm: the first maps, the clouds' history, the reflection set
@@ -728,7 +732,7 @@ namespace PSXRacing
             float[] b0 = new float[PM_N];
             for (int m = 0; m < PM_N; m++) b0[m] = Median(baseAll[m]);
             var fm = baseAll[PM_FRAME]; fm.Sort();
-            table.AppendLine($"BASE  frame {b0[PM_FRAME]:0.00} ms (p10 {fm[fm.Count / 10]:0.00} p90 {fm[fm.Count * 9 / 10]:0.00}) = view call {b0[PM_CALL]:0.00} + gpu wait {b0[PM_WAIT]:0.00} + rest {b0[PM_FRAME] - b0[PM_CALL] - b0[PM_WAIT]:0.00} (late scripts {b0[PM_LATE]:0.00} incl. car reflections {b0[PM_REFL]:0.00} and the view; update {b0[PM_UPD]:0.00}; fixed {b0[PM_FIX]:0.00}; shadow maps cpu {b0[PM_SHADOW]:0.00}); triangles {b0[PM_TRIS]:0.00} M set-pass {b0[PM_SETPASS]:0}");
+            table.AppendLine($"BASE  frame {b0[PM_FRAME]:0.00} ms (p10 {fm[fm.Count / 10]:0.00} p90 {fm[fm.Count * 9 / 10]:0.00}) = view call {b0[PM_CALL]:0.00} + gpu wait {b0[PM_WAIT]:0.00} + rest {b0[PM_FRAME] - b0[PM_CALL] - b0[PM_WAIT]:0.00} (late scripts {b0[PM_LATE]:0.00} incl. car reflections {b0[PM_REFL]:0.00} and the view; update {b0[PM_UPD]:0.00}; fixed {b0[PM_FIX]:0.00}; shadow maps cpu {b0[PM_SHADOW]:0.00}); triangles {b0[PM_TRIS]:0.00} M set-pass {b0[PM_SETPASS]:0} draws batched {b0[PM_SRP]:0} + in full {b0[PM_STD]:0}");
             table.AppendLine($"      Unity timing: GPU {b0[PM_GPU]:0.00} ms, render thread {b0[PM_RT]:0.00} ms, render submit (main thread) {b0[PM_REND]:0.00} ms");
             table.AppendLine("variant              | d frame ms (sd) | d view call | d gpu wait (sd) | d late | d GPU(Unity) | d submit | tris M      | set-pass    | what");
 
@@ -769,7 +773,7 @@ namespace PSXRacing
                 foreach (var op in pv.ops) { if (what.Length > 0) what.Append(" + "); what.Append(op.what); }
                 float tOn = Median(onAll[PM_TRIS]), tOff = Median(offAll[PM_TRIS]), sOn = Median(onAll[PM_SETPASS]), sOff = Median(offAll[PM_SETPASS]);
                 float gOn = Median(onAll[PM_GPU]), gOff = Median(offAll[PM_GPU]), rOn = Median(onAll[PM_REND]), rOff = Median(offAll[PM_REND]);
-                table.AppendLine($"{pv.name,-20} | {Mean(dFrame),7:0.00} ({Sd(dFrame):0.00}) | {Mean(dCall),11:0.00} | {Mean(dWait),7:0.00} ({Sd(dWait):0.00}) | {Mean(dLate),6:0.00} | {gOn - gOff,12:0.00} | {rOn - rOff,8:0.00} | {tOff:0.00}>{tOn:0.00} | {sOff:0}>{sOn:0} | {what}");
+                table.AppendLine($"{pv.name,-20} | {Mean(dFrame),7:0.00} ({Sd(dFrame):0.00}) | {Mean(dCall),11:0.00} | {Mean(dWait),7:0.00} ({Sd(dWait):0.00}) | {Mean(dLate),6:0.00} | {gOn - gOff,12:0.00} | {rOn - rOff,8:0.00} | {tOff:0.00}>{tOn:0.00} | {sOff:0}>{sOn:0} | {what} | draws batched {Median(offAll[PM_SRP]):0}>{Median(onAll[PM_SRP]):0}, in full {Median(offAll[PM_STD]):0}>{Median(onAll[PM_STD]):0}");
                 for (int m = 0; m < PM_N; m++)
                 {
                     float on = Median(onAll[m]), off = Median(offAll[m]);
@@ -794,7 +798,7 @@ namespace PSXRacing
 
             PerfClock.FrameDone = null;
             if (freeze) { Time.timeScale = wasScale; VolumetricClouds.Paused = wasPaused; }
-            probeCounters.tris.Dispose(); probeCounters.setPass.Dispose();
+            probeCounters.tris.Dispose(); probeCounters.setPass.Dispose(); probeCounters.srp.Dispose(); probeCounters.std.Dispose();
             Post(id + "_probe.txt", table.ToString());
             Post(id + "_probe.csv", csv.ToString());
             Say("PROBE DONE " + id);
