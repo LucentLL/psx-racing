@@ -2342,7 +2342,7 @@ namespace PSXRacing.City
             if (table != null && i < table.Length && table[i] != null)
             {
                 // (snow 12-21) the roofs carry snow in the snow dress (SnowHD, LAB "snowhd")
-                if (slot == CityMeshes.Slot.RoofTiles || slot == CityMeshes.Slot.RoofFlat) SnowHD.MarkRoof(table[i]);
+                if (slot == CityMeshes.Slot.RoofTiles || slot == CityMeshes.Slot.RoofFlat || slot == CityMeshes.Slot.HouseShingle) SnowHD.MarkRoof(table[i]);   // (INTEG-4) and SMALL BUILDINGS 2's shingle roofs
                 return SeasonDress.Substitute(table[i]);
             }
             // a kit built before the sidewalks: they wear the pavement concrete
