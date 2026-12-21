@@ -188,12 +188,14 @@ namespace PSXRacing.EditorTools
                     System.Environment.SetEnvironmentVariable("PSX_TEX", tier == "classic" ? "classic" : "enhanced");
                     TexturePrefs.Enhanced = tier != "classic";
                     TextureTier.ApplyAll();
-                    System.Environment.SetEnvironmentVariable("PSX_HD", tier == "hd" ? "1" : "0");
+                    System.Environment.SetEnvironmentVariable("PSX_HD", tier == "hd" || tier == "pc" ? "1" : "0");
                     TextureHD.OffAll();
                     PSXTexDecode.StampAll();
                     foreach (var ps in poses)
                     {
                         CarLights.PushGlobals();
+                        if (tier == "pc") { HmPcShot(cam, $"{file}_{ps.name}_{h}_{tier}_{tag}", ps.eye, ps.r, log); n++; continue; }   // THE PC PICTURE (fleet 5.6: PC_LOOK.md)
+                        CityPropKit.DrawBldg(cam);
                         PSXScreenshotTool.ShotAs(cam, $"bldg/{file}_{ps.name}_{h}_{tier}_{tag}", ps.eye, ps.r);
                         n++;
                         if (flick && tier == tiers[0])
@@ -214,6 +216,47 @@ namespace PSXRacing.EditorTools
             System.Environment.SetEnvironmentVariable("PSX_TEX", "enhanced");
             TexturePrefs.Enhanced = true;
             return n;
+        }
+
+        /// <summary>A frame as the PC player's window shows it (PCLook: HD tier, mesh trees, occlusion, eight bits, FXAA, the
+        /// film grade), the building pieces drawn for it, no test car in it. PSX_HM_W / PSX_HM_H (1916 x 1027).</summary>
+        static void HmPcShot(Camera cam, string name, Vector3 eye, Quaternion rot, StringBuilder log)
+        {
+            var I = CultureInfo.InvariantCulture;
+            int w = int.Parse(System.Environment.GetEnvironmentVariable("PSX_HM_W") ?? "1916", I), hh = int.Parse(System.Environment.GetEnvironmentVariable("PSX_HM_H") ?? "1027", I);
+            var world = Object.FindAnyObjectByType<CityWorld>();
+            cam.transform.SetPositionAndRotation(eye, rot);
+            if (!hmPcOn) { hmPcOn = true; HmFixHdMap(log); PCLook.On(log); }
+            PSXTexDecode.StampAll();
+            SunShadows.RenderFor(cam);
+            PCLook.Trees(cam, world);
+            CityPropKit.DrawBldg(cam);
+            var tex = PCLook.Shot(cam, w, hh);
+            string dir = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots", "bldg");
+            File.WriteAllBytes(Path.Combine(dir, name + ".jpg"), tex.EncodeToJPG(92));
+            Object.DestroyImmediate(tex);
+            log.Append($"  {name}: HD materials {TextureHD.Applied}, building pieces {CityPropKit.BldgInstances} in {CityPropKit.BldgDraws} draws, {CityPropKit.BldgTris} triangles\n");
+        }
+        static bool hmPcOn;
+
+        /// <summary>The HD table copied from another sandbox names the house brick by that sandbox's ids: put this one's in.</summary>
+        static void HmFixHdMap(StringBuilder log)
+        {
+            var map = Resources.Load<TextureHDMap>(TextureHDMap.ResourcePath);
+            if (map == null || map.pairs == null) { log.Append("no TextureHDMap here: NOT the PC picture\n"); return; }
+            int fixedN = 0;
+            for (int i = 0; i < map.pairs.Length; i++)
+            {
+                if (map.pairs[i].original != null) continue;
+                foreach (var guid in AssetDatabase.FindAssets(map.pairs[i].key + " t:Texture2D"))
+                {
+                    string p = AssetDatabase.GUIDToAssetPath(guid);
+                    if (Path.GetFileNameWithoutExtension(p) != map.pairs[i].key || p.Contains("EnhancedSrc") || p.Contains("HDSrc")) continue;
+                    map.pairs[i].original = AssetDatabase.LoadAssetAtPath<Texture2D>(p); fixedN++; break;
+                }
+            }
+            if (fixedN > 0) EditorUtility.SetDirty(map);
+            log.Append($"HD table: {map.pairs.Length} sets, {fixedN} rebound to this sandbox's own textures\n");
         }
 
         static readonly List<Behaviour> hiddenB = new List<Behaviour>();

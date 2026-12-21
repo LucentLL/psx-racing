@@ -28,6 +28,8 @@ namespace PSXRacing.EditorTools
         public static void RunRound4()
         {
             System.Environment.SetEnvironmentVariable("PSX_HM_NOEXIT", "1");
+            // the owner's building pieces (tools/bldg-kit.ps1) before anything stands a tile
+            Debug.Log("[SmallBldg2] building pieces: " + (BldgKitImport.Ensure(out string kitRep) ? "in" : "NOT IN") + "\n" + kitRep);
             CityMeshes.SmallBldg2On = false; CityMeshes.SmallBldg3On = false; CityMeshes.SmallBldg2BrickOn = false;
             System.Environment.SetEnvironmentVariable("PSX_BLDG_TAG", "off"); System.Environment.SetEnvironmentVariable("PSX_SB2_COSTONLY", "1"); Run();
             System.Environment.SetEnvironmentVariable("PSX_SB2_COSTONLY", null);
@@ -98,6 +100,7 @@ namespace PSXRacing.EditorTools
                                     if (f.Name == "buildings") { bld += t; bldV += m.vertexCount; subs += m.subMeshCount; }
                                     if (pass == 1) Hash(ref tileHash, m);
                                 }
+                                if (pass == 1) HashProps(ref tileHash, tm.props);
                                 if (pass == 1) hashes.AppendLine($"  tile {cx + dx},{cz + dz} {tileHash:X16}");
                                 tileHash = 1469598103934665603UL;
                                 Kill(tm, meshFields);
@@ -107,7 +110,8 @@ namespace PSXRacing.EditorTools
                         name, cx, cz, ms / 9, msMax, all / 9.0, bld / 9.0, bldV / 9.0, subs / 9.0));
                 }
                 sb.Append("TILE HASHES (every mesh of the tile: positions, UVs, colours, each submesh's triangles)\n").Append(hashes);
-                sb.AppendLine($"SB3 {CityMeshes.SmallBldg3On}: pack-house lots drawn {CityMeshes.Sb3PropHouses}, wings {CityMeshes.Sb3Wings}; brick {CityMeshes.SmallBldg2BrickOn}");
+                sb.AppendLine($"SB3 {CityMeshes.SmallBldg3On}: pack-house lots drawn {CityMeshes.Sb3PropHouses}, wings {CityMeshes.Sb3Wings}, storefronts {CityMeshes.Sb3Storefronts}; brick {CityMeshes.SmallBldg2BrickOn}");
+                sb.AppendLine($"SB4 models {CityPropKit.BldgLoaded} of {CityPropKit.BldgKinds}: {CityMeshes.Sb4Counts} (all builds of this process)");
             sb.AppendLine($"windows {CityMeshes.Sb2Windows} doors {CityMeshes.Sb2Doors} gutters {CityMeshes.Sb2Gutters} corner walls {CityMeshes.Sb2CornerCount} (all builds of this process)");
             }
             catch (System.Exception ex) { sb.AppendLine("COST FAILED " + ex); }
@@ -129,6 +133,16 @@ namespace PSXRacing.EditorTools
             foreach (var c in m.colors32) Mix(c.r | c.g << 8 | c.b << 16 | c.a << 24);
             Mix(m.subMeshCount);
             for (int s = 0; s < m.subMeshCount; s++) { var t = m.GetTriangles(s); Mix(t.Length); foreach (var i in t) Mix(i); }
+            h = hh;
+        }
+
+        /// <summary>The tile's prop placements in its hash too (a building piece is not in any mesh).</summary>
+        static void HashProps(ref ulong h, System.Collections.Generic.List<CityPropKit.Placement> l)
+        {
+            if (l == null || l.Count == 0) return;   // (as the hashes taken before the pieces)
+            hh = h;
+            long F(float f) => System.BitConverter.SingleToInt32Bits(f);
+            foreach (var q in l) { Mix(q.kind); Mix(F(q.pos.x)); Mix(F(q.pos.y)); Mix(F(q.pos.z)); Mix(F(q.yaw)); Mix(F(q.length)); Mix(q.flags); }
             h = hh;
         }
 

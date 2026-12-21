@@ -489,7 +489,7 @@ namespace PSXRacing.City
         /// not such a wall (the atlas draws it).</summary>
         static bool Sb2SmallBrick(TileMeshes tm, Vector2 a, Vector2 c, float y0, float y1, Vector2 n)
         {
-            if (!Sb2BrickHere || !Sb2PhotoBrick(facLook) || !HmReady()) return false;
+            if (!Sb2BrickHere || sb4ChurchWalls || !Sb2PhotoBrick(facLook) || !HmReady()) return false;
             float top = Mathf.Max(y1, float.IsNegativeInfinity(facWallTop) ? y1 : facWallTop);
             if (top - facBase > 13f) return false;
             float W = Vector2.Distance(a, c);

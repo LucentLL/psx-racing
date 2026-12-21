@@ -642,6 +642,7 @@ namespace PSXRacing.City
             }
             else
             {
+            sb4ChurchWalls = Sb3Here;   // (round 5) the nave's tall ornate windows are the atlas's: never the small-brick swap
             EmitFacadeQuad(tm, Slot.FacadeGlass, c2, c1, y0, eave, v);
             EmitFacadeQuad(tm, Slot.FacadeGlass, c1, c4, y0, eave, u);
             EmitFacadeQuad(tm, Slot.FacadeGlass, c4, c3, y0, eave, -v);
@@ -764,9 +765,12 @@ namespace PSXRacing.City
                 Bucket.NoCollide = nc;
             }
             EndFacade();
+            sb4ChurchWalls = false;
             tm.footprintCount++;
             return true;
         }
+        /// <summary>The walls being drawn are a church's (its nave and tower): Sb2SmallBrick leaves them to the atlas.</summary>
+        static bool sb4ChurchWalls;
 
         static void LrTri(Bucket bk, TileMeshes tm, Vector2 a, Vector2 apex, Vector2 c, float eave, float ridge, Vector2 outward)
         {
