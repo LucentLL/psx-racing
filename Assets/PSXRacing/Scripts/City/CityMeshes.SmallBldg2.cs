@@ -90,7 +90,7 @@ namespace PSXRacing.City
             Sb2Trim(tm, L(po, ya, tm), L(qo, ya, tm), L(qo, yb, tm), L(po, yb, tm), N);
             // (BLDGCLT-3, the cost cut: a board under 5 cm thick has no end faces - a casing's or a
             // fascia's 2.5 cm edge is a pixel or less from the street)
-            if (out_ >= 0.05f)
+            if (out_ >= 0.09f)
             {
                 Sb2Trim(tm, L(p, ya, tm), L(po, ya, tm), L(po, yb, tm), L(p, yb, tm), -D);
                 Sb2Trim(tm, L(q, ya, tm), L(qo, ya, tm), L(qo, yb, tm), L(q, yb, tm), D);
@@ -218,12 +218,17 @@ namespace PSXRacing.City
                 if (hwMap.NearestRoadPoint(houseBrickAt, 60f, true, out int ei, out float s, out _))
                 {
                     var d = hwMap.edges[ei].PointAt(s) - houseBrickAt;
-                    if (d.sqrMagnitude > 0.01f) { sb2StreetDir = d.normalized; sb2StreetOk = true; }
+                    if (d.sqrMagnitude > 0.01f) { sb2StreetDir = d.normalized; sb2StreetOk = true; sb2StreetM = d.magnitude; }
                 }
             }
-            return sb2StreetOk && Vector2.Dot(outward, sb2StreetDir) > -0.35f;
+            if (!sb2StreetOk) return false;
+            float k = Vector2.Dot(outward, sb2StreetDir);
+            // the front (and a wall that turns toward the street) always; a side wall only on a house near its street
+            // (within 22 m of the street's centre: seen square-ish from the car); back walls never
+            return k > 0.35f || (k > -0.35f && sb2StreetM < 22f);
         }
         static Vector2 sb2StreetAt = new Vector2(float.NaN, 0f), sb2StreetDir;
+        static float sb2StreetM;
         static bool sb2StreetOk;
 
         /// <summary>A back wall's window: the sash 1.5 cm out from the siding, a casing frame (4 quads) round it.</summary>
@@ -324,7 +329,7 @@ namespace PSXRacing.City
         /// face. <paramref name="mid"/> on the wall line, facing <paramref name="n"/>.</summary>
         static void Sb2Door(TileMeshes tm, Vector2 mid, Vector2 n, Vector2 along, float foot, Color32 doorTint)
         {
-            const float hw = 0.475f, H = 2.05f, cw = 0.12f, prd = 0.06f;
+            const float hw = 0.475f, H = 2.05f, cw = 0.12f, prd = 0.09f;
             Vector3 N = new Vector3(n.x, 0f, n.y);
             var keep = Bucket.Tint;
             int era = hmActive ? hm.era : (houseEra == EraPrewar ? HmPrewar : HmRanch);
@@ -360,8 +365,8 @@ namespace PSXRacing.City
             Vector2 dir = (c - a) / W;
             var keep = Bucket.Tint; Bucket.Tint = Sb2White;
             // (each wall draws its own board: at an outside corner the two meet as one L)
-            Sb2Board(tm, a, a + dir * Sb2CornerW, ya, yb, outward, Sb2CornerOut, false, true);
-            Sb2Board(tm, c - dir * Sb2CornerW, c, ya, yb, outward, Sb2CornerOut, false, true);
+            Sb2Board(tm, a, a + dir * Sb2CornerW, ya, yb, outward, Sb2CornerOut, false, false);
+            Sb2Board(tm, c - dir * Sb2CornerW, c, ya, yb, outward, Sb2CornerOut, false, false);
             Bucket.Tint = keep;
             Sb2CornerCount++;
         }
@@ -378,7 +383,7 @@ namespace PSXRacing.City
             var keep = Bucket.Tint;
             // the fascia: 0.19 m deep, its face at the roof's edge (a board 2.5 cm thick)
             Bucket.Tint = Sb2White;
-            Sb2Board(tm, e0, e1, yE - 0.19f, yE + 0.01f, n, 0.025f, false, true);
+            Sb2Board(tm, e0, e1, yE - 0.19f, yE + 0.01f, n, 0.025f, false, false);
             // the gutter: 0.13 out, 0.12 deep, its lip a little under the roof's edge, aluminium white
             Bucket.Tint = new Color32(TintByte(1.12f), TintByte(1.12f), TintByte(1.10f), 0);
             Vector2 g0 = e0 + n * 0.025f, g1 = e1 + n * 0.025f;
