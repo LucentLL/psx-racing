@@ -450,6 +450,14 @@ namespace PSXRacing
                 look = "Mountain stages, spring to fall: every tree takes the same sun and shade (no neon tree beside a dull one), October colours muted gold, russet, burgundy and some green, the same near, far and on the mountains, and the far mountains stand full of trees to the skyline. OLD: each pack its own brightness, the mountains smooth.",
                 env = new[] { "PSX_FOLIAGELOOK" }, members = new[] { "FoliageLook.On" },
             });
+            // eyes 12-21: the same rule in Charlotte (FoliageLook.InCity)
+            Register(new LabRow
+            {
+                id = "foliagecity", group = LabGroup.World, name = "CITY TREES: ONE LIGHT", pcOnly = true, when = LabWhen.Now,
+                def = () => FoliageLook.InCityDefault,
+                look = "Charlotte, spring to fall, by day: no black pine beside a neon beech; every street tree takes the same sun and shade, as on the mountain stages. Night, winter and snow unchanged. OLD: each tree sheet its own brightness.",
+                env = new[] { "PSX_FOLIAGECITY" }, members = new[] { "FoliageLook.InCity" },
+            });
             // far-1219 (12-19 slide 1): "Strange artifacts stretching across mountains in the distance" (FoliageLook.cs FarCrowns, PSX/Lit)
             Register(new LabRow
             {

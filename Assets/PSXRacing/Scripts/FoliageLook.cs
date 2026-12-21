@@ -40,10 +40,28 @@ namespace PSXRacing
         {
             var sc = gone ? null : Object.FindAnyObjectByType<StageCulling>(FindObjectsInactive.Include);
             Stage = sc != null && sc.horizonFarClip > 0f;
+            City = !gone && !Stage && Object.FindAnyObjectByType<PSXRacing.City.CityWorld>(FindObjectsInactive.Include) != null;
             Push();
         }
+
+        /// <summary>
+        /// (eyes 12-21, LAB "foliagecity") THE SAME RULE IN CHARLOTTE. The owner's words of 12-17 ("How is all of tree 1 darker
+        /// than tree 3, while tree 2 is extremely bright") were answered on the mountain stages only: the city kept each pack's
+        /// own sheet brightness and the old even light, so a black pine stands beside a neon beech and a blue-grey willow on every
+        /// street. The trees there are drawn by the same mesh forest, their materials already carry the stamp (MeshForest.Faded),
+        /// and the shader branch is the same: this only says that a city counts. With the city's own pine (loblolly: a yellower
+        /// green than spruce and hemlock) and a deeper crown (<see cref="CityLight"/>), so the big oaks keep their inside.
+        /// PSX_FOLIAGECITY=0 = the old trees in the city; PSX_FOL_* still tune whichever is loaded.
+        /// </summary>
+        public static bool InCity { get => inCity; set { if (inCity == value) return; inCity = value; FarCrowns.Sync(); } }
+        public static bool InCityDefault => false;
+        static bool inCity = Env("PSX_FOLIAGECITY", InCityDefault);
+        /// <summary>A generated city is loaded (Charlotte).</summary>
+        public static bool City { get; private set; }
+        public static readonly Vector4 CityNeedle = new Vector4(0.72f, 1.00f, 0.33f, 0.034f), CityLight = new Vector4(11f, 0.75f, 0.6f, 0.35f);
+
         /// <summary>On, in a dress with leaves on the trees (spring, summer, fall): winter and snow are the old picture.</summary>
-        public static bool Active => on && Stage && (SeasonDress.AppliedDress < 0 || SeasonDress.AppliedDress == (int)Season.Spring || SeasonDress.AppliedDress == (int)Season.Summer || SeasonDress.AppliedDress == (int)Season.Fall);
+        public static bool Active => on && (Stage || (inCity && City)) && (SeasonDress.AppliedDress < 0 || SeasonDress.AppliedDress == (int)Season.Spring || SeasonDress.AppliedDress == (int)Season.Summer || SeasonDress.AppliedDress == (int)Season.Fall);
 
         /// <summary>x the luminance (linear albedo) of a burgundy crown, y of a gold one; z the far canopy's light to the
         /// cards' (it shows its lit tops only); w the air on the far crowns, 1 / m.</summary>
@@ -92,9 +110,10 @@ namespace PSXRacing
             int d = Mathf.Clamp(SeasonDress.AppliedDress < 0 ? (int)Season.Summer : SeasonDress.AppliedDress, 0, 4);
             Shader.SetGlobalVector(FolId, new Vector4(Active ? 1f : 0f, d, on && FarCrowns.Standing ? FarCrowns.ReachM : 0f, Card));
             Shader.SetGlobalVector(GreenId, EnvVec("PSX_FOL_GREEN" + d, Greens[d]));
-            Shader.SetGlobalVector(NeedleId, Needle);
+            bool town = City && !Stage;
+            Shader.SetGlobalVector(NeedleId, town ? EnvVec("PSX_FOL_NEEDLE", CityNeedle) : Needle);
             Shader.SetGlobalVector(TuneId, Tune);
-            Shader.SetGlobalVector(LightId, Light);
+            Shader.SetGlobalVector(LightId, town ? EnvVec("PSX_FOL_LIGHT", CityLight) : Light);
             Shader.SetGlobalVector(ShadeId, Shade);
             Shader.SetGlobalFloat(WrapId, Wrap);
             var p = new Vector4[8];
