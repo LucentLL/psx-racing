@@ -666,7 +666,14 @@ namespace PSXRacing.EditorTools
             var span = new LgSpan { sA = sp.sA, sB = sp.sB, fA = sp.flagsA, fB = sp.flagsB, tile = tile, latAL = float.MaxValue, latAR = float.MinValue, latBL = float.MaxValue, latBR = float.MinValue };
             bool any = false;
             Vector2 pA = e.PointAt(sp.sA), tA0 = e.TangentAt(sp.sA), pB = e.PointAt(sp.sB), tB0 = e.TangentAt(sp.sB);
-            bool AtSec(Vector2 P, Vector2 T, double x, double z) => Math.Abs((x - P.x) * T.x + (z - P.y) * T.y) < 0.05;
+            // on the section line through P: along it within 5 cm + 6 % of the lateral offset (a section at a polyline bend is
+            // mitred, not square to the tangent), never past 45 % of the span
+            float spanLen = Mathf.Abs(sp.sB - sp.sA);
+            bool AtSec(Vector2 P, Vector2 T, double x, double z)
+            {
+                double dx = x - P.x, dz = z - P.y, al = Math.Abs(dx * T.x + dz * T.y), lt = Math.Abs(-dx * T.y + dz * T.x);
+                return al < Math.Min(0.05 + 0.06 * lt, 0.45 * spanLen);
+            }
             // each END from the quads that reach it (a marked span's plain pavement is cut along into pieces: no piece is whole length)
             void Extents(int i, bool atA, bool atB)
             {
