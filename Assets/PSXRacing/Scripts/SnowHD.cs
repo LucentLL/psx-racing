@@ -74,6 +74,19 @@ namespace PSXRacing
             return ok;
         }
 
+        /// <summary>(round 3) the ploughed windrow along a stage road's edges (SnowWindrow), in the stage's own snow.</summary>
+        public static void SyncWindrow(int dress)
+        {
+            Material m = null;
+            foreach (var kv in made)
+            {
+                if (kv.Key == null || kv.Value == null || roofs.Contains(kv.Key)) continue;   // (a previous scene's are gone)
+                m = kv.Value;
+                if (kv.Key.name.Contains("RoadEdge")) break;
+            }
+            SnowWindrow.Sync(dress, m);
+        }
+
         /// <summary>(round 3) the road cover's near grain: the pack's snow relief as a global (PSXWet.cginc), PC only.</summary>
         public static void PushGlobals()
         {

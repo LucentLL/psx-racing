@@ -127,6 +127,7 @@ namespace PSXRacing
             }
             if (swapped > 0)
                 Debug.Log("[SeasonDress] " + Seasons.DressNames[AppliedDress] + " on " + swapped + " renderers.");
+            SnowHD.SyncWindrow(AppliedDress);   // (snow 12-21) the ploughed windrow on a stage's road edges
             FarCrowns.Sync();   // (foliage-look 12-17) the far mountains' crowns, in this dress
         }
 
