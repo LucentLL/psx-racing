@@ -17,9 +17,9 @@ namespace PSXRacing.City
     /// 2. A PATCH'S ROWS STAND ON THE ROAD AS IT IS. The plan stores each row's two corners where the road's edges were when it
     ///    was written; a road widened, shifted or raised since then met the patch in a step or a jog. At load each row is read
     ///    from the road itself (LineModel.Extents, the drawn profile); a row that moved takes its corners, heights and grade
-    ///    from there, the blended edge beside it moves with it (linearly to nothing over the blend's own length: exactly what the
-    ///    solver would have drawn) and the patch is filled again. A row that can not be moved (the outline would cross
-    ///    itself) leaves its node on the old builder, counted.
+    ///    from there, the free edge between two rows moves with them as the solver moves the survey onto the ribbons
+    ///    (SpShiftRun) and the patch is filled again. A row that can not be moved (the outline would cross itself) leaves its
+    ///    node on the old builder, counted.
     /// 3. ONE ANSWER TO "DOES THIS ROAD PAINT ITS EDGE LINE HERE" (RaRibbonPaints): the ribbon drops a curbed side's edge line
     ///    (CurbNoEdgeLines: the curb rule, LINEFIX's country sections, the plan's parking lanes); the patch and its audit asked only
     ///    the line model, so a patch drew an edge line its road does not have and the audit failed patches for lines nobody paints.
@@ -72,20 +72,19 @@ namespace PSXRacing.City
 
         // ---- 2. the rows on the road as it is
         public static int RaRows, RaRowsMoved, RaPatchesRefilled, RaPatchesDropped; public static float RaRowMax, RaRowYMax; public static double RaRefitMs;
-        const float RaMoveTol = 0.02f, RaHeightTol = 0.003f, RaGradeTol = 0.003f, RaBlendM = 12f;
-        static readonly System.Text.RegularExpressions.Regex raBlendRx = new System.Text.RegularExpressions.Regex(@"e(\d+) row [0-9.]+ m.*?\(blend L ([0-9.]+) R ([0-9.]+) m");
+        const float RaMoveTol = 0.02f, RaHeightTol = 0.003f, RaGradeTol = 0.003f;
         static void RaReset() { RaRows = RaRowsMoved = RaPatchesRefilled = RaPatchesDropped = 0; RaRowMax = RaRowYMax = 0f; RaRefitMs = 0; }
 
-        static bool RaRefit(CityMap map, JunctionSurfaces.Built b, string info, out string why)
+        static bool RaRefit(CityMap map, JunctionSurfaces.Built b, long[] open, out string why)
         {
             why = null; var r = b.res; int na = r.arms.Count;
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            var nR = new Vector2[na]; var nL = new Vector2[na]; var ny = new float[na]; var ng = new float[na];
+            var nR = new Vector2[na]; var nL = new Vector2[na]; var ny = new float[na]; var ng = new float[na]; var tO = new Vector2[na];
             float mv = 0f, my = 0f, mg = 0f;
             for (int i = 0; i < na; i++)
             {
                 var a = r.arms[i]; var e = map.edges[a.id]; float row = b.rowOf[a.id], s = Mathf.Clamp(a.fromA ? row : e.length - row, 0f, e.length);
-                var t = e.TangentAt(s); if (!a.fromA) t = -t; var left = new Vector2(-t.y, t.x);
+                var t = e.TangentAt(s); if (!a.fromA) t = -t; var left = new Vector2(-t.y, t.x); tO[i] = t.normalized;
                 LineModel.Extents(e, s, out float eM, out float eP);
                 var p = e.PointAt(s) - b.origin;
                 nL[i] = p + left * (a.fromA ? eP : eM); nR[i] = p - left * (a.fromA ? eM : eP);
@@ -97,27 +96,27 @@ namespace PSXRacing.City
             }
             RaRowMax = Mathf.Max(RaRowMax, mv); RaRowYMax = Mathf.Max(RaRowYMax, my);
             if (mv <= RaMoveTol && my <= RaHeightTol && mg <= RaGradeTol) { RaRefitMs += sw.Elapsed.TotalMilliseconds; return true; }
-            // each row's corners on the outline, and the blended edge that goes with each of them
-            var bl = new float[na]; var br = new float[na]; for (int i = 0; i < na; i++) bl[i] = br[i] = RaBlendM;
-            if (info != null)
-                foreach (System.Text.RegularExpressions.Match m in raBlendRx.Matches(info))
-                    for (int i = 0; i < na; i++)
-                        if (r.arms[i].id == int.Parse(m.Groups[1].Value)) { bl[i] = float.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture); br[i] = float.Parse(m.Groups[3].Value, System.Globalization.CultureInfo.InvariantCulture); }
-            var o = new List<Vector2>(r.outline); int mo = o.Count;
+            // the outline runs R, L of an arm, then the free edge round to the next arm's R: each free run is moved from its two old
+            // corners to its two new ones as the solver moves the survey onto the ribbons (PATCH-7's SpShiftRun)
+            var o = new List<Vector2>(r.outline.Count + 64); int mo = r.outline.Count;
             int At(Vector2 q) { int bi = -1; float bd = 0.02f; for (int k = 0; k < mo; k++) { float d = (r.outline[k] - q).magnitude; if (d < bd) { bd = d; bi = k; } } return bi; }
             var iL = new int[na]; var iR = new int[na]; var corner = new HashSet<int>();
-            for (int i = 0; i < na; i++) { iL[i] = At(r.rowL[i]); iR[i] = At(r.rowR[i]); if (iL[i] < 0 || iR[i] < 0) { why = "(ROADSALL) a row's corner is not on the patch's outline"; RaPatchesDropped++; return false; } corner.Add(iL[i]); corner.Add(iR[i]); }
-            void Move(int from, int dir, Vector2 delta, float len)
+            for (int i = 0; i < na; i++) { iL[i] = At(r.rowL[i]); iR[i] = At(r.rowR[i]); corner.Add(iL[i]); corner.Add(iR[i]); }
+            string bad = corner.Contains(-1) ? "a row's corner is not on the patch's outline" : null;
+            for (int i = 0; i < na && bad == null; i++)
             {
-                o[from] += delta; if (len < 0.25f || delta.sqrMagnitude < 1e-8f) return;
-                float d = 0f; int k = from;
-                for (int g = 0; g < mo; g++)
-                {
-                    int k2 = (k + dir + mo) % mo; d += (r.outline[k2] - r.outline[k]).magnitude; if (d >= len || corner.Contains(k2)) return;
-                    o[k2] += delta * (1f - d / len); k = k2;
-                }
+                int j = (i + 1) % na, cnt = (iR[j] - iL[i] + mo) % mo;
+                o.Add(nR[i]); o.Add(nL[i]);
+                var S = new List<Vector2>(cnt + 1);
+                for (int q = 0; q <= cnt; q++) { int k = (iL[i] + q) % mo; if (q > 0 && q < cnt && corner.Contains(k)) bad = "the arms are not in the outline's order"; S.Add(r.outline[k]); }
+                if (bad != null || cnt <= 1) continue;   // (one step: straight across to the next arm's row)
+                bool shared = open != null && System.Array.IndexOf(open, ((long)r.arms[i].id << 32) | (uint)r.arms[j].id) >= 0;
+                if (SpShiftOn && !shared) { if (!SpShiftRun(S, nL[i], nR[j], tO[i], tO[j], o)) bad = "the patch's edge lies over 5 m off the road's at its row"; continue; }
+                float L = 0f; for (int q = 1; q <= cnt; q++) L += (S[q] - S[q - 1]).magnitude;
+                Vector2 di = nL[i] - r.rowL[i], dj = nR[j] - r.rowR[j]; float arc = 0f;
+                for (int q = 1; q < cnt; q++) { arc += (S[q] - S[q - 1]).magnitude; o.Add(S[q] + Vector2.Lerp(di, dj, L > 1e-4f ? arc / L : 0f)); }
             }
-            for (int i = 0; i < na; i++) { Move(iL[i], 1, nL[i] - r.rowL[i], bl[i]); Move(iR[i], -1, nR[i] - r.rowR[i], br[i]); }
+            if (bad != null) { why = "(ROADSALL) " + bad; RaPatchesDropped++; RaRefitMs += sw.Elapsed.TotalMilliseconds; return false; }
             var keep = (r.rowR, r.rowL, r.yR, r.yL, r.grade, r.quad, r.qc, r.warp, r.rise, r.cut);
             r.rowR = nR; r.rowL = nL; r.yR = (float[])ny.Clone(); r.yL = (float[])ny.Clone(); r.grade = ng;
             string fit = JunctionOutline.FitRows(r); bool ok = fit == null;
