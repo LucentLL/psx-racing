@@ -109,6 +109,19 @@ namespace PSXRacing.City
         //  plain slab (the one surface). The census tool RunPaintInvariance compares the two at 1 cm.
         // ------------------------------------------------------------------
         static LineModel.Layout opTexNow;
+        /// <summary>(ROADS-1C) The span under way's profile has a freeway's milled shoulder rumble strips in its texture (the
+        /// texture builder: Motorway, shoulder 0.8 m or more): its two bands in U, kept as texture columns (they are not plain
+        /// pavement; the one surface had dropped them: I-277's shoulders lost their rumble strips).</summary>
+        static bool opRumbleNow; static float opRu0, opRu1, opRu2, opRu3;
+        static void OpRumbleOf(Bucket bk)
+        {
+            opRumbleNow = false;
+            int slot = System.Array.IndexOf(buckets, bk);
+            if (!BridgeDetailOn || slot < 0 || !RoadSlot(slot, out int prof, out _) || prof < 0 || prof >= RoadProfiles.Count) return;
+            var pr = RoadProfiles.All[prof]; if (pr.kind != RoadProfiles.Kind.Motorway || pr.shl < 0.8f) return;
+            float t = pr.Width; opRumbleNow = true;
+            opRu0 = (pr.shl - 0.55f) / t; opRu1 = (pr.shl - 0.15f) / t; opRu2 = (t - pr.shr + 0.15f) / t; opRu3 = (t - pr.shr + 0.55f) / t;
+        }
         static readonly List<(float lo, float hi, bool dash)> opCols = new List<(float, float, bool)>(16);
 
         /// <summary>The texture's paint columns in U (lo, hi), low U first; dash = a broken line's column.</summary>
@@ -117,6 +130,7 @@ namespace PSXRacing.City
             opCols.Clear(); float tw = tex.texW;
             for (int j = 0; j < tex.m.Length; j++)
                 opCols.Add((tex.x0[j] / tw, (tex.x1[j] + 1) / tw, tex.kind[j] == LineModel.KWhiteDash || tex.kind[j] == LineModel.KYellowDash));
+            if (opRumbleNow) { opCols.Add((opRu0, opRu1, false)); opCols.Add((opRu2, opRu3, false)); }
             opCols.Sort((a, b) => a.lo.CompareTo(b.lo));
         }
 

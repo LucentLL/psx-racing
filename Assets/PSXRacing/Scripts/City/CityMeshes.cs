@@ -4340,7 +4340,7 @@ namespace PSXRacing.City
             // surface (OpFullColumns, opStripPlain). Every other span: the strips (their line strips are PC133's own).
             bool opKeepFull = op && full && !marks && !IsJcl(e);
             if (op && !opKeepFull) full = false;
-            opTexNow = tex;
+            opTexNow = tex; if (op) OpRumbleOf(bk); else opRumbleNow = false;
             if (IsJcl(e) && !A.collapsed && !B.collapsed)
             {
                 // Five Points round 4: a short link inside a junction complex
@@ -4486,7 +4486,7 @@ namespace PSXRacing.City
                     else
                     {
                         if (runOpen) { strips += IdentStrip(bk, A, B, latLA, latRA, latLB, latRB, runA, runB, cA, cB, fullPl, lay.W, v0, v1); runOpen = false; }
-                        if (op) { opStripPlain = true; Strip(bk, A, B, latLA, latRA, latLB, latRB, cA, cB, nA, nB, 0f, 0f, v0, v1); opStripPlain = false; strips++; }
+                        if (op && !(opRumbleNow && (prevK < 0 || edge))) { opStripPlain = true; Strip(bk, A, B, latLA, latRA, latLB, latRB, cA, cB, nA, nB, 0f, 0f, v0, v1); opStripPlain = false; strips++; }   // (ROADS-1C: a freeway shoulder keeps its texture: the rumble strip)
                         else
                         {
                         float uL, uR;
