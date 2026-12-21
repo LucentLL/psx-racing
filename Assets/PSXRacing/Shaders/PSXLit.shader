@@ -202,6 +202,9 @@ Shader "PSX/Lit"
         // (snow 12-21, SnowHD.cs) > 0: the main texture's uv is the WORLD ground plane at this many repeats a metre
         // (the pack's snow at its real 2 m tile on every snowy ground, whatever the mesh's own uv); 0 (default): the mesh uv.
         [HideInInspector] _SnowWorld ("Snow world uv (1/tile)", Float) = 0
+        // (grass 5.6, CityLawnSet.Graze / StageGrass) A LAWN SEEN ALONG ITS BLADES: x strength (0 default: off), y / z the
+        // sine of the angle the eye meets the ground at where it starts / is whole, w the mip that holds the sheet's blotches.
+        [HideInInspector] _LawnGraze ("Lawn at a shallow angle", Vector) = (0,0,0,0)
         _Emission ("Emission", Range(0,1)) = 0
         // 1 = full PS1 affine texture warping, 0 = perspective correct.
         //
@@ -639,6 +642,26 @@ Shader "PSX/Lit"
             float _RockTop;
             float _GroundTri;
             float _SnowWorld;
+            // (grass 5.6) A LAWN SEEN ALONG ITS BLADES. Measured on the baked city (Lombardy Circle, the owner's "streaks on
+            // sloped yards"): the yard falls 14 degrees away from the road, the eye meets it at 3 to 10 degrees, so a round dark
+            // patch of the lawn's photograph is drawn 6 to 20 times wider than high - streaks along the road. The mesh UVs are
+            // true (planar from above, a 14 degree slope stretches them by 3 %). On a real lawn seen that low the eye meets the
+            // tips of the blades, never the pattern on the ground. So where the eye comes in low the photograph's own blotches
+            // (its colour averaged over about 5 cm, _LawnGraze.w) are divided out and only its fine grain is left, with a
+            // broad soft change of tone over 6 and 21 m, so a field is not one flat value.
+            float4 _LawnGraze;
+            float PSXLawnLow(float3 wpos, float3 nrm)
+            {
+                float3 v = wpos - _WorldSpaceCameraPos;
+                float s = abs(dot(v, nrm)) / max(sqrt(dot(v, v) * max(dot(nrm, nrm), 1e-8)), 1e-6);
+                return _LawnGraze.x * (1.0 - smoothstep(_LawnGraze.z, _LawnGraze.y, s));
+            }
+            float3 PSXLawnEven(sampler2D t, float2 uv, float3 texel, float k)
+            {
+                float3 broad = PSXTexDecode(tex2Dlod(t, float4(uv, 0.0, _LawnGraze.w)).rgb, _MainTexRaw);
+                float3 mean = PSXTexDecode(tex2Dlod(t, float4(uv, 0.0, 12.0)).rgb, _MainTexRaw);
+                return texel * lerp(float3(1.0, 1.0, 1.0), clamp(mean / max(broad, 1e-3), 0.4, 2.5), k);
+            }
             // (snow 12-21) SnowHD's relief in flat light (PSX_HD) and its broad drifts (every tier)
             #define SNOW_CAVITY  3.0
             #define SNOW_SKYTILT 0.45
@@ -2755,6 +2778,16 @@ Shader "PSX/Lit"
                 #define PSX_NIGHT_MASK(u) tex2Dgrad(_NightMask, u, fdx, fdy)
             #else
                 fixed4 tex = PSXMainTex(_MainTex, uv) * _Color;
+                float lawnLow = 0.0;
+                [branch] if (_LawnGraze.x > 0.0)
+                {
+                    lawnLow = PSXLawnLow(i.wpos, i.wnrm);
+                    [branch] if (lawnLow > 0.004)
+                    {
+                        tex.rgb = PSXLawnEven(_MainTex, uv, tex.rgb, lawnLow);
+                        tex.rgb *= 1.0 + lawnLow * (0.16 * (PSXBlendNoise(i.wpos.xz / 6.0) - 0.5) + 0.12 * (PSXBlendNoise(i.wpos.xz / 21.0 + 5.3) - 0.5));
+                    }
+                }
                 // (snow 12-21, round 2) SnowHD: broad drifts and wind-packed hollows, two octaves of world noise
                 // at 9 m and 31 m (+-SNOW_MACRO), so a field of snow is never one flat value nor a repeat at distance
                 if (_SnowWorld > 0.0)
@@ -2894,6 +2927,9 @@ Shader "PSX/Lit"
                     [branch] if (bm > 0.0)
                     {
                         float4 bt = PSXMainTex(_BlendTex, i.wpos.xz * _BlendParams.x);
+                      #ifndef PSX_FACADE
+                        [branch] if (lawnLow > 0.004) bt.rgb = PSXLawnEven(_BlendTex, i.wpos.xz * _BlendParams.x, bt.rgb, lawnLow);
+                      #endif
                     // (tunnel2b) on a steep face the layer on the side planes too (as the main texture above)
                     if (gtSide > 0.002)
                     {

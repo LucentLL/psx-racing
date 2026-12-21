@@ -89,6 +89,7 @@ namespace PSXRacing
             // bench, the city's tiles through Substitute) is then already
             // set to decode its 16-bit texels (PSXTexDecode).
             foreach (var m in known.Keys) PSXTexDecode.Stamp(m);
+            StageGrass.Scene(entries);   // (grass 5.6) the stage's mown verge, at the size the LAB row "stagegrass" says
             // (trees 12-01) the LAB row "snowfloor": what this scene's snow floor is
             WinterGroundBuilt = "FLAT WHITE (BUILD)";
             foreach (var e in entries)

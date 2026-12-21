@@ -198,9 +198,16 @@ namespace PSXRacing
         Vector3[] chunkWorld;
         float[] chunkRad;
         uint[] chunkFlag;
-        ulong[] chunkMaskLo, chunkMaskHi;       // the species each chunk holds
+        /// <summary>(grass 5.6) THE KINDS A FOREST CAN HOLD with the chunks' reach known (one bit a kind a chunk, MaskW words). 128 until
+        /// 12-21: the stage kit had grown past it, and the last to load - Codex's pavement fringe, his six ferns, the three brambles
+        /// and a laurel - were refused on every stage of PC133 to PC135 ("no room kept", the stage build logs).</summary>
+        public const int MaxKinds = 256;
+        const int MaskW = MaxKinds / 64;
+        ulong[] chunkMask;                      // the species each chunk holds: MaskW words a chunk
         bool cardsKnown;                        // chunkFlag says what every chunk's cards show
-        readonly ulong[] reachLo = new ulong[L], reachHi = new ulong[L];
+        readonly ulong[] reach = new ulong[L * MaskW];
+        /// <summary>A drawn chunk can put species v at level l in the view (this frame's chunk pass).</summary>
+        bool Reached(int l, int v) => reachAll || (reach[l * MaskW + (v >> 6)] >> (v & 63) & 1UL) != 0;
         bool reachAll;
         readonly Plane[] instPlanes = new Plane[6];
         readonly Vector4[] planeVec = new Vector4[5];
@@ -336,7 +343,7 @@ namespace PSXRacing
             {
                 int v = cmds[c].variant, l = cmds[c].lod;
                 if (!cmdOn[c]) continue;
-                if (!reachAll && ((v < 64 ? reachLo[l] >> v : reachHi[l] >> (v - 64)) & 1UL) == 0) continue;
+                if (!Reached(l, v)) continue;
                 long n = System.Math.Min(counts[cmds[c].bucket], (uint)int.MaxValue);
                 trisByLod[l] += (long)(cmds[c].indexCount / 3) * n;
                 if (cmds[c].sub == 0) { plantsByLod[l] += n; per[v, l] = n; }
@@ -417,8 +424,8 @@ namespace PSXRacing
             var chunkOf = new int[n];
             for (int i = 0; i < n; i++) chunkOf[i] = chunks.Length;     // (one flag past the last chunk: never drawn)
             var countV = new int[nv];
-            chunkMaskLo = new ulong[chunks.Length]; chunkMaskHi = new ulong[chunks.Length];
-            reachAll = nv > 128;
+            chunkMask = new ulong[chunks.Length * MaskW];
+            reachAll = nv > MaxKinds;
             for (int ci = 0; ci < chunks.Length; ci++)
             {
                 var c = chunks[ci];
@@ -426,7 +433,7 @@ namespace PSXRacing
                 {
                     chunkOf[i] = ci;
                     int v = (int)instScaleVar[i].y;
-                    if (v < 64) chunkMaskLo[ci] |= 1UL << v; else if (v < 128) chunkMaskHi[ci] |= 1UL << (v - 64);
+                    if (v < MaxKinds) chunkMask[ci * MaskW + (v >> 6)] |= 1UL << (v & 63);
                 }
             }
             bool HasLod(int v, int l) => l < variants[v].lods.Length && variants[v].lods[l] != null;
@@ -447,8 +454,7 @@ namespace PSXRacing
                 for (int v = 0; v < nv; v++) countV[v] = n;
                 for (int i = 0; i < n; i++) impOf[i] = (uint)(n + i);
                 impCount = n;
-                System.Array.Clear(chunkMaskLo, 0, chunkMaskLo.Length);
-                System.Array.Clear(chunkMaskHi, 0, chunkMaskHi.Length);
+                System.Array.Clear(chunkMask, 0, chunkMask.Length);
             }
 
             // (trees-1217) A STREAMED FOREST'S LISTS AS LONG AS THEY CAN GET, not the whole pool each: a tile plants at most
@@ -754,7 +760,7 @@ namespace PSXRacing
             var w2c = cam.worldToCameraMatrix;
             GeometryUtility.CalculateFrustumPlanes(wide * w2c, planes);
             float far = Mathf.Max(farRange, meshRange);
-            for (int l = 0; l < L; l++) { reachLo[l] = 0; reachHi[l] = 0; }
+            System.Array.Clear(reach, 0, reach.Length);
             float e0 = lod0To + Margin, e1 = lod1To + Margin, e2 = meshRange + Margin;
             float s1 = lod0To - band0 - Margin, s2 = lod1To - band1 - Margin, s3 = meshRange - band2 - Margin;
             bool dirty = !cardsKnown;
@@ -784,13 +790,17 @@ namespace PSXRacing
                     dirty = true;
                 }
                 if (f == 0 || f == 3) continue;
-                ulong lo = chunkMaskLo[ci], hi = chunkMaskHi[ci];
-                if (f == 2) { reachLo[3] |= lo; reachHi[3] |= hi; continue; }
                 float dmin = dist - rad, dmax = dist + rad;
-                if (dmin < e0) { reachLo[0] |= lo; reachHi[0] |= hi; }
-                if (dmin < e1 && dmax > s1) { reachLo[1] |= lo; reachHi[1] |= hi; }
-                if (dmin < e2 && dmax > s2) { reachLo[2] |= lo; reachHi[2] |= hi; }
-                if (dmax > s3) { reachLo[3] |= lo; reachHi[3] |= hi; }
+                bool r0 = f != 2 && dmin < e0, r1 = f != 2 && dmin < e1 && dmax > s1, r2 = f != 2 && dmin < e2 && dmax > s2, r3 = f == 2 || dmax > s3;
+                for (int w = 0, cm = ci * MaskW; w < MaskW; w++)
+                {
+                    ulong bits = chunkMask[cm + w];
+                    if (bits == 0) continue;
+                    if (r0) reach[w] |= bits;
+                    if (r1) reach[MaskW + w] |= bits;
+                    if (r2) reach[2 * MaskW + w] |= bits;
+                    if (r3) reach[3 * MaskW + w] |= bits;
+                }
             }
             cardsKnown = true;
             if (dirty) chunkBuf.SetData(chunkFlag);
@@ -836,7 +846,7 @@ namespace PSXRacing
             {
                 if (!cmdOn[c]) continue;
                 int v = cmds[c].variant, l = cmds[c].lod;
-                if (!reachAll && ((v < 64 ? reachLo[l] >> v : reachHi[l] >> (v - 64)) & 1UL) == 0) continue;
+                if (!Reached(l, v)) continue;
                 if (pre && cmdPre[c])
                 {
                     // a cutout: its depth first, then its colour where that depth is (DepthPre)
@@ -881,7 +891,7 @@ namespace PSXRacing
             for (int c = 0; c < mainCmds; c++)
             {
                 int v = cmds[c].variant, l = cmds[c].lod;
-                state[c] = !cmdOn[c] ? (byte)0 : reachAll || ((v < 64 ? reachLo[l] >> v : reachHi[l] >> (v - 64)) & 1UL) != 0 ? (byte)1 : (byte)2;
+                state[c] = !cmdOn[c] ? (byte)0 : Reached(l, v) ? (byte)1 : (byte)2;
             }
             var mine = cmds;
             AsyncGPUReadback.Request(argsBuf, req =>

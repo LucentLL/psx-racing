@@ -73,7 +73,11 @@ namespace PSXRacing.City
         }
         /// <summary>The kit holds his grass (PSXRacingBuilder.CityVergeOn when the kit was built).</summary>
         public static bool RealVergeBuilt { get { var k = CityTreeKit.Get(); return k != null && k.names != null && System.Array.IndexOf(k.names, "RP_TallVerge_A") >= 0; } }
-        /// <summary>(grass-1221) the medians' grass cards are his grass too, under the same row; "0" = cards there.</summary>
+        /// <summary>(grass-1221; grass 5.6) the planted medians' ornamental grass, 168,000 crossed cards 1.05 to 1.6 m tall on 967
+        /// tiles of the city, is his fescue and broomsedge too, under the same row; PSX_CITY_REALVERGE_MED=0: cards there.
+        /// (12-21's "the switch does nothing" was the test, not the switch: this component, and with it every 3D plant of
+        /// the city, stands on the PC profile only (<see cref="On"/>) and the editor job ran without PSX_PROFILE=PC, so it
+        /// photographed the web build's cards twice.)</summary>
         static bool vergeMedians = System.Environment.GetEnvironmentVariable("PSX_CITY_REALVERGE_MED") == "1";   // (OFF until judged in the game)
         public static bool VergeMedians
         {
@@ -181,7 +185,7 @@ namespace PSXRacing.City
                 if (m == null || !m.isReadable || m.subMeshCount != 1) continue;
                 var o = c.position;
                 // (grass-1221) the median dress's fescue and switchgrass cards too (CityUnderstory.Card, the same atlas): their
-                // blades were 3-5 cm wide; PSX_CITY_REALVERGE_MED=1 turns it on
+                // blades were 3-5 cm wide (VergeMedians)
                 bool grassHere = (child == "Understory" || (child == "MedianPlants" && VergeMedians)) && VergeOn;
                 void Plants(ShrubRec r)
                 {
