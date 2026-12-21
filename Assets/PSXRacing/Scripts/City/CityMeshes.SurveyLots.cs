@@ -121,7 +121,7 @@ namespace PSXRacing.City
                         };
                         polyLot[i] = lots.Count;
                         lots.Add(lot);
-                        float a = PolyArea2(ring); foreach (var h in holes) a -= PolyArea2(h);
+                        float a = SvRingArea(ring); foreach (var h in holes) a -= SvRingArea(h);
                         if (kind == 2) { SurveyLotStats.drv++; SurveyLotStats.drvM2 += a; } else { SurveyLotStats.com++; SurveyLotStats.comM2 += a; }
                     }
                     int nm = r.ReadInt32();
@@ -170,7 +170,7 @@ namespace PSXRacing.City
             Debug.Log($"[SurveyLots] lot plan loaded in {clock.ElapsedMilliseconds} ms: {SurveyLotStats.report} (PSX_CITY_SURVEYLOTS on)");
         }
 
-        static float PolyArea2(Vector2[] r)
+        static float SvRingArea(Vector2[] r)
         {
             float a = 0f;
             for (int i = 0, j = r.Length - 1; i < r.Length; j = i++) a += r[j].x * r[i].y - r[i].x * r[j].y;

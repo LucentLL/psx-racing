@@ -46,7 +46,16 @@ namespace PSXRacing.EditorTools
                     int edge = int.Parse(q[9], inv); float s = float.Parse(q[10], inv);
                     var em = map.edges[edge]; float yM = em.YAt(Mathf.Clamp(s, 0f, em.length));
                     float yE = map.NearestRoadPoint(E, 25f, false, out int ee, out float es, out _) ? map.edges[ee].YAt(es) : yM;
+                    var clk = System.Diagnostics.Stopwatch.StartNew();
                     world.EnsureRing(new Vector3(c.x, 0f, c.y), 1);
+                    long buildMs = clk.ElapsedMilliseconds;
+                    long verts = 0, tris = 0; int meshes = 0, subs = 0;
+                    foreach (var mf in go.GetComponentsInChildren<MeshFilter>())
+                    {
+                        var mm = mf.sharedMesh; if (mm == null) continue;
+                        meshes++; subs += mm.subMeshCount; verts += mm.vertexCount;
+                        for (int k = 0; k < mm.subMeshCount; k++) tris += (long)mm.GetIndexCount(k) / 3;
+                    }
                     Physics.SyncTransforms();
                     float yL = Physics.Raycast(new Vector3(Lk.x, yM + 40f, Lk.y), Vector3.down, out var hit, 80f) ? hit.point.y : yM;
                     float yC = Physics.Raycast(new Vector3(c.x, yM + 60f, c.y), Vector3.down, out var hc, 120f) ? hc.point.y : yM;
@@ -63,8 +72,8 @@ namespace PSXRacing.EditorTools
                     // the driveways round the place: the game's own (owner >= 0) and the survey's mouths (owner < 0)
                     CityHouses.DrivewaysNearBound(map, c - Vector2.one * r, c + Vector2.one * r, drives);
                     int own = 0, sv = 0; foreach (var d in drives) if (d.owner >= 0) own++; else sv++;
-                    log.AppendLine(string.Format(inv, "{0}\t{1}\t({2:0.0}, {3:0.0}) r {4:0}\tdriveways in the box: the game's own {5}, survey mouths {6}\tmouth edge e{7} s {8:0.0} '{9}' cls {10}",
-                        id, q[1], c.x, c.y, r, own, sv, edge, s, em.name, em.cls));
+                    log.AppendLine(string.Format(inv, "{0}\t{1}\t({2:0.0}, {3:0.0}) r {4:0}\tdriveways in the box: the game's own {5}, survey mouths {6}\tmouth edge e{7} s {8:0.0} '{9}' cls {10}\tring of 9 tiles: built in {11} ms, {12} meshes, {13} submeshes (draws), {14} vertices, {15} triangles",
+                        id, q[1], c.x, c.y, r, own, sv, edge, s, em.name, em.cls, buildMs, meshes, subs, verts, tris));
                     world.DropAll();
                 }
                 log.AppendLine("lots (all tiles shot): " + CityMeshes.LotStatsLineForTools());
