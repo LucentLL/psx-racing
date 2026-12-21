@@ -194,6 +194,12 @@ namespace PSXRacing
                 look = "The world in the paint and the windows must look the same; the game spends less time drawing it (most at CAR REFLECT 60 FPS and FULL).",
                 env = new[] { "PSX_REFLDIRECT" }, members = new[] { "CarReflections.Direct" }, def = () => false,
             });
+            Register(new LabRow
+            {
+                id = "forestreach", group = LabGroup.World, name = "CITY TREES: NO EMPTY DRAWS", when = LabWhen.Now, pcOnly = true,
+                look = "Charlotte's trees must look the same; the game no longer asks for tree lists that hold no tree.",
+                env = new[] { "PSX_FOREST_FINEREACH" }, members = new[] { "MeshForest.FineReach" }, def = () => false,
+            });
             // water-1221 (owner 12-21: "the new water assets are only used on Lake Lure ... New water assets/physics not
             // used in Charlotte or beach maps")
             Register(new LabRow

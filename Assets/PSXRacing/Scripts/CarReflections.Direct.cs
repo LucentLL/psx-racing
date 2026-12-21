@@ -41,8 +41,6 @@ namespace PSXRacing
         const int FaceLayer0 = 26;
         const int FaceLayers = 0x3F << FaceLayer0;
 
-        static readonly ShaderTagId TagUnlit = new ShaderTagId("SRPDefaultUnlit"), TagForward = new ShaderTagId("UniversalForward"),
-                                    TagForwardOnly = new ShaderTagId("UniversalForwardOnly");
         static readonly int EmitWriteId = Shader.PropertyToID("_PSXEmitWrite");
 
         bool faceHdr;                       // the faces' format: float (Direct) or 8-bit
@@ -130,7 +128,6 @@ namespace PSXRacing
             Shader.SetGlobalFloat(EmitWriteId, 0f);
 
             bool far = FaceCull && FindFarCity();
-            bool sky = probe.clearFlags == CameraClearFlags.Skybox && RenderSettings.skybox != null;
             var cmd = directCmd;
             cmd.Clear();
             bool whole = false;
@@ -143,23 +140,10 @@ namespace PSXRacing
                 int layer = FaceLayer0 + k;
                 probe.cullingMask = mask | (1 << layer);
                 if (!(FaceCull && down)) MeshForest.EmitFace(probe, layer, k == 0);
-                if (probe.TryGetCullingParameters(false, out var cp))
-                {
-                    cp.cullingOptions = CullingOptions.DisablePerObjectCulling;   // as URP asks with clustered lights; no shadow casters
-                    cp.shadowDistance = 0f;
-                    if (far && polar) for (int r = 0; r < farCity.Count; r++) if (farCity[r] != null) farCity[r].forceRenderingOff = true;
-                    var cull = ctx.Cull(ref cp);
-                    if (far && polar) for (int r = 0; r < farCity.Count; r++) if (farCity[r] != null) farCity[r].forceRenderingOff = false;
-
-                    ctx.SetupCameraProperties(probe);
-                    cmd.SetRenderTarget(faces[i].colorBuffer, faceDepth.depthBuffer);
-                    cmd.ClearRenderTarget(true, true, sky ? Color.clear : CoreUtils.ConvertSRGBToActiveColorSpace(probe.backgroundColor));
-                    DrawList(ctx, cmd, cull, true);
-                    if (sky) cmd.DrawRendererList(ctx.CreateSkyboxRendererList(probe));
-                    DrawList(ctx, cmd, cull, false);
-                    ctx.ExecuteCommandBuffer(cmd);
-                    cmd.Clear();
-                }
+                if (far && polar) SetFarCity(false);
+                bool seen = FaceDrawer.Cull(ctx, probe, out var cull);
+                if (far && polar) SetFarCity(true);
+                if (seen) FaceDrawer.Draw(ctx, cmd, probe, cull, faces[i], faceDepth);
                 drawn++;
                 DirectFaces++;
                 whole = next == 0;
@@ -202,19 +186,6 @@ namespace PSXRacing
             PushEye(car);
         }
 
-        void DrawList(ScriptableRenderContext ctx, CommandBuffer cmd, CullingResults cull, bool opaque)
-        {
-            var ds = new DrawingSettings(TagUnlit, new SortingSettings(probe) { criteria = opaque ? SortingCriteria.CommonOpaque : SortingCriteria.CommonTransparent })
-            {
-                perObjectData = PerObjectData.Lightmaps | PerObjectData.LightProbe | PerObjectData.OcclusionProbe | PerObjectData.ShadowMask,
-                enableInstancing = true, enableDynamicBatching = false, mainLightIndex = -1,
-            };
-            ds.SetShaderPassName(1, TagForward);
-            ds.SetShaderPassName(2, TagForwardOnly);
-            var p = new RendererListParams(cull, ds, new FilteringSettings(opaque ? RenderQueueRange.opaque : RenderQueueRange.transparent));
-            cmd.DrawRendererList(ctx.CreateRendererList(ref p));
-        }
-
         // ---- the far city: beyond the streamed tiles, so never in the up or the down face ----
         static readonly List<MeshRenderer> farCity = new List<MeshRenderer>(), farFound = new List<MeshRenderer>();
         static City.CityWorld farOf;
@@ -236,6 +207,11 @@ namespace PSXRacing
                 AddFar(w.Skyline);
             }
             return farCity.Count > 0 && w.LiveTiles >= 25;
+        }
+
+        static void SetFarCity(bool shown)
+        {
+            for (int r = 0; r < farCity.Count; r++) if (farCity[r] != null) farCity[r].forceRenderingOff = !shown;
         }
 
         static void AddFar(Component c)

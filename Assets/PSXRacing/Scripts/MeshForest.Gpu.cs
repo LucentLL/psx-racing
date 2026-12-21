@@ -829,6 +829,9 @@ namespace PSXRacing
             lodBounds[1] = new Bounds(camPos + fwd * ((lod0To + lod1To) * 0.5f), size);
             lodBounds[2] = new Bounds(camPos + fwd * ((lod1To + meshRange) * 0.5f), size);
             lodBounds[3] = new Bounds(camPos + fwd * (meshRange + 400f), size);
+            // (perf-1221, LAB "forestreach") which lists can hold anything, by 32 m cells instead of whole tiles: MeshForest.Reach.cs
+            bool fine = FineReach && pooled && !reachAll && !wideInstances && !DebugExact && instTilt == null;
+            if (fine) ReachFine(camPos);
             int drawn = 0;
             bool pre = DepthPre;
             if (pre && !preBuilt) BuildPre();
@@ -837,7 +840,8 @@ namespace PSXRacing
                 if (!cmdOn[c]) continue;
                 int v = cmds[c].variant, l = cmds[c].lod;
                 if (!reachAll && ((v < 64 ? reachLo[l] >> v : reachHi[l] >> (v - 64)) & 1UL) == 0) continue;
-                if (pre && cmdPre[c])
+                // (perf-1221: past the MID level a crown is a few pixels: its depth first saves no shading there and is a second draw)
+                if (pre && cmdPre[c] && !(fine && l >= 2))
                 {
                     // a cutout: its depth first, then its colour where that depth is (DepthPre)
                     cmdRpDepth[c].camera = cam; cmdRpDepth[c].worldBounds = lodBounds[l];
