@@ -302,13 +302,18 @@ namespace PSXRacing.EditorTools
         /// Stand the fronts of a street wall a-c (its outside toward <paramref name="outN"/>): each module's wall face 5 cm proud of the
         /// wall behind it, its board walk before it, its plinth in the ground (carried down in stone where the ground falls away).
         /// </summary>
-        static void MkStandFronts(TownBuf kb, TownBuf buf, List<Vector3> cv, List<int> ct, List<MkSlot> slots, Vector3 a, Vector3 dir, Vector3 outN, float floorY, float dist)
+        static void MkStandFronts(TownBuf kb, TownBuf buf, List<Vector3> cv, List<int> ct, List<MkSlot> slots, Vector3 a, Vector3 dir, Vector3 outN, float floorY0, float dist, float st)
         {
             int lod = MkLod(dist);
             foreach (var s in slots)
             {
                 var m = mkModels[s.f.model];
-                Vector3 at = a + dir * (s.s0 + s.w * 0.5f) + outN * (0.05f - 0.24f); at.y = floorY;
+                Vector3 at = a + dir * (s.s0 + s.w * 0.5f) + outN * (0.05f - 0.24f);
+                // a long front on a climbing street steps shop by shop with the street (0.55 m at most from the building's own floor)
+                float floorY = floorY0;
+                if (slots.Count > 1 && world.stage == StagePrefix && WorldOnStreet(st) && dist < 32f)
+                    floorY = Mathf.Clamp(stageWp[Town3StationNear(at, st)].y + 0.15f, floorY0 - 0.55f, floorY0 + 0.55f);
+                at.y = floorY;
                 var M = Matrix4x4.TRS(at, Quaternion.LookRotation(outN, Vector3.up), new Vector3(s.w / s.f.w, 1f, 1f));
                 int shift = (s.h / 41) % 4;
                 MkAdd(kb, m.S("LOD" + lod), M, k => MkSlotMat(s, k), (k, uv) => MkStock(k, uv, shift));

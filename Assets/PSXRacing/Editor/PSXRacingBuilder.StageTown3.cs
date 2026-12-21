@@ -240,6 +240,9 @@ namespace PSXRacing.EditorTools
                 foreach (var q in c) { float g = WorldGroundY(q.x, q.z); gl = Mathf.Min(gl, g); gh = Mathf.Max(gh, g); }
                 { var m = P((s + sb) * 0.5f, (d0 + d1) * 0.5f); float g = WorldGroundY(m.x, m.z); gl = Mathf.Min(gl, g); gh = Mathf.Max(gh, g); }
                 nb.g0 = Mathf.Max(b.g0, gl); nb.g1 = Mathf.Min(b.g1, gh); if (nb.g1 < nb.g0) nb.g1 = nb.g0;
+                // (12-21 evening) its own place along the street: every bay took the row's one street level, so on a climbing street the
+                // end shops stood sunk or raised
+                if (world.stage == StagePrefix) { var m = P((s + sb) * 0.5f, (d0 + d1) * 0.5f); nb.st = Town3StationNear(m, b.st) * Spacing; }
                 // the bay's storeys by the loop's own rule for a shop (BuildWorldBuildings: levels, else village 7 in 10
                 // two storeys, other shops 4 in 10)
                 int hb = Hash(nb.xz[0], nb.xz[1]);
@@ -250,6 +253,15 @@ namespace PSXRacing.EditorTools
             }
             t3Split++; t3Bays += n;
             return true;
+        }
+
+        /// <summary>The route station nearest a place, looked for 120 m either side of route metre <paramref name="st"/>.</summary>
+        static int Town3StationNear(Vector3 p, float st)
+        {
+            int i0 = StationAt(st), best = i0; float bd = float.MaxValue; int r = Mathf.CeilToInt(120f / Spacing);
+            for (int i = Mathf.Max(0, i0 - r); i <= Mathf.Min(stageWp.Count - 1, i0 + r); i++)
+            { float dx = stageWp[i].x - p.x, dz = stageWp[i].z - p.z, d = dx * dx + dz * dz; if (d < bd) { bd = d; best = i; } }
+            return best;
         }
 
         /// <summary>Is p on (or within <paramref name="tol"/> of) a cut line between this bay and its neighbour?</summary>

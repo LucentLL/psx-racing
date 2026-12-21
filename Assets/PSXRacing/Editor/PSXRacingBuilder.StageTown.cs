@@ -643,7 +643,7 @@ namespace PSXRacing.EditorTools
                 if (slots != null)
                 {
                     Vector3 a = ring[kf0], c = ring[(kf1 + 1) % ring.Count]; Vector3 e = new Vector3(c.x - a.x, 0, c.z - a.z); Vector3 dir = e.normalized;
-                    MkStandFronts(kbufs[chunk], buf, cv, ct, slots, a, dir, new Vector3(-dir.z, 0, dir.x), floorY, b.dist);
+                    MkStandFronts(kbufs[chunk], buf, cv, ct, slots, a, dir, new Vector3(-dir.z, 0, dir.x), floorY, b.dist, b.st);
                     signs += slots.Count;
                 }
                 int frontEnd = front;
