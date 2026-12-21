@@ -161,7 +161,7 @@ namespace PSXRacing.EditorTools
                             float gy = j != null ? j.roadY : (map.NearestRoadPoint(pl.c, 60f, false, out int gei, out float gs, out _) ? map.edges[gei].YAt(gs) : 0f);
                             var top = new Vector3(pl.c.x, gy + 12f, pl.c.y);
                             world.EnsureRing(top, 1);
-                            Shoot(dir, pl.id + "_top_" + (on ? "ON" : "OFF"), top, Quaternion.LookRotation(Vector3.down, Vector3.forward), pl.r * 1.6f, 1280, 720);
+                            Shoot(dir, pl.id + "_top_" + (on ? "ON" : "OFF"), top, Quaternion.LookRotation(Vector3.down, Vector3.forward), pl.r * 1.05f, 1280, 720);
                             foreach (var kv in eyes)
                             {
                                 if (!kv.Key.StartsWith(pl.id + "_A")) continue;
