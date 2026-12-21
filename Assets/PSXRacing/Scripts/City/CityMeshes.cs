@@ -1127,7 +1127,35 @@ namespace PSXRacing.City
             /// drawn in PAINT COLUMNS (WP-11b) is <c>strips</c> such quads in a
             /// row from the L edge to the R edge, four vertices each: the
             /// first's A.L / B.L and the last's B.R / A.R are the ribbon's edges.</summary>
-            public struct Span { public int slot, bucketV, edge; public float sA, sB; public ushort flagsA, flagsB; public int strips; }
+            public struct Span { public int slot, bucketV, edge; public float sA, sB; public ushort flagsA, flagsB; public int strips;
+                /// <summary>(ROADS-1B, PSX_CITY_ONEPAVE) the span's plain pavement: pQuads four-vertex quads from pV in slot pslot
+                /// (the plain slab's, world-plane UVs, no paint); pslot -1 (and 0 quads) on a span drawn the old way. Then
+                /// strips = the painted line quads in <see cref="slot"/> only, and they are NOT a row from the L edge to the R edge.</summary>
+                public int pslot, pV, pQuads;
+                public bool OnePave => pslot >= 0 && pQuads > 0;
+                /// <summary>Quad k of the span (0 .. Quads-1) as its first vertex's index in tm.roads: the line quads, then the
+                /// plain ones. bLine / bPlain = the slots' first vertex (RoadTap.slotBase).</summary>
+                public int Quads => OnePave ? strips + pQuads : System.Math.Max(1, strips);
+                public int QuadAt(int k, int bLine, int bPlain) => !OnePave || k < strips ? bLine + bucketV + 4 * k : bPlain + pV + 4 * (k - strips);
+                /// <summary>The quads whose A.L / B.L (iL) and B.R / A.R (iR) are the span's two edges: the first and last quad
+                /// of a span drawn the old way; for a one-surface span the quads lying furthest out to each side.</summary>
+                public void EdgeQuads(Vector3[] verts, int bLine, int bPlain, out int iL, out int iR)
+                {
+                    int n = Quads; iL = QuadAt(0, bLine, bPlain); iR = QuadAt(n - 1, bLine, bPlain);
+                    if (!OnePave) return;
+                    int p0 = bPlain + pV; Vector3 a0 = verts[p0], b0 = verts[p0 + 1], r0 = verts[p0 + 3];
+                    Vector2 t = new Vector2(b0.x - a0.x, b0.z - a0.z); if (t.sqrMagnitude < 1e-10f) return; t.Normalize();
+                    float Lat(Vector3 p) => (p.x - a0.x) * t.y - (p.z - a0.z) * t.x;
+                    float sL = Lat(a0) >= Lat(r0) ? 1f : -1f; float bestL = float.MinValue, bestR = float.MinValue;
+                    for (int k = 0; k < n; k++)
+                    {
+                        int i = QuadAt(k, bLine, bPlain);
+                        float l = sL * 0.5f * (Lat(verts[i]) + Lat(verts[i + 1])), r = -sL * 0.5f * (Lat(verts[i + 2]) + Lat(verts[i + 3]));
+                        if (l > bestL) { bestL = l; iL = i; }
+                        if (r > bestR) { bestR = r; iR = i; }
+                    }
+                }
+            }
             /// <summary>A junction fan: centre at bucketV, then count - 1
             /// corners anticlockwise; bit i of mouths = the chord from corner i
             /// to i + 1 is a road mouth. Its triangles are triCount of the
@@ -4812,11 +4840,24 @@ namespace PSXRacing.City
                         opLapA = i >= 2 && (spanFlags[i - 1].skip || !OpMine(e, sections[i - 2].s, sections[i - 1].s, min, max));
                         opLapB = i + 1 < n && (spanFlags[i + 1].skip || !OpMine(e, sections[i].s, sections[i + 1].s, min, max));
                     }
+                    var opBk = opPlain; int opFirstV = opBk != null ? opBk.Count : 0;
                     int strips = EmitRibbon(bk, tm, e, A, B, v0, v1);
                     opPlain = null; opLapA = opLapB = true;
-                    if (tm.tap != null && !(OnePaveOn && !surfConc))   // (ROADS-1220) a one-surface span's strips lie in two buckets: the tap's row of quads does not describe it (the line gate does not read these spans yet)
-                        tm.tap.spans.Add(new RoadTap.Span { slot = (int)RoadSlot(e, surfConc), bucketV = firstV, edge = e.index, sA = A.s, sB = B.s,
-                                                             flagsA = TapFlags(A), flagsB = TapFlags(B), strips = strips });
+                    if (tm.tap != null)
+                    {
+                        // (ROADS-1B) a one-surface span is TWO runs of quads: its painted lines (the profile's slot, as before) and its
+                        // plain pavement (the plain slab's slot); the tap names both (RoadTap.Span.pslot / pV / pQuads), each a run of
+                        // four-vertex quads, so every reader of the tap sees the whole span
+                        var sp = new RoadTap.Span { slot = (int)RoadSlot(e, surfConc), bucketV = firstV, edge = e.index, sA = A.s, sB = B.s,
+                                                    flagsA = TapFlags(A), flagsB = TapFlags(B), strips = strips, pslot = -1 };
+                        if (opBk != null)
+                        {
+                            sp.strips = (bk.Count - firstV) / 4;
+                            sp.pslot = System.Array.IndexOf(buckets, opBk);
+                            sp.pV = opFirstV; sp.pQuads = (opBk.Count - opFirstV) / 4;
+                        }
+                        tm.tap.spans.Add(sp);
+                    }
 
                     if (f.elev)
                     {

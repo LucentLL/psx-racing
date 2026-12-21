@@ -311,8 +311,11 @@ namespace PSXRacing.EditorTools
                 if (fa.slot == slot && triIndex >= fa.triStart && triIndex < fa.triStart + 3 * fa.triCount) return $" fan n{fa.node}";
             foreach (var sp in tap.spans)
             {
+                // (ROADS-1B) a one-surface span's plain pavement lies in the slab's slot
+                if (sp.OnePave && sp.pslot == slot && v0 >= baseV + sp.pV && v0 < baseV + sp.pV + 4 * sp.pQuads)
+                    return string.Format(ci, " span e{0} s {1:0.00}..{2:0.00} flags {3}/{4} (plain)", sp.edge, sp.sA, sp.sB, sp.flagsA, sp.flagsB);
                 if (sp.slot != slot) continue;
-                int lo = baseV + sp.bucketV, hi = lo + 4 * System.Math.Max(1, sp.strips);
+                int lo = baseV + sp.bucketV, hi = lo + 4 * (sp.OnePave ? sp.strips : System.Math.Max(1, sp.strips));
                 if (v0 >= lo && v0 < hi) return string.Format(ci, " span e{0} s {1:0.00}..{2:0.00} flags {3}/{4}", sp.edge, sp.sA, sp.sB, sp.flagsA, sp.flagsB);
             }
             foreach (var g in tap.gores)

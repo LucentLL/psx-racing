@@ -301,8 +301,15 @@ namespace PSXRacing.EditorTools
                         int b = -1;
                         for (int i = 0; i < tm.roadSlots.Length; i++) if ((int)tm.roadSlots[i] == sp.slot) { b = tap.slotBase[i]; break; }
                         int nq = Math.Max(1, sp.strips);
-                        if (b < 0) continue;
+                        if (b < 0 && !sp.OnePave) continue;
                         int i0 = b + sp.bucketV, il = i0 + 4 * (nq - 1);
+                        if (sp.OnePave)
+                        {
+                            // (ROADS-1B) a PSX_CITY_ONEPAVE span: its edges are the quads lying furthest out (RoadTap.Span.EdgeQuads)
+                            int bp = -1; for (int i = 0; i < tm.roadSlots.Length; i++) if ((int)tm.roadSlots[i] == sp.pslot) { bp = tap.slotBase[i]; break; }
+                            if (bp < 0 || bp + sp.pV + 4 * sp.pQuads > verts.Length || (sp.strips > 0 && (b < 0 || b + sp.bucketV + 4 * sp.strips > verts.Length))) continue;
+                            sp.EdgeQuads(verts, b, bp, out i0, out il);
+                        }
                         if (il + 3 >= verts.Length) continue;
                         if (((sp.flagsA | sp.flagsB) & CityMeshes.RoadTap.FCollapsed) != 0) continue;
                         // (round 5) a section MitreSnap laid wholly on the other through arm is that arm's surface
