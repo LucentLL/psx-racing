@@ -299,6 +299,11 @@ namespace PSXRacing.City
         }
 
         /// <summary>The walk width today's rule gives this side (the switch ignored): 0 none, CurbOnlyW the curb alone.</summary>
+        /// <summary>(INTEG-3, n1403) The plan has NO walk run on either side of this street (and it is not Uptown): the ground's
+        /// frontage band - paved out to the walk's back and FrontageM beyond, laid for a street that has walks today - is
+        /// not laid there; the band was the pale slab left where the walk plan took the walk away.</summary>
+        public static bool SurveyNoWalkRun(CityMap map, CityMap.Edge e) =>
+            SurveyWalksOn && SurveyLoaded(map) && !SurveyUptown(map, e) && swSide[e.index, 0] == 0 && swSide[e.index, 1] == 0;
         public static bool SurveyRuralForTools(CityMap map, CityMap.Edge e) => SurveyRural(map, e);
         public static float TodayWalkW(CityMap map, CityMap.Edge e, int side) => WalkSide(map, e, side) ? Cs3WalkW(map, e) : 0f;
 

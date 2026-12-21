@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace PSXRacing.City
@@ -219,6 +219,7 @@ namespace PSXRacing.City
                 {
                     var e = map.edges[packed >> 12];
                     if (!WalkEdge(map, e) || Cs3Residential(map, e)) continue;
+                    if (SurveyNoWalkRun(map, e)) continue;   // (INTEG-3) no walk on either side in the walk plan: no frontage band
                     int seg = packed & 0xFFF;
                     if (seg + 1 >= e.pts.Length) continue;
                     bool up = Vector2.Distance(0.5f * (e.pts[seg] + e.pts[seg + 1]), map.uptown) < G2UptownM;

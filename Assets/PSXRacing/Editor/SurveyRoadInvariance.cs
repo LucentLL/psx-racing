@@ -330,6 +330,96 @@ namespace PSXRacing.EditorTools
         }
         static float Wrap(float a) { a -= Mathf.Floor(a); return a > 0.5f ? 1f - a : a; }
 
+        // (INTEG-3) WALK AREA AT A PLACE: PSX_WA_AT="x,z,r" (default n1403, 40 m). The place's tile built with the switches
+        // as the environment sets them; every bucket write is recorded with its writer's stack. Reports the walk writers'
+        // upward area within r (triangle centroids), the curb writers' area, and the emitters of the walk area by stack.
+        static List<(Vector3 a, Vector3 b, Vector3 c, string who)> waTris;
+        static void WaRec(object bucket, List<int> tl, int t0)
+        {
+            var v = CityMeshes.ProvVerts(bucket); if (v == null || tl == null) return;
+            var o = CityMeshes.ProvTileOrigin;
+            string who = null;
+            for (int i = t0; i + 2 < tl.Count; i += 3)
+            {
+                if (tl[i] >= v.Count || tl[i + 1] >= v.Count || tl[i + 2] >= v.Count) continue;
+                var A = v[tl[i]] + o; var B = v[tl[i + 1]] + o; var C = v[tl[i + 2]] + o; var cen = (A + B + C) / 3f;
+                if ((new Vector2(cen.x, cen.z) - provAt).sqrMagnitude > provR * provR) continue;
+                if (who == null)
+                {
+                    var st = new System.Diagnostics.StackTrace(1, true); var sb = new StringBuilder(); int got = 0;
+                    for (int k = 0; k < st.FrameCount && got < 9; k++)
+                    {
+                        var f = st.GetFrame(k); var m = f.GetMethod(); string tn = m?.DeclaringType?.Name ?? "";
+                        if (tn == "Bucket" || tn == "SurveyRoadInvariance") continue;
+                        if (got > 0) sb.Append(" < ");
+                        sb.Append(tn).Append('.').Append(m?.Name ?? "?").Append(':').Append(System.IO.Path.GetFileName(f.GetFileName() ?? "")).Append(':').Append(f.GetFileLineNumber()); got++;
+                    }
+                    who = sb.ToString();
+                }
+                waTris.Add((A, B, C, who));
+            }
+        }
+
+        public static void RunWalkArea()
+        {
+            int code = 0; var inv = CultureInfo.InvariantCulture; var log = new StringBuilder();
+            string outPath = Environment.GetEnvironmentVariable("PSX_RI_OUT") ?? "walkarea.txt";
+            var go = new GameObject("~cityWA");
+            try
+            {
+                var map = CityMap.Get(); PSXRacingBuilder.EnsureCityTextures();
+                var world = go.AddComponent<CityWorld>(); world.EnsureRing(Vector3.zero, 0); world.DropAll();
+                var trims = world.NodeTrims; var noBld = new Dictionary<long, List<CityBuildings.B>>();
+                var q = (Environment.GetEnvironmentVariable("PSX_WA_AT") ?? "562.5,14486.8,40").Split(',');
+                provAt = new Vector2(float.Parse(q[0], inv), float.Parse(q[1], inv)); provR = float.Parse(q[2], inv);
+                CityMeshes.Curbs3Reset(); CitySignals.DotReset();
+                waTris = new List<(Vector3, Vector3, Vector3, string)>(); CityMeshes.ProvHook = WaRec;
+                int tx0 = Mathf.FloorToInt((provAt.x - provR) / CityMeshes.TileSize), tx1 = Mathf.FloorToInt((provAt.x + provR) / CityMeshes.TileSize);
+                int tz0 = Mathf.FloorToInt((provAt.y - provR) / CityMeshes.TileSize), tz1 = Mathf.FloorToInt((provAt.y + provR) / CityMeshes.TileSize);
+                for (int tx = tx0; tx <= tx1; tx++) for (int tz = tz0; tz <= tz1; tz++) CityMeshes.Build(map, trims, noBld, tx, tz);
+                CityMeshes.ProvHook = null;
+                double walkUp = 0, curb = 0; var byWho = new Dictionary<string, double>(); var allUp = new Dictionary<string, double>(); var bbox = new Dictionary<string, Vector4>(); var cellA = new Dictionary<string, double>();
+                foreach (var (A, B, C, who) in waTris)
+                {
+                    var n = Vector3.Cross(B - A, C - A); double ar = 0.5 * n.magnitude; if (ar <= 0) continue;
+                    bool up = n.y > 0f && n.y * n.y >= 0.25f * n.sqrMagnitude;
+                    bool isWalk = who.Contains("EmitWalkSpanCore") || who.Contains("LayWalk") || who.Contains("EmitCornerWalk") || who.Contains("Ground2.cs:602") || who.Contains("Ground2.cs:597") || who.Contains("Houses.cs:90");   // walks, paved ground (frontage / aprons), drive concrete
+                    bool isCurb = (who.Contains("Curb") || who.Contains("Kerb") || who.Contains("Cs2")) && !who.Contains("Lid");
+                    if (isWalk && up) { walkUp += 0.5 * Mathf.Abs(n.y); byWho[who] = (byWho.TryGetValue(who, out double c0) ? c0 : 0) + 0.5 * Mathf.Abs(n.y); }
+                    if (isCurb) curb += ar;
+                    if (up) allUp[who] = (allUp.TryGetValue(who, out double c1) ? c1 : 0) + 0.5 * Mathf.Abs(n.y);
+                    if (up) { var cc = (A + B + C) / 3f; var r0 = new Vector4(cc.x - provAt.x, cc.z - provAt.y, cc.x - provAt.x, cc.z - provAt.y); if (bbox.TryGetValue(who, out var bb)) r0 = new Vector4(Mathf.Min(bb.x, r0.x), Mathf.Min(bb.y, r0.y), Mathf.Max(bb.z, r0.z), Mathf.Max(bb.w, r0.w)); bbox[who] = r0;
+                              int gx = Mathf.FloorToInt((cc.x - provAt.x) / 5f), gz = Mathf.FloorToInt((cc.z - provAt.y) / 5f); var cellK = who + "|" + gx + "," + gz; cellA[cellK] = (cellA.TryGetValue(cellK, out double ca) ? ca : 0) + 0.5 * Mathf.Abs(n.y); }
+                }
+                log.AppendLine(string.Format(inv, "WALK AREA within {0:0} m of ({1:0.0},{2:0.0}): walk writers' upward plan area {3:0.00} m2; curb writers' area {4:0.00} m2 (SURVEYWALKS {5}, FANTHRU {6}, DOTMARKS {7}, plan edges {8})",
+                    provR, provAt.x, provAt.y, walkUp, curb, CityMeshes.SurveyWalksOn ? "on" : "off", CityMeshes.FanThruOn ? "on" : "off", CityMeshes.DotMarksOn ? "on" : "off", CityMeshes.SurveyWalkEdges));
+                var ks = new List<string>(byWho.Keys); ks.Sort((x, y) => byWho[y].CompareTo(byWho[x]));
+                foreach (var k in ks) log.AppendLine(string.Format(inv, "  {0:0.00} m2  {1}", byWho[k], k));
+                log.AppendLine("  ALL upward area by writer (top 25):");
+                var ka = new List<string>(allUp.Keys); ka.Sort((x, y) => allUp[y].CompareTo(allUp[x]));
+                foreach (var k in ka.GetRange(0, Math.Min(25, ka.Count))) { var bb = bbox[k]; log.AppendLine(string.Format(inv, "  {0:0.00} m2 (x {2:0}..{3:0}, z {4:0}..{5:0} from the node)  {1}", allUp[k], k, bb.x, bb.z, bb.y, bb.w));
+                    if (k.Contains("DrivewayCell") || k.Contains("EmitDrivePieces") || k.Contains(":7454")) { var sb2 = new StringBuilder("      5 m cells (x,z: m2):"); foreach (var kv in cellA) if (kv.Key.StartsWith(k + "|")) sb2.AppendFormat(inv, " {0}:{1:0}", kv.Key.Substring(k.Length + 1), kv.Value); log.AppendLine(sb2.ToString()); } }
+                // what the plan and the builder say for the arms of the nearest node
+                int best = -1; float bd = 1e9f;
+                for (int i = 0; i < map.nodes.Length; i++) { float d = (map.nodes[i] - provAt).sqrMagnitude; if (d < bd) { bd = d; best = i; } }
+                foreach (int ei in map.nodeEdges[best])
+                {
+                    var e = map.edges[ei];
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        var sb = new StringBuilder();
+                        for (float d = 0f; d <= 40f; d += 10f) { float s = e.a == best ? d : e.length - d; if (s < 0f || s > e.length) continue; sb.AppendFormat(inv, " d{0:0}: plan {1:0.00} / survey {2:0.00}", d, CityMeshes.PlannedWalkW(map, e, side, s), CityMeshes.SurveyAtForTools(map, e, side, s)); }
+                        log.AppendLine(string.Format(inv, "  n{0} arm e{1} ({2}, cls {3}, len {4:0.0}) side {5}: today {6:0.00}, rural {7};{8}", best, ei, e.name, e.cls, e.length, side, CityMeshes.TodayWalkW(map, e, side), CityMeshes.SurveyRuralForTools(map, e), sb));
+                    }
+                }
+                log.AppendLine("WA OK");
+            }
+            catch (Exception ex) { log.AppendLine("WA FAILED " + ex); code = 1; }
+            finally { CityMeshes.ProvHook = null; UnityEngine.Object.DestroyImmediate(go); }
+            File.WriteAllText(outPath, log.ToString());
+            if (Application.isBatchMode) EditorApplication.Exit(code);
+        }
+
         public static void Run()
         {
             int code = 0; var inv = CultureInfo.InvariantCulture; var log = new StringBuilder();

@@ -115,7 +115,7 @@ namespace PSXRacing.EditorTools
                 var p = new Vector3(at.x, y + 30f, at.y);
                 player.Body.position = p; player.transform.position = p; mode.world.EnsureRing(p, 1);
                 for (int i = 0; i < 30; i++) yield return null;
-                var past = new Dictionary<int, float>(); var worstWhere = new Dictionary<int, string>(); var stoppedNear = new HashSet<int>(); var pulled = new HashSet<int>(); var lastD = new Dictionary<int, float>(); var crossed = new Dictionary<int, string>();
+                var past = new Dictionary<int, float>(); var worstWhere = new Dictionary<int, string>(); var stoppedNear = new HashSet<int>(); var pulled = new HashSet<int>(); var lastD = new Dictionary<int, float>(); var crossed = new Dictionary<int, string>(); var greenPast = new Dictionary<int, string>();
                 int samples = 0;
                 float t0 = Time.time;
                 while (Time.time - t0 < secs)
@@ -138,7 +138,11 @@ namespace PSXRacing.EditorTools
                             // (INTEG-2) the moment its front crosses the bar: speed, the signal, its state
                             if (lastD.TryGetValue(c.id, out float ld) && ld < 0f && d >= 0f) crossed[c.id] = string.Format(inv, "crossed the bar at {0:0.0} m/s on {1} ({2})", c.speed, CitySignals.AspectNow(a), DotCarState(traffic, c.id, CitySignals.AspectNow(a).ToString()));
                             lastD[c.id] = d;
-                            if (c.speed < 0.3f)
+                            // (INTEG-3) the gate counts a car standing past its bar on RED or AMBER only (a car crawling past
+                            // it on a green is moving through: logged apart as an open item, not a stop-line fault)
+                            bool held = CitySignals.AspectNow(a) != CitySignals.Aspect.Green;
+                            if (c.speed < 0.3f && !held && d > 0.5f && !greenPast.ContainsKey(c.id)) greenPast[c.id] = string.Format(inv, "car {0} on e{1} {2:0.00} m past on GREEN at {3:0.0} m/s", c.id, a.edge, d, c.speed);
+                            if (c.speed < 0.3f && held)
                             {
                                 stoppedNear.Add(c.id);
                                 if (!past.TryGetValue(c.id, out float m) || d > m) { past[c.id] = d; if (d > 0.5f) worstWhere[c.id] = $"car {c.id} on e{a.edge} (approach sStop {a.sStop:0.0}, car s {c.s:0.0}, lane lat {c.lat:0.0}, speed {c.speed:0.0}; {DotCarState(traffic, c.id, CitySignals.AspectNow(a).ToString())})"; }
@@ -152,6 +156,7 @@ namespace PSXRacing.EditorTools
                 int cw = 0; foreach (var c in CitySignals.Crosswalks(map, trims)) if (c.junction == j.id) cw++;
                 bool ok = over == 0;
                 foreach (var kv in worstWhere) { L.AppendLine("      past the line: " + kv.Value + string.Format(inv, ", {0:0.00} m", past[kv.Key])); if (crossed.TryGetValue(kv.Key, out var cs)) L.AppendLine("        " + cs); }
+                foreach (var gp in greenPast.Values) L.AppendLine("      open (not gated): " + gp);
                 if (!ok) DotPlayCheck.failures++;
                 L.AppendLine(string.Format(inv, "  {0} j{1} at ({2:0},{3:0}), {4} approaches, {5} crosswalks: {6} samples over {7:0} s; {8} cars stopped within 30 m of a line, {9} of them pulled away; the furthest a stopped car's front stood past its line {10:0.00} m; {11} stopped past it by over 0.5 m",
                     ok ? "ok  " : "FAIL", j.id, at.x, at.y, j.approaches.Count, cw, samples, secs, stoppedNear.Count, pulled.Count, past.Count > 0 ? worst : float.NaN, over));
