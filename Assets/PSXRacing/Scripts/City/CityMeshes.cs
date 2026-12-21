@@ -4854,6 +4854,7 @@ namespace PSXRacing.City
                     var mid = e.PointAt((A.s + B.s) * 0.5f);
                     bool mine = mid.x >= min.x && mid.x < max.x && mid.y >= min.y && mid.y < max.y;
                     if (!mine) { sincePier += B.s - A.s; if (LineFix4On && LineFixWeldOn) LfGhostSpan(map, trims, tm, e, i, n, min, max); continue; }   // (LINEFIX-4) the next tile's row at the border
+                    if (LineFix4On && LineFixWeldOn && (i == 1 || i == n - 1)) LfGhostFan(map, trims, tm, e, i, n, min, max);   // ...and the corners a slab of the next tile has on this road's mouth
 
                     // Per SPAN, not per edge: a road that climbs onto a
                     // viaduct halfway along is asphalt up to the abutment and

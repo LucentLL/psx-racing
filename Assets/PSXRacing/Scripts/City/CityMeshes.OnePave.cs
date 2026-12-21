@@ -274,7 +274,13 @@ namespace PSXRacing.City
             opSheets.Clear();
             for (int s = 0; s < (int)Slot.COUNT; s++) if (RoadSlot(s, out _, out _) && buckets[s].t.Count > 0) opSheets.Add(buckets[s]);
             if (opSheets.Count > 0)
-                for (int pass = 0; pass < 3; pass++) { OpPasses++; if (OnePaveWeldPass(pass == 0) == 0) break; }
+            {
+                // (LINEFIX-4) until nothing is left to cut (a triangle takes one side a pass: three were not enough beside a slab cut
+                // by painted lines), and only then the edges still open that stand a crack apart from one facing them
+                bool lf4 = LineFix4On && !OnePaveOn; lfZipNow = false;
+                for (int pass = 0; pass < (lf4 ? 8 : 3); pass++) { OpPasses++; if (OnePaveWeldPass(pass == 0) == 0) break; }
+                if (lf4) { lfZipNow = true; for (int pass = 0; pass < 5; pass++) { OpPasses++; if (OnePaveWeldPass(pass == 0) == 0) break; } lfZipNow = false; }
+            }
             OpMs = sw.Elapsed.TotalMilliseconds;
             OpTotalSplits += OpSplitTris; OpTotalNewVerts += OpNewVerts; OpTotalSnapped += OpSnapped; OpTotalMs += OpMs; OpTiles++;
         }
@@ -399,7 +405,7 @@ namespace PSXRacing.City
                                 // (LINEFIX-4) up to 3 cm off, where the vertex is the end of an open edge that FACES this one: the crack
                                 // (or the thumb-wide lap) between two sheets laid along each other is closed on one line
                                 bool apart = ex * ex + ez * ez > OpOnEdgeM * OpOnEdgeM, high = Mathf.Abs(A.y + (B.y - A.y) * t - P.y) > OpOnEdgeYM;
-                                if ((apart || high) && !(lf4 && LfZips(id, nReal, lfN, ex, ez, A.y + (B.y - A.y) * t - P.y, t * len, (1f - t) * len, A, B, bk.v[i2], P))) continue;
+                                if ((apart || high) && !(lfZipNow && LfZips(id, nReal, lfN, ex, ez, A.y + (B.y - A.y) * t - P.y, t * len, (1f - t) * len, A, B, bk.v[i2], P))) continue;
                                 opCuts.Add((t, id));
                             }
                         }

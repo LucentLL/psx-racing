@@ -337,6 +337,33 @@ namespace PSXRacing.City
             lfGhost.AddRange(lfGhostBucket.v); LineFixGhosts++;
         }
 
+        /// <summary>The other way round: this tile draws a road's last span, the junction slab it meets belongs to the next tile,
+        /// and that slab is cut at the lines painted across it (ThroughLines): their ends on this road's mouth, for the weld.</summary>
+        static void LfGhostFan(CityMap map, Trims trims, TileMeshes tm, CityMap.Edge e, int i, int n, Vector2 min, Vector2 max)
+        {
+            for (int end = 0; end < 2; end++)
+            {
+                if (end == 0 ? i != 1 : i != n - 1) continue;
+                int node = end == 0 ? e.a : e.b; if (node < 0 || !trims.patch[node]) continue;
+                int key = FanKey(trims, node); var kp = map.nodes[key];
+                if (kp.x >= min.x && kp.x < max.x && kp.y >= min.y && kp.y < max.y) continue;   // this tile's own slab: the weld sees it
+                var S = sections[end == 0 ? 0 : n - 1]; var d = new Vector2(S.R.x - S.L.x, S.R.z - S.L.z); float l2 = d.sqrMagnitude; if (l2 < 0.01f) continue;
+                if (ThroughLines(map, trims, key, tm.origin, false))
+                    foreach (var s in throughStrips)
+                        for (int q = 0; q < 2; q++)
+                        {
+                            int j = q == 0 ? 0 : s.c.Count - 1; if (j < 0) continue;
+                            for (int sg = -1; sg <= 1; sg += 2)
+                            {
+                                var p = s.c[j] + s.n[j] * (s.half * sg); var r = new Vector2(p.x - S.L.x, p.y - S.L.z); float t = Vector2.Dot(r, d) / l2;
+                                if (t <= 0f || t >= 1f || (r - d * t).sqrMagnitude > OpOnEdgeM * OpOnEdgeM) continue;
+                                lfGhost.Add(new Vector3(p.x, Mathf.Lerp(S.L.y, S.R.y, t), p.y)); LineFixGhosts++;
+                            }
+                        }
+                ReleaseStrips();
+            }
+        }
+
         /// <summary>10. THE CRACKS THE WELD LEFT. Two corners up to 2.5 mm apart are one point (it was 0.5 mm; a strip under a
         /// millimetre is not laid, an edge line's inner side stands 2 mm off its neighbour's: corners 1 to 2 mm apart were
         /// neither one point nor far enough apart to cut the other edge). And two sheets laid ALONG each other from their own
@@ -344,6 +371,7 @@ namespace PSXRacing.City
         /// width between their corners: an open edge is cut at a corner of an open edge facing it up to 3 cm off and drawn to
         /// it, so both sheets end on one line. No corner a painted line is laid from moves by more than 2.5 mm.</summary>
         const float Lf4SameM = 0.0025f, Lf4ZipM = 0.03f, Lf4ZipYM = 0.015f;
+        static bool lfZipNow;
         static Vector2[] lfN1 = new Vector2[1 << 15], lfN2 = new Vector2[1 << 15];
         /// <summary>Open edges drawn to a corner more than 3 mm off since the editor started (tools).</summary>
         public static long LineFixZips;
@@ -365,9 +393,10 @@ namespace PSXRacing.City
             LineFixZips++; return true;
         }
 
-        /// <summary>11. PAVEMENT LAID TWICE. The gap between a divided road's carriageways before a stop bar is paved from each
-        /// carriageway's edge to the other's (DOT-3, DotPaveSection), so both laid the same piece: 1,340 m2 in a sixteenth of the
-        /// city. A piece whose middle and corners all lie on pieces this tile laid already is not laid again.</summary>
+        /// <summary>11. PAVEMENT LAID TWICE. The gap between a divided road's carriageways before a stop bar (DOT-3, DotPaveSection)
+        /// was laid by every tile within 30 m of it, and from each carriageway's edge to the other's: 2,300 m2 of sheet on sheet
+        /// in a sixteenth of the city. A piece is laid by the tile its middle is in, and not where pieces already lie under its
+        /// middle and corners.</summary>
         static readonly List<(Vector3 a, Vector3 b, Vector3 c)> lfDot = new List<(Vector3, Vector3, Vector3)>(64);
         public static long LineFixDotTwice;
         static bool LfDotLaid(Vector3 a, Vector3 b, Vector3 c)
