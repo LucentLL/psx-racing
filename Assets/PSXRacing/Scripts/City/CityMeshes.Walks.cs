@@ -1928,6 +1928,7 @@ namespace PSXRacing.City
             {
                 var e = map.edges[packed >> 12];
                 if (!WalkEdge(map, e) || Cs3Residential(map, e)) continue;   // (curbs 3) a house street's frontage is lawn
+                if (SurveyNoWalkRun(map, e)) continue;   // (INTEG-3) the walk plan: no walk on either side, no frontage
                 int seg = packed & 0xFFF;
                 if (seg + 1 >= e.pts.Length) continue;
                 Vector2 a = e.pts[seg], b = e.pts[seg + 1], ab = b - a;
