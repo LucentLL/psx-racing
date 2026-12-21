@@ -116,7 +116,7 @@ namespace PSXRacing.City
             EnsureJcl(map);   // Five Points round 4: short links inside a junction complex
             EnsureStrips(map, t);   // round J (J3): a split signalised junction's inner roads
             Marks.Clear();
-            MarkStats = new MarkTally();
+            MarkStats = new MarkTally(); DotStripCrosswalksKept = 0;
             if (!MarksOn || map == null || t == null) return;
             var sw = System.Diagnostics.Stopwatch.StartNew();
             foreach (var z in Zones) ZoneMarks(map, t, z);
@@ -136,7 +136,12 @@ namespace PSXRacing.City
             // round J (J3): a split junction's inner road is inside the box - no arrow, no lane-use line on it
             if (strip != null)
                 for (int i = 0; i < strip.Length; i++)
-                    if (strip[i] && Marks.TryGetValue(i, out var sl)) { StripMarksDropped += sl.Count; Marks.Remove(i); }
+                    if (strip[i] && Marks.TryGetValue(i, out var sl))
+                    {
+                        // DOT-1: a signal arm's crosswalk (and its lines' stop at the bar) stays - its stop bar stands behind it
+                        if (DotMarksOn) { int k0 = sl.Count; sl.RemoveAll(m => m.what != "crosswalk"); StripMarksDropped += k0 - sl.Count; DotStripCrosswalksKept += sl.Count > 0 ? 1 : 0; if (sl.Count == 0) Marks.Remove(i); }
+                        else { StripMarksDropped += sl.Count; Marks.Remove(i); }
+                    }
             MarkStats.buildMs = (float)sw.Elapsed.TotalMilliseconds;
             MarkStats.partsMs = $"zones {t0:0} / mouths {t1 - t0:0} / turn-only {t2 - t1:0} / yields {MarkStats.buildMs - t2:0} ms";
             Debug.Log($"[City] lane-use paint (L6): {MarkStats.auxZones} aux lanes dotted ({MarkStats.auxM:0} m), {MarkStats.goreZones} gores white to their nose, " +

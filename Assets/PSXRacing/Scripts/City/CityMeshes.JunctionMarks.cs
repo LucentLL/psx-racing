@@ -299,6 +299,8 @@ namespace PSXRacing.City
         /// (DOT-1 round end: the two-line glyph did not draw on the ribbon in the frames - n16227's west arm - so every
         /// crosswalk is the ladder, as the real ones in the sample are; PSX_CITY_DOTTWOLINES=1 tries the two lines.)
         static readonly bool DotTwoLinesOn = System.Environment.GetEnvironmentVariable("PSX_CITY_DOTTWOLINES") == "1";
+        /// <summary>DOT-1: crosswalks kept on a split junction's inner roads (their other marks go, as before).</summary>
+        public static int DotStripCrosswalksKept;
         static bool DotTwoLines(CityMap.Edge e) => DotMarksOn && DotTwoLinesOn && e.cls < 2;
 
         /// <summary>DOT-1: the fan (junction patch) polygons of these nodes, plan x/z, with which sides are kerbs
