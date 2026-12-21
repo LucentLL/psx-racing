@@ -59,7 +59,7 @@ namespace PSXRacing.City
 
         static int SpK(int kind) => kind >= 0 && kind <= 5 ? kind : 6;
         public static string SpKindOf(int kind) => SpKindName[SpK(kind)];
-        static void SpBegin() { SpFallback.Clear(); System.Array.Clear(SpTaken, 0, SpTaken.Length); SpMs = 0; SpFillMs = 0; SpAtEdge = 0; SpCapped = 0; SpCapRelaxed = 0; SpJogs = 0; SpOrderFixed = 0; SpClusters = 0; SpJogMax = 0f; spCapFor = null; SpDiag.Clear(); SpOpenPairs.Clear(); SpExample.Clear(); SpWhy.Clear(); SpClusterWhy.Clear(); SpInfo.Clear(); }
+        static void SpBegin() { SpFallback.Clear(); System.Array.Clear(SpTaken, 0, SpTaken.Length); SpMs = 0; SpFillMs = 0; SpAtEdge = 0; SpCapped = 0; SpCapRelaxed = 0; SpJogs = 0; SpOrderFixed = 0; SpClusters = 0; SpBeyond = 0; SpWedgeOut = 0; SpDividedOk = 0; SpRoomOut = 0; SpJogMax = 0f; spCapFor = null; SpDiag.Clear(); SpOpenPairs.Clear(); SpExample.Clear(); SpWhy.Clear(); SpClusterWhy.Clear(); SpInfo.Clear(); }
         static void SpFall(int kind, string why) { string k = SpKindName[SpK(kind)] + ": " + why; SpFallback.TryGetValue(k, out int c); SpFallback[k] = c + 1; }
         static void SpDropped(JunctionSurfaces.Built b, string why) { SpWhy[b.ownerNode] = why; SpTaken[SpK(b.surveyKind)]--; SpFall(b.surveyKind, why); SpInfo.Remove(b.ownerNode); if (SpDiagNodes.Contains(b.ownerNode)) SpDiag[b.ownerNode] = (SpDiag.TryGetValue(b.ownerNode, out var d0) ? d0 : "") + "  DROPPED: " + why + "\n"; string ek = SpKindOf(b.surveyKind) + ": " + why; SpExample.TryGetValue(ek, out var ex0); if (ex0 == null || ex0.Length < 40) SpExample[ek] = (ex0 == null ? "" : ex0 + " ") + "n" + b.ownerNode; }
         static void SpReport(System.Text.StringBuilder s)
@@ -133,7 +133,7 @@ namespace PSXRacing.City
             }
         }
         static Trims spCapFor; static readonly Dictionary<long, float> spCap = new Dictionary<long, float>();
-        public static int SpCapped, SpCapRelaxed, SpJogs, SpOrderFixed, SpClusters; public static float SpJogMax;
+        public static int SpCapped, SpCapRelaxed, SpJogs, SpOrderFixed, SpClusters, SpBeyond, SpWedgeOut, SpDividedOk, SpRoomOut; public static float SpJogMax;
         static void SpCapPut(CityMap.Edge e, bool atA, float d) { if (d < 0f || d > 60f) return; long key = ((long)e.index << 1) | (atA ? 0L : 1L); if (!spCap.TryGetValue(key, out float o) || d < o) spCap[key] = d; }
         static void SpCapEnsure(CityMap map, Trims t)
         {
@@ -166,7 +166,12 @@ namespace PSXRacing.City
             var tr = JoTruthSource?.Invoke(n);
             int kind = tr != null ? tr.kind : -1;
             JunctionSurfaces.Built b = null; string why;
-            try { b = SpSolve(map, t, n, tr, out why); }
+            try
+            {
+                b = SpSolve(map, t, n, tr, out why);
+                // (PATCH-4) no row clear inside the survey's disc: try again with the rows allowed beyond it (county_walks)
+                if (b == null && why != null && why.StartsWith("no row clear")) { var b2 = SpSolve(map, t, n, tr, out string why2, true); if (b2 != null) { b = b2; SpBeyond++; if (SpInfo.TryGetValue(n, out var i0)) SpInfo[n] = "[BEYOND THE DISC] " + i0; } else why = why2 + " (rows beyond the disc tried)"; }
+            }
             catch (System.Exception ex) { why = "exception " + ex.GetType().Name; if (SpLogOn) Debug.LogException(ex); }
             SpMs += sw.Elapsed.TotalMilliseconds;
             if (b == null && t.ClusterOfNode(n) != null) { SpClusterWhy.TryGetValue(why ?? "?", out int cw); SpClusterWhy[why ?? "?"] = cw + 1; }
@@ -206,7 +211,7 @@ namespace PSXRacing.City
         static float SpCross(Vector2 a, Vector2 b) => a.x * b.y - a.y * b.x;
         static float SpArea(List<Vector2> p) { float s = 0f; for (int i = 0; i < p.Count; i++) { var a = p[i]; var b = p[(i + 1) % p.Count]; s += a.x * b.y - b.x * a.y; } return 0.5f * s; }
 
-        static JunctionSurfaces.Built SpSolve(CityMap map, Trims t, int n, TruthRings tr, out string why)
+        static JunctionSurfaces.Built SpSolve(CityMap map, Trims t, int n, TruthRings tr, out string why, bool beyond = false)
         {
             why = null;
             if (tr == null) { why = "no survey record"; return null; }
@@ -257,7 +262,7 @@ namespace PSXRacing.City
             float St = JunctionOutline.Step;
             int steadyK = Mathf.RoundToInt(SpSteadyM / St);
             // per arm and station: the surveyed edges left and right of its line
-            bool pcwk = SwdLoad(map);
+            bool pcwk = beyond && SwdLoad(map);
             var hl = new SpHit[na][]; var hr = new SpHit[na][];
             var nl = new Vector2[na][];
             for (int i = 0; i < na; i++)
@@ -340,6 +345,7 @@ namespace PSXRacing.City
                     shared[i] = valid >= 4 && valid2 >= 4 && (parted == 0 || parted2 == 0);
                 }
             for (int i = 0; i < na; i++) if (shared[i] && shared[(i + 1) % na]) { why = "three arms share one pavement inside the disc"; return null; }
+            var dividedPair = new bool[na];
             // (PATCH-2) a divided road's two one-way carriageways are not a fork sharing its pavement: their median and lanes are the
             // map's (n1555, n8338, n11932, n762 grew game pavement the survey lacks): the node stays on the old builder
             for (int i = 0; i < na; i++)
@@ -357,7 +363,7 @@ namespace PSXRacing.City
                     var mid = (OutDir(ea, NodeOf(ea)) + OutDir(eb, NodeOf(eb))).normalized;
                     if (!ec.oneway && Vector2.Dot(OutDir(ec, NodeOf(ec)), mid) < -0.7f) divided = false;
                 }
-                if (divided) { why = "a divided road's two carriageways share the pavement inside the disc"; return null; }
+                if (divided) dividedPair[i] = true;
             }
             for (int i = 0; i < na; i++) System.Array.Clear(clr[i], 0, clr[i].Length);
             var rowK = new int[na]; var nbL = new int[na]; var nbR = new int[na];
@@ -433,22 +439,66 @@ namespace PSXRacing.City
                     var outw = ((arms[i].C[Mathf.Min(k + 4, arms[i].C.Count - 1)] - arms[i].C[k]) + (arms[j].C[Mathf.Min(k + 4, arms[j].C.Count - 1)] - arms[j].C[k])).normalized;
                     var q = mid + outw * 2f;
                     bool paved = JunctionOutline.InPoly(outer, q); for (int r = 1; r < rings.Count && paved; r++) if (JunctionOutline.InPoly(rings[r], q)) paved = false;
-                    if (paved) { why = "a shared pair's ribbons part at their rows over surveyed pavement (an unpaved wedge beyond)"; return null; }
+                    if (paved)
+                    {
+                        // (PATCH-4) THE PATCH REACHES TO WHERE THE TWO ROADS PART: both rows move out to the survey's gore nose (the
+                        // wedge beyond them unpaved in the survey) and the patch paves the surveyed wedge between them
+                        // the last station out from the row where the survey still paves straight across between the two ribbons
+                        // (inside the disc: its polygon; beyond it: county_walks' edges on the pair's inner sides reaching the other ribbon)
+                        int lim = Mathf.Min(maxOk[i], maxOk[j]), last = -1;
+                        // 1 paved across, 0 not (the nose), -1 unknown (no data there)
+                        int Across(int q)
+                        {
+                            var A = arms[i].L[q]; var B = arms[j].R[q];
+                            if (A.magnitude < disc - 0.5f && B.magnitude < disc - 0.5f) return SpChordPaved(outer, rings, A, B) ? 1 : 0;
+                            var h1 = hl[i][q]; var h2 = hr[j][q];
+                            if (!h1.ok || !h2.ok || h1.ring != -1 || h2.ring != -1) return -1;
+                            float gap = (B - A).magnitude;
+                            return h1.d - (A - arms[i].C[q]).magnitude >= gap - 0.3f && h2.d - (B - arms[j].C[q]).magnitude >= gap - 0.3f ? 1 : 0;
+                        }
+                        for (int kk = k + 1; kk <= lim; kk++)
+                        {
+                            if (Across(kk) != 1) break;
+                            if (!clearMemoOk(i, kk) || !clearMemoOk(j, kk)) continue;
+                            if (SpSegX(arms[i].R[kk], arms[i].L[kk], arms[j].R[kk], arms[j].L[kk])) continue;
+                            last = kk;
+                        }
+                        // the wedge must close within 3 m beyond that station (the nose), else the rows would leave surveyed pavement unpaved
+                        bool closes = last >= 0;
+                        if (closes) { int q3 = Mathf.Min(last + Mathf.RoundToInt(3f / St), arms[i].C.Count - 1, arms[j].C.Count - 1); bool anyOpen = false; for (int qq = last + 1; qq <= q3; qq++) { int ax = Across(qq); if (ax == 0) { anyOpen = true; break; } if (ax < 0) break; } closes = anyOpen; }
+                        if (!closes || last < 0) { why = "a shared pair's ribbons part at their rows over surveyed pavement (an unpaved wedge beyond)"; return null; }
+                        rowK[i] = rowK[j] = last; SpWedgeOut++; info.Append("[WEDGE TO NOSE] ");
+                    }
                 }
             }
+            // (PATCH-4) a divided road's carriageways are a shared pair where the survey paves straight across between their rows
+            // (no median nose inside them); a median reaching inside the rows is the map's island (n1555): the old builder keeps it
+            for (int i = 0; i < na; i++)
+                if (dividedPair[i])
+                {
+                    int j = (i + 1) % na, k = rowK[i];
+                    if (!SpChordPaved(outer, rings, arms[i].L[k], arms[j].R[k])) { why = "a divided road's median reaches inside the rows"; return null; }
+                    SpDividedOk++; info.Append("[DIVIDED PAIR] ");
+                }
             bool clearMemoOk(int i, int k) => hl[i][k].ok && hr[i][k].ok && Clear(i, k);
             for (int i = 0; i < na; i++) if (edgeRow[i]) SpAtEdge++;
             // the blends: back from the row while the surveyed edge on that side is the arm's own (clear, on the outer ring)
             int maxNb = Mathf.RoundToInt(SpBlendM / St);
+            if (pcwk) for (int i = 0; i < na; i++) for (int k = 1; k < hl[i].Length; k++)
+            {   // a station at the disc's edge takes its neighbours' edge (straight between them)
+                if (!hl[i][k].ok) { int a0 = k - 1, b0 = k + 1; while (b0 < hl[i].Length && !hl[i][b0].ok && b0 - k < 5) b0++; if (hl[i][a0].ok && b0 < hl[i].Length && hl[i][b0].ok) { float w = (k - a0) / (float)(b0 - a0); hl[i][k] = new SpHit { ok = true, ring = -1, d = Mathf.Lerp(hl[i][a0].d, hl[i][b0].d, w), p = arms[i].C[k] + nl[i][k] * Mathf.Lerp(hl[i][a0].d, hl[i][b0].d, w) }; } }
+                if (!hr[i][k].ok) { int a0 = k - 1, b0 = k + 1; while (b0 < hr[i].Length && !hr[i][b0].ok && b0 - k < 5) b0++; if (hr[i][a0].ok && b0 < hr[i].Length && hr[i][b0].ok) { float w = (k - a0) / (float)(b0 - a0); hr[i][k] = new SpHit { ok = true, ring = -1, d = Mathf.Lerp(hr[i][a0].d, hr[i][b0].d, w), p = arms[i].C[k] - nl[i][k] * Mathf.Lerp(hr[i][a0].d, hr[i][b0].d, w) }; } }
+            }
             int Blend(int i, bool left)
             {
                 int k0 = rowK[i], nb = 0;
                 for (int k = k0 - 1; k >= 0 && nb < maxNb; k--)
                 {
                     var h = left ? hl[i][k] : hr[i][k];
+                    if (!h.ok && pcwk && (arms[i].C[k].magnitude > disc - 2f) && (arms[i].C[k].magnitude < disc + 1f)) { nb++; continue; }   // the disc's edge (no edge read there)
                     if (!h.ok || (h.ring != 0 && h.ring != -1)) break;
                     var hn = left ? hl[i][k + 1] : hr[i][k + 1];
-                    if (hn.ok && Mathf.Abs(h.d - hn.d) > 0.75f) break;   // the edge jumps: another road's mouth, not this arm's side
+                    if (hn.ok && hn.ring == h.ring && Mathf.Abs(h.d - hn.d) > 0.75f) break;   // the edge jumps: another road's mouth, not this arm's side
                     bool into = false; for (int j = 0; j < na && !into; j++) if (j != i) into = CrossesArm(arms[i].C[k], h.p, j);
                     if (into) break;
                     nb++;
@@ -460,6 +510,20 @@ namespace PSXRacing.City
                 var a = arms[i]; int found = rowK[i];
                 nbL[i] = shared[i] ? 0 : Blend(i, true);
                 nbR[i] = shared[(i - 1 + na) % na] ? 0 : Blend(i, false);
+                // (PATCH-4) NO ROOM TO BLEND: the row moves out (while clear) until each free side has 1 m of its own edge to blend
+                // over or meets its ribbon within 1 m (a drive's mouth just inside the row, n-many)
+                bool Tight(int k, int nbl, int nbr) => (!shared[i] && nbl < 2 && (hl[i][k].p - a.L[k]).magnitude > 1f) || (!shared[(i - 1 + na) % na] && nbr < 2 && (hr[i][k].p - a.R[k]).magnitude > 1f);
+                if (Tight(found, nbL[i], nbR[i]) && !shared[i] && !shared[(i - 1 + na) % na])
+                {
+                    for (int k2 = found + 1; k2 <= maxOk[i]; k2++)
+                    {
+                        if (!clearMemoOk(i, k2)) continue;
+                        rowK[i] = k2; int l2 = Blend(i, true), r2 = Blend(i, false);
+                        if (!Tight(k2, l2, r2)) { found = k2; nbL[i] = l2; nbR[i] = r2; SpRoomOut++; break; }
+                        rowK[i] = found;
+                    }
+                    rowK[i] = found;
+                }
                 // no room to blend (a row at a stop line close to the node): the surveyed edge meets the row's end square, at most 1 m out
                 if (!shared[i] && nbL[i] < 2) { nbL[i] = 0; float jg = (hl[i][found].p - a.L[found]).magnitude; if (jg > 1f) { why = "no room to blend before a row, and the survey is over 1 m off the ribbon there"; return null; } SpJogs++; SpJogMax = Mathf.Max(SpJogMax, jg); }
                 if (!shared[(i - 1 + na) % na] && nbR[i] < 2) { nbR[i] = 0; float jg = (hr[i][found].p - a.R[found]).magnitude; if (jg > 1f) { why = "no room to blend before a row, and the survey is over 1 m off the ribbon there"; return null; } SpJogs++; SpJogMax = Mathf.Max(SpJogMax, jg); }
@@ -494,7 +558,7 @@ namespace PSXRacing.City
             var seq = new List<float>(); float loop = 0f;
             var eL = new int[na]; var eR = new int[na];
             // the station where a side's run of hits (back from k) first lies on the survey's own ring
-            int Entry(SpHit[] h, int k) { for (int q = k; q >= 0; q--) { if (!h[q].ok) return -1; if (h[q].ring == 0) return q; } return -1; }
+            int Entry(SpHit[] h, int k) { int miss = 0; for (int q = k; q >= 0; q--) { if (!h[q].ok) { if (!pcwk || ++miss > 4) return -1; continue; } if (h[q].ring == 0) return q; } return -1; }
             // (PATCH-4) OUT OF ORDER: a blend reaching back toward the node can read the edge of another arm's mouth; the
             // blends are shortened (halved, then a square meet of at most 1 m) until the edges read round the arms in order
             for (int attempt = 0; attempt < 4; attempt++)
@@ -541,7 +605,7 @@ namespace PSXRacing.City
                     float w = (k - (k0 - nb)) / (float)nb;
                     ring.Add(Vector2.Lerp(hl[i][k].p, a.L[k], w));
                 }
-                for (int k = k0 - nb - 1; k > eL[i]; k--) ring.Add(hl[i][k].p);   // (beyond the disc: county_walks' edge)
+                for (int k = k0 - nb - 1; k > eL[i]; k--) if (hl[i][k].ok) ring.Add(hl[i][k].p);   // (beyond the disc: county_walks' edge)
                 // the survey's own edge round the corner
                 var hs = hl[i][eL[i]]; var he = hr[j][eR[j]];
                 float run = Fwd(Pos(hs), Pos(he));
@@ -559,7 +623,7 @@ namespace PSXRacing.City
                 }
                 // out along arm j's right onto its ribbon's border
                 int k1 = rowK[j], nb1 = nbR[j];
-                for (int k = eR[j] + 1; k < k1 - nb1; k++) ring.Add(hr[j][k].p);
+                for (int k = eR[j] + 1; k < k1 - nb1; k++) if (hr[j][k].ok) ring.Add(hr[j][k].p);
                 for (int k = k1 - nb1; k < k1; k++)
                 {
                     float w = (k - (k1 - nb1)) / (float)nb1;
@@ -602,6 +666,7 @@ namespace PSXRacing.City
                 var lo = origin + res.outline[0]; var hi = lo; foreach (var q in res.outline) { lo = Vector2.Min(lo, q + origin); hi = Vector2.Max(hi, q + origin); }
                 var segs = new HashSet<int>(); map.EdgeSegsInRect(lo, hi, segs);
                 var armSet = new HashSet<int>(); foreach (var a in arms) armSet.Add(a.id);
+                foreach (int mm in cset) foreach (int ei in map.nodeEdges[mm]) { var e0 = map.edges[ei]; if (cset.Contains(e0.a) && cset.Contains(e0.b)) armSet.Add(ei); }   // a cluster's own links
                 foreach (int packed in segs)
                 {
                     int ei = packed >> 12; if (armSet.Contains(ei)) continue;
@@ -619,7 +684,7 @@ namespace PSXRacing.City
             var bt = new JunctionSurfaces.Built { name = "survey n" + n, rule = true, survey = true, surveyKind = tr.kind, ownerNode = n, origin = origin, res = res, mainNode = n };
             foreach (int mm in cset) bt.nodes.Add(mm);
             foreach (int mm in cset) foreach (int ei in map.nodeEdges[mm]) { var e = map.edges[ei]; if (e.a != e.b && cset.Contains(e.a) && cset.Contains(e.b)) bt.inside.Add(ei); }
-            if (cset.Count > 1) SpClusters++;
+            if (cset.Count > 1) { SpClusters++; info.Insert(0, $"[CLUSTER of {cset.Count}] "); }
             float widest = 0f;
             for (int i = 0; i < na; i++)
             {
@@ -714,9 +779,18 @@ namespace PSXRacing.City
                 var lay = LineModel.LayoutOf(e);
                 int slot = (int)SlotOf(e.profile, SurfaceOf(e, false));
                 float dirS = fromA ? -1f : 1f;   // travel: from the row toward the node
+                // (PATCH-4) a side the arm shares with its neighbour (a fork, a divided road's carriageways to the nose) has no
+                // outline for SpEdgeLines to follow: its edge line is carried from the row like the others (n10537's yellow)
+                bool shL = false, shR = false;
+                foreach (var b2 in js.res.arms) { if (SpOpenPairs.Contains(((long)a.id << 32) | (uint)b2.id)) shL = true; if (SpOpenPairs.Contains(((long)b2.id << 32) | (uint)a.id)) shR = true; }
                 foreach (var la in spCarry)
                 {
-                    byte kd = lay.kind[la.k]; if (kd == LineModel.KEdgeP || kd == LineModel.KEdgeM) continue;
+                    byte kd = lay.kind[la.k];
+                    if (kd == LineModel.KEdgeP || kd == LineModel.KEdgeM)
+                    {
+                        bool armLeft = fromA ? la.lat > 0f : la.lat < 0f;
+                        if (!(armLeft ? shL : shR)) continue;
+                    }
                     var st = throughPool.Count > 0 ? throughPool.Pop() : new ThroughStrip();
                     float PH = lay.half; st.half = PH; st.slot = slot;
                     float srcM = lay.srcM[la.k]; st.uR = (srcM + PH) / lay.W; st.uL = (srcM - PH) / lay.W;
@@ -967,6 +1041,19 @@ namespace PSXRacing.City
             float ra = js.rowOf.TryGetValue(A.id, out float x1) ? x1 : 0f, rb = js.rowOf.TryGetValue(B.id, out float x2) ? x2 : 0f;
             float wa = PlannedWalkW(map, ea, A.fromA ? 1 : -1, A.fromA ? ra : ea.length - ra), wb = PlannedWalkW(map, eb, B.fromA ? -1 : 1, B.fromA ? rb : eb.length - rb);
             return wa < 1f && wb < 1f;   // (PATCH-3) no walk in the plan on either side: grass to the pavement edge, no kerb
+        }
+        static bool SpPavedAt(List<Vector2> outer, List<List<Vector2>> rings, Vector2 q)
+        {
+            if (!JunctionOutline.InPoly(outer, q)) return false;
+            for (int r = 1; r < rings.Count; r++) if (JunctionOutline.InPoly(rings[r], q)) return false;
+            return true;
+        }
+        /// <summary>(PATCH-4) the survey paves the whole chord a-b (sampled every 0.5 m, its ends 0.3 m in).</summary>
+        static bool SpChordPaved(List<Vector2> outer, List<List<Vector2>> rings, Vector2 a, Vector2 b)
+        {
+            float L = (b - a).magnitude; if (L < 0.6f) return true;
+            for (float s = 0.3f; s <= L - 0.3f; s += 0.5f) if (!SpPavedAt(outer, rings, Vector2.Lerp(a, b, s / L))) return false;
+            return true;
         }
         /// <summary>(PATCH-4) county_walks' surveyed pavement edge on edge e at arc s, side +1 left of A->B (NaN: unknown).</summary>
         static float SpPcwk(CityMap.Edge e, float s, int side)

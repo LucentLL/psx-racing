@@ -85,6 +85,9 @@ namespace PSXRacing.EditorTools
         }
 
         const float FcCell = 0.05f; const int FcNMax = 1204;
+        // (PATCH-4) bleed cells by the slot that shows them; f1 cell borders by slot pair (all places of a run)
+        static string FcSlotLabel(int s) => CityMeshes.RoadSlot(s, out int pr, out int su) ? ("road p" + pr + " s" + su) : ("slot " + s + " " + ((CityMeshes.Slot)s).ToString());
+        static readonly Dictionary<int, int> fcBleedSlot = new Dictionary<int, int>(); static readonly Dictionary<long, int> fcF1Pair = new Dictionary<long, int>();
         static float[] fcTop, fcRaised; static int[] fcTriAt, fcComp, fcStack; static byte[] fcLay, fcPaint, fcPaintLow, fcBleed;
         static readonly List<FcTri> fcTris = new List<FcTri>(8192);
         static readonly Dictionary<int, FcTex> fcTex = new Dictionary<int, FcTex>();
@@ -408,7 +411,7 @@ namespace PSXRacing.EditorTools
                 {
                     bool nearPaint = false;
                     for (int dj = -2; dj <= 2 && !nearPaint; dj++) for (int di = -2; di <= 2; di++) if (fcPaint[idx + dj * N + di] != 0) { nearPaint = true; break; }
-                    if (!nearPaint) { bleed++; if (!wI) { wI = true; Where("i", Cx(i), Cz(j)); } }
+                    if (!nearPaint) { bleed++; if (!wI) { wI = true; Where("i", Cx(i), Cz(j)); } int bs0 = fcTris[fcTriAt[idx]].slot; fcBleedSlot.TryGetValue(bs0, out int bc0); fcBleedSlot[bs0] = bc0 + 1; }
                 }
                 float rz = fcRaised[idx];
                 if (!float.IsNaN(rz) && rz - fcTop[idx] >= 0.04f && rz - fcTop[idx] <= 0.6f && i >= 3 && j >= 3 && i < N - 3 && j < N - 3
@@ -425,6 +428,7 @@ namespace PSXRacing.EditorTools
                     int id2 = nb == 0 ? idx + 1 : idx + N; if (fcLay[id2] == 0) continue;
                     int ka = fcTriAt[idx], kb = fcTriAt[id2]; if (ka == kb) continue;
                     var ta = fcTris[ka]; var tb = fcTris[kb];
+                    if (ta.surf != tb.surf && !ta.narrow && !tb.narrow) { long fk = ((long)Mathf.Min(ta.slot, tb.slot) << 32) | (uint)Mathf.Max(ta.slot, tb.slot); fcF1Pair.TryGetValue(fk, out int fc0); fcF1Pair[fk] = fc0 + 1; }
                     if (ta.surf != tb.surf && !ta.narrow && !tb.narrow) f1pts.Add(new Vector2(Cx(i) + (nb == 0 ? c * 0.5f : 0f), Cz(j) + (nb == 1 ? c * 0.5f : 0f)));
                     if (fcPaint[idx] == 0 && fcPaint[id2] == 0 && ta.frame && tb.frame && ta.slot != tb.slot && !ta.narrow && !tb.narrow)
                     {
@@ -904,6 +908,11 @@ namespace PSXRacing.EditorTools
                 foreach (var kv in fcTex.OrderBy(k => k.Key)) if (kv.Value.white + kv.Value.yellow > 0 || kv.Value.w > 1) log.AppendLine($"  slot {kv.Key}: texture {kv.Value.w}x{kv.Value.h}, {kv.Value.white} white and {kv.Value.yellow} yellow texels");
                 log.AppendLine(string.Format(inv, "  the seam weld (PSX_CITY_ONEPAVE): {0} tiles, {1} vertices moved onto another, {2} triangles split, {3} vertices added, {4:0.0} ms a tile", CityMeshes.OpTiles, CityMeshes.OpTotalSnapped, CityMeshes.OpTotalSplits, CityMeshes.OpTotalNewVerts, CityMeshes.OpTiles > 0 ? CityMeshes.OpTotalMs / CityMeshes.OpTiles : 0.0) + string.Format(inv, "; clipped-branch spans in their host's surface {0}, sections of a clipped two-way branch left unpainted {1}", CityMeshes.OpBranchSpans, CityMeshes.OpBranchNoLines));
                 if (fcDump != null) File.WriteAllText(Path.Combine(dir, "fc_dump_" + tag + sfx + ".txt"), fcDump.ToString());
+            {
+                var bsb = new StringBuilder("bleed cells by slot\n"); foreach (var kv in fcBleedSlot.OrderByDescending(k => k.Value)) bsb.Append(kv.Key).Append('\t').Append(FcSlotLabel(kv.Key)).Append('\t').Append(kv.Value).Append('\n');
+                bsb.Append("f1 cell borders by slot pair\n"); foreach (var kv in fcF1Pair.OrderByDescending(k => k.Value).Take(30)) bsb.Append(FcSlotLabel((int)(kv.Key >> 32))).Append(" | ").Append(FcSlotLabel((int)(kv.Key & 0xffffffff))).Append('\t').Append(kv.Value).Append('\n');
+                File.WriteAllText(Path.Combine(dir, "fc_slots_" + tag + sfx + ".txt"), bsb.ToString()); fcBleedSlot.Clear(); fcF1Pair.Clear();
+            }
                 log.AppendLine(string.Format(inv, "  (ROADS-1B reading) open-edge samples read as a lap, not a seam: {0}; line ends whose reason is a kerb beginning beside them: {1}; raised cells excused as a median between twin carriageways: {2}; rail-yard cut: junction-slab triangles kept inside the roads' plan: {3}",
                     fcLapReads, fcKerbReasons, fcMedianCells, CityMeshes.OpYardKeptTris - yard0));
                 log.AppendLine(string.Format(inv, "  cost: {1} tiles built: roads mesh (render + collider) {0} triangles, tile-cache records {2:0.0} MB ({3} not encoded)", fcTriSum, built, fcCacheBytes / 1048576.0, fcCacheFail));

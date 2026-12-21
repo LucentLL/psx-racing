@@ -11,7 +11,7 @@ $ErrorActionPreference = "Stop"
 $county = Join-Path $Baked "county_pavement.bytes"
 if (-not (Test-Path $county)) { Write-Host "FAILED no $county (tools\county-pavement.ps1 -County bakes it)"; exit 1 }
 foreach ($f in "county_pavement.bytes", "county_pavement.bytes.meta") { $p = "$Project\Assets\PSXRacing\Resources\$f"; if (Test-Path $p) { Remove-Item $p -Force; Write-Host "removed from the project's Resources: $f" } }
-$env:PSX_CITY_TRUTH = $county; $env:PSX_SP_PLAN_OUT = Join-Path $Baked "charlotte_patchplan.bytes"; $env:PSX_TILECACHE = "0"
+$env:PSX_CITY_TRUTH = $county; $env:PSX_CITY_TRUTH_WALKS = Join-Path $Baked "county_walks.bytes"; $env:PSX_SP_PLAN_OUT = Join-Path $Baked "charlotte_patchplan.bytes"; $env:PSX_TILECACHE = "0"
 Remove-Item env:PSX_CITY_SURVEYPATCH -ErrorAction SilentlyContinue
 $log = Join-Path $Baked "patchplan_unity.log"
 $p = Start-Process -FilePath $Unity -ArgumentList @('-batchmode', '-projectPath', $Project, '-executeMethod', 'PSXRacing.EditorTools.CityPatchPlan.Write', '-logFile', $log, '-buildTarget', 'StandaloneWindows64', '-psx-mute') -PassThru -WindowStyle Hidden

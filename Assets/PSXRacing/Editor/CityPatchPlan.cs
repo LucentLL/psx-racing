@@ -19,6 +19,7 @@ namespace PSXRacing.EditorTools
     /// </summary>
     public static class CityPatchPlan
     {
+        static string SpTags(int n) { if (!CityMeshes.SpInfo.TryGetValue(n, out var s) || s == null) return ""; var t = new System.Collections.Generic.List<string>(); foreach (var k in new[] { "CLUSTER", "WEDGE TO NOSE", "DIVIDED PAIR", "BEYOND THE DISC" }) if (s.Contains("[" + k)) t.Add(k.Replace(" ", "_")); return string.Join(",", t); }
         public static void Write()
         {
             int code = 0; var log = new StringBuilder();
@@ -40,10 +41,11 @@ namespace PSXRacing.EditorTools
                 Directory.CreateDirectory(Path.GetDirectoryName(outPath));
                 File.WriteAllBytes(outPath, bytes);
                 log.AppendLine($"PLAN {outPath}: {bytes.Length:N0} bytes, {n} patched junctions");
-                { var nl = new StringBuilder("node\tkind\tmembers\tx\tz\n"); foreach (var b in JunctionSurfaces.All) if (b.survey && b.Solved) { var p0 = map.nodes[b.ownerNode]; nl.Append(b.ownerNode).Append('\t').Append(CityMeshes.SpKindOf(b.surveyKind)).Append('\t').Append(b.nodes.Count).Append('\t').Append(p0.x.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)).Append('\t').Append(p0.y.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)).Append('\n'); } File.WriteAllText(Path.Combine(Path.GetDirectoryName(outPath), "patchplan_nodes.tsv"), nl.ToString()); }
+                { var nl = new StringBuilder("node\tkind\tmembers\tx\tz\ttags\n"); foreach (var b in JunctionSurfaces.All) if (b.survey && b.Solved) { var p0 = map.nodes[b.ownerNode]; nl.Append(b.ownerNode).Append('\t').Append(CityMeshes.SpKindOf(b.surveyKind)).Append('\t').Append(b.nodes.Count).Append('\t').Append(p0.x.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)).Append('\t').Append(p0.y.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)).Append('\t').Append(SpTags(b.ownerNode)).Append('\n'); } File.WriteAllText(Path.Combine(Path.GetDirectoryName(outPath), "patchplan_nodes.tsv"), nl.ToString()); }
                 var s = new StringBuilder("patched:"); for (int k = 0; k < CityMeshes.SpTaken.Length; k++) s.Append($" {CityMeshes.SpKindOf(k)} {CityMeshes.SpTaken[k]};");
                 log.AppendLine(s.ToString());
                 foreach (var kv in CityMeshes.SpFallback) log.AppendLine($"  fallback [{kv.Key}] {kv.Value}   e.g. {(CityMeshes.SpExample.TryGetValue(kv.Key, out var ex) ? ex : "")}");
+                log.AppendLine($"  clusters patched {CityMeshes.SpClusters}; rows beyond the disc {CityMeshes.SpBeyond}; out-of-order fixed {CityMeshes.SpOrderFixed}; wedges paved to the nose {CityMeshes.SpWedgeOut}; divided pairs shared {CityMeshes.SpDividedOk}; rows moved out for room to blend {CityMeshes.SpRoomOut}");
                 foreach (var kv in CityMeshes.SpClusterWhy) log.AppendLine($"  cluster owners left: [{kv.Key}] {kv.Value}");
                 // THE PAINT IN THE PATCHES (what the patch draws itself), per kind
                 CityMeshes.EnsureMarks(map, rule);
