@@ -2452,7 +2452,7 @@ namespace PSXRacing.City
             pavedCache.Clear();
             fanStructure.Clear();
             fanPolys.Clear(); outlines.Clear(); ClearSectionCaches(); pavementVersion = -1;
-            cornerKindCache.Clear(); walkEdgeNow = -1; cs2CornerPans.Clear();
+            cornerKindCache.Clear(); walkEdgeNow = -1; cs2CornerPans.Clear(); cs2PanOwn.Clear();
             tileOrigin = tm.origin;
             CityRail.Bind(map, trims, buildings, tileOrigin);   // (city rail 12-04 last pass) the lamps ask whether they stand on the track
 
