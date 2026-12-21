@@ -883,6 +883,8 @@ namespace PSXRacing.EditorTools
                 log.AppendLine(string.Format(inv, "  (ROADS-1B reading) open-edge samples read as a lap, not a seam: {0}; line ends whose reason is a kerb beginning beside them: {1}; raised cells excused as a median between twin carriageways: {2}; rail-yard cut: junction-slab triangles kept inside the roads' plan: {3}",
                     fcLapReads, fcKerbReasons, fcMedianCells, CityMeshes.OpYardKeptTris - yard0));
                 log.AppendLine(string.Format(inv, "  cost: {1} tiles built: roads mesh (render + collider) {0} triangles, tile-cache records {2:0.0} MB ({3} not encoded)", fcTriSum, built, fcCacheBytes / 1048576.0, fcCacheFail));
+                log.AppendLine("  rail yards met (x z kept-triangles): " + string.Join(" | ", CityMeshes.OpYardSpots.Select(v => string.Format(inv, "{0:0} {1:0} {2:0}", v.x, v.y, v.z))));
+                log.AppendLine("  level crossings met (x z): " + string.Join(" | ", CityMeshes.OpCrossSpots.Select(v => string.Format(inv, "{0:0} {1:0}", v.x, v.y))));
                 log.AppendLine("FC OK");
             }
             catch (Exception ex) { log.AppendLine("FC FAILED " + ex); Debug.LogException(ex); code = 1; }
@@ -908,6 +910,8 @@ namespace PSXRacing.EditorTools
                 var byId = FcPlaces(map).ToDictionary(p => p.id);
                 var want = new List<FcPlace>();
                 foreach (var ln in File.ReadAllLines(sample)) { string id = ln.Split('\t', ' ', ',')[0].Trim(); if (byId.TryGetValue(id, out var p)) want.Add(p); }
+                // (ROADS-1B) "@name x z r": a plan view only, anywhere (rail yards, level crossings)
+                foreach (var ln in File.ReadAllLines(sample)) { if (!ln.StartsWith("@")) continue; var q = ln.Substring(1).Split(new[] { '\t', ' ' }, StringSplitOptions.RemoveEmptyEntries); var pp = new FcPlace { id = q[0], kind = "plan", p = new Vector2(float.Parse(q[1], inv), float.Parse(q[2], inv)), r = float.Parse(q[3], inv) }; pp.y = map.NearestRoadPoint(pp.p, 300f, false, out int ye, out float ys, out _) ? map.edges[ye].YAt(ys) : 220f; want.Add(pp); }
                 var nightIds = new HashSet<string>((FcEnv("PSX_FC_NIGHT") ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries));
                 bool ab = FcEnv("PSX_FC_AB") != null;
                 var states = ab ? new[] { true, false } : new[] { was };
@@ -931,6 +935,7 @@ namespace PSXRacing.EditorTools
                         {
                             if (pass >= 1 && !nightIds.Contains(pl.id)) continue;
                             // the eye: on the widest arm (the through road first), 22 m before the place, in the lane that drives to it
+                            if (pl.arms.Count == 0) { if (pass == 0) { world.EnsureRing(new Vector3(pl.p.x, 0f, pl.p.y), 1); Shoot(dir, pl.id + st + "_top", new Vector3(pl.p.x, pl.y + 150f, pl.p.y), Quaternion.Euler(90f, 0f, 0f), pl.r, 1280, 720); world.DropAll(); } continue; }
                             FcArm arm = null; foreach (var a in pl.arms) if (arm == null || (a.through && !arm.through) || (a.through == arm.through && a.half > arm.half + 0.01f)) arm = a;
                             var e = map.edges[arm.edge]; float sAt, back;
                             if (pl.node >= 0) { back = Mathf.Min(22f, e.length - 1f); sAt = arm.fromA ? back : e.length - back; }

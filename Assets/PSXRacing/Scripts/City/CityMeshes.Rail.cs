@@ -382,7 +382,7 @@ namespace PSXRacing.City
                     {
                         // (ROADS-1B) with PSX_CITY_ONEPAVE a road's plain asphalt lies in this slot too: what the cut would take inside
                         // the roads' plan (railK) is kept and put back, as for the ground; a yard's or a lot's slab outside it is cut as before
-                        if (OnePaveOn) { long k0 = RailKeptTris; RailCutBucket(buckets[si], "rail:yard slab"); OpYardKeptTris += RailKeptTris - k0; }
+                        if (OnePaveOn) { long k0 = RailKeptTris; RailCutBucket(buckets[si], "rail:yard slab"); OpYardKeptTris += RailKeptTris - k0; OpYardNote(bands, RailKeptTris - k0); }
                         else ClipBucket(buckets[si], "rail:yard slab");
                     }
             } finally { lKeepSteep = false; }
@@ -397,6 +397,7 @@ namespace PSXRacing.City
         /// Driving surfaces are never touched.</summary>
         static void RailCutThrough(List<CityRail.Band> bands)
         {
+            OpCrossNote(bands);   // (ROADS-1B) where the level crossings are (tools)
             var keep = new List<int>(); var o = tileOrigin;
             // (RAIL-1219, slide 8: "curbs go over tracks") THE STREET'S KERB IS ON THE STRUCTURE MESH (CityMeshes.Walks draws its face and top
             // there): it was in none of the buckets cut here, so it stood 0.15 m over the rails through the panels and across the bed's

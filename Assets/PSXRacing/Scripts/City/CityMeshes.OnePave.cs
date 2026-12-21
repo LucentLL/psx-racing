@@ -51,6 +51,30 @@ namespace PSXRacing.City
         public static int OpBranchSpans, OpBranchNoLines;
         /// <summary>(ROADS-1B) Triangles of the junction-slab slots a rail yard's cut would have taken inside the roads' plan, put back, since the editor started.</summary>
         public static long OpYardKeptTris;
+        /// <summary>(ROADS-1B, tools) yards whose slab cut ran with ONEPAVE (x, z of the first yard band, triangles kept) and
+        /// level crossings (x, z, 0), at most 64 each, since the editor started.</summary>
+        public static readonly List<Vector3> OpYardSpots = new List<Vector3>(), OpCrossSpots = new List<Vector3>();
+        static void OpYardNote(List<CityRail.Band> bands, long kept)
+        {
+            if (OpYardSpots.Count >= 64) return;
+            foreach (var b in bands) if (b.yard)
+            {
+                var c = (b.a + b.b + b.c + b.d) * 0.25f;
+                foreach (var s in OpYardSpots) if ((new Vector2(s.x, s.y) - c).sqrMagnitude < 2500f) { if (kept > s.z) OpYardSpots[OpYardSpots.IndexOf(s)] = new Vector3(s.x, s.y, kept); return; }
+                OpYardSpots.Add(new Vector3(c.x, c.y, kept)); return;
+            }
+        }
+        static void OpCrossNote(List<CityRail.Band> bands)
+        {
+            if (OpCrossSpots.Count >= 64 || bands == null) return;
+            foreach (var b in bands)
+            {
+                var c = (b.a + b.b + b.c + b.d) * 0.25f; bool near = false;
+                foreach (var s in OpCrossSpots) if ((new Vector2(s.x, s.y) - c).sqrMagnitude < 10000f) { near = true; break; }
+                if (!near) OpCrossSpots.Add(new Vector3(c.x, c.y, 0f));
+                if (OpCrossSpots.Count >= 64) return;
+            }
+        }
         /// <summary>PSX_CITY_ONEPAVE_BRANCH=1 (default OFF, NOT part of the first cut): two rules for a branch clipped onto its
         /// host - it wears the host's surface while it lies against it, and a two-way one paints no line there. Tried on
         /// 12-20 and taken out of the default: at a roundabout the host's dark asphalt then reaches out along every arm
