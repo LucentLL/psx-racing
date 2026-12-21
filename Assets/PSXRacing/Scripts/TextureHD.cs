@@ -378,8 +378,10 @@ namespace PSXRacing
             int n = 0;
             foreach (var m in Resources.FindObjectsOfTypeAll<Material>())
             {
-                if (m == null || !m.HasProperty(RoadOnId)) continue;
-                var orig = TextureTier.OriginalOf(m.GetTexture(MainTexId));
+                if (m == null || !m.HasProperty(RoadOnId) || !m.HasProperty(MainTexId)) continue;
+                var main = m.GetTexture(MainTexId);
+                if (main == null) continue;
+                var orig = TextureTier.OriginalOf(main);
                 if (orig == null || !AsphaltLook.TrackRow(orig.name) || !roadByOriginal.ContainsKey(orig)) continue;
                 bool is_ = m.IsKeywordEnabled(Keyword) && m.GetFloat(RoadOnId) > 0.5f;
                 if (is_ == AsphaltLook.On) continue;

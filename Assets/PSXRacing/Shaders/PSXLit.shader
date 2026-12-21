@@ -2799,7 +2799,7 @@ Shader "PSX/Lit"
                     float3 rb;
                     // (asphalt-1221) THE ROAD SURFACE: tone, wear, cracks and repairs, the grain in world metres
                     asphOn = (_PSXAsph.x > 0.5 && _RoadLane.w > 0.5) ? 1.0 : 0.0;
-                    [branch] if (asphOn > 0.5) { asph = PSXAsphaltAt(i.wpos.xz, dWx.xz, dWy.xz, uv, uvDx, uvDy); rb = asph.alb; }
+                    [branch] if (asphOn > 0.5) { asph = PSXAsphaltAt(i.wpos.xz, dWx.xz, dWy.xz, uv, uvDx, uvDy, PSXAsphArea(i.wpos, i.wnrm)); rb = asph.alb; }
                     else rb = PSX_RB_GRAD(_RoadBaseTex, hdUV, hdDx, hdDy).rgb;
                     // the mask's mip by its ACROSS footprint: at a driver's
                     // grazing angle the along-road derivative is many times the

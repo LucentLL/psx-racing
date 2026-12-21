@@ -97,8 +97,18 @@ float2 PSXAsphPaintUV(float2 uv, float2 rdx, float2 rdy, float rag)
     return (i0 + 0.5 + f) / size;
 }
 
-// wp the world XZ (m) and its derivatives; ruv the road's own uv (u 0..1 across, v along) and its derivatives
-PSXAsph PSXAsphaltAt(float2 wp, float2 wdx, float2 wdy, float2 ruv, float2 rdx, float2 rdy)
+// The ground one pixel covers (m2), from the camera's own numbers: the derivatives of a world position 10 km out are
+// worth a millimetre, which is a third of a pixel at the bumper.
+float PSXAsphArea(float3 wpos, float3 nrm)
+{
+    float3 e = _WorldSpaceCameraPos - wpos;
+    float d = max(length(e), 0.05), z = max(abs(dot(e, UNITY_MATRIX_V[2].xyz)), 0.02);
+    float p = 2.0 / max(abs(UNITY_MATRIX_P[1][1]) * _ScreenParams.y, 1.0);
+    return p * p * z * z * z / max(abs(dot(e, normalize(nrm))), 1e-3);
+}
+
+// wp the world XZ (m) and its derivatives; ruv the road's own uv (u 0..1 across, v along) and its derivatives; area above
+PSXAsph PSXAsphaltAt(float2 wp, float2 wdx, float2 wdy, float2 ruv, float2 rdx, float2 rdy, float area)
 {
     PSXAsph s = (PSXAsph)0;
     float kind = _RoadLane.w;
@@ -128,7 +138,7 @@ PSXAsph PSXAsphaltAt(float2 wp, float2 wdx, float2 wdy, float2 ruv, float2 rdx, 
     // paint's own texels (a stop bar, an arrow), which must not take a crack or a wheel path from that one spot
     float2 fa = float2(rdx.x, rdy.x) * W, fs = float2(rdx.y, rdy.y) * vM;
     float px = max(length(fa), 1e-4), py = max(length(fs), 1e-4);
-    float jac = abs(fa.x * fs.y - fa.y * fs.x) / max(abs(wdx.x * wdy.y - wdx.y * wdy.x), 1e-10);
+    float jac = abs(fa.x * fs.y - fa.y * fs.x) / max(area, 1e-10);
     float road = step(0.5, lanes) * step(0.2, jac);
     float inL = road * step(0.0, lc) * step(lc, lanes);
     float turn = abs(li - _RoadLane2.z) < 0.5 ? 1.0 : 0.0;
