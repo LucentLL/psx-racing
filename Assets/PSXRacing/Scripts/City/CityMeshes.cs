@@ -439,7 +439,15 @@ namespace PSXRacing.City
             /// no slot moves: a scene or kit built before them draws everything else as it did, and a
             /// seven-lane road wears the six-lane material until the kit is rebuilt (CityWorld.MatFor).</summary>
             RoadXFirst,
-            COUNT = RoadXFirst + (RoadProfiles.ProfileCount - RoadProfiles.BaseCount) * SurfaceCount,
+            /// <summary>SMALL BUILDINGS 2 (2026-12-21, CityMeshes.SmallBldg2.cs, PSX_CITY_SMALLBLDG2=1):
+            /// the houses' close detail on Art/City/city_house_detail.png - lap siding at 320 texels a
+            /// metre, trim boards, sashes and doors. After the seven-lane block, so no slot moves; empty
+            /// (no submesh) with the switch off.</summary>
+            HouseDetail = RoadXFirst + (RoadProfiles.ProfileCount - RoadProfiles.BaseCount) * SurfaceCount,
+            /// <summary>SMALL BUILDINGS 2: a house's three-tab asphalt shingles (Art/City/city_house_shingle.png,
+            /// the roof UVs of RoofTiles, toned per house like them). Empty with the switch off.</summary>
+            HouseShingle,
+            COUNT,
         }
 
         /// <summary>A driving surface's slot. The first RoadProfiles.BaseCount profiles and the junction slab
@@ -464,7 +472,7 @@ namespace PSXRacing.City
                 return true;
             }
             int rx = slot - (int)Slot.RoadXFirst;
-            if (rx >= 0 && slot < (int)Slot.COUNT)
+            if (rx >= 0 && slot < (int)Slot.HouseDetail)
             {
                 profile = RoadProfiles.BaseCount + rx / SurfaceCount; surf = rx % SurfaceCount;
                 return true;
@@ -1392,6 +1400,8 @@ namespace PSXRacing.City
             b[(int)Slot.FacadeHouse].col = new List<Color32>(512);   // HOUSE WALLS: the siding's colour (PSX/Lit _HouseTint)
             if (HouseMixOn) foreach (var hs in HmSlot) b[(int)hs].col = new List<Color32>(256);   // HOUSE MIX: a house's brick / paint / stone colour
             if (HouseRoofTintOn) b[(int)Slot.RoofTiles].col = new List<Color32>(512);   // HOUSES ROUND 3: shingle tones (alpha 255 = a house roof)
+            b[(int)Slot.HouseDetail].col = new List<Color32>(512);
+            b[(int)Slot.HouseShingle].col = new List<Color32>(512);   // SMALL BUILDINGS 2: the shingle tones (as RoofTiles)   // SMALL BUILDINGS 2: siding / trim / door colour (PSX/Lit _HouseTint)
             return b;
         }
 
@@ -2605,7 +2615,7 @@ namespace PSXRacing.City
         {
             Slot.FacadeTower, Slot.FacadeMid, Slot.FacadeBrick, Slot.Shops,
             Slot.FacadeGlass, Slot.FacadeHouse, Slot.RoofTiles, Slot.RoofFlat,
-            Slot.Crown, Slot.HousePaint,
+            Slot.Crown, Slot.HousePaint, Slot.HouseDetail, Slot.HouseShingle,
         };
 
         /// <summary>Every driving surface plus the structural concrete, in slot
@@ -12452,6 +12462,7 @@ namespace PSXRacing.City
         {
             // HOUSE WALLS (CityMeshes.HouseWalls.cs): whole windows per bay and storey
             if (style == Slot.FacadeHouse && HouseWallsOn) { HouseWall(tm, a, c, y0, y1, outward); return; }
+            if (style == Slot.FacadeGlass && Sb2SmallBrick(tm, a, c, y0, y1, outward)) return;   // SMALL BUILDINGS 2: a small brick building in the owner's brick
             if (style == Slot.FacadeGlass)
             {
                 // the facade atlas: whole repeats along the wall, and V in
