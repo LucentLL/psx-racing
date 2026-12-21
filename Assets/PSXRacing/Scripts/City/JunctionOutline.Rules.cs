@@ -22,7 +22,7 @@ namespace PSXRacing.City
         public static bool JOutlineOn = System.Environment.GetEnvironmentVariable("PSX_CITY_JOUTLINE") == "1";
         /// <summary>A row may stand at most this far past the rule's control trim (the crosswalk starts 0.3 m out and the
         /// stop line 1.2 m out: both stay on the approach's ribbon).</summary>
-        const float JoRowPastTrimM = 0.25f, JoRailM = 30f;
+        const float JoRowPastTrimM = 0.25f, JoRailM = 30f, JoRingMinM = 0.3f;
         public static readonly SortedDictionary<string, int> JoFallback = new SortedDictionary<string, int>(System.StringComparer.Ordinal);
         public static int JoTakenT, JoTakenX, JoShrunk, JoCornerWalks; public static double JoMs;
         public static readonly int[] JoCornerNone = new int[16];
@@ -313,12 +313,19 @@ namespace PSXRacing.City
                     edge = e.index, side = left ? lateSide : -lateSide, yArm = y, mouthNext = mouthNext, extra = arc, node = n, arc = arc,
                 });
             }
-            void Flush(int nextArm)
+            // a stretch's points closer than JoRingMinM to the last one kept (or to the row end after them) are left out:
+            // a chord of a centimetre (a fillet's tangent point beside a border sample) has no direction of its own, and the
+            // walk strip offset along it turned back on itself (RingStripFits refused the corner)
+            void Flush(int nextArm, Vector2 nextEarly)
             {
-                for (int q = 0; q < free.Count; q++)
+                var last = new Vector2(corners[corners.Count - 1].pos.x + origin.x, corners[corners.Count - 1].pos.z + origin.z) - b.origin;
+                var keep = new List<Vector2>(free.Count);
+                foreach (var q in free)
+                    if ((q - last).sqrMagnitude >= JoRingMinM * JoRingMinM && (q - nextEarly).sqrMagnitude >= JoRingMinM * JoRingMinM) { keep.Add(q); last = q; }
+                for (int q = 0; q < keep.Count; q++)
                 {
-                    bool first = q < free.Count * 0.5f;
-                    Put(free[q], first ? curArm : nextArm, first, false, true);
+                    bool first = q < keep.Count * 0.5f;
+                    Put(keep[q], first ? curArm : nextArm, first, false, true);
                 }
                 free.Clear();
             }
@@ -328,7 +335,7 @@ namespace PSXRacing.City
                 int ai = RowEnd(q, out bool left);
                 if (ai >= 0)
                 {
-                    if (!left) { if (curArm >= 0) Flush(ai); Put(q, ai, false, true, false); }
+                    if (!left) { if (curArm >= 0) Flush(ai, q); Put(q, ai, false, true, false); }
                     else { Put(q, ai, true, false, false); }
                     curArm = ai;
                     continue;
@@ -337,7 +344,7 @@ namespace PSXRacing.City
                 free.Add(q);
             }
             // the last stretch closes onto the first arm's right row end (the ring's first corner)
-            if (free.Count > 0) Flush(RowEnd(ring[start], out _));
+            if (free.Count > 0) Flush(RowEnd(ring[start], out _), ring[start]);
             return corners.Count >= 3;
         }
     }
