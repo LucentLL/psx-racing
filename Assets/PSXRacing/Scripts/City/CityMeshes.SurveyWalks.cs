@@ -92,7 +92,7 @@ namespace PSXRacing.City
             }
             catch (System.Exception ex) { Debug.LogWarning("[SurveyWalks] charlotte_walkplan.bytes unreadable: " + ex.Message); swSide = null; swEdges = -1; return false; }
             if (swEdges != map.edges.Length) Debug.LogWarning($"[SurveyWalks] charlotte_walkplan.bytes has {swEdges} edges, the map {map.edges.Length}: today's walks");
-            else Debug.Log($"[SurveyWalks] walk plan loaded: {swEdges} edges, {swW0.Length} samples (PSX_CITY_SURVEYWALKS on)");
+            else Debug.Log($"[SurveyWalks] walk plan loaded: {swEdges} edges, {swW0.Length} samples (PSX_CITY_SURVEYWALKS on; PSX_CITY_FANTHRU {(FanThruOn ? "on" : "off")}, ONEPAVE {(OnePaveOn ? "on" : "off")}, JOUTLINE {(JOutlineOn ? "on" : "off")}, SURVEYWIDTH {(SurveyWidthOn ? "on" : "off")})");
             return swEdges == map.edges.Length;
         }
 
