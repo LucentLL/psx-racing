@@ -1,4 +1,4 @@
-﻿# TRUTH-1220 round 7, 12-21 (`truth-1220`): the strict carriageway check passes - SURVEYWALKS may go ON
+# TRUTH-1220 round 7, 12-21 (`truth-1220`): the strict carriageway check passes - SURVEYWALKS may go ON
 - Editor/SurveyRoadInvariance.cs RunCarriageway (strict), 20 tiles (scratch truth\cw_strict.txt). Every driving-slot write is tagged by its writer from the stack (ribbon, fan, walk, skirt, strip, lot, other); the carriageway = ribbon + fan top faces, 137,825 m2 on the 20 tiles.
 - With the switch on: 0 differing cells inside the carriageway, 0 within 0.2 m of its edge. 1,249 m2 differ outside it, all of it strip (verge and seam) and lot paving: strip -> strip 819 m2, lot -> strip 159 m2, strip -> lot 140 m2, strip appears 68 m2, strip goes 62 m2. No ribbon, fan or "other" face (slabs, gores, merges: 238,429 m2) changes.
 - So no lane or fan top face moves and nothing new lies on one. The earlier 860 m2 "inside" came from counting lots and verge strips as carriageway. What remains: at walk ends a verge strip and a lot's paving swap which is on top (the round-6 picture: +5 to +15 mm at a lot's corner). That is lot paving, not the carriageway.
