@@ -635,7 +635,7 @@ namespace PSXRacing.City
                         st.x0 = Mathf.Min(st.x0, cq.x - PH); st.x1 = Mathf.Max(st.x1, cq.x + PH); st.z0 = Mathf.Min(st.z0, cq.y - PH); st.z1 = Mathf.Max(st.z1, cq.y + PH);
                         if (q > 0) { float smid = s - dirS * len * 0.5f / steps; st.paint.Add((!synth || Mathf.Repeat(0.5f * (st.v[q] + st.v[q - 1]), 1f) < 0.25f) && !SpLineOff(e, la.k, smid)); }
                     }
-                    throughStrips.Add(st); SpCarried++;
+                    SpThinStrip(st); throughStrips.Add(st); SpCarried++;
                 }
             }
         }
@@ -679,7 +679,7 @@ namespace PSXRacing.City
                         st.c.Add(cq); st.n.Add(lft); st.v.Add(0f);
                         st.x0 = Mathf.Min(st.x0, cq.x - half); st.x1 = Mathf.Max(st.x1, cq.x + half); st.z0 = Mathf.Min(st.z0, cq.y - half); st.z1 = Mathf.Max(st.z1, cq.y + half);
                     }
-                    if (st.c.Count >= 2) { throughStrips.Add(st); SpMarkStrips++; } else { st.c.Clear(); st.n.Clear(); st.v.Clear(); st.paint.Clear(); throughPool.Push(st); }
+                    if (st.c.Count >= 2) { SpThinStrip(st); throughStrips.Add(st); SpMarkStrips++; } else { st.c.Clear(); st.n.Clear(); st.v.Clear(); st.paint.Clear(); throughPool.Push(st); }
                 }
             }
         }
@@ -702,6 +702,36 @@ namespace PSXRacing.City
                 }
             }
             return best;
+        }
+        /// <summary>(PATCH-2) A strip with only the points it needs: an interior point goes when the paint is the same on both
+        /// sides of it and it lies within 1 cm of the chord between its kept neighbours (chords to 12 m). Every point a strip
+        /// keeps is a vertex the sheet is cut at; a 0.25 m sampled line made hundreds of tiny cuts (the census's seams).</summary>
+        static void SpThinStrip(ThroughStrip st)
+        {
+            int m = st.c.Count; if (m < 3) return;
+            var keep = new List<int> { 0 }; int i = 0;
+            while (i < m - 1)
+            {
+                int j = i + 1;
+                for (int k = i + 2; k < m; k++)
+                {
+                    var ab = st.c[k] - st.c[i]; float len = ab.magnitude; if (len > 12f || len < 1e-4f) break;
+                    bool ok = true;
+                    for (int q = i + 1; q < k && ok; q++)
+                    {
+                        if (st.paint[q - 1] != st.paint[q]) ok = false;
+                        float t = Vector2.Dot(st.c[q] - st.c[i], ab) / (len * len);
+                        ok &= (st.c[i] + ab * t - st.c[q]).magnitude <= 0.01f;
+                    }
+                    if (!ok) break;
+                    j = k;
+                }
+                keep.Add(j); i = j;
+            }
+            if (keep.Count == m) return;
+            var c = new List<Vector2>(keep.Count); var nn = new List<Vector2>(keep.Count); var v = new List<float>(keep.Count); var p = new List<bool>(keep.Count);
+            for (int k = 0; k < keep.Count; k++) { c.Add(st.c[keep[k]]); nn.Add(st.n[keep[k]]); v.Add(st.v[keep[k]]); if (k > 0) p.Add(st.paint[keep[k] - 1]); }
+            st.c.Clear(); st.c.AddRange(c); st.n.Clear(); st.n.AddRange(nn); st.v.Clear(); st.v.AddRange(v); st.paint.Clear(); st.paint.AddRange(p);
         }
         /// <summary>Does p lie on another arm's carriageway (within its ribbon's half width of its line, near the node)?</summary>
         static bool SpInOtherArm(CityMap map, JunctionSurfaces.Built js, int self, Vector2 p)
@@ -794,7 +824,7 @@ namespace PSXRacing.City
                     st.x0 = Mathf.Min(st.x0, cq.x - PH); st.x1 = Mathf.Max(st.x1, cq.x + PH); st.z0 = Mathf.Min(st.z0, cq.y - PH); st.z1 = Mathf.Max(st.z1, cq.y + PH);
                     if (q > 0) st.paint.Add(true);
                 }
-                throughStrips.Add(st); SpEdgeStrips++;
+                SpThinStrip(st); throughStrips.Add(st); SpEdgeStrips++;
             }
         }
 
