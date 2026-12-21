@@ -2059,6 +2059,7 @@ namespace PSXRacing.City
             // edge's ribbon, lanes, paint and lane centre follow its measured pavement (JunctionMeasures.LineModel.cs)
             if (RoadSurfaceOn) JunctionMeasures.FeedLineModel(map); else { JunctionMeasures.Fed.Clear(); JunctionMeasures.Fits.Clear(); }
             if (SurveyWidthOn) SurveyWidthFeed(map);   // (ROADS-2D) the kerb on the surveyed edge of pavement (CityMeshes.SurveyWidth.cs)
+            if (SurveyLanesOn) SurveyLanesFeed(map);   // (LANES-1) lanes centred and the kerb on the lane plan's edge (CityMeshes.SurveyLanes.cs)
             // leftover item 4: the bulbs' necks, on the street's final extents
             BulbNecks(map, t);
             // plan A2: which parallel decks are drawn as one structure, where

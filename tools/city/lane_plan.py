@@ -1,0 +1,295 @@
+# LANES-1 (12-21): the game's LANE PLAN from the county's road sides.
+#
+#   py -3 tools\city\lane_plan.py <charlotte_city.bytes> <county_walks.bytes> <out charlotte_laneplan.bytes> [report dir]
+#
+# county_walks.bytes (tools/city/county_pavement.py --walks; the county's data, never in the repo or a player) holds,
+# per map edge every 10 m, the distance from the map line to the surveyed pavement edge each side. The game needs
+# only its own DECISIONS, which this writes (read by CityMeshes.SurveyLanes.cs, PSX_CITY_SURVEYLANES=1):
+#   - per edge a lane count no larger than the surveyed width holds at a real lane (3.0 m, 0.3 m tolerance), never
+#     more than today's (the map's lanes come from the tag or the class default; a lane is only ever DROPPED, the
+#     centre turn lane first: tw7t -> tw6 -> tw4 -> tw2, tw5t -> tw4, tw3t -> tw2, owN -> ow(N-1)), decided once per
+#     RUN (edges joined through 2-arm nodes with one profile), on its steady samples (30 m off junction nodes, no
+#     driveway spikes): the median surveyed width;
+#   - per edge and 10 m the pavement edge each side the kerb should follow (cm off the map line, + = that side),
+#     smoothed (median of 3), held through the junction zone from the nearest steady sample, eased no faster than
+#     1 in 15 along the CHAIN (edges joined through 2-arm nodes), continuous across the chain's joints;
+#   - per edge and 10 m the lanes' lateral shift (cm, + left of a->b) that puts the lane band's centre on the surveyed
+#     pavement's centre (two-way streets), 0 at every junction node, eased no faster than 1 in 20 (a shifting taper).
+# Scope: classes 0-3, not links, bridges, tunnels or roundabouts; one-way sides whose survey runs 3 m or more past
+# today's edge (a twin carriageway / median / ramp shares the county polygon) are unknown; a two-way side 4 m past is
+# unknown (a lot). Unknown samples ease back to today's edge.
+# File "PLNP" v1, little-endian:
+#   char[4] "PLNP"; int32 1; int32 nEdges (= the map's edges, in order)
+#   per edge: uint8 fromProfile, toProfile (255 = keep the lanes); uint8 flags (1 = knots follow)
+#     flags & 1: uint16 n; float32 s0 (arc of sample 0; samples every 10 m); then n + 2 knots - the A end (s = 0),
+#     the n samples, the B end (s = length) - each int16 left, right, shift in cm (left / right -32768: today's edge)
+# Side "left" = +1, left of travel from the edge's A end (CityMeshes' side +1, LineModel's plus).
+import math, os, struct, sys
+from collections import defaultdict
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lanes_census as LC
+
+STEP = 10.0
+REAL_LANE, LANE_TOL = 3.0, 0.3
+WIDTH_SLOPE, SHIFT_SLOPE = 1.0 / 15.0, 1.0 / 20.0
+JZ = 30.0
+MAX_SHIFT = 2.0          # a centre further than this off the map line: the survey side is something else (unknown)
+UNK = -32768
+TW_DOWN = {20: 4, 4: 2, 3: 2, 2: 0, 1: 0}          # tw7t -> tw6, tw6 -> tw4, tw5t -> tw4, tw4 -> tw2, tw3t -> tw2
+OW = {5: 1, 6: 2, 7: 3, 8: 4}
+
+
+def lanes_of(p):
+    return LC.PROFILES[p][2]
+
+
+def read_splt(path):
+    b = open(path, "rb").read()
+    _, ver, nsec = struct.unpack_from("<Iii", b, 0)
+    tab = {}
+    for i in range(nsec):
+        tag, off, ln = struct.unpack_from("<4sii", b, 12 + 12 * i)
+        tab[tag.decode("ascii")] = (off, ln)
+    nodes, edges = set(), set()
+    if "SPLT" in tab:
+        p = tab["SPLT"][0]; n, = struct.unpack_from("<i", b, p); p += 4
+        for k in range(n):
+            node, u, a, bb = struct.unpack_from("<iiii", b, p + 28 * k)
+            nodes.add(node); edges.update((u, a, bb))
+    return nodes, edges
+
+
+def lipschitz(xs, vs, k, pin=None):
+    """vs eased so |dv/dx| <= k (forward then backward clamp); pin: {index: value} held exactly."""
+    v = list(vs)
+    for i, val in (pin or {}).items(): v[i] = val
+    for i in range(1, len(v)):
+        d = k * (xs[i] - xs[i - 1]); v[i] = min(max(v[i], v[i - 1] - d), v[i - 1] + d)
+        if pin and i in pin: v[i] = pin[i]
+    for i in range(len(v) - 2, -1, -1):
+        d = k * (xs[i + 1] - xs[i]); v[i] = min(max(v[i], v[i + 1] - d), v[i + 1] + d)
+        if pin and i in pin: v[i] = pin[i]
+    # a pin can leave a too-steep step after the backward pass: once more forward (pins hold)
+    for i in range(1, len(v)):
+        if pin and i in pin: continue
+        d = k * (xs[i] - xs[i - 1]); v[i] = min(max(v[i], v[i - 1] - d), v[i - 1] + d)
+    return v
+
+
+def med(a):
+    a = sorted(a); return a[len(a) // 2] if a else None
+
+
+def main():
+    city, walks, dst = sys.argv[1], sys.argv[2], sys.argv[3]
+    rep = sys.argv[4] if len(sys.argv) > 4 else None
+    nodes, edges, lent, deg = LC.read_city(city)
+    W = LC.read_walks(walks)
+    assert len(W) == len(edges)
+    spltNodes, spltEdges = read_splt(city)
+    ne = len(edges)
+
+    def eligible(e):
+        return (e["a"] != e["b"] and e["length"] >= 4 and not e["bridge"] and not e["tunnel"] and not e["link"]
+                and e["cls"] <= 3 and (e["prof"] <= 8 or e["prof"] == 20) and not e["roundabout"])
+
+    elig = [eligible(e) for e in edges]
+    nodeE = defaultdict(list)
+    for e in edges:
+        if e["a"] != e["b"]: nodeE[e["a"]].append(e["i"]); nodeE[e["b"]].append(e["i"])
+
+    # ---- chains through 2-arm nodes (both arms eligible)
+    seen = [False] * ne
+    chains = []
+    for e0 in edges:
+        if not elig[e0["i"]] or seen[e0["i"]]: continue
+        # walk back to a chain head
+        cur, at = e0["i"], e0["a"]
+        guard = 0
+        while deg[at] == 2 and guard < 10000:
+            o = [x for x in nodeE[at] if x != cur]
+            if len(o) != 1 or not elig[o[0]] or o[0] == e0["i"]: break
+            cur = o[0]; at = edges[cur]["a"] if edges[cur]["b"] == at else edges[cur]["b"]; guard += 1
+        # walk forward from (cur, entering at 'at')
+        ch = []; node = at
+        while True:
+            if seen[cur]: break
+            seen[cur] = True
+            fwd = edges[cur]["a"] == node
+            ch.append((cur, fwd))
+            far = edges[cur]["b"] if fwd else edges[cur]["a"]
+            if deg[far] != 2: break
+            o = [x for x in nodeE[far] if x != cur]
+            if len(o) != 1 or not elig[o[0]] or seen[o[0]]: break
+            cur, node = o[0], far
+        chains.append(ch)
+
+    plan = [None] * ne            # (from, to, s0, n, knots[(L, R, sh)])
+    stats = defaultdict(float)
+    dropLog = []
+
+    for ch in chains:
+        # ---- samples in the chain frame
+        x0 = 0.0
+        S = []          # dict(x, ei, k, L, R, steady, jz)
+        ends = []       # per chain edge: (x at its A end, x at its B end)
+        for ei, fwd in ch:
+            e = edges[ei]; ln = e["length"]
+            s0, st, smp = W[ei]
+            Ls = [x[1] if x[0] else None for x in smp]; Rs = [x[2] if x[0] else None for x in smp]
+            jA, jB = deg[e["a"]] >= 3, deg[e["b"]] >= 3
+            cut = JZ if ln >= 90 else ln / 3.0
+            for k in range(len(smp)):
+                s = s0 + k * st
+                if s < 0 or s > ln: continue
+                L, R = Ls[k], Rs[k]
+                if L is not None and LC.spike(Ls, k): L = None
+                if R is not None and LC.spike(Rs, k): R = None
+                if any(abs(s - ls) <= 8 + h for ls, _, h in lent.get(ei, [])): L = R = None
+                bP, bM = e["plus"], e["minus"]
+                lim = 3.0 if e["oneway"] else 4.0
+                if L is not None and L > bP + lim: L = None
+                if R is not None and R > bM + lim: R = None
+                jz = (jA and s < cut) or (jB and s > ln - cut)
+                x = x0 + (s if fwd else ln - s)
+                cl, cr = (L, R) if fwd else (R, L)
+                S.append(dict(x=x, ei=ei, k=k, s=s, L=cl, R=cr, jz=jz, fwd=fwd))
+            ends.append((x0, x0 + ln) if fwd else (x0 + ln, x0))
+            x0 += ln
+        S.sort(key=lambda d: d["x"])
+
+        # ---- the lane count, per run of one profile
+        runs = []
+        for idx, (ei, fwd) in enumerate(ch):
+            p = edges[ei]["prof"]
+            if runs and runs[-1][0] == p: runs[-1][1].append(ei)
+            else: runs.append((p, [ei]))
+        newProf = {}
+        for p, eis in runs:
+            newProf.update({ei: p for ei in eis})
+            if any(ei in spltEdges for ei in eis): continue
+            es = set(eis)
+            steady = [d for d in S if d["ei"] in es and not d["jz"]]
+            wv = [d["L"] + d["R"] for d in steady if d["L"] is not None and d["R"] is not None]
+            if len(wv) < 1 or len(wv) * 2 < len(steady): continue
+            Wm = med(wv)
+            fit = int((Wm + LANE_TOL) / REAL_LANE)
+            q = p
+            if edges[eis[0]]["oneway"]:
+                while lanes_of(q) > max(1, fit) and q in OW and OW[q] > 1: q -= 1
+            else:
+                while lanes_of(q) > max(2, fit) and q in TW_DOWN: q = TW_DOWN[q]
+            if q != p:
+                for ei in eis: newProf[ei] = q
+                km = sum(edges[ei]["length"] for ei in eis) / 1000.0
+                stats[f"drop {LC.PROFILES[p][0]} -> {LC.PROFILES[q][0]} km"] += km
+                dropLog.append((eis, p, q, Wm, km))
+
+        # base extents after the plan, chain frame
+        def base(ei, fwd):
+            e = edges[ei]; p = newProf[ei]
+            nm, ow, ln_, shl, shr = LC.PROFILES[p]
+            lh = ln_ * LC.LANE * 0.5
+            off = 0.0 if p != e["prof"] else e["off"]
+            plus, minus = lh + shl + off, lh + shr - off
+            return (plus, minus) if fwd else (minus, plus)
+
+        bL = [base(d["ei"], d["fwd"])[0] for d in S]; bR = [base(d["ei"], d["fwd"])[1] for d in S]
+        xs = [d["x"] for d in S]
+        if not S: continue
+        twoway = not edges[ch[0][0]]["oneway"]
+
+        # ---- the shift (two-way): centre of the surveyed pavement less the base centre
+        sh = [None] * len(S)
+        if twoway:
+            raw = [((d["L"] - d["R"]) * 0.5 - (bL[i] - bR[i]) * 0.5) if (d["L"] is not None and d["R"] is not None and not d["jz"]) else None for i, d in enumerate(S)]
+            raw = [r if r is not None and abs(r) <= MAX_SHIFT else None for r in raw]
+            for i in range(len(S)):
+                if raw[i] is None: continue
+                nb = [raw[j] for j in range(i - 2, i + 3) if 0 <= j < len(S) and raw[j] is not None]
+                sh[i] = med(nb)
+        fill = lambda arr, i, lim: next((arr[j] for r in range(0, 6) for j in (i - r, i + r) if 0 <= j < len(arr) and arr[j] is not None and abs(xs[j] - xs[i]) <= lim), None)
+        shv = [(fill(sh, i, 50.0) or 0.0) for i in range(len(S))]
+        # pins: 0 at every junction node of the chain (its two ends unless a dead end ... the end is a node in both cases)
+        X = [0.0] + xs + [x0]
+        V = [0.0] + shv + [0.0]
+        V = lipschitz(X, V, SHIFT_SLOPE, pin={0: 0.0, len(X) - 1: 0.0})
+        if max(abs(v) for v in V) < 0.25: V = [0.0] * len(X)
+        shFull = V
+
+        # ---- the pavement edges
+        out = []
+        for side in ("L", "R"):
+            raw = [d[side] if not d["jz"] else None for d in S]
+            sm = [None] * len(S)
+            for i in range(len(S)):
+                if raw[i] is None: continue
+                nb = [raw[j] for j in (i - 1, i, i + 1) if 0 <= j < len(S) and raw[j] is not None]
+                sm[i] = med(nb)
+            tv = []
+            known = []
+            bb = bL if side == "L" else bR
+            for i in range(len(S)):
+                f = fill(sm, i, 50.0)
+                known.append(f is not None)
+                tv.append(f if f is not None else bb[i] + (shFull[i + 1] if side == "L" else -shFull[i + 1]))
+            if not any(known): out.append(None); continue
+            # the chain's ends: today's base edge (+ shift) where the end sample is unknown, else held
+            eA = tv[0]; eB = tv[-1]
+            T = lipschitz(X, [eA] + tv + [eB], WIDTH_SLOPE)
+            out.append((T, [False] + known + [False]))
+        if out[0] is None and out[1] is None and max(abs(v) for v in shFull) == 0.0 and all(newProf[ei] == edges[ei]["prof"] for ei, _ in ch): continue
+
+        # ---- back to the edges' own frames and grids
+        for ei, fwd in ch:
+            e = edges[ei]; ln = e["length"]; s0, st, smp = W[ei]
+            xa, xb = ends[[c[0] for c in ch].index(ei)]
+            def at(arr, x):
+                # linear in the chain frame
+                lo, hi = 0, len(X) - 1
+                if x <= X[0]: return arr[0]
+                if x >= X[-1]: return arr[-1]
+                while hi - lo > 1:
+                    m = (lo + hi) // 2
+                    if X[m] <= x: lo = m
+                    else: hi = m
+                t = (x - X[lo]) / max(1e-6, X[hi] - X[lo]); return arr[lo] + (arr[hi] - arr[lo]) * t
+            ks = [k for k in range(len(smp)) if 0 <= s0 + k * st <= ln]
+            k0 = ks[0] if ks else 0
+            pts = [0.0] + [s0 + k * st for k in ks] + [ln]
+            knots = []
+            for s in pts:
+                x = (xa + s) if fwd else (xa - s)
+                vL = at(out[0][0], x) if out[0] else None
+                vR = at(out[1][0], x) if out[1] else None
+                vS = at(shFull, x)
+                if not fwd: vL, vR, vS = vR, vL, -vS
+                q = lambda v: UNK if v is None else int(round(v * 20.0)) * 5
+                knots.append((q(vL), q(vR), int(round(vS * 100.0))))
+            frm, to = e["prof"], newProf[ei]
+            plan[ei] = (frm, to if to != frm else 255, s0 + k0 * st, len(ks), knots)
+            stats["edges planned"] += 1; stats["km planned"] += ln / 1000.0
+            if to != frm: stats["edges with a lane dropped"] += 1
+
+    buf = bytearray(struct.pack("<4sii", b"PLNP", 1, ne))
+    for ei in range(ne):
+        p = plan[ei]
+        if p is None:
+            buf += struct.pack("<BBB", edges[ei]["prof"], 255, 0); continue
+        frm, to, s0, n, knots = p
+        buf += struct.pack("<BBBHf", frm, to, 1, n, s0)
+        for kn in knots: buf += struct.pack("<hhh", *kn)
+    open(dst, "wb").write(buf)
+    print(f"lane plan: {ne} edges, {len(buf)} bytes -> {dst}")
+    for k in sorted(stats): print(f"  {k}: {stats[k]:.1f}")
+    if rep:
+        os.makedirs(rep, exist_ok=True)
+        with open(os.path.join(rep, "laneplan_drops.tsv"), "w", encoding="utf8") as f:
+            f.write("edges\tname\tcls\tfrom\tto\tsurvey_width_m\tkm\n")
+            for eis, p, q, Wm, km in sorted(dropLog, key=lambda r: -r[4]):
+                f.write(f"{','.join(map(str, eis))}\t{edges[eis[0]]['name']}\t{edges[eis[0]]['cls']}\t{LC.PROFILES[p][0]}\t{LC.PROFILES[q][0]}\t{Wm:.2f}\t{km:.2f}\n")
+
+
+if __name__ == "__main__":
+    main()
