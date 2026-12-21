@@ -458,6 +458,14 @@ namespace PSXRacing
                 look = "Lake Lure, Bat Cave, The Chimney, the Parkway, the beach, the circuits: the road has real asphalt grain under your car, as Charlotte's streets have. OLD: a camouflage of small square blocks.",
                 env = new[] { "PSX_TRACKROADHD" }, members = new[] { "TextureHD.TrackRoads" },
             });
+            // eyes 12-21: the white blobs over the road ahead (VolumetricClouds.FineEdges, PSXVolClouds.cginc VolFine)
+            Register(new LabRow
+            {
+                id = "cloudedge", group = LabGroup.World, name = "CLOUDS: REAL EDGES", when = LabWhen.Now, pcOnly = true,
+                def = () => false,
+                look = "Clear or partly cloudy, low over the road ahead: the heaps have a cauliflower edge and shaded billows. OLD: smooth white blobs with a soft rim.",
+                env = new[] { "PSX_CLOUDEDGE" }, members = new[] { "VolumetricClouds.FineEdges" },
+            });
             // eyes 12-21: the same rule in Charlotte (FoliageLook.InCity)
             Register(new LabRow
             {
