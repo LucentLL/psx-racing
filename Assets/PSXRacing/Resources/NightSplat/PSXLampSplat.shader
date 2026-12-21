@@ -162,6 +162,21 @@ Shader "Hidden/PSX/LampSplat"
                 float dd = sqrt(ox * ox + oz * oz);
                 return tight > 0.5 ? 1.0 - smoothstep(r + 0.15, r + 0.5, dd) : 1.0 - smoothstep(r + 0.3, r + 1.8, dd);
             }
+            // LIGHTS STOP AT WALLS (_PSXLightWalls): the ground's fan (R), each of the two bearings asked for itself and
+            // blended (PSXHeadlights.cginc PSXHeadSees, the ground's half of it); over a turned 2 m texel, the share
+            // that is seen less half, doubled - no light past the solid under the surfaces' bilinear read, no steps
+            float _PSXLightWalls;
+            float PoolSees(float2 w, float2 o, float2 F, float2 Rt, float v)
+            {
+                float2 d0 = w - o;
+                float ox = dot(d0, Rt), oz = dot(d0, F);
+                float x = (0.5 + atan2(ox, oz) * 0.38197186) * 64.0 - 0.5;
+                float b0 = clamp(floor(x), 0.0, 62.0);
+                float2 reach = float2(tex2Dlod(_PSXHeadVis, float4((b0 + 0.5) / 64.0, v, 0.0, 0.0)).r, tex2Dlod(_PSXHeadVis, float4((b0 + 1.5) / 64.0, v, 0.0, 0.0)).r);
+                float dd = sqrt(ox * ox + oz * oz);
+                float2 see = 1.0 - smoothstep(reach + 0.15, reach + 0.5, float2(dd, dd));
+                return lerp(see.x, see.y, saturate(x - b0));
+            }
             // vertex.xy = the quad corner (world xz); lamp: xyz the lamp (world), w range;
             // fwd: xyz axis, w cos outer; right: xyz, w cos inner; amt: x weight, y the ground's height under the lamp
             struct appdata { float3 vertex : POSITION; float4 lamp : TEXCOORD0; float4 fwd : TEXCOORD1; float4 rgt : TEXCOORD2; float4 amt : TEXCOORD3; };
@@ -200,7 +215,15 @@ Shader "Hidden/PSX/LampSplat"
                 {
                     // (4b) the bearing and the distance from the fan's own origin, where the reaches were measured
                     float2 o0 = float2(i.lamp.w, i.amt.w);
-                    float vr = PoolReachAt(i.w, o0, F.xz, Rt.xz, i.amt.z, _PSXN4Tight);
+                    float vr;
+                    [branch] if (_PSXLightWalls > 0.5)
+                    {
+                        vr = PoolSees(i.w + float2(-1.2, -0.4), o0, F.xz, Rt.xz, i.amt.z) + PoolSees(i.w + float2(0.4, -1.2), o0, F.xz, Rt.xz, i.amt.z)
+                           + PoolSees(i.w + float2(1.2, 0.4), o0, F.xz, Rt.xz, i.amt.z) + PoolSees(i.w + float2(-0.4, 1.2), o0, F.xz, Rt.xz, i.amt.z);
+                        a *= saturate(vr * 0.5 - 1.0);
+                        return float4(a, a * (gyT - _SplatBaseY), 0.0, 0.0);
+                    }
+                    vr = PoolReachAt(i.w, o0, F.xz, Rt.xz, i.amt.z, _PSXN4Tight);
                     // (night5) the pool's texel is 2 m and read bilinearly: lit only as much as the least-lit
                     // corner of its footprint (the scalloped strip of grass behind a Jersey, editor and exe +40)
                     if (_PSXN4Tight > 0.5)

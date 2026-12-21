@@ -55,7 +55,23 @@ namespace PSXRacing
         [System.NonSerialized] int occCast = -1;
         [System.NonSerialized] float occAt;
 
-        static bool OccOn => StreetLights.Night4 && lightsOn;
+        static bool OccOn => StreetLights.OccOn && lightsOn;
+
+        // ---- LIGHTS STOP AT WALLS (StreetLights.LightWalls, 12-21): TWO FANS ----
+        // NIGHT 4's one fan runs 0.45 m under the lamps, level with the car's floor: on a street that rises ahead it met the
+        // kerbs and the edges of the pavement (which have a face of their own since the pavement is a solid) and cut the beam
+        // there, and what it cut was dark at every height: the trees and the signs over a median barrier too. With LightWalls:
+        //   the LEVEL fan starts a hand under the lamps and falls 13 mm a metre (the beam's flat top meets a level road about
+        //   45 m out): what stands into it - a Jersey barrier, a rail, a wall, a building, rock - hides the ground behind it;
+        //   the HIGH fan rises 5 degrees: what stands into it as well (a wall, a building) hides what is higher too.
+        // The shader takes the first for the ground and the second from 5 degrees up (PSXHeadlights.cginc, PSXHeadSees). The
+        // nearest solid only (one hit a ray: the same results to read as the one fan's two). A post, a trunk or a pole (under
+        // 0.9 m across, as for the street lamps) hides nothing: the bearing behind it takes its neighbours' reach.
+        static bool Occ2 => StreetLights.LightWalls;
+        public const float Occ2UnderM = 0.06f, Occ2Dip = 0.013f, Occ2Up = 0.0875f, Occ2OverGroundM = 0.59f;
+        [System.NonSerialized] float[] occUp;
+        static int occPendFans = 1;
+        static readonly float[] occRaw = new float[OccBins];
 
         /// <summary>The v of this car's row this frame, or -1 (no occlusion known).</summary>
         float OccV => OccOn && occRow >= 0 && occTex != null ? (occRow + 0.5f) / OccRows : -1f;
@@ -116,9 +132,9 @@ namespace PSXRacing
             // its reaches change, and the texture goes up only then)
             if (occTex == null)
             {
-                occTex = new Texture2D(OccBins, OccRows, TextureFormat.RHalf, false, true)
+                occTex = new Texture2D(OccBins, OccRows, TextureFormat.RGHalf, false, true)   // (R the level fan's reach, G the high fan's)
                 { name = "PSXHeadVis", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave };
-                occData = new ushort[OccBins * OccRows];
+                occData = new ushort[OccBins * OccRows * 2];
             }
             int cars = 0;
             for (int r = 0; r < OccRows; r++)
@@ -142,6 +158,7 @@ namespace PSXRacing
                     // moment) starts with NO reach and eases in from its first rays: it never lights, for the
                     // frames its rays are out, ground behind a barrier it has not looked at yet
                     if (StreetLights.N4Tight && l.occCur != null && l.occFrame < Time.frameCount - 8) System.Array.Clear(l.occCur, 0, OccBins);
+                    if (StreetLights.N4Tight && l.occUp != null && l.occFrame < Time.frameCount - 8) System.Array.Clear(l.occUp, 0, OccBins);
                     OccWriteRow(l);
                     occTexDirty = true;
                 }
@@ -169,14 +186,15 @@ namespace PSXRacing
                     bool due = ToolOccSnap || l.occCur == null || l.occFrame < Time.frameCount - 8 || ((l.occRow + Time.frameCount) % every) == 0;
                     if (due) occCastCars.Add(l);
                 }
-                total = occCastCars.Count * OccBins;
+                int fans = Occ2 ? 2 : 1, perRay = Occ2 ? 1 : 2;   // (rays a bearing, hits a ray)
+                total = occCastCars.Count * OccBins * fans;
                 if (total > 0)
                 {
                     if (!occCmds.IsCreated || occCmds.Length < total)
                     {
                         if (occCmds.IsCreated) occCmds.Dispose();
                         if (occHits.IsCreated) occHits.Dispose();
-                        int cap = Mathf.Max(total, OccBins * 48);
+                        int cap = Mathf.Max(total, OccBins * 48 * fans);
                         occCmds = new NativeArray<RaycastCommand>(cap, Allocator.Persistent);
                         occHits = new NativeArray<RaycastHit>(cap * 2, Allocator.Persistent);
                     }
@@ -201,9 +219,13 @@ namespace PSXRacing
                         occO[i] = o; occF[i] = f; occR[i] = r;
                     }
                     // the commands written on the job threads, the rays cast after them: the main thread only schedules
-                    var fill = new N4FanFillJob { origins = occO, fwds = occF, rights = occR, dirs = occDirs, qp = qp, distance = BeamRange + 4f, cmds = occCmds.GetSubArray(0, total) }
-                        .Schedule(total, 64);
-                    occJob = RaycastCommand.ScheduleBatch(occCmds.GetSubArray(0, total), occHits.GetSubArray(0, total * 2), 32, 2, fill);
+                    var fill = Occ2
+                        ? new LwFanFillJob { origins = occO, fwds = occF, rights = occR, dirs = occDirs, dip = Occ2Dip, up = Occ2Up, qp = qp, distance = BeamRange + 4f, cmds = occCmds.GetSubArray(0, total) }
+                            .Schedule(total, 64)
+                        : new N4FanFillJob { origins = occO, fwds = occF, rights = occR, dirs = occDirs, qp = qp, distance = BeamRange + 4f, cmds = occCmds.GetSubArray(0, total) }
+                            .Schedule(total, 64);
+                    occPendFans = fans;
+                    occJob = RaycastCommand.ScheduleBatch(occCmds.GetSubArray(0, total), occHits.GetSubArray(0, total * perRay), 32, perRay, fill);
                     occPending = true;
                     occAt0 = Time.realtimeSinceStartup;
                     Night4PhysicsFence.Ensure();
@@ -223,9 +245,10 @@ namespace PSXRacing
         static void OccWriteRow(CarLights l)
         {
             if (occData == null || l.occRowHeld < 0) return;
-            int o = l.occRowHeld * OccBins;
-            if (l.occCur == null) { ushort clear = Mathf.FloatToHalf(StreetLights.N4Tight ? 0f : OccClear); for (int b = 0; b < OccBins; b++) occData[o + b] = clear; return; }
-            for (int b = 0; b < OccBins; b++) occData[o + b] = Mathf.FloatToHalf(l.occCur[b]);
+            int o = l.occRowHeld * OccBins * 2;
+            if (l.occCur == null) { ushort clear = Mathf.FloatToHalf(StreetLights.N4Tight ? 0f : OccClear); for (int b = 0; b < OccBins * 2; b++) occData[o + b] = clear; return; }
+            var hi = Occ2 && l.occUp != null ? l.occUp : l.occCur;
+            for (int b = 0; b < OccBins; b++) { occData[o + b * 2] = Mathf.FloatToHalf(l.occCur[b]); occData[o + b * 2 + 1] = Mathf.FloatToHalf(hi[b]); }
         }
 
         /// <summary>Read the rays that are back (all of them when <paramref name="wait"/>), ease each car's reaches.</summary>
@@ -244,12 +267,21 @@ namespace PSXRacing
                 bool snap = l.occCur == null || l.occFrame < Time.frameCount - 8;
                 if (l.occCur == null) l.occCur = new float[OccBins];
                 // (night5, N4Tight) no snap: from no reach (above) the first rays ease the light IN, never pop it
-                if (snap && StreetLights.N4Tight) { System.Array.Clear(l.occCur, 0, OccBins); snap = false; l.occAt = now - 0.1f; }
+                if (snap && StreetLights.N4Tight) { System.Array.Clear(l.occCur, 0, OccBins); if (l.occUp != null) System.Array.Clear(l.occUp, 0, OccBins); snap = false; l.occAt = now - 0.1f; }
                 float dtE = Mathf.Min(now - l.occAt, 0.1f);
                 float k = snap ? 1f : 1f - Mathf.Exp(-dtE / Mathf.Max(OccEaseS, 1e-3f));
                 float kIn = !StreetLights.N4Tight ? k : snap ? 1f : 1f - Mathf.Exp(-dtE / Mathf.Max(OccShrinkS, 1e-3f));
                 if (ToolOccSnap) { k = 1f; kIn = 1f; }
                 l.occFrame = Time.frameCount; l.occAt = now;
+                if (occPendFans == 2)
+                {
+                    if (l.occUp == null) l.occUp = new float[OccBins];
+                    OccRead2(i * 2 * OccBins, up, l.occCur, snap, k, kIn);
+                    OccRead2((i * 2 + 1) * OccBins, up, l.occUp, snap, k, kIn);
+                    OccWriteRow(l);
+                    occTexDirty = true;
+                    continue;
+                }
                 for (int b = 0; b < OccBins; b++)
                 {
                     int ci = i * OccBins + b;
@@ -270,6 +302,36 @@ namespace PSXRacing
             occCastCars.Clear();
         }
 
+        /// <summary>One fan of one car (LightWalls), read and eased into <paramref name="cur"/>: the nearest solid on each
+        /// bearing; ground (it looks up) hides nothing here, a thin thing takes the nearer reach beside it.</summary>
+        static void OccRead2(int at, Vector3 up, float[] cur, bool snap, float k, float kIn)
+        {
+            bool thin = false;
+            for (int b = 0; b < OccBins; b++)
+            {
+                var h = occHits[at + b];
+                float reach = OccClear;
+                if (h.normal != Vector3.zero && Vector3.Dot(h.normal, up) <= 0.8f)
+                {
+                    if (StreetLights.N4IsThinHit(h)) { reach = -1f; thin = true; }
+                    else reach = h.distance;
+                }
+                occRaw[b] = reach;
+            }
+            if (thin)
+                for (int b = 0; b < OccBins; b++)
+                {
+                    if (occRaw[b] >= 0f) continue;
+                    int lo = b, hi = b;
+                    while (hi + 1 < OccBins && occRaw[hi + 1] < 0f) hi++;
+                    float side = Mathf.Min(lo > 0 ? occRaw[lo - 1] : OccClear, hi + 1 < OccBins ? occRaw[hi + 1] : OccClear);
+                    for (int j = lo; j <= hi; j++) occRaw[j] = side;
+                    b = hi;
+                }
+            for (int b = 0; b < OccBins; b++)
+                cur[b] = snap ? occRaw[b] : cur[b] + (occRaw[b] - cur[b]) * (occRaw[b] < cur[b] ? kIn : k);
+        }
+
         /// <summary>The fan's origin (plan x, z) for the shaders: the per-pixel beams and the pools take the
         /// bearing from HERE, the point the reaches were measured from (round 4 took it from each lamp: at a
         /// corner the two lamps' bearings fell either side of it, and half the beam leaked past).</summary>
@@ -286,6 +348,17 @@ namespace PSXRacing
             f = t.forward; r = t.right;
             var a = beams[0] != null ? beams[0].transform.position : t.position + t.up * 0.65f;
             var b = beams[1] != null ? beams[1].transform.position : a;
+            if (Occ2)
+            {
+                // (LightWalls) a hand under the lamps; a car off its wheels, as high over the ground as it would be on them
+                var midL = (a + b) * 0.5f;
+                float dropL = Occ2UnderM;
+                if (StreetLights.N4FanGround && car != null && !car.AllWheelsGrounded
+                    && Physics.Raycast(midL, -t.up, out var gL, 4f, ~((1 << 2) | (1 << 10)), QueryTriggerInteraction.Ignore))
+                    dropL = Mathf.Max(Occ2UnderM, gL.distance - Occ2OverGroundM);
+                o = midL - t.up * dropL;
+                return;
+            }
             // LOW: the light that reaches the ground beyond a solid passes it well under the lamps' own
             // height (from 0.85 m to the road 11 m on, a Jersey 5 m out is crossed at 0.47 m), so the fan
             // looks at 0.45 m under the lamps: a solid that tall (a Jersey, a rail, a wall, rock) takes
@@ -316,7 +389,7 @@ namespace PSXRacing
             float v = l.OccV;
             if (v < 0f) return Vector4.zero;
             var oxz = l.OccOriginXZ();
-            return new Vector4(v, 1f, oxz.x, oxz.y);
+            return new Vector4(v, Occ2 ? 2f : 1f, oxz.x, oxz.y);   // (y 2: the two fans, PSXHeadlights.cginc PSXHeadSees)
         }
 
         static void OccPushTable(int n)
@@ -349,6 +422,7 @@ namespace PSXRacing
         {
             if (occCur == null) occCur = new float[OccBins];
             for (int b = 0; b < OccBins; b++) occCur[b] = OccClear;
+            if (occUp != null) for (int b = 0; b < OccBins; b++) occUp[b] = OccClear;
             occFrame = Time.frameCount; occAt = Time.unscaledTime;
             OccWriteRow(this); occTexDirty = true;
         }

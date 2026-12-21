@@ -287,6 +287,15 @@ namespace PSXRacing
                 def = () => false,   // (PC67) OLD until the lane paint keeps its white under NIGHT 4
                 apply = () => StreetLights.N4TouchNow(),
             });
+            // LIGHTS (12-21): the light-blocking half of NIGHT 4 alone, reworked (StreetLights.LightWalls)
+            Register(new LabRow
+            {
+                id = "lightwalls", group = LabGroup.Lights, name = "LIGHTS STOP AT WALLS", when = LabWhen.Now,
+                look = "Night: your beam ends at a median barrier, a wall, a building or rock, and the ground behind stays dark; a street lamp lights nothing behind a building or under a bridge. OLD: light goes through.",
+                env = new[] { "PSX_LIGHTWALLS" }, members = new[] { "StreetLights.LightWalls" },
+                def = () => StreetLights.LightWallsDefault,
+                apply = () => StreetLights.N4TouchNow(),
+            });
             // night-r1 (12-07, the Afterdark lessons; NightR1.cs): three live shader rows
             Register(new LabRow
             {

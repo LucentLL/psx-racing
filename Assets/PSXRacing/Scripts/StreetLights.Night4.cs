@@ -40,6 +40,65 @@ namespace PSXRacing
         //  to the lit asphalt under a lamp and in a beam: the lines vanish. The LAB row stays; PSX_NIGHT4=1 = on for the tools.)
         public static bool Night4 = System.Environment.GetEnvironmentVariable("PSX_NIGHT4") == "1";
 
+        /// <summary>LIGHTS STOP AT WALLS (LIGHTS, 12-21; the owner, 11-23: "why does light go through walls, highway medians,
+        /// etc?"; LAB row "lightwalls"). The half of NIGHT 4 that answers him, on its own: what a street lamp's head and a car's
+        /// headlamps can SEE, without NIGHT 4's sky and its cap on pale pavements (the cap drew thin dark lines along the lanes
+        /// in PC107 and kept the whole row on OLD). Beside the lamps' views as NIGHT 4 finds them:
+        ///   - a car looks twice, not once (CarLights.Occlusion.cs): along its beam's flat top and 5 degrees over it. What is
+        ///     beyond a median barrier is dark on the ground and lit over the barrier's top, as in life; a kerb, a pole or the
+        ///     road's own rise cuts nothing;
+        ///   - a wall's face takes the light that falls in FRONT of it (PSXLamps.cginc reads the field two metres out along the
+        ///     face's normal), so its far side is dark and its near side is not eaten by its own shadow;
+        ///   - a lamp counts as at most N4HeadOverGroundM over its own ground, so the lamps on a bridge give nothing to the street
+        ///     under it; and a surface that looks up from over a lamp's head (the bridge over a lit street) takes nothing.
+        /// PSX_LIGHTWALLS=1: on. Off: nothing here runs.</summary>
+        public static bool LightWalls = System.Environment.GetEnvironmentVariable("PSX_LIGHTWALLS") == "1";
+        /// <summary>The LAB row's default.</summary>
+        public static bool LightWallsDefault => false;
+        /// <summary>The lamps' views and the cars' reaches are found and used (NIGHT 4, or LIGHTS STOP AT WALLS alone).</summary>
+        public static bool OccOn => Night4 || LightWalls;
+        public const float N4HeadOverGroundM = 10.5f;
+        static readonly int LightWallsId = Shader.PropertyToID("_PSXLightWalls");
+        static readonly RaycastHit[] lwDown = new RaycastHit[12];
+        /// <summary>The ground under a lamp's head: the highest thing under it that is wide and looks up (LightWalls only: a
+        /// post-top lamp's own post was its "ground" and its light was sought at the height of its head).</summary>
+        static float LwGround(Vector3 pos)
+        {
+            int n = Physics.RaycastNonAlloc(pos + Vector3.down * 0.3f, Vector3.down, lwDown, 60f, N4Mask, QueryTriggerInteraction.Ignore);
+            float best = float.NegativeInfinity;
+            for (int i = 0; i < n; i++)
+            {
+                if (lwDown[i].normal.y < 0.5f || lwDown[i].point.y < best || N4IsThinHit(lwDown[i])) continue;
+                best = lwDown[i].point.y;
+            }
+            return float.IsNegativeInfinity(best) ? pos.y - 9f : best;
+        }
+        static float[] lwGround = new float[0];
+        static Vector3[] lwAt = new Vector3[0];
+        /// <summary>A lamp's ground for its view and its splat: LightWalls' own (looked for once, and again when the lamp's
+        /// view is found: <paramref name="fresh"/>, the tiles round it standing), or the entry's.</summary>
+        static float N4GroundOf(int slot, ref Entry e, bool fresh)
+        {
+            if (LightWalls)
+            {
+                if (lwGround.Length < entries.Length)
+                {
+                    int was = lwGround.Length;
+                    System.Array.Resize(ref lwGround, entries.Length);
+                    System.Array.Resize(ref lwAt, entries.Length);
+                    for (int i = was; i < lwGround.Length; i++) lwGround[i] = float.NaN;
+                }
+                if (fresh || float.IsNaN(lwGround[slot]) || (lwAt[slot] - e.pos).sqrMagnitude > 0.01f) { lwGround[slot] = LwGround(e.pos); lwAt[slot] = e.pos; }
+                return lwGround[slot];
+            }
+            if (!e.groundKnown)
+            {
+                e.groundKnown = true;
+                e.ground = Physics.Raycast(e.pos + Vector3.down * 0.3f, Vector3.down, out var gh, 60f, ~(1 << 2), QueryTriggerInteraction.Ignore) ? gh.point.y : e.pos.y - 9f;
+            }
+            return e.ground;
+        }
+
         // ---- (round 3, 12-07: NIGHT 4 to production, the Afterdark study's step 2) ----
         /// <summary>THE MEANS IN ONE BATCH, AT THE LOAD OR THE SWITCH. With NIGHT 4 on, every PSXLit material's means are
         /// measured in ONE batch (N4MeansBatch) at the city's first frame - inside the load - or in the frame NIGHT 4 is
@@ -136,7 +195,7 @@ namespace PSXRacing
         /// and v (0..1, its row's centre); -1 when NIGHT 4 is off or the lamp has no view yet.</summary>
         static Vector2 N4Slot(int slot)
         {
-            if (!Night4 || n4Atlas == null || slot >= n4Known.Length || !n4Known[slot]) return new Vector2(-1f, 0f);
+            if (!OccOn || n4Atlas == null || slot >= n4Known.Length || !n4Known[slot]) return new Vector2(-1f, 0f);
             int col = slot % N4PerRow, row = slot / N4PerRow;
             if (row >= n4Rows) return new Vector2(-1f, 0f);
             float W = N4PerRow * N4Block;
@@ -150,7 +209,7 @@ namespace PSXRacing
         static void N4UpdateVis()
         {
             // (fix round) only while NIGHT 4 is on, as night5 (round 3 found them while it was off too: the OFF game paid)
-            if (!Night4 || !(Application.isPlaying || N4ToolEdit)) { n4WasOn = false; return; }
+            if (!OccOn || !(Application.isPlaying || N4ToolEdit)) { n4WasOn = false; return; }
             // (night5) NIGHT 4 SWITCHED ON in the middle of a drive (it starts OFF; the LAB row): every lamp that
             // has no view yet is found at once, as at a load - the 24-a-look budget would have left lamps NIGHT 3
             // had lit dark, to come on one by one down the street
@@ -278,21 +337,17 @@ namespace PSXRacing
             for (int t = 0; t < todo.Count; t++)
             {
                 ref Entry e = ref entries[todo[t]];
-                if (!e.groundKnown)
-                {
-                    e.groundKnown = true;
-                    e.ground = Physics.Raycast(e.pos + Vector3.down * 0.3f, Vector3.down, out var gh, 60f, ~(1 << 2), QueryTriggerInteraction.Ignore) ? gh.point.y : e.pos.y - 9f;
-                }
+                float eg = N4GroundOf(todo[t], ref e, true);
                 // the head a hair under its lens, so the luminaire's own box (if any) is behind the ray
                 var h = e.pos + Vector3.down * 0.15f;
-                heads[t] = h; grounds[t] = e.ground;
+                heads[t] = h; grounds[t] = eg;
                 for (int b = 0; b < N4Bearings; b++)
                 {
                     float a = (b + 0.5f) / N4Bearings * Mathf.PI * 2f;
                     float cx = Mathf.Cos(a), cz = Mathf.Sin(a);
                     for (int k = 0; k < K; k++)
                     {
-                        var target = new Vector3(h.x + cx * N4Radii[k], e.ground, h.z + cz * N4Radii[k]);
+                        var target = new Vector3(h.x + cx * N4Radii[k], eg, h.z + cz * N4Radii[k]);
                         var d = target - h;
                         float len = d.magnitude;
                         cmds[t * per + b * K + k] = new RaycastCommand(h, d / Mathf.Max(len, 1e-4f), qp, len + 1.0f);
@@ -421,14 +476,10 @@ namespace PSXRacing
             for (int t = 0; t < todo.Count; t++)
             {
                 ref Entry e = ref entries[todo[t]];
-                if (!e.groundKnown)
-                {
-                    e.groundKnown = true;
-                    e.ground = Physics.Raycast(e.pos + Vector3.down * 0.3f, Vector3.down, out var gh, 60f, ~(1 << 2), QueryTriggerInteraction.Ignore) ? gh.point.y : e.pos.y - 9f;
-                }
+                float eg = N4GroundOf(todo[t], ref e, true);
                 var h = e.pos + Vector3.down * 0.15f;
-                n4JobHeads[t] = h; n4JobGrounds[t] = e.ground;
-                n4JH[t] = h; n4JG[t] = e.ground;
+                n4JobHeads[t] = h; n4JobGrounds[t] = eg;
+                n4JH[t] = h; n4JG[t] = eg;
             }
             // the commands on the job threads as well: the main thread only schedules
             var fill = new N4FieldFillJob
@@ -561,7 +612,7 @@ namespace PSXRacing
                 && world.TileLive(new Vector2(p.x - r, p.z + r)) && world.TileLive(new Vector2(p.x + r, p.z + r));
         }
 
-        static bool n4WasOn, n4SeenOn, n4SeenTight, n4SeenPen = true;
+        static bool n4WasOn, n4SeenOn, n4SeenTight, n4SeenPen = true, n4SeenLW;
         static Object n4LookCity;
 
         // ---- (night5) THE SURFACE MEANS for NIGHT 4's cap ----
@@ -1117,7 +1168,17 @@ namespace PSXRacing
         /// albedo cap, w on) and the gradient; once a frame the city weight eases to its target.</summary>
         static void PushNight4Globals(float night)
         {
-            Shader.SetGlobalFloat(N4TightId, Night4 && N4Tight ? 1f : 0f);
+            Shader.SetGlobalFloat(N4TightId, OccOn && N4Tight ? 1f : 0f);
+            Shader.SetGlobalFloat(LightWallsId, LightWalls ? 1f : 0f);
+            if (LightWalls != n4SeenLW)
+            {
+                // the row flipped: the lamps' views are found again with their own grounds, the field splatted again
+                n4SeenLW = LightWalls;
+                if (n4Known.Length > 0) System.Array.Clear(n4Known, 0, n4Known.Length);
+                for (int i = 0; i < lwGround.Length; i++) lwGround[i] = float.NaN;
+                n4EyeKnown = false;
+                N4TouchNow();
+            }
             // (night5) any of NIGHT 4's switches changed (the LAB row, a tool's variant): the field is gathered and
             // splatted again (a lamp's view, the splat's edges) - a tool setting the static alone left it stale
             if (Night4 != n4SeenOn || N4Tight != n4SeenTight || N4Penumbra != n4SeenPen)
