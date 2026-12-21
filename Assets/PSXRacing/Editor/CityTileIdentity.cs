@@ -63,7 +63,7 @@ namespace PSXRacing.EditorTools
                             for (int s = 0; s < m.subMeshCount; s++) { var ix = m.GetTriangles(s); tri.Append(ix.Length / 3).Append(','); foreach (int v in ix) Mix(ref ht, v); }
                             var mr = mf.GetComponent<MeshRenderer>(); var mats = new StringBuilder();
                             if (mr != null) foreach (var mat in mr.sharedMaterials) mats.Append(mat != null ? mat.name : "-").Append('|');
-                            lines.Add($"M {TPath(mf.transform, go.transform)}\tv {m.vertexCount}\tt {tri}\tpos {h:x16}\tuv {hu:x16}\ttri {ht:x16}\tmat {mats}");
+                            lines.Add($"M {TPath(mf.transform, go.transform)}\tv {m.vertexCount}\tt {tri}\tpos {h:x16}\tuv {hu:x16}\ttri {ht:x16}\tmat {mats}\tgeom {Geom(m):x16}");
                         }
                         foreach (var mc in go.GetComponentsInChildren<MeshCollider>(true))
                         {
@@ -71,7 +71,7 @@ namespace PSXRacing.EditorTools
                             var m = mc.sharedMesh; ulong h = Fnv0;
                             foreach (var q in m.vertices) { Mix(ref h, (F(q.x) << 32) ^ (uint)F(q.z)); Mix(ref h, F(q.y)); }
                             foreach (int v in m.triangles) Mix(ref h, v);
-                            lines.Add($"C {TPath(mc.transform, go.transform)}\tv {m.vertexCount}\tcol {h:x16}");
+                            lines.Add($"C {TPath(mc.transform, go.transform)}\tv {m.vertexCount}\tcol {h:x16}\tgeom {Geom(m):x16}");
                         }
                         lines.Sort(System.StringComparer.Ordinal);
                         sb.AppendLine($"TILE {t.x},{t.y}\t{lines.Count} entries");
@@ -88,6 +88,19 @@ namespace PSXRacing.EditorTools
                 Debug.Log("[TileIdentity] wrote " + file);
                 if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(code);
             }
+        }
+        /// <summary>The triangles as a SET (order of vertices, triangles and submeshes left out): each triangle its three
+        /// positions sorted, hashed; the hashes sorted and hashed. Equal geom = the same surfaces, whatever slot or order.</summary>
+        static ulong Geom(Mesh m)
+        {
+            var v = m.vertices; var t = m.triangles; var hs = new List<ulong>(t.Length / 3);
+            var k = new long[3];
+            for (int i = 0; i + 2 < t.Length; i += 3)
+            {
+                for (int j = 0; j < 3; j++) { var q = v[t[i + j]]; k[j] = (long)Mathf.Round(q.x * 1000f) * 73856093L ^ (long)Mathf.Round(q.y * 1000f) * 19349663L ^ (long)Mathf.Round(q.z * 1000f) * 83492791L; }
+                System.Array.Sort(k); ulong h = Fnv0; Mix(ref h, k[0]); Mix(ref h, k[1]); Mix(ref h, k[2]); hs.Add(h);
+            }
+            hs.Sort(); ulong all = Fnv0; foreach (var h in hs) Mix(ref all, (long)h); return all;
         }
         static string TPath(Transform t, Transform root)
         {
