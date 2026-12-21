@@ -452,6 +452,12 @@ $wanted = @(
          @("61e7f5c6cd688da479b616a37a5e55c2", "PBRBricks/Brick01_TileMed_N.png"),
          @("030b48fe363ef38489277f0288f56661", "PBRBricks/Brick01_TileMed_AO.png"),
          @("98d85bfa85026a9429426a11bb03a5c5", "PBRBricks/Brick01_TileMed_DISP.png")) },
+    # The owner's Country House FREE (bldgmtn 12-21): its weathered wood atlas. PSXRacingBuilder.StageTown3
+    # (Town3PackGen) cuts the horizontal plank panel (a mountain shop's weathered wall) and the vertical
+    # board strip (porch skirting) into Assets/StoreAssets/Gen/LureTown3; without them the drawn set stays.
+    @{ Pkg = "Objective Environment\3D ModelsEnvironmentsUrban\ountry House FREE.unitypackage"
+       Files = @(
+         @("557a9b4b099e55e4c96ca5de52f89a7f", "CountryHouse/OldHouseMapWood01.png")) },
     # The owner's traffic vehicles (2026-11-15, traffic-uaa): both model files, every
     # texture, the pack's prefabs (they hold the wheel positions and the colour variants)
     # and their materials. Editor/TrafficUaaBaker.cs makes the game's traffic shells from

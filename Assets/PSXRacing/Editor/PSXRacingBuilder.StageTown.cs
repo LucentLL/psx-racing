@@ -372,6 +372,11 @@ namespace PSXRacing.EditorTools
                 int t2pf = -1;
                 if (t2 != null && t3 && t2.wall == "w_brick") t2.wall = "t3brick";
                 if (t2 != null) { t2types[t2.type]++; t2.pitched = pitchDeg > 0f && !canopy; if (forms && !canopy) t2pf = PorchFront(ring, toRoad, out _); }
+                // (bldgmtn) TOWN 3 round 2: the pack's weathered plank on mountain board walls; one shop bay in two that has an
+                // awning keeps it over its front instead of a porch (the old long row had both, round 1's bays had porches only)
+                if (t2 != null && t3) t2.wall = Town3WallPick(t2.wall, zone, h, shop);
+                bool awnBay = t3 && t2 != null && bay != null && t2.awning != null && (h / 67) % 2 == 0;
+                if (awnBay) { t2pf = -1; Town3CountAwning(); }
                 string gableWall = t2 != null ? t2.wall : wall;
                 // ----- walls
                 for (int i = 0; i < ring.Count && !canopy; i++)
@@ -425,7 +430,7 @@ namespace PSXRacing.EditorTools
                     if (t2 != null)
                     {
                         // (bldgmtn) TOWN 3: a party wall is plain; a long wall that is not a shop front takes pilasters
-                        if (party) { Town3PartyWall(buf, t2.wall, a, c, floorY, top); continue; }
+                        if (party) { Town3PartyWall(buf, t2, bay, a, c, dir, outN, len, floorY, top, floors, storey); continue; }
                         // NEW: the wall in storey bands round its recessed openings, with its trim
                         t2open += Town2Wall(buf, a, c, dir, outN, len, floorY, top, floors, storey, t2, street, i == t2pf, dot > 0.2f);
                         if (t3 && !street) Town3Pilasters(buf, a, dir, outN, len, floorY, top, t2.bay, t2.trim);
@@ -491,9 +496,15 @@ namespace PSXRacing.EditorTools
                             buf.Box("darkwood", Pt(u, w, (gMin - 0.5f + ry) * 0.5f), Vector3.right, Vector3.up, Vector3.forward, 0.09f, (ry - gMin + 0.5f) * 0.5f, 0.09f);
                 }
                 else if (gable && t3 && t2 != null)
-                    // (bldgmtn) TOWN 3: the gable with its edges, gable windows, false fronts, no eave into the next bay
+                {
+                    // (bldgmtn) TOWN 3: the gable with its edges, gable windows, false fronts, no eave into the next bay;
+                    // round 2: a house takes an outside stone chimney, dormers, and one in three a rear lean-to wing
+                    bool house3 = !shop && role.Length == 0 && kind != "shed" && kind != "garage" && kind != "garages" && kind != "static_caravan";
                     chimneys += Town3GableRoof(buf, cen, ax, az, x0, x1, z0, z1, eave, pitchDeg, roofMat, gableWall, t2.trim, t2.win,
-                                               bay, h, shop, forms && !shop && role.Length == 0 && h % 2 == 0, toRoad);
+                                               bay, h, shop, forms && !shop && role.Length == 0 && h % 2 == 0, toRoad, house3, gMin - 0.5f);
+                    if (house3 && !stilts && (h / 97) % 3 == 0)
+                        Town3Wing(buf, cv, ct, cen, ax, az, x0, x1, z0, z1, floorY, eave, t2, roofMat, toRoad, halfW, h);
+                }
                 else if (gable)
                 {
                     float rise = Mathf.Tan(pitchDeg * Mathf.Deg2Rad) * (z1 - z0) * 0.5f;
@@ -553,7 +564,7 @@ namespace PSXRacing.EditorTools
                 bool porchRule = t3 && t2 != null
                     ? (shop || zone == "village" || zone == "batcave" || h % 3 != 0) && b.dist < 160f && kind != "shed" && kind != "garage" && kind != "garages"
                     : (shop || zone == "village" || zone == "batcave" || (zone != "gorge" && h % 3 == 0)) && b.dist < 70f;
-                if (!canopy && front >= 0 && !(look != null && look.noPorch) && porchRule)
+                if (!canopy && front >= 0 && !(look != null && look.noPorch) && porchRule && !awnBay)
                 {
                     Vector3 a = ring[front], c = ring[(frontEnd + 1) % ring.Count];
                     Vector3 e = new Vector3(c.x - a.x, 0, c.z - a.z); float len = e.magnitude; Vector3 dir = e / len, outN = new Vector3(-dir.z, 0, dir.x);                    bool veranda = forms && role == "inn";

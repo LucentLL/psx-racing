@@ -231,6 +231,7 @@ namespace PSXRacing.EditorTools
                 case "polewood": return MakeMat(P + "PoleWood", LureTex2 + "t2_polewood.png");
                 case "insulator": return MakeMat(P + "Insulator", LureTex2 + "t2_trim.png", tint: new Color(0.55f, 0.62f, 0.58f));
             }
+            var t3m = Town3Mat(key); if (t3m != null) return t3m;   // (bldgmtn) TOWN 3's pack materials
             Log("WARN: town2 has no material " + key + " - the old one");
             return TownMat(key);
         }

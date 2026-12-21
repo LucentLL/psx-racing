@@ -136,8 +136,12 @@ namespace PSXRacing.EditorTools
             foreach (var s in Env("T2_STATIONS", "5170,5500,6510,6940,7400,7870").Split(',')) stations.Add(float.Parse(s.Trim(), System.Globalization.CultureInfo.InvariantCulture));
             string shotDir = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Screenshots");
             float keepFov = cam.fieldOfView;
-            foreach (var (hour, hname) in new[] { (TimeOfDay.Afternoon, "day"), (TimeOfDay.Night, "night") })
+            // (bldgmtn) T2_WINTER=1: a third set by day in the winter dress (SeasonDress 0), then fall again
+            var hours = new List<(int, string, int)> { (TimeOfDay.Afternoon, "day", 3), (TimeOfDay.Night, "night", 3) };
+            if (Env("T2_WINTER") == "1") hours.Add((TimeOfDay.Afternoon, "winter", 0));
+            foreach (var (hour, hname, dress) in hours)
             {
+                if (sd != null) sd.Apply(dress);
                 if (sun != null) TimeOfDay.Apply(hour, sun);
                 if (g != null) g.Apply();
                 PSXScreenshotTool.SetNightGlow(hour == TimeOfDay.Night);
@@ -179,6 +183,7 @@ namespace PSXRacing.EditorTools
                     sb.AppendLine($"  frame {fn}: eye {eye.x:0.0},{eye.y:0.0},{eye.z:0.0} yaw {yaw:0}");
                 }
             }
+            if (sd != null) sd.Apply(3);   // (bldgmtn) back to fall after the winter set
             // ---- the fix round (12-06 late): the detail ceiling masks (every pass), and for the NEW pass the pop-in
             // drive, the night tile boards and lamp-lit facades, and the Enhanced / HD binding check
             if (Env("T2_MASKS") == "1") sb.Append(Masks(cam, dir, pass, stations, Pose, sun, g));
@@ -188,9 +193,14 @@ namespace PSXRacing.EditorTools
             {
                 if (Env("T2_TILES") == "1") sb.Append(NightTiles(cam, dir, path, Pose, sun, g));
                 if (Env("T2_TIERS") == "1") sb.Append(Tiers());
-                if (Env("T2_DRIVE") == "1") sb.Append(Drive(cam, dir, Pose, sun, g, W, H,
-                    float.Parse(Env("T2_DRIVE_FROM", "4900"), System.Globalization.CultureInfo.InvariantCulture),
-                    float.Parse(Env("T2_DRIVE_TO", "8100"), System.Globalization.CultureInfo.InvariantCulture)));
+                // (bldgmtn) T2_DRIVE_RANGES "a-b,c-d" (else T2_DRIVE_FROM / _TO); T2_DRIVE_W / _H the drive's frame size
+                if (Env("T2_DRIVE") == "1")
+                    foreach (var rg in Env("T2_DRIVE_RANGES", Env("T2_DRIVE_FROM", "4900") + "-" + Env("T2_DRIVE_TO", "8100")).Split(','))
+                    {
+                        var ab = rg.Split('-'); if (ab.Length != 2) continue;
+                        sb.Append(Drive(cam, dir, Pose, sun, g, int.Parse(Env("T2_DRIVE_W", W.ToString())), int.Parse(Env("T2_DRIVE_H", H.ToString())),
+                            float.Parse(ab[0], System.Globalization.CultureInfo.InvariantCulture), float.Parse(ab[1], System.Globalization.CultureInfo.InvariantCulture)));
+                    }
             }
             cam.fieldOfView = keepFov;
             PSXScreenshotTool.SetNightGlow(false);
@@ -350,7 +360,7 @@ namespace PSXRacing.EditorTools
             int setLayers = 0; foreach (var d in cullD) if (d > 0f) setLayers++;
             var fade = Shader.GetGlobalVector("_PSXDetailFade");
             sb.AppendLine($"  DRIVE {m0:0}-{m1:0} m every 2.5 m: StageCulling {(sc != null ? "configured as the game does" : "MISSING")}, far plane {farA:0} m, {setLayers} layers with a distance, detail dissolve {fade.x:0}-{fade.y:0} m, lamp slots {StreetLights.StreetCapNow}, NoPop {StreetLights.NoPop}");
-            string ddir = Path.Combine(dir, "drive"); Directory.CreateDirectory(ddir);
+            string ddir = Path.Combine(dir, $"drive_{m0:0}"); Directory.CreateDirectory(ddir);
             int qw = W / 4, qh = H / 4;
             var full = new RenderTexture(W, H, 32, RenderTextureFormat.ARGB32); full.Create();
             var half = new RenderTexture(W / 2, H / 2, 0, RenderTextureFormat.ARGB32) { filterMode = FilterMode.Bilinear }; half.Create();

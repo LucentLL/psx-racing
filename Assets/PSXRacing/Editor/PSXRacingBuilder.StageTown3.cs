@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using UnityEditor;
 using UnityEngine;
 
 namespace PSXRacing.EditorTools
@@ -50,9 +52,124 @@ namespace PSXRacing.EditorTools
             public float u0, u1;
             public bool cutLo, cutHi;
             public int index, count;
+            /// <summary>Every bay's storeys in the row (the loop's own rule), so a wall standing over a lower neighbour
+            /// takes windows on the storeys that show.</summary>
+            public int[] rowFloors;
         }
 
-        static int t3Split, t3Bays, t3FalseFronts, t3GableWins, t3Rails, t3Steps, t3Pilasters, t3Party;
+        static int t3Split, t3Bays, t3FalseFronts, t3GableWins, t3Rails, t3Steps, t3Pilasters, t3Party, t3PartyWin, t3Awnings,
+                   t3Piers, t3Dormers, t3StoneChim, t3Wings, t3PackWalls;
+
+        // ------------------------------------------------------------ the owner's Country House pack (round 2)
+        const string T3PackSrc = "Assets/StoreAssets/CountryHouse/OldHouseMapWood01.png";
+        const string T3GenDir = "Assets/StoreAssets/Gen/LureTown3";
+        const string T3Plank = T3GenDir + "/t3_weathered_plank.png", T3Skirt = T3GenDir + "/t3_skirt_boards.png";
+        /// <summary>World size of one repeat: the plank panel 2.86 x 3.0 m (15 boards of 0.2 m), the skirt strip 4.1 x 0.8 m.</summary>
+        const float T3PlankU = 2.86f, T3PlankV = 3.0f, T3SkirtU = 4.1f, T3SkirtV = 0.8f;
+        static int t3PackState = -1;   // -1 not tried, 0 none, 1 made
+
+        /// <summary>The weathered plank wall and the porch skirting cut from the owner's Country House FREE wood atlas
+        /// (staged by tools/store-assets.ps1, never committed) into Assets/StoreAssets/Gen/LureTown3 at 512 px (Classic:
+        /// 179 px/m on the plank, 125 px/m on the skirt). The plank panel is cut inside its posts with 100 px of the
+        /// planks past its right edge cross-faded over its left (the wrap continues the boards); V runs from a board's
+        /// top edge to the 15th board's bottom edge (the wrap is a board joint). False (the drawn set stays) when the
+        /// pack is not staged.</summary>
+        static bool Town3Pack()
+        {
+            if (t3PackState >= 0) return t3PackState == 1;
+            t3PackState = 0;
+            if (File.Exists(T3Plank) && File.Exists(T3Skirt)) { t3PackState = 1; return true; }
+            if (!File.Exists(T3PackSrc)) { Log("TOWN 3: the Country House pack is not staged (tools/store-assets.ps1) - the drawn walls stay"); return false; }
+            var t = new Texture2D(2, 2, TextureFormat.RGBA32, false, true);
+            if (!t.LoadImage(File.ReadAllBytes(T3PackSrc))) { UnityEngine.Object.DestroyImmediate(t); return false; }
+            int sw = t.width, sh = t.height; var src = t.GetPixels32(); UnityEngine.Object.DestroyImmediate(t);
+            float S = sw / 4096f;
+            Directory.CreateDirectory(T3GenDir);
+            Town3Cut(src, sw, sh, 200 * S, 1900 * S, 1560 * S, 3343 * S, 100 * S, 512, 512, 1.30f, 0.90f, T3Plank);
+            Town3Cut(src, sw, sh, 0, 4000 * S, 965 * S, 1395 * S, 96 * S, 512, 128, 1.10f, 0.95f, T3Skirt);
+            AssetDatabase.Refresh();
+            HmImport(T3Plank, 512); HmImport(T3Skirt, 512);
+            Log("TOWN 3: weathered plank and skirting cut from the owner's Country House pack");
+            t3PackState = 1;
+            return true;
+        }
+
+        /// <summary>Source columns x0..x1, rows y0..y1 (pixels from the image's top) as w x h, a box filter; the first
+        /// <paramref name="blend"/> source pixels cross-faded from the columns past x1 so the cut wraps in U.</summary>
+        static void Town3Cut(Color32[] src, int sw, int sh, float x0, float x1, float y0, float y1, float blend, int w, int h, float lift, float sat, string path)
+        {
+            var px = new Color32[w * h];
+            float sx = (x1 - x0) / w, sy = (y1 - y0) / h;
+            int sub = Mathf.Clamp(Mathf.CeilToInt(Mathf.Max(sx, sy)), 1, 6);
+            for (int j = 0; j < h; j++)
+                for (int i = 0; i < w; i++)
+                {
+                    float r = 0, g = 0, b = 0;
+                    for (int v = 0; v < sub; v++)
+                        for (int u = 0; u < sub; u++)
+                        {
+                            float xc = (i + (u + 0.5f) / sub) * sx;
+                            float yTop = y0 + (h - 1 - j + (v + 0.5f) / sub) * sy;
+                            float yRow = sh - 1 - yTop;
+                            HmFetch(src, sw, sh, x0 + xc, yRow, true, out float r1, out float g1, out float b1);
+                            if (xc < blend)
+                            {
+                                HmFetch(src, sw, sh, x1 + xc, yRow, true, out float r2, out float g2, out float b2);
+                                float k = xc / blend;
+                                r1 = r2 + (r1 - r2) * k; g1 = g2 + (g1 - g2) * k; b1 = b2 + (b1 - b2) * k;
+                            }
+                            r += r1; g += g1; b += b1;
+                        }
+                    float n = sub * sub * 255f;
+                    r /= n; g /= n; b /= n;
+                    float l = 0.3f * r + 0.59f * g + 0.11f * b;
+                    r = Mathf.Clamp01((l + (r - l) * sat) * lift); g = Mathf.Clamp01((l + (g - l) * sat) * lift); b = Mathf.Clamp01((l + (b - l) * sat) * lift);
+                    px[j * w + i] = new Color32((byte)(r * 255f), (byte)(g * 255f), (byte)(b * 255f), 255);
+                }
+            var o = new Texture2D(w, h, TextureFormat.RGB24, false);
+            o.SetPixels32(px);
+            File.WriteAllBytes(path, o.EncodeToPNG());
+            UnityEngine.Object.DestroyImmediate(o);
+        }
+
+        /// <summary>TOWN 3's walls: a village, inlet or Bat Cave shop wearing TOWN 2's grey or brown boards wears the
+        /// pack's weathered horizontal plank instead (grey or brown-stained), one in two of the others too.</summary>
+        static string Town3WallPick(string wall, string zone, int h, bool shop)
+        {
+            if (!Town3Pack()) return wall;
+            bool woodZone = zone == "village" || zone == "inlet" || zone == "batcave" || zone == "gorge";
+            if (!woodZone) return wall;
+            if (wall == "w_board_grey") { t3PackWalls++; return "t3plank_grey"; }
+            if ((wall == "w_board_brown" || wall == "w_logs" || wall == "w_shake") && (h / 71) % 2 == 0) { t3PackWalls++; return (h / 73) % 2 == 0 ? "t3plank_brown" : "t3plank_grey"; }
+            return wall;
+        }
+
+        /// <summary>TOWN 3's materials (TownMat2 hands these keys here).</summary>
+        static Material Town3Mat(string key)
+        {
+            string P = MeshPrefix + "Town3_";
+            switch (key)
+            {
+                case "t3plank_grey":
+                case "t3plank_brown":
+                {
+                    var m = MakeMat(P + (key == "t3plank_grey" ? "PlankGrey" : "PlankBrown"), T3Plank,
+                                    tint: key == "t3plank_grey" ? new Color(1.0f, 1.0f, 1.0f) : new Color(1.12f, 0.98f, 0.82f));
+                    m.mainTextureScale = new Vector2(4f / T3PlankU, 4f / T3PlankV);   // wall UVs run in 4 m tiles
+                    EditorUtility.SetDirty(m);
+                    return m;
+                }
+                case "t3skirt":
+                {
+                    if (!Town3Pack()) return TownMat2("darkwood");
+                    var m = MakeMat(P + "Skirt", T3Skirt);
+                    m.mainTextureScale = new Vector2(1f / T3SkirtU, 1f / T3SkirtV);   // skirt UVs in metres
+                    EditorUtility.SetDirty(m);
+                    return m;
+                }
+            }
+            return null;
+        }
 
         /// <summary>Every building as the loop builds it: (its map index, the footprint, the bay it is or null).
         /// With TOWN 3 off: the map's buildings one for one.</summary>
@@ -60,6 +177,7 @@ namespace PSXRacing.EditorTools
         {
             var o = new List<(int, WorldBuilding, Town3Bay)>();
             t3Split = 0; t3Bays = 0; t3FalseFronts = 0; t3GableWins = 0; t3Rails = 0; t3Steps = 0; t3Pilasters = 0; t3Party = 0;
+            t3PartyWin = 0; t3Awnings = 0; t3Piers = 0; t3Dormers = 0; t3StoneChim = 0; t3Wings = 0; t3PackWalls = 0;
             for (int i = 0; i < bs.Length; i++)
             {
                 var b = bs[i];
@@ -99,6 +217,7 @@ namespace PSXRacing.EditorTools
             var wts = new float[n]; float sum = 0f;
             for (int k = 0; k < n; k++) { int hk = Hash(k * 3.1f + 0.5f, (h % 1000) + 0.25f); wts[k] = 0.78f + 0.44f * ((hk / 7) % 97) / 96f; sum += wts[k]; }
             float s = s0;
+            var rowFloors = new int[n];
             for (int k = 0; k < n; k++)
             {
                 float w = F * wts[k] / sum, sb = k == n - 1 ? s1 : s + w;
@@ -115,7 +234,11 @@ namespace PSXRacing.EditorTools
                 foreach (var q in c) { float g = WorldGroundY(q.x, q.z); gl = Mathf.Min(gl, g); gh = Mathf.Max(gh, g); }
                 { var m = P((s + sb) * 0.5f, (d0 + d1) * 0.5f); float g = WorldGroundY(m.x, m.z); gl = Mathf.Min(gl, g); gh = Mathf.Max(gh, g); }
                 nb.g0 = Mathf.Max(b.g0, gl); nb.g1 = Mathf.Min(b.g1, gh); if (nb.g1 < nb.g0) nb.g1 = nb.g0;
-                o.Add((i, nb, new Town3Bay { cen = cen, splitAx = sAx, u0 = s, u1 = sb, cutLo = k > 0, cutHi = k < n - 1, index = k, count = n }));
+                // the bay's storeys by the loop's own rule for a shop (BuildWorldBuildings: levels, else village 7 in 10
+                // two storeys, other shops 4 in 10)
+                int hb = Hash(nb.xz[0], nb.xz[1]);
+                rowFloors[k] = b.levels > 0 ? b.levels : zone == "village" ? (hb % 10 < 7 ? 2 : 1) : (hb % 10 < 4 ? 2 : 1);
+                o.Add((i, nb, new Town3Bay { cen = cen, splitAx = sAx, u0 = s, u1 = sb, cutLo = k > 0, cutHi = k < n - 1, index = k, count = n, rowFloors = rowFloors }));
                 s = sb;
             }
             t3Split++; t3Bays += n;
@@ -133,13 +256,23 @@ namespace PSXRacing.EditorTools
         static bool Town3PartyEdge(Town3Bay bay, Vector3 a, Vector3 c) => bay != null && Town3PartyAt(bay, a, 0.05f) && Town3PartyAt(bay, c, 0.05f)
             && Mathf.Abs(Vector3.Dot(new Vector3(a.x - c.x, 0, a.z - c.z), bay.splitAx)) < 0.05f;
 
-        /// <summary>A wall between two bays: the wall art only, floor to top (no openings, no trim).</summary>
-        static void Town3PartyWall(TownBuf buf, string wallKey, Vector3 a, Vector3 c, float floorY, float top)
+        /// <summary>A wall between two bays: the wall art over the storeys the neighbour hides; where this bay stands
+        /// taller, its upper storeys get TOWN 2's windows and trim as any side wall (round 1 left them blank).</summary>
+        static void Town3PartyWall(TownBuf buf, Town2Style st, Town3Bay bay, Vector3 a, Vector3 c, Vector3 dir, Vector3 outN, float len,
+                                   float floorY, float top, int floors, float storey)
         {
             const float tile = 4f;
-            float len = Vector3.Distance(new Vector3(a.x, 0, a.z), new Vector3(c.x, 0, c.z));
-            buf.Quad(wallKey, new Vector3(a.x, floorY, a.z), new Vector3(a.x, top, a.z), new Vector3(c.x, top, c.z), new Vector3(c.x, floorY, c.z),
-                     new Vector2(0, floorY / tile), new Vector2(0, top / tile), new Vector2(len / tile, top / tile), new Vector2(len / tile, floorY / tile));
+            float u = Vector3.Dot(new Vector3((a.x + c.x) * 0.5f - bay.cen.x, 0, (a.z + c.z) * 0.5f - bay.cen.z), bay.splitAx);
+            int nb = Mathf.Abs(u - bay.u0) < Mathf.Abs(u - bay.u1) ? bay.index - 1 : bay.index + 1;
+            int nf = nb >= 0 && nb < bay.rowFloors.Length ? bay.rowFloors[nb] : floors;
+            float split = nf < floors ? floorY + nf * storey : top;
+            buf.Quad(st.wall, new Vector3(a.x, floorY, a.z), new Vector3(a.x, split, a.z), new Vector3(c.x, split, c.z), new Vector3(c.x, floorY, c.z),
+                     new Vector2(0, floorY / tile), new Vector2(0, split / tile), new Vector2(len / tile, split / tile), new Vector2(len / tile, floorY / tile));
+            if (split < top - 0.4f)
+            {
+                Town2Wall(buf, a, c, dir, outN, len, split, top, floors - nf, storey, st, false, false, false);
+                t3PartyWin++;
+            }
             t3Party++;
         }
 
@@ -179,7 +312,7 @@ namespace PSXRacing.EditorTools
         /// </summary>
         static int Town3GableRoof(TownBuf buf, Vector3 cen, Vector3 ax, Vector3 az, float x0, float x1, float z0, float z1,
                                   float eave, float pitchDeg, string roofMat, string gableWall, string trimKey, int winCell,
-                                  Town3Bay bay, int h, bool shop, bool chimneyOk, Vector3 toRoad)
+                                  Town3Bay bay, int h, bool shop, bool chimneyOk, Vector3 toRoad, bool house = false, float footY = 0f)
         {
             const float ov = 0.4f;
             Vector3 Pt(float u, float w, float y) => cen + ax * u + az * w + Vector3.up * y;
@@ -256,7 +389,63 @@ namespace PSXRacing.EditorTools
                 }
             }
             int chim = 0;
-            if (chimneyOk && x1 - x0 > 6f)
+            // (round 2) HOUSES: a fieldstone chimney up the outside of the far gable end (one in two), dormers on the slope
+            // that faces the road (one in three steep, long roofs)
+            bool extChim = false;
+            if (house && (h / 83) % 2 == 0)
+            {
+                int end = Vector3.Dot(ax, toRoad) > 0f ? -1 : 1;
+                bool partyEnd = end < 0 ? partyX0 : partyX1;
+                if (!partyEnd && footY < eave - 1f)
+                {
+                    float uE = end < 0 ? x0 : x1;
+                    float stackTop = ridge + 0.9f;
+                    buf.Box("stone", Pt(uE + end * 0.45f, zm, (footY + eave - 0.3f) * 0.5f), ax, Vector3.up, az, 0.45f, (eave - 0.3f - footY) * 0.5f, 0.8f, 0.5f);
+                    buf.Box("stone", Pt(uE + end * 0.42f, zm, (eave - 0.3f + stackTop) * 0.5f), ax, Vector3.up, az, 0.36f, (stackTop - eave + 0.3f) * 0.5f, 0.46f, 0.5f);
+                    buf.Box("stone", Pt(uE + end * 0.42f, zm, stackTop + 0.05f), ax, Vector3.up, az, 0.44f, 0.06f, 0.54f, 0.5f);
+                    extChim = true; t3StoneChim++; chim = 1;
+                }
+            }
+            if (house && pitchDeg >= 28f && x1 - x0 >= 7f && rise >= 2.0f && (h / 89) % 3 == 0)
+            {
+                int sgn = Vector3.Dot(-az, toRoad) >= Vector3.Dot(az, toRoad) ? -1 : 1;
+                bool partySide = sgn < 0 ? partyZ0 : partyZ1;
+                if (!partySide)
+                {
+                    float W(float t) => sgn < 0 ? z0 + t : z1 - t;
+                    float Y(float t) => eave + t * slope;
+                    Vector3 n = az * sgn;
+                    const float tf = 0.7f, hw = 0.85f, fh = 1.35f, dr = 0.55f;
+                    float yf = Y(tf), yTop = yf + fh, yR = yTop + dr;
+                    if (yR < ridge - 0.25f)
+                    {
+                        float tb = (yTop - 0.05f - eave) / slope, tr = (yR - eave) / slope;
+                        int nd = x1 - x0 >= 11f ? 2 : 1;
+                        for (int k = 0; k < nd; k++)
+                        {
+                            float uc = Mathf.Lerp(x0, x1, nd == 1 ? 0.5f : (k == 0 ? 0.3f : 0.7f));
+                            Vector3 Q(float uu, float t, float y) => Pt(uu, W(t), y);
+                            void Two(string key, Vector3 a, Vector3 b, Vector3 c, Vector3 d) { buf.Quad(key, a, b, c, d, Vector2.zero, new Vector2(0, 1), new Vector2(1, 1), new Vector2(1, 0)); buf.QuadR(key, a, b, c, d, Vector2.zero, new Vector2(0, 1), new Vector2(1, 1), new Vector2(1, 0)); }
+                            void TwoT(string key, Vector3 a, Vector3 b, Vector3 c) { buf.Tri(key, a, b, c, Vector2.zero, new Vector2(0, 1), new Vector2(1, 0)); buf.Tri(key, a, c, b, Vector2.zero, new Vector2(1, 0), new Vector2(0, 1)); }
+                            // the front wall in the wall art (world UVs), its gable, the cheeks back to the roof
+                            Vector3 fl0 = Q(uc - hw, tf, yf), fl1 = Q(uc - hw, tf, yTop), fr1 = Q(uc + hw, tf, yTop), fr0 = Q(uc + hw, tf, yf);
+                            buf.Quad(gableWall, fl0, fl1, fr1, fr0, new Vector2(0, yf / gt), new Vector2(0, yTop / gt), new Vector2(2 * hw / gt, yTop / gt), new Vector2(2 * hw / gt, yf / gt));
+                            buf.QuadR(gableWall, fl0, fl1, fr1, fr0, new Vector2(0, yf / gt), new Vector2(0, yTop / gt), new Vector2(2 * hw / gt, yTop / gt), new Vector2(2 * hw / gt, yf / gt));
+                            TwoT(gableWall, fl1, fr1, Q(uc, tf, yR));
+                            TwoT(gableWall, fl0, fl1, Q(uc - hw, tb, yTop - 0.05f));
+                            TwoT(gableWall, fr0, fr1, Q(uc + hw, tb, yTop - 0.05f));
+                            // its roof: two slopes from eaves 0.1 m past the cheeks to its ridge, back into the main roof
+                            Two(roofMat, Q(uc - hw - 0.12f, tf - 0.2f, yTop - 0.06f), Q(uc, tf - 0.2f, yR + 0.02f), Q(uc, tr, yR + 0.02f), Q(uc - hw - 0.12f, tb, yTop - 0.06f));
+                            Two(roofMat, Q(uc + hw + 0.12f, tf - 0.2f, yTop - 0.06f), Q(uc, tf - 0.2f, yR + 0.02f), Q(uc, tr, yR + 0.02f), Q(uc + hw + 0.12f, tb, yTop - 0.06f));
+                            Town3EdgeBoard(buf, trimKey, Q(uc - hw - 0.12f, tf - 0.2f, yTop - 0.06f), Q(uc, tf - 0.2f, yR + 0.02f), n, 0.14f, 0.03f);
+                            Town3EdgeBoard(buf, trimKey, Q(uc, tf - 0.2f, yR + 0.02f), Q(uc + hw + 0.12f, tf - 0.2f, yTop - 0.06f), n, 0.14f, 0.03f);
+                            Town3FlushWindow(buf, Q(uc, tf, yf + 0.25f), n, 0.8f, Mathf.Min(1.0f, fh - 0.4f), trimKey, winCell);
+                            t3Dormers++;
+                        }
+                    }
+                }
+            }
+            if (chimneyOk && !extChim && x1 - x0 > 6f)
             {
                 float cy0 = eave - 0.4f, cy1 = ridge + 0.9f;
                 Vector3 cc = Pt(x0 + 1.1f, zm + (z1 - z0) * 0.12f, (cy0 + cy1) * 0.5f);
@@ -311,16 +500,33 @@ namespace PSXRacing.EditorTools
             Town3EdgeBoard(buf, trimKey, new Vector3(fa.x, py + 0.02f, fa.z) + outN * 0.02f, new Vector3(fc.x, py + 0.02f, fc.z) + outN * 0.02f, outN, 0.2f, 0.03f);
             // the skirt: boards from the porch floor down into the ground along its front and ends (the floor stood on
             // posts alone, a sheet in the air seen from the road)
+            // (round 2: the round-1 skirt was the 128 px plank texture smeared into a pale band) the skirting set 0.2 m in
+            // under the porch's front, in the pack's vertical weathered boards (UV in metres), and a fieldstone pier under
+            // every porch post standing in front of it
             float SkirtFoot(Vector3 p) => Mathf.Min(floorY - 0.05f, WorldGroundY(p.x, p.z) - 0.25f);
+            Vector3 inF = -outN * 0.2f, inA = dir * 0.2f;
             void Skirt(Vector3 s0, Vector3 s1)
             {
                 float top = floorY - 0.03f, b0 = SkirtFoot(s0), b1 = SkirtFoot(s1);
                 if (top - Mathf.Min(b0, b1) < 0.12f) return;
                 float L = Vector3.Distance(new Vector3(s0.x, 0, s0.z), new Vector3(s1.x, 0, s1.z));
-                buf.Quad("planks", new Vector3(s0.x, b0, s0.z), new Vector3(s0.x, top, s0.z), new Vector3(s1.x, top, s1.z), new Vector3(s1.x, b1, s1.z),
-                         new Vector2(0, b0 / 2f), new Vector2(0, top / 2f), new Vector2(L / 2f, top / 2f), new Vector2(L / 2f, b1 / 2f));
+                buf.Quad("t3skirt", new Vector3(s0.x, b0, s0.z), new Vector3(s0.x, top, s0.z), new Vector3(s1.x, top, s1.z), new Vector3(s1.x, b1, s1.z),
+                         new Vector2(0, b0), new Vector2(0, top), new Vector2(L, top), new Vector2(L, b1));
             }
-            if (!veranda) { Skirt(fa, fc); Skirt(pa, fa); Skirt(fc, pc); }
+            if (!veranda)
+            {
+                Vector3 fa2 = fa + inF + inA, fc2 = fc + inF - inA;
+                Skirt(fa2, fc2); Skirt(pa + inA, fa2); Skirt(fc2, pc - inA);
+                int np = Mathf.Max(2, Mathf.RoundToInt((len - 0.6f) / 2.6f) + 1);
+                for (int k = 0; k < np; k++)
+                {
+                    Vector3 p = Vector3.Lerp(fa, fc, k / (float)(np - 1)) - outN * 0.15f;
+                    float g = WorldGroundY(p.x, p.z) - 0.3f;
+                    if (floorY - g < 0.45f) continue;
+                    buf.Box("stone", new Vector3(p.x, (g + floorY - 0.02f) * 0.5f, p.z), dir, Vector3.up, outN, 0.2f, (floorY - 0.02f - g) * 0.5f, 0.2f, 0.5f);
+                    t3Piers++;
+                }
+            }
             Vector3 mid = Vector3.Lerp(fa, fc, 0.5f);
             float gMid = WorldGroundY(mid.x + outN.x * 0.6f, mid.z + outN.z * 0.6f);
             float lift = floorY - gMid;
@@ -382,8 +588,71 @@ namespace PSXRacing.EditorTools
             }
         }
 
+        static void Town3CountAwning() => t3Awnings++;
+
+        /// <summary>
+        /// A HOUSE'S REAR WING (round 2: "real massing instead of one box"): a one-storey lean-to 3 m deep along 60 % of the
+        /// eave wall away from the road, its shed roof falling away from the house below the main eave, a window on its
+        /// back wall (TOWN 2's openings), plain ends, a stone footing, fascia and gutter, and its walls in the collider.
+        /// Left out where any corner would come within 3 m of the road's shoulder or the roof would fall under 2 m.
+        /// </summary>
+        static bool Town3Wing(TownBuf buf, List<Vector3> cv, List<int> ct, Vector3 cen, Vector3 ax, Vector3 az, float x0, float x1, float z0, float z1,
+                              float floorY, float eave, Town2Style st, string roofMat, Vector3 toRoad, float halfW, int h)
+        {
+            int sgn = Vector3.Dot(-az, toRoad) >= Vector3.Dot(az, toRoad) ? 1 : -1;   // the side away from the road
+            const float D = 3.0f;
+            float L = (x1 - x0) * 0.6f;
+            if (L < 3.5f) return false;
+            float ua = (h / 101) % 2 == 0 ? x0 + 0.3f : x1 - 0.3f - L, ub = ua + L;
+            float wH = sgn > 0 ? z1 : z0, wO = wH + sgn * D;
+            Vector3 Pt(float u, float w, float y) => cen + ax * u + az * w + Vector3.up * y;
+            foreach (var p in new[] { Pt(ua, wO, 0), Pt(ub, wO, 0), Pt(ua, wH, 0), Pt(ub, wH, 0) })
+                if (StageCorridor(p.x, p.z, halfW + 3f, out _)) return false;
+            float yH = Mathf.Min(floorY + 3.1f, eave - 0.55f), pitchK = Mathf.Clamp((yH - floorY - 2.1f) / D, 0.1f, 0.27f), yO = yH - D * pitchK;
+            if (yO < floorY + 2.0f) return false;
+            float foot = float.MaxValue;
+            foreach (var p in new[] { Pt(ua, wO, 0), Pt(ub, wO, 0), Pt(ua, wH, 0), Pt(ub, wH, 0) }) foot = Mathf.Min(foot, WorldGroundY(p.x, p.z) - 0.6f);
+            if (foot > floorY - 0.05f) foot = floorY - 0.3f;
+            Vector3 outN = az * sgn, dir = new Vector3(outN.z, 0, -outN.x);
+            // the back wall with its window(s): a to c along dir
+            Vector3 A = Pt(ua, wO, 0), C = Pt(ub, wO, 0);
+            if (Vector3.Dot(C - A, dir) < 0f) { var tmp = A; A = C; C = tmp; }
+            Town2Wall(buf, A, C, dir, outN, L, floorY, yO, 1, yO - floorY, st, false, false, true);
+            // the ends: trapezoids up under the shed roof (both faces; the inside is never seen)
+            const float gt = 4f;
+            foreach (float u in new[] { ua, ub })
+            {
+                Vector3 a0 = Pt(u, wH, floorY), a1 = Pt(u, wH, yH), b1 = Pt(u, wO, yO), b0 = Pt(u, wO, floorY);
+                buf.Quad(st.wall, a0, a1, b1, b0, new Vector2(0, floorY / gt), new Vector2(0, yH / gt), new Vector2(D / gt, yO / gt), new Vector2(D / gt, floorY / gt));
+                buf.QuadR(st.wall, a0, a1, b1, b0, new Vector2(0, floorY / gt), new Vector2(0, yH / gt), new Vector2(D / gt, yO / gt), new Vector2(D / gt, floorY / gt));
+                Vector3 f0 = Pt(u, wH, foot), f1 = Pt(u, wO, foot);
+                buf.Quad("stone", f0, a0, b0, f1, Vector2.zero, new Vector2(0, (floorY - foot) / 2f), new Vector2(D / 2f, (floorY - foot) / 2f), new Vector2(D / 2f, 0));
+                buf.QuadR("stone", f0, a0, b0, f1, Vector2.zero, new Vector2(0, (floorY - foot) / 2f), new Vector2(D / 2f, (floorY - foot) / 2f), new Vector2(D / 2f, 0));
+                int ci = cv.Count; cv.Add(f0); cv.Add(a1); cv.Add(b1); cv.Add(f1); ct.Add(ci); ct.Add(ci + 2); ct.Add(ci + 1); ct.Add(ci); ct.Add(ci + 3); ct.Add(ci + 2);
+            }
+            // the back wall's footing and collider
+            {
+                Vector3 f0 = new Vector3(A.x, foot, A.z) + outN * 0.06f, f1 = new Vector3(C.x, foot, C.z) + outN * 0.06f;
+                buf.Quad("stone", f0, new Vector3(A.x, floorY, A.z) + outN * 0.06f, new Vector3(C.x, floorY, C.z) + outN * 0.06f, f1,
+                         Vector2.zero, new Vector2(0, (floorY - foot) / 2f), new Vector2(L / 2f, (floorY - foot) / 2f), new Vector2(L / 2f, 0));
+                int ci = cv.Count; cv.Add(new Vector3(A.x, foot, A.z)); cv.Add(new Vector3(A.x, yO, A.z)); cv.Add(new Vector3(C.x, yO, C.z)); cv.Add(new Vector3(C.x, foot, C.z));
+                ct.Add(ci); ct.Add(ci + 2); ct.Add(ci + 1); ct.Add(ci); ct.Add(ci + 3); ct.Add(ci + 2);
+            }
+            // the shed roof, 0.3 m past the ends and 0.4 m past the back wall, both faces; fascia and gutter at its low edge
+            float ov = 0.4f, yOv = yO - ov * pitchK;
+            Vector3 r0 = Pt(ua - 0.3f, wH, yH + 0.06f), r1 = Pt(ub + 0.3f, wH, yH + 0.06f), r2 = Pt(ub + 0.3f, wO + sgn * ov, yOv + 0.06f), r3 = Pt(ua - 0.3f, wO + sgn * ov, yOv + 0.06f);
+            float tile = roofMat == "shingle" || roofMat == "tilered" ? 3f : 2.5f, run = Vector3.Distance(r0, r3);
+            buf.Quad(roofMat, r0, r1, r2, r3, Vector2.zero, new Vector2((L + 0.6f) / tile, 0), new Vector2((L + 0.6f) / tile, run / tile), new Vector2(0, run / tile));
+            buf.QuadR(roofMat, r0, r1, r2, r3, Vector2.zero, new Vector2((L + 0.6f) / tile, 0), new Vector2((L + 0.6f) / tile, run / tile), new Vector2(0, run / tile));
+            Town3EdgeBoard(buf, st.trim, r3, r2, outN, 0.18f, 0.03f);
+            Town3EdgeBoard(buf, "downspout", r3 + ax * 0.02f, r2 - ax * 0.02f, outN, 0.10f, 0.11f, 0.07f);
+            t3Wings++;
+            return true;
+        }
+
         static string Town3Summary() =>
             $"TOWN 3 (PSX_STAGETOWN3): {t3Split} shop rows split into {t3Bays} bays ({t3Party} walls between bays), {t3FalseFronts} false fronts, " +
-            $"{t3GableWins} gable / front windows, {t3Rails} porch railings, {t3Steps} porch steps, {t3Pilasters} pilasters.";
+            $"{t3GableWins} gable / front / dormer windows, {t3Rails} porch railings, {t3Steps} porch steps, {t3Pilasters} pilasters; round 2: " +
+            $"{t3PartyWin} walls over a lower neighbour with windows, {t3Awnings} awning shops, {t3Piers} stone piers, {t3Dormers} dormers, {t3StoneChim} outside stone chimneys, {t3Wings} rear wings, {t3PackWalls} walls in the pack's weathered plank (pack {(t3PackState == 1 ? "used" : "NOT staged")}).";
     }
 }
