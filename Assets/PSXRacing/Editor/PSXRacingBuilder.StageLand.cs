@@ -942,8 +942,6 @@ namespace PSXRacing.EditorTools
         }
 
         // ---------------------------------------------------------- granite
-        struct GraniteVar { public MeshForest.Variant v; public float frontAngle, length, height; public int[] tris; }
-
         static void BuildWorldGranite(Transform parent)
         {
             var C = world.cliffs;
@@ -956,6 +954,31 @@ namespace PSXRacing.EditorTools
             // Hickory Nut Gorge granite: paler and greyer than the Parkway's dark gneiss
             var mat = NMLitMat("NM_meadow_granite", MeadowCliffDir, "T_Photoscanned_Cliff_01_BC", "T_Photoscanned_Cliff_01_Normal",
                                null, false, new Color(0.84f, 0.83f, 0.80f));
+            var vars = LoadGraniteVars(mat);
+            // the rock's own skin over every cliff cell: the far land there is bare granite, not painted canopy
+            BuildWorldGraniteSkin(parent, mat);
+            if (vars.Count == 0) return;
+            // the far grid this stage stands on (the Park Road stage's is smaller)
+            var fm = demFarMeta;
+            float fx0 = fm.originX + 2f * fm.cell, fz0 = fm.originZ + 2f * fm.cell, fx1 = fm.originX + (fm.cols - 3) * fm.cell, fz1 = fm.originZ + (fm.rows - 3) * fm.cell;
+            var cells = new List<Vector4>(); var steep = new List<float>();
+            for (int k = 0; k + 5 < C.Length; k += 6)
+            {
+                if (!GraniteCellOn(C, k)) continue;
+                float x = C[k], z = C[k + 1];
+                if (x < fx0 || x > fx1 || z < fz0 || z > fz1) continue;
+                cells.Add(new Vector4(x, z, C[k + 3], C[k + 4])); steep.Add(Mathf.Abs(C[k + 5]));
+            }
+            // the pieces themselves are the far mountain template's (PlaceRockPieces), the same cluster for cluster
+            PlaceRockPieces(parent, mat, vars, cells, steep, PCContent ? 1600000 : 600000, "LureGranite_", "Granite_", "Stage world granite");
+        }
+
+        struct GraniteVar { public MeshForest.Variant v; public float frontAngle, length, height; public int[] tris; }
+
+        /// <summary>The Meadow pack's photoscanned cliffs, each with its face's
+        /// bearing, length, height and its levels' triangles.</summary>
+        static List<GraniteVar> LoadGraniteVars(Material mat)
+        {
             var vars = new List<GraniteVar>();
             foreach (var name in CliffNames)
             {
@@ -989,24 +1012,33 @@ namespace PSXRacing.EditorTools
                     });
                 }
             }
-            // the rock's own skin over every cliff cell: the far land there is bare granite, not painted canopy
-            BuildWorldGraniteSkin(parent, mat);
-            if (vars.Count == 0) return;
-            // the far grid this stage stands on (the Park Road stage's is smaller)
-            var fm = demFarMeta;
-            float fx0 = fm.originX + 2f * fm.cell, fz0 = fm.originZ + 2f * fm.cell, fx1 = fm.originX + (fm.cols - 3) * fm.cell, fz1 = fm.originZ + (fm.rows - 3) * fm.cell;
+            return vars;
+        }
+
+        /// <summary>
+        /// THE CLIFF PIECES on rock cells (x, z, downhill x, downhill z; steep =
+        /// the slope's tangent): the photoscanned cliffs on 24 m clusters, faced
+        /// down the fall line, never by the road or on the town, within a
+        /// triangle budget (the detailed level within 450 m of the road, the low
+        /// one beyond; over budget the near ones go low, then the thinnest
+        /// clusters go). Lake Lure's granite and the far mountain template's
+        /// rock (PSXRacingBuilder.FarMtn) both lay theirs here. Returns the
+        /// pieces placed.
+        /// </summary>
+        static int PlaceRockPieces(Transform parent, Material mat, List<GraniteVar> vars, List<Vector4> cellsIn, List<float> steepIn,
+                                   long budget, string meshPrefix, string goPrefix, string what)
+        {
+            if (vars.Count == 0 || cellsIn.Count == 0) return 0;
             // 24 m clusters of the 12 m cells
             const float Cl = 24f;
             var clusters = new Dictionary<long, Vector4>();     // sum x, sum z, count, sum steep
             var cdir = new Dictionary<long, Vector2>();
-            for (int k = 0; k + 5 < C.Length; k += 6)
+            for (int k = 0; k < cellsIn.Count; k++)
             {
-                if (!GraniteCellOn(C, k)) continue;
-                float x = C[k], z = C[k + 1];
-                if (x < fx0 || x > fx1 || z < fz0 || z > fz1) continue;
+                float x = cellsIn[k].x, z = cellsIn[k].y;
                 long key = ((long)Mathf.FloorToInt(x / Cl) << 32) ^ (uint)Mathf.FloorToInt(z / Cl);
-                clusters.TryGetValue(key, out var s); clusters[key] = s + new Vector4(x, z, 1f, Mathf.Abs(C[k + 5]));
-                cdir.TryGetValue(key, out var dd); cdir[key] = dd + new Vector2(C[k + 3], C[k + 4]);
+                clusters.TryGetValue(key, out var s); clusters[key] = s + new Vector4(x, z, 1f, steepIn[k]);
+                cdir.TryGetValue(key, out var dd); cdir[key] = dd + new Vector2(cellsIn[k].z, cellsIn[k].w);
             }
             float halfW = RoadWidth * 0.5f;
             var chunks = new Dictionary<long, List<CombineInstance>>();
@@ -1040,18 +1072,17 @@ namespace PSXRacing.EditorTools
                 var pos = new Vector3(x, gy - gv.height * scale * 0.28f, z);
                 cand.Add((pos, yaw, scale, h % vars.Count, RouteDistanceCoarse(x, z), s.z * s.w));
             }
-            // A TRIANGLE BUDGET (1.6 M on the whole stage on PC, 0.6 M on Android): the detailed LOD within 450 m of the road, the low one beyond;
+            // THE TRIANGLE BUDGET (Lake Lure: 1.6 M on the whole stage on PC, 0.6 M on Android): the detailed LOD within 450 m of the road, the low one beyond;
             // over budget, the near ones go low too, then the thinnest clusters go (the fullest, steepest faces stay)
-            long Budget = PCContent ? 1600000 : 600000;   // the Android build carries a lighter set
             long Sum(bool nearDetail) { long t = 0; foreach (var c in cand) t += vars[c.v].tris[nearDetail && c.dRoute < 450f ? 1 : 2]; return t; }
-            bool detail = Sum(true) <= Budget;
+            bool detail = Sum(true) <= budget;
             cand.Sort((a, b) => b.weight.CompareTo(a.weight));
             int thinned = 0;
             foreach (var c in cand)
             {
                 var gv = vars[c.v];
                 int lod = detail && c.dRoute < 450f ? 1 : 2;
-                if (triTotal + gv.tris[lod] > Budget) { thinned++; continue; }
+                if (triTotal + gv.tris[lod] > budget) { thinned++; continue; }
                 var mesh = gv.v.lods[lod] ?? gv.v.lods[0];
                 long ck = ((long)Mathf.FloorToInt(c.pos.x / 500f) << 32) ^ (uint)Mathf.FloorToInt(c.pos.z / 500f);
                 if (!chunks.TryGetValue(ck, out var list)) chunks[ck] = list = new List<CombineInstance>();
@@ -1064,20 +1095,21 @@ namespace PSXRacing.EditorTools
             {
                 var m = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
                 m.CombineMeshes(kv.Value.ToArray(), true, true, false);
-                SaveMesh(m, "LureGranite_" + n);
-                var go = new GameObject("Granite_" + n);
+                SaveMesh(m, meshPrefix + n);
+                var go = new GameObject(goPrefix + n);
                 go.transform.SetParent(parent, false);
                 go.AddComponent<MeshFilter>().sharedMesh = m;
                 go.AddComponent<MeshRenderer>().sharedMaterial = mat;
                 go.isStatic = true;
                 if (HorizonLayer >= 0) go.layer = HorizonLayer;   // drawn as far as the far ground is
-                // no collider: high on the gorge's walls, never within the road's reach
+                // no collider: high on the walls, never within the road's reach
                 n++;
             }
             var sizes = new List<string>(); foreach (var gv in vars) sizes.Add($"{gv.length:0}x{gv.height:0} m {gv.tris[0]}/{gv.tris[1]}/{gv.tris[2]}");
-            Log($"Stage world granite: {placed} photoscanned cliff faces on {clusters.Count} lidar clusters of 24 m ({nearRoad} by the road and {onTown} on the town left out, " +
+            Log($"{what}: {placed} photoscanned cliff faces on {clusters.Count} clusters of 24 m ({nearRoad} by the road and {onTown} on the town left out, " +
                 $"{thinned} thinned to the budget; near LOD {(detail ? "1" : "2")}), " +
                 $"{n} chunks, {triTotal / 1000}k triangles. Cliffs (length x height, LOD0/1/2 triangles): {string.Join("; ", sizes)}.");
+            return placed;
         }
 
         /// <summary>The drawn far ground's height: its 60 m cells, each split
@@ -1106,9 +1138,7 @@ namespace PSXRacing.EditorTools
             var fm = demFarMeta;
             float fx0 = fm.originX + 2f * fm.cell, fz0 = fm.originZ + 2f * fm.cell, fx1 = fm.originX + (fm.cols - 3) * fm.cell, fz1 = fm.originZ + (fm.rows - 3) * fm.cell;
             float halfW = RoadWidth * 0.5f;
-            var bufs = new Dictionary<long, (List<Vector3> v, List<Vector2> uv, List<int> t)>();
-            int cells = 0;
-            const float H = CliffCell * 0.5f, Tex = 9f;
+            var list = new List<Vector4>();
             for (int k = 0; k + 5 < C.Length; k += 6)
             {
                 if (!GraniteCellOn(C, k)) continue;
@@ -1116,45 +1146,11 @@ namespace PSXRacing.EditorTools
                 if (x < fx0 || x > fx1 || z < fz0 || z > fz1) continue;
                 if (StageCorridor(x, z, halfW + 14f, out _)) continue;
                 if ((WorldKeepBits(x, z) & 7) != 0) continue;
-                bool near = RouteDistanceCoarse(x, z) < NearCoverage - NearCell;
-                long ck = ((long)Mathf.FloorToInt(x / 500f) << 32) ^ (uint)Mathf.FloorToInt(z / 500f);
-                if (!bufs.TryGetValue(ck, out var b)) bufs[ck] = b = (new List<Vector3>(), new List<Vector2>(), new List<int>());
-                int v0 = b.v.Count;
-                // across the fall line (u) and up it (v): the grain upright on the face
-                Vector2 across = new Vector2(-dz, dx);
-                for (int j = 0; j <= 2; j++)
-                    for (int i = 0; i <= 2; i++)
-                    {
-                        float px = x - H + i * H, pz = z - H + j * H;
-                        float py = near ? DrapeY(px, pz) + 0.4f : FarSurfaceY(px, pz) + 0.9f;   // clear of the ground's creases
-                        b.v.Add(new Vector3(px, py, pz));
-                        b.uv.Add(new Vector2((px * across.x + pz * across.y) / Tex, py / Tex));
-                    }
-                for (int j = 0; j < 2; j++)
-                    for (int i = 0; i < 2; i++)
-                    {
-                        int a = v0 + j * 3 + i, bb = a + 3, c = a + 4, e = a + 1;
-                        // facing up: (x0,z0) (x0,z1) (x1,z1) wound for Unity's front face from above
-                        b.t.Add(a); b.t.Add(bb); b.t.Add(c);
-                        b.t.Add(a); b.t.Add(c); b.t.Add(e);
-                    }
-                cells++;
+                list.Add(new Vector4(x, z, dx, dz));
             }
-            int n = 0;
-            foreach (var kv in bufs)
-            {
-                var m = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
-                m.SetVertices(kv.Value.v); m.SetUVs(0, kv.Value.uv); m.SetTriangles(kv.Value.t, 0);
-                m.RecalculateNormals(); m.RecalculateBounds();
-                SaveMesh(m, "LureGraniteSkin_" + n);
-                var go = new GameObject("GraniteSkin_" + n);
-                go.transform.SetParent(parent, false);
-                go.AddComponent<MeshFilter>().sharedMesh = m;
-                go.AddComponent<MeshRenderer>().sharedMaterial = mat;
-                go.isStatic = true;
-                if (HorizonLayer >= 0) go.layer = HorizonLayer;   // drawn as far as the far ground is
-                n++;
-            }
+            // the skin itself is the far mountain template's (PSXRacingBuilder.FarMtn: BuildRockSkin), the same cell for cell
+            int cells = list.Count;
+            int n = BuildRockSkin(parent, mat, list, "LureGraniteSkin_", "GraniteSkin_");
             Log($"Stage world granite skin: {cells} lidar cliff cells of 12 m laid in bare granite over the drawn ground ({n} chunks).");
         }
 

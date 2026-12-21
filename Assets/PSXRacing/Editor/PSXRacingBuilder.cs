@@ -880,6 +880,7 @@ namespace PSXRacing.EditorTools
             if (def.stage) BuildStageWorld(waypoints, pathGO.transform);   // lake, river, town from <pre>_world.json (StageRiver.cs / StageTown.cs)
             if (def.stage) BuildStageSideRoads(waypoints, pathGO.transform);   // the real roads that meet the route, from <pre>_side.json (StageSideRoads.cs)
             if (def.stage) BuildLandmarkRocks(waypoints, pathGO.transform);   // the Linn Cove granite from <pre>_rocks.json (LandmarkRocks.cs), before the forest
+            if (def.stage) BuildFarMtn(waypoints, pathGO.transform);   // the far mountain template's rock (PSXRacingBuilder.FarMtn), before the forest
             if (def.stage && theme.stageForest) BuildStageForest(waypoints, pathGO.transform);
             else BuildScenery(waypoints, pathGO.transform);
             if (def.stage && theme.stageHomes) BuildStageHomes(waypoints, pathGO.transform);

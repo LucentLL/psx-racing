@@ -476,6 +476,7 @@ namespace PSXRacing.EditorTools
             StageSideRoadsLoad();   // the real roads that meet the route (PSXRacingBuilder.StageSideRoads.cs; none without a file)
             StageWorldLoad();   // the stage's world file (lake, river, town): its river carve and street bench (PSXRacingBuilder.StageRiver.cs)
             BeachPrepare();     // the Bogue Banks dunes and coast ground (PSXRacingBuilder.Beach.cs; off everywhere else)
+            farRockKeep = null;   // the far mountain template's cells are this stage's own (BuildFarMtn)
 
             EnsureStageArt();
             GenerateStageTextures();

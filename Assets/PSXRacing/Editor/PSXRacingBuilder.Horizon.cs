@@ -494,6 +494,7 @@ namespace PSXRacing.EditorTools
                 m.SetColor("_HorizonCanopy", new Color(c.r, c.g, c.b, macro != null ? 1f : 0f));
                 m.SetVector("_HorizonFade", new Vector4(CanopyFromM, CanopyByM, 1f / HillMapM, HillMapLum));
                 if (FarCanopyBuild) SetFarCanopy(m, d);
+                SetFarRock(m);   // the far mountain template's rock (PSXRacingBuilder.FarMtn; nothing unless PSX_FARMTN_TEMPLATE=1 at the build)
                 bool floor = m.mainTexture != null && !PSXTextureCaps.IsFarLand(AssetDatabase.GetAssetPath(m.mainTexture));
                 if (floor && NMGroundOn)
                 {

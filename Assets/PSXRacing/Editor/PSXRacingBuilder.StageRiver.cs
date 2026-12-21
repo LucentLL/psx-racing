@@ -225,6 +225,7 @@ namespace PSXRacing.EditorTools
             if (SideRoadKeepOut(x, z)) return true;   // a road that meets the route (PSXRacingBuilder.StageSideRoads)
             if (LandmarkKeepOut(x, z)) return true;   // a Linn Cove block (PSXRacingBuilder.LandmarkRocks)
             if (T3KeepOut(x, z)) return true;         // (tunnel2) a portal's stone, its hill's rock ledges and boulders
+            if (farRockKeep != null && FarRockKeepAt(x, z)) return true;   // the far mountain template's rock (PSXRacingBuilder.FarMtn)
             if (worldKeep == null) return false;
             if (worldCliffKeep != null && CliffKeepAt(x, z)) return true;
             int c = (int)((x - worldKeepX0) / WorldKeepCell), r = (int)((z - worldKeepZ0) / WorldKeepCell);
