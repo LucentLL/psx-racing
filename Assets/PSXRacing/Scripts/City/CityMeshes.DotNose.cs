@@ -81,6 +81,30 @@ namespace PSXRacing.City
         /// (0: no control and no crosswalk there).</summary>
         static float DotIslandBack(CityMap map, Trims trims, CityMap.Edge e, int n)
         {
+            // one median, not two verges: both carriageways of the road hold their island back as far as the further of the
+            // two (the twin meets the same junction at its own node, often metres away: n7842, n16227)
+            float own = DotIslandBackOwn(map, trims, e, n);
+            if (own <= 0f || string.IsNullOrEmpty(e.name)) return own;
+            float best = own;
+            var c = map.nodes[n];
+            dotNear.Clear();
+            map.EdgeSegsInRect(c - new Vector2(30f, 30f), c + new Vector2(30f, 30f), dotNear);
+            foreach (int pk in dotNear)
+            {
+                int fi = pk >> 12;
+                if (fi == e.index) continue;
+                var f = map.edges[fi];
+                if (!f.oneway || f.name != e.name || f.a == f.b) continue;
+                foreach (int m in new[] { f.a, f.b })
+                    if (Vector2.Distance(map.nodes[m], c) <= 30f && map.nodeEdges[m].Count >= 3)
+                        best = Mathf.Max(best, DotIslandBackOwn(map, trims, f, m));
+            }
+            return best;
+        }
+        static readonly HashSet<int> dotNear = new HashSet<int>();
+
+        static float DotIslandBackOwn(CityMap map, Trims trims, CityMap.Edge e, int n)
+        {
             if (!DotNoseOn || e.a == e.b || map.nodeEdges[n].Count < 3) return 0f;
             bool arrives = e.oneway ? e.b == n : true;
             float cw = CitySignals.DotCrosswalkReach(e, n);
