@@ -574,7 +574,9 @@ namespace PSXRacing.City
                 {
                     var lotList = CityMeshes.LotsInTile(map, bx, bz);
                     if (lotList == null) continue;
-                    foreach (int li in lotList) o.MarkPolygon(map.lots[li].ring, CellPadM, Other);
+                    // (DRIVES-1221, switch on) surveyed paving is ROAD to the roadside rules: a sign, a signal or a pole is
+                    // stood off it as off a carriageway (it moves on by its own rule)
+                    foreach (int li in lotList) o.MarkPolygon(map.lots[li].ring, CellPadM, CityMeshes.SurveyLotsOn && map.lots[li].survey != 0 ? (byte)(Other | Pavement) : Other);
                 }
 
             // ---- leftover item 6: the houses' driveways and their curb cuts

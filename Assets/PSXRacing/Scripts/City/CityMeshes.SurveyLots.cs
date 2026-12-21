@@ -330,7 +330,7 @@ namespace PSXRacing.City
         const float RampGrade = 0.10f, RampMinDropM = 0.03f;
         public static int RampsLaid, RampsNoWalk;
 
-        static readonly float[] rampTop = new float[48];
+        static readonly float[] rampTop = new float[48], rampSide = new float[48];
         static void EmitSurveyRamps(CityMap map, TileMeshes tm, Vector2 min)
         {
             if (!SurveyLotsOn || tileDrives.Count == 0) return;
@@ -347,7 +347,7 @@ namespace PSXRacing.City
                 float yRef = LatticeY(map, mid0.x, mid0.y) + 0.10f;
                 // the top of everything already built across the mouth (road edge, gutter, curb cut, walk, verge, backing),
                 // per 0.25 m out from the road's edge
-                for (int k = 0; k < nb; k++) rampTop[k] = float.NegativeInfinity;
+                for (int k = 0; k < nb; k++) { rampTop[k] = float.NegativeInfinity; rampSide[k] = float.NegativeInfinity; }
                 for (int bi = 0; bi < buckets.Length; bi++)
                 {
                     var bk = buckets[bi];
@@ -361,21 +361,32 @@ namespace PSXRacing.City
                     {
                         var v = vs[i]; var q = new Vector2(v.x + o.x, v.z + o.z) - mid0;
                         float u = Vector2.Dot(q, nrm); if (u < -0.3f || u >= Mathf.Min(nb * Bin, d.len + 4f)) continue; if (u < 0f) u = 0f;
-                        if (Mathf.Abs(Vector2.Dot(q, tan)) > hw * 0.8f) continue;
+                        float aa = Mathf.Abs(Vector2.Dot(q, tan));
+                        if (aa > hw + 1.5f) continue;
                         float y = v.y + o.y; if (y > yRef + 0.6f || y < yRef - 1.5f) continue;
-                        int k = (int)(u / Bin); if (y > rampTop[k]) rampTop[k] = y;
+                        int k = (int)(u / Bin);
+                        if (aa <= hw * 0.8f) { if (y > rampTop[k]) rampTop[k] = y; }
+                        else if (aa > hw && y > rampSide[k]) rampSide[k] = y;   // the land just beside the driveway
                     }
                 }
-                // the ramp: never falling faster than 1:10 from anything at the road side of it, never under the land
-                float h = float.NegativeInfinity; int k0 = -1, k1 = -1;
+                // the ramp: the upper envelope of every surface across the mouth and the land just beside it, never
+                // rising or falling faster than 1:10 either way (round 3: the verge meets the driveway's edge, no slot)
+                int k0 = -1, k1 = -1;
                 var hs = new float[nb]; var lat = new float[nb];
                 for (int k = 0; k < nb; k++)
                 {
                     var c = P((k + 0.5f) * Bin, 0f); lat[k] = LatticeY(map, c.x, c.y);
-                    h = Mathf.Max(h - RampGrade * Bin, rampTop[k]);
-                    hs[k] = h;
-                    // from the first dip under the 1:10 line (a gutter, an apron under the road, the walk's back) on, as
-                    // long as the line is still over the land: the ramp runs out onto the driveway or the lot, no ledge
+                    float best = float.NegativeInfinity;
+                    for (int j = 0; j < nb; j++)
+                    {
+                        float t = Mathf.Max(rampTop[j], rampSide[j]); if (float.IsNegativeInfinity(t)) continue;
+                        best = Mathf.Max(best, t - RampGrade * Bin * Mathf.Abs(k - j));
+                    }
+                    hs[k] = best;
+                }
+                for (int k = 0; k < nb; k++)
+                {
+                    float h = hs[k];
                     bool dip = float.IsNegativeInfinity(rampTop[k]) || h > rampTop[k] + 0.015f;
                     if (k0 < 0 && dip && h > lat[k] + 0.015f) k0 = Mathf.Max(0, k - 1);
                     if (k0 >= 0 && h > lat[k] + 0.005f) k1 = k;

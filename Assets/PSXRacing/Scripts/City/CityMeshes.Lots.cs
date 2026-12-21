@@ -540,7 +540,7 @@ namespace PSXRacing.City
                     if (lotAcc.Count == 0) continue;
                     // the stall separators out of the lot's pieces: each run's
                     // band (5.49 m along v) cut by its separators' sides along u
-                    var sb = stallSlot >= 0 ? buckets[(int)SlotOf(stallSlot, IsFresh(ring[0]) && lot.survey == 0 ? Surface.AsphaltNew : Surface.AsphaltOld)] : null;
+                    var sb = stallSlot >= 0 ? buckets[(int)SlotOf(stallSlot, IsFresh(ring[0]) && !SurveyLotsOn ? Surface.AsphaltNew : Surface.AsphaltOld)] : null;
                     if (sb != null)
                         for (int r = 0; r < lot.runFoot.Length; r++)
                         {
@@ -560,7 +560,7 @@ namespace PSXRacing.City
                                 FreePoly(piece);
                             }
                         }
-                    var bk = buckets[(int)SlotOf(JunctionProfile, IsFresh(ring[0]) && lot.survey == 0 ? Surface.AsphaltNew : Surface.AsphaltOld)];   // (DRIVES-1221) surveyed paving: the weathered tone, no black patch beside a grey lot
+                    var bk = buckets[(int)SlotOf(JunctionProfile, IsFresh(ring[0]) && !SurveyLotsOn ? Surface.AsphaltNew : Surface.AsphaltOld)];   // (DRIVES-1221, round 3: with the switch on EVERY lot takes the weathered tone, one tone where the map's lot meets the survey's) surveyed paving: the weathered tone, no black patch beside a grey lot
                     // (DRIVES-1221) a surveyed driveway is the ground's pavement concrete, as the game's own driveways are
                     bool drv = lot.survey == 2;
                     if (drv) bk = buckets[(int)Slot.Pavement];

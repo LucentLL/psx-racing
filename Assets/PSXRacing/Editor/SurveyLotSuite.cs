@@ -300,16 +300,41 @@ namespace PSXRacing.EditorTools
         float bornAt; bool done;
         static readonly CultureInfo inv = CultureInfo.InvariantCulture;
         static StringBuilder L => SurveyLotSuite.log;
-        const float V = 20f / 3.6f;
 
         void Awake() { bornAt = Time.realtimeSinceStartup; DontDestroyOnLoad(gameObject); }
         void Update()
         {
-            if (done || Time.realtimeSinceStartup - bornAt < 1500f) return;
-            done = true; L.AppendLine("FAIL HUNG after 1500 s"); SurveyLotSuitePlay.Finish(1);
+            if (done || Time.realtimeSinceStartup - bornAt < 2400f) return;
+            done = true; L.AppendLine("FAIL HUNG after 2400 s"); SurveyLotSuitePlay.Finish(1);
         }
 
         struct Mouth { public Vector2 foot, nrm; public float len, half; public int edge; public string what; }
+
+        /// <summary>(round 3) Extra places chosen from the plan: two lots entered from a kerbed street (class 1-2, a
+        /// walk on the mouth's side) and the two steepest surveyed driveways (land 8 m in against the road's edge).</summary>
+        static List<(string id, Vector2 at)> ExtraPlaces(CityMap map, CityMeshes.Trims trims)
+        {
+            var outp = new List<(string, Vector2)>();
+            int kerbed = 0; var hill = new List<(float slope, Vector2 at)>();
+            int n = CityMeshes.SurveyMouthCount;
+            for (int i = 0; i < n; i += 7)
+            {
+                var m = CityMeshes.SurveyMouthForTools(i);
+                var d = CityMeshes.SurveyDriveForTools(map, trims, i); if (d == null) continue;
+                var e = map.edges[m.edge]; bool lot = map.lots[m.poly].survey == 1;
+                if (lot && kerbed < 2 && (e.cls == 1 || e.cls == 2) && m.half >= 3f && (m.flags & 1) == 0 && CityMeshes.PlannedWalkW(map, e, m.side, m.s) >= 1f && i % 3 == 0)
+                { outp.Add(("kerbedLot" + (++kerbed), d.foot + d.nrm * 3f)); continue; }
+                if (!lot && i % 5 == 0)
+                {
+                    var far = d.foot + d.nrm * 8f;
+                    float dy = CityMeshes.LatticeAt(map, far.x, far.y) - CityMeshes.LatticeAt(map, d.foot.x, d.foot.y);
+                    float sl = Mathf.Abs(dy) / 8f; if (sl >= 0.06f && sl <= 0.25f) hill.Add((sl, d.foot + d.nrm * 3f));
+                }
+            }
+            hill.Sort((x, y) => y.slope.CompareTo(x.slope));
+            for (int k = 0; k < Mathf.Min(2, hill.Count); k++) outp.Add(("hillHouse" + (k + 1) + string.Format(inv, "_{0:0}pct", hill[k].slope * 100f), hill[k].at));
+            return outp;
+        }
 
         IEnumerator Start()
         {
@@ -319,107 +344,128 @@ namespace PSXRacing.EditorTools
             var map = mode.world.Map;
             var trims = CityMeshes.ComputeTrims(map);
             var car = mode.player;
+            // THE CAR UNDER ITS OWN CONTROLS (round 3): the player's input path - throttle, brake, steering - written each
+            // physics step by a path follower; the player's own input and the stuck recovery off; nothing else touched
+            foreach (var mb in car.GetComponents<MonoBehaviour>()) if (mb is PlayerCarInput || mb is StuckRecovery) mb.enabled = false;
             var hits = car.gameObject.GetComponent<SurveyLotPlayHits>() ?? car.gameObject.AddComponent<SurveyLotPlayHits>();
             var compF = typeof(CarController).GetField("suspensionCompression", BindingFlags.NonPublic | BindingFlags.Instance);
-            L.AppendLine("\nDRIVES " + DateTime.Now.ToString("HH:mm") + ", tiles built live " + !CityTileCache.On + ", muted " + Environment.CommandLine.Contains("-psx-mute"));
+            L.AppendLine("\nREAL DRIVES " + DateTime.Now.ToString("HH:mm") + " (the car under its own controls: steering, throttle, brake; 18 km/h), tiles built live " + !CityTileCache.On + ", muted " + Environment.CommandLine.Contains("-psx-mute"));
             int fails = 0;
-            foreach (bool on in Environment.GetEnvironmentVariable("PSX_SLS_CONTROL") == "0" ? new[] { true } : new[] { true, false })
+            bool control = Environment.GetEnvironmentVariable("PSX_SLS_CONTROL") != "0";
+            foreach (bool on in control ? new[] { true, false } : new[] { true })
             {
                 CityMeshes.SetSurveyLotsForTools(map, on);
                 mode.world.DropAll();
-                L.AppendLine(on ? "== ON: into the survey's mouth" : "== OFF (control): into the game's own nearest driveway or lot entrance");
-                foreach (var pl in SurveyLotSuite.places)
+                var plist = new List<(string id, Vector2 at)>();
+                foreach (var pl in SurveyLotSuite.places) plist.Add((pl.id, pl.look));
+                if (on) plist.AddRange(ExtraPlaces(map, trims));
+                L.AppendLine(on ? "== ON: into the survey's mouth and out" : "== OFF (control): into the game's own nearest driveway or lot entrance and out");
+                foreach (var pl in plist)
                 {
                     Mouth m; bool found;
                     if (on)
                     {
-                        var d = SurveyLotSuite.NearestMouth(map, trims, pl.look, 60f, out int mi);
+                        var d = SurveyLotSuite.NearestMouth(map, trims, pl.at, 60f, out int mi);
                         found = d != null;
                         m = found ? new Mouth { foot = d.foot, nrm = d.nrm, len = d.len, half = Vector2.Distance(d.quad[0], d.quad[1]) * 0.5f, edge = d.edge,
                                                 what = map.lots[CityMeshes.SurveyMouthForTools(mi).poly].survey == 2 ? "survey driveway" : "survey lot" } : default;
                     }
-                    else found = OwnMouth(map, pl.look, out m);
+                    else found = OwnMouth(map, pl.at, out m);
                     if (!found) { L.AppendLine("  " + pl.id + ": none within 60 m"); continue; }
                     var e = map.edges[m.edge];
                     var travel = new Vector2(-m.nrm.y, m.nrm.x);
                     var lane = m.foot - m.nrm * Mathf.Min(1.8f, e.HalfMax * 0.5f);
                     var path = new List<Vector2>();
-                    // (r2 fix) the quarter turn ENDS on the mouth's centre line: it starts 6 m before the mouth (the first
-                    // harness ended its turn 6 m past the mouth and drove the car over the verge beside the driveway)
-                    for (float k = -36f; k <= -6f; k += 1f) path.Add(lane + travel * k);
-                    var c0 = lane - travel * 6f + m.nrm * 6f;
-                    for (int k = 1; k <= 10; k++) { float a = k / 10f * Mathf.PI * 0.5f; path.Add(c0 - m.nrm * 6f * Mathf.Cos(a) + travel * 6f * Mathf.Sin(a)); }
+                    for (float k = -40f; k <= -7f; k += 1f) path.Add(lane + travel * k);
+                    var c0 = lane - travel * 7f + m.nrm * 7f;
+                    for (int k = 1; k <= 12; k++) { float a = k / 12f * Mathf.PI * 0.5f; path.Add(c0 - m.nrm * 7f * Mathf.Cos(a) + travel * 7f * Mathf.Sin(a)); }
                     var turnEnd = path[path.Count - 1];
-                    float into = m.what.Contains("driveway") ? 4f : 10f;
+                    float into = m.what.Contains("driveway") ? 3f : 10f;
                     for (float k = 1f; k <= into; k += 1f) path.Add(turnEnd + m.nrm * k);
-                    // and leave: back out the way it came is not a drive; turn round in a lot is not either - drive back out
-                    // forwards along the mouth's normal reversed to the lane (the leaving half of the mouth)
-                    var last = path[path.Count - 1];
-                    for (float k = 1f; k <= into + 6f; k += 1f) path.Add(last - m.nrm * k + travel * 0.01f * k);
-                    float y0 = e.YAt(Mathf.Clamp(0f, 0f, e.length));
-                    if (map.NearestRoadPoint(path[0], 10f, false, out int pe, out float ps, out _)) y0 = map.edges[pe].YAt(ps);
-                    var fwd0 = new Vector3(travel.x, 0f, travel.y);
-                    float t0 = Time.realtimeSinceStartup; bool ready = false;
-                    while (Time.realtimeSinceStartup - t0 < 90f)
+                    for (int leg = 0; leg < 2; leg++)
                     {
-                        car.TeleportTo(new Vector3(path[0].x, y0 + 0.8f, path[0].y), Quaternion.LookRotation(fwd0));
-                        bool all = true;
-                        foreach (int k in new[] { 0, 35, path.Count - 1 })
-                            if (!Physics.Raycast(new Vector3(path[k].x, y0 + 40f, path[k].y), Vector3.down, 80f, ~0, QueryTriggerInteraction.Ignore)) all = false;
-                        if (all) { ready = true; break; }
-                        yield return null;
-                    }
-                    if (!ready) { L.AppendLine("  " + pl.id + ": FAIL no ground after 90 s"); fails++; continue; }
-                    car.TeleportTo(new Vector3(path[0].x, y0 + 0.8f, path[0].y), Quaternion.LookRotation(fwd0));
-                    float tw = Time.time; while (Time.time - tw < 1.5f) yield return new WaitForFixedUpdate();
-                    hits.hits.Clear();
-                    var rb = car.Body;
-                    var rec = new List<string>(); var kicks = new List<float>();
-                    float along = 0f, prevVy = rb != null ? rb.linearVelocity.y : 0f, maxKick = 0f; int steps = 0, air = 0, worstStep = -1;
-                    while (along < path.Count - 2)
-                    {
-                        yield return new WaitForFixedUpdate();
-                        float dt = Time.fixedDeltaTime; along += V * dt;
-                        int i = Mathf.Clamp((int)along, 0, path.Count - 2); float f = along - i;
-                        var target = Vector2.Lerp(path[i], path[i + 1], f);
-                        var tang = path[i + 1] - path[i]; if (tang.sqrMagnitude < 1e-6f) continue;
-                        bool reverse = i >= path.Count - (int)(into + 6f) - 1;
-                        var pos = rb.position; var err = new Vector3(target.x - pos.x, 0f, target.y - pos.z);
-                        var v = new Vector3(tang.x, 0f, tang.y).normalized * V + err * 2f;
-                        rb.linearVelocity = new Vector3(v.x, rb.linearVelocity.y, v.z);
-                        var face = reverse ? -new Vector3(tang.x, 0f, tang.y) : new Vector3(tang.x, 0f, tang.y);
-                        rb.MoveRotation(Quaternion.Euler(rb.rotation.eulerAngles.x, Quaternion.LookRotation(face).eulerAngles.y, rb.rotation.eulerAngles.z));
-                        float vy = rb.linearVelocity.y; float kick = Mathf.Abs(vy - prevVy) / dt / 9.81f; prevVy = vy;
-                        int down = 0; var sb = new StringBuilder();
-                        sb.AppendFormat(inv, "    step {0} at {1:0.00} m (path {2}) vy {3:+0.00;-0.00} kick {4:0.00} g |", steps, along, reverse ? "out" : "in", vy, kick);
-                        var comp = compF != null ? (float[])compF.GetValue(car) : null;
-                        for (int w = 0; w < 4; w++)
+                        // leg 0: in from the lane; leg 1: out, FORWARDS, from where leg 0 stopped turned round (the same
+                        // line the other way: out of the mouth and back along the street)
+                        var P = new List<Vector2>(path); if (leg == 1) P.Reverse();
+                        var fwd0 = P[1] - P[0];
+                        float y0 = SurveyLotSuite.Ground(P[0], e.YAt(Mathf.Clamp(0f, 0f, e.length)));
+                        if (map.NearestRoadPoint(P[0], 15f, false, out int pe, out float ps, out _)) y0 = map.edges[pe].YAt(ps);
+                        float t0 = Time.realtimeSinceStartup; bool ready = false;
+                        while (Time.realtimeSinceStartup - t0 < 90f)
                         {
-                            var wc = car.wheelContacts[w]; if (wc.grounded) down++;
-                            string col = "-"; float gy = float.NaN;
-                            var wp = wc.grounded ? wc.point : car.transform.position;
-                            if (wc.grounded && Physics.Raycast(wc.point + Vector3.up * 0.6f, Vector3.down, out var h, 1.5f, ~0, QueryTriggerInteraction.Ignore))
-                            { col = LayerMask.LayerToName(h.collider.gameObject.layer) + "/" + h.collider.name; gy = h.point.y; }
-                            sb.AppendFormat(inv, " w{0} {1} y {2:0.000} {3} c {4:0.000} |", w, wc.grounded ? "on" : "AIR", wc.grounded ? wc.point.y : float.NaN, col, comp != null ? comp[w] : float.NaN);
+                            car.TeleportTo(new Vector3(P[0].x, y0 + 0.8f, P[0].y), Quaternion.LookRotation(new Vector3(fwd0.x, 0f, fwd0.y)));
+                            bool all = true;
+                            foreach (int k in new[] { 0, P.Count / 2, P.Count - 1 })
+                                if (!Physics.Raycast(new Vector3(P[k].x, y0 + 40f, P[k].y), Vector3.down, 80f, ~0, QueryTriggerInteraction.Ignore)) all = false;
+                            if (all) { ready = true; break; }
+                            yield return null;
                         }
-                        if (down < 4) air++;
-                        rec.Add(sb.ToString()); kicks.Add(kick);
-                        if (steps > 5 && kick > maxKick) { maxKick = kick; worstStep = steps; }
-                        steps++;
+                        if (!ready) { L.AppendLine("  " + pl.id + ": FAIL no ground after 90 s"); fails++; break; }
+                        if (leg == 1)
+                        {
+                            float yi = SurveyLotSuite.Ground(P[0], y0);
+                            car.TeleportTo(new Vector3(P[0].x, yi + 0.8f, P[0].y), Quaternion.LookRotation(new Vector3(fwd0.x, 0f, fwd0.y)));
+                        }
+                        car.throttleInput = 0f; car.brakeInput = 1f; car.steerInput = 0f; car.handbrakeInput = false;
+                        float tw = Time.time; while (Time.time - tw < 1.5f) yield return new WaitForFixedUpdate();
+                        hits.hits.Clear();
+                        var rb = car.Body;
+                        var rec = new List<string>();
+                        float prevVy = rb.linearVelocity.y, maxKick = 0f, maxLat = 0f, tStart = Time.time; int steps = 0, air = 0, worstStep = -1, idx = 0; bool arrived = false;
+                        // measured from 6 m before the mouth (the turn's start) to the end
+                        int measureFrom = leg == 0 ? Mathf.Max(0, P.Count - (12 + (int)into) - 6) : 0;
+                        while (Time.time - tStart < 40f)
+                        {
+                            yield return new WaitForFixedUpdate();
+                            float dt = Time.fixedDeltaTime;
+                            var pos = new Vector2(rb.position.x, rb.position.z);
+                            // nearest path point ahead of the last
+                            float best = float.MaxValue; int bi = idx;
+                            for (int k = idx; k < Mathf.Min(P.Count, idx + 12); k++) { float dd = (P[k] - pos).sqrMagnitude; if (dd < best) { best = dd; bi = k; } }
+                            idx = bi; maxLat = Mathf.Max(maxLat, Mathf.Sqrt(best));
+                            if (idx >= P.Count - 1 || (idx >= P.Count - 2 && Mathf.Sqrt(best) < 1f)) { arrived = true; break; }
+                            int ti = Mathf.Min(P.Count - 1, idx + 3);
+                            var to = P[ti] - pos; var f3 = car.transform.forward; var f2 = new Vector2(f3.x, f3.z).normalized;
+                            float alpha = Vector2.SignedAngle(to.normalized, f2);   // + : target to the right
+                            car.steerInput = Mathf.Clamp(alpha / 28f, -1f, 1f);
+                            float left = (P.Count - 1 - idx);
+                            float vt = left < 4f ? 6f : 18f, v = car.speedKmh;
+                            car.throttleInput = Mathf.Clamp((vt - v) / 6f, 0f, 1f);
+                            car.brakeInput = v > vt + 3f ? Mathf.Clamp((v - vt) / 10f, 0f, 1f) : 0f;
+                            float vy = rb.linearVelocity.y; float kick = Mathf.Abs(vy - prevVy) / dt / 9.81f; prevVy = vy;
+                            if (idx < measureFrom) continue;
+                            int down = 0; var sb = new StringBuilder();
+                            sb.AppendFormat(inv, "    step {0} path {1}/{2} v {3:0.0} km/h vy {4:+0.00;-0.00} kick {5:0.00} g |", steps, idx, P.Count, v, vy, kick);
+                            var comp = compF != null ? (float[])compF.GetValue(car) : null;
+                            for (int w = 0; w < 4; w++)
+                            {
+                                var wc = car.wheelContacts[w]; if (wc.grounded) down++;
+                                string col = "-";
+                                if (wc.grounded && Physics.Raycast(wc.point + Vector3.up * 0.6f, Vector3.down, out var h, 1.5f, ~0, QueryTriggerInteraction.Ignore))
+                                    col = LayerMask.LayerToName(h.collider.gameObject.layer) + "/" + h.collider.name;
+                                sb.AppendFormat(inv, " w{0} {1} y {2:0.000} {3} c {4:0.000} |", w, wc.grounded ? "on" : "AIR", wc.grounded ? wc.point.y : float.NaN, col, comp != null ? comp[w] : float.NaN);
+                            }
+                            if (down < 4) air++;
+                            rec.Add(sb.ToString());
+                            if (steps > 8 && kick > maxKick) { maxKick = kick; worstStep = rec.Count - 1; }
+                            steps++;
+                        }
+                        car.throttleInput = 0f; car.brakeInput = 1f; car.steerInput = 0f;
+                        bool ok = arrived && hits.hits.Count == 0 && maxKick < 0.5f && air == 0;
+                        if (!ok && on) fails++;
+                        L.AppendLine(string.Format(inv, "  {0} {1} {2} [{3}]: mouth e{4} '{5}', {6:0.0} m wide; {7} at 18 km/h on its own controls; {8} measured steps, a wheel in the air on {9}; hardest kick {10:0.00} g; furthest off the line {11:0.0} m; {12}; struck: {13}",
+                            ok ? "ok  " : "FAIL", pl.id, leg == 0 ? "IN " : "OUT", m.what, m.edge, e.name, 2f * m.half, leg == 0 ? "in from the lane" : "out forwards", steps, air, maxKick, maxLat,
+                            arrived ? "arrived" : "DID NOT ARRIVE in 40 s", hits.hits.Count == 0 ? "nothing" : string.Join(", ", hits.hits)));
+                        if (worstStep >= 0 && maxKick >= 0.3f)
+                            for (int k = Mathf.Max(0, worstStep - 5); k <= Mathf.Min(rec.Count - 1, worstStep + 3); k++) L.AppendLine(rec[k]);
+                        int fa = rec.FindIndex(x => x.Contains("AIR"));
+                        if (fa >= 0 && Mathf.Abs(fa - worstStep) > 5) for (int k = Mathf.Max(0, fa - 2); k <= Mathf.Min(rec.Count - 1, fa + 1); k++) L.AppendLine(rec[k]);
+                        SurveyLotSuite.Write();
+                        float ts = Time.time; while (Time.time - ts < 1f) yield return new WaitForFixedUpdate();
                     }
-                    bool ok = hits.hits.Count == 0 && maxKick < 0.5f && air == 0;
-                    if (!ok && on) fails++;
-                    L.AppendLine(string.Format(inv, "  {0} {1} [{2}]: mouth e{3} '{4}', {5:0.0} m wide, {6:0.0} m long; in at 20 km/h and out; {7} steps, a wheel in the air on {8}; hardest kick {9:0.00} g at step {10}; struck: {11}",
-                        ok ? "ok  " : "FAIL", pl.id, m.what, m.edge, e.name, 2f * m.half, m.len, steps, air, maxKick, worstStep, hits.hits.Count == 0 ? "nothing" : string.Join(", ", hits.hits)));
-                    if (worstStep >= 0 && maxKick >= 0.3f)
-                        for (int k = Mathf.Max(0, worstStep - 6); k <= Mathf.Min(rec.Count - 1, worstStep + 4); k++) L.AppendLine(rec[k]);
-                    // the first step with a wheel in the air, and the 3 before it
-                    int fa = rec.FindIndex(x => x.Contains("AIR"));
-                    if (fa >= 0 && Mathf.Abs(fa - worstStep) > 6) for (int k = Mathf.Max(0, fa - 3); k <= Mathf.Min(rec.Count - 1, fa + 1); k++) L.AppendLine(rec[k]);
-                    SurveyLotSuite.Write();
                 }
             }
-            L.AppendLine(fails == 0 ? "\nDRIVES ON OK" : "\n" + fails + " ON DRIVE FAILURE(S)");
+            L.AppendLine(fails == 0 ? "\nREAL DRIVES ON OK" : "\n" + fails + " ON DRIVE FAILURE(S)");
             done = true;
             SurveyLotSuitePlay.Finish(0);
         }
