@@ -912,9 +912,10 @@ namespace PSXRacing.EditorTools
                 bool ab = FcEnv("PSX_FC_AB") != null;
                 var states = ab ? new[] { true, false } : new[] { was };
                 // every noon frame of both states first, the night frames after (the night's lamps and globals stay set)
-                for (int pass = 0; pass < 2; pass++)
+                for (int pass = 0; pass < (FcEnv("PSX_FC_RAIN") == "1" ? 3 : 2); pass++)   // (ROADS-1B) pass 2: the night frames again in RAIN (PSX_FC_RAIN=1: wetness, the patch mask, standing water)
                 {
-                if (pass == 1 && nightIds.Count == 0) break;
+                if (pass >= 1 && nightIds.Count == 0) break;
+                if (pass == 2 && sunGo != null) { var g2 = sunGo.GetComponent<PSXGlobals>(); g2.wetness = 1f; g2.wetPatchOn = 1f; g2.wetWater = 1f; g2.wetDamp = 1f; g2.Apply(); }
                 foreach (bool on in states)
                 {
                     if (ab) { CityMeshes.OnePaveOn = on; CityMeshes.OnePaveReset(); }
@@ -928,7 +929,7 @@ namespace PSXRacing.EditorTools
                         else if (pass == 0) Noon();
                         foreach (var pl in want)
                         {
-                            if (pass == 1 && !nightIds.Contains(pl.id)) continue;
+                            if (pass >= 1 && !nightIds.Contains(pl.id)) continue;
                             // the eye: on the widest arm (the through road first), 22 m before the place, in the lane that drives to it
                             FcArm arm = null; foreach (var a in pl.arms) if (arm == null || (a.through && !arm.through) || (a.through == arm.through && a.half > arm.half + 0.01f)) arm = a;
                             var e = map.edges[arm.edge]; float sAt, back;
@@ -939,8 +940,8 @@ namespace PSXRacing.EditorTools
                             ep += right * (e.oneway ? 0f : arm.half * 0.45f);
                             var eye = new Vector3(ep.x, e.YAt(sAt) + 1.15f, ep.y); var look = new Vector3(pl.p.x, pl.y + 0.2f, pl.p.y);
                             world.EnsureRing(new Vector3(pl.p.x, 0f, pl.p.y), 1);
-                            if (pass == 1) { NightGlow.PreviewAll(true); sunGo.GetComponent<PSXGlobals>().Apply(); }
-                            string stem = pl.id + st + (pass == 1 ? "_night" : "");
+                            if (pass >= 1) { NightGlow.PreviewAll(true); sunGo.GetComponent<PSXGlobals>().Apply(); }
+                            string stem = pl.id + st + (pass == 1 ? "_night" : pass == 2 ? "_rain" : "");
                             Shoot(dir, stem + "_eye", eye, Quaternion.LookRotation(look - eye), 0f, 1280, 720);
                             if (pass == 0) Shoot(dir, stem + "_top", new Vector3(pl.p.x, pl.y + 150f, pl.p.y), Quaternion.Euler(90f, 0f, 0f), pl.r * 1.05f, 1280, 720);
                             world.DropAll();
@@ -948,7 +949,7 @@ namespace PSXRacing.EditorTools
                         }
                     }
                 }
-                if (pass == 1) { NightGlow.PreviewAll(false); nightSky = null; UnityEngine.Object.DestroyImmediate(sunGo); sunGo = null; }
+                if (pass == (FcEnv("PSX_FC_RAIN") == "1" ? 2 : 1)) { NightGlow.PreviewAll(false); nightSky = null; UnityEngine.Object.DestroyImmediate(sunGo); sunGo = null; }
                 }
                 log.AppendLine("FCSHOTS OK");
             }
