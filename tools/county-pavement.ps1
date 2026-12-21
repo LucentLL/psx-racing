@@ -27,3 +27,7 @@ $res = "$Dest\Assets\PSXRacing\Resources"
 New-Item -ItemType Directory -Force $res | Out-Null
 Copy-Item $bin "$res\county_pavement.bytes" -Force
 Write-Host ("staged: {0} ({1:N0} bytes) -> {2}" -f $bin, (Get-Item $bin).Length, "$res\county_pavement.bytes")
+# (round 2) the road sides per edge, for PSX_CITY_SURVEYWALKS (CityMeshes.SurveyWalks)
+$wk = Join-Path $Baked "county_walks.bytes"
+if (-not (Test-Path $wk)) { & py -3 "$repo\tools\city\county_pavement.py" --gpkg $Gpkg --out $Baked --map "$repo\Assets\PSXRacing\Resources\charlotte_city.bytes" --walks-only }
+if (Test-Path $wk) { Copy-Item $wk "$res\county_walks.bytes" -Force; Write-Host ("staged: {0} ({1:N0} bytes)" -f $wk, (Get-Item $wk).Length) } else { Write-Host "FAILED no $wk"; exit 1 }

@@ -332,9 +332,26 @@ def junction(county, nodes, edges, node_edges, n, kind, r, disc_k=1.5):
     # arms: pavement runs crossing a circle of 0.8 R (2 m wide or more) against the map's arms
     ring = Point(c).buffer(R * 0.8, 180).exterior
     cut = ring.intersection(pave)
+    if cut.geom_type == "MultiLineString":
+        cut = shapely.line_merge(cut)   # a run across the ring's start point is one run
     runs = [g for g in getattr(cut, "geoms", [cut]) if not g.is_empty and g.length >= 2.0]
-    # a run that wraps the circle's start point counts once
-    rec["arms_map"] = len(arms); rec["arms_cty"] = len(runs)
+    # (G, 12-20 TRUTH-2) the map's arms that cross the 0.8 R circle within one paved run of each other count once:
+    # a branch leaving at 20-40 degrees shares its host's opening there (the survey paves the gore). Arms are grouped
+    # when their crossing points lie closer than the sum of their half widths plus 3 m.
+    cross = []
+    for a in arms:
+        q, _ = _point_at(a["pts"], min(0.8 * R, a["L"]))
+        cross.append((q, a["half"]))
+    groups = list(range(len(cross)))
+    def root(i):
+        while groups[i] != i: i = groups[i]
+        return i
+    for i in range(len(cross)):
+        for j in range(i + 1, len(cross)):
+            if np.hypot(*(cross[i][0] - cross[j][0])) < cross[i][1] + cross[j][1] + 3.0:
+                groups[root(i)] = root(j)
+    expect = len(set(root(i) for i in range(len(cross))))
+    rec["arms_map"] = expect; rec["arms_cty"] = len(runs)
     if rec["inside"] < 0.9:
         rec["q"] = Q_MISALIGNED; rec["reason"] = "%.0f%% of the map's centreline inside the pavement" % (100 * rec["inside"])
     elif rec["arms_cty"] < rec["arms_map"]:
@@ -377,6 +394,8 @@ def main():
     ap.add_argument("--out", default=r"C:\Users\mcgee\PSXWork\county_pavement_2026-11-27\baked")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--nodes", default="", help="comma list of node ids (a test run)")
+    ap.add_argument("--walks", action="store_true", help="also (or with --walks-only, only) the per-edge road sides: county_walks.bytes")
+    ap.add_argument("--walks-only", action="store_true")
     a = ap.parse_args()
     t0 = time.time()
     repo = os.path.abspath(os.path.join(here, "..", ".."))
@@ -384,6 +403,11 @@ def main():
         raise SystemExit("refused: the county data may not be written inside the repo (%s)" % repo)
     os.makedirs(a.out, exist_ok=True)
     nodes, ctl, edges, node_edges = read_map(a.map)
+    if a.walks or a.walks_only:
+        L = walks_main(County(a.gpkg), edges, a.out)
+        open(os.path.join(a.out, "coverage_walks.txt"), "w", encoding="utf-8").write("\n".join(L) + "\n")
+        print("\n".join(L))
+        if a.walks_only: return
     places = {}
     if a.places:
         import csv
@@ -435,6 +459,131 @@ def main():
 
 
 CLS_NAMES = {}
+
+# ---------------------------------------------------------------- E1 (12-20 TRUTH-2): the road's sides, per edge
+WALK_STEP = 10.0
+
+
+def _crossings(ray, geom, p):
+    """Sorted distances from p of where the ray meets geom's boundary."""
+    hit = ray.intersection(geom.boundary)
+    ds = []
+    for g in getattr(hit, "geoms", [hit]):
+        if g.is_empty: continue
+        for c in (g.coords if g.geom_type != "Point" else [g.coords[0]]):
+            ds.append(float(np.hypot(c[0] - p[0], c[1] - p[1])))
+    return sorted(ds)
+
+
+def edge_sides(county, e):
+    """Per sample every WALK_STEP m along the edge (first at half a step), per side (+1 left of travel a->b, -1 right):
+    (data, edge distance m, planting strip m, walk width m) - data False where the centreline is not on county pavement."""
+    p = e["pts"]
+    if len(p) < 2: return []
+    d = np.hypot(*np.diff(p, axis=0).T); acc = np.concatenate([[0], np.cumsum(d)]); L = acc[-1]
+    if L < 1: return []
+    n = max(1, int(L // WALK_STEP))
+    s0 = (L - (n - 1) * WALK_STEP) / 2 if n > 1 else L / 2
+    x0, z0 = p.min(0) - 45; x1, z1 = p.max(0) + 45
+    got = county.query(x0, z0, x1, z1)
+    pv = [g for s, nm, g in got if s == "Edge-of-Pavement"]
+    sw = [g for s, nm, g in got if s == "Sidewalk"]
+    pave = unary_union(pv) if pv else None
+    walk = unary_union(sw) if sw else None
+    if pave is not None:
+        pave_in = pave.buffer(0.5); shapely.prepare(pave_in); shapely.prepare(pave)
+    out = []
+    for i in range(n):
+        s = s0 + i * WALK_STEP
+        j = min(np.searchsorted(acc, s, side="right") - 1, len(d) - 1)
+        t = (p[j + 1] - p[j]) / max(d[j], 1e-9); q = p[j] + t * (s - acc[j])
+        nl = np.array([-t[1], t[0]])
+        if pave is None or not pave_in.contains(Point(q)):
+            out.append(None); continue
+        rec = []
+        for side in (1, -1):
+            nv = nl * side
+            ray = LineString([q, q + nv * 40.0])
+            ds = _crossings(ray, pave, q)
+            if not ds:
+                rec.append((float("nan"), 0.0, 0.0)); continue
+            d0 = ds[0]; d1 = ds[1] if len(ds) > 1 else 99.0   # the pavement edge; the next pavement (another road)
+            sw_w = sw_off = 0.0
+            if walk is not None:
+                r2 = LineString([q + nv * max(d0 - 0.5, 0), q + nv * min(d0 + 15.0, 40.0)])
+                hit = r2.intersection(walk)
+                runs = []
+                for g in getattr(hit, "geoms", [hit]):
+                    if g.is_empty or g.geom_type != "LineString": continue
+                    o = [float(np.dot(np.asarray(c) - q, nv)) for c in g.coords]
+                    runs.append((min(o), max(o)))
+                runs.sort()
+                if runs and runs[0][0] < d1 and runs[0][1] - runs[0][0] >= 0.6:
+                    sw_off = max(0.0, runs[0][0] - d0); sw_w = runs[0][1] - runs[0][0]
+                    # pieces of one walk split by a seam: join runs that touch
+                    for a, b in runs[1:]:
+                        if a - (runs[0][0] + sw_w) < 0.3: sw_w = b - runs[0][0]
+            rec.append((d0, sw_off, sw_w))
+        out.append(rec)
+    return s0, out
+
+
+def write_walks(path_bin, path_tsv, edges, res):
+    """county_walks.bytes v1: "PCWK", int32 1, int32 nEdges (= map edges, in map order); per edge: uint16 n, float32 s0,
+    float32 step; per sample: uint8 data (0/1); then side +1 (left of a->b) and side -1: uint16 edge_cm, uint16 strip_cm,
+    uint16 walk_cm (65535 = unknown edge; walk_cm 0 = no walk)."""
+    with open(path_bin, "wb") as f, open(path_tsv, "w", encoding="utf-8") as t:
+        t.write("edge\tname\tcls\tlanes\toneway\tlength_m\tsamples\tdata_share\twalk_share_L\twalk_share_R\tedge_L_m\tedge_R_m\tstrip_L_m\tstrip_R_m\twalk_L_m\twalk_R_m\n")
+        f.write(struct.pack("<4sii", b"PCWK", 1, len(edges)))
+        for ei, e in enumerate(edges):
+            r = res.get(ei)
+            if not r:
+                f.write(struct.pack("<Hff", 0, 0.0, WALK_STEP)); continue
+            s0, out = r
+            f.write(struct.pack("<Hff", len(out), s0, WALK_STEP))
+            st = {1: [], -1: []}
+            for smp in out:
+                if smp is None:
+                    f.write(struct.pack("<B", 0) + struct.pack("<HHH", 65535, 0, 0) * 2); continue
+                f.write(struct.pack("<B", 1))
+                for k, side in enumerate((1, -1)):
+                    d0, so, sw = smp[k]
+                    f.write(struct.pack("<HHH", 65535 if not np.isfinite(d0) else min(int(round(d0 * 100)), 65000),
+                                        min(int(round(so * 100)), 65000), min(int(round(sw * 100)), 65000)))
+                    st[side].append(smp[k])
+            nd = len(st[1])
+            med = lambda L, i: float(np.median([x[i] for x in L])) if L else float("nan")
+            wl = [x for x in st[1] if x[2] > 0]; wr = [x for x in st[-1] if x[2] > 0]
+            t.write("%d\t%s\t%d\t%d\t%d\t%.0f\t%d\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\n" % (
+                ei, e["name"], e["cls"], e["lanes"], int(e["oneway"]), float(np.sum(np.hypot(*np.diff(e["pts"], axis=0).T))), len(out),
+                nd / len(out), len(wl) / nd if nd else 0, len(wr) / nd if nd else 0, med([x for x in st[1] if np.isfinite(x[0])], 0),
+                med([x for x in st[-1] if np.isfinite(x[0])], 0), med(wl, 1), med(wr, 1), med(wl, 2), med(wr, 2)))
+
+
+def walks_main(county, edges, out_dir):
+    res = {}
+    t0 = time.time()
+    km = defaultdict(lambda: [0.0, 0.0, 0.0, 0.0])   # cls -> no data, 0, 1, 2 sides
+    for ei, e in enumerate(edges):
+        if e["tunnel"] or len(e["pts"]) < 2: continue
+        r = edge_sides(county, e)
+        if not r: continue
+        res[ei] = r
+        for smp in r[1]:
+            if smp is None: km[e["cls"]][0] += WALK_STEP
+            else: km[e["cls"]][1 + (smp[0][2] > 0) + (smp[1][2] > 0)] += WALK_STEP
+        if len(county.cache) > 20000: county.cache.clear()
+        if ei % 2000 == 0: print("  walks: %d / %d edges, %.0f s" % (ei, len(edges), time.time() - t0), flush=True)
+    write_walks(os.path.join(out_dir, "county_walks.bytes"), os.path.join(out_dir, "county_walks.tsv"), edges, res)
+    L = ["road sides (every %.0f m along every edge, tunnels left out): km with a surveyed walk on 0 / 1 / 2 sides, and km with no county pavement under the centreline" % WALK_STEP]
+    T = [0.0] * 4
+    for c in sorted(km):
+        v = km[c]; T = [a + b for a, b in zip(T, v)]
+        L.append("  class %d: no data %.0f km; walk on 0 sides %.0f km, 1 side %.0f km, 2 sides %.0f km" % (c, v[0] / 1000, v[1] / 1000, v[2] / 1000, v[3] / 1000))
+    L.append("  all: no data %.0f km; walk on 0 sides %.0f km, 1 side %.0f km, 2 sides %.0f km; surveyed walk length %.0f km" % (
+        T[0] / 1000, T[1] / 1000, T[2] / 1000, T[3] / 1000, (T[2] + 2 * T[3]) / 1000))
+    L.append("  walks time %.0f s" % (time.time() - t0))
+    return L
 
 
 def road_coverage(county, edges, step=5.0):

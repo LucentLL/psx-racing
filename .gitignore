@@ -109,3 +109,5 @@ tools/city/tracks/out/
 # truth-1220: the county's surveyed pavement (Mecklenburg County GIS) is reuse-only, never redistributed: staged by tools/county-pavement.ps1
 /Assets/PSXRacing/Resources/county_pavement.bytes
 /Assets/PSXRacing/Resources/county_pavement.bytes.meta
+/Assets/PSXRacing/Resources/county_walks.bytes
+/Assets/PSXRacing/Resources/county_walks.bytes.meta
