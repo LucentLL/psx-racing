@@ -51,17 +51,22 @@ namespace PSXRacing
         /// street. The trees there are drawn by the same mesh forest, their materials already carry the stamp (MeshForest.Faded),
         /// and the shader branch is the same: this only says that a city counts. With the city's own pine (loblolly: a yellower
         /// green than spruce and hemlock) and a deeper crown (<see cref="CityLight"/>), so the big oaks keep their inside.
-        /// PSX_FOLIAGECITY=0 = the old trees in the city; PSX_FOL_* still tune whichever is loaded.
+        /// SPRING AND SUMMER ONLY: the city's fall trees wear sheets PAINTED in their fall colours, with no fall hue on the
+        /// material, and the rule took them for evergreens - an October street came out all green (seen in the PC135 exe with
+        /// the rule forced on, day 300). A species in flower (<see cref="Flowers"/>: the crape myrtles) keeps its own sheet too.
+        /// PSX_FOLIAGECITY=1 / 0; PSX_FOL_* still tune whichever is loaded.
         /// </summary>
         public static bool InCity { get => inCity; set { if (inCity == value) return; inCity = value; FarCrowns.Sync(); } }
         public static bool InCityDefault => false;
         static bool inCity = Env("PSX_FOLIAGECITY", InCityDefault);
+        /// <summary>In the city only what is at least this tall (m) is a tree to the rule; a shrub keeps its own sheet.</summary>
+        public const float CityTreeM = 3.5f;
         /// <summary>A generated city is loaded (Charlotte).</summary>
         public static bool City { get; private set; }
         public static readonly Vector4 CityNeedle = new Vector4(0.72f, 1.00f, 0.33f, 0.034f), CityLight = new Vector4(11f, 0.75f, 0.6f, 0.35f);
 
         /// <summary>On, in a dress with leaves on the trees (spring, summer, fall): winter and snow are the old picture.</summary>
-        public static bool Active => on && (Stage || (inCity && City)) && (SeasonDress.AppliedDress < 0 || SeasonDress.AppliedDress == (int)Season.Spring || SeasonDress.AppliedDress == (int)Season.Summer || SeasonDress.AppliedDress == (int)Season.Fall);
+        public static bool Active => on && (Stage || (inCity && City && SeasonDress.AppliedDress != (int)Season.Fall)) && (SeasonDress.AppliedDress < 0 || SeasonDress.AppliedDress == (int)Season.Spring || SeasonDress.AppliedDress == (int)Season.Summer || SeasonDress.AppliedDress == (int)Season.Fall);
 
         /// <summary>x the luminance (linear albedo) of a burgundy crown, y of a gold one; z the far canopy's light to the
         /// cards' (it shows its lit tops only); w the air on the far crowns, 1 / m.</summary>
@@ -125,6 +130,9 @@ namespace PSXRacing
         // ---- the sheets' own brightness --------------------------------------------------------------------------
 
         static readonly Dictionary<Texture, Vector4> meanOf = new Dictionary<Texture, Vector4>();
+        /// <summary>Sheets with flowers among green leaves: a few per cent of the leaf texels plainly redder than green, the rest
+        /// green (a sheet of turned leaves is red all over).</summary>
+        static readonly HashSet<Texture> flowers = new HashSet<Texture>();
 
         /// <summary>Stamp a draw copy of a foliage material (MeshForest.Faded): its sheet's leaf mean, its kind, its
         /// species' fall hue (<paramref name="leaf"/>: the material its model's leaves wear in this dress - a far card's
@@ -136,6 +144,7 @@ namespace PSXRacing
             if (tex == null) return;
             var m = MeanOf(tex);
             if (m.w <= 0f) return;
+            if (City && !Stage && flowers.Contains(tex)) return;   // (the old picture for that species: _LeafMean.w stays 0)
             var tint = c.color.linear;
             float lum = 0.2126f * m.x * tint.r + 0.7152f * m.y * tint.g + 0.0722f * m.z * tint.b;
             if (leaf == null) leaf = c;
@@ -165,19 +174,21 @@ namespace PSXRacing
                 RenderTexture.active = prev;
                 RenderTexture.ReleaseTemporary(rt);
                 int raw = PSXTexDecode.FlagFor(tex);
-                double r = 0, g = 0, b = 0, w = 0, r1 = 0, g1 = 0, b1 = 0, w1 = 0;
+                double r = 0, g = 0, b = 0, w = 0, r1 = 0, g1 = 0, b1 = 0, w1 = 0, red = 0;
                 foreach (var q in t.GetPixels())
                 {
                     if (q.a < 0.4f) continue;
                     var c = raw > 0 ? q.linear : q;
                     float mx = Mathf.Max(c.r, Mathf.Max(c.g, c.b)), sat = (mx - Mathf.Min(c.r, Mathf.Min(c.g, c.b))) / Mathf.Max(mx, 1e-3f);
                     float k = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.26f, 0.42f, sat));
+                    if (c.r > c.g * 1.35f) red += k;
                     r += c.r * k; g += c.g * k; b += c.b * k; w += k;
                     r1 += c.r; g1 += c.g; b1 += c.b; w1 += 1;
                 }
                 if (w > w1 * 0.1) m = new Vector4((float)(r / w), (float)(g / w), (float)(b / w), 1f);
                 else if (w1 > 0) m = new Vector4((float)(r1 / w1), (float)(g1 / w1), (float)(b1 / w1), 1f);
                 if (Application.isPlaying) Object.Destroy(t); else Object.DestroyImmediate(t);
+                if (w > 0 && g > r && red > w * 0.03) flowers.Add(tex);
             }
             meanOf[tex] = m;
             return m;

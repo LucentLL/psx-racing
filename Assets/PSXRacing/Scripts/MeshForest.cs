@@ -951,7 +951,8 @@ namespace PSXRacing
                 Material lf = null;
                 var vr1 = variants[variant]; var mn = matsNow[variant];
                 if (mn != null && vr1.leafSub != null) for (int s = 0; s < mn.Length && s < vr1.leafSub.Length; s++) if (vr1.leafSub[s] && mn[s] != null) { lf = mn[s]; break; }
-                FoliageLook.Stamp(c, lod >= 3 ? lf : m);
+                // (eyes 12-21) not the city's evergreen shrubs: at the trees' hue and their darkness a holly read as a dead bush
+                if (!(FoliageLook.City && !FoliageLook.Stage && vr1.height < FoliageLook.CityTreeM)) FoliageLook.Stamp(c, lod >= 3 ? lf : m);
             }
             c.SetVector("_PSXLodFade", f);
             c.SetVector("_PSXLodThin", new Vector4(thin, 0f, 0f, 0f));

@@ -471,7 +471,7 @@ namespace PSXRacing
             {
                 id = "foliagecity", group = LabGroup.World, name = "CITY TREES: ONE LIGHT", pcOnly = true, when = LabWhen.Now,
                 def = () => FoliageLook.InCityDefault,
-                look = "Charlotte, spring to fall, by day: no black pine beside a neon beech; every street tree takes the same sun and shade, as on the mountain stages. Night, winter and snow unchanged. OLD: each tree sheet its own brightness.",
+                look = "Charlotte, spring and summer, by day: no black pine beside a neon beech; every street tree takes the same sun and shade, as on the mountain stages. Fall, winter, snow and night unchanged. OLD: each tree sheet its own brightness.",
                 env = new[] { "PSX_FOLIAGECITY" }, members = new[] { "FoliageLook.InCity" },
             });
             // far-1219 (12-19 slide 1): "Strange artifacts stretching across mountains in the distance" (FoliageLook.cs FarCrowns, PSX/Lit)
