@@ -467,7 +467,7 @@ namespace PSXRacing.City
             }
             return false;
         }
-        static readonly float[] JoProbeOut = { 1.0f, 2.5f };
+        static readonly float[] JoProbeOut = { 0.3f, 0.6f, 1.0f, 2.5f };   // (PATCH-4) 0.3 / 0.6: a lot's paving right at the edge (n17635's gap)
         static bool InLot(CityMap map, Vector2 w)
         {
             var l = LotsInTile(map, Mathf.FloorToInt(w.x / TileSize), Mathf.FloorToInt(w.y / TileSize));

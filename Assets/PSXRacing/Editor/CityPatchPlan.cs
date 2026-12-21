@@ -40,10 +40,11 @@ namespace PSXRacing.EditorTools
                 Directory.CreateDirectory(Path.GetDirectoryName(outPath));
                 File.WriteAllBytes(outPath, bytes);
                 log.AppendLine($"PLAN {outPath}: {bytes.Length:N0} bytes, {n} patched junctions");
-                { var nl = new StringBuilder("node\tkind\n"); foreach (var b in JunctionSurfaces.All) if (b.survey && b.Solved) nl.Append(b.ownerNode).Append('\t').Append(CityMeshes.SpKindOf(b.surveyKind)).Append('\n'); File.WriteAllText(Path.Combine(Path.GetDirectoryName(outPath), "patchplan_nodes.tsv"), nl.ToString()); }
+                { var nl = new StringBuilder("node\tkind\tmembers\tx\tz\n"); foreach (var b in JunctionSurfaces.All) if (b.survey && b.Solved) { var p0 = map.nodes[b.ownerNode]; nl.Append(b.ownerNode).Append('\t').Append(CityMeshes.SpKindOf(b.surveyKind)).Append('\t').Append(b.nodes.Count).Append('\t').Append(p0.x.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)).Append('\t').Append(p0.y.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)).Append('\n'); } File.WriteAllText(Path.Combine(Path.GetDirectoryName(outPath), "patchplan_nodes.tsv"), nl.ToString()); }
                 var s = new StringBuilder("patched:"); for (int k = 0; k < CityMeshes.SpTaken.Length; k++) s.Append($" {CityMeshes.SpKindOf(k)} {CityMeshes.SpTaken[k]};");
                 log.AppendLine(s.ToString());
                 foreach (var kv in CityMeshes.SpFallback) log.AppendLine($"  fallback [{kv.Key}] {kv.Value}   e.g. {(CityMeshes.SpExample.TryGetValue(kv.Key, out var ex) ? ex : "")}");
+                foreach (var kv in CityMeshes.SpClusterWhy) log.AppendLine($"  cluster owners left: [{kv.Key}] {kv.Value}");
                 // THE PAINT IN THE PATCHES (what the patch draws itself), per kind
                 CityMeshes.EnsureMarks(map, rule);
                 var bars = new Dictionary<string, int>(); var glyph = new Dictionary<string, int>(); var off = new Dictionary<string, int>(); var lines = new Dictionary<string, int>();
