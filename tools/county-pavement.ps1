@@ -5,6 +5,9 @@
 #   -WalkPlan (the bake): writes <Baked>\charlotte_walkplan.bytes with tools\city\walk_plan.py from county_walks.bytes
 #             (made once from the local GeoPackage by tools\city\county_pavement.py --walks-only), copies it into
 #             <Dest>\Assets\PSXRacing\Resources\ and REMOVES county_walks.bytes / county_pavement.bytes (+ .meta) there.
+#   -LotPlan  (DRIVES-1221, PSX_CITY_SURVEYLOTS bake): writes <Baked>\charlotte_lotplan.bytes with tools\city\survey_lots.py
+#             from the county's Single Family / Commercial impervious GeoPackages (if missing or -Force) and copies it to
+#             <Dest>\CityPlan\ - OUTSIDE Assets: it holds outlines, so it is read at the bake only and never enters a player.
 #   -County   (editor tools only: JOUTLINE / SURVEYWIDTH experiments): also copies the county's own two files. Never for
 #             a bake or a player build.
 # Credit: Mecklenburg County GIS. Never query the county's live map services.
@@ -14,12 +17,23 @@ param(
     [string]$Gpkg = "C:\Users\mcgee\PSXWork\county_pavement_2026-11-27\Impervious_RightOfWay.gpkg",
     [string]$Baked = "C:\Users\mcgee\PSXWork\county_pavement_2026-11-27\baked",
     [string]$Places = "",
-    [switch]$WalkPlan, [switch]$County, [switch]$Force
+    [switch]$WalkPlan, [switch]$County, [switch]$LotPlan, [switch]$Force
 )
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
 if (-not (Test-Path "$Dest\Assets\PSXRacing")) { Write-Host "FAILED no Unity project at $Dest"; exit 1 }
-if (-not $WalkPlan -and -not $County) { Write-Host "FAILED say -WalkPlan (the bake) or -County (editor tools)"; exit 1 }
+if (-not $WalkPlan -and -not $County -and -not $LotPlan) { Write-Host "FAILED say -WalkPlan / -LotPlan (the bake) or -County (editor tools)"; exit 1 }
+if ($LotPlan) {
+    $lp = Join-Path $Baked "charlotte_lotplan.bytes"
+    if ($Force -or -not (Test-Path $lp)) {
+        & py -3 "$repo\tools\city\survey_lots.py" --map "$repo\Assets\PSXRacing\Resources\charlotte_city.bytes" --out $lp
+        if (-not (Test-Path $lp)) { Write-Host "FAILED no $lp"; exit 1 }
+    }
+    New-Item -ItemType Directory -Force "$Dest\CityPlan" | Out-Null
+    Copy-Item $lp "$Dest\CityPlan\charlotte_lotplan.bytes" -Force
+    Write-Host ("staged: {0} ({1:N0} bytes) -> {2}" -f $lp, (Get-Item $lp).Length, "$Dest\CityPlan\charlotte_lotplan.bytes")
+    if (-not $WalkPlan -and -not $County) { exit 0 }
+}
 $res = "$Dest\Assets\PSXRacing\Resources"
 New-Item -ItemType Directory -Force $res | Out-Null
 $map = "$repo\Assets\PSXRacing\Resources\charlotte_city.bytes"

@@ -560,8 +560,12 @@ namespace PSXRacing.City
                             }
                         }
                     var bk = buckets[(int)SlotOf(JunctionProfile, IsFresh(ring[0]) ? Surface.AsphaltNew : Surface.AsphaltOld)];
+                    // (DRIVES-1221) a surveyed driveway is the ground's pavement concrete, as the game's own driveways are
+                    bool drv = lot.survey == 2;
+                    if (drv) bk = buckets[(int)Slot.Pavement];
                     foreach (var piece in lotAcc)
                     {
+                        if (drv) { EmitGroundPiece(bk, piece, true, o); DriveStats.pieces++; DriveStats.m2 += Mathf.Abs(PolyArea(piece)); FreePoly(piece); continue; }
                         EmitFlat(bk, piece, o, false);
                         LotStats.pieces++; LotStats.lotM2 += PolyArea(piece);
                         FreePoly(piece);

@@ -716,6 +716,9 @@ namespace PSXRacing.City
             if (h.driveState != 0) return h.drive;
             h.driveState = 1;
             if (!DrivewaysOn || !h.IsHome || mapB == null) { h.why = h.IsHome ? "driveways off" : null; return null; }
+            // (DRIVES-1221, PSX_CITY_SURVEYLOTS=1) where the county surveyed the ground the driveways are its own (laid
+            // as lots, CityMeshes.SurveyLots): none is invented
+            if (CityMeshes.SurveyCoveredAt(mapB, h.c)) { h.why = "surveyed ground: the survey's driveways only"; return null; }
             // the faces that look toward a street, nearest street first; on
             // each, the garage end its hash picks, the other end, then nearer
             // the middle
@@ -1090,6 +1093,8 @@ namespace PSXRacing.City
                         if (d == null || d.max.x < min.x || d.min.x > max.x || d.max.y < min.y || d.min.y > max.y) continue;
                         into.Add(d);
                     }
+            // (DRIVES-1221) the surveyed driveways' and lots' mouths: from the street's edge across the verge and walk
+            CityMeshes.SurveyMouthsNear(map, trimsB, min, max, into);
         }
 
         /// <summary>The houses whose middle is in tile (tx, tz), blockers
