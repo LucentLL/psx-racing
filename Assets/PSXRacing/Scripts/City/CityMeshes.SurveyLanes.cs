@@ -30,7 +30,7 @@ namespace PSXRacing.City
         static byte[] slFrom, slTo; static float[] slS0; static int[] slN, slOff;
         static short[] slL, slR, slSh;
         static int slEdges = -1; static bool slTried;
-        const float SlJunctionHoldM = 2f, SlJunctionSlope = 1f / 15f, SlMinShoulder = 0.15f, SlStep = 10f, SlMaxWiden = 6f, SlDs = 2f;   // the profiles' step: 2 m (the plan's eases are 1 in 15 and flatter)
+        const float SlHoldMaxM = 8f, SlRampEndM = 15f, SlJunctionHoldM = 1f, SlJunctionSlope = 1f / 15f, SlMinShoulder = 0.15f, SlStep = 10f, SlMaxWiden = 6f, SlDs = 2f;   // the profiles' step: 2 m (the plan's eases are 1 in 15 and flatter)
         const short SlUnknown = short.MinValue;
 
         static byte[] slKeepEdge;
@@ -170,14 +170,17 @@ namespace PSXRacing.City
                 var sh = new float[m]; bool anySh = false;
                 bool jA0 = map.nodeEdges[e.a].Count >= 3, jB0 = map.nodeEdges[e.b].Count >= 3;
                 // (LANES-2) held to the rule's edges over the junction's own trim (its slab and outline) and SlJunctionHoldM more
-                float HoldA = SlJunctionHoldM + (trims != null && trims.atA != null && ei < trims.atA.Length ? trims.atA[ei] : 0f);
-                float HoldB = SlJunctionHoldM + (trims != null && trims.atB != null && ei < trims.atB.Length ? trims.atB[ei] : 0f);
+                // (LANES-3) the hold covers the junction's own trim (at most SlHoldMaxM), then the plan comes in linearly by SlRampEndM
+                // (never past a third of a short edge): never a whole edge
+                float HoldA = Mathf.Min(SlHoldMaxM, SlJunctionHoldM + (trims != null && trims.atA != null && ei < trims.atA.Length ? trims.atA[ei] : 0f));
+                float HoldB = Mathf.Min(SlHoldMaxM, SlJunctionHoldM + (trims != null && trims.atB != null && ei < trims.atB.Length ? trims.atB[ei] : 0f));
+                float RampA = Mathf.Max(HoldA + 1f, Mathf.Min(SlRampEndM, e.length / 3f)), RampB = Mathf.Max(HoldB + 1f, Mathf.Min(SlRampEndM, e.length / 3f));
+                float JF(float s) => Mathf.Min(jA0 ? Mathf.Clamp01((s - HoldA) / (RampA - HoldA)) : 1f, jB0 ? Mathf.Clamp01((e.length - s - HoldB) / (RampB - HoldB)) : 1f);
                 for (int i = 0; i < m; i++)
                 {
                     float s = Mathf.Min(i * SlDs, e.length); sh[i] = SlAt(slSh, ei, s, e.length);
                     // (LANES-2, the fault census) none inside a junction's trim zone: held 0 for SlJunctionHoldM, then 1 in 20
-                    float dj = Mathf.Min(jA0 ? s - HoldA : float.MaxValue, jB0 ? e.length - s - HoldB : float.MaxValue), cap = Mathf.Max(0f, dj) / Mathf.Max(20f, LineModel.ShiftRateOf(e));
-                    sh[i] = Mathf.Clamp(sh[i], -cap, cap);
+                    sh[i] *= JF(s);
                     anySh |= Mathf.Abs(sh[i]) > 0.005f;
                 }
                 if (anySh)
@@ -214,8 +217,7 @@ namespace PSXRacing.City
                         float w = target - cur, floor = band + SlMinShoulder - cur;   // the edge line (0 - 0.12 m inside the lane) keeps pavement beside it
                         // (LANES-2, the fault census) at a junction node (3+ arms) the kerb line eases back to the rule's edge,
                         // no faster than 1 in 15: the junction's slab, outline and paint were laid from those edges (the trims)
-                        float dj = Mathf.Min(jA ? s - HoldA : float.MaxValue, jB ? e.length - s - HoldB : float.MaxValue), cap = Mathf.Max(0f, dj) / Mathf.Max(1f / SlJunctionSlope, LineModel.ShiftRateOf(e));   // the MUTCD taper of the road's speed
-                        w = Mathf.Clamp(w, -cap, cap);
+                        w *= JF(s);
                         if (w < floor) { w = floor; SlFloored++; }
                         prof[i] = Mathf.Min(w, SlMaxWiden);
                         any |= Mathf.Abs(prof[i]) > 0.005f;

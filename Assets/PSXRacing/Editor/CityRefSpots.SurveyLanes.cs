@@ -58,6 +58,25 @@ namespace PSXRacing.EditorTools
                         log.AppendLine(string.Format(inv, "{0}\te{1} '{2}' {3} lanes {4} ({5}+{6} c{7}) s {8:0.0}/{9:0}: left {10:0.00} right {11:0.00} (width {12:0.00}), lane centre {13:+0.00;-0.00}, shift {14:+0.00;-0.00}; lines {15}",
                             q[0], ei, e.name, RoadProfiles.All[e.profile].key, e.lanes, e.lsNF, e.lsNB, e.lsCentre, s, e.length, eP, eM, eP + eM, LineModel.LaneCentre(e, s), LineModel.ShiftAt(e, s), ls));
                     }
+                // (LANES-3) PSX_LN_JOINTS "eA,eB,node;...": both edges' extents at the shared node, and every ease there
+                foreach (var jt in (Environment.GetEnvironmentVariable("PSX_LN_JOINTS") ?? "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var q = jt.Split(','); int nd = int.Parse(q[2], inv);
+                    for (int k = 0; k < 2; k++)
+                    {
+                        var e = map.edges[int.Parse(q[k], inv)]; float s = e.a == nd ? 0f : e.length;
+                        LineModel.Extents(e, s, out float eM, out float eP); LineModel.ExtentsBefore(e, s, out float lM, out float lP);
+                        var sb2 = new StringBuilder();
+                        if (e.lmEase != null) foreach (var z in e.lmEase)
+                            {
+                                float d = z.d0 + (z.fromA ? s : e.length - s);
+                                string kind = z.shift ? "shift" : z.measure ? "measure" : z.aux ? "aux" : z.widen ? "widen" : z.relay ? "relay" : z.centreOnly ? "centre" : "taper";
+                                sb2.Append(string.Format(inv, " [{0} side {1} tag {2} dw {3:0.00} len {4:0.0} d {5:0.0} prof {6}]", kind, z.side, z.tag, z.dw, z.len, d, z.prof != null ? z.prof.Length.ToString() : "-"));
+                            }
+                        log.AppendLine(string.Format(inv, "JOINT n{0} e{1} ({2} {3}, s {4:0.0}/{5:0.0}): pave L {6:0.00} R {7:0.00}; lanes frame L {8:0.00} R {9:0.00}; shift {10:+0.00;-0.00}; eases{11}",
+                            nd, e.index, RoadProfiles.All[e.profile].key, e.a == nd ? "A" : "B", s, e.length, eP, eM, lP, lM, LineModel.ShiftAt(e, s), sb2));
+                    }
+                }
                 // the extents dump on the survey's sample grid
                 if (!string.IsNullOrEmpty(walks) && File.Exists(walks))
                 {

@@ -35,6 +35,7 @@ REAL_LANE, LANE_TOL = 3.0, 0.3
 WIDTH_SLOPE, SHIFT_SLOPE = 1.0 / 15.0, 1.0 / 20.0
 JZ = 30.0
 GAIN_RUN_M = 150.0
+MIXED_TO_ONE = True
 MAX_SHIFT = 2.0          # a centre further than this off the map line: the survey side is something else (unknown)
 UNK = -32768
 TW_DOWN = {20: 4, 4: 2, 3: 2, 2: 0, 1: 0}          # tw7t -> tw6, tw6 -> tw4, tw5t -> tw4, tw4 -> tw2, tw3t -> tw2
@@ -99,7 +100,7 @@ def main():
     ne = len(edges)
 
     def eligible(e):
-        return (e["a"] != e["b"] and e["length"] >= 4 and not e["bridge"] and not e["tunnel"] and not e["link"]
+        return (e["a"] != e["b"] and e["length"] >= 4 and not e["tunnel"] and not e["link"]
                 and e["cls"] <= 3 and (e["prof"] <= 8 or e["prof"] == 20) and not e["roundabout"])
 
     elig = [eligible(e) for e in edges]
@@ -170,48 +171,23 @@ def main():
 
         return S, ends, x0
 
-    # ---- the lane count, per ROAD: runs of one profile inside a chain, joined through junction nodes where the same
-    # named road goes straight on with the same profile (LANES-2, the fault census: a road that gained lanes on one side
-    # of a junction and not the other stepped in width at the mouth)
+    # ---- the lane count, per CHAIN (LANES-3): the edges between two real junctions (3+ arms) or dead ends keep ONE count
+    # (the one their surveyed width holds over most of their length), so no 2-arm joint inside a chain ever changes lanes;
+    # a chain whose end is a plain joint to a road outside the plan (a bridge, a link, a bigger class) changes only if
+    # that neighbour already has the new count. A chain that already mixes counts (a tagged bay) changes only if its main
+    # profile does, and then as one (the bays go: counted).
     CH = [chain_samples(ch) for ch in chains]
-    runs = []                     # (profile, [edges], chain index)
-    runOf = {}
-    for ci, ch in enumerate(chains):
-        for ei, fwd in ch:
-            p = edges[ei]["prof"]
-            if runs and runs[-1][2] == ci and runs[-1][0] == p: runs[-1][1].append(ei)
-            else: runs.append((p, [ei], ci))
-            runOf[ei] = len(runs) - 1
-    parent = list(range(len(runs)))
-    def find(a):
-        while parent[a] != a: parent[a] = parent[parent[a]]; a = parent[a]
-        return a
-    def outdir(e, n):
-        pts = e["pts"]
-        if e["a"] == n: (x0_, z0_), (x1_, z1_) = pts[0], pts[min(len(pts) - 1, 1)]
-        else: (x0_, z0_), (x1_, z1_) = pts[-1], pts[max(0, len(pts) - 2)]
-        l = math.hypot(x1_ - x0_, z1_ - z0_) or 1.0
-        return (x1_ - x0_) / l, (z1_ - z0_) / l
-    for n in range(len(nodes)):
-        if deg[n] < 3: continue
-        es = [ei for ei in nodeE[n] if ei in runOf and edges[ei]["name"]]
-        for i in range(len(es)):
-            for j in range(i + 1, len(es)):
-                a, b2 = edges[es[i]], edges[es[j]]
-                if a["name"] != b2["name"] or a["prof"] != b2["prof"] or a["oneway"] != b2["oneway"]: continue
-                da, db = outdir(a, n), outdir(b2, n)
-                if da[0] * db[0] + da[1] * db[1] > -0.85: continue
-                parent[find(runOf[es[i]])] = find(runOf[es[j]])
-    groups = defaultdict(list)
-    for ri in range(len(runs)): groups[find(ri)].append(ri)
     newProf = {}
     for e in edges: newProf[e["i"]] = e["prof"]
-    for g, ris in groups.items():
-        p = runs[ris[0]][0]
-        eis = [ei for ri in ris for ei in runs[ri][1]]
+    bays_gone = kept_end = 0
+    for ci, ch in enumerate(chains):
+        eis = [ei for ei, _ in ch]
         if any(ei in spltEdges for ei in eis): continue
-        es = set(eis)
-        steady = [d for ri in set(ris) for d in CH[runs[ri][2]][0] if d["ei"] in es and not d["jz"]]
+        lenBy = defaultdict(float)
+        for ei in eis: lenBy[edges[ei]["prof"]] += edges[ei]["length"]
+        p = max(lenBy, key=lambda k: lenBy[k]); mixed = len(lenBy) > 1
+        S = CH[ci][0]
+        steady = [d for d in S if not d["jz"]]
         wv = [d["L"] + d["R"] for d in steady if d["L"] is not None and d["R"] is not None]
         if len(wv) < 1 or len(wv) * 2 < len(steady): continue
         Wm = med(wv)
@@ -221,49 +197,49 @@ def main():
             while lanes_of(q) > max(1, fit) and q in OW and OW[q] > 1: q -= 1
         else:
             while lanes_of(q) > max(2, fit) and q in TW_DOWN: q = TW_DOWN[q]
-        # (LANES-2, the coordinator's rule) STANDARD CROSS-SECTIONS: a two-way street surveyed on both sides over a
-        # steady run of 150 m or more whose width clearly holds more lanes gets them: 12.8 m or more paved = four
-        # lanes, 16.5 m or more = four lanes and a centre turn lane; 9.5 - 12.8 m stays two lanes (a tagged centre
-        # turn lane stays) and the extra width is parking / bike lane outside the edge line (the kerb line below).
+        # STANDARD CROSS-SECTIONS (LANES-2, the coordinator's rule): a two-way street surveyed on both sides over a steady
+        # 150 m or more: 12.8 m paved = four lanes, 16.5 m = four lanes and a centre turn lane; 9.5 - 12.8 m stays two
+        # lanes (a tagged centre turn lane stays) and the extra is parking / bike lane outside the edge line
         if not edges[eis[0]]["oneway"] and len(wv) * STEP >= GAIN_RUN_M:
             want = 3 if Wm >= 16.5 else 2 if Wm >= 12.8 else None
             if want is not None and lanes_of(want) > lanes_of(q) and not (q == 1 and want == 2):
                 q = want
-        if q != p:
-            for ei in eis: newProf[ei] = q
-            km = sum(edges[ei]["length"] for ei in eis) / 1000.0
-            kind = "gain" if lanes_of(q) > lanes_of(p) else "drop"
-            stats[f"{kind} {LC.PROFILES[p][0]} -> {LC.PROFILES[q][0]} km"] += km
-            dropLog.append((eis, p, q, Wm, km))
-
-    # (LANES-2, the line gate) a plan change may not make a NEW lane change at a plain 2-arm joint (the joint's taper
-    # then has no record and no room: 4-65 m where MUTCD asks 70-250 m): a road group whose new lane count differs from
-    # a joint neighbour's, where the original counts matched or the step grows, keeps its own lanes (until stable)
-    changedG = {g: ris for g, ris in groups.items() if any(newProf[ei] != edges[ei]["prof"] for ri in ris for ei in runs[ri][1])}
-    reverted = 0
-    for _ in range(6):
-        moved = False
-        for g, ris in list(changedG.items()):
-            eis = [ei for ri in ris for ei in runs[ri][1]]
-            if all(newProf[ei] == edges[ei]["prof"] for ei in eis): continue
-            es = set(eis); bad = False
+        # (LANES-3) a mixed chain takes ONE count: the one its surveyed width holds over most of its length (bays go)
+        if q == p and not (mixed and MIXED_TO_ONE): continue
+        if q == p:
+            # only where a run of it is plainly wrong for its own survey (Monroe Road's two-lane pieces at 18.8 m between
+            # five-lane ones); a tagged turn bay that its own width holds stays, with its own taper record
+            wrong = False
+            runs_ = []
             for ei in eis:
-                e = edges[ei]
-                for n in (e["a"], e["b"]):
-                    if deg[n] != 2: continue
-                    o = [x for x in nodeE[n] if x != ei]
-                    if len(o) != 1 or o[0] in es: continue
-                    oe = edges[o[0]]
-                    if oe["oneway"] != e["oneway"]: continue
-                    newStep = abs(lanes_of(newProf[ei]) - lanes_of(newProf[o[0]]))
-                    oldStep = abs(lanes_of(e["prof"]) - lanes_of(oe["prof"]))
-                    if newStep > 0 and newStep >= oldStep and not (newStep == oldStep and oldStep > 0): bad = True
-            if bad:
-                for ei in eis: newProf[ei] = edges[ei]["prof"]
-                reverted += 1; moved = True
-        if not moved: break
-    stats["road groups kept (a new lane change at a joint)"] = reverted
-    dropLog = [r for r in dropLog if newProf[r[0][0]] != edges[r[0][0]]["prof"]]
+                pr = edges[ei]["prof"]
+                if runs_ and runs_[-1][0] == pr: runs_[-1][1].add(ei)
+                else: runs_.append((pr, {ei}))
+            for pr, es_ in runs_:
+                if pr == p: continue
+                st_ = [d for d in S if d["ei"] in es_ and not d["jz"]]
+                w_ = [d["L"] + d["R"] for d in st_ if d["L"] is not None and d["R"] is not None]
+                if not w_: continue
+                wm_ = med(w_); f_ = int((wm_ + LANE_TOL) / REAL_LANE)
+                if lanes_of(pr) > max(2 if not edges[eis[0]]["oneway"] else 1, f_): wrong = True
+                if not edges[eis[0]]["oneway"] and len(w_) * STEP >= 50.0 and (wm_ >= 16.5 and lanes_of(pr) < 5 or wm_ >= 12.8 and lanes_of(pr) < 4): wrong = True
+            if not wrong: continue
+        ok = True
+        for (ei0, fwd0), atEnd in ((ch[0], "first"), (ch[-1], "last")):
+            e0 = edges[ei0]
+            n = (e0["a"] if fwd0 else e0["b"]) if atEnd == "first" else (e0["b"] if fwd0 else e0["a"])
+            if deg[n] != 2: continue
+            o = [x for x in nodeE[n] if x != ei0]
+            if len(o) == 1 and lanes_of(edges[o[0]]["prof"]) != lanes_of(q): ok = False
+        if not ok: kept_end += 1; continue
+        if mixed: bays_gone += 1
+        for ei in eis: newProf[ei] = q
+        km = sum(edges[ei]["length"] for ei in eis) / 1000.0
+        kind = "gain" if lanes_of(q) > lanes_of(p) else "drop"
+        stats[f"{kind} {LC.PROFILES[p][0]} -> {LC.PROFILES[q][0]} km"] += km
+        dropLog.append((eis, p, q, Wm, km))
+    stats["chains kept (a plain joint to a road outside the plan)"] = kept_end
+    stats["chains that mixed counts made one (bays gone)"] = bays_gone
     for ci, ch in enumerate(chains):
         S, ends, x0 = CH[ci]
         # base extents after the plan, chain frame
@@ -359,7 +335,7 @@ def main():
                 q = lambda v: UNK if v is None else int(round(v * 20.0)) * 5
                 knots.append((q(vL), q(vR), int(round(vS * 100.0))))
             frm, to = e["prof"], newProf[ei]
-            plan[ei] = (frm, to if to != frm else 255, s0 + k0 * st, len(ks), knots)
+            plan[ei] = (frm, to if to != frm else 255, s0 + k0 * st, len(ks), None if e["bridge"] else knots)
             stats["edges planned"] += 1; stats["km planned"] += ln / 1000.0
             if to != frm: stats["edges with a lane dropped"] += 1
 
@@ -369,6 +345,8 @@ def main():
         if p is None:
             buf += struct.pack("<BBB", edges[ei]["prof"], 255, 0); continue
         frm, to, s0, n, knots = p
+        if knots is None:
+            buf += struct.pack("<BBB", frm, to, 0); continue
         buf += struct.pack("<BBBHf", frm, to, 1, n, s0)
         for kn in knots: buf += struct.pack("<hhh", *kn)
     open(dst, "wb").write(buf)
