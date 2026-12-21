@@ -108,6 +108,7 @@ namespace PSXRacing.City
                               new Vector2(0f, 0f), new Vector2(0.1f, 0f), new Vector2(0.1f, 0.1f), new Vector2(0f, 0.1f));
                 }
             }
+            if (Sb2Here && !houseNoSoffit && rN + rP > 0.3f) Sb2RidgeCap(tm, c - u * rN, c + u * rP, R, v, slope);   // SMALL BUILDINGS 2
             for (int end = -1; end <= 1; end += 2)
             {
                 int kind = end < 0 ? endN : endP;
@@ -374,6 +375,7 @@ namespace PSXRacing.City
             for (int k = 0; k <= 4; k++) { var p = Vector2.Lerp(a, c, k / 4f); foot = Mathf.Min(foot, LatticeY(hwMap, p.x, p.y)); }
             foot = Mathf.Max(foot, floor - 0.6f) - 0.05f;
             var keep = Bucket.Tint;
+            if (Sb2Here) { Sb2GarageDoor(tm, a, c, foot, n, along); Bucket.Tint = keep; HouseGarages++; return; }   // SMALL BUILDINGS 2
             Bucket.Tint = new Color32(TintByte(1.15f), TintByte(1.13f), TintByte(1.08f), 0);
             var bk = buckets[(int)Slot.FacadeHouse];
             bk.Wall(L(a, 0f, tm), L(c, 0f, tm), foot, foot + 2.2f, n, 0f, gw / HouseRepU * 2f, HousePlainV0, HousePlainV0 + 0.45f);

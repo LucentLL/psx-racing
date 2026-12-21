@@ -60,7 +60,9 @@ namespace PSXRacing.City
         static Bucket Sb2B => buckets[(int)Slot.HouseDetail];
         /// <summary>A house roof's bucket: the shingles (switch on, a tile build) or the old roof tiles.</summary>
         static Bucket Sb2Roof => buckets[(int)(Sb2Here ? Slot.HouseShingle : Slot.RoofTiles)];
-        static readonly Color32 Sb2White = new Color32(128, 128, 128, 0);
+        /// <summary>White paint (BLDGCLT-3: x1.16 - the trim read grey in shade at x1.0).</summary>
+        static readonly Color32 Sb2White = new Color32(148, 148, 146, 0);
+        static readonly Color32 Sb2Sash = new Color32(136, 136, 134, 0);
 
         /// <summary>A quad a b c d (in order round its edge) that faces <paramref name="n"/>.</summary>
         static void Sb2Face(Bucket bk, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 n,
@@ -86,8 +88,13 @@ namespace PSXRacing.City
             Vector3 N = new Vector3(n.x, 0f, n.y);
             Vector2 dir = (q - p).normalized; Vector3 D = new Vector3(dir.x, 0f, dir.y);
             Sb2Trim(tm, L(po, ya, tm), L(qo, ya, tm), L(qo, yb, tm), L(po, yb, tm), N);
-            Sb2Trim(tm, L(p, ya, tm), L(po, ya, tm), L(po, yb, tm), L(p, yb, tm), -D);
-            Sb2Trim(tm, L(q, ya, tm), L(qo, ya, tm), L(qo, yb, tm), L(q, yb, tm), D);
+            // (BLDGCLT-3, the cost cut: a board under 5 cm thick has no end faces - a casing's or a
+            // fascia's 2.5 cm edge is a pixel or less from the street)
+            if (out_ >= 0.05f)
+            {
+                Sb2Trim(tm, L(p, ya, tm), L(po, ya, tm), L(po, yb, tm), L(p, yb, tm), -D);
+                Sb2Trim(tm, L(q, ya, tm), L(qo, ya, tm), L(qo, yb, tm), L(q, yb, tm), D);
+            }
             if (top) Sb2Trim(tm, L(p, yb, tm), L(q, yb, tm), L(qo, yb, tm), L(po, yb, tm), Vector3.up);
             if (bottom) Sb2Trim(tm, L(p, ya, tm), L(q, ya, tm), L(qo, ya, tm), L(po, ya, tm), Vector3.down);
         }
@@ -173,6 +180,19 @@ namespace PSXRacing.City
             Vector2 dir = (c - a) / W;
             float bw = W / bays, half = bw * (HouseWinU1 - HouseWinU0) * 0.5f, x = 0f;
             var tint = Bucket.Tint;
+            if (!Sb2SeenFromStreet(outward))
+            {
+                // BLDGCLT-3 (the cost cut): a wall that faces away from every street - its windows are the sash on
+                // the wall with a casing frame round it, no cut and no reveals (four quads, not fourteen)
+                Sb2Siding(tm, a, c, ws, we, outward, yRef);
+                for (int i = 0; i < bays; i++)
+                {
+                    float xm = bw * (i + 0.5f);
+                    Sb2FlatWindow(tm, a + dir * (xm - half), a + dir * (xm + half), ws, we, outward);
+                }
+                Bucket.Tint = tint;
+                return;
+            }
             for (int i = 0; i < bays; i++)
             {
                 float xm = bw * (i + 0.5f), x0 = xm - half, x1 = xm + half;
@@ -184,6 +204,48 @@ namespace PSXRacing.City
             Bucket.Tint = tint;
             Sb2Siding(tm, a + dir * x, c, ws, we, outward, yRef);
             Bucket.Tint = tint;
+        }
+
+        public static int Sb2FlatWindows;
+        /// <summary>Does a wall facing <paramref name="outward"/> look toward the nearest street within 60 m of the
+        /// house being emitted (or along it: side walls are seen from the street)? No street: no.</summary>
+        static bool Sb2SeenFromStreet(Vector2 outward)
+        {
+            if (hwMap == null) return true;
+            if (houseBrickAt != sb2StreetAt)
+            {
+                sb2StreetAt = houseBrickAt; sb2StreetOk = false;
+                if (hwMap.NearestRoadPoint(houseBrickAt, 60f, true, out int ei, out float s, out _))
+                {
+                    var d = hwMap.edges[ei].PointAt(s) - houseBrickAt;
+                    if (d.sqrMagnitude > 0.01f) { sb2StreetDir = d.normalized; sb2StreetOk = true; }
+                }
+            }
+            return sb2StreetOk && Vector2.Dot(outward, sb2StreetDir) > -0.35f;
+        }
+        static Vector2 sb2StreetAt = new Vector2(float.NaN, 0f), sb2StreetDir;
+        static bool sb2StreetOk;
+
+        /// <summary>A back wall's window: the sash 1.5 cm out from the siding, a casing frame (4 quads) round it.</summary>
+        static void Sb2FlatWindow(TileMeshes tm, Vector2 p0, Vector2 p1, float ws, float we, Vector2 n)
+        {
+            float W = Vector2.Distance(p0, p1);
+            if (W < 0.3f) return;
+            Vector2 dir = (p1 - p0) / W;
+            Vector3 N = new Vector3(n.x, 0f, n.y);
+            int cell = Sb2SashOf(houseBrickAt);
+            float cu0 = Sb2CellU0(cell), cu1 = Sb2CellU1(cell);
+            Vector2 a = p0 + n * 0.015f, b = p1 + n * 0.015f;
+            Bucket.Tint = Sb2Sash;
+            Sb2Face(Sb2B, L(a, ws, tm), L(b, ws, tm), L(b, we, tm), L(a, we, tm), N,
+                    new Vector2(cu0, Sb2CellV0), new Vector2(cu1, Sb2CellV0), new Vector2(cu1, Sb2CellV1), new Vector2(cu0, Sb2CellV1));
+            Bucket.Tint = Sb2White;
+            Vector2 o = n * 0.025f;
+            Sb2Trim(tm, L(p0 - dir * Sb2CasingW + o, ws - 0.05f, tm), L(p0 + o, ws - 0.05f, tm), L(p0 + o, we + 0.1f, tm), L(p0 - dir * Sb2CasingW + o, we + 0.1f, tm), N);
+            Sb2Trim(tm, L(p1 + o, ws - 0.05f, tm), L(p1 + dir * Sb2CasingW + o, ws - 0.05f, tm), L(p1 + dir * Sb2CasingW + o, we + 0.1f, tm), L(p1 + o, we + 0.1f, tm), N);
+            Sb2Trim(tm, L(p0 + o, we, tm), L(p1 + o, we, tm), L(p1 + o, we + 0.1f, tm), L(p0 + o, we + 0.1f, tm), N);
+            Sb2Trim(tm, L(p0 + o, ws - 0.05f, tm), L(p1 + o, ws - 0.05f, tm), L(p1 + o, ws, tm), L(p0 + o, ws, tm), N);
+            Sb2FlatWindows++;
         }
 
         /// <summary>A window in the opening p0..p1 (plan, on the wall line), ws..we, the wall
@@ -228,13 +290,14 @@ namespace PSXRacing.City
             float sw = (W - mul * (k - 1)) / k;
             int cell = Sb2SashOf(houseBrickAt);
             float cu0 = Sb2CellU0(cell), cu1 = Sb2CellU1(cell);
-            Bucket.Tint = Sb2White;
             for (int s = 0; s < k; s++)
             {
                 float xa = s * (sw + mul), xb = xa + sw;
                 Vector2 qa = i0 + dir * xa, qb = i0 + dir * xb;
+                Bucket.Tint = Sb2Sash;
                 Sb2Face(Sb2B, L(qa, ws, tm), L(qb, ws, tm), L(qb, we, tm), L(qa, we, tm), N,
                         new Vector2(cu0, Sb2CellV0), new Vector2(cu1, Sb2CellV0), new Vector2(cu1, Sb2CellV1), new Vector2(cu0, Sb2CellV1));
+                Bucket.Tint = Sb2White;
                 if (s + 1 < k)
                 {
                     Vector2 ma = i0 + dir * xb + n * 0.03f, mb2 = i0 + dir * (xb + mul) + n * 0.03f;
@@ -248,10 +311,10 @@ namespace PSXRacing.City
                 Bucket.Tint = Sb2White;
                 Sb2Board(tm, p0 - dir * Sb2CasingW, p0, ws, we, n, Sb2CasingOut, false, false);
                 Sb2Board(tm, p1, p1 + dir * Sb2CasingW, ws, we, n, Sb2CasingOut, false, false);
-                Sb2Board(tm, p0 - dir * (Sb2CasingW + 0.02f), p1 + dir * (Sb2CasingW + 0.02f), we, we + Sb2HeadH, n, Sb2CasingOut + 0.01f, true, true);
+                Sb2Board(tm, p0 - dir * (Sb2CasingW + 0.02f), p1 + dir * (Sb2CasingW + 0.02f), we, we + Sb2HeadH, n, Sb2CasingOut + 0.01f, true, false);
                 // the sill: 4 cm thick, out 6 cm past the casing, its ends past the casing; the apron under it
-                Sb2Board(tm, p0 - dir * (Sb2CasingW + 0.04f), p1 + dir * (Sb2CasingW + 0.04f), ws - 0.045f, ws, n, Sb2CasingOut + 0.06f, true, true);
-                Sb2Board(tm, p0, p1, ws - 0.16f, ws - 0.045f, n, Sb2CasingOut, false, true);
+                Sb2Board(tm, p0 - dir * (Sb2CasingW + 0.04f), p1 + dir * (Sb2CasingW + 0.04f), ws - 0.045f, ws, n, Sb2CasingOut + 0.06f, true, false);
+                Sb2Board(tm, p0, p1, ws - 0.16f, ws - 0.045f, n, Sb2CasingOut, false, false);
             }
             Bucket.Tint = keep;
         }
@@ -317,7 +380,7 @@ namespace PSXRacing.City
             Bucket.Tint = Sb2White;
             Sb2Board(tm, e0, e1, yE - 0.19f, yE + 0.01f, n, 0.025f, false, true);
             // the gutter: 0.13 out, 0.12 deep, its lip a little under the roof's edge, aluminium white
-            Bucket.Tint = new Color32(TintByte(0.96f), TintByte(0.96f), TintByte(0.95f), 0);
+            Bucket.Tint = new Color32(TintByte(1.12f), TintByte(1.12f), TintByte(1.10f), 0);
             Vector2 g0 = e0 + n * 0.025f, g1 = e1 + n * 0.025f;
             Sb2Board(tm, g0, g1, yE - 0.14f, yE - 0.03f, n, 0.12f, true, true);
             Sb2Gutters++;
@@ -467,6 +530,63 @@ namespace PSXRacing.City
             Bucket.Tint = keep; Bucket.FacOn = keepOn;
             Sb2BrickWalls++;
             return true;
+        }
+    
+        // =====================================================================
+        //  GARAGE DOOR, RIDGE CAP (BLDGCLT-3)
+        // =====================================================================
+        /// <summary>A sectional garage door a..c (on the wall line, facing <paramref name="n"/>), foot to 2.2 m:
+        /// four white sections 2 cm proud with dark joints between, a row of short raised panels on each
+        /// (darker borders), a jamb and a header in trim.</summary>
+        static void Sb2GarageDoor(TileMeshes tm, Vector2 a, Vector2 c, float foot, Vector2 n, Vector2 along)
+        {
+            const float H = 2.2f; float W = Vector2.Distance(a, c);
+            Vector3 N = new Vector3(n.x, 0f, n.y);
+            Vector2 o = n * 0.02f;
+            var shade = new Color32(TintByte(0.62f), TintByte(0.62f), TintByte(0.62f), 0);
+            int panels = Mathf.Max(2, Mathf.RoundToInt(W / 0.55f));
+            for (int k = 0; k < 4; k++)
+            {
+                float y0 = foot + k * H / 4f, y1 = y0 + H / 4f - 0.02f;
+                Bucket.Tint = Sb2White;
+                Sb2Trim(tm, L(a + o, y0, tm), L(c + o, y0, tm), L(c + o, y1, tm), L(a + o, y1, tm), N);
+                Bucket.Tint = shade;   // the joint
+                Sb2Trim(tm, L(a + o * 0.5f, y1, tm), L(c + o * 0.5f, y1, tm), L(c + o * 0.5f, y1 + 0.02f, tm), L(a + o * 0.5f, y1 + 0.02f, tm), N);
+                // the raised panels' shadow lines (a line under each panel row, and between panels)
+                float py = y0 + 0.08f;
+                Sb2Trim(tm, L(a + o * 1.2f, py, tm), L(c + o * 1.2f, py, tm), L(c + o * 1.2f, py + 0.015f, tm), L(a + o * 1.2f, py + 0.015f, tm), N);
+                for (int i = 1; i < panels; i++)
+                {
+                    Vector2 m = a + along * (W * i / panels) * Mathf.Sign(Vector2.Dot(c - a, along)) + o * 1.2f;
+                    Sb2Trim(tm, L(m - along * 0.008f, y0 + 0.08f, tm), L(m + along * 0.008f, y0 + 0.08f, tm), L(m + along * 0.008f, y1 - 0.08f, tm), L(m - along * 0.008f, y1 - 0.08f, tm), N);
+                }
+            }
+            Bucket.Tint = Sb2White;
+            Vector2 dir = (c - a) / W;
+            Sb2Board(tm, a - dir * 0.1f, a, foot, foot + H + 0.12f, n, 0.04f, false, false);
+            Sb2Board(tm, c, c + dir * 0.1f, foot, foot + H + 0.12f, n, 0.04f, false, false);
+            Sb2Board(tm, a, c, foot + H, foot + H + 0.12f, n, 0.04f, true, false);
+        }
+
+        /// <summary>A ridge cap along q0..q1 at <paramref name="R"/>: two strips 0.17 m down each slope, 3 cm over the
+        /// roof, in the shingles - the roof's top edge reads as a capped ridge, not a fold in a sheet.</summary>
+        static void Sb2RidgeCap(TileMeshes tm, Vector2 q0, Vector2 q1, float R, Vector2 v, float slope)
+        {
+            var roof = buckets[(int)Slot.HouseShingle];
+            float L0 = Vector2.Distance(q0, q1);
+            const float w = 0.17f, lift = 0.03f;
+            float drop = w * slope;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Vector2 e0 = q0 + v * (w * side), e1 = q1 + v * (w * side);
+                roof.Up(L(q0, R + lift, tm), L(q1, R + lift, tm), L(e1, R + lift - drop, tm), L(e0, R + lift - drop, tm),
+                        new Vector2(0f, 0.02f), new Vector2(L0 / RoofTileM, 0.02f), new Vector2(L0 / RoofTileM, 0.07f), new Vector2(0f, 0.07f));
+                // its edge (the cap's thickness)
+                Vector2 eo0 = e0, eo1 = e1;
+                Vector3 Nn = new Vector3(v.x * side, 0f, v.y * side);
+                Sb2Face(roof, L(eo0, R - drop, tm), L(eo1, R - drop, tm), L(eo1, R + lift - drop, tm), L(eo0, R + lift - drop, tm), Nn,
+                        new Vector2(0f, 0.9f), new Vector2(L0 / RoofTileM, 0.9f), new Vector2(L0 / RoofTileM, 0.93f), new Vector2(0f, 0.93f));
+            }
         }
     }
 }
