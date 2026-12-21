@@ -40,6 +40,30 @@ namespace PSXRacing.EditorTools
                 n += HmShoot(cam, sun, "hm_" + p[0], poses, new[] { "noon", "night" }, tiers, tag, log);
                 world.DropAll();
             }
+            // PSX_HM_SPOT = "id|lat|lon|bearing;..." - a driver's eye (1.2 m) on the road point nearest, looking
+            // along the bearing (0 north, 90 east) and 35 degrees to either side (the frontages)
+            spec = System.Environment.GetEnvironmentVariable("PSX_HM_SPOT") ?? "";
+            foreach (var item in spec.Split(';'))
+            {
+                var p = item.Split('|');
+                if (p.Length < 4) continue;
+                Vector2 at = LL(double.Parse(p[1], I), double.Parse(p[2], I));
+                if (!map.NearestRoadPoint(at, 200f, true, out int ei, out float s, out _)) { log.Append($"{p[0]}: no road\n"); continue; }
+                var e = map.edges[ei]; Vector2 q = e.PointAt(s);
+                float br = float.Parse(p[3], I) * Mathf.Deg2Rad;
+                Vector3 fw = new Vector3(Mathf.Sin(br), 0f, Mathf.Cos(br));
+                Vector3 eye = new Vector3(q.x, e.YAt(s) + 1.2f, q.y) + Vector3.Cross(Vector3.up, fw) * (e.width * 0.25f);
+                world.EnsureRing(eye, 1);
+                var poses = new List<(string name, Vector3 eye, Quaternion r)>
+                {
+                    ("ahead", eye, Quaternion.LookRotation(fw * 40f + Vector3.up * 1.5f)),
+                    ("right", eye, Quaternion.LookRotation(Quaternion.AngleAxis(35f, Vector3.up) * fw * 30f + Vector3.up * 2.5f)),
+                    ("left", eye, Quaternion.LookRotation(Quaternion.AngleAxis(-35f, Vector3.up) * fw * 30f + Vector3.up * 2.5f)),
+                };
+                log.Append(string.Format(I, "{0}: '{1}' eye ({2:0.0}, {3:0.0}) bearing {4}\n", p[0], e.name, eye.x, eye.z, p[3]));
+                n += HmShoot(cam, sun, "hm_" + p[0], poses, new[] { "noon", "night" }, tiers, tag, log);
+                world.DropAll();
+            }
             return n;
         }
     }

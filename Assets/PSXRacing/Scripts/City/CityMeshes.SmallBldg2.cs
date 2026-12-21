@@ -396,5 +396,71 @@ namespace PSXRacing.City
             }
             return fp != null;
         }
+    
+        // =====================================================================
+        //  SMALL BRICK BUILDINGS (the facade atlas's big-city photo brick)
+        // =====================================================================
+        public static int Sb2BrickWalls;
+        static bool Sb2PhotoBrick(int look) => look == LookBrick || look == LookRedSash || look == LookMottled || look == LookTenement
+                                             || look == LookDecoBrick || look == LookLoft || look == LookTanBrick;
+
+        /// <summary>A wall of a building of three storeys or fewer that the atlas would dress in one of its
+        /// photographed brick columns (fire escapes, window units: a big city's walls): drawn instead in the
+        /// owner's PBR brick - old brick for the pre-war looks, the red brick (tan for the tan look) for the
+        /// rest - with a window set back in it per ~3.2 m bay and storey, a stone sill under each. False:
+        /// not such a wall (the atlas draws it).</summary>
+        static bool Sb2SmallBrick(TileMeshes tm, Vector2 a, Vector2 c, float y0, float y1, Vector2 n)
+        {
+            if (!Sb2Here || !Sb2PhotoBrick(facLook) || !HmReady()) return false;
+            float top = Mathf.Max(y1, float.IsNegativeInfinity(facWallTop) ? y1 : facWallTop);
+            if (top - facBase > 13f) return false;
+            float W = Vector2.Distance(a, c);
+            if (W < 0.05f || y1 <= y0 + 0.02f) return true;
+            bool old = facLook == LookTenement || facLook == LookLoft || facLook == LookDecoBrick || facLook == LookRedSash;
+            int kind = old ? HmOld : HmNew;
+            uint h = FacadeHash((a + c) * 0.5f);
+            var pal = old ? HmOldTints : HmNewTints;
+            Vector3 k = pal[(int)((FacadeHash(a) >> 4) % (uint)pal.Length)];
+            if (facLook == LookTanBrick) k = new Vector3(k.x * 1.18f, k.y * 1.08f, k.z * 0.92f);
+            var keep = Bucket.Tint; bool keepOn = Bucket.FacOn;
+            Bucket.FacOn = false;
+            var tint = HmTint(k);
+            Bucket.Tint = tint;
+            float pitch = Mathf.Clamp(facFloorH, 3.0f, 4.6f);
+            int bays = Mathf.FloorToInt(W / 3.2f);
+            Vector2 dir = (c - a) / W;
+            float y = y0;
+            for (int s = 0; bays > 0 && s < 4; s++)
+            {
+                float f0 = facBase + s * pitch;
+                float ws = f0 + 0.9f, we = Mathf.Min(f0 + pitch - 0.55f, ws + 1.7f);
+                if (we > y1 - 0.4f) break;
+                if (ws < y0 + 0.3f) continue;   // the ground band / shopfront below took this storey
+                if (ws > y + 0.005f) HmPlain(tm, kind, a, c, y, ws, n, facBase, 0f);
+                float bw = W / bays, hw = Mathf.Min(0.6f, bw * 0.22f), x = 0f;
+                for (int i = 0; i < bays; i++)
+                {
+                    float xm = bw * (i + 0.5f), x0 = xm - hw, x1 = xm + hw;
+                    Bucket.Tint = tint;
+                    HmPlain(tm, kind, a + dir * x, a + dir * x0, ws, we, n, facBase, x);
+                    Sb2Window(tm, a + dir * x0, a + dir * x1, ws, we, n, kind, facBase, false);
+                    var st = buckets[(int)Slot.RoofFlat];
+                    Bucket.Tint = Sb2White;
+                    Vector2 s0 = a + dir * (x0 - 0.08f) + n * 0.05f, s1 = a + dir * (x1 + 0.08f) + n * 0.05f;
+                    st.Wall(L(s0, 0f, tm), L(s1, 0f, tm), ws - 0.1f, ws, n, 0f, (x1 - x0) / RoofFlatM, 0f, 0.02f);
+                    st.Up(L(a + dir * (x0 - 0.08f), ws, tm), L(a + dir * (x1 + 0.08f), ws, tm), L(s1, ws, tm), L(s0, ws, tm),
+                          new Vector2(0f, 0f), new Vector2(0.1f, 0f), new Vector2(0.1f, 0.01f), new Vector2(0f, 0.01f));
+                    x = x1;
+                }
+                Bucket.Tint = tint;
+                HmPlain(tm, kind, a + dir * x, c, ws, we, n, facBase, x);
+                y = we;
+            }
+            Bucket.Tint = tint;
+            if (y1 > y + 0.005f) HmPlain(tm, kind, a, c, y, y1, n, facBase, 0f);
+            Bucket.Tint = keep; Bucket.FacOn = keepOn;
+            Sb2BrickWalls++;
+            return true;
+        }
     }
 }

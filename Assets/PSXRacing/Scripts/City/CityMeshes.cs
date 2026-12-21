@@ -12462,6 +12462,7 @@ namespace PSXRacing.City
         {
             // HOUSE WALLS (CityMeshes.HouseWalls.cs): whole windows per bay and storey
             if (style == Slot.FacadeHouse && HouseWallsOn) { HouseWall(tm, a, c, y0, y1, outward); return; }
+            if (style == Slot.FacadeGlass && Sb2SmallBrick(tm, a, c, y0, y1, outward)) return;   // SMALL BUILDINGS 2: a small brick building in the owner's brick
             if (style == Slot.FacadeGlass)
             {
                 // the facade atlas: whole repeats along the wall, and V in
