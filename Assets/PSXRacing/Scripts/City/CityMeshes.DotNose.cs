@@ -39,6 +39,24 @@ namespace PSXRacing.City
             return Mathf.Min(to, DotNoseMaxM);
         }
 
+        public static int DotIslandEndsHeld;
+
+        /// <summary>How far from its mouth at junction node n edge e's raised median island must stay back: behind the
+        /// bar (and its crosswalk) where e's traffic arrives at a signal or STOP, behind the crosswalk where it leaves
+        /// (0: no control and no crosswalk there).</summary>
+        static float DotIslandBack(CityMap map, Trims trims, CityMap.Edge e, int n)
+        {
+            if (!DotNoseOn || e.a == e.b || map.nodeEdges[n].Count < 3) return 0f;
+            bool arrives = e.oneway ? e.b == n : true;
+            float cw = CitySignals.DotCrosswalkReach(e, n);
+            int ctl = CitySignals.ControlAt(map, trims, n, e.index, e.index, out bool stops);
+            bool controlled = ctl == 4 || ctl == 3 || (ctl == 2 && stops);
+            float to = cw;
+            if (arrives && cw > 0f) to = cw - 0.6f + CitySignals.StopBackM + 0.6f + 0.3f;
+            else if (arrives && controlled) to = CitySignals.StopBackM + 0.6f + 0.3f;
+            return Mathf.Min(to, DotNoseMaxM);
+        }
+
         static void DotNoseTri(Vector3 a, Vector3 b, Vector3 c, Vector3 o)
         {
             var bk = buckets[(int)SlotOf(JunctionProfile, dotNoseSurf)];

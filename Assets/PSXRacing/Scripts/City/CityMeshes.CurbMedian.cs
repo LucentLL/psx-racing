@@ -195,6 +195,13 @@ namespace PSXRacing.City
                 if (SplitNode(map, e, e.a) && !NoseShaped(e.a)) sFrom += CurbMedianSplitSetbackM;
                 if (SplitNode(map, e, e.b) && !NoseShaped(e.b)) sTo -= CurbMedianSplitSetbackM;
             }
+            // DOT-3 item 3 (PSX_CITY_DOTNOSE=1): the raised island starts behind a controlled junction's stop bar and crosswalk
+            if (DotNoseOn)
+            {
+                float ba = DotIslandBack(map, trims, e, e.a), bb = DotIslandBack(map, trims, e, e.b);
+                if (ba > 0f) { float lim = trims.atA[e.index] + ba; if (lim > sFrom) { sFrom = lim; DotIslandEndsHeld++; } }
+                if (bb > 0f) { float lim = e.length - trims.atB[e.index] - bb; if (lim < sTo) { sTo = lim; DotIslandEndsHeld++; } }
+            }
             var o = tm.origin;
             bool any = false;
             for (int k = 0; k < n; k++)
