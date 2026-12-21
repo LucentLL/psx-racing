@@ -236,6 +236,34 @@ def main():
             stats[f"{kind} {LC.PROFILES[p][0]} -> {LC.PROFILES[q][0]} km"] += km
             dropLog.append((eis, p, q, Wm, km))
 
+    # (LANES-2, the line gate) a plan change may not make a NEW lane change at a plain 2-arm joint (the joint's taper
+    # then has no record and no room: 4-65 m where MUTCD asks 70-250 m): a road group whose new lane count differs from
+    # a joint neighbour's, where the original counts matched or the step grows, keeps its own lanes (until stable)
+    changedG = {g: ris for g, ris in groups.items() if any(newProf[ei] != edges[ei]["prof"] for ri in ris for ei in runs[ri][1])}
+    reverted = 0
+    for _ in range(6):
+        moved = False
+        for g, ris in list(changedG.items()):
+            eis = [ei for ri in ris for ei in runs[ri][1]]
+            if all(newProf[ei] == edges[ei]["prof"] for ei in eis): continue
+            es = set(eis); bad = False
+            for ei in eis:
+                e = edges[ei]
+                for n in (e["a"], e["b"]):
+                    if deg[n] != 2: continue
+                    o = [x for x in nodeE[n] if x != ei]
+                    if len(o) != 1 or o[0] in es: continue
+                    oe = edges[o[0]]
+                    if oe["oneway"] != e["oneway"]: continue
+                    newStep = abs(lanes_of(newProf[ei]) - lanes_of(newProf[o[0]]))
+                    oldStep = abs(lanes_of(e["prof"]) - lanes_of(oe["prof"]))
+                    if newStep > 0 and newStep >= oldStep and not (newStep == oldStep and oldStep > 0): bad = True
+            if bad:
+                for ei in eis: newProf[ei] = edges[ei]["prof"]
+                reverted += 1; moved = True
+        if not moved: break
+    stats["road groups kept (a new lane change at a joint)"] = reverted
+    dropLog = [r for r in dropLog if newProf[r[0][0]] != edges[r[0][0]]["prof"]]
     for ci, ch in enumerate(chains):
         S, ends, x0 = CH[ci]
         # base extents after the plan, chain frame
