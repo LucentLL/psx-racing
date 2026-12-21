@@ -15,9 +15,11 @@ FORMAT (the texture slot: a better map can replace this file, same name, same la
 
 REFERENCE (owner, 2026-12-21: "Yes, download real public-domain moon to use for reference"): given the path
 of the NASA SVS CGI Moon Kit colour map (equirectangular, public domain, credit NASA SVS / LRO; it lives in
-the art folder's Reference_Photos/Sky and is NEVER copied into the repo), the SHAPES of the maria and the
-broad warm / cool cast are traced from it at about 1.5 degrees (a blurred mask, no fine detail); the tones,
-the crater field and the rays are still painted here. Without it, the hand-placed maria list below is used.
+the art folder's Reference_Photos/Sky and is NEVER copied into the repo), the ground's TONE is traced from it at
+about two thirds of a degree - a pixel or two of the disc on a 1080-line screen - and the broad warm / cool cast
+at 1.5; the small craters, the mottle and the height are painted here over that tone. (The first map traced only
+a mask of the maria: at the game's size it read as round grey blots on a white ball.) Without the reference, the
+hand-placed maria list below is used.
 
 Run:  py -I tools/sky/gen_moon_map.py [size=512] [reference.jpg]
 """
@@ -131,6 +133,10 @@ if REF:
     mare = np.clip(1.0 - smooth(0.36, 0.50, rl + 0.012 * n_edge), 0, 1)
     blue = np.clip((smp[..., 2] - smp[..., 0]) / np.maximum(rl, 1e-3) * 6.0, -1, 1)
     cast = smp / np.maximum(rl, 1e-3)[..., None]
+    # the tone, finer: what the eye reads as the moon's face is the maria's own greys and their ragged shores
+    ref2 = np.asarray(im.filter(ImageFilter.GaussianBlur(im.size[0] / 360.0 * 0.45))).astype(np.float32) / 255.0
+    s2 = (ref2[y0, x0] * (1 - tx) + ref2[y0, x1] * tx) * (1 - ty) + (ref2[y1, x0] * (1 - tx) + ref2[y1, x1] * tx) * ty
+    tone = np.clip((s2 @ np.array([0.2126, 0.7152, 0.0722], np.float32)) ** 2.2 * 1.50, 0.05, 0.86)
     cast = 1.0 + (cast / cast[inside].mean(0) - 1.0) * 0.8   # the broad warm / cool cast, a little softened
 
 # ---- the albedo: highlands bright and mottled, maria dark with their own tone ---------------------
@@ -145,6 +151,10 @@ if REF:
     sp = (sp + np.roll(sp, 1, 0) + np.roll(sp, 1, 1) + np.roll(np.roll(sp, 1, 0), 1, 1)) * 0.25
     high = high + 0.045 * sp
 alb = high * (1 - mare) + sea * mare
+PAINT = 1.0                                       # how strongly the painted craters mark the albedo
+if REF:
+    alb = tone * (1.0 + (alb / np.maximum(0.60 * (1 - mare) + 0.24 * mare, 0.1) - 1.0) * 0.30)
+    PAINT = 0.45                                  # the traced tone has the big rays and rims already
 height = 0.03 * n_tone * (1 - mare) - 0.02 * mare      # maria lie low
 
 # ---- craters -------------------------------------------------------------------------------------
@@ -168,6 +178,7 @@ def crater(la, lo, dkm, fresh, floor_dark=0.0, rays=0.0, ray_len=12.0, seed=0):
     ejecta = np.where(t > 1, np.exp(-(t - 1) * 2.5) * 0.08, 0.0)
     height[y0:y1, x0:x1] += amp * (bowl + rim + ejecta)
     a = alb[y0:y1, x0:x1]
+    a0 = a
     a = a + fresh * (0.10 * np.exp(-((t - 1.0) / 0.25) ** 2) + 0.06 * np.where(t > 1, np.exp(-(t - 1) * 1.8), 0.0)
                      + 0.05 * (t < 1))
     a = a - 0.04 * np.exp(-((t - 0.97) / 0.07) ** 2) * (1 - fresh)      # an old rim's shadowed inner wall
@@ -185,7 +196,7 @@ def crater(la, lo, dkm, fresh, floor_dark=0.0, rays=0.0, ray_len=12.0, seed=0):
             ray += np.exp(-(dth / wdt) ** 2) * np.clip(1 - (t - 1) / ln, 0, 1) ** 1.5 * g.uniform(0.5, 1.0)
         ray = np.where(t > 1.0, ray, 0) + np.where(t > 1, np.exp(-(t - 1) * 1.2) * 0.6, 0)
         a = a + rays * 0.16 * np.clip(ray, 0, 1.3)
-    alb[y0:y1, x0:x1] = a
+    alb[y0:y1, x0:x1] = a0 + (a - a0) * PAINT
 
 
 # the random population: many small, few large; fewer and smaller on the maria (younger surface)
@@ -223,7 +234,7 @@ mt = rng.normal(size=(SIZE // 4, SIZE // 4)).astype(np.float32)
 mt = np.asarray(Image.fromarray(mt).resize((SIZE, SIZE), Image.BICUBIC))
 hm = rng.normal(size=(SIZE // 2, SIZE // 2)).astype(np.float32)
 hm = np.asarray(Image.fromarray(hm).resize((SIZE, SIZE), Image.BICUBIC))
-alb = alb + 0.05 * mt * (1 - mare)
+alb = alb + 0.05 * PAINT * mt * (1 - mare)
 height = height + 0.012 * hm * (1 - mare)
 
 # the named ones (lat, lon, diameter km, fresh, dark floor, rays, ray length in radii)

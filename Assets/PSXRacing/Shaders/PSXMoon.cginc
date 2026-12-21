@@ -17,7 +17,7 @@ float4 _PSXMoonCol;    // rgb the air's tint x the hour's gain x the weather's v
 sampler2D _PSXMoonTex;
 
 #define MOON_GAIN      1.25    // map albedo (highlands ~0.6 linear) to display: highlands ~0.75 linear (sRGB ~0.88) at full
-#define MOON_RELIEF    0.05    // height slope's share of the terminator's light
+#define MOON_RELIEF    0.035   // height slope's share of the terminator's light
 #define MOON_TEXEL     (4.0 / 512.0)
 #define MOON_LUM       float3(0.2126, 0.7152, 0.0722)
 
