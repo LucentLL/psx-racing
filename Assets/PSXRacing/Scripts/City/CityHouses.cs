@@ -154,6 +154,8 @@ namespace PSXRacing.City
             tiles.Clear(); order.Clear(); natCache.Clear(); fanReach.Clear();
         }
         public static bool Bound => mapB != null;
+        /// <summary>(DRIVES-1221 tools) Forget every decided house, pad and driveway (a generator switch flipped in-process).</summary>
+        public static void ResetForTools() { tiles.Clear(); order.Clear(); natCache.Clear(); fanReach.Clear(); }
         /// <summary>(curbs 3) Bound to this map with its generated buildings?</summary>
         public static bool BoundTo(CityMap map) => mapB == map && bldB != null;
 

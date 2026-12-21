@@ -31,6 +31,8 @@
 #             float32 reach (centreline to where the polygon begins); float32 s0, s1 (the arc span the polygon fronts);
 #             uint8 flags (1 frontage: the polygon fronts the street over more than 18 m, or with a row of narrow fingers,
 #             so the mouth is placed by rule and gives way to an entrance the map already has)
+#   int32 nTrims; per trim: int32 lot (the map's LOTS index); uint16 nPieces; per piece: uint16 nRings; rings as above -
+#             the map's own lot cut to the surveyed paving (grown 1 m) where the survey covers it
 import argparse, math, os, sqlite3, struct, sys, time
 from collections import defaultdict
 
@@ -187,11 +189,12 @@ def read_lots(path):
             for h in range(nh):
                 p += 1
                 hp, = struct.unpack_from("<H", buf, p); p += 2 + 4 * hp
+        g = None
         if np_ >= 3:
             g = Polygon(q)
             if not g.is_valid:
                 g = g.buffer(0)
-            out.append(g)
+        out.append(g)   # one entry per map lot, in map order (None: not a polygon)
     return out
 
 
@@ -313,7 +316,8 @@ def main():
     nodes, ctl, edges, node_edges = cp.read_map(a.map)
     st = Streets(edges)
     osm = read_lots(a.map)
-    osm_tree = shapely.STRtree(osm)
+    osm_ok = [g for g in osm if g is not None and not g.is_empty]
+    osm_tree = shapely.STRtree(osm_ok)
     print("map lots: %d" % len(osm), flush=True)
 
     # ---- coverage
@@ -336,6 +340,7 @@ def main():
 
     # ---- polygons and mouths
     polys, mouths = [], []
+    every = []   # every cleaned survey polygon, reached or not (the truth the map's own lots are trimmed to)
     stats = defaultdict(int)
     for kind, path, sub in ((KIND_COM, COM, "Paved"), (KIND_DRV, RES, "Driveway")):
         g = load(path, sub, box)
@@ -350,6 +355,7 @@ def main():
                     if not (box[0] <= c.x <= box[2] and box[1] <= c.y <= box[3]):
                         continue
                 cand.append(p)
+                every.append(p)
                 cms.append(st.mouths(p, kind))
             if n % 50000 == 0 and n:
                 print("  %d  %.0f s" % (n, time.time() - t0), flush=True)
@@ -384,6 +390,31 @@ def main():
                 stats["mouths%d" % kind] += 1
                 if m[7] & 1:
                     stats["frontage"] += 1
+    # ---- the map's own lots trimmed to the survey (where the survey covers them): a lot the survey paves 20 % or more
+    # of, and leaves 10 % or more of as ground, keeps only its part on surveyed paving (grown 1 m)
+    trims = []
+    et = shapely.STRtree(every) if every else None
+    for li, g in enumerate(osm):
+        if g is None or g.is_empty or et is None or g.area < 30.0:
+            continue
+        c = g.representative_point()
+        ix, iz = int(math.floor(c.x / CELL)) - gx0, int(math.floor(c.y / CELL)) - gz0
+        if not (0 <= ix < gw and 0 <= iz < gh and cov[iz, ix]):
+            continue
+        idx = et.query(g)
+        if len(idx) == 0:
+            continue
+        sv = shapely.union_all([every[i] for i in idx]).buffer(1.0, join_style="mitre")
+        inter = g.intersection(sv)
+        if inter.area < 0.2 * g.area or g.area - inter.area < 0.1 * g.area:
+            continue
+        pieces = [shapely.geometry.polygon.orient(q.simplify(SIMPLIFY, preserve_topology=True), 1.0) for q in polys_of(inter) if q.area >= 20.0]
+        pieces = [q for q in pieces if q.is_valid and not q.is_empty and len(q.exterior.coords) >= 4]
+        if not pieces:
+            continue
+        trims.append((li, pieces))
+        stats["trimmed_lots"] += 1
+        stats["trimmed_m2"] += int(g.area - sum(q.area for q in pieces))
     # ---- write
     out = bytearray(struct.pack("<4sii", b"PLOT", 1, len(edges)))
     out += struct.pack("<fiiii", CELL, gx0, gz0, gw, gh)
@@ -408,6 +439,15 @@ def main():
     out += struct.pack("<i", len(mouths))
     for (pi, e, s, side, half, reach, s0, s1, fl) in mouths:
         out += struct.pack("<iifbffffB", pi, e, s, side, half, reach, s0, s1, fl)
+    out += struct.pack("<i", len(trims))
+    for (li, pieces) in trims:
+        out += struct.pack("<iH", li, len(pieces))
+        for q in pieces:
+            rings = [r for r in [q.exterior] + list(q.interiors) if len(r.coords) >= 4]
+            out += struct.pack("<H", len(rings))
+            for r in rings:
+                cc = np.asarray(r.coords, dtype=np.float32)[:-1]
+                out += struct.pack("<H", len(cc)) + cc.astype("<f4").tobytes()
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     open(a.out, "wb").write(out)
     if a.tsv:

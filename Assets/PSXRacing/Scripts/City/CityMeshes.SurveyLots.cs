@@ -50,7 +50,7 @@ namespace PSXRacing.City
 
         public static class SurveyLotStats
         {
-            public static int footprintHoles, polys, com, drv, mouths, mouthsBuilt, mouthsJunction, mouthsFar, mouthsElevated, mouthsFrontageServed, coveredCells;
+            public static int trimmed, footprintHoles, polys, com, drv, mouths, mouthsBuilt, mouthsJunction, mouthsFar, mouthsElevated, mouthsFrontageServed, coveredCells;
             public static float comM2, drvM2;
             public static string report = "off";
         }
@@ -67,10 +67,27 @@ namespace PSXRacing.City
 
         /// <summary>The survey's paving and mouths join the map (CityMap.Parse, after the lot entrances). Off, or no plan:
         /// nothing changes.</summary>
+        static CityMap.Lot[] svBaseLots;
+
+        /// <summary>(tools) The switch flipped in-process: the map's lots back to their own, then the survey's added again
+        /// when on; the lots' caches and the houses' decisions forgotten. Drop and rebuild the world's tiles after it.</summary>
+        public static void SetSurveyLotsForTools(CityMap map, bool on)
+        {
+            if (svBaseLots != null) map.lots = svBaseLots;
+            SurveyLotsOn = on;
+            InstallSurveyLots(map);
+            lotMapFor = null;
+            CityHouses.ResetForTools();
+        }
+
         public static void InstallSurveyLots(CityMap map)
         {
+            svBaseLots = map.lots;
             surveyMapFor = null; svCov = null; svMouths = null; svMouthsByTile = null; svDrive = null; svDriveState = null;
             map.surveyLotsFrom = -1;
+            SurveyLotStats.trimmed = SurveyLotStats.footprintHoles = SurveyLotStats.polys = SurveyLotStats.com = SurveyLotStats.drv = SurveyLotStats.mouths = 0;
+            SurveyLotStats.mouthsBuilt = SurveyLotStats.mouthsJunction = SurveyLotStats.mouthsFar = SurveyLotStats.mouthsElevated = SurveyLotStats.mouthsFrontageServed = 0;
+            SurveyLotStats.comM2 = SurveyLotStats.drvM2 = 0f;
             if (!SurveyLotsOn) { SurveyLotStats.report = "off"; return; }
             string path = SurveyLotPlanPath();
             if (!File.Exists(path))
@@ -137,6 +154,44 @@ namespace PSXRacing.City
                         m.poly = polyLot[m.poly];
                         mouths.Add(m);
                     }
+                    // the map's own lots trimmed to the survey (plan v1 files without the section: none)
+                    if (r.BaseStream.Position + 4 <= r.BaseStream.Length)
+                    {
+                        int osmEnd = map.stationLotsFrom >= 0 ? map.stationLotsFrom : from;
+                        int nt = r.ReadInt32();
+                        var extra = new List<CityMap.Lot>();
+                        for (int t = 0; t < nt; t++)
+                        {
+                            int li = r.ReadInt32(); int npc = r.ReadUInt16();
+                            var pieces = new List<(Vector2[] ring, List<Vector2[]> holes)>();
+                            for (int k = 0; k < npc; k++)
+                            {
+                                int nr = r.ReadUInt16(); Vector2[] ring = null; var hs = new List<Vector2[]>();
+                                for (int j = 0; j < nr; j++)
+                                {
+                                    int n = r.ReadUInt16(); var q = new Vector2[n];
+                                    for (int v = 0; v < n; v++) q[v] = new Vector2(r.ReadSingle(), r.ReadSingle());
+                                    if (j == 0) ring = q; else hs.Add(q);
+                                }
+                                if (ring != null && ring.Length >= 3) pieces.Add((ring, hs));
+                            }
+                            if (li < 0 || li >= osmEnd || pieces.Count == 0) continue;
+                            var old = lots[li];
+                            for (int k = 0; k < pieces.Count; k++)
+                            {
+                                var hs = new List<Vector2[]>(old.holes); var hk = new List<byte>(old.holeKind);
+                                foreach (var h in pieces[k].holes) { hs.Add(h); hk.Add(0); }
+                                var nl = new CityMap.Lot
+                                {
+                                    ring = pieces[k].ring, box = CityStations.BoxOf(pieces[k].ring), u = old.u, runFoot = old.runFoot, runN = old.runN, runU = old.runU,
+                                    holes = hs.ToArray(), holeKind = hk.ToArray(), aisleOnly = old.aisleOnly,
+                                };
+                                if (k == 0) lots[li] = nl; else extra.Add(nl);
+                            }
+                            SurveyLotStats.trimmed++;
+                        }
+                        lots.AddRange(extra);
+                    }
                 }
             }
             catch (System.Exception ex)
@@ -170,12 +225,14 @@ namespace PSXRacing.City
             SurveyLotStats.polys = lots.Count - from; SurveyLotStats.mouths = svMouths.Length; SurveyLotStats.coveredCells = cov;
             surveyMapFor = map;
             lotMapFor = null;   // the lots' tile index and caches are rebuilt with them
-            SurveyLotStats.report = $"{SurveyLotStats.com} commercial paving polygons ({SurveyLotStats.comM2 / 1e6f:0.00} km2), {SurveyLotStats.drv} driveways ({SurveyLotStats.drvM2 / 1e6f:0.00} km2), {svMouths.Length} mouths, {cov} surveyed 64 m cells, {SurveyLotStats.footprintHoles} map buildings cut out of the paving";
+            SurveyLotStats.report = $"{SurveyLotStats.com} commercial paving polygons ({SurveyLotStats.comM2 / 1e6f:0.00} km2), {SurveyLotStats.drv} driveways ({SurveyLotStats.drvM2 / 1e6f:0.00} km2), {svMouths.Length} mouths, {cov} surveyed 64 m cells, {SurveyLotStats.footprintHoles} map buildings cut out of the paving, {SurveyLotStats.trimmed} of the map's own lots trimmed to the survey";
             Debug.Log($"[SurveyLots] lot plan loaded in {clock.ElapsedMilliseconds} ms: {SurveyLotStats.report} (PSX_CITY_SURVEYLOTS on)");
         }
 
+        static readonly HashSet<int> svHoleSeen = new HashSet<int>();
         static void SvFootprintHoles(CityMap map, Vector2[] ring, Vector4 b, List<Vector2[]> holes)
         {
+            svHoleSeen.Clear();   // per lot: a footprint listed in several tiles is cut once
             if (map.footprints == null) return;
             for (int tx = Mathf.FloorToInt(b.x / TileSize); tx <= Mathf.FloorToInt(b.z / TileSize); tx++)
                 for (int tz = Mathf.FloorToInt(b.y / TileSize); tz <= Mathf.FloorToInt(b.w / TileSize); tz++)
@@ -187,12 +244,13 @@ namespace PSXRacing.City
                         var f = map.footprints[fi];
                         if (f == null || f.replaced || f.pts == null || f.pts.Length < 3) continue;
                         var c = f.centre;
-                        // a footprint listed in two tiles is added once: by the tile that holds its middle
-                        if (Mathf.FloorToInt(c.x / TileSize) != tx || Mathf.FloorToInt(c.y / TileSize) != tz) continue;
+                        if (svHoleSeen.Contains(fi)) continue;
                         bool hit = c.x >= b.x && c.x <= b.z && c.y >= b.y && c.y <= b.w && InRing(ring, c);
                         if (!hit) foreach (var q in f.pts) if (q.x >= b.x && q.x <= b.z && q.y >= b.y && q.y <= b.w && InRing(ring, q)) { hit = true; break; }
+                        if (!hit) foreach (var q in ring) if (InRing(f.pts, q)) { hit = true; break; }
                         if (!hit) continue;
                         holes.Add(f.pts);
+                        svHoleSeen.Add(fi);
                         SurveyLotStats.footprintHoles++;
                     }
                 }
