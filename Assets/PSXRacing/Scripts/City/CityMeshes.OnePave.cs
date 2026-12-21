@@ -244,9 +244,11 @@ namespace PSXRacing.City
         static int[] opId = new int[1 << 15]; static int[] opStamp = new int[1 << 15]; static int opStampNow;
         static bool[] opInGrid = new bool[1 << 15];
 
+        /// <summary>(LINEFIX-4) How near two corners are one point, and the search cell (twice that).</summary>
+        static float opSame = OpSameM, opCellM = 2f * OpSameM;
         static int OpCanon(Vector3 p)
         {
-            double fx = p.x / 0.001, fz = p.z / 0.001;
+            double fx = p.x / opCellM, fz = p.z / opCellM;
             int cx0 = (int)System.Math.Floor(fx - 0.5), cz0 = (int)System.Math.Floor(fz - 0.5);
             for (int dx = 0; dx <= 1; dx++)
                 for (int dz = 0; dz <= 1; dz++)
@@ -256,7 +258,7 @@ namespace PSXRacing.City
                     for (; id >= 0; id = opNext[id])
                     {
                         var q = opPos[id];
-                        if (Mathf.Abs(q.x - p.x) <= OpSameM && Mathf.Abs(q.z - p.z) <= OpSameM && Mathf.Abs(q.y - p.y) <= OpSameYM) return id;
+                        if (Mathf.Abs(q.x - p.x) <= opSame && Mathf.Abs(q.z - p.z) <= opSame && Mathf.Abs(q.y - p.y) <= OpSameYM) return id;
                     }
                 }
             long k0 = ((long)((int)System.Math.Floor(fx) + (1 << 20)) << 22) | (uint)((int)System.Math.Floor(fz) + (1 << 20));
@@ -280,6 +282,8 @@ namespace PSXRacing.City
         static int OnePaveWeldPass(bool snap)
         {
             opCell.Clear(); opPos.Clear(); opNext.Clear(); opEdge.Clear(); opDone.Clear();
+            bool lf4 = LineFix4On && !OnePaveOn;
+            opSame = lf4 ? Lf4SameM : OpSameM; opCellM = 2f * opSame;
             foreach (var l in opGrid.Values) { l.Clear(); opPool.Push(l); }
             opGrid.Clear();
             int total = 0; foreach (var b in opSheets) total += b.v.Count;
@@ -329,9 +333,17 @@ namespace PSXRacing.City
             if (opStamp.Length < np) { opStamp = new int[np + np / 2]; opInGrid = new bool[np + np / 2]; opStampNow = 0; }
             else System.Array.Clear(opInGrid, 0, np);
             // the open edges' end vertices, by half-metre cell
+            if (lf4) { if (lfN1.Length < np) { lfN1 = new Vector2[np + np / 2]; lfN2 = new Vector2[np + np / 2]; } System.Array.Clear(lfN1, 0, np); System.Array.Clear(lfN2, 0, np); }
             foreach (var kv in opEdge)
             {
                 if (kv.Value < 0) continue;
+                if (lf4)
+                {
+                    // (LINEFIX-4) which way each open edge faces, kept at both its ends (at most two edges a vertex)
+                    int zb = (int)(kv.Value >> 40), zt = (int)((kv.Value >> 2) & 0x3fffffffffL), ze = (int)(kv.Value & 3); var zk = opSheets[zb];
+                    var zn = LfOut(zk.v[zk.t[zt + ze]], zk.v[zk.t[zt + (ze + 1) % 3]], zk.v[zk.t[zt + (ze + 2) % 3]]);
+                    for (int end = 0; end < 2; end++) { int id = end == 0 ? (int)(kv.Key >> 32) : (int)(kv.Key & 0xffffffff); if (lfN1[id] == Vector2.zero) lfN1[id] = zn; else lfN2[id] = zn; }
+                }
                 for (int end = 0; end < 2; end++)
                 {
                     int id = end == 0 ? (int)(kv.Key >> 32) : (int)(kv.Key & 0xffffffff);
@@ -364,7 +376,7 @@ namespace PSXRacing.City
                 float dx = B.x - A.x, dz = B.z - A.z, len2 = dx * dx + dz * dz; if (len2 < 0.004f * 0.004f) continue;
                 float len = Mathf.Sqrt(len2);
                 int idA = (int)(kv.Key >> 32), idB = (int)(kv.Key & 0xffffffff);
-                opCuts.Clear();
+                opCuts.Clear(); var lfN = lf4 ? LfOut(A, B, bk.v[i2]) : Vector2.zero;
                 if (++opStampNow > 2000000000) { System.Array.Clear(opStamp, 0, opStamp.Length); opStampNow = 1; }
                 int steps = Mathf.Max(1, Mathf.CeilToInt(len / OpGridM));
                 for (int s = 0; s <= steps; s++)
@@ -384,8 +396,10 @@ namespace PSXRacing.City
                                 float t = ((P.x - A.x) * dx + (P.z - A.z) * dz) / len2;
                                 if (t * len < 0.002f || (1f - t) * len < 0.002f) continue;
                                 float ex = A.x + dx * t - P.x, ez = A.z + dz * t - P.z;
-                                if (ex * ex + ez * ez > OpOnEdgeM * OpOnEdgeM) continue;
-                                if (Mathf.Abs(A.y + (B.y - A.y) * t - P.y) > OpOnEdgeYM) continue;
+                                // (LINEFIX-4) up to 3 cm off, where the vertex is the end of an open edge that FACES this one: the crack
+                                // (or the thumb-wide lap) between two sheets laid along each other is closed on one line
+                                bool apart = ex * ex + ez * ez > OpOnEdgeM * OpOnEdgeM, high = Mathf.Abs(A.y + (B.y - A.y) * t - P.y) > OpOnEdgeYM;
+                                if ((apart || high) && !(lf4 && LfZips(id, nReal, lfN, ex, ez, A.y + (B.y - A.y) * t - P.y, t * len, (1f - t) * len, A, B, bk.v[i2], P))) continue;
                                 opCuts.Add((t, id));
                             }
                         }

@@ -2445,7 +2445,7 @@ namespace PSXRacing.City
             MedianPlantsClear();
             lampBuildings = buildings;
             goreGaps.Clear();
-            goreQuads.Clear(); goreGroups.Clear(); lfGhost.Clear();
+            goreQuads.Clear(); goreGroups.Clear(); lfGhost.Clear(); lfDot.Clear();
             clips.Clear();
             latticeCache.Clear();
             LatticeWindow(min);

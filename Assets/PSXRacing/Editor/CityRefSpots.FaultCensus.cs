@@ -310,7 +310,7 @@ namespace PSXRacing.EditorTools
             }
             Array.Clear(fcLay, 0, NN); Array.Clear(fcBleed, 0, NN); Array.Clear(fcPaint, 0, NN); Array.Clear(fcPaintLow, 0, NN); Array.Clear(fcComp, 0, NN);
             for (int i = 0; i < NN; i++) fcRaised[i] = float.NaN;
-            fcTris.Clear();
+            fcTris.Clear(); fcMapMarks.Clear();
             float T = CityMeshes.TileSize;
             int tx0 = Mathf.FloorToInt((pl.p.x - R) / T), tx1 = Mathf.FloorToInt((pl.p.x + R) / T), tz0 = Mathf.FloorToInt((pl.p.y - R) / T), tz1 = Mathf.FloorToInt((pl.p.y + R) / T);
             for (int tz = tz0; tz <= tz1; tz++) for (int tx = tx0; tx <= tx1; tx++)
@@ -607,7 +607,7 @@ namespace PSXRacing.EditorTools
                         if (!reason) { reason = true; openEnds++; }
                     }
                     else if (dash && ranOut && !reason) reason = true;
-                    if (!reason) { res.d++; if (res.d <= 2) Where("d", E.x, E.y); if (fcEnds != null) FcEndNote(pl, E, ax, nrm, cCol[k], L, N, half, c, jx, jz); if (fcRows != null) FcRowEnd(map, pl, E, ax, cCol[k], L, pw[k], N, half, c, jx, jz); }
+                    if (!reason) { res.d++; if (res.d <= 2) Where("d", E.x, E.y); if (fcEnds != null) FcEndNote(pl, E, ax, nrm, cCol[k], L, N, half, c, jx, jz); if (fcMapIds != null) FcMapMark(E.x, E.y, 1); if (fcRows != null) FcRowEnd(map, pl, E, ax, cCol[k], L, pw[k], N, half, c, jx, jz); }
                 }
                 if (dash && !pedge[k])
                 {
@@ -694,7 +694,7 @@ namespace PSXRacing.EditorTools
                         // (ROADS-1B) a sheet that reaches 1 mm or more UNDER this edge is a lap (no crack to see through), not a seam:
                         // the 5 cm lattice cannot see a 2 mm lap, so the edge's own point 1 mm inside is tested against that sheet
                         if (!lapped && Mathf.Abs(dy) <= 0.01f && FcInTri(tOut, px - n.x * 0.001f, pz - n.y * 0.001f)) { lapped = true; fcLapReads++; }
-                        if (Mathf.Abs(dy) <= 0.01f) { if (!lapped) { seam2 += w; rowSeam += w; rowDy = dy; rowOut = fcTriAt[j * N + i]; if (!wH) { wH = true; Where("h", px, pz); } if (fcDump != null) fcDump.Append(string.Format(CultureInfo.InvariantCulture, "SEAM\t{0:0.000}\t{1:0.000}\tedge ({2:0.000},{3:0.000})-({4:0.000},{5:0.000}) slot {6} | other slot {7}\n", px + pl.p.x, pz + pl.p.y, A.x + pl.p.x, A.z + pl.p.y, B.x + pl.p.x, B.z + pl.p.y, t.slot, tOut.slot)); } }
+                        if (Mathf.Abs(dy) <= 0.01f) { if (!lapped) { seam2 += w; rowSeam += w; if (fcMapIds != null) FcMapMark(px, pz, 3); rowDy = dy; rowOut = fcTriAt[j * N + i]; if (!wH) { wH = true; Where("h", px, pz); } if (fcDump != null) fcDump.Append(string.Format(CultureInfo.InvariantCulture, "SEAM\t{0:0.000}\t{1:0.000}\tedge ({2:0.000},{3:0.000})-({4:0.000},{5:0.000}) slot {6} | other slot {7}\n", px + pl.p.x, pz + pl.p.y, A.x + pl.p.x, A.z + pl.p.y, B.x + pl.p.x, B.z + pl.p.y, t.slot, tOut.slot)); } }
                         else if (Mathf.Abs(dy) <= 0.30f) { step2 += w; if (!wS) { wS = true; Where("bs", px, pz); } }
                     }
                     if (found || lapped) continue;
@@ -709,6 +709,7 @@ namespace PSXRacing.EditorTools
                 if (fcRows != null && rowOut >= 0) FcRowSeam(map, pl, t, A, B, n, rowSeam, rowOut, rowDy);
             }
             res.gapM = gap2 * 0.5f; res.stepM = step2 * 0.5f; res.seamM = seam2 * 0.5f;
+            if (fcMapIds != null && fcMapIds.Contains(pl.id)) FcMapOut(pl, N);
             return res;
         }
 
@@ -924,7 +925,7 @@ namespace PSXRacing.EditorTools
                 log.AppendLine(string.Format(inv, "  {0} places judged, {1} tiles built ({2:0} s building, {3:0} s judging; whole pass judged {4:0.0} ms a place), total {5:0} s", done, built, buildMs / 1000.0, (judgeMs - buildMs) / 1000.0, done > 0 ? (judgeMs - buildMs) / done : 0.0, clock.Elapsed.TotalSeconds));
                 foreach (var kv in fcTex.OrderBy(k => k.Key)) if (kv.Value.white + kv.Value.yellow > 0 || kv.Value.w > 1) log.AppendLine($"  slot {kv.Key}: texture {kv.Value.w}x{kv.Value.h}, {kv.Value.white} white and {kv.Value.yellow} yellow texels");
                 log.AppendLine(string.Format(inv, "  the seam weld (PSX_CITY_ONEPAVE): {0} tiles, {1} vertices moved onto another, {2} triangles split, {3} vertices added, {4:0.0} ms a tile", CityMeshes.OpTiles, CityMeshes.OpTotalSnapped, CityMeshes.OpTotalSplits, CityMeshes.OpTotalNewVerts, CityMeshes.OpTiles > 0 ? CityMeshes.OpTotalMs / CityMeshes.OpTiles : 0.0) + string.Format(inv, "; clipped-branch spans in their host's surface {0}, sections of a clipped two-way branch left unpainted {1}", CityMeshes.OpBranchSpans, CityMeshes.OpBranchNoLines));
-                log.AppendLine(string.Format(inv, "  (LINEFIX) pavement bands mapped clear of paint {0}, identity runs held clear {1} (since the editor started); edges whose asphalt age the joint rule changed {2}; edges the marking-run rule paints {3}, leaves unpainted {4}; strips given the widest band {5}; identity-run ends cut off a paint column {6}; country-section edge lines kept {7}; spans whose edge line runs on to the curb {8}", CityMeshes.LineFixBands, CityMeshes.LineFixIdent, CityMeshes.LineFixAgeEdges, CityMeshes.LineFixMarkOn1, CityMeshes.LineFixMarkOff1, CityMeshes.LineFixWide, CityMeshes.LineFixIdentEnds, CityMeshes.LineFixRuralEdges, CityMeshes.LineFixCurbStart));
+                log.AppendLine(string.Format(inv, "  (LINEFIX) pavement bands mapped clear of paint {0}, identity runs held clear {1} (since the editor started); edges whose asphalt age the joint rule changed {2}; edges the marking-run rule paints {3}, leaves unpainted {4}; strips given the widest band {5}; identity-run ends cut off a paint column {6}; country-section edge lines kept {7}; spans whose edge line runs on to the curb {8}; (LINEFIX4 {9}) rows of the next tile read {10}, open edges drawn to a corner facing them {11}", CityMeshes.LineFixBands, CityMeshes.LineFixIdent, CityMeshes.LineFixAgeEdges, CityMeshes.LineFixMarkOn1, CityMeshes.LineFixMarkOff1, CityMeshes.LineFixWide, CityMeshes.LineFixIdentEnds, CityMeshes.LineFixRuralEdges, CityMeshes.LineFixCurbStart, CityMeshes.LineFix4On ? "ON" : "off", CityMeshes.LineFixGhosts, CityMeshes.LineFixZips));
                 if (fcDump != null) File.WriteAllText(Path.Combine(dir, "fc_dump_" + tag + sfx + ".txt"), fcDump.ToString());
             {
                 var bsb = new StringBuilder("bleed cells by slot\n"); foreach (var kv in fcBleedSlot.OrderByDescending(k => k.Value)) bsb.Append(kv.Key).Append('\t').Append(FcSlotLabel(kv.Key)).Append('\t').Append(kv.Value).Append('\n');

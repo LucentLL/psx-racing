@@ -337,6 +337,57 @@ namespace PSXRacing.City
             lfGhost.AddRange(lfGhostBucket.v); LineFixGhosts++;
         }
 
+        /// <summary>10. THE CRACKS THE WELD LEFT. Two corners up to 2.5 mm apart are one point (it was 0.5 mm; a strip under a
+        /// millimetre is not laid, an edge line's inner side stands 2 mm off its neighbour's: corners 1 to 2 mm apart were
+        /// neither one point nor far enough apart to cut the other edge). And two sheets laid ALONG each other from their own
+        /// samples (a branch against its host's edge, a road's end against a junction slab) part by millimetres to a thumb's
+        /// width between their corners: an open edge is cut at a corner of an open edge facing it up to 3 cm off and drawn to
+        /// it, so both sheets end on one line. No corner a painted line is laid from moves by more than 2.5 mm.</summary>
+        const float Lf4SameM = 0.0025f, Lf4ZipM = 0.03f, Lf4ZipYM = 0.015f;
+        static Vector2[] lfN1 = new Vector2[1 << 15], lfN2 = new Vector2[1 << 15];
+        /// <summary>Open edges drawn to a corner more than 3 mm off since the editor started (tools).</summary>
+        public static long LineFixZips;
+        /// <summary>The plan direction out of a triangle across its side a-b (c: its third corner).</summary>
+        static Vector2 LfOut(Vector3 a, Vector3 b, Vector3 c)
+        {
+            float dx = b.x - a.x, dz = b.z - a.z, l = Mathf.Sqrt(dx * dx + dz * dz); if (l < 1e-6f) return Vector2.zero;
+            var n = new Vector2(dz / l, -dx / l);
+            return n.x * (c.x - a.x) + n.y * (c.z - a.z) > 0f ? -n : n;
+        }
+        static bool LfZips(int id, int nReal, Vector2 n, float ex, float ez, float dy, float dA, float dB, Vector3 A, Vector3 B, Vector3 C, Vector3 P)
+        {
+            if (ex * ex + ez * ez > Lf4ZipM * Lf4ZipM || Mathf.Abs(dy) > Lf4ZipYM || dA < 0.01f || dB < 0.01f) return false;
+            // a corner of the next tile's row has no edges here: near enough is enough
+            if (id < nReal && !(Vector2.Dot(lfN1[id], n) < -0.85f || Vector2.Dot(lfN2[id], n) < -0.85f)) return false;
+            // the cut triangle must not turn over (a sliver thinner than the move)
+            float s0 = (B.x - A.x) * (C.z - A.z) - (C.x - A.x) * (B.z - A.z), s1 = (P.x - A.x) * (C.z - A.z) - (C.x - A.x) * (P.z - A.z), s2 = (B.x - P.x) * (C.z - P.z) - (C.x - P.x) * (B.z - P.z);
+            if (s1 * s0 <= 0f || s2 * s0 <= 0f) return false;
+            LineFixZips++; return true;
+        }
+
+        /// <summary>11. PAVEMENT LAID TWICE. The gap between a divided road's carriageways before a stop bar is paved from each
+        /// carriageway's edge to the other's (DOT-3, DotPaveSection), so both laid the same piece: 1,340 m2 in a sixteenth of the
+        /// city. A piece whose middle and corners all lie on pieces this tile laid already is not laid again.</summary>
+        static readonly List<(Vector3 a, Vector3 b, Vector3 c)> lfDot = new List<(Vector3, Vector3, Vector3)>(64);
+        public static long LineFixDotTwice;
+        static bool LfDotLaid(Vector3 a, Vector3 b, Vector3 c)
+        {
+            bool On(Vector3 p)
+            {
+                foreach (var t in lfDot)
+                {
+                    float det = (t.b.x - t.a.x) * (t.c.z - t.a.z) - (t.c.x - t.a.x) * (t.b.z - t.a.z); if (Mathf.Abs(det) < 1e-6f) continue;
+                    float u = ((p.x - t.a.x) * (t.c.z - t.a.z) - (t.c.x - t.a.x) * (p.z - t.a.z)) / det, v = ((t.b.x - t.a.x) * (p.z - t.a.z) - (p.x - t.a.x) * (t.b.z - t.a.z)) / det;
+                    if (u < -0.002f || v < -0.002f || u + v > 1.002f) continue;
+                    if (Mathf.Abs(t.a.y + (t.b.y - t.a.y) * u + (t.c.y - t.a.y) * v - p.y) < 0.05f) return true;
+                }
+                return false;
+            }
+            var m = (a + b + c) * (1f / 3f); const float k = 0.94f;
+            if (lfDot.Count > 0 && On(m) && On(Vector3.Lerp(m, a, k)) && On(Vector3.Lerp(m, b, k)) && On(Vector3.Lerp(m, c, k))) { LineFixDotTwice++; return true; }
+            lfDot.Add((a, b, c)); return false;
+        }
+
         /// <summary>The seed an edge's surface age is hashed from.</summary>
         static Vector2 AgeSeedOf(CityMap.Edge e)
         {
