@@ -123,6 +123,9 @@ namespace PSXRacing.City
         static void ZoneReject(string why)
         {
             if (ZoneTraceEdges != null && ZoneTraceEdges.Contains(rejectEdge)) ZoneTrace.Append($"zone e{rejectEdge}/n{rejectNode}: {why}\n");
+#if UNITY_EDITOR
+            if (ZoneRejectMap != null) ZoneRejectMap[((long)rejectEdge << 32) | (uint)rejectNode] = why;   // (RAMPS) the look tool's reason per ramp end
+#endif
             if (!countRejects) return;
             ZoneRejects.TryGetValue(why, out int n); ZoneRejects[why] = n + 1;
             if (n < 3) { ZoneRejectAt.TryGetValue(why, out var at); ZoneRejectAt[why] = (at == null ? "" : at + " ") + $"e{rejectEdge}/n{rejectNode}"; }
