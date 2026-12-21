@@ -3390,6 +3390,16 @@ Shader "PSX/Lit"
                 }
               #endif
                 float3 hdNT = UnpackNormal(hdN4);
+                // (snow 12-21, SnowHD) THE SNOW'S RELIEF WITHOUT A GRID: the one normal map at its 2.3 m tile drew a
+                // lattice under a low sun at 8 x 8 (tile check); a second read of it, turned a quarter and at 0.43 of
+                // the scale (a non-integer ratio, so the two periods never meet), added in the tangent plane. Only
+                // on a material that sets _SnowWorld: a uniform branch, one more fetch there.
+                [branch] if (_SnowWorld > 0.0)
+                {
+                    float2 rUV = float2(hdUV.y, -hdUV.x) * 0.43 + float2(0.31, 0.57);
+                    float3 n2 = UnpackNormal(PSX_RB_GRAD(_HDNormal, rUV, float2(hdDx.y, -hdDx.x) * 0.43, float2(hdDy.y, -hdDy.x) * 0.43));
+                    hdNT = normalize(float3(hdNT.xy * 0.75 + float2(-n2.y, n2.x) * 0.6, hdNT.z));
+                }
                 // road paint: thermoplastic fills the aggregate - flatter,
                 // smoother, no cavities (rbPaint 0 off the road base)
                 // the gutter pan's own relief, turned into the road's frame (its
