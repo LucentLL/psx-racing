@@ -183,24 +183,64 @@ namespace PSXRacing.EditorTools
         // fans, aprons). The OFF carriageway = the "road" writes' top faces on the 20 cm lattice. Every cell whose top face
         // in the FINAL roads mesh (render = collider) differs OFF / ON (paved one side only, height over 1 mm, slot, UV) is
         // classed INSIDE the carriageway / EDGE (within 0.2 m) / OUTSIDE, and by the writer of its top face on each side.
+        // (round 7) THE STRICT CARRIAGEWAY. Every write into a driving-surface bucket is tagged by its writer from the
+        // stack: walk (EmitWalkSpanCore, LayWalk, EmitCornerWalk, Cs2*), skirt (Skirt*), strip (EmitStrip, LayStrip: verges,
+        // seams), lot (Lot*, Aisle*, Apron*, *Entrance*, Drive*, Parcel*), fan (BuildJunctions, *Fan*, *Mitre*), ribbon (a
+        // profile slot written by none of these), other. The carriageway = the ribbon and fan top faces.
+        static readonly string[] CwNames = { "none", "ribbon", "fan", "walk", "skirt", "strip", "lot", "other" };
         static System.Reflection.FieldInfo bucketsField;
-        static List<(Vector3 a, Vector3 b, Vector3 c, bool walk)> cwTris;
+        static List<(Vector3 a, Vector3 b, Vector3 c, byte cls)> cwTris;
+        static byte CwClass(int slot)
+        {
+            var st = new System.Diagnostics.StackTrace(2, false); bool fan = false;
+            for (int i = 0; i < st.FrameCount; i++)
+            {
+                var m = st.GetFrame(i).GetMethod(); string n = (m?.Name ?? "") + "|" + (m?.DeclaringType?.Name ?? "");
+                if (n.Contains("EmitWalkSpanCore") || n.Contains("LayWalk") || n.Contains("EmitCornerWalk") || n.Contains("Cs2")) return 3;
+                if (n.Contains("Skirt")) return 4;
+                if (n.Contains("EmitStrip") || n.Contains("LayStrip") || n.Contains("EmitSeam")) return 5;
+                if (n.Contains("Lot") || n.Contains("Aisle") || n.Contains("Apron") || n.Contains("Entrance") || n.Contains("Drive") || n.Contains("Parcel")) return 6;
+                if (n.Contains("BuildJunctions") || n.Contains("Fan") || n.Contains("Mitre")) fan = true;
+            }
+            if (fan) return 2;
+            return CityMeshes.RoadSlot(slot, out int prof, out _) && prof != CityMeshes.JunctionProfile ? (byte)1 : (byte)7;
+        }
         static void CwRec(object bucket, List<int> tl, int t0)
         {
             if (bucketsField == null) bucketsField = typeof(CityMeshes).GetField("buckets", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
             var arr = bucketsField?.GetValue(null) as Array; if (arr == null) return;
             int slot = Array.IndexOf(arr, bucket); if (slot < 0 || !CityMeshes.RoadSlot(slot, out _, out _)) return;
             var v = CityMeshes.ProvVerts(bucket); if (v == null || tl == null) return;
-            var st = new System.Diagnostics.StackTrace(1, false); bool walk = false;
-            for (int i = 0; i < st.FrameCount && !walk; i++)
-            {
-                string n = st.GetFrame(i).GetMethod()?.Name ?? "", tn = st.GetFrame(i).GetMethod()?.DeclaringType?.Name ?? "";
-                foreach (var w in new[] { "EmitWalkSpanCore", "LayWalk", "EmitStrip", "SkirtDown", "EmitCornerWalk", "Skirt" })
-                    if (n.Contains(w) || tn.Contains(w)) { walk = true; break; }
-            }
+            byte cls = CwClass(slot);
             var o = CityMeshes.ProvTileOrigin;
             for (int i = t0; i + 2 < tl.Count; i += 3)
-                if (tl[i] < v.Count && tl[i + 1] < v.Count && tl[i + 2] < v.Count) cwTris.Add((v[tl[i]] + o, v[tl[i + 1]] + o, v[tl[i + 2]] + o, walk));
+                if (tl[i] < v.Count && tl[i + 1] < v.Count && tl[i + 2] < v.Count) cwTris.Add((v[tl[i]] + o, v[tl[i + 1]] + o, v[tl[i + 2]] + o, cls));
+        }
+
+        /// <summary>Rasterises the hook's triangles: per cell the top face's height and writer, and the carriageway's own top
+        /// (ribbon and fan faces only).</summary>
+        static void CwRaster(List<(Vector3 a, Vector3 b, Vector3 c, byte cls)> tris, Vector3 org, Grid g, float[] Y, byte[] W, float[] YC)
+        {
+            for (int k = 0; k < Y.Length; k++) { Y[k] = float.NegativeInfinity; YC[k] = float.NegativeInfinity; }
+            foreach (var (A0, B0, C0, cls) in tris)
+            {
+                Vector3 A = A0 - org, B = B0 - org, C = C0 - org;
+                var n = Vector3.Cross(B - A, C - A); if (n.y <= 0f || n.y * n.y < 0.25f * n.sqrMagnitude) continue;
+                float det = (B.x - A.x) * (C.z - A.z) - (C.x - A.x) * (B.z - A.z); if (Mathf.Abs(det) < 1e-10f) continue;
+                int i0 = Mathf.FloorToInt(Mathf.Min(A.x, Mathf.Min(B.x, C.x)) / Cell), i1 = Mathf.FloorToInt(Mathf.Max(A.x, Mathf.Max(B.x, C.x)) / Cell);
+                int j0 = Mathf.FloorToInt(Mathf.Min(A.z, Mathf.Min(B.z, C.z)) / Cell), j1 = Mathf.FloorToInt(Mathf.Max(A.z, Mathf.Max(B.z, C.z)) / Cell);
+                for (int j = j0; j <= j1; j++)
+                    for (int ii = i0; ii <= i1; ii++)
+                    {
+                        float px = (ii + 0.5f) * Cell, pz = (j + 0.5f) * Cell;
+                        float l1 = ((px - A.x) * (C.z - A.z) - (C.x - A.x) * (pz - A.z)) / det, l2 = ((B.x - A.x) * (pz - A.z) - (px - A.x) * (B.z - A.z)) / det;
+                        if (l1 < -1e-5f || l2 < -1e-5f || l1 + l2 > 1f + 1e-5f) continue;
+                        int gi = ii - g.x0, gj = j - g.z0; if (gi < 0 || gj < 0 || gi >= g.nx || gj >= g.nz) continue;
+                        int k = gj * g.nx + gi; float y = A.y + (B.y - A.y) * l1 + (C.y - A.y) * l2;
+                        if (y > Y[k]) { Y[k] = y; W[k] = cls; }
+                        if ((cls == 1 || cls == 2) && y > YC[k]) YC[k] = y;
+                    }
+            }
         }
 
         public static void RunCarriageway()
@@ -213,15 +253,17 @@ namespace PSXRacing.EditorTools
                 var map = CityMap.Get(); PSXRacingBuilder.EnsureCityTextures();
                 var world = go.AddComponent<CityWorld>(); world.EnsureRing(Vector3.zero, 0); world.DropAll();
                 var trims = world.NodeTrims; var noBld = new Dictionary<long, List<CityBuildings.B>>();
-                long inside = 0, edge = 0, outside = 0, tiles = 0; float dyIn = 0f; var byWriter = new Dictionary<string, long>(); var firstIn = new List<string>();
+                long inside = 0, edge = 0, outside = 0, tiles = 0, surfMoved = 0, onTop = 0; float dyIn = 0f, dySurf = 0f, dyTop = 0f;
+                var topCells = new long[8]; long carrCells = 0;
+                var byWriter = new Dictionary<string, long>(); var worst = new List<(float d, string s)>();
                 foreach (var part in (Environment.GetEnvironmentVariable("PSX_RI_TILES") ?? "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
                 {
                     var q = part.Split(','); int tx = int.Parse(q[0], inv), tz = int.Parse(q[1], inv);
-                    var tms = new CityMeshes.TileMeshes[2]; var tris = new List<(Vector3, Vector3, Vector3, bool)>[2];
+                    var tms = new CityMeshes.TileMeshes[2]; var tris = new List<(Vector3, Vector3, Vector3, byte)>[2];
                     for (int s = 0; s < 2; s++)
                     {
                         CityMeshes.SurveyWalksOn = s == 1; CityMeshes.Curbs3Reset();
-                        cwTris = tris[s] = new List<(Vector3, Vector3, Vector3, bool)>(); CityMeshes.ProvHook = CwRec;
+                        cwTris = tris[s] = new List<(Vector3, Vector3, Vector3, byte)>(); CityMeshes.ProvHook = CwRec;
                         tms[s] = CityMeshes.Build(map, trims, noBld, tx, tz); CityMeshes.ProvHook = null;
                     }
                     if (tms[0]?.roads == null || tms[1]?.roads == null) continue;
@@ -230,57 +272,55 @@ namespace PSXRacing.EditorTools
                     var b = tms[0].roads.bounds; b.Encapsulate(tms[1].roads.bounds);
                     var G = new[] { new Grid(b.min.x, b.min.z, b.max.x, b.max.z), new Grid(b.min.x, b.min.z, b.max.x, b.max.z) };
                     Raster(tms[0], G[0]); Raster(tms[1], G[1]);
-                    // per-cell writer of the top face (from the hook's triangles, tile-local) and the OFF carriageway
-                    var W = new sbyte[2][]; var Y = new float[2][]; var carr = new bool[G[0].y.Length];
-                    for (int s = 0; s < 2; s++)
-                    {
-                        W[s] = new sbyte[G[0].y.Length]; Y[s] = new float[G[0].y.Length];
-                        for (int k = 0; k < Y[s].Length; k++) Y[s][k] = float.NegativeInfinity;
-                        foreach (var (A0, B0, C0, walk) in tris[s])
-                        {
-                            Vector3 A = A0 - org, B = B0 - org, C = C0 - org;
-                            var n = Vector3.Cross(B - A, C - A); if (n.y <= 0f || n.y * n.y < 0.25f * n.sqrMagnitude) continue;
-                            float det = (B.x - A.x) * (C.z - A.z) - (C.x - A.x) * (B.z - A.z); if (Mathf.Abs(det) < 1e-10f) continue;
-                            int i0 = Mathf.FloorToInt(Mathf.Min(A.x, Mathf.Min(B.x, C.x)) / Cell), i1 = Mathf.FloorToInt(Mathf.Max(A.x, Mathf.Max(B.x, C.x)) / Cell);
-                            int j0 = Mathf.FloorToInt(Mathf.Min(A.z, Mathf.Min(B.z, C.z)) / Cell), j1 = Mathf.FloorToInt(Mathf.Max(A.z, Mathf.Max(B.z, C.z)) / Cell);
-                            for (int j = j0; j <= j1; j++)
-                                for (int ii = i0; ii <= i1; ii++)
-                                {
-                                    float px = (ii + 0.5f) * Cell, pz = (j + 0.5f) * Cell;
-                                    float l1 = ((px - A.x) * (C.z - A.z) - (C.x - A.x) * (pz - A.z)) / det, l2 = ((B.x - A.x) * (pz - A.z) - (px - A.x) * (B.z - A.z)) / det;
-                                    if (l1 < -1e-5f || l2 < -1e-5f || l1 + l2 > 1f + 1e-5f) continue;
-                                    int gi = ii - G[0].x0, gj = j - G[0].z0; if (gi < 0 || gj < 0 || gi >= G[0].nx || gj >= G[0].nz) continue;
-                                    int k = gj * G[0].nx + gi; float y = A.y + (B.y - A.y) * l1 + (C.y - A.y) * l2;
-                                    if (y > Y[s][k]) { Y[s][k] = y; W[s][k] = (sbyte)(walk ? 2 : 1); }
-                                    if (s == 0 && !walk) carr[k] = true;
-                                }
-                        }
-                    }
+                    int N = G[0].y.Length;
+                    var Y = new[] { new float[N], new float[N] }; var W = new[] { new byte[N], new byte[N] }; var YC = new[] { new float[N], new float[N] };
+                    CwRaster(tris[0], org, G[0], Y[0], W[0], YC[0]); CwRaster(tris[1], org, G[0], Y[1], W[1], YC[1]);
                     int nx = G[0].nx, nz = G[0].nz;
-                    for (int k = 0; k < carr.Length; k++)
+                    for (int k = 0; k < N; k++) { if (!float.IsNegativeInfinity(Y[0][k])) topCells[W[0][k]]++; if (!float.IsNegativeInfinity(YC[0][k])) carrCells++; }
+                    for (int k = 0; k < N; k++)
                     {
                         bool a = G[0].slot[k] >= 0, c = G[1].slot[k] >= 0;
                         bool diff = a != c || (a && c && (Mathf.Abs(G[0].y[k] - G[1].y[k]) > 0.001f || G[0].slot[k] != G[1].slot[k] || Wrap(G[0].u[k] - G[1].u[k]) > 5e-4f || Wrap(G[0].v[k] - G[1].v[k]) > 5e-4f));
                         if (!diff) continue;
+                        bool carr = !float.IsNegativeInfinity(YC[0][k]);
                         int i = k % nx, j = k / nx; string cls;
-                        if (carr[k]) cls = "INSIDE";
+                        if (carr) cls = "INSIDE";
                         else
                         {
                             bool near = false;
-                            for (int dj = -1; dj <= 1 && !near; dj++) for (int di = -1; di <= 1; di++) { int ii = i + di, jj = j + dj; if (ii >= 0 && jj >= 0 && ii < nx && jj < nz && carr[jj * nx + ii]) { near = true; break; } }
+                            for (int dj = -1; dj <= 1 && !near; dj++) for (int di = -1; di <= 1; di++) { int ii = i + di, jj = j + dj; if (ii >= 0 && jj >= 0 && ii < nx && jj < nz && !float.IsNegativeInfinity(YC[0][jj * nx + ii])) { near = true; break; } }
                             cls = near ? "EDGE" : "OUTSIDE";
                         }
-                        if (cls == "INSIDE") { inside++; if (a && c) dyIn = Mathf.Max(dyIn, Mathf.Abs(G[0].y[k] - G[1].y[k])); if (firstIn.Count < 12) firstIn.Add(string.Format(inv, "    tile {0}_{1} ({2:0.0},{3:0.0}): OFF {4} y {5:0.000} | ON {6} y {7:0.000}; writer OFF {8} / ON {9}", tx, tz, org.x + (i + G[0].x0 + 0.5f) * Cell, org.z + (j + G[0].z0 + 0.5f) * Cell, a ? G[0].slot[k].ToString() : "-", a ? G[0].y[k] : float.NaN, c ? G[1].slot[k].ToString() : "-", c ? G[1].y[k] : float.NaN, W[0][k] == 1 ? "road" : W[0][k] == 2 ? "walk/verge/skirt" : "?", W[1][k] == 1 ? "road" : W[1][k] == 2 ? "walk/verge/skirt" : "?")); }
+                        string kind = "";
+                        if (cls == "INSIDE")
+                        {
+                            inside++;
+                            float d = a && c ? Mathf.Abs(G[0].y[k] - G[1].y[k]) : 0f; dyIn = Mathf.Max(dyIn, d);
+                            // the carriageway's own face OFF against ON
+                            bool cOn = !float.IsNegativeInfinity(YC[1][k]);
+                            float dc = cOn ? Mathf.Abs(YC[0][k] - YC[1][k]) : float.PositiveInfinity;
+                            if (!cOn || dc > 0.001f) { surfMoved++; kind = " SURFACE MOVED"; if (cOn) dySurf = Mathf.Max(dySurf, dc); }
+                            else { onTop++; kind = " PIECE ON TOP"; dyTop = Mathf.Max(dyTop, Mathf.Max(Y[0][k], Y[1][k]) - YC[0][k]); }
+                            var pos = new Vector2(org.x + (i + G[0].x0 + 0.5f) * Cell, org.z + (j + G[0].z0 + 0.5f) * Cell);
+                            float sev = !cOn ? 9f : Mathf.Max(dc, d);
+                            worst.Add((sev, string.Format(inv, "    tile {0}_{1} ({2:0.0},{3:0.0}){4}: top OFF {5} y {6:0.000} | ON {7} y {8:0.000}; carriageway face OFF y {9:0.000} | ON {10}",
+                                tx, tz, pos.x, pos.y, kind, CwNames[W[0][k]], a ? G[0].y[k] : float.NaN, CwNames[W[1][k]], c ? G[1].y[k] : float.NaN, YC[0][k], cOn ? YC[1][k].ToString("0.000", inv) : "none")));
+                            if (worst.Count > 400) { worst.Sort((x, y) => y.d.CompareTo(x.d)); worst.RemoveRange(40, worst.Count - 40); }
+                        }
                         else if (cls == "EDGE") edge++; else outside++;
-                        string wk = cls + " writer OFF " + (W[0][k] == 1 ? "road" : W[0][k] == 2 ? "walk/verge/skirt" : "none") + " / ON " + (W[1][k] == 1 ? "road" : W[1][k] == 2 ? "walk/verge/skirt" : "none");
+                        string wk = cls + kind + ": writer OFF " + CwNames[W[0][k]] + " -> ON " + CwNames[W[1][k]];
                         byWriter[wk] = byWriter.TryGetValue(wk, out long cnt) ? cnt + 1 : 1;
                     }
                     foreach (var tm in tms) foreach (var f in typeof(CityMeshes.TileMeshes).GetFields()) if (f.FieldType == typeof(Mesh) && f.GetValue(tm) is Mesh mm && mm != null) UnityEngine.Object.DestroyImmediate(mm);
                 }
                 float a2 = Cell * Cell;
-                log.AppendLine(string.Format(inv, "CARRIAGEWAY {0} tiles: differing cells INSIDE the OFF carriageway {1} ({2:0.00} m2, largest height change {3:0.000} m), within 0.2 m of its edge {4} ({5:0.00} m2), OUTSIDE {6} ({7:0.00} m2)", tiles, inside, inside * a2, dyIn, edge, edge * a2, outside, outside * a2));
-                foreach (var kv in byWriter) log.AppendLine(string.Format(inv, "  {0}: {1} cells ({2:0.00} m2)", kv.Key, kv.Value, kv.Value * a2));
-                if (firstIn.Count > 0) { log.AppendLine("  inside cells (first 12):"); foreach (var l in firstIn) log.AppendLine(l); }
+                log.AppendLine(string.Format(inv, "STRICT CARRIAGEWAY (ribbon + fan faces) {0} tiles: differing cells INSIDE {1} ({2:0.00} m2; largest height change of the top {3:0.000} m) - of them the driving surface itself moved {4} ({5:0.00} m2, largest {6:0.000} m), a piece on top of an unchanged face {7} ({8:0.00} m2, up to {9:0.000} m over it); EDGE {10} ({11:0.00} m2); OUTSIDE {12} ({13:0.00} m2)",
+                    tiles, inside, inside * a2, dyIn, surfMoved, surfMoved * a2, dySurf, onTop, onTop * a2, dyTop, edge, edge * a2, outside, outside * a2));
+                log.AppendLine(string.Format(inv, "  OFF top faces by writer (m2): {0}; strict carriageway {1:0} m2", string.Join(", ", System.Linq.Enumerable.Select(System.Linq.Enumerable.Range(0, 8), z => CwNames[z] + " " + (topCells[z] * a2).ToString("0", inv))), carrCells * a2));
+                var keys = new List<string>(byWriter.Keys); keys.Sort(StringComparer.Ordinal);
+                foreach (var k2 in keys) log.AppendLine(string.Format(inv, "  {0}: {1} cells ({2:0.00} m2)", k2, byWriter[k2], byWriter[k2] * a2));
+                worst.Sort((x, y) => y.d.CompareTo(x.d));
+                log.AppendLine("  worst inside cells:"); foreach (var w in worst.GetRange(0, Math.Min(20, worst.Count))) log.AppendLine(w.s);
                 log.AppendLine("CW OK");
             }
             catch (Exception ex) { log.AppendLine("CW FAILED " + ex); code = 1; }
@@ -288,7 +328,6 @@ namespace PSXRacing.EditorTools
             File.WriteAllText(outPath, log.ToString());
             if (Application.isBatchMode) EditorApplication.Exit(code);
         }
-
         static float Wrap(float a) { a -= Mathf.Floor(a); return a > 0.5f ? 1f - a : a; }
 
         public static void Run()
