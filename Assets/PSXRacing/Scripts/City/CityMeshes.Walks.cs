@@ -1988,6 +1988,13 @@ namespace PSXRacing.City
                         float uA = uAcc + len * j / k, uB = uAcc + len * (j + 1) / k;
                         if (m.x < min.x || m.x >= min.x + TileSize || m.y < min.y || m.y >= min.y + TileSize) continue;
                         if (!LotCurbHere(map, li, m, outw)) continue;
+                        // (DRIVES-1221) a surveyed lot's 4 m kerb piece stops short of a mouth at either end too (judged by its
+                        // middle alone, a piece beside a mouth ran on across it: a kerb in the way in)
+                        if (lot.survey != 0)
+                        {
+                            var la = pa + outw * 0.8f; var lb = pb + outw * 0.8f;
+                            if (ApronAt(map, la.x, la.y) || ApronAt(map, lb.x, lb.y)) continue;
+                        }
                         if (groundLog != null) groundTag = $"lot curb lot {li}";
                         for (int q = 0; q < 4; q++)
                         {
@@ -2064,6 +2071,8 @@ namespace PSXRacing.City
         {
             var land = m + outw * 0.8f;
             if (ApronAt(map, land.x, land.y) || map.AnyFootprintNear(m, 1.5f)) return false;
+            // (DRIVES-1221) a surveyed lot's edge against the ground's own paving (a yard the land use paves) is a seam, not a kerb
+            if (map.lots[li].survey != 0 && PavedAt(map, land.x, land.y)) return false;
             lotCurbSegs.Clear();
             const float reach = 30f;
             map.EdgeSegsInRect(m - Vector2.one * reach, m + Vector2.one * reach, lotCurbSegs);
@@ -2098,6 +2107,9 @@ namespace PSXRacing.City
             foreach (int lj in tileLots)
             {
                 if (lj == li) continue;
+                // (DRIVES-1221) the box first: a surveyed tile holds hundreds of lots (the same answer, sooner)
+                var bj = map.lots[lj].box;
+                if (land.x < bj.x || land.x > bj.z || land.y < bj.y || land.y > bj.w) continue;
                 var r = map.lots[lj].ring;
                 if (r != null && InRing(r, land)) return false;
             }

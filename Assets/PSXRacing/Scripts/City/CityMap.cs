@@ -503,8 +503,13 @@ namespace PSXRacing.City
             /// <summary>A lot made of an OSM parking aisle alone (no lot polygon
             /// within reach): paved, no stalls.</summary>
             public bool aisleOnly;
+            /// <summary>(DRIVES-1221, PSX_CITY_SURVEYLOTS) 0 the game's own; 1 the county's surveyed commercial paving
+            /// (the lots' asphalt), 2 a surveyed driveway (the ground's pavement concrete).</summary>
+            public byte survey;
         }
         public Lot[] lots;
+        /// <summary>(DRIVES-1221) The survey's paving polygons are <see cref="lots"/> from here on; -1 none.</summary>
+        public int surveyLotsFrom = -1;
         /// <summary>Roads pass L8 (section LENT): a lot's entrance - the street
         /// edge, the arc position, the side (+1 left of a->b) and half width.</summary>
         public struct LotEntrance { public int edge; public float s; public sbyte side; public float half; }
@@ -1233,6 +1238,8 @@ namespace PSXRacing.City
             Debug.Log($"[City] parsed in {LastParseMs:0} ms, elevation solved in {clock.ElapsedMilliseconds} ms ({CityElevation.SeatedStationCount} ramp stations seated on their mainlines, found in {CityElevation.SeatPrepMs} ms); twin decks: {DeckPairs.LastReport}; {CityElevation.TwinHoldReport}");
             // (lot entrances, 11-15) every lot a way in: the data's entrances paved through to their lots, the rest derived
             CityMeshes.InstallLotEntrances(map);
+            // (DRIVES-1221, PSX_CITY_SURVEYLOTS=1) the county's surveyed driveways and commercial paving join the lots
+            CityMeshes.InstallSurveyLots(map);
             return map;
         }
 

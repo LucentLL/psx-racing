@@ -366,6 +366,13 @@ namespace PSXRacing
                 look = "Built into the city tiles: a street has a sidewalk only where the county's survey has one; where it has none the curb runs on alone, and a country road with no walk on either side has grass to its edge (no curb, no walk, no pads). OLD: walks by the street's class. Changed by a city bake only.",
                 env = new[] { "PSX_CITY_SURVEYWALKS" }, requires = "CityMeshes.SurveyWalksOn",
             });
+            // DRIVES-1221: driveways and commercial paving from the county survey (CityPlan/charlotte_lotplan.bytes, bake only)
+            Register(new LabRow
+            {
+                id = "surveylots", group = LabGroup.World, name = "SURVEYED DRIVEWAYS AND LOTS", when = LabWhen.BuiltIn,
+                look = "Built into the city tiles: driveways and parking lots where the county's survey has them, at their real size and shape, each joined to its street by a curb cut and apron; the paving is the ground itself (flush, nothing to see under). Where the survey covers the ground no driveway is invented. OLD: a driveway to every house by rule, lots from the map only. Changed by a city bake only.",
+                env = new[] { "PSX_CITY_SURVEYLOTS" }, requires = "CityMeshes.SurveyLotsOn",
+            });
             // INTEG-1221 (ROADS-2D): the through lanes' surface runs on across the junction fan
             Register(new LabRow
             {

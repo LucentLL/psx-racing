@@ -184,7 +184,8 @@ namespace PSXRacing.City
                     foreach (int li in ll)
                     {
                         var L = map.lots[li]; var b = L.box;
-                        if (L.aisleOnly || p.x < b.x - maxD || p.x > b.z + maxD || p.y < b.y - maxD || p.y > b.w + maxD) continue;
+                        // (DRIVES-1221) a surveyed lot does not turn a shopfront: the map's own lots decide it, as before
+                        if (L.aisleOnly || L.survey != 0 || p.x < b.x - maxD || p.x > b.z + maxD || p.y < b.y - maxD || p.y > b.w + maxD) continue;
                         var r = L.ring;
                         for (int a = r.Length - 1, c = 0; c < r.Length; a = c++)
                         {
@@ -539,7 +540,7 @@ namespace PSXRacing.City
                     if (lotAcc.Count == 0) continue;
                     // the stall separators out of the lot's pieces: each run's
                     // band (5.49 m along v) cut by its separators' sides along u
-                    var sb = stallSlot >= 0 ? buckets[(int)SlotOf(stallSlot, IsFresh(ring[0]) ? Surface.AsphaltNew : Surface.AsphaltOld)] : null;
+                    var sb = stallSlot >= 0 ? buckets[(int)SlotOf(stallSlot, IsFresh(ring[0]) && !SurveyLotsOn ? Surface.AsphaltNew : Surface.AsphaltOld)] : null;
                     if (sb != null)
                         for (int r = 0; r < lot.runFoot.Length; r++)
                         {
@@ -559,9 +560,13 @@ namespace PSXRacing.City
                                 FreePoly(piece);
                             }
                         }
-                    var bk = buckets[(int)SlotOf(JunctionProfile, IsFresh(ring[0]) ? Surface.AsphaltNew : Surface.AsphaltOld)];
+                    var bk = buckets[(int)SlotOf(JunctionProfile, IsFresh(ring[0]) && !SurveyLotsOn ? Surface.AsphaltNew : Surface.AsphaltOld)];   // (DRIVES-1221, round 3: with the switch on EVERY lot takes the weathered tone, one tone where the map's lot meets the survey's) surveyed paving: the weathered tone, no black patch beside a grey lot
+                    // (DRIVES-1221) a surveyed driveway is the ground's pavement concrete, as the game's own driveways are
+                    bool drv = lot.survey == 2;
+                    if (drv) bk = buckets[(int)Slot.Pavement];
                     foreach (var piece in lotAcc)
                     {
+                        if (drv) { EmitGroundPiece(bk, piece, true, o); DriveStats.pieces++; DriveStats.m2 += Mathf.Abs(PolyArea(piece)); FreePoly(piece); continue; }
                         EmitFlat(bk, piece, o, false);
                         LotStats.pieces++; LotStats.lotM2 += PolyArea(piece);
                         FreePoly(piece);
