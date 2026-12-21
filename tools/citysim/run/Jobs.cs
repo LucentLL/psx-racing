@@ -41,7 +41,7 @@ namespace CitySim
         {
             var w = Stopwatch.StartNew(); var map = CityMap.Get(); if (map == null) { Console.Error.WriteLine("no city data"); return 1; }
             Console.WriteLine($"  map: {map.nodes.Length} nodes, {map.edges.Length} edges, graph {map.graphHash:x8} ({w.Elapsed.TotalSeconds:0.0} s)");
-            var tiles = Pick(map, tilesFile, want, style); int pk = 0, pn = 1; if (part != null) { var q = part.Split('/'); pk = int.Parse(q[0]); pn = int.Parse(q[1]); }
+            LikeTheEditor.TextureStep(); var tiles = Pick(map, tilesFile, want, style); int pk = 0, pn = 1; if (part != null) { var q = part.Split('/'); pk = int.Parse(q[0]); pn = int.Parse(q[1]); }
             var go = new GameObject("~tileIdentity"); var world = go.AddComponent<CityWorld>(); var sb = new StringBuilder(); int done = 0; double first = -1;
             if (style == "truth") { world.EnsureRing(Vector3.zero, 0); world.DropAll(); }
             for (int i = 0; i < tiles.Count; i++)

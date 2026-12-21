@@ -37,6 +37,8 @@ namespace CitySim
             Assets.Roots = (Opt("roots") ?? Environment.GetEnvironmentVariable("CITYSIM_ROOTS") ?? ".").Split(';');
             Assets.CacheDir = Opt("cache") ?? Environment.GetEnvironmentVariable("CITYSIM_CACHE") ?? Path.GetTempPath(); Directory.CreateDirectory(Assets.CacheDir);
             if (Opt("log") != null) Log.Open(Opt("log"));
+            Files.OutRoot = Path.GetFullPath(Opt("outroot") ?? Environment.GetEnvironmentVariable("CITYSIM_OUTROOT") ?? Path.Combine(Assets.CacheDir, "out")); Directory.CreateDirectory(Files.OutRoot);
+            LikeTheEditor.UnityTypes();
             var w = Stopwatch.StartNew(); int code;
             switch (cmd)
             {
@@ -44,6 +46,7 @@ namespace CitySim
                 case "identity": code = Jobs.Identity(Opt("out"), Opt("tiles"), int.Parse(Opt("n", "300")), Opt("part"), Opt("style", "bits")); break;
                 default: Console.WriteLine("citysim run -method Namespace.Class.Method | identity -out file [-n 300] [-tiles file] [-part k/n] [-style bits|truth]"); return 2;
             }
+            if (cmd == "run") Console.WriteLine("  (files the job wrote beside Assets are under " + Files.OutRoot + "; the checkout and the sandbox are never written)");
             Console.WriteLine($"[citysim] {cmd} done in {w.Elapsed.TotalSeconds:0.0} s, exit {code}; {Log.Errors} errors, {Log.Warnings} warnings in the log" + (Assets.Missing.Count > 0 ? "; " + Assets.Missing.Count + " resources not found" : ""));
             return code;
         }

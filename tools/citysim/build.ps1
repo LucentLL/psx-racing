@@ -41,7 +41,7 @@ $swAll = [Diagnostics.Stopwatch]::StartNew()
 $unityDir = Join-Path $D "Managed\UnityEngine"
 $bcl = @('mscorlib.dll', 'System.dll', 'System.Core.dll', 'Facades\netstandard.dll') | ForEach-Object { Join-Path $fw $_ }
 $engSrc = @(Get-ChildItem (Join-Path $here "engine") -Filter *.cs | ForEach-Object { $_.FullName })
-$engDll = Join-Path $Out "CitySim.Engine.dll"; $k = Get-Key $engSrc "e3"
+$engDll = Join-Path $Out "CitySim.Engine.dll"; $k = Get-Key $engSrc "e4"
 if (-not (Test-Fresh $engDll $k)) {
     $r = @('/nologo', '/nostdlib+', '/noconfig', '/langversion:9.0', '/target:library', '/optimize+', '/debug-', '/unsafe+', '/nowarn:0436,0660,0661,0067,0649,0169,0414', "/out:`"$engDll`"")
     $r += $bcl | ForEach-Object { "/r:`"$_`"" }

@@ -253,15 +253,15 @@ namespace CitySim
             for (int r = Roots.Length - 1; r >= 0; r--)
             {
                 var root = Path.Combine(Roots[r], "Assets"); if (!Directory.Exists(root)) continue;
-                var cache = Path.Combine(CacheDir, "guids_" + Roots[r].ToLowerInvariant().Replace(':', '_').Replace('\\', '_').Replace('/', '_').Replace(' ', '_') + ".tsv");
+                uint hn = 2166136261; foreach (char ch in Roots[r].ToLowerInvariant().Replace('/', '\\')) hn = (hn ^ ch) * 16777619; var cache = Path.Combine(CacheDir, "guids_" + hn.ToString("x8") + ".tsv");
                 var all = new Dictionary<string, string>(); long stamp = 0;
                 foreach (var sub in new[] { "PSXRacing\\Materials", "PSXRacing\\Art", "PSXRacing\\Shaders", "PSXRacing\\Resources", "PSXRacing\\Generated" })
                 {
                     var d = Path.Combine(root, sub); if (!Directory.Exists(d)) continue;
                     stamp = Math.Max(stamp, Directory.GetLastWriteTimeUtc(d).Ticks); foreach (var q in Directory.GetDirectories(d, "*", SearchOption.AllDirectories)) stamp = Math.Max(stamp, Directory.GetLastWriteTimeUtc(q).Ticks);
                 }
-                if (File.Exists(cache) && File.GetLastWriteTimeUtc(cache).Ticks > stamp) foreach (var l in File.ReadLines(cache)) { int k = l.IndexOf('\t'); if (k > 0) all[l.Substring(0, k)] = l.Substring(k + 1); }
-                else
+                try { if (File.Exists(cache) && File.GetLastWriteTimeUtc(cache).Ticks > stamp) { var ls = File.ReadAllLines(cache); if (ls.Length > 0 && ls[ls.Length - 1] == "END") foreach (var l in ls) { int k = l.IndexOf('\t'); if (k > 0) all[l.Substring(0, k)] = l.Substring(k + 1); } } } catch (Exception) { all.Clear(); }
+                if (all.Count == 0)
                 {
                     foreach (var sub in new[] { "PSXRacing\\Materials", "PSXRacing\\Art", "PSXRacing\\Shaders", "PSXRacing\\Resources", "PSXRacing\\Generated" })
                     {
@@ -269,7 +269,7 @@ namespace CitySim
                         foreach (var f in Directory.EnumerateFiles(d, "*.meta", SearchOption.AllDirectories))
                             using (var rd = new StreamReader(f)) for (int i = 0; i < 4; i++) { var l = rd.ReadLine(); if (l == null) break; if (l.StartsWith("guid:")) { all[l.Substring(5).Trim()] = f.Substring(0, f.Length - 5); break; } }
                     }
-                    try { var sb = new StringBuilder(); foreach (var kv in all) sb.Append(kv.Key).Append('\t').Append(kv.Value).Append('\n'); var tmp = cache + "." + System.Diagnostics.Process.GetCurrentProcess().Id; File.WriteAllText(tmp, sb.ToString()); if (File.Exists(cache)) File.Delete(cache); File.Move(tmp, cache); } catch (Exception) { }
+                    try { var sb = new StringBuilder(); foreach (var kv in all) sb.Append(kv.Key).Append('\t').Append(kv.Value).Append('\n'); sb.Append("END"); var tmp = cache + "." + System.Diagnostics.Process.GetCurrentProcess().Id; File.WriteAllText(tmp, sb.ToString()); if (File.Exists(cache)) File.Delete(cache); File.Move(tmp, cache); } catch (Exception) { }
                 }
                 foreach (var kv in all) guids[kv.Key] = kv.Value;
             }

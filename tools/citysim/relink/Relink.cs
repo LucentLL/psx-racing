@@ -30,15 +30,25 @@ static class Relink
             var er = new AssemblyNameReference(em.Assembly.Name.Name, em.Assembly.Name.Version); mod.AssemblyReferences.Add(er);
             foreach (var tr in mod.GetTypeReferences().ToList())
                 if (tr.DeclaringType == null && tr.Scope is AssemblyNameReference an && (an.Name.StartsWith("Unity") || an.Name == "UnityEngine" || an.Name == "UnityEditor") && types.ContainsKey(tr.FullName)) { tr.Scope = er; nt++; }
+            // (a constructor sent to a factory: newobj becomes call)
+            var made = new Dictionary<MethodReference, MethodReference>();
+            foreach (var mr in mod.GetMemberReferences().ToList())
+                if (mr is MethodReference mc && mc.Name == ".ctor" && native.TryGetValue(mc.DeclaringType.FullName + "::.ctor", out var makers))
+                    foreach (var c in makers)
+                    {
+                        if (c.Parameters.Count != mc.Parameters.Count) continue; bool ok = true; for (int i = 0; i < c.Parameters.Count; i++) if (c.Parameters[i].ParameterType.FullName != mc.Parameters[i].ParameterType.FullName) ok = false; if (!ok) continue;
+                        var to = new MethodReference(c.Name, mc.DeclaringType, new TypeReference(c.DeclaringType.Namespace, c.DeclaringType.Name, mod, er)) { HasThis = false }; foreach (var p in mc.Parameters) to.Parameters.Add(new ParameterDefinition(p.ParameterType)); made[mc] = to; break;
+                    }
+            if (made.Count > 0) foreach (var t in mod.GetTypes()) foreach (var m in t.Methods) if (m.HasBody) foreach (var ins in m.Body.Instructions) if (ins.OpCode.Code == Code.Newobj && ins.Operand is MethodReference nr && made.TryGetValue(nr, out var fac)) { ins.OpCode = OpCodes.Call; ins.Operand = fac; nm++; }
             foreach (var mr in mod.GetMemberReferences().ToList())
             {
-                if (mr is MethodReference me && native.TryGetValue(me.DeclaringType.FullName + "::" + me.Name, out var cands))
+                if (mr is MethodReference me && me.Name != ".ctor" && native.TryGetValue(me.DeclaringType.FullName + "::" + me.Name, out var cands))
                 {
                     foreach (var c in cands)
                     {
                         int off = me.HasThis ? 1 : 0; if (c.Parameters.Count != me.Parameters.Count + off) continue; bool ok = true;
                         for (int i = 0; i < me.Parameters.Count; i++) if (c.Parameters[i + off].ParameterType.FullName != me.Parameters[i].ParameterType.FullName) ok = false;
-                        if (!ok) continue;
+                        if (!ok || me.HasGenericParameters) continue;
                         var self = me.DeclaringType; if (off == 1) { me.HasThis = false; me.Parameters.Insert(0, new ParameterDefinition(new ByReferenceType(self))); }
                         me.DeclaringType = new TypeReference(c.DeclaringType.Namespace, c.DeclaringType.Name, mod, er); me.Name = c.Name; nm++; break;
                     }
