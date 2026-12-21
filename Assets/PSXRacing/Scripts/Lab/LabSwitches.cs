@@ -716,6 +716,21 @@ namespace PSXRacing
                 env = new[] { "PSX_CITY_REALVERGE" }, members = new[] { "CityMeshTrees.RealVerge" },
                 builtValue = () => PSXRacing.City.CityMeshTrees.RealVergeBuilt ? null : "CARDS (BUILD)",
             });
+            // grass-1221 ("blades of grass are feet long and inches wide"): the city lawn at real size (CityLawnSet.cs)
+            Register(new LabRow
+            {
+                id = "citylawn", group = LabGroup.World, name = "REAL-SIZE LAWN", when = LabWhen.Now, pcOnly = true,
+                look = "NEW: the city's grass ground is a photographed lawn at 4 m a repeat (blades about 5 mm wide and 8 cm long), with the same lawn at another size in broad patches so it does not repeat in rows. OLD: the old grass picture stretched over 24 m (each blade a stroke 5 cm wide and 30-50 cm long).",
+                env = new[] { "PSX_CITY_LAWNHD" }, members = new[] { "CityLawnSet.HD" },
+                builtValue = () => CityLawnSet.Built,
+            });
+            Register(new LabRow
+            {
+                id = "stagegrass", group = LabGroup.World, name = "REAL-SIZE STAGE GRASS", when = LabWhen.BuiltIn,
+                look = "Built into the mountain stage scenes (OFF by default: PSX_STAGE_GRASSREAL=1 at a scene build = on): the forest grass tufts at 0.2-0.6 m (they were blown up 1.5-2.6x: knee-to-waist high with blades 1-2.4 cm wide), two tufts where one stood; the mown verge at 4 m a repeat (it was 6-9 m).",
+                env = new[] { "PSX_STAGE_GRASSREAL" }, requires = "CityLawnSet.HDDefault",
+                builtValue = () => System.Environment.GetEnvironmentVariable("PSX_STAGE_GRASSREAL") == "1" ? "ON" : "OFF",
+            });
             // city rail (12-04): the mapped railroad track (CityRail.cs)
             Register(new LabRow
             {
