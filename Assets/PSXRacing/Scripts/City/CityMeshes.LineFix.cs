@@ -119,6 +119,8 @@ namespace PSXRacing.City
         }
         /// <summary>Identity-run ends cut off a paint column since the editor started (tools).</summary>
         public static long LineFixIdentEnds;
+        /// <summary>PSX_CITY_LINEFIX_ENDS=0: identity-run ends not cut (the sliver of a dropped line stays, as OFF).</summary>
+        public static bool lineFixEndsEnv = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEFIX_ENDS") != "0";
 
         /// <summary>4. THE ASPHALT CHANGING AT A JOINT (census class f1; the owner's "road material types"). The surface
         /// age (new black / old grey asphalt) is chosen once per CHAIN, and a chain only runs on through a MITRED joint;

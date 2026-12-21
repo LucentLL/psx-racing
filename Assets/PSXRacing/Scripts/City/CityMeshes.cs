@@ -4563,7 +4563,7 @@ namespace PSXRacing.City
             if (opPlain != null && opTexNow != null) return OpIdentRegion(bk, A, B, lLA, lRA, lLB, lRB, fromA, fromB, toA, toB, plus, W, v0, v1);   // (ROADS-1C)
             float iuL = (plus - fromA) / W, iuR = (plus - toA) / W;
             LfIdentU(opTexNow, ref iuL, ref iuR);   // (LINEFIX) no texel of a paint column the run does not draw in its footprint
-            if (LineFixOn) { int lq = LfIdentEnds(bk, A, B, lLA, lRA, lLB, lRB, fromA, fromB, toA, toB, plus, W, v0, v1, iuL, iuR); if (lq > 0) return lq; }   // (LINEFIX) ...or its ends cut off
+            if (LineFixOn && lineFixEndsEnv) { int lq = LfIdentEnds(bk, A, B, lLA, lRA, lLB, lRB, fromA, fromB, toA, toB, plus, W, v0, v1, iuL, iuR); if (lq > 0) return lq; }   // (LINEFIX) ...or its ends cut off
             Strip(bk, A, B, lLA, lRA, lLB, lRB, fromA, fromB, toA, toB, iuL, iuR, v0, v1);
             return 1;
         }

@@ -60,6 +60,32 @@ namespace PSXRacing.EditorTools
             else if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(0);
         }
 
+        /// <summary>The census with the switch off, on, and on less one part at a time (tags OLD, NEW, NOENDS, NOEDGE, LAPS,
+        /// NOWELD): which part moves a class. PSX_FC_PART / PSX_FC_DIR as RunFaultCensus.
+        /// -executeMethod PSXRacing.EditorTools.CityRefSpots.RunLineFixCensusParts</summary>
+        public static void RunLineFixCensusParts()
+        {
+            bool on0 = CityMeshes.LineFixOn, w0 = CityMeshes.lineFixWeldEnv, l0 = CityMeshes.lineFixLapsEnv, e0 = CityMeshes.lineFixEdgeEnv, n0 = CityMeshes.lineFixEndsEnv;
+            var variants = new (string n, bool on, bool weld, bool laps, bool edge, bool ends)[]
+            {
+                ("OLD", false, true, true, true, true), ("NEW", true, true, true, true, true), ("NOENDS", true, true, true, true, false),
+                ("NOEDGE", true, true, true, false, true), ("LAPS", true, true, false, true, true), ("NOWELD", true, false, true, true, true),
+            };
+            try
+            {
+                foreach (var v in variants)
+                {
+                    CityMeshes.LineFixOn = v.on; CityMeshes.lineFixWeldEnv = v.weld; CityMeshes.lineFixLapsEnv = v.laps; CityMeshes.lineFixEdgeEnv = v.edge; CityMeshes.lineFixEndsEnv = v.ends;
+                    CityMeshes.OnePaveReset(); FcCensusOnce(v.n);
+                }
+            }
+            finally
+            {
+                CityMeshes.LineFixOn = on0; CityMeshes.lineFixWeldEnv = w0; CityMeshes.lineFixLapsEnv = l0; CityMeshes.lineFixEdgeEnv = e0; CityMeshes.lineFixEndsEnv = n0; CityMeshes.OnePaveReset();
+            }
+            if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(0);
+        }
+
         public static void RunLineFixBundle()
         {
             bool was = CityMeshes.LineFixOn;
