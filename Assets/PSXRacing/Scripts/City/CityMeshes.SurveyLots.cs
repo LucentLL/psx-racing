@@ -263,6 +263,27 @@ namespace PSXRacing.City
             return Mathf.Abs(0.5f * a);
         }
 
+        /// <summary>(switch on) Is the plan point on surveyed paving (a survey lot or driveway, not in a hole) or within
+        /// <paramref name="pad"/> of it? A street lamp or a furniture post is not stood there (it moves on by its own rule).</summary>
+        public static bool SurveyPavedAt(CityMap map, Vector2 p, float pad)
+        {
+            if (!SurveyLotsOn || surveyMapFor != map || map.surveyLotsFrom < 0) return false;
+            for (int k = 0; k < 5; k++)
+            {
+                var q = p + (k == 0 ? Vector2.zero : k == 1 ? new Vector2(pad, 0f) : k == 2 ? new Vector2(-pad, 0f) : k == 3 ? new Vector2(0f, pad) : new Vector2(0f, -pad));
+                var ll = LotsInTile(map, Mathf.FloorToInt(q.x / TileSize), Mathf.FloorToInt(q.y / TileSize));
+                if (ll == null) continue;
+                foreach (int li in ll)
+                {
+                    var L = map.lots[li]; if (L.survey == 0) continue;
+                    var b = L.box; if (q.x < b.x || q.x > b.z || q.y < b.y || q.y > b.w || !InRing(L.ring, q)) continue;
+                    bool hole = false; foreach (var h in L.holes) if (InRing(h, q)) { hole = true; break; }
+                    if (!hole) return true;
+                }
+            }
+            return false;
+        }
+
         /// <summary>Did the county survey this point's 64 m cell (so the game invents no driveway there)?</summary>
         public static bool SurveyCoveredAt(CityMap map, Vector2 p)
         {
