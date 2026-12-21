@@ -51,7 +51,7 @@ namespace PSXRacing.City
 
         static int SpK(int kind) => kind >= 0 && kind <= 5 ? kind : 6;
         public static string SpKindOf(int kind) => SpKindName[SpK(kind)];
-        static void SpBegin() { SpFallback.Clear(); System.Array.Clear(SpTaken, 0, SpTaken.Length); SpMs = 0; SpFillMs = 0; SpAtEdge = 0; SpCapped = 0; spCapFor = null; SpDiag.Clear(); SpOpenPairs.Clear(); SpExample.Clear(); SpWhy.Clear(); SpInfo.Clear(); }
+        static void SpBegin() { SpFallback.Clear(); System.Array.Clear(SpTaken, 0, SpTaken.Length); SpMs = 0; SpFillMs = 0; SpAtEdge = 0; SpCapped = 0; SpCapRelaxed = 0; SpJogs = 0; SpJogMax = 0f; spCapFor = null; SpDiag.Clear(); SpOpenPairs.Clear(); SpExample.Clear(); SpWhy.Clear(); SpInfo.Clear(); }
         static void SpFall(int kind, string why) { string k = SpKindName[SpK(kind)] + ": " + why; SpFallback.TryGetValue(k, out int c); SpFallback[k] = c + 1; }
         static void SpDropped(JunctionSurfaces.Built b, string why) { SpWhy[b.ownerNode] = why; SpTaken[SpK(b.surveyKind)]--; SpFall(b.surveyKind, why); SpInfo.Remove(b.ownerNode); if (SpDiagNodes.Contains(b.ownerNode)) SpDiag[b.ownerNode] = (SpDiag.TryGetValue(b.ownerNode, out var d0) ? d0 : "") + "  DROPPED: " + why + "\n"; string ek = SpKindOf(b.surveyKind) + ": " + why; SpExample.TryGetValue(ek, out var ex0); if (ex0 == null || ex0.Length < 40) SpExample[ek] = (ex0 == null ? "" : ex0 + " ") + "n" + b.ownerNode; }
         static void SpReport(System.Text.StringBuilder s)
@@ -67,7 +67,7 @@ namespace PSXRacing.City
         /// approach's ribbon, at the rule's (control) trims - a row may not pass the nearest of them: per edge end, the
         /// distance from the node to the nearest mark's near end (none within 60 m: no cap).</summary>
         static Trims spCapFor; static readonly Dictionary<long, float> spCap = new Dictionary<long, float>();
-        public static int SpCapped;
+        public static int SpCapped, SpCapRelaxed, SpJogs; public static float SpJogMax;
         static void SpCapPut(CityMap.Edge e, bool atA, float d) { if (d < 0f || d > 60f) return; long key = ((long)e.index << 1) | (atA ? 0L : 1L); if (!spCap.TryGetValue(key, out float o) || d < o) spCap[key] = d; }
         static void SpCapEnsure(CityMap map, Trims t)
         {
@@ -287,6 +287,14 @@ namespace PSXRacing.City
                 maxOk[i] = -1;
                 // (1 m short of the arm's end: the far junction's trim stands there)
                 for (int k = Mathf.Min(m - 3, capK[i]); k >= Mathf.CeilToInt(SpMinRowM / St) && maxOk[i] < 0; k--) if (hl[i][k].ok && hr[i][k].ok && Cl(k)) maxOk[i] = k;
+                // (a capped arm: its row before its stop line / paint, where only its own ribbon need be clear of the others)
+                if (found < 0 && maxOk[i] < 0 && capK[i] < m - 3)
+                    for (int k = capK[i]; k >= Mathf.CeilToInt(SpMinRowM / St) && maxOk[i] < 0; k--)
+                    {
+                        if (!hl[i][k].ok || !hr[i][k].ok) continue;
+                        bool rc = true; for (int j = 0; j < na && rc; j++) if (j != i) rc = !CrossesArm(a.R[k], a.L[k], j);
+                        if (rc) { maxOk[i] = k; SpCapRelaxed++; }
+                    }
                 if (found < 0)
                 {
                     // NOT STEADY INSIDE THE DISC (a branch's edge tapering all the way, a curve): the row stands at the farthest
@@ -331,7 +339,9 @@ namespace PSXRacing.City
                 var a = arms[i]; int found = rowK[i];
                 nbL[i] = shared[i] ? 0 : Blend(i, true);
                 nbR[i] = shared[(i - 1 + na) % na] ? 0 : Blend(i, false);
-                if ((!shared[i] && nbL[i] < 2) || (!shared[(i - 1 + na) % na] && nbR[i] < 2)) { why = "no room to blend before a row (another arm's pavement)"; return null; }
+                // no room to blend (a row at a stop line close to the node): the surveyed edge meets the row's end square, at most 1 m out
+                if (!shared[i] && nbL[i] < 2) { nbL[i] = 0; float jg = (hl[i][found].p - a.L[found]).magnitude; if (jg > 1f) { why = "no room to blend before a row, and the survey is over 1 m off the ribbon there"; return null; } SpJogs++; SpJogMax = Mathf.Max(SpJogMax, jg); }
+                if (!shared[(i - 1 + na) % na] && nbR[i] < 2) { nbR[i] = 0; float jg = (hr[i][found].p - a.R[found]).magnitude; if (jg > 1f) { why = "no room to blend before a row, and the survey is over 1 m off the ribbon there"; return null; } SpJogs++; SpJogMax = Mathf.Max(SpJogMax, jg); }
                 float offL = hl[i][found].d - (a.L[found] - a.C[found]).magnitude, offR = hr[i][found].d - (a.R[found] - a.C[found]).magnitude;
                 info.Append($"e{a.id} row {found * St:0.0} m{(edgeRow[i] ? " AT THE DISC EDGE (not steady)" : "")}{(shared[i] ? " SHARED with the next arm" : "")} (blend L {nbL[i] * St:0.0} R {nbR[i] * St:0.0} m; survey - ribbon at the row: L {offL:+0.00;-0.00} R {offR:+0.00;-0.00}); ");
             }

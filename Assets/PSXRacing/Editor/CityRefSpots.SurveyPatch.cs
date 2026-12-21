@@ -154,6 +154,7 @@ namespace PSXRacing.EditorTools
                         var s = new StringBuilder("  SURVEY PATCH, whole city: patched");
                         for (int k = 0; k < CityMeshes.SpTaken.Length; k++) s.Append($" {CityMeshes.SpKindOf(k)} {CityMeshes.SpTaken[k]};");
                         s.Append(string.Format(inv, " solved in {0:0.0} s (of it the fill {2:0.0} s); arms whose row stands at the disc edge (not steady): {1}", CityMeshes.SpMs / 1000.0, CityMeshes.SpAtEdge, CityMeshes.SpFillMs / 1000.0));
+                        s.Append(string.Format(inv, "; rows held before a stop line or paint: {0} ({1} with only the ribbon clear); rows met square without a blend: {2} (largest {3:0.00} m)", CityMeshes.SpCapped, CityMeshes.SpCapRelaxed, CityMeshes.SpJogs, CityMeshes.SpJogMax));
                         log.AppendLine(s.ToString());
                         foreach (var kv in CityMeshes.SpFallback) log.AppendLine($"    fallback [{kv.Key}] {kv.Value}   e.g. {(CityMeshes.SpExample.TryGetValue(kv.Key, out var ex) ? ex : "")}");
                         int tris = 0, nb = 0; foreach (var bb in JunctionSurfaces.All) if (bb.survey && bb.Solved) { tris += bb.res.tris.Count / 3; nb++; }
