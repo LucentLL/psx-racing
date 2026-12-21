@@ -25,6 +25,7 @@
   - Still open: 2 of 12 gate runs had a first car crawling (0.2-0.3 m/s) 2.3 / 4.8 m past the bar on a green, no lane change. DotPlayCheck now logs `why`, `ctlWhy`, `ctlNode` and `gap` for the next run.
 - Crosswalk ends on no walk: 76 ends lay where today has a walk and the plan none (the tier-1 rule laying crosswalks on country sections, and two mouths past the 30 m keep). The arm's walk is now asked at the crosswalk's near and far edge, and the tier-1 rule respects it (SURVEYWALKS + DOTMARKS on only). ON 3,203 vs OFF 3,281; 0 lost.
 - ft_-4_4's 0.62 g kick at 117 m is on PC134 code too (FANTHRU and DOTMARKS off): left.
+- Junction keep (n1403 report): today's walk is kept within 30 m of a 3+-arm junction only on a side where the plan has a surveyed walk within 90 m of the node (SurveyKeepSide; tools bit 64 = the INTEG-1 rule). Arm sides kept: 21,500 -> 15,847. NOT the cause at n1403: its three arms (e807, e7715, e7716) are country sections in the plan (no walk either side), which the keep already skipped; the pale slabs on the south arm are still there with this change - cause not found.
 # INTEG-1221 12-21 (`integ-1221`): the bake branch - SURVEYWALKS + FANTHRU + DOTMARKS ON
 - Cut from mountain-nm 3f93f651. Merged: truth-1220 b1fcf33e, roads2-1220 64745ead, dot-1220 ed0ab3fc.
 - Defaults in code: PSX_CITY_SURVEYWALKS, PSX_CITY_FANTHRU and PSX_CITY_DOTMARKS ON (`!= "0"`); ONEPAVE, JOUTLINE and SURVEYWIDTH stay OFF.

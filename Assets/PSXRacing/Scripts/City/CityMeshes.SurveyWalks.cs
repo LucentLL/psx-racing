@@ -137,14 +137,51 @@ namespace PSXRacing.City
         public static int SurveyDbg;
         /// <summary>Today's walk is kept within this of a junction (a node of 3 or more arms): the fans and crosswalks meet it there.</summary>
         public static float SurveyJunctionKeepM = 30f;   // (INTEG-1221) 30: past the junction's trim to where its crosswalks lie
-        static bool SurveyNearJunction(CityMap map, CityMap.Edge e, float s)
+        /// <summary>(INTEG-2, n1403) The keep is only for a walk MISSING at a corner, never one ABSENT: a side keeps today's
+        /// walk near a junction only where the plan has a surveyed walk on that same side within this of the node (the
+        /// kept stretch and about 60 m beyond it). A side with no surveyed walk there gets none at any distance.</summary>
+        public static float SurveyKeepReachM = 90f;
+        static bool SurveyKeepSide(CityMap map, CityMap.Edge e, int side, bool atA)
+        {
+            if ((SurveyDbg & 64) != 0) return true;   // tools: the INTEG-1 rule (every side)
+            if (!SurveyLoaded(map)) return true;
+            int n = swN[e.index]; if (n == 0) return false;
+            var W = side > 0 ? swW0 : swW1; int o = swOff[e.index]; float s0 = swS0[e.index];
+            for (int k = 0; k < n; k++)
+            {
+                float sk = s0 + k * SwStep, d = atA ? sk : e.length - sk;
+                if (d <= SurveyKeepReachM && W[o + k] > 0) return true;
+            }
+            return false;
+        }
+        /// <summary>Tools: arm sides (edge end at a junction of 3+ arms, side with a survey verdict, not a country road) the
+        /// keep covers under the INTEG-1 rule and now.</summary>
+        public static void SurveyKeepCountForTools(CityMap map, out int before, out int after)
+        {
+            before = after = 0;
+            if (!SurveyWalksOn || !SurveyLoaded(map)) return;
+            foreach (var e in map.edges)
+            {
+                if (e.a == e.b || SurveyRural(map, e) || SurveyUptown(map, e)) continue;
+                for (int end = 0; end < 2; end++)
+                {
+                    int nd = end == 0 ? e.a : e.b; if (map.nodeEdges[nd].Count < 3) continue;
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        if (swSide[e.index, side > 0 ? 0 : 1] < 0 || !WalkSide(map, e, side)) continue;
+                        before++; if (SurveyKeepSide(map, e, side, end == 0)) after++;
+                    }
+                }
+            }
+        }
+        static bool SurveyNearJunction(CityMap map, CityMap.Edge e, int side, float s)
         {
             // (round 5) at a signalised junction (the map's nodeControl 4) - its crosswalks land on these walks, and the
             // county's walk layer has gaps at corners; bit 32 (tools): at every junction
             if (SurveyRural(map, e)) return false;   // a country road keeps no walk at its junctions either (n1403's fork)
             bool all = (SurveyDbg & 32) == 0;   // (INTEG-1221) every junction of 3 or more arms (bit 32: signalised only)
             bool Keep(int n) => map.nodeEdges[n].Count >= 3 && (all || (map.nodeControl != null && n < map.nodeControl.Length && map.nodeControl[n] == 4));
-            return (s < SurveyJunctionKeepM && Keep(e.a)) || (s > e.length - SurveyJunctionKeepM && Keep(e.b));
+            return (s < SurveyJunctionKeepM && Keep(e.a) && SurveyKeepSide(map, e, side, true)) || (s > e.length - SurveyJunctionKeepM && Keep(e.b) && SurveyKeepSide(map, e, side, false));
         }
         static bool SurveyNoShoulder(CityMap map, CityMap.Edge e, int side) => SurveyWalksOn && (SurveyDbg & 1) == 0 && !swWalkView && WalkSide(map, e, side) && SurveyRural(map, e);
 
@@ -221,7 +258,7 @@ namespace PSXRacing.City
         static float SurveyWalkW(CityMap map, CityMap.Edge e, int side, float s, float dflt)
         {
             if (CurbOnly(map, e)) return dflt;
-            if (SurveyNearJunction(map, e, s)) return dflt;
+            if (SurveyNearJunction(map, e, side, s)) return dflt;
             float w = SurveyWalkAt(map, e, side, s);
             if (w < 0f) return dflt;
             if (w == 0f) { if (SurveyRural(map, e) && (SurveyDbg & 2) == 0) return 0f; return (SurveyDbg & 4) != 0 ? dflt : CurbOnlyW; }   // (round 4) rural: no curb either; else the curb runs on
@@ -229,7 +266,7 @@ namespace PSXRacing.City
         }
 
         static float SurveyWalkMin(CityMap map, CityMap.Edge e, int side, float s, float dflt) =>
-            !CurbOnly(map, e) && !SurveyNearJunction(map, e, s) && SurveyWalkAt(map, e, side, s) == 0f ? (SurveyRural(map, e) && (SurveyDbg & 2) == 0 ? 1e9f : (SurveyDbg & 4) != 0 ? dflt : CurbOnlyMinM) : dflt;
+            !CurbOnly(map, e) && !SurveyNearJunction(map, e, side, s) && SurveyWalkAt(map, e, side, s) == 0f ? (SurveyRural(map, e) && (SurveyDbg & 2) == 0 ? 1e9f : (SurveyDbg & 4) != 0 ? dflt : CurbOnlyMinM) : dflt;
 
         /// <summary>A corner arm end with no surveyed walk at the node (the corner is a curb return there).</summary>
         static bool SurveyCurbOnlyEnd(CityMap map, CityMap.Edge e, int node, int side) =>
