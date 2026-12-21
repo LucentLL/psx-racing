@@ -1,0 +1,136 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace PSXRacing.City
+{
+    /// <summary>
+    /// DOT-3 (2026-12-21) LANE-USE ARROWS FROM THE MAP - PSX_CITY_TURNLANES=1 (baked; off: today's arrows, bit for bit).
+    /// Today an approach's arrows come from LSET's turn-ONLY bits alone (tools/city/lib/lineset.mjs): which lanes turn,
+    /// not which way (the side of the road was taken as the turn), and nothing for a shared lane (left + through,
+    /// through + right) - so a driver at n7842 or n16227 could not tell which lane goes where. OpenStreetMap's
+    /// turn:lanes says it per lane. Resources/charlotte_turnlanes.bytes (tools/city/turn_lanes.mjs, from the same
+    /// Overpass cache the city export read; OSM data, no county data) carries it per way, in LSET's frame.
+    ///
+    /// THE RULE (MUTCD 3B.20, Figure 3B-24): where the map tags an approach's lanes and their count is the count the
+    /// game draws, every tagged lane before its junction gets its own lane-use arrow at TurnMarks' place (behind the
+    /// stop bar or crosswalk, all lanes level): a turn-only lane the turn arrow and ONLY (the word dropped where only
+    /// the arrow fits), a shared lane the combined through-and-turn arrow, a through lane the straight arrow (only on
+    /// an approach that has a turn lane: the arrows then tell the lanes apart). A lane tagged "none" stays bare. Same
+    /// roads as today (tier 1-2, no freeway, a junction of three roads or more, not into a refuge nose). Where the
+    /// count differs (the game draws more or fewer lanes than the tag) or the map says nothing, today's arrows stand.
+    /// Traffic's lane choice reads LSET's turn-only bits, from the same tags (unchanged).
+    /// </summary>
+    public static partial class CityMeshes
+    {
+        public static bool TurnLanesOn = System.Environment.GetEnvironmentVariable("PSX_CITY_TURNLANES") == "1";
+
+        // the lane byte (tools/city/turn_lanes.mjs)
+        public const int TlLeft = 1 | 2 | 4, TlThrough = 8, TlRight = 16 | 32 | 64, TlReverse = 128;
+
+        static Dictionary<uint, (byte[] f, byte[] b)> turnLanes;
+        static bool turnLanesLoaded;
+
+        public struct TurnLaneTally { public int approaches, countMismatch, lanesTurnOnly, lanesShared, lanesThrough, lanesNone, laid, wordDropped, lost, thruSkipped; }
+        public static TurnLaneTally TL;
+
+        static void EnsureTurnLanes()
+        {
+            if (turnLanesLoaded) return;
+            turnLanesLoaded = true;
+            turnLanes = new Dictionary<uint, (byte[], byte[])>();
+            var ta = Resources.Load<TextAsset>("charlotte_turnlanes");
+            if (ta == null) { Debug.LogWarning("[City] Resources/charlotte_turnlanes.bytes missing (node tools/city/turn_lanes.mjs) - PSX_CITY_TURNLANES draws today's arrows."); return; }
+            var b = ta.bytes;
+            if (b.Length < 12 || b[0] != 'P' || b[1] != 'T' || b[2] != 'L' || b[3] != 'N') { Debug.LogError("[City] charlotte_turnlanes.bytes: bad magic"); return; }
+            int n = System.BitConverter.ToInt32(b, 8), p = 12;
+            for (int i = 0; i < n && p + 6 <= b.Length; i++)
+            {
+                uint id = System.BitConverter.ToUInt32(b, p); int nf = b[p + 4], nb = b[p + 5]; p += 6;
+                if (p + nf + nb > b.Length) break;
+                var f = new byte[nf]; var bk = new byte[nb];
+                System.Array.Copy(b, p, f, 0, nf); System.Array.Copy(b, p + nf, bk, 0, nb); p += nf + nb;
+                turnLanes[id] = (f, bk);
+            }
+            Resources.UnloadAsset(ta);
+            Debug.Log($"[City] turn:lanes: {turnLanes.Count} ways (PSX_CITY_TURNLANES on)");
+        }
+
+        /// <summary>The map's lanes for edge e's forward (a->b) or backward traffic, left to right in travel (null: untagged).</summary>
+        public static byte[] TurnLanesOf(CityMap.Edge e, bool forward)
+        {
+            if (!TurnLanesOn || e == null) return null;
+            EnsureTurnLanes();
+            if (!turnLanes.TryGetValue(e.wayId, out var v)) return null;
+            var l = forward ? v.f : (e.oneway ? null : v.b);
+            if (l == null || l.Length == 0) return null;
+            bool any = false; foreach (byte q in l) if ((q & (TlLeft | TlRight)) != 0) any = true;
+            return any ? l : null;
+        }
+
+        /// <summary>Is either direction of e tagged (TurnMarks must not skip an edge with shared lanes only)?</summary>
+        static bool TurnLanesAny(CityMap.Edge e) => TurnLanesOf(e, true) != null || TurnLanesOf(e, false) != null;
+
+        /// <summary>The arrows of one tagged approach: every lane at sRef. False: the count differs (today's arrows stand).</summary>
+        static bool TurnLanesLay(CityMap map, Trims t, CityMap.Edge e, bool forward, int n, float sRef, float cwBack, int nd)
+        {
+            var tl = TurnLanesOf(e, forward);
+            if (tl == null) return false;
+            if (tl.Length != n) { TL.countMismatch++; return false; }
+            TL.approaches++;
+            var pr = RoadProfiles.All[e.profile];
+            bool anyTurn = false;
+            foreach (byte q in tl) if ((q & (TlLeft | TlRight)) != 0) anyTurn = true;
+            for (int i = 0; i < n; i++)
+            {
+                int q = tl[i];
+                if ((q & TlReverse) != 0) q |= 1;                       // a U-turn lane reads as a left
+                bool L = (q & TlLeft) != 0, T = (q & TlThrough) != 0, R = (q & TlRight) != 0;
+                if (!L && !T && !R) { TL.lanesNone++; continue; }
+                if (T && !L && !R) { TL.lanesThrough++; if (!anyTurn) continue; }
+                else if (T) TL.lanesShared++; else TL.lanesTurnOnly++;
+                float m;
+                if (e.oneway) m = pr.shl + (i + 0.5f) * RoadProfiles.LaneM;
+                else
+                {
+                    float medStart = pr.shl + e.lsNB * RoadProfiles.LaneM;
+                    float farStart = medStart + (e.lsCentre == 2 ? RoadProfiles.LaneM : 0f);
+                    m = forward ? farStart + (i + 0.5f) * RoadProfiles.LaneM : medStart - (i + 0.5f) * RoadProfiles.LaneM;
+                }
+                int glyph = (L ? 1 : 0) | (T ? 2 : 0) | (R ? 4 : 0);
+                int turn = L && !R ? -1 : R && !L ? 1 : 0;
+                bool only = !T;
+                bool laid = Group(map, t, e, sRef, forward, PlusOf(e) - m, turn, 1f, "lane-use (turn:lanes)", only, glyph);
+                if (!laid && only) { laid = Group(map, t, e, sRef, forward, PlusOf(e) - m, turn, 1f, "lane-use (turn:lanes)", false, glyph); if (laid) TL.wordDropped++; }
+                if (!laid && cwBack > 0f) laid = Group(map, t, e, sRef, forward, PlusOf(e) - m, turn, 0.75f, "lane-use (turn:lanes)", false, glyph);
+                if (laid) { TL.laid++; MarkStats.f2TurnKept.Add(((long)e.index << 1) | (forward ? 1L : 0L)); MarkStats.f2NodesKept.Add(nd); }
+                else TL.lost++;
+            }
+            return true;
+        }
+
+        /// <summary>A lane-use arrow (MUTCD Figure 3B-24) by glyph bits (1 left, 2 through, 4 right), y 0..ArrowH, x to the
+        /// driver's right: a lone turn is today's turn arrow; a through arrow is a stem and head on the lane's centre, a
+        /// shared lane's turn branches off that stem at mid-height.</summary>
+        static void LaneArrow(List<Vector2[]> into, int glyph)
+        {
+            const float H = ArrowH;
+            bool L = (glyph & 1) != 0, T = (glyph & 2) != 0, R = (glyph & 4) != 0;
+            if (!T) { if (L) Arrow(into, -1); else if (R) Arrow(into, 1); return; }
+            const float sw = 0.125f, headY = H - 0.95f;
+            GRect(into, -sw, sw, 0f, headY);                                                   // the stem
+            into.Add(new[] { new Vector2(-0.45f, headY), new Vector2(0.45f, headY), new Vector2(0f, H) });   // the head
+            for (int side = -1; side <= 1; side += 2)
+            {
+                if ((side < 0 && !L) || (side > 0 && !R)) continue;
+                float y0 = 0.36f * H, y1 = y0 + 0.28f, ym = 0.5f * (y0 + y1);
+                var ps = new List<Vector2[]>(2);
+                GRect(ps, 0.05f, 0.72f, y0, y1);                                                // the arm, off the stem
+                ps.Add(new[] { new Vector2(0.72f, ym - 0.48f), new Vector2(1.25f, ym), new Vector2(0.72f, ym + 0.48f) });   // its head
+                foreach (var p in ps) { if (side < 0) for (int i = 0; i < p.Length; i++) p[i].x = -p[i].x; into.Add(p); }
+            }
+        }
+
+        public static string TurnLanesReport() => !TurnLanesOn ? "turn:lanes arrows OFF (PSX_CITY_TURNLANES)" :
+            $"turn:lanes arrows ON: {TL.approaches} approaches drawn from the map ({TL.countMismatch} keep today's: the map's lane count is not the game's); lanes: turn-only {TL.lanesTurnOnly}, shared {TL.lanesShared}, through {TL.lanesThrough}, none {TL.lanesNone}; arrows laid {TL.laid} (ONLY dropped for room {TL.wordDropped}), lost for room {TL.lost}; the through pass's added arrows skipped on tagged approaches {TL.thruSkipped}";
+    }
+}
