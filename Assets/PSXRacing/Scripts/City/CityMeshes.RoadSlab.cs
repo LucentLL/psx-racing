@@ -156,7 +156,10 @@ namespace PSXRacing.City
                     land = Mathf.Max(land, roadGrid.Between(n1x, n1z, land, q.y + 0.3f));
                     if (land < q.y - RiserMinM) { lower = true; lowest = Mathf.Min(lowest, land); }
                 }
-                if (lower && top - lowest <= SlabMaxM)
+                // (ROADS-3, PSX_CITY_PAVEDEPTH) a step of a few cm (a lot's 40 mm course) always takes its
+                // face: one that short cannot stand in another road's lanes, and without it the eye saw
+                // under the lifted sheet wherever pavement lay a hand under its edge
+                if (lower && top - lowest <= SlabMaxM && !(PaveDepthOn && top - lowest <= PaveStepFaceM))
                     for (int k = 0; k < probes.Length && !under; k++)
                     {
                         // a lower road reaching in under the sheet, more than a hand down: a face

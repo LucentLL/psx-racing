@@ -25,6 +25,8 @@ namespace PSXRacing.City
         /// edge against the grass, dirt or a walk is a step the road slab
         /// (RoadSlab.cs) closes with a face down into the land.</summary>
         public const float LotLiftM = 0.04f;
+        /// <summary>A step no taller than this always takes the road slab's face (RoadSlab.cs).</summary>
+        const float PaveStepFaceM = 0.06f;
         /// <summary>Within this of a road's drawn pavement, a junction fan or a
         /// lot entrance's apron the lift runs out to nothing (the lot stays
         /// flush where a car drives onto it: no lip a wheel can catch).</summary>
@@ -36,9 +38,13 @@ namespace PSXRacing.City
         /// <summary>A lot piece (tile frame) into its bucket, lifted by
         /// <see cref="LotLiftM"/> under PSX_CITY_PAVEDEPTH (each vertex by
         /// how far it lies from the road, so pieces sharing a vertex agree).</summary>
-        static void EmitLotFlat(Bucket bk, List<Vector3> piece, Vector3 o, bool stall)
+        static void EmitLotFlat(Bucket bk, List<Vector3> piece, Vector3 o, bool stall) => EmitFlat(bk, piece, o, stall);
+
+        /// <summary>Every flat paved piece (lots, aisles, the gaps between lots, a yard's asphalt: all of
+        /// <see cref="EmitFlat"/>) lifted alike, so two of them side by side stay flush.</summary>
+        static void LiftFlatPiece(List<Vector3> piece, Vector3 o)
         {
-            if (PaveDepthOn)
+            if (PaveDepthOn && tileLots.Count > 0)   // (a tile with no lot has no bands to run the lift out against)
             {
                 if (lotLiftAt.Count > 200000 || o != lotLiftTile) { lotLiftAt.Clear(); lotLiftTile = o; }   // per tile: the bands are this tile's
                 for (int k = 0; k < piece.Count; k++)
@@ -47,7 +53,6 @@ namespace PSXRacing.City
                     piece[k] = new Vector3(p.x, p.y + LotLift(p.x + o.x, p.z + o.z), p.z);
                 }
             }
-            EmitFlat(bk, piece, o, stall);
         }
 
         static float LotLift(float x, float z)

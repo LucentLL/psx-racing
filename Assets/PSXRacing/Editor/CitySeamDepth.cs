@@ -292,6 +292,7 @@ namespace PSXRacing.EditorTools
             var sb = new StringBuilder();
             int code = 0;
             bool pdWas = CityMeshes.PaveDepthOn;
+            if (CityMeshes.slabProbeAt.x > -1e8f) CityMeshes.slabProbeLog = new List<string>();
             try
             {
                 var map = CityMap.Get();
@@ -364,7 +365,9 @@ namespace PSXRacing.EditorTools
                     sb.AppendLine("  PROUD edges by sheet, what lies past and the step (metres):");
                     for (int i = 0; i < hl.Count && i < 30; i++) sb.AppendLine($"    {hl[i].Key,-40} {hl[i].Value:0}");
                     worst.Sort((a, b) => b.Item1.CompareTo(a.Item1));
+                    if (CityMeshes.slabProbeLog != null) { foreach (var l in CityMeshes.slabProbeLog) sb.AppendLine("  " + l); CityMeshes.slabProbeLog.Clear(); }
                     for (int i = 0; i < worst.Count && i < 25; i++) sb.AppendLine("    " + worst[i].Item2);
+                    { int nl = 0; foreach (var w in worst) if ((w.Item2.StartsWith("SEE-UNDER lot") || w.Item2.StartsWith("SEE-UNDER aisle")) && nl++ < 20) sb.AppendLine("    [lot] " + w.Item2); }
                 }
             }
             catch (System.Exception ex) { sb.AppendLine("DEPTH AUDIT FAILED: " + ex); Debug.LogException(ex); code = 1; }
