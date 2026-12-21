@@ -187,6 +187,25 @@ namespace PSXRacing
                 look = "CAR REFLECT at 10 to 60 FPS: the game runs faster in the city; the world in the paint updates a little less often when frames are slow. No change at AUTO or FULL.",
                 env = new[] { "PSX_REFLBUDGET" }, members = new[] { "ViewRatePrefs.FrameFirst" },
             });
+            // perf-1221 (12-21; CarReflections.Direct.cs): the panorama's faces without a camera each
+            Register(new LabRow
+            {
+                id = "refldirect", group = LabGroup.Cars, name = "REFLECTIONS: FAST FACES", when = LabWhen.Now,
+                look = "The world in the paint and the windows must look the same; the game spends less time drawing it (most at CAR REFLECT 60 FPS and FULL).",
+                env = new[] { "PSX_REFLDIRECT" }, members = new[] { "CarReflections.Direct" }, def = () => false,
+            });
+            Register(new LabRow
+            {
+                id = "mirrordirect", group = LabGroup.Cars, name = "MIRRORS: FAST", when = LabWhen.Now,
+                look = "Cockpit: the rear-view and door mirrors must look the same; the game spends less time drawing them (most with the mirrors at 60 FPS).",
+                env = new[] { "PSX_MIRRORDIRECT" }, members = new[] { "CockpitInterior.MirrorsDirect" }, def = () => false,
+            });
+            Register(new LabRow
+            {
+                id = "forestreach", group = LabGroup.World, name = "CITY TREES: NO EMPTY DRAWS", when = LabWhen.Now, pcOnly = true,
+                look = "Charlotte's trees must look the same; the game no longer asks for tree lists that hold no tree.",
+                env = new[] { "PSX_FOREST_FINEREACH" }, members = new[] { "MeshForest.FineReach" }, def = () => false,
+            });
             // water-1221 (owner 12-21: "the new water assets are only used on Lake Lure ... New water assets/physics not
             // used in Charlotte or beach maps")
             Register(new LabRow

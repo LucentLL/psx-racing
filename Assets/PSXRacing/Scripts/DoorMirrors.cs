@@ -116,6 +116,7 @@ namespace PSXRacing
             public Camera cam;
             public RenderTexture rt;
             public bool seen;
+            public bool due;                    // (perf-1221) to be drawn in the driver's own render
         }
 
         readonly Transform root, owner, car, body;
@@ -266,7 +267,7 @@ namespace PSXRacing
         public void Tick(Camera driver)
         {
             Drawing = 0;
-            if (!active || driver == null) { SeenAny = false; foreach (var s in sides) if (s.cam != null) s.cam.enabled = false; return; }
+            if (!active || driver == null) { SeenAny = false; foreach (var s in sides) { s.due = false; if (s.cam != null) s.cam.enabled = false; } return; }
             Pose();
             GeometryUtility.CalculateFrustumPlanes(driver, planes);
             int inView = 0;
@@ -296,8 +297,23 @@ namespace PSXRacing
                 if (draw && s.cam == null) Ensure(s, driver);
                 if (s.cam == null) continue;
                 if (draw) Aim(s);
-                s.cam.enabled = draw;
+                s.due = draw && CockpitInterior.MirrorsDirect;     // (perf-1221: drawn in the driver's own render)
+                s.cam.enabled = draw && !s.due;
                 if (draw) Drawing++;
+            }
+        }
+
+        /// <summary>(perf-1221, CockpitInterior.Mirrors.cs) A mirror waits to be drawn in the driver's render.</summary>
+        public bool AnyDue { get { foreach (var s in sides) if (s.due && s.cam != null) return true; return false; } }
+
+        /// <summary>(perf-1221) Each mirror due this frame, once.</summary>
+        public void DrawDue(System.Action<Camera, RenderTexture> draw)
+        {
+            foreach (var s in sides)
+            {
+                if (!s.due) continue;
+                s.due = false;
+                if (s.cam != null && s.rt != null) draw(s.cam, s.rt);
             }
         }
 
