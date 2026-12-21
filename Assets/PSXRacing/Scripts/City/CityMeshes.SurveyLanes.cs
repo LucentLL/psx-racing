@@ -30,7 +30,7 @@ namespace PSXRacing.City
         static byte[] slFrom, slTo; static float[] slS0; static int[] slN, slOff;
         static short[] slL, slR, slSh;
         static int slEdges = -1; static bool slTried;
-        const float SlStep = 10f, SlMaxWiden = 6f;
+        const float SlStep = 10f, SlMaxWiden = 6f, SlDs = 2f;   // the profiles' step: 2 m (the plan's eases are 1 in 15 and flatter)
         const short SlUnknown = short.MinValue;
 
         static bool LanePlanLoaded(CityMap map)
@@ -106,14 +106,13 @@ namespace PSXRacing.City
             float Pos(int k) => k == 0 ? 0f : k == n + 1 ? len : s0 + (k - 1) * SlStep;
             if (v[o] == SlUnknown) return float.NaN;
             if (s <= 0f) return v[o] * 0.01f;
-            for (int k = 1; k < n + 2; k++)
+            // the knot at or after s, found directly (knots 1..n are 10 m apart)
+            int k = s < s0 ? 1 : Mathf.Min(n + 1, Mathf.FloorToInt((s - s0) / SlStep) + 2);
+            if (k <= n && Pos(k) < s) k++;
+            if (k < n + 2)
             {
-                float p1 = Pos(k);
-                if (s <= p1 || k == n + 1)
-                {
-                    float p0 = Pos(k - 1), t = p1 - p0 > 1e-4f ? Mathf.Clamp01((s - p0) / (p1 - p0)) : 1f;
-                    return Mathf.Lerp(v[o + k - 1], v[o + k], t) * 0.01f;
-                }
+                float p0 = Pos(k - 1), p1 = Pos(k), t = p1 - p0 > 1e-4f ? Mathf.Clamp01((s - p0) / (p1 - p0)) : 1f;
+                return Mathf.Lerp(v[o + k - 1], v[o + k], t) * 0.01f;
             }
             return v[o + n + 1] * 0.01f;
         }
@@ -128,21 +127,30 @@ namespace PSXRacing.City
             {
                 int ei = e.index;
                 if (slN[ei] < 0 || e.a == e.b || e.length < 1f) continue;
-                int m = Mathf.CeilToInt(e.length) + 1;
+                int m = Mathf.CeilToInt(e.length / SlDs) + 1;
                 long tag = -(9000000L + ei);
                 var add = new List<LineModel.Ease>(3);
                 // (2) the centre: the lane band's shift
                 var sh = new float[m]; bool anySh = false;
-                for (int i = 0; i < m; i++) { float s = Mathf.Min(i, e.length); sh[i] = SlAt(slSh, ei, s, e.length); anySh |= Mathf.Abs(sh[i]) > 0.005f; }
+                for (int i = 0; i < m; i++) { float s = Mathf.Min(i * SlDs, e.length); sh[i] = SlAt(slSh, ei, s, e.length); anySh |= Mathf.Abs(sh[i]) > 0.005f; }
                 if (anySh)
                 {
-                    add.Add(new LineModel.Ease { shift = true, side = 1, fromA = true, dw = 1f, len = e.length + 1f, d0 = 0f, prof = sh, profD0 = 0f, profDs = 1f, tag = tag });
+                    add.Add(new LineModel.Ease { shift = true, side = 1, fromA = true, dw = 1f, len = e.length + 1f, d0 = 0f, prof = sh, profD0 = 0f, profDs = SlDs, tag = tag });
                     var ez0 = e.lmEase; var all0 = new List<LineModel.Ease>((ez0?.Length ?? 0) + 1);
                     if (ez0 != null) all0.AddRange(ez0);
                     all0.AddRange(add); e.lmEase = all0.ToArray(); add.Clear();
                     SlShifted++;
                 }
-                // (3) the pavement edge per side, pavement only, never inside the lane band
+                // (3) the pavement edge per side, pavement only, never inside the lane band (the extents read once per sample)
+                bool knL = slL[slOff[ei]] != SlUnknown, knR = slR[slOff[ei]] != SlUnknown;
+                if (!knL && !knR) goto done;
+                var cMa = new float[m]; var cPa = new float[m]; var lMa = new float[m]; var lPa = new float[m];
+                for (int i = 0; i < m; i++)
+                {
+                    float s = Mathf.Min(i * SlDs, e.length);
+                    LineModel.Extents(e, s, out cMa[i], out cPa[i]);
+                    LineModel.ExtentsBefore(e, s, out lMa[i], out lPa[i]);   // the lanes' frame: lanes + shoulders
+                }
                 for (int side = 0; side < 2; side++)
                 {
                     var tv = side == 0 ? slL : slR;
@@ -150,11 +158,10 @@ namespace PSXRacing.City
                     var prof = new float[m]; bool any = false;
                     for (int i = 0; i < m; i++)
                     {
-                        float s = Mathf.Min(i, e.length);
+                        float s = Mathf.Min(i * SlDs, e.length);
                         float target = SlAt(tv, ei, s, e.length);
                         if (float.IsNaN(target)) { prof[i] = 0f; continue; }
-                        LineModel.Extents(e, s, out float cM, out float cP);
-                        LineModel.ExtentsBefore(e, s, out float lM, out float lP);   // the lanes' frame: lanes + shoulders
+                        float cM = cMa[i], cP = cPa[i], lM = lMa[i], lP = lPa[i];
                         float cur = side == 0 ? cP : cM, band = side == 0 ? lP - e.shl : lM - e.shr;
                         float w = target - cur, floor = band - cur;
                         if (w < floor) { w = floor; SlFloored++; }
@@ -162,9 +169,10 @@ namespace PSXRacing.City
                         any |= Mathf.Abs(prof[i]) > 0.005f;
                     }
                     if (!any) continue;
-                    add.Add(new LineModel.Ease { widen = true, measure = true, side = (sbyte)(side == 0 ? 1 : -1), fromA = true, dw = 1f, len = e.length + 1f, d0 = 0f, prof = prof, profD0 = 0f, profDs = 1f, tag = tag });
+                    add.Add(new LineModel.Ease { widen = true, measure = true, side = (sbyte)(side == 0 ? 1 : -1), fromA = true, dw = 1f, len = e.length + 1f, d0 = 0f, prof = prof, profD0 = 0f, profDs = SlDs, tag = tag });
                     SlSides++;
                 }
+            done:
                 if (add.Count == 0) continue;
                 var ez = e.lmEase; var all = new List<LineModel.Ease>((ez?.Length ?? 0) + add.Count);
                 if (ez != null) all.AddRange(ez);
@@ -172,7 +180,7 @@ namespace PSXRacing.City
                 e.lmEase = all.ToArray();
             }
             SlMs = clock.Elapsed.TotalMilliseconds;
-            Debug.Log($"[SurveyLanes] PSX_CITY_SURVEYLANES: {SlDropped} edges with a lane dropped, {SlShifted} edges' lanes centred on the survey, {SlSides} sides' kerb line to the survey ({SlFloored} metres held at the lane band) in {SlMs:0} ms");
+            Debug.Log($"[SurveyLanes] PSX_CITY_SURVEYLANES: {SlDropped} edges with a lane dropped, {SlShifted} edges' lanes centred on the survey, {SlSides} sides' kerb line to the survey ({SlFloored * SlDs:0} metres held at the lane band) in {SlMs:0} ms");
         }
     }
 }
