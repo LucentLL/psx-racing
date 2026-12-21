@@ -282,6 +282,20 @@ namespace PSXRacing.EditorTools
                     for (int w = 0; w < 4; w++) if (car.wheelContacts[w].grounded) down++;
                     if (down < 4) air++;
                 }
+                // the surface under the path every 0.25 m (what the wheels meet): the largest step and what is either side of it
+                float stepMax = 0f; string stepAt = "-"; float prevY = float.NaN; string prevN = "";
+                for (int i2 = 0; i2 + 1 < path.Count; i2++)
+                    for (int q2 = 0; q2 < 4; q2++)
+                    {
+                        var pp = Vector2.Lerp(path[i2], path[i2 + 1], q2 / 4f);
+                        if (!Physics.Raycast(new Vector3(pp.x, y0 + 30f, pp.y), Vector3.down, out var rh, 60f, ~0, QueryTriggerInteraction.Ignore)) continue;
+                        if (rh.collider != null && rh.collider.attachedRigidbody == rb) continue;
+                        string nm = rh.collider != null ? LayerMask.LayerToName(rh.collider.gameObject.layer) + "/" + rh.collider.name : "?";
+                        if (!float.IsNaN(prevY) && Mathf.Abs(rh.point.y - prevY) > stepMax)
+                        { stepMax = Mathf.Abs(rh.point.y - prevY); stepAt = string.Format(inv, "{0:0.0} m ({1:0.0}, {2:0.0}): {3} {4:0.00} -> {5} {6:0.00}", i2 + q2 / 4f, pp.x, pp.y, prevN, prevY, nm, rh.point.y); }
+                        prevY = rh.point.y; prevN = nm;
+                    }
+                L.AppendLine(string.Format(inv, "      surface under the path: largest step between 0.25 m samples {0:0.000} m at {1}", stepMax, stepAt));
                 bool ok = hitsC.hits.Count == 0 && maxKick < 0.5f;
                 if (!ok) fails++;
                 L.AppendLine(string.Format(inv, "  {0} {1} ({15}): mouth on e{2} '{3}' s {4:0.0}, {5:0.0} m wide, {6:0.0} m long; {7} steps at 20 km/h over {8:0} m; steps with a wheel in the air {9}; hardest vertical kick {10:0.00} g {11}; body height {12:0.00}..{13:0.00}; struck: {14}",
