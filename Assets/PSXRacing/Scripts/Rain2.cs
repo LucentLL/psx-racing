@@ -250,7 +250,11 @@ namespace PSXRacing
         /// drawn from (CityMeshes.Curbs2 UvPanGrey 0.270..0.360; the light pan
         /// of PSX_CITY_PANTONE=0 is 0.900..0.975 and is not pooled).</summary>
         // (srpbatch-1221) the band itself is PSXRain2.cginc's R2_PAN_LO..HI; the renderer only says that it has one, with a
-        // bit of its own number (RendererBits) - no property block, which took the city's structure mesh off the SRP batcher
+        // bit of its own number (RendererBits) - no property block, which took the city's structure mesh off the SRP batcher.
+        // The phone keeps the block.
+        static readonly Vector4 PanBand = new Vector4(0.268f, 0.362f, 1f, 0f);
+        static readonly int PoolBandId = Shader.PropertyToID("_PoolBand");
+        static MaterialPropertyBlock panBlock;
 
         /// <summary>Called by WetReflections.Tag for every wet renderer: the
         /// city's structure mesh (pans, lids, grates) is told which of its
@@ -262,7 +266,11 @@ namespace PSXRacing
             {
                 var m = mats[i];
                 if (m == null || !m.name.StartsWith("CityStructure", System.StringComparison.Ordinal)) continue;
-                RendererBits.Set(r, RendererBits.Pan, RendererBits.Pan);
+                if (RendererBits.Set(r, RendererBits.Pan, RendererBits.Pan)) return;
+                if (panBlock == null) panBlock = new MaterialPropertyBlock();   // (the phone)
+                r.GetPropertyBlock(panBlock);
+                panBlock.SetVector(PoolBandId, PanBand);
+                r.SetPropertyBlock(panBlock);
                 return;
             }
         }

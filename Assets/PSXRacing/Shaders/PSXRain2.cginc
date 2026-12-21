@@ -46,8 +46,14 @@ sampler2D _PSXRain2CoverTex;    // R: 1 open sky .. 0 under a deck or a roof
 #include "PSXRendererBits.cginc"
 // the gutter pan's band of the structure atlas (v from, v to), on a renderer that says it has one (Rain2.TagRenderer; it was
 // a property block's _PoolBand). CityMeshes.Curbs2 UvPanGrey is 0.270..0.360.
+#ifdef SHADER_API_D3D11
 #define R2_PAN_LO        0.268
 #define R2_PAN_HI        0.362
+#define R2_PAN_HERE(v)   ((PSXRendererBits() & PSX_BITS_PAN) != 0u && (v) > R2_PAN_LO && (v) < R2_PAN_HI)
+#else
+float4 _PoolBand;               // the phone: per renderer, a property block (v from, v to, 1 = on)
+#define R2_PAN_HERE(v)   (_PoolBand.z > 0.5 && (v) > _PoolBand.x && (v) < _PoolBand.y)
+#endif
 
 #define R2_FILM          0.76   // a film's mirror, as a share of standing water's (the old soft puddles averaged 0.72: the road keeps its mirror)
 #define R2_SLOPE_LO      0.008  // tilt (rise over run) where a surface starts to shed its pools..
@@ -125,7 +131,7 @@ void PSXRain2At(float wetMat, float3 wpos, float3 N, float eyeDist, float2 uv)
         float farT = saturate((eyeDist - R2_POOL_FADE_M) / R2_POOL_FADE_SPAN);
         pool = lerp(pool, saturate(0.5 + (0.5 - waterLine) * 2.4), farT);
         // the gutter pan runs full, and its water is moving
-        if ((PSXRendererBits() & PSX_BITS_PAN) != 0u && uv.y > R2_PAN_LO && uv.y < R2_PAN_HI)
+        if (R2_PAN_HERE(uv.y))
         {
             pool = max(pool, saturate(level * 2.5));
             float2 q = float2(p.x + p.y, p.x - p.y) * 2.1 + _Time.y * float2(1.9, 1.3);

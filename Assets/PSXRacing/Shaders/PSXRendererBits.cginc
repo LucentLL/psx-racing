@@ -6,6 +6,8 @@
 //   bits 0..2   the tile fade's mode, CityTileFade.Mode* (0 none)
 //   bit  3      the structure atlas's gutter pans hold running water (RAIN 2; Rain2.TagRenderer)
 // The instanced variants (the forest, the props) have no value of their own: 0.
+// THE PHONE (GLES3, Vulkan) IS AS IT WAS: its programs have no constant buffers (HLSLSupport.cginc), so nothing batches
+// there and nothing is won; its renderers keep their property blocks (_TileFade, _PoolBand) and these bits are 0.
 #ifndef PSX_RENDERER_BITS_INCLUDED
 #define PSX_RENDERER_BITS_INCLUDED
 
@@ -14,8 +16,8 @@
 
 uint PSXRendererBits()
 {
-#if defined(UNITY_INSTANCING_ENABLED) || defined(UNITY_PROCEDURAL_INSTANCING_ENABLED)
-    return 0u;
+#if !defined(SHADER_API_D3D11) || defined(UNITY_INSTANCING_ENABLED) || defined(UNITY_PROCEDURAL_INSTANCING_ENABLED)
+    return 0u;   // (Direct3D 12 compiles as D3D11)
 #else
     return asuint(unity_RenderingLayer.y);
 #endif
