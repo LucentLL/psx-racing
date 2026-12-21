@@ -798,6 +798,23 @@ namespace PSXRacing.EditorTools
                 var trims = world.NodeTrims; var noBld = new Dictionary<long, List<CityBuildings.B>>();
                 fcTrims = trims;
                 var places = FcPlaces(map); float T = CityMeshes.TileSize;
+                // (ROADS-1C) PSX_FC_JCHECK = "old.tsv|new.tsv": the joints with f2 (grain) in NEW and not in OLD - is one of the
+                // two roads at the node a deck / concrete and the other not (a real asphalt-to-concrete joint), or not?
+                string jc = FcEnv("PSX_FC_JCHECK");
+                if (jc != null)
+                {
+                    var two = jc.Split('|'); var byId = places.ToDictionary(p => p.id);
+                    Dictionary<string, float> F2(string path) { var d = new Dictionary<string, float>(); foreach (var ln in File.ReadAllLines(path).Skip(1)) { var c = ln.Split('\t'); if (c.Length > 18 && c[1] == "joint") d[c[0]] = float.Parse(c[18], inv); } return d; }
+                    var fo = F2(two[0]); var fn = F2(two[1]); int nNew = 0, conc = 0, deck = 0, neither = 0; var sb = new StringBuilder();
+                    foreach (var kv in fn)
+                    {
+                        if (kv.Value < 0.5f || !fo.TryGetValue(kv.Key, out float o) || o >= 0.5f || !byId.TryGetValue(kv.Key, out var pl)) continue;
+                        nNew++; bool anyConc = false, anyAsph = false, anyBridge = false, anyGround = false;
+                        foreach (var a in pl.arms) { var e = map.edges[a.edge]; var s = CityMeshes.SurfaceOf(e, false); bool c = s >= CityMeshes.Surface.ConcreteNew; if (c) anyConc = true; else anyAsph = true; if (e.bridge) anyBridge = true; else anyGround = true; }
+                        if (anyConc && anyAsph) conc++; else if (anyBridge && anyGround) deck++; else { neither++; if (neither <= 15) sb.Append(string.Format(inv, " {0} ({1:0},{2:0})", pl.id, pl.p.x, pl.p.y)); }
+                    }
+                    log.AppendLine(string.Format(inv, "  JOINT CHECK: {0} joints with f2 in NEW and not in OLD: {1} where an asphalt road meets a concrete one, {2} more where a deck meets the ground, {3} neither:{4}", nNew, conc, deck, neither, sb));
+                }
                 log.AppendLine($"FAULT CENSUS {DateTime.Now:yyyy-MM-dd HH:mm} tag {tag}{sfx}; PSX_CITY_ONEPAVE {(CityMeshes.OnePaveOn ? "ON" : "OFF")}; graph {map.graphHash:x8}; {places.Count} places: " + string.Join(", ", places.GroupBy(p => p.kind).OrderByDescending(g => g.Count()).Select(g => g.Count() + " " + g.Key)));
                 if (FcEnv("PSX_FC_LIST") != null)
                 {
