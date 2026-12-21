@@ -51,7 +51,7 @@ namespace PSXRacing.City
 
         static int SpK(int kind) => kind >= 0 && kind <= 5 ? kind : 6;
         public static string SpKindOf(int kind) => SpKindName[SpK(kind)];
-        static void SpBegin() { SpFallback.Clear(); System.Array.Clear(SpTaken, 0, SpTaken.Length); SpMs = 0; SpFillMs = 0; SpAtEdge = 0; SpDiag.Clear(); SpOpenPairs.Clear(); SpExample.Clear(); SpWhy.Clear(); SpInfo.Clear(); }
+        static void SpBegin() { SpFallback.Clear(); System.Array.Clear(SpTaken, 0, SpTaken.Length); SpMs = 0; SpFillMs = 0; SpAtEdge = 0; SpCapped = 0; spCapFor = null; SpDiag.Clear(); SpOpenPairs.Clear(); SpExample.Clear(); SpWhy.Clear(); SpInfo.Clear(); }
         static void SpFall(int kind, string why) { string k = SpKindName[SpK(kind)] + ": " + why; SpFallback.TryGetValue(k, out int c); SpFallback[k] = c + 1; }
         static void SpDropped(JunctionSurfaces.Built b, string why) { SpWhy[b.ownerNode] = why; SpTaken[SpK(b.surveyKind)]--; SpFall(b.surveyKind, why); SpInfo.Remove(b.ownerNode); if (SpDiagNodes.Contains(b.ownerNode)) SpDiag[b.ownerNode] = (SpDiag.TryGetValue(b.ownerNode, out var d0) ? d0 : "") + "  DROPPED: " + why + "\n"; string ek = SpKindOf(b.surveyKind) + ": " + why; SpExample.TryGetValue(ek, out var ex0); if (ex0 == null || ex0.Length < 40) SpExample[ek] = (ex0 == null ? "" : ex0 + " ") + "n" + b.ownerNode; }
         static void SpReport(System.Text.StringBuilder s)
@@ -63,8 +63,39 @@ namespace PSXRacing.City
             foreach (var kv in SpFallback) s.Append($" [{kv.Key}] {kv.Value};");
         }
 
+        /// <summary>THE PAINT STAYS: stop lines, crosswalks and every mark (arrows, lane-use lines, yields) are drawn on their
+        /// approach's ribbon, at the rule's (control) trims - a row may not pass the nearest of them: per edge end, the
+        /// distance from the node to the nearest mark's near end (none within 60 m: no cap).</summary>
+        static Trims spCapFor; static readonly Dictionary<long, float> spCap = new Dictionary<long, float>();
+        public static int SpCapped;
+        static void SpCapPut(CityMap.Edge e, bool atA, float d) { if (d < 0f || d > 60f) return; long key = ((long)e.index << 1) | (atA ? 0L : 1L); if (!spCap.TryGetValue(key, out float o) || d < o) spCap[key] = d; }
+        static void SpCapEnsure(CityMap map, Trims t)
+        {
+            if (ReferenceEquals(spCapFor, t)) return;
+            spCapFor = t; spCap.Clear();
+            EnsureMarks(map, t);
+            foreach (var kv in Marks)
+                foreach (var mk in kv.Value)
+                {
+                    if (mk.edge < 0 || mk.edge >= map.edges.Length) continue;
+                    var e = map.edges[mk.edge]; float lo = Mathf.Min(mk.s0, mk.s1), hi = Mathf.Max(mk.s0, mk.s1);
+                    SpCapPut(e, true, lo); SpCapPut(e, false, e.length - hi);
+                }
+            foreach (var j in CitySignals.All(map, t))
+                if (j.approaches != null)
+                    foreach (var a in j.approaches) { var e = map.edges[a.edge]; bool atA = e.a == a.node; SpCapPut(e, atA, (atA ? a.sStop : e.length - a.sStop) - 0.6f); }
+            foreach (var cw in CitySignals.Crosswalks(map, t))
+            {
+                var e = map.edges[cw.edge]; bool atA = e.a == cw.node;
+                float d0 = atA ? cw.sNear : e.length - cw.sNear, d1 = atA ? cw.sFar : e.length - cw.sFar;
+                SpCapPut(e, atA, Mathf.Min(d0, d1));
+            }
+        }
+        static float SpCapOf(CityMap.Edge e, int node) => spCap.TryGetValue(((long)e.index << 1) | (e.a == node ? 0L : 1L), out float d) ? d : float.MaxValue;
+
         static JunctionSurfaces.Built SpTry(CityMap map, Trims t, int n)
         {
+            SpCapEnsure(map, t);
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var tr = JoTruthSource?.Invoke(n);
             int kind = tr != null ? tr.kind : -1;
@@ -233,7 +264,8 @@ namespace PSXRacing.City
                 }
                 Debug.Log(dg.ToString()); SpDiag[n] = dg.ToString();
             }
-            var maxOk = new int[na]; var edgeRow = new bool[na];
+            var maxOk = new int[na]; var edgeRow = new bool[na]; var capK = new int[na];
+            for (int i = 0; i < na; i++) { float cd = SpCapOf(map.edges[arms[i].id], n) - 0.05f; capK[i] = cd > 1e5f ? arms[i].C.Count - 3 : Mathf.Min(arms[i].C.Count - 3, Mathf.FloorToInt(cd / St)); }
             var clearMemo = new sbyte[na][];
             for (int i = 0; i < na; i++)
             {
@@ -241,7 +273,7 @@ namespace PSXRacing.City
                 clearMemo[i] = new sbyte[m]; int ii = i;
                 bool Cl(int k) { if (clearMemo[ii][k] == 0) clearMemo[ii][k] = (sbyte)(Clear(ii, k) ? 1 : -1); return clearMemo[ii][k] > 0; }
                 bool useL = !shared[i], useR = !shared[(i - 1 + na) % na];
-                for (int k = Mathf.CeilToInt(SpMinRowM / St); k + steadyK < m - 2 && found < 0; k++)
+                for (int k = Mathf.CeilToInt(SpMinRowM / St); k + steadyK < m - 2 && k <= capK[i] && found < 0; k++)
                 {
                     if (!hl[i][k].ok || !hr[i][k].ok) continue;
                     bool steady = true;
@@ -254,14 +286,15 @@ namespace PSXRacing.City
                 }
                 maxOk[i] = -1;
                 // (1 m short of the arm's end: the far junction's trim stands there)
-                for (int k = m - 3; k >= Mathf.CeilToInt(SpMinRowM / St) && maxOk[i] < 0; k--) if (hl[i][k].ok && hr[i][k].ok && Cl(k)) maxOk[i] = k;
+                for (int k = Mathf.Min(m - 3, capK[i]); k >= Mathf.CeilToInt(SpMinRowM / St) && maxOk[i] < 0; k--) if (hl[i][k].ok && hr[i][k].ok && Cl(k)) maxOk[i] = k;
                 if (found < 0)
                 {
                     // NOT STEADY INSIDE THE DISC (a branch's edge tapering all the way, a curve): the row stands at the farthest
                     // clear station the survey reaches (inside its disc) and the mismatch there is blended, never refused
                     found = maxOk[i]; edgeRow[i] = found >= 0;
                 }
-                if (found < 0) { why = "no row clear of the other arms inside the survey's disc"; return null; }
+                if (found < 0) { why = capK[i] < a.C.Count - 3 ? "no row clear of the other arms before the arm's stop line or paint" : "no row clear of the other arms inside the survey's disc"; return null; }
+                if (capK[i] < a.C.Count - 3 && found >= capK[i] - 1) SpCapped++;
                 rowK[i] = found;
             }
             // a shared pair: both rows at the farther of the two, as far as both reach
