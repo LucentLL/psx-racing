@@ -130,7 +130,7 @@ namespace PSXRacing
             {
                 Debug.Log($"[TextureHD] HD tier on: {SetCount} PBR sets + {RoadCount} road textures on the road base from {BundleFile}" +
                           (JunctionOnBase ? "" : " (junction slabs on their own set)"));
-                Debug.Log($"[TextureHD] buildings (LAB bldghd {(buildingsHD ? "NEW" : "OLD")}): {BuildingSetCount()} building sets of {TextureHDMap.BuildingKeys.Length} + {TextureHDMap.FacadeCols - TextureHDMap.BuildingColsFrom - 1} columns");
+                Debug.Log($"[TextureHD] buildings: {BuildingSetCount()} HD building sets in this build, shown {(buildingsHD ? "NEW" : "OLD")} (LAB bldghd)");
             }
         }
 
