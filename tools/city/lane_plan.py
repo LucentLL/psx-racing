@@ -328,7 +328,7 @@ def main():
             if not any(known): out.append(None); continue
             # the chain's ends: today's base edge (+ shift) where the end sample is unknown, else held
             eA = tv[0]; eB = tv[-1]
-            T = lipschitz(X, [eA] + tv + [eB], 1.0 / max(15.0, rate * 0.75))
+            T = lipschitz(X, [eA] + tv + [eB], 1.0 / max(15.0, rate))
             out.append((T, [False] + known + [False]))
         if out[0] is None and out[1] is None and max(abs(v) for v in shFull) == 0.0 and all(newProf[ei] == edges[ei]["prof"] for ei, _ in ch): continue
 
