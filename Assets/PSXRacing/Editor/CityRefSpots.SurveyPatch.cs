@@ -22,7 +22,8 @@ namespace PSXRacing.EditorTools
     /// </summary>
     public static partial class CityRefSpots
     {
-        public static void RunSurveyPatchShots()
+        public static void RunSurveyPatchShots() { int code = SurveyPatchShotsOnce(); if (Application.isBatchMode) EditorApplication.Exit(code); }
+        static int SurveyPatchShotsOnce()
         {
             int code = 0; var inv = CultureInfo.InvariantCulture; var log = new StringBuilder();
             string dir = Environment.GetEnvironmentVariable("PSX_SP_DIR") ?? "sp", placesF = Environment.GetEnvironmentVariable("PSX_SP_PLACES");
@@ -41,6 +42,18 @@ namespace PSXRacing.EditorTools
                     places.Add((q[0], q[1], int.Parse(q[2], inv), new Vector2(float.Parse(q[3], inv), float.Parse(q[4], inv)), float.Parse(q[5], inv)));
                 }
                 Noon();
+                // (PATCH-7) P7_HD=1: the driver's eye as the PC game draws it (PCLook: HD sets, mesh trees, occlusion, 1920 x 1080); the
+                // plan views stay as they were (the survey is laid over them)
+                bool pcPic = Environment.GetEnvironmentVariable("P7_HD") == "1", pcOn = false;
+                void Eye(string name, Vector3 pos, Quaternion rot)
+                {
+                    if (!pcPic) { Shoot(dir, name, pos, rot, 0f, 1280, 720); return; }
+                    if (!pcOn) { pcOn = true; PCLook.On(log); }
+                    var cg = new GameObject("~pcCam"); var cam = cg.AddComponent<Camera>(); cam.transform.SetPositionAndRotation(pos, rot);
+                    cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0.72f, 0.78f, 0.86f); cam.nearClipPlane = 0.3f; cam.farClipPlane = FarM; cam.fieldOfView = FovDeg;
+                    try { PCLook.Trees(cam, world); var tx = PCLook.Shot(cam, 1920, 1080); File.WriteAllBytes(Path.Combine(dir, name + ".png"), tx.EncodeToPNG()); UnityEngine.Object.DestroyImmediate(tx); }
+                    finally { UnityEngine.Object.DestroyImmediate(cg); }
+                }
                 var polyOf = new Dictionary<int, List<Vector2>>();
                 foreach (bool on in new[] { true, false })
                 {
@@ -87,7 +100,12 @@ namespace PSXRacing.EditorTools
                                 var ep = Lane(arms[k].e, 32f, true, out _);
                                 RoadYAt(ep, y + 5f, out float ey);
                                 var eye = new Vector3(ep.x, ey + 1.15f, ep.y); var look = new Vector3(np.x, y + 0.2f, np.y);
-                                Shoot(dir, pl.id + st + "_eye" + k, eye, Quaternion.LookRotation(look - eye), 0f, 1280, 720);
+                                Eye(pl.id + st + "_eye" + k, eye, Quaternion.LookRotation(look - eye));
+                                if (pcPic && arms[k].e.length > 20f)
+                                {   // and 15 m out, where a driver sees the corner's edge and the lines ahead of him
+                                    var e2 = Lane(arms[k].e, 15f, true, out _); RoadYAt(e2, y + 5f, out float y2); var ey2 = new Vector3(e2.x, y2 + 1.15f, e2.y);
+                                    Eye(pl.id + st + "_near" + k, ey2, Quaternion.LookRotation(new Vector3(np.x, y + 0.1f, np.y) - ey2));
+                                }
                             }
                         // the surface as a car reads it
                         for (int i = 0; i < arms.Count; i++)
@@ -184,7 +202,7 @@ namespace PSXRacing.EditorTools
             }
             File.WriteAllText(Path.Combine(dir, "sp_report.txt"), log.ToString());
             Debug.Log("[SP]\n" + log);
-            if (Application.isBatchMode) EditorApplication.Exit(code);
+            return code;
         }
 
         static bool RoadYAt(Vector2 p, float yHint, out float y)

@@ -279,7 +279,7 @@ namespace PSXRacing.City
             var outer = new List<Vector2>(tr.pave.Count); foreach (var p in tr.pave) outer.Add(p - origin);
             if (SpArea(outer) < 0f) outer.Reverse();
             rings.Add(outer);
-            foreach (var hh in tr.holes) { var l = new List<Vector2>(hh.Count); foreach (var p in hh) l.Add(p - origin); if (l.Count >= 3) rings.Add(l); }
+            foreach (var hh in tr.holes) { var l = new List<Vector2>(hh.Count); foreach (var p in hh) l.Add(p - origin); if (l.Count >= 3) { if (SpShiftOn && SpArea(l) > 0f) l.Reverse(); rings.Add(l); } }   // (PATCH-7: islands clockwise, the pavement on the left all along)
             float disc = tr.discR > 5f ? tr.discR : 30f;
             float St = JunctionOutline.Step;
             int steadyK = Mathf.RoundToInt(SpSteadyM / St);
@@ -621,7 +621,19 @@ namespace PSXRacing.City
             int Entry(SpHit[] h, int k) { int miss = 0; for (int q = k; q >= 0; q--) { if (!h[q].ok) { if (!pcwk || ++miss > 4) return -1; continue; } if (h[q].ring == 0) return q; } return -1; }
             // (PATCH-4) OUT OF ORDER: a blend reaching back toward the node can read the edge of another arm's mouth; the
             // blends are shortened (halved, then a square meet of at most 1 m) until the edges read round the arms in order
-            for (int attempt = 0; attempt < 4; attempt++)
+            if (SpShiftOn)
+            {
+                // (PATCH-7) the rows' own edges, in order round the survey's ring (an edge on an island - a divided road's median -
+                // is its own ring: the run between two carriageways goes round the median's nose on it)
+                for (int i = 0; i < na; i++)
+                {
+                    eL[i] = eR[i] = rowK[i];
+                    if (!shared[(i - 1 + na) % na] && hr[i][rowK[i]].ring == 0) seq.Add(Pos(hr[i][rowK[i]]));
+                    if (!shared[i] && hl[i][rowK[i]].ring == 0) seq.Add(Pos(hl[i][rowK[i]]));
+                }
+                for (int q = 0; q < seq.Count; q++) loop += Fwd(seq[q], seq[(q + 1) % seq.Count]);
+            }
+            for (int attempt = 0; attempt < 4 && !SpShiftOn; attempt++)
             {
                 if (attempt > 0)
                 {
@@ -647,6 +659,7 @@ namespace PSXRacing.City
                 loop = 0f; for (int q = 0; q < seq.Count; q++) loop += Fwd(seq[q], seq[(q + 1) % seq.Count]);
                 if (seq.Count >= 2 && Mathf.Abs(loop - M) <= 0.01f) { if (attempt > 0) SpOrderFixed++; break; }
             }
+            var usedRing = new HashSet<int>();
             if (seq.Count < 2 || Mathf.Abs(loop - M) > 0.01f)
             {
                 if (SpDiagNodes.Contains(n)) { var dg = new System.Text.StringBuilder($"[SurveyPatch] DIAG n{n} order: ring {M}, loop {loop:0.00}; hits"); foreach (var q in seq) dg.Append($" {q:0.00}"); Debug.Log(dg.ToString()); SpDiag[n] = (SpDiag.TryGetValue(n, out var d0) ? d0 : "") + dg + "\n"; }
@@ -675,8 +688,12 @@ namespace PSXRacing.City
                     // (PATCH-7) the surveyed edge from this row round to the next arm's, whole, then moved onto the two ribbons
                     var S7 = new List<Vector2>(64);
                     for (int k = k0; k >= eL[i]; k--) if (hl[i][k].ok) S7.Add(hl[i][k].p);
-                    var h0 = hl[i][eL[i]]; var h1 = hr[j][eR[j]]; float run7 = Fwd(Pos(h0), Pos(h1));
-                    if (run7 > 1e-4f) for (int q = (h0.seg + 1) % M, st7 = 0; st7 <= M; q = (q + 1) % M, st7++) { if (Fwd(Pos(h0), q) >= run7) break; S7.Add(outer[q]); }
+                    var h0 = hl[i][eL[i]]; var h1 = hr[j][eR[j]];
+                    if (h0.ring != h1.ring || h0.ring < 0) { why = "a row's edge on an island its neighbour's is not on"; return null; }
+                    var rg7 = rings[h0.ring]; int M7 = rg7.Count; if (h0.ring > 0) usedRing.Add(h0.ring);
+                    float Fw7(float from, float to) { float d = to - from; while (d < 0f) d += M7; while (d >= M7) d -= M7; return d; }
+                    float run7 = Fw7(Pos(h0), Pos(h1));
+                    if (run7 > 1e-4f) for (int q = (h0.seg + 1) % M7, st7 = 0; st7 <= M7; q = (q + 1) % M7, st7++) { if (Fw7(Pos(h0), q) >= run7) break; S7.Add(rg7[q]); }
                     for (int k = eR[j]; k <= rowK[j]; k++) if (hr[j][k].ok) S7.Add(hr[j][k].p);
                     for (int q = S7.Count - 1; q > 0; q--) if ((S7[q] - S7[q - 1]).sqrMagnitude < 1e-4f) S7.RemoveAt(q);
                     SpCloseMouths(S7);
@@ -735,6 +752,7 @@ namespace PSXRacing.City
             var holes = new List<List<Vector2>>();
             for (int r = 1; r < rings.Count; r++)
             {
+                if (usedRing.Contains(r)) continue;   // (PATCH-7) the median whose nose the outline goes round
                 int inside = 0; foreach (var p in rings[r]) if (JunctionOutline.InPoly(ring, p)) inside++;
                 if (inside == rings[r].Count) holes.Add(rings[r]);
                 else if (inside > 0) { why = "a grass island crosses the patch's edge"; return null; }
@@ -1550,6 +1568,8 @@ namespace PSXRacing.City
             return spPlanBytes != null && (!spPlanTried || spPlan != null);
         }
         public static void SpPlanReset() { spPlanTried = false; spPlan = null; spBytesTried = false; spPlanBytes = null; }
+        /// <summary>(PATCH-7) Tools: this plan from memory instead of Resources' (null: Resources' again).</summary>
+        public static void SpPlanSet(byte[] plan) { SpPlanReset(); if (plan == null) return; spBytesTried = true; spPlanBytes = plan; SpPlanNote = "a tool's plan"; }
         const string SpPlanRes = "charlotte_patchplan";
         static void SpPlanEnsure(CityMap map)
         {
