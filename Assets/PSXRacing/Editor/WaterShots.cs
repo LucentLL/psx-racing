@@ -76,6 +76,7 @@ namespace PSXRacing.EditorTools
                         else if (set == "compile") CompileCheck();
                         // water-1221 (WaterShots.W1221.cs)
                         else if (set == "w1221phys") W1221Phys();
+                        else if (set == "w1221seamats") PSXRacingBuilder.RemakeSeaMaterials();
                         else if (set == "w1221lure") W1221Lure();
                         else if (set == "w1221beach") W1221Beach();
                         else if (set == "w1221city") W1221City();
