@@ -8,6 +8,55 @@ namespace PSXRacing.EditorTools
         /// <summary>LINEFIX-1221: ONE run for the slow D: sandbox - the fault census OLD then NEW (PSX_CITY_LINEFIX off, on;
         /// PSX_FC_PART, PSX_FC_DIR as RunFaultCensus), then the fixed sample's pictures OLD | NEW (RunFaultShots with
         /// PSX_FC_AB=linefix; PSX_FC_SAMPLE, PSX_FC_HD). -executeMethod PSXRacing.EditorTools.CityRefSpots.RunLineFixBundle</summary>
+        /// <summary>(LINEFIX-3) Every line end class d counts, one row an end: place, world x z, colour, piece length, and how far
+        /// ahead along the line (up to 8 m, within 1 m to either side) a raised kerb top begins (-1: none) - a line that stops
+        /// where a curb begins a few metres on is a real end the census's 1.5 m reach does not see.</summary>
+        static System.Text.StringBuilder fcEnds;
+        static void FcEndNote(FcPlace pl, Vector2 E, Vector2 ax, Vector2 nrm, byte col, float L, int N, float half, float c, float jx, float jz)
+        {
+            int Ci(float x) => Mathf.FloorToInt((x - jx + half) / c); int Cj(float z) => Mathf.FloorToInt((z - jz + half) / c);
+            float kerb = -1f;
+            for (float d = 0f; d <= 8f && kerb < 0f; d += 0.25f)
+                for (float lt = -1f; lt <= 1.01f; lt += 0.25f)
+                {
+                    var P = E + ax * d + nrm * lt; int i = Ci(P.x), j = Cj(P.y);
+                    if (i < 0 || j < 0 || i >= N || j >= N) continue;
+                    int id = j * N + i;
+                    if (!float.IsNaN(fcRaised[id]) && (fcLay[id] == 0 || fcRaised[id] - fcTop[id] > 0.04f)) { kerb = d; break; }
+                }
+            fcEnds.Append(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0}\t{1}\t{2:0.00}\t{3:0.00}\t{4}\t{5:0.00}\t{6:0.00}\n",
+                pl.id, pl.kind, pl.p.x + E.x, pl.p.y + E.y, col == 2 ? "yellow" : "white", L, kerb));
+        }
+
+        /// <summary>(LINEFIX-3) The census OLD and variants with every line end written (fc_ends_TAG.tsv in PSX_FC_DIR).
+        /// -executeMethod PSXRacing.EditorTools.CityRefSpots.RunLineFixEnds</summary>
+        public static void RunLineFixEnds()
+        {
+            bool on0 = CityMeshes.LineFixOn, e0 = CityMeshes.lineFixEdgeEnv, n0 = CityMeshes.lineFixEndsEnv, l0 = CityMeshes.lineFixLapsEnv;
+            string dir = FcEnv("PSX_FC_DIR") ?? "fc"; System.IO.Directory.CreateDirectory(dir);
+            var variants = new (string n, bool on, bool edge, bool ends, bool laps)[]
+            {
+                ("OLD", false, true, true, true), ("NEW", true, true, true, true), ("NOENDS", true, true, false, true), ("NOEDGE", true, false, true, true),
+            };
+            try
+            {
+                foreach (var v in variants)
+                {
+                    CityMeshes.LineFixOn = v.on; CityMeshes.lineFixEdgeEnv = v.edge; CityMeshes.lineFixEndsEnv = v.ends; CityMeshes.lineFixLapsEnv = v.laps;
+                    CityMeshes.OnePaveReset();
+                    fcEnds = new System.Text.StringBuilder("id\tkind\tx\tz\tcolour\tlen\tkerb_ahead_m\n");
+                    FcCensusOnce(v.n);
+                    System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "fc_ends_" + v.n + ".tsv"), fcEnds.ToString());
+                    fcEnds = null;
+                }
+            }
+            finally
+            {
+                CityMeshes.LineFixOn = on0; CityMeshes.lineFixEdgeEnv = e0; CityMeshes.lineFixEndsEnv = n0; CityMeshes.lineFixLapsEnv = l0; CityMeshes.OnePaveReset();
+            }
+            if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(0);
+        }
+
         /// <summary>The census pair alone (OLD, NEW), no exit: for a tool already running (CityLineFixPlay's tail).</summary>
         public static void LineFixCensusPair()
         {

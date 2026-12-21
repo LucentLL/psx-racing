@@ -599,7 +599,7 @@ namespace PSXRacing.EditorTools
                         if (!reason) { reason = true; openEnds++; }
                     }
                     else if (dash && ranOut && !reason) reason = true;
-                    if (!reason) { res.d++; if (res.d <= 2) Where("d", E.x, E.y); }
+                    if (!reason) { res.d++; if (res.d <= 2) Where("d", E.x, E.y); if (fcEnds != null) FcEndNote(pl, E, ax, nrm, cCol[k], L, N, half, c, jx, jz); }
                 }
                 if (dash && !pedge[k])
                 {
