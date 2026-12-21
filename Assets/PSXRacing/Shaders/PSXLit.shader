@@ -202,9 +202,11 @@ Shader "PSX/Lit"
         // (snow 12-21, SnowHD.cs) > 0: the main texture's uv is the WORLD ground plane at this many repeats a metre
         // (the pack's snow at its real 2 m tile on every snowy ground, whatever the mesh's own uv); 0 (default): the mesh uv.
         [HideInInspector] _SnowWorld ("Snow world uv (1/tile)", Float) = 0
-        // (grass 5.6, CityLawnSet.Graze / StageGrass) A LAWN SEEN ALONG ITS BLADES: x strength (0 default: off), y / z the
-        // sine of the angle the eye meets the ground at where it starts / is whole, w the mip that holds the sheet's blotches.
+        // (grass 5.6, CityLawnSet.Low / StageGrass) A LAWN SEEN ALONG ITS BLADES: x strength (0 default: off), y / z the
+        // sine of the angle the eye meets the ground at where it starts / is whole, w the share of the photograph's patches kept.
         [HideInInspector] _LawnGraze ("Lawn at a shallow angle", Vector) = (0,0,0,0)
+        // the lawn's sheet: x its repeats a metre (3.25 m a repeat), y its texels a repeat, z the blades' contrast seen low
+        [HideInInspector] _LawnSheet ("Lawn sheet", Vector) = (0.3076923, 4096, 0.9, 0)
         _Emission ("Emission", Range(0,1)) = 0
         // 1 = full PS1 affine texture warping, 0 = perspective correct.
         //
@@ -646,21 +648,36 @@ Shader "PSX/Lit"
             // sloped yards"): the yard falls 14 degrees away from the road, the eye meets it at 3 to 10 degrees, so a round dark
             // patch of the lawn's photograph is drawn 6 to 20 times wider than high - streaks along the road. The mesh UVs are
             // true (planar from above, a 14 degree slope stretches them by 3 %). On a real lawn seen that low the eye meets the
-            // tips of the blades, never the pattern on the ground. So where the eye comes in low the photograph's own blotches
-            // (its colour averaged over about 5 cm, _LawnGraze.w) are divided out and only its fine grain is left, with a
-            // broad soft change of tone over 6 and 21 m, so a field is not one flat value.
-            float4 _LawnGraze;
-            float PSXLawnLow(float3 wpos, float3 nrm)
+            // tips of the blades, never the pattern on the ground. So there: the photograph's patches at a third of their
+            // contrast, and its BLADES DRAWN UPRIGHT - the same sheet laid with its depth axis drawn out by as much as the view
+            // squeezes it (in steps of two, along the nearest of eight headings, the steps dithered), so a blade is as high on
+            // the screen as it is wide in the world and stays where it is as the car moves; with a soft change of tone over 6
+            // and 21 m, so a field is not one flat value. Four reads of the sheet, where the eye comes in low only.
+            float4 _LawnGraze, _LawnSheet;
+            float PSXLawnLow(float3 wpos, float3 nrm, out float s)
             {
                 float3 v = wpos - _WorldSpaceCameraPos;
-                float s = abs(dot(v, nrm)) / max(sqrt(dot(v, v) * max(dot(nrm, nrm), 1e-8)), 1e-6);
+                s = abs(dot(v, nrm)) / max(sqrt(dot(v, v) * max(dot(nrm, nrm), 1e-8)), 1e-6);
                 return _LawnGraze.x * (1.0 - smoothstep(_LawnGraze.z, _LawnGraze.y, s));
             }
-            float3 PSXLawnEven(sampler2D t, float2 uv, float3 texel, float k)
+            float3 PSXLawnRead(float2 uv, float lod) { return PSXTexDecode(tex2Dlod(_MainTex, float4(uv, 0.0, lod)).rgb, _MainTexRaw); }
+            float3 PSXLawnTips(float3 wpos, float2 pix, float3 dWx, float3 dWy, float s)
             {
-                float3 broad = PSXTexDecode(tex2Dlod(t, float4(uv, 0.0, _LawnGraze.w)).rgb, _MainTexRaw);
-                float3 mean = PSXTexDecode(tex2Dlod(t, float4(uv, 0.0, 12.0)).rgb, _MainTexRaw);
-                return texel * lerp(float3(1.0, 1.0, 1.0), clamp(mean / max(broad, 1e-3), 0.4, 2.5), k);
+                float r = _LawnSheet.x, tx = _LawnSheet.x * _LawnSheet.y;   // repeats and texels a metre
+                float2 v = wpos.xz - _WorldSpaceCameraPos.xz, px = floor(pix);
+                float d1 = frac(52.9829189 * frac(dot(px, float2(0.06711056, 0.00583715))));
+                float d2 = frac(52.9829189 * frac(dot(px + 17.0, float2(0.00583715, 0.06711056))));
+                float j = clamp(floor(log2(1.0 / max(s, 0.02)) + d1), 0.0, 5.0);
+                float h = atan2(v.y, v.x) * 0.31830989; h -= floor(h);
+                float k = floor(h * 8.0 + d2); k -= 8.0 * step(7.5, k);
+                float sn, cs; sincos(k * 0.39269908, sn, cs);
+                float2 uv = float2(dot(wpos.xz, float2(-sn, cs)) + k * 1.37 + j * 0.71, dot(wpos.xz, float2(cs, sn)) * exp2(-j) + k * 0.53) * r;
+                float lx = dot(dWx, dWx), ly = dot(dWy, dWy), fine = log2(0.05 * tx);          // (5 cm: under it a blade, over it a patch)
+                float lod = max(0.5 * log2(max(min(lx, ly) * tx * tx, 1e-6)), 0.0), lodP = max(0.5 * log2(max(max(lx, ly) * tx * tx, 1e-6)) - 1.0, fine);
+                float3 blade = PSXLawnRead(uv, lod) / max(PSXLawnRead(uv, max(lod, fine)), 1e-3);
+                float3 tone = lerp(PSXLawnRead(uv, log2(_LawnSheet.y)), PSXLawnRead(wpos.xz * r, lodP), _LawnGraze.w);
+                tone *= 1.0 + 0.16 * (PSXBlendNoise(wpos.xz / 6.0) - 0.5) + 0.12 * (PSXBlendNoise(wpos.xz / 21.0 + 5.3) - 0.5);
+                return tone * (1.0 + _LawnSheet.z * (min(blade, 3.0) - 1.0));
             }
             // (snow 12-21) SnowHD's relief in flat light (PSX_HD) and its broad drifts (every tier)
             #define SNOW_CAVITY  3.0
@@ -2778,16 +2795,6 @@ Shader "PSX/Lit"
                 #define PSX_NIGHT_MASK(u) tex2Dgrad(_NightMask, u, fdx, fdy)
             #else
                 fixed4 tex = PSXMainTex(_MainTex, uv) * _Color;
-                float lawnLow = 0.0;
-                [branch] if (_LawnGraze.x > 0.0)
-                {
-                    lawnLow = PSXLawnLow(i.wpos, i.wnrm);
-                    [branch] if (lawnLow > 0.004)
-                    {
-                        tex.rgb = PSXLawnEven(_MainTex, uv, tex.rgb, lawnLow);
-                        tex.rgb *= 1.0 + lawnLow * (0.16 * (PSXBlendNoise(i.wpos.xz / 6.0) - 0.5) + 0.12 * (PSXBlendNoise(i.wpos.xz / 21.0 + 5.3) - 0.5));
-                    }
-                }
                 // (snow 12-21, round 2) SnowHD: broad drifts and wind-packed hollows, two octaves of world noise
                 // at 9 m and 31 m (+-SNOW_MACRO), so a field of snow is never one flat value nor a repeat at distance
                 if (_SnowWorld > 0.0)
@@ -2927,9 +2934,6 @@ Shader "PSX/Lit"
                     [branch] if (bm > 0.0)
                     {
                         float4 bt = PSXMainTex(_BlendTex, i.wpos.xz * _BlendParams.x);
-                      #ifndef PSX_FACADE
-                        [branch] if (lawnLow > 0.004) bt.rgb = PSXLawnEven(_BlendTex, i.wpos.xz * _BlendParams.x, bt.rgb, lawnLow);
-                      #endif
                     // (tunnel2b) on a steep face the layer on the side planes too (as the main texture above)
                     if (gtSide > 0.002)
                     {
@@ -2942,6 +2946,14 @@ Shader "PSX/Lit"
                     }
                         tex.rgb = lerp(tex.rgb, bt.rgb * _Color.rgb * _BlendTint.rgb, bm);
                     }
+                }
+            #endif
+            #ifndef PSX_FACADE
+                // (grass 5.6) the lawn seen from low down, over both layers
+                [branch] if (_LawnGraze.x > 0.0)
+                {
+                    float lawnS, lawnLow = PSXLawnLow(i.wpos, i.wnrm, lawnS);
+                    [branch] if (lawnLow > 0.004) tex.rgb = lerp(tex.rgb, PSXLawnTips(i.wpos, i.pos.xy, dWx, dWy, lawnS) * _Color.rgb, lawnLow);
                 }
             #endif
                 // THE LAND AT DISTANCE (see _HorizonMacro): the floor turns into

@@ -788,7 +788,7 @@ namespace PSXRacing
             {
                 id = "lawnlow", group = LabGroup.World, name = "LAWN SEEN FROM LOW DOWN", when = LabWhen.Now, pcOnly = true,
                 def = () => CityLawnSet.LowDefault,
-                look = "Lawns that fall away from the road (Lombardy Circle) and any lawn more than about 6 m away. NEW: an even, fine-grained lawn with soft broad changes of tone. OLD: the dark patches of the lawn's picture drawn out into streaks along the road.",
+                look = "Lawns that fall away from the road (Lombardy Circle) and any lawn more than about 6 m away. NEW: seen that low the lawn shows its blades standing, its patches soft. OLD: the dark patches of the lawn's picture drawn out into streaks along the road.",
                 env = new[] { "PSX_LAWN_LOW" }, members = new[] { "CityLawnSet.Low" },
                 builtValue = () => CityLawnSet.Built,
             });

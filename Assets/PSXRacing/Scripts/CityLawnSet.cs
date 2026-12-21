@@ -52,9 +52,9 @@ namespace PSXRacing
 
         // ---- (grass 5.6) THE LAWN SEEN LOW: PSX/Lit _LawnGraze ----
         /// <summary>LAB "lawnlow": where the eye meets a lawn at a shallow angle (a yard falling away from the road, any lawn
-        /// past about 6 m) the photograph's blotches are drawn many times wider than high and read as streaks; true = they
-        /// are evened out there and the blades' fine grain stays (PSX/Lit _LawnGraze says how it was measured). The city's
-        /// lawn and the mountain stages' mown verge, which wear one sheet. PSX_LAWN_LOW=0 / 1 holds it.</summary>
+        /// past about 6 m) the photograph's patches are drawn many times wider than high and read as streaks; true = they are
+        /// softened there and the blades are drawn upright (PSX/Lit _LawnGraze says how it was measured). The city's lawn and
+        /// the mountain stages' mown verge, which wear one sheet. PSX_LAWN_LOW=0 / 1 holds it.</summary>
         public static bool Low
         {
             get => low;
@@ -62,12 +62,12 @@ namespace PSXRacing
         }
         public static readonly bool LowDefault = false;   // (until judged in the game)
         static bool low = EnvOr("PSX_LAWN_LOW", LowDefault);
-        /// <summary>x strength, y / z the sine of the eye's angle to the ground where it starts / is whole (17 and 5 degrees), w the mip
-        /// of the 4096 px sheet that holds its blotches (64 px = 5 cm at 3.25 m a repeat). PSX_LAWN_LOWV="x,y,z,w".</summary>
+        /// <summary>x strength, y / z the sine of the eye's angle to the ground where it starts / is whole (17 and 6 degrees), w the
+        /// share of the photograph's patches kept there. PSX_LAWN_LOWV="x,y,z,w".</summary>
         public static Vector4 LowParams = ReadLow();
         static Vector4 ReadLow()
         {
-            var v = new Vector4(0.9f, 0.30f, 0.09f, 6f);
+            var v = new Vector4(1f, 0.30f, 0.10f, 0.35f);
             var e = System.Environment.GetEnvironmentVariable("PSX_LAWN_LOWV");
             if (string.IsNullOrEmpty(e)) return v;
             var p = e.Split(',');
