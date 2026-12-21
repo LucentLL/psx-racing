@@ -284,17 +284,23 @@ namespace PSXRacing.EditorTools
                 }
                 // the surface under the path every 0.25 m (what the wheels meet): the largest step and what is either side of it
                 float stepMax = 0f; string stepAt = "-"; float prevY = float.NaN; string prevN = "";
+                for (int lane2 = -1; lane2 <= 1; lane2++)
+                {
+                prevY = float.NaN;
                 for (int i2 = 0; i2 + 1 < path.Count; i2++)
                     for (int q2 = 0; q2 < 4; q2++)
                     {
-                        var pp = Vector2.Lerp(path[i2], path[i2 + 1], q2 / 4f);
+                        var dir2 = (path[i2 + 1] - path[i2]).normalized;
+                        // the centre line and both wheel tracks (0.8 m either side)
+                        var pp = Vector2.Lerp(path[i2], path[i2 + 1], q2 / 4f) + new Vector2(dir2.y, -dir2.x) * (0.8f * lane2);
                         if (!Physics.Raycast(new Vector3(pp.x, y0 + 30f, pp.y), Vector3.down, out var rh, 60f, ~0, QueryTriggerInteraction.Ignore)) continue;
                         if (rh.collider != null && rh.collider.attachedRigidbody == rb) continue;
                         string nm = rh.collider != null ? LayerMask.LayerToName(rh.collider.gameObject.layer) + "/" + rh.collider.name : "?";
                         if (!float.IsNaN(prevY) && Mathf.Abs(rh.point.y - prevY) > stepMax)
-                        { stepMax = Mathf.Abs(rh.point.y - prevY); stepAt = string.Format(inv, "{0:0.0} m ({1:0.0}, {2:0.0}): {3} {4:0.00} -> {5} {6:0.00}", i2 + q2 / 4f, pp.x, pp.y, prevN, prevY, nm, rh.point.y); }
+                        { stepMax = Mathf.Abs(rh.point.y - prevY); stepAt = string.Format(inv, "{0:0.0} m, track {7} ({1:0.0}, {2:0.0}): {3} {4:0.00} -> {5} {6:0.00}", i2 + q2 / 4f, pp.x, pp.y, prevN, prevY, nm, rh.point.y, lane2 == 0 ? "centre" : lane2 < 0 ? "left wheels" : "right wheels"); }
                         prevY = rh.point.y; prevN = nm;
                     }
+                }
                 L.AppendLine(string.Format(inv, "      surface under the path: largest step between 0.25 m samples {0:0.000} m at {1}", stepMax, stepAt));
                 bool ok = hitsC.hits.Count == 0 && maxKick < 0.5f;
                 if (!ok) fails++;
