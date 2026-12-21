@@ -58,6 +58,39 @@ namespace PSXRacing.EditorTools
         /// 2600 that would have fitted with 25 GB to spare.</summary>
         static readonly bool ProjectDisk = System.Environment.GetEnvironmentVariable("PSX_BAKE_PROJECT") != "0";
 
+        // ---- RESUME (review136, 2026-12-21) ---------------------------------
+        // A bake that stops part way (the disk floor above, a kill) leaves whole tile files and no manifest, and used to
+        // begin again at tile 0: 12,100 of 39,140 tiles lost on the night of PC136. PSX_BAKE_RESUME_SINCE is the local time
+        // the stopped bake began ("2026-12-21T17:29:00") and PSX_BAKE_RESUME_FP the first 12 characters of ITS fingerprint
+        // (its log: "[CityTileCache] STALE bake (fingerprint <old>, this build <this one>)"). With the fingerprint unchanged a
+        // tile whose file was written after that time is read back whole and kept; every other tile is built. Another
+        // fingerprint, or either variable missing: the whole city is built, as always.
+        static bool Resuming(string fp, out DateTime since)
+        {
+            since = DateTime.MaxValue;
+            string s = Environment.GetEnvironmentVariable("PSX_BAKE_RESUME_SINCE"), f = Environment.GetEnvironmentVariable("PSX_BAKE_RESUME_FP");
+            if (string.IsNullOrEmpty(s) || string.IsNullOrEmpty(f)) return false;
+            if (f.Length < 12 || !fp.StartsWith(f, StringComparison.Ordinal))
+            { Debug.LogWarning($"[CityTileBake] no resume: the stopped bake was {f}, this one is {Short(fp)} - every tile is built"); return false; }
+            if (!DateTime.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeLocal, out since))
+            { Debug.LogWarning($"[CityTileBake] no resume: PSX_BAKE_RESUME_SINCE '{s}' is not a time - every tile is built"); return false; }
+            return true;
+        }
+
+        /// <summary>The stopped bake's file for this tile, read back to its end mark. False: build it.</summary>
+        static bool Kept(string dir, Vector2Int t, DateTime since, out long n)
+        {
+            n = 0;
+            var fi = new FileInfo(CityTileCache.PathOf(dir, t.x, t.y));
+            if (!fi.Exists || fi.LastWriteTime < since) return false;
+            var d = CityTileCache.Read(dir, t.x, t.y, false);
+            bool ok = d.error == null;
+            if (!ok) Debug.LogWarning($"[CityTileBake] tile {t.x},{t.y} of the stopped bake does not read back ({d.error}) - built again");
+            d.Release();
+            if (ok) n = fi.Length;
+            return ok;
+        }
+
         /// <summary>The generator's sources: every .cs under these (recursively).</summary>
         public static readonly string[] CodeDirs = { "Assets/PSXRacing/Scripts/City" };
         /// <summary>...and these files outside them that shape a tile.</summary>
@@ -337,6 +370,8 @@ namespace PSXRacing.EditorTools
                 var standUp = typeof(CityWorld).GetMethod("StandUp", BindingFlags.NonPublic | BindingFlags.Instance);
                 var dropTile = typeof(CityWorld).GetMethod("DropTile", BindingFlags.NonPublic | BindingFlags.Instance);
                 var pendField = typeof(CityWorld).GetField("treesPending", BindingFlags.NonPublic | BindingFlags.Instance);
+                bool resume = Resuming(fp, out DateTime since);
+                int kept = 0;
                 bool wasOn = CityTileCache.Enabled;
                 CityTileCache.Enabled = false;
                 CityWorld.TreeFrameReady += grab;
@@ -345,6 +380,15 @@ namespace PSXRacing.EditorTools
                 for (int i = 0; i < tiles.Count; i++)
                 {
                     var t = tiles[i];
+                    if (resume && Kept(dir, t, since, out long had))
+                    {
+                        bytes += had;
+                        if (had > maxBytes) maxBytes = had;
+                        m.tiles.Add((t.x, t.y, had));
+                        keep.Add(CityTileCache.FileName(t.x, t.y));
+                        if (++kept % 1000 == 0) Debug.Log($"[CityTileBake] resume: {kept} tiles kept, {clock.Elapsed.TotalSeconds:0} s");
+                        continue;
+                    }
                     long key = ((long)t.x << 24) ^ (t.y & 0xFFFFFF);
                     keyNow = key; treeBody = null;
                     var c = System.Diagnostics.Stopwatch.StartNew();
@@ -409,6 +453,7 @@ namespace PSXRacing.EditorTools
                 CityTileCache.Reset();
                 sb.AppendLine($"baked {tiles.Count} tiles into {dir} in {clock.Elapsed.TotalSeconds:0} s: {bytes / 1048576.0:0.0} MB ({bytes / Math.Max(1, tiles.Count) / 1024.0:0} KB a tile, largest {maxBytes / 1024.0:0} KB), {verts / 1e6:0.0} M vertices");
                 sb.AppendLine($"  build {buildMs / 1000.0:0} s (avg {buildMs / Math.Max(1, tiles.Count):0} ms, worst {maxBuild:0} ms at {maxTile}), stand-up + planting {standMs / 1000.0:0} s, write {writeMs / 1000.0:0} s; {removed} stale files removed");
+                if (kept > 0) sb.AppendLine($"  RESUMED: {kept} tiles kept from the bake that began after {since:s}, {tiles.Count - kept} built now (the vertex, tree and time counts are these)");
                 sb.AppendLine($"  tree frames {treeFrames} ({treeCount} trees, {treeBytes / 1048576.0:0.0} MB before deflate) planted at {m.trees}");
                 sb.AppendLine($"  fingerprint {fp}  (code {Short(code)}, data {Short(data)}, kit {Short(KitHash())}, settings {m.settings})");
                 report = sb.ToString().TrimEnd();
