@@ -20,6 +20,15 @@ namespace PSXRacing.City
     public static partial class CityMeshes
     {
         public static bool LineFixOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEFIX") == "1";
+        /// <summary>2. SLIGHT GAPS (census class h, seams): every driving sheet of a tile is laid by its own emitter with its
+        /// own vertices; where one sheet's edge runs past a vertex only its neighbour has (a dash's ends against the plain
+        /// strip beside it, a strip's end row against a quad's, a ribbon's end against a fan's chord) the rasteriser leaves
+        /// a hairline of whatever lies under the road: the sparkling "slight gaps". With the switch the tile's driving
+        /// sheets go through ROADS-1220's seam weld (CityMeshes.OnePave.cs OnePaveWeld: vertices within 0.5 mm become one,
+        /// an open edge is split at a vertex lying on it within 3 mm) WITHOUT the one-surface texture change: no mapping,
+        /// no paint, no height moves (beyond the weld's 0.5 mm / 5 mm tolerance). PSX_CITY_LINEFIX_WELD=0: not this part.</summary>
+        public static bool LineFixWeldOn => LineFixOn && lineFixWeldEnv;
+        static readonly bool lineFixWeldEnv = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEFIX_WELD") != "0";
         /// <summary>Pavement bands re-mapped clear of paint since the editor started (tools).</summary>
         public static long LineFixBands;
 
