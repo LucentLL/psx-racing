@@ -59,6 +59,7 @@ namespace PSXRacing.EditorTools
                     CityTileIdentity.Run();
                     log.AppendLine("IDENTITY (switch off, plan staged): PSXRacing_tile_identity_off.txt written");
                 }
+                if (steps.Contains("g")) GeometryDump(map);
                 if (steps.Contains("t")) Timing(map);
                 if (steps.Contains("s")) Shots(map);
                 if (steps.Contains("m")) MaskCheck(map);
@@ -111,6 +112,43 @@ namespace PSXRacing.EditorTools
                 if ((a.y > q.y) != (b.y > q.y) && q.x < (b.x - a.x) * (q.y - a.y) / (b.y - a.y) + a.x) c = !c;
             }
             return c;
+        }
+
+        /// <summary>(fleet 5.6) Every mouth of the places' tiles and of random tiles, with the triangles round it before
+        /// the mouth grade, to mouths_on.bin / mouths_off.bin (CityMeshes.MouthDump): the offline harness's input.</summary>
+        static void GeometryDump(CityMap map)
+        {
+            foreach (bool on in new[] { true, false })
+            {
+                CityMeshes.SetSurveyLotsForTools(map, on);
+                var trims = CityMeshes.ComputeTrims(map);
+                var tiles = new List<Vector2Int>(); var seen = new HashSet<long>();
+                void Add(Vector2 p) { int tx = Mathf.FloorToInt(p.x / CityMeshes.TileSize), tz = Mathf.FloorToInt(p.y / CityMeshes.TileSize); if (seen.Add(((long)tx << 32) ^ (uint)tz)) tiles.Add(new Vector2Int(tx, tz)); }
+                foreach (var pl in places) { Add(pl.look); Add(pl.c); }
+                if (on)
+                {
+                    var rnd = new System.Random(1221);
+                    for (int k = 0; k < 40 && CityMeshes.SurveyMouthCount > 0; k++) { var m = CityMeshes.SurveyMouthForTools(rnd.Next(CityMeshes.SurveyMouthCount)); var e = map.edges[m.edge]; Add(e.PointAt(Mathf.Clamp(m.s, 0f, e.length))); }
+                    var xs = SurveyLotSuiteRunner.ExtraPlaces(map, trims); foreach (var x in xs) { Add(x.at); log.AppendLine(string.Format(inv, "extra place {0} at ({1:0.0}, {2:0.0})", x.id, x.at.x, x.at.y)); }
+                }
+                string file = Path.Combine(dir, on ? "mouths_on.bin" : "mouths_off.bin");
+                var go = new GameObject("~slsDump"); var world = go.AddComponent<CityWorld>();
+                try
+                {
+                    using (var w = new BinaryWriter(File.Create(file)))
+                    {
+                        CityMeshes.MouthDumpN = 0; CityMeshes.MouthDumpMax = on ? 900 : 200;
+                        foreach (var t in tiles)
+                        {
+                            CityMeshes.MouthDumpTo = w;
+                            world.EnsureRing(new Vector3((t.x + 0.5f) * CityMeshes.TileSize, 0f, (t.y + 0.5f) * CityMeshes.TileSize), 0);
+                            CityMeshes.MouthDumpTo = null; world.DropAll();
+                        }
+                    }
+                }
+                finally { CityMeshes.MouthDumpTo = null; UnityEngine.Object.DestroyImmediate(go); }
+                log.AppendLine(string.Format(inv, "DUMP {0}: {1} mouths of {2} tiles -> {3} ({4:0} MB)", on ? "ON" : "OFF", CityMeshes.MouthDumpN, tiles.Count, file, new FileInfo(file).Length / 1e6)); Write();
+            }
         }
 
         static void Timing(CityMap map)
@@ -251,7 +289,7 @@ namespace PSXRacing.EditorTools
             finally { UnityEngine.Object.DestroyImmediate(go); }
             log.AppendLine(string.Format(inv, "SHOTS ON: {0} pictures; census round the six places (9 tiles each): single-object colliders {1}, inside surveyed paving {2}", poses.Count, objs, inPave));
             foreach (var l in census) log.AppendLine("  IN PAVING " + l);
-            log.AppendLine("  plan: " + CityMeshes.SurveyLotStats.report + "; apron ramps laid " + CityMeshes.RampsLaid + ", mouths with no walk to ramp from " + CityMeshes.RampsNoWalk);
+            log.AppendLine("  plan: " + CityMeshes.SurveyLotStats.report + "; " + CityMeshes.MouthStats.Line());
             CityMeshes.SetSurveyLotsForTools(map, false);
             go = new GameObject("~slsShotsOff"); world = go.AddComponent<CityWorld>();
             try
@@ -347,7 +385,7 @@ namespace PSXRacing.EditorTools
 
         /// <summary>(round 3) Extra places chosen from the plan: two lots entered from a kerbed street (class 1-2, a
         /// walk on the mouth's side) and the two steepest surveyed driveways (land 8 m in against the road's edge).</summary>
-        static List<(string id, Vector2 at)> ExtraPlaces(CityMap map, CityMeshes.Trims trims)
+        internal static List<(string id, Vector2 at)> ExtraPlaces(CityMap map, CityMeshes.Trims trims)
         {
             var outp = new List<(string, Vector2)>();
             int kerbed = 0; var hill = new List<(float slope, Vector2 at)>();
@@ -384,6 +422,8 @@ namespace PSXRacing.EditorTools
             foreach (var mb in car.GetComponents<MonoBehaviour>()) if (mb is PlayerCarInput || mb is StuckRecovery) mb.enabled = false;
             // (a held brake at a standstill selects reverse after 0.4 s: the first real drive went off backwards)
             car.allowReverse = false; car.currentGear = 1;
+            // no traffic: run 6's drive into mallA was struck by a passing car and pushed 100 m off its line
+            CityTraffic.Suspended = true; CityTraffic.Enabled = false;
             var hits = car.gameObject.GetComponent<SurveyLotPlayHits>() ?? car.gameObject.AddComponent<SurveyLotPlayHits>();
             var compF = typeof(CarController).GetField("suspensionCompression", BindingFlags.NonPublic | BindingFlags.Instance);
             L.AppendLine("\nREAL DRIVES " + DateTime.Now.ToString("HH:mm") + " (the car under its own controls: steering, throttle, brake; 18 km/h), tiles built live " + !CityTileCache.On + ", muted " + Environment.CommandLine.Contains("-psx-mute"));
