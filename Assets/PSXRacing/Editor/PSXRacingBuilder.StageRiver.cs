@@ -417,7 +417,9 @@ namespace PSXRacing.EditorTools
             {
                 foreach (var def in TrackCatalog.Scened)
                 {
-                    if (def == null || def.stageWaterY <= 0f) continue;
+                    if (def == null || !def.stage) continue;
+                    TrackCatalog.EnsureStage(def);   // (stageWaterY is read lazily from the stage bake)
+                    if (def.stageWaterY <= 0f) continue;
                     track = def; theme = ThemeFor(def);
                     if (string.IsNullOrEmpty(theme.water)) continue;
                     var m = MakeWaterMat(MeshPrefix + "Sea", theme.water, string.IsNullOrEmpty(theme.waterDeep) ? theme.water : theme.waterDeep);
