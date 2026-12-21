@@ -295,7 +295,10 @@ namespace PSXRacing.City
     public static partial class CityMeshes
     {
         /// <summary>DOT-1 item 4: a crosswalk below class 2 is two transverse lines (0.3 m) at its edges, else the ladder.</summary>
-        static bool DotTwoLines(CityMap.Edge e) => DotMarksOn && e.cls < 2;
+        /// (DOT-1 round end: the two-line glyph did not draw on the ribbon in the frames - n16227's west arm - so every
+        /// crosswalk is the ladder, as the real ones in the sample are; PSX_CITY_DOTTWOLINES=1 tries the two lines.)
+        static readonly bool DotTwoLinesOn = System.Environment.GetEnvironmentVariable("PSX_CITY_DOTTWOLINES") == "1";
+        static bool DotTwoLines(CityMap.Edge e) => DotMarksOn && DotTwoLinesOn && e.cls < 2;
 
         /// <summary>DOT-1: the fan (junction patch) polygons of these nodes, plan x/z, with which sides are kerbs
         /// (not road mouths).</summary>
