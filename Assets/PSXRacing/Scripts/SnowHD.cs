@@ -36,6 +36,22 @@ namespace PSXRacing
             set { if (live == value) return; live = value; PushTrees(); PushGlobals(); SeasonDress.Redress(); }
         }
 
+        // ---- (fleet 5.6, LIVE136) THE LATER PARTS, each its own LAB row and its own cost, OFF until its own pictures and
+        // cost are in. With all of them off the snow is what PC136 draws, and nothing of them runs. ----
+        public static readonly bool NearDefault = false, BankDefault = false, TreesDefault = false, TownDefault = false, LeanDefault = false;
+        static bool near = EnvOr("PSX_SNOW_NEAR", NearDefault), bank = EnvOr("PSX_SNOW_BANK", BankDefault), trees = EnvOr("PSX_SNOW_TREES", TreesDefault),
+                    town = EnvOr("PSX_SNOW_TOWN", TownDefault), lean = EnvOr("PSX_SNOW_LEAN", LeanDefault);
+        /// <summary>LAB "snownear": the crust within 15 m of the eye, sparkle in sun, the road's own snow cover sharp.</summary>
+        public static bool Near { get => near; set { if (near == value) return; near = value; PushGlobals(); } }
+        /// <summary>LAB "snowbank": the ploughed snow along a stage road's edges (SnowWindrow).</summary>
+        public static bool Bank { get => bank; set { if (bank == value) return; bank = value; if (SeasonDress.AppliedDress >= 0) SyncWindrow(SeasonDress.AppliedDress); } }
+        /// <summary>LAB "snowtrees": snow on the limbs and held leaves of Charlotte's tree models.</summary>
+        public static bool Trees { get => trees; set { if (trees == value) return; trees = value; PushTrees(); } }
+        /// <summary>LAB "snowtown": a mountain town's roofs, lawns, beds and beach.</summary>
+        public static bool Town { get => town; set { if (town == value) return; town = value; SeasonDress.Redress(); } }
+        /// <summary>No row (nothing to see): the same snow for fewer texture reads (PSX/Lit _PSXSnowParts.z). PSX_SNOW_LEAN.</summary>
+        public static bool Lean { get => lean; set { if (lean == value) return; lean = value; PushGlobals(); } }
+
         /// <summary>For the LAB row: what this build has ("NOT STAGED" when the pack's files are missing).</summary>
         public static string Built => Ensure() ? null : "NOT STAGED";
 
@@ -61,6 +77,7 @@ namespace PSXRacing
         public static void MarkRoof(Material m) { if (m != null) roofs.Add(m); }
         public static bool IsStageRoof(string n) =>
             n.EndsWith("TownShingle") || n.EndsWith("TownTileRed") || n.EndsWith("TownMetalGreen") || n.EndsWith("TownMetalRed") || n.EndsWith("TownMetalGrey");
+        static readonly HashSet<Material> townMats = new HashSet<Material>();
         static readonly HashSet<Material> notTurf = new HashSet<Material>();   // (a material's texture never changes to the turf at runtime)
         /// <summary>(fleet 5.6) A TOWN'S LAWNS, BEDS AND BEACH: PSXRacingBuilder.StageTown makes them outside the season
         /// wardrobe, so in snow Lake Lure's lawns stood bright green in a white valley. By name, as the roofs.</summary>
@@ -83,6 +100,7 @@ namespace PSXRacing
         /// <summary>(round 3) the ploughed windrow along a stage road's edges (SnowWindrow), in the stage's own snow.</summary>
         public static void SyncWindrow(int dress)
         {
+            if (!bank) { SnowWindrow.Drop(); return; }
             Material m = null;
             foreach (var kv in made)
             {
@@ -96,17 +114,15 @@ namespace PSXRacing
         /// <summary>(round 3) the road cover's near grain: the pack's snow relief as a global (PSXWet.cginc), PC only.</summary>
         public static void PushGlobals()
         {
-            bool on = live && Ensure() && snowN != null;
+            bool on = live && near && SeasonDress.AppliedDress == Seasons.DressSnow && Ensure() && snowN != null;
             if (on) Shader.SetGlobalTexture("_PSXSnowGrain", snowN);
-            Shader.SetGlobalFloat("_PSXSnowGrainOn", on && !GrainOff ? 1f : 0f);
-            Shader.SetGlobalVector("_PSXSnowOff", PartsOff);
+            Shader.SetGlobalFloat("_PSXSnowGrainOn", on ? 1f : 0f);
+            Shader.SetGlobalVector("_PSXSnowParts", new Vector4(near && BenchOff.x < 0.5f ? 1f : 0f, near && BenchOff.y < 0.5f ? 1f : 0f, lean ? 1f : 0f, BenchOff.z > 0.5f ? 1f : BenchOff.w > 0.5f ? 2f : 0f));
         }
 
-        /// <summary>(cost bench, round 4) parts off, 1 each: x the near crust layer, y sparkle, z the second normal read,
-        /// w the broad drifts (PSX/Lit _PSXSnowOff). Zero in the game.</summary>
-        public static Vector4 PartsOff = Vector4.zero;
-        /// <summary>(cost bench) the road cover's near grain off.</summary>
-        public static bool GrainOff;
+        /// <summary>(cost bench) one part off, 1 each: x the near crust, y sparkle, z the second normal read, w the broad
+        /// drifts. Zero in the game.</summary>
+        public static Vector4 BenchOff = Vector4.zero;
         /// <summary>(cost bench) the deep-snow patches (PSX_GROUNDBLEND on the twins) on or off, live.</summary>
         public static bool DeepBlend
         {
@@ -166,11 +182,17 @@ namespace PSXRacing
         /// is snow and <paramref name="m"/> wears the turf; <paramref name="m"/> itself otherwise.</summary>
         public static Material For(Material m, int dress)
         {
-            if (m == null || !live || dress != Seasons.DressSnow || mine.Contains(m)) return m;
+            if (m == null || !live || dress != Seasons.DressSnow || mine.Contains(m) || notTurf.Contains(m)) return m;
+            bool townMat = townMats.Contains(m);
+            if (!townMat && !made.ContainsKey(m) && !roofs.Contains(m))
+            {
+                // (round 3; fleet 5.6: and its lawns) a mountain town's materials, by their names: the town builders are other
+                // branches' files, so the season dress finds them here, without touching theirs. LAB "snowtown".
+                string n = m.name;
+                if (IsStageRoof(n) || IsStageLawn(n)) { townMats.Add(m); townMat = true; if (IsStageRoof(n)) roofs.Add(m); }
+            }
+            if (townMat && !town) return m;
             if (made.TryGetValue(m, out var hd) && hd != null) return hd;
-            // (round 3) the mountain stages' town roofs (PSXRacingBuilder.StageTown's roof materials, by their names: the
-            // town builders are other branches' files, so the season dress finds them here, without touching theirs)
-            if (!notTurf.Contains(m) && IsStageRoof(m.name)) roofs.Add(m);
             if (roofs.Contains(m) && m.HasProperty("_LeafSnow"))
             {
                 // ROOFS: the snow load on what faces the sky (PSX/Lit's _LeafSnow term, worn with SNOW ON THE
@@ -181,8 +203,7 @@ namespace PSXRacing
                 made[m] = hd; back[hd] = m; mine.Add(hd);
                 return hd;
             }
-            if (notTurf.Contains(m)) return m;
-            bool lawn = IsStageLawn(m.name);
+            bool lawn = townMat;   // (its roofs are done above)
             if (!lawn && !IsTurf(m)) { notTurf.Add(m); return m; }
             if (!Ensure()) return m;
             hd = new Material(m) { name = m.name + "_SnowHD", hideFlags = HideFlags.DontSave };
@@ -198,10 +219,11 @@ namespace PSXRacing
                 hd.EnableKeyword("PSX_HD");
             }
             else hd.DisableKeyword("PSX_HD");
-            if (deepBC != null && hd.HasProperty("_BlendTex"))
+            // (fleet 5.6) the keyword carries ALL of the snow's shader code: worn with or without the second texture (no cover then)
+            if (hd.HasProperty("_BlendTex"))
             {
-                hd.SetTexture("_BlendTex", deepBC);
-                hd.SetVector("_BlendParams", new Vector4(PatchRepeat, PatchM, PatchCover, 1f));   // w 1: one cheap octave
+                hd.SetTexture("_BlendTex", deepBC != null ? deepBC : snowBC);
+                hd.SetVector("_BlendParams", new Vector4(PatchRepeat, PatchM, deepBC != null ? PatchCover : -1f, 1f));   // w 1: one cheap octave
                 if (hd.HasProperty("_BlendTint")) hd.SetColor("_BlendTint", Color.white);
                 hd.EnableKeyword("PSX_GROUNDBLEND");
             }
@@ -210,7 +232,7 @@ namespace PSXRacing
             if (m.name.Contains("RoadEdge"))
             {
                 hd.color = new Color(m.color.r * PloughTint.r, m.color.g * PloughTint.g, m.color.b * PloughTint.b, m.color.a);
-                if (hd.IsKeywordEnabled("PSX_GROUNDBLEND")) hd.SetVector("_BlendParams", new Vector4(PatchRepeat, 4f, 0.35f, 1f));
+                if (hd.IsKeywordEnabled("PSX_GROUNDBLEND") && deepBC != null) hd.SetVector("_BlendParams", new Vector4(PatchRepeat, 4f, 0.35f, 1f));
             }
             PSXTexDecode.Stamp(hd);
             TerrainDetail.Stamp(hd);
@@ -256,16 +278,21 @@ namespace PSXRacing
 #if UNITY_EDITOR
             // a material ASSET in the editor: the load is not saved into it
             bool was = UnityEditor.EditorUtility.IsDirty(m);
-            m.SetVector("_LeafSnow", live ? v : Vector4.zero);
+            m.SetVector("_LeafSnow", live && trees ? v : Vector4.zero);
             if (!was && UnityEditor.EditorUtility.IsPersistent(m)) UnityEditor.EditorUtility.ClearDirty(m);
 #else
-            m.SetVector("_LeafSnow", live ? v : Vector4.zero);
+            m.SetVector("_LeafSnow", live && trees ? v : Vector4.zero);
 #endif
             treeLoads[m] = v;
             return 1;
         }
         static readonly Dictionary<Material, Vector4> treeLoads = new Dictionary<Material, Vector4>();
-        static void PushTrees() { foreach (var kv in treeLoads) if (kv.Key != null) kv.Key.SetVector("_LeafSnow", live ? kv.Value : Vector4.zero); }
+        static void PushTrees()
+        {
+            if (treeLoads.Count == 0) return;
+            foreach (var kv in treeLoads) if (kv.Key != null) kv.Key.SetVector("_LeafSnow", live && trees ? kv.Value : Vector4.zero);
+            foreach (var f in Object.FindObjectsByType<MeshForest>(FindObjectsInactive.Include)) f.RefreshSnowLoad();   // (it draws with copies)
+        }
 
         /// <summary>How many snowy materials wear the pack's snow now (the self-test, the log).</summary>
         public static int Count => made.Count;

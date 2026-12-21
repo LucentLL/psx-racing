@@ -432,9 +432,11 @@ namespace PSXRacing.EditorTools
             yield return At(pos, rot, fov, () =>
             {
                 foreach (var r in was) r.enabled = false;
-                foreach (bool nw in new[] { false, true })
+                // PC135 the 128 px turf; OLD = PC136 as it ships (the pack's ground alone); NEW = every row of this round
+                foreach (string state in new[] { "PC135", "OLD", "NEW" })
                 {
-                    SnowHD.Live = nw;
+                    bool nw = state == "NEW";
+                    SnowHD.Near = SnowHD.Bank = SnowHD.Trees = SnowHD.Town = nw; SnowHD.Live = state != "PC135";
                     var cam = Camera.main;
                     cam.transform.SetPositionAndRotation(pos, rot);
                     StreetLights.Push(pos, rot * Vector3.forward);
@@ -443,7 +445,7 @@ namespace PSXRacing.EditorTools
                     var tex = CarDotsShots.Render(cam, FindAnyObjectByType<PSXCameraOutput>(), true);
                     CarDotsShots.W = w0; CarDotsShots.H = h0;
                     if (tex == null) { Say("  no picture " + name); continue; }
-                    File.WriteAllBytes(Path.Combine(shots, "snowhd_" + name + "_" + (nw ? "NEW" : "OLD") + ".png"), tex.EncodeToPNG());
+                    File.WriteAllBytes(Path.Combine(shots, "snowhd_" + name + "_" + state + ".png"), tex.EncodeToPNG());
                     Destroy(tex);
                 }
                 foreach (var r in was) if (r != null) r.enabled = true;
@@ -454,10 +456,12 @@ namespace PSXRacing.EditorTools
         // ------------------------------------------------------------------ the cost
         static void Part(string p, bool off)
         {
-            float v = off ? 1f : 0f; var o = SnowHD.PartsOff;
+            float v = off ? 1f : 0f; var o = SnowHD.BenchOff;
             switch (p)
             {
-                case "ALL SNOW HD": SnowHD.BenchOld(off); SnowWindrow.Shown = !off; return;
+                case "ALL SNOW": SnowHD.BenchOld(off); SnowWindrow.Shown = !off; return;
+                case "ALL NEW ROWS": SnowWindrow.Shown = !off; SnowHD.Near = !off; return;   // (trees and town: no reads of their own)
+                case "not lean": SnowHD.Lean = off; return;                                   // (+ = what being lean saves)
                 case "bank": SnowWindrow.Shown = !off; return;
                 case "near crust": o.x = v; break;
                 case "sparkle": o.y = v; break;
@@ -466,15 +470,15 @@ namespace PSXRacing.EditorTools
                 case "deep patches": SnowHD.DeepBlend = !off; return;
                 case "HD path": SnowHD.BenchHD = !off; return;
             }
-            SnowHD.PartsOff = o; SnowHD.PushGlobals();
+            SnowHD.BenchOff = o; SnowHD.PushGlobals();
         }
 
         IEnumerator Cost(string name, Vector3 pos, Quaternion rot, float fov)
         {
             int rounds = int.Parse(SnowPlay.Env("PSX_SNOWPLAY_ROUNDS", "10"), I);
             const int per = 5;
-            foreach (var size in new[] { (w: 3840, h: 2160, parts: new[] { "ALL SNOW HD", "bank", "near crust", "sparkle", "2nd normal", "drifts", "deep patches", "HD path" }),
-                                         (w: 1920, h: 1080, parts: new[] { "ALL SNOW HD", "bank", "HD path" }) })
+            foreach (var size in new[] { (w: 3840, h: 2160, parts: new[] { "ALL SNOW", "ALL NEW ROWS", "not lean", "bank", "near crust", "sparkle", "2nd normal", "drifts", "deep patches", "HD path" }),
+                                         (w: 1920, h: 1080, parts: new[] { "ALL SNOW", "ALL NEW ROWS", "not lean" }) })
             {
                 var rt = new RenderTexture(size.w, size.h, 32, RenderTextureFormat.ARGB32); rt.Create();
                 var one = new Texture2D(1, 1, TextureFormat.RGBA32, false);

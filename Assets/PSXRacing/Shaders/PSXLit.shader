@@ -642,7 +642,10 @@ Shader "PSX/Lit"
             float _GroundTri;
             float _SnowWorld;
             float _SnowBank;
-            float4 _PSXSnowOff;   // (snow 12-21 cost bench, global) x near layer, y sparkle, z second normal read, w drifts: 1 = off
+            // (fleet 5.6, SnowHD.PushGlobals) THE SNOW'S LATER PARTS, a global, all 0 = the snow as PC136 draws it: x 1 the crust at
+            // the wheels, y 1 sparkle (LAB "snownear"), z 1 lean (the same look for fewer reads), w (cost bench) 1 no second
+            // relief read, 2 no drifts
+            float4 _PSXSnowParts;
             // (snow 12-21) SnowHD's relief in flat light (PSX_HD) and its broad drifts (every tier)
             #define SNOW_CAVITY  3.0
             #define SNOW_SKYTILT 0.45
@@ -2779,10 +2782,14 @@ Shader "PSX/Lit"
                 fixed4 tex = PSXMainTex(_MainTex, uv) * _Color;
                 // (snow 12-21, round 2) SnowHD: broad drifts and wind-packed hollows, two octaves of world noise
                 // at 9 m and 31 m (+-SNOW_MACRO), so a field of snow is never one flat value nor a repeat at distance
-                // (fleet 5.6, cost: on the cheap hash)
               #ifdef PSX_GROUNDBLEND
-                [branch] if (_SnowWorld > 0.0 && _PSXSnowOff.w < 0.5)
-                    tex.rgb *= 1.0 + SNOW_MACRO * ((PSXCheapNoise(i.wpos.xz / 9.0) - 0.5) + 0.8 * (PSXCheapNoise(i.wpos.xz / 31.0 + 7.1) - 0.5));
+                [branch] if (_SnowWorld > 0.0 && _PSXSnowParts.w < 1.5)
+                {
+                    float2 dft;
+                    [branch] if (_PSXSnowParts.z > 0.5) dft = float2(PSXCheapNoise(i.wpos.xz / 9.0), PSXCheapNoise(i.wpos.xz / 31.0 + 7.1));   // (lean: the cheap hash)
+                    else dft = float2(PSXBlendNoise(i.wpos.xz / 9.0), PSXBlendNoise(i.wpos.xz / 31.0 + 7.1));
+                    tex.rgb *= 1.0 + SNOW_MACRO * ((dft.x - 0.5) + 0.8 * (dft.y - 0.5));
+                }
               #endif
                 // (tunnel2b) THE GROUND ON A STEEP FACE: the side planes where the surface faces sideways (weights
                 // |n|^8, so a facet under ~23 deg is the top plane alone - the uv it always had)
@@ -3426,7 +3433,9 @@ Shader "PSX/Lit"
                     hdT *= hdInv; hdB *= hdInv;
                 }
                 // (fleet 5.6, cost) THE SNOW has a colour and a normal alone: its occlusion and roughness slots are plain
-                // white, so they are not read; nor its normal past SNOW_N_FAR. Every other material as before.
+                // white, so they are not read (the same picture); lean, nor its normal past SNOW_N_FAR. Every other
+                // material as before.
+                float snowNFar = _PSXSnowParts.z > 0.5 ? SNOW_N_FAR : 1e9;
               #ifdef PSX_GROUNDBLEND
                 float4 hdN4 = float4(0.5, 0.5, 1.0, 1.0);
                 float hdAOs = 1.0, hdRs = 1.0;
@@ -3437,7 +3446,7 @@ Shader "PSX/Lit"
                 }
                 else
                 {
-                    [branch] if (eyeDist < SNOW_N_FAR) hdN4 = PSX_RB_GRAD(_HDNormal, hdUV, hdDx, hdDy);
+                    [branch] if (eyeDist < snowNFar) hdN4 = PSX_RB_GRAD(_HDNormal, hdUV, hdDx, hdDy);
                 }
               #else
                 float4 hdN4 = PSX_RB_GRAD(_HDNormal, hdUV, hdDx, hdDy);
@@ -3457,14 +3466,19 @@ Shader "PSX/Lit"
                 // lattice under a low sun at 8 x 8 (tile check); a second read of it, turned a quarter and at 0.43 of
                 // the scale (a non-integer ratio, so the two periods never meet), added in the tangent plane. Only
                 // on a material that sets _SnowWorld: a uniform branch, one more fetch there.
-                [branch] if (_SnowWorld > 0.0 && eyeDist < SNOW_N_FAR)
+                [branch] if (_SnowWorld > 0.0 && eyeDist < snowNFar)
                 {
-                    hdNT.xy *= saturate((SNOW_N_FAR - eyeDist) / 40.0);
-                    // (cost, round 4) the second read only where its relief can still be seen: past SNOW_N2_FAR m the
-                    // map's own mips are flat at a driver's grazing angle and the lattice it hides is gone with them
-                    // (fleet 5.6, cost) and not at the wheels, where the crust below breaks the grid by itself: one
-                    // extra read there instead of two (both only across the hand-over, 5 to 15 m)
-                    float n2K = _PSXSnowOff.z > 0.5 ? 0.0 : saturate((eyeDist - 5.0) / 5.0) * saturate((SNOW_N2_FAR - eyeDist) / 25.0);
+                    // (cost, round 4; fleet 5.6: lean alone) the second read only where its relief can still be seen: past
+                    // SNOW_N2_FAR m the map's own mips are flat at a driver's grazing angle and the lattice it hides is
+                    // gone with them; and not at the wheels while the crust below breaks the grid there by itself: one
+                    // extra read instead of two (both only across the hand-over, 5 to 15 m)
+                    float n2K = 1.0;
+                    if (_PSXSnowParts.z > 0.5)
+                    {
+                        hdNT.xy *= saturate((SNOW_N_FAR - eyeDist) / 40.0);
+                        n2K = saturate((SNOW_N2_FAR - eyeDist) / 25.0) * (_PSXSnowParts.x > 0.5 ? saturate((eyeDist - 5.0) / 5.0) : 1.0);
+                    }
+                    if (_PSXSnowParts.w > 0.5 && _PSXSnowParts.w < 1.5) n2K = 0.0;
                     [branch] if (n2K > 0.0)
                     {
                         float2 rUV = float2(hdUV.y, -hdUV.x) * 0.43 + float2(0.31, 0.57);
@@ -3477,7 +3491,7 @@ Shader "PSX/Lit"
                     // (snow 12-21, round 3) THE CRUST AT THE WHEELS: within ~15 m the same map once more at 4.3 x the
                     // frequency (a 53 cm repeat: footprint-scale clumps and crust edges a 2.3 m tile cannot hold at a
                     // driver's eye), faded out by 15 m before its own repeat could show
-                    float nearK = _PSXSnowOff.x > 0.5 ? 0.0 : saturate(1.0 - (eyeDist - SNOW_NEAR_M * 0.4) / (SNOW_NEAR_M * 0.6));
+                    float nearK = _PSXSnowParts.x < 0.5 ? 0.0 : saturate(1.0 - (eyeDist - SNOW_NEAR_M * 0.4) / (SNOW_NEAR_M * 0.6));
                     [branch] if (nearK > 0.0)
                     {
                         float2 fUV = hdUV * 4.3 + float2(0.71, 0.13);
@@ -3489,7 +3503,7 @@ Shader "PSX/Lit"
                     // view direction, so they twinkle as the car moves); by day only, gone by ~9 m where a grain is under
                     // a pixel. (fleet 5.6) They were 16 mm SQUARES on the ground plane: white confetti at the driver's
                     // side, streaks down a bank's face. Now round points of 2-3 mm in 7 mm cells of all three axes.
-                    float spK = _PSXSnowOff.y > 0.5 ? 0.0 : saturate(1.0 - eyeDist / 9.0) * saturate(1.0 - _PSXNight * 1.5);
+                    float spK = _PSXSnowParts.y < 0.5 ? 0.0 : saturate(1.0 - eyeDist / 9.0) * saturate(1.0 - _PSXNight * 1.5);
                     [branch] if (spK > 0.0)
                     {
                         float3 spP = i.wpos * 140.0, spC = floor(spP);

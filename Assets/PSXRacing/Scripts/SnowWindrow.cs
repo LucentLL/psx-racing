@@ -16,8 +16,8 @@ namespace PSXRacing
     /// (PSX/Lit _SnowBank). It tapers to nothing over 6 m where it ends: at side roads, on steep ground, at a cut wall.
     ///
     /// Never on the tarmac, NO collider (it lies outside the edge; a wheel over it drives the ground under it as before).
-    /// Built at runtime from the stage's TrackPath when the snow dress goes on with the LAB row "snowhd"; dropped when it
-    /// comes off. Stages only: the city's edges (kerbs, driveways, junctions) are not done here.
+    /// Built at runtime from the stage's TrackPath when the snow dress goes on with the LAB rows "snowhd" and "snowbank";
+    /// dropped when either comes off. Stages only: the city's edges (kerbs, driveways, junctions) are not done here.
     ///
     /// COST: one mesh and ONE draw per 160 m of one side (16-bit indices, no CPU copy kept), the near ones only; the
     /// distance test runs on plain arrays and touches a renderer only when its answer changes.
@@ -31,13 +31,13 @@ namespace PSXRacing
         static readonly float[] Share = { -0.10f, 0.40f, 0.86f, 1.00f, 0.72f, 0.33f, -0.22f };
         const int ChunkWp = 40;
         static float StepM => Application.isMobilePlatform ? 1f : 0.5f;
-        static int Clods => Application.isMobilePlatform ? 0 : 6;   // a waypoint (4 m) of one side
+        static int Clods => Application.isMobilePlatform ? 0 : 12;   // tries a waypoint (4 m) of one side; about half stand
 
         static GameObject root;
 
         public static void Sync(int dress, Material snow)
         {
-            bool want = dress == Seasons.DressSnow && SnowHD.Live && snow != null;
+            bool want = dress == Seasons.DressSnow && SnowHD.Live && SnowHD.Bank && snow != null;
             if (!want) { Drop(); return; }
             if (root != null) return;
             var path = Object.FindFirstObjectByType<TrackPath>();
@@ -69,7 +69,7 @@ namespace PSXRacing
             if (mat.HasProperty("_GroundTri")) mat.SetFloat("_GroundTri", 0f);   // (no face steep enough to need the side planes)
             int n = path.Count, sub = Mathf.Max(1, Mathf.RoundToInt(path.spacing / StepM));
             float half = path.roadWidth * 0.5f;
-            int made = 0, tris = 0; float metres = 0f;
+            int made = 0, tris = 0, clods = Clods; float metres = 0f;
             var seats = new Seat[n];
             for (int s = 0; s < 2; s++)
             {
@@ -101,7 +101,7 @@ namespace PSXRacing
                             prev = ring;
                         }
                         metres += path.spacing;
-                        for (int k = 0; k < Clods; k++) Clod(seats[i], seats[i + 1], (i * 7 + k) * 2 + s);
+                        for (int k = 0; k < clods; k++) Clod(seats[i], seats[i + 1], (i * 16 + k) * 2 + s);   // (16 > Clods: no seed twice)
                     }
                     if (idx.Count > 0) { tris += idx.Count / 3; Emit(++made); }
                 }
@@ -144,13 +144,16 @@ namespace PSXRacing
             float h = HeightM * (1f + 0.75f * N(m / 8.3f, seed) + 0.50f * N(m / 2.1f, seed + 9f));
             h = Mathf.Max(h, 0.07f) * k;
             float w = 0.15f * N(m / 6.1f, seed + 21f) + 0.09f * N(m / 1.3f, seed + 33f);
+            float px = -1f;
             for (int j = 0; j < OutM.Length; j++)
             {
                 bool inside = j > 0 && j < OutM.Length - 1;
-                float x = OutM[j] + (j == 0 ? Mathf.Max(0f, w) * 0.6f + 0.10f * (0.5f + 0.5f * N(m / 0.62f, seed + 44f)) : w * (j < 5 ? 1f : 0.5f));
+                // the toe: ragged, up to 30 cm back from its own line, never nearer the road
+                float x = OutM[j] + (j == 0 ? Mathf.Max(0f, w) * 0.6f + 0.13f * (0.75f + N(m / 0.9f, seed + 44f)) : w * (j < 5 ? 1f : 0.5f));
                 float y = Share[j] * h;
-                // lumps: clods frozen into the pile, a step along it at a time
-                if (inside) { y += (0.30f * N(m / 0.55f + j * 5.3f, seed + 57f + j * 3.1f)) * h; x += 0.045f * N(m / 0.5f + j * 2.7f, seed + 71f + j * 1.9f); }
+                // lumps: blocks frozen into the pile, every half metre another, no two rows alike
+                if (inside) { y += 0.52f * N(m / 0.77f + j * 5.3f, seed + 57f + j * 3.1f) * h * (j == 5 ? 0.6f : 1f); x += 0.06f * N(m / 0.7f + j * 2.7f, seed + 71f + j * 1.9f); }
+                x = Mathf.Max(x, Mathf.Max(OutM[0], px + 0.05f)); px = x;
                 float gy = x < 0.80f ? Mathf.Lerp(g0, g1, Mathf.Clamp01((x - 0.10f) / 0.70f)) : Mathf.Lerp(g1, g2, Mathf.Clamp01((x - 0.80f) / (WidthM - 0.80f)));
                 Vector3 p = edge + outw * x; p.y = gy + y;
                 if (!inside) p.y = Mathf.Min(p.y, gy - 0.02f);   // (its two edges go under the ground: no seam to see)
@@ -159,23 +162,32 @@ namespace PSXRacing
             return at;
         }
 
-        /// <summary>A loose clod: five points, four faces, half sunk, 3 to 9 cm, mostly on the road side of the ridge.</summary>
+        /// <summary>A loose clod, a broken block of the pile: a rough drum of five sides with a cap, sunk a little, 4 to
+        /// 16 cm, in heaps; on both feet of the ridge and on its back.</summary>
         static void Clod(in Seat a, in Seat b, int seed)
         {
             float r0 = R(seed, 1), r1 = R(seed, 2), r2 = R(seed, 3), r3 = R(seed, 4);
-            if (r3 < 0.25f) return;
-            float t = r0, x = r1 < 0.62f ? 0.03f + 0.30f * R(seed, 5) : 1.35f + 0.85f * R(seed, 6), size = Mathf.Lerp(0.03f, 0.09f, r2 * r2);
+            if (r3 < 0.42f + 0.42f * N((seed >> 1) / 40f, 77.7f)) return;   // (in heaps, with gaps between)
+            float t = r0, x = r1 < 0.50f ? 0.06f + 0.26f * R(seed, 5) : r1 < 0.72f ? 0.40f + 0.75f * R(seed, 5) : 1.30f + 0.80f * R(seed, 6), size = Mathf.Lerp(0.04f, 0.16f, r2 * r2 * r2);
             Vector3 c = Vector3.Lerp(a.edge, b.edge, t) + Vector3.Lerp(a.outw, b.outw, t) * x;
             c.y = (x < 0.8f ? Mathf.Lerp(Mathf.Lerp(a.g0, b.g0, t), Mathf.Lerp(a.g1, b.g1, t), Mathf.Clamp01((x - 0.10f) / 0.70f))
                             : Mathf.Lerp(Mathf.Lerp(a.g1, b.g1, t), Mathf.Lerp(a.g2, b.g2, t), Mathf.Clamp01((x - 0.80f) / (WidthM - 0.80f)))) - 0.012f;
-            int at = v.Count; float turn = r3 * 6.283f;
-            v.Add(c + new Vector3((r1 - 0.5f) * size * 0.5f, size * Mathf.Lerp(0.7f, 1.1f, r0) + 0.012f, (r2 - 0.5f) * size * 0.5f)); uv.Add(new Vector2(x, 0f));
-            for (int q = 0; q < 4; q++)
+            // one lying on the ridge stands on it (about where its section is there), not in the ground under it
+            if (x > 0.36f && x < 1.25f) c.y += HeightM * 0.75f * Mathf.Lerp(a.k, b.k, t) * (1f - Mathf.Abs(x - 0.68f) / 0.75f);
+            int at = v.Count; float turn = r3 * 6.283f, hgt = size * Mathf.Lerp(0.55f, 0.95f, r0); var g = new Vector2(x, 0f);
+            Vector3 lean = new Vector3(r1 - 0.5f, 0f, r2 - 0.5f) * (size * 0.6f);
+            v.Add(c + lean + Vector3.up * (hgt + 0.012f)); uv.Add(g);
+            for (int ring = 0; ring < 2; ring++)
+                for (int q = 0; q < 5; q++)
+                {
+                    float an = turn + q * 1.2566f + (R(seed, 7 + q) - 0.5f) * 0.8f, rr = size * Mathf.Lerp(0.7f, 1.2f, R(seed, 13 + q)) * (ring == 0 ? 0.78f : 1f);
+                    v.Add(c + (ring == 0 ? lean * 0.7f : Vector3.zero) + new Vector3(Mathf.Cos(an) * rr, ring == 0 ? hgt * Mathf.Lerp(0.55f, 1f, R(seed, 19 + q)) : -0.01f, Mathf.Sin(an) * rr)); uv.Add(g);
+                }
+            for (int q = 0; q < 5; q++)
             {
-                float an = turn + q * 1.5708f + (R(seed, 7 + q) - 0.5f) * 0.7f, rr = size * Mathf.Lerp(0.75f, 1.25f, R(seed, 11 + q));
-                v.Add(c + new Vector3(Mathf.Cos(an) * rr, 0f, Mathf.Sin(an) * rr)); uv.Add(new Vector2(x, 0f));
+                int a0 = at + 1 + q, a1 = at + 1 + (q + 1) % 5, b0 = a0 + 5, b1 = a1 + 5;
+                Tri(at, a1, a0); Tri(a0, a1, b0); Tri(a1, b1, b0);
             }
-            for (int q = 0; q < 4; q++) Tri(at, at + 1 + (q + 1) % 4, at + 1 + q);
         }
 
         /// <summary>Smooth noise, -1 to 1.</summary>
