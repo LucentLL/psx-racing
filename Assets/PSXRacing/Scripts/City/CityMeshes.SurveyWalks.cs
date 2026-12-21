@@ -262,6 +262,7 @@ namespace PSXRacing.City
         }
 
         /// <summary>The walk width today's rule gives this side (the switch ignored): 0 none, CurbOnlyW the curb alone.</summary>
+        public static bool SurveyRuralForTools(CityMap map, CityMap.Edge e) => SurveyRural(map, e);
         public static float TodayWalkW(CityMap map, CityMap.Edge e, int side) => WalkSide(map, e, side) ? Cs3WalkW(map, e) : 0f;
 
         /// <summary>Tools: the walk width this side gets at arc s from PrepareWalks's rule before the clear-run checks

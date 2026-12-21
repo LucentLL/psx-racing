@@ -239,9 +239,9 @@ namespace PSXRacing.EditorTools
                             string why = !offEnds.TryGetValue(key, out bool offNo) ? "a crosswalk ON only (not laid OFF)"
                                        : offNo ? "no walk OFF either (same as today)" : "WALK OFF, NONE ON";
                             if (!cwWhy.ContainsKey(why)) cwWhy[why] = 0; cwWhy[why]++;
-                            if (cwList.Count < 40) cwList.Add(string.Format(inv, "    {0}: e{1} n{2} side {3} cls {4} sNear {5:0.0} len {6:0.0} arms {7} ctl {8} today {9:0.0} planned {10:0.0} survey {11:0.0} ({12:0},{13:0})",
+                            if (why.StartsWith("WALK") && cwList.Count < 80) cwList.Add(string.Format(inv, "    {0}: e{1} n{2} side {3} other-end arms {14} rural {15} cls {4} sNear {5:0.0} len {6:0.0} arms {7} ctl {8} today {9:0.0} planned {10:0.0} survey {11:0.0} ({12:0},{13:0})",
                                 why, c.edge, c.node, side, e.cls, c.sNear, e.length, map.nodeEdges[c.node].Count, map.nodeControl != null && c.node < map.nodeControl.Length ? map.nodeControl[c.node] : -1,
-                                CityMeshes.TodayWalkW(map, e, side), CityMeshes.PlannedWalkW(map, e, side, c.sNear), CityMeshes.SurveyAtForTools(map, e, side, c.sNear), map.nodes[c.node].x, map.nodes[c.node].y));
+                                CityMeshes.TodayWalkW(map, e, side), CityMeshes.PlannedWalkW(map, e, side, c.sNear), CityMeshes.SurveyAtForTools(map, e, side, c.sNear), map.nodes[c.node].x, map.nodes[c.node].y, map.nodeEdges[c.node == e.a ? e.b : e.a].Count, CityMeshes.SurveyRuralForTools(map, e)));
                         }
                         else { cwEndsOff++; if (no) cwNoWalkOff++; offEnds[key] = no; }
                     }
