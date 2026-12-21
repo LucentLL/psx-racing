@@ -85,6 +85,7 @@ namespace PSXRacing.EditorTools
                 Log("City lawn: as before (" + (!CityLawnHDOn ? "PSX_CITY_LAWNHD_BUILD=0" : !PCContent ? "not a PC build" : "no " + OEGrassVerge + ": tools/store-assets.ps1 -Only \"Grass Flowers\"") + ")");
                 return;
             }
+            LawnSheetSharp();
             var mats = new List<Material>();
             foreach (var d in new[] { "", "_Winter", "_Spring", "_Summer" })
             {
@@ -138,6 +139,19 @@ namespace PSXRacing.EditorTools
             AssetDatabase.CreateAsset(s, LawnSetPath);
             AssetDatabase.SaveAssets();
             Log($"City lawn: the owner's Grass01_BigUV ({big.width} px) at {LawnRepeatM:0.#} m a repeat on {c} grass materials, patches at {LawnPatchRepeatM:0.#} m; OLD kept in {LawnSetPath} (LAB citylawn)");
+        }
+
+        /// <summary>(round 3) The lawn sheet stays sharp near the car: within ~6 m the ground is seen at a grazing angle and
+        /// the plain mip choice (the larger of the two footprints) dropped it to a 1-2 cm texel - the "smeared" blotches. The
+        /// sheet's import gets anisotropic 16 and trilinear (store meta: default filter, aniso unset). Import settings only.</summary>
+        internal static void LawnSheetSharp()
+        {
+            var imp = AssetImporter.GetAtPath(OEGrassVerge) as TextureImporter;
+            if (imp == null) return;
+            if (imp.anisoLevel == 16 && imp.filterMode == FilterMode.Trilinear) return;
+            imp.anisoLevel = 16; imp.filterMode = FilterMode.Trilinear;
+            imp.SaveAndReimport();
+            Log("City lawn: Grass01_BigUV import anisotropic 16, trilinear");
         }
 
         /// <summary>(the shots) A copy of a city grass material as CityLawnHD builds it, at a given repeat and patch repeat.</summary>
