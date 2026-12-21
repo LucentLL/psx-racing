@@ -147,6 +147,49 @@ namespace PSXRacing.City
         public static int LineFixMarkOn1 { get; private set; }
         public static int LineFixMarkOff1 { get; private set; }
 
+        /// <summary>7. EDGE LINES BY THE CURB THAT IS BUILT. A curbed side paints no edge line (Curbs2 CurbNoEdgeLines), and
+        /// that side is read from today's walk rule; with PSX_CITY_SURVEYWALKS a collector or bigger with no surveyed walk
+        /// on either side (SurveyRural: the country section, n1403) is built with NO curb - grass to the pavement's edge -
+        /// yet painted as if curbed: no edge line at all (n9017; before LINEFIX only a sliver of one showed). With the
+        /// switch such a road keeps its white edge lines for its whole length. A local street (class 0) is never a country
+        /// section: it keeps its curbs and no edge line, and an unmarked street paints no lines anyway.</summary>
+        static int LfNoEdge(CityMap map, CityMap.Edge e, int noEdge)
+        {
+            if (!LineFixOn || noEdge == 0 || map == null) return noEdge;
+            if (SurveyRuralForTools(map, e)) { LineFixRuralEdges++; return 0; }
+            return noEdge;
+        }
+        /// <summary>Tools: every road at a node, as the paint reads it.</summary>
+        public static string LfDescribeNode(CityMap map, int n)
+        {
+            var sb = new System.Text.StringBuilder();
+            if (map == null || n < 0 || n >= map.nodeEdges.Length) return "no node";
+            sb.Append($"node {n} at {map.nodes[n].x:0.0},{map.nodes[n].y:0.0}: {map.nodeEdges[n].Count} edges\n");
+            foreach (int ei in map.nodeEdges[n])
+            {
+                var e = map.edges[ei]; var lay = LineModel.LayoutOf(e);
+                sb.Append($"  e{ei} '{e.name}' cls {e.cls} link {e.link} oneway {e.oneway} profile {e.profile} lanes {e.lanes} width {e.width:0.00} len {e.length:0.0} a {e.a} b {e.b} | lset {e.hasLset} flags {e.lsFlags} nF {e.lsNF} nB {e.lsNB} c {e.lsCentre} | marked now {LfMarked(e, (e.lsFlags & 1) != 0)} lines {lay.m.Length} jcl {IsJcl(e)} noEdge {CurbNoEdgeLines(e)} rural {SurveyRuralForTools(map, e)}\n");
+            }
+            return sb.ToString();
+        }
+        /// <summary>Calls that gave a curbless country section its edge lines back (tools).</summary>
+        public static long LineFixRuralEdges;
+
+        /// <summary>A node where exactly two roads meet (the census's own reading: an edge of a loop or under a metre is not
+        /// a road there).</summary>
+        static bool LfTwoRoads(CityMap map, int n, out int e0, out int e1)
+        {
+            e0 = e1 = -1; var l = map.nodeEdges[n]; if (l == null) return false;
+            int k = 0;
+            foreach (int ei in l)
+            {
+                var e = map.edges[ei]; if (e.a == e.b || e.length < 1f) continue;
+                if (k == 0) e0 = ei; else if (k == 1) { if (ei == e0) continue; e1 = ei; }
+                k++;
+            }
+            return k == 2 && e0 >= 0 && e1 >= 0;
+        }
+
         /// <summary>The edge's marked flag as painted (the map's own, or its run's with the switch).</summary>
         public static bool LfMarked(CityMap.Edge e, bool own)
         {
@@ -167,11 +210,10 @@ namespace PSXRacing.City
             int Find(int x) { while (parent[x] != x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; }
             for (int n = 0; n < map.nodeEdges.Length; n++)
             {
-                var l = map.nodeEdges[n];
-                if (l == null || l.Count != 2 || l[0] == l[1]) continue;
-                var ea = map.edges[l[0]]; var eb = map.edges[l[1]];
-                if (ea.a == ea.b || eb.a == eb.b || ea.oneway != eb.oneway || ea.link != eb.link) continue;
-                int ra = Find(l[0]), rb = Find(l[1]);
+                if (!LfTwoRoads(map, n, out int i0, out int i1)) continue;
+                var ea = map.edges[i0]; var eb = map.edges[i1];
+                if (ea.oneway != eb.oneway || ea.link != eb.link) continue;
+                int ra = Find(i0), rb = Find(i1);
                 if (ra != rb) parent[System.Math.Max(ra, rb)] = System.Math.Min(ra, rb);
             }
             var mk = new Dictionary<int, Vector2>();   // root -> (marked metres, unmarked metres)
@@ -243,11 +285,10 @@ namespace PSXRacing.City
             for (int i = 0; i < ne; i++) if (map.edges[i].hasAgeSeed) len[Find(i)] += map.edges[i].length;
             for (int n = 0; n < map.nodeEdges.Length; n++)
             {
-                var l = map.nodeEdges[n];
-                if (l == null || l.Count != 2 || l[0] == l[1]) continue;
-                var ea = map.edges[l[0]]; var eb = map.edges[l[1]];
-                if (!ea.hasAgeSeed || !eb.hasAgeSeed || ea.a == ea.b || eb.a == eb.b) continue;
-                int ra = Find(l[0]), rb = Find(l[1]);
+                if (!LfTwoRoads(map, n, out int i0, out int i1)) continue;
+                var ea = map.edges[i0]; var eb = map.edges[i1];
+                if (!ea.hasAgeSeed || !eb.hasAgeSeed) continue;
+                int ra = Find(i0), rb = Find(i1);
                 if (ra == rb || len[ra] + len[rb] > FanJoinMaxM) continue;
                 float sum = len[ra] + len[rb];
                 int r = System.Math.Min(ra, rb); parent[System.Math.Max(ra, rb)] = r; len[r] = sum;
