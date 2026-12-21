@@ -355,7 +355,9 @@ namespace PSXRacing.City
         public static float CrosswalkStopBack(CityMap map, CityMeshes.Trims trims, CityMap.Edge e, int node)
         {
             Ensure(map, trims);
-            return crosswalkAt != null && crosswalkAt.ContainsKey(((long)e.index << 1) | (e.b == node ? 1L : 0L)) ? CrossStopBackM : 0f;
+            if (crosswalkAt == null || !crosswalkAt.TryGetValue(((long)e.index << 1) | (e.b == node ? 1L : 0L), out int ci)) return 0f;
+            // DOT-2: a narrow (6 ft) crosswalk's bar stands nearer: this crosswalk's own
+            var c = crosswalks[ci]; return Mathf.Abs(c.sStop - c.sNear) + CrossInsetM;
         }
 
         /// <summary>Does this arm take a crosswalk: a street (not a freeway
@@ -633,7 +635,7 @@ namespace PSXRacing.City
                         if (e.a == e.b || inCluster[e.a == n ? e.b : e.a] == root) continue;
                         tier = Mathf.Min(tier, CityTier.Of(e));
                     }
-                bool walks = !warrant && CrosswalksOn && tier == CityTier.T1;
+                bool walks = DotWalks(warrant, tier);   // DOT-1: every signal (PSX_CITY_DOTMARKS=1), else tier-1 OSM signals
                 cwPending.Clear();
                 int skipped = 0;
                 foreach (int n in ns)
@@ -644,16 +646,21 @@ namespace PSXRacing.City
                         int o = e.a == n ? e.b : e.a;
                         if (inCluster[o] == root) continue;
                         arms++;
-                        bool cw = walks && CrosswalkFits(map, trims, e, n);
+                        bool armOk = DotArmWalks(map, e) || (!warrant && tier == CityTier.T1);
+                        bool cw = walks && CrosswalkFits(map, trims, e, n) && armOk;
+                        // DOT-2: an arm too short for the 10 ft crosswalk takes the 6 ft one (MUTCD 3B.18 minimum)
+                        float cwWide = CrossWideM;
+                        if (!cw && walks && armOk && DotNarrowFits(map, trims, e, n)) { cw = true; cwWide = DotNarrowWideM; Dot.narrowCrosswalks++; }
                         if (walks && !cw && !e.link && e.cls < 5) skipped++;
+                        float cwBack = CrossInsetM + cwWide + StopBackM + 0.5f * BarM;
                         if (cw)
                         {
                             bool atA = e.a == n;
                             float mouth = atA ? trims.atA[e.index] : e.length - trims.atB[e.index], dir = atA ? 1f : -1f;
                             cwPending.Add(new Crosswalk { edge = e.index, node = n, sNear = mouth + dir * CrossInsetM,
-                                                         sFar = mouth + dir * (CrossInsetM + CrossWideM), sStop = mouth + dir * CrossStopBackM });
+                                                         sFar = mouth + dir * (CrossInsetM + cwWide), sStop = mouth + dir * cwBack });
                         }
-                        float stopBack = cw ? CrossStopBackM : StopBackM;
+                        float stopBack = cw ? cwBack : StopBackM;
                         if (round2 && !cw)
                         {
                             // round 2: the stop line where its own tag stands (a mapper puts a directed
@@ -1173,14 +1180,17 @@ namespace PSXRacing.City
             // control trim still stops the traffic there); a bar at the measured place needs the lanes' measure (HANDOFF.md)
             bool measured = false;
             if (CityMeshes.RoadSurfaceOn && j.nodes != null) foreach (int jn in j.nodes) measured |= JunctionSurfaces.MeasuredNode(jn);
-            foreach (var a in j.approaches) { if (measured || (!j.signal && a.ctl != 2)) continue; StopBar(a); st.stopBars++; }
+            // DOT-1 (PSX_CITY_DOTMARKS=1): a STOP approach's bar only where its sign stands (below)
+            bool dot = CityMeshes.DotMarksOn;
+            foreach (var a in j.approaches) { if (measured || (!j.signal && a.ctl != 2) || (dot && !j.signal)) continue; StopBar(a); st.stopBars++; }
+            if (dot && !measured) { DotExtensions(mapNow, trimsNow, j, true); if (j.signal) DotCrosswalkPaint(mapNow, j); }
             if (!j.signal)
             {
                 foreach (var a in j.approaches)
                 {
                     if (a.ctl != 2) continue;
-                    if (PlaceStop(a, out var s)) { st.stops.Add(s); EmitStopSign(s, a); }
-                    else st.refused++;
+                    if (PlaceStop(a, out var s)) { st.stops.Add(s); EmitStopSign(s, a); if (dot && !measured) { StopBar(a); st.stopBars++; Dot.bars++; } }
+                    else { st.refused++; if (dot) Dot.barsNoSign++; }
                 }
                 return;
             }
@@ -1801,6 +1811,8 @@ namespace PSXRacing.City
             float w = a.inR - a.inL;
             int n = Mathf.Max(1, Mathf.CeilToInt(w / 2f));
             var u3 = new Vector3(a.u.x, 0f, a.u.y);
+            // DOT-1: the bar's width by class, its near (junction) edge where today's is
+            float bw = DotBarW(a), c0 = 0.5f * (BarM - bw);
             int i0 = vs.Count;
             for (int k = 0; k <= n; k++)
             {
@@ -1808,9 +1820,9 @@ namespace PSXRacing.City
                 var p = a.at + r * o;
                 for (int s = 0; s < 2; s++)
                 {
-                    var q = new Vector3(p.x, y, p.y) + u3 * ((s == 0 ? -0.5f : 0.5f) * BarM);
+                    var q = new Vector3(p.x, y, p.y) + u3 * (c0 + (s == 0 ? -0.5f : 0.5f) * bw);
                     vs.Add(q); ns.Add(Vector3.up); cols.Add(CellPaint); wire.Add(Vector2.zero);
-                    uvs.Add(new Vector2(o, s * BarM));
+                    uvs.Add(new Vector2(o, s * bw));
                 }
             }
             for (int k = 0; k < n; k++)
