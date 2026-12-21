@@ -121,6 +121,8 @@ namespace PSXRacing.City
             if (rule.control != null) return rule;   // surface trims already
             if (ReferenceEquals(surfFrom, rule) && surfTrims != null) return surfTrims;
             var built = JunctionSurfaces.Ensure(map, (e, node) => e.a == node ? rule.atA[e.index] : rule.atB[e.index]);
+            // (ROADS-2) the T junctions and plain crossings solved by rule (PSX_CITY_JOUTLINE)
+            if (JOutlineOn && !JunctionSurfaces.RulesDone(rule)) { JunctionSurfaces.AddRules(rule, JoSolveAll(map, rule)); built = new List<JunctionSurfaces.Built>(JunctionSurfaces.All); }
             var t = rule;
             bool any = false; foreach (var b in built) any |= b.Solved;
             if (any)
@@ -231,6 +233,10 @@ namespace PSXRacing.City
             // under an island
             ReleaseStrips();
             int na = r.arms.Count; var seen = new HashSet<long>();
+            // (ROADS-2) a rule junction: the through road's lines as the old fan carried them (ThroughLines: the edge
+            // line stops at a side road's mouth and runs on along the kerb side, the lane lines keep their phase), cut
+            // into the outline's fill below
+            if (js.rule) { ThroughLines(map, trims, js.ownerNode, tm.origin, false); na = 0; }
             for (int i = 0; i < na && na >= 2; i++)
             {
                 var c = r.corners[i];
@@ -253,7 +259,7 @@ namespace PSXRacing.City
                 finally { tpNoEdges = ne0; tpWorldTol = 0f; }
             }
             // (round 2) the junction's own paint: lines along islands, an inside edge's lanes, picks (RoadSurfacePaint.cs)
-            RsPaint(map, trims, tm, js);
+            if (!js.rule) RsPaint(map, trims, tm, js);
             int t0 = bk.t.Count;
             if (throughStrips.Count > 0)
             {
@@ -291,6 +297,25 @@ namespace PSXRacing.City
                 }
                 return -1;
             }
+            // (ROADS-2) a rule junction's CORNER WALKS: the old corner-walk builder (CornerWalkOf / EmitCornerWalk: its
+            // kerb, walk, ramps and verge) on the outline's own ring - the arms' walks ask the same ring (CornerKindAt ->
+            // FanCorners -> JoRing), so both agree. A corner with a walk takes no second kerb below.
+            var walked = new HashSet<long>();
+            if (js.rule && WalksOn && !(trims.bulb != null && trims.bulb[js.ownerNode]) && trims.ClusterOfNode(js.ownerNode) == null)
+            {
+                var jr = new List<FanCorner>(24);
+                if (JoRing(map, trims, js.ownerNode, tm.origin, jr))
+                    for (int i = 0; i < jr.Count; i++)
+                    {
+                        var kg = jr[i];
+                        if (kg.arc || kg.mouthNext) continue;
+                        int kind = CornerWalkOf(map, trims, js.ownerNode, jr, i, tm.origin, out var cwk);
+                        if (kind == 0) { WalkStats.cornersNone++; WalkStats.noneWhy[noneWhyNow]++; continue; }
+                        EmitCornerWalk(map, trims, tm, jr, kind, cwk);
+                        walked.Add(((long)jr[cwk.g0].edge << 32) | (uint)jr[cwk.g1].edge);
+                        JoCornerWalks++;
+                    }
+            }
             var isRow = new bool[n]; int firstRow = -1;
             for (int i = 0; i < n; i++) { isRow[i] = RowOf(ring[i], ring[(i + 1) % n]) >= 0; if (isRow[i] && firstRow < 0) firstRow = i; }
             if (firstRow >= 0)
@@ -316,6 +341,8 @@ namespace PSXRacing.City
                     // (round 2) two arms abreast (a corner paved up to a line): the piece of their cut line between
                     // their rows is open pavement, no kerb
                     if (corner != null && corner.shape == "abreast") continue;
+                    // (ROADS-2) its corner walk laid the kerb and the verge
+                    if (corner != null && walked.Contains(((long)corner.a << 32) | (uint)corner.b)) continue;
                     // (round 2) THE EDGE KIND: a run between two sides the measure calls a shoulder has no kerb
                     bool flush = false;
                     if (corner != null && !median)

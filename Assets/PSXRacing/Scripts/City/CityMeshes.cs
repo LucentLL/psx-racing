@@ -11432,6 +11432,8 @@ namespace PSXRacing.City
             using var _hz = new HitchZone(HitchClock.FanCorners);   // city-build-hitches: the zone clock
             corners.Clear();
             if (trims.bulb != null && trims.bulb[n]) { BulbCorners(map, trims, n, origin, corners); return; }
+            // (ROADS-2) a junction built from its outline by rule: the outline's own ring (JunctionOutline.Rules.cs JoRing)
+            if (JOutlineOn && JoRing(map, trims, n, origin, corners)) return;
             // a junction cluster (roads pass L7, plan A11): one ring round all
             // its members' outside arms, about their centroid
             var cluster = trims.ClusterOfNode(n);

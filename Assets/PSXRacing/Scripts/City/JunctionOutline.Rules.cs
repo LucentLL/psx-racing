@@ -1,0 +1,260 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace PSXRacing.City
+{
+    /// <summary>
+    /// ROADS-2 (12-20, stage 2 of the junction overhaul): THE OUTLINE BY RULE for the plain junctions - every T and every
+    /// plain crossing of the city (one node, three or four two-way arms, a fan in the rule's trims). The hand-measured
+    /// junction builder (JunctionSurfaces + JunctionOutline + CityMeshes.RoadSurface) with a RULES provider in place of
+    /// hand measures: the arms are the line model's borders, each corner a kerb return of the two roads' class radius
+    /// (15 link / 12 arterial / 9 collector / 6 local, the smaller of the two; shrunk by 0.7 until it fits the borders),
+    /// one road going straight on keeps its edge straight across a side road's mouth, and every approach is cut SQUARE
+    /// at the end of its corner radius (its row). From that ONE outline and nothing else: the junction's pavement (one
+    /// fill whose ring vertices are the ribbons' end corners), the kerb returns, the corner walks (the old corner-walk
+    /// builder fed the outline's own ring, so the arms' walks end on it too), the through road's lines across the mouth;
+    /// stop lines and crosswalks stand on the approaches at the rule's control trims, which the rows never pass.
+    /// A node the rule cannot close stays WHOLLY on the old builder (never half-built); the reasons are counted
+    /// (JoFallback). PSX_CITY_JOUTLINE=1 (baked; default OFF until the census and the pictures say so).
+    /// </summary>
+    public static partial class CityMeshes
+    {
+        public static bool JOutlineOn = System.Environment.GetEnvironmentVariable("PSX_CITY_JOUTLINE") == "1";
+        /// <summary>A row may stand at most this far past the rule's control trim (the crosswalk starts 0.3 m out and the
+        /// stop line 1.2 m out: both stay on the approach's ribbon).</summary>
+        const float JoRowPastTrimM = 0.25f, JoRailM = 30f;
+        public static readonly SortedDictionary<string, int> JoFallback = new SortedDictionary<string, int>(System.StringComparer.Ordinal);
+        public static int JoTakenT, JoTakenX, JoShrunk, JoCornerWalks; public static double JoMs;
+        public static readonly List<string> JoLog = new List<string>();
+
+        static void JoFall(string why) { JoFallback.TryGetValue(why, out int c); JoFallback[why] = c + 1; }
+
+        /// <summary>The census's kind of a node (CityRefSpots.FaultCensus: the same rule): "T", "crossing", or null for any
+        /// other kind (branch, merge, split, ramp nose, joint; not this stage's).</summary>
+        public static string JoKind(CityMap map, int n)
+        {
+            var es = map.nodeEdges[n]; if (es == null) return null;
+            var dirs = new List<Vector2>(4); bool allOne = true, anyLink = false; int ins = 0, outs = 0;
+            foreach (int ei in es)
+            {
+                var e = map.edges[ei]; if (e.a == e.b || e.length < 1f) continue;
+                dirs.Add(OutDir(e, n)); allOne &= e.oneway; anyLink |= e.link; if (e.a == n) outs++; else ins++;
+            }
+            int na = dirs.Count;
+            if (na < 3 || na > 4) return null;
+            if (anyLink && allOne) return null;
+            if (allOne && na == 3 && ((ins == 1 && outs == 2) || (ins == 2 && outs == 1))) return null;
+            if (na == 4) return "crossing";
+            int ta = -1, tb = -1; float best = -0.866f;
+            for (int i = 0; i < na; i++) for (int j = i + 1; j < na; j++) { float d = Vector2.Dot(dirs[i], dirs[j]); if (d < best) { best = d; ta = i; tb = j; } }
+            if (ta >= 0)
+            {
+                int side = 3 - ta - tb;
+                if (Mathf.Max(Vector2.Dot(dirs[side], dirs[ta]), Vector2.Dot(dirs[side], dirs[tb])) > 0.766f) return null;   // a branch
+            }
+            return "T";
+        }
+
+        /// <summary>Every T and plain crossing solved by rule against the rule's (control) trims. Called once per trims by
+        /// SurfaceTrims; the junctions that close go into JunctionSurfaces (as rule junctions), the rest are counted.</summary>
+        public static List<JunctionSurfaces.Built> JoSolveAll(CityMap map, Trims t)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            JoFallback.Clear(); JoLog.Clear(); JoTakenT = JoTakenX = JoShrunk = 0;
+            var got = new List<JunctionSurfaces.Built>(); var at = new Dictionary<int, JunctionSurfaces.Built>();
+            for (int n = 0; n < map.nodes.Length; n++)
+            {
+                string kind = JoKind(map, n);
+                if (kind == null) continue;
+                if (JunctionSurfaces.AtNode(n) != null) { JoFall("measured by hand"); continue; }
+                JunctionSurfaces.Built b = null; string why;
+                try { b = JoSolve(map, t, n, out why); }
+                catch (System.Exception ex) { why = "exception " + ex.GetType().Name; }
+                if (b == null) { JoFall(kind + ": " + why); continue; }
+                got.Add(b); at[n] = b;
+                if (kind == "T") JoTakenT++; else JoTakenX++;
+            }
+            // two rule junctions (or one and a fan) along one edge: their rows may not meet or cross on it
+            var drop = new HashSet<JunctionSurfaces.Built>();
+            foreach (var b in got)
+                foreach (var kv in b.rowOf)
+                {
+                    var e = map.edges[kv.Key]; int far = e.a == b.ownerNode ? e.b : e.a;
+                    float other = at.TryGetValue(far, out var ob) && ob.rowOf.TryGetValue(e.index, out float ro) ? ro : t.TrimAt(e, far);
+                    // the later node falls back (deterministic)
+                    if (kv.Value + other > e.length - 0.5f) drop.Add(ob != null && ob.ownerNode > b.ownerNode ? ob : b);
+                }
+            if (drop.Count > 0)
+            {
+                got.RemoveAll(drop.Contains);
+                foreach (var b in drop) { string k = JoKind(map, b.ownerNode); JoFall(k + ": its row meets the next junction's on a short edge"); if (k == "T") JoTakenT--; else JoTakenX--; }
+            }
+            JoMs = sw.Elapsed.TotalMilliseconds;
+            var s = new System.Text.StringBuilder();
+            s.Append($"[JOutline] PSX_CITY_JOUTLINE: {JoTakenT} T and {JoTakenX} crossings built from one outline by rule ({JoShrunk} with a kerb return shrunk to stand before the stop line); solved in {JoMs / 1000.0:0.0} s; left on the old builder:");
+            foreach (var kv in JoFallback) s.Append($" [{kv.Key}] {kv.Value};");
+            Debug.Log(s.ToString());
+            return got;
+        }
+
+        static readonly HashSet<int> joCluster = new HashSet<int>();
+
+        static JunctionSurfaces.Built JoSolve(CityMap map, Trims t, int n, out string why)
+        {
+            why = null;
+            var es = map.nodeEdges[n];
+            var arms = new List<CityMap.Edge>(4);
+            foreach (int ei in es) { var e = map.edges[ei]; if (e.a == e.b) { why = "a loop edge"; return null; } arms.Add(e); }
+            if (!t.patch[n]) { why = "no fan in the rule (a branch clipped to its host)"; return null; }
+            if (t.bulb != null && t.bulb[n]) { why = "a dead-end bulb"; return null; }
+            if (t.ClusterOfNode(n) != null) { why = "a cluster of nodes"; return null; }
+            if (LineModel.IsRefugeNode(n)) { why = "a refuge island"; return null; }
+            foreach (var e in arms)
+            {
+                if (e.link) { why = "a ramp or link arm"; return null; }
+                if (e.roundabout) { why = "a roundabout"; return null; }
+                if (e.oneway) { why = "a one-way arm (a divided road's carriageway)"; return null; }
+                if (e.bridge || e.tunnel) { why = "on a structure"; return null; }
+                if (t.BranchAt(e, n) >= 0) { why = "a clipped branch"; return null; }
+                if (t.TrimAt(e, n) <= 0.05f) { why = "an arm with no trim"; return null; }
+            }
+            if (FanOnStructure(map, t, n)) { why = "on a structure"; return null; }
+            if (RailNear(map.nodes[n], JoRailM)) { why = "a railway within 30 m"; return null; }
+            joCluster.Clear(); joCluster.Add(n);
+            JunctionSurfaces.BuildCluster(map, joCluster, null, (e, node) => e.a == node ? t.atA[e.index] : t.atB[e.index], out var oa, out var links, out var origin);
+            if (oa.Count != arms.Count) { why = "an arm too short to solve"; return null; }
+            JunctionOutline.Result r = null; bool shrunk = false;
+            for (int pass = 0; pass < 6; pass++)
+            {
+                r = JunctionOutline.Solve(oa, null, null, null);
+                if (r.refused != null) { why = "the solver refused (" + Short(r.refused) + ")"; return null; }
+                bool over = false;
+                for (int i = 0; i < r.arms.Count; i++)
+                {
+                    var e = map.edges[r.arms[i].id];
+                    float row = Mathf.Max(r.sR[i], r.sL[i]);
+                    if (row > t.TrimAt(e, n) + JoRowPastTrimM) { over = true; r.arms[i].radius *= 0.75f; }
+                }
+                if (!over) break;
+                shrunk = true;
+                if (pass == 5) { why = "no room for the kerb return before the stop line"; return null; }
+            }
+            foreach (var c in r.corners)
+                if (c.shape != "arc" && c.shape != "through" && c.shape != "through-taper") { why = "a corner the rule does not close (" + c.shape + ")"; return null; }
+            if (r.tris.Count < 3 || r.ringOuter.Count < 3) { why = "no fill"; return null; }
+            for (int i = 0; i < r.arms.Count; i++) if (Mathf.Abs(r.sR[i] - r.sL[i]) > 0.05f) { why = "a skew row"; return null; }
+            if (r.holes.Count > 0) { why = "an island"; return null; }
+            var b = new JunctionSurfaces.Built { name = "rule n" + n, rule = true, ownerNode = n, origin = origin, res = r, mainNode = n };
+            b.nodes.Add(n);
+            float widest = 0f;
+            for (int i = 0; i < r.arms.Count; i++)
+            {
+                b.rowOf[r.arms[i].id] = 0.5f * (r.sR[i] + r.sL[i]);
+                float w = (r.rowL[i] - r.rowR[i]).magnitude;
+                if (w > widest) { widest = w; b.mainEdge = r.arms[i].id; }
+            }
+            b.min = b.max = r.outline[0]; foreach (var q in r.outline) { b.min = Vector2.Min(b.min, q); b.max = Vector2.Max(b.max, q); }
+            if (shrunk) JoShrunk++;
+            return b;
+        }
+
+        static string Short(string s) { int k = s.IndexOfAny(new[] { ':', '(' }); return (k > 0 ? s.Substring(0, k) : s).Trim(); }
+
+        static bool RailNear(Vector2 p, float r)
+        {
+            var ways = CityRail.Ways; if (ways == null) return false;
+            foreach (var w in ways)
+            {
+                if (w == null || w.pts == null || w.bridge || w.tunnel || !w.Drawn) continue;
+                if (p.x < w.min.x - r || p.x > w.max.x + r || p.y < w.min.y - r || p.y > w.max.y + r) continue;
+                for (int k = 0; k + 1 < w.pts.Length; k++)
+                {
+                    var a = w.pts[k]; var ab = w.pts[k + 1] - a; float l2 = ab.sqrMagnitude;
+                    float tt = l2 > 1e-6f ? Mathf.Clamp01(Vector2.Dot(p - a, ab) / l2) : 0f;
+                    if ((a + ab * tt - p).sqrMagnitude < r * r) return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>THE OUTLINE'S OWN RING as the old builder's fan ring (FanCorners' contract): anticlockwise round the
+        /// node, per arm its two row corners adjacent (the early one flagged mouthNext: the row is the arm's mouth), the
+        /// kerb return's points between (arc: a curb return's point). On the fill's own boundary vertices (the row's
+        /// interior points left out), at the fill's own heights. Everything the old builder lays round a fan from its
+        /// ring - the corner walks, and the arms' walks asking how their corner is closed (CornerKindAt) - reads this.
+        /// False: not a rule junction (the old ring).</summary>
+        static bool JoRing(CityMap map, Trims trims, int n, Vector3 origin, List<FanCorner> corners)
+        {
+            if (!JOutlineOn || trims == null || trims.control == null) return false;
+            var b = JunctionSurfaces.AtNode(n);
+            if (b == null || !b.rule) return false;
+            var r = b.res; var ring = r.ringOuter; int m = ring.Count; int na = r.arms.Count;
+            int RowEnd(Vector2 q, out bool left)
+            {
+                left = false;
+                for (int i = 0; i < na; i++)
+                {
+                    if ((r.rowR[i] - q).sqrMagnitude < 1e-6f) return i;
+                    if ((r.rowL[i] - q).sqrMagnitude < 1e-6f) { left = true; return i; }
+                }
+                return -1;
+            }
+            bool OnRow(Vector2 q)
+            {
+                for (int i = 0; i < na; i++)
+                {
+                    var a = r.rowR[i]; var ab = r.rowL[i] - a; float l2 = ab.sqrMagnitude; if (l2 < 1e-6f) continue;
+                    float tt = Vector2.Dot(q - a, ab) / l2;
+                    if (tt > 1e-4f && tt < 1f - 1e-4f && (a + ab * tt - q).sqrMagnitude < 1e-6f) return true;
+                }
+                return false;
+            }
+            int start = -1;
+            for (int k = 0; k < m && start < 0; k++) { int ai = RowEnd(ring[k], out bool lf); if (ai >= 0 && !lf) start = k; }
+            if (start < 0) return false;
+            corners.Clear();
+            var np = map.nodes[n];
+            int curArm = -1;
+            // the free stretch's points (between an arm's left row end and the next arm's right row end)
+            var free = new List<Vector2>(16);
+            void Put(Vector2 local, int armI, bool left, bool mouthNext, bool arc)
+            {
+                var w = local + b.origin; var e = map.edges[r.arms[armI].id];
+                bool fwd = e.a == n;
+                int lateSide = fwd ? 1 : -1;
+                float y = r.HeightAt(local);
+                corners.Add(new FanCorner
+                {
+                    ang = Mathf.Atan2(w.y - np.y, w.x - np.x), pos = new Vector3(w.x - origin.x, y, w.y - origin.z),
+                    edge = e.index, side = left ? lateSide : -lateSide, yArm = y, mouthNext = mouthNext, extra = arc, node = n, arc = arc,
+                });
+            }
+            void Flush(int nextArm)
+            {
+                for (int q = 0; q < free.Count; q++)
+                {
+                    bool first = q < free.Count * 0.5f;
+                    Put(free[q], first ? curArm : nextArm, first, false, true);
+                }
+                free.Clear();
+            }
+            for (int s = 0; s < m; s++)
+            {
+                var q = ring[(start + s) % m];
+                int ai = RowEnd(q, out bool left);
+                if (ai >= 0)
+                {
+                    if (!left) { if (curArm >= 0) Flush(ai); Put(q, ai, false, true, false); }
+                    else { Put(q, ai, true, false, false); }
+                    curArm = ai;
+                    continue;
+                }
+                if (OnRow(q)) continue;
+                free.Add(q);
+            }
+            // the last stretch closes onto the first arm's right row end (the ring's first corner)
+            if (free.Count > 0) Flush(RowEnd(ring[start], out _));
+            return corners.Count >= 3;
+        }
+    }
+}

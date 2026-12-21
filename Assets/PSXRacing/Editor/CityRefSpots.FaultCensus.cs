@@ -812,7 +812,7 @@ namespace PSXRacing.EditorTools
             string dir = FcEnv("PSX_FC_DIR") ?? "fc", tag = FcEnv("PSX_FC_TAG") ?? "RUN", sample = FcEnv("PSX_FC_SAMPLE");
             Directory.CreateDirectory(dir);
             var go = new GameObject("~cityFCshots"); GameObject sunGo = null;
-            bool was = CityMeshes.OnePaveOn;
+            bool was = CityMeshes.OnePaveOn, wasJo = CityMeshes.JOutlineOn; bool abJo = FcEnv("PSX_FC_AB") == "joutline";   // (ROADS-2) PSX_FC_AB=joutline: A/B of PSX_CITY_JOUTLINE
             try
             {
                 var map = CityMap.Get(); PSXRacingBuilder.EnsureCityTextures();
@@ -829,7 +829,7 @@ namespace PSXRacing.EditorTools
                 if (pass == 1 && nightIds.Count == 0) break;
                 foreach (bool on in states)
                 {
-                    if (ab) { CityMeshes.OnePaveOn = on; CityMeshes.OnePaveReset(); }
+                    if (ab) { if (abJo) CityMeshes.JOutlineOn = on; else CityMeshes.OnePaveOn = on; CityMeshes.OnePaveReset(); }
                     string st = ab ? (on ? "_new" : "_old") : "";
                     {
                         if (pass == 1 && sunGo == null)
@@ -868,7 +868,7 @@ namespace PSXRacing.EditorTools
             finally
             {
                 nightSky = null; if (sunGo != null) UnityEngine.Object.DestroyImmediate(sunGo);
-                if (CityMeshes.OnePaveOn != was) { CityMeshes.OnePaveOn = was; CityMeshes.OnePaveReset(); }
+                if (CityMeshes.OnePaveOn != was || CityMeshes.JOutlineOn != wasJo) { CityMeshes.OnePaveOn = was; CityMeshes.JOutlineOn = wasJo; CityMeshes.OnePaveReset(); }
                 UnityEngine.Object.DestroyImmediate(go);
             }
             File.WriteAllText(Path.Combine(dir, "fcshots_" + tag + ".txt"), log.ToString());

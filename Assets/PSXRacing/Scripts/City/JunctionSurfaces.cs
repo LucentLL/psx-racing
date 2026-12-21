@@ -37,19 +37,36 @@ namespace PSXRacing.City
             /// through partner; the others end at the row (a turn lane whose exit the map lacks).</summary>
             public Dictionary<int, (int lo, int hi)> carried = new Dictionary<int, (int, int)>();
             public double ms;
+            /// <summary>(ROADS-2) Solved by RULE (CityMeshes.JoSolveAll: a T or a plain crossing), not from hand measures:
+            /// its stop lines, crosswalks and signals stay the rule's; its corner walks come from its own ring.</summary>
+            public bool rule;
             public bool Solved => res != null && res.refused == null;
             public Vector2 min, max;   // the outline's box, about origin
         }
 
         static CityMap forMap; static JunctionMeasures.Set forSet; static List<Built> all = new List<Built>(); static Dictionary<int, Built> byNode = new Dictionary<int, Built>();
         public static IReadOnlyList<Built> All => all;
-        public static void Reset() { forMap = null; all = new List<Built>(); byNode = new Dictionary<int, Built>(); }
+        public static void Reset() { forMap = null; rulesFor = null; all = new List<Built>(); byNode = new Dictionary<int, Built>(); }
+        /// <summary>(ROADS-2) The rule junctions are in for these trims.</summary>
+        public static bool RulesDone(object trims) => ReferenceEquals(rulesFor, trims);
+        static object rulesFor;
+        /// <summary>(ROADS-2) Adds the junctions solved by rule (a node a hand measure owns is never taken).</summary>
+        public static void AddRules(object trims, List<Built> list)
+        {
+            rulesFor = trims;
+            foreach (var b in list)
+            {
+                bool taken = false; foreach (int n in b.nodes) taken |= byNode.ContainsKey(n);
+                if (taken) continue;
+                all.Add(b); foreach (int n in b.nodes) byNode[n] = b;
+            }
+        }
 
         /// <summary>Is the node one of a junction the measures name (and, once the junctions are solved, one that solved)?
         /// For readers that run where nothing is solved (a baked tile's furniture).</summary>
         public static bool MeasuredNode(int n)
         {
-            if (forMap != null) return AtNode(n) != null;
+            if (forMap != null) { var bn = AtNode(n); return bn != null && !bn.rule; }   // (ROADS-2) a rule junction keeps the rule's marks
             var set = JunctionMeasures.Current;
             if (set == null) return false;
             foreach (var j in set.junctions) if (j.nodes.Contains(n)) return true;
@@ -137,7 +154,7 @@ namespace PSXRacing.City
         {
             var set = JunctionMeasures.Current;
             if (ReferenceEquals(forMap, map) && ReferenceEquals(forSet, set)) return all;
-            forMap = map; forSet = set; all = new List<Built>(); byNode = new Dictionary<int, Built>();
+            forMap = map; forSet = set; rulesFor = null; all = new List<Built>(); byNode = new Dictionary<int, Built>();
             if (set == null) return all;
             foreach (var jm in set.junctions)
             {
