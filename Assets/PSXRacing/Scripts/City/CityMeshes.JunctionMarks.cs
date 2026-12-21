@@ -83,7 +83,7 @@ namespace PSXRacing.City
         {
             if (!CityMeshes.DotMarksOn || mapNow == null) return BarM;
             int cls = mapNow.edges[a.edge].cls;
-            return cls >= 3 ? 0.6f : cls >= 2 ? 0.45f : 0.3f;
+            return cls >= 3 ? 0.6f : 0.45f;   // DOT-2: 0.3 m read thinner than the real local bars (n18230): 18 in below class 3
         }
 
         // ---- 5: dotted extension lines through a wide junction -------------------------
