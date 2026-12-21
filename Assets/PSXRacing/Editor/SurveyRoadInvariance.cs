@@ -23,6 +23,8 @@ namespace PSXRacing.EditorTools
     public static class SurveyRoadInvariance
     {
         const float Cell = 0.2f;
+        /// <summary>PSX_RI_FLAT: the least cos^2 of a face's tilt counted as paving (0.25: 60 degrees, the default; 0.97: 10 degrees - the driving surface only, not the skirts that run down to the land).</summary>
+        static float RiFlat => float.TryParse(Environment.GetEnvironmentVariable("PSX_RI_FLAT"), NumberStyles.Float, CultureInfo.InvariantCulture, out float v) ? v : 0.25f;
 
         sealed class Grid
         {
@@ -47,7 +49,7 @@ namespace PSXRacing.EditorTools
                 for (int i = 0; i + 2 < tr.Length; i += 3)
                 {
                     Vector3 A = vs[tr[i]], B = vs[tr[i + 1]], C = vs[tr[i + 2]];
-                    var n = Vector3.Cross(B - A, C - A); if (n.y <= 0f || n.y * n.y < 0.25f * n.sqrMagnitude) continue;
+                    var n = Vector3.Cross(B - A, C - A); if (n.y <= 0f || n.y * n.y < RiFlat * n.sqrMagnitude) continue;
                     float det = (B.x - A.x) * (C.z - A.z) - (C.x - A.x) * (B.z - A.z); if (Mathf.Abs(det) < 1e-10f) continue;
                     int i0 = Mathf.FloorToInt(Mathf.Min(A.x, Mathf.Min(B.x, C.x)) / Cell), i1 = Mathf.FloorToInt(Mathf.Max(A.x, Mathf.Max(B.x, C.x)) / Cell);
                     int j0 = Mathf.FloorToInt(Mathf.Min(A.z, Mathf.Min(B.z, C.z)) / Cell), j1 = Mathf.FloorToInt(Mathf.Max(A.z, Mathf.Max(B.z, C.z)) / Cell);
@@ -116,6 +118,61 @@ namespace PSXRacing.EditorTools
             }
             catch (Exception ex) { log.AppendLine("RK FAILED " + ex); code = 1; }
             finally { CityMeshes.SurveyWalksOn = was; CityMeshes.Curbs3Reset(); UnityEngine.Object.DestroyImmediate(go); }
+            File.WriteAllText(outPath, log.ToString());
+            if (Application.isBatchMode) EditorApplication.Exit(code);
+        }
+
+        // (round 5) WHO EMITS the moving paving: PSX_RI_PROV="x,z,r": the tile with (x, z) built OFF and ON with
+        // CityMeshes.ProvHook set; every bucket write with a vertex within r is recorded by its emitter (four frames).
+        static Vector2 provAt; static float provR; static Dictionary<string, int> provNow;
+        static void ProvRec(object bucket, List<int> tl, int t0)
+        {
+            var v = CityMeshes.ProvVerts(bucket); if (v == null || tl == null) return;
+            var o = CityMeshes.ProvTileOrigin; bool near = false;
+            for (int i = t0; i < tl.Count && !near; i++) { int vi = tl[i]; if (vi < 0 || vi >= v.Count) continue; var p = v[vi] + o; if ((new Vector2(p.x, p.z) - provAt).sqrMagnitude < provR * provR) near = true; }
+            if (!near) return;
+            var st = new System.Diagnostics.StackTrace(1, true); var sb = new StringBuilder(); int got = 0;
+            for (int i = 0; i < st.FrameCount && got < 5; i++)
+            {
+                var f = st.GetFrame(i); var m = f.GetMethod(); string tn = m?.DeclaringType?.Name ?? "";
+                if (tn == "Bucket") continue;
+                if (got > 0) sb.Append(" < ");
+                sb.Append(m?.Name ?? "?").Append(':').Append(f.GetFileLineNumber()); got++;
+            }
+            string k = sb.ToString(); provNow[k] = provNow.TryGetValue(k, out int c) ? c + (tl.Count - t0) / 3 : (tl.Count - t0) / 3;
+        }
+
+        public static void RunProv()
+        {
+            int code = 0; var inv = CultureInfo.InvariantCulture; var log = new StringBuilder();
+            string outPath = Environment.GetEnvironmentVariable("PSX_RI_OUT") ?? "prov.txt";
+            var go = new GameObject("~cityRP"); bool was = CityMeshes.SurveyWalksOn;
+            try
+            {
+                var map = CityMap.Get(); PSXRacingBuilder.EnsureCityTextures();
+                var world = go.AddComponent<CityWorld>(); world.EnsureRing(Vector3.zero, 0); world.DropAll();
+                var trims = world.NodeTrims; var noBld = new Dictionary<long, List<CityBuildings.B>>();
+                var q = (Environment.GetEnvironmentVariable("PSX_RI_PROV") ?? "8352.8,2172.8,3").Split(',');
+                provAt = new Vector2(float.Parse(q[0], inv), float.Parse(q[1], inv)); provR = float.Parse(q[2], inv);
+                int tx = Mathf.FloorToInt(provAt.x / CityMeshes.TileSize), tz = Mathf.FloorToInt(provAt.y / CityMeshes.TileSize);
+                var res = new Dictionary<string, int>[2];
+                for (int s = 0; s < 2; s++)
+                {
+                    CityMeshes.SurveyWalksOn = s == 1; CityMeshes.Curbs3Reset();
+                    provNow = res[s] = new Dictionary<string, int>(); CityMeshes.ProvHook = ProvRec;
+                    var tm = CityMeshes.Build(map, trims, noBld, tx, tz);
+                    CityMeshes.ProvHook = null;
+                }
+                log.AppendLine($"PROV tile {tx}_{tz} within {provR} m of ({provAt.x},{provAt.y}): emitter -> triangles OFF / ON");
+                var keys = new SortedSet<string>(res[0].Keys); keys.UnionWith(res[1].Keys);
+                foreach (var k in keys)
+                {
+                    res[0].TryGetValue(k, out int a); res[1].TryGetValue(k, out int b);
+                    log.AppendLine((a == b ? "  same " : "  DIFF ") + a + " / " + b + "  " + k);
+                }
+            }
+            catch (Exception ex) { log.AppendLine("PROV FAILED " + ex); code = 1; }
+            finally { CityMeshes.ProvHook = null; CityMeshes.SurveyWalksOn = was; CityMeshes.Curbs3Reset(); UnityEngine.Object.DestroyImmediate(go); }
             File.WriteAllText(outPath, log.ToString());
             if (Application.isBatchMode) EditorApplication.Exit(code);
         }
