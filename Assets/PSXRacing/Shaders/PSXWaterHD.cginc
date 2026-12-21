@@ -64,6 +64,7 @@ float4 _WaterLook;           // x ripple tile m, y ripple strength, z foam gain,
 float4 _PSXWaterTier;        // x frame + depth copies, y screen-space mirror, z third octave (WaterLook.cs)
 float4 _PSXWaterWind;        // xy wind toward (world xz, unit), z speed m/s at the surface, w the sky's clear share 0..1
 float _PSXWaterRain;         // 0..1 how hard rain is falling on it
+float _PSXWaterRiver2;       // (water-1221) 1 = a river's white water in streaks behind the rocks (LAB "river2")
 float _PSXWaterDebug;        // tools: 1 = r copies on, g mirror hit, b depth/10 m
 float4 _PSXDistHaze;         // PSX/Lit's distant haze (the lit city at dusk and night): x amount, y start m, z 1/scale m
 sampler2D_float _PSXWaterDepth;        // the depth attachment after the sky (SpeedBlurFeature.WaterDepthPass; no water in it)
@@ -91,6 +92,11 @@ sampler2D _CameraOpaqueTexture;        // URP's copy of the frame after the sky 
 // surface of a boulder-bed mountain river runs faster than its mean, and the
 // Rocky Broad's gorge (2-4 % grade) runs 1.5-2.7 m/s by Manning's: this gain.
 #define HD_RIVER_FLOW      1.5
+// River 2 (water-1221): the white-water streaks' size (x long, y across; z, w a finer second reading), m, the
+// share of the field's range a full rapid whitens, and that field's low and high (two readings mixed)
+#define HD_R2_STREAK_M     float4(16.0, 3.0, 6.5, 1.6)
+#define HD_R2_COVER        0.55
+#define HD_R2_N            float2(0.35, 0.95)   // (the two readings' mix: 25 % under 0.35, 1 % over 0.91)
 #define HD_REFRACT_M       0.35     // how far the ripples bend the bed (screen share x metres)
 #define HD_SHORE_SOFT_M    0.06     // the waterline melts into the ground over this depth
 #define HD_FOAM_M          0.55     // shore foam reaches this deep
@@ -180,6 +186,8 @@ v2f_hd vertHD(appdata_hd v)
     // 0.3 m outside the water (depth <= 0). It used to read as a grey veil
     // over half the Rocky Broad with a white ribbon down both banks.
     float white = has * smoothstep(0.35, 0.9, v.color.b) * saturate(depthM / 0.6);
+    // (river 2: the whole white-water share; the fragment breaks it into streaks)
+    if (_PSXWaterRiver2 > 0.5) white = has * saturate(v.color.b * 1.15) * saturate(depthM / 0.5);
     float2 flow = has > 0.5 ? v.flow : float2(0.0, 0.0);
 
     float t = _Time.y;
@@ -449,6 +457,23 @@ fixed4 fragHD(v2f_hd i) : SV_Target
     bool scene = _PSXWaterTier.x > 0.5;
     float rainK = saturate(_PSXWaterRain);
     float clearSky = saturate(_PSXWaterWind.w);
+
+    // RIVER 2 (water-1221; the owner: the new water "not the river next to the road in Bat Cave/Chimney Rock"):
+    // a mountain river's white water is streaks and patches behind its rocks and riffles, carried down the flow,
+    // with clear running water between them - not one sheet across the rapids' width. The vertex passes the mesh's
+    // whole white-water share (not only the rapids'); here it becomes the cover of a streak field read in the
+    // flow's own frame (long down it, narrow across), moving at the surface speed.
+    if (_PSXWaterRiver2 > 0.5 && moving > 0.01 && white > 0.001)
+    {
+        float2 fd = flowSpd > 1e-3 ? flowMs / flowSpd : float2(1.0, 0.0);
+        float2 fq = float2(dot(i.wpos.xz, fd), dot(i.wpos.xz, float2(-fd.y, fd.x)));
+        float n1 = tex2D(_RippleTex, float2((fq.x - t * flowSpd) / HD_R2_STREAK_M.x, fq.y / HD_R2_STREAK_M.y)).a;
+        float n2 = tex2D(_RippleTex, float2((fq.x - t * flowSpd * 0.8) / HD_R2_STREAK_M.z, fq.y / HD_R2_STREAK_M.w + 0.37)).a;
+        float n = n1 * 0.6 + n2 * 0.4;
+        float thr = lerp(HD_R2_N.y, HD_R2_N.x, white * HD_R2_COVER);   // none whiter than the field's top at no white water
+        float m = smoothstep(thr - 0.05, thr + 0.05, n);
+        white = saturate(m * (0.5 + 0.5 * white));
+    }
 
     // the frame's own axes on the ground (item 16): the screen's right, and the
     // way that is "up the screen" (away from the eye) - a world x,z direction

@@ -187,6 +187,27 @@ namespace PSXRacing
                 look = "CAR REFLECT at 10 to 60 FPS: the game runs faster in the city; the world in the paint updates a little less often when frames are slow. No change at AUTO or FULL.",
                 env = new[] { "PSX_REFLBUDGET" }, members = new[] { "ViewRatePrefs.FrameFirst" },
             });
+            // water-1221 (owner 12-21: "the new water assets are only used on Lake Lure ... New water assets/physics not
+            // used in Charlotte or beach maps")
+            Register(new LabRow
+            {
+                id = "waterphys", group = LabGroup.World, name = "WATER: ONE PHYSICS", when = LabWhen.Now,
+                look = "Drive into Lake Lure, the Rocky Broad, a Charlotte creek or pond, or the Bogue sea: the tyres wade and drag, deep water lifts and slows the car, running water pushes it downstream; IN THE WATER everywhere. OLD: only the coast's sea counted.",
+                env = new[] { "PSX_WATERPHYS" }, members = new[] { "WaterBodies.PhysicsOn" },
+            });
+            Register(new LabRow
+            {
+                id = "seahd", group = LabGroup.World, name = "BEACH: HD WATER", when = LabWhen.Now, pcOnly = true,
+                look = "Bogue Banks (Emerald Isle, the bridges): the ocean and the sound drawn with the HD water of Lake Lure - surf line, wet sand, mirrored sky. OLD: the classic sea.",
+                env = new[] { "PSX_WATER_HD_SEA" }, members = new[] { "WaterLook.SeaOn" }, def = () => WaterLook.SeaDefault,
+                apply = () => WaterLook.Refresh(false),
+            });
+            Register(new LabRow
+            {
+                id = "river2", group = LabGroup.World, name = "RIVER: WHITE WATER AT THE ROCKS", when = LabWhen.Now, pcOnly = true,
+                look = "The Rocky Broad beside US 64/74A (Chimney Rock to Bat Cave): clear running water with white water in streaks behind the rocks and riffles. OLD: a white sheet over the rapids' whole width.",
+                env = new[] { "PSX_WATER_RIVER2" }, members = new[] { "WaterLook.River2" }, def = () => WaterLook.River2Default,
+            });
             // round LIFE-1219 (owner's slides 5, 11 and 7 of 2026-12-19)
             Register(new LabRow
             {

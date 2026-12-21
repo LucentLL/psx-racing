@@ -397,6 +397,9 @@ namespace PSXRacing.EditorTools
             go.AddComponent<MeshRenderer>().sharedMaterial = mat;
             go.isStatic = true;
             // NO COLLIDER, as the sea: a car over the rail ends up in the water and StuckRecovery brings it back.
+            // (water-1221) its surface for the shared water physics (WaterBodies): built here from the mesh, serialized
+            // with the scene (a player's static batching leaves no mesh to read). 3 m cells on the river, 4 m on the lake.
+            go.AddComponent<WaterSurface>().Build(mesh, go.transform.localToWorldMatrix, name.StartsWith("River") ? 3f : 4f);
         }
 
         static byte DepthRed(float d) => (byte)Mathf.RoundToInt(Mathf.Clamp01(0.5f + d / (2f * SeaDepthRangeM)) * 255f);
