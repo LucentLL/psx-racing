@@ -373,24 +373,6 @@ namespace PSXRacing.EditorTools
                     var q = p; q.name = p.name + "_hdr2";
                     ShootDrive(cam, q, hour, false, true, hour == "NOON", car, globals, sun, path, def);
                 }
-                // LAB cityflow: the tiles' water given depth and flow, as a play load does with the row NEW
-                var shares = new List<string>();
-                foreach (var r in waters)
-                {
-                    var mf = r.GetComponent<MeshFilter>();
-                    if (mf != null && mf.sharedMesh != null && mf.sharedMesh.isReadable) shares.Add($"{WaterBodies.CityWaterContract(mf.sharedMesh) * 100f:0}%");
-                }
-                W1221Note($"  cityflow: running share of each tile's water triangles: {string.Join(", ", shares)}");
-                foreach (var s in surfs) WaterBodies.Remove(s);
-                foreach (var r in waters) { var ws = r.GetComponent<WaterSurface>(); if (ws != null) Object.DestroyImmediate(ws); }
-                surfs = W1221Surfaces(waters, r => 2f);
-                int flowing = 0; foreach (var s in surfs) if (s.flow != null) flowing++;
-                W1221Note($"  cityflow: {flowing} of {surfs.Count} tile surfaces carry a flow for the physics");
-                foreach (var hour in new[] { "NOON", "SUNSET" })
-                {
-                    var q = p; q.name = p.name + "_hdr2";
-                    ShootDrive(cam, q, hour, false, true, hour == "NOON", car, globals, sun, path, def);
-                }
                 foreach (var s in surfs) WaterBodies.Remove(s);
             }
             W1221Flush();
