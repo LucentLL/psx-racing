@@ -397,6 +397,40 @@ namespace PSXRacing.EditorTools
             go.AddComponent<MeshRenderer>().sharedMaterial = mat;
             go.isStatic = true;
             // NO COLLIDER, as the sea: a car over the rail ends up in the water and StuckRecovery brings it back.
+            // (water-1221) its surface for the shared water physics (WaterBodies): built here from the mesh, serialized
+            // with the scene (a player's static batching leaves no mesh to read). 3 m cells on the river, 4 m on the lake.
+            go.AddComponent<WaterSurface>().Build(mesh, go.transform.localToWorldMatrix, name.StartsWith("River") ? 3f : 4f);
+        }
+
+        /// <summary>
+        /// (water-1221; the owner: "New water assets ... not used in ... beach maps") THE COAST'S SEA MATERIALS AS
+        /// THE BUILDER MAKES THEM. The committed Materials/&lt;venue&gt;_Sea.mat of the three Bogue Banks venues still
+        /// named PSX/Lit (written 2026-08, before the sea was PSX/Water): every checkout or sandbox mirror put that
+        /// back, and a scene reusing it drew the sea with the land's shader - no HD water, whatever the switches
+        /// said. This writes them again through MakeWaterMat with each venue's own theme, to be committed.
+        /// -executeMethod PSXRacing.EditorTools.PSXRacingBuilder.RemakeSeaMaterials
+        /// </summary>
+        public static void RemakeSeaMaterials()
+        {
+            var keepTrack = track; var keepTheme = theme;
+            try
+            {
+                foreach (var def in TrackCatalog.Scened)
+                {
+                    if (def == null || !def.stage) continue;
+                    TrackCatalog.EnsureStage(def);   // (stageWaterY is read lazily from the stage bake)
+                    if (def.stageWaterY <= 0f) continue;
+                    track = def; theme = ThemeFor(def);
+                    if (string.IsNullOrEmpty(theme.water)) continue;
+                    var m = MakeWaterMat(MeshPrefix + "Sea", theme.water, string.IsNullOrEmpty(theme.waterDeep) ? theme.water : theme.waterDeep);
+                    Debug.Log($"[RemakeSeaMaterials] {m.name}: {m.shader.name}, ocean {m.GetFloat("_OceanWaves")}, wave dir {m.GetVector("_WaveDir")}");
+                }
+                // Charlotte's too: the committed CityWater.mat also still named PSX/Lit
+                var cw = CityWaterMat();
+                Debug.Log($"[RemakeSeaMaterials] {cw.name}: {cw.shader.name}");
+                AssetDatabase.SaveAssets();
+            }
+            finally { track = keepTrack; theme = keepTheme; }
         }
 
         static byte DepthRed(float d) => (byte)Mathf.RoundToInt(Mathf.Clamp01(0.5f + d / (2f * SeaDepthRangeM)) * 255f);

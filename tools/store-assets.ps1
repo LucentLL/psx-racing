@@ -327,7 +327,15 @@ $wanted = @(
          @("0236eb1302b6f4443af8da9f6ac789db", "NMForest/Ground/T_ground_beech_forest_leaves_01_snow_N.png"),
          # (winter 12-03, agent "winter2") the snow weather's floor: the pack's "Snow and Ice" snow, colour and normal
          @("7a93d017a31ec864fb39894393f46f5b", "NMForest/Ground/T_snow_01_BC.png"),
-         @("c9823dd1f52f3ad45a38260815b7dcfa", "NMForest/Ground/T_snow_01_N.png")) },
+         @("c9823dd1f52f3ad45a38260815b7dcfa", "NMForest/Ground/T_snow_01_N.png"),
+         # (snow 12-21, agent "snow") SNOW HD: every snowy ground in the game (Charlotte, the coast, the circuits and
+         # every stage) wears the pack's "Snow and Ice" terrain snow at runtime (Scripts/SnowHD.cs, LAB "snowhd").
+         # The no-tracks sets the pack's own winter terrain paints with (Terrain_Layer4_Snow / _Snow_Deep, 2 m tile);
+         # loaded through Resources, so they sit under a Resources folder. Import capped at 2048 by SnowHDImport.
+         @("56f373275d5a6f045bd6eef70349cdc0", "SnowHD/Resources/SnowHD/T_snow_01_noT_BC.png"),
+         @("fafac500a8462e244823000b77296166", "SnowHD/Resources/SnowHD/T_snow_01_noT_N.png"),
+         @("8bcf24fdcabed4d4e82264e69d4302f8", "SnowHD/Resources/SnowHD/T_snow_02_noT_BC.png"),
+         @("5d030ae78ce7c8149a3b1535f8a19e48", "SnowHD/Resources/SnowHD/T_snow_02_noT_N.png")) },
     # THE MOUNTAIN PINES (2026-11-30, agent "firs"): NatureManufacture Mountain Environment, the eastern white pine
     # double of the conifers-as-models switch (PSX_CONIFER_MODELS=pine) and the tall pine snag. Only the forms the
     # switch uses (young 00_B / 00_C, mature 08 / 09, edge 07, dead 10), the needle atlas and their trunks.
