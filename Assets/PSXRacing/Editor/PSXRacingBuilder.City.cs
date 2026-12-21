@@ -228,6 +228,7 @@ namespace PSXRacing.EditorTools
                                    kit.MaterialFor(CityMeshes.Slot.Ground), Color.white, "grass");
             RegisterSeasonalGround("CityBank", CityBankTexPath, kit.bank, CityBankTint, "bank");
             PiedmontGround();   // (plants-1217) Codex's Piedmont tile on the city's grass, where it passed
+            CityLawnHD();       // (grass-1221) the owner's photographed lawn at real size (LAB citylawn)
         }
 
         /// <summary><see cref="RegisterCitySeasonal"/>'s entries, as a city
@@ -657,6 +658,14 @@ namespace PSXRacing.EditorTools
             m[(int)CityMeshes.Slot.FacadeHouse] = WithNightWindows(
                 MakeMat("CityFacadeHouse", CityTexDir + "/city_facade_house.png"), "city_facade_house_night.png");
             if (m[(int)CityMeshes.Slot.FacadeHouse] != null && m[(int)CityMeshes.Slot.FacadeHouse].HasProperty("_HouseTint")) m[(int)CityMeshes.Slot.FacadeHouse].SetFloat("_HouseTint", 1f);   // HOUSE WALLS: the siding's colour
+            // SMALL BUILDINGS 2 (CityMeshes.SmallBldg2.cs): lap siding, trim, sashes and doors at PS3-PS4
+            // density (tools/city/house_detail_atlas.py); only PSX_CITY_SMALLBLDG2=1 tiles draw with it
+            m[(int)CityMeshes.Slot.HouseDetail] = WithNightWindows(
+                MakeMat("CityHouseDetail", CityTexDir + "/city_house_detail.png"), "city_house_detail_night.png");
+            if (m[(int)CityMeshes.Slot.HouseDetail] != null && m[(int)CityMeshes.Slot.HouseDetail].HasProperty("_HouseTint")) m[(int)CityMeshes.Slot.HouseDetail].SetFloat("_HouseTint", 1f);
+            m[(int)CityMeshes.Slot.HouseShingle] = WithNightWindows(
+                MakeMat("CityHouseShingle", CityTexDir + "/city_house_shingle.png", affine: 0f), null);
+            if (m[(int)CityMeshes.Slot.HouseShingle] != null && m[(int)CityMeshes.Slot.HouseShingle].HasProperty("_HouseTint")) m[(int)CityMeshes.Slot.HouseShingle].SetFloat("_HouseTint", 2f);   // the shingle tones (alpha-marked vertices)
             m[(int)CityMeshes.Slot.RoofTiles] = WithNightWindows(
                 MakeMat("CityRoofTiles", CityTexDir + "/city_roof_tiles.jpg", affine: 0f), null);
             // (set AFTER the material is made: set before, it landed on nothing and the shingle tones never showed)

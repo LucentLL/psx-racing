@@ -792,6 +792,14 @@ namespace PSXRacing.EditorTools
                 CityMeshes.SurveyPatchOn = true; CityMeshes.OnePaveReset(); code |= FcCensusOnce("NEW");
                 CityMeshes.SurveyPatchOn = was; CityMeshes.OnePaveReset();
             }
+            else if (FcEnv("PSX_FC_AB") == "linefix")
+            {
+                // (LINEFIX-1221) PSX_FC_AB=linefix: OLD (PSX_CITY_LINEFIX off) then NEW (on) in one editor
+                bool was = CityMeshes.LineFixOn;
+                CityMeshes.LineFixOn = false; CityMeshes.OnePaveReset(); code = FcCensusOnce("OLD");
+                CityMeshes.LineFixOn = true; CityMeshes.OnePaveReset(); code |= FcCensusOnce("NEW");
+                CityMeshes.LineFixOn = was; CityMeshes.OnePaveReset();
+            }
             else code = FcCensusOnce(null);
             if (Application.isBatchMode) EditorApplication.Exit(code);
         }
@@ -828,7 +836,7 @@ namespace PSXRacing.EditorTools
                     }
                     log.AppendLine(string.Format(inv, "  JOINT CHECK: {0} joints with f2 in NEW and not in OLD: {1} where an asphalt road meets a concrete one, {2} more where a deck meets the ground, {3} neither:{4}", nNew, conc, deck, neither, sb));
                 }
-                log.AppendLine($"FAULT CENSUS {DateTime.Now:yyyy-MM-dd HH:mm} tag {tag}{sfx}; PSX_CITY_ONEPAVE {(CityMeshes.OnePaveOn ? "ON" : "OFF")}; graph {map.graphHash:x8}; {places.Count} places: " + string.Join(", ", places.GroupBy(p => p.kind).OrderByDescending(g => g.Count()).Select(g => g.Count() + " " + g.Key)));
+                log.AppendLine($"FAULT CENSUS {DateTime.Now:yyyy-MM-dd HH:mm} tag {tag}{sfx}; PSX_CITY_ONEPAVE {(CityMeshes.OnePaveOn ? "ON" : "OFF")}; PSX_CITY_LINEFIX {(CityMeshes.LineFixOn ? "ON" : "OFF")}; graph {map.graphHash:x8}; {places.Count} places: " + string.Join(", ", places.GroupBy(p => p.kind).OrderByDescending(g => g.Count()).Select(g => g.Count() + " " + g.Key)));
                 if (FcEnv("PSX_FC_LIST") != null)
                 {
                     var sb = new StringBuilder("id\tkind\tnode\tx\tz\tr\tarms\n");
@@ -909,6 +917,7 @@ namespace PSXRacing.EditorTools
                 log.AppendLine(string.Format(inv, "  {0} places judged, {1} tiles built ({2:0} s building, {3:0} s judging; whole pass judged {4:0.0} ms a place), total {5:0} s", done, built, buildMs / 1000.0, (judgeMs - buildMs) / 1000.0, done > 0 ? (judgeMs - buildMs) / done : 0.0, clock.Elapsed.TotalSeconds));
                 foreach (var kv in fcTex.OrderBy(k => k.Key)) if (kv.Value.white + kv.Value.yellow > 0 || kv.Value.w > 1) log.AppendLine($"  slot {kv.Key}: texture {kv.Value.w}x{kv.Value.h}, {kv.Value.white} white and {kv.Value.yellow} yellow texels");
                 log.AppendLine(string.Format(inv, "  the seam weld (PSX_CITY_ONEPAVE): {0} tiles, {1} vertices moved onto another, {2} triangles split, {3} vertices added, {4:0.0} ms a tile", CityMeshes.OpTiles, CityMeshes.OpTotalSnapped, CityMeshes.OpTotalSplits, CityMeshes.OpTotalNewVerts, CityMeshes.OpTiles > 0 ? CityMeshes.OpTotalMs / CityMeshes.OpTiles : 0.0) + string.Format(inv, "; clipped-branch spans in their host's surface {0}, sections of a clipped two-way branch left unpainted {1}", CityMeshes.OpBranchSpans, CityMeshes.OpBranchNoLines));
+                log.AppendLine(string.Format(inv, "  (LINEFIX) pavement bands mapped clear of paint {0}, identity runs held clear {1} (since the editor started); edges whose asphalt age the joint rule changed {2}; edges the marking-run rule paints {3}, leaves unpainted {4}; strips given the widest band {5}; identity-run ends cut off a paint column {6}; country-section edge lines kept {7}; spans whose edge line runs on to the curb {8}", CityMeshes.LineFixBands, CityMeshes.LineFixIdent, CityMeshes.LineFixAgeEdges, CityMeshes.LineFixMarkOn1, CityMeshes.LineFixMarkOff1, CityMeshes.LineFixWide, CityMeshes.LineFixIdentEnds, CityMeshes.LineFixRuralEdges, CityMeshes.LineFixCurbStart));
                 if (fcDump != null) File.WriteAllText(Path.Combine(dir, "fc_dump_" + tag + sfx + ".txt"), fcDump.ToString());
             {
                 var bsb = new StringBuilder("bleed cells by slot\n"); foreach (var kv in fcBleedSlot.OrderByDescending(k => k.Value)) bsb.Append(kv.Key).Append('\t').Append(FcSlotLabel(kv.Key)).Append('\t').Append(kv.Value).Append('\n');
@@ -938,10 +947,19 @@ namespace PSXRacing.EditorTools
             string dir = FcEnv("PSX_FC_DIR") ?? "fc", tag = FcEnv("PSX_FC_TAG") ?? "RUN", sample = FcEnv("PSX_FC_SAMPLE");
             Directory.CreateDirectory(dir);
             var go = new GameObject("~cityFCshots"); GameObject sunGo = null;
-            bool was = CityMeshes.OnePaveOn, wasJo = CityMeshes.JOutlineOn; bool abJo = FcEnv("PSX_FC_AB") == "joutline";   // (ROADS-2) PSX_FC_AB=joutline: A/B of PSX_CITY_JOUTLINE
+            bool was = CityMeshes.OnePaveOn, wasJo = CityMeshes.JOutlineOn, wasLf = CityMeshes.LineFixOn; bool abJo = FcEnv("PSX_FC_AB") == "joutline", abLf = FcEnv("PSX_FC_AB") == "linefix";   // (ROADS-2) PSX_FC_AB=joutline: A/B of PSX_CITY_JOUTLINE
             try
             {
                 var map = CityMap.Get(); PSXRacingBuilder.EnsureCityTextures();
+                // (LINEFIX-1221) PSX_FC_HD=1: the PC picture (the HD sets imported as the PC build does, the road base and its paint
+                // mask on the city's road materials), stamped after every ring is built
+                bool hd = FcEnv("PSX_FC_HD") == "1";
+                if (hd)
+                {
+                    Environment.SetEnvironmentVariable("PSX_HD", "1"); TexturePrefs.Enhanced = true;
+                    string herr = TextureHDTool.Import(out int hsets); TextureHD.ResetMap();
+                    log.AppendLine("HD import: " + (herr ?? hsets + " sets"));
+                }
                 var world = go.AddComponent<CityWorld>(); world.EnsureRing(Vector3.zero, 0); world.DropAll();
                 var byId = FcPlaces(map).ToDictionary(p => p.id);
                 var want = new List<FcPlace>();
@@ -958,7 +976,7 @@ namespace PSXRacing.EditorTools
                 if (pass == 2 && sunGo != null) { var g2 = sunGo.GetComponent<PSXGlobals>(); g2.wetness = 1f; g2.wetPatchOn = 1f; g2.wetWater = 1f; g2.wetDamp = 1f; g2.Apply(); }
                 foreach (bool on in states)
                 {
-                    if (ab) { if (abJo) CityMeshes.JOutlineOn = on; else CityMeshes.OnePaveOn = on; CityMeshes.OnePaveReset(); }
+                    if (ab) { if (abLf) CityMeshes.LineFixOn = on; else if (abJo) CityMeshes.JOutlineOn = on; else CityMeshes.OnePaveOn = on; CityMeshes.OnePaveReset(); }
                     string st = ab ? (on ? "_new" : "_old") : "";
                     {
                         if (pass == 1 && sunGo == null)
@@ -981,6 +999,7 @@ namespace PSXRacing.EditorTools
                             ep += right * (e.oneway ? 0f : arm.half * 0.45f);
                             var eye = new Vector3(ep.x, e.YAt(sAt) + 1.15f, ep.y); var look = new Vector3(pl.p.x, pl.y + 0.2f, pl.p.y);
                             world.EnsureRing(new Vector3(pl.p.x, 0f, pl.p.y), 1);
+                            if (hd) log.AppendLine("  HD stamped " + PSXTexDecode.StampAll() + " materials, HD live " + TextureHD.Applied);
                             if (pass >= 1) { NightGlow.PreviewAll(true); sunGo.GetComponent<PSXGlobals>().Apply(); }
                             string stem = pl.id + st + (pass == 1 ? "_night" : pass == 2 ? "_rain" : "");
                             Shoot(dir, stem + "_eye", eye, Quaternion.LookRotation(look - eye), 0f, 1280, 720);
@@ -998,7 +1017,7 @@ namespace PSXRacing.EditorTools
             finally
             {
                 nightSky = null; if (sunGo != null) UnityEngine.Object.DestroyImmediate(sunGo);
-                if (CityMeshes.OnePaveOn != was || CityMeshes.JOutlineOn != wasJo) { CityMeshes.OnePaveOn = was; CityMeshes.JOutlineOn = wasJo; CityMeshes.OnePaveReset(); }
+                if (CityMeshes.OnePaveOn != was || CityMeshes.JOutlineOn != wasJo || CityMeshes.LineFixOn != wasLf) { CityMeshes.OnePaveOn = was; CityMeshes.JOutlineOn = wasJo; CityMeshes.LineFixOn = wasLf; CityMeshes.OnePaveReset(); }
                 UnityEngine.Object.DestroyImmediate(go);
             }
             File.WriteAllText(Path.Combine(dir, "fcshots_" + tag + ".txt"), log.ToString());

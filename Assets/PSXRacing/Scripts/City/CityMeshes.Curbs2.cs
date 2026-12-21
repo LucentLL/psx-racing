@@ -281,7 +281,7 @@ namespace PSXRacing.City
                 if (Curbs3On && f == 0 && !CityHouses.BoundTo(map)) return 0;   // (curbs 3) not known before a tile build binds the buildings
                 c = (sbyte)(f + 1);
             }
-            return c - 1;
+            return LfNoEdge(map, e, c - 1);   // (LINEFIX-1221) a road the walk plan builds with no curb keeps its edge lines
         }
 
         /// <summary>A corner's class at a node: rolled only where every walk street there is.</summary>
