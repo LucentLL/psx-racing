@@ -401,7 +401,15 @@ namespace PSXRacing.City
                 if (SpSegX(arms[i].R[k], arms[i].L[k], arms[j].R[k], arms[j].L[k])) { why = "a shared pair's ribbons overlap at their rows"; return null; }
                 // (PATCH-3) their ribbons must meet at the rows: a gap between them leaves an unpaved wedge beyond the rows where
                 // the survey has pavement (n13927, n13012: the census's gaps)
-                if ((arms[i].L[k] - arms[j].R[k]).magnitude > 0.5f) { why = "a shared pair's ribbons part at their rows (an unpaved wedge beyond)"; return null; }
+                if ((arms[i].L[k] - arms[j].R[k]).magnitude > 0.5f)
+                {
+                    // ...where the survey paves the wedge (a gore paved to its nose; a divided road's grass median is not a gap)
+                    var mid = 0.5f * (arms[i].L[k] + arms[j].R[k]);
+                    var outw = ((arms[i].C[Mathf.Min(k + 4, arms[i].C.Count - 1)] - arms[i].C[k]) + (arms[j].C[Mathf.Min(k + 4, arms[j].C.Count - 1)] - arms[j].C[k])).normalized;
+                    var q = mid + outw * 2f;
+                    bool paved = JunctionOutline.InPoly(outer, q); for (int r = 1; r < rings.Count && paved; r++) if (JunctionOutline.InPoly(rings[r], q)) paved = false;
+                    if (paved) { why = "a shared pair's ribbons part at their rows over surveyed pavement (an unpaved wedge beyond)"; return null; }
+                }
             }
             bool clearMemoOk(int i, int k) => hl[i][k].ok && hr[i][k].ok && Clear(i, k);
             for (int i = 0; i < na; i++) if (edgeRow[i]) SpAtEdge++;
