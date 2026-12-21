@@ -646,7 +646,7 @@ namespace PSXRacing.City
                         int o = e.a == n ? e.b : e.a;
                         if (inCluster[o] == root) continue;
                         arms++;
-                        bool armOk = DotArmWalks(map, e) || (!warrant && tier == CityTier.T1);
+                        bool armOk = DotArmWalks(map, e, n) || (!warrant && tier == CityTier.T1);
                         bool cw = walks && CrosswalkFits(map, trims, e, n) && armOk;
                         // DOT-2: an arm too short for the 10 ft crosswalk takes the 6 ft one (MUTCD 3B.18 minimum)
                         float cwWide = CrossWideM;

@@ -219,19 +219,24 @@ namespace PSXRacing.EditorTools
         static void Census1c(CityMap map, StringBuilder log, IFormatProvider inv)
         {
             var trims = CityMeshes.ComputeTrims(map);
-            int cwEnds = 0, cwNoWalk = 0, cwNoWalkOff = 0; var cwList = new List<string>();
-            foreach (var c in CitySignals.Crosswalks(map, trims))
+            // (INTEG-1221) each state's OWN crosswalks (DOT lays them only where the arm has a walk now): ends on no walk
+            int cwEnds = 0, cwNoWalk = 0, cwNoWalkOff = 0, cwEndsOff = 0; var cwList = new List<string>();
+            bool wasOn = CityMeshes.SurveyWalksOn;
+            for (int st = 0; st < 2; st++)
             {
-                var e = map.edges[c.edge];
-                for (int side = -1; side <= 1; side += 2)
+                CityMeshes.SurveyWalksOn = st == 1 ? wasOn : false; CityMeshes.Curbs3Reset(); CitySignals.DotReset();
+                foreach (var c in CitySignals.Crosswalks(map, trims))
                 {
-                    cwEnds++;
-                    if (CityMeshes.PlannedWalkW(map, e, side, c.sNear) < 1f) cwNoWalk++;
-                    bool was = CityMeshes.SurveyWalksOn; CityMeshes.SurveyWalksOn = false; CityMeshes.Curbs3Reset();
-                    if (CityMeshes.PlannedWalkW(map, e, side, c.sNear) < 1f) cwNoWalkOff++;
-                    CityMeshes.SurveyWalksOn = was; CityMeshes.Curbs3Reset();
+                    var e = map.edges[c.edge];
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        bool no = CityMeshes.PlannedWalkW(map, e, side, c.sNear) < 1f;
+                        if (st == 1) { cwEnds++; if (no) cwNoWalk++; } else { cwEndsOff++; if (no) cwNoWalkOff++; }
+                    }
                 }
             }
+            CityMeshes.SurveyWalksOn = wasOn; CityMeshes.Curbs3Reset(); CitySignals.DotReset();
+            log.AppendLine(string.Format(inv, "  crosswalk ends: OFF {0} of which {1} on no walk; ON {2} of which {3} on no walk", cwEndsOff, cwNoWalkOff, cwEnds, cwNoWalk));
             int trees = 0, treesNoWalk = 0, treesNoWalkOff = 0; double mainNoWalkM = 0, mainM = 0, mainNoWalkOffM = 0;
             foreach (var e in map.edges)
             {

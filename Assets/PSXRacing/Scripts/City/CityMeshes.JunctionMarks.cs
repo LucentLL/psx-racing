@@ -51,7 +51,7 @@ namespace PSXRacing.City
             if (!trims.patch[n] || trims.TrimAt(e, n) < 0.5f) return "no patch / mouth at the node (trim " + trims.TrimAt(e, n).ToString("0.0") + ")";
             float rib = e.length - trims.atA[e.index] - trims.atB[e.index];
             if (rib < CrossStopBackM + 2f) return "ribbon " + rib.ToString("0.0") + " m, under " + (CrossStopBackM + 2f).ToString("0.0");
-            if (!CityMeshes.WalkEdge(map, e)) return "no walk on either side";
+            if (!ArmWalksNow(map, e, n)) return "no walk on either side at the mouth (the walk plan)";
             return "";
         }
 
@@ -63,7 +63,17 @@ namespace PSXRacing.City
             CrosswalksOn && (CityMeshes.DotMarksOn || (!warrant && tier == CityTier.T1));
 
         /// <summary>DOT-1: an arm takes a crosswalk only where it has a walk on a side.</summary>
-        static bool DotArmWalks(CityMap map, CityMap.Edge e) => !CityMeshes.DotMarksOn || CityMeshes.WalkEdge(map, e);
+        static bool DotArmWalks(CityMap map, CityMap.Edge e, int n) => !CityMeshes.DotMarksOn || ArmWalksNow(map, e, n);
+
+        /// <summary>(INTEG-1221) Does arm e have a walk on a side where it meets node n NOW: the walk builder's own answer
+        /// (CityMeshes.PlannedWalkW, 1 m or more, 5 m out from the node), which follows the walk plan when
+        /// PSX_CITY_SURVEYWALKS is on - at the bake and at run time alike (the plan is in Resources).</summary>
+        public static bool ArmWalksNow(CityMap map, CityMap.Edge e, int n)
+        {
+            if (!CityMeshes.WalkEdge(map, e)) return false;
+            float s = n == e.a ? Mathf.Min(5f, e.length * 0.5f) : Mathf.Max(e.length - 5f, e.length * 0.5f);
+            return CityMeshes.PlannedWalkW(map, e, 1, s) >= 1f || CityMeshes.PlannedWalkW(map, e, -1, s) >= 1f;
+        }
 
         /// <summary>DOT-2: the 6 ft crosswalk (MUTCD 3B.18's least) for an arm whose ribbon is too short for the 10 ft one
         /// and its bar: the same tests as CrosswalkFits, the ribbon only long enough for the crosswalk and the bar.</summary>
