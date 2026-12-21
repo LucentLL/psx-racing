@@ -520,6 +520,14 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                // (asphalt-1221) the road surface, off the owner's own road photographs (AsphaltLook.cs, PSXAsphalt.cginc)
+                id = "asphalt", group = LabGroup.World, name = "ROAD SURFACE: REAL ASPHALT", when = LabWhen.Now, pcOnly = true,
+                def = () => AsphaltLook.Default,
+                look = "Every asphalt road and lot by day: grey as real worn asphalt, with stones of a real size, paler wheel paths, a darker oil line in the lanes, tar-sealed cracks, utility cuts and a tone per paving job. OLD: one flat, nearly black sheet.",
+                env = new[] { AsphaltLook.EnvName }, members = new[] { "AsphaltLook.On" },
+            });
+            Register(new LabRow
+            {
                 id = "tunnel2", group = LabGroup.World, name = "PARKWAY TUNNELS", when = LabWhen.BuiltIn,
                 look = "Built into the stage scenes: the tunnels' bore, walls and fixtures. A scene build.",
                 env = new[] { "PSX_TUNNEL2" }, requires = "TunnelLamps.Tunnel2",
