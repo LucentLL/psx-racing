@@ -1468,7 +1468,6 @@ namespace PSXRacing.City
                 for (float d = d0 + 1f; d <= d0 + NoseSheetSeekM; d += 1f)
                 {
                     if (split && d < CurbMedianSplitSetbackM) continue;
-                    if (d < dotCut) continue;   // DOT-2: the island starts past the crosswalks' band
                     if (IslandFrom(map, trims, A, SA(d)) && IslandFrom(map, trims, A, SA(d + 1f))) { dIsl = d; break; }
                 }
             // the cross line from edge to edge meets another road's pavement

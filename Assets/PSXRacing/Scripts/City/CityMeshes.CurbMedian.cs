@@ -212,8 +212,6 @@ namespace PSXRacing.City
                 var outw = S.Out(side);
                 // a median nose graded flush (Five Points) stays as it is
                 if (NoseFlushAt(map, trims, pw, outw, ed.y, out _) > 0f) { if (tr) CmWhy(e, S.s, "nose graded flush"); continue; }
-                // DOT-2: no raised island across a crosswalk - the island's nose stands past the crosswalk's far line
-                if (CitySignals.DotCrosswalkBand(e.index, S.s)) { CitySignals.DotIslandSectionsCut++; if (tr) CmWhy(e, S.s, "crosswalk band"); continue; }
                 float reach = CurbMedianAll ? CurbMedianWideMaxM : CurbMedianMaxM;
                 GatherNear(map, pw, pw, reach + 1f);
                 ClearRun(map, trims, pw, outw, ed.y, reach, out float oy, out float edgeRun, out bool intoFan);
