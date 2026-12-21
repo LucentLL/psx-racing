@@ -61,6 +61,7 @@ namespace PSXRacing.EditorTools
                         if (on)
                         {
                             log.AppendLine(string.Format(inv, "{0} {1} n{2}: {3}", pl.id, pl.kind, n, patched ? "PATCHED " + (CityMeshes.SpInfo.TryGetValue(n, out var inf) ? inf : "") : "old builder" + (b != null ? " (" + b.name + ")" : "")));
+                            if (CityMeshes.SpDiag.TryGetValue(n, out var dg)) log.Append(dg);
                             if (patched) { var poly = new List<Vector2>(); foreach (var q in b.res.outline) poly.Add(q + b.origin); polyOf[n] = poly; }
                         }
                         // the arms: out direction, a lane point 32 m / 35 m out (the inbound lane's side)
@@ -152,10 +153,11 @@ namespace PSXRacing.EditorTools
                     {
                         var s = new StringBuilder("  SURVEY PATCH, whole city: patched");
                         for (int k = 0; k < CityMeshes.SpTaken.Length; k++) s.Append($" {CityMeshes.SpKindOf(k)} {CityMeshes.SpTaken[k]};");
-                        s.Append(string.Format(inv, " solved in {0:0.0} s", CityMeshes.SpMs / 1000.0));
+                        s.Append(string.Format(inv, " solved in {0:0.0} s; arms whose row stands at the disc edge (not steady): {1}", CityMeshes.SpMs / 1000.0, CityMeshes.SpAtEdge));
                         log.AppendLine(s.ToString());
-                        foreach (var kv in CityMeshes.SpFallback) log.AppendLine($"    fallback [{kv.Key}] {kv.Value}");
+                        foreach (var kv in CityMeshes.SpFallback) log.AppendLine($"    fallback [{kv.Key}] {kv.Value}   e.g. {(CityMeshes.SpExample.TryGetValue(kv.Key, out var ex) ? ex : "")}");
                         int tris = 0, nb = 0; foreach (var bb in JunctionSurfaces.All) if (bb.survey && bb.Solved) { tris += bb.res.tris.Count / 3; nb++; }
+                        foreach (var kv in CityMeshes.SpDiag) log.Append("  [diag n" + kv.Key + "]\n" + kv.Value);
                         log.AppendLine($"  patches {nb}, fill triangles {tris} ({(nb > 0 ? tris / (float)nb : 0f):0.0} a patch)");
                         // every patched node, for the tables
                         var all = new StringBuilder("node\tkind\tx\tz\tinfo\n");
