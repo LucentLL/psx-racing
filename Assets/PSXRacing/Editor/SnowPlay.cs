@@ -456,29 +456,25 @@ namespace PSXRacing.EditorTools
         // ------------------------------------------------------------------ the cost
         static void Part(string p, bool off)
         {
-            float v = off ? 1f : 0f; var o = SnowHD.BenchOff;
             switch (p)
             {
                 case "ALL SNOW": SnowHD.BenchOld(off); SnowWindrow.Shown = !off; return;
                 case "ALL NEW ROWS": SnowWindrow.Shown = !off; SnowHD.Near = !off; return;   // (trees and town: no reads of their own)
-                case "not lean": SnowHD.Lean = off; return;                                   // (+ = what being lean saves)
                 case "bank": SnowWindrow.Shown = !off; return;
-                case "near crust": o.x = v; break;
-                case "sparkle": o.y = v; break;
-                case "2nd normal": o.z = v; break;
-                case "drifts": o.w = v; break;
+                case "near": SnowHD.Near = !off; return;
+                case "town": SnowHD.Town = !off; return;
+                case "city trees": SnowHD.Trees = !off; return;
                 case "deep patches": SnowHD.DeepBlend = !off; return;
                 case "HD path": SnowHD.BenchHD = !off; return;
             }
-            SnowHD.BenchOff = o; SnowHD.PushGlobals();
         }
 
         IEnumerator Cost(string name, Vector3 pos, Quaternion rot, float fov)
         {
             int rounds = int.Parse(SnowPlay.Env("PSX_SNOWPLAY_ROUNDS", "10"), I);
             const int per = 5;
-            foreach (var size in new[] { (w: 3840, h: 2160, parts: new[] { "ALL SNOW", "ALL NEW ROWS", "not lean", "bank", "near crust", "sparkle", "2nd normal", "drifts", "deep patches", "HD path" }),
-                                         (w: 1920, h: 1080, parts: new[] { "ALL SNOW", "ALL NEW ROWS", "not lean" }) })
+            foreach (var size in new[] { (w: 3840, h: 2160, parts: new[] { "ALL SNOW", "ALL NEW ROWS", "bank", "near", "deep patches", "HD path" }),
+                                         (w: 1920, h: 1080, parts: new[] { "ALL SNOW", "ALL NEW ROWS", "bank" }) })
             {
                 var rt = new RenderTexture(size.w, size.h, 32, RenderTextureFormat.ARGB32); rt.Create();
                 var one = new Texture2D(1, 1, TextureFormat.RGBA32, false);

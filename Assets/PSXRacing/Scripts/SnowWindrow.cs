@@ -19,8 +19,10 @@ namespace PSXRacing
     /// Built at runtime from the stage's TrackPath when the snow dress goes on with the LAB rows "snowhd" and "snowbank";
     /// dropped when either comes off. Stages only: the city's edges (kerbs, driveways, junctions) are not done here.
     ///
-    /// COST: one mesh and ONE draw per 160 m of one side (16-bit indices, no CPU copy kept), the near ones only; the
-    /// distance test runs on plain arrays and touches a renderer only when its answer changes.
+    /// COST (measured 12-21 on the card alone, an RTX 3070, chase view: +0.2 ms at 3840 x 2160, +0.06 ms at 1920 x 1080, with
+    /// every triangle fine; most of it distant triangles smaller than a pixel): so 80 m of one side is one mesh and ONE draw,
+    /// fine within 90 m and past that a coarse one (a section every 2 m, no clods: an eighth of the triangles); 16-bit
+    /// indices, no CPU copy kept; the distance test runs on plain arrays and touches a renderer only when its answer changes.
     /// </summary>
     public static class SnowWindrow
     {
@@ -29,7 +31,9 @@ namespace PSXRacing
         // the cross-section, metres out from the asphalt's edge: a share of the ridge's height there
         static readonly float[] OutM = { 0.05f, 0.24f, 0.45f, 0.68f, 0.95f, 1.28f, WidthM };
         static readonly float[] Share = { -0.10f, 0.40f, 0.86f, 1.00f, 0.72f, 0.33f, -0.22f };
-        const int ChunkWp = 40;
+        const int ChunkWp = 20;
+        /// <summary>Fine up to here (m, the stretch's nearest point); a 5 cm lump is a pixel at 95 m on a 4K screen.</summary>
+        public static float FineM = 90f;
         static float StepM => Application.isMobilePlatform ? 1f : 0.5f;
         static int Clods => Application.isMobilePlatform ? 0 : 12;   // tries a waypoint (4 m) of one side; about half stand
 
@@ -39,20 +43,22 @@ namespace PSXRacing
         {
             bool want = dress == Seasons.DressSnow && SnowHD.Live && SnowHD.Bank && snow != null;
             if (!want) { Drop(); return; }
-            if (root != null) return;
             var path = Object.FindFirstObjectByType<TrackPath>();
+            if (root != null && path != null && path == builtFor) return;
+            Drop();   // (another stage's, if any)
             if (path == null || path.Count < 20 || Object.FindFirstObjectByType<City.CityWorld>() != null) return;
             Build(path, snow);
         }
 
         public static void Drop()
         {
-            if (root == null) return;
-            foreach (var m in meshes) if (m != null) { if (Application.isPlaying) Object.Destroy(m); else Object.DestroyImmediate(m); }
-            meshes.Clear(); rend.Clear(); centre.Clear(); radius.Clear(); on.Clear();
-            if (Application.isPlaying) Object.Destroy(root); else Object.DestroyImmediate(root);
-            root = null;
+            Kill(root); root = null; builtFor = null;
+            foreach (var m in meshes) Kill(m);   // (the stage may have been unloaded with its bank: the meshes are ours all the same)
+            Kill(mat); mat = null;
+            meshes.Clear(); rend.Clear(); centre.Clear(); radius.Clear(); on.Clear(); coarse.Clear();
         }
+        static void Kill(Object o) { if (o == null) return; if (Application.isPlaying) Object.Destroy(o); else Object.DestroyImmediate(o); }
+        static TrackPath builtFor;
 
         /// <summary>One waypoint's seat on one side: the asphalt's edge, the way out, the ground 0.1 / 0.8 / 1.7 m out,
         /// and how much of the ridge stands here (0 none; tapered at the ends of a stretch).</summary>
@@ -61,12 +67,20 @@ namespace PSXRacing
         static void Build(TrackPath path, Material snow)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            root = new GameObject("~SnowWindrow") { hideFlags = HideFlags.DontSave };
+            // (fleet 5.6) IT BELONGS TO ITS STAGE AND GOES WITH IT: HideFlags.DontSave keeps an object alive through a scene
+            // change, so a snowy stage's bank stood on in the next stage and in Charlotte. In play it is a plain object of
+            // the stage's own scene; only an edit-mode tool's is kept out of the saved scene.
+            root = new GameObject("~SnowWindrow") { hideFlags = Application.isPlaying ? HideFlags.None : HideFlags.DontSave };
+            if (Application.isPlaying) UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(root, path.gameObject.scene);
+            builtFor = path;
             if (!hooked) { UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += BeforeCamera; hooked = true; }
-            meshes.Clear(); rend.Clear(); centre.Clear(); radius.Clear(); on.Clear(); lastEye = new Vector3(1e9f, 0f, 0f);
+            lastEye = new Vector3(1e9f, 0f, 0f);
             mat = new Material(snow) { name = "SnowWindrow", hideFlags = HideFlags.DontSave };
             if (mat.HasProperty("_SnowBank")) mat.SetFloat("_SnowBank", 1f);
-            if (mat.HasProperty("_GroundTri")) mat.SetFloat("_GroundTri", 0f);   // (no face steep enough to need the side planes)
+            // the snow on the bank's own uv (metres over its surface), so nothing is stretched down a steep face: no side planes,
+            // and no second layer, which lies on the plane from above
+            if (mat.HasProperty("_GroundTri")) mat.SetFloat("_GroundTri", 0f);
+            if (mat.HasProperty("_BlendParams")) { var bp = mat.GetVector("_BlendParams"); mat.SetVector("_BlendParams", new Vector4(bp.x, bp.y, -1f, bp.w)); }
             int n = path.Count, sub = Mathf.Max(1, Mathf.RoundToInt(path.spacing / StepM));
             float half = path.roadWidth * 0.5f;
             int made = 0, tris = 0, clods = Clods; float metres = 0f;
@@ -83,13 +97,14 @@ namespace PSXRacing
                 for (int i = n - 1; i >= 0; i--) { run = seats[i].k > 0f ? run + 1f / ends : 0f; seats[i].k = Mathf.Min(seats[i].k, run); }
 
                 for (int c = 0; c < n - 1; c += ChunkWp)
+                for (int lod = 0; lod < 2; lod++)   // 0 fine, 1 coarse
                 {
                     v.Clear(); uv.Clear(); idx.Clear();
-                    int prev = -1, last = Mathf.Min(c + ChunkWp, n - 1);
+                    int prev = -1, last = Mathf.Min(c + ChunkWp, n - 1), step = lod == 0 ? 1 : (sub & 1) == 0 ? sub / 2 : sub;
                     for (int i = c; i < last; i++)
                     {
                         if (seats[i].k <= 0f || seats[i + 1].k <= 0f) { prev = -1; continue; }
-                        for (int q = prev < 0 ? 0 : 1; q <= sub; q++)
+                        for (int q = prev < 0 ? 0 : step; q <= sub; q += step)
                         {
                             int ring = Ring(seats[i], seats[i + 1], q / (float)sub, (i + q / (float)sub) * path.spacing, s);
                             if (prev >= 0)
@@ -100,10 +115,11 @@ namespace PSXRacing
                                 }
                             prev = ring;
                         }
+                        if (lod == 1) continue;
                         metres += path.spacing;
                         for (int k = 0; k < clods; k++) Clod(seats[i], seats[i + 1], (i * 16 + k) * 2 + s);   // (16 > Clods: no seed twice)
                     }
-                    if (idx.Count > 0) { tris += idx.Count / 3; Emit(++made); }
+                    if (idx.Count > 0) { tris += idx.Count / 3; Emit(++made, lod == 1); }
                 }
             }
             Debug.Log($"[SnowHD] windrow: {made} meshes, {tris} triangles over {metres / 1000f:0.0} km of edge (no collider), {clock.ElapsedMilliseconds} ms");
@@ -144,7 +160,7 @@ namespace PSXRacing
             float h = HeightM * (1f + 0.75f * N(m / 8.3f, seed) + 0.50f * N(m / 2.1f, seed + 9f));
             h = Mathf.Max(h, 0.07f) * k;
             float w = 0.15f * N(m / 6.1f, seed + 21f) + 0.09f * N(m / 1.3f, seed + 33f);
-            float px = -1f;
+            float px = -1f, arc = 0f; Vector3 lastP = default;
             for (int j = 0; j < OutM.Length; j++)
             {
                 bool inside = j > 0 && j < OutM.Length - 1;
@@ -157,7 +173,8 @@ namespace PSXRacing
                 float gy = x < 0.80f ? Mathf.Lerp(g0, g1, Mathf.Clamp01((x - 0.10f) / 0.70f)) : Mathf.Lerp(g1, g2, Mathf.Clamp01((x - 0.80f) / (WidthM - 0.80f)));
                 Vector3 p = edge + outw * x; p.y = gy + y;
                 if (!inside) p.y = Mathf.Min(p.y, gy - 0.02f);   // (its two edges go under the ground: no seam to see)
-                v.Add(p); uv.Add(new Vector2(x, m));
+                if (j > 0) arc += Vector3.Distance(p, lastP);
+                lastP = p; v.Add(p); uv.Add(new Vector2(arc, m));
             }
             return at;
         }
@@ -168,20 +185,21 @@ namespace PSXRacing
         {
             float r0 = R(seed, 1), r1 = R(seed, 2), r2 = R(seed, 3), r3 = R(seed, 4);
             if (r3 < 0.42f + 0.42f * N((seed >> 1) / 40f, 77.7f)) return;   // (in heaps, with gaps between)
-            float t = r0, x = r1 < 0.50f ? 0.06f + 0.26f * R(seed, 5) : r1 < 0.72f ? 0.40f + 0.75f * R(seed, 5) : 1.30f + 0.80f * R(seed, 6), size = Mathf.Lerp(0.04f, 0.16f, r2 * r2 * r2);
+            float t = r0, x = r1 < 0.50f ? 0.06f + 0.26f * R(seed, 5) : r1 < 0.72f ? 0.40f + 0.75f * R(seed, 5) : 1.30f + 0.80f * R(seed, 6), size = Mathf.Lerp(0.03f, 0.13f, r2 * r2 * r2);
             Vector3 c = Vector3.Lerp(a.edge, b.edge, t) + Vector3.Lerp(a.outw, b.outw, t) * x;
             c.y = (x < 0.8f ? Mathf.Lerp(Mathf.Lerp(a.g0, b.g0, t), Mathf.Lerp(a.g1, b.g1, t), Mathf.Clamp01((x - 0.10f) / 0.70f))
                             : Mathf.Lerp(Mathf.Lerp(a.g1, b.g1, t), Mathf.Lerp(a.g2, b.g2, t), Mathf.Clamp01((x - 0.80f) / (WidthM - 0.80f)))) - 0.012f;
             // one lying on the ridge stands on it (about where its section is there), not in the ground under it
             if (x > 0.36f && x < 1.25f) c.y += HeightM * 0.75f * Mathf.Lerp(a.k, b.k, t) * (1f - Mathf.Abs(x - 0.68f) / 0.75f);
-            int at = v.Count; float turn = r3 * 6.283f, hgt = size * Mathf.Lerp(0.55f, 0.95f, r0); var g = new Vector2(x, 0f);
+            int at = v.Count; float turn = r3 * 6.283f, hgt = size * Mathf.Lerp(0.55f, 0.95f, r0); var g = new Vector2(x, r2 * 40f);   // (its own patch of the snow, unrolled from its cap)
             Vector3 lean = new Vector3(r1 - 0.5f, 0f, r2 - 0.5f) * (size * 0.6f);
             v.Add(c + lean + Vector3.up * (hgt + 0.012f)); uv.Add(g);
             for (int ring = 0; ring < 2; ring++)
                 for (int q = 0; q < 5; q++)
                 {
                     float an = turn + q * 1.2566f + (R(seed, 7 + q) - 0.5f) * 0.8f, rr = size * Mathf.Lerp(0.7f, 1.2f, R(seed, 13 + q)) * (ring == 0 ? 0.78f : 1f);
-                    v.Add(c + (ring == 0 ? lean * 0.7f : Vector3.zero) + new Vector3(Mathf.Cos(an) * rr, ring == 0 ? hgt * Mathf.Lerp(0.55f, 1f, R(seed, 19 + q)) : -0.01f, Mathf.Sin(an) * rr)); uv.Add(g);
+                    v.Add(c + (ring == 0 ? lean * 0.7f : Vector3.zero) + new Vector3(Mathf.Cos(an) * rr, ring == 0 ? hgt * Mathf.Lerp(0.55f, 1f, R(seed, 19 + q)) : -0.01f, Mathf.Sin(an) * rr));
+                    uv.Add(g + new Vector2(Mathf.Cos(an), Mathf.Sin(an)) * (ring == 0 ? rr : rr + hgt));
                 }
             for (int q = 0; q < 5; q++)
             {
@@ -199,11 +217,11 @@ namespace PSXRacing
         static readonly List<MeshRenderer> rend = new List<MeshRenderer>();
         static readonly List<Vector3> centre = new List<Vector3>();
         static readonly List<float> radius = new List<float>();
-        static readonly List<bool> on = new List<bool>();
+        static readonly List<bool> on = new List<bool>(), coarse = new List<bool>();
 
-        static void Emit(int k)
+        static void Emit(int k, bool far)
         {
-            var go = new GameObject("windrow" + k) { hideFlags = HideFlags.DontSave };
+            var go = new GameObject((far ? "windrow far " : "windrow ") + k) { hideFlags = root.hideFlags };
             go.transform.SetParent(root.transform, false);
             var m = new Mesh { name = "windrow" + k, hideFlags = HideFlags.DontSave, indexFormat = v.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16 };
             m.SetVertices(v); m.SetUVs(0, uv);
@@ -220,7 +238,7 @@ namespace PSXRacing
             mr.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
             mr.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
             mr.enabled = false;
-            meshes.Add(m); rend.Add(mr); centre.Add(b.center); radius.Add(b.extents.magnitude); on.Add(false);
+            meshes.Add(m); rend.Add(mr); centre.Add(b.center); radius.Add(b.extents.magnitude); on.Add(false); coarse.Add(far);
         }
 
         /// <summary>Drawn no farther than this (m): a 20 cm ridge is about a pixel past it on a 4K screen.</summary>
@@ -237,8 +255,9 @@ namespace PSXRacing
             lastEye = eye;
             for (int i = 0; i < rend.Count; i++)
             {
-                float reach = DrawM + radius[i];
-                bool want = shown && (centre[i] - eye).sqrMagnitude < reach * reach;
+                // (one stretch's two meshes have all but the same bounds; the 2 m of slack is on the side of drawing both, never none)
+                float d = (centre[i] - eye).magnitude - radius[i];
+                bool want = shown && (coarse[i] ? d >= FineM - 2f && d < DrawM : d < FineM);
                 if (want == on[i] || rend[i] == null) continue;
                 on[i] = want; rend[i].enabled = want;
             }

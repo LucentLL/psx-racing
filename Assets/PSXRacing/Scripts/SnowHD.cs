@@ -38,9 +38,9 @@ namespace PSXRacing
 
         // ---- (fleet 5.6, LIVE136) THE LATER PARTS, each its own LAB row and its own cost, OFF until its own pictures and
         // cost are in. With all of them off the snow is what PC136 draws, and nothing of them runs. ----
-        public static readonly bool NearDefault = false, BankDefault = false, TreesDefault = false, TownDefault = false, LeanDefault = false;
+        public static readonly bool NearDefault = false, BankDefault = false, TreesDefault = false, TownDefault = false;
         static bool near = EnvOr("PSX_SNOW_NEAR", NearDefault), bank = EnvOr("PSX_SNOW_BANK", BankDefault), trees = EnvOr("PSX_SNOW_TREES", TreesDefault),
-                    town = EnvOr("PSX_SNOW_TOWN", TownDefault), lean = EnvOr("PSX_SNOW_LEAN", LeanDefault);
+                    town = EnvOr("PSX_SNOW_TOWN", TownDefault);
         /// <summary>LAB "snownear": the crust within 15 m of the eye, sparkle in sun, the road's own snow cover sharp.</summary>
         public static bool Near { get => near; set { if (near == value) return; near = value; PushGlobals(); } }
         /// <summary>LAB "snowbank": the ploughed snow along a stage road's edges (SnowWindrow).</summary>
@@ -49,8 +49,6 @@ namespace PSXRacing
         public static bool Trees { get => trees; set { if (trees == value) return; trees = value; PushTrees(); } }
         /// <summary>LAB "snowtown": a mountain town's roofs, lawns, beds and beach.</summary>
         public static bool Town { get => town; set { if (town == value) return; town = value; SeasonDress.Redress(); } }
-        /// <summary>No row (nothing to see): the same snow for fewer texture reads (PSX/Lit _PSXSnowParts.z). PSX_SNOW_LEAN.</summary>
-        public static bool Lean { get => lean; set { if (lean == value) return; lean = value; PushGlobals(); } }
 
         /// <summary>For the LAB row: what this build has ("NOT STAGED" when the pack's files are missing).</summary>
         public static string Built => Ensure() ? null : "NOT STAGED";
@@ -117,12 +115,9 @@ namespace PSXRacing
             bool on = live && near && SeasonDress.AppliedDress == Seasons.DressSnow && Ensure() && snowN != null;
             if (on) Shader.SetGlobalTexture("_PSXSnowGrain", snowN);
             Shader.SetGlobalFloat("_PSXSnowGrainOn", on ? 1f : 0f);
-            Shader.SetGlobalVector("_PSXSnowParts", new Vector4(near && BenchOff.x < 0.5f ? 1f : 0f, near && BenchOff.y < 0.5f ? 1f : 0f, lean ? 1f : 0f, BenchOff.z > 0.5f ? 1f : BenchOff.w > 0.5f ? 2f : 0f));
+            Shader.SetGlobalFloat("_PSXSnowNear", near ? 1f : 0f);
         }
 
-        /// <summary>(cost bench) one part off, 1 each: x the near crust, y sparkle, z the second normal read, w the broad
-        /// drifts. Zero in the game.</summary>
-        public static Vector4 BenchOff = Vector4.zero;
         /// <summary>(cost bench) the deep-snow patches (PSX_GROUNDBLEND on the twins) on or off, live.</summary>
         public static bool DeepBlend
         {
@@ -133,8 +128,8 @@ namespace PSXRacing
                 foreach (var kv in made)
                     if (kv.Value != null && kv.Key != null && !roofs.Contains(kv.Key) && deepBC != null)
                     {
-                        // (fleet 5.6: the keyword carries all of the snow's code now, so the bench takes the patches' cover to
-                        // nothing instead: no pixel reads the second texture)
+                        // (fleet 5.6: the keyword carries the crust and the bank's grit too, so the bench takes the patches'
+                        // cover to nothing instead: no pixel reads the second texture)
                         var p = kv.Value.GetVector("_BlendParams");
                         kv.Value.SetVector("_BlendParams", new Vector4(p.x, p.y, value ? Mathf.Abs(p.z) : -Mathf.Abs(p.z), p.w));
                     }
@@ -219,7 +214,7 @@ namespace PSXRacing
                 hd.EnableKeyword("PSX_HD");
             }
             else hd.DisableKeyword("PSX_HD");
-            // (fleet 5.6) the keyword carries ALL of the snow's shader code: worn with or without the second texture (no cover then)
+            // (fleet 5.6) the keyword carries the crust and the bank's grit too: worn with or without the second texture (no cover then)
             if (hd.HasProperty("_BlendTex"))
             {
                 hd.SetTexture("_BlendTex", deepBC != null ? deepBC : snowBC);
