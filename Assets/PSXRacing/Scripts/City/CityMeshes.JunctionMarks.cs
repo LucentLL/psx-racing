@@ -193,7 +193,11 @@ namespace PSXRacing.City
                 float offset = Mathf.Abs(Vector2.Dot(rightR - rightA, rA));
                 // DOT-2: the lanes read straight on when EITHER edge carries on (a lane added or dropped on the far side
                 // moves one edge only): the offset is the smaller of the two edges'
-                var leftA = MA + rA * a.inL; var leftR = R.P + rR * (R.outR - R.outW);
+                // (the through lanes only: an approach with more lanes than the far side receives has turn lanes on
+                // its left, which do not carry on)
+                int nIn = Mathf.Max(1, a.lanesIn), nThru = Mathf.Clamp(Mathf.RoundToInt(R.outW / 3.3f), 1, nIn);
+                float thruL = a.inR - (a.inR - a.inL) * nThru / nIn;
+                var leftA = MA + rA * thruL; var leftR = R.P + rR * (R.outR - R.outW);
                 offset = Mathf.Min(offset, Mathf.Abs(Vector2.Dot(leftR - leftA, rA)));
                 if (L < 2f) continue;
                 if (skew <= ExtSkewDeg && offset <= ExtOffsetM) { Dot.extSkippedNarrow++; if (log) DotLog.Add($"ext narrow: j{j.id} e{a.edge} -> e{R.edge} L {L:0} skew {skew:0} off {offset:0.0}"); continue; }

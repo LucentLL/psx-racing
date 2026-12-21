@@ -76,6 +76,7 @@ namespace PSXRacing.EditorTools
                 log.AppendLine($"places: the five + {drawn.Count} drawn with seed 1220 from {cand.Count} candidates (signalised or wide): " + string.Join(", ", drawn.Select(d => d.row[0] + " " + d.why)));
                 places.AddRange(drawn.Select(d => d.row));
 
+                HashSet<long> arrowKeysOff = null;
                 // ---- the city counts, OFF then ON
                 if (phases.Contains("city"))
                     foreach (bool on in new[] { false, true })
@@ -99,6 +100,12 @@ namespace PSXRacing.EditorTools
                         log.AppendLine(string.Format(inv, "CITY {0}: {1} junction tiles, {2} signalised junctions; stop bars {3} (STOP approaches with no sign: {4}, signs {5}); crosswalks {6} at {7} junctions (marks drawn {8}, two-line {9}); arrows: {10} arrow+ONLY groups, {11} pocket arrows, {12} left / {13} right; extension lines {14} at {15} junctions, {16} dashes, {17:0} m; fallbacks: no receiving arm {18}, off the pavement {19}; narrow (none needed) {20}, not the main street's through movement {24}; crosswalks laid as furniture paint on unmarked arms {25}; furniture triangles {21}; build {22:0} ms; marks {23:0} ms",
                             on ? "ON" : "OFF", tiles, sigJ, bars, refused, stopsBuilt, cws.Count, cwJ, ms2.crosswalks, D.twoLines, ms2.groups, ms2.pocketArrows, ms2.arrowsL, ms2.arrowsR,
                             D.extLines, D.extJunctions, D.extDashes, D.extM, D.extNoArm, D.extOffPave, D.extSkippedNarrow, tris, ms, ms2.buildMs, D.extNotMain, D.cwFurniture));
+                        if (!on) arrowKeysOff = new HashSet<long>(CityMeshes.MarkStats.f2TurnKept);
+                        else if (arrowKeysOff != null)
+                        {
+                            var lostK = arrowKeysOff.Where(q => !CityMeshes.MarkStats.f2TurnKept.Contains(q)).ToList();
+                            log.AppendLine($"  approaches with a turn arrow OFF {arrowKeysOff.Count}, ON {CityMeshes.MarkStats.f2TurnKept.Count}; OFF approaches that lost every arrow ON: {lostK.Count}" + (lostK.Count > 0 ? " (e.g. " + string.Join(", ", lostK.Take(8).Select(q => "e" + (q >> 1) + (((q & 1) != 0) ? "->b" : "->a"))) + ")" : ""));
+                        }
                         log.AppendLine(string.Format(inv, "  {0}: arrows kept alone behind a new crosswalk {1}, arrows lost {2}; lane lines made solid into their bar {3} ({4:0} m); 6 ft crosswalks on short arms {5}",
                             on ? "ON" : "OFF", CityMeshes.DotArrowsAlone, CityMeshes.DotArrowsLost, CityMeshes.DotLaneBarLines, CityMeshes.DotLaneBarM, D.narrowCrosswalks));
                         if (on)
