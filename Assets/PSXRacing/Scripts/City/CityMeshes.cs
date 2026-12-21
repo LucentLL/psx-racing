@@ -12336,7 +12336,9 @@ namespace PSXRacing.City
 
             foreach (var b in list)
             {
-                if (b.kind != 0) continue;
+                // SMALL BUILDINGS 3 (CityMeshes.SmallBldg3.cs): the pack's house model's lots drawn as generated houses
+                bool sb3House = Sb3PropHouse(b.kind);
+                if (b.kind != 0 && !sb3House) continue;
 
                 float cy = Mathf.Cos(b.yaw), sy = Mathf.Sin(b.yaw);
                 Vector2 fwd = new Vector2(sy, cy);           // faces the road
@@ -12353,13 +12355,13 @@ namespace PSXRacing.City
                 float y1 = y0 + b.h + BuildingSink;
                 // CITY FAULTS B (CityMeshes.FloorFix.cs): a box's floor at its front's frontage, its walls to the lowest ground
                 float floorB = g;
-                if (FloorFixOn && !b.gable)
+                if (FloorFixOn && !b.gable && !sb3House)
                 {
                     float ff = BoxFrontFloor(map, c2, c1, fwd);
                     if (!float.IsNaN(ff)) { floorB = Mathf.Max(ff, g - FrontDropMaxM); y0 = Mathf.Min(y0, floorB - BuildingSink); y1 = floorB + b.h; }
                 }
 
-                if (b.gable)
+                if (b.gable || sb3House)
                 {
                     // leftover item 6: on the DRAWN ground of its graded lot
                     // (its lowest at the walls), so no wall stands over air
@@ -13426,7 +13428,12 @@ namespace PSXRacing.City
             var rS = centre - u * hu;
             if (HouseEavesOn && wallSlot == Slot.FacadeHouse && !skylineBuild)
             {
-                if (HouseRoofsOn) { HouseBoxRoof(tm, centre, u, hu, hv, eave, ridge, floor); Bucket.Tint = tintKeep; return; }   // ROUND 2: gable or hip (CityMeshes.HouseParts.cs)
+                if (HouseRoofsOn)
+                {
+                    HouseBoxRoof(tm, centre, u, hu, hv, eave, ridge, floor);   // ROUND 2: gable or hip (CityMeshes.HouseParts.cs)
+                    if (Sb3Here && hwMap != null && !float.IsNaN(floor)) Sb3Wing(tm, centre, u, hu, hv, y0, eave, floor);   // SMALL BUILDINGS 3
+                    Bucket.Tint = tintKeep; return;
+                }
                 HouseRoofEaves(tm, centre, u, v, hu, hv, eave, ridge);
                 var gw = buckets[(int)wallSlot];
                 EmitGableTri(gw, tm, c1, rN, c4, eave, ridge, u);

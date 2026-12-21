@@ -496,6 +496,7 @@ namespace PSXRacing.City
             var pal = old ? HmOldTints : HmNewTints;
             Vector3 k = pal[(int)((FacadeHash(a) >> 4) % (uint)pal.Length)];
             if (facLook == LookTanBrick) k = new Vector3(k.x * 1.18f, k.y * 1.08f, k.z * 0.92f);
+            if (SmallBldg3On) k *= 1.3f;   // round 4: the PBR brick read darker than the atlas photo it replaces
             var keep = Bucket.Tint; bool keepOn = Bucket.FacOn;
             Bucket.FacOn = false;
             var tint = HmTint(k);

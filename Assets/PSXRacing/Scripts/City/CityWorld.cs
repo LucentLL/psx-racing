@@ -1544,6 +1544,7 @@ namespace PSXRacing.City
                 foreach (var b in lots)
                 {
                     if (b.kind == 0) continue;
+                    if (CityMeshes.SmallBldg3On && b.kind == CityProps.House) continue;   // SMALL BUILDINGS 3: the tile draws this lot's house
                     var prefab = CityProps.CityPrefab(b.kind);
                     if (prefab == null) continue;
                     var def = CityProps.Defs[b.kind];

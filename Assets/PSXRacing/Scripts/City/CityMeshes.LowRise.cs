@@ -628,7 +628,8 @@ namespace PSXRacing.City
             // one tall storey: the brick column's window stretched to a church's tall window
             LrSetLook(centre, look, floor, wallH, wallH, false);
             var wallTint = Bucket.Tint;
-            bool sb2 = Sb2BrickHere && HmReady();   // SMALL BUILDINGS 2: the nave in the owner's brick, its tall windows in depth
+            bool sb2 = Sb2BrickHere && HmReady() && !SmallBldg3On;   // (round 4: with SMALLBLDG3 the church keeps its atlas walls and ornate windows; sb2Roof below)
+            bool sb2Roof = Sb2BrickHere;   // SMALL BUILDINGS 2: the nave in the owner's brick, its tall windows in depth
             if (sb2)
             {
                 Bucket.FacOn = false;
@@ -655,7 +656,7 @@ namespace PSXRacing.City
             LrTri(bk, tm, c3, rS, c2, eave, ridge, -u);
             // the roof: two planes past the walls (0.4 m at the eaves, 0.3 m at the gables), both faces
             {
-                var roof = sb2 ? buckets[(int)Slot.HouseShingle] : buckets[(int)Slot.RoofTiles];
+                var roof = sb2Roof ? buckets[(int)Slot.HouseShingle] : buckets[(int)Slot.RoofTiles];
                 float ox = 0.4f, oz = 0.3f, drop = ox * rise / hv;
                 Vector2 e1 = centre + u * (hu + oz) + v * (hv + ox), e2 = centre - u * (hu + oz) + v * (hv + ox);
                 Vector2 e3 = centre - u * (hu + oz) - v * (hv + ox), e4 = centre + u * (hu + oz) - v * (hv + ox);

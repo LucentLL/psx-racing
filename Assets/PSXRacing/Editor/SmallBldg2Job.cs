@@ -23,6 +23,22 @@ namespace PSXRacing.EditorTools
 
         /// <summary>BOTH states in one process (the switch is a static the tile build reads): OLD
         /// (off) then NEW (on), each the cost rings and the frames, tags "before" and "after".</summary>
+        /// <summary>ROUND 4 (BLDGCLT-4): every switch off (cost + tile hashes only: the identity against 646cd5cf), then
+        /// OLD = tonight's bake (SMALLBLDG2 on) and NEW = SMALLBLDG2 + SMALLBLDG3 + SB2BRICK, each with its frames.</summary>
+        public static void RunRound4()
+        {
+            System.Environment.SetEnvironmentVariable("PSX_HM_NOEXIT", "1");
+            CityMeshes.SmallBldg2On = false; CityMeshes.SmallBldg3On = false; CityMeshes.SmallBldg2BrickOn = false;
+            System.Environment.SetEnvironmentVariable("PSX_BLDG_TAG", "off"); System.Environment.SetEnvironmentVariable("PSX_SB2_COSTONLY", "1"); Run();
+            System.Environment.SetEnvironmentVariable("PSX_SB2_COSTONLY", null);
+            CityMeshes.SmallBldg2On = true; System.Environment.SetEnvironmentVariable("PSX_BLDG_TAG", "before"); Run();
+            CityMeshes.Sb2Windows = CityMeshes.Sb2Doors = CityMeshes.Sb2Gutters = CityMeshes.Sb2CornerCount = 0;
+            CityMeshes.SmallBldg3On = true; CityMeshes.SmallBldg2BrickOn = true;
+            System.Environment.SetEnvironmentVariable("PSX_HM_FLICK", "1");
+            System.Environment.SetEnvironmentVariable("PSX_BLDG_TAG", "after"); Run();
+            if (Application.isBatchMode) EditorApplication.Exit(0);
+        }
+
         public static void RunBoth()
         {
             System.Environment.SetEnvironmentVariable("PSX_HM_NOEXIT", "1");
@@ -91,12 +107,14 @@ namespace PSXRacing.EditorTools
                         name, cx, cz, ms / 9, msMax, all / 9.0, bld / 9.0, bldV / 9.0, subs / 9.0));
                 }
                 sb.Append("TILE HASHES (every mesh of the tile: positions, UVs, colours, each submesh's triangles)\n").Append(hashes);
-                sb.AppendLine($"windows {CityMeshes.Sb2Windows} doors {CityMeshes.Sb2Doors} gutters {CityMeshes.Sb2Gutters} corner walls {CityMeshes.Sb2CornerCount} (all builds of this process)");
+                sb.AppendLine($"SB3 {CityMeshes.SmallBldg3On}: pack-house lots drawn {CityMeshes.Sb3PropHouses}, wings {CityMeshes.Sb3Wings}; brick {CityMeshes.SmallBldg2BrickOn}");
+            sb.AppendLine($"windows {CityMeshes.Sb2Windows} doors {CityMeshes.Sb2Doors} gutters {CityMeshes.Sb2Gutters} corner walls {CityMeshes.Sb2CornerCount} (all builds of this process)");
             }
             catch (System.Exception ex) { sb.AppendLine("COST FAILED " + ex); }
             File.WriteAllText(Path.Combine(dir, $"sb2_cost_{tag}.txt"), sb.ToString());
             Debug.Log("[SmallBldg2]\n" + sb);
             System.Environment.SetEnvironmentVariable("PSX_HM_KIT", "0");
+            if (System.Environment.GetEnvironmentVariable("PSX_SB2_COSTONLY") == "1") return;
             CityRefSpots.RunHouseMix();
         }
 
