@@ -133,6 +133,7 @@ namespace PSXRacing.EditorTools
                 var world = go.AddComponent<CityWorld>(); world.EnsureRing(Vector3.zero, 0); world.DropAll();
                 var trims = world.NodeTrims; var noBld = new Dictionary<long, List<CityBuildings.B>>();
                 log.AppendLine("tile\ttris_off\ttris_on\tpaved_off_m2\tpaved_on_m2\toff_only_m2\ton_only_m2\tmax_dist_m\tmax_dy_m\tslot_diff_cells\tuv_diff_cells\tpaint_slot_uv_diff_cells");
+                foreach (var maskS in (Environment.GetEnvironmentVariable("PSX_RI_DBG") ?? "0").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)) { CityMeshes.SurveyDbg = int.Parse(maskS, inv); log.AppendLine("MASK " + maskS);
                 double sumOnlyO = 0, sumOnlyN = 0, sumSlot = 0, sumUv = 0; float worstD = 0f, worstDy = 0f; long trO = 0, trN = 0; int tiles = 0;
                 var worstAt = new List<string>(); var onlySlots = new Dictionary<string, int>();
                 foreach (var part in (Environment.GetEnvironmentVariable("PSX_RI_TILES") ?? "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
@@ -186,7 +187,8 @@ namespace PSXRacing.EditorTools
                 log.AppendLine(string.Format(inv, "TOTAL {0} tiles: roads triangles OFF {1} ON {2} ({3:+0;-0} a tile); paved on one side only OFF {4:0.00} m2, ON {5:0.00} m2; largest distance of such a cell to the other side's paving {6:0.00} m; largest height difference on shared paving {7:0.000} m; cells with another slot {8}, with another UV {9}",
                     tiles, trO, trN, tiles > 0 ? (double)(trN - trO) / tiles : 0, sumOnlyO, sumOnlyN, worstD, worstDy, sumSlot, sumUv));
                 foreach (var kv in onlySlots) log.AppendLine(string.Format(inv, "  cells {0}: {1} ({2:0.00} m2)", kv.Key, kv.Value, kv.Value * Cell * Cell));
-                foreach (var w in worstAt) log.AppendLine(w);
+                foreach (var w in worstAt) log.AppendLine(w); }
+                CityMeshes.SurveyDbg = 0;
                 log.AppendLine("RI OK");
             }
             catch (Exception ex) { log.AppendLine("RI FAILED " + ex); code = 1; }

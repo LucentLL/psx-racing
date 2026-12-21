@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -219,7 +219,7 @@ namespace PSXRacing.EditorTools
         static void Census1c(CityMap map, StringBuilder log, IFormatProvider inv)
         {
             var trims = CityMeshes.ComputeTrims(map);
-            int cwEnds = 0, cwNoWalk = 0, cwNoWalkOff = 0;
+            int cwEnds = 0, cwNoWalk = 0, cwNoWalkOff = 0; var cwList = new List<string>();
             foreach (var c in CitySignals.Crosswalks(map, trims))
             {
                 var e = map.edges[c.edge];
@@ -232,7 +232,7 @@ namespace PSXRacing.EditorTools
                     CityMeshes.SurveyWalksOn = was; CityMeshes.Curbs3Reset();
                 }
             }
-            int trees = 0, treesNoWalk = 0; double mainNoWalkM = 0, mainM = 0;
+            int trees = 0, treesNoWalk = 0, treesNoWalkOff = 0; double mainNoWalkM = 0, mainM = 0, mainNoWalkOffM = 0;
             foreach (var e in map.edges)
             {
                 int dress = CityMeshes.StreetDressOf(map, e);
@@ -243,13 +243,22 @@ namespace PSXRacing.EditorTools
                         {
                             trees++;
                             if (CityMeshes.PlannedWalkW(map, e, side, lo + (k + 0.5f) * st) < 1f) treesNoWalk++;
+                            if (OffPlanned(map, e, side, lo + (k + 0.5f) * st) < 1f) treesNoWalkOff++;
                         }
                 if (e.name != null && (e.name.EndsWith("Tryon Street") || e.name.EndsWith("Trade Street")))
                     for (int side = -1; side <= 1; side += 2)
-                        for (float s = 5f; s < e.length; s += 10f) { mainM += 10f; if (CityMeshes.PlannedWalkW(map, e, side, s) < 1f) mainNoWalkM += 10f; }
+                        for (float s = 5f; s < e.length; s += 10f) { mainM += 10f; if (CityMeshes.PlannedWalkW(map, e, side, s) < 1f) mainNoWalkM += 10f; if (OffPlanned(map, e, side, s) < 1f) mainNoWalkOffM += 10f; }
             }
-            log.AppendLine(string.Format(inv, "  1c ON: crosswalk ends (both sides of every crosswalk arm) {0}: on no walk {1} (OFF {2}); Uptown street-tree stations (per side) {3}: on no walk {4}; Tryon/Trade furniture sides {5:0} m: without a walk {6:0} m",
-                cwEnds, cwNoWalk, cwNoWalkOff, trees, treesNoWalk, mainM, mainNoWalkM));
+            log.AppendLine(string.Format(inv, "  1c ON: crosswalk ends (both sides of every crosswalk arm) {0}: on no walk {1} (OFF {2}); Uptown street-tree stations (per side) {3}: on no walk {4} (OFF {7}); Tryon/Trade furniture sides {5:0} m: without a walk {6:0} m (OFF {8:0} m)",
+                cwEnds, cwNoWalk, cwNoWalkOff, trees, treesNoWalk, mainM, mainNoWalkM, treesNoWalkOff, mainNoWalkOffM));
+            log.AppendLine("  crosswalk ends on no walk ON that have a walk OFF (first ten):");
+            foreach (var l in cwList) log.AppendLine(l);
+        }
+
+        static float OffPlanned(CityMap map, CityMap.Edge e, int side, float s)
+        {
+            bool was = CityMeshes.SurveyWalksOn; CityMeshes.SurveyWalksOn = false;
+            try { return CityMeshes.PlannedWalkW(map, e, side, s); } finally { CityMeshes.SurveyWalksOn = was; }
         }
     }
 }

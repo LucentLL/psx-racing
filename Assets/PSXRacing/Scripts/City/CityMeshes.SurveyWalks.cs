@@ -164,7 +164,19 @@ namespace PSXRacing.City
         /// <summary>(round 4) EmitSide's verge: where the switch takes away a walk today's code lays (the road's view still
         /// walks this side), the verge starts at the road's edge with no paved shoulder - the pavement edge stays where the
         /// curb's face was, and the grass runs to it (the rural section).</summary>
-        static bool SurveyNoShoulder(CityMap map, CityMap.Edge e, int side) => SurveyWalksOn && !swWalkView && WalkSide(map, e, side) && SurveyRural(map, e);
+        /// <summary>Tools (the bisection): bits that switch parts of the rule off: 1 the verge shoulder, 2 the rural sides, 4 the curb alone, 8 the surveyed width, 16 the square ends.</summary>
+        public static int SurveyDbg;
+        /// <summary>Today's walk is kept within this of a junction (a node of 3 or more arms): the fans and crosswalks meet it there.</summary>
+        public static float SurveyJunctionKeepM = 15f;
+        static bool SurveyNearJunction(CityMap map, CityMap.Edge e, float s)
+        {
+            // (round 5) at a signalised junction (the map's nodeControl 4) - its crosswalks land on these walks, and the
+            // county's walk layer has gaps at corners; bit 32 (tools): at every junction
+            bool all = (SurveyDbg & 32) != 0;
+            bool Keep(int n) => map.nodeEdges[n].Count >= 3 && (all || (map.nodeControl != null && n < map.nodeControl.Length && map.nodeControl[n] == 4));
+            return (s < SurveyJunctionKeepM && Keep(e.a)) || (s > e.length - SurveyJunctionKeepM && Keep(e.b));
+        }
+        static bool SurveyNoShoulder(CityMap map, CityMap.Edge e, int side) => SurveyWalksOn && (SurveyDbg & 1) == 0 && !swWalkView && WalkSide(map, e, side) && SurveyRural(map, e);
 
         /// <summary>(round 4) A collector or bigger (class 1+) with no surveyed walk run on either known side: its walks and
         /// curbs go (the rural section, n1403); read straight from the data (not through the walk view).</summary>
@@ -239,14 +251,15 @@ namespace PSXRacing.City
         static float SurveyWalkW(CityMap map, CityMap.Edge e, int side, float s, float dflt)
         {
             if (CurbOnly(map, e)) return dflt;
+            if (SurveyNearJunction(map, e, s)) return dflt;
             float w = SurveyWalkAt(map, e, side, s);
             if (w < 0f) return dflt;
-            if (w == 0f) return SurveyRural(map, e) ? 0f : CurbOnlyW;   // (round 4) rural: no curb either; else the curb runs on
-            return Mathf.Clamp(w, WalkMinM, 4f);
+            if (w == 0f) { if (SurveyRural(map, e) && (SurveyDbg & 2) == 0) return 0f; return (SurveyDbg & 4) != 0 ? dflt : CurbOnlyW; }   // (round 4) rural: no curb either; else the curb runs on
+            return (SurveyDbg & 8) != 0 ? dflt : Mathf.Clamp(w, WalkMinM, 4f);
         }
 
         static float SurveyWalkMin(CityMap map, CityMap.Edge e, int side, float s, float dflt) =>
-            !CurbOnly(map, e) && SurveyWalkAt(map, e, side, s) == 0f ? (SurveyRural(map, e) ? 1e9f : CurbOnlyMinM) : dflt;
+            !CurbOnly(map, e) && !SurveyNearJunction(map, e, s) && SurveyWalkAt(map, e, side, s) == 0f ? (SurveyRural(map, e) && (SurveyDbg & 2) == 0 ? 1e9f : (SurveyDbg & 4) != 0 ? dflt : CurbOnlyMinM) : dflt;
 
         /// <summary>A corner arm end with no surveyed walk at the node (the corner is a curb return there).</summary>
         static bool SurveyCurbOnlyEnd(CityMap map, CityMap.Edge e, int node, int side) =>
@@ -256,7 +269,7 @@ namespace PSXRacing.City
         /// whole length, so the walk ends square at its last walk section instead of tapering into a pad.</summary>
         static void SurveySquareEnds(ref float wA, ref float wB)
         {
-            if (!SurveyWalksOn || wA <= 0f || wB <= 0f) return;
+            if (!SurveyWalksOn || (SurveyDbg & 16) != 0 || wA <= 0f || wB <= 0f) return;
             if ((wA >= WalkMinM) == (wB >= WalkMinM)) return;
             float m = Mathf.Min(wA, wB); wA = wB = m;
             System.Threading.Interlocked.Increment(ref SurveyWalkStats.squareEnds);
