@@ -495,7 +495,8 @@ namespace PSXRacing.EditorTools
             {
                 int b = BaseOf(sp.slot);
                 int nq = sp.OnePave ? sp.strips : Math.Max(1, sp.strips);
-                if (b < 0 || b + sp.bucketV + 4 * nq - 1 >= verts.Length || sp.edge < 0 || sp.edge >= map.edges.Length) { lgTapNotes++; continue; }
+                // (a one-surface span with no line has no quad in its profile's slot: that slot may be absent from the tile)
+                if ((nq > 0 && (b < 0 || b + sp.bucketV + 4 * nq - 1 >= verts.Length)) || sp.edge < 0 || sp.edge >= map.edges.Length) { lgTapNotes++; continue; }
                 for (int q = 0; q < 4 * nq; q++) tapped[b + sp.bucketV + q] = true;
                 if (sp.OnePave) { LgOnePaveSpan(map, sp, nq, b, BaseOf(sp.pslot), verts, uvs, o, tile, tapped, spotDump, spot, spotR); continue; }
                 int profile = (sp.slot - (int)CityMeshes.Slot.RoadFirst) / CityMeshes.SurfaceCount;
@@ -686,8 +687,15 @@ namespace PSXRacing.EditorTools
                 int i = pb + sp.pV + 4 * k;
                 for (int q = 0; q < 4; q++) tapped[i + q] = true;
                 LgOnePavePlainQuads++;
-                bool full = AtSec(pA, tA0, (double)o.x + verts[i].x, (double)o.z + verts[i].z) && AtSec(pA, tA0, (double)o.x + verts[i + 3].x, (double)o.z + verts[i + 3].z)
-                         && AtSec(pB, tB0, (double)o.x + verts[i + 1].x, (double)o.z + verts[i + 1].z) && AtSec(pB, tB0, (double)o.x + verts[i + 2].x, (double)o.z + verts[i + 2].z);
+                // a quad that runs the span's whole length: its A corners near the span's start and its B corners near its end,
+                // along the chord (a ramp's end section lies on its host's cross-line, slanted: not on its own section line)
+                bool full;
+                {
+                    double cx = pB.x - pA.x, cz = pB.y - pA.y, c2 = cx * cx + cz * cz;
+                    double T(int vi) => c2 < 1e-6 ? 0.5 : (((double)o.x + verts[vi].x - pA.x) * cx + ((double)o.z + verts[vi].z - pA.y) * cz) / c2;
+                    full = c2 >= 1e-6 && T(i) < 0.1 && T(i + 3) < 0.1 && T(i + 1) > 0.9 && T(i + 2) > 0.9;
+                    if (!full && AtSec(pA, tA0, (double)o.x + verts[i].x, (double)o.z + verts[i].z) && AtSec(pB, tB0, (double)o.x + verts[i + 1].x, (double)o.z + verts[i + 1].z)) full = true;
+                }
                 Extents(i, full);
                 if (dump) spotDump.AppendLine(string.Format(LgInv, "quad\t{0}\t{1:0.00}\t{2:0.00}\tp{3}\t{4:0.000}\t{5:0.000}\tplain\t{6}", sp.edge, sp.sA, sp.sB, k,
                     LgLat(e, sp.sA, (double)o.x + verts[i].x, (double)o.z + verts[i].z), LgLat(e, sp.sA, (double)o.x + verts[i + 3].x, (double)o.z + verts[i + 3].z), full ? "full" : "part"));
