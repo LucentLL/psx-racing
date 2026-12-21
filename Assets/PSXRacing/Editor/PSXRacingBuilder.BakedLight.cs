@@ -609,6 +609,109 @@ namespace PSXRacing.EditorTools
             }
         }
 
+        // ---- A TOWN'S OWN WALLS (bldgmtn, 2026-12-21) ----------------------
+        /// <summary>
+        /// PSX_TOWNSKY (on with TOWN 3; 0 = the height field for the town too). THE FAULT: the field holds one height a 1 m cell, from the
+        /// ground up, so everything under an eave or a porch roof stood "inside" a solid column: half of a town's wall corners took the
+        /// floor value (0.15 of the sky) and every shaded wall in Lake Lure and Bat Cave went nearly black, by day and at dusk.
+        /// Now a town corner keeps the field's answer for the land, the rock and the trees round it, and each of its 96 sky directions is
+        /// also tried as a ray against the town's real triangles; light that a wall or a soffit stops comes back in part as bounce.
+        /// </summary>
+        static bool SkyTownRays => Town3On && System.Environment.GetEnvironmentVariable("PSX_TOWNSKY") != "0";
+        static bool SkyIsTown(string meshName) => meshName.Contains("LureTown2B");
+        const float SkyTownBounce = 0.22f, SkyTownFloor = 0.2f, SkyTownReach = 60f;
+
+        static void SkyTownBake(List<SkyJob> town)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            const int layer = 31;
+            var root = new GameObject("SkyTownRays");
+            long rays = 0; int uniq = 0;
+            try
+            {
+                // (a proof scene holds two towns in one place: each is tried against its own walls only)
+                var groups = new Dictionary<string, List<SkyJob>>();
+                foreach (var j in town) { string g = j.mesh.name.EndsWith("_O3") ? "O" : j.mesh.name.EndsWith("_N3") ? "N" : ""; if (!groups.TryGetValue(g, out var l)) groups[g] = l = new List<SkyJob>(); l.Add(j); }
+                foreach (var kv in groups)
+                {
+                    var stand = new List<GameObject>();
+                    foreach (var j in kv.Value)
+                    {
+                        var go = new GameObject("t") { layer = layer }; go.transform.SetParent(root.transform, false);
+                        go.transform.SetPositionAndRotation(j.mf.transform.position, j.mf.transform.rotation); go.transform.localScale = j.mf.transform.lossyScale;
+                        go.AddComponent<MeshCollider>().sharedMesh = j.mesh; stand.Add(go);
+                    }
+                    Physics.SyncTransforms();
+                    // one answer a place and facing (a mesh has a corner of its own for every face that meets there)
+                    var ids = new Dictionary<(int, int, int, int), int>(); var P = new List<Vector3>(); var N = new List<Vector3>(); var of = new List<int[]>();
+                    foreach (var j in kv.Value)
+                    {
+                        var o = new int[j.wv.Length];
+                        for (int i = 0; i < o.Length; i++)
+                        {
+                            Vector3 p = j.wv[i], n = j.wn[i];
+                            var key = (Mathf.RoundToInt(p.x * 50f), Mathf.RoundToInt(p.y * 50f), Mathf.RoundToInt(p.z * 50f), Mathf.RoundToInt(n.x * 8f) * 961 + Mathf.RoundToInt(n.y * 8f) * 31 + Mathf.RoundToInt(n.z * 8f));
+                            if (!ids.TryGetValue(key, out int id)) { ids[key] = id = P.Count; P.Add(p); N.Add(n); }
+                            o[i] = id;
+                        }
+                        of.Add(o);
+                    }
+                    uniq += P.Count;
+                    var vis = new float[P.Count];
+                    var dirs = new Vector3[SkyAz * SkyEl];
+                    for (int a = 0; a < SkyAz; a++) for (int e = 0; e < SkyEl; e++)
+                    { float ph = (a + 0.5f) * (2f * Mathf.PI / SkyAz), el = (e + 0.5f) * Mathf.PI * 0.5f / SkyEl; dirs[a * SkyEl + e] = new Vector3(Mathf.Cos(ph) * Mathf.Cos(el), Mathf.Sin(el), Mathf.Sin(ph) * Mathf.Cos(el)); }
+                    const int Batch = 12000; int nd = SkyAz * SkyEl;
+                    var T = new float[Batch * nd];
+                    var qp = new QueryParameters(1 << layer, false, QueryTriggerInteraction.Ignore, true);
+                    for (int b0 = 0; b0 < P.Count; b0 += Batch)
+                    {
+                        int nb = Mathf.Min(Batch, P.Count - b0);
+                        Parallel.For(0, nb, () => new float[nd], (k, st, t) =>
+                        {
+                            Vector3 p = P[b0 + k], n = N[b0 + k]; bool under = n.y < -0.5f;
+                            SkyVisAt(p, under ? Vector3.up : n, SkyRole.Structure, t);
+                            System.Array.Copy(t, 0, T, k * nd, nd);
+                            return t;
+                        }, _ => { });
+                        int nr = 0; var at = new int[nb * nd];
+                        for (int i = 0; i < nb * nd; i++) at[i] = T[i] > 0.001f ? nr++ : -1;
+                        if (nr == 0) continue;
+                        var cmd = new Unity.Collections.NativeArray<RaycastCommand>(nr, Unity.Collections.Allocator.TempJob, Unity.Collections.NativeArrayOptions.UninitializedMemory);
+                        var hit = new Unity.Collections.NativeArray<RaycastHit>(nr, Unity.Collections.Allocator.TempJob);
+                        for (int k = 0; k < nb; k++)
+                        {
+                            Vector3 o = P[b0 + k] + N[b0 + k] * 0.12f;
+                            for (int d = 0; d < nd; d++) { int q = at[k * nd + d]; if (q >= 0) cmd[q] = new RaycastCommand(o, dirs[d], qp, SkyTownReach); }
+                        }
+                        RaycastCommand.ScheduleBatch(cmd, hit, 256, 1).Complete();
+                        for (int k = 0; k < nb; k++)
+                        {
+                            bool under = N[b0 + k].y < -0.5f; float s = 0f, w = 0f;
+                            for (int d = 0; d < nd; d++)
+                            {
+                                float t = T[k * nd + d]; if (t < 0f) continue;
+                                int e = d % SkyEl, q = at[k * nd + d];
+                                bool stopped = q >= 0 && hit[q].normal.sqrMagnitude > 0.25f;
+                                // a soffit sees no sky: it is lit from the side, by the ground and the walls the open sky reaches
+                                float wt = under ? (e < 2 ? 1f : 0f) : SkyBandW[e];
+                                s += wt * (stopped ? (under ? 0f : t * SkyTownBounce) : t); w += wt;
+                            }
+                            float v = w > 0f ? s / w : 1f;
+                            vis[b0 + k] = Mathf.Max(under ? 0.12f + 0.5f * v : v, SkyTownFloor);
+                        }
+                        rays += nr;
+                        cmd.Dispose(); hit.Dispose();
+                    }
+                    for (int m = 0; m < kv.Value.Count; m++) { var j = kv.Value[m]; var o = of[m]; j.vis = new float[o.Length]; for (int i = 0; i < o.Length; i++) j.vis[i] = vis[o[i]]; }
+                    foreach (var go in stand) Object.DestroyImmediate(go);
+                }
+            }
+            finally { Object.DestroyImmediate(root); }
+            Log($"BAKED LIGHT  the town by rays (PSX_TOWNSKY): {town.Count} meshes, {uniq} corners, {rays / 1000} k rays in {clock.ElapsedMilliseconds} ms");
+            skyReport.AppendLine($"  the town by rays: {town.Count} meshes, {uniq} corners, {rays / 1000} k rays in {clock.ElapsedMilliseconds} ms");
+        }
+
         static void BakeSkyLightInner()
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -689,9 +792,11 @@ namespace PSXRacing.EditorTools
                 }
             }
             skyDeckLo = null;
-            foreach (var j in jobs)
+            // (bldgmtn 12-21, PSX_TOWNSKY) a stage town with TOWN 3 is lit by rays against its own walls, and stands in the field for the
+            // others only after that (a second pass of this loop)
+            var town = new List<SkyJob>(); if (SkyTownRays) foreach (var j in jobs) if (SkyIsTown(j.mesh.name)) town.Add(j);
+            void Raster(SkyJob j)
             {
-                if (j.role == SkyRole.Card) continue;
                 // the land is never the deck's, however close under it
                 bool slabbable = !SkyIsGround(j.mesh.name);
                 for (int s = 0; s < j.mesh.subMeshCount; s++)
@@ -714,6 +819,7 @@ namespace PSXRacing.EditorTools
                     tris += idx.Length / 3;
                 }
             }
+            foreach (var j in jobs) if (j.role != SkyRole.Card && !town.Contains(j)) Raster(j);
             if (skySlabTop != null)
                 foreach (var tile in skySlabTop) if (tile != null) { skyHasSlabs = true; break; }
 
@@ -739,6 +845,7 @@ namespace PSXRacing.EditorTools
                 occluders++;
             }
             SkyIndexCrowns();
+            if (town.Count > 0) { SkyTownBake(town); foreach (var j in town) Raster(j); }
             long fieldMs = clock.ElapsedMilliseconds;
 
             // THE BAKE
@@ -746,6 +853,7 @@ namespace PSXRacing.EditorTools
             foreach (var j in jobs)
             {
                 var jj = j;
+                if (jj.vis != null) { verts += jj.wv.Length; continue; }   // the town's, by rays
                 jj.vis = new float[jj.wv.Length];
                 Parallel.For(0, jj.wv.Length, () => new float[SkyAz * SkyEl], (i, st, T) =>
                 {

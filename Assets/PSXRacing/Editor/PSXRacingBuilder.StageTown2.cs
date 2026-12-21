@@ -294,11 +294,11 @@ namespace PSXRacing.EditorTools
                 }
                 else
                 {
-                    float ww = st.type == 3 ? 1.15f : st.type == 2 ? 1.2f : 0.95f;
+                    float ww = st.type == 3 ? (mkWalls ? 1.0f : 1.15f) : st.type == 2 ? (mkWalls ? 1.5f : 1.2f) : 0.95f;   // (the kit's sashes are 0.67 wide to high)
                     float wh = st.type == 3 ? 1.55f : st.type == 2 ? 1.15f : 1.45f;
                     float sill = st.type == 2 ? 1.0f : 0.85f;
                     wh = Mathf.Min(wh, y1 - y0 - sill - 0.35f);
-                    if (wh < 0.6f) { WallRect(0f, len, y0, y1); continue; }
+                    if (wh < 0.6f) { if (t3Grid) Town3WallGrid(holes, len, y0, y1, f == floors - 1, WallRect); else WallRect(0f, len, y0, y1); continue; }
                     int nb = Mathf.FloorToInt((len - 0.7f) / st.bay);
                     float start = (len - nb * st.bay) * 0.5f;
                     int doorBay = (f == 0 && porchFront && st.type == 0 && nb >= 1) ? nb / 2 : -1;
@@ -310,7 +310,7 @@ namespace PSXRacing.EditorTools
                             // a motel room: its door, then its window
                             float dx = cx - 0.75f, wx = cx + 0.7f;
                             holes.Add(new Town2Hole { s0 = dx - 0.46f, s1 = dx + 0.46f, y0 = y0 + 0.02f, y1 = y0 + 2.1f, depth = 0.10f, kind = 'd', cell = st.door, casing = true });
-                            holes.Add(new Town2Hole { s0 = wx - 0.6f, s1 = wx + 0.6f, y0 = y0 + sill, y1 = y0 + sill + wh, depth = 0.12f, kind = 'w', cell = st.win, casing = true, sill = true });
+                            holes.Add(new Town2Hole { s0 = wx - ww * 0.5f, s1 = wx + ww * 0.5f, y0 = y0 + sill, y1 = y0 + sill + wh, depth = 0.12f, kind = 'w', cell = st.win, casing = true, sill = true });
                         }
                         else if (k == doorBay)
                             holes.Add(new Town2Hole { s0 = cx - 0.46f, s1 = cx + 0.46f, y0 = y0 + 0.02f, y1 = y0 + 2.1f, depth = 0.10f, kind = 'd', cell = st.door, casing = true });
@@ -319,15 +319,19 @@ namespace PSXRacing.EditorTools
                     }
                 }
                 // the wall round the holes: piers between them full height, and above and below each
-                float sPrev = 0f;
-                foreach (var hh in holes)
+                if (t3Grid) Town3WallGrid(holes, len, y0, y1, f == floors - 1, WallRect);
+                else
                 {
-                    WallRect(sPrev, hh.s0, y0, y1);
-                    WallRect(hh.s0, hh.s1, y0, hh.y0);
-                    WallRect(hh.s0, hh.s1, hh.y1, y1);
-                    sPrev = hh.s1;
+                    float sPrev = 0f;
+                    foreach (var hh in holes)
+                    {
+                        WallRect(sPrev, hh.s0, y0, y1);
+                        WallRect(hh.s0, hh.s1, y0, hh.y0);
+                        WallRect(hh.s0, hh.s1, hh.y1, y1);
+                        sPrev = hh.s1;
+                    }
+                    WallRect(sPrev, len, y0, y1);
                 }
-                WallRect(sPrev, len, y0, y1);
                 foreach (var hh in holes) { Town2Opening(buf, a, dir, outN, hh, T, st); openings++; }
                 // the shop's fascia board over its front, proud of the wall
                 if (f == 0 && street && holes.Count > 0 && holes[0].kind == 's')
@@ -400,6 +404,9 @@ namespace PSXRacing.EditorTools
             // each the whole design, so its texels stay square)
             var r = Town2Cell(h.kind, h.cell);
             int np = h.kind == 's' ? Mathf.Max(1, Mathf.RoundToInt((h.s1 - h.s0) / 4.5f)) : 1;
+            // (the kit) real sashes and doors; a shopfront built of the kit's displays, not one painted panel
+            if (mkWalls && h.kind == 's') { MkShopfront(buf, a, dir, outN, h.s0, h.s1, h.y0, h.y1, T, Hash(a.x * 1.7f, a.z * 2.3f + h.s0)); np = 0; }
+            else if (mkWalls && MkOpening(buf, h.kind, P(h.s0, h.y0, d), P(h.s0, h.y1, d), P(h.s1, h.y1, d), P(h.s1, h.y0, d), h.s1 - h.s0, h.y1 - h.y0, h.cell)) np = 0;
             for (int k = 0; k < np; k++)
             {
                 float sa = Mathf.Lerp(h.s0, h.s1, k / (float)np), sb = Mathf.Lerp(h.s0, h.s1, (k + 1) / (float)np);

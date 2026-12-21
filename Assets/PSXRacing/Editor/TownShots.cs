@@ -62,6 +62,7 @@ namespace PSXRacing.EditorTools
                             Environment.SetEnvironmentVariable(kv.Substring(0, eq).Trim(), v.Length == 0 ? null : v);
                         }
                     string dir = Path.Combine(outDir, name); Directory.CreateDirectory(dir);
+                    SkipHd(Env("TS_SKIP"));
                     foreach (var id in Env("TS_STAGES", "LakeLure").Split(','))
                     {
                         var def = Def(id.Trim()); if (def == null) { Say("no venue " + id); continue; }
@@ -86,6 +87,19 @@ namespace PSXRacing.EditorTools
             }
             catch (Exception e) { Say("THREW " + e); }
             Say("DONE");
+        }
+
+        /// <summary>TS_SKIP=t2_: the HD sets whose names start so are left out of this pass (the game as it was before they came);
+        /// "-" or nothing = none left out. The tier is taken off every material first, so no pass keeps another's maps.</summary>
+        static void SkipHd(string prefix)
+        {
+            TextureHD.OffAll();
+            var l = new List<string>(); var map = Resources.Load<TextureHDMap>(TextureHDMap.ResourcePath);
+            if (map != null && map.pairs != null && !string.IsNullOrEmpty(prefix) && prefix != "-") foreach (var p in map.pairs) if (p.key != null && p.key.StartsWith(prefix)) l.Add(p.key);
+            Environment.SetEnvironmentVariable("PSX_HD_SKIP", l.Count > 0 ? string.Join(",", l) : null);
+            typeof(TextureHD).GetField("skip", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)?.SetValue(null, null);
+            TextureHD.ResetMap();
+            if (l.Count > 0) Say($"this pass leaves out {l.Count} HD sets ({prefix}*)");
         }
 
         static void Import()

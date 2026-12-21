@@ -149,6 +149,7 @@ namespace PSXRacing.EditorTools
         /// <summary>TOWN 3's materials (TownMat2 hands these keys here).</summary>
         static Material Town3Mat(string key)
         {
+            if (key.StartsWith("mk") && key.IndexOf(':') > 0 && mkMats != null) return MkMaterial(key);   // the owner's kit (PSXRacingBuilder.MtnKit)
             string P = MeshPrefix + "Town3_";
             switch (key)
             {
@@ -216,8 +217,11 @@ namespace PSXRacing.EditorTools
             int h = Hash(b.xz[0], b.xz[1]);
             float target = 6.5f + (h % 5) * 0.9f;   // 6.5 - 10.1 m a shop
             int n = Mathf.Clamp(Mathf.RoundToInt(F / target), 2, 9);
+            // (the kit) a bay a shopfront wide: 6, 8 or 10 m of the kit's fronts, the row's own length shared among them
+            var kitRow = MtnKitOn ? MkFit(F, 2, h, false, false, out _) : null; if (kitRow != null && kitRow.Count < 2) kitRow = null;
+            if (kitRow != null) n = kitRow.Count;
             var wts = new float[n]; float sum = 0f;
-            for (int k = 0; k < n; k++) { int hk = Hash(k * 3.1f + 0.5f, (h % 1000) + 0.25f); wts[k] = 0.78f + 0.44f * ((hk / 7) % 97) / 96f; sum += wts[k]; }
+            for (int k = 0; k < n; k++) { int hk = Hash(k * 3.1f + 0.5f, (h % 1000) + 0.25f); wts[k] = kitRow != null ? kitRow[k].w : 0.78f + 0.44f * ((hk / 7) % 97) / 96f; sum += wts[k]; }
             float s = s0;
             var rowFloors = new int[n];
             for (int k = 0; k < n; k++)
@@ -239,7 +243,8 @@ namespace PSXRacing.EditorTools
                 // the bay's storeys by the loop's own rule for a shop (BuildWorldBuildings: levels, else village 7 in 10
                 // two storeys, other shops 4 in 10)
                 int hb = Hash(nb.xz[0], nb.xz[1]);
-                rowFloors[k] = b.levels > 0 ? b.levels : zone == "village" ? (hb % 10 < 7 ? 2 : 1) : (hb % 10 < 4 ? 2 : 1);
+                if (kitRow != null && b.levels <= 0) nb.levels = kitRow[k].w == 8f && hb % 10 < 4 ? 1 : 2;   // an 8 m bay: the log shop (one storey) or the balcony
+                rowFloors[k] = nb.levels > 0 ? nb.levels : zone == "village" ? (hb % 10 < 7 ? 2 : 1) : (hb % 10 < 4 ? 2 : 1);
                 o.Add((i, nb, new Town3Bay { cen = cen, splitAx = sAx, u0 = s, u1 = sb, cutLo = k > 0, cutHi = k < n - 1, index = k, count = n, rowFloors = rowFloors }));
                 s = sb;
             }
@@ -314,7 +319,7 @@ namespace PSXRacing.EditorTools
         /// </summary>
         static int Town3GableRoof(TownBuf buf, Vector3 cen, Vector3 ax, Vector3 az, float x0, float x1, float z0, float z1,
                                   float eave, float pitchDeg, string roofMat, string gableWall, string trimKey, int winCell,
-                                  Town3Bay bay, int h, bool shop, bool chimneyOk, Vector3 toRoad, bool house = false, float footY = 0f)
+                                  Town3Bay bay, int h, bool shop, bool chimneyOk, Vector3 toRoad, bool house = false, float footY = 0f, Vector3 kitOut = default)
         {
             const float ov = 0.4f;
             Vector3 Pt(float u, float w, float y) => cen + ax * u + az * w + Vector3.up * y;
@@ -331,6 +336,9 @@ namespace PSXRacing.EditorTools
             }
             float ox0 = partyX0 || ffEnd == -1 ? 0f : ov, ox1 = partyX1 || ffEnd == 1 ? 0f : ov;
             float oz0 = partyZ0 ? 0f : ov, oz1 = partyZ1 ? 0f : ov;
+            // (the kit) no eave or rake out over the side its shopfronts stand on: their own top edge is the building's
+            bool kit = kitOut != Vector3.zero, kx0 = kit && Vector3.Dot(-ax, kitOut) > 0.7f, kx1 = kit && Vector3.Dot(ax, kitOut) > 0.7f;
+            if (kx0) ox0 = 0f; if (kx1) ox1 = 0f; if (kit && Vector3.Dot(-az, kitOut) > 0.7f) oz0 = 0f; if (kit && Vector3.Dot(az, kitOut) > 0.7f) oz1 = 0f;
             float slope = rise / Mathf.Max(0.5f, half);
             float yE0 = eave - oz0 * slope, yE1 = eave - oz1 * slope;
             var e0 = Pt(x0 - ox0, z0 - oz0, yE0); var e1 = Pt(x1 + ox1, z0 - oz0, yE0);
@@ -358,7 +366,7 @@ namespace PSXRacing.EditorTools
                 var g0 = Pt(u, z0, eave); var g1 = Pt(u, z1, eave); var g2 = Pt(u, zm, ridge);
                 if (end < 0) buf.Tri(gableWall, g1, g0, g2, new Vector2(0, gv0), new Vector2((z1 - z0) / gt, gv0), new Vector2((z1 - z0) / (2f * gt), gv0 + rise / gt));
                 else buf.Tri(gableWall, g0, g1, g2, new Vector2(0, gv0), new Vector2((z1 - z0) / gt, gv0), new Vector2((z1 - z0) / (2f * gt), gv0 + rise / gt));
-                bool party = end < 0 ? partyX0 : partyX1;
+                bool party = end < 0 ? partyX0 || kx0 : partyX1 || kx1;
                 if (party) continue;
                 Vector3 outN = ax * end;
                 if (ffEnd == end)
@@ -459,7 +467,7 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>A hipped roof's edge (after <see cref="HipRoof"/>): fascia and a gutter round the whole eave.</summary>
-        static void Town3HipEdges(TownBuf buf, List<Vector3> ring, float eave, float pitchDeg, string trimKey)
+        static void Town3HipEdges(TownBuf buf, List<Vector3> ring, float eave, float pitchDeg, string trimKey, Vector3 kitOut = default)
         {
             const float ov = 0.45f;   // HipRoof's own overhang
             float yOut = eave - ov * Mathf.Tan(pitchDeg * Mathf.Deg2Rad);
@@ -470,6 +478,7 @@ namespace PSXRacing.EditorTools
                 Vector3 a = outer[i] + Vector3.up * yOut, c = outer[(i + 1) % n] + Vector3.up * yOut;
                 Vector3 e = c - a; e.y = 0; if (e.sqrMagnitude < 0.04f) continue;
                 Vector3 outN = new Vector3(-e.z, 0, e.x).normalized;
+                if (kitOut != Vector3.zero && Vector3.Dot(outN, kitOut) > 0.98f) continue;   // behind the kit's fronts
                 Town3EdgeBoard(buf, trimKey, a, c, outN, 0.20f, 0.03f);
                 Vector3 inset = e.normalized * 0.03f;
                 Town3EdgeBoard(buf, "downspout", a + inset, c - inset, outN, 0.10f, 0.11f, 0.08f);
@@ -512,6 +521,15 @@ namespace PSXRacing.EditorTools
                 float top = floorY - 0.03f, b0 = SkirtFoot(s0), b1 = SkirtFoot(s1);
                 if (top - Mathf.Min(b0, b1) < 0.12f) return;
                 float L = Vector3.Distance(new Vector3(s0.x, 0, s0.z), new Vector3(s1.x, 0, s1.z));
+                // (12-21 evening) a skirt taller than its boards (0.8 m) showed their ends as a seam every 0.8 m, a stack of panels:
+                // a porch that high stands on a fieldstone wall
+                if (top - Mathf.Min(b0, b1) > T3SkirtV + 0.35f)
+                {
+                    string sk = mkWalls ? "mkm:Stone" : "stone"; float su = mkWalls ? 1f : 0.5f;
+                    buf.Quad(sk, new Vector3(s0.x, b0, s0.z), new Vector3(s0.x, top, s0.z), new Vector3(s1.x, top, s1.z), new Vector3(s1.x, b1, s1.z),
+                             new Vector2(0, b0 * su), new Vector2(0, top * su), new Vector2(L * su, top * su), new Vector2(L * su, b1 * su));
+                    return;
+                }
                 buf.Quad("t3skirt", new Vector3(s0.x, b0, s0.z), new Vector3(s0.x, top, s0.z), new Vector3(s1.x, top, s1.z), new Vector3(s1.x, b1, s1.z),
                          // v in metres down from the floor (the strip's top under the floor: its board ends wrap only on a skirt over 0.8 m)
                          new Vector2(0, T3SkirtV + b0 - top), new Vector2(0, T3SkirtV), new Vector2(L, T3SkirtV), new Vector2(L, T3SkirtV + b1 - top));
@@ -556,6 +574,8 @@ namespace PSXRacing.EditorTools
                 Rail(f0, g0); Rail(g1, f1);
                 Rail(pa - outN * 0.0f + outN * 0.05f, f0); Rail(f1, pc + outN * 0.05f);
                 t3Rails++;
+                // (the kit's wood) open steps - stringers, treads, a hand rail on a long run - in place of the solid blocks
+                if (mkWalls) { if (MkSteps(buf, new Vector3(mid.x, floorY, mid.z), dir, outN, floorY, gap - 0.1f, halfW, "mkm:Deck", trimKey)) t3Steps++; return; }
                 // the steps: risers of at most 0.19 m, treads 0.28 m, out from the porch's front at the gap
                 int nSteps = Mathf.Clamp(Mathf.CeilToInt(lift / 0.19f) - 1, 1, 8);
                 float rise = lift / (nSteps + 1);
@@ -592,6 +612,34 @@ namespace PSXRacing.EditorTools
         }
 
         static void Town3CountAwning() => t3Awnings++;
+
+        /// <summary>TOWN 3's walls are cut on one grid a storey (set while its buildings are made).</summary>
+        static bool t3Grid;
+        /// <summary>
+        /// (12-21 evening) One storey's wall round its openings on ONE GRID: every upright cut runs the storey's full height and every level cut
+        /// the wall's full length, so neighbouring pieces share their corners. The old piers met the window columns part way up an edge; with
+        /// the sky's light stored a corner, the two sides of such an edge had different light: the dark and pale blocks beside the windows.
+        /// A row 0.45 m under the eave holds the eave's shade there, and no piece is longer than 3.4 m.
+        /// </summary>
+        static void Town3WallGrid(List<Town2Hole> holes, float len, float y0, float y1, bool underEave, Action<float, float, float, float> rect)
+        {
+            var S = new List<float> { 0f, len }; var Y = new List<float> { y0, y1 };
+            foreach (var h in holes) { S.Add(h.s0); S.Add(h.s1); Y.Add(h.y0); Y.Add(h.y1); }
+            if (underEave && y1 - y0 > 1.2f) { float e = y1 - 0.45f; bool near = false; foreach (float y in Y) if (Mathf.Abs(y - e) < 0.16f) near = true; if (!near) Y.Add(e); }
+            S.Sort(); Y.Sort();
+            for (int i = S.Count - 1; i > 0; i--) if (S[i] - S[i - 1] < 0.004f) S.RemoveAt(i == S.Count - 1 ? i - 1 : i);
+            for (int i = Y.Count - 1; i > 0; i--) if (Y[i] - Y[i - 1] < 0.004f) Y.RemoveAt(i == Y.Count - 1 ? i - 1 : i);
+            var S2 = new List<float>();
+            for (int i = 0; i + 1 < S.Count; i++) { int n = Mathf.Max(1, Mathf.CeilToInt((S[i + 1] - S[i]) / 3.4f)); for (int k = 0; k < n; k++) S2.Add(Mathf.Lerp(S[i], S[i + 1], k / (float)n)); }
+            S2.Add(S[S.Count - 1]);
+            for (int i = 0; i + 1 < S2.Count; i++)
+                for (int j = 0; j + 1 < Y.Count; j++)
+                {
+                    float sc = (S2[i] + S2[i + 1]) * 0.5f, yc = (Y[j] + Y[j + 1]) * 0.5f; bool hole = false;
+                    foreach (var h in holes) if (sc > h.s0 && sc < h.s1 && yc > h.y0 && yc < h.y1) { hole = true; break; }
+                    if (!hole) rect(S2[i], S2[i + 1], Y[j], Y[j + 1]);
+                }
+        }
 
         /// <summary>Batch: only cut the pack tiles (for their tile checks).</summary>
         public static void Town3PackCut() { t3PackState = -1; Debug.Log("[Town3PackCut] " + (Town3Pack() ? "made" : "pack not staged")); }

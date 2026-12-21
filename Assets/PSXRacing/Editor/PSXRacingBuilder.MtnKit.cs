@@ -1,0 +1,625 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+
+namespace PSXRacing.EditorTools
+{
+    /// <summary>
+    /// THE OWNER'S MOUNTAIN BUILDING KIT IN THE TOWNS (bldgmtn, 2026-12-21 evening; Codex's delivery of that morning, made for these
+    /// footprints: Carolina_Fidelity_R2.zip, Models/Mountain). Part of TOWN 3 (PSX_STAGETOWN3); PSX_TOWNKIT=0 leaves the kit out.
+    /// tools/mtn-kit.ps1 stages it (StoreGen/MtnKit geometry, Assets/StoreAssets/Gen/MtnKit textures, StoreGen/MtnKitHD the HD sets):
+    /// the art is his and is never committed, so a checkout or a build without it makes TOWN 3's generated buildings.
+    ///
+    ///   * SHOPFRONTS: gable (6 m), log (8 m, one storey), balcony (8 m), brick with a cornice (10 m) stand on the street fronts of the
+    ///     village, the inlet and Bat Cave, butted along each front and stretched by at most 12 % (18 % for a lone one) to fill it.
+    ///     Behind them the generator builds the shop's own mass at the same storeys (3.4 m), roof line and wall. The kit has four
+    ///     fronts and four signs: colours, displays and signs change from shop to shop (the sign sheet the town already has).
+    ///   * CABINS: log, board, A-frame and ranch replace the lake's, the gorge's and Bat Cave's houses up to 230 m2, on their map
+    ///     footprint's place and heading; a stone foundation runs down to the ground on a slope, timber steps up to a raised porch.
+    ///   * THE INN and THE CHURCHES on their footprints.
+    ///   * WINDOWS AND DOORS: the kit's six real sashes and four doors in every opening the generator still makes; the shopfronts it
+    ///     still makes are built from the kit's displays, bulkheads and transoms.
+    ///
+    /// NO POP: a building's detail is picked once by how far it stands from the road (the player never leaves it): the full model to
+    /// 60 m, the medium to 170 m, the light one past that. Everything is merged by 400 m chunk like the rest of the town.
+    /// </summary>
+    public static partial class PSXRacingBuilder
+    {
+        const string MkGen = "Assets/StoreAssets/Gen/MtnKit/";
+        static string MkStage => Path.Combine(Directory.GetParent(Application.dataPath).FullName, "StoreGen", "MtnKit");
+        /// <summary>Where tools/mtn-kit.ps1 puts the kit's (and the town's own) HD sets: TextureHDTool.Import reads it.</summary>
+        public static string MtnKitHdStage => Path.Combine(Directory.GetParent(Application.dataPath).FullName, "StoreGen", "MtnKitHD");
+
+        class MkPrim { public string mat; public Vector3[] p, n; public Vector2[] uv; public int[] idx; }
+        class MkModel
+        {
+            public string name;
+            public readonly Dictionary<string, List<MkPrim>> sec = new Dictionary<string, List<MkPrim>>();
+            public readonly List<Bounds> boxes = new List<Bounds>();
+            public Bounds b;
+            public List<MkPrim> S(string s) => sec.TryGetValue(s, out var l) ? l : null;
+        }
+        [Serializable] class MkMatRec { public string name, tex, alpha; public float[] tint; public bool two, plain; }
+        [Serializable] class MkMatFile { public MkMatRec[] mats; }
+
+        static Dictionary<string, MkModel> mkModels;
+        static Dictionary<string, MkMatRec> mkMats;
+        static bool mkTried;
+        static int mkFronts, mkBays, mkCabins, mkInns, mkChurches, mkSkirts, mkStepRuns, mkSashes, mkGenFronts; static long mkTris;
+        static readonly Dictionary<string, int> mkUse = new Dictionary<string, int>();
+
+        static readonly string[] MkNames = { "batcave_church", "lure_inn", "mtn_cabin_kit_aframe", "mtn_cabin_kit_board", "mtn_cabin_kit_logs", "mtn_cabin_kit_ranch",
+                                             "mtn_shopfront_kit_balcony_8", "mtn_shopfront_kit_cornice_10", "mtn_shopfront_kit_gable_6", "mtn_shopfront_kit_log_8" };
+
+        /// <summary>The kit is staged and wanted (TOWN 3 on, PSX_TOWNKIT not 0).</summary>
+        internal static bool MtnKitOn => Town3On && Environment.GetEnvironmentVariable("PSX_TOWNKIT") != "0" && MkLoad();
+
+        static bool MkLoad()
+        {
+            if (mkTried) return mkModels != null;
+            mkTried = true;
+            string geo = Path.Combine(MkStage, "geo"), mats = Path.Combine(MkStage, "mats.json");
+            foreach (var n in MkNames) if (!File.Exists(Path.Combine(geo, n + ".mkb"))) { Log($"TOWN 3: the owner's building kit is not staged (no {n}; tools/mtn-kit.ps1) - generated buildings"); return false; }
+            if (!File.Exists(mats) || !File.Exists(MkGen + "mk_lap.png")) { Log("TOWN 3: the building kit's textures are not staged (tools/mtn-kit.ps1) - generated buildings"); return false; }
+            var recs = JsonUtility.FromJson<MkMatFile>(File.ReadAllText(mats));
+            mkMats = new Dictionary<string, MkMatRec>(); foreach (var r in recs.mats) mkMats[r.name] = r;
+            var all = new Dictionary<string, MkModel>();
+            foreach (var n in MkNames) all[n] = MkRead(Path.Combine(geo, n + ".mkb"), n);
+            mkModels = all;
+            Log($"TOWN 3: the owner's building kit is in ({all.Count} models, {mkMats.Count} materials).");
+            return true;
+        }
+
+        static MkModel MkRead(string file, string name)
+        {
+            var m = new MkModel { name = name };
+            var b = File.ReadAllBytes(file); int at = 0;
+            int I32() { int v = BitConverter.ToInt32(b, at); at += 4; return v; }
+            string Str() { int n = I32(); var s = System.Text.Encoding.UTF8.GetString(b, at, n); at += n; return s; }
+            float[] Fl(int n) { var f = new float[n]; Buffer.BlockCopy(b, at, f, 0, n * 4); at += n * 4; return f; }
+            if (I32() != 0x31424b4d) throw new Exception("not a kit file: " + file);
+            int parts = I32(); bool any = false;
+            for (int s = 0; s < parts; s++)
+            {
+                string sec = Str(); int np = I32(); var l = new List<MkPrim>();
+                for (int k = 0; k < np; k++)
+                {
+                    string mat = Str(); int nv = I32(), ni = I32();
+                    var P = Fl(nv * 3); var N = Fl(nv * 3); var U = Fl(nv * 2); var idx = new int[ni]; Buffer.BlockCopy(b, at, idx, 0, ni * 4); at += ni * 4;
+                    var pr = new MkPrim { mat = mat, p = new Vector3[nv], n = new Vector3[nv], uv = new Vector2[nv], idx = idx };
+                    for (int i = 0; i < nv; i++) { pr.p[i] = new Vector3(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); pr.n[i] = new Vector3(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]); pr.uv[i] = new Vector2(U[i * 2], U[i * 2 + 1]); }
+                    l.Add(pr);
+                    if (sec == "LOD0") foreach (var q in pr.p) { if (!any) { m.b = new Bounds(q, Vector3.zero); any = true; } else m.b.Encapsulate(q); }
+                    if (sec == "COL")
+                        for (int t = 0; t + 35 < ni; t += 36)
+                        {
+                            var bb = new Bounds(pr.p[idx[t]], Vector3.zero); for (int i = 1; i < 36; i++) bb.Encapsulate(pr.p[idx[t + i]]);
+                            m.boxes.Add(bb);
+                        }
+                }
+                m.sec[sec] = l;
+            }
+            return m;
+        }
+
+        // ------------------------------------------------------------ materials
+        /// <summary>Paint and roof colours the kit's own pieces change into, building by building (sRGB, over its pale art).</summary>
+        static readonly Dictionary<string, Color> MkTint = new Dictionary<string, Color>
+        {
+            { "white", new Color(1f, 1f, 0.97f) }, { "sage", new Color(0.72f, 0.79f, 0.68f) }, { "blue", new Color(0.66f, 0.75f, 0.83f) }, { "cream", new Color(0.99f, 0.93f, 0.80f) },
+            { "barn", new Color(0.62f, 0.25f, 0.20f) }, { "grey", new Color(0.74f, 0.75f, 0.75f) }, { "green", new Color(0.44f, 0.54f, 0.44f) }, { "yellow", new Color(1f, 0.87f, 0.61f) },
+            { "rgreen", new Color(0.26f, 0.50f, 0.40f) }, { "rred", new Color(0.70f, 0.32f, 0.24f) }, { "rgrey", new Color(0.72f, 0.74f, 0.75f) }, { "rbrown", new Color(0.44f, 0.34f, 0.27f) },
+            { "slate", new Color(0.77f, 0.77f, 0.79f) }, { "sbrown", new Color(0.74f, 0.64f, 0.56f) }, { "dark", new Color(0.68f, 0.58f, 0.50f) }, { "silver", new Color(0.80f, 0.80f, 0.79f) },
+            { "navy", new Color(0.14f, 0.21f, 0.34f) }, { "forest", new Color(0.16f, 0.31f, 0.21f) }, { "plum", new Color(0.38f, 0.17f, 0.21f) }, { "umber", new Color(0.80f, 0.74f, 0.72f) },
+        };
+
+        /// <summary>
+        /// A kit material by its key: "mk:Name", "mk:Name@tint" (a colour above, or "lit" on a window), UVs as the kit has them (metres
+        /// over the map's own repeat); "mkw:Name.." the same for the generator's walls (their UVs run in 4 m tiles), "mkr:" for its roofs
+        /// (2.5 m, 3 m for slate), "mkm:" for its boards and stone in plain metres.
+        /// </summary>
+        static Material MkMaterial(string key)
+        {
+            int c = key.IndexOf(':'); string pre = key.Substring(0, c), spec = key.Substring(c + 1), tint = null;
+            int a = spec.IndexOf('@'); if (a >= 0) { tint = spec.Substring(a + 1); spec = spec.Substring(0, a); }
+            if (!mkMats.TryGetValue(spec, out var r)) { Log("WARN: the kit has no material " + spec); return TownMat2("trim_white"); }
+            Color col = new Color(r.tint[0], r.tint[1], r.tint[2], 1f).gamma; col.a = 1f;   // the factors are linear, a material colour is not
+            if (tint != null && MkTint.TryGetValue(tint, out var tc)) col = tc;
+            var m = MakeMat(MeshPrefix + "Town3K_" + pre + "_" + spec + (tint != null ? "_" + tint : ""), MkGen + r.tex + ".png",
+                            cutoff: r.alpha == "MASK" ? 0.5f : 0f, tint: col, twoSided: r.two);
+            float rep = r.tex == "mk_stucco" ? 4f : r.tex == "mk_metal" ? 2.5f : r.tex == "mk_pantile" ? 2.75f : r.tex == "mk_trim" || r.tex == "mk_paint" || r.tex == "mk_cast" ? 1f : r.tex == "mk_wood" ? 1.25f : 2f;
+            float s = pre == "mkw" ? 4f / rep : pre == "mkr" ? (r.tex == "mk_slate" || r.tex == "mk_pantile" ? 3f : 2.5f) / rep : pre == "mkm" ? 1f / rep : 1f;
+            m.mainTextureScale = new Vector2(s, s);
+            // after dark: a lit window behind its bars (the era's warm light, NightGlow's own colour), a shop's display lit in its own colours
+            if (m.HasProperty("_NightWin"))
+            {
+                bool win = r.tex == "mk_sash" && tint == "lit", face = r.tex.StartsWith("mk_stock") || r.tex == "mk_display" || r.tex == "mk_lampglass";
+                var mask = win ? AssetDatabase.LoadAssetAtPath<Texture2D>(MkGen + "mk_sash_night.png") : face ? AssetDatabase.LoadAssetAtPath<Texture2D>(MkGen + "mk_face_night.png") : null;
+                m.SetTexture("_NightMask", mask); m.SetFloat("_NightWin", mask != null ? 1f : 0f);
+                if (m.HasProperty("_NightFace")) m.SetFloat("_NightFace", face && mask != null ? 1f : 0f);
+            }
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        // ------------------------------------------------------------ geometry
+        /// <summary>A kit section into a buffer that carries normals; <paramref name="matOf"/> gives a material's key (null = left out).</summary>
+        static void MkAdd(TownBuf buf, List<MkPrim> prims, Matrix4x4 M, Func<string, string> matOf, Func<string, Vector2, Vector2> uvOf = null)
+        {
+            if (prims == null) return;
+            var N = M.inverse.transpose;
+            foreach (var pr in prims)
+            {
+                string key = matOf(pr.mat); if (key == null) continue;
+                int i0 = buf.v.Count;
+                for (int i = 0; i < pr.p.Length; i++)
+                {
+                    buf.v.Add(M.MultiplyPoint3x4(pr.p[i])); buf.n.Add(N.MultiplyVector(pr.n[i]).normalized);
+                    buf.uv.Add(uvOf != null ? uvOf(pr.mat, pr.uv[i]) : pr.uv[i]);
+                }
+                var t = buf.Sub(key); foreach (int ix in pr.idx) t.Add(i0 + ix);
+                mkTris += pr.idx.Length / 3;
+            }
+        }
+
+        /// <summary>The kit's art in the generator's own walls (set while a stage's buildings are made with the kit).</summary>
+        static bool mkWalls;
+
+        /// <summary>Is ring edge i one of the run from..to (a street wall of several collinear edges)?</summary>
+        static bool MkInRun(int i, int from, int to, int n) { for (int k = 0; k < n; k++) { int e = (from + k) % n; if (e == i) return true; if (e == to) break; } return false; }
+        /// <summary>The way out of the street wall from..to.</summary>
+        static Vector3 MkOut(List<Vector3> ring, int from, int to) { Vector3 d = ring[(to + 1) % ring.Count] - ring[from]; d.y = 0f; d.Normalize(); return new Vector3(-d.z, 0, d.x); }
+        /// <summary>The footprint for a hipped roof behind the kit's fronts: the street wall moved in by the roof's overhang, so its eave ends
+        /// behind their tops and not in front of them.</summary>
+        static List<Vector3> MkRoofRing(List<Vector3> ring, int from, int to)
+        {
+            var o = new List<Vector3>(ring); Vector3 n = MkOut(ring, from, to) * 0.5f; int c = ring.Count;
+            for (int k = 0; k <= c; k++) { int e = (from + k) % c; o[e] = ring[e] - n; if (e == to) { int l = (e + 1) % c; o[l] = ring[l] - n; break; } }
+            return o;
+        }
+
+        static int MkLod(float dist, bool landmark = false) => dist < (landmark ? 90f : 60f) ? 0 : dist < 170f ? 1 : 2;
+
+        /// <summary>The kit's collider boxes, turned into place, into the town's one collider (their sides and tops).</summary>
+        static void MkCollide(List<Vector3> cv, List<int> ct, MkModel m, Matrix4x4 M)
+        {
+            foreach (var b in m.boxes)
+            {
+                int i = cv.Count; Vector3 lo = b.min, hi = b.max;
+                for (int k = 0; k < 8; k++) cv.Add(M.MultiplyPoint3x4(new Vector3((k & 1) != 0 ? hi.x : lo.x, (k & 2) != 0 ? hi.y : lo.y, (k & 4) != 0 ? hi.z : lo.z)));
+                int[] f = { 0, 2, 3, 0, 3, 1, 4, 5, 7, 4, 7, 6, 0, 4, 6, 0, 6, 2, 1, 3, 7, 1, 7, 5, 2, 6, 7, 2, 7, 3 };
+                foreach (int k in f) ct.Add(i + k);
+            }
+        }
+
+        // ------------------------------------------------------------ the shopfronts
+        class MkFront
+        {
+            public string model, wall, roof; public float w, eave, rise; public int floors; public bool gable;
+        }
+        static readonly MkFront MkGable = new MkFront { model = "mtn_shopfront_kit_gable_6", wall = "Clapboard", roof = "GreenRoof", w = 6f, eave = 6.8f, rise = 1.32f, floors = 2, gable = true };
+        static readonly MkFront MkLog = new MkFront { model = "mtn_shopfront_kit_log_8", wall = "Logs", roof = "RedRoof", w = 8f, eave = 3.4f, rise = 1.32f, floors = 1, gable = true };
+        static readonly MkFront MkBalcony = new MkFront { model = "mtn_shopfront_kit_balcony_8", wall = "Whitewash", roof = null, w = 8f, eave = 6.8f, rise = 0f, floors = 2 };
+        static readonly MkFront MkCornice = new MkFront { model = "mtn_shopfront_kit_cornice_10", wall = "Brick", roof = null, w = 10f, eave = 6.8f, rise = 0f, floors = 2 };
+
+        /// <summary>One front of a building's street wall: which kit front, its share of the wall, its stretch and its colours.</summary>
+        class MkSlot { public MkFront f; public float s0, w; public int h; public string wallT, roofT, trimT; }
+
+        /// <summary>
+        /// Fronts for a street wall <paramref name="L"/> long: the row of modules whose widths fill it with the least stretch (12 % at most,
+        /// 18 % for a lone one); what a lone front cannot fill is left as plain wall either side of it. Null when none fits (under 5.2 m).
+        /// </summary>
+        static List<MkFront> MkFit(float L, int floors, int h, bool flatOnly, bool gableOnly, out float scale)
+        {
+            scale = 1f;
+            var pool = floors == 1 ? new[] { MkLog } : flatOnly ? new[] { MkBalcony, MkCornice } : gableOnly ? new[] { MkGable } : new[] { MkGable, MkBalcony, MkCornice };
+            if (floors > 2 || L < 5.2f) return null;
+            List<MkFront> best = null; float bestE = float.MaxValue;
+            void Try(List<MkFront> cur, float sum)
+            {
+                if (cur.Count > 0)
+                {
+                    float s = L / sum, lim = cur.Count == 1 ? 1.18f : 1.12f, e = Mathf.Abs(Mathf.Log(s));
+                    if (s <= lim && s >= 1f / lim)
+                    {
+                        // a row of one design twice running reads as a copy; a stable hash breaks ties
+                        for (int k = 1; k < cur.Count; k++) if (cur[k] == cur[k - 1]) e += 0.05f;
+                        e += ((Hash(cur.Count * 7.3f + sum, (h % 911) + cur[0].w) / 13) % 100) * 0.0004f;
+                        if (e < bestE) { bestE = e; best = new List<MkFront>(cur); }
+                    }
+                }
+                if (cur.Count >= 8 || sum > L * 1.13f) return;
+                foreach (var f in pool) { cur.Add(f); Try(cur, sum + f.w); cur.RemoveAt(cur.Count - 1); }
+            }
+            Try(new List<MkFront>(), 0f);
+            if (best != null) { float sum = 0; foreach (var f in best) sum += f.w; scale = L / sum; return best; }
+            // no row fills it: as many of the narrowest as fit whole, centred, the rest plain wall
+            MkFront one = pool[0]; foreach (var f in pool) if (f.w < one.w) one = f;
+            int n = Mathf.FloorToInt(L / (one.w * 0.86f));
+            if (n < 1) { if (L >= one.w * 0.72f) { scale = L / one.w; return new List<MkFront> { one }; } return null; }
+            var o = new List<MkFront>(); for (int k = 0; k < n; k++) o.Add(one);
+            scale = Mathf.Min(1.15f, L / (n * one.w));
+            return o;
+        }
+
+        static readonly string[] MkLapT = { "yellow", "white", "sage", "blue", "cream", "barn", "grey", "green" };
+        static readonly string[] MkRoofT = { "rgreen", "rred", "rgrey", "rbrown", "rgreen" };
+        static readonly string[] MkFrontT = { null, "navy", "forest", "plum" };
+
+        static MkSlot MkColours(MkFront f, int h, float s0, float w)
+        {
+            var s = new MkSlot { f = f, s0 = s0, w = w, h = h };
+            s.wallT = f.wall == "Clapboard" ? MkLapT[(h / 17) % MkLapT.Length] : f.wall == "Logs" ? new[] { null, "dark", "silver" }[(h / 17) % 3]
+                    : f.wall == "Brick" ? ((h / 17) % 2 == 0 ? null : "umber") : new[] { null, "cream", "sage", "blue" }[(h / 17) % 4];
+            s.roofT = MkRoofT[(h / 23) % MkRoofT.Length];
+            s.trimT = MkFrontT[(h / 31) % MkFrontT.Length];
+            return s;
+        }
+
+        /// <summary>The key a front's own material goes to, with the shop's colours.</summary>
+        static string MkSlotMat(MkSlot s, string m)
+        {
+            switch (m)
+            {
+                case "COLLISION": case "GlassCover": return null;
+                case "Clapboard": case "Logs": case "Brick": case "Whitewash": return "mk:" + m + (s.wallT != null ? "@" + s.wallT : "");
+                case "GreenRoof": case "RedRoof": return "mk:GreenRoof@" + s.roofT;
+                case "Teal": case "Oxide": case "Graphite": return "mk:" + (s.trimT != null ? "Teal@" + s.trimT : m);
+                case "EMIT_windows": return (s.h / 7) % 5 < 2 ? "mk:EMIT_windows@lit" : "mk:EMIT_windows";
+                case "GreySeal": case "Charcoal": return "mk:Charcoal";
+            }
+            return "mk:" + m;
+        }
+
+        /// <summary>The next shop's display pair: each of the kit's two sheets holds four shops (books, pottery, outfitters, antiques); a
+        /// front's own quads show one of the four, moved to another by whole quarters of the sheet.</summary>
+        static Vector2 MkStock(string mat, Vector2 uv, int shift)
+        {
+            if (mat != "EMIT_display" && mat != "EMIT_display_R" || shift == 0) return uv;
+            float qx = Mathf.Floor(Mathf.Clamp(uv.x, 0f, 0.9999f) * 2f), qy = Mathf.Floor(Mathf.Clamp(uv.y, 0f, 0.9999f) * 2f);
+            float fx = uv.x * 2f - qx, fy = uv.y * 2f - qy;
+            float nx = (qx + (shift & 1)) % 2f, ny = (qy + ((shift >> 1) & 1)) % 2f;
+            return new Vector2((nx + fx) * 0.5f, (ny + fy) * 0.5f);
+        }
+
+        /// <summary>
+        /// Stand the fronts of a street wall a-c (its outside toward <paramref name="outN"/>): each module's wall face 5 cm proud of the
+        /// wall behind it, its board walk before it, its plinth in the ground (carried down in stone where the ground falls away).
+        /// </summary>
+        static void MkStandFronts(TownBuf kb, TownBuf buf, List<Vector3> cv, List<int> ct, List<MkSlot> slots, Vector3 a, Vector3 dir, Vector3 outN, float floorY, float dist)
+        {
+            int lod = MkLod(dist);
+            foreach (var s in slots)
+            {
+                var m = mkModels[s.f.model];
+                Vector3 at = a + dir * (s.s0 + s.w * 0.5f) + outN * (0.05f - 0.24f); at.y = floorY;
+                var M = Matrix4x4.TRS(at, Quaternion.LookRotation(outN, Vector3.up), new Vector3(s.w / s.f.w, 1f, 1f));
+                int shift = (s.h / 41) % 4;
+                MkAdd(kb, m.S("LOD" + lod), M, k => MkSlotMat(s, k), (k, uv) => MkStock(k, uv, shift));
+                // the sign: the kit's own board and lettering the first time a design is used in a street, else a generic board of the town's sheet
+                string word = MkWord(s, shift, out bool own);
+                if (own) MkAdd(kb, m.S("LOD" + lod + "_Sign"), M, k => MkSlotMat(s, k));
+                else if (word != null && signUv != null && signUv.ContainsKey(word))
+                {
+                    var sg = m.S("LOD0_Sign"); var bb = new Bounds(); bool any = false;
+                    foreach (var pr in sg) if (pr.mat.StartsWith("Lettering")) foreach (var q in pr.p) { if (!any) { bb = new Bounds(q, Vector3.zero); any = true; } else bb.Encapsulate(q); }
+                    Vector3 c = M.MultiplyPoint3x4(new Vector3(0f, bb.center.y, bb.max.z));
+                    float sh = Mathf.Max(0.42f, bb.size.y), sw = Mathf.Min(sh * 4.4f, s.w * 0.62f);
+                    buf.Box("mkm:Charcoal", c - outN * 0.03f, dir, Vector3.up, outN, sw * 0.5f + 0.05f, sh * 0.5f + 0.05f, 0.03f);
+                    SignFace(buf, word, c + outN * 0.004f - Vector3.up * (sh * 0.5f), outN, sw, sh, back: false);
+                }
+                MkCollide(cv, ct, m, M);
+                // the ground before it lower than the plinth's foot: stone down to it, three sides
+                float hw = s.w * 0.5f; Vector3 f0 = at - dir * hw + outN * 1.5f, f1 = at + dir * hw + outN * 1.5f;
+                MkSkirt(buf, f0, f1, dir, outN, 1.5f, floorY - 0.78f);
+                MkCount(s.f.model);
+            }
+            mkFronts++; mkBays += slots.Count;
+        }
+
+        static void MkCount(string k) => mkUse[k] = (mkUse.TryGetValue(k, out int n) ? n : 0) + 1;
+
+        /// <summary>Which word a front carries: its display's own trade.</summary>
+        static string MkWord(MkSlot s, int shift, out bool own)
+        {
+            own = false;
+            // the design's own trade when its displays are unmoved: gable = outfitters, log = pottery, balcony = antiques, cornice = books
+            int trade = (s.f == MkGable ? 2 : s.f == MkLog ? 1 : s.f == MkBalcony ? 3 : 0);
+            // moving by (shift&1, shift>>1) quarters: the sheet's quarters are books (0,1) pottery (1,1) outfitters (0,0) antiques (1,0), v up
+            int[] qx = { 0, 1, 0, 1 }, qy = { 1, 1, 0, 0 };
+            int nx = (qx[trade] + (shift & 1)) % 2, ny = (qy[trade] + ((shift >> 1) & 1)) % 2, now = 0;
+            for (int k = 0; k < 4; k++) if (qx[k] == nx && qy[k] == ny) now = k;
+            if (shift == 0) { string tag = "own" + trade; if (!mkUse.ContainsKey(tag)) { mkUse[tag] = 1; own = true; return null; } }
+            // the town's generic boards that such a window can carry
+            string[][] words = { new[] { "CAFE", "COFFEE", "GIFTS", "GENERAL STORE" }, new[] { "CRAFTS", "GALLERY", "GIFTS", "GEMS" },
+                                 new[] { "OUTFITTERS", "GENERAL STORE", "TUBING", "BOAT RENTALS", "LODGE" }, new[] { "ANTIQUES", "GALLERY", "GIFTS", "GEMS" } };
+            var w = words[now]; string word = w[(s.h / 61) % w.Length];
+            int i = signShops != null ? Array.IndexOf(signShops, word) : -1;
+            return i >= 0 ? "shop" + i.ToString("00") : null;
+        }
+
+        /// <summary>Stone from <paramref name="top"/> down into the ground along a front f0-f1 and back <paramref name="back"/> m along its
+        /// two ends, where the ground lies under it.</summary>
+        static void MkSkirt(TownBuf buf, Vector3 f0, Vector3 f1, Vector3 dir, Vector3 outN, float back, float top)
+        {
+            Vector3 b0 = f0 - outN * back, b1 = f1 - outN * back;
+            float G(Vector3 p) => WorldGroundY(p.x, p.z);
+            float lo = Mathf.Min(Mathf.Min(G(f0), G(f1)), Mathf.Min(G(b0), G(b1)));
+            if (lo > top - 0.02f) return;
+            float foot = lo - 0.4f;
+            void Side(Vector3 p, Vector3 q)
+            {
+                float L = Vector3.Distance(new Vector3(p.x, 0, p.z), new Vector3(q.x, 0, q.z));
+                buf.Quad("mkm:Stone", new Vector3(p.x, foot, p.z), new Vector3(p.x, top, p.z), new Vector3(q.x, top, q.z), new Vector3(q.x, foot, q.z),
+                         new Vector2(0, foot), new Vector2(0, top), new Vector2(L, top), new Vector2(L, foot));
+            }
+            Side(f0, f1); Side(b0, f0); Side(f1, b1);
+            mkSkirts++;
+        }
+
+        /// <summary>
+        /// Open timber steps from a floor's edge down to the ground: two stringers, treads 4 cm thick with nothing under them, a hand rail
+        /// each side of a run of four or more. False when they would reach the road.
+        /// </summary>
+        static bool MkSteps(TownBuf buf, Vector3 mid, Vector3 dir, Vector3 outN, float floorY, float width, float halfW, string wood, string rail)
+        {
+            float g = WorldGroundY(mid.x + outN.x * 0.6f, mid.z + outN.z * 0.6f), lift = floorY - g;
+            if (lift < 0.22f) return true;
+            int n = Mathf.Clamp(Mathf.CeilToInt(lift / 0.185f) - 1, 1, 24);
+            const float run = 0.28f;
+            Vector3 far = mid + outN * (run * n + 0.2f);
+            if (StageCorridor(far.x, far.z, halfW + 0.9f, out _)) return false;
+            g = Mathf.Min(g, WorldGroundY(far.x, far.z)); lift = floorY - g; n = Mathf.Clamp(Mathf.CeilToInt(lift / 0.185f) - 1, 1, 24);
+            float rise = lift / (n + 1);
+            for (int k = 0; k < n; k++)
+                buf.Box(wood, new Vector3(mid.x, floorY - rise * (k + 1) - 0.02f, mid.z) + outN * (run * (k + 0.5f) + 0.02f), dir, Vector3.up, outN, width * 0.5f, 0.02f, 0.15f);
+            foreach (float sd in new[] { -1f, 1f })
+            {
+                Vector3 p0 = new Vector3(mid.x, floorY - 0.16f, mid.z) + dir * (sd * width * 0.5f), p1 = p0 + outN * (run * n + 0.1f); p1.y = g - 0.05f;
+                MkBeam(buf, wood, p0, p1, 0.025f, 0.12f);
+                if (n < 4) continue;
+                Vector3 up = Vector3.up * 0.9f, r0 = p0 + Vector3.up * 0.16f + up, r1 = p1 + Vector3.up * 0.14f + up;
+                MkBeam(buf, rail, r0, r1, 0.03f, 0.045f);
+                int np = Mathf.Max(1, n / 5);
+                for (int k = 0; k <= np; k++)
+                {
+                    float t = k / (float)np; Vector3 q = Vector3.Lerp(r0, r1, t), f = Vector3.Lerp(p0, p1, t);
+                    buf.Box(rail, new Vector3(q.x, (q.y + f.y) * 0.5f, q.z), dir, Vector3.up, outN, 0.035f, (q.y - f.y) * 0.5f, 0.035f);
+                }
+            }
+            mkStepRuns++;
+            return true;
+        }
+
+        /// <summary>A plank on edge from p to q: <paramref name="ht"/> its half depth (upright), <paramref name="hw"/> its half thickness.</summary>
+        static void MkBeam(TownBuf buf, string k, Vector3 p, Vector3 q, float hw, float ht)
+        {
+            Vector3 d = q - p; float L = d.magnitude; if (L < 0.02f) return; d /= L;
+            Vector3 side = Vector3.Cross(Vector3.up, d); if (side.sqrMagnitude < 1e-4f) side = Vector3.right; side.Normalize();
+            Vector3 up = Vector3.Cross(d, side).normalized;
+            buf.Box(k, (p + q) * 0.5f, d, up, side, L * 0.5f, ht, hw);
+        }
+
+        // ------------------------------------------------------------ cabins, the inn, the churches
+        /// <summary>The ground under a rectangle (centre, its two axes and half sizes): lowest and highest of a 4 x 4 grid.</summary>
+        static void MkGround(Vector3 c, Vector3 ax, Vector3 az, float hx, float hz, out float lo, out float hi)
+        {
+            lo = float.MaxValue; hi = float.MinValue;
+            for (int i = 0; i < 4; i++)
+                for (int j = 0; j < 4; j++)
+                {
+                    Vector3 p = c + ax * (hx * (i / 1.5f - 1f)) + az * (hz * (j / 1.5f - 1f));
+                    float g = WorldGroundY(p.x, p.z); lo = Mathf.Min(lo, g); hi = Mathf.Max(hi, g);
+                }
+        }
+
+        /// <summary>
+        /// A house from the kit in place of the generated one: the model whose size is nearest its footprint's, turned so its porch faces
+        /// the road along the footprint's own axes, stretched by at most 18 %. False (the generator builds it) when the footprint is too
+        /// big, the ground falls more than 4.2 m across it, or it would stand in the road.
+        /// </summary>
+        static bool MkCabin(TownBuf kb, TownBuf buf, List<Vector3> cv, List<int> ct, WorldBuilding b, Vector3 cen, Vector3 ax, Vector3 az,
+                            float x0, float x1, float z0, float z1, Vector3 toRoad, int h, string zone, float halfW)
+        {
+            if (b.area > 230f || b.area < 34f) return false;
+            // the footprint's middle and its axes: "front" = the axis that looks at the road most
+            Vector3 mid = cen + ax * ((x0 + x1) * 0.5f) + az * ((z0 + z1) * 0.5f);
+            bool xf = Mathf.Abs(Vector3.Dot(ax, toRoad)) >= Mathf.Abs(Vector3.Dot(az, toRoad));
+            Vector3 fwd = xf ? ax : az; if (Vector3.Dot(fwd, toRoad) < 0f) fwd = -fwd;
+            float F = xf ? z1 - z0 : x1 - x0, D = xf ? x1 - x0 : z1 - z0;   // across the front, and back from it
+            // an L or a ragged ring: the box is bigger than the house
+            float fill = Mathf.Clamp(b.area / Mathf.Max(1f, F * D), 0.4f, 1f); if (fill < 0.85f) { float k = Mathf.Sqrt(fill / 0.85f); F *= k; D *= k; }
+            float A = F * D; int r = (h / 19) % 6;
+            string name; float W0, D0;
+            if (A < 66f) { name = "mtn_cabin_kit_logs"; W0 = 6f; D0 = 8f; }
+            else if (A < 112f)
+            {
+                bool lakeSide = zone == "lake" || zone == "gorge";
+                name = lakeSide && r == 0 ? "mtn_cabin_kit_aframe" : r <= 2 ? "mtn_cabin_kit_logs" : "mtn_cabin_kit_board";
+                W0 = name == "mtn_cabin_kit_logs" ? 6f : 8f; D0 = name == "mtn_cabin_kit_logs" ? 8f : 10f;
+            }
+            else { name = r == 0 && A < 140f ? "mtn_cabin_kit_board" : "mtn_cabin_kit_ranch"; W0 = name == "mtn_cabin_kit_board" ? 8f : 10f; D0 = name == "mtn_cabin_kit_board" ? 10f : 12f; }
+            float lim = 1.18f, sx = Mathf.Clamp(F / W0, 1f / lim, lim), sz = Mathf.Clamp(D / D0, 1f / lim, lim);
+            Vector3 rt = Vector3.Cross(Vector3.up, fwd);
+            float hx = W0 * 0.5f * sx, hz = D0 * 0.5f * sz;
+            MkGround(mid, rt, fwd, hx, hz, out float lo, out float hi);
+            if (hi - lo > 4.2f) return false;
+            foreach (float u in new[] { -hx, hx }) foreach (float w in new[] { -hz, hz })
+            { Vector3 p = mid + rt * u + fwd * w; if (StageCorridor(p.x, p.z, halfW + 1.6f, out _)) return false; }
+            float floorY = hi + 0.12f;
+            var m = mkModels[name];
+            var M = Matrix4x4.TRS(new Vector3(mid.x, floorY, mid.z), Quaternion.LookRotation(fwd, Vector3.up), new Vector3(sx, 1f, sz));
+            string lapT = MkLapT[(h / 17) % MkLapT.Length], roofT = MkRoofT[(h / 23) % MkRoofT.Length], slateT = (h / 23) % 3 == 0 ? "sbrown" : null;
+            string pineT = new[] { null, "silver", "barn", "dark", "green" }[(h / 17) % 5], logT = new[] { null, "dark", "silver" }[(h / 17) % 3];
+            bool lit = (h / 7) % 5 < 3;
+            string Mat(string k)
+            {
+                switch (k)
+                {
+                    case "COLLISION": case "GlassCover": return null;
+                    case "Clapboard": return "mk:Clapboard@" + lapT;
+                    case "Pine": return "mk:Pine" + (pineT != null ? "@" + pineT : "");
+                    case "Logs": return "mk:Logs" + (logT != null ? "@" + logT : "");
+                    case "GreenRoof": return "mk:GreenRoof@" + roofT;
+                    case "Shingle": return "mk:Shingle" + (slateT != null ? "@" + slateT : "");
+                    case "EMIT_windows": return lit ? "mk:EMIT_windows@lit" : "mk:EMIT_windows";
+                    case "GreySeal": case "Charcoal": return "mk:Charcoal";
+                }
+                return "mk:" + k;
+            }
+            MkAdd(kb, m.S("LOD" + MkLod(b.dist)), M, Mat);
+            MkCollide(cv, ct, m, M);
+            // stone down to the ground on the low sides, all round
+            Vector3 c0 = mid - rt * hx + fwd * hz, c1 = mid + rt * hx + fwd * hz;
+            if (lo < floorY - 0.76f)
+            {
+                // (seen from the front, left to right is -rt to +rt: the quad's outside is to the left of travel, as the town's walls)
+                MkSkirtRing(buf, new[] { mid + rt * hx + fwd * hz, mid - rt * hx + fwd * hz, mid - rt * hx - fwd * hz, mid + rt * hx - fwd * hz }, floorY - 0.78f, lo - 0.4f);
+            }
+            Vector3 front = Vector3.Lerp(c0, c1, 0.5f); front.y = floorY;
+            MkSteps(buf, front, rt, fwd, floorY, 1.5f, halfW, "mkm:Deck", "mkm:Wood");
+            MkCount(name); mkCabins++;
+            return true;
+        }
+
+        /// <summary>Four stone sides between two levels round a ring given counter-clockwise from above.</summary>
+        static void MkSkirtRing(TownBuf buf, Vector3[] r, float top, float foot)
+        {
+            for (int i = 0; i < r.Length; i++)
+            {
+                Vector3 p = r[i], q = r[(i + 1) % r.Length];
+                Vector3 e = q - p; e.y = 0f; float L = e.magnitude; if (L < 0.05f) continue;
+                Vector3 mid = (p + q) * 0.5f, cen = Vector3.zero; foreach (var x in r) cen += x; cen /= r.Length;
+                Vector3 outW = mid - cen; outW.y = 0f; Vector3 left = new Vector3(-e.z, 0, e.x);
+                if (Vector3.Dot(left, outW) < 0f) { var t = p; p = q; q = t; }   // the town's rule: a wall's outside is to the left of travel
+                buf.Quad("mkm:Stone", new Vector3(p.x, foot, p.z), new Vector3(p.x, top, p.z), new Vector3(q.x, top, q.z), new Vector3(q.x, foot, q.z),
+                         new Vector2(0, foot), new Vector2(0, top), new Vector2(L, top), new Vector2(L, foot));
+            }
+            mkSkirts++;
+        }
+
+        /// <summary>The inn or a church on its footprint: its front along the footprint's long side (the inn) or its gable end (a church),
+        /// toward the road's nearer side.</summary>
+        static bool MkLandmark(TownBuf kb, TownBuf buf, List<Vector3> cv, List<int> ct, string role, WorldBuilding b, Vector3 cen, Vector3 ax, Vector3 az,
+                               float x0, float x1, float z0, float z1, Vector3 toRoad, float halfW)
+        {
+            bool inn = role == "inn";
+            var m = mkModels[inn ? "lure_inn" : "batcave_church"];
+            Vector3 mid = cen + ax * ((x0 + x1) * 0.5f) + az * ((z0 + z1) * 0.5f);
+            bool xLong = x1 - x0 >= z1 - z0; Vector3 lng = xLong ? ax : az, sht = xLong ? az : ax;
+            float L = Mathf.Max(x1 - x0, z1 - z0), S = Mathf.Min(x1 - x0, z1 - z0);
+            Vector3 fwd = inn ? sht : lng;
+            // which way: the end whose front stands nearer the race road, else the way the map says
+            float Near(Vector3 d) { Vector3 p = mid + d * ((inn ? S : L) * 0.5f + 4f); float best = float.MaxValue; if (world.stage == StagePrefix) foreach (var w in stageWp) best = Mathf.Min(best, (new Vector2(w.x - p.x, w.z - p.z)).sqrMagnitude); else best = -Vector3.Dot(d, toRoad); return best; }
+            if (Near(-fwd) < Near(fwd)) fwd = -fwd;
+            Vector3 rt = Vector3.Cross(Vector3.up, fwd);
+            float hx = m.b.size.x * 0.5f, hz = m.b.size.z * 0.5f;
+            MkGround(mid, rt, fwd, hx * 0.96f, hz * 0.96f, out float lo, out float hi);
+            if (hi - lo > 6f) return false;
+            foreach (float u in new[] { -hx, hx }) foreach (float w in new[] { -hz, hz })
+            { Vector3 p = mid + rt * u + fwd * w; if (StageCorridor(p.x, p.z, halfW + 2f, out _)) return false; }
+            float floorY = hi + 0.15f;
+            var M = Matrix4x4.TRS(new Vector3(mid.x, floorY, mid.z) - rt * 0f, Quaternion.LookRotation(fwd, Vector3.up), Vector3.one);
+            string Mat(string k) => k == "COLLISION" || k == "GlassCover" ? null : k == "EMIT_windows" ? "mk:EMIT_windows@lit" : k == "GreySeal" || k == "Charcoal" ? "mk:Charcoal" : "mk:" + k;
+            MkAdd(kb, m.S("LOD" + MkLod(b.dist, true)), M, Mat);
+            MkCollide(cv, ct, m, M);
+            if (lo < floorY - 0.72f)
+            {
+                // the plan the stone stands on: the church is a box, the inn a front range with two wings behind it
+                if (!inn) MkSkirtRing(buf, new[] { P(5.74f, 11.44f), P(-5.74f, 11.44f), P(-5.74f, -11.44f), P(5.74f, -11.44f) }, floorY - 0.78f, lo - 0.4f);
+                else MkSkirtRing(buf, new[] { P(31.2f, 9.95f), P(-31.2f, 9.95f), P(-31.2f, -16.05f), P(31.2f, -16.05f) }, floorY - 0.78f, lo - 0.4f);
+                Vector3 P(float u, float w) => mid + rt * u + fwd * w;
+            }
+            MkCount(m.name); if (inn) mkInns++; else mkChurches++;
+            return true;
+        }
+
+        // ------------------------------------------------------------ openings in the generator's walls
+        /// <summary>The kit's sash sheet (3 x 2 windows, 0.67 wide to high) or a door in an opening the generator cut; true when it drew it.
+        /// A wide opening takes two sashes side by side. Which window of the six, and whether it is lit after dark, from its place.</summary>
+        static bool MkOpening(TownBuf buf, char kind, Vector3 p00, Vector3 p01, Vector3 p11, Vector3 p10, float w, float hgt, int style)
+        {
+            if (kind != 'w' && kind != 'd') return false;
+            int h = Hash(p00.x * 1.37f + p00.y * 5.1f, p00.z * 1.91f + style);
+            if (kind == 'd')
+            {
+                string door = style == 0 ? "mk:Entry0" : style == 1 ? "mk:Door" : style == 2 ? "mk:Entry2" : (h / 3) % 2 == 0 ? "mk:Entry0" : "mk:Door";
+                buf.Quad(door, p00, p01, p11, p10, new Vector2(0.004f, 0.002f), new Vector2(0.004f, 0.998f), new Vector2(0.996f, 0.998f), new Vector2(0.996f, 0.002f));
+                return true;
+            }
+            int n = w / Mathf.Max(0.1f, hgt) > 1.0f ? 2 : 1;
+            // a building's windows are one kind of sash (its column of the sheet: bars), the curtains and blinds change
+            for (int k = 0; k < n; k++)
+            {
+                int hh = h / (7 + 4 * k), row = (hh / 5) % 2, col = style % 3; if ((hh / 11) % 4 == 0) col = (col + 1) % 3;
+                string key = (hh / 13) % 9 < 4 ? "mk:EMIT_windows@lit" : "mk:EMIT_windows";
+                float u0 = (col + 0.012f) / 3f, u1 = (col + 0.988f) / 3f, v0 = row * 0.5f + 0.006f, v1 = row * 0.5f + 0.494f;
+                Vector3 a0 = Vector3.Lerp(p00, p10, k / (float)n), a1 = Vector3.Lerp(p01, p11, k / (float)n), b1 = Vector3.Lerp(p01, p11, (k + 1) / (float)n), b0 = Vector3.Lerp(p00, p10, (k + 1) / (float)n);
+                buf.Quad(key, a0, a1, b1, b0, new Vector2(u0, v0), new Vector2(u0, v1), new Vector2(u1, v1), new Vector2(u1, v0));
+                mkSashes++;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// A SHOPFRONT the generator still makes (offices, long mixed fronts), built from the kit's art in place of the one painted panel:
+        /// a panelled bulkhead, displays set 0.3 m back behind real mullions, a transom row, a door in its own frame.
+        /// a = the wall's start, along dir; the opening s0..s1 x y0..y1.
+        /// </summary>
+        static void MkShopfront(TownBuf buf, Vector3 a, Vector3 dir, Vector3 outN, float s0, float s1, float y0, float y1, string T, int h)
+        {
+            Vector3 P(float s, float y, float o) => new Vector3(a.x + dir.x * s + outN.x * o, y, a.z + dir.z * s + outN.z * o);
+            string F = new[] { "mkm:Teal", "mkm:Oxide", "mkm:Graphite", "mkm:Teal@navy", "mkm:Teal@forest" }[(h / 29) % 5];
+            void Bar(float a0, float a1, float b0, float b1, float d0, float d1) => buf.Box(F, P((a0 + a1) * 0.5f, (b0 + b1) * 0.5f, (d0 + d1) * 0.5f), dir, Vector3.up, outN, (a1 - a0) * 0.5f, (b1 - b0) * 0.5f, Mathf.Abs(d1 - d0) * 0.5f);
+            float W = s1 - s0, top = y1 - 0.02f, trH = top - y0 > 2.5f ? 0.42f : 0f, head = top - trH, bulk = y0 + 0.58f;
+            int doors = W >= 3.4f ? Mathf.Max(1, Mathf.RoundToInt(W / 7.5f)) : 0; const float dw = 1.0f;
+            var cuts = new List<Vector2>();   // the display runs between the doors
+            float prev = s0; var doorAt = new List<float>();
+            for (int k = 0; k < doors; k++) { float c = s0 + W * (k + 0.5f) / doors; doorAt.Add(c); cuts.Add(new Vector2(prev, c - dw * 0.5f - 0.06f)); prev = c + dw * 0.5f + 0.06f; }
+            cuts.Add(new Vector2(prev, s1));
+            int qi = (h / 37) % 8;
+            foreach (var r in cuts)
+            {
+                float rw = r.y - r.x; if (rw < 0.35f) continue;
+                int np = Mathf.Max(1, Mathf.RoundToInt(rw / 2.6f));
+                // the bulkhead with its panel, the sill on it
+                buf.Box("mkm:Wood", P((r.x + r.y) * 0.5f, (y0 + bulk) * 0.5f, -0.12f), dir, Vector3.up, outN, rw * 0.5f, (bulk - y0) * 0.5f, 0.03f);
+                Bar(r.x, r.y, y0, y0 + 0.1f, -0.12f, -0.05f); Bar(r.x, r.y, bulk - 0.05f, bulk + 0.03f, -0.14f, -0.01f);
+                Bar(r.x, r.y, head - 0.05f, head + 0.04f, -0.13f, -0.04f); Bar(r.x, r.y, top - 0.05f, top, -0.13f, -0.04f);
+                for (int k = 0; k < np; k++)
+                {
+                    float p0 = Mathf.Lerp(r.x, r.y, k / (float)np), p1 = Mathf.Lerp(r.x, r.y, (k + 1) / (float)np), gw = p1 - p0, gh = head - bulk;
+                    int q = (qi++) % 8; string sheet = q < 4 ? "mk:EMIT_display" : "mk:EMIT_display_R"; float qx = (q % 2) * 0.5f, qy = ((q / 2) % 2) * 0.5f;
+                    // the display's own shape kept: the part of its square that the glass shows
+                    float asp = gw / Mathf.Max(0.1f, gh), vu = asp >= 1f ? 0.5f / asp : 0.5f, uu = asp >= 1f ? 0.5f : 0.5f * asp;
+                    float u0 = qx + (0.5f - uu) * 0.5f + 0.004f, u1 = qx + (0.5f + uu) * 0.5f - 0.004f, v0 = qy + (0.5f - vu) * 0.4f + 0.004f, v1 = v0 + vu - 0.008f;
+                    buf.Quad(sheet, P(p0, bulk, -0.30f), P(p0, head, -0.30f), P(p1, head, -0.30f), P(p1, bulk, -0.30f), new Vector2(u0, v0), new Vector2(u0, v1), new Vector2(u1, v1), new Vector2(u1, v0));
+                    if (trH > 0f) buf.Quad("mk:Transom", P(p0, head, -0.11f), P(p0, top, -0.11f), P(p1, top, -0.11f), P(p1, head, -0.11f), new Vector2(0.01f, 0.01f), new Vector2(0.01f, 0.99f), new Vector2(0.99f, 0.99f), new Vector2(0.99f, 0.01f));
+                    Bar(p0 - (k == 0 ? 0f : 0.03f), p0 + 0.05f, bulk, top, -0.13f, -0.03f); if (k == np - 1) Bar(p1 - 0.05f, p1, bulk, top, -0.13f, -0.03f);
+                    if (gw > 1.9f) Bar((p0 + p1) * 0.5f - 0.02f, (p0 + p1) * 0.5f + 0.02f, bulk, head, -0.12f, -0.06f);
+                }
+                // the returns from the glass back to the display
+                foreach (float s in new[] { r.x, r.y }) buf.Box("mkm:Return", P(s, (bulk + head) * 0.5f, -0.21f), dir, Vector3.up, outN, 0.015f, (head - bulk) * 0.5f, 0.09f);
+                buf.Box("mkm:Return", P((r.x + r.y) * 0.5f, head, -0.21f), dir, Vector3.up, outN, rw * 0.5f, 0.015f, 0.09f);
+            }
+            foreach (float c in doorAt)
+            {
+                float d0 = c - dw * 0.5f, d1 = c + dw * 0.5f, dt = Mathf.Min(y0 + 2.12f, head);
+                buf.Quad((h / 43) % 2 == 0 ? "mk:Entry3" : "mk:Entry2", P(d0, y0, -0.16f), P(d0, dt, -0.16f), P(d1, dt, -0.16f), P(d1, y0, -0.16f), new Vector2(0.004f, 0.002f), new Vector2(0.004f, 0.998f), new Vector2(0.996f, 0.998f), new Vector2(0.996f, 0.002f));
+                Bar(d0 - 0.06f, d0, y0, top, -0.17f, -0.02f); Bar(d1, d1 + 0.06f, y0, top, -0.17f, -0.02f); Bar(d0, d1, dt, dt + 0.07f, -0.17f, -0.04f);
+                if (top - dt > 0.12f) buf.Quad("mk:Transom", P(d0, dt + 0.07f, -0.11f), P(d0, top, -0.11f), P(d1, top, -0.11f), P(d1, dt + 0.07f, -0.11f), new Vector2(0.01f, 0.01f), new Vector2(0.01f, 0.99f), new Vector2(0.99f, 0.99f), new Vector2(0.99f, 0.01f));
+            }
+            mkGenFronts++;
+        }
+
+        static void MkCounters() { mkFronts = mkBays = mkCabins = mkInns = mkChurches = mkSkirts = mkStepRuns = mkSashes = mkGenFronts = 0; mkTris = 0; mkUse.Clear(); }
+        static string MkSummary()
+        {
+            var l = new List<string>(); foreach (var kv in mkUse) if (!kv.Key.StartsWith("own")) l.Add(kv.Key.Replace("mtn_", "").Replace("_kit", "") + " " + kv.Value);
+            return $"THE KIT: {mkFronts} street fronts of {mkBays} shops, {mkCabins} cabins, {mkInns} inn, {mkChurches} churches ({string.Join(", ", l)}); {mkTris} kit triangles; " +
+                   $"{mkSkirts} stone foundations, {mkStepRuns} runs of steps, {mkSashes} sashes and {mkGenFronts} built shopfronts in generated walls.";
+        }
+    }
+}
