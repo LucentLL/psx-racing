@@ -1,0 +1,213 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.Rendering;
+using Object = UnityEngine.Object;
+
+namespace PSXRacing.EditorTools
+{
+    /// <summary>
+    /// THE MOUNTAIN TOWNS IN THE PC'S PICTURE (bldgmtn, 2026-12-21 evening). One batch job: each pass sets its switches, builds the
+    /// stage (PSX_LAB_BUNDLE=1) and takes its frames as the PC shows them (SP/fleet56/PC_LOOK.md): the HD tier over ENHANCED,
+    /// the mesh forest drawn (no crossed cards), the PC's occlusion and sun shadows, the display pass at 8 bits with its
+    /// anti-aliasing. No car stands in the frame. From where the player's camera can be: the chase camera at each T2_STATIONS metre,
+    /// and the driver's eye (1.15 m over the lane) turned T2_SIDE "m:yaw" degrees to the roadside.
+    ///   Env: T2_OUT, T2_PASSES "old|A=0;new|A=1" (comma between switches), TS_STAGES (LakeLure), T2_HOURS "name:hour:dress,.."
+    ///   (TimeOfDay's numbers; dress 0 winter .. 3 fall), T2_ST_(name) / T2_SD_(name) a set's own spots ("-" none), T2_W, T2_H,
+    ///   T2_HDIMPORT=1 (TextureHDTool.Import first), T2_NOBUILD=1, TS_CARS=1 (leave the cars in).
+    ///   Unity -batchmode -quit -buildTarget StandaloneWindows64 -executeMethod PSXRacing.EditorTools.TownShots.Run
+    /// Report: T2_OUT/townshots.txt (its TIER line proves the tier).
+    /// </summary>
+    public static class TownShots
+    {
+        static readonly CultureInfo Ci = CultureInfo.InvariantCulture;
+        static readonly StringBuilder rep = new StringBuilder();
+        static string outDir;
+        static string Env(string k, string d = null) { var v = Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v; }
+        static float F(string s) => float.Parse(s.Trim(), Ci);
+        static void Say(string s)
+        {
+            rep.AppendLine(DateTime.Now.ToString("HH:mm:ss ") + s); Debug.Log("[TownShots] " + s);
+            try { File.WriteAllText(Path.Combine(outDir, "townshots.txt"), rep.ToString()); } catch { }
+        }
+
+        static TrackCatalog.TrackDef Def(string id)
+        {
+            foreach (var d in TrackCatalog.Scened) if (d.id == id) return d;
+            foreach (var d in TrackCatalog.HeldBack) if (d.id == id) return d;
+            return null;
+        }
+
+        public static void Run()
+        {
+            string root = Path.GetDirectoryName(Application.dataPath);
+            outDir = Env("T2_OUT", Path.Combine(root, "TownShots")); Directory.CreateDirectory(outDir); rep.Length = 0;
+            try
+            {
+                if (Env("T2_CONFIG") == "1") Say($"Lake Lure art importers set as a full build sets them: {PSXRacingBuilder.Town2ConfigureLureImporters()} changed");
+                if (Env("T2_HDIMPORT") == "1") Import();
+                foreach (var pass in Env("T2_PASSES", "now|").Split(';'))
+                {
+                    if (pass.Trim().Length == 0) continue;
+                    var parts = pass.Split('|'); string name = parts[0].Trim();
+                    if (parts.Length > 1)
+                        foreach (var kv in parts[1].Split(','))
+                        {
+                            int eq = kv.IndexOf('='); if (eq <= 0) continue;
+                            string v = kv.Substring(eq + 1).Trim();
+                            Environment.SetEnvironmentVariable(kv.Substring(0, eq).Trim(), v.Length == 0 ? null : v);
+                        }
+                    string dir = Path.Combine(outDir, name); Directory.CreateDirectory(dir);
+                    foreach (var id in Env("TS_STAGES", "LakeLure").Split(','))
+                    {
+                        var def = Def(id.Trim()); if (def == null) { Say("no venue " + id); continue; }
+                        try
+                        {
+                            if (Env("T2_NOBUILD") != "1")
+                            {
+                                var t0 = DateTime.Now;
+                                PSXRacingBuilder.LabBundleReset();
+                                PSXRacingBuilder.BuildOneForLab(def);
+                                foreach (var f in new[] { "PSXRacing_lab_build_log.txt", "PSXRacing_bakedlight_" + def.id + ".txt" })
+                                    if (File.Exists(Path.Combine(root, f))) File.Copy(Path.Combine(root, f), Path.Combine(dir, def.id + "_" + f), true);
+                                Say($"pass {name}: {def.id} built in {(DateTime.Now - t0).TotalMinutes:0.0} min");
+                            }
+                            // the kit's textures are made by the build: their HD sets come in after it
+                            if (Env("T2_HDIMPORT") == "2") Import();
+                            Shoot(def, name, dir);
+                        }
+                        catch (Exception e) { Say($"pass {name} {def.id} THREW {e}"); }
+                    }
+                }
+            }
+            catch (Exception e) { Say("THREW " + e); }
+            Say("DONE");
+        }
+
+        static void Import()
+        {
+            var t0 = DateTime.Now;
+            string err = TextureHDTool.Import(out int n);
+            TextureHD.ResetMap();
+            Say($"HD sets imported ({Env("PSX_HD_SRC", "the default release folder")}): {n} {err} in {(DateTime.Now - t0).TotalMinutes:0.0} min");
+        }
+
+        /// <summary>One frame as the PC shows it.</summary>
+        static Texture2D Render(FarForestShots.Scene s, PSXCameraOutput output, MeshForest[] forests, Vector3 eye, Quaternion rot, float vfov, int W, int H)
+        {
+            var cam = s.cam;
+            cam.transform.SetPositionAndRotation(eye, rot);
+            if (s.sc != null) s.sc.Configure(cam);
+            cam.fieldOfView = vfov; cam.aspect = W / (float)H;
+            SunShadows.RenderFor(cam);
+            foreach (var f in forests) if (f != null) f.DrawNow(cam);
+            PSXTexDecode.StampAll();
+            StreetLights.Push(eye, rot * Vector3.forward);
+            var rt = new RenderTexture(W, H, 32, RenderTextureFormat.ARGB32) { filterMode = FilterMode.Bilinear }; rt.Create();
+            var req = new RenderPipeline.StandardRequest { destination = rt };
+            for (int k = 0; k < 2; k++) { foreach (var f in forests) if (f != null) f.DrawNow(cam); RenderPipeline.SubmitRenderRequest(cam, req); }
+            RenderTexture src = rt, dst = null;
+            var mat = output != null && output.display != null ? output.display.material : null;
+            if (mat != null)
+            {
+                var tmp = new Material(mat) { hideFlags = HideFlags.HideAndDontSave };
+                if (tmp.HasProperty("_ColorDepth")) tmp.SetFloat("_ColorDepth", 8f);
+                if (tmp.HasProperty("_DitherStrength")) tmp.SetFloat("_DitherStrength", 1f);
+                if (tmp.HasProperty("_Fxaa")) tmp.SetFloat("_Fxaa", 1f);
+                if (tmp.HasProperty("_Grade")) tmp.SetFloat("_Grade", 1f);
+                dst = new RenderTexture(W, H, 0, RenderTextureFormat.ARGB32) { filterMode = FilterMode.Point }; dst.Create();
+                var glow = Halation.Wanted(tmp) ? Halation.BuildNow(src) : null;
+                Halation.Apply(tmp, glow);
+                Graphics.Blit(src, dst, tmp);
+                Halation.Release(ref glow);
+                Object.DestroyImmediate(tmp);
+                src = dst;
+            }
+            var prev = RenderTexture.active; RenderTexture.active = src;
+            var t = new Texture2D(W, H, TextureFormat.RGB24, false);
+            t.ReadPixels(new Rect(0, 0, W, H), 0, 0); t.Apply();
+            RenderTexture.active = prev;
+            rt.Release(); Object.DestroyImmediate(rt);
+            if (dst != null) { dst.Release(); Object.DestroyImmediate(dst); }
+            return t;
+        }
+
+        static void Shoot(TrackCatalog.TrackDef def, string pass, string dir)
+        {
+            var s = FarForestShots.Open(def.id);
+            if (s == null) { Say("no scene " + def.id + ": " + FarForestShots.log); return; }
+            TextureHD.ResetMap(); MeshForest.MeshTreesOn = true; PSXTexDecode.StampAll();
+            var forests = Object.FindObjectsByType<MeshForest>(FindObjectsSortMode.None);
+            var output = Object.FindAnyObjectByType<PSXCameraOutput>();
+            if (Env("TS_CARS") != "1")
+                foreach (var car in Object.FindObjectsByType<CarController>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                    foreach (var r in car.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
+            string ao = CarDotsShots.PlayerAO.Set(true);
+            int W = int.Parse(Env("T2_W", "3832")), H = int.Parse(Env("T2_H", "2054"));
+            Say($"TIER ({pass}, {def.id}): PC profile {PlatformProfile.PC}, HD {TextureHD.Want} with {TextureHD.SetCount} sets + {TextureHD.RoadCount} road textures, on {TextureHD.Applied} materials now; " +
+                $"ENHANCED {TextureTier.WantEnhanced}; mesh forests {forests.Length}; display pass {(output != null && output.display != null)}; occlusion {ao}; {W}x{H}");
+            int n = 0; var t0 = DateTime.Now;
+            foreach (var hs in Env("T2_HOURS", "day:3:3").Split(','))
+            {
+                var q = hs.Split(':'); if (q.Length != 3) continue;
+                string hname = q[0].Trim(); int hour = int.Parse(q[1]), dress = int.Parse(q[2]);
+                string dn = dress == 0 ? "winter" : dress == 1 ? "spring" : dress == 2 ? "summer" : "fall";
+                string st = Env("T2_ST_" + hname, Env("T2_STATIONS", "")), sd = Env("T2_SD_" + hname, Env("T2_SIDE", ""));
+                bool set = false;
+                void Shot(string file, Vector3 eye, Quaternion rot, float vfov)
+                {
+                    if (!set) { FarForestShots.Condition(s, dn, TimeOfDay.At(hour).name, eye); PSXScreenshotTool.SetNightGlow(TimeOfDay.At(hour).lightsOn); set = true; }
+                    var t = Render(s, output, forests, eye, rot, vfov, W, H);
+                    File.WriteAllBytes(Path.Combine(dir, file + ".jpg"), t.EncodeToJPG(94)); Object.DestroyImmediate(t); n++;
+                }
+                foreach (var ms in st.Split(','))
+                {
+                    if (ms.Trim().Length == 0 || ms.Trim() == "-") continue;
+                    float m = F(ms);
+                    FarForestShots.Pose(s, m, out var eye, out var rot, out var vfov, out _);
+                    Shot($"town_{def.id}_{hname}_{m:0}", eye, rot, vfov);
+                }
+                foreach (var ss in sd.Split(','))
+                {
+                    var p = ss.Split(':'); if (p.Length < 2) continue;
+                    float m = F(p[0]), yaw = F(p[1]), fov = p.Length > 2 ? F(p[2]) : 48f;
+                    FarForestShots.Pose(s, m, out _, out _, out _, out _);
+                    var car = s.player.transform;
+                    Vector3 at = car.position; if (Physics.Raycast(at + Vector3.up * 3f, Vector3.down, out var hit, 12f)) at = hit.point;
+                    Vector3 fwd = car.forward; fwd.y = 0f; fwd.Normalize();
+                    // (the car's own collider may be the hit: the lane's ground is the lower of the two)
+                    at.y = Mathf.Min(at.y, car.position.y);
+                    var rot = Quaternion.LookRotation(Quaternion.AngleAxis(yaw, Vector3.up) * fwd, Vector3.up) * Quaternion.Euler(-3f, 0f, 0f);
+                    Shot($"town_{def.id}_{hname}_side_{m:0}_{(yaw < 0 ? "L" : "R")}{Mathf.Abs(yaw):0}", at + Vector3.up * 1.15f, rot, fov);
+                }
+            }
+            PSXScreenshotTool.SetNightGlow(false);
+            CarDotsShots.PlayerAO.Restore();
+            Say($"pass {pass} {def.id}: {n} frames in {(DateTime.Now - t0).TotalSeconds:0} s; HD now on {TextureHD.Applied} materials");
+            Count(pass);
+        }
+
+        /// <summary>The town's triangles, submeshes and materials, by kind.</summary>
+        static void Count(string pass)
+        {
+            var by = new SortedDictionary<string, long[]>(); var mats = new HashSet<Material>();
+            foreach (var mf in Object.FindObjectsByType<MeshFilter>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                var m = mf.sharedMesh; var r = mf.GetComponent<MeshRenderer>(); if (m == null || r == null || !r.enabled) continue;
+                int at = m.name.IndexOf("_Lure"); if (at < 0) continue;
+                string k = m.name.Substring(at + 5); if (!k.StartsWith("Town2B") && !k.StartsWith("Buildings") && !k.StartsWith("Furniture")) continue;
+                k = k.StartsWith("Town2B_K") ? "kit" : k.StartsWith("Town2B") ? "generated" : "other";
+                if (!by.TryGetValue(k, out var a)) by[k] = a = new long[4];
+                for (int i = 0; i < m.subMeshCount; i++) a[0] += m.GetIndexCount(i) / 3;
+                a[1] += m.subMeshCount; a[2]++; a[3] += m.vertexCount;
+                foreach (var mm in r.sharedMaterials) if (mm != null) mats.Add(mm);
+            }
+            foreach (var kv in by) Say($"  {pass} {kv.Key}: {kv.Value[0]} triangles, {kv.Value[3]} vertices, {kv.Value[1]} draws, {kv.Value[2]} renderers");
+            Say($"  {pass}: {mats.Count} town materials");
+        }
+    }
+}
