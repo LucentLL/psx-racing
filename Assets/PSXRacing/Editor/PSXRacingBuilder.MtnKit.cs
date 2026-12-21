@@ -53,8 +53,16 @@ namespace PSXRacing.EditorTools
         static readonly string[] MkNames = { "batcave_church", "lure_inn", "mtn_cabin_kit_aframe", "mtn_cabin_kit_board", "mtn_cabin_kit_logs", "mtn_cabin_kit_ranch",
                                              "mtn_shopfront_kit_balcony_8", "mtn_shopfront_kit_cornice_10", "mtn_shopfront_kit_gable_6", "mtn_shopfront_kit_log_8" };
 
-        /// <summary>The kit is staged and wanted (TOWN 3 on, PSX_TOWNKIT not 0).</summary>
-        internal static bool MtnKitOn => Town3On && Environment.GetEnvironmentVariable("PSX_TOWNKIT") != "0" && MkLoad();
+        /// <summary>The kit is staged and wanted: TOWN 3 on, the PC's scene pass (PSX_PC_CONTENT=1, as the mesh trees) or PSX_TOWNKIT=1, and
+        /// not PSX_TOWNKIT=0. The phone's scenes keep the generated buildings.</summary>
+        internal static bool MtnKitOn
+        {
+            get
+            {
+                string e = Environment.GetEnvironmentVariable("PSX_TOWNKIT");
+                return Town3On && e != "0" && (e == "1" || PCContent) && MkLoad();
+            }
+        }
 
         static bool MkLoad()
         {

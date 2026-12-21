@@ -557,7 +557,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "stagetown3", group = LabGroup.World, name = "LAKE LURE: BUILDING FORMS 3", when = LabWhen.BuiltIn,
-                look = "Built into the Lake Lure scene (and the Chimney Rock stage's start), on top of TOWN 2: long shop rows split into single shops with their own heights, walls, roofs and signs (gables to the street, false fronts), fascia boards, gutters and ridge caps on every roof, gable windows, parapet copings, capped chimneys, porch railings, steps and skirts, pilasters on long walls. PSX_STAGETOWN3=1 NEW / =0 OLD (round 2's town) at the scene build.",
+                look = "Built into the Lake Lure scene (and the start of the Chimney Rock stage), on top of TOWN 2. Your mountain building models stand on the map's footprints: village shopfronts in rows with real window displays, doors, awnings and signs; log, board, A-frame and ranch cabins; the lakeside inn; the two churches; their sash windows and doors in every other building. The shaded walls keep the sky's light (they went nearly black under every eave). Long rows are single shops with their own heights and roofs. Without your models in the build: the generated forms. PSX_STAGETOWN3=1 NEW / =0 OLD (the town as shipped to PC136) at the scene build; PSX_TOWNKIT=0 leaves the models out.",
                 env = new[] { "PSX_STAGETOWN3" },
                 builtValue = () => UnityEngine.GameObject.Find("TownForms3") != null ? "NEW (BUILD)" : null,
             });
