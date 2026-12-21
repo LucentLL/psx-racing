@@ -254,7 +254,14 @@ namespace PSXRacing.City
                 Debug.LogError("[City] charlotte_fuel.bytes: " + ex.Message + " - no filling stations");
                 return;
             }
-            bool hints = gh == map.graphHash;
+            bool hints = map.MadeFor(gh);
+            if (map.NeedsRemap(gh))   // (SIDE STREETS, 12-21) made on the map before the ring: the same places on today's pieces
+                foreach (var st in all)
+                {
+                    if (st.frontEdge >= 0 && st.frontEdge < map.baseEdgeCount) map.FromBase(st.frontEdge, st.frontS, out st.frontEdge, out st.frontS);
+                    for (int k = 0; k < st.drives.Length; k++)
+                        if (st.drives[k].edge >= 0 && st.drives[k].edge < map.baseEdgeCount) map.FromBase(st.drives[k].edge, st.drives[k].s, out st.drives[k].edge, out st.drives[k].s);
+                }
             if (!hints)
             {
                 map.stationsStale = true;

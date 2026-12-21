@@ -168,21 +168,29 @@ namespace PSXRacing
             {
                 var r = t.route;
                 if (map.RouteById(r.id) != null) continue;
-                if (t.graphHash != map.graphHash)
+                if (!map.MadeFor(t.graphHash))
                 {
                     Debug.LogError($"[CityTracks] {Folder}/{t.file}.json was routed on graph {t.graphHash:x8}, this city is " +
                                    $"{map.graphHash:x8}: left out (re-run tools/city/tracks/emit_track.mjs on this graph)");
                     continue;
                 }
-                string why = Check(map, r);
+                // (SIDE STREETS, 12-21) routed on the map before the ring: the same roads, cut where a side street joins
+                int[] chain = r.edges, way = r.dirs;
+                if (map.NeedsRemap(t.graphHash) && InBase(map, chain))
+                {
+                    var ce = new List<int>(chain.Length + 16); var cd = new List<int>(chain.Length + 16);
+                    map.ExpandBase(chain, way, ce, cd);
+                    chain = ce.ToArray(); way = cd.ToArray();
+                }
+                string why = Check(map, chain, way, r.loop != 0);
                 if (why != null) { Debug.LogError("[CityTracks] route " + r.id + " left out: " + why); continue; }
-                var dirs = new sbyte[r.dirs.Length];
-                for (int i = 0; i < dirs.Length; i++) dirs[i] = (sbyte)(r.dirs[i] < 0 ? -1 : 1);
+                var dirs = new sbyte[way.Length];
+                for (int i = 0; i < dirs.Length; i++) dirs[i] = (sbyte)(way[i] < 0 ? -1 : 1);
                 list.Add(new CityMap.Route
                 {
                     id = r.id, name = r.name, loop = r.loop != 0, oneway = r.oneway != 0, roadWidth = r.roadWidth,
                     speedKmh = Mathf.RoundToInt(r.speed), lengthM = r.lengthM, startM = r.startM, finishM = r.finishM,
-                    edges = (int[])r.edges.Clone(), dirs = dirs,
+                    edges = (int[])chain.Clone(), dirs = dirs,
                 });
                 added++;
             }
@@ -190,21 +198,27 @@ namespace PSXRacing
             return added;
         }
 
-        static string Check(CityMap map, RouteData r)
+        static bool InBase(CityMap map, int[] chain)
+        {
+            foreach (int e in chain) if (e < 0 || e >= map.baseEdgeCount) return false;
+            return true;
+        }
+
+        static string Check(CityMap map, int[] chain, int[] way, bool loop)
         {
             int n = map.edges.Length;
             int prevEnd = -1, firstStart = -1;
-            for (int i = 0; i < r.edges.Length; i++)
+            for (int i = 0; i < chain.Length; i++)
             {
-                int ei = r.edges[i];
+                int ei = chain[i];
                 if (ei < 0 || ei >= n) return "edge " + ei + " is not in this city";
                 var e = map.edges[ei];
-                int a = r.dirs[i] < 0 ? e.b : e.a, b = r.dirs[i] < 0 ? e.a : e.b;
+                int a = way[i] < 0 ? e.b : e.a, b = way[i] < 0 ? e.a : e.b;
                 if (i == 0) firstStart = a;
                 else if (a != prevEnd) return "the chain breaks at " + i + " (edge " + ei + ")";
                 prevEnd = b;
             }
-            if (r.loop != 0 && prevEnd != firstStart) return "the loop does not close";
+            if (loop && prevEnd != firstStart) return "the loop does not close";
             return null;
         }
     }

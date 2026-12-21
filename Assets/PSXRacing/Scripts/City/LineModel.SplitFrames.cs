@@ -762,7 +762,7 @@ namespace PSXRacing.City
         /// <summary>Is this one of Beatties Ford's 19 split-type nodes (graph b2aa3453)?</summary>
         static bool BfrNode(CityMap map, int node)
         {
-            if (map.graphHash != SplitsGraph) return false;
+            if (!map.MadeFor(SplitsGraph)) return false;
             bfrSplitSet ??= new HashSet<int>(BfrSplitNodes);
             return bfrSplitSet.Contains(node);
         }

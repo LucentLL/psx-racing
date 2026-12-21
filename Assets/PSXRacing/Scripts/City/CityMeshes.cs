@@ -3844,7 +3844,7 @@ namespace PSXRacing.City
         {
             var result = new List<Seat>();
             BesideSeatAt.Clear();
-            if (!BesideSeatOn || !SeatIntoOnly || (!BesideSeatAll && map.graphHash != BesideSeatGraph)) return result;
+            if (!BesideSeatOn || !SeatIntoOnly || (!BesideSeatAll && !map.MadeFor(BesideSeatGraph))) return result;
             float DistTo(CityMap.Edge M, Vector2 q)
             {
                 float best = float.MaxValue;

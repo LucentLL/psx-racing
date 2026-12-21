@@ -1306,7 +1306,7 @@ namespace PSXRacing.City
         {
             if (!NoseFillOn) return false;
             if (NoseAllOn) return true;   // the nose test is NoseFill's own
-            if (map.graphHash != NoseFillGraph) return false;
+            if (!map.MadeFor(NoseFillGraph)) return false;
             foreach (int k in NoseFillNodes) if (k == n) return true;
             return false;
         }
@@ -1350,10 +1350,10 @@ namespace PSXRacing.City
         static void NoseFill(CityMap map, Trims trims, TileMeshes tm, int n, List<FanCorner> corners)
         {
             // the carriageway in (A, ending here) and out (B, starting here)
-            bool all = NoseAllOn && !(map.graphHash == NoseFillGraph && n == 1230);
+            bool all = NoseAllOn && !(map.MadeFor(NoseFillGraph) && n == 1230);
             if (!all)
             {
-                if (map.graphHash == NoseFillGraph && System.Array.IndexOf(NoseFillNodes, n) >= 0) NoseFillOne(map, trims, tm, n, corners, null, null, NoseFillUpM);
+                if (map.MadeFor(NoseFillGraph) && System.Array.IndexOf(NoseFillNodes, n) >= 0) NoseFillOne(map, trims, tm, n, corners, null, null, NoseFillUpM);
                 return;
             }
             // Five Points keeps its flush nose (NoseFlushAt)
@@ -1363,7 +1363,7 @@ namespace PSXRacing.City
             foreach (var k in corners) if (k.node >= 0 && !noseMembers.Contains(k.node)) noseMembers.Add(k.node);
             foreach (int m in noseMembers)
             {
-                if (map.graphHash == NoseFillGraph && m == 1230) continue;   // NoseFill, as shipped
+                if (map.MadeFor(NoseFillGraph) && m == 1230) continue;   // NoseFill, as shipped
                 foreach (int i in map.nodeEdges[m])
                     foreach (int j in map.nodeEdges[m])
                     {
@@ -1428,7 +1428,7 @@ namespace PSXRacing.City
         static void NoseSheet(CityMap map, Trims trims, TileMeshes tm, int n, CityMap.Edge A, CityMap.Edge B, List<FanCorner> corners)
         {
             // spots kept as live on this export (NoseSheetSkip)
-            if (map.graphHash == NoseFillGraph && System.Array.IndexOf(NoseSheetSkip, n) >= 0) return;
+            if (map.MadeFor(NoseFillGraph) && System.Array.IndexOf(NoseSheetSkip, n) >= 0) return;
             float tA = trims.TrimAt(A, n), tB = trims.TrimAt(B, n);
             // A arrives (s falls toward n), B leaves (s grows from n); both median sides are +1 (the left)
             float SA(float d) => Mathf.Max(0f, A.length - tA - d);
@@ -1804,11 +1804,13 @@ namespace PSXRacing.City
 
         static void GoreFillAt(CityMap map, Trims trims, TileMeshes tm, int n, List<FanCorner> corners)
         {
-            if (!GoreFillOn || map.graphHash != NoseFillGraph) return;
+            if (!GoreFillOn || !map.MadeFor(NoseFillGraph)) return;
             for (int g = 0; g + 2 < GoreFillSpots.Length; g += 3)
             {
                 if (GoreFillSpots[g] != n) continue;
-                var A = map.edges[GoreFillSpots[g + 1]]; var B = map.edges[GoreFillSpots[g + 2]];
+                int gA = map.ArmOfBase(GoreFillSpots[g + 1], n), gB = map.ArmOfBase(GoreFillSpots[g + 2], n);
+                if (gA < 0 || gB < 0) continue;
+                var A = map.edges[gA]; var B = map.edges[gB];
                 if ((A.a != n && A.b != n) || (B.a != n && B.b != n)) continue;
                 // each arm's side that faces the other, and its drawn end (s at the trim, going out)
                 var oA = OutDir(A, n); var oB = OutDir(B, n);

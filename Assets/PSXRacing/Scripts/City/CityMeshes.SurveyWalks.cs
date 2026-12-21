@@ -91,9 +91,48 @@ namespace PSXRacing.City
                 }
             }
             catch (System.Exception ex) { Debug.LogWarning("[SurveyWalks] charlotte_walkplan.bytes unreadable: " + ex.Message); swSide = null; swEdges = -1; return false; }
+            if (swEdges == map.baseEdgeCount && swEdges != map.edges.Length) SurveyPlanOntoPieces(map);
             if (swEdges != map.edges.Length) Debug.LogWarning($"[SurveyWalks] charlotte_walkplan.bytes has {swEdges} edges, the map {map.edges.Length}: today's walks");
             else Debug.Log($"[SurveyWalks] walk plan loaded: {swEdges} edges, {swW0.Length} samples (PSX_CITY_SURVEYWALKS on; PSX_CITY_FANTHRU {(FanThruOn ? "on" : "off")}, PSX_CITY_DOTMARKS {(DotMarksOn ? "on" : "off")}, ONEPAVE {(OnePaveOn ? "on" : "off")}, JOUTLINE {(JOutlineOn ? "on" : "off")}, SURVEYWIDTH {(SurveyWidthOn ? "on" : "off")})");
             return swEdges == map.edges.Length;
+        }
+
+        /// <summary>(SIDE STREETS, 12-21) A plan made on the map before the ring, laid onto today's edges: a cut road's pieces
+        /// take their own stretch of its samples (the plan's rule for the verdict: a run of two samples or more, one on a
+        /// piece of one or two), and a new street has none (-1 = today's walks) until the plan is made on this graph.</summary>
+        static void SurveyPlanOntoPieces(CityMap map)
+        {
+            int ne = map.edges.Length;
+            var side = new sbyte[ne, 2]; var width = new float[ne, 2]; var s0 = new float[ne]; var cnt = new ushort[ne]; var off = new int[ne];
+            var W0 = new System.Collections.Generic.List<ushort>(swW0.Length + 1024); var W1 = new System.Collections.Generic.List<ushort>(swW1.Length + 1024);
+            for (int i = 0; i < ne; i++)
+            {
+                var e = map.edges[i]; int b = e.baseIndex;
+                off[i] = W0.Count; side[i, 0] = side[i, 1] = -1;
+                if (b < 0) continue;
+                int n = swN[b];
+                side[i, 0] = swSide[b, 0]; side[i, 1] = swSide[b, 1]; width[i, 0] = swWidth[b, 0]; width[i, 1] = swWidth[b, 1];
+                if (map.PiecesOfBase(b) == null)
+                {
+                    s0[i] = swS0[b]; cnt[i] = (ushort)n;
+                    for (int k = 0; k < n; k++) { W0.Add(swW0[swOff[b] + k]); W1.Add(swW1[swOff[b] + k]); }
+                    continue;
+                }
+                if (n == 0) continue;
+                int m = Mathf.Max(1, Mathf.FloorToInt(e.length / SwStep) + 1);
+                s0[i] = m == 1 ? 0.5f * e.length : 0.5f * (e.length - (m - 1) * SwStep); cnt[i] = (ushort)m;
+                int run0 = 0, run1 = 0, best0 = 0, best1 = 0;
+                for (int k = 0; k < m; k++)
+                {
+                    int q = swOff[b] + Mathf.Clamp(Mathf.RoundToInt((e.baseS0 + s0[i] + k * SwStep - swS0[b]) / SwStep), 0, n - 1);
+                    W0.Add(swW0[q]); W1.Add(swW1[q]);
+                    run0 = swW0[q] > 0 ? run0 + 1 : 0; run1 = swW1[q] > 0 ? run1 + 1 : 0;
+                    best0 = Mathf.Max(best0, run0); best1 = Mathf.Max(best1, run1);
+                }
+                if (side[i, 0] >= 0) side[i, 0] = (sbyte)(best0 >= 2 || (m <= 2 && best0 >= 1) ? 1 : 0);
+                if (side[i, 1] >= 0) side[i, 1] = (sbyte)(best1 >= 2 || (m <= 2 && best1 >= 1) ? 1 : 0);
+            }
+            swSide = side; swWidth = width; swS0 = s0; swN = cnt; swOff = off; swW0 = W0.ToArray(); swW1 = W1.ToArray(); swEdges = ne;
         }
 
         /// <summary>The survey's verdict for an edge side: -1 unknown (or the switch off), 0 no walk run, 1 a walk run.</summary>

@@ -158,7 +158,7 @@ namespace PSXRacing
         {
             why = null;
             if (d == null || map == null) { why = "no file or no map"; return false; }
-            if (d.graphHash != map.graphHash)
+            if (!map.MadeFor(d.graphHash))
             {
                 why = $"routed on graph {d.graphHash:x8}, this city is {map.graphHash:x8}";
                 return false;
@@ -171,6 +171,17 @@ namespace PSXRacing
                         foreach (var s in g.spans)
                             if (s.e < 0 || s.e >= map.edges.Length) { why = "a span on edge " + s.e + " which this city does not have"; return false; }
                 }
+            // (SIDE STREETS, 12-21) anchored on the map before the ring: each gate and span to the piece it lies on now, once
+            if (map.NeedsRemap(d.graphHash))
+            {
+                foreach (var c in d.chains)
+                    foreach (var g in c.cps)
+                    {
+                        map.FromBase(g.e, g.s, out g.e, out g.s);
+                        if (g.spans != null) foreach (var s in g.spans) map.FromBase(s.e, s.s, out s.e, out s.s);
+                    }
+                d.graphHash = map.graphHash;
+            }
             return true;
         }
     }

@@ -39,7 +39,7 @@ namespace PSXRacing.City
     /// sizes are section-currency (the car is real-size at any layout scale)
     /// and are never multiplied.
     /// </summary>
-    public class CityMap
+    public partial class CityMap
     {
         public const float LayoutScale = 1.0f;
         const uint MagicCity = 0x43585350;   // "PSXC"
@@ -54,6 +54,9 @@ namespace PSXRacing.City
         public class Edge
         {
             public int index;
+            /// <summary>(SIDE STREETS, 12-21) This road's number on the map before the ring, and the arc of that road at
+            /// which it begins; -1 on a street the ring brought. A plain export: its own number, 0. See CityMap.Base.cs.</summary>
+            public int baseIndex = -1; public float baseS0;
             public int a, b;
             public string name;
             /// <summary>0 local street … 5 motorway (a link keeps its base class).</summary>
@@ -826,6 +829,9 @@ namespace PSXRacing.City
                     e.length = acc;
                 }
                 Close("PNTS");
+
+                // SIDE STREETS (12-21): the old map's numbers (CityMap.Base.cs), before anything reads a list by them
+                if (Has("BASE")) { Open("BASE"); map.ReadBase(r); Close("BASE"); } else map.ReadBase(null);
 
                 Open("WATR");
                 int nw = r.ReadInt32();

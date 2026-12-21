@@ -1026,7 +1026,7 @@ namespace PSXRacing.City
             int bit = SplitScopeBit;
             if (compiledFor == map && compiledList != null && compiledScope == bit) return compiledList;
             compiledFor = map; compiledScope = bit; compiledList = new Dictionary<long, (byte, uint)>();
-            RefugeListStale = map.edges.Length != RefugeListEdges || map.nodes.Length != RefugeListNodes;
+            RefugeListStale = !map.MadeFor(RefugeListEdges, RefugeListNodes);
             if (RefugeListStale) return compiledList;
             for (int i = 0; i + 2 < RefugeListData.Length; i += 3)
             {
@@ -2403,10 +2403,10 @@ namespace PSXRacing.City
             // the branch's frame is travel's too (a->b out of n): flush its outer edge with W's
             float wOut = wSide > 0 ? W.lmPlus : W.lmMinus, bOut = wSide > 0 ? br.lmPlus : br.lmMinus;
             float shift = wSide * (wOut - bOut);
-            bool inScope = BranchDropAll || (map.graphHash == BranchDropGraph && BranchDropNodes.Contains(n));
+            bool inScope = BranchDropAll || (map.MadeFor(BranchDropGraph) && BranchDropNodes.Contains(n));
             BranchDropFound++;
             string why = inScope ? " HELD"
-                : map.graphHash != BranchDropGraph ? " excluded: not the export it was checked on"
+                : !map.MadeFor(BranchDropGraph) ? " excluded: not the export it was checked on"
                 : BranchDropExcluded.TryGetValue(n, out var cause) ? " excluded: " + cause
                 : BranchDropNodesFromEnv() != null ? " excluded: not in PSX_CITY_BRANCHDROP"
                 : " excluded: " + BranchDropPavedCause;

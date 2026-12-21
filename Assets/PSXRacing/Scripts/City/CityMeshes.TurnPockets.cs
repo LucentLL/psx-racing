@@ -113,7 +113,7 @@ namespace PSXRacing.City
         static bool PocketClass(CityMap map, CityMap.Edge e) =>
             e.oneway && !e.link && !e.bridge && !e.tunnel && e.a != e.b && !string.IsNullOrEmpty(e.name)
             && e.cls >= 2 && e.cls <= 4 && (e.cls <= 3 || TrunkIsland(e))
-            && LineModel.RefugeOf(e.index) == null && !(map.graphHash == CurbMedianGraph && CurbMedianSkipEdges.Contains(e.index));
+            && LineModel.RefugeOf(e.index) == null && !(map.MadeFor(CurbMedianGraph) && CurbMedianSkipEdges.Contains(e.baseIndex));
 
         static readonly HashSet<int> pkSegs = new HashSet<int>();
 
@@ -212,7 +212,7 @@ namespace PSXRacing.City
                 if (!junction) { PocketLeft(map, e, "the opening is a link leaving a through road (no junction)"); continue; }
                 if (SplitNode(map, e, n)) continue;
                 if (t.Internal(e.index)) continue;
-                if (map.graphHash == CurbMedianGraph && PocketSkipNodes.Contains(n)) { PocketLeft(map, e, "kept as it was (a launch spot on its fan)"); continue; }
+                if (map.MadeFor(CurbMedianGraph) && PocketSkipNodes.Contains(n)) { PocketLeft(map, e, "kept as it was (a launch spot on its fan)"); continue; }
                 TurnOnly(e, out int fwd, out _, out _, out _, out _);
                 if ((fwd & 1) != 0) { PocketLeft(map, e, "its left lane is a turn lane already"); continue; }
                 float trim = t.atB[e.index];

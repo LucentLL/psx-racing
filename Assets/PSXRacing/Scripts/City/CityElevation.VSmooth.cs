@@ -138,7 +138,7 @@ namespace PSXRacing.City
         /// <summary>The baked table as key -> live rank, or null where it is not this export's.</summary>
         static Dictionary<long, int> VsOrderRank(CityMap map)
         {
-            if (map.edges.Length != VsOrderEdges || map.nodes.Length != VsOrderNodes || VsOrderData.Length == 0) return null;
+            if (!map.MadeFor(VsOrderEdges, VsOrderNodes) || VsOrderData.Length == 0) return null;
             if (vsOrderRank == null)
             {
                 vsOrderRank = new Dictionary<long, int>(VsOrderData.Length);
@@ -392,7 +392,7 @@ namespace PSXRacing.City
                         if (table.TryGetValue(keyOf[c], out int rk)) { rank[c] = rk; VsOrderPlaced++; continue; }
                         rank[c] = int.MaxValue; VsOrderNew++;
                         foreach (var l in chains[c])
-                            if (vsOrderRankByEdge.TryGetValue(l.edge, out int rr) && rr < rank[c]) rank[c] = rr;
+                            if (vsOrderRankByEdge.TryGetValue(map.NumberIn(VsOrderEdges, l.edge), out int rr) && rr < rank[c]) rank[c] = rr;
                         if (rank[c] != int.MaxValue) VsOrderReplaced.Add($"e{keyOf[c] >> 32}->{rank[c]}");
                     }
                     byPrio.Sort((x, y) =>

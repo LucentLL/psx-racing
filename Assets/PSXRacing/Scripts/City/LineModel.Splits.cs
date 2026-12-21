@@ -139,8 +139,8 @@ namespace PSXRacing.City
             if (SplitAxis == "0" || map == null) return false;
             if (SplitAxis == "all") return true;
             // Phase C: every node but the held-back ones (each waits for its own fix)
-            if (SplitAxis == "city") return map.graphHash != SplitsGraph || !BfrHeldBack.Contains(node);
-            if (map.graphHash != SplitsGraph) return false;
+            if (SplitAxis == "city") return !map.MadeFor(SplitsGraph) || !BfrHeldBack.Contains(node);
+            if (!map.MadeFor(SplitsGraph)) return false;
             bfrSplitSet ??= new HashSet<int>(BfrSplitNodes);
             return bfrSplitSet.Contains(node) && !BfrHeldBack.Contains(node);
         }
@@ -272,7 +272,7 @@ namespace PSXRacing.City
                     if (cur.lsCentre == 1 && (bf ^ bb))
                     {
                         int d = bf ? 1 : -1;
-                        bool keep = SplitAxis == "bfr" && map.graphHash == SplitsGraph && BfrBayKeep.Contains(cur.index);
+                        bool keep = SplitAxis == "bfr" && map.MadeFor(SplitsGraph) && BfrBayKeep.Contains(cur.baseIndex);
                         if (keep && BayEndLog.Count < 200) BayEndLog.Add($"n{sp.node}: e{cur.index} '{cur.name}' {cur.lsNF}+{cur.lsNB} bay {(d > 0 ? "a->b" : "b->a")}: kept as OSM tags it (BfrBayKeep: a driveway's bay far from any nose the round draws)");
                         int sv2 = -1;
                         bool serves = keep || BayServesJunction(map, cur, d, out sv2);
