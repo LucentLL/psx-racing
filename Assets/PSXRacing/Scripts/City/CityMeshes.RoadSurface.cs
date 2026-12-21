@@ -122,7 +122,7 @@ namespace PSXRacing.City
             if (ReferenceEquals(surfFrom, rule) && surfTrims != null) return surfTrims;
             var built = JunctionSurfaces.Ensure(map, (e, node) => e.a == node ? rule.atA[e.index] : rule.atB[e.index]);
             // (ROADS-2) the T junctions and plain crossings solved by rule (PSX_CITY_JOUTLINE)
-            if (JOutlineOn && !JunctionSurfaces.RulesDone(rule)) { JunctionSurfaces.AddRules(rule, JoSolveAll(map, rule)); built = new List<JunctionSurfaces.Built>(JunctionSurfaces.All); }
+            if ((JOutlineOn || SurveyPatchOn) && !JunctionSurfaces.RulesDone(rule)) { JunctionSurfaces.AddRules(rule, JoSolveAll(map, rule)); built = new List<JunctionSurfaces.Built>(JunctionSurfaces.All); }
             var t = rule;
             bool any = false; foreach (var b in built) any |= b.Solved;
             if (any)
@@ -239,7 +239,8 @@ namespace PSXRacing.City
             // (ROADS-2) a rule junction: the through road's lines as the old fan carried them (ThroughLines: the edge
             // line stops at a side road's mouth and runs on along the kerb side, the lane lines keep their phase), cut
             // into the outline's fill below
-            if (js.rule) { ThroughLines(map, trims, js.ownerNode, tm.origin, false); na = 0; }
+            if (js.survey) { SpThroughLines(map, trims, js.ownerNode, tm.origin); na = 0; }   // (PATCH-1)
+            else if (js.rule) { ThroughLines(map, trims, js.ownerNode, tm.origin, false); na = 0; }
             for (int i = 0; i < na && na >= 2; i++)
             {
                 var c = r.corners[i];
@@ -357,6 +358,8 @@ namespace PSXRacing.City
                         if (mset != null && armA != null && armB != null && mset.edges.TryGetValue(corner.a, out var ma) && mset.edges.TryGetValue(corner.b, out var mb))
                             flush = (armA.fromA ? ma.kindL : ma.kindR) == 1 && (armB.fromA ? mb.kindR : mb.kindL) == 1;
                     }
+                    // (PATCH-1) a survey patch: kerb where an arm beside the run has one, else flush (grass to the edge)
+                    if (js.survey) { flush = SpFlushRun(map, js, cp, walked, out bool skipRun); median = false; if (skipRun) continue; }
                     EmitRsRun(map, trims, tm, js, cp, cy, median, corner, flush);
                 }
             }

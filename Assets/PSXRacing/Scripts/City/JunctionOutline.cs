@@ -1456,6 +1456,21 @@ namespace PSXRacing.City
             return true;
         }
 
+        /// <summary>(PATCH-1) A result whose rows the caller set (rowR/rowL, sR/sL, yR/yL, grade): the junction's surface
+        /// fitted to them (the quadratic and the warp, as Solve). Null, or why the rows cannot share one surface.</summary>
+        public static string FitRows(Result res)
+        {
+            int n = res.rowR.Length;
+            res.cut = new float[n]; for (int i = 0; i < n; i++) res.cut[i] = Mathf.Min(res.sR[i], res.sL[i]);
+            FitQuad(res);
+            float ylo = float.MaxValue, yhi = float.MinValue;
+            for (int i = 0; i < n; i++) { ylo = Mathf.Min(ylo, Mathf.Min(res.yR[i], res.yL[i])); yhi = Mathf.Max(yhi, Mathf.Max(res.yR[i], res.yL[i])); }
+            res.rise = yhi - ylo; res.warp = Warp(res);
+            if (res.quad == null) return "no surface through the rows";
+            if (res.warp > MaxRiseM * 0.5f) return "the rows lie over 1.25 m off one plane";
+            return null;
+        }
+
         public static Result FillOnly(List<Vector2> outline, List<List<Vector2>> holes)
         {
             var res = new Result { arms = new List<Arm>() };
