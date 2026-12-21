@@ -43,9 +43,20 @@ namespace PSXRacing
 
         static long Key(int x, int z) => ((long)x << 32) ^ (uint)z;
 
+        /// <summary>Play begins with nothing registered. The editor without a domain reload kept the edit-mode copies,
+        /// and a scene object keeps its id into play: Add took the play-mode one for "already in", the hash held only
+        /// destroyed objects, and no car ever found water (water-1221's play check read "ALL HOLD" with a dry car).</summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() { all.Clear(); hash.Clear(); big.Clear(); last.Clear(); }
+
         public static void Add(WaterSurface s)
         {
-            if (s == null || all.Contains(s) || s.cols <= 0 || s.rows <= 0) return;
+            if (s == null || s.cols <= 0 || s.rows <= 0) return;
+            for (int i = all.Count - 1; i >= 0; i--)
+            {
+                if (ReferenceEquals(all[i], s)) return;
+                if (all[i] == null) Drop(i);   // destroyed without its OnDisable (edit mode)
+            }
             all.Add(s);
             s.hashed.Clear();
             int x0 = Mathf.FloorToInt(s.ox / HashCell), x1 = Mathf.FloorToInt((s.ox + s.cols * s.cell) / HashCell);
@@ -65,10 +76,23 @@ namespace PSXRacing
 
         public static void Remove(WaterSurface s)
         {
-            if (s == null || !all.Remove(s)) return;
-            big.Remove(s);
+            if (s is null) return;
+            for (int i = all.Count - 1; i >= 0; i--) if (ReferenceEquals(all[i], s)) Drop(i);
+        }
+
+        // by reference, never by Unity's id equality (see ResetStatics)
+        static void Drop(int at)
+        {
+            var s = all[at];
+            all.RemoveAt(at);
+            if (s is null) return;
+            for (int i = big.Count - 1; i >= 0; i--) if (ReferenceEquals(big[i], s)) big.RemoveAt(i);
             foreach (long k in s.hashed)
-                if (hash.TryGetValue(k, out var l)) { l.Remove(s); if (l.Count == 0) hash.Remove(k); }
+                if (hash.TryGetValue(k, out var l))
+                {
+                    for (int i = l.Count - 1; i >= 0; i--) if (ReferenceEquals(l[i], s)) l.RemoveAt(i);
+                    if (l.Count == 0) hash.Remove(k);
+                }
             s.hashed.Clear();
         }
 
@@ -194,6 +218,34 @@ namespace PSXRacing
                 liftTotal = lift;
             }
             last[car] = new Reading { wheelDepth = maxWheel, bodyDepth = bodyWet, dragN = dragTotal, liftN = liftTotal, flow = flow };
+        }
+
+        /// <summary>A loose body with no wheels of its own to wade on (a wrecked traffic car, its origin at the road
+        /// under its tyres): the same drag, ceiling and lift as a car's body. Call it every physics step.</summary>
+        public static void ApplyLoose(Rigidbody body, float halfW, float halfL, float dt)
+        {
+            if (!PhysicsOn || body == null || body.isKinematic || all.Count == 0) return;
+            Vector3 c = body.position;
+            if (!SurfaceAt(c, out float surf, out Vector2 flow)) return;
+            float h = Mathf.Min(surf - c.y - FloorClearM, 1.3f);
+            if (h <= 0.005f) return;
+            float g = Physics.gravity.magnitude, weight = body.mass * g;
+            Vector3 vel = body.linearVelocity;
+            Vector3 rel = vel - new Vector3(flow.x, 0f, flow.y); rel.y = 0f;
+            float sp = rel.magnitude;
+            if (sp > 0.01f)
+            {
+                Vector3 dir = rel / sp;
+                float along = Mathf.Abs(Vector3.Dot(dir, Vector3.ProjectOnPlane(body.rotation * Vector3.forward, Vector3.up).normalized));
+                float f = 0.5f * Rho * BodyCd * 2f * Mathf.Lerp(halfL, halfW, along) * h * sp * sp;
+                float ceilN = Mathf.Min(weight * Mathf.Lerp(FordDragG, MaxDragG, Mathf.Clamp01(h / 0.6f)), body.mass * sp / Mathf.Max(dt, 1e-3f) * 0.5f);
+                body.AddForce(-dir * Mathf.Min(f, ceilN));
+            }
+            float lift = Mathf.Min(Rho * g * 4f * halfW * halfL * h * FloatShare, weight * MaxLift);
+            float vy = vel.y;
+            float damp = -Mathf.Sign(vy) * Mathf.Min(Mathf.Min(0.5f * Rho * 1.2f * 4f * halfW * halfL * vy * vy, body.mass * Mathf.Abs(vy) / Mathf.Max(dt, 1e-3f) * 0.5f), weight * MaxDragG);
+            body.AddForce(Vector3.up * (lift + damp));
+            body.AddTorque(-body.angularVelocity * (body.mass * 1.5f * Mathf.Clamp01(h / 0.6f)));   // the water stops it spinning
         }
 
         // ---------------------------------------------------------------- Charlotte's water, running
