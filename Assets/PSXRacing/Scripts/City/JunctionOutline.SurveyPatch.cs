@@ -31,7 +31,7 @@ namespace PSXRacing.City
         static readonly string[] SpKindName = { "T", "branch", "crossing", "merge", "split", "ramp nose", "other" };
         public static readonly SortedDictionary<string, int> SpFallback = new SortedDictionary<string, int>(System.StringComparer.Ordinal);
         public static readonly int[] SpTaken = new int[7];
-        public static double SpMs; public static int SpAtEdge;
+        public static double SpMs, SpFillMs; public static int SpAtEdge;
         /// <summary>Per patched node: the arms' rows and blends (PSX_SP_LOG=1 logs them).</summary>
         public static readonly Dictionary<int, string> SpInfo = new Dictionary<int, string>();
         static readonly bool SpLogOn = System.Environment.GetEnvironmentVariable("PSX_SP_LOG") == "1";
@@ -51,7 +51,7 @@ namespace PSXRacing.City
 
         static int SpK(int kind) => kind >= 0 && kind <= 5 ? kind : 6;
         public static string SpKindOf(int kind) => SpKindName[SpK(kind)];
-        static void SpBegin() { SpFallback.Clear(); System.Array.Clear(SpTaken, 0, SpTaken.Length); SpMs = 0; SpAtEdge = 0; SpDiag.Clear(); SpOpenPairs.Clear(); SpExample.Clear(); SpWhy.Clear(); SpInfo.Clear(); }
+        static void SpBegin() { SpFallback.Clear(); System.Array.Clear(SpTaken, 0, SpTaken.Length); SpMs = 0; SpFillMs = 0; SpAtEdge = 0; SpDiag.Clear(); SpOpenPairs.Clear(); SpExample.Clear(); SpWhy.Clear(); SpInfo.Clear(); }
         static void SpFall(int kind, string why) { string k = SpKindName[SpK(kind)] + ": " + why; SpFallback.TryGetValue(k, out int c); SpFallback[k] = c + 1; }
         static void SpDropped(JunctionSurfaces.Built b, string why) { SpWhy[b.ownerNode] = why; SpTaken[SpK(b.surveyKind)]--; SpFall(b.surveyKind, why); SpInfo.Remove(b.ownerNode); if (SpDiagNodes.Contains(b.ownerNode)) SpDiag[b.ownerNode] = (SpDiag.TryGetValue(b.ownerNode, out var d0) ? d0 : "") + "  DROPPED: " + why + "\n"; string ek = SpKindOf(b.surveyKind) + ": " + why; SpExample.TryGetValue(ek, out var ex0); if (ex0 == null || ex0.Length < 40) SpExample[ek] = (ex0 == null ? "" : ex0 + " ") + "n" + b.ownerNode; }
         static void SpReport(System.Text.StringBuilder s)
@@ -377,9 +377,9 @@ namespace PSXRacing.City
                 if (inside == rings[r].Count) holes.Add(rings[r]);
                 else if (inside > 0) { why = "a grass island crosses the patch's edge"; return null; }
             }
-            JunctionOutline.Lean = true;
-            bool ok;
-            try { ok = JunctionOutline.Refill(res, ring, holes); } finally { JunctionOutline.Lean = false; }
+            JunctionOutline.Lean = true; JunctionOutline.LeanFloorM = 2.5f;
+            bool ok; var swf = System.Diagnostics.Stopwatch.StartNew();
+            try { ok = JunctionOutline.Refill(res, ring, holes); } finally { JunctionOutline.Lean = false; JunctionOutline.LeanFloorM = 1f; SpFillMs += swf.Elapsed.TotalMilliseconds; }
             if (!ok) { why = "the patch's outline crosses itself or does not fill"; return null; }
             if (res.holes.Count != holes.Count) { why = "a grass island the fill does not hold"; return null; }
             var bt = new JunctionSurfaces.Built { name = "survey n" + n, rule = true, survey = true, surveyKind = tr.kind, ownerNode = n, origin = origin, res = res, mainNode = n };
@@ -400,9 +400,10 @@ namespace PSXRacing.City
         /// <summary>(PATCH-1) A survey patch's through road: the most opposite pair of arms (any side road at any angle), its
         /// lines carried row to row (ThroughPair), the edge line not on a side another road opens on; none at a signal, an
         /// all-way stop or where the through road stops.</summary>
+        static int spThruA = -1, spThruB = -1;
         static void SpThroughLines(CityMap map, Trims trims, int n, Vector3 origin)
         {
-            ReleaseStrips();
+            ReleaseStrips(); spThruA = spThruB = -1;
             if (!ThroughPaintOn) return;
             var list = map.nodeEdges[n];
             int iA = -1, iB = -1; float best = -0.7f;
@@ -432,10 +433,60 @@ namespace PSXRacing.City
             if (ctl == 4 || ctl == 3 || throughStops) return;
             // the edge lines are the patch's own (SpEdgeLines, along its surveyed edge): none carried here
             bool ne0 = tpNoEdges; tpNoEdges = true;
-            try { RsThroughLines += ThroughPair(map, trims, A, n, B, n, sideLeft, sideRight, origin, false, null); }
+            int got;
+            try { got = ThroughPair(map, trims, A, n, B, n, sideLeft, sideRight, origin, false, null); }
             finally { tpNoEdges = ne0; }
+            RsThroughLines += got;
+            if (got > 0) { spThruA = A.index; spThruB = B.index; }
         }
 
+        /// <summary>(PATCH-1) EVERY OTHER ARM'S LINES GO ON as they did before the patch: an arm whose lines are not carried
+        /// across (a side road, a branch, an approach at a signal) keeps its centre and lane lines from its row on along its
+        /// own lane geometry to where its ribbon ended before (the rule's trim: the stop line, the through road's edge) -
+        /// none outside the patch (the strips are cut into the sheet). Edge lines: SpEdgeLines.</summary>
+        static readonly List<LineModel.LineAt> spCarry = new List<LineModel.LineAt>(12);
+        public static int SpCarried;
+        static void SpCarryLines(CityMap map, Trims trims, JunctionSurfaces.Built js, Vector3 origin)
+        {
+            if (!ThroughPaintOn || trims.control == null) return;
+            int n = js.ownerNode;
+            foreach (var a in js.res.arms)
+            {
+                if (a.id == spThruA || a.id == spThruB) continue;
+                var e = map.edges[a.id]; bool fromA = e.a == n;
+                float row = js.rowOf.TryGetValue(a.id, out float rw) ? rw : 0f, old = trims.control.TrimAt(e, n);
+                if (old >= row - 0.3f) continue;   // its ribbon reaches as far as it did
+                float sRow = fromA ? row : e.length - row, sOld = fromA ? old : e.length - old;
+                LineModel.LinesAt(e, sRow, spCarry);
+                var lay = LineModel.LayoutOf(e);
+                int slot = (int)SlotOf(e.profile, SurfaceOf(e, false));
+                float dirS = fromA ? -1f : 1f;   // travel: from the row toward the node
+                foreach (var la in spCarry)
+                {
+                    byte kd = lay.kind[la.k]; if (kd == LineModel.KEdgeP || kd == LineModel.KEdgeM) continue;
+                    var st = throughPool.Count > 0 ? throughPool.Pop() : new ThroughStrip();
+                    float PH = lay.half; st.half = PH; st.slot = slot;
+                    float srcM = lay.srcM[la.k]; st.uR = (srcM + PH) / lay.W; st.uL = (srcM - PH) / lay.W;
+                    if (dirS < 0f) { float t0 = st.uR; st.uR = st.uL; st.uL = t0; }
+                    st.x0 = st.z0 = float.MaxValue; st.x1 = st.z1 = float.MinValue;
+                    float len = Mathf.Abs(sOld - sRow); int steps = Mathf.Max(1, Mathf.CeilToInt(len / 0.5f));
+                    bool synth = lay.synth[la.k];
+                    for (int q = 0; q <= steps; q++)
+                    {
+                        float s = sRow + dirS * len * q / steps;
+                        var t = e.TangentAt(s); var lft = new Vector2(-t.y, t.x);
+                        var p = e.PointAt(s) + lft * la.lat;
+                        var cq = new Vector2(p.x - origin.x, p.y - origin.z);
+                        var nl = dirS > 0f ? lft : -lft;
+                        float v = (e.vOff + e.vDir * s) / RoadVTile;
+                        st.c.Add(cq); st.n.Add(nl); st.v.Add(v);
+                        st.x0 = Mathf.Min(st.x0, cq.x - PH); st.x1 = Mathf.Max(st.x1, cq.x + PH); st.z0 = Mathf.Min(st.z0, cq.y - PH); st.z1 = Mathf.Max(st.z1, cq.y + PH);
+                        if (q > 0) st.paint.Add(!synth || Mathf.Repeat(0.5f * (st.v[q] + st.v[q - 1]), 1f) < 0.25f);
+                    }
+                    throughStrips.Add(st); SpCarried++;
+                }
+            }
+        }
         /// <summary>(PATCH-1) THE EDGE LINES ON THE PATCH: along each free run of the patch (between two arms' rows), 0.3 m
         /// inside the surveyed edge, the arms' own edge line carried round, when both arms paint one on that side and the
         /// run turns under 60 degrees in all (a road's side going on, a branch's taper); none round a T's kerb return or

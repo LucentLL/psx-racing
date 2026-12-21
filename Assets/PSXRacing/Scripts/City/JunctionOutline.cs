@@ -920,6 +920,8 @@ namespace PSXRacing.City
 
         /// <summary>(ROADS-2B) The rule junctions' fill: the outline thinned, interior points only where the surface bends.</summary>
         public static bool Lean;
+        /// <summary>(PATCH-1) The interior spacing never closer than this (a survey patch: 2.5 m; default 1 m, as before).</summary>
+        public static float LeanFloorM = 1f;
         /// <summary>The outline less every point within 3 mm of the chord between its kept neighbours (chords to 8 m).</summary>
         static List<Vector2> ThinRing(List<Vector2> o)
         {
@@ -989,7 +991,7 @@ namespace PSXRacing.City
                 foreach (var v in res.fillVerts) res.fillY.Add(res.HeightAt(v));
                 if (sp > 1e4f) { if (LinearDev(res) <= 0.009f) { res.planeDev = 0f; break; } sp = SteinerM; continue; }
                 res.planeDev = PlaneDev(res);
-                if (res.planeDev <= 0.009f || sp <= 1.05f) break;
+                if (res.planeDev <= 0.009f || sp <= Mathf.Max(1.05f, LeanFloorM)) break;
                 sp = Mathf.Max(1f, sp * 0.75f);
             }
             res.steinerM = sp;
