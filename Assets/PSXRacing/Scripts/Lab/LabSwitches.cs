@@ -346,6 +346,13 @@ namespace PSXRacing
                 look = "Built into the city tiles: the through road's asphalt runs on across the junction fan (surface only). Changed by a city bake only.",
                 env = new[] { "PSX_CITY_FANTHRU" }, requires = "CityMeshes.FanThruOn",
             });
+            // LINEFIX-1221: road lines, seams and asphalt along Charlotte's roads (CityMeshes.LineFix.cs)
+            Register(new LabRow
+            {
+                id = "linefix", group = LabGroup.World, name = "CLEAN ROAD LINES", when = LabWhen.BuiltIn,
+                look = "Built into the city tiles: no pale ghost line beside a curb or a cut dash (PC), no hairline cracks or doubled pieces where road pieces meet, the asphalt changes colour only at a junction, a road's markings run from junction to junction, no smeared strip where two lines open apart. Changed by a city bake only.",
+                env = new[] { "PSX_CITY_LINEFIX" }, requires = "CityMeshes.LineFixOn",
+            });
             // ---- WORLD ----------------------------------------------------------
             Register(new LabRow
             {
