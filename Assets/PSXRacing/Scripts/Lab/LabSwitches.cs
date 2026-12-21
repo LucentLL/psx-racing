@@ -332,6 +332,20 @@ namespace PSXRacing
                 look = "Built into the city tiles: on a freeway or ramp, a lane no longer ends and opens again inside a few car lengths where one map piece meets the next (a bridge deck, a short piece before an exit); the edge line and lane lines run straight through. OLD: the edge line swings a lane in and out at the joint. Changed by a city bake only.",
                 env = new[] { "PSX_CITY_JOINTFIX" }, requires = "LineModel.JointFix",
             });
+            // INTEG-1221 (TRUTH-1220): walks and kerbs from the county survey's walk plan (Resources/charlotte_walkplan.bytes)
+            Register(new LabRow
+            {
+                id = "surveywalks", group = LabGroup.World, name = "SURVEYED WALKS", when = LabWhen.BuiltIn,
+                look = "Built into the city tiles: a street has a sidewalk only where the county's survey has one; where it has none the curb runs on alone, and a country road with no walk on either side has grass to its edge (no curb, no walk, no pads). OLD: walks by the street's class. Changed by a city bake only.",
+                env = new[] { "PSX_CITY_SURVEYWALKS" }, requires = "CityMeshes.SurveyWalksOn",
+            });
+            // INTEG-1221 (ROADS-2D): the through lanes' surface runs on across the junction fan
+            Register(new LabRow
+            {
+                id = "fanthru", group = LabGroup.World, name = "LANES THROUGH THE FAN", when = LabWhen.BuiltIn,
+                look = "Built into the city tiles: the through road's asphalt runs on across the junction fan (surface only). Changed by a city bake only.",
+                env = new[] { "PSX_CITY_FANTHRU" }, requires = "CityMeshes.FanThruOn",
+            });
             // ---- WORLD ----------------------------------------------------------
             Register(new LabRow
             {

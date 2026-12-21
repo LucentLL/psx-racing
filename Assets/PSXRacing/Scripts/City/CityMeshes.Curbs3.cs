@@ -61,7 +61,7 @@ namespace PSXRacing.City
         /// <summary>Tools that flip Curbs3On / Inlet2On between builds: the per-edge caches the rule feeds.</summary>
         public static void Curbs3Reset()
         {
-            walkMapFor = null; cs2MapFor = null; noEdgeMap = null; cs3ClassMap = null;
+            walkMapFor = null; cs2MapFor = null; noEdgeMap = null; cs3ClassMap = null; cs3OffMap = null;
             cs3PlanEdge = -1; cs3Plan.Clear();
         }
 
@@ -113,6 +113,7 @@ namespace PSXRacing.City
         /// <summary>Built-up: a building within this of the street's line, read every BuiltStepM along it.</summary>
         const float BuiltReachM = 45f, BuiltStepM = 30f;
         static sbyte[] cs3ClassCache, cs3RawCache; static CityMap cs3ClassMap;
+        static sbyte[] cs3OffCache; static CityMap cs3OffMap;
 
         static void EnsureCs3Class(CityMap map)
         {
@@ -137,9 +138,13 @@ namespace PSXRacing.City
         {
             if (!WalksOn) return CurbNone;
             EnsureCs3Class(map);
-            ref sbyte c = ref cs3ClassCache[e.index];
+            // (truth-1220) the walk builder's view (SurveyWalkView, PSX_CITY_SURVEYWALKS) keeps its own cache; every other
+            // reader keeps the switch-off class
+            bool sv = SurveyWalksOn && SurveyWalkView && !SurveyOffView;
+            if (sv && (cs3OffCache == null || cs3OffCache.Length != map.edges.Length || cs3OffMap != map)) { cs3OffCache = new sbyte[map.edges.Length]; cs3OffMap = map; }
+            ref sbyte c = ref (sv ? cs3OffCache : cs3ClassCache)[e.index];
             if (c != 0) return c - 1;
-            int bits = SurveyClass(map, e, Cs3ClassUncached(map, e, out bool sure));   // (truth-1220) PSX_CITY_SURVEYWALKS: CityMeshes.SurveyWalks
+            int bits = Cs3ClassUncached(map, e, out bool sure);   // (truth-1220 r4) the survey never changes a street's class (CityMeshes.SurveyWalks)
             if (sure) c = (sbyte)(bits + 1);
             return bits;
         }

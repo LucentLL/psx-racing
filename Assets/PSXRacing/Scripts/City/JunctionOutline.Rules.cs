@@ -269,7 +269,7 @@ namespace PSXRacing.City
         /// span's plain slab takes it): the through road runs across with no change; a side arm that differs in the map
         /// meets the fan at its own mouth. No pair: the surface most arms wear (the widest arm's on a tie).
         /// (PSX_CITY_FANSURF was taken: it is the older main-arm rule this replaces when on.)</summary>
-        public static bool FanThruOn = System.Environment.GetEnvironmentVariable("PSX_CITY_FANTHRU") == "1";
+        public static bool FanThruOn = System.Environment.GetEnvironmentVariable("PSX_CITY_FANTHRU") != "0";   // (INTEG-1221) ON for the bake; PSX_CITY_FANTHRU=0: off
         static readonly List<(CityMap.Edge e, int node)> ftArms = new List<(CityMap.Edge, int)>(12);
         static Surface FanThroughSurface(CityMap map, Trims t, int n)
         {
