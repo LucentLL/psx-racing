@@ -267,7 +267,7 @@ def main():
                 a, b2 = edges[es[i]], edges[es[j]]
                 if a["oneway"] != b2["oneway"] or a["name"] != b2["name"] or not a["name"]: continue
                 da, db = outdir(a, n), outdir(b2, n)
-                if da[0] * db[0] + da[1] * db[1] > -0.85: continue
+                if da[0] * db[0] + da[1] * db[1] > -0.5: continue   # (LANES-3) a road bending through a junction is still one road for its count
                 ca, cb = chainOf.get(es[i]), chainOf.get(es[j])
                 mainp = lambda ci: max(((edges[ei]["prof"]) for ei, _ in chains[ci]), key=lambda pr: sum(edges[ei]["length"] for ei, _ in chains[ci] if edges[ei]["prof"] == pr))
                 if ca is not None and cb is not None and mainp(ca) != mainp(cb):
@@ -381,8 +381,13 @@ def main():
                 tv.append(f if f is not None else bb[i] + (shFull[i + 1] if side == "L" else -shFull[i + 1]))
             if not any(known): out.append(None); continue
             # the chain's ends: today's base edge (+ shift) where the end sample is unknown, else held
-            eA = tv[0]; eB = tv[-1]
-            T = lipschitz(X, [eA] + tv + [eB], 1.0 / max(15.0, rate))
+            eA = tv[0]; eB = tv[-1]; pins = {}
+            # (LANES-3, the line gate) a chain that ends at a PLAIN joint (its neighbour outside the plan) meets it on the rule's own edge
+            e0_, f0_ = ch[0]; e1_, f1_ = ch[-1]
+            nA_ = edges[e0_]["a"] if f0_ else edges[e0_]["b"]; nB_ = edges[e1_]["b"] if f1_ else edges[e1_]["a"]
+            if deg[nA_] == 2: eA = bb[0]; pins[0] = eA
+            if deg[nB_] == 2: eB = bb[-1]; pins[len(X) - 1] = eB
+            T = lipschitz(X, [eA] + tv + [eB], 1.0 / max(15.0, rate), pin=pins or None)
             out.append((T, [False] + known + [False]))
         if out[0] is None and out[1] is None and max(abs(v) for v in shFull) == 0.0 and all(newProf[ei] == edges[ei]["prof"] for ei, _ in ch): continue
 
