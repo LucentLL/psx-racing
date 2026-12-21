@@ -1148,10 +1148,14 @@ namespace PSXRacing.EditorTools
             return -1;
         }
 
+        /// <summary>(LINEFIX-4, tools) read abutting pieces at a joint the old way (the second edge's point dropped).</summary>
+        public static bool LgOldJoin;
+        static readonly bool LgOldJoinEnv = Environment.GetEnvironmentVariable("PSX_LG_OLDJOIN") == "1";
         /// <summary>The chain a strand belongs to, from its far start to its
         /// far end, as one polyline (each strand once).</summary>
         static List<LgP> LgChainOf(LgStrand st0, List<LgStrand> members, out bool yellow)
         {
+            if (LgOldJoinEnv) LgOldJoin = true;
             // walk back to the start
             var cur = st0; bool fwd = true; int guard = 0;
             var seen = new HashSet<int> { cur.id };
@@ -1178,7 +1182,10 @@ namespace PSXRacing.EditorTools
                 {
                     var p = cur.p[forward ? i : n - 1 - i];
                     if (!forward) p.lat = -p.lat;
-                    if (pts.Count > 0) { var l = pts[pts.Count - 1]; if ((l.x - p.x) * (l.x - p.x) + (l.z - p.z) * (l.z - p.z) < 1e-8) continue; }
+                    // (LINEFIX-4) two pieces that ABUT at a joint of two edges (no 2 mm lap) meet in one point: the second edge's own
+                    // point there is kept (it carries that edge's arc and lateral). Dropped, the next segment ran from the first edge's
+                    // frame to the second's far end and its lateral jumped mid-way: a taper across the joint read as a step in it
+                    if (pts.Count > 0) { var l = pts[pts.Count - 1]; if ((l.x - p.x) * (l.x - p.x) + (l.z - p.z) * (l.z - p.z) < 1e-8 && (LgOldJoin || l.e == p.e)) continue; }
                     pts.Add(p);
                 }
                 int nx = forward ? cur.linkB : cur.linkA;
