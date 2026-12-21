@@ -47,14 +47,16 @@ namespace PSXRacing.City
         /// side's outward direction) lies before the stop bar of a controlled junction: the gap from its edge to the twin
         /// carriageway (the land showed there as a grass wedge through the crosswalks, n7842's NE arm) is paved with the
         /// junction's asphalt, flush with both edges, joined to the previous such section.</summary>
-        static void DotPaveSection(CityMap map, Trims trims, CityMap.Edge e, int k, Vector3 ed, Vector2 pw, Vector2 outw)
+        static void DotPaveSection(CityMap map, Trims trims, CityMap.Edge e, int k, Vector3 ed, Vector2 pw, Vector2 outw, bool twinOk)
         {
             float reach = CurbMedianWideMaxM;
             GatherNear(map, pw, pw, reach + 1f);
             ClearRun(map, trims, pw, outw, ed.y, reach, out float oy, out float run, out bool intoFan);
             int blk = clearRunBlockEdge;
-            bool ok = !float.IsNaN(run) && !intoFan && blk >= 0 && run > 0.02f && run <= reach && Mathf.Abs(oy - ed.y) < 0.3f;
-            if (ok) { var tw = map.edges[blk]; ok = tw.index != e.index && tw.oneway && tw.name == e.name; }
+            // the gap ends at the twin carriageway or at the junction's own fan (the wedge between the crosswalks at n7842's NE arm)
+            bool ok = !float.IsNaN(run) && run > 0.02f && run <= reach && Mathf.Abs(oy - ed.y) < 0.3f && (intoFan || blk >= 0);
+            if (ok && !intoFan && !twinOk) ok = false;
+            if (ok && !intoFan) { var tw = map.edges[blk]; ok = tw.index != e.index && tw.oneway && tw.name == e.name; }
             if (!ok) { dotPaveRow.Clear(); return; }
             var b = new Vector3(ed.x + outw.x * run, oy, ed.z + outw.y * run);
             if (dotPaveRow.Count > 0 && dotPaveRow[dotPaveRow.Count - 1].k == k - 1)
