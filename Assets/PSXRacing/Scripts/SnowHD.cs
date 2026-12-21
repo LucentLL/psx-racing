@@ -54,7 +54,7 @@ namespace PSXRacing
         static readonly Dictionary<Material, Material> back = new Dictionary<Material, Material>();
         static readonly HashSet<Material> roofs = new HashSet<Material>();
         /// <summary>The ploughed edge's grime on the snow (a stage's RoadEdge strip).</summary>
-        public static Color PloughTint = new Color(0.94f, 0.93f, 0.92f);
+        public static Color PloughTint = new Color(1f, 1f, 1f);
         /// <summary>(snow 12-21) the roofs' load: x the load, y..z the facing band (N.y), w the snow's albedo.</summary>
         public static Vector4 RoofSnow = new Vector4(0.95f, 0.30f, 0.70f, 0.92f);
         /// <summary>Charlotte's roof materials (CityWorld.MatFor marks them): they carry snow in the snow dress.</summary>
@@ -131,6 +131,8 @@ namespace PSXRacing
             }
             PSXTexDecode.Stamp(hd);
             TerrainDetail.Stamp(hd);
+            Debug.Log("[SnowHD] twin " + hd.name + " colour " + hd.color + " HD " + hd.IsKeywordEnabled("PSX_HD") + " blend " + hd.IsKeywordEnabled("PSX_GROUNDBLEND")
+                      + " wet " + (hd.HasProperty("_Wet") ? hd.GetFloat("_Wet").ToString("0.00") : "-") + " affine " + (hd.HasProperty("_Affine") ? hd.GetFloat("_Affine").ToString("0.00") : "-"));
             made[m] = hd;
             back[hd] = m;
             mine.Add(hd);
