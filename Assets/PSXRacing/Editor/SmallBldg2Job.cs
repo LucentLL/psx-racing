@@ -98,15 +98,18 @@ namespace PSXRacing.EditorTools
             CityRefSpots.RunHouseMix();
         }
 
+        static ulong hh;
+        static void Mix(long v) { for (int b = 0; b < 8; b++) { hh ^= (ulong)((v >> (8 * b)) & 0xFF); hh *= 1099511628211UL; } }
         static void Hash(ref ulong h, Mesh m)
         {
-            void Mix(long v) { for (int b = 0; b < 8; b++) { h ^= (ulong)((v >> (8 * b)) & 0xFF); h *= 1099511628211UL; } }
+            hh = h;
             long F(float f) => System.BitConverter.SingleToInt32Bits(f);
             var vs = m.vertices; Mix(vs.Length); foreach (var v in vs) { Mix(F(v.x)); Mix(F(v.y)); Mix(F(v.z)); }
             foreach (var u in m.uv) { Mix(F(u.x)); Mix(F(u.y)); }
             foreach (var c in m.colors32) Mix(c.r | c.g << 8 | c.b << 16 | c.a << 24);
             Mix(m.subMeshCount);
             for (int s = 0; s < m.subMeshCount; s++) { var t = m.GetTriangles(s); Mix(t.Length); foreach (var i in t) Mix(i); }
+            h = hh;
         }
 
         static void Kill(CityMeshes.TileMeshes tm, System.Reflection.FieldInfo[] fields)
