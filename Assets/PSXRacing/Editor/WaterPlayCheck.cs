@@ -234,6 +234,7 @@ namespace PSXRacing.EditorTools
             var path = FindAnyObjectByType<TrackPath>();
             var ais = new List<CarController>();
             foreach (var c in FindObjectsByType<CarController>()) if (c != car && c.GetComponent<AIDriver>() != null) ais.Add(c);
+            ArmLedger(car);
             int dead = 0; foreach (var s in WaterBodies.All) if (s == null) dead++;
             var ts = TrafficSystem.Instance;
             WaterPlayCheck.Note($"rivals {ais.Count}, traffic {(ts != null ? ts.Obstacles.Count + " cars near, level " + RaceHandoff.TrafficLevel : "none on this stage")}; water surfaces {WaterBodies.Count} ({dead} dead); physics {(WaterBodies.PhysicsOn ? "ON" : "OFF")}; damage ledger {(LedgerOf(car) != null ? (LedgerOf(car).Acts ? "acts" : "census") : "none")}");
@@ -361,6 +362,7 @@ namespace PSXRacing.EditorTools
             if (car == null) yield break;
             var path = FindAnyObjectByType<TrackPath>();
             WaterPlayCheck.Note($"water surfaces {WaterBodies.Count}; physics {(WaterBodies.PhysicsOn ? "ON" : "OFF")}; sea at y {(car.GetComponent<StuckRecovery>() != null ? car.GetComponent<StuckRecovery>().SeaY : float.NaN):0.00}");
+            ArmLedger(car);
             // THE BEACH: south of the road, the first water that stays water; where the run to it is clearest
             Spot sea = new Spot { score = 1e9f };
             for (int i = 10; i < path.Count - 10; i += 8)
@@ -393,6 +395,7 @@ namespace PSXRacing.EditorTools
                 WaterPlayCheck.Note(sb.ToString());
             }
             yield return Drive(car, "sea60", "PLAYER off the beach into the sea at 60 km/h, throttle down", sea.at, sea.dir, 60f / 3.6f, 1f, false, 9f, 0.4f, 1, true);
+            yield return Drive(car, "sea110", "PLAYER off the beach into the sea again at 110 km/h", sea.at, sea.dir, 110f / 3.6f, 1f, false, 7f, 0.4f, 0, true);
             // ALONG THE WASH: two wheels in a hand's depth of water
             {
                 Vector3 along = Vector3.right; bool found = false; Vector3 at = default; float wash = 0f;
@@ -447,6 +450,14 @@ namespace PSXRacing.EditorTools
                 k.lines.AppendLine($"      {k.t:0.0} s  {v.magnitude * 3.6f,5:0} km/h  wheels {r.wheelDepth:0.00} body {r.bodyDepth:0.00} m under  water {wg:0.00} g  lift {r.liftN / (k.mass * 9.81f):0.00}  up {v.y:+0.0;-0.0} m/s  yaw {k.rb.angularVelocity.y * Mathf.Rad2Deg:0} deg/s  tilt {k.car.transform.up.y:0.00}{(k.jumps > 0 ? "  (back on the road)" : "")}");
             }
             k.v0 = v; k.p1 = p;
+        }
+
+        /// <summary>A ledger that acts, as an arcade race with FULL damage arms it (ArcadeDamage.Arm), so the flooding rule runs.</summary>
+        static void ArmLedger(CarController car)
+        {
+            var resp = car.GetComponent<CollisionResponder>();
+            if (resp == null || resp.Damage != null && resp.Damage.Acts) return;
+            resp.Damage = new DamageLedger(car, resp, false, 1221) { LiveFx = true };
         }
 
         static DamageLedger LedgerOf(CarController car)
