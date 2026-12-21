@@ -53,6 +53,8 @@ namespace PSXRacing
         static readonly HashSet<Material> mine = new HashSet<Material>();
         static readonly Dictionary<Material, Material> back = new Dictionary<Material, Material>();
         static readonly HashSet<Material> roofs = new HashSet<Material>();
+        /// <summary>The ploughed edge's grime on the snow (a stage's RoadEdge strip).</summary>
+        public static Color PloughTint = new Color(0.82f, 0.80f, 0.78f);
         /// <summary>(snow 12-21) the roofs' load: x the load, y..z the facing band (N.y), w the snow's albedo.</summary>
         public static Vector4 RoofSnow = new Vector4(0.95f, 0.30f, 0.70f, 0.92f);
         /// <summary>Charlotte's roof materials (CityWorld.MatFor marks them): they carry snow in the snow dress.</summary>
@@ -119,6 +121,13 @@ namespace PSXRacing
                 hd.SetVector("_BlendParams", new Vector4(PatchRepeat, PatchM, PatchCover, 1f));   // w 1: one cheap octave
                 if (hd.HasProperty("_BlendTint")) hd.SetColor("_BlendTint", Color.white);
                 hd.EnableKeyword("PSX_GROUNDBLEND");
+            }
+            // THE PLOUGHED EDGE: a stage's road-edge strip (the builder's "RoadEdge" material, the metres beside the
+            // asphalt) is the plough's thrown snow - packed, greyer, with road grime - not the fresh field beyond
+            if (m.name.Contains("RoadEdge"))
+            {
+                hd.color = new Color(m.color.r * PloughTint.r, m.color.g * PloughTint.g, m.color.b * PloughTint.b, m.color.a);
+                if (hd.IsKeywordEnabled("PSX_GROUNDBLEND")) hd.SetVector("_BlendParams", new Vector4(PatchRepeat, 4f, 0.25f, 1f));
             }
             PSXTexDecode.Stamp(hd);
             TerrainDetail.Stamp(hd);
