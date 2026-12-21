@@ -54,28 +54,28 @@ MonoBehaviour:
   - coupe_03_512x256
   wheelMaterial: {fileID: 0}
   skinColors:
-  - {r: 0.2475805, g: 0.22632483, b: 0.22488877, a: 1}
+  - {r: 0.23783329, g: 0.21655945, b: 0.21749778, a: 1}
   bodyYaw: 180
-  bodyYOffset: -0.022461528
+  bodyYOffset: -0.022423238
   bodyZOffset: 0
-  wheelbase: 2.626448
-  trackWidth: 1.528652
-  wheelRadius: 0.29841748
+  wheelbase: 2.621968
+  trackWidth: 1.541756
+  wheelRadius: 0.29790875
   wheelMeshScale: 0.93
-  trackRear: 1.508978
-  tyreRadiusRear: 0.320879
-  tyreWidthRear: 0.20165598
-  lowerBodyWidth: 1.7576
-  cowlZ: 1.0951363
-  cowlY: 0.8882019
-  noseZ: 2.2797613
-  roofY: 1.3516655
-  headLamp: {x: 0.53856766, y: 0.6136358, z: 2.005042}
-  headLampNormal: {x: 0.964899, y: 0.22502303, z: 0.1354049}
-  headLampSize: {x: 0.25034404, y: 0.08676967}
-  tailLamp: {x: 0.54470706, y: 0.81217515, z: -2.226173}
-  tailLampNormal: {x: 0.16227232, y: 0.30686593, z: -0.93781716}
-  tailLampSize: {x: 0.34502947, y: 0.14775392}
+  trackRear: 1.522116
+  tyreRadiusRear: 0.320332
+  tyreWidthRear: 0.18265396
+  lowerBodyWidth: 1.748424
+  cowlZ: 1.0355229
+  cowlY: 0.9102813
+  noseZ: 2.278648
+  roofY: 1.3456862
+  headLamp: {x: 0.53764915, y: 0.61258924, z: 2.001621}
+  headLampNormal: {x: 0.9649063, y: 0.22499387, z: 0.13540208}
+  headLampSize: {x: 0.24996799, y: 0.086672634}
+  tailLamp: {x: 0.5441806, y: 0.8109886, z: -2.222252}
+  tailLampNormal: {x: 0.16245264, y: 0.30659774, z: -0.9378736}
+  tailLampSize: {x: 0.34638175, y: 0.14483452}
   lampsUpMesh: {fileID: 0}
   headLampUp: {x: 0, y: 0, z: 0}
   headLampUpNormal: {x: 0, y: 0, z: 1}
@@ -99,6 +99,6 @@ MonoBehaviour:
   engineDownpipe: {x: 0, y: 0, z: 0}
   engineDownpipeSide: 0
   kitMounts: []
-  colliderCenter: {x: 0, y: 0.75655246, z: -0.060238957}
-  colliderSize: {x: 1.7497454, y: 1.1073581, z: 4.4694004}
-  blobSize: {x: 2.3329937, y: 5.007601}
+  colliderCenter: {x: 0, y: 0.75291276, z: -0.061352015}
+  colliderSize: {x: 1.7467607, y: 1.1029967, z: 4.4694}
+  blobSize: {x: 2.3290143, y: 5.0076}
