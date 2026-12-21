@@ -50,6 +50,10 @@ namespace PSXRacing
         Transform directCar;
         Camera directView;
         int directN, directFrame = -1;
+        readonly List<Renderer> parts = new List<Renderer>(), partsHidden = new List<Renderer>();
+        Transform partsOf;
+        int partsCount;
+        float partsNext;
         bool directHooked;
 
         static bool DirectOk => Direct && Application.isPlaying && FacePath == 0;
@@ -92,6 +96,8 @@ namespace PSXRacing
             catch (System.Exception e)
             {
                 Direct = false;
+                for (int i = 0; i < partsHidden.Count; i++) if (partsHidden[i] != null) partsHidden[i].forceRenderingOff = false;
+                probe.targetTexture = null;
                 Debug.LogError("[CarReflections] the direct faces failed, the camera requests are back: " + e);
             }
             if (PerfClock.On) PerfClock.Add(PerfClock.Slot.CarReflect, pc);
@@ -117,10 +123,21 @@ namespace PSXRacing
             }
             directCmd ??= new CommandBuffer { name = "Car reflection faces" };
 
-            // the watched car is not in its own reflection (as RenderAround: all of it as it is now)
-            car.GetComponentsInChildren(false, hidden);
-            hiddenWas.Clear();
-            for (int i = 0; i < hidden.Count; i++) { hiddenWas.Add(hidden[i].forceRenderingOff); hidden[i].forceRenderingOff = true; }
+            // the watched car is not in its own reflection (as RenderAround: all of it as it is now - collected again
+            // when the car's tree of objects changes, and once a second; the inactive parts too, so one that wakes is in it)
+            if (partsOf != car || partsCount != car.hierarchyCount || Time.unscaledTime >= partsNext)
+            {
+                partsOf = car; partsCount = car.hierarchyCount; partsNext = Time.unscaledTime + 1f;
+                car.GetComponentsInChildren(true, parts);
+            }
+            partsHidden.Clear();
+            for (int i = 0; i < parts.Count; i++)
+            {
+                var r = parts[i];
+                if (r == null || r.forceRenderingOff) continue;
+                r.forceRenderingOff = true;
+                partsHidden.Add(r);
+            }
 
             // the shader globals a camera of its own would have had: the cheap water (no scene copies), no emitter mask
             WaterLook.Push(probe);
@@ -130,7 +147,7 @@ namespace PSXRacing
             bool far = FaceCull && FindFarCity();
             var cmd = directCmd;
             cmd.Clear();
-            bool whole = false;
+            bool whole = false, forestSent = false;
             for (int k = 0; k < n && !whole; k++)
             {
                 int i = next; next = (next + 1) % 6;
@@ -139,7 +156,7 @@ namespace PSXRacing
                 probe.targetTexture = faces[i];       // (its size and its way up go into the camera's matrices)
                 int layer = FaceLayer0 + k;
                 probe.cullingMask = mask | (1 << layer);
-                if (!(FaceCull && down)) MeshForest.EmitFace(probe, layer, k == 0);
+                if (!(FaceCull && down)) { MeshForest.EmitFace(probe, layer, !forestSent); forestSent = true; }
                 if (far && polar) SetFarCity(false);
                 bool seen = FaceDrawer.Cull(ctx, probe, out var cull);
                 if (far && polar) SetFarCity(true);
@@ -151,8 +168,8 @@ namespace PSXRacing
             probe.targetTexture = null;
             probe.cullingMask = mask;
 
-            for (int i = 0; i < hidden.Count; i++)
-                if (hidden[i] != null) hidden[i].forceRenderingOff = hiddenWas[i];
+            for (int i = 0; i < partsHidden.Count; i++)
+                if (partsHidden[i] != null) partsHidden[i].forceRenderingOff = false;
 
             if (whole)
             {
