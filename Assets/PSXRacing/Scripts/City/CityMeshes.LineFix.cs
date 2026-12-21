@@ -1,0 +1,354 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace PSXRacing.City
+{
+    /// <summary>
+    /// LINEFIX-1221 (owner, PC133 slide 4: "I still see MANY areas that have overlapping lines, dashes, or slight gaps in
+    /// roads or road material types"). Baked into the tiles: PSX_CITY_LINEFIX=1 turns it on (default OFF: tiles identical).
+    ///
+    /// 1. GHOST LINES (census class i). A pavement strip of a ribbon is given a paint-free band of its profile texture
+    ///    [lo..hi] (texels) and mapped from lo + 0.25 to hi + 0.75. The PC build reads the paint from a MASK of that
+    ///    texture (TextureHDTool.MaskImport: 256 x 64, trilinear, mipped), so the strip's edge blends a quarter of the
+    ///    painted texel beside the band, lifted 1.5x by the shader (PSXLit, THE ROAD BASE): a pale hairline 37 % paint
+    ///    along every strip whose neighbouring column is NOT painted there - both curbs of an unmarked street (its one
+    ///    quad takes a lane's band), the gaps between cut dashes, a collapsed or junction-complex span, a curbed side.
+    ///    With the switch the band is mapped from texel centre to texel centre, held a further half texel in where the
+    ///    band has room (mip 1): no painted texel is ever in a pavement strip's filter footprint at mip 0. Only U of
+    ///    paint-free strips changes (a band 2 texels narrower at most: 1-2 % on a lane); no vertex moves; no line's own
+    ///    strip changes.
+    /// </summary>
+    public static partial class CityMeshes
+    {
+        public static bool LineFixOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEFIX") != "0";   // (INTEG-4, PC136) ON for the bake and the player; PSX_CITY_LINEFIX=0: off
+        /// <summary>2. SLIGHT GAPS (census class h, seams): every driving sheet of a tile is laid by its own emitter with its
+        /// own vertices; where one sheet's edge runs past a vertex only its neighbour has (a dash's ends against the plain
+        /// strip beside it, a strip's end row against a quad's, a ribbon's end against a fan's chord) the rasteriser leaves
+        /// a hairline of whatever lies under the road: the sparkling "slight gaps". With the switch the tile's driving
+        /// sheets go through ROADS-1220's seam weld (CityMeshes.OnePave.cs OnePaveWeld: vertices within 0.5 mm become one,
+        /// an open edge is split at a vertex lying on it within 3 mm) WITHOUT the one-surface texture change: no mapping,
+        /// no paint, no height moves (beyond the weld's 0.5 mm / 5 mm tolerance). PSX_CITY_LINEFIX_WELD=0: not this part.</summary>
+        public static bool LineFixWeldOn => LineFixOn && lineFixWeldEnv;
+        public static bool lineFixWeldEnv = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEFIX_WELD") != "0";
+        /// <summary>3. OVERLAPS (census class b): every column span reached 2 mm past both of its sections and every cut dash
+        /// 2 mm under the strips beside it (ColumnOverlapM), so a T-vertex could not open a crack: two sheets lying over each
+        /// other in a 4 mm band at every span end of a marked road, both tiles' at a tile border (the census read b at 42 %
+        /// of tile borders, 63 % of joints). With the weld closing the T-vertices the laps go: every piece ends ON its
+        /// section and its neighbour's edge. Paint moves 2 mm at most, along the road. PSX_CITY_LINEFIX_LAPS=1 keeps them.</summary>
+        public static bool LineFixLapsOff => LineFixWeldOn && lineFixLapsEnv;
+        public static bool lineFixLapsEnv = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEFIX_LAPS") != "1";
+        /// <summary>Pavement bands re-mapped clear of paint since the editor started (tools).</summary>
+        public static long LineFixBands;
+
+        /// <summary>The U range (uHi at the strip's L column, uLo at its R column) of the paint-free texel run
+        /// [lo..hi] of a texture <paramref name="tw"/> texels wide, clear of the painted texels on either side under
+        /// bilinear filtering. Leaves the old mapping when the switch is off.</summary>
+        static void LfBand(float lo, float hi, float tw, ref float uHi, ref float uLo)
+        {
+            if (!LineFixOn || tw <= 0f) return;
+            if (hi < lo) hi = lo;
+            float n = hi - lo + 1f;
+            float m = Mathf.Clamp((n - 1f) * 0.25f, 0f, 1f);
+            uLo = (lo + 0.5f + m) / tw;
+            uHi = (hi + 0.5f - m) / tw;
+            if (uHi < uLo) uHi = uLo = (lo + hi + 1f) * 0.5f / tw;
+            LineFixBands++;
+        }
+
+        /// <summary>An IDENTITY RUN (a stretch drawn at the texture's own U, u = m / W) ends where the line model and
+        /// the texture part; a paint column of the texture just outside the run (a line the run does not draw: a curbed
+        /// side's edge line, a relayed line's old place) had its first or last texel inside the run's filter footprint
+        /// (the column's texels reach up to a texel past its m +- half): a pale line on the run's edge. Each end is held
+        /// clear of such a column's texels (at most a texel and a half: a run tens of texels wide stretches by a few
+        /// per cent); no vertex moves.</summary>
+        static void LfIdentU(LineModel.Layout tex, ref float uHi, ref float uLo)
+        {
+            if (!LineFixOn || tex == null || tex.m == null || tex.texW <= 0 || tex.W <= 1e-3f) return;
+            bool flip = uHi < uLo; float a = flip ? uHi : uLo, b = flip ? uLo : uHi;   // a < b
+            float tw = tex.texW, xLo = a * tw, xHi = b * tw, mLo = a * tex.W, mHi = b * tex.W;
+            float nLo = xLo, nHi = xHi;
+            // a run that draws a line of its texture keeps its exact mapping: a stretch would move that line sideways
+            for (int j = 0; j < tex.m.Length; j++) if (tex.m[j] + tex.half > mLo + 1e-3f && tex.m[j] - tex.half < mHi - 1e-3f) return;
+            for (int j = 0; j < tex.m.Length; j++)
+            {
+                if (tex.m[j] + tex.half <= mLo + 1e-3f) nLo = Mathf.Max(nLo, tex.x1[j] + 1.5f);       // outside, below the run
+                else if (tex.m[j] - tex.half >= mHi - 1e-3f) nHi = Mathf.Min(nHi, tex.x0[j] - 0.5f);  // outside, above it
+            }
+            if (nLo == xLo && nHi == xHi) return;
+            if (nHi - nLo < 0.5f || nHi - nLo < 0.5f * (xHi - xLo)) return;   // no room: as it was
+            a = nLo / tw; b = nHi / tw;
+            if (flip) { uHi = a; uLo = b; } else { uHi = b; uLo = a; }
+            LineFixIdent++;
+        }
+        /// <summary>Identity runs held clear of a paint column beside them since the editor started (tools).</summary>
+        public static long LineFixIdent;
+
+        /// <summary>An identity run that DRAWS a line keeps its mapping (LfIdentU leaves it); where one of its ends lies
+        /// within a filter's reach of a paint column it does not draw (the curbed side's dropped edge line, a relayed
+        /// line's old place), that end - a texel and a half at most - is cut off as a strip of its own at the last clean
+        /// texel's U (no paint in its footprint): the run's lines stay exactly where they were. Returns the strips drawn,
+        /// 0 when nothing was cut (the caller draws the run as before).</summary>
+        static int LfIdentEnds(Bucket bk, in Section A, in Section B, float lLA, float lRA, float lLB, float lRB,
+                               float fromA, float fromB, float toA, float toB, float plus, float W, float v0, float v1, float iuL, float iuR)
+        {
+            var tex = opTexNow;
+            if (tex == null || tex.m == null || tex.texW <= 0 || W <= 1e-3f || !(iuL > iuR)) return 0;
+            float tw = tex.texW, xHi = iuL * tw, xLo = iuR * tw, mLo = iuR * tex.W, mHi = iuL * tex.W;
+            float nLo = xLo, nHi = xHi;
+            for (int j = 0; j < tex.m.Length; j++)
+            {
+                if (tex.m[j] + tex.half <= mLo + 1e-3f) nLo = Mathf.Max(nLo, tex.x1[j] + 1.5f);
+                else if (tex.m[j] - tex.half >= mHi - 1e-3f) nHi = Mathf.Min(nHi, tex.x0[j] - 0.5f);
+            }
+            if (nLo - xLo < 0.02f && xHi - nHi < 0.02f) return 0;
+            if (nLo - xLo > 2f || xHi - nHi > 2f || nHi - nLo < 1f) return 0;
+            // u = (plus - lat) / W: the high-u end is the run's FROM side, the low-u end its TO side
+            float cutFrom = xHi - nHi >= 0.02f ? plus - nHi / tw * W : float.NaN;
+            float cutTo = nLo - xLo >= 0.02f ? plus - nLo / tw * W : float.NaN;
+            bool okF = !float.IsNaN(cutFrom) && cutFrom > fromA + 1e-3f && cutFrom > fromB + 1e-3f && cutFrom < toA - 1e-3f && cutFrom < toB - 1e-3f;
+            bool okT = !float.IsNaN(cutTo) && cutTo > fromA + 1e-3f && cutTo > fromB + 1e-3f && cutTo < toA - 1e-3f && cutTo < toB - 1e-3f;
+            if (okF && okT && cutTo <= cutFrom + 1e-3f) return 0;
+            if (!okF && !okT) return 0;
+            int n = 0;
+            float iA = okF ? cutFrom : fromA, iB = okF ? cutFrom : fromB, jA = okT ? cutTo : toA, jB = okT ? cutTo : toB;
+            if (okF) { float u = nHi / tw; Strip(bk, A, B, lLA, lRA, lLB, lRB, fromA, fromB, iA, iB, u, u, v0, v1); n++; }
+            Strip(bk, A, B, lLA, lRA, lLB, lRB, iA, iB, jA, jB, (plus - iA) / W, (plus - jA) / W, v0, v1); n++;
+            if (okT) { float u = nLo / tw; Strip(bk, A, B, lLA, lRA, lLB, lRB, jA, jB, toA, toB, u, u, v0, v1); n++; }
+            LineFixIdentEnds++;
+            return n;
+        }
+        /// <summary>Identity-run ends cut off a paint column since the editor started (tools).</summary>
+        public static long LineFixIdentEnds;
+        /// <summary>PSX_CITY_LINEFIX_ENDS=0: identity-run ends not cut (the sliver of a dropped line stays, as OFF).</summary>
+        public static bool lineFixEndsEnv = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEFIX_ENDS") != "0";
+
+        /// <summary>4. THE ASPHALT CHANGING AT A JOINT (census class f1; the owner's "road material types"). The surface
+        /// age (new black / old grey asphalt) is chosen once per CHAIN, and a chain only runs on through a MITRED joint;
+        /// where two map edges of one road meet at a node no third road touches and the joint is not mitred (a sharp
+        /// bend, a change of profile or class), the next edge started a chain of its own and the asphalt changed colour
+        /// mid-block along the slanting joint. With the switch two roads meeting alone at a node are one resurfacing
+        /// (their groups joined, within FanJoinMaxM of road like the junction joins): the age changes only where roads
+        /// meet. PSX_CITY_LINEFIX_AGE=0: not this part.</summary>
+        public static bool LineFixAgeOn => LineFixOn && lineFixAgeEnv;
+        public static bool lineFixAgeEnv = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEFIX_AGE") != "0";
+        static Vector2[] lfSeed;
+        /// <summary>Edges whose age seed the joint rule changed (the last map load).</summary>
+        public static int LineFixAgeEdges { get; private set; }
+
+        /// <summary>5. LINES THAT STOP MID-BLOCK (census class d at joints). Whether an edge is painted at all comes from
+        /// the map per way (owner Q1: a local street is not marked), and OSM changes a road's class - so its marking - at
+        /// any node, often mid-block: every line of a marked four-lane road then stopped dead at a joint and the same road
+        /// ran on unmarked to the next junction (n12594: ten line ends at one joint). A real road's markings begin and end
+        /// at junctions. With the switch every RUN of edges between junctions (edges joined at nodes of exactly two roads,
+        /// both of the same direction kind) is painted one way, as the most of its length is. PSX_CITY_LINEFIX_MARK=0: not
+        /// this part.</summary>
+        public static bool LineFixMarkOn => LineFixOn && lineFixMarkEnv;
+        public static bool lineFixMarkEnv = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEFIX_MARK") != "0";
+        static sbyte[] lfMark;
+        /// <summary>Edges whose marking the run rule changes (the last map load): to marked, to unmarked.</summary>
+        public static int LineFixMarkOn1 { get; private set; }
+        public static int LineFixMarkOff1 { get; private set; }
+
+        /// <summary>7. EDGE LINES BY THE CURB THAT IS BUILT. A curbed side paints no edge line (Curbs2 CurbNoEdgeLines), and
+        /// that side is read from today's walk rule; with PSX_CITY_SURVEYWALKS a collector or bigger with no surveyed walk
+        /// on either side (SurveyRural: the country section, n1403) is built with NO curb - grass to the pavement's edge -
+        /// yet painted as if curbed: no edge line at all (n9017; before LINEFIX only a sliver of one showed). With the
+        /// switch such a road keeps its white edge lines for its whole length. A local street (class 0) is never a country
+        /// section: it keeps its curbs and no edge line, and an unmarked street paints no lines anyway.</summary>
+        static int LfNoEdge(CityMap map, CityMap.Edge e, int noEdge)
+        {
+            if (!LineFixOn || !lineFixEdgeEnv || noEdge == 0 || map == null) return noEdge;
+            if (SurveyRuralForTools(map, e)) { LineFixRuralEdges++; return 0; }
+            return noEdge;
+        }
+        /// <summary>Tools: every road at a node, as the paint reads it.</summary>
+        public static string LfDescribeNode(CityMap map, int n)
+        {
+            var sb = new System.Text.StringBuilder();
+            if (map == null || n < 0 || n >= map.nodeEdges.Length) return "no node";
+            sb.Append($"node {n} at {map.nodes[n].x:0.0},{map.nodes[n].y:0.0}: {map.nodeEdges[n].Count} edges\n");
+            foreach (int ei in map.nodeEdges[n])
+            {
+                var e = map.edges[ei]; var lay = LineModel.LayoutOf(e);
+                sb.Append($"  e{ei} '{e.name}' cls {e.cls} link {e.link} oneway {e.oneway} profile {e.profile} lanes {e.lanes} width {e.width:0.00} len {e.length:0.0} a {e.a} b {e.b} | lset {e.hasLset} flags {e.lsFlags} nF {e.lsNF} nB {e.lsNB} c {e.lsCentre} | marked now {LfMarked(e, (e.lsFlags & 1) != 0)} lines {lay.m.Length} jcl {IsJcl(e)} noEdge {CurbNoEdgeLines(e)} rural {SurveyRuralForTools(map, e)}\n");
+            }
+            return sb.ToString();
+        }
+        /// <summary>8. AN EDGE LINE RUNS ON TO WHERE THE CURB IS BUILT. The curbed-side rule drops an edge's edge line for its
+        /// whole length, but its curb (the walk builder's, PrepareWalks: walkL / walkR per section) often begins metres in -
+        /// after a driveway's apron, a corner's keep - so the line coming in from the uncurbed road before it stopped at the
+        /// joint with bare pavement ahead (n17229; before LINEFIX a sliver of the dropped line filled the gap). With the
+        /// switch, where the road before the node paints that edge line, the spans up to the first curbed section (and from
+        /// the last one to the far node, likewise) keep it. Mid-edge gaps in a curb take no line.</summary>
+        static int lfSpan = -1;
+        /// <summary>PSX_CITY_LINEFIX_EDGE=0: parts 7 and 8 (edge lines by the built curb) out.</summary>
+        public static bool lineFixEdgeEnv = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEFIX_EDGE") != "0";
+        static int LfCurbStart(CityMap.Edge e, int noEdge)
+        {
+            if (!lineFixEdgeEnv || walkEdgeNow != e.index || lfSpan < 1 || lfSpan >= sections.Count) return noEdge;
+            var map = CityMap.Get(); if (map == null) return noEdge;
+            int n = sections.Count;
+            for (int bit = 1; bit <= 2; bit <<= 1)
+            {
+                if ((noEdge & bit) == 0) continue;
+                int side = bit == 1 ? 1 : -1; var arr = WalkArr(side);
+                int first = -1, last = -1;
+                for (int k = 0; k < n; k++) if (arr[k] > 0f) { if (first < 0) first = k; last = k; }
+                bool keep;
+                if (first < 0) keep = LfLineComes(map, e, e.a, side) || LfLineComes(map, e, e.b, side);
+                else keep = (lfSpan <= first && LfLineComes(map, e, e.a, side)) || (lfSpan - 1 >= last && LfLineComes(map, e, e.b, side));
+                if (keep) { noEdge &= ~bit; LineFixCurbStart++; }
+            }
+            return noEdge;
+        }
+        /// <summary>Does the road on the other side of a two-road node paint its edge line on this side?</summary>
+        static bool LfLineComes(CityMap map, CityMap.Edge e, int node, int side)
+        {
+            if (!LfTwoRoads(map, node, out int i0, out int i1)) return false;
+            int oi = i0 == e.index ? i1 : i1 == e.index ? i0 : -1; if (oi < 0) return false;
+            var o = map.edges[oi];
+            bool same = (e.a == node) == (o.b == node);   // e leaves where o arrives (or the reverse): one direction of travel
+            int oside = same ? side : -side, obit = oside == 1 ? 1 : 2;
+            return LineModel.LayoutOf(o).m.Length > 0 && (CurbNoEdgeLines(o) & obit) == 0;
+        }
+        /// <summary>Spans whose edge line the curb-start rule kept (tools).</summary>
+        public static long LineFixCurbStart;
+
+        /// <summary>Calls that gave a curbless country section its edge lines back (tools).</summary>
+        public static long LineFixRuralEdges;
+
+        /// <summary>A node where exactly two roads meet (the census's own reading: an edge of a loop or under a metre is not
+        /// a road there).</summary>
+        static bool LfTwoRoads(CityMap map, int n, out int e0, out int e1)
+        {
+            e0 = e1 = -1; var l = map.nodeEdges[n]; if (l == null) return false;
+            int k = 0;
+            foreach (int ei in l)
+            {
+                var e = map.edges[ei]; if (e.a == e.b || e.length < 1f) continue;
+                if (k == 0) e0 = ei; else if (k == 1) { if (ei == e0) continue; e1 = ei; }
+                k++;
+            }
+            return k == 2 && e0 >= 0 && e1 >= 0;
+        }
+
+        /// <summary>The edge's marked flag as painted (the map's own, or its run's with the switch).</summary>
+        public static bool LfMarked(CityMap.Edge e, bool own)
+        {
+            if (!LineFixMarkOn || lfMark == null || e == null || e.index < 0 || e.index >= lfMark.Length) return own;
+            sbyte m = lfMark[e.index];
+            return m < 0 ? own : m == 1;
+        }
+
+        static void LfMarkRuns(CityMap map)
+        {
+            int ne = map.edges.Length;
+            lfMark = new sbyte[ne]; LineFixMarkOn1 = LineFixMarkOff1 = 0;
+            for (int i = 0; i < ne; i++) lfMark[i] = -1;
+            if (map.nodeEdges == null) return;
+            bool Own(CityMap.Edge e) => !e.hasLset || (e.lsFlags & 1) != 0;
+            var parent = new int[ne];
+            for (int i = 0; i < ne; i++) parent[i] = i;
+            int Find(int x) { while (parent[x] != x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; }
+            for (int n = 0; n < map.nodeEdges.Length; n++)
+            {
+                if (!LfTwoRoads(map, n, out int i0, out int i1)) continue;
+                var ea = map.edges[i0]; var eb = map.edges[i1];
+                if (ea.oneway != eb.oneway || ea.link != eb.link) continue;
+                int ra = Find(i0), rb = Find(i1);
+                if (ra != rb) parent[System.Math.Max(ra, rb)] = System.Math.Min(ra, rb);
+            }
+            var mk = new Dictionary<int, Vector2>();   // root -> (marked metres, unmarked metres)
+            for (int i = 0; i < ne; i++)
+            {
+                var e = map.edges[i]; if (e.a == e.b) continue;
+                int r = Find(i); mk.TryGetValue(r, out var v);
+                if (Own(e)) v.x += e.length; else v.y += e.length;
+                mk[r] = v;
+            }
+            for (int i = 0; i < ne; i++)
+            {
+                var e = map.edges[i]; if (e.a == e.b) continue;
+                var v = mk[Find(i)]; if (v.x <= 0f || v.y <= 0f) continue;   // the run is painted one way already
+                bool want = v.x >= v.y, own = Own(e);
+                if (want == own) continue;
+                lfMark[i] = (sbyte)(want ? 1 : 0);
+                if (want) LineFixMarkOn1++; else LineFixMarkOff1++;
+            }
+        }
+
+        /// <summary>6. THE SMEARED STRIP WIDER THAN ITS BAND (census f2, the owner's "road material types"). A pavement
+        /// strip takes the paint-free texels between its two lines in the texture; where the model's lines stand further
+        /// apart than the texture's (a double yellow opening into a median or turn lane, a line relayed), the strip
+        /// stretched the narrow gap of a double yellow - two or three texels - across metres: a smear of streaks, and on
+        /// the PC the HD asphalt stretched with it. With the switch a strip more than a quarter wider than its band takes
+        /// the texture's widest paint-free band instead, at its own scale (round D's TrueBand then fits it).</summary>
+        static void LfWideBand(LineModel.Layout tex, float w, ref float uL, ref float uR)
+        {
+            if (!LineFixOn || tex == null || tex.texW <= 0 || tex.W <= 1e-3f) return;
+            float band = Mathf.Abs(uL - uR) * tex.W;
+            if (!(w > band * 1.25f) || w < 0.2f) return;
+            float hi = 0f, lo = 0f; float tw = tex.texW;
+            hi = (tex.bandHi + 0.75f) / tw; lo = (tex.bandLo + 0.25f) / tw;
+            LfBand(tex.bandLo, tex.bandHi, tw, ref hi, ref lo);
+            float wide = (hi - lo) * tex.W; if (wide <= band) return;
+            float du = Mathf.Min(w, wide) / tex.W, mid = 0.5f * (hi + lo);
+            uL = mid + 0.5f * du; uR = mid - 0.5f * du;
+            LineFixWide++;
+        }
+        /// <summary>Pavement strips given the widest band since the editor started (tools).</summary>
+        public static long LineFixWide;
+
+        /// <summary>The seed an edge's surface age is hashed from.</summary>
+        static Vector2 AgeSeedOf(CityMap.Edge e)
+        {
+            if (LineFixAgeOn && lfSeed != null && e.index >= 0 && e.index < lfSeed.Length && e.hasAgeSeed) return lfSeed[e.index];
+            return e.hasAgeSeed ? e.ageSeed : e.pts[0];
+        }
+
+        /// <summary>After ShareSurfaceAges: the groups joined through every node of exactly two roads.</summary>
+        static void LfJointAges(CityMap map)
+        {
+            int ne = map.edges.Length;
+            lfSeed = new Vector2[ne]; LineFixAgeEdges = 0;
+            if (map.nodeEdges == null) { for (int i = 0; i < ne; i++) lfSeed[i] = map.edges[i].ageSeed; return; }
+            var parent = new int[ne];
+            for (int i = 0; i < ne; i++) parent[i] = i;
+            int Find(int x) { while (parent[x] != x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; }
+            var len = new float[ne];
+            var bySeed = new Dictionary<Vector2, int>(ne);
+            for (int i = 0; i < ne; i++)
+            {
+                var e = map.edges[i];
+                if (!e.hasAgeSeed) continue;
+                if (bySeed.TryGetValue(e.ageSeed, out int f)) { int a = Find(f), b = Find(i); if (a != b) parent[System.Math.Max(a, b)] = System.Math.Min(a, b); }
+                else bySeed[e.ageSeed] = i;
+            }
+            for (int i = 0; i < ne; i++) if (map.edges[i].hasAgeSeed) len[Find(i)] += map.edges[i].length;
+            for (int n = 0; n < map.nodeEdges.Length; n++)
+            {
+                if (!LfTwoRoads(map, n, out int i0, out int i1)) continue;
+                var ea = map.edges[i0]; var eb = map.edges[i1];
+                if (!ea.hasAgeSeed || !eb.hasAgeSeed) continue;
+                int ra = Find(i0), rb = Find(i1);
+                if (ra == rb || len[ra] + len[rb] > FanJoinMaxM) continue;
+                float sum = len[ra] + len[rb];
+                int r = System.Math.Min(ra, rb); parent[System.Math.Max(ra, rb)] = r; len[r] = sum;
+            }
+            var seedOf = new Dictionary<int, Vector2>();
+            for (int i = 0; i < ne; i++)
+            {
+                var e = map.edges[i];
+                if (!e.hasAgeSeed) continue;
+                int r = Find(i);
+                if (!seedOf.TryGetValue(r, out var sd) || e.ageSeed.x < sd.x || (e.ageSeed.x == sd.x && e.ageSeed.y < sd.y)) seedOf[r] = e.ageSeed;
+            }
+            for (int i = 0; i < ne; i++)
+            {
+                var e = map.edges[i];
+                lfSeed[i] = e.hasAgeSeed ? seedOf[Find(i)] : e.ageSeed;
+                if (e.hasAgeSeed && lfSeed[i] != e.ageSeed) LineFixAgeEdges++;
+            }
+        }
+    }
+}

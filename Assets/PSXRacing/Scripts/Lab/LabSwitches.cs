@@ -346,6 +346,13 @@ namespace PSXRacing
                 look = "Built into the city tiles: the through road's asphalt runs on across the junction fan (surface only). Changed by a city bake only.",
                 env = new[] { "PSX_CITY_FANTHRU" }, requires = "CityMeshes.FanThruOn",
             });
+            // LINEFIX-1221: road lines, seams and asphalt along Charlotte's roads (CityMeshes.LineFix.cs)
+            Register(new LabRow
+            {
+                id = "linefix", group = LabGroup.World, name = "CLEAN ROAD LINES", when = LabWhen.BuiltIn,
+                look = "Built into the city tiles: no pale ghost line beside a curb or a cut dash (PC), no hairline cracks or doubled pieces where road pieces meet, the asphalt changes colour only at a junction, a road's markings run from junction to junction, no smeared strip where two lines open apart. Changed by a city bake only.",
+                env = new[] { "PSX_CITY_LINEFIX" }, requires = "CityMeshes.LineFixOn",
+            });
             // ---- WORLD ----------------------------------------------------------
             Register(new LabRow
             {
@@ -474,6 +481,15 @@ namespace PSXRacing
                 def = () => SeasonDress.SnowAllDefault,
                 look = "In snow: the beeches' limbs and held leaves, the barks, logs, stumps, stones, rails and the road cuts' ledges white on what faces the sky, as the conifers. OLD: the conifers only.",
                 env = new[] { "PSX_SNOW_ALL" }, members = new[] { "SeasonDress.SnowAll" },
+            });
+            Register(new LabRow
+            {
+                // (snow 12-21) the owner: "Snow still looks extremely low res, like PSX, even though I bought the high res snowy terrain assets"
+                id = "snowhd", group = LabGroup.World, name = "SNOW GROUND: PACK HD", when = LabWhen.Now,
+                def = () => SnowHD.Default,
+                look = "In snow: every snowy lawn, verge, median, field and bank (Charlotte, the coast, the circuits, every stage) wears the pack's high-resolution terrain snow at its real 2 m size, with deeper drifts in patches, instead of the 128-pixel snow texture; Charlotte's roofs carry snow. OLD: the 128-pixel snow, bare roofs.",
+                env = new[] { "PSX_SNOW_HD" }, members = new[] { "SnowHD.Live" },
+                builtValue = () => SnowHD.Built,
             });
             Register(new LabRow
             {
@@ -715,6 +731,21 @@ namespace PSXRacing
                 look = "NEW: the tall grass along the freeways and ramps (the verge bands and the fescue and switchgrass clumps) is Codex's 3D tall verge, fescue and broomsedge, thinning out from about 50 m and gone by 120 m. OLD: flat grass pictures at every distance.",
                 env = new[] { "PSX_CITY_REALVERGE" }, members = new[] { "CityMeshTrees.RealVerge" },
                 builtValue = () => PSXRacing.City.CityMeshTrees.RealVergeBuilt ? null : "CARDS (BUILD)",
+            });
+            // grass-1221 ("blades of grass are feet long and inches wide"): the city lawn at real size (CityLawnSet.cs)
+            Register(new LabRow
+            {
+                id = "citylawn", group = LabGroup.World, name = "REAL-SIZE LAWN", when = LabWhen.Now, pcOnly = true,
+                look = "NEW: the city's grass ground is a photographed lawn at 4 m a repeat (blades about 5 mm wide and 8 cm long), with the same lawn at another size in broad patches so it does not repeat in rows. OLD: the old grass picture stretched over 24 m (each blade a stroke 5 cm wide and 30-50 cm long).",
+                env = new[] { "PSX_CITY_LAWNHD" }, members = new[] { "CityLawnSet.HD" },
+                builtValue = () => CityLawnSet.Built,
+            });
+            Register(new LabRow
+            {
+                id = "stagegrass", group = LabGroup.World, name = "REAL-SIZE STAGE GRASS", when = LabWhen.BuiltIn,
+                look = "Built into the mountain stage scenes (OFF by default: PSX_STAGE_GRASSREAL=1 at a scene build = on): the forest grass tufts at 0.2-0.6 m (they were blown up 1.5-2.6x: knee-to-waist high with blades 1-2.4 cm wide), two tufts where one stood; the mown verge at 4 m a repeat (it was 6-9 m).",
+                env = new[] { "PSX_STAGE_GRASSREAL" }, requires = "CityLawnSet.HDDefault",
+                builtValue = () => System.Environment.GetEnvironmentVariable("PSX_STAGE_GRASSREAL") == "1" ? "ON" : "OFF",
             });
             // city rail (12-04): the mapped railroad track (CityRail.cs)
             Register(new LabRow

@@ -128,11 +128,9 @@ namespace PSXRacing.EditorTools
             return ((h >> 8) & 1023u) / 1023f < Mathf.Lerp(PoplarChanceLow, PoplarChanceHigh, cove);
         }
         const string OEGrassVerge = "Assets/StoreAssets/OE/Grass/Grass01_BigUV.png";
-        /// <summary>The mowed verge's repeats per ground UV unit (one unit per
-        /// theme.groundTile, 9-13 m): the 4096 "BigUV" sheet reads right at about
-        /// 8 m a repeat. Tile-checked 2026-11-08: seamless both ways, a faint
-        /// grid only at 8x8 reduced.</summary>
-        const float VergeGrassScale = 1.5f;
+        // The mowed verge's repeats per ground UV unit (one unit per theme.groundTile, 9-13 m): 1.5 until 12-21
+        // (6-9 m a repeat, blades 1 cm x 15-18 cm); grass-1221 makes it 4 m a repeat (PSXRacingBuilder.GrassReal.cs,
+        // VergeGrassScale). Tile-checked 2026-11-08: seamless both ways, a faint grid only at 8x8 reduced.
         const string NMCoverDir = "Assets/StoreAssets/NMForest/Cover";
         /// <summary>Ground cover: FBX stem -> texture stem.</summary>
         static readonly (string fbx, string tex)[] NMCover =
@@ -809,6 +807,7 @@ namespace PSXRacing.EditorTools
                 bushes.Add(list.Count); list.Add(v);
             }
             var cover = new List<int>();
+            nmGrassIdx.Clear();   // (grass-1221)
             var coverMats = new Dictionary<string, Material[]>();
             foreach (var (fbx, tex) in NMCover)
             {
@@ -831,6 +830,7 @@ namespace PSXRacing.EditorTools
                 v.maxDist = CoverMaxDist;
                 v.thin = 0.3f;
                 v.shadows = false;
+                if (fbx.StartsWith("grass_")) nmGrassIdx.Add(list.Count);   // (grass-1221)
                 cover.Add(list.Count); list.Add(v);
             }
             kit.cover = cover.ToArray();
@@ -1197,11 +1197,49 @@ namespace PSXRacing.EditorTools
                     if (FitPlant(PlantClass.Cover, kit, ref x, ref z, ref cy, ref sc, ref vi, CoverBaseAt, 0.4f,
                                  new[] { new PlantSwap { pool = kit.cover, s0 = 0.7f, s1 = 1.3f } }, h % 360u) == PlantFit.Dropped) continue;
                     if (kit.codexUnder && !CodexPlantFits(kit, x, z, ob, ref sc, vi)) continue;
+                    // (grass-1221) a forest grass tuft at its real size (0.9-1.45x, was 1.5-2.6x: blades a metre long and
+                    // 2 cm wide), and a second tuft beside it so the cover stays as closed
+                    bool grass = StageGrassReal && IsNMGrass(kit, vi);
+                    if (grass) sc = Mathf.Min(sc, Mathf.Lerp(GrassTuftS0, GrassTuftS1, ((h >> 3) & 255u) / 255f));
                     inst.Add(new Vector4(x, cy, z, (h % 360u)));
                     scaleVar.Add(new Vector2(sc, vi));
                     ySum += gy;
                     added++;
+                    if (grass) AddSecondTuft(kit, x, z, h, roadHalf, inst, scaleVar, ref added, ref ySum);
                 }
+        }
+
+        /// <summary>(grass-1221) The second grass tuft of a cover cell: 0.45-0.8 m from the first, the same rules as the
+        /// first (the corridor, the keep-outs, no cut face, no deck, the plant fit), another of the grass forms.</summary>
+        static void AddSecondTuft(MeshTreeKit kit, float x0, float z0, uint h, float roadHalf,
+                                  List<Vector4> inst, List<Vector2> scaleVar, ref int added, ref float ySum)
+        {
+            uint g = h * 0x9e3779b1u; g ^= g >> 16; g *= 0x85ebca6bu; g ^= g >> 13;
+            float a = (g & 1023u) / 1023f * Mathf.PI * 2f, r = Mathf.Lerp(0.45f, 0.8f, ((g >> 10) & 255u) / 255f);
+            float x = x0 + Mathf.Cos(a) * r, z = z0 + Mathf.Sin(a) * r;
+            if (!StageCorridor(x, z, CoverBand + 4f, out RoadFoot f)) return;
+            if (StageKeepOut(x, z)) return;
+            bool ob = T3OverBore(f, x, z);
+            if ((!ob && f.d < roadHalf + 0.9f) || f.d > CoverBand) return;
+            if (BridgeAt(f.station) > 0.35f) return;
+            float lat = StageLatticeY(x, z), top = StageBankTopY(f);
+            if (ob) top = lat;
+            if (!ob && OnGradedRoadside(f) && top > lat + 0.3f && !OnRockTop(f)) return;
+            float gy = Mathf.Max(Mathf.Max(lat, top), StageFillY(x, z));
+            var grassForms = new List<int>();
+            foreach (int c in kit.cover) if (IsNMGrass(kit, c)) grassForms.Add(c);
+            if (grassForms.Count == 0) return;
+            int vi = grassForms[(int)((g >> 18) % (uint)grassForms.Count)];
+            float sc = Mathf.Lerp(GrassTuftS0, GrassTuftS1, ((g >> 4) & 255u) / 255f), cy = gy - 0.03f;
+            if (FitPlant(PlantClass.Cover, kit, ref x, ref z, ref cy, ref sc, ref vi, CoverBaseAt, 0.4f,
+                         new[] { new PlantSwap { pool = kit.cover, s0 = 0.7f, s1 = 1.3f } }, (g >> 7) % 360u) == PlantFit.Dropped) return;
+            if (kit.codexUnder && !CodexPlantFits(kit, x, z, ob, ref sc, vi)) return;
+            if (IsNMGrass(kit, vi)) sc = Mathf.Min(sc, GrassTuftS1);
+            inst.Add(new Vector4(x, cy, z, (g >> 7) % 360u));
+            scaleVar.Add(new Vector2(sc, vi));
+            ySum += gy;
+            added++;
+            StageGrassExtra++;
         }
 
         /// <summary>The forest floor's litter and wood over one near chunk, each

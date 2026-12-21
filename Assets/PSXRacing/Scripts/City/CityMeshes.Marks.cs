@@ -1667,14 +1667,14 @@ namespace PSXRacing.City
                 {
                     case 1:
                     {
-                        float pL = (tex.bandHi + 0.75f) / tw, pR = (tex.bandLo + 0.25f) / tw;
+                        float pL = (tex.bandHi + 0.75f) / tw, pR = (tex.bandLo + 0.25f) / tw; LfBand(tex.bandLo, tex.bandHi, tw, ref pL, ref pR);   // (LINEFIX)
                         TrueBand(tex.W, pL, pR, Mathf.Max(c.hiA - c.loA, c.hiB - c.loB), 0, out pL, out pR);   // (round D, CityMeshes.Joints.cs)
                         quads += StripDashed(bk, A, B, latLA, latRA, latLB, latRB, c.loA, c.loB, c.hiA, c.hiB, c.uL, c.uR, pL, pR, v0, v1);
                         break;
                     }
                     case 3:
                     {
-                        float dL = (tex.bandHi + 0.75f) / tw, dR = (tex.bandLo + 0.25f) / tw;
+                        float dL = (tex.bandHi + 0.75f) / tw, dR = (tex.bandLo + 0.25f) / tw; LfBand(tex.bandLo, tex.bandHi, tw, ref dL, ref dR);   // (LINEFIX)
                         TrueBand(tex.W, dL, dR, Mathf.Max(c.hiA - c.loA, c.hiB - c.loB), 0, out dL, out dR);   // (round D)
                         quads += Dotted(bk, A, B, latLA, latRA, latLB, latRB, c.loA, c.loB, c.hiA, c.hiB, wHi, wLo, dL, dR, v0, v1, along);
                         break;
@@ -1739,7 +1739,7 @@ namespace PSXRacing.City
             float W = tex.W, tw = tex.texW;
             bool ident = pA - nA >= -1e-3f && pA - cA <= W + 1e-3f && pB - nB >= -1e-3f && pB - cB <= W + 1e-3f
                          && PaintFree(tex, pA - nA, pA - cA) && PaintFree(tex, pB - nB, pB - cB);
-            float bL = (tex.bandHi + 0.75f) / tw, bR = (tex.bandLo + 0.25f) / tw;
+            float bL = (tex.bandHi + 0.75f) / tw, bR = (tex.bandLo + 0.25f) / tw; LfBand(tex.bandLo, tex.bandHi, tw, ref bL, ref bR);   // (LINEFIX)
             float aS = A.s;
             Vector3 qAL = ColAt(A, lLA, lRA, cA, aS, along), qBL = ColAt(B, lLB, lRB, cB, aS, along),
                     qBR = ColAt(B, lLB, lRB, nB, aS, along), qAR = ColAt(A, lLA, lRA, nA, aS, along);

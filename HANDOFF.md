@@ -1,3 +1,13 @@
+# INTEG-4 12-21 (`integ2-1221`): PC136's merge - houses, lawn, snow
+- From mountain-nm 68d2faf6. Merged cleanly, no hand resolution: bldgclt-1221 646cd5cf, grass-1221 6e7b77cb (its later round-3 commits 211c3c9b and 5b1f3553 NOT merged), snow-1221 1d8c7dbd. linefix-1221: see the hand-back.
+- Default in code: PSX_CITY_SMALLBLDG2 ON (`!= "0"`). PSX_CITY_SB2BRICK, PSX_STAGE_GRASSREAL, PSX_CITY_REALVERGE_MED stay OFF; citylawn (CityLawnSet.HDDefault) and snowhd (SnowHD.Default) ON as their branches left them.
+- `.gitignore`: Resources/CityLawnSet.asset (+ .meta), written by a PC city scene build, never committed.
+
+# LINEFIX 12-21 (`linefix-1221`): lines, seams and asphalt along Charlotte's roads - PSX_CITY_LINEFIX (baked, default OFF)
+- Owner, PC133 slide 4: "MANY areas that have overlapping lines, dashes, or slight gaps in roads or road material types". Code: `Scripts/City/CityMeshes.LineFix.cs` (every part documented there); census A/B `PSX_FC_AB=linefix`; probe `Editor/CityLineFixProbe.cs`; shots `PSX_FC_HD=1` = the PC picture.
+- Parts: ghost lines (pavement bands clear of paint; identity-run ends cut off a paint column they do not draw), the seam weld without ONEPAVE's texture change, no 2 mm laps, asphalt age through two-road nodes, markings junction to junction, the widest band for a strip far wider than its band. `PSX_CITY_LINEFIX_WELD=0 / _LAPS=1 / _AGE=0 / _MARK=0` take one part out.
+- Census 1/16 city (part 5/16, 2,592 places), OLD -> NEW: clean 23.0 % -> 57.8 %; i 1483 -> 46, h 1284 -> 464, b 1400 -> 454; d 471 -> 481 (WORSE: a sliver of a curbed side's dropped edge line no longer runs on), e3 15 -> 17. Roads mesh -25 % triangles; tile build +13 %.
+- Hand-back with pictures and gates: scratch `fleet1221\linefix\DONE.md`.
 # INTEG-3 12-21 (`integ-1221`): n1403's slabs measured and fixed
 
 ## Coordinator 2026-12-21: PC135 shipped 10:10 (mountain-nm 7e6275c2)
