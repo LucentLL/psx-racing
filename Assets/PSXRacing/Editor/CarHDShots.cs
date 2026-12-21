@@ -78,6 +78,8 @@ namespace PSXRacing.EditorTools
                 "liftback_95",
                 // cars-props-1217 r2: Mustang_HD_v09 brings pony_fastback_69's first HD set
                 "pony_fastback_69" };
+            // cars-1221: Accord HD v23 (coupe_03), FC HD v06 (rotary_coupe_87) and MA70 HD v05 (gt_liftback_88) are in the
+            // list above already (their sets are replaced in the stage, the keys do not change)
             foreach (var m in CarModelLibrary.Models)
                 if (File.Exists("Assets/PSXRacing/Art/Car/Models/" + m.key + "/" + m.key + "_covers.obj")) keys.Add(m.key);
             sb.AppendLine("baking: " + string.Join(" ", keys));

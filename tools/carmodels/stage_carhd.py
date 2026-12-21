@@ -39,7 +39,7 @@ SN95 = 'SN95_AtlanticBlue_HD_v26/'   # cars-1206: v26 (was v10)
 R34 = 'R34_Bayside_Blue_v15/'
 AE86 = 'AE86_HD_v20/Textures/'
 # 2026-11-30 (cars-1130): the Accord coupe HD v18, the first HD set for coupe_03 (update in place).
-ACC = 'Accord_Coupe_HD_v18/'
+ACC = 'Accord_Coupe_HD_v23/'   # cars-1221: v23 (was v18)
 # 2026-12-13 (cars-1213): Supra v47, Charger v06, Prelude v16, Miata NA v15, C5 v07, Hatch 76 v08, R32 v17, 280Z v06.
 SUPRA = 'Supra_MKIV_GlossBlack_HD_v49/'   # cars-props-1217 r2: v49 (was v47)
 CHG = 'Charger_BurntOrange_HD_v06/'
@@ -54,9 +54,9 @@ KEN = 'Kenmeri_Silver_HD_v07/Textures/'   # cars-1214: v07 (was v04)
 CV = 'Crown_Victoria_Traffic_v11/'
 # 2026-12-15 (cars-1215): Integra_HD_v20, the first HD set of liftback_95 (its body maps carry the stem 'coupe').
 ITR = 'Integra_HD_v23/'   # cars-props-1217 r2: v23 (was v20)
-FC = 'FC_1987_Bronze_HD_v03/'
+FC = 'FC_1987_Bronze_HD_v06/'   # cars-1221: v06 (was v03); lamp map + mask at the folder root
 SC = 'Soarer_1998_HD_v03/'
-MA70 = 'MA70_TurboA_HD_v03/'
+MA70 = 'MA70_TurboA_HD_v05/'   # cars-1221: v05 (was v03; v06 incomplete when taken); lamp map + mask at the folder root
 CAM = 'Camaro67_SS350_HD_v04/'   # cars-props-1217 r2: v04 (the v02 folder is gone)
 # body, game sheet, delivery stem, surface kind ('orm' RGB AO/rough/metal, 'ormA' RGBA AO/rough/metal/coat,
 # 'surface' RGBA coat/rough/metal/AO, 'ctr' RGB AO/rough/metal)
@@ -112,9 +112,9 @@ LAMPMAPS = {
     'midship_coupe': NSX + 'NSX_LightMask_RGB.png',
     'fastback_96': TYPEX + 'Lighting/TypeX_LightMask_RGBA.png',
     'coupe_88': S13 + 'Lighting/Silvia_S13_LightMask_RGBA.png',
-    'rotary_coupe_87': FC + 'Lighting/FC_LightMask_RGB.png',
+    'rotary_coupe_87': FC + 'FC_lightmask_hd.png',
     'lux_coupe_97': SC + 'Lighting/Soarer_LightMask_RGB.png',
-    'gt_liftback_88': MA70 + 'Lighting/MA70_LightMask_RGB.png',
+    'gt_liftback_88': MA70 + 'MA70_lightmask_hd.png',
     'pony_coupe_67': CAM + 'Camaro67_lightmask_hd.png',
     'rally_coupe_98': IMP + 'Lighting/Impreza_LightMask_RGB.png',
     'pony_coupe_96': SN95 + 'Game/HD/pony_coupe_96_lightmask_hd.png',
@@ -162,6 +162,10 @@ MATMASKS = {
     'fullsize_taxi': CV + 'CV_Taxi_matmask_hd.png',
     'fullsize_police': CV + 'CV_Police_matmask_hd.png',
     'fullsize_trooper': CV + 'CV_Trooper_matmask_hd.png',
+    # cars-1221: the three deliveries bring their own masks (gt_liftback_88's first: its fallback was untrusted)
+    'coupe_03': ACC + 'Accord_matmask_hd.png',
+    'rotary_coupe_87': FC + 'FC_matmask_hd.png',
+    'gt_liftback_88': MA70 + 'MA70_matmask_hd.png',
 }
 # STAGE_ONLY=body,body stages only those bodies (the older deliveries need not still be on disk).
 _only = [b for b in os.environ.get('STAGE_ONLY', '').split(',') if b]
