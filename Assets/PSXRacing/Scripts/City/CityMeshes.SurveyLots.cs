@@ -348,14 +348,19 @@ namespace PSXRacing.City
                 // the top of everything already built across the mouth (road edge, gutter, curb cut, walk, verge, backing),
                 // per 0.25 m out from the road's edge
                 for (int k = 0; k < nb; k++) rampTop[k] = float.NegativeInfinity;
-                foreach (var bk in buckets)
+                for (int bi = 0; bi < buckets.Length; bi++)
                 {
+                    var bk = buckets[bi];
                     if (bk == null || bk.v.Count == 0) continue;
+                    // the ground's own surfaces only: no wall, roof, foundation, structure or water (a house's pad at the
+                    // driveway's end raised the first ramp into a block against its wall)
+                    if (bi == (int)Slot.Concrete || bi == (int)Slot.Water || (bi >= (int)Slot.FacadeTower && bi <= (int)Slot.RoofFlat) ||
+                        bi == (int)Slot.Structure || bi == (int)Slot.Crown || bi == (int)Slot.HousePaint) continue;
                     var vs = bk.v;
                     for (int i = 0; i < vs.Count; i++)
                     {
                         var v = vs[i]; var q = new Vector2(v.x + o.x, v.z + o.z) - mid0;
-                        float u = Vector2.Dot(q, nrm); if (u < 0f || u >= nb * Bin) continue;
+                        float u = Vector2.Dot(q, nrm); if (u < 0f || u >= Mathf.Min(nb * Bin, d.len + 0.5f)) continue;
                         if (Mathf.Abs(Vector2.Dot(q, tan)) > hw * 0.8f) continue;
                         float y = v.y + o.y; if (y > yRef + 0.6f || y < yRef - 1.5f) continue;
                         int k = (int)(u / Bin); if (y > rampTop[k]) rampTop[k] = y;
