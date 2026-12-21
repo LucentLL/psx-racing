@@ -94,6 +94,9 @@ namespace PSXRacing.City
                     slabProbeLog.Add($"LAP PROBE ({A.x + slabFor.origin.x:0.00},{A.y:0.000},{A.z + slabFor.origin.z:0.00})-({B.x + slabFor.origin.x:0.00},{B.y:0.000},{B.z + slabFor.origin.z:0.00}) nrm ({nrm.x:0.00},{nrm.y:0.00}) mid {LapPast(M, nrm, 0.02f):0.0000} A {LapPast(A, nrm, 0.003f):0.0000} B {LapPast(B, nrm, 0.003f):0.0000} below2cm {roadGrid.Between(M.x + nrm.x * 0.02f, M.z + nrm.y * 0.02f, M.y - 0.05f, M.y + 0.05f):0.0000}");
                 float sM = LapPast(M, nrm, 0.02f);
                 if (float.IsNaN(sM)) continue;
+                // a lot's own edge is left as it is: brought down, it opened a slot under the lot's next piece
+                // (the quarter's see-under at lots 21 -> 365 m)
+                if (lotMapFor != null && LotPaved(lotMapFor, new Vector2(M.x + slabFor.origin.x - nrm.x * 0.3f, M.z + slabFor.origin.z - nrm.y * 0.3f))) continue;
                 // each end onto the pavement just past it; where none is found there (a corner another
                 // sheet meets) by the middle's own drop
                 float sA = LapPast(A, nrm, 0.003f), sB = LapPast(B, nrm, 0.003f);
@@ -154,11 +157,17 @@ namespace PSXRacing.City
             // (a winding probe: which way the island code's quads face)
             foreach (int li in tileLots)
             {
-                var lot = map.lots[li]; var r = lot.ring;
+                var lot = map.lots[li];
+                if (lot.ring == null || lot.ring.Length < 3) continue;
+                // the outer ring, and the holes the ground shows in (a building's plot: kind 0), outward = away from the asphalt
+                for (int ri = -1; ri < lot.holes.Length; ri++)
+                {
+                if (ri >= 0 && lot.holeKind[ri] != 0) continue;
+                var r = ri < 0 ? lot.ring : lot.holes[ri];
                 if (r == null || r.Length < 3) continue;
                 float area2 = 0f;
                 for (int a = r.Length - 1, c = 0; c < r.Length; a = c++) area2 += r[a].x * r[c].y - r[c].x * r[a].y;
-                float sgn = area2 > 0f ? 1f : -1f;
+                float sgn = (area2 > 0f ? 1f : -1f) * (ri < 0 ? 1f : -1f);
                 var lc = new Vector2(0.5f * (lot.box.x + lot.box.z), 0.5f * (lot.box.y + lot.box.w));
                 bool kerb = (lot.box.z - lot.box.x) * (lot.box.w - lot.box.y) >= 3000f || Vector2.Distance(lc, map.uptown) < 1500f;
                 for (int a = r.Length - 1, c = 0; c < r.Length; a = c++)
@@ -171,9 +180,9 @@ namespace PSXRacing.City
                         var p = r[a] + d * (j / (float)k); var q = r[a] + d * ((j + 1) / (float)k);
                         var m = (p + q) * 0.5f;
                         if (m.x < min.x || m.x >= min.x + TileSize || m.y < min.y || m.y >= min.y + TileSize) continue;
-                        // open land outside: no road, walk, apron or lot within 4.5 m
+                        // open land outside: no road, apron or lot within 1.5 m
                         bool open = true;
-                        foreach (float dd in new[] { 0.3f, 1.5f, 3f, 4.5f })
+                        foreach (float dd in new[] { 0.3f, 1.5f })
                         {
                             var po = m + n * dd;
                             if (RoadNearLot(po.x, po.y) || LotPaved(map, po)) { open = false; break; }
@@ -208,6 +217,7 @@ namespace PSXRacing.City
                             lotLipM++;
                         }
                     }
+                }
                 }
             }
         }
