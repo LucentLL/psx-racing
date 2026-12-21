@@ -3256,7 +3256,7 @@ namespace PSXRacing.City
             public int sideNow;
         }
 
-        static bool SampleBranch(CityMap map, Trims trims, Chain host, Chain br, float travelled, ref int side, out BranchSample o)
+        static bool SampleBranch(CityMap map, Trims trims, Chain host, Chain br, float travelled, ref int side, out BranchSample o, float maxGap = GoreMaxGap)
         {
             o = default;
             if (!br.Walk(travelled, out var E, out float sE, out var p, out var dirL)) return false;
@@ -3292,7 +3292,7 @@ namespace PSXRacing.City
                 p = p, inner = inner, outer = outer, dirM = dirM, rM = rM, rL = rL, sideNow = sideNow,
                 collapsed = side == 0 || outerGap <= 0.15f * cross,
             };
-            o.attached = (gap <= GoreMaxGap && sideNow == side || Mathf.Abs(off) < 0.4f)
+            o.attached = (gap <= maxGap && sideNow == side || Mathf.Abs(off) < 0.4f)
                          && Mathf.Abs(o.yIn - o.yOut) < AttachDy;
             return true;
         }
@@ -3366,6 +3366,7 @@ namespace PSXRacing.City
             bool open = false, prevCollapsed = true;
             float openFrom = 0f, openTo = 0f, prevTravelled = 0f;
             bool rpGore = RpGoreAt(map, trims, L, M, node, zoneHere);   // (RAMPS) this gore is laid as a strip after the walk
+            float rpReach = rpGore ? RpReachAt(node, L.index) : GoreMaxGap;   // ...as far as the surveyed gore is paved
             BranchSample last = default;
             bool lastOk = false, detached = false;
             yield return 0;
@@ -3375,7 +3376,7 @@ namespace PSXRacing.City
                 if (k > 0 && k % 10 == 0) yield return 0;   // WP-09: ten stations a step
                 float travelled = k * GoreStep;
                 if (travelled > GoreReach) break;
-                if (!SampleBranch(map, trims, host, br, travelled, ref side, out var smp)) break;
+                if (!SampleBranch(map, trims, host, br, travelled, ref side, out var smp, rpReach)) break;
                 if (!smp.attached) { detached = true; break; }
                 attachedTo = travelled;
                 var E = smp.E; var H = smp.H;

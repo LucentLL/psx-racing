@@ -744,6 +744,7 @@ namespace PSXRacing.City
             z.ls = Mathf.Clamp(20f * Mathf.Abs(z.wN - z.target), 0f, Mathf.Max(0f, z.D - Mathf.Max(z.xf, 0f)));
             z.proto = new LineModel.Ease { aux = true, auxD = z.D, auxWN = z.wN, auxW = z.target, auxLs = z.ls, auxXF = z.xf, auxLt = z.lt, auxLineN = z.brLaneW,
                                            auxOne = one, auxTan = one ? Mathf.Tan(z.theta * Mathf.Deg2Rad) : 0f, auxOpen = MergeOpenAt(map, z) };
+            if (RampStripOn && !one && !z.bay) z.proto.auxLN = RpLineAtNose(map, z);   // (RAMPS) one edge line through the nose
             float xLo = z.xf - z.lt;   // where the aux lane is gone (x)
             // the zone arm
             var near = new List<int>(8);

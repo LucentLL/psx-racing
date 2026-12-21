@@ -84,6 +84,10 @@ namespace PSXRacing.City
             /// aux lane carries, the outer edge line follows the pavement edge out to the ramp's outer lane edge over
             /// the last auxLs before N (<see cref="AuxLineShift"/>); 0: none.</summary>
             public float auxLineN;
+            /// <summary>(RAMPS, PSX_CITY_RAMPSTRIP) how far out the ramp's own outer edge line stands at N, off the host's own line: the
+            /// aux lane's edge line begins there and eases to its lane with the pavement (0: as before - the line stood at the
+            /// lane's nominal width at N, up to 4 m off the ramp's).</summary>
+            public float auxLN;
             /// <summary>(ramp forks 12-06, PSX_CITY_FORKS2) the nose fillet: its radius and the length before N over
             /// which the aux lane's outer edge curves out to meet the ramp's outer edge tangentially (0: none).</summary>
             public float auxFilR, auxFilT;
@@ -367,6 +371,18 @@ namespace PSXRacing.City
                 float x = ez[i].auxArm * (ez[i].d0 + (ez[i].fromA ? s : e.length - s));
                 // (round A, 12-13) one taper: the edge line runs from the ramp's lanes' outer edge at N on the pavement's own curve
                 if (ez[i].auxOne) { float wl = x > ez[i].auxD + 1e-3f ? 0f : AuxOne(ez[i], x, ez[i].auxW); if (wl > a) a = wl; continue; }
+                if (ez[i].auxLN > 0.01f)
+                {
+                    // (RAMPS) one line through the nose: from the ramp's own at N, with the pavement's ease, then its taper
+                    var zz = ez[i]; float wn = 0f;
+                    if (x <= zz.auxD + 1e-3f)
+                    {
+                        if (x >= zz.auxXF) wn = (zz.auxLs > 1e-3f && x > zz.auxD - zz.auxLs ? zz.auxW + (zz.auxLN - zz.auxW) * Smooth((x - (zz.auxD - zz.auxLs)) / zz.auxLs) : zz.auxXF >= zz.auxD - 1e-3f ? zz.auxLN : zz.auxW) + AuxFillet(zz, x);
+                        else if (zz.auxLt > 1e-3f && x > zz.auxXF - zz.auxLt) wn = (zz.auxXF >= zz.auxD - 1e-3f ? zz.auxLN : zz.auxW) * Smooth((x - (zz.auxXF - zz.auxLt)) / zz.auxLt) + AuxFillet(zz, x);
+                    }
+                    if (wn > a) a = wn;
+                    continue;
+                }
                 float w = x > ez[i].auxD + 1e-3f ? 0f : x >= ez[i].auxXF ? ez[i].auxW : AuxProfile(ez[i], x);
                 // (road forks 12-05, rules 3 / 4 / 7) the pavement widens to the ramp's own width over the last auxLs
                 // before N; where the ramp brings more lanes than the aux lane carries, the edge line follows that

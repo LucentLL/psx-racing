@@ -122,7 +122,11 @@ namespace PSXRacing.City
             }
             return rpPlan.TryGetValue(((long)node << 32) | (uint)branch, out r);
         }
-        static float RpNoseGapAt(int node, int branch) => RpPlanAt(node, branch, out var r) && r.nose > 0.5f ? Mathf.Clamp(r.nose, 1.2f, GoreMaxGap) : RpNoseGapM;
+        /// <summary>The widest a surveyed gore is paved to (between the two DRAWN edges, whose shoulders are often narrower than the real ones).</summary>
+        public const float RpNoseMaxM = 9f;
+        static float RpNoseGapAt(int node, int branch) => RpPlanAt(node, branch, out var r) && r.nose > 0.5f ? Mathf.Clamp(r.nose, 1.2f, RpNoseMaxM) : RpNoseGapM;
+        /// <summary>How far apart the two edges may stand while the branch still counts as attached: a nose and the grass's first metres beyond it.</summary>
+        static float RpReachAt(int node, int branch) => Mathf.Max(GoreMaxGap, RpNoseGapAt(node, branch) + 1.6f);
 
         /// <summary>The merge lane as surveyed: where its full width ends and how long its taper is (style T zones: the lanes
         /// OSM does not carry; never longer than the rule found room for).</summary>
@@ -134,6 +138,17 @@ namespace PSXRacing.City
             if (lt - xf > room) lt = Mathf.Max(5f, room + xf);
             if (lt - xf > room + 0.5f) return;
             z.xf = Mathf.Min(z.D, xf); z.lt = lt;
+        }
+
+        /// <summary>The ramp's outer edge line where it crosses the host's cross-line at N, as metres out from the host's own edge
+        /// line there: the pavement added at N, less the ramp's outer shoulder (across the angle), plus the host's.</summary>
+        static float RpLineAtNose(CityMap map, MergeZone z)
+        {
+            if (z.cutEdge < 0 || z.hostChain == null || !z.hostChain.Walk(z.D, out var H, out float sH, out _, out var dH)) return 0f;
+            var E = map.edges[z.cutEdge]; var nOut = new Vector2(-dH.y, dH.x) * z.side; var tE = E.TangentAt(z.sCut); var lE = new Vector2(-tE.y, tE.x);
+            float shR = Vector2.Dot(lE, nOut) >= 0f ? E.shl : E.shr; var tH = H.TangentAt(sH); float shH = Vector2.Dot(new Vector2(-tH.y, tH.x), nOut) >= 0f ? H.shl : H.shr;
+            float w = z.wN + shH - shR / Mathf.Max(0.5f, Mathf.Abs(Vector2.Dot(tE, tH)));
+            return w > 0.5f ? w : 0f;
         }
 
         // ---- the strip ----------------------------------------------------------------------------------------------------
@@ -170,7 +185,7 @@ namespace PSXRacing.City
             for (float tt = 0f; ; tt += RpStepM)
             {
                 bool lastOne = tt >= attachedTo - 1e-3f; float t1 = Mathf.Min(tt, attachedTo);
-                if (!SampleBranch(map, trims, host, br, t1, ref sd, out var s) || !s.attached) break;
+                if (!SampleBranch(map, trims, host, br, t1, ref sd, out var s, RpReachAt(node, L.index)) || !s.attached) break;
                 bool ok = ZoneCutOwner(s.E, s.sE) == null      // (the host carries the lane inside a zone's cut)
                     && s.hostArc > 0.5f && s.hostArc < host.Length - 0.5f && !(R11GoreFanOn && trims.patch[node] && s.hostArc < trims.TrimAt(M, node));
                 if (ok) rpX.Add(RpStation(tm, s, side)); else rpX.Clear();
@@ -410,6 +425,6 @@ namespace PSXRacing.City
         /// <summary>Tools: the switch, with everything built under it thrown away.</summary>
         public static void RampStripReset(bool on) { RampStripOn = on; RpPlanReset(); ResetMarks(); OnePaveReset(); }
         public static string RampStripReport() => $"RAMPSTRIP {(RampStripOn ? "ON" : "off")}: plan {RpPlanRecords} ramp ends; strips {RpGores}, fill spans {RpFills}, noses {RpNoses}, land spans {RpLands}, ends on structure {RpDeckEnds}; " +
-            $"gores with chevrons {RpChevGores} ({RpChevBars} bars, {OsChevronCuts} ribbon triangles cut); one sheet: {OneSheetTested} tested, {OneSheetDropped} dropped, {OneSheetCut} cut, {OneSheetMs:0} ms; mouths dotted {RpMouths} ({RpMouthM:0} m); ramps in their host's tone {rpFresh.Count}";
+            $"gores with chevrons {RpChevGores} ({RpChevBars} bars, {OsChevronCuts} ribbon triangles cut); one sheet: {OneSheetTested} tested, {OneSheetDropped} dropped, {OneSheetCut} cut, {OneSheetMs:0} ms; mouths dotted {RpMouths} ({RpMouthM:0} m); ramps in their host's tone {rpFresh.Count}; nose fillets {FilMade} of {FilZones}, left: " + string.Join("; ", FilLeft);
     }
 }

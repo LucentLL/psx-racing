@@ -242,7 +242,7 @@ namespace PSXRacing.City
                 if (!GoreSample(host, br, tt, z.side, out float gap, out float x, out float dist)) { if (tt < tO) continue; break; }
                 if (px.Count == 0 || x > px[px.Count - 1] + 1e-3f) { px.Add(x); pd.Add(dist); pt.Add(tt); }
                 if (tt < tO) continue;
-                if (gap > GoreMaxGap) break;
+                if (gap > (RampStripOn ? Mathf.Max(0.8f, rpNoseGap) : GoreMaxGap)) { if (RampStripOn && tP < tO) { tP = tt; xP = x; } break; }
                 if (RampStripOn && xRpNose < 0f && gap >= rpNoseGap) xRpNose = x;   // (RAMPS) where the paved gore's nose stands
                 tP = tt; xP = x;
             }

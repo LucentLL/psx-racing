@@ -532,7 +532,7 @@ namespace PSXRacing.City
         public static CityMeshes.Trims SharedTrims => cachedTrims;
         static CityMap trimsFor;
         /// <summary>(RAMPS) Tools: the shared trims are computed again (after a switch the line model reads was flipped).</summary>
-        public static void DropTrims() { cachedTrims = null; trimsFor = null; }
+        public static void DropTrims() { var m = trimsFor; cachedTrims = null; trimsFor = null; if (m != null) TrimsFor(m); }
         /// <summary>The junction trims of <paramref name="map"/>, computed here
         /// on first use and shared with every world after (Five Points round
         /// 5: a city race's CityMode.Awake builds its path before this
