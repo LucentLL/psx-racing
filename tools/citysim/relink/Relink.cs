@@ -58,6 +58,7 @@ static class Relink
                 if (mr is MethodReference q && !Has(types, td, q)) missing[Path.GetFileName(f) + "\t" + q.FullName] = "";
                 else if (mr is FieldReference fr && !td.Fields.Any(x => x.Name == fr.Name)) missing[Path.GetFileName(f) + "\tFIELD " + fr.FullName] = "";
             }
+            if (Path.GetFileName(f).StartsWith("Assembly-CSharp-Editor")) Console.WriteLine($"  {TileHook(mod, er, em)} tile requests of the editor tools go through the hook");
             foreach (var s in stubs)
             {
                 int k = s.LastIndexOf("::", StringComparison.Ordinal); var t = mod.GetType(s.Substring(0, k)); if (t == null) continue;
@@ -73,6 +74,20 @@ static class Relink
         Console.WriteLine($"  relinked {ins.Count} assemblies: {nt} type and {nm} native-call references moved; {missing.Count} members the stand-in has not got");
         if (report != null) File.WriteAllLines(report, missing.Keys);
         return 0;
+    }
+    /// <summary>static TileMeshes CitySimGen::Build(same five) { return Hook.On ? (TileMeshes)Hook.Tile(...) : CityMeshes.Build(...); }</summary>
+    static int TileHook(ModuleDefinition mod, AssemblyNameReference er, ModuleDefinition em)
+    {
+        var build = mod.GetMemberReferences().OfType<MethodReference>().FirstOrDefault(x => x.DeclaringType.FullName == "PSXRacing.City.CityMeshes" && x.Name == "Build" && x.Parameters.Count == 5); if (build == null) return 0;
+        var hook = em.GetType("CitySim.Hook"); var hr = new TypeReference("CitySim", "Hook", mod, er); var ts = mod.TypeSystem;
+        var on = new MethodReference("get_On", ts.Boolean, hr) { HasThis = false }; var tile = new MethodReference("Tile", ts.Object, hr) { HasThis = false }; foreach (var p in hook.Methods.First(x => x.Name == "Tile").Parameters) tile.Parameters.Add(new ParameterDefinition(p.ParameterType.FullName == "System.Int32" ? ts.Int32 : ts.Object));
+        var gen = new TypeDefinition("", "CitySimGen", TypeAttributes.Abstract | TypeAttributes.Sealed | TypeAttributes.NotPublic, ts.Object); mod.Types.Add(gen);
+        var m = new MethodDefinition("Build", MethodAttributes.Public | MethodAttributes.Static, build.ReturnType); foreach (var p in build.Parameters) m.Parameters.Add(new ParameterDefinition(p.ParameterType)); gen.Methods.Add(m);
+        var il = m.Body.GetILProcessor(); var local = il.Create(OpCodes.Ldarg_0); il.Emit(OpCodes.Call, on); il.Emit(OpCodes.Brfalse, local);
+        for (int i = 0; i < 5; i++) il.Emit(OpCodes.Ldarg, m.Parameters[i]); il.Emit(OpCodes.Call, tile); il.Emit(OpCodes.Castclass, build.ReturnType); il.Emit(OpCodes.Ret);
+        il.Append(local); for (int i = 1; i < 5; i++) il.Emit(OpCodes.Ldarg, m.Parameters[i]); il.Emit(OpCodes.Call, build); il.Emit(OpCodes.Ret);
+        int n = 0; foreach (var t in mod.GetTypes()) if (t != gen) foreach (var q in t.Methods) if (q.HasBody) foreach (var ins in q.Body.Instructions) if (ins.OpCode.Code == Code.Call && ReferenceEquals(ins.Operand, build)) { ins.Operand = m; n++; }
+        return n;
     }
     static bool Has(Dictionary<string, TypeDefinition> types, TypeDefinition td, MethodReference q)
     {
