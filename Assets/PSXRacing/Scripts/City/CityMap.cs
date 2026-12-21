@@ -1080,7 +1080,7 @@ namespace PSXRacing.City
                 // (LineModel.Joints.cs) before the line model reads the offsets
                 LineModel.ApplyJointFit(map, taprOff);
                 // (LANES-1, PSX_CITY_SURVEYLANES=1) the lane plan's lane drops (CityMeshes.SurveyLanes.cs)
-                if (System.Environment.GetEnvironmentVariable("PSX_CITY_SURVEYLANES") == "1") CityMeshes.SurveyLanesParse(map, taprOff);
+                if (CityMeshes.SurveyLanesOn) CityMeshes.SurveyLanesParse(map, taprOff);   // (ROADSALL: the one switch, so a changed default turns both halves)
                 LineModel.Init(map, taprOff);
                 if (CityMeshes.SurveyLanesOn) CityMeshes.SurveyPlanEdges(map);   // (LANES-4) the planned pavement edges, before anything reads a width
                 // roads pass L8: the turning circles, the parking lots, their entrances
