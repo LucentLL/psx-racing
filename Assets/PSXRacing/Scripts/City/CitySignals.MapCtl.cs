@@ -28,7 +28,7 @@ namespace PSXRacing.City
     public static partial class CitySignals
     {
         /// <summary>PSX_CITY_MAPCTL=1: signals where the map has them (DOT-3). Off: today's controls.</summary>
-        public static bool MapCtlOn = System.Environment.GetEnvironmentVariable("PSX_CITY_MAPCTL") != "0";
+        public static bool MapCtlOn = System.Environment.GetEnvironmentVariable("PSX_CITY_MAPCTL") == "1";
         /// <summary>Two mid-block signal nodes of one road this close are one signal (the two carriageways).</summary>
         public const float MidPairM = 45f;
 

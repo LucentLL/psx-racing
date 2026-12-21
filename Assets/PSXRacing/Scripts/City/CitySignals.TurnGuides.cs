@@ -15,7 +15,7 @@ namespace PSXRacing.City
     /// </summary>
     public static partial class CitySignals
     {
-        public static bool TurnGuideOn = System.Environment.GetEnvironmentVariable("PSX_CITY_TURNGUIDE") != "0";
+        public static bool TurnGuideOn = System.Environment.GetEnvironmentVariable("PSX_CITY_TURNGUIDE") == "1";
         public struct GuideTally { public int approachesDual, junctions, lines, dashes, noArm, offPave, narrowArm; public float metres; }
         public static GuideTally TG;
         public static readonly List<string> TurnGuideLog = new List<string>();

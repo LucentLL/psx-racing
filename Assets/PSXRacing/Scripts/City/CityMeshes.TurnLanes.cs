@@ -25,7 +25,7 @@ namespace PSXRacing.City
         /// <summary>How far behind today's place the arrow set may move to find full-width lanes, and the step.</summary>
         public const float ArrowSeekM = 45f, ArrowSeekStepM = 1.5f;
         static bool groupDryRun;
-        public static bool TurnLanesOn = System.Environment.GetEnvironmentVariable("PSX_CITY_TURNLANES") != "0";
+        public static bool TurnLanesOn = System.Environment.GetEnvironmentVariable("PSX_CITY_TURNLANES") == "1";
 
         // the lane byte (tools/city/turn_lanes.mjs)
         public const int TlLeft = 1 | 2 | 4, TlThrough = 8, TlRight = 16 | 32 | 64, TlReverse = 128;
