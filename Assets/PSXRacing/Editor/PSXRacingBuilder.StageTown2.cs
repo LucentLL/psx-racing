@@ -199,6 +199,21 @@ namespace PSXRacing.EditorTools
                 case "signs": return MakeMat(P + "Signs", Root + "/Art/LakeLure/lure_signs2.png", cutoff: 0.5f, twoSided: false);
                 case "window": return TownMat2("open");
                 case "store": return TownMat2("open");
+                // ---- (bldgmtn, TOWN 3) the owner's PBR Bricks pack where the sandbox made it (PSXRacingBuilder.HouseMix:
+                // 3 whole bricks x 8 courses a tile = 0.64 x 0.533 m), else TOWN 2's drawn brick; a tar-and-gravel flat roof
+                // (the caps wore the city's sidewalk)
+                case "t3brick":
+                case "t3chimney":
+                {
+                    string pack = HmGenDir + "/house_brick_red.png";
+                    bool have = AssetDatabase.LoadAssetAtPath<Texture2D>(pack) != null;
+                    var m = have ? MakeMat(P + (key == "t3brick" ? "PackBrick" : "PackChimney"), pack) : MakeMat(P + "Brick", LureTex2 + "t2_brick.png");
+                    // wall UVs run in 4 m tiles, a box's in metres
+                    float per = key == "t3brick" ? 4f : 1f;
+                    if (have) { m.mainTextureScale = new Vector2(per / 0.64f, per / 0.533f); EditorUtility.SetDirty(m); }
+                    return m;
+                }
+                case "t3roofgravel": return MakeMat(P + "RoofGravel", Root + "/Art/City/Pack/dirt_pt_7_city.png", tint: new Color(0.46f, 0.46f, 0.47f));
                 // ---- the lamp (furniture: never baked)
                 case "lampblack": return MakeMat(P + "LampIron", LureTex2 + "t2_trim.png", tint: new Color(0.13f, 0.14f, 0.13f));
                 case "lampglass":

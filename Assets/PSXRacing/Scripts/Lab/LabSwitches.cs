@@ -510,6 +510,14 @@ namespace PSXRacing
                 env = new[] { "PSX_STAGETOWN2" }, requires = "TunnelHeadlights.On",
                 builtValue = () => UnityEngine.GameObject.Find("TownLampLights") != null ? "NEW (BUILD)" : null,
             });
+            // bldgmtn 12-21: Lake Lure / Chimney Rock / Bat Cave building forms (build-time, needs TOWN 2)
+            Register(new LabRow
+            {
+                id = "stagetown3", group = LabGroup.World, name = "LAKE LURE: BUILDING FORMS 3", when = LabWhen.BuiltIn,
+                look = "Built into the Lake Lure scene (and the Chimney Rock stage's start), on top of TOWN 2: long shop rows split into single shops with their own heights, walls, roofs and signs (gables to the street, false fronts), fascia boards, gutters and ridge caps on every roof, gable windows, parapet copings, capped chimneys, porch railings, steps and skirts, pilasters on long walls. PSX_STAGETOWN3=1 NEW / =0 OLD (round 2's town) at the scene build.",
+                env = new[] { "PSX_STAGETOWN3" },
+                builtValue = () => UnityEngine.GameObject.Find("TownForms3") != null ? "NEW (BUILD)" : null,
+            });
             // beach-dunes 12-03: the Bogue Banks foredune, the Coast & Dunes sand floors and plants (build-time, the three beach venues)
             Register(new LabRow
             {

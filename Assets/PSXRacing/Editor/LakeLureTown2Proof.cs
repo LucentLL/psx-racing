@@ -44,7 +44,8 @@ namespace PSXRacing.EditorTools
             if (both && Env("T2_NOBUILD") != "1")
             {
                 var tb = System.DateTime.Now;
-                System.Environment.SetEnvironmentVariable("PSX_STAGETOWN2", "both");
+                // (bldgmtn) T2_BOTHVAR: the switch whose "both" builds TownOLD + TownNEW (PSX_STAGETOWN3: round 3 vs round 2)
+                System.Environment.SetEnvironmentVariable(Env("T2_BOTHVAR", "PSX_STAGETOWN2"), "both");
                 try
                 {
                     PSXRacingBuilder.BuildOneForLab(def);
@@ -152,6 +153,30 @@ namespace PSXRacing.EditorTools
                         if (File.Exists(from)) { if (File.Exists(to)) File.Delete(to); File.Move(from, to); }
                     }
                     sb.AppendLine($"  frame {fn}: eye {eye.x:0.0},{eye.y:0.0},{eye.z:0.0} vfov {fov:0.0}");
+                }
+                // (bldgmtn) T2_SIDE "m:yaw,...": the driver's eye (1.15 m over the car's place in its lane, vfov 42) turned
+                // yaw degrees from the road's heading (+ right), as a driver glances at the buildings beside the road
+                foreach (var spec in Env("T2_SIDE", "").Split(','))
+                {
+                    var sp = spec.Trim().Split(':');
+                    if (sp.Length != 2) continue;
+                    float m = float.Parse(sp[0], System.Globalization.CultureInfo.InvariantCulture), yaw = float.Parse(sp[1], System.Globalization.CultureInfo.InvariantCulture);
+                    Pose(m, out _, out _, out _);
+                    Vector3 eye = t.position + Vector3.up * (1.15f - lift) + t.forward * 0.3f;
+                    Quaternion rot = Quaternion.LookRotation(Quaternion.AngleAxis(yaw, Vector3.up) * t.forward, Vector3.up) * Quaternion.Euler(2f, 0f, 0f);
+                    cam.fieldOfView = 42f;
+                    // the player car is not in a driver's view of the roadside
+                    var pr = player.GetComponentsInChildren<Renderer>(); var was = new bool[pr.Length];
+                    for (int k = 0; k < pr.Length; k++) { was[k] = pr[k].enabled; pr[k].enabled = false; }
+                    string fn = $"t2_{pass}_{hname}_side_{m:0}_{(yaw < 0 ? "L" : "R")}{Mathf.Abs(yaw):0}";
+                    PSXScreenshotTool.ShotAs(cam, fn, eye, rot);
+                    for (int k = 0; k < pr.Length; k++) pr[k].enabled = was[k];
+                    foreach (var ext in new[] { ".png", ".json" })
+                    {
+                        string from = Path.Combine(shotDir, fn + ext), to = Path.Combine(dir, fn + ext);
+                        if (File.Exists(from)) { if (File.Exists(to)) File.Delete(to); File.Move(from, to); }
+                    }
+                    sb.AppendLine($"  frame {fn}: eye {eye.x:0.0},{eye.y:0.0},{eye.z:0.0} yaw {yaw:0}");
                 }
             }
             // ---- the fix round (12-06 late): the detail ceiling masks (every pass), and for the NEW pass the pop-in
