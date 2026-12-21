@@ -771,7 +771,7 @@ namespace PSXRacing.EditorTools
         static float StageGroundHeightAt(float x, float z) => SideRoadGround(x, z, StageRaceGroundAt(x, z));   // + the side roads' own grading
         static float StageRaceGroundAt(float x, float z)
         {
-            float dem = StageDemY(x, z) + BeachDuneLift(x, z);   // + the Bogue foredune (0 elsewhere)
+            float dem = BeachShoreY(x, z, StageDemY(x, z) + BeachDuneLift(x, z));   // + the Bogue foredune, and the ocean beach's own slope (as given elsewhere)
             // The roadside plan is what the field is graded to. PlanStageRoadside
             // runs from Build() before the road; this only covers a caller
             // that asks for ground first, and only once the bridge table is
@@ -5025,6 +5025,7 @@ namespace PSXRacing.EditorTools
                 for (int r = 0; r < n; r++)
                     for (int c = 0; c < n; c++)
                     {
+                        if (BeachSurfOwns(ox + c * step, oz + r * step, step)) continue;   // the surf strip draws the sea here
                         int v = v0 + r * (n + 1) + c;
                         tris.Add(v); tris.Add(v + n + 1); tris.Add(v + n + 2);
                         tris.Add(v); tris.Add(v + n + 2); tris.Add(v + 1);
@@ -5075,6 +5076,7 @@ namespace PSXRacing.EditorTools
             // (water-1221) the sea's surface for the shared water physics: flat, everywhere in its bounds (the land
             // stands up through it). WaterBodies also adopts a "Sea" built before this.
             go.AddComponent<WaterSurface>().SetFlat(go.GetComponent<MeshRenderer>().bounds, 8f);
+            BuildBeachSurf(y, mat, go.transform);
             // NO COLLIDER, deliberately. A car that goes over the parapet
             // should end up in the sound, and StuckRecovery is what brings it
             // back; a collider here would let it drive on the water instead.

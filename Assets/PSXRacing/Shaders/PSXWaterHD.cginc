@@ -152,6 +152,7 @@ struct appdata_hd
     float4 vertex : POSITION;
     float2 uv : TEXCOORD0;
     float2 flow : TEXCOORD1;     // THE CONTRACT: uv2 = flow velocity, world x,z, m/s
+    float4 surf : TEXCOORD2;     // the surf strip (PSXSurf.cginc): metres off the waterline + SURF_FLAG, along, the way out
     fixed4 color : COLOR;        // r depth, g open ocean, b white water
 };
 
@@ -166,6 +167,7 @@ struct v2f_hd
     float4 swell : TEXCOORD5;    // x ocean share, y crest, z ripple share, w fog
     float4 spos : TEXCOORD6;     // screen position
     float2 flow : TEXCOORD7;     // m/s
+    float4 surf : TEXCOORD8;     // (x under -1000: not the surf strip)
 };
 
 float2 HDWindDir()
@@ -217,7 +219,9 @@ v2f_hd vertHD(appdata_hd v)
     // SWASH RUN-UP (water-1221, the beach): on the open coast the sheet itself runs up the sand and back on the
     // swash period, so the surf line (the foam keys on the land's edge through it) travels over the beach instead
     // of sitting at one height round the island
-    if (_OceanWaves > 0.5 && open > 0.05)
+    o.surf = float4(v.surf.x - SURF_FLAG, v.surf.yzw);
+    if (v.surf.x > 1.0) disp.y += SurfHeight(o.surf.x, o.surf.y, t);   // (water3) the strip: waves of its own; the sand carries the run-up
+    else if (_OceanWaves > 0.5 && open > 0.05)
     {
         float swU = sin(t * (6.2831853 / FOAM_SWASH_S) + wpos.x * 0.05 + wpos.z * 0.03);
         disp.y += HD_SWASH_UP_M * saturate(open * 2.0) * (0.5 + 0.5 * swU) * saturate(1.0 - abs(depthM) / HD_SWASH_BAND_M);
@@ -491,6 +495,14 @@ fixed4 fragHD(v2f_hd i) : SV_Target
         white = saturate(m * (0.5 + 0.5 * white));
     }
 
+    // THE SURF STRIP (PSXSurf.cginc): how white it is here, and the lit face of a wave about to break
+    bool strip = i.surf.x > -1000.0;
+    float surfPx = fwidth(i.surf.x);
+    float2 surfFoam = 0.0;
+    [branch] if (strip) surfFoam = SurfFoam(i.surf.x, i.surf.y, i.wpos.xz, t, surfPx);
+    float whiteMesh = white;                       // (the mesh's own white water: what the lace below breaks up)
+    white = max(white, surfFoam.x * 0.8);          // foam is rough and scatters
+
     // the frame's own axes on the ground (item 16): the screen's right, and the
     // way that is "up the screen" (away from the eye) - a world x,z direction
     // turned into a screen direction whatever the heading
@@ -572,6 +584,7 @@ fixed4 fragHD(v2f_hd i) : SV_Target
         // only: in the pixel it read as corduroy under a sharp mirror - the
         // spectral sheet is the ripple now)
         slope = ws;
+        if (strip) slope += i.surf.zw * SurfSlope(i.surf.x, i.surf.y, t);
     }
     // rain rings
     float rain = rainK * saturate(1.0 - eyeDist / HD_RAIN_FADE_M);
@@ -650,6 +663,7 @@ fixed4 fragHD(v2f_hd i) : SV_Target
     float3 scatterLit = _Scatter.rgb * lightAll;
     // aerated (white) water scatters white
     scatterLit = lerp(scatterLit, HD_FOAM_COLOR * lightAll, white * 0.65);
+    scatterLit += surfFoam.y * float3(0.030, 0.120, 0.100) * lightAll;   // the sun through a wave about to break
     float3 bodyCheap = lerp(scatterLit, _SandColor.rgb * lightAll * 0.9, T);
 
     // ---- the mirror ----
@@ -742,7 +756,7 @@ fixed4 fragHD(v2f_hd i) : SV_Target
     // HD_SURF_DEPTH_M its crests break - lines of foam just behind each
     // crest, running in with the swell toward the beach.
     float surf = 0.0;
-    if (_OceanWaves > 0.5 && i.data.y > 0.05)
+    if (!strip && _OceanWaves > 0.5 && i.data.y > 0.05)
     {
         float2 wdS = normalize(_WaveDir.xz + float2(1e-4, 0.0));
         float kS = 6.2831853 / (SWELL_L.x * 0.55);           // shoaling: shorter in the shallows
@@ -760,13 +774,15 @@ fixed4 fragHD(v2f_hd i) : SV_Target
     // still water (a lake): a shore foams only in a blow - no surf line on a
     // calm reservoir (the sea and running water as they were)
     shoreFoam *= lerp(saturate((wspd - 4.0) / 4.0), 1.0, max(seaK, moving));
-    float foamWant = max(max(max(shoreFoam, white), cap * cap), surf) * _WaterLook.z;
+    if (strip) shoreFoam = 0.0;   // (the strip's waves end on the sand: PSX/Lit draws their run-up)
+    float foamWant = max(max(max(shoreFoam, whiteMesh), cap * cap), surf) * _WaterLook.z;
     // close up the foam is the lace; further out the lace is under a pixel
     // and its mips average it toward grey, so it becomes the even band it
     // looks like from there (thresholding the averaged lace erased it)
     float foamNear = saturate((laceMix + foamWant - 1.0) * 2.4 + foamWant * 0.35);
     float foam = lerp(foamNear, foamWant * 0.85, saturate((eyeDist - 15.0) / 45.0));
     foam *= saturate(1.0 - eyeDist / 600.0);
+    foam = max(foam, surfFoam.x);
 
     // ---- together ----
     float edge = saturate(downM / HD_SHORE_SOFT_M);

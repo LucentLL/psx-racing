@@ -74,6 +74,7 @@ namespace PSXRacing.EditorTools
         {
             beachOn = false;
             beachOceanD = beachSoundD = beachRoadD = beachLift = null;
+            beachShoreOn = false; beachShoreS = null;
             if (!BeachVenue || surfNear == null) return;
             bool staged = AssetDatabase.LoadAssetAtPath<Texture2D>(BeachScrubTex) != null
                        && AssetDatabase.LoadAssetAtPath<Texture2D>(BeachSandTex) != null;
@@ -149,6 +150,7 @@ namespace PSXRacing.EditorTools
                     if (lift > 0.5f) duneCells++;
                     maxLift = Mathf.Max(maxLift, lift);
                 }
+            BeachPrepareShore(ocean, C, R, cell);
             // How wide the land is beside the road: along the route, the ocean's and the sound's water each side.
             var widths = new List<string>();
             int nst = stageWp.Count;
@@ -235,6 +237,7 @@ namespace PSXRacing.EditorTools
             if (c < 0 || r < 0 || c >= m.cols || r >= m.rows) return false;
             int k = r * m.cols + c;
             var raw = (Surf)surfNear[k];
+            if (beachShoreOn && beachShoreS[k] > -160f && beachShoreS[k] <= BeachSandToM && beachSoundD[k] > 60f) { s = Surf.Sand; return true; }
             if (raw == Surf.Water || raw == Surf.Marsh) { s = raw; return true; }
             if (beachOceanD[k] <= BeachSandToM) { s = Surf.Sand; return true; }
             s = raw == Surf.Sand && beachSoundD[k] <= 36f ? Surf.Sand : Surf.Land;
@@ -284,6 +287,8 @@ namespace PSXRacing.EditorTools
             {
                 sand.color = BeachSandTint;
                 BeachBlend(sand, BeachSandBlend, 1f / 7.3f, 23f, 0.34f);
+                // PSX/Lit _Shore 2: the ocean beach at its real slope, wet by the surf's own waves (PSXSurf.cginc)
+                if (beachShoreOn) sand.SetFloat("_Shore", 2f);
                 SetHDNormal(sand, null);
                 EditorUtility.SetDirty(sand);
             }
