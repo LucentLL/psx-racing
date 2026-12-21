@@ -918,9 +918,52 @@ namespace PSXRacing.City
         static float Area(List<Vector2> p) { float s = 0f; for (int i = 0; i < p.Count; i++) { var a = p[i]; var b = p[(i + 1) % p.Count]; s += a.x * b.y - b.x * a.y; } return 0.5f * s; }
         static float Cross2(Vector2 a, Vector2 b, Vector2 c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
 
+        /// <summary>(ROADS-2B) The rule junctions' fill: the outline thinned, interior points only where the surface bends.</summary>
+        public static bool Lean;
+        /// <summary>The outline less every point within 3 mm of the chord between its kept neighbours (chords to 8 m).</summary>
+        static List<Vector2> ThinRing(List<Vector2> o)
+        {
+            int n = o.Count; if (n < 4) return new List<Vector2>(o);
+            // start at the sharpest corner so the first point is one that stays
+            int s0 = 0; float worst = 2f;
+            for (int i = 0; i < n; i++) { var a = (o[i] - o[(i + n - 1) % n]).normalized; var b = (o[(i + 1) % n] - o[i]).normalized; float d = Vector2.Dot(a, b); if (d < worst) { worst = d; s0 = i; } }
+            var r = new List<Vector2> { o[s0] }; int k = 0;
+            while (k < n)
+            {
+                int j = k + 1;
+                for (int c = k + 2; c <= n; c++)
+                {
+                    var p0 = o[(s0 + k) % n]; var p1 = o[(s0 + c) % n]; var ab = p1 - p0; float len = ab.magnitude;
+                    if (len > 8f || len < 1e-4f) break;
+                    bool ok = true;
+                    for (int q = k + 1; q < c && ok; q++) { var p = o[(s0 + q) % n]; float t = Vector2.Dot(p - p0, ab) / (len * len); ok = t > 0f && t < 1f && (p0 + ab * t - p).magnitude <= 0.003f; }
+                    if (!ok) break;
+                    j = c;
+                }
+                if (j < n) r.Add(o[(s0 + j) % n]);
+                k = j;
+            }
+            return r;
+        }
+        /// <summary>The worst gap between the height function and the triangles (their centroids and edge midpoints).</summary>
+        static float LinearDev(Result r)
+        {
+            float w = 0f; var v = r.fillVerts; var y = r.fillY;
+            for (int t = 0; t + 2 < r.tris.Count; t += 3)
+            {
+                int a = r.tris[t], b = r.tris[t + 1], c = r.tris[t + 2];
+                w = Mathf.Max(w, Mathf.Abs(r.HeightAt((v[a] + v[b] + v[c]) / 3f) - (y[a] + y[b] + y[c]) / 3f));
+                w = Mathf.Max(w, Mathf.Abs(r.HeightAt((v[a] + v[b]) * 0.5f) - (y[a] + y[b]) * 0.5f));
+                w = Mathf.Max(w, Mathf.Abs(r.HeightAt((v[b] + v[c]) * 0.5f) - (y[b] + y[c]) * 0.5f));
+                w = Mathf.Max(w, Mathf.Abs(r.HeightAt((v[c] + v[a]) * 0.5f) - (y[c] + y[a]) * 0.5f));
+            }
+            return w;
+        }
         static void Fill(Result res)
         {
-            var ring = Densify(res.outline, EdgeM);
+            // (ROADS-2B) LEAN: the outline thinned to the points it needs (no 1.25 m cuts), no interior points unless the
+            // plain triangulation stands more than 9 mm off the height function anywhere
+            var ring = Lean ? ThinRing(res.outline) : Densify(res.outline, EdgeM);
             if (ring.Count < 3) return;
             if (Area(ring) < 0f) ring.Reverse();                                   // the outer ring anticlockwise
             var holes = new List<List<Vector2>>();
@@ -936,7 +979,7 @@ namespace PSXRacing.City
             var ear = new List<int>(); EarClip(ring, ear);
             // interior points every SteinerM; closer (x 0.75 a round, to 1 m) while an interior point stands more than
             // 9 mm off its neighbours' plane (the surface bends there: a crest, a sag, a grade meeting a cross grade)
-            float sp = SteinerM;
+            float sp = Lean ? 1e5f : SteinerM;
             for (int round = 0; ; round++)
             {
                 res.fillVerts = new List<Vector2>(ring); res.tris = new List<int>(ear);
@@ -944,6 +987,7 @@ namespace PSXRacing.City
                 res.flips = Lawson(res.fillVerts, res.tris);
                 res.fillY.Clear();
                 foreach (var v in res.fillVerts) res.fillY.Add(res.HeightAt(v));
+                if (sp > 1e4f) { if (LinearDev(res) <= 0.009f) { res.planeDev = 0f; break; } sp = SteinerM; continue; }
                 res.planeDev = PlaneDev(res);
                 if (res.planeDev <= 0.009f || sp <= 1.05f) break;
                 sp = Mathf.Max(1f, sp * 0.75f);

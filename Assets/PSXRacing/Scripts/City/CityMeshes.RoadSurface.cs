@@ -227,7 +227,7 @@ namespace PSXRacing.City
 
             // 1. THE PAVEMENT: the fill, at its own heights (no lift), in its main arm's surface
             var me = map.edges[js.mainEdge];
-            var bk = buckets[(int)SlotOf(JunctionProfile, js.rule ? FanSurface(map, trims, js.ownerNode)
+            var bk = buckets[(int)SlotOf(JunctionProfile, js.rule ? JoFillSurface(map, js)
                                                                  : ArmSurface(map, trims, me, js.mainNode))];
             // THE LANE PAINT: where one road goes on through the junction (a through corner between two arms) its lines
             // are carried from one arm's row to the other's (CityMeshes.Minor ThroughPair: lines of one kind within 0.3 m

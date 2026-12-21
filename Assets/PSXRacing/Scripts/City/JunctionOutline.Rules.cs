@@ -27,6 +27,8 @@ namespace PSXRacing.City
         public static int JoTakenT, JoTakenX, JoShrunk, JoCornerWalks; public static double JoMs;
         public static readonly int[] JoCornerNone = new int[16];
         public static int JoStops, JoStopsInside, JoWalks, JoWalksInside;
+        /// <summary>(ROADS-2B) The lean fill (PSX_CITY_JOUTLINE_LEAN=0: the hand builder's 1.25 m cuts and interior points).</summary>
+        static readonly bool JoLeanOn = System.Environment.GetEnvironmentVariable("PSX_CITY_JOUTLINE_LEAN") != "0";
         static readonly bool JoLogOn = System.Environment.GetEnvironmentVariable("PSX_JO_LOG") == "1";
         public static readonly List<string> JoLog = new List<string>();
 
@@ -182,7 +184,8 @@ namespace PSXRacing.City
             JunctionOutline.Result r = null; bool shrunk = false;
             for (int pass = 0; pass < 6; pass++)
             {
-                r = JunctionOutline.Solve(oa, null, null, null);
+                JunctionOutline.Lean = JoLeanOn;
+                try { r = JunctionOutline.Solve(oa, null, null, null); } finally { JunctionOutline.Lean = false; }
                 if (r.refused != null) { why = "the solver refused (" + Short(r.refused) + ")"; return null; }
                 bool over = false;
                 for (int i = 0; i < r.arms.Count; i++)
@@ -212,6 +215,34 @@ namespace PSXRacing.City
             b.min = b.max = r.outline[0]; foreach (var q in r.outline) { b.min = Vector2.Min(b.min, q); b.max = Vector2.Max(b.max, q); }
             if (shrunk) JoShrunk++;
             return b;
+        }
+
+        /// <summary>(ROADS-2B) THE FILL'S SURFACE IS THE THROUGH ROAD'S OWN: the arms most nearly opposite (one name first,
+        /// then the higher class) are the through road; the fill wears exactly what that road's ribbon wears (SurfaceOf, as
+        /// the span's plain slab does), so the through road runs across with no joint at all. A side arm of another surface
+        /// meets the fill on its own row, square across its mouth (a real paving joint, both surfaces from the map). No
+        /// through pair: the surface most arms wear (the widest arm's on a tie).</summary>
+        static Surface JoFillSurface(CityMap map, JunctionSurfaces.Built b)
+        {
+            int n = b.ownerNode; var arms = b.res.arms;
+            int ia = -1, ib = -1; float best = float.MaxValue;
+            for (int i = 0; i < arms.Count; i++)
+                for (int j = i + 1; j < arms.Count; j++)
+                {
+                    var ei = map.edges[arms[i].id]; var ej = map.edges[arms[j].id];
+                    float d = Vector2.Dot(OutDir(ei, n), OutDir(ej, n)); if (d >= -0.866f) continue;
+                    bool same = RoadKey(ei.name).Length > 0 && RoadKey(ei.name) == RoadKey(ej.name);
+                    float sc = d - (same ? 1f : 0f) - 0.0001f * Mathf.Min(ArmRank(ei), ArmRank(ej));
+                    if (sc < best) { best = sc; ia = i; ib = j; }
+                }
+            if (ia >= 0)
+            {
+                var A = map.edges[arms[ia].id]; var B = map.edges[arms[ib].id];
+                return SurfaceOf(ArmRank(B) > ArmRank(A) ? B : A, false);
+            }
+            int fresh = 0; float wide = -1f; Surface ws = Surface.AsphaltOld;
+            foreach (var a in arms) { var e = map.edges[a.id]; var s = SurfaceOf(e, false); if (s == Surface.AsphaltNew) fresh++; if (e.width > wide) { wide = e.width; ws = s; } }
+            return fresh * 2 > arms.Count ? Surface.AsphaltNew : fresh * 2 < arms.Count ? Surface.AsphaltOld : ws;
         }
 
         /// <summary>(PSX_JO_LOG=1) Which ribbon a corner walk's probe landed on (CornerWalkOf's reason 7).</summary>
