@@ -326,7 +326,7 @@ namespace PSXRacing.City
                 bool divided = ea.oneway && eb.oneway && ((ea.b == n) != (eb.b == n));
                 // ...except where a two-way road BECOMES divided (three arms: the two-way one opposite the pair): there the
                 // carriageways do share one pavement up to the median's nose (n9953, n12663, n7329, n8760)
-                if (divided && na == 3)
+                if (divided && na == 3 && (tr.kind == 1 || tr.kind == 4))   // the survey sees a branch or a split there, not a T
                 {
                     var ec = map.edges[arms[(i + 2) % na].id];
                     var mid = (OutDir(ea, n) + OutDir(eb, n)).normalized;
