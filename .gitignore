@@ -117,3 +117,8 @@ tools/city/tracks/out/
 /CityPlan/
 /Assets/PSXRacing/Resources/charlotte_lotmask.bytes
 /Assets/PSXRacing/Resources/charlotte_lotmask.bytes.meta
+
+# (INTEG-4) the city lawn set the city scene build writes on a PC content pass (Editor/PSXRacingBuilder.GrassReal.cs):
+# it points into Assets/StoreAssets (Grass01_BigUV), so it never belongs in the repo.
+Assets/PSXRacing/Resources/CityLawnSet.asset
+Assets/PSXRacing/Resources/CityLawnSet.asset.meta

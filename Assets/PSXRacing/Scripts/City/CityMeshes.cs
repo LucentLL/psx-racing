@@ -439,7 +439,15 @@ namespace PSXRacing.City
             /// no slot moves: a scene or kit built before them draws everything else as it did, and a
             /// seven-lane road wears the six-lane material until the kit is rebuilt (CityWorld.MatFor).</summary>
             RoadXFirst,
-            COUNT = RoadXFirst + (RoadProfiles.ProfileCount - RoadProfiles.BaseCount) * SurfaceCount,
+            /// <summary>SMALL BUILDINGS 2 (2026-12-21, CityMeshes.SmallBldg2.cs, PSX_CITY_SMALLBLDG2=1):
+            /// the houses' close detail on Art/City/city_house_detail.png - lap siding at 320 texels a
+            /// metre, trim boards, sashes and doors. After the seven-lane block, so no slot moves; empty
+            /// (no submesh) with the switch off.</summary>
+            HouseDetail = RoadXFirst + (RoadProfiles.ProfileCount - RoadProfiles.BaseCount) * SurfaceCount,
+            /// <summary>SMALL BUILDINGS 2: a house's three-tab asphalt shingles (Art/City/city_house_shingle.png,
+            /// the roof UVs of RoofTiles, toned per house like them). Empty with the switch off.</summary>
+            HouseShingle,
+            COUNT,
         }
 
         /// <summary>A driving surface's slot. The first RoadProfiles.BaseCount profiles and the junction slab
@@ -464,7 +472,7 @@ namespace PSXRacing.City
                 return true;
             }
             int rx = slot - (int)Slot.RoadXFirst;
-            if (rx >= 0 && slot < (int)Slot.COUNT)
+            if (rx >= 0 && slot < (int)Slot.HouseDetail)
             {
                 profile = RoadProfiles.BaseCount + rx / SurfaceCount; surf = rx % SurfaceCount;
                 return true;
@@ -497,14 +505,14 @@ namespace PSXRacing.City
         /// is on the ground. A bridge deck IS poured concrete.</summary>
         public static Surface SurfaceOf(CityMap.Edge e, bool elevated)
         {
-            bool fresh = IsFresh(e.hasAgeSeed ? e.ageSeed : e.pts[0]);   // one age per chain (WP-11)
+            bool fresh = IsFresh(AgeSeedOf(e));   // one age per chain (WP-11; LINEFIX: and on through every joint of two roads)
             // (road-surface round 2) the arms of a junction built as one surface take its main arm's age: one pavement
             var rf = rsFresh;
             if (rf != null && rf.TryGetValue(e.index, out bool jf)) fresh = jf;
             // (round A, 12-13 night) ONE PAVEMENT THROUGH A MERGE: at the nodes of MergeAgeNodes the ramp takes its host's age
             if (mergeAgeHost.Count > 0 && mergeAgeHost.TryGetValue(e.index, out var mh) && mh != e)
             {
-                fresh = IsFresh(mh.hasAgeSeed ? mh.ageSeed : mh.pts[0]);
+                fresh = IsFresh(AgeSeedOf(mh));
                 if (rf != null && rf.TryGetValue(mh.index, out bool hf)) fresh = hf;
             }
             if (elevated && DecksOn) fresh = DeckStructureFresh(e, fresh);   // (road decks 12-05, rule 5) one structure, one surface
@@ -1392,6 +1400,8 @@ namespace PSXRacing.City
             b[(int)Slot.FacadeHouse].col = new List<Color32>(512);   // HOUSE WALLS: the siding's colour (PSX/Lit _HouseTint)
             if (HouseMixOn) foreach (var hs in HmSlot) b[(int)hs].col = new List<Color32>(256);   // HOUSE MIX: a house's brick / paint / stone colour
             if (HouseRoofTintOn) b[(int)Slot.RoofTiles].col = new List<Color32>(512);   // HOUSES ROUND 3: shingle tones (alpha 255 = a house roof)
+            b[(int)Slot.HouseDetail].col = new List<Color32>(512);
+            b[(int)Slot.HouseShingle].col = new List<Color32>(512);   // SMALL BUILDINGS 2: the shingle tones (as RoofTiles)   // SMALL BUILDINGS 2: siding / trim / door colour (PSX/Lit _HouseTint)
             return b;
         }
 
@@ -2263,6 +2273,8 @@ namespace PSXRacing.City
                 if (sd != e.ageSeed) { e.ageSeed = sd; shared++; }
             }
             SharedAgeEdges = shared;
+            LfJointAges(map);   // (LINEFIX-1221) read only with PSX_CITY_LINEFIX (AgeSeedOf)
+            LfMarkRuns(map);    // (LINEFIX-1221) read only with PSX_CITY_LINEFIX (LfMarked)
         }
 
         /// <summary>How far apart a divided road's two carriageways may be and
@@ -2496,7 +2508,7 @@ namespace PSXRacing.City
             // phase of it, the perf probe 2026-10-25: this step was the
             // build's longest, 20-210 ms)
             ConcreteRunRulesNow();   // the concrete gate's run rules (CityMeshes.Concrete.cs), before the ground closes against what stands
-            if (OnePaveOn) { OnePaveWeld(); yield return 0; }   // (ROADS-1220) the driving sheets as ONE surface: shared vertices on every seam (CityMeshes.OnePave.cs)
+            if (OnePaveOn || LineFixWeldOn) { OnePaveWeld(); yield return 0; }   // (LINEFIX-1221: the same weld on today's roads, CityMeshes.LineFix.cs) (ROADS-1220) the driving sheets as ONE surface: shared vertices on every seam (CityMeshes.OnePave.cs)
             foreach (var _ in CloseOpenGround(map, trims, tm)) yield return 0;
             RsMaskOn = rsHere.Count > 0;   // (road-surface stage 1) the late road pieces too (corner pans, island solids)
             RsPaintMaskOn = true;
@@ -2606,7 +2618,7 @@ namespace PSXRacing.City
         {
             Slot.FacadeTower, Slot.FacadeMid, Slot.FacadeBrick, Slot.Shops,
             Slot.FacadeGlass, Slot.FacadeHouse, Slot.RoofTiles, Slot.RoofFlat,
-            Slot.Crown, Slot.HousePaint,
+            Slot.Crown, Slot.HousePaint, Slot.HouseDetail, Slot.HouseShingle,
         };
 
         /// <summary>Every driving surface plus the structural concrete, in slot
@@ -3447,6 +3459,7 @@ namespace PSXRacing.City
                         // held at the run's end on a strip wider than it. One column for every corner drew each texel
                         // row as a bar across the strip.
                         float gU0 = texH.bandLo + 0.25f, gUSpan = texH.bandHi - texH.bandLo + 0.5f, gUk = texH.W > 0.1f ? texH.texW / texH.W : 0f;
+                        if (LineFixOn) { float lfH = 0f, lfL = 0f; LfBand(texH.bandLo, texH.bandHi, texH.texW, ref lfH, ref lfL); gU0 = lfL * texH.texW; gUSpan = Mathf.Max(0f, (lfH - lfL) * texH.texW); }   // (LINEFIX)
                         var nHv = new Vector2(-tHv.y, tHv.x); float sgnHv = Vector2.Dot(smp.inner - smp.outer, nHv) >= 0f ? 1f : -1f;
                         float Gu(Vector3 p) => (gU0 + Mathf.Clamp(sgnHv * ((p.x + orgHv.x - oHv.x) * nHv.x + (p.z + orgHv.z - oHv.y) * nHv.y) * gUk, 0f, gUSpan)) / texH.texW;
                         void GoreQuad(bool conc, Vector3 a, Vector3 b, Vector3 c, Vector3 d, float la, float lb, float arcA, float arcB)
@@ -4350,6 +4363,7 @@ namespace PSXRacing.City
                 // (a crossing of a divided road's median) is part of the
                 // intersection: plain pavement, no centre or edge line
                 float g0 = (tex.bandLo + 0.25f) / tw, g1 = (tex.bandHi + 0.75f) / tw;
+                LfBand(tex.bandLo, tex.bandHi, tw, ref g1, ref g0);   // (LINEFIX) clear of the paint beside the band
                 if (op) OpPlainQuad(A.L, B.L, B.R, A.R); else
                 bk.Quad(A.L, B.L, B.R, A.R, new Vector2(g1, v0), new Vector2(g1, v1), new Vector2(g0, v1), new Vector2(g0, v0));
                 RibbonQuads++;
@@ -4360,6 +4374,7 @@ namespace PSXRacing.City
             // from the drawn edge to that line's inner side takes paint-free texels and the
             // rest stays one strip at the texture's own U (3 quads at most, not 1 per line)
             int noEdge = lay.m.Length > 0 ? CurbNoEdgeLines(e) : 0;
+            if (LineFixOn && noEdge != 0) noEdge = LfCurbStart(e, noEdge);   // (LINEFIX) an edge line runs on to where the curb is built
             // (round J2 fix, D7) a through taper's span (A and B shifted apart) beside a curb: the strips path, as before
             if (noEdge != 0 && Mathf.Abs(thA - thB) >= 1e-3f) full = false;
             if (noEdge != 0 && full && lay.isDefault && !marks && !IsJcl(e))
@@ -4371,6 +4386,7 @@ namespace PSXRacing.City
                     float pl = (e.lmPlus != 0f || e.lmMinus != 0f ? e.lmPlus : e.width * 0.5f) + thA;
                     float PHe = lay.half;
                     float uPL = (tex.bandHi + 0.75f) / tw, uPR = (tex.bandLo + 0.25f) / tw;
+                    LfBand(tex.bandLo, tex.bandHi, tw, ref uPL, ref uPR);   // (LINEFIX)
                     float xA = latLA, xB = latLB, yA = latRA, yB = latRB;
                     int qn = 0;
                     if (kEm >= 0)
@@ -4407,6 +4423,7 @@ namespace PSXRacing.City
             {
                 // nothing of its own to paint: the shoulder's paint-free texels
                 float g0 = 0.25f / tw, g1 = (tex.x0[0] - 0.25f) / tw;
+                LfBand(0, tex.x0[0] - 1, tw, ref g1, ref g0);   // (LINEFIX)
                 if (op) OpPlainQuad(A.L, B.L, B.R, A.R); else
                 bk.Quad(A.L, B.L, B.R, A.R, new Vector2(g1, v0), new Vector2(g1, v1), new Vector2(g0, v1), new Vector2(g0, v0));
                 RibbonQuads++;
@@ -4417,6 +4434,7 @@ namespace PSXRacing.City
                 // an UNMARKED street (owner Q1): one quad of plain pavement,
                 // the texture's widest paint-free texels
                 float g0 = (tex.bandLo + 0.25f) / tw, g1 = (tex.bandHi + 0.75f) / tw;
+                LfBand(tex.bandLo, tex.bandHi, tw, ref g1, ref g0);   // (LINEFIX) an unmarked street: no pale line along either curb
                 if (op) OpPlainQuad(A.L, B.L, B.R, A.R); else
                 bk.Quad(A.L, B.L, B.R, A.R, new Vector2(g1, v0), new Vector2(g1, v1), new Vector2(g0, v1), new Vector2(g0, v0));
                 RibbonQuads++;
@@ -4494,14 +4512,15 @@ namespace PSXRacing.City
                         {
                         float uL, uR;
                         if (lay.isDefault) GapOf(lay, kn, prevK, out uL, out uR);
-                        else { uL = (tex.bandHi + 0.75f) / tw; uR = (tex.bandLo + 0.25f) / tw; }
+                        else { uL = (tex.bandHi + 0.75f) / tw; uR = (tex.bandLo + 0.25f) / tw; LfBand(tex.bandLo, tex.bandHi, tw, ref uL, ref uR); }
                         // (round A, 12-09, PSX_CITY_MERGEFIX_CUT) THE STEP AT A MERGE ZONE'S NOSE. The host widens by its
                         // joining lanes in a span 2 cm long, and the pavement strip beside its edge line - the shoulder's,
                         // with the rumble strip in its texels - was drawn from 3 m wide to 10 m wide across that span: a
                         // hairline of the rumble strip's light and dark texels across the joining lanes at the gore's
                         // point (the owner's join, 12-09: "a seam of white specks"). That strip takes plain pavement.
                         bool stepWide = B.s - A.s < 0.06f && A.s - B.s < 0.06f && Mathf.Abs((nB - cB) - (nA - cA)) > 0.5f && MergeCutAt(e);
-                        if (stepWide) { uL = (tex.bandHi + 0.75f) / tw; uR = (tex.bandLo + 0.25f) / tw; }
+                        if (stepWide) { uL = (tex.bandHi + 0.75f) / tw; uR = (tex.bandLo + 0.25f) / tw; LfBand(tex.bandLo, tex.bandHi, tw, ref uL, ref uR); }
+                        if (prevK >= 0 && !edge) LfWideBand(tex, Mathf.Max(nA - cA, nB - cB), ref uL, ref uR);   // (LINEFIX) a strip between two lines far wider than its band: the widest band (a shoulder keeps its own: its rumble strip)
                         if (JointStripsOn)
                         {
                             // (round D, CityMeshes.Joints.cs) a strip narrower than its paint-free band takes the band's
@@ -4533,6 +4552,7 @@ namespace PSXRacing.City
                         // a broken line its texture has no broken column for:
                         // the solid column's paint in 10 ft dashes, pavement between
                         float pL = (tex.bandHi + 0.75f) / tw, pR = (tex.bandLo + 0.25f) / tw;
+                        LfBand(tex.bandLo, tex.bandHi, tw, ref pL, ref pR);   // (LINEFIX) the gaps between cut dashes: no pale border
                         TrueBand(tex.W, pL, pR, 2f * PH, 0, out pL, out pR);   // (round D) the pavement between the dashes at its own scale
                         strips += StripDashed(bk, A, B, latLA, latRA, latLB, latRB, lA - PH, lB - PH, lA + PH, lB + PH, uHi, uLo, pL, pR, v0, v1, lay.synth[kn]);   // (ROADS-1C: a texture dash column PC133 drew as one strip had no side reach)
                     }
@@ -4552,7 +4572,10 @@ namespace PSXRacing.City
         {
             if (!(toA - fromA > 1e-3f || toB - fromB > 1e-3f)) return 0;
             if (opPlain != null && opTexNow != null) return OpIdentRegion(bk, A, B, lLA, lRA, lLB, lRB, fromA, fromB, toA, toB, plus, W, v0, v1);   // (ROADS-1C)
-            Strip(bk, A, B, lLA, lRA, lLB, lRB, fromA, fromB, toA, toB, (plus - fromA) / W, (plus - toA) / W, v0, v1);
+            float iuL = (plus - fromA) / W, iuR = (plus - toA) / W;
+            LfIdentU(opTexNow, ref iuL, ref iuR);   // (LINEFIX) no texel of a paint column the run does not draw in its footprint
+            if (LineFixOn && lineFixEndsEnv) { int lq = LfIdentEnds(bk, A, B, lLA, lRA, lLB, lRB, fromA, fromB, toA, toB, plus, W, v0, v1, iuL, iuR); if (lq > 0) return lq; }   // (LINEFIX) ...or its ends cut off
+            Strip(bk, A, B, lLA, lRA, lLB, lRB, fromA, fromB, toA, toB, iuL, iuR, v0, v1);
             return 1;
         }
 
@@ -4642,9 +4665,10 @@ namespace PSXRacing.City
             else { lo = 0; hi = n > 0 ? lay.x0[0] - 1 : lay.texW - 1; }
             if (hi < lo) hi = lo;
             uL = (hi + 0.75f) / tw; uR = (lo + 0.25f) / tw;
+            LfBand(lo, hi, tw, ref uL, ref uR);   // (LINEFIX)
         }
 
-        const float ColumnOverlapM = 0.002f;
+        static float ColumnOverlapM => LineFixLapsOff ? 0f : 0.002f;   // (LINEFIX-1221: no lap; the weld closes the seams, CityMeshes.LineFix.cs)
 
         /// <summary>One strip of a span between two laterals on each section.</summary>
         static void Strip(Bucket bk, in Section A, in Section B, float lLA, float lRA, float lLB, float lRB,
@@ -4858,7 +4882,9 @@ namespace PSXRacing.City
                         opLapB = i + 1 < n && (spanFlags[i + 1].skip || !OpMine(e, sections[i].s, sections[i + 1].s, min, max));
                     }
                     var opBk = opPlain; int opFirstV = opBk != null ? opBk.Count : 0; opFullLast = false;
+                    lfSpan = i;   // (LINEFIX) the span under way, for the curb-start rule
                     int strips = EmitRibbon(bk, tm, e, A, B, v0, v1);
+                    lfSpan = -1;
                     opPlain = null; opLapA = opLapB = true;
                     if (tm.tap != null)
                     {
@@ -12453,6 +12479,7 @@ namespace PSXRacing.City
         {
             // HOUSE WALLS (CityMeshes.HouseWalls.cs): whole windows per bay and storey
             if (style == Slot.FacadeHouse && HouseWallsOn) { HouseWall(tm, a, c, y0, y1, outward); return; }
+            if (style == Slot.FacadeGlass && Sb2SmallBrick(tm, a, c, y0, y1, outward)) return;   // SMALL BUILDINGS 2: a small brick building in the owner's brick
             if (style == Slot.FacadeGlass)
             {
                 // the facade atlas: whole repeats along the wall, and V in

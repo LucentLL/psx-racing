@@ -52,7 +52,7 @@ these lines.
 
 | id | credit | short | licence | licence link | shipped in |
 |---|---|---|---|---|---|
-| osm | Road network data (c) OpenStreetMap contributors, ODbL 1.0 | Map data (c) OpenStreetMap contributors, ODbL | ODbL 1.0 | https://opendatacommons.org/licenses/odbl/1-0/ | CITY: charlotte_city.bytes, charlotte_bld.bytes, charlotte_routes.json; MAIN: the stage roads (Resources/*_stage.json, bogue_*.json) |
+| osm | Road network data (c) OpenStreetMap contributors, ODbL 1.0 | Map data (c) OpenStreetMap contributors, ODbL | ODbL 1.0 | https://opendatacommons.org/licenses/odbl/1-0/ | CITY: charlotte_city.bytes, charlotte_bld.bytes, charlotte_routes.json, charlotte_sigtags.bytes, charlotte_stops.bytes, charlotte_turnlanes.bytes (turn:lanes per way, tools/city/turn_lanes.mjs); MAIN: the stage roads (Resources/*_stage.json, bogue_*.json) |
 | usgs3dep | Terrain and creek beds: U.S. Geological Survey, 3D Elevation Program (3DEP) | Terrain and creek beds: USGS 3DEP | public domain | https://www.usgs.gov/3d-elevation-program | CITY: charlotte_dem.bytes, charlotte_city.bytes |
 | meckgis | Creeks, lakes and ponds in Mecklenburg: Mecklenburg County GIS, CC0 1.0 | Creeks and lakes: Mecklenburg County GIS | CC0 1.0 | https://creativecommons.org/publicdomain/zero/1.0/ | CITY: charlotte_city.bytes |
 | usgs3dhp | Creeks and lakes outside Mecklenburg: U.S. Geological Survey, 3D Hydrography Program (3DHP) | Creeks and lakes outside the county: USGS 3DHP | public domain | https://www.usgs.gov/3d-hydrography-program | CITY: charlotte_city.bytes |

@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: CityWater
-  m_Shader: {fileID: 4800000, guid: 8e5fd0c4978b3af46a27d1b2ff8b281b, type: 3}
+  m_Shader: {fileID: 4800000, guid: 2b0cd64ee1968b4439e4c60e0b21cf07, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -23,16 +23,32 @@ Material:
   m_SavedProperties:
     serializedVersion: 3
     m_TexEnvs:
+    - _DeepTex:
+        m_Texture: {fileID: 2800000, guid: 7f1e0e094c9681e4686f69e31bf5964b, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _MainTex:
-        m_Texture: {fileID: 2800000, guid: 5b8adde60a78d3b42afda61409ea2814, type: 3}
+        m_Texture: {fileID: 2800000, guid: f7370826c5f7c854cb15813e6b129797, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _RippleTex:
+        m_Texture: {fileID: 2800000, guid: 422e58aa86b94e81ae6fea1ab602a9d8, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
     - _Affine: 0
     - _Cutoff: 0
+    - _DeepTexRaw: 0
     - _Emission: 0
+    - _MainTexRaw: 0
+    - _OceanWaves: 0
     m_Colors:
-    - _Color: {r: 0.9, g: 0.95, b: 1, a: 1}
+    - _Absorb: {r: 1.5, g: 1.2, b: 1.45, a: 0}
+    - _Color: {r: 0.62, g: 0.72, b: 0.66, a: 1}
+    - _SandColor: {r: 0.5, g: 0.46, b: 0.36, a: 1}
+    - _Scatter: {r: 0.042, g: 0.048, b: 0.028, a: 0}
+    - _WaterLook: {r: 8, g: 0.7, b: 0, a: 0.6}
+    - _WaveDir: {r: 0, g: 1, b: 0, a: 0}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
