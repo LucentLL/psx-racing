@@ -1205,7 +1205,8 @@ namespace PSXRacing.EditorTools
                     scaleVar.Add(new Vector2(sc, vi));
                     ySum += gy;
                     added++;
-                    if (grass) AddSecondTuft(kit, x, z, h, roadHalf, inst, scaleVar, ref added, ref ySum);
+                    // (round 2: two more, not one - with one the shoulder read barer than the old blown-up tufts)
+                    if (grass) { AddSecondTuft(kit, x, z, h, roadHalf, inst, scaleVar, ref added, ref ySum); AddSecondTuft(kit, x, z, h ^ 0x6b43a9b5u, roadHalf, inst, scaleVar, ref added, ref ySum); }
                 }
         }
 
