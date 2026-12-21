@@ -38,8 +38,6 @@ namespace PSXRacing.City
         /// diagonal 3-6 mm apart, a lot lapping a lot (ROADS-3B audit: 4.3 km on 20 tiles).</summary>
         static void EmitLotFlat(Bucket bk, List<Vector3> piece, Vector3 o, bool stall)
         {
-            if (PaveDepthOn && lotMapFor != null)
-                for (int k = 0; k < piece.Count; k++) { var p = piece[k]; piece[k] = new Vector3(p.x, LatticeY(lotMapFor, p.x + o.x, p.z + o.z), p.z); }
             EmitFlat(bk, piece, o, stall);
         }
 

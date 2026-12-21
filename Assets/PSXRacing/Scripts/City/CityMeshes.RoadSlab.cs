@@ -55,7 +55,9 @@ namespace PSXRacing.City
         const float SlabMaxM = 0.6f;
         /// <summary>(ROADS-3B, PSX_CITY_PAVEDEPTH) to 1.2 m: a ribbon on a bank 0.45-0.65 m over the land whose closing
         /// face was not laid (the closing pass found a road under its reach) had neither face (see-under).</summary>
-        static float SlabMax => PaveDepthOn ? 1.2f : SlabMaxM;
+        static float SlabMax => slabPd ? 1.2f : SlabMaxM;
+        /// <summary>(ROADS-3C) PSX_CITY_PAVEDEPTH for the edge in hand: off on a lot's or an aisle's own edge, which stays as PC134 drew it.</summary>
+        static bool slabPd;
         /// <summary>The tongue: out under the pavement past, falling 1 in 12;
         /// the short one where that pavement is narrower than the long one.</summary>
         const float TongueRunM = 0.25f, TongueShortM = 0.08f, TongueFall = 1f / 12f;
@@ -96,7 +98,7 @@ namespace PSXRacing.City
             OpenEdges(skirtSheets, false, null, null, true);
             WeldLaps();   // (ROADS-3B) PSX_CITY_PAVEDEPTH: a 0.5-15 mm lap brought down onto the pavement past (CityMeshes.PaveDepth.cs)
             // the standing faces the closing pass laid (a piece it decided may have one, or not)
-            slabFaceSegs.Clear(); slabFaceCells.Clear();
+            slabFaceSegs.Clear(); slabFaceCells.Clear(); slabFaceBots.Clear();
             foreach (var fb in new[] { buckets[(int)Slot.Ground], buckets[(int)Slot.Pavement], buckets[(int)Slot.MedianBed], buckets[(int)Slot.Concrete], kerbBucket })
                 for (int i = fb == kerbBucket ? 0 : fb.passT - fb.passT % 3; i + 2 < fb.t.Count; i += 3)
                 {
@@ -108,7 +110,9 @@ namespace PSXRacing.City
                     if (PlanD2(c1, c2) > best) { p = c1; q = c2; best = PlanD2(c1, c2); }
                     if (PlanD2(c0, c2) > best) { p = c0; q = c2; }
                     float yTop = Mathf.Max(c0.y, Mathf.Max(c1.y, c2.y));
+                    slabSegBot = Mathf.Min(c0.y, Mathf.Min(c1.y, c2.y));   // (ROADS-3C) how far down it reaches
                     SlabFaceSeg(p, q, yTop, new Vector2(n3.x, n3.z).normalized);
+                    slabSegBot = float.NegativeInfinity;
                 }
             // the kerb faces' top edges in plan (a kerb drawn ALONG an edge, not one that only meets its corners)
             slabKerbPairs.Clear();
@@ -131,6 +135,7 @@ namespace PSXRacing.City
                 Vector3 A = bk.v[la], B = bk.v[lb];
                 Vector2 uA = bk.uv[la], uB = bk.uv[lb];
                 float len = Vector2.Distance(new Vector2(A.x, A.z), new Vector2(B.x, B.z));
+                slabPd = PaveDepthOn && !(lotMapFor != null && LotPaved(lotMapFor, new Vector2((A.x + B.x) * 0.5f + o.x - nrm.x * 0.3f, (A.z + B.z) * 0.5f + o.z - nrm.y * 0.3f)));
                 if (len < 0.02f) continue;
                 // the closing pass's own pieces (2 m) along it: a face it laid stays its
                 int pieces = Mathf.Max(1, Mathf.CeilToInt(Vector2.Distance(new Vector2(A0.x, A0.z), new Vector2(B0.x, B0.z)) / SkirtStepM));
@@ -164,8 +169,8 @@ namespace PSXRacing.City
                 // (ROADS-3, PSX_CITY_PAVEDEPTH) a step of a few cm (a lot's 40 mm course) always takes its
                 // face: one that short cannot stand in another road's lanes, and without it the eye saw
                 // under the lifted sheet wherever pavement lay a hand under its edge
-                float stepH = PaveDepthOn ? maxStep : top - lowest;
-                if (lower && stepH <= SlabMax && !(PaveDepthOn && stepH <= PaveStepFaceM))
+                float stepH = slabPd ? maxStep : top - lowest;
+                if (lower && stepH <= SlabMax && !(slabPd && stepH <= PaveStepFaceM))
                     for (int k = 0; k < probes.Length && !under; k++)
                     {
                         // a lower road reaching in under the sheet, more than a hand down: a face
@@ -186,7 +191,11 @@ namespace PSXRacing.City
                 // (a face already standing along it, turned the same way - the closing pass's, or
                 // the slab's own on another sheet whose edge runs on this line: two sheets overlapping
                 // at a fan's chord - is cover; the face across a crack, turned the other way, is not)
-                int cover = faceLow || level ? SlabFaceCover(A, B, nrm) : 0;
+                // (ROADS-3C, PSX_CITY_PAVEDEPTH) a face covers only if it reaches the land: a ribbon's 15 cm kerb
+                // face over a 0.5 m bank was taken as cover and the bank under it stood open (see-under)
+                int cover = faceLow || level ? SlabFaceCover(A, B, nrm, slabPd && faceLow ? lowest + 0.03f : float.PositiveInfinity) : 0;
+                if (slabProbeAt.x > -1e8f && Vector2.Distance(new Vector2(A.x + o.x, A.z + o.z), slabProbeAt) < 6f)
+                    slabProbeLog?.Add($"   -> stepH {stepH:0.000} faceLow {faceLow} cover {cover}");
                 taken = cover > 0;
                 if ((faceLow || level) && cover < slabProbe.Length)
                 {
@@ -233,7 +242,7 @@ namespace PSXRacing.City
                     // land along it) stood over the low end, so the face was dropped whole and the eye saw
                     // under the sheet (a lot on a hill, a ribbon on a grade). Each end its own foot: the land
                     // beside that end, tucked SlabTuckM under it.
-                    if (PaveDepthOn && faceLow && !level)
+                    if (slabPd && faceLow && !level)
                     {
                         var pA = (kerb ? new Vector3(A.x, yA, A.z) : A) + inset; var pB = (kerb ? new Vector3(B.x, yB, B.z) : B) + inset;
                         float fA = Mathf.Min(SlabLandBeside(map, o, A, nrm) - SlabTuckM, pA.y - 0.006f);
@@ -398,12 +407,15 @@ namespace PSXRacing.City
         const int SlabEdgesAStep = 256;
         static readonly float[] slabProbe = { 0.15f, 0.5f, 0.85f };
         static readonly HashSet<(long, long)> slabKerbPairs = new HashSet<(long, long)>();
+        static float slabSegBot = float.NegativeInfinity;
+        static readonly List<float> slabFaceBots = new List<float>(1024);
         static readonly List<(Vector2 a, Vector2 b, float yTop, Vector2 facing)> slabFaceSegs = new List<(Vector2, Vector2, float, Vector2)>(1024);
         /// <summary>A standing face for the cover test: plan extent, top, which way it faces.</summary>
         static void SlabFaceSeg(Vector3 p, Vector3 q, float yTop, Vector2 facing)
         {
             int si = slabFaceSegs.Count;
             slabFaceSegs.Add((new Vector2(p.x, p.z), new Vector2(q.x, q.z), yTop, facing));
+            slabFaceBots.Add(slabSegBot);
             int x0 = Mathf.FloorToInt(Mathf.Min(p.x, q.x) / 2f), x1 = Mathf.FloorToInt(Mathf.Max(p.x, q.x) / 2f);
             int z0 = Mathf.FloorToInt(Mathf.Min(p.z, q.z) / 2f), z1 = Mathf.FloorToInt(Mathf.Max(p.z, q.z) / 2f);
             for (int cz = z0; cz <= z1; cz++) for (int cx = x0; cx <= x1; cx++)
@@ -419,7 +431,7 @@ namespace PSXRacing.City
         /// (within a centimetre in plan, its top within a centimetre of the
         /// edge) at its three probe points? Then the slab lays none there (two
         /// faces in one plane would fight for the pixels).</summary>
-        static int SlabFaceCover(Vector3 A, Vector3 B, Vector2 facing)
+        static int SlabFaceCover(Vector3 A, Vector3 B, Vector2 facing, float needBot = float.PositiveInfinity)
         {
             int n = 0;
             foreach (float f in slabProbe)
@@ -432,6 +444,7 @@ namespace PSXRacing.City
                     {
                         var (a, b, yTop, fc) = slabFaceSegs[si];
                         if (yTop < q.y - 0.01f || Vector2.Dot(fc, facing) < 0.7f) continue;
+                        if (slabFaceBots[si] > needBot) continue;   // (ROADS-3C) stops short of the land: no cover
                         var d = b - a; float L2 = d.sqrMagnitude;
                         float t = L2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(q2 - a, d) / L2) : 0f;
                         if ((a + d * t - q2).sqrMagnitude < 1e-4f) { hit = true; break; }

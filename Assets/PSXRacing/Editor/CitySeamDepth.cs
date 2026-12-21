@@ -175,7 +175,7 @@ namespace PSXRacing.EditorTools
                 var def = TrackCatalog.At(TrackCatalog.IndexOf("Charlotte"));
                 if (def.id != "Charlotte" || !PSXScreenshotTool.Open(def, out var cam, out var player)) throw new System.Exception("Charlotte did not open");
                 var output = Object.FindAnyObjectByType<PSXCameraOutput>();
-                if (output != null) output.height = 720;
+                if (output != null) output.height = int.TryParse(Env("PSX_DEPTH_H"), out int hh) ? hh : 720;
                 var world = Object.FindAnyObjectByType<CityWorld>();
                 var map = CityMap.Get();
                 if (world == null || map == null) throw new System.Exception("no CityWorld / city data");
@@ -310,6 +310,7 @@ namespace PSXRacing.EditorTools
         static readonly string[] Cols = { "flush (c)", "proud, face to the land", "proud, face short", "proud, no face", "SEE-UNDER (a)", "paper (b)", "solid edge (d)", "LAP 2-15 mm on pavement" };
         /// <summary>(ROADS-3B) every open edge with a lap (2-15 mm over pavement past) along it: metres, where, which way, the pair.</summary>
         static readonly List<(float m, Vector3 P, Vector3 dir, Vector3 nrm, string pair, float dy)> laps = new List<(float, Vector3, Vector3, Vector3, string, float)>();
+        static readonly List<(float m, Vector3 P, Vector3 dir, Vector3 nrm, string pair, float dy)> seeU = new List<(float, Vector3, Vector3, Vector3, string, float)>();
 
         public static void Audit()
         {
@@ -361,6 +362,7 @@ namespace PSXRacing.EditorTools
                     var m = new float[Kinds.Length, Cols.Length];
                     hist.Clear();
                     laps.Clear();
+                    seeU.Clear();
                     var worst = new List<(float, string)>();
                     long lapE = 0, lapV = 0, kerbN = 0, lipN = 0;
                     double buildMs = 0; long tris = 0; int nt = 0; int lotsSeen = 0;
@@ -394,6 +396,10 @@ namespace PSXRacing.EditorTools
                     sb.AppendLine("  PROUD edges by sheet, what lies past and the step (metres):");
                     for (int i = 0; i < hl.Count && i < 30; i++) sb.AppendLine($"    {hl[i].Key,-40} {hl[i].Value:0}");
                     laps.Sort((a, b) => b.m.CompareTo(a.m));
+                    seeU.Sort((a, b) => b.m.CompareTo(a.m));
+                    { var st = new StringBuilder("name\tx\ty\tz\tdx\tdz\tnx\tnz\tpair\tm\tdy_mm\n"); var nk = new Dictionary<string, int>();
+                      foreach (var l in seeU) { nk.TryGetValue(l.pair, out int c); if (c >= 20) continue; nk[l.pair] = c + 1; st.Append(string.Format(I, "su_{8}_{0}\t{1:0.00}\t{2:0.000}\t{3:0.00}\t{4:0.000}\t{5:0.000}\t{6:0.000}\t{7:0.000}\t{8}\t{9:0.0}\t{10:0.0}\n", c, l.P.x, l.P.y, l.P.z, l.dir.x, l.dir.z, l.nrm.x, l.nrm.z, l.pair.Replace("/", "-"), l.m, l.dy * 1000f)); }
+                      File.WriteAllText(Path.Combine(Directory.GetParent(Application.dataPath).FullName, $"city_depth_seeunder_{tag}_pd{mode}.tsv"), st.ToString()); }
                     { var lp = new Dictionary<string, float>(); foreach (var l in laps) { lp.TryGetValue(l.pair, out float x); lp[l.pair] = x + l.m; } sb.AppendLine("  LAPS by pair (metres): " + string.Join(", ", System.Linq.Enumerable.Select(System.Linq.Enumerable.OrderByDescending(lp, q => q.Value), q => $"{q.Key} {q.Value:0}"))); }
                     var lt = new StringBuilder("name\tx\ty\tz\tdx\tdz\tnx\tnz\tpair\tm\tdy_mm\n");
                     int nLot = 0, nRib = 0;
@@ -502,6 +508,7 @@ namespace PSXRacing.EditorTools
                     else kind = 5;
                     int steps = Mathf.Max(1, Mathf.RoundToInt(len / 0.5f)); float segM = len / steps;
                     float lapM = 0f, lapDy = 0f; string lapPair = null; Vector3 lapP = default;
+                    float suM = 0f, suDy = 0f; Vector3 suP = default;
                     for (int s = 0; s < steps; s++)
                     {
                         var pl = Vector3.Lerp(A, B, (s + 0.5f) / steps);
@@ -557,10 +564,12 @@ namespace PSXRacing.EditorTools
                             }
                         }
                         if (seeUnder) M[kind, 4] += segM;
+                        if (seeUnder) { if (suM == 0f) suP = P; suM += segM; suDy = Mathf.Max(suDy, dy); }
                         else if (!face || dy <= 0.015f) M[kind, 5] += segM;
                         else M[kind, 6] += segM;
                         if (seeUnder) worst.Add((segM + dy, $"SEE-UNDER {Kinds[kind]} tile {tx},{tz} at ({P.x:0.0},{P.y:0.000},{P.z:0.0}) proud {dy * 1000f:0} mm over {hit.collider.name}, face {(face ? reach ? "to the land" : "short" : "none")}, facing ({nrm.x:+0.00;-0.00},{nrm.y:+0.00;-0.00}) ray met {seen}"));
                     }
+                    if (suM >= 0.5f) seeU.Add((suM, suP, new Vector3(d2.x, 0f, d2.y) / len, n3, Kinds[kind], suDy));
                     if (lapM >= 0.5f) laps.Add((lapM, lapP, new Vector3(d2.x, 0f, d2.y) / len, n3, lapPair, lapDy));
                 }
                 Physics.queriesHitBackfaces = wasBack;
