@@ -207,7 +207,7 @@ namespace PSXRacing.City
                 // (ROADS-2C) a texture-dashed line over a fill of the plain slab (one surface): its gaps are the fill's own
                 // pavement, not the line's column of its road's texture (a dark thread between the dashes); split at the dash
                 // ends as a synth line is (the texture's dash is the first quarter of each repeat, as a synth line's)
-                bool dashCut = synth || (OnePaveOn && (JOutlineOn || FanThruOn) && (ka == LineModel.KWhiteDash || ka == LineModel.KYellowDash));
+                bool dashCut = synth || ((JOutlineOn || FanThruOn) && (ka == LineModel.KWhiteDash || ka == LineModel.KYellowDash));
                 bool bend = Vector2.Dot(tA.normalized, tB.normalized) < Mathf.Cos(5f * Mathf.Deg2Rad);
                 // the samples, plus a synth line's dash ends
                 // a straight line is one quad (cut into the fan once); a bend every 2 m
