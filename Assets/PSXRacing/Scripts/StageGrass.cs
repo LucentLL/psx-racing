@@ -40,18 +40,19 @@ namespace PSXRacing
         }
 
         // ---- the mown verge's photograph ----
-        /// <summary>The verge sheet's repeats a ground UV unit as every mountain stage was built (13 m a unit: 8.7 m a repeat), and at 3.25 m a repeat.</summary>
-        const float VergeOld = 1.5f, VergeNew = 4f;
+        /// <summary>The verge sheet's repeats a ground UV unit at 3.25 m a repeat (every mountain stage's ground runs one unit in 13 m; as built the
+        /// sheet repeats 1.5 times in it, 8.7 m).</summary>
+        const float VergeNew = 4f;
         const string Sheet = "Grass01_BigUV";
-        sealed class Was { public Vector2 scale; public Texture blendTex; public Vector4 blend; public Color blendTint; public bool blendOn; }
+        /// <summary>A verge material as its scene was built (put back exactly), and whether it wears the real size now.</summary>
+        sealed class Was { public Vector2 scale; public Texture blendTex; public Vector4 blend; public Color blendTint; public bool blendOn, now; }
         static readonly Dictionary<Material, Was> verge = new Dictionary<Material, Was>();
         public static int VergeMats => verge.Count;
 
         /// <summary>A scene's wardrobe is up (SeasonDress.Register): its mown-verge materials found, and dressed as the row says.</summary>
         public static void Scene(SeasonDress.Entry[] entries)
         {
-            foreach (var kv in verge) if (kv.Key != null) Put(kv.Key, kv.Value, false);
-            verge.Clear();
+            AsBuilt();
             if (entries == null) return;
             foreach (var e in entries)
             {
@@ -70,7 +71,7 @@ namespace PSXRacing
             if (t == null || t.name != Sheet) return;
             verge[m] = new Was
             {
-                scale = new Vector2(VergeOld, VergeOld),
+                scale = m.mainTextureScale,
                 blendTex = m.HasProperty("_BlendTex") ? m.GetTexture("_BlendTex") : null,
                 blend = m.HasProperty("_BlendParams") ? m.GetVector("_BlendParams") : Vector4.zero,
                 blendTint = m.HasProperty("_BlendTint") ? m.GetColor("_BlendTint") : Color.white,
@@ -78,10 +79,13 @@ namespace PSXRacing
             };
         }
 
-        public static void PushVerge() { foreach (var kv in verge) if (kv.Key != null) Put(kv.Key, kv.Value, real); }
+        /// <summary>The verge as the rows say. A row that is OFF writes nothing: the materials stay the scene's own.</summary>
+        public static void PushVerge() { foreach (var kv in verge) if (kv.Key != null && (real || kv.Value.now)) Put(kv.Key, kv.Value, real); }
+        static void AsBuilt() { foreach (var kv in verge) if (kv.Key != null && kv.Value.now) Put(kv.Key, kv.Value, false); verge.Clear(); }
 
         static void Put(Material m, Was w, bool now)
         {
+            w.now = now;
             m.mainTextureScale = now ? new Vector2(VergeNew, VergeNew) : w.scale;
             if (m.HasProperty("_BlendTex")) m.SetTexture("_BlendTex", now ? m.mainTexture : w.blendTex);
             if (m.HasProperty("_BlendParams")) m.SetVector("_BlendParams", now ? new Vector4(1f / 6.7f, 9f, 0.45f, 1f) : w.blend);
@@ -94,7 +98,7 @@ namespace PSXRacing
         static void Boot()
         {
             // (the editor: a play session must not leave the material assets changed)
-            Application.quitting += () => { foreach (var kv in verge) if (kv.Key != null) Put(kv.Key, kv.Value, false); verge.Clear(); };
+            Application.quitting += AsBuilt;
         }
     }
 
@@ -128,6 +132,13 @@ namespace PSXRacing
             lastDress = -3;                 // (the next frame dresses the new draws)
             bool gpu = GpuDriven && InitGpu();
             if (!gpu) EnsureLegacy();
+        }
+
+        /// <summary>The first fit runs as the forest wakes; if the scene's colliders were not up yet (no place met the ground) it is made once more here.</summary>
+        void Start()
+        {
+            if (pooled || !sgOn || StageGrassAdded > 0) return;
+            StageGrassSet(false); StageGrassSet(true);
         }
 
         static bool IsForestGrass(Variant v)
@@ -244,11 +255,15 @@ namespace PSXRacing
                     float a = a0 + Mathf.PI * 2f * (k - 1 + 0.7f * ((g & 255u) / 255f - 0.5f)) / (tufts - 1);
                     float r = reach * Mathf.Lerp(0.55f, 1f, ((g >> 8) & 255u) / 255f);
                     float x = w.x + Mathf.Cos(a) * r, z = w.z + Mathf.Sin(a) * r;
-                    // (never nearer the road than the builder's own cover: 0.9 m off the paved edge)
-                    if (edge < 3f && RoadD(x, z) < half + 0.9f) continue;
+                    // (never nearer the road than the builder's own cover: 0.9 m off the paved edge; within 2.5 m of it no taller than half a metre)
+                    float here = edge < 4f ? RoadD(x, z) - half : edge;
+                    if (here < 0.9f) continue;
+                    int form = forms[(int)((g >> 12) % (uint)forms.Count)];
+                    float fs = Mathf.Lerp(SGrassS0, SGrassS1, ((g >> 4) & 255u) / 255f);
+                    if (here < 2.5f) fs = Mathf.Min(fs, 0.5f / Mathf.Max(0.05f, variants[form].height));
                     ownerOf.Add(i);
                     want.Add(new Vector4(x, w.y, z, (g >> 16) % 360u));
-                    wantSv.Add(new Vector2(Mathf.Lerp(SGrassS0, SGrassS1, ((g >> 4) & 255u) / 255f), forms[(int)((g >> 12) % (uint)forms.Count)]));
+                    wantSv.Add(new Vector2(fs, form));
                 }
             }
 

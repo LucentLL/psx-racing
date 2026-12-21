@@ -755,8 +755,17 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "realverge", group = LabGroup.World, name = "REAL GRASS", when = LabWhen.Now, pcOnly = true,
-                look = "NEW: the tall grass along the freeways and ramps (the verge bands and the fescue and switchgrass clumps) and in the planted medians of the big streets is Codex's 3D tall verge, fescue and broomsedge, thinning out from about 50 m and gone by 120 m. OLD: flat grass pictures at every distance.",
-                env = new[] { "PSX_CITY_REALVERGE", "PSX_CITY_REALVERGE_MED" }, members = new[] { "CityMeshTrees.RealVerge", "CityMeshTrees.VergeMedians" },
+                look = "NEW: the tall grass along the freeways and ramps (the verge bands and the fescue and switchgrass clumps) is Codex's 3D tall verge, fescue and broomsedge, thinning out from about 50 m and gone by 120 m. OLD: flat grass pictures at every distance.",
+                env = new[] { "PSX_CITY_REALVERGE" }, members = new[] { "CityMeshTrees.RealVerge" },
+                builtValue = () => PSXRacing.City.CityMeshTrees.RealVergeBuilt ? null : "CARDS (BUILD)",
+            });
+            // grass 5.6: the planted medians' ornamental grass (needs REAL GRASS on)
+            Register(new LabRow
+            {
+                id = "mediangrass", group = LabGroup.World, name = "3D GRASS IN THE MEDIANS", when = LabWhen.Now, pcOnly = true,
+                def = () => PSXRacing.City.CityMeshTrees.VergeMediansDefault,
+                look = "The planted medians of the big divided streets (Johnston Road, South Tryon, Albemarle Road). NEW: the grass clumps are Codex's 3D fescue and broomsedge, half a metre to a metre tall. OLD: crossed pictures 1.05 to 1.6 m tall. Needs REAL GRASS on.",
+                env = new[] { "PSX_CITY_REALVERGE_MED" }, members = new[] { "CityMeshTrees.VergeMedians" },
                 builtValue = () => PSXRacing.City.CityMeshTrees.RealVergeBuilt ? null : "CARDS (BUILD)",
             });
             // grass-1221 ("blades of grass are feet long and inches wide"): the city lawn at real size (CityLawnSet.cs)

@@ -76,12 +76,16 @@ namespace PSXRacing
             return v;
         }
         public static readonly int IdGraze = Shader.PropertyToID("_LawnGraze");
-        /// <summary>The city's lawn materials told (the photographed lawn only: the old sheet has no fine grain to keep).</summary>
+        static bool lowOn;
+        /// <summary>The city's lawn materials told (the photographed lawn only: the old sheet has no fine grain to keep). The row OFF from the start: nothing written.</summary>
         public static void PushLow()
         {
+            bool on = low && hd;
+            if (!on && !lowOn) return;
             var s = Get();
             if (s == null || s.mats == null) return;
-            foreach (var m in s.mats) if (m != null) m.SetVector(IdGraze, low && hd ? LowParams : Vector4.zero);
+            foreach (var m in s.mats) if (m != null) m.SetVector(IdGraze, on ? LowParams : Vector4.zero);
+            lowOn = on;
         }
 
         static bool applied = true;   // (the materials are built NEW)
@@ -116,7 +120,7 @@ namespace PSXRacing
         {
             if (!hd) Apply(); else PushLow();
             // (the editor: a play session must not leave the material assets in the OLD state)
-            Application.quitting += () => { if (!applied) { bool w = hd; hd = true; Apply(); hd = w; } };
+            Application.quitting += () => { if (!applied) { bool w = hd; hd = true; Apply(); hd = w; } if (lowOn) { bool l = low; low = false; PushLow(); low = l; } };
         }
     }
 }

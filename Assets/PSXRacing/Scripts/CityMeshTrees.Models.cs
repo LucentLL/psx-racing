@@ -74,11 +74,13 @@ namespace PSXRacing.City
         /// <summary>The kit holds his grass (PSXRacingBuilder.CityVergeOn when the kit was built).</summary>
         public static bool RealVergeBuilt { get { var k = CityTreeKit.Get(); return k != null && k.names != null && System.Array.IndexOf(k.names, "RP_TallVerge_A") >= 0; } }
         /// <summary>(grass-1221; grass 5.6) the planted medians' ornamental grass, 168,000 crossed cards 1.05 to 1.6 m tall on 967
-        /// tiles of the city, is his fescue and broomsedge too, under the same row; PSX_CITY_REALVERGE_MED=0: cards there.
+        /// tiles of the city, is his fescue and broomsedge too (LAB "mediangrass"; PSX_CITY_REALVERGE_MED=1 / 0 holds it).
         /// (12-21's "the switch does nothing" was the test, not the switch: this component, and with it every 3D plant of
         /// the city, stands on the PC profile only (<see cref="On"/>) and the editor job ran without PSX_PROFILE=PC, so it
         /// photographed the web build's cards twice.)</summary>
-        static bool vergeMedians = System.Environment.GetEnvironmentVariable("PSX_CITY_REALVERGE_MED") == "1";   // (OFF until judged in the game)
+        static bool vergeMedians = System.Environment.GetEnvironmentVariable("PSX_CITY_REALVERGE_MED") is string vmE && vmE.Length > 0 ? vmE != "0" : VergeMediansDefault;
+        /// <summary>The row's default: ONE constant (a player-only build flips it).</summary>
+        public const bool VergeMediansDefault = false;   // (until judged in the game)
         public static bool VergeMedians
         {
             get => vergeMedians;
