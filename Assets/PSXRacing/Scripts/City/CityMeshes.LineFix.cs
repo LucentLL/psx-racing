@@ -67,6 +67,8 @@ namespace PSXRacing.City
             bool flip = uHi < uLo; float a = flip ? uHi : uLo, b = flip ? uLo : uHi;   // a < b
             float tw = tex.texW, xLo = a * tw, xHi = b * tw, mLo = a * tex.W, mHi = b * tex.W;
             float nLo = xLo, nHi = xHi;
+            // a run that draws a line of its texture keeps its exact mapping: a stretch would move that line sideways
+            for (int j = 0; j < tex.m.Length; j++) if (tex.m[j] + tex.half > mLo + 1e-3f && tex.m[j] - tex.half < mHi - 1e-3f) return;
             for (int j = 0; j < tex.m.Length; j++)
             {
                 if (tex.m[j] + tex.half <= mLo + 1e-3f) nLo = Mathf.Max(nLo, tex.x1[j] + 1.5f);       // outside, below the run
