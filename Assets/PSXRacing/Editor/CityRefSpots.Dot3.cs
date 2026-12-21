@@ -156,9 +156,14 @@ namespace PSXRacing.EditorTools
                         for (int ai = 0; ai < j.approaches.Count; ai++)
                         {
                             var a = j.approaches[ai];
-                            var p = a.at + a.Right * (0.5f * (a.inL + a.inR)) - a.u * 24f;
+                            // 24 m back along the approach's own edge (or as far as it goes), at the road's height THERE
+                            var ae = map.edges[a.edge]; bool toB = ae.b == a.node;
+                            float se = toB ? Mathf.Max(0.5f, a.sStop - 24f) : Mathf.Min(ae.length - 0.5f, a.sStop + 24f);
+                            var tg = ae.TangentAt(se); if (!toB) tg = -tg;
+                            var rr = new Vector2(tg.y, -tg.x);
+                            var p = ae.PointAt(se) + rr * (0.5f * (a.inL + a.inR));
                             var l = a.at + a.u * 25f;
-                            eyes[pl.id + "_A" + ai] = (new Vector3(p.x, a.roadY + 1.15f, p.y), new Vector3(l.x, a.roadY + 0.4f, l.y));
+                            eyes[pl.id + "_A" + ai] = (new Vector3(p.x, ae.YAt(se) + 1.15f, p.y), new Vector3(l.x, a.roadY + 0.4f, l.y));
                         }
                     }
                     foreach (bool on in new[] { false, true })
