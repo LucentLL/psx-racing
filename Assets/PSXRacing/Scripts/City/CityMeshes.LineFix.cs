@@ -83,6 +83,43 @@ namespace PSXRacing.City
         /// <summary>Identity runs held clear of a paint column beside them since the editor started (tools).</summary>
         public static long LineFixIdent;
 
+        /// <summary>An identity run that DRAWS a line keeps its mapping (LfIdentU leaves it); where one of its ends lies
+        /// within a filter's reach of a paint column it does not draw (the curbed side's dropped edge line, a relayed
+        /// line's old place), that end - a texel and a half at most - is cut off as a strip of its own at the last clean
+        /// texel's U (no paint in its footprint): the run's lines stay exactly where they were. Returns the strips drawn,
+        /// 0 when nothing was cut (the caller draws the run as before).</summary>
+        static int LfIdentEnds(Bucket bk, in Section A, in Section B, float lLA, float lRA, float lLB, float lRB,
+                               float fromA, float fromB, float toA, float toB, float plus, float W, float v0, float v1, float iuL, float iuR)
+        {
+            var tex = opTexNow;
+            if (tex == null || tex.m == null || tex.texW <= 0 || W <= 1e-3f || !(iuL > iuR)) return 0;
+            float tw = tex.texW, xHi = iuL * tw, xLo = iuR * tw, mLo = iuR * tex.W, mHi = iuL * tex.W;
+            float nLo = xLo, nHi = xHi;
+            for (int j = 0; j < tex.m.Length; j++)
+            {
+                if (tex.m[j] + tex.half <= mLo + 1e-3f) nLo = Mathf.Max(nLo, tex.x1[j] + 1.5f);
+                else if (tex.m[j] - tex.half >= mHi - 1e-3f) nHi = Mathf.Min(nHi, tex.x0[j] - 0.5f);
+            }
+            if (nLo - xLo < 0.02f && xHi - nHi < 0.02f) return 0;
+            if (nLo - xLo > 2f || xHi - nHi > 2f || nHi - nLo < 1f) return 0;
+            // u = (plus - lat) / W: the high-u end is the run's FROM side, the low-u end its TO side
+            float cutFrom = xHi - nHi >= 0.02f ? plus - nHi / tw * W : float.NaN;
+            float cutTo = nLo - xLo >= 0.02f ? plus - nLo / tw * W : float.NaN;
+            bool okF = !float.IsNaN(cutFrom) && cutFrom > fromA + 1e-3f && cutFrom > fromB + 1e-3f && cutFrom < toA - 1e-3f && cutFrom < toB - 1e-3f;
+            bool okT = !float.IsNaN(cutTo) && cutTo > fromA + 1e-3f && cutTo > fromB + 1e-3f && cutTo < toA - 1e-3f && cutTo < toB - 1e-3f;
+            if (okF && okT && cutTo <= cutFrom + 1e-3f) return 0;
+            if (!okF && !okT) return 0;
+            int n = 0;
+            float iA = okF ? cutFrom : fromA, iB = okF ? cutFrom : fromB, jA = okT ? cutTo : toA, jB = okT ? cutTo : toB;
+            if (okF) { float u = nHi / tw; Strip(bk, A, B, lLA, lRA, lLB, lRB, fromA, fromB, iA, iB, u, u, v0, v1); n++; }
+            Strip(bk, A, B, lLA, lRA, lLB, lRB, iA, iB, jA, jB, (plus - iA) / W, (plus - jA) / W, v0, v1); n++;
+            if (okT) { float u = nLo / tw; Strip(bk, A, B, lLA, lRA, lLB, lRB, jA, jB, toA, toB, u, u, v0, v1); n++; }
+            LineFixIdentEnds++;
+            return n;
+        }
+        /// <summary>Identity-run ends cut off a paint column since the editor started (tools).</summary>
+        public static long LineFixIdentEnds;
+
         /// <summary>4. THE ASPHALT CHANGING AT A JOINT (census class f1; the owner's "road material types"). The surface
         /// age (new black / old grey asphalt) is chosen once per CHAIN, and a chain only runs on through a MITRED joint;
         /// where two map edges of one road meet at a node no third road touches and the joint is not mitred (a sharp
