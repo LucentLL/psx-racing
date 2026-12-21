@@ -3,7 +3,7 @@ using UnityEngine;
 namespace PSXRacing.City
 {
     /// <summary>
-    /// SMALL BUILDINGS 2 (agent BLDGCLT, 2026-12-21; PSX_CITY_SMALLBLDG2=1, OFF unless "1").
+    /// SMALL BUILDINGS 2 (agent BLDGCLT, 2026-12-21; PSX_CITY_SMALLBLDG2, ON unless "0" since INTEG-4).
     /// The owner, 12-21: "Many buildings still need an overhaul. Mostly smaller one in
     /// Charlotte ... They look like N64 buildings." What made a house read as N64 (the
     /// BEFORE frames, SP\fleet1221\bldgclt\WHY_N64.md):
@@ -32,7 +32,7 @@ namespace PSXRacing.City
     /// </summary>
     public static partial class CityMeshes
     {
-        public static bool SmallBldg2On = System.Environment.GetEnvironmentVariable("PSX_CITY_SMALLBLDG2") == "1";
+        public static bool SmallBldg2On = System.Environment.GetEnvironmentVariable("PSX_CITY_SMALLBLDG2") != "0";   // (INTEG-4, PC136) ON for the bake and the player; PSX_CITY_SMALLBLDG2=0: the old houses
         /// <summary>The churches' nave and the small brick buildings in the owner's PBR brick (with SmallBldg2On):
         /// OFF unless "1" - the frames of 12-21 showed them mixed (cleaner windows, flatter brick at range, the
         /// church's tall windows less ornate), so the houses can ship without them.</summary>

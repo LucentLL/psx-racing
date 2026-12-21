@@ -1,3 +1,7 @@
+# INTEG-4 12-21 (`integ2-1221`): PC136's merge - houses, lawn, snow
+- From mountain-nm 68d2faf6. Merged cleanly, no hand resolution: bldgclt-1221 646cd5cf, grass-1221 6e7b77cb (its later round-3 commits 211c3c9b and 5b1f3553 NOT merged), snow-1221 1d8c7dbd. linefix-1221: see the hand-back.
+- Default in code: PSX_CITY_SMALLBLDG2 ON (`!= "0"`). PSX_CITY_SB2BRICK, PSX_STAGE_GRASSREAL, PSX_CITY_REALVERGE_MED stay OFF; citylawn (CityLawnSet.HDDefault) and snowhd (SnowHD.Default) ON as their branches left them.
+- `.gitignore`: Resources/CityLawnSet.asset (+ .meta), written by a PC city scene build, never committed.
 # INTEG-3 12-21 (`integ-1221`): n1403's slabs measured and fixed
 
 ## Coordinator 2026-12-21: PC135 shipped 10:10 (mountain-nm 7e6275c2)
