@@ -15,7 +15,7 @@ namespace PSXRacing.City
     //  ribbon, the lanes, the paint, traffic, the AI line and the signals' stop lines all agree.
     //    1. LANES (at parse, before the line model starts): an edge the plan drops a lane on takes the smaller profile
     //       (never more lanes than the surveyed width holds at a real lane; the centre turn lane goes first; a lane is
-    //       never added), its line set the profile's own split, its offset 0; its TAPR records go (they were written
+    //       added only where an untagged-width street's survey holds a standard cross-section, LANES-2), its line set the profile's own split, its offset 0; its TAPR records go (they were written
     //       for the old count). The line model's joins then taper the lane drop where it meets a wider arm.
     //    2. CENTRE (after the measures' feed): a lateral SHIFT ease (the whole lane band and its paint) puts the lanes on
     //       the surveyed pavement's centre; 0 at every junction node, no faster than 1 in 20.
@@ -25,7 +25,7 @@ namespace PSXRacing.City
     public static partial class CityMeshes
     {
         public static bool SurveyLanesOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SURVEYLANES") == "1";
-        public static int SlDropped, SlSkipped, SlShifted, SlSides, SlFloored; public static double SlMs;
+        public static int SlDropped, SlGained, SlSkipped, SlShifted, SlSides, SlFloored; public static double SlMs;
 
         static byte[] slFrom, slTo; static float[] slS0; static int[] slN, slOff;
         static short[] slL, slR, slSh;
@@ -69,7 +69,7 @@ namespace PSXRacing.City
         /// <summary>(1) CityMap's loader calls this after the lane fits and before LineModel.Init: the plan's lane drops.</summary>
         public static void SurveyLanesParse(CityMap map, float[] taprOff)
         {
-            SlDropped = SlSkipped = 0;
+            SlDropped = SlGained = SlSkipped = 0;
             if (!SurveyLanesOn || map == null || map.edges == null || !LanePlanLoaded(map)) return;
             HashSet<int> changed = null;
             foreach (var e in map.edges)
@@ -79,7 +79,8 @@ namespace PSXRacing.City
                 // the plan was made from the exported profile; a lane fit that moved it since keeps its own
                 if (e.profile != slFrom[e.index]) { SlSkipped++; continue; }
                 var pr = RoadProfiles.All[to];
-                if (pr.oneway != e.oneway || pr.lanes >= RoadProfiles.All[e.profile].lanes) { SlSkipped++; continue; }
+                if (pr.oneway != e.oneway || pr.lanes == RoadProfiles.All[e.profile].lanes) { SlSkipped++; continue; }
+                if (pr.lanes > RoadProfiles.All[e.profile].lanes) SlGained++;
                 e.profile = to; e.width = pr.Width; e.shl = pr.shl; e.shr = pr.shr; e.lanes = pr.lanes; e.turnLane = pr.turnLane;
                 RoadProfiles.DefaultSplit(pr, out int nF, out int nB, out int c);
                 e.hasLset = true; e.lsNF = (byte)nF; e.lsNB = (byte)nB; e.lsCentre = (byte)c; e.lsTurnOnly = 0;
@@ -94,7 +95,7 @@ namespace PSXRacing.City
                 foreach (var t in map.tapr) if (!changed.Contains(t.edge)) keep.Add(t);
                 map.tapr = keep.ToArray();
             }
-            Debug.Log($"[SurveyLanes] lanes: {SlDropped} edges drop the lanes the survey does not hold ({SlSkipped} left: their profile moved since the plan)");
+            Debug.Log($"[SurveyLanes] lanes: {SlDropped} edges take the plan's lane count ({SlGained} of them gain lanes the survey holds, the rest drop lanes it does not; {SlSkipped} left: their profile moved since the plan)");
         }
 
         /// <summary>The plan's value at arc s: knot 0 at s = 0, knots 1..n at s0 + (k - 1) * 10, knot n + 1 at the length.</summary>

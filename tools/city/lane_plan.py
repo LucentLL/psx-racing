@@ -34,6 +34,7 @@ STEP = 10.0
 REAL_LANE, LANE_TOL = 3.0, 0.3
 WIDTH_SLOPE, SHIFT_SLOPE = 1.0 / 15.0, 1.0 / 20.0
 JZ = 30.0
+GAIN_RUN_M = 150.0
 MAX_SHIFT = 2.0          # a centre further than this off the map line: the survey side is something else (unknown)
 UNK = -32768
 TW_DOWN = {20: 4, 4: 2, 3: 2, 2: 0, 1: 0}          # tw7t -> tw6, tw6 -> tw4, tw5t -> tw4, tw4 -> tw2, tw3t -> tw2
@@ -148,9 +149,10 @@ def main():
                 if R is not None and LC.spike(Rs, k): R = None
                 if any(abs(s - ls) <= 8 + h for ls, _, h in lent.get(ei, [])): L = R = None
                 bP, bM = e["plus"], e["minus"]
-                lim = 3.0 if e["oneway"] else 4.0
-                if L is not None and L > bP + lim: L = None
-                if R is not None and R > bM + lim: R = None
+                lim = 3.0 if e["oneway"] else 7.0
+                hw = 0.5 * (bP + bM)          # (LANES-2) against the half width: a TAPR offset is not the survey's concern
+                if L is not None and L > hw + lim: L = None
+                if R is not None and R > hw + lim: R = None
                 jz = (jA and s < cut) or (jB and s > ln - cut)
                 x = x0 + (s if fwd else ln - s)
                 cl, cr = (L, R) if fwd else (R, L)
@@ -180,10 +182,19 @@ def main():
                 while lanes_of(q) > max(1, fit) and q in OW and OW[q] > 1: q -= 1
             else:
                 while lanes_of(q) > max(2, fit) and q in TW_DOWN: q = TW_DOWN[q]
+            # (LANES-2, the coordinator's rule) STANDARD CROSS-SECTIONS: a two-way street surveyed on both sides over a
+            # steady run of 150 m or more whose width clearly holds more lanes gets them: 12.8 m or more paved = four
+            # lanes, 16.5 m or more = four lanes and a centre turn lane; 9.5 - 12.8 m stays two lanes (a tagged centre
+            # turn lane stays) and the extra width is parking / bike lane outside the edge line (the kerb line below).
+            if not edges[eis[0]]["oneway"] and len(wv) * STEP >= GAIN_RUN_M:
+                want = 3 if Wm >= 16.5 else 2 if Wm >= 12.8 else None
+                if want is not None and lanes_of(want) > lanes_of(q) and not (q == 1 and want == 2):
+                    q = want
             if q != p:
                 for ei in eis: newProf[ei] = q
                 km = sum(edges[ei]["length"] for ei in eis) / 1000.0
-                stats[f"drop {LC.PROFILES[p][0]} -> {LC.PROFILES[q][0]} km"] += km
+                kind = "gain" if lanes_of(q) > lanes_of(p) else "drop"
+                stats[f"{kind} {LC.PROFILES[p][0]} -> {LC.PROFILES[q][0]} km"] += km
                 dropLog.append((eis, p, q, Wm, km))
 
         # base extents after the plan, chain frame
