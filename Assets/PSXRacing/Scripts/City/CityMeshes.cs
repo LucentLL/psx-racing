@@ -2445,7 +2445,7 @@ namespace PSXRacing.City
             MedianPlantsClear();
             lampBuildings = buildings;
             goreGaps.Clear();
-            goreQuads.Clear(); goreGroups.Clear();
+            goreQuads.Clear(); goreGroups.Clear(); lfGhost.Clear();
             clips.Clear();
             latticeCache.Clear();
             LatticeWindow(min);
@@ -4859,7 +4859,7 @@ namespace PSXRacing.City
                     if (f.skip) continue;
                     var mid = e.PointAt((A.s + B.s) * 0.5f);
                     bool mine = mid.x >= min.x && mid.x < max.x && mid.y >= min.y && mid.y < max.y;
-                    if (!mine) { sincePier += B.s - A.s; continue; }
+                    if (!mine) { sincePier += B.s - A.s; if (LineFix4On && LineFixWeldOn) LfGhostSpan(map, trims, tm, e, i, n, min, max); continue; }   // (LINEFIX-4) the next tile's row at the border
 
                     // Per SPAN, not per edge: a road that climbs onto a
                     // viaduct halfway along is asphalt up to the abutment and

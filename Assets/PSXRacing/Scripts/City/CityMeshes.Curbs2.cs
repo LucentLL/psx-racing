@@ -265,7 +265,7 @@ namespace PSXRacing.City
         public static bool CurbNoEdgeOn = System.Environment.GetEnvironmentVariable("PSX_CITY_CURBNOEDGE") != "0";
         static sbyte[] noEdgeCache; static CityMap noEdgeMap;
         /// <summary>Bit 1: no left-of-travel edge line (LineModel.KEdgeP); bit 2: no right one (KEdgeM).</summary>
-        static int CurbNoEdgeLines(CityMap.Edge e)
+        public static int CurbNoEdgeLines(CityMap.Edge e)
         {
             if (!Curbs2On || !CurbNoEdgeOn || e == null) return 0;
             var map = CityMap.Get();

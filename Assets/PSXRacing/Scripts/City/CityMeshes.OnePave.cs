@@ -322,6 +322,9 @@ namespace PSXRacing.City
                 }
                 off += bk.v.Count;
             }
+            // (LINEFIX-4) the vertices the NEXT TILE has on the rows the two share: an open edge here is split at them too
+            int nReal = opPos.Count;
+            if (LineFix4On && !OnePaveOn) foreach (var gp in lfGhost) OpCanon(gp);
             int np = opPos.Count;
             if (opStamp.Length < np) { opStamp = new int[np + np / 2]; opInGrid = new bool[np + np / 2]; opStampNow = 0; }
             else System.Array.Clear(opInGrid, 0, np);
@@ -339,6 +342,13 @@ namespace PSXRacing.City
                     if (!opGrid.TryGetValue(gk, out var l)) opGrid[gk] = l = opPool.Count > 0 ? opPool.Pop() : new List<int>(8);
                     l.Add(id);
                 }
+            }
+            for (int id = nReal; id < np; id++)
+            {
+                opInGrid[id] = true; var p = opPos[id];
+                long gk = ((long)(Mathf.FloorToInt(p.x / OpGridM) + (1 << 20)) << 22) | (uint)(Mathf.FloorToInt(p.z / OpGridM) + (1 << 20));
+                if (!opGrid.TryGetValue(gk, out var l)) opGrid[gk] = l = opPool.Count > 0 ? opPool.Pop() : new List<int>(8);
+                l.Add(id);
             }
             // 3. an open edge that runs past another open edge's vertex is split there
             int splits = 0;
