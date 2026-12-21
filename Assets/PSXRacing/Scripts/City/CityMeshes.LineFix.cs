@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace PSXRacing.City
@@ -79,5 +80,71 @@ namespace PSXRacing.City
         }
         /// <summary>Identity runs held clear of a paint column beside them since the editor started (tools).</summary>
         public static long LineFixIdent;
+
+        /// <summary>4. THE ASPHALT CHANGING AT A JOINT (census class f1; the owner's "road material types"). The surface
+        /// age (new black / old grey asphalt) is chosen once per CHAIN, and a chain only runs on through a MITRED joint;
+        /// where two map edges of one road meet at a node no third road touches and the joint is not mitred (a sharp
+        /// bend, a change of profile or class), the next edge started a chain of its own and the asphalt changed colour
+        /// mid-block along the slanting joint. With the switch two roads meeting alone at a node are one resurfacing
+        /// (their groups joined, within FanJoinMaxM of road like the junction joins): the age changes only where roads
+        /// meet. PSX_CITY_LINEFIX_AGE=0: not this part.</summary>
+        public static bool LineFixAgeOn => LineFixOn && lineFixAgeEnv;
+        static readonly bool lineFixAgeEnv = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEFIX_AGE") != "0";
+        static Vector2[] lfSeed;
+        /// <summary>Edges whose age seed the joint rule changed (the last map load).</summary>
+        public static int LineFixAgeEdges { get; private set; }
+
+        /// <summary>The seed an edge's surface age is hashed from.</summary>
+        static Vector2 AgeSeedOf(CityMap.Edge e)
+        {
+            if (LineFixAgeOn && lfSeed != null && e.index >= 0 && e.index < lfSeed.Length && e.hasAgeSeed) return lfSeed[e.index];
+            return e.hasAgeSeed ? e.ageSeed : e.pts[0];
+        }
+
+        /// <summary>After ShareSurfaceAges: the groups joined through every node of exactly two roads.</summary>
+        static void LfJointAges(CityMap map)
+        {
+            int ne = map.edges.Length;
+            lfSeed = new Vector2[ne]; LineFixAgeEdges = 0;
+            if (map.nodeEdges == null) { for (int i = 0; i < ne; i++) lfSeed[i] = map.edges[i].ageSeed; return; }
+            var parent = new int[ne];
+            for (int i = 0; i < ne; i++) parent[i] = i;
+            int Find(int x) { while (parent[x] != x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; }
+            var len = new float[ne];
+            var bySeed = new Dictionary<Vector2, int>(ne);
+            for (int i = 0; i < ne; i++)
+            {
+                var e = map.edges[i];
+                if (!e.hasAgeSeed) continue;
+                if (bySeed.TryGetValue(e.ageSeed, out int f)) { int a = Find(f), b = Find(i); if (a != b) parent[System.Math.Max(a, b)] = System.Math.Min(a, b); }
+                else bySeed[e.ageSeed] = i;
+            }
+            for (int i = 0; i < ne; i++) if (map.edges[i].hasAgeSeed) len[Find(i)] += map.edges[i].length;
+            for (int n = 0; n < map.nodeEdges.Length; n++)
+            {
+                var l = map.nodeEdges[n];
+                if (l == null || l.Count != 2 || l[0] == l[1]) continue;
+                var ea = map.edges[l[0]]; var eb = map.edges[l[1]];
+                if (!ea.hasAgeSeed || !eb.hasAgeSeed || ea.a == ea.b || eb.a == eb.b) continue;
+                int ra = Find(l[0]), rb = Find(l[1]);
+                if (ra == rb || len[ra] + len[rb] > FanJoinMaxM) continue;
+                float sum = len[ra] + len[rb];
+                int r = System.Math.Min(ra, rb); parent[System.Math.Max(ra, rb)] = r; len[r] = sum;
+            }
+            var seedOf = new Dictionary<int, Vector2>();
+            for (int i = 0; i < ne; i++)
+            {
+                var e = map.edges[i];
+                if (!e.hasAgeSeed) continue;
+                int r = Find(i);
+                if (!seedOf.TryGetValue(r, out var sd) || e.ageSeed.x < sd.x || (e.ageSeed.x == sd.x && e.ageSeed.y < sd.y)) seedOf[r] = e.ageSeed;
+            }
+            for (int i = 0; i < ne; i++)
+            {
+                var e = map.edges[i];
+                lfSeed[i] = e.hasAgeSeed ? seedOf[Find(i)] : e.ageSeed;
+                if (e.hasAgeSeed && lfSeed[i] != e.ageSeed) LineFixAgeEdges++;
+            }
+        }
     }
 }

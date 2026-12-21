@@ -497,14 +497,14 @@ namespace PSXRacing.City
         /// is on the ground. A bridge deck IS poured concrete.</summary>
         public static Surface SurfaceOf(CityMap.Edge e, bool elevated)
         {
-            bool fresh = IsFresh(e.hasAgeSeed ? e.ageSeed : e.pts[0]);   // one age per chain (WP-11)
+            bool fresh = IsFresh(AgeSeedOf(e));   // one age per chain (WP-11; LINEFIX: and on through every joint of two roads)
             // (road-surface round 2) the arms of a junction built as one surface take its main arm's age: one pavement
             var rf = rsFresh;
             if (rf != null && rf.TryGetValue(e.index, out bool jf)) fresh = jf;
             // (round A, 12-13 night) ONE PAVEMENT THROUGH A MERGE: at the nodes of MergeAgeNodes the ramp takes its host's age
             if (mergeAgeHost.Count > 0 && mergeAgeHost.TryGetValue(e.index, out var mh) && mh != e)
             {
-                fresh = IsFresh(mh.hasAgeSeed ? mh.ageSeed : mh.pts[0]);
+                fresh = IsFresh(AgeSeedOf(mh));
                 if (rf != null && rf.TryGetValue(mh.index, out bool hf)) fresh = hf;
             }
             if (elevated && DecksOn) fresh = DeckStructureFresh(e, fresh);   // (road decks 12-05, rule 5) one structure, one surface
@@ -2263,6 +2263,7 @@ namespace PSXRacing.City
                 if (sd != e.ageSeed) { e.ageSeed = sd; shared++; }
             }
             SharedAgeEdges = shared;
+            LfJointAges(map);   // (LINEFIX-1221) read only with PSX_CITY_LINEFIX (AgeSeedOf)
         }
 
         /// <summary>How far apart a divided road's two carriageways may be and
