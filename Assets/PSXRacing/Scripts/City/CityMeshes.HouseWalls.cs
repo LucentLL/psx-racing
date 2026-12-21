@@ -817,7 +817,7 @@ namespace PSXRacing.City
                     if (!lintOn && hi > we + 0.002f) HmPlain(tm, kind, p0, p1, we, hi, outward, floor, x0);
                     // the window: the siding's cell, whole, as painted
                     Bucket.Tint = new Color32(128, 128, 128, 0);
-                    if (Sb2Here) { Sb2Window(tm, p0, p1, ws, we, outward, kind, floor, false); Bucket.Tint = tint; }   // SMALL BUILDINGS 2: set back in the masonry
+                    if (Sb2Here) { Bucket.Tint = tint; Sb2Window(tm, p0, p1, ws, we, outward, kind, floor, false); Bucket.Tint = tint; }   // SMALL BUILDINGS 2: set back in the masonry
                     else
                     win.Wall(L(p0, 0f, tm), L(p1, 0f, tm), ws, we, outward, HouseWinU0, HouseWinU1, HouseWinV0, HouseWinV1);
                     x = x1;

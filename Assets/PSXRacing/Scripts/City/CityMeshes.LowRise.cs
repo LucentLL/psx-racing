@@ -628,10 +628,24 @@ namespace PSXRacing.City
             // one tall storey: the brick column's window stretched to a church's tall window
             LrSetLook(centre, look, floor, wallH, wallH, false);
             var wallTint = Bucket.Tint;
+            bool sb2 = Sb2Here && HmReady();   // SMALL BUILDINGS 2: the nave in the owner's brick, its tall windows in depth
+            if (sb2)
+            {
+                Bucket.FacOn = false;
+                var bt = HmTint(HmNewTints[(int)((h >> 5) % (uint)HmNewTints.Length)]);
+                Sb2ChurchWall(tm, c2, c1, y0, eave, v, floor, true, bt);
+                Sb2ChurchWall(tm, c1, c4, y0, eave, u, floor, false, bt);
+                Sb2ChurchWall(tm, c4, c3, y0, eave, -v, floor, true, bt);
+                Sb2ChurchWall(tm, c3, c2, y0, eave, -u, floor, false, bt);
+                Bucket.Tint = wallTint = bt;
+            }
+            else
+            {
             EmitFacadeQuad(tm, Slot.FacadeGlass, c2, c1, y0, eave, v);
             EmitFacadeQuad(tm, Slot.FacadeGlass, c1, c4, y0, eave, u);
             EmitFacadeQuad(tm, Slot.FacadeGlass, c4, c3, y0, eave, -v);
             EmitFacadeQuad(tm, Slot.FacadeGlass, c3, c2, y0, eave, -u);
+            }
             var bk = buckets[(int)Slot.FacadeGlass];
             // the white gables (a pediment's board), their raking trim
             var white = ((h >> 3) & 3u) == 0u ? new Vector3(1.35f, 1.30f, 1.18f) : new Vector3(1.70f, 1.68f, 1.62f);
@@ -641,7 +655,7 @@ namespace PSXRacing.City
             LrTri(bk, tm, c3, rS, c2, eave, ridge, -u);
             // the roof: two planes past the walls (0.4 m at the eaves, 0.3 m at the gables), both faces
             {
-                var roof = buckets[(int)Slot.RoofTiles];
+                var roof = sb2 ? buckets[(int)Slot.HouseShingle] : buckets[(int)Slot.RoofTiles];
                 float ox = 0.4f, oz = 0.3f, drop = ox * rise / hv;
                 Vector2 e1 = centre + u * (hu + oz) + v * (hv + ox), e2 = centre - u * (hu + oz) + v * (hv + ox);
                 Vector2 e3 = centre - u * (hu + oz) - v * (hv + ox), e4 = centre + u * (hu + oz) - v * (hv + ox);
@@ -669,6 +683,14 @@ namespace PSXRacing.City
                 float towerTop = ridge + 2.2f;
                 Bucket.Tint = wallTint;
                 LrSetLook(tc, look, floor, towerTop - floor, wallH, false);
+                if (sb2)
+                {
+                    Bucket.FacOn = false;
+                    Vector2 t1 = tc + u * w + v * w, t2 = tc - u * w + v * w, t3 = tc - u * w - v * w, t4 = tc + u * w - v * w;
+                    HmPlain(tm, HmNew, t2, t1, y0, towerTop, v, floor, 0f); HmPlain(tm, HmNew, t1, t4, y0, towerTop, u, floor, 0f);
+                    HmPlain(tm, HmNew, t4, t3, y0, towerTop, -v, floor, 0f); HmPlain(tm, HmNew, t3, t2, y0, towerTop, -u, floor, 0f);
+                }
+                else
                 LrBoxAtlas(tm, tc, u, w, w, y0, towerTop);
                 // the belfry: a white box with dark louvres, a cornice, the spire
                 float bw = w * 0.82f, b0 = towerTop, b1 = towerTop + 3.4f;

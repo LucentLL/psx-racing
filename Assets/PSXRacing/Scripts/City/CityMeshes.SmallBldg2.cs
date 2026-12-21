@@ -196,7 +196,7 @@ namespace PSXRacing.City
             // ---- the reveals ----
             if (masonry >= 0)
             {
-                var mt = hm.tint; Bucket.Tint = mt;
+                var mt = keep; Bucket.Tint = mt;   // (the caller's tint: the masonry's colour)
                 HmPlain(tm, masonry, i0, p0, ws, we, dir, floor, 0f);     // left jamb faces along +dir
                 HmPlain(tm, masonry, p1, i1, ws, we, -dir, floor, 0f);    // right jamb faces -dir
                 Bucket.Tint = mt;
@@ -205,7 +205,7 @@ namespace PSXRacing.City
                 mb.Down(L(p0, we, tm), L(p1, we, tm), L(i1, we, tm), L(i0, we, tm),
                         new Vector2(0f, 0f), new Vector2(W / rp.x, 0f), new Vector2(W / rp.x, Sb2Recess / rp.y), new Vector2(0f, Sb2Recess / rp.y));
                 var st = buckets[(int)Slot.RoofFlat];
-                Bucket.Tint = keep;
+                Bucket.Tint = Sb2White;
                 st.Up(L(p0, ws, tm), L(p1, ws, tm), L(i1, ws, tm), L(i0, ws, tm),
                       new Vector2(0f, 0f), new Vector2(W / RoofFlatM, 0f), new Vector2(W / RoofFlatM, 0.02f), new Vector2(0f, 0.02f));
             }
@@ -343,6 +343,58 @@ namespace PSXRacing.City
             Sb2Trim(tm, L(eo, yE - 0.18f, tm), L(ao, R - 0.18f, tm), L(ao, R + 0.01f, tm), L(eo, yE + 0.01f, tm), N);
             Sb2Trim(tm, L(e, yE - 0.18f, tm), L(apex, R - 0.18f, tm), L(ao, R - 0.18f, tm), L(eo, yE - 0.18f, tm), Vector3.down);
             Bucket.Tint = keep;
+        }
+    
+        // =====================================================================
+        //  CHURCHES (CityMeshes.LowRise.cs LowRiseChurch): the nave's walls
+        // =====================================================================
+        /// <summary>A church nave's wall a..c in the house red brick (the owner's PBR Bricks), y0
+        /// to the eave: on a long side, tall windows set back in the brick every ~3.6 m (a
+        /// stone sill, a soldier lintel); a gable end plain (its door is the church's own).</summary>
+        static void Sb2ChurchWall(TileMeshes tm, Vector2 a, Vector2 c, float y0, float eave, Vector2 n, float floor, bool windows, Color32 tint)
+        {
+            float W = Vector2.Distance(a, c);
+            Bucket.Tint = tint;
+            float ws = floor + 1.1f, we = Mathf.Min(eave - 0.7f, ws + 3.4f);
+            int bays = Mathf.FloorToInt(W / 3.6f);
+            if (!windows || bays < 1 || we < ws + 1.5f || W < 5f) { HmPlain(tm, HmNew, a, c, y0, eave, n, floor, 0f); return; }
+            Vector2 dir = (c - a) / W;
+            float bw = W / bays, hw = Mathf.Min(0.55f, bw * 0.2f), x = 0f;
+            HmPlain(tm, HmNew, a, c, y0, ws, n, floor, 0f);
+            HmPlain(tm, HmNew, a, c, we, eave, n, floor, 0f);
+            for (int i = 0; i < bays; i++)
+            {
+                float xm = bw * (i + 0.5f), x0 = xm - hw, x1 = xm + hw;
+                Bucket.Tint = tint;
+                HmPlain(tm, HmNew, a + dir * x, a + dir * x0, ws, we, n, floor, x);
+                Sb2Window(tm, a + dir * x0, a + dir * x1, ws, we, n, HmNew, floor, false);
+                // a stone sill 5 cm out, a soldier course over the head
+                var st = buckets[(int)Slot.RoofFlat];
+                Bucket.Tint = Sb2White;
+                Vector2 s0 = a + dir * (x0 - 0.08f) + n * 0.05f, s1 = a + dir * (x1 + 0.08f) + n * 0.05f;
+                st.Wall(L(s0, 0f, tm), L(s1, 0f, tm), ws - 0.1f, ws, n, 0f, (x1 - x0) / RoofFlatM, 0f, 0.02f);
+                st.Up(L(a + dir * (x0 - 0.08f), ws, tm), L(a + dir * (x1 + 0.08f), ws, tm), L(s1, ws, tm), L(s0, ws, tm),
+                      new Vector2(0f, 0f), new Vector2(0.1f, 0f), new Vector2(0.1f, 0.01f), new Vector2(0f, 0.01f));
+                x = x1;
+            }
+            Bucket.Tint = tint;
+            HmPlain(tm, HmNew, a + dir * x, c, ws, we, n, floor, x);
+        }
+    
+        /// <summary>The pictures' helper: the church footprint (LowRise class) nearest
+        /// <paramref name="p"/> within <paramref name="r"/> m (after CityBuildings.Precompute).</summary>
+        public static bool Sb2ChurchNear(CityMap map, Vector2 p, float r, out CityMap.Footprint fp)
+        {
+            fp = null; float best = r * r;
+            for (int i = 0; i < map.footprints.Length; i++)
+            {
+                var f = map.footprints[i];
+                if (f == null) continue;
+                float d = (f.centre - p).sqrMagnitude;
+                if (d >= best || !LrInfoOf(i, out var info) || info.cls != LcChurch) continue;
+                best = d; fp = f;
+            }
+            return fp != null;
         }
     }
 }
