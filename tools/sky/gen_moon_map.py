@@ -206,6 +206,26 @@ for i in range(N):
     fresh = rng.uniform() ** 3 * (1.0 if dkm < 40 else 0.4)
     crater(la, lo, dkm, fresh)
 
+# HIGHLAND MICRO-RELIEF (MOON-2: "so they do not read as a smooth white ball at full moon"). The real
+# highlands are saturated with 20-80 km craters - each a slightly darker floor or a brighter rim, a few
+# texels at the game's mip - and that mottle is what makes a full moon's bright ground look rough.
+for i in range(1400):
+    zz = rng.uniform(0.0, 1.0); phi = rng.uniform(0, 2 * math.pi)
+    v = np.array([math.sqrt(1 - zz * zz) * math.cos(phi), math.sqrt(1 - zz * zz) * math.sin(phi), zz])
+    py, px = int((1 - v[1]) / 2 * (SIZE - 1)), int((v[0] + 1) / 2 * (SIZE - 1))
+    if mare[min(py, SIZE - 1), min(px, SIZE - 1)] > 0.25:
+        continue
+    la = math.degrees(math.asin(v[1])); lo = math.degrees(math.atan2(v[0], v[2]))
+    dkm = rng.uniform(18, 75)
+    crater(la, lo, dkm, rng.uniform() ** 2 * 0.8, floor_dark=rng.uniform(0.0, 0.25))
+# and a mottle a few texels across, in the highlands' albedo and height
+mt = rng.normal(size=(SIZE // 4, SIZE // 4)).astype(np.float32)
+mt = np.asarray(Image.fromarray(mt).resize((SIZE, SIZE), Image.BICUBIC))
+hm = rng.normal(size=(SIZE // 2, SIZE // 2)).astype(np.float32)
+hm = np.asarray(Image.fromarray(hm).resize((SIZE, SIZE), Image.BICUBIC))
+alb = alb + 0.05 * mt * (1 - mare)
+height = height + 0.012 * hm * (1 - mare)
+
 # the named ones (lat, lon, diameter km, fresh, dark floor, rays, ray length in radii)
 NAMED = [
     ("Clavius", -58.4, -14.4, 225, 0.0, 0.0, 0.0, 0), ("Ptolemaeus", -9.3, -1.9, 153, 0.0, 0.25, 0.0, 0),

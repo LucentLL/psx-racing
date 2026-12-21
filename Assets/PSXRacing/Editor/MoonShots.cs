@@ -21,6 +21,7 @@ namespace PSXRacing.EditorTools
             int oldWeather = RaceHandoff.WeatherOverride;
             RaceHandoff.WeatherOverride = -1;
             bool first = true;
+            CompileCheck();
             try
             {
                 foreach (string venue in venues)
@@ -39,25 +40,38 @@ namespace PSXRacing.EditorTools
                     MoonSky.On = false; SetDate(null);
                     Apply(night, sun);
                     Vector3 oldDir = sun != null ? -sun.transform.forward : Vector3.up;
-                    // a low new moon for the driver's eye: 27 Oct 1999 23:15, 22 degrees up in the east
-                    string drvDate = Env("PSX_MOON_DRIVE_DATE", "1999-10-27");
-                    MoonSky.On = true; SetDate(drvDate);
-                    Apply(night, sun);
-                    Vector3 newDir = MoonSky.Last.moonDir;
-                    Debug.Log("[Moon] " + venue + " drive date: " + MoonSky.Describe(MoonSky.Last));
-
                     Vector3 eye = player.transform.position + Vector3.up * 1.25f;
                     Vector3 chase = player.transform.position - player.transform.forward * 6.5f + Vector3.up * 2.2f;
-                    foreach (bool on in new[] { false, true })
-                    {
-                        MoonSky.On = on; SetDate(on ? drvDate : null);
-                        Apply(night, sun);
-                        string m = on ? "new" : "old";
-                        Shoot(cam, $"moon_{venue}_drv_tonew_{m}", eye, newDir);
-                        Shoot(cam, $"moon_{venue}_drv_toold_{m}", eye, oldDir);
-                        Shoot(cam, $"moon_{venue}_chase_tonew_{m}", chase, newDir);
-                    }
 
+                    // MOON-2's nights: a full moon high, a low amber moon, a crescent, a moonless night. Each
+                    // NEW, then OLD from the same eyes (the old moon is the same every night); a moon that is
+                    // down is looked for where the old one hung (where the photograph's painted-out disc was)
+                    var nights = new[] {
+                        ("fullhigh", "1999-12-22T23:15"), ("lowamber", AtAlt("1999-10-28", 5f)),
+                        ("crescent", Highest("1999-11-12")), ("moonless", "1999-11-08T23:15") };
+                    foreach (var (tag, date) in nights)
+                    {
+                        MoonSky.On = true; SetDate(date);
+                        Apply(night, sun);
+                        bool up = MoonSky.Last.altDeg > 0.5;
+                        Vector3 look = up ? MoonSky.Last.moonDir : oldDir;
+                        Debug.Log($"[Moon] {venue} {tag}: {MoonSky.Describe(MoonSky.Last)}  light x{(sun != null ? sun.intensity : 0f):0.000}");
+                        foreach (bool on in new[] { true, false })
+                        {
+                            MoonSky.On = on; SetDate(on ? date : null);
+                            Apply(night, sun);
+                            string m = on ? "new" : "old";
+                            Shoot(cam, $"moon_{venue}_{tag}_drv_{m}", eye, look);
+                            Shoot(cam, $"moon_{venue}_{tag}_chase_{m}", chase, look);
+                            if (tag == "fullhigh" || tag == "crescent" || tag == "lowamber")
+                            {
+                                PSXScreenshotTool.HeightOverride = 1080;
+                                try { Shoot(cam, $"moon_{venue}_{tag}_drv1080_{m}", eye, look); }
+                                finally { PSXScreenshotTool.HeightOverride = 0; }
+                            }
+                            if (on && up) Shoot(cam, $"moon_{venue}_{tag}_toold_new", eye, oldDir);
+                        }
+                    }
                     if (!first) continue;
                     first = false;
                     // the close-ups (the sky only: aimed up past the land), NEW
@@ -96,6 +110,38 @@ namespace PSXRacing.EditorTools
                 SkyModePrefs.ToolSky = -1;
             }
             Debug.Log("[Moon] Screenshots written to Screenshots\\moon_*");
+        }
+
+        /// <summary>PSX/Sky and the dynamic sky's panorama shader compiled for the PC (D3D11) and the Android
+        /// tier (GLES 3, Vulkan), every pass, vertex and fragment.</summary>
+        static void CompileCheck()
+        {
+            int bad = 0;
+            foreach (string name in new[] { "PSX/Sky", "Hidden/PSX/SkyEquirect" })
+            {
+                var sh = Shader.Find(name);
+                if (sh == null) { Debug.LogError("[Moon] compile " + name + ": NOT FOUND"); bad++; continue; }
+                var data = UnityEditor.ShaderUtil.GetShaderData(sh);
+                for (int s = 0; s < data.SubshaderCount; s++)
+                {
+                    var sub = data.GetSubshader(s);
+                    for (int p = 0; p < sub.PassCount; p++)
+                        foreach (var (plat, target) in new[] {
+                            (UnityEditor.Rendering.ShaderCompilerPlatform.D3D, UnityEditor.BuildTarget.StandaloneWindows64),
+                            (UnityEditor.Rendering.ShaderCompilerPlatform.GLES3x, UnityEditor.BuildTarget.Android),
+                            (UnityEditor.Rendering.ShaderCompilerPlatform.Vulkan, UnityEditor.BuildTarget.Android) })
+                            foreach (var st in new[] { UnityEditor.Rendering.ShaderType.Vertex, UnityEditor.Rendering.ShaderType.Fragment })
+                            {
+                                var info = sub.GetPass(p).CompileVariant(st, new string[0], plat, target);
+                                string msgs = "";
+                                foreach (var m in info.Messages)
+                                    if (m.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error) msgs += " | " + m.message + " (line " + m.line + ")";
+                                if (!info.Success) bad++;
+                                Debug.Log($"[Moon] compile {name} pass {p} {plat} {st}: {(info.Success ? "OK" : "FAILED")}{msgs}");
+                            }
+                }
+            }
+            Debug.Log("[Moon] compile check: " + (bad == 0 ? "ALL OK (PC D3D11, Android GLES3 + Vulkan)" : bad + " FAILURE(S)"));
         }
 
         static void Apply(int hour, Light sun)
