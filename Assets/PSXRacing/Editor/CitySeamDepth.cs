@@ -256,6 +256,8 @@ namespace PSXRacing.EditorTools
                             poses.Add(("drv", Eye(-pl.along * 8f + pl.low * 0.6f, 1.1f)));
                             poses.Add(("drv+0.5", Eye(-pl.along * 7.5f + pl.low * 0.6f, 1.1f)));
                             poses.Add(("walk", Eye(-pl.along * 5f + pl.low * 0.8f, 1.6f)));
+                            poses.Add(("out4", Eye(pl.low * 4f - pl.along * 2f, 1.1f)));      // (ROADS-3C) from the low side, at the edge
+                            poses.Add(("out3walk", Eye(pl.low * 3f + pl.along * 1.5f, 1.6f)));
                         }
                         else                         if (jn)
                         {

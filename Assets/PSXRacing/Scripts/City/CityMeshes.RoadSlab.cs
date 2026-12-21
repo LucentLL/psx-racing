@@ -95,10 +95,25 @@ namespace PSXRacing.City
             var probes = slabProbe;
             // the road sheets' open edges again, welded at 0.5 mm (the closing pass's 2 mm
             // weld took two sheets a millimetre apart for one: a sliver of a crack)
-            OpenEdges(skirtSheets, false, null, null, true);
+            OpenEdges(skirtSheets, false, null, null, true, PaveDepthOn);
             WeldLaps();   // (ROADS-3B) PSX_CITY_PAVEDEPTH: a 0.5-15 mm lap brought down onto the pavement past (CityMeshes.PaveDepth.cs)
             // the standing faces the closing pass laid (a piece it decided may have one, or not)
             slabFaceSegs.Clear(); slabFaceCells.Clear(); slabFaceBots.Clear();
+            // (ROADS-3C, PSX_CITY_PAVEDEPTH) the road sheets' own standing triangles too (a profile's side face): cover only where they reach the land
+            if (PaveDepthOn)
+                foreach (var fb in skirtSheets)
+                    for (int i = 0; i + 2 < fb.passT && i + 2 < fb.t.Count; i += 3)
+                    {
+                        Vector3 c0 = fb.v[fb.t[i]], c1 = fb.v[fb.t[i + 1]], c2 = fb.v[fb.t[i + 2]];
+                        var n3 = Vector3.Cross(c1 - c0, c2 - c0);
+                        if (Mathf.Abs(n3.y) > 0.3f * n3.magnitude) continue;
+                        Vector3 p = c0, q = c1; float best = PlanD2(c0, c1);
+                        if (PlanD2(c1, c2) > best) { p = c1; q = c2; best = PlanD2(c1, c2); }
+                        if (PlanD2(c0, c2) > best) { p = c0; q = c2; }
+                        slabSegBot = Mathf.Min(c0.y, Mathf.Min(c1.y, c2.y));
+                        SlabFaceSeg(p, q, Mathf.Max(c0.y, Mathf.Max(c1.y, c2.y)), new Vector2(n3.x, n3.z).normalized);
+                        slabSegBot = float.NegativeInfinity;
+                    }
             foreach (var fb in new[] { buckets[(int)Slot.Ground], buckets[(int)Slot.Pavement], buckets[(int)Slot.MedianBed], buckets[(int)Slot.Concrete], kerbBucket })
                 for (int i = fb == kerbBucket ? 0 : fb.passT - fb.passT % 3; i + 2 < fb.t.Count; i += 3)
                 {
@@ -179,7 +194,7 @@ namespace PSXRacing.City
                         var q = Vector3.Lerp(A, B, probes[k]);
                         if (roadGrid.Between(q.x - nrm.x * 0.1f, q.z - nrm.y * 0.1f, q.y - SlabMax - 0.1f, q.y - 0.05f, true) > float.NegativeInfinity) under = true;
                     }
-                if (slabProbeAt.x > -1e8f && Vector2.Distance(new Vector2(A.x + o.x, A.z + o.z), slabProbeAt) < 6f)
+                if (slabProbeAt.x > -1e8f && Vector2.Distance(new Vector2((A.x + B.x) * 0.5f + o.x, (A.z + B.z) * 0.5f + o.z), slabProbeAt) < 6f)
                     slabProbeLog?.Add($"SLAB PROBE edge ({A.x + o.x:0.00},{A.y + o.y:0.000},{A.z + o.z:0.00})-({B.x + o.x:0.00},{B.y + o.y:0.000},{B.z + o.z:0.00}) nrm ({nrm.x:0.00},{nrm.y:0.00}) bucket {bi} taken {taken} level {level} far {levelFar} lower {lower} lowest {lowest + o.y:0.000} under {under} kerb {SlabKerbAlong(A, B, A0, B0)}");
                 // A JOIN (pavement past level with it or higher) takes a face too, JoinFaceM deep:
                 // a ray through a crack between two sheets meets the face of the sheet across it
@@ -194,7 +209,7 @@ namespace PSXRacing.City
                 // (ROADS-3C, PSX_CITY_PAVEDEPTH) a face covers only if it reaches the land: a ribbon's 15 cm kerb
                 // face over a 0.5 m bank was taken as cover and the bank under it stood open (see-under)
                 int cover = faceLow || level ? SlabFaceCover(A, B, nrm, slabPd && faceLow ? lowest + 0.03f : float.PositiveInfinity) : 0;
-                if (slabProbeAt.x > -1e8f && Vector2.Distance(new Vector2(A.x + o.x, A.z + o.z), slabProbeAt) < 6f)
+                if (slabProbeAt.x > -1e8f && Vector2.Distance(new Vector2((A.x + B.x) * 0.5f + o.x, (A.z + B.z) * 0.5f + o.z), slabProbeAt) < 6f)
                     slabProbeLog?.Add($"   -> stepH {stepH:0.000} faceLow {faceLow} cover {cover}");
                 taken = cover > 0;
                 if ((faceLow || level) && cover < slabProbe.Length)
@@ -474,7 +489,7 @@ namespace PSXRacing.City
             if (slabFor != tm || tm.roads == null || roadSlots == null) return;
             // (ROADS-3, PSX_CITY_PAVEDEPTH) a face keeps its own normal, turned out: lit from the
             // side as the edge of a solid, darker than the top, never more road top (PaveDepth.cs)
-            if (PaveDepthOn) return;
+            // (ROADS-3C) the side normal is withdrawn: at 1080 lines it drew a dark line along ribbons and fans that OLD did not have
             bool any = false;
             foreach (var l in slabVerts.Values) if (l.Count > 0) { any = true; break; }
             if (!any) return;

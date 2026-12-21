@@ -502,7 +502,7 @@ namespace PSXRacing.City
         /// border, with its outward unit (away from its triangle) and the index
         /// of its bucket. Into <see cref="skirtOpen"/>; <paramref name="keepTris"/>
         /// keeps the triangles (global vertex indices) for <see cref="roadGrid"/>.</summary>
-        static void OpenEdges(List<Bucket> sheets, bool keepTris, int[] sheetV0 = null, int[] sheetT0 = null, bool fine = false)
+        static void OpenEdges(List<Bucket> sheets, bool keepTris, int[] sheetV0 = null, int[] sheetT0 = null, bool fine = false, bool lyingOnly = false)
         {
             skirtOpen.Clear();
             skirtOpenOwn.Clear();
@@ -553,6 +553,11 @@ namespace PSXRacing.City
                 {
                     int ta = t[i], tb = t[i + 1], tcv = t[i + 2];
                     if (ta < v0 || tb < v0 || tcv < v0 || ta >= v1 || tb >= v1 || tcv >= v1) continue;
+                    if (lyingOnly)   // (ROADS-3C) a standing triangle does not close a sheet's edge (it may stop short of the land)
+                    {
+                        var sv = sheets[bi].v; var tn = Vector3.Cross(sv[tb] - sv[ta], sv[tcv] - sv[ta]);
+                        if (Mathf.Abs(tn.y) < 0.3f * tn.magnitude) continue;
+                    }
                     if (keepTris) { skirtTri[skirtTriCount++] = ta + off; skirtTri[skirtTriCount++] = tb + off; skirtTri[skirtTriCount++] = tcv + off; }
                     for (int k = 0; k < 3; k++)
                     {
