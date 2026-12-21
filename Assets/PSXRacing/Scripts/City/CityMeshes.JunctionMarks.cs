@@ -191,14 +191,14 @@ namespace PSXRacing.City
                 // the approach's right edge line carried straight on, against the receiving arm's right edge
                 var rightA = MA + rA * a.inR; var rightR = R.P + rR * R.outR;
                 float offset = Mathf.Abs(Vector2.Dot(rightR - rightA, rA));
-                // DOT-2: the lanes read straight on when EITHER edge carries on (a lane added or dropped on the far side
-                // moves one edge only): the offset is the smaller of the two edges'
-                // (the through lanes only: an approach with more lanes than the far side receives has turn lanes on
-                // its left, which do not carry on)
-                int nIn = Mathf.Max(1, a.lanesIn), nThru = Mathf.Clamp(Mathf.RoundToInt(R.outW / 3.3f), 1, nIn);
-                float thruL = a.inR - (a.inR - a.inL) * nThru / nIn;
-                var leftA = MA + rA * thruL; var leftR = R.P + rR * (R.outR - R.outW);
-                offset = Mathf.Min(offset, Mathf.Abs(Vector2.Dot(leftR - leftA, rA)));
+                // DOT-2: the far side's lanes, carried back into this approach's frame: where one lane band holds the other
+                // (lanes added or dropped, turn lanes on either side) the lanes line up - no offset; else the smaller of the
+                // two edges' misalignments
+                var leftR = R.P + rR * (R.outR - R.outW);
+                float xR = Vector2.Dot(rightR - MA, rA), xL = Vector2.Dot(leftR - MA, rA);
+                if (xL > xR) { float tq = xL; xL = xR; xR = tq; }
+                bool holds = (xL >= a.inL - 0.3f && xR <= a.inR + 0.3f) || (a.inL >= xL - 0.3f && a.inR <= xR + 0.3f);
+                offset = holds ? 0f : Mathf.Min(Mathf.Abs(xL - a.inL), Mathf.Abs(xR - a.inR));
                 if (L < 2f) continue;
                 if (skew <= ExtSkewDeg && offset <= ExtOffsetM) { Dot.extSkippedNarrow++; if (log) DotLog.Add($"ext narrow: j{j.id} e{a.edge} -> e{R.edge} L {L:0} skew {skew:0} off {offset:0.0}"); continue; }
                 // the lines: each lane line between the approach's lanes and its right edge (its left edge too on a one-way)
