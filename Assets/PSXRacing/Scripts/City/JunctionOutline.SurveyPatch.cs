@@ -541,6 +541,29 @@ namespace PSXRacing.City
             try { ok = JunctionOutline.Refill(res, ring, holes); } finally { JunctionOutline.Lean = false; JunctionOutline.LeanFloorM = 1f; SpFillMs += swf.Elapsed.TotalMilliseconds; }
             if (!ok) { why = "the patch's outline crosses itself or does not fill"; return null; }
             if (res.holes.Count != holes.Count) { why = "a grass island the fill does not hold"; return null; }
+            // (PATCH-3) paved land (a lot, its entrance or apron) within 2.5 m outside a free edge: the old builder keeps it (the rule
+            // junctions' test; n1268, n17635, n10426: gaps and laps between the patch and a lot's paving)
+            if (JoPavedBeside(map, res, origin)) { why = "paved land (a lot, its entrance) against the patch's edge"; return null; }
+            // (PATCH-3) another road's ribbon (not an arm of this node) crossing the patch: its quads are masked by their centres and
+            // leave grass triangles at the patch's edge (n5267)
+            {
+                var lo = origin + res.outline[0]; var hi = lo; foreach (var q in res.outline) { lo = Vector2.Min(lo, q + origin); hi = Vector2.Max(hi, q + origin); }
+                var segs = new HashSet<int>(); map.EdgeSegsInRect(lo, hi, segs);
+                var armSet = new HashSet<int>(); foreach (var a in arms) armSet.Add(a.id);
+                foreach (int packed in segs)
+                {
+                    int ei = packed >> 12; if (armSet.Contains(ei)) continue;
+                    var e = map.edges[ei]; if (e.tunnel || e.bridge) continue;
+                    bool hit = false;
+                    for (float s = 0f; s <= e.length && !hit; s += 1f)
+                    {
+                        var q = e.PointAt(s) - origin;
+                        if (q.x < lo.x - origin.x || q.x > hi.x - origin.x || q.y < lo.y - origin.y || q.y > hi.y - origin.y) continue;
+                        hit = JunctionOutline.InPoly(res.outline, q);
+                    }
+                    if (hit) { why = "another road's ribbon crosses the patch"; return null; }
+                }
+            }
             var bt = new JunctionSurfaces.Built { name = "survey n" + n, rule = true, survey = true, surveyKind = tr.kind, ownerNode = n, origin = origin, res = res, mainNode = n };
             bt.nodes.Add(n);
             float widest = 0f;
