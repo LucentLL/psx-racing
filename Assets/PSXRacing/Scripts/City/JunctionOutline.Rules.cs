@@ -203,6 +203,10 @@ namespace PSXRacing.City
             if (r.tris.Count < 3 || r.ringOuter.Count < 3) { why = "no fill"; return null; }
             for (int i = 0; i < r.arms.Count; i++) if (Mathf.Abs(r.sR[i] - r.sL[i]) > 0.05f) { why = "a skew row"; return null; }
             if (r.holes.Count > 0) { why = "an island"; return null; }
+            // (ROADS-2B) PAVED LAND BESIDE ITS KERB: a parking lot, a lot's entrance or its apron within 2.5 m outside a
+            // free edge of the outline - a kerb and walk there would close the entrance or lie on the lot's pavement (the
+            // census's raised-in-road and the walks laid across driveways): the old builder keeps the node
+            if (JoPavedBeside(map, r, origin)) { why = "paved land (a lot, its entrance, a paved frontage) against its kerb"; return null; }
             var b = new JunctionSurfaces.Built { name = "rule n" + n, rule = true, ownerNode = n, origin = origin, res = r, mainNode = n };
             b.nodes.Add(n);
             float widest = 0f;
@@ -243,6 +247,106 @@ namespace PSXRacing.City
             int fresh = 0; float wide = -1f; Surface ws = Surface.AsphaltOld;
             foreach (var a in arms) { var e = map.edges[a.id]; var s = SurfaceOf(e, false); if (s == Surface.AsphaltNew) fresh++; if (e.width > wide) { wide = e.width; ws = s; } }
             return fresh * 2 > arms.Count ? Surface.AsphaltNew : fresh * 2 < arms.Count ? Surface.AsphaltOld : ws;
+        }
+
+        static bool JoPavedBeside(CityMap map, JunctionOutline.Result r, Vector2 origin)
+        {
+            var o = r.ringOuter; int m = o.Count;
+            bool OnRow(Vector2 a, Vector2 b)
+            {
+                for (int i = 0; i < r.rowR.Length; i++)
+                {
+                    var p = r.rowR[i]; var d = r.rowL[i] - p; float l2 = d.sqrMagnitude; if (l2 < 1e-6f) continue;
+                    var mid = 0.5f * (a + b); float t = Vector2.Dot(mid - p, d) / l2;
+                    if (t > -0.01f && t < 1.01f && (p + d * t - mid).sqrMagnitude < 1e-4f) return true;
+                }
+                return false;
+            }
+            for (int i = 0; i < m; i++)
+            {
+                var a = o[i]; var b = o[(i + 1) % m]; var ab = b - a; float len = ab.magnitude;
+                if (len < 1e-3f || OnRow(a, b)) continue;
+                var outw = new Vector2(ab.y, -ab.x) / len;   // anticlockwise ring: the land on the right
+                int k = Mathf.Max(1, Mathf.CeilToInt(len));
+                for (int q = 0; q <= k; q++)
+                    foreach (float off in JoProbeOut)
+                    {
+                        var w = a + ab * ((float)q / k) + outw * off + origin;
+                        if (LotEntWideAt(map, w.x, w.y) || ApronAt(map, w.x, w.y) || InLot(map, w) || PavedAt(map, w.x, w.y)) return true;
+                    }
+            }
+            return false;
+        }
+        static readonly float[] JoProbeOut = { 1.0f, 2.5f };
+        static bool InLot(CityMap map, Vector2 w)
+        {
+            var l = LotsInTile(map, Mathf.FloorToInt(w.x / TileSize), Mathf.FloorToInt(w.y / TileSize));
+            if (l == null) return false;
+            foreach (int li in l)
+            {
+                var lot = map.lots[li];
+                if (w.x < lot.box.x || w.x > lot.box.z || w.y < lot.box.y || w.y > lot.box.w) continue;
+                if (JunctionOutline.InPoly(new List<Vector2>(lot.ring), w)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>(ROADS-2B) The furniture's mask: a rule junction's pavement and its kerb returns (0.5 m out) are road -
+        /// no signal, sign, pole, lamp or tree stands there (RoadsideOccupancy.Build).</summary>
+        public static void JoMarkOccupancy(RoadsideOccupancy o, int tx, int tz)
+        {
+            if (!JOutlineOn) return;
+            var min = new Vector2(tx * TileSize, tz * TileSize) - Vector2.one * 20f; var max = min + Vector2.one * (TileSize + 40f);
+            foreach (var b in JunctionSurfaces.All)
+            {
+                if (!b.rule || !b.Solved) continue;
+                var lo = b.min + b.origin; var hi = b.max + b.origin;
+                if (hi.x < min.x || lo.x > max.x || hi.y < min.y || lo.y > max.y) continue;
+                var poly = new Vector2[b.res.outline.Count];
+                for (int i = 0; i < poly.Length; i++) poly[i] = b.res.outline[i] + b.origin;
+                o.MarkPolygon(poly, 0.5f, RoadsideOccupancy.Pavement);
+                JoMarked++;
+            }
+        }
+        public static int JoMarked, JoStandTiles; public static readonly int[] JoStand = new int[3];
+        /// <summary>(ROADS-2B) What stands in a rule junction's pavement or on its kerb (0.3 m out): the tile's lamps, props
+        /// and street trees, counted (logged every 200 tiles, cumulative).</summary>
+        static void JoCountStanding(TileMeshes tm, Vector2 min, Vector2 max)
+        {
+            if (!JOutlineOn) return;
+            var near = new List<JunctionSurfaces.Built>();
+            foreach (var b in JunctionSurfaces.All)
+            {
+                if (!b.rule || !b.Solved) continue;
+                var lo = b.min + b.origin; var hi = b.max + b.origin;
+                if (hi.x < min.x - 5f || lo.x > max.x + 5f || hi.y < min.y - 5f || lo.y > max.y + 5f) continue;
+                near.Add(b);
+            }
+            bool In(Vector3 local)
+            {
+                var w = new Vector2(local.x + tm.origin.x, local.z + tm.origin.z);
+                foreach (var b in near)
+                {
+                    var p = w - b.origin;
+                    if (p.x < b.min.x - 0.3f || p.x > b.max.x + 0.3f || p.y < b.min.y - 0.3f || p.y > b.max.y + 0.3f) continue;
+                    if (JunctionOutline.InPoly(b.res.outline, p)) return true;
+                    var o = b.res.outline;
+                    for (int i = 0; i < o.Count; i++)
+                    {
+                        var a = o[i]; var ab = o[(i + 1) % o.Count] - a; float l2 = ab.sqrMagnitude;
+                        float t = l2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(p - a, ab) / l2) : 0f;
+                        if ((a + ab * t - p).sqrMagnitude < 0.09f) return true;
+                    }
+                }
+                return false;
+            }
+            if (near.Count > 0)
+            {
+                foreach (var l in tm.lamps) if (In(l.foot)) JoStand[0]++;
+                foreach (var pr in tm.props) if (In(pr.pos)) JoStand[1]++;
+                foreach (var st in tm.streetTrees) if (In(st.foot)) JoStand[2]++;
+            }
+            if (++JoStandTiles % 200 == 0) Debug.Log($"[JOutline] standing in a rule junction's pavement or on its kerb after {JoStandTiles} tiles: lamps {JoStand[0]}, props {JoStand[1]}, street trees {JoStand[2]}");
         }
 
         /// <summary>(PSX_JO_LOG=1) Which ribbon a corner walk's probe landed on (CornerWalkOf's reason 7).</summary>

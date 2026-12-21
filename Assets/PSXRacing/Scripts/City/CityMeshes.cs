@@ -2564,6 +2564,7 @@ namespace PSXRacing.City
                     stepItem = 8;
                     BakeCollider(cm);
                 }
+            JoCountStanding(tm, min, max);   // (ROADS-2B) what stands in a rule junction's pavement
             // city perf round 1: each mesh sent to the GPU a step each (CityMeshes.PreUpload)
             if (PreUpload && Application.isPlaying)
                 foreach (var um in new[] { tm.ground, tm.roads, tm.buildings, tm.water, tm.structure, tm.barriers, tm.guardrails, tm.kerbs, tm.lampPosts, tm.banks, tm.medianPlants, tm.noiseWalls, tm.rail })
