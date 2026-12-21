@@ -27,6 +27,8 @@ namespace PSXRacing.EditorTools
         static Camera cam;
         static GameObject car;
         static Light sun;
+        static FarForestShots.Scene stage;      // a mountain stage as the PC build draws it (mesh forest, far land), or null
+        static string dress = "";
 
         public static void Capture()
         {
@@ -36,6 +38,15 @@ namespace PSXRacing.EditorTools
             int oldWeather = RaceHandoff.WeatherOverride;
             RaceHandoff.WeatherOverride = -1;
             bool first = true;
+            // THE PC LOOK (FLEET56 "PC LOOK"): PSX_PROFILE=PC, PSX_HD=1, PSX_PC_CONTENT=1 in the environment; the HD
+            // sets imported here if this sandbox has none
+            if (TextureHD.Want && Resources.Load<TextureHDMap>(TextureHDMap.ResourcePath) == null)
+            {
+                string err = TextureHDTool.Import(out int sets);
+                TextureHD.ResetMap();
+                Debug.Log("[Moon] HD sets imported: " + sets + (err != null ? " ERROR " + err : ""));
+            }
+            Debug.Log($"[Moon] tier: profile PC {PlatformProfile.PC}, HD wanted {TextureHD.Want}, target {UnityEditor.EditorUserBuildSettings.activeBuildTarget}, {SystemInfo.graphicsDeviceName}");
             if (!quick) CompileCheck();
             try
             {
@@ -45,7 +56,14 @@ namespace PSXRacing.EditorTools
                     {
                         var def = System.Array.Find(TrackCatalog.All, d => d.id == venue);
                         if (def == null) { Debug.LogError("[Moon] no venue " + venue); continue; }
-                        if (!PSXScreenshotTool.Open(def, out cam, out car)) continue;
+                        stage = null; dress = "";
+                        if (venue == "Charlotte") { if (!PSXScreenshotTool.Open(def, out cam, out car)) continue; }
+                        else
+                        {
+                            stage = FarForestShots.Open(venue);
+                            if (stage == null) { Debug.LogError("[Moon] stage did not open: " + venue); continue; }
+                            cam = stage.cam; car = stage.player;
+                        }
                         sun = NightLookShots.FindSun();
                         foreach (var c in Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include)) c.enabled = false;
                         CarReflections.Off();
@@ -53,7 +71,8 @@ namespace PSXRacing.EditorTools
                         var w = Seasons.Now;
                         w.fog = false; w.sky = SkyKind.Clear; w.precip = PrecipKind.None; w.precipRate = 0f;
                         Seasons.Forced = w;
-                        Debug.Log($"[Moon] {venue}: {SystemInfo.graphicsDeviceName}, weather {Seasons.CurrentWeather}, city {(Object.FindAnyObjectByType<CityWorld>() != null)}");
+                        Dress("fall");
+                        Debug.Log($"[Moon] {venue}: weather {Seasons.CurrentWeather}, city {(Object.FindAnyObjectByType<CityWorld>() != null)}, mesh forest {(stage != null && stage.forest != null)}, far plane {cam.farClipPlane:0} m");
                         Venue(venue, quick);
                         if (first && !quick) { first = false; CloseUps(); }
                     }
@@ -108,6 +127,7 @@ namespace PSXRacing.EditorTools
             if (city) cases.RemoveAll(c => c.tag == "half" || c.tag == "sunsetcres" || c.tag == "dawncres");
             foreach (var c in cases)
             {
+                Dress(c.date.CompareTo("1999-12-01") >= 0 ? "winter" : "fall");
                 MoonSky.On = true; SetDate(c.date); Apply(c.hour);
                 var s = MoonSky.Last;
                 Debug.Log($"[Moon] {venue} {c.tag} {TimeOfDay.At(c.hour).name}: {MoonSky.Describe(s)}  light x{(sun != null ? sun.intensity : 0f):0.0000}");
@@ -148,6 +168,23 @@ namespace PSXRacing.EditorTools
                     finally { SkyModePrefs.ToolSky = 0; MoonSky.On = true; }
                 }
             }
+        }
+
+        /// <summary>The stage's season (its trees), clear weather. The city keeps its own.</summary>
+        static void Dress(string d)
+        {
+            if (stage == null || d == dress) return;
+            dress = d;
+            FarForestShots.Condition(stage, d, "night", cam.transform.position);
+            FoliageLook.Dressed(); FoliageLook.On = false; FoliageLook.On = true; FarCrowns.Sync();
+        }
+
+        /// <summary>What the PC build draws from this eye that no scene object carries: the far plane and the mesh forest.</summary>
+        static void DrawStage()
+        {
+            if (stage == null) return;
+            if (stage.sc != null) stage.sc.Configure(cam);
+            if (stage.forest != null) stage.forest.DrawNow(cam);
         }
 
         // ---- a place on the road that looks at the moon ---------------------------------------
@@ -283,8 +320,10 @@ namespace PSXRacing.EditorTools
                 Shader.SetGlobalVector("_PSXMoonNorth", new Vector4(0f, 1f, 0f, 0f));                // no glow
                 Shader.SetGlobalVector("_PSXMoonCol", new Vector4(1f, 1f, 1f, 0f));
                 Shader.SetGlobalVector("_PSXMoonPos", new Vector4(moon.x, moon.y, moon.z, 1f));
+                DrawStage();
                 var a = Read(cam, probe);
                 Shader.SetGlobalVector("_PSXMoonPos", new Vector4(moon.x, moon.y, moon.z, 0f));
+                DrawStage();
                 var b = Read(cam, probe);
                 int n = 0;
                 for (int k = 0; k < a.Length; k++)
@@ -347,7 +386,8 @@ namespace PSXRacing.EditorTools
         static void Shot(string name, Vector3 eye, Quaternion look, float fov, int lines, int hour)
         {
             cam.transform.SetPositionAndRotation(eye, look);
-            cam.fieldOfView = fov; cam.ResetProjectionMatrix();
+            cam.fieldOfView = fov; cam.aspect = 16f / 9f; cam.ResetProjectionMatrix();
+            DrawStage();
             CarLights.PushGlobals();
             StreetLights.Push(eye, look * Vector3.forward);
             WetReflections.PreviewSet(cam, 1);
@@ -364,7 +404,7 @@ namespace PSXRacing.EditorTools
                 Vector3 vp = cam.WorldToViewportPoint(eye + d * 100f);
                 at = $" moon at {vp.x:0.0000} {1f - vp.y:0.0000} {(vp.z > 0f ? "front" : "behind")} radius {MoonSky.ShownRadiusDeg(MoonSky.Last) / fov:0.0000} of the height";
             }
-            Debug.Log($"[Moon] FRAME {name}.png {lines} lines, eye {eye}, pitch {Mathf.DeltaAngle(0f, look.eulerAngles.x):0.0}, fov {fov:0}, lamps {CarLights.PushedCount}, street {StreetLights.PushedCount}{at}");
+            Debug.Log($"[Moon] FRAME {name}.png {lines} lines, eye {eye}, pitch {Mathf.DeltaAngle(0f, look.eulerAngles.x):0.0}, fov {fov:0}, lamps {CarLights.PushedCount}, street {StreetLights.PushedCount}, HD materials {TextureHD.Applied}{at}");
             cam.ResetAspect();
         }
 
