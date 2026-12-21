@@ -104,7 +104,9 @@ sampler2D _CameraOpaqueTexture;        // URP's copy of the frame after the sky 
 #define HD_FOAM_COLOR      float3(0.80, 0.83, 0.82)
 #define HD_SURF_DEPTH_M    3.6      // the open sea's swell breaks shoreward of this depth (the coast
                                     //   bakes keep the seabed 4 m down: this is their whole shelf)
-#define HD_FOAM_OPEN       2.5      // on the open coast the shore foam reaches this many times further
+#define HD_SWASH_UP_M      0.14     // (water-1221) the open coast's sheet runs up the beach this high on each swash
+#define HD_SWASH_BAND_M    1.2      //   ...over the vertices within this depth of the waterline
+#define HD_FOAM_OPEN       2.5     // on the open coast the shore foam reaches this many times further
 #define HD_SKY_LOD_CALM    0.6
 #define HD_SKY_LOD_ROUGH   3.0
 #define HD_SPEC_CALM       1400.0   // sun/moon highlight power on glassy water...
@@ -211,6 +213,14 @@ v2f_hd vertHD(appdata_hd v)
     float still = 1.0 - saturate(length(flow) * 2.0);
     Gerstner(wpos.xz, Rot(wd, 0.9), RIPPLE_A * saturate(depthM) * still * saturate(_OceanWaves), RIPPLE_L, 0.3, t, disp, slope);
     float crest = ocean > 0.001 ? saturate(disp.y / max(dot(SWELL_A, float3(1, 1, 1)) * ocean, 1e-3)) : 0.0;
+    // SWASH RUN-UP (water-1221, the beach): on the open coast the sheet itself runs up the sand and back on the
+    // swash period, so the surf line (the foam keys on the land's edge through it) travels over the beach instead
+    // of sitting at one height round the island
+    if (_OceanWaves > 0.5 && open > 0.05)
+    {
+        float swU = sin(t * (6.2831853 / FOAM_SWASH_S) + wpos.x * 0.05 + wpos.z * 0.03);
+        disp.y += HD_SWASH_UP_M * saturate(open * 2.0) * (0.5 + 0.5 * swU) * saturate(1.0 - abs(depthM) / HD_SWASH_BAND_M);
+    }
     wpos += disp;
     float4 clipPos = mul(UNITY_MATRIX_VP, float4(wpos, 1.0));
     if (_PSXSnap > 0.5 && clipPos.w > 0.0)
