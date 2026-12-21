@@ -324,6 +324,14 @@ namespace PSXRacing.City
                 // one carriageway into the node and one out of it, side by side: the two halves of a divided road (a split or a
                 // merge of one-ways, both the same way, is a fork and stays)
                 bool divided = ea.oneway && eb.oneway && ((ea.b == n) != (eb.b == n));
+                // ...except where a two-way road BECOMES divided (three arms: the two-way one opposite the pair): there the
+                // carriageways do share one pavement up to the median's nose (n9953, n12663, n7329, n8760)
+                if (divided && na == 3)
+                {
+                    var ec = map.edges[arms[(i + 2) % na].id];
+                    var mid = (OutDir(ea, n) + OutDir(eb, n)).normalized;
+                    if (!ec.oneway && Vector2.Dot(OutDir(ec, n), mid) < -0.7f) divided = false;
+                }
                 if (divided) { why = "a divided road's two carriageways share the pavement inside the disc"; return null; }
             }
             for (int i = 0; i < na; i++) System.Array.Clear(clr[i], 0, clr[i].Length);
