@@ -90,6 +90,14 @@ namespace PSXRacing.City
             SurveyLotStats.comM2 = SurveyLotStats.drvM2 = 0f;
             if (!SurveyLotsOn) { SurveyLotStats.report = "off"; return; }
             string path = SurveyLotPlanPath();
+            // a player never holds the plan (the county's outlines stay out of it): its tiles come from the bake with the
+            // lots in them, and what it plants itself reads the paved mask (below). Said once in the log, not a warning
+            if (!Application.isEditor && !File.Exists(path))
+            {
+                SurveyLotStats.report = "in the baked tiles";
+                Debug.Log("[SurveyLots] surveyed driveways and lots are in the baked tiles; live trees read the paved mask");
+                return;
+            }
             if (!File.Exists(path))
             {
                 SurveyLotStats.report = "no plan";
