@@ -30,7 +30,7 @@ namespace PSXRacing.City
         /// <summary>DOT-1 tallies (the junction furniture of the tiles built since the last reset).</summary>
         public struct DotTally
         {
-            public int bars, barsNoSign, extJunctions, extLines, extDashes, extNoArm, extOffPave, extSkippedNarrow, ladders, twoLines;
+            public int bars, barsNoSign, extJunctions, extLines, extDashes, extNoArm, extOffPave, extSkippedNarrow, extNotMain, ladders, twoLines;
             public float extM;
         }
         public static DotTally Dot;
@@ -72,7 +72,7 @@ namespace PSXRacing.City
 
         // ---- 5: dotted extension lines through a wide junction -------------------------
 
-        public const float ExtWideM = 25f, ExtSkewDeg = 20f, ExtOffsetM = 1.5f;
+        public const float ExtWideM = 25f, ExtSkewDeg = 20f, ExtOffsetM = 2.0f;
         const float ExtDash = 0.6f, ExtGap = 1.2f, ExtHalfW = 0.075f;
         static readonly HashSet<int> dotNear = new HashSet<int>();
 
@@ -140,10 +140,21 @@ namespace PSXRacing.City
             bool log = DotWatch != null ? DotWatch.Contains(j.id) : DotLog.Count < 400;
             float cosMin = Mathf.Cos(40f * Mathf.Deg2Rad);
             bool any = false;
+            // the through movement of the junction's main street only (its best class, then lanes): two streets' lines
+            // crossing in the box read as a grid, not as lanes
+            string main = null; int mainCls = -1, mainLanes = -1;
+            foreach (var a in j.approaches)
+            {
+                var e = map.edges[a.edge];
+                if (string.IsNullOrEmpty(e.name)) continue;
+                if (e.cls > mainCls || (e.cls == mainCls && a.lanesIn > mainLanes)) { main = e.name; mainCls = e.cls; mainLanes = a.lanesIn; }
+            }
             foreach (var a in j.approaches)
             {
                 if (!j.signal && a.ctl != 2) continue;
                 var e = map.edges[a.edge];
+                if (!j.signal && e.cls < 2) continue;                       // a local STOP junction: no guide lines
+                if (main == null || e.name != main) { Dot.extNotMain++; continue; }
                 bool atB = e.b == a.node;
                 float sMouth = atB ? e.length - trims.TrimAt(e, a.node) : trims.TrimAt(e, a.node);
                 var MA = e.PointAt(sMouth); var rA = a.Right;
@@ -157,6 +168,7 @@ namespace PSXRacing.City
                 }
                 if (best < 0) { Dot.extNoArm++; if (log) DotLog.Add($"ext no arm ahead: j{j.id} e{a.edge}"); continue; }
                 var R = dotArms[best];
+                if (map.edges[R.edge].name != main) { Dot.extNotMain++; if (log) DotLog.Add($"ext not the main street ahead: j{j.id} e{a.edge} -> e{R.edge}"); continue; }
                 var rR = new Vector2(R.d.y, -R.d.x);
                 float L = Vector2.Dot(R.P - MA, a.u);
                 float skew = Mathf.Acos(Mathf.Clamp(bestCos, -1f, 1f)) * Mathf.Rad2Deg;
