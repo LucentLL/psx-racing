@@ -59,6 +59,8 @@ namespace PSXRacing
         public static Vector4 RoofSnow = new Vector4(0.95f, 0.30f, 0.70f, 0.92f);
         /// <summary>Charlotte's roof materials (CityWorld.MatFor marks them): they carry snow in the snow dress.</summary>
         public static void MarkRoof(Material m) { if (m != null) roofs.Add(m); }
+        static bool IsStageRoof(string n) =>
+            n.EndsWith("TownShingle") || n.EndsWith("TownTileRed") || n.EndsWith("TownMetalGreen") || n.EndsWith("TownMetalRed") || n.EndsWith("TownMetalGrey");
         static readonly HashSet<Material> notTurf = new HashSet<Material>();   // (a material's texture never changes to the turf at runtime)
 
         static bool Ensure()
@@ -111,6 +113,9 @@ namespace PSXRacing
         {
             if (m == null || !live || dress != Seasons.DressSnow || mine.Contains(m)) return m;
             if (made.TryGetValue(m, out var hd) && hd != null) return hd;
+            // (round 3) the mountain stages' town roofs (PSXRacingBuilder.StageTown's roof materials, by their names: the
+            // town builders are other branches' files, so the season dress finds them here, without touching theirs)
+            if (!notTurf.Contains(m) && IsStageRoof(m.name)) roofs.Add(m);
             if (roofs.Contains(m) && m.HasProperty("_LeafSnow"))
             {
                 // ROOFS: the snow load on what faces the sky (PSX/Lit's _LeafSnow term, worn with SNOW ON THE
