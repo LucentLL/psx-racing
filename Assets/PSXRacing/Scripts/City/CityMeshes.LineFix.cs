@@ -155,7 +155,7 @@ namespace PSXRacing.City
         /// section: it keeps its curbs and no edge line, and an unmarked street paints no lines anyway.</summary>
         static int LfNoEdge(CityMap map, CityMap.Edge e, int noEdge)
         {
-            if (!LineFixOn || noEdge == 0 || map == null) return noEdge;
+            if (!LineFixOn || !lineFixEdgeEnv || noEdge == 0 || map == null) return noEdge;
             if (SurveyRuralForTools(map, e)) { LineFixRuralEdges++; return 0; }
             return noEdge;
         }
@@ -179,9 +179,11 @@ namespace PSXRacing.City
         /// switch, where the road before the node paints that edge line, the spans up to the first curbed section (and from
         /// the last one to the far node, likewise) keep it. Mid-edge gaps in a curb take no line.</summary>
         static int lfSpan = -1;
+        /// <summary>PSX_CITY_LINEFIX_EDGE=0: parts 7 and 8 (edge lines by the built curb) out.</summary>
+        public static bool lineFixEdgeEnv = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEFIX_EDGE") != "0";
         static int LfCurbStart(CityMap.Edge e, int noEdge)
         {
-            if (walkEdgeNow != e.index || lfSpan < 1 || lfSpan >= sections.Count) return noEdge;
+            if (!lineFixEdgeEnv || walkEdgeNow != e.index || lfSpan < 1 || lfSpan >= sections.Count) return noEdge;
             var map = CityMap.Get(); if (map == null) return noEdge;
             int n = sections.Count;
             for (int bit = 1; bit <= 2; bit <<= 1)
