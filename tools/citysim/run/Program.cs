@@ -42,7 +42,7 @@ namespace CitySim
             var w = Stopwatch.StartNew(); int code;
             switch (cmd)
             {
-                case "run": { int nw = int.Parse(Opt("workers", "0")); Farm.TapWanted = Opt("method", "").EndsWith(".RunLineGate"); code = nw > 1 ? Farm.Main(nw, () => RunMethod(Opt("method"))) : RunMethod(Opt("method")); break; }
+                case "run": { int nw = int.Parse(Opt("workers", "0")); Farm.TapWanted = Opt("method", "").EndsWith(".RunLineGate"); code = nw > 1 ? Farm.Run(nw, () => RunMethod(Opt("method"))) : RunMethod(Opt("method")); break; }
                 case "tiles": return Farm.Worker(Opt("list"), Opt("part"), Opt("tap") == "1");
                 case "identity": code = Jobs.Identity(Opt("out"), Opt("tiles"), int.Parse(Opt("n", "300")), Opt("part"), Opt("style", "bits")); break;
                 default: Console.WriteLine("citysim run -method Namespace.Class.Method | identity -out file [-n 300] [-tiles file] [-part k/n] [-style bits|truth]"); return 2;

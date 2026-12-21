@@ -19,7 +19,7 @@ namespace CitySim
     {
         const int Block = 8, Ahead = 24;
 
-        public static int Main(int workers, Func<int> job)
+        public static int Run(int workers, Func<int> job)
         {
             var want = new List<(int x, int z)>(); int withBuildings = 0;
             Hook.Serve = (m, t, b, x, z) => { want.Add((x, z)); if (b is System.Collections.IDictionary d && d.Count > 0) withBuildings++; return null; };
