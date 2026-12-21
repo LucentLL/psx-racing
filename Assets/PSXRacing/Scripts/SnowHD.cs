@@ -116,7 +116,12 @@ namespace PSXRacing
                 deepBlend = value;
                 foreach (var kv in made)
                     if (kv.Value != null && kv.Key != null && !roofs.Contains(kv.Key) && deepBC != null)
-                    { if (value) kv.Value.EnableKeyword("PSX_GROUNDBLEND"); else kv.Value.DisableKeyword("PSX_GROUNDBLEND"); }
+                    {
+                        // (fleet 5.6: the keyword carries all of the snow's code now, so the bench takes the patches' cover to
+                        // nothing instead: no pixel reads the second texture)
+                        var p = kv.Value.GetVector("_BlendParams");
+                        kv.Value.SetVector("_BlendParams", new Vector4(p.x, p.y, value ? Mathf.Abs(p.z) : -Mathf.Abs(p.z), p.w));
+                    }
             }
         }
         static bool deepBlend = true;

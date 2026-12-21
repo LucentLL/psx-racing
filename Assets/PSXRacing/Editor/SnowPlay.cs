@@ -43,6 +43,7 @@ namespace PSXRacing.EditorTools
         {
             if (File.Exists(OutFile)) File.Delete(OutFile);
             Say($"SNOW PLAY {DateTime.Now:yyyy-MM-dd HH:mm:ss}; muted {(Environment.CommandLine.Contains("-psx-mute") ? "yes" : "NO")}; PC profile {PlatformProfile.PC}; {SystemInfo.graphicsDeviceName} {SystemInfo.graphicsDeviceType}");
+            TexturePrefs.Enhanced = true;   // (PC_LOOK, EYES 12-21: the owner's tier; the rest of it is the environment's)
             done = false;
             hardUntil = EditorApplication.timeSinceStartup + 60.0 * float.Parse(Env("PSX_SNOWPLAY_MAXMIN", "45"), CultureInfo.InvariantCulture);
             EditorApplication.update += Watchdog;
@@ -76,7 +77,7 @@ namespace PSXRacing.EditorTools
             RaceHandoff.TimeOfDayIndex = TimeOfDay.Noon;
             RaceHandoff.StartFuelPct = 100f;
             var cars = CarCatalog.All;
-            RaceHandoff.CarSpecId = cars[Mathf.Clamp(20, 0, cars.Count - 1)].id;
+            RaceHandoff.CarSpecId = CarCatalog.Get("sileighty__98") != null ? "sileighty__98" : cars[Mathf.Clamp(20, 0, cars.Count - 1)].id;   // one of the owner's cars, with its HD sheet
             // the first noon, Dec - Feb 1999-2008, with 3 cm or more lying, nothing falling and no fog
             int day = 0;
             int d0 = LifeRules.DayNumber(new DateTime(1999, 12, 1)), d1 = LifeRules.DayNumber(new DateTime(2008, 3, 1));
@@ -118,7 +119,9 @@ namespace PSXRacing.EditorTools
         void LateUpdate()
         {
             var cam = Camera.main;
-            if (!on || cam == null) return;
+            if (cam == null) return;
+            cam.aspect = 16f / 9f;   // (batch mode's window is 4:3: the forest would be culled to a narrower view than the picture's)
+            if (!on) return;
             cam.transform.SetPositionAndRotation(pos, rot);
             if (fov > 1f) cam.fieldOfView = fov;
         }
@@ -132,6 +135,7 @@ namespace PSXRacing.EditorTools
         static readonly CultureInfo I = CultureInfo.InvariantCulture;
         SnowPlayRig rig;
         Action late; int lateWait;
+        string shots;
         CarController car;
         Rigidbody body;
 
@@ -156,7 +160,9 @@ namespace PSXRacing.EditorTools
             DontDestroyOnLoad(gameObject);
             QualitySettings.vSyncCount = 0; Time.captureFramerate = 30;
             rig = gameObject.AddComponent<SnowPlayRig>();
-            PSXScreenshotTool.HeightOverride = 1080;
+            shots = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Screenshots"); Directory.CreateDirectory(shots);
+            string ao = CarDotsShots.PlayerAO.Set(true);   // the player's occlusion (PlatformProfile.ApplyAO stops in the editor)
+            Say("occlusion as the player's: " + (string.IsNullOrEmpty(ao) ? "set" : ao.Trim().Replace("\n", " ")));
             var ids = SnowPlay.Ids;
             for (int k = 0; k < ids.Length; k++)
             {
@@ -179,7 +185,7 @@ namespace PSXRacing.EditorTools
                 }
             }
             SnowPlay.done = true;
-            PSXScreenshotTool.HeightOverride = 0;
+            CarDotsShots.PlayerAO.Restore();
             Time.captureFramerate = 0;
             EditorApplication.ExitPlaymode();
         }
@@ -207,6 +213,8 @@ namespace PSXRacing.EditorTools
                 while (RaceManager.Instance.State == RaceManager.RaceState.Countdown && Time.realtimeSinceStartup < until) yield return null;
             }
             for (int i = 0; i < 20; i++) yield return null;
+            int st = PSXTexDecode.StampAll();
+            Say($"tier: profile {(PlatformProfile.PC ? "PC" : "WEB (!)")}, HD textures {(TextureHD.Want ? "ON" : "OFF (!)")} {TextureHD.SetCount} sets, live on {TextureHD.Applied} materials, enhanced {TextureTier.WantEnhanced}, HD car {(CarHD.Want ? "ON" : "OFF (!)")} {CarHD.Loaded} sheets, target {EditorUserBuildSettings.activeBuildTarget}, {st} materials stamped, car {RaceHandoff.CarSpecId}");
             Say($"{id}: ready {DateTime.Now:HH:mm:ss}, dress {SeasonDress.AppliedDress}, snow cover {Shader.GetGlobalFloat("_PSXSnowCover")}, HD twins {SnowHD.Count}, built {(SnowHD.Built ?? "STAGED")}, mesh trees {MeshForest.MeshTreesOn}");
             if (city) yield return CityPlaces(); else yield return StagePlaces(id);
         }
@@ -334,6 +342,7 @@ namespace PSXRacing.EditorTools
                 // the streamed trees: every tile's fit done
                 var mt = CityMeshTrees.Instance;
                 while (Time.realtimeSinceStartup - t0 < 150f && (CityMeshTrees.Instance == null || CityMeshTrees.Instance.JobsPending > 0)) yield return null;
+                PSXTexDecode.StampAll();   // (the new tiles' materials into the tier)
                 yield return Stand(pos, fwd, 0f);
                 mt = CityMeshTrees.Instance;
                 Say($"  {n}: {street}, ready after {Time.realtimeSinceStartup - t0:0} s, mesh trees {(mt == null ? "none (cards)" : mt.JobsPending + " tiles pending, " + (mt.Forest != null ? mt.Forest.PoolUsed : 0) + " slots")}, HD twins {SnowHD.Count}");
@@ -426,7 +435,16 @@ namespace PSXRacing.EditorTools
                 foreach (bool nw in new[] { false, true })
                 {
                     SnowHD.Live = nw;
-                    PSXScreenshotTool.ShotAs(Camera.main, "snowhd_" + name + "_" + (nw ? "NEW" : "OLD"), pos, rot);
+                    var cam = Camera.main;
+                    cam.transform.SetPositionAndRotation(pos, rot);
+                    StreetLights.Push(pos, rot * Vector3.forward);
+                    // as the PC player's window shows it: full size, all eight bits, FXAA, the film grade and the halation
+                    int w0 = CarDotsShots.W, h0 = CarDotsShots.H; CarDotsShots.W = 1920; CarDotsShots.H = 1080;
+                    var tex = CarDotsShots.Render(cam, FindAnyObjectByType<PSXCameraOutput>(), true);
+                    CarDotsShots.W = w0; CarDotsShots.H = h0;
+                    if (tex == null) { Say("  no picture " + name); continue; }
+                    File.WriteAllBytes(Path.Combine(shots, "snowhd_" + name + "_" + (nw ? "NEW" : "OLD") + ".png"), tex.EncodeToPNG());
+                    Destroy(tex);
                 }
                 foreach (var r in was) if (r != null) r.enabled = true;
             });

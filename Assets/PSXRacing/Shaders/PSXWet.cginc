@@ -250,7 +250,7 @@ float3 PSXRoadCoverAlbedo(float3 albedo, float wetMask, float3 N, float3 wpos, f
     // metre - a blur at a driver's eye. The pack's snow relief (SnowHD's normal map, a global, PC only) at a 55 cm
     // repeat moves the snow's grain and the slush's lumps near the camera; its mips run flat by distance.
     float gr = 0.0;
-    if (_PSXSnowGrainOn > 0.5)
+    [branch] if (_PSXSnowGrainOn > 0.5)
     {
         float ss = 1.0 / 0.55;
         float4 n = tex2Dgrad(_PSXSnowGrain, wpos.xz * ss + float2(0.21, 0.83), dWx.xz * ss, dWy.xz * ss);

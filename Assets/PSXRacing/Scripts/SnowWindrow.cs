@@ -4,19 +4,35 @@ using UnityEngine;
 namespace PSXRacing
 {
     /// <summary>
-    /// (snow 12-21, round 3) THE PLOUGHED EDGE AS A SHAPE. The coordinator over the round-2 frames, from the owner's
-    /// target (a clear wet road, snowy verges): a low windrow of ploughed snow along a stage road's edges - about 30 cm
-    /// high and 0.9 m wide, its road side steeper, a little grey with grime, broken where a side road joins and where the
-    /// ground falls away or rises steeply, never on the tarmac, NO collider (the car never touches it: it lies outside
-    /// the edge, and a wheel over it drives the ground under it as before).
+    /// (snow 12-21) THE PLOUGHED EDGE AS A SHAPE. The owner's target is a clear wet road with snowy verges: here the snow
+    /// the plough threw lies along a stage road's edges.
     ///
-    /// Built at runtime from the stage's TrackPath when the snow dress goes on with the LAB row "snowhd"; dropped when
-    /// it comes off. Stages only: the city's edges (kerbs, driveways, junctions) are not done here.
-    /// One mesh per 400 m stretch (frustum-culled), two rings of 7 vertices a waypoint: about 60 k triangles on a 12 km stage.
+    /// (fleet 5.6) ROUND 6: PLOUGHED SNOW, NOT A KERB. Rounds 3-5 drew one cross-section every 4 m with a steep face in a
+    /// flat grey of its own: from the driver's seat and the chase camera it was a cast concrete kerb. A windrow is a loose
+    /// ridge: now a cross-section every half metre, seven points over 1.7 m, faces at 30 to 40 degrees (nothing for a
+    /// texture to smear down), its height 7 to 38 cm and its line wandering in two sizes of noise, its toe ragged, lumps on
+    /// its back, loose clods lying either side of it; white like the field it runs into (its outer edge goes under the
+    /// ground), the grit and the spray only on the road side of the crest, in the shader's own streaks and specks
+    /// (PSX/Lit _SnowBank). It tapers to nothing over 6 m where it ends: at side roads, on steep ground, at a cut wall.
+    ///
+    /// Never on the tarmac, NO collider (it lies outside the edge; a wheel over it drives the ground under it as before).
+    /// Built at runtime from the stage's TrackPath when the snow dress goes on with the LAB row "snowhd"; dropped when it
+    /// comes off. Stages only: the city's edges (kerbs, driveways, junctions) are not done here.
+    ///
+    /// COST: one mesh and ONE draw per 160 m of one side (16-bit indices, no CPU copy kept), the near ones only; the
+    /// distance test runs on plain arrays and touches a renderer only when its answer changes.
     /// </summary>
     public static class SnowWindrow
     {
-        public const float WidthM = 0.9f, HeightM = 0.24f, OffEdgeM = 0.10f;   // (round 5: 30 -> 24 cm; at the driver's side it read as a kerb)
+        /// <summary>The ridge's mean height (m), and how far out its outer edge lies.</summary>
+        public const float HeightM = 0.20f, WidthM = 1.70f;
+        // the cross-section, metres out from the asphalt's edge: a share of the ridge's height there
+        static readonly float[] OutM = { 0.05f, 0.24f, 0.45f, 0.68f, 0.95f, 1.28f, WidthM };
+        static readonly float[] Share = { -0.10f, 0.40f, 0.86f, 1.00f, 0.72f, 0.33f, -0.22f };
+        const int ChunkWp = 40;
+        static float StepM => Application.isMobilePlatform ? 1f : 0.5f;
+        static int Clods => Application.isMobilePlatform ? 0 : 6;   // a waypoint (4 m) of one side
+
         static GameObject root;
 
         public static void Sync(int dress, Material snow)
@@ -32,126 +48,194 @@ namespace PSXRacing
         public static void Drop()
         {
             if (root == null) return;
+            foreach (var m in meshes) if (m != null) { if (Application.isPlaying) Object.Destroy(m); else Object.DestroyImmediate(m); }
+            meshes.Clear(); rend.Clear(); centre.Clear(); radius.Clear(); on.Clear();
             if (Application.isPlaying) Object.Destroy(root); else Object.DestroyImmediate(root);
             root = null;
         }
 
-        // the cross-section, from the road side outward: (share of the width, share of the height)
-        static readonly Vector2[] Profile =
-        {
-            // (cost, round 4: 7 -> 5 points) the road face (0-2) steep, the crest, the long back slope
-            new Vector2(0.00f, -0.15f), new Vector2(0.12f, 0.70f), new Vector2(0.35f, 1.00f), new Vector2(0.70f, 0.55f), new Vector2(1.00f, -0.15f),
-        };
+        /// <summary>One waypoint's seat on one side: the asphalt's edge, the way out, the ground 0.1 / 0.8 / 1.7 m out,
+        /// and how much of the ridge stands here (0 none; tapered at the ends of a stretch).</summary>
+        struct Seat { public Vector3 edge, outw; public float g0, g1, g2, k; }
 
         static void Build(TrackPath path, Material snow)
         {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             root = new GameObject("~SnowWindrow") { hideFlags = HideFlags.DontSave };
             if (!hooked) { UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += BeforeCamera; hooked = true; }
-            chunks.Clear();
-            var mat = new Material(snow) { name = "SnowWindrow", hideFlags = HideFlags.DontSave };
-            mat.color = new Color(snow.color.r * 0.90f, snow.color.g * 0.89f, snow.color.b * 0.88f, 1f);   // plough grime
-            if (mat.HasProperty("_GroundTri")) mat.SetFloat("_GroundTri", 0f);
-            // (round 4) THE ROAD FACE: the plough throws grit and the traffic spray greys what faces the road - a second
-            // material on the face (submesh 1), the crest and back slope clean
-            var dirty = new Material(mat) { name = "SnowWindrowRoadFace", hideFlags = HideFlags.DontSave };
-            dirty.color = new Color(snow.color.r * 0.86f, snow.color.g * 0.85f, snow.color.b * 0.83f, 1f);   // (round 5: 0.70 read as concrete)
-            mats2 = new[] { mat, dirty };
-            int n = path.Count, P = Profile.Length;
+            meshes.Clear(); rend.Clear(); centre.Clear(); radius.Clear(); on.Clear(); lastEye = new Vector3(1e9f, 0f, 0f);
+            mat = new Material(snow) { name = "SnowWindrow", hideFlags = HideFlags.DontSave };
+            if (mat.HasProperty("_SnowBank")) mat.SetFloat("_SnowBank", 1f);
+            if (mat.HasProperty("_GroundTri")) mat.SetFloat("_GroundTri", 0f);   // (no face steep enough to need the side planes)
+            int n = path.Count, sub = Mathf.Max(1, Mathf.RoundToInt(path.spacing / StepM));
             float half = path.roadWidth * 0.5f;
-            // side roads in plan: the windrow breaks within 9 m of one (driveways and junctions are open)
-            var side = path.sideRoadPts;
-            int made = 0, tris = 0;
+            int made = 0, tris = 0; float metres = 0f;
+            var seats = new Seat[n];
             for (int s = 0; s < 2; s++)
             {
                 float sign = s == 0 ? 1f : -1f;   // +1 right of travel, -1 left
-                var verts = new List<Vector3>(); var cols = new List<Color>(); var uvs = new List<Vector2>(); var idx = new List<int>(); var idxR = new List<int>();
-                int runStart = -1, prevOk = -1;
-                for (int i = 0; i < n; i++)
+                for (int i = 0; i < n; i++) seats[i] = SeatAt(path, i, n, sign, half);
+                // the ends: up from nothing over 6 m
+                int ends = Mathf.Max(1, Mathf.RoundToInt(6f / path.spacing));
+                float run = 0f;
+                for (int i = 0; i < n; i++) { run = seats[i].k > 0f ? run + 1f / ends : 0f; seats[i].k = Mathf.Min(seats[i].k, run); }
+                run = 0f;
+                for (int i = n - 1; i >= 0; i--) { run = seats[i].k > 0f ? run + 1f / ends : 0f; seats[i].k = Mathf.Min(seats[i].k, run); }
+
+                for (int c = 0; c < n - 1; c += ChunkWp)
                 {
-                    Vector3 p = path.GetPoint(i), q = path.GetPoint(Mathf.Min(i + 1, n - 1)), o = path.GetPoint(Mathf.Max(i - 1, 0));
-                    Vector3 f = q - o; f.y = 0f; if (f.sqrMagnitude < 1e-4f) continue; f.Normalize();
-                    Vector3 r = new Vector3(f.z, 0f, -f.x) * sign;
-                    float bank = s == 0 ? (path.bankR != null && i < path.bankR.Length ? path.bankR[i] : -0.02f)
-                                        : (path.bankL != null && i < path.bankL.Length ? path.bankL[i] : -0.02f);
-                    Vector3 edge = p + r * half + Vector3.up * (bank * half);
-                    bool ok = !NearSide(side, edge, 9f);
-                    // the ground under it: no seat on a cliff or a cut wall (the windrow would hang or bury)
-                    float gIn = Ground(edge + r * OffEdgeM, edge.y), gOut = Ground(edge + r * (OffEdgeM + WidthM), edge.y);
-                    if (Mathf.Abs(gIn - edge.y) > 0.45f || Mathf.Abs(gOut - gIn) > 0.6f) ok = false;
-                    // the plough's pile varies along: 70-120 % height, by a smooth noise
-                    // (round 5) and more: 40-130 % in two octaves, and the pile wanders in and out by up to 25 cm, so it
-                    // never reads as a cast kerb
-                    float k = 0.4f + 0.6f * Mathf.PerlinNoise(i * 0.21f + s * 37f, 0.5f) + 0.3f * Mathf.PerlinNoise(i * 0.83f + s * 11f, 2.5f);
-                    float wob = (Mathf.PerlinNoise(i * 0.13f + s * 5f, 7.7f) - 0.5f) * 0.5f;
-                    edge += r * Mathf.Max(0f, wob);
-                    if (!ok) { prevOk = -1; continue; }
-                    int ring = verts.Count;
-                    for (int j = 0; j < P; j++)
+                    v.Clear(); uv.Clear(); idx.Clear();
+                    int prev = -1, last = Mathf.Min(c + ChunkWp, n - 1);
+                    for (int i = c; i < last; i++)
                     {
-                        float a = Profile[j].x;
-                        Vector3 at = edge + r * (OffEdgeM + a * WidthM);
-                        float gy = Mathf.Lerp(gIn, gOut, a);
-                        at.y = gy + Profile[j].y * HeightM * k;
-                        verts.Add(at);
-                        // white: PSX/Lit reads a vertex colour's red as the sun's share under its sun model, so no
-                        // per-vertex grime (the whole pile wears a greyer tint instead, below)
-                        cols.Add(Color.white);
-                        uvs.Add(new Vector2(a, i * path.spacing));
-                    }
-                    if (prevOk >= 0)
-                        for (int j = 0; j < P - 1; j++)
+                        if (seats[i].k <= 0f || seats[i + 1].k <= 0f) { prev = -1; continue; }
+                        for (int q = prev < 0 ? 0 : 1; q <= sub; q++)
                         {
-                            int a0 = prevOk + j, a1 = prevOk + j + 1, b0 = ring + j, b1 = ring + j + 1;
-                            var L = j < 2 ? idxR : idx;   // the road face: the dirty material
-                            if (sign > 0f) { L.Add(a0); L.Add(b0); L.Add(a1); L.Add(a1); L.Add(b0); L.Add(b1); }
-                            else { L.Add(a0); L.Add(a1); L.Add(b0); L.Add(a1); L.Add(b1); L.Add(b0); }
+                            int ring = Ring(seats[i], seats[i + 1], q / (float)sub, (i + q / (float)sub) * path.spacing, s);
+                            if (prev >= 0)
+                                for (int j = 0; j < OutM.Length - 1; j++)
+                                {
+                                    int a0 = prev + j, a1 = a0 + 1, b0 = ring + j, b1 = b0 + 1;
+                                    if (sign > 0f) { Tri(a0, b0, a1); Tri(a1, b0, b1); } else { Tri(a0, a1, b0); Tri(a1, b1, b0); }
+                                }
+                            prev = ring;
                         }
-                    prevOk = ring;
-                    if (runStart < 0) runStart = i;
-                    // (round 4) a mesh every 40 waypoints (160 m), drawn within DrawM of the eye (CullFor)
-                    if (verts.Count >= P * 40 && idx.Count > 0) { tris += Emit(verts, cols, uvs, idx, idxR, ++made); prevOk = -1; i--; }
+                        metres += path.spacing;
+                        for (int k = 0; k < Clods; k++) Clod(seats[i], seats[i + 1], (i * 7 + k) * 2 + s);
+                    }
+                    if (idx.Count > 0) { tris += idx.Count / 3; Emit(++made); }
                 }
-                if (idx.Count > 0) tris += Emit(verts, cols, uvs, idx, idxR, ++made);
             }
-            Debug.Log("[SnowHD] windrow: " + made + " stretches, " + tris + " triangles (no collider)");
+            Debug.Log($"[SnowHD] windrow: {made} meshes, {tris} triangles over {metres / 1000f:0.0} km of edge (no collider), {clock.ElapsedMilliseconds} ms");
         }
 
-        static Material[] mats2;
-        static readonly List<MeshRenderer> chunks = new List<MeshRenderer>();
-        /// <summary>(cost, round 4) drawn no farther than this (m): a 30 cm bank is under three pixels past it.</summary>
-        public static float DrawM = 160f;
+        static readonly List<Vector3> v = new List<Vector3>();
+        static readonly List<Vector2> uv = new List<Vector2>();
+        static readonly List<int> idx = new List<int>();
+        static void Tri(int a, int b, int c) { idx.Add(a); idx.Add(b); idx.Add(c); }
+
+        static Seat SeatAt(TrackPath path, int i, int n, float sign, float half)
+        {
+            var st = new Seat();
+            Vector3 p = path.GetPoint(i), a = path.GetPoint(Mathf.Min(i + 1, n - 1)), b = path.GetPoint(Mathf.Max(i - 1, 0));
+            Vector3 f = a - b; f.y = 0f; if (f.sqrMagnitude < 1e-4f) return st; f.Normalize();
+            st.outw = new Vector3(f.z, 0f, -f.x) * sign;
+            var bk = sign > 0f ? path.bankR : path.bankL;
+            float bank = bk != null && i < bk.Length ? bk[i] : -0.02f;
+            st.edge = p + st.outw * half + Vector3.up * (bank * half);
+            if (NearSide(path.sideRoadPts, st.edge, 9f)) return st;
+            st.g0 = Ground(st.edge + st.outw * 0.10f, st.edge.y);
+            st.g1 = Ground(st.edge + st.outw * 0.80f, st.edge.y);
+            st.g2 = Ground(st.edge + st.outw * WidthM, st.edge.y);
+            // no seat on a cliff or against a cut wall: the ridge would hang, or bury itself
+            if (Mathf.Abs(st.g0 - st.edge.y) > 0.40f || Mathf.Abs(st.g1 - st.g0) > 0.42f || Mathf.Abs(st.g2 - st.g1) > 0.60f) return st;
+            st.k = 1f;
+            return st;
+        }
+
+        /// <summary>One cross-section between two seats, <paramref name="m"/> metres along: its first vertex's index.</summary>
+        static int Ring(in Seat a, in Seat b, float t, float m, int s)
+        {
+            int at = v.Count;
+            Vector3 edge = Vector3.Lerp(a.edge, b.edge, t), outw = Vector3.Lerp(a.outw, b.outw, t).normalized;
+            float g0 = Mathf.Lerp(a.g0, b.g0, t), g1 = Mathf.Lerp(a.g1, b.g1, t), g2 = Mathf.Lerp(a.g2, b.g2, t), k = Mathf.Lerp(a.k, b.k, t);
+            float seed = s * 311.7f;
+            // the ridge: long swells (8 m) and heaps (2 m) in its height, its line in and out by up to 25 cm
+            float h = HeightM * (1f + 0.75f * N(m / 8.3f, seed) + 0.50f * N(m / 2.1f, seed + 9f));
+            h = Mathf.Max(h, 0.07f) * k;
+            float w = 0.15f * N(m / 6.1f, seed + 21f) + 0.09f * N(m / 1.3f, seed + 33f);
+            for (int j = 0; j < OutM.Length; j++)
+            {
+                bool inside = j > 0 && j < OutM.Length - 1;
+                float x = OutM[j] + (j == 0 ? Mathf.Max(0f, w) * 0.6f + 0.10f * (0.5f + 0.5f * N(m / 0.62f, seed + 44f)) : w * (j < 5 ? 1f : 0.5f));
+                float y = Share[j] * h;
+                // lumps: clods frozen into the pile, a step along it at a time
+                if (inside) { y += (0.30f * N(m / 0.55f + j * 5.3f, seed + 57f + j * 3.1f)) * h; x += 0.045f * N(m / 0.5f + j * 2.7f, seed + 71f + j * 1.9f); }
+                float gy = x < 0.80f ? Mathf.Lerp(g0, g1, Mathf.Clamp01((x - 0.10f) / 0.70f)) : Mathf.Lerp(g1, g2, Mathf.Clamp01((x - 0.80f) / (WidthM - 0.80f)));
+                Vector3 p = edge + outw * x; p.y = gy + y;
+                if (!inside) p.y = Mathf.Min(p.y, gy - 0.02f);   // (its two edges go under the ground: no seam to see)
+                v.Add(p); uv.Add(new Vector2(x, m));
+            }
+            return at;
+        }
+
+        /// <summary>A loose clod: five points, four faces, half sunk, 3 to 9 cm, mostly on the road side of the ridge.</summary>
+        static void Clod(in Seat a, in Seat b, int seed)
+        {
+            float r0 = R(seed, 1), r1 = R(seed, 2), r2 = R(seed, 3), r3 = R(seed, 4);
+            if (r3 < 0.25f) return;
+            float t = r0, x = r1 < 0.62f ? 0.03f + 0.30f * R(seed, 5) : 1.35f + 0.85f * R(seed, 6), size = Mathf.Lerp(0.03f, 0.09f, r2 * r2);
+            Vector3 c = Vector3.Lerp(a.edge, b.edge, t) + Vector3.Lerp(a.outw, b.outw, t) * x;
+            c.y = (x < 0.8f ? Mathf.Lerp(Mathf.Lerp(a.g0, b.g0, t), Mathf.Lerp(a.g1, b.g1, t), Mathf.Clamp01((x - 0.10f) / 0.70f))
+                            : Mathf.Lerp(Mathf.Lerp(a.g1, b.g1, t), Mathf.Lerp(a.g2, b.g2, t), Mathf.Clamp01((x - 0.80f) / (WidthM - 0.80f)))) - 0.012f;
+            int at = v.Count; float turn = r3 * 6.283f;
+            v.Add(c + new Vector3((r1 - 0.5f) * size * 0.5f, size * Mathf.Lerp(0.7f, 1.1f, r0) + 0.012f, (r2 - 0.5f) * size * 0.5f)); uv.Add(new Vector2(x, 0f));
+            for (int q = 0; q < 4; q++)
+            {
+                float an = turn + q * 1.5708f + (R(seed, 7 + q) - 0.5f) * 0.7f, rr = size * Mathf.Lerp(0.75f, 1.25f, R(seed, 11 + q));
+                v.Add(c + new Vector3(Mathf.Cos(an) * rr, 0f, Mathf.Sin(an) * rr)); uv.Add(new Vector2(x, 0f));
+            }
+            for (int q = 0; q < 4; q++) Tri(at, at + 1 + (q + 1) % 4, at + 1 + q);
+        }
+
+        /// <summary>Smooth noise, -1 to 1.</summary>
+        static float N(float x, float y) => Mathf.Clamp(Mathf.PerlinNoise(x + 517.3f, y + 0.37f) * 2f - 1f, -1f, 1f) * 1.35f;
+        static float R(int seed, int k) { uint h = (uint)(seed * 73856093) ^ (uint)(k * 19349663); h ^= h >> 13; h *= 1274126177u; h ^= h >> 16; return (h & 0xFFFFFF) / 16777216f; }
+
+        static Material mat;
+        static readonly List<Mesh> meshes = new List<Mesh>();
+        static readonly List<MeshRenderer> rend = new List<MeshRenderer>();
+        static readonly List<Vector3> centre = new List<Vector3>();
+        static readonly List<float> radius = new List<float>();
+        static readonly List<bool> on = new List<bool>();
+
+        static void Emit(int k)
+        {
+            var go = new GameObject("windrow" + k) { hideFlags = HideFlags.DontSave };
+            go.transform.SetParent(root.transform, false);
+            var m = new Mesh { name = "windrow" + k, hideFlags = HideFlags.DontSave, indexFormat = v.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16 };
+            m.SetVertices(v); m.SetUVs(0, uv);
+            var white = new Color32[v.Count]; for (int i = 0; i < white.Length; i++) white[i] = new Color32(255, 255, 255, 255);
+            m.SetColors(white);   // (PSX/Lit reads the red as the sun's share)
+            m.SetTriangles(idx, 0, true); m.RecalculateNormals();
+            var b = m.bounds;
+            m.UploadMeshData(true);
+            go.AddComponent<MeshFilter>().sharedMesh = m;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            mr.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+            mr.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+            mr.enabled = false;
+            meshes.Add(m); rend.Add(mr); centre.Add(b.center); radius.Add(b.extents.magnitude); on.Add(false);
+        }
+
+        /// <summary>Drawn no farther than this (m): a 20 cm ridge is about a pixel past it on a 4K screen.</summary>
+        public static float DrawM = Application.isMobilePlatform ? 160f : 400f;
         /// <summary>The cost bench's part switch: false hides the whole bank.</summary>
-        public static bool Shown = true;
-        /// <summary>Each stretch drawn only within DrawM of the eye (its bounds' nearest point). Called before each camera
-        /// renders (URP beginCameraRendering, before that camera culls), so every view - the game's, a mirror's, a tool's - is right.</summary>
+        public static bool Shown { get => shown; set { shown = value; lastEye = new Vector3(1e9f, 0f, 0f); } }
+        static bool shown = true;
+        static Vector3 lastEye;
+        /// <summary>Which stretches stand within DrawM of the eye. Before each camera renders (URP beginCameraRendering,
+        /// before that camera culls), so every view is right - and only when the eye has moved 5 m since the last look.</summary>
         public static void CullFor(Vector3 eye)
         {
-            float d2 = DrawM * DrawM;
-            foreach (var r in chunks) if (r != null) r.enabled = Shown && r.bounds.SqrDistance(eye) < d2;
+            if ((eye - lastEye).sqrMagnitude < 25f) return;
+            lastEye = eye;
+            for (int i = 0; i < rend.Count; i++)
+            {
+                float reach = DrawM + radius[i];
+                bool want = shown && (centre[i] - eye).sqrMagnitude < reach * reach;
+                if (want == on[i] || rend[i] == null) continue;
+                on[i] = want; rend[i].enabled = want;
+            }
         }
         static bool hooked;
         static void BeforeCamera(UnityEngine.Rendering.ScriptableRenderContext ctx, Camera cam)
         {
             if (root == null || cam == null || cam.cameraType == CameraType.Preview) return;
             CullFor(cam.transform.position);
-        }
-
-        static int Emit(List<Vector3> v, List<Color> c, List<Vector2> uv, List<int> idx, List<int> idxR, int k)
-        {
-            var go = new GameObject("windrow" + k) { hideFlags = HideFlags.DontSave };
-            go.transform.SetParent(root.transform, false);
-            var m = new Mesh { name = "windrow" + k, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
-            m.SetVertices(v); m.SetColors(c); m.SetUVs(0, uv); m.subMeshCount = 2; m.SetTriangles(idx, 0); m.SetTriangles(idxR, 1);
-            m.RecalculateNormals(); m.RecalculateBounds();
-            go.AddComponent<MeshFilter>().sharedMesh = m;
-            var mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterials = mats2;
-            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            mr.receiveShadows = false;
-            chunks.Add(mr);
-            int t = (idx.Count + idxR.Count) / 3;
-            v.Clear(); c.Clear(); uv.Clear(); idx.Clear(); idxR.Clear();
-            return t;
         }
 
         static bool NearSide(Vector2[] side, Vector3 p, float r)
@@ -166,16 +250,17 @@ namespace PSXRacing
             return false;
         }
 
+        static readonly RaycastHit[] hits = new RaycastHit[24];
         /// <summary>The ground's height here (a ray down through what has a collider, cars and triggers ignored); the
         /// fallback when nothing answers.</summary>
         static float Ground(Vector3 at, float fallback)
         {
-            var hits = Physics.RaycastAll(at + Vector3.up * 3f, Vector3.down, 7f, ~0, QueryTriggerInteraction.Ignore);
+            int n = Physics.RaycastNonAlloc(at + Vector3.up * 3f, Vector3.down, hits, 7f, ~0, QueryTriggerInteraction.Ignore);
             float best = float.NegativeInfinity;
-            foreach (var h in hits)
+            for (int i = 0; i < n; i++)
             {
-                if (h.collider.attachedRigidbody != null) continue;   // a car, a prop that moves
-                if (h.point.y > best) best = h.point.y;
+                if (hits[i].collider.attachedRigidbody != null) continue;   // a car, a prop that moves
+                if (hits[i].point.y > best) best = hits[i].point.y;
             }
             return best > float.NegativeInfinity ? best : fallback;
         }
