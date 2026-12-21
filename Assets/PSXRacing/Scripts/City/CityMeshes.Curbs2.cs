@@ -276,8 +276,8 @@ namespace PSXRacing.City
             if (c == 0)
             {
                 int f = 0;
-                if (WalkSide(map, e, 1)) f |= 1;
-                if (WalkSide(map, e, -1)) f |= 2;
+                if (RoadView(() => WalkSide(map, e, 1))) f |= 1;    // (truth-1220) the paint never follows PSX_CITY_SURVEYWALKS
+                if (RoadView(() => WalkSide(map, e, -1))) f |= 2;
                 if (Curbs3On && f == 0 && !CityHouses.BoundTo(map)) return 0;   // (curbs 3) not known before a tile build binds the buildings
                 c = (sbyte)(f + 1);
             }

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace PSXRacing.City
@@ -27,6 +28,12 @@ namespace PSXRacing.City
     //  Not carried: the planting strip (the walk builder lays the walk from the curb's back; a strip would need the
     //  walk's inner edge offset, its own lawn between and the curb's backing split - not this round).
     // ======================================================================
+    //  ROUND 4 (2026-12-21) - the rule above as it now stands: the survey changes NO street's curb class and adds NO walk;
+    //  it is read only by the walk builder (PrepareWalks: per section the walk's width, the curb alone where the survey has
+    //  no walk, nothing at all on a class 1+ street with no walk run on either side - then EmitSide's verge takes no paved
+    //  shoulder, so the pavement edge stays at the old curb face). Lanes and paint: unchanged on 20 test tiles. Still
+    //  moving: the junction slab (slot "junction") in 7 of 20 tiles, outline up to 3 m and heights up to 0.45 m - not found
+    //  why (likely the verge's grading of the land the fan drapes onto). So the switch stays OFF.
     public static partial class CityMeshes
     {
         public static bool SurveyWalksOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SURVEYWALKS") == "1";
@@ -121,9 +128,66 @@ namespace PSXRacing.City
         }
 
         /// <summary>The survey's verdict for an edge side: -1 unknown (or the switch off), 0 no walk run, 1 a walk run.</summary>
+        /// <summary>(round 4) Set while the ROAD asks about a street's walk (its edge lines beside a curb, a fork's shape, a lot
+        /// entrance's apron): the road sees the walks as they are with the switch off, so the switch never moves a lane, a
+        /// line or the pavement edge - it changes walks, kerbs and verges only.</summary>
+        [System.ThreadStatic] static bool swOffView;
+        public static bool SurveyOffView => swOffView;
+
+        /// <summary>Runs <paramref name="f"/> with the road's view of the walks (the switch-off answers).</summary>
+        public static T RoadView<T>(System.Func<T> f)
+        {
+            if (!SurveyWalksOn || swOffView) return f();
+            swOffView = true;
+            try { return f(); } finally { swOffView = false; }
+        }
+
+        /// <summary>(round 4) The survey is read ONLY by the walk and kerb builder (PrepareWalks, EmitWalkSpan, the corner
+        /// walks): set while they run. Every other reader - the road ribbon, its paint, the fans, the forks - sees the
+        /// switch-off answers, so the switch cannot move a lane, a line or the pavement edge.</summary>
+        [System.ThreadStatic] static bool swWalkView;
+        public static bool SurveyWalkView => swWalkView;
+
+        static IEnumerable<int> SurveyWalkIter(IEnumerable<int> inner)
+        {
+            if (!SurveyWalksOn) { foreach (var x in inner) yield return x; yield break; }
+            var it = inner.GetEnumerator();
+            while (true)
+            {
+                bool more; bool was = swWalkView; swWalkView = true;
+                try { more = it.MoveNext(); } finally { swWalkView = was; }
+                if (!more) yield break;
+                yield return it.Current;
+            }
+        }
+
+        /// <summary>(round 4) EmitSide's verge: where the switch takes away a walk today's code lays (the road's view still
+        /// walks this side), the verge starts at the road's edge with no paved shoulder - the pavement edge stays where the
+        /// curb's face was, and the grass runs to it (the rural section).</summary>
+        static bool SurveyNoShoulder(CityMap map, CityMap.Edge e, int side) => SurveyWalksOn && !swWalkView && WalkSide(map, e, side) && SurveyRural(map, e);
+
+        /// <summary>(round 4) A collector or bigger (class 1+) with no surveyed walk run on either known side: its walks and
+        /// curbs go (the rural section, n1403); read straight from the data (not through the walk view).</summary>
+        static bool SurveyRural(CityMap map, CityMap.Edge e)
+        {
+            if (!SurveyWalksOn || !SurveyLoaded(map) || e.cls < 1 || SurveyUptown(map, e)) return false;
+            int l = swSide[e.index, 0], r = swSide[e.index, 1];
+            return l == 0 && r == 0;
+        }
+
+        static bool SurveyWalkEnter() { bool was = swWalkView; if (SurveyWalksOn) swWalkView = true; return was; }
+        static void SurveyWalkExit(bool was) { swWalkView = was; }
+
+        static T SurveyWalkScope<T>(System.Func<T> f)
+        {
+            if (!SurveyWalksOn || swWalkView) return f();
+            swWalkView = true;
+            try { return f(); } finally { swWalkView = false; }
+        }
+
         public static int SurveySide(CityMap map, CityMap.Edge e, int side)
         {
-            if (!SurveyWalksOn || !SurveyLoaded(map)) return -1;
+            if (!SurveyWalksOn || swOffView || !swWalkView || !SurveyLoaded(map)) return -1;
             if (SurveyUptown(map, e)) return -1;
             return swSide[e.index, side > 0 ? 0 : 1];
         }
@@ -160,7 +224,10 @@ namespace PSXRacing.City
             int cls = bits & 7, resid = bits & CurbResidBit;
             if (l == 1 || r == 1)
             {
-                if (cls == CurbNone || cls == CurbRollOnly) return e.cls == 0 ? CurbRollWalk | resid : CurbVertical | resid;
+                // (round 4) never where today has no curb: a walk there replaces the paved shoulder, which moves the
+                // pavement edge (W.T. Harris, 1.7 m); a roll-curb street takes its walk behind the curb it has
+                if (cls == CurbNone) return bits;
+                if (cls == CurbRollOnly) return CurbRollWalk | resid;
                 return bits;
             }
             if (e.cls >= 1) return CurbNone;
@@ -174,12 +241,12 @@ namespace PSXRacing.City
             if (CurbOnly(map, e)) return dflt;
             float w = SurveyWalkAt(map, e, side, s);
             if (w < 0f) return dflt;
-            if (w == 0f) return CurbOnlyW;
+            if (w == 0f) return SurveyRural(map, e) ? 0f : CurbOnlyW;   // (round 4) rural: no curb either; else the curb runs on
             return Mathf.Clamp(w, WalkMinM, 4f);
         }
 
         static float SurveyWalkMin(CityMap map, CityMap.Edge e, int side, float s, float dflt) =>
-            !CurbOnly(map, e) && SurveyWalkAt(map, e, side, s) == 0f ? CurbOnlyMinM : dflt;
+            !CurbOnly(map, e) && SurveyWalkAt(map, e, side, s) == 0f ? (SurveyRural(map, e) ? 1e9f : CurbOnlyMinM) : dflt;
 
         /// <summary>A corner arm end with no surveyed walk at the node (the corner is a curb return there).</summary>
         static bool SurveyCurbOnlyEnd(CityMap map, CityMap.Edge e, int node, int side) =>
@@ -198,25 +265,24 @@ namespace PSXRacing.City
         /// <summary>Tools: the survey's walk width for an edge side (0 none; -1 unknown).</summary>
         public static float SurveyWidthForTools(CityMap map, CityMap.Edge e, int side)
         {
-            bool was = SurveyWalksOn; SurveyWalksOn = true;
+            bool was = SurveyWalksOn; SurveyWalksOn = true; bool wv = swWalkView; swWalkView = true;
             try { int s = SurveySide(map, e, side); return s < 0 ? -1f : s == 0 ? 0f : swWidth[e.index, side > 0 ? 0 : 1]; }
-            finally { SurveyWalksOn = was; }
+            finally { SurveyWalksOn = was; swWalkView = wv; }
         }
 
         /// <summary>Tools: the surveyed walk width at arc s (0 none, -1 unknown), whatever the switch.</summary>
         public static float SurveyAtForTools(CityMap map, CityMap.Edge e, int side, float s)
         {
-            bool was = SurveyWalksOn; SurveyWalksOn = true;
+            bool was = SurveyWalksOn; SurveyWalksOn = true; bool wv = swWalkView; swWalkView = true;
             try { return SurveyWalkAt(map, e, side, s); }
-            finally { SurveyWalksOn = was; }
+            finally { SurveyWalksOn = was; swWalkView = wv; }
         }
 
         /// <summary>Tools: the walk width this side gets at arc s from PrepareWalks's rule before the clear-run checks
         /// (0 = no walk, CurbOnlyW = the curb alone).</summary>
         public static float PlannedWalkW(CityMap map, CityMap.Edge e, int side, float s)
         {
-            if (!WalkSide(map, e, side)) return 0f;
-            return SurveyWalkW(map, e, side, s, Cs3WalkW(map, e));
+            return SurveyWalkScope(() => !WalkSide(map, e, side) ? 0f : SurveyWalkW(map, e, side, s, Cs3WalkW(map, e)));
         }
     }
 }

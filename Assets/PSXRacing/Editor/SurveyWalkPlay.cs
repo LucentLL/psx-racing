@@ -75,7 +75,7 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>The lane path: from 60 m before the place on the road nearest it, on through the node by the straightest arm, 60 m on.</summary>
-        static List<Vector3> PathThrough(CityMap map, Vector2 at)
+        internal static List<Vector3> PathThrough(CityMap map, Vector2 at)
         {
             var pts = new List<Vector3>();
             if (!map.NearestRoadPoint(at, 60f, false, out int ei, out float s, out _)) return pts;
@@ -106,7 +106,16 @@ namespace PSXRacing.EditorTools
                     ei = best; dir = bdir; s = dir > 0 ? 0f : map.edges[ei].length;
                 }
             }
-            return pts;
+            // (round 4) the lane offset jumps where the path changes edge (1.5 m sideways at n7502's node: the car was
+            // yanked across): smooth the plan over 9 m, keep the heights
+            var sm = new List<Vector3>(pts.Count);
+            for (int k = 0; k < pts.Count; k++)
+            {
+                Vector3 acc = Vector3.zero; int n = 0;
+                for (int j = Mathf.Max(0, k - 4); j <= Mathf.Min(pts.Count - 1, k + 4); j++) { acc += pts[j]; n++; }
+                acc /= n; sm.Add(new Vector3(acc.x, pts[k].y, acc.z));
+            }
+            return sm;
         }
 
         IEnumerator Start()

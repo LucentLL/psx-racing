@@ -896,7 +896,8 @@ namespace PSXRacing.City
                     var k = walkRing[i];
                     if (k.edge != edge || k.side != side || k.arc) continue;
                     if (Vector2.Distance(new Vector2(k.pos.x, k.pos.z), edgePt) > 0.5f) WalkStats.sideMismatch++;
-                    kind = CornerWalkOf(map, trims, node, walkRing, i, Vector3.zero, out _);
+                    // (truth-1220) a corner is the junction's: the road's view (the fan's verges and outline never follow PSX_CITY_SURVEYWALKS)
+                    int ii = i; kind = RoadView(() => CornerWalkOf(map, trims, node, walkRing, ii, Vector3.zero, out _));
                     break;
                 }
             }
@@ -1538,7 +1539,8 @@ namespace PSXRacing.City
             // (street dress) a dressed Uptown street's slab is brick pavers
             walkPaverNow = StreetDressOn && StreetDressOf(map, e) == DressMain;
             cs2Granite = StreetDressOn && Cs2GraniteDress(StreetDressOf(map, e));   // (curbs2) Uptown's grey granite curb
-            bool laid = EmitWalkSpanCore(map, trims, tm, e, i, side, eA, eB, outA, outB, sA, sB, verge);
+            bool laid; bool swv = SurveyWalkEnter();   // (truth-1220) the walk builder alone reads PSX_CITY_SURVEYWALKS
+            try { laid = EmitWalkSpanCore(map, trims, tm, e, i, side, eA, eB, outA, outB, sA, sB, verge); } finally { SurveyWalkExit(swv); }
             walkPaverNow = false;
             return laid;
         }

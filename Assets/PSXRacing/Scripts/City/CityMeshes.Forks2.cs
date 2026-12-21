@@ -85,7 +85,7 @@ namespace PSXRacing.City
             if (ms != null) foreach (var em in ms.edges.Values) measured.Add(em.edge);
             // (each edge's answer once: a curb class the trims cannot settle yet is not cached, and costs a search a call)
             var walkMemo = new Dictionary<int, bool>();
-            bool WalkOrMeasured(CityMap.Edge P) { if (!walkMemo.TryGetValue(P.index, out bool w)) walkMemo[P.index] = w = WalkEdge(map, P) || measured.Contains(P.index); return w; }
+            bool WalkOrMeasured(CityMap.Edge P) { if (!walkMemo.TryGetValue(P.index, out bool w)) walkMemo[P.index] = w = RoadView(() => WalkEdge(map, P)) || measured.Contains(P.index); return w; }   // (truth-1220) a fork's shape never follows PSX_CITY_SURVEYWALKS
             foreach (var z in Zones)
             {
                 if (z.bay) { FilBays++; continue; }

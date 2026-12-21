@@ -4736,7 +4736,7 @@ namespace PSXRacing.City
                 // way whichever tile draws the span beside it.
                 foreach (var _ in DecideSideFlagsSteps(map, trims, tm, e, min, max)) yield return 0;
                 // streets pass 4: the walk's width at each section, both sides
-                foreach (var _ in PrepareWalks(map, trims, tm, e, min, max)) yield return 0;
+                foreach (var _ in SurveyWalkIter(PrepareWalks(map, trims, tm, e, min, max))) yield return 0;   // (truth-1220) the walk builder alone reads PSX_CITY_SURVEYWALKS
                 // the curbs pass (11-05): a divided city street's raised median island
                 PrepareCurbMedian(map, trims, tm, e, min, max);
                 yield return 0;
@@ -7335,6 +7335,7 @@ namespace PSXRacing.City
             // the curbs pass (11-05): a divided city street's median side is a raised curbed island
             if (CurbMedianSpan(map, tm, e, i, side, eA, eB, outA, outB, A.s, B.s)) return;
             float shoulder = ShoulderOf(e, side);
+            if (SurveyNoShoulder(map, e, side)) shoulder = 0f;   // (truth-1220) PSX_CITY_SURVEYWALKS: a walk taken away leaves the pavement edge where it was
             // Behind a rail the verge is the whole graded roadside too — the
             // fill slope an approach guardrail stands on. It used to stop past
             // the rail's foot and drop straight down to the lattice there.

@@ -1,0 +1,198 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using PSXRacing.City;
+using UnityEditor;
+using UnityEngine;
+
+namespace PSXRacing.EditorTools
+{
+    /// <summary>
+    /// TRUTH-1220 round 4: does PSX_CITY_SURVEYWALKS move the ROAD? Each listed tile is built OFF and ON
+    /// (CityMeshes.Build, the same trims, no buildings bound) and its roads mesh's upward faces are rasterised on a 20 cm
+    /// plan lattice, the top face per cell kept: height, slot (= the texture: profile and surface), UV. OFF against ON:
+    ///   outline   cells paved on one side only (m2) and the largest distance of such a cell to the other side's paving;
+    ///   surface   on cells paved both sides: the largest height difference;
+    ///   paint     on cells paved both sides: cells whose slot differs, or whose UV differs by more than 1/2000 (wrapped):
+    ///             the paint is the slot's texture at that UV, so an unchanged slot and UV is unchanged paint;
+    ///   cost      the roads mesh's triangles OFF / ON.
+    ///   -executeMethod PSXRacing.EditorTools.SurveyRoadInvariance.Run   PSX_RI_TILES="tx,tz;tx,tz;..."  PSX_RI_OUT=file
+    /// </summary>
+    public static class SurveyRoadInvariance
+    {
+        const float Cell = 0.2f;
+
+        sealed class Grid
+        {
+            public int x0, z0, nx, nz; public float[] y; public short[] slot; public float[] u, v;
+            public Grid(float minx, float minz, float maxx, float maxz)
+            {
+                x0 = Mathf.FloorToInt(minx / Cell) - 2; z0 = Mathf.FloorToInt(minz / Cell) - 2;
+                nx = Mathf.CeilToInt(maxx / Cell) + 2 - x0; nz = Mathf.CeilToInt(maxz / Cell) + 2 - z0;
+                int n = nx * nz; y = new float[n]; slot = new short[n]; u = new float[n]; v = new float[n];
+                for (int i = 0; i < n; i++) { y[i] = float.NegativeInfinity; slot[i] = -1; }
+            }
+        }
+
+        static void Raster(CityMeshes.TileMeshes tm, Grid g)
+        {
+            var m = tm.roads; if (m == null) return;
+            var vs = m.vertices; var uv = m.uv;
+            for (int sub = 0; sub < m.subMeshCount; sub++)
+            {
+                short slot = (short)(tm.roadSlots != null && sub < tm.roadSlots.Length ? (int)tm.roadSlots[sub] : 1000 + sub);
+                var tr = m.GetTriangles(sub);
+                for (int i = 0; i + 2 < tr.Length; i += 3)
+                {
+                    Vector3 A = vs[tr[i]], B = vs[tr[i + 1]], C = vs[tr[i + 2]];
+                    var n = Vector3.Cross(B - A, C - A); if (n.y <= 0f || n.y * n.y < 0.25f * n.sqrMagnitude) continue;
+                    float det = (B.x - A.x) * (C.z - A.z) - (C.x - A.x) * (B.z - A.z); if (Mathf.Abs(det) < 1e-10f) continue;
+                    int i0 = Mathf.FloorToInt(Mathf.Min(A.x, Mathf.Min(B.x, C.x)) / Cell), i1 = Mathf.FloorToInt(Mathf.Max(A.x, Mathf.Max(B.x, C.x)) / Cell);
+                    int j0 = Mathf.FloorToInt(Mathf.Min(A.z, Mathf.Min(B.z, C.z)) / Cell), j1 = Mathf.FloorToInt(Mathf.Max(A.z, Mathf.Max(B.z, C.z)) / Cell);
+                    for (int j = j0; j <= j1; j++)
+                        for (int ii = i0; ii <= i1; ii++)
+                        {
+                            float px = (ii + 0.5f) * Cell, pz = (j + 0.5f) * Cell;
+                            float l1 = ((px - A.x) * (C.z - A.z) - (C.x - A.x) * (pz - A.z)) / det;
+                            float l2 = ((B.x - A.x) * (pz - A.z) - (px - A.x) * (B.z - A.z)) / det;
+                            if (l1 < -1e-5f || l2 < -1e-5f || l1 + l2 > 1f + 1e-5f) continue;
+                            int gi = ii - g.x0, gj = j - g.z0; if (gi < 0 || gj < 0 || gi >= g.nx || gj >= g.nz) continue;
+                            int k = gj * g.nx + gi;
+                            float y = A.y + (B.y - A.y) * l1 + (C.y - A.y) * l2;
+                            if (y <= g.y[k]) continue;
+                            g.y[k] = y; g.slot[k] = slot;
+                            if (uv != null && uv.Length == vs.Length)
+                            {
+                                var U = uv[tr[i]] + (uv[tr[i + 1]] - uv[tr[i]]) * l1 + (uv[tr[i + 2]] - uv[tr[i]]) * l2;
+                                g.u[k] = U.x; g.v[k] = U.y;
+                            }
+                        }
+                }
+            }
+        }
+
+        /// <summary>(round 4, item 2) The heights a car's wheels meet along the drive's path through a place, OFF and ON:
+        /// PSX_RI_KICK="x,z,s0,s1" (the place; metres along the path), PSX_RI_OUT. Rays straight down every 0.25 m along
+        /// the path at the wheel tracks (+-0.8 m) and the lane's middle: the first collider hit (name, layer, height).</summary>
+        public static void RunKick()
+        {
+            int code = 0; var inv = CultureInfo.InvariantCulture; var log = new StringBuilder();
+            string outPath = Environment.GetEnvironmentVariable("PSX_RI_OUT") ?? "kick.txt";
+            var go = new GameObject("~cityRK"); bool was = CityMeshes.SurveyWalksOn;
+            try
+            {
+                var map = CityMap.Get(); PSXRacingBuilder.EnsureCityTextures();
+                var world = go.AddComponent<CityWorld>(); world.EnsureRing(Vector3.zero, 0); world.DropAll();
+                var q = (Environment.GetEnvironmentVariable("PSX_RI_KICK") ?? "4187.9,1745.5,30,60").Split(',');
+                var at = new Vector2(float.Parse(q[0], inv), float.Parse(q[1], inv)); float s0 = float.Parse(q[2], inv), s1 = float.Parse(q[3], inv);
+                var path = SurveyWalkPlayRunner.PathThrough(map, at);
+                var rows = new Dictionary<string, string[]>();
+                for (int st = 0; st < 2; st++)
+                {
+                    CityMeshes.SurveyWalksOn = st == 1; CityMeshes.Curbs3Reset(); world.DropAll();
+                    world.EnsureRing(new Vector3(at.x, 0f, at.y), 1); Physics.SyncTransforms();
+                    for (float s = s0; s <= s1 + 1e-3f; s += 0.25f)
+                    {
+                        int i = Mathf.Clamp((int)s, 0, path.Count - 2); float f = s - i;
+                        var p = Vector3.Lerp(path[i], path[i + 1], f); var t = path[i + 1] - path[i]; t.y = 0f; t.Normalize(); var r = new Vector3(t.z, 0f, -t.x);
+                        var cells = new List<string>();
+                        foreach (float off in new[] { -0.8f, 0f, 0.8f })
+                        {
+                            var o = p + r * off + Vector3.up * 20f;
+                            if (Physics.Raycast(o, Vector3.down, out var h, 40f, ~0, QueryTriggerInteraction.Ignore))
+                                cells.Add(string.Format(inv, "{0:0.000} {1}/{2}", h.point.y, LayerMask.LayerToName(h.collider.gameObject.layer), h.collider.name));
+                            else cells.Add("none");
+                        }
+                        string key = s.ToString("0.00", inv);
+                        if (!rows.TryGetValue(key, out var arr)) rows[key] = arr = new string[2];
+                        arr[st] = string.Format(inv, "({0:0.0},{1:0.0}) ", p.x, p.z) + string.Join(" | ", cells);
+                    }
+                }
+                log.AppendLine("s_m\tOFF (left track | middle | right track: height layer/collider)\tON");
+                foreach (var kv in rows) log.AppendLine(kv.Key + "\t" + kv.Value[0] + "\t" + (kv.Value[1] == kv.Value[0] ? "same" : kv.Value[1]));
+                log.AppendLine("RK OK");
+            }
+            catch (Exception ex) { log.AppendLine("RK FAILED " + ex); code = 1; }
+            finally { CityMeshes.SurveyWalksOn = was; CityMeshes.Curbs3Reset(); UnityEngine.Object.DestroyImmediate(go); }
+            File.WriteAllText(outPath, log.ToString());
+            if (Application.isBatchMode) EditorApplication.Exit(code);
+        }
+
+        static float Wrap(float a) { a -= Mathf.Floor(a); return a > 0.5f ? 1f - a : a; }
+
+        public static void Run()
+        {
+            int code = 0; var inv = CultureInfo.InvariantCulture; var log = new StringBuilder();
+            string outPath = Environment.GetEnvironmentVariable("PSX_RI_OUT") ?? "ri.txt";
+            var go = new GameObject("~cityRI"); bool was = CityMeshes.SurveyWalksOn;
+            try
+            {
+                var map = CityMap.Get(); PSXRacingBuilder.EnsureCityTextures();
+                var world = go.AddComponent<CityWorld>(); world.EnsureRing(Vector3.zero, 0); world.DropAll();
+                var trims = world.NodeTrims; var noBld = new Dictionary<long, List<CityBuildings.B>>();
+                log.AppendLine("tile\ttris_off\ttris_on\tpaved_off_m2\tpaved_on_m2\toff_only_m2\ton_only_m2\tmax_dist_m\tmax_dy_m\tslot_diff_cells\tuv_diff_cells\tpaint_slot_uv_diff_cells");
+                double sumOnlyO = 0, sumOnlyN = 0, sumSlot = 0, sumUv = 0; float worstD = 0f, worstDy = 0f; long trO = 0, trN = 0; int tiles = 0;
+                var worstAt = new List<string>(); var onlySlots = new Dictionary<string, int>();
+                foreach (var part in (Environment.GetEnvironmentVariable("PSX_RI_TILES") ?? "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var q = part.Split(','); int tx = int.Parse(q[0], inv), tz = int.Parse(q[1], inv);
+                    var tms = new CityMeshes.TileMeshes[2];
+                    bool same = Environment.GetEnvironmentVariable("PSX_RI_SAME") == "1";   // both builds OFF: the build's own noise
+                    for (int s = 0; s < 2; s++) { CityMeshes.SurveyWalksOn = s == 1 && !same; CityMeshes.Curbs3Reset(); tms[s] = CityMeshes.Build(map, trims, noBld, tx, tz); }
+                    if (tms[0]?.roads == null || tms[1]?.roads == null) { log.AppendLine($"{tx}_{tz}\tno roads"); continue; }
+                    var b = tms[0].roads.bounds; b.Encapsulate(tms[1].roads.bounds);
+                    var G = new[] { new Grid(b.min.x, b.min.z, b.max.x, b.max.z), new Grid(b.min.x, b.min.z, b.max.x, b.max.z) };
+                    Raster(tms[0], G[0]); Raster(tms[1], G[1]);
+                    long pO = 0, pN = 0, oO = 0, oN = 0, sd = 0, ud = 0, paintd = 0; float dy = 0f, dmax = 0f;
+                    var g0 = G[0]; int nx = g0.nx, nz = g0.nz;
+                    for (int k = 0; k < g0.y.Length; k++)
+                    {
+                        bool a = G[0].slot[k] >= 0, c = G[1].slot[k] >= 0;
+                        if (a) pO++; if (c) pN++;
+                        if (a && c)
+                        {
+                            float ddy = Mathf.Abs(G[0].y[k] - G[1].y[k]); dy = Mathf.Max(dy, ddy);
+                            if (ddy > 0.02f) { string sn = ((CityMeshes.Slot)G[0].slot[k]).ToString() + ">" + ((CityMeshes.Slot)G[1].slot[k]).ToString() + " height"; onlySlots[sn] = onlySlots.TryGetValue(sn, out int cnt) ? cnt + 1 : 1; }
+                            bool slotDiff = G[0].slot[k] != G[1].slot[k];
+                            bool uvDiff = Wrap(G[0].u[k] - G[1].u[k]) > 5e-4f || Wrap(G[0].v[k] - G[1].v[k]) > 5e-4f;
+                            if (slotDiff) sd++; if (uvDiff) ud++;
+                            if ((slotDiff || uvDiff) && CityMeshes.RoadSlot(G[0].slot[k], out int prof, out _) && prof != CityMeshes.JunctionProfile) paintd++;
+                        }
+                        else if (a || c)
+                        {
+                            if (a) oO++; else oN++;
+                            { string sn = ((CityMeshes.Slot)(a ? G[0].slot[k] : G[1].slot[k])).ToString() + (a ? " OFF-only" : " ON-only"); onlySlots[sn] = onlySlots.TryGetValue(sn, out int cnt) ? cnt + 1 : 1; }
+                            // distance to the other side's paving (searched to 3 m)
+                            var other = a ? G[1] : G[0]; int i = k % nx, j = k / nx; float d = 3.01f;
+                            for (int r = 1; r <= 15 && d > 3f; r++)
+                                for (int t = -r; t <= r && d > 3f; t++)
+                                    foreach (var (di, dj) in new[] { (t, -r), (t, r), (-r, t), (r, t) })
+                                    {
+                                        int ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= nx || jj >= nz) continue;
+                                        if (other.slot[jj * nx + ii] >= 0) { d = Mathf.Sqrt(di * di + dj * dj) * Cell; break; }
+                                    }
+                            if (d > dmax) { dmax = d; }
+                            if (d > 0.45f && worstAt.Count < 30) worstAt.Add(string.Format(inv, "  tile {0}_{1}: {2} only at ({3:0.0},{4:0.0}), {5:0.00} m from the other side's paving", tx, tz, a ? "OFF" : "ON", tms[0].origin.x + (i + g0.x0 + 0.5f) * Cell, tms[0].origin.z + (j + g0.z0 + 0.5f) * Cell, d));
+                        }
+                    }
+                    int t0 = tms[0].roads.triangles.Length / 3, t1 = tms[1].roads.triangles.Length / 3;
+                    float a2 = Cell * Cell;
+                    log.AppendLine(string.Format(inv, "{0}_{1}\t{2}\t{3}\t{4:0.0}\t{5:0.0}\t{6:0.00}\t{7:0.00}\t{8:0.00}\t{9:0.000}\t{10}\t{11}\t{12}", tx, tz, t0, t1, pO * a2, pN * a2, oO * a2, oN * a2, dmax, dy, sd, ud, paintd));
+                    sumOnlyO += oO * a2; sumOnlyN += oN * a2; sumSlot += sd; sumUv += ud; worstD = Mathf.Max(worstD, dmax); worstDy = Mathf.Max(worstDy, dy); trO += t0; trN += t1; tiles++;
+                    foreach (var tm in tms) foreach (var f in typeof(CityMeshes.TileMeshes).GetFields()) if (f.FieldType == typeof(Mesh) && f.GetValue(tm) is Mesh mm && mm != null) UnityEngine.Object.DestroyImmediate(mm);
+                }
+                log.AppendLine(string.Format(inv, "TOTAL {0} tiles: roads triangles OFF {1} ON {2} ({3:+0;-0} a tile); paved on one side only OFF {4:0.00} m2, ON {5:0.00} m2; largest distance of such a cell to the other side's paving {6:0.00} m; largest height difference on shared paving {7:0.000} m; cells with another slot {8}, with another UV {9}",
+                    tiles, trO, trN, tiles > 0 ? (double)(trN - trO) / tiles : 0, sumOnlyO, sumOnlyN, worstD, worstDy, sumSlot, sumUv));
+                foreach (var kv in onlySlots) log.AppendLine(string.Format(inv, "  cells {0}: {1} ({2:0.00} m2)", kv.Key, kv.Value, kv.Value * Cell * Cell));
+                foreach (var w in worstAt) log.AppendLine(w);
+                log.AppendLine("RI OK");
+            }
+            catch (Exception ex) { log.AppendLine("RI FAILED " + ex); code = 1; }
+            finally { CityMeshes.SurveyWalksOn = was; CityMeshes.Curbs3Reset(); UnityEngine.Object.DestroyImmediate(go); }
+            File.WriteAllText(outPath, log.ToString());
+            if (Application.isBatchMode) EditorApplication.Exit(code);
+        }
+    }
+}
