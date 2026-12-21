@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -61,7 +61,7 @@ namespace PSXRacing.EditorTools
                             eye = new Vector3(ep.x, e.YAt(sb) + 1.15f, ep.y); look = new Vector3(pl.p.x, y + 0.2f, pl.p.y);
                         }
                         world.EnsureRing(new Vector3(pl.p.x, 0f, pl.p.y), 1);
-                        Shoot(dir, pl.id + st + "_top", new Vector3(pl.p.x, y + 150f, pl.p.y), Quaternion.Euler(90f, 0f, 0f), pl.r * 1.05f, 1280, 720);
+                        Shoot(dir, pl.id + st + "_top", new Vector3(pl.p.x, y + SwTopY(), pl.p.y), Quaternion.Euler(90f, 0f, 0f), pl.r * 1.05f, 1280, 720);
                         if (best >= 0) Shoot(dir, pl.id + st + "_eye", eye, Quaternion.LookRotation(look - eye), 0f, 1280, 720);
                         world.DropAll();
                         if (!on) log.AppendLine(string.Format(inv, "{0}\tnode {1}\t({2:0.0},{3:0.0})\tr {4:0.0}\ty {5:0.00}\teye arm e{6}", pl.id, pl.node, pl.p.x, pl.p.y, pl.r, y, best));
@@ -81,7 +81,7 @@ namespace PSXRacing.EditorTools
                         var p = new Vector2(float.Parse(q[3], inv), float.Parse(q[4], inv)); float r = float.Parse(q[5], inv);
                         float y = map.NearestRoadPoint(p, 30f, false, out int ye, out float ys, out _) ? map.edges[ye].YAt(ys) : 0f;
                         world.EnsureRing(new Vector3(p.x, 0f, p.y), 1);
-                        Shoot(d2, q[0] + "_off_top", new Vector3(p.x, y + 150f, p.y), Quaternion.Euler(90f, 0f, 0f), r * 1.05f, 1280, 720);
+                        Shoot(d2, q[0] + "_off_top", new Vector3(p.x, y + SwTopY(), p.y), Quaternion.Euler(90f, 0f, 0f), r * 1.05f, 1280, 720);
                         world.DropAll(); done++;
                         if (done % 25 == 0) Debug.Log($"[SW] F {done} places, {clock.Elapsed.TotalSeconds:0} s");
                     }
@@ -99,6 +99,9 @@ namespace PSXRacing.EditorTools
             Debug.Log("[SW]\n" + log);
             if (Application.isBatchMode) EditorApplication.Exit(code);
         }
+
+        /// <summary>PSX_SW_TOPY: the plan camera's height over the place (default 150 m, the census's).</summary>
+        static float SwTopY() => float.TryParse(Environment.GetEnvironmentVariable("PSX_SW_TOPY"), NumberStyles.Float, CultureInfo.InvariantCulture, out float v) ? v : 150f;
 
         /// <summary>km of walk (planned width 1 m or more) and of curb (a walk side of any width) by class, with the survey's
         /// walk km on the edge sides it knows.</summary>
@@ -134,3 +137,4 @@ namespace PSXRacing.EditorTools
         }
     }
 }
+
