@@ -17,9 +17,11 @@ namespace PSXRacing.City
     /// </summary>
     public static partial class CityMeshes
     {
-        public static bool DotNoseOn = System.Environment.GetEnvironmentVariable("PSX_CITY_DOTNOSE") == "1";
+        public static bool DotNoseOn = System.Environment.GetEnvironmentVariable("PSX_CITY_DOTNOSE") != "0";
         public static int DotNoseSheets, DotNoseTris;
         public const float DotNoseMaxM = 14f;
+        /// <summary>The paving reaches this far past the bar under the island's rounded nose.</summary>
+        public const float DotNoseRoundM = 3f;
         static Surface dotNoseSurf = Surface.AsphaltOld;
 
         /// <summary>How far from the mouth the nose between arriving carriageway A and leaving B at junction node n is

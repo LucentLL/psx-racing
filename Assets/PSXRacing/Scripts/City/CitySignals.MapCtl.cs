@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace PSXRacing.City
@@ -28,13 +28,13 @@ namespace PSXRacing.City
     public static partial class CitySignals
     {
         /// <summary>PSX_CITY_MAPCTL=1: signals where the map has them (DOT-3). Off: today's controls.</summary>
-        public static bool MapCtlOn = System.Environment.GetEnvironmentVariable("PSX_CITY_MAPCTL") == "1";
+        public static bool MapCtlOn = System.Environment.GetEnvironmentVariable("PSX_CITY_MAPCTL") != "0";
         /// <summary>Two mid-block signal nodes of one road this close are one signal (the two carriageways).</summary>
         public const float MidPairM = 45f;
 
         /// <summary>The mid-block signal nodes of the map being decided (MAPCTL on).</summary>
         static readonly HashSet<int> midSig = new HashSet<int>();
-        public struct MapCtlCounts { public int walkedFar, mid, midPaired, midOneWay, midRefused, midSkippedRoad, midNotAtNode; }
+        public struct MapCtlCounts { public int midCrosswalks, midNoWalk, walkedFar, mid, midPaired, midOneWay, midRefused, midSkippedRoad, midNotAtNode; }
         public static MapCtlCounts MC;
         /// <summary>The tools: the mid-block signals refused and why.</summary>
         public static readonly List<string> MapCtlLog = new List<string>();
@@ -120,7 +120,41 @@ namespace PSXRacing.City
             return k;
         }
 
+        /// <summary>DOT-3 round 2: is arm e of mid-block signal node n the one that takes the crosswalk? One arm a node: on a
+        /// cluster of two carriageway nodes the arms that leave toward the same side (so the two halves line up); the arm
+        /// long enough for the crosswalk and its bar, not a ramp, with a walk on BOTH sides where it is (the walk plan,
+        /// CityMeshes.PlannedWalkW).</summary>
+        static bool MidCrosswalkArm(CityMap map, List<int> ns, int n, CityMap.Edge e)
+        {
+            if (e.a == e.b || e.link || e.cls >= 5 || e.tunnel || e.bridge) return false;
+            // the cluster's reference side: the first node's first long-enough arm, outward
+            Vector2 refDir = Vector2.zero;
+            foreach (int ei in map.nodeEdges[ns[0]])
+            {
+                var x = map.edges[ei];
+                if (x.a == x.b || x.length < MidCwNeedM) continue;
+                refDir = MidOut(map, x, ns[0]); break;
+            }
+            if (refDir == Vector2.zero) return false;
+            // this node's arm most nearly along the reference
+            int best = -1; float bd = -2f;
+            foreach (int ei in map.nodeEdges[n])
+            {
+                var x = map.edges[ei];
+                if (x.a == x.b || x.length < MidCwNeedM) continue;
+                float d = Vector2.Dot(MidOut(map, x, n), refDir);
+                if (d > bd) { bd = d; best = ei; }
+            }
+            if (best != e.index) return false;
+            float s = e.a == n ? CrossInsetM + 0.5f * CrossWideM : e.length - CrossInsetM - 0.5f * CrossWideM;
+            bool walks = CityMeshes.PlannedWalkW(map, e, -1, s) >= 1f && CityMeshes.PlannedWalkW(map, e, 1, s) >= 1f;
+            if (!walks) { MC.midNoWalk++; return false; }
+            return true;
+        }
+        const float MidCwNeedM = CrossInsetM + CrossWideM + StopBackM + BarM + 2f;
+        static Vector2 MidOut(CityMap map, CityMap.Edge x, int n) => x.a == n ? x.TangentAt(0f) : -x.TangentAt(x.length);
+
         public static string MapCtlReport() => !MapCtlOn ? "map controls OFF (PSX_CITY_MAPCTL)" :
-            $"map controls ON: untagged signals walked 20-45 m to their junction {MC.walkedFar}; mid-block signal nodes {MC.mid} (carriageway pairs joined {MC.midPaired}, built on a one-way alone {MC.midOneWay}, refused {MC.midRefused}); not marked: a ramp, freeway, tunnel, bridge or roundabout {MC.midSkippedRoad}, the tag not at a node {MC.midNotAtNode}";
+            $"map controls ON: untagged signals walked 20-45 m to their junction {MC.walkedFar}; mid-block signal nodes {MC.mid} (carriageway pairs joined {MC.midPaired}, built on a one-way alone {MC.midOneWay}, refused {MC.midRefused}; crosswalks {MC.midCrosswalks}, arms with no walk on both sides {MC.midNoWalk}); not marked: a ramp, freeway, tunnel, bridge or roundabout {MC.midSkippedRoad}, the tag not at a node {MC.midNotAtNode}";
     }
 }

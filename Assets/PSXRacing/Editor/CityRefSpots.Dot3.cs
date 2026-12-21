@@ -47,7 +47,7 @@ namespace PSXRacing.EditorTools
                 string Ctl(CitySignals.Junction j) => j.signal ? (j.warrant ? "signal (warrant)" : "signal") : j.allWay ? "all-way STOP" : j.approaches.Any(a => a.ctl == 2) ? "STOP" : "yield";
                 string Names(CitySignals.Junction j) => string.Join(" / ", j.approaches.Select(a => map.edges[a.edge].name).Where(s => !string.IsNullOrEmpty(s)).Distinct());
 
-                var newSig = new List<(CitySignals.Junction j, string kind)>(); var guideAt = new List<Vector2>();
+                Dictionary<long, int> arrowsOff = new Dictionary<long, int>(); var newSig = new List<(CitySignals.Junction j, string kind)>(); var guideAt = new List<Vector2>();
                 // ---- the city, OFF then ON
                 if (phases.Contains("city") || placeSpec.Contains("+new3") || placeSpec.Contains("+guide"))
                 {
@@ -81,10 +81,40 @@ namespace PSXRacing.EditorTools
                         if (!on)
                         {
                             foreach (var j in js) { sigKeysOff.Add(Key(j) + "|" + Ctl(j)); foreach (int n in j.nodes) byNodeOff[n] = Ctl(j); }
+                            arrowsOff = new Dictionary<long, int>(CityMeshes.MarkStats.arrowsPerApp);
                         }
                         else
                         {
-                            var tsv = new StringBuilder("junction\tx\tz\tnames\twas\tnow\tkind\tapproaches\tnodes\n");
+                            // (round 2) the arrow census: every approach's turn and lane-use arrows OFF | ON; a loss is listed
+                            var aOn = CityMeshes.MarkStats.arrowsPerApp; int fewer = 0, more = 0, same = 0, totOff = 0, totOn = 0;
+                            var lost = new StringBuilder("approach\tedge\tname\toff\ton\n");
+                            foreach (var kv in arrowsOff) totOff += kv.Value;
+                            foreach (var kv in aOn) totOn += kv.Value;
+                            var keysA = new HashSet<long>(arrowsOff.Keys); keysA.UnionWith(aOn.Keys);
+                            foreach (long k in keysA)
+                            {
+                                arrowsOff.TryGetValue(k, out int a0); aOn.TryGetValue(k, out int a1);
+                                if (a1 < a0) { fewer++; var le = map.edges[(int)(k >> 1)]; lost.Append($"e{k >> 1}{((k & 1) != 0 ? "->b" : "->a")}\t{k >> 1}\t{le.name}\t{a0}\t{a1}\n"); }
+                                else if (a1 > a0) more++; else same++;
+                            }
+                            File.WriteAllText(Path.Combine(dir, "dot3_arrows_lost.tsv"), lost.ToString());
+                            log.AppendLine($"  arrow census per approach: OFF {totOff} arrows on {arrowsOff.Count} approaches, ON {totOn} on {aOn.Count}; approaches with MORE arrows {more}, the same {same}, FEWER {fewer} (dot3_arrows_lost.tsv)");
+                            // the map signals still without one, and why
+                            var un = new StringBuilder("node\tx\tz\tdegree\tarms\tnearest game signal m\n");
+                            int nUn = 0;
+                            if (map.nodeControl != null)
+                                for (int n = 0; n < map.nodeControl.Length && n < map.nodes.Length; n++)
+                                {
+                                    if ((map.nodeControl[n] & 4) == 0) continue;
+                                    float dn = float.MaxValue; foreach (var j in js) if (j.signal) dn = Mathf.Min(dn, Vector2.Distance(j.centre, map.nodes[n]));
+                                    if (dn < 50f) continue;
+                                    nUn++;
+                                    var arms = string.Join(", ", map.nodeEdges[n].Select(ei => { var x = map.edges[ei]; return $"e{ei} '{x.name}' cls {x.cls}{(x.link ? " ramp" : "")}{(x.bridge ? " bridge" : "")}{(x.tunnel ? " tunnel" : "")}{(x.roundabout ? " roundabout" : "")}{(x.oneway ? " 1way" : "")} {x.length:0} m"; }));
+                                    un.Append(string.Format(CultureInfo.InvariantCulture, "n{0}\t{1:0.0}\t{2:0.0}\t{3}\t{4}\t{5:0}\n", n, map.nodes[n].x, map.nodes[n].y, map.nodeEdges[n].Count, arms, dn));
+                                }
+                            File.WriteAllText(Path.Combine(dir, "dot3_unbuilt.tsv"), un.ToString());
+                            log.AppendLine($"  map signal nodes still with no game signal within 50 m: {nUn} (dot3_unbuilt.tsv); mid-block refusals: " + string.Join(" | ", CitySignals.MapCtlLog.Take(20)));
+                            var tsv = new StringBuilder("junction\tx\tz\tnames\twas\tnow\tkind\tapproaches\tnodes\tcrosswalks\tnearest game lot entrance m\n"); var cwsOn = CitySignals.Crosswalks(map, trims);
                             var kinds = new SortedDictionary<string, int>();
                             foreach (var j in js)
                             {
@@ -96,7 +126,7 @@ namespace PSXRacing.EditorTools
                                 string k2 = was + " -> " + Ctl(j) + (j.signal ? (mid ? " (mid-block)" : " (walked)") : "");
                                 kinds[k2] = kinds.TryGetValue(k2, out int c) ? c + 1 : 1;
                                 if (j.signal) newSig.Add((j, mid ? "mid" : "walked"));
-                                tsv.Append(string.Format(inv, "j{0}\t{1:0.0}\t{2:0.0}\t{3}\t{4}\t{5}\t{6}\t{7}\t{8}\n", j.id, j.centre.x, j.centre.y, Names(j), was, Ctl(j), kind, j.approaches.Count, string.Join(" ", j.nodes.Select(n => "n" + n))));
+                                CityMeshes.LotEntranceNear(map, j.centre, out float led); tsv.Append(string.Format(inv, "j{0}\t{1:0.0}\t{2:0.0}\t{3}\t{4}\t{5}\t{6}\t{7}\t{8}\t{9}\t{10:0}\n", j.id, j.centre.x, j.centre.y, Names(j), was, Ctl(j), kind, j.approaches.Count, string.Join(" ", j.nodes.Select(n => "n" + n)), cwsOn.Count(c => c.junction == j.id), led));
                             }
                             File.WriteAllText(Path.Combine(dir, "dot3_new_signals.tsv"), tsv.ToString());
                             log.AppendLine("  what changes, by kind (junctions whose control or node set differs from OFF):");

@@ -91,6 +91,8 @@ namespace PSXRacing.City
             public readonly HashSet<long> f2TurnDropped = new HashSet<long>(), f2TurnKept = new HashSet<long>(), f2ExitDropped = new HashSet<long>(), f2ExitKept = new HashSet<long>();
             public readonly HashSet<int> f2NodesDropped = new HashSet<int>(), f2NodesKept = new HashSet<int>();
             public int f2GroupsDropped;
+            /// <summary>(DOT-3) turn and lane-use arrows laid per approach (edge &lt;&lt; 1 | toward b): the OFF | ON census.</summary>
+            public readonly Dictionary<long, int> arrowsPerApp = new Dictionary<long, int>();
             /// <summary>Per zone (by id): the gore's P on the host chain and
             /// the ramp travel at N and P (0: no gore).</summary>
             public readonly Dictionary<int, (float xP, float tO, float tP)> gore = new Dictionary<int, (float, float, float)>();
@@ -1107,6 +1109,7 @@ namespace PSXRacing.City
                 { MarkStats.groupsSkipped++; return false; }
                 if (LineModel.Relayed(e, sc) || Mathf.Abs(LineModel.ShiftAt(e, sc) - shMid) > 0.05f || (pkW > 0f ? AuxActiveBesidePocket(e, sc, pkW) : AuxActive(e, sc))) { MarkStats.groupsSkipped++; return false; }
             }
+            if (groupDryRun) return true;   // DOT-3: the arrow placer's fit test
             laneLat += shMid;
             glyphLocal.Clear();
             int wordFrom = glyphLocal.Count;
@@ -1143,6 +1146,7 @@ namespace PSXRacing.City
                                     hdg = Mathf.Repeat(Mathf.Atan2(tg.x, tg.y) * Mathf.Rad2Deg, 360f) });
             MarkStats.groups++;
             if (turn < 0) MarkStats.arrowsL++; else MarkStats.arrowsR++;
+            if (what == "turn-only" || what == "through turn-only" || what == "lane-use (turn:lanes)") { long ak = ((long)e.index << 1) | (forward ? 1L : 0L); MarkStats.arrowsPerApp.TryGetValue(ak, out int ac); MarkStats.arrowsPerApp[ak] = ac + 1; }
             return true;
         }
 

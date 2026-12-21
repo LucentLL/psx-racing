@@ -654,6 +654,7 @@ namespace PSXRacing.City
                         float cwN = m0 + d0 * CrossInsetM, cwF = m0 + d0 * (CrossInsetM + CrossWideM);
                         bool armOk = DotArmWalks(map, e, n, cwN, cwF) || (!warrant && tier == CityTier.T1 && !DotArmLostWalk(map, e, cwN, cwF));
                         bool cw = walks && CrosswalkFits(map, trims, e, n) && armOk;
+                        if (!cw && MapCtlOn && round2 && HasMid(ns) && MidCrosswalkArm(map, ns, n, e)) { cw = true; MC.midCrosswalks++; }   // DOT-3: a mid-block signal's crosswalk where both sides have a walk
                         // DOT-2: an arm too short for the 10 ft crosswalk takes the 6 ft one (MUTCD 3B.18 minimum)
                         float cwWide = CrossWideM;
                         if (!cw && walks && armOk && DotNarrowFits(map, trims, e, n)) { cw = true; cwWide = DotNarrowWideM; Dot.narrowCrosswalks++; }
@@ -954,7 +955,7 @@ namespace PSXRacing.City
 
             int sigs = 0, sigApp = 0, stops = 0, stopApp = 0;
             foreach (var j in junctions) { if (j.signal) { sigs++; sigApp += j.approaches.Count; } else { stops++; stopApp += j.approaches.Count; } }
-            Debug.Log($"[City] junction controls: {sigs} signalised junctions ({sigApp} approaches), {stops} stop/yield-controlled ({stopApp} approaches) from {map.tagged.Length} tagged nodes, {flags.Count} stop tags; " + ControlReport() + "; " + Signals2Report() + "; " + MitreReport() + (MapCtlOn ? "; " + MapCtlReport() : ""));
+            Debug.Log($"[City] junction controls: {sigs} signalised junctions ({sigApp} approaches), {stops} stop/yield-controlled ({stopApp} approaches) from {map.tagged.Length} tagged nodes, {flags.Count} stop tags; " + ControlReport() + "; " + Signals2Report() + "; " + MitreReport() + "; " + MapCtlReport() + $"; DOT-3 switches: MAPCTL {(MapCtlOn ? "on" : "off")}, TURNLANES {(CityMeshes.TurnLanesOn ? "on" : "off")}, DOTNOSE {(CityMeshes.DotNoseOn ? "on" : "off")}, TURNGUIDE {(TurnGuideOn ? "on" : "off")}");
         }
 
         /// <summary>The approach an edge makes into node n, if it makes one.</summary>

@@ -116,7 +116,7 @@ namespace PSXRacing.EditorTools
                 player.Body.position = p; player.transform.position = p; mode.world.EnsureRing(p, 1);
                 for (int i = 0; i < 30; i++) yield return null;
                 var past = new Dictionary<int, float>(); var worstWhere = new Dictionary<int, string>(); var stoppedNear = new HashSet<int>(); var pulled = new HashSet<int>(); var lastD = new Dictionary<int, float>(); var crossed = new Dictionary<int, string>(); var greenPast = new Dictionary<int, string>();
-                int samples = 0;
+                int samples = 0; bool shotTaken = false; string shotDir = System.Environment.GetEnvironmentVariable("PSX_DOT_SHOTS");
                 float t0 = Time.time;
                 while (Time.time - t0 < secs)
                 {
@@ -147,6 +147,8 @@ namespace PSXRacing.EditorTools
                             if (c.speed < 0.3f && !held && d > 0.5f && !greenPast.ContainsKey(c.id)) greenPast[c.id] = string.Format(inv, "car {0} on e{1} {2:0.00} m past on GREEN at {3:0.0} m/s", c.id, a.edge, d, c.speed);
                             if (c.speed < 0.3f && held)
                             {
+                                // (DOT-3) one frame from the driver's seat of the queue: 26 m behind this approach's bar, once a spot
+                                if (shotDir != null && !shotTaken && d > -12f) { shotTaken = true; DotShot(System.IO.Path.Combine(shotDir, $"dotplay_j{j.id}.png"), a, map); }
                                 stoppedNear.Add(c.id);
                                 if (!past.TryGetValue(c.id, out float m) || d > m) { past[c.id] = d; if (d > 0.5f) worstWhere[c.id] = $"car {c.id} on e{a.edge} (approach sStop {a.sStop:0.0}, car s {c.s:0.0}, lane lat {c.lat:0.0}, speed {c.speed:0.0}; {DotCarState(traffic, c.id, CitySignals.AspectNow(a).ToString())})"; }
                             }
@@ -165,6 +167,29 @@ namespace PSXRacing.EditorTools
                     ok ? "ok  " : "FAIL", j.id, at.x, at.y, j.approaches.Count, cw, samples, secs, stoppedNear.Count, pulled.Count, past.Count > 0 ? worst : float.NaN, over));
             }
             End();
+        }
+
+        /// <summary>(DOT-3) a 1280x720 frame from 1.15 m over the road, 26 m behind approach a's stop bar in its lanes, looking on.</summary>
+        static void DotShot(string path, CitySignals.Approach a, CityMap map)
+        {
+            try
+            {
+                var e = map.edges[a.edge]; bool toB = e.b == a.node;
+                float se = toB ? Mathf.Max(0.5f, a.sStop - 26f) : Mathf.Min(e.length - 0.5f, a.sStop + 26f);
+                var tg = e.TangentAt(se); if (!toB) tg = -tg;
+                var p = e.PointAt(se) + new Vector2(tg.y, -tg.x) * (0.5f * (a.inL + a.inR));
+                var eye = new Vector3(p.x, e.YAt(se) + 1.15f, p.y);
+                var l = a.at + a.u * 25f; var look = new Vector3(l.x, a.roadY + 1.5f, l.y);
+                var go = new GameObject("~dotShotCam"); var cam = go.AddComponent<Camera>();
+                cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(look - eye)); cam.fieldOfView = 55f; cam.farClipPlane = 2000f;
+                var rt = new RenderTexture(1280, 720, 24); cam.targetTexture = rt; cam.Render();
+                RenderTexture.active = rt; var tex = new Texture2D(1280, 720, TextureFormat.RGB24, false); tex.ReadPixels(new Rect(0, 0, 1280, 720), 0, 0); tex.Apply();
+                RenderTexture.active = null; cam.targetTexture = null;
+                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+                System.IO.File.WriteAllBytes(path, tex.EncodeToPNG());
+                Object.Destroy(tex); Object.Destroy(rt); Object.Destroy(go);
+            }
+            catch (System.Exception ex) { DotPlayCheck.log.AppendLine("      shot failed: " + ex.Message); }
         }
 
         void End() { done = true; DotPlayCheck.Finish(); EditorApplication.Exit(DotPlayCheck.failures == 0 ? 0 : 1); }

@@ -197,15 +197,15 @@ namespace PSXRacing.City
             }
             // DOT-3 item 3 (PSX_CITY_DOTNOSE=1): the raised island starts behind a controlled junction's stop bar and crosswalk
             float dotA = -1f, dotB = float.MaxValue, dotA2 = -1f, dotB2 = float.MaxValue;   // (2: a gap to the junction's fan is paved this far out)
-            dotPaveRow.Clear();
+            dotPaveRow.Clear(); cmDotRun = false;
             if (DotNoseOn)
             {
                 float ba = DotIslandBack(map, trims, e, e.a), bb = DotIslandBack(map, trims, e, e.b);
                 dotNoseOrigin = tm.origin;
                 if (ba > 0f) { dotA = trims.atA[e.index] + ba; dotA2 = trims.atA[e.index] + DotNoseMaxM; dotNoseSurf = FanSurface(map, trims, e.a); }
                 if (bb > 0f) { dotB = e.length - trims.atB[e.index] - bb; dotB2 = e.length - trims.atB[e.index] - DotNoseMaxM; if (ba <= 0f) dotNoseSurf = FanSurface(map, trims, e.b); }
-                if (ba > 0f) { float lim = trims.atA[e.index] + ba; if (lim > sFrom) { sFrom = lim; DotIslandEndsHeld++; } }
-                if (bb > 0f) { float lim = e.length - trims.atB[e.index] - bb; if (lim < sTo) { sTo = lim; DotIslandEndsHeld++; } }
+                if (ba > 0f) { float lim = trims.atA[e.index] + ba; if (lim > sFrom) { sFrom = lim; DotIslandEndsHeld++; cmDotRun = true; } }
+                if (bb > 0f) { float lim = e.length - trims.atB[e.index] - bb; if (lim < sTo) { sTo = lim; DotIslandEndsHeld++; cmDotRun = true; } }
             }
             var o = tm.origin;
             bool any = false;
@@ -217,7 +217,7 @@ namespace PSXRacing.City
                 if (wx < min.x - near || wx > max.x + near || wz < min.y - near || wz > max.y + near) continue;
                 cmEv[k] = true; cmTw[k] = -1;
                 bool tr = CurbMedianTrace != null;
-                if (DotNoseOn && (S.s <= dotA2 || S.s >= dotB2)) DotPaveSection(map, trims, e, k, ed, new Vector2(wx, wz), S.Out(side), S.s <= dotA || S.s >= dotB);   // DOT-3: the gap to the twin is the junction's asphalt up to the bar
+                if (DotNoseOn && (S.s <= dotA2 || S.s >= dotB2)) DotPaveSection(map, trims, e, k, ed, new Vector2(wx, wz), S.Out(side), S.s <= dotA + DotNoseRoundM || S.s >= dotB - DotNoseRoundM);   // DOT-3: the gap to the twin is the junction's asphalt up to the bar
                 if (S.s < sFrom || S.s > sTo) { if (tr) CmWhy(e, S.s, "split set-back"); continue; }
                 if (k > 0 && !WalkableSpan(k, side)) { if (tr) CmWhy(e, S.s, "span not a plain verge: " + SpanWhy(k, side)); continue; }
                 if (k + 1 < n && !WalkableSpan(k + 1, side)) { if (tr) CmWhy(e, S.s, "next span not a plain verge: " + SpanWhy(k + 1, side)); continue; }
@@ -305,7 +305,7 @@ namespace PSXRacing.City
             // the median dress: each section's top (concrete, a planted bed, grass)
             PrepareMedianDress(map, e, n);
             // (c7roads round 4, A2) beside a turn bay the island stands full height to its rounded nose (no ramp)
-            if (cmBayRun && BayMedianOn) for (int k = 0; k < n; k++) if (cmW[k] > 0f && cmC[k] >= 0.99f) cmH[k] = 1f;
+            if ((cmBayRun && BayMedianOn) || cmDotRun) for (int k = 0; k < n; k++) if (cmW[k] > 0f && cmC[k] >= 0.99f) cmH[k] = 1f;   // DOT-3: a median held behind a bar ends in the same rounded nose
         }
 
         /// <summary>The splits round: a split nose the axis-frame profile shapes
@@ -483,7 +483,7 @@ namespace PSXRacing.City
             CurbMedianProfile(eB, outB, wB, yB, hB, cB, cmProfB);
             // (c7roads round 4, A2) beside a turn bay the island ends in a ROUNDED NOSE (radius = its half width)
             // at its last full section, not a ramp down and a square cap
-            if (cmBayRun && BayMedianOn && (cmW[i - 1] > 0f) != (cmW[i] > 0f) && cA >= 0.99f && cB >= 0.99f)
+            if (((cmBayRun && BayMedianOn) || cmDotRun) && (cmW[i - 1] > 0f) != (cmW[i] > 0f) && cA >= 0.99f && cB >= 0.99f)
             {
                 bool endAtB = cmW[i - 1] > 0f;
                 CurbMedianProfile(endAtB ? eA : eB, endAtB ? outA : outB, endAtB ? cmW[i - 1] : cmW[i], endAtB ? cmY[i - 1] : cmY[i], 1f, 1f, cmNose);
@@ -582,6 +582,8 @@ namespace PSXRacing.City
         // ---- (c7roads round 4, A2) the rounded nose of a median beside a turn bay ----
         /// <summary>Set by PrepareMedianDress: the carriageway's island run lies beside a bay (concrete, rounded noses).</summary>
         static bool cmBayRun;
+        /// <summary>DOT-3: this edge's island is held behind a bar at an end (PSX_CITY_DOTNOSE): it ends in the bay's rounded nose.</summary>
+        static bool cmDotRun;
         static readonly Vector3[] cmNose = new Vector3[5];
         public static int BayNoses;
         const int BayNoseSteps = 8;

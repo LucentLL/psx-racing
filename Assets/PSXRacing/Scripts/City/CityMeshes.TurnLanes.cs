@@ -22,7 +22,10 @@ namespace PSXRacing.City
     /// </summary>
     public static partial class CityMeshes
     {
-        public static bool TurnLanesOn = System.Environment.GetEnvironmentVariable("PSX_CITY_TURNLANES") == "1";
+        /// <summary>How far behind today's place the arrow set may move to find full-width lanes, and the step.</summary>
+        public const float ArrowSeekM = 45f, ArrowSeekStepM = 1.5f;
+        static bool groupDryRun;
+        public static bool TurnLanesOn = System.Environment.GetEnvironmentVariable("PSX_CITY_TURNLANES") != "0";
 
         // the lane byte (tools/city/turn_lanes.mjs)
         public const int TlLeft = 1 | 2 | 4, TlThrough = 8, TlRight = 16 | 32 | 64, TlReverse = 128;
@@ -30,7 +33,7 @@ namespace PSXRacing.City
         static Dictionary<uint, (byte[] f, byte[] b)> turnLanes;
         static bool turnLanesLoaded;
 
-        public struct TurnLaneTally { public int approaches, countMismatch, lanesTurnOnly, lanesShared, lanesThrough, lanesNone, laid, wordDropped, lost, thruSkipped; }
+        public struct TurnLaneTally { public int movedBack, laneAlone, approaches, countMismatch, lanesTurnOnly, lanesShared, lanesThrough, lanesNone, laid, wordDropped, lost, thruSkipped; }
         public static TurnLaneTally TL;
 
         static void EnsureTurnLanes()
@@ -80,10 +83,15 @@ namespace PSXRacing.City
             var pr = RoadProfiles.All[e.profile];
             bool anyTurn = false;
             foreach (byte q in tl) if ((q & (TlLeft | TlRight)) != 0) anyTurn = true;
+            // a TAPR left-turn bay the tags leave blank (today's rule paints it): its leftmost lane turns left
+            bool bayHere = (e.lsFlags & (forward || e.oneway ? 2 : 4)) != 0;
+            // the lanes to mark: lateral, glyph, turn, ONLY
+            var want = new List<(float lat, int glyph, int turn, bool only)>(n);
             for (int i = 0; i < n; i++)
             {
                 int q = tl[i];
                 if ((q & TlReverse) != 0) q |= 1;                       // a U-turn lane reads as a left
+                if (i == 0 && bayHere && (q & (TlLeft | TlRight)) == 0) q = 1;
                 bool L = (q & TlLeft) != 0, T = (q & TlThrough) != 0, R = (q & TlRight) != 0;
                 if (!L && !T && !R) { TL.lanesNone++; continue; }
                 if (T && !L && !R) { TL.lanesThrough++; if (!anyTurn) continue; }
@@ -96,16 +104,49 @@ namespace PSXRacing.City
                     float farStart = medStart + (e.lsCentre == 2 ? RoadProfiles.LaneM : 0f);
                     m = forward ? farStart + (i + 0.5f) * RoadProfiles.LaneM : medStart - (i + 0.5f) * RoadProfiles.LaneM;
                 }
-                int glyph = (L ? 1 : 0) | (T ? 2 : 0) | (R ? 4 : 0);
-                int turn = L && !R ? -1 : R && !L ? 1 : 0;
-                bool only = !T;
-                bool laid = Group(map, t, e, sRef, forward, PlusOf(e) - m, turn, 1f, "lane-use (turn:lanes)", only, glyph);
-                if (!laid && only) { laid = Group(map, t, e, sRef, forward, PlusOf(e) - m, turn, 1f, "lane-use (turn:lanes)", false, glyph); if (laid) TL.wordDropped++; }
-                if (!laid && cwBack > 0f) laid = Group(map, t, e, sRef, forward, PlusOf(e) - m, turn, 0.75f, "lane-use (turn:lanes)", false, glyph);
+                want.Add((PlusOf(e) - m, (L ? 1 : 0) | (T ? 2 : 0) | (R ? 4 : 0), L && !R ? -1 : R && !L ? 1 : 0, !T));
+            }
+            // DOT-3 round 2: where real arrows go - the set level across the lanes at the nearest place behind the bar where
+            // every lane runs at full width (today's place first, then back up to ArrowSeekM), the word only where it fits;
+            // a lane that fits nowhere with the others takes its own nearest place
+            bool Fits(int w, float sR, bool word, float sy)
+            {
+                groupDryRun = true;
+                try { return Group(map, t, e, sR, forward, want[w].lat, want[w].turn, sy, "lane-use (turn:lanes)", word, want[w].glyph); }
+                finally { groupDryRun = false; }
+            }
+            float SAt(float back) => forward ? sRef - back : sRef + back;
+            float bestBack = 0f; int bestFit = -1;
+            for (float back = 0f; back <= ArrowSeekM + 1e-3f; back += ArrowSeekStepM)
+            {
+                int fit = 0;
+                for (int w = 0; w < want.Count; w++) if (Fits(w, SAt(back), false, 1f)) fit++;
+                if (fit > bestFit) { bestFit = fit; bestBack = back; }
+                if (fit == want.Count) break;
+            }
+            if (bestBack > 0f) TL.movedBack++;
+            for (int w = 0; w < want.Count; w++)
+            {
+                var L = want[w];
+                float sR = SAt(bestBack);
+                bool laid = false;
+                if (Fits(w, sR, false, 1f)) laid = true;
+                else
+                    for (float back = 0f; back <= ArrowSeekM + 1e-3f && !laid; back += ArrowSeekStepM)
+                        if (Fits(w, SAt(back), false, 1f)) { sR = SAt(back); laid = true; TL.laneAlone++; }
+                if (!laid && cwBack > 0f && Fits(w, SAt(0f), false, 0.75f))
+                {
+                    laid = Group(map, t, e, SAt(0f), forward, L.lat, L.turn, 0.75f, "lane-use (turn:lanes)", false, L.glyph);
+                }
+                else if (laid)
+                {
+                    bool word = L.only && Fits(w, sR, true, 1f);
+                    if (L.only && !word) TL.wordDropped++;
+                    Group(map, t, e, sR, forward, L.lat, L.turn, 1f, "lane-use (turn:lanes)", word, L.glyph);
+                }
                 if (laid) { TL.laid++; MarkStats.f2TurnKept.Add(((long)e.index << 1) | (forward ? 1L : 0L)); MarkStats.f2NodesKept.Add(nd); }
                 else TL.lost++;
-            }
-            return true;
+            }            return true;
         }
 
         /// <summary>A lane-use arrow (MUTCD Figure 3B-24) by glyph bits (1 left, 2 through, 4 right), y 0..ArrowH, x to the
@@ -131,6 +172,6 @@ namespace PSXRacing.City
         }
 
         public static string TurnLanesReport() => !TurnLanesOn ? "turn:lanes arrows OFF (PSX_CITY_TURNLANES)" :
-            $"turn:lanes arrows ON: {TL.approaches} approaches drawn from the map ({TL.countMismatch} keep today's: the map's lane count is not the game's); lanes: turn-only {TL.lanesTurnOnly}, shared {TL.lanesShared}, through {TL.lanesThrough}, none {TL.lanesNone}; arrows laid {TL.laid} (ONLY dropped for room {TL.wordDropped}), lost for room {TL.lost}; the through pass's added arrows skipped on tagged approaches {TL.thruSkipped}";
+            $"turn:lanes arrows ON: {TL.approaches} approaches drawn from the map ({TL.countMismatch} keep today's: the map's lane count is not the game's); lanes: turn-only {TL.lanesTurnOnly}, shared {TL.lanesShared}, through {TL.lanesThrough}, none {TL.lanesNone}; arrows laid {TL.laid} (ONLY dropped for room {TL.wordDropped}; sets moved back for full-width lanes {TL.movedBack}, lanes on their own place {TL.laneAlone}), lost for room {TL.lost}; the through pass's added arrows skipped on tagged approaches {TL.thruSkipped}";
     }
 }
