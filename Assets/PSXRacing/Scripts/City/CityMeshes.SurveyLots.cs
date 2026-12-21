@@ -399,6 +399,9 @@ namespace PSXRacing.City
         static readonly float[] rampTop = new float[48], rampSide = new float[48];
         static void EmitSurveyRamps(CityMap map, TileMeshes tm, Vector2 min)
         {
+#if UNITY_EDITOR
+            if (MouthDumpTo != null) { MouthDumpTile(map, tm, min); return; }
+#endif
             if (!SurveyLotsOn || tileDrives.Count == 0) return;
             var o = tm.origin; var pb = buckets[(int)Slot.Pavement];
             const float Bin = 0.25f; int nb = rampTop.Length;
