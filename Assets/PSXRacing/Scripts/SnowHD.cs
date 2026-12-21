@@ -52,6 +52,11 @@ namespace PSXRacing
         static readonly Dictionary<Material, Material> made = new Dictionary<Material, Material>();
         static readonly HashSet<Material> mine = new HashSet<Material>();
         static readonly Dictionary<Material, Material> back = new Dictionary<Material, Material>();
+        static readonly HashSet<Material> roofs = new HashSet<Material>();
+        /// <summary>(snow 12-21) the roofs' load: x the load, y..z the facing band (N.y), w the snow's albedo.</summary>
+        public static Vector4 RoofSnow = new Vector4(0.95f, 0.30f, 0.70f, 0.92f);
+        /// <summary>Charlotte's roof materials (CityWorld.MatFor marks them): they carry snow in the snow dress.</summary>
+        public static void MarkRoof(Material m) { if (m != null) roofs.Add(m); }
         static readonly HashSet<Material> notTurf = new HashSet<Material>();   // (a material's texture never changes to the turf at runtime)
 
         static bool Ensure()
@@ -83,6 +88,16 @@ namespace PSXRacing
         {
             if (m == null || !live || dress != Seasons.DressSnow || mine.Contains(m)) return m;
             if (made.TryGetValue(m, out var hd) && hd != null) return hd;
+            if (roofs.Contains(m) && m.HasProperty("_LeafSnow"))
+            {
+                // ROOFS: the snow load on what faces the sky (PSX/Lit's _LeafSnow term, worn with SNOW ON THE
+                // CONIFERS on): a pitched roof white, a flat roof white, the walls under them as they were
+                hd = new Material(m) { name = m.name + "_SnowRoof", hideFlags = HideFlags.DontSave };
+                hd.SetVector("_LeafSnow", RoofSnow);
+                PSXTexDecode.Stamp(hd);
+                made[m] = hd; back[hd] = m; mine.Add(hd);
+                return hd;
+            }
             if (notTurf.Contains(m)) return m;
             if (!IsTurf(m)) { notTurf.Add(m); return m; }
             if (!Ensure()) return m;

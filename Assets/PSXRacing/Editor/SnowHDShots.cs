@@ -141,6 +141,9 @@ namespace PSXRacing.EditorTools
                         string tag = nw ? "NEW" : "OLD";
                         PSXScreenshotTool.ShotAs(cam, "snowhd_" + place + "_chase_" + hn + "_" + tag, chaseEye, chaseLook);
                         PSXScreenshotTool.ShotAs(cam, "snowhd_" + place + "_driver_" + hn + "_" + tag, drvEye, drvLook);
+                        if (hour == TimeOfDay.Noon)   // roofs and the far ground: from 30 m over the road
+                            PSXScreenshotTool.ShotAs(cam, "snowhd_" + place + "_above_" + hn + "_" + tag, pos - fwd * 20f + Vector3.up * 30f,
+                                                     Quaternion.LookRotation(fwd * 60f - Vector3.up * 30f));
                         if (hour == TimeOfDay.Noon) Note(place + " " + tag + ": dress " + SeasonDress.AppliedDress + ", HD twins " + SnowHD.Count + ", built " + (SnowHD.Built ?? "STAGED"));
                     }
                 }
