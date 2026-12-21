@@ -171,6 +171,23 @@ namespace PSXRacing.City
             }
         }
 
+        /// <summary>DOT-3 round 3: a lane-use group's pieces in a local frame (x to the driver's right, y forward from the
+        /// group's upstream end): the arrow over 0..ArrowH, the word ONLY (when asked) after GroupGap; out: its length.</summary>
+        public static List<Vector2[]> LaneGlyphPieces(int glyph, bool word, out float length)
+        {
+            var arrow = new List<Vector2[]>(8); LaneArrow(arrow, glyph);
+            var res = new List<Vector2[]>(32); res.AddRange(arrow);
+            length = ArrowH;
+            if (word)
+            {
+                var w = new List<Vector2[]>(24); Only(w);
+                float y0 = ArrowH + GroupGap;
+                foreach (var p in w) { var q = new Vector2[p.Length]; for (int i = 0; i < p.Length; i++) q[i] = new Vector2(p[i].x, p[i].y + y0); res.Add(q); }
+                length = y0 + WordH;
+            }
+            return res;
+        }
+
         public static string TurnLanesReport() => !TurnLanesOn ? "turn:lanes arrows OFF (PSX_CITY_TURNLANES)" :
             $"turn:lanes arrows ON: {TL.approaches} approaches drawn from the map ({TL.countMismatch} keep today's: the map's lane count is not the game's); lanes: turn-only {TL.lanesTurnOnly}, shared {TL.lanesShared}, through {TL.lanesThrough}, none {TL.lanesNone}; arrows laid {TL.laid} (ONLY dropped for room {TL.wordDropped}; sets moved back for full-width lanes {TL.movedBack}, lanes on their own place {TL.laneAlone}), lost for room {TL.lost}; the through pass's added arrows skipped on tagged approaches {TL.thruSkipped}";
     }

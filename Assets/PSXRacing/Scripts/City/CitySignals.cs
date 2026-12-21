@@ -1195,7 +1195,8 @@ namespace PSXRacing.City
             bool dot = CityMeshes.DotMarksOn;
             foreach (var a in j.approaches) { if (measured || (!j.signal && a.ctl != 2) || (dot && !j.signal)) continue; StopBar(a); st.stopBars++; }
             if (dot && !measured) { DotExtensions(mapNow, trimsNow, j, true); if (j.signal) DotCrosswalkPaint(mapNow, j); }
-            if (TurnGuideOn && !measured) DotTurnGuides(mapNow, trimsNow, j, true);   // DOT-3 item 4 (PSX_CITY_TURNGUIDE=1): dual lefts only
+            if (TurnGuideOn && !measured) DotTurnGuides(mapNow, trimsNow, j, true);
+            if (CityMeshes.TurnLanesOn && !measured) DotSignalLanes(mapNow, trimsNow, j);   // DOT-3 round 3: an unmarked multi-lane signal approach's lines and arrows   // DOT-3 item 4 (PSX_CITY_TURNGUIDE=1): dual lefts only
             if (!j.signal)
             {
                 foreach (var a in j.approaches)

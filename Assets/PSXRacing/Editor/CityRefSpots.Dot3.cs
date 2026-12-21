@@ -169,7 +169,7 @@ namespace PSXRacing.EditorTools
                         }
                     }
                 }
-                CityMeshes.DotPaveQuads = 0; CityMeshes.DotIslandEndsHeld = 0;
+                CityMeshes.DotPaveQuads = 0; CityMeshes.DotIslandEndsHeld = 0; CitySignals.SLT = default;
                 if (phases.Contains("places") && places.Count > 0)
                 {
                     Noon();
@@ -231,6 +231,7 @@ namespace PSXRacing.EditorTools
                 }
                 if (trace.Count > 0) File.WriteAllLines(Path.Combine(dir, "dot3_trace.txt"), trace);
                 CityMeshes.CurbMedianTrace = null; CityMeshes.CurbMedianTraceEdges = null;
+                log.AppendLine($"  unmarked signal approaches given lane lines (place frames, both states): {CitySignals.SLT.approaches} approaches, {CitySignals.SLT.lines} lines, {CitySignals.SLT.arrows} arrows; skipped marked {CitySignals.SLT.skippedMarked}, short {CitySignals.SLT.skippedShort}");
                 log.AppendLine($"  median: island ends held behind a bar {CityMeshes.DotIslandEndsHeld}, gap quads paved {CityMeshes.DotPaveQuads} (place frames, both states)");
                 log.AppendLine("DOT3 OK");
             }
