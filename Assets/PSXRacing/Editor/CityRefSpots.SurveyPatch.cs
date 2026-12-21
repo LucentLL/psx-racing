@@ -60,7 +60,7 @@ namespace PSXRacing.EditorTools
                         bool patched = b != null && b.survey;
                         if (on)
                         {
-                            log.AppendLine(string.Format(inv, "{0} {1} n{2}: {3}", pl.id, pl.kind, n, patched ? "PATCHED " + (CityMeshes.SpInfo.TryGetValue(n, out var inf) ? inf : "") : "old builder" + (b != null ? " (" + b.name + ")" : "")));
+                            log.AppendLine(string.Format(inv, "{0} {1} n{2}: {3}", pl.id, pl.kind, n, patched ? "PATCHED " + (CityMeshes.SpInfo.TryGetValue(n, out var inf) ? inf : "") : "old builder" + (b != null ? " (" + b.name + ")" : "") + (CityMeshes.SpWhy.TryGetValue(n, out var wy) ? ": " + wy : "")));
                             if (CityMeshes.SpDiag.TryGetValue(n, out var dg)) log.Append(dg);
                             if (patched) { var poly = new List<Vector2>(); foreach (var q in b.res.outline) poly.Add(q + b.origin); polyOf[n] = poly; }
                         }

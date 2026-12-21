@@ -779,6 +779,13 @@ namespace PSXRacing.EditorTools
                 CityMeshes.OnePaveOn = true; CityMeshes.OnePaveReset(); code |= FcCensusOnce("NEW");
                 CityMeshes.OnePaveOn = was; CityMeshes.OnePaveReset();
             }
+            else if (FcEnv("PSX_FC_AB") == "surveypatch")   // (PATCH-1) OLD = PSX_CITY_SURVEYPATCH off, NEW = on
+            {
+                bool was = CityMeshes.SurveyPatchOn;
+                CityMeshes.SurveyPatchOn = false; CityMeshes.OnePaveReset(); code = FcCensusOnce("OLD");
+                CityMeshes.SurveyPatchOn = true; CityMeshes.OnePaveReset(); code |= FcCensusOnce("NEW");
+                CityMeshes.SurveyPatchOn = was; CityMeshes.OnePaveReset();
+            }
             else code = FcCensusOnce(null);
             if (Application.isBatchMode) EditorApplication.Exit(code);
         }
