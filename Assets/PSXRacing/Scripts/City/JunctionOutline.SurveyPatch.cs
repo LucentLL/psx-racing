@@ -834,8 +834,9 @@ namespace PSXRacing.City
         static void SpPlanEnsure(CityMap map)
         {
             if (spPlanTried) return;
+            SpPlanPresent();   // reads the bytes once
             spPlanTried = true;
-            if (!SpPlanPresent()) return;
+            if (spPlanBytes == null) return;
             var sw = System.Diagnostics.Stopwatch.StartNew();
             try { spPlan = SpPlanRead(spPlanBytes, map); }
             catch (System.Exception ex) { spPlan = null; SpPlanNote = "unreadable: " + ex.Message; Debug.LogWarning("[SurveyPatch] charlotte_patchplan.bytes unreadable (" + ex.Message + "): no patches"); }
