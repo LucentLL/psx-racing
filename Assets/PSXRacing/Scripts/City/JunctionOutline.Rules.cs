@@ -439,7 +439,7 @@ namespace PSXRacing.City
         }
         static Vector2 map0(int n) => CityMap.Get().nodes[n];
 
-        static bool JoPavedBeside(CityMap map, JunctionOutline.Result r, Vector2 origin)
+        static bool JoPavedBeside(CityMap map, JunctionOutline.Result r, Vector2 origin, bool near = false)
         {
             var o = r.ringOuter; int m = o.Count;
             bool OnRow(Vector2 a, Vector2 b)
@@ -459,7 +459,7 @@ namespace PSXRacing.City
                 var outw = new Vector2(ab.y, -ab.x) / len;   // anticlockwise ring: the land on the right
                 int k = Mathf.Max(1, Mathf.CeilToInt(len));
                 for (int q = 0; q <= k; q++)
-                    foreach (float off in JoProbeOut)
+                    foreach (float off in near ? JoProbeNear : JoProbeOut)
                     {
                         var w = a + ab * ((float)q / k) + outw * off + origin;
                         if (LotEntWideAt(map, w.x, w.y) || ApronAt(map, w.x, w.y) || InLot(map, w) || PavedAt(map, w.x, w.y)) return true;
@@ -467,7 +467,8 @@ namespace PSXRacing.City
             }
             return false;
         }
-        static readonly float[] JoProbeOut = { 0.3f, 0.6f, 1.0f, 2.5f };   // (PATCH-4) 0.3 / 0.6: a lot's paving right at the edge (n17635's gap)
+        static readonly float[] JoProbeOut = { 1.0f, 2.5f };
+        static readonly float[] JoProbeNear = { 0.3f, 0.6f, 1.0f, 2.5f };   // (PATCH-4) a survey patch: also a lot's paving right at the edge (n17635's gap)
         static bool InLot(CityMap map, Vector2 w)
         {
             var l = LotsInTile(map, Mathf.FloorToInt(w.x / TileSize), Mathf.FloorToInt(w.y / TileSize));

@@ -79,6 +79,19 @@ namespace PSXRacing.City
         /// arrows, yield lines) are drawn on the patch itself (SpGlyphs); lane-use lines and the CitySignals stop bars are not.</summary>
         public static bool SpHoldPaint = System.Environment.GetEnvironmentVariable("PSX_CITY_SURVEYPATCH_HOLDPAINT") == "1";
         public static int SpGlyphPieces, SpGlyphSkipped;
+        /// <summary>(PATCH-4) a convex polygon in (lat, s) clipped to s >= cut (keepAbove) or s <= cut.</summary>
+        static List<Vector2> SpClipS(List<Vector2> p, float cut, bool keepAbove)
+        {
+            var o = new List<Vector2>(p.Count + 2);
+            for (int i = 0; i < p.Count; i++)
+            {
+                var a = p[i]; var b = p[(i + 1) % p.Count];
+                bool ia = keepAbove ? a.y >= cut : a.y <= cut, ib = keepAbove ? b.y >= cut : b.y <= cut;
+                if (ia) o.Add(a);
+                if (ia != ib && Mathf.Abs(b.y - a.y) > 1e-6f) o.Add(Vector2.Lerp(a, b, (cut - a.y) / (b.y - a.y)));
+            }
+            return o;
+        }
         /// <summary>The glyph marks (MkGlyph: crosswalk bars, arrows, yield lines, ONLY) of each arm between its node and its
         /// row, at their own place and shape (their (lat, s) pieces), into throughStrips: cut into the patch.</summary>
         static void SpGlyphs(CityMap map, Trims trims, JunctionSurfaces.Built js, Vector3 origin)
@@ -97,9 +110,13 @@ namespace PSXRacing.City
                     foreach (var pc in mk.pieces)
                     {
                         if (pc == null || (pc.Length != 3 && pc.Length != 4)) { SpGlyphSkipped++; continue; }
-                        float smid = 0f; foreach (var q in pc) smid += q.y; smid /= pc.Length;
-                        if (smid <= lo || smid >= hi) continue;   // that piece lies on the ribbon: drawn there
-                        RsPoly(origin, e, pc, mk.yellow); SpGlyphPieces++;
+                        float y0 = float.MaxValue, y1 = float.MinValue; foreach (var q in pc) { y0 = Mathf.Min(y0, q.y); y1 = Mathf.Max(y1, q.y); }
+                        if (y1 <= lo || y0 >= hi) continue;   // that piece lies on the ribbon: drawn there
+                        if (y0 >= lo && y1 <= hi) { RsPoly(origin, e, pc, mk.yellow); SpGlyphPieces++; continue; }
+                        // (PATCH-4) a piece across the row: the ribbon draws its part beyond the row (its columns), the patch the
+                        // part inside - clipped at the row, never both (n2198's doubled ONLY: the census's c3 / e3)
+                        var cp = SpClipS(SpClipS(new List<Vector2>(pc), lo, true), hi, false);
+                        for (int q = 1; q + 1 < cp.Count; q++) { RsPoly(origin, e, new[] { cp[0], cp[q], cp[q + 1] }, mk.yellow); SpGlyphPieces++; }
                     }
                 }
             }
@@ -159,6 +176,8 @@ namespace PSXRacing.City
         }
         static float SpCapOf(CityMap.Edge e, int node) => spCap.TryGetValue(((long)e.index << 1) | (e.a == node ? 0L : 1L), out float d) ? d : float.MaxValue;
 
+        // (PATCH-4) rows beyond the disc from county_walks: OFF (n4805 built a hole between a one-way pair); PSX_CITY_SP_BEYOND=1 to try
+        public static bool SpBeyondOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_BEYOND") == "1";
         static JunctionSurfaces.Built SpTry(CityMap map, Trims t, int n)
         {
             SpCapEnsure(map, t);
@@ -170,7 +189,7 @@ namespace PSXRacing.City
             {
                 b = SpSolve(map, t, n, tr, out why);
                 // (PATCH-4) no row clear inside the survey's disc: try again with the rows allowed beyond it (county_walks)
-                if (b == null && why != null && why.StartsWith("no row clear")) { var b2 = SpSolve(map, t, n, tr, out string why2, true); if (b2 != null) { b = b2; SpBeyond++; if (SpInfo.TryGetValue(n, out var i0)) SpInfo[n] = "[BEYOND THE DISC] " + i0; } else why = why2 + " (rows beyond the disc tried)"; }
+                if (SpBeyondOn && b == null && why != null && why.StartsWith("no row clear")) { var b2 = SpSolve(map, t, n, tr, out string why2, true); if (b2 != null) { b = b2; SpBeyond++; if (SpInfo.TryGetValue(n, out var i0)) SpInfo[n] = "[BEYOND THE DISC] " + i0; } else why = why2 + " (rows beyond the disc tried)"; }
             }
             catch (System.Exception ex) { why = "exception " + ex.GetType().Name; if (SpLogOn) Debug.LogException(ex); }
             SpMs += sw.Elapsed.TotalMilliseconds;
@@ -445,7 +464,7 @@ namespace PSXRacing.City
                         // wedge beyond them unpaved in the survey) and the patch paves the surveyed wedge between them
                         // the last station out from the row where the survey still paves straight across between the two ribbons
                         // (inside the disc: its polygon; beyond it: county_walks' edges on the pair's inner sides reaching the other ribbon)
-                        int lim = Mathf.Min(maxOk[i], maxOk[j]), last = -1;
+                        int lim = Mathf.Min(maxOk[i], maxOk[j]), last = -1; bool toEdge = false;
                         // 1 paved across, 0 not (the nose), -1 unknown (no data there)
                         int Across(int q)
                         {
@@ -465,9 +484,9 @@ namespace PSXRacing.City
                         }
                         // the wedge must close within 3 m beyond that station (the nose), else the rows would leave surveyed pavement unpaved
                         bool closes = last >= 0;
-                        if (closes) { int q3 = Mathf.Min(last + Mathf.RoundToInt(3f / St), arms[i].C.Count - 1, arms[j].C.Count - 1); bool anyOpen = false; for (int qq = last + 1; qq <= q3; qq++) { int ax = Across(qq); if (ax == 0) { anyOpen = true; break; } if (ax < 0) break; } closes = anyOpen; }
+                        if (closes) { int q3 = Mathf.Min(last + Mathf.RoundToInt(3f / St), arms[i].C.Count - 1, arms[j].C.Count - 1); bool anyOpen = false, unknown = false; for (int qq = last + 1; qq <= q3; qq++) { int ax = Across(qq); if (ax == 0) { anyOpen = true; break; } if (ax < 0) { unknown = true; break; } } if (!anyOpen && (unknown || last + 1 > lim)) { toEdge = true; anyOpen = true; } closes = anyOpen; }
                         if (!closes || last < 0) { why = "a shared pair's ribbons part at their rows over surveyed pavement (an unpaved wedge beyond)"; return null; }
-                        rowK[i] = rowK[j] = last; SpWedgeOut++; info.Append("[WEDGE TO NOSE] ");
+                        rowK[i] = rowK[j] = last; SpWedgeOut++; info.Append(toEdge ? "[WEDGE TO NOSE] (to the survey's reach: the wedge stays paved beyond, as the ribbons leave it) " : "[WEDGE TO NOSE] (closed at the nose) ");
                     }
                 }
             }
@@ -659,7 +678,7 @@ namespace PSXRacing.City
             if (res.holes.Count != holes.Count) { why = "a grass island the fill does not hold"; return null; }
             // (PATCH-3) paved land (a lot, its entrance or apron) within 2.5 m outside a free edge: the old builder keeps it (the rule
             // junctions' test; n1268, n17635, n10426: gaps and laps between the patch and a lot's paving)
-            if (JoPavedBeside(map, res, origin)) { why = "paved land (a lot, its entrance) against the patch's edge"; return null; }
+            if (JoPavedBeside(map, res, origin, true)) { why = "paved land (a lot, its entrance) against the patch's edge"; return null; }
             // (PATCH-3) another road's ribbon (not an arm of this node) crossing the patch: its quads are masked by their centres and
             // leave grass triangles at the patch's edge (n5267)
             {
@@ -782,7 +801,8 @@ namespace PSXRacing.City
                 // (PATCH-4) a side the arm shares with its neighbour (a fork, a divided road's carriageways to the nose) has no
                 // outline for SpEdgeLines to follow: its edge line is carried from the row like the others (n10537's yellow)
                 bool shL = false, shR = false;
-                foreach (var b2 in js.res.arms) { if (SpOpenPairs.Contains(((long)a.id << 32) | (uint)b2.id)) shL = true; if (SpOpenPairs.Contains(((long)b2.id << 32) | (uint)a.id)) shR = true; }
+                var partners = new List<int>(2);
+                foreach (var b2 in js.res.arms) { if (SpOpenPairs.Contains(((long)a.id << 32) | (uint)b2.id)) { shL = true; partners.Add(b2.id); } if (SpOpenPairs.Contains(((long)b2.id << 32) | (uint)a.id)) { shR = true; partners.Add(b2.id); } }
                 foreach (var la in spCarry)
                 {
                     byte kd = lay.kind[la.k];
@@ -805,6 +825,8 @@ namespace PSXRacing.City
                         var p = e.PointAt(s) + lft * la.lat;
                         // never into another arm's carriageway (a line runs on only over its own road)
                         if (q > 0 && SpInOtherArm(map, js, a.id, p)) break;
+                        // (PATCH-4) a shared pair's lines end where they meet the partner's ribbon (the V of a fork), never cross it (n10378)
+                        if (q > 0 && partners.Count > 0 && SpInRibbon(map, partners, p)) break;
                         var cq = new Vector2(p.x - origin.x, p.y - origin.z);
                         var nl = dirS > 0f ? lft : -lft;
                         float v = (e.vOff + e.vDir * s) / RoadVTile;
@@ -910,7 +932,19 @@ namespace PSXRacing.City
             st.c.Clear(); st.c.AddRange(c); st.n.Clear(); st.n.AddRange(nn); st.v.Clear(); st.v.AddRange(v); st.paint.Clear(); st.paint.AddRange(p);
         }
         /// <summary>Does p lie on another arm's carriageway (within its ribbon's half width of its line, near the node)?</summary>
-        static bool SpInOtherArm(CityMap map, JunctionSurfaces.Built js, int self, Vector2 p)
+        /// <summary>(PATCH-4) p lies within one of these edges' ribbons (its lateral extents, anywhere along it).</summary>
+        static bool SpInRibbon(CityMap map, List<int> edges, Vector2 p)
+        {
+            foreach (int ei in edges)
+            {
+                var e = map.edges[ei];
+                CityElevation.ProjectOn(e, p, out float s);
+                var q = e.PointAt(s); var t = e.TangentAt(s); var lft = new Vector2(-t.y, t.x);
+                float lat = Vector2.Dot(p - q, lft); LineModel.Extents(e, s, out float eM, out float eP);
+                if (Mathf.Abs(Vector2.Dot(p - q, t)) < 2f && lat < eP - 0.05f && lat > -eM + 0.05f) return true;
+            }
+            return false;
+        }        static bool SpInOtherArm(CityMap map, JunctionSurfaces.Built js, int self, Vector2 p)
         {
             foreach (var a in js.res.arms)
             {
