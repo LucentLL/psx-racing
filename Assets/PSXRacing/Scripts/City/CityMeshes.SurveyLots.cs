@@ -42,7 +42,7 @@ namespace PSXRacing.City
         public static bool SurveyLotsOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SURVEYLOTS") == "1";
         public const string SurveyLotPlanFile = "charlotte_lotplan.bytes";
         /// <summary>How far a mouth reaches into its polygon past where the survey's polygon begins.</summary>
-        const float SurveyMouthIntoM = 0.8f;
+        const float SurveyMouthIntoM = 3.0f;
         /// <summary>A mouth longer than this from the game's road edge is not one (the polygon belongs to another street).</summary>
         const float SurveyMouthMaxM = 16f;
 

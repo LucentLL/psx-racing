@@ -1988,6 +1988,13 @@ namespace PSXRacing.City
                         float uA = uAcc + len * j / k, uB = uAcc + len * (j + 1) / k;
                         if (m.x < min.x || m.x >= min.x + TileSize || m.y < min.y || m.y >= min.y + TileSize) continue;
                         if (!LotCurbHere(map, li, m, outw)) continue;
+                        // (DRIVES-1221) a surveyed lot's 4 m kerb piece stops short of a mouth at either end too (judged by its
+                        // middle alone, a piece beside a mouth ran on across it: a kerb in the way in)
+                        if (lot.survey != 0)
+                        {
+                            var la = pa + outw * 0.8f; var lb = pb + outw * 0.8f;
+                            if (ApronAt(map, la.x, la.y) || ApronAt(map, lb.x, lb.y)) continue;
+                        }
                         if (groundLog != null) groundTag = $"lot curb lot {li}";
                         for (int q = 0; q < 4; q++)
                         {
