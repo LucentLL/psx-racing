@@ -142,11 +142,11 @@ namespace PSXRacing.EditorTools
                                     eye = new Vector3(p.x, a.roadY + 1.25f, p.y);
                                     var l = a.at + a.u * 30f; look = new Vector3(l.x, a.roadY + 0.3f, l.y);
                                 }
-                                else { eye = new Vector3(c.x, 30f, c.y - 30f); look = new Vector3(c.x, 0f, c.y); }
+                                else { float ry = map.NearestRoadPoint(c, 60f, false, out int rei, out float rs, out _) ? map.edges[rei].YAt(rs) : 0f; eye = new Vector3(c.x, ry + 30f, c.y - 30f); look = new Vector3(c.x, ry, c.y); }
                                 eyes[id] = (eye, look);
                             }
                             float hh = rr * 1.05f;
-                            float gy = j != null ? j.roadY : 0f;
+                            float gy = j != null ? j.roadY : (map.NearestRoadPoint(c, 60f, false, out int gei, out float gs, out _) ? map.edges[gei].YAt(gs) : 0f);
                             var top = new Vector3(c.x, gy + 12f, c.y);
                             world.EnsureRing(top, 1);
                             Shoot(dir, id + "_top_" + (on ? "ON" : "OFF"), top, Quaternion.LookRotation(Vector3.down, Vector3.forward), hh, 1280, 720);
