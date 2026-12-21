@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace PSXRacing.City
@@ -39,7 +40,39 @@ namespace PSXRacing.City
             return Mathf.Min(to, DotNoseMaxM);
         }
 
-        public static int DotIslandEndsHeld;
+        public static int DotIslandEndsHeld, DotPaveQuads;
+        static readonly List<(int k, Vector3 a, Vector3 b)> dotPaveRow = new List<(int, Vector3, Vector3)>(8);
+
+        /// <summary>DOT-3 item 3: section k of carriageway e (its median edge ed, tile-local; pw world plan; outw the median
+        /// side's outward direction) lies before the stop bar of a controlled junction: the gap from its edge to the twin
+        /// carriageway (the land showed there as a grass wedge through the crosswalks, n7842's NE arm) is paved with the
+        /// junction's asphalt, flush with both edges, joined to the previous such section.</summary>
+        static void DotPaveSection(CityMap map, Trims trims, CityMap.Edge e, int k, Vector3 ed, Vector2 pw, Vector2 outw)
+        {
+            float reach = CurbMedianWideMaxM;
+            GatherNear(map, pw, pw, reach + 1f);
+            ClearRun(map, trims, pw, outw, ed.y, reach, out float oy, out float run, out bool intoFan);
+            int blk = clearRunBlockEdge;
+            bool ok = !float.IsNaN(run) && !intoFan && blk >= 0 && run > 0.02f && run <= reach && Mathf.Abs(oy - ed.y) < 0.3f;
+            if (ok) { var tw = map.edges[blk]; ok = tw.index != e.index && tw.oneway && tw.name == e.name; }
+            if (!ok) { dotPaveRow.Clear(); return; }
+            var b = new Vector3(ed.x + outw.x * run, oy, ed.z + outw.y * run);
+            if (dotPaveRow.Count > 0 && dotPaveRow[dotPaveRow.Count - 1].k == k - 1)
+            {
+                var p = dotPaveRow[dotPaveRow.Count - 1];
+                var o = dotNoseOrigin;
+                DotNoseQuadTri(p.a, ed, b, o); DotNoseQuadTri(p.a, b, p.b, o);
+                DotPaveQuads++;
+            }
+            dotPaveRow.Clear(); dotPaveRow.Add((k, ed, b));
+        }
+        static Vector3 dotNoseOrigin;
+
+        static void DotNoseQuadTri(Vector3 a, Vector3 b, Vector3 c, Vector3 o)
+        {
+            if (Vector3.Cross(b - a, c - a).y > 0f) { var t = b; b = c; c = t; }
+            DotNoseTri(a, b, c, o);
+        }
 
         /// <summary>How far from its mouth at junction node n edge e's raised median island must stay back: behind the
         /// bar (and its crosswalk) where e's traffic arrives at a signal or STOP, behind the crosswalk where it leaves

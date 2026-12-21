@@ -196,9 +196,14 @@ namespace PSXRacing.City
                 if (SplitNode(map, e, e.b) && !NoseShaped(e.b)) sTo -= CurbMedianSplitSetbackM;
             }
             // DOT-3 item 3 (PSX_CITY_DOTNOSE=1): the raised island starts behind a controlled junction's stop bar and crosswalk
+            float dotA = -1f, dotB = float.MaxValue;
+            dotPaveRow.Clear();
             if (DotNoseOn)
             {
                 float ba = DotIslandBack(map, trims, e, e.a), bb = DotIslandBack(map, trims, e, e.b);
+                dotNoseOrigin = tm.origin;
+                if (ba > 0f) { dotA = trims.atA[e.index] + ba; dotNoseSurf = FanSurface(map, trims, e.a); }
+                if (bb > 0f) { dotB = e.length - trims.atB[e.index] - bb; if (ba <= 0f) dotNoseSurf = FanSurface(map, trims, e.b); }
                 if (ba > 0f) { float lim = trims.atA[e.index] + ba; if (lim > sFrom) { sFrom = lim; DotIslandEndsHeld++; } }
                 if (bb > 0f) { float lim = e.length - trims.atB[e.index] - bb; if (lim < sTo) { sTo = lim; DotIslandEndsHeld++; } }
             }
@@ -212,6 +217,7 @@ namespace PSXRacing.City
                 if (wx < min.x - near || wx > max.x + near || wz < min.y - near || wz > max.y + near) continue;
                 cmEv[k] = true; cmTw[k] = -1;
                 bool tr = CurbMedianTrace != null;
+                if (DotNoseOn && (S.s <= dotA || S.s >= dotB)) DotPaveSection(map, trims, e, k, ed, new Vector2(wx, wz), S.Out(side));   // DOT-3: the gap to the twin is the junction's asphalt up to the bar
                 if (S.s < sFrom || S.s > sTo) { if (tr) CmWhy(e, S.s, "split set-back"); continue; }
                 if (k > 0 && !WalkableSpan(k, side)) { if (tr) CmWhy(e, S.s, "span not a plain verge: " + SpanWhy(k, side)); continue; }
                 if (k + 1 < n && !WalkableSpan(k + 1, side)) { if (tr) CmWhy(e, S.s, "next span not a plain verge: " + SpanWhy(k + 1, side)); continue; }
