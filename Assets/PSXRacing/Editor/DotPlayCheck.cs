@@ -65,6 +65,29 @@ namespace PSXRacing.EditorTools
             done = true; DotPlayCheck.failures++; DotPlayCheck.log.AppendLine("FAIL hung"); DotPlayCheck.Finish(); EditorApplication.Exit(1);
         }
 
+        /// <summary>(INTEG-2) a stopped car's junction state, read from the traffic's own car record (reflection):
+        /// its lane, the turn it takes next, the stop and red keys, the right-on-red state, when it committed.</summary>
+        static string DotCarState(CityTraffic traffic, int id, string phase)
+        {
+            try
+            {
+                var liveF = typeof(CityTraffic).GetField("live", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                if (!(liveF?.GetValue(traffic) is System.Collections.IList lst)) return "no car record";
+                foreach (var c in lst)
+                {
+                    var ty = c.GetType();
+                    if ((int)ty.GetField("id").GetValue(c) != id) continue;
+                    object F(string n) => ty.GetField(n)?.GetValue(c);
+                    return string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                        "lane {0} -> {1}, turnNext {2}, appCtl {3}, appDist {4:0.0}, committed {5}, stopKey {6}, redStopKey {7}, rtorKey {8}, rtorStopKey {9}, waitKey {10}, heldClear {11}, lcHold {12}, u {13:0.0}, leadId {14} (-1 = first car), blockWhy {15}, stopAt {16:0.0}, lineD {17:0.0}, lineKey {18}, goKey {19}, phase {20}",
+                        F("lane"), F("laneTo"), F("turnNext"), F("appCtl"), F("appDist"), F("committed"), F("stopKey"), F("redStopKey"), F("rtorKey"), F("rtorStopKey"), F("waitKey"), F("heldClear"), F("lcHold"), F("u"),
+                        F("leadId"), F("blockWhy"), F("stopAt"), F("lineD"), F("lineKey"), F("goKey"), phase);
+                }
+                return "car gone";
+            }
+            catch (System.Exception ex) { return "state unread: " + ex.Message; }
+        }
+
         IEnumerator Start()
         {
             DontDestroyOnLoad(gameObject);
@@ -92,7 +115,7 @@ namespace PSXRacing.EditorTools
                 var p = new Vector3(at.x, y + 30f, at.y);
                 player.Body.position = p; player.transform.position = p; mode.world.EnsureRing(p, 1);
                 for (int i = 0; i < 30; i++) yield return null;
-                var past = new Dictionary<int, float>(); var worstWhere = new Dictionary<int, string>(); var stoppedNear = new HashSet<int>(); var pulled = new HashSet<int>();
+                var past = new Dictionary<int, float>(); var worstWhere = new Dictionary<int, string>(); var stoppedNear = new HashSet<int>(); var pulled = new HashSet<int>(); var lastD = new Dictionary<int, float>(); var crossed = new Dictionary<int, string>();
                 int samples = 0;
                 float t0 = Time.time;
                 while (Time.time - t0 < secs)
@@ -112,10 +135,13 @@ namespace PSXRacing.EditorTools
                             var front = new Vector2(c.pos.x + fwd.x * 2.3f, c.pos.z + fwd.z * 2.3f);
                             float d = Vector2.Dot(front - a.at, a.u);
                             if (d < -30f || d > 8f) continue;
+                            // (INTEG-2) the moment its front crosses the bar: speed, the signal, its state
+                            if (lastD.TryGetValue(c.id, out float ld) && ld < 0f && d >= 0f) crossed[c.id] = string.Format(inv, "crossed the bar at {0:0.0} m/s on {1} ({2})", c.speed, CitySignals.AspectNow(a), DotCarState(traffic, c.id, CitySignals.AspectNow(a).ToString()));
+                            lastD[c.id] = d;
                             if (c.speed < 0.3f)
                             {
                                 stoppedNear.Add(c.id);
-                                if (!past.TryGetValue(c.id, out float m) || d > m) { past[c.id] = d; if (d > 0.5f) worstWhere[c.id] = $"car {c.id} on e{a.edge} (approach sStop {a.sStop:0.0}, car s {c.s:0.0}, lane lat {c.lat:0.0}, speed {c.speed:0.0})"; }
+                                if (!past.TryGetValue(c.id, out float m) || d > m) { past[c.id] = d; if (d > 0.5f) worstWhere[c.id] = $"car {c.id} on e{a.edge} (approach sStop {a.sStop:0.0}, car s {c.s:0.0}, lane lat {c.lat:0.0}, speed {c.speed:0.0}; {DotCarState(traffic, c.id, CitySignals.AspectNow(a).ToString())})"; }
                             }
                             else if (c.speed > 4f && stoppedNear.Contains(c.id)) pulled.Add(c.id);
                         }
@@ -125,7 +151,7 @@ namespace PSXRacing.EditorTools
                 foreach (var kv in past) { worst = Mathf.Max(worst, kv.Value); if (kv.Value > 0.5f) over++; }
                 int cw = 0; foreach (var c in CitySignals.Crosswalks(map, trims)) if (c.junction == j.id) cw++;
                 bool ok = over == 0;
-                foreach (var kv in worstWhere) L.AppendLine("      past the line: " + kv.Value + string.Format(inv, ", {0:0.00} m", past[kv.Key]));
+                foreach (var kv in worstWhere) { L.AppendLine("      past the line: " + kv.Value + string.Format(inv, ", {0:0.00} m", past[kv.Key])); if (crossed.TryGetValue(kv.Key, out var cs)) L.AppendLine("        " + cs); }
                 if (!ok) DotPlayCheck.failures++;
                 L.AppendLine(string.Format(inv, "  {0} j{1} at ({2:0},{3:0}), {4} approaches, {5} crosswalks: {6} samples over {7:0} s; {8} cars stopped within 30 m of a line, {9} of them pulled away; the furthest a stopped car's front stood past its line {10:0.00} m; {11} stopped past it by over 0.5 m",
                     ok ? "ok  " : "FAIL", j.id, at.x, at.y, j.approaches.Count, cw, samples, secs, stoppedNear.Count, pulled.Count, past.Count > 0 ? worst : float.NaN, over));

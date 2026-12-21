@@ -357,6 +357,7 @@ namespace PSXRacing.City
             Ensure(map, trims);
             if (crosswalkAt == null || !crosswalkAt.TryGetValue(((long)e.index << 1) | (e.b == node ? 1L : 0L), out int ci)) return 0f;
             // DOT-2: a narrow (6 ft) crosswalk's bar stands nearer: this crosswalk's own
+            if (!CityMeshes.DotMarksOn) return CrossStopBackM;   // (INTEG-2) off: the constant as before (the arc difference differs in the last bit: it moved paint and kerbs)
             var c = crosswalks[ci]; return Mathf.Abs(c.sStop - c.sNear) + CrossInsetM;
         }
 
@@ -652,7 +653,7 @@ namespace PSXRacing.City
                         float cwWide = CrossWideM;
                         if (!cw && walks && armOk && DotNarrowFits(map, trims, e, n)) { cw = true; cwWide = DotNarrowWideM; Dot.narrowCrosswalks++; }
                         if (walks && !cw && !e.link && e.cls < 5) skipped++;
-                        float cwBack = CrossInsetM + cwWide + StopBackM + 0.5f * BarM;
+                        float cwBack = CityMeshes.DotMarksOn ? CrossInsetM + cwWide + StopBackM + 0.5f * BarM : CrossStopBackM;   // (INTEG-2) off: the constant as before, bit for bit
                         if (cw)
                         {
                             bool atA = e.a == n;

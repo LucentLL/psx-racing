@@ -220,7 +220,7 @@ namespace PSXRacing.EditorTools
         {
             var trims = CityMeshes.ComputeTrims(map);
             // (INTEG-1221) each state's OWN crosswalks (DOT lays them only where the arm has a walk now): ends on no walk
-            int cwEnds = 0, cwNoWalk = 0, cwNoWalkOff = 0, cwEndsOff = 0; var cwList = new List<string>();
+            int cwEnds = 0, cwNoWalk = 0, cwNoWalkOff = 0, cwEndsOff = 0; var cwList = new List<string>(); var offEnds = new Dictionary<long, bool>(); var cwWhy = new SortedDictionary<string, int>();
             bool wasOn = CityMeshes.SurveyWalksOn;
             for (int st = 0; st < 2; st++)
             {
@@ -231,7 +231,19 @@ namespace PSXRacing.EditorTools
                     for (int side = -1; side <= 1; side += 2)
                     {
                         bool no = CityMeshes.PlannedWalkW(map, e, side, c.sNear) < 1f;
-                        if (st == 1) { cwEnds++; if (no) cwNoWalk++; } else { cwEndsOff++; if (no) cwNoWalkOff++; }
+                        long key = ((((long)c.edge << 1) | (e.b == c.node ? 1L : 0L)) << 1) | (side > 0 ? 1L : 0L);
+                        if (st == 1)
+                        {
+                            cwEnds++; if (!no) continue; cwNoWalk++;
+                            // (INTEG-2) why: the same end OFF, and what the walk was there
+                            string why = !offEnds.TryGetValue(key, out bool offNo) ? "a crosswalk ON only (not laid OFF)"
+                                       : offNo ? "no walk OFF either (same as today)" : "WALK OFF, NONE ON";
+                            if (!cwWhy.ContainsKey(why)) cwWhy[why] = 0; cwWhy[why]++;
+                            if (cwList.Count < 40) cwList.Add(string.Format(inv, "    {0}: e{1} n{2} side {3} cls {4} sNear {5:0.0} len {6:0.0} arms {7} ctl {8} today {9:0.0} planned {10:0.0} survey {11:0.0} ({12:0},{13:0})",
+                                why, c.edge, c.node, side, e.cls, c.sNear, e.length, map.nodeEdges[c.node].Count, map.nodeControl != null && c.node < map.nodeControl.Length ? map.nodeControl[c.node] : -1,
+                                CityMeshes.TodayWalkW(map, e, side), CityMeshes.PlannedWalkW(map, e, side, c.sNear), CityMeshes.SurveyAtForTools(map, e, side, c.sNear), map.nodes[c.node].x, map.nodes[c.node].y));
+                        }
+                        else { cwEndsOff++; if (no) cwNoWalkOff++; offEnds[key] = no; }
                     }
                 }
             }
@@ -256,7 +268,8 @@ namespace PSXRacing.EditorTools
             }
             log.AppendLine(string.Format(inv, "  1c ON: crosswalk ends (both sides of every crosswalk arm) {0}: on no walk {1} (OFF {2}); Uptown street-tree stations (per side) {3}: on no walk {4} (OFF {7}); Tryon/Trade furniture sides {5:0} m: without a walk {6:0} m (OFF {8:0} m)",
                 cwEnds, cwNoWalk, cwNoWalkOff, trees, treesNoWalk, mainM, mainNoWalkM, treesNoWalkOff, mainNoWalkOffM));
-            log.AppendLine("  crosswalk ends on no walk ON that have a walk OFF (first ten):");
+            foreach (var kv in cwWhy) log.AppendLine(string.Format(inv, "  crosswalk ends on no walk ON, by cause: {0}: {1}", kv.Key, kv.Value));
+            log.AppendLine("  crosswalk ends on no walk ON (first 40):");
             foreach (var l in cwList) log.AppendLine(l);
         }
 
