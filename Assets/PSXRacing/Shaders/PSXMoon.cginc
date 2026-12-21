@@ -16,7 +16,7 @@ float4 _PSXMoonNorth;  // xyz the moon's north on the sky, w its light relative 
 float4 _PSXMoonCol;    // rgb the air's tint x the hour's gain x the weather's veil, a 1 at NIGHT (its glow)
 sampler2D _PSXMoonTex;
 
-#define MOON_GAIN      1.55    // map albedo (highlands ~0.6 linear) to display: highlands ~0.93 at full
+#define MOON_GAIN      1.25    // map albedo (highlands ~0.6 linear) to display: highlands ~0.75 linear (sRGB ~0.88) at full
 #define MOON_RELIEF    0.05    // height slope's share of the terminator's light
 #define MOON_LOD       2.0     // the map's mip: 128 px across, about the disc's size on a 1080-line screen
 #define MOON_TEXEL     (4.0 / 512.0)

@@ -28,13 +28,14 @@ namespace PSXRacing
     /// bearing when it is up and is a little brighter at full moon, darker at new moon - within the dark
     /// night's targets (NightDark, CarLights' beam ratios), not over them.
     ///
-    /// Switch: <see cref="On"/> (LAB "MOON: REAL PHASES", PSX_MOON2=0 the old moon exactly).
+    /// Switch: <see cref="On"/> (LAB "MOON: REAL PHASES", OLD by default until judged in the game; PSX_MOON2=1 on,
+    /// anything else the old moon exactly).
     /// Tools: PSX_MOON_DATE=yyyy-MM-dd or yyyy-MM-ddTHH:mm (local time) forces the date (and clock).
     /// </summary>
     public static class MoonSky
     {
         /// <summary>The LAB row's static: true = the real moon, false = the old one exactly.</summary>
-        public static bool On = System.Environment.GetEnvironmentVariable("PSX_MOON2") != "0";
+        public static bool On = System.Environment.GetEnvironmentVariable("PSX_MOON2") == "1";
 
         /// <summary>The disc's angular radius at the moon's mean distance, degrees. The real moon is 0.26
         /// degrees; at 480 lines that is 4 pixels across and no detail survives, so the game's moon is drawn
