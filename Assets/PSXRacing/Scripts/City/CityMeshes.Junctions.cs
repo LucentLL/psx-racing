@@ -1456,6 +1456,10 @@ namespace PSXRacing.City
                     if (!InPave(B, EdgeP(A, SA(d), 0f)) && !InPave(A, EdgeP(B, SB(d), 0f))) { d0 = d; break; }
                 if (d0 < 0f) return;
             }
+            // DOT-2 (PSX_CITY_DOTMARKS): where a crosswalk crosses either carriageway at this nose, the nose up to 0.6 m past
+            // its far line is a flush concrete cut (the median's grass and island begin behind it)
+            float dotCut = corners != null ? Mathf.Max(CitySignals.DotCrosswalkReach(A, n), CitySignals.DotCrosswalkReach(B, n)) : 0f;
+            if (dotCut > 0f) CitySignals.DotNoseCuts++;
             // where the island takes over
             bool split = SplitNode(map, A, n);
             bool islandClass = CurbMedianOn && CurbMedianEdge(map, A) && CurbMedianEdge(map, B);
@@ -1464,6 +1468,7 @@ namespace PSXRacing.City
                 for (float d = d0 + 1f; d <= d0 + NoseSheetSeekM; d += 1f)
                 {
                     if (split && d < CurbMedianSplitSetbackM) continue;
+                    if (d < dotCut) continue;   // DOT-2: the island starts past the crosswalks' band
                     if (IslandFrom(map, trims, A, SA(d)) && IslandFrom(map, trims, A, SA(d + 1f))) { dIsl = d; break; }
                 }
             // the cross line from edge to edge meets another road's pavement
@@ -1528,7 +1533,7 @@ namespace PSXRacing.City
                         if (attempt == 0) { poly.Add(b0); poly.Add(c0); poly.Add(a0); } else poly.Add(c0);
                         for (int i = poly.Count - 1; i > 0; i--)
                             if (new Vector2(poly[i].x - poly[i - 1].x, poly[i].z - poly[i - 1].z).sqrMagnitude < 0.01f) poly.RemoveAt(i);
-                        if (poly.Count >= 3 && !Tangled(poly)) { tris += EarFill(map, tm, poly); break; }
+                        if (poly.Count >= 3 && !Tangled(poly)) { int cw0 = noseTriConc; if (dotCut > 0f) noseTriConc = 1; try { tris += EarFill(map, tm, poly); } finally { noseTriConc = cw0; } break; }
                         if (attempt == 1 && poly.Count >= 3) NoseFillTangled++;
                     }
                 }
@@ -1544,8 +1549,11 @@ namespace PSXRacing.City
                         c1.y = Mathf.Lerp(c1.y, Mathf.Min(c1.y, LatticeY(map, c1.x, c1.z) - GoreFillUnderLatticeM), ramp);
                     }
                     c1 = UnderPave(map, trims, c1);
+                    int concWas = noseTriConc;
+                    if (dotCut > 0f && dd <= dotCut + 1e-3f) noseTriConc = 1;
                     EarTri(map, tm, a0, a1, c1); EarTri(map, tm, a0, c1, c0);
                     EarTri(map, tm, c0, c1, b1); EarTri(map, tm, c0, b1, b0);
+                    noseTriConc = concWas;
                     tris += 4;
                     a0 = a1; b0 = b1; c0 = c1;
                 }

@@ -228,6 +228,7 @@ namespace PSXRacing.EditorTools
                         }
                     }
                     File.WriteAllText(Path.Combine(dir, "dot_places.tsv"), tsv.ToString());
+                    log.AppendLine($"  place frames: median noses cut to concrete before a crosswalk {CitySignals.DotNoseCuts}, island sections held back off a crosswalk {CitySignals.DotIslandSectionsCut} (counted over every tile built for the frames, both states)");
                 }
                 log.AppendLine("DOT OK");
             }

@@ -327,6 +327,32 @@ namespace PSXRacing.City
             }
         }
 
+        /// <summary>DOT-2 item 4: is arc s of edge inside one of its crosswalks' bands (from the mouth to 0.6 m past the
+        /// crosswalk's far line)? Read off the junctions as last decided (no new decision here).</summary>
+        public static bool DotCrosswalkBand(int edge, float s)
+        {
+            if (!CityMeshes.DotMarksOn || crosswalkAt == null || crosswalks == null) return false;
+            for (int end = 0; end < 2; end++)
+            {
+                if (!crosswalkAt.TryGetValue(((long)edge << 1) | (uint)end, out int ci) || ci >= crosswalks.Count) continue;
+                var c = crosswalks[ci]; float dir = Mathf.Sign(c.sFar - c.sNear);
+                float lo = c.sNear - dir * CrossInsetM, hi = c.sFar + dir * 0.6f;
+                if (s >= Mathf.Min(lo, hi) - 1e-3f && s <= Mathf.Max(lo, hi) + 1e-3f) return true;
+            }
+            return false;
+        }
+
+        /// <summary>DOT-2 item 4: how far out from its mouth the crosswalk of the edge's end at node reaches (its far line
+        /// + 0.6 m), 0 where none.</summary>
+        public static float DotCrosswalkReach(CityMap.Edge e, int node)
+        {
+            if (!CityMeshes.DotMarksOn || crosswalkAt == null || crosswalks == null) return 0f;
+            if (!crosswalkAt.TryGetValue(((long)e.index << 1) | (e.b == node ? 1L : 0L), out int ci) || ci >= crosswalks.Count) return 0f;
+            var c = crosswalks[ci];
+            return CrossInsetM + Mathf.Abs(c.sFar - c.sNear) + 0.6f;
+        }
+        public static int DotIslandSectionsCut, DotNoseCuts;
+
         /// <summary>The tools: junction j's extension lines (counted, not drawn) and every arm's crosswalk verdict.</summary>
         public static string DotExplain(CityMap map, CityMeshes.Trims trims, Junction j)
         {
