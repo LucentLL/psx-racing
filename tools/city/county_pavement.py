@@ -120,13 +120,15 @@ class County:
         uri = "file:" + path.replace("\\", "/") + "?mode=ro"
         self.db = sqlite3.connect(uri, uri=True)
         self.tn = self.db.execute("select table_name from gpkg_contents where data_type='features'").fetchone()[0]
+        cols = [r[1] for r in self.db.execute('pragma table_info("%s")' % self.tn)]
+        self.namecol = "t.ldplanname" if "ldplanname" in cols else "NULL"   # (the county's other impervious layers have no road name)
         self.cache = {}
 
     def query(self, x0, z0, x1, z1, subtheme=None):
         """Polygons (city metres) whose box meets the city box; list of (subtheme, name, geom)."""
         xs, ys = city_to_sp(np.array([x0, x1, x0, x1]), np.array([z0, z0, z1, z1]))
-        q = ('select t.OBJECTID, t.subtheme, t.ldplanname, t.shape from "%s" t join "rtree_%s_shape" r on t.OBJECTID = r.id '
-             'where r.maxx >= ? and r.minx <= ? and r.maxy >= ? and r.miny <= ?' % (self.tn, self.tn))
+        q = ('select t.OBJECTID, t.subtheme, %s, t.shape from "%s" t join "rtree_%s_shape" r on t.OBJECTID = r.id '
+             'where r.maxx >= ? and r.minx <= ? and r.maxy >= ? and r.miny <= ?' % (self.namecol, self.tn, self.tn))
         out = []
         for oid, sub, name, blob in self.db.execute(q, (float(xs.min()), float(xs.max()), float(ys.min()), float(ys.max()))):
             if subtheme and sub != subtheme:
