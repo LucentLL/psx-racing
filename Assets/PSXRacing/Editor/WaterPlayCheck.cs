@@ -80,19 +80,22 @@ namespace PSXRacing.EditorTools
             string scenePath = "Assets/PSXRacing/Scenes/" + first + ".unity";
             if (!File.Exists(scenePath)) { Check(false, scenePath + " is built"); Finish(); EditorApplication.Exit(1); return; }
             EditorSceneManager.OpenScene(scenePath);
-            // a scene built before WaterSurface has none on its lake and river: built now, as the builder does
+            // a scene built before WaterSurface has none on its lake and river: built now, as the builder does - or, with
+            // PSX_WATERPLAY_DATA=1, left to StageWater's data in play, which is what a player with an old scene gets
+            bool data = Env("PSX_WATERPLAY_DATA", "0") == "1";
             int n = 0, had = 0;
             foreach (var r in Object.FindObjectsByType<MeshRenderer>())
             {
                 var m = r.sharedMaterial;
                 if (m == null || m.shader == null || m.shader.name != WaterLook.ShaderName) continue;
-                if (r.GetComponent<WaterSurface>() != null) { had++; continue; }
+                if (r.GetComponent<WaterSurface>() != null) { if (data && r.name != "Sea") Object.DestroyImmediate(r.GetComponent<WaterSurface>()); else had++; continue; }
+                if (data) continue;
                 var mf = r.GetComponent<MeshFilter>();
                 if (mf == null || mf.sharedMesh == null || !mf.sharedMesh.isReadable || r.name == "Sea") continue;
                 r.gameObject.AddComponent<WaterSurface>().Build(mf.sharedMesh, r.transform.localToWorldMatrix, m.name.Contains("River") ? 3f : 4f);
                 n++;
             }
-            Note($"{first}: {had} water surfaces in the scene, {n} built before play");
+            Note($"{first}: {had} water surfaces in the scene, {n} built before play{(data ? "; its lake and river from the data file in play (StageWater)" : "")}");
             Handoff(first);
             EditorSettings.enterPlayModeOptionsEnabled = true;
             EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
