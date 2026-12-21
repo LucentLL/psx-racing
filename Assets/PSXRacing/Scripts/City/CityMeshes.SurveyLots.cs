@@ -322,17 +322,20 @@ namespace PSXRacing.City
         //  a ledge the front wheels drop off (logged: 0.28 m at Damask Drive).
         //  With the switch on, every driveway mouth of the tile (the survey's
         //  and the game's own) gets a concrete ramp from the walk's back as
-        //  BUILT (its vertices read out of the walk bucket inside the mouth)
-        //  down at 1:10 to the driveway, never under the ground, its sides
-        //  closed down to the land (a solid, nothing to see under).
+        //  BUILT (the top of every surface already laid across the mouth,
+        //  per 0.25 m: curb cut, walk, verge, backing) down at 1:10 to the
+        //  driveway, never under the ground, its sides closed down to the
+        //  land (a solid, nothing to see under).
         // ------------------------------------------------------------------
         const float RampGrade = 0.10f, RampMinDropM = 0.03f;
         public static int RampsLaid, RampsNoWalk;
 
+        static readonly float[] rampTop = new float[48];
         static void EmitSurveyRamps(CityMap map, TileMeshes tm, Vector2 min)
         {
             if (!SurveyLotsOn || tileDrives.Count == 0) return;
-            var o = tm.origin; var wb = WalkBucket; var pb = buckets[(int)Slot.Pavement];
+            var o = tm.origin; var pb = buckets[(int)Slot.Pavement];
+            const float Bin = 0.25f; int nb = rampTop.Length;
             foreach (var d in tileDrives)
             {
                 if (d.toLot) continue;
@@ -340,43 +343,50 @@ namespace PSXRacing.City
                 var tan = (d.quad[1] - d.quad[0]); float hw = 0.5f * tan.magnitude; if (hw < 0.5f) continue; tan /= 2f * hw;
                 var mid0 = 0.5f * (d.quad[0] + d.quad[1]);
                 var nrm = d.nrm;
-                // the walk's back inside the mouth, as built
-                float uBack = -1f, yBack = float.NegativeInfinity;
-                for (int i = 0; i < wb.v.Count; i++)
-                {
-                    var v = wb.v[i]; var q = new Vector2(v.x + o.x, v.z + o.z) - mid0;
-                    float u = Vector2.Dot(q, nrm), a = Vector2.Dot(q, tan);
-                    if (u < 0f || u > 7f || Mathf.Abs(a) > hw) continue;
-                    if (u > uBack + 0.02f) { uBack = u; yBack = v.y; } else if (u > uBack - 0.3f) yBack = Mathf.Max(yBack, v.y);
-                }
-                if (uBack < 0f) { RampsNoWalk++; continue; }
                 Vector2 P(float u, float a) => mid0 + nrm * u + tan * a;
-                float yW = yBack + o.y;
-                float lat0 = LatticeY(map, P(uBack, 0f).x, P(uBack, 0f).y);
-                float drop = yW - lat0;
-                if (drop < RampMinDropM) continue;
-                float L = Mathf.Clamp(drop / RampGrade, 0.6f, 4f);
-                float u0 = uBack - 0.05f, u1 = uBack + L + 0.3f;
-                const int N = 6;
-                float Hgt(Vector2 w, float u)
+                float yRef = LatticeY(map, mid0.x, mid0.y) + 0.10f;
+                // the top of everything already built across the mouth (road edge, gutter, curb cut, walk, verge, backing),
+                // per 0.25 m out from the road's edge
+                for (int k = 0; k < nb; k++) rampTop[k] = float.NegativeInfinity;
+                foreach (var bk in buckets)
                 {
-                    float ramp = yW - RampGrade * Mathf.Max(0f, u - uBack) * (drop / Mathf.Max(0.01f, L * RampGrade));
-                    return Mathf.Max(LatticeY(map, w.x, w.y) + 0.005f, ramp);
+                    if (bk == null || bk.v.Count == 0) continue;
+                    var vs = bk.v;
+                    for (int i = 0; i < vs.Count; i++)
+                    {
+                        var v = vs[i]; var q = new Vector2(v.x + o.x, v.z + o.z) - mid0;
+                        float u = Vector2.Dot(q, nrm); if (u < 0f || u >= nb * Bin) continue;
+                        if (Mathf.Abs(Vector2.Dot(q, tan)) > hw * 0.8f) continue;
+                        float y = v.y + o.y; if (y > yRef + 0.6f || y < yRef - 1.5f) continue;
+                        int k = (int)(u / Bin); if (y > rampTop[k]) rampTop[k] = y;
+                    }
                 }
-                for (int k = 0; k < N; k++)
+                // the ramp: never falling faster than 1:10 from anything at the road side of it, never under the land
+                float h = float.NegativeInfinity; int k0 = -1, k1 = -1;
+                var hs = new float[nb]; var lat = new float[nb];
+                for (int k = 0; k < nb; k++)
                 {
-                    float ua = Mathf.Lerp(u0, u1, k / (float)N), ub = Mathf.Lerp(u0, u1, (k + 1) / (float)N);
+                    var c = P((k + 0.5f) * Bin, 0f); lat[k] = LatticeY(map, c.x, c.y);
+                    h = Mathf.Max(h - RampGrade * Bin, rampTop[k]);
+                    hs[k] = h;
+                    bool need = h > lat[k] + 0.02f && (float.IsNegativeInfinity(rampTop[k]) || h > rampTop[k] + 0.02f);
+                    if (need) { if (k0 < 0) k0 = Mathf.Max(0, k - 1); k1 = k; }
+                }
+                if (k0 < 0) continue;
+                k1 = Mathf.Min(nb - 1, k1 + 1);
+                for (int k = k0; k < k1; k++)
+                {
+                    float ua = k * Bin + 0.5f * Bin, ub = (k + 1) * Bin + 0.5f * Bin;
+                    float ha = Mathf.Max(hs[k], lat[k] + 0.005f), hb2 = Mathf.Max(hs[k + 1], lat[k + 1] + 0.005f);
                     Vector2 la = P(ua, -hw), ra = P(ua, hw), lb = P(ub, -hw), rb = P(ub, hw);
-                    Vector3 W(Vector2 w, float u) => new Vector3(w.x - o.x, Hgt(w, u) - o.y, w.y - o.z);
+                    Vector3 W(Vector2 w, float y) => new Vector3(w.x - o.x, Mathf.Max(y, LatticeY(map, w.x, w.y) + 0.005f) - o.y, w.y - o.z);
                     Vector3 G(Vector2 w) => new Vector3(w.x - o.x, LatticeY(map, w.x, w.y) - 0.05f - o.y, w.y - o.z);
                     Vector2 U(Vector2 w) => GroundUV(true, w.x, w.y);
-                    pb.Up(W(la, ua), W(ra, ua), W(rb, ub), W(lb, ub), U(la), U(ra), U(rb), U(lb));
-                    // the sides, down into the land (both faces: whichever way the eye comes)
+                    pb.Up(W(la, ha), W(ra, ha), W(rb, hb2), W(lb, hb2), U(la), U(ra), U(rb), U(lb));
                     foreach (var (s0, s1) in new[] { (la, lb), (ra, rb) })
                     {
-                        float uu0 = ua, uu1 = ub;
-                        Vector3 t0 = W(s0, uu0), t1 = W(s1, uu1), g0 = G(s0), g1 = G(s1);
-                        var uv0 = new Vector2(uu0 * 0.25f, 0f); var uv1 = new Vector2(uu1 * 0.25f, 0f); var uv2 = new Vector2(uu1 * 0.25f, 0.1f); var uv3 = new Vector2(uu0 * 0.25f, 0.1f);
+                        Vector3 t0 = W(s0, ha), t1 = W(s1, hb2), g0 = G(s0), g1 = G(s1);
+                        var uv0 = new Vector2(ua * 0.25f, 0f); var uv1 = new Vector2(ub * 0.25f, 0f); var uv2 = new Vector2(ub * 0.25f, 0.1f); var uv3 = new Vector2(ua * 0.25f, 0.1f);
                         pb.Quad(g0, g1, t1, t0, uv0, uv1, uv2, uv3);
                         pb.Quad(g0, t0, t1, g1, uv0, uv3, uv2, uv1);
                     }
