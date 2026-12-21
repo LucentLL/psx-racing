@@ -67,8 +67,8 @@ namespace PSXRacing.EditorTools
         /// <summary>The lawn's repeat (m) and the patch layer's (an unrelated length, so the two grids never meet).</summary>
         static float LawnRepeatM => EnvFG("PSX_CITY_LAWN_M", 3.25f);
         /// <summary>(round 3) the lawn laid in world space from above (PSX/Lit _GroundWorldUV): the ground meshes' UVs run
-        /// stretched in strips. PSX_CITY_LAWN_WORLDUV=0: the mesh UVs.</summary>
-        static bool LawnWorldUV => System.Environment.GetEnvironmentVariable("PSX_CITY_LAWN_WORLDUV") != "0";
+        /// stretched in strips. PSX_CITY_LAWN_WORLDUV=1: on (default off).</summary>
+        static bool LawnWorldUV => System.Environment.GetEnvironmentVariable("PSX_CITY_LAWN_WORLDUV") == "1";   // (round 3: no visible gain over the mesh UVs in the frames: OFF)
         static float LawnPatchRepeatM => EnvFG("PSX_CITY_LAWN_PATCH_M", 6.7f);
         /// <summary>Linear mean of the ENHANCED city grass over the pack sheet's, per channel (scratch measure 12-21:
         /// 0.108 / 0.144 / 0.050 against 0.083 / 0.108 / 0.035): the colour scale that keeps each dress's tint.</summary>
