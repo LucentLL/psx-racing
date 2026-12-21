@@ -79,9 +79,9 @@ namespace PSXRacing.EditorTools
                     if ((int)ty.GetField("id").GetValue(c) != id) continue;
                     object F(string n) => ty.GetField(n)?.GetValue(c);
                     return string.Format(System.Globalization.CultureInfo.InvariantCulture,
-                        "lane {0} -> {1}, turnNext {2}, appCtl {3}, appDist {4:0.0}, committed {5}, stopKey {6}, redStopKey {7}, rtorKey {8}, rtorStopKey {9}, waitKey {10}, heldClear {11}, lcHold {12}, u {13:0.0}, leadId {14} (-1 = first car), blockWhy {15}, stopAt {16:0.0}, lineD {17:0.0}, lineKey {18}, goKey {19}, phase {20}",
+                        "lane {0} -> {1}, turnNext {2}, appCtl {3}, appDist {4:0.0}, committed {5}, stopKey {6}, redStopKey {7}, rtorKey {8}, rtorStopKey {9}, waitKey {10}, heldClear {11}, lcHold {12}, u {13:0.0}, leadId {14} (-1 = first car), blockWhy {15}, stopAt {16:0.0}, lineD {17:0.0}, lineKey {18}, goKey {19}, phase {20}, why {21}, ctlWhy {22}, ctlNode {23}, gap {24:0.0}",
                         F("lane"), F("laneTo"), F("turnNext"), F("appCtl"), F("appDist"), F("committed"), F("stopKey"), F("redStopKey"), F("rtorKey"), F("rtorStopKey"), F("waitKey"), F("heldClear"), F("lcHold"), F("u"),
-                        F("leadId"), F("blockWhy"), F("stopAt"), F("lineD"), F("lineKey"), F("goKey"), phase);
+                        F("leadId"), F("blockWhy"), F("stopAt"), F("lineD"), F("lineKey"), F("goKey"), phase, F("why"), F("ctlWhy"), F("ctlNode"), F("gap"));
                 }
                 return "car gone";
             }

@@ -1,3 +1,9 @@
+# INTEG-2 12-21 (`integ-1221`): fix round before the bake
+- Switch-off identity: dot-1220 computed the crosswalk stop-bar setback per crosswalk (`|sStop - sNear| + inset`, and `inset + width + back + half bar`) instead of the constant `CrossStopBackM`. The same value in another float order changed the Roads mesh of 11 tiles and Kerbs of 6 (its readers place turn arrows and through marks). With DOTMARKS off it is the constant again: 290 tiles, 0 differences against PC134.
+- n7842 (E Morehead NW, e13715): a car changing lanes for its right turn held at the MOUTH (`lcHold`), over its bar and on the crosswalk, on a green. PC134 code has the same fault (2.14 m past the old bar); DOT's bar stands a crosswalk further back (4.5 m). It now holds short of its stop line (CityTraffic.cs, lane-change hold).
+  - Still open: 2 of 12 gate runs had a first car crawling (0.2-0.3 m/s) 2.3 / 4.8 m past the bar on a green, no lane change. DotPlayCheck now logs `why`, `ctlWhy`, `ctlNode` and `gap` for the next run.
+- Crosswalk ends on no walk: 76 ends lay where today has a walk and the plan none (the tier-1 rule laying crosswalks on country sections, and two mouths past the 30 m keep). The arm's walk is now asked at the crosswalk's near and far edge, and the tier-1 rule respects it (SURVEYWALKS + DOTMARKS on only). ON 3,203 vs OFF 3,281; 0 lost.
+- ft_-4_4's 0.62 g kick at 117 m is on PC134 code too (FANTHRU and DOTMARKS off): left.
 # INTEG-1221 12-21 (`integ-1221`): the bake branch - SURVEYWALKS + FANTHRU + DOTMARKS ON
 - Cut from mountain-nm 3f93f651. Merged: truth-1220 b1fcf33e, roads2-1220 64745ead, dot-1220 ed0ab3fc.
 - Defaults in code: PSX_CITY_SURVEYWALKS, PSX_CITY_FANTHRU and PSX_CITY_DOTMARKS ON (`!= "0"`); ONEPAVE, JOUTLINE and SURVEYWIDTH stay OFF.
