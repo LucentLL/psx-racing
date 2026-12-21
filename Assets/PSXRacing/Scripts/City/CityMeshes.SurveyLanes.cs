@@ -238,7 +238,13 @@ namespace PSXRacing.City
                         float w = target - cur, floor = band + SlMinShoulder - cur;   // the edge line (0 - 0.12 m inside the lane) keeps pavement beside it
                         // (LANES-2, the fault census) at a junction node (3+ arms) the kerb line eases back to the rule's edge,
                         // no faster than 1 in 15: the junction's slab, outline and paint were laid from those edges (the trims)
-                        { float c = Cap(s); w = Mathf.Clamp(w, -c, c); }
+                        {
+                            // (LANES-3, the line gate) the EDGE's whole move off the rule's edge (shift and widen together) is held to the
+                            // taper, not each part: the two summed made a 1 in 10 edge out of two 1 in 20 eases
+                            float shHere = anySh ? sh[i] : 0f, ruleE = side == 0 ? cur - shHere : cur + shHere;
+                            float c = Cap(s), D = Mathf.Clamp(target - ruleE, -c, c);
+                            w = ruleE + D - cur;
+                        }
                         if (w < floor) { w = floor; SlFloored++; }
                         prof[i] = Mathf.Min(w, SlMaxWiden);
                         any |= Mathf.Abs(prof[i]) > 0.005f;
