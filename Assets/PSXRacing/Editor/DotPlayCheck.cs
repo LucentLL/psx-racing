@@ -1,0 +1,137 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.Text;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using PSXRacing.City;
+
+namespace PSXRacing.EditorTools
+{
+    /// <summary>
+    /// DOT-1 (2026-12-21): one silent play run of Charlotte free roam at three signalised junctions (PSX_DOT_SPOTS =
+    /// "x,z;x,z;x,z", default n7842, n16227, n7519). At each, PSX_DOT_SECONDS of rush-hour traffic with the player a
+    /// parked ghost; for every car on a signal approach: the furthest its front stood past the stop line while stopped
+    /// (a FAIL over 0.5 m), how many stopped within 30 m of the line and how many of those pulled away again.
+    /// Writes PSXRacing_dot_play.txt in the project folder. Run with PSX_CITY_DOTMARKS=1 (the lines it moves).
+    /// </summary>
+    public static class DotPlayCheck
+    {
+        internal static StringBuilder log; internal static int failures;
+
+        public static void Run()
+        {
+            EditionParking.RecoverIfNeeded();
+            log = new StringBuilder(); failures = 0;
+            int roam = TrackCatalog.IndexOf("Charlotte");
+            var scenes = EditorBuildSettings.scenes;
+            int si = roam >= 0 ? TrackCatalog.SceneIndex(roam) : -1;
+            if (si < 0 || si >= scenes.Length || !System.IO.File.Exists(scenes[si].path)) { log.AppendLine("FAIL Charlotte scene not built"); Finish(); EditorApplication.Exit(1); return; }
+            EditorSceneManager.OpenScene(scenes[si].path);
+            RaceHandoff.ClearAll();
+            RaceHandoff.FromLifeSim = true; RaceHandoff.FreeRoam = true; RaceHandoff.TrackIndex = roam;
+            var cars = CarCatalog.All; if (cars.Count > 0) RaceHandoff.CarSpecId = cars[0].id;
+            RaceHandoff.StartFuelPct = 100f; RaceHandoff.TimeOfDayIndex = TimeOfDay.Afternoon;
+            CityTraffic.Enabled = true; CityTraffic.Suspended = false; CityTraffic.ClockOverride = 17.25f;
+            EditorSettings.enterPlayModeOptionsEnabled = true;
+            EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
+            EditorApplication.playModeStateChanged += OnState;
+            EditorApplication.EnterPlaymode();
+        }
+
+        static void OnState(PlayModeStateChange s)
+        {
+            if (s != PlayModeStateChange.EnteredPlayMode) return;
+            EditorApplication.playModeStateChanged -= OnState;
+            new GameObject("DotPlayCheckRunner").AddComponent<DotPlayRunner>();
+        }
+
+        internal static void Finish()
+        {
+            CityTraffic.ClockOverride = -1f;
+            log.AppendLine(failures == 0 ? "DOT PLAY OK." : failures + " FAILURE(S).");
+            System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.dataPath), "PSXRacing_dot_play.txt"), log.ToString());
+            Debug.Log("[DOTPLAY]\n" + log);
+        }
+    }
+
+    public class DotPlayRunner : MonoBehaviour
+    {
+        float born; bool done;
+        void Awake() { born = Time.realtimeSinceStartup; }
+        void Update()
+        {
+            if (done || Time.realtimeSinceStartup - born < 1200f) return;
+            done = true; DotPlayCheck.failures++; DotPlayCheck.log.AppendLine("FAIL hung"); DotPlayCheck.Finish(); EditorApplication.Exit(1);
+        }
+
+        IEnumerator Start()
+        {
+            DontDestroyOnLoad(gameObject);
+            for (int i = 0; i < 300 && (CityMode.Instance == null || CityTraffic.Instance == null); i++) yield return null;
+            var mode = CityMode.Instance; var traffic = CityTraffic.Instance;
+            var L = DotPlayCheck.log;
+            L.AppendLine($"DOT-1 play: PSX_CITY_DOTMARKS {(CityMeshes.DotMarksOn ? "ON" : "OFF")}");
+            if (mode == null || traffic == null || mode.world == null) { DotPlayCheck.failures++; L.AppendLine("FAIL no free-roam session or traffic"); End(); yield break; }
+            var map = mode.world.Map; var trims = mode.world.NodeTrims; var player = mode.player;
+            foreach (var mb in player.GetComponents<MonoBehaviour>()) if (mb is PlayerCarInput || mb is StuckRecovery) mb.enabled = false;
+            player.enabled = false;
+            foreach (var c in player.GetComponentsInChildren<Collider>()) c.enabled = false;
+            player.Body.isKinematic = true;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            string spots = System.Environment.GetEnvironmentVariable("PSX_DOT_SPOTS") ?? "-2449.7,3250.1;-3297.6,4091.7;-2407.6,4842.7";
+            float secs = float.TryParse(System.Environment.GetEnvironmentVariable("PSX_DOT_SECONDS") ?? "", System.Globalization.NumberStyles.Float, inv, out float sv) ? sv : 90f;
+            var view = new List<CityTraffic.CarView>();
+            foreach (var sp in spots.Split(';'))
+            {
+                var f = sp.Split(','); var at = new Vector2(float.Parse(f[0], inv), float.Parse(f[1], inv));
+                CitySignals.Junction j = null; float bd = 40f;
+                foreach (var q in CitySignals.All(map, trims)) { float d = Vector2.Distance(q.centre, at); if (q.signal && d < bd) { bd = d; j = q; } }
+                if (j == null) { L.AppendLine($"  ({at.x:0},{at.y:0}): no signalised junction within 40 m (not a check)"); continue; }
+                float y = j.roadY;
+                var p = new Vector3(at.x, y + 30f, at.y);
+                player.Body.position = p; player.transform.position = p; mode.world.EnsureRing(p, 1);
+                for (int i = 0; i < 30; i++) yield return null;
+                var past = new Dictionary<int, float>(); var stoppedNear = new HashSet<int>(); var pulled = new HashSet<int>();
+                int samples = 0;
+                float t0 = Time.time;
+                while (Time.time - t0 < secs)
+                {
+                    yield return new WaitForSeconds(0.25f);
+                    traffic.Snapshot(view); samples++;
+                    foreach (var c in view)
+                    {
+                        if (c.wrecked) continue;
+                        foreach (var a in j.approaches)
+                        {
+                            if (c.edge != a.edge || c.turning) continue;
+                            var e = map.edges[a.edge];
+                            int toward = e.b == a.node ? 1 : -1;
+                            if (c.dir != toward) continue;
+                            var fwd = c.rot * Vector3.forward;
+                            var front = new Vector2(c.pos.x + fwd.x * 2.3f, c.pos.z + fwd.z * 2.3f);
+                            float d = Vector2.Dot(front - a.at, a.u);
+                            if (d < -30f || d > 8f) continue;
+                            if (c.speed < 0.3f)
+                            {
+                                stoppedNear.Add(c.id);
+                                if (!past.TryGetValue(c.id, out float m) || d > m) past[c.id] = d;
+                            }
+                            else if (c.speed > 4f && stoppedNear.Contains(c.id)) pulled.Add(c.id);
+                        }
+                    }
+                }
+                float worst = float.MinValue; int over = 0;
+                foreach (var kv in past) { worst = Mathf.Max(worst, kv.Value); if (kv.Value > 0.5f) over++; }
+                int cw = 0; foreach (var c in CitySignals.Crosswalks(map, trims)) if (c.junction == j.id) cw++;
+                bool ok = over == 0;
+                if (!ok) DotPlayCheck.failures++;
+                L.AppendLine(string.Format(inv, "  {0} j{1} at ({2:0},{3:0}), {4} approaches, {5} crosswalks: {6} samples over {7:0} s; {8} cars stopped within 30 m of a line, {9} of them pulled away; the furthest a stopped car's front stood past its line {10:0.00} m; {11} stopped past it by over 0.5 m",
+                    ok ? "ok  " : "FAIL", j.id, at.x, at.y, j.approaches.Count, cw, samples, secs, stoppedNear.Count, pulled.Count, past.Count > 0 ? worst : float.NaN, over));
+            }
+            End();
+        }
+
+        void End() { done = true; DotPlayCheck.Finish(); EditorApplication.Exit(DotPlayCheck.failures == 0 ? 0 : 1); }
+    }
+}
