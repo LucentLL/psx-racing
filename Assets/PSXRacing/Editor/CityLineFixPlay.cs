@@ -79,8 +79,8 @@ namespace PSXRacing.EditorTools
         void Awake() { bornAt = Time.realtimeSinceStartup; DontDestroyOnLoad(gameObject); }
         void Update()
         {
-            if (done || Time.realtimeSinceStartup - bornAt < 3600f) return;
-            done = true; L.AppendLine("FAIL HUNG after 3600 s"); CityLineFixPlay.Finish(1);
+            if (done || Time.realtimeSinceStartup - bornAt < 9000f) return;
+            done = true; L.AppendLine("FAIL HUNG after 9000 s"); CityLineFixPlay.Finish(1);
         }
 
         IEnumerator Start()
@@ -231,7 +231,20 @@ namespace PSXRacing.EditorTools
                     if (File.Exists(src)) { File.Copy(src, dst, true); L.AppendLine("  line gate " + bx.Item1 + (on ? " ON" : " OFF") + ": " + dst); }
                     yield return null;
                 }
-            L.AppendLine(string.Format(inv, "\nerrors / exceptions logged in the whole session: {0}", CityLineFixPlay.errors));
+            int errGates = CityLineFixPlay.errors;
+            // ---- the fault census on a quarter of the city, OLD then NEW (after the gates: it builds tiles of its own) ----
+            if (System.Environment.GetEnvironmentVariable("PSX_LFP_CENSUS") != "0")
+            {
+                string cdir = Path.Combine(root, "lf_census");
+                System.Environment.SetEnvironmentVariable("PSX_FC_DIR", cdir);
+                System.Environment.SetEnvironmentVariable("PSX_FC_PART", System.Environment.GetEnvironmentVariable("PSX_LFP_PART") ?? "1/4");
+                System.Environment.SetEnvironmentVariable("PSX_FC_DUMP", "8506.1,2038.6,3");
+                System.Environment.SetEnvironmentVariable("PSX_FC_AB", null);
+                try { CityRefSpots.LineFixCensusPair(); L.AppendLine("  census (quarter city) OLD and NEW: " + cdir); }
+                catch (System.Exception ex) { L.AppendLine("  census FAILED " + ex.Message); }
+                yield return null;
+            }
+            L.AppendLine(string.Format(inv, "\nerrors / exceptions logged up to the end of the gates: {0}; in the whole session: {1}", errGates, CityLineFixPlay.errors));
             foreach (var et in CityLineFixPlay.errorText) L.AppendLine("  " + et);
             L.AppendLine(fails == 0 ? "\nLINEFIX PLAY OK" : "\n" + fails + " FAILURE(S)");
             done = true;
