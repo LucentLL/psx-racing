@@ -74,7 +74,7 @@ namespace PSXRacing.City
         /// <summary>The last stretch, over which the grade fades into the land as it is.</summary>
         public const float EndFadeM = 0.9f;
         /// <summary>The first row lies this far under the road's own edge, a hair lower: no slot where the drawn edge bends.</summary>
-        const double UnderM = 0.04, UnderDropM = 0.004;
+        const double UnderM = 0.02, UnderDropM = 0.004;
         const double Eps = 0.0008, AreaMin = 2e-6;
 
         // ---- what it did (the harness and the suite read it) ------------------
@@ -99,6 +99,7 @@ namespace PSXRacing.City
 
         double[] A, E, R; bool[] here;       // columns: along, the road's edge out there, its height, drawn by this tile
         double[] W;                          // rows: out from the road's edge
+        public double[] ColumnsForTools => A; public double[] RowsForTools => W;
         double[,] H, K;                      // the graded height and its share at each grid point
         double Fx, Fz, nx, nz, tx, tz;
 
@@ -125,6 +126,20 @@ namespace PSXRacing.City
 
             // ---- cut every triangle: outside pieces go back as they are, inside pieces by grid triangle
             int J = A.Length - 1, KK = W.Length - 1;
+            // runs of columns along which the road's edge is straight
+            var runEnd = new int[J + 1];
+            for (int j0 = 0; j0 < J;)
+            {
+                int j1 = j0 + 1;
+                for (; j1 < J; j1++)
+                {
+                    bool straight = true; double g = (E[j1 + 1] - E[j0]) / (A[j1 + 1] - A[j0]);
+                    for (int q = j0 + 1; q <= j1 && straight; q++) straight = Math.Abs(E[q] - (E[j0] + g * (A[q] - A[j0]))) < 0.0004;
+                    if (!straight) break;
+                }
+                for (int q = j0; q < j1; q++) runEnd[q] = j1;
+                j0 = j1;
+            }
             var cells = new List<Poly>[J * KK * 2];
             double aLo = A[0], aHi = A[J], vLo = double.MaxValue, vHi = double.MinValue;
             for (int j = 0; j <= J; j++) { vLo = Math.Min(vLo, E[j] + W[0]); vHi = Math.Max(vHi, E[j] + W[KK]); }
@@ -144,11 +159,17 @@ namespace PSXRacing.City
                 SplitA(mid, aLo, out o1, out i1); if (o1 != null) outs.Add(o1);
                 if (i1 != null) { SplitA(i1, aHi, out i1, out o1); if (o1 != null) outs.Add(o1); }
                 var rest = i1;
-                for (int j = 0; j < J && rest != null; j++)
+                for (int j0 = 0; j0 < J && rest != null; j0 = runEnd[j0])
                 {
-                    SplitA(rest, A[j + 1], out var strip, out rest);
-                    if (strip == null) continue;
-                    SplitRow(strip, j, 0, out var before, out strip); if (before != null) outs.Add(before);
+                    int j1 = runEnd[j0];
+                    SplitA(rest, A[j1], out var part, out rest);
+                    if (part == null) continue;
+                    SplitLine(part, E[j0] + W[0], A[j0], E[j1] + W[0], A[j1], out var before, out part); if (before != null) outs.Add(before);
+                    if (part == null) continue;
+                    SplitLine(part, E[j0] + W[KK], A[j0], E[j1] + W[KK], A[j1], out part, out var beyond); if (beyond != null) outs.Add(beyond);
+                    for (int j = j0; j < j1 && part != null; j++)
+                    {
+                    SplitA(part, A[j + 1], out var strip, out part);
                     for (int k = 0; k < KK && strip != null; k++)
                     {
                         SplitRow(strip, j, k + 1, out var cell, out strip);
@@ -158,7 +179,8 @@ namespace PSXRacing.City
                         if (lower != null) { Put(cells, (j * KK + k) * 2, lower); any = true; }
                         if (upper != null) { Put(cells, (j * KK + k) * 2 + 1, upper); any = true; }
                     }
-                    if (strip != null) outs.Add(strip);
+                    if (strip != null) outs.Add(strip);   // (a hair past the last row line)
+                    }
                 }
                 if (!any) { into.Add(T); continue; }
                 foreach (var q in outs) Emit(q, into);
@@ -194,34 +216,65 @@ namespace PSXRacing.City
                             double sink = P.kind == 0 && m.crossTile && !drawn ? 0.012 : 0.0;
                             foreach (var q in top) { Move(q, h0, hv, ha, w0, wv, wa, sink, true); moved.Add(q); }
                         }
-                        if (!OneTriangle(moved, j, k, j2, k2, into)) foreach (var q in moved) Emit(q, into);
+                        Join(moved); foreach (var q in moved) Emit(q, into);
                     }
             return true;
         }
 
-        /// <summary>The pieces that cover a grid triangle whole, lie in one plane and carry one texture without a jump (most of
-        /// them do: the walk's spans, the lattice's triangles are cut by the same lines) as ONE triangle. False: as they are.</summary>
-        bool OneTriangle(List<Poly> ps, int j, int k, int j2, int k2, List<Tri> into)
+        /// <summary>Pieces of a grid triangle that carry one material, one texture without a jump and one plane, joined
+        /// while their union stays convex: the walk's half-metre spans and the lattice's triangles are cut by the same
+        /// lines and come back as one polygon. Its corners are the pieces' own, so it meets its neighbours where they did.</summary>
+        void Join(List<Poly> ps)
         {
-            if (ps.Count == 0) return true;
-            double v0 = E[j] + W[k], a0 = A[j], v1 = E[j + 1] + W[k + 1], a1 = A[j + 1], v2 = E[j2] + W[k2], a2 = A[j2];
-            double d = (v1 - v0) * (a2 - a0) - (v2 - v0) * (a1 - a0); if (Math.Abs(d) < 1e-9) return false;
-            double area = 0; Poly big = null; double bigA = 0;
-            foreach (var p in ps) { double x = Math.Abs(Area(p.p)); area += x; if (x > bigA) { bigA = x; big = p; } if (p.slot != ps[0].slot || p.kind != ps[0].kind) return false; }
-            if (Math.Abs(area - 0.5 * Math.Abs(d)) > 0.002 * Math.Abs(d) || big == null) return false;
-            // height, u and v as linear functions of the biggest piece, tried on every corner of every piece
             Span<double> c = stackalloc double[9];
-            if (!Fit(big, c)) return false;
-            foreach (var p in ps)
-                foreach (var q in p.p)
+            for (bool again = true; again && ps.Count > 1;)
+            {
+                again = false;
+                for (int i = 0; i < ps.Count; i++)
                 {
-                    if (Math.Abs(c[0] + c[1] * q.v + c[2] * q.a - q.y) > 0.002) return false;
-                    if (Math.Abs(c[3] + c[4] * q.v + c[5] * q.a - q.s) > 0.01 || Math.Abs(c[6] + c[7] * q.v + c[8] * q.a - q.t) > 0.01) return false;
+                    if (!Fit(ps[i], c)) continue;
+                    for (int j = i + 1; j < ps.Count; j++)
+                    {
+                        var p = ps[i]; var q = ps[j];
+                        if (p.slot != q.slot || p.kind != q.kind || q.v0 > p.v1 + 1e-6 || q.v1 < p.v0 - 1e-6 || q.a0 > p.a1 + 1e-6 || q.a1 < p.a0 - 1e-6) continue;
+                        double ap = Area(p.p), aq = Area(q.p); if (ap * aq <= 0) continue;
+                        bool one = true;
+                        foreach (var x in q.p)
+                            if (Math.Abs(c[0] + c[1] * x.v + c[2] * x.a - x.y) > 0.0015 || Math.Abs(c[3] + c[4] * x.v + c[5] * x.a - x.s) > 0.01 || Math.Abs(c[6] + c[7] * x.v + c[8] * x.a - x.t) > 0.01) { one = false; break; }
+                        if (!one) continue;
+                        hullIn.Clear(); hullIn.AddRange(p.p); hullIn.AddRange(q.p);
+                        double ah = Hull(hullIn, hullOut); if (ah > Math.Abs(ap + aq) * 1.0008 + 1e-7 || hullOut.Count < 3) continue;
+                        var u = p.Like(); if (ap > 0) u.p.AddRange(hullOut); else for (int k = hullOut.Count - 1; k >= 0; k--) u.p.Add(hullOut[k]);
+                        u.Box(); ps[i] = u; ps.RemoveAt(j); again = true; j = i; if (!Fit(u, c)) break;
+                    }
                 }
-            var P = big.Like(); bool turn = (d > 0) == (Area(big.p) > 0);   // the source's own winding
-            void Add(double v, double a, Span<double> f) => P.p.Add(new V { v = v, a = a, y = f[0] + f[1] * v + f[2] * a, s = f[3] + f[4] * v + f[5] * a, t = f[6] + f[7] * v + f[8] * a });
-            Add(v0, a0, c); if (turn) { Add(v1, a1, c); Add(v2, a2, c); } else { Add(v2, a2, c); Add(v1, a1, c); }
-            Emit(P, into); return true;
+            }
+        }
+        readonly List<V> hullIn = new List<V>(32), hullOut = new List<V>(32);
+
+        /// <summary>The convex hull in (v, a), wound so <see cref="Area"/> is positive; its area. Points on a side are left out.</summary>
+        static double Hull(List<V> p, List<V> h)
+        {
+            h.Clear(); p.Sort((x, y) => x.v != y.v ? x.v.CompareTo(y.v) : x.a.CompareTo(y.a));
+            static double X(in V o, in V a, in V b) => (a.v - o.v) * (b.a - o.a) - (a.a - o.a) * (b.v - o.v);
+            for (int pass = 0; pass < 2; pass++)
+            {
+                int start = h.Count;
+                for (int i = 0; i < p.Count; i++)
+                {
+                    var q = p[pass == 0 ? i : p.Count - 1 - i];
+                    while (h.Count >= start + 2 && X(h[h.Count - 2], h[h.Count - 1], q) <= 0) h.RemoveAt(h.Count - 1);   // exact: a tolerance here drops true corners where points of one side come in rounding's order
+                    h.Add(q);
+                }
+                if (h.Count > start) h.RemoveAt(h.Count - 1);
+            }
+            // the points that lie on a side (a thousandth of a millimetre)
+            for (int i = 0; i < h.Count && h.Count > 3;)
+            {
+                var o = h[(i + h.Count - 1) % h.Count]; var b = h[(i + 1) % h.Count]; double l = Math.Sqrt((b.v - o.v) * (b.v - o.v) + (b.a - o.a) * (b.a - o.a));
+                if (l < 1e-9 || Math.Abs(X(o, h[i], b)) / l < 1e-6) h.RemoveAt(i); else i++;
+            }
+            return Math.Abs(Area(h));
         }
 
         /// <summary>y, s and t of a flat polygon as linear functions of (v, a), from its widest corner.</summary>
@@ -270,7 +323,7 @@ namespace PSXRacing.City
         {
             A = null;
             double hw = m.hw, wAll = hw + WingM;
-            var c = new List<double> { -wAll, -hw - FlareM - 0.5 * FadeM, -hw - FlareM, -hw - 0.5 * FlareM, -hw, hw, hw + 0.5 * FlareM, hw + FlareM, hw + FlareM + 0.5 * FadeM, wAll };
+            var c = new List<double> { -wAll, -hw - FlareM - 0.5 * FadeM, -hw - FlareM, -hw, hw, hw + FlareM, hw + FlareM + 0.5 * FadeM, wAll };
             // the mouth itself: a column every 3 m, every 1.2 m where the road's edge bends
             double bend = 0; for (int i = 1; m.ea != null && i + 1 < m.ea.Length; i++) { double x = m.ev[i - 1] + m.ev[i + 1] - 2 * m.ev[i]; bend = Math.Max(bend, Math.Abs(x)); }
             double pitch = bend > 0.0012 ? 1.2 : 3.0;
@@ -370,8 +423,8 @@ namespace PSXRacing.City
                 if (steep <= FallGrade && crease <= 0.015) break;
             }
             depth = (float)D;
-            var w = new List<double> { -UnderM, 0, 0.3, 0.75 };
-            double step = D > 7 ? 0.75 : 0.55, x = 0.75;
+            var w = new List<double> { -UnderM, 0, 0.6 };
+            double step = D > 7 ? 0.8 : 0.65, x = 0.6;
             int n = Math.Max(1, (int)Math.Ceiling((D - EndFadeM - x) / step - 1e-6));
             for (int i = 1; i <= n; i++) w.Add(x + (D - EndFadeM - x) * i / n);
             w.Add(D - 0.5 * EndFadeM); w.Add(D);
@@ -392,7 +445,7 @@ namespace PSXRacing.City
                     // a cubic from the road's edge, level, to the land's height and slope
                     double dy = yD - R[j], c2 = 3 * dy - s1 * D, c3 = s1 * D - 2 * dy;
                     h = R[j] + (c2 + c3 * x) * x * x;
-                    if (W[k] <= 0) h -= UnderDropM; else if (W[k] < 0.31) h -= 0.0005;
+                    if (W[k] < 0) h -= UnderDropM;   // under the road's own edge, out of its plane
                     H[j, k] = h;
                     double end = W[k] >= D - 1e-9 ? 0 : W[k] > D - EndFadeM + 1e-9 ? 0.5 : 1;
                     double flare = FlareM * Math.Max(0, 1 - Math.Max(0, W[k]) / FlareRunM);
