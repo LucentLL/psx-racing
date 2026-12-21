@@ -355,11 +355,11 @@ namespace PSXRacing.City
         {
             float W = Vector2.Distance(a, c);
             Bucket.Tint = tint;
-            float ws = floor + 1.1f, we = Mathf.Min(eave - 0.7f, ws + 3.4f);
+            float ws = floor + 0.9f, we = Mathf.Min(eave - 0.5f, ws + 4.2f);   // a church's tall windows
             int bays = Mathf.FloorToInt(W / 3.6f);
             if (!windows || bays < 1 || we < ws + 1.5f || W < 5f) { HmPlain(tm, HmNew, a, c, y0, eave, n, floor, 0f); return; }
             Vector2 dir = (c - a) / W;
-            float bw = W / bays, hw = Mathf.Min(0.55f, bw * 0.2f), x = 0f;
+            float bw = W / bays, hw = Mathf.Min(0.6f, bw * 0.2f), x = 0f;
             HmPlain(tm, HmNew, a, c, y0, ws, n, floor, 0f);
             HmPlain(tm, HmNew, a, c, we, eave, n, floor, 0f);
             for (int i = 0; i < bays; i++)

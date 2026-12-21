@@ -14,8 +14,7 @@ Charlotte houses' close detail, drawn by CityMeshes.SmallBldg2.cs.
                      0 double-hung 6-over-6 sash, 1 double-hung 1-over-1,
                      2 craftsman 3-over-1, 3 six-panel door, 4 half-glass door.
 
-Night mask (Art/City/Night/city_house_detail_night.png): R = A = glass, G one
-id for all (the shader keys a window by its world cell), B = 0.
+Night mask (Art/City/Night/city_house_detail_night.png): R = A = glass, G 134 (as city_facade_house_night) (the shader keys a window by its world cell), B = 0.
 
   py tools/city/house_detail_atlas.py            -> writes both PNGs
   py tools/city/house_detail_atlas.py --check    -> also the repeat sheets into
@@ -60,8 +59,8 @@ def siding(h=512, w=N):
     y = np.arange(h)[:, None].astype(np.float64)
     t = (y % lp) / lp                      # 0 at a lap's top (under the lap above) .. 1 at its butt edge
     # a lap leans out toward its butt: lit more at the bottom; a shadow line under the lap above
-    shade = 0.86 + 0.12 * t
-    shade = np.where(t < 0.10, 0.58 + 2.8 * t, shade)          # the shadow cast by the butt above
+    shade = 0.80 + 0.20 * t
+    shade = np.where(t < 0.16, 0.42 + 2.4 * t, shade)          # the shadow cast by the butt above
     shade = np.where(t > 0.93, shade * 1.04, shade)              # the butt edge catches the light
     # fine embossed grain along U (wraps), a little per lap
     grain = periodic_noise(h, w, 256, laps * 4, 7) - 0.5
@@ -193,7 +192,7 @@ def build():
         img[c0:c0 + 4, x0:x1] = cell[0]; img[N - 4:N, x0:x1] = cell[-1]
         img[c0:N, x0 - 4:x0] = img[c0:N, x0:x0 + 1]; img[c0:N, x1:x1 + 4] = img[c0:N, x1 - 1:x1]
     img[c0:N, 5 * cw:N] = img[c0:N, 5 * cw - 1:5 * cw]
-    night[..., 0] = mask * 255; night[..., 3] = mask * 255; night[..., 1] = 60
+    night[..., 0] = mask * 255; night[..., 3] = mask * 255; night[..., 1] = 134  # the house siding mask id: the same lit-window hash as before
     return np.clip(img, 0, 255).astype(np.uint8), night
 
 
@@ -231,13 +230,15 @@ def shingle(n=N):
     gran2 = periodic_noise(n, n, 512, 512, 37)
     # a tab's own shade (shingles from different bundles) - per tab, steady
     tabid = (np.floor(xs / tp) + k * 13) % 97
-    tshade = 0.90 + 0.18 * ((tabid * 37 % 97) / 97.0)
+    tshade = 0.80 + 0.36 * ((tabid * 37 % 97) / 97.0)
+    blot = periodic_noise(n, n, 8, 8, 43)                         # bundles / weathering, a metre or so across
+    tshade = tshade * (0.84 + 0.32 * blot)
     val = (0.80 + 0.20 * t) * tshade * (0.82 + 0.25 * gran + 0.12 * gran2)
-    val = np.where(t > 0.94, val * 0.55, val)                      # the butt's shadow on the course below
+    val = np.where(t > 0.88, val * 0.45, val)                      # the butt's shadow on the course below
     val = np.where(slot, val * 0.45, val)                          # the slot shows the dark course under it
     streak = periodic_noise(n, n, 24, 3, 41)
     val *= 0.94 + 0.08 * streak
-    base = np.array([128, 126, 122], dtype=np.float64)
+    base = np.array([139, 137, 133], dtype=np.float64)
     # (flipped: the game's roof v runs from the ridge DOWN to the eave, the image's v up)
     return np.flipud(np.clip(val[..., None] * base[None, None, :], 0, 255)).astype(np.uint8)
 
