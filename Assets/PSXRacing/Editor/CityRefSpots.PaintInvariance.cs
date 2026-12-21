@@ -24,7 +24,7 @@ namespace PSXRacing.EditorTools
     public static partial class CityRefSpots
     {
         struct PiRect { public float u0, u1, v0, v1; public byte col; }
-        static readonly Dictionary<int, List<PiRect>> piRects = new Dictionary<int, List<PiRect>>();
+        static readonly Dictionary<int, List<PiRect>> piRects = new Dictionary<int, List<PiRect>>(); static long piGhostTris;
 
         static List<PiRect> PiRectsOf(int slot)
         {
@@ -91,6 +91,20 @@ namespace PSXRacing.EditorTools
                     float det = (ub.x - ua.x) * (uc.y - ua.y) - (uc.x - ua.x) * (ub.y - ua.y); if (Mathf.Abs(det) < 1e-12f) continue;
                     float umin = Mathf.Min(ua.x, Mathf.Min(ub.x, uc.x)), umax = Mathf.Max(ua.x, Mathf.Max(ub.x, uc.x));
                     float vmin = Mathf.Min(ua.y, Mathf.Min(ub.y, uc.y)), vmax = Mathf.Max(ua.y, Mathf.Max(ub.y, uc.y));
+                    // A PAVEMENT STRIP (GapOf: its band reaches 0.75 texel into the paint on each side): the paint at its
+                    // edges is the pale hairline beside a line (census class i), not a line. Its band less 0.75 texel a side
+                    // holds no paint: not counted (both sides alike). A line's strip or a full quad keeps paint inside that.
+                    {
+                        var tx = FcTexOf(slot); float m = 0.76f / Mathf.Max(1, tx.w), s0 = umin + m, s1 = umax - m; bool inner = false;
+                        if (s1 > s0)
+                            foreach (var r in rects)
+                            {
+                                for (int ku = Mathf.FloorToInt(s0 - r.u1); ku <= Mathf.CeilToInt(s1 - r.u0) && !inner; ku++)
+                                    if (r.u1 + ku > s0 && r.u0 + ku < s1) inner = true;
+                                if (inner) break;
+                            }
+                        if (!inner) { piGhostTris++; continue; }
+                    }
                     foreach (var r in rects)
                     {
                         for (int ku = Mathf.FloorToInt(umin - r.u1) + 1; ku <= Mathf.CeilToInt(umax - r.u0) - 1 + 1; ku++)

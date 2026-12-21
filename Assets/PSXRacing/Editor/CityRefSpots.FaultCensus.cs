@@ -935,7 +935,7 @@ namespace PSXRacing.EditorTools
                         {
                             if (pass >= 1 && !nightIds.Contains(pl.id)) continue;
                             // the eye: on the widest arm (the through road first), 22 m before the place, in the lane that drives to it
-                            if (pl.arms.Count == 0) { if (pass == 0) { world.EnsureRing(new Vector3(pl.p.x, 0f, pl.p.y), 1); Shoot(dir, pl.id + st + "_top", new Vector3(pl.p.x, pl.y + 150f, pl.p.y), Quaternion.Euler(90f, 0f, 0f), pl.r, 1280, 720); world.DropAll(); } continue; }
+                            if (pl.arms.Count == 0) { if (pass == 0) { world.EnsureRing(new Vector3(pl.p.x, 0f, pl.p.y), 1); Shoot(dir, pl.id + st + "_top", new Vector3(pl.p.x, pl.y + 150f, pl.p.y), Quaternion.Euler(90f, 0f, 0f), pl.r, 1280, 720); if (map.NearestRoadPoint(pl.p, 30f, false, out int pe, out float ps, out _)) { var ee = map.edges[pe]; float es = ps > 20f ? ps - 20f : Mathf.Min(ee.length, ps + 20f); var ep2 = ee.PointAt(es); var eye2 = new Vector3(ep2.x, ee.YAt(es) + 1.15f, ep2.y); var look2 = new Vector3(pl.p.x, ee.YAt(ps) + 0.1f, pl.p.y); Shoot(dir, pl.id + st + "_eye", eye2, Quaternion.LookRotation(look2 - eye2), 0f, 1280, 720); } world.DropAll(); } continue; }   // (ROADS-1C) and a driver's eye 20 m back along the road
                             FcArm arm = null; foreach (var a in pl.arms) if (arm == null || (a.through && !arm.through) || (a.through == arm.through && a.half > arm.half + 0.01f)) arm = a;
                             var e = map.edges[arm.edge]; float sAt, back;
                             if (pl.node >= 0) { back = Mathf.Min(22f, e.length - 1f); sAt = arm.fromA ? back : e.length - back; }
