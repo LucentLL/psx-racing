@@ -563,6 +563,7 @@ namespace PSXRacing.City
                     }
                 }
             }
+            MapCtlPairs(map, Union);   // DOT-3 (PSX_CITY_MAPCTL=1): a divided road's two mid-block signal nodes are one signal
             var clusters = new Dictionary<int, List<int>>();
             for (int i = 0; i < nn; i++)
             {
@@ -617,7 +618,7 @@ namespace PSXRacing.City
                         }
                     }
                     // no new signal without a crossing: two roads at least
-                    if (isNew && RoadsAt(map, ns, inCluster, root) < 2)
+                    if (isNew && RoadsAt(map, ns, inCluster, root) < 2 && !HasMid(ns))   // DOT-3: a mid-block signal crosses what the game does not draw
                     {
                         S2.refusedNoCross++;
                         if (Sig2Refused.Count < 400) Sig2Refused.Add($"n{root} ({map.nodes[root].x:0},{map.nodes[root].y:0}) [{NamesAt(map, ns)}] {ns.Count} nodes: one road, no crossing in the game");
@@ -653,6 +654,7 @@ namespace PSXRacing.City
                         float cwN = m0 + d0 * CrossInsetM, cwF = m0 + d0 * (CrossInsetM + CrossWideM);
                         bool armOk = DotArmWalks(map, e, n, cwN, cwF) || (!warrant && tier == CityTier.T1 && !DotArmLostWalk(map, e, cwN, cwF));
                         bool cw = walks && CrosswalkFits(map, trims, e, n) && armOk;
+                        if (!cw && MapCtlOn && round2 && HasMid(ns) && MidCrosswalkArm(map, ns, n, e)) { cw = true; MC.midCrosswalks++; }   // DOT-3: a mid-block signal's crosswalk where both sides have a walk
                         // DOT-2: an arm too short for the 10 ft crosswalk takes the 6 ft one (MUTCD 3B.18 minimum)
                         float cwWide = CrossWideM;
                         if (!cw && walks && armOk && DotNarrowFits(map, trims, e, n)) { cw = true; cwWide = DotNarrowWideM; Dot.narrowCrosswalks++; }
@@ -680,8 +682,12 @@ namespace PSXRacing.City
                         }
                         if (MakeApproach(map, trims, e, n, out var a, stopBack)) j.approaches.Add(a);
                     }
-                if (arms < 3 || j.approaches.Count < 2)
+                // DOT-3 (PSX_CITY_MAPCTL=1): a mid-block signal has the road's own arms (two a node) and one approach a direction
+                bool mid = round2 && HasMid(ns);
+                if (mid && arms >= 2 && j.approaches.Count >= 1 && j.approaches.Count >= MidArriving(map, ns, inCluster, root)) { if (j.approaches.Count == 1) MC.midOneWay++; }
+                else if (mid || arms < 3 || j.approaches.Count < 2)
                 {
+                    if (mid) { MC.midRefused++; if (MapCtlLog.Count < 400) MapCtlLog.Add($"n{root} ({map.nodes[root].x:0},{map.nodes[root].y:0}) [{NamesAt(map, ns)}]: {arms} arms, {j.approaches.Count} approaches:{ArmsWhyNot(map, trims, ns, inCluster, root)}"); }
                     if (round2)
                     {
                         S2.refusedArms++;
@@ -949,7 +955,7 @@ namespace PSXRacing.City
 
             int sigs = 0, sigApp = 0, stops = 0, stopApp = 0;
             foreach (var j in junctions) { if (j.signal) { sigs++; sigApp += j.approaches.Count; } else { stops++; stopApp += j.approaches.Count; } }
-            Debug.Log($"[City] junction controls: {sigs} signalised junctions ({sigApp} approaches), {stops} stop/yield-controlled ({stopApp} approaches) from {map.tagged.Length} tagged nodes, {flags.Count} stop tags; " + ControlReport() + "; " + Signals2Report() + "; " + MitreReport());
+            Debug.Log($"[City] junction controls: {sigs} signalised junctions ({sigApp} approaches), {stops} stop/yield-controlled ({stopApp} approaches) from {map.tagged.Length} tagged nodes, {flags.Count} stop tags; " + ControlReport() + "; " + Signals2Report() + "; " + MitreReport() + "; " + MapCtlReport() + $"; DOT-3 switches: MAPCTL {(MapCtlOn ? "on" : "off")}, TURNLANES {(CityMeshes.TurnLanesOn ? "on" : "off")}, DOTNOSE {(CityMeshes.DotNoseOn ? "on" : "off")}, TURNGUIDE {(TurnGuideOn ? "on" : "off")}");
         }
 
         /// <summary>The approach an edge makes into node n, if it makes one.</summary>
@@ -1189,6 +1195,8 @@ namespace PSXRacing.City
             bool dot = CityMeshes.DotMarksOn;
             foreach (var a in j.approaches) { if (measured || (!j.signal && a.ctl != 2) || (dot && !j.signal)) continue; StopBar(a); st.stopBars++; }
             if (dot && !measured) { DotExtensions(mapNow, trimsNow, j, true); if (j.signal) DotCrosswalkPaint(mapNow, j); }
+            if (TurnGuideOn && !measured) DotTurnGuides(mapNow, trimsNow, j, true);
+            if (CityMeshes.TurnLanesOn && !measured) DotSignalLanes(mapNow, trimsNow, j);   // DOT-3 round 3: an unmarked multi-lane signal approach's lines and arrows   // DOT-3 item 4 (PSX_CITY_TURNGUIDE=1): dual lefts only
             if (!j.signal)
             {
                 foreach (var a in j.approaches)
