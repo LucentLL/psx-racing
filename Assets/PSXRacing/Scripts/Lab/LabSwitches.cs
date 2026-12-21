@@ -196,6 +196,12 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                id = "mirrordirect", group = LabGroup.Cars, name = "MIRRORS: FAST", when = LabWhen.Now,
+                look = "Cockpit: the rear-view and door mirrors must look the same; the game spends less time drawing them (most with the mirrors at 60 FPS).",
+                env = new[] { "PSX_MIRRORDIRECT" }, members = new[] { "CockpitInterior.MirrorsDirect" }, def = () => false,
+            });
+            Register(new LabRow
+            {
                 id = "forestreach", group = LabGroup.World, name = "CITY TREES: NO EMPTY DRAWS", when = LabWhen.Now, pcOnly = true,
                 look = "Charlotte's trees must look the same; the game no longer asks for tree lists that hold no tree.",
                 env = new[] { "PSX_FOREST_FINEREACH" }, members = new[] { "MeshForest.FineReach" }, def = () => false,

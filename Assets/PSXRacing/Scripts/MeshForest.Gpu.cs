@@ -928,6 +928,19 @@ namespace PSXRacing
             if (PerfClock.On) PerfClock.Add(PerfClock.Slot.ForestOther, pc);
         }
 
+        /// <summary>(perf-1221, CockpitInterior.Mirrors) A mirror's forest, as its own camera's hook sends it, by what it sees.</summary>
+        public static void EmitMirror(Camera cam)
+        {
+            if (!MeshTreesOn || cam == null) return;
+            for (int i = 0; i < hookedForests.Count; i++)
+            {
+                var f = hookedForests[i];
+                if (f == null || f.mainCam == null || (cam.cullingMask & (1 << f.gameObject.layer)) == 0) continue;
+                if (f.UseGpu) f.GpuOtherCamera(cam, -1, true);
+                else f.OtherCameraLegacy(cam);
+            }
+        }
+
         // ---- the tour's count of what the cull kept (a read-back every 4th frame, a few frames late) ----
         int statTick;
         void GpuStats(int drawn)

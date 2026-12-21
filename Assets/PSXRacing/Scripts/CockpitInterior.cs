@@ -55,7 +55,7 @@ namespace PSXRacing
     // and before the canvases are laid out (the HUD is screen-space-camera
     // on the driver's camera): see THE CABIN RIDES THE BODY.
     [DefaultExecutionOrder(1000)]
-    public class CockpitInterior : MonoBehaviour
+    public partial class CockpitInterior : MonoBehaviour
     {
         /// <summary>The converter's layout (CockpitModel.L), or null.</summary>
         public static CockpitModel.Layout L => CockpitModel.L;
@@ -1336,9 +1336,14 @@ namespace PSXRacing
             if (mirrorCam == null) EnsureMirrorCamera();
             // the player's rate (ViewRatePrefs), or AUTO: every MirrorEvery-th frame
             if (mirrorCam != null)
-                mirrorCam.enabled = ViewRatePrefs.Auto(ViewRatePrefs.View.RearMirror)
+            {
+                bool due = ViewRatePrefs.Auto(ViewRatePrefs.View.RearMirror)
                     ? Time.frameCount % MirrorEvery == 0
                     : ViewRatePrefs.Due(ViewRatePrefs.View.RearMirror);
+                // (perf-1221, LAB "mirrordirect") drawn in the driver's own render instead: CockpitInterior.Mirrors.cs
+                rearDue = due && MirrorsDirect;
+                mirrorCam.enabled = due && !MirrorsDirect;
+            }
         }
 
         /// <summary>For the shot tool (edit mode, no frames): the mirror
@@ -1482,6 +1487,7 @@ namespace PSXRacing
         void OnBeginCamera(ScriptableRenderContext ctx, Camera cam)
         {
             bool isDriver = driver != null ? cam == driver : StreetLights.IsDriver(cam);
+            if (isDriver && MirrorsDirect && Application.isPlaying && shown) DrawMirrors(ctx, cam);   // (perf-1221)
             SetVisible(isDriver);
             // The door mirrors' glass sits on the body as it leans now.
             if (isDriver && doors != null) doors.Pose();
