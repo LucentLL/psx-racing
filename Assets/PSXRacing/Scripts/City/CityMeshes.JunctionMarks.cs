@@ -1,0 +1,249 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace PSXRacing.City
+{
+    /// <summary>
+    /// DOT-1 (2026-12-21, the owner on the signalised crossing n7842: "would never pass DOT and no driver would know
+    /// how to navigate this"). Junction markings by rule on the junction builder the city uses, behind ONE baked switch
+    /// PSX_CITY_DOTMARKS (1 = on; anything else = today's paint):
+    ///   1 STOP LINES   a STOP approach's bar only where the game stands its STOP sign (a bar with neither a sign nor a
+    ///                  signal is a phantom); 0.6 m wide on class 3 and up, 0.45 m on class 2, 0.3 m below (MUTCD 3B.16),
+    ///                  its near edge where today's is.
+    ///   4 CROSSWALKS   at every junction the game signalises (OSM's and the warrants'), on every arm with a walk on at
+    ///                  least one side that has room for it (no ramp, no freeway): ladder on class 2 and up, two
+    ///                  transverse lines below (3B.18). The stop bar stands 1.2 m before it (CitySignals.CrossStopBackM).
+    ///   5 EXTENSIONS   through a wide junction (mouth to mouth over 25 m, a skew over 20 degrees, or arms offset over
+    ///                  1.5 m), dotted white lines (0.6 m dashes, 1.2 m gaps, 0.15 m wide: 3B.08) for the through lanes'
+    ///                  lane lines and right edge, from the approach's mouth to the receiving arm's, on pavement only
+    ///                  (an approach whose line would leave the pavement keeps today's paint: counted).
+    /// Everything is paint: the stop line's place (Approach.sStop, which traffic, the signal plan and FirstDrive read)
+    /// moves only where a crosswalk is new on the arm.
+    /// </summary>
+    public static partial class CityMeshes
+    {
+        public static bool DotMarksOn = System.Environment.GetEnvironmentVariable("PSX_CITY_DOTMARKS") == "1";
+    }
+
+    public static partial class CitySignals
+    {
+        /// <summary>DOT-1 tallies (the junction furniture of the tiles built since the last reset).</summary>
+        public struct DotTally
+        {
+            public int bars, barsNoSign, extJunctions, extLines, extDashes, extNoArm, extOffPave, extSkippedNarrow, ladders, twoLines;
+            public float extM;
+        }
+        public static DotTally Dot;
+        public static readonly List<string> DotLog = new List<string>();
+
+        /// <summary>The tools' reset: the junctions, approaches and crosswalks are decided again on the next ask.</summary>
+        public static void DotReset() { mapFor = null; trimsFor = null; junctions = null; nodeJunction = null; Dot = default; DotLog.Clear(); }
+
+        /// <summary>Does this signalised junction take crosswalks (the walks decision of BuildCluster)?</summary>
+        static bool DotWalks(bool warrant, int tier) =>
+            CrosswalksOn && (CityMeshes.DotMarksOn || (!warrant && tier == CityTier.T1));
+
+        /// <summary>DOT-1: an arm takes a crosswalk only where it has a walk on a side.</summary>
+        static bool DotArmWalks(CityMap map, CityMap.Edge e) => !CityMeshes.DotMarksOn || CityMeshes.WalkEdge(map, e);
+
+        /// <summary>The bar's width by the approach's class (MUTCD 3B.16: 12 to 24 in).</summary>
+        static float DotBarW(Approach a)
+        {
+            if (!CityMeshes.DotMarksOn || mapNow == null) return BarM;
+            int cls = mapNow.edges[a.edge].cls;
+            return cls >= 3 ? 0.6f : cls >= 2 ? 0.45f : 0.3f;
+        }
+
+        // ---- 5: dotted extension lines through a wide junction -------------------------
+
+        public const float ExtWideM = 25f, ExtSkewDeg = 20f, ExtOffsetM = 1.5f;
+        const float ExtDash = 0.6f, ExtGap = 1.2f, ExtHalfW = 0.075f;
+        static readonly HashSet<int> dotNear = new HashSet<int>();
+
+        struct Arm { public int edge, node; public float sM, outR, outW, y; public Vector2 P, d; }
+        static readonly List<Arm> dotArms = new List<Arm>(8);
+
+        /// <summary>Is q on a usable road's pavement at height y, 0.2 m in from its edge?</summary>
+        static bool DotOnPave(CityMap map, Vector2 q, float y)
+        {
+            const float r = 14f;
+            dotNear.Clear();
+            map.EdgeSegsInRect(q - new Vector2(r, r), q + new Vector2(r, r), dotNear);
+            foreach (int pk in dotNear)
+            {
+                int hi = pk >> 12, seg = pk & 0xFFF;
+                var h = map.edges[hi];
+                if (h.a == h.b || !Usable(h) || seg + 1 >= h.pts.Length) continue;
+                Vector2 a = h.pts[seg], b = h.pts[seg + 1], ab = b - a;
+                float L2 = ab.sqrMagnitude;
+                float t = L2 > 1e-6f ? Mathf.Clamp01(Vector2.Dot(q - a, ab) / L2) : 0f;
+                float dist = Vector2.Distance(a + ab * t, q);
+                if (dist > 12f) continue;
+                float sh = h.s[seg] + t * Mathf.Sqrt(L2);
+                if (Mathf.Abs(h.YAt(sh) - y) > 2.5f) continue;
+                if (dist < h.PaveEdgeM(sh, h.SideOf(seg, q)) - 0.2f) return true;
+            }
+            return false;
+        }
+
+        /// <summary>The arms traffic can leave junction j by: mouth point, outbound direction, right pavement edge and
+        /// the outbound lanes' width (travel-right metres).</summary>
+        static void DotArmsOut(CityMap map, CityMeshes.Trims trims, Junction j)
+        {
+            dotArms.Clear();
+            foreach (int n in j.nodes)
+                foreach (int ei in map.nodeEdges[n])
+                {
+                    var e = map.edges[ei];
+                    if (e.a == e.b || e.tunnel || trims.Internal(ei)) continue;
+                    int o = e.a == n ? e.b : e.a;
+                    if (System.Array.IndexOf(j.nodes, o) >= 0) continue;
+                    if (e.cls >= 5 && !e.link) continue;
+                    if (e.oneway && e.b == n) continue;                  // it arrives only
+                    bool atA = e.a == n;
+                    float sM = atA ? trims.atA[ei] : e.length - trims.atB[ei];
+                    if (sM < 0f || sM > e.length) continue;
+                    var tan = e.TangentAt(sM);
+                    var d = atA ? tan : -tan;
+                    int sideOut = atA ? 1 : -1;
+                    float outR = e.PaveEdgeM(sM, sideOut) - 0.3f;
+                    float outL = e.oneway ? -e.PaveEdgeM(sM, -sideOut) + 0.3f : (atA ? -LineModel.DividerLat(e) : LineModel.DividerLat(e)) + 0.15f;
+                    dotArms.Add(new Arm { edge = ei, node = n, sM = sM, outR = outR, outW = Mathf.Max(0f, outR - outL), y = e.YAt(sM), P = e.PointAt(sM), d = d });
+                }
+        }
+
+        static readonly List<Vector2> extPts = new List<Vector2>(64);
+
+        /// <summary>DOT-1 item 5 for one junction: emits (emit) or only counts its dotted extension lines.</summary>
+        static void DotExtensions(CityMap map, CityMeshes.Trims trims, Junction j, bool emit)
+        {
+            if (!CityMeshes.DotMarksOn || j.approaches.Count < 2) return;
+            DotArmsOut(map, trims, j);
+            float cosMin = Mathf.Cos(40f * Mathf.Deg2Rad);
+            bool any = false;
+            foreach (var a in j.approaches)
+            {
+                if (!j.signal && a.ctl != 2) continue;
+                var e = map.edges[a.edge];
+                bool atB = e.b == a.node;
+                float sMouth = atB ? e.length - trims.TrimAt(e, a.node) : trims.TrimAt(e, a.node);
+                var MA = e.PointAt(sMouth); var rA = a.Right;
+                // the receiving arm: the one straight ahead
+                int best = -1; float bestCos = cosMin;
+                for (int i = 0; i < dotArms.Count; i++)
+                {
+                    if (dotArms[i].edge == a.edge) continue;
+                    float c = Vector2.Dot(dotArms[i].d, a.u);
+                    if (c > bestCos) { bestCos = c; best = i; }
+                }
+                if (best < 0) { Dot.extNoArm++; continue; }
+                var R = dotArms[best];
+                var rR = new Vector2(R.d.y, -R.d.x);
+                float L = Vector2.Dot(R.P - MA, a.u);
+                float skew = Mathf.Acos(Mathf.Clamp(bestCos, -1f, 1f)) * Mathf.Rad2Deg;
+                // the approach's right edge line carried straight on, against the receiving arm's right edge
+                var rightA = MA + rA * a.inR; var rightR = R.P + rR * R.outR;
+                float offset = Mathf.Abs(Vector2.Dot(rightR - rightA, rA));
+                if (L < 2f) continue;
+                if (L <= ExtWideM && skew <= ExtSkewDeg && offset <= ExtOffsetM) { Dot.extSkippedNarrow++; continue; }
+                // the lines: each lane line between the approach's lanes and its right edge (its left edge too on a one-way)
+                int nl = Mathf.Max(1, a.lanesIn);
+                float w = a.inR - a.inL;
+                var lines = new List<(Vector2 s, Vector2 t)>(nl + 1);
+                for (int k = e.oneway ? 0 : 1; k <= nl; k++)
+                {
+                    float o = a.inL + w * k / nl;
+                    float dR = a.inR - o;                           // metres in from the right edge
+                    if (dR > R.outW + 0.2f) continue;               // no receiving lane there
+                    lines.Add((MA + rA * o, R.P + rR * (R.outR - dR)));
+                }
+                if (lines.Count == 0) { Dot.extNoArm++; continue; }
+                // the path: straight, or a quadratic through the two directions' meeting point on a skew
+                bool ok = true; float metres = 0f; int dashes = 0;
+                var segs = new List<(Vector2 p, Vector2 q, float y)>(64);
+                foreach (var ln in lines)
+                {
+                    extPts.Clear();
+                    Vector2 ctrl = 0.5f * (ln.s + ln.t);
+                    if (skew > 5f)
+                    {
+                        // where s + u x meets t - d y
+                        var d1 = a.u; var d2 = -R.d; float den = d1.x * d2.y - d1.y * d2.x;
+                        if (Mathf.Abs(den) > 1e-3f)
+                        {
+                            var dp = ln.t - ln.s; float x = (dp.x * d2.y - dp.y * d2.x) / den;
+                            if (x > 0f && x < 1.5f * Vector2.Distance(ln.s, ln.t)) ctrl = ln.s + d1 * x;
+                        }
+                    }
+                    float len = 0f; var prev = ln.s;
+                    for (int i = 1; i <= 64; i++) { float t = i / 64f; var p = Bez(ln.s, ctrl, ln.t, t); len += Vector2.Distance(prev, p); prev = p; }
+                    // dashes from the approach's side: the first dash starts one gap in (the crosswalk or stop bar side)
+                    float pos = ExtGap * 0.5f;
+                    while (pos + ExtDash <= len - ExtGap * 0.5f)
+                    {
+                        var p0 = AtLen(ln.s, ctrl, ln.t, len, pos); var p1 = AtLen(ln.s, ctrl, ln.t, len, pos + ExtDash);
+                        var pm = 0.5f * (p0 + p1);
+                        float y = Mathf.Lerp(a.roadY, R.y, Mathf.Clamp01((pos + 0.5f * ExtDash) / len));
+                        if (!DotOnPave(map, pm, y) || !DotOnPave(map, p0, y) || !DotOnPave(map, p1, y)) { ok = false; break; }
+                        segs.Add((p0, p1, y)); dashes++; metres += ExtDash;
+                        pos += ExtDash + ExtGap;
+                    }
+                    if (!ok) break;
+                }
+                if (!ok) { Dot.extOffPave++; if (DotLog.Count < 400) DotLog.Add($"ext off-pave: j{j.id} e{a.edge} '{e.name}' L {L:0} m skew {skew:0} off {offset:0.0}"); continue; }
+                any = true; Dot.extLines += lines.Count; Dot.extDashes += dashes; Dot.extM += metres;
+                if (DotLog.Count < 400) DotLog.Add($"ext: j{j.id} e{a.edge} '{e.name}' -> e{R.edge}: L {L:0} m skew {skew:0} off {offset:0.0}, {lines.Count} lines, {dashes} dashes");
+                if (emit) foreach (var sg in segs) DotDash(sg.p, sg.q, sg.y + 0.035f);
+            }
+            if (any) Dot.extJunctions++;
+        }
+
+        static Vector2 Bez(Vector2 a, Vector2 c, Vector2 b, float t) => (1 - t) * (1 - t) * a + 2 * (1 - t) * t * c + t * t * b;
+
+        static Vector2 AtLen(Vector2 a, Vector2 c, Vector2 b, float total, float want)
+        {
+            // even enough for a gentle quadratic: arc by 64 steps
+            float acc = 0f; var prev = a;
+            for (int i = 1; i <= 64; i++)
+            {
+                float t = i / 64f; var p = Bez(a, c, b, t); float sl = Vector2.Distance(prev, p);
+                if (acc + sl >= want && sl > 1e-5f) return Vector2.Lerp(prev, p, (want - acc) / sl);
+                acc += sl; prev = p;
+            }
+            return b;
+        }
+
+        /// <summary>One dash of white paint (the stop bar's cell) from p to q at height y.</summary>
+        static void DotDash(Vector2 p, Vector2 q, float y)
+        {
+            var d = q - p; float len = d.magnitude; if (len < 1e-3f) return;
+            d /= len; var r = new Vector2(d.y, -d.x) * ExtHalfW;
+            int i0 = vs.Count;
+            Vector2[] c = { p - r, p + r, q + r, q - r };
+            for (int k = 0; k < 4; k++)
+            {
+                vs.Add(new Vector3(c[k].x, y, c[k].y)); ns.Add(Vector3.up); cols.Add(CellPaint); wire.Add(Vector2.zero);
+                uvs.Add(new Vector2(k == 1 || k == 2 ? 0.15f : 0f, k >= 2 ? len : 0f));
+            }
+            if (Vector3.Dot(Vector3.Cross(vs[i0 + 1] - vs[i0], vs[i0 + 2] - vs[i0]), Vector3.up) > 0f)
+            { tris.Add(i0); tris.Add(i0 + 1); tris.Add(i0 + 2); tris.Add(i0); tris.Add(i0 + 2); tris.Add(i0 + 3); }
+            else
+            { tris.Add(i0); tris.Add(i0 + 2); tris.Add(i0 + 1); tris.Add(i0); tris.Add(i0 + 3); tris.Add(i0 + 2); }
+        }
+
+        /// <summary>The tools' city count of item 5 (no meshes).</summary>
+        public static void DotCountExtensions(CityMap map, CityMeshes.Trims trims)
+        {
+            Ensure(map, trims);
+            var keep = mapNow; mapNow = map;
+            foreach (var j in junctions) DotExtensions(map, trims, j, false);
+            mapNow = keep;
+        }
+    }
+
+    public static partial class CityMeshes
+    {
+        /// <summary>DOT-1 item 4: a crosswalk below class 2 is two transverse lines (0.3 m) at its edges, else the ladder.</summary>
+        static bool DotTwoLines(CityMap.Edge e) => DotMarksOn && e.cls < 2;
+    }
+}

@@ -1201,6 +1201,15 @@ namespace PSXRacing.City
                 if (nB < 2) { MarkStats.crosswalksSkipped++; continue; }
                 float start = 0.5f * (lo + hi) - 0.5f * (nB * bar + (nB - 1) * gap);
                 var pieces = new List<Vector2[]>(nB);
+                if (DotTwoLines(e))
+                {
+                    // DOT-1: below class 2, two transverse lines (0.3 m) at the crosswalk's edges (MUTCD 3B.18)
+                    const float tl = 0.3f;
+                    pieces.Add(new[] { new Vector2(lo, sLo), new Vector2(hi, sLo), new Vector2(hi, sLo + tl), new Vector2(lo, sLo + tl) });
+                    pieces.Add(new[] { new Vector2(lo, sHi - tl), new Vector2(hi, sHi - tl), new Vector2(hi, sHi), new Vector2(lo, sHi) });
+                    CitySignals.Dot.twoLines++;
+                }
+                else
                 for (int i = 0; i < nB; i++)
                 {
                     float x0 = start + i * (bar + gap);
