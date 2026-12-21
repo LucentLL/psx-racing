@@ -379,6 +379,64 @@ namespace PSXRacing.City
                 }
         }
 
+        // ------------------------------------------------------------------
+        //  THE ROADSIDE STRIP (round 4). A surveyed lot's outline is the
+        //  county's; the road beside it is the game's, a metre or three wider
+        //  or further over in places, so the paving ran up to the tarmac and
+        //  took the ground the walk, the grass and the posts stand on (six
+        //  sign and signal posts stood in new asphalt in 36 tiles). A surveyed
+        //  commercial lot keeps off a road by its walk and StripPastWalkM, at
+        //  a junction's corners by StripCornerM; a car crosses the strip at
+        //  the mouths, which pave it.
+        // ------------------------------------------------------------------
+        const float StripMinM = 1.6f, StripPastWalkM = 1.2f, StripCornerM = 4.5f, StripCornerRunM = 20f;
+        static readonly List<LotBand> tileStrips = new List<LotBand>(128);
+
+        /// <summary>The strips of every road through the tile's lots (BuildLotBands' segments, gathered in
+        /// <see cref="bandRanges"/>), either side of the centreline, to the road's ends: they close round a corner.</summary>
+        static void SurveyRoadStrips(CityMap map)
+        {
+            foreach (var kv in bandRanges)
+            {
+                var e = map.edges[kv.Key]; bool ja = map.nodeEdges[e.a].Count >= 3, jb = map.nodeEdges[e.b].Count >= 3;
+                foreach (var r in kv.Value)
+                {
+                    int n = Mathf.Max(1, Mathf.CeilToInt((r.y - r.x) / 6f));
+                    for (int k = 0; k < n; k++)
+                    {
+                        float s0 = Mathf.Lerp(r.x, r.y, (float)k / n), s1 = Mathf.Lerp(r.x, r.y, (float)(k + 1) / n), sm = 0.5f * (s0 + s1);
+                        if (e.ElevatedAt(sm)) continue;
+                        float corner = (ja && sm < StripCornerRunM) || (jb && e.length - sm < StripCornerRunM) ? StripCornerM : 0f;
+                        float wP = Mathf.Max(corner, Mathf.Max(StripMinM, PlannedWalkW(map, e, 1, sm) + StripPastWalkM)), wM = Mathf.Max(corner, Mathf.Max(StripMinM, PlannedWalkW(map, e, -1, sm) + StripPastWalkM));
+                        Vector2 p0 = e.PointAt(s0), p1 = e.PointAt(s1), l0 = LineModel.SectionLeft(e, s0), l1 = LineModel.SectionLeft(e, s1);
+                        LineModel.Extents(e, s0, out float m0, out float q0); LineModel.Extents(e, s1, out float m1, out float q1);
+                        var poly = new[] { p0 - l0 * (m0 + wM), p1 - l1 * (m1 + wM), p1 + l1 * (q1 + wP), p0 + l0 * (q0 + wP) };
+                        float x0 = float.MaxValue, z0 = float.MaxValue, x1 = float.MinValue, z1 = float.MinValue;
+                        foreach (var v in poly) { x0 = Mathf.Min(x0, v.x); z0 = Mathf.Min(z0, v.y); x1 = Mathf.Max(x1, v.x); z1 = Mathf.Max(z1, v.y); }
+                        if (!MeetsSurveyLot(map, x0, z0, x1, z1)) continue;
+                        tileStrips.Add(new LotBand { poly = poly, x0 = x0, z0 = z0, x1 = x1, z1 = z1 });
+                    }
+                }
+            }
+        }
+
+        static bool MeetsSurveyLot(CityMap map, float x0, float z0, float x1, float z1)
+        {
+            foreach (int li in tileLots)
+            {
+                var L = map.lots[li]; if (L.survey != 1) continue;
+                if (L.box.z >= x0 && L.box.x <= x1 && L.box.w >= z0 && L.box.y <= z1) return true;
+            }
+            return false;
+        }
+
+        static bool OnRoadStrip(Vector2 q)
+        {
+            foreach (var b in tileStrips)
+                if (q.x >= b.x0 && q.x <= b.x1 && q.y >= b.z0 && q.y <= b.z1 && InRing(b.poly, q)) return true;
+            return false;
+        }
+
         /// <summary>(tools) The lots' and driveways' build counters since the last reset.</summary>
         public static string LotStatsLineForTools() =>
             $"lots {LotStats.lots}, lot pieces {LotStats.pieces} ({LotStats.lotM2:0} m2), driveway pieces {DriveStats.pieces} ({DriveStats.m2:0} m2), lot work {LotStats.ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency:0} ms";

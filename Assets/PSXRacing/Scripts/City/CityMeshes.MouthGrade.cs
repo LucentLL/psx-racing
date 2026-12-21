@@ -93,7 +93,7 @@ namespace PSXRacing.City
         /// lies in one of them, on the lattice.</summary>
         static bool MouthGroundSlot(int s) => s == (int)Slot.Ground || s == (int)Slot.Pavement || s == (int)Slot.Sidewalk || s == (int)Slot.WalkPaver || s == (int)Slot.MedianBed;
 
-        static void GradeMouths(CityMap map, TileMeshes tm, Vector2 min)
+        static void GradeMouths(CityMap map, Trims trims, TileMeshes tm, Vector2 min)
         {
             if (!SurveyLotsOn || !MouthGradeOn) return;
             long clk = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -129,6 +129,8 @@ namespace PSXRacing.City
                     float md = MouthGrade.MaxDepthM;
                     for (float v = MouthGrade.MinDepthM; v <= MouthGrade.MaxDepthM; v += 1f)
                         if (!map.FootprintClear(r.F + r.n * v, 0.8f + 0.5f * r.hw) || CityHouses.ProcBuildingNear(map, r.F + r.n * v, 0.8f)) { md = v - 0.5f; break; }
+                    // another road's pavement in the way: short of its verge
+                    float yR = e.YAt(r.s); for (float v = MouthGrade.MinDepthM; v <= md; v += 1f) if (OnPavement(map, trims, r.F + r.n * v, yR, r.edge, r.edge)) { md = v - 2f; break; }
                     m.maxDepth = md;
                     float w = r.hw + MouthGrade.WingM + 0.1f;
                     for (int k = 0; k < 4; k++) { var q = m.F + r.n * (k < 2 ? -0.2f : 9f) + r.t * ((k & 1) == 0 ? -w : w); if (q.x < 0f || q.y < 0f || q.x > max.x || q.y > max.y) m.crossTile = true; }

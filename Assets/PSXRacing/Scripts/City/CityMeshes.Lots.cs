@@ -306,7 +306,7 @@ namespace PSXRacing.City
             tileLots.Clear();
             foreach (var pp in islandTops) FreePoly(pp);
             islandTops.Clear();
-            tileBands.Clear(); lotFans.Clear();
+            tileBands.Clear(); tileStrips.Clear(); lotFans.Clear();
             if (!LotsOn || map.lots == null || map.lots.Length == 0) return;
             EnsureLots(map);
             int tx = Mathf.FloorToInt((min.x + 1f) / TileSize), tz = Mathf.FloorToInt((min.y + 1f) / TileSize);
@@ -353,7 +353,7 @@ namespace PSXRacing.City
         /// <see cref="tileBands"/>.</summary>
         static void BuildLotBands(CityMap map, Trims trims, Vector2 min, Vector2 max)
         {
-            tileBands.Clear();
+            tileBands.Clear(); tileStrips.Clear();
             bandSegs.Clear(); bandRanges.Clear();
             map.EdgeSegsInRect(min - Vector2.one * 24f, max + Vector2.one * 24f, bandSegs);
             foreach (int packed in bandSegs)
@@ -365,6 +365,7 @@ namespace PSXRacing.City
                 rl.Add(new Vector2(e.s[si], e.s[si + 1]));
             }
             var L = new List<Vector2>(BandChunk + 1); var R = new List<Vector2>(BandChunk + 1);
+            if (SurveyLotsOn) SurveyRoadStrips(map);   // (DRIVES-1221) the roadside a surveyed lot keeps off
             foreach (var kv in bandRanges)
             {
                 var e = map.edges[kv.Key];
@@ -494,6 +495,11 @@ namespace PSXRacing.City
                         if (CutPiecesAlong(rec.ring, cx0, cz0, cx1, cz1, o2)) fanCut = true;
                     }
                     foreach (var bd in tileBands)
+                    {
+                        if (bd.x1 < cx0 || bd.x0 > cx1 || bd.z1 < cz0 || bd.z0 > cz1) continue;
+                        if (CutPiecesAlong(bd.poly, cx0, cz0, cx1, cz1, o2)) fanCut = true;
+                    }
+                    foreach (var bd in tileStrips)   // (DRIVES-1221) empty with the switch off
                     {
                         if (bd.x1 < cx0 || bd.x0 > cx1 || bd.z1 < cz0 || bd.z0 > cz1) continue;
                         if (CutPiecesAlong(bd.poly, cx0, cz0, cx1, cz1, o2)) fanCut = true;
@@ -660,6 +666,7 @@ namespace PSXRacing.City
                 if (InRing(lot.holes[h], q)) return lot.holeKind[h] == 1 ? 2 : 0;
             }
             if (fans && (OnFan(q) || OnBand(q))) { LotStats.fanCutPieces++; return 0; }
+            if (lot.survey == 1 && tileStrips.Count > 0 && OnRoadStrip(q)) return 0;   // (DRIVES-1221) the walk's and the signs' ground, not the lot's
             return 1;
         }
 
@@ -985,7 +992,7 @@ namespace PSXRacing.City
                 var min = new Vector2(Mathf.Max(b.x, box.xMin), Mathf.Max(b.y, box.yMin));
                 var max = new Vector2(Mathf.Min(b.z, box.xMax), Mathf.Min(b.w, box.yMax));
                 PrepareFanFloor(map, trims, min, max);
-                if (LotRoadCutOn) BuildLotBands(map, trims, min, max); else tileBands.Clear();
+                if (LotRoadCutOn) BuildLotBands(map, trims, min, max); else { tileBands.Clear(); tileStrips.Clear(); }
                 segs.Clear(); map.EdgeSegsInRect(min - Vector2.one * 40f, max + Vector2.one * 40f, segs);
                 segList.Clear(); segList.AddRange(segs);
                 foots.Clear(); procs.Clear();
@@ -1061,7 +1068,7 @@ namespace PSXRacing.City
             rows.Sort((p, q) => q.Key.CompareTo(p.Key));
             for (int i = 0; i < Mathf.Min(8, rows.Count); i++) A.worst.Add(rows[i].Value);
             lampBuildings = prevLamp;
-            fanFloors.Clear(); tileBands.Clear();
+            fanFloors.Clear(); tileBands.Clear(); tileStrips.Clear();
             return A;
         }
 
