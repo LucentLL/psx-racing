@@ -28,7 +28,9 @@ namespace PSXRacing.EditorTools
             System.Environment.SetEnvironmentVariable("PSX_HM_NOEXIT", "1");
             CityMeshes.SmallBldg2On = false; System.Environment.SetEnvironmentVariable("PSX_BLDG_TAG", "before"); Run();
             CityMeshes.Sb2Windows = CityMeshes.Sb2Doors = CityMeshes.Sb2Gutters = CityMeshes.Sb2CornerCount = 0;
-            CityMeshes.SmallBldg2On = true; System.Environment.SetEnvironmentVariable("PSX_BLDG_TAG", "after"); Run();
+            CityMeshes.SmallBldg2On = true; System.Environment.SetEnvironmentVariable("PSX_BLDG_TAG", "after");
+            System.Environment.SetEnvironmentVariable("PSX_HM_FLICK", "1");   // the near-plane x1.01 twin of each NEW frame: trim / shutter depth ties show as changes
+            Run();
             if (Application.isBatchMode) EditorApplication.Exit(0);
         }
 
@@ -55,10 +57,12 @@ namespace PSXRacing.EditorTools
                     ("ranch", LL(35.2300, -80.7850)), ("newer", LL(35.0800, -80.8100)),
                 };
                 { var w = CityMeshes.Build(map, trims, proc, Mathf.FloorToInt(map.uptown.x / CityMeshes.TileSize), Mathf.FloorToInt(map.uptown.y / CityMeshes.TileSize)); Kill(w, meshFields); }
+                var hashes = new StringBuilder();
                 foreach (var (name, c) in rings)
                 {
                     int cx = Mathf.FloorToInt(c.x / CityMeshes.TileSize), cz = Mathf.FloorToInt(c.y / CityMeshes.TileSize);
                     double ms = 0, msMax = 0; long all = 0, bld = 0, bldV = 0; int subs = 0;
+                    ulong tileHash = 1469598103934665603UL;
                     for (int pass = 0; pass < 2; pass++)
                     {
                         ms = 0; msMax = 0; all = 0; bld = 0; bldV = 0; subs = 0;
@@ -74,13 +78,17 @@ namespace PSXRacing.EditorTools
                                     long t = 0; for (int s = 0; s < m.subMeshCount; s++) t += (long)m.GetIndexCount(s) / 3;
                                     all += t;
                                     if (f.Name == "buildings") { bld += t; bldV += m.vertexCount; subs += m.subMeshCount; }
+                                    if (pass == 1) Hash(ref tileHash, m);
                                 }
+                                if (pass == 1) hashes.AppendLine($"  tile {cx + dx},{cz + dz} {tileHash:X16}");
+                                tileHash = 1469598103934665603UL;
                                 Kill(tm, meshFields);
                             }
                     }
                     sb.AppendLine(string.Format(I, "RING {0} tile {1},{2}: build {3:0} ms a tile (max {4:0}); triangles a tile {5:0}; buildings mesh {6:0} tris {7:0} verts {8:0.0} submeshes a tile",
                         name, cx, cz, ms / 9, msMax, all / 9.0, bld / 9.0, bldV / 9.0, subs / 9.0));
                 }
+                sb.Append("TILE HASHES (every mesh of the tile: positions, UVs, colours, each submesh's triangles)\n").Append(hashes);
                 sb.AppendLine($"windows {CityMeshes.Sb2Windows} doors {CityMeshes.Sb2Doors} gutters {CityMeshes.Sb2Gutters} corner walls {CityMeshes.Sb2CornerCount} (all builds of this process)");
             }
             catch (System.Exception ex) { sb.AppendLine("COST FAILED " + ex); }
@@ -88,6 +96,17 @@ namespace PSXRacing.EditorTools
             Debug.Log("[SmallBldg2]\n" + sb);
             System.Environment.SetEnvironmentVariable("PSX_HM_KIT", "0");
             CityRefSpots.RunHouseMix();
+        }
+
+        static void Hash(ref ulong h, Mesh m)
+        {
+            void Mix(long v) { for (int b = 0; b < 8; b++) { h ^= (ulong)((v >> (8 * b)) & 0xFF); h *= 1099511628211UL; } }
+            long F(float f) => System.BitConverter.SingleToInt32Bits(f);
+            var vs = m.vertices; Mix(vs.Length); foreach (var v in vs) { Mix(F(v.x)); Mix(F(v.y)); Mix(F(v.z)); }
+            foreach (var u in m.uv) { Mix(F(u.x)); Mix(F(u.y)); }
+            foreach (var c in m.colors32) Mix(c.r | c.g << 8 | c.b << 16 | c.a << 24);
+            Mix(m.subMeshCount);
+            for (int s = 0; s < m.subMeshCount; s++) { var t = m.GetTriangles(s); Mix(t.Length); foreach (var i in t) Mix(i); }
         }
 
         static void Kill(CityMeshes.TileMeshes tm, System.Reflection.FieldInfo[] fields)
