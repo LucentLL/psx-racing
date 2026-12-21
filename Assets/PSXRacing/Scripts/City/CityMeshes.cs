@@ -515,6 +515,7 @@ namespace PSXRacing.City
                 fresh = IsFresh(AgeSeedOf(mh));
                 if (rf != null && rf.TryGetValue(mh.index, out bool hf)) fresh = hf;
             }
+            if (RampStripOn && rpFresh.TryGetValue(e.index, out bool rpf)) fresh = rpf;   // (RAMPS) a branch's first piece wears its host's pavement age
             if (elevated && DecksOn) fresh = DeckStructureFresh(e, fresh);   // (road decks 12-05, rule 5) one structure, one surface
             return elevated ? (fresh ? Surface.ConcreteNew : Surface.ConcreteOld)
                             : (fresh ? Surface.AsphaltNew : Surface.AsphaltOld);
@@ -2040,6 +2041,7 @@ namespace PSXRacing.City
             // roads pass L7 (plan A11): one paved area per junction cluster
             BuildJunctionClusters(map, t, medianX);
             ChainContinuity(map, t);
+            RpAges(map, t);   // (RAMPS) one pavement tone along a ramp's shared stretch
             // the line model's one-sided tapers, run on through mitred joints
             // (the splits round: a fan's edge is where a junction split's profile starts)
             LineModel.SplitTrimHook = (e, node) => t.TrimAt(e, node);
@@ -2446,6 +2448,7 @@ namespace PSXRacing.City
             goreGaps.Clear();
             goreQuads.Clear(); goreGroups.Clear();
             clips.Clear();
+            OsBegin();   // (RAMPS) one sheet per place (JunctionOutline.RampSheet.cs)
             latticeCache.Clear();
             LatticeWindow(min);
             CityHouses.Bind(map, trims, buildings);   // leftover item 6: the houses' lots and driveways
@@ -2519,6 +2522,7 @@ namespace PSXRacing.City
             RsMaskOn = false; RsPaintMaskOn = false;
             FlushLotIslands(map, tm, min);   // leftover item 4: the lots' islands, tops and curbs
             EmitLotCurbs(map, tm, min);      // streets pass 4: the lots' own curbs
+            OneSheet(map, trims, tm);         // (RAMPS) a branch under its host, a gore's bed on a ribbon: one sheet; the chevrons cut into the shoulders
             LaneClip(map, trims, min, max);   // (c7roads r3, R2) nothing raised or laid inside a lane (CityMeshes.LaneClip.cs)
             stepItem = 6;
             yield return 0;
@@ -3088,7 +3092,7 @@ namespace PSXRacing.City
         /// <summary>Walk a road away from a node through its through-
         /// continuations, out to a reach. A ramp's chain stays on ramps and
         /// never enters the host it is being clipped against.</summary>
-        static Chain BuildChain(CityMap map, CityMap.Edge first, int node, bool linkChain, float reach, Chain avoid)
+        static Chain BuildChain(CityMap map, CityMap.Edge first, int node, bool linkChain, float reach, Chain avoid, bool anyKind = false)
         {
             using var _hz = new HitchZone(HitchClock.Chain);   // city-build-hitches: the zone clock
             var ch = new Chain();
@@ -3116,7 +3120,7 @@ namespace PSXRacing.City
                 len += cur.length;
                 if (len >= reach) break;
                 int far = fromA ? cur.b : cur.a;
-                var nx = NextThrough(map, cur, far, linkChain);
+                var nx = NextThrough(map, cur, far, linkChain || anyKind);
                 if (nx == null || ch.edges.Contains(nx)) break;
                 if (avoid != null && avoid.edges.Contains(nx)) break;
                 if (linkChain && (nx.link != first.link || (!first.link && nx.cls != first.cls))) break;
@@ -3165,6 +3169,7 @@ namespace PSXRacing.City
 
         static IEnumerable<int> BuildGores(CityMap map, Trims trims, TileMeshes tm, Vector2 min, Vector2 max)
         {
+            if (RampStripOn) EnsureMarks(map, trims);   // (RAMPS) the strips read the gores' chevrons: the marks before the first gore
             // Branch ends within reach of the tile: a clip starting outside
             // can run inside, and a barrier gap inside can come from a node outside.
             segScratch.Clear();
@@ -3181,6 +3186,7 @@ namespace PSXRacing.City
                     int n = end == 0 ? L.a : L.b;
                     int hostIdx = end == 0 ? trims.branchA[ei] : trims.branchB[ei];
                     if (hostIdx < 0) continue;
+                    if (RampStripOn && !RpOpposed(L, map.edges[hostIdx], n) && JunctionSurfaces.AtNode(n) == null) OsNodeGuests(trims, ei, hostIdx, n);   // (RAMPS) one sheet's owners at this branch end
                     // (road-surface stage 1) a branch that leaves its host AT a node of a junction drawn as one surface: the
                     // junction's outline owns the gore and the clipped stretch (EmitBranch lays its pieces without the mask)
                     if (RoadSurfaceOn && JunctionSurfaces.AtNode(n) != null) continue;
@@ -3332,9 +3338,10 @@ namespace PSXRacing.City
         static IEnumerable<int> EmitBranch(CityMap map, Trims trims, TileMeshes tm, Vector2 min, Vector2 max,
                                CityMap.Edge L, CityMap.Edge M, int node)
         {
-            var host = BuildChain(map, M, node, linkChain: false, GoreReach + 60f, null);
+            var host = RpHostChain(map, M, node);
             var br = BuildChain(map, L, node, linkChain: true, GoreReach + 10f, host);
             foreach (var h in host.edges) foreach (var b in br.edges) clipPairs.Add(PairKey(b.index, h.index));
+            if (RampStripOn) { if (!RpOpposed(L, M, node)) OsGuests(host, br); OsLandOf(host, br); }   // (RAMPS) one sheet's guests: this branch's pieces under its host's
             foreach (var h in host.edges) goreEdges.Add(h.index);
             foreach (var b in br.edges) goreEdges.Add(b.index);
 
@@ -3358,6 +3365,7 @@ namespace PSXRacing.City
             var zoneHere = ZoneAt(L.index, node);
             bool open = false, prevCollapsed = true;
             float openFrom = 0f, openTo = 0f, prevTravelled = 0f;
+            bool rpGore = RpGoreAt(map, trims, L, M, node, zoneHere);   // (RAMPS) this gore is laid as a strip after the walk
             BranchSample last = default;
             bool lastOk = false, detached = false;
             yield return 0;
@@ -3442,7 +3450,7 @@ namespace PSXRacing.City
                     // every quad, drawn here or by the next tile: a seam strip
                     // beside the gap has to lie under all of them (SeamCeiling)
                     goreQuads.Add((prevOut + tm.origin, vOut + tm.origin, vIn + tm.origin, pIn + tm.origin));
-                    if (mid.x >= min.x && mid.x < max.x && mid.y >= min.y && mid.y < max.y)
+                    if (!rpGore && mid.x >= min.x && mid.x < max.x && mid.y >= min.y && mid.y < max.y)
                     {
                         bool elev = SurfaceJoinOn ? SurfaceConcreteAt(map, H, smp.sM) : H.ElevatedAt(smp.sM);
                         float v0 = prevArc / 12f, v1 = smp.hostArc / 12f;
@@ -3515,6 +3523,8 @@ namespace PSXRacing.City
             // AuditView's record of this gore's P and N (audits only)
             if (goreLog != null) RecordGore(map, trims, node, L, M, host, side, attachedTo, lastOk, detached, last, open, openFrom);
             if (attachedTo < 0f || side == 0) yield break;
+            if (rpGore) quads += RpGore(map, trims, tm, min, max, host, br, L, M, node, side, attachedTo, zoneHere);   // (RAMPS) the strip: fill, nose, land
+            if (RampStripOn && !RpOpposed(L, M, node)) OsBranch(map, host, br, L, M, node, side);
             yield return 0;   // WP-09: the stations, then the clips
             stepPart = 22;
             if (open) hostOpen.Add((openFrom, openTo, false));
@@ -4853,7 +4863,7 @@ namespace PSXRacing.City
                     if (f.skip) continue;
                     var mid = e.PointAt((A.s + B.s) * 0.5f);
                     bool mine = mid.x >= min.x && mid.x < max.x && mid.y >= min.y && mid.y < max.y;
-                    if (!mine) { sincePier += B.s - A.s; continue; }
+                    if (!mine) { sincePier += B.s - A.s; if (RampStripOn) OsRibbon(null, 0, 0, 0, e, A, B, false); continue; }
 
                     // Per SPAN, not per edge: a road that climbs onto a
                     // viaduct halfway along is asphalt up to the abutment and
@@ -4885,6 +4895,7 @@ namespace PSXRacing.City
                     int strips = EmitRibbon(bk, tm, e, A, B, v0, v1);
                     lfSpan = -1;
                     opPlain = null; opLapA = opLapB = true;
+                    if (RampStripOn) OsRibbon(bk, (int)RoadSlot(e, surfConc), firstV, bk.Count, e, A, B, true);   // (RAMPS)
                     if (tm.tap != null)
                     {
                         // (ROADS-1B) a one-surface span is TWO runs of quads: its painted lines (the profile's slot, as before) and its
@@ -4917,8 +4928,10 @@ namespace PSXRacing.City
                             else if (!UnionPartnerAt(trims, e.index, sp)) EmitPier(map, trims, e, tm, sp);
                         }
                     }
+                    if (RampStripOn) OsSideBegin();   // (RAMPS) one sheet: what the sides lay is this edge's too
                     for (int side = -1; side <= 1; side += 2)
                         EmitSide(map, trims, tm, e, i, side, v0, v1);
+                    if (RampStripOn) OsSideEnd(e);
                     if (spanLog != null) RecordSpan(e, A, B, f);   // AuditView's record (audits only)
                 }
                 if (BridgeDetailOn) EmitAbutments(map, trims, tm, e, min, max);   // the bridges pass: backwalls at the fills

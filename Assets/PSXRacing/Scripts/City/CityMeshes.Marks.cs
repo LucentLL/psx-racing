@@ -117,7 +117,7 @@ namespace PSXRacing.City
             marksMap = map; marksTrims = t;
             EnsureJcl(map);   // Five Points round 4: short links inside a junction complex
             EnsureStrips(map, t);   // round J (J3): a split signalised junction's inner roads
-            Marks.Clear();
+            Marks.Clear(); RpMarksReset();
             MarkStats = new MarkTally(); TL = default; DotStripCrosswalksKept = 0; DotArrowsAlone = DotArrowsLost = DotLaneBarLines = 0; DotLaneBarM = 0f;
             if (!MarksOn || map == null || t == null) return;
             var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -236,13 +236,14 @@ namespace PSXRacing.City
             }
             if (tO < 0f) { MarkStats.noGore++; return; }
             var px = new List<float>(64); var pd = new List<float>(64); var pt = new List<float>(64);
-            float tP = -1f, xP = -1f;
+            float tP = -1f, xP = -1f, xRpNose = -1f; float rpNoseGap = RampStripOn ? RpNoseGapAt(z.node, z.branch) : 0f;
             for (float tt = Mathf.Max(0f, tO - 4f); tt <= tO + GoreReach; tt += tt < tO + 20f ? 1f : 2f)
             {
                 if (!GoreSample(host, br, tt, z.side, out float gap, out float x, out float dist)) { if (tt < tO) continue; break; }
                 if (px.Count == 0 || x > px[px.Count - 1] + 1e-3f) { px.Add(x); pd.Add(dist); pt.Add(tt); }
                 if (tt < tO) continue;
                 if (gap > GoreMaxGap) break;
+                if (RampStripOn && xRpNose < 0f && gap >= rpNoseGap) xRpNose = x;   // (RAMPS) where the paved gore's nose stands
                 tP = tt; xP = x;
             }
             if (tP < tO + 2f || xP < z.D + 1f) { MarkStats.noGore++; return; }
@@ -406,6 +407,7 @@ namespace PSXRacing.City
                 MarkStats.goreRampPieces++; rampOk = true;
             }
             if (hostOk && rampOk) MarkStats.goreZones++; else MarkStats.noGore++;
+            if (RampStripOn && hostOk && rampOk) RpChevrons(map, z, host, br, pxa, pda, z.D + 1f, (xRpNose > 0f ? xRpNose : xP) - 0.6f);   // (RAMPS) the neutral area's chevrons
 
             // ---- EXIT DROP: a style G diverge's exit-only lane, DW back from the node
             if (z.style == 'G' && !z.merge) ExitDropMarks(map, t, z);
@@ -636,6 +638,8 @@ namespace PSXRacing.City
                     var dB = OutDir(L, node); var dM = OutDir(M, node);
                     float c = Vector2.Dot(dB, dM);
                     bool shallow = c >= cos35;
+                    // (RAMPS) a lane alongside with no merge lane: the host's line is dotted for exactly as long as the branch's lane lies across it
+                    if (RampStripOn && RpMouthsOn && MouthDotsOn && !RpOpposed(L, M, node) && RpMouthRun(map, t, L, M, node, shallow ? 0f : RpAlongsideMinM)) continue;
                     if (shallow && (!MouthDotsOn || c >= cos5)) continue;
                     // round 4: dotted mouths are proven at Five Points' slip
                     // (n13203 / n13204) only; elsewhere a shallow join keeps the

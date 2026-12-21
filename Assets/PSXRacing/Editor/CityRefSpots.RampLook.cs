@@ -86,6 +86,7 @@ namespace PSXRacing.EditorTools
                         File.WriteAllText(Path.Combine(dir, "rl_cams.tsv"), cams.ToString());
                     }
                     UnityEngine.Object.DestroyImmediate(world);
+                    Say(CityMeshes.RampStripReport());
                 }
                 Say("RL OK");
             }
@@ -94,8 +95,8 @@ namespace PSXRacing.EditorTools
             if (Application.isBatchMode) EditorApplication.Exit(code);
         }
 
-        /// <summary>The state under test (nothing to switch before the strip exists).</summary>
-        static void RampLookSwitch(bool on) { }
+        /// <summary>The state under test: PSX_CITY_RAMPSTRIP off | on, everything built under the other state thrown away.</summary>
+        static void RampLookSwitch(bool on) { CityMeshes.RampStripReset(on); CityWorld.DropTrims(); CitySignals.Invalidate(); }
 
         static void RlShoot(string dir, string name, Vector3 pos, Quaternion rot, float ortho, int W, int H, float near, float far)
         {

@@ -95,7 +95,7 @@ namespace PSXRacing.City
                     if (e.b == nd) { if (I != null) ok = false; I = e; }
                     else if (X == null) X = e; else if (Y == null) Y = e; else ok = false;
                 }
-                if (!ok || arms != 3 || I == null || X == null || Y == null || X.link || Y.link) continue;
+                if (!ok || arms != 3 || I == null || X == null || Y == null || ((X.link || Y.link) && !RampStripOn)) continue;   // (RAMPS) a split of two ramps, or of a ramp no zone paints, too
                 CityMap.Edge H, B;
                 if (t.branchA[X.index] == Y.index) { B = X; H = Y; } else if (t.branchA[Y.index] == X.index) { B = Y; H = X; } else continue;
                 FgSplits++;

@@ -737,6 +737,7 @@ namespace PSXRacing.City
         /// the node, and its cuts on the ramp.</summary>
         static void Apply(CityMap map, Trims t, MergeZone z)
         {
+            RpPlanZone(z);   // (RAMPS) the merge lane's length and taper as surveyed
             // (round A, 12-13, THE NOSE) one taper over the zone's whole length from N (the same end, the same host pieces)
             bool one = MergeNoseAt(map, z);
             if (one) { float end = z.xf - z.lt; z.lt = z.D - end; z.xf = z.D; }
