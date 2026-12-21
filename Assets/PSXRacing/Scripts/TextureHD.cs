@@ -89,7 +89,6 @@ namespace PSXRacing
             if (EnsureMap() && EnsureBundle())
                 Debug.Log($"[TextureHD] HD tier on: {SetCount} PBR sets + {RoadCount} road textures on the road base from {BundleFile}" +
                           (JunctionOnBase ? "" : " (junction slabs on their own set)"));
-            AsphaltLook.Push();   // (asphalt-1221) the road surface's switch, once the bundle is in
         }
 
         /// <summary>Forget the table (the editor, after TextureHDTool.Import
@@ -218,8 +217,7 @@ namespace PSXRacing
             if (on && byHD.ContainsKey(main)) return false;   // already HD
             if (on && m.HasProperty(RoadOnId) && m.GetFloat(RoadOnId) > 0.5f) return false;   // already on the road base
             var orig = TextureTier.OriginalOf(main);
-            if (orig != null && roadByOriginal.TryGetValue(orig, out int ri) && (map.roads[ri].paint != null || JunctionOnBase)
-                && (AsphaltLook.On || !AsphaltLook.TrackRow(orig.name)) && ApplyRoad(m, ri))   // (asphalt-1221) a stage's or a circuit's road only with the road surface on
+            if (orig != null && roadByOriginal.TryGetValue(orig, out int ri) && (map.roads[ri].paint != null || JunctionOnBase) && ApplyRoad(m, ri))
                 return true;
             if (orig == null || !byOriginal.TryGetValue(orig, out int i) || !Get(i, out var s)) return false;
             Set(m, MainTexId, s.col);
@@ -370,27 +368,6 @@ namespace PSXRacing
         /// <summary>Road base textures in the table (the log's count).</summary>
         public static int RoadCount => map != null && map.roads != null ? map.roads.Length : 0;
 
-        /// <summary>(asphalt-1221) The road surface was switched: the stages' and circuits' roads (their rows in the
-        /// table) go on the HD road base, or back to the texture they had. The city's roads are on it either way.</summary>
-        public static int RefreshTrackRoads()
-        {
-            if (!Want || !EnsureMap() || !EnsureBundle()) return 0;
-            int n = 0;
-            foreach (var m in Resources.FindObjectsOfTypeAll<Material>())
-            {
-                if (m == null || !m.HasProperty(RoadOnId) || !m.HasProperty(MainTexId)) continue;
-                var main = m.GetTexture(MainTexId);
-                if (main == null) continue;
-                var orig = TextureTier.OriginalOf(main);
-                if (orig == null || !AsphaltLook.TrackRow(orig.name) || !roadByOriginal.ContainsKey(orig)) continue;
-                bool is_ = m.IsKeywordEnabled(Keyword) && m.GetFloat(RoadOnId) > 0.5f;
-                if (is_ == AsphaltLook.On) continue;
-                if (is_) Off(m); else Apply(m);
-                n++;
-            }
-            return n;
-        }
-
         static bool ApplyRoad(Material m, int ri)
         {
             if (!m.HasProperty(RoadOnId)) return false;
@@ -419,9 +396,6 @@ namespace PSXRacing
             SetV(m, RoadGutterId, new Vector4(gut ? 1f : 0f, r.widthM, 0f, 0f));
             SetV(m, PaintWId, map.paintWhite);
             SetV(m, PaintYId, map.paintYellow);
-            AsphaltLook.VectorsFor(r.original.name, out var lane, out var lane2);   // (asphalt-1221) the road surface reads its lanes
-            SetV(m, AsphaltLook.LaneProp, lane);
-            SetV(m, AsphaltLook.Lane2Prop, lane2);
             SetF(m, RoadOnId, 1f);
             Kw(m, true);
             Applied++;

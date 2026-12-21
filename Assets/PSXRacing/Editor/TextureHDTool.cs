@@ -281,7 +281,6 @@ namespace PSXRacing.EditorTools
             foreach (var png in Directory.GetFiles(RoadArtDir, "city_road_*.png"))
             {
                 string name = Path.GetFileNameWithoutExtension(png);
-                if (TrackRoad(name, bases, roads, log)) continue;   // (asphalt-1221) a stage's or circuit's asphalt
                 if (!PSXRacingBuilder.RoadTexOf(name, out int profile, out var surf, out bool junction)) continue;
                 string baseKey = RoadBasePrefix + PSXRacingBuilder.RoadSurfaceKey(surf);
                 if (!bases.Contains(baseKey)) continue;
@@ -310,37 +309,6 @@ namespace PSXRacing.EditorTools
             }
             log.AppendLine($"  road base: {masks} paint masks, {roads.Count - masks} junction slabs, {unknown} unclassified texels in all");
             return roads;
-        }
-
-        /// <summary>(asphalt-1221) THE STAGES' AND CIRCUITS' ROADS on the same HD base: their paint cut from their own
-        /// texture, texel by texel as the city's. TextureHD puts them on only while the road surface is on (AsphaltLook), so
-        /// a row here changes nothing by itself. Asphalt only: a stage's concrete deck keeps its texture. True = handled.</summary>
-        static bool TrackRoad(string name, HashSet<string> bases, List<TextureHDMap.Road> roads, System.Text.StringBuilder log)
-        {
-            if (!AsphaltLook.TrackRow(name)) return false;
-            bool isNew = name.EndsWith("_asphalt_new");
-            if (!isNew && !name.EndsWith("_asphalt_old")) return true;
-            string baseKey = RoadBasePrefix + (isNew ? "asphalt_new" : "asphalt_old");
-            string asset = RoadArtDir + "/" + name + ".png";
-            var original = AssetDatabase.LoadAssetAtPath<Texture2D>(asset);
-            if (!bases.Contains(baseKey) || original == null || !AsphaltLook.LaneOf(name, out var lane, out var lane2)) return true;
-            if (lane.z < 0.5f)
-            {
-                // a plain slab (the town streets' pale junction asphalt): no paint
-                roads.Add(new TextureHDMap.Road { original = original, paint = null, baseKey = baseKey, repeat = new Vector2(12f, 12f) / TextureHDMap.TileM });
-                return true;
-            }
-            var mask = PSXRacingBuilder.RoadPaintMask(asset, isNew ? City.CityMeshes.Surface.AsphaltNew : City.CityMeshes.Surface.AsphaltOld, out _, out int painted);
-            string maskKey = name + TextureHD.PaintSuffix, dst = TextureHD.EditorSrcRoot + maskKey + ".png";
-            byte[] bytes = mask.EncodeToPNG();
-            Object.DestroyImmediate(mask);
-            if (!File.Exists(dst) || !SameBytes(File.ReadAllBytes(dst), bytes)) File.WriteAllBytes(dst, bytes);
-            AssetDatabase.ImportAsset(dst, ImportAssetOptions.ForceSynchronousImport);
-            MaskImport(dst);
-            roads.Add(new TextureHDMap.Road { original = original, paint = maskKey, baseKey = baseKey,
-                                              repeat = new Vector2(lane2.x, City.CityMeshes.RoadVTile) / TextureHDMap.TileM, widthM = lane2.x, gutter = false });
-            log.AppendLine($"  {name}: a track's road, {lane.z:0} lanes of {lane.y:0.00} m, {painted} painted texels");
-            return true;
         }
 
         static bool SameBytes(byte[] a, byte[] b)
