@@ -41,6 +41,17 @@ namespace PSXRacing.EditorTools
             bool both = Env("T2_BOTH") == "1";
             // T2_CONFIG=1: the Lake Lure art imported as a full build imports it (point, whole, mips where named)
             if (Env("T2_CONFIG") == "1") report.AppendLine($"Lake Lure art importers set as a full build sets them: {PSXRacingBuilder.Town2ConfigureLureImporters()} changed");
+            // (bldgmtn, 12-21) THE PC'S PICTURE: PSX_PROFILE=PC, PSX_HD=1, PSX_PC_CONTENT=1, PSX_TEX=enhanced come from the job's
+            // environment; T2_HDIMPORT=1 imports the HD sets first (PSX_HD_SRC, as the player build does), or PSX_HD=1 does
+            // nothing in a sandbox that never ran a player build. The line below is the tier's proof.
+            if (Env("T2_HDIMPORT") == "1")
+            {
+                string err = TextureHDTool.Import(out int hdSets);
+                TextureHD.ResetMap();
+                report.AppendLine($"HD sets imported from {Env("PSX_HD_SRC", "the default release folder")}: {hdSets} {err}");
+            }
+            report.AppendLine($"TIER: profile PC {PlatformProfile.PC}, PSX_HD {TextureHD.Want} ({TextureHD.SetCount} sets in the map), PSX_TEX {Env("PSX_TEX", "classic")}, PSX_PC_CONTENT {Env("PSX_PC_CONTENT", "0")}, lab bundle {Env("PSX_LAB_BUNDLE", "0")}, {Env("T2_W", "3832")}x{Env("T2_H", "2054")}");
+            File.WriteAllText(Path.Combine(outDir, "t2_job.txt"), report.ToString());
             if (both && Env("T2_NOBUILD") != "1")
             {
                 var tb = System.DateTime.Now;
@@ -139,8 +150,19 @@ namespace PSXRacing.EditorTools
             // (bldgmtn) T2_WINTER=1: a third set by day in the winter dress (SeasonDress 0), then fall again
             var hours = new List<(int, string, int)> { (TimeOfDay.Afternoon, "day", 3), (TimeOfDay.Night, "night", 3) };
             if (Env("T2_WINTER") == "1") hours.Add((TimeOfDay.Afternoon, "winter", 0));
+            // (bldgmtn, 12-21) T2_HOURS "name:hour:dress,..." replaces the three sets (TimeOfDay's numbers); T2_ST_<name> / T2_SD_<name>
+            // give one set its own stations / side views (else the common ones; "-" = none)
+            if (Env("T2_HOURS") != null)
+            {
+                hours.Clear();
+                foreach (var hs in Env("T2_HOURS").Split(',')) { var q = hs.Split(':'); if (q.Length == 3) hours.Add((int.Parse(q[1]), q[0].Trim(), int.Parse(q[2]))); }
+            }
+            var allStations = stations;
             foreach (var (hour, hname, dress) in hours)
             {
+                string stE = Env("T2_ST_" + hname), sdE = Env("T2_SD_" + hname, Env("T2_SIDE", ""));
+                stations = allStations;
+                if (stE != null) { stations = new List<float>(); if (stE != "-") foreach (var x in stE.Split(',')) stations.Add(float.Parse(x.Trim(), System.Globalization.CultureInfo.InvariantCulture)); }
                 if (sd != null) sd.Apply(dress);
                 if (sun != null) TimeOfDay.Apply(hour, sun);
                 if (g != null) g.Apply();
@@ -160,7 +182,7 @@ namespace PSXRacing.EditorTools
                 }
                 // (bldgmtn) T2_SIDE "m:yaw,...": the driver's eye (1.15 m over the car's place in its lane, vfov 42) turned
                 // yaw degrees from the road's heading (+ right), as a driver glances at the buildings beside the road
-                foreach (var spec in Env("T2_SIDE", "").Split(','))
+                foreach (var spec in sdE.Split(','))
                 {
                     var sp = spec.Trim().Split(':');
                     if (sp.Length != 2) continue;
@@ -183,6 +205,8 @@ namespace PSXRacing.EditorTools
                     sb.AppendLine($"  frame {fn}: eye {eye.x:0.0},{eye.y:0.0},{eye.z:0.0} yaw {yaw:0}");
                 }
             }
+            stations = allStations;
+            sb.AppendLine($"  HD tier on {TextureHD.Applied} materials in these frames");
             if (sd != null) sd.Apply(3);   // (bldgmtn) back to fall after the winter set
             // ---- the fix round (12-06 late): the detail ceiling masks (every pass), and for the NEW pass the pop-in
             // drive, the night tile boards and lamp-lit facades, and the Enhanced / HD binding check
