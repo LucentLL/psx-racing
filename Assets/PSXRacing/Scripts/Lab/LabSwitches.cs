@@ -477,6 +477,15 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                // (snow 12-21) the owner: "Snow still looks extremely low res, like PSX, even though I bought the high res snowy terrain assets"
+                id = "snowhd", group = LabGroup.World, name = "SNOW GROUND: PACK HD", when = LabWhen.Now,
+                def = () => SnowHD.Default,
+                look = "In snow: every snowy lawn, verge, median, field and bank (Charlotte, the coast, the circuits, every stage) wears the pack's high-resolution terrain snow at its real 2 m size, with deeper drifts in patches, instead of the 128-pixel snow texture; Charlotte's roofs carry snow. OLD: the 128-pixel snow, bare roofs.",
+                env = new[] { "PSX_SNOW_HD" }, members = new[] { "SnowHD.Live" },
+                builtValue = () => SnowHD.Built,
+            });
+            Register(new LabRow
+            {
                 id = "tunnel2", group = LabGroup.World, name = "PARKWAY TUNNELS", when = LabWhen.BuiltIn,
                 look = "Built into the stage scenes: the tunnels' bore, walls and fixtures. A scene build.",
                 env = new[] { "PSX_TUNNEL2" }, requires = "TunnelLamps.Tunnel2",

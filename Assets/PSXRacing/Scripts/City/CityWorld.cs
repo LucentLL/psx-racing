@@ -2340,7 +2340,11 @@ namespace PSXRacing.City
             var table = materials;
             if (table == null) { var kit = CityKit.Get(); table = kit != null ? kit.slots : null; }
             if (table != null && i < table.Length && table[i] != null)
+            {
+                // (snow 12-21) the roofs carry snow in the snow dress (SnowHD, LAB "snowhd")
+                if (slot == CityMeshes.Slot.RoofTiles || slot == CityMeshes.Slot.RoofFlat) SnowHD.MarkRoof(table[i]);
                 return SeasonDress.Substitute(table[i]);
+            }
             // a kit built before the sidewalks: they wear the pavement concrete
             if (slot == CityMeshes.Slot.Sidewalk) return MatFor(CityMeshes.Slot.Pavement);
             // ...and one built before the bridges pass: the structure wears the concrete
