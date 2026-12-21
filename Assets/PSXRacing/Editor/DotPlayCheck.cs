@@ -125,6 +125,9 @@ namespace PSXRacing.EditorTools
                     foreach (var c in view)
                     {
                         if (c.wrecked) continue;
+                        // (DOT-3) a car that stopped at a line and is later moving anywhere has pulled away: at a mid-block
+                        // signal the next edge starts 1.2 m past the bar, so it leaves the approach edge before 4 m/s
+                        if (stoppedNear.Contains(c.id) && c.speed > 4f) pulled.Add(c.id);
                         foreach (var a in j.approaches)
                         {
                             if (c.edge != a.edge || c.turning) continue;

@@ -90,6 +90,8 @@ namespace PSXRacing.City
             return Mathf.Min(to, DotNoseMaxM);
         }
 
+        public static float DotIslandBackForTools(CityMap map, Trims trims, CityMap.Edge e, int n) => DotIslandBack(map, trims, e, n);
+
         static void DotNoseTri(Vector3 a, Vector3 b, Vector3 c, Vector3 o)
         {
             var bk = buckets[(int)SlotOf(JunctionProfile, dotNoseSurf)];

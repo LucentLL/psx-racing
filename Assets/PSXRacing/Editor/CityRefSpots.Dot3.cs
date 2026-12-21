@@ -122,6 +122,24 @@ namespace PSXRacing.EditorTools
                     var f = p.Split(','); if (f.Length < 4) continue;
                     places.Add((f[0], new Vector2(float.Parse(f[1], inv), float.Parse(f[2], inv)), float.Parse(f[3], inv)));
                 }
+                // the median tool trace (PSX_DOT3_TRACE = "edge,edge"): why each section of these edges has an island or not
+                var trace = new List<string>();
+                string trEdges = System.Environment.GetEnvironmentVariable("PSX_DOT3_TRACE");
+                if (!string.IsNullOrEmpty(trEdges))
+                {
+                    CityMeshes.CurbMedianTraceEdges = new HashSet<int>(trEdges.Split(',').Select(q => int.Parse(q)));
+                    CityMeshes.CurbMedianTrace = (ei, s, why) => { if (trace.Count < 4000) trace.Add($"{(CityMeshes.DotNoseOn ? "ON" : "OFF")} e{ei} s {s:0.0}: {why}"); };
+                    foreach (int ei in CityMeshes.CurbMedianTraceEdges)
+                    {
+                        var e = map.edges[ei];
+                        foreach (bool on in new[] { false, true })
+                        {
+                            SetState(on);
+                            trace.Add($"{(on ? "ON" : "OFF")} e{ei} '{e.name}' a n{e.a} b n{e.b} len {e.length:0.0} trims {trims.atA[ei]:0.0}/{trims.atB[ei]:0.0}; island back at a {CityMeshes.DotIslandBackForTools(map, trims, e, e.a):0.00}, at b {CityMeshes.DotIslandBackForTools(map, trims, e, e.b):0.00}; control a {CitySignals.ControlAt(map, trims, e.a, ei, ei, out _)}, b {CitySignals.ControlAt(map, trims, e.b, ei, ei, out _)}; crosswalk reach a {CitySignals.DotCrosswalkReach(e, e.a):0.00}, b {CitySignals.DotCrosswalkReach(e, e.b):0.00}");
+                        }
+                    }
+                }
+                CityMeshes.DotPaveQuads = 0; CityMeshes.DotIslandEndsHeld = 0;
                 if (phases.Contains("places") && places.Count > 0)
                 {
                     Noon();
@@ -176,6 +194,9 @@ namespace PSXRacing.EditorTools
                     log.AppendLine($"  nose sheets paved to the bar over the place frames (both states' tiles; ON only): {CityMeshes.DotNoseSheets} sheets, {CityMeshes.DotNoseTris} station triangles");
                     log.AppendLine("places: " + string.Join(", ", places.Select(p => $"{p.id} ({p.c.x:0},{p.c.y:0})")));
                 }
+                if (trace.Count > 0) File.WriteAllLines(Path.Combine(dir, "dot3_trace.txt"), trace);
+                CityMeshes.CurbMedianTrace = null; CityMeshes.CurbMedianTraceEdges = null;
+                log.AppendLine($"  median: island ends held behind a bar {CityMeshes.DotIslandEndsHeld}, gap quads paved {CityMeshes.DotPaveQuads} (place frames, both states)");
                 log.AppendLine("DOT3 OK");
             }
             catch (System.Exception ex) { log.AppendLine("DOT3 FAILED " + ex); Debug.LogException(ex); code = 1; }
