@@ -88,7 +88,8 @@ namespace PSXRacing
             foreach (var a in System.Environment.GetCommandLineArgs()) if (a == "-psx-junction-hd") JunctionOnBase = false;
             if (EnsureMap() && EnsureBundle())
                 Debug.Log($"[TextureHD] HD tier on: {SetCount} PBR sets + {RoadCount} road textures on the road base from {BundleFile}" +
-                          (JunctionOnBase ? "" : " (junction slabs on their own set)"));
+                          (JunctionOnBase ? "" : " (junction slabs on their own set)") +
+                          $"; {TrackRoadCount} stage, coast and circuit roads {(TrackRoads ? "ON the base too" : "on their old texture")}");
         }
 
         /// <summary>Forget the table (the editor, after TextureHDTool.Import
@@ -217,7 +218,8 @@ namespace PSXRacing
             if (on && byHD.ContainsKey(main)) return false;   // already HD
             if (on && m.HasProperty(RoadOnId) && m.GetFloat(RoadOnId) > 0.5f) return false;   // already on the road base
             var orig = TextureTier.OriginalOf(main);
-            if (orig != null && roadByOriginal.TryGetValue(orig, out int ri) && (map.roads[ri].paint != null || JunctionOnBase) && ApplyRoad(m, ri))
+            if (orig != null && roadByOriginal.TryGetValue(orig, out int ri) && (map.roads[ri].paint != null || JunctionOnBase)
+                && (!map.roads[ri].track || TrackRoads) && ApplyRoad(m, ri))
                 return true;
             if (orig == null || !byOriginal.TryGetValue(orig, out int i) || !Get(i, out var s)) return false;
             Set(m, MainTexId, s.col);
@@ -249,6 +251,7 @@ namespace PSXRacing
             if (i >= 0 && map.pairs[i].original != null)
                 Set(m, MainTexId, TextureTier.ForTier(map.pairs[i].original));
             if (m.HasProperty(RoadOnId) && m.GetFloat(RoadOnId) != 0f) SetF(m, RoadOnId, 0f);
+            if (tintWas.TryGetValue(m, out var tw)) { SetC(m, ColorId, tw); tintWas.Remove(m); }
             if (m.HasProperty(PartsOnId) && m.GetFloat(PartsOnId) != 0f) SetF(m, PartsOnId, 0f);
             if (m.HasProperty(FacArrOnId) && m.GetFloat(FacArrOnId) != 0f) SetF(m, FacArrOnId, 0f);
             Kw(m, false);
@@ -281,6 +284,37 @@ namespace PSXRacing
                 if (m != null && m.HasProperty(NormalId) && m.IsKeywordEnabled(Keyword)) { Off(m); n++; }
             return n;
         }
+
+        // ---- THE ROADS OUTSIDE THE CITY (eyes 12-21) ----
+        /// <summary>
+        /// (LAB "trackroadhd", PSX_TRACKROADHD) THE MOUNTAIN STAGES', THE COAST'S AND THE CIRCUITS' ROADS ON THE HD SURFACE. The city's
+        /// carriageways have been drawn on the 2048 px asphalt since 11-11; every other road in the game kept the painter's texture
+        /// (city_road_track_*: hash noise, 2.5 cm a texel, two tones), because the import named the city's profiles only. The owner's Bat
+        /// Cave picture of 12-17 (slide 13) shows it at 1:1: a camouflage of square blocks, on 40 % of the frame, on the roads he drives
+        /// most. Same UV as the city's ribbons (u 0..1 across, 12.192 m along), same paint colours, same shader path, same four sets
+        /// already in memory: a mask per width is all that is added. OLD until seen in the game.
+        /// </summary>
+        public static bool TrackRoads
+        {
+            get => trackRoads;
+            set
+            {
+                if (trackRoads == value) return;
+                trackRoads = value;
+                if (map == null || map.roads == null) return;   // (nothing stamped yet: the next Stamp reads the switch)
+                foreach (var m in Resources.FindObjectsOfTypeAll<Material>())
+                {
+                    if (m == null || !m.HasProperty(RoadOnId)) continue;
+                    var orig = TextureTier.OriginalOf(m.GetTexture(MainTexId));
+                    if (orig == null || !roadByOriginal.TryGetValue(orig, out int ri) || !map.roads[ri].track) continue;
+                    if (value) Apply(m); else if (m.IsKeywordEnabled(Keyword)) Off(m);
+                }
+            }
+        }
+        static bool trackRoads = System.Environment.GetEnvironmentVariable("PSX_TRACKROADHD") == "1";
+        /// <summary>The colour a tinted road's material had (Lake Lure's pale road): given back by <see cref="Off"/>.</summary>
+        static readonly Dictionary<Material, Color> tintWas = new Dictionary<Material, Color>();
+        static readonly int ColorId = Shader.PropertyToID("_Color");
 
         // ---- THE ROAD BASE (TextureHDMap.Road; PSX/Lit _RoadBaseOn) ----
         public const string PaintSuffix = "_paint";
@@ -366,7 +400,15 @@ namespace PSXRacing
                             FacArrOnId = Shader.PropertyToID("_FacadeHDArr");
 
         /// <summary>Road base textures in the table (the log's count).</summary>
-        public static int RoadCount => map != null && map.roads != null ? map.roads.Length : 0;
+        public static int RoadCount => Roads(false);
+        /// <summary>(eyes 12-21) ...and the rows of <see cref="TrackRoads"/>: stages, coast and circuits.</summary>
+        public static int TrackRoadCount => Roads(true);
+        static int Roads(bool track)
+        {
+            int n = 0;
+            if (map != null && map.roads != null) foreach (var r in map.roads) if (r.track == track) n++;
+            return n;
+        }
 
         static bool ApplyRoad(Material m, int ri)
         {
@@ -394,8 +436,18 @@ namespace PSXRacing
             bool gut = r.gutter && Special(map.gutter, out gs);
             if (gut) { Set(m, GutterTexId, gs.col); Set(m, GutterNrmId, gs.nrm); }
             SetV(m, RoadGutterId, new Vector4(gut ? 1f : 0f, r.widthM, 0f, 0f));
-            SetV(m, PaintWId, map.paintWhite);
-            SetV(m, PaintYId, map.paintYellow);
+            Vector4 pw = map.paintWhite, py = map.paintYellow;
+            if (r.tint.x > 0f && m.HasProperty(ColorId))
+            {
+                // the bare surface toned by the material's colour, the paint's own colour divided by it: the lines stay as painted
+                if (!tintWas.ContainsKey(m)) tintWas[m] = m.GetColor(ColorId);
+                var was = tintWas[m]; var lin = was.linear;
+                var want = new Color(lin.r * r.tint.x, lin.g * r.tint.y, lin.b * r.tint.z).gamma; want.a = was.a;
+                SetC(m, ColorId, want);
+                for (int k = 0; k < 3; k++) { pw[k] /= r.tint[k]; py[k] /= r.tint[k]; }
+            }
+            SetV(m, PaintWId, pw);
+            SetV(m, PaintYId, py);
             SetF(m, RoadOnId, 1f);
             Kw(m, true);
             Applied++;
@@ -414,6 +466,20 @@ namespace PSXRacing
             }
 #endif
             m.SetFloat(id, v);
+        }
+
+        static void SetC(Material m, int id, Color v)
+        {
+#if UNITY_EDITOR
+            if (UnityEditor.EditorUtility.IsPersistent(m))
+            {
+                bool wasDirty = UnityEditor.EditorUtility.IsDirty(m);
+                m.SetColor(id, v);
+                if (!wasDirty) UnityEditor.EditorUtility.ClearDirty(m);
+                return;
+            }
+#endif
+            m.SetColor(id, v);
         }
 
         static void SetV(Material m, int id, Vector4 v)

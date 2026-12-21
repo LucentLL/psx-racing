@@ -450,6 +450,14 @@ namespace PSXRacing
                 look = "Mountain stages, spring to fall: every tree takes the same sun and shade (no neon tree beside a dull one), October colours muted gold, russet, burgundy and some green, the same near, far and on the mountains, and the far mountains stand full of trees to the skyline. OLD: each pack its own brightness, the mountains smooth.",
                 env = new[] { "PSX_FOLIAGELOOK" }, members = new[] { "FoliageLook.On" },
             });
+            // eyes 12-21 (owner PC128 slides 2 and 13): the city's HD asphalt on every other road (TextureHD.TrackRoads)
+            Register(new LabRow
+            {
+                id = "trackroadhd", group = LabGroup.World, name = "MOUNTAIN ROADS: HD ASPHALT", pcOnly = true, when = LabWhen.Now,
+                def = () => false,
+                look = "Lake Lure, Bat Cave, The Chimney, the Parkway, the beach, the circuits: the road has real asphalt grain under your car, as Charlotte's streets have. OLD: a camouflage of small square blocks.",
+                env = new[] { "PSX_TRACKROADHD" }, members = new[] { "TextureHD.TrackRoads" },
+            });
             // eyes 12-21: the same rule in Charlotte (FoliageLook.InCity)
             Register(new LabRow
             {
