@@ -103,6 +103,7 @@ namespace PSXRacing.LifeSim
                 tex.Apply();
                 shadowMat = new Material(shader) { name = "ViewerShadow", mainTexture = tex };
                 if (shadowMat.HasProperty("_Strength")) shadowMat.SetFloat("_Strength", 0.6f);
+                if (shadowMat.HasProperty("_ContactOff")) shadowMat.SetFloat("_ContactOff", 1f);   // (a studio's own shadows, not the road's: SunShadows.ContactShade)
                 return shadowMat;
             }
         }

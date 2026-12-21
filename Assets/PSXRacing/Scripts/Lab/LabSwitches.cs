@@ -907,6 +907,14 @@ namespace PSXRacing
                 env = new[] { "PSX_CARDOTS" }, members = new[] { "CarDots.On" },
                 apply = RemarkCarPaint,
             });
+            // eyes 12-21: a car with no sun on it hung over lit asphalt (SunShadows.ContactShade, PSX/Shadow)
+            Register(new LabRow
+            {
+                id = "carcontact", group = LabGroup.Cars, name = "CARS: STAND ON THE ROAD", when = LabWhen.Now,
+                def = () => false,
+                look = "In shade, at dusk, in rain and at night, from behind: dark road under the car, soft at its edges, as in sun. OLD: lit asphalt under the bumper, the car hangs in the air.",
+                env = new[] { "PSX_CARCONTACT" }, members = new[] { "SunShadows.ContactShade" },
+            });
             // eyes 12-21 (owner PC132 slide 15, cockpit at noon): the static on the mirrors, the visor, the arms, the door
             Register(new LabRow
             {
