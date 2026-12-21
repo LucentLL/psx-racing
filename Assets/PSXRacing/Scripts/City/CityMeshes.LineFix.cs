@@ -96,6 +96,88 @@ namespace PSXRacing.City
         /// <summary>Edges whose age seed the joint rule changed (the last map load).</summary>
         public static int LineFixAgeEdges { get; private set; }
 
+        /// <summary>5. LINES THAT STOP MID-BLOCK (census class d at joints). Whether an edge is painted at all comes from
+        /// the map per way (owner Q1: a local street is not marked), and OSM changes a road's class - so its marking - at
+        /// any node, often mid-block: every line of a marked four-lane road then stopped dead at a joint and the same road
+        /// ran on unmarked to the next junction (n12594: ten line ends at one joint). A real road's markings begin and end
+        /// at junctions. With the switch every RUN of edges between junctions (edges joined at nodes of exactly two roads,
+        /// both of the same direction kind) is painted one way, as the most of its length is. PSX_CITY_LINEFIX_MARK=0: not
+        /// this part.</summary>
+        public static bool LineFixMarkOn => LineFixOn && lineFixMarkEnv;
+        public static bool lineFixMarkEnv = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEFIX_MARK") != "0";
+        static sbyte[] lfMark;
+        /// <summary>Edges whose marking the run rule changes (the last map load): to marked, to unmarked.</summary>
+        public static int LineFixMarkOn1 { get; private set; }
+        public static int LineFixMarkOff1 { get; private set; }
+
+        /// <summary>The edge's marked flag as painted (the map's own, or its run's with the switch).</summary>
+        public static bool LfMarked(CityMap.Edge e, bool own)
+        {
+            if (!LineFixMarkOn || lfMark == null || e == null || e.index < 0 || e.index >= lfMark.Length) return own;
+            sbyte m = lfMark[e.index];
+            return m < 0 ? own : m == 1;
+        }
+
+        static void LfMarkRuns(CityMap map)
+        {
+            int ne = map.edges.Length;
+            lfMark = new sbyte[ne]; LineFixMarkOn1 = LineFixMarkOff1 = 0;
+            for (int i = 0; i < ne; i++) lfMark[i] = -1;
+            if (map.nodeEdges == null) return;
+            bool Own(CityMap.Edge e) => !e.hasLset || (e.lsFlags & 1) != 0;
+            var parent = new int[ne];
+            for (int i = 0; i < ne; i++) parent[i] = i;
+            int Find(int x) { while (parent[x] != x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; }
+            for (int n = 0; n < map.nodeEdges.Length; n++)
+            {
+                var l = map.nodeEdges[n];
+                if (l == null || l.Count != 2 || l[0] == l[1]) continue;
+                var ea = map.edges[l[0]]; var eb = map.edges[l[1]];
+                if (ea.a == ea.b || eb.a == eb.b || ea.oneway != eb.oneway || ea.link != eb.link) continue;
+                int ra = Find(l[0]), rb = Find(l[1]);
+                if (ra != rb) parent[System.Math.Max(ra, rb)] = System.Math.Min(ra, rb);
+            }
+            var mk = new Dictionary<int, Vector2>();   // root -> (marked metres, unmarked metres)
+            for (int i = 0; i < ne; i++)
+            {
+                var e = map.edges[i]; if (e.a == e.b) continue;
+                int r = Find(i); mk.TryGetValue(r, out var v);
+                if (Own(e)) v.x += e.length; else v.y += e.length;
+                mk[r] = v;
+            }
+            for (int i = 0; i < ne; i++)
+            {
+                var e = map.edges[i]; if (e.a == e.b) continue;
+                var v = mk[Find(i)]; if (v.x <= 0f || v.y <= 0f) continue;   // the run is painted one way already
+                bool want = v.x >= v.y, own = Own(e);
+                if (want == own) continue;
+                lfMark[i] = (sbyte)(want ? 1 : 0);
+                if (want) LineFixMarkOn1++; else LineFixMarkOff1++;
+            }
+        }
+
+        /// <summary>6. THE SMEARED STRIP WIDER THAN ITS BAND (census f2, the owner's "road material types"). A pavement
+        /// strip takes the paint-free texels between its two lines in the texture; where the model's lines stand further
+        /// apart than the texture's (a double yellow opening into a median or turn lane, a line relayed), the strip
+        /// stretched the narrow gap of a double yellow - two or three texels - across metres: a smear of streaks, and on
+        /// the PC the HD asphalt stretched with it. With the switch a strip more than a quarter wider than its band takes
+        /// the texture's widest paint-free band instead, at its own scale (round D's TrueBand then fits it).</summary>
+        static void LfWideBand(LineModel.Layout tex, float w, ref float uL, ref float uR)
+        {
+            if (!LineFixOn || tex == null || tex.texW <= 0 || tex.W <= 1e-3f) return;
+            float band = Mathf.Abs(uL - uR) * tex.W;
+            if (!(w > band * 1.25f) || w < 0.2f) return;
+            float hi = 0f, lo = 0f; float tw = tex.texW;
+            hi = (tex.bandHi + 0.75f) / tw; lo = (tex.bandLo + 0.25f) / tw;
+            LfBand(tex.bandLo, tex.bandHi, tw, ref hi, ref lo);
+            float wide = (hi - lo) * tex.W; if (wide <= band) return;
+            float du = Mathf.Min(w, wide) / tex.W, mid = 0.5f * (hi + lo);
+            uL = mid + 0.5f * du; uR = mid - 0.5f * du;
+            LineFixWide++;
+        }
+        /// <summary>Pavement strips given the widest band since the editor started (tools).</summary>
+        public static long LineFixWide;
+
         /// <summary>The seed an edge's surface age is hashed from.</summary>
         static Vector2 AgeSeedOf(CityMap.Edge e)
         {

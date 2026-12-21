@@ -2264,6 +2264,7 @@ namespace PSXRacing.City
             }
             SharedAgeEdges = shared;
             LfJointAges(map);   // (LINEFIX-1221) read only with PSX_CITY_LINEFIX (AgeSeedOf)
+            LfMarkRuns(map);    // (LINEFIX-1221) read only with PSX_CITY_LINEFIX (LfMarked)
         }
 
         /// <summary>How far apart a divided road's two carriageways may be and
@@ -4507,6 +4508,7 @@ namespace PSXRacing.City
                         // point (the owner's join, 12-09: "a seam of white specks"). That strip takes plain pavement.
                         bool stepWide = B.s - A.s < 0.06f && A.s - B.s < 0.06f && Mathf.Abs((nB - cB) - (nA - cA)) > 0.5f && MergeCutAt(e);
                         if (stepWide) { uL = (tex.bandHi + 0.75f) / tw; uR = (tex.bandLo + 0.25f) / tw; LfBand(tex.bandLo, tex.bandHi, tw, ref uL, ref uR); }
+                        if (prevK >= 0 && !edge) LfWideBand(tex, Mathf.Max(nA - cA, nB - cB), ref uL, ref uR);   // (LINEFIX) a strip between two lines far wider than its band: the widest band (a shoulder keeps its own: its rumble strip)
                         if (JointStripsOn)
                         {
                             // (round D, CityMeshes.Joints.cs) a strip narrower than its paint-free band takes the band's
