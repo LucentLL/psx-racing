@@ -43,6 +43,13 @@ namespace PSXRacing.City
         static bool SpCloseMouths(List<Vector2> S)
         {
             bool any = false;
+            // a hair-thin wedge (two survey polygons' seam, n17443): out and back within half a metre
+            for (int i = 0; i + 2 < S.Count; i++)
+            {
+                float arc = 0f; int best = -1;
+                for (int j = i + 1; j < S.Count && arc < 25f; j++) { arc += (S[j] - S[j - 1]).magnitude; if (j < i + 2) continue; float chord = (S[j] - S[i]).magnitude; if (chord < 0.6f && arc > 4f * chord + 0.5f) best = j; }
+                if (best > 0) S.RemoveRange(i + 1, best - i - 1);
+            }
             for (int i = 0; i + 2 < S.Count; i++)
             {
                 float arc = 0f, far = S[i].magnitude; int best = -1;
@@ -128,6 +135,37 @@ namespace PSXRacing.City
             }
             into.RemoveRange(w, into.Count - w);
         }
+        /// <summary>THE ROAD THAT RUNS THROUGH a patch: the most opposite pair of arms (a name in common first) of which neither
+        /// stops there (CitySignals: a STOP on one arm makes the other two the through road - n1403: Old Potters Road stops, West
+        /// Sugar Creek runs on); none at a signal or an all-way stop. Its lines are never broken by the road that joins it.</summary>
+        static bool SpHostPair(CityMap map, Trims trims, JunctionSurfaces.Built js, out int hA, out int hB)
+        {
+            hA = hB = -1; float best = -0.5f; var arms = js.res.arms;
+            for (int i = 0; i < arms.Count; i++)
+                for (int j = i + 1; j < arms.Count; j++)
+                {
+                    var A = map.edges[arms[i].id]; var B = map.edges[arms[j].id]; int nA = js.nodes.Contains(A.a) ? A.a : A.b, nB = js.nodes.Contains(B.a) ? B.a : B.b;
+                    if (IsJcl(A) || IsJcl(B) || (A.oneway && B.oneway && (A.b == nA) == (B.b == nB))) continue;
+                    float d = Vector2.Dot(OutDir(A, nA), OutDir(B, nB)); if (d >= -0.5f) continue;
+                    int ctl = CitySignals.ControlAt(map, trims.control ?? trims, nA, A.index, B.index, out bool stops); if (ctl == 4 || ctl == 3) return false;
+                    if (stops) continue;
+                    float sc = d - (RoadKey(A.name).Length > 0 && RoadKey(A.name) == RoadKey(B.name) ? 0.3f : 0f); if (sc >= best) continue;
+                    best = sc; hA = A.index; hB = B.index;
+                }
+            return hA >= 0;
+        }
+        /// <summary>The two halves of the through road paint their edge line at different places at the node (one brings a lane more:
+        /// n1403, 3.7 m): each half's is eased over the patch so they meet halfway. The shift at the node of arm e's edge line
+        /// l, in e's own lateral (0: they meet, or no line over there).</summary>
+        static float SpEdgeMeet(CityMap map, JunctionSurfaces.Built js, CityMap.Edge e, LineModel.LineAt l, int other)
+        {
+            if (other < 0) return 0f; var o = map.edges[other]; bool eA = js.nodes.Contains(e.a), oA = js.nodes.Contains(o.a);
+            float sO = oA ? 0f : o.length, sE = eA ? 0f : e.length; var near = new List<LineModel.LineAt>(12); LineModel.LinesAt(e, sE, near); float own = float.NaN; foreach (var q in near) if (q.k == l.k) own = q.lat; if (float.IsNaN(own)) own = l.lat;
+            float outE = eA ? own : -own; var ol = new List<LineModel.LineAt>(12); SpRibbonLines(o, sO, ol); float best = float.NaN;
+            foreach (var q in ol) if (SpIsEdgeLine(o, q.k)) { float oo = -(oA ? q.lat : -q.lat); if (oo * outE > 0f && (float.IsNaN(best) || Mathf.Abs(oo - outE) < Mathf.Abs(best - outE))) best = oo; }
+            if (float.IsNaN(best) || Mathf.Abs(best - outE) < 0.03f || Mathf.Abs(best - outE) > 6f) return 0f;
+            float half = 0.5f * (best - outE); return eA ? half : -half;
+        }
         static bool SpIsEdgeLine(CityMap.Edge e, int k) { byte kd = LineModel.LayoutOf(e).kind[k]; return kd == LineModel.KEdgeP || kd == LineModel.KEdgeM; }
 
         /// <summary>The through lines the old junction's fan drew beside a curb the ribbon leaves unpainted (ThroughPair pairs the
@@ -135,27 +173,65 @@ namespace PSXRacing.City
         /// and ended with the patch).</summary>
         static void SpDropUndrawnEdges(CityMap map, JunctionSurfaces.Built js, CityMap.Edge A, CityMap.Edge B, Vector3 origin, int from)
         {
-            int nA = js.nodes.Contains(A.a) ? A.a : A.b; float sA = A.a == nA ? 1f : Mathf.Max(0f, A.length - 1f);
-            spLines.Clear(); LineModel.LinesAt(A, sA, spLines);
-            var drawn = new List<LineModel.LineAt>(12); SpRibbonLines(A, sA, drawn);
-            if (drawn.Count == spLines.Count) return;
-            var lay = LineModel.LayoutOf(A); var t = A.TangentAt(sA); var lf = new Vector2(-t.y, t.x); var p0 = A.PointAt(sA);
+            var drawn = new List<LineModel.LineAt>(12);
             for (int q = throughStrips.Count - 1; q >= from; q--)
             {
-                var st = throughStrips[q]; if (st.c.Count < 2) continue;
-                float lat = Vector2.Dot(st.c[0] + new Vector2(origin.x, origin.z) - p0, lf);
-                foreach (var l in spLines)
-                {
-                    if (Mathf.Abs(l.lat - lat) > 0.12f) continue;
-                    byte kd = lay.kind[l.k]; if (kd != LineModel.KEdgeP && kd != LineModel.KEdgeM) continue;
-                    bool keep = false; foreach (var dl in drawn) keep |= dl.k == l.k;
-                    if (!keep) { st.c.Clear(); st.n.Clear(); st.v.Clear(); st.paint.Clear(); st.armA = st.armB = -1; throughPool.Push(st); throughStrips.RemoveAt(q); }
-                    break;
-                }
+                var st = throughStrips[q]; if (st.c.Count < 2) continue; bool undrawn = false, drawnBy = false;   // (gone only where neither ribbon paints it)
+                // each end of the strip lies on one of the two arms' own sections: which line of it, and does the ribbon draw it?
+                foreach (var e in new[] { A, B })
+                    foreach (var c in new[] { st.c[0], st.c[st.c.Count - 1] })
+                    {
+                        var w = c + new Vector2(origin.x, origin.z); CityElevation.ProjectOn(e, w, out float s); var t = e.TangentAt(s); var d = w - e.PointAt(s); if (Mathf.Abs(Vector2.Dot(d, t)) > 0.3f) continue;
+                        float lat = Vector2.Dot(d, new Vector2(-t.y, t.x)); spLines.Clear(); LineModel.LinesAt(e, s, spLines); var lay = LineModel.LayoutOf(e); bool got = false;
+                        foreach (var l in spLines)
+                        {
+                            if (Mathf.Abs(l.lat - lat) > 0.12f || !SpIsEdgeLine(e, l.k)) continue;
+                            if (!got) { got = true; SpRibbonLines(e, s, drawn); }
+                            bool keep = false; foreach (var dl in drawn) keep |= dl.k == l.k; if (keep) drawnBy = true; else undrawn = true;
+                        }
+                    }
+                if (undrawn && !drawnBy) { st.c.Clear(); st.n.Clear(); st.v.Clear(); st.paint.Clear(); st.armA = st.armB = -1; throughPool.Push(st); throughStrips.RemoveAt(q); }
             }
         }
 
+        /// <summary>Tools: a survey patch's paint, strip by strip, and what its arms' ribbons draw at their rows.</summary>
+        public static string SpDescribePaint(CityMap map, Trims world, int n)
+        {
+            var trims = SurfaceTrims(map, world); var js = JunctionSurfaces.AtNode(n); if (js == null || !js.survey) return "no patch at n" + n;
+            var s = new System.Text.StringBuilder($"n{n} paint\n"); var la = new List<LineModel.LineAt>();
+            foreach (var kv in js.rowOf)
+            {
+                var e = map.edges[kv.Key]; bool atA = js.nodes.Contains(e.a); int nd = atA ? e.a : e.b; float sRow = atA ? kv.Value : e.length - kv.Value; SpRibbonLines(e, sRow, la);
+                s.Append($"  e{e.index} '{e.name}' row {kv.Value:0.00} old trim {(trims.control ?? trims).TrimAt(e, nd):0.00} bar {SpStopBarAt(map, trims, e, nd):0.00} noEdge {CurbNoEdgeLines(e)} lines:");
+                foreach (var l in la) s.Append($" k{l.k} {l.lat:0.00}{(SpLineOff(e, l.k, sRow + (atA ? 0.3f : -0.3f)) ? " off beyond" : "")}{(SpLineOff(e, l.k, sRow - (atA ? 0.3f : -0.3f)) ? " off inside" : "")};");
+                var ms = MarksOf(e.index); if (ms != null) foreach (var mk in ms) { float d0 = atA ? Mathf.Min(mk.s0, mk.s1) : e.length - Mathf.Max(mk.s0, mk.s1); if (d0 < kv.Value + 3f) s.Append($" [mark {mk.style} k{mk.k} {d0:0.0}..{(atA ? Mathf.Max(mk.s0, mk.s1) : e.length - Mathf.Min(mk.s0, mk.s1)):0.0} {mk.what}]"); }
+                s.Append('\n');
+            }
+            try
+            {
+                SpThroughLines(map, trims, js, Vector3.zero); int a = throughStrips.Count; SpCarryLines(map, trims, js, Vector3.zero); int b = throughStrips.Count; SpMarkLines(map, trims, js, Vector3.zero);
+                for (int i = 0; i < throughStrips.Count; i++)
+                {
+                    var st = throughStrips[i]; int on = 0; foreach (bool p in st.paint) if (p) on++; var c0 = st.c[0] - js.origin; var c1 = st.c[st.c.Count - 1] - js.origin;
+                    s.Append($"  {(i < a ? "thru" : i < b ? "carry" : "mark")} e{st.armA}/{st.armB}: ({c0.x:0.00},{c0.y:0.00}) |{c0.magnitude:0.00}| -> ({c1.x:0.00},{c1.y:0.00}) |{c1.magnitude:0.00}| {on} of {st.paint.Count} painted, first {(st.paint.Count > 0 && st.paint[0])}\n");
+                }
+            }
+            finally { ReleaseStrips(); }
+            return s.ToString();
+        }
+
         // ------------------------------------------------------------------ 3. the kerb
+        static bool SpPatchNode(Trims trims, int node) { if (trims == null || trims.control == null || !SurveyPatchOn || !SpKerb7On) return false; var b = JunctionSurfaces.AtNode(node); return b != null && b.survey; }
+        /// <summary>RingStripFits; at a survey patch a strip that turns back on itself round a tight return is narrowed until it
+        /// turns (down to the curb alone) - the walk goes on round the corner instead of ending at both rows (n17443).</summary>
+        static bool StripFits(List<FanCorner> ring, ref CornerWalk cw, Vector3 origin, bool patch)
+        {
+            if (RingStripFits(ring, cw, origin)) return true;
+            if (!patch) return false;
+            float w0 = cw.w0, w1 = cw.w1;
+            foreach (float f in new[] { 0.75f, 0.55f, 0.4f, 0.25f }) { cw.w0 = Mathf.Max(Mathf.Min(w0, CurbOnlyW), w0 * f); cw.w1 = Mathf.Max(Mathf.Min(w1, CurbOnlyW), w1 * f); if (RingStripFits(ring, cw, origin)) return true; }
+            cw.w0 = w0; cw.w1 = w1; return false;
+        }
         /// <summary>The walk plan's width on this edge side at the patch's row, the widest within 9 m out of it: 0 nothing (grass
         /// to the pavement's edge), CurbOnlyW a curb alone, else a walk.</summary>
         static float SpPlanW(CityMap map, JunctionSurfaces.Built js, int edge, int side)

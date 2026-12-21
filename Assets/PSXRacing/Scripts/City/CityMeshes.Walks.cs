@@ -1011,19 +1011,20 @@ namespace PSXRacing.City
             }
             // the curb out of every arm's lanes where they run on through the fan
             noneWhyNow = 8;
-            if (CurbInLanes(map, trims, node, ring, g0, g1, origin)) return 0;
+            bool spN = SpPatchNode(trims, node);   // (PATCH-7) a survey patch's edge is the curb line, whatever lanes the old junction ran through there
+            if (!spN && CurbInLanes(map, trims, node, ring, g0, g1, origin)) return 0;
             // (curbs 3) two roll-curb streets: a curb return with the lawn behind it, never a paved fan
-            if (CurbOnly(map, map.edges[k0.edge]) && CurbOnly(map, map.edges[k1.edge])) { noneWhyNow = 5; return RingStripFits(ring, cw, origin) ? 2 : 0; }
+            if (CurbOnly(map, map.edges[k0.edge]) && CurbOnly(map, map.edges[k1.edge])) { noneWhyNow = 5; return StripFits(ring, ref cw, origin, spN) ? 2 : 0; }
             // (truth-1220) neither arm end has a surveyed walk: the curb return alone, at the curb's width
             if (SurveyCurbOnlyEnd(map, map.edges[k0.edge], node, k0.side) && SurveyCurbOnlyEnd(map, map.edges[k1.edge], node, k1.side))
             {
                 cw.w0 = Mathf.Min(cw.w0, CurbOnlyW); cw.w1 = Mathf.Min(cw.w1, CurbOnlyW); noneWhyNow = 5;
-                if (!RingStripFits(ring, cw, origin)) return 0;
+                if (!StripFits(ring, ref cw, origin, spN)) return 0;
                 System.Threading.Interlocked.Increment(ref SurveyWalkStats.curbCorners); return 2;
             }
             float c = Vector2.Dot(cw.n0, cw.n1);
             noneWhyNow = 5;
-            if (c >= 0.866f) return RingStripFits(ring, cw, origin) ? 2 : 0;
+            if (c >= 0.866f) return StripFits(ring, ref cw, origin, spN) ? 2 : 0;
             noneWhyNow = 4;
             if (c < -0.5f) return 0;
             noneWhyNow = 6;
@@ -1031,7 +1032,7 @@ namespace PSXRacing.City
             var b0 = p0 + cw.n0 * cw.w0; var b1 = p1 + cw.n1 * cw.w1;
             var d0 = new Vector2(-cw.n0.y, cw.n0.x); var d1 = new Vector2(-cw.n1.y, cw.n1.x);
             float den = d0.x * d1.y - d0.y * d1.x;
-            if (Mathf.Abs(den) < 0.25f) return RingStripFits(ring, cw, origin) ? 2 : 0;
+            if (Mathf.Abs(den) < 0.25f) return StripFits(ring, ref cw, origin, spN) ? 2 : 0;
             var w = b1 - b0;
             float u = (w.x * d1.y - w.y * d1.x) / den;
             var P = b0 + d0 * u;
@@ -1039,20 +1040,20 @@ namespace PSXRacing.City
             // a curb return wider than ~3.4 walk widths cuts the corner past the
             // back-of-walk lines: P stands on the junction's own pavement, and
             // the walk follows the return as a strip instead
-            if (OnPavement(map, trims, P, 0.5f * (k0.pos.y + k1.pos.y), k0.edge, k1.edge)) { noneWhyNow = 7; return RingStripFits(ring, cw, origin) ? 2 : 0; }
+            if (OnPavement(map, trims, P, 0.5f * (k0.pos.y + k1.pos.y), k0.edge, k1.edge)) { noneWhyNow = 7; return StripFits(ring, ref cw, origin, spN) ? 2 : 0; }
             // P lies toward the junction from both ends (the curb return is
             // longer than the walk is wide), not far, and off other pavement
             var toJ0 = new Vector2(k1.pos.x - k0.pos.x, k1.pos.z - k0.pos.z);
-            if (Vector2.Distance(P, b0) > CornerMaxM || Vector2.Distance(P, b1) > CornerMaxM) return RingStripFits(ring, cw, origin) ? 2 : 0;
-            if (Vector2.Dot(P - b0, toJ0) < -0.05f || Vector2.Dot(P - b1, -toJ0) < -0.05f) return RingStripFits(ring, cw, origin) ? 2 : 0;
+            if (Vector2.Distance(P, b0) > CornerMaxM || Vector2.Distance(P, b1) > CornerMaxM) return StripFits(ring, ref cw, origin, spN) ? 2 : 0;
+            if (Vector2.Dot(P - b0, toJ0) < -0.05f || Vector2.Dot(P - b1, -toJ0) < -0.05f) return StripFits(ring, ref cw, origin, spN) ? 2 : 0;
             if (!CornerClear(map, trims, b0, P, k0.pos.y + CurbH) || !CornerClear(map, trims, b1, P, k1.pos.y + CurbH))
-                return RingStripFits(ring, cw, origin) ? 2 : 0;
+                return StripFits(ring, ref cw, origin, spN) ? 2 : 0;
             int mid = MidArc(ring, g0, g1);
             if (mid >= 0)
             {
                 var km = ring[mid];
                 var pm = new Vector2(km.pos.x + origin.x, km.pos.z + origin.z);
-                if (!CornerClear(map, trims, pm, P, km.pos.y + CurbH)) return RingStripFits(ring, cw, origin) ? 2 : 0;
+                if (!CornerClear(map, trims, pm, P, km.pos.y + CurbH)) return StripFits(ring, ref cw, origin, spN) ? 2 : 0;
             }
             return 1;
         }

@@ -102,6 +102,7 @@ namespace PSXRacing.City
             {
                 var e = map.edges[kv.Key]; bool atA = js.nodes.Contains(e.a);
                 float lo = atA ? 0f : e.length - kv.Value, hi = atA ? kv.Value : e.length;
+                if (SpOneLinesOn && trims.control != null) { float old7 = trims.control.TrimAt(e, atA ? e.a : e.b); if (old7 >= kv.Value) continue; if (atA) lo = old7; else hi = e.length - old7; }   // (PATCH-7) as far as the old ribbon showed them
                 var ms = MarksOf(e.index); if (ms == null) continue;
                 foreach (var mk in ms)
                 {
@@ -472,6 +473,23 @@ namespace PSXRacing.City
                         if (k2 >= 0) { found = k2; SpRowToTrim++; }
                     }
                 }
+                // (PATCH-7) never across a painted glyph (a crosswalk's bars, an arrow, ONLY - n1238's crosswalk came out in halves): out past it
+                if (SpShiftOn && found >= 0)
+                {
+                    var eG = map.edges[a.id]; bool atG = eG.a == NodeOf(eG); var msG = MarksOf(eG.index);
+                    for (int pass = 0; pass < 6 && msG != null; pass++)
+                    {
+                        float rowM = found * St, to = -1f;
+                        foreach (var mk in msG)
+                        {
+                            if (mk.style != MkGlyph) continue; float d0 = atG ? Mathf.Min(mk.s0, mk.s1) : eG.length - Mathf.Max(mk.s0, mk.s1), d1 = atG ? Mathf.Max(mk.s0, mk.s1) : eG.length - Mathf.Min(mk.s0, mk.s1);
+                            if (d0 - 0.25f < rowM && d1 + 0.25f > rowM) to = Mathf.Max(to, d1 + 0.3f);
+                        }
+                        if (to < 0f) break;
+                        int k7 = -1; for (int k = Mathf.CeilToInt(to / St); k <= maxOk[i] && k7 < 0; k++) if (hl[i][k].ok && hr[i][k].ok && Cl(k)) k7 = k;
+                        if (k7 < 0) break; found = k7;
+                    }
+                }
                 rowK[i] = found;
             }
             // a shared pair: both rows at the farther of the two, as far as both reach
@@ -832,7 +850,25 @@ namespace PSXRacing.City
                 // (PATCH-7) exactly what the old junction paints between its own trims (ThroughLines / CrossingLines decide), less
                 // the edge line of a curbed side the ribbon does not draw; each arm's ribbon lines are carried to those trims
                 bool ne7 = tpNoEdges; tpNoEdges = false;
-                try { ThroughLines(map, trims.control, js.ownerNode, origin, false); } finally { tpNoEdges = ne7; }
+                try
+                {
+                    ThroughLines(map, trims.control, js.ownerNode, origin, false);
+                    if (throughStrips.Count == 0 && js.res.arms.Count == 3 && SpHostPair(map, trims, js, out int h7a, out int h7b))
+                    {
+                        // (a branch: the old builder ran two ribbons through the node; where one of the through road's ribbons began
+                        // farther out - n1403's 11 m - its centre and lane lines had a hole) from one's old end to the other's
+                        var Ah = map.edges[h7a]; var Bh = map.edges[h7b]; int na7 = NodeOfE(Ah), nb7 = NodeOfE(Bh); var c7 = trims.control;
+                        if (c7.TrimAt(Ah, na7) + c7.TrimAt(Bh, nb7) > 1f)
+                        {
+                            var tr7 = -OutDir(Ah, na7); bool sl7 = false, sr7 = false;
+                            foreach (int oi in list) { if (oi == h7a || oi == h7b) continue; var ds = OutDir(map.edges[oi], NodeOfE(map.edges[oi])); if (tr7.x * ds.y - tr7.y * ds.x > 0f) sl7 = true; else sr7 = true; }
+                            ThroughPair(map, c7, Ah, na7, Bh, nb7, sl7, sr7, origin, false, null);
+                            foreach (var st in throughStrips) { st.armA = h7a; st.armB = h7b; }
+                            SpDropUndrawnEdges(map, js, Ah, Bh, origin, 0); spThruA = h7a; spThruB = h7b; RsThroughLines += throughStrips.Count; return;
+                        }
+                    }
+                }
+                finally { tpNoEdges = ne7; }
                 if (throughStrips.Count == 0) return;
                 if (iA >= 0)
                 {
@@ -911,11 +947,12 @@ namespace PSXRacing.City
             int cc0 = throughStrips.Count;
             SpCarryLinesCore(map, trims, js, origin);
             if (!SpLaneOn) return;
+            int host7a = -1, host7b = -1; if (SpOneLinesOn) SpHostPair(map, trims, js, out host7a, out host7b);
             // (PATCH-5) A CARRIED LINE ENDS WHERE IT MEETS ANOTHER ROAD'S LINE (from its row toward the node): two roads'
             // lines meet at a point, never cross (n850, n1718: a fork's lines; the through road's lines go on)
             for (int i = cc0; i < throughStrips.Count; i++)
             {
-                var A = throughStrips[i];
+                var A = throughStrips[i]; if (host7a >= 0 && (A.armA == host7a || A.armA == host7b)) continue;   // (PATCH-7) the through road's lines go on
                 for (int qa = 0; qa + 1 < A.c.Count && qa < A.paint.Count; qa++)
                 {
                     bool hit = false;
@@ -936,15 +973,18 @@ namespace PSXRacing.City
         static void SpCarryLinesCore(CityMap map, Trims trims, JunctionSurfaces.Built js, Vector3 origin)
         {
             if (!ThroughPaintOn || trims.control == null) return;
+            int hostA = -1, hostB = -1; if (SpOneLinesOn) SpHostPair(map, trims, js, out hostA, out hostB);
             foreach (var a in js.res.arms)
             {
+                bool host = hostA >= 0 && (a.id == hostA || a.id == hostB);
                 if (!SpThruOld && (a.id == spThruA || a.id == spThruB)) continue;
                 var e = map.edges[a.id]; int n = js.nodes.Contains(e.a) ? e.a : e.b; bool fromA = e.a == n;
                 float row = js.rowOf.TryGetValue(a.id, out float rw) ? rw : 0f, old = trims.control.TrimAt(e, n);
                 // a side road's lines end at its stop bar (MUTCD 3B.16), not at the fork
                 float bar = SpStopBarAt(map, trims, e, n); if (bar > old) old = bar;
                 float oldEdge = SpOneLinesOn ? trims.control.TrimAt(e, n) : old;   // (PATCH-7) an edge line runs on past the bar, as on the ribbon
-                if (Mathf.Min(old, oldEdge) >= row - 0.3f) continue;   // its ribbon reaches as far as it did
+                float gap7 = SpOneLinesOn ? 0.02f : 0.3f;   // (PATCH-7: 0.3 m left out was a 0.29 m hole in every line at the row, n7226)
+                if (Mathf.Min(old, oldEdge) >= row - gap7) continue;   // its ribbon reaches as far as it did
                 float sRow = fromA ? row : e.length - row, sOld = fromA ? old : e.length - old;
                 if (SpOneLinesOn) SpRibbonLines(e, sRow, spCarry); else LineModel.LinesAt(e, sRow, spCarry);
                 var lay = LineModel.LayoutOf(e);
@@ -968,12 +1008,13 @@ namespace PSXRacing.City
                 {
                     byte kd = lay.kind[la.k];
                     bool edgeLn = kd == LineModel.KEdgeP || kd == LineModel.KEdgeM;
-                    if (SpOneLinesOn) { float to = edgeLn ? oldEdge : old; if (to >= row - 0.3f) continue; sOld = fromA ? to : e.length - to; }
+                    if (SpOneLinesOn) { float to = edgeLn ? oldEdge : old; if (to >= row - gap7) continue; sOld = fromA ? to : e.length - to; }
                     else if (edgeLn)
                     {
                         bool armLeft = fromA ? la.lat > 0f : la.lat < 0f;
                         if (!(armLeft ? shL : shR) || !RaRibbonPaints(e, la.k)) continue;
                     }
+                    float meet7 = SpOneLinesOn && host && edgeLn && oldEdge < 1f ? SpEdgeMeet(map, js, e, la, a.id == hostA ? hostB : hostA) : 0f;
                     var st = throughPool.Count > 0 ? throughPool.Pop() : new ThroughStrip(); st.armA = a.id; st.armB = -1;
                     float PH = lay.half; st.half = PH; st.slot = slot;
                     float srcM = lay.srcM[la.k]; st.uR = (srcM + PH) / lay.W; st.uL = (srcM - PH) / lay.W;
@@ -985,21 +1026,24 @@ namespace PSXRacing.City
                     {
                         float s = sRow + dirS * len * q / steps;
                         var t = e.TangentAt(s); var lft = new Vector2(-t.y, t.x);
-                        // (ROADSALL) at the line's own place there (a taper, the lane plan's shift), not where it stood at the row
+                        // (ROADSALL) at the line's own place there (a taper, the lane plan's shift), not where it stood at the row; (PATCH-7)
+                        // the through road's two edge lines eased to meet at the node (meet7 is read there)
                         float lat = la.lat; if (q > 0) { LineModel.LinesAt(e, s, raLines); foreach (var l2 in raLines) if (l2.k == la.k) { lat = l2.lat; break; } }
-                        var p = e.PointAt(s) + lft * lat;
+                        var p = e.PointAt(s) + lft * (lat + (meet7 != 0f ? meet7 * SpSm(q / (float)steps) : 0f));
                         // never into another arm's carriageway (a line runs on only over its own road)
-                        if (q > 0 && SpInOtherArm(map, js, a.id, p)) break;
+                        if (q > 0 && !host && SpInOtherArm(map, js, a.id, p)) break;
                         // (PATCH-4) a shared pair's lines end where they meet the partner's ribbon (the V of a fork), never cross it (n10378)
-                        if (q > 0 && partners.Count > 0 && SpInRibbon(map, partners, p)) break;
+                        if (q > 0 && !host && partners.Count > 0 && SpInRibbon(map, partners, p)) break;
                         // (PATCH-5) never into another road's lane where that road is drawn (past its own trim): n2365
-                        if (q > 0 && SpLaneOn && SpInLane(map, trims, js, a.id, -1, p)) break;
+                        if (q > 0 && !host && SpLaneOn && SpInLane(map, trims, js, a.id, -1, p)) break;
                         var cq = new Vector2(p.x - origin.x, p.y - origin.z);
                         var nl = dirS > 0f ? lft : -lft;
                         float v = (e.vOff + e.vDir * s) / RoadVTile;
                         st.c.Add(cq); st.n.Add(nl); st.v.Add(v);
                         st.x0 = Mathf.Min(st.x0, cq.x - PH); st.x1 = Mathf.Max(st.x1, cq.x + PH); st.z0 = Mathf.Min(st.z0, cq.y - PH); st.z1 = Mathf.Max(st.z1, cq.y + PH);
-                        if (q > 0) { float smid = s - dirS * len * 0.5f / steps; st.paint.Add((!synth || Mathf.Repeat(0.5f * (st.v[q] + st.v[q - 1]), 1f) < 0.25f) && !SpLineOff(e, la.k, smid)); }
+                        if (q > 0) { float smid = s - dirS * len * 0.5f / steps; st.paint.Add((!synth || Mathf.Repeat(0.5f * (st.v[q] + st.v[q - 1]), 1f) < 0.25f) && !SpLineOff(e, la.k, smid)
+                            // (PATCH-7) the through road's edge line is broken over the mouth of the road that joins on that side
+                            && !(host && edgeLn && SpInOtherArm(map, js, a.id, p, a.id == hostA ? hostB : hostA))); }
                     }
                     SpThinStrip(st); throughStrips.Add(st); SpCarried++;
                 }
@@ -1023,7 +1067,10 @@ namespace PSXRacing.City
                 foreach (var mk in ms)
                 {
                     if (mk.style != MkLS && mk.style != MkDW && mk.style != MkYS) continue;
-                    float s0 = Mathf.Max(lo, Mathf.Min(mk.s0, mk.s1)), s1 = Mathf.Min(hi, Mathf.Max(mk.s0, mk.s1));
+                    // (PATCH-7) a mark's span often runs to the node; the old ribbon showed it only to its own trim (n1238, n774: lane
+                    // lines drawn on through the crosswalk into the middle of the junction)
+                    float old7 = SpOneLinesOn && trims.control != null ? trims.control.TrimAt(e, atA ? e.a : e.b) : 0f; float lo7 = atA ? Mathf.Max(lo, old7) : lo, hi7 = atA ? hi : Mathf.Min(hi, e.length - old7);
+                    float s0 = Mathf.Max(lo7, Mathf.Min(mk.s0, mk.s1)), s1 = Mathf.Min(hi7, Mathf.Max(mk.s0, mk.s1));
                     if (s1 - s0 < 0.2f || mk.k < 0 || mk.k >= lay.kind.Length) continue;
                     byte lk = lay.kind[mk.k];
                     bool yellow = mk.style == MkYS || ((lk == LineModel.KYellow || lk == LineModel.KYellowDash) && mk.style == MkDW) || (mk.style == MkLS && (lk == LineModel.KYellow || lk == LineModel.KYellowDash));
@@ -1164,7 +1211,7 @@ namespace PSXRacing.City
                         var q = r.rowR[i] + across * f - outw * 0.25f;
                         if (!SpFillY(r, q, out float yIn)) continue;
                         // the step beyond the ribbon's own grade over 0.5 m
-                        float step = Mathf.Abs((yOut - yIn) - gOut);
+                        float step = Mathf.Abs((yOut - yIn) - 2f * gOut);   // (PATCH-7: the grade over the whole half metre; half of it read every road over 4 % as a step)
                         worst = Mathf.Max(worst, step);
                     }
                 }
@@ -1189,7 +1236,7 @@ namespace PSXRacing.City
                             if (gy > y + 0.002f) { above++; at = new Vector2(x + o.x, z + o.y); break; }
                         }
                 }
-                if (above > 0) { why.Append($"ground@{at.x:0.0},{at.y:0.0} "); kc[2]++; }
+                if (above > 0) { if (!SpClearOn) why.Append($"ground@{at.x:0.0},{at.y:0.0} "); kc[2]++; }   // (PATCH-7: cut away at the end of the tile, SpClearPatches; still counted)
                 if (why.Length > 0) { SpPlanExclude.Add(js.ownerNode); sb.Append($"n{js.ownerNode}\t{kd}\t{why}\n"); }
                 else kc[1]++;
             }
@@ -1229,6 +1276,7 @@ namespace PSXRacing.City
                     string Src(int k) { string[] nm = { "thru", "carry", "edge", "glyph", "bar", "mark" }; for (int z = 0; z < 6; z++) if (k < cuts[z]) return nm[z]; return "?"; }
                     var S = throughStrips;
                     cutHere = SpCarryCut + SpThruCut + SpMarkLaneCut - cut0;
+                    int hA9 = -1, hB9 = -1; if (SpOneLinesOn) SpHostPair(map, trims, js, out hA9, out hB9);
                     spAuditEnds.Clear(); foreach (var st in S) if (st.c.Count >= 2 && st.armA != -3 || st.c.Count >= 2) { spAuditEnds.Add(st.c[0]); spAuditEnds.Add(st.c[st.c.Count - 1]); }
                     for (int i = 0; i < S.Count; i++)
                     {
@@ -1238,7 +1286,8 @@ namespace PSXRacing.City
                         {
                             if (!A.paint[q]) continue;
                             var m = 0.5f * (A.c[q] + A.c[q + 1]);
-                            if (!glyph && SpInLane(map, trims, js, A.armA, A.armB, m)) { lane++; string sr = Src(i); SpAuditSrc.TryGetValue(sr, out int sc); SpAuditSrc[sr] = sc + 1; if (lane <= 2) where.Append($" lane@{m.x:0.0},{m.y:0.0}(e{A.armA} {sr})"); }
+                            // (PATCH-7) the through road's own lines run where they ran: the road that joins is in their way, not they in its lane
+                            if (!glyph && !(hA9 >= 0 && (A.armA == hA9 || A.armA == hB9)) && SpInLane(map, trims, js, A.armA, A.armB, m)) { lane++; string sr = Src(i); SpAuditSrc.TryGetValue(sr, out int sc); SpAuditSrc[sr] = sc + 1; if (lane <= 2) where.Append($" lane@{m.x:0.0},{m.y:0.0}(e{A.armA} {sr})"); }
                         }
                         for (int j = i + 1; j < S.Count; j++)
                         {
@@ -1284,7 +1333,9 @@ namespace PSXRacing.City
                             bool other = false; foreach (var r in rc) if ((r - ol[nb]).magnitude < 0.3f) other = true;
                             if (other) continue;
                             var dd = ol[nb] - ol[i]; float al = Mathf.Abs(Vector2.Dot(dd, tg)), la = Mathf.Abs(Vector2.Dot(dd, nrm));
-                            if (al < 0.3f && la > 0.3f && la < 3f) { corner++; if (corner <= 2) where.Append($" jut@{ol[i].x:0.0},{ol[i].y:0.0}({la:0.00} m)"); }
+                            // (PATCH-7) between two rows side by side (a gore's or a median's nose) the edge runs across: no jut
+                            bool nose7 = false; for (int r2 = 0; r2 < rc.Count && !nose7; r2++) nose7 = r2 / 2 != ai && (rc[r2] - ol[i]).magnitude < 5f;
+                            if (al < 0.3f && la > 0.3f && la < 3f && !nose7) { corner++; if (corner <= 2) where.Append($" jut@{ol[i].x:0.0},{ol[i].y:0.0}({la:0.00} m)"); }
                         }
                     }
                     for (int i = 0; i < ol.Count && false; i++)
@@ -1391,11 +1442,11 @@ namespace PSXRacing.City
                 if (Mathf.Abs(Vector2.Dot(p - q, t)) < 2f && lat < eP - 0.05f && lat > -eM + 0.05f) return true;
             }
             return false;
-        }        static bool SpInOtherArm(CityMap map, JunctionSurfaces.Built js, int self, Vector2 p)
+        }        static bool SpInOtherArm(CityMap map, JunctionSurfaces.Built js, int self, Vector2 p, int also = -1)
         {
             foreach (var a in js.res.arms)
             {
-                if (a.id == self) continue;
+                if (a.id == self || a.id == also) continue;
                 var e = map.edges[a.id];
                 CityElevation.ProjectOn(e, p, out float s);
                 var q = e.PointAt(s); var t = e.TangentAt(s); var lft = new Vector2(-t.y, t.x);

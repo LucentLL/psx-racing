@@ -1,0 +1,175 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using PSXRacing.City;
+using UnityEngine;
+
+namespace PSXRacing.EditorTools
+{
+    /// <summary>
+    /// PATCH-7: PICTURES OF THE CITY'S OWN MESHES WITHOUT A CAMERA: the tiles CityMeshes.Build makes (ground, roads, kerbs, barriers, drawn
+    /// curbs) with their own textures, drawn by a small software rasteriser - so the no-Unity city program (tools\citysim) can show a
+    /// junction OFF and ON in seconds. Geometry and paint are the game's; light is flat, no trees, no buildings, no HD tier: for LOOKING at
+    /// the road's shape between Unity runs, never the owner's picture. PSXRacing.EditorTools.CityPatchPics.Run
+    ///   P7P_DIR out; P7P_NODES comma list; P7P_PLAN the patch plan; P7P_STATES off,on; P7P_EYE metres out of the driver's eye (22).
+    /// Out: n(node)_(off|on)_top.ppm (96 x 54 m, 6 cm a pixel, north up) and _eye(k).ppm (1.15 m up, in the inbound lane of arm k).
+    /// </summary>
+    public static class CityPatchPics
+    {
+        sealed class Tex { public int w, h; public List<Color32[]> mip = new List<Color32[]>(); }
+        struct Tr { public Vector3 a, b, c; public Vector2 ua, ub, uc; public Tex tex; public Color32 flat; public float tpm; }
+        static readonly Dictionary<object, Tex> texOf = new Dictionary<object, Tex>();
+        static Tex TexOf(Material m)
+        {
+            var t = m != null && m.HasProperty("_MainTex") ? m.mainTexture as Texture2D : null; if (t == null) return null;
+            if (texOf.TryGetValue(t, out var x)) return x;
+            try
+            {
+                Color32[] px = null; try { px = t.GetPixels32(); } catch { }
+                if (px == null || px.Length == 0)
+                {
+                    var rt = RenderTexture.GetTemporary(t.width, t.height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB); Graphics.Blit(t, rt); var prev = RenderTexture.active; RenderTexture.active = rt;
+                    var cpu = new Texture2D(t.width, t.height, TextureFormat.RGBA32, false); cpu.ReadPixels(new Rect(0, 0, t.width, t.height), 0, 0); cpu.Apply(); RenderTexture.active = prev; RenderTexture.ReleaseTemporary(rt); px = cpu.GetPixels32();
+                }
+                x = new Tex { w = t.width, h = t.height }; x.mip.Add(px); int w = t.width, h = t.height;
+                while (w > 1 || h > 1)
+                {
+                    int w2 = Mathf.Max(1, w / 2), h2 = Mathf.Max(1, h / 2); var s = x.mip[x.mip.Count - 1]; var d = new Color32[w2 * h2];
+                    for (int y = 0; y < h2; y++) for (int q = 0; q < w2; q++)
+                        {
+                            int x0 = Mathf.Min(w - 1, q * 2), x1 = Mathf.Min(w - 1, q * 2 + 1), y0 = Mathf.Min(h - 1, y * 2), y1 = Mathf.Min(h - 1, y * 2 + 1); var a = s[y0 * w + x0]; var b = s[y0 * w + x1]; var c = s[y1 * w + x0]; var e = s[y1 * w + x1];
+                            d[y * w2 + q] = new Color32((byte)((a.r + b.r + c.r + e.r) / 4), (byte)((a.g + b.g + c.g + e.g) / 4), (byte)((a.b + b.b + c.b + e.b) / 4), 255);
+                        }
+                    x.mip.Add(d); w = w2; h = h2;
+                }
+            }
+            catch (Exception ex) { Debug.LogWarning("[P7P] texture " + t.name + ": " + ex.Message); x = null; }
+            texOf[t] = x; return x;
+        }
+        static void Take(List<Tr> into, Mesh m, int sub, Vector3 o, Tex tex, Color32 flat)
+        {
+            var v = m.vertices; var uv = m.uv; bool hu = uv != null && uv.Length == v.Length; var t = m.GetTriangles(sub);
+            for (int i = 0; i + 2 < t.Length; i += 3)
+            {
+                var r = new Tr { a = v[t[i]] + o, b = v[t[i + 1]] + o, c = v[t[i + 2]] + o, tex = hu ? tex : null, flat = flat };
+                if (r.tex != null)
+                {
+                    r.ua = uv[t[i]]; r.ub = uv[t[i + 1]]; r.uc = uv[t[i + 2]]; float aw = Vector3.Cross(r.b - r.a, r.c - r.a).magnitude, at = Mathf.Abs((r.ub.x - r.ua.x) * (r.uc.y - r.ua.y) - (r.uc.x - r.ua.x) * (r.ub.y - r.ua.y)) * tex.w * tex.h;
+                    r.tpm = aw > 1e-6f ? Mathf.Sqrt(at / aw) : 0f;
+                }
+                into.Add(r);
+            }
+        }
+        static Color32 Sample(Tex t, float u, float v, float texelsPerPixel)
+        {
+            int k = texelsPerPixel > 1f ? Mathf.Min(t.mip.Count - 1, Mathf.FloorToInt(Mathf.Log(texelsPerPixel, 2f))) : 0; int w = Mathf.Max(1, t.w >> k), h = Mathf.Max(1, t.h >> k);
+            int x = Mathf.FloorToInt((u - Mathf.Floor(u)) * w), y = Mathf.FloorToInt((v - Mathf.Floor(v)) * h); return t.mip[k][Mathf.Clamp(y, 0, h - 1) * w + Mathf.Clamp(x, 0, w - 1)];
+        }
+        static void Save(string f, Color32[] px, int W, int H)
+        {
+            var b = new byte[W * H * 3]; for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { var c = px[(H - 1 - y) * W + x]; int i = (y * W + x) * 3; b[i] = c.r; b[i + 1] = c.g; b[i + 2] = c.b; }
+            using (var s = File.Create(f)) { var h = Encoding.ASCII.GetBytes("P6\n" + W + " " + H + "\n255\n"); s.Write(h, 0, h.Length); s.Write(b, 0, b.Length); }
+        }
+        static Color32 Lit(Color32 c, float k) => new Color32((byte)Mathf.Clamp(c.r * k, 0, 255), (byte)Mathf.Clamp(c.g * k, 0, 255), (byte)Mathf.Clamp(c.b * k, 0, 255), 255);
+
+        static void Top(List<Tr> T, Vector2 c, float mpp, int W, int H, string f)
+        {
+            var px = new Color32[W * H]; var z = new float[W * H]; for (int i = 0; i < z.Length; i++) { z[i] = -1e9f; px[i] = new Color32(255, 0, 255, 255); }
+            foreach (var t in T)
+            {
+                var n = Vector3.Cross(t.b - t.a, t.c - t.a); if (n.y <= 0f) continue; float k = 0.72f + 0.28f * n.normalized.y;
+                float ax = (t.a.x - c.x) / mpp + W * 0.5f, ay = (t.a.z - c.y) / mpp + H * 0.5f, bx = (t.b.x - c.x) / mpp + W * 0.5f, by = (t.b.z - c.y) / mpp + H * 0.5f, cx = (t.c.x - c.x) / mpp + W * 0.5f, cy = (t.c.z - c.y) / mpp + H * 0.5f;
+                int x0 = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(ax, Mathf.Min(bx, cx)))), x1 = Mathf.Min(W - 1, Mathf.CeilToInt(Mathf.Max(ax, Mathf.Max(bx, cx)))), y0 = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(ay, Mathf.Min(by, cy)))), y1 = Mathf.Min(H - 1, Mathf.CeilToInt(Mathf.Max(ay, Mathf.Max(by, cy))));
+                float den = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay); if (Mathf.Abs(den) < 1e-6f) continue;
+                for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++)
+                    {
+                        float pxx = x + 0.5f, pyy = y + 0.5f; float wb = ((pxx - ax) * (cy - ay) - (cx - ax) * (pyy - ay)) / den, wc = ((bx - ax) * (pyy - ay) - (pxx - ax) * (by - ay)) / den, wa = 1f - wb - wc;
+                        if (wa < -1e-5f || wb < -1e-5f || wc < -1e-5f) continue; float h = wa * t.a.y + wb * t.b.y + wc * t.c.y; int i = y * W + x; if (h <= z[i]) continue; z[i] = h;
+                        px[i] = Lit(t.tex != null ? Sample(t.tex, wa * t.ua.x + wb * t.ub.x + wc * t.uc.x, wa * t.ua.y + wb * t.ub.y + wc * t.uc.y, t.tpm * mpp) : t.flat, k);
+                    }
+            }
+            Save(f, px, W, H);
+        }
+        struct CV { public Vector3 p; public Vector2 uv; }
+        static void Eye(List<Tr> T, Vector3 eye, Vector3 look, float fov, int W, int H, string f)
+        {
+            var px = new Color32[W * H]; var z = new float[W * H]; for (int i = 0; i < z.Length; i++) { z[i] = 0f; px[i] = new Color32(184, 199, 219, 255); }
+            var fw = (look - eye).normalized; var rt = Vector3.Cross(Vector3.up, fw).normalized; var up = Vector3.Cross(fw, rt); float foc = H * 0.5f / Mathf.Tan(fov * 0.5f * Mathf.Deg2Rad);
+            var poly = new List<CV>(4); var tmp = new List<CV>(5);
+            foreach (var t in T)
+            {
+                var n = Vector3.Cross(t.b - t.a, t.c - t.a); if (Vector3.Dot(n, eye - t.a) <= 0f) continue; float k = 0.66f + 0.34f * Mathf.Abs(n.normalized.y);
+                Vector3 V(Vector3 p) { var d = p - eye; return new Vector3(Vector3.Dot(d, rt), Vector3.Dot(d, up), Vector3.Dot(d, fw)); }
+                poly.Clear(); poly.Add(new CV { p = V(t.a), uv = t.ua }); poly.Add(new CV { p = V(t.b), uv = t.ub }); poly.Add(new CV { p = V(t.c), uv = t.uc });
+                const float near = 0.3f; if (poly[0].p.z < near && poly[1].p.z < near && poly[2].p.z < near) continue; if (poly[0].p.z > 140f && poly[1].p.z > 140f && poly[2].p.z > 140f) continue;
+                tmp.Clear(); for (int i = 0; i < 3; i++) { var u = poly[i]; var w = poly[(i + 1) % 3]; if (u.p.z >= near) tmp.Add(u); if ((u.p.z >= near) != (w.p.z >= near)) { float q = (near - u.p.z) / (w.p.z - u.p.z); tmp.Add(new CV { p = Vector3.Lerp(u.p, w.p, q), uv = Vector2.Lerp(u.uv, w.uv, q) }); } }
+                for (int s = 1; s + 1 < tmp.Count; s++)
+                {
+                    var A = tmp[0]; var B = tmp[s]; var C = tmp[s + 1];
+                    float ax = W * 0.5f + foc * A.p.x / A.p.z, ay = H * 0.5f + foc * A.p.y / A.p.z, bx = W * 0.5f + foc * B.p.x / B.p.z, by = H * 0.5f + foc * B.p.y / B.p.z, cx = W * 0.5f + foc * C.p.x / C.p.z, cy = H * 0.5f + foc * C.p.y / C.p.z;
+                    float den = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay); if (Mathf.Abs(den) < 1e-6f) continue;
+                    int x0 = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(ax, Mathf.Min(bx, cx)))), x1 = Mathf.Min(W - 1, Mathf.CeilToInt(Mathf.Max(ax, Mathf.Max(bx, cx)))), y0 = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(ay, Mathf.Min(by, cy)))), y1 = Mathf.Min(H - 1, Mathf.CeilToInt(Mathf.Max(ay, Mathf.Max(by, cy))));
+                    float ia = 1f / A.p.z, ib = 1f / B.p.z, ic = 1f / C.p.z;
+                    for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++)
+                        {
+                            float pxx = x + 0.5f, pyy = y + 0.5f; float wb = ((pxx - ax) * (cy - ay) - (cx - ax) * (pyy - ay)) / den, wc = ((bx - ax) * (pyy - ay) - (pxx - ax) * (by - ay)) / den, wa = 1f - wb - wc;
+                            if (wa < 0f || wb < 0f || wc < 0f) continue; float iz = wa * ia + wb * ib + wc * ic; int i = y * W + x; if (iz <= z[i]) continue; z[i] = iz;
+                            Color32 col = t.flat;
+                            if (t.tex != null) { float uu = (wa * ia * A.uv.x + wb * ib * B.uv.x + wc * ic * C.uv.x) / iz, vv = (wa * ia * A.uv.y + wb * ib * B.uv.y + wc * ic * C.uv.y) / iz; col = Sample(t.tex, uu, vv, t.tpm / (iz * foc) * 1.6f); }
+                            px[i] = Lit(col, k);
+                        }
+                }
+            }
+            Save(f, px, W, H);
+        }
+
+        public static void Run()
+        {
+            string dir = Environment.GetEnvironmentVariable("P7P_DIR") ?? "p7p"; Directory.CreateDirectory(dir); var log = new StringBuilder(); var inv = CultureInfo.InvariantCulture; int code = 0;
+            try
+            {
+                string pf = Environment.GetEnvironmentVariable("P7P_PLAN"); if (!string.IsNullOrEmpty(pf)) CityMeshes.SpPlanSet(File.ReadAllBytes(pf));
+                float back = float.TryParse(Environment.GetEnvironmentVariable("P7P_EYE"), NumberStyles.Float, inv, out float bk) ? bk : 22f;
+                var map = CityMap.Get(); var go = new GameObject("~p7p"); var world = go.AddComponent<CityWorld>(); world.EnsureRing(Vector3.zero, 0); world.DropAll(); var trims = world.NodeTrims; var kit = CityKit.Get(); var none = new Dictionary<long, List<CityBuildings.B>>();
+                Material Mat(int slot) => kit != null && kit.slots != null && slot >= 0 && slot < kit.slots.Length ? kit.slots[slot] : null;
+                foreach (var stS in (Environment.GetEnvironmentVariable("P7P_STATES") ?? "off,on").Split(','))
+                {
+                    bool on = stS.Trim() == "on"; CityMeshes.SurveyPatchOn = on; CityMeshes.OnePaveReset(); var cache = new Dictionary<long, List<Tr>>();
+                    List<Tr> Tile(int tx, int tz)
+                    {
+                        long key = ((long)tx << 32) ^ (uint)tz; if (cache.TryGetValue(key, out var l)) return l; l = new List<Tr>(); var tm = CityMeshes.Build(map, trims, none, tx, tz);
+                        if (tm != null)
+                        {
+                            if (tm.ground != null) for (int s = 0; s < tm.ground.subMeshCount && s < tm.groundSlots.Length; s++) Take(l, tm.ground, s, tm.origin, TexOf(Mat((int)tm.groundSlots[s])), tm.groundSlots[s] == CityMeshes.Slot.Ground ? new Color32(92, 112, 60, 255) : new Color32(150, 145, 130, 255));
+                            if (tm.roads != null) for (int s = 0; s < tm.roads.subMeshCount && s < tm.roadSlots.Length; s++) Take(l, tm.roads, s, tm.origin, TexOf(Mat((int)tm.roadSlots[s])), new Color32(60, 60, 60, 255));
+                            void Flat(Mesh m, Color32 c) { if (m != null) for (int s = 0; s < m.subMeshCount; s++) Take(l, m, s, tm.origin, null, c); }
+                            Flat(tm.kerbs, new Color32(186, 182, 172, 255)); Flat(tm.barriers, new Color32(160, 160, 155, 255)); Flat(tm.structure, new Color32(172, 168, 158, 255)); Flat(tm.banks, new Color32(120, 104, 80, 255));
+                        }
+                        cache[key] = l; return l;
+                    }
+                    foreach (var ns in (Environment.GetEnvironmentVariable("P7P_NODES") ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        int n = int.Parse(ns.Trim().TrimStart('n'), inv); var np = map.nodes[n]; float T = CityMeshes.TileSize; var L = new List<Tr>();
+                        for (int tz = Mathf.FloorToInt((np.y - 75f) / T); tz <= Mathf.FloorToInt((np.y + 75f) / T); tz++) for (int tx = Mathf.FloorToInt((np.x - 75f) / T); tx <= Mathf.FloorToInt((np.x + 75f) / T); tx++) L.AddRange(Tile(tx, tz));
+                        string stem = Path.Combine(dir, "n" + n + (on ? "_on" : "_off")); Top(L, np, 0.06f, 1600, 900, stem + "_top.ppm"); int k = 0;
+                        foreach (int ei in map.nodeEdges[n])
+                        {
+                            var e = map.edges[ei]; if (e.a == e.b || e.length < 8f) continue; bool atA = e.a == n; float d = Mathf.Min(back, e.length - 1f), s = atA ? d : e.length - d; var tIn = atA ? -e.TangentAt(s) : e.TangentAt(s); var right = new Vector2(tIn.y, -tIn.x);
+                            var p = e.PointAt(s) + right * (e.oneway ? 0f : Mathf.Min(1.8f, e.HalfMax * 0.5f)); float ny = map.nodeY != null ? map.nodeY[n] : e.YAt(atA ? 0f : e.length);
+                            Eye(L, new Vector3(p.x, e.YAt(s) + 1.15f, p.y), new Vector3(np.x, ny + 0.2f, np.y), 58f, 1280, 720, stem + "_eye" + k + ".ppm"); k++;
+                        }
+                        if (on) log.AppendLine(CityMeshes.SpDescribePaint(map, trims, n));
+                        if (on) { var b = JunctionSurfaces.AtNode(n); log.AppendLine($"n{n}: {(b != null && b.survey ? "patched " + CityMeshes.SpKindOf(b.surveyKind) + " " + (CityMeshes.SpInfo.TryGetValue(n, out var inf) ? inf : "") : "old builder")}"); }
+                    }
+                }
+                UnityEngine.Object.DestroyImmediate(go); log.AppendLine("P7P OK");
+            }
+            catch (Exception ex) { log.AppendLine("P7P FAILED " + ex); code = 1; }
+            File.WriteAllText(Path.Combine(dir, "p7p.txt"), log.ToString()); Debug.Log("[P7P]\n" + log);
+            if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(code);
+        }
+    }
+}
