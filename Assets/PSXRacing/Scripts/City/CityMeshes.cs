@@ -12447,6 +12447,7 @@ namespace PSXRacing.City
         /// below its signboard). Same material as every shopfront: no draw.</summary>
         static void EmitBays(TileMeshes tm, Vector2 a, Vector2 c, float y0, float y1, Vector2 outward, int seed)
         {
+            if (Sb3Here) { Sb3Storefront(tm, a, c, y0, y1, outward, seed); return; }   // SMALL BUILDINGS 3: a storefront in depth
             var bk = buckets[(int)Slot.Shops];
             int n = Mathf.Max(1, Mathf.RoundToInt(Vector2.Distance(a, c) / CovBayM));
             for (int i = 0; i < n; i++)

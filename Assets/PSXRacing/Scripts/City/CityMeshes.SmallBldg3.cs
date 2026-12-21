@@ -78,5 +78,72 @@ namespace PSXRacing.City
             tm.houseBoxes.Add((wc, back, wd * 0.5f + 0.3f, ww + 0.3f));
             Sb3Wings++;
         }
+    
+        // =====================================================================
+        //  STRIP-CENTRE STOREFRONTS (round 4)
+        // =====================================================================
+        /// <summary>The house atlas's plain glass (the 1-over-1 sash cell's upper pane, no blind), inside its frame.</summary>
+        const float Sb3GlassU0 = 0.232f, Sb3GlassU1 = 0.368f, Sb3GlassV0 = 0.232f, Sb3GlassV1 = 0.385f;
+        public static int Sb3Storefronts;
+
+        /// <summary>A strip centre's shopfront a..c, y0 (the walk) to y1 (the sign band's foot), in place of the shops
+        /// atlas's photographed New York fronts: a concrete kickplate, aluminium storefront in 1.5 m lites set 0.15 m
+        /// back with dark-bronze mullions, a transom bar, a glass door with a push bar in one bay in three; the canopy
+        /// and the sign band stay the building pass's (EmitStorefront).</summary>
+        static void Sb3Storefront(TileMeshes tm, Vector2 a, Vector2 c, float y0, float y1, Vector2 n, int seed)
+        {
+            float W = Vector2.Distance(a, c);
+            if (W < 1f || y1 < y0 + 2.2f) return;
+            Vector2 dir = (c - a) / W;
+            Vector3 N = new Vector3(n.x, 0f, n.y);
+            var keep = Bucket.Tint;
+            var bronze = new Color32(TintByte(0.34f), TintByte(0.31f), TintByte(0.28f), 0);
+            const float back = 0.15f;
+            float kick = y0 + 0.45f, transom = Mathf.Min(y1 - 0.25f, y0 + 3.0f);
+            int bays = Mathf.Max(1, Mathf.RoundToInt(W / CovBayM));
+            float bw = W / bays;
+            var st = buckets[(int)Slot.RoofFlat];
+            Vector2 ab = a - n * back, cb = c - n * back;
+            for (int i = 0; i < bays; i++)
+            {
+                uint h = (uint)(seed * 73856093) ^ (uint)(i * 19349663); h ^= h >> 13; h *= 0x5bd1e995; h ^= h >> 15;
+                bool door = (h % 3u) == 0u || bays == 1;
+                float x0 = bw * i, x1 = bw * (i + 1);
+                Bucket.Tint = Sb2White;
+                st.Wall(L(ab + dir * x0, 0f, tm), L(ab + dir * x1, 0f, tm), y0, kick, n, 0f, (x1 - x0) / RoofFlatM, 0f, (kick - y0) / RoofFlatM);
+                int lites = Mathf.Max(1, Mathf.RoundToInt((x1 - x0) / 1.5f));
+                float lw = (x1 - x0) / lites;
+                int doorAt = door ? lites / 2 : -1;
+                for (int k = 0; k < lites; k++)
+                {
+                    float l0 = x0 + lw * k, l1 = l0 + lw;
+                    float g0 = k == doorAt ? y0 : kick;
+                    Bucket.Tint = new Color32(122, 126, 130, 0);
+                    Sb2Face(Sb2B, L(ab + dir * l0, g0, tm), L(ab + dir * l1, g0, tm), L(ab + dir * l1, transom, tm), L(ab + dir * l0, transom, tm), N,
+                            new Vector2(Sb3GlassU0, Sb3GlassV0), new Vector2(Sb3GlassU1, Sb3GlassV0), new Vector2(Sb3GlassU1, Sb3GlassV1), new Vector2(Sb3GlassU0, Sb3GlassV1));
+                    Bucket.Tint = bronze;
+                    Sb2Board(tm, ab + dir * (l0 - 0.025f), ab + dir * (l0 + 0.025f), y0, transom, n, 0.06f, false, false);
+                    if (k == doorAt)
+                    {
+                        Sb2Board(tm, ab + dir * l0, ab + dir * l1, y0 + 2.1f, y0 + 2.16f, n, 0.05f, true, true);
+                        Sb2Board(tm, ab + dir * (l0 + 0.1f), ab + dir * (l1 - 0.1f), y0 + 1.0f, y0 + 1.05f, n, 0.08f, true, true);
+                    }
+                    else Sb2Board(tm, ab + dir * l0, ab + dir * l1, kick, kick + 0.06f, n, 0.04f, true, false);
+                }
+                Bucket.Tint = bronze;
+                Sb2Board(tm, ab + dir * x0, ab + dir * x1, transom, transom + 0.1f, n, 0.07f, false, true);
+            }
+            Bucket.Tint = bronze;
+            Sb2Board(tm, cb - dir * 0.025f, cb + dir * 0.025f, y0, transom, n, 0.06f, false, false);
+            Bucket.Tint = Sb2White;
+            st.Wall(L(a, 0f, tm), L(ab, 0f, tm), y0, y1, dir, 0f, back / RoofFlatM, 0f, (y1 - y0) / RoofFlatM);
+            st.Wall(L(cb, 0f, tm), L(c, 0f, tm), y0, y1, -dir, 0f, back / RoofFlatM, 0f, (y1 - y0) / RoofFlatM);
+            st.Down(L(a, transom + 0.1f, tm), L(c, transom + 0.1f, tm), L(cb, transom + 0.1f, tm), L(ab, transom + 0.1f, tm),
+                    new Vector2(0f, 0f), new Vector2(W / RoofFlatM, 0f), new Vector2(W / RoofFlatM, 0.04f), new Vector2(0f, 0.04f));
+            if (y1 > transom + 0.11f)
+                st.Wall(L(a, 0f, tm), L(c, 0f, tm), transom + 0.1f, y1, n, 0f, W / RoofFlatM, 0f, (y1 - transom) / RoofFlatM);
+            Bucket.Tint = keep;
+            Sb3Storefronts++;
+        }
     }
 }
