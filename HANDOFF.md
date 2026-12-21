@@ -1,4 +1,10 @@
 # INTEG-3 12-21 (`integ-1221`): n1403's slabs measured and fixed
+
+## Coordinator 2026-12-21: PC135 shipped 10:10 (mountain-nm 7e6275c2)
+- PC135 = PC134 (3f93f651) + integ-1221 d8a778c0 (PSX_CITY_SURVEYWALKS, PSX_CITY_FANTHRU, PSX_CITY_DOTMARKS on in code; the game reads its own Resources/charlotte_walkplan.bytes, gitignored, staged by tools\county-pavement.ps1 -Dest <project> -WalkPlan; lane-change stop fix in CityTraffic.cs) + cars-1221 69dd89fa (coupe_03 Accord HD v23, rotary_coupe_87 FC HD v06, gt_liftback_88 MA70 HD v05).
+- Full city bake (39,140 tiles, 6,632 s). Player check: one PWPL header in resources.assets, no county file. Smoke: 0 exceptions, 0 shader problems; LAB check fail 0.
+- PC134 moved to D:\Claude Code\builds. Not in PC135: survey junction patches (patch-1221), survey lane widths (lanes-1221), dot3 / linefix / drives / building / water / snow / grass / moon rounds of 12-21 (each on its own branch, see their HANDOFF tops).
+
 - Cause: the ground's FRONTAGE BAND (CityMeshes.Ground2.PrepareGround2: a paved band out to the walk's back and FrontageM beyond, laid along every street that has walks TODAY) did not read the walk plan, so where the plan took a street's walks away the band stayed as pale paved ground. At n1403 that is West Sugar Creek Road (e7715) south of the fork.
 - Measured with `SurveyRoadInvariance.RunWalkArea` (PSX_WA_AT "x,z,r"): walk writers + paved ground within 40 m of n1403, SURVEYWALKS on: 524.7 + 57.2 m2 paved ground, 0 walk writers, before; 0 after. The same with DOTMARKS=0, FANTHRU=0 or both: neither branch is involved.
 - Fix: a street with no walk run on either side in the walk plan lays no frontage band (`SurveyNoWalkRun`; also in WalkFrontage). Off, or without the plan: unchanged.
