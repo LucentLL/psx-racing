@@ -197,12 +197,14 @@ namespace PSXRacing
             var road = new Dictionary<long, List<int>>(); float half = 0f; Matrix4x4 toW = transform.localToWorldMatrix, toL = transform.worldToLocalMatrix;
             const float CellM = 32f;
             long Cell(float x, float z) => ((long)Mathf.FloorToInt(x / CellM) << 32) ^ (uint)Mathf.FloorToInt(z / CellM);
-            if (path != null && path.Count > 1)
+            var line = new Vector3[path != null && path.Count > 1 ? path.Count + 1 : 0];
+            if (line.Length > 0)
             {
                 half = path.roadWidth * 0.5f;
-                for (int i = 0; i < path.Count; i++)
+                for (int i = 0; i < line.Length; i++) line[i] = path.GetPoint(i);   // (the last: the first again on a loop, itself on a road with ends)
+                for (int i = 0; i + 1 < line.Length; i++)
                 {
-                    var p = path.GetPoint(i); long k = Cell(p.x, p.z);
+                    var p = line[i]; long k = Cell(p.x, p.z);
                     if (!road.TryGetValue(k, out var l)) road[k] = l = new List<int>(8);
                     l.Add(i);
                 }
@@ -216,7 +218,7 @@ namespace PSXRacing
                         if (!road.TryGetValue(Cell(x + dx * CellM, z + dz * CellM), out var l)) continue;
                         foreach (int i in l)
                         {
-                            Vector3 a = path.GetPoint(i), b = path.GetPoint(i + 1);
+                            Vector3 a = line[i], b = line[i + 1];
                             float ex = b.x - a.x, ez = b.z - a.z, el = ex * ex + ez * ez;
                             if (el > 400f) { ex = ez = 0f; el = 1f; }   // (a stage's last point back to its first)
                             float t = el > 1e-6f ? Mathf.Clamp01(((x - a.x) * ex + (z - a.z) * ez) / el) : 0f;
@@ -227,25 +229,30 @@ namespace PSXRacing
                 return best > 1e8f ? 1e4f : Mathf.Sqrt(best);
             }
 
-            // 1) the places wanted: per tuft how many more, where, which form, how big
+            // 1) the places wanted: per tuft how many more, where, which form, how big (worker threads: arithmetic on plain arrays only)
             int n = inst.Length, down = 0, near = 0;
-            var newScale = new float[n];
-            var ownerOf = new List<int>(n / 4); var want = new List<Vector4>(n / 4); var wantSv = new List<Vector2>(n / 4);
+            const int Most = 5;                                  // (tufts more a place at most)
+            var newScale = new float[n]; var tuft = new List<int>(n / 6);
             for (int i = 0; i < n; i++)
             {
-                float s = instScaleVar[i].x; int v = (int)instScaleVar[i].y;
-                newScale[i] = s;
-                if (v < 0 || v >= nv || !grass[v] || s < 0.05f) continue;
-                var w = toW.MultiplyPoint3x4(new Vector3(inst[i].x, inst[i].y, inst[i].z));
+                newScale[i] = instScaleVar[i].x; int v = (int)instScaleVar[i].y;
+                if (v >= 0 && v < nv && grass[v] && newScale[i] >= 0.05f) tuft.Add(i);
+            }
+            var pl = new Vector4[tuft.Count * Most]; var ps = new Vector2[tuft.Count * Most]; var pn = new byte[tuft.Count];
+            var heights = new float[nv]; for (int v = 0; v < nv; v++) heights[v] = variants[v] != null ? variants[v].height : 1f;
+            var plants = inst; var scales = instScaleVar;
+            System.Threading.Tasks.Parallel.For(0, tuft.Count, q =>
+            {
+                int i = tuft[q], v = (int)scales[i].y; float s = scales[i].x;
+                var w = toW.MultiplyPoint3x4(new Vector3(plants[i].x, plants[i].y, plants[i].z));
                 uint h = SGHash(w.x, w.z, 1u);
                 float d = RoadD(w.x, w.z), edge = d - half;
-                bool big = s > SGrassS1;
-                if (big) { newScale[i] = Mathf.Lerp(SGrassS0, SGrassS1, (h & 1023u) / 1023f); down++; }
-                bool close = edge < SGrassNearM;
-                if (!big && !close) continue;
+                bool big = s > SGrassS1, close = edge < SGrassNearM;
+                if (big) { newScale[i] = Mathf.Lerp(SGrassS0, SGrassS1, (h & 1023u) / 1023f); System.Threading.Interlocked.Increment(ref down); }
+                if (!big && !close) return;
                 // as many as cover what the old one covered (its area over theirs), a little closer
-                int tufts = big ? Mathf.Clamp(Mathf.RoundToInt(SGrassCover * s * s / 1.41f), 2, 6) : 1;
-                if (close) { tufts = Mathf.Max(tufts, SGrassNearTufts); near++; }
+                int tufts = big ? Mathf.Clamp(Mathf.RoundToInt(SGrassCover * s * s / 1.41f), 2, Most + 1) : 1;
+                if (close) { tufts = Mathf.Max(tufts, SGrassNearTufts); System.Threading.Interlocked.Increment(ref near); }
                 if (d > SGrassFarM) tufts = Mathf.Min(tufts, 2);
                 float reach = Mathf.Max(big ? rad[v] * (s - 0.6f * newScale[i]) : rad[v] * 1.6f, 0.3f);
                 float a0 = ((h >> 10) & 1023u) / 1023f * Mathf.PI * 2f;
@@ -260,12 +267,13 @@ namespace PSXRacing
                     if (here < 0.9f) continue;
                     int form = forms[(int)((g >> 12) % (uint)forms.Count)];
                     float fs = Mathf.Lerp(SGrassS0, SGrassS1, ((g >> 4) & 255u) / 255f);
-                    if (here < 2.5f) fs = Mathf.Min(fs, 0.5f / Mathf.Max(0.05f, variants[form].height));
-                    ownerOf.Add(i);
-                    want.Add(new Vector4(x, w.y, z, (g >> 16) % 360u));
-                    wantSv.Add(new Vector2(fs, form));
+                    if (here < 2.5f) fs = Mathf.Min(fs, 0.5f / Mathf.Max(0.05f, heights[form]));
+                    int o = q * Most + pn[q]++;
+                    pl[o] = new Vector4(x, w.y, z, (g >> 16) % 360u); ps[o] = new Vector2(fs, form);
                 }
-            }
+            });
+            var ownerOf = new List<int>(n / 4); var want = new List<Vector4>(n / 4); var wantSv = new List<Vector2>(n / 4);
+            for (int q = 0; q < tuft.Count; q++) for (int k = 0; k < pn[q]; k++) { ownerOf.Add(tuft[q]); want.Add(pl[q * Most + k]); wantSv.Add(ps[q * Most + k]); }
 
             // 2) the ground under each (a ray from 1.2 m over the old tuft's foot), and no solid at it
             int m = want.Count, noGround = 0, solid = 0;
