@@ -47,6 +47,7 @@ namespace PSXRacing.EditorTools
         static void W3Place(GameObject car, Vector3 on, Vector3 fwd, float top)
         {
             fwd.y = 0f; fwd.Normalize();
+            car.transform.position += Vector3.up * 900f; Physics.SyncTransforms();   // (out of its own ground probes)
             Vector3 right = Vector3.Cross(Vector3.up, fwd);
             float gf = Ground(on + fwd * 1.4f, top), gb = Ground(on - fwd * 1.4f, top), gl = Ground(on - right * 0.8f, top), gr = Ground(on + right * 0.8f, top);
             Vector3 f = (fwd * 2.8f + Vector3.up * (gf - gb)).normalized, r = (right * 1.6f + Vector3.up * (gr - gl)).normalized;
