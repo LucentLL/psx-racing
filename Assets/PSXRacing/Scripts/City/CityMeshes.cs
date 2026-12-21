@@ -1131,7 +1131,7 @@ namespace PSXRacing.City
                 /// <summary>(ROADS-1B, PSX_CITY_ONEPAVE) the span's plain pavement: pQuads four-vertex quads from pV in slot pslot
                 /// (the plain slab's, world-plane UVs, no paint); pslot -1 (and 0 quads) on a span drawn the old way. Then
                 /// strips = the painted line quads in <see cref="slot"/> only, and they are NOT a row from the L edge to the R edge.</summary>
-                public int pslot, pV, pQuads;
+                public int pslot, pV, pQuads; public bool opFull;   // opFull: (ROADS-1C) PC133 drew it as ONE full-width quad (OpFullColumns cut it at its paint columns)
                 public bool OnePave => pslot >= 0 && pQuads > 0;
                 /// <summary>Quad k of the span (0 .. Quads-1) as its first vertex's index in tm.roads: the line quads, then the
                 /// plain ones. bLine / bPlain = the slots' first vertex (RoadTap.slotBase).</summary>
@@ -4854,7 +4854,7 @@ namespace PSXRacing.City
                         opLapA = i >= 2 && (spanFlags[i - 1].skip || !OpMine(e, sections[i - 2].s, sections[i - 1].s, min, max));
                         opLapB = i + 1 < n && (spanFlags[i + 1].skip || !OpMine(e, sections[i].s, sections[i + 1].s, min, max));
                     }
-                    var opBk = opPlain; int opFirstV = opBk != null ? opBk.Count : 0;
+                    var opBk = opPlain; int opFirstV = opBk != null ? opBk.Count : 0; opFullLast = false;
                     int strips = EmitRibbon(bk, tm, e, A, B, v0, v1);
                     opPlain = null; opLapA = opLapB = true;
                     if (tm.tap != null)
@@ -4868,7 +4868,7 @@ namespace PSXRacing.City
                         {
                             sp.strips = (bk.Count - firstV) / 4;
                             sp.pslot = System.Array.IndexOf(buckets, opBk);
-                            sp.pV = opFirstV; sp.pQuads = (opBk.Count - opFirstV) / 4;
+                            sp.pV = opFirstV; sp.pQuads = (opBk.Count - opFirstV) / 4; sp.opFull = opFullLast; opFullLast = false;
                         }
                         tm.tap.spans.Add(sp);
                     }

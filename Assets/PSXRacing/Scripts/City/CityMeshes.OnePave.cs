@@ -150,8 +150,10 @@ namespace PSXRacing.City
         }
 
         /// <summary>PC133's full-width quad (A.L, B.L, B.R, A.R; U 1 at L, 0 at R) cut at its paint columns.</summary>
+        static bool opFullLast;
         static int OpFullColumns(Bucket bk, in Section A, in Section B, LineModel.Layout tex, float v0, float v1)
         {
+            opFullLast = true;
             OpColumns(tex);
             Vector3 AL = A.L, AR = A.R, BL = B.L, BR = B.R;
             Vector3 QA(float u) => Vector3.Lerp(AR, AL, u);

@@ -722,6 +722,7 @@ namespace PSXRacing.EditorTools
                 float sA = Mathf.Lerp(sp.sA, sp.sB, tA), sB = Mathf.Lerp(sp.sA, sp.sB, tB);
                 Extents(i, tA < 1e-3f, tB > 1f - 1e-3f);
                 lgQuads++;
+                if (sp.opFull) continue;   // (ROADS-1C) read below as PC133's one quad
                 double alx = (double)o.x + AL.x, alz = (double)o.z + AL.z, blx = (double)o.x + BL.x, blz = (double)o.z + BL.z;
                 double brx = (double)o.x + BR.x, brz = (double)o.z + BR.z, arx = (double)o.x + AR.x, arz = (double)o.z + AR.z;
                 float wA = (float)Math.Sqrt((arx - alx) * (arx - alx) + (arz - alz) * (arz - alz)), wB = (float)Math.Sqrt((brx - blx) * (brx - blx) + (brz - blz) * (brz - blz));
@@ -770,6 +771,27 @@ namespace PSXRacing.EditorTools
                     if (narrow) break;
                 }
                 if (dump) spotDump.AppendLine(string.Format(LgInv, "quad\t{0}\t{1:0.00}\t{2:0.00}\t{3}\t{4:0.000}\t{5:0.000}\t{6:0.0000}\t{7:0.0000}\tline", sp.edge, sA, sB, k, LgLat(e, sA, alx, alz), LgLat(e, sA, arx, arz), uL, uR));
+            }
+            if (sp.opFull && any && paintable)
+            {
+                // (ROADS-1C) a span PC133 drew as ONE full-width quad (U 1 at its L edge, 0 at its R): read exactly as that quad
+                // was read (every texture column a piece from A to B at its U), from the cut quads' outer corners
+                double alx = span.alx, alz = span.alz, arx = span.arx, arz = span.arz, blx = span.blx, blz = span.blz, brx = span.brx, brz = span.brz;
+                float wA = (float)Math.Sqrt((arx - alx) * (arx - alx) + (arz - alz) * (arz - alz)), wB = (float)Math.Sqrt((brx - blx) * (brx - blx) + (brz - blz) * (brz - blz)), wq = Mathf.Max(wA, wB);
+                for (int j = 0; j < tex.m.Length; j++)
+                {
+                    float aj = tex.x0[j] / tw, bj = (tex.x1[j] + 1) / tw, cj = tex.m[j] / tex.W;
+                    if (cj <= 1e-5f || cj >= 1f - 1e-5f) continue;
+                    double f = 1.0 - cj;
+                    var pc = new LgPiece { sA = sp.sA, sB = sp.sB, tk = tex.kind[j], yellow = tex.kind[j] == LineModel.KYellow || tex.kind[j] == LineModel.KYellowDash || (tex.kind[j] == LineModel.KEdgeP && !tex.twoWay) };
+                    pc.ax = alx + (arx - alx) * f; pc.az = alz + (arz - alz) * f; pc.bx = blx + (brx - blx) * f; pc.bz = blz + (brz - blz) * f;
+                    pc.dx = alx + (brx - alx) * f; pc.dz = alz + (brz - alz) * f; pc.diag = true;
+                    pc.yA = Mathf.Lerp(span.yAL, span.yAR, (float)f); pc.yB = Mathf.Lerp(span.yBL, span.yBR, (float)f);
+                    pc.w = (bj - aj) * tex.W * wq / tex.W;
+                    pc.latA = LgLat(e, sp.sA, pc.ax, pc.az); pc.latB = LgLat(e, sp.sB, pc.bx, pc.bz);
+                    lgPaintQuads++; (lgPieces[sp.edge] ??= new List<LgPiece>(32)).Add(pc);
+                }
+                lgDashBest.Clear();
             }
             foreach (var kv in lgDashBest)
             {
