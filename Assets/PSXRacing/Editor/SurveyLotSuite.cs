@@ -176,7 +176,7 @@ namespace PSXRacing.EditorTools
                     CensusIn(map, go, census, ref inPave, ref objs);
                     // the place's mouth: the survey mouth nearest the place's own
                     var d = NearestMouth(map, trims, pl.look, 60f, out int mi);
-                    float yM = Ground(pl.look, 200f);
+                    var em = map.edges[pl.edge]; float yM = Ground(pl.look, em.YAt(Mathf.Clamp(pl.s, 0f, em.length)));
                     if (d != null)
                     {
                         var e = map.edges[d.edge];
@@ -216,7 +216,7 @@ namespace PSXRacing.EditorTools
             finally { UnityEngine.Object.DestroyImmediate(go); }
             log.AppendLine(string.Format(inv, "SHOTS ON: {0} pictures; census round the six places (9 tiles each): single-object colliders {1}, inside surveyed paving {2}", poses.Count, objs, inPave));
             foreach (var l in census) log.AppendLine("  IN PAVING " + l);
-            log.AppendLine("  plan: " + CityMeshes.SurveyLotStats.report);
+            log.AppendLine("  plan: " + CityMeshes.SurveyLotStats.report + "; apron ramps laid " + CityMeshes.RampsLaid + ", mouths with no walk to ramp from " + CityMeshes.RampsNoWalk);
             CityMeshes.SetSurveyLotsForTools(map, false);
             go = new GameObject("~slsShotsOff"); world = go.AddComponent<CityWorld>();
             try
@@ -323,7 +323,7 @@ namespace PSXRacing.EditorTools
             var compF = typeof(CarController).GetField("suspensionCompression", BindingFlags.NonPublic | BindingFlags.Instance);
             L.AppendLine("\nDRIVES " + DateTime.Now.ToString("HH:mm") + ", tiles built live " + !CityTileCache.On + ", muted " + Environment.CommandLine.Contains("-psx-mute"));
             int fails = 0;
-            foreach (bool on in new[] { true, false })
+            foreach (bool on in Environment.GetEnvironmentVariable("PSX_SLS_CONTROL") == "0" ? new[] { true } : new[] { true, false })
             {
                 CityMeshes.SetSurveyLotsForTools(map, on);
                 mode.world.DropAll();
