@@ -890,6 +890,13 @@ namespace PSXRacing
                 look = "Cockpit view by day: the mirrors' glass, the sun visor, the arms and the doors are clean. OLD: black and grey dots boil on them.",
                 env = new[] { "PSX_CABINDOTS" }, members = new[] { "CarDots.Cabin" },
             });
+            Register(new LabRow
+            {
+                id = "mirrorsharp", group = LabGroup.Cars, name = "MIRRORS: SHARP", when = LabWhen.Now, pcOnly = true,
+                def = () => false,
+                look = "Cockpit view: the rear-view and door mirrors show the road behind in full detail. OLD: a third of the pixels, leaves as square blocks.",
+                env = new[] { "PSX_MIRRORSHARP" }, members = new[] { "DoorMirrors.Sharp" },
+            });
             // cockpit-1219 (owner PC132 slide 15): an RHD cabin's knob icons and radio read right
             Register(new LabRow
             {

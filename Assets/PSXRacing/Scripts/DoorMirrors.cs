@@ -94,6 +94,20 @@ namespace PSXRacing
         public const float Clear = 0.03f, Lift = 0.06f;
         /// <summary>Pixels across the picture: desktop, phone.</summary>
         public const int WidthDesktop = 192, WidthPhone = 128;
+        /// <summary>
+        /// (eyes 12-21, LAB "mirrorsharp") A MIRROR'S PICTURE AS BIG AS THE MIRROR ON HIS SCREEN. The owner's cockpit
+        /// picture of 12-19 (slide 15, a 3840 wide window): the rear-view's glass is about 730 pixels wide and its picture
+        /// 256, a door mirror's about 600 and 192 - every leaf in them a square block three pixels across. Sharp: 768 x 192
+        /// and 512 wide on a PC. The same cameras on the same frames draw the same things: only pixels are added (0.15 of a
+        /// megapixel a mirror, against 7.9 in his window). A phone keeps 128. PSX_MIRRORSHARP=1 / 0.
+        /// </summary>
+        public static bool Sharp = System.Environment.GetEnvironmentVariable("PSX_MIRRORSHARP") == "1";
+        /// <summary>The rear-view's picture, times this each way.</summary>
+        public const int SharpTimes = 3;
+        public const int WidthSharp = 512;
+        public static bool SharpNow => Sharp && !Application.isMobilePlatform;
+        /// <summary>A door mirror's picture, across.</summary>
+        public static int Width => Application.isMobilePlatform ? WidthPhone : Sharp ? WidthSharp : WidthDesktop;
         /// <summary>Phones draw each mirror at most every Nth frame.</summary>
         public const int EveryPhone = 4;
         /// <summary>A mirror's box, padded for the body's lean, is never cut.</summary>
@@ -115,6 +129,7 @@ namespace PSXRacing
             public Material mat;
             public Camera cam;
             public RenderTexture rt;
+            public float aspect;                // the glass's, across over up
             public bool seen;
         }
 
@@ -295,6 +310,7 @@ namespace PSXRacing
                     : s.seen && slot && (!turns || second == (s.sign >= 0f));
                 if (draw && s.cam == null) Ensure(s, driver);
                 if (s.cam == null) continue;
+                if (draw && s.rt != null && s.rt.width != DoorMirrors.Width) Picture(s);   // (mirrorsharp, flipped live)
                 if (draw) Aim(s);
                 s.cam.enabled = draw;
                 if (draw) Drawing++;
@@ -351,19 +367,14 @@ namespace PSXRacing
         {
             if (src == null || s.mat == null) return;
             float across = (s.g.across.magnitude) * 2f, up = (s.g.up.magnitude) * 2f;
-            float aspect = Mathf.Clamp(across / Mathf.Max(0.01f, up), 0.8f, 3f);
-            int w = Application.isMobilePlatform ? DoorMirrors.WidthPhone : DoorMirrors.WidthDesktop;
-            int h = Mathf.Clamp(Mathf.RoundToInt(w / aspect), 48, 192);
-            s.rt = new RenderTexture(w, h, 24) { name = "DoorMirror", filterMode = FilterMode.Bilinear, antiAliasing = 1 };
+            s.aspect = Mathf.Clamp(across / Mathf.Max(0.01f, up), 0.8f, 3f);
             var go = new GameObject(s.sign < 0f ? "DoorMirrorCamera_L" : "DoorMirrorCamera_R");
             if (!Application.isPlaying) go.hideFlags = HideFlags.DontSave;
             go.transform.SetParent(owner, false);
             s.cam = go.AddComponent<Camera>();
             s.cam.CopyFrom(src);
             go.tag = "Untagged";
-            s.cam.targetTexture = s.rt;
-            s.cam.aspect = w / (float)h;
-            s.cam.fieldOfView = 2f * Mathf.Atan(Mathf.Tan(DoorMirrors.HFov * 0.5f * Mathf.Deg2Rad) / s.cam.aspect) * Mathf.Rad2Deg;
+            Picture(s);
             s.cam.nearClipPlane = 0.05f;
             // The driver's far plane, as the rear-view's (the skyline is
             // squeezed for it and culled by its bounds).
@@ -378,9 +389,22 @@ namespace PSXRacing
             data.renderPostProcessing = false;
             data.renderShadows = false;
             data.antialiasing = AntialiasingMode.None;
-            s.mat.SetTexture("_FaceTex", s.rt);
             s.cam.enabled = false;
             go.SetActive(active);
+        }
+
+        /// <summary>The glass's texture at the size asked for now (<see cref="DoorMirrors.Width"/>), in place of the one it had.</summary>
+        static void Picture(Side s)
+        {
+            int w = DoorMirrors.Width;
+            int h = Mathf.Clamp(Mathf.RoundToInt(w / s.aspect), 48, Mathf.Max(192, w));
+            var old = s.rt;
+            s.rt = new RenderTexture(w, h, 24) { name = "DoorMirror", filterMode = FilterMode.Bilinear, antiAliasing = 1 };
+            s.cam.targetTexture = s.rt;
+            s.cam.aspect = w / (float)h;
+            s.cam.fieldOfView = 2f * Mathf.Atan(Mathf.Tan(DoorMirrors.HFov * 0.5f * Mathf.Deg2Rad) / s.cam.aspect) * Mathf.Rad2Deg;
+            s.mat.SetTexture("_FaceTex", s.rt);
+            if (old != null) { old.Release(); if (Application.isPlaying) Object.Destroy(old); else Object.DestroyImmediate(old); }
         }
 
         public void Destroy()
