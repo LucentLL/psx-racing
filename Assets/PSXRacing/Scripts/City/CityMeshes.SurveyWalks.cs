@@ -141,7 +141,8 @@ namespace PSXRacing.City
         {
             // (round 5) at a signalised junction (the map's nodeControl 4) - its crosswalks land on these walks, and the
             // county's walk layer has gaps at corners; bit 32 (tools): at every junction
-            bool all = (SurveyDbg & 32) != 0;
+            if (SurveyRural(map, e)) return false;   // a country road keeps no walk at its junctions either (n1403's fork)
+            bool all = (SurveyDbg & 32) == 0;   // (INTEG-1221) every junction of 3 or more arms (bit 32: signalised only)
             bool Keep(int n) => map.nodeEdges[n].Count >= 3 && (all || (map.nodeControl != null && n < map.nodeControl.Length && map.nodeControl[n] == 4));
             return (s < SurveyJunctionKeepM && Keep(e.a)) || (s > e.length - SurveyJunctionKeepM && Keep(e.b));
         }
