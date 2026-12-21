@@ -73,6 +73,16 @@ namespace PSXRacing.EditorTools
                         CloseUp(cam, sun, night, eye, "moon_high", Highest("1999-12-22"));
                         CloseUp(cam, sun, night, eye, "moon_closest", Highest("1999-12-22"));
                         CloseUp(cam, sun, night, eye, "moon_farthest", Highest("1999-10-13"));
+                        // FRAME COST, rough: the same full-moon view drawn 120 times each way, wall clock with a
+                        // readback per frame (the disc is ~180 px tall through this lens: the most it costs)
+                        SetDate(Highest("1999-11-23"));
+                        foreach (bool on in new[] { false, true, false, true })
+                        {
+                            MoonSky.On = on; Apply(night, sun);
+                            cam.transform.rotation = Quaternion.LookRotation(MoonSky.Last.moonDir, Vector3.up);
+                            Debug.Log($"[Moon] frame cost, moon {(on ? "NEW" : "OLD")}: {Bench(cam, eye, 120):0.000} ms/frame wall");
+                        }
+                        MoonSky.On = true;
                     }
                     finally { cam.fieldOfView = fov; }
                 }
@@ -93,6 +103,32 @@ namespace PSXRacing.EditorTools
             TimeOfDay.Apply(hour, sun);
             var globals = Object.FindFirstObjectByType<PSXGlobals>();
             if (globals != null) globals.SendMessage("Apply", SendMessageOptions.DontRequireReceiver);
+        }
+
+        static double Bench(Camera cam, Vector3 eye, int n)
+        {
+            var rt = new RenderTexture(852, 480, 24, RenderTextureFormat.ARGB32);
+            var one = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+            var prev = cam.targetTexture;
+            cam.transform.position = eye;
+            cam.targetTexture = rt;
+            try
+            {
+                for (int i = 0; i < 5; i++) cam.Render();
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                for (int i = 0; i < n; i++)
+                {
+                    cam.Render();
+                    RenderTexture.active = rt; one.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); one.Apply(false);
+                }
+                sw.Stop();
+                return sw.Elapsed.TotalMilliseconds / n;
+            }
+            finally
+            {
+                RenderTexture.active = null; cam.targetTexture = prev;
+                Object.DestroyImmediate(rt); Object.DestroyImmediate(one);
+            }
         }
 
         static void SetDate(string d) => System.Environment.SetEnvironmentVariable("PSX_MOON_DATE", d);
