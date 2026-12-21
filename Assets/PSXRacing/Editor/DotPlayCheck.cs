@@ -92,7 +92,7 @@ namespace PSXRacing.EditorTools
                 var p = new Vector3(at.x, y + 30f, at.y);
                 player.Body.position = p; player.transform.position = p; mode.world.EnsureRing(p, 1);
                 for (int i = 0; i < 30; i++) yield return null;
-                var past = new Dictionary<int, float>(); var stoppedNear = new HashSet<int>(); var pulled = new HashSet<int>();
+                var past = new Dictionary<int, float>(); var worstWhere = new Dictionary<int, string>(); var stoppedNear = new HashSet<int>(); var pulled = new HashSet<int>();
                 int samples = 0;
                 float t0 = Time.time;
                 while (Time.time - t0 < secs)
@@ -115,7 +115,7 @@ namespace PSXRacing.EditorTools
                             if (c.speed < 0.3f)
                             {
                                 stoppedNear.Add(c.id);
-                                if (!past.TryGetValue(c.id, out float m) || d > m) past[c.id] = d;
+                                if (!past.TryGetValue(c.id, out float m) || d > m) { past[c.id] = d; if (d > 0.5f) worstWhere[c.id] = $"car {c.id} on e{a.edge} (approach sStop {a.sStop:0.0}, car s {c.s:0.0}, lane lat {c.lat:0.0}, speed {c.speed:0.0})"; }
                             }
                             else if (c.speed > 4f && stoppedNear.Contains(c.id)) pulled.Add(c.id);
                         }
@@ -125,6 +125,7 @@ namespace PSXRacing.EditorTools
                 foreach (var kv in past) { worst = Mathf.Max(worst, kv.Value); if (kv.Value > 0.5f) over++; }
                 int cw = 0; foreach (var c in CitySignals.Crosswalks(map, trims)) if (c.junction == j.id) cw++;
                 bool ok = over == 0;
+                foreach (var kv in worstWhere) L.AppendLine("      past the line: " + kv.Value + string.Format(inv, ", {0:0.00} m", past[kv.Key]));
                 if (!ok) DotPlayCheck.failures++;
                 L.AppendLine(string.Format(inv, "  {0} j{1} at ({2:0},{3:0}), {4} approaches, {5} crosswalks: {6} samples over {7:0} s; {8} cars stopped within 30 m of a line, {9} of them pulled away; the furthest a stopped car's front stood past its line {10:0.00} m; {11} stopped past it by over 0.5 m",
                     ok ? "ok  " : "FAIL", j.id, at.x, at.y, j.approaches.Count, cw, samples, secs, stoppedNear.Count, pulled.Count, past.Count > 0 ? worst : float.NaN, over));
