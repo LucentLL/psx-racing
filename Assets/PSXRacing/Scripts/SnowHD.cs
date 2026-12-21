@@ -59,9 +59,13 @@ namespace PSXRacing
         public static Vector4 RoofSnow = new Vector4(0.95f, 0.30f, 0.70f, 0.92f);
         /// <summary>Charlotte's roof materials (CityWorld.MatFor marks them): they carry snow in the snow dress.</summary>
         public static void MarkRoof(Material m) { if (m != null) roofs.Add(m); }
-        static bool IsStageRoof(string n) =>
+        public static bool IsStageRoof(string n) =>
             n.EndsWith("TownShingle") || n.EndsWith("TownTileRed") || n.EndsWith("TownMetalGreen") || n.EndsWith("TownMetalRed") || n.EndsWith("TownMetalGrey");
         static readonly HashSet<Material> notTurf = new HashSet<Material>();   // (a material's texture never changes to the turf at runtime)
+        /// <summary>(fleet 5.6) A TOWN'S LAWNS, BEDS AND BEACH: PSXRacingBuilder.StageTown makes them outside the season
+        /// wardrobe, so in snow Lake Lure's lawns stood bright green in a white valley. By name, as the roofs.</summary>
+        static bool IsStageLawn(string n) => n.EndsWith("TownGrass") || n.EndsWith("BankGrass") || n.EndsWith("TownMulch") || n.EndsWith("TownSand");
+        static readonly Color SnowTint = new Color(0.85f, 0.85f, 0.867f);   // PSXRacingBuilder.SnowGroundTint: every snowy ground's
 
         static bool Ensure()
         {
@@ -116,6 +120,32 @@ namespace PSXRacing
             }
         }
         static bool deepBlend = true;
+        /// <summary>(cost bench) the twins with or without the HD path (normal map, per-pixel sun, crust), live.</summary>
+        public static bool BenchHD
+        {
+            set
+            {
+                foreach (var kv in made)
+                    if (kv.Value != null && kv.Key != null && !roofs.Contains(kv.Key) && snowN != null)
+                    { if (value) kv.Value.EnableKeyword("PSX_HD"); else kv.Value.DisableKeyword("PSX_HD"); }
+            }
+        }
+        /// <summary>(cost bench) every twin given its turf's own properties in place, and back: OLD and NEW without a
+        /// re-dress, so the renderers, their batches and their materials are the same on both sides.</summary>
+        public static void BenchOld(bool old)
+        {
+            foreach (var kv in made)
+            {
+                if (kv.Value == null || kv.Key == null) continue;
+                if (old)
+                {
+                    if (!benchKeep.TryGetValue(kv.Value, out var k) || k == null) benchKeep[kv.Value] = new Material(kv.Value) { hideFlags = HideFlags.DontSave };
+                    kv.Value.CopyPropertiesFromMaterial(kv.Key);
+                }
+                else if (benchKeep.TryGetValue(kv.Value, out var b) && b != null) kv.Value.CopyPropertiesFromMaterial(b);
+            }
+        }
+        static readonly Dictionary<Material, Material> benchKeep = new Dictionary<Material, Material>();
 
         /// <summary>Is this the old snow turf (or its Enhanced twin)?</summary>
         public static bool IsTurf(Material m)
@@ -147,9 +177,11 @@ namespace PSXRacing
                 return hd;
             }
             if (notTurf.Contains(m)) return m;
-            if (!IsTurf(m)) { notTurf.Add(m); return m; }
+            bool lawn = IsStageLawn(m.name);
+            if (!lawn && !IsTurf(m)) { notTurf.Add(m); return m; }
             if (!Ensure()) return m;
             hd = new Material(m) { name = m.name + "_SnowHD", hideFlags = HideFlags.DontSave };
+            if (lawn) hd.color = SnowTint;   // (its own tint was the grass's)
             hd.mainTexture = snowBC;
             hd.mainTextureScale = Vector2.one; hd.mainTextureOffset = Vector2.zero;
             hd.SetFloat("_SnowWorld", MainRepeat);

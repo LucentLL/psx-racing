@@ -11,6 +11,8 @@ namespace PSXRacing.EditorTools
     /// route starts, from the chase camera and the driver's eye, at noon and at dusk. Edit mode, as WeatherLookShots.
     ///   PSX_SNOW_STAGES "BlueRidge:0.42,ChimneyRock:0.5" (stage id : share of the path), PSX_SNOW_ROUTES "tryon,independence"
     /// Frames: Screenshots\snowhd_{place}_{cam}_{hour}_{OLD|NEW}.png; notes and the frame cost in PSXRacing_snowhd.txt.
+    /// (fleet 5.6) EDIT MODE DRAWS THE OLD CROSSED CARDS for every tree and no static batches: judge trees and cost with
+    /// SnowPlay (play mode), not here.
     /// </summary>
     public static class SnowHDShots
     {
@@ -226,6 +228,7 @@ namespace PSXRacing.EditorTools
 
         /// <summary>PSX/Lit's snow variants compiled for the PC player (D3D11, PSX_HD + PSX_GROUNDBLEND) and the
         /// Android tier (Vulkan and GLES3, PSX_GROUNDBLEND; no PSX_HD there), fragment and vertex.</summary>
+        internal static void CompileOnly(System.Action<string> say) { notes = new StringBuilder(); CompileCheck(); say(notes.ToString().TrimEnd()); }
         static void CompileCheck()
         {
             var sh = Shader.Find("PSX/Lit");
