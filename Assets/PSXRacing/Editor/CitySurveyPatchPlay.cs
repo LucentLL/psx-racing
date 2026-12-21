@@ -25,6 +25,7 @@ namespace PSXRacing.EditorTools
     public static class CitySurveyPatchPlay
     {
         internal static StringBuilder log = new StringBuilder();
+        internal static string OutPath;   // (PATCH-7) also here
         public static void Run()
         {
             log.Clear();
@@ -49,6 +50,7 @@ namespace PSXRacing.EditorTools
         internal static void Finish(int code)
         {
             System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.dataPath), "PSXRacing_surveypatch_play.txt"), log.ToString());
+            if (OutPath != null) System.IO.File.WriteAllText(OutPath, log.ToString());
             Debug.Log("[SURVEYPATCH-PLAY]\n" + log);
             if (Application.isBatchMode) EditorApplication.Exit(code);
         }
@@ -113,16 +115,36 @@ namespace PSXRacing.EditorTools
                         yield return null;
                     }
                     if (!ready) { L.AppendLine($"  n{n}: FAIL no road collider after 90 s"); fails++; continue; }
-                    // the line: P0 -> node -> P2, a reading every 0.25 m
+                    // (PATCH-7) the line: in along arm A's own lane, a smooth curve across the junction, out along arm B's (a straight
+                    // chord from 25 m out left every curved road: "readings without road" that no car would have met)
                     var pts = new List<Vector2>();
-                    for (int k = 0; k <= 100; k++) pts.Add(P0 + (np + rgt * lane - P0) * (k / 100f));
-                    for (float d = 0.25f; d <= 25f; d += 0.25f) pts.Add((np + rgt * lane) + (P2 - (np + rgt * lane)) * (d / 25f));
-                    int gaps = 0; float worst = 0f; Vector2 worstAt = Vector2.zero; float prev = float.NaN;
+                    Vector2 OnLane(CityMap.Edge e, bool atA, float dOut, bool inbound, out Vector2 travel)
+                    {
+                        float d = Mathf.Min(dOut, e.length - 0.5f), s = atA ? d : e.length - d; var tOut = atA ? e.TangentAt(s) : -e.TangentAt(s);
+                        travel = inbound ? -tOut : tOut; var right = new Vector2(travel.y, -travel.x);
+                        return e.PointAt(s) + right * (e.oneway ? 0f : Mathf.Min(1.8f, e.HalfMax * 0.5f));
+                    }
+                    {
+                        var B = ib >= 0 ? map.edges[ib] : A; bool aAt = A.a == n, bAt = B.a == n; float rA = Mathf.Min(12f, A.length * 0.6f), rB = Mathf.Min(12f, B.length * 0.6f);
+                        for (float d = Mathf.Min(30f, A.length - 1f); d > rA; d -= 0.25f) pts.Add(OnLane(A, aAt, d, true, out _));
+                        var c0 = OnLane(A, aAt, rA, true, out var v0); var c1 = OnLane(B, bAt, rB, false, out var v1); float ch = (c1 - c0).magnitude; int nC = Mathf.Max(8, Mathf.CeilToInt(ch * 1.1f / 0.25f));
+                        for (int k = 0; k <= nC; k++) { float u = k / (float)nC, u2 = u * u, u3 = u2 * u; pts.Add((2f * u3 - 3f * u2 + 1f) * c0 + (u3 - 2f * u2 + u) * v0 * ch + (-2f * u3 + 3f * u2) * c1 + (u3 - u2) * v1 * ch); }
+                        for (float d = rB + 0.25f; d <= Mathf.Min(30f, B.length - 1f); d += 0.25f) pts.Add(OnLane(B, bAt, d, false, out _));
+                    }
+                    int gaps = 0; float worst = 0f, rise = 0f; Vector2 worstAt = Vector2.zero, gapAt = Vector2.zero; var ys = new List<float>();
                     foreach (var q in pts)
                     {
-                        if (!RoadY(q, yHint, out float y)) { gaps++; prev = float.NaN; continue; }
-                        if (!float.IsNaN(prev) && Mathf.Abs(y - prev) > worst) { worst = Mathf.Abs(y - prev); worstAt = q; }
-                        prev = y;
+                        if (!RoadY(q, yHint, out float y)) { gaps++; gapAt = q; ys.Add(float.NaN); continue; }
+                        ys.Add(y);
+                    }
+                    // a STEP: the height of a reading off the straight line through its neighbours (a 5 % grade alone moves 12 mm in
+                    // 0.25 m: the old number, kept as "rise", read hills as steps)
+                    for (int k = 1; k < ys.Count; k++)
+                    {
+                        if (float.IsNaN(ys[k]) || float.IsNaN(ys[k - 1])) continue;
+                        rise = Mathf.Max(rise, Mathf.Abs(ys[k] - ys[k - 1]));
+                        if (k + 1 >= ys.Count || float.IsNaN(ys[k + 1])) continue;
+                        float dv = Mathf.Abs(ys[k + 1] - 2f * ys[k] + ys[k - 1]); if (dv > worst) { worst = dv; worstAt = pts[k]; }
                     }
                     // the car set down every 10 m on the line
                     int sets = 0, good = 0;
@@ -156,9 +178,9 @@ namespace PSXRacing.EditorTools
                     bool ok = gaps == 0 && worst <= 0.01f && good == sets && stand == 0;
                     if (!ok) fails++;
                     var sb = new StringBuilder(); foreach (var kv in names) sb.Append($" {kv.Key} x{kv.Value};");
-                    L.AppendLine(string.Format(inv, "  {0} n{1} ({2}, {3}): line {4} readings, {5} without road; largest step {6:0.000} m at ({7:0.0},{8:0.0}); car set down {9}x, 4/4 wheels on the road {10}x | over the {11} ({12} cells): {13} standing{14}",
+                    L.AppendLine(string.Format(inv, "  {0} n{1} ({2}, {3}): line {4} readings, {5} without road{15}; largest step {6:0.000} m at ({7:0.0},{8:0.0}) (rise a quarter metre {16:0.000}); car set down {9}x, 4/4 wheels on the road {10}x | over the {11} ({12} cells): {13} standing{14}",
                         ok ? "ok  " : "FAIL", n, np.x.ToString("0.0", inv), np.y.ToString("0.0", inv), pts.Count, gaps, worst, worstAt.x, worstAt.y, sets, good,
-                        poly != null ? "patch outline" : "6 m about the node", cells, stand, sb));
+                        poly != null ? "patch outline" : "6 m about the node", cells, stand, sb, gaps > 0 ? string.Format(inv, " (last at {0:0.0},{1:0.0})", gapAt.x, gapAt.y) : "", rise));
                 }
             }
             L.AppendLine(fails == 0 ? "\nSURVEYPATCH PLAY OK" : "\n" + fails + " FAILURE(S)");

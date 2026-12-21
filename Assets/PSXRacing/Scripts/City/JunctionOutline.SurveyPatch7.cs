@@ -77,6 +77,9 @@ namespace PSXRacing.City
             var r = nI * ai + nJ * aj; float det = a * d - b * b;
             var D = det > 1e-6f ? new Vector2((d * r.x - b * r.y) / det, (a * r.y - b * r.x) / det) : 0.5f * (vi + vj);
             if (D.magnitude > 6f) D = D.normalized * 6f;
+            // round a nose (a fork's gore, a median: the two roads go the same way) the nose stays where the survey has it and
+            // each side eases onto its own ribbon
+            bool nose = Vector2.Dot(tI, tJ) > 0.5f; if (nose) D = 0.5f * (vi + vj);
             // densified: the displacement changes along a straight stretch too
             var P = new List<Vector2>(m * 2); var dir = new List<Vector2>(m * 2);
             for (int k = 0; k + 1 < m; k++)
@@ -93,7 +96,7 @@ namespace PSXRacing.City
                 var res = v - D; float rn = Mathf.Abs(al - Vector2.Dot(D, nn)), rt = Mathf.Abs(Vector2.Dot(res, new Vector2(-nn.y, nn.x)));
                 return rn > 0.1f ? 0.5f * L : Mathf.Min(0.45f * L, Mathf.Max(3f, 2f * rt));
             }
-            float Li = Mathf.Max(0.5f, Ease(vi, nI, ai)), Lj = Mathf.Max(0.5f, Ease(vj, nJ, aj));
+            float Li = nose ? 0.5f * L : Mathf.Max(0.5f, Ease(vi, nI, ai)), Lj = nose ? 0.5f * L : Mathf.Max(0.5f, Ease(vj, nJ, aj));
             var last = A; int first = into.Count;
             for (int k = 1; k + 1 < n; k++)
             {
