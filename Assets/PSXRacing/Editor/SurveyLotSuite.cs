@@ -289,7 +289,7 @@ namespace PSXRacing.EditorTools
             finally { UnityEngine.Object.DestroyImmediate(go); }
             log.AppendLine(string.Format(inv, "SHOTS ON: {0} pictures; census round the six places (9 tiles each): single-object colliders {1}, inside surveyed paving {2}", poses.Count, objs, inPave));
             foreach (var l in census) log.AppendLine("  IN PAVING " + l);
-            log.AppendLine("  plan: " + CityMeshes.SurveyLotStats.report + "; apron ramps laid " + CityMeshes.RampsLaid + ", mouths with no walk to ramp from " + CityMeshes.RampsNoWalk);
+            log.AppendLine("  plan: " + CityMeshes.SurveyLotStats.report + "; " + CityMeshes.MouthStats.Line());
             CityMeshes.SetSurveyLotsForTools(map, false);
             go = new GameObject("~slsShotsOff"); world = go.AddComponent<CityWorld>();
             try
@@ -422,6 +422,8 @@ namespace PSXRacing.EditorTools
             foreach (var mb in car.GetComponents<MonoBehaviour>()) if (mb is PlayerCarInput || mb is StuckRecovery) mb.enabled = false;
             // (a held brake at a standstill selects reverse after 0.4 s: the first real drive went off backwards)
             car.allowReverse = false; car.currentGear = 1;
+            // no traffic: run 6's drive into mallA was struck by a passing car and pushed 100 m off its line
+            CityTraffic.Suspended = true; CityTraffic.Enabled = false;
             var hits = car.gameObject.GetComponent<SurveyLotPlayHits>() ?? car.gameObject.AddComponent<SurveyLotPlayHits>();
             var compF = typeof(CarController).GetField("suspensionCompression", BindingFlags.NonPublic | BindingFlags.Instance);
             L.AppendLine("\nREAL DRIVES " + DateTime.Now.ToString("HH:mm") + " (the car under its own controls: steering, throttle, brake; 18 km/h), tiles built live " + !CityTileCache.On + ", muted " + Environment.CommandLine.Contains("-psx-mute"));
