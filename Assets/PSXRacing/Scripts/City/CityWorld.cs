@@ -1801,9 +1801,15 @@ namespace PSXRacing.City
             if (tm.water != null)
             {
                 var g = Child(root, "Water", 0);
+                // (water-1221, LAB "cityflow") the creeks and rivers given depth and flow (no bake: from the mesh's own uv)
+                if (WaterBodies.CityFlow && WaterLook.On && Application.isPlaying && tm.water.isReadable) WaterBodies.CityWaterContract(tm.water);   // (HD only: the classic water would foam every bank)
                 Render(g, tm.water, new[] { CityMeshes.Slot.Water }, matFor);
                 SunShadows.Exclude(g);
                 meshes.Add(tm.water);
+                // (water-1221) the same water physics as the stages: the tile's water as a surface grid (2 m cells; the
+                // creeks are 3-8 m wide), from the mesh it draws (kept readable)
+                if (Application.isPlaying && tm.water.isReadable)   // (always: under 1 ms a tile, and the LAB row can switch live)
+                    g.AddComponent<WaterSurface>().Build(tm.water, g.transform.localToWorldMatrix, 2f);
             }
             if (tm.banks != null)
             {
@@ -2341,7 +2347,11 @@ namespace PSXRacing.City
             var table = materials;
             if (table == null) { var kit = CityKit.Get(); table = kit != null ? kit.slots : null; }
             if (table != null && i < table.Length && table[i] != null)
+            {
+                // (snow 12-21) the roofs carry snow in the snow dress (SnowHD, LAB "snowhd")
+                if (slot == CityMeshes.Slot.RoofTiles || slot == CityMeshes.Slot.RoofFlat || slot == CityMeshes.Slot.HouseShingle) SnowHD.MarkRoof(table[i]);   // (INTEG-4) and SMALL BUILDINGS 2's shingle roofs
                 return SeasonDress.Substitute(table[i]);
+            }
             // a kit built before the sidewalks: they wear the pavement concrete
             if (slot == CityMeshes.Slot.Sidewalk) return MatFor(CityMeshes.Slot.Pavement);
             // ...and one built before the bridges pass: the structure wears the concrete

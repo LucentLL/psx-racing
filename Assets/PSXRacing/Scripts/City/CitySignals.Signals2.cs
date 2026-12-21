@@ -229,7 +229,7 @@ namespace PSXRacing.City
             sigTagsFor = tags;
             var special = new bool[nn];
             var seenId = new HashSet<ulong>();
-            S2 = default; Sig2Refused.Clear(); Sig2Special.Clear();
+            S2 = default; Sig2Refused.Clear(); Sig2Special.Clear(); midSig.Clear(); MC = default; MapCtlLog.Clear();
             foreach (var t in map.tagged)
             {
                 if (t.kind != 4 || t.edge < 0 || t.edge >= map.edges.Length) continue;
@@ -277,11 +277,11 @@ namespace PSXRacing.City
                 }
                 // nothing ahead in reach: the junction just behind it, as the rule was
                 if (Mathf.Min(d0, d1) <= SignalSnapM && Degree(map, near) >= 3) { sig[near] = true; S2.rowsBehind++; }
-                else S2.rowsNone++;
+                else if (!MapCtlMark(map, t, e, dir, sig)) S2.rowsNone++;   // DOT-3 (PSX_CITY_MAPCTL=1): further, or where the map puts it
             }
             if (map.nodeControl != null)
                 for (int i = 0; i < nn; i++) if (map.nodeControl[i] == 4 && !special[i]) sig[i] = true;
-            for (int i = 0; i < nn; i++) if (sig[i] && Degree(map, i) < 3) sig[i] = false;
+            for (int i = 0; i < nn; i++) if (sig[i] && Degree(map, i) < 3 && !IsMidSignalNode(i)) sig[i] = false;
             var old = new bool[nn];
             MarkSignalsOld(map, old);
             for (int i = 0; i < nn; i++) fresh[i] = sig[i] && !old[i];

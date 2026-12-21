@@ -2715,7 +2715,7 @@ namespace PSXRacing.City
             if (!e.hasLset) return tex;
             var pr = RoadProfiles.All[e.profile];
             RoadProfiles.DefaultSplit(pr, out int dF, out int dB, out int dC);
-            bool marked = (e.lsFlags & 1) != 0;
+            bool marked = CityMeshes.LfMarked(e, (e.lsFlags & 1) != 0);   // (LINEFIX-1221: one marking from junction to junction)
             if (marked && e.lsNF == dF && e.lsNB == dB && e.lsCentre == dC) return tex;
             int key = (e.profile << 24) | (e.lsNF << 16) | (e.lsNB << 8) | (e.lsCentre << 1) | (marked ? 1 : 0);
             edgeLayouts ??= new Dictionary<int, Layout>();

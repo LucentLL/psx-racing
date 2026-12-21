@@ -206,6 +206,15 @@ namespace PSXRacing
         /// <summary>R1a: the drawn water plane (DamageLedger's WATER test).</summary>
         public float SeaY => seaY;
 
+        /// <summary>(water-1221) Is the car's origin more than <paramref name="depth"/> under ANY drawn water - the
+        /// sea plane as before, and with LAB "waterphys" every lake, river, creek and pond (WaterBodies)?</summary>
+        public bool UnderWater(float depth)
+        {
+            float y = transform.position.y;
+            if (y < seaY - depth) return true;
+            return WaterBodies.PhysicsOn && WaterBodies.SurfaceAt(transform.position, out float wy) && y < wy - depth;
+        }
+
         void Awake()
         {
             if (car == null) car = GetComponent<CarController>();
@@ -283,7 +292,7 @@ namespace PSXRacing
             if (watching && CareerDrive.Strict)
             {
                 if (gone && strict)
-                    strandedBy = transform.position.y < seaY - SeaDepthM ? StrandWater : StrandFell;
+                    strandedBy = UnderWater(SeaDepthM) ? StrandWater : StrandFell;
                 else if (strandedBy >= StrandWater && sinceRoadContact <= 0f &&
                          Vector3.Dot(transform.up, Vector3.up) >= 0.25f)
                     strandedBy = StrandNone;
@@ -480,7 +489,7 @@ namespace PSXRacing
         bool LeftTheRoad()
         {
             float y = transform.position.y;
-            if (y < floorY || y < seaY - SeaDepthM) return true;
+            if (y < floorY || UnderWater(SeaDepthM)) return true;
             // FREE ROAM (owner, 2026-12-19, slide 5): only a car that is truly LOST - under the world's floor, in the
             // sea, or falling with nothing at all beneath it. Wherever it can stand, it stays: the grass down the bank
             // from Beatties Ford Road to the railway is somewhere to drive, not "fallen below the road".

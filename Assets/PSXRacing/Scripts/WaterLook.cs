@@ -57,7 +57,24 @@ namespace PSXRacing
         /// sandbars (the water sheet's frames), so a scene with an ocean-swell
         /// sea keeps the old water until that is fixed. Lakes, rivers and the
         /// city take the HD water.</summary>
-        public static readonly bool SeaOn = System.Environment.GetEnvironmentVariable("PSX_WATER_HD_SEA") == "1";
+        /// (water-1221: a live LAB row, "seahd"; the environment still sets its start.)
+        public static bool SeaOn = EnvBool("PSX_WATER_HD_SEA", SeaDefault);
+        /// <summary>The "seahd" row's default (water-1221).</summary>
+        public const bool SeaDefault = false;
+
+        /// <summary>LAB "river2" (water-1221; the owner: "the new water assets are only used on Lake Lure, but not the
+        /// river next to the road in Bat Cave/Chimney Rock"): a river's white water broken into streaks and patches
+        /// that run down the flow behind the rocks and riffles, the channel between them clear (PSXWaterHD.cginc,
+        /// _PSXWaterRiver2). OLD: the mesh's white water as one sheet across the rapids. PSX_WATER_RIVER2=0 / =1.</summary>
+        public static bool River2 = EnvBool("PSX_WATER_RIVER2", River2Default);
+        public const bool River2Default = true;
+        static readonly int River2Id = Shader.PropertyToID("_PSXWaterRiver2");
+
+        static bool EnvBool(string name, bool dflt)
+        {
+            string s = System.Environment.GetEnvironmentVariable(name);
+            return s == "1" ? true : s == "0" ? false : dflt;
+        }
 
         /// <summary>The environment's word, if it says one: 1 = HD, 0 = the old
         /// water, null = the row decides (tools and the owner's .cmd set it).</summary>
@@ -350,6 +367,7 @@ namespace PSXRacing
             Vector2 dir = speed > 1e-3f ? wind / speed : new Vector2(0.8f, 0.6f);
             Shader.SetGlobalVector(WindId, new Vector4(dir.x, dir.y, speed, clear));
             Shader.SetGlobalFloat(RainId, rain);
+            Shader.SetGlobalFloat(River2Id, River2 ? 1f : 0f);
         }
 
         static long memoKey = long.MinValue;
