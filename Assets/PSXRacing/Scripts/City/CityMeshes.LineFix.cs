@@ -29,14 +29,14 @@ namespace PSXRacing.City
         /// an open edge is split at a vertex lying on it within 3 mm) WITHOUT the one-surface texture change: no mapping,
         /// no paint, no height moves (beyond the weld's 0.5 mm / 5 mm tolerance). PSX_CITY_LINEFIX_WELD=0: not this part.</summary>
         public static bool LineFixWeldOn => LineFixOn && lineFixWeldEnv;
-        static readonly bool lineFixWeldEnv = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEFIX_WELD") != "0";
+        public static bool lineFixWeldEnv = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEFIX_WELD") != "0";
         /// <summary>3. OVERLAPS (census class b): every column span reached 2 mm past both of its sections and every cut dash
         /// 2 mm under the strips beside it (ColumnOverlapM), so a T-vertex could not open a crack: two sheets lying over each
         /// other in a 4 mm band at every span end of a marked road, both tiles' at a tile border (the census read b at 42 %
         /// of tile borders, 63 % of joints). With the weld closing the T-vertices the laps go: every piece ends ON its
         /// section and its neighbour's edge. Paint moves 2 mm at most, along the road. PSX_CITY_LINEFIX_LAPS=1 keeps them.</summary>
         public static bool LineFixLapsOff => LineFixWeldOn && lineFixLapsEnv;
-        static readonly bool lineFixLapsEnv = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEFIX_LAPS") != "1";
+        public static bool lineFixLapsEnv = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEFIX_LAPS") != "1";
         /// <summary>Pavement bands re-mapped clear of paint since the editor started (tools).</summary>
         public static long LineFixBands;
 
@@ -89,7 +89,7 @@ namespace PSXRacing.City
         /// (their groups joined, within FanJoinMaxM of road like the junction joins): the age changes only where roads
         /// meet. PSX_CITY_LINEFIX_AGE=0: not this part.</summary>
         public static bool LineFixAgeOn => LineFixOn && lineFixAgeEnv;
-        static readonly bool lineFixAgeEnv = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEFIX_AGE") != "0";
+        public static bool lineFixAgeEnv = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEFIX_AGE") != "0";
         static Vector2[] lfSeed;
         /// <summary>Edges whose age seed the joint rule changed (the last map load).</summary>
         public static int LineFixAgeEdges { get; private set; }
