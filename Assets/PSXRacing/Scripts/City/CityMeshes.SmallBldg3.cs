@@ -168,5 +168,38 @@ namespace PSXRacing.City
             }
             tm.houseSeats.Add(new HouseSeat { kind = 3, c = c, u = rgt, hu = hu, hv = hv, y0 = y0, floor = floor });
         }
+
+        /// <summary>The pictures' helper: the strip centre (EmitFootprint's covShop: a shop outside the core, its plain
+        /// shopfront on one wall) with the longest front within <paramref name="r"/> m of <paramref name="p"/>, not
+        /// one of <paramref name="used"/>: that front's ends (left to right seen from outside) and its normal.</summary>
+        public static bool Sb3StripNear(CityMap map, Vector2 p, float r, System.Collections.Generic.HashSet<int> used, out int best, out Vector2 fa, out Vector2 fc, out Vector2 fn)
+        {
+            best = -1; fa = fc = fn = Vector2.zero; float bestL = 15f;
+            for (int i = 0; i < map.footprints.Length; i++)
+            {
+                var f = map.footprints[i];
+                if (f == null || f.style != 4 || f.hidden || f.part || f.replaced || f.pts == null || f.pts.Length < 3 || used.Contains(i)) continue;
+                if ((f.centre - p).sqrMagnitude > r * r || f.h <= ShopFloorH + 1.5f) continue;
+                if (map.footprintBounds.Contains(f.centre) && !LrIs(i, LcStrip)) continue;
+                int rei = -1; float rs = 0f;
+                bool byLot = NearestLotPoint(map, f.centre, 90f, out Vector2 lotQ);
+                if (!byLot && !map.NearestRoadPoint(f.centre, 70f, true, out rei, out rs, out _)) continue;
+                Vector2 toRoad = ((byLot ? lotQ : map.edges[rei].PointAt(rs)) - f.centre).normalized;
+                float bestDot = 0.5f; int wall = -1; int n0 = f.pts.Length;
+                for (int k = 0; k < n0; k++)
+                {
+                    Vector2 d = f.pts[(k + 1) % n0] - f.pts[k];
+                    if (d.sqrMagnitude < 4f) continue;
+                    float dt = Vector2.Dot(new Vector2(d.y, -d.x).normalized, toRoad);
+                    if (dt > bestDot) { bestDot = dt; wall = k; }
+                }
+                if (wall < 0) continue;
+                Vector2 a = f.pts[wall], c = f.pts[(wall + 1) % n0];
+                float len = Vector2.Distance(a, c);
+                if (len <= bestL) continue;
+                bestL = len; best = i; fa = a; fc = c; fn = new Vector2(c.y - a.y, a.x - c.x) / len;
+            }
+            return best >= 0;
+        }
     }
 }

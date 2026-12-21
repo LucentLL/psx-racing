@@ -66,6 +66,39 @@ namespace PSXRacing.EditorTools
                 n += HmShoot(cam, sun, "hm_" + p[0], poses, new[] { "noon", "night" }, tiers, tag, log);
                 world.DropAll();
             }
+            // PSX_HM_STRIP = "id|lat|lon|radius;..." (round 5) - the strip centre with the longest front near the point:
+            // "lot" a driver's eye in its car park 15 m off the fronts looking along them, "nose" parked nose-in 6.5 m
+            // off, "street" on the nearest street within 120 m
+            spec = System.Environment.GetEnvironmentVariable("PSX_HM_STRIP") ?? "";
+            var usedFp = new HashSet<int>();
+            foreach (var item in spec.Split(';'))
+            {
+                var p = item.Split('|');
+                if (p.Length < 4) continue;
+                if (!CityMeshes.Sb3StripNear(map, LL(double.Parse(p[1], I), double.Parse(p[2], I)), float.Parse(p[3], I), usedFp, out int fi, out var fa, out var fc, out var fn))
+                { log.Append($"{p[0]}: no strip centre\n"); continue; }
+                usedFp.Add(fi);
+                float len = Vector2.Distance(fa, fc); Vector2 dir = (fc - fa) / len, mid = (fa + fc) * 0.5f;
+                Vector3 At(Vector2 q, float up) => new Vector3(q.x, CityElevation.GroundY(map, q.x, q.y) + up, q.y);
+                Vector2 q1 = mid - dir * Mathf.Min(len * 0.35f, 16f) + fn * 15f, q2 = mid + dir * 3f + fn * 6.5f;
+                Vector3 e1 = At(q1, 1.2f), e2 = At(q2, 1.2f);
+                world.EnsureRing(At(mid, 0f), 1);
+                var poses = new List<(string name, Vector3 eye, Quaternion r)>
+                {
+                    ("lot", e1, Quaternion.LookRotation(At(mid + dir * 4f, 2.4f) - e1)),
+                    ("nose", e2, Quaternion.LookRotation(At(mid - dir * 1.5f, 1.9f) - e2)),
+                };
+                string street = "none within 120 m";
+                if (map.NearestRoadPoint(mid + fn * 8f, 120f, true, out int ei, out float s, out _))
+                {
+                    var e = map.edges[ei]; Vector2 q = e.PointAt(s);
+                    Vector3 eye = new Vector3(q.x, e.YAt(s) + 1.2f, q.y);
+                    if (Vector2.Dot(q - mid, fn) > 4f) { poses.Add(("street", eye, Quaternion.LookRotation(At(mid, 2.5f) - eye))); street = $"'{e.name}' {Vector2.Distance(q, mid):0} m"; }
+                }
+                log.Append(string.Format(I, "{0}: strip footprint {1} front {2:0} m at ({3:0.0}, {4:0.0}) {5}; street {6}\n", p[0], fi, len, mid.x, mid.y, LatLonOf(mid.x, mid.y), street));
+                n += HmShoot(cam, sun, "hm_" + p[0], poses, new[] { "noon", "night" }, tiers, tag, log);
+                world.DropAll();
+            }
             if (System.Environment.GetEnvironmentVariable("PSX_SB2_TIME") == "1") Sb2Timing(cam, sun, world, map, log);
             return n;
         }
