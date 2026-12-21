@@ -73,9 +73,13 @@ namespace PSXRacing.City
                 // (PATCH-1) PSX_CITY_SURVEYPATCH: a junction whose surveyed pavement is usable is that pavement (any kind)
                 if (SurveyPatchOn && JunctionSurfaces.AtNode(n) == null && map.nodeEdges[n] != null && map.nodeEdges[n].Count >= 3)
                 {
+                    // (PATCH-4) a cluster is solved once, at its lowest node (its members are in that patch)
+                    var spCl = t.ClusterOfNode(n); bool spOwner = true; if (spCl != null) foreach (int m in spCl.nodes) if (m < n) spOwner = false;
+                    if (!spOwner) { if (at.ContainsKey(n)) continue; goto spDone; }
                     var sp = !SpSolveFromSurvey && SpPlanPresent() ? SpFromPlan(map, n) : SpTry(map, t, n);
-                    if (sp != null) { got.Add(sp); at[n] = sp; continue; }
+                    if (sp != null) { got.Add(sp); foreach (int m in sp.nodes) at[m] = sp; continue; }
                 }
+                spDone:
                 if (!JOutlineOn) continue;
                 string kind = JoKind(map, n);
                 if (kind == null) continue;
@@ -93,7 +97,7 @@ namespace PSXRacing.City
             foreach (var b in got)
                 foreach (var kv in b.rowOf)
                 {
-                    var e = map.edges[kv.Key]; int far = e.a == b.ownerNode ? e.b : e.a;
+                    var e = map.edges[kv.Key]; int far = b.nodes.Contains(e.a) ? e.b : e.a;
                     float other = at.TryGetValue(far, out var ob) && ob.rowOf.TryGetValue(e.index, out float ro) ? ro : t.TrimAt(e, far);
                     // the later node falls back (deterministic)
                     if (kv.Value + other > e.length - 0.5f) drop.Add(ob != null && ob.ownerNode > b.ownerNode ? ob : b);
