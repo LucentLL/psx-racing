@@ -450,6 +450,30 @@ namespace PSXRacing
                 look = "Mountain stages, spring to fall: every tree takes the same sun and shade (no neon tree beside a dull one), October colours muted gold, russet, burgundy and some green, the same near, far and on the mountains, and the far mountains stand full of trees to the skyline. OLD: each pack its own brightness, the mountains smooth.",
                 env = new[] { "PSX_FOLIAGELOOK" }, members = new[] { "FoliageLook.On" },
             });
+            // eyes 12-21 (owner PC128 slides 2 and 13): the city's HD asphalt on every other road (TextureHD.TrackRoads)
+            Register(new LabRow
+            {
+                id = "trackroadhd", group = LabGroup.World, name = "MOUNTAIN ROADS: HD ASPHALT", pcOnly = true, when = LabWhen.Now,
+                def = () => false,
+                look = "Lake Lure, Bat Cave, The Chimney, the Parkway, the beach, the circuits: the road has real asphalt grain under your car, as Charlotte's streets have. OLD: a camouflage of small square blocks.",
+                env = new[] { "PSX_TRACKROADHD" }, members = new[] { "TextureHD.TrackRoads" },
+            });
+            // eyes 12-21: the white blobs over the road ahead (VolumetricClouds.FineEdges, PSXVolClouds.cginc VolFine)
+            Register(new LabRow
+            {
+                id = "cloudedge", group = LabGroup.World, name = "CLOUDS: REAL EDGES", when = LabWhen.Now, pcOnly = true,
+                def = () => false,
+                look = "Clear or partly cloudy, low over the road ahead: the heaps have a cauliflower edge and shaded billows. OLD: smooth white blobs with a soft rim.",
+                env = new[] { "PSX_CLOUDEDGE" }, members = new[] { "VolumetricClouds.FineEdges" },
+            });
+            // eyes 12-21: the same rule in Charlotte (FoliageLook.InCity)
+            Register(new LabRow
+            {
+                id = "foliagecity", group = LabGroup.World, name = "CITY TREES: ONE LIGHT", pcOnly = true, when = LabWhen.Now,
+                def = () => FoliageLook.InCityDefault,
+                look = "Charlotte, spring and summer, by day: no black pine beside a neon beech; every street tree takes the same sun and shade, as on the mountain stages. Fall, winter, snow and night unchanged. OLD: each tree sheet its own brightness.",
+                env = new[] { "PSX_FOLIAGECITY" }, members = new[] { "FoliageLook.InCity" },
+            });
             // far-1219 (12-19 slide 1): "Strange artifacts stretching across mountains in the distance" (FoliageLook.cs FarCrowns, PSX/Lit)
             Register(new LabRow
             {
@@ -890,6 +914,29 @@ namespace PSXRacing
                 look = "A car's paint in shade, indoors and in the menus: no dark speckle.",
                 env = new[] { "PSX_CARDOTS" }, members = new[] { "CarDots.On" },
                 apply = RemarkCarPaint,
+            });
+            // eyes 12-21: a car with no sun on it hung over lit asphalt (SunShadows.ContactShade, PSX/Shadow)
+            Register(new LabRow
+            {
+                id = "carcontact", group = LabGroup.Cars, name = "CARS: STAND ON THE ROAD", when = LabWhen.Now,
+                def = () => false,
+                look = "In shade, at dusk, in rain and at night, from behind: dark road under the car, soft at its edges, as in sun. OLD: lit asphalt under the bumper, the car hangs in the air.",
+                env = new[] { "PSX_CARCONTACT" }, members = new[] { "SunShadows.ContactShade" },
+            });
+            // eyes 12-21 (owner PC132 slide 15, cockpit at noon): the static on the mirrors, the visor, the arms, the door
+            Register(new LabRow
+            {
+                id = "cabindots", group = LabGroup.Cars, name = "COCKPIT: NO STATIC", when = LabWhen.Now, pcOnly = true,
+                def = () => false,
+                look = "Cockpit view by day: the mirrors' glass, the sun visor, the arms and the doors are clean. OLD: black and grey dots boil on them.",
+                env = new[] { "PSX_CABINDOTS" }, members = new[] { "CarDots.Cabin" },
+            });
+            Register(new LabRow
+            {
+                id = "mirrorsharp", group = LabGroup.Cars, name = "MIRRORS: SHARP", when = LabWhen.Now, pcOnly = true,
+                def = () => false,
+                look = "Cockpit view: the rear-view and door mirrors show the road behind in full detail. OLD: a third of the pixels, leaves as square blocks.",
+                env = new[] { "PSX_MIRRORSHARP" }, members = new[] { "DoorMirrors.Sharp" },
             });
             // cockpit-1219 (owner PC132 slide 15): an RHD cabin's knob icons and radio read right
             Register(new LabRow

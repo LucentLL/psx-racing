@@ -708,6 +708,7 @@ namespace PSXRacing
             {
                 mirrorMat = new Material(gaugeShader) { name = "Cockpit_Mirror", hideFlags = HideFlags.HideAndDontSave };
                 mirrorMat.SetFloat("_Mode", 1f);
+                CarDots.CabinMark(mirrorMat);
                 mr.sharedMaterial = mirrorMat;
             }
             for (int i = 0; i < 4; i++)
@@ -1334,6 +1335,7 @@ namespace PSXRacing
             ExtraViews.Report(true, doors != null && doors.SeenAny);
             if (mirrorMat == null) return;
             if (mirrorCam == null) EnsureMirrorCamera();
+            else if (mirrorRT != null && (mirrorRT.width > MirrorW) != DoorMirrors.SharpNow) MirrorPicture();   // (mirrorsharp, flipped live)
             // the player's rate (ViewRatePrefs), or AUTO: every MirrorEvery-th frame
             if (mirrorCam != null)
                 mirrorCam.enabled = ViewRatePrefs.Auto(ViewRatePrefs.View.RearMirror)
@@ -1408,7 +1410,6 @@ namespace PSXRacing
             // constantly overlapping layers"): at 16 bits a 0.3 m near plane
             // resolves half a metre at 100 m, and the road and the ground under
             // it traded places in black wedges every frame.
-            mirrorRT = new RenderTexture(MirrorW, MirrorH, 24) { name = "CockpitMirror", filterMode = FilterMode.Bilinear, antiAliasing = 1 };
             var go = new GameObject("CockpitMirrorCamera");
             if (!Application.isPlaying) go.hideFlags = HideFlags.DontSave;
             go.transform.SetParent(transform, false);
@@ -1418,7 +1419,7 @@ namespace PSXRacing
             // at the mirror, on the centreline, looking straight back.
             PlaceMirrorCamera();
             go.tag = "Untagged";
-            mirrorCam.targetTexture = mirrorRT;
+            MirrorPicture();
             mirrorCam.aspect = MirrorW / (float)MirrorH;
             mirrorCam.fieldOfView = MirrorVFov;
             mirrorCam.nearClipPlane = 0.3f;
@@ -1442,8 +1443,19 @@ namespace PSXRacing
             data.renderPostProcessing = false;
             data.renderShadows = false;
             data.antialiasing = UnityEngine.Rendering.Universal.AntialiasingMode.None;
-            mirrorMat.SetTexture("_FaceTex", mirrorRT);
             go.SetActive(shown);
+        }
+
+        /// <summary>The rear-view's picture at the size asked for now (DoorMirrors.Sharp, LAB "mirrorsharp"), in place of the
+        /// one it had: <see cref="MirrorW"/> x <see cref="MirrorH"/>, or three times that each way.</summary>
+        void MirrorPicture()
+        {
+            int k = DoorMirrors.SharpNow ? DoorMirrors.SharpTimes : 1;
+            var old = mirrorRT;
+            mirrorRT = new RenderTexture(MirrorW * k, MirrorH * k, 24) { name = "CockpitMirror", filterMode = FilterMode.Bilinear, antiAliasing = 1 };
+            mirrorCam.targetTexture = mirrorRT;
+            mirrorMat.SetTexture("_FaceTex", mirrorRT);
+            if (old != null) { old.Release(); if (Application.isPlaying) Destroy(old); else DestroyImmediate(old); }
         }
 
         void OnEnable()

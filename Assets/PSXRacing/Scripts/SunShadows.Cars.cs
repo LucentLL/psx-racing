@@ -100,6 +100,19 @@ namespace PSXRacing
             public int stamp;
         }
 
+        /// <summary>
+        /// (eyes 12-21, LAB "carcontact") THE SHADE UNDER A CAR WITH NO SUN: PSX/Shadow draws the body's footprint, dark, with a
+        /// soft edge, in place of the round mask nobody could see from behind. The same quad every car already has: no draw call
+        /// added. OLD until seen in the game. PSX_CARCONTACT=1 / 0.
+        /// </summary>
+        public static bool ContactShade { get => contactShade; set { contactShade = value; PushContact(); } }
+        static bool contactShade = System.Environment.GetEnvironmentVariable("PSX_CARCONTACT") == "1";
+        /// <summary>x how dark under the body, y the quad's size in footprints, z the share that goes in full sun.</summary>
+        public static Vector4 ContactLook = new Vector4(0.80f, 1.15f, 0.45f, 0f);
+        static readonly int ContactId = Shader.PropertyToID("_PSXCarContact");
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void PushContact() => Shader.SetGlobalVector(ContactId, contactShade ? ContactLook : Vector4.zero);
+
         static readonly Dictionary<Rigidbody, CarGroup> groupOf = new Dictionary<Rigidbody, CarGroup>();
         static readonly List<CarGroup> groups = new List<CarGroup>();
         static readonly List<CarGroup> chosen = new List<CarGroup>();
