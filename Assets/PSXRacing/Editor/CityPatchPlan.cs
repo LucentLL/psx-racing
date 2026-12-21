@@ -62,6 +62,7 @@ namespace PSXRacing.EditorTools
                                 if (d0 >= row - 0.05f) continue;
                                 if (mk.style == CityMeshes.MkGlyph) { string key = kd + " | " + (mk.what ?? "glyph"); glyph.TryGetValue(key, out int c); glyph[key] = c + (mk.pieces?.Count ?? 0); }
                                 else if (mk.style == CityMeshes.MkOff) { off.TryGetValue(kd, out int c); off[kd] = c + 1; }
+                                else { string key = kd + " | line mark style " + mk.style + " (" + System.Text.RegularExpressions.Regex.Replace(mk.what ?? "", @" of e\d+", "") + ")"; glyph.TryGetValue(key, out int c); glyph[key] = c + 1; }
                             }
                         foreach (var j in CitySignals.All(map, rule))
                             if (j.approaches != null)

@@ -73,7 +73,7 @@ namespace PSXRacing.City
                 // (PATCH-1) PSX_CITY_SURVEYPATCH: a junction whose surveyed pavement is usable is that pavement (any kind)
                 if (SurveyPatchOn && JunctionSurfaces.AtNode(n) == null && map.nodeEdges[n] != null && map.nodeEdges[n].Count >= 3)
                 {
-                    var sp = !SpSolveFromSurvey && SpPlanPresent() ? SpFromPlan(n) : SpTry(map, t, n);
+                    var sp = !SpSolveFromSurvey && SpPlanPresent() ? SpFromPlan(map, n) : SpTry(map, t, n);
                     if (sp != null) { got.Add(sp); at[n] = sp; continue; }
                 }
                 if (!JOutlineOn) continue;

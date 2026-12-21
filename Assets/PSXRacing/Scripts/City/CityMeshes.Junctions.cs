@@ -548,6 +548,9 @@ namespace PSXRacing.City
                     if (d < best) { best = d; if (best <= 0f) return 0f; }
                 }
             }
+            // (PATCH-2) a survey patch's own pavement (its outline): the poles and posts that stood in the old corner find
+            // their foot beyond the new edge by this same rule
+            if (SurveyPatchOn) best = Mathf.Min(best, SpPatchDistance(q, reach));
             return best;
         }
 

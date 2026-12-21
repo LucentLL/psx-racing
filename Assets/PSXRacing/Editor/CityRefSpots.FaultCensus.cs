@@ -685,7 +685,7 @@ namespace PSXRacing.EditorTools
                         // (ROADS-1B) a sheet that reaches 1 mm or more UNDER this edge is a lap (no crack to see through), not a seam:
                         // the 5 cm lattice cannot see a 2 mm lap, so the edge's own point 1 mm inside is tested against that sheet
                         if (!lapped && Mathf.Abs(dy) <= 0.01f && FcInTri(tOut, px - n.x * 0.001f, pz - n.y * 0.001f)) { lapped = true; fcLapReads++; }
-                        if (Mathf.Abs(dy) <= 0.01f) { if (!lapped) { seam2 += w; if (!wH) { wH = true; Where("h", px, pz); } } }
+                        if (Mathf.Abs(dy) <= 0.01f) { if (!lapped) { seam2 += w; if (!wH) { wH = true; Where("h", px, pz); } if (fcDump != null) fcDump.Append(string.Format(CultureInfo.InvariantCulture, "SEAM\t{0:0.000}\t{1:0.000}\tedge ({2:0.000},{3:0.000})-({4:0.000},{5:0.000}) slot {6} | other slot {7}\n", px + pl.p.x, pz + pl.p.y, A.x + pl.p.x, A.z + pl.p.y, B.x + pl.p.x, B.z + pl.p.y, t.slot, tOut.slot)); } }
                         else if (Mathf.Abs(dy) <= 0.30f) { step2 += w; if (!wS) { wS = true; Where("bs", px, pz); } }
                     }
                     if (found || lapped) continue;

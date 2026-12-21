@@ -62,6 +62,12 @@ namespace PSXRacing.EditorTools
                         {
                             log.AppendLine(string.Format(inv, "{0} {1} n{2}: {3}", pl.id, pl.kind, n, patched ? "PATCHED " + (CityMeshes.SpInfo.TryGetValue(n, out var inf) ? inf : "") : "old builder" + (b != null ? " (" + b.name + ")" : "") + (CityMeshes.SpWhy.TryGetValue(n, out var wy) ? ": " + wy : "")));
                             if (CityMeshes.SpDiag.TryGetValue(n, out var dg)) log.Append(dg);
+                            if (patched)
+                                foreach (var jn in CitySignals.All(map, world.NodeTrims))
+                                    if (jn.approaches != null)
+                                        foreach (var ap in jn.approaches)
+                                            if (ap.node == n && b.rowOf.TryGetValue(ap.edge, out float rw2))
+                                            { var ee = map.edges[ap.edge]; float dd = ee.a == n ? ap.sStop : ee.length - ap.sStop; log.AppendLine(string.Format(inv, "  bar e{0}: {1:0.0} m from the node, row {2:0.0} m, signal {3}, ctl {4} -> {5}", ap.edge, dd, rw2, jn.signal, ap.ctl, (jn.signal || ap.ctl == 2) ? (dd < rw2 ? "drawn on the patch" : "on its ribbon") : "no bar")); }
                             if (patched) { var poly = new List<Vector2>(); foreach (var q in b.res.outline) poly.Add(q + b.origin); polyOf[n] = poly; }
                         }
                         // the arms: out direction, a lane point 32 m / 35 m out (the inbound lane's side)

@@ -315,6 +315,9 @@ namespace PSXRacing.City
                     shared[i] = valid >= 4 && valid2 >= 4 && (parted == 0 || parted2 == 0);
                 }
             for (int i = 0; i < na; i++) if (shared[i] && shared[(i + 1) % na]) { why = "three arms share one pavement inside the disc"; return null; }
+            // (PATCH-2) a divided road's two one-way carriageways are not a fork sharing its pavement: their median and lanes are the
+            // map's (n1555, n8338, n11932, n762 grew game pavement the survey lacks): the node stays on the old builder
+            for (int i = 0; i < na; i++) if (shared[i] && map.edges[arms[i].id].oneway && map.edges[arms[(i + 1) % na].id].oneway) { why = "a divided road's two carriageways share the pavement inside the disc"; return null; }
             for (int i = 0; i < na; i++) System.Array.Clear(clr[i], 0, clr[i].Length);
             var rowK = new int[na]; var nbL = new int[na]; var nbR = new int[na];
             var info = new System.Text.StringBuilder();
@@ -422,7 +425,7 @@ namespace PSXRacing.City
                 {
                     float d0 = atA ? Mathf.Min(mk.s0, mk.s1) : e.length - Mathf.Max(mk.s0, mk.s1);
                     if (d0 >= row - 0.05f) continue;
-                    if (mk.style == MkOff) continue;
+                    if (mk.style == MkOff || mk.style == MkLS || mk.style == MkDW || mk.style == MkYS) continue;   // drawn on the patch (SpMarkLines)
                     if (mk.style == MkGlyph)
                     {
                         bool okG = mk.pieces != null; if (okG) foreach (var pc in mk.pieces) okG &= pc != null && (pc.Length == 3 || pc.Length == 4);
@@ -607,6 +610,8 @@ namespace PSXRacing.City
                         float s = sRow + dirS * len * q / steps;
                         var t = e.TangentAt(s); var lft = new Vector2(-t.y, t.x);
                         var p = e.PointAt(s) + lft * la.lat;
+                        // never into another arm's carriageway (a line runs on only over its own road)
+                        if (q > 0 && SpInOtherArm(map, js, a.id, p)) break;
                         var cq = new Vector2(p.x - origin.x, p.y - origin.z);
                         var nl = dirS > 0f ? lft : -lft;
                         float v = (e.vOff + e.vDir * s) / RoadVTile;
@@ -617,6 +622,85 @@ namespace PSXRacing.City
                     throughStrips.Add(st); SpCarried++;
                 }
             }
+        }
+        /// <summary>(PATCH-2) THE LINE MARKS INSIDE A PATCH, at their own place: a turn-only / lane-use line drawn solid (MkLS),
+        /// a forced-solid yellow (MkYS), a dotted extension or a dotted mouth (MkDW: 0.9144 m dots every 3.6576 m, 0.2 m wide,
+        /// the colour of the line it extends) - on the line's own lateral (LineModel.LinesAt, line k) over the mark's span
+        /// between the node and the row, cut into the patch.</summary>
+        static readonly List<LineModel.LineAt> spMk = new List<LineModel.LineAt>(12);
+        public static int SpMarkStrips;
+        static void SpMarkLines(CityMap map, Trims trims, JunctionSurfaces.Built js, Vector3 origin)
+        {
+            if (!MarksOn) return;
+            int n = js.ownerNode;
+            foreach (var kv in js.rowOf)
+            {
+                var e = map.edges[kv.Key]; bool atA = e.a == n;
+                float lo = atA ? 0f : e.length - kv.Value, hi = atA ? kv.Value : e.length;
+                var ms = MarksOf(e.index); if (ms == null) continue;
+                var lay = LineModel.LayoutOf(e);
+                foreach (var mk in ms)
+                {
+                    if (mk.style != MkLS && mk.style != MkDW && mk.style != MkYS) continue;
+                    float s0 = Mathf.Max(lo, Mathf.Min(mk.s0, mk.s1)), s1 = Mathf.Min(hi, Mathf.Max(mk.s0, mk.s1));
+                    if (s1 - s0 < 0.2f || mk.k < 0 || mk.k >= lay.kind.Length) continue;
+                    byte lk = lay.kind[mk.k];
+                    bool yellow = mk.style == MkYS || ((lk == LineModel.KYellow || lk == LineModel.KYellowDash) && mk.style == MkDW) || (mk.style == MkLS && (lk == LineModel.KYellow || lk == LineModel.KYellowDash));
+                    RsPaintU(e, yellow, out int slot, out float uR, out float uL);
+                    float half = mk.style == MkDW ? 0.10f : lay.half;
+                    var st = throughPool.Count > 0 ? throughPool.Pop() : new ThroughStrip();
+                    st.half = half; st.slot = slot; st.uR = uR; st.uL = uL;
+                    st.x0 = st.z0 = float.MaxValue; st.x1 = st.z1 = float.MinValue;
+                    int steps = Mathf.Max(1, Mathf.CeilToInt((s1 - s0) / 0.25f));
+                    for (int q = 0; q <= steps; q++)
+                    {
+                        float s = Mathf.Lerp(s0, s1, (float)q / steps);
+                        LineModel.LinesAt(e, s, spMk); float lat = float.NaN; foreach (var l in spMk) if (l.k == mk.k) lat = l.lat;
+                        if (float.IsNaN(lat)) { if (st.c.Count >= 2) break; st.c.Clear(); st.n.Clear(); st.v.Clear(); st.paint.Clear(); continue; }
+                        var t = e.TangentAt(s); var lft = new Vector2(-t.y, t.x);
+                        var p = e.PointAt(s) + lft * lat; var cq = new Vector2(p.x - origin.x, p.y - origin.z);
+                        if (st.c.Count > 0) st.paint.Add(mk.style != MkDW || Mathf.Repeat(s - 0.125f - mk.s0, 3.6576f) < 0.9144f);
+                        st.c.Add(cq); st.n.Add(lft); st.v.Add(0f);
+                        st.x0 = Mathf.Min(st.x0, cq.x - half); st.x1 = Mathf.Max(st.x1, cq.x + half); st.z0 = Mathf.Min(st.z0, cq.y - half); st.z1 = Mathf.Max(st.z1, cq.y + half);
+                    }
+                    if (st.c.Count >= 2) { throughStrips.Add(st); SpMarkStrips++; } else { st.c.Clear(); st.n.Clear(); st.v.Clear(); st.paint.Clear(); throughPool.Push(st); }
+                }
+            }
+        }
+        /// <summary>0 inside a survey patch's outline, else the distance to the nearest (looked for within reach; past it reach + 1).</summary>
+        public static float SpPatchDistance(Vector2 q, float reach)
+        {
+            float best = reach + 1f;
+            foreach (var b in JunctionSurfaces.All)
+            {
+                if (!b.survey || !b.Solved) continue;
+                var p = q - b.origin;
+                if (p.x < b.min.x - reach || p.x > b.max.x + reach || p.y < b.min.y - reach || p.y > b.max.y + reach) continue;
+                var o = b.res.outline;
+                if (JunctionOutline.InPoly(o, p)) return 0f;
+                for (int i = 0; i < o.Count; i++)
+                {
+                    var a = o[i]; var ab = o[(i + 1) % o.Count] - a; float l2 = ab.sqrMagnitude;
+                    float t = l2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(p - a, ab) / l2) : 0f;
+                    best = Mathf.Min(best, (a + ab * t - p).magnitude);
+                }
+            }
+            return best;
+        }
+        /// <summary>Does p lie on another arm's carriageway (within its ribbon's half width of its line, near the node)?</summary>
+        static bool SpInOtherArm(CityMap map, JunctionSurfaces.Built js, int self, Vector2 p)
+        {
+            foreach (var a in js.res.arms)
+            {
+                if (a.id == self) continue;
+                var e = map.edges[a.id];
+                CityElevation.ProjectOn(e, p, out float s);
+                var q = e.PointAt(s); var t = e.TangentAt(s); var lft = new Vector2(-t.y, t.x);
+                float lat = Vector2.Dot(p - q, lft); LineModel.Extents(e, s, out float eM, out float eP);
+                float along = Vector2.Dot(p - q, t);
+                if (Mathf.Abs(along) < 0.5f && lat < eP - 0.1f && lat > -eM + 0.1f) return true;
+            }
+            return false;
         }
         /// <summary>A line (layout index k) is switched off there by a mark (MkOff: a crosswalk's span, a mouth).</summary>
         static bool SpLineOff(CityMap.Edge e, int k, float s)
@@ -722,24 +806,29 @@ namespace PSXRacing.City
         // ------------------------------------------------------------------ (PATCH-2) THE PATCH PLAN
         static bool spPlanTried; static Dictionary<int, JunctionSurfaces.Built> spPlan; static readonly Dictionary<int, long[]> spPlanOpen = new Dictionary<int, long[]>(); static readonly Dictionary<int, string> spPlanInfo = new Dictionary<int, string>(); public static double SpPlanLoadMs; public static int SpPlanCount;
         public static string SpPlanNote = "";
-        static bool SpPlanPresent() { SpPlanEnsure(); return spPlan != null; }
-        public static void SpPlanReset() { spPlanTried = false; spPlan = null; }
+        static byte[] spPlanBytes; static bool spBytesTried;
+        /// <summary>Is the plan staged (the file only: no parse, no map - safe while the map itself loads).</summary>
+        static bool SpPlanPresent()
+        {
+            if (!spBytesTried) { spBytesTried = true; var ta = Resources.Load<TextAsset>(SpPlanRes); spPlanBytes = ta != null ? ta.bytes : null; if (spPlanBytes == null) SpPlanNote = "no plan"; }
+            return spPlanBytes != null && (!spPlanTried || spPlan != null);
+        }
+        public static void SpPlanReset() { spPlanTried = false; spPlan = null; spBytesTried = false; spPlanBytes = null; }
         const string SpPlanRes = "charlotte_patchplan";
-        static void SpPlanEnsure()
+        static void SpPlanEnsure(CityMap map)
         {
             if (spPlanTried) return;
             spPlanTried = true;
-            var ta = Resources.Load<TextAsset>(SpPlanRes);
-            if (ta == null) { SpPlanNote = "no plan"; return; }
+            if (!SpPlanPresent()) return;
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            try { spPlan = SpPlanRead(ta.bytes, CityMap.Get()); }
+            try { spPlan = SpPlanRead(spPlanBytes, map); }
             catch (System.Exception ex) { spPlan = null; SpPlanNote = "unreadable: " + ex.Message; Debug.LogWarning("[SurveyPatch] charlotte_patchplan.bytes unreadable (" + ex.Message + "): no patches"); }
             SpPlanLoadMs = sw.Elapsed.TotalMilliseconds;
             if (spPlan != null) { SpPlanCount = spPlan.Count; SpPlanNote = $"{spPlan.Count} patches"; Debug.Log($"[SurveyPatch] patch plan loaded: {spPlan.Count} patched junctions in {SpPlanLoadMs:0} ms (Resources/charlotte_patchplan.bytes)"); }
         }
-        static JunctionSurfaces.Built SpFromPlan(int n)
+        static JunctionSurfaces.Built SpFromPlan(CityMap map, int n)
         {
-            SpPlanEnsure();
+            SpPlanEnsure(map);
             if (spPlan == null || !spPlan.TryGetValue(n, out var b)) return null;
             SpTaken[SpK(b.surveyKind)]++;
             if (spPlanOpen.TryGetValue(n, out var op)) foreach (long k in op) SpOpenPairs.Add(k);
