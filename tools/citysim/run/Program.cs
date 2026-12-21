@@ -16,6 +16,8 @@ namespace CitySim
 
         static int Main(string[] a)
         {
+            // (the machine is shared: a run never takes a core from a bake or an editor)
+            try { using (var me = Process.GetCurrentProcess()) me.PriorityClass = ProcessPriorityClass.BelowNormal; } catch (Exception) { }
             string cmd = a.Length > 0 ? a[0] : "help";
             for (int i = 1; i < a.Length; i++) if (a[i].StartsWith("-")) { var k = a[i].TrimStart('-'); opt[k] = i + 1 < a.Length && !(a[i + 1].StartsWith("-") && !char.IsDigit(a[i + 1], Math.Min(1, a[i + 1].Length - 1))) ? a[++i] : "1"; }
             // the assemblies nobody ships beside the program: Unity's managed ones, and the sandbox's packages

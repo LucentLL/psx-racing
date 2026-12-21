@@ -8,6 +8,10 @@ param(
     [switch]$Force
 )
 $ErrorActionPreference = "Stop"
+# (the machine is shared: the compiler runs below normal priority - a child takes it from this shell - and on 6 cores at most)
+$me = [Diagnostics.Process]::GetCurrentProcess(); $myPri = $me.PriorityClass; $myCount = $env:DOTNET_PROCESSOR_COUNT
+try {
+$me.PriorityClass = "BelowNormal"; if (-not $myCount) { $env:DOTNET_PROCESSOR_COUNT = "6" }
 $D = Join-Path $Editor "Data"
 $dotnet = Join-Path $D "DotNetSdk\dotnet.exe"
 $csc = (Get-ChildItem (Join-Path $D "DotNetSdk\sdk") -Recurse -Filter csc.dll | Where-Object { $_.FullName -like "*Roslyn\bincore*" } | Select-Object -First 1).FullName
@@ -86,3 +90,5 @@ if (-not (Test-Fresh $exe $kx)) {
     '{ "runtimeOptions": { "tfm": "net8.0", "framework": { "name": "Microsoft.NETCore.App", "version": "8.0.0" }, "configProperties": { "System.GC.Server": false, "System.GC.Concurrent": false, "System.Runtime.TieredPGO": false } } }' | Set-Content (Join-Path $Out "citysim.runtimeconfig.json") -Encoding ascii
 }
 Write-Host ("  build ready in {0:0.0} s{1}" -f $swAll.Elapsed.TotalSeconds, $(if ($gameNew) { " (the game was compiled again)" } else { "" }))
+}
+finally { $me.PriorityClass = $myPri; $env:DOTNET_PROCESSOR_COUNT = $myCount }
