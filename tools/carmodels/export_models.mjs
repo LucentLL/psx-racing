@@ -413,19 +413,25 @@ const MODELS = [
   { key: 'coupe_88', obj: `${here}/converted/coupe_88_v07/coupe_88_v07.obj`,
     tex: `${here}/converted/coupe_88_v07`, skins: /^coupe_88_green_512x256$/,
     gt4LengthM: 4.470, parts: ['Body', 'MirrorGlass_L', 'MirrorGlass_R'], cover: /glazing/i },
-  { key: 'rotary_coupe_87', obj: `${here}/converted/rotary_coupe_87_v03/rotary_coupe_87_v03.obj`,
-    lampsUp: `${here}/converted/rotary_coupe_87_v03/rotary_coupe_87_v03_up.obj`,
-    tex: `${here}/converted/rotary_coupe_87_v03`, skins: /^rotary_coupe_87_bronze_512x256$/,
-    gt4LengthM: 4.310, parts: ['Body', 'MirrorGlass_L', 'MirrorGlass_R'] },
+  // 2026-12-21 (cars-1221): FC_1987_Bronze_HD_v06 closed / raised (body 11,036 / 11,616 with mirrors, wipers, rear
+  // clusters, position lenses; every non-wheel object kept); cast 16 in rims + 205 tyres are separate modules ->
+  // wheelsheet.py, textures/wheel.png. converted/rotary_coupe_87_v06 (v03 folder kept).
+  { key: 'rotary_coupe_87', obj: `${here}/converted/rotary_coupe_87_v06/rotary_coupe_87_v06.obj`,
+    lampsUp: `${here}/converted/rotary_coupe_87_v06/rotary_coupe_87_v06_up.obj`,
+    tex: `${here}/converted/rotary_coupe_87_v06`, skins: /^rotary_coupe_87_bronze_512x256$/,
+    gt4LengthM: 4.310 },
   { key: 'lux_coupe_97', obj: `${here}/converted/lux_coupe_97_v03/lux_coupe_97_v03.obj`,
     tex: `${here}/converted/lux_coupe_97_v03`, skins: /^lux_coupe_97_garnet_512x256$/,
     gt4LengthM: 4.900,
     parts: ['Body', 'Cabin', 'MirrorGlass_L', 'MirrorGlass_R', 'Window_Backlight', 'Window_Door_L', 'Window_Door_R',
             'Window_Quarter_L', 'Window_Quarter_R', 'Window_Sunroof', 'Window_Windscreen'],
     uvPin: { objects: ['Window_Backlight', 'Window_Sunroof'], from: 'Window_Quarter_L' } },
-  { key: 'gt_liftback_88', obj: `${here}/converted/gt_liftback_88_v03/gt_liftback_88_v03_up.obj`,
-    tex: `${here}/converted/gt_liftback_88_v03`, skins: /^gt_liftback_88_black_512x256$/,
-    gt4LengthM: 4.620, parts: ['Body', 'MirrorGlass_L', 'MirrorGlass_R'] },
+  // 2026-12-21 (cars-1221): MA70_TurboA_HD_v05 (still headlights-up only; body 14,156 + mirrors + wipers; the two
+  // sealed-beam outer glasses go to the covers by dropMtl); rims + tyres -> wheelsheet.py, textures/wheel.png.
+  // v06 was still being written (no README / checksums) and is not taken. converted/gt_liftback_88_v05.
+  { key: 'gt_liftback_88', obj: `${here}/converted/gt_liftback_88_v05/gt_liftback_88_v05_up.obj`,
+    tex: `${here}/converted/gt_liftback_88_v05`, skins: /^gt_liftback_88_black_512x256$/,
+    gt4LengthM: 4.620, dropMtl: /sealed-beam_outer_glass/ },
   // 2026-12-17 (cars-props-1217 r2): Camaro67_SS350_HD_v04 (14,930 body + steel rims / tyres on textures/wheel.png); the
   // 512 sheet's alpha (the material class) comes from its matmask: the delivered colour alpha is surface data.
   { key: 'pony_coupe_67', obj: `${here}/converted/pony_coupe_67_v04/pony_coupe_67_v04.obj`,
@@ -541,10 +547,13 @@ const MODELS = [
   // wb 2.670, tracks 1.554/1.534, tyres 652 mm (the real 6th-gen coupe); scaled, as v09
   // was, to the row's 4.680 m. Mirrors are separate (MirrorHousing_L/R); the clear
   // Headlight_Lens objects (Accord_Clear_Cover) are left out of `parts`: they go to the covers.
-  { key: 'coupe_03', obj: `${here}/converted/coupe_03_v18/coupe_03_v18.obj`,
-    tex: `${here}/converted/coupe_03_v18`, skins: /^coupe_03_512x256$/, gt4LengthM: 4.680,
-    parts: ['Body', 'MirrorHousing_L', 'MirrorHousing_R', 'MirrorGlass_L', 'MirrorGlass_R',
-            'Inner_Reflector_L', 'Inner_Reflector_R', 'LowBeam_Reflector_L', 'LowBeam_Reflector_R'] },
+  // 2026-12-21 (cars-1221): Accord_Coupe_HD_v23 (body + fittings 11,999: markers, fender inserts, door pulls, fuel
+  // flap and parked wipers now kept too; the two Accord_Clear_Cover headlamp covers go to the covers by dropMtl).
+  // Its 680 rim + 320 tyre per corner are painted off the BODY atlas, so conv2 merged Rim_XX + Tire_XX into
+  // Wheel_XX (UVs untouched, no wheel sheet), as v18's wheels were. converted/coupe_03_v23 (v18 folder kept).
+  { key: 'coupe_03', obj: `${here}/converted/coupe_03_v23/coupe_03_v23.obj`,
+    tex: `${here}/converted/coupe_03_v23`, skins: /^coupe_03_512x256$/, gt4LengthM: 4.680,
+    dropMtl: /^Accord_Clear_Cover$/ },
   // 2026-11-01, three new hand-only shells:
   //  fixed_roof_99    C5_DarkBowlingGreen_v04 closed/raised pop-ups (a 2000 fixed
   //                   roof), on the new catalog row Chevrolet Corvette Z06 (C5) `99;
