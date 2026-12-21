@@ -540,9 +540,9 @@ namespace PSXRacing.EditorTools
                     if (fullLen)
                     {
                         float lAL = LgLat(e, sp.sA, alx, alz), lAR = LgLat(e, sp.sA, arx, arz), lBL = LgLat(e, sp.sB, blx, blz), lBR = LgLat(e, sp.sB, brx, brz);
-                        if (lAL < span.latAL) { span.latAL = lAL; span.alx = alx; span.alz = alz; span.yAL = o.y + AL.y; }
-                        if (lBL < span.latBL) { span.latBL = lBL; span.blx = blx; span.blz = blz; span.yBL = o.y + BL.y; }
-                        if (lAR > span.latAR) { span.latAR = lAR; span.arx = arx; span.arz = arz; span.yAR = o.y + AR.y; }
+                        if (atA && lAL < span.latAL) { span.latAL = lAL; span.alx = alx; span.alz = alz; span.yAL = o.y + AL.y; }
+                        if (atB && lBL < span.latBL) { span.latBL = lBL; span.blx = blx; span.blz = blz; span.yBL = o.y + BL.y; }
+                        if (atA && lAR > span.latAR) { span.latAR = lAR; span.arx = arx; span.arz = arz; span.yAR = o.y + AR.y; }
                         if (lBR > span.latBR) { span.latBR = lBR; span.brx = brx; span.brz = brz; span.yBR = o.y + BR.y; }
                         any = true;
                     }
@@ -667,18 +667,19 @@ namespace PSXRacing.EditorTools
             bool any = false;
             Vector2 pA = e.PointAt(sp.sA), tA0 = e.TangentAt(sp.sA), pB = e.PointAt(sp.sB), tB0 = e.TangentAt(sp.sB);
             bool AtSec(Vector2 P, Vector2 T, double x, double z) => Math.Abs((x - P.x) * T.x + (z - P.y) * T.y) < 0.05;
-            void Extents(int i, bool fullLen)
+            // each END from the quads that reach it (a marked span's plain pavement is cut along into pieces: no piece is whole length)
+            void Extents(int i, bool atA, bool atB)
             {
-                if (!fullLen) return;
+                if (!atA && !atB) return;
                 Vector3 AL = verts[i], BL = verts[i + 1], BR = verts[i + 2], AR = verts[i + 3];
                 double alx = (double)o.x + AL.x, alz = (double)o.z + AL.z, blx = (double)o.x + BL.x, blz = (double)o.z + BL.z;
                 double brx = (double)o.x + BR.x, brz = (double)o.z + BR.z, arx = (double)o.x + AR.x, arz = (double)o.z + AR.z;
                 float lAL = LgLat(e, sp.sA, alx, alz), lAR = LgLat(e, sp.sA, arx, arz), lBL = LgLat(e, sp.sB, blx, blz), lBR = LgLat(e, sp.sB, brx, brz);
-                if (lAL < span.latAL) { span.latAL = lAL; span.alx = alx; span.alz = alz; span.yAL = o.y + AL.y; }
-                if (lBL < span.latBL) { span.latBL = lBL; span.blx = blx; span.blz = blz; span.yBL = o.y + BL.y; }
-                if (lAR > span.latAR) { span.latAR = lAR; span.arx = arx; span.arz = arz; span.yAR = o.y + AR.y; }
-                if (lBR > span.latBR) { span.latBR = lBR; span.brx = brx; span.brz = brz; span.yBR = o.y + BR.y; }
-                any = true;
+                if (atA && lAL < span.latAL) { span.latAL = lAL; span.alx = alx; span.alz = alz; span.yAL = o.y + AL.y; }
+                if (atB && lBL < span.latBL) { span.latBL = lBL; span.blx = blx; span.blz = blz; span.yBL = o.y + BL.y; }
+                if (atA && lAR > span.latAR) { span.latAR = lAR; span.arx = arx; span.arz = arz; span.yAR = o.y + AR.y; }
+                if (atB && lBR > span.latBR) { span.latBR = lBR; span.brx = brx; span.brz = brz; span.yBR = o.y + BR.y; }
+                any = span.latAL < float.MaxValue && span.latBL < float.MaxValue;
             }
             bool dump = spotDump != null && (new Vector2(o.x + verts[pb + sp.pV].x, o.z + verts[pb + sp.pV].z) - spot).sqrMagnitude < spotR * spotR;
             // the plain pavement
@@ -689,14 +690,16 @@ namespace PSXRacing.EditorTools
                 LgOnePavePlainQuads++;
                 // a quad that runs the span's whole length: its A corners near the span's start and its B corners near its end,
                 // along the chord (a ramp's end section lies on its host's cross-line, slanted: not on its own section line)
-                bool full;
+                bool full, atA, atB;
                 {
                     double cx = pB.x - pA.x, cz = pB.y - pA.y, c2 = cx * cx + cz * cz;
                     double T(int vi) => c2 < 1e-6 ? 0.5 : (((double)o.x + verts[vi].x - pA.x) * cx + ((double)o.z + verts[vi].z - pA.y) * cz) / c2;
-                    full = c2 >= 1e-6 && T(i) < 0.1 && T(i + 3) < 0.1 && T(i + 1) > 0.9 && T(i + 2) > 0.9;
-                    if (!full && AtSec(pA, tA0, (double)o.x + verts[i].x, (double)o.z + verts[i].z) && AtSec(pB, tB0, (double)o.x + verts[i + 1].x, (double)o.z + verts[i + 1].z)) full = true;
+                    double X(int vi) => (double)o.x + verts[vi].x; double Z(int vi) => (double)o.z + verts[vi].z;
+                    atA = (c2 >= 1e-6 && T(i) < 0.1 && T(i + 3) < 0.1) || (AtSec(pA, tA0, X(i), Z(i)) && AtSec(pA, tA0, X(i + 3), Z(i + 3)));
+                    atB = (c2 >= 1e-6 && T(i + 1) > 0.9 && T(i + 2) > 0.9) || (AtSec(pB, tB0, X(i + 1), Z(i + 1)) && AtSec(pB, tB0, X(i + 2), Z(i + 2)));
+                    full = atA && atB;
                 }
-                Extents(i, full);
+                Extents(i, atA, atB);
                 if (dump) spotDump.AppendLine(string.Format(LgInv, "quad\t{0}\t{1:0.00}\t{2:0.00}\tp{3}\t{4:0.000}\t{5:0.000}\tplain\t{6}", sp.edge, sp.sA, sp.sB, k,
                     LgLat(e, sp.sA, (double)o.x + verts[i].x, (double)o.z + verts[i].z), LgLat(e, sp.sA, (double)o.x + verts[i + 3].x, (double)o.z + verts[i + 3].z), full ? "full" : "part"));
             }
@@ -708,7 +711,7 @@ namespace PSXRacing.EditorTools
                 float uL = uvs[i].x, uR = uvs[i + 3].x, vA = uvs[i].y, vB = uvs[i + 1].y;
                 float tA = Mathf.Abs(vSpan) > 1e-7f ? Mathf.Clamp01((vA - vA0) / vSpan) : 0f, tB = Mathf.Abs(vSpan) > 1e-7f ? Mathf.Clamp01((vB - vA0) / vSpan) : 1f;
                 float sA = Mathf.Lerp(sp.sA, sp.sB, tA), sB = Mathf.Lerp(sp.sA, sp.sB, tB);
-                Extents(i, tA < 1e-3f && tB > 1f - 1e-3f);
+                Extents(i, tA < 1e-3f, tB > 1f - 1e-3f);
                 lgQuads++;
                 double alx = (double)o.x + AL.x, alz = (double)o.z + AL.z, blx = (double)o.x + BL.x, blz = (double)o.z + BL.z;
                 double brx = (double)o.x + BR.x, brz = (double)o.z + BR.z, arx = (double)o.x + AR.x, arz = (double)o.z + AR.z;
