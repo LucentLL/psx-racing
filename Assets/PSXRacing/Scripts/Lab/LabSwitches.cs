@@ -354,6 +354,14 @@ namespace PSXRacing
                 env = new[] { "PSX_FARHAZE2" }, members = new[] { "TimeOfDay.FarHaze2" },
                 apply = () => TimeOfDay.RefreshSky(),
             });
+            // moon-1221: the real moon for the game's date (MoonSky.cs, PSXMoon.cginc)
+            Register(new LabRow
+            {
+                id = "moon2", group = LabGroup.World, name = "MOON: REAL PHASES", when = LabWhen.Now,
+                look = "Night sky: a detailed moon in its real phase and place for the date; amber low, white high. OLD: the plain white disc.",
+                env = new[] { "PSX_MOON2" }, members = new[] { "MoonSky.On" },
+                apply = () => TimeOfDay.Reapply(),
+            });
             Register(new LabRow
             {
                 id = "tunnellamps", group = LabGroup.World, name = "TUNNEL WALL LAMPS", when = LabWhen.NextLoad, option = true,

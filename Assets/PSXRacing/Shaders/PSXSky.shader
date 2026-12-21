@@ -316,7 +316,10 @@ Shader "PSX/Sky"
                     float3 baseN4 = lerp(_PSXN4SkyHor.rgb, _PSXN4SkyZen.rgb, sqrt(saturate(y)));
                     col = lerp(col, baseN4, saturate(_PSXNight4.y) * _PSXNight4.x);
                 }
-                col += starAdd;
+                // THE MOON (moon-1221, PSXMoon.cginc): the disc where the real moon is, in front of the stars
+                float moonCover;
+                float3 moonCol = PSXMoonDisc(dir, moonCover);
+                col += starAdd * (1.0 - moonCover);
 
                 // Into the fog at the horizon, from both sides. This is what
                 // stops the terrain ending at a visible line: the last band of
@@ -358,6 +361,10 @@ Shader "PSX/Sky"
                     bandRing *= PSXFarHazeKeep(dot(bandRing, PSX_FARHAZE_LUM), dot(PSXSkyBehind(dir), PSX_FARHAZE_LUM),
                                                dot(sunHaze, PSX_FARHAZE_LUM));
                 col = lerp(upper, PSXToneSky((bandRing + sunHaze) * adapt), bandW);
+                // the moon over it all, through the clouds that cover it (the computed sky's; the photograph's
+                // cover is MoonSky's veil by the weather) and sinking into the horizon's haze
+                if (moonCover > 0.0)
+                    col += moonCol * (adapt * (_Dynamic > 0.5 ? cloudT : 1.0) * (1.0 - 0.6 * bandW));
                 // THE CITY'S GLOW (above), over the band and the sky alike
                 col += CityGlow(dir) * adapt * (_PSXNight4.w > 0.5 ? lerp(1.0, _PSXN4SkyHor.w, _PSXNight4.x) : 1.0);
                 // And below is the ground colour, not a mirror of the sky —
