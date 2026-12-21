@@ -102,17 +102,20 @@ namespace PSXRacing.EditorTools
                     {
                         int bi = -1;
                         for (int i = 0; i < centre.roadSlots.Length; i++) if ((int)centre.roadSlots[i] == sp.slot) bi = centre.tap.slotBase[i];
-                        if (bi < 0) continue;
-                        int nq = System.Math.Max(1, sp.strips), i0 = bi + sp.bucketV;
+                        int bpi = -1;
+                        if (sp.OnePave) for (int i = 0; i < centre.roadSlots.Length; i++) if ((int)centre.roadSlots[i] == sp.pslot) bpi = centre.tap.slotBase[i];
+                        if (sp.OnePave ? bpi < 0 : bi < 0) continue;
+                        int nq = System.Math.Max(1, sp.strips), i0 = bi + sp.bucketV, iR = i0 + 4 * (nq - 1);
+                        if (sp.OnePave) sp.EdgeQuads(verts, bi, bpi, out i0, out iR);   // (ROADS-1B) a one-surface span's edges
                         var AL = verts[i0] + centre.origin; var BL = verts[i0 + 1] + centre.origin;
-                        var BR = verts[i0 + 4 * (nq - 1) + 2] + centre.origin; var AR = verts[i0 + 4 * (nq - 1) + 3] + centre.origin;
+                        var BR = verts[iR + 2] + centre.origin; var AR = verts[iR + 3] + centre.origin;
                         float minx = Mathf.Min(Mathf.Min(AL.x, BL.x), Mathf.Min(BR.x, AR.x)), maxx = Mathf.Max(Mathf.Max(AL.x, BL.x), Mathf.Max(BR.x, AR.x));
                         float minz = Mathf.Min(Mathf.Min(AL.z, BL.z), Mathf.Min(BR.z, AR.z)), maxz = Mathf.Max(Mathf.Max(AL.z, BL.z), Mathf.Max(BR.z, AR.z));
                         if (px < minx - 1f || px > maxx + 1f || pz < minz - 1f || pz > maxz + 1f) continue;
                         sb.AppendLine($"   span e{sp.edge} s {sp.sA:0.0}..{sp.sB:0.0} strips {sp.strips} AL ({AL.x:0.00},{AL.z:0.00},{AL.y - y0:+0.00}) BL ({BL.x:0.00},{BL.z:0.00},{BL.y - y0:+0.00}) BR ({BR.x:0.00},{BR.z:0.00},{BR.y - y0:+0.00}) AR ({AR.x:0.00},{AR.z:0.00},{AR.y - y0:+0.00})");
-                        for (int q = 0; q < nq && sp.strips > 0; q++)
+                        for (int q = 0; q < (sp.OnePave ? sp.Quads : nq) && (sp.strips > 0 || sp.OnePave); q++)
                         {
-                            int j = i0 + 4 * q;
+                            int j = sp.OnePave ? sp.QuadAt(q, bi, bpi) : bi + sp.bucketV + 4 * q;
                             sb.AppendLine($"      strip {q}: ({verts[j].x + centre.origin.x:0.00},{verts[j].z + centre.origin.z:0.00}) ({verts[j + 1].x + centre.origin.x:0.00},{verts[j + 1].z + centre.origin.z:0.00}) ({verts[j + 2].x + centre.origin.x:0.00},{verts[j + 2].z + centre.origin.z:0.00}) ({verts[j + 3].x + centre.origin.x:0.00},{verts[j + 3].z + centre.origin.z:0.00})");
                         }
                     }

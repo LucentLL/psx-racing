@@ -422,8 +422,16 @@ namespace PSXRacing.City
                 // a structure's sheet (the concrete, or a road's span in its
                 // concrete surface: a deck or an approach) or a fan's: no foreslope
                 int sheetSlot = (int)RoadAndStructureSlots[bi];
+                // (ROADS-1220) with PSX_CITY_ONEPAVE a ribbon's plain pavement lies in the junction slab's slot too: an open edge
+                // on a road's own ribbon (between its trims, within its half width) keeps the foreslope it had
+                bool opRibbonEdge = false;
+                if (OnePaveOn && map.NearestRoadPoint(new Vector2(M.x + o.x, M.z + o.z), 30f, false, out int opNe, out float opNs, out float opNd))
+                {
+                    var opE = map.edges[opNe];
+                    opRibbonEdge = opNd <= opE.HalfMax + 0.3f && opNs > trims.atA[opNe] + 0.5f && opNs < opE.length - trims.atB[opNe] - 0.5f;
+                }
                 skirtNoSlope = sheetSlot == (int)Slot.Concrete ||
-                               (RoadSlot(sheetSlot, out int shProf, out int shSurf) && (shProf == JunctionProfile || shSurf >= (int)Surface.ConcreteNew));
+                               (RoadSlot(sheetSlot, out int shProf, out int shSurf) && ((shProf == JunctionProfile && !opRibbonEdge) || shSurf >= (int)Surface.ConcreteNew));
                 SkirtDown(map, o, paved ? pv : g, paved, A + Vector3.down * kerb, B + Vector3.down * kerb, nrm);
                 skirtNoSlope = false;
             }

@@ -105,3 +105,11 @@ tools/city/tracks/out/
 /Assets/PSXRacing/Art/CityProps.meta
 /Assets/PSXRacing/Resources/CityProps/
 /Assets/PSXRacing/Resources/CityProps.meta
+
+# truth-1220: the county's surveyed pavement (Mecklenburg County GIS) is reuse-only, never redistributed: staged by tools/county-pavement.ps1
+/Assets/PSXRacing/Resources/county_pavement.bytes
+/Assets/PSXRacing/Resources/county_pavement.bytes.meta
+/Assets/PSXRacing/Resources/county_walks.bytes
+/Assets/PSXRacing/Resources/county_walks.bytes.meta
+/Assets/PSXRacing/Resources/charlotte_walkplan.bytes
+/Assets/PSXRacing/Resources/charlotte_walkplan.bytes.meta

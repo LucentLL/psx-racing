@@ -116,13 +116,14 @@ namespace PSXRacing.City
             EnsureJcl(map);   // Five Points round 4: short links inside a junction complex
             EnsureStrips(map, t);   // round J (J3): a split signalised junction's inner roads
             Marks.Clear();
-            MarkStats = new MarkTally();
+            MarkStats = new MarkTally(); DotStripCrosswalksKept = 0; DotArrowsAlone = DotArrowsLost = DotLaneBarLines = 0; DotLaneBarM = 0f;
             if (!MarksOn || map == null || t == null) return;
             var sw = System.Diagnostics.Stopwatch.StartNew();
             foreach (var z in Zones) ZoneMarks(map, t, z);
             float t0 = (float)sw.Elapsed.TotalMilliseconds;
             MouthMarks(map, t);
             CrosswalkMarks(map, t);
+            DotLanesToBar(map, t);   // DOT-1: every approach's lane lines solid into its bar
             float t1 = (float)sw.Elapsed.TotalMilliseconds;
             TurnMarks(map, t);
             if (JunctionFix.ThruOn) ThroughTurnMarks(map, t);   // round J2 fix: LEFT / RIGHT ONLY where a lane does not run on (CityMeshes.Through.cs)
@@ -136,7 +137,12 @@ namespace PSXRacing.City
             // round J (J3): a split junction's inner road is inside the box - no arrow, no lane-use line on it
             if (strip != null)
                 for (int i = 0; i < strip.Length; i++)
-                    if (strip[i] && Marks.TryGetValue(i, out var sl)) { StripMarksDropped += sl.Count; Marks.Remove(i); }
+                    if (strip[i] && Marks.TryGetValue(i, out var sl))
+                    {
+                        // DOT-1: a signal arm's crosswalk (and its lines' stop at the bar) stays - its stop bar stands behind it
+                        if (DotMarksOn) { int k0 = sl.Count; sl.RemoveAll(m => m.what != "crosswalk"); StripMarksDropped += k0 - sl.Count; DotStripCrosswalksKept += sl.Count > 0 ? 1 : 0; if (sl.Count == 0) Marks.Remove(i); }
+                        else { StripMarksDropped += sl.Count; Marks.Remove(i); }
+                    }
             MarkStats.buildMs = (float)sw.Elapsed.TotalMilliseconds;
             MarkStats.partsMs = $"zones {t0:0} / mouths {t1 - t0:0} / turn-only {t2 - t1:0} / yields {MarkStats.buildMs - t2:0} ms";
             Debug.Log($"[City] lane-use paint (L6): {MarkStats.auxZones} aux lanes dotted ({MarkStats.auxM:0} m), {MarkStats.goreZones} gores white to their nose, " +
@@ -809,6 +815,13 @@ namespace PSXRacing.City
                             m = forward ? farStart + (i + 0.5f) * RoadProfiles.LaneM : medStart - (i + 0.5f) * RoadProfiles.LaneM;
                         }
                         bool laid = Group(map, t, e, sRef, forward, PlusOf(e) - m, turn, 1f, "turn-only");
+                        // DOT-1 (12-21): an arrow is never lost behind a new crosswalk - the arrow alone, then a 3/4 one
+                        if (!laid && DotMarksOn && cwBack > 0f)
+                        {
+                            laid = Group(map, t, e, sRef, forward, PlusOf(e) - m, turn, 1f, "turn-only", false)
+                                || Group(map, t, e, sRef, forward, PlusOf(e) - m, turn, 0.75f, "turn-only", false);
+                            if (laid) DotArrowsAlone++; else DotArrowsLost++;
+                        }
                         if (laid) { MarkStats.f2TurnKept.Add(((long)e.index << 1) | (forward ? 1L : 0L)); MarkStats.f2NodesKept.Add(nd); }
                         if (laid && nose)
                         {
@@ -1201,13 +1214,22 @@ namespace PSXRacing.City
                 if (nB < 2) { MarkStats.crosswalksSkipped++; continue; }
                 float start = 0.5f * (lo + hi) - 0.5f * (nB * bar + (nB - 1) * gap);
                 var pieces = new List<Vector2[]>(nB);
+                if (DotTwoLines(e))
+                {
+                    // DOT-1: below class 2, two transverse lines (0.3 m) at the crosswalk's edges (MUTCD 3B.18)
+                    const float tl = 0.3f;
+                    pieces.Add(new[] { new Vector2(lo, sLo), new Vector2(hi, sLo), new Vector2(hi, sLo + tl), new Vector2(lo, sLo + tl) });
+                    pieces.Add(new[] { new Vector2(lo, sHi - tl), new Vector2(hi, sHi - tl), new Vector2(hi, sHi), new Vector2(lo, sHi) });
+                    CitySignals.Dot.twoLines++;
+                }
+                else
                 for (int i = 0; i < nB; i++)
                 {
                     float x0 = start + i * (bar + gap);
                     pieces.Add(new[] { new Vector2(x0, sLo), new Vector2(x0 + bar, sLo), new Vector2(x0 + bar, sHi), new Vector2(x0, sHi) });
                 }
                 var tg = e.TangentAt(0.5f * (sLo + sHi));
-                AddMark(new PaintMark { style = MkGlyph, edge = e.index, s0 = sLo, s1 = sHi, pieces = pieces, bps = new[] { sLo, sHi }, what = "crosswalk",
+                AddMark(new PaintMark { style = MkGlyph, edge = e.index, s0 = sLo, s1 = sHi, pieces = pieces, bps = DotTwoLines(e) ? new[] { sLo, sLo + 0.3f, sHi - 0.3f, sHi } : new[] { sLo, sHi }, what = "crosswalk",
                                         hdg = Mathf.Repeat(Mathf.Atan2(tg.x, tg.y) * Mathf.Rad2Deg, 360f) });
                 // every line stops at the stop bar (the patch side of it is the crosswalk's)
                 bool atA = e.a == cw.node;
@@ -1415,7 +1437,7 @@ namespace PSXRacing.City
         {
             float t = lR - lL > 1e-4f ? Mathf.Clamp01((lat - lL) / (lR - lL)) : 0.5f;
             if (c.zoneEnd) return Vector3.Lerp(c.L, c.R, t);
-            var q = c.P + c.right * lat + (c.s <= aS ? -along : along);
+            var q = c.P + c.right * lat + (c.s <= aS ? -along : along);   // (ROADS-1C: the paint keeps its 2 mm reach, as PC133)
             float y = Mathf.Lerp(c.L.y, c.R.y, t);
             return new Vector3(q.x - tileOrigin.x, y, q.y - tileOrigin.z);
         }
@@ -1699,6 +1721,7 @@ namespace PSXRacing.City
                 bool dash = ph < DWDash / DWPeriod;
                 float uL = dash ? uLineL : uPaveL, uR = dash ? uLineR : uPaveR;
                 float va = Mathf.Lerp(v0, v1, ta), vb = Mathf.Lerp(v0, v1, tb);
+                if (!dash && opPlain != null) OpPlainQuad(Vector3.Lerp(qAL, qBL, ta), Vector3.Lerp(qAL, qBL, tb), Vector3.Lerp(qAR, qBR, tb), Vector3.Lerp(qAR, qBR, ta)); else   // (ROADS-1220) the one surface
                 bk.Quad(Vector3.Lerp(qAL, qBL, ta), Vector3.Lerp(qAL, qBL, tb), Vector3.Lerp(qAR, qBR, tb), Vector3.Lerp(qAR, qBR, ta),
                     new Vector2(uL, va), new Vector2(uL, vb), new Vector2(uR, vb), new Vector2(uR, va));
                 quads++;
@@ -1762,6 +1785,7 @@ namespace PSXRacing.City
             if (!hit)
             {
                 Vector3 a = P(0f, cA, out float ua), b = P(1f, cB, out float ub), c = P(1f, nB, out float uc), d = P(0f, nA, out float ud);
+                if (opPlain != null) { OpPlainQuad(a, b, c, d); return 1; }   // (ROADS-1220) plain pavement: the one surface
                 bk.Quad(a, b, c, d, new Vector2(ua, v0), new Vector2(ub, v1), new Vector2(uc, v1), new Vector2(ud, v0));
                 return 1;
             }
@@ -1827,6 +1851,7 @@ namespace PSXRacing.City
                     if (na - ca > 1e-3f || nb - cb > 1e-3f)
                     {
                         Vector3 a = P(ta, ca, out float ua), b = P(tb, cb, out float ub), c = P(tb, nb, out float uc), d = P(ta, na, out float ud);
+                        if (opPlain != null) OpPlainQuad(a, b, c, d); else   // (ROADS-1220) the one surface
                         bk.Quad(a, b, c, d, new Vector2(ua, va), new Vector2(ub, vb), new Vector2(uc, vb), new Vector2(ud, va));
                         quads++;
                     }

@@ -494,9 +494,11 @@ namespace PSXRacing.EditorTools
             foreach (var sp in tap.spans)
             {
                 int b = BaseOf(sp.slot);
-                int nq = Math.Max(1, sp.strips);
-                if (b < 0 || b + sp.bucketV + 4 * nq - 1 >= verts.Length || sp.edge < 0 || sp.edge >= map.edges.Length) { lgTapNotes++; continue; }
+                int nq = sp.OnePave ? sp.strips : Math.Max(1, sp.strips);
+                // (a one-surface span with no line has no quad in its profile's slot: that slot may be absent from the tile)
+                if ((nq > 0 && (b < 0 || b + sp.bucketV + 4 * nq - 1 >= verts.Length)) || sp.edge < 0 || sp.edge >= map.edges.Length) { lgTapNotes++; continue; }
                 for (int q = 0; q < 4 * nq; q++) tapped[b + sp.bucketV + q] = true;
+                if (sp.OnePave) { LgOnePaveSpan(map, sp, nq, b, BaseOf(sp.pslot), verts, uvs, o, tile, tapped, spotDump, spot, spotR); continue; }
                 int profile = (sp.slot - (int)CityMeshes.Slot.RoadFirst) / CityMeshes.SurfaceCount;
                 if (profile < 0 || profile >= RoadProfiles.ProfileCount)
                 {
@@ -622,8 +624,18 @@ namespace PSXRacing.EditorTools
                 {
                     int a = tris[q], b2 = tris[q + 1], c = tris[q + 2];
                     bool fan = tapped[a] && tapped[b2] && tapped[c];
+                    // (ROADS-1B) the seam weld (PSX_CITY_ONEPAVE) splits a tapped quad's triangle at a vertex it adds: a piece that
+                    // keeps two of the quad's own vertices is that quad's area, already its span's polygon (no emitter shares vertices otherwise)
+                    // (a fan's piece stays the fan's)
+                    bool fanPiece = false;
+                    if (!fan && (tapped[a] ? 1 : 0) + (tapped[b2] ? 1 : 0) + (tapped[c] ? 1 : 0) >= 2)
+                    {
+                        int tv0 = tapped[a] ? a : b2, tv1 = tapped[c] ? c : b2;
+                        if (LgIsFanVert(tap, tm, tv0) || LgIsFanVert(tap, tm, tv1)) fan = fanPiece = true;
+                        else continue;
+                    }
                     // a tapped quad's own two triangles are its span's polygon already; a fan's are added here
-                    if (fan && !LgIsFanVert(tap, tm, a)) continue;
+                    if (fan && !fanPiece && !LgIsFanVert(tap, tm, a)) continue;
                     // a level triangle only: a face standing up (a slab's side) is not pavement
                     float ux = verts[b2].x - verts[a].x, uy = verts[b2].y - verts[a].y, uz = verts[b2].z - verts[a].z, vx = verts[c].x - verts[a].x, vy = verts[c].y - verts[a].y, vz = verts[c].z - verts[a].z;
                     float nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
@@ -633,6 +645,172 @@ namespace PSXRacing.EditorTools
                               (double)o.x + verts[c].x, (double)o.z + verts[c].z, (double)o.x + verts[c].x, (double)o.z + verts[c].z, o.y + (verts[a].y + verts[b2].y + verts[c].y) / 3f);
                 }
             }
+        }
+
+        /// <summary>(ROADS-1B) A span of PSX_CITY_ONEPAVE: its painted lines are nq quads of its profile's slot (paint read from
+        /// their UVs, as any span's), its plain pavement sp.pQuads quads of the plain slab's slot (world-plane UVs: no paint, no
+        /// texel squeeze). The span's edges are the extreme corners of the quads that run its whole length, lines or plain.</summary>
+        public static int LgOnePaveSpans, LgOnePavePlainQuads;
+        static readonly Dictionary<int, (float len, LgPiece pc)> lgDashBest = new Dictionary<int, (float, LgPiece)>();
+        static void LgOnePaveSpan(CityMap map, CityMeshes.RoadTap.Span sp, int nq, int b, int pb, Vector3[] verts, Vector2[] uvs, Vector3 o, int tile, bool[] tapped,
+                                  StringBuilder spotDump, Vector2 spot, float spotR)
+        {
+            LgOnePaveSpans++;
+            if (pb < 0 || pb + sp.pV + 4 * sp.pQuads - 1 >= verts.Length) { lgTapNotes++; return; }
+            var e = map.edges[sp.edge];
+            int profile = (sp.slot - (int)CityMeshes.Slot.RoadFirst) / CityMeshes.SurfaceCount;
+            bool paintable = profile >= 0 && profile < RoadProfiles.ProfileCount;
+            var tex = paintable ? LineModel.LayoutOf(profile) : null;
+            float tw = paintable ? tex.texW : 1f;
+            // the V the ribbon gave the two sections (EmitRibbon: chain distance / RoadVTile)
+            float vA0 = (e.vOff + e.vDir * sp.sA) / CityMeshes.RoadVTile, vSpan = e.vDir * (sp.sB - sp.sA) / CityMeshes.RoadVTile;
+            var span = new LgSpan { sA = sp.sA, sB = sp.sB, fA = sp.flagsA, fB = sp.flagsB, tile = tile, latAL = float.MaxValue, latAR = float.MinValue, latBL = float.MaxValue, latBR = float.MinValue };
+            bool any = false;
+            Vector2 pA = e.PointAt(sp.sA), tA0 = e.TangentAt(sp.sA), pB = e.PointAt(sp.sB), tB0 = e.TangentAt(sp.sB);
+            // on the section line through P: along it within 5 cm + 6 % of the lateral offset (a section at a polyline bend is
+            // mitred, not square to the tangent), never past 45 % of the span
+            float spanLen = Mathf.Abs(sp.sB - sp.sA);
+            bool AtSec(Vector2 P, Vector2 T, double x, double z)
+            {
+                double dx = x - P.x, dz = z - P.y, al = Math.Abs(dx * T.x + dz * T.y), lt = Math.Abs(-dx * T.y + dz * T.x);
+                return al < Math.Min(0.05 + 0.06 * lt, 0.45 * spanLen);
+            }
+            // each END from the quads that reach it (a marked span's plain pavement is cut along into pieces: no piece is whole length)
+            void Extents(int i, bool atA, bool atB)
+            {
+                if (!atA && !atB) return;
+                Vector3 AL = verts[i], BL = verts[i + 1], BR = verts[i + 2], AR = verts[i + 3];
+                double alx = (double)o.x + AL.x, alz = (double)o.z + AL.z, blx = (double)o.x + BL.x, blz = (double)o.z + BL.z;
+                double brx = (double)o.x + BR.x, brz = (double)o.z + BR.z, arx = (double)o.x + AR.x, arz = (double)o.z + AR.z;
+                float lAL = LgLat(e, sp.sA, alx, alz), lAR = LgLat(e, sp.sA, arx, arz), lBL = LgLat(e, sp.sB, blx, blz), lBR = LgLat(e, sp.sB, brx, brz);
+                if (atA && lAL < span.latAL) { span.latAL = lAL; span.alx = alx; span.alz = alz; span.yAL = o.y + AL.y; }
+                if (atB && lBL < span.latBL) { span.latBL = lBL; span.blx = blx; span.blz = blz; span.yBL = o.y + BL.y; }
+                if (atA && lAR > span.latAR) { span.latAR = lAR; span.arx = arx; span.arz = arz; span.yAR = o.y + AR.y; }
+                if (atB && lBR > span.latBR) { span.latBR = lBR; span.brx = brx; span.brz = brz; span.yBR = o.y + BR.y; }
+                any = span.latAL < float.MaxValue && span.latBL < float.MaxValue;
+            }
+            bool dump = spotDump != null && (new Vector2(o.x + verts[pb + sp.pV].x, o.z + verts[pb + sp.pV].z) - spot).sqrMagnitude < spotR * spotR;
+            // the plain pavement
+            for (int k = 0; k < sp.pQuads; k++)
+            {
+                int i = pb + sp.pV + 4 * k;
+                for (int q = 0; q < 4; q++) tapped[i + q] = true;
+                LgOnePavePlainQuads++;
+                // a quad that runs the span's whole length: its A corners near the span's start and its B corners near its end,
+                // along the chord (a ramp's end section lies on its host's cross-line, slanted: not on its own section line)
+                bool full, atA, atB;
+                {
+                    double cx = pB.x - pA.x, cz = pB.y - pA.y, c2 = cx * cx + cz * cz;
+                    double T(int vi) => c2 < 1e-6 ? 0.5 : (((double)o.x + verts[vi].x - pA.x) * cx + ((double)o.z + verts[vi].z - pA.y) * cz) / c2;
+                    double X(int vi) => (double)o.x + verts[vi].x; double Z(int vi) => (double)o.z + verts[vi].z;
+                    atA = (c2 >= 1e-6 && T(i) < 0.1 && T(i + 3) < 0.1) || (AtSec(pA, tA0, X(i), Z(i)) && AtSec(pA, tA0, X(i + 3), Z(i + 3)));
+                    atB = (c2 >= 1e-6 && T(i + 1) > 0.9 && T(i + 2) > 0.9) || (AtSec(pB, tB0, X(i + 1), Z(i + 1)) && AtSec(pB, tB0, X(i + 2), Z(i + 2)));
+                    full = atA && atB;
+                }
+                Extents(i, atA, atB);
+                if (dump) spotDump.AppendLine(string.Format(LgInv, "quad\t{0}\t{1:0.00}\t{2:0.00}\tp{3}\t{4:0.000}\t{5:0.000}\tplain\t{6}", sp.edge, sp.sA, sp.sB, k,
+                    LgLat(e, sp.sA, (double)o.x + verts[i].x, (double)o.z + verts[i].z), LgLat(e, sp.sA, (double)o.x + verts[i + 3].x, (double)o.z + verts[i + 3].z), full ? "full" : "part"));
+            }
+            lgDashBest.Clear();
+            // the painted lines
+            for (int k = 0; k < nq && paintable; k++)
+            {
+                int i = b + sp.bucketV + 4 * k;
+                Vector3 AL = verts[i], BL = verts[i + 1], BR = verts[i + 2], AR = verts[i + 3];
+                float uL = uvs[i].x, uR = uvs[i + 3].x, vA = uvs[i].y, vB = uvs[i + 1].y;
+                float tA = Mathf.Abs(vSpan) > 1e-7f ? Mathf.Clamp01((vA - vA0) / vSpan) : 0f, tB = Mathf.Abs(vSpan) > 1e-7f ? Mathf.Clamp01((vB - vA0) / vSpan) : 1f;
+                float sA = Mathf.Lerp(sp.sA, sp.sB, tA), sB = Mathf.Lerp(sp.sA, sp.sB, tB);
+                Extents(i, tA < 1e-3f, tB > 1f - 1e-3f);
+                lgQuads++;
+                if (sp.opFull) continue;   // (ROADS-1C) read below as PC133's one quad
+                double alx = (double)o.x + AL.x, alz = (double)o.z + AL.z, blx = (double)o.x + BL.x, blz = (double)o.z + BL.z;
+                double brx = (double)o.x + BR.x, brz = (double)o.z + BR.z, arx = (double)o.x + AR.x, arz = (double)o.z + AR.z;
+                float wA = (float)Math.Sqrt((arx - alx) * (arx - alx) + (arz - alz) * (arz - alz)), wB = (float)Math.Sqrt((brx - blx) * (brx - blx) + (brz - blz) * (brz - blz));
+                float wq = Mathf.Max(wA, wB);
+                float lo = Mathf.Min(uL, uR), hi = Mathf.Max(uL, uR), du = hi - lo;
+                for (int j = 0; j < tex.m.Length; j++)
+                {
+                    float aj = tex.x0[j] / tw, bj = (tex.x1[j] + 1) / tw, cj = tex.m[j] / tex.W;
+                    bool narrow = du <= 2f * (bj - aj) + 1e-4f;
+                    float mid = 0.5f * (lo + hi);
+                    var pc = new LgPiece { sA = sA, sB = sB, tk = tex.kind[j], yellow = tex.kind[j] == LineModel.KYellow || tex.kind[j] == LineModel.KYellowDash || (tex.kind[j] == LineModel.KEdgeP && !tex.twoWay) };
+                    if (narrow)
+                    {
+                        if (mid < aj - 1e-4f || mid > bj + 1e-4f) continue;
+                        pc.ax = 0.5 * (alx + arx); pc.az = 0.5 * (alz + arz); pc.bx = 0.5 * (blx + brx); pc.bz = 0.5 * (blz + brz);
+                        pc.yA = o.y + 0.5f * (AL.y + AR.y); pc.yB = o.y + 0.5f * (BL.y + BR.y);
+                        pc.w = wq; pc.glyph = wq > 0.5f || wA < 0.02f || wB < 0.02f;
+                        // (ROADS-1C) a DASH of the texture's broken column, cut out of the span: PC133 drew that column as one strip or
+                        // quad over the whole span and the gate read ONE piece from A to B. The same here: the span's longest dash of the
+                        // column, carried to the span's two ends (the paint is the same; only its reading was a piece a dash)
+                        if ((tex.kind[j] == LineModel.KWhiteDash || tex.kind[j] == LineModel.KYellowDash) && (tA > 1e-3f || tB < 1f - 1e-3f) && tB - tA > 1e-4f && !pc.glyph)
+                        {
+                            if (!lgDashBest.TryGetValue(j, out var bd) || tB - tA > bd.len)
+                            {
+                                double ax0 = pc.ax, az0 = pc.az, bx0 = pc.bx, bz0 = pc.bz; double k0 = -tA / (tB - tA), k1 = (1.0 - tA) / (tB - tA);
+                                var full = pc; full.sA = sp.sA; full.sB = sp.sB;
+                                full.ax = ax0 + (bx0 - ax0) * k0; full.az = az0 + (bz0 - az0) * k0; full.bx = ax0 + (bx0 - ax0) * k1; full.bz = az0 + (bz0 - az0) * k1;
+                                full.yA = pc.yA + (pc.yB - pc.yA) * (float)k0; full.yB = pc.yA + (pc.yB - pc.yA) * (float)k1;
+                                lgDashBest[j] = (tB - tA, full);
+                            }
+                            break;
+                        }
+                    }
+                    else
+                    {
+                        if (cj <= lo + 1e-5f || cj >= hi - 1e-5f) continue;
+                        double f = (cj - uL) / (double)(uR - uL);
+                        pc.ax = alx + (arx - alx) * f; pc.az = alz + (arz - alz) * f; pc.bx = blx + (brx - blx) * f; pc.bz = blz + (brz - blz) * f;
+                        pc.dx = alx + (brx - alx) * f; pc.dz = alz + (brz - alz) * f; pc.diag = true;
+                        pc.yA = o.y + Mathf.Lerp(AL.y, AR.y, (float)f); pc.yB = o.y + Mathf.Lerp(BL.y, BR.y, (float)f);
+                        pc.w = (bj - aj) * tex.W * (du > 1e-6f ? wq / (du * tex.W) : 1f);
+                    }
+                    pc.latA = LgLat(e, sA, pc.ax, pc.az); pc.latB = LgLat(e, sB, pc.bx, pc.bz);
+                    if (pc.glyph) lgGlyphQuads++; else lgPaintQuads++;
+                    (lgPieces[sp.edge] ??= new List<LgPiece>(32)).Add(pc);
+                    if (narrow) break;
+                }
+                if (dump) spotDump.AppendLine(string.Format(LgInv, "quad\t{0}\t{1:0.00}\t{2:0.00}\t{3}\t{4:0.000}\t{5:0.000}\t{6:0.0000}\t{7:0.0000}\tline", sp.edge, sA, sB, k, LgLat(e, sA, alx, alz), LgLat(e, sA, arx, arz), uL, uR));
+            }
+            if (sp.opFull && any && paintable)
+            {
+                // (ROADS-1C) a span PC133 drew as ONE full-width quad (U 1 at its L edge, 0 at its R): read exactly as that quad
+                // was read (every texture column a piece from A to B at its U), from the cut quads' outer corners
+                double alx = span.alx, alz = span.alz, arx = span.arx, arz = span.arz, blx = span.blx, blz = span.blz, brx = span.brx, brz = span.brz;
+                float wA = (float)Math.Sqrt((arx - alx) * (arx - alx) + (arz - alz) * (arz - alz)), wB = (float)Math.Sqrt((brx - blx) * (brx - blx) + (brz - blz) * (brz - blz)), wq = Mathf.Max(wA, wB);
+                for (int j = 0; j < tex.m.Length; j++)
+                {
+                    float aj = tex.x0[j] / tw, bj = (tex.x1[j] + 1) / tw, cj = tex.m[j] / tex.W;
+                    if (cj <= 1e-5f || cj >= 1f - 1e-5f) continue;
+                    double f = 1.0 - cj;
+                    var pc = new LgPiece { sA = sp.sA, sB = sp.sB, tk = tex.kind[j], yellow = tex.kind[j] == LineModel.KYellow || tex.kind[j] == LineModel.KYellowDash || (tex.kind[j] == LineModel.KEdgeP && !tex.twoWay) };
+                    pc.ax = alx + (arx - alx) * f; pc.az = alz + (arz - alz) * f; pc.bx = blx + (brx - blx) * f; pc.bz = blz + (brz - blz) * f;
+                    pc.dx = alx + (brx - alx) * f; pc.dz = alz + (brz - alz) * f; pc.diag = true;
+                    pc.yA = Mathf.Lerp(span.yAL, span.yAR, (float)f); pc.yB = Mathf.Lerp(span.yBL, span.yBR, (float)f);
+                    pc.w = (bj - aj) * tex.W * wq / tex.W;
+                    pc.latA = LgLat(e, sp.sA, pc.ax, pc.az); pc.latB = LgLat(e, sp.sB, pc.bx, pc.bz);
+                    lgPaintQuads++; (lgPieces[sp.edge] ??= new List<LgPiece>(32)).Add(pc);
+                }
+                lgDashBest.Clear();
+            }
+            foreach (var kv in lgDashBest)
+            {
+                var pc = kv.Value.pc; pc.latA = LgLat(e, pc.sA, pc.ax, pc.az); pc.latB = LgLat(e, pc.sB, pc.bx, pc.bz);
+                lgPaintQuads++; (lgPieces[sp.edge] ??= new List<LgPiece>(32)).Add(pc);
+            }
+            if (any)
+            {
+                (lgSpans[sp.edge] ??= new List<LgSpan>(16)).Add(span);
+                LgAddPoly(sp.edge, span.alx, span.alz, span.blx, span.blz, span.brx, span.brz, span.arx, span.arz, 0.25f * (span.yAL + span.yBL + span.yBR + span.yAR), sp.sA, sp.sB);
+            }
+            else
+                for (int k = 0; k < sp.pQuads; k++)
+                {
+                    int i = pb + sp.pV + 4 * k;
+                    LgAddPoly(sp.edge, (double)o.x + verts[i].x, (double)o.z + verts[i].z, (double)o.x + verts[i + 1].x, (double)o.z + verts[i + 1].z,
+                              (double)o.x + verts[i + 2].x, (double)o.z + verts[i + 2].z, (double)o.x + verts[i + 3].x, (double)o.z + verts[i + 3].z,
+                              o.y + 0.25f * (verts[i].y + verts[i + 1].y + verts[i + 2].y + verts[i + 3].y), sp.sA, sp.sB);
+                }
         }
 
         static int[] lgFanLo, lgFanHi; static CityMeshes.RoadTap lgFanTap;

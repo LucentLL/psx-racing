@@ -638,9 +638,11 @@ namespace PSXRacing.EditorTools
                     }
                     foreach (var sp in tm.tap.spans)
                     {
-                        int b = BaseOf(sp.slot); if (b < 0) continue;
+                        int b = BaseOf(sp.slot); if (b < 0 && !sp.OnePave) continue;
                         bool deck = ((sp.flagsA | sp.flagsB) & CityMeshes.RoadTap.FElevated) != 0;
-                        Mark(b + sp.bucketV, 4 * Mathf.Max(1, sp.strips), Key(deck ? KDeck : KRibbon, ctx.edgeTier[sp.edge], sp.edge));
+                        if (b >= 0) Mark(b + sp.bucketV, 4 * (sp.OnePave ? sp.strips : Mathf.Max(1, sp.strips)), Key(deck ? KDeck : KRibbon, ctx.edgeTier[sp.edge], sp.edge));
+                        // (ROADS-1B) a PSX_CITY_ONEPAVE span's plain pavement, in the slab's slot
+                        if (sp.OnePave) { int bp = BaseOf(sp.pslot); if (bp >= 0) Mark(bp + sp.pV, 4 * sp.pQuads, Key(deck ? KDeck : KRibbon, ctx.edgeTier[sp.edge], sp.edge)); }
                     }
                     foreach (var sp in tm.tap.gores)
                     {

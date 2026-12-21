@@ -365,6 +365,7 @@ namespace PSXRacing.City
                 }
             }
             CityNoiseWalls.MarkOccupancy(map, o, tx, tz);   // (noise walls 12-01) nothing grows through a wall
+            CityMeshes.JoMarkOccupancy(o, tx, tz);   // (ROADS-2B) a rule junction's pavement and kerb returns
             // (city rail 12-04 follow-up) NOT here: a mask the trees plant on reshuffles every tree after it (the squares try on,
             // the leftovers move to the roadsides). CityTrees takes the trees standing on a bed out after planting, then marks it.
             return o;

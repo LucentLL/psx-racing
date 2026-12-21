@@ -2058,6 +2058,10 @@ Shader "PSX/Lit"
                     across = ac2 > 1e-8 ? across * rsqrt(ac2) : float3(0, 1, 0);
                     // one framebuffer pixel at this distance
                     float onePx = 2.0 * wd / max(abs(UNITY_MATRIX_P[1][1]) * _ScreenParams.y, 1.0);
+                    // (ROADS-1B) an ORTHOGRAPHIC camera (the editor's plan shots; no game camera in the city is one): a pixel is
+                    // the same size at every distance. The perspective formula made a wire 150 m under a plan camera 7-8 m wide:
+                    // the "pale flat bands along the pole runs" of the census's top views
+                    if (unity_OrthoParams.w > 0.5) onePx = 2.0 * unity_OrthoParams.y / max(_ScreenParams.y, 1.0);
                     float hw = max(v.wire.y, 0.5 * WIRE_MIN_PX * onePx) * step(wd, WIRE_GONE);
                     wc += across * (v.wire.x * hw);
                     v.vertex = mul(unity_WorldToObject, float4(wc, 1.0));

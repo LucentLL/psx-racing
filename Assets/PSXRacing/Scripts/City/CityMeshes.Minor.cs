@@ -204,6 +204,10 @@ namespace PSXRacing.City
                 float srcM = layA.srcM[la.k];
                 st.uR = (srcM + PH) / layA.W; st.uL = (srcM - PH) / layA.W;
                 bool synth = layA.synth[la.k];
+                // (ROADS-2C) a texture-dashed line over a fill of the plain slab (one surface): its gaps are the fill's own
+                // pavement, not the line's column of its road's texture (a dark thread between the dashes); split at the dash
+                // ends as a synth line is (the texture's dash is the first quarter of each repeat, as a synth line's)
+                bool dashCut = synth || (JOutlineOn && (ka == LineModel.KWhiteDash || ka == LineModel.KYellowDash));
                 bool bend = Vector2.Dot(tA.normalized, tB.normalized) < Mathf.Cos(5f * Mathf.Deg2Rad);
                 // the samples, plus a synth line's dash ends
                 // a straight line is one quad (cut into the fan once); a bend every 2 m
@@ -220,7 +224,7 @@ namespace PSXRacing.City
                 // arc lengths at the metre samples
                 var us = tpU; us.Clear();
                 for (int i = 0; i <= segs; i++) us.Add((float)i / segs);
-                if (synth)
+                if (dashCut)
                 {
                     // a dash's ends: V crosses a whole repeat or its first quarter
                     float len = 0f; var prev = P0;
@@ -269,7 +273,7 @@ namespace PSXRacing.City
                 for (int i = 0; i + 1 < st.c.Count; i++)
                 {
                     bool paint = true;
-                    if (synth) paint = Mathf.Repeat(0.5f * (st.v[i] + st.v[i + 1]), 1f) < 0.25f;
+                    if (dashCut) paint = Mathf.Repeat(0.5f * (st.v[i] + st.v[i + 1]), 1f) < 0.25f;
                     // a crossing: the edge line is broken where a crossing road's pavement lies
                     if (paint && gaps != null && edgeA)
                     {
