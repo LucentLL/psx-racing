@@ -71,6 +71,57 @@ float3 VolDir(float2 uv)
     return float3(ce * cos(az), sin(el), ce * sin(az));
 }
 
+/// Roughly how far the clouds are along dir: the range to the middle of the
+/// base layer, over a round earth. Reprojection and the city's glow use it.
+float VolCloudRange(float3 dir)
+{
+    float3 o = float3(0.0, 6360e3 + VOL_EYE_ALT, 0.0);
+    float r = 6360e3 + _PSXVolSlab.x + 350.0;
+    float b = dot(o, dir);
+    float c = dot(o, o) - r * r;
+    float t = -b + sqrt(max(b * b - c, 0.0));
+    return clamp(t, 300.0, VOL_MAX_T);
+}
+
+// ==== THE EDGE OF A FAR HEAP (eyes 12-21; VolumetricClouds.FineEdges, LAB "cloudedge"; _PSXVolFine.x 0 = as it was) ====
+// The map is 0.18 degrees a texel and the fetch below blurs three of them: on the owner's window a cumulus over the road
+// ahead has no feature under twelve pixels, and reads as a white soap blob with a soft rim (his PC128 slide 14; straight
+// ahead in most city frames). The map knows where the heap is; its cauliflower edge is cut HERE, per screen pixel, with the
+// erosion noise the march itself uses (64^3 Worley fbm, two fetches at two sizes so that no 2 degree tile shows): the soft
+// rim is a ramp of opacity, and the noise says where along that ramp the cloud ends. A second look a tenth of a degree
+// toward the light shades the billows. Far heaps only (from 2.5 to 6 km out: nearer, the map is fine enough), never an
+// overcast deck (no edge there); what the haze takes from a far cloud is taken out first and given back after. Not on a
+// phone: its shaders do not hold a line of this.
+#ifndef SHADER_API_MOBILE
+sampler3D _PSXVolFineTex;
+float4 _PSXVolFine;       // x 1 = on, y noise tiles a unit of direction (57 degrees), z the noise's low end, w its high end
+
+float VolBillow(float3 d)
+{
+    float3 q = float3(d.x * 0.80 - d.z * 0.60, d.y * 0.96 + d.x * 0.28, d.x * 0.60 + d.z * 0.80);
+    float a = tex3Dlod(_PSXVolFineTex, float4(q * _PSXVolFine.y, 0.0)).r;
+    float b = tex3Dlod(_PSXVolFineTex, float4(q.zxy * (_PSXVolFine.y * 0.37) + 0.31, 0.0)).r;
+    return saturate((a * 0.6 + b * 0.4 - _PSXVolFine.z) / max(_PSXVolFine.w - _PSXVolFine.z, 0.05));
+}
+
+float4 VolFine(float3 dir, float4 m)
+{
+    float range = VolCloudRange(dir);
+    float k = (1.0 - saturate(_PSXVolCov.z)) * smoothstep(2500.0, 6000.0, range);
+    float top = exp(-range / VOL_AERIAL);
+    float a = saturate((1.0 - m.a) / max(top, 0.05));
+    [branch] if (k <= 0.001 || a <= 0.004) return m;
+    float3 L = normalize(_PSXVolLightDir.xyz);
+    float3 t = L - dir * dot(L, dir);
+    float n = VolBillow(dir);
+    float n2 = VolBillow(normalize(dir + t * (0.0022 / max(length(t), 0.05))));
+    float e = saturate((a - lerp(0.60, 0.15, n)) / 0.35);
+    e = lerp(a, e * e * (3.0 - 2.0 * e), k);
+    float lit = lerp(1.0, min(0.80 + 0.40 * saturate(0.5 + (n - n2) * 1.6), 1.05), k);
+    return float4(m.rgb * (e / a) * float3(lit, lerp(1.0, lit, 0.5), 1.0), 1.0 - (1.0 - m.a) * (e / a));
+}
+#endif
+
 /// The cloud along dir, as the map holds it (no mips: a plain fetch has no
 /// seam at the azimuth wrap).
 /// SOFTENED (owner, 2026-11-02: the clouds look "too pixelated, like they're
@@ -87,20 +138,12 @@ float4 VolFetch(float3 dir)
 {
     float2 uv = VolUV(dir);
     float2 o = float2(0.5 / 2048.0, 0.5 / 512.0);   // the map: VolumetricClouds.MapW x MapH
-    return 0.25 * (tex2D(_PSXVolMap, uv + float2( o.x,  o.y)) + tex2D(_PSXVolMap, uv + float2(-o.x,  o.y)) +
-                   tex2D(_PSXVolMap, uv + float2( o.x, -o.y)) + tex2D(_PSXVolMap, uv + float2(-o.x, -o.y)));
-}
-
-/// Roughly how far the clouds are along dir: the range to the middle of the
-/// base layer, over a round earth. Reprojection and the city's glow use it.
-float VolCloudRange(float3 dir)
-{
-    float3 o = float3(0.0, 6360e3 + VOL_EYE_ALT, 0.0);
-    float r = 6360e3 + _PSXVolSlab.x + 350.0;
-    float b = dot(o, dir);
-    float c = dot(o, o) - r * r;
-    float t = -b + sqrt(max(b * b - c, 0.0));
-    return clamp(t, 300.0, VOL_MAX_T);
+    float4 m = 0.25 * (tex2D(_PSXVolMap, uv + float2( o.x,  o.y)) + tex2D(_PSXVolMap, uv + float2(-o.x,  o.y)) +
+                       tex2D(_PSXVolMap, uv + float2( o.x, -o.y)) + tex2D(_PSXVolMap, uv + float2(-o.x, -o.y)));
+#ifndef SHADER_API_MOBILE
+    [branch] if (_PSXVolFine.x > 0.5) m = VolFine(dir, m);
+#endif
+    return m;
 }
 
 /// A lit city lights the cloud over it: the glow's colour by how far the

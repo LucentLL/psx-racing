@@ -5,6 +5,8 @@ Shader "PSX/Shadow"
     {
         _MainTex ("Shadow Mask", 2D) = "white" {}
         _Strength ("Strength", Range(0,1)) = 0.55
+        // 1 = never the road's contact shade below (the car viewer's own floor shadows)
+        [HideInInspector] _ContactOff ("Not the contact shade", Float) = 0
     }
     SubShader
     {
@@ -30,12 +32,23 @@ Shader "PSX/Shadow"
             // with no hour, dusk, night - is the blob as it always was.
             float _PSXBlobFade;
 
+            // THE CAR STANDS ON THE ROAD WITHOUT A SUN TOO (eyes 12-21; SunShadows.ContactShade, LAB "carcontact"). In a tower's
+            // shade, at dusk, in rain and at night no sun map draws under a car, and this quad is a ROUND mask that is nearly gone
+            // by the bumpers: from the chase camera the first ground seen under the rear bumper lies 0.9 m in, at 0.63 of the
+            // mask's radius, 8 to 17 % darker than the road beside it - the car hangs in the air over lit asphalt, in every
+            // frame without direct sun. Real under-body shade is the body's own footprint, nearly black, with a soft edge a
+            // hand or two wide. x: how dark (0 = the round mask), y: the quad's size in footprints, z: how much of it goes in
+            // full sun (the sun's own shadow is there then).
+            float4 _PSXCarContact;
+            float _ContactOff;
+
             struct appdata { float4 vertex : POSITION; float2 uv : TEXCOORD0; };
             struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
 
             v2f vert (appdata v)
             {
                 v2f o;
+                if (_PSXCarContact.x > 0.0 && _ContactOff < 0.5) v.vertex.xy *= _PSXCarContact.y;
                 o.pos = UnityObjectToClipPos(v.vertex);
                 o.uv = v.uv;
                 return o;
@@ -43,6 +56,14 @@ Shader "PSX/Shadow"
 
             fixed4 frag (v2f i) : SV_Target
             {
+                if (_PSXCarContact.x > 0.0 && _ContactOff < 0.5)
+                {
+                    // 1 at the body's own edge (the quad is the shell's length and width: a little is taken off for its corners)
+                    float2 q = abs(i.uv * 2.0 - 1.0) * _PSXCarContact.y;
+                    float2 e = max(q - float2(0.72, 0.84), 0.0) / max(_PSXCarContact.y - float2(0.72, 0.84), 0.05);
+                    float d = saturate(1.0 - length(e));
+                    return fixed4(0, 0, 0, d * d * (3.0 - 2.0 * d) * _PSXCarContact.x * (1.0 - _PSXCarContact.z * saturate(_PSXBlobFade)));
+                }
                 fixed a = tex2D(_MainTex, i.uv).a * _Strength * (1.0 - saturate(_PSXBlobFade));
                 return fixed4(0, 0, 0, a);
             }
