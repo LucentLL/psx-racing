@@ -221,12 +221,16 @@ namespace PSXRacing.City
                 HouseFoundation(tm, a, c, y0, floor + 0.2f, outward);
                 y = floor + 0.2f;
             }
+            // SMALL BUILDINGS 2: corner boards on a siding wall (not a block's inner unit walls)
+            if (Sb2Here && !houseUnitInner && HouseNearStreet(houseBrickAt)) Sb2Corners(tm, a, c, y, y1, outward);
             for (int s = s0; s < storeys; s++)
             {
                 float ws = floor + s * pitch + sill, we = ws + winH;
                 if (we > y1 - HouseHeadClearM + 0.001f) break;
                 if (ws < groundHi + 0.15f) { HouseWinGroundDropped += bays; continue; }   // the ground reaches it: plain
                 if (ws > y + 0.01f) HousePlain(tm, a, c, y, ws, outward, uPlain, false);
+                if (Sb2Here) Sb2Band(tm, a, c, ws, we, outward, bays, Sb2Ref());   // SMALL BUILDINGS 2: the wall cut, windows in depth
+                else
                 EmitPanels(tm, Slot.FacadeHouse, a, c, ws, we, outward, bays, HouseWinV1 - HouseWinV0, HouseWinV0);
                 HouseWinLaid += bays;
                 HouseShutters(tm, a, c, ws, we, outward, bays);   // ROUND 3 (CityMeshes.HouseParts.cs)
@@ -241,6 +245,7 @@ namespace PSXRacing.City
         /// top (it ends under a sill), so the laps run on at the window.</summary>
         static void HousePlain(TileMeshes tm, Vector2 a, Vector2 c, float ya, float yb, Vector2 outward, float uReps, bool up)
         {
+            if (Sb2Here) { Sb2Siding(tm, a, c, ya, yb, outward, Sb2Ref()); return; }   // SMALL BUILDINGS 2: the 320 t/m laps
             float span = HousePlainSpanV * HouseRepV;
             if (up)
                 for (float y = ya; y < yb - 0.005f; y += span)
@@ -264,6 +269,7 @@ namespace PSXRacing.City
         {
             float rise = ridge - eave;
             if (rise < 0.01f) return;
+            if (Sb2Here) { Sb2GableTri(tm, a, apex, c, eave, ridge, Sb2Ref()); return; }   // SMALL BUILDINGS 2
             float span = HousePlainSpanV * HouseRepV;
             float W = Vector2.Distance(a, c);
             float uW = Mathf.Max(1f, Mathf.Round(W / HouseRepU));
@@ -434,6 +440,8 @@ namespace PSXRacing.City
             for (int k = 0; k <= 4; k++) { var p = Vector2.Lerp(a, c, k / 4f); foot = Mathf.Max(foot, LatticeY(hwMap, p.x, p.y) + 0.04f); }
             if (foot + 2.05f > eave - 0.2f) return;
             var dk = Bucket.Tint; if (HousePartsOn) Bucket.Tint = HouseDoorTint(mid);   // ROUND 3: its paint
+            if (Sb2Here) Sb2Door(tm, mid - n * 0.03f, n, u, foot, Bucket.Tint);   // SMALL BUILDINGS 2: a panelled door in a surround
+            else
             bk.Wall(L(a, 0f, tm), L(c, 0f, tm), foot, foot + 2.05f, n, HouseWinU0, HouseWinU1, HouseWinV0, HouseWinV1);
             Bucket.Tint = dk;
             // the stoop: floor - 0.02 down to the walls' foot, 1.5 m wide, 1.0 m out
@@ -809,6 +817,8 @@ namespace PSXRacing.City
                     if (!lintOn && hi > we + 0.002f) HmPlain(tm, kind, p0, p1, we, hi, outward, floor, x0);
                     // the window: the siding's cell, whole, as painted
                     Bucket.Tint = new Color32(128, 128, 128, 0);
+                    if (Sb2Here) { Sb2Window(tm, p0, p1, ws, we, outward, kind, floor, false); Bucket.Tint = tint; }   // SMALL BUILDINGS 2: set back in the masonry
+                    else
                     win.Wall(L(p0, 0f, tm), L(p1, 0f, tm), ws, we, outward, HouseWinU0, HouseWinU1, HouseWinV0, HouseWinV1);
                     x = x1;
                 }

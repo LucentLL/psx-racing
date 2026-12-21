@@ -1,0 +1,348 @@
+using UnityEngine;
+
+namespace PSXRacing.City
+{
+    /// <summary>
+    /// SMALL BUILDINGS 2 (agent BLDGCLT, 2026-12-21; PSX_CITY_SMALLBLDG2=1, OFF unless "1").
+    /// The owner, 12-21: "Many buildings still need an overhaul. Mostly smaller one in
+    /// Charlotte ... They look like N64 buildings." What made a house read as N64 (the
+    /// BEFORE frames, SP\fleet1221\bldgclt\WHY_N64.md):
+    ///   - its siding was a 64 px code-drawn repeat over 6 m x 3.1 m (11 texels a metre;
+    ///     Enhanced 21) - laps a hand wide, blurred, the same on every house;
+    ///   - every window was that texture's own window cell PAINTED FLAT on the wall
+    ///     (24 x 32 texels for a whole window): no recess, no casing, no sill;
+    ///   - the roof was a sheet with no edge: no fascia, no gutter, no downspout, no
+    ///     corner boards, no door surround.
+    /// This draws, on one new kit slot (<see cref="Slot.HouseDetail"/>, one material,
+    /// Art/City/city_house_detail.png, tools/city/house_detail_atlas.py):
+    ///   - lap siding at 0.10 m exposure, 320 texels a metre, in pieces of 1.6 m at most
+    ///     from the house's floor (the laps run on round the walls and up the gables);
+    ///   - every house window as GEOMETRY: the wall cut round it, the sash 0.10 m back in
+    ///     the wall (two or three sashes and a mullion in a wide opening), jambs, head and
+    ///     sill reveal, a casing 2.5 cm proud and a projecting sill (siding houses); on a
+    ///     brick or stone house the reveals in the masonry (the rowlock sill and soldier
+    ///     lintel as before); the sash by era (6-over-6, 1-over-1, craftsman 3-over-1);
+    ///   - the front door as a panelled or half-glass door in a proud surround with a head;
+    ///   - corner boards on siding walls; fascia boards and K gutters on every eave line,
+    ///     rake boards up the gables, a downspout at a gutter's end.
+    /// Lit windows at night: the slot carries its own night mask (glass only), keyed by the
+    /// shader's world cell, so the era rule (yellow homes) holds. Near houses only (the
+    /// 45 m street rule the parts use); far proxies and the skyline build as before.
+    /// OFF: not one vertex changes (the slot stays empty; tiles identical).
+    /// </summary>
+    public static partial class CityMeshes
+    {
+        public static bool SmallBldg2On = System.Environment.GetEnvironmentVariable("PSX_CITY_SMALLBLDG2") == "1";
+        /// <summary>Counters for the hand-back (reset by nobody: per process).</summary>
+        public static int Sb2Windows, Sb2Doors, Sb2Gutters, Sb2CornerCount;
+
+        /// <summary>Is the wall being emitted drawn with the detail slot (a tile build, not a far proxy)?</summary>
+        static bool Sb2Here => SmallBldg2On && !skylineBuild && !proxyBuild;
+
+        // ---- the atlas (tools/city/house_detail_atlas.py) ----
+        const float Sb2SidU = 3.2f, Sb2SidV = 1.6f;          // one repeat of the siding (m)
+        const float Sb2SidV0 = 0.5f, Sb2SidV1 = 1.0f;
+        const float Sb2TrimV0 = 0.462f, Sb2TrimV1 = 0.478f;  // inside the trim strip (0.455 .. 0.485)
+        const float Sb2CellV0 = 5f / 1024f, Sb2CellV1 = 425f / 1024f;
+        const int Sb2Sash66 = 0, Sb2Sash11 = 1, Sb2Sash31 = 2, Sb2Door6 = 3, Sb2DoorGlass = 4;
+        static float Sb2CellU0(int k) => (k * 204 + 6) / 1024f;
+        static float Sb2CellU1(int k) => ((k + 1) * 204 - 6) / 1024f;
+
+        // ---- sizes (m) ----
+        const float Sb2Recess = 0.10f, Sb2CasingW = 0.10f, Sb2CasingOut = 0.025f, Sb2HeadH = 0.14f;
+        const float Sb2CornerW = 0.12f, Sb2CornerOut = 0.022f;
+
+        static Bucket Sb2B => buckets[(int)Slot.HouseDetail];
+        /// <summary>A house roof's bucket: the shingles (switch on, a tile build) or the old roof tiles.</summary>
+        static Bucket Sb2Roof => buckets[(int)(Sb2Here ? Slot.HouseShingle : Slot.RoofTiles)];
+        static readonly Color32 Sb2White = new Color32(128, 128, 128, 0);
+
+        /// <summary>A quad a b c d (in order round its edge) that faces <paramref name="n"/>.</summary>
+        static void Sb2Face(Bucket bk, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 n,
+                            Vector2 ua, Vector2 ub, Vector2 uc, Vector2 ud)
+        {
+            // (Bucket.Quad(a, b, c, d) shows the side where Cross(b - a, c - a) points away)
+            if (Vector3.Dot(Vector3.Cross(b - a, c - a), n) > 0f) bk.Quad(a, d, c, b, ua, ud, uc, ub);
+            else bk.Quad(a, b, c, d, ua, ub, uc, ud);
+        }
+
+        /// <summary>A trim board's face (white paint, the trim strip).</summary>
+        static void Sb2Trim(TileMeshes tm, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 n)
+        {
+            float len = Mathf.Max(Vector3.Distance(a, b), Vector3.Distance(b, c)) / Sb2SidU;
+            Sb2Face(Sb2B, a, b, c, d, n, new Vector2(0f, Sb2TrimV0), new Vector2(len, Sb2TrimV0), new Vector2(len, Sb2TrimV1), new Vector2(0f, Sb2TrimV1));
+        }
+
+        /// <summary>A box of trim, plan corners p (from) .. q (to) on the wall, standing
+        /// <paramref name="out_"/> proud of it, from ya to yb: its front, its two ends, its top.</summary>
+        static void Sb2Board(TileMeshes tm, Vector2 p, Vector2 q, float ya, float yb, Vector2 n, float out_, bool top, bool bottom)
+        {
+            Vector2 po = p + n * out_, qo = q + n * out_;
+            Vector3 N = new Vector3(n.x, 0f, n.y);
+            Vector2 dir = (q - p).normalized; Vector3 D = new Vector3(dir.x, 0f, dir.y);
+            Sb2Trim(tm, L(po, ya, tm), L(qo, ya, tm), L(qo, yb, tm), L(po, yb, tm), N);
+            Sb2Trim(tm, L(p, ya, tm), L(po, ya, tm), L(po, yb, tm), L(p, yb, tm), -D);
+            Sb2Trim(tm, L(q, ya, tm), L(qo, ya, tm), L(qo, yb, tm), L(q, yb, tm), D);
+            if (top) Sb2Trim(tm, L(p, yb, tm), L(q, yb, tm), L(qo, yb, tm), L(po, yb, tm), Vector3.up);
+            if (bottom) Sb2Trim(tm, L(p, ya, tm), L(q, ya, tm), L(qo, ya, tm), L(po, ya, tm), Vector3.down);
+        }
+
+        // =====================================================================
+        //  SIDING
+        // =====================================================================
+        /// <summary>Lap siding on the wall a..c from ya to yb, u by the plan position (so the
+        /// laps' grain runs on round a corner), v from <paramref name="yRef"/> (the floor), cut at
+        /// every 1.6 m so no piece crosses the atlas's edge.</summary>
+        static void Sb2Siding(TileMeshes tm, Vector2 a, Vector2 c, float ya, float yb, Vector2 outward, float yRef)
+        {
+            if (yb <= ya + 0.002f || (c - a).sqrMagnitude < 1e-6f) return;
+            Vector2 dir = (c - a).normalized;
+            float ua = Vector2.Dot(a, dir) / Sb2SidU, uc = Vector2.Dot(c, dir) / Sb2SidU;
+            float o = Mathf.Floor(Mathf.Min(ua, uc)); ua -= o; uc -= o;
+            float y = ya;
+            int guard = 0;
+            while (y < yb - 0.001f && guard++ < 64)
+            {
+                float k = Mathf.Floor((y - yRef) / Sb2SidV + 1e-4f);
+                float top = Mathf.Min(yb, yRef + (k + 1f) * Sb2SidV);
+                float v0 = Sb2SidV0 + ((y - yRef) / Sb2SidV - k) * (Sb2SidV1 - Sb2SidV0);
+                float v1 = Sb2SidV0 + ((top - yRef) / Sb2SidV - k) * (Sb2SidV1 - Sb2SidV0);
+                Sb2B.Wall(L(a, 0f, tm), L(c, 0f, tm), y, top, outward, ua, uc, Mathf.Clamp(v0, Sb2SidV0, Sb2SidV1), Mathf.Clamp(v1, Sb2SidV0, Sb2SidV1));
+                y = top;
+            }
+        }
+
+        /// <summary>The siding's gable triangle (a, apex, c; a and c at the eave), in bands at the
+        /// siding's 1.6 m cuts measured from <paramref name="yRef"/>.</summary>
+        static void Sb2GableTri(TileMeshes tm, Vector2 a, Vector2 apex, Vector2 c, float eave, float ridge, float yRef)
+        {
+            float rise = ridge - eave;
+            if (rise < 0.01f) return;
+            Vector2 dir = (c - a).normalized;
+            float uO = Mathf.Floor(Vector2.Dot(a, dir) / Sb2SidU);
+            float U(Vector2 p) => Vector2.Dot(p, dir) / Sb2SidU - uO;
+            float y = eave; int guard = 0;
+            while (y < ridge - 0.004f && guard++ < 32)
+            {
+                float k = Mathf.Floor((y - yRef) / Sb2SidV + 1e-4f);
+                float t = Mathf.Min(ridge, yRef + (k + 1f) * Sb2SidV);
+                float f0 = (y - eave) / rise, f1 = (t - eave) / rise;
+                Vector2 la = Vector2.Lerp(a, apex, f0), ra = Vector2.Lerp(c, apex, f0);
+                Vector2 lb = Vector2.Lerp(a, apex, f1), rb = Vector2.Lerp(c, apex, f1);
+                float v0 = Sb2SidV0 + ((y - yRef) / Sb2SidV - k) * 0.5f, v1 = Sb2SidV0 + ((t - yRef) / Sb2SidV - k) * 0.5f;
+                v0 = Mathf.Clamp(v0, Sb2SidV0, Sb2SidV1); v1 = Mathf.Clamp(v1, Sb2SidV0, Sb2SidV1);
+                if (f1 >= 0.9999f)
+                    Sb2B.Tri(L(la, y, tm), L(apex, ridge, tm), L(ra, y, tm), new Vector2(U(la), v0), new Vector2(U(apex), v1), new Vector2(U(ra), v0));
+                else
+                {
+                    Sb2B.Tri(L(la, y, tm), L(lb, t, tm), L(ra, y, tm), new Vector2(U(la), v0), new Vector2(U(lb), v1), new Vector2(U(ra), v0));
+                    Sb2B.Tri(L(lb, t, tm), L(rb, t, tm), L(ra, y, tm), new Vector2(U(lb), v1), new Vector2(U(rb), v1), new Vector2(U(ra), v0));
+                }
+                y = t;
+            }
+        }
+
+        /// <summary>The floor the siding's laps count from (the house being emitted).</summary>
+        static float Sb2Ref() => float.IsNaN(houseFloorY) ? 0f : houseFloorY;
+
+        // =====================================================================
+        //  WINDOWS
+        // =====================================================================
+        /// <summary>The sash a house wears, by its era and a hash: pre-war and mill houses
+        /// 6-over-6 or craftsman 3-over-1; ranches 1-over-1; newer houses 1-over-1 or 6-over-6.</summary>
+        static int Sb2SashOf(Vector2 c)
+        {
+            uint h = HouseHash(Mathf.RoundToInt(c.x * 2f), Mathf.RoundToInt(c.y * 2f), 211u);
+            int era = hmActive ? hm.era : (houseEra == EraPrewar ? HmPrewar : houseEra == EraRanch ? HmRanch : Hm1990);
+            if (era <= HmMill) return (h & 1u) == 0u ? Sb2Sash66 : Sb2Sash31;
+            if (era == HmRanch || era == Hm1970) return (h & 3u) == 0u ? Sb2Sash66 : Sb2Sash11;
+            return (h & 1u) == 0u ? Sb2Sash66 : Sb2Sash11;
+        }
+
+        /// <summary>One window band ws..we of a siding wall a..c: the siding between the
+        /// openings, and a recessed window in each of <paramref name="bays"/> bays (the same
+        /// openings the painted cells had: the shutters and porches still fit).</summary>
+        static void Sb2Band(TileMeshes tm, Vector2 a, Vector2 c, float ws, float we, Vector2 outward, int bays, float yRef)
+        {
+            float W = Vector2.Distance(a, c);
+            Vector2 dir = (c - a) / W;
+            float bw = W / bays, half = bw * (HouseWinU1 - HouseWinU0) * 0.5f, x = 0f;
+            var tint = Bucket.Tint;
+            for (int i = 0; i < bays; i++)
+            {
+                float xm = bw * (i + 0.5f), x0 = xm - half, x1 = xm + half;
+                Bucket.Tint = tint;
+                Sb2Siding(tm, a + dir * x, a + dir * x0, ws, we, outward, yRef);
+                Sb2Window(tm, a + dir * x0, a + dir * x1, ws, we, outward, -1, yRef, true);
+                x = x1;
+            }
+            Bucket.Tint = tint;
+            Sb2Siding(tm, a + dir * x, c, ws, we, outward, yRef);
+            Bucket.Tint = tint;
+        }
+
+        /// <summary>A window in the opening p0..p1 (plan, on the wall line), ws..we, the wall
+        /// facing <paramref name="n"/>: the sash(es) back in the wall, the reveals, and on a
+        /// siding wall (<paramref name="masonry"/> -1) the casing and the sill; on masonry the
+        /// reveals in that masonry.</summary>
+        static void Sb2Window(TileMeshes tm, Vector2 p0, Vector2 p1, float ws, float we, Vector2 n, int masonry, float floor, bool casing)
+        {
+            float W = Vector2.Distance(p0, p1);
+            if (W < 0.3f || we <= ws + 0.3f) return;
+            Vector2 dir = (p1 - p0) / W;
+            Vector3 N = new Vector3(n.x, 0f, n.y), D = new Vector3(dir.x, 0f, dir.y);
+            var keep = Bucket.Tint;
+            Vector2 i0 = p0 - n * Sb2Recess, i1 = p1 - n * Sb2Recess;
+            // ---- the reveals ----
+            if (masonry >= 0)
+            {
+                var mt = hm.tint; Bucket.Tint = mt;
+                HmPlain(tm, masonry, i0, p0, ws, we, dir, floor, 0f);     // left jamb faces along +dir
+                HmPlain(tm, masonry, p1, i1, ws, we, -dir, floor, 0f);    // right jamb faces -dir
+                Bucket.Tint = mt;
+                var mb = buckets[(int)HmSlot[masonry]];
+                Vector2 rp = HmRep[masonry];
+                mb.Down(L(p0, we, tm), L(p1, we, tm), L(i1, we, tm), L(i0, we, tm),
+                        new Vector2(0f, 0f), new Vector2(W / rp.x, 0f), new Vector2(W / rp.x, Sb2Recess / rp.y), new Vector2(0f, Sb2Recess / rp.y));
+                var st = buckets[(int)Slot.RoofFlat];
+                Bucket.Tint = keep;
+                st.Up(L(p0, ws, tm), L(p1, ws, tm), L(i1, ws, tm), L(i0, ws, tm),
+                      new Vector2(0f, 0f), new Vector2(W / RoofFlatM, 0f), new Vector2(W / RoofFlatM, 0.02f), new Vector2(0f, 0.02f));
+            }
+            else
+            {
+                Bucket.Tint = Sb2White;
+                Sb2Trim(tm, L(p0, ws, tm), L(i0, ws, tm), L(i0, we, tm), L(p0, we, tm), D);
+                Sb2Trim(tm, L(p1, ws, tm), L(i1, ws, tm), L(i1, we, tm), L(p1, we, tm), -D);
+                Sb2Trim(tm, L(p0, we, tm), L(p1, we, tm), L(i1, we, tm), L(i0, we, tm), Vector3.down);
+                Sb2Trim(tm, L(p0, ws, tm), L(p1, ws, tm), L(i1, ws, tm), L(i0, ws, tm), Vector3.up);
+            }
+            // ---- the sashes: one a 0.8 m, a mullion between ----
+            int k = Mathf.Clamp(Mathf.RoundToInt(W / 0.8f), 1, 3);
+            const float mul = 0.09f;
+            float sw = (W - mul * (k - 1)) / k;
+            int cell = Sb2SashOf(houseBrickAt);
+            float cu0 = Sb2CellU0(cell), cu1 = Sb2CellU1(cell);
+            Bucket.Tint = Sb2White;
+            for (int s = 0; s < k; s++)
+            {
+                float xa = s * (sw + mul), xb = xa + sw;
+                Vector2 qa = i0 + dir * xa, qb = i0 + dir * xb;
+                Sb2Face(Sb2B, L(qa, ws, tm), L(qb, ws, tm), L(qb, we, tm), L(qa, we, tm), N,
+                        new Vector2(cu0, Sb2CellV0), new Vector2(cu1, Sb2CellV0), new Vector2(cu1, Sb2CellV1), new Vector2(cu0, Sb2CellV1));
+                if (s + 1 < k)
+                {
+                    Vector2 ma = i0 + dir * xb + n * 0.03f, mb2 = i0 + dir * (xb + mul) + n * 0.03f;
+                    Sb2Board(tm, ma - n * 0.03f, mb2 - n * 0.03f, ws, we, n, 0.03f, false, false);
+                }
+            }
+            Sb2Windows++;
+            // ---- casing + sill (siding walls) ----
+            if (masonry < 0 && casing)
+            {
+                Bucket.Tint = Sb2White;
+                Sb2Board(tm, p0 - dir * Sb2CasingW, p0, ws, we, n, Sb2CasingOut, false, false);
+                Sb2Board(tm, p1, p1 + dir * Sb2CasingW, ws, we, n, Sb2CasingOut, false, false);
+                Sb2Board(tm, p0 - dir * (Sb2CasingW + 0.02f), p1 + dir * (Sb2CasingW + 0.02f), we, we + Sb2HeadH, n, Sb2CasingOut + 0.01f, true, true);
+                // the sill: 4 cm thick, out 6 cm past the casing, its ends past the casing; the apron under it
+                Sb2Board(tm, p0 - dir * (Sb2CasingW + 0.04f), p1 + dir * (Sb2CasingW + 0.04f), ws - 0.045f, ws, n, Sb2CasingOut + 0.06f, true, true);
+                Sb2Board(tm, p0, p1, ws - 0.16f, ws - 0.045f, n, Sb2CasingOut, false, true);
+            }
+            Bucket.Tint = keep;
+        }
+
+        /// <summary>A front door: a slab (six-panel or half-glass by era) in a surround 6 cm
+        /// proud of the wall (casings, a head with a cap), the slab 4 cm behind the surround's
+        /// face. <paramref name="mid"/> on the wall line, facing <paramref name="n"/>.</summary>
+        static void Sb2Door(TileMeshes tm, Vector2 mid, Vector2 n, Vector2 along, float foot, Color32 doorTint)
+        {
+            const float hw = 0.475f, H = 2.05f, cw = 0.12f, prd = 0.06f;
+            Vector3 N = new Vector3(n.x, 0f, n.y);
+            var keep = Bucket.Tint;
+            int era = hmActive ? hm.era : (houseEra == EraPrewar ? HmPrewar : HmRanch);
+            int cell = era <= HmMill ? Sb2DoorGlass : Sb2Door6;
+            float cu0 = Sb2CellU0(cell), cu1 = Sb2CellU1(cell);
+            Vector2 a = mid - along * hw + n * 0.02f, c = mid + along * hw + n * 0.02f;
+            Bucket.Tint = doorTint;
+            Sb2Face(Sb2B, L(a, foot, tm), L(c, foot, tm), L(c, foot + H, tm), L(a, foot + H, tm), N,
+                    new Vector2(cu0, Sb2CellV0), new Vector2(cu1, Sb2CellV0), new Vector2(cu1, Sb2CellV1), new Vector2(cu0, Sb2CellV1));
+            Bucket.Tint = Sb2White;
+            Sb2Board(tm, mid - along * (hw + cw), mid - along * hw, foot, foot + H, n, prd, false, false);
+            Sb2Board(tm, mid + along * hw, mid + along * (hw + cw), foot, foot + H, n, prd, false, false);
+            // the reveals between the surround and the slab
+            Vector3 A = new Vector3(along.x, 0f, along.y);
+            Sb2Trim(tm, L(mid - along * hw + n * 0.02f, foot, tm), L(mid - along * hw + n * prd, foot, tm), L(mid - along * hw + n * prd, foot + H, tm), L(mid - along * hw + n * 0.02f, foot + H, tm), A);
+            Sb2Trim(tm, L(mid + along * hw + n * 0.02f, foot, tm), L(mid + along * hw + n * prd, foot, tm), L(mid + along * hw + n * prd, foot + H, tm), L(mid + along * hw + n * 0.02f, foot + H, tm), -A);
+            Sb2Trim(tm, L(mid - along * hw + n * 0.02f, foot + H, tm), L(mid + along * hw + n * 0.02f, foot + H, tm), L(mid + along * hw + n * prd, foot + H, tm), L(mid - along * hw + n * prd, foot + H, tm), Vector3.down);
+            // the head: a frieze board and a cap
+            Sb2Board(tm, mid - along * (hw + cw), mid + along * (hw + cw), foot + H, foot + H + 0.2f, n, prd, false, true);
+            Sb2Board(tm, mid - along * (hw + cw + 0.04f), mid + along * (hw + cw + 0.04f), foot + H + 0.2f, foot + H + 0.25f, n, prd + 0.04f, true, true);
+            Sb2Doors++;
+            Bucket.Tint = keep;
+        }
+
+        // =====================================================================
+        //  CORNER BOARDS, FASCIA, GUTTERS, DOWNSPOUTS
+        // =====================================================================
+        /// <summary>A corner board at each end of the siding wall a..c (ya to yb).</summary>
+        static void Sb2Corners(TileMeshes tm, Vector2 a, Vector2 c, float ya, float yb, Vector2 outward)
+        {
+            float W = Vector2.Distance(a, c);
+            if (W < 2f * Sb2CornerW + 0.4f || yb <= ya + 0.3f) return;
+            Vector2 dir = (c - a) / W;
+            var keep = Bucket.Tint; Bucket.Tint = Sb2White;
+            // (each wall draws its own board: at an outside corner the two meet as one L)
+            Sb2Board(tm, a, a + dir * Sb2CornerW, ya, yb, outward, Sb2CornerOut, false, true);
+            Sb2Board(tm, c - dir * Sb2CornerW, c, ya, yb, outward, Sb2CornerOut, false, true);
+            Bucket.Tint = keep;
+            Sb2CornerCount++;
+        }
+
+        /// <summary>The eave line e0..e1 at <paramref name="yE"/> (the roof's lower edge), the
+        /// roof running down toward <paramref name="n"/>: a fascia board under the roof's edge
+        /// and a K gutter on it; <paramref name="spout"/>: a downspout at e0's end, down the
+        /// wall <paramref name="wallBack"/> m behind the edge to the drawn ground.</summary>
+        static void Sb2Eave(TileMeshes tm, Vector2 e0, Vector2 e1, float yE, Vector2 n, bool spout, float wallBack, float spoutAt = 0.15f)
+        {
+            float L0 = Vector2.Distance(e0, e1);
+            if (L0 < 0.5f) return;
+            Vector2 dir = (e1 - e0) / L0;
+            var keep = Bucket.Tint;
+            // the fascia: 0.19 m deep, its face at the roof's edge (a board 2.5 cm thick)
+            Bucket.Tint = Sb2White;
+            Sb2Board(tm, e0, e1, yE - 0.19f, yE + 0.01f, n, 0.025f, false, true);
+            // the gutter: 0.13 out, 0.12 deep, its lip a little under the roof's edge, aluminium white
+            Bucket.Tint = new Color32(TintByte(0.96f), TintByte(0.96f), TintByte(0.95f), 0);
+            Vector2 g0 = e0 + n * 0.025f, g1 = e1 + n * 0.025f;
+            Sb2Board(tm, g0, g1, yE - 0.14f, yE - 0.03f, n, 0.12f, true, true);
+            Sb2Gutters++;
+            if (spout && hwMap != null)
+            {
+                Vector2 s = e0 + dir * spoutAt - n * (wallBack - 0.01f);
+                float gy = LatticeY(hwMap, s.x, s.y);
+                float top = yE - 0.12f;
+                if (top > gy + 0.6f)
+                {
+                    // the leader from the gutter back to the wall, then the pipe down the wall
+                    Vector2 sa = s - dir * 0.035f, sb = s + dir * 0.035f;
+                    Sb2Board(tm, sa, sb, gy, top, n, 0.07f, false, false);
+                    Sb2Board(tm, sa + n * 0.07f, sb + n * 0.07f, top - 0.08f, top, n, wallBack - 0.05f, true, true);
+                }
+            }
+            Bucket.Tint = keep;
+        }
+
+        /// <summary>A rake board up a gable's edge, from the eave corner e (at yE) to the apex
+        /// (at R), facing <paramref name="n"/> (the gable's outward): 0.18 m deep under the
+        /// roof's edge, 2.5 cm thick.</summary>
+        static void Sb2Rake(TileMeshes tm, Vector2 e, float yE, Vector2 apex, float R, Vector2 n)
+        {
+            var keep = Bucket.Tint; Bucket.Tint = Sb2White;
+            Vector3 N = new Vector3(n.x, 0f, n.y);
+            Vector2 eo = e + n * 0.025f, ao = apex + n * 0.025f;
+            Sb2Trim(tm, L(eo, yE - 0.18f, tm), L(ao, R - 0.18f, tm), L(ao, R + 0.01f, tm), L(eo, yE + 0.01f, tm), N);
+            Sb2Trim(tm, L(e, yE - 0.18f, tm), L(apex, R - 0.18f, tm), L(ao, R - 0.18f, tm), L(eo, yE - 0.18f, tm), Vector3.down);
+            Bucket.Tint = keep;
+        }
+    }
+}

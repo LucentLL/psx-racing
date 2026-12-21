@@ -98,7 +98,7 @@ namespace PSXRacing.EditorTools
             int rf = (int)CityMeshes.Slot.RoadFirst, sw = (int)CityMeshes.Slot.Sidewalk, rx = (int)CityMeshes.Slot.RoadXFirst;
             int sc = CityMeshes.SurfaceCount;
             if (s >= rf && s < sw) { int k = s - rf; return "Road p" + (k / sc) + " surf" + (k % sc); }
-            if (s >= rx) { int k = s - rx; return "RoadX p" + (RoadProfiles.BaseCount + k / sc) + " surf" + (k % sc); }
+            if (s >= rx && s < (int)CityMeshes.Slot.HouseDetail) { int k = s - rx; return "RoadX p" + (RoadProfiles.BaseCount + k / sc) + " surf" + (k % sc); }
             return ((CityMeshes.Slot)s).ToString();
         }
 
