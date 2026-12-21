@@ -1,3 +1,14 @@
+# ROADSALL 12-21 (`roadsall-1221`): the five road rounds on one branch - the next city bake's candidate
+- From mountain-nm d6cd57ea (PC136). Merged, in this order and re-merged as they moved: lanes-1221 / lanes4-1221 70b63cbc, patch5-wip / patch7-1221 e8a1b52f, linefix2-1221 fda0615c, drives-1221 b8989bbb. Every switch keeps its own default: LINEFIX and DOT-3's four ON; PSX_CITY_SURVEYLANES, PSX_CITY_SURVEYLOTS, PSX_CITY_LINEFIX4 OFF; junction patches on only where charlotte_patchplan.bytes is staged.
+- Where the rounds meet (code: `CityMeshes.RoadsAll.cs`, `LineModel.PlanPart.cs`, `tools/city/turn_bays.py`):
+  - lane plan x turn arrows, stop bars, signal heads, receiving lanes: these read the LANES, not the plan's parking lane or its lane shift (arrows had fallen 1,636 -> 451 groups with the plan on). Poles and signs still stand past the pavement.
+  - lane plan x turn:lanes: a junction piece whose turn lanes the map tags keeps them unless its own surveyed width is under 2.7 m a lane (212 pieces had lost them; the survey holds 3.0 m or more per tagged lane on 194 of 199).
+  - lane plan x junction patch: a patch row's corners, height and grade are read from the road as it is when the plan loads; a moved row carries its free edge with it (SpShiftRun) and the patch is filled again, or the node stays on the old builder (counted in the log: `[RoadsAll] patch rows on the road as it is`). Write the patch plan with the lane plan staged and the lots on.
+  - patch x lines: the patch carries the lines its ribbons draw (PATCH-7), station by station along the lanes.
+  - patch x median noses, islands, walks, kerbs: PATCH-7's one mask runs after every builder. Lots are cut along the patch's outline; a driveway mouth inside a patch's rows is not built (counted).
+- Staging, one script: `tools\county-pavement.ps1 -Dest <project> -WalkPlan -LanePlan -LotPlan [-PatchPlan <file> | -NoPatchPlan]`.
+- Tools: `CityRefSpots.RunRoadsAll` (one launch per switch state: stats, identity, line gate, census, driver's-seat frames at the same spots in every state).
+
 # DRIVES-1221 round 2 12-21: identity PASS (30/30 tiles, switch off, vs mountain-nm), the map's own lots trimmed to the survey (878), lamps/furniture off survey paving, APRON RAMP per driveway mouth (the ledge behind the walk was shared with today's driveways: control drive kicked too). Drive gate still FAILS (0.5-1.9 g). Switch stays OFF. Notes: scratchpad fleet1221/drives/DONE.md.
 # DRIVES-1221 12-21 (`drives-1221`): surveyed driveways and commercial paving - PSX_CITY_SURVEYLOTS, default OFF
 - Plan: `tools/city/survey_lots.py` -> `charlotte_lotplan.bytes` (county outlines: outside the repo; staged by `tools\county-pavement.ps1 -LotPlan` into `<project>\CityPlan\`, never Assets, never a player; in the tile fingerprint).
