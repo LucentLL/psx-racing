@@ -165,7 +165,7 @@ namespace PSXRacing.EditorTools
             }
             catch (System.Exception ex) { log.Append("HOUSE MIX SHOTS FAILED: " + ex + "\n"); code = 1; }
             finally { File.WriteAllText(Path.Combine(dir, $"hm_log_{tag}.txt"), log.ToString()); Debug.Log("[HouseMix]\n" + log); }
-            if (Application.isBatchMode) EditorApplication.Exit(code);
+            if (Application.isBatchMode && System.Environment.GetEnvironmentVariable("PSX_HM_NOEXIT") != "1") EditorApplication.Exit(code);
         }
 
         static int HmShoot(Camera cam, Light sun, string file, List<(string name, Vector3 eye, Quaternion r)> poses, string[] hours, string[] tiers, string tag, StringBuilder log)

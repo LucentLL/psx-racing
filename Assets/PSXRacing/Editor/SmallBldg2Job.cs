@@ -21,6 +21,17 @@ namespace PSXRacing.EditorTools
             new Vector2((float)((lon + 80.81770185962013) * 111320.0 * System.Math.Cos(35.18456 * System.Math.PI / 180.0)),
                         (float)((lat - 35.18456015184093) * 111132.0));
 
+        /// <summary>BOTH states in one process (the switch is a static the tile build reads): OLD
+        /// (off) then NEW (on), each the cost rings and the frames, tags "before" and "after".</summary>
+        public static void RunBoth()
+        {
+            System.Environment.SetEnvironmentVariable("PSX_HM_NOEXIT", "1");
+            CityMeshes.SmallBldg2On = false; System.Environment.SetEnvironmentVariable("PSX_BLDG_TAG", "before"); Run();
+            CityMeshes.Sb2Windows = CityMeshes.Sb2Doors = CityMeshes.Sb2Gutters = CityMeshes.Sb2CornerCount = 0;
+            CityMeshes.SmallBldg2On = true; System.Environment.SetEnvironmentVariable("PSX_BLDG_TAG", "after"); Run();
+            if (Application.isBatchMode) EditorApplication.Exit(0);
+        }
+
         public static void Run()
         {
             var I = CultureInfo.InvariantCulture;
