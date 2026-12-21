@@ -15,6 +15,7 @@ namespace PSXRacing.EditorTools
     public static class SnowHDShots
     {
         static StringBuilder notes;
+        static GameObject playerGO;
 
         public static void Capture()
         {
@@ -24,6 +25,7 @@ namespace PSXRacing.EditorTools
             string routes = System.Environment.GetEnvironmentVariable("PSX_SNOW_ROUTES");
             if (string.IsNullOrEmpty(routes)) routes = "tryon,independence";
             bool was = SnowHD.Live;
+            PSXScreenshotTool.HeightOverride = 1080;   // (round 3) his resolution, not the game's tool default
             try { CompileCheck(); } catch (System.Exception e) { Note("COMPILE CHECK FAILED: " + e.Message); }
             try
             {
@@ -35,7 +37,7 @@ namespace PSXRacing.EditorTools
                 }
                 try { City(routes.Split(',')); } catch (System.Exception e) { Note("CITY FAILED: " + e.Message); }
             }
-            finally { SnowHD.Live = was; }
+            finally { SnowHD.Live = was; PSXScreenshotTool.HeightOverride = 0; }
             System.IO.File.WriteAllText(System.IO.Path.Combine(Application.dataPath, "../PSXRacing_snowhd.txt"), notes.ToString());
             Debug.Log("[SnowHD] done");
         }
@@ -54,7 +56,7 @@ namespace PSXRacing.EditorTools
             Vector3 pos = p0 + right * 1.8f + Vector3.up * 0.35f;
             Place(player, pos, Quaternion.LookRotation(fwd, Vector3.up));
             Note(id + " at path " + i + "/" + path.Count + " (" + pos.x.ToString("0") + ", " + pos.z.ToString("0") + ")");
-            Shoot(cam, id, id, pos, fwd, right);
+            playerGO = player; Shoot(cam, id, id, pos, fwd, right);
         }
 
         static void City(string[] routes)
@@ -111,7 +113,7 @@ namespace PSXRacing.EditorTools
                     if (!ok) { Note("route " + rid + ": no start"); continue; }
                     Place(player, pos, Quaternion.LookRotation(fwd, Vector3.up));
                     world.EnsureRing(pos, 2);
-                    Shoot(cam, "Charlotte", "city_" + rid.Trim(), pos, fwd, Vector3.Cross(Vector3.up, fwd).normalized);
+                    playerGO = player; Shoot(cam, "Charlotte", "city_" + rid.Trim(), pos, fwd, Vector3.Cross(Vector3.up, fwd).normalized);
                 }
             }
             finally { if (made != null) { world.DropAll(); Object.DestroyImmediate(made); } }
@@ -139,12 +141,27 @@ namespace PSXRacing.EditorTools
                 RaceHandoff.WeatherOverride = -1;
                 Seasons.VenueOverride = venue;
                 SkyModePrefs.Dynamic = false;
+                // (round 3) THE GAME'S OWN DAY AFTER SNOW: the first noon in the climate, Dec-Feb 1999-2008, with snow
+                // lying (>= 3 cm), nothing falling and no fog - the road as the climate leaves it (ploughed, brined,
+                // wet in patches), not the bench's forced slush
+                bool found = false;
+                int d0 = LifeRules.DayNumber(new System.DateTime(1999, 12, 1)), d1 = LifeRules.DayNumber(new System.DateTime(2008, 3, 1));
+                for (int d = d0; d < d1 && !found; d++)
+                {
+                    var c = Seasons.At(d, TimeOfDay.Noon, venue);
+                    if (c.snowDepthCm >= 3f && c.precip == PrecipKind.None && !c.fog) { day = d; found = true; }
+                }
                 RaceHandoff.CalendarDay = day;
                 Seasons.Forced = null; Seasons.Invalidate();
                 var w = Seasons.At(day, TimeOfDay.Noon, venue);
-                w = Seasons.BenchWeather(Weather.Snow, w);
-                w.precip = PrecipKind.None; w.precipRate = 0f;   // the snowfall over: the ground is the subject
+                if (!found)
+                {
+                    w = Seasons.BenchWeather(Weather.Snow, w);
+                    w.precip = PrecipKind.None; w.precipRate = 0f;   // the snowfall over: the ground is the subject
+                }
                 Seasons.Forced = w;
+                Note(place + ": " + (found ? "the climate's " : "NO climate day; the bench's ") + LifeRules.DateLabel(day) + ", snow " + w.snowDepthCm.ToString("0") + " cm, road water "
+                     + w.road.water.ToString("0.00") + " slush " + w.road.slush.ToString("0.00") + " snow " + w.road.snow.ToString("0.00") + ", treated " + w.treated + ", sky " + w.sky);
                 var sd = Object.FindAnyObjectByType<SeasonDress>();
                 var reg = typeof(SeasonDress).GetMethod("Register", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
                 if (sd != null) reg?.Invoke(sd, null);
@@ -161,7 +178,11 @@ namespace PSXRacing.EditorTools
                         WeatherFx.PreviewClear();
                         string tag = nw ? "NEW" : "OLD";
                         PSXScreenshotTool.ShotAs(cam, "snowhd_" + place + "_chase_" + hn + "_" + tag, chaseEye, chaseLook);
+                        // the driver's eye without the edit-mode car's shell in the way (no cockpit outside play mode)
+                        var carR = playerGO != null ? playerGO.GetComponentsInChildren<Renderer>() : new Renderer[0];
+                        foreach (var r in carR) r.enabled = false;
                         PSXScreenshotTool.ShotAs(cam, "snowhd_" + place + "_driver_" + hn + "_" + tag, drvEye, drvLook);
+                        foreach (var r in carR) r.enabled = true;
                         if (hour == TimeOfDay.Noon)   // roofs and the far ground: from 30 m over the road
                             PSXScreenshotTool.ShotAs(cam, "snowhd_" + place + "_above_" + hn + "_" + tag, pos - fwd * 20f + Vector3.up * 30f,
                                                      Quaternion.LookRotation(fwd * 60f - Vector3.up * 30f));

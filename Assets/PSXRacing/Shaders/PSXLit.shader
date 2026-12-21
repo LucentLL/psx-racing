@@ -643,6 +643,8 @@ Shader "PSX/Lit"
             #define SNOW_CAVITY  3.0
             #define SNOW_SKYTILT 0.45
             #define SNOW_MACRO   0.10
+            #define SNOW_NEAR_M  15.0
+            #define SNOW_SPARKLE 1.2
             // the lattice folded into a 512-cell period first (seamless, the
             // fold is on the integer corners): the sine hash loses its digits
             // on a coordinate in the thousands
@@ -3410,7 +3412,27 @@ Shader "PSX/Lit"
                     // (snow 12-21, round 2) THE RELIEF IN FLAT LIGHT: under an overcast sky after a snowfall the sun
                     // term is weak and the first frames read as flat white paint; real snow shows its crust by the
                     // sky's light - the pits darker (cavity), the faces toward the brighter sky a little lighter
+                    // (snow 12-21, round 3) THE CRUST AT THE WHEELS: within ~15 m the same map once more at 4.3 x the
+                    // frequency (a 53 cm repeat: footprint-scale clumps and crust edges a 2.3 m tile cannot hold at a
+                    // driver's eye), faded out by 15 m before its own repeat could show
+                    float nearK = saturate(1.0 - (eyeDist - SNOW_NEAR_M * 0.4) / (SNOW_NEAR_M * 0.6));
+                    [branch] if (nearK > 0.0)
+                    {
+                        float2 fUV = hdUV * 4.3 + float2(0.71, 0.13);
+                        float3 n3 = UnpackNormal(PSX_RB_GRAD(_HDNormal, fUV, hdDx * 4.3, hdDy * 4.3));
+                        hdNT = normalize(float3(hdNT.xy + n3.xy * 0.7 * nearK, hdNT.z));
+                    }
                     tex.rgb *= saturate(1.0 - SNOW_CAVITY * (1.0 - hdNT.z) + SNOW_SKYTILT * dot(hdNT.xy, float2(0.55, 0.45)));
+                    // SPARKLE: ice grains a centimetre and a half across that catch the light for one view and not the
+                    // next (the cell's hash keyed to the view direction, so they twinkle as the car moves); by day only,
+                    // gone by ~12 m where a grain is under a pixel
+                    float spK = saturate(1.0 - eyeDist / 12.0) * saturate(1.0 - _PSXNight * 1.5);
+                    [branch] if (spK > 0.0)
+                    {
+                        float2 cell = floor(i.wpos.xz * 64.0);
+                        float spH = PSXLitHash(cell + floor(V.xz * 9.0) * 17.31);
+                        tex.rgb *= 1.0 + SNOW_SPARKLE * spK * step(0.9965, spH);
+                    }
                 }
                 // road paint: thermoplastic fills the aggregate - flatter,
                 // smoother, no cavities (rbPaint 0 off the road base)

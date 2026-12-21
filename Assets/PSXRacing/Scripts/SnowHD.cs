@@ -33,7 +33,7 @@ namespace PSXRacing
         public static bool Live
         {
             get => live;
-            set { if (live == value) return; live = value; SeasonDress.Redress(); }
+            set { if (live == value) return; live = value; PushTrees(); PushGlobals(); SeasonDress.Redress(); }
         }
 
         /// <summary>For the LAB row: what this build has ("NOT STAGED" when the pack's files are missing).</summary>
@@ -72,6 +72,14 @@ namespace PSXRacing
             Debug.Log(ok ? "[SnowHD] the pack's snow is in (" + snowBC.width + " px, normal " + (snowN != null) + ", deep " + (deepBC != null) + ")"
                          : "[SnowHD] the pack's snow is not staged (tools\\store-assets.ps1 -Only \"Forest 2\"): the snow turf as before");
             return ok;
+        }
+
+        /// <summary>(round 3) the road cover's near grain: the pack's snow relief as a global (PSXWet.cginc), PC only.</summary>
+        public static void PushGlobals()
+        {
+            bool on = live && Ensure() && snowN != null;
+            if (on) Shader.SetGlobalTexture("_PSXSnowGrain", snowN);
+            Shader.SetGlobalFloat("_PSXSnowGrainOn", on ? 1f : 0f);
         }
 
         /// <summary>Is this the old snow turf (or its Enhanced twin)?</summary>
@@ -144,6 +152,45 @@ namespace PSXRacing
         {
             return m != null && back.TryGetValue(m, out var o) && o != null ? o : m;
         }
+
+        /// <summary>(snow 12-21, round 3) THE CITY TREES' SNOW LOAD: Charlotte's mesh-tree kit was built without PSX/Lit's
+        /// _LeafSnow (7 of its 324 materials carry one; the stage kit's carry it since 12-03), so in snow its limbs were
+        /// bare and dark. Each variant's barks and its snow-dress leaves get the kit-plant load (x &lt; 0: drawn only in the
+        /// snow dress with SNOW ON EVERY PLANT AND ROCK on, so every other dress is untouched). The far cards are left as
+        /// they are (their snow sheets are baked). Live with the row: off puts zero back on what it set.</summary>
+        public static void LoadTrees(MeshForest.Variant[] variants)
+        {
+            if (variants == null) return;
+            int n = 0;
+            foreach (var v in variants)
+            {
+                if (v == null) continue;
+                if (v.mats != null)
+                    for (int i = 0; i < v.mats.Length; i++)
+                        if (v.leafSub == null || i >= v.leafSub.Length || !v.leafSub[i]) n += Load(v.mats[i], BarkSnow);
+                if (v.leafDress != null && v.leafDress.Length > Seasons.DressSnow) n += Load(v.leafDress[Seasons.DressSnow], LeafSnow);
+            }
+            if (n > 0) Debug.Log("[SnowHD] city mesh trees: a snow load on " + n + " materials");
+        }
+        /// <summary>The load on a limb (what faces up from about 35 degrees) and on held leaves / twigs.</summary>
+        public static Vector4 BarkSnow = new Vector4(-0.9f, 0.30f, 0.75f, 0.92f), LeafSnow = new Vector4(-0.7f, 0.35f, 0.85f, 0.92f);
+        static readonly HashSet<Material> treeLoaded = new HashSet<Material>();
+        static int Load(Material m, Vector4 v)
+        {
+            if (m == null || !m.HasProperty("_LeafSnow") || m.GetVector("_LeafSnow").x != 0f || !treeLoaded.Add(m)) return 0;
+#if UNITY_EDITOR
+            // a material ASSET in the editor: the load is not saved into it
+            bool was = UnityEditor.EditorUtility.IsDirty(m);
+            m.SetVector("_LeafSnow", live ? v : Vector4.zero);
+            if (!was && UnityEditor.EditorUtility.IsPersistent(m)) UnityEditor.EditorUtility.ClearDirty(m);
+#else
+            m.SetVector("_LeafSnow", live ? v : Vector4.zero);
+#endif
+            treeLoads[m] = v;
+            return 1;
+        }
+        static readonly Dictionary<Material, Vector4> treeLoads = new Dictionary<Material, Vector4>();
+        static void PushTrees() { foreach (var kv in treeLoads) if (kv.Key != null) kv.Key.SetVector("_LeafSnow", live ? kv.Value : Vector4.zero); }
 
         /// <summary>How many snowy materials wear the pack's snow now (the self-test, the log).</summary>
         public static int Count => made.Count;
