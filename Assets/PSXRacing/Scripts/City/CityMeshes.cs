@@ -2521,7 +2521,7 @@ namespace PSXRacing.City
             stepPart = 0;
             yield return 0;
             stepItem = 1;
-            if (OnePaveOn || FanThruOn || JOutlineOn) OnePaveGrain();   // (ROADS-1220; ROADS-2C: the fans and rule fills too, on the ribbons' path) the plain asphalt's texels square (CityMeshes.OnePave.cs)
+            if (OnePaveOn) OnePaveGrain();   // (ROADS-1220) the plain asphalt's texels square (CityMeshes.OnePave.cs)
             tm.roads = MeshFrom("roads", RoadAndStructureSlots, out var roadSlots, false);
             tm.roadSlots = roadSlots;
             if (tm.tap != null) tm.tap.slotBase = tapSlotBase;
