@@ -2329,9 +2329,13 @@ Shader "PSX/Lit"
                     float farBld = fmod(coverQ, 8.0) / 7.0, farPav = floor(coverQ / 8.0) / 7.0;
                     float farSum = max(1.0, farBld + farPav);
                     farBld /= farSum; farPav /= farSum;
-                    float3 farOpen = _FarGround.rgb * saturate(1.0 - farBld - farPav) + _FarRoof.rgb * farBld + _FarRoad.rgb * farPav;
+                    float3 farRoadC = _FarRoad.rgb;
+                #if defined(SHADER_API_D3D11) || defined(SHADER_API_D3D12)
+                    farRoadC *= PSXAsphFarGain();   // (asphalt-1221) the far roads and lots with the near ones: 1 while the road surface is off
+                #endif
+                    float3 farOpen = _FarGround.rgb * saturate(1.0 - farBld - farPav) + _FarRoof.rgb * farBld + farRoadC * farPav;
                     float3 farTint = v.uv.x > 2.5 ? _FarWater.rgb
-                                   : v.uv.x > 1.5 ? _FarRoad.rgb
+                                   : v.uv.x > 1.5 ? farRoadC
                                    : lerp(farOpen, lerp(_FarBroad.rgb, _FarPine.rgb, farPine), saturate(v.uv.x));
                     amb *= farTint;
                     sunL *= farTint;
@@ -2805,7 +2809,9 @@ Shader "PSX/Lit"
                     // coverage is lifted half again so a filtered edge keeps
                     // the painted brightness.
                     float2 pDx = float2(uvDx.x, uvDx.y * 0.25), pDy = float2(uvDy.x, uvDy.y * 0.25);
-                    float4 pm = _RoadBaseRepeat.z > 0.5 ? tex2Dgrad(_RoadPaint, uv, pDx, pDy) : float4(0.0, 0.0, 0.5, 1.0);
+                    float2 pUV = uv;
+                    if (asphOn > 0.5) pUV = PSXAsphPaintUV(uv, uvDx, uvDy, asph.rag);   // (asphalt-1221) a crisp edge up close
+                    float4 pm = _RoadBaseRepeat.z > 0.5 ? tex2Dgrad(_RoadPaint, pUV, pDx, pDy) : float4(0.0, 0.0, 0.5, 1.0);
                     float cov = saturate((pm.r + pm.g) * 1.5);
                     if (asphOn > 0.5) cov *= 1.0 - asph.wear;   // (asphalt-1221) worn paint, and tar over it
                     float3 paint = (_RoadPaintW.rgb * pm.r + _RoadPaintY.rgb * pm.g) / max(pm.r + pm.g, 1e-3);
