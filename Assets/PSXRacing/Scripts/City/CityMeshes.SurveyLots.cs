@@ -284,6 +284,72 @@ namespace PSXRacing.City
             return false;
         }
 
+        // ------------------------------------------------------------------
+        //  THE PAVED MASK (round 3): Resources/charlotte_lotmask.bytes ("PLMK"
+        //  v1, tools/city/lot_mask.py): which 4 m cells are surveyed paving -
+        //  no outline, so it MAY ship. Read where the lot plan is not (a
+        //  player): the roadside mask marks those cells, so trees planted
+        //  live (a device whose tree density differs from the bake's) and
+        //  signs stand off the paving the baked tiles carry.
+        // ------------------------------------------------------------------
+        static Dictionary<long, byte[]> svMask; static bool svMaskTried; static float svMaskCell = 4f; static int svMaskBC = 16;
+        /// <summary>(tools) Read the mask even where the plan is loaded (a player's view of the city).</summary>
+        public static bool SurveyMaskModeForTools;
+
+        static bool EnsureSurveyMask()
+        {
+            if (svMaskTried) return svMask != null;
+            svMaskTried = true;
+            var ta = Resources.Load<TextAsset>("charlotte_lotmask");
+            if (ta == null) return false;
+            try
+            {
+                using (var r = new BinaryReader(new MemoryStream(ta.bytes)))
+                {
+                    if (new string(r.ReadChars(4)) != "PLMK" || r.ReadInt32() != 1) return false;
+                    svMaskCell = r.ReadSingle(); svMaskBC = r.ReadInt32(); int n = r.ReadInt32();
+                    svMask = new Dictionary<long, byte[]>(n);
+                    int nb = (svMaskBC * svMaskBC + 7) / 8;
+                    for (int i = 0; i < n; i++) { int bx = r.ReadInt32(), bz = r.ReadInt32(); svMask[((long)bx << 32) ^ (uint)bz] = r.ReadBytes(nb); }
+                }
+            }
+            catch (System.Exception ex) { Debug.LogWarning("[SurveyLots] charlotte_lotmask.bytes unreadable: " + ex.Message); svMask = null; }
+            finally { Resources.UnloadAsset(ta); }
+            return svMask != null;
+        }
+
+        /// <summary>Is the point in a surveyed paved cell of the mask?</summary>
+        public static bool SurveyMaskAt(Vector2 p)
+        {
+            if (!EnsureSurveyMask()) return false;
+            int ix = Mathf.FloorToInt(p.x / svMaskCell), iz = Mathf.FloorToInt(p.y / svMaskCell);
+            int bx = Mathf.FloorToInt((float)ix / svMaskBC), bz = Mathf.FloorToInt((float)iz / svMaskBC);
+            if (!svMask.TryGetValue(((long)bx << 32) ^ (uint)bz, out var bits)) return false;
+            int i = (iz - bz * svMaskBC) * svMaskBC + (ix - bx * svMaskBC);
+            return (bits[i >> 3] & (1 << (i & 7))) != 0;
+        }
+
+        /// <summary>Should the roadside mask read the paved mask (switch on, and the lot plan not loaded - a player, or
+        /// the tools' player view)?</summary>
+        public static bool SurveyMaskWanted(CityMap map) => SurveyLotsOn && (SurveyMaskModeForTools || map.surveyLotsFrom < 0);
+
+        /// <summary>The paved mask's cells inside [min, max] (world), as cell centres (RoadsideOccupancy marks them).</summary>
+        public static void SurveyMaskCells(Vector2 min, Vector2 max, List<Vector2> into)
+        {
+            into.Clear();
+            if (!EnsureSurveyMask()) return;
+            int ix0 = Mathf.FloorToInt(min.x / svMaskCell), ix1 = Mathf.FloorToInt(max.x / svMaskCell);
+            int iz0 = Mathf.FloorToInt(min.y / svMaskCell), iz1 = Mathf.FloorToInt(max.y / svMaskCell);
+            for (int iz = iz0; iz <= iz1; iz++)
+                for (int ix = ix0; ix <= ix1; ix++)
+                {
+                    int bx = Mathf.FloorToInt((float)ix / svMaskBC), bz = Mathf.FloorToInt((float)iz / svMaskBC);
+                    if (!svMask.TryGetValue(((long)bx << 32) ^ (uint)bz, out var bits)) { ix = (bx + 1) * svMaskBC - 1; continue; }
+                    int i = (iz - bz * svMaskBC) * svMaskBC + (ix - bx * svMaskBC);
+                    if ((bits[i >> 3] & (1 << (i & 7))) != 0) into.Add(new Vector2((ix + 0.5f) * svMaskCell, (iz + 0.5f) * svMaskCell));
+                }
+        }
+
         /// <summary>Did the county survey this point's 64 m cell (so the game invents no driveway there)?</summary>
         public static bool SurveyCoveredAt(CityMap map, Vector2 p)
         {

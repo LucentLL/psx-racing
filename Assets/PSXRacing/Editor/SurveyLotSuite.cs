@@ -61,6 +61,7 @@ namespace PSXRacing.EditorTools
                 }
                 if (steps.Contains("t")) Timing(map);
                 if (steps.Contains("s")) Shots(map);
+                if (steps.Contains("m")) MaskCheck(map);
                 CityMeshes.SetSurveyLotsForTools(map, false);
             }
             catch (Exception ex) { log.AppendLine("SUITE FAILED " + ex); Debug.LogException(ex); code = 1; }
@@ -140,6 +141,40 @@ namespace PSXRacing.EditorTools
                 ms[0], ms[1], 100.0 * (ms[1] - ms[0]) / Math.Max(1.0, ms[0]), ms[0] / 30.0 * 39140 / 3.6e6, ms[1] / 30.0 * 39140 / 3.6e6));
             log.AppendLine(string.Format(inv, "CENSUS (the 30 tiles, ON): single-object colliders {0}, inside surveyed paving {1}", objs, inPave));
             foreach (var l in census) log.AppendLine("  IN PAVING " + l);
+            Write();
+        }
+
+        /// <summary>(round 3) A player's view: the switch on, the lot plan NOT loaded, the shipped paved mask read. The 30
+        /// sample tiles built OFF and so; single-object colliders (trees' trunks, posts) standing on a paved mask cell.</summary>
+        static void MaskCheck(CityMap map)
+        {
+            var tiles = SampleTiles(map, 30);
+            var n = new int[2]; var tot = new int[2]; var names = new SortedDictionary<string, int>();
+            for (int st = 0; st < 2; st++)
+            {
+                CityMeshes.SetSurveyLotsForTools(map, false);
+                if (st == 1) { CityMeshes.SurveyLotsOn = true; CityMeshes.SurveyMaskModeForTools = true; CityHouses.ResetForTools(); }
+                var go = new GameObject("~slsMask"); var world = go.AddComponent<CityWorld>();
+                try
+                {
+                    foreach (var t in tiles)
+                    {
+                        world.EnsureRing(new Vector3((t.x + 0.5f) * CityMeshes.TileSize, 0f, (t.y + 0.5f) * CityMeshes.TileSize), 0);
+                        foreach (var col in go.GetComponentsInChildren<Collider>(true))
+                        {
+                            if (col is MeshCollider || col.gameObject.layer == CityWorld.RoadLayer) continue;
+                            tot[st]++;
+                            var b = col.bounds; if (!CityMeshes.SurveyMaskAt(new Vector2(b.center.x, b.center.z))) continue;
+                            n[st]++; if (st == 1) { names.TryGetValue(col.name, out int c); names[col.name] = c + 1; }
+                        }
+                        world.DropAll();
+                    }
+                }
+                finally { UnityEngine.Object.DestroyImmediate(go); CityMeshes.SurveyMaskModeForTools = false; }
+            }
+            CityMeshes.SetSurveyLotsForTools(map, false);
+            log.AppendLine(string.Format(inv, "MASK (a player: switch on, no lot plan, the shipped paved mask): 30 tiles, single-object colliders on a paved mask cell: OFF {0} of {1}, player view {2} of {3}", n[0], tot[0], n[1], tot[1]));
+            foreach (var kv in names) log.AppendLine("  on the mask (player view): " + kv.Key + " x" + kv.Value);
             Write();
         }
 

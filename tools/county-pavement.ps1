@@ -32,6 +32,12 @@ if ($LotPlan) {
     New-Item -ItemType Directory -Force "$Dest\CityPlan" | Out-Null
     Copy-Item $lp "$Dest\CityPlan\charlotte_lotplan.bytes" -Force
     Write-Host ("staged: {0} ({1:N0} bytes) -> {2}" -f $lp, (Get-Item $lp).Length, "$Dest\CityPlan\charlotte_lotplan.bytes")
+    # the PAVED MASK (4 m cells, no outline): the one survey product that ships, for trees planted live in a player
+    $mk = Join-Path $Baked "charlotte_lotmask.bytes"
+    & py -3 "$repo\tools\city\lot_mask.py" $lp $mk
+    if (-not (Test-Path $mk)) { Write-Host "FAILED no $mk"; exit 1 }
+    New-Item -ItemType Directory -Force "$Dest\Assets\PSXRacing\Resources" | Out-Null; Copy-Item $mk "$Dest\Assets\PSXRacing\Resources\charlotte_lotmask.bytes" -Force
+    Write-Host ("staged: {0} ({1:N0} bytes) -> {2}" -f $mk, (Get-Item $mk).Length, "$Dest\Assets\PSXRacing\Resources\charlotte_lotmask.bytes")
     if (-not $WalkPlan -and -not $County) { exit 0 }
 }
 $res = "$Dest\Assets\PSXRacing\Resources"
