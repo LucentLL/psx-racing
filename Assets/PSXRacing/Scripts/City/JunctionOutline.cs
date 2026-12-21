@@ -1435,6 +1435,27 @@ namespace PSXRacing.City
         }
 
         /// <summary>The fill alone, on a given outline and holes (the fill's own tests).</summary>
+        /// <summary>(ROADS-2C) A solved junction re-filled on ANOTHER outline (a surveyed edge of pavement clipped at the
+        /// solved rows): rows, heights and arms kept, the outline, its holes and the fill replaced. False (and the result
+        /// untouched): the new outline crosses itself or does not fill.</summary>
+        public static bool Refill(Result res, List<Vector2> outline, List<List<Vector2>> holes)
+        {
+            var o = new List<Vector2>(outline); Dedupe(o);
+            if (o.Count < 3 || SelfCross(o) != null) return false;
+            var keep = (res.outline, res.outlineSrc, res.holes, res.holeKind, res.holeKerb, res.ringOuter, res.ringHoles, res.tris, res.fillVerts, res.fillY, res.ringCount, res.refused);
+            res.outline = o; res.outlineSrc = new List<string>(); foreach (var _ in o) res.outlineSrc.Add("surveyed");
+            res.holes = new List<List<Vector2>>(); res.holeKind = new List<int>(); res.holeKerb = new List<float>();
+            if (holes != null) foreach (var h in holes) { var hh = new List<Vector2>(h); Dedupe(hh); bool inside = hh.Count >= 3; foreach (var q in hh) if (!InPoly(o, q)) { inside = false; break; } if (inside && SelfCross(hh) == null) { res.holes.Add(hh); res.holeKind.Add(0); res.holeKerb.Add(0.15f); } }
+            res.fillY = new List<float>(); res.refused = null;
+            Fill(res);
+            if (res.refused != null || res.tris.Count < 3)
+            {
+                (res.outline, res.outlineSrc, res.holes, res.holeKind, res.holeKerb, res.ringOuter, res.ringHoles, res.tris, res.fillVerts, res.fillY, res.ringCount, res.refused) = keep;
+                return false;
+            }
+            return true;
+        }
+
         public static Result FillOnly(List<Vector2> outline, List<List<Vector2>> holes)
         {
             var res = new Result { arms = new List<Arm>() };

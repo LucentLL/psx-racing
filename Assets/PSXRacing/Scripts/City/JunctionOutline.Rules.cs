@@ -65,7 +65,7 @@ namespace PSXRacing.City
         public static List<JunctionSurfaces.Built> JoSolveAll(CityMap map, Trims t)
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            JoFallback.Clear(); JoLog.Clear(); JoTakenT = JoTakenX = JoShrunk = 0;
+            JoFallback.Clear(); JoLog.Clear(); JoTruthUsed = 0; JoTruthRefused.Clear(); JoTakenT = JoTakenX = JoShrunk = 0;
             var got = new List<JunctionSurfaces.Built>(); var at = new Dictionary<int, JunctionSurfaces.Built>();
             for (int n = 0; n < map.nodes.Length; n++)
             {
@@ -151,6 +151,7 @@ namespace PSXRacing.City
             var s = new System.Text.StringBuilder();
             s.Append($"[JOutline] PSX_CITY_JOUTLINE: {JoTakenT} T and {JoTakenX} crossings built from one outline by rule ({JoShrunk} with a kerb return shrunk to stand before the stop line); at them {JoStops} stop lines ({JoStopsInside} not on their approach beyond the row) and {JoWalks} crosswalks ({JoWalksInside} reaching into the fill); solved in {JoMs / 1000.0:0.0} s; left on the old builder:");
             foreach (var kv in JoFallback) s.Append($" [{kv.Key}] {kv.Value};");
+            s.Append($" surveyed outlines used: {JoTruthUsed}"); foreach (var kv in JoTruthRefused) s.Append($"; surveyed refused [{kv.Key}] {kv.Value}");
             Debug.Log(s.ToString());
             return got;
         }
@@ -203,6 +204,9 @@ namespace PSXRacing.City
             if (r.tris.Count < 3 || r.ringOuter.Count < 3) { why = "no fill"; return null; }
             for (int i = 0; i < r.arms.Count; i++) if (Mathf.Abs(r.sR[i] - r.sL[i]) > 0.05f) { why = "a skew row"; return null; }
             if (r.holes.Count > 0) { why = "an island"; return null; }
+            // (ROADS-2C) THE OUTLINE'S SOURCE: a surveyed edge of pavement for this node wins where it is usable (clipped at
+            // the rule's rows, its row ends within 1 m of the ribbons' corners); the rule's ring is the fallback
+            JoTruthApply(n, origin, r);
             // (ROADS-2B) PAVED LAND BESIDE ITS KERB: a parking lot, a lot's entrance or its apron within 2.5 m outside a
             // free edge of the outline - a kerb and walk there would close the entrance or lie on the lot's pavement (the
             // census's raised-in-road and the walks laid across driveways): the old builder keeps the node
@@ -290,6 +294,104 @@ namespace PSXRacing.City
             if (ws != Surface.AsphaltNew && ws != Surface.AsphaltOld) return ws;
             return fresh * 2 > cnt ? Surface.AsphaltNew : fresh * 2 < cnt ? Surface.AsphaltOld : ws;
         }
+
+        // ------------------------------------------------------------------ the outline's source (ROADS-2C)
+        /// <summary>A junction's surveyed rings (world metres): the edge of pavement, its holes (grass medians, islands),
+        /// the sidewalks, and the source's quality (0..1; usable at 0.5 and over).</summary>
+        public sealed class TruthRings { public List<Vector2> pave; public List<List<Vector2>> holes = new List<List<Vector2>>(), walks = new List<List<Vector2>>(); public float quality; }
+        /// <summary>The pluggable source: node -> its surveyed rings, or null. Default: JoTruthFile. A missing resource
+        /// leaves every junction on the rule's ring (the build as it is without it).</summary>
+        public static System.Func<int, TruthRings> JoTruthSource = JoTruthFile;
+        public static int JoTruthUsed; public static readonly SortedDictionary<string, int> JoTruthRefused = new SortedDictionary<string, int>(System.StringComparer.Ordinal);
+        static Dictionary<int, TruthRings> joTruth; static bool joTruthLoaded;
+        /// <summary>The staged file (not committed): PSX_CITY_TRUTH, else &lt;project&gt;/CityTruth/junction_rings.tsv.
+        /// Assumed format (TRUTH-1220's FORMAT.md was not there when this was written), one ring a line, tab separated:
+        /// P &lt;node&gt; &lt;quality&gt; x z x z ... (the edge of pavement) | H &lt;node&gt; x z ... (a hole) | W &lt;node&gt; x z ... (a
+        /// sidewalk). '#' starts a comment.</summary>
+        static TruthRings JoTruthFile(int n)
+        {
+            if (!joTruthLoaded)
+            {
+                joTruthLoaded = true;
+                string path = System.Environment.GetEnvironmentVariable("PSX_CITY_TRUTH");
+                if (string.IsNullOrEmpty(path)) path = System.IO.Path.Combine(Application.dataPath, "..", "CityTruth", "junction_rings.tsv");
+                if (System.IO.File.Exists(path))
+                {
+                    joTruth = new Dictionary<int, TruthRings>(); var inv = System.Globalization.CultureInfo.InvariantCulture;
+                    foreach (var ln in System.IO.File.ReadAllLines(path))
+                    {
+                        if (ln.Length < 3 || ln[0] == '#') continue;
+                        var c = ln.Split(new[] { '\t', ' ' }, System.StringSplitOptions.RemoveEmptyEntries);
+                        if (c.Length < 3 || !int.TryParse(c[1], out int node)) continue;
+                        if (!joTruth.TryGetValue(node, out var t)) joTruth[node] = t = new TruthRings();
+                        int k0 = c[0] == "P" ? 3 : 2; var pts = new List<Vector2>();
+                        for (int k = k0; k + 1 < c.Length; k += 2) pts.Add(new Vector2(float.Parse(c[k], inv), float.Parse(c[k + 1], inv)));
+                        if (c[0] == "P") { t.pave = pts; t.quality = float.Parse(c[2], inv); }
+                        else if (c[0] == "H") t.holes.Add(pts); else if (c[0] == "W") t.walks.Add(pts);
+                    }
+                    Debug.Log($"[JOutline] surveyed rings: {joTruth.Count} junctions from {path}");
+                }
+            }
+            return joTruth != null && joTruth.TryGetValue(n, out var tr) ? tr : null;
+        }
+        static void JoTruthNo(string why) { JoTruthRefused.TryGetValue(why, out int c); JoTruthRefused[why] = c + 1; }
+        static void JoTruthApply(int n, Vector2 origin, JunctionOutline.Result r)
+        {
+            var t = JoTruthSelfTest ? JoSelfTestRings(n, origin, r) : JoTruthSource?.Invoke(n);
+            if (t == null || t.pave == null || t.pave.Count < 3) return;
+            if (t.quality < 0.5f) { JoTruthNo("quality under 0.5"); return; }
+            var ring = new List<Vector2>(t.pave.Count); foreach (var p in t.pave) ring.Add(p - origin);
+            var node = map0(n) - origin;
+            // cut at every row, keeping the node's side
+            for (int i = 0; i < r.rowR.Length && ring.Count >= 3; i++)
+            {
+                var a = r.rowR[i]; var d = r.rowL[i] - a; var nrm = new Vector2(-d.y, d.x);
+                float sn = Vector2.Dot(node - a, nrm) >= 0f ? 1f : -1f;
+                var o = new List<Vector2>(ring.Count + 4);
+                for (int k = 0; k < ring.Count; k++)
+                {
+                    var p = ring[k]; var q = ring[(k + 1) % ring.Count];
+                    float fp = sn * Vector2.Dot(p - a, nrm), fq = sn * Vector2.Dot(q - a, nrm);
+                    if (fp >= 0f) o.Add(p);
+                    if ((fp >= 0f) != (fq >= 0f)) o.Add(p + (q - p) * (fp / (fp - fq)));
+                }
+                ring = o;
+            }
+            if (ring.Count < 3) { JoTruthNo("nothing left inside the rows"); return; }
+            // the row ends: exactly two points on each row's line, within 1 m of the ribbon's corners, set onto them
+            for (int i = 0; i < r.rowR.Length; i++)
+            {
+                var a = r.rowR[i]; var d = r.rowL[i] - a; float len = d.magnitude; var nrm = new Vector2(-d.y, d.x) / Mathf.Max(len, 1e-4f);
+                var on = new List<int>();
+                for (int k = 0; k < ring.Count; k++) if (Mathf.Abs(Vector2.Dot(ring[k] - a, nrm)) < 1e-3f) on.Add(k);
+                if (on.Count < 2) { JoTruthNo("a row the surveyed edge does not cross twice"); return; }
+                // the row's two ends: the extreme points on its line (others between them stay, collinear)
+                int kR = on[0], kL = on[0];
+                foreach (int k in on) { float s = Vector2.Dot(ring[k] - a, d); if (s < Vector2.Dot(ring[kR] - a, d)) kR = k; if (s > Vector2.Dot(ring[kL] - a, d)) kL = k; }
+                if ((ring[kR] - r.rowR[i]).magnitude > 1f || (ring[kL] - r.rowL[i]).magnitude > 1f) { JoTruthNo("the surveyed edge is over 1 m off the ribbon at a row"); return; }
+                ring[kR] = r.rowR[i]; ring[kL] = r.rowL[i];
+            }
+            var holes = new List<List<Vector2>>();
+            foreach (var h in t.holes) { var hh = new List<Vector2>(h.Count); foreach (var p in h) hh.Add(p - origin); holes.Add(hh); }
+            if (!JunctionOutline.Refill(r, ring, holes)) { JoTruthNo("the clipped edge does not fill"); return; }
+            JoTruthUsed++;
+        }
+        /// <summary>PSX_JO_TRUTH_SELFTEST=1: a stand-in "survey" for every node - the rule's own outline with its free
+        /// vertices pushed 1 m away from the node (a wider pavement), to prove the source path end to end.</summary>
+        static readonly bool JoTruthSelfTest = System.Environment.GetEnvironmentVariable("PSX_JO_TRUTH_SELFTEST") == "1";
+        static TruthRings JoSelfTestRings(int n, Vector2 origin, JunctionOutline.Result r)
+        {
+            var node = map0(n) - origin; var t = new TruthRings { pave = new List<Vector2>(), quality = 1f };
+            foreach (var p in r.outline)
+            {
+                bool onRow = false;
+                for (int i = 0; i < r.rowR.Length && !onRow; i++) onRow = (p - r.rowR[i]).sqrMagnitude < 1e-6f || (p - r.rowL[i]).sqrMagnitude < 1e-6f;
+                var q = onRow ? p : p + (p - node).normalized;
+                t.pave.Add(q + origin);
+            }
+            return t;
+        }
+        static Vector2 map0(int n) => CityMap.Get().nodes[n];
 
         static bool JoPavedBeside(CityMap map, JunctionOutline.Result r, Vector2 origin)
         {
