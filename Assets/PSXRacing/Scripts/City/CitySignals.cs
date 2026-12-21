@@ -357,6 +357,7 @@ namespace PSXRacing.City
             Ensure(map, trims);
             if (crosswalkAt == null || !crosswalkAt.TryGetValue(((long)e.index << 1) | (e.b == node ? 1L : 0L), out int ci)) return 0f;
             // DOT-2: a narrow (6 ft) crosswalk's bar stands nearer: this crosswalk's own
+            if (!CityMeshes.DotMarksOn) return CrossStopBackM;   // (INTEG-2) off: the constant as before (the arc difference differs in the last bit: it moved paint and kerbs)
             var c = crosswalks[ci]; return Mathf.Abs(c.sStop - c.sNear) + CrossInsetM;
         }
 
@@ -646,13 +647,17 @@ namespace PSXRacing.City
                         int o = e.a == n ? e.b : e.a;
                         if (inCluster[o] == root) continue;
                         arms++;
-                        bool armOk = DotArmWalks(map, e, n) || (!warrant && tier == CityTier.T1);
+                        // (INTEG-2) the arm's walk is asked at the crosswalk itself too (its near and far edge), and the tier-1
+                        // rule does not lay one whose end the walk plan took the walk from (both only with SURVEYWALKS and DOTMARKS on)
+                        float m0 = e.a == n ? trims.atA[e.index] : e.length - trims.atB[e.index], d0 = e.a == n ? 1f : -1f;
+                        float cwN = m0 + d0 * CrossInsetM, cwF = m0 + d0 * (CrossInsetM + CrossWideM);
+                        bool armOk = DotArmWalks(map, e, n, cwN, cwF) || (!warrant && tier == CityTier.T1 && !DotArmLostWalk(map, e, cwN, cwF));
                         bool cw = walks && CrosswalkFits(map, trims, e, n) && armOk;
                         // DOT-2: an arm too short for the 10 ft crosswalk takes the 6 ft one (MUTCD 3B.18 minimum)
                         float cwWide = CrossWideM;
                         if (!cw && walks && armOk && DotNarrowFits(map, trims, e, n)) { cw = true; cwWide = DotNarrowWideM; Dot.narrowCrosswalks++; }
                         if (walks && !cw && !e.link && e.cls < 5) skipped++;
-                        float cwBack = CrossInsetM + cwWide + StopBackM + 0.5f * BarM;
+                        float cwBack = CityMeshes.DotMarksOn ? CrossInsetM + cwWide + StopBackM + 0.5f * BarM : CrossStopBackM;   // (INTEG-2) off: the constant as before, bit for bit
                         if (cw)
                         {
                             bool atA = e.a == n;

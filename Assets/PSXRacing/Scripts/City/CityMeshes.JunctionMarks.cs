@@ -63,12 +63,24 @@ namespace PSXRacing.City
             CrosswalksOn && (CityMeshes.DotMarksOn || (!warrant && tier == CityTier.T1));
 
         /// <summary>DOT-1: an arm takes a crosswalk only where it has a walk on a side.</summary>
-        static bool DotArmWalks(CityMap map, CityMap.Edge e, int n) => !CityMeshes.DotMarksOn || ArmWalksNow(map, e, n);
+        static bool DotArmWalks(CityMap map, CityMap.Edge e, int n, float sNear = -1f, float sFar = -1f) => !CityMeshes.DotMarksOn || ArmWalksNow(map, e, n, sNear, sFar);
+
+        /// <summary>(INTEG-2) With the walk plan on and DOTMARKS on: does a side of arm e that has a walk today have none
+        /// at the crosswalk's near or far edge (arc sNear / sFar)? Then a crosswalk there would end on grass where today
+        /// it ends on a walk - it is not laid, by the tier-1 rule either (census: 76 such ends, 74 on country sections).</summary>
+        static bool DotArmLostWalk(CityMap map, CityMap.Edge e, float sNear, float sFar)
+        {
+            if (!CityMeshes.DotMarksOn || !CityMeshes.SurveyWalksOn || !CityMeshes.WalkEdge(map, e) || sNear < 0f) return false;
+            for (int side = -1; side <= 1; side += 2)
+                if (CityMeshes.TodayWalkW(map, e, side) >= 1f &&
+                    (CityMeshes.PlannedWalkW(map, e, side, sNear) < 1f || CityMeshes.PlannedWalkW(map, e, side, sFar) < 1f)) return true;
+            return false;
+        }
 
         /// <summary>(INTEG-1221) Does arm e have a walk on a side where it meets node n NOW: the walk builder's own answer
         /// (CityMeshes.PlannedWalkW, 1 m or more, 5 m out from the node), which follows the walk plan when
         /// PSX_CITY_SURVEYWALKS is on - at the bake and at run time alike (the plan is in Resources).</summary>
-        public static bool ArmWalksNow(CityMap map, CityMap.Edge e, int n)
+        public static bool ArmWalksNow(CityMap map, CityMap.Edge e, int n, float sNear = -1f, float sFar = -1f)
         {
             if (!CityMeshes.WalkEdge(map, e)) return false;
             if (!CityMeshes.SurveyWalksOn) return true;   // the switch off: DOT-2's own rule (a walk street)
@@ -81,7 +93,8 @@ namespace PSXRacing.City
                 bool now = CityMeshes.PlannedWalkW(map, e, side, s) >= 1f, today = CityMeshes.TodayWalkW(map, e, side) >= 1f;
                 any |= now; lost |= today && !now;
             }
-            return any && !lost;
+            // (INTEG-2) and none lost at the crosswalk itself (its mouth can stand past the walk kept near the junction)
+            return any && !lost && !DotArmLostWalk(map, e, sNear, sFar);
         }
 
         /// <summary>DOT-2: the 6 ft crosswalk (MUTCD 3B.18's least) for an arm whose ribbon is too short for the 10 ft one

@@ -1714,11 +1714,17 @@ namespace PSXRacing.City
             if (c.lcHold && !c.lc) c.lcHold = false;
             if (!L0.turn && c.lc && c.legCount > 1 && c.legs[1].turn && degree[c.legs[1].node] >= 3)
             {
-                float tLeft = (1f - c.lcT) * c.lcDur, remL = L0.len - c.u;
+                // (INTEG-2, n7842 E Morehead: a car changing lanes for its right turn held at the MOUTH, 4.5 m over
+                // its stop bar and on the crosswalk, the bar standing a crosswalk back from the mouth): where the run
+                // has a line (a signal, a STOP, a yield) and its front is not over it, it holds short of that line
+                // as a car stopping for it would; already over it (or no line), short of the mouth as before
+                float lineL = LineAt(L0);
+                bool atLine = lineL < L0.len - 0.05f && lineL - c.u - c.halfL > -0.3f;
+                float tLeft = (1f - c.lcT) * c.lcDur, remL = (atLine ? lineL : L0.len) - c.u;
                 if (!c.lcHold && c.speed < 6f && tLeft > 0.1f && remL - 0.5f < Mathf.Max(c.speed, 0.3f) * tLeft) c.lcHold = true;
                 if (c.lcHold)
                 {
-                    float hold = remL - c.halfL - 0.5f + StopS0;
+                    float hold = remL - c.halfL - (atLine ? 1.0f : 0.5f) + StopS0;
                     if (hold < gap) { gap = Mathf.Max(0.05f, hold); vL = 0f; why = 22; }
                 }
             }
