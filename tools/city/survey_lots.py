@@ -24,7 +24,9 @@
 #   coverage: float32 cell (64); int32 gx0, gz0, gw, gh (cell indices); uint8[(gw*gh+7)/8] bits, row-major (z then x),
 #             bit (i & 7) of byte i >> 3
 #   int32 nPolys; per poly: uint8 kind (1 commercial paving, 2 residential driveway); uint16 nRings (ring 0 outer,
-#             anticlockwise from above; the rest holes); per ring: uint16 n; n x (float32 x, float32 z), open ring
+#             anticlockwise from above; the rest holes); per ring: uint16 n; n x (float32 x, float32 z), open ring;
+#             uint8 nRuns; per run: float32 foot x, z; float32 u x, z; uint8 n - a row of n stalls, as CityMap.Lot's runs
+#             (separators 2.74 m apart along u, 5.49 m long toward u's left); only on a big, nearly rectangular lot
 #   int32 nMouths; per mouth: int32 poly; int32 edge; float32 s; sbyte side (+1 left of travel A->B); float32 half;
 #             float32 reach (centreline to where the polygon begins); float32 s0, s1 (the arc span the polygon fronts);
 #             uint8 flags (1 frontage: the polygon fronts the street over more than 18 m, the mouth is placed by rule)
@@ -50,6 +52,42 @@ GAP = {KIND_COM: 12.0, KIND_DRV: 10.0}
 # the points of the polygon's boundary within TOL of its nearest distance make the mouth's span
 TOL = {KIND_COM: 1.5, KIND_DRV: 1.0}
 FRONTAGE_M = 18.0
+STALL_W, STALL_D, AISLE = 2.74, 5.49, 7.3
+BAY = 2 * STALL_D + AISLE
+
+
+def stall_runs(p):
+    """Stall rows for a big lot that is nearly its own rectangle (1,500 m2 or more, 80 % of its minimum rectangle,
+    18.3 m or more across): double rows back to back across the short side, along the long side, a 7.3 m aisle in each
+    bay, centred; the game cuts every separator to the paving, so rows stop at the lot's edge, holes and islands."""
+    if p.area < 1500.0:
+        return []
+    r = p.minimum_rotated_rectangle
+    if p.area < 0.8 * r.area:
+        return []
+    c = np.asarray(r.exterior.coords)[:4]
+    e1, e2 = c[1] - c[0], c[2] - c[1]
+    u = e1 if np.linalg.norm(e1) >= np.linalg.norm(e2) else e2
+    u = u / np.linalg.norm(u)
+    v = np.array([-u[1], u[0]])
+    P = np.asarray(p.exterior.coords)
+    pu, pv = P @ u, P @ v
+    u0, u1, v0, v1 = pu.min() + 1.0, pu.max() - 1.0, pv.min(), pv.max()
+    nb = int((v1 - v0 - 1.0) // BAY)
+    if nb < 1 or u1 - u0 < 4 * STALL_W:
+        return []
+    vb0 = v0 + 0.5 * ((v1 - v0) - nb * BAY)
+    n = int((u1 - u0) // STALL_W)
+    runs = []
+    for b in range(nb):
+        vb = vb0 + b * BAY
+        for k0 in range(0, n, 255):
+            k = min(255, n - k0)
+            a = u0 + k0 * STALL_W
+            # the near row: separators from the bay's edge toward +v; the far row: from the bay's far edge toward -v
+            runs.append((u * a + v * vb, u, k))
+            runs.append((u * (a + k * STALL_W) + v * (vb + BAY), -u, k))
+    return runs
 
 
 def load(path, subtheme, box):
@@ -340,6 +378,12 @@ def main():
             c = np.asarray(r.coords, dtype=np.float32)[:-1]
             out += struct.pack("<H", len(c))
             out += c.astype("<f4").tobytes()
+        runs = stall_runs(p) if kind == KIND_COM else []
+        stats["stall_runs"] += len(runs)
+        stats["stall_lots"] += 1 if runs else 0
+        out += struct.pack("<B", min(255, len(runs)))
+        for (f, u, k) in runs[:255]:
+            out += struct.pack("<ffffB", float(f[0]), float(f[1]), float(u[0]), float(u[1]), k)
     out += struct.pack("<i", len(mouths))
     for (pi, e, s, side, half, reach, s0, s1, fl) in mouths:
         out += struct.pack("<iifbffffB", pi, e, s, side, half, reach, s0, s1, fl)

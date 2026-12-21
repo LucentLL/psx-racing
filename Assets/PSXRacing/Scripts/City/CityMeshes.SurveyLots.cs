@@ -19,7 +19,10 @@ namespace PSXRacing.City
     //    into the ground lattice, ON the lattice's own triangles (the paving
     //    IS the ground there: flush with the land round it, no sheet over it,
     //    no edge to see under), cut where a road's pavement or a junction fan
-    //    lies, the ground showing in their holes. An OSM lot laid first keeps
+    //    lies, the ground showing in their holes. A commercial polygon is a
+    //    full lot (not an aisle): where its edge meets the land, not a
+    //    street's frontage, a mouth, a building or another lot, it carries
+    //    the lots' 6 in concrete kerb (CityMeshes.Walks EmitLotCurbs). An OSM lot laid first keeps
     //    what it covers (its stalls with it). Driveways (kind 2) are the
     //    ground's pavement concrete, commercial paving (kind 1) the lots'
     //    asphalt, no stalls. Everything that keeps out of a lot keeps out of
@@ -103,15 +106,18 @@ namespace PSXRacing.City
                             for (int j = 0; j < n; j++) q[j] = new Vector2(r.ReadSingle(), r.ReadSingle());
                             if (k == 0) ring = q; else holes.Add(q);
                         }
+                        int nRuns = r.ReadByte();
+                        var rf = new Vector2[nRuns]; var ru = new Vector2[nRuns]; var rn = new byte[nRuns];
+                        for (int k = 0; k < nRuns; k++) { rf[k] = new Vector2(r.ReadSingle(), r.ReadSingle()); ru[k] = new Vector2(r.ReadSingle(), r.ReadSingle()).normalized; rn[k] = r.ReadByte(); }
                         polyLot[i] = -1;
                         if (ring == null || ring.Length < 3) continue;
                         float x0 = float.MaxValue, z0 = float.MaxValue, x1 = float.MinValue, z1 = float.MinValue;
                         foreach (var q in ring) { x0 = Mathf.Min(x0, q.x); z0 = Mathf.Min(z0, q.y); x1 = Mathf.Max(x1, q.x); z1 = Mathf.Max(z1, q.y); }
                         var lot = new CityMap.Lot
                         {
-                            ring = ring, box = new Vector4(x0, z0, x1, z1), u = Vector2.right,
-                            runFoot = System.Array.Empty<Vector2>(), runN = System.Array.Empty<byte>(), runU = System.Array.Empty<Vector2>(),
-                            holes = holes.ToArray(), holeKind = new byte[holes.Count], aisleOnly = true, survey = kind,
+                            ring = ring, box = new Vector4(x0, z0, x1, z1), u = nRuns > 0 ? ru[0] : Vector2.right,
+                            runFoot = rf, runN = rn, runU = ru,
+                            holes = holes.ToArray(), holeKind = new byte[holes.Count], aisleOnly = kind == 2, survey = kind,
                         };
                         polyLot[i] = lots.Count;
                         lots.Add(lot);
