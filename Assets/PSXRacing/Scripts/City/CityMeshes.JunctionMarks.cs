@@ -118,6 +118,28 @@ namespace PSXRacing.City
             return false;
         }
 
+        /// <summary>The highest road centre-line height near q within a level of y (the dash sits 3.5 cm over it, plus the
+        /// crown's rise toward the centre).</summary>
+        static float DotPaveY(CityMap map, Vector2 q, float y)
+        {
+            float best = y;
+            dotNear.Clear();
+            map.EdgeSegsInRect(q - new Vector2(12f, 12f), q + new Vector2(12f, 12f), dotNear);
+            foreach (int pk in dotNear)
+            {
+                int hi = pk >> 12, seg = pk & 0xFFF;
+                var h = map.edges[hi];
+                if (h.a == h.b || seg + 1 >= h.pts.Length) continue;
+                Vector2 a = h.pts[seg], b = h.pts[seg + 1], ab = b - a;
+                float L2 = ab.sqrMagnitude;
+                float t = L2 > 1e-6f ? Mathf.Clamp01(Vector2.Dot(q - a, ab) / L2) : 0f;
+                if (Vector2.Distance(a + ab * t, q) > h.PaveEdgeM(h.s[seg] + t * Mathf.Sqrt(L2), h.SideOf(seg, q))) continue;
+                float yy = h.YAt(h.s[seg] + t * Mathf.Sqrt(L2));
+                if (Mathf.Abs(yy - y) < 1.0f) best = Mathf.Max(best, yy);
+            }
+            return best + 0.02f;
+        }
+
         /// <summary>The arms traffic can leave junction j by: mouth point, outbound direction, right pavement edge and
         /// the outbound lanes' width (travel-right metres).</summary>
         static void DotArmsOut(CityMap map, CityMeshes.Trims trims, Junction j)
@@ -239,6 +261,9 @@ namespace PSXRacing.City
                         var p0 = AtLen(ln.s, ctrl, ln.t, len, pos); var p1 = AtLen(ln.s, ctrl, ln.t, len, pos + ExtDash);
                         var pm = 0.5f * (p0 + p1);
                         float y = Mathf.Lerp(a.roadY, R.y, Mathf.Clamp01((pos + 0.5f * ExtDash) / len));
+                        // DOT-2: on the pavement as drawn there (the box is not a plane between the two mouths: dashes sank
+                        // under a crowned fan at j222): the highest road surface under the dash
+                        y = DotPaveY(map, pm, y);
                         if (!OnPave(pm, y) || !OnPave(p0, y) || !OnPave(p1, y)) { ok = false; break; }
                         segs.Add((p0, p1, y)); dashes++; metres += ExtDash;
                         pos += ExtDash + ExtGap;
