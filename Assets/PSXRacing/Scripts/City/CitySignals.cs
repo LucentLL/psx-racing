@@ -355,7 +355,9 @@ namespace PSXRacing.City
         public static float CrosswalkStopBack(CityMap map, CityMeshes.Trims trims, CityMap.Edge e, int node)
         {
             Ensure(map, trims);
-            return crosswalkAt != null && crosswalkAt.ContainsKey(((long)e.index << 1) | (e.b == node ? 1L : 0L)) ? CrossStopBackM : 0f;
+            if (crosswalkAt == null || !crosswalkAt.TryGetValue(((long)e.index << 1) | (e.b == node ? 1L : 0L), out int ci)) return 0f;
+            // DOT-2: a narrow (6 ft) crosswalk's bar stands nearer: this crosswalk's own
+            var c = crosswalks[ci]; return Mathf.Abs(c.sStop - c.sNear) + CrossInsetM;
         }
 
         /// <summary>Does this arm take a crosswalk: a street (not a freeway
@@ -644,16 +646,21 @@ namespace PSXRacing.City
                         int o = e.a == n ? e.b : e.a;
                         if (inCluster[o] == root) continue;
                         arms++;
-                        bool cw = walks && CrosswalkFits(map, trims, e, n) && (DotArmWalks(map, e) || (!warrant && tier == CityTier.T1));
+                        bool armOk = DotArmWalks(map, e) || (!warrant && tier == CityTier.T1);
+                        bool cw = walks && CrosswalkFits(map, trims, e, n) && armOk;
+                        // DOT-2: an arm too short for the 10 ft crosswalk takes the 6 ft one (MUTCD 3B.18 minimum)
+                        float cwWide = CrossWideM;
+                        if (!cw && walks && armOk && DotNarrowFits(map, trims, e, n)) { cw = true; cwWide = DotNarrowWideM; Dot.narrowCrosswalks++; }
                         if (walks && !cw && !e.link && e.cls < 5) skipped++;
+                        float cwBack = CrossInsetM + cwWide + StopBackM + 0.5f * BarM;
                         if (cw)
                         {
                             bool atA = e.a == n;
                             float mouth = atA ? trims.atA[e.index] : e.length - trims.atB[e.index], dir = atA ? 1f : -1f;
                             cwPending.Add(new Crosswalk { edge = e.index, node = n, sNear = mouth + dir * CrossInsetM,
-                                                         sFar = mouth + dir * (CrossInsetM + CrossWideM), sStop = mouth + dir * CrossStopBackM });
+                                                         sFar = mouth + dir * (CrossInsetM + cwWide), sStop = mouth + dir * cwBack });
                         }
-                        float stopBack = cw ? CrossStopBackM : StopBackM;
+                        float stopBack = cw ? cwBack : StopBackM;
                         if (round2 && !cw)
                         {
                             // round 2: the stop line where its own tag stands (a mapper puts a directed

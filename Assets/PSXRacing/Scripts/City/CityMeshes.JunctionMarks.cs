@@ -31,13 +31,15 @@ namespace PSXRacing.City
         /// <summary>DOT-1 tallies (the junction furniture of the tiles built since the last reset).</summary>
         public struct DotTally
         {
-            public int bars, barsNoSign, extJunctions, extLines, extDashes, extNoArm, extOffPave, extSkippedNarrow, extNotMain, cwFurniture, ladders, twoLines;
+            public int bars, barsNoSign, extJunctions, extLines, extDashes, extNoArm, extOffPave, extSkippedNarrow, extNotMain, cwFurniture, narrowCrosswalks, ladders, twoLines;
             public float extM;
         }
         public static DotTally Dot;
         public static readonly List<string> DotLog = new List<string>();
         /// <summary>The tools: log only these junctions (null: the first 400 lines).</summary>
         public static HashSet<int> DotWatch;
+        /// <summary>The tools: signalised junctions that took extension lines (id, centre), in build order.</summary>
+        public static readonly List<(int id, Vector2 c)> DotExtSeen = new List<(int, Vector2)>();
         static readonly List<(Vector2[] p, bool[] kerb)> dotFans = new List<(Vector2[] p, bool[] kerb)>(4);
 
         /// <summary>The tools: why arm e takes no crosswalk at node n ("" = it fits).</summary>
@@ -54,7 +56,7 @@ namespace PSXRacing.City
         }
 
         /// <summary>The tools' reset: the junctions, approaches and crosswalks are decided again on the next ask.</summary>
-        public static void DotReset() { mapFor = null; trimsFor = null; junctions = null; nodeJunction = null; Dot = default; DotLog.Clear(); }
+        public static void DotReset() { mapFor = null; trimsFor = null; junctions = null; nodeJunction = null; Dot = default; DotLog.Clear(); DotExtSeen.Clear(); }
 
         /// <summary>Does this signalised junction take crosswalks (the walks decision of BuildCluster)?</summary>
         static bool DotWalks(bool warrant, int tier) =>
@@ -62,6 +64,19 @@ namespace PSXRacing.City
 
         /// <summary>DOT-1: an arm takes a crosswalk only where it has a walk on a side.</summary>
         static bool DotArmWalks(CityMap map, CityMap.Edge e) => !CityMeshes.DotMarksOn || CityMeshes.WalkEdge(map, e);
+
+        /// <summary>DOT-2: the 6 ft crosswalk (MUTCD 3B.18's least) for an arm whose ribbon is too short for the 10 ft one
+        /// and its bar: the same tests as CrosswalkFits, the ribbon only long enough for the crosswalk and the bar.</summary>
+        public const float DotNarrowWideM = 1.8f;
+        static bool DotNarrowFits(CityMap map, CityMeshes.Trims trims, CityMap.Edge e, int n)
+        {
+            if (!CityMeshes.DotMarksOn) return false;
+            if (e.a == e.b || e.tunnel || e.link || e.cls >= 5 || e.length < 6f) return false;
+            if (trims.Internal(e.index) || trims.BranchAt(e, n) >= 0) return false;
+            if (!trims.patch[n] || trims.TrimAt(e, n) < 0.5f) return false;
+            float rib = e.length - trims.atA[e.index] - trims.atB[e.index];
+            return rib >= CrossInsetM + DotNarrowWideM + StopBackM + BarM + 0.2f;
+        }
 
         /// <summary>The bar's width by the approach's class (MUTCD 3B.16: 12 to 24 in).</summary>
         static float DotBarW(Approach a)
@@ -73,7 +88,7 @@ namespace PSXRacing.City
 
         // ---- 5: dotted extension lines through a wide junction -------------------------
 
-        public const float ExtWideM = 25f, ExtSkewDeg = 20f, ExtOffsetM = 2.0f;
+        public const float ExtWideM = 25f, ExtSkewDeg = 20f, ExtOffsetM = 1.8f;
         const float ExtDash = 0.6f, ExtGap = 1.2f, ExtHalfW = 0.075f;
         static readonly HashSet<int> dotNear = new HashSet<int>();
 
@@ -176,8 +191,12 @@ namespace PSXRacing.City
                 // the approach's right edge line carried straight on, against the receiving arm's right edge
                 var rightA = MA + rA * a.inR; var rightR = R.P + rR * R.outR;
                 float offset = Mathf.Abs(Vector2.Dot(rightR - rightA, rA));
+                // DOT-2: the lanes read straight on when EITHER edge carries on (a lane added or dropped on the far side
+                // moves one edge only): the offset is the smaller of the two edges'
+                var leftA = MA + rA * a.inL; var leftR = R.P + rR * (R.outR - R.outW);
+                offset = Mathf.Min(offset, Mathf.Abs(Vector2.Dot(leftR - leftA, rA)));
                 if (L < 2f) continue;
-                if (L <= ExtWideM && skew <= ExtSkewDeg && offset <= ExtOffsetM) { Dot.extSkippedNarrow++; if (log) DotLog.Add($"ext narrow: j{j.id} e{a.edge} -> e{R.edge} L {L:0} skew {skew:0} off {offset:0.0}"); continue; }
+                if (skew <= ExtSkewDeg && offset <= ExtOffsetM) { Dot.extSkippedNarrow++; if (log) DotLog.Add($"ext narrow: j{j.id} e{a.edge} -> e{R.edge} L {L:0} skew {skew:0} off {offset:0.0}"); continue; }
                 // the lines: each lane line between the approach's lanes and its right edge (its left edge too on a one-way)
                 int nl = Mathf.Max(1, a.lanesIn);
                 float w = a.inR - a.inL;
@@ -227,7 +246,7 @@ namespace PSXRacing.City
                 if (log) DotLog.Add($"ext: j{j.id} e{a.edge} '{e.name}' -> e{R.edge}: L {L:0} m skew {skew:0} off {offset:0.0}, {lines.Count} lines, {dashes} dashes");
                 if (emit) foreach (var sg in segs) DotDash(sg.p, sg.q, sg.y + 0.035f);
             }
-            if (any) Dot.extJunctions++;
+            if (any) { Dot.extJunctions++; if (j.signal && DotExtSeen.Count < 4000) DotExtSeen.Add((j.id, j.centre)); }
         }
 
         static Vector2 Bez(Vector2 a, Vector2 c, Vector2 b, float t) => (1 - t) * (1 - t) * a + 2 * (1 - t) * t * c + t * t * b;
@@ -340,6 +359,45 @@ namespace PSXRacing.City
         /// (DOT-1 round end: the two-line glyph did not draw on the ribbon in the frames - n16227's west arm - so every
         /// crosswalk is the ladder, as the real ones in the sample are; PSX_CITY_DOTTWOLINES=1 tries the two lines.)
         static readonly bool DotTwoLinesOn = System.Environment.GetEnvironmentVariable("PSX_CITY_DOTTWOLINES") == "1";
+        public static int DotArrowsAlone, DotArrowsLost, DotLaneBarLines; public static float DotLaneBarM;
+        /// <summary>DOT-2: the last stretch of an approach's white lane lines before its stop bar is solid, so every
+        /// lane line reaches the bar (a dash phase left it up to 9 m short): one dash cycle (40 ft) on every signal and
+        /// STOP approach (MUTCD 3B.04: solid lane lines where crossing is discouraged).</summary>
+        public const float DotLaneSolidM = 12.2f;
+        static void DotLanesToBar(CityMap map, Trims t)
+        {
+            if (!DotMarksOn) return;
+            foreach (var j in CitySignals.All(map, t))
+                foreach (var a in j.approaches)
+                {
+                    if (!j.signal && a.ctl != 2) continue;
+                    var e = map.edges[a.edge];
+                    var lay = LineModel.LayoutOf(e);
+                    if (lay == null || lay.m.Length == 0) continue;
+                    bool atB = e.b == a.node;
+                    float mid = float.NaN;
+                    if (!e.oneway)
+                    {
+                        float lo = float.MaxValue, hi = float.MinValue;
+                        for (int k = 0; k < lay.m.Length; k++)
+                            if (lay.kind[k] == LineModel.KYellow || lay.kind[k] == LineModel.KYellowDash) { lo = Mathf.Min(lo, lay.m[k]); hi = Mathf.Max(hi, lay.m[k]); }
+                        if (lo > hi) continue;
+                        mid = 0.5f * (lo + hi);
+                    }
+                    float s0 = atB ? a.sStop - DotLaneSolidM : a.sStop, s1 = atB ? a.sStop : a.sStop + DotLaneSolidM;
+                    s0 = Mathf.Max(s0, t.TrimAt(e, e.a)); s1 = Mathf.Min(s1, e.length - t.TrimAt(e, e.b));
+                    if (s1 - s0 < 1f) continue;
+                    for (int k = 0; k < lay.m.Length; k++)
+                    {
+                        if (lay.kind[k] != LineModel.KWhiteDash) continue;
+                        // the approach's own lanes: arriving at b = the forward (a->b) lines, as TurnMarks splits them
+                        if (!e.oneway && (lay.m[k] > mid) != atB) continue;
+                        AddMark(new PaintMark { style = MkLS, edge = e.index, s0 = s0, s1 = s1, k = k, what = "to the bar" });
+                        DotLaneBarLines++; DotLaneBarM += s1 - s0;
+                    }
+                }
+        }
+
         /// <summary>DOT-1: crosswalks kept on a split junction's inner roads (their other marks go, as before).</summary>
         public static int DotStripCrosswalksKept;
         static bool DotTwoLines(CityMap.Edge e) => DotMarksOn && DotTwoLinesOn && e.cls < 2;

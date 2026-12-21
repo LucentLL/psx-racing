@@ -99,7 +99,53 @@ namespace PSXRacing.EditorTools
                         log.AppendLine(string.Format(inv, "CITY {0}: {1} junction tiles, {2} signalised junctions; stop bars {3} (STOP approaches with no sign: {4}, signs {5}); crosswalks {6} at {7} junctions (marks drawn {8}, two-line {9}); arrows: {10} arrow+ONLY groups, {11} pocket arrows, {12} left / {13} right; extension lines {14} at {15} junctions, {16} dashes, {17:0} m; fallbacks: no receiving arm {18}, off the pavement {19}; narrow (none needed) {20}, not the main street's through movement {24}; crosswalks laid as furniture paint on unmarked arms {25}; furniture triangles {21}; build {22:0} ms; marks {23:0} ms",
                             on ? "ON" : "OFF", tiles, sigJ, bars, refused, stopsBuilt, cws.Count, cwJ, ms2.crosswalks, D.twoLines, ms2.groups, ms2.pocketArrows, ms2.arrowsL, ms2.arrowsR,
                             D.extLines, D.extJunctions, D.extDashes, D.extM, D.extNoArm, D.extOffPave, D.extSkippedNarrow, tris, ms, ms2.buildMs, D.extNotMain, D.cwFurniture));
-                        if (on) { File.WriteAllLines(Path.Combine(dir, "dot_ext_log.txt"), CitySignals.DotLog); }
+                        log.AppendLine(string.Format(inv, "  {0}: arrows kept alone behind a new crosswalk {1}, arrows lost {2}; lane lines made solid into their bar {3} ({4:0} m); 6 ft crosswalks on short arms {5}",
+                            on ? "ON" : "OFF", CityMeshes.DotArrowsAlone, CityMeshes.DotArrowsLost, CityMeshes.DotLaneBarLines, CityMeshes.DotLaneBarM, D.narrowCrosswalks));
+                        if (on)
+                        {
+                            File.WriteAllLines(Path.Combine(dir, "dot_ext_log.txt"), CitySignals.DotLog);
+                            // one signalised junction that took extension lines (an offset or skew), shot as a place
+                            if (CitySignals.DotExtSeen.Count > 0)
+                            {
+                                var xs = CitySignals.DotExtSeen.OrderBy(q => Vector2.Distance(q.c, map.uptown)).First();
+                                places.Add(new[] { "ext_j" + xs.id, "extension lines", "-1", xs.c.x.ToString("0.0", inv), xs.c.y.ToString("0.0", inv), "23.2", "4" });
+                                log.AppendLine($"  the extension-line place: j{xs.id} at ({xs.c.x:0},{xs.c.y:0}), the nearest of {CitySignals.DotExtSeen.Count} to uptown");
+                            }
+                        }
+                        if (!on)
+                        {
+                            // the control list: where what the game stands differs from the map's control flags
+                            var ct = new StringBuilder("junction\tx\tz\tnames\tgame\tmap_flags\trule\n");
+                            int nMis = 0;
+                            foreach (var j in CitySignals.All(map, trims))
+                            {
+                                int fl = 0; foreach (int n in j.nodes) if (map.nodeControl != null && n < map.nodeControl.Length) fl |= map.nodeControl[n];
+                                bool stops = j.approaches.Any(q => q.ctl == 2);
+                                string game = j.signal ? "signal" : j.allWay ? "all-way STOP" : stops ? "STOP" : "yield";
+                                bool mapSig = (fl & 4) != 0, mapStop = (fl & 2) != 0;
+                                bool mis = j.signal ? !mapSig : stops ? !mapStop : false;
+                                if (!mis) continue;
+                                nMis++;
+                                string rule = j.signal ? (j.warrant ? "MUTCD signal warrant (CitySignals.Control), OSM silent" : "an OSM traffic_signals tag on an approach, walked to this junction (Signals2)")
+                                                       : (j.warrant ? (j.allWay ? "warrant: all-way STOP (CitySignals.Control)" : "warrant: two-way STOP on the minor road (CitySignals.Control)") : "an OSM stop tag on an approach, walked to this junction");
+                                var names = string.Join(" / ", j.approaches.Select(q => map.edges[q.edge].name).Where(q => !string.IsNullOrEmpty(q)).Distinct());
+                                ct.Append(string.Format(inv, "j{0}\t{1:0.0}\t{2:0.0}\t{3}\t{4}\t{5}\t{6}\n", j.id, j.centre.x, j.centre.y, names, game, fl == 0 ? "none" : ((fl & 4) != 0 ? "signal " : "") + ((fl & 2) != 0 ? "stop " : "") + ((fl & 1) != 0 ? "yield" : ""), rule));
+                            }
+                            // map signals the game stands no signal at
+                            var inSig = new HashSet<int>(); foreach (var j in CitySignals.All(map, trims)) if (j.signal) foreach (int n in j.nodes) inSig.Add(n);
+                            int nNo = 0;
+                            if (map.nodeControl != null)
+                                for (int n = 0; n < map.nodeControl.Length && n < map.nodes.Length; n++)
+                                    if ((map.nodeControl[n] & 4) != 0 && !inSig.Contains(n))
+                                    {
+                                        nNo++;
+                                        var names = string.Join(" / ", map.nodeEdges[n].Select(ei => map.edges[ei].name).Where(q => !string.IsNullOrEmpty(q)).Distinct());
+                                        ct.Append(string.Format(inv, "n{0}\t{1:0.0}\t{2:0.0}\t{3}\tno signal\tsignal\tthe signal cluster was refused (CitySignals Sig2Refused: arms / approaches / no crossing)\n", n, map.nodes[n].x, map.nodes[n].y, names));
+                                    }
+                            ct.Append("# photo-known: n19689 (Remount Rd x Greenland Ave): map STOP, the game stands 4 STOP signs and bars; the road has no paint (truth DOT_LIST). n18230 (Anson St x Hartford Ave): map none, the game stands a warrant all-way STOP; the road has 4 short bars.\n");
+                            File.WriteAllText(Path.Combine(dir, "CONTROL_MISMATCH.tsv"), ct.ToString());
+                            log.AppendLine($"  control list: {nMis} junctions whose game control differs from the map flags, {nNo} map signal nodes with no game signal (CONTROL_MISMATCH.tsv)");
+                        }
                     }
 
                 // ---- the places: diag + frames
@@ -152,6 +198,25 @@ namespace PSXRacing.EditorTools
                             Shoot(dir, id + "_top_" + (on ? "ON" : "OFF"), top, Quaternion.LookRotation(Vector3.down, Vector3.forward), hh, 1280, 720);
                             var ey = eyes[id];
                             Shoot(dir, id + "_eye_" + (on ? "ON" : "OFF"), ey.eye, Quaternion.LookRotation(ey.look - ey.eye), 0f, 1280, 720);
+                            // DOT-2: the driver's eye from every approach of n7842 (the OFF state's lines, both states)
+                            if (id == "n7842" && j != null)
+                            {
+                                for (int ai = 0; ai < j.approaches.Count; ai++)
+                                {
+                                    string key = id + "_A" + ai;
+                                    if (!on)
+                                    {
+                                        var a = j.approaches[ai];
+                                        var p = a.at + a.Right * (0.5f * (a.inL + a.inR)) - a.u * 7f;
+                                        var l = a.at + a.u * 30f;
+                                        eyes[key] = (new Vector3(p.x, a.roadY + 1.25f, p.y), new Vector3(l.x, a.roadY + 0.3f, l.y));
+                                    }
+                                    if (!eyes.ContainsKey(key)) continue;
+                                    var ek = eyes[key];
+                                    world.EnsureRing(ek.eye, 1);
+                                    Shoot(dir, key + "_eye_" + (on ? "ON" : "OFF"), ek.eye, Quaternion.LookRotation(ek.look - ek.eye), 0f, 1280, 720);
+                                }
+                            }
                             world.DropAll();
                         }
                     }

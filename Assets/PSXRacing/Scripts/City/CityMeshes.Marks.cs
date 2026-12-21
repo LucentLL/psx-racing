@@ -116,13 +116,14 @@ namespace PSXRacing.City
             EnsureJcl(map);   // Five Points round 4: short links inside a junction complex
             EnsureStrips(map, t);   // round J (J3): a split signalised junction's inner roads
             Marks.Clear();
-            MarkStats = new MarkTally(); DotStripCrosswalksKept = 0;
+            MarkStats = new MarkTally(); DotStripCrosswalksKept = 0; DotArrowsAlone = DotArrowsLost = DotLaneBarLines = 0; DotLaneBarM = 0f;
             if (!MarksOn || map == null || t == null) return;
             var sw = System.Diagnostics.Stopwatch.StartNew();
             foreach (var z in Zones) ZoneMarks(map, t, z);
             float t0 = (float)sw.Elapsed.TotalMilliseconds;
             MouthMarks(map, t);
             CrosswalkMarks(map, t);
+            DotLanesToBar(map, t);   // DOT-1: every approach's lane lines solid into its bar
             float t1 = (float)sw.Elapsed.TotalMilliseconds;
             TurnMarks(map, t);
             if (JunctionFix.ThruOn) ThroughTurnMarks(map, t);   // round J2 fix: LEFT / RIGHT ONLY where a lane does not run on (CityMeshes.Through.cs)
@@ -814,6 +815,13 @@ namespace PSXRacing.City
                             m = forward ? farStart + (i + 0.5f) * RoadProfiles.LaneM : medStart - (i + 0.5f) * RoadProfiles.LaneM;
                         }
                         bool laid = Group(map, t, e, sRef, forward, PlusOf(e) - m, turn, 1f, "turn-only");
+                        // DOT-1 (12-21): an arrow is never lost behind a new crosswalk - the arrow alone, then a 3/4 one
+                        if (!laid && DotMarksOn && cwBack > 0f)
+                        {
+                            laid = Group(map, t, e, sRef, forward, PlusOf(e) - m, turn, 1f, "turn-only", false)
+                                || Group(map, t, e, sRef, forward, PlusOf(e) - m, turn, 0.75f, "turn-only", false);
+                            if (laid) DotArrowsAlone++; else DotArrowsLost++;
+                        }
                         if (laid) { MarkStats.f2TurnKept.Add(((long)e.index << 1) | (forward ? 1L : 0L)); MarkStats.f2NodesKept.Add(nd); }
                         if (laid && nose)
                         {
