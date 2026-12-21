@@ -627,6 +627,8 @@ namespace PSXRacing.City
                 var st = throughStrips[k]; int m = st.v.Count; if (m < 2) continue;
                 float delta = Mathf.Repeat(vB - st.v[m - 1] + 0.5f, 1f) - 0.5f;
                 float v0 = st.v[0], span = st.v[m - 1] - v0; if (Mathf.Abs(span) < 1e-4f) continue;
+                // only as far as the dash cycle stays within 7 % of its own (a short line keeps A's phase: one joint at B)
+                if (Mathf.Abs(delta / span) > 0.07f) continue;
                 for (int q = 0; q < m; q++) st.v[q] += delta * (st.v[q] - v0) / span;
             }
             RsThroughLines += got;
