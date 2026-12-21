@@ -37,7 +37,7 @@ namespace PSXRacing
         }
 
         /// <summary>The row's default: ONE static (a player-only build flips it).</summary>
-        public static readonly bool HDDefault = true;
+        public static readonly bool HDDefault = false;   // (grass-1221: OFF until it is judged in the game: no in-game pictures were taken)
         static bool hd = EnvOr("PSX_CITY_LAWNHD", HDDefault);
         static bool EnvOr(string k, bool d) { var v = System.Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v != "0"; }
 

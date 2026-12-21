@@ -727,9 +727,9 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "stagegrass", group = LabGroup.World, name = "REAL-SIZE STAGE GRASS", when = LabWhen.BuiltIn,
-                look = "Built into the mountain stage scenes (PSX_STAGE_GRASSREAL=0 = as before, a scene build): the forest grass tufts at 0.2-0.6 m (they were blown up 1.5-2.6x: knee-to-waist high with blades 1-2.4 cm wide), two tufts where one stood; the mown verge at 4 m a repeat (it was 6-9 m).",
+                look = "Built into the mountain stage scenes (OFF by default: PSX_STAGE_GRASSREAL=1 at a scene build = on): the forest grass tufts at 0.2-0.6 m (they were blown up 1.5-2.6x: knee-to-waist high with blades 1-2.4 cm wide), two tufts where one stood; the mown verge at 4 m a repeat (it was 6-9 m).",
                 env = new[] { "PSX_STAGE_GRASSREAL" }, requires = "CityLawnSet.HDDefault",
-                builtValue = () => System.Environment.GetEnvironmentVariable("PSX_STAGE_GRASSREAL") == "0" ? "OFF" : "ON",
+                builtValue = () => System.Environment.GetEnvironmentVariable("PSX_STAGE_GRASSREAL") == "1" ? "ON" : "OFF",
             });
             // city rail (12-04): the mapped railroad track (CityRail.cs)
             Register(new LabRow

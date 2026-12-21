@@ -15,12 +15,12 @@ namespace PSXRacing.EditorTools
     ///     rough), a second tuft beside each one so the cover stays closed.
     ///   * the STAGES' MOWN VERGE: the owner's Grass01_BigUV at 1.5 repeats a 9-13 m UV unit = 6-9 m a repeat, blades
     ///     1 cm x 15-18 cm. -> a 4 m repeat (5 mm x 8-10 cm, a mown verge).
-    /// Stage changes are baked into the stage scenes: PSX_STAGE_GRASSREAL (default on; "0" = as before), a scene build.
+    /// Stage changes are baked into the stage scenes: PSX_STAGE_GRASSREAL (default OFF until judged in the game; "1" = on), a scene build.
     /// </summary>
     public static partial class PSXRacingBuilder
     {
         // ---- the stages ----
-        internal static bool StageGrassReal => System.Environment.GetEnvironmentVariable("PSX_STAGE_GRASSREAL") != "0";
+        internal static bool StageGrassReal => System.Environment.GetEnvironmentVariable("PSX_STAGE_GRASSREAL") == "1";   // (OFF until judged in the game)
         /// <summary>The mown verge's repeat (m) with the switch on.</summary>
         static float VergeRepeatM => EnvFG("PSX_STAGE_VERGE_M", 4f);
         /// <summary>The mown verge's repeats per ground UV unit (theme.groundTile m a unit).</summary>
